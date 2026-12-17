@@ -357,6 +357,22 @@ pub(super) fn emit(
                 unwind(em, &message);
                 let _ = writeln!(em.code, "{result}:");
             }
+            // A completion with `cancelled`, which the site of the
+            // operation does not list ([W18]: `resolve` refuses it there),
+            // selects the form's own (RO27).
+            let contract = operand.op_kind.contract(em.program);
+            if let Some(cancelled) = contract.iter().position(|alt| alt.name == "cancelled") {
+                let given = em.fresh_reg();
+                let own = em.fresh_label("first_host_cancelled");
+                let listed = em.fresh_label("first_host_listed");
+                let _ = writeln!(
+                    em.code,
+                    "  {given} = icmp eq i32 {}, {cancelled}\n  br i1 {given}, label %{own}, label %{listed}\n{own}:",
+                    tags[*index]
+                );
+                cancelled_site(em, form, bits);
+                let _ = writeln!(em.code, "{listed}:");
+            }
             arms(em, operand, &tags[*index], &host.out_slots, bits, form.next);
         }
     }
@@ -418,7 +434,13 @@ pub(super) fn emit(
         }
     }
     // 3. Otherwise the form's own site, with `cancelled`: the task is
-    // cancelled. A form that does not list it is not given it ([C2]).
+    // cancelled.
+    cancelled_site(em, form, bits);
+}
+
+/// The form's own site completes with `cancelled`. A form that does not
+/// list it is not given it ([C2]).
+fn cancelled_site(em: &mut IrEmitter<'_, '_>, form: &Form<'_>, bits: &[Vec<Option<usize>>]) {
     if form.arms.len() < FIRST_ALTERNATIVES.len() {
         let _ = writeln!(em.code, "  unreachable");
         return;

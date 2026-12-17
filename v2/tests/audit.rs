@@ -336,7 +336,12 @@ fn the_audit_separates_an_unused_vector_from_its_storage_request() {
     // writing cells: five such entries left it and four came in. Fourteen
     // until the draw of 16 December 2026, after it began writing promises:
     // five left it, among them seed 14, mutant 285 below, and none came in.
-    assert_eq!(apart, 9);
+    // Nine until the draw of 17 December 2026, after it began writing
+    // `await first`: three left it (seed 17, mutant 143; seed 25, mutant
+    // 285; seed 37, mutant 422) and five came in (seed 17, mutant 97; seed
+    // 23, mutant 57; seed 25, mutant 226; seed 32, mutant 578; seed 37,
+    // mutant 260).
+    assert_eq!(apart, 11);
 }
 
 /// Seed 14 calls the supplied pure function once more before the same exit.

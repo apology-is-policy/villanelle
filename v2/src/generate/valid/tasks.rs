@@ -615,7 +615,7 @@ impl Generator<'_> {
     /// hold: what [TK4] forbids there is ended, and where a member may
     /// fault, what [F2] asks before a fault ([TK5]). The histories that run
     /// the `await` afterwards, or `None` where it cannot be written.
-    fn wait(&mut self, selector: &Selector) -> Option<Vec<usize>> {
+    pub(super) fn wait(&mut self, selector: &Selector) -> Option<Vec<usize>> {
         self.discharge(selector, &Due::Stop);
         let running = self.running(selector);
         if running.is_empty() || !self.member_faults(&running) {

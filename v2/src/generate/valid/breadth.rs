@@ -114,6 +114,12 @@ impl Generator<'_> {
             self.promise_step(promised, selector, running);
             return true;
         }
+        if let Some(firsts) = self.firsts
+            && self.races.chance(1, 2)
+            && self.first_step(firsts, selector, running)
+        {
+            return true;
+        }
         if let Some(view) = self.view
             && self.view_draws.chance(1, 3)
             && self.read_view(view, selector, running)

@@ -524,7 +524,9 @@ fn generated_programs_with_the_forms_of_phase_five_run_to_an_end_and_reach_them(
         (127, "float-map-insert-f32"),
         (129, "float-map-insert-f64"),
         (156, "borrow-f32-shared"),
-        (12, "borrow-f64-shared"),
+        // Seed 12 held it until its program gained `await first` on 17
+        // December 2026 (oracle section 16.239).
+        (69, "borrow-f64-shared"),
         (821, "borrow-f32-exclusive"),
         (337, "borrow-f64-exclusive"),
         (745, "callable-float"),
@@ -1090,7 +1092,7 @@ fn the_checker_accepts_generated_programs_with_the_forms_of_phase_five() {
     let mut findings: Vec<String> = Vec::new();
     for seed in (1..=20).chain([
         28, 43, 49, 59, 63, 69, 72, 114, 126, 127, 128, 129, 130, 156, 158, 171, 250, 285, 337,
-        375, 409, 527, 586, 642, 745, 821, 1879, 1951, 6251,
+        375, 409, 527, 586, 642, 745, 821, 1879, 1951, 6251, 54,
     ]) {
         let report = fuzz::campaign(seed, 1, &options);
         accepted += report.accepted;
@@ -1113,8 +1115,10 @@ fn the_checker_accepts_generated_programs_with_the_forms_of_phase_five() {
     // `float-map-insert-f32`, `recursive-float`, `pass-on-operand` and
     // `view-field-f32`, which the programs of seeds 375, 527 and 250 held
     // until they gained promises; the checker accepts all four, so 45
-    // became 49.
-    assert_eq!(accepted, 49);
+    // became 49. Seed 54 joined on 17 December 2026 for
+    // `remove-found-key`, which the program of seed 28 held until it gained
+    // `await first`; the checker accepts it, so 49 became 50.
+    assert_eq!(accepted, 50);
     let missing = coverage.missing_breadth();
     assert!(missing.is_empty(), "the seeds hold no {missing:?}");
 }
@@ -1938,26 +1942,29 @@ fn compiled_runs_of_a_generated_program_with_tasks_replay_the_hosts_choices() {
 /// of a map that its runs may be given long and changes it (inserts, the
 /// removal of a key that `entry_at` found, `pop_first`, seeks), and calls a
 /// host that takes a map of its type with it
-/// (`generate/valid/changes.rs`). The program of seed 1009 copies a
-/// parameter that 12 of its compiled runs are given as a tree, changes the
-/// copy (an insert, the removal of a key that `entry_at` found, a
-/// `pop_first`, an insert) and releases it, shown by nothing (the program
-/// of seed 426 stood here until 15 December 2026, when it gained cells in
-/// the place of its copy, oracle section 16.223: it wrote its copy back
-/// behind the parameter, whose referent an exit showed); the program of
-/// seed 869 gives its changed copy to the host `e0`,
-/// whose event shows it (its control `c0` is the one it was; since 15
-/// December 2026 a boundary after it reads bytes as text, and the program
-/// has 312 compiled runs where it had 252, 66 of them given a long map
-/// where 40 were, and 22 a tree where 18 were). Every compiled run, at both widths and at `-O0`
-/// and `-O2`, ends as the oracle's, and the harness checks the shape of
-/// each tree that it prints or releases. With the count of entries not
-/// kept by an insert, the campaign of seed 1009 gives 4 findings, and with
-/// a share of leaves that does nothing 2, as that of seed 426 did; only
-/// the check of the shape at the release sees either there (oracle
-/// section 16.45). Seed 1009 is the one program among the 133 of the
-/// first 3,000 that remove a found key from a copy of a map whose runs see
-/// the share. Needs `clang`.
+/// (`generate/valid/changes.rs`). The program of seed 3930 copies, in
+/// each round of a loop of `c1`, a parameter that 30 of its compiled runs
+/// are given as a tree, changes the copy (an insert, the removal of a key
+/// that `entry_at` found) and releases it, shown by nothing; the program
+/// of seed 869 gives its changed copy to the host `e0`, whose event shows
+/// it (its control `c0` is the one it was; since 15 December 2026 a
+/// boundary after it reads bytes as text, and the program has 312
+/// compiled runs where it had 252, 66 of them given a long map where 40
+/// were, and 22 a tree where 18 were). Every compiled run, at both widths
+/// and at `-O0` and `-O2`, ends as the oracle's, and the harness checks
+/// the shape of each tree that it prints or releases. With the count of
+/// entries not kept by an insert, the campaign of seed 3930 gives 2
+/// findings, and with a share of leaves that does nothing 2: the check of
+/// the shape (`MALFORMED TREE`) sees each. The program of seed 426 stood
+/// in its place until 15 December 2026, when it gained cells in the place
+/// of its copy (oracle section 16.223), and that of seed 1009 until 17
+/// December 2026, when it gained an episode of `await first` before its
+/// copy, which it changes under a condition since, and neither break gave
+/// a finding in its campaign any more (oracle section 16.239); of the
+/// first 10,000 programs, 388 remove a key from a copy of a map, and the
+/// campaigns of three of them see both breaks (3930, 4127 and 4343), of
+/// which 3930 alone has no cell, promise or form, whose generators may
+/// change its program again. Needs `clang`.
 #[test]
 fn generated_runs_change_copies_of_maps_that_are_trees_rg17() {
     let options = fuzz::Options {
@@ -1966,7 +1973,7 @@ fn generated_runs_change_copies_of_maps_that_are_trees_rg17() {
         seconds: 60,
         ..fuzz::Options::default()
     };
-    for (seed, runs, long, trees) in [(1009, 228, 24, 12), (869, 312, 66, 22)] {
+    for (seed, runs, long, trees) in [(3930, 372, 54, 30), (869, 312, 66, 22)] {
         let report = fuzz::campaign(seed, 1, &options);
         assert!(
             report.findings.is_empty(),
@@ -1984,12 +1991,12 @@ fn generated_runs_change_copies_of_maps_that_are_trees_rg17() {
             "seed {seed}"
         );
     }
-    let changes = fuzz::program_in(1009, 5).print();
+    let changes = fuzz::program_in(3930, 5).print();
     assert!(
-        changes.contains("~v1 : i64 ⇀ i16 := clone(p2)")
-            && changes.contains("Δ remove(&~v1, &v8)")
-            && changes.contains("Δ pop_first(&~v1)")
-            && changes.contains("v1 ← ∅"),
+        changes.contains("~v8 : u16 ⇀ u16 := clone(p2)")
+            && changes.contains("Δ insert(&~v8, x6, ")
+            && changes.contains("Δ entry_at(&v8, len(v8) ÷ 3)")
+            && changes.contains("Δ remove(&~v8, &v15)"),
         "{changes}"
     );
     let shown = fuzz::program_in(869, 5).print();

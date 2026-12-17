@@ -51,6 +51,7 @@ mod closures;
 mod conditionals;
 mod data;
 mod faults;
+mod firsts;
 mod floats;
 mod numbers;
 mod promises;
@@ -1234,6 +1235,17 @@ struct Generator<'r> {
     /// slice 5 without promises are those they were.
     promised: Option<promises::Promised>,
     promises: Rng,
+    /// Whether the program has `await first` (`firsts.rs`): the type of
+    /// what the links and the members of its episodes carry, where it has.
+    /// A source of its own makes that choice and every choice of an
+    /// episode but the operands of a host operation, so that the programs
+    /// of slice 5 without the form are those they were.
+    firsts: Option<firsts::Firsts>,
+    races: Rng,
+    /// Whether an episode of `await first` began: only then are the
+    /// controls of `firsts.rs` declared, so that a program in which none
+    /// began is the program it was.
+    raced: bool,
     /// A separate draw selects interpolation and its operands. Other programs
     /// retain the same choices of expressions and statements.
     text_draws: Option<Rng>,
@@ -4002,6 +4014,9 @@ pub fn valid(rng: &mut Rng) -> Program {
         shares: Rng::new(0),
         promised: None,
         promises: Rng::new(0),
+        firsts: None,
+        races: Rng::new(0),
+        raced: false,
         text_draws: None,
         view: None,
         view_draws: Rng::new(0),
@@ -4108,6 +4123,8 @@ fn data_generator(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> G
     let shares = Rng::new(mix(&[rng.clone().word(), 0x63656c6c]));
     // One in four has promises; `with_data` declares their controls.
     let promises = Rng::new(mix(&[rng.clone().word(), 0x70726f6d]));
+    // One in four has `await first`; `with_data` declares its controls.
+    let races = Rng::new(mix(&[rng.clone().word(), 0x66697273]));
     let mut text_draws = Rng::new(mix(&[rng.clone().word(), 0x74657874]));
     let text_enabled = breadth && text_draws.chance(1, 4);
     let mut view_draws = Rng::new(mix(&[rng.clone().word(), 0x76696577]));
@@ -4195,6 +4212,9 @@ fn data_generator(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> G
         shares,
         promised: None,
         promises,
+        firsts: None,
+        races,
+        raced: false,
         text_draws: text_enabled.then_some(text_draws),
         view,
         view_draws,
@@ -4220,6 +4240,13 @@ fn with_data(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> Progra
     // So do those of a program with promises, after those of cells.
     let promised = if breadth && generator.promises.chance(1, 4) {
         generator.choose_promised()
+    } else {
+        Vec::new()
+    };
+    // So do those of a program with `await first`, after those of
+    // promises, where an episode began.
+    let firsts = if breadth && generator.races.chance(1, 4) {
+        generator.choose_firsts()
     } else {
         Vec::new()
     };
@@ -4265,5 +4292,8 @@ fn with_data(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> Progra
     }
     declarations.extend(shared);
     declarations.extend(promised);
+    if generator.raced {
+        declarations.extend(firsts);
+    }
     Program { declarations }
 }

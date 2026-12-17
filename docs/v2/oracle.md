@@ -13169,6 +13169,248 @@ of the write-back fails the test.
 
 The code asked no question of the specification.
 
+### 16.239 Generated `await first`, 17 December 2026
+
+`vn2 fuzz --slice 5` writes `await first` (`v2/src/generate/valid/firsts.rs`),
+so the campaigns reach the form of sections 16.233 to 16.237 in the
+oracle, the erased semantics, the checker and compiled code. One program
+of slice 5 in four may have it (`Generator.firsts`), and that choice and
+every choice of a step, but the operands of an operation of the host, come
+from a random source of its own (`races`). A program declares the three
+controls of the form only where an episode began (`Generator.raced`), so a
+program in which none began is the program it was: the first 600 programs
+of each of slices 1 to 4 are the same bytes as before (`vn2 fuzz --slice S
+--seed 1 --count 600 --show`), and of the first 900 of slice 5, 67
+changed, each with an episode. **`await first` is still not done** in
+what the campaigns can say of it: the mutation kinds of section 8 are not
+aimed at it yet (below, what is not done).
+
+**What a program with the form declares.** Three async controls, of one
+integer type that the program draws, after every other declaration (after
+those of cells and of promises, where the program has them):
+
+```
+async control gives_first(g : promise⟨τ⟩, x : τ) ■ { gave {} │ back {v : τ} }
+async control exits_first(x : τ) ■ { done {v : τ} }
+async control waits_first(f : future⟨τ⟩) ■ { got {v : τ} │ none {} │ stopped {} }
+```
+
+`gives_first` gives what it is given, `exits_first` exits at once with it,
+and `waits_first` waits at a form of its own, whose one operand takes from
+the future it is given, and ends with what the form selected: a member at
+a form (section 16.237). `gives_first` and `waits_first` hold an end of a
+link in their signatures, so no run starts at either ([W17]).
+
+**Episodes.** In a program with the form a statement of phase 5 is, one
+time in two (after the steps of cells and of promises), an episode where
+an `await` can be written: in the body of an async control, outside a
+contingency and the work of a named boundary, once the names that may not
+be held where a task waits are ended, and what a fault asks where a member
+of a set of the body may fault is done ([TK4], [TK5]; `Generator::wait`).
+An episode writes one form of one to three operands, at most one of each
+kind, in an order that it draws:
+
+- an operation of the host, two times in three where the program has a
+  cancellable `extern async control` that the body may await (one that
+  says `faults` where a fault has a way out, with what [F2] asks before
+  it), with operands drawn as for its `await`;
+- `take`, two times in three, of the future of a promise that the task
+  gives before the form (two times in eight) or abandons there (one in
+  eight), that a member `gives_first` gives (three in eight), or that the
+  task gives or abandons after the form (two in eight): the operand is
+  complete where the form is entered, becomes complete while the task
+  waits, or never is;
+- `next`, one time in two, of a set of one member `exits_first` (three
+  times in six), of one member `waits_first` (two in six) whose link the
+  task gives before the form, or abandons there, or whose set it cancels
+  first, or whose link it gives or abandons after the form (one time in
+  four each), or of a set with no member (one in six), whose `next` is
+  complete where the form is entered.
+
+Where none of the three is drawn, `take` is. Each promise of the episode
+that is not given before the form is given or abandoned after it, and
+each set is drained, with `⊥` on the arms that its count rules out
+([TK6]): where the `next` of the form took the member, one `await next`
+finds the set empty; where another site completed, two drain it; and a
+set with no member is drained by one `await next` where its `next` did not
+complete. What the episode gives the statements after it is one plain
+name of the type of the links, bound on every arm of every site of the
+form, to the first payload of the arm where it is of that type and to a
+literal elsewhere, of which the generator knows what its type says and no
+more: which site completes is no fact ([TK9]). A run that reaches a form
+none of whose operands can complete comes to rest and ends `deadlocked`
+([E-Rest]), unless the host cancels the root.
+
+**Found with it, and closed: an operation of the host that completes with
+`cancelled` (RO27, review section 6).** The first campaign of the form,
+`vn2 fuzz --slice 5 --seed 1 --count 300`, had 21 stuck runs in four
+programs (seeds 105, 181, 186 and 212), each `stuck X10 E-Decide: `q0`
+completed with `cancelled`, which the form does not list`. [E-Extern] lets
+the host complete a cancellable operation with any alternative of its
+contract, `cancelled` among them, as a single await of it lists; [W18]
+leaves the operations' `cancelled` out of the operands, since the form has
+one of its own (RF1); and [E-First] selected the site of the operation
+that the host completed, which does not list the alternative. The checker
+accepted the four programs, since the text gave the run no step. Compiled
+code went to an `unreachable` there. Core [W12] and [E-First] say now that
+such a completion selects the form's `cancelled`, as a single await of the
+operation selects its `cancelled`, and section 11 says why (the document's
+answer, under RF1); the form's `cancelled` is no fact, so the checker
+accepts what it accepted. The oracle and the erased semantics select the
+form's site (`oracle::first_site`), and compiled code branches to it from
+the completion of the operation (`codegen/first.rs`). A form that lists no
+`cancelled` is stuck there as before.
+
+**Counts.** Of the first 900 programs of slice 5, the 67 that changed
+write 80 forms between them, 36 of one operand, 33 of two and 11 of
+three: 39 operations of the host, 53 `take` and 43 `next`, and they spawn
+`gives_first` 21 times, `exits_first` 18 and `waits_first` 19 (counted
+in the text of the programs before the three declarations). Of the first
+forty programs eight changed (seeds 5, 12, 17, 23, 25, 28, 32 and 37).
+In a release build, `vn2 fuzz --slice 5 --seed 1 --count 300 --seconds
+10` accepts all 300 programs and has no finding, on 58,038 runs where
+the code of section 16.238 had 57,492, of which 103 come to rest and end
+`deadlocked` (98 before); the search asks 96,535 queries (95,977
+before) and builds 8,014,178 nodes of diagrams (7,682,844), and the
+constructs not reached are those that were not. The same command for
+slices 2, 3 and 4 prints the same bytes as before. Each of the 67
+programs was run with `vn2 fuzz --slice 5 --seed N --count 1 --native
+--seconds 10`: the checker accepts all 67, none has a finding, and the
+30,828 compiled runs of their 15,414 runs in the oracle, at `-O0` and at
+`-O2`, end as the oracle's do, 318 of them `deadlocked` (in seven
+programs: seeds 220, 317, 403, 444, 598, 689 and 752).
+
+**Tests.** The module test of the generator
+(`each_site_of_a_generated_form_completes_and_the_semantics_agree`)
+draws 192 episodes, 48 for links of each of four integer types, each with
+seeds of its own, and writes each as a control `sample` that exits with an
+alternative of its own for each alternative of each site of the form. The
+checker accepts each program, and the two semantics agree on every run of
+the harness. The name that the episode gives the body holds, on each arm
+whose first payload is of the type of the links, that payload. Across 24
+hosts for each program, the runs select every alternative that a site
+can select: an operation of the host; `take` given and abandoned; a
+member done; a member that took, found its link abandoned, or was stopped
+at a form of its own; a set with no member; and the form's own
+`cancelled`, both where the host cancelled the root and where it
+completed an operation with `cancelled` (RO27). Some runs come to rest.
+Read from the statements, the operands are written in more than one
+order, some forms have no `take`, and the link of a `take` is given in
+each of the four ways. Some episodes cancel a set, and every `next`, at
+the form and after it, has a `⊥` on the arms that the count of its set
+rules out. When the test first ran, it found that no generated form could
+select `none` at its `next`, since nothing abandoned the link of a
+waiting member before the form; the generator abandons it there since,
+in one of four such members. `v2/tests/generated_firsts.rs` holds five
+tests:
+- of the first 900 programs of slice 5, the 67 that declare the three
+  controls declare them last and in one order, each has an episode, and
+  among them are operands of the three kinds; a program without the
+  declarations has no form;
+- no run of the harness starts at `gives_first` or `waits_first`
+  ([W17]);
+- the campaigns of the four programs of RO27 have no finding;
+- two programs whose episode depends on what is done before its form, as
+  before an `await`: in that of seed 7211 a value that a stop does not
+  release is ended before the form ([TK4], `Generator::wait`), and in
+  that of seed 3259 the operation of the host takes a name that the
+  statements after the form no longer read (`Generator::apply`); the
+  campaign of each has no finding;
+- the campaigns of seeds 23 and 28, with their mutants and their
+  compiled code, have none.
+
+Four runs in `tests/first/e_first.core`, compiled too
+(`tests/first_native.rs`), hold RO27:
+- at a form of two operations, the host completes `recv` with
+  `cancelled`, and the form selects its own `cancelled`;
+- likewise where the host completes `timer` with `cancelled`;
+- a form that lists no `cancelled` is stuck there;
+- a member exits with a `cancelled` of its own, which the `next` of the
+  form lists, and selects the site of the `next`. After either wait
+  returns the member, a further `next` must give `empty` [TK2, TK6].
+  Omitting that wait leaves the set unconsumed [O5] in `first_rules.rs`.
+
+The pins of the tests of slice 5 that read changed programs moved, each
+with its reason beside it:
+- the breadth and the checker of `tests/harness.rs`;
+- `tests/left_behind.rs`;
+- `tests/generated_cells.rs`, with seed 94 for seed 32, which has no
+  episode of a cell any more;
+- `tests/generated_promises.rs`;
+- the audit of slice 5, redrawn: 25 mutants came in, explained in
+  `tests/audit/slice5.txt`.
+
+The test of RG17 reads seed 3930 where it read seed 1009. That program
+gained an episode before its copy, and neither of the two breaks of the
+review's record of RG17 gave its campaign a finding any more. The tests
+of compiled maps still caught both: oracle section 16.45 and the C host
+of 16.46 for the count that an insert does not keep, and 16.45 for the
+share that does nothing. Of the first 10,000 programs of slice 5, 388
+remove a key from a copy of a map. The campaigns of three of them see
+both breaks; seed 3930 is the one with no cell, promise or form, and
+gives 2 findings with each.
+
+**Breaks** (`m_cp1.txt` and the logs `m_cp1_r1.log` to `m_cp1_r4.log`
+of the batch; `mutants3.py`, each made alone, against the module test of
+the generator, `generated_firsts.rs` but its campaign of seeds 23 and
+28, `first.rs` and `first_native.rs`): 45 breaks of the new code, of
+which 30 failed a test at once. One no longer applied, since formatting
+had moved its text; written again, it fails the module test. Of the 14
+that passed every test:
+
+- eight showed what the module test did not read from the statements of
+  an episode, which it reads now (above): how the link of a `take` is
+  given (`take` drawn always, a link given before the form written as
+  given after it, and one given by a member written as given before),
+  a set cancelled (never drawn, and drawn and not written), and the `⊥`
+  on the arms that a count rules out (at the `next` of a set with no
+  member, at the `next` of a set of one member, and where an empty set
+  is drained);
+- one was of code that is gone: [E-First] selected the form's
+  `cancelled` for an operation that completed with `cancelled` only
+  where the operand did not list `cancelled` itself, but `resolve`
+  refuses `cancelled` among the arms of an operation of the host and of
+  a `take` ([W18]), so the condition always held; it is removed from
+  `oracle::first_site` and from `codegen/first.rs`;
+- one (the form's `cancelled` selected for any operand that completes
+  with `cancelled`, not only an operation of the host) showed a run
+  that was missing: a member that exits with a `cancelled` of its own,
+  which the `next` of the form lists (above);
+- one (an operation of the host that may fault drawn where its fault has
+  no way out) fails a slower test, of the declarations of
+  `generated_cells.rs`, which the third round ran with `harness.rs`,
+  `generated_promises.rs`, `left_behind.rs` and all of
+  `generated_firsts.rs`;
+- two changed programs that no test read: without what
+  `Generator::wait` does before the form, seeds 7211, 7320 and 7465 of
+  the first 10,000 of slice 5 change, and the checker refuses each by
+  [TK4]; without `Generator::apply` after an operation of the host,
+  seven change, and five of them are refused or stuck at [E-Var] on a
+  name that the operation took. The test of seeds 7211 and 3259 (above)
+  fails with each;
+- one passes every test and stays: without `bind_hidden` for an
+  operation of the host, no program of the first 10,000 of slice 5
+  changes. An `extern async control` takes only parameters that a task
+  may hold (`task_parameters`), never a borrow, so the operands of such
+  an operation bind no hidden name.
+
+The two breaks of the review's record of RG17 (the count that an insert
+into a tree does not keep, and the share of a leaf that does nothing;
+`m_cp1_rg17.txt`) each fail the test of RG17 at seed 3930
+(`m_cp1_rg17b.log`).
+
+**What is not done.** No mutation kind is aimed at the form: the mutants
+of a program with one are those of the kinds before it. Generated forms
+have no faulting member at the form whose fault the owner takes there
+([E-MemberFault]), since the three controls do not fault, though a form
+written in a body that holds a set of a producer that faults may take one.
+No generated task shares a cell, and the port of `beanstalkd` is not
+begun.
+
+The code asked one question of the specification, RO27 above, which core
+[W12], [E-First] and section 11 answer, with an entry in the core's list
+of changes.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

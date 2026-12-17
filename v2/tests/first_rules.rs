@@ -227,7 +227,7 @@ fn the_clause_file_is_refused_exactly_where_a_run_is_stuck() {
         accepted,
         verdicts.len() - REFUSED.len() - 2 - DONE_AND_REFUSED.len()
     );
-    assert_eq!((verdicts.len(), accepted), (35, 24));
+    assert_eq!((verdicts.len(), accepted), (37, 26));
     // Every control with a stuck run is in the table or is the one of the
     // pair.
     assert_eq!(report.stuck_in.len(), REFUSED.len() + 1);

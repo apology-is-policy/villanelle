@@ -26,7 +26,9 @@ extern control note(n : u32) ■ { ok {} } uses io
 // ---- Operations of the host ----
 
 // The host completes one of two operations and withdraws the other, which
-// has no event. A cancelled task selects the form's `cancelled`.
+// has no event. A cancelled task selects the form's `cancelled`, and so
+// does an operation that the host completes with `cancelled`, which its
+// site does not list (RO27).
 async control two_of_the_host() ■ { got {n : u32} │ closed {} │ late {} │ stopped {} } uses io
     ⊤ ▷ w : Δ await first {
             r : recv() ▸ got {n} │ closed {}
@@ -81,7 +83,8 @@ async control not_allowed() ■ { got {n : u32} │ other {} }
     ¬r.got ▷ ■ other {}
 
 // An alternative that the host selects and the operand does not list, and
-// a `cancelled` that the form does not list, are stuck ([C2]).
+// a `cancelled` that the form does not list, of the task or of the host
+// (RO27), are stuck ([C2]).
 async control partial() ■ { got {n : u32} │ other {} } uses io
     ⊤ ▷ w : Δ await first {
             r : recv() ▸ got {n}
@@ -216,6 +219,27 @@ async control nothing_to_wait_for() ■ { empty {} │ other {} } uses io
     ¬x.empty ∧ a.done ▷ ⊥
     x.empty ▷ ■ empty {}
     ¬x.empty ▷ ■ other {}
+
+// A member's own `cancelled` is an alternative of its producer, which a
+// `next` lists as it lists the others ([W18]): the member that exits with
+// it selects the site of the `next`, and not the form's `cancelled`, which
+// is the task's and the host's (RO27).
+async control quits() ■ { done {} │ cancelled {} }
+    ⊤ ▷ ■ cancelled {}
+
+async control members_own_cancelled() ■ { quit {} │ done {} │ stopped {} }
+    ⊤ ▷ ~pool : tasks⟨quits⟩ := tasks⟨quits⟩()
+    ⊤ ▷ spawn quits() into pool
+    ⊤ ▷ w : Δ await first {
+            x : next(pool) ▸ done {} │ cancelled {} │ empty {}
+        } ▸ cancelled {}
+    w.cancelled ▷ a : Δ await next(pool) ▸ done {} │ cancelled {} │ empty {}
+    // The last member leaves the count at zero. Only empty consumes the set.
+    x.done ∨ x.cancelled ∨ a.done ∨ a.cancelled ▷ e : Δ await next(pool) ▸ done {} │ cancelled {} │ empty {}
+    e.done ∨ e.cancelled ▷ ⊥
+    x.cancelled ▷ ■ quit {}
+    x.done ▷ ■ done {}
+    ¬x.cancelled ∧ ¬x.done ▷ ■ stopped {}
 
 async control fails() ■ { done {} } faults uses io
     ⊤ ▷ w : Δ await pulse() ▸ ok {}
@@ -483,6 +507,8 @@ async control caught_at_first() ■ { ok {} │ ticked {} │ stopped {} } uses 
 //! run two_of_the_host() with [recv -> closed] => done closed trace [recv() -> closed]
 //! run two_of_the_host() with [timer -> fired] => done late trace [timer(100) -> fired]
 //! run two_of_the_host() cancel_at 1 => done stopped trace []
+//! run two_of_the_host() with [recv -> cancelled] => done stopped trace [recv() -> cancelled]
+//! run two_of_the_host() with [timer -> cancelled] => done stopped trace [timer(100) -> cancelled]
 //! run holds_a_lease() with [pause -> ok; acquire -> ok {lease#1}; timer -> fired] => done ticked trace [pause() -> ok; acquire(1) -> ok {lease#1}; timer(5) -> fired; lease.release(lease#1) -> released]
 //! run holds_a_lease() with [pause -> ok; acquire -> ok {lease#1}; hold -> ok] => done held trace [pause() -> ok; acquire(1) -> ok {lease#1}; hold(lease#1) -> ok]
 //! run holds_a_lease() with [acquire -> ok {lease#1}] cancel_at 1 => done stopped trace [acquire(1) -> ok {lease#1}; lease.release(lease#1) -> released]
@@ -494,6 +520,7 @@ async control caught_at_first() ■ { ok {} │ ticked {} │ stopped {} } uses 
 //! run partial() with [recv -> got {3}] => done got {3}
 //! run partial() with [recv -> closed] => stuck X10 E-Decide
 //! run partial() cancel_at 1 => stuck X10 E-Decide
+//! run partial() with [recv -> cancelled] => stuck X10 E-Decide
 //! run given_at_entry() => done got {7}
 //! run given_at_entry() cancel_at 1 => done got {7}
 //! run abandoned_at_entry() => done none
@@ -509,6 +536,7 @@ async control caught_at_first() ■ { ok {} │ ticked {} │ stopped {} } uses 
 //! run serves() with [pulse -> ok] => done finished {1} trace [pulse() -> ok]
 //! run serves() with [pulse -> ok] cancel_at 2 => done other trace [pulse() -> ok]
 //! run nothing_to_wait_for() => done empty
+//! run members_own_cancelled() => done quit trace []
 //! run member_fails() with [acquire -> ok {lease#1}; pulse -> ok] => done done trace [acquire(1) -> ok {lease#1}; pulse() -> ok; lease.release(lease#1) -> released]
 //! run cancels_its_member() with [acquire -> ok {lease#1}; pulse -> ok; note -> ok] => done done trace [acquire(1) -> ok {lease#1}; pulse() -> ok; lease.release(lease#1) -> released; note(1) -> ok]
 //! run stopped_at_first() with [acquire -> ok {lease#1}; pulse -> ok] => done done trace [acquire(1) -> ok {lease#1}; pulse() -> ok; lease.release(lease#1) -> released]

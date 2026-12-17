@@ -63,30 +63,30 @@ pub(super) const FORGET: &str = "forget_promised";
 /// The greatest literal given: a value of every integer type.
 const MOST: u64 = 100;
 
-fn promise_of(ty: &Type) -> Type {
+pub(super) fn promise_of(ty: &Type) -> Type {
     Type::Promise(Box::new(ty.clone()))
 }
 
-fn future_of(ty: &Type) -> Type {
+pub(super) fn future_of(ty: &Type) -> Type {
     Type::Future(Box::new(ty.clone()))
 }
 
-fn atom(site: &str, alternative: &str) -> Selector {
+pub(super) fn atom(site: &str, alternative: &str) -> Selector {
     Selector::Atom(site.to_string(), alternative.to_string())
 }
 
-fn not(selector: Selector) -> Selector {
+pub(super) fn not(selector: Selector) -> Selector {
     Selector::Not(Box::new(selector))
 }
 
-fn arm(alternative: &str, names: &[&str]) -> Arm {
+pub(super) fn arm(alternative: &str, names: &[&str]) -> Arm {
     Arm {
         alternative: alternative.to_string(),
         names: names.iter().map(|bound| (*bound).to_string()).collect(),
     }
 }
 
-fn decide(
+pub(super) fn decide(
     site: &str,
     mode: CallMode,
     operation: &str,
@@ -104,7 +104,7 @@ fn decide(
 
 /// `d : Δ promise⟨τ⟩() ▸ made {g, f}`, with `~f` where the future is lent
 /// to `take`.
-fn make(site: &str, ty: &Type, giver: &str, future: &str, mutable: bool) -> Command {
+pub(super) fn make(site: &str, ty: &Type, giver: &str, future: &str, mutable: bool) -> Command {
     let future = if mutable {
         format!("~{future}")
     } else {
@@ -120,7 +120,7 @@ fn make(site: &str, ty: &Type, giver: &str, future: &str, mutable: bool) -> Comm
 }
 
 /// `d : Δ give(g, e) ▸ given {} │ gone {b}`.
-fn give(site: &str, giver: &str, value: Expr, back: &str) -> Command {
+pub(super) fn give(site: &str, giver: &str, value: Expr, back: &str) -> Command {
     decide(
         site,
         CallMode::Sync,
@@ -131,7 +131,7 @@ fn give(site: &str, giver: &str, value: Expr, back: &str) -> Command {
 }
 
 /// `d : Δ abandon(g) ▸ done {}`.
-fn abandon(site: &str, giver: &str) -> Command {
+pub(super) fn abandon(site: &str, giver: &str) -> Command {
     decide(
         site,
         CallMode::Sync,
@@ -159,7 +159,7 @@ fn take(site: &str, future: &str, value: &str) -> Command {
     )
 }
 
-fn bind(mutable: bool, bound: &str, ty: &Type, value: Expr) -> Command {
+pub(super) fn bind(mutable: bool, bound: &str, ty: &Type, value: Expr) -> Command {
     Command::Bind {
         mutable,
         name: bound.to_string(),
@@ -168,14 +168,14 @@ fn bind(mutable: bool, bound: &str, ty: &Type, value: Expr) -> Command {
     }
 }
 
-fn exit(alternative: &str, payload: Vec<Expr>) -> Command {
+pub(super) fn exit(alternative: &str, payload: Vec<Expr>) -> Command {
     Command::Exit {
         alternative: alternative.to_string(),
         payload,
     }
 }
 
-fn helper(
+pub(super) fn helper(
     called: &str,
     is_async: bool,
     parameters: Vec<Parameter>,
@@ -345,7 +345,7 @@ impl Generator<'_> {
 
     /// The name `bound` holds a value of `ty` that a link carried: what the
     /// type says of it is all that is known.
-    fn read_from_a_link(&mut self, running: &[usize], bound: &str, ty: &Type) {
+    pub(super) fn read_from_a_link(&mut self, running: &[usize], bound: &str, ty: &Type) {
         let slot = self.slot(ty, false, self.types.top(ty));
         self.bind_name(running, bound, &slot);
     }
@@ -479,7 +479,7 @@ impl Generator<'_> {
     /// which finds the member and the second `empty`, where `⊥` stands on
     /// the other arm of each ([E-Next], [TK2], [TK6]). The site of the
     /// first and its arms.
-    fn drain_one(
+    pub(super) fn drain_one(
         &mut self,
         selector: &Selector,
         set: &str,

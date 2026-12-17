@@ -1703,7 +1703,16 @@ program gained cells in the place of its copy of a map (oracle section
 of a map, and seed 1009 is the one whose runs see the share that does
 nothing: 2 findings with it, and 4 with the count not kept, each a tree
 that the check of the shape refuses at the release. Both breaks fail
-the test as before.
+the test as before. Since 17 December 2026 the test reads seed 3930
+where it read seed 1009, whose program gained an episode of `await
+first` before its copy (oracle section 16.239), which it changes under a
+condition since: neither break gave its campaign a finding any more,
+though the tests of compiled maps (oracle sections 16.45 and 16.46)
+still failed with each. Of the first 10,000 programs, 388 remove a key
+from a copy of a map, and the campaigns of three of them see both breaks
+(3930, 4127 and 4343); seed 3930, the one of the three that has no cell,
+promise or form, gives 2 findings with each, a tree that the check of
+the shape refuses. Both breaks fail the test again.
 
 **RG18. An undecided mutation could count as a checker rejection.** Found on
 11 December 2026 while replaying the arithmetic example of RC50. The same
@@ -3544,6 +3553,43 @@ accepts): two runs compared in the three semantics, the first of which
 fails without the repair; and `member_fails_after_first` of the clause
 file of `await first`, where the owner's form completed at a site of the
 host.
+
+**RO27.** Found on 17 December 2026 by the first campaign of the
+generated `await first` (oracle section 16.239), and closed the same
+day. The host may complete a cancellable operation with any alternative
+of its contract, `cancelled` among them ([E-Extern]), as a single await
+of it lists, and the operand of `await first` does not list the
+`cancelled` of its operation, which is the form's ([W18], the author's
+answer RF1). [E-First] selected the site of the operation that the host
+completed, which had no arm for it: the oracle and the erased semantics
+were stuck there, compiled code reached an `unreachable`, and the
+checker accepted the programs, since the text gave the run no step.
+`vn2 fuzz --slice 5 --seed 1 --count 300` had 21 such runs in four
+programs (seeds 105, 181, 186 and 212). Core [W12] and [E-First] say now
+that a completion with `cancelled` selects the form's own `cancelled`, as
+a single await of the operation selects its `cancelled`, and section 11
+of the core says why; the form's `cancelled` is no fact ([TK9]), so the
+checker accepts what it accepted. The oracle and the erased semantics
+select the form's site (`oracle::first_site`), and compiled code branches
+to it from the completion (`codegen/first.rs`). No clause file had a run
+in which the host gave `cancelled` to an operand: the hand-written runs
+cancelled the root. Tests: three runs of `two_of_the_host` and `partial`
+in `v2/tests/first/e_first.core` (the host completes `recv` or `timer`
+with `cancelled`; a form that lists no `cancelled` is stuck there), in
+the two semantics and, for those that end, in compiled code
+(`the_runs_of_the_clause_file_agree`, `v2/tests/first_native.rs`); and
+`a_host_that_completes_an_operation_of_a_form_with_cancelled_selects_the_forms_ro27`
+(`v2/tests/generated_firsts.rs`), the campaigns of the four programs.
+
+The first gate on 17 December failed two tests in `first_rules.rs`.
+`members_own_cancelled` left `pool` unconsumed on `x.cancelled` [O5].
+Taking the only member brings the count to zero [TK6]. The owner must
+still take `empty` [TK2]. The example now does so after either wait
+returns the member and rules out a second member. The old tally of 35
+controls and 24 accepted predates both `quits` and
+`members_own_cancelled`. Both are accepted, so
+`the_clause_file_is_refused_exactly_where_a_run_is_stuck` now requires
+37 and 26, with the same refusals.
 
 **The promise in the two semantics, and two stand-ins** (15 December 2026,
 oracle section 16.227). The core text, the oracle and the erased
@@ -6399,6 +6445,7 @@ A finding is closed here with the date and the test that holds it.
 | RO24 | Closed 15 December 2026. A run is given a value of a type that holds a cell, and a directive writes a float, a vector, a map and a captured outcome behind boxes and cells: `Config::fits`, `fits_in_program` and the reader of directives look through both (`Type::held`), where they looked through a box alone or through neither. Test `a_run_is_given_a_cell_and_a_box_as_the_values_they_hold_ro24` in `v2/tests/cells_native.rs` (oracle section 16.222). |
 | RO25 | Found and closed 15 December 2026. The reader accepted a map whose key type holds a float ([C1]) or a cell ([W16]) through an outcome type: `Globals::holds_float` never looked in the payloads of an outcome, and the keys in the payloads of the outcomes were asked once, where each was read, so a cell behind an outcome read after the map passed. `holds_float` looks in the payloads and the pass over the outcomes asks the keys again; [C1] of the core says where the float may stand. Tests `no_key_of_a_map_holds_a_float_a_cell_or_a_link_through_an_outcome_ro25` and `a_map_keyed_by_an_outcome_orders_its_payloads_and_none_is_a_float` in `v2/tests/map_keys.rs` (oracle section 16.227). |
 | RO26 | Found and closed 16 December 2026. Where the fault of a member reached its owner while the owner was ready in the work of a named boundary, the erased semantics ended the work by the formulas after the statement at which the owner stood, and released nothing that the statement would take; the oracle and compiled code released it. `Machine::enter_named_contingency` of the erased semantics ends the work by the formulas before the statement where the owner stands before it. Older than `await first`. Test `a_member_fault_at_a_ready_owner_in_a_named_boundary_releases_before_the_statement_ro26` in `v2/tests/backend_slice4.rs` (oracle section 16.233). |
+| RO27 | Found and closed 17 December 2026. The host completed a cancellable operation among the operands of `await first` with `cancelled`, which [E-Extern] allows and the operand does not list ([W18]); [E-First] selected the operation's site, which has no arm for it, so the run was stuck, compiled code reached `unreachable`, and the checker accepted the program. Core [W12] and [E-First]: such a completion selects the form's `cancelled`. Runs of `two_of_the_host` and `partial` in `v2/tests/first/e_first.core` (two semantics, compiled code), and `a_host_that_completes_an_operation_of_a_form_with_cancelled_selects_the_forms_ro27` in `v2/tests/generated_firsts.rs` (oracle section 16.239). |
 | RC1 | Closed 24 November 2026. A loop renames at its entry every place its body lends exclusively ([I9]), a borrow bound in the body among them. `a_loop_renames_what_its_body_lends_exclusively_i9` (`v2/tests/checker_slice3.rs`): the six programs of the review (an assertion on a later turn, an overflow, an index past the end, a write through a field of a view, the precondition of a call through the borrow, an assertion after the loop), each stuck in the oracle and refused ([P1], [P3], [P5]) where it was accepted with validated certificates, and three of them with an invariant that says what the borrow writes, which run to their end and are accepted |
 | RC2 | Closed 23 November 2026. A captured operation writes its `&~` operand at the capture: the place gets a fresh name there, and the conditions of the alternative relate the collection before and after when the outcome is decided ([I12] of the [fact logic](facts.md), which says so since that day). `a_captured_operation_writes_where_it_is_captured_i12_b5` (`v2/tests/checker_slice2.rs`) holds it with the program of the finding and three more that are stuck in the oracle and refused, and four that end and are accepted with what the alternative says of the length |
 | RC3 | Closed 23 November 2026. The record of a capture goes with the value: an assignment to the name drops it, a bind or an assignment of a captured outcome carries it to the new name, and a loop that assigns the name drops it at its entry. `the_facts_of_a_capture_go_with_the_captured_value_i12` holds it, with a program that is stuck and refused for the assignment and one for the loop |

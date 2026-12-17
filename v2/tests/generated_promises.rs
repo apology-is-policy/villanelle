@@ -416,7 +416,11 @@ fn the_mutants_of_generated_promises_are_rejected_with_their_stuck_runs() {
 /// declarations stand after every other declaration of their program, in
 /// one order, so that the controls before them, and the runs that the
 /// harness draws for those, are what they were. A program without them
-/// holds no promise.
+/// holds no promise, but where an episode of `await first` makes one: the
+/// three controls of the form stand after the four since 17 December 2026
+/// (oracle section 16.239). The programs of seeds 317 and 703 have no
+/// episode of a promise and make one in an episode of the form, so they
+/// are counted with those that have: 131 became 133.
 #[test]
 fn one_program_in_four_has_promises_declared_after_every_other_declaration() {
     use villanelle_v2::syntax::Declaration;
@@ -445,6 +449,7 @@ fn one_program_in_four_has_promises_declared_after_every_other_declaration() {
         let mut coverage = Coverage::new();
         coverage.observe(&program);
         let counted = |name: &str| coverage.counts.get(name).copied().unwrap_or(0);
+        let raced = names.contains(&"gives_first");
         if !names.contains(&DECLARED[0]) {
             for name in [
                 "promise-made",
@@ -452,7 +457,7 @@ fn one_program_in_four_has_promises_declared_after_every_other_declaration() {
                 "promise-abandoned",
                 "promise-taken",
             ] {
-                assert_eq!(counted(name), 0, "seed {seed}: {name}");
+                assert!(raced || counted(name) == 0, "seed {seed}: {name}");
             }
             assert!(
                 DECLARED.iter().all(|declared| !names.contains(declared)),
@@ -461,6 +466,10 @@ fn one_program_in_four_has_promises_declared_after_every_other_declaration() {
             continue;
         }
         with_promises += 1;
+        let names = match names.iter().position(|name| *name == "gives_first") {
+            Some(first) => &names[..first],
+            None => &names[..],
+        };
         assert_eq!(
             names[names.len() - DECLARED.len()..],
             DECLARED,
@@ -472,7 +481,7 @@ fn one_program_in_four_has_promises_declared_after_every_other_declaration() {
             with_an_episode += 1;
         }
     }
-    assert_eq!((with_promises, with_an_episode), (225, 131));
+    assert_eq!((with_promises, with_an_episode), (225, 133));
 }
 
 /// [W17]: no execution starts at a control whose signature holds an end

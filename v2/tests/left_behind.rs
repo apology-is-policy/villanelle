@@ -287,10 +287,14 @@ fn what_two_runs_leave_is_compared_place_by_place() {
 /// program in four gained promises (oracle section 16.232): of the first
 /// forty, those of seeds 3, 8, 26, 27 and 31 changed, each a program with
 /// an episode of a promise, whose controls are written otherwise from the
-/// episode on; the runs of every other program are those they were.
+/// episode on; the runs of every other program are those they were. They
+/// were 2,536 and 1,036 until 17 December 2026, when the programs in which
+/// an episode of `await first` began changed (oracle section 16.239): of
+/// the first forty, those of seeds 5, 12, 17, 23, 25, 28, 32 and 37, whose
+/// controls are written otherwise from the episode on.
 #[test]
 fn generated_runs_leave_borrowed_arguments_changed_and_the_semantics_agree() {
-    for (slice, lent, changed) in [(3, 792, 55), (5, 2536, 1036)] {
+    for (slice, lent, changed) in [(3, 792, 55), (5, 2478, 1035)] {
         let options = fuzz::Options {
             checker: false,
             slice,

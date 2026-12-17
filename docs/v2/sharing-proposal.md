@@ -6,7 +6,7 @@ read and run in the core text and in Rails, checked and compiled, and
 a C host runs a program that uses one, and the generator writes promises;
 `await first` is specified, read and run in the core text, read and
 written in Rails, checked, and compiled, in a task that is not a member
-of a set and in a member task; the generator writes none.** The
+of a set and in a member task, and the generator of slice 5 writes it.** The
 author chose the recommendation of each of the three parts: the cell
 (section 3.1), the promise and the future (3.2) and `await first` (3.3),
 over the alternatives of section 5. The cell is in the [core](core.md)

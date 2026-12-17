@@ -39,16 +39,16 @@ const STUCK: &[(&str, &str)] = &[
 /// `stopped_after_first`; in the owner's boundary in
 /// `member_fails_after_first`. And the one run that comes to rest with no
 /// request of the host to stop.
-const RULES: &[(&str, u64)] = &[("E-First", 43), ("E-Rest", 1)];
+const RULES: &[(&str, u64)] = &[("E-First", 47), ("E-Rest", 1)];
 
 #[test]
 fn the_first_of_several_awaits_completes_e_first() {
     let report = script::check(CLAUSES);
     assert!(report.failures.is_empty(), "{}", report.failures.join("\n"));
-    assert_eq!(report.runs, 46);
+    assert_eq!(report.runs, 50);
     // Every run that is not stuck ends in the erased semantics as in the
     // oracle, with the same events and in as many steps.
-    assert_eq!(report.compared, 39);
+    assert_eq!(report.compared, 42);
     let stuck: Vec<&str> = report.stuck.iter().map(String::as_str).collect();
     assert_eq!(
         stuck,
@@ -118,7 +118,7 @@ fn the_core_text_of_await_first_reads_back_as_it_prints() {
     );
     let report = script::check(&again);
     assert!(report.failures.is_empty(), "{}", report.failures.join("\n"));
-    assert_eq!((report.runs, report.compared), (46, 39));
+    assert_eq!((report.runs, report.compared), (50, 42));
 }
 
 /// The declarations that the refused programs and their accepted

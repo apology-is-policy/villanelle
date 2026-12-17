@@ -4424,6 +4424,9 @@ impl<'a> Machine<'a> {
                 "an operand completes where no `await first` waits",
             );
         };
+        // A host operation that completes with `cancelled`, which its site
+        // does not list, selects the form's own (RO27).
+        let (operand, alternative) = first_site(self.program, operands, operand, alternative);
         let (site, arms, name) = match operand {
             Some(index) => {
                 let operand = &operands[index];
@@ -7155,4 +7158,30 @@ pub(crate) fn entry_link_end(program: &Program, control: &Control) -> Option<Str
 /// which no body calls a callable parameter ([`crate::closing`]).
 fn closed_away() -> ! {
     unreachable!("a run is of the closed program")
+}
+
+/// The site of an `await first` that the completion of the operand
+/// `operand` with `alternative` selects ([E-First]): its own, but where a
+/// host operation completes with `cancelled`, which its site does not
+/// list ([W18]): that is the form's own `cancelled`, as it is at a single
+/// await of the operation (RO27). `None` is the form's own site.
+pub(crate) fn first_site(
+    program: &Program,
+    operands: &[FirstOperand],
+    operand: Option<usize>,
+    alternative: usize,
+) -> (Option<usize>, usize) {
+    match operand {
+        // `resolve` refuses `cancelled` among the arms of an operation of
+        // the host ([W18]), so its site never lists it; a member's own
+        // `cancelled`, which a `next` may list, is no completion of the
+        // host and selects as its other alternatives do.
+        Some(index)
+            if matches!(operands[index].op_kind, Operation::AwaitControl(_))
+                && operands[index].op_kind.contract(program)[alternative].name == "cancelled" =>
+        {
+            (None, 0)
+        }
+        other => (other, alternative),
+    }
 }

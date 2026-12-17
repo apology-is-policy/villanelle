@@ -2607,6 +2607,7 @@ impl<'a> Machine<'a> {
         alternative: usize,
         payload: &[Value],
     ) -> Result<(), String> {
+        let program = self.program;
         let (body, plan) = self.laid_out();
         let current = self.current_body();
         let top = self.top();
@@ -2619,6 +2620,10 @@ impl<'a> Machine<'a> {
         else {
             return Err("an operand completes where no `await first` waits".to_string());
         };
+        // A host operation that completes with `cancelled` selects the
+        // form's own site (RO27).
+        let (operand, alternative) =
+            crate::oracle::first_site(program, operands, operand, alternative);
         let (site, arms) = match operand {
             Some(index) => (operands[index].site, &operands[index].arms),
             None => (*site, arms),

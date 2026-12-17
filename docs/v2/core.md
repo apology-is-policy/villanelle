@@ -391,7 +391,8 @@ Well-formedness:
   it, in practice to pass on the `cancelled` of an operation it awaited. The
   contract of a producer has no alternative `empty`. In `await first` the
   operations' `cancelled` is not written: the form has one of its own
-  ([W18], [E-First]).
+  ([W18], [E-First]), which is selected too where the host completes one
+  of its operations with `cancelled`, as [E-Extern] lets it.
 - **[W13]** A borrow never refers to a box: `&box⟨τ⟩` and `&~box⟨τ⟩` are no
   types, since a box is lent as the `τ` inside it ([C1]).
 - **[W14] Callable types.** A callable type is the type of a parameter of a
@@ -1613,7 +1614,10 @@ does.
   1. where the host completed an operation, its site, as at
      [E-AwaitHost]: on a normal completion with its alternative and
      payload, and on a fault completion with no alternative, the fault
-     pending at the await;
+     pending at the await; but a normal completion with `cancelled`,
+     which the site of the operation does not list ([W18]), selects the
+     site `d` with `cancelled`, as a single await of the operation
+     selects its `cancelled`;
   2. otherwise the first complete operand in written order, as its own
      await completes: `take` with `given` and `v`, its link becoming
      `spent`, or with `abandoned` ([E-Take]); `next` with `empty`, the
@@ -2950,6 +2954,16 @@ spent, or receives a member that is done before it selects `cancelled`.
 That no set is the operand of two `next`. And that the form is a
 decision and nothing else.
 
+The author confirmed RO27 on 17 December 2026, when the generator first
+wrote the form (review section 6). The host may complete a cancellable operation with
+`cancelled` of its own accord ([E-Extern] lets it, as at a single
+await), and the site of the operation does not list it. Such a
+completion selects the form's `cancelled`, so that a form of one
+operation of the host is the single await of it: RF1 makes the
+operations' `cancelled` the form's, and the text had said so only of a
+cancelled task. The form's `cancelled` was no fact before and is none
+now ([TK9]), so the checker accepts what it accepted.
+
 ## 12. Changes after acceptance
 
 The author accepted this document on 20 November 2026. What changed afterwards,
@@ -3034,4 +3048,5 @@ and what asked for it:
 | 16 December 2026 | Section 3 says that the corpus prelude lists the four operations of a promise beside the built-in operations of section 6.6. | The checker has the rules of a promise since this day (oracle section 16.229). The test of the prelude proves each entry in the checker, so the prelude listed none of the four while the checker refused every program with a promise; it lists them now, with the contracts of section 3 and no condition. |
 | 16 December 2026 | Section 3 has `await first`: the form, its operands `F` and [W18]; [W11] admits `next` among them and [W12] leaves out their `cancelled`. Section 6.12 has [E-First], and [E-Turn], [E-Rest], [E-Cancel] and [E-MemberFault] name it; section 7.1 gives it its coverage, section 7.8 has [TK9], and section 8 says what is claimed of it. Section 11 has the author's answers RF1 and RF2 and what is this document's, and records the names of the cell and its one opening. | The third of the three parts of the sharing between tasks that the author chose on 14 December 2026 ([proposal](sharing-proposal.md), section 3.3), and the author's answers of 16 December 2026 (section 11). No part of the crate has `await first` yet. |
 | 16 December 2026 | [W18] says that `next` among the operands of `await first` lists a `cancelled` of its producer, and that only the `cancelled` of an operation of the host and of `take` is the form's. [E-First] says that the host withdraws the operations that lose in written order, and after the completion of the one that won. | The crate (oracle section 16.233). The text left out every `cancelled` of an operand, and the `cancelled` of a producer is an alternative with which a member exited ([W12]), not a cancellation of `next`, which has none: a set of such members could not be an operand. The order of the events of a completion and of the releases of what the operations that lose were given was not said. |
+| 17 December 2026 | [W12] and [E-First] say that a completion of an operation of the host among the operands of `await first` with `cancelled`, which the site of the operation does not list, selects the form's `cancelled`; section 11 says why (RO27). | The generator of slice 5 (oracle section 16.239): its first campaign of the form had 21 stuck runs in four programs, each a host operation that the host completed with `cancelled`, which [E-Extern] allows and [W18] leaves out of the operand. The text selected a site that does not list the alternative, and the checker accepted the programs. |
 | 17 December 2026 | [TK9] says that which alternative of `await first` holds is no fact beyond those of its operations, so that an operand complete where the form is entered is not known to win, and that [F5] asks nothing of an operand, since no form is in a contingency. | The checker of the crate (oracle section 16.235): a control of the clause file of the form relies on an empty set completing its `next` at once, and leaves the set to the end of its scope on the alternatives of the other operand and of `cancelled`; the checker refuses it by [O5], and the text did not say whether it should know better. The checker's question for an operand in a contingency has no program to ask it of. |

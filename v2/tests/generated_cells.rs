@@ -210,8 +210,11 @@ control takes(queue : &cell⟨[u32]⟩, count : cell⟨u32⟩) ■ { done {n : u
     assert!(greatest >= 1, "every number drawn is 0");
 }
 
-/// Generated programs with an episode (seeds 19 and 32 of slice 5; seed
-/// 18, with three episodes, takes ten times as long): the campaign of
+/// Generated programs with an episode (seeds 19 and 94 of slice 5; seed
+/// 18, with three episodes, takes ten times as long; seed 94 stands for
+/// seed 32 since 17 December 2026, whose program gained an episode of
+/// `await first` and has no episode of a cell since, oracle section
+/// 16.239): the campaign of
 /// each, with its mutants, has no finding, so no mutant with a stuck run
 /// is accepted; its second openings and its moves under an opening, of
 /// the four controls that a program with cells declares and of its
@@ -225,7 +228,7 @@ fn the_mutants_of_generated_openings_are_rejected_with_their_stuck_runs() {
         seconds: 60,
         ..fuzz::Options::default()
     };
-    for (seed, second, moved) in [(19, 12, 1), (32, 12, 2)] {
+    for (seed, second, moved) in [(19, 12, 1), (94, 12, 2)] {
         let report = fuzz::campaign(seed, 1, &options);
         assert!(
             report.findings.is_empty(),
@@ -278,7 +281,11 @@ fn the_mutants_of_generated_openings_are_rejected_with_their_stuck_runs() {
 /// programs with cells, 142 had an episode until then; five of those
 /// with promises too changed from their first episode of a promise on,
 /// and of them seeds 200 and 426 have no episode of a cell any more, and
-/// seeds 206, 702 and 823 have one now.
+/// seeds 206, 702 and 823 have one now. Since 17 December 2026 the three
+/// controls of a program in which an episode of `await first` began stand
+/// last (oracle section 16.239), and the programs of seeds 32, 142 and 199,
+/// changed from their first episode of the form on, have no episode of a
+/// cell any more, and that of seed 220 has one now: 143 became 141.
 #[test]
 fn one_program_in_four_has_cells_declared_after_every_other_declaration() {
     use villanelle_v2::syntax::Declaration;
@@ -319,8 +326,12 @@ fn one_program_in_four_has_cells_declared_after_every_other_declaration() {
             continue;
         }
         with_cells += 1;
-        // The four controls of a program with promises come last.
-        let names = match names.iter().position(|name| *name == "give_promised") {
+        // The four controls of a program with promises come last, and
+        // after them the three of a program with `await first`.
+        let names = match names
+            .iter()
+            .position(|name| *name == "give_promised" || *name == "gives_first")
+        {
             Some(first) => &names[..first],
             None => &names[..],
         };
@@ -336,5 +347,5 @@ fn one_program_in_four_has_cells_declared_after_every_other_declaration() {
             with_an_episode += 1;
         }
     }
-    assert_eq!((with_cells, with_an_episode), (225, 143));
+    assert_eq!((with_cells, with_an_episode), (225, 141));
 }

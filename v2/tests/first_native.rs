@@ -172,6 +172,8 @@ const OWNERS: &[&str] = &[
     "worker",
     "serves",
     "nothing_to_wait_for",
+    "quits",
+    "members_own_cancelled",
     "fails",
     "waits_first_with_a_member",
     "member_fails",
@@ -216,7 +218,7 @@ fn the_runs_of_the_clause_file_agree() {
         );
         agree("e_first.core", &program, &specs, usize_bits);
     }
-    assert_eq!(specs.len(), 39);
+    assert_eq!(specs.len(), 42);
 }
 
 /// A program with no task set: the task is alone in its run, and its wait
@@ -231,7 +233,7 @@ fn a_task_alone_waits_at_the_form_with_no_scheduler() {
     let source = without(&names);
     assert!(!source.contains("tasks⟨"), "{source}");
     for (label, source, runs) in [
-        ("e_first.core alone", source, 24),
+        ("e_first.core alone", source, 26),
         ("alone.core", ALONE.to_string(), 5),
     ] {
         let (program, specs) =

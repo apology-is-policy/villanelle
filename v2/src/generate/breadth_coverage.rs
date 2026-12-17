@@ -12,7 +12,7 @@ use crate::int::Int;
 use crate::typed::{self, Arithmetic, BuiltinOp, FloatType, IntType, Overflow, Type};
 
 /// The constructs of phase 5 that the generator of slice 5 writes.
-pub const BREADTH_CONSTRUCTS: [&str; 85] = [
+pub const BREADTH_CONSTRUCTS: [&str; 88] = [
     "limit-min",
     "limit-max",
     "limit-usize-max",
@@ -92,6 +92,9 @@ pub const BREADTH_CONSTRUCTS: [&str; 85] = [
     "promise-given",
     "promise-abandoned",
     "promise-taken",
+    "first-host",
+    "first-take",
+    "first-next",
     "await-float",
     "spawn-float",
     "supervise-float",
@@ -432,8 +435,15 @@ impl Coverage {
                     self.expressions(item);
                 }
             }
-            // The generator writes no `await first` yet.
+            // An operand of each kind of `await first` ([W18]).
             C::First { operands, .. } => {
+                for operand in operands {
+                    self.hit(match operand.op_kind {
+                        typed::Operation::AwaitTake { .. } => "first-take",
+                        typed::Operation::AwaitNext(..) => "first-next",
+                        _ => "first-host",
+                    });
+                }
                 for item in operands.iter().flat_map(|operand| &operand.arguments) {
                     self.expressions(item);
                 }
