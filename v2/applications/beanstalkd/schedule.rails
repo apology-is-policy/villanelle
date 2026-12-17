@@ -59,3 +59,28 @@ pub control promote(t: &~tube, places: &~[usize], d: &jobs.directory, now: i64)
 │ ├ ready        → ■ ready {head.key}
 │ └ inconsistent → ■ inconsistent
 ╵
+
+pub variant event: tick {now: i64} │ disconnected
+
+┄ The original connection timer expires a reservation strictly after
+┄ its deadline. On disconnect the owner gives up the job immediately.
+┄ In either case keep the recorded delay but put the job straight back
+┄ in the ready queue.
+pub control requeue(
+    t: &~tube, places: &~[usize], d: &~jobs.directory,
+    key: jobs.ticket, owner: u64, cause: event
+) ■ ready │ waiting {until: i64} │ missing │ inconsistent
+│ Δ jobs.edit(~d, key): found {j} │ missing → ■ missing
+│ ? j.tube ≠ t.number → ■ missing
+│ Δ j.lease: held {who, time} │ free → ■ missing
+│ ? who ≠ owner → ■ missing
+│ Δ cause
+│ ├ tick {now} → ? now ≤ time → ■ waiting {time}
+│ └ disconnected
+│ Δ make_ready(~t, ~places, key, j.priority): ready │ inconsistent → ■ inconsistent
+│ j.lease ← jobs.reservation.free
+│ Δ cause
+│ ├ tick → j.timeouts ← j.timeouts +% 1
+│ └ disconnected
+│ ■ ready
+╵

@@ -1,0 +1,92 @@
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/schedule.rails" as schedule
+import "../../applications/beanstalkd/store.rails" as store
+import "../../applications/beanstalkd/reserve.rails" as reserve
+
+pub control return_job(close: bool, late: i64)
+    ■ changed {timeouts: u32, claims: u32, urgent: usize}
+    ■ waiting {until: i64}
+    ■ broken
+│ Δ store.create(): made {~s}
+│ Δ schedule.create(2): made {~t}
+│ Δ store.put(~s, ~t, 9, 8, 1, 0, [0, 255])
+│ ├ inserted {key}
+│ ├ overflow     → ■ broken
+│ ├ no_ids       → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ reserve.claim(~s, ~t, key, 3, 5)
+│ ├ reserved
+│ ├ missing      → ■ broken
+│ ├ overflow     → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ reserve.touch(~s, key, 3, 15): touched │ missing → ■ broken │ overflow → ■ broken
+│ cause := ? close → schedule.event.disconnected │ schedule.event.tick {late}
+│ Δ schedule.requeue(~t, ~s.places, ~s.directory, key, 3, cause)
+│ ├ ready
+│ ├ waiting {until} →
+│ │ ┆ ? len(t.ready) ≠ 0 ∨ t.urgent ≠ 0 → ■ broken
+│ │ ┆ Δ jobs.read(s.directory, key): found {held} │ missing → ■ broken
+│ │ ┆ Δ held.lease: held {who, time} │ free → ■ broken
+│ │ ┆ ? who ≠ 3 ∨ time ≠ until ∨ held.timeouts ≠ 0 → ■ broken
+│ │ ┆ ■ waiting {until}
+│ ├ missing      → ■ broken
+│ └ inconsistent → ■ broken
+│ ? len(t.ready) ≠ 1 ∨ len(t.delayed) ≠ 0 → ■ broken
+│ Δ jobs.read(s.directory, key): found {back} │ missing → ■ broken
+│ Δ back.lease: free │ held → ■ broken
+│ ? back.delay ≠ 8 ∨ back.priority ≠ 9 → ■ broken
+│ Δ schedule.requeue(~t, ~s.places, ~s.directory, key, 3, schedule.event.disconnected)
+│ ├ missing
+│ ├ ready        → ■ broken
+│ ├ waiting      → ■ broken
+│ └ inconsistent → ■ broken
+│ urgent := t.urgent
+│ Δ reserve.next(~s, ~t, 4, 1000000100)
+│ ├ reserved {another, end}
+│ ├ empty        → ■ broken
+│ ├ overflow     → ■ broken
+│ └ inconsistent → ■ broken
+│ ? another.id ≠ key.id ∨ end ≠ 2000000100 → ■ broken
+│ Δ jobs.read(s.directory, another): found {j} │ missing → ■ broken
+│ ■ changed {j.timeouts, j.reserves, urgent}
+╵
+
+//! check
+//! run return_job(false, 1000000014) => done waiting {1000000015}
+//! run return_job(false, 1000000015) => done waiting {1000000015}
+//! run return_job(false, 1000000016) => done changed {1, 2, 1}
+//! run return_job(true, 0) => done changed {0, 2, 1}
+
+pub control invalid(kind: u8) ■ safe {jobs: usize, count: u32, end: i64} │ broken
+│ Δ store.create(): made {~s}
+│ Δ schedule.create(1): made {~t}
+│ Δ store.put(~s, ~t, 2048, 0, 1, 0, [])
+│ ├ inserted {key}
+│ ├ overflow     → ■ broken
+│ ├ no_ids       → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ reserve.next(~s, ~t, 7, 0)
+│ ├ reserved
+│ ├ empty        → ■ broken
+│ ├ overflow     → ■ broken
+│ └ inconsistent → ■ broken
+│ ~ticket := key
+│ ? kind = 0 → ticket ← jobs.ticket {2, key.slot}
+│ ? kind = 1 → t.number ← 3
+│ owner: u64 := ? kind = 2 → 9 │ 7
+│ ? kind = 3 → s.places ← [0]
+│ Δ schedule.requeue(~t, ~s.places, ~s.directory, ticket, owner, schedule.event.tick {1000000001})
+│ ├ missing      → ? kind = 3 → ■ broken
+│ ├ inconsistent → ? kind ≠ 3 → ■ broken
+│ ├ ready        → ■ broken
+│ └ waiting      → ■ broken
+│ Δ jobs.read(s.directory, key): found {j} │ missing → ■ broken
+│ Δ j.lease: held {who, time} │ free → ■ broken
+│ ? who ≠ 7 → ■ broken
+│ ■ safe {len(t.ready), j.timeouts, time}
+╵
+
+//! run invalid(0) => done safe {0, 0, 1000000000}
+//! run invalid(1) => done safe {0, 0, 1000000000}
+//! run invalid(2) => done safe {0, 0, 1000000000}
+//! run invalid(3) => done safe {0, 0, 1000000000}

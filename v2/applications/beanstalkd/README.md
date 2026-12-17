@@ -155,3 +155,9 @@ Only the owner can call `reserve.touch` successfully. It starts the
 time to run again at the supplied time. Overflow leaves the previous
 deadline unchanged. These controls receive a clock reading and an
 owner ID from the caller. They do not wait for jobs or run timers.
+
+For each reservation, `schedule.requeue` accepts a tick or a disconnect
+from the owner. At the exact reservation deadline the tick still gives
+`waiting`. A later tick returns the job to the ready queue and counts
+one timeout. Disconnect returns it immediately without counting a
+timeout. Both keep the priority and bypass the original delay.

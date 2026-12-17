@@ -51,3 +51,13 @@ fn reservations_follow_the_ticket_and_only_the_owner_can_touch_them() {
         .join("\n");
     beanstalkd::check_cases("tests/beanstalkd/reserve.rails", &cases, 8);
 }
+
+#[test]
+fn a_reservation_expires_after_its_deadline_or_ends_on_disconnect() {
+    let cases = include_str!("beanstalkd/timeouts.rails")
+        .lines()
+        .filter(|line| line.starts_with("//! run "))
+        .collect::<Vec<_>>()
+        .join("\n");
+    beanstalkd::check_cases("tests/beanstalkd/timeouts.rails", &cases, 8);
+}

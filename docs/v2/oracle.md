@@ -13831,6 +13831,29 @@ Using creation time changed the deadline, allowing a second claim
 to reach the time check reported overflow instead of a missing job,
 and assuming a vacant slot to be impossible failed [P6].
 
+### 16.254 A reservation ends on timeout or disconnect, 17 December 2026
+
+The timer for a reservation uses a different comparison from the one
+for a delayed job. Upstream `prot.c` stops expiring reservations
+when the earliest deadline is at or after the current time. Thus
+`schedule.requeue` puts a reserved job back on the ready heap only
+when a tick is strictly later. Disconnect returns it immediately.
+Both paths retain the recorded delay and priority, and only the
+timer increments the unsigned 32-bit timeout count.
+
+From `v2`, run `vn2 test tests/beanstalkd/timeouts.rails` and
+`cargo test --test beanstalkd_jobs a_reservation_expires`. Eight cases
+give 2,226 certificates. Three ticks are one nanosecond before, at
+and one nanosecond after a deadline extended by touch. An immediate
+disconnect and a second reservation exercise reuse of the same job.
+A wrong owner, wrong tube, stale ticket or occupied position must
+leave the owner, deadline and count as they were.
+
+Eleven changes each broke a script. Returning the job at equality
+made the second tick succeed early. Counting both paths gave one
+timeout after a disconnect. Returning the job with priority 1,024
+lost the urgent count.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
