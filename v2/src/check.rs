@@ -8670,6 +8670,12 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
                 _ => {}
             }
         }
+        // A loop restart and the entry to a contingency need the feasible
+        // mentions of that nested body. Neither can target the root. Its
+        // statements still take part in the ordinary backward liveness walk.
+        if body_id == 0 {
+            return map;
+        }
         let mut feasible = BTreeSet::new();
         for (&v, &g) in &map {
             if self

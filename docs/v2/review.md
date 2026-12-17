@@ -3281,6 +3281,23 @@ test: what a name has of its type is a sort, `Int` for every integer type
 and the sort of the branches for any other, so the type adds nothing,
 and it is not in the key since.
 
+**RC57. Collecting mentions for a restart of the root exhausted
+[J6].** Found 17 December 2026 while trying two links per slot for
+buried jobs. At `dc6d8b23` the checker reaches two million steps
+deciding whether a history is feasible on the final line of
+`dense_change` in `v2/tests/kernels/rc57_slot_links.core`. The two
+interpreters agree on all four runs. Moving just the append into a
+second control avoids the limit.
+
+`LoanChecker::collect_body_mentions` asked which borrowed names each
+body could mention on a feasible path. The result is read for a loop
+body, a contingency and the loop targeted by a recovery. None can
+be the root of the control. The checker returns the root's map after
+visiting every child, before making those extra queries at the root.
+Ordinary liveness and the loan checks still visit the root. The bound
+and the decision procedure are unchanged. See oracle section 16.258
+for the test and its failing variant.
+
 ## 6. Oracle and erased interpreter, slices 2 to 4
 
 Each probe states what the core requires as a run directive. 21 of 56 fail.
@@ -6658,6 +6675,7 @@ A finding is closed here with the date and the test that holds it.
 | RC54 | Found and closed 14 December 2026. The search made the instance of its length for every string literal of every query, and the campaigns showed 9 to 21% more nodes of diagrams for the same queries; a literal waits for it until a term is the length of something that may be a text ([J3], section 5, oracle section 16.214). Test: `a_literal_has_its_length_once_the_length_of_a_text_is_asked_rc54` (`v2/tests/string_literal_facts.rs`). |
 | RC55 | Found and closed 15 December 2026, in the checker's rules for a cell before they were published. The rules counted every `await` as a write to the contents of every cell ([L3] (a)) and not the supervision of an `async boundary`, whose body waits in the task that supervises it ([E-Supervise]): a control that held an opening across one was accepted, and its run is stuck by [B1] where a member that had the turn opened the cell. The core's [L3] (a) had the same gap and names the supervision since (core, section 12). Test `the_supervision_of_an_async_boundary_writes_the_contents_of_every_cell_l3` in `v2/tests/cell_rules.rs` (oracle section 16.221). |
 | RC56 | Found and closed 16 December 2026, by the campaign of slice 5 that validated the generator of promises (seed 4955; older than the promise). The term of a conditional that is not a formula was a fresh name at each translation ([I14]), and a function is unfolded where it is called, so an obligation that repeated a bind of nested calls of a function with a conditional had two names for each and was decided only through the arithmetic above them: the limit of [J6]. The solver names a conditional once for its condition and branches (`Solver::conditional`; fact logic [I14], change 42). Tests `a_conditional_written_twice_is_one_name_rc56` and `conditionals_that_differ_are_two_names_rc56` in `v2/tests/checker.rs` (section 5, oracle section 16.232). |
+| RC57 | Found and closed 17 December 2026. A feasibility query unused at the root exceeded [J6] for two link updates. Tested by `updating_slot_links_does_not_query_a_restart_of_the_root_rc57` in `v2/tests/checker.rs`. |
 | RC36 | Closed on 1 December 2026 (found on 30 November by the mutants of slice 4). The checker accepted a write to a lent place in the work of a boundary that faults when the contingency restarts the loop around (`recover ↑ ℓ`) and the borrow is used after the loop; a run was stuck (X4 B1). What is live at the start of a contingency is live throughout its work now: `what_a_contingency_that_restarts_a_loop_uses_is_live_in_the_work_rc36` (`v2/tests/checker_slice3.rs`, section 5) |
 | RC37 | Closed on 1 December 2026 (found the same day). The checker refused by [L3] four programs of seeds 1 to 10,000 that the generator writes as valid and that are not stuck (slice 3: 3879, 7458, 9156; slice 4: 7326). In each, `↑ ℓ` or `recover ↑ ℓ` in a loop within the body of `ℓ` ends the scope of a borrow that the inner loop mentions, and [L2a] kept it live. A restart keeps alive only the names that outlive it now, and [L2a] says so: `a_restart_of_a_loop_ends_the_borrows_bound_in_its_body_rc37` (`v2/tests/checker_slice3.rs`, with the two reductions). A fifth refusal, seed 4088, was RG13 (section 4) |
 | RC26 | Closed 1 December 2026 by the author's choice: [J1] and [J3] of the [fact logic](facts.md) say what the checker does. That a variant value has one of its constructors comes from a decision ([I11]), and `t = S {t.x₁, …, t.xₙ}` is an instance for two values whose fields are terms (facts.md section 14, entry 17). The three statements stay refused, and the table `LEFT_OUT` of `v2/tests/checker_slice2.rs` holds them |

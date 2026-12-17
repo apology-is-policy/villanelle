@@ -1,0 +1,37 @@
+copy struct link {prev : usize, next : usize}
+
+control dense_change(links : &~[link], head : usize, slot : usize, spare : usize, live : usize) ■ { changed {front : usize} │ broken {} }
+⊤ ▷ _t0 : ? slot ≥ len(links) ∨ spare ≥ len(links)
+_t0.true ▷ ■ broken {}
+⊤ ▷ _t1 : ? live = 1
+_t1.true ▷ links[spare] ← link {spare, spare}
+_t1.true ▷ ■ changed {spare}
+⊤ ▷ before := links[slot].prev
+⊤ ▷ after := links[slot].next
+⊤ ▷ _t2 : ? before ≥ len(links) ∨ after ≥ len(links)
+_t2.true ▷ ■ broken {}
+⊤ ▷ links[before].next ← after
+⊤ ▷ links[after].prev ← before
+⊤ ▷ front := ? slot = head → after │ head
+⊤ ▷ _t3 : ? front ≥ len(links)
+_t3.true ▷ ■ broken {}
+⊤ ▷ tail := links[front].prev
+⊤ ▷ _t4 : ? tail ≥ len(links)
+_t4.true ▷ ■ broken {}
+⊤ ▷ links[spare] ← link {tail, front}
+⊤ ▷ links[tail].next ← spare
+⊤ ▷ links[front].prev ← spare
+⊤ ▷ ■ changed {front}
+
+pub control exercise(slot : usize, spare : usize, live : usize) ■ { changed {head : usize, prev : usize, next : usize} │ broken {} }
+⊤ ▷ ~rows := [link {1, 1}, link {0, 0}, link {2, 2}]
+⊤ ▷ dense_change : Δ dense_change(&~rows, 0, slot, spare, live) ▸ changed {front} │ broken {}
+dense_change.broken ▷ ■ broken {}
+⊤ ▷ _t0 : ? front ≥ len(rows)
+_t0.true ▷ ■ broken {}
+⊤ ▷ ■ changed {front, rows[front].prev, rows[front].next}
+
+//! run exercise(0, 2, 2) => done changed {1, 2, 2}
+//! run exercise(1, 2, 2) => done changed {0, 2, 2}
+//! run exercise(0, 2, 1) => done changed {2, 2, 2}
+//! run exercise(0, 3, 1) => done broken {}

@@ -1715,6 +1715,19 @@ fn done_and_accepted(clause: &str, source: &str) -> CheckedProgram {
     accept_core(clause, source)
 }
 
+/// The history of a use of the root parameter used to exhaust [J6]
+/// after the last bounds check, while collecting mentions for [L2].
+#[test]
+fn updating_slot_links_does_not_query_a_restart_of_the_root_rc57() {
+    let source = include_str!("kernels/rc57_slot_links.core");
+    let checked = done_and_accepted("RC57", source);
+    assert!(!checked.certificates.is_empty());
+    let stuck = source
+        .replace("spare ≥ len(links)", "spare > len(links)")
+        .replace("=> done broken {}", "=> stuck X7 E-Index");
+    stuck_and_rejected("P5", &stuck);
+}
+
 /// First ask all eight independent questions, then ask a follow-up to
 /// each affirmative reply. The two scripts take and skip every follow-up.
 fn interleaved_decisions() -> String {

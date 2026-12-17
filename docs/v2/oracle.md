@@ -13915,6 +13915,31 @@ input kept the header and the next request in the stored bytes.
 Replaying the first request picked the wrong winner. Ignoring delay
 let a higher-priority job be reserved early.
 
+### 16.258 Mentions at the root of a control, 17 December 2026
+
+A link update in the buried job study exposed a limit in loan
+checking (review RC57). From `v2`, run the following commands.
+
+```sh
+vn2 test tests/kernels/rc57_slot_links.core
+vn2 check tests/kernels/rc57_slot_links.core
+cargo test --test checker --test checker_slice3 --no-fail-fast
+```
+
+With the checker of `dc6d8b23`, the four runs agree but the check
+reaches [J6] at `dense_change:24` while deciding whether a history
+is feasible. Without the unused queries at the root, the checker
+gives 75 certificates and the reader validates all 75 from text.
+`updating_slot_links_does_not_query_a_restart_of_the_root_rc57`
+also admits the index equal to the vector length in the guard of
+a second program. Its last run is stuck at [X7] E-Index and the
+checker rejects the assignment by [P5].
+
+The two test binaries give 45 and 22 tests respectively. The second
+includes the tests for a contingency that restarts a loop (RC36)
+and for borrows that end on a restart (RC37). The new test catches
+the old checker with the root feasibility query restored.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
