@@ -1,0 +1,28 @@
+┄ A member at a single await of an operation of the host that is given a
+┄ view it may change, lent the place of the entry's caller, and stopped by
+┄ its owner's fault: where the operation is complete and the member ready,
+┄ what the host wrote behind the view is written back to the place, which
+┄ the run leaves to the host; where the member waits, the host withdraws
+┄ the operation, and the place is as the task had it. `host.c` is the host.
+
+pub view struct fields {heading: &string, index: usize}
+pub view struct nested {row: fields, other: bool}
+
+extern async control mark_soon(value: &~nested) ■ result {index: &usize ∈ value} │ cancelled
+    uses io
+extern async control wait_owner(n: u32) ■ fired │ cancelled uses io
+
+async control marks_once(value: &~nested) ■ marked │ stopped uses io
+│ Δ await mark_soon(~value): result {mark} → ■ marked │ cancelled → ■ stopped
+╵
+
+async control stops_a_marker(value: &~nested, n: u32) ■ done faults uses io
+│ ~pool: tasks<marks_once> := tasks()
+│ spawn marks_once(~value) into pool
+│ Δ await wait_owner(n): fired │ cancelled
+│ fault "the owner fails"
+╵
+
+pub control run_stops_a_marker(value: &~nested, n: u32) ■ done faults uses io
+│ forward run stops_a_marker(~value, n)
+╵

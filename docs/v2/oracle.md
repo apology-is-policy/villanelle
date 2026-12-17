@@ -13144,6 +13144,31 @@ it, to skip its scan where it is zero, and the scan finds each form by
 the header of its member, so that the count spares a scan and changes no
 turn.
 
+### 16.238 A member stopped at a single await writes its view back, 17 December 2026
+
+A test that was missing, which a break showed during the work of section
+16.237. Where a member is stopped at a single await of an operation of
+the host that is given a view it may change ([E-Stop]; `stop_call` in
+`codegen.rs`), compiled code writes the view back before the activation
+stops, as the stop of a member at `await first` does (section 16.237).
+Without the write-back every test of the crate passed. The code is
+unchanged. No native run can show it, since the host of the native
+harness writes nothing behind a view.
+
+**Test** (`v2/tests/host_stop_view.rs`). A C host
+(`v2/tests/host_stop_view/host.c`) runs `host_stop_view/stop.rails`,
+which the checker accepts whole, at both widths and both levels: a
+member lent the place of the entry's caller, at an await of an operation
+that may change it, and its owner, which fails. Where the host completes
+the member's operation, writes into its copy of the view and cancels the
+root at the next turn, at which the owner is chosen before the member,
+which is ready, the place that the run leaves to the host holds what the
+host wrote; where the host completes the owner's operation first, it
+withdraws the member's, and the place holds what the task had. The break
+of the write-back fails the test.
+
+The code asked no question of the specification.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

@@ -1241,6 +1241,131 @@ with either arm changed. Since then the local gate of a checkpoint lints
 and tests the bridge crate, and the workflow of the workbench is run on
 the branch of a correction or a batch before it is pushed to `main`.
 
+Checkpoint 190 (Claude, 16 and 17 December) finishes the promise and
+builds `await first`, the last part of the sharing that the author chose
+for the port of `beanstalkd`. The port is not begun. The first
+checkpoint compiles the promise and its future (oracle section 16.230: a
+promise and a future are each the address of their link; a task waits
+for a link as a root or a member; a run at rest ends `deadlocked` in the
+native harness and stops the process in a program) and closes RB34,
+found with it. The second gives a program with a promise its C
+interface, which no link crosses ([W17]; section 16.231): no stand-in of
+the promise is left. The third has the generator of slice 5 write
+promises in one program in four, with members that give, take and relay
+and runs that come to rest, and two mutation kinds aimed at a promise
+and at `take` (section 16.232); it closes RG22 and RB35, found with it,
+and RC56, which its first hosted campaign found. The fourth specifies
+`await first` in the core and the surface ([W18], [E-First], [TK9],
+[U28]) with the author's answers of 16 December (core, section 11, RF1
+and RF2): the form has one `cancelled` of its own, `next` of a set is
+among its operands, and the cell keeps its names and one exclusive
+opening. The fifth reads and runs the form in the core text, the oracle
+and the erased semantics (section 16.233) and closes RO26, found with
+it. The sixth reads and writes it in Rails (section 16.234). The seventh
+gives the checker its rules (section 16.235). The eighth compiles it in
+a task that is not a member of a set (section 16.236), and the ninth in
+a member task (section 16.237): a member parks at the form with a record
+that its header names, and the scheduler asks at the start of each turn,
+after the root, as the oracle's step does. No stand-in of the form is
+left. The tenth writes a test that was missing, which a break showed
+while the ninth was written: the stop of a member at a single await
+writes back what the host wrote behind a view, and no test held it
+(section 16.238). This paragraph is in the same commit.
+
+**`await first` is not done.** The generator writes no form, so no
+campaign reaches one in the checker or in compiled code. The form rests
+on its clause files and their tests: the clause file of section 16.233,
+the Rails file of section 16.234, the rule files of section 16.235, and
+the files of sections 16.236 and 16.237 (`roots.core`, `links.core`,
+`next.core`, `alone.core`, `members.core`, `member_links.core`) with
+the C host of a view.
+
+Breaks of the code were written at each checkpoint that changed the
+crate, each one change at one place, and run against the tests of their
+checkpoint, in rounds as tests were added and breaks written again: 87
+of compiled code for the promise, 10 of its C interface, 38 of the
+generator and its two kinds with 6 of RC56's repair, 64 of the reading
+and the two semantics of the form, 52 of Rails, 37 of the checker's
+rules, 75 of compiled code in tasks that are not members and 58 in
+member tasks. Twenty-one pass every test and stay, each with the reason
+why no run or no test can show it: five of the promise in compiled code
+(section 16.230), five of the two semantics (16.233), four of the rules
+(16.235), six of compiled code in tasks that are not members (16.236)
+and one in member tasks (16.237). Code that breaks showed to be without
+effect is removed: a condition of the generator, a type in a key of
+RC56's repair and a condition of the Rails reader; two arms of the
+semantics are made unreachable (section 16.233); and five breaks of
+compiled code in tasks that are not members were of code that is gone
+or was restored (section 16.236). Every other break fails
+a test in the last round of its checkpoint. Breaks that passed every
+test as first written showed tests that were missing, and each has its
+test now. One of compiled code in member tasks passed every run by
+luck: a header left naming the record of a form after a member's fault
+was read, at the next offer of the host, from a slot that the code
+after the form had reused, as a form with no operation. A run in which
+the member's set is cancelled while it waits for a set of its own fails
+with it now.
+
+Five findings were made in the batch and closed in it: RB34 and RB35
+(section 7), RG22 (section 4), RC56 (section 5) and RO26 (section 6).
+RB35 (compiled code refused a member declared before the leaf member
+that it spawns), RC56 (the checker named a conditional anew each time it
+was written and reached the limit of [J6] on an obligation that repeated
+nested calls) and RO26 (the erased semantics released nothing that the
+statement after a completed await would take, where the fault of a
+member reached its owner in the work of a named boundary) are older than
+the promise and the form. The test of section 16.238 is of code older
+than the batch too.
+
+Each checkpoint that changed the crate ran the strict workflow and the
+workflow of the web workbench on a branch of its own, and its runs were
+read before the next was committed on it, but the fourth, which is
+documents; the tenth ran them on the commit that is pushed. The strict
+run of the ninth has
+1,008 tests, where checkpoint 180 had 943, with 383 files, 2,490 runs
+and 3,678 certificates of the workflow's lists. Every checkpoint but the
+fourth and the tenth, which changes no code of a campaign, ran the
+twenty campaigns as well; the third ran them twice, since
+the first run found RC56. In every other run all twenty commands exited
+zero with no finding. Against checkpoint 180 the last run stands so:
+
+- the eighteen reports of slices 1 to 4 are byte-identical, in each run;
+- the two of slice 5 differ since the third checkpoint, as the change to
+  its generator says, and in nothing since. The 10,000 programs are
+  accepted, with 1,955,442 runs where they had 1,953,966, 2,930 of which
+  come to rest and end `deadlocked`, and no listed construct is left
+  unreached; the search asks 3,319,826 queries where it asked 3,242,650
+  and builds 289,710,219 nodes of diagrams where it built 292,185,774.
+  The mutant campaign has 20,065 mutants where it had 19,122: 3,588 are
+  rejected where 3,246 were, 2,264 of them with a stuck run where 2,245
+  were, and none with a stuck run is accepted. The two kinds aimed at a
+  promise made 85 of them, all rejected, 13 with a stuck run. Two
+  constructs that the forty programs of the mutant campaign reached are
+  not reached since the third checkpoint (a captured `run` and a vector
+  of `f64`), since two of its seeds write promises now;
+- no generated program holds `await first`.
+
+[Campaigns](https://github.com/apology-is-policy/villanelle/actions/runs/49979162060),
+[those of the third checkpoint](https://github.com/apology-is-policy/villanelle/actions/runs/49792903560),
+[its first run](https://github.com/apology-is-policy/villanelle/actions/runs/49784024968).
+
+Known gaps, found while writing the batch and not closed by it:
+
+- the port is not begun, and no generated task shares a cell;
+- the generator writes no `await first` (above);
+- the checker proves nothing of [E-Rest], and its rules for `await
+  first` refuse some programs whose runs end: four controls of the
+  clause file of section 16.233 state what only a run knows, and an
+  operand complete as the form is entered is not known to win ([TK9],
+  section 16.235);
+- the names of the forms of the promise and of `deadlocked` are the
+  specification's and are not confirmed by the author;
+- no hosted campaign compiles the programs of slice 5;
+- the gaps of checkpoints 160, 170 and 180 stand as their paragraphs
+  have them, but for the promise, which is compiled and generated since
+  the first three checkpoints of this batch, and `await first`, which is
+  specified and built in every part but the generator.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
@@ -5631,6 +5756,17 @@ and 2, which did not build, fail one written again; 12 showed a test
 that was missing, written; one passes every test and stays, explained in
 the oracle's section (a count that spares the scheduler a scan). The
 1,005 tests of the crate pass on the change.
+
+**A member stopped at a single await writes its view back** (17
+December 2026, oracle section 16.238). A break made while the form was
+compiled in member tasks showed that no test held the write-back of a
+view where a member is stopped at a single await of an operation of the
+host: without it every test of the crate passed. The code is unchanged
+and older than the batch. A C host (`v2/tests/host_stop_view.rs`) runs a
+member lent the place of the entry's caller and stopped by its owner's
+fault, where the host completed its operation and wrote behind the view,
+and where it waits; the place that the run leaves to the host holds what
+the host wrote, and what the task had. The break fails the test.
 
 ## 8. Rails reader and formatter (`surface.rs`)
 
