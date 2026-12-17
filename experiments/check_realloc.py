@@ -6,6 +6,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parent
 DRIVERS = [
+    "collections_review/buried_queue/driver.c",
     "collections_review/job_directory/driver.c",
     "collections_review/job_queue/driver.c",
     "coroutines/v2/driver_cancellation.c",

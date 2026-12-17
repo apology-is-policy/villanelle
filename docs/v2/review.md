@@ -1495,6 +1495,12 @@ Choosing among tubes, tracking a client's reservations, buried jobs and their
 precedence for a batch of kicks, waiting clients, the log and the
 serving loop remain open. No server comparison has run.
 
+The [burial order study](../../experiments/collections_review/buried_queue/README.md)
+compares two forms of links with a ring in isolation. Its
+`probe.py` checks 126 scripts and eight deliberate changes.
+The author chose two links per directory slot on 17 December 2026.
+The study covers neither the surrounding job records nor clients.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

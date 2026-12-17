@@ -1,0 +1,210 @@
+┄ Slots 0 through live - 1 start in burial order. Slot live is
+┄ the spare. Replace the head or a named slot with the spare.
+┄ The removed slot becomes the next spare.
+control choose(word: u32, i: usize, every: usize, live: usize, spare: usize, head: usize)
+    ⊢ live > 0
+    ■ picked {slot: usize}
+│ ? every = 0 → ■ picked {head}
+│ ? i mod every ≠ 0 → ■ picked {head}
+│ slot := usize(word) mod live
+│ ? slot = spare → ■ picked {live}
+│ ■ picked {slot}
+╵
+
+copy struct link {prev: usize, next: usize}
+
+pub control dense(words: &[u32], live: usize, slots: usize, every: usize)
+    ⊢ 0 < live ∧ live < slots
+    ■ done {sum: u64} │ broken
+│ ~links: [link] := []
+│ ↻ fill(k: usize := 0)
+│ ║ ⊢ k ≤ slots
+│ ║ ? k = slots →
+│ ║ ┆ Δ run_dense(~links, words, live, every): done {sum} → ■ done {sum} │ broken → ■ broken
+│ ║ prev := ? k = 0 → live - 1 │ k - 1
+│ ║ next := ? k + 1 = live → 0 │ k + 1
+│ ║ links.push(link {prev, next})
+│ ║ ↑ fill(k + 1)
+╵
+
+control run_dense(links: &~[link], words: &[u32], live: usize, every: usize)
+    ⊢ live > 0
+    ■ done {sum: u64} │ broken
+│ ↻ step(i: usize := 0, head: usize := 0, spare: usize := live, sum: u64 := 0)
+│ ║ ⊢ i ≤ len(words)
+│ ║ ? i = len(words) →
+│ ║ ┆ ↻ finish(k: usize := 0, at: usize := head, total: u64 := sum)
+│ ║ ┆ ║ ⊢ k ≤ live
+│ ║ ┆ ║ ? k = live →
+│ ║ ┆ ║ ┆ ? at ≠ head → ■ broken
+│ ║ ┆ ║ ┆ ■ done {total}
+│ ║ ┆ ║ ? at ≥ len(links) → ■ broken
+│ ║ ┆ ║ ↑ finish(k + 1, links[at].next, total *% 257 +% u64(at))
+│ ║ Δ choose(words[i], i, every, live, spare, head): picked {slot}
+│ ║ Δ dense_change(~links, head, slot, spare, live): changed {front} │ broken → ■ broken
+│ ║ ↑ step(i + 1, front, slot, sum *% 257 +% u64(slot))
+╵
+
+control dense_change(links: &~[link], head: usize, slot: usize, spare: usize, live: usize)
+    ■ changed {front: usize} │ broken
+│ ? slot ≥ len(links) ∨ spare ≥ len(links) → ■ broken
+│ ? live = 1 →
+│ ┆ links[spare] ← link {spare, spare}
+│ ┆ ■ changed {spare}
+│ before := links[slot].prev
+│ after := links[slot].next
+│ ? before ≥ len(links) ∨ after ≥ len(links) → ■ broken
+│ links[before].next ← after
+│ links[after].prev ← before
+│ front := ? slot = head → after │ head
+│ forward dense_append(~links, front, spare)
+╵
+
+control dense_append(links: &~[link], front: usize, spare: usize)
+    ■ changed {first: usize} │ broken
+│ ? spare ≥ len(links) → ■ broken
+│ ? front ≥ len(links) → ■ broken
+│ tail := links[front].prev
+│ ? tail ≥ len(links) → ■ broken
+│ links[spare] ← link {tail, front}
+│ links[tail].next ← spare
+│ links[front].prev ← spare
+│ ■ changed {front}
+╵
+
+pub control sparse(words: &[u32], live: usize, slots: usize, every: usize)
+    ⊢ 0 < live ∧ live < slots
+    ■ done {sum: u64} │ broken
+│ ~links: usize ⇀ link := ∅
+│ ↻ fill(k: usize := 0)
+│ ║ ⊢ k ≤ live
+│ ║ ? k = live →
+│ ║ ┆ Δ run_sparse(~links, words, live, every): done {sum} → ■ done {sum} │ broken → ■ broken
+│ ║ prev := ? k = 0 → live - 1 │ k - 1
+│ ║ next := ? k + 1 = live → 0 │ k + 1
+│ ║ Δ links.insert(k, link {prev, next}): inserted │ replaced → ■ broken
+│ ║ ↑ fill(k + 1)
+╵
+
+control run_sparse(links: &~usize ⇀ link, words: &[u32], live: usize, every: usize)
+    ⊢ live > 0
+    ■ done {sum: u64} │ broken
+│ ↻ step(i: usize := 0, head: usize := 0, spare: usize := live, sum: u64 := 0)
+│ ║ ⊢ i ≤ len(words)
+│ ║ ? i = len(words) →
+│ ║ ┆ ↻ finish(k: usize := 0, at: usize := head, total: u64 := sum)
+│ ║ ┆ ║ ⊢ k ≤ live
+│ ║ ┆ ║ ? k = live →
+│ ║ ┆ ║ ┆ ? at ≠ head → ■ broken
+│ ║ ┆ ║ ┆ ■ done {total}
+│ ║ ┆ ║ Δ links.get(at): found {node} │ missing → ■ broken
+│ ║ ┆ ║ ↑ finish(k + 1, node.next, total *% 257 +% u64(at))
+│ ║ Δ choose(words[i], i, every, live, spare, head): picked {slot}
+│ ║ Δ sparse_change(~links, head, slot, spare, live): changed {front} │ broken → ■ broken
+│ ║ ↑ step(i + 1, front, slot, sum *% 257 +% u64(slot))
+╵
+
+control sparse_change(links: &~usize ⇀ link, head: usize, slot: usize, spare: usize, live: usize)
+    ■ changed {front: usize} │ broken
+│ Δ links.remove(slot): removed {old} │ missing → ■ broken
+│ ? live = 1 →
+│ ┆ Δ links.insert(spare, link {spare, spare}): inserted │ replaced → ■ broken
+│ ┆ ■ changed {spare}
+│ Δ set_next(~links, old.prev, old.next): updated │ broken → ■ broken
+│ Δ set_prev(~links, old.next, old.prev): updated │ broken → ■ broken
+│ front := ? slot = head → old.next │ head
+│ Δ links.get(front): found {node} │ missing → ■ broken
+│ tail: usize := node.prev
+│ Δ links.insert(spare, link {tail, front}): inserted │ replaced → ■ broken
+│ Δ set_next(~links, tail, spare): updated │ broken → ■ broken
+│ Δ set_prev(~links, front, spare): updated │ broken → ■ broken
+│ ■ changed {front}
+╵
+
+control set_prev(links: &~usize ⇀ link, key: usize, prev: usize)
+    ■ updated │ broken
+│ Δ links.get(key): found {node} │ missing → ■ broken
+│ fresh := link {prev, node.next}
+│ Δ links.insert(key, fresh): replaced → ■ updated │ inserted → ■ broken
+╵
+
+control set_next(links: &~usize ⇀ link, key: usize, next: usize)
+    ■ updated │ broken
+│ Δ links.get(key): found {node} │ missing → ■ broken
+│ fresh := link {node.prev, next}
+│ Δ links.insert(key, fresh): replaced → ■ updated │ inserted → ■ broken
+╵
+
+pub control ring(words: &[u32], live: usize, slots: usize, every: usize)
+    ⊢ 0 < live ∧ live < slots
+    ■ done {sum: u64} │ broken
+│ ~q: [usize] := []
+│ ↻ fill(k: usize := 0)
+│ ║ ⊢ k ≤ live ∧ k = len(q)
+│ ║ ? k = live → forward run_ring(~q, words, every)
+│ ║ q.push(k)
+│ ║ ↑ fill(k + 1)
+╵
+
+control run_ring(q: &~[usize], words: &[u32], every: usize)
+    ⊢ len(q) > 0
+    ■ done {sum: u64} │ broken
+│ live := len(q)
+│ ↻ step(i: usize := 0, head: usize := 0, spare: usize := live, sum: u64 := 0)
+│ ║ ⊢ i ≤ len(words) ∧ head < live ∧ live = len(q)
+│ ║ ? i = len(words) →
+│ ║ ┆ ↻ finish(k: usize := 0, at: usize := head, total: u64 := sum)
+│ ║ ┆ ║ ⊢ k ≤ live ∧ at < live
+│ ║ ┆ ║ ? k = live → ■ done {total}
+│ ║ ┆ ║ next := ? at + 1 = live → 0 │ at + 1
+│ ║ ┆ ║ ↑ finish(k + 1, next, total *% 257 +% u64(q[at]))
+│ ║ Δ choose(words[i], i, every, live, spare, q[head]): picked {slot}
+│ ║ Δ ring_change(~q, head, slot, spare): changed {front} │ broken → ■ broken
+│ ║ ↑ step(i + 1, front, slot, sum *% 257 +% u64(slot))
+╵
+
+control locate(q: &[usize], slot: usize)
+    ■ found {at: usize} ⇐ at < len(q)
+    ■ missing
+│ ↻ scan(i: usize := 0)
+│ ║ ⊢ i ≤ len(q)
+│ ║ ? i = len(q) → ■ missing
+│ ║ ? q[i] = slot → ■ found {i}
+│ ║ ↑ scan(i + 1)
+╵
+
+control ring_change(q: &~[usize], head: usize, slot: usize, spare: usize)
+    ⊢ head < len(q)
+    ■ changed {front: usize} ⇐ len(q) = len(old(q)) ∧ front < len(q)
+    ■ broken
+│ ? q[head] ≠ slot →
+│ ┆ Δ locate(q, slot): found {at} │ missing → ■ broken
+│ ┆ ? at < head →
+│ ┆ ┆ Δ q.slide(at, head - 1): moved │ out_of_bounds → ⊥
+│ ┆ ┆ q[head - 1] ← spare
+│ ┆ ┆ ■ changed {head}
+│ ┆ Δ q.slide(at, head): moved │ out_of_bounds → ⊥
+│ q[head] ← spare
+│ ? head + 1 = len(q) → ■ changed {0}
+│ ■ changed {head + 1}
+╵
+
+//! check
+//! run dense([3, 2, 7], 1, 2, 1) => done done {66050}
+//! run sparse([3, 2, 7], 1, 2, 1) => done done {66050}
+//! run ring([3, 2, 7], 1, 2, 1) => done done {66050}
+//! run dense([0, 1, 2], 2, 9, 0) => done done {17106692}
+//! run sparse([0, 1, 2], 2, 9, 0) => done done {17106692}
+//! run ring([0, 1, 2], 2, 9, 0) => done done {17106692}
+//! run dense([7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7], 4, 5, 0) => done done {14042249629316920350}
+//! run sparse([7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7], 4, 5, 0) => done done {14042249629316920350}
+//! run ring([7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7], 4, 5, 0) => done done {14042249629316920350}
+//! run dense([0, 1, 2, 3, 4, 0, 1, 2], 4, 9, 2) => done done {15696377194289063445}
+//! run sparse([0, 1, 2, 3, 4, 0, 1, 2], 4, 9, 2) => done done {15696377194289063445}
+//! run ring([0, 1, 2, 3, 4, 0, 1, 2], 4, 9, 2) => done done {15696377194289063445}
+//! run dense([3, 3, 2, 3, 1, 2, 1, 0, 2], 4, 5, 1) => done done {16927738762624546330}
+//! run sparse([3, 3, 2, 3, 1, 2, 1, 0, 2], 4, 5, 1) => done done {16927738762624546330}
+//! run ring([3, 3, 2, 3, 1, 2, 1, 0, 2], 4, 5, 1) => done done {16927738762624546330}
+//! run dense([4, 1, 5, 2, 7, 0, 6, 3, 4, 1, 5, 2, 7, 0, 6, 3, 4, 1, 5, 2, 7, 0, 6, 3], 8, 16, 1) => done done {8138986746995136373}
+//! run sparse([4, 1, 5, 2, 7, 0, 6, 3, 4, 1, 5, 2, 7, 0, 6, 3, 4, 1, 5, 2, 7, 0, 6, 3], 8, 16, 1) => done done {8138986746995136373}
+//! run ring([4, 1, 5, 2, 7, 0, 6, 3, 4, 1, 5, 2, 7, 0, 6, 3, 4, 1, 5, 2, 7, 0, 6, 3], 8, 16, 1) => done done {8138986746995136373}
