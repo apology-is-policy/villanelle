@@ -1,0 +1,102 @@
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/queues.rails" as queues
+import "../../applications/beanstalkd/schedule.rails" as schedule
+import "../../applications/beanstalkd/store.rails" as store
+import "../../applications/beanstalkd/reserve.rails" as reserve
+
+pub control move_one(explicit: bool) ■ ok {first: u64, ready: u64, urgent: usize, n: u32} │ broken
+│ Δ store.create(): made {~s}
+│ Δ schedule.create(1): made {~t}
+│ Δ store.put(~s, ~t, 3, 10, 1, 0, [])
+│ ├ inserted {a}
+│ ├ overflow     → ■ broken
+│ ├ no_ids       → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ store.put(~s, ~t, 1024, 1, 1, 0, [])
+│ ├ inserted {b}
+│ ├ overflow     → ■ broken
+│ ├ no_ids       → ■ broken
+│ └ inconsistent → ■ broken
+│ ? explicit →
+│ ┆ Δ schedule.kick_delayed(~t, ~s.places, ~s.directory, a)
+│ ┆ ├ kicked
+│ ┆ ├ missing      → ■ broken
+│ ┆ └ inconsistent → ■ broken
+│ ? ¬explicit →
+│ ┆ Δ schedule.kick_first_delayed(~t, ~s.places, ~s.directory)
+│ ┆ ├ kicked {key} → ? key.id ≠ b.id → ■ broken
+│ ┆ ├ empty        → ■ broken
+│ ┆ └ inconsistent → ■ broken
+│ Δ queues.first(t.ready): item {head} │ empty → ■ broken
+│ Δ schedule.kick_delayed(~t, ~s.places, ~s.directory, head.key)
+│ ├ missing
+│ ├ kicked       → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ schedule.kick_first_delayed(~t, ~s.places, ~s.directory)
+│ ├ kicked {other}
+│ ├ empty        → ■ broken
+│ └ inconsistent → ■ broken
+│ ? other.id = head.key.id → ■ broken
+│ Δ schedule.kick_first_delayed(~t, ~s.places, ~s.directory)
+│ ├ empty
+│ ├ kicked       → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ queues.first(t.ready): item {best} │ empty → ■ broken
+│ Δ jobs.read(s.directory, a): found {one} │ missing → ■ broken
+│ Δ jobs.read(s.directory, b): found {two} │ missing → ■ broken
+│ ? one.delay ≠ 10 ∨ two.delay ≠ 1 ∨ one.kicks ≠ 1 → ■ broken
+│ ■ ok {head.key.id, best.key.id, t.urgent, two.kicks}
+╵
+
+//! check
+//! run move_one(true) => done ok {1, 1, 1, 1}
+//! run move_one(false) => done ok {2, 1, 1, 1}
+
+pub control refuse(kind: u8) ■ safe {n: usize, delayed: usize, kicks: u32} │ broken
+│ Δ store.create(): made {~s}
+│ Δ schedule.create(1): made {~t}
+│ Δ store.put(~s, ~t, 7, 1, 1, 0, [])
+│ ├ inserted {a}
+│ ├ overflow     → ■ broken
+│ ├ no_ids       → ■ broken
+│ └ inconsistent → ■ broken
+│ ~which := a
+│ ? kind = 0 → which ← jobs.ticket {2, a.slot}
+│ ? kind = 1 → t.number ← 2
+│ ? kind = 2 →
+│ ┆ Δ reserve.claim(~s, ~t, a, 17, 0)
+│ ┆ ├ reserved
+│ ┆ ├ missing      → ■ broken
+│ ┆ ├ overflow     → ■ broken
+│ ┆ └ inconsistent → ■ broken
+│ ? kind = 3 → t.urgent ← 1
+│ ? kind = 4 →
+│ ┆ Δ schedule.promote(~t, ~s.places, s.directory, 1000000000)
+│ ┆ ├ ready
+│ ┆ ├ waiting      → ■ broken
+│ ┆ ├ empty        → ■ broken
+│ ┆ └ inconsistent → ■ broken
+│ ? kind = 5 →
+│ ┆ s.places ← [usize.max]
+│ ┆ Δ schedule.kick_first_delayed(~t, ~s.places, ~s.directory)
+│ ┆ ├ inconsistent
+│ ┆ ├ kicked → ■ broken
+│ ┆ └ empty  → ■ broken
+│ ? kind = 6 →
+│ ┆ Δ jobs.edit(~s.directory, a): found {item} │ missing → ■ broken
+│ ┆ item.lease ← jobs.reservation.held {8, 11}
+│ Δ schedule.kick_delayed(~t, ~s.places, ~s.directory, which)
+│ ├ missing      → ? kind = 3 → ■ broken
+│ ├ kicked       → ■ broken
+│ └ inconsistent → ? kind ≠ 3 → ■ broken
+│ Δ jobs.read(s.directory, a): found {j} │ missing → ■ broken
+│ ■ safe {len(t.ready), len(t.delayed), j.kicks}
+╵
+
+//! run refuse(0) => done safe {0, 1, 0}
+//! run refuse(1) => done safe {0, 1, 0}
+//! run refuse(2) => done safe {0, 0, 0}
+//! run refuse(3) => done safe {0, 1, 0}
+//! run refuse(4) => done safe {1, 0, 0}
+//! run refuse(5) => done safe {0, 1, 0}
+//! run refuse(6) => done safe {0, 1, 0}

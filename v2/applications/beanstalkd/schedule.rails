@@ -53,10 +53,38 @@ pub control promote(t: &~tube, places: &~[usize], d: &jobs.directory, now: i64)
 │ Δ jobs.read(d, head.key): found {j} │ missing → ■ inconsistent
 │ ? j.tube ≠ t.number → ■ inconsistent
 │ Δ j.lease: free │ held → ■ inconsistent
-│ ? t.urgent > len(t.ready) ∨ t.urgent = usize.max → ■ inconsistent
-│ Δ queues.remove(~t.delayed, ~places, head.key): removed │ missing → ■ inconsistent
-│ Δ make_ready(~t, ~places, head.key, j.priority)
+│ Δ wake(~t, ~places, head.key, j.priority)
 │ ├ ready        → ■ ready {head.key}
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+╵
+
+control wake(t: &~tube, places: &~[usize], key: jobs.ticket, priority: u32)
+    ■ ready │ missing │ inconsistent
+│ ? t.urgent > len(t.ready) ∨ t.urgent = usize.max → ■ inconsistent
+│ Δ queues.remove(~t.delayed, ~places, key): removed │ missing → ■ missing
+│ forward make_ready(~t, ~places, key, priority)
+╵
+
+pub control kick_delayed(
+    t: &~tube, places: &~[usize], d: &~jobs.directory, key: jobs.ticket
+) ■ kicked │ missing │ inconsistent
+│ Δ jobs.edit(~d, key): found {j} │ missing → ■ missing
+│ ? j.tube ≠ t.number → ■ missing
+│ Δ j.lease: free │ held → ■ missing
+│ Δ wake(~t, ~places, key, j.priority): ready │ missing → ■ missing │ inconsistent → ■ inconsistent
+│ j.kicks ← j.kicks +% 1
+│ ■ kicked
+╵
+
+┄ Use only when the kick command selected the delayed queue.
+┄ The caller can serve a waiter between successive kicks.
+pub control kick_first_delayed(t: &~tube, places: &~[usize], d: &~jobs.directory)
+    ■ kicked {key: jobs.ticket} │ empty │ inconsistent
+│ Δ queues.first(t.delayed): item {head} │ empty → ■ empty
+│ Δ kick_delayed(~t, ~places, ~d, head.key)
+│ ├ kicked       → ■ kicked {head.key}
+│ ├ missing      → ■ inconsistent
 │ └ inconsistent → ■ inconsistent
 ╵
 

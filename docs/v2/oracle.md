@@ -13875,6 +13875,28 @@ left the urgent count at zero. Using the creation time made the
 deadline 48 nanoseconds early. Omitting the check for an occupied
 position let a deletion free a slot still marked in use.
 
+### 16.256 Kicking a delayed job, 17 December 2026
+
+The port can move one delayed job early. `schedule.kick_delayed`
+accepts a ticket and `kick_first_delayed` selects the job with the
+least deadline. These share the move to the ready queue with timer
+promotion. Only a successful kick increments the job's kick count.
+The recorded delay stays intact. The upstream command chooses buried
+jobs when any are present at the start of a batch. This step covers
+only the delayed queue.
+
+From `v2`, run `vn2 test tests/beanstalkd/kick.rails` and
+`cargo test --test beanstalkd_jobs a_delayed_kick`. Nine cases give
+2,370 certificates. One pair of jobs has opposite deadline and
+priority orders. Both paths end with the same least ready job and
+the same urgent count. The other cases include an ordinary promotion,
+a stale ID, a reservation and inconsistent queue state.
+
+Ten changes each broke the scripts. Giving the new ready entry
+priority 1,024 lost the urgent count. Dropping the reservation check
+allowed a job marked held in the delayed queue to become ready.
+Confusing an invalid position with an empty queue hid a failure.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

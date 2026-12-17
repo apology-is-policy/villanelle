@@ -71,3 +71,13 @@ fn only_the_owner_can_release_or_delete_a_reserved_job() {
         .join("\n");
     beanstalkd::check_cases("tests/beanstalkd/release.rails", &cases, 11);
 }
+
+#[test]
+fn a_delayed_kick_can_choose_a_ticket_or_the_earliest_deadline() {
+    let cases = include_str!("beanstalkd/kick.rails")
+        .lines()
+        .filter(|line| line.starts_with("//! run "))
+        .collect::<Vec<_>>()
+        .join("\n");
+    beanstalkd::check_cases("tests/beanstalkd/kick.rails", &cases, 9);
+}

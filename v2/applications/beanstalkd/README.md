@@ -167,3 +167,11 @@ and the current time. Zero delay makes the job ready. A positive
 delay starts now. A failed release keeps the reservation in place.
 To delete a reserved job use `reserve.delete` with its ticket and
 owner ID. After release the usual `store.delete` applies again.
+
+## Moving a delayed job early
+
+`schedule.kick_delayed` selects a job by ticket. The control
+`schedule.kick_first_delayed` takes the earliest delayed job. Both
+move one job to the ready heap and count the kick. Upstream picks
+buried jobs first for a batch of kicks. The delayed operations alone
+cannot implement that command.
