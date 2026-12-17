@@ -38,14 +38,11 @@ core lists, two of which the author decided that day: the form has one
 The generator writes `await first` and mutates it (oracle sections 16.239
 and 16.240). It also lends one cell to one or two members and opens it
 in the owner (section 16.242).
-Of the points of section 8, the names of the promise's forms and of
-`await first` remain open. The author kept the names of the cell and
-its one exclusive opening on 16 December, and chose no mark on a cell
-after a turn that faults on 17 December. The author asked for this
-document before the port of `beanstalkd` (plan, phase 5) writes the part
-that serves connections.
-Every name and spelling below is provisional: they are this document's,
-not the author's.
+
+The author kept the names of the cell and its one exclusive opening
+on 16 December. On 17 December the author chose no mark after a fault
+and kept the spellings in section 8 for the port of `beanstalkd`.
+The rules and current forms are in the core and surface specifications.
 
 ## 1. What the port needs and the language lacks
 
@@ -396,10 +393,11 @@ batch for the third. It is an estimate, not a measurement. The port's
 parts that do not serve connections (the wire parser, jobs and tubes, the
 binlog) do not wait for any of it.
 
-## 8. Points left to the author
+## 8. The author's decisions
 
-- The names: `cell`, `open`, `promise`, `future`, `give`, `take`,
-  `abandon`, `await first`, and any glyph for them.
+- On 17 December 2026 the author kept `promise`, `future`, `give`,
+  `abandon`, `await take`, `await first` and `deadlocked`. A vector
+  still has its own `take` without `await`.
 - Whether a cell is opened for reading too (`open` giving `&τ`), or only
   exclusively. (Decided on 16 December 2026: only exclusively for now; the
   names `open` and `contents` kept.)

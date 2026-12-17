@@ -1,0 +1,29 @@
+# Port of beanstalkd
+
+The target is the job queue at upstream revision
+[`25085c5f`](https://github.com/beanstalkd/beanstalkd/tree/25085c5f).
+The first component frames command lines. Command parsing, job bodies,
+queues, persistence, sockets and the upstream server tests are still ahead.
+
+## Reading one command line
+
+Give `wire.command_line` the unread bytes, initially with `discarding`
+false. A line ends at its first CR LF pair. The 224-byte limit includes
+the pair, as in `LINE_BUF_SIZE` in upstream `dat.h`. The longest ordinary
+command is `pause-tube` with a 200-byte name and a ten-digit delay.
+
+- `line` gives the bytes consumed, including CR LF. Parse only the preceding
+  bytes. Keep every later byte for the job body or the next command.
+- `incomplete` consumes nothing. Preserve both the bytes and the mode
+  when reading more.
+- `discard` gives a prefix to remove. Set `discarding` true and continue.
+  Send no reply yet. Keep the last byte of a full window because it could
+  start the delimiter.
+- `bad_format` consumes through CR LF. Send one `BAD_FORMAT` reply, clear
+  the mode and retain later bytes.
+
+A NUL, a bare LF or a CR followed by something other than LF invalidates
+the line. The scanner still finds its delimiter. This follows the
+protocol's framing even where the original `scan_line_end` inspects only
+the first CR in a window. Command recognition and token validation are
+separate. A body is binary and must never be scanned as a command line.

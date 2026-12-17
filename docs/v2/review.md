@@ -3611,6 +3611,17 @@ programs do not reach a read of a set after its `empty`. Seed 142 in
 `generated_operands_reach_all_three_failures` does. For generated tasks
 sharing a cell see the next paragraph.
 
+**The queue port** (17 December 2026). The author confirmed the
+spellings of the promise and future forms, `await first` and
+`deadlocked` (core section 11). The port has the first stage of reading
+a command. `command_window_preserves_a_split_delimiter_and_the_next_frame`
+in `v2/tests/beanstalkd_wire.rs` checks how much of a read it consumes.
+For malformed input the port seeks the first CR LF even after a stray
+CR and preserves a possible CR at a window boundary. Upstream
+`scan_line_end` tests just the first CR and discards a full window
+without keeping the last byte. The port has no command parser, job
+body reader, queue, log or server yet. No upstream server test has run.
+
 **Generated cell sharing and the coverage counts** (17 December 2026).
 In the first 900 programs the extra tasks change what the generator
 writes after lending a cell. Seed 752 loses the episode of `await first`

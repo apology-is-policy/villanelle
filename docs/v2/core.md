@@ -2921,9 +2921,12 @@ handed would be seen by no observation, as what a control leaves behind a
 borrowed argument was not until this day (section 12). That the awaited
 `take` shares its name with the `take` of a vector. And the name `deadlocked`. A map that holds promises has the kind
 `must` and no operation consumes a map, as `take` consumes a vector: a
-program keeps its promises in vectors until one does. Still the author's,
-with the names of the promise's forms: whether a turn that faults marks
-the cell (proposal, section 8).
+program keeps its promises in vectors until one does.
+
+On 17 December 2026 the author kept `promise` and `future` for the
+two ends, `give` and `abandon` for the sender, `await take` for the
+receiver, `await first` for competing waits and `deadlocked` for the
+end at rest. The `await` distinguishes this `take` from a vector's.
 
 On 16 December 2026 the author kept the names `open` and `contents` of
 the cell and its Rails spelling `~open(c)` (surface, section 4.3), and the
@@ -3060,3 +3063,4 @@ and what asked for it:
 | 17 December 2026 | [W12] and [E-First] say that a completion of an operation of the host among the operands of `await first` with `cancelled`, which the site of the operation does not list, selects the form's `cancelled`; section 11 says why (RO27). | The generator of slice 5 (oracle section 16.239): its first campaign of the form had 21 stuck runs in four programs, each a host operation that the host completed with `cancelled`, which [E-Extern] allows and [W18] leaves out of the operand. The text selected a site that does not list the alternative, and the checker accepted the programs. |
 | 17 December 2026 | [TK9] says that which alternative of `await first` holds is no fact beyond those of its operations, so that an operand complete where the form is entered is not known to win, and that [F5] asks nothing of an operand, since no form is in a contingency. | The checker of the crate (oracle section 16.235): a control of the clause file of the form relies on an empty set completing its `next` at once, and leaves the set to the end of its scope on the alternatives of the other operand and of `cancelled`; the checker refuses it by [O5], and the text did not say whether it should know better. The checker's question for an operand in a contingency has no program to ask it of. |
 | 17 December 2026 | [E-Cell] records which value a surviving cell holds after a fault. A later opening needs no recovery of the cell. | The author's answer on a turn that faults ([proposal](sharing-proposal.md), section 8). A member can write through a shared borrow before its owner recovers. |
+| 17 December 2026 | Section 11 records the author's choice of names for the promise, the future, their operations, `await first` and the end at rest. |

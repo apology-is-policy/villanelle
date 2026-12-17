@@ -13576,6 +13576,40 @@ members the same digit, spawning only one member, and omitting the
 drain. The declaration test caught omitting the member declaration,
 counting the spawn as an opening, and disabling the episode.
 
+### 16.243 Reading a command line for the queue, 17 December 2026
+
+The [port](../../v2/applications/beanstalkd/README.md) starts with
+`command_line` in `wire.rails`. Its argument is a shared view of
+unread bytes. Its answer tells the reader how many bytes to consume
+or that it needs more. No text conversion or search through the body
+of a job is needed. The 224 bytes of the longest command include CR LF.
+
+From `v2`, run
+
+```
+vn2 format applications/beanstalkd/wire.rails --check
+vn2 check applications/beanstalkd/wire.rails
+cargo test --test beanstalkd_wire
+```
+
+The checker validates 32 certificates. The 33 calls in
+`command_window_preserves_a_split_delimiter_and_the_next_frame`
+require the same answer and empty trace in the oracle, the erased
+semantics and compiled code at both widths of `usize`, at -O0 and
+-O2. Each proper prefix of a put needs another read. For a complete
+put the answer stays the same even with a binary body and another
+command already present. The test also takes the inputs of
+`cttest_longest_command` and `cttest_too_long_commandline` from
+upstream `testserv.c` at `25085c5f`. The 500-byte line before a put
+requires two discards of 223 bytes and one error consuming 56 bytes.
+The next 13 bytes are the put. This tests the framing alone.
+
+Nine changes, each made separately to the Rails source, failed a
+scripted expectation. They cut the window to 223, discarded all 224
+bytes, looked for byte 11 after CR, allowed a bare LF, allowed a NUL,
+allowed a stray CR, forgot the discard mode, took the entire input
+after finding a delimiter, or stopped one byte early.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

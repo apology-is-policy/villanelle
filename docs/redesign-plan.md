@@ -614,8 +614,9 @@ over the wire, so they can be run against the port. Its last commit was of
 18 March 2025. The other candidates were `nsqd` (Go, about 8,700 lines with
 its lookup daemon; its disk queue is an external module) and `mochi-mqtt`
 (Go, about 9,100 lines; storage through hooks to external engines). The
-sizes were counted in shallow clones on 14 December 2026. The port is not
-begun.
+sizes were counted in shallow clones on 14 December 2026. The port began on
+17 December with [command framing](../v2/applications/beanstalkd/README.md).
+No server comparison has run.
 
 The original was then read (commit `25085c5f`), and the author chose four
 things for the port, on the same day:
@@ -634,8 +635,8 @@ things for the port, on the same day:
   awaited operations of which the first to complete wins and the others
   are withdrawn as a cancelled host operation is. The alternatives were
   mailboxes with no shared state, wake-ups by key, a wait on a condition,
-  and for the third a small task set. The names are the proposal's, not
-  the author's.
+  and for the third a small task set. The author confirmed the names on
+  16 and 17 December (core section 11).
 - **Text and bytes.** The language gets two built-in views: the bytes of a
   text as a shared view, and a checked operation that reads bytes as text.
   Before, there was no conversion between `string` and `[u8]` in either
@@ -689,9 +690,11 @@ for a promise learns of it there; and the promise has the kind `must`.
 [TK9]) and in the surface ([U28]), with the author's two answers of that
 day: the form has one `cancelled` of its own, and `next` of a task set is
 among its operands; the core text, the oracle and the erased semantics of the crate read and run it since the same day (oracle section 16.233), and Rails since the same day (section 16.234), and the checker since 17 December (section 16.235), and compiled code since the same day, in a task that is not a member of a set (section 16.236) and in a member task (section 16.237), and the generator and mutator of slice 5 since the same day (sections 16.239 and 16.240). The author kept the
-names of the cell and its one exclusive opening the same day. The
-port's parts that serve no connection (the wire parser, jobs and tubes,
-the log on disk) wait for nothing more.
+names of the cell and its one exclusive opening on 16 December. On
+17 December the author confirmed the remaining spellings and chose to
+keep the last write to a cell after a fault. Generated tasks now share
+cells (section 16.242). Command lines are framed in Rails (section
+16.243). Parsing the commands and reading binary job bodies come next.
 
 ### Phase 6. Algebra at compile time
 

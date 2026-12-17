@@ -1,0 +1,18 @@
+┄ The input may already include a body or another command. Count only
+┄ through the first CR LF. A full window retains its last byte so a CR
+┄ can meet its LF after the next read.
+pub control command_line(input: &[u8], discarding: bool)
+    ■ line {used: usize} ⇐ 2 ≤ used ∧ used ≤ len(input) ∧ used ≤ 224 ∧ ¬discarding
+    ■ bad_format {used: usize} ⇐ 2 ≤ used ∧ used ≤ len(input) ∧ used ≤ 224
+    ■ incomplete ⇐ len(input) < 224
+    ■ discard {used: usize} ⇐ used = 223 ∧ 224 ≤ len(input)
+│ ↻ scan(i: usize := 0, cr: bool := false, invalid: bool := discarding)
+│ ║ ⊢ i ≤ len(input) ∧ i ≤ 224 ∧ (¬cr ∨ i > 0) ∧ (¬discarding ∨ invalid)
+│ ║ ? i = 224 → ■ discard {223}
+│ ║ ? i = len(input) → ■ incomplete
+│ ║ byte: u8 := input[i]
+│ ║ ? cr ∧ byte = 10 →
+│ ║ ┆ ? invalid → ■ bad_format {i + 1}
+│ ║ ┆ ■ line {i + 1}
+│ ║ ↑ scan(i + 1, byte = 13, invalid ∨ cr ∨ byte = 0 ∨ byte = 10)
+╵
