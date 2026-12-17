@@ -3,7 +3,7 @@
 The target is the job queue at upstream revision
 [`25085c5f`](https://github.com/beanstalkd/beanstalkd/tree/25085c5f).
 The port reads requests and has an in-memory job directory.
-Queues, persistence, sockets and the upstream server tests are still ahead.
+Scheduling, persistence, sockets and the upstream server tests are still ahead.
 
 ## Reading one request
 
@@ -102,5 +102,17 @@ after the job has been deleted, even if its slot holds another job.
 `missing` is an ordinary stale or absent ticket. `inconsistent` reports
 a broken index or free list and the caller must stop using the directory.
 
-This is the in-memory directory alone. Scheduling, persistence and
-connections remain to be built.
+## Ready and delayed queues
+
+Each queue is a vector of `queues.entry`. Use the job priority as the
+rank for ready jobs and the absolute deadline in nanoseconds for
+delayed jobs. The least rank comes first, then the least job ID.
+`first` reads that entry and `pop` removes it.
+
+Keep one shared vector of heap positions. Append `usize.max` when the
+directory grows by one slot. Before calling `enqueue`, get a live
+ticket from the directory. Enqueue refuses an unknown slot or a slot
+already in any heap. It has no access to the directory itself.
+`remove` checks the slot and ID at the recorded position, since two
+heaps may have entries at the same position. Remove a queued job
+before freeing its slot.

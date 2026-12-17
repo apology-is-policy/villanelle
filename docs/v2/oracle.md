@@ -13737,6 +13737,27 @@ job. Removing the vacancy check let a corrupt free list overwrite a
 live job. Allowing the free index equal to the vector length failed
 [P5] as well as the run.
 
+### 16.250 Ready and delayed queue entries, 17 December 2026
+
+The port gives the library heap a ticket and a signed 64-bit rank.
+For a ready job the rank is its unsigned 32-bit priority widened to
+64 bits. For a delayed job it is the deadline in nanoseconds.
+In either case the smaller rank comes first, then the smaller job
+ID, as in upstream `job_pri_less` and `job_delay_less`. Comparisons
+work directly on the two ranks, even at opposite signed limits.
+
+From `v2`, run `vn2 test tests/beanstalkd/queues.rails` and
+`cargo test --test beanstalkd_jobs heaps_follow_rank`. Eight cases
+cover order, ties, empty queues, two heaps sharing a position vector,
+reuse of a slot and removal by ticket at three different positions.
+The checker gives 1,876 certificates including the imported heap.
+
+Thirteen changes each broke the scripts. Dropping the ID comparison
+removed a replacement job. Dropping the slot comparison let a ticket
+with the right ID but the other heap's slot remove a job. Using index
+zero instead of the recorded position removed the wrong job. Allowing
+either index to equal its vector length also failed [P5].
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

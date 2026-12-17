@@ -11,3 +11,13 @@ fn jobs_own_their_data_and_reusing_a_slot_invalidates_the_old_ticket() {
         .join("\n");
     beanstalkd::check_cases("tests/beanstalkd/jobs.rails", &cases, 10);
 }
+
+#[test]
+fn heaps_follow_rank_then_id_and_check_the_ticket_before_removing() {
+    let cases = include_str!("beanstalkd/queues.rails")
+        .lines()
+        .filter(|line| line.starts_with("//! run "))
+        .collect::<Vec<_>>()
+        .join("\n");
+    beanstalkd::check_cases("tests/beanstalkd/queues.rails", &cases, 8);
+}

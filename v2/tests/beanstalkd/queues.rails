@@ -1,0 +1,122 @@
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/queues.rails" as queues
+
+pub control order(low: i64, high: i64) ■ ok {ids: [u64]} │ broken
+│ ~q: [queues.entry] := []
+│ ~p: [usize] := [usize.max, usize.max, usize.max, usize.max]
+│ Δ queues.first(q): item → ■ broken │ empty
+│ Δ queues.pop(~q, ~p): item → ■ broken │ empty
+│ Δ queues.enqueue(~q, ~p, jobs.ticket {3, 0}, high)
+│ ├ queued
+│ ├ occupied     → ■ broken
+│ └ unknown_slot → ■ broken
+│ Δ queues.enqueue(~q, ~p, jobs.ticket {9, 2}, low)
+│ ├ queued
+│ ├ occupied     → ■ broken
+│ └ unknown_slot → ■ broken
+│ Δ queues.enqueue(~q, ~p, jobs.ticket {6, 3}, low)
+│ ├ queued
+│ ├ occupied     → ■ broken
+│ └ unknown_slot → ■ broken
+│ Δ queues.enqueue(~q, ~p, jobs.ticket {1, 1}, high)
+│ ├ queued
+│ ├ occupied     → ■ broken
+│ └ unknown_slot → ■ broken
+│ Δ queues.first(q): item {head} │ empty → ■ broken
+│ ~ids: [u64] := []
+│ ↻ drain
+│ ║ Δ queues.pop(~q, ~p)
+│ ║ ├ item {e}
+│ ║ └ empty → ■ ok {ids}
+│ ║ ? len(ids) = 0 ∧ e.key.id ≠ head.key.id → ■ broken
+│ ║ ? e.key.slot ≥ len(p) → ■ broken
+│ ║ ? p[e.key.slot] ≠ usize.max → ■ broken
+│ ║ ids.push(e.key.id)
+│ ║ ↑ drain
+╵
+
+//! check
+//! run order(0, 4294967295) => done ok {[6, 9, 1, 3]}
+//! run order(-9223372036854775808, 9223372036854775807) => done ok {[6, 9, 1, 3]}
+//! run order(4, 4) => done ok {[1, 3, 6, 9]}
+//! run order(9, 2) => done ok {[1, 3, 6, 9]}
+
+pub control shared() ■ ok {a: u64, b: u64, rank: i64} │ broken
+│ ~ready: [queues.entry] := []
+│ ~later: [queues.entry] := []
+│ ~p: [usize] := [usize.max, usize.max]
+│ a := jobs.ticket {1, 0}
+│ b := jobs.ticket {2, 1}
+│ c := jobs.ticket {3, 0}
+│ outside := jobs.ticket {4, 2}
+│ Δ queues.enqueue(~ready, ~p, outside, 0)
+│ ├ queued   → ■ broken
+│ ├ occupied → ■ broken
+│ └ unknown_slot
+│ Δ queues.remove(~ready, ~p, outside): removed → ■ broken │ missing
+│ Δ queues.remove(~ready, ~p, a): removed → ■ broken │ missing
+│ Δ queues.enqueue(~ready, ~p, a, 17)
+│ ├ queued
+│ ├ occupied     → ■ broken
+│ └ unknown_slot → ■ broken
+│ Δ queues.enqueue(~later, ~p, b, 41)
+│ ├ queued
+│ ├ occupied     → ■ broken
+│ └ unknown_slot → ■ broken
+│ Δ queues.enqueue(~later, ~p, a, 28)
+│ ├ queued       → ■ broken
+│ ├ occupied
+│ └ unknown_slot → ■ broken
+│ Δ queues.remove(~later, ~p, a): removed → ■ broken │ missing
+│ Δ queues.remove(~ready, ~p, jobs.ticket {1, 1}): removed → ■ broken │ missing
+│ Δ queues.remove(~ready, ~p, a): removed {first} │ missing → ■ broken
+│ ? first.rank ≠ 17 ∨ len(ready) ≠ 0 → ■ broken
+│ Δ queues.enqueue(~later, ~p, c, 32)
+│ ├ queued
+│ ├ occupied     → ■ broken
+│ └ unknown_slot → ■ broken
+│ Δ queues.remove(~later, ~p, a): removed → ■ broken │ missing
+│ Δ queues.remove(~later, ~p, b): removed {second} │ missing → ■ broken
+│ ? second.rank ≠ 41 ∨ len(later) ≠ 1 → ■ broken
+│ Δ queues.pop(~later, ~p): item {last} │ empty → ■ broken
+│ ? last.key.id ≠ c.id ∨ len(p) ≠ 2 → ■ broken
+│ ? p[0] ≠ usize.max ∨ p[1] ≠ usize.max → ■ broken
+│ ■ ok {first.key.id, second.key.id, last.rank}
+╵
+
+//! run shared() => done ok {1, 2, 32}
+
+control build(q: &~[queues.entry], p: &~[usize]) ■ ready │ broken
+│ ↻ fill(i: u32 := 1)
+│ ║ ⊢ 1 ≤ i ∧ i ≤ 9
+│ ║ ? i = 9 → ■ ready
+│ ║ p.push(usize.max)
+│ ║ Δ queues.enqueue(~q, ~p, jobs.ticket {u64(i), usize(i - 1)}, i64(9 - i))
+│ ║ ├ queued
+│ ║ ├ occupied     → ■ broken
+│ ║ └ unknown_slot → ■ broken
+│ ║ ↑ fill(i + 1)
+╵
+
+pub control erase(id: u32) ■ ok {ids: [u64]} │ broken
+│ ~q: [queues.entry] := []
+│ ~p: [usize] := []
+│ Δ build(~q, ~p): ready │ broken → ■ broken
+│ ? id = 0 → ■ broken
+│ target := jobs.ticket {u64(id), usize(id - 1)}
+│ Δ queues.remove(~q, ~p, target): removed {gone} │ missing → ■ broken
+│ ? gone.key.id ≠ u64(id) → ■ broken
+│ Δ queues.remove(~q, ~p, target): removed → ■ broken │ missing
+│ ~ids: [u64] := []
+│ ↻ drain
+│ ║ Δ queues.first(q)
+│ ║ ├ item {e}
+│ ║ └ empty → ■ ok {ids}
+│ ║ Δ queues.remove(~q, ~p, e.key): removed {got} │ missing → ■ broken
+│ ║ ids.push(got.key.id)
+│ ║ ↑ drain
+╵
+
+//! run erase(8) => done ok {[7, 6, 5, 4, 3, 2, 1]}
+//! run erase(7) => done ok {[8, 6, 5, 4, 3, 2, 1]}
+//! run erase(1) => done ok {[8, 7, 6, 5, 4, 3, 2]}

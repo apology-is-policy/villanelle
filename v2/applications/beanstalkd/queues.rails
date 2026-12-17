@@ -1,0 +1,55 @@
+import "../../library/heap.rails" as heap
+import "jobs.rails" as jobs
+
+┄ Upstream job_pri_less and job_delay_less order by the priority or
+┄ the deadline, then by job ID. Leave the body in its directory slot.
+pub copy struct entry {rank: i64, key: jobs.ticket}
+
+struct by_rank {}
+
+implement heap.placed for by_rank
+│ type item := entry
+│ control compare(rule: &self, left: &entry, right: &entry) ■ before │ equal │ after
+│ │ ? left.rank < right.rank → ■ before
+│ │ ? left.rank > right.rank → ■ after
+│ │ ? left.key.id < right.key.id → ■ before
+│ │ ? left.key.id > right.key.id → ■ after
+│ │ ■ equal
+│ ╵
+│ control slot(rule: &self, value: &entry) ■ at {index: usize}
+│ │ ■ at {value.key.slot}
+│ ╵
+╵
+
+┄ All heaps of all tubes share one position vector. The directory
+┄ owner supplies one usize.max per new slot. A live slot can be in
+┄ at most one heap at a time.
+pub control enqueue(
+    queue: &~[entry], places: &~[usize], key: jobs.ticket, rank: i64
+) ■ queued │ occupied │ unknown_slot
+│ ? key.slot ≥ len(places) → ■ unknown_slot
+│ ? places[key.slot] ≠ usize.max → ■ occupied
+│ Δ heap.insert(~queue, ~places, by_rank {}, entry {rank, key}): inserted
+│ ■ queued
+╵
+
+pub control first(queue: &[entry]) ■ item {value: entry} │ empty
+│ ? len(queue) = 0 → ■ empty
+│ ■ item {queue[0]}
+╵
+
+pub control pop(queue: &~[entry], places: &~[usize]) ■ item {value: entry} │ empty
+│ forward heap.pop_least(~queue, ~places, by_rank {})
+╵
+
+┄ Check both parts before mutating the heap. The slot may now belong
+┄ to a different job, or its position may refer to another heap.
+pub control remove(queue: &~[entry], places: &~[usize], key: jobs.ticket)
+    ■ removed {value: entry} │ missing
+│ ? key.slot ≥ len(places) → ■ missing
+│ index := places[key.slot]
+│ ? index ≥ len(queue) → ■ missing
+│ ? queue[index].key.id ≠ key.id ∨ queue[index].key.slot ≠ key.slot → ■ missing
+│ Δ heap.remove_at(~queue, ~places, by_rank {}, index): removed {value}
+│ ■ removed {value}
+╵
