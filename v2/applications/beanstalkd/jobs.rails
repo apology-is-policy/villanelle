@@ -2,6 +2,8 @@
 ┄ the slot can be reused, but the ID is never issued again.
 pub copy struct ticket {id: u64, slot: usize}
 
+pub variant reservation: free │ held {owner: u64, until: i64}
+
 pub struct job {
     id: u64,
     tube: usize,
@@ -9,6 +11,8 @@ pub struct job {
     delay: u32,
     ttr: u32,
     created: i64,
+    lease: reservation,
+    reserves: u32,
     data: [u8]
 }
 
@@ -33,6 +37,14 @@ pub control read(jobs: &directory, key: ticket)
 │ ■ found {value}
 ╵
 
+pub control edit(jobs: &~directory, key: ticket)
+    ■ found {value: &~job ∈ jobs} │ missing
+│ ? key.slot ≥ len(jobs.rows) → ■ missing
+│ Δ ~jobs.rows[key.slot]: live {value} │ vacant → ■ missing
+│ ? value.id ≠ key.id → ■ missing
+│ ■ found {~value}
+╵
+
 pub control locate(jobs: &directory, id: u64) ■ found {key: ticket} │ missing
 │ Δ jobs.index.get(id): found {slot} │ missing → ■ missing
 │ key := ticket {id, usize(slot)}
@@ -48,7 +60,7 @@ pub control put(
 │ Δ jobs.index.get(id): found → ■ inconsistent │ missing
 │ ~seconds := ttr
 │ ? seconds = 0 → seconds ← 1
-│ value := row.live {job {id, tube, priority, delay, seconds, now, data}}
+│ value := row.live {job {id, tube, priority, delay, seconds, now, reservation.free, 0, data}}
 │ ~slot := len(jobs.rows)
 │ ? len(jobs.free) > 0 →
 │ ┆ place := jobs.free[len(jobs.free) - 1]

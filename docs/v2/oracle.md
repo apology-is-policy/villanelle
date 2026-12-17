@@ -13808,6 +13808,29 @@ on reuse gave four positions for three slots. Dropping the deadline
 check consumed an ID on overflow. Treating an absent heap entry as
 detached allowed deletion of a job outside both queues.
 
+### 16.253 Reserving a job and extending its deadline, 17 December 2026
+
+A job in the directory can carry its reservation owner and deadline.
+`jobs.edit` checks the slot and the ID before lending the live record
+exclusively. The port's `reserve.next` takes the first ready job of
+the supplied tube. A caller with an explicit ticket can also reserve
+a delayed job. The deadline is the time of reservation plus the time
+to run, as in upstream `conn_reserve_job`. Touch uses the current
+time, leaves the reservation count alone and checks the owner first.
+
+From `v2`, run `vn2 test tests/beanstalkd/reserve.rails` and
+`cargo test --test beanstalkd_jobs reservations_follow`. Eight cases
+give 2,376 certificates. They include an owner of zero, an empty
+ready queue with a delayed job, a second reservation, a wrong owner,
+overflow of the clock, wrap of the unsigned 32-bit count and a
+replacement at the same slot reserved by the same owner.
+
+Thirteen changes each broke the scripts. Omitting the ID check in
+`edit` let the old ticket extend the replacement's reservation.
+Using creation time changed the deadline, allowing a second claim
+to reach the time check reported overflow instead of a missing job,
+and assuming a vacant slot to be impossible failed [P6].
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

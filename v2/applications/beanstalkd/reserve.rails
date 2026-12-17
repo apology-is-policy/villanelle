@@ -1,0 +1,39 @@
+import "jobs.rails" as jobs
+import "queues.rails" as queues
+import "schedule.rails" as schedule
+import "store.rails" as store
+
+┄ Like reserve-job, an explicit ticket can select a delayed job.
+pub control claim(
+    state: &~store.pool, t: &~schedule.tube, key: jobs.ticket, owner: u64, now: i64
+) ■ reserved {until: i64} │ missing │ overflow │ inconsistent
+│ Δ jobs.read(state.directory, key): found {j} │ missing → ■ missing
+│ ? j.tube ≠ t.number → ■ missing
+│ Δ j.lease: free │ held → ■ missing
+│ Δ schedule.deadline(now, j.ttr): at {time} │ overflow → ■ overflow
+│ Δ store.detach(~state, ~t, key): detached │ missing → ■ missing │ inconsistent → ■ inconsistent
+│ Δ jobs.edit(~state.directory, key): found {job} │ missing → ■ inconsistent
+│ job.lease ← jobs.reservation.held {owner, time}
+│ job.reserves ← job.reserves +% 1
+│ ■ reserved {time}
+╵
+
+pub control next(state: &~store.pool, t: &~schedule.tube, owner: u64, now: i64)
+    ■ reserved {key: jobs.ticket, until: i64} │ empty │ overflow │ inconsistent
+│ Δ queues.first(t.ready): item {head} │ empty → ■ empty
+│ Δ claim(~state, ~t, head.key, owner, now)
+│ ├ reserved {time} → ■ reserved {head.key, time}
+│ ├ missing         → ■ inconsistent
+│ ├ overflow        → ■ overflow
+│ └ inconsistent    → ■ inconsistent
+╵
+
+pub control touch(state: &~store.pool, key: jobs.ticket, owner: u64, now: i64)
+    ■ touched {until: i64} │ missing │ overflow
+│ Δ jobs.edit(~state.directory, key): found {j} │ missing → ■ missing
+│ Δ j.lease: held {who, previous} │ free → ■ missing
+│ ? who ≠ owner → ■ missing
+│ Δ schedule.deadline(now, j.ttr): at {time} │ overflow → ■ overflow
+│ j.lease ← jobs.reservation.held {owner, time}
+│ ■ touched {time}
+╵

@@ -1430,7 +1430,10 @@ check the directory on placement and promotion. The test
 supplies each clock reading (oracle section 16.251).
 `queued_jobs_leave_the_heap_before_their_slots_can_be_reused` covers
 insertion and deletion across two tubes with a common pool (oracle
-section 16.252). Callers supply the tube. Choosing among tubes,
+section 16.252). Callers supply the tube.
+`reservations_follow_the_ticket_and_only_the_owner_can_touch_them`
+checks reservation and touch on individual jobs (oracle section
+16.253). Expiry, release, choosing among tubes, tracking a client's
 reservations, the log and the serving loop remain open.
 
 The shared text work replaces one former [C1] refusal in

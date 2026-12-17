@@ -1,0 +1,177 @@
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/schedule.rails" as schedule
+import "../../applications/beanstalkd/store.rails" as store
+import "../../applications/beanstalkd/reserve.rails" as reserve
+
+pub control take() ■ ok {first: u64, next: u64, end: i64, data: [u8]} │ broken
+│ Δ store.create(): made {~s}
+│ Δ schedule.create(1): made {~t}
+│ Δ store.put(~s, ~t, 44, 0, 2, 0, [0, 255])
+│ ├ inserted {a}
+│ ├ overflow     → ■ broken
+│ ├ no_ids       → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ store.put(~s, ~t, 1, 0, 0, 0, [1])
+│ ├ inserted {b}
+│ ├ overflow     → ■ broken
+│ ├ no_ids       → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ reserve.next(~s, ~t, 3, 5)
+│ ├ reserved {one, until}
+│ ├ empty        → ■ broken
+│ ├ overflow     → ■ broken
+│ └ inconsistent → ■ broken
+│ ? one.id ≠ b.id ∨ until ≠ 1000000005 ∨ t.urgent ≠ 1 → ■ broken
+│ Δ reserve.next(~s, ~t, 4, 7)
+│ ├ reserved {two, later}
+│ ├ empty        → ■ broken
+│ ├ overflow     → ■ broken
+│ └ inconsistent → ■ broken
+│ ? two.id ≠ a.id ∨ later ≠ 2000000007 ∨ t.urgent ≠ 0 → ■ broken
+│ Δ reserve.next(~s, ~t, 4, 8)
+│ ├ empty
+│ ├ reserved     → ■ broken
+│ ├ overflow     → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ reserve.touch(~s, a, 3, 10): touched → ■ broken │ missing │ overflow → ■ broken
+│ Δ jobs.read(s.directory, a): found {before} │ missing → ■ broken
+│ Δ before.lease: held {holder, previous} │ free → ■ broken
+│ ? holder ≠ 4 ∨ previous ≠ later → ■ broken
+│ Δ reserve.touch(~s, a, 4, 50): touched {end} │ missing → ■ broken │ overflow → ■ broken
+│ Δ reserve.touch(~s, a, 4, i64.max): touched → ■ broken │ missing → ■ broken │ overflow
+│ Δ jobs.read(s.directory, a): found {j} │ missing → ■ broken
+│ Δ j.lease: held {who, time} │ free → ■ broken
+│ ? who ≠ 4 ∨ time ≠ end ∨ j.reserves ≠ 1 → ■ broken
+│ ■ ok {one.id, two.id, end, clone(j.data)}
+╵
+
+//! check
+//! run take() => done ok {2, 1, 2000000050, [0, 255]}
+
+pub control delayed() ■ ok {owner: u64, until: i64, count: u32} │ broken
+│ Δ store.create(): made {~s}
+│ Δ schedule.create(0): made {~t}
+│ Δ store.put(~s, ~t, 1, 12, 3, 17, [2])
+│ ├ inserted {key}
+│ ├ overflow     → ■ broken
+│ ├ no_ids       → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ reserve.touch(~s, key, 0, 18): touched → ■ broken │ missing │ overflow → ■ broken
+│ Δ reserve.next(~s, ~t, 1, 19)
+│ ├ empty
+│ ├ reserved     → ■ broken
+│ ├ overflow     → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ reserve.claim(~s, ~t, key, 0, 21)
+│ ├ reserved {end}
+│ ├ missing      → ■ broken
+│ ├ overflow     → ■ broken
+│ └ inconsistent → ■ broken
+│ ? len(t.delayed) ≠ 0 ∨ end ≠ 3000000021 → ■ broken
+│ Δ reserve.claim(~s, ~t, key, 1, i64.max)
+│ ├ missing
+│ ├ reserved     → ■ broken
+│ ├ overflow     → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ schedule.place(~t, ~s.places, s.directory, key, 22)
+│ ├ inconsistent
+│ ├ ready    → ■ broken
+│ ├ delayed  → ■ broken
+│ └ overflow → ■ broken
+│ Δ jobs.read(s.directory, key): found {j} │ missing → ■ broken
+│ Δ j.lease: held {owner, time} │ free → ■ broken
+│ ■ ok {owner, time, j.reserves}
+╵
+
+//! run delayed() => done ok {0, 3000000021, 1}
+
+pub control refusal(kind: u8) ■ safe {n: usize, urgent: usize, count: u32} │ broken
+│ Δ store.create(): made {~s}
+│ Δ schedule.create(1): made {~t}
+│ Δ store.put(~s, ~t, 1, 0, 1, 0, [1])
+│ ├ inserted {key}
+│ ├ overflow     → ■ broken
+│ ├ no_ids       → ■ broken
+│ └ inconsistent → ■ broken
+│ ? kind = 0 →
+│ ┆ Δ reserve.next(~s, ~t, 4, i64.max)
+│ ┆ ├ overflow
+│ ┆ ├ reserved     → ■ broken
+│ ┆ ├ empty        → ■ broken
+│ ┆ └ inconsistent → ■ broken
+│ ? kind = 1 → t.number ← 2
+│ ? kind = 2 → t.urgent ← 0
+│ ? kind = 3 →
+│ ┆ Δ store.detach(~s, ~t, key): detached │ missing → ■ broken │ inconsistent → ■ broken
+│ ? kind > 0 →
+│ ┆ Δ reserve.claim(~s, ~t, key, 4, 17)
+│ ┆ ├ missing      → ? kind = 2 → ■ broken
+│ ┆ ├ inconsistent → ? kind ≠ 2 → ■ broken
+│ ┆ ├ reserved     → ■ broken
+│ ┆ └ overflow     → ■ broken
+│ Δ jobs.read(s.directory, key): found {j} │ missing → ■ broken
+│ Δ j.lease: free │ held → ■ broken
+│ ■ safe {len(t.ready), t.urgent, j.reserves}
+╵
+
+//! run refusal(0) => done safe {1, 1, 0}
+//! run refusal(1) => done safe {1, 1, 0}
+//! run refusal(2) => done safe {1, 0, 0}
+//! run refusal(3) => done safe {0, 0, 0}
+
+pub control stale() ■ ok {id: u64, count: u32} │ broken
+│ Δ store.create(): made {~s}
+│ Δ schedule.create(1): made {~t}
+│ Δ store.put(~s, ~t, 1, 0, 1, 0, [])
+│ ├ inserted {a}
+│ ├ overflow     → ■ broken
+│ ├ no_ids       → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ store.delete(~s, ~t, a.id): deleted │ missing → ■ broken │ inconsistent → ■ broken
+│ Δ jobs.edit(~s.directory, a): found → ■ broken │ missing
+│ Δ store.put(~s, ~t, 2, 0, 1, 0, [])
+│ ├ inserted {b}
+│ ├ overflow     → ■ broken
+│ ├ no_ids       → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ jobs.edit(~s.directory, jobs.ticket {1, 1}): found → ■ broken │ missing
+│ Δ jobs.edit(~s.directory, b): found {j} │ missing → ■ broken
+│ j.reserves ← u32.max
+│ Δ reserve.claim(~s, ~t, b, 5, 6)
+│ ├ reserved
+│ ├ missing      → ■ broken
+│ ├ overflow     → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ reserve.touch(~s, a, 5, 7): touched → ■ broken │ missing │ overflow → ■ broken
+│ Δ reserve.claim(~s, ~t, a, 5, 7)
+│ ├ missing
+│ ├ reserved     → ■ broken
+│ ├ overflow     → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ jobs.read(s.directory, b): found {item} │ missing → ■ broken
+│ Δ item.lease: held {who, time} │ free → ■ broken
+│ ? time ≠ 1000000006 ∨ who ≠ 5 → ■ broken
+│ ■ ok {item.id, item.reserves}
+╵
+
+//! run stale() => done ok {2, 0}
+
+pub control conflict() ■ safe {delayed: usize, ready: usize} │ broken
+│ Δ store.create(): made {~s}
+│ Δ schedule.create(7): made {~t}
+│ Δ store.put(~s, ~t, 3, 1, 1, 0, [])
+│ ├ inserted {key}
+│ ├ overflow     → ■ broken
+│ ├ no_ids       → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ jobs.edit(~s.directory, key): found {j} │ missing → ■ broken
+│ j.lease ← jobs.reservation.held {1, 9}
+│ Δ schedule.promote(~t, ~s.places, s.directory, 1000000000)
+│ ├ inconsistent
+│ ├ ready   → ■ broken
+│ ├ waiting → ■ broken
+│ └ empty   → ■ broken
+│ ■ safe {len(t.delayed), len(t.ready)}
+╵
+
+//! run conflict() => done safe {1, 0}

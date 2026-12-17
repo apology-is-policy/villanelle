@@ -41,3 +41,13 @@ fn queued_jobs_leave_the_heap_before_their_slots_can_be_reused() {
         .join("\n");
     beanstalkd::check_cases("tests/beanstalkd/store.rails", &cases, 10);
 }
+
+#[test]
+fn reservations_follow_the_ticket_and_only_the_owner_can_touch_them() {
+    let cases = include_str!("beanstalkd/reserve.rails")
+        .lines()
+        .filter(|line| line.starts_with("//! run "))
+        .collect::<Vec<_>>()
+        .join("\n");
+    beanstalkd::check_cases("tests/beanstalkd/reserve.rails", &cases, 8);
+}

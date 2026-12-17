@@ -142,3 +142,16 @@ The pool grows the position vector as needed. On `overflow` or
 leaves the job in the directory. `store.delete` takes an ID, detaches
 the job and frees the slot. Neither control removes a job in another
 tube or outside both queues.
+
+## Claiming one job
+
+Use `reserve.next` to take the first ready job from a tube, or
+`reserve.claim` with a ticket to select a ready or delayed job.
+Both store the supplied connection ID and a deadline computed from
+the current time and the job's time to run. The job leaves its heap
+and stays in the directory. A second claim gives `missing`.
+
+Only the owner can call `reserve.touch` successfully. It starts the
+time to run again at the supplied time. Overflow leaves the previous
+deadline unchanged. These controls receive a clock reading and an
+owner ID from the caller. They do not wait for jobs or run timers.

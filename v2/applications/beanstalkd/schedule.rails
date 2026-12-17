@@ -34,6 +34,7 @@ pub control place(
 ) ■ ready │ delayed {until: i64} │ overflow │ inconsistent
 │ Δ jobs.read(d, key): found {j} │ missing → ■ inconsistent
 │ ? j.tube ≠ t.number → ■ inconsistent
+│ Δ j.lease: free │ held → ■ inconsistent
 │ ? j.delay = 0 →
 │ ┆ Δ make_ready(~t, ~places, key, j.priority): ready → ■ ready │ inconsistent → ■ inconsistent
 │ Δ deadline(now, j.delay): at {time} │ overflow → ■ overflow
@@ -51,6 +52,7 @@ pub control promote(t: &~tube, places: &~[usize], d: &jobs.directory, now: i64)
 │ ? head.rank > now → ■ waiting {head.rank}
 │ Δ jobs.read(d, head.key): found {j} │ missing → ■ inconsistent
 │ ? j.tube ≠ t.number → ■ inconsistent
+│ Δ j.lease: free │ held → ■ inconsistent
 │ ? t.urgent > len(t.ready) ∨ t.urgent = usize.max → ■ inconsistent
 │ Δ queues.remove(~t.delayed, ~places, head.key): removed │ missing → ■ inconsistent
 │ Δ make_ready(~t, ~places, head.key, j.priority)
