@@ -1,0 +1,88 @@
+import "commands.rails" as commands
+import "wire.rails" as wire
+import "body.rails" as bodies
+
+┄ Decode the first request in the buffer. A complete request lends its
+┄ tube name or job body until the caller advances by the given count.
+pub control read(input: &[u8], limit: u32)
+    ■ incomplete
+    ■ discard_line {used: usize} ⇐ 0 < used ∧ used ≤ len(input)
+    ■ discard_body {left: u64} ⇐ left > 0
+    ■ invalid_limit
+    ■ expected_crlf {used: usize} ⇐ 0 < used ∧ used ≤ len(input)
+    ■ job_too_big {used: usize} ⇐ 0 < used ∧ used ≤ len(input)
+    ■ put {
+          priority: u32,
+          delay: u32,
+          ttr: u32,
+          data: &[u8] ∈ input,
+          used: usize
+      } ⇐ 0 < used ∧ used ≤ len(input)
+    ■ use_tube {tube: &string ∈ input, used: usize} ⇐ 0 < used ∧ used ≤ len(input)
+    ■ watch {tube: &string ∈ input, used: usize} ⇐ 0 < used ∧ used ≤ len(input)
+    ■ ignore {tube: &string ∈ input, used: usize} ⇐ 0 < used ∧ used ≤ len(input)
+    ■ pause_tube {tube: &string ∈ input, delay: u32, used: usize} ⇐ 0 < used ∧ used ≤ len(input)
+    ■ reserve {used: usize} ⇐ 0 < used ∧ used ≤ len(input)
+    ■ reserve_with_timeout {timeout: u32, used: usize} ⇐ 0 < used ∧ used ≤ len(input)
+    ■ reserve_job {id: u64, used: usize} ⇐ 0 < used ∧ used ≤ len(input)
+    ■ delete {id: u64, used: usize} ⇐ 0 < used ∧ used ≤ len(input)
+    ■ release {id: u64, priority: u32, delay: u32, used: usize} ⇐ 0 < used ∧ used ≤ len(input)
+    ■ bury {id: u64, priority: u32, used: usize} ⇐ 0 < used ∧ used ≤ len(input)
+    ■ touch {id: u64, used: usize} ⇐ 0 < used ∧ used ≤ len(input)
+    ■ peek {id: u64, used: usize} ⇐ 0 < used ∧ used ≤ len(input)
+    ■ peek_ready {used: usize} ⇐ 0 < used ∧ used ≤ len(input)
+    ■ peek_delayed {used: usize} ⇐ 0 < used ∧ used ≤ len(input)
+    ■ peek_buried {used: usize} ⇐ 0 < used ∧ used ≤ len(input)
+    ■ kick {bound: u32, used: usize} ⇐ 0 < used ∧ used ≤ len(input)
+    ■ kick_job {id: u64, used: usize} ⇐ 0 < used ∧ used ≤ len(input)
+    ■ stats {used: usize} ⇐ 0 < used ∧ used ≤ len(input)
+    ■ stats_job {id: u64, used: usize} ⇐ 0 < used ∧ used ≤ len(input)
+    ■ stats_tube {tube: &string ∈ input, used: usize} ⇐ 0 < used ∧ used ≤ len(input)
+    ■ list_tubes {used: usize} ⇐ 0 < used ∧ used ≤ len(input)
+    ■ list_tube_used {used: usize} ⇐ 0 < used ∧ used ≤ len(input)
+    ■ list_tubes_watched {used: usize} ⇐ 0 < used ∧ used ≤ len(input)
+    ■ quit {used: usize} ⇐ 0 < used ∧ used ≤ len(input)
+    ■ bad_format {used: usize} ⇐ 0 < used ∧ used ≤ len(input)
+    ■ unknown_command {used: usize} ⇐ 0 < used ∧ used ≤ len(input)
+│ Δ wire.command_line(input, false)
+│ ├ line {header}
+│ ├ incomplete       → ■ incomplete
+│ ├ discard {cut}    → ■ discard_line {cut}
+│ └ bad_format {cut} → ■ bad_format {cut}
+│ Δ commands.parse(input[0..header - 2])
+│ ├ put {pri, delay, ttr, size}
+│ ├ use_tube {tube}                → ■ use_tube {tube, header}
+│ ├ watch {tube}                   → ■ watch {tube, header}
+│ ├ ignore {tube}                  → ■ ignore {tube, header}
+│ ├ pause_tube {tube, delay}       → ■ pause_tube {tube, delay, header}
+│ ├ reserve                        → ■ reserve {header}
+│ ├ reserve_with_timeout {timeout} → ■ reserve_with_timeout {timeout, header}
+│ ├ reserve_job {id}               → ■ reserve_job {id, header}
+│ ├ delete {id}                    → ■ delete {id, header}
+│ ├ release {id, priority, delay}  → ■ release {id, priority, delay, header}
+│ ├ bury {id, priority}            → ■ bury {id, priority, header}
+│ ├ touch {id}                     → ■ touch {id, header}
+│ ├ peek {id}                      → ■ peek {id, header}
+│ ├ peek_ready                     → ■ peek_ready {header}
+│ ├ peek_delayed                   → ■ peek_delayed {header}
+│ ├ peek_buried                    → ■ peek_buried {header}
+│ ├ kick {bound}                   → ■ kick {bound, header}
+│ ├ kick_job {id}                  → ■ kick_job {id, header}
+│ ├ stats                          → ■ stats {header}
+│ ├ stats_job {id}                 → ■ stats_job {id, header}
+│ ├ stats_tube {tube}              → ■ stats_tube {tube, header}
+│ ├ list_tubes                     → ■ list_tubes {header}
+│ ├ list_tube_used                 → ■ list_tube_used {header}
+│ ├ list_tubes_watched             → ■ list_tubes_watched {header}
+│ ├ quit                           → ■ quit {header}
+│ ├ bad_format                     → ■ bad_format {header}
+│ └ unknown_command                → ■ unknown_command {header}
+│
+│ Δ bodies.job_body(input[header..len(input)], size, limit)
+│ ├ body {data, n}    → ■ put {pri, delay, ttr, data, header + n}
+│ ├ incomplete        → ■ incomplete
+│ ├ expected_crlf {n} → ■ expected_crlf {header + n}
+│ ├ discard {left}    → ■ discard_body {left}
+│ ├ job_too_big {n}   → ■ job_too_big {header + n}
+│ └ invalid_limit     → ■ invalid_limit
+╵

@@ -3624,7 +3624,9 @@ and borrow a tube name from the input (oracle section 16.244).
 The 25 command alternatives have tests for valid and malformed fields
 (oracle section 16.245). Whole-verb matching can differ from upstream
 prefix tests on malformed input. Binary job bodies are framed by size
-(oracle section 16.246). The port has no queue, log or server yet. No upstream server test has run.
+(oracle section 16.246). The reader joins these stages for
+one request in a pipeline (section 16.247). The port has no queue,
+log or server yet. No upstream server test has run.
 
 **Generated cell sharing and the coverage counts** (17 December 2026).
 In the first 900 programs the extra tasks change what the generator

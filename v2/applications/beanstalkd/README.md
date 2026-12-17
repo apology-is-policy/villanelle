@@ -5,6 +5,19 @@ The target is the job queue at upstream revision
 The port parses command lines and frames binary job bodies.
 Queues, persistence, sockets and the upstream server tests are still ahead.
 
+## Reading one request
+
+Call `request.read` with the unread bytes and the configured job size
+limit. The count in each completed request or error includes the
+header. Finish using the borrowed fields before advancing the buffer.
+
+- On `incomplete`, preserve the entire input and supply more bytes.
+- On `discard_line`, consume the given prefix and continue with
+  `wire.command_line` in discard mode until `bad_format`.
+- On `discard_body`, consume this whole read and use `body.skip_body`
+  with the returned count until `job_too_big`.
+- After either recovery resume `request.read` on the unread tail.
+
 ## Reading one command line
 
 Give `wire.command_line` the unread bytes, initially with `discarding`

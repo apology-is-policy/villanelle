@@ -324,3 +324,68 @@ fn put_bodies_use_the_declared_size_and_drain_oversize_frames() {
     }
     check_cases("applications/beanstalkd/body.rails", &cases, 30);
 }
+
+#[test]
+fn a_request_stops_before_the_next_header_even_on_error() {
+    let mut cases = String::new();
+    let mut read = |bytes: &[u8], limit: u32, result: &str| {
+        writeln!(cases, "//! run read({bytes:?}, {limit}) => done {result}").unwrap();
+    };
+
+    // Every cut before the trailer ends still needs more input.
+    let put = b"put 4 5 6 4\r\n\0\r\n\xff\r\n";
+    assert_eq!(put.len(), 19);
+    for split in 0..put.len() {
+        read(&put[..split], 4, "incomplete {}");
+    }
+    let pipeline = [put.as_slice(), b"use jobs\r\nquit\r\n"].concat();
+    read(&pipeline, 4, "put {4, 5, 6, [0, 13, 10, 255], 19}");
+    read(&pipeline[19..], 4, "use_tube {\"jobs\", 10}");
+    read(&pipeline[29..], 4, "quit {6}");
+    read(&pipeline, 3, "job_too_big {19}");
+    read(&pipeline[..16], 3, "discard_body {3}");
+    read(&pipeline, u32::MAX, "invalid_limit {}");
+    read(b"put 0 0 0 0\r\n\r\nquit\r\n", 0, "put {0, 0, 0, [], 15}");
+    read(b"put 1 2 3 1\r\nQxxquit\r\n", 1, "expected_crlf {16}");
+    read(
+        b"put 0 0 1 4294967295\r\nX",
+        65535,
+        "discard_body {4294967296}",
+    );
+    read(b"put 0 0 1 x\r\nquit\r\n", 4, "bad_format {13}");
+    read(b"st\0ats\r\nquit\r\n", 4, "bad_format {8}");
+    read(b"other\r\nquit\r\n", 4, "unknown_command {7}");
+    read(&[b'x'; 224], 4, "discard_line {223}");
+
+    for (line, label, fields) in [
+        ("watch jobs", "watch", "\"jobs\", "),
+        ("ignore jobs", "ignore", "\"jobs\", "),
+        ("pause-tube a 1", "pause_tube", "\"a\", 1, "),
+        ("reserve", "reserve", ""),
+        ("reserve-with-timeout 2", "reserve_with_timeout", "2, "),
+        ("reserve-job 8", "reserve_job", "8, "),
+        ("delete 9", "delete", "9, "),
+        ("release 7 5 1", "release", "7, 5, 1, "),
+        ("bury 9 5", "bury", "9, 5, "),
+        ("touch 6", "touch", "6, "),
+        ("peek 4", "peek", "4, "),
+        ("peek-ready", "peek_ready", ""),
+        ("peek-delayed", "peek_delayed", ""),
+        ("peek-buried", "peek_buried", ""),
+        ("kick 3", "kick", "3, "),
+        ("kick-job 1", "kick_job", "1, "),
+        ("stats", "stats", ""),
+        ("stats-job 2", "stats_job", "2, "),
+        ("stats-tube a", "stats_tube", "\"a\", "),
+        ("list-tubes", "list_tubes", ""),
+        ("list-tube-used", "list_tube_used", ""),
+        ("list-tubes-watched", "list_tubes_watched", ""),
+    ] {
+        read(
+            format!("{line}\r\nquit\r\n").as_bytes(),
+            4,
+            &format!("{label} {{{fields}{}}}", line.len() + 2),
+        );
+    }
+    check_cases("applications/beanstalkd/request.rails", &cases, 54);
+}

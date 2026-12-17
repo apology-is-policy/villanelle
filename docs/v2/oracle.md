@@ -13676,6 +13676,26 @@ They include checking only one trailer byte, returning the trailer in
 the body, draining the next command, narrowing before adding two and
 requiring an extra byte for a complete body.
 
+### 16.247 One request in a pipeline, 17 December 2026
+
+`read` in `v2/applications/beanstalkd/request.rails` calls the line
+scanner, the command parser and, for a put, the body reader. A
+completed request carries its byte count, proved positive and at most
+the input length. The body count includes the command header even on
+`expected_crlf` and `job_too_big`. The caller may keep the unread tail.
+A complete put lends the body from the original buffer.
+
+From `v2`, `cargo test --test beanstalkd_wire` includes
+`a_request_stops_before_the_next_header_even_on_error`. The 54 calls
+require the expected end and no events in both semantics and compiled
+code at both widths and optimization levels. Each verb has a case.
+A put with four bytes of binary data needs more input at all 19
+proper prefixes. With a use and a quit already in the buffer, the
+three successive requests consume 19, 10 and 6 bytes. Twelve changes
+failed a script, among them retaining a CR in the command, reading a
+body from byte zero, exchanging size and limit, losing the header
+count on an error and interchanging the delay and time to run.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
