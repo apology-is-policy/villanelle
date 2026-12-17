@@ -297,6 +297,7 @@ fn one_program_in_four_has_cells_declared_after_every_other_declaration() {
         "append_shared",
     ];
     let (mut with_cells, mut with_an_episode) = (0, 0);
+    let (mut sharing, mut members, mut sets) = (0, 0, 0);
     for seed in 1..=900 {
         let program = fuzz::program_in(seed, 5);
         let names: Vec<&str> = program
@@ -315,6 +316,22 @@ fn one_program_in_four_has_cells_declared_after_every_other_declaration() {
         let mut coverage = Coverage::new();
         coverage.observe(&program);
         let counted = |name: &str| coverage.counts.get(name).copied().unwrap_or(0);
+        let spawns = counted("spawn-borrowed-cell");
+        assert_eq!(spawns > 0, names.contains(&"update_shared"), "seed {seed}");
+        if spawns > 0 {
+            assert!(names.contains(&DECLARED[0]), "seed {seed}");
+            let source = program.print();
+            let written = source.matches("spawn update_shared(&").count() as u64;
+            let pools = source.matches("tasks⟨update_shared⟩ :=").count() as u64;
+            assert_eq!(spawns, written, "seed {seed}");
+            assert!(
+                pools > 0 && (pools..=2 * pools).contains(&spawns),
+                "seed {seed}"
+            );
+            sharing += 1;
+            members += spawns;
+            sets += pools;
+        }
         if !names.contains(&DECLARED[0]) {
             for name in ["cell-made", "cell-opened", "cell-contents"] {
                 assert_eq!(counted(name), 0, "seed {seed}: {name}");
@@ -348,4 +365,5 @@ fn one_program_in_four_has_cells_declared_after_every_other_declaration() {
         }
     }
     assert_eq!((with_cells, with_an_episode), (225, 141));
+    assert_eq!((sharing, sets, members), (45, 54, 80));
 }

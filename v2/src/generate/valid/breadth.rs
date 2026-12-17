@@ -105,6 +105,9 @@ impl Generator<'_> {
         if let Some(shared) = self.shared
             && self.shares.chance(1, 2)
         {
+            if self.asynchronous && self.cell_tasks.chance(1, 2) && self.stoppable(running) {
+                return self.lend_cell(shared, selector);
+            }
             self.cell_step(shared, selector, running);
             return true;
         }

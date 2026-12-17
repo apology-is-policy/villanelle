@@ -13506,6 +13506,76 @@ at both widths of `usize`, at `-O0` and `-O2`. Moving the second write
 before the middle fault made exactly one directive fail. It expected
 `done read {9}` and got `done read {17}`.
 
+### 16.242 Generated tasks sharing a cell, 17 December 2026
+
+When a cell episode is chosen in an async body, a separate draw one
+time in two asks for a loan to members. This requires a place where
+the task can wait [TK4]. The generator ends obligations that cannot
+survive a stop and checks for members that may fault before writing the
+episode. Only a program with such a loan declares `update_shared`.
+Its declaration precedes the other cell declarations. The new coverage
+count `spawn-borrowed-cell` counts spawns with a shared borrow of a cell
+among their typed operands.
+
+One or two members receive a shared borrow of the same cell. Each opens
+it and replaces the value by three times that value plus its digit,
+using wrapping arithmetic. The digits are 1 and 2, in either order.
+With two members the owner may also open the cell and add one between
+deliveries. It drains the set through `empty` [TK2], marking the arms
+excluded by the count [TK6] impossible. After its last await the owner
+opens the cell afresh and keeps a plain value. The generator knows only
+its type. It carries no opening across an await [L3].
+
+**Orders.** The root starts running. The first turn choice is between
+members. After the first finishes, the next choice is between its owner
+and the other member. For example, starting at zero, with digits 1 then
+2 and the owner adding one between deliveries, the four schedules
+`[0, 0]`, `[1, 0]`, `[0, 1]`, `[1, 1]` give 8, 10, 6, 8. Where the
+other member runs before the owner, it multiplies the first result by
+three before the owner adds one. A first hand calculation counted
+starting the root as a choice and predicted 10 for `[0, 1, 0]` and 6
+for `[0, 0, 1]`. The two semantics gave 6 and 8 respectively. The
+root starts before [E-Turn] makes its first choice.
+
+`lending_one_cell_distinguishes_the_orders_of_members_and_owner` in
+`src/generate/valid/cells.rs` draws 64 episodes for each of `u8`, `i8`
+and `u32`. It computes the expected payload from the initial value, the
+digits and the schedule for every order. It checks the program, compares
+the two semantics, and requires both one-member episodes and all four
+two-member combinations for each type. The first 24 seeds missed the
+owner write with digits 1 then 2. The 192 seeds include it. For one
+two-member episode with an owner write per type, the test checks the
+four orders in compiled code too, at both widths and both optimization
+levels.
+
+**Measurements.** With `cargo build --release --locked --bin vn2` and
+`vn2 fuzz --slice 5 --seed 1 --count 300 --seconds 10`, 300 programs
+were accepted, 58,674 runs, 103 at rest and no findings. To count the
+loans in `vn2 fuzz --slice 5 --seed 1 --count 900 --show`, count the
+programs declaring `update_shared`, the sets of its members and the
+spawns of that control. There are 45 programs, 54 sets and 80 spawns
+(28 sets of one and 26 of two). The test of the declarations in
+`tests/generated_cells.rs` compares the spawns with the typed count.
+For 10,000 seeds the counts are 481, 547 and 805.
+
+For each of the 45 seeds, `vn2 fuzz --slice 5 --seed S --count 1
+--seconds 10 --native` gave no findings. A total of 30,456 compiled
+runs ended as the oracle's runs did, including 114 at rest. The first
+40 programs contain no such loan. The output of `vn2 audit --slice 5`
+is byte-identical to that of section 16.240. With `--mutants` in place
+of `--native` at seeds 62, 112, 133 and 196, 551 of 3,210 mutants were
+refused by resolution, 682 were rejected by the checker (496 with a
+stuck run) and 1,977 were accepted without a stuck run. No findings.
+The review records why the tests counting promises and `await first`
+changed. No generated member of `update_shared` faults. A hand-written
+member faults in section 16.241.
+
+Eight changes made separately failed a test. The order test caught
+discarding the old value, dropping the owner's increment, giving both
+members the same digit, spawning only one member, and omitting the
+drain. The declaration test caught omitting the member declaration,
+counting the spawn as an opening, and disabling the episode.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

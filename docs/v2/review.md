@@ -3608,8 +3608,20 @@ runs. Summing `mutate::mutate` lengths on those eight gives 4,637 and
 
 Three mutation kinds now target the form [TK9]. The first forty
 programs do not reach a read of a set after its `empty`. Seed 142 in
-`generated_operands_reach_all_three_failures` does. No generated task
-shares a cell yet.
+`generated_operands_reach_all_three_failures` does. For generated tasks
+sharing a cell see the next paragraph.
+
+**Generated cell sharing and the coverage counts** (17 December 2026).
+In the first 900 programs the extra tasks change what the generator
+writes after lending a cell. Seed 752 loses the episode of `await first`
+that made a promise. It had no promise declarations. The test of
+`await first` first failed with 66 episodes instead of 67. It now looks
+at 1,000 seeds and requires 74 programs with episodes. Seeds 924, 928
+and 932 are among the eight additional examples. Of the 225 programs
+with promise declarations, seed 309 loses its only `promise` and seeds
+633 and 839 gain one or more. The old count of 133 is therefore 134.
+The first forty programs are unchanged. Their campaigns with mutants
+give no evidence of cell sharing.
 
 **The promise in the two semantics, and two stand-ins** (15 December 2026,
 oracle section 16.227). The core text, the oracle and the erased

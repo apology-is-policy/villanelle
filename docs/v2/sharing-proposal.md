@@ -35,6 +35,9 @@ oracle and the erased semantics read and run it since the same day
 (section 16.234), and the checker since 17 December (section 16.235), and compiled code since the same day, in a task that is not a member of a set (section 16.236) and in a member task (section 16.237); it differs from section 3.3 in the points that section 11 of the
 core lists, two of which the author decided that day: the form has one
 `cancelled` of its own, and `next` of a task set is among its operands.
+The generator writes `await first` and mutates it (oracle sections 16.239
+and 16.240). It also lends one cell to one or two members and opens it
+in the owner (section 16.242).
 Of the points of section 8, the names of the promise's forms and of
 `await first` remain open. The author kept the names of the cell and
 its one exclusive opening on 16 December, and chose no mark on a cell

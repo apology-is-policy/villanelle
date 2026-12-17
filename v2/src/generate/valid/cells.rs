@@ -30,7 +30,11 @@
 //! control gives back what it wrote through its opening, the contents
 //! after the write or the length after the push.
 //!
-//! The four episodes: a cell of a scalar, opened, written and passed on; a
+//! A task can also lend one cell to one or two members. Their writes
+//! accumulate in turn order. The owner reads the cell through a fresh
+//! opening after the set is drained, and can write between deliveries.
+//!
+//! The four synchronous episodes: a cell of a scalar, opened, written and passed on; a
 //! cell of a vector, appended to through an opening; the struct, whose two
 //! cells are open at once, since two places of a name that owns its value
 //! are two cells (core, section 7.5); and a vector of cells, opened one
@@ -50,6 +54,7 @@ pub(super) struct Shared {
     scalar: IntType,
 }
 
+const MEMBER: &str = "update_shared";
 const PAIR: &str = "shared_pair";
 const BUMP: &str = "bump_shared";
 const EXCHANGE: &str = "exchange_shared";
@@ -182,6 +187,43 @@ fn helper(
 }
 
 impl Shared {
+    /// Each member appends a base-three digit with wrapping arithmetic.
+    /// The updates with digits 1 and 2 distinguish the two turn orders.
+    pub(super) fn member(self) -> Declaration {
+        let scalar = self.scalar();
+        let cell = shared_borrow(&cell_of(&scalar));
+        let commands = [
+            bind(
+                false,
+                "opened",
+                &exclusive_borrow(&scalar),
+                opening(name("held")),
+            ),
+            write(
+                "opened",
+                bin(
+                    Binary::WrapAdd,
+                    bin(Binary::WrapMultiply, name("opened"), int(3)),
+                    name("digit"),
+                ),
+            ),
+            Command::Exit {
+                alternative: "done".into(),
+                payload: vec![],
+            },
+        ];
+        super::promises::helper(
+            MEMBER,
+            true,
+            vec![parameter("held", &cell), parameter("digit", &scalar)],
+            vec![("done", vec![])],
+            commands
+                .into_iter()
+                .map(|cmd| stmt(Selector::Top, cmd))
+                .collect(),
+        )
+    }
+
     fn scalar(self) -> Type {
         Type::Int(self.scalar)
     }
@@ -317,6 +359,96 @@ impl Generator<'_> {
 
     fn wrapping(&mut self, left: Expr, right: Expr) -> Expr {
         bin(*self.shares.pick(&WRAPPING), left, right)
+    }
+
+    /// The owner never carries an opening across an await [L3]. The
+    /// shared loan lasts through the final empty alternative [TK2].
+    pub(super) fn lend_cell(&mut self, shared: Shared, selector: &Selector) -> bool {
+        use super::promises::{arm, atom, decide};
+        let Some(running) = self.wait(selector) else {
+            return false;
+        };
+        if running.is_empty() {
+            return true;
+        }
+        self.lent_cell = true;
+        let scalar = shared.scalar();
+        let cell = self.fresh("v");
+        let initial = self.shared_value(&self.running_env(&running), shared.scalar);
+        self.push(
+            selector,
+            bind(false, &cell, &cell_of(&scalar), made(initial)),
+        );
+        let set = self.fresh("u");
+        self.push(
+            selector,
+            bind(
+                true,
+                &set,
+                &Type::TasksNamed(MEMBER.into()),
+                Expr::TasksEmpty(MEMBER.into()),
+            ),
+        );
+        let two = self.cell_tasks.chance(1, 2);
+        let first = if self.cell_tasks.chance(1, 2) { 1 } else { 2 };
+        for digit in [first, 3 - first].into_iter().take(if two { 2 } else { 1 }) {
+            self.push(
+                selector,
+                Command::Spawn {
+                    control: MEMBER.into(),
+                    arguments: vec![lent(name(&cell)), int(digit)],
+                    set: set.clone(),
+                },
+            );
+        }
+        if two {
+            let site = self.fresh("d");
+            self.push(
+                selector,
+                decide(
+                    &site,
+                    CallMode::AwaitNext,
+                    &set,
+                    vec![],
+                    vec![arm("done", &[]), arm("empty", &[])],
+                ),
+            );
+            self.push(
+                &super::and_selector(selector, atom(&site, "empty")),
+                Command::Impossible,
+            );
+            if self.cell_tasks.chance(1, 2) {
+                let opened = self.fresh("r");
+                self.push(
+                    selector,
+                    bind(
+                        false,
+                        &opened,
+                        &exclusive_borrow(&scalar),
+                        opening(name(&cell)),
+                    ),
+                );
+                self.push(
+                    selector,
+                    write(&opened, bin(Binary::WrapAdd, name(&opened), int(1))),
+                );
+            }
+        }
+        self.drain_one(selector, &set, &[("done", 0)]);
+        let later = self.fresh("r");
+        self.push(
+            selector,
+            bind(
+                false,
+                &later,
+                &exclusive_borrow(&scalar),
+                opening(name(&cell)),
+            ),
+        );
+        let out = self.fresh("v");
+        self.push(selector, bind(false, &out, &scalar, name(&later)));
+        self.read_from_a_cell(&running, &out, &scalar);
+        true
     }
 
     /// An episode. What it read from a cell at its end is a name of the
@@ -1038,6 +1170,137 @@ mod tests {
     /// The values of `n` that a run is given: values of every integer
     /// type.
     const INPUTS: [i128; 4] = [0, 1, 7, 100];
+
+    /// A member updates the shared cell in one turn. The root is
+    /// already running when the program starts, so the first choice
+    /// is between members. The second is between the ready owner and
+    /// the other member. An owner write between the two is multiplied
+    /// by three by the later member. A write after both is not.
+    #[test]
+    fn lending_one_cell_distinguishes_the_orders_of_members_and_owner() {
+        for (index, ty) in [IntType::U8, IntType::I8, IntType::U32]
+            .into_iter()
+            .enumerate()
+        {
+            let mut shapes = BTreeSet::new();
+            let mut compiled = false;
+            let offset = 64 * index as u64;
+            for seed in offset + 1..=offset + 64 {
+                let shared = Shared { scalar: ty };
+                let mut rng = Rng::new(seed);
+                let mut generator = started(&mut rng, shared);
+                generator.asynchronous = true;
+                assert!(generator.lend_cell(shared, &Selector::Top));
+                assert!(generator.lent_cell);
+                let scope = generator.scope();
+                let [path] = scope.live.as_slice() else {
+                    panic!("one path")
+                };
+                let mut added = path
+                    .env
+                    .keys()
+                    .filter(|held| !["n", MOVED, LENT, OTHER].contains(&held.as_str()));
+                let result = added.next().expect("one result");
+                assert!(added.next().is_none());
+                let mut body = scope.statements.clone();
+                let digit = |e: &Expr| match e {
+                    Expr::Integer(i) => i.to_i128().unwrap(),
+                    other => panic!("expected a digit, got {other:?}"),
+                };
+                let Command::Bind {
+                    value: Expr::Call(function, arguments),
+                    ..
+                } = &body[0].command
+                else {
+                    panic!("the initial cell")
+                };
+                assert_eq!(function, "cell");
+                let start = match &arguments[0] {
+                    Expr::Name(n) if n == "n" => 100,
+                    e => digit(e),
+                };
+                let digits: Vec<_> = body
+                    .iter()
+                    .filter_map(|s| match &s.command {
+                        Command::Spawn { arguments, .. } => Some(digit(&arguments[1])),
+                        _ => None,
+                    })
+                    .collect();
+                let owner = body
+                    .iter()
+                    .any(|s| matches!(s.command, Command::Assign { .. }));
+                shapes.insert((digits.clone(), owner));
+                body.push(stmt(
+                    Selector::Top,
+                    Command::Exit {
+                        alternative: "done".into(),
+                        payload: vec![name(result)],
+                    },
+                ));
+                let sample = super::super::promises::helper(
+                    "sample",
+                    true,
+                    vec![parameter("n", &shared.scalar())],
+                    vec![("done", vec![parameter("v", &shared.scalar())])],
+                    body,
+                );
+                let mut source = Program {
+                    declarations: vec![shared.member(), sample],
+                }
+                .print();
+                let mut ends = Vec::new();
+                for first in 0..digits.len() {
+                    for next in 0..digits.len() {
+                        let mut value = start * 3 + digits[first];
+                        if owner && next == 0 {
+                            value += 1;
+                        }
+                        if digits.len() == 2 {
+                            value = value * 3 + digits[1 - first];
+                        }
+                        if owner && next == 1 {
+                            value += 1;
+                        }
+                        let expected = wrapped(ty, value);
+                        source.push_str(&format!("\n//! run sample(100) turns [{first}, {next}] => done done {{{expected}}}\n"));
+                        ends.push(format!("done done {{{expected}}}"));
+                    }
+                }
+                accepted_and_as_followed(&source, ends.len());
+                // For one two-member episode per type, require the native
+                // scheduler to produce the same four observations too.
+                if owner && !compiled {
+                    let (program, specs) = script::native_runs(&source).expect("native schedules");
+                    assert_eq!(specs.len(), 4);
+                    for width in [32, 64] {
+                        for level in [0, 2] {
+                            let native =
+                                crate::codegen::run_native_batch(&program, &specs, width, level)
+                                    .unwrap_or_else(|e| panic!("{e}\n{source}"));
+                            assert_eq!(native.len(), ends.len());
+                            for ((end, trace), expected) in native.iter().zip(&ends) {
+                                assert!(trace.is_empty(), "{trace:?}");
+                                assert_eq!(&end.to_string(), expected, "{source}");
+                            }
+                        }
+                    }
+                    compiled = true;
+                }
+            }
+            assert!(compiled, "no owner write for {ty:?}");
+            assert_eq!(
+                shapes,
+                BTreeSet::from([
+                    (vec![1], false),
+                    (vec![2], false),
+                    (vec![1, 2], false),
+                    (vec![2, 1], false),
+                    (vec![1, 2], true),
+                    (vec![2, 1], true),
+                ])
+            );
+        }
+    }
 
     /// Each of the four episodes, drawn 64 times for cells of each integer
     /// type: the checker accepts the program, with the declarations that

@@ -1229,6 +1229,10 @@ struct Generator<'r> {
     /// are those they were.
     shared: Option<cells::Shared>,
     shares: Rng,
+    // A separate draw keeps the ordinary cell episodes unchanged in
+    // programs in which no member is lent a cell.
+    cell_tasks: Rng,
+    lent_cell: bool,
     /// Whether the program has promises (`promises.rs`): the type of what
     /// their links carry, where it has. A source of its own makes that
     /// choice and every choice of an episode, so that the programs of
@@ -4012,6 +4016,8 @@ pub fn valid(rng: &mut Rng) -> Program {
         octets: Rng::new(0),
         shared: None,
         shares: Rng::new(0),
+        cell_tasks: Rng::new(0),
+        lent_cell: false,
         promised: None,
         promises: Rng::new(0),
         firsts: None,
@@ -4120,6 +4126,7 @@ fn data_generator(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> G
     let mut octets = Rng::new(mix(&[rng.clone().word(), 0x62797465]));
     let byte_views = breadth && octets.chance(1, 4);
     // One in four has cells; `with_data` declares what they hold.
+    let cell_tasks = Rng::new(mix(&[rng.clone().word(), 0x7368617265]));
     let shares = Rng::new(mix(&[rng.clone().word(), 0x63656c6c]));
     // One in four has promises; `with_data` declares their controls.
     let promises = Rng::new(mix(&[rng.clone().word(), 0x70726f6d]));
@@ -4210,6 +4217,8 @@ fn data_generator(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> G
         octets,
         shared: None,
         shares,
+        cell_tasks,
+        lent_cell: false,
         promised: None,
         promises,
         firsts: None,
@@ -4289,6 +4298,9 @@ fn with_data(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> Progra
     }
     if let Some(view) = generator.view.filter(|_| generator.view_used) {
         declarations.insert(0, view.declaration());
+    }
+    if generator.lent_cell {
+        declarations.push(generator.shared.expect("a cell episode").member());
     }
     declarations.extend(shared);
     declarations.extend(promised);

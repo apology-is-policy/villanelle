@@ -12,7 +12,7 @@ use crate::int::Int;
 use crate::typed::{self, Arithmetic, BuiltinOp, FloatType, IntType, Overflow, Type};
 
 /// The constructs of phase 5 that the generator of slice 5 writes.
-pub const BREADTH_CONSTRUCTS: [&str; 88] = [
+pub const BREADTH_CONSTRUCTS: [&str; 89] = [
     "limit-min",
     "limit-max",
     "limit-usize-max",
@@ -87,6 +87,7 @@ pub const BREADTH_CONSTRUCTS: [&str; 88] = [
     "first-scalar",
     "cell-made",
     "cell-opened",
+    "spawn-borrowed-cell",
     "cell-contents",
     "promise-made",
     "promise-given",
@@ -354,6 +355,14 @@ impl Coverage {
 
     fn command_expressions(&mut self, command: &typed::Command) {
         use typed::Command as C;
+        if let C::Spawn { arguments, .. } = command
+            && arguments.iter().any(|arg| {
+                matches!(arg.ty(),
+                Type::Ref(typed::BorrowMode::Shared, ty) if matches!(*ty, Type::Cell(_)))
+            })
+        {
+            self.hit("spawn-borrowed-cell");
+        }
         if let C::Decide {
             op_kind: typed::Operation::Builtin { op, .. },
             arguments,

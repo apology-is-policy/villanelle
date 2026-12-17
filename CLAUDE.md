@@ -165,7 +165,8 @@ walks and selects, and floats in more forms, at the rates that oracle
 sections 16.68 to 16.78, 16.158, 16.166, 16.181 to 16.199 and 16.204
 give; since 15 December byte views and bytes read as text in one program
 in four, section 16.217, and cells in one program in four, section
-16.223; since 16 December promises in one program in four, section
+16.223, including a cell lent to members since 17 December (16.242);
+since 16 December promises in one program in four, section
 16.232; since 17 December `await first` in the programs in which an
 episode begins, section 16.239). With `--mutants` the harness also denies
 the form's cancellation, takes the same future twice and counts a set

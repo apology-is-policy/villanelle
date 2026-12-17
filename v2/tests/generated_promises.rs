@@ -420,7 +420,9 @@ fn the_mutants_of_generated_promises_are_rejected_with_their_stuck_runs() {
 /// three controls of the form stand after the four since 17 December 2026
 /// (oracle section 16.239). The programs of seeds 317 and 703 have no
 /// episode of a promise and make one in an episode of the form, so they
-/// are counted with those that have: 131 became 133.
+/// are counted with those that have: 131 became 133. Cell sharing
+/// removed the promise at seed 309 and added promises at seeds 633 and
+/// 839, bringing the count to 134 (review, generated cell sharing).
 #[test]
 fn one_program_in_four_has_promises_declared_after_every_other_declaration() {
     use villanelle_v2::syntax::Declaration;
@@ -481,7 +483,7 @@ fn one_program_in_four_has_promises_declared_after_every_other_declaration() {
             with_an_episode += 1;
         }
     }
-    assert_eq!((with_promises, with_an_episode), (225, 133));
+    assert_eq!((with_promises, with_an_episode), (225, 134));
 }
 
 /// [W17]: no execution starts at a control whose signature holds an end

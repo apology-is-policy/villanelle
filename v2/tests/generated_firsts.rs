@@ -32,17 +32,19 @@ fn names(program: &villanelle_v2::syntax::Program) -> Vec<&str> {
 }
 
 /// One program of slice 5 in four may have the form, and declares the
-/// three controls where an episode began: of the first 900 programs, 67
+/// three controls where an episode began: of the first 1,000 programs, 74
 /// declare them, after every other declaration and in one order, so that
 /// the controls before them, and the runs that the harness draws for
-/// those, are what they were; each of the 67 has a form that no declared
+/// those, are what they were; each of the 74 has a form that no declared
 /// control writes, and among them operations of the host, `take` and
 /// `next`. A program without the declarations has no form.
 #[test]
 fn the_programs_with_an_episode_declare_await_first_after_every_other_declaration() {
     let (mut with_forms, mut with_an_episode) = (0, 0);
     let mut kinds = Coverage::new();
-    for seed in 1..=900 {
+    // Seed 752 lost its episode to cell sharing. The next hundred
+    // programs have eight more (review, generated cell sharing).
+    for seed in 1..=1000 {
         let program = fuzz::program_in(seed, 5);
         let names = names(&program);
         let mut coverage = Coverage::new();
@@ -70,7 +72,7 @@ fn the_programs_with_an_episode_declare_await_first_after_every_other_declaratio
             kinds.observe(&program);
         }
     }
-    assert_eq!((with_forms, with_an_episode), (67, 67));
+    assert_eq!((with_forms, with_an_episode), (74, 74));
     for name in ["first-host", "first-take", "first-next"] {
         assert!(kinds.counts.contains_key(name), "no {name}");
     }
