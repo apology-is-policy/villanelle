@@ -1,0 +1,47 @@
+┄ Advance after the last use of a request's borrowed fields. Keep
+┄ pipelined requests in place until the next socket read.
+pub struct window {data: [u8], start: usize}
+
+pub control create() ■ made {value: window}
+│ ■ made {window {[], 0}}
+╵
+
+pub control unread(w: &window)
+    ■ bytes_left {data: &[u8] ∈ w} │ inconsistent
+│ ? w.start > len(w.data) → ■ inconsistent
+│ ■ bytes_left {w.data[w.start..len(w.data)]}
+╵
+
+pub control consume(w: &~window, count: usize) ■ advanced │ invalid │ inconsistent
+│ ? w.start > len(w.data) → ■ inconsistent
+│ ? count = 0 ∨ count > len(w.data) - w.start → ■ invalid
+│ w.start ← w.start + count
+│ ■ advanced
+╵
+
+pub control room(w: &window, limit: usize)
+    ■ space {available: usize} ⇐ available > 0
+    ■ full
+    ■ inconsistent
+│ ? w.start > len(w.data) → ■ inconsistent
+│ pending := len(w.data) - w.start
+│ ? pending ≥ limit → ■ full
+│ ■ space {limit - pending}
+╵
+
+pub control received(w: &~window, chunk: [u8], available: usize)
+    ■ added │ invalid │ inconsistent
+│ ? len(chunk) = 0 ∨ len(chunk) > available → ■ invalid
+│ ? w.start > len(w.data) → ■ inconsistent
+│ ? len(chunk) > usize.max - (len(w.data) - w.start) → ■ invalid
+│ ? w.start = len(w.data) →
+│ ┆ w.data ← chunk
+│ ┆ w.start ← 0
+│ ┆ ■ added
+│ ? w.start > 0 →
+│ ┆ Δ w.data.split_off(w.start): split {tail} │ out_of_bounds → ■ inconsistent
+│ ┆ w.data ← tail
+│ ┆ w.start ← 0
+│ w.data.append(chunk)
+│ ■ added
+╵

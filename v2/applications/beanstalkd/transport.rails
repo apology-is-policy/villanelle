@@ -1,6 +1,10 @@
+import "input.rails" as input
 import "output.rails" as output
 
 extern resource queue_connection on fault release
+extern async control queue_read(connection: &queue_connection, available: usize)
+    ■ received {chunk: [u8]} │ disconnected │ failed │ cancelled
+    uses net.read
 extern async control queue_write(
     connection: &queue_connection, header: &[u8], body: &[u8], trailer: &[u8]
 ) ■ wrote {count: usize} │ disconnected │ failed │ cancelled
@@ -29,4 +33,22 @@ pub async control send(connection: &queue_connection, message: output.pending)
 │ ║ ├ advanced     → ↑ write
 │ ║ ├ invalid      → ■ invalid_count
 │ ║ └ inconsistent → ■ inconsistent
+╵
+
+pub async control receive(connection: &queue_connection, w: &~input.window, limit: usize)
+    ■ read │ full │ disconnected │ failed │ cancelled │ invalid_count │ inconsistent
+    uses net.read
+│ Δ input.room(w, limit)
+│ ├ space {available}
+│ ├ full         → ■ full
+│ └ inconsistent → ■ inconsistent
+│ Δ await queue_read(connection, available)
+│ ├ received {chunk}
+│ ├ disconnected → ■ disconnected
+│ ├ failed       → ■ failed
+│ └ cancelled    → ■ cancelled
+│ Δ input.received(~w, chunk, available)
+│ ├ added        → ■ read
+│ ├ invalid      → ■ invalid_count
+│ └ inconsistent → ■ inconsistent
 ╵

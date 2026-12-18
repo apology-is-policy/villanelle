@@ -14166,6 +14166,21 @@ example the host had `queue_close` next and the caller asked for
 all fifteen expected ends at each width. Removing the schedule
 reproduces the six failures.
 
+### 16.273 Refilling the command window, 17 December 2026
+
+From `v2`, run `cargo test --test beanstalkd_transport a_refill`.
+The interpreters agreed on 20 cases. Each host trace gives the space
+left after accounting for unread bytes. A CR at the end of one read
+can meet LF at the beginning of the next. Full windows make no read.
+On cancellation, failure, disconnect, an empty reply or an excessive
+reply the client retains the old length, position and unread bytes.
+
+Skipping compaction for two consumed bytes survived the first test.
+It left the right suffix with a stale prefix. The test now checks
+that a successful refill starts at zero and the vector length fits
+the limit. Fifteen changes to the window and seven to the receiver
+then failed a case each.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

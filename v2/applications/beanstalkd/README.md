@@ -321,3 +321,16 @@ sender lends the remaining views again. On a bad count, cancellation,
 disconnect or failure it stops. The owner calls `transport.close`.
 The [send scripts](../../tests/beanstalkd/send.rails) give the host
 answers and check the arguments and final close.
+
+## Growing the unread part of a request
+
+`input.unread` lends the unread suffix. After the last use of its
+fields, `input.consume` advances the cursor without moving later
+requests. Call `transport.receive` with the maximum unread length
+when the reader needs more. A full window makes no host call.
+
+The host can return a nonempty vector up to the number of bytes
+requested. The receiver checks the count before changing the window.
+A successful refill discards the consumed prefix. If the whole window
+was consumed, it takes the new vector directly. This bound applies to
+the unread bytes. It does not bound allocator capacity or peak memory.

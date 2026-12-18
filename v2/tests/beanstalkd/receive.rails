@@ -1,0 +1,54 @@
+import "../../applications/beanstalkd/transport.rails" as transport
+import "../../applications/beanstalkd/input.rails" as input
+
+pub async control refill(link: queue_connection, data: [u8], start: usize, limit: usize)
+    ■ closed {code: u8, left: [u8]} │ damaged {code: u8} │ failed
+    uses net.read
+│ size := len(data)
+│ ~w := input.window {data, start}
+│ code: u8 := Δ await transport.receive(link, ~w, limit)
+│ ├ read          → 0
+│ ├ full          → 1
+│ ├ disconnected  → 2
+│ ├ failed        → 3
+│ ├ cancelled     → 4
+│ ├ invalid_count → 5
+│ └ inconsistent  → 6
+│ Δ transport.close(▾link): closed │ failed → ■ failed
+│ ? code = 0 →
+│ ┆ ? w.start ≠ 0 ∨ len(w.data) > limit → ■ failed
+│ ? code ≠ 0 →
+│ ┆ ? w.start ≠ start ∨ len(w.data) ≠ size → ■ failed
+│ Δ input.unread(w): bytes_left {bytes_in} │ inconsistent → ■ damaged {code}
+│ ■ closed {code, clone(bytes_in)}
+╵
+
+pub control consume(start: usize, count: usize) ■ result {code: u8, pos: usize}
+│ ~w := input.window {[3, 5, 7], start}
+│ code: u8 := Δ input.consume(~w, count)
+│ ├ advanced     → 0
+│ ├ invalid      → 1
+│ └ inconsistent → 2
+│ ■ result {code, w.start}
+╵
+
+//! run refill(queue_connection#1, [], 0, 3) with [queue_read -> received {[0, 255, 13]}; queue_close -> closed] => done closed {0, [0, 255, 13]} trace [queue_read(queue_connection#1, 3) -> received {[0, 255, 13]}; queue_close(queue_connection#1) -> closed]
+//! run refill(queue_connection#1, [1, 13], 0, 5) with [queue_read -> received {[10, 0]}; queue_close -> closed] => done closed {0, [1, 13, 10, 0]} trace [queue_read(queue_connection#1, 3) -> received {[10, 0]}; queue_close(queue_connection#1) -> closed]
+//! run refill(queue_connection#1, [1, 2, 13], 2, 4) with [queue_read -> received {[10, 0]}; queue_close -> closed] => done closed {0, [13, 10, 0]} trace [queue_read(queue_connection#1, 3) -> received {[10, 0]}; queue_close(queue_connection#1) -> closed]
+//! run refill(queue_connection#1, [1, 2], 2, 1) with [queue_read -> received {[9]}; queue_close -> closed] => done closed {0, [9]} trace [queue_read(queue_connection#1, 1) -> received {[9]}; queue_close(queue_connection#1) -> closed]
+//! run refill(queue_connection#1, [1, 2], 1, 1) with [queue_close -> closed] => done closed {1, [2]} trace [queue_close(queue_connection#1) -> closed]
+//! run refill(queue_connection#1, [1, 2], 0, 1) with [queue_close -> closed] => done closed {1, [1, 2]} trace [queue_close(queue_connection#1) -> closed]
+//! run refill(queue_connection#1, [], 0, 0) with [queue_close -> closed] => done closed {1, []} trace [queue_close(queue_connection#1) -> closed]
+//! run refill(queue_connection#1, [1, 13], 1, 3) with [queue_read -> disconnected; queue_close -> closed] => done closed {2, [13]} trace [queue_read(queue_connection#1, 2) -> disconnected; queue_close(queue_connection#1) -> closed]
+//! run refill(queue_connection#1, [1, 13], 1, 3) with [queue_read -> failed; queue_close -> closed] => done closed {3, [13]} trace [queue_read(queue_connection#1, 2) -> failed; queue_close(queue_connection#1) -> closed]
+//! run refill(queue_connection#1, [1, 13], 1, 3) with [queue_read -> cancelled; queue_close -> closed] => done closed {4, [13]} trace [queue_read(queue_connection#1, 2) -> cancelled; queue_close(queue_connection#1) -> closed]
+//! run refill(queue_connection#1, [1, 13], 1, 3) with [queue_close -> closed] cancel_at 1 => done closed {4, [13]} trace [queue_close(queue_connection#1) -> closed]
+//! run refill(queue_connection#1, [1, 13], 1, 3) with [queue_read -> received {[]}; queue_close -> closed] => done closed {5, [13]} trace [queue_read(queue_connection#1, 2) -> received {[]}; queue_close(queue_connection#1) -> closed]
+//! run refill(queue_connection#1, [1, 13], 1, 3) with [queue_read -> received {[7, 8, 9]}; queue_close -> closed] => done closed {5, [13]} trace [queue_read(queue_connection#1, 2) -> received {[7, 8, 9]}; queue_close(queue_connection#1) -> closed]
+//! run refill(queue_connection#1, [1, 2], 3, 4) with [queue_close -> closed] => done damaged {6} trace [queue_close(queue_connection#1) -> closed]
+//! run refill(queue_connection#1, [], 0, 2) with [queue_read -> failed; queue_close -> failed] => done failed {} trace [queue_read(queue_connection#1, 2) -> failed; queue_close(queue_connection#1) -> failed]
+//! run consume(0, 1) => done result {0, 1} trace []
+//! run consume(1, 2) => done result {0, 3} trace []
+//! run consume(2, 0) => done result {1, 2} trace []
+//! run consume(2, 2) => done result {1, 2} trace []
+//! run consume(4, 1) => done result {2, 4} trace []

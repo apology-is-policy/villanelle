@@ -1557,6 +1557,12 @@ now supplies turns, waiting choices and the cancellation turn to
 the oracle. It checks the ends and traces across widths as well
 as against native execution. The original expectations stand.
 
+`a_refill_preserves_the_unread_suffix_and_obeys_the_limit` checks the
+read budget and the bytes still pending in a connection. Comparing
+only the suffix missed a change that kept consumed bytes. The test
+also checks the vector length and the start offset (oracle section
+16.273).
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

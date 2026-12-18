@@ -71,3 +71,12 @@ fn the_sender_retries_only_the_unsent_bytes_and_closes_once() {
         15,
     );
 }
+
+#[test]
+fn a_refill_preserves_the_unread_suffix_and_obeys_the_limit() {
+    check_transport(
+        "tests/beanstalkd/receive.rails",
+        include_str!("beanstalkd/receive.rails"),
+        20,
+    );
+}
