@@ -1731,6 +1731,16 @@ reply failed eleven cases. Only malformed requests exercise
 `touch`, `bury` and `release` here. A full reference run, including
 the job log, is still open.
 
+The same three-client test passed on both servers (oracle
+16.302), with one peer partway through a verb. A separate probe
+with a complete header found a difference on 18 December 2026.
+For `put 0 0 1 1\r\nx!!put 1 0 1 1\r\ny\r\nquit\r\n`, both reply
+`EXPECTED_CRLF` first. The original then says `INSERTED 2` and
+the port says `INSERTED 1`. The original assigns the ID on
+accepting the header, before the body is available (`prot.c`,
+`make_job`). The port waits until the whole request succeeds.
+This can also change the order of IDs across producers. Open.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

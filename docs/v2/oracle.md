@@ -14675,6 +14675,36 @@ gave zero failures and 22 errors. The first run still passed
 in each experiment. These cases do not compare performance,
 durable state or the whole protocol.
 
+### 16.302 Three clients on both queue servers, 18 December 2026
+
+Use the [local client command](../../v2/applications/beanstalkd/README.md#three-clients)
+or run `cargo test --test beanstalkd_server` in `v2` for the
+port. This is a separate exchange from the 22 upstream cases.
+One connection stops partway through the verb `put` while two
+others insert and look up jobs. All three remain open through
+kicks, deletions and slot reuse. The client checks every byte
+of a 65,535-byte reply and requires EOF after each quit.
+
+```text
+local client
+upstream 25085c5f090031fd7110613a77fd6f816681d801 (1 case)
+.
+
+PASS
+Villanelle V2 (1 case)
+.
+
+PASS
+```
+
+The port ran the process cases at both widths and both optimization
+levels and with instrumentation of the C host. Ten more runs at
+64 bits under instrumentation gave the same results. The client
+reported byte 2 for the changed insertion verb of section 16.301.
+Changing byte 32,768 of the larger body gave
+`byte 32768 was 1, expected 0`. The original 22 tests again passed
+on both servers.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

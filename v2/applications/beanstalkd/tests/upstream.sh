@@ -2,8 +2,8 @@
 # Run selected testserv.c functions on both servers. Work only in a
 # temporary export. Do not fetch, build in or edit the supplied clone.
 set -eu
-if [ "$#" -ne 2 ] || [ ! -x "$2" ]; then
-    echo "usage: $0 BEANSTALKD_GIT_DIR QUEUE_EXECUTABLE" >&2
+if [ "$#" -lt 2 ] || [ "$#" -gt 3 ] || [ ! -x "$2" ] || { [ "$#" -eq 3 ] && [ ! -x "$3" ]; }; then
+    echo "usage: $0 BEANSTALKD_GIT_DIR QUEUE_EXECUTABLE [CLIENT]" >&2
     exit 2
 fi
 revision=25085c5f090031fd7110613a77fd6f816681d801
@@ -12,6 +12,15 @@ case $2 in
     /*) queue=$2 ;;
     *) queue=$PWD/$2 ;;
 esac
+if [ "$#" -eq 3 ]; then
+    case $3 in
+        /*) QUEUE_TEST_CLIENT=$3 ;;
+        *) QUEUE_TEST_CLIENT=$PWD/$3 ;;
+    esac
+    export QUEUE_TEST_CLIENT
+else
+    unset QUEUE_TEST_CLIENT
+fi
 work=$(mktemp -d "${TMPDIR:-/tmp}/vn2-reference.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 git -C "$1" archive "$revision" > "$work/source.tar"
@@ -25,12 +34,19 @@ sed '/^#define SERVER()/c\
 #include "start_port.h"\
 #define SERVER() (progname=__func__, getenv("QUEUE_UNDER_TEST") ? start_port(getenv("QUEUE_UNDER_TEST")) : mustforksrv())
 ' testserv.c > selected.c
-set -- unknown_command too_long_commandline peek_ok peek_not_found \
-    peek_bad_format peek_delayed touch_bad_format bury_bad_format \
-    kickjob_bad_format kickjob_delayed too_big job_size_invalid \
-    delete_ready delete_bad_format negative_delay garbage_priority \
-    negative_priority max_priority too_big_priority small_delay \
-    zero_delay release_bad_format
+if [ -n "${QUEUE_TEST_CLIENT:-}" ]; then
+    cp "$here/client.h" .
+    printf '\n#include "client.h"\n' >> selected.c
+    set -- local_client
+    echo "local client"
+else
+    set -- unknown_command too_long_commandline peek_ok peek_not_found \
+        peek_bad_format peek_delayed touch_bad_format bury_bad_format \
+        kickjob_bad_format kickjob_delayed too_big job_size_invalid \
+        delete_ready delete_bad_format negative_delay garbage_priority \
+        negative_priority max_priority too_big_priority small_delay \
+        zero_delay release_bad_format
+fi
 {
     echo '#include <stdint.h>'
     echo '#include "internal.h"'
@@ -52,13 +68,15 @@ MAKE
 make -s -j1 -f Makefile -f compare.mk USE_SYSTEMD=no CC="${CC:-cc}" TEST_CC="${TEST_CC:-${CC:-cc}}" CFLAGS="-std=gnu11 -O2" compare
 # Count the progress marks too. An empty test table also prints PASS.
 run() {
-    echo "$1 ($count cases)"
+    echo "$1 ($count $unit)"
     ./compare > result 2>&1 || { cat result; exit 1; }
     cat result
     grep -Fxq PASS result
     grep -Exq "[.]{${count}}" result
 }
 count=$#
+unit=cases
+if [ "$count" = 1 ]; then unit=case; fi
 unset QUEUE_UNDER_TEST
 run "upstream $revision"
 export QUEUE_UNDER_TEST="$queue"

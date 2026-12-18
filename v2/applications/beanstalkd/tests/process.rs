@@ -1,7 +1,7 @@
 //! Run a loopback server and bound all waits for its output.
 use std::{
     io::{BufRead, BufReader, Read},
-    net::{SocketAddr, TcpStream},
+    net::SocketAddr,
     path::Path,
     process::{Child, Command, Stdio},
     sync::mpsc,
@@ -89,11 +89,4 @@ impl Server {
         assert_eq!(out, stdout);
         assert_eq!(err, stderr);
     }
-}
-
-pub fn connect(address: SocketAddr) -> TcpStream {
-    let stream = TcpStream::connect_timeout(&address, LIMIT).unwrap();
-    stream.set_read_timeout(Some(LIMIT)).unwrap();
-    stream.set_write_timeout(Some(LIMIT)).unwrap();
-    stream
 }

@@ -1,13 +1,16 @@
 //! Build the public executable and drive it as a separate process.
 #[path = "../applications/beanstalkd/tests/process.rs"]
 mod process;
-use process::{Server, connect};
+#[path = "../applications/beanstalkd/tests/traffic.rs"]
+mod traffic;
+use process::Server;
 use std::{
     fs,
     io::{Read, Write},
     path::Path,
     process::Command,
 };
+use traffic::connect;
 
 fn exercise(exe: &Path) {
     let usage = "usage: queue [-l 127.0.0.1] [-p port] [-z max-job-bytes]\n";
@@ -57,6 +60,11 @@ fn exercise(exe: &Path) {
     busy.signal("-TERM");
     busy.expect(0, "", "stopped after 1 connections with 0 errors\n");
     assert_eq!(peer.read(&mut [0]).unwrap(), 0);
+
+    let mut shared = Server::spawn(exe, &["-p0"]);
+    traffic::exchange(shared.address());
+    shared.signal("-TERM");
+    shared.expect(0, "", "stopped after 3 connections with 0 errors\n");
 }
 
 #[test]

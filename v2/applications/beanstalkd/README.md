@@ -614,3 +614,19 @@ ID and malformed requests. The script names the individual cases.
 Only the startup macro chooses a different server. The original
 tests still check every expected line. Do not use this count for
 the whole upstream suite.
+
+## Three clients
+
+A separate local client exercises binary payloads, a split verb,
+both kicks, all four peek forms, deletion, reuse and quit with
+three connections. From `v2`, using the same compilers as above
+
+```sh
+rustc --edition 2024 applications/beanstalkd/tests/client.rs -o /tmp/queue-client
+MACOSX_DEPLOYMENT_TARGET=15.0 CC=clang TEST_CC=gcc-15 \
+    applications/beanstalkd/tests/upstream.sh "$clone" /tmp/queue /tmp/queue-client
+```
+
+Each server printed one dot and `PASS`. The port still assigns
+job IDs after reading the body. The original does so on accepting
+the header, so a failed trailer can affect the next job's ID.
