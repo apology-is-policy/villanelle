@@ -15337,6 +15337,23 @@ counts. Fifteen changes failed cases, including accepting more
 waiters than workers and using the total number of jobs as the
 number of timeouts.
 
+### 16.338 The server's wall and CPU times, 18 December 2026
+
+[Metrics](../../v2/applications/beanstalkd/metrics.rails) takes
+whole seconds of elapsed wall time and then reduces the result
+modulo 2³², as in upstream `uptime`. A clock moving back by less
+than a second therefore gives zero. A full second backward gives
+4,294,967,295. For the two CPU times the fraction has six decimal
+places. A microsecond field of one million or more is invalid.
+
+The `beanstalkd_wire` test
+`the_server_clock_converts_whole_seconds_and_prints_six_fractional_digits`
+uses a signed 128-bit difference for 144 pairs, including the two
+ends of the signed 64-bit range. It compares 48 more results with
+integer formatting or rejection. Both interpreters agreed on all
+192. Thirteen changes failed, including reversing the subtraction,
+dropping one microsecond digit and using the wrong modulus.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

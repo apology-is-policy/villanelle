@@ -743,3 +743,62 @@ fn the_duration_can_be_counted_before_the_pause_name_is_rejected() {
     pause(b"pause-tube -\xff 2", false);
     check_cases("applications/beanstalkd/commands.rails", &cases, 35);
 }
+
+#[test]
+fn the_server_clock_converts_whole_seconds_and_prints_six_fractional_digits() {
+    let mut cases = String::new();
+    let wrap = 4_294_967_296_000_000_000i64;
+    let times = [
+        i64::MIN,
+        -wrap,
+        -1_000_000_001,
+        -1,
+        0,
+        1,
+        999_999_999,
+        1_000_000_000,
+        wrap - 1,
+        wrap,
+        wrap + 1,
+        i64::MAX,
+    ];
+    for start in times {
+        for now in times {
+            let elapsed = (i128::from(now) - i128::from(start)) / 1_000_000_000;
+            let seconds = elapsed as u32;
+            writeln!(
+                cases,
+                "//! run uptime({start}, {now}) => done elapsed {{{seconds}}}"
+            )
+            .unwrap();
+        }
+    }
+    for seconds in [0, 71, u64::MAX] {
+        for us in [
+            0,
+            1,
+            9,
+            10,
+            99,
+            100,
+            999,
+            1_000,
+            9_999,
+            10_000,
+            99_999,
+            100_000,
+            500_036,
+            999_999,
+            1_000_000,
+            u32::MAX,
+        ] {
+            let end = if us < 1_000_000 {
+                format!("text {{\"{seconds}.{us:06}\"}}")
+            } else {
+                "invalid {}".to_string()
+            };
+            writeln!(cases, "//! run cpu({seconds}, {us}) => done {end}").unwrap();
+        }
+    }
+    check_cases("applications/beanstalkd/metrics.rails", &cases, 192);
+}

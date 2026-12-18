@@ -1,0 +1,20 @@
+import "job_stats.rails" as time
+
+┄ Upstream takes whole seconds first, then converts to an unsigned
+┄ 32-bit count. Both a backward clock and a very long run can wrap.
+pub control uptime(start: i64, now: i64) ■ elapsed {value: u32}
+│ Δ time.seconds(start, now): elapsed {n}
+│ ? n ≥ 0 → ■ elapsed {u32(u64(n) mod 4294967296)}
+│ distance := u64(0 - (n + 1)) + 1
+│ ■ elapsed {0 -% u32(distance mod 4294967296)}
+╵
+
+pub control cpu(seconds: u64, micros: u32) ■ text {value: string} │ invalid
+│ ? micros ≥ 1000000 → ■ invalid
+│ ? micros < 10 → ■ text {"{seconds}.00000{micros}"}
+│ ? micros < 100 → ■ text {"{seconds}.0000{micros}"}
+│ ? micros < 1000 → ■ text {"{seconds}.000{micros}"}
+│ ? micros < 10000 → ■ text {"{seconds}.00{micros}"}
+│ ? micros < 100000 → ■ text {"{seconds}.0{micros}"}
+│ ■ text {"{seconds}.{micros}"}
+╵
