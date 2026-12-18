@@ -1891,6 +1891,10 @@ The original accepts the server counter probe in
 on the first `stats` and reports one error for the two connections.
 The test records a target. Server-wide reports are open.
 
+Section 16.328 adds independent connection and role counts. The
+71 activity cases include a peer with both roles, refused arrivals
+and inconsistent departures. The server still lacks these counts.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

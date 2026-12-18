@@ -355,3 +355,8 @@ fn the_tube_document_keeps_the_order_and_length_of_all_fields() {
     }
     beanstalkd::check_cases("tests/beanstalkd/tube_document.rails", cases.trim_end(), 16);
 }
+
+#[test]
+fn a_peer_can_keep_both_roles_and_lose_them_together() {
+    check_client("activity", include_str!("beanstalkd/activity.rails"), 71);
+}

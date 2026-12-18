@@ -15147,6 +15147,23 @@ producer. Cumulative connections stay at two. Six deliberately
 wrong expectations failed, one each for put, producer, delete,
 pause, kick and cumulative connections.
 
+### 16.328 A connection's two roles, 18 December 2026
+
+[Activity](../../v2/applications/beanstalkd/activity.rails) counts a
+connection once on admission and once for each role it takes. A
+producer may also be a worker. Repeating a role leaves both the
+membership and the count alone. Closing checks both counts before
+subtracting either. The cumulative count wraps as an unsigned
+32-bit value. The live count refuses an arrival when full.
+
+`vn2 test v2/tests/beanstalkd/activity.rails` gave 71 runs,
+71 comparisons with the erased semantics and no failures. Thirty-two
+cases take every pair of role sets in both departure orders. The
+others exercise inconsistent membership, the two count limits and
+repeated marks. Eighteen changes failed a case, including decrementing
+the wrong count, losing the other worker and refusing the last slot.
+The session does not yet maintain these counts.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

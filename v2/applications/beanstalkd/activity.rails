@@ -1,0 +1,67 @@
+┄ A peer can both produce and reserve jobs. Each role lasts until
+┄ the peer disconnects, even when it no longer has any jobs.
+pub copy struct roles {producer: bool, worker: bool}
+pub copy variant kind: producer │ worker
+pub copy struct population {current: u32, total: u32, producers: u32, workers: u32}
+
+pub control create() ■ made {value: population}
+│ ■ made {population {0, 0, 0, 0}}
+╵
+
+pub control arrive(p: &~population) ■ joined {member: roles} │ full
+│ ? p.current = u32.max → ■ full
+│ p.current ← p.current + 1
+│ p.total ← p.total +% 1
+│ ■ joined {roles {false, false}}
+╵
+
+┄ A peer outside a role needs room among the other members.
+control classify(all: u32, active: u32, inside: bool)
+    ■ counted ⇐ 0 < active ∧ active ≤ all
+    ■ outside ⇐ active < all
+    ■ inconsistent
+│ ? inside →
+│ ┆ ? active = 0 ∨ active > all → ■ inconsistent
+│ ┆ ■ counted
+│ ? active ≥ all → ■ inconsistent
+│ ■ outside
+╵
+
+pub control mark(p: &~population, member: &~roles, role: kind) ■ marked │ known │ inconsistent
+│ Δ role
+│ ├ producer →
+│ │ ┆ Δ classify(p.current, p.producers, member.producer)
+│ │ ┆ ├ counted      → ■ known
+│ │ ┆ ├ outside
+│ │ ┆ └ inconsistent → ■ inconsistent
+│ │ ┆ p.producers ← p.producers + 1
+│ │ ┆ member.producer ← true
+│ └ worker →
+│   ┆ Δ classify(p.current, p.workers, member.worker)
+│   ┆ ├ counted      → ■ known
+│   ┆ ├ outside
+│   ┆ └ inconsistent → ■ inconsistent
+│   ┆ p.workers ← p.workers + 1
+│   ┆ member.worker ← true
+│ ■ marked
+╵
+
+control remaining(all: u32, active: u32, inside: bool)
+    ■ left {count: u32} ⇐ 0 < all ∧ count < all
+    ■ inconsistent
+│ Δ classify(all, active, inside)
+│ ├ counted      → ■ left {active - 1}
+│ ├ outside      → ■ left {active}
+│ └ inconsistent → ■ inconsistent
+╵
+
+pub control depart(p: &~population, member: roles) ■ gone │ inconsistent
+│ Δ remaining(p.current, p.producers, member.producer)
+│ ├ left {producers}
+│ └ inconsistent → ■ inconsistent
+│ Δ remaining(p.current, p.workers, member.worker): left {workers} │ inconsistent → ■ inconsistent
+│ p.producers ← producers
+│ p.workers ← workers
+│ p.current ← p.current - 1
+│ ■ gone
+╵
