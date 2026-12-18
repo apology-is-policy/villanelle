@@ -171,3 +171,8 @@ fn pipelined_commands_select_a_job_by_the_queue_named_in_the_peek() {
     talk(b"put 4 0 1 1\r\na\r\nquit\r\n", "stopped {16}");
     beanstalkd::check_cases("tests/beanstalkd/commands_pool.rails", cases.trim_end(), 12);
 }
+
+#[test]
+fn the_safety_margin_wins_even_when_a_late_tick_crosses_both_limits() {
+    check_client("wait", include_str!("beanstalkd/wait.rails"), 18);
+}

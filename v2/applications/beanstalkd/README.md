@@ -260,3 +260,22 @@ It handles `put`, `reserve-job`, `bury` and `kick-job` until the first
 `peek-ready`, `peek-delayed` or `peek-buried`. A refusal or an unsupported
 command stops the client. It uses one tube, one owner, time zero and
 a four-byte body limit. It does not write replies to a socket.
+
+## Timing a reserve command
+
+Call `wait.begin` with the earliest reservation deadline for this
+connection, if any. Pass the time in nanoseconds. Like
+[conn_ready](https://github.com/beanstalkd/beanstalkd/blob/25085c5f/conn.c#L196-L216),
+the ready flag counts a watched tube with a ready job even if paused.
+At or inside the final second, a client with no such job receives
+`deadline_soon` immediately.
+
+On `queue`, try to serve the client before polling the timer, even
+for a zero timeout. While it waits, `wait.poll` gives `sleeping`
+without a timer, `waiting` with the next wake time, or the end of the
+wait. A late tick past both limits gives `deadline_soon` even if
+the timeout came first. This follows the
+[timeout handler](https://github.com/beanstalkd/beanstalkd/blob/25085c5f/prot.c#L1863-L1902).
+An unrepresentable timeout gives `overflow` unless an earlier warning
+already limits the wait. The warning saturates at the minimum clock
+reading. These controls neither register waiters nor requeue jobs.

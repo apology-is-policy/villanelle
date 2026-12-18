@@ -14068,6 +14068,22 @@ and expects it ahead of its competitor. Eleven deliberate changes each
 failed a case. The client uses one owner and a fixed clock. It exercises
 neither network replies nor waiting clients.
 
+### 16.267 The last second of a reservation, 17 December 2026
+
+From `v2`, run `cargo test --test beanstalkd_jobs the_safety_margin`.
+The client in `tests/beanstalkd/wait.rails` distinguishes a refusal
+before waiting from a timer firing after a chance to deliver a job.
+It supplies the clock readings, the earliest reservation deadline
+and whether a watched tube has ready jobs.
+
+The two interpreters agreed on 18 cases. Seventeen changes each failed
+a case. Forgetting the safety margin when the requested timeout
+is shorter turns a late warning into a timeout. With a reservation
+due at 3,000,000,010 and a one second timeout starting at 10, a tick
+at 1,000,000,010 times out. A first tick at 2,000,000,010 gives the
+warning. A tick a nanosecond before either limit still waits when
+that limit is the first.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

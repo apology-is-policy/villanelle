@@ -1479,7 +1479,7 @@ release and deletion (oracle section 16.255).
 `a_delayed_kick_can_choose_a_ticket_or_the_earliest_deadline` covers
 individual kicks from the delayed queue (oracle section 16.256).
 
-The seventeen tests in `v2/tests/beanstalkd_jobs.rs` exercise 183 cases.
+The eighteen tests in `v2/tests/beanstalkd_jobs.rs` exercise 201 cases.
 `two_puts_leave_owned_jobs_when_the_reader_drops_its_input`
 joins the reader to the pool in a test client (oracle section 16.257).
 It handles only two puts and a local reservation.
@@ -1519,6 +1519,9 @@ four peek operations through the in-memory pool (oracle section
 `pipelined_commands_select_a_job_by_the_queue_named_in_the_peek` runs
 a subset of commands from one buffer up to a peek or refusal. This
 tests a single tube with a fixed clock (oracle section 16.266).
+`the_safety_margin_wins_even_when_a_late_tick_crosses_both_limits`
+checks the timer for one waiting client (oracle section 16.267).
+The caller still supplies the earliest deadline and readiness.
 
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to

@@ -1,0 +1,47 @@
+import "schedule.rails" as schedule
+
+pub copy variant held: none │ earliest {until: i64}
+pub copy variant patience: forever │ seconds {count: u32}
+pub copy variant timer: none │ warn {at: i64} │ timeout {at: i64} │ both {at: i64, warning: i64}
+
+┄ Only a waiting connection needs the one second safety margin.
+┄ A late tick can cross both limits. Keep the warning even when
+┄ the client's timeout comes first.
+control choose(now: i64, limit: patience, warning: i64) ■ queue {wake: timer}
+│ Δ limit: seconds {count} │ forever → ■ queue {timer.warn {warning}}
+│ Δ schedule.deadline(now, count): at {time} │ overflow → ■ queue {timer.warn {warning}}
+│ ? time < warning → ■ queue {timer.both {time, warning}}
+│ ■ queue {timer.warn {warning}}
+╵
+
+┄ As in conn_ready, ready means that a watched tube has a ready job.
+┄ Give the queue a chance to deliver it before polling even a due timer.
+pub control begin(now: i64, jobs: held, ready: bool, limit: patience)
+    ■ queue {wake: timer} │ deadline_soon │ overflow
+│ Δ jobs
+│ ├ none →
+│ │ ┆ Δ limit: seconds {count} │ forever → ■ queue {timer.none}
+│ │ ┆ Δ schedule.deadline(now, count): at {time} │ overflow → ■ overflow
+│ │ ┆ ■ queue {timer.timeout {time}}
+│ └ earliest {until}
+│ warning := ? until < i64.min + 1000000000 → i64.min │ until - 1000000000
+│ ? now ≥ warning ∧ ¬ready → ■ deadline_soon
+│ Δ choose(now, limit, warning): queue {wake}
+│ ■ queue {wake}
+╵
+
+pub control poll(wake: timer, now: i64)
+    ■ sleeping │ waiting {until: i64} │ deadline_soon │ timed_out
+│ Δ wake
+│ ├ none → ■ sleeping
+│ ├ warn {at} →
+│ │ ┆ ? now ≥ at → ■ deadline_soon
+│ │ ┆ ■ waiting {at}
+│ ├ both {first, warning} →
+│ │ ┆ ? now ≥ warning → ■ deadline_soon
+│ │ ┆ ? now ≥ first → ■ timed_out
+│ │ ┆ ■ waiting {first}
+│ └ timeout {at}
+│ ? now ≥ at → ■ timed_out
+│ ■ waiting {at}
+╵

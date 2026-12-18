@@ -1,0 +1,37 @@
+import "../../applications/beanstalkd/wait.rails" as wait
+
+pub control reserve(
+    now: i64, held: bool, until: i64, ready: bool, finite: bool, seconds: u32, tick: i64
+)
+    ■ refused │ overflow │ sleeping │ waiting {at: i64} │ deadline_soon │ timed_out
+│ jobs := ? held → wait.held.earliest {until} │ wait.held.none
+│ limit := ? finite → wait.patience.seconds {seconds} │ wait.patience.forever
+│ Δ wait.begin(now, jobs, ready, limit)
+│ ├ deadline_soon → ■ refused
+│ ├ overflow      → ■ overflow
+│ └ queue {wake}
+│ Δ wait.poll(wake, tick)
+│ ├ sleeping      → ■ sleeping
+│ ├ waiting {at}  → ■ waiting {at}
+│ ├ deadline_soon → ■ deadline_soon
+│ └ timed_out     → ■ timed_out
+╵
+
+//! run reserve(10, false, 0, false, false, 0, 40) => done sleeping {}
+//! run reserve(10, false, 0, false, true, 0, 10) => done timed_out {}
+//! run reserve(10, false, 0, false, true, 2, 2000000009) => done waiting {2000000010}
+//! run reserve(10, false, 0, false, true, 2, 2000000010) => done timed_out {}
+//! run reserve(10, true, 1000000010, false, false, 0, 10) => done refused {}
+//! run reserve(10, true, 1000000011, false, false, 0, 10) => done waiting {11}
+//! run reserve(10, true, 1000000011, false, false, 0, 11) => done deadline_soon {}
+//! run reserve(10, true, 1000000010, true, true, 0, 10) => done deadline_soon {}
+//! run reserve(10, true, 1000000009, true, false, 0, 10) => done deadline_soon {}
+//! run reserve(10, true, 3000000010, false, true, 1, 1000000009) => done waiting {1000000010}
+//! run reserve(10, true, 3000000010, false, true, 1, 1000000010) => done timed_out {}
+//! run reserve(10, true, 3000000010, false, true, 1, 2000000010) => done deadline_soon {}
+//! run reserve(10, true, 3000000010, false, true, 2, 2000000010) => done deadline_soon {}
+//! run reserve(10, true, 3000000010, false, true, 3, 10) => done waiting {2000000010}
+//! run reserve(10, true, 3000000010, false, true, 3, 2000000010) => done deadline_soon {}
+//! run reserve(9223372036854775807, false, 0, true, true, 1, 0) => done overflow {}
+//! run reserve(9223372033854775807, true, 9223372036854775807, false, true, 4, 9223372033854775807) => done waiting {9223372035854775807}
+//! run reserve(-9223372036854775808, true, -9223372036854775808, false, false, 0, 0) => done refused {}
