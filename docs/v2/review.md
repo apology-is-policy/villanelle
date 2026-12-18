@@ -1680,6 +1680,14 @@ checks poll, timeout, cancellation and three loopback accepts (oracle
 section 16.294). No active member can insert an earlier deadline in
 this control.
 
+`the_listener_reaps_workers_while_accepting_and_drains_them_on_exit`
+exercises a continuous or finite service with scripted peers (oracle
+section 16.295). The first cancellation probe assumed every scripted
+accept would run before close. On turn five the close came first.
+The test supplies only events that complete. With active members,
+deadlines still depend on commands. A waiting worker and an
+autonomous expiry of reservations remain open.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

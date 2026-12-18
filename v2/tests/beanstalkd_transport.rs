@@ -179,3 +179,12 @@ fn the_idle_listener_runs_due_jobs_and_retains_the_accept_loop() {
         18,
     );
 }
+
+#[test]
+fn the_listener_reaps_workers_while_accepting_and_drains_them_on_exit() {
+    check_transport(
+        "tests/beanstalkd/service.rails",
+        include_str!("beanstalkd/service.rails"),
+        36,
+    );
+}

@@ -14541,6 +14541,24 @@ widths and levels, with the C host instrumented as in section
 The test requires the deadline to be reached. It sets no latency
 target.
 
+### 16.295 Admitting connections while workers finish, 18 December 2026
+
+From `v2`, run `cargo test --test beanstalkd_transport the_listener_reaps`.
+A finite run drains the admitted clients. A failed or cancelled
+accept stops the members before draining. When the last member
+has been collected, the listener goes back to ticking the queue
+as in section 16.294. The scripts admit up to three peers, keep a
+partial command pending and exercise clock, connection and close
+failures. A cancelled write can leave a submitted job behind.
+
+The interpreters agreed on 36 scripts. A comparison replaying the
+turns, waiting choices and cancellations agreed at both widths.
+Omitting the schedule changed ten runs at each width. Nine scripts
+cancel the root at different stages, including turns 19 and 22,
+on either side of the insertion reply. Both require the job to
+survive. Twenty-four changes each failed a case, including skipping
+cancellation of a set on admission failure.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

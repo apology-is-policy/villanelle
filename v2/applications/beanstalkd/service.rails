@@ -1,7 +1,9 @@
 import "alarm.rails" as alarm
+import "client.rails" as client
 import "clock.rails" as clock
 import "incoming.rails" as incoming
 import "session.rails" as session
+import "transport.rails" as transport
 
 ┄ With no active connections the deadlines can change only here.
 ┄ A peer can arrive during a tick and remain in the listen queue.
@@ -19,4 +21,62 @@ pub async control admit(socket: &queue_listener, common: &cell<session.queue>)
 │ ║ ├ elapsed {at}    → ↑ idle(at)
 │ ║ ├ failed          → ■ failed
 │ ║ └ cancelled       → ■ cancelled
+╵
+
+pub copy variant budget: continuous │ connections {total: u64}
+pub copy variant stop: limit │ cancelled │ failed
+
+async control worker(link: queue_connection, common: &cell<session.queue>, limit: u32)
+    ■ finished {issues: u64}
+    uses clock.read, net.read, net.write
+│ Δ await client.talk(link, common, limit, clock.source.live): stop {why}
+│ Δ transport.close(▾link): closed │ failed → ■ finished {1}
+│ Δ why
+│ ├ quit          → ■ finished {0}
+│ ├ disconnected  → ■ finished {0}
+│ ├ cancelled     → ■ finished {0}
+│ ├ invalid_count → ■ finished {1}
+│ ├ unsupported   → ■ finished {1}
+│ ├ failed        → ■ finished {1}
+│ └ broken        → ■ finished {1}
+╵
+
+┄ A finite run drains the last clients. Cancellation and an admission
+┄ error stop pending reads before the final drain.
+pub async control serve(
+    socket: &queue_listener, common: &cell<session.queue>, limit: u32, plan: budget
+)
+    ■ ended {why: stop, accepted: u64, errors: u64}
+    uses clock.read, clock.sleep, net.accept, net.read, net.write
+│ ~active: tasks<worker> := tasks()
+│ ~n: u64 := 0
+│ ~errors: u64 := 0
+│ ↻ more
+│ ║ Δ plan: continuous │ connections {total} → ? n ≥ total → □ exhausted
+│ ║ ? active.count() = 0 →
+│ ║ ┆ Δ await admit(socket, common)
+│ ║ ┆ ├ accepted {link}
+│ ║ ┆ ├ failed    → □ failure
+│ ║ ┆ └ cancelled → □ stopped
+│ ║ ┆ spawn worker(▾link, common, limit) into active
+│ ║ ┆ n ← n +| 1
+│ ║ ┆ ↑ more
+│ ║ Δ await first
+│ ║ ├ a: queue_accept(socket): accepted {peer} │ retry → ↑ more │ failed → □ failure
+│ ║ ├ next active:             finished {issues} → errors ← errors +| issues │ empty → ⊥
+│ ║ └ cancelled → □ stopped
+│ ╠═ a.accepted
+│ ║ ┆ spawn worker(▾peer, common, limit) into active
+│ ║ ┆ n ← n +| 1
+│ ║ ↑ more
+│
+╞═ failure ∨ stopped: cancel active
+│ ↻ drain
+│ ║ Δ await next active: finished {issues} │ empty → □
+│ ║ errors ← errors +| issues
+│ ║ ↑ drain
+│
+╞═ exhausted: ■ ended {stop.limit, n, errors}
+╞═ failure:   ■ ended {stop.failed, n, errors}
+╞═ stopped:   ■ ended {stop.cancelled, n, errors}
 ╵
