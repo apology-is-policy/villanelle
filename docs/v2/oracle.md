@@ -15104,6 +15104,21 @@ The executable from section 16.315 gave 26 dots and an error in
 With the executable of section 16.323 both servers gave 27 dots
 and `PASS`. The original wait and assertions are unchanged.
 
+### 16.326 The tube document over TCP, 18 December 2026
+
+The [three-client exchange](../../v2/applications/beanstalkd/README.md#three-clients)
+checks the entire reply. First there is one ready job and two delayed.
+Later four jobs are ready and four have been deleted. ID 6 had a bad
+trailer and is absent from both counts. The report then sees three
+clients, two and one. Wait for EOF after each quit before asking again.
+
+The executable of section 16.315 ended early with `UnexpectedEof` in
+the client. The executable of section 16.323 and upstream each gave
+one dot and `PASS`. The process fixture ran all 18 cases for both
+widths at levels 0 and 2, then with the C code checked for address
+and undefined behavior errors at level 1. Ten more runs of that
+64-bit build gave no errors.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

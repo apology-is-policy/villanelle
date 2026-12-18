@@ -1879,6 +1879,13 @@ oracle 16.325). The comparison now has 27 cases. The original
 for several live tubes. Server statistics and the wider comparison
 remain open.
 
+The extended three-client TCP exchange passed against both servers
+on 18 December (oracle 16.326). It checks the entire tube document,
+including the current use and watch counts after disconnection. It
+does not exercise more than one live tube, an outstanding reservation,
+server-wide statistics or recovery from the log. The full application
+comparison remains open.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

@@ -70,6 +70,32 @@ fn report(socket: &mut TcpStream) {
     receive(socket, b"\r\nUSING default\r\n");
 }
 
+// All ready jobs here are urgent. No client has reserved or buried a job.
+fn tube(socket: &mut TcpStream, clients: u32, ready: u64, delayed: u64, deleted: u64, pauses: u64) {
+    let total = ready + delayed + deleted;
+    let body = format!(
+        "---\nname: \"default\"\ncurrent-jobs-urgent: {ready}\ncurrent-jobs-ready: {ready}\n\
+         current-jobs-reserved: 0\ncurrent-jobs-delayed: {delayed}\ncurrent-jobs-buried: 0\n\
+         total-jobs: {total}\ncurrent-using: {clients}\ncurrent-watching: {clients}\n\
+         current-waiting: 0\ncmd-delete: {deleted}\ncmd-pause-tube: {pauses}\n\
+         pause: 0\npause-time-left: 0\n"
+    );
+    let answer = format!(
+        "NOT_FOUND\r\nOK {}\r\n{body}\r\nUSING default\r\n",
+        body.len()
+    );
+    reply(
+        socket,
+        b"stats-tube absent\r\nstats-tube default\r\nlist-tube-used\r\n",
+        answer.as_bytes(),
+    );
+}
+
+fn quit(mut socket: TcpStream) {
+    socket.write_all(b"quit\r\n").unwrap();
+    assert_eq!(socket.read(&mut [0]).unwrap(), 0);
+}
+
 pub fn exchange(address: SocketAddr) {
     let mut partial = connect(address);
     reply(&mut partial, b"peek-ready\r\npu", b"NOT_FOUND\r\n");
@@ -86,6 +112,7 @@ pub fn exchange(address: SocketAddr) {
         b"peek 1\r\npeek-delayed\r\npeek-buried\r\n",
         b"FOUND 1 5\r\n\0\xff\r\nx\r\nFOUND 3 1\r\nB\r\nNOT_FOUND\r\n",
     );
+    tube(&mut reader, 3, 1, 2, 0, 0);
     reply(
         &mut partial,
         b"t 4 0 1 0\r\n\r\nkick 1\r\npeek-ready\r\nkick-job 2\r\nkick 7\r\n",
@@ -150,8 +177,11 @@ pub fn exchange(address: SocketAddr) {
         b"NOT_FOUND\r\nPAUSED\r\nNOT_FOUND\r\n",
     );
     report(&mut writer);
-    for mut socket in [partial, writer, reader] {
-        socket.write_all(b"quit\r\n").unwrap();
-        assert_eq!(socket.read(&mut [0]).unwrap(), 0);
-    }
+    // Each EOF confirms that the last peer has been closed.
+    tube(&mut partial, 3, 4, 0, 4, 1);
+    quit(partial);
+    tube(&mut writer, 2, 4, 0, 4, 1);
+    quit(writer);
+    tube(&mut reader, 1, 4, 0, 4, 1);
+    quit(reader);
 }

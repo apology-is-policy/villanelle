@@ -638,6 +638,11 @@ MACOSX_DEPLOYMENT_TARGET=15.0 CC=clang TEST_CC=gcc-15 \
 Each server printed one dot and `PASS`. The client checks that a
 failed trailer spends an ID, and a malformed header or a job over
 the configured limit leaves the next ID unchanged.
+It checks a tube report with one ready and two delayed jobs.
+After four deletions it reads the report with three clients,
+then two, then one, waiting for EOF on each closed connection.
+Each report comes between a request for a missing tube and a
+query for the current tube name.
 
 ## Job IDs across connections
 
