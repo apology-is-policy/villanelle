@@ -1,3 +1,4 @@
+import "../../applications/beanstalkd/session.rails" as session
 import "../../applications/beanstalkd/frames.rails" as frames
 import "../../applications/beanstalkd/input.rails" as input
 import "../../applications/beanstalkd/reply.rails" as reply
@@ -47,10 +48,13 @@ control save(w: &~input.window, item: seen, used: usize) ■ got {value: seen} �
 │ └ inconsistent → ■ broken
 ╵
 
-async control one(link: &queue_connection, w: &~input.window, limit: u32, header_only: bool)
+async control one(
+    link: &queue_connection, w: &~input.window, limit: u32, header_only: bool,
+    common: &cell<session.queue>
+)
     ■ got {value: seen} │ broken
     uses net.read
-│ Δ await frames.read(link, ~w, limit)
+│ Δ await frames.read(link, ~w, limit, common)
 │ ├ put {priority, delay, ttr, size, header} →
 │ │ ┆ ? header_only → ■ got {seen.accepted {priority, delay, ttr, size, header}}
 │ │ ┆ Δ await frames.payload(link, ~w, limit, size, header)
@@ -111,7 +115,8 @@ pub async control inspect(link: queue_connection, data: [u8], limit: u32, header
     ■ closed {value: seen, rest: [u8]} │ failed │ broken
     uses net.read
 │ ~w := input.window {data, 0}
-│ Δ await one(link, ~w, limit, header_only)
+│ Δ session.create(): made {common}
+│ Δ await one(link, ~w, limit, header_only, common)
 │ ├ broken →
 │ │ ┆ Δ transport.close(▾link): closed │ failed → ■ failed
 │ │ ┆ ■ broken
@@ -169,6 +174,26 @@ pub async control body_only(
 │ Δ await body_part(link, ~w, limit, size, header): read {item}
 │ Δ transport.close(▾link): closed │ failed → ■ failed
 │ ■ closed {item, w.start}
+╵
+
+┄ Count exactly one header. A second command in the tail has not
+┄ been read yet. An oversized put counts even if the body never ends.
+pub async control tally(link: queue_connection, data: [u8])
+    ■ counts {fields: [u64]} │ failed
+    uses net.read
+│ Δ session.create(): made {common}
+│ ~w := input.window {data, 0}
+│ Δ await one(link, ~w, 4, true, common)
+│ ├ got
+│ └ broken → Δ transport.close(▾link): closed → ■ failed │ failed → ■ failed
+│ Δ transport.close(▾link): closed │ failed → ■ failed
+│ after := contents(common)
+│ r := after.commands
+│ ■ counts {[
+│     r.put, r.peek, r.peek_ready, r.peek_delayed, r.peek_buried, r.reserve, r.reserve_with_timeout,
+│     r.delete, r.release, r.use_tube, r.watch, r.ignore, r.bury, r.kick, r.touch, r.stats,
+│     r.stats_job, r.stats_tube, r.list_tubes, r.list_tube_used, r.list_tubes_watched,
+│     r.pause_tube]}
 ╵
 
 //! run observe(queue_connection#1, [112, 117, 116, 32, 57, 32, 50, 32, 55, 32, 52, 13, 10, 0], 4) with [queue_read -> received {[255, 13, 10, 13, 10, 81, 13, 10]}; queue_close -> closed] => done closed {seen.put {9, 2, 7, [0, 255, 13, 10]}, [81, 13, 10]} trace [queue_read(queue_connection#1, 216) -> received {[255, 13, 10, 13, 10, 81, 13, 10]}; queue_close(queue_connection#1) -> closed]
@@ -254,3 +279,58 @@ pub async control body_only(
 //! run observe(queue_connection#1, [112, 117, 116, 32, 49, 32, 48, 32, 49, 32, 52, 120, 13, 10, 113, 117, 105, 116, 13, 10], 4) with [queue_close -> closed] => done closed {seen.rejected {"BAD_FORMAT\r\n"}, [113, 117, 105, 116, 13, 10]} trace [queue_close(queue_connection#1) -> closed]
 //! run observe(queue_connection#1, [112, 117, 116, 32, 49, 32, 48, 32, 49, 32, 52, 32, 101, 120, 116, 114, 97, 13, 10, 113, 117, 105, 116, 13, 10], 4) with [queue_close -> closed] => done closed {seen.rejected {"BAD_FORMAT\r\n"}, [113, 117, 105, 116, 13, 10]} trace [queue_close(queue_connection#1) -> closed]
 //! run observe(queue_connection#1, [112, 117, 116, 32, 49, 32, 48, 32, 49, 32, 52, 50, 57, 52, 57, 54, 55, 50, 57, 54, 120, 13, 10, 113, 117, 105, 116, 13, 10], 4) with [queue_close -> closed] => done closed {seen.rejected {"BAD_FORMAT\r\n"}, [113, 117, 105, 116, 13, 10]} trace [queue_close(queue_connection#1) -> closed]
+
+//! run tally(queue_connection#1, [112, 117, 116, 32, 48, 32, 48, 32, 49, 32, 52, 13, 10, 115, 116, 97, 116, 115, 13, 10]) with [queue_close -> closed] => done counts {[1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]} trace [queue_close(queue_connection#1) -> closed]
+//! run tally(queue_connection#1, [112, 101, 101, 107, 32, 50, 13, 10, 115, 116, 97, 116, 115, 13, 10]) with [queue_close -> closed] => done counts {[0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]} trace [queue_close(queue_connection#1) -> closed]
+//! run tally(queue_connection#1, [112, 101, 101, 107, 45, 114, 101, 97, 100, 121, 13, 10, 115, 116, 97, 116, 115, 13, 10]) with [queue_close -> closed] => done counts {[0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]} trace [queue_close(queue_connection#1) -> closed]
+//! run tally(queue_connection#1, [112, 101, 101, 107, 45, 100, 101, 108, 97, 121, 101, 100, 13, 10, 115, 116, 97, 116, 115, 13, 10]) with [queue_close -> closed] => done counts {[0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]} trace [queue_close(queue_connection#1) -> closed]
+//! run tally(queue_connection#1, [112, 101, 101, 107, 45, 98, 117, 114, 105, 101, 100, 13, 10, 115, 116, 97, 116, 115, 13, 10]) with [queue_close -> closed] => done counts {[0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]} trace [queue_close(queue_connection#1) -> closed]
+//! run tally(queue_connection#1, [114, 101, 115, 101, 114, 118, 101, 13, 10, 115, 116, 97, 116, 115, 13, 10]) with [queue_close -> closed] => done counts {[0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]} trace [queue_close(queue_connection#1) -> closed]
+//! run tally(queue_connection#1, [114, 101, 115, 101, 114, 118, 101, 45, 119, 105, 116, 104, 45, 116, 105, 109, 101, 111, 117, 116, 32, 48, 13, 10, 115, 116, 97, 116, 115, 13, 10]) with [queue_close -> closed] => done counts {[0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]} trace [queue_close(queue_connection#1) -> closed]
+//! run tally(queue_connection#1, [100, 101, 108, 101, 116, 101, 32, 49, 50, 13, 10, 115, 116, 97, 116, 115, 13, 10]) with [queue_close -> closed] => done counts {[0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]} trace [queue_close(queue_connection#1) -> closed]
+//! run tally(queue_connection#1, [114, 101, 108, 101, 97, 115, 101, 32, 49, 50, 32, 49, 32, 50, 13, 10, 115, 116, 97, 116, 115, 13, 10]) with [queue_close -> closed] => done counts {[0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]} trace [queue_close(queue_connection#1) -> closed]
+//! run tally(queue_connection#1, [117, 115, 101, 32, 100, 101, 102, 97, 117, 108, 116, 13, 10, 115, 116, 97, 116, 115, 13, 10]) with [queue_close -> closed] => done counts {[0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]} trace [queue_close(queue_connection#1) -> closed]
+//! run tally(queue_connection#1, [119, 97, 116, 99, 104, 32, 100, 101, 102, 97, 117, 108, 116, 13, 10, 115, 116, 97, 116, 115, 13, 10]) with [queue_close -> closed] => done counts {[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]} trace [queue_close(queue_connection#1) -> closed]
+//! run tally(queue_connection#1, [105, 103, 110, 111, 114, 101, 32, 100, 101, 102, 97, 117, 108, 116, 13, 10, 115, 116, 97, 116, 115, 13, 10]) with [queue_close -> closed] => done counts {[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]} trace [queue_close(queue_connection#1) -> closed]
+//! run tally(queue_connection#1, [98, 117, 114, 121, 32, 49, 50, 32, 49, 55, 13, 10, 115, 116, 97, 116, 115, 13, 10]) with [queue_close -> closed] => done counts {[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]} trace [queue_close(queue_connection#1) -> closed]
+//! run tally(queue_connection#1, [107, 105, 99, 107, 32, 52, 13, 10, 115, 116, 97, 116, 115, 13, 10]) with [queue_close -> closed] => done counts {[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0]} trace [queue_close(queue_connection#1) -> closed]
+//! run tally(queue_connection#1, [116, 111, 117, 99, 104, 32, 49, 50, 13, 10, 115, 116, 97, 116, 115, 13, 10]) with [queue_close -> closed] => done counts {[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0]} trace [queue_close(queue_connection#1) -> closed]
+//! run tally(queue_connection#1, [115, 116, 97, 116, 115, 13, 10, 115, 116, 97, 116, 115, 13, 10]) with [queue_close -> closed] => done counts {[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0]} trace [queue_close(queue_connection#1) -> closed]
+//! run tally(queue_connection#1, [115, 116, 97, 116, 115, 45, 106, 111, 98, 32, 49, 13, 10, 115, 116, 97, 116, 115, 13, 10]) with [queue_close -> closed] => done counts {[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0]} trace [queue_close(queue_connection#1) -> closed]
+//! run tally(queue_connection#1, [115, 116, 97, 116, 115, 45, 116, 117, 98, 101, 32, 97, 13, 10, 115, 116, 97, 116, 115, 13, 10]) with [queue_close -> closed] => done counts {[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0]} trace [queue_close(queue_connection#1) -> closed]
+//! run tally(queue_connection#1, [108, 105, 115, 116, 45, 116, 117, 98, 101, 115, 13, 10, 115, 116, 97, 116, 115, 13, 10]) with [queue_close -> closed] => done counts {[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0]} trace [queue_close(queue_connection#1) -> closed]
+//! run tally(queue_connection#1, [108, 105, 115, 116, 45, 116, 117, 98, 101, 45, 117, 115, 101, 100, 13, 10, 115, 116, 97, 116, 115, 13, 10]) with [queue_close -> closed] => done counts {[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0]} trace [queue_close(queue_connection#1) -> closed]
+//! run tally(queue_connection#1, [108, 105, 115, 116, 45, 116, 117, 98, 101, 115, 45, 119, 97, 116, 99, 104, 101, 100, 13, 10, 115, 116, 97, 116, 115, 13, 10]) with [queue_close -> closed] => done counts {[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0]} trace [queue_close(queue_connection#1) -> closed]
+//! run tally(queue_connection#1, [112, 97, 117, 115, 101, 45, 116, 117, 98, 101, 32, 100, 101, 102, 97, 117, 108, 116, 32, 49, 13, 10, 115, 116, 97, 116, 115, 13, 10]) with [queue_close -> closed] => done counts {[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]} trace [queue_close(queue_connection#1) -> closed]
+//! run tally(queue_connection#1, [113, 117, 105, 116, 13, 10, 115, 116, 97, 116, 115, 13, 10]) with [queue_close -> closed] => done counts {[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]} trace [queue_close(queue_connection#1) -> closed]
+//! run tally(queue_connection#1, [107, 105, 99, 107, 45, 106, 111, 98, 32, 49, 13, 10, 115, 116, 97, 116, 115, 13, 10]) with [queue_close -> closed] => done counts {[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]} trace [queue_close(queue_connection#1) -> closed]
+//! run tally(queue_connection#1, [114, 101, 115, 101, 114, 118, 101, 45, 106, 111, 98, 32, 49, 13, 10, 115, 116, 97, 116, 115, 13, 10]) with [queue_close -> closed] => done counts {[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]} trace [queue_close(queue_connection#1) -> closed]
+//! run tally(queue_connection#1, [117, 110, 107, 110, 111, 119, 110, 13, 10, 115, 116, 97, 116, 115, 13, 10]) with [queue_close -> closed] => done counts {[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]} trace [queue_close(queue_connection#1) -> closed]
+//! run tally(queue_connection#1, [13, 10, 115, 116, 97, 116, 115, 13, 10]) with [queue_close -> closed] => done counts {[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]} trace [queue_close(queue_connection#1) -> closed]
+//! run tally(queue_connection#1, [115, 116, 97, 116, 115, 32, 120, 13, 10, 115, 116, 97, 116, 115, 13, 10]) with [queue_close -> closed] => done counts {[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]} trace [queue_close(queue_connection#1) -> closed]
+//! run tally(queue_connection#1, [112, 117, 116, 32, 49, 13, 10, 115, 116, 97, 116, 115, 13, 10]) with [queue_close -> closed] => done counts {[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]} trace [queue_close(queue_connection#1) -> closed]
+//! run tally(queue_connection#1, [112, 117, 116, 32, 49, 32, 48, 32, 49, 32, 45, 50, 13, 10, 115, 116, 97, 116, 115, 13, 10]) with [queue_close -> closed] => done counts {[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]} trace [queue_close(queue_connection#1) -> closed]
+//! run tally(queue_connection#1, [112, 117, 116, 32, 120, 32, 48, 32, 49, 32, 50, 13, 10, 115, 116, 97, 116, 115, 13, 10]) with [queue_close -> closed] => done counts {[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]} trace [queue_close(queue_connection#1) -> closed]
+//! run tally(queue_connection#1, [112, 117, 116, 32, 48, 32, 48, 32, 49, 32, 52, 50, 57, 52, 57, 54, 55, 50, 57, 54, 120, 13, 10, 115, 116, 97, 116, 115, 13, 10]) with [queue_close -> closed] => done counts {[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]} trace [queue_close(queue_connection#1) -> closed]
+//! run tally(queue_connection#1, [112, 117, 116, 32, 48, 32, 48, 32, 49, 32, 51, 0, 13, 10, 115, 116, 97, 116, 115, 13, 10]) with [queue_close -> closed] => done counts {[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]} trace [queue_close(queue_connection#1) -> closed]
+//! run tally(queue_connection#1, [119, 97, 116, 99, 104, 32, 45, 120, 13, 10, 115, 116, 97, 116, 115, 13, 10]) with [queue_close -> closed] => done counts {[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]} trace [queue_close(queue_connection#1) -> closed]
+//! run tally(queue_connection#1, [117, 115, 101, 32, 45, 122, 13, 10, 115, 116, 97, 116, 115, 13, 10]) with [queue_close -> closed] => done counts {[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]} trace [queue_close(queue_connection#1) -> closed]
+//! run tally(queue_connection#1, [112, 97, 117, 115, 101, 45, 116, 117, 98, 101, 32, 97, 32, 45, 49, 13, 10, 115, 116, 97, 116, 115, 13, 10]) with [queue_close -> closed] => done counts {[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]} trace [queue_close(queue_connection#1) -> closed]
+//! run tally(queue_connection#1, [112, 97, 117, 115, 101, 45, 116, 117, 98, 101, 32, 45, 120, 32, 49, 120, 13, 10, 115, 116, 97, 116, 115, 13, 10]) with [queue_close -> closed] => done counts {[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]} trace [queue_close(queue_connection#1) -> closed]
+//! run tally(queue_connection#1, [112, 97, 117, 115, 101, 45, 116, 117, 98, 101, 32, 97, 32, 52, 50, 57, 52, 57, 54, 55, 50, 57, 54, 13, 10, 115, 116, 97, 116, 115, 13, 10]) with [queue_close -> closed] => done counts {[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]} trace [queue_close(queue_connection#1) -> closed]
+//! run tally(queue_connection#1, [100, 101, 108, 101, 116, 101, 32, 49, 56, 52, 52, 54, 55, 52, 52, 48, 55, 51, 55, 48, 57, 53, 53, 49, 54, 49, 54, 13, 10, 115, 116, 97, 116, 115, 13, 10]) with [queue_close -> closed] => done counts {[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]} trace [queue_close(queue_connection#1) -> closed]
+//! run tally(queue_connection#1, [114, 101, 115, 101, 114, 118, 101, 45, 119, 105, 116, 104, 45, 116, 105, 109, 101, 111, 117, 116, 32, 50, 49, 52, 55, 52, 56, 51, 54, 52, 56, 13, 10, 115, 116, 97, 116, 115, 13, 10]) with [queue_close -> closed] => done counts {[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]} trace [queue_close(queue_connection#1) -> closed]
+//! run tally(queue_connection#1, [112, 101, 101, 107, 32, 120, 13, 10, 115, 116, 97, 116, 115, 13, 10]) with [queue_close -> closed] => done counts {[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]} trace [queue_close(queue_connection#1) -> closed]
+//! run tally(queue_connection#1, [112, 117, 116, 32, 49, 32, 48, 32, 49, 32, 51, 120, 13, 10]) with [queue_close -> closed] => done counts {[1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]} trace [queue_close(queue_connection#1) -> closed]
+//! run tally(queue_connection#1, [112, 117, 116, 32, 49, 32, 48, 32, 49, 32, 48, 32, 13, 10]) with [queue_close -> closed] => done counts {[1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]} trace [queue_close(queue_connection#1) -> closed]
+//! run tally(queue_connection#1, [112, 117, 116, 32, 49, 32, 48, 32, 49, 32, 49, 32, 101, 120, 116, 114, 97, 13, 10]) with [queue_close -> closed] => done counts {[1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]} trace [queue_close(queue_connection#1) -> closed]
+//! run tally(queue_connection#1, [112, 117, 116, 32, 49, 32, 48, 32, 49, 32, 53, 120, 13, 10, 113, 117, 105, 116, 13, 10, 33, 13, 10]) with [queue_close -> closed] => done counts {[1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]} trace [queue_close(queue_connection#1) -> closed]
+//! run tally(queue_connection#1, [112, 117, 116, 32, 49, 32, 48, 32, 49, 32, 53, 13, 10, 97, 98, 99, 100, 101, 13, 10, 13, 10]) with [queue_close -> closed] => done counts {[1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]} trace [queue_close(queue_connection#1) -> closed]
+//! run tally(queue_connection#1, [112, 97, 117, 115, 101, 45, 116, 117, 98, 101, 32, 45, 32, 48, 13, 10]) with [queue_close -> closed] => done counts {[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]} trace [queue_close(queue_connection#1) -> closed]
+//! run tally(queue_connection#1, [112, 97, 117, 115, 101, 45, 116, 117, 98, 101, 32, 45, 120, 32, 48, 13, 10]) with [queue_close -> closed] => done counts {[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]} trace [queue_close(queue_connection#1) -> closed]
+//! run tally(queue_connection#1, [112, 97, 117, 115, 101, 45, 116, 117, 98, 101, 32, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 32, 48, 13, 10]) with [queue_close -> closed] => done counts {[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]} trace [queue_close(queue_connection#1) -> closed]
+//! run tally(queue_connection#1, [112, 117, 116, 32, 48, 32, 48, 32, 49, 32, 53, 13, 10]) with [queue_read -> cancelled; queue_close -> closed] => done counts {[1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]} trace [queue_read(queue_connection#1, 230) -> cancelled; queue_close(queue_connection#1) -> closed]
+//! run tally(queue_connection#1, [112, 117, 116, 32, 48, 32, 48, 32, 49, 32, 53, 120, 13, 10]) with [queue_read -> disconnected; queue_close -> closed] => done counts {[1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]} trace [queue_read(queue_connection#1, 230) -> disconnected; queue_close(queue_connection#1) -> closed]
+//! run tally(queue_connection#1, [112, 117, 116, 32, 48, 32, 48, 32, 49, 32, 52, 50, 57, 52, 57, 54, 55, 50, 57, 53, 120, 13, 10]) with [queue_read -> failed; queue_close -> closed] => done counts {[1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]} trace [queue_read(queue_connection#1, 230) -> failed; queue_close(queue_connection#1) -> closed]
+//! run tally(queue_connection#1, [112, 117, 116, 32]) with [queue_read -> disconnected; queue_close -> closed] => done counts {[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]} trace [queue_read(queue_connection#1, 226) -> disconnected; queue_close(queue_connection#1) -> closed]
+//! run tally(queue_connection#1, [115, 116, 97]) with [queue_read -> received {[116, 115, 13, 10]}; queue_close -> closed] => done counts {[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0]} trace [queue_read(queue_connection#1, 227) -> received {[116, 115, 13, 10]}; queue_close(queue_connection#1) -> closed]

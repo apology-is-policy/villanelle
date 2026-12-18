@@ -1,3 +1,5 @@
+import "activity.rails" as activity
+import "session.rails" as session
 import "input.rails" as input
 import "recovery.rails" as recovery
 import "reply.rails" as reply
@@ -17,7 +19,9 @@ control reject(w: &~input.window, count: usize, reason: reply.status)
 ┄ Stop at a valid put header, even with no body bytes buffered.
 ┄ The caller can issue a ticket before the next await. A rejected
 ┄ command has already advanced the window.
-pub async control read(link: &queue_connection, w: &~input.window, limit: u32)
+pub async control read(
+    link: &queue_connection, w: &~input.window, limit: u32, common: &cell<session.queue>
+)
     ■ put {priority: u32, delay: u32, ttr: u32, size: u32, header: usize}
     ⇐ 0 < header ∧ header ≤ 224 ∧ size ≤ limit
     ■ use_tube {tube: &string ∈ w, used: usize} ⇐ 0 < used
@@ -77,39 +81,87 @@ pub async control read(link: &queue_connection, w: &~input.window, limit: u32)
 │ ║ ~remaining: u64 := 0
 │ ║ Δ commands.parse(buf[0..header - 2])
 │ ║ ├ put {pri, delay, ttr, size} →
+│ ║ │ ┆ Δ session.record(common, activity.operation.put): counted
 │ ║ │ ┆ ? size ≤ limit → ■ put {pri, delay, ttr, size, header}
 │ ║ │ ┆ remaining ← u64(size) + 2
-│ ║ ├ use_tube {tube}                → ■ use_tube {tube, header}
-│ ║ ├ watch {tube}                   → ■ watch {tube, header}
-│ ║ ├ ignore {tube}                  → ■ ignore {tube, header}
-│ ║ ├ pause_tube {tube, delay}       → ■ pause_tube {tube, delay, header}
-│ ║ ├ reserve                        → ■ reserve {header}
-│ ║ ├ reserve_with_timeout {timeout} → ■ reserve_with_timeout {timeout, header}
-│ ║ ├ reserve_job {id}               → ■ reserve_job {id, header}
-│ ║ ├ delete {id}                    → ■ delete {id, header}
-│ ║ ├ release {id, priority, delay}  → ■ release {id, priority, delay, header}
-│ ║ ├ bury {id, priority}            → ■ bury {id, priority, header}
-│ ║ ├ touch {id}                     → ■ touch {id, header}
-│ ║ ├ peek {id}                      → ■ peek {id, header}
-│ ║ ├ peek_ready                     → ■ peek_ready {header}
-│ ║ ├ peek_delayed                   → ■ peek_delayed {header}
-│ ║ ├ peek_buried                    → ■ peek_buried {header}
-│ ║ ├ kick {bound}                   → ■ kick {bound, header}
-│ ║ ├ kick_job {id}                  → ■ kick_job {id, header}
-│ ║ ├ stats                          → ■ stats {header}
-│ ║ ├ stats_job {id}                 → ■ stats_job {id, header}
-│ ║ ├ stats_tube {tube}              → ■ stats_tube {tube, header}
-│ ║ ├ list_tubes                     → ■ list_tubes {header}
-│ ║ ├ list_tube_used                 → ■ list_tube_used {header}
-│ ║ ├ list_tubes_watched             → ■ list_tubes_watched {header}
-│ ║ ├ quit                           → ■ quit {header}
+│ ║ ├ use_tube {tube} →
+│ ║ │ ┆ Δ session.record(common, activity.operation.use_tube): counted
+│ ║ │ ┆ ■ use_tube {tube, header}
+│ ║ ├ watch {tube} →
+│ ║ │ ┆ Δ session.record(common, activity.operation.watch): counted
+│ ║ │ ┆ ■ watch {tube, header}
+│ ║ ├ ignore {tube} →
+│ ║ │ ┆ Δ session.record(common, activity.operation.ignore): counted
+│ ║ │ ┆ ■ ignore {tube, header}
+│ ║ ├ pause_tube {tube, delay} →
+│ ║ │ ┆ Δ session.record(common, activity.operation.pause_tube): counted
+│ ║ │ ┆ ■ pause_tube {tube, delay, header}
+│ ║ ├ reserve →
+│ ║ │ ┆ Δ session.record(common, activity.operation.reserve): counted
+│ ║ │ ┆ ■ reserve {header}
+│ ║ ├ reserve_with_timeout {timeout} →
+│ ║ │ ┆ Δ session.record(common, activity.operation.reserve_with_timeout): counted
+│ ║ │ ┆ ■ reserve_with_timeout {timeout, header}
+│ ║ ├ reserve_job {id} → ■ reserve_job {id, header}
+│ ║ ├ delete {id} →
+│ ║ │ ┆ Δ session.record(common, activity.operation.delete): counted
+│ ║ │ ┆ ■ delete {id, header}
+│ ║ ├ release {id, priority, delay} →
+│ ║ │ ┆ Δ session.record(common, activity.operation.release): counted
+│ ║ │ ┆ ■ release {id, priority, delay, header}
+│ ║ ├ bury {id, priority} →
+│ ║ │ ┆ Δ session.record(common, activity.operation.bury): counted
+│ ║ │ ┆ ■ bury {id, priority, header}
+│ ║ ├ touch {id} →
+│ ║ │ ┆ Δ session.record(common, activity.operation.touch): counted
+│ ║ │ ┆ ■ touch {id, header}
+│ ║ ├ peek {id} →
+│ ║ │ ┆ Δ session.record(common, activity.operation.peek): counted
+│ ║ │ ┆ ■ peek {id, header}
+│ ║ ├ peek_ready →
+│ ║ │ ┆ Δ session.record(common, activity.operation.peek_ready): counted
+│ ║ │ ┆ ■ peek_ready {header}
+│ ║ ├ peek_delayed →
+│ ║ │ ┆ Δ session.record(common, activity.operation.peek_delayed): counted
+│ ║ │ ┆ ■ peek_delayed {header}
+│ ║ ├ peek_buried →
+│ ║ │ ┆ Δ session.record(common, activity.operation.peek_buried): counted
+│ ║ │ ┆ ■ peek_buried {header}
+│ ║ ├ kick {bound} →
+│ ║ │ ┆ Δ session.record(common, activity.operation.kick): counted
+│ ║ │ ┆ ■ kick {bound, header}
+│ ║ ├ kick_job {id}    → ■ kick_job {id, header}
+│ ║ ├ stats →
+│ ║ │ ┆ Δ session.record(common, activity.operation.stats): counted
+│ ║ │ ┆ ■ stats {header}
+│ ║ ├ stats_job {id} →
+│ ║ │ ┆ Δ session.record(common, activity.operation.stats_job): counted
+│ ║ │ ┆ ■ stats_job {id, header}
+│ ║ ├ stats_tube {tube} →
+│ ║ │ ┆ Δ session.record(common, activity.operation.stats_tube): counted
+│ ║ │ ┆ ■ stats_tube {tube, header}
+│ ║ ├ list_tubes →
+│ ║ │ ┆ Δ session.record(common, activity.operation.list_tubes): counted
+│ ║ │ ┆ ■ list_tubes {header}
+│ ║ ├ list_tube_used →
+│ ║ │ ┆ Δ session.record(common, activity.operation.list_tube_used): counted
+│ ║ │ ┆ ■ list_tube_used {header}
+│ ║ ├ list_tubes_watched →
+│ ║ │ ┆ Δ session.record(common, activity.operation.list_tubes_watched): counted
+│ ║ │ ┆ ■ list_tubes_watched {header}
+│ ║ ├ quit             → ■ quit {header}
 │ ║ ├ bad_format →
 │ ║ │ ┆ Δ commands.trailing_put(buf[0..header - 2])
 │ ║ │ ┆ ├ extra {declared}
-│ ║ │ ┆ └ other → forward reject(~w, header, reply.status.bad_format)
+│ ║ │ ┆ └ other →
+│ ║ │ ┆   ┆ Δ commands.invalid_pause(buf[0..header - 2])
+│ ║ │ ┆   ┆ ├ counted → Δ session.record(common, activity.operation.pause_tube): counted
+│ ║ │ ┆   ┆ └ other
+│ ║ │ ┆   ┆ forward reject(~w, header, reply.status.bad_format)
+│ ║ │ ┆ Δ session.record(common, activity.operation.put): counted
 │ ║ │ ┆ ? declared ≤ limit → forward reject(~w, header, reply.status.bad_format)
 │ ║ │ ┆ remaining ← u64(declared) + 2
-│ ║ └ unknown_command                → forward reject(~w, header, reply.status.unknown_command)
+│ ║ └ unknown_command  → forward reject(~w, header, reply.status.unknown_command)
 │ ║ n := len(buf)
 │ ║ Δ bodies.skip_body(buf[header..n], remaining)
 │ ║ ├ job_too_big {cut} → forward reject(~w, header + cut, reply.status.job_too_big)

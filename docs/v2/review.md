@@ -1926,6 +1926,11 @@ length and a valid duration. The 35 new and 520 existing cases
 agreed. This does not change the stricter verb and separator rules
 of the port. The reader still needs to update the server counts.
 
+Section 16.335 updates the server's command totals at the header.
+All 24 update sites have a failing substitution. A recognized
+command can still be unsupported. In particular these counts do
+not mean that a worker can reserve a job over the network.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

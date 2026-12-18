@@ -153,7 +153,7 @@ async control step(
 )
     ■ answer {message: output.pending, count: usize} │ stop {why: finish}
     uses clock.read, net.read
-│ Δ await frames.read(who.link, ~w, limit)
+│ Δ await frames.read(who.link, ~w, limit, common)
 │ ├ put {pri, delay, ttr, size, header} →
 │ │ ┆ Δ session.identify(common, ~who.member, activity.kind.producer)
 │ │ ┆ ├ marked

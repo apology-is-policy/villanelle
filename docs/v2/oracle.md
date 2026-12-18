@@ -15280,6 +15280,23 @@ single byte and pair with a fixed first byte. Fifteen deliberate
 changes failed, including accepting 201 bytes as a name and
 counting an overflowing duration.
 
+### 16.335 Count a request at its header, 18 December 2026
+
+[The frame reader](../../v2/applications/beanstalkd/frames.rails)
+records the command before returning the header or awaiting more
+of an oversized body. A client reading `stats` will include that
+command. The two exceptional format errors in sections 16.332 and
+16.334 count at the server. Missing IDs and absent tubes count
+before the lookup. Neither `kick-job` nor `reserve-job` increments
+a shorter command's count.
+
+`vn2 test v2/tests/beanstalkd/pipelined.rails` gave 135 comparisons,
+no failures. The 54 new cases read all 22 fields after one header,
+including interrupted drains and a split verb. Directing each of
+the 24 updates to a different field failed a case. In the 12 other
+transport fixtures exercised here the interpreters agreed on 323
+cases. The server still closes on `stats`.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

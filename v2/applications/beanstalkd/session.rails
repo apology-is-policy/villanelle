@@ -8,13 +8,22 @@ import "tube_stats.rails" as stats
 
 ┄ A single tube shared by the connection tasks. Each opening ends
 ┄ before the task can wait for its peer or for another task.
-pub struct queue {pool: store.pool, tube: schedule.tube, name: string, people: activity.population}
+pub struct queue {
+    pool: store.pool, tube: schedule.tube, name: string, people: activity.population,
+    commands: activity.requests
+}
 
 pub control create() ■ made {common: cell<queue>}
 │ Δ store.create(): made {pool}
 │ Δ schedule.create(1): made {tube}
 │ Δ activity.create(): made {people}
-│ ■ made {cell(queue {pool, tube, "default", people})}
+│ Δ activity.empty(): made {commands}
+│ ■ made {cell(queue {pool, tube, "default", people, commands})}
+╵
+
+pub control record(common: &cell<queue>, op: activity.operation) ■ counted
+│ q: &~queue := ~open(common)
+│ forward activity.record(~q.commands, op)
 ╵
 
 ┄ Each new connection starts out using and watching the default
