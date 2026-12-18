@@ -260,3 +260,12 @@ fn only_an_accepted_put_header_makes_the_peer_a_producer() {
         20,
     );
 }
+
+#[test]
+fn the_process_returns_a_whole_sample_or_no_fields() {
+    check_transport(
+        "tests/beanstalkd/process.rails",
+        include_str!("beanstalkd/process.rails"),
+        14,
+    );
+}

@@ -15374,6 +15374,21 @@ encodings. Twenty changes failed a case, including swapping a
 hex digit, losing an opening quote and dropping the high part of
 a supplementary scalar.
 
+### 16.340 One process read for a server report, 18 December 2026
+
+[The process adapter](../../v2/applications/beanstalkd/process.rails)
+declares `process.read`. Its sample carries the start time, process
+ID, two CPU times, instance bytes and three host fields. A negative
+start time, a zero process ID, an invalid microsecond field or the
+wrong instance length fails the read. The names remain owned byte
+vectors until the writer checks their encoding.
+
+`vn2 test v2/tests/beanstalkd/process.rails` gave 14 runs, 14
+comparisons with the erased semantics and no failures. The same
+14 scripted observations agreed at both pointer widths. Fifteen
+changes failed cases, including swapping the two times and
+exchanging the OS and platform bytes. No real process was queried.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

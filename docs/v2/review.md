@@ -1950,6 +1950,12 @@ fields. A first mutation script stopped after 15 changes when it
 looked for redundant parentheses. The corrected script exercised
 all 20 changes. The 194 cases use fixture data.
 
+Section 16.340 declares the process read and checks a sample
+against 14 scripted host replies. The first fixture used a
+qualified struct pattern, which the reader rejected (G8). The
+fixture now observes all ten fields through the returned value.
+The native implementation remains open.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

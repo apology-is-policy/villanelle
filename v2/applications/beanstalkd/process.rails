@@ -1,0 +1,41 @@
+┄ The process start and instance bytes stay fixed across requests.
+┄ The CPU counters come from the process at the time of this read.
+extern control queue_process()
+    ■ sample {
+          started: i64,
+          pid: u64,
+          user_seconds: u64,
+          user_micros: u32,
+          system_seconds: u64,
+          system_micros: u32,
+          instance: [u8],
+          hostname: [u8],
+          os: [u8],
+          platform: [u8]
+      }
+    ■ failed
+    uses process.read
+
+pub struct sample {
+    started: i64,
+    pid: u64,
+    user_seconds: u64,
+    user_micros: u32,
+    system_seconds: u64,
+    system_micros: u32,
+    instance: [u8],
+    hostname: [u8],
+    os: [u8],
+    platform: [u8]
+}
+
+pub control read() ■ found {value: sample} │ failed
+    uses process.read
+│ Δ queue_process()
+│ ├ sample {start, pid, us, um, ss, sm, id, name, os, arch}
+│ └ failed → ■ failed
+│ ? start < 0 ∨ pid = 0 → ■ failed
+│ ? um ≥ 1000000 ∨ sm ≥ 1000000 → ■ failed
+│ ? len(id) ≠ 8 → ■ failed
+│ ■ found {sample {start, pid, us, um, ss, sm, id, name, os, arch}}
+╵
