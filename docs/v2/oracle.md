@@ -14361,6 +14361,21 @@ An interrupt before accepting the third leads to another wait
 and a successful close. Nine changes in C and three in Rails each
 failed a case.
 
+### 16.284 One tube shared across task turns, 18 December 2026
+
+From `v2`, run `cargo test --test beanstalkd_transport the_shared_queue`.
+Both interpreters agreed on twelve scripts. A task keeps the answer
+to a peek while a member deletes the job and inserts a replacement.
+The first ID goes missing, the second is 2 and the directory still
+has one row. Both answers keep their original bytes.
+
+The promotion cases ask one nanosecond before the deadline, at it
+and one nanosecond later. Other cases check the tube, priority,
+delay, time to run and creation time, as well as an empty ID space,
+overflow and an extra heap position. Sixteen changes each failed a
+case, including exchanging delay and priority and losing the ID
+across a promotion.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

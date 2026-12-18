@@ -125,3 +125,12 @@ fn an_accept_can_retry_or_be_cancelled_before_the_peer_transfers() {
         10,
     );
 }
+
+#[test]
+fn the_shared_queue_retains_a_reply_while_another_task_reuses_the_slot() {
+    check_transport(
+        "tests/beanstalkd/connections.rails",
+        include_str!("beanstalkd/connections.rails"),
+        12,
+    );
+}

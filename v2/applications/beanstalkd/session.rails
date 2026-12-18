@@ -1,0 +1,52 @@
+import "peek.rails" as peek
+import "schedule.rails" as schedule
+import "store.rails" as store
+
+┄ A single tube shared by the connection tasks. Each opening ends
+┄ before the task can wait for its peer or for another task.
+pub struct queue {pool: store.pool, tube: schedule.tube}
+
+pub control create() ■ made {common: cell<queue>}
+│ Δ store.create(): made {pool}
+│ Δ schedule.create(1): made {tube}
+│ ■ made {cell(queue {pool, tube})}
+╵
+
+pub control put(
+    common: &cell<queue>, pri: u32, delay: u32, ttr: u32, now: i64, data: &[u8]
+) ■ inserted {id: u64} │ overflow │ no_ids │ inconsistent
+│ q: &~queue := ~open(common)
+│ Δ store.put(~q.pool, ~q.tube, pri, delay, ttr, now, clone(data))
+│ ├ inserted {key} → ■ inserted {key.id}
+│ ├ overflow       → ■ overflow
+│ ├ no_ids         → ■ no_ids
+│ └ inconsistent   → ■ inconsistent
+╵
+
+pub control by_id(common: &cell<queue>, id: u64)
+    ■ found {data: [u8]} │ missing
+│ q: &~queue := ~open(common)
+│ forward peek.by_id(q.pool.directory, id)
+╵
+
+pub control head(common: &cell<queue>, which: peek.source)
+    ■ found {id: u64, data: [u8]} │ missing │ inconsistent
+│ q: &~queue := ~open(common)
+│ forward peek.in_tube(q.pool.directory, q.tube, which)
+╵
+
+pub control delete_free(common: &cell<queue>, id: u64) ■ deleted │ missing │ inconsistent
+│ q: &~queue := ~open(common)
+│ forward store.delete(~q.pool, ~q.tube, id)
+╵
+
+┄ Promote one due job. A waiter can receive it before the next promotion.
+pub control promote(common: &cell<queue>, now: i64)
+    ■ ready {id: u64} │ waiting {until: i64} │ empty │ inconsistent
+│ q: &~queue := ~open(common)
+│ Δ schedule.promote(~q.tube, ~q.pool.places, q.pool.directory, now)
+│ ├ ready {key}     → ■ ready {key.id}
+│ ├ waiting {until} → ■ waiting {until}
+│ ├ empty           → ■ empty
+│ └ inconsistent    → ■ inconsistent
+╵

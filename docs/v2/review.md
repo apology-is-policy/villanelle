@@ -1620,6 +1620,10 @@ the waiting peer available. A successful accept transfers the new
 connection. Scripts check reentry and cancellation at three turns
 (oracle section 16.283).
 
+`the_shared_queue_retains_a_reply_while_another_task_reuses_the_slot`
+checks puts, peeks, removal of an unreserved job and single promotions
+through one cell (oracle section 16.284). No cell opening crosses a wait.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

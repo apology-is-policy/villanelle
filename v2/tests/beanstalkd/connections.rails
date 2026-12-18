@@ -1,0 +1,125 @@
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/peek.rails" as peek
+
+async control replace(common: &cell<session.queue>, id: u64, data: [u8])
+    ■ replaced {new_id: u64} │ broken
+│ Δ session.delete_free(common, id): deleted │ missing → ■ broken │ inconsistent → ■ broken
+│ Δ session.delete_free(common, id): missing │ deleted → ■ broken │ inconsistent → ■ broken
+│ Δ session.put(common, 10, 0, 3, 5, data)
+│ ├ inserted {key} → ■ replaced {key}
+│ ├ no_ids         → ■ broken
+│ ├ overflow       → ■ broken
+│ └ inconsistent   → ■ broken
+╵
+
+┄ Hold the reply while another task removes the job and puts a new
+┄ one in the same slot. The old ID must not find the replacement.
+pub async control handoff(first: [u8], second: [u8])
+    ■ snapshots {before: [u8], id: u64, after: [u8], slots: usize} │ broken
+│ Δ session.create(): made {common}
+│ Δ session.put(common, 9, 0, 1, 0, first)
+│ ├ inserted {id}
+│ ├ overflow     → ■ broken
+│ ├ no_ids       → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ session.head(common, peek.source.ready)
+│ ├ found {old, before}
+│ ├ missing      → ■ broken
+│ └ inconsistent → ■ broken
+│ ? old ≠ id → ■ broken
+│ ~clients: tasks<replace> := tasks()
+│ spawn replace(common, id, second) into clients
+│ ~fresh: u64 := 0
+│ ↻ drain
+│ ║ Δ await next clients
+│ ║ ├ replaced {value} → fresh ← value
+│ ║ ├ broken           → fresh ← 0
+│ ║ └ empty            → □
+│ ║ ↑ drain
+│ Δ session.by_id(common, id): missing │ found → ■ broken
+│ Δ session.by_id(common, fresh): found {after} │ missing → ■ broken
+│ final := contents(common)
+│ ■ snapshots {before, fresh, after, len(final.pool.directory.rows)}
+╵
+
+pub control tick(now: i64)
+    ■ waiting {until: i64} │ served {id: u64, data: [u8]} │ broken
+│ Δ session.create(): made {common}
+│ data: [u8] := [11]
+│ Δ session.put(common, 20, 2, 1, 7, data)
+│ ├ inserted {id}
+│ ├ overflow     → ■ broken
+│ ├ no_ids       → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ session.head(common, peek.source.delayed)
+│ ├ found {held, previous}
+│ ├ missing      → ■ broken
+│ └ inconsistent → ■ broken
+│ ? held ≠ id ∨ len(previous) ≠ 1 → ■ broken
+│ Δ session.head(common, peek.source.ready)
+│ ├ missing
+│ ├ found        → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ session.promote(common, now)
+│ ├ waiting {until} → ■ waiting {until}
+│ ├ ready {moved}
+│ ├ empty           → ■ broken
+│ └ inconsistent    → ■ broken
+│ ? id ≠ moved → ■ broken
+│ Δ session.promote(common, now)
+│ ├ empty
+│ ├ waiting      → ■ broken
+│ ├ ready        → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ session.head(common, peek.source.ready)
+│ ├ found {key, bytes_out} → ■ served {key, bytes_out}
+│ ├ missing                → ■ broken
+│ └ inconsistent           → ■ broken
+╵
+
+pub control refusal(which: u8)
+    ■ observed {why: u8, rows: usize, queued: usize} │ broken
+│ Δ session.create(): made {common}
+│ q: &~session.queue := ~open(common)
+│ ? which = 1 → q.pool.directory.next_id ← 0
+│ ? which = 2 → q.pool.places.push(0)
+│ now: i64 := ? which = 0 → i64.max │ 1
+│ data: [u8] := []
+│ why: u8 := Δ session.put(common, 19, 1, 0, now, data)
+│ ├ overflow     → 0
+│ ├ no_ids       → 1
+│ ├ inconsistent → 2
+│ └ inserted     → 3
+│ final := contents(common)
+│ ■ observed {why, len(final.pool.directory.rows), len(final.tube.delayed)}
+╵
+
+pub control recorded(ttr: u32)
+    ■ fields {id: u64, tube: usize, pri: u32, delay: u32, seconds: u32, created: i64}
+    ■ broken
+│ Δ session.create(): made {common}
+│ data: [u8] := []
+│ Δ session.put(common, 1031, 21, ttr, -4, data)
+│ ├ inserted {id}
+│ ├ overflow     → ■ broken
+│ ├ no_ids       → ■ broken
+│ └ inconsistent → ■ broken
+│ q := contents(common)
+│ Δ jobs.locate(q.pool.directory, id): found {key} │ missing → ■ broken
+│ Δ jobs.read(q.pool.directory, key): found {row} │ missing → ■ broken
+│ ■ fields {id, row.tube, row.priority, row.delay, row.ttr, row.created}
+╵
+
+//! run handoff([0, 255, 13, 10], [4, 5]) => done snapshots {[0, 255, 13, 10], 2, [4, 5], 1} trace []
+//! run handoff([], [5]) => done snapshots {[], 2, [5], 1} trace []
+//! run handoff([1], []) => done snapshots {[1], 2, [], 1} trace []
+//! run tick(2000000006) => done waiting {2000000007} trace []
+//! run tick(2000000007) => done served {1, [11]} trace []
+//! run tick(2000000008) => done served {1, [11]} trace []
+//! run refusal(0) => done observed {0, 0, 0} trace []
+//! run refusal(1) => done observed {1, 0, 0} trace []
+//! run refusal(2) => done observed {2, 0, 0} trace []
+//! run refusal(3) => done observed {3, 1, 1} trace []
+//! run recorded(0) => done fields {1, 1, 1031, 21, 1, -4} trace []
+//! run recorded(7) => done fields {1, 1, 1031, 21, 7, -4} trace []

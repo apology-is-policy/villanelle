@@ -428,3 +428,12 @@ interruption, a peer that went away before acceptance or a readiness
 indication without a connection. Withdrawing the wait accepts
 nothing. On `accepted` the caller owns the connection. A failed
 adoption closes the accepted descriptor before returning `failed`.
+
+## Sharing one tube
+
+`session.create` returns a cell containing one tube and its job pool.
+Connection tasks borrow the cell. Each operation opens it for a
+single turn. A put copies the input bytes. A peek returns owned
+bytes so a writer can wait even if another task deletes the job.
+`session.delete_free` acts on unreserved jobs. `session.promote`
+moves at most one due job for a supplied clock reading.
