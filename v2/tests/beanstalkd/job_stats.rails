@@ -1,5 +1,6 @@
 import "../../applications/beanstalkd/inspect.rails" as inspect
 import "../../applications/beanstalkd/job_stats.rails" as stats
+import "../../applications/beanstalkd/output.rails" as output
 
 pub control span(a: i64, b: i64) ■ elapsed {value: i64}
 │ forward stats.seconds(a, b)
@@ -11,4 +12,18 @@ pub control sample(kind: u8, created: i64, now: i64, until: i64)
 │ ? kind = 1 → forward stats.times(inspect.state.buried, created, now)
 │ ? kind = 2 → forward stats.times(inspect.state.reserved {until}, created, now)
 │ forward stats.times(inspect.state.delayed {until}, created, now)
+╵
+
+pub control render(name: &string, kind: u8, now: i64)
+    ■ reply {header: [u8], data: [u8], tail: [u8]} │ invalid │ failed
+│ ~mode := inspect.state.ready
+│ ? kind = 1 → mode ← inspect.state.buried
+│ ? kind = 2 → mode ← inspect.state.reserved {10500000003}
+│ ? kind = 3 → mode ← inspect.state.delayed {10500000003}
+│ r := inspect.record {u64.max, mode, u32.max, 7, 17, 18, 123, 38, 40, 45, 99}
+│ Δ stats.write(name, r, now): made {send} │ bad_name → ■ invalid
+│ Δ output.offer(send)
+│ ├ buffers {head, body, end} → ■ reply {clone(head), clone(body), clone(end)}
+│ ├ finished                  → ■ failed
+│ └ inconsistent              → ■ failed
 ╵

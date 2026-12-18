@@ -1,4 +1,7 @@
 import "inspect.rails" as inspect
+import "output.rails" as output
+import "reply.rails" as reply
+import "wire.rails" as wire
 
 ┄ Divide after taking the difference. Measurements on opposite
 ┄ sides of zero can be farther apart than i64.max nanoseconds.
@@ -28,4 +31,25 @@ pub control times(status: inspect.state, created: i64, now: i64)
 │ └ reserved {r} → r
 │ Δ seconds(now, deadline): elapsed {remaining}
 │ ■ measured {age, remaining}
+╵
+
+┄ The in-memory server has no log file. The wire value for a job
+┄ outside a log is zero.
+pub control write(name: &string, r: &inspect.record, now: i64)
+    ■ made {send: output.pending} │ bad_name
+│ Δ wire.tube_name(bytes(name), 0): name {tube, end} │ bad_format → ■ bad_name
+│ ? end ≠ len(name) → ■ bad_name
+│ Δ times(r.status, r.created, now): measured {age, left}
+│ label: string := Δ r.status
+│ ├ ready    → "ready"
+│ ├ buried   → "buried"
+│ ├ delayed  → "delayed"
+│ └ reserved → "reserved"
+│ info := "---\nid: {r.id}\ntube: \"{tube}\"\nstate: {label}\npri: {r.priority}\n"
+│ clock := "age: {age}\ndelay: {r.delay}\nttr: {r.ttr}\ntime-left: {left}\nfile: 0\n"
+│ leases := "reserves: {r.reserves}\ntimeouts: {r.timeouts}\nreleases: {r.releases}\n"
+│ moves := "buries: {r.buries}\nkicks: {r.kicks}\n"
+│ text := "{info}{clock}{leases}{moves}"
+│ data: &[u8] := bytes(text)
+│ forward output.with_body(reply.payload.ok, clone(data))
 ╵

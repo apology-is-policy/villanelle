@@ -1807,6 +1807,10 @@ The clock calculation for job reports (18 December, oracle 16.313)
 covers signed differences beyond the range of an `i64` in nanoseconds.
 It leaves time sampling and output to the client and writer.
 
+The job document writer (18 December, oracle 16.314) has 44 cases in
+`beanstalkd_jobs`. The current queue holds no files. The file number
+must come from the job when the persistent log is implemented.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

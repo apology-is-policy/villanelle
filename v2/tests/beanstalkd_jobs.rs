@@ -242,3 +242,48 @@ fn job_times_truncate_the_signed_difference_even_across_zero() {
     }
     beanstalkd::check_cases("tests/beanstalkd/job_stats.rails", cases.trim_end(), 245);
 }
+
+#[test]
+fn the_job_document_quotes_the_name_and_counts_every_line() {
+    let mut cases = String::new();
+    for tube in ["default", "$()+-./;_", &"z".repeat(200)] {
+        for (kind, state) in ["ready", "buried", "reserved", "delayed"]
+            .iter()
+            .enumerate()
+        {
+            for (now, age, time) in [
+                (6_000_000_009i64, 6, 4),
+                (12_000_000_003, 11, -1),
+                (-1_000_000_000, -1, 11),
+            ] {
+                let left = if kind < 2 { 0 } else { time };
+                let body = format!(
+                    "---\nid: 18446744073709551615\ntube: \"{tube}\"\nstate: {state}\n\
+                     pri: 4294967295\nage: {age}\ndelay: 17\nttr: 18\ntime-left: {left}\n\
+                     file: 0\nreserves: 123\ntimeouts: 38\nreleases: 40\nburies: 45\nkicks: 99\n"
+                );
+                let header = format!("OK {}\r\n", body.len());
+                writeln!(
+                    cases,
+                    "//! run render({tube:?}, {kind}, {now}) => done reply {{{:?}, {:?}, [13, 10]}}",
+                    header.as_bytes(), body.as_bytes()
+                )
+                .unwrap();
+            }
+        }
+    }
+
+    for name in [
+        "",
+        "-bad",
+        "x ",
+        "a b",
+        "a\nb",
+        "a\"b",
+        "é",
+        &"y".repeat(201),
+    ] {
+        writeln!(cases, "//! run render({name:?}, 0, 0) => done invalid {{}}").unwrap();
+    }
+    beanstalkd::check_cases("tests/beanstalkd/job_stats.rails", cases.trim_end(), 44);
+}

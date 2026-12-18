@@ -710,3 +710,7 @@ done
 All four runs printed `100000 triples, four job states`. Two further
 runs with `-O1 -fsanitize=address,undefined` on the C driver gave
 the same output. The driver requires a C compiler with `__int128`.
+
+The writer checks a complete tube name before quoting it and prints
+the current state and counters. It reports file number zero because
+the server does not yet write a persistent log.

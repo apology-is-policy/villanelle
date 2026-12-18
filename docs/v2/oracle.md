@@ -14900,6 +14900,22 @@ checked 100,000 generated triples against 128-bit arithmetic at each
 width and optimization level. Reversing the remaining interval failed
 on case 2, which reported −353168237 instead of 353168237.
 
+### 16.314 Writing the job document, 18 December 2026
+
+[job_stats.write](../../v2/applications/beanstalkd/job_stats.rails)
+validates the entire name before quoting it. The fourteen fields follow
+the order in the original server's
+[format](https://github.com/beanstalkd/beanstalkd/blob/25085c5f/prot.c#L211-L226).
+The last LF is part of the body. The CR LF that follows it is separate.
+The file number is zero for a job outside the log.
+
+`the_job_document_quotes_the_name_and_counts_every_line` compares the
+three buffers to an independent rendering. The 44 cases include the
+largest ID and priority, four job states, distinct counters, a clock
+step, a 200-byte name, punctuation and invalid names. Both interpreters
+agreed. All 24 deliberate changes failed a case. The 245 clock cases
+still agreed after adding the writer.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
