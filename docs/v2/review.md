@@ -1636,6 +1636,13 @@ The command set, four-byte job limit and fixed clock remain those
 of the test client. A general server, reservations across connections,
 multiple tubes, persistence and the upstream comparison remain open.
 
+`the_clock_keeps_the_epoch_and_rejects_an_unrepresentable_time`
+checks the host conversion, including a real sample (oracle section
+16.287). With second zero, a missing check for a negative fraction
+went undetected. A second case supplies one second and minus one
+microsecond. `the_live_clock_observes_each_sample_and_the_fixed_clock_skips_the_host`
+checks the two sources. Recovery of a stored timestamp remains open.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

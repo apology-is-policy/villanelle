@@ -143,3 +143,12 @@ fn the_two_connection_tasks_share_jobs_across_pending_reads_and_writes() {
         13,
     );
 }
+
+#[test]
+fn the_live_clock_observes_each_sample_and_the_fixed_clock_skips_the_host() {
+    check_transport(
+        "tests/beanstalkd/clock.rails",
+        include_str!("beanstalkd/clock.rails"),
+        6,
+    );
+}

@@ -1,0 +1,18 @@
+import "../../applications/beanstalkd/clock.rails" as clock
+
+pub control sample() ■ pair {a: i64, b: i64} │ first_failed │ second_failed uses clock.read
+│ Δ clock.read(clock.source.live): at {a} │ failed → ■ first_failed
+│ Δ clock.read(clock.source.live): at {b} │ failed → ■ second_failed
+│ ■ pair {a, b}
+╵
+
+pub control fixed(time: i64) ■ at {value: i64} │ failed uses clock.read
+│ forward clock.read(clock.source.fixed {time})
+╵
+
+//! run sample() with [queue_now -> at {1923936472094123000}; queue_now -> at {1923936472094124000}] => done pair {1923936472094123000, 1923936472094124000} trace [queue_now() -> at {1923936472094123000}; queue_now() -> at {1923936472094124000}]
+//! run sample() with [queue_now -> at {7000}; queue_now -> at {5000}] => done pair {7000, 5000} trace [queue_now() -> at {7000}; queue_now() -> at {5000}]
+//! run sample() with [queue_now -> failed] => done first_failed {} trace [queue_now() -> failed]
+//! run sample() with [queue_now -> at {0}; queue_now -> failed] => done second_failed {} trace [queue_now() -> at {0}; queue_now() -> failed]
+//! run fixed(-7) => done at {-7} trace []
+//! run fixed(9223372036854775807) => done at {9223372036854775807} trace []

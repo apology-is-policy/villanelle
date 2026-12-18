@@ -14414,6 +14414,21 @@ deletes the job, receives the exact binary reply and deletion
 status, then sees EOF. Twenty further runs of the instrumented
 64-bit fixture did so as well.
 
+### 16.287 The queue clock, 18 December 2026
+
+From `v2`, run `cargo test --test beanstalkd_transport the_live_clock`
+and `cargo test --test beanstalkd_socket the_clock_keeps`. The two
+interpreters agreed on six scripts, including a clock adjustment
+backwards and a failure on the second reading. The frozen readings
+make no host calls. Four changes in Rails each failed a case.
+
+The linked fixture prints `fixed time, three pairs and eight refusals`
+at both widths and both optimization levels, and with the C host
+instrumented as in section 16.277. The last representable whole
+microsecond succeeds. The next fails without writing the output.
+Ten host changes each failed a case, including a conversion that
+accepts a negative fraction of a positive second.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

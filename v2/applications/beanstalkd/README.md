@@ -460,3 +460,13 @@ From `v2`, run `cargo test --test beanstalkd_socket the_producer`
 for the loopback exchange. The peer waits for the insertion reply
 and EOF before finishing the peek. The clock stays at zero and the
 job size limit is four bytes.
+
+## The clock
+
+`clock.read` samples the host for a live source. It returns the
+number of nanoseconds since the Unix epoch, in steps of one
+microsecond, as in [time.c](https://github.com/beanstalkd/beanstalkd/blob/25085c5f/time.c).
+A wall clock can go backwards. Upstream compares a saved deadline
+to the new wall time when it [recovers a delayed job](https://github.com/beanstalkd/beanstalkd/blob/25085c5f/prot.c#L2320-L2332).
+An invalid or unrepresentable sample gives `failed`. Tests can
+supply a fixed reading without consulting the host.

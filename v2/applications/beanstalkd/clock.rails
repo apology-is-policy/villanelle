@@ -1,0 +1,11 @@
+extern control queue_now() ■ at {time: i64} │ failed uses clock.read
+
+┄ Wall time in nanoseconds since the Unix epoch, as in the log of
+┄ the original server. A test can freeze time across many commands.
+pub copy variant source: live │ fixed {time: i64}
+
+pub control read(from: source) ■ at {time: i64} │ failed uses clock.read
+│ Δ from
+│ ├ live         → forward queue_now()
+│ └ fixed {time} → ■ at {time}
+╵

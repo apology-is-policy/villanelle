@@ -139,3 +139,13 @@ fn the_producer_can_finish_while_a_peer_is_idle_or_has_not_connected() {
         "three two-client exchanges over loopback\n",
     );
 }
+
+#[test]
+fn the_clock_keeps_the_epoch_and_rejects_an_unrepresentable_time() {
+    fixture(
+        "clock",
+        &[],
+        Some("tests/beanstalkd/clock.rails"),
+        "fixed time, three pairs and eight refusals\n",
+    );
+}
