@@ -89,3 +89,12 @@ fn recovery_skips_an_entire_line_or_body_and_leaves_the_next_command() {
         13,
     );
 }
+
+#[test]
+fn the_reader_lends_one_request_or_consumes_one_rejected_frame() {
+    check_transport(
+        "tests/beanstalkd/pipelined.rails",
+        include_str!("beanstalkd/pipelined.rails"),
+        43,
+    );
+}

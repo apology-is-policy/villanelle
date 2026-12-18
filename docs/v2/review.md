@@ -1567,6 +1567,15 @@ also checks the vector length and the start offset (oracle section
 checks recovery on a scripted connection, including a count past
 the 32-bit limit (oracle section 16.274).
 
+`the_reader_lends_one_request_or_consumes_one_rejected_frame`
+covers the 25 command outcomes of `frames.read` with scripted reads.
+It checks both the fields and the remaining bytes (oracle section
+16.275). A real socket and command execution are separate steps.
+One close failure in the draft used the script shorthand
+`done failed`. The comparison checks the full printed result,
+`done failed {}`. The case now spells out that empty payload,
+as in the earlier pause fixture. It still requires a failed close.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

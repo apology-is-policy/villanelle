@@ -343,3 +343,15 @@ the whole unread window and use `oversized` with its remaining count.
 The operation returns `bad_format` or `job_too_big` only after consuming
 that frame. It may read several times. Leave the suffix for the next
 request. Close on failure or cancellation during recovery.
+
+## Reading a command
+
+Call `frames.read` with the maximum job size in bytes, at most
+1,073,741,824. The window allows 224 more bytes for the command
+line and two for the job trailer. This is a limit on the next
+read plus unread bytes. The host can return a smaller chunk.
+
+On success use the borrowed fields, then call `input.consume` with
+`used`. A `rejected` result has already consumed exactly one frame,
+including any oversized body. Send its status before reading the
+next request. Other errors end the connection.

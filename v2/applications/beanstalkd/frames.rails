@@ -1,0 +1,128 @@
+import "input.rails" as input
+import "recovery.rails" as recovery
+import "reply.rails" as reply
+import "request.rails" as request
+import "transport.rails" as transport
+
+control reject(w: &~input.window, count: usize, reason: reply.status)
+    ■ rejected {status: reply.status} │ inconsistent
+│ Δ input.consume(~w, count)
+│ ├ advanced     → ■ rejected {reason}
+│ ├ invalid      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+╵
+
+┄ A request lends fields from the window. Consume used bytes after
+┄ the last use of those fields. A rejection has already advanced it.
+pub async control read(link: &queue_connection, w: &~input.window, limit: u32)
+    ■ put {
+          priority: u32,
+          delay: u32,
+          ttr: u32,
+          data: &[u8] ∈ w,
+          used: usize
+      } ⇐ 0 < used
+    ■ use_tube {tube: &string ∈ w, used: usize} ⇐ 0 < used
+    ■ watch {tube: &string ∈ w, used: usize} ⇐ 0 < used
+    ■ ignore {tube: &string ∈ w, used: usize} ⇐ 0 < used
+    ■ pause_tube {tube: &string ∈ w, delay: u32, used: usize} ⇐ 0 < used
+    ■ reserve {used: usize} ⇐ 0 < used
+    ■ reserve_with_timeout {timeout: u32, used: usize} ⇐ 0 < used
+    ■ reserve_job {id: u64, used: usize} ⇐ 0 < used
+    ■ delete {id: u64, used: usize} ⇐ 0 < used
+    ■ release {id: u64, priority: u32, delay: u32, used: usize} ⇐ 0 < used
+    ■ bury {id: u64, priority: u32, used: usize} ⇐ 0 < used
+    ■ touch {id: u64, used: usize} ⇐ 0 < used
+    ■ peek {id: u64, used: usize} ⇐ 0 < used
+    ■ peek_ready {used: usize} ⇐ 0 < used
+    ■ peek_delayed {used: usize} ⇐ 0 < used
+    ■ peek_buried {used: usize} ⇐ 0 < used
+    ■ kick {bound: u32, used: usize} ⇐ 0 < used
+    ■ kick_job {id: u64, used: usize} ⇐ 0 < used
+    ■ stats {used: usize} ⇐ 0 < used
+    ■ stats_job {id: u64, used: usize} ⇐ 0 < used
+    ■ stats_tube {tube: &string ∈ w, used: usize} ⇐ 0 < used
+    ■ list_tubes {used: usize} ⇐ 0 < used
+    ■ list_tube_used {used: usize} ⇐ 0 < used
+    ■ list_tubes_watched {used: usize} ⇐ 0 < used
+    ■ quit {used: usize} ⇐ 0 < used
+    ■ rejected {status: reply.status}
+    ■ invalid_limit
+    ■ disconnected
+    ■ failed
+    ■ cancelled
+    ■ invalid_count
+    ■ inconsistent
+    uses net.read
+│ ? limit > 1073741824 → ■ invalid_limit
+│ capacity := usize(limit) + 226
+│ ↻ frame
+│ ║ Δ input.unread(w): bytes_left {buf} │ inconsistent → ■ inconsistent
+│ ║ Δ request.read(buf, limit)
+│ ║ ├ put {priority, delay, ttr, data, used} → ■ put {priority, delay, ttr, data, used}
+│ ║ ├ use_tube {tube, used}                  → ■ use_tube {tube, used}
+│ ║ ├ watch {tube, used}                     → ■ watch {tube, used}
+│ ║ ├ ignore {tube, used}                    → ■ ignore {tube, used}
+│ ║ ├ pause_tube {tube, delay, used}         → ■ pause_tube {tube, delay, used}
+│ ║ ├ reserve {used}                         → ■ reserve {used}
+│ ║ ├ reserve_with_timeout {timeout, used}   → ■ reserve_with_timeout {timeout, used}
+│ ║ ├ reserve_job {id, used}                 → ■ reserve_job {id, used}
+│ ║ ├ delete {id, used}                      → ■ delete {id, used}
+│ ║ ├ release {id, priority, delay, used}    → ■ release {id, priority, delay, used}
+│ ║ ├ bury {id, priority, used}              → ■ bury {id, priority, used}
+│ ║ ├ touch {id, used}                       → ■ touch {id, used}
+│ ║ ├ peek {id, used}                        → ■ peek {id, used}
+│ ║ ├ peek_ready {used}                      → ■ peek_ready {used}
+│ ║ ├ peek_delayed {used}                    → ■ peek_delayed {used}
+│ ║ ├ peek_buried {used}                     → ■ peek_buried {used}
+│ ║ ├ kick {bound, used}                     → ■ kick {bound, used}
+│ ║ ├ kick_job {id, used}                    → ■ kick_job {id, used}
+│ ║ ├ stats {used}                           → ■ stats {used}
+│ ║ ├ stats_job {id, used}                   → ■ stats_job {id, used}
+│ ║ ├ stats_tube {tube, used}                → ■ stats_tube {tube, used}
+│ ║ ├ list_tubes {used}                      → ■ list_tubes {used}
+│ ║ ├ list_tube_used {used}                  → ■ list_tube_used {used}
+│ ║ ├ list_tubes_watched {used}              → ■ list_tubes_watched {used}
+│ ║ ├ quit {used}                            → ■ quit {used}
+│ ║ ├ invalid_limit                          → ■ invalid_limit
+│ ║ ├ bad_format {n}                         → forward reject(~w, n, reply.status.bad_format)
+│ ║ ├ unknown_command {n}                    → forward reject(~w, n, reply.status.unknown_command)
+│ ║ ├ expected_crlf {n}                      → forward reject(~w, n, reply.status.expected_crlf)
+│ ║ ├ job_too_big {n}                        → forward reject(~w, n, reply.status.job_too_big)
+│ ║ ├ discard_line {cut} →
+│ ║ │ ┆ Δ input.consume(~w, cut)
+│ ║ │ ┆ ├ advanced
+│ ║ │ ┆ ├ invalid      → ■ inconsistent
+│ ║ │ ┆ └ inconsistent → ■ inconsistent
+│ ║ │ ┆ forward await drain(link, ~w, capacity, recovery.mode.line)
+│ ║ ├ discard_body {left} →
+│ ║ │ ┆ n := len(buf)
+│ ║ │ ┆ Δ input.consume(~w, n): advanced │ invalid → ■ inconsistent │ inconsistent → ■ inconsistent
+│ ║ │ ┆ forward await drain(link, ~w, capacity, recovery.mode.oversized {left})
+│ ║ └ incomplete
+│ ║ Δ await transport.receive(link, ~w, capacity)
+│ ║ ├ read          → ↑ frame
+│ ║ ├ full          → ■ inconsistent
+│ ║ ├ disconnected  → ■ disconnected
+│ ║ ├ failed        → ■ failed
+│ ║ ├ cancelled     → ■ cancelled
+│ ║ ├ invalid_count → ■ invalid_count
+│ ║ └ inconsistent  → ■ inconsistent
+╵
+
+async control drain(
+    link: &queue_connection, w: &~input.window, capacity: usize, mode: recovery.mode
+)
+    ■ rejected {status: reply.status}
+    ■ disconnected │ failed │ cancelled │ invalid_count │ inconsistent
+    uses net.read
+│ Δ await recovery.drain(link, ~w, capacity, mode)
+│ ├ bad_format    → ■ rejected {reply.status.bad_format}
+│ ├ job_too_big   → ■ rejected {reply.status.job_too_big}
+│ ├ full          → ■ inconsistent
+│ ├ disconnected  → ■ disconnected
+│ ├ failed        → ■ failed
+│ ├ cancelled     → ■ cancelled
+│ ├ invalid_count → ■ invalid_count
+│ └ inconsistent  → ■ inconsistent
+╵

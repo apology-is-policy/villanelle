@@ -14196,6 +14196,21 @@ long line left the right final byte in one case but changed the read
 budget in the trace. Forgetting the latest remaining count on refill
 changes how much the receiver skips.
 
+### 16.275 Borrowing the next command across refills, 17 December 2026
+
+From `v2`, run `cargo test --test beanstalkd_transport the_reader_lends`.
+The two interpreters agreed on 43 scripts. Each of the 25 commands
+arrives in parts. The caller saves all fields before advancing the
+input, then returns the unread bytes. A job includes zero, 255 and
+CR LF. A tube name spans a read. Four kinds of refusal leave the
+following bytes unread. Disconnect, failure, cancellation and an
+empty successful read stop both normal input and recovery.
+
+Forty-five deliberate changes each failed a case. For example,
+swapping priority and delay changed the returned put. Consuming
+only one byte when the line was too long changed the next read's
+budget even when the final bytes were the same.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

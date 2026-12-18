@@ -1,0 +1,161 @@
+import "../../applications/beanstalkd/frames.rails" as frames
+import "../../applications/beanstalkd/input.rails" as input
+import "../../applications/beanstalkd/reply.rails" as reply
+import "../../applications/beanstalkd/transport.rails" as transport
+
+pub variant seen:
+    put {priority: u32, delay: u32, ttr: u32, data: [u8]}
+    │ use_tube {tube: string}
+    │ watch {tube: string}
+    │ ignore {tube: string}
+    │ pause_tube {tube: string, delay: u32}
+    │ reserve
+    │ reserve_with_timeout {timeout: u32}
+    │ reserve_job {id: u64}
+    │ delete {id: u64}
+    │ release {id: u64, priority: u32, delay: u32}
+    │ bury {id: u64, priority: u32}
+    │ touch {id: u64}
+    │ peek {id: u64}
+    │ peek_ready
+    │ peek_delayed
+    │ peek_buried
+    │ kick {bound: u32}
+    │ kick_job {id: u64}
+    │ stats
+    │ stats_job {id: u64}
+    │ stats_tube {tube: string}
+    │ list_tubes
+    │ list_tube_used
+    │ list_tubes_watched
+    │ quit
+    │ rejected {text: string}
+    │ invalid_limit
+    │ disconnected
+    │ failed
+    │ cancelled
+    │ invalid_count
+    │ inconsistent
+
+┄ Capture every field while it is still borrowed. Only then can we
+┄ advance the window and examine the start of the next request.
+control save(w: &~input.window, item: seen, used: usize) ■ got {value: seen} │ broken
+│ Δ input.consume(~w, used)
+│ ├ advanced     → ■ got {item}
+│ ├ invalid      → ■ broken
+│ └ inconsistent → ■ broken
+╵
+
+async control one(link: &queue_connection, w: &~input.window, limit: u32)
+    ■ got {value: seen} │ broken
+    uses net.read
+│ Δ await frames.read(link, ~w, limit)
+│ ├ put {priority, delay, ttr, data, used} →
+│ │ ┆ forward save(~w, seen.put {priority, delay, ttr, clone(data)}, used)
+│ ├ use_tube {tube, used}               → forward save(~w, seen.use_tube {clone(tube)}, used)
+│ ├ watch {tube, used}                  → forward save(~w, seen.watch {clone(tube)}, used)
+│ ├ ignore {tube, used}                 → forward save(~w, seen.ignore {clone(tube)}, used)
+│ ├ pause_tube {tube, delay, used} →
+│ │ ┆ forward save(~w, seen.pause_tube {clone(tube), delay}, used)
+│ ├ reserve {used}                      → forward save(~w, seen.reserve, used)
+│ ├ reserve_with_timeout {timeout, used} →
+│ │ ┆ forward save(~w, seen.reserve_with_timeout {timeout}, used)
+│ ├ reserve_job {id, used}              → forward save(~w, seen.reserve_job {id}, used)
+│ ├ delete {id, used}                   → forward save(~w, seen.delete {id}, used)
+│ ├ release {id, priority, delay, used} → forward save(~w, seen.release {id, priority, delay}, used)
+│ ├ bury {id, priority, used}           → forward save(~w, seen.bury {id, priority}, used)
+│ ├ touch {id, used}                    → forward save(~w, seen.touch {id}, used)
+│ ├ peek {id, used}                     → forward save(~w, seen.peek {id}, used)
+│ ├ peek_ready {used}                   → forward save(~w, seen.peek_ready, used)
+│ ├ peek_delayed {used}                 → forward save(~w, seen.peek_delayed, used)
+│ ├ peek_buried {used}                  → forward save(~w, seen.peek_buried, used)
+│ ├ kick {bound, used}                  → forward save(~w, seen.kick {bound}, used)
+│ ├ kick_job {id, used}                 → forward save(~w, seen.kick_job {id}, used)
+│ ├ stats {used}                        → forward save(~w, seen.stats, used)
+│ ├ stats_job {id, used}                → forward save(~w, seen.stats_job {id}, used)
+│ ├ stats_tube {tube, used}             → forward save(~w, seen.stats_tube {clone(tube)}, used)
+│ ├ list_tubes {used}                   → forward save(~w, seen.list_tubes, used)
+│ ├ list_tube_used {used}               → forward save(~w, seen.list_tube_used, used)
+│ ├ list_tubes_watched {used}           → forward save(~w, seen.list_tubes_watched, used)
+│ ├ quit {used}                         → forward save(~w, seen.quit, used)
+│ ├ rejected {reason} →
+│ │ ┆ Δ reply.line(reason): ready {message}
+│ │ ┆ ■ got {seen.rejected {message}}
+│ ├ invalid_limit                       → ■ got {seen.invalid_limit}
+│ ├ disconnected                        → ■ got {seen.disconnected}
+│ ├ failed                              → ■ got {seen.failed}
+│ ├ cancelled                           → ■ got {seen.cancelled}
+│ ├ invalid_count                       → ■ got {seen.invalid_count}
+│ └ inconsistent                        → ■ got {seen.inconsistent}
+╵
+
+pub async control observe(link: queue_connection, data: [u8], limit: u32)
+    ■ closed {value: seen, rest: [u8]} │ failed │ broken
+    uses net.read
+│ ~w := input.window {data, 0}
+│ Δ await one(link, ~w, limit)
+│ ├ broken →
+│ │ ┆ Δ transport.close(▾link): closed │ failed → ■ failed
+│ │ ┆ ■ broken
+│ └ got {item}
+│ Δ transport.close(▾link): closed │ failed → ■ failed
+│ Δ input.unread(w): bytes_left {tail} │ inconsistent → ■ broken
+│ ■ closed {item, clone(tail)}
+╵
+
+pub async control long(link: queue_connection, limit: u32)
+    ■ closed {value: seen, rest: [u8]} │ failed │ broken
+    uses net.read
+│ ~data: [u8] := []
+│ ↻ fill(k: usize := 0)
+│ ║ ⊢ k ≤ 223
+│ ║ ? k = 223 →
+│ ║ ┆ data.push(13)
+│ ║ ┆ forward await observe(▾link, data, limit)
+│ ║ data.push(97)
+│ ║ ↑ fill(k + 1)
+╵
+
+//! run observe(queue_connection#1, [112, 117, 116, 32, 57, 32, 50, 32, 55, 32, 52, 13, 10, 0], 4) with [queue_read -> received {[255, 13, 10, 13, 10, 81, 13, 10]}; queue_close -> closed] => done closed {seen.put {9, 2, 7, [0, 255, 13, 10]}, [81, 13, 10]} trace [queue_read(queue_connection#1, 216) -> received {[255, 13, 10, 13, 10, 81, 13, 10]}; queue_close(queue_connection#1) -> closed]
+//! run observe(queue_connection#1, [117, 115, 101, 32], 4) with [queue_read -> received {[97, 98, 99, 13, 10, 81, 13, 10]}; queue_close -> closed] => done closed {seen.use_tube {"abc"}, [81, 13, 10]} trace [queue_read(queue_connection#1, 226) -> received {[97, 98, 99, 13, 10, 81, 13, 10]}; queue_close(queue_connection#1) -> closed]
+//! run observe(queue_connection#1, [119, 97, 116, 99, 104], 4) with [queue_read -> received {[32, 113, 45, 50, 13, 10, 81, 13, 10]}; queue_close -> closed] => done closed {seen.watch {"q-2"}, [81, 13, 10]} trace [queue_read(queue_connection#1, 225) -> received {[32, 113, 45, 50, 13, 10, 81, 13, 10]}; queue_close(queue_connection#1) -> closed]
+//! run observe(queue_connection#1, [105, 103, 110, 111, 114, 101], 4) with [queue_read -> received {[32, 113, 95, 51, 13, 10, 81, 13, 10]}; queue_close -> closed] => done closed {seen.ignore {"q_3"}, [81, 13, 10]} trace [queue_read(queue_connection#1, 224) -> received {[32, 113, 95, 51, 13, 10, 81, 13, 10]}; queue_close(queue_connection#1) -> closed]
+//! run observe(queue_connection#1, [112, 97, 117, 115, 101, 45, 116, 117], 4) with [queue_read -> received {[98, 101, 32, 113, 52, 32, 56, 13, 10, 81, 13, 10]}; queue_close -> closed] => done closed {seen.pause_tube {"q4", 8}, [81, 13, 10]} trace [queue_read(queue_connection#1, 222) -> received {[98, 101, 32, 113, 52, 32, 56, 13, 10, 81, 13, 10]}; queue_close(queue_connection#1) -> closed]
+//! run observe(queue_connection#1, [114, 101, 115, 101], 4) with [queue_read -> received {[114, 118, 101, 13, 10, 81, 13, 10]}; queue_close -> closed] => done closed {seen.reserve {}, [81, 13, 10]} trace [queue_read(queue_connection#1, 226) -> received {[114, 118, 101, 13, 10, 81, 13, 10]}; queue_close(queue_connection#1) -> closed]
+//! run observe(queue_connection#1, [114, 101, 115, 101, 114, 118, 101, 45, 119, 105, 116, 104, 45, 116, 105, 109], 4) with [queue_read -> received {[101, 111, 117, 116, 32, 50, 49, 52, 55, 52, 56, 51, 54, 52, 55, 13, 10, 81, 13, 10]}; queue_close -> closed] => done closed {seen.reserve_with_timeout {2147483647}, [81, 13, 10]} trace [queue_read(queue_connection#1, 214) -> received {[101, 111, 117, 116, 32, 50, 49, 52, 55, 52, 56, 51, 54, 52, 55, 13, 10, 81, 13, 10]}; queue_close(queue_connection#1) -> closed]
+//! run observe(queue_connection#1, [114, 101, 115, 101, 114, 118, 101, 45, 106, 111, 98, 32, 49, 56, 52, 52, 54], 4) with [queue_read -> received {[55, 52, 52, 48, 55, 51, 55, 48, 57, 53, 53, 49, 54, 49, 53, 13, 10, 81, 13, 10]}; queue_close -> closed] => done closed {seen.reserve_job {18446744073709551615}, [81, 13, 10]} trace [queue_read(queue_connection#1, 213) -> received {[55, 52, 52, 48, 55, 51, 55, 48, 57, 53, 53, 49, 54, 49, 53, 13, 10, 81, 13, 10]}; queue_close(queue_connection#1) -> closed]
+//! run observe(queue_connection#1, [100, 101, 108, 101, 116], 4) with [queue_read -> received {[101, 32, 51, 13, 10, 81, 13, 10]}; queue_close -> closed] => done closed {seen.delete {3}, [81, 13, 10]} trace [queue_read(queue_connection#1, 225) -> received {[101, 32, 51, 13, 10, 81, 13, 10]}; queue_close(queue_connection#1) -> closed]
+//! run observe(queue_connection#1, [114, 101, 108, 101, 97, 115, 101, 32], 4) with [queue_read -> received {[52, 50, 32, 49, 55, 32, 54, 13, 10, 81, 13, 10]}; queue_close -> closed] => done closed {seen.release {42, 17, 6}, [81, 13, 10]} trace [queue_read(queue_connection#1, 222) -> received {[52, 50, 32, 49, 55, 32, 54, 13, 10, 81, 13, 10]}; queue_close(queue_connection#1) -> closed]
+//! run observe(queue_connection#1, [98, 117, 114, 121, 32], 4) with [queue_read -> received {[49, 57, 32, 56, 13, 10, 81, 13, 10]}; queue_close -> closed] => done closed {seen.bury {19, 8}, [81, 13, 10]} trace [queue_read(queue_connection#1, 225) -> received {[49, 57, 32, 56, 13, 10, 81, 13, 10]}; queue_close(queue_connection#1) -> closed]
+//! run observe(queue_connection#1, [116, 111, 117, 99, 104], 4) with [queue_read -> received {[32, 49, 56, 13, 10, 81, 13, 10]}; queue_close -> closed] => done closed {seen.touch {18}, [81, 13, 10]} trace [queue_read(queue_connection#1, 225) -> received {[32, 49, 56, 13, 10, 81, 13, 10]}; queue_close(queue_connection#1) -> closed]
+//! run observe(queue_connection#1, [112, 101, 101, 107, 32], 4) with [queue_read -> received {[55, 55, 55, 13, 10, 81, 13, 10]}; queue_close -> closed] => done closed {seen.peek {777}, [81, 13, 10]} trace [queue_read(queue_connection#1, 225) -> received {[55, 55, 55, 13, 10, 81, 13, 10]}; queue_close(queue_connection#1) -> closed]
+//! run observe(queue_connection#1, [112, 101, 101, 107, 45, 114], 4) with [queue_read -> received {[101, 97, 100, 121, 13, 10, 81, 13, 10]}; queue_close -> closed] => done closed {seen.peek_ready {}, [81, 13, 10]} trace [queue_read(queue_connection#1, 224) -> received {[101, 97, 100, 121, 13, 10, 81, 13, 10]}; queue_close(queue_connection#1) -> closed]
+//! run observe(queue_connection#1, [112, 101, 101, 107, 45, 100, 101], 4) with [queue_read -> received {[108, 97, 121, 101, 100, 13, 10, 81, 13, 10]}; queue_close -> closed] => done closed {seen.peek_delayed {}, [81, 13, 10]} trace [queue_read(queue_connection#1, 223) -> received {[108, 97, 121, 101, 100, 13, 10, 81, 13, 10]}; queue_close(queue_connection#1) -> closed]
+//! run observe(queue_connection#1, [112, 101, 101, 107, 45, 98], 4) with [queue_read -> received {[117, 114, 105, 101, 100, 13, 10, 81, 13, 10]}; queue_close -> closed] => done closed {seen.peek_buried {}, [81, 13, 10]} trace [queue_read(queue_connection#1, 224) -> received {[117, 114, 105, 101, 100, 13, 10, 81, 13, 10]}; queue_close(queue_connection#1) -> closed]
+//! run observe(queue_connection#1, [107, 105, 99, 107, 32, 52, 50, 57], 4) with [queue_read -> received {[52, 57, 54, 55, 50, 57, 53, 13, 10, 81, 13, 10]}; queue_close -> closed] => done closed {seen.kick {4294967295}, [81, 13, 10]} trace [queue_read(queue_connection#1, 222) -> received {[52, 57, 54, 55, 50, 57, 53, 13, 10, 81, 13, 10]}; queue_close(queue_connection#1) -> closed]
+//! run observe(queue_connection#1, [107, 105, 99, 107, 45, 106], 4) with [queue_read -> received {[111, 98, 32, 49, 55, 13, 10, 81, 13, 10]}; queue_close -> closed] => done closed {seen.kick_job {17}, [81, 13, 10]} trace [queue_read(queue_connection#1, 224) -> received {[111, 98, 32, 49, 55, 13, 10, 81, 13, 10]}; queue_close(queue_connection#1) -> closed]
+//! run observe(queue_connection#1, [115, 116, 97], 4) with [queue_read -> received {[116, 115, 13, 10, 81, 13, 10]}; queue_close -> closed] => done closed {seen.stats {}, [81, 13, 10]} trace [queue_read(queue_connection#1, 227) -> received {[116, 115, 13, 10, 81, 13, 10]}; queue_close(queue_connection#1) -> closed]
+//! run observe(queue_connection#1, [115, 116, 97, 116, 115, 45, 106], 4) with [queue_read -> received {[111, 98, 32, 57, 57, 13, 10, 81, 13, 10]}; queue_close -> closed] => done closed {seen.stats_job {99}, [81, 13, 10]} trace [queue_read(queue_connection#1, 223) -> received {[111, 98, 32, 57, 57, 13, 10, 81, 13, 10]}; queue_close(queue_connection#1) -> closed]
+//! run observe(queue_connection#1, [115, 116, 97, 116, 115, 45, 116], 4) with [queue_read -> received {[117, 98, 101, 32, 90, 13, 10, 81, 13, 10]}; queue_close -> closed] => done closed {seen.stats_tube {"Z"}, [81, 13, 10]} trace [queue_read(queue_connection#1, 223) -> received {[117, 98, 101, 32, 90, 13, 10, 81, 13, 10]}; queue_close(queue_connection#1) -> closed]
+//! run observe(queue_connection#1, [108, 105, 115, 116, 45, 116], 4) with [queue_read -> received {[117, 98, 101, 115, 13, 10, 81, 13, 10]}; queue_close -> closed] => done closed {seen.list_tubes {}, [81, 13, 10]} trace [queue_read(queue_connection#1, 224) -> received {[117, 98, 101, 115, 13, 10, 81, 13, 10]}; queue_close(queue_connection#1) -> closed]
+//! run observe(queue_connection#1, [108, 105, 115, 116, 45, 116, 117, 98], 4) with [queue_read -> received {[101, 45, 117, 115, 101, 100, 13, 10, 81, 13, 10]}; queue_close -> closed] => done closed {seen.list_tube_used {}, [81, 13, 10]} trace [queue_read(queue_connection#1, 222) -> received {[101, 45, 117, 115, 101, 100, 13, 10, 81, 13, 10]}; queue_close(queue_connection#1) -> closed]
+//! run observe(queue_connection#1, [108, 105, 115, 116, 45, 116, 117, 98, 101, 115], 4) with [queue_read -> received {[45, 119, 97, 116, 99, 104, 101, 100, 13, 10, 81, 13, 10]}; queue_close -> closed] => done closed {seen.list_tubes_watched {}, [81, 13, 10]} trace [queue_read(queue_connection#1, 220) -> received {[45, 119, 97, 116, 99, 104, 101, 100, 13, 10, 81, 13, 10]}; queue_close(queue_connection#1) -> closed]
+//! run observe(queue_connection#1, [113, 117, 105], 4) with [queue_read -> received {[116, 13, 10, 81, 13, 10]}; queue_close -> closed] => done closed {seen.quit {}, [81, 13, 10]} trace [queue_read(queue_connection#1, 227) -> received {[116, 13, 10, 81, 13, 10]}; queue_close(queue_connection#1) -> closed]
+//! run observe(queue_connection#1, [122, 122, 13, 10, 81, 13, 10], 4) with [queue_close -> closed] => done closed {seen.rejected {"UNKNOWN_COMMAND\r\n"}, [81, 13, 10]} trace [queue_close(queue_connection#1) -> closed]
+//! run observe(queue_connection#1, [107, 105, 99, 107, 32, 45, 49, 13, 10, 81, 13, 10], 4) with [queue_close -> closed] => done closed {seen.rejected {"BAD_FORMAT\r\n"}, [81, 13, 10]} trace [queue_close(queue_connection#1) -> closed]
+//! run observe(queue_connection#1, [112, 117, 116, 32, 49, 32, 50, 32, 51, 32, 50, 13, 10, 120, 121, 90, 90, 81, 13, 10], 4) with [queue_close -> closed] => done closed {seen.rejected {"EXPECTED_CRLF\r\n"}, [81, 13, 10]} trace [queue_close(queue_connection#1) -> closed]
+//! run observe(queue_connection#1, [112, 117, 116, 32, 49, 32, 50, 32, 51, 32, 53, 13, 10, 97, 98, 13, 10, 113, 120, 121, 81, 13, 10], 4) with [queue_close -> closed] => done closed {seen.rejected {"JOB_TOO_BIG\r\n"}, [81, 13, 10]} trace [queue_close(queue_connection#1) -> closed]
+//! run observe(queue_connection#1, [112, 117, 116, 32, 49, 32, 50, 32, 51, 32, 53, 13, 10, 97], 4) with [queue_read -> received {[98, 13, 10]}; queue_read -> received {[100, 90, 90, 81, 13, 10]}; queue_close -> closed] => done closed {seen.rejected {"JOB_TOO_BIG\r\n"}, [81, 13, 10]} trace [queue_read(queue_connection#1, 230) -> received {[98, 13, 10]}; queue_read(queue_connection#1, 230) -> received {[100, 90, 90, 81, 13, 10]}; queue_close(queue_connection#1) -> closed]
+//! run long(queue_connection#1, 4) with [queue_read -> received {[10, 81, 13, 10]}; queue_close -> closed] => done closed {seen.rejected {"BAD_FORMAT\r\n"}, [81, 13, 10]} trace [queue_read(queue_connection#1, 229) -> received {[10, 81, 13, 10]}; queue_close(queue_connection#1) -> closed]
+//! run observe(queue_connection#1, [], 0) with [queue_read -> received {[112, 117, 116, 32, 49, 32]}; queue_read -> received {[50, 32, 51, 32, 48, 13, 10, 13]}; queue_read -> received {[10, 81, 13, 10]}; queue_close -> closed] => done closed {seen.put {1, 2, 3, []}, [81, 13, 10]} trace [queue_read(queue_connection#1, 226) -> received {[112, 117, 116, 32, 49, 32]}; queue_read(queue_connection#1, 220) -> received {[50, 32, 51, 32, 48, 13, 10, 13]}; queue_read(queue_connection#1, 212) -> received {[10, 81, 13, 10]}; queue_close(queue_connection#1) -> closed]
+//! run observe(queue_connection#1, [], 1073741824) with [queue_read -> received {[113, 117, 105, 116, 13, 10]}; queue_close -> closed] => done closed {seen.quit {}, []} trace [queue_read(queue_connection#1, 1073742050) -> received {[113, 117, 105, 116, 13, 10]}; queue_close(queue_connection#1) -> closed]
+//! run observe(queue_connection#1, [113, 117, 105, 116, 13, 10], 1073741825) with [queue_close -> closed] => done closed {seen.invalid_limit {}, [113, 117, 105, 116, 13, 10]} trace [queue_close(queue_connection#1) -> closed]
+//! run observe(queue_connection#1, [112], 4) with [queue_read -> disconnected; queue_close -> closed] => done closed {seen.disconnected {}, [112]} trace [queue_read(queue_connection#1, 229) -> disconnected; queue_close(queue_connection#1) -> closed]
+//! run observe(queue_connection#1, [112, 117, 116, 32, 49, 32, 50, 32, 51, 32, 53, 13, 10, 97], 4) with [queue_read -> disconnected; queue_close -> closed] => done closed {seen.disconnected {}, []} trace [queue_read(queue_connection#1, 230) -> disconnected; queue_close(queue_connection#1) -> closed]
+//! run observe(queue_connection#1, [112], 4) with [queue_read -> failed; queue_close -> closed] => done closed {seen.failed {}, [112]} trace [queue_read(queue_connection#1, 229) -> failed; queue_close(queue_connection#1) -> closed]
+//! run observe(queue_connection#1, [112, 117, 116, 32, 49, 32, 50, 32, 51, 32, 53, 13, 10, 97], 4) with [queue_read -> failed; queue_close -> closed] => done closed {seen.failed {}, []} trace [queue_read(queue_connection#1, 230) -> failed; queue_close(queue_connection#1) -> closed]
+//! run observe(queue_connection#1, [112], 4) with [queue_read -> cancelled; queue_close -> closed] => done closed {seen.cancelled {}, [112]} trace [queue_read(queue_connection#1, 229) -> cancelled; queue_close(queue_connection#1) -> closed]
+//! run observe(queue_connection#1, [112, 117, 116, 32, 49, 32, 50, 32, 51, 32, 53, 13, 10, 97], 4) with [queue_read -> cancelled; queue_close -> closed] => done closed {seen.cancelled {}, []} trace [queue_read(queue_connection#1, 230) -> cancelled; queue_close(queue_connection#1) -> closed]
+//! run observe(queue_connection#1, [112], 4) with [queue_read -> received {[]}; queue_close -> closed] => done closed {seen.invalid_count {}, [112]} trace [queue_read(queue_connection#1, 229) -> received {[]}; queue_close(queue_connection#1) -> closed]
+//! run observe(queue_connection#1, [112, 117, 116, 32, 49, 32, 50, 32, 51, 32, 53, 13, 10, 97], 4) with [queue_read -> received {[]}; queue_close -> closed] => done closed {seen.invalid_count {}, []} trace [queue_read(queue_connection#1, 230) -> received {[]}; queue_close(queue_connection#1) -> closed]
+//! run observe(queue_connection#1, [113, 117, 105, 116, 13, 10], 4) with [queue_close -> failed] => done failed {} trace [queue_close(queue_connection#1) -> failed]
