@@ -14393,6 +14393,27 @@ the C host instrumented as in section 16.277. Sixteen changes each
 failed a case, including deleting the wrong ID and consuming one
 byte after an already consumed rejection.
 
+### 16.286 Two TCP clients sharing the tube, 18 December 2026
+
+From `v2`, run `cargo test --test beanstalkd_transport the_two_connection`
+and `cargo test --test beanstalkd_socket the_producer`.
+The interpreters agreed on thirteen scripts. The harness must replay
+the waiting choices. Omitting them changed three ends at each
+width, including which peer closed first. A scheduled write of the
+first job's bytes can finish after the other peer has deleted that
+job and inserted its replacement. Sixteen changes each failed a
+case, including giving each worker its own cell.
+
+The linked fixture prints `three two-client exchanges over loopback`
+at both widths and both optimization levels and with the C host
+instrumented as in section 16.277. In the first two, the consumer
+sends only p. Either peer can be the producer. In the third,
+the consumer does not connect until the producer has received
+`INSERTED 1` and EOF. In all three, the consumer finishes its peek,
+deletes the job, receives the exact binary reply and deletion
+status, then sees EOF. Twenty further runs of the instrumented
+64-bit fixture did so as well.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

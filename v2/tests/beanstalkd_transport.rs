@@ -134,3 +134,12 @@ fn the_shared_queue_retains_a_reply_while_another_task_reuses_the_slot() {
         12,
     );
 }
+
+#[test]
+fn the_two_connection_tasks_share_jobs_across_pending_reads_and_writes() {
+    check_transport(
+        "tests/beanstalkd/peers.rails",
+        include_str!("beanstalkd/peers.rails"),
+        13,
+    );
+}

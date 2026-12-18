@@ -1629,6 +1629,13 @@ and 16.281 include three exchanges with deletion (oracle section
 16.285). The caller still supplies a fixed clock reading for the
 connection. Only unreserved jobs can be deleted through this control.
 
+`the_producer_can_finish_while_a_peer_is_idle_or_has_not_connected`
+checks independent service on two TCP connections sharing a tube
+(oracle section 16.286). The fixture admits at most two connections.
+The command set, four-byte job limit and fixed clock remain those
+of the test client. A general server, reservations across connections,
+multiple tubes, persistence and the upstream comparison remain open.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

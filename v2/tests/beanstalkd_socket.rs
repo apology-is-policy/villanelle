@@ -24,7 +24,10 @@ fn fixture(name: &str, sources: &[&str], link: Option<&str>, expected: &str) {
         for opt in ["-O0", "-O2"] {
             let mut compiler = Command::new("clang");
             if link.is_some() {
-                compiler.arg("-Wno-override-module").arg(&module);
+                compiler
+                    .arg("-pthread")
+                    .arg("-Wno-override-module")
+                    .arg(&module);
             }
             let build = compiler
                 .args(["-std=gnu11", "-Wall", "-Wextra", "-Werror", opt, "-I"])
@@ -117,5 +120,22 @@ fn the_listener_keeps_a_ready_peer_when_a_wait_is_withdrawn() {
         &["connection", "read", "write", "wait", "listener"],
         Some("tests/beanstalkd/incoming.rails"),
         "three peers, withdrawal, cancellation, retry and refusal\n",
+    );
+}
+
+#[test]
+fn the_producer_can_finish_while_a_peer_is_idle_or_has_not_connected() {
+    fixture(
+        "peers",
+        &[
+            "connection",
+            "read",
+            "write",
+            "wait",
+            "listener",
+            "incoming",
+        ],
+        Some("tests/beanstalkd/peers.rails"),
+        "three two-client exchanges over loopback\n",
     );
 }

@@ -445,3 +445,18 @@ supplies a job limit and one clock reading for the exchange. This
 control handles put, peeks, delete, protocol errors and quit. On
 another valid command it returns `unsupported`. The caller closes
 the connection on every outcome.
+
+## Two TCP clients
+
+The [two-client fixture](../../tests/beanstalkd/peers.rails)
+starts a member as soon as the first connection arrives. The
+producer can submit a job while a consumer has sent only the
+first byte of its command. The consumer can also connect after
+the producer has gone. Both borrow the same cell. The fixture
+drains the members after two admissions. If admission fails
+it cancels the set first.
+
+From `v2`, run `cargo test --test beanstalkd_socket the_producer`
+for the loopback exchange. The peer waits for the insertion reply
+and EOF before finishing the peek. The clock stays at zero and the
+job size limit is four bytes.
