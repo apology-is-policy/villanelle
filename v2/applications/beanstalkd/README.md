@@ -6,8 +6,9 @@ The in-memory job directory can serve several tubes. The loopback
 [server](#starting-the-server) currently uses one tube. It handles
 put, peeks, delete, both kicks, protocol errors and quit across
 several TCP connections. A recognized but unsupported request
-closes its connection. Waiting workers, persistence and the
-upstream tests remain ahead.
+closes its connection. [Twenty-two upstream tests](#running-upstream-tests)
+have run against both servers. Waiting workers and persistence
+remain ahead.
 
 ## Reading one request
 
@@ -585,3 +586,31 @@ Send SIGINT or SIGTERM to stop accepting, cancel pending
 operations and close the connections. A second signal forces
 an immediate exit. Jobs are held only in memory. Run
 `cargo test --test beanstalkd_server` to exercise the process.
+
+## Running upstream tests
+
+With a local clone of [beanstalkd](https://github.com/beanstalkd/beanstalkd)
+containing revision `25085c5f` and the executable above, run from
+`v2` with `clone` set to the clone's directory
+
+```sh
+applications/beanstalkd/tests/upstream.sh "$clone" /tmp/queue
+```
+
+The runner uses Git, tar and GNU Make. It exports the pinned tree
+and builds in a temporary directory. `CC` chooses the compiler and
+`TEST_CC` can select a different compiler for `testserv.c`. For
+the measured run on macOS, the command was
+
+```sh
+MACOSX_DEPLOYMENT_TARGET=15.0 CC=clang TEST_CC=gcc-15 \
+    applications/beanstalkd/tests/upstream.sh "$clone" /tmp/queue
+```
+
+Both runs printed 22 dots and `PASS`. The selection covers unknown
+commands, recovery after a long header, job size, priority and
+delay, peeking, deleting a ready job, kicking a delayed job by
+ID and malformed requests. The script names the individual cases.
+Only the startup macro chooses a different server. The original
+tests still check every expected line. Do not use this count for
+the whole upstream suite.

@@ -14643,6 +14643,38 @@ and undefined behavior checks. Fourteen deliberate changes failed
 cases, including passing a different size limit to Rails and
 ignoring the failure to announce the address.
 
+### 16.301 The first upstream queue tests, 18 December 2026
+
+From `v2`, build the [queue executable](../../v2/applications/beanstalkd/README.md#starting-the-server)
+and run `applications/beanstalkd/tests/upstream.sh "$clone" /tmp/queue`
+with a local clone of beanstalkd. The build used Clang for the
+server and GCC 15 for the original test translation unit (see
+the command in the application notes). The runner exports the
+pinned revision to a temporary directory, adds one alternative to
+the server startup macro and supplies a list of test functions
+to the original test runner. Each function starts a fresh server.
+The port inherits the test's job size limit and announces its
+ephemeral port. The same test body sends the commands and checks
+the reply lines in both runs.
+
+```text
+upstream 25085c5f090031fd7110613a77fd6f816681d801 (22 cases)
+......................
+
+PASS
+Villanelle V2 (22 cases)
+......................
+
+PASS
+```
+
+Changing the one `INSERTED ` literal to `INVERTED ` in the
+port's emitted IR gave eleven failures and zero errors in the
+second run. Substituting an executable that exits with failure
+gave zero failures and 22 errors. The first run still passed
+in each experiment. These cases do not compare performance,
+durable state or the whole protocol.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

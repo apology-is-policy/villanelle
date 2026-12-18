@@ -1492,7 +1492,8 @@ the empty payload. The cases now spell `done overflow {}` as in
 the existing deadline fixture. Both still require overflow and the
 harness still checks every character.
 Choosing among tubes, tracking a client's reservations, waiting
-clients, the log and the serving loop remain open. No server comparison has run.
+clients and the log remain open. For the serving loop and the first
+upstream tests see sections 16.295 to 16.301 of the oracle.
 
 The [burial order study](../../experiments/collections_review/buried_queue/README.md)
 compares two forms of links with a ring in isolation. Its
@@ -1692,7 +1693,7 @@ autonomous expiry of reservations remain open.
 runs the one-tube service loop with TCP peers (oracle section 16.296).
 The test host supplies the listener and counts descriptor closes.
 It admits at most four clients in a run. This is still a fixture.
-There is no standalone server or upstream comparison yet.
+The standalone server and upstream tests follow below.
 
 `the_queue_server_reports_its_bound_port_and_always_closes_the_listener`
 tests the Rails entry against a scripted host (oracle section
@@ -1701,23 +1702,34 @@ tests the Rails entry against a scripted host (oracle section
 The socket host can cancel an operation that is ready to complete
 (oracle 16.298). The first test build used a 64-bit write count
 at both widths and failed with incompatible pointer types at 32.
-Using the header's slice length type fixes the fixture. Shutdown
-during a blocking poll is still to test.
+Using the header's slice length type fixes the fixture. The next test covers shutdown
+during a poll.
 
 The socket host now polls the signal pipe with the pending
 operations (oracle 16.299). The first attempt to repeat the
 fixture ran the final deliberate break, which sets the hour
 timeout to zero. It failed the delay check again. After rebuilding
 the restored source, all fifty repetitions succeeded. The fixture
-checks readiness without a blocking system call. An executable
-still has to exercise the blocked server.
+checks readiness without a blocking system call. The process test below also
+exercises the idle server.
 
 The port can now run as a separate process (oracle 16.300).
 The process test covers idle shutdown and a client with an
 unfinished request. The first auxiliary build passed C include
 flags to a separate IR compilation and Clang rejected the unused
-arguments. The repeat used those flags only for C. No comparison
-with the upstream server has run here.
+arguments. The repeat used those flags only for C.
+
+On 18 December 2026 both servers passed the 22 selected functions
+of upstream `testserv.c` (oracle 16.301). The first build failed
+on Clang's constant folding of a variable length array in the
+original tests. GCC's default deployment target failed at assembly.
+With an explicit target, building every unit with GCC failed on
+a string truncation warning in the original `tube.c`. The measured
+run uses GCC for the test translation unit and Clang elsewhere,
+with upstream's warnings as errors throughout. A changed insertion
+reply failed eleven cases. Only malformed requests exercise
+`touch`, `bury` and `release` here. A full reference run, including
+the job log, is still open.
 
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
@@ -4004,8 +4016,8 @@ The 25 command alternatives have tests for valid and malformed fields
 (oracle section 16.245). Whole-verb matching can differ from upstream
 prefix tests on malformed input. Binary job bodies are framed by size
 (oracle section 16.246). The reader joins these stages for
-one request in a pipeline (section 16.247). The port has no queue,
-log or server yet. No upstream server test has run.
+one request in a pipeline (section 16.247). The port at that checkpoint had no queue,
+log or server. For the first upstream run see section 16.301.
 
 **Generated cell sharing and the coverage counts** (17 December 2026).
 In the first 900 programs the extra tasks change what the generator
