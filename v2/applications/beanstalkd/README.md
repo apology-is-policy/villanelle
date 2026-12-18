@@ -736,7 +736,7 @@ interval around the put and the report to bound it.
 by a reservation owner. A producer can spend an ID without adding
 to the first counter. A failed delete leaves the second unchanged.
 
-Call [tube_stats.count](tube_stats.rails) after completing a queue
+Call [tube_stats.job_counts](tube_stats.rails) after completing a queue
 operation. It reads the live total and queue sizes without walking
 job bodies. A job temporarily detached during a transfer would look
 like a reservation at that point.
@@ -749,3 +749,8 @@ been closed or the close has failed. Do not retry the close.
 The service registers clients before starting their workers.
 If admission fails, it cancels and drains other workers.
 The accepted count includes the socket that could not join.
+
+After a tick, `session.tube_report` takes the same time and returns
+the name, job counts, users, watchers, waiting clients, pause count
+and whole seconds for the duration and time left. The result can
+outlive the opening of the shared queue.

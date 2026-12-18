@@ -1849,6 +1849,10 @@ worker (18 December, oracle 16.320). The test
 observes both counts after cancellation, refusal and ordinary close.
 The connection still needs a way to ask for its tube's statistics.
 
+The tube snapshot uses the time of the queue tick (18 December,
+oracle 16.321). The waiting counts supplied by the test are fixture
+data. The connection does not yet wait for a reservation.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

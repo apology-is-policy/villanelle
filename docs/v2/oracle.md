@@ -15025,6 +15025,25 @@ printed `five service runs, nine connections closed once` for both
 widths at levels 0 and 2, and with address and undefined behavior
 checks on the C code at level 1.
 
+### 16.321 Sampling the pause and the clients of one tube, 18 December 2026
+
+After the tick, read the queue sizes, the client counts and the
+pause from one opening of the cell. Copy the name and return the
+metadata by value. For a live pause divide the duration by one
+billion. Compute the time left from the deadline and the sample
+used for the tick. Both values are zero for an active tube.
+A zero-second request pauses for one nanosecond (section 16.259).
+After a backward clock step the reported time left can exceed
+the original duration.
+
+The [tube test](../../v2/tests/beanstalkd/tube_stats.rails) now
+has 46 cases, 23 of them for this snapshot. They include a job
+becoming ready mid-pause, repeated pauses, the last nanosecond,
+a clock at either signed limit, a changed name after the read,
+waiting counts at and above the number watching and damaged state.
+Both interpreters agreed on all 46. Fifteen changes failed cases,
+including capping the time left at the original duration.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

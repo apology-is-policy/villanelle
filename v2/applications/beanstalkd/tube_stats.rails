@@ -1,3 +1,4 @@
+import "job_stats.rails" as time
 import "schedule.rails" as schedule
 import "store.rails" as store
 
@@ -14,7 +15,7 @@ pub copy struct counts {
 ┄ Read only between commands. Every live job outside the three
 ┄ queues belongs to a reservation. An unfinished put is in none
 ┄ of the counts, even when it has a slot and a ticket.
-pub control count(pool: &store.pool, t: &schedule.tube)
+pub control job_counts(pool: &store.pool, t: &schedule.tube)
     ■ counted {value: counts} │ inconsistent
 │ ? t.total_deletes > t.total_jobs → ■ inconsistent
 │ live := t.total_jobs - t.total_deletes
@@ -32,4 +33,32 @@ pub control count(pool: &store.pool, t: &schedule.tube)
 │ ? buried > 0 ∧ head ≥ len(pool.directory.rows) → ■ inconsistent
 │ reserved := outside - u64(buried)
 │ ■ counted {counts {t.urgent, ready, reserved, delayed, buried, t.total_jobs, t.total_deletes}}
+╵
+
+pub copy struct record {
+    jobs: counts,
+    users: u32,
+    watchers: u32,
+    waiting: u32,
+    pauses: u64,
+    pause: i64,
+    left: i64
+}
+
+┄ Use the same clock reading as the queue tick. A clock moving
+┄ backward can leave more seconds than the original pause.
+pub control read(pool: &store.pool, t: &schedule.tube, now: i64)
+    ■ found {value: record} │ inconsistent
+│ Δ job_counts(pool, t): counted {jobs} │ inconsistent → ■ inconsistent
+│ ? t.waiting > t.watchers → ■ inconsistent
+│ ~pause: i64 := 0
+│ ~left: i64 := 0
+│ Δ t.service
+│ ├ active
+│ └ paused {duration, until} →
+│   ┆ ? duration ≤ 0 ∨ until ≤ now → ■ inconsistent
+│   ┆ pause ← duration ÷ 1000000000
+│   ┆ Δ time.seconds(now, until): elapsed {remaining}
+│   ┆ left ← remaining
+│ ■ found {record {jobs, t.users, t.watchers, t.waiting, t.pauses, pause, left}}
 ╵

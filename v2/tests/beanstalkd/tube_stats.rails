@@ -1,6 +1,7 @@
 import "../../applications/beanstalkd/jobs.rails" as jobs
 import "../../applications/beanstalkd/reserve.rails" as reserve
 import "../../applications/beanstalkd/schedule.rails" as schedule
+import "../../applications/beanstalkd/session.rails" as session
 import "../../applications/beanstalkd/store.rails" as store
 import "../../applications/beanstalkd/tube_stats.rails" as stats
 
@@ -76,7 +77,7 @@ pub control sample(mode: u8, damage: u8)
 │ ? damage = 11 →
 │ ┆ t.total_jobs ← u64.max
 │ ┆ t.total_deletes ← u64.max - 5
-│ Δ stats.count(s, t): counted {r} │ inconsistent → ■ inconsistent
+│ Δ stats.job_counts(s, t): counted {r} │ inconsistent → ■ inconsistent
 │ ■ read {r.urgent, r.ready, r.reserved, r.delayed, r.buried, r.total, r.deletes}
 ╵
 
@@ -94,7 +95,7 @@ pub control solo(mode: u8)
 │ ┆ Δ hold(~s, ~t, 1): held {key} │ failed → ■ failed
 │ ┆ ? mode = 4 →
 │ ┆ ┆ Δ reserve.bury(~s, ~t, key, 1, 0): buried │ missing → ■ failed │ inconsistent → ■ failed
-│ Δ stats.count(s, t): counted {r} │ inconsistent → ■ failed
+│ Δ stats.job_counts(s, t): counted {r} │ inconsistent → ■ failed
 │ ■ read {r.urgent, r.ready, r.reserved, r.delayed, r.buried}
 ╵
 
@@ -121,3 +122,74 @@ pub control solo(mode: u8)
 //! run solo(2) => done read {0, 0, 0, 1, 0}
 //! run solo(3) => done read {0, 0, 1, 0, 0}
 //! run solo(4) => done read {0, 0, 0, 0, 1}
+
+control seed(common: &cell<session.queue>, mode: u8, until: i64) ■ set
+│ q: &~session.queue := ~open(common)
+│ q.name ← "green"
+│ q.tube.users ← 3
+│ q.tube.watchers ← 4
+│ q.tube.waiting ← 2
+│ ? mode = 1 → q.tube.waiting ← 5
+│ ? mode = 2 → q.tube.total_deletes ← 7
+│ ? mode = 3 → q.tube.service ← schedule.suspension.paused {0, i64.max}
+│ ? mode = 4 → q.tube.service ← schedule.suspension.paused {1, until}
+│ ? mode = 5 → q.tube.waiting ← 4
+│ ? mode = 6 → q.name ← "red"
+│ ■ set
+╵
+
+pub control report(delay: u32, now: i64, mode: u8)
+    ■ snapshot {
+          name: string,
+          ready: usize,
+          delayed: usize,
+          users: u32,
+          watchers: u32,
+          waiting: u32,
+          pauses: u64,
+          pause: i64,
+          left: i64
+      }
+    ■ inconsistent │ failed
+│ Δ session.create(): made {common}
+│ data: [u8] := []
+│ Δ session.put(common, 3, 3, 5, 0, data)
+│ ├ inserted
+│ ├ overflow     → ■ failed
+│ ├ no_ids       → ■ failed
+│ └ inconsistent → ■ failed
+│ Δ session.pause(common, 0, 7): paused │ overflow → ■ failed
+│ Δ session.pause(common, 11, delay): paused │ overflow → ■ failed
+│ Δ session.tick(common, now): idle │ waiting │ inconsistent → ■ failed
+│ Δ seed(common, mode, now): set
+│ Δ session.tube_report(common, now): found {name, r} │ inconsistent → ■ inconsistent
+│ Δ seed(common, 6, 0): set
+│ Δ session.pause(common, 0, 42): paused │ overflow → ■ failed
+│ ■ snapshot {
+│     name, r.jobs.ready, r.jobs.delayed, r.users, r.watchers, r.waiting,
+│     r.pauses, r.pause, r.left}
+╵
+
+//! run report(0, 10, 0) => done snapshot {"green", 0, 1, 3, 4, 2, 2, 0, 0}
+//! run report(0, 11, 0) => done snapshot {"green", 0, 1, 3, 4, 2, 2, 0, 0}
+//! run report(0, 12, 0) => done snapshot {"green", 0, 1, 3, 4, 2, 2, 0, 0}
+//! run report(0, 13, 0) => done snapshot {"green", 0, 1, 3, 4, 2, 2, 0, 0}
+//! run report(5, -9223372036854775808, 0) => done snapshot {"green", 0, 1, 3, 4, 2, 2, 5, 9223372041}
+//! run report(5, -1000000000, 0) => done snapshot {"green", 0, 1, 3, 4, 2, 2, 5, 6}
+//! run report(5, 11, 0) => done snapshot {"green", 0, 1, 3, 4, 2, 2, 5, 5}
+//! run report(5, 12, 0) => done snapshot {"green", 0, 1, 3, 4, 2, 2, 5, 4}
+//! run report(5, 1000000011, 0) => done snapshot {"green", 0, 1, 3, 4, 2, 2, 5, 4}
+//! run report(5, 2999999999, 0) => done snapshot {"green", 0, 1, 3, 4, 2, 2, 5, 2}
+//! run report(5, 3000000000, 0) => done snapshot {"green", 1, 0, 3, 4, 2, 2, 5, 2}
+//! run report(5, 5000000010, 0) => done snapshot {"green", 1, 0, 3, 4, 2, 2, 5, 0}
+//! run report(5, 5000000011, 0) => done snapshot {"green", 1, 0, 3, 4, 2, 2, 0, 0}
+//! run report(5, 5000000012, 0) => done snapshot {"green", 1, 0, 3, 4, 2, 2, 0, 0}
+//! run report(5, 9223372036854775807, 0) => done snapshot {"green", 1, 0, 3, 4, 2, 2, 0, 0}
+//! run report(4294967295, -9223372036854775808, 0) => done snapshot {"green", 0, 1, 3, 4, 2, 2, 4294967295, 13518339331}
+//! run report(4294967295, 11, 0) => done snapshot {"green", 0, 1, 3, 4, 2, 2, 4294967295, 4294967295}
+//! run report(4294967295, 4294967295000000011, 0) => done snapshot {"green", 1, 0, 3, 4, 2, 2, 0, 0}
+//! run report(5, 11, 1) => done inconsistent {}
+//! run report(5, 11, 2) => done inconsistent {}
+//! run report(5, 11, 3) => done inconsistent {}
+//! run report(5, 11, 4) => done inconsistent {}
+//! run report(5, 11, 5) => done snapshot {"green", 0, 1, 3, 4, 4, 2, 5, 5}

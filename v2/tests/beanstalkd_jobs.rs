@@ -298,6 +298,6 @@ fn the_jobs_in_one_tube_partition_into_queues_and_reservations() {
     check_client(
         "tube_stats",
         include_str!("beanstalkd/tube_stats.rails"),
-        23,
+        46,
     );
 }

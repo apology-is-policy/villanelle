@@ -3,6 +3,7 @@ import "jobs.rails" as jobs
 import "peek.rails" as peek
 import "schedule.rails" as schedule
 import "store.rails" as store
+import "tube_stats.rails" as stats
 
 ┄ A single tube shared by the connection tasks. Each opening ends
 ┄ before the task can wait for its peer or for another task.
@@ -156,4 +157,12 @@ pub control tick(common: &cell<queue>, now: i64) ■ idle │ waiting {until: i6
 │ ║ │ ┆ ├ resumed         → ■ waiting {due}
 │ ║ │ ┆ └ waiting {pause} → ■ waiting {? due < pause → due │ pause}
 │ ║ └ inconsistent → ■ inconsistent
+╵
+
+pub control tube_report(common: &cell<queue>, now: i64)
+    ■ found {name: string, value: stats.record} │ inconsistent
+│ q: &~queue := ~open(common)
+│ Δ stats.read(q.pool, q.tube, now)
+│ ├ found {r}    → ■ found {clone(q.name), r}
+│ └ inconsistent → ■ inconsistent
 ╵
