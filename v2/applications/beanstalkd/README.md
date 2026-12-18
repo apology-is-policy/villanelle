@@ -492,3 +492,10 @@ then expires a pause. The order follows
 [prottick](https://github.com/beanstalkd/beanstalkd/blob/25085c5f/prot.c#L2140-L2181).
 The next wake time is the earlier of the next delayed job and the
 end of the pause. With neither pending the outcome is `idle`.
+
+## A deadline on accept
+
+`alarm.accept_before` waits for a new connection and a timer
+together. A retry preserves the deadline. The caller gets the
+accepted connection, an observation at or after the deadline,
+a failure or a cancellation. A timer that reports early fails.

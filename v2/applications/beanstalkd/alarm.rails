@@ -1,0 +1,22 @@
+import "incoming.rails" as incoming
+
+extern async control queue_until(deadline: i64)
+    ■ elapsed {now: i64} │ failed │ cancelled
+    uses clock.sleep
+
+┄ A transient accept error must not extend an absolute deadline.
+pub async control accept_before(socket: &queue_listener, deadline: i64)
+    ■ accepted {link: queue_connection}
+    ■ elapsed {now: i64} ⇐ now ≥ deadline
+    ■ failed
+    ■ cancelled
+    uses net.accept, clock.sleep
+│ ↻ admit
+│ ║ Δ await first
+│ ║ ├ queue_accept(socket):  accepted {link} → ■ accepted {▾link} │ retry → ↑ admit
+│ ║                          │ failed → ■ failed
+│ ║ ├ queue_until(deadline): elapsed {now} │ failed → ■ failed
+│ ║ └ cancelled → ■ cancelled
+│ ║ ? now < deadline → ■ failed
+│ ║ ■ elapsed {now}
+╵

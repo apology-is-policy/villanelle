@@ -1,0 +1,33 @@
+import "../../applications/beanstalkd/alarm.rails" as alarm
+import "../../applications/beanstalkd/transport.rails" as transport
+
+pub async control wait(socket: &queue_listener, deadline: i64)
+    ■ closed │ close_failed │ elapsed {now: i64} │ failed │ cancelled
+    uses net.accept, clock.sleep
+│ Δ await alarm.accept_before(socket, deadline)
+│ ├ accepted {link}
+│ ├ elapsed {now} → ■ elapsed {now}
+│ ├ failed        → ■ failed
+│ └ cancelled     → ■ cancelled
+│ Δ transport.close(▾link): closed → ■ closed │ failed → ■ close_failed
+╵
+
+//! run wait(queue_listener#1, 200) with [queue_until -> elapsed {200}] => done elapsed {200} trace [queue_until(200) -> elapsed {200}]
+//! run wait(queue_listener#1, 200) with [queue_until -> elapsed {203}] => done elapsed {203} trace [queue_until(200) -> elapsed {203}]
+//! run wait(queue_listener#1, 0) with [queue_until -> elapsed {0}] => done elapsed {0} trace [queue_until(0) -> elapsed {0}]
+//! run wait(queue_listener#1, -5) with [queue_until -> elapsed {0}] => done elapsed {0} trace [queue_until(-5) -> elapsed {0}]
+//! run wait(queue_listener#1, 9223372036854775807) with [queue_until -> elapsed {9223372036854775807}] => done elapsed {9223372036854775807} trace [queue_until(9223372036854775807) -> elapsed {9223372036854775807}]
+//! run wait(queue_listener#1, 200) with [queue_until -> elapsed {199}] => done failed {} trace [queue_until(200) -> elapsed {199}]
+//! run wait(queue_listener#1, 80) with [queue_accept -> retry; queue_accept -> retry; queue_until -> elapsed {225}] => done elapsed {225} trace [queue_accept(queue_listener#1) -> retry; queue_accept(queue_listener#1) -> retry; queue_until(80) -> elapsed {225}]
+//! run wait(queue_listener#1, 80) with [queue_accept -> retry; queue_until -> elapsed {79}] => done failed {} trace [queue_accept(queue_listener#1) -> retry; queue_until(80) -> elapsed {79}]
+//! run wait(queue_listener#1, 40) with [queue_accept -> failed] => done failed {} trace [queue_accept(queue_listener#1) -> failed]
+//! run wait(queue_listener#1, 40) with [queue_accept -> cancelled] => done cancelled {} trace [queue_accept(queue_listener#1) -> cancelled]
+//! run wait(queue_listener#1, 40) with [queue_until -> failed] => done failed {} trace [queue_until(40) -> failed]
+//! run wait(queue_listener#1, 40) with [queue_until -> cancelled] => done cancelled {} trace [queue_until(40) -> cancelled]
+//! run wait(queue_listener#1, 341) with [queue_accept -> accepted {queue_connection#2}; queue_close -> closed] => done closed {} trace [queue_accept(queue_listener#1) -> accepted {queue_connection#2}; queue_close(queue_connection#2) -> closed]
+//! run wait(queue_listener#1, 341) with [queue_accept -> accepted {queue_connection#2}; queue_close -> failed] => done close_failed {} trace [queue_accept(queue_listener#1) -> accepted {queue_connection#2}; queue_close(queue_connection#2) -> failed]
+//! run wait(queue_listener#1, 341) with [queue_accept -> retry; queue_accept -> accepted {queue_connection#2}; queue_close -> closed] => done closed {} trace [queue_accept(queue_listener#1) -> retry; queue_accept(queue_listener#1) -> accepted {queue_connection#2}; queue_close(queue_connection#2) -> closed]
+//! run wait(queue_listener#1, 341) with [queue_accept -> retry; queue_accept -> accepted {queue_connection#2}; queue_close -> failed] => done close_failed {} trace [queue_accept(queue_listener#1) -> retry; queue_accept(queue_listener#1) -> accepted {queue_connection#2}; queue_close(queue_connection#2) -> failed]
+//! run wait(queue_listener#1, 501) with [] cancel_at 1 => done cancelled {} trace []
+//! run wait(queue_listener#1, 350) with [] cancel_at 2 => done cancelled {} trace []
+//! run wait(queue_listener#1, 401) with [queue_accept -> retry] cancel_at 3 => done cancelled {} trace [queue_accept(queue_listener#1) -> retry]

@@ -14489,6 +14489,22 @@ live clock. The three two-client exchanges still use a fixed clock.
 Both fixtures ran at both widths and levels and with the C host
 instrumented as in section 16.277.
 
+### 16.292 Waiting for a connection or a deadline, 18 December 2026
+
+From `v2`, run `cargo test --test beanstalkd_transport an_accept_retry`.
+A listener awaits two host operations in one `await first`. A retry
+offers the original deadline again. Only the chosen operation
+appears in the trace. An elapsed result before the deadline is
+an error. The control promises the lower bound on success. A
+cancellation from either host operation selects the cancellation
+arm of the form. Cancelling the task can withdraw both without an
+event.
+
+The two interpreters agreed on nineteen scripts. Ten changes each
+failed a case, including accepting an early wake, forgetting the
+deadline after a retry and returning the deadline instead of a
+later observation.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

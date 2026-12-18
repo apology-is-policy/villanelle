@@ -1660,6 +1660,11 @@ that depend on time. The socket test adds two exchanges with real
 samples. The exact deadline cases use a scripted clock. A tube
 cannot yet wake an idle service on its own.
 
+`an_accept_retry_keeps_the_deadline_and_a_timer_cannot_report_early`
+checks a listener and a timer with scripted replies (oracle section
+16.292). This is a test of the Rails control. The timer still needs
+the native host.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

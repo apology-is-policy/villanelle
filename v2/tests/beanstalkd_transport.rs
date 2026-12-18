@@ -161,3 +161,12 @@ fn the_shared_queue_kicks_a_single_id_or_a_bounded_batch_from_one_source() {
         15,
     );
 }
+
+#[test]
+fn an_accept_retry_keeps_the_deadline_and_a_timer_cannot_report_early() {
+    check_transport(
+        "tests/beanstalkd/alarm.rails",
+        include_str!("beanstalkd/alarm.rails"),
+        19,
+    );
+}
