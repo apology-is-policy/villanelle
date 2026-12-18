@@ -1,5 +1,6 @@
 import "activity.rails" as activity
 import "clock.rails" as clock
+import "drain.rails" as drain
 import "frames.rails" as frames
 import "input.rails" as input
 import "job_stats.rails" as stats
@@ -132,7 +133,8 @@ control server_report(common: &cell<session.queue>, from: clock.source, limit: u
 │ ├ found {r}
 │ └ inconsistent → ■ stop {finish.broken}
 │ Δ process.read(): found {host} │ failed → forward word(reply.status.internal_error, used)
-│ Δ summary.write(r, host, now, false)
+│ Δ drain.read(): current {flag}
+│ Δ summary.write(r, host, now, flag)
 │ ├ made {send} → ■ answer {send, used}
 │ └ invalid     → forward word(reply.status.internal_error, used)
 ╵

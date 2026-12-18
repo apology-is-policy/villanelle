@@ -15576,6 +15576,23 @@ between interpreters. Six changes failed checks, including a
 constant mode, quoted words and moving the line past the host
 fields.
 
+### 16.351 Read drain mode for stats, 18 December 2026
+
+[A stats request](../../v2/applications/beanstalkd/client.rails)
+now reads the drain flag after the process sample succeeds. The
+read belongs to the report even when several writes are needed.
+A clock failure, a damaged queue or a failed process observation
+does not reach this read.
+
+In `beanstalkd_transport`,
+`a_server_report_counts_its_own_request_and_checks_process_data`
+gave 18 comparisons at both widths. The three extra cases check
+the shorter reply after a single request, a delayed put with short
+writes and a retry. Five changes failed cases, including reversing
+the flag and reading it before a failed process sample. The five
+native service runs still closed nine connections once at both
+widths at O0, O2 and sanitized O1.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
