@@ -1543,6 +1543,20 @@ the sender adds the last delimiter (oracle section 16.270).
 checks progress across all three parts of a reply (oracle section
 16.271). It supplies byte counts directly.
 
+`the_sender_retries_only_the_unsent_bytes_and_closes_once` in
+`v2/tests/beanstalkd_transport.rs` checks the trace against scripted
+write counts and cancellation. The first turn-two script expected
+a write before close. The run closed before the first write.
+The corrected grid checks turns one through six (oracle section
+16.272). These are host replies in a test. No socket is involved.
+
+The first draft of the comparison at both widths replayed the
+answers without the schedule. All six cancellation cases then
+asked for a write after the last scheduled write. The comparison
+now supplies turns, waiting choices and the cancellation turn to
+the oracle. It checks the ends and traces across widths as well
+as against native execution. The original expectations stand.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

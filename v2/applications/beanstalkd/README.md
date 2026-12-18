@@ -309,3 +309,15 @@ written. A zero or excessive count gives `invalid` without changing
 the positions. Offer the reply again until `finished`. This follows
 the [upstream send loop](https://github.com/beanstalkd/beanstalkd/blob/25085c5f/prot.c#L2034-L2084),
 where a write can cross the boundary between the header and body.
+
+## Sending a reply
+
+`transport.send` consumes a pending reply and borrows the connection.
+The asynchronous host operation `queue_write` takes three byte views in
+wire order. A successful write returns the positive number of bytes
+consumed across those views. The host must finish using them by the
+time it completes or withdraws the operation. On a short write the
+sender lends the remaining views again. On a bad count, cancellation,
+disconnect or failure it stops. The owner calls `transport.close`.
+The [send scripts](../../tests/beanstalkd/send.rails) give the host
+answers and check the arguments and final close.

@@ -1,0 +1,50 @@
+import "../../applications/beanstalkd/transport.rails" as transport
+import "../../applications/beanstalkd/output.rails" as output
+import "../../applications/beanstalkd/reply.rails" as reply
+
+pub async control post(link: queue_connection, body: bool)
+    ■ closed {code: u8} │ close_failed {code: u8}
+    uses net.write
+│ ? body →
+│ ┆ Δ output.with_body(reply.payload.ok, [0, 255]): made {message}
+│ ┆ forward await finish(▾link, message)
+│ Δ output.word(reply.status.paused): made {message}
+│ forward await finish(▾link, message)
+╵
+
+async control finish(link: queue_connection, message: output.pending)
+    ■ closed {code: u8} │ close_failed {code: u8}
+    uses net.write
+│ code: u8 := Δ await transport.send(link, message)
+│ ├ sent          → 0
+│ ├ disconnected  → 1
+│ ├ failed        → 2
+│ ├ cancelled     → 3
+│ ├ invalid_count → 4
+│ └ inconsistent  → 5
+│ Δ transport.close(▾link)
+│ ├ closed → ■ closed {code}
+│ └ failed → ■ close_failed {code}
+╵
+
+pub async control damaged(link: queue_connection)
+    ■ closed {code: u8} │ close_failed {code: u8}
+    uses net.write
+│ forward await finish(▾link, output.pending {"x", [], 0, 0, 0})
+╵
+
+//! run post(queue_connection#1, false) with [queue_write -> wrote {8}; queue_close -> closed] => done closed {0} trace [queue_write(queue_connection#1, [80, 65, 85, 83, 69, 68, 13, 10], [], []) -> wrote {8}; queue_close(queue_connection#1) -> closed]
+//! run post(queue_connection#1, true) with [queue_write -> wrote {10}; queue_close -> closed] => done closed {0} trace [queue_write(queue_connection#1, [79, 75, 32, 50, 13, 10], [0, 255], [13, 10]) -> wrote {10}; queue_close(queue_connection#1) -> closed]
+//! run post(queue_connection#1, true) with [queue_write -> wrote {5}; queue_write -> wrote {2}; queue_write -> wrote {2}; queue_write -> wrote {1}; queue_close -> closed] => done closed {0} trace [queue_write(queue_connection#1, [79, 75, 32, 50, 13, 10], [0, 255], [13, 10]) -> wrote {5}; queue_write(queue_connection#1, [10], [0, 255], [13, 10]) -> wrote {2}; queue_write(queue_connection#1, [], [255], [13, 10]) -> wrote {2}; queue_write(queue_connection#1, [], [], [10]) -> wrote {1}; queue_close(queue_connection#1) -> closed]
+//! run post(queue_connection#1, true) with [queue_write -> wrote {6}; queue_write -> disconnected; queue_close -> closed] => done closed {1} trace [queue_write(queue_connection#1, [79, 75, 32, 50, 13, 10], [0, 255], [13, 10]) -> wrote {6}; queue_write(queue_connection#1, [], [0, 255], [13, 10]) -> disconnected; queue_close(queue_connection#1) -> closed]
+//! run post(queue_connection#1, true) with [queue_write -> failed; queue_close -> failed] => done close_failed {2} trace [queue_write(queue_connection#1, [79, 75, 32, 50, 13, 10], [0, 255], [13, 10]) -> failed; queue_close(queue_connection#1) -> failed]
+//! run post(queue_connection#1, true) with [queue_write -> cancelled; queue_close -> closed] => done closed {3} trace [queue_write(queue_connection#1, [79, 75, 32, 50, 13, 10], [0, 255], [13, 10]) -> cancelled; queue_close(queue_connection#1) -> closed]
+//! run post(queue_connection#1, false) with [queue_write -> wrote {0}; queue_close -> closed] => done closed {4} trace [queue_write(queue_connection#1, [80, 65, 85, 83, 69, 68, 13, 10], [], []) -> wrote {0}; queue_close(queue_connection#1) -> closed]
+//! run post(queue_connection#1, true) with [queue_write -> wrote {11}; queue_close -> closed] => done closed {4} trace [queue_write(queue_connection#1, [79, 75, 32, 50, 13, 10], [0, 255], [13, 10]) -> wrote {11}; queue_close(queue_connection#1) -> closed]
+//! run post(queue_connection#1, false) with [queue_close -> closed] cancel_at 1 => done closed {3} trace [queue_close(queue_connection#1) -> closed]
+//! run post(queue_connection#1, true) with [queue_close -> closed] cancel_at 2 => done closed {3} trace [queue_close(queue_connection#1) -> closed]
+//! run post(queue_connection#1, true) with [queue_close -> closed] cancel_at 3 => done closed {3} trace [queue_close(queue_connection#1) -> closed]
+//! run post(queue_connection#1, true) with [queue_write -> wrote {4}; queue_close -> closed] cancel_at 4 => done closed {3} trace [queue_write(queue_connection#1, [79, 75, 32, 50, 13, 10], [0, 255], [13, 10]) -> wrote {4}; queue_close(queue_connection#1) -> closed]
+//! run post(queue_connection#1, true) with [queue_write -> wrote {4}; queue_close -> closed] cancel_at 5 => done closed {3} trace [queue_write(queue_connection#1, [79, 75, 32, 50, 13, 10], [0, 255], [13, 10]) -> wrote {4}; queue_close(queue_connection#1) -> closed]
+//! run post(queue_connection#1, true) with [queue_write -> wrote {4}; queue_write -> wrote {3}; queue_close -> closed] cancel_at 6 => done closed {3} trace [queue_write(queue_connection#1, [79, 75, 32, 50, 13, 10], [0, 255], [13, 10]) -> wrote {4}; queue_write(queue_connection#1, [13, 10], [0, 255], [13, 10]) -> wrote {3}; queue_close(queue_connection#1) -> closed]
+//! run damaged(queue_connection#1) with [queue_close -> closed] => done closed {5} trace [queue_close(queue_connection#1) -> closed]

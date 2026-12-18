@@ -1,0 +1,73 @@
+//! Exercise the asynchronous queue transport against the host replies in
+//! each script. Every case fixes the complete trace as well as the end.
+use villanelle_v2::{check, codegen, differential, host, script, surface};
+
+fn check_transport(path: &str, source: &str, count: usize) {
+    let report = script::check_surface_file(path, source);
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    assert_eq!((report.runs, report.compared), (count, count));
+    let cases: Vec<_> = source
+        .lines()
+        .filter(|s| s.starts_with("//! run "))
+        .collect();
+    assert_eq!(cases.len(), count);
+    assert!(cases.iter().all(|s| s.contains(" trace [")));
+    let module = surface::elaborate_file(path).unwrap();
+    let (program, runs) = script::native_surface_runs(&module, source).unwrap();
+    check::check(&program).unwrap().revalidate().unwrap();
+    assert_eq!(runs.len(), count);
+    let mut reference = Vec::new();
+    for bits in [32, 64] {
+        let mut expected = Vec::new();
+        for (case, run) in cases.iter().zip(&runs) {
+            let mut replies = host::Scheduled::new(host::Script {
+                answers: run.answers.clone().into(),
+            });
+            replies.turns = run.turns.clone().into();
+            replies.waiting = run.waiting.clone().into();
+            replies.cancel_at_turn = run.cancel_at_turn;
+            let result = differential::compare(
+                &program,
+                &run.entry,
+                run.arguments.clone(),
+                &mut replies,
+                &run.config(bits),
+            );
+            assert_eq!(result.verdict, differential::Verdict::Same, "{case}");
+            assert!(replies.inner.answers.is_empty(), "{case}");
+            let (end, _) = case
+                .split_once(" => ")
+                .unwrap()
+                .1
+                .split_once(" trace [")
+                .unwrap();
+            assert_eq!(result.oracle.end.to_string(), end, "{bits} bits, {case}");
+            expected.push((result.oracle.end.to_string(), result.oracle.trace));
+        }
+        for level in [0, 2] {
+            let native = codegen::run_native_batch(&program, &runs, bits, level).unwrap();
+            assert_eq!(native.len(), count);
+            for (i, ((end, trace), (want, events))) in native.iter().zip(&expected).enumerate() {
+                assert_eq!(
+                    (&end.to_string(), trace),
+                    (want, events),
+                    "case {i}, {bits} bits, -O{level}"
+                );
+            }
+        }
+        if bits == 32 {
+            reference = expected;
+        } else {
+            assert_eq!(expected, reference, "different ends or traces by width");
+        }
+    }
+}
+
+#[test]
+fn the_sender_retries_only_the_unsent_bytes_and_closes_once() {
+    check_transport(
+        "tests/beanstalkd/send.rails",
+        include_str!("beanstalkd/send.rails"),
+        15,
+    );
+}

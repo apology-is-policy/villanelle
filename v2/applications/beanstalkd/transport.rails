@@ -1,0 +1,32 @@
+import "output.rails" as output
+
+extern resource queue_connection on fault release
+extern async control queue_write(
+    connection: &queue_connection, header: &[u8], body: &[u8], trailer: &[u8]
+) ■ wrote {count: usize} │ disconnected │ failed │ cancelled
+    uses net.write
+extern control queue_close(connection: queue_connection) ■ closed │ failed
+
+pub control close(connection: queue_connection) ■ closed │ failed
+│ forward queue_close(▾connection)
+╵
+
+pub async control send(connection: &queue_connection, message: output.pending)
+    ■ sent │ disconnected │ failed │ cancelled │ invalid_count │ inconsistent
+    uses net.write
+│ ~pending := message
+│ ↻ write
+│ ║ Δ output.offer(pending)
+│ ║ ├ buffers {head, data, tail}
+│ ║ ├ finished     → ■ sent
+│ ║ └ inconsistent → ■ inconsistent
+│ ║ Δ await queue_write(connection, head, data, tail)
+│ ║ ├ wrote {count}
+│ ║ ├ disconnected → ■ disconnected
+│ ║ ├ failed       → ■ failed
+│ ║ └ cancelled    → ■ cancelled
+│ ║ Δ output.advance(~pending, count)
+│ ║ ├ advanced     → ↑ write
+│ ║ ├ invalid      → ■ invalid_count
+│ ║ └ inconsistent → ■ inconsistent
+╵

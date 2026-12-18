@@ -14140,6 +14140,32 @@ Nineteen changes each failed a case. Keeping the header position
 but dropping progress on the body resends bytes. Omitting the last
 CR LF loses bytes even when the body has length zero.
 
+### 16.272 Sending the remainder after a short write, 17 December 2026
+
+From `v2`, run `cargo test --test beanstalkd_transport the_sender`.
+The two interpreters agreed on 15 scripts. The host sees the header,
+body and trailer in order. One ten-byte reply takes four writes of
+five, two, two and one byte. Its fourth call offers only the final LF.
+The scripts also cover disconnect, host failure, zero and excessive
+counts, a damaged position, failure to close and cancellation.
+Swapping either pair of adjacent buffers changes the trace. Eleven
+changes each failed a case.
+
+The first script for cancellation after one write used turn two.
+The connection closed before that write and the script still had
+its write answer. The script now checks each turn from one through
+six. The first three turns close without a write, turns four and
+five close after one, and turn six closes after two. Each trace
+includes the close. A host answer of `cancelled` is separate and
+leaves a write event in the trace.
+
+A second comparison initially passed the answers without the
+cancellation schedule. At each width six cases then failed. For
+example the host had `queue_close` next and the caller asked for
+`queue_write`. Replaying the schedule alongside the answers gave
+all fifteen expected ends at each width. Removing the schedule
+reproduces the six failures.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
