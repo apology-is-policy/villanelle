@@ -679,3 +679,10 @@ still closes the connection as unsupported.
 A `pause-tube` command for the current tube sets the timer
 before replying `PAUSED`. An unknown name returns `NOT_FOUND`
 without consulting the clock. The timer survives a failed write.
+
+## Reading a job's state
+
+[inspect.read](inspect.rails) takes a job ID and returns a copy of
+the metadata for the supplied tube. A delay is a recorded duration,
+so it can remain nonzero after a job is ready. Only an outstanding
+lease or a delayed entry supplies a deadline.

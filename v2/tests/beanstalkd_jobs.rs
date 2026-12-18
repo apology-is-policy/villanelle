@@ -92,7 +92,7 @@ fn a_pause_delays_waiters_but_still_allows_an_explicit_reservation() {
 
 #[test]
 fn buried_jobs_rejoin_at_the_back_and_a_stale_ticket_cannot_unlink_a_replacement() {
-    check_client("buried", include_str!("beanstalkd/buried.rails"), 19);
+    check_client("buried", include_str!("beanstalkd/buried.rails"), 27);
 }
 
 #[test]
@@ -185,4 +185,9 @@ fn an_accepted_header_spends_its_id_before_the_body_arrives() {
 #[test]
 fn the_delay_begins_at_completion_and_an_earlier_id_wins_an_equal_priority() {
     check_client("intake", include_str!("beanstalkd/intake.rails"), 13);
+}
+
+#[test]
+fn job_statistics_read_the_current_queue_deadline_and_counters() {
+    check_client("inspect", include_str!("beanstalkd/inspect.rails"), 24);
 }

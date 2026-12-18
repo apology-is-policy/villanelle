@@ -1,0 +1,128 @@
+import "../../applications/beanstalkd/inspect.rails" as inspect
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/reserve.rails" as reserve
+import "../../applications/beanstalkd/schedule.rails" as schedule
+import "../../applications/beanstalkd/store.rails" as store
+
+control step(s: &~store.pool, t: &~schedule.tube, key: jobs.ticket, action: u8)
+    ■ changed │ failed
+│ ? action = 0 → ■ changed
+│ ? action = 1 →
+│ ┆ Δ store.kick(~s, ~t, key): kicked → ■ changed │ missing → ■ failed │ inconsistent → ■ failed
+│ Δ reserve.claim(~s, ~t, key, 3, 10)
+│ ├ reserved
+│ ├ missing      → ■ failed
+│ ├ overflow     → ■ failed
+│ └ inconsistent → ■ failed
+│ ? action = 2 → ■ changed
+│ ? action = 3 →
+│ ┆ Δ reserve.touch(~s, key, 3, 99): touched → ■ changed │ missing → ■ failed │ overflow → ■ failed
+│ ? action = 4 →
+│ ┆ Δ schedule.release(~t, ~s.places, ~s.directory, key, 3, 72, 4, 37)
+│ ┆ ├ released     → ■ changed
+│ ┆ ├ missing      → ■ failed
+│ ┆ ├ overflow     → ■ failed
+│ ┆ └ inconsistent → ■ failed
+│ ? action = 5 →
+│ ┆ Δ schedule.requeue(~t, ~s.places, ~s.directory, key, 3, schedule.event.tick {3000000011})
+│ ┆ ├ ready        → ■ changed
+│ ┆ ├ waiting      → ■ failed
+│ ┆ ├ missing      → ■ failed
+│ ┆ └ inconsistent → ■ failed
+│ ? action = 6 →
+│ ┆ Δ reserve.delete(~s, key, 3): deleted │ missing → ■ failed │ inconsistent → ■ failed
+│ ┆ Δ store.put(~s, ~t, 9, 0, 0, 123, [])
+│ ┆ ├ inserted     → ■ changed
+│ ┆ ├ overflow     → ■ failed
+│ ┆ ├ no_ids       → ■ failed
+│ ┆ └ inconsistent → ■ failed
+│ Δ reserve.bury(~s, ~t, key, 3, 88): buried │ missing → ■ failed │ inconsistent → ■ failed
+│ ? action = 7 → ■ changed
+│ Δ store.kick(~s, ~t, key): kicked → ■ changed │ missing → ■ failed │ inconsistent → ■ failed
+╵
+
+pub control observe(action: u8, id: u64, damage: u8)
+    ■ report {
+          code: u8,
+          until: i64,
+          found: u64,
+          priority: u32,
+          created: i64,
+          delay: u32,
+          ttr: u32,
+          reserves: u32,
+          timeouts: u32,
+          releases: u32,
+          buries: u32,
+          kicks: u32
+      }
+    ■ missing │ inconsistent │ failed
+│ Δ store.create(): made {~s}
+│ Δ schedule.create(7): made {~t}
+│ Δ store.put(~s, ~t, 2, 0, 4, 1, [1])
+│ ├ inserted
+│ ├ overflow     → ■ failed
+│ ├ no_ids       → ■ failed
+│ └ inconsistent → ■ failed
+│ Δ store.begin(~s, t, 15, 5, 3, 2): issued {key} │ no_ids → ■ failed │ inconsistent → ■ failed
+│ Δ store.finish(~s, ~t, key, 7, [0, 255])
+│ ├ inserted
+│ ├ missing      → ■ failed
+│ ├ overflow     → ■ failed
+│ └ inconsistent → ■ failed
+│ Δ store.begin(~s, t, 1, 0, 0, 8): issued │ no_ids → ■ failed │ inconsistent → ■ failed
+│ Δ step(~s, ~t, key, action): changed │ failed → ■ failed
+│ ? damage = 1 → t.number ← 8
+│ ? damage = 2 → s.places ← []
+│ ? damage = 3 → s.links ← []
+│ ? damage = 4 → t.delayed ← []
+│ ? damage = 5 ∧ len(t.ready) > 0 → t.ready[0].rank ← 99
+│ ? damage = 6 → t.buried_jobs.tube ← 8
+│ ? damage = 7 → t.buried_jobs.count ← 0
+│ ? damage = 8 ∧ len(s.places) > 1 → s.places[1] ← usize.max
+│ ? damage = 9 ∧ len(s.links) > 1 → s.links[1].prev ← 1
+│ Δ inspect.read(s, t, id)
+│ ├ found {r}
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+│ ~code: u8 := 0
+│ ~time: i64 := 0
+│ Δ r.status
+│ ├ ready
+│ ├ delayed {d} →
+│ │ ┆ code ← 1
+│ │ ┆ time ← d
+│ ├ reserved {e} →
+│ │ ┆ code ← 2
+│ │ ┆ time ← e
+│ └ buried → code ← 3
+│ ■ report {
+│     code, time, r.id, r.priority, r.created, r.delay, r.ttr,
+│     r.reserves, r.timeouts, r.releases,
+│     r.buries, r.kicks}
+╵
+
+//! run observe(0, 1, 0) => done report {0, 0, 1, 2, 1, 0, 4, 0, 0, 0, 0, 0}
+//! run observe(0, 2, 0) => done report {1, 5000000007, 2, 15, 2, 5, 3, 0, 0, 0, 0, 0}
+//! run observe(0, 3, 0) => done missing {}
+//! run observe(0, 0, 0) => done missing {}
+//! run observe(1, 2, 0) => done report {0, 0, 2, 15, 2, 5, 3, 0, 0, 0, 0, 1}
+//! run observe(2, 2, 0) => done report {2, 3000000010, 2, 15, 2, 5, 3, 1, 0, 0, 0, 0}
+//! run observe(3, 2, 0) => done report {2, 3000000099, 2, 15, 2, 5, 3, 1, 0, 0, 0, 0}
+//! run observe(4, 2, 0) => done report {1, 4000000037, 2, 72, 2, 4, 3, 1, 0, 1, 0, 0}
+//! run observe(5, 2, 0) => done report {0, 0, 2, 15, 2, 5, 3, 1, 1, 0, 0, 0}
+//! run observe(6, 2, 0) => done missing {}
+//! run observe(6, 4, 0) => done report {0, 0, 4, 9, 123, 0, 1, 0, 0, 0, 0, 0}
+//! run observe(7, 2, 0) => done report {3, 0, 2, 88, 2, 5, 3, 1, 0, 0, 1, 0}
+//! run observe(8, 2, 0) => done report {0, 0, 2, 88, 2, 5, 3, 1, 0, 0, 1, 1}
+//! run observe(0, 1, 1) => done missing {}
+//! run observe(7, 2, 1) => done missing {}
+//! run observe(0, 2, 2) => done inconsistent {}
+//! run observe(0, 2, 3) => done inconsistent {}
+//! run observe(7, 2, 3) => done inconsistent {}
+//! run observe(0, 2, 4) => done inconsistent {}
+//! run observe(0, 1, 5) => done inconsistent {}
+//! run observe(7, 2, 6) => done inconsistent {}
+//! run observe(7, 2, 7) => done inconsistent {}
+//! run observe(0, 2, 8) => done inconsistent {}
+//! run observe(0, 2, 9) => done inconsistent {}

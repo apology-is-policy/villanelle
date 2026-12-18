@@ -47,24 +47,36 @@ pub control append(
 │ ■ added
 ╵
 
+┄ Inspection and removal both check the two adjacent links.
+pub control neighbors(links: &[link], head: usize, count: usize, slot: usize)
+    ■ linked {before: usize, after: usize}
+    ⇐ count > 0 ∧ slot < len(links) ∧ before < len(links) ∧ after < len(links)
+    ■ missing
+    ■ inconsistent
+│ ? slot ≥ len(links) → ■ inconsistent
+│ before := links[slot].prev
+│ after := links[slot].next
+│ ? before = usize.max ∧ after = usize.max → ■ missing
+│ ? before ≥ len(links) ∨ after ≥ len(links) → ■ inconsistent
+│ ? count = 0 ∨ head ≥ len(links) ∨ count > len(links) → ■ inconsistent
+│ ? links[before].next ≠ slot ∨ links[after].prev ≠ slot → ■ inconsistent
+│ ? count = 1 ∧ (head ≠ slot ∨ before ≠ slot ∨ after ≠ slot) → ■ inconsistent
+│ ? count > 1 ∧ (before = slot ∨ after = slot) → ■ inconsistent
+│ ■ linked {before, after}
+╵
+
 pub control remove(
     q: &~line, links: &~[link], d: &jobs.directory, key: jobs.ticket
 ) ■ removed │ missing │ inconsistent
 │ Δ jobs.read(d, key): found {j} │ missing → ■ missing
 │ ? j.tube ≠ q.tube → ■ missing
 │ slot := key.slot
-│ ? slot ≥ len(links) → ■ inconsistent
-│ before := links[slot].prev
-│ after := links[slot].next
-│ ? before = usize.max ∧ after = usize.max → ■ missing
-│ ? before ≥ len(links) ∨ after ≥ len(links) → ■ inconsistent
-│ ? q.count = 0 ∨ q.head ≥ len(links) ∨ q.count > len(links) → ■ inconsistent
-│ ? links[before].next ≠ slot ∨ links[after].prev ≠ slot → ■ inconsistent
-│ ? q.count = 1 →
-│ ┆ ? q.head ≠ slot ∨ before ≠ slot ∨ after ≠ slot → ■ inconsistent
-│ ┆ q.head ← usize.max
+│ Δ neighbors(links, q.head, q.count, slot)
+│ ├ linked {before, after}
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+│ ? q.count = 1 → q.head ← usize.max
 │ ? q.count > 1 →
-│ ┆ ? before = slot ∨ after = slot → ■ inconsistent
 │ ┆ links[before].next ← after
 │ ┆ links[after].prev ← before
 │ ┆ ? q.head = slot → q.head ← after

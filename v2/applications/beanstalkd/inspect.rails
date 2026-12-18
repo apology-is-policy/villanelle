@@ -1,0 +1,56 @@
+import "buried.rails" as burial
+import "jobs.rails" as jobs
+import "queues.rails" as queues
+import "schedule.rails" as schedule
+import "store.rails" as store
+
+pub copy variant state: ready │ delayed {until: i64} │ reserved {until: i64} │ buried
+
+pub copy struct record {
+    id: u64,
+    status: state,
+    priority: u32,
+    created: i64,
+    delay: u32,
+    ttr: u32,
+    reserves: u32,
+    timeouts: u32,
+    releases: u32,
+    buries: u32,
+    kicks: u32
+}
+
+┄ A nonzero delay can survive a kick or a timeout. Read the actual
+┄ queue position and deadline instead of inferring either from delay.
+control status(pool: &store.pool, t: &schedule.tube, key: jobs.ticket, j: &jobs.job)
+    ■ present {value: state} │ inconsistent
+│ Δ j.lease: held {who, until} → ■ present {state.reserved {until}} │ free
+│ ? key.slot ≥ len(pool.places) → ■ inconsistent
+│ ? pool.places[key.slot] = usize.max →
+│ ┆ ? t.buried_jobs.tube ≠ t.number → ■ inconsistent
+│ ┆ Δ burial.neighbors(pool.links, t.buried_jobs.head, t.buried_jobs.count, key.slot)
+│ ┆ ├ linked       → ■ present {state.buried}
+│ ┆ ├ missing      → ■ inconsistent
+│ ┆ └ inconsistent → ■ inconsistent
+│ Δ store.unlinked(pool, key.slot): clear │ inconsistent → ■ inconsistent
+│ Δ queues.position(t.ready, pool.places, key)
+│ ├ found {index} →
+│ │ ┆ ? t.ready[index].rank ≠ i64(j.priority) → ■ inconsistent
+│ │ ┆ ■ present {state.ready}
+│ └ missing
+│ Δ queues.position(t.delayed, pool.places, key)
+│ ├ found {index} → ■ present {state.delayed {t.delayed[index].rank}}
+│ └ missing       → ■ inconsistent
+╵
+
+pub control read(pool: &store.pool, t: &schedule.tube, id: u64)
+    ■ found {value: record} │ missing │ inconsistent
+│ Δ jobs.locate(pool.directory, id): found {key} │ missing → ■ missing
+│ Δ jobs.read(pool.directory, key): found {j} │ missing → ■ inconsistent
+│ ? j.tube ≠ t.number → ■ missing
+│ Δ status(pool, t, key, j): present {value} │ inconsistent → ■ inconsistent
+│ ■ found {record {
+│     j.id, value, j.priority, j.created, j.delay, j.ttr,
+│     j.reserves, j.timeouts, j.releases,
+│     j.buries, j.kicks}}
+╵

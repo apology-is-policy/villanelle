@@ -14865,6 +14865,24 @@ All 46 traces agreed between the two interpreters at both widths. Ten
 changes failed traces. The seven service and connection files gave 193
 runs in agreement. The server checked with 6,226 certificates.
 
+### 16.312 Reading the current state of a job, 18 December 2026
+
+[inspect.read](../../v2/applications/beanstalkd/inspect.rails)
+copies the fields needed by `stats-job` without copying the body.
+A lease supplies its own deadline. A free job can have a nonzero
+recorded delay after it has become ready. Match both parts of the
+ticket in the ready or delayed heap. Read a delayed deadline from
+the heap entry. A buried job has no heap position. Inspection and
+removal now share the checks of the neighboring links.
+
+The 24 cases in `job_statistics_read_the_current_queue_deadline_and_counters`
+include a body still arriving, a reused slot, coincident heap positions,
+a touch, a kick, a release, a timeout and damage to each index.
+Eight more cases of `buried.rails` exercise the two neighbors directly.
+Across the 24 inspection and 27 burial cases the two interpreters
+agreed. They caught 24 changes to the inspection and twelve to the
+shared checks and removal.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

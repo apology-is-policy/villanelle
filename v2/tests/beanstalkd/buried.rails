@@ -128,3 +128,21 @@ pub control tail(prev: usize, next: usize)
 
 //! run tail(2, 0) => done refused {}
 //! run tail(0, 1) => done refused {}
+
+pub control adjacent(slot: usize, first: usize, count: usize)
+    ■ linked {prev: usize, next: usize} │ missing │ inconsistent
+│ links := [
+│     buried.link {2, 1}, buried.link {0, 2}, buried.link {1, 0},
+│     buried.link {3, 3},
+│     buried.link {usize.max, usize.max}]
+│ forward buried.neighbors(links, first, count, slot)
+╵
+
+//! run adjacent(0, 2, 3) => done linked {2, 1}
+//! run adjacent(1, 0, 3) => done linked {0, 2}
+//! run adjacent(2, 2, 3) => done linked {1, 0}
+//! run adjacent(3, 3, 1) => done linked {3, 3}
+//! run adjacent(3, 0, 1) => done inconsistent {}
+//! run adjacent(3, 3, 2) => done inconsistent {}
+//! run adjacent(4, 0, 3) => done missing {}
+//! run adjacent(5, 0, 3) => done inconsistent {}

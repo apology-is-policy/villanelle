@@ -1799,6 +1799,10 @@ The single-tube client handles `pause-tube` (18 December, oracle
 `the_three_tube_queries_preserve_bytes_and_wait_for_the_whole_reply`.
 The server still has no waiting reservation clients to wake.
 
+Reading job metadata without the body (18 December, oracle 16.312)
+uses the current lease, heap or list. The lookup is by ID within the
+supplied tube. Time conversion, printing and the command remain open.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
