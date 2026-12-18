@@ -369,3 +369,12 @@ fn each_server_command_counter_wraps_without_touching_its_neighbours() {
         46,
     );
 }
+
+#[test]
+fn the_server_snapshot_outlives_the_jobs_and_connections_it_describes() {
+    check_client(
+        "server_stats",
+        include_str!("beanstalkd/server_stats.rails"),
+        34,
+    );
+}

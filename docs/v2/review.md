@@ -1937,6 +1937,10 @@ The current port has the counters for a server report. Preparing
 the snapshot, reading the host data and sending the reply remain
 open.
 
+Section 16.337 reads the server counters in one cell opening.
+Its 34 cases cover a pending upload and a report that survives
+changes to the queue. Host data and the server reply remain open.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

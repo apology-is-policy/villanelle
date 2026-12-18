@@ -15318,6 +15318,25 @@ comparisons with no failures. The 135 frame, 20 accounting,
 at both pointer widths. This exercise did not time the server
 or add network reservation commands.
 
+### 16.337 A server snapshot in one opening, 18 December 2026
+
+In the single-tube server, every connection uses and watches the
+same tube. A connection can have both roles. Each count must fit
+the live population, and the number waiting must fit the worker
+count. [The snapshot](../../v2/applications/beanstalkd/server_stats.rails)
+copies these counts, the job counts, command totals, lifetime
+timeout count and configured size limit before closing the cell.
+
+`vn2 test v2/tests/beanstalkd/server_stats.rails` gave 34 runs,
+34 comparisons with the erased semantics and no failures. Twelve
+requests for a report leave an upload incomplete. Each checks
+that the report still sees one job, two puts and one connection
+after discarding the upload, deleting the job and closing the
+connection. Other cases exercise the size limit and inconsistent
+counts. Fifteen changes failed cases, including accepting more
+waiters than workers and using the total number of jobs as the
+number of timeouts.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

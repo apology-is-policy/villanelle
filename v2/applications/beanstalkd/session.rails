@@ -3,6 +3,7 @@ import "inspect.rails" as inspect
 import "jobs.rails" as jobs
 import "peek.rails" as peek
 import "schedule.rails" as schedule
+import "server_stats.rails" as server
 import "store.rails" as store
 import "tube_stats.rails" as stats
 
@@ -184,4 +185,10 @@ pub control tube_report(common: &cell<queue>, now: i64)
 │ Δ stats.read(q.pool, q.tube, now)
 │ ├ found {r}    → ■ found {clone(q.name), r}
 │ └ inconsistent → ■ inconsistent
+╵
+
+pub control server_report(common: &cell<queue>, limit: u32)
+    ■ found {value: server.record} │ inconsistent
+│ q: &~queue := ~open(common)
+│ forward server.read(q.pool, q.tube, q.commands, q.people, limit)
 ╵
