@@ -15543,6 +15543,25 @@ of reads at each width with no failures. They cover no signal,
 a signal between reads and both reads after the signal. Reversing
 either answer and adding an extra read each failed a trace.
 
+### 16.349 SIGUSR1 and the two shutdown signals, 18 December 2026
+
+[The native adapter](../../v2/applications/beanstalkd/host/drain.c)
+sets a `volatile sig_atomic_t` in the signal handler. Reads leave
+it set. Installing again keeps the saved action. A new installation
+after restoring that action starts with a clear flag. The reset
+precedes installation since the signal can arrive before
+`sigaction` returns.
+
+In `beanstalkd_socket`,
+`the_drain_signal_is_sticky_and_independent_of_shutdown`
+delivers real signals and injects three failures. It checks the
+generated read after a signal during installation, after repeated
+signals, across a failed restore and with SIGINT and SIGTERM.
+At 32 and 64 bits, O0, O2 and sanitized O1 gave the expected
+line. Twenty repeats of the last build did too. Thirteen changes
+failed checks, including toggling the flag and clearing it after
+installation.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

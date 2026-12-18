@@ -2000,6 +2000,12 @@ Section 16.348 checks the two answers to the process read and
 the number of times it runs. The native handler and the points
 where the queue reads the flag remain open.
 
+Section 16.349 checks the drain adapter with the shutdown handlers.
+The first test build redefined the system macro `sigemptyset`.
+The fixture now removes that definition locally after saving the
+real operation in a helper. The standalone server still needs to
+install this adapter.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

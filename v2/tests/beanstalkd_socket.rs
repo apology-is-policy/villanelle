@@ -231,3 +231,13 @@ fn the_process_report_owns_each_field_and_defers_publication_until_the_last_allo
         "seven startup failures, seven usage failures, four allocation failures and five samples\n",
     );
 }
+
+#[test]
+fn the_drain_signal_is_sticky_and_independent_of_shutdown() {
+    fixture(
+        "drain",
+        &[],
+        Some("applications/beanstalkd/drain.rails"),
+        "drain at install, two shutdown signals and three handler failures\n",
+    );
+}
