@@ -126,3 +126,8 @@ fn a_batch_of_kicks_keeps_its_original_source_between_reservations() {
         12,
     );
 }
+
+#[test]
+fn a_peek_owns_the_bytes_even_after_deletion_and_reuse() {
+    check_client("peek", include_str!("beanstalkd/peek.rails"), 9);
+}

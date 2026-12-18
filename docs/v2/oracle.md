@@ -14037,6 +14037,21 @@ Using a strict comparison on the bound kicked a job at zero.
 Counting a failed step as the end of the batch hid a bad urgent
 count in both cases.
 
+### 16.265 A peek survives deletion, 17 December 2026
+
+From `v2`, run `cargo test --test beanstalkd_jobs a_peek_owns`.
+Both interpreters agree on nine cases. In a paused tube the heads
+are job 3 by priority, 4 by deadline and 5 by burial order. A
+fourth case looks up a reserved job by ID. The client deletes
+each job and reuses the slot before returning the bytes it read.
+The remaining cases cover absent IDs, a stale heap entry, a
+wrong tube and a reserved job in the ready heap.
+
+Ten deliberate changes each failed a script. Looking in the
+delayed heap for the ready job returned job 4 and its bytes.
+Returning an empty body failed for both lookups. Removing the
+tube or lease check admitted a damaged entry.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

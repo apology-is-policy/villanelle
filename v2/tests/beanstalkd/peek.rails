@@ -1,0 +1,96 @@
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/schedule.rails" as schedule
+import "../../applications/beanstalkd/store.rails" as store
+import "../../applications/beanstalkd/reserve.rails" as reserve
+import "../../applications/beanstalkd/peek.rails" as peek
+
+control insert(s: &~store.pool, t: &~schedule.tube, pri: u32, delay: u32, byte: u8)
+    ■ ok {key: jobs.ticket} │ broken
+│ Δ store.put(~s, ~t, pri, delay, 1, 0, [0, byte, 255])
+│ ├ inserted {key} → ■ ok {key}
+│ ├ overflow       → ■ broken
+│ ├ no_ids         → ■ broken
+│ └ inconsistent   → ■ broken
+╵
+
+pub control snapshot(which: peek.source) ■ ok {id: u64, data: [u8]} │ broken
+│ Δ store.create(): made {~s}
+│ Δ schedule.create(7): made {~t}
+│ Δ peek.in_tube(s.directory, t, which): found → ■ broken │ missing │ inconsistent → ■ broken
+│ Δ insert(~s, ~t, 3, 0, 10): ok │ broken → ■ broken
+│ Δ insert(~s, ~t, 4, 9, 20): ok │ broken → ■ broken
+│ Δ insert(~s, ~t, 2, 0, 30): ok │ broken → ■ broken
+│ Δ insert(~s, ~t, 5, 2, 40): ok │ broken → ■ broken
+│ Δ insert(~s, ~t, 1, 0, 50): ok {last} │ broken → ■ broken
+│ Δ reserve.claim(~s, ~t, last, 2, 9)
+│ ├ reserved
+│ ├ missing      → ■ broken
+│ ├ overflow     → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ reserve.bury(~s, ~t, last, 2, 0): buried │ missing → ■ broken │ inconsistent → ■ broken
+│ Δ schedule.pause(~t, 0, 60): paused │ overflow → ■ broken
+│ Δ peek.in_tube(s.directory, t, which)
+│ ├ found {id, data}
+│ ├ missing      → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ store.delete(~s, ~t, id): deleted │ missing → ■ broken │ inconsistent → ■ broken
+│ Δ peek.by_id(s.directory, id): found → ■ broken │ missing
+│ Δ insert(~s, ~t, 0, 0, 60): ok │ broken → ■ broken
+│ ■ ok {id, data}
+╵
+
+pub control ready() ■ ok {id: u64, data: [u8]} │ broken
+│ forward snapshot(peek.source.ready)
+╵
+
+pub control delayed() ■ ok {id: u64, data: [u8]} │ broken
+│ forward snapshot(peek.source.delayed)
+╵
+
+pub control hidden() ■ ok {id: u64, data: [u8]} │ broken
+│ forward snapshot(peek.source.buried)
+╵
+
+//! check
+//! run ready() => done ok {3, [0, 30, 255]}
+//! run delayed() => done ok {4, [0, 40, 255]}
+//! run hidden() => done ok {5, [0, 50, 255]}
+
+pub control held(id: u64) ■ ok {data: [u8]} │ missing │ broken
+│ Δ store.create(): made {~s}
+│ Δ schedule.create(9): made {~t}
+│ Δ insert(~s, ~t, 2, 0, 13): ok {key} │ broken → ■ broken
+│ Δ reserve.claim(~s, ~t, key, 3, 1)
+│ ├ reserved
+│ ├ missing      → ■ broken
+│ ├ overflow     → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ peek.by_id(s.directory, id): found {data} │ missing → ■ missing
+│ Δ reserve.delete(~s, key, 3): deleted │ missing → ■ broken │ inconsistent → ■ broken
+│ Δ insert(~s, ~t, 2, 0, 10): ok │ broken → ■ broken
+│ ■ ok {data}
+╵
+
+//! run held(1) => done ok {[0, 13, 255]}
+//! run held(0) => done missing {}
+//! run held(2) => done missing {}
+
+pub control damaged(which: u8) ■ safe │ broken
+│ Δ store.create(): made {~s}
+│ Δ schedule.create(3): made {~t}
+│ Δ insert(~s, ~t, 2, 0, 10): ok {a} │ broken → ■ broken
+│ ? len(t.ready) ≠ 1 → ■ broken
+│ ? which = 0 → t.ready[0].key.id ← 2
+│ ? which = 1 → t.number ← 4
+│ ? which = 2 →
+│ ┆ Δ jobs.edit(~s.directory, a): found {j} │ missing → ■ broken
+│ ┆ j.lease ← jobs.reservation.held {3, 4}
+│ Δ peek.in_tube(s.directory, t, peek.source.ready)
+│ ├ found        → ■ broken
+│ ├ missing      → ■ broken
+│ └ inconsistent → ■ safe
+╵
+
+//! run damaged(0) => done safe {}
+//! run damaged(1) => done safe {}
+//! run damaged(2) => done safe {}

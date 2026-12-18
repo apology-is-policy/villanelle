@@ -234,6 +234,17 @@ After `kicked`, serve waiting clients before taking another step.
 On `finished`, stop and use the returned count in the reply. A
 batch that empties its chosen queue stops even with capacity left.
 
+## Reading a job without reserving it
+
+`peek.by_id` reads any live job by ID, including a reservation.
+`peek.in_tube` takes the current tube and one of `ready`, `delayed`
+or `buried`. It reads the corresponding heap root or the oldest
+buried job. A pause does not hide a ready job.
+
+Both operations copy the body. The caller can keep the bytes while
+another client deletes the job. See the [upstream command
+handlers](https://github.com/beanstalkd/beanstalkd/blob/25085c5f/prot.c#L1360-L1436).
+
 ## Testing the reader with the pool
 
 From `v2`, run `cargo test --test beanstalkd_jobs two_puts`.

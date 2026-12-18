@@ -1,0 +1,33 @@
+import "buried.rails" as burial
+import "jobs.rails" as jobs
+import "queues.rails" as queues
+import "schedule.rails" as schedule
+
+┄ Another client may delete the job before the reply is sent.
+┄ Only the ID and the bytes have to survive that deletion.
+pub control by_id(d: &jobs.directory, id: u64) ■ found {data: [u8]} │ missing
+│ Δ jobs.locate(d, id): found {key} │ missing → ■ missing
+│ Δ jobs.read(d, key): found {j} │ missing → ■ missing
+│ ■ found {clone(j.data)}
+╵
+
+pub copy variant source: ready │ delayed │ buried
+
+control head(d: &jobs.directory, t: &schedule.tube, which: source)
+    ■ item {key: jobs.ticket} │ empty │ inconsistent
+│ Δ which
+│ ├ ready →
+│ │ ┆ Δ queues.first(t.ready): item {first} → ■ item {first.key} │ empty → ■ empty
+│ ├ delayed →
+│ │ ┆ Δ queues.first(t.delayed): item {next} → ■ item {next.key} │ empty → ■ empty
+│ └ buried → forward burial.first(t.buried_jobs, d)
+╵
+
+pub control in_tube(d: &jobs.directory, t: &schedule.tube, which: source)
+    ■ found {id: u64, data: [u8]} │ missing │ inconsistent
+│ Δ head(d, t, which): item {key} │ empty → ■ missing │ inconsistent → ■ inconsistent
+│ Δ jobs.read(d, key): found {j} │ missing → ■ inconsistent
+│ ? j.tube ≠ t.number → ■ inconsistent
+│ Δ j.lease: free │ held → ■ inconsistent
+│ ■ found {j.id, clone(j.data)}
+╵

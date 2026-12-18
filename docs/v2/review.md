@@ -1479,7 +1479,7 @@ release and deletion (oracle section 16.255).
 `a_delayed_kick_can_choose_a_ticket_or_the_earliest_deadline` covers
 individual kicks from the delayed queue (oracle section 16.256).
 
-The fifteen tests in `v2/tests/beanstalkd_jobs.rs` exercise 162 cases.
+The sixteen tests in `v2/tests/beanstalkd_jobs.rs` exercise 171 cases.
 `two_puts_leave_owned_jobs_when_the_reader_drops_its_input`
 joins the reader to the pool in a test client (oracle section 16.257).
 It handles only two puts and a local reservation.
@@ -1513,6 +1513,9 @@ individual kicks from the burial list and both queues by ticket
 `a_batch_of_kicks_keeps_its_original_source_between_reservations`
 checks precedence and the bound of a batch with a test client
 that reserves each job immediately (oracle section 16.264).
+`a_peek_owns_the_bytes_even_after_deletion_and_reuse` checks the
+four peek operations through the in-memory pool (oracle section
+16.265).
 
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
