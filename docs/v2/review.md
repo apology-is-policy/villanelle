@@ -1576,6 +1576,12 @@ One close failure in the draft used the script shorthand
 `done failed {}`. The case now spells out that empty payload,
 as in the earlier pause fixture. It still requires a failed close.
 
+`pipelined_puts_and_peeks_send_every_byte_before_the_next_reply`
+joins the reader, pool and writer on one scripted connection (oracle
+section 16.276). The test client handles put, four peeks, quit and
+protocol errors. An unsupported valid command stops it. Multiple
+clients, real socket traffic and the upstream comparison remain open.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

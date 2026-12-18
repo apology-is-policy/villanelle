@@ -355,3 +355,12 @@ On success use the borrowed fields, then call `input.consume` with
 `used`. A `rejected` result has already consumed exactly one frame,
 including any oversized body. Send its status before reading the
 next request. Other errors end the connection.
+
+## One scripted exchange
+
+The [exchange test](../../tests/beanstalkd/exchange.rails) runs a
+connection from the first read through close. It uses one private
+tube at time zero. It accepts put, the four peek commands and quit,
+and sends error replies for malformed requests. Another valid command
+ends the test with `unsupported`. Run
+`cargo test --test beanstalkd_transport pipelined_puts` from `v2`.

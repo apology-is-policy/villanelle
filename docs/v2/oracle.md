@@ -14211,6 +14211,23 @@ swapping priority and delay changed the returned put. Consuming
 only one byte when the line was too long changed the next read's
 budget even when the final bytes were the same.
 
+### 16.276 Putting and peeking on one scripted connection, 17 December 2026
+
+From `v2`, run `cargo test --test beanstalkd_transport pipelined_puts`.
+The two interpreters agreed on 17 scripts in `exchange.rails`. The
+client uses a private tube, a four-byte job limit and time zero.
+The traces specify every byte offered to the host, including the
+remaining suffix after a short write. The final result records why
+the exchange ended and how many jobs the client left in the pool.
+
+Two puts in one stream give IDs 1 and 2. A ready peek returns the
+second job by priority, then a peek by ID returns the first job
+with its binary data. Another stream has a delayed job with an empty
+body. An oversized put can end in the same read as a valid put.
+A failed write leaves the inserted job in the pool and prevents
+the next put. Twenty-three deliberate changes each failed a case,
+including using a fixed priority and returning the wrong ID.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
