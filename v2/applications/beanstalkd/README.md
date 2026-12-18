@@ -613,12 +613,12 @@ MACOSX_DEPLOYMENT_TARGET=15.0 CC=clang TEST_CC=gcc-15 \
     applications/beanstalkd/tests/upstream.sh "$clone" /tmp/queue
 ```
 
-Both runs printed 26 dots and `PASS`. The selection covers unknown
+Both runs printed 27 dots and `PASS`. The selection covers unknown
 commands, recovery after a long header, job size, priority and
 delay, peeking, deleting a ready job, kicking a delayed job by
-ID, job reports and malformed requests. The four added tests check
-a ready job's time left, parsing the ID and large and small values
-of time to run. The script names the individual cases.
+ID, job reports, tube reports and malformed requests. In
+`delayed_to_ready` the job changes queues while the total stays
+at one. The script names the individual cases.
 Only the startup macro chooses a different server. The original
 tests still check every expected line. Do not use this count for
 the whole upstream suite.

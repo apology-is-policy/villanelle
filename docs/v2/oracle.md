@@ -15091,6 +15091,19 @@ both widths. Ten changes failed cases. They include fixing either
 client count at one or two and counting a slot held for an
 unfinished body.
 
+### 16.325 The original delay test, 18 December 2026
+
+The [comparison](../../v2/applications/beanstalkd/README.md#running-upstream-tests)
+now runs the original `delayed_to_ready` too. It puts a job with
+one second of delay. Its six requests check ready, delayed and
+total jobs before and after the original 1.01 second wait.
+The expectation goes from zero, one, one to one, zero, one.
+
+The executable from section 16.315 gave 26 dots and an error in
+`cttest_delayed_to_ready` at the first `stats-tube default`.
+With the executable of section 16.323 both servers gave 27 dots
+and `PASS`. The original wait and assertions are unchanged.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

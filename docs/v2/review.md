@@ -1873,6 +1873,12 @@ header is still in the window until the body arrives (section
 16.306). The corrected call has room for 216. The bytes returned
 on the connection and the job counts are unchanged.
 
+The original delay test ran against both servers (18 December,
+oracle 16.325). The comparison now has 27 cases. The original
+`stats_tube` test starts with `use tubea` and still needs support
+for several live tubes. Server statistics and the wider comparison
+remain open.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
