@@ -14916,6 +14916,21 @@ step, a 200-byte name, punctuation and invalid names. Both interpreters
 agreed. All 24 deliberate changes failed a case. The 245 clock cases
 still agreed after adding the writer.
 
+### 16.315 Answering stats-job on a connection, 18 December 2026
+
+For `stats-job` take a single clock reading. Tick the queue and use
+the same time to compute the age and remaining seconds. Copy the
+metadata and tube name in one opening of the cell. Close it before
+formatting and keep the reply until all bytes have been sent.
+
+The 15 [traces](../../v2/tests/beanstalkd/reports.rails) fix the output
+bytes and the clock calls. They include the delayed deadline and one
+nanosecond before it, a kick, deletion and reuse, a pending upload,
+a reversed clock, damaged state, an invalid name and interrupted writes.
+The two interpreters agreed on each at both widths. Ten changes failed
+cases. All eight service and connection files gave 208 runs in agreement.
+The public server built after validating 6,658 certificates.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

@@ -9,7 +9,7 @@ control rename(common: &cell<session.queue>, name: string) ■ set
 │ ■ set
 ╵
 
-async control serve(link: queue_connection, name: string, common: &cell<session.queue>)
+pub async control serve(link: queue_connection, name: string, common: &cell<session.queue>)
     ■ closed {reason: u8} │ failed
     uses clock.read, net.read, net.write
 │ ? len(name) > 0 → Δ rename(common, name): set

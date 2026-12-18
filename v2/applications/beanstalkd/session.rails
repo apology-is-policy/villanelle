@@ -1,3 +1,4 @@
+import "inspect.rails" as inspect
 import "jobs.rails" as jobs
 import "peek.rails" as peek
 import "schedule.rails" as schedule
@@ -56,6 +57,15 @@ pub control finish(
 pub control discard(common: &cell<queue>, key: jobs.ticket) ■ discarded │ missing
 │ q: &~queue := ~open(common)
 │ forward jobs.discard(~q.pool.directory, key)
+╵
+
+pub control report(common: &cell<queue>, id: u64)
+    ■ found {name: string, value: inspect.record} │ missing │ inconsistent
+│ q: &~queue := ~open(common)
+│ Δ inspect.read(q.pool, q.tube, id)
+│ ├ found {r}    → ■ found {clone(q.name), r}
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
 ╵
 
 pub control by_id(common: &cell<queue>, id: u64)

@@ -1811,6 +1811,15 @@ The job document writer (18 December, oracle 16.314) has 44 cases in
 `beanstalkd_jobs`. The current queue holds no files. The file number
 must come from the job when the persistent log is implemented.
 
+The single-tube server implements `stats-job` for live jobs (18 December,
+oracle 16.315). The port gives `NOT_FOUND` for an upload still in progress.
+Upstream [indexes a header](https://github.com/beanstalkd/beanstalkd/blob/25085c5f/job.c#L113-L138)
+before receiving the body. The
+[protocol](https://github.com/beanstalkd/beanstalkd/blob/25085c5f/doc/protocol.txt#L440-L465)
+gives four live states and no report for an incoming body. The test
+`seeded` in `reports.rails` holds the port's visibility rule.
+Equivalence during an unfinished upload is open.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

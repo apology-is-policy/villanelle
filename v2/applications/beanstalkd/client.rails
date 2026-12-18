@@ -1,6 +1,7 @@
 import "clock.rails" as clock
 import "frames.rails" as frames
 import "input.rails" as input
+import "job_stats.rails" as stats
 import "jobs.rails" as jobs
 import "listing.rails" as listing
 import "output.rails" as output
@@ -70,6 +71,19 @@ control first(common: &cell<session.queue>, from: clock.source, which: peek.sour
 │ ├ found {id, data} → forward found(id, data, used)
 │ ├ missing          → forward word(reply.status.not_found, used)
 │ └ inconsistent     → ■ stop {finish.broken}
+╵
+
+control report(common: &cell<session.queue>, from: clock.source, id: u64, used: usize)
+    ■ answer {message: output.pending, count: usize} │ stop {why: finish}
+    uses clock.read
+│ Δ advance(common, from): current {now} │ stop {why} → ■ stop {why}
+│ Δ session.report(common, id)
+│ ├ found {name, r}
+│ ├ missing      → forward word(reply.status.not_found, used)
+│ └ inconsistent → ■ stop {finish.broken}
+│ Δ stats.write(name, r, now)
+│ ├ made {send} → ■ answer {send, used}
+│ └ bad_name    → ■ stop {finish.broken}
 ╵
 
 control publish(
@@ -181,7 +195,7 @@ async control step(
 │ │ ┆ ├ missing      → forward word(reply.status.not_found, used)
 │ │ ┆ └ inconsistent → ■ stop {finish.broken}
 │ ├ stats                     → ■ stop {finish.unsupported}
-│ ├ stats_job                 → ■ stop {finish.unsupported}
+│ ├ stats_job {id, used}      → forward report(common, from, id, used)
 │ ├ stats_tube                → ■ stop {finish.unsupported}
 │ ├ list_tubes {used}         → forward list(common, used)
 │ ├ list_tube_used {used} →

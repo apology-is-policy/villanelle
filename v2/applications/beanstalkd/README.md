@@ -714,3 +714,10 @@ the same output. The driver requires a C compiler with `__int128`.
 The writer checks a complete tube name before quoting it and prints
 the current state and counters. It reports file number zero because
 the server does not yet write a persistent log.
+
+### Reading a report over the wire
+
+`stats-job ID` returns the document for a live job after the queue
+has processed due entries. A missing, deleted or still arriving job
+gets `NOT_FOUND`. The ID is spent at header acceptance. The job
+becomes visible to queries only when the body is complete.

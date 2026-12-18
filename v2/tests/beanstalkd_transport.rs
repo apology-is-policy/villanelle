@@ -215,3 +215,12 @@ fn the_three_tube_queries_preserve_bytes_and_wait_for_the_whole_reply() {
         46,
     );
 }
+
+#[test]
+fn a_report_uses_one_sample_and_an_owned_snapshot_before_the_next_write() {
+    check_transport(
+        "tests/beanstalkd/reports.rails",
+        include_str!("beanstalkd/reports.rails"),
+        15,
+    );
+}
