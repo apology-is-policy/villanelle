@@ -450,15 +450,14 @@ moves at most one due job for a supplied clock reading.
 
 ## Serving the command subset
 
-`client.talk` borrows a connection and a shared queue. The caller
+`client.talk` borrows a peer and the shared queue. The caller
 supplies a job limit and a clock source. The client samples the
 clock and ticks the tube at a valid put header, again after
-additional reads for its body, at a request for a queue head and
-at either kick command. A lookup or deletion by
-ID needs no clock reading. The control handles put, peeks, delete,
-both kicks, protocol errors and quit. On another valid command it
-returns `unsupported`. The caller closes the connection on every
-outcome.
+additional reads for its body, at a request for a queue head,
+at either kick command, at a job report and before setting
+a pause. A peek or deletion by ID needs no clock reading.
+On a recognized command it cannot handle, it returns
+`unsupported`. The caller closes the peer on every outcome.
 
 ## Two TCP clients
 
@@ -746,3 +745,7 @@ like a reservation at that point.
 a peer with one use and one watch. Hand the peer to `client.close`
 after ending any wait. On failed admission the socket has already
 been closed or the close has failed. Do not retry the close.
+
+The service registers clients before starting their workers.
+If admission fails, it cancels and drains other workers.
+The accepted count includes the socket that could not join.

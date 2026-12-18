@@ -222,15 +222,15 @@ async control step(
 ╵
 
 ┄ Send a reply in full before reading the next command. The owner
-┄ closes the connection when a command is still unsupported.
+┄ closes the peer on every exit.
 pub async control talk(
-    link: &queue_connection, common: &cell<session.queue>, limit: u32, from: clock.source
+    who: &peer, common: &cell<session.queue>, limit: u32, from: clock.source
 )
     ■ stop {why: finish}
     uses clock.read, net.read, net.write
 │ Δ input.create(): made {~w}
 │ ↻ exchange
-│ ║ Δ await step(link, ~w, common, limit, from)
+│ ║ Δ await step(who.link, ~w, common, limit, from)
 │ ║ ├ answer {message, count}
 │ ║ └ stop {why} → ■ stop {why}
 │ ║ ? count > 0 →
@@ -238,7 +238,7 @@ pub async control talk(
 │ ║ ┆ ├ advanced
 │ ║ ┆ ├ invalid      → ■ stop {finish.broken}
 │ ║ ┆ └ inconsistent → ■ stop {finish.broken}
-│ ║ Δ await transport.send(link, message)
+│ ║ Δ await transport.send(who.link, message)
 │ ║ ├ sent          → ↑ exchange
 │ ║ ├ disconnected  → ■ stop {finish.disconnected}
 │ ║ ├ failed        → ■ stop {finish.failed}

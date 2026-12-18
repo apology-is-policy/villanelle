@@ -25,7 +25,11 @@ pub async control probe(link: queue_connection, first: u64)
     uses clock.read, net.read, net.write
 │ Δ session.create(): made {common}
 │ Δ start_at(common, first): set
-│ Δ await client.talk(link, common, 4, clock.source.live): stop {result}
+│ Δ client.join(common, ▾link)
+│ ├ joined {who}
+│ ├ full   → ■ failed
+│ └ failed → ■ failed
+│ Δ await client.talk(who, common, 4, clock.source.live): stop {result}
 │ code: u8 := Δ result
 │ ├ quit          → 0
 │ ├ disconnected  → 1
@@ -34,8 +38,9 @@ pub async control probe(link: queue_connection, first: u64)
 │ ├ invalid_count → 4
 │ ├ unsupported   → 5
 │ └ broken        → 6
-│ Δ transport.close(▾link): closed │ failed → ■ failed
+│ Δ client.close(common, ▾who): closed │ failed → ■ failed
 │ q := contents(common)
+│ ? q.tube.users ≠ 0 ∨ q.tube.watchers ≠ 0 ∨ q.tube.waiting ≠ 0 → ■ broken
 │ n := len(q.pool.directory.rows)
 │ count := len(q.pool.directory.index)
 │ free := len(q.pool.directory.free)

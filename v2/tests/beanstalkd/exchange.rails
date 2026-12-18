@@ -28,7 +28,11 @@ async control exchange(link: queue_connection, from: clock.source)
     ■ closed {why: finish, jobs: usize} │ close_failed {why: finish, jobs: usize}
     uses clock.read, net.read, net.write
 │ Δ session.create(): made {common}
-│ Δ await client.talk(link, common, 4, from): stop {result}
+│ Δ client.join(common, ▾link)
+│ ├ joined {who}
+│ ├ full   → ■ close_failed {finish.broken, 0}
+│ └ failed → ■ close_failed {finish.broken, 0}
+│ Δ await client.talk(who, common, 4, from): stop {result}
 │ why: finish := Δ result
 │ ├ quit          → finish.quit
 │ ├ disconnected  → finish.disconnected
@@ -37,10 +41,14 @@ async control exchange(link: queue_connection, from: clock.source)
 │ ├ invalid_count → finish.invalid_count
 │ ├ unsupported   → finish.unsupported
 │ └ broken        → finish.broken
+│ Δ client.close(common, ▾who)
+│ ├ closed
+│ └ failed →
+│   ┆ after := contents(common)
+│   ┆ ■ close_failed {why, len(after.pool.directory.index)}
 │ q := contents(common)
-│ Δ transport.close(▾link)
-│ ├ closed → ■ closed {why, len(q.pool.directory.index)}
-│ └ failed → ■ close_failed {why, len(q.pool.directory.index)}
+│ ? q.tube.users ≠ 0 ∨ q.tube.watchers ≠ 0 ∨ q.tube.waiting ≠ 0 → ■ close_failed {finish.broken, 0}
+│ ■ closed {why, len(q.pool.directory.index)}
 ╵
 
 //! run serve(queue_connection#1) with [queue_read -> received {[113, 117, 105, 116, 13, 10, 112, 117, 116, 32, 56, 32, 48, 32, 50, 32, 52, 13, 10, 0, 255, 13, 10, 13, 10]}; queue_close -> closed] => done closed {finish.quit {}, 0} trace [queue_read(queue_connection#1, 230) -> received {[113, 117, 105, 116, 13, 10, 112, 117, 116, 32, 56, 32, 48, 32, 50, 32, 52, 13, 10, 0, 255, 13, 10, 13, 10]}; queue_close(queue_connection#1) -> closed]

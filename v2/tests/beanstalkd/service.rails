@@ -3,12 +3,14 @@ import "../../applications/beanstalkd/session.rails" as session
 
 pub async control start(socket: &queue_listener, count: u64, forever: bool)
     ■ result {why: u8, admitted: u64, failures: u64, jobs: usize}
+    ■ unbalanced
     uses clock.read, clock.sleep, net.accept, net.read, net.write
 │ Δ session.create(): made {common}
 │ plan := ? forever → service.budget.continuous │ service.budget.connections {count}
 │ Δ await service.serve(socket, common, 4, plan): ended {reason, admitted, failures}
 │ why: u8 := Δ reason: limit → 0 │ cancelled → 1 │ failed → 2
 │ final := contents(common)
+│ ? final.tube.users ≠ 0 ∨ final.tube.watchers ≠ 0 ∨ final.tube.waiting ≠ 0 → ■ unbalanced
 │ ■ result {why, admitted, failures, len(final.pool.directory.index)}
 ╵
 
@@ -48,3 +50,35 @@ pub async control start(socket: &queue_listener, count: u64, forever: bool)
 //! run start(queue_listener#1, 2, false) with [queue_now -> at {7}; queue_accept -> accepted {queue_connection#2}; queue_accept -> accepted {queue_connection#3}; queue_close -> closed; queue_close -> closed] cancel_at 12 => done result {0, 2, 0, 0} trace [queue_now() -> at {7}; queue_accept(queue_listener#1) -> accepted {queue_connection#2}; queue_accept(queue_listener#1) -> accepted {queue_connection#3}; queue_close(queue_connection#2) -> closed; queue_close(queue_connection#3) -> closed]
 //! run start(queue_listener#1, 2, false) with [queue_now -> at {7}; queue_accept -> accepted {queue_connection#2}; queue_accept -> accepted {queue_connection#3}; queue_read -> received {[112, 117, 116, 32, 56, 32, 48, 32, 50, 32, 51, 13, 10, 120, 0, 255, 13, 10, 113, 117, 105, 116, 13, 10]}; queue_now -> at {7}; queue_close -> closed; queue_close -> closed] cancel_at 19 => done result {0, 2, 0, 1} trace [queue_now() -> at {7}; queue_accept(queue_listener#1) -> accepted {queue_connection#2}; queue_accept(queue_listener#1) -> accepted {queue_connection#3}; queue_read(queue_connection#2, 230) -> received {[112, 117, 116, 32, 56, 32, 48, 32, 50, 32, 51, 13, 10, 120, 0, 255, 13, 10, 113, 117, 105, 116, 13, 10]}; queue_now() -> at {7}; queue_close(queue_connection#2) -> closed; queue_close(queue_connection#3) -> closed]
 //! run start(queue_listener#1, 2, false) with [queue_now -> at {7}; queue_accept -> accepted {queue_connection#2}; queue_accept -> accepted {queue_connection#3}; queue_read -> received {[112, 117, 116, 32, 56, 32, 48, 32, 50, 32, 51, 13, 10, 120, 0, 255, 13, 10, 113, 117, 105, 116, 13, 10]}; queue_now -> at {7}; queue_write -> wrote {12}; queue_close -> closed; queue_close -> closed] cancel_at 22 => done result {0, 2, 0, 1} trace [queue_now() -> at {7}; queue_accept(queue_listener#1) -> accepted {queue_connection#2}; queue_accept(queue_listener#1) -> accepted {queue_connection#3}; queue_read(queue_connection#2, 230) -> received {[112, 117, 116, 32, 56, 32, 48, 32, 50, 32, 51, 13, 10, 120, 0, 255, 13, 10, 113, 117, 105, 116, 13, 10]}; queue_now() -> at {7}; queue_write(queue_connection#2, [73, 78, 83, 69, 82, 84, 69, 68, 32, 49, 13, 10], [], []) -> wrote {12}; queue_close(queue_connection#2) -> closed; queue_close(queue_connection#3) -> closed]
+
+control seed(common: &cell<session.queue>, users: u32, watchers: u32) ■ set
+│ q: &~session.queue := ~open(common)
+│ q.tube.users ← users
+│ q.tube.watchers ← watchers
+│ ■ set
+╵
+
+pub async control full(socket: &queue_listener, users: u32, watchers: u32, limit: u64)
+    ■ result {why: u8, admitted: u64, failures: u64, using: u32, watching: u32}
+    uses clock.read, clock.sleep, net.accept, net.read, net.write
+│ Δ session.create(): made {common}
+│ Δ seed(common, users, watchers): set
+│ Δ await service.serve(socket, common, 4, service.budget.connections {limit})
+│ └ ended {reason, admitted, failures}
+│ why: u8 := Δ reason: limit → 0 │ cancelled → 1 │ failed → 2
+│ final := contents(common)
+│ ■ result {why, admitted, failures, final.tube.users, final.tube.watchers}
+╵
+
+//! run full(queue_listener#1, 4294967295, 9, 1) with [queue_now -> at {7}; queue_accept -> accepted {queue_connection#2}; queue_close -> closed] => done result {2, 1, 0, 4294967295, 9} trace [queue_now() -> at {7}; queue_accept(queue_listener#1) -> accepted {queue_connection#2}; queue_close(queue_connection#2) -> closed]
+//! run full(queue_listener#1, 4294967295, 9, 1) with [queue_now -> at {7}; queue_accept -> accepted {queue_connection#2}; queue_close -> failed] => done result {2, 1, 0, 4294967295, 9} trace [queue_now() -> at {7}; queue_accept(queue_listener#1) -> accepted {queue_connection#2}; queue_close(queue_connection#2) -> failed]
+//! run full(queue_listener#1, 4294967294, 9, 2) with [queue_now -> at {7}; queue_accept -> accepted {queue_connection#2}; queue_accept -> accepted {queue_connection#3}; queue_close -> closed; queue_close -> closed] => done result {2, 2, 0, 4294967294, 9} trace [queue_now() -> at {7}; queue_accept(queue_listener#1) -> accepted {queue_connection#2}; queue_accept(queue_listener#1) -> accepted {queue_connection#3}; queue_close(queue_connection#3) -> closed; queue_close(queue_connection#2) -> closed]
+//! run full(queue_listener#1, 4294967294, 9, 2) with [queue_now -> at {7}; queue_accept -> accepted {queue_connection#2}; queue_accept -> accepted {queue_connection#3}; queue_close -> failed; queue_close -> closed] => done result {2, 2, 0, 4294967294, 9} trace [queue_now() -> at {7}; queue_accept(queue_listener#1) -> accepted {queue_connection#2}; queue_accept(queue_listener#1) -> accepted {queue_connection#3}; queue_close(queue_connection#3) -> failed; queue_close(queue_connection#2) -> closed]
+//! run full(queue_listener#1, 4294967294, 9, 1) with [queue_now -> at {7}; queue_accept -> accepted {queue_connection#2}; queue_read -> disconnected; queue_close -> closed] => done result {0, 1, 0, 4294967294, 9} trace [queue_now() -> at {7}; queue_accept(queue_listener#1) -> accepted {queue_connection#2}; queue_read(queue_connection#2, 230) -> disconnected; queue_close(queue_connection#2) -> closed]
+//! run full(queue_listener#1, 4294967294, 9, 1) with [queue_now -> at {7}; queue_accept -> accepted {queue_connection#2}; queue_read -> disconnected; queue_close -> failed] => done result {0, 1, 1, 4294967294, 9} trace [queue_now() -> at {7}; queue_accept(queue_listener#1) -> accepted {queue_connection#2}; queue_read(queue_connection#2, 230) -> disconnected; queue_close(queue_connection#2) -> failed]
+//! run full(queue_listener#1, 4, 4294967295, 1) with [queue_now -> at {7}; queue_accept -> accepted {queue_connection#2}; queue_close -> closed] => done result {2, 1, 0, 4, 4294967295} trace [queue_now() -> at {7}; queue_accept(queue_listener#1) -> accepted {queue_connection#2}; queue_close(queue_connection#2) -> closed]
+//! run full(queue_listener#1, 4, 4294967295, 1) with [queue_now -> at {7}; queue_accept -> accepted {queue_connection#2}; queue_close -> failed] => done result {2, 1, 0, 4, 4294967295} trace [queue_now() -> at {7}; queue_accept(queue_listener#1) -> accepted {queue_connection#2}; queue_close(queue_connection#2) -> failed]
+//! run full(queue_listener#1, 4, 4294967294, 2) with [queue_now -> at {7}; queue_accept -> accepted {queue_connection#2}; queue_accept -> accepted {queue_connection#3}; queue_close -> closed; queue_close -> closed] => done result {2, 2, 0, 4, 4294967294} trace [queue_now() -> at {7}; queue_accept(queue_listener#1) -> accepted {queue_connection#2}; queue_accept(queue_listener#1) -> accepted {queue_connection#3}; queue_close(queue_connection#3) -> closed; queue_close(queue_connection#2) -> closed]
+//! run full(queue_listener#1, 4, 4294967294, 2) with [queue_now -> at {7}; queue_accept -> accepted {queue_connection#2}; queue_accept -> accepted {queue_connection#3}; queue_close -> failed; queue_close -> closed] => done result {2, 2, 0, 4, 4294967294} trace [queue_now() -> at {7}; queue_accept(queue_listener#1) -> accepted {queue_connection#2}; queue_accept(queue_listener#1) -> accepted {queue_connection#3}; queue_close(queue_connection#3) -> failed; queue_close(queue_connection#2) -> closed]
+//! run full(queue_listener#1, 4, 4294967294, 1) with [queue_now -> at {7}; queue_accept -> accepted {queue_connection#2}; queue_read -> disconnected; queue_close -> closed] => done result {0, 1, 0, 4, 4294967294} trace [queue_now() -> at {7}; queue_accept(queue_listener#1) -> accepted {queue_connection#2}; queue_read(queue_connection#2, 230) -> disconnected; queue_close(queue_connection#2) -> closed]
+//! run full(queue_listener#1, 4, 4294967294, 1) with [queue_now -> at {7}; queue_accept -> accepted {queue_connection#2}; queue_read -> disconnected; queue_close -> failed] => done result {0, 1, 1, 4, 4294967294} trace [queue_now() -> at {7}; queue_accept(queue_listener#1) -> accepted {queue_connection#2}; queue_read(queue_connection#2, 230) -> disconnected; queue_close(queue_connection#2) -> failed]

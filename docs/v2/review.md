@@ -1843,6 +1843,12 @@ oracle 16.319). `a_connection_counts_once_and_releases_the_socket_on_every_exit`
 exercises this separately from the service. There are no waiting
 clients in the live server yet.
 
+The live service registers an accepted peer before starting its
+worker (18 December, oracle 16.320). The test
+`the_listener_reaps_workers_while_accepting_and_drains_them_on_exit`
+observes both counts after cancellation, refusal and ordinary close.
+The connection still needs a way to ask for its tube's statistics.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

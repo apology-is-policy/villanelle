@@ -15005,6 +15005,26 @@ interpreters agreed at both widths. Fifteen changes failed cases,
 including dropping either update, reporting a clean close after
 failure and removing the last watch of a waiting client.
 
+### 16.320 Count admitted peers through the final drain, 18 December 2026
+
+The listener enters each new connection in the tube before
+spawning its worker. The worker borrows the peer for the exchange
+and consumes it on close. If admission fails after accepting a
+socket, include that accept in the count, stop the other workers
+and drain them. The close of an admitted peer can itself fail.
+
+The [service test](../../v2/tests/beanstalkd/service.rails) checks
+both counts after draining. It includes a full count at the first
+and second accept, refusal while another worker waits, and the last
+available place. All 48 traces agreed in the two interpreters at
+both widths. Ten changes failed cases. The eight client and service
+files gave 220 runs in agreement.
+
+The [loopback test](../../v2/tests/beanstalkd/host/service_test.c)
+printed `five service runs, nine connections closed once` for both
+widths at levels 0 and 2, and with address and undefined behavior
+checks on the C code at level 1.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

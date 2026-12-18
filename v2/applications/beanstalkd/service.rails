@@ -26,11 +26,11 @@ pub async control admit(socket: &queue_listener, common: &cell<session.queue>)
 pub copy variant budget: continuous │ connections {total: u64}
 pub copy variant stop: limit │ cancelled │ failed
 
-async control worker(link: queue_connection, common: &cell<session.queue>, limit: u32)
+async control worker(who: client.peer, common: &cell<session.queue>, limit: u32)
     ■ finished {issues: u64}
     uses clock.read, net.read, net.write
-│ Δ await client.talk(link, common, limit, clock.source.live): stop {why}
-│ Δ transport.close(▾link): closed │ failed → ■ finished {1}
+│ Δ await client.talk(who, common, limit, clock.source.live): stop {why}
+│ Δ client.close(common, ▾who): closed │ failed → ■ finished {1}
 │ Δ why
 │ ├ quit          → ■ finished {0}
 │ ├ disconnected  → ■ finished {0}
@@ -58,16 +58,24 @@ pub async control serve(
 │ ║ ┆ ├ accepted {link}
 │ ║ ┆ ├ failed    → □ failure
 │ ║ ┆ └ cancelled → □ stopped
-│ ║ ┆ spawn worker(▾link, common, limit) into active
 │ ║ ┆ n ← n +| 1
+│ ║ ┆ Δ client.join(common, ▾link)
+│ ║ ┆ ├ joined {first}
+│ ║ ┆ ├ full   → □ failure
+│ ║ ┆ └ failed → □ failure
+│ ║ ┆ spawn worker(▾first, common, limit) into active
 │ ║ ┆ ↑ more
 │ ║ Δ await first
 │ ║ ├ a: queue_accept(socket): accepted {peer} │ retry → ↑ more │ failed → □ failure
 │ ║ ├ next active:             finished {issues} → errors ← errors +| issues │ empty → ⊥
 │ ║ └ cancelled → □ stopped
 │ ╠═ a.accepted
-│ ║ ┆ spawn worker(▾peer, common, limit) into active
 │ ║ ┆ n ← n +| 1
+│ ║ ┆ Δ client.join(common, ▾peer)
+│ ║ ┆ ├ joined {next_peer}
+│ ║ ┆ ├ full   → □ failure
+│ ║ ┆ └ failed → □ failure
+│ ║ ┆ spawn worker(▾next_peer, common, limit) into active
 │ ║ ↑ more
 │
 ╞═ failure ∨ stopped: cancel active

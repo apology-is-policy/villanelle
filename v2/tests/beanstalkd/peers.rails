@@ -4,10 +4,10 @@ import "../../applications/beanstalkd/incoming.rails" as incoming
 import "../../applications/beanstalkd/session.rails" as session
 import "../../applications/beanstalkd/transport.rails" as transport
 
-async control worker(link: queue_connection, common: &cell<session.queue>, peer: u8)
+async control worker(who: client.peer, common: &cell<session.queue>, peer: u8)
     ■ finished {number: u8, reason: u8}
     uses clock.read, net.read, net.write
-│ Δ await client.talk(link, common, 4, clock.source.fixed {0}): stop {why}
+│ Δ await client.talk(who, common, 4, clock.source.fixed {0}): stop {why}
 │ code: u8 := Δ why
 │ ├ quit          → 0
 │ ├ disconnected  → 1
@@ -16,7 +16,7 @@ async control worker(link: queue_connection, common: &cell<session.queue>, peer:
 │ ├ invalid_count → 4
 │ ├ unsupported   → 5
 │ └ broken        → 6
-│ Δ transport.close(▾link)
+│ Δ client.close(common, ▾who)
 │ ├ closed → ■ finished {peer, code}
 │ └ failed → ■ finished {peer, 7}
 ╵
@@ -25,6 +25,7 @@ async control worker(link: queue_connection, common: &cell<session.queue>, peer:
 ┄ admission must not strand the first member on its next read.
 pub async control pair(socket: &queue_listener)
     ■ ended {admission: u8, order: [u8], results: [u8], jobs: usize}
+    ■ unbalanced
     uses clock.read, net.accept, net.read, net.write
 │ Δ session.create(): made {common}
 │ ~active: tasks<worker> := tasks()
@@ -39,7 +40,15 @@ pub async control pair(socket: &queue_listener)
 │ ║ └ cancelled →
 │ ║   ┆ status ← 2
 │ ║   ┆ □
-│ ║ spawn worker(▾link, common, peer) into active
+│ ║ Δ client.join(common, ▾link)
+│ ║ ├ joined {who}
+│ ║ ├ full →
+│ ║ │ ┆ status ← 1
+│ ║ │ ┆ □
+│ ║ └ failed →
+│ ║   ┆ status ← 1
+│ ║   ┆ □
+│ ║ spawn worker(▾who, common, peer) into active
 │ ║ ? peer = 2 → □
 │ ║ ↑ accept_client(2)
 │ ? status ≠ 0 → cancel active
@@ -53,6 +62,7 @@ pub async control pair(socket: &queue_listener)
 │ ║ results.push(reason)
 │ ║ ↑ drain
 │ q := contents(common)
+│ ? q.tube.users ≠ 0 ∨ q.tube.watchers ≠ 0 ∨ q.tube.waiting ≠ 0 → ■ unbalanced
 │ ■ ended {status, order, results, len(q.pool.directory.index)}
 ╵
 

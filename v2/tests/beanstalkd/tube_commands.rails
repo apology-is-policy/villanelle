@@ -13,7 +13,11 @@ pub async control serve(link: queue_connection, name: string, common: &cell<sess
     ■ closed {reason: u8} │ failed
     uses clock.read, net.read, net.write
 │ ? len(name) > 0 → Δ rename(common, name): set
-│ Δ await client.talk(link, common, 4, clock.source.live): stop {result}
+│ Δ client.join(common, ▾link)
+│ ├ joined {who}
+│ ├ full   → ■ failed
+│ └ failed → ■ failed
+│ Δ await client.talk(who, common, 4, clock.source.live): stop {result}
 │ code: u8 := Δ result
 │ ├ quit          → 0
 │ ├ disconnected  → 1
@@ -22,7 +26,7 @@ pub async control serve(link: queue_connection, name: string, common: &cell<sess
 │ ├ invalid_count → 4
 │ ├ unsupported   → 5
 │ └ broken        → 6
-│ Δ transport.close(▾link): closed │ failed → ■ failed
+│ Δ client.close(common, ▾who): closed │ failed → ■ failed
 │ ■ closed {code}
 ╵
 
@@ -39,6 +43,7 @@ pub async control state(link: queue_connection, name: string)
 │ Δ session.create(): made {common}
 │ Δ await serve(▾link, name, common): closed {code} │ failed → ■ failed
 │ q := contents(common)
+│ ? q.tube.users ≠ 0 ∨ q.tube.watchers ≠ 0 ∨ q.tube.waiting ≠ 0 → ■ failed
 │ Δ q.tube.service
 │ ├ active                   → ■ closed {code, q.tube.pauses, 0, 0}
 │ └ paused {duration, until} → ■ closed {code, q.tube.pauses, duration, until}
