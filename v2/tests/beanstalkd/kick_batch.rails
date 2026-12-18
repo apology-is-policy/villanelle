@@ -1,0 +1,89 @@
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/schedule.rails" as schedule
+import "../../applications/beanstalkd/store.rails" as store
+import "../../applications/beanstalkd/reserve.rails" as reserve
+
+control insert(s: &~store.pool, t: &~schedule.tube, delay: u32, hide: bool) ■ ok │ broken
+│ Δ store.put(~s, ~t, delay, delay, 1, 0, [])
+│ ├ inserted {key}
+│ ├ overflow     → ■ broken
+│ ├ no_ids       → ■ broken
+│ └ inconsistent → ■ broken
+│ ? ¬hide → ■ ok
+│ Δ reserve.claim(~s, ~t, key, 0, 0)
+│ ├ reserved
+│ ├ missing      → ■ broken
+│ ├ overflow     → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ reserve.bury(~s, ~t, key, 0, delay)
+│ ├ buried       → ■ ok
+│ ├ missing      → ■ broken
+│ └ inconsistent → ■ broken
+╵
+
+pub control batch(mixed: bool, bound: u32)
+    ■ ok {ids: [u64], n: u32, hidden: usize, delayed: usize} │ broken
+│ Δ store.create(): made {~s}
+│ Δ schedule.create(3): made {~t}
+│ Δ insert(~s, ~t, 4, false): ok │ broken → ■ broken
+│ Δ insert(~s, ~t, 3, mixed): ok │ broken → ■ broken
+│ Δ insert(~s, ~t, 2, mixed): ok │ broken → ■ broken
+│ Δ insert(~s, ~t, 1, false): ok │ broken → ■ broken
+│ Δ store.begin_kicks(t, bound): started {~plan}
+│ ~ids: [u64] := []
+│ ↻ step
+│ ║ Δ store.next_kick(~plan, ~s, ~t)
+│ ║ ├ kicked {key}
+│ ║ ├ finished {n} → ■ ok {ids, n, t.buried_jobs.count, len(t.delayed)}
+│ ║ └ inconsistent → ■ broken
+│ ║ ? len(ids) ≥ 4 → ■ broken
+│ ║ Δ reserve.next(~s, ~t, 8, 2)
+│ ║ ├ reserved {taken, end}
+│ ║ ├ empty        → ■ broken
+│ ║ ├ overflow     → ■ broken
+│ ║ └ inconsistent → ■ broken
+│ ║ ? taken.id ≠ key.id → ■ broken
+│ ║ ids.push(key.id)
+│ ║ ↑ step
+╵
+
+//! check
+//! run batch(true, 0) => done ok {[], 0, 2, 2}
+//! run batch(true, 1) => done ok {[2], 1, 1, 2}
+//! run batch(true, 2) => done ok {[2, 3], 2, 0, 2}
+//! run batch(true, 4294967295) => done ok {[2, 3], 2, 0, 2}
+//! run batch(false, 0) => done ok {[], 0, 0, 4}
+//! run batch(false, 1) => done ok {[4], 1, 0, 3}
+//! run batch(false, 3) => done ok {[4, 3, 2], 3, 0, 1}
+//! run batch(false, 4294967295) => done ok {[4, 3, 2, 1], 4, 0, 0}
+
+pub control switched(hide: bool) ■ ok {count: u32} │ broken
+│ Δ store.create(): made {~s}
+│ Δ schedule.create(1): made {~a}
+│ Δ schedule.create(2): made {~b}
+│ Δ insert(~s, ~b, 1, hide): ok │ broken → ■ broken
+│ Δ store.begin_kicks(a, 2): started {~plan}
+│ Δ store.next_kick(~plan, ~s, ~b): kicked → ■ broken │ finished → ■ broken │ inconsistent
+│ Δ store.next_kick(~plan, ~s, ~a)
+│ ├ kicked       → ■ broken
+│ ├ finished {n} → ■ ok {n}
+│ └ inconsistent → ■ broken
+╵
+
+//! run switched(true) => done ok {0}
+//! run switched(false) => done ok {0}
+
+pub control damaged(hide: bool) ■ safe {n: u32, hidden: usize, delayed: usize} │ broken
+│ Δ store.create(): made {~s}
+│ Δ schedule.create(1): made {~t}
+│ Δ insert(~s, ~t, 3, hide): ok │ broken → ■ broken
+│ Δ store.begin_kicks(t, 1): started {~plan}
+│ t.urgent ← 1
+│ Δ store.next_kick(~plan, ~s, ~t)
+│ ├ kicked       → ■ broken
+│ ├ finished     → ■ broken
+│ └ inconsistent → ■ safe {plan.count, t.buried_jobs.count, len(t.delayed)}
+╵
+
+//! run damaged(true) => done safe {0, 1, 0}
+//! run damaged(false) => done safe {0, 0, 1}

@@ -189,9 +189,8 @@ must arrange to wake waiting clients.
 
 `schedule.kick_delayed` selects a job by ticket. The control
 `schedule.kick_first_delayed` takes the earliest delayed job. Both
-move one job to the ready heap and count the kick. Upstream picks
-buried jobs first for a batch of kicks. The delayed operations alone
-cannot implement that command.
+move one job to the ready heap and count the kick. For a batch
+use the pool operations below.
 
 ## Burial order
 
@@ -222,6 +221,18 @@ delayed job even when both queues have entries. A ready or
 reserved job gives `missing`. To kick the oldest buried job use
 `store.kick_first_buried`. Neither operation changes the delay
 stored in the job. Ready order follows the priority set at burial.
+
+## A batch of kicks
+
+`store.begin_kicks` takes the tube and the bound in the command.
+If there is a buried job, the whole command takes jobs in burial
+order. Otherwise it takes delayed jobs in deadline order. This
+follows [kick_jobs](https://github.com/beanstalkd/beanstalkd/blob/25085c5f/prot.c#L678-L683).
+
+Call `store.next_kick` with that batch, the pool and the same tube.
+After `kicked`, serve waiting clients before taking another step.
+On `finished`, stop and use the returned count in the reply. A
+batch that empties its chosen queue stops even with capacity left.
 
 ## Testing the reader with the pool
 

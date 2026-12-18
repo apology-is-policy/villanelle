@@ -117,3 +117,12 @@ fn kick_by_ticket_can_pass_the_oldest_buried_job() {
         11,
     );
 }
+
+#[test]
+fn a_batch_of_kicks_keeps_its_original_source_between_reservations() {
+    check_client(
+        "kick_batch",
+        include_str!("beanstalkd/kick_batch.rails"),
+        12,
+    );
+}

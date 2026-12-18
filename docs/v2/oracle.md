@@ -14021,6 +14021,22 @@ the priority reversed the winner and counted both jobs as urgent.
 Checking the heap position or urgent count only after unlinking
 lost a buried job on an inconsistent queue.
 
+### 16.264 The source of a batch of kicks, 17 December 2026
+
+From `v2`, run `cargo test --test beanstalkd_jobs a_batch_of_kicks`.
+Both interpreters agree on twelve runs. The client reserves each
+job before the next step. With jobs 2 and 3 buried, the greatest
+bound takes just 2 then 3. With all four delayed the same bound
+takes 4, 3, 2 and 1. Zero moves nothing in either case. Other cases
+cover smaller bounds, empty queues, switching tubes and errors
+before the first kick.
+
+Eleven deliberate changes each failed a script. Choosing the source
+again after each reservation continued into the delayed queue.
+Using a strict comparison on the bound kicked a job at zero.
+Counting a failed step as the end of the batch hid a bad urgent
+count in both cases.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

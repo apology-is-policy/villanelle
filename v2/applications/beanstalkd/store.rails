@@ -98,3 +98,30 @@ pub control kick_first_buried(state: &~pool, t: &~schedule.tube)
 │ ├ missing      → ■ inconsistent
 │ └ inconsistent → ■ inconsistent
 ╵
+
+┄ Select one source for the whole command. Give the caller a turn
+┄ to serve waiters after each job reaches the ready heap.
+pub struct kicks {tube: usize, from_buried: bool, bound: u32, count: u32}
+
+pub control begin_kicks(t: &schedule.tube, bound: u32) ■ started {batch: kicks}
+│ ■ started {kicks {t.number, t.buried_jobs.count ≠ 0, bound, 0}}
+╵
+
+pub control next_kick(batch: &~kicks, state: &~pool, t: &~schedule.tube)
+    ■ kicked {key: jobs.ticket} │ finished {count: u32} │ inconsistent
+│ ? t.number ≠ batch.tube → ■ inconsistent
+│ ? batch.count ≥ batch.bound → ■ finished {batch.count}
+│ ? batch.from_buried →
+│ ┆ Δ kick_first_buried(~state, ~t)
+│ ┆ ├ kicked {key} →
+│ ┆ │ ┆ batch.count ← batch.count + 1
+│ ┆ │ ┆ ■ kicked {key}
+│ ┆ ├ empty        → ■ finished {batch.count}
+│ ┆ └ inconsistent → ■ inconsistent
+│ Δ schedule.kick_first_delayed(~t, ~state.places, ~state.directory)
+│ ├ kicked {first} →
+│ │ ┆ batch.count ← batch.count + 1
+│ │ ┆ ■ kicked {first}
+│ ├ empty        → ■ finished {batch.count}
+│ └ inconsistent → ■ inconsistent
+╵
