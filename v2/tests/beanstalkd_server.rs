@@ -1,6 +1,8 @@
 //! Build the public executable and drive it as a separate process.
 #[path = "../applications/beanstalkd/tests/activity.rs"]
 mod activity;
+#[path = "../applications/beanstalkd/tests/observer.rs"]
+mod observer;
 #[path = "../applications/beanstalkd/tests/process.rs"]
 mod process;
 #[path = "../applications/beanstalkd/tests/traffic.rs"]

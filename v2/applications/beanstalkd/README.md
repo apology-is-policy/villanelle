@@ -822,3 +822,19 @@ One oversized body contains a complete `quit` line. The test
 requires the server to skip the body and its CR LF, keep the
 connection open and answer the next `peek`. The two reports
 separate bad durations from bad tube names when counting pauses.
+
+## Comparing drain mode
+
+From `v2`, with `original` pointing to the upstream executable
+built from the revision above, run
+
+```sh
+rustc --edition 2024 applications/beanstalkd/tests/drain_client.rs -o /tmp/queue-drain
+/tmp/queue-drain upstream "$original"
+/tmp/queue-drain port /tmp/queue
+```
+
+The driver signals only the child it started. It waits for two
+producers before signaling and for the server to report drain mode
+before finishing an upload. The original passes. At this step the
+port loses the connection at the first signal.

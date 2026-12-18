@@ -15508,6 +15508,28 @@ The 19 launches in `beanstalkd_server` ran without a failure at
 32 and 64 bits at O0, O2 and O1 with ASan and UBSan on the C
 adapters. Ten further runs of the last build gave the same result.
 
+### 16.347 A signal between a put header and its trailer, 18 December 2026
+
+[The drain client](../../v2/applications/beanstalkd/tests/drain_client.rs)
+starts a child, checks its PID and keeps a second connection
+mid-upload. Only when the observer sees both producers does it
+send SIGUSR1. It waits for `draining: true` before sending the
+last byte and trailer. A third connection starts after another
+SIGUSR1. The test checks replies from all three sockets.
+
+With the executable from upstream `25085c5f`, the command in
+the port README exited zero in 20 successive runs. The first job
+remained readable and deletable. A pending upload, an empty body
+and a later connection's upload gave `DRAINING`. Format, size and
+trailer errors kept their own replies. Six put commands and
+three producers gave one job in total. Eleven wrong expectations
+each failed a check.
+
+With the executable of section 16.344 the first signal stopped
+the process. Reading the next line gave `Connection reset by peer`.
+The original activity observer still passed against both servers
+after sharing its wire reader with this test.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

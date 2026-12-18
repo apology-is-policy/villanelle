@@ -1990,6 +1990,12 @@ three-client trial and 27 upstream tests passed on each executable.
 The observer checks the response after an oversized body in the
 same write. These trials still use one tube and no waiting workers.
 
+Section 16.347 records a missing signal handler. SIGUSR1 stops
+the current server. Upstream refuses even an upload already in
+progress once the valid body ends. A bad trailer takes precedence.
+The comparison uses the real upstream executable since its test
+harness starts an in-process server with different signal handlers.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
