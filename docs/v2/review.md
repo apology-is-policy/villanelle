@@ -1803,6 +1803,10 @@ Reading job metadata without the body (18 December, oracle 16.312)
 uses the current lease, heap or list. The lookup is by ID within the
 supplied tube. Time conversion, printing and the command remain open.
 
+The clock calculation for job reports (18 December, oracle 16.313)
+covers signed differences beyond the range of an `i64` in nanoseconds.
+It leaves time sampling and output to the client and writer.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

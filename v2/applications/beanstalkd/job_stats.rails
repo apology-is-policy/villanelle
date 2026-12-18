@@ -1,0 +1,31 @@
+import "inspect.rails" as inspect
+
+┄ Divide after taking the difference. Measurements on opposite
+┄ sides of zero can be farther apart than i64.max nanoseconds.
+control distance(start: i64, end: i64) ⊢ start ≤ end
+    ■ whole {value: i64} ⇐ 0 ≤ value
+│ ? start ≥ 0 ∨ end < 0 → ■ whole {(end - start) ÷ 1000000000}
+│ left := u64(0 - (start + 1)) + 1
+│ elapsed := left + u64(end)
+│ ■ whole {i64(elapsed ÷ 1000000000)}
+╵
+
+pub control seconds(start: i64, end: i64) ■ elapsed {value: i64}
+│ ? start ≤ end →
+│ ┆ Δ distance(start, end): whole {n}
+│ ┆ ■ elapsed {n}
+│ Δ distance(end, start): whole {n}
+│ ■ elapsed {0 - n}
+╵
+
+pub control times(status: inspect.state, created: i64, now: i64)
+    ■ measured {age: i64, remaining: i64}
+│ Δ seconds(created, now): elapsed {age}
+│ deadline: i64 := Δ status
+│ ├ ready        → now
+│ ├ buried       → now
+│ ├ delayed {d}  → d
+│ └ reserved {r} → r
+│ Δ seconds(now, deadline): elapsed {remaining}
+│ ■ measured {age, remaining}
+╵

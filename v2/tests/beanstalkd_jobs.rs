@@ -191,3 +191,54 @@ fn the_delay_begins_at_completion_and_an_earlier_id_wins_an_equal_priority() {
 fn job_statistics_read_the_current_queue_deadline_and_counters() {
     check_client("inspect", include_str!("beanstalkd/inspect.rails"), 24);
 }
+
+#[test]
+fn job_times_truncate_the_signed_difference_even_across_zero() {
+    fn seconds(a: i64, b: i64) -> i128 {
+        (i128::from(b) - i128::from(a)) / 1_000_000_000
+    }
+
+    let mut cases = String::new();
+    let stamps = [
+        i64::MIN,
+        i64::MIN + 1,
+        -2_000_000_000,
+        -1_000_000_001,
+        -1_000_000_000,
+        -999_999_999,
+        -1,
+        0,
+        1,
+        999_999_999,
+        1_000_000_000,
+        1_000_000_001,
+        2_000_000_000,
+        i64::MAX - 1,
+        i64::MAX,
+    ];
+    for a in stamps {
+        for b in stamps {
+            let span = seconds(a, b);
+            writeln!(cases, "//! run span({a}, {b}) => done elapsed {{{span}}}").unwrap();
+        }
+    }
+
+    for (created, now, until) in [
+        (1, 2_000_000_000, 6_000_000_005),
+        (0, 1_000_000_000, 0),
+        (i64::MAX, i64::MIN, i64::MAX),
+        (i64::MIN, i64::MAX, i64::MIN),
+        (2_000_000_001, 999_999_999, 1_000_000_000),
+    ] {
+        for kind in 0..4 {
+            let age = seconds(created, now);
+            let remaining = if kind < 2 { 0 } else { seconds(now, until) };
+            writeln!(
+                cases,
+                "//! run sample({kind}, {created}, {now}, {until}) => done measured {{{age}, {remaining}}}"
+            )
+            .unwrap();
+        }
+    }
+    beanstalkd::check_cases("tests/beanstalkd/job_stats.rails", cases.trim_end(), 245);
+}

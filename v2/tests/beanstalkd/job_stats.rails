@@ -1,0 +1,14 @@
+import "../../applications/beanstalkd/inspect.rails" as inspect
+import "../../applications/beanstalkd/job_stats.rails" as stats
+
+pub control span(a: i64, b: i64) ■ elapsed {value: i64}
+│ forward stats.seconds(a, b)
+╵
+
+pub control sample(kind: u8, created: i64, now: i64, until: i64)
+    ■ measured {age: i64, remaining: i64}
+│ ? kind = 0 → forward stats.times(inspect.state.ready, created, now)
+│ ? kind = 1 → forward stats.times(inspect.state.buried, created, now)
+│ ? kind = 2 → forward stats.times(inspect.state.reserved {until}, created, now)
+│ forward stats.times(inspect.state.delayed {until}, created, now)
+╵

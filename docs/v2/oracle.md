@@ -14883,6 +14883,23 @@ Across the 24 inspection and 27 burial cases the two interpreters
 agreed. They caught 24 changes to the inspection and twelve to the
 shared checks and removal.
 
+### 16.313 Whole seconds in a job report, 18 December 2026
+
+[job_stats.seconds](../../v2/applications/beanstalkd/job_stats.rails)
+truncates the signed difference of two nanosecond readings toward
+zero. Across zero the nonnegative distance may span the full range of
+a `u64`. Compute it in that type, divide and only then restore the
+sign. The age starts at creation. Only a delayed or reserved job reports
+time left. A backward clock step can give a negative age.
+
+`job_times_truncate_the_signed_difference_even_across_zero` compares
+225 pairs and 20 state samples to subtraction and division at 128 bits.
+Both interpreters agreed on all 245 cases. Thirteen changes failed
+cases. The [native comparison](../../v2/applications/beanstalkd/README.md#checking-the-job-clock)
+checked 100,000 generated triples against 128-bit arithmetic at each
+width and optimization level. Reversing the remaining interval failed
+on case 2, which reported −353168237 instead of 353168237.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

@@ -686,3 +686,27 @@ without consulting the clock. The timer survives a failed write.
 the metadata for the supplied tube. A delay is a recorded duration,
 so it can remain nonzero after a job is ready. Only an outstanding
 lease or a delayed entry supplies a deadline.
+
+### Checking the job clock
+
+From `v2` with `vn` set to the V2 executable, run
+
+```sh
+out=$(mktemp -d)
+source_file=tests/beanstalkd/job_stats.rails
+for bits in 32 64
+do
+    "$vn" emit-c "$source_file" --usize "$bits" > "$out/module.h"
+    "$vn" emit-llvm "$source_file" --usize "$bits" > "$out/module.ll"
+    for level in 0 2
+    do
+        clang -std=gnu11 -O"$level" -Wall -Wextra -Werror -Wno-override-module \
+            -I"$out" "$out/module.ll" applications/beanstalkd/tests/seconds.c -o "$out/probe"
+        "$out/probe"
+    done
+done
+```
+
+All four runs printed `100000 triples, four job states`. Two further
+runs with `-O1 -fsanitize=address,undefined` on the C driver gave
+the same output. The driver requires a C compiler with `__int128`.
