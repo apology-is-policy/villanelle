@@ -233,3 +233,12 @@ fn a_connection_counts_once_and_releases_the_socket_on_every_exit() {
         24,
     );
 }
+
+#[test]
+fn a_tube_query_reads_one_snapshot_and_sends_the_whole_document() {
+    check_transport(
+        "tests/beanstalkd/tube_reports.rails",
+        include_str!("beanstalkd/tube_reports.rails"),
+        19,
+    );
+}

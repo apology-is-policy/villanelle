@@ -15061,6 +15061,21 @@ including changing the line order, removing the quotes and
 zeroing each number in turn. The earlier 46 cases for the
 snapshot and job counts still agreed.
 
+### 16.323 Reading a tube report on the connection, 18 December 2026
+
+For a known tube, read the clock, process the queue at that time
+and take the snapshot before writing. A missing tube gets
+`NOT_FOUND` without a clock call. A failed clock or a damaged
+queue ends the exchange.
+
+The [19 traces](../../v2/tests/beanstalkd/tube_reports.rails)
+cover full and partial writes, cancellation, a following command,
+incomplete and rejected bodies, a kick, deletion and reuse, repeated
+watch and use, and both sides of delay and pause deadlines.
+The two interpreters agreed on all 19 at both widths. Ten changes
+failed cases. The nine service and client files gave 239 runs in
+agreement. The server built after validating 7,154 certificates.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

@@ -4,7 +4,7 @@ The target is the job queue at upstream revision
 [`25085c5f`](https://github.com/beanstalkd/beanstalkd/tree/25085c5f).
 The in-memory job directory can serve several tubes. The loopback
 [server](#starting-the-server) currently uses one tube. It handles
-put, peeks, delete, both kicks, job reports, tube listings, pauses,
+put, peeks, delete, both kicks, job and tube reports, listings, pauses,
 protocol errors and quit across several TCP connections. A recognized
 but unsupported request closes its connection. See the [upstream
 tests](#running-upstream-tests) run against both servers. Waiting
@@ -454,7 +454,7 @@ moves at most one due job for a supplied clock reading.
 supplies a job limit and a clock source. The client samples the
 clock and ticks the tube at a valid put header, again after
 additional reads for its body, at a request for a queue head,
-at either kick command, at a job report and before setting
+at either kick command, at a job or tube report and before setting
 a pause. A peek or deletion by ID needs no clock reading.
 On a recognized command it cannot handle, it returns
 `unsupported`. The caller closes the peer on every outcome.
@@ -758,3 +758,7 @@ outlive the opening of the shared queue.
 `tube_stats.write` checks the tube name and returns an owned
 reply for `transport.send`. The length on the `OK` line excludes
 the final CR LF.
+
+`stats-tube default` asks the server for this report. A missing
+name gives `NOT_FOUND`. Repeating `use default` or `watch default`
+leaves the client counts unchanged.

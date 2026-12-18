@@ -9,6 +9,7 @@ import "peek.rails" as peek
 import "reply.rails" as reply
 import "session.rails" as session
 import "transport.rails" as transport
+import "tube_stats.rails" as tubes
 
 pub struct peer {link: queue_connection}
 
@@ -99,6 +100,23 @@ control report(common: &cell<session.queue>, from: clock.source, id: u64, used: 
 │ ├ missing      → forward word(reply.status.not_found, used)
 │ └ inconsistent → ■ stop {finish.broken}
 │ Δ stats.write(name, r, now)
+│ ├ made {send} → ■ answer {send, used}
+│ └ bad_name    → ■ stop {finish.broken}
+╵
+
+control tube_report(
+    common: &cell<session.queue>, from: clock.source, wanted: &string, used: usize
+)
+    ■ answer {message: output.pending, count: usize} │ stop {why: finish}
+    uses clock.read
+│ Δ session.find_tube(common, wanted)
+│ ├ present
+│ └ absent → forward word(reply.status.not_found, used)
+│ Δ advance(common, from): current {now} │ stop {why} → ■ stop {why}
+│ Δ session.tube_report(common, now)
+│ ├ found {name, r}
+│ └ inconsistent → ■ stop {finish.broken}
+│ Δ tubes.write(name, r)
 │ ├ made {send} → ■ answer {send, used}
 │ └ bad_name    → ■ stop {finish.broken}
 ╵
@@ -213,7 +231,7 @@ async control step(
 │ │ ┆ └ inconsistent → ■ stop {finish.broken}
 │ ├ stats                     → ■ stop {finish.unsupported}
 │ ├ stats_job {id, used}      → forward report(common, from, id, used)
-│ ├ stats_tube                → ■ stop {finish.unsupported}
+│ ├ stats_tube {tube, used}   → forward tube_report(common, from, tube, used)
 │ ├ list_tubes {used}         → forward list(common, used)
 │ ├ list_tube_used {used} →
 │ │ ┆ Δ session.tube_name(common): named {name}

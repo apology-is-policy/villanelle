@@ -1858,6 +1858,14 @@ The tube statistics writer has a byte comparison in
 (18 December, oracle 16.322). It takes a snapshot from its caller.
 The request and reply still need to be joined.
 
+The single-tube client accepts `stats-tube` (18 December, oracle
+16.323). In the first trace for a rejected trailer the script
+answered a write when the client read the clock. Section 16.306
+dates a job at its valid header even if the body fails. The script
+now supplies that reading. The expected error and the report of
+zero jobs are unchanged. `a_tube_query_reads_one_snapshot_and_sends_the_whole_document`
+holds this case. Concurrent observations remain to be tested.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
