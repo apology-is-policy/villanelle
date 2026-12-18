@@ -1961,6 +1961,12 @@ and real observations. Its first build lacked the declaration of
 `getentropy`. Including the system random header fixed the build.
 The standalone server has yet to initialize or call the adapter.
 
+Section 16.342 fixes the order of the 22 command lines in 28 cases.
+The initial fixture had a continuation without a rail (Y3), then
+a separate brace line (G8). Formatting the constructor from a
+single line gave a readable and accepted continuation. The server
+document still needs the other fields.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

@@ -872,3 +872,59 @@ fn the_instance_and_host_fields_keep_byte_order_and_quote_each_scalar() {
     }
     check_cases("applications/beanstalkd/identity.rails", &cases, 194);
 }
+
+#[test]
+fn the_command_lines_follow_the_protocol_order_even_when_totals_repeat() {
+    let mut cases = String::new();
+    let names = [
+        "put",
+        "peek",
+        "peek-ready",
+        "peek-delayed",
+        "peek-buried",
+        "reserve",
+        "reserve-with-timeout",
+        "delete",
+        "release",
+        "use",
+        "watch",
+        "ignore",
+        "bury",
+        "kick",
+        "touch",
+        "stats",
+        "stats-job",
+        "stats-tube",
+        "list-tubes",
+        "list-tube-used",
+        "list-tubes-watched",
+        "pause-tube",
+    ];
+    let mut show = |values: &[u64]| {
+        let mut lines = String::new();
+        if values.len() == names.len() {
+            for (name, value) in names.iter().zip(values) {
+                writeln!(lines, "cmd-{name}: {value}").unwrap();
+            }
+            writeln!(
+                cases,
+                "//! run show({values:?}) => done written {{{lines:?}}}"
+            )
+            .unwrap();
+        } else {
+            writeln!(cases, "//! run show({values:?}) => done wrong_length {{}}").unwrap();
+        }
+    };
+    show(&[]);
+    show(&[0; 21]);
+    show(&[1; 23]);
+    show(&[0; 22]);
+    show(&[u64::MAX; 22]);
+    show(&(1..=22).collect::<Vec<_>>());
+    for i in 0..22 {
+        let mut counts = [0; 22];
+        counts[i] = u64::MAX;
+        show(&counts);
+    }
+    check_cases("tests/beanstalkd/summary.rails", &cases, 28);
+}

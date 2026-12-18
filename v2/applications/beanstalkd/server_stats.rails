@@ -25,3 +25,18 @@ pub control read(
 │ Δ tubes.job_counts(pool, t): counted {jobs} │ inconsistent → ■ inconsistent
 │ ■ found {record {jobs, commands, pool.directory.timeouts, limit, people, t.waiting}}
 ╵
+
+┄ Follow the order of the server report. The three peek queues
+┄ and the two forms of reserve each have their own fields.
+pub control command_lines(r: &activity.requests) ■ written {text: string}
+│ begin := "cmd-put: {r.put}\ncmd-peek: {r.peek}\ncmd-peek-ready: {r.peek_ready}\n"
+│ queues := "cmd-peek-delayed: {r.peek_delayed}\ncmd-peek-buried: {r.peek_buried}\n"
+│ reserve := "cmd-reserve: {r.reserve}\ncmd-reserve-with-timeout: {r.reserve_with_timeout}\n"
+│ changes := "cmd-delete: {r.delete}\ncmd-release: {r.release}\ncmd-use: {r.use_tube}\n"
+│ watching := "cmd-watch: {r.watch}\ncmd-ignore: {r.ignore}\n"
+│ jobs := "cmd-bury: {r.bury}\ncmd-kick: {r.kick}\ncmd-touch: {r.touch}\n"
+│ reports := "cmd-stats: {r.stats}\ncmd-stats-job: {r.stats_job}\ncmd-stats-tube: {r.stats_tube}\n"
+│ listing := "cmd-list-tubes: {r.list_tubes}\ncmd-list-tube-used: {r.list_tube_used}\n"
+│ last := "cmd-list-tubes-watched: {r.list_tubes_watched}\ncmd-pause-tube: {r.pause_tube}\n"
+│ ■ written {"{begin}{queues}{reserve}{changes}{watching}{jobs}{reports}{listing}{last}"}
+╵

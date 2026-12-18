@@ -15408,6 +15408,22 @@ Twenty more runs of the 64-bit sanitized fixture gave the same
 line. Twenty-three changes failed checks, including dropping
 cleanup, publishing the PID early and swapping host fields.
 
+### 16.342 Server command lines in wire order, 18 December 2026
+
+[The command writer](../../v2/applications/beanstalkd/server_stats.rails)
+places all 22 totals between the queue lengths and `job-timeouts`.
+Even zero totals have their own lines. The field for `use` is
+`cmd-use` although the parser calls that alternative `use_tube`.
+
+In `beanstalkd_wire`,
+`the_command_lines_follow_the_protocol_order_even_when_totals_repeat`
+gave 28 comparisons with no failures. The table includes each
+field alone at the unsigned limit, repeated totals, an increasing
+sequence and three wrong lengths for the fixture. Each of 22
+field substitutions failed, as did exchanging two groups,
+omitting the last group, changing the spelling of `use` and
+adding a CR before the last LF.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
