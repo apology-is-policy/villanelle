@@ -1479,7 +1479,7 @@ release and deletion (oracle section 16.255).
 `a_delayed_kick_can_choose_a_ticket_or_the_earliest_deadline` covers
 individual kicks from the delayed queue (oracle section 16.256).
 
-The sixteen tests in `v2/tests/beanstalkd_jobs.rs` exercise 171 cases.
+The seventeen tests in `v2/tests/beanstalkd_jobs.rs` exercise 183 cases.
 `two_puts_leave_owned_jobs_when_the_reader_drops_its_input`
 joins the reader to the pool in a test client (oracle section 16.257).
 It handles only two puts and a local reservation.
@@ -1516,6 +1516,9 @@ that reserves each job immediately (oracle section 16.264).
 `a_peek_owns_the_bytes_even_after_deletion_and_reuse` checks the
 four peek operations through the in-memory pool (oracle section
 16.265).
+`pipelined_commands_select_a_job_by_the_queue_named_in_the_peek` runs
+a subset of commands from one buffer up to a peek or refusal. This
+tests a single tube with a fixed clock (oracle section 16.266).
 
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
@@ -3327,6 +3330,15 @@ visiting every child, before making those extra queries at the root.
 Ordinary liveness and the loan checks still visit the root. The bound
 and the decision procedure are unchanged. See oracle section 16.258
 for the test and its failing variant.
+
+The [early campaigns](https://github.com/apology-is-policy/villanelle/actions/runs/50171977265)
+on the checker change at `4fa8a0e3` had no findings in 20 reports.
+Compare stdout and stderr with the same options in the
+[previous campaigns](https://github.com/apology-is-policy/villanelle/actions/runs/50162215237).
+Five reports were byte-identical. In each of the other fifteen, only
+the line beginning `the search:` changed. Summing the differences
+on those lines gives 171,419 fewer queries and 327,551 fewer theory
+checks. Program, run and acceptance counts did not change.
 
 ## 6. Oracle and erased interpreter, slices 2 to 4
 

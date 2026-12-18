@@ -253,3 +253,10 @@ with two puts. It passes a copy of each borrowed body to `store.put`
 and drops the buffer before reserving a job. The test checks the
 selected job and the length of the unread tail. There is no network
 connection or command dispatcher in this test.
+
+Run `cargo test --test beanstalkd_jobs pipelined_commands_select` for
+a [second test client](../../tests/beanstalkd/commands_pool.rails).
+It handles `put`, `reserve-job`, `bury` and `kick-job` until the first
+`peek-ready`, `peek-delayed` or `peek-buried`. A refusal or an unsupported
+command stops the client. It uses one tube, one owner, time zero and
+a four-byte body limit. It does not write replies to a socket.

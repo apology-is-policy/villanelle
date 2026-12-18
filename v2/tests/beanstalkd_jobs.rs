@@ -131,3 +131,43 @@ fn a_batch_of_kicks_keeps_its_original_source_between_reservations() {
 fn a_peek_owns_the_bytes_even_after_deletion_and_reuse() {
     check_client("peek", include_str!("beanstalkd/peek.rails"), 9);
 }
+
+#[test]
+fn pipelined_commands_select_a_job_by_the_queue_named_in_the_peek() {
+    let mut cases = String::new();
+    let mut talk = |bytes: &[u8], end: &str| {
+        writeln!(cases, "//! run talk({bytes:?}) => done {end}").unwrap();
+    };
+
+    talk(
+        b"put 4 0 1 4\r\n\0\xff\r\n\r\nreserve-job 1\r\nbury 1 6\r\npeek-buried\r\nquit\r\n",
+        "found {1, [0, 255, 13, 10], 6}",
+    );
+    talk(
+        b"put 1 3 2 1\r\na\r\nreserve-job 1\r\nbury 1 2\r\nkick-job 1\r\npeek-ready\r\n",
+        "found {1, [97], 0}",
+    );
+    talk(
+        b"put 4 0 1 1\r\na\r\nput 8 0 1 1\r\nb\r\nreserve-job 2\r\nbury 2 0\r\nkick-job 2\r\npeek-ready\r\n",
+        "found {2, [98], 0}",
+    );
+    talk(
+        b"put 4 5 1 1\r\na\r\nput 8 2 1 1\r\nb\r\npeek-delayed\r\n!",
+        "found {2, [98], 1}",
+    );
+    talk(
+        b"put 4 5 1 1\r\na\r\nkick-job 1\r\npeek-delayed\r\n",
+        "absent {}",
+    );
+    talk(
+        b"put 4 0 1 1\r\na\r\nreserve-job 1\r\npeek-ready\r\n",
+        "absent {}",
+    );
+    talk(b"peek-buried\r\n", "absent {}");
+    talk(b"reserve-job 2\r\n", "stopped {0}");
+    talk(b"put 4 0 1 1\r\na\r\nbury 1 3\r\n", "stopped {16}");
+    talk(b"put 4 0 1 1\r\na\r\nkick-job 1\r\n", "stopped {16}");
+    talk(b"put 4 0 1 1\r\na\r\npeek-ready\r", "stopped {16}");
+    talk(b"put 4 0 1 1\r\na\r\nquit\r\n", "stopped {16}");
+    beanstalkd::check_cases("tests/beanstalkd/commands_pool.rails", cases.trim_end(), 12);
+}

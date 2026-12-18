@@ -14052,6 +14052,22 @@ delayed heap for the ready job returned job 4 and its bytes.
 Returning an empty body failed for both lookups. Removing the
 tube or lease check admitted a damaged entry.
 
+### 16.266 Pipelined commands through the first peek, 17 December 2026
+
+From `v2`, run `cargo test --test beanstalkd_jobs pipelined_commands_select`.
+The twelve cases pass a single byte buffer to a one-tube test client.
+It advances by the reader's byte count after each successful command.
+A peek returns the job ID, the copied body and the number of unread
+bytes, or reports an empty queue. A refused, incomplete or unsupported
+command stops at its first byte.
+
+Both interpreters agreed on all twelve cases. One job contains a zero,
+255 and a CRLF in its four bytes, followed by the framing CRLF. Another
+case buries the lower-ranked job with a new priority, kicks it by ID
+and expects it ahead of its competitor. Eleven deliberate changes each
+failed a case. The client uses one owner and a fixed clock. It exercises
+neither network replies nor waiting clients.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

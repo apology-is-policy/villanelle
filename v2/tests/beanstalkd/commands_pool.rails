@@ -1,0 +1,93 @@
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/request.rails" as request
+import "../../applications/beanstalkd/store.rails" as store
+import "../../applications/beanstalkd/schedule.rails" as schedule
+import "../../applications/beanstalkd/reserve.rails" as reserve
+import "../../applications/beanstalkd/peek.rails" as peek
+
+┄ One test client in one tube. Stop at the first peek or refused
+┄ command. There is no network or waiting client in this script.
+control step(s: &~store.pool, t: &~schedule.tube, input: &[u8])
+    ■ advanced {used: usize} ⇐ 0 < used ∧ used ≤ len(input)
+    ■ inspect {which: peek.source, used: usize} ⇐ 0 < used ∧ used ≤ len(input)
+    ■ stop
+    ■ broken
+│ Δ request.read(input, 4)
+│ ├ put {pri, delay, ttr, data, used} →
+│ │ ┆ Δ store.put(~s, ~t, pri, delay, ttr, 0, clone(data))
+│ │ ┆ ├ inserted     → ■ advanced {used}
+│ │ ┆ ├ overflow     → ■ broken
+│ │ ┆ ├ no_ids       → ■ broken
+│ │ ┆ └ inconsistent → ■ broken
+│ ├ reserve_job {id, used} →
+│ │ ┆ Δ jobs.locate(s.directory, id): found {key} │ missing → ■ stop
+│ │ ┆ Δ reserve.claim(~s, ~t, key, 7, 0)
+│ │ ┆ ├ reserved     → ■ advanced {used}
+│ │ ┆ ├ missing      → ■ stop
+│ │ ┆ ├ overflow     → ■ broken
+│ │ ┆ └ inconsistent → ■ broken
+│ ├ bury {id, pri, used} →
+│ │ ┆ Δ jobs.locate(s.directory, id): found {key} │ missing → ■ stop
+│ │ ┆ Δ reserve.bury(~s, ~t, key, 7, pri)
+│ │ ┆ ├ buried       → ■ advanced {used}
+│ │ ┆ ├ missing      → ■ stop
+│ │ ┆ └ inconsistent → ■ broken
+│ ├ kick_job {id, used} →
+│ │ ┆ Δ jobs.locate(s.directory, id): found {key} │ missing → ■ stop
+│ │ ┆ Δ store.kick(~s, ~t, key)
+│ │ ┆ ├ kicked       → ■ advanced {used}
+│ │ ┆ ├ missing      → ■ stop
+│ │ ┆ └ inconsistent → ■ broken
+│ ├ peek_ready {used}    → ■ inspect {peek.source.ready, used}
+│ ├ peek_delayed {used}  → ■ inspect {peek.source.delayed, used}
+│ ├ peek_buried {used}   → ■ inspect {peek.source.buried, used}
+│ ├ use_tube             → ■ stop
+│ ├ incomplete           → ■ stop
+│ ├ discard_line         → ■ stop
+│ ├ discard_body         → ■ stop
+│ ├ invalid_limit        → ■ stop
+│ ├ expected_crlf        → ■ stop
+│ ├ job_too_big          → ■ stop
+│ ├ watch                → ■ stop
+│ ├ ignore               → ■ stop
+│ ├ pause_tube           → ■ stop
+│ ├ reserve              → ■ stop
+│ ├ reserve_with_timeout → ■ stop
+│ ├ delete               → ■ stop
+│ ├ release              → ■ stop
+│ ├ touch                → ■ stop
+│ ├ peek                 → ■ stop
+│ ├ kick                 → ■ stop
+│ ├ stats                → ■ stop
+│ ├ stats_job            → ■ stop
+│ ├ stats_tube           → ■ stop
+│ ├ list_tubes           → ■ stop
+│ ├ list_tube_used       → ■ stop
+│ ├ list_tubes_watched   → ■ stop
+│ ├ quit                 → ■ stop
+│ ├ bad_format           → ■ stop
+│ └ unknown_command      → ■ stop
+╵
+
+pub control talk(input: [u8])
+    ■ found {id: u64, data: [u8], left: usize}
+    ■ absent
+    ■ stopped {used: usize}
+    ■ broken
+│ Δ store.create(): made {~s}
+│ Δ schedule.create(1): made {~t}
+│ ↻ read(i: usize := 0)
+│ ║ ⊢ i ≤ len(input)
+│ ║ Δ step(~s, ~t, input[i..len(input)])
+│ ║ ├ advanced {used} →
+│ ║ │ ┆ ? used > len(input) - i → ■ broken
+│ ║ │ ┆ ↑ read(i + used)
+│ ║ ├ inspect {which, bytes}
+│ ║ ├ stop   → ■ stopped {i}
+│ ║ └ broken → ■ broken
+│ ║ ? bytes > len(input) - i → ■ broken
+│ ║ Δ peek.in_tube(s.directory, t, which)
+│ ║ ├ found {id, data} → ■ found {id, data, len(input) - i - bytes}
+│ ║ ├ missing          → ■ absent
+│ ║ └ inconsistent     → ■ broken
+╵
