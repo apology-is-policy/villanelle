@@ -604,3 +604,51 @@ fn tube_lists_keep_the_given_order_and_only_count_document_bytes() {
     }
     check_cases("tests/beanstalkd/listing.rails", &cases, 22);
 }
+
+#[test]
+fn the_size_before_a_put_suffix_still_counts() {
+    let mut cases = String::new();
+    for (line, size) in [
+        ("put 1 0 1 3x", 3u32),
+        ("put 1 0 1 3 ", 3),
+        ("put 1 0 1 3 extra", 3),
+        ("put 0 0 0 0!", 0),
+        ("put 1 2 3   0009x2", 9),
+        ("put 1 2 3 19 7", 19),
+        ("put 4294967295 4294967295 4294967295 4294967295!", u32::MAX),
+    ] {
+        let bytes = line.as_bytes();
+        writeln!(cases, "//! run parse({bytes:?}) => done bad_format {{}}").unwrap();
+        writeln!(
+            cases,
+            "//! run trailing_put({bytes:?}) => done extra {{{size}}}"
+        )
+        .unwrap();
+    }
+    for line in [
+        "",
+        "PUT 1 2 3 4x",
+        "putx 1 2 3 4x",
+        "bury 1 2 3 4x",
+        "put",
+        "put 1 2 3",
+        "put 1 2 3  ",
+        "put 1 2 3 4",
+        "put 1 2 3   04",
+        "put 1 2 3 -1x",
+        "put 1 2 3 +1x",
+        "put 1 2 3 x",
+        "put x 2 3 4x",
+        "put 1 2x 3 4x",
+        "put 1 2 3x 4x",
+        "put 1 2 3 4294967296x",
+        "put 1 2 3 18446744073709551616x",
+        "put 4294967296 2 3 4x",
+        "put 1 4294967296 3 4x",
+        "put 1 2 4294967296 4x",
+    ] {
+        let bytes = line.as_bytes();
+        writeln!(cases, "//! run trailing_put({bytes:?}) => done other {{}}").unwrap();
+    }
+    check_cases("applications/beanstalkd/commands.rails", &cases, 34);
+}

@@ -1908,6 +1908,13 @@ trace. Workers and the server's command totals are still absent.
 Section 16.331 gives 46 comparisons for the 22 command totals.
 The frame reader does not yet update them.
 
+Section 16.332 distinguishes a put size with trailing bytes.
+The first version bound `_` three times on the same path (O1).
+Separate names for the three fields fixed the error. The readers
+still answer a malformed oversized header before draining the body.
+Upstream also counts a pause with a well-formed duration and a
+name that fails the leading hyphen or length rule.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

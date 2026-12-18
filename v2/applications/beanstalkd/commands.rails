@@ -14,6 +14,33 @@ control verb(line: &[u8])
 │ ║ ↑ scan(i + 1)
 ╵
 
+control put_prefix(line: &[u8], pos: usize)
+    ■ ready {pri: u32, wait: u32, runtime: u32, next: usize} ⇐ next ≤ len(line)
+    ■ bad_format
+│ Δ wire.decimal32(line, pos): number {pri, a} │ bad_format → ■ bad_format
+│ Δ wire.decimal32(line, a): number {wait, b} │ bad_format → ■ bad_format
+│ Δ wire.decimal32(line, b): number {runtime, c} │ bad_format → ■ bad_format
+│ ■ ready {pri, wait, runtime, c}
+╵
+
+┄ On BAD_FORMAT only, distinguish a size with trailing junk from a
+┄ missing or invalid size. The former counts as a put and may require
+┄ draining the body. Never treat it as an accepted upload.
+pub control trailing_put(line: &[u8]) ■ extra {size: u32} │ other
+│ Δ verb(line): word {cmd, pos} │ unknown_command → ■ other
+│ ? cmd ≠ "put" → ■ other
+│ Δ put_prefix(line, pos): ready {pri, wait, runtime, start} │ bad_format → ■ other
+│ ↻ scan(i: usize := start, digits: bool := false)
+│ ║ ⊢ start ≤ i ∧ i ≤ len(line)
+│ ║ ? i = len(line) → ■ other
+│ ║ c := line[i]
+│ ║ ? ¬digits ∧ c = 32 → ↑ scan(i + 1, false)
+│ ║ ? 48 ≤ c ∧ c ≤ 57 → ↑ scan(i + 1, true)
+│ ║ Δ wire.decimal32(line[0..i], start)
+│ ║ ├ number {size, end} → ■ extra {size}
+│ ║ └ bad_format         → ■ other
+╵
+
 pub control parse(line: &[u8])
     ■ put {priority: u32, delay: u32, ttr: u32, size: u32}
     ■ use_tube {tube: &string ∈ line}
@@ -46,9 +73,7 @@ pub control parse(line: &[u8])
 │ ├ word {cmd, pos}
 │ └ unknown_command → ■ unknown_command
 │ ? cmd = "put" →
-│ ┆ Δ wire.decimal32(line, pos): number {pri, a} │ bad_format → ■ bad_format
-│ ┆ Δ wire.decimal32(line, a): number {wait, b} │ bad_format → ■ bad_format
-│ ┆ Δ wire.decimal32(line, b): number {runtime, c} │ bad_format → ■ bad_format
+│ ┆ Δ put_prefix(line, pos): ready {pri, wait, runtime, c} │ bad_format → ■ bad_format
 │ ┆ Δ wire.decimal32(line, c): number {bytes, d} │ bad_format → ■ bad_format
 │ ┆ ? d ≠ len(line) → ■ bad_format
 │ ┆ ■ put {pri, wait, runtime, bytes}

@@ -15213,6 +15213,30 @@ the maximum value, then tries two indices outside its table. In
 each of the 22 arms, writing to the next field failed a case and
 replacing the wrapping addition with checked addition failed one.
 
+### 16.332 A size before trailing bytes, 18 December 2026
+
+After a format error, [commands](../../v2/applications/beanstalkd/commands.rails)
+can still distinguish a fourth unsigned decimal with extra bytes
+from an invalid number. With `-z 8` and the two connections of
+section 16.327, upstream returned `BAD_FORMAT` for the first five
+headers below and `JOB_TOO_BIG` after nine body bytes and CR LF
+for the last. The observer read `cmd-put` after each reply.
+
+| Header after `put 1 0 ` | Cumulative puts |
+| --- | ---: |
+| `1 3x` | 1 |
+| `1 3` followed by a space | 2 |
+| `1 4294967296x` | 2 |
+| `1 x` | 2 |
+| `1x 3` | 2 |
+| `1 9x` | 3 |
+
+In `beanstalkd_wire`, `the_size_before_a_put_suffix_still_counts`
+gave 34 runs and the original command test gave 101. Both interpreters
+agreed on all 135. Twelve changes failed cases, including swapping
+delay with time to run, overlooking the suffix and treating overflow
+as an extra field. Neither reader uses this distinction yet.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
