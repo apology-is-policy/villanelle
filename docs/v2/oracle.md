@@ -15354,6 +15354,26 @@ integer formatting or rejection. Both interpreters agreed on all
 192. Thirteen changes failed, including reversing the subtraction,
 dropping one microsecond digit and using the wrong modulus.
 
+### 16.339 An instance ID and three quoted fields, 18 December 2026
+
+[Identity](../../v2/applications/beanstalkd/identity.rails)
+prints each of the eight instance bytes as two lowercase hex
+digits, in read order. The three fields from `uname` must be
+UTF-8. Each becomes a single double-quoted YAML value. A quote
+or backslash gets a backslash. Outside printable ASCII the writer
+uses a four- or eight-digit Unicode escape. This preserves the
+value even when the host text contains a line break. Upstream
+places the raw bytes between quotes.
+
+In `beanstalkd_wire`,
+`the_instance_and_host_fields_keep_byte_order_and_quote_each_scalar`
+gave 194 comparisons with no failures. The 32 instance examples
+cover all byte values, with 16 more lengths rejected. The field
+examples cover all single ASCII bytes, 12 strings and six invalid
+encodings. Twenty changes failed a case, including swapping a
+hex digit, losing an opening quote and dropping the high part of
+a supplementary scalar.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

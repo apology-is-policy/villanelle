@@ -1,0 +1,50 @@
+control digit(n: u8) ⊢ n < 16
+    ■ found {value: u8}
+│ ? n < 10 → ■ found {48 + n}
+│ ■ found {87 + n}
+╵
+
+control pair(out: &~[u8], n: u8) ■ written
+│ Δ digit(n ÷ 16): found {first}
+│ Δ digit(n mod 16): found {last}
+│ out.push(first)
+│ out.push(last)
+│ ■ written
+╵
+
+┄ Upstream prints the eight bytes in the order it reads them.
+pub control instance(data: &[u8]) ■ encoded {text: string} │ invalid
+│ ? len(data) ≠ 8 → ■ invalid
+│ ~out: [u8] := []
+│ ∀ byte ∈ data
+│ ║ Δ pair(~out, byte): written
+│ Δ as_text(out): text {id} → ■ encoded {clone(id)} │ invalid → ■ invalid
+╵
+
+control escape(out: &~[u8], n: u32) ■ written
+│ ? 32 ≤ n ∧ n ≤ 126 →
+│ ┆ ? n = 34 ∨ n = 92 → out.push(92)
+│ ┆ out.push(u8(n))
+│ ┆ ■ written
+│ out.push(92)
+│ ? n ≤ 65535 →
+│ ┆ out.push(117)
+│ ? n > 65535 →
+│ ┆ out.push(85)
+│ ┆ Δ pair(~out, u8(n ÷ 16777216)): written
+│ ┆ Δ pair(~out, u8(n ÷ 65536 mod 256)): written
+│ Δ pair(~out, u8(n ÷ 256 mod 256)): written
+│ Δ pair(~out, u8(n mod 256)): written
+│ ■ written
+╵
+
+┄ Keep each quoted field on one line. Validate the host bytes
+┄ before walking the Unicode scalars.
+pub control quote(data: &[u8]) ■ encoded {text: string} │ invalid
+│ Δ as_text(data): text {field} │ invalid → ■ invalid
+│ ~out: [u8] := [34]
+│ ∀ scalar ∈ field
+│ ║ Δ escape(~out, scalar): written
+│ out.push(34)
+│ Δ as_text(out): text {quoted} → ■ encoded {clone(quoted)} │ invalid → ■ invalid
+╵

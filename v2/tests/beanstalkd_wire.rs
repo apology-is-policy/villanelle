@@ -802,3 +802,73 @@ fn the_server_clock_converts_whole_seconds_and_prints_six_fractional_digits() {
     }
     check_cases("applications/beanstalkd/metrics.rails", &cases, 192);
 }
+
+#[test]
+fn the_instance_and_host_fields_keep_byte_order_and_quote_each_scalar() {
+    let mut cases = String::new();
+    let bytes: Vec<u8> = (0..=255).collect();
+    for eight in bytes.chunks_exact(8) {
+        let expected = eight.iter().fold(String::new(), |mut s, byte| {
+            write!(s, "{byte:02x}").unwrap();
+            s
+        });
+        writeln!(
+            cases,
+            "//! run instance({eight:?}) => done encoded {{{expected:?}}}"
+        )
+        .unwrap();
+    }
+    for n in (0..=16).filter(|n| *n != 8) {
+        let wrong = &bytes[..n];
+        writeln!(cases, "//! run instance({wrong:?}) => done invalid {{}}").unwrap();
+    }
+
+    let mut quote = |field: &str| {
+        let raw = field.as_bytes();
+        let mut expected = String::from("\"");
+        for ch in field.chars() {
+            match ch {
+                '"' | '\\' => write!(expected, "\\{ch}").unwrap(),
+                ' '..='~' => expected.push(ch),
+                '\0'..='\u{ffff}' => write!(expected, "\\u{:04x}", ch as u32).unwrap(),
+                _ => write!(expected, "\\U{:08x}", ch as u32).unwrap(),
+            }
+        }
+        expected.push('"');
+        writeln!(
+            cases,
+            "//! run quote({raw:?}) => done encoded {{{expected:?}}}"
+        )
+        .unwrap();
+    };
+    for byte in 0..=127u8 {
+        quote(&char::from(byte).to_string());
+    }
+    for field in [
+        "",
+        "some host",
+        "line\nid: 2\r",
+        "\"\\",
+        "a: b # c",
+        "\u{80}\u{85}\u{9f}",
+        "\u{ff}\u{100}\u{7ff}\u{800}",
+        "a🦊e\u{301}",
+        "\u{2028}\u{2029}",
+        "\u{d7ff}\u{e000}",
+        "\u{feff}\u{ffff}",
+        "\u{10000}\u{10ffff}",
+    ] {
+        quote(field);
+    }
+    for invalid in [
+        b"\x80".as_slice(),
+        b"\xff",
+        b"\xc0\x80",
+        b"\xf0\x9f",
+        b"\xed\xa0\x80",
+        b"\xf4\x90\x80\x80",
+    ] {
+        writeln!(cases, "//! run quote({invalid:?}) => done invalid {{}}").unwrap();
+    }
+    check_cases("applications/beanstalkd/identity.rails", &cases, 194);
+}

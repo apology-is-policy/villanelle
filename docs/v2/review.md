@@ -1945,6 +1945,11 @@ Section 16.338 covers the conversion of elapsed time and both
 CPU time fields. The 192 cases exercise the arithmetic separately
 from the operating system.
 
+Section 16.339 covers the encoding of the instance ID and host
+fields. A first mutation script stopped after 15 changes when it
+looked for redundant parentheses. The corrected script exercised
+all 20 changes. The 194 cases use fixture data.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
