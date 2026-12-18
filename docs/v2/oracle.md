@@ -14376,6 +14376,23 @@ overflow and an extra heap position. Sixteen changes each failed a
 case, including exchanging delay and priority and losing the ID
 across a promotion.
 
+### 16.285 A connection using the shared tube, 18 December 2026
+
+From `v2`, run `cargo test --test beanstalkd_transport pipelined_puts`
+and `cargo test --test beanstalkd_socket the_compiled_client`.
+The original seventeen scripts and eleven socket exchanges of
+sections 16.276 and 16.281 retain their inputs and expectations.
+Three more in each group delete a ready job, delete a delayed job
+before a replacement and request deletion of unknown IDs. The job
+count is the number of live IDs, which can fall below the number
+of slots.
+
+The interpreters agreed on twenty scripts. The socket fixture prints
+`fourteen socket exchanges` at both widths and both levels and with
+the C host instrumented as in section 16.277. Sixteen changes each
+failed a case, including deleting the wrong ID and consuming one
+byte after an already consumed rejection.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

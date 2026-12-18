@@ -1624,6 +1624,11 @@ connection. Scripts check reentry and cancellation at three turns
 checks puts, peeks, removal of an unreserved job and single promotions
 through one cell (oracle section 16.284). No cell opening crosses a wait.
 
+`client.talk` now uses the shared tube. The tests of sections 16.276
+and 16.281 include three exchanges with deletion (oracle section
+16.285). The caller still supplies a fixed clock reading for the
+connection. Only unreserved jobs can be deleted through this control.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

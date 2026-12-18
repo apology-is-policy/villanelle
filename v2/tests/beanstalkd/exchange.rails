@@ -1,10 +1,5 @@
-import "../../applications/beanstalkd/frames.rails" as frames
-import "../../applications/beanstalkd/input.rails" as input
-import "../../applications/beanstalkd/output.rails" as output
-import "../../applications/beanstalkd/peek.rails" as peek
-import "../../applications/beanstalkd/reply.rails" as reply
-import "../../applications/beanstalkd/schedule.rails" as schedule
-import "../../applications/beanstalkd/store.rails" as store
+import "../../applications/beanstalkd/client.rails" as client
+import "../../applications/beanstalkd/session.rails" as session
 import "../../applications/beanstalkd/transport.rails" as transport
 
 pub copy variant finish
@@ -16,105 +11,23 @@ pub copy variant finish
 ├ unsupported
 └ broken
 
-control word(value: reply.status, used: usize)
-    ■ answer {message: output.pending, count: usize}
-│ Δ output.word(value): made {message}
-│ ■ answer {message, used}
-╵
-
-control found(id: u64, data: [u8], used: usize)
-    ■ answer {message: output.pending, count: usize}
-│ Δ output.with_body(reply.payload.found {id}, data): made {message}
-│ ■ answer {message, used}
-╵
-
-control first(s: &store.pool, t: &schedule.tube, which: peek.source, used: usize)
-    ■ answer {message: output.pending, count: usize} │ stop {why: finish}
-│ Δ peek.in_tube(s.directory, t, which)
-│ ├ found {id, data} → forward found(id, data, used)
-│ ├ missing          → forward word(reply.status.not_found, used)
-│ └ inconsistent     → ■ stop {finish.broken}
-╵
-
-┄ One test connection with a private tube and the clock at zero.
-┄ Only put, the four peeks, quit and protocol errors are in this test.
-async control step(link: &queue_connection, w: &~input.window, s: &~store.pool, t: &~schedule.tube)
-    ■ answer {message: output.pending, count: usize} │ stop {why: finish}
-    uses net.read
-│ Δ await frames.read(link, ~w, 4)
-│ ├ put {pri, delay, ttr, bytes_in, used} →
-│ │ ┆ Δ store.put(~s, ~t, pri, delay, ttr, 0, clone(bytes_in))
-│ │ ┆ ├ inserted {key} → forward word(reply.status.inserted {key.id}, used)
-│ │ ┆ ├ overflow       → ■ stop {finish.broken}
-│ │ ┆ ├ no_ids         → ■ stop {finish.broken}
-│ │ ┆ └ inconsistent   → ■ stop {finish.broken}
-│ ├ peek {id, used} →
-│ │ ┆ Δ peek.by_id(s.directory, id)
-│ │ ┆ ├ found {data} → forward found(id, data, used)
-│ │ ┆ └ missing      → forward word(reply.status.not_found, used)
-│ ├ peek_ready {used}    → forward first(s, t, peek.source.ready, used)
-│ ├ peek_delayed {used}  → forward first(s, t, peek.source.delayed, used)
-│ ├ peek_buried {used}   → forward first(s, t, peek.source.buried, used)
-│ ├ quit                 → ■ stop {finish.quit}
-│ ├ rejected {reason}    → forward word(reason, 0)
-│ ├ disconnected         → ■ stop {finish.disconnected}
-│ ├ failed               → ■ stop {finish.failed}
-│ ├ cancelled            → ■ stop {finish.cancelled}
-│ ├ invalid_count        → ■ stop {finish.invalid_count}
-│ ├ invalid_limit        → ■ stop {finish.broken}
-│ ├ inconsistent         → ■ stop {finish.broken}
-│ ├ use_tube             → ■ stop {finish.unsupported}
-│ ├ watch                → ■ stop {finish.unsupported}
-│ ├ ignore               → ■ stop {finish.unsupported}
-│ ├ pause_tube           → ■ stop {finish.unsupported}
-│ ├ reserve              → ■ stop {finish.unsupported}
-│ ├ reserve_with_timeout → ■ stop {finish.unsupported}
-│ ├ reserve_job          → ■ stop {finish.unsupported}
-│ ├ delete               → ■ stop {finish.unsupported}
-│ ├ release              → ■ stop {finish.unsupported}
-│ ├ bury                 → ■ stop {finish.unsupported}
-│ ├ touch                → ■ stop {finish.unsupported}
-│ ├ kick                 → ■ stop {finish.unsupported}
-│ ├ kick_job             → ■ stop {finish.unsupported}
-│ ├ stats                → ■ stop {finish.unsupported}
-│ ├ stats_job            → ■ stop {finish.unsupported}
-│ ├ stats_tube           → ■ stop {finish.unsupported}
-│ ├ list_tubes           → ■ stop {finish.unsupported}
-│ ├ list_tube_used       → ■ stop {finish.unsupported}
-│ └ list_tubes_watched   → ■ stop {finish.unsupported}
-╵
-
-async control talk(link: &queue_connection, s: &~store.pool)
-    ■ stop {why: finish}
-    uses net.read, net.write
-│ Δ schedule.create(1): made {~t}
-│ Δ input.create(): made {~w}
-│ ↻ exchange
-│ ║ Δ await step(link, ~w, ~s, ~t)
-│ ║ ├ answer {message, count}
-│ ║ └ stop {why} → ■ stop {why}
-│ ║ ? count > 0 →
-│ ║ ┆ Δ input.consume(~w, count)
-│ ║ ┆ ├ advanced
-│ ║ ┆ ├ invalid      → ■ stop {finish.broken}
-│ ║ ┆ └ inconsistent → ■ stop {finish.broken}
-│ ║ Δ await transport.send(link, message)
-│ ║ ├ sent          → ↑ exchange
-│ ║ ├ disconnected  → ■ stop {finish.disconnected}
-│ ║ ├ failed        → ■ stop {finish.failed}
-│ ║ ├ cancelled     → ■ stop {finish.cancelled}
-│ ║ ├ invalid_count → ■ stop {finish.invalid_count}
-│ ║ └ inconsistent  → ■ stop {finish.broken}
-╵
-
 pub async control serve(link: queue_connection)
     ■ closed {why: finish, jobs: usize} │ close_failed {why: finish, jobs: usize}
     uses net.read, net.write
-│ Δ store.create(): made {~s}
-│ Δ await talk(link, ~s): stop {why}
+│ Δ session.create(): made {common}
+│ Δ await client.talk(link, common, 4, 0): stop {result}
+│ why: finish := Δ result
+│ ├ quit          → finish.quit
+│ ├ disconnected  → finish.disconnected
+│ ├ failed        → finish.failed
+│ ├ cancelled     → finish.cancelled
+│ ├ invalid_count → finish.invalid_count
+│ ├ unsupported   → finish.unsupported
+│ └ broken        → finish.broken
+│ q := contents(common)
 │ Δ transport.close(▾link)
-│ ├ closed → ■ closed {why, len(s.directory.rows)}
-│ └ failed → ■ close_failed {why, len(s.directory.rows)}
+│ ├ closed → ■ closed {why, len(q.pool.directory.index)}
+│ └ failed → ■ close_failed {why, len(q.pool.directory.index)}
 ╵
 
 //! run serve(queue_connection#1) with [queue_read -> received {[113, 117, 105, 116, 13, 10, 112, 117, 116, 32, 56, 32, 48, 32, 50, 32, 52, 13, 10, 0, 255, 13, 10, 13, 10]}; queue_close -> closed] => done closed {finish.quit {}, 0} trace [queue_read(queue_connection#1, 230) -> received {[113, 117, 105, 116, 13, 10, 112, 117, 116, 32, 56, 32, 48, 32, 50, 32, 52, 13, 10, 0, 255, 13, 10, 13, 10]}; queue_close(queue_connection#1) -> closed]
@@ -134,3 +47,6 @@ pub async control serve(link: queue_connection)
 //! run serve(queue_connection#1) with [queue_read -> received {[]}; queue_close -> closed] => done closed {finish.invalid_count {}, 0} trace [queue_read(queue_connection#1, 230) -> received {[]}; queue_close(queue_connection#1) -> closed]
 //! run serve(queue_connection#1) with [queue_read -> received {[112, 117, 116, 32, 49, 32, 48, 32, 49, 32, 50, 13, 10, 120, 121, 13, 10, 112, 117, 116, 32, 56, 32, 48, 32, 50, 32, 52, 13, 10, 0, 255, 13, 10, 13, 10, 113, 117, 105, 116, 13, 10]}; queue_write -> wrote {0}; queue_close -> closed] => done closed {finish.invalid_count {}, 1} trace [queue_read(queue_connection#1, 230) -> received {[112, 117, 116, 32, 49, 32, 48, 32, 49, 32, 50, 13, 10, 120, 121, 13, 10, 112, 117, 116, 32, 56, 32, 48, 32, 50, 32, 52, 13, 10, 0, 255, 13, 10, 13, 10, 113, 117, 105, 116, 13, 10]}; queue_write(queue_connection#1, [73, 78, 83, 69, 82, 84, 69, 68, 32, 49, 13, 10], [], []) -> wrote {0}; queue_close(queue_connection#1) -> closed]
 //! run serve(queue_connection#1) with [queue_read -> received {[112, 117, 116, 32, 56, 32, 48, 32, 50, 32, 52, 13, 10, 0, 255, 13, 10, 13, 10, 112, 101, 101, 107, 45, 98, 117, 114, 105, 101, 100, 13, 10, 113, 117, 105, 116, 13, 10]}; queue_write -> wrote {12}; queue_write -> wrote {11}; queue_close -> failed] => done close_failed {finish.quit {}, 1} trace [queue_read(queue_connection#1, 230) -> received {[112, 117, 116, 32, 56, 32, 48, 32, 50, 32, 52, 13, 10, 0, 255, 13, 10, 13, 10, 112, 101, 101, 107, 45, 98, 117, 114, 105, 101, 100, 13, 10, 113, 117, 105, 116, 13, 10]}; queue_write(queue_connection#1, [73, 78, 83, 69, 82, 84, 69, 68, 32, 49, 13, 10], [], []) -> wrote {12}; queue_write(queue_connection#1, [78, 79, 84, 95, 70, 79, 85, 78, 68, 13, 10], [], []) -> wrote {11}; queue_close(queue_connection#1) -> failed]
+//! run serve(queue_connection#1) with [queue_read -> received {[112, 117, 116, 32, 49, 32, 48, 32, 49, 32, 50, 13, 10, 120, 121, 13, 10, 100, 101, 108, 101, 116, 101, 32, 49, 13, 10, 112, 101, 101, 107, 32, 49, 13, 10, 100, 101, 108, 101, 116, 101, 32, 49, 13, 10, 113, 117, 105, 116, 13, 10]}; queue_write -> wrote {12}; queue_write -> wrote {9}; queue_write -> wrote {11}; queue_write -> wrote {11}; queue_close -> closed] => done closed {finish.quit {}, 0} trace [queue_read(queue_connection#1, 230) -> received {[112, 117, 116, 32, 49, 32, 48, 32, 49, 32, 50, 13, 10, 120, 121, 13, 10, 100, 101, 108, 101, 116, 101, 32, 49, 13, 10, 112, 101, 101, 107, 32, 49, 13, 10, 100, 101, 108, 101, 116, 101, 32, 49, 13, 10, 113, 117, 105, 116, 13, 10]}; queue_write(queue_connection#1, [73, 78, 83, 69, 82, 84, 69, 68, 32, 49, 13, 10], [], []) -> wrote {12}; queue_write(queue_connection#1, [68, 69, 76, 69, 84, 69, 68, 13, 10], [], []) -> wrote {9}; queue_write(queue_connection#1, [78, 79, 84, 95, 70, 79, 85, 78, 68, 13, 10], [], []) -> wrote {11}; queue_write(queue_connection#1, [78, 79, 84, 95, 70, 79, 85, 78, 68, 13, 10], [], []) -> wrote {11}; queue_close(queue_connection#1) -> closed]
+//! run serve(queue_connection#1) with [queue_read -> received {[112, 117, 116, 32, 51, 32, 50, 32, 55, 32, 48, 13, 10, 13, 10, 100, 101, 108, 101, 116, 101, 32, 49, 13, 10, 112, 117, 116, 32, 49, 32, 48, 32, 49, 32, 50, 13, 10, 120, 121, 13, 10, 112, 101, 101, 107, 45, 114, 101, 97, 100, 121, 13, 10, 113, 117, 105, 116, 13, 10]}; queue_write -> wrote {12}; queue_write -> wrote {9}; queue_write -> wrote {12}; queue_write -> wrote {15}; queue_close -> closed] => done closed {finish.quit {}, 1} trace [queue_read(queue_connection#1, 230) -> received {[112, 117, 116, 32, 51, 32, 50, 32, 55, 32, 48, 13, 10, 13, 10, 100, 101, 108, 101, 116, 101, 32, 49, 13, 10, 112, 117, 116, 32, 49, 32, 48, 32, 49, 32, 50, 13, 10, 120, 121, 13, 10, 112, 101, 101, 107, 45, 114, 101, 97, 100, 121, 13, 10, 113, 117, 105, 116, 13, 10]}; queue_write(queue_connection#1, [73, 78, 83, 69, 82, 84, 69, 68, 32, 49, 13, 10], [], []) -> wrote {12}; queue_write(queue_connection#1, [68, 69, 76, 69, 84, 69, 68, 13, 10], [], []) -> wrote {9}; queue_write(queue_connection#1, [73, 78, 83, 69, 82, 84, 69, 68, 32, 50, 13, 10], [], []) -> wrote {12}; queue_write(queue_connection#1, [70, 79, 85, 78, 68, 32, 50, 32, 50, 13, 10], [120, 121], [13, 10]) -> wrote {15}; queue_close(queue_connection#1) -> closed]
+//! run serve(queue_connection#1) with [queue_read -> received {[100, 101, 108, 101, 116, 101, 32, 51, 13, 10, 112, 117, 116, 32, 49, 32, 48, 32, 49, 32, 50, 13, 10, 120, 121, 13, 10, 100, 101, 108, 101, 116, 101, 32, 50, 13, 10, 112, 101, 101, 107, 32, 49, 13, 10, 113, 117, 105, 116, 13, 10]}; queue_write -> wrote {11}; queue_write -> wrote {12}; queue_write -> wrote {11}; queue_write -> wrote {15}; queue_close -> closed] => done closed {finish.quit {}, 1} trace [queue_read(queue_connection#1, 230) -> received {[100, 101, 108, 101, 116, 101, 32, 51, 13, 10, 112, 117, 116, 32, 49, 32, 48, 32, 49, 32, 50, 13, 10, 120, 121, 13, 10, 100, 101, 108, 101, 116, 101, 32, 50, 13, 10, 112, 101, 101, 107, 32, 49, 13, 10, 113, 117, 105, 116, 13, 10]}; queue_write(queue_connection#1, [78, 79, 84, 95, 70, 79, 85, 78, 68, 13, 10], [], []) -> wrote {11}; queue_write(queue_connection#1, [73, 78, 83, 69, 82, 84, 69, 68, 32, 49, 13, 10], [], []) -> wrote {12}; queue_write(queue_connection#1, [78, 79, 84, 95, 70, 79, 85, 78, 68, 13, 10], [], []) -> wrote {11}; queue_write(queue_connection#1, [70, 79, 85, 78, 68, 32, 49, 32, 50, 13, 10], [120, 121], [13, 10]) -> wrote {15}; queue_close(queue_connection#1) -> closed]

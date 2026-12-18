@@ -84,6 +84,12 @@ int main(void) {
     RUN("reserve\r\n" PUT, "", UNSUPPORTED, 0);
     RUN("", "", DISCONNECTED, 0);
     RUN("", "", CANCELLED, 0);
-    puts("eleven socket exchanges");
+    RUN(PUT "delete 1\r\npeek 1\r\ndelete 1\r\n" QUIT_LINE,
+        "INSERTED 1\r\nDELETED\r\nNOT_FOUND\r\nNOT_FOUND\r\n", QUIT, 0);
+    RUN("put 3 2 7 0\r\n\r\ndelete 1\r\n" PUT "peek-ready\r\n" QUIT_LINE,
+        "INSERTED 1\r\nDELETED\r\nINSERTED 2\r\nFOUND 2 2\r\nxy\r\n", QUIT, 1);
+    RUN("delete 3\r\n" PUT "delete 2\r\npeek 1\r\n" QUIT_LINE,
+        "NOT_FOUND\r\nINSERTED 1\r\nNOT_FOUND\r\nFOUND 1 2\r\nxy\r\n", QUIT, 1);
+    puts("fourteen socket exchanges");
     return 0;
 }

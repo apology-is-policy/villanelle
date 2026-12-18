@@ -361,8 +361,8 @@ next request. Other errors end the connection.
 
 The [exchange test](../../tests/beanstalkd/exchange.rails) runs a
 connection from the first read through close. It uses one private
-tube at time zero. It accepts put, the four peek commands and quit,
-and sends error replies for malformed requests. Another valid command
+tube at time zero. It accepts put, the four peek commands,
+delete and quit, and sends error replies for malformed requests. Another valid command
 ends the test with `unsupported`. Run
 `cargo test --test beanstalkd_transport pipelined_puts` from `v2`.
 
@@ -437,3 +437,11 @@ single turn. A put copies the input bytes. A peek returns owned
 bytes so a writer can wait even if another task deletes the job.
 `session.delete_free` acts on unreserved jobs. `session.promote`
 moves at most one due job for a supplied clock reading.
+
+## Serving the command subset
+
+`client.talk` borrows a connection and a shared queue. The caller
+supplies a job limit and one clock reading for the exchange. This
+control handles put, peeks, delete, protocol errors and quit. On
+another valid command it returns `unsupported`. The caller closes
+the connection on every outcome.
