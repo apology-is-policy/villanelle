@@ -15635,6 +15635,24 @@ O2 and O1 with ASan and UBSan on the C adapters. Four deliberate
 changes failed cases, including never installing the handler and
 treating successful restoration as an error.
 
+### 16.354 Startup and restoration failures around drain mode, 18 December 2026
+
+[The entry fixture](../../v2/tests/beanstalkd/host/entry_test.c)
+injects failures at process initialization, installation of each
+handler and restoration of each handler. Two cases combine errors.
+The fixture calls the real operations on every other path. It
+runs the compiled server on an available port and raises SIGTERM
+just after flushing the announcement. It checks which calls ran,
+their order, the output streams, the state of the wake pipe and
+the exit status before cleaning up the test process.
+
+In `beanstalkd_socket`,
+`the_queue_entry_restores_both_handlers_even_when_one_call_fails`
+ran the seven failure cases and one successful case at both widths
+at O0, O2 and sanitized O1. Twenty further runs of the last build
+gave the expected line. Twelve changes failed checks, including
+an early return when restoring the drain handler failed.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

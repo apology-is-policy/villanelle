@@ -251,3 +251,24 @@ fn the_drain_signal_is_sticky_and_independent_of_shutdown() {
         "drain at install, two shutdown signals and three handler failures\n",
     );
 }
+
+#[test]
+fn the_queue_entry_restores_both_handlers_even_when_one_call_fails() {
+    fixture(
+        "entry",
+        &[
+            "connection",
+            "read",
+            "write",
+            "wait",
+            "listener",
+            "incoming",
+            "clock",
+            "alarm",
+            "process",
+            "drain",
+        ],
+        Some("applications/beanstalkd/server.rails"),
+        "seven failed entries and a clean start and stop\n",
+    );
+}

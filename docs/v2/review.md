@@ -2031,6 +2031,11 @@ waits for the initial two producers, the mode change and the
 three closes. Faults during installation and restoration at the
 process entry point still need direct tests.
 
+Section 16.354 exercises the process entry paths left open in
+16.353. A failed drain installation still restores the stop
+handlers. Failure to restore the drain handler does not suppress
+an attempt to restore the stop handlers or its diagnostic.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
