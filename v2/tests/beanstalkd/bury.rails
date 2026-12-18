@@ -1,0 +1,106 @@
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/buried.rails" as burial
+import "../../applications/beanstalkd/schedule.rails" as schedule
+import "../../applications/beanstalkd/store.rails" as store
+import "../../applications/beanstalkd/reserve.rails" as reserve
+
+control hold(s: &~store.pool, t: &~schedule.tube, owner: u64)
+    ■ held {key: jobs.ticket} │ broken
+│ Δ store.put(~s, ~t, 4, 9, 2, 0, [0, 255])
+│ ├ inserted {key}
+│ ├ overflow     → ■ broken
+│ ├ no_ids       → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ reserve.bury(~s, ~t, key, owner, 5): buried → ■ broken │ missing │ inconsistent → ■ broken
+│ Δ reserve.claim(~s, ~t, key, owner, 1)
+│ ├ reserved     → ■ held {key}
+│ ├ missing      → ■ broken
+│ ├ overflow     → ■ broken
+│ └ inconsistent → ■ broken
+╵
+
+pub control rebury(priority: u32) ■ ok {first: u64, next: u64, pri: u32, data: [u8]} │ broken
+│ Δ store.create(): made {~s}
+│ Δ schedule.create(2): made {~t}
+│ Δ hold(~s, ~t, 6): held {a} │ broken → ■ broken
+│ Δ hold(~s, ~t, 7): held {b} │ broken → ■ broken
+│ Δ reserve.bury(~s, ~t, a, 6, 12): buried │ missing → ■ broken │ inconsistent → ■ broken
+│ Δ reserve.bury(~s, ~t, b, 7, 0): buried │ missing → ■ broken │ inconsistent → ■ broken
+│ Δ reserve.bury(~s, ~t, a, 6, 0): buried → ■ broken │ missing │ inconsistent → ■ broken
+│ Δ reserve.touch(~s, a, 6, 4): touched → ■ broken │ missing │ overflow → ■ broken
+│ Δ reserve.next(~s, ~t, 6, 5)
+│ ├ reserved     → ■ broken
+│ ├ empty
+│ ├ overflow     → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ burial.first(t.buried_jobs, s.directory)
+│ ├ item {one}
+│ ├ empty        → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ reserve.claim(~s, ~t, a, 8, 9)
+│ ├ reserved
+│ ├ missing      → ■ broken
+│ ├ overflow     → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ reserve.bury(~s, ~t, a, 8, priority): buried │ missing → ■ broken │ inconsistent → ■ broken
+│ Δ burial.first(t.buried_jobs, s.directory)
+│ ├ item {two}
+│ ├ empty        → ■ broken
+│ └ inconsistent → ■ broken
+│ ? t.buried_jobs.count ≠ 2 ∨ t.urgent ≠ 0 → ■ broken
+│ Δ jobs.read(s.directory, a): found {j} │ missing → ■ broken
+│ Δ j.lease: free │ held → ■ broken
+│ ? j.buries ≠ 2 ∨ j.reserves ≠ 2 ∨ j.delay ≠ 9 ∨ j.releases ≠ 0 → ■ broken
+│ ■ ok {one.id, two.id, j.priority, clone(j.data)}
+╵
+
+//! check
+//! run rebury(0) => done ok {1, 2, 0, [0, 255]}
+//! run rebury(4294967295) => done ok {1, 2, 4294967295, [0, 255]}
+
+pub control refuse(kind: u8) ■ safe {owner: u64, end: i64, pri: u32, count: u32} │ broken
+│ Δ store.create(): made {~s}
+│ Δ schedule.create(2): made {~t}
+│ Δ schedule.create(3): made {~other}
+│ Δ hold(~s, ~t, 4): held {key} │ broken → ■ broken
+│ ? kind = 1 → s.places ← []
+│ ? kind = 2 → s.places ← [0]
+│ ? kind = 3 → s.links ← []
+│ ? kind = 4 → t.buried_jobs.head ← 0
+│ ? kind = 5 →
+│ ┆ Δ reserve.bury(~s, ~other, key, 4, 12): buried → ■ broken │ missing │ inconsistent → ■ broken
+│ ? kind = 6 →
+│ ┆ stale := jobs.ticket {key.id +% 1, key.slot}
+│ ┆ Δ reserve.bury(~s, ~t, stale, 4, 12): buried → ■ broken │ missing │ inconsistent → ■ broken
+│ ? kind ≤ 4 →
+│ ┆ who: u64 := ? kind = 0 → 5 │ 4
+│ ┆ Δ reserve.bury(~s, ~t, key, who, 12)
+│ ┆ ├ buried       → ■ broken
+│ ┆ ├ missing      → ? kind ≠ 0 → ■ broken
+│ ┆ └ inconsistent → ? kind = 0 → ■ broken
+│ ? t.buried_jobs.count ≠ 0 ∨ other.buried_jobs.count ≠ 0 → ■ broken
+│ Δ jobs.read(s.directory, key): found {j} │ missing → ■ broken
+│ Δ j.lease: held {owner, until} │ free → ■ broken
+│ ■ safe {owner, until, j.priority, j.buries}
+╵
+
+//! run refuse(0) => done safe {4, 2000000001, 4, 0}
+//! run refuse(1) => done safe {4, 2000000001, 4, 0}
+//! run refuse(2) => done safe {4, 2000000001, 4, 0}
+//! run refuse(3) => done safe {4, 2000000001, 4, 0}
+//! run refuse(4) => done safe {4, 2000000001, 4, 0}
+//! run refuse(5) => done safe {4, 2000000001, 4, 0}
+//! run refuse(6) => done safe {4, 2000000001, 4, 0}
+
+pub control rollover() ■ ok {count: u32} │ broken
+│ Δ store.create(): made {~s}
+│ Δ schedule.create(2): made {~t}
+│ Δ hold(~s, ~t, 0): held {key} │ broken → ■ broken
+│ Δ jobs.edit(~s.directory, key): found {before} │ missing → ■ broken
+│ before.buries ← u32.max
+│ Δ reserve.bury(~s, ~t, key, 0, 3): buried │ missing → ■ broken │ inconsistent → ■ broken
+│ Δ jobs.read(s.directory, key): found {j} │ missing → ■ broken
+│ ■ ok {j.buries}
+╵
+
+//! run rollover() => done ok {0}

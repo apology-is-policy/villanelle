@@ -195,6 +195,12 @@ cannot implement that command.
 
 ## Burial order
 
+Call `reserve.bury` with the reservation owner's ID and the new
+priority. The job leaves the reservation and joins the back of
+its tube's burial list. The operation increments the job's burial
+count and preserves the delay. A client can reserve it by ticket
+and bury it again. A waiter cannot take it from the ready queue.
+
 `buried.line` holds the tube number, oldest slot and count.
 Share one vector of `buried.link` between all tubes. There must
 be one link pair for each directory slot. Both fields start at

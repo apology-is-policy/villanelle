@@ -1479,7 +1479,7 @@ release and deletion (oracle section 16.255).
 `a_delayed_kick_can_choose_a_ticket_or_the_earliest_deadline` covers
 individual kicks from the delayed queue (oracle section 16.256).
 
-The twelve tests in `v2/tests/beanstalkd_jobs.rs` exercise 129 cases.
+The thirteen tests in `v2/tests/beanstalkd_jobs.rs` exercise 139 cases.
 `two_puts_leave_owned_jobs_when_the_reader_drops_its_input`
 joins the reader to the pool in a test client (oracle section 16.257).
 It handles only two puts and a local reservation.
@@ -1491,8 +1491,8 @@ The client harness compares the entire printed end, which includes
 the empty payload. The cases now spell `done overflow {}` as in
 the existing deadline fixture. Both still require overflow and the
 harness still checks every character.
-Choosing among tubes, tracking a client's reservations, buried jobs and their
-precedence for a batch of kicks, waiting clients, the log and the
+Choosing among tubes, tracking a client's reservations, kicks from the
+burial list and their precedence over delayed jobs, waiting clients, the log and the
 serving loop remain open. No server comparison has run.
 
 The [burial order study](../../experiments/collections_review/buried_queue/README.md)
@@ -1506,6 +1506,9 @@ vector (oracle section 16.260). The pool owns the links and each
 tube owns a list. `the_pool_unlinks_a_buried_job_before_releasing_its_slot`
 checks deletion and reservation by ticket after inserting jobs
 directly into the list (oracle section 16.261).
+`the_owner_can_bury_a_job_and_bury_it_again_after_an_explicit_claim`
+checks owner, priority and reentry into the list (oracle section
+16.262).
 
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to

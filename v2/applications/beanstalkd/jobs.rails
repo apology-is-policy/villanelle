@@ -16,6 +16,7 @@ pub struct job {
     timeouts: u32,
     releases: u32,
     kicks: u32,
+    buries: u32,
     data: [u8]
 }
 
@@ -64,7 +65,7 @@ pub control put(
 │ ~seconds := ttr
 │ ? seconds = 0 → seconds ← 1
 │ value := row.live {job {
-│     id, tube, priority, delay, seconds, now, reservation.free, 0, 0, 0, 0, data}}
+│     id, tube, priority, delay, seconds, now, reservation.free, 0, 0, 0, 0, 0, data}}
 │ ~slot := len(jobs.rows)
 │ ? len(jobs.free) > 0 →
 │ ┆ place := jobs.free[len(jobs.free) - 1]

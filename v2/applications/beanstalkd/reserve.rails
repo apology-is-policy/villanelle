@@ -1,3 +1,4 @@
+import "buried.rails" as burial
 import "jobs.rails" as jobs
 import "queues.rails" as queues
 import "schedule.rails" as schedule
@@ -52,4 +53,24 @@ pub control delete(state: &~store.pool, key: jobs.ticket, owner: u64)
 │ ├ deleted      → ■ deleted
 │ ├ missing      → ■ inconsistent
 │ └ inconsistent → ■ inconsistent
+╵
+
+pub control bury(
+    state: &~store.pool, t: &~schedule.tube, key: jobs.ticket, owner: u64, priority: u32
+) ■ buried │ missing │ inconsistent
+│ Δ jobs.read(state.directory, key): found {j} │ missing → ■ missing
+│ ? j.tube ≠ t.number → ■ missing
+│ Δ j.lease: held {who, previous} │ free → ■ missing
+│ ? who ≠ owner → ■ missing
+│ ? key.slot ≥ len(state.places) → ■ inconsistent
+│ ? state.places[key.slot] ≠ usize.max → ■ inconsistent
+│ Δ burial.append(~t.buried_jobs, ~state.links, state.directory, key)
+│ ├ added
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+│ Δ jobs.edit(~state.directory, key): found {job} │ missing → ■ inconsistent
+│ job.lease ← jobs.reservation.free
+│ job.priority ← priority
+│ job.buries ← job.buries +% 1
+│ ■ buried
 ╵

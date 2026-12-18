@@ -103,3 +103,8 @@ fn the_pool_unlinks_a_buried_job_before_releasing_its_slot() {
         7,
     );
 }
+
+#[test]
+fn the_owner_can_bury_a_job_and_bury_it_again_after_an_explicit_claim() {
+    check_client("bury", include_str!("beanstalkd/bury.rails"), 10);
+}

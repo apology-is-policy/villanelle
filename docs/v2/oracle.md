@@ -13990,6 +13990,21 @@ predecessor was damaged. The last case supplies the other broken
 link. All eleven changes now fail a script. A free slot still
 linked in either direction must be refused before issuing an ID.
 
+### 16.262 Burying a reservation, 17 December 2026
+
+From `v2`, run `cargo test --test beanstalkd_jobs the_owner_can_bury`.
+The two interpreters agree on ten runs. Bury jobs 1 and 2, reserve
+1 by ticket and bury it again. The oldest ticket is now 2. Job 1
+has the new priority, the original delay and bytes, two reservations
+and two burials. Its former owner cannot touch it. A wrong owner,
+another tube, a stale ticket or an inconsistent queue cannot change
+the old reservation. The last case wraps the 32-bit burial count.
+
+Thirteen deliberate changes each failed a script. Keeping the lease
+made a second burial report `inconsistent` instead of `missing`. Clearing the delay changed the stored job.
+Using checked addition instead of wrapping addition got stuck on
+the last case at [X7] E-Arith.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
