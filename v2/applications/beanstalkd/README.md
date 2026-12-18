@@ -452,8 +452,9 @@ moves at most one due job for a supplied clock reading.
 
 `client.talk` borrows a connection and a shared queue. The caller
 supplies a job limit and a clock source. The client samples the
-clock and ticks the tube after reading a complete put, a request
-for a queue head or either kick command. A lookup or deletion by
+clock and ticks the tube at a valid put header, again after
+additional reads for its body, at a request for a queue head and
+at either kick command. A lookup or deletion by
 ID needs no clock reading. The control handles put, peeks, delete,
 both kicks, protocol errors and quit. On another valid command it
 returns `unsupported`. The caller closes the connection on every
@@ -633,9 +634,15 @@ MACOSX_DEPLOYMENT_TARGET=15.0 CC=clang TEST_CC=gcc-15 \
     applications/beanstalkd/tests/upstream.sh "$clone" /tmp/queue /tmp/queue-client
 ```
 
-Each server printed one dot and `PASS`. The port still assigns
-job IDs after reading the body. The original does so on accepting
-the header, so a failed trailer can affect the next job's ID.
+Each server printed one dot and `PASS`. The client checks that a
+failed trailer spends an ID, and a malformed header or a job over
+the configured limit leaves the next ID unchanged.
+
+## Job IDs across connections
+
+The server assigns the ID at a valid put header within the size
+limit. A disconnect or bad trailer releases the unfinished slot.
+A second producer can finish first and still get the higher ID.
 
 The directory supports split puts. `jobs.begin` issues a ticket
 for a header, `jobs.finish` makes its bytes available by ID and

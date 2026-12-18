@@ -1739,20 +1739,21 @@ For `put 0 0 1 1\r\nx!!put 1 0 1 1\r\ny\r\nquit\r\n`, both reply
 the port says `INSERTED 1`. The original assigns the ID on
 accepting the header, before the body is available (`prot.c`,
 `make_job`). The port waits until the whole request succeeds.
-This can also change the order of IDs across producers. Open.
+This can also change the order of IDs across producers. The fix
+and its tests are recorded below at 16.306.
 
 The directory can now issue an ID at a header, finish its body
 or discard the pending slot (oracle 16.303). The pending state
 is another alternative of an existing directory row. It needs no
 second collection. The test rejects a repeated completion, a late
-discard, a stale ID on a reused slot and a corrupt free list. The
-connection still assigns the ID late.
+discard, a stale ID on a reused slot and a corrupt free list. The connection at this
+checkpoint still assigned the ID late.
 
 The shared queue separates header acceptance from enqueue
 (oracle 16.304). The first intake fixture gave only one pattern
 for the two fields of a successful peek. It was rejected with
-[U8]. Binding both fields fixes the fixture. The wire reader still
-has to make the two events distinct.
+[U8]. Binding both fields fixes the fixture. The wire reader at this
+checkpoint still combined the two events.
 
 The incremental frame reader now separates header and body
 (oracle 16.305). The first test used the reserved word `outcome`
@@ -1762,8 +1763,19 @@ instead of write. Awaiting a body already in the window had
 added a scheduling point. The synchronous buffered check keeps
 the write on that turn. A count binder first conflicted with an
 existing binder [W4]. With distinct names all earlier traces
-stand, including the same turn 22 cancellation. The ID difference
-of 16.302 still needs the client to issue a ticket at the header.
+stand, including the same turn 22 cancellation. Issuing a ticket
+at the header follows below.
+
+The difference in ID assignment found at 16.302 is closed on
+18 December 2026 by
+`the_client_spends_one_id_per_valid_header_and_returns_abandoned_slots`,
+`the_two_connection_tasks_share_jobs_across_pending_reads_and_writes`
+and the three-client exchange in `beanstalkd_server` (oracle
+16.306). The original two-command probe now gives
+`EXPECTED_CRLF` and `INSERTED 2` on both servers. The earlier
+executable failed the new three-client exchange. The port still
+lacks reservations across connections, multiple named tubes in
+the service, persistence and a full comparison with upstream.
 
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to

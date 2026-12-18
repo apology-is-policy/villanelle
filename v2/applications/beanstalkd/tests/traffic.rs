@@ -72,6 +72,26 @@ pub fn exchange(address: SocketAddr) {
         b"delete 5\r\ndelete 5\r\npeek 4\r\n",
         b"DELETED\r\nNOT_FOUND\r\nFOUND 4 0\r\n\r\n",
     );
+    // A valid header spends ID 6 even though its trailer is bad.
+    reply(
+        &mut writer,
+        b"put 0 0 1 1\r\nx!!put 1 0 1 1\r\ny\r\n",
+        b"EXPECTED_CRLF\r\nINSERTED 7\r\n",
+    );
+    reply(
+        &mut reader,
+        b"peek 6\r\npeek 7\r\n",
+        b"NOT_FOUND\r\nFOUND 7 1\r\ny\r\n",
+    );
+    // Neither a malformed header nor an oversized put spends an ID.
+    reply(&mut writer, b"put x 0 1 1\r\n", b"BAD_FORMAT\r\n");
+    writer.write_all(b"put 0 0 1 65536\r\n").unwrap();
+    writer.write_all(&bytes).unwrap();
+    reply(
+        &mut writer,
+        b"z\r\nput 1 0 1 1\r\nz\r\n",
+        b"JOB_TOO_BIG\r\nINSERTED 8\r\n",
+    );
     for mut socket in [partial, writer, reader] {
         socket.write_all(b"quit\r\n").unwrap();
         assert_eq!(socket.read(&mut [0]).unwrap(), 0);

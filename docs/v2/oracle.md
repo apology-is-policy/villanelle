@@ -14755,6 +14755,36 @@ Both interpreters agreed on 60 cases and twenty changes failed
 cases. The six framing and service files together ran 186 cases
 with no failures.
 
+### 16.306 The client issues IDs at put headers, 18 December 2026
+
+Run `cargo test --test beanstalkd_transport` in `v2`. The client
+begins a put before waiting for a body. On a bad trailer,
+disconnect, cancellation, invalid read count or failure, it
+releases that slot. Failure to send an insertion reply leaves
+the published job in place. A second clock reading after an
+additional read dates the enqueue. A fully buffered job still
+needs only one sample.
+
+The eighteen scripts in `queued.rails` check the job index, free
+slots, timestamps, urgent count, read budgets, replies and closes.
+Three new scripts in `peers.rails` stop the first producer at the
+header and complete the second one. The second gets ID 2, even
+if the first disconnects. The seven reader, peer and service files
+ran 207 cases in both interpreters. Eighteen changes failed
+`queued.rails` and four failed `peers.rails`.
+
+The [three-client run](../../v2/applications/beanstalkd/README.md#three-clients)
+now sends a bad trailer after five good jobs, then another good
+job. With the previous executable the port failed at byte 24
+of the combined reply (54, the digit 6, instead of 55, the
+digit 7). The corrected executable and the original each
+printed one dot and `PASS`. The next accepted ID after a
+malformed header and an oversized job was 8 for both. All 22
+upstream cases still passed on both servers. The port ran the
+extended process fixture at both widths with Clang at `-O0`
+and `-O2`, and with address and undefined behavior checks on
+the C host. Ten more instrumented runs at 64 bits succeeded.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

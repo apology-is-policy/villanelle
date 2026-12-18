@@ -1,6 +1,7 @@
 import "clock.rails" as clock
 import "frames.rails" as frames
 import "input.rails" as input
+import "jobs.rails" as jobs
 import "output.rails" as output
 import "peek.rails" as peek
 import "reply.rails" as reply
@@ -28,8 +29,8 @@ control found(id: u64, data: [u8], used: usize)
 │ ■ answer {message, used}
 ╵
 
-┄ Sample after the complete request has arrived. Nothing can switch
-┄ tasks between the tick and the synchronous operation that uses it.
+┄ Sample at a command and again if a body needed another read.
+┄ The cell closes before any further await.
 control advance(common: &cell<session.queue>, from: clock.source)
     ■ current {now: i64} │ stop {why: finish}
     uses clock.read
@@ -50,18 +51,28 @@ control first(common: &cell<session.queue>, from: clock.source, which: peek.sour
 │ └ inconsistent     → ■ stop {finish.broken}
 ╵
 
-control insert(
-    common: &cell<session.queue>, from: clock.source, pri: u32, delay: u32,
-    ttr: u32, bytes_in: &[u8], used: usize
-)
+control publish(
+    common: &cell<session.queue>, key: jobs.ticket, now: i64, data: &[u8], used: usize
+) ■ answer {message: output.pending, count: usize} │ stop {why: finish}
+│ Δ session.finish(common, key, now, data)
+│ ├ inserted {id} → forward word(reply.status.inserted {id}, used)
+│ ├ overflow      → ■ stop {finish.broken}
+│ ├ missing       → ■ stop {finish.broken}
+│ └ inconsistent  → ■ stop {finish.broken}
+╵
+
+control drop_body(common: &cell<session.queue>, key: jobs.ticket, why: finish)
+    ■ stop {why: finish}
+│ Δ session.discard(common, key)
+│ ├ discarded → ■ stop {why}
+│ └ missing   → ■ stop {finish.broken}
+╵
+
+control bad_body(common: &cell<session.queue>, key: jobs.ticket, reason: reply.status)
     ■ answer {message: output.pending, count: usize} │ stop {why: finish}
-    uses clock.read
-│ Δ advance(common, from): current {now} │ stop {why} → ■ stop {why}
-│ Δ session.put(common, pri, delay, ttr, now, bytes_in)
-│ ├ inserted {key} → forward word(reply.status.inserted {key}, used)
-│ ├ overflow       → ■ stop {finish.broken}
-│ ├ no_ids         → ■ stop {finish.broken}
-│ └ inconsistent   → ■ stop {finish.broken}
+│ Δ session.discard(common, key)
+│ ├ discarded → forward word(reason, 0)
+│ └ missing   → ■ stop {finish.broken}
 ╵
 
 ┄ The caller advances only after the last use of a field in the window.
@@ -73,20 +84,26 @@ async control step(
     uses clock.read, net.read
 │ Δ await frames.read(link, ~w, limit)
 │ ├ put {pri, delay, ttr, size, header} →
+│ │ ┆ Δ advance(common, from): current {created} │ stop {why} → ■ stop {why}
+│ │ ┆ Δ session.begin(common, pri, delay, ttr, created)
+│ │ ┆ ├ issued {ticket}
+│ │ ┆ ├ no_ids       → ■ stop {finish.broken}
+│ │ ┆ └ inconsistent → ■ stop {finish.broken}
 │ │ ┆ Δ frames.buffered(~w, limit, size, header)
-│ │ ┆ ├ body {bytes, byte_count} → forward insert(common, from, pri, delay, ttr, bytes, byte_count)
-│ │ ┆ ├ rejected {bad}           → forward word(bad, 0)
-│ │ ┆ ├ inconsistent             → ■ stop {finish.broken}
+│ │ ┆ ├ body {bytes, byte_count} → forward publish(common, ticket, created, bytes, byte_count)
+│ │ ┆ ├ rejected {bad}           → forward bad_body(common, ticket, bad)
+│ │ ┆ ├ inconsistent             → forward drop_body(common, ticket, finish.broken)
 │ │ ┆ └ incomplete
 │ │ ┆ Δ await frames.payload(link, ~w, limit, size, header)
 │ │ ┆ ├ body {bytes_in, used, waited}
-│ │ ┆ ├ rejected {reason} → forward word(reason, 0)
-│ │ ┆ ├ disconnected      → ■ stop {finish.disconnected}
-│ │ ┆ ├ failed            → ■ stop {finish.failed}
-│ │ ┆ ├ cancelled         → ■ stop {finish.cancelled}
-│ │ ┆ ├ invalid_count     → ■ stop {finish.invalid_count}
-│ │ ┆ └ inconsistent      → ■ stop {finish.broken}
-│ │ ┆ forward insert(common, from, pri, delay, ttr, bytes_in, used)
+│ │ ┆ ├ rejected {reason} → forward bad_body(common, ticket, reason)
+│ │ ┆ ├ disconnected      → forward drop_body(common, ticket, finish.disconnected)
+│ │ ┆ ├ failed            → forward drop_body(common, ticket, finish.failed)
+│ │ ┆ ├ cancelled         → forward drop_body(common, ticket, finish.cancelled)
+│ │ ┆ ├ invalid_count     → forward drop_body(common, ticket, finish.invalid_count)
+│ │ ┆ └ inconsistent      → forward drop_body(common, ticket, finish.broken)
+│ │ ┆ Δ advance(common, from): current {now} │ stop {end} → forward drop_body(common, ticket, end)
+│ │ ┆ forward publish(common, ticket, now, bytes_in, used)
 │ ├ peek {id, used} →
 │ │ ┆ Δ session.by_id(common, id)
 │ │ ┆ ├ found {data} → forward found(id, data, used)

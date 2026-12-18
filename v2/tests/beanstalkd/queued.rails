@@ -1,0 +1,73 @@
+import "../../applications/beanstalkd/client.rails" as client
+import "../../applications/beanstalkd/clock.rails" as clock
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/transport.rails" as transport
+
+control start_at(common: &cell<session.queue>, first: u64) ■ set
+│ q: &~session.queue := ~open(common)
+│ q.pool.directory.next_id ← first
+│ ■ set
+╵
+
+pub async control probe(link: queue_connection, first: u64)
+    ■ closed {
+          reason: u8,
+          next_id: u64,
+          live: usize,
+          slots: usize,
+          freed: usize,
+          created: i64,
+          due: i64,
+          urgent: usize
+      }
+    ■ failed │ broken
+    uses clock.read, net.read, net.write
+│ Δ session.create(): made {common}
+│ Δ start_at(common, first): set
+│ Δ await client.talk(link, common, 4, clock.source.live): stop {result}
+│ code: u8 := Δ result
+│ ├ quit          → 0
+│ ├ disconnected  → 1
+│ ├ failed        → 2
+│ ├ cancelled     → 3
+│ ├ invalid_count → 4
+│ ├ unsupported   → 5
+│ └ broken        → 6
+│ Δ transport.close(▾link): closed │ failed → ■ failed
+│ q := contents(common)
+│ n := len(q.pool.directory.rows)
+│ count := len(q.pool.directory.index)
+│ free := len(q.pool.directory.free)
+│ ? count > n ∨ free ≠ n - count → ■ broken
+│ ? n ≠ len(q.pool.links) ∨ n ≠ len(q.pool.places) → ■ broken
+│ ~created: i64 := 0
+│ ? count ≠ 0 →
+│ ┆ Δ jobs.locate(q.pool.directory, q.pool.directory.next_id -% 1)
+│ ┆ ├ found {key}
+│ ┆ └ missing → ■ broken
+│ ┆ Δ jobs.read(q.pool.directory, key): found {j} │ missing → ■ broken
+│ ┆ created ← j.created
+│ ~due: i64 := 0
+│ ? len(q.tube.delayed) > 0 → due ← q.tube.delayed[0].rank
+│ ■ closed {code, q.pool.directory.next_id, count, n, free, created, due, q.tube.urgent}
+╵
+
+//! run probe(queue_connection#1, 1) with [queue_read -> received {[112, 117, 116, 32, 49, 32, 49, 32, 50, 32, 49, 13, 10, 97, 13, 10, 113, 117, 105, 116, 13, 10]}; queue_now -> at {10}; queue_write -> wrote {12}; queue_close -> closed] => done closed {0, 2, 1, 1, 0, 10, 1000000010, 0} trace [queue_read(queue_connection#1, 230) -> received {[112, 117, 116, 32, 49, 32, 49, 32, 50, 32, 49, 13, 10, 97, 13, 10, 113, 117, 105, 116, 13, 10]}; queue_now() -> at {10}; queue_write(queue_connection#1, [73, 78, 83, 69, 82, 84, 69, 68, 32, 49, 13, 10], [], []) -> wrote {12}; queue_close(queue_connection#1) -> closed]
+//! run probe(queue_connection#1, 1) with [queue_read -> received {[112, 117, 116, 32, 49, 32, 49, 32, 50, 32, 49, 13, 10]}; queue_now -> at {10}; queue_read -> received {[97, 13, 10, 113, 117, 105, 116, 13, 10]}; queue_now -> at {87}; queue_write -> wrote {12}; queue_close -> closed] => done closed {0, 2, 1, 1, 0, 10, 1000000087, 0} trace [queue_read(queue_connection#1, 230) -> received {[112, 117, 116, 32, 49, 32, 49, 32, 50, 32, 49, 13, 10]}; queue_now() -> at {10}; queue_read(queue_connection#1, 217) -> received {[97, 13, 10, 113, 117, 105, 116, 13, 10]}; queue_now() -> at {87}; queue_write(queue_connection#1, [73, 78, 83, 69, 82, 84, 69, 68, 32, 49, 13, 10], [], []) -> wrote {12}; queue_close(queue_connection#1) -> closed]
+//! run probe(queue_connection#1, 1) with [queue_read -> received {[112, 117, 116, 32, 49, 32, 49, 32, 50, 32, 49, 13]}; queue_read -> received {[10, 97]}; queue_now -> at {10}; queue_read -> received {[13]}; queue_read -> received {[10, 113, 117, 105, 116, 13, 10]}; queue_now -> at {44}; queue_write -> wrote {12}; queue_close -> closed] => done closed {0, 2, 1, 1, 0, 10, 1000000044, 0} trace [queue_read(queue_connection#1, 230) -> received {[112, 117, 116, 32, 49, 32, 49, 32, 50, 32, 49, 13]}; queue_read(queue_connection#1, 218) -> received {[10, 97]}; queue_now() -> at {10}; queue_read(queue_connection#1, 216) -> received {[13]}; queue_read(queue_connection#1, 215) -> received {[10, 113, 117, 105, 116, 13, 10]}; queue_now() -> at {44}; queue_write(queue_connection#1, [73, 78, 83, 69, 82, 84, 69, 68, 32, 49, 13, 10], [], []) -> wrote {12}; queue_close(queue_connection#1) -> closed]
+//! run probe(queue_connection#1, 1) with [queue_read -> received {[112, 117, 116, 32, 49, 32, 49, 32, 50, 32, 49, 13, 10]}; queue_now -> at {10}; queue_read -> disconnected; queue_close -> closed] => done closed {1, 2, 0, 1, 1, 0, 0, 0} trace [queue_read(queue_connection#1, 230) -> received {[112, 117, 116, 32, 49, 32, 49, 32, 50, 32, 49, 13, 10]}; queue_now() -> at {10}; queue_read(queue_connection#1, 217) -> disconnected; queue_close(queue_connection#1) -> closed]
+//! run probe(queue_connection#1, 1) with [queue_read -> received {[112, 117, 116, 32, 49, 32, 49, 32, 50, 32, 49, 13, 10]}; queue_now -> at {10}; queue_read -> failed; queue_close -> closed] => done closed {2, 2, 0, 1, 1, 0, 0, 0} trace [queue_read(queue_connection#1, 230) -> received {[112, 117, 116, 32, 49, 32, 49, 32, 50, 32, 49, 13, 10]}; queue_now() -> at {10}; queue_read(queue_connection#1, 217) -> failed; queue_close(queue_connection#1) -> closed]
+//! run probe(queue_connection#1, 1) with [queue_read -> received {[112, 117, 116, 32, 49, 32, 49, 32, 50, 32, 49, 13, 10]}; queue_now -> at {10}; queue_read -> cancelled; queue_close -> closed] => done closed {3, 2, 0, 1, 1, 0, 0, 0} trace [queue_read(queue_connection#1, 230) -> received {[112, 117, 116, 32, 49, 32, 49, 32, 50, 32, 49, 13, 10]}; queue_now() -> at {10}; queue_read(queue_connection#1, 217) -> cancelled; queue_close(queue_connection#1) -> closed]
+//! run probe(queue_connection#1, 1) with [queue_read -> received {[112, 117, 116, 32, 49, 32, 49, 32, 50, 32, 49, 13, 10]}; queue_now -> at {10}; queue_read -> received {[]}; queue_close -> closed] => done closed {4, 2, 0, 1, 1, 0, 0, 0} trace [queue_read(queue_connection#1, 230) -> received {[112, 117, 116, 32, 49, 32, 49, 32, 50, 32, 49, 13, 10]}; queue_now() -> at {10}; queue_read(queue_connection#1, 217) -> received {[]}; queue_close(queue_connection#1) -> closed]
+//! run probe(queue_connection#1, 1) with [queue_read -> received {[112, 117, 116, 32, 49, 32, 49, 32, 50, 32, 49, 13, 10]}; queue_now -> at {10}; queue_read -> received {[97, 13, 10, 113, 117, 105, 116, 13, 10]}; queue_now -> failed; queue_close -> closed] => done closed {2, 2, 0, 1, 1, 0, 0, 0} trace [queue_read(queue_connection#1, 230) -> received {[112, 117, 116, 32, 49, 32, 49, 32, 50, 32, 49, 13, 10]}; queue_now() -> at {10}; queue_read(queue_connection#1, 217) -> received {[97, 13, 10, 113, 117, 105, 116, 13, 10]}; queue_now() -> failed; queue_close(queue_connection#1) -> closed]
+//! run probe(queue_connection#1, 1) with [queue_read -> received {[112, 117, 116, 32, 49, 32, 49, 32, 50, 32, 49, 13, 10]}; queue_now -> failed; queue_close -> closed] => done closed {2, 1, 0, 0, 0, 0, 0, 0} trace [queue_read(queue_connection#1, 230) -> received {[112, 117, 116, 32, 49, 32, 49, 32, 50, 32, 49, 13, 10]}; queue_now() -> failed; queue_close(queue_connection#1) -> closed]
+//! run probe(queue_connection#1, 1) with [queue_read -> received {[112, 117, 116, 32, 49, 32, 49, 32, 50, 32, 49, 13, 10]}; queue_now -> at {10}; queue_read -> received {[97, 13, 10, 113, 117, 105, 116, 13, 10]}; queue_now -> at {9223372036854775807}; queue_close -> closed] => done closed {6, 2, 0, 1, 1, 0, 0, 0} trace [queue_read(queue_connection#1, 230) -> received {[112, 117, 116, 32, 49, 32, 49, 32, 50, 32, 49, 13, 10]}; queue_now() -> at {10}; queue_read(queue_connection#1, 217) -> received {[97, 13, 10, 113, 117, 105, 116, 13, 10]}; queue_now() -> at {9223372036854775807}; queue_close(queue_connection#1) -> closed]
+//! run probe(queue_connection#1, 1) with [queue_read -> received {[112, 117, 116, 32, 49, 32, 49, 32, 50, 32, 49, 13, 10, 120, 33, 33, 112, 117, 116, 32, 50, 32, 48, 32, 49, 32, 49, 13, 10, 98, 13, 10, 113, 117, 105, 116, 13, 10]}; queue_now -> at {10}; queue_write -> wrote {15}; queue_now -> at {22}; queue_write -> wrote {12}; queue_close -> closed] => done closed {0, 3, 1, 1, 0, 22, 0, 1} trace [queue_read(queue_connection#1, 230) -> received {[112, 117, 116, 32, 49, 32, 49, 32, 50, 32, 49, 13, 10, 120, 33, 33, 112, 117, 116, 32, 50, 32, 48, 32, 49, 32, 49, 13, 10, 98, 13, 10, 113, 117, 105, 116, 13, 10]}; queue_now() -> at {10}; queue_write(queue_connection#1, [69, 88, 80, 69, 67, 84, 69, 68, 95, 67, 82, 76, 70, 13, 10], [], []) -> wrote {15}; queue_now() -> at {22}; queue_write(queue_connection#1, [73, 78, 83, 69, 82, 84, 69, 68, 32, 50, 13, 10], [], []) -> wrote {12}; queue_close(queue_connection#1) -> closed]
+//! run probe(queue_connection#1, 1) with [queue_read -> received {[112, 117, 116, 32, 49, 32, 49, 32, 50, 32, 49, 13, 10, 120]}; queue_now -> at {10}; queue_read -> received {[33, 33, 112, 117, 116, 32, 50, 32, 48, 32, 49, 32, 49, 13, 10, 98, 13, 10, 113, 117, 105, 116, 13, 10]}; queue_write -> wrote {15}; queue_now -> at {22}; queue_write -> wrote {12}; queue_close -> closed] => done closed {0, 3, 1, 1, 0, 22, 0, 1} trace [queue_read(queue_connection#1, 230) -> received {[112, 117, 116, 32, 49, 32, 49, 32, 50, 32, 49, 13, 10, 120]}; queue_now() -> at {10}; queue_read(queue_connection#1, 216) -> received {[33, 33, 112, 117, 116, 32, 50, 32, 48, 32, 49, 32, 49, 13, 10, 98, 13, 10, 113, 117, 105, 116, 13, 10]}; queue_write(queue_connection#1, [69, 88, 80, 69, 67, 84, 69, 68, 95, 67, 82, 76, 70, 13, 10], [], []) -> wrote {15}; queue_now() -> at {22}; queue_write(queue_connection#1, [73, 78, 83, 69, 82, 84, 69, 68, 32, 50, 13, 10], [], []) -> wrote {12}; queue_close(queue_connection#1) -> closed]
+//! run probe(queue_connection#1, 1) with [queue_read -> received {[112, 117, 116, 32, 49, 32, 49, 32, 50, 32, 49, 13, 10, 120, 33, 33, 113, 117, 105, 116, 13, 10]}; queue_now -> at {10}; queue_write -> wrote {15}; queue_close -> closed] => done closed {0, 2, 0, 1, 1, 0, 0, 0} trace [queue_read(queue_connection#1, 230) -> received {[112, 117, 116, 32, 49, 32, 49, 32, 50, 32, 49, 13, 10, 120, 33, 33, 113, 117, 105, 116, 13, 10]}; queue_now() -> at {10}; queue_write(queue_connection#1, [69, 88, 80, 69, 67, 84, 69, 68, 95, 67, 82, 76, 70, 13, 10], [], []) -> wrote {15}; queue_close(queue_connection#1) -> closed]
+//! run probe(queue_connection#1, 1) with [queue_read -> received {[112, 117, 116, 32, 49, 32, 49, 32, 50, 32, 49, 13, 10, 120, 33, 33, 113, 117, 105, 116, 13, 10]}; queue_now -> at {10}; queue_write -> failed; queue_close -> closed] => done closed {2, 2, 0, 1, 1, 0, 0, 0} trace [queue_read(queue_connection#1, 230) -> received {[112, 117, 116, 32, 49, 32, 49, 32, 50, 32, 49, 13, 10, 120, 33, 33, 113, 117, 105, 116, 13, 10]}; queue_now() -> at {10}; queue_write(queue_connection#1, [69, 88, 80, 69, 67, 84, 69, 68, 95, 67, 82, 76, 70, 13, 10], [], []) -> failed; queue_close(queue_connection#1) -> closed]
+//! run probe(queue_connection#1, 1) with [queue_read -> received {[112, 117, 116, 32, 49, 32, 49, 32, 49, 32, 53, 13, 10, 97, 98, 99, 100, 101, 13, 10, 112, 117, 116, 32, 50, 32, 48, 32, 49, 32, 49, 13, 10, 98, 13, 10, 113, 117, 105, 116, 13, 10]}; queue_write -> wrote {13}; queue_now -> at {4}; queue_write -> wrote {12}; queue_close -> closed] => done closed {0, 2, 1, 1, 0, 4, 0, 1} trace [queue_read(queue_connection#1, 230) -> received {[112, 117, 116, 32, 49, 32, 49, 32, 49, 32, 53, 13, 10, 97, 98, 99, 100, 101, 13, 10, 112, 117, 116, 32, 50, 32, 48, 32, 49, 32, 49, 13, 10, 98, 13, 10, 113, 117, 105, 116, 13, 10]}; queue_write(queue_connection#1, [74, 79, 66, 95, 84, 79, 79, 95, 66, 73, 71, 13, 10], [], []) -> wrote {13}; queue_now() -> at {4}; queue_write(queue_connection#1, [73, 78, 83, 69, 82, 84, 69, 68, 32, 49, 13, 10], [], []) -> wrote {12}; queue_close(queue_connection#1) -> closed]
+//! run probe(queue_connection#1, 0) with [queue_read -> received {[112, 117, 116, 32, 49, 32, 49, 32, 50, 32, 49, 13, 10]}; queue_now -> at {10}; queue_close -> closed] => done closed {6, 0, 0, 0, 0, 0, 0, 0} trace [queue_read(queue_connection#1, 230) -> received {[112, 117, 116, 32, 49, 32, 49, 32, 50, 32, 49, 13, 10]}; queue_now() -> at {10}; queue_close(queue_connection#1) -> closed]
+//! run probe(queue_connection#1, 18446744073709551615) with [queue_read -> received {[112, 117, 116, 32, 49, 32, 49, 32, 50, 32, 49, 13, 10]}; queue_now -> at {10}; queue_read -> disconnected; queue_close -> closed] => done closed {1, 0, 0, 1, 1, 0, 0, 0} trace [queue_read(queue_connection#1, 230) -> received {[112, 117, 116, 32, 49, 32, 49, 32, 50, 32, 49, 13, 10]}; queue_now() -> at {10}; queue_read(queue_connection#1, 217) -> disconnected; queue_close(queue_connection#1) -> closed]
+//! run probe(queue_connection#1, 1) with [queue_read -> received {[112, 117, 116, 32, 49, 32, 49, 32, 50, 32, 49, 13, 10, 97, 13, 10, 113, 117, 105, 116, 13, 10]}; queue_now -> at {10}; queue_write -> failed; queue_close -> closed] => done closed {2, 2, 1, 1, 0, 10, 1000000010, 0} trace [queue_read(queue_connection#1, 230) -> received {[112, 117, 116, 32, 49, 32, 49, 32, 50, 32, 49, 13, 10, 97, 13, 10, 113, 117, 105, 116, 13, 10]}; queue_now() -> at {10}; queue_write(queue_connection#1, [73, 78, 83, 69, 82, 84, 69, 68, 32, 49, 13, 10], [], []) -> failed; queue_close(queue_connection#1) -> closed]

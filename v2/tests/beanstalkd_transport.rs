@@ -140,7 +140,7 @@ fn the_two_connection_tasks_share_jobs_across_pending_reads_and_writes() {
     check_transport(
         "tests/beanstalkd/peers.rails",
         include_str!("beanstalkd/peers.rails"),
-        13,
+        16,
     );
 }
 
@@ -195,5 +195,14 @@ fn the_queue_server_reports_its_bound_port_and_always_closes_the_listener() {
         "tests/beanstalkd/server.rails",
         include_str!("beanstalkd/server.rails"),
         19,
+    );
+}
+
+#[test]
+fn the_client_spends_one_id_per_valid_header_and_returns_abandoned_slots() {
+    check_transport(
+        "tests/beanstalkd/queued.rails",
+        include_str!("beanstalkd/queued.rails"),
+        18,
     );
 }
