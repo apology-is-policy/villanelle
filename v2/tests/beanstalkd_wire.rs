@@ -691,3 +691,55 @@ fn the_size_limit_precedes_trailing_put_bytes() {
     read(b"put 1 0 1 1x\r\n", 1_073_741_825, "invalid_limit {}");
     check_cases("applications/beanstalkd/request.rails", &cases, 36);
 }
+
+#[test]
+fn the_duration_can_be_counted_before_the_pause_name_is_rejected() {
+    let mut cases = String::new();
+    let mut pause = |line: &[u8], counted: bool| {
+        let outcome = if counted { "counted" } else { "other" };
+        writeln!(
+            cases,
+            "//! run invalid_pause({line:?}) => done {outcome} {{}}"
+        )
+        .unwrap();
+    };
+
+    for line in [
+        "pause-tube - 0",
+        "pause-tube -x 1",
+        "pause-tube -a-b 31",
+        "pause-tube -+/;.$_()    4294967295",
+        "pause-tube -0   000",
+    ] {
+        pause(line.as_bytes(), true);
+    }
+    for n in [199, 200, 201, 202] {
+        let name = "a".repeat(n);
+        pause(format!("pause-tube {name} 2").as_bytes(), n > 200);
+        pause(format!("pause-tube {name}x 0").as_bytes(), n >= 200);
+        pause(format!("pause-tube {name} x").as_bytes(), false);
+    }
+    for line in [
+        "",
+        "pause-tube",
+        "pause-tube ",
+        "pause-tube  1",
+        "pause-tube -x",
+        "pause-tube -x ",
+        "pause-tube -x 2x",
+        "pause-tube -x 2 ",
+        "pause-tube -x 2 3",
+        "pause-tube -x -1",
+        "pause-tube -x 4294967296",
+        "pause-tube -? 1",
+        "pause-tube x-y 1",
+        "pause-tube default 1",
+        "use -x 1",
+        "watch -x 1",
+        "pause-tubeX -x 1",
+    ] {
+        pause(line.as_bytes(), false);
+    }
+    pause(b"pause-tube -\xff 2", false);
+    check_cases("applications/beanstalkd/commands.rails", &cases, 35);
+}

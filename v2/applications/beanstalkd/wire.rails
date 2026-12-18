@@ -50,6 +50,26 @@ pub control decimal32(input: &[u8], start: usize)
 │ ■ number {u32(wide), pos}
 ╵
 
+┄ Check the bytes of a nonempty field. A pause can count even
+┄ when this field later fails the name length or first-byte rule.
+pub control tube_word(input: &[u8], start: usize, limit: usize)
+    ■ word {end: usize} ⇐ start < end ∧ end ≤ len(input)
+    ■ bad_format
+│ ? start ≥ len(input) → ■ bad_format
+│ ↻ scan(i: usize := start)
+│ ║ ⊢ start ≤ i ∧ i ≤ len(input)
+│ ║ ? i = len(input) ∨ input[i] = 32 →
+│ ║ ┆ ? i = start → ■ bad_format
+│ ║ ┆ ■ word {i}
+│ ║ ? i - start ≥ limit → ■ bad_format
+│ ║ c := input[i]
+│ ║ letter := 65 ≤ c ∧ c ≤ 90 ∨ 97 ≤ c ∧ c ≤ 122
+│ ║ digit := 48 ≤ c ∧ c ≤ 57
+│ ║ punctuation := c = 36 ∨ c = 40 ∨ c = 41 ∨ c = 43 ∨ c = 45 ∨ c = 46 ∨ c = 47 ∨ c = 59 ∨ c = 95
+│ ║ ? ¬(letter ∨ digit ∨ punctuation) → ■ bad_format
+│ ║ ↑ scan(i + 1)
+╵
+
 ┄ The first byte is never a hyphen. Other punctuation is exactly the
 ┄ set in the protocol, including semicolon and both parentheses.
 pub control tube_name(input: &[u8], start: usize)
@@ -57,18 +77,8 @@ pub control tube_name(input: &[u8], start: usize)
     ■ bad_format
 │ ? start ≥ len(input) → ■ bad_format
 │ ? input[start] = 45 → ■ bad_format
-│ ↻ scan(i: usize := start)
-│ ║ ⊢ start ≤ i ∧ i ≤ len(input)
-│ ║ ? i = len(input) ∨ input[i] = 32 →
-│ ║ ┆ ? i = start → ■ bad_format
-│ ║ ┆ Δ as_text(input[start..i])
-│ ║ ┆ ├ text {text} → ■ name {text, i}
-│ ║ ┆ └ invalid     → ■ bad_format
-│ ║ ? i - start ≥ 200 → ■ bad_format
-│ ║ c := input[i]
-│ ║ letter := 65 ≤ c ∧ c ≤ 90 ∨ 97 ≤ c ∧ c ≤ 122
-│ ║ digit := 48 ≤ c ∧ c ≤ 57
-│ ║ punctuation := c = 36 ∨ c = 40 ∨ c = 41 ∨ c = 43 ∨ c = 45 ∨ c = 46 ∨ c = 47 ∨ c = 59 ∨ c = 95
-│ ║ ? ¬(letter ∨ digit ∨ punctuation) → ■ bad_format
-│ ║ ↑ scan(i + 1)
+│ Δ tube_word(input, start, 200): word {end} │ bad_format → ■ bad_format
+│ Δ as_text(input[start..end])
+│ ├ text {text} → ■ name {text, end}
+│ └ invalid     → ■ bad_format
 ╵

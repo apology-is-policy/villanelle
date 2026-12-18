@@ -41,6 +41,19 @@ pub control trailing_put(line: &[u8]) ■ extra {size: u32} │ other
 │ ║ └ bad_format         → ■ other
 ╵
 
+┄ Upstream counts a pause after it reads the duration but before
+┄ it rejects a leading hyphen or a name longer than 200 bytes.
+pub control invalid_pause(line: &[u8]) ■ counted │ other
+│ Δ verb(line): word {cmd, pos} │ unknown_command → ■ other
+│ ? cmd ≠ "pause-tube" ∨ pos = len(line) → ■ other
+│ start := pos + 1
+│ Δ wire.tube_word(line, start, len(line)): word {end} │ bad_format → ■ other
+│ ? line[start] ≠ 45 ∧ end - start ≤ 200 → ■ other
+│ Δ wire.decimal32(line, end): number {duration, stop} │ bad_format → ■ other
+│ ? stop ≠ len(line) → ■ other
+│ ■ counted
+╵
+
 pub control parse(line: &[u8])
     ■ put {priority: u32, delay: u32, ttr: u32, size: u32}
     ■ use_tube {tube: &string ∈ line}

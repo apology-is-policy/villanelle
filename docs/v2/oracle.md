@@ -15259,6 +15259,27 @@ gave 81. No failures remained. Twenty changes failed cases,
 including draining one byte too few or too many in each reader.
 The 267 client and service cases also agreed between interpreters.
 
+### 16.334 A rejected name after a valid pause duration, 18 December 2026
+
+Upstream reads the duration before checking the length and
+first character of the name. Starting fresh as in section 16.327,
+`pause-tube -test 1`, `pause-tube -test 1x` and a pause of
+one second on a name of 201 letters each gave `BAD_FORMAT`.
+The observer read 1, 1 and 2 for the server's `cmd-pause-tube`
+and zero each time for the default tube.
+
+The [field reader](../../v2/applications/beanstalkd/wire.rails)
+checks nonempty words and their bytes separately from the two
+name restrictions. `commands.invalid_pause` counts only a rejected
+name after a complete unsigned duration. It keeps the port's
+existing verb and separator rules.
+
+In `beanstalkd_wire`, `the_duration_can_be_counted_before_the_pause_name_is_rejected`
+gave 35 comparisons. The 520 name cases still agreed at every
+single byte and pair with a fixed first byte. Fifteen deliberate
+changes failed, including accepting 201 bytes as a name and
+counting an overflowing duration.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

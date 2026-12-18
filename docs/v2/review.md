@@ -1921,6 +1921,11 @@ times before the change. The async test generator first wrote a CR
 into a script (Y1). Writing the final fragment as bytes fixed the
 fixture. The case now catches reading commands from a rejected body.
 
+Section 16.334 covers a pause with an invalid first byte or
+length and a valid duration. The 35 new and 520 existing cases
+agreed. This does not change the stricter verb and separator rules
+of the port. The reader still needs to update the server counts.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
