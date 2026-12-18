@@ -1790,6 +1790,10 @@ The single-tube server implements the three list commands (18 December,
 oracle 16.309). The test in `beanstalkd_transport` varies the name in
 the shared cell. No connection has an independent selection yet.
 
+The one-tube path handles `ignore` and repeated `use` and `watch`
+(18 December, oracle 16.310). The connection still stops on a valid
+`use` or `watch` that would introduce another tube.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

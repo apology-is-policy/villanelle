@@ -669,3 +669,9 @@ line. The CR LF after the document is outside the announced count.
 The single-tube server starts with `default`. It accepts `list-tubes`,
 `list-tubes-watched` and `list-tube-used`. The first two return a
 document and the last returns a `USING` line.
+
+For this one tube, `use default` replies `USING default` and
+`watch default` replies `WATCHING 1` even on repetition. Ignoring
+the only watch returns `NOT_IGNORED`. Ignoring an unwatched name
+leaves the count at one. Asking to use or watch another name
+still closes the connection as unsupported.

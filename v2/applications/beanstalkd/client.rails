@@ -140,9 +140,16 @@ async control step(
 │ ├ invalid_count             → ■ stop {finish.invalid_count}
 │ ├ invalid_limit             → ■ stop {finish.broken}
 │ ├ inconsistent              → ■ stop {finish.broken}
-│ ├ use_tube                  → ■ stop {finish.unsupported}
-│ ├ watch                     → ■ stop {finish.unsupported}
-│ ├ ignore                    → ■ stop {finish.unsupported}
+│ ├ use_tube {tube, used} →
+│ │ ┆ Δ session.find_tube(common, tube): present │ absent → ■ stop {finish.unsupported}
+│ │ ┆ forward using_tube(tube, used)
+│ ├ watch {tube, used} →
+│ │ ┆ Δ session.find_tube(common, tube): present │ absent → ■ stop {finish.unsupported}
+│ │ ┆ forward word(reply.status.watching {1}, used)
+│ ├ ignore {tube, used} →
+│ │ ┆ Δ session.find_tube(common, tube)
+│ │ ┆ ├ present → forward word(reply.status.not_ignored, used)
+│ │ ┆ └ absent  → forward word(reply.status.watching {1}, used)
 │ ├ pause_tube                → ■ stop {finish.unsupported}
 │ ├ reserve                   → ■ stop {finish.unsupported}
 │ ├ reserve_with_timeout      → ■ stop {finish.unsupported}

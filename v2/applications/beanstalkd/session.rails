@@ -18,6 +18,12 @@ pub control tube_name(common: &cell<queue>) ■ named {name: string}
 │ ■ named {clone(q.name)}
 ╵
 
+pub control find_tube(common: &cell<queue>, wanted: &string) ■ present │ absent
+│ q: &~queue := ~open(common)
+│ ? wanted = q.name → ■ present
+│ ■ absent
+╵
+
 pub control put(
     common: &cell<queue>, pri: u32, delay: u32, ttr: u32, now: i64, data: &[u8]
 ) ■ inserted {id: u64} │ overflow │ no_ids │ inconsistent

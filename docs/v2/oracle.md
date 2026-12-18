@@ -14835,6 +14835,20 @@ and erased semantics agreed at both widths. Nine changes failed cases,
 including constant names, swapping replies and consuming an extra byte.
 The seven connection and service files gave 161 runs in agreement.
 
+### 16.310 Commands on the only watched tube, 18 December 2026
+
+[client.rails](../../v2/applications/beanstalkd/client.rails) consults the
+tube name in the cell before answering `use`, `watch` or `ignore`.
+Repeated use and watch have no effect. A request to ignore the only
+watched name gives `NOT_IGNORED`. Ignoring a different name leaves one
+watch. Using or watching a new name still requires creating a tube and
+ends the connection as unsupported.
+
+Sixteen new traces in `tube_commands.rails` exercise case distinctions,
+repeated requests, bad names, 200 bytes, a split command and interrupted
+replies. Both interpreters agreed on all 30 traces at both widths. Twelve
+deliberate changes each failed a trace.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
