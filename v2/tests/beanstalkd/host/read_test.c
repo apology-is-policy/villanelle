@@ -1,0 +1,114 @@
+#include "connection.h"
+#include "expect.h"
+#include "module.h"
+
+#include <errno.h>
+#include <poll.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+static int live, refuse, error, calls;
+
+static void *allocate(size_t size) {
+    CHECK(size > 0 && size <= 16384);
+    if (refuse)
+        return NULL;
+    void *p = malloc(size);
+    CHECK(p);
+    live++;
+    return p;
+}
+
+static void discard(void *p) {
+    CHECK(p && live > 0);
+    live--;
+    free(p);
+}
+
+static ssize_t receive(int fd, void *data, size_t size, int flags) {
+    calls++;
+    if (error) {
+        errno = error;
+        error = 0;
+        return -1;
+    }
+    return recv(fd, data, size, flags);
+}
+
+#define recv receive
+#define malloc allocate
+#define free discard
+#include "read.c"
+#undef recv
+#undef malloc
+#undef free
+
+static void rejected(struct vn2_wait_queue_read *r, int32_t result, int attempts) {
+    vn2_vec before = {NULL, 17, 18};
+    *r->out_0_received_0 = before;
+    calls = 0;
+    vn2_start_queue_read(r);
+    CHECK(vn2_complete_queue_read(r) == result);
+    CHECK(!r->host_state && !live && calls == attempts);
+    CHECK(!r->out_0_received_0->data);
+    CHECK(r->out_0_received_0->len == 17 && r->out_0_received_0->cap == 18);
+}
+
+int main(void) {
+    alarm(10);
+    int pair[2];
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, pair) == 0);
+    void *handle = queue_adopt(pair[0]);
+    CHECK(handle);
+    const void *link = handle;
+    const unsigned char message[] = {0, 255, 13, 10, 'q'};
+    CHECK(write(pair[1], message, sizeof message) == (ssize_t)sizeof message);
+    CHECK(shutdown(pair[1], SHUT_WR) == 0);
+
+    vn2_vec data = {0};
+    struct vn2_wait_queue_read r = {NULL, &link, 3, &data};
+    vn2_start_queue_read(&r);
+    const struct pollfd *interest = r.host_state;
+    CHECK(interest && interest->fd == pair[0] && interest->events == POLLIN);
+    vn2_withdraw_queue_read(&r);
+    CHECK(!r.host_state && !calls && !data.data && !live);
+
+    r.in_available = 0;
+    rejected(&r, VN2_QUEUE_READ_FAILED, 0);
+    r.in_available = 3;
+    refuse = 1;
+    rejected(&r, VN2_QUEUE_READ_FAILED, 0);
+    refuse = 0;
+    error = EIO;
+    rejected(&r, VN2_QUEUE_READ_FAILED, 1);
+    error = EAGAIN;
+    rejected(&r, VN2_QUEUE_READ_FAILED, 1);
+    error = ENOTCONN;
+    rejected(&r, VN2_QUEUE_READ_DISCONNECTED, 1);
+    error = ECONNABORTED;
+    rejected(&r, VN2_QUEUE_READ_DISCONNECTED, 1);
+    error = ECONNRESET;
+    rejected(&r, VN2_QUEUE_READ_DISCONNECTED, 1);
+
+    calls = 0;
+    error = EINTR;
+    vn2_start_queue_read(&r);
+    CHECK(vn2_complete_queue_read(&r) == VN2_QUEUE_READ_RECEIVED);
+    CHECK(!r.host_state && calls == 2 && live == 1);
+    CHECK(data.len == 3 && data.cap == 3 && !memcmp(data.data, message, 3));
+    discard(data.data);
+
+    r.in_available = 1073742050;
+    vn2_start_queue_read(&r);
+    CHECK(vn2_complete_queue_read(&r) == VN2_QUEUE_READ_RECEIVED);
+    CHECK(!r.host_state && calls == 3 && live == 1);
+    CHECK(data.len == 2 && data.cap == 16384 && !memcmp(data.data, message + 3, 2));
+    discard(data.data);
+    rejected(&r, VN2_QUEUE_READ_DISCONNECTED, 1);
+    CHECK(vn2_ext_queue_close(handle) == VN2_QUEUE_CLOSE_CLOSED);
+    CHECK(close(pair[1]) == 0);
+    puts("withdrawal, two reads, EOF and seven refusals");
+    return 0;
+}

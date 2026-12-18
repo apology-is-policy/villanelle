@@ -2,12 +2,13 @@
 #include "module.h"
 
 #include <fcntl.h>
+#include <poll.h>
 #include <stdlib.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
 struct connection {
-    int fd;
+    struct pollfd readable;
 };
 
 static int prepare(int fd) {
@@ -40,7 +41,7 @@ void *queue_adopt(int fd) {
     if (prepare(fd) == 0) {
         struct connection *link = malloc(sizeof *link);
         if (link) {
-            link->fd = fd;
+            link->readable = (struct pollfd){fd, POLLIN, 0};
             return link;
         }
     }
@@ -50,7 +51,12 @@ void *queue_adopt(int fd) {
 
 int queue_fd(const void *connection) {
     const struct connection *link = connection;
-    return link->fd;
+    return link->readable.fd;
+}
+
+const struct pollfd *queue_readable(const void *connection) {
+    const struct connection *link = connection;
+    return &link->readable;
 }
 
 int32_t vn2_ext_queue_close(void *connection) {

@@ -1,0 +1,43 @@
+#include "connection.h"
+#include "module.h"
+
+#include <errno.h>
+#include <poll.h>
+#include <stdlib.h>
+#include <sys/socket.h>
+
+/* Register interest only. Even a ready read can lose an await first. */
+void vn2_start_queue_read(struct vn2_wait_queue_read *r) {
+    r->host_state = r->in_available ? (void *)queue_readable(*r->in_connection) : NULL;
+}
+
+void vn2_withdraw_queue_read(struct vn2_wait_queue_read *r) {
+    r->host_state = NULL;
+}
+
+int32_t vn2_complete_queue_read(struct vn2_wait_queue_read *r) {
+    const struct pollfd *interest = r->host_state;
+    r->host_state = NULL;
+    if (!interest)
+        return VN2_QUEUE_READ_FAILED;
+
+    /* The configured job limit can exceed a gigabyte. Grow the window
+     * only as the bytes arrive. */
+    size_t room = r->in_available < 16384 ? r->in_available : 16384;
+    void *data = malloc(room);
+    if (!data)
+        return VN2_QUEUE_READ_FAILED;
+    ssize_t n;
+    do {
+        n = recv(interest->fd, data, room, 0);
+    } while (n < 0 && errno == EINTR);
+    if (n > 0) {
+        *r->out_0_received_0 = (vn2_vec){data, n, room};
+        return VN2_QUEUE_READ_RECEIVED;
+    }
+    int error = errno;
+    free(data);
+    if (!n || error == ECONNRESET || error == ENOTCONN || error == ECONNABORTED)
+        return VN2_QUEUE_READ_DISCONNECTED;
+    return VN2_QUEUE_READ_FAILED;
+}

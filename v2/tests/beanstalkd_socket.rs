@@ -3,7 +3,7 @@
 use std::{fs, process::Command};
 use villanelle_v2::{check, codegen, surface};
 
-fn host_test(name: &str, expected: &str) {
+fn host_test(name: &str, sources: &[&str], expected: &str) {
     let path = "applications/beanstalkd/transport.rails";
     let program = surface::elaborate_file(path).unwrap().resolve().unwrap();
     check::check(&program).unwrap().revalidate().unwrap();
@@ -18,6 +18,11 @@ fn host_test(name: &str, expected: &str) {
                 .args(["-std=gnu11", "-Wall", "-Wextra", "-Werror", opt, "-I"])
                 .arg(&dir)
                 .args(["-I", "applications/beanstalkd/host"])
+                .args(
+                    sources
+                        .iter()
+                        .map(|file| format!("applications/beanstalkd/host/{file}.c")),
+                )
                 .arg(format!("tests/beanstalkd/host/{name}_test.c"))
                 .arg("-o")
                 .arg(&exe)
@@ -43,5 +48,14 @@ fn host_test(name: &str, expected: &str) {
 
 #[test]
 fn the_connection_closes_once_on_return_unwind_or_refusal() {
-    host_test("connection", "four retirements and eight refusals\n");
+    host_test("connection", &[], "four retirements and eight refusals\n");
+}
+
+#[test]
+fn withdrawing_a_read_leaves_the_next_byte_for_a_later_request() {
+    host_test(
+        "read",
+        &["connection"],
+        "withdrawal, two reads, EOF and seven refusals\n",
+    );
 }

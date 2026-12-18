@@ -1587,6 +1587,11 @@ queue host's resource entry points on local stream sockets (oracle
 section 16.277). The fixture calls the release entry directly. It
 does not exercise the compiler's fault path.
 
+`withdrawing_a_read_leaves_the_next_byte_for_a_later_request` checks
+the queue host's read callbacks, including a withdrawal after bytes
+arrive. The host reports a lost readiness indication as a failed
+read (oracle section 16.278).
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

@@ -14247,6 +14247,22 @@ refused allocation.
 Fifteen changes each failed a case, including keeping a datagram,
 omitting nonblocking mode and retrying an interrupted close.
 
+### 16.278 A pending socket read has not consumed bytes, 17 December 2026
+
+From `v2`, run `cargo test --test beanstalkd_socket withdrawing_a_read`.
+For both widths at `-O0` and `-O2` the host test prints
+`withdrawal, two reads, EOF and seven refusals`. The same cases
+ran with the sanitizers of section 16.277.
+
+The peer has already written five bytes before the host withdraws
+a read. Completing the next request with room for three bytes
+returns zero, 255 and CR. The next two bytes are LF and q. With
+room for a gigabyte and more, the host requests only 16,384 bytes.
+A failed receive frees its buffer and leaves the result slot alone.
+Fifteen changes each failed a case, including keeping a withdrawn
+interest, dropping a retry after interruption and reporting the
+capacity as the length.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

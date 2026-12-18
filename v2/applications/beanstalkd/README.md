@@ -374,3 +374,12 @@ the descriptor and returns null. A normal close reports failure
 even if the operating system already released the descriptor.
 The fault release entry frees the same resources. Neither retries
 the close.
+
+## Pending reads
+
+The read host lends a poll interest until completion or withdrawal.
+Withdrawal consumes no input. Completion makes one nonblocking
+receive, retrying an interruption. The returned chunk owns at most
+16,384 bytes of storage. The length may be smaller. EOF or a reset
+gives `disconnected`. A failed allocation, zero budget or a receive
+that would block after selection gives `failed`.

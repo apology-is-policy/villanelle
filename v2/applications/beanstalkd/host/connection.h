@@ -9,4 +9,9 @@ void *queue_adopt(int fd);
 /* Borrow the descriptor only while the resource is live. */
 int queue_fd(const void *connection);
 
+/* The host copies this interest before polling. The pointer remains
+ * valid for the duration of a shared borrow of the connection. */
+struct pollfd;
+const struct pollfd *queue_readable(const void *connection);
+
 #endif
