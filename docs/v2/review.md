@@ -1786,6 +1786,10 @@ The list writer (18 December, oracle 16.308) has 22 cases in
 `beanstalkd_wire`. It accepts a sequence supplied by the caller. Choosing
 the names of live tubes and a connection's watch list remains separate.
 
+The single-tube server implements the three list commands (18 December,
+oracle 16.309). The test in `beanstalkd_transport` varies the name in
+the shared cell. No connection has an independent selection yet.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

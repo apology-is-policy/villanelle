@@ -14820,6 +14820,21 @@ bytes, invalid names after a valid prefix and the exact space for a line.
 The two interpreters agreed on 22 cases. Twelve deliberate changes each
 failed a case, including a space check off by one in either direction.
 
+### 16.309 Tube lists on a connection, 18 December 2026
+
+The one tube in a new queue has the name `default`. The client copies
+its name while the common cell is open. It writes the document for
+`list-tubes` and `list-tubes-watched`, and the line beginning with
+`USING` for `list-tube-used`. In this server all connections use and
+watch the same tube.
+
+The 14 [traces](../../v2/tests/beanstalkd/tube_commands.rails) include
+a different name in the cell, 200 bytes, a corrupt stored name, a split
+command and writes ending inside each of the three buffers. The oracle
+and erased semantics agreed at both widths. Nine changes failed cases,
+including constant names, swapping replies and consuming an extra byte.
+The seven connection and service files gave 161 runs in agreement.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

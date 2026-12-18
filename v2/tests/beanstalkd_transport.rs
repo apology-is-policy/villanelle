@@ -206,3 +206,12 @@ fn the_client_spends_one_id_per_valid_header_and_returns_abandoned_slots() {
         18,
     );
 }
+
+#[test]
+fn the_three_tube_queries_preserve_bytes_and_wait_for_the_whole_reply() {
+    check_transport(
+        "tests/beanstalkd/tube_commands.rails",
+        include_str!("beanstalkd/tube_commands.rails"),
+        14,
+    );
+}

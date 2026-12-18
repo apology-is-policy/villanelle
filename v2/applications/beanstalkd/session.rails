@@ -5,12 +5,17 @@ import "store.rails" as store
 
 ┄ A single tube shared by the connection tasks. Each opening ends
 ┄ before the task can wait for its peer or for another task.
-pub struct queue {pool: store.pool, tube: schedule.tube}
+pub struct queue {pool: store.pool, tube: schedule.tube, name: string}
 
 pub control create() ■ made {common: cell<queue>}
 │ Δ store.create(): made {pool}
 │ Δ schedule.create(1): made {tube}
-│ ■ made {cell(queue {pool, tube})}
+│ ■ made {cell(queue {pool, tube, "default"})}
+╵
+
+pub control tube_name(common: &cell<queue>) ■ named {name: string}
+│ q: &~queue := ~open(common)
+│ ■ named {clone(q.name)}
 ╵
 
 pub control put(

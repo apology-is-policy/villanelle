@@ -665,3 +665,7 @@ of the list. The executable still has one tube.
 The [list writer](listing.rails) takes a name at a time in the
 caller's order. It counts the opening `---` line and the LF after every
 line. The CR LF after the document is outside the announced count.
+
+The single-tube server starts with `default`. It accepts `list-tubes`,
+`list-tubes-watched` and `list-tube-used`. The first two return a
+document and the last returns a `USING` line.

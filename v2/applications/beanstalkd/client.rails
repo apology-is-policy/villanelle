@@ -2,6 +2,7 @@ import "clock.rails" as clock
 import "frames.rails" as frames
 import "input.rails" as input
 import "jobs.rails" as jobs
+import "listing.rails" as listing
 import "output.rails" as output
 import "peek.rails" as peek
 import "reply.rails" as reply
@@ -21,6 +22,26 @@ control word(value: reply.status, used: usize)
     ■ answer {message: output.pending, count: usize}
 │ Δ output.word(value): made {message}
 │ ■ answer {message, used}
+╵
+
+control using_tube(name: &string, used: usize)
+    ■ answer {message: output.pending, count: usize} │ stop {why: finish}
+│ Δ output.using_tube(name)
+│ ├ made {send} → ■ answer {send, used}
+│ └ invalid     → ■ stop {finish.broken}
+╵
+
+┄ With one tube every connection both uses it and watches it.
+control list(common: &cell<session.queue>, used: usize)
+    ■ answer {message: output.pending, count: usize} │ stop {why: finish}
+│ Δ session.tube_name(common): named {name}
+│ Δ listing.begin(): writing {~body}
+│ Δ listing.add(~body, name)
+│ ├ added
+│ ├ bad_name  → ■ stop {finish.broken}
+│ └ too_large → forward word(reply.status.out_of_memory, used)
+│ Δ listing.finish(body): made {send}
+│ ■ answer {send, used}
 ╵
 
 control found(id: u64, data: [u8], used: usize)
@@ -108,32 +129,32 @@ async control step(
 │ │ ┆ Δ session.by_id(common, id)
 │ │ ┆ ├ found {data} → forward found(id, data, used)
 │ │ ┆ └ missing      → forward word(reply.status.not_found, used)
-│ ├ peek_ready {used}    → forward first(common, from, peek.source.ready, used)
-│ ├ peek_delayed {used}  → forward first(common, from, peek.source.delayed, used)
-│ ├ peek_buried {used}   → forward first(common, from, peek.source.buried, used)
-│ ├ quit                 → ■ stop {finish.quit}
-│ ├ rejected {reason}    → forward word(reason, 0)
-│ ├ disconnected         → ■ stop {finish.disconnected}
-│ ├ failed               → ■ stop {finish.failed}
-│ ├ cancelled            → ■ stop {finish.cancelled}
-│ ├ invalid_count        → ■ stop {finish.invalid_count}
-│ ├ invalid_limit        → ■ stop {finish.broken}
-│ ├ inconsistent         → ■ stop {finish.broken}
-│ ├ use_tube             → ■ stop {finish.unsupported}
-│ ├ watch                → ■ stop {finish.unsupported}
-│ ├ ignore               → ■ stop {finish.unsupported}
-│ ├ pause_tube           → ■ stop {finish.unsupported}
-│ ├ reserve              → ■ stop {finish.unsupported}
-│ ├ reserve_with_timeout → ■ stop {finish.unsupported}
-│ ├ reserve_job          → ■ stop {finish.unsupported}
+│ ├ peek_ready {used}         → forward first(common, from, peek.source.ready, used)
+│ ├ peek_delayed {used}       → forward first(common, from, peek.source.delayed, used)
+│ ├ peek_buried {used}        → forward first(common, from, peek.source.buried, used)
+│ ├ quit                      → ■ stop {finish.quit}
+│ ├ rejected {reason}         → forward word(reason, 0)
+│ ├ disconnected              → ■ stop {finish.disconnected}
+│ ├ failed                    → ■ stop {finish.failed}
+│ ├ cancelled                 → ■ stop {finish.cancelled}
+│ ├ invalid_count             → ■ stop {finish.invalid_count}
+│ ├ invalid_limit             → ■ stop {finish.broken}
+│ ├ inconsistent              → ■ stop {finish.broken}
+│ ├ use_tube                  → ■ stop {finish.unsupported}
+│ ├ watch                     → ■ stop {finish.unsupported}
+│ ├ ignore                    → ■ stop {finish.unsupported}
+│ ├ pause_tube                → ■ stop {finish.unsupported}
+│ ├ reserve                   → ■ stop {finish.unsupported}
+│ ├ reserve_with_timeout      → ■ stop {finish.unsupported}
+│ ├ reserve_job               → ■ stop {finish.unsupported}
 │ ├ delete {id, used} →
 │ │ ┆ Δ session.delete_free(common, id)
 │ │ ┆ ├ deleted      → forward word(reply.status.deleted, used)
 │ │ ┆ ├ missing      → forward word(reply.status.not_found, used)
 │ │ ┆ └ inconsistent → ■ stop {finish.broken}
-│ ├ release              → ■ stop {finish.unsupported}
-│ ├ bury                 → ■ stop {finish.unsupported}
-│ ├ touch                → ■ stop {finish.unsupported}
+│ ├ release                   → ■ stop {finish.unsupported}
+│ ├ bury                      → ■ stop {finish.unsupported}
+│ ├ touch                     → ■ stop {finish.unsupported}
 │ ├ kick {bound, used} →
 │ │ ┆ Δ advance(common, from): current │ stop {why} → ■ stop {why}
 │ │ ┆ Δ session.kick(common, bound)
@@ -145,16 +166,18 @@ async control step(
 │ │ ┆ ├ kicked       → forward word(reply.status.kicked, used)
 │ │ ┆ ├ missing      → forward word(reply.status.not_found, used)
 │ │ ┆ └ inconsistent → ■ stop {finish.broken}
-│ ├ stats                → ■ stop {finish.unsupported}
-│ ├ stats_job            → ■ stop {finish.unsupported}
-│ ├ stats_tube           → ■ stop {finish.unsupported}
-│ ├ list_tubes           → ■ stop {finish.unsupported}
-│ ├ list_tube_used       → ■ stop {finish.unsupported}
-│ └ list_tubes_watched   → ■ stop {finish.unsupported}
+│ ├ stats                     → ■ stop {finish.unsupported}
+│ ├ stats_job                 → ■ stop {finish.unsupported}
+│ ├ stats_tube                → ■ stop {finish.unsupported}
+│ ├ list_tubes {used}         → forward list(common, used)
+│ ├ list_tube_used {used} →
+│ │ ┆ Δ session.tube_name(common): named {name}
+│ │ ┆ forward using_tube(name, used)
+│ └ list_tubes_watched {used} → forward list(common, used)
 ╵
 
-┄ This part of the port accepts put, peeks, delete, kicks and quit. Report
-┄ any unsupported command to the owner, who closes the connection.
+┄ Send a reply in full before reading the next command. The owner
+┄ closes the connection when a command is still unsupported.
 pub async control talk(
     link: &queue_connection, common: &cell<session.queue>, limit: u32, from: clock.source
 )
