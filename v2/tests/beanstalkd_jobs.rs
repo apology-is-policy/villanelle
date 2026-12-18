@@ -176,3 +176,8 @@ fn pipelined_commands_select_a_job_by_the_queue_named_in_the_peek() {
 fn the_safety_margin_wins_even_when_a_late_tick_crosses_both_limits() {
     check_client("wait", include_str!("beanstalkd/wait.rails"), 18);
 }
+
+#[test]
+fn an_accepted_header_spends_its_id_before_the_body_arrives() {
+    check_client("issuing", include_str!("beanstalkd/issuing.rails"), 11);
+}

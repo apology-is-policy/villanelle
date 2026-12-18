@@ -14705,6 +14705,22 @@ Changing byte 32,768 of the larger body gave
 `byte 32768 was 1, expected 0`. The original 22 tests again passed
 on both servers.
 
+### 16.303 A ticket for an unfinished put, 18 December 2026
+
+Run `cargo test --test beanstalkd_jobs an_accepted_header` in
+`v2`. Eleven cases in `issuing.rails` exercise the directory.
+A pending row has a header and an ID. Its slot cannot be reused
+and there is no entry in the index of live jobs. Another job
+can finish first. Finishing the pending job keeps its original
+ID, creation time, priority, delay and normalized time to run.
+Discarding frees the slot and leaves the ID spent, including
+the last possible ID.
+
+Both interpreters agreed on all eleven. Seventeen changes to
+the directory failed cases. So did treating a pending row at
+the front of the burial list as an empty list. The earlier
+directory and burial fixtures ran 29 cases with no failures.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

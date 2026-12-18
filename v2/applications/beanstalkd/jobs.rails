@@ -20,7 +20,16 @@ pub struct job {
     data: [u8]
 }
 
-pub variant row: live {value: job} │ vacant
+pub copy struct header {
+    id: u64,
+    tube: usize,
+    priority: u32,
+    delay: u32,
+    ttr: u32,
+    created: i64
+}
+
+pub variant row: live {value: job} │ receiving {meta: header} │ vacant
 
 pub struct directory {
     next_id: u64,
@@ -36,7 +45,7 @@ pub control create() ■ made {jobs: directory}
 pub control read(jobs: &directory, key: ticket)
     ■ found {value: &job ∈ jobs} │ missing
 │ ? key.slot ≥ len(jobs.rows) → ■ missing
-│ Δ jobs.rows[key.slot]: live {value} │ vacant → ■ missing
+│ Δ jobs.rows[key.slot]: live {value} │ receiving → ■ missing │ vacant → ■ missing
 │ ? value.id ≠ key.id → ■ missing
 │ ■ found {value}
 ╵
@@ -44,7 +53,7 @@ pub control read(jobs: &directory, key: ticket)
 pub control edit(jobs: &~directory, key: ticket)
     ■ found {value: &~job ∈ jobs} │ missing
 │ ? key.slot ≥ len(jobs.rows) → ■ missing
-│ Δ ~jobs.rows[key.slot]: live {value} │ vacant → ■ missing
+│ Δ ~jobs.rows[key.slot]: live {value} │ receiving → ■ missing │ vacant → ■ missing
 │ ? value.id ≠ key.id → ■ missing
 │ ■ found {~value}
 ╵
@@ -55,29 +64,69 @@ pub control locate(jobs: &directory, id: u64) ■ found {key: ticket} │ missin
 │ Δ read(jobs, key): found → ■ found {key} │ missing → ■ missing
 ╵
 
-pub control put(
-    jobs: &~directory, tube: usize, priority: u32, delay: u32,
-    ttr: u32, now: i64, data: [u8]
-) ■ stored {key: ticket} │ no_ids │ inconsistent
+┄ Spend an ID when accepting a header. Until the producer finishes
+┄ the body, only its ticket can reach this slot. The live index has
+┄ no entry for it.
+pub control begin(
+    jobs: &~directory, tube: usize, priority: u32, delay: u32, ttr: u32, now: i64
+) ■ issued {key: ticket} │ no_ids │ inconsistent
 │ id := jobs.next_id
 │ ? id = 0 → ■ no_ids
 │ Δ jobs.index.get(id): found → ■ inconsistent │ missing
 │ ~seconds := ttr
 │ ? seconds = 0 → seconds ← 1
-│ value := row.live {job {
-│     id, tube, priority, delay, seconds, now, reservation.free, 0, 0, 0, 0, 0, data}}
+│ value := row.receiving {header {id, tube, priority, delay, seconds, now}}
 │ ~slot := len(jobs.rows)
 │ ? len(jobs.free) > 0 →
 │ ┆ place := jobs.free[len(jobs.free) - 1]
 │ ┆ ? place ≥ len(jobs.rows) → ■ inconsistent
-│ ┆ Δ jobs.rows[place]: live → ■ inconsistent │ vacant
+│ ┆ Δ jobs.rows[place]: live → ■ inconsistent │ receiving → ■ inconsistent │ vacant
 │ ┆ Δ jobs.free.pop(): item │ empty → ⊥
 │ ┆ slot ← place
 │ ┆ jobs.rows[place] ← value
 │ ? slot = len(jobs.rows) → jobs.rows.push(value)
-│ Δ jobs.index.insert(id, slot): inserted │ replaced → ■ inconsistent
 │ jobs.next_id ← id +% 1
-│ ■ stored {ticket {id, slot}}
+│ ■ issued {ticket {id, slot}}
+╵
+
+pub control pending(jobs: &directory, key: ticket) ■ found {meta: header} │ missing
+│ ? key.slot ≥ len(jobs.rows) → ■ missing
+│ Δ jobs.rows[key.slot]: receiving {meta} │ vacant → ■ missing │ live → ■ missing
+│ ? meta.id ≠ key.id → ■ missing
+│ ■ found {meta}
+╵
+
+pub control discard(jobs: &~directory, key: ticket) ■ discarded │ missing
+│ ? key.slot ≥ len(jobs.rows) → ■ missing
+│ Δ pending(jobs, key): found │ missing → ■ missing
+│ jobs.rows[key.slot] ← row.vacant
+│ jobs.free.push(key.slot)
+│ ■ discarded
+╵
+
+pub control finish(jobs: &~directory, key: ticket, data: [u8])
+    ■ stored │ missing │ inconsistent
+│ ? key.slot ≥ len(jobs.rows) → ■ missing
+│ Δ pending(jobs, key): found {h} │ missing → ■ missing
+│ Δ jobs.index.get(key.id): found → ■ inconsistent │ missing
+│ Δ jobs.index.insert(key.id, key.slot): inserted │ replaced → ■ inconsistent
+│ jobs.rows[key.slot] ← row.live {job {
+│     h.id, h.tube, h.priority, h.delay, h.ttr, h.created, reservation.free, 0, 0, 0, 0, 0, data}}
+│ ■ stored
+╵
+
+pub control put(
+    jobs: &~directory, tube: usize, priority: u32, delay: u32,
+    ttr: u32, now: i64, data: [u8]
+) ■ stored {key: ticket} │ no_ids │ inconsistent
+│ Δ begin(~jobs, tube, priority, delay, ttr, now)
+│ ├ issued {key}
+│ ├ no_ids       → ■ no_ids
+│ └ inconsistent → ■ inconsistent
+│ Δ finish(~jobs, key, data)
+│ ├ stored       → ■ stored {key}
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
 ╵
 
 pub control delete(jobs: &~directory, key: ticket) ■ deleted │ missing │ inconsistent

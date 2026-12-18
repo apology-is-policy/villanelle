@@ -1741,6 +1741,13 @@ accepting the header, before the body is available (`prot.c`,
 `make_job`). The port waits until the whole request succeeds.
 This can also change the order of IDs across producers. Open.
 
+The directory can now issue an ID at a header, finish its body
+or discard the pending slot (oracle 16.303). The pending state
+is another alternative of an existing directory row. It needs no
+second collection. The test rejects a repeated completion, a late
+discard, a stale ID on a reused slot and a corrupt free list. The
+connection still assigns the ID late.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

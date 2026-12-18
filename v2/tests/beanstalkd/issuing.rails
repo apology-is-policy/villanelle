@@ -1,0 +1,103 @@
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/buried.rails" as buried
+
+pub control pair(ttl: u32)
+    ■ seen {
+          first: u64,
+          second: u64,
+          tube: usize,
+          pri: u32,
+          delay: u32,
+          ttr: u32,
+          created: i64,
+          data: [u8],
+          other: [u8]
+      } │ broken
+│ Δ jobs.create(): made {~d}
+│ Δ jobs.begin(~d, 8, 39, 7, ttl, 63): issued {a} │ no_ids → ■ broken │ inconsistent → ■ broken
+│ ? len(d.rows) ≠ 1 ∨ len(d.free) ≠ 0 ∨ len(d.index) ≠ 0 → ■ broken
+│ Δ jobs.locate(d, a.id): found → ■ broken │ missing
+│ Δ jobs.read(d, a): found → ■ broken │ missing
+│ Δ jobs.edit(~d, a): found → ■ broken │ missing
+│ Δ jobs.delete(~d, a): deleted → ■ broken │ missing │ inconsistent → ■ broken
+│ line := buried.line {8, a.slot, 1}
+│ Δ buried.first(line, d): item → ■ broken │ empty → ■ broken │ inconsistent
+│ Δ jobs.put(~d, 1, 2, 0, 3, 91, [22]): stored {b} │ no_ids → ■ broken │ inconsistent → ■ broken
+│ ? a.slot = b.slot ∨ len(d.index) ≠ 1 → ■ broken
+│ Δ jobs.pending(d, a): found {h} │ missing → ■ broken
+│ ? h.id ≠ a.id ∨ h.created ≠ 63 → ■ broken
+│ Δ jobs.finish(~d, a, [0, 255]): stored │ missing → ■ broken │ inconsistent → ■ broken
+│ Δ jobs.finish(~d, a, [99]): stored → ■ broken │ missing │ inconsistent → ■ broken
+│ Δ jobs.discard(~d, a): discarded → ■ broken │ missing
+│ Δ jobs.pending(d, a): found → ■ broken │ missing
+│ ? len(d.rows) ≠ 2 ∨ len(d.index) ≠ 2 ∨ d.next_id ≠ 3 → ■ broken
+│ Δ jobs.locate(d, a.id): found {ticket} │ missing → ■ broken
+│ Δ jobs.read(d, ticket): found {j} │ missing → ■ broken
+│ Δ jobs.read(d, b): found {k} │ missing → ■ broken
+│ ■ seen {j.id, k.id, j.tube, j.priority, j.delay, j.ttr, j.created, clone(j.data), clone(k.data)}
+╵
+
+//! run pair(0) => done seen {1, 2, 8, 39, 7, 1, 63, [0, 255], [22]}
+//! run pair(6) => done seen {1, 2, 8, 39, 7, 6, 63, [0, 255], [22]}
+//! run pair(4294967295) => done seen {1, 2, 8, 39, 7, 4294967295, 63, [0, 255], [22]}
+
+pub control reuse(forged: u8)
+    ■ seen {id: u64, slot: usize, rows: usize, free: usize, data: [u8]} │ broken
+│ Δ jobs.create(): made {~d}
+│ Δ jobs.begin(~d, 8, 39, 7, 5, 63): issued {a} │ no_ids → ■ broken │ inconsistent → ■ broken
+│ Δ jobs.discard(~d, a): discarded │ missing → ■ broken
+│ ? len(d.free) ≠ 1 ∨ len(d.index) ≠ 0 → ■ broken
+│ Δ jobs.discard(~d, a): discarded → ■ broken │ missing
+│ Δ jobs.finish(~d, a, [1]): stored → ■ broken │ missing │ inconsistent → ■ broken
+│ Δ jobs.begin(~d, 8, 37, 6, 2, 71): issued {b} │ no_ids → ■ broken │ inconsistent → ■ broken
+│ ? a.slot ≠ b.slot ∨ a.id = b.id → ■ broken
+│ ~wrong := a
+│ ? forged = 1 → wrong ← jobs.ticket {b.id, 1}
+│ ? forged = 2 → wrong ← jobs.ticket {0, b.slot}
+│ ? forged = 3 → wrong ← jobs.ticket {b.id, usize.max}
+│ Δ jobs.pending(d, wrong): found → ■ broken │ missing
+│ Δ jobs.discard(~d, wrong): discarded → ■ broken │ missing
+│ Δ jobs.finish(~d, wrong, [99]): stored → ■ broken │ missing │ inconsistent → ■ broken
+│ Δ jobs.finish(~d, b, [11]): stored │ missing → ■ broken │ inconsistent → ■ broken
+│ Δ jobs.locate(d, a.id): found → ■ broken │ missing
+│ Δ jobs.read(d, b): found {j} │ missing → ■ broken
+│ ■ seen {j.id, b.slot, len(d.rows), len(d.free), clone(j.data)}
+╵
+
+//! run reuse(0) => done seen {2, 0, 1, 0, [11]}
+//! run reuse(1) => done seen {2, 0, 1, 0, [11]}
+//! run reuse(2) => done seen {2, 0, 1, 0, [11]}
+//! run reuse(3) => done seen {2, 0, 1, 0, [11]}
+
+pub control last(finish: bool) ■ spent {id: u64, indexed: usize, free: usize} │ broken
+│ Δ jobs.create(): made {~d}
+│ d.next_id ← u64.max
+│ Δ jobs.begin(~d, 1, 7, 1, 1, 0): issued {a} │ no_ids → ■ broken │ inconsistent → ■ broken
+│ ? finish →
+│ ┆ Δ jobs.finish(~d, a, []): stored │ missing → ■ broken │ inconsistent → ■ broken
+│ ? ¬finish →
+│ ┆ Δ jobs.discard(~d, a): discarded │ missing → ■ broken
+│ Δ jobs.begin(~d, 1, 7, 1, 1, 2): issued → ■ broken │ no_ids │ inconsistent → ■ broken
+│ ■ spent {a.id, len(d.index), len(d.free)}
+╵
+
+//! run last(true) => done spent {18446744073709551615, 1, 0}
+//! run last(false) => done spent {18446744073709551615, 0, 1}
+
+pub control damaged(which: u8) ■ safe {next: u64, pending: u64, free: usize} │ broken
+│ Δ jobs.create(): made {~d}
+│ Δ jobs.begin(~d, 3, 2, 1, 5, 0): issued {a} │ no_ids → ■ broken │ inconsistent → ■ broken
+│ ? which = 0 →
+│ ┆ d.free.push(a.slot)
+│ ┆ Δ jobs.begin(~d, 3, 2, 1, 5, 0): issued → ■ broken │ no_ids → ■ broken │ inconsistent
+│ ? which = 1 →
+│ ┆ Δ d.index.insert(a.id, 7): inserted │ replaced → ■ broken
+│ ┆ Δ jobs.finish(~d, a, []): stored → ■ broken │ missing → ■ broken │ inconsistent
+│ ┆ Δ d.index.get(a.id): found {slot} │ missing → ■ broken
+│ ┆ ? usize(slot) ≠ 7 → ■ broken
+│ Δ jobs.pending(d, a): found {h} │ missing → ■ broken
+│ ■ safe {d.next_id, h.id, len(d.free)}
+╵
+
+//! run damaged(0) => done safe {2, 1, 1}
+//! run damaged(1) => done safe {2, 1, 0}

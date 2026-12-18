@@ -16,7 +16,7 @@ pub control first(q: &line, d: &jobs.directory)
 │ ┆ ? q.head ≠ usize.max → ■ inconsistent
 │ ┆ ■ empty
 │ ? q.head ≥ len(d.rows) → ■ inconsistent
-│ Δ d.rows[q.head]: live {j} │ vacant → ■ inconsistent
+│ Δ d.rows[q.head]: live {j} │ receiving → ■ inconsistent │ vacant → ■ inconsistent
 │ ? j.tube ≠ q.tube → ■ inconsistent
 │ ■ item {jobs.ticket {j.id, q.head}}
 ╵
