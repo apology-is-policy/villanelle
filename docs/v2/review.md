@@ -1655,6 +1655,11 @@ buried job still needs a test setup outside the connection.
 a pause (oracle section 16.290). The test supplies the reading. No
 task waits for the returned deadline yet.
 
+The client in section 16.291 reads a clock at complete commands
+that depend on time. The socket test adds two exchanges with real
+samples. The exact deadline cases use a scripted clock. A tube
+cannot yet wake an idle service on its own.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

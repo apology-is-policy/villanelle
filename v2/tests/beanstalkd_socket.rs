@@ -97,9 +97,9 @@ fn the_host_selects_a_ready_socket_without_using_the_other_stream() {
 fn the_compiled_client_exchanges_binary_jobs_and_errors_with_a_real_peer() {
     fixture(
         "exchange",
-        &["connection", "read", "write", "wait"],
+        &["connection", "read", "write", "wait", "clock"],
         Some("tests/beanstalkd/exchange.rails"),
-        "twenty socket exchanges\n",
+        "twenty-two socket exchanges\n",
     );
 }
 
@@ -134,6 +134,7 @@ fn the_producer_can_finish_while_a_peer_is_idle_or_has_not_connected() {
             "wait",
             "listener",
             "incoming",
+            "clock",
         ],
         Some("tests/beanstalkd/peers.rails"),
         "three two-client exchanges over loopback\n",

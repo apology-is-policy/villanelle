@@ -11,7 +11,7 @@
 /* Discriminants of exchange.rails' payload-free finish variant. */
 enum { QUIT, DISCONNECTED, FAILED, CANCELLED, INVALID_COUNT, UNSUPPORTED, BROKEN };
 typedef __typeof__(((vn2_vec *)0)->len) word_size;
-static int cancel_first;
+static int cancel_first, live;
 
 uint8_t vn2_should_cancel_root(uint64_t turn) {
     return cancel_first && turn == 1;
@@ -35,8 +35,9 @@ static void exchange(const char *input, size_t size, const char *reply, size_t b
     int32_t end = -1, close_error = -1;
     word_size stored = 99, unused = 99;
     cancel_first = why == CANCELLED;
-    int32_t tag = vn2_call_serve(link, &end, &stored, &close_error, &unused);
-    CHECK(tag == VN2_SERVE_CLOSED);
+    int32_t tag = live ? vn2_call_live(link, &end, &stored, &close_error, &unused)
+                       : vn2_call_serve(link, &end, &stored, &close_error, &unused);
+    CHECK(tag == (live ? VN2_LIVE_CLOSED : VN2_SERVE_CLOSED));
     CHECK(end == why && stored == jobs);
     CHECK(fcntl(pair[0], F_GETFD) == -1 && errno == EBADF);
     char got[256];
@@ -105,6 +106,10 @@ int main(void) {
         "KICKED 1\r\nNOT_FOUND\r\n", QUIT, 2);
     RUN("kick x\r\nkick-job -1\r\nkick 42\r\n" QUIT_LINE,
         "BAD_FORMAT\r\nBAD_FORMAT\r\nKICKED 0\r\n", QUIT, 0);
-    puts("twenty socket exchanges");
+    live = 1;
+    RUN(PUT "peek-ready\r\n" QUIT_LINE, "INSERTED 1\r\nFOUND 1 2\r\nxy\r\n", QUIT, 1);
+    RUN("put 3 86400 2 0\r\n\r\npeek-delayed\r\nkick-job 1\r\npeek-ready\r\n" QUIT_LINE,
+        "INSERTED 1\r\nFOUND 1 0\r\n\r\nKICKED\r\nFOUND 1 0\r\n\r\n", QUIT, 1);
+    puts("twenty-two socket exchanges");
     return 0;
 }

@@ -1,3 +1,4 @@
+import "clock.rails" as clock
 import "frames.rails" as frames
 import "input.rails" as input
 import "output.rails" as output
@@ -27,23 +28,38 @@ control found(id: u64, data: [u8], used: usize)
 │ ■ answer {message, used}
 ╵
 
-control first(common: &cell<session.queue>, which: peek.source, used: usize)
+┄ Sample after the complete request has arrived. Nothing can switch
+┄ tasks between the tick and the synchronous operation that uses it.
+control advance(common: &cell<session.queue>, from: clock.source)
+    ■ current {now: i64} │ stop {why: finish}
+    uses clock.read
+│ Δ clock.read(from): at {now} │ failed → ■ stop {finish.failed}
+│ Δ session.tick(common, now)
+│ ├ idle         → ■ current {now}
+│ ├ waiting      → ■ current {now}
+│ └ inconsistent → ■ stop {finish.broken}
+╵
+
+control first(common: &cell<session.queue>, from: clock.source, which: peek.source, used: usize)
     ■ answer {message: output.pending, count: usize} │ stop {why: finish}
+    uses clock.read
+│ Δ advance(common, from): current │ stop {why} → ■ stop {why}
 │ Δ session.head(common, which)
 │ ├ found {id, data} → forward found(id, data, used)
 │ ├ missing          → forward word(reply.status.not_found, used)
 │ └ inconsistent     → ■ stop {finish.broken}
 ╵
 
-┄ One request in a single tube with a supplied clock reading. The
-┄ caller advances only after the last use of a field in the window.
+┄ The caller advances only after the last use of a field in the window.
 async control step(
-    link: &queue_connection, w: &~input.window, common: &cell<session.queue>, limit: u32, now: i64
+    link: &queue_connection, w: &~input.window, common: &cell<session.queue>, limit: u32,
+    from: clock.source
 )
     ■ answer {message: output.pending, count: usize} │ stop {why: finish}
-    uses net.read
+    uses clock.read, net.read
 │ Δ await frames.read(link, ~w, limit)
 │ ├ put {pri, delay, ttr, bytes_in, used} →
+│ │ ┆ Δ advance(common, from): current {now} │ stop {why} → ■ stop {why}
 │ │ ┆ Δ session.put(common, pri, delay, ttr, now, bytes_in)
 │ │ ┆ ├ inserted {key} → forward word(reply.status.inserted {key}, used)
 │ │ ┆ ├ overflow       → ■ stop {finish.broken}
@@ -53,9 +69,9 @@ async control step(
 │ │ ┆ Δ session.by_id(common, id)
 │ │ ┆ ├ found {data} → forward found(id, data, used)
 │ │ ┆ └ missing      → forward word(reply.status.not_found, used)
-│ ├ peek_ready {used}    → forward first(common, peek.source.ready, used)
-│ ├ peek_delayed {used}  → forward first(common, peek.source.delayed, used)
-│ ├ peek_buried {used}   → forward first(common, peek.source.buried, used)
+│ ├ peek_ready {used}    → forward first(common, from, peek.source.ready, used)
+│ ├ peek_delayed {used}  → forward first(common, from, peek.source.delayed, used)
+│ ├ peek_buried {used}   → forward first(common, from, peek.source.buried, used)
 │ ├ quit                 → ■ stop {finish.quit}
 │ ├ rejected {reason}    → forward word(reason, 0)
 │ ├ disconnected         → ■ stop {finish.disconnected}
@@ -80,10 +96,12 @@ async control step(
 │ ├ bury                 → ■ stop {finish.unsupported}
 │ ├ touch                → ■ stop {finish.unsupported}
 │ ├ kick {bound, used} →
+│ │ ┆ Δ advance(common, from): current │ stop {why} → ■ stop {why}
 │ │ ┆ Δ session.kick(common, bound)
 │ │ ┆ ├ kicked {n}   → forward word(reply.status.kick_count {n}, used)
 │ │ ┆ └ inconsistent → ■ stop {finish.broken}
 │ ├ kick_job {id, used} →
+│ │ ┆ Δ advance(common, from): current │ stop {why} → ■ stop {why}
 │ │ ┆ Δ session.kick_job(common, id)
 │ │ ┆ ├ kicked       → forward word(reply.status.kicked, used)
 │ │ ┆ ├ missing      → forward word(reply.status.not_found, used)
@@ -98,12 +116,14 @@ async control step(
 
 ┄ This part of the port accepts put, peeks, delete, kicks and quit. Report
 ┄ any unsupported command to the owner, who closes the connection.
-pub async control talk(link: &queue_connection, common: &cell<session.queue>, limit: u32, now: i64)
+pub async control talk(
+    link: &queue_connection, common: &cell<session.queue>, limit: u32, from: clock.source
+)
     ■ stop {why: finish}
-    uses net.read, net.write
+    uses clock.read, net.read, net.write
 │ Δ input.create(): made {~w}
 │ ↻ exchange
-│ ║ Δ await step(link, ~w, common, limit, now)
+│ ║ Δ await step(link, ~w, common, limit, from)
 │ ║ ├ answer {message, count}
 │ ║ └ stop {why} → ■ stop {why}
 │ ║ ? count > 0 →

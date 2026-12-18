@@ -14470,6 +14470,25 @@ A damaged urgent count prevents promotion. The interpreters agreed
 on all 28 scripts. Thirteen changes failed a case, including stopping
 after one promotion and choosing the later of two deadlines.
 
+### 16.291 Time at the point of a command, 18 December 2026
+
+From `v2`, run `cargo test --test beanstalkd_transport pipelined_puts`
+and `cargo test --test beanstalkd_socket the_compiled_client`.
+The same connection can now take a live clock. A put split across
+reads must use a reading taken after the last byte. The scripts
+move time forward to, just short of and past deadlines, then
+backwards. One script has two puts a second apart. When the first
+job is ready the second is still delayed. Failed samples prevent a
+put, a peek of a queue head or either kick. A peek or deletion by
+ID needs no reading.
+
+The interpreters agreed on 40 scripts. Fourteen changes failed
+cases, including reusing time zero for the second put. The linked
+fixture prints `twenty-two socket exchanges` including two on a
+live clock. The three two-client exchanges still use a fixed clock.
+Both fixtures ran at both widths and levels and with the C host
+instrumented as in section 16.277.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

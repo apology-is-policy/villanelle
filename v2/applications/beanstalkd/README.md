@@ -441,10 +441,13 @@ moves at most one due job for a supplied clock reading.
 ## Serving the command subset
 
 `client.talk` borrows a connection and a shared queue. The caller
-supplies a job limit and one clock reading for the exchange. This
-control handles put, peeks, delete, both kicks, protocol errors and
-quit. On another valid command it returns `unsupported`. The caller
-closes the connection on every outcome.
+supplies a job limit and a clock source. The client samples the
+clock and ticks the tube after reading a complete put, a request
+for a queue head or either kick command. A lookup or deletion by
+ID needs no clock reading. The control handles put, peeks, delete,
+both kicks, protocol errors and quit. On another valid command it
+returns `unsupported`. The caller closes the connection on every
+outcome.
 
 ## Two TCP clients
 
