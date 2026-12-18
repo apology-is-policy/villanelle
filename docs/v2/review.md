@@ -1820,6 +1820,14 @@ gives four live states and no report for an incoming body. The test
 `seeded` in `reports.rails` holds the port's visibility rule.
 Equivalence during an unfinished upload is open.
 
+The [26 original cases](../../v2/applications/beanstalkd/README.md#running-upstream-tests)
+and the separate three-client exchange passed on both servers on
+18 December (oracle 16.316). The earlier port failed the four new cases
+and the longer exchange. Multiple live tubes, reservations on a
+connection, server and tube statistics, the log and the full comparison
+remain open. Neither a phase exit nor an application performance result
+follows from these cases.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

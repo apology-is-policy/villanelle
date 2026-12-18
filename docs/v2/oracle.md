@@ -14931,6 +14931,27 @@ The two interpreters agreed on each at both widths. Ten changes failed
 cases. All eight service and connection files gave 208 runs in agreement.
 The public server built after validating 6,658 certificates.
 
+### 16.316 The original tests of stats-job, 18 December 2026
+
+[upstream.sh](../../v2/applications/beanstalkd/tests/upstream.sh)
+now includes `omit_time_left`, `statsjob_ck_format`, `ttrlarge` and
+`ttr_small`. The unmodified cases check time left, a malformed and an
+absent ID, and eight values of the time to run. The server from section
+16.306 gave 22 dots and four errors. Each new case ended at its first
+job query. [Repeating the comparison](../../v2/applications/beanstalkd/README.md#running-upstream-tests)
+with the server of section 16.315 gave 26 dots and `PASS` on both
+servers.
+
+The separate three-client exchange now calls all three list commands,
+repeats a watch, tries both forms of ignore, pauses the default tube,
+queries a missing name and reads a complete job report before another
+reply. It checks every byte and bounds the age by the time from the
+start of the put until the whole document has arrived. It failed with
+an early end of file on the earlier port. Both current servers passed.
+The 18 process cases ran at both widths at O0 and O2 and with the C
+host instrumented at O1. Ten further runs with the instrumented 64-bit
+host gave the same results.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

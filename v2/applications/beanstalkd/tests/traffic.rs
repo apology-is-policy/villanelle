@@ -2,7 +2,7 @@
 use std::{
     io::{Read, Write},
     net::{SocketAddr, TcpStream},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 const LIMIT: Duration = Duration::from_secs(10);
@@ -26,6 +26,48 @@ fn receive(socket: &mut TcpStream, expected: &[u8]) {
 fn reply(socket: &mut TcpStream, command: &[u8], expected: &[u8]) {
     socket.write_all(command).unwrap();
     receive(socket, expected);
+}
+
+// The span around the put and the reply bounds the one field that
+// depends on the wall clock. Check every other byte, including both
+// occurrences of CR LF and the last LF inside the document.
+fn report(socket: &mut TcpStream) {
+    let start = Instant::now();
+    reply(
+        socket,
+        b"put 13 0 0 1\r\nz\r\nstats-job 9\r\nlist-tube-used\r\n",
+        b"INSERTED 9\r\nOK ",
+    );
+    let mut size = String::new();
+    loop {
+        let mut b = [0];
+        socket.read_exact(&mut b).unwrap();
+        if b[0] == b'\r' {
+            break;
+        }
+        assert!(b[0].is_ascii_digit() && size.len() < 4);
+        size.push(char::from(b[0]));
+    }
+    receive(socket, b"\n");
+    let mut body = vec![0; size.parse().unwrap()];
+    socket.read_exact(&mut body).unwrap();
+    let elapsed = start.elapsed().as_secs();
+    let body = String::from_utf8(body).unwrap();
+    let age = body
+        .lines()
+        .find_map(|line| line.strip_prefix("age: "))
+        .unwrap()
+        .parse::<u64>()
+        .unwrap();
+    assert!(age <= elapsed);
+    let expected = format!(
+        "---\nid: 9\ntube: \"default\"\nstate: ready\npri: 13\nage: {age}\ndelay: 0\n\
+         ttr: 1\ntime-left: 0\nfile: 0\nreserves: 0\ntimeouts: 0\nreleases: 0\n\
+         buries: 0\nkicks: 0\n"
+    );
+    assert_eq!(size, expected.len().to_string());
+    assert_eq!(body, expected);
+    receive(socket, b"\r\nUSING default\r\n");
 }
 
 pub fn exchange(address: SocketAddr) {
@@ -92,6 +134,22 @@ pub fn exchange(address: SocketAddr) {
         b"z\r\nput 1 0 1 1\r\nz\r\n",
         b"JOB_TOO_BIG\r\nINSERTED 8\r\n",
     );
+    reply(
+        &mut partial,
+        b"use default\r\nwatch default\r\nwatch default\r\nignore other\r\nignore default\r\n",
+        b"USING default\r\nWATCHING 1\r\nWATCHING 1\r\nWATCHING 1\r\nNOT_IGNORED\r\n",
+    );
+    reply(
+        &mut partial,
+        b"list-tubes\r\nlist-tubes-watched\r\nlist-tube-used\r\n",
+        b"OK 14\r\n---\n- default\n\r\nOK 14\r\n---\n- default\n\r\nUSING default\r\n",
+    );
+    reply(
+        &mut reader,
+        b"pause-tube Default 1\r\npause-tube default 0\r\nstats-job 5\r\n",
+        b"NOT_FOUND\r\nPAUSED\r\nNOT_FOUND\r\n",
+    );
+    report(&mut writer);
     for mut socket in [partial, writer, reader] {
         socket.write_all(b"quit\r\n").unwrap();
         assert_eq!(socket.read(&mut [0]).unwrap(), 0);

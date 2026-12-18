@@ -614,10 +614,12 @@ MACOSX_DEPLOYMENT_TARGET=15.0 CC=clang TEST_CC=gcc-15 \
     applications/beanstalkd/tests/upstream.sh "$clone" /tmp/queue
 ```
 
-Both runs printed 22 dots and `PASS`. The selection covers unknown
+Both runs printed 26 dots and `PASS`. The selection covers unknown
 commands, recovery after a long header, job size, priority and
 delay, peeking, deleting a ready job, kicking a delayed job by
-ID and malformed requests. The script names the individual cases.
+ID, job reports and malformed requests. The four added tests check
+a ready job's time left, parsing the ID and large and small values
+of time to run. The script names the individual cases.
 Only the startup macro chooses a different server. The original
 tests still check every expected line. Do not use this count for
 the whole upstream suite.
@@ -721,3 +723,9 @@ the server does not yet write a persistent log.
 has processed due entries. A missing, deleted or still arriving job
 gets `NOT_FOUND`. The ID is spent at header acceptance. The job
 becomes visible to queries only when the body is complete.
+
+The three-client exchange also checks tube lists and the name in
+use, watch counts, the last-watch refusal, pause replies and a full
+job report followed by another command. The only variable field in
+that document is the age in whole seconds. The client measures the
+interval around the put and the report to bound it.
