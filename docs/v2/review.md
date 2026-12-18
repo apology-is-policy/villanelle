@@ -1592,6 +1592,11 @@ the queue host's read callbacks, including a withdrawal after bytes
 arrive. The host reports a lost readiness indication as a failed
 read (oracle section 16.278).
 
+`the_socket_writes_a_prefix_of_the_three_views_only_on_completion`
+checks short writes and a closed peer. The zero-byte case sets an
+unrelated value of `errno` because the previous disconnect could mask
+an omitted zero check (oracle section 16.279).
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

@@ -8,7 +8,7 @@
 #include <unistd.h>
 
 struct connection {
-    struct pollfd readable;
+    struct pollfd readable, writable;
 };
 
 static int prepare(int fd) {
@@ -42,6 +42,7 @@ void *queue_adopt(int fd) {
         struct connection *link = malloc(sizeof *link);
         if (link) {
             link->readable = (struct pollfd){fd, POLLIN, 0};
+            link->writable = (struct pollfd){fd, POLLOUT, 0};
             return link;
         }
     }
@@ -57,6 +58,11 @@ int queue_fd(const void *connection) {
 const struct pollfd *queue_readable(const void *connection) {
     const struct connection *link = connection;
     return &link->readable;
+}
+
+const struct pollfd *queue_writable(const void *connection) {
+    const struct connection *link = connection;
+    return &link->writable;
 }
 
 int32_t vn2_ext_queue_close(void *connection) {

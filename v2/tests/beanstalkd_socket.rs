@@ -59,3 +59,12 @@ fn withdrawing_a_read_leaves_the_next_byte_for_a_later_request() {
         "withdrawal, two reads, EOF and seven refusals\n",
     );
 }
+
+#[test]
+fn the_socket_writes_a_prefix_of_the_three_views_only_on_completion() {
+    host_test(
+        "write",
+        &["connection"],
+        "withdrawal, three writes and nine refusals\n",
+    );
+}

@@ -13,5 +13,6 @@ int queue_fd(const void *connection);
  * valid for the duration of a shared borrow of the connection. */
 struct pollfd;
 const struct pollfd *queue_readable(const void *connection);
+const struct pollfd *queue_writable(const void *connection);
 
 #endif

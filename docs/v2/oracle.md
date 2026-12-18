@@ -14263,6 +14263,26 @@ Fifteen changes each failed a case, including keeping a withdrawn
 interest, dropping a retry after interruption and reporting the
 capacity as the length.
 
+### 16.279 Offering a reply to the socket, 17 December 2026
+
+From `v2`, run `cargo test --test beanstalkd_socket the_socket_writes`.
+The two widths at `-O0` and `-O2` and the sanitizer runs of
+section 16.277 each print `withdrawal, three writes and nine refusals`.
+
+The fixture checks every prefix from zero to one byte more than
+the length of an offer. The trailer shares two bytes with the
+header. The peer receives the header, a binary body and the trailer
+in order. A second write contains just the trailer. The third offers
+a megabyte on a nonblocking socket with a small send buffer. The
+peer checks the returned count against the bytes read and checks
+that no more data is available. The final write is to a closed
+peer with the default disposition of SIGPIPE.
+
+The first zero-byte test inherited a disconnect error from the
+previous call. Dropping the check for zero still passed. Injecting
+an unrelated error with a zero return catches that change. Nineteen
+changes each failed a case, including swapping the body and trailer.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

@@ -383,3 +383,11 @@ receive, retrying an interruption. The returned chunk owns at most
 16,384 bytes of storage. The length may be smaller. EOF or a reset
 gives `disconnected`. A failed allocation, zero budget or a receive
 that would block after selection gives `failed`.
+
+## Pending writes
+
+The host submits up to three borrowed views to `sendmsg` on
+completion. The operation offers at most `INT_MAX` bytes in all.
+A short write returns the count actually sent. A zero return or a
+closed peer gives `disconnected`. The host suppresses SIGPIPE on
+the socket or send call. It leaves the process signal policy alone.
