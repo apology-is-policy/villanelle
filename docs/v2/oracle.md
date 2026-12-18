@@ -15653,6 +15653,22 @@ at O0, O2 and sanitized O1. Twenty further runs of the last build
 gave the expected line. Twelve changes failed checks, including
 an early return when restoring the drain handler failed.
 
+### 16.355 The upstream put_in_drain case, 18 December 2026
+
+The server in `testserv.c` inherits drain mode at fork. The
+[adapter](../../v2/applications/beanstalkd/tests/start_port.h)
+keeps the original call to `enter_drain_mode` and records that
+request for a child started by exec. For that child only, after
+the listener announcement, it sends SIGUSR1 and waits on a
+separate connection for the server to report `draining: true`.
+The original test sends a put and checks for `DRAINING`.
+
+Running `tests/upstream.sh` as in the port README gave 28 dots
+and PASS for each executable. The port from section 16.344 gave
+one error, `could not confirm drain mode`. Dropping the recorded
+request from the adapter gave one failure on the current port.
+The original comparison expected `DRAINING` and read `INSERTED 1`.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

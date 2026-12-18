@@ -13,6 +13,45 @@ static void stop_port(void) {
     alarm(0);
 }
 
+/* The upstream child inherits a mode set before SERVER(). The port
+ * runs after exec, so save that request and deliver it after startup. */
+static int start_draining;
+
+static void remember_drain(int number) {
+    enter_drain_mode(number);
+    start_draining = 1;
+}
+#define enter_drain_mode(number) remember_drain(number)
+
+static void drain_port(int port) {
+    if (kill(srvpid, SIGUSR1) < 0) {
+        perror("signaling queue");
+        exit(1);
+    }
+    /* Wait for the mode to take effect on a separate setup connection.
+     * The caller's alarm bounds these reads. */
+    int peer = mustdiallocal(port);
+    FILE *stream = fdopen(peer, "r");
+    char header[64], body[16384], cr, lf;
+    size_t size;
+    while (stream && write(peer, "stats\r\n", 7) == 7 &&
+           fgets(header, sizeof header, stream) &&
+           sscanf(header, "OK %zu%c%c", &size, &cr, &lf) == 3 &&
+           cr == '\r' && lf == '\n' && size < sizeof body &&
+           fread(body, 1, size, stream) == size &&
+           fgetc(stream) == '\r' && fgetc(stream) == '\n') {
+        body[size] = '\0';
+        if (strstr(body, "\ndraining: true\n")) {
+            fclose(stream);
+            return;
+        }
+        if (!strstr(body, "\ndraining: false\n"))
+            break;
+    }
+    fputs("could not confirm drain mode\n", stderr);
+    exit(1);
+}
+
 static int start_port(const char *exe) {
     int fds[2];
     char limit[32];
@@ -46,6 +85,8 @@ static int start_port(const char *exe) {
         exit(1);
     }
     fclose(stream);
+    if (start_draining)
+        drain_port((int)port);
     alarm(0);
     return (int)port;
 }

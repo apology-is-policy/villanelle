@@ -27,8 +27,9 @@ git -C "$1" archive "$revision" > "$work/source.tar"
 cd "$work"
 tar -xf source.tar
 cp "$here/start_port.h" .
-# Add one alternate start to the SERVER macro. No edits to the tests,
-# response comparisons, timeouts or the reference server itself.
+# Select the server at the SERVER macro. The included adapter also
+# records a call to enter_drain_mode before startup. Keep the tests,
+# response comparisons, timeouts and reference server unchanged.
 grep -Fxq '#define SERVER() (progname=__func__, mustforksrv())' testserv.c
 sed '/^#define SERVER()/c\
 #include "start_port.h"\
@@ -46,7 +47,7 @@ else
         delete_ready delete_bad_format negative_delay garbage_priority \
         negative_priority max_priority too_big_priority small_delay \
         zero_delay release_bad_format omit_time_left statsjob_ck_format ttrlarge ttr_small \
-        delayed_to_ready
+        delayed_to_ready put_in_drain
 fi
 {
     echo '#include <stdint.h>'

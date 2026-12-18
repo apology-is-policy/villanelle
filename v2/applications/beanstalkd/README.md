@@ -628,15 +628,19 @@ MACOSX_DEPLOYMENT_TARGET=15.0 CC=clang TEST_CC=gcc-15 \
     applications/beanstalkd/tests/upstream.sh "$clone" /tmp/queue
 ```
 
-Both runs printed 27 dots and `PASS`. The selection covers unknown
+Both runs printed 28 dots and `PASS`. The selection covers unknown
 commands, recovery after a long header, job size, priority and
 delay, peeking, deleting a ready job, kicking a delayed job by
 ID, job reports, tube reports and malformed requests. In
 `delayed_to_ready` the job changes queues while the total stays
 at one. The script names the individual cases.
-Only the startup macro chooses a different server. The original
-tests still check every expected line. Do not use this count for
-the whole upstream suite.
+The startup macro selects the executable. In `put_in_drain` the
+test sets drain mode before starting the server. The upstream
+child inherits it across fork. The port runs a new executable,
+so its adapter remembers the request, sends SIGUSR1 and waits
+for `draining: true` over a separate setup connection. The test
+still checks the original reply to its own put. These 28 cases
+are a subset of the upstream suite.
 
 ## Three clients
 

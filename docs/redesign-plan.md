@@ -617,8 +617,8 @@ its lookup daemon; its disk queue is an external module) and `mochi-mqtt`
 sizes were counted in shallow clones on 14 December 2026. The port began on
 17 December with [command framing](../v2/applications/beanstalkd/README.md).
 On 18 December the loopback server and the original each passed
-[27 selected upstream tests](../v2/applications/beanstalkd/README.md#running-upstream-tests)
-(oracle sections 16.301, 16.316 and 16.325). The current executable serves one tube.
+[28 selected upstream tests](../v2/applications/beanstalkd/README.md#running-upstream-tests)
+(oracle sections 16.301, 16.316, 16.325 and 16.355). The current executable serves one tube.
 The server now counts commands and connections. The directory
 keeps the number of expired reservations across slot reuse
 (oracle sections 16.327 to 16.336). The server now answers `stats`.

@@ -2036,6 +2036,12 @@ Section 16.354 exercises the process entry paths left open in
 handlers. Failure to restore the drain handler does not suppress
 an attempt to restore the stop handlers or its diagnostic.
 
+Section 16.355 adds `put_in_drain` to the selection at upstream
+revision `25085c5f`. It brings the count to 28 original cases on
+each server. Only this case needs an extra setup connection to
+the port. The trial of section 16.353 exercises a different point,
+a signal after a job is already arriving.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
