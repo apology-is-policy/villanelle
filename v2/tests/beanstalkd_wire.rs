@@ -489,3 +489,61 @@ fn the_size_of_a_reply_counts_body_bytes_without_the_last_delimiter() {
     }
     check_cases("applications/beanstalkd/reply.rails", &cases, 15);
 }
+
+#[test]
+fn a_short_write_leaves_exactly_the_unsent_parts_of_the_reply() {
+    let mut cases = String::new();
+    for (kind, head, body, tail) in [
+        (0, b"PAUSED\r\n".as_slice(), b"".as_slice(), b"".as_slice()),
+        (1, b"USING fox\r\n", b"", b""),
+        (2, b"OK 0\r\n", b"", b"\r\n"),
+        (3, b"FOUND 7 4\r\n", b"\0\xff\r\n", b"\r\n"),
+    ] {
+        let total = head.len() + body.len() + tail.len();
+        let mut writes = |sizes: &[usize]| {
+            let mut used = 0;
+            let mut sent = 0;
+            for &size in sizes {
+                if size == 0 || size > total - sent {
+                    break;
+                }
+                sent += size;
+                used += 1;
+            }
+            let refused = used < sizes.len();
+            let end = if sent == total {
+                format!("finished {{{used}, {refused}}}")
+            } else {
+                let mut skip = sent;
+                let [h, b, t] = [head, body, tail].map(|part| {
+                    let take = skip.min(part.len());
+                    skip -= take;
+                    &part[take..]
+                });
+                format!("left {{{used}, {refused}, {h:?}, {b:?}, {t:?}}}")
+            };
+            writeln!(cases, "//! run writes({kind}, {sizes:?}) => done {end}").unwrap();
+        };
+        for cut in 0..=total {
+            let mut sizes: Vec<_> = (cut > 0).then_some(cut).into_iter().collect();
+            writes(&sizes);
+            let rest = total - cut;
+            if cut != 0 && rest != 0 {
+                writes(&[cut, rest]);
+            }
+            for count in [0, rest + 1] {
+                sizes.push(count);
+                writes(&sizes);
+                sizes.pop();
+            }
+        }
+        writes(&vec![1; total]);
+        writes(&[u32::MAX as usize]);
+    }
+    writeln!(cases, "//! run writes(4, []) => done bad_name {{}}").unwrap();
+    for (h, b, t) in [(12, 0, 0), (0, 5, 0), (0, 0, 3)] {
+        writeln!(cases, "//! run damaged({h}, {b}, {t}) => done caught {{}}").unwrap();
+    }
+    writeln!(cases, "//! run short_header() => done caught {{}}").unwrap();
+    check_cases("tests/beanstalkd/output.rails", &cases, 197);
+}

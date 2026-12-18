@@ -14125,6 +14125,21 @@ Ten changes each failed a case. Counting the final delimiter, swapping
 the fields of a job header, losing a nonempty body or writing a bare
 LF all change the observed end.
 
+### 16.271 A write that stops inside a reply, 17 December 2026
+
+From `v2`, run `cargo test --test beanstalkd_wire a_short_write`.
+The two interpreters agreed on 197 cases with distinct inputs.
+The test cuts four replies at each byte offset. It asks for the
+remaining slices after a successful prefix, a second write, a zero
+write and a write one byte too large. It also writes one byte at a
+time, gives the maximum 32-bit count, checks malformed positions
+and tries to start a reply with a bad tube name.
+
+The test computes each expected suffix from the wire bytes in Rust.
+Nineteen changes each failed a case. Keeping the header position
+but dropping progress on the body resends bytes. Omitting the last
+CR LF loses bytes even when the body has length zero.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

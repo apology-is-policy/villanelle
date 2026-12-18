@@ -1539,6 +1539,10 @@ the names in `USING` (oracle section 16.269). It does not send them.
 in the same file checks the headers and bodies separately before
 the sender adds the last delimiter (oracle section 16.270).
 
+`a_short_write_leaves_exactly_the_unsent_parts_of_the_reply`
+checks progress across all three parts of a reply (oracle section
+16.271). It supplies byte counts directly.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

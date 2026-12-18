@@ -296,3 +296,16 @@ ending in CR LF and the same bytes. Use `reserved` or `found` with
 the job ID, and `ok` for lists and statistics. The length in the
 header excludes the CR LF to be written after the body, even when
 the body is empty or already ends with those bytes.
+
+## Partial writes
+
+Use `output.word`, `output.using_tube` or `output.with_body` to
+make a pending reply. `output.offer` lends the unsent header, body
+and trailer for a single write. For a body the trailer borrows
+the last two bytes of the header. A word has no trailer.
+
+After the write, call `output.advance` with the number of bytes
+written. A zero or excessive count gives `invalid` without changing
+the positions. Offer the reply again until `finished`. This follows
+the [upstream send loop](https://github.com/beanstalkd/beanstalkd/blob/25085c5f/prot.c#L2034-L2084),
+where a write can cross the boundary between the header and body.

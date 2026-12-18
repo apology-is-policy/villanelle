@@ -1,0 +1,61 @@
+import "../../applications/beanstalkd/output.rails" as output
+import "../../applications/beanstalkd/reply.rails" as reply
+
+control make(kind: u8) ■ made {send: output.pending} │ bad_name
+│ ? kind = 0 →
+│ ┆ Δ output.word(reply.status.paused): made {value}
+│ ┆ ■ made {value}
+│ ? kind = 1 →
+│ ┆ Δ output.using_tube("fox"): made {value} │ invalid → ■ bad_name
+│ ┆ ■ made {value}
+│ ? kind = 2 →
+│ ┆ Δ output.with_body(reply.payload.ok, []): made {value}
+│ ┆ ■ made {value}
+│ ? kind = 3 →
+│ ┆ Δ output.with_body(reply.payload.found {7}, [0, 255, 13, 10]): made {value}
+│ ┆ ■ made {value}
+│ Δ output.using_tube("bad name"): made {value} │ invalid → ■ bad_name
+│ ■ made {value}
+╵
+
+control observe(send: &output.pending, used: usize, refused: bool)
+    ■ left {count: usize, invalid: bool, head: [u8], data: [u8], tail: [u8]}
+    ■ finished {count: usize, invalid: bool} │ broken
+│ Δ output.offer(send)
+│ ├ buffers {head, data, tail} → ■ left {used, refused, clone(head), clone(data), clone(tail)}
+│ ├ finished                   → ■ finished {used, refused}
+│ └ inconsistent               → ■ broken
+╵
+
+pub control writes(kind: u8, sizes: &[usize])
+    ■ left {count: usize, invalid: bool, head: [u8], data: [u8], tail: [u8]}
+    ■ finished {count: usize, invalid: bool} │ bad_name │ broken
+│ Δ make(kind): made {~send} │ bad_name → ■ bad_name
+│ ↻ write(i: usize := 0)
+│ ║ ⊢ i ≤ len(sizes)
+│ ║ ? i = len(sizes) → forward observe(send, i, false)
+│ ║ Δ output.advance(~send, sizes[i])
+│ ║ ├ advanced     → ↑ write(i + 1)
+│ ║ ├ invalid      → forward observe(send, i, true)
+│ ║ └ inconsistent → ■ broken
+╵
+
+pub control damaged(h: usize, b: usize, t: usize)
+    ■ caught │ broken
+│ Δ make(3): made {~send} │ bad_name → ■ broken
+│ send.head_sent ← h
+│ send.body_sent ← b
+│ send.tail_sent ← t
+│ Δ output.offer(send): inconsistent │ buffers → ■ broken │ finished → ■ broken
+│ Δ output.advance(~send, 1): inconsistent │ advanced → ■ broken │ invalid → ■ broken
+│ ? send.head_sent ≠ h ∨ send.body_sent ≠ b ∨ send.tail_sent ≠ t → ■ broken
+│ ■ caught
+╵
+
+pub control short_header() ■ caught │ broken
+│ send := output.pending {"x", [], 0, 0, 0}
+│ Δ output.offer(send)
+│ ├ inconsistent → ■ caught
+│ ├ buffers      → ■ broken
+│ └ finished     → ■ broken
+╵

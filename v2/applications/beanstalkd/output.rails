@@ -1,0 +1,60 @@
+import "reply.rails" as reply
+
+┄ A word has no trailer. A body, even an empty one, ends with
+┄ the same CR LF already present at the end of the header.
+pub struct pending {
+    header: string,
+    data: [u8],
+    head_sent: usize,
+    body_sent: usize,
+    tail_sent: usize
+}
+
+pub control word(value: reply.status) ■ made {send: pending}
+│ Δ reply.line(value): ready {header}
+│ ■ made {pending {header, [], 0, 0, 2}}
+╵
+
+pub control using_tube(name: &string) ■ made {send: pending} │ invalid
+│ Δ reply.using_tube(name): ready {header} │ invalid → ■ invalid
+│ ■ made {pending {header, [], 0, 0, 2}}
+╵
+
+pub control with_body(kind: reply.payload, data: [u8]) ■ made {send: pending}
+│ Δ reply.with_body(kind, data): prepared {header, body}
+│ ■ made {pending {header, body, 0, 0, 0}}
+╵
+
+pub control offer(send: &pending)
+    ■ buffers {head: &[u8] ∈ send, data: &[u8] ∈ send, tail: &[u8] ∈ send}
+    ■ finished │ inconsistent
+│ line: &[u8] := bytes(send.header)
+│ n := len(line)
+│ m := len(send.data)
+│ ? n < 2 ∨ send.head_sent > n ∨ send.body_sent > m ∨ send.tail_sent > 2 → ■ inconsistent
+│ ? send.head_sent = n ∧ send.body_sent = m ∧ send.tail_sent = 2 → ■ finished
+│ ■ buffers {line[send.head_sent..n], send.data[send.body_sent..m], line[n - 2 + send.tail_sent..n]}
+╵
+
+┄ A write can end in any of the three buffers. Subtract the lengths
+┄ one by one so that their sum need not fit in a usize.
+control consume(sent: usize, total: usize, count: usize)
+    ■ part {end: usize, left: usize} │ inconsistent
+│ ? sent > total → ■ inconsistent
+│ room := total - sent
+│ ? count ≥ room → ■ part {total, count - room}
+│ ■ part {sent + count, 0}
+╵
+
+pub control advance(send: &~pending, count: usize)
+    ■ advanced │ invalid │ inconsistent
+│ ? count = 0 → ■ invalid
+│ Δ consume(send.head_sent, len(send.header), count): part {head, a} │ inconsistent → ■ inconsistent
+│ Δ consume(send.body_sent, len(send.data), a): part {body, b} │ inconsistent → ■ inconsistent
+│ Δ consume(send.tail_sent, 2, b): part {tail, left} │ inconsistent → ■ inconsistent
+│ ? left ≠ 0 → ■ invalid
+│ send.head_sent ← head
+│ send.body_sent ← body
+│ send.tail_sent ← tail
+│ ■ advanced
+╵
