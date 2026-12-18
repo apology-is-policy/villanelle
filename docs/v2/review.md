@@ -1647,6 +1647,10 @@ checks the two sources. Recovery of a stored timestamp remains open.
 checks kicks through the cell, with ready, delayed, buried and held
 jobs in one tube (oracle section 16.288). No worker is waiting for a job.
 
+The two tests of section 16.285 now cover kicks on a connection
+(oracle section 16.289). The client can kick delayed jobs. A
+buried job still needs a test setup outside the connection.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

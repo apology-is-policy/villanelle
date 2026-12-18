@@ -58,6 +58,8 @@ static void exchange(const char *input, size_t size, const char *reply, size_t b
     exchange(input, sizeof(input) - 1, reply, sizeof(reply) - 1, why, jobs)
 #define BINARY "put 8 0 2 4\r\n\x00\xff\r\n\r\n"
 #define PUT "put 1 0 1 2\r\nxy\r\n"
+#define LATE "put 3 2 7 0\r\n\r\n"
+#define EARLY "put 8 1 4 2\r\nab\r\n"
 #define QUIT_LINE "quit\r\n"
 #define TEN "0123\r\n6789"
 #define FIFTY TEN TEN TEN TEN TEN
@@ -90,6 +92,19 @@ int main(void) {
         "INSERTED 1\r\nDELETED\r\nINSERTED 2\r\nFOUND 2 2\r\nxy\r\n", QUIT, 1);
     RUN("delete 3\r\n" PUT "delete 2\r\npeek 1\r\n" QUIT_LINE,
         "NOT_FOUND\r\nINSERTED 1\r\nNOT_FOUND\r\nFOUND 1 2\r\nxy\r\n", QUIT, 1);
-    puts("fourteen socket exchanges");
+    RUN("kick-job 27\r\nkick 1\r\n" QUIT_LINE, "NOT_FOUND\r\nKICKED 0\r\n", QUIT, 0);
+    RUN(PUT "kick-job 1\r\nkick 0\r\npeek-ready\r\n" QUIT_LINE,
+        "INSERTED 1\r\nNOT_FOUND\r\nKICKED 0\r\nFOUND 1 2\r\nxy\r\n", QUIT, 1);
+    RUN(LATE "kick-job 1\r\nkick-job 1\r\npeek-delayed\r\npeek-ready\r\n" QUIT_LINE,
+        "INSERTED 1\r\nKICKED\r\nNOT_FOUND\r\nNOT_FOUND\r\nFOUND 1 0\r\n\r\n", QUIT, 1);
+    RUN(LATE EARLY "kick 1\r\npeek-ready\r\npeek-delayed\r\nkick 4294967295\r\npeek-ready\r\n"
+        QUIT_LINE, "INSERTED 1\r\nINSERTED 2\r\nKICKED 1\r\nFOUND 2 2\r\nab\r\n"
+        "FOUND 1 0\r\n\r\nKICKED 1\r\nFOUND 1 0\r\n\r\n", QUIT, 2);
+    RUN(LATE EARLY "kick 0\r\nkick-job 2\r\npeek-ready\r\nkick 3\r\npeek-delayed\r\n" QUIT_LINE,
+        "INSERTED 1\r\nINSERTED 2\r\nKICKED 0\r\nKICKED\r\nFOUND 2 2\r\nab\r\n"
+        "KICKED 1\r\nNOT_FOUND\r\n", QUIT, 2);
+    RUN("kick x\r\nkick-job -1\r\nkick 42\r\n" QUIT_LINE,
+        "BAD_FORMAT\r\nBAD_FORMAT\r\nKICKED 0\r\n", QUIT, 0);
+    puts("twenty socket exchanges");
     return 0;
 }

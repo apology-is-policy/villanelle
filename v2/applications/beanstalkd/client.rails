@@ -79,8 +79,15 @@ async control step(
 │ ├ release              → ■ stop {finish.unsupported}
 │ ├ bury                 → ■ stop {finish.unsupported}
 │ ├ touch                → ■ stop {finish.unsupported}
-│ ├ kick                 → ■ stop {finish.unsupported}
-│ ├ kick_job             → ■ stop {finish.unsupported}
+│ ├ kick {bound, used} →
+│ │ ┆ Δ session.kick(common, bound)
+│ │ ┆ ├ kicked {n}   → forward word(reply.status.kick_count {n}, used)
+│ │ ┆ └ inconsistent → ■ stop {finish.broken}
+│ ├ kick_job {id, used} →
+│ │ ┆ Δ session.kick_job(common, id)
+│ │ ┆ ├ kicked       → forward word(reply.status.kicked, used)
+│ │ ┆ ├ missing      → forward word(reply.status.not_found, used)
+│ │ ┆ └ inconsistent → ■ stop {finish.broken}
 │ ├ stats                → ■ stop {finish.unsupported}
 │ ├ stats_job            → ■ stop {finish.unsupported}
 │ ├ stats_tube           → ■ stop {finish.unsupported}
@@ -89,7 +96,7 @@ async control step(
 │ └ list_tubes_watched   → ■ stop {finish.unsupported}
 ╵
 
-┄ This part of the port accepts put, peeks, delete and quit. Report
+┄ This part of the port accepts put, peeks, delete, kicks and quit. Report
 ┄ any unsupported command to the owner, who closes the connection.
 pub async control talk(link: &queue_connection, common: &cell<session.queue>, limit: u32, now: i64)
     ■ stop {why: finish}

@@ -442,9 +442,9 @@ moves at most one due job for a supplied clock reading.
 
 `client.talk` borrows a connection and a shared queue. The caller
 supplies a job limit and one clock reading for the exchange. This
-control handles put, peeks, delete, protocol errors and quit. On
-another valid command it returns `unsupported`. The caller closes
-the connection on every outcome.
+control handles put, peeks, delete, both kicks, protocol errors and
+quit. On another valid command it returns `unsupported`. The caller
+closes the connection on every outcome.
 
 ## Two TCP clients
 
@@ -477,3 +477,7 @@ supply a fixed reading without consulting the host.
 `session.kick` chooses the source once and returns the number of
 jobs moved. With no waiting workers, all the moves happen in the
 same opening of the cell.
+
+`kick-job` replies with `KICKED` or `NOT_FOUND`. The reply to
+`kick` includes the count even for an empty queue, as in the
+[command handlers](https://github.com/beanstalkd/beanstalkd/blob/25085c5f/prot.c#L1616-L1651).

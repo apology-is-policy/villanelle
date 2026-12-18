@@ -14442,6 +14442,22 @@ the lengths of all three queues. A damaged urgent count must
 refuse either operation. Twelve changes each failed a case,
 including reporting the bound as the number kicked.
 
+### 16.289 Kicks on the wire, 18 December 2026
+
+From `v2`, run `cargo test --test beanstalkd_transport pipelined_puts`
+and `cargo test --test beanstalkd_socket the_compiled_client`.
+Six request streams extend both tests in section 16.285. They
+include the empty tube, an already ready job, a repeated kick, two
+delayed jobs with opposite deadline and priority orders, and bad
+arguments followed by another command. The scripts split both forms
+of success reply across writes.
+
+The interpreters agreed on 26 scripts. The socket fixture prints
+`twenty socket exchanges` at both widths and both optimization
+levels and with the C host instrumented as in section 16.277.
+Ten changes failed a script, including substituting the batch
+reply for the single-job reply.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

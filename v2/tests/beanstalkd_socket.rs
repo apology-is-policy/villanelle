@@ -99,7 +99,7 @@ fn the_compiled_client_exchanges_binary_jobs_and_errors_with_a_real_peer() {
         "exchange",
         &["connection", "read", "write", "wait"],
         Some("tests/beanstalkd/exchange.rails"),
-        "fourteen socket exchanges\n",
+        "twenty socket exchanges\n",
     );
 }
 
