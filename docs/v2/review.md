@@ -1956,6 +1956,11 @@ qualified struct pattern, which the reader rejected (G8). The
 fixture now observes all ten fields through the returned value.
 The native implementation remains open.
 
+Section 16.341 tests the native process adapter with controlled
+and real observations. Its first build lacked the declaration of
+`getentropy`. Including the system random header fixed the build.
+The standalone server has yet to initialize or call the adapter.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

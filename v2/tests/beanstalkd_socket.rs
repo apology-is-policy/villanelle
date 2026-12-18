@@ -217,3 +217,13 @@ fn the_queue_wakes_if_a_signal_arrives_just_before_poll() {
         "two stop signals at four poll boundaries with and without a timer\n",
     );
 }
+
+#[test]
+fn the_process_report_owns_each_field_and_defers_publication_until_the_last_allocation() {
+    fixture(
+        "process",
+        &[],
+        Some("applications/beanstalkd/process.rails"),
+        "seven startup failures, seven usage failures, four allocation failures and five samples\n",
+    );
+}

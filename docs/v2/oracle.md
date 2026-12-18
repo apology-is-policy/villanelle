@@ -15389,6 +15389,25 @@ comparisons with the erased semantics and no failures. The same
 changes failed cases, including swapping the two times and
 exchanging the OS and platform bytes. No real process was queried.
 
+### 16.341 The native process sample, 18 December 2026
+
+[The native adapter](../../v2/applications/beanstalkd/host/process.c)
+reads the start time, PID, eight instance bytes and system names
+once. Each request reads the current CPU times and copies four
+byte vectors. It publishes the ten results together only after
+the last allocation succeeds. The test compares the real names
+with `uname` in memory without printing them.
+
+`cargo test --test beanstalkd_socket the_process_report` runs
+[the fixture](../../v2/tests/beanstalkd/host/process_test.c)
+at both widths and levels 0 and 2. At both widths those builds
+and the level 1 C build with `-fsanitize=address,undefined
+-fno-sanitize-recover=all` printed
+`seven startup failures, seven usage failures, four allocation failures and five samples`.
+Twenty more runs of the 64-bit sanitized fixture gave the same
+line. Twenty-three changes failed checks, including dropping
+cleanup, publishing the PID early and swapping host fields.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

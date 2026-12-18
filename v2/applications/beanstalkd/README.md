@@ -802,3 +802,9 @@ The command itself counts earlier, once its four numbers have
 been read. A timed-out job increments its own count and the
 directory's lifetime count. Deleting a job leaves the lifetime
 count in place.
+
+The [native process adapter](host/process.c) keeps one public
+instance ID for a server run. It reads the CPU counters on each
+request. The names come from the node name, version and machine
+fields of `uname`. The test uses controlled failures and compares
+two samples against the running process without logging its names.
