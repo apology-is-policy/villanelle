@@ -1674,6 +1674,12 @@ a failed registration before choosing the first request. The test
 keeps both refusals together and also covers each separately.
 This does not measure elapsed time on a real poll.
 
+`the_idle_listener_runs_due_jobs_and_retains_the_accept_loop` checks
+an idle admission. `the_listener_waits_for_a_real_deadline_and_leaves_a_peer_in_the_backlog`
+checks poll, timeout, cancellation and three loopback accepts (oracle
+section 16.294). No active member can insert an earlier deadline in
+this control.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

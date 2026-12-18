@@ -511,3 +511,11 @@ at one hour, following the cap in `prottick`. After a timeout or
 an interrupt it checks the clock again. The winning timer returns
 the reading that made it due. Withdrawal frees the record without
 writing an output. If time cannot be read, that timer fails.
+
+## Listening with no active clients
+
+`service.admit` ticks the queue before waiting for a peer. If the
+tube has a deadline, the listener waits for either event. A timer
+supplies the time for the next tick. With no deadline the listener
+waits only for a connection. Use this control when there are no
+active clients that can change the next deadline.

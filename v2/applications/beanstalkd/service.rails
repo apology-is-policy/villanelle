@@ -1,0 +1,22 @@
+import "alarm.rails" as alarm
+import "clock.rails" as clock
+import "incoming.rails" as incoming
+import "session.rails" as session
+
+┄ With no active connections the deadlines can change only here.
+┄ A peer can arrive during a tick and remain in the listen queue.
+pub async control admit(socket: &queue_listener, common: &cell<session.queue>)
+    ■ accepted {link: queue_connection} │ failed │ cancelled
+    uses clock.read, net.accept, clock.sleep
+│ Δ clock.read(clock.source.live): at {start} │ failed → ■ failed
+│ ↻ idle(now: i64 := start)
+│ ║ Δ session.tick(common, now)
+│ ║ ├ waiting {due}
+│ ║ ├ idle         → forward await incoming.accept(socket)
+│ ║ └ inconsistent → ■ failed
+│ ║ Δ await alarm.accept_before(socket, due)
+│ ║ ├ accepted {link} → ■ accepted {▾link}
+│ ║ ├ elapsed {at}    → ↑ idle(at)
+│ ║ ├ failed          → ■ failed
+│ ║ └ cancelled       → ■ cancelled
+╵

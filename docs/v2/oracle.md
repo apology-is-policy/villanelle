@@ -14521,6 +14521,26 @@ section 16.277. Twenty-four changes failed a case. The twelve
 socket selections of section 16.280 still left both streams intact
 in the same six builds.
 
+### 16.294 Listening while the tube is idle, 18 December 2026
+
+From `v2`, run `cargo test --test beanstalkd_transport the_idle_listener`
+and `cargo test --test beanstalkd_socket the_listener_waits`. Eighteen
+scripts give an idle listener two delayed jobs. A timer can wake
+it once or twice before a connection arrives. A late observation
+can move both jobs in one turn. The two interpreters agreed on
+the traces and the ready and delayed counts. Twelve changes failed
+cases, including repeating the first time on every tick.
+
+The linked test uses the real clock and a loopback listener. A
+20 ms deadline expires with no peer. A due timer wins over a
+queued peer, which the following accept still receives. Cancelling
+an accept leaves another peer in the backlog. The fixture prints
+`a timed poll, two withdrawals and three accepted peers` at both
+widths and levels, with the C host instrumented as in section
+16.277 and in twenty further runs of the instrumented 64-bit build.
+The test requires the deadline to be reached. It sets no latency
+target.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

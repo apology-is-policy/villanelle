@@ -160,3 +160,22 @@ fn the_queue_timer_rechecks_the_clock_and_withdraws_without_completing() {
         "six single waits, six groups and two listener races\n",
     );
 }
+
+#[test]
+fn the_listener_waits_for_a_real_deadline_and_leaves_a_peer_in_the_backlog() {
+    fixture(
+        "timed",
+        &[
+            "connection",
+            "read",
+            "write",
+            "wait",
+            "listener",
+            "incoming",
+            "clock",
+            "alarm",
+        ],
+        Some("tests/beanstalkd/timed.rails"),
+        "a timed poll, two withdrawals and three accepted peers\n",
+    );
+}

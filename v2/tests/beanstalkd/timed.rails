@@ -1,0 +1,50 @@
+import "../../applications/beanstalkd/service.rails" as service
+import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/transport.rails" as transport
+
+control insert(common: &cell<session.queue>, start: i64, delay: u32) ■ ok │ broken
+│ data: [u8] := []
+│ Δ session.put(common, 5, delay, 1, start, data)
+│ ├ inserted     → ■ ok
+│ ├ overflow     → ■ broken
+│ ├ no_ids       → ■ broken
+│ └ inconsistent → ■ broken
+╵
+
+pub async control idle(socket: &queue_listener, start: i64, bad: bool)
+    ■ observed {why: u8, ready: usize, delayed: usize} │ broken
+    uses clock.read, net.accept, clock.sleep
+│ Δ session.create(): made {common}
+│ Δ insert(common, start, 1): ok │ broken → ■ broken
+│ Δ insert(common, start, 3): ok │ broken → ■ broken
+│ ? bad →
+│ ┆ q: &~session.queue := ~open(common)
+│ ┆ q.tube.urgent ← usize.max
+│ ~code: u8 := 0
+│ Δ await service.admit(socket, common)
+│ ├ accepted {link} →
+│ │ ┆ Δ transport.close(▾link): closed │ failed → code ← 1
+│ ├ failed    → code ← 2
+│ └ cancelled → code ← 3
+│ final := contents(common)
+│ ■ observed {code, len(final.tube.ready), len(final.tube.delayed)}
+╵
+
+//! run idle(queue_listener#1, 31, false) with [queue_now -> failed] => done observed {2, 0, 2} trace [queue_now() -> failed]
+//! run idle(queue_listener#1, 31, false) with [queue_now -> at {1000000031}; queue_accept -> failed] => done observed {2, 1, 1} trace [queue_now() -> at {1000000031}; queue_accept(queue_listener#1) -> failed]
+//! run idle(queue_listener#1, 31, false) with [queue_now -> at {3000000031}; queue_accept -> cancelled] => done observed {3, 2, 0} trace [queue_now() -> at {3000000031}; queue_accept(queue_listener#1) -> cancelled]
+//! run idle(queue_listener#1, 31, false) with [queue_now -> at {1000000030}; queue_accept -> accepted {queue_connection#2}; queue_close -> closed] => done observed {0, 0, 2} trace [queue_now() -> at {1000000030}; queue_accept(queue_listener#1) -> accepted {queue_connection#2}; queue_close(queue_connection#2) -> closed]
+//! run idle(queue_listener#1, 31, false) with [queue_now -> at {1000000030}; queue_until -> elapsed {1000000031}; queue_accept -> accepted {queue_connection#2}; queue_close -> closed] => done observed {0, 1, 1} trace [queue_now() -> at {1000000030}; queue_until(1000000031) -> elapsed {1000000031}; queue_accept(queue_listener#1) -> accepted {queue_connection#2}; queue_close(queue_connection#2) -> closed]
+//! run idle(queue_listener#1, 31, false) with [queue_now -> at {0}; queue_until -> elapsed {3000000030}; queue_until -> elapsed {3000000031}; queue_accept -> accepted {queue_connection#2}; queue_close -> closed] => done observed {0, 2, 0} trace [queue_now() -> at {0}; queue_until(1000000031) -> elapsed {3000000030}; queue_until(3000000031) -> elapsed {3000000031}; queue_accept(queue_listener#1) -> accepted {queue_connection#2}; queue_close(queue_connection#2) -> closed]
+//! run idle(queue_listener#1, 31, false) with [queue_now -> at {0}; queue_until -> elapsed {3000000032}; queue_accept -> accepted {queue_connection#2}; queue_close -> closed] => done observed {0, 2, 0} trace [queue_now() -> at {0}; queue_until(1000000031) -> elapsed {3000000032}; queue_accept(queue_listener#1) -> accepted {queue_connection#2}; queue_close(queue_connection#2) -> closed]
+//! run idle(queue_listener#1, 31, false) with [queue_now -> at {3000000030}; queue_until -> failed] => done observed {2, 1, 1} trace [queue_now() -> at {3000000030}; queue_until(3000000031) -> failed]
+//! run idle(queue_listener#1, 31, false) with [queue_now -> at {1000000030}; queue_until -> cancelled] => done observed {3, 0, 2} trace [queue_now() -> at {1000000030}; queue_until(1000000031) -> cancelled]
+//! run idle(queue_listener#1, 31, false) with [queue_now -> at {0}; queue_accept -> retry; queue_until -> elapsed {1000000031}; queue_until -> elapsed {3000000030}] => done observed {2, 1, 1} trace [queue_now() -> at {0}; queue_accept(queue_listener#1) -> retry; queue_until(1000000031) -> elapsed {1000000031}; queue_until(3000000031) -> elapsed {3000000030}]
+//! run idle(queue_listener#1, 31, false) with [queue_now -> at {1000000031}; queue_accept -> retry; queue_accept -> accepted {queue_connection#2}; queue_close -> closed] => done observed {0, 1, 1} trace [queue_now() -> at {1000000031}; queue_accept(queue_listener#1) -> retry; queue_accept(queue_listener#1) -> accepted {queue_connection#2}; queue_close(queue_connection#2) -> closed]
+//! run idle(queue_listener#1, 31, false) with [queue_now -> at {1000000031}; queue_accept -> cancelled] => done observed {3, 1, 1} trace [queue_now() -> at {1000000031}; queue_accept(queue_listener#1) -> cancelled]
+//! run idle(queue_listener#1, 31, false) with [queue_now -> at {0}; queue_until -> elapsed {1000000030}] => done observed {2, 0, 2} trace [queue_now() -> at {0}; queue_until(1000000031) -> elapsed {1000000030}]
+//! run idle(queue_listener#1, 31, false) with [queue_now -> at {1000000030}; queue_until -> elapsed {1000000031}; queue_until -> cancelled] => done observed {3, 1, 1} trace [queue_now() -> at {1000000030}; queue_until(1000000031) -> elapsed {1000000031}; queue_until(3000000031) -> cancelled]
+//! run idle(queue_listener#1, 31, false) with [queue_now -> at {1000000031}; queue_accept -> accepted {queue_connection#2}; queue_close -> failed] => done observed {1, 1, 1} trace [queue_now() -> at {1000000031}; queue_accept(queue_listener#1) -> accepted {queue_connection#2}; queue_close(queue_connection#2) -> failed]
+//! run idle(queue_listener#1, 31, true) with [queue_now -> at {1000000031}] => done observed {2, 0, 2} trace [queue_now() -> at {1000000031}]
+//! run idle(queue_listener#1, 31, true) with [queue_now -> at {0}; queue_until -> elapsed {3000000031}] => done observed {2, 0, 2} trace [queue_now() -> at {0}; queue_until(1000000031) -> elapsed {3000000031}]
+//! run idle(queue_listener#1, 31, false) with [queue_now -> at {3000000031}; queue_accept -> retry; queue_accept -> accepted {queue_connection#2}; queue_close -> closed] => done observed {0, 2, 0} trace [queue_now() -> at {3000000031}; queue_accept(queue_listener#1) -> retry; queue_accept(queue_listener#1) -> accepted {queue_connection#2}; queue_close(queue_connection#2) -> closed]

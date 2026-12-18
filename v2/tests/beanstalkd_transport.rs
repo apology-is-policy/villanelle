@@ -170,3 +170,12 @@ fn an_accept_retry_keeps_the_deadline_and_a_timer_cannot_report_early() {
         19,
     );
 }
+
+#[test]
+fn the_idle_listener_runs_due_jobs_and_retains_the_accept_loop() {
+    check_transport(
+        "tests/beanstalkd/timed.rails",
+        include_str!("beanstalkd/timed.rails"),
+        18,
+    );
+}
