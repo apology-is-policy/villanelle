@@ -150,3 +150,13 @@ fn the_clock_keeps_the_epoch_and_rejects_an_unrepresentable_time() {
         "fixed time, three pairs and eight refusals\n",
     );
 }
+
+#[test]
+fn the_queue_timer_rechecks_the_clock_and_withdraws_without_completing() {
+    fixture(
+        "alarm",
+        &["connection", "read", "write", "listener", "incoming"],
+        Some("tests/beanstalkd/alarm.rails"),
+        "six single waits, six groups and two listener races\n",
+    );
+}

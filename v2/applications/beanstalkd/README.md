@@ -399,9 +399,10 @@ the socket or send call. It leaves the process signal policy alone.
 It copies poll interests so each remains valid for the duration of
 the borrow. It retries an interrupted poll and selects the first
 entry with a readiness or error event. A null interest denotes an
-immediate error. If allocating or polling the array fails, the host
-selects the first entry for a nonblocking completion. With no data
-or space this can fail the connection.
+immediate error. If the poll array cannot be allocated, the host
+still selects a null interest first. Without one it falls back to
+the first entry for a nonblocking completion, as on poll failure.
+With no data or space this can fail the connection.
 
 ## Running the socket exchange
 
@@ -499,3 +500,14 @@ end of the pause. With neither pending the outcome is `idle`.
 together. A retry preserves the deadline. The caller gets the
 accepted connection, an observation at or after the deadline,
 a failure or a cancellation. A timer that reports early fails.
+
+## Timers and sockets
+
+A pending `queue_until` owns one timer record. Its negative file
+descriptor lets `poll` skip it while preserving socket indices.
+The host checks the earliest deadline before polling. It rounds
+the remaining interval up to milliseconds and caps a single poll
+at one hour, following the cap in `prottick`. After a timeout or
+an interrupt it checks the clock again. The winning timer returns
+the reading that made it due. Withdrawal frees the record without
+writing an output. If time cannot be read, that timer fails.

@@ -14505,6 +14505,22 @@ failed a case, including accepting an early wake, forgetting the
 deadline after a retry and returning the deadline instead of a
 later observation.
 
+### 16.293 Native timers among socket waits, 18 December 2026
+
+From `v2`, run `cargo test --test beanstalkd_socket the_queue_timer`
+and `cargo test --test beanstalkd_socket the_host_selects`. The timer
+fixture supplies clock readings and poll results, including an
+interruption, an early return, a backward step, a clock failure,
+a tie and a wait too long for a millisecond timeout. It counts
+allocations through completion and withdrawal. A compiled listener
+can time out or be cancelled with no peer.
+
+The fixture prints `six single waits, six groups and two listener races`
+at both widths and levels and with the C host instrumented as in
+section 16.277. Twenty-four changes failed a case. The twelve
+socket selections of section 16.280 still left both streams intact
+in the same six builds.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

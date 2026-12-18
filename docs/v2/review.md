@@ -1665,6 +1665,15 @@ checks a listener and a timer with scripted replies (oracle section
 16.292). This is a test of the Rails control. The timer still needs
 the native host.
 
+`the_queue_timer_rechecks_the_clock_and_withdraws_without_completing`
+checks native selection with a controlled clock (oracle section
+16.293). With both allocations refused, the first run failed
+`vn2_pick_waiting(nil, 2) == 1`. The host selected a socket ahead
+of the timer that had already failed. The fallback now looks for
+a failed registration before choosing the first request. The test
+keeps both refusals together and also covers each separately.
+This does not measure elapsed time on a real poll.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

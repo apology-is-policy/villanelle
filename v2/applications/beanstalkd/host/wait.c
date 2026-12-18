@@ -1,20 +1,36 @@
+#include "alarm.h"
 #include "module.h"
+#include "queue_clock.h"
 
 #include <errno.h>
 #include <poll.h>
 #include <stdlib.h>
 
+/* The deadline is strictly in the future. Round up a fraction of a
+ * millisecond and revisit even distant deadlines at least once an
+ * hour, the cap used by the original server. */
+static int timeout_ms(int64_t remaining) {
+    if (remaining >= INT64_C(3600000000000))
+        return 3600000;
+    return (int)((remaining + 999999) / 1000000);
+}
+
 /* The scheduler offers a nonempty array. A null state is already
- * finished with an error. On a poll or allocation failure, select
- * the first request for one nonblocking completion. */
+ * finished with an error. Prefer it even if the poll array cannot
+ * be allocated. Otherwise fall back to a nonblocking completion. */
 uint64_t vn2_pick_waiting(void *const *states, uint64_t count) {
     if (!count || count > SIZE_MAX / sizeof(struct pollfd) || (nfds_t)count != count)
         return 0;
     struct pollfd one;
     struct pollfd *fds = count == 1 ? &one : malloc(count * sizeof *fds);
-    if (!fds)
+    if (!fds) {
+        for (uint64_t i = 0; i < count; i++)
+            if (!states[i])
+                return i;
         return 0;
-    uint64_t selected = 0;
+    }
+    uint64_t selected = 0, earliest = 0;
+    struct queue_alarm *timer = NULL;
     for (uint64_t i = 0; i < count; i++) {
         const struct pollfd *interest = states[i];
         if (!interest) {
@@ -22,20 +38,41 @@ uint64_t vn2_pick_waiting(void *const *states, uint64_t count) {
             goto finished;
         }
         fds[i] = *interest;
-    }
-    int ready;
-    do {
-        ready = poll(fds, (nfds_t)count, -1);
-    } while (ready < 0 && errno == EINTR);
-    if (ready > 0) {
-        /* Include hangups and errors. The operation itself observes
-         * remaining input or the socket error when it completes. */
-        for (uint64_t i = 0; i < count; i++) {
-            if (fds[i].revents) {
-                selected = i;
-                break;
+        if (interest->fd < 0) {
+            struct queue_alarm *next = states[i];
+            if (!timer || next->deadline < timer->deadline) {
+                earliest = i;
+                timer = next;
             }
         }
+    }
+    for (;;) {
+        int timeout = -1;
+        if (timer) {
+            int64_t now = queue_wall_time();
+            if (now < 0 || now >= timer->deadline) {
+                selected = earliest;
+                timer->observed = now;
+                break;
+            }
+            timeout = timeout_ms(timer->deadline - now);
+        }
+        int ready = poll(fds, (nfds_t)count, timeout);
+        /* A timeout is a reason to check the clock. The wall time
+         * can move backwards. Recompute after interruptions too. */
+        if ((ready < 0 && errno == EINTR) || (!ready && timer))
+            continue;
+        if (ready > 0) {
+            /* Include hangups and errors. The operation itself observes
+             * remaining input or the socket error when it completes. */
+            for (uint64_t i = 0; i < count; i++) {
+                if (fds[i].revents) {
+                    selected = i;
+                    break;
+                }
+            }
+        }
+        break;
     }
 finished:
     if (fds != &one)
