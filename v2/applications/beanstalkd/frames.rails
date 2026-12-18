@@ -1,7 +1,9 @@
 import "input.rails" as input
 import "recovery.rails" as recovery
 import "reply.rails" as reply
-import "request.rails" as request
+import "body.rails" as bodies
+import "commands.rails" as commands
+import "wire.rails" as wire
 import "transport.rails" as transport
 
 control reject(w: &~input.window, count: usize, reason: reply.status)
@@ -12,16 +14,12 @@ control reject(w: &~input.window, count: usize, reason: reply.status)
 │ └ inconsistent → ■ inconsistent
 ╵
 
-┄ A request lends fields from the window. Consume used bytes after
-┄ the last use of those fields. A rejection has already advanced it.
+┄ Stop at a valid put header, even with no body bytes buffered.
+┄ The caller can issue a ticket before the next await. A rejected
+┄ command has already advanced the window.
 pub async control read(link: &queue_connection, w: &~input.window, limit: u32)
-    ■ put {
-          priority: u32,
-          delay: u32,
-          ttr: u32,
-          data: &[u8] ∈ w,
-          used: usize
-      } ⇐ 0 < used
+    ■ put {priority: u32, delay: u32, ttr: u32, size: u32, header: usize}
+    ⇐ 0 < header ∧ header ≤ 224 ∧ size ≤ limit
     ■ use_tube {tube: &string ∈ w, used: usize} ⇐ 0 < used
     ■ watch {tube: &string ∈ w, used: usize} ⇐ 0 < used
     ■ ignore {tube: &string ∈ w, used: usize} ⇐ 0 < used
@@ -58,50 +56,102 @@ pub async control read(link: &queue_connection, w: &~input.window, limit: u32)
 │ capacity := usize(limit) + 226
 │ ↻ frame
 │ ║ Δ input.unread(w): bytes_left {buf} │ inconsistent → ■ inconsistent
-│ ║ Δ request.read(buf, limit)
-│ ║ ├ put {priority, delay, ttr, data, used} → ■ put {priority, delay, ttr, data, used}
-│ ║ ├ use_tube {tube, used}                  → ■ use_tube {tube, used}
-│ ║ ├ watch {tube, used}                     → ■ watch {tube, used}
-│ ║ ├ ignore {tube, used}                    → ■ ignore {tube, used}
-│ ║ ├ pause_tube {tube, delay, used}         → ■ pause_tube {tube, delay, used}
-│ ║ ├ reserve {used}                         → ■ reserve {used}
-│ ║ ├ reserve_with_timeout {timeout, used}   → ■ reserve_with_timeout {timeout, used}
-│ ║ ├ reserve_job {id, used}                 → ■ reserve_job {id, used}
-│ ║ ├ delete {id, used}                      → ■ delete {id, used}
-│ ║ ├ release {id, priority, delay, used}    → ■ release {id, priority, delay, used}
-│ ║ ├ bury {id, priority, used}              → ■ bury {id, priority, used}
-│ ║ ├ touch {id, used}                       → ■ touch {id, used}
-│ ║ ├ peek {id, used}                        → ■ peek {id, used}
-│ ║ ├ peek_ready {used}                      → ■ peek_ready {used}
-│ ║ ├ peek_delayed {used}                    → ■ peek_delayed {used}
-│ ║ ├ peek_buried {used}                     → ■ peek_buried {used}
-│ ║ ├ kick {bound, used}                     → ■ kick {bound, used}
-│ ║ ├ kick_job {id, used}                    → ■ kick_job {id, used}
-│ ║ ├ stats {used}                           → ■ stats {used}
-│ ║ ├ stats_job {id, used}                   → ■ stats_job {id, used}
-│ ║ ├ stats_tube {tube, used}                → ■ stats_tube {tube, used}
-│ ║ ├ list_tubes {used}                      → ■ list_tubes {used}
-│ ║ ├ list_tube_used {used}                  → ■ list_tube_used {used}
-│ ║ ├ list_tubes_watched {used}              → ■ list_tubes_watched {used}
-│ ║ ├ quit {used}                            → ■ quit {used}
-│ ║ ├ invalid_limit                          → ■ invalid_limit
-│ ║ ├ bad_format {n}                         → forward reject(~w, n, reply.status.bad_format)
-│ ║ ├ unknown_command {n}                    → forward reject(~w, n, reply.status.unknown_command)
-│ ║ ├ expected_crlf {n}                      → forward reject(~w, n, reply.status.expected_crlf)
-│ ║ ├ job_too_big {n}                        → forward reject(~w, n, reply.status.job_too_big)
-│ ║ ├ discard_line {cut} →
+│ ║ Δ wire.command_line(buf, false)
+│ ║ ├ line {header}
+│ ║ ├ bad_format {cut} → forward reject(~w, cut, reply.status.bad_format)
+│ ║ ├ discard {cut} →
 │ ║ │ ┆ Δ input.consume(~w, cut)
 │ ║ │ ┆ ├ advanced
 │ ║ │ ┆ ├ invalid      → ■ inconsistent
 │ ║ │ ┆ └ inconsistent → ■ inconsistent
 │ ║ │ ┆ forward await drain(link, ~w, capacity, recovery.mode.line)
-│ ║ ├ discard_body {left} →
-│ ║ │ ┆ n := len(buf)
-│ ║ │ ┆ Δ input.consume(~w, n): advanced │ invalid → ■ inconsistent │ inconsistent → ■ inconsistent
-│ ║ │ ┆ forward await drain(link, ~w, capacity, recovery.mode.oversized {left})
+│ ║ └ incomplete →
+│ ║   ┆ Δ await transport.receive(link, ~w, capacity)
+│ ║   ┆ ├ read          → ↑ frame
+│ ║   ┆ ├ full          → ■ inconsistent
+│ ║   ┆ ├ disconnected  → ■ disconnected
+│ ║   ┆ ├ failed        → ■ failed
+│ ║   ┆ ├ cancelled     → ■ cancelled
+│ ║   ┆ ├ invalid_count → ■ invalid_count
+│ ║   ┆ └ inconsistent  → ■ inconsistent
+│ ║ Δ commands.parse(buf[0..header - 2])
+│ ║ ├ put {pri, delay, ttr, size}
+│ ║ ├ use_tube {tube}                → ■ use_tube {tube, header}
+│ ║ ├ watch {tube}                   → ■ watch {tube, header}
+│ ║ ├ ignore {tube}                  → ■ ignore {tube, header}
+│ ║ ├ pause_tube {tube, delay}       → ■ pause_tube {tube, delay, header}
+│ ║ ├ reserve                        → ■ reserve {header}
+│ ║ ├ reserve_with_timeout {timeout} → ■ reserve_with_timeout {timeout, header}
+│ ║ ├ reserve_job {id}               → ■ reserve_job {id, header}
+│ ║ ├ delete {id}                    → ■ delete {id, header}
+│ ║ ├ release {id, priority, delay}  → ■ release {id, priority, delay, header}
+│ ║ ├ bury {id, priority}            → ■ bury {id, priority, header}
+│ ║ ├ touch {id}                     → ■ touch {id, header}
+│ ║ ├ peek {id}                      → ■ peek {id, header}
+│ ║ ├ peek_ready                     → ■ peek_ready {header}
+│ ║ ├ peek_delayed                   → ■ peek_delayed {header}
+│ ║ ├ peek_buried                    → ■ peek_buried {header}
+│ ║ ├ kick {bound}                   → ■ kick {bound, header}
+│ ║ ├ kick_job {id}                  → ■ kick_job {id, header}
+│ ║ ├ stats                          → ■ stats {header}
+│ ║ ├ stats_job {id}                 → ■ stats_job {id, header}
+│ ║ ├ stats_tube {tube}              → ■ stats_tube {tube, header}
+│ ║ ├ list_tubes                     → ■ list_tubes {header}
+│ ║ ├ list_tube_used                 → ■ list_tube_used {header}
+│ ║ ├ list_tubes_watched             → ■ list_tubes_watched {header}
+│ ║ ├ quit                           → ■ quit {header}
+│ ║ ├ bad_format                     → forward reject(~w, header, reply.status.bad_format)
+│ ║ └ unknown_command                → forward reject(~w, header, reply.status.unknown_command)
+│ ║ ? size ≤ limit → ■ put {pri, delay, ttr, size, header}
+│ ║ n := len(buf)
+│ ║ Δ bodies.skip_body(buf[header..n], u64(size) + 2)
+│ ║ ├ job_too_big {cut} → forward reject(~w, header + cut, reply.status.job_too_big)
+│ ║ └ discard {left}
+│ ║ Δ input.consume(~w, n): advanced │ invalid → ■ inconsistent │ inconsistent → ■ inconsistent
+│ ║ forward await drain(link, ~w, capacity, recovery.mode.oversized {left})
+╵
+
+┄ Do not yield to another task merely to inspect a buffered body.
+pub control buffered(w: &~input.window, limit: u32, size: u32, header: usize)
+    ■ body {data: &[u8] ∈ w, used: usize} ⇐ 0 < used
+    ■ rejected {status: reply.status}
+    ■ incomplete
+    ■ inconsistent
+│ ? header = 0 ∨ header > 224 → ■ inconsistent
+│ Δ input.unread(w): bytes_left {buf} │ inconsistent → ■ inconsistent
+│ ? header > len(buf) → ■ inconsistent
+│ Δ bodies.job_body(buf[header..len(buf)], size, limit)
+│ ├ body {data, n}    → ■ body {data, header + n}
+│ ├ expected_crlf {n} → forward reject(~w, header + n, reply.status.expected_crlf)
+│ ├ discard           → ■ inconsistent
+│ ├ job_too_big       → ■ inconsistent
+│ ├ invalid_limit     → ■ inconsistent
+│ └ incomplete        → ■ incomplete
+╵
+
+┄ Leave the header in the window. Read only the body on subsequent
+┄ turns. A completed body lends its bytes until the caller consumes
+┄ the whole frame. Report whether another read was needed.
+pub async control payload(
+    link: &queue_connection, w: &~input.window, limit: u32, size: u32, header: usize
+)
+    ■ body {data: &[u8] ∈ w, used: usize, waited: bool} ⇐ 0 < used
+    ■ rejected {status: reply.status}
+    ■ disconnected
+    ■ failed
+    ■ cancelled
+    ■ invalid_count
+    ■ inconsistent
+    uses net.read
+│ ? limit > 1073741824 ∨ size > limit → ■ inconsistent
+│ ↻ more(waited: bool := false)
+│ ║ Δ buffered(~w, limit, size, header)
+│ ║ ├ body {bytes, used} → ■ body {bytes, used, waited}
+│ ║ ├ rejected {reason}  → ■ rejected {reason}
+│ ║ ├ inconsistent       → ■ inconsistent
 │ ║ └ incomplete
-│ ║ Δ await transport.receive(link, ~w, capacity)
-│ ║ ├ read          → ↑ frame
+│ ║ Δ await transport.receive(link, ~w, usize(limit) + 226)
+│ ║ ├ read          → ↑ more(true)
 │ ║ ├ full          → ■ inconsistent
 │ ║ ├ disconnected  → ■ disconnected
 │ ║ ├ failed        → ■ failed

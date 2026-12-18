@@ -14739,6 +14739,22 @@ to finish after reuse. Twelve changes in the pool and seven in
 the shared queue failed cases. The earlier pool and connection
 fixtures ran 38 cases without failures.
 
+### 16.305 Read a header before its body, 18 December 2026
+
+Run `cargo test --test beanstalkd_transport the_reader_lends`
+in `v2`. The incremental reader uses the same line, command
+and body parsers as `request.read`. A valid, in-limit put
+header returns before another socket read. An oversized put
+still drains the entire body and trailer. A body can be complete,
+incomplete or rejected regardless of how its bytes arrived.
+
+All 43 earlier cases retain their traces. Seventeen new cases
+inspect the unconsumed window, record whether a read was needed
+and cover invalid counts, cancellation, EOF and a split trailer.
+Both interpreters agreed on 60 cases and twenty changes failed
+cases. The six framing and service files together ran 186 cases
+with no failures.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

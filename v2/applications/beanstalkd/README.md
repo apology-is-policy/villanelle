@@ -355,7 +355,13 @@ Call `frames.read` with the maximum job size in bytes, at most
 line and two for the job trailer. This is a limit on the next
 read plus unread bytes. The host can return a smaller chunk.
 
-On success use the borrowed fields, then call `input.consume` with
+For a put within the limit, `frames.read` returns the header
+length and declared size. Leave the header in the window. Try
+`frames.buffered` before awaiting `frames.payload` so a complete
+body does not introduce another scheduling point. Both return
+a view and a count for the whole request.
+
+After the last use of the borrowed fields, call `input.consume` with
 `used`. A `rejected` result has already consumed exactly one frame,
 including any oversized body. Send its status before reading the
 next request. Other errors end the connection.

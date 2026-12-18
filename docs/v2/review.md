@@ -1754,6 +1754,17 @@ for the two fields of a successful peek. It was rejected with
 [U8]. Binding both fields fixes the fixture. The wire reader still
 has to make the two events distinct.
 
+The incremental frame reader now separates header and body
+(oracle 16.305). The first test used the reserved word `outcome`
+for a variant [G4b]. The first service run compared only 125 of
+126 cases. At cancellation turn 22 the host was asked to close
+instead of write. Awaiting a body already in the window had
+added a scheduling point. The synchronous buffered check keeps
+the write on that turn. A count binder first conflicted with an
+existing binder [W4]. With distinct names all earlier traces
+stand, including the same turn 22 cancellation. The ID difference
+of 16.302 still needs the client to issue a ticket at the header.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

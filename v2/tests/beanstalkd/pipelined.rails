@@ -5,6 +5,7 @@ import "../../applications/beanstalkd/transport.rails" as transport
 
 pub variant seen:
     put {priority: u32, delay: u32, ttr: u32, data: [u8]}
+    │ accepted {priority: u32, delay: u32, ttr: u32, size: u32, header: usize}
     │ use_tube {tube: string}
     │ watch {tube: string}
     │ ignore {tube: string}
@@ -46,11 +47,22 @@ control save(w: &~input.window, item: seen, used: usize) ■ got {value: seen} �
 │ └ inconsistent → ■ broken
 ╵
 
-async control one(link: &queue_connection, w: &~input.window, limit: u32)
+async control one(link: &queue_connection, w: &~input.window, limit: u32, header_only: bool)
     ■ got {value: seen} │ broken
     uses net.read
 │ Δ await frames.read(link, ~w, limit)
-│ ├ put {priority, delay, ttr, data, used} →
+│ ├ put {priority, delay, ttr, size, header} →
+│ │ ┆ ? header_only → ■ got {seen.accepted {priority, delay, ttr, size, header}}
+│ │ ┆ Δ await frames.payload(link, ~w, limit, size, header)
+│ │ ┆ ├ body {data, used, waited}
+│ │ ┆ ├ rejected {issue} →
+│ │ ┆ │ ┆ Δ reply.line(issue): ready {message}
+│ │ ┆ │ ┆ ■ got {seen.rejected {message}}
+│ │ ┆ ├ disconnected  → ■ got {seen.disconnected}
+│ │ ┆ ├ failed        → ■ got {seen.failed}
+│ │ ┆ ├ cancelled     → ■ got {seen.cancelled}
+│ │ ┆ ├ invalid_count → ■ got {seen.invalid_count}
+│ │ ┆ └ inconsistent  → ■ got {seen.inconsistent}
 │ │ ┆ forward save(~w, seen.put {priority, delay, ttr, clone(data)}, used)
 │ ├ use_tube {tube, used}               → forward save(~w, seen.use_tube {clone(tube)}, used)
 │ ├ watch {tube, used}                  → forward save(~w, seen.watch {clone(tube)}, used)
@@ -92,8 +104,14 @@ async control one(link: &queue_connection, w: &~input.window, limit: u32)
 pub async control observe(link: queue_connection, data: [u8], limit: u32)
     ■ closed {value: seen, rest: [u8]} │ failed │ broken
     uses net.read
+│ forward await inspect(▾link, data, limit, false)
+╵
+
+pub async control inspect(link: queue_connection, data: [u8], limit: u32, header_only: bool)
+    ■ closed {value: seen, rest: [u8]} │ failed │ broken
+    uses net.read
 │ ~w := input.window {data, 0}
-│ Δ await one(link, ~w, limit)
+│ Δ await one(link, ~w, limit, header_only)
 │ ├ broken →
 │ │ ┆ Δ transport.close(▾link): closed │ failed → ■ failed
 │ │ ┆ ■ broken
@@ -114,6 +132,43 @@ pub async control long(link: queue_connection, limit: u32)
 │ ║ ┆ forward await observe(▾link, data, limit)
 │ ║ data.push(97)
 │ ║ ↑ fill(k + 1)
+╵
+
+pub variant received_body:
+    bytes {data: [u8], used: usize, waited: bool}
+    │ rejected {message: string}
+    │ failed
+    │ cancelled
+    │ invalid_count
+    │ disconnected
+    │ inconsistent
+
+async control body_part(
+    link: &queue_connection, w: &~input.window, limit: u32, size: u32, header: usize
+)
+    ■ read {value: received_body}
+    uses net.read
+│ Δ await frames.payload(link, ~w, limit, size, header)
+│ ├ body {bytes, used, waited} → ■ read {received_body.bytes {clone(bytes), used, waited}}
+│ ├ rejected {reason} →
+│ │ ┆ Δ reply.line(reason): ready {message}
+│ │ ┆ ■ read {received_body.rejected {message}}
+│ ├ failed                     → ■ read {received_body.failed}
+│ ├ cancelled                  → ■ read {received_body.cancelled}
+│ ├ invalid_count              → ■ read {received_body.invalid_count}
+│ ├ disconnected               → ■ read {received_body.disconnected}
+│ └ inconsistent               → ■ read {received_body.inconsistent}
+╵
+
+pub async control body_only(
+    link: queue_connection, data: [u8], limit: u32, size: u32, header: usize
+)
+    ■ closed {value: received_body, start: usize} │ failed
+    uses net.read
+│ ~w := input.window {data, 0}
+│ Δ await body_part(link, ~w, limit, size, header): read {item}
+│ Δ transport.close(▾link): closed │ failed → ■ failed
+│ ■ closed {item, w.start}
 ╵
 
 //! run observe(queue_connection#1, [112, 117, 116, 32, 57, 32, 50, 32, 55, 32, 52, 13, 10, 0], 4) with [queue_read -> received {[255, 13, 10, 13, 10, 81, 13, 10]}; queue_close -> closed] => done closed {seen.put {9, 2, 7, [0, 255, 13, 10]}, [81, 13, 10]} trace [queue_read(queue_connection#1, 216) -> received {[255, 13, 10, 13, 10, 81, 13, 10]}; queue_close(queue_connection#1) -> closed]
@@ -159,3 +214,21 @@ pub async control long(link: queue_connection, limit: u32)
 //! run observe(queue_connection#1, [112], 4) with [queue_read -> received {[]}; queue_close -> closed] => done closed {seen.invalid_count {}, [112]} trace [queue_read(queue_connection#1, 229) -> received {[]}; queue_close(queue_connection#1) -> closed]
 //! run observe(queue_connection#1, [112, 117, 116, 32, 49, 32, 50, 32, 51, 32, 53, 13, 10, 97], 4) with [queue_read -> received {[]}; queue_close -> closed] => done closed {seen.invalid_count {}, []} trace [queue_read(queue_connection#1, 230) -> received {[]}; queue_close(queue_connection#1) -> closed]
 //! run observe(queue_connection#1, [113, 117, 105, 116, 13, 10], 4) with [queue_close -> failed] => done failed {} trace [queue_close(queue_connection#1) -> failed]
+
+//! run inspect(queue_connection#1, [112, 117, 116, 32, 57, 32, 50, 32, 55, 32, 52, 13, 10], 4, true) with [queue_close -> closed] => done closed {seen.accepted {9, 2, 7, 4, 13}, [112, 117, 116, 32, 57, 32, 50, 32, 55, 32, 52, 13, 10]} trace [queue_close(queue_connection#1) -> closed]
+//! run inspect(queue_connection#1, [112, 117, 116, 32, 57, 32, 50, 32, 55, 32, 52, 13], 4, true) with [queue_read -> received {[10, 120]}; queue_close -> closed] => done closed {seen.accepted {9, 2, 7, 4, 13}, [112, 117, 116, 32, 57, 32, 50, 32, 55, 32, 52, 13, 10, 120]} trace [queue_read(queue_connection#1, 218) -> received {[10, 120]}; queue_close(queue_connection#1) -> closed]
+//! run inspect(queue_connection#1, [], 4, true) with [queue_read -> received {[112, 117, 116, 32, 57, 32, 50, 32, 55, 32, 52, 13, 10, 122, 122, 122, 122, 33, 33]}; queue_close -> closed] => done closed {seen.accepted {9, 2, 7, 4, 13}, [112, 117, 116, 32, 57, 32, 50, 32, 55, 32, 52, 13, 10, 122, 122, 122, 122, 33, 33]} trace [queue_read(queue_connection#1, 230) -> received {[112, 117, 116, 32, 57, 32, 50, 32, 55, 32, 52, 13, 10, 122, 122, 122, 122, 33, 33]}; queue_close(queue_connection#1) -> closed]
+//! run inspect(queue_connection#1, [112, 117, 116, 32, 57, 32, 50, 32, 55, 32, 52, 13, 10], 3, true) with [queue_read -> received {[97, 98, 99, 100, 13, 10, 81]}; queue_close -> closed] => done closed {seen.rejected {"JOB_TOO_BIG\r\n"}, [81]} trace [queue_read(queue_connection#1, 229) -> received {[97, 98, 99, 100, 13, 10, 81]}; queue_close(queue_connection#1) -> closed]
+//! run body_only(queue_connection#1, [72, 97, 98, 13, 10, 90], 4, 2, 1) with [queue_close -> closed] => done closed {received_body.bytes {[97, 98], 5, false}, 0} trace [queue_close(queue_connection#1) -> closed]
+//! run body_only(queue_connection#1, [72, 97], 4, 2, 1) with [queue_read -> received {[98, 13]}; queue_read -> received {[10, 81]}; queue_close -> closed] => done closed {received_body.bytes {[97, 98], 5, true}, 0} trace [queue_read(queue_connection#1, 228) -> received {[98, 13]}; queue_read(queue_connection#1, 226) -> received {[10, 81]}; queue_close(queue_connection#1) -> closed]
+//! run body_only(queue_connection#1, [72], 0, 0, 1) with [queue_read -> received {[13, 10]}; queue_close -> closed] => done closed {received_body.bytes {[], 3, true}, 0} trace [queue_read(queue_connection#1, 225) -> received {[13, 10]}; queue_close(queue_connection#1) -> closed]
+//! run body_only(queue_connection#1, [72, 97, 98, 13], 4, 2, 1) with [queue_read -> received {[88, 81]}; queue_close -> closed] => done closed {received_body.rejected {"EXPECTED_CRLF\r\n"}, 5} trace [queue_read(queue_connection#1, 226) -> received {[88, 81]}; queue_close(queue_connection#1) -> closed]
+//! run body_only(queue_connection#1, [72], 4, 2, 1) with [queue_read -> failed; queue_close -> closed] => done closed {received_body.failed {}, 0} trace [queue_read(queue_connection#1, 229) -> failed; queue_close(queue_connection#1) -> closed]
+//! run body_only(queue_connection#1, [72], 4, 2, 1) with [queue_read -> cancelled; queue_close -> closed] => done closed {received_body.cancelled {}, 0} trace [queue_read(queue_connection#1, 229) -> cancelled; queue_close(queue_connection#1) -> closed]
+//! run body_only(queue_connection#1, [72], 4, 2, 1) with [queue_read -> disconnected; queue_close -> closed] => done closed {received_body.disconnected {}, 0} trace [queue_read(queue_connection#1, 229) -> disconnected; queue_close(queue_connection#1) -> closed]
+//! run body_only(queue_connection#1, [72], 4, 2, 1) with [queue_read -> received {[]}; queue_close -> closed] => done closed {received_body.invalid_count {}, 0} trace [queue_read(queue_connection#1, 229) -> received {[]}; queue_close(queue_connection#1) -> closed]
+//! run body_only(queue_connection#1, [72], 1073741825, 2, 1) with [queue_close -> closed] => done closed {received_body.inconsistent {}, 0} trace [queue_close(queue_connection#1) -> closed]
+//! run body_only(queue_connection#1, [72], 4, 5, 1) with [queue_close -> closed] => done closed {received_body.inconsistent {}, 0} trace [queue_close(queue_connection#1) -> closed]
+//! run body_only(queue_connection#1, [72], 4, 2, 0) with [queue_close -> closed] => done closed {received_body.inconsistent {}, 0} trace [queue_close(queue_connection#1) -> closed]
+//! run body_only(queue_connection#1, [72], 4, 2, 2) with [queue_close -> closed] => done closed {received_body.inconsistent {}, 0} trace [queue_close(queue_connection#1) -> closed]
+//! run body_only(queue_connection#1, [72], 4, 2, 225) with [queue_close -> closed] => done closed {received_body.inconsistent {}, 0} trace [queue_close(queue_connection#1) -> closed]
