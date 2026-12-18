@@ -14181,6 +14181,21 @@ that a successful refill starts at zero and the vector length fits
 the limit. Fifteen changes to the window and seven to the receiver
 then failed a case each.
 
+### 16.274 Reading past one refused request, 17 December 2026
+
+From `v2`, run `cargo test --test beanstalkd_transport recovery_skips`.
+Thirteen scripts check the bytes left, the error, every read and
+the close. The two interpreters agreed on each. A line with 446
+letters can have the delimiter together or split across reads.
+A rejected job with a CR LF in its data can end in a later read
+before the next command. A remaining count of 4,294,967,297 can
+survive another read before disconnect.
+
+Fifteen changes each failed a case. Dropping one extra byte of a
+long line left the right final byte in one case but changed the read
+budget in the trace. Forgetting the latest remaining count on refill
+changes how much the receiver skips.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

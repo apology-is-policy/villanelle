@@ -80,3 +80,12 @@ fn a_refill_preserves_the_unread_suffix_and_obeys_the_limit() {
         20,
     );
 }
+
+#[test]
+fn recovery_skips_an_entire_line_or_body_and_leaves_the_next_command() {
+    check_transport(
+        "tests/beanstalkd/recovery.rails",
+        include_str!("beanstalkd/recovery.rails"),
+        13,
+    );
+}

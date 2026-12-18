@@ -1,0 +1,53 @@
+import "../../applications/beanstalkd/input.rails" as input
+import "../../applications/beanstalkd/transport.rails" as transport
+import "../../applications/beanstalkd/recovery.rails" as recovery
+
+pub async control resume(
+    link: queue_connection, data: [u8], limit: usize, line: bool, left: u64
+) ■ closed {code: u8, unread: [u8]} │ failed
+    uses net.read
+│ ~w := input.window {data, 0}
+│ state := ? line → recovery.mode.line │ recovery.mode.oversized {left}
+│ code: u8 := Δ await recovery.drain(link, ~w, limit, state)
+│ ├ bad_format    → 0
+│ ├ job_too_big   → 1
+│ ├ full          → 2
+│ ├ disconnected  → 3
+│ ├ failed        → 4
+│ ├ cancelled     → 5
+│ ├ invalid_count → 6
+│ └ inconsistent  → 7
+│ Δ transport.close(▾link): closed │ failed → ■ failed
+│ Δ input.unread(w): bytes_left {tail} │ inconsistent → ■ failed
+│ ■ closed {code, clone(tail)}
+╵
+
+pub async control long_line(link: queue_connection, split: bool)
+    ■ closed {code: u8, unread: [u8]} │ failed
+    uses net.read
+│ ~data: [u8] := []
+│ ↻ fill(k: usize := 0)
+│ ║ ⊢ k ≤ 446
+│ ║ ? k = 446 →
+│ ║ ┆ data.push(13)
+│ ║ ┆ ? ¬split →
+│ ║ ┆ ┆ data.push(10)
+│ ║ ┆ ┆ data.push(88)
+│ ║ ┆ forward await resume(▾link, data, 449, true, 0)
+│ ║ data.push(97)
+│ ║ ↑ fill(k + 1)
+╵
+
+//! run resume(queue_connection#1, [13, 10, 81], 5, true, 0) with [queue_close -> closed] => done closed {0, [81]} trace [queue_close(queue_connection#1) -> closed]
+//! run resume(queue_connection#1, [88, 13], 8, true, 0) with [queue_read -> received {[10, 65, 66]}; queue_close -> closed] => done closed {0, [65, 66]} trace [queue_read(queue_connection#1, 6) -> received {[10, 65, 66]}; queue_close(queue_connection#1) -> closed]
+//! run long_line(queue_connection#1, false) with [queue_close -> closed] => done closed {0, [88]} trace [queue_close(queue_connection#1) -> closed]
+//! run long_line(queue_connection#1, true) with [queue_read -> received {[10, 88]}; queue_close -> closed] => done closed {0, [88]} trace [queue_read(queue_connection#1, 448) -> received {[10, 88]}; queue_close(queue_connection#1) -> closed]
+//! run resume(queue_connection#1, [99], 1, true, 0) with [queue_close -> closed] => done closed {2, [99]} trace [queue_close(queue_connection#1) -> closed]
+//! run resume(queue_connection#1, [13, 10, 0, 255, 88], 5, false, 4) with [queue_close -> closed] => done closed {1, [88]} trace [queue_close(queue_connection#1) -> closed]
+//! run resume(queue_connection#1, [13, 10], 2, false, 2) with [queue_close -> closed] => done closed {1, []} trace [queue_close(queue_connection#1) -> closed]
+//! run resume(queue_connection#1, [13, 10], 2, false, 5) with [queue_read -> received {[0, 1]}; queue_read -> received {[2, 88]}; queue_close -> closed] => done closed {1, [88]} trace [queue_read(queue_connection#1, 2) -> received {[0, 1]}; queue_read(queue_connection#1, 2) -> received {[2, 88]}; queue_close(queue_connection#1) -> closed]
+//! run resume(queue_connection#1, [], 2, false, 4294967297) with [queue_read -> received {[0, 1]}; queue_read -> disconnected; queue_close -> closed] => done closed {3, []} trace [queue_read(queue_connection#1, 2) -> received {[0, 1]}; queue_read(queue_connection#1, 2) -> disconnected; queue_close(queue_connection#1) -> closed]
+//! run resume(queue_connection#1, [13], 2, true, 0) with [queue_read -> failed; queue_close -> closed] => done closed {4, [13]} trace [queue_read(queue_connection#1, 1) -> failed; queue_close(queue_connection#1) -> closed]
+//! run resume(queue_connection#1, [65], 2, false, 3) with [queue_read -> cancelled; queue_close -> closed] => done closed {5, []} trace [queue_read(queue_connection#1, 2) -> cancelled; queue_close(queue_connection#1) -> closed]
+//! run resume(queue_connection#1, [], 2, false, 3) with [queue_read -> received {[]}; queue_close -> closed] => done closed {6, []} trace [queue_read(queue_connection#1, 2) -> received {[]}; queue_close(queue_connection#1) -> closed]
+//! run resume(queue_connection#1, [65], 2, false, 0) with [queue_close -> closed] => done closed {7, [65]} trace [queue_close(queue_connection#1) -> closed]

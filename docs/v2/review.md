@@ -1563,6 +1563,10 @@ only the suffix missed a change that kept consumed bytes. The test
 also checks the vector length and the start offset (oracle section
 16.273).
 
+`recovery_skips_an_entire_line_or_body_and_leaves_the_next_command`
+checks recovery on a scripted connection, including a count past
+the 32-bit limit (oracle section 16.274).
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

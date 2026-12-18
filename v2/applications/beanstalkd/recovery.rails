@@ -1,0 +1,58 @@
+import "body.rails" as body
+import "input.rails" as input
+import "transport.rails" as transport
+import "wire.rails" as wire
+
+pub copy variant mode: line │ oversized {left: u64}
+
+┄ A command keeps its last byte across refills. A job skips the
+┄ declared count, including both trailer bytes, regardless of CR LF.
+control scan(data: &[u8], state: mode)
+    ■ more {count: usize, next: mode}
+    ■ need_input │ bad_format {count: usize} │ job_too_big {count: usize} │ inconsistent
+│ Δ state
+│ ├ line →
+│ │ ┆ Δ wire.command_line(data, true)
+│ │ ┆ ├ bad_format {count} → ■ bad_format {count}
+│ │ ┆ ├ discard {count}    → ■ more {count, state}
+│ │ ┆ ├ incomplete         → ■ need_input
+│ │ ┆ └ line               → ■ inconsistent
+│ └ oversized {left}
+│ ? left = 0 → ■ inconsistent
+│ ? len(data) = 0 → ■ need_input
+│ Δ body.skip_body(data, left)
+│ ├ discard {remaining} → ■ more {len(data), mode.oversized {remaining}}
+│ └ job_too_big {count} → ■ job_too_big {count}
+╵
+
+┄ Enter after consuming the prefix reported by request.read. For
+┄ discard_body that prefix is the whole window. On a read error
+┄ the caller closes the connection.
+pub async control drain(
+    link: &queue_connection, w: &~input.window, limit: usize, initial: mode
+) ■ bad_format │ job_too_big │ full │ disconnected │ failed │ cancelled │ invalid_count
+    │ inconsistent
+    uses net.read
+│ ↻ skip(state: mode := initial)
+│ ║ Δ input.unread(w): bytes_left {data} │ inconsistent → ■ inconsistent
+│ ║ Δ scan(data, state)
+│ ║ ├ more {n, next} →
+│ ║ │ ┆ Δ input.consume(~w, n): advanced │ invalid → ■ inconsistent │ inconsistent → ■ inconsistent
+│ ║ │ ┆ ↑ skip(next)
+│ ║ ├ bad_format {n} →
+│ ║ │ ┆ Δ input.consume(~w, n): advanced │ invalid → ■ inconsistent │ inconsistent → ■ inconsistent
+│ ║ │ ┆ ■ bad_format
+│ ║ ├ job_too_big {n} →
+│ ║ │ ┆ Δ input.consume(~w, n): advanced │ invalid → ■ inconsistent │ inconsistent → ■ inconsistent
+│ ║ │ ┆ ■ job_too_big
+│ ║ ├ inconsistent → ■ inconsistent
+│ ║ └ need_input
+│ ║ Δ await transport.receive(link, ~w, limit)
+│ ║ ├ read          → ↑ skip(state)
+│ ║ ├ full          → ■ full
+│ ║ ├ disconnected  → ■ disconnected
+│ ║ ├ failed        → ■ failed
+│ ║ ├ cancelled     → ■ cancelled
+│ ║ ├ invalid_count → ■ invalid_count
+│ ║ └ inconsistent  → ■ inconsistent
+╵

@@ -334,3 +334,12 @@ requested. The receiver checks the count before changing the window.
 A successful refill discards the consumed prefix. If the whole window
 was consumed, it takes the new vector directly. This bound applies to
 the unread bytes. It does not bound allocator capacity or peak memory.
+
+## Resuming after a refused request
+
+For a `discard_line` from `request.read`, consume its reported prefix
+and start `recovery.drain` in `line` mode. For `discard_body`, consume
+the whole unread window and use `oversized` with its remaining count.
+The operation returns `bad_format` or `job_too_big` only after consuming
+that frame. It may read several times. Leave the suffix for the next
+request. Close on failure or cancellation during recovery.
