@@ -792,7 +792,7 @@ MACOSX_DEPLOYMENT_TARGET=15.0 CC=clang TEST_CC=gcc-15 \
     applications/beanstalkd/tests/upstream.sh "$clone" /tmp/queue /tmp/queue-activity
 ```
 
-The client observes two connections through 13 pairs of reports.
+The client observes two connections through 22 pairs of reports.
 It checks malformed and rejected puts, a successful put, missing
 and successful deletes and pauses, both kicks and disconnection.
 The same client runs against both servers. A `stats` request
@@ -817,3 +817,8 @@ The parent checks the PID against the child it started. The
 standalone client checks a positive and stable PID. Both check
 the order of the 51 keys, the CPU readings and the stability
 of the identity fields.
+
+One oversized body contains a complete `quit` line. The test
+requires the server to skip the body and its CR LF, keep the
+connection open and answer the next `peek`. The two reports
+separate bad durations from bad tube names when counting pauses.

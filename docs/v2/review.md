@@ -1984,6 +1984,12 @@ are checked alongside the counts. Live values are not copied
 into the test. The standalone client can check the format and
 stability of the PID but cannot identify its server process.
 
+Section 16.346 brings the nine rejection cases of sections
+16.332 to 16.334 into the two-client test. The 22 pairs of reports,
+three-client trial and 27 upstream tests passed on each executable.
+The observer checks the response after an oversized body in the
+same write. These trials still use one tube and no waiting workers.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

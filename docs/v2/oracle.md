@@ -15488,6 +15488,26 @@ Eleven changes to live replies failed checks, including dropping
 a key, appending a field, changing the reported process, changing
 the OS field between reports and reporting log files.
 
+### 16.346 Count rejected commands across two sockets, 18 December 2026
+
+The activity trial from section 16.345 now reads 22 pairs of
+reports. Five more malformed headers separate a fourth decimal
+from a missing or overflowing one. A size of `65536x` gets
+`JOB_TOO_BIG` despite the suffix. The server drains a body
+containing `quit` and the trailing CR LF, then answers the
+pipelined peek. Three rejected pauses distinguish a bad duration
+from a well-formed duration applied to an invalid name.
+
+The README commands gave PASS on each server for the two-client
+observer, the three-client trial and the 27 selected upstream
+tests. Eleven deliberate changes failed checks, including dropping
+one byte of the oversized body, counting a bad duration and using
+a name of 200 bytes where 201 were expected.
+
+The 19 launches in `beanstalkd_server` ran without a failure at
+32 and 64 bits at O0, O2 and O1 with ASan and UBSan on the C
+adapters. Ten further runs of the last build gave the same result.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

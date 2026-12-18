@@ -176,6 +176,7 @@ struct Counts {
     reports: u64,
     connections: u64,
     puts: u64,
+    peeks: u64,
     producers: u64,
     jobs: u64,
     deletes: u64,
@@ -195,6 +196,7 @@ impl Counts {
         field(&global, "current-connections", self.connections);
         field(&global, "total-connections", 2);
         field(&global, "cmd-put", self.puts);
+        field(&global, "cmd-peek", self.peeks);
         field(&global, "current-producers", self.producers);
         field(&global, "current-workers", 0);
         field(&global, "cmd-delete", self.deletes);
@@ -219,6 +221,7 @@ pub fn exercise(address: SocketAddr, pid: Option<u32>) {
     let mut counts = Counts {
         pid,
         connections: 2,
+        peeks: 1,
         ..Counts::default()
     };
     counts.check(&mut observer);
@@ -232,6 +235,31 @@ pub fn exercise(address: SocketAddr, pid: Option<u32>) {
     sender.send(&[0; 65536]);
     sender.exchange(b"\r\n", "JOB_TOO_BIG");
     counts.puts += 1;
+    counts.check(&mut observer);
+
+    for (header, counted) in [
+        ("put 1 0 1 3x", true),
+        ("put 1 0 1 3 ", true),
+        ("put 1 0 1 4294967296x", false),
+        ("put 1 0 1 x", false),
+        ("put 1 0 1x 3", false),
+    ] {
+        sender.exchange(format!("{header}\r\n").as_bytes(), "BAD_FORMAT");
+        counts.puts += u64::from(counted);
+        counts.check(&mut observer);
+    }
+
+    // The limit wins over the suffix. Ignore a command in the body,
+    // drain the trailer too and leave the following request available.
+    let mut upload = b"put 1 0 1 65536x\r\n".to_vec();
+    let end = upload.len() + 65536;
+    upload.extend_from_slice(b"quit\r\n");
+    upload.resize(end, b'x');
+    upload.extend_from_slice(b"\r\npeek 1\r\n");
+    sender.exchange(&upload, "JOB_TOO_BIG");
+    assert_eq!(sender.line(), "NOT_FOUND");
+    counts.puts += 1;
+    counts.peeks += 1;
     counts.check(&mut observer);
 
     sender.exchange(b"put 1 0 1 1\r\nx!!", "EXPECTED_CRLF");
@@ -257,6 +285,16 @@ pub fn exercise(address: SocketAddr, pid: Option<u32>) {
     counts.kicks += 1;
     counts.check(&mut observer);
 
+    sender.exchange(b"pause-tube -test 1\r\n", "BAD_FORMAT");
+    counts.pauses += 1;
+    counts.check(&mut observer);
+    sender.exchange(b"pause-tube -test 1x\r\n", "BAD_FORMAT");
+    counts.check(&mut observer);
+    let long = "a".repeat(201);
+    sender.exchange(format!("pause-tube {long} 1\r\n").as_bytes(), "BAD_FORMAT");
+    counts.pauses += 1;
+    counts.check(&mut observer);
+
     sender.exchange(b"pause-tube missing 1\r\n", "NOT_FOUND");
     counts.pauses += 1;
     counts.check(&mut observer);
@@ -269,6 +307,6 @@ pub fn exercise(address: SocketAddr, pid: Option<u32>) {
     counts.connections -= 1;
     counts.producers -= 1;
     counts.check(&mut observer);
-    assert_eq!(counts.reports, 13);
+    assert_eq!(counts.reports, 22);
     observer.quit();
 }
