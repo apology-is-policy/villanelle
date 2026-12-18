@@ -1,0 +1,123 @@
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/reserve.rails" as reserve
+import "../../applications/beanstalkd/schedule.rails" as schedule
+import "../../applications/beanstalkd/store.rails" as store
+import "../../applications/beanstalkd/tube_stats.rails" as stats
+
+control add(s: &~store.pool, t: &~schedule.tube, priority: u32, delay: u32)
+    ■ added {key: jobs.ticket} │ failed
+│ Δ store.put(~s, ~t, priority, delay, 2, 0, [])
+│ ├ inserted {key} → ■ added {key}
+│ ├ overflow       → ■ failed
+│ ├ no_ids         → ■ failed
+│ └ inconsistent   → ■ failed
+╵
+
+control hold(s: &~store.pool, t: &~schedule.tube, owner: u64)
+    ■ held {key: jobs.ticket} │ failed
+│ Δ add(~s, ~t, 3, 0): added {key} │ failed → ■ failed
+│ Δ reserve.claim(~s, ~t, key, owner, 1)
+│ ├ reserved     → ■ held {key}
+│ ├ missing      → ■ failed
+│ ├ overflow     → ■ failed
+│ └ inconsistent → ■ failed
+╵
+
+pub control sample(mode: u8, damage: u8)
+    ■ read {
+          urgent: usize,
+          ready: usize,
+          reserved: u64,
+          delayed: usize,
+          buried: usize,
+          total: u64,
+          deletes: u64
+      }
+    ■ inconsistent │ failed
+│ Δ store.create(): made {~s}
+│ Δ schedule.create(7): made {~t}
+│ Δ schedule.create(8): made {~other}
+│ Δ hold(~s, ~other, 2): held │ failed → ■ failed
+│ Δ store.begin(~s, t, 3, 4, 5, 0): issued │ no_ids → ■ failed │ inconsistent → ■ failed
+│ ? mode > 0 →
+│ ┆ Δ add(~s, ~t, 1023, 0): added │ failed → ■ failed
+│ ┆ Δ add(~s, ~t, 1024, 0): added │ failed → ■ failed
+│ ┆ Δ add(~s, ~t, 3, 1): added │ failed → ■ failed
+│ ┆ Δ hold(~s, ~t, 42): held {a} │ failed → ■ failed
+│ ┆ Δ hold(~s, ~t, 43): held {b} │ failed → ■ failed
+│ ┆ ? mode > 1 →
+│ ┆ ┆ Δ reserve.bury(~s, ~t, a, 42, 0): buried │ missing → ■ failed │ inconsistent → ■ failed
+│ ┆ ? mode = 3 →
+│ ┆ ┆ Δ reserve.delete(~s, ~t, b, 43): deleted │ missing → ■ failed │ inconsistent → ■ failed
+│ ┆ ? mode = 4 →
+│ ┆ ┆ Δ schedule.release(~t, ~s.places, ~s.directory, b, 43, 9, 3, 1)
+│ ┆ ┆ ├ released
+│ ┆ ┆ ├ missing      → ■ failed
+│ ┆ ┆ ├ overflow     → ■ failed
+│ ┆ ┆ └ inconsistent → ■ failed
+│ ┆ ? mode = 5 →
+│ ┆ ┆ Δ schedule.requeue(~t, ~s.places, ~s.directory, b, 43, schedule.event.tick {2000000002})
+│ ┆ ┆ ├ ready
+│ ┆ ┆ ├ missing      → ■ failed
+│ ┆ ┆ ├ waiting      → ■ failed
+│ ┆ ┆ └ inconsistent → ■ failed
+│ ┆ ? mode = 6 →
+│ ┆ ┆ Δ store.kick(~s, ~t, a): kicked │ missing → ■ failed │ inconsistent → ■ failed
+│ ? damage = 1 → t.total_deletes ← 6
+│ ? damage = 2 → t.total_jobs ← 7
+│ ? damage = 3 → t.urgent ← 3
+│ ? damage = 4 → t.total_jobs ← 1
+│ ? damage = 5 → t.total_jobs ← 2
+│ ? damage = 6 → t.total_jobs ← 3
+│ ? damage = 7 → t.buried_jobs.tube ← 8
+│ ? damage = 8 → t.buried_jobs.head ← usize.max
+│ ? damage = 9 → t.buried_jobs.head ← 0
+│ ? damage = 10 → t.buried_jobs.head ← len(s.directory.rows)
+│ ? damage = 11 →
+│ ┆ t.total_jobs ← u64.max
+│ ┆ t.total_deletes ← u64.max - 5
+│ Δ stats.count(s, t): counted {r} │ inconsistent → ■ inconsistent
+│ ■ read {r.urgent, r.ready, r.reserved, r.delayed, r.buried, r.total, r.deletes}
+╵
+
+//! check
+
+pub control solo(mode: u8)
+    ■ read {urgent: usize, ready: usize, reserved: u64, delayed: usize, buried: usize} │ failed
+│ Δ store.create(): made {~s}
+│ Δ schedule.create(1): made {~t}
+│ ? mode = 1 →
+│ ┆ Δ add(~s, ~t, 3, 0): added │ failed → ■ failed
+│ ? mode = 2 →
+│ ┆ Δ add(~s, ~t, 3, 2): added │ failed → ■ failed
+│ ? mode ≥ 3 →
+│ ┆ Δ hold(~s, ~t, 1): held {key} │ failed → ■ failed
+│ ┆ ? mode = 4 →
+│ ┆ ┆ Δ reserve.bury(~s, ~t, key, 1, 0): buried │ missing → ■ failed │ inconsistent → ■ failed
+│ Δ stats.count(s, t): counted {r} │ inconsistent → ■ failed
+│ ■ read {r.urgent, r.ready, r.reserved, r.delayed, r.buried}
+╵
+
+//! run sample(0, 0) => done read {0, 0, 0, 0, 0, 0, 0}
+//! run sample(1, 0) => done read {1, 2, 2, 1, 0, 5, 0}
+//! run sample(2, 0) => done read {1, 2, 1, 1, 1, 5, 0}
+//! run sample(3, 0) => done read {1, 2, 0, 1, 1, 5, 1}
+//! run sample(4, 0) => done read {1, 2, 0, 2, 1, 5, 0}
+//! run sample(5, 0) => done read {2, 3, 0, 1, 1, 5, 0}
+//! run sample(6, 0) => done read {2, 3, 1, 1, 0, 5, 0}
+//! run sample(2, 1) => done inconsistent {}
+//! run sample(2, 2) => done inconsistent {}
+//! run sample(2, 3) => done inconsistent {}
+//! run sample(2, 4) => done inconsistent {}
+//! run sample(2, 5) => done inconsistent {}
+//! run sample(2, 6) => done inconsistent {}
+//! run sample(2, 7) => done inconsistent {}
+//! run sample(2, 8) => done inconsistent {}
+//! run sample(1, 9) => done inconsistent {}
+//! run sample(2, 10) => done inconsistent {}
+//! run sample(2, 11) => done read {1, 2, 1, 1, 1, 18446744073709551615, 18446744073709551610}
+//! run solo(0) => done read {0, 0, 0, 0, 0}
+//! run solo(1) => done read {1, 1, 0, 0, 0}
+//! run solo(2) => done read {0, 0, 0, 1, 0}
+//! run solo(3) => done read {0, 0, 1, 0, 0}
+//! run solo(4) => done read {0, 0, 0, 0, 1}

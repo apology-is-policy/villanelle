@@ -292,3 +292,12 @@ fn the_job_document_quotes_the_name_and_counts_every_line() {
 fn charge_completed_puts_and_successful_deletions_to_their_own_tube() {
     check_client("counters", include_str!("beanstalkd/counters.rails"), 21);
 }
+
+#[test]
+fn the_jobs_in_one_tube_partition_into_queues_and_reservations() {
+    check_client(
+        "tube_stats",
+        include_str!("beanstalkd/tube_stats.rails"),
+        23,
+    );
+}

@@ -1833,6 +1833,11 @@ The tube counts puts and deletes on success (18 December, oracle
 covers deletion by a reservation owner in the pool. The connection
 does not yet accept reservations. The tube report remains ahead.
 
+A report can count a tube's live jobs between operations (18 December,
+oracle 16.318). The test `the_jobs_in_one_tube_partition_into_queues_and_reservations`
+covers two tubes in one pool. This is a read of the pool. The
+connection still lacks the command.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

@@ -1,0 +1,35 @@
+import "schedule.rails" as schedule
+import "store.rails" as store
+
+pub copy struct counts {
+    urgent: usize,
+    ready: usize,
+    reserved: u64,
+    delayed: usize,
+    buried: usize,
+    total: u64,
+    deletes: u64
+}
+
+┄ Read only between commands. Every live job outside the three
+┄ queues belongs to a reservation. An unfinished put is in none
+┄ of the counts, even when it has a slot and a ticket.
+pub control count(pool: &store.pool, t: &schedule.tube)
+    ■ counted {value: counts} │ inconsistent
+│ ? t.total_deletes > t.total_jobs → ■ inconsistent
+│ live := t.total_jobs - t.total_deletes
+│ ? live > u64(len(pool.directory.index)) → ■ inconsistent
+│ ready := len(t.ready)
+│ ? t.urgent > ready ∨ u64(ready) > live → ■ inconsistent
+│ rest := live - u64(ready)
+│ delayed := len(t.delayed)
+│ ? u64(delayed) > rest → ■ inconsistent
+│ outside := rest - u64(delayed)
+│ buried := t.buried_jobs.count
+│ ? t.buried_jobs.tube ≠ t.number ∨ u64(buried) > outside → ■ inconsistent
+│ head := t.buried_jobs.head
+│ ? buried = 0 ∧ head ≠ usize.max → ■ inconsistent
+│ ? buried > 0 ∧ head ≥ len(pool.directory.rows) → ■ inconsistent
+│ reserved := outside - u64(buried)
+│ ■ counted {counts {t.urgent, ready, reserved, delayed, buried, t.total_jobs, t.total_deletes}}
+╵

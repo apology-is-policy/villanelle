@@ -14970,6 +14970,24 @@ counting at the start of completion and removing the tube check
 from deletion by the owner. The four earlier clients of that
 operation still gave 51 runs in agreement.
 
+### 16.318 A tube's live jobs, 18 December 2026
+
+Read between queue operations. At that point every completed,
+undeleted job is ready, delayed, buried or reserved. Subtract the
+first three counts from the live total in order. Check each
+subtraction, the index size, the urgent subset and the burial line's
+tube and head. This checks the arithmetic and a few local invariants.
+It cannot diagnose every damaged queue.
+
+For [23 examples](../../v2/tests/beanstalkd/tube_stats.rails) the
+two interpreters gave the same answers. A second tube has a
+reservation in the same directory. The first tube has an unfinished
+put, then jobs in several states. The cases include an empty
+directory, a release, a timeout, a kick, totals near the ID limit
+and ten damaged states. Sixteen changes failed cases. Using the
+number of allocated slots as the upper bound on the live total
+would accept an extra job in the unfinished slot.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

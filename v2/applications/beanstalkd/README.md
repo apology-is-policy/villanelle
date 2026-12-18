@@ -736,3 +736,8 @@ interval around the put and the report to bound it.
 `total_deletes` counts successful deletions, including a deletion
 by a reservation owner. A producer can spend an ID without adding
 to the first counter. A failed delete leaves the second unchanged.
+
+Call [tube_stats.count](tube_stats.rails) after completing a queue
+operation. It reads the live total and queue sizes without walking
+job bodies. A job temporarily detached during a transfer would look
+like a reservation at that point.
