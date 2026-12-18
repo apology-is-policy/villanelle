@@ -1866,6 +1866,13 @@ now supplies that reading. The expected error and the report of
 zero jobs are unchanged. `a_tube_query_reads_one_snapshot_and_sends_the_whole_document`
 holds this case. Concurrent observations remain to be tested.
 
+Concurrent tube queries have eight cases in the service fixture
+(18 December, oracle 16.324). The first script for a split put
+expected all 230 bytes of input space at the refill. Its 14-byte
+header is still in the window until the body arrives (section
+16.306). The corrected call has room for 216. The bytes returned
+on the connection and the job counts are unchanged.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

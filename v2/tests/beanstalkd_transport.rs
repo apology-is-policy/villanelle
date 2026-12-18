@@ -185,7 +185,7 @@ fn the_listener_reaps_workers_while_accepting_and_drains_them_on_exit() {
     check_transport(
         "tests/beanstalkd/service.rails",
         include_str!("beanstalkd/service.rails"),
-        48,
+        56,
     );
 }
 

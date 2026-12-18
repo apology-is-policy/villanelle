@@ -15076,6 +15076,21 @@ The two interpreters agreed on all 19 at both widths. Ten changes
 failed cases. The nine service and client files gave 239 runs in
 agreement. The server built after validating 7,154 certificates.
 
+### 16.324 Reading a report while another client runs, 18 December 2026
+
+Count an admitted peer while it is waiting for input or sending a
+reply. The report already being sent must keep its old values when
+another peer inserts a job and disconnects. The next request sees
+both changes.
+
+The [service fixture](../../v2/tests/beanstalkd/service.rails) now
+has 56 traces. Eight new ones vary which peer goes first, fail
+closes and sends, interrupt a document after 17 bytes and hold a put
+open after its header. The two interpreters agreed on all 56 at
+both widths. Ten changes failed cases. They include fixing either
+client count at one or two and counting a slot held for an
+unfinished body.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

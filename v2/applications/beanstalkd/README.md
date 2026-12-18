@@ -762,3 +762,7 @@ the final CR LF.
 `stats-tube default` asks the server for this report. A missing
 name gives `NOT_FOUND`. Repeating `use default` or `watch default`
 leaves the client counts unchanged.
+
+If a reply takes several writes, its counts are those at the
+request. The next report sees jobs and disconnections that
+occurred while the first one was being written.
