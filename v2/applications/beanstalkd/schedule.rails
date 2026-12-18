@@ -161,3 +161,22 @@ pub control release(
 │ j.releases ← j.releases +% 1
 │ ■ released
 ╵
+
+pub control kick_buried(
+    t: &~tube, places: &~[usize], links: &~[buried.link], d: &~jobs.directory, key: jobs.ticket
+) ■ kicked │ missing │ inconsistent
+│ Δ jobs.read(d, key): found {j} │ missing → ■ missing
+│ ? j.tube ≠ t.number → ■ missing
+│ Δ j.lease: free │ held → ■ missing
+│ ? key.slot ≥ len(places) → ■ inconsistent
+│ ? places[key.slot] ≠ usize.max → ■ inconsistent
+│ ? t.urgent > len(t.ready) ∨ t.urgent = usize.max → ■ inconsistent
+│ Δ buried.remove(~t.buried_jobs, ~links, d, key)
+│ ├ removed
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+│ Δ make_ready(~t, ~places, key, j.priority): ready │ inconsistent → ■ inconsistent
+│ Δ jobs.edit(~d, key): found {job} │ missing → ■ inconsistent
+│ job.kicks ← job.kicks +% 1
+│ ■ kicked
+╵

@@ -14005,6 +14005,22 @@ made a second burial report `inconsistent` instead of `missing`. Clearing the de
 Using checked addition instead of wrapping addition got stuck on
 the last case at [X7] E-Arith.
 
+### 16.263 One kick from the burial list, 17 December 2026
+
+From `v2`, run `cargo test --test beanstalkd_jobs kick_by_ticket`.
+The two interpreters agree on eleven cases. Job 1 was buried first
+at priority 1,024 and job 2 second at 1,023. An explicit ticket
+can take job 2 first. Once both are ready, job 2 leads in either
+case and only it counts as urgent. A delayed job can also be
+selected by ticket without unburying a job. Another kick of a
+ready job fails. The other cases cover stale tickets, the wrong
+tube, damaged queues and a reservation still in the list.
+
+Twelve deliberate changes failed a script. Substituting zero for
+the priority reversed the winner and counted both jobs as urgent.
+Checking the heap position or urgent count only after unlinking
+lost a buried job on an inconsistent queue.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

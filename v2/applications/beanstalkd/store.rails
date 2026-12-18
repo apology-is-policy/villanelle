@@ -75,3 +75,26 @@ pub control delete(state: &~pool, t: &~schedule.tube, id: u64)
 │ ├ missing      → ■ inconsistent
 │ └ inconsistent → ■ inconsistent
 ╵
+
+┄ A kick by ticket can select either queue, even when both have jobs.
+pub control kick(state: &~pool, t: &~schedule.tube, key: jobs.ticket)
+    ■ kicked │ missing │ inconsistent
+│ Δ jobs.read(state.directory, key): found {j} │ missing → ■ missing
+│ ? j.tube ≠ t.number → ■ missing
+│ ? key.slot ≥ len(state.links) → ■ inconsistent
+│ ? state.links[key.slot].prev ≠ usize.max ∨ state.links[key.slot].next ≠ usize.max →
+│ ┆ forward schedule.kick_buried(~t, ~state.places, ~state.links, ~state.directory, key)
+│ forward schedule.kick_delayed(~t, ~state.places, ~state.directory, key)
+╵
+
+pub control kick_first_buried(state: &~pool, t: &~schedule.tube)
+    ■ kicked {key: jobs.ticket} │ empty │ inconsistent
+│ Δ buried.first(t.buried_jobs, state.directory)
+│ ├ item {key}
+│ ├ empty        → ■ empty
+│ └ inconsistent → ■ inconsistent
+│ Δ schedule.kick_buried(~t, ~state.places, ~state.links, ~state.directory, key)
+│ ├ kicked       → ■ kicked {key}
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+╵

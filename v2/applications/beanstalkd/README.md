@@ -215,6 +215,14 @@ and keep each linked job in the directory until removal. These
 operations check the ticket and local links they use. They do
 not traverse the list to certify its entire contents.
 
+## Kicking a buried job
+
+`store.kick` takes a ticket. It can select a buried job or a
+delayed job even when both queues have entries. A ready or
+reserved job gives `missing`. To kick the oldest buried job use
+`store.kick_first_buried`. Neither operation changes the delay
+stored in the job. Ready order follows the priority set at burial.
+
 ## Testing the reader with the pool
 
 From `v2`, run `cargo test --test beanstalkd_jobs two_puts`.

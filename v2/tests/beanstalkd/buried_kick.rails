@@ -1,0 +1,117 @@
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/buried.rails" as buried
+import "../../applications/beanstalkd/queues.rails" as queues
+import "../../applications/beanstalkd/schedule.rails" as schedule
+import "../../applications/beanstalkd/store.rails" as store
+import "../../applications/beanstalkd/reserve.rails" as reserve
+
+control hide(s: &~store.pool, t: &~schedule.tube, priority: u32) ■ ok {key: jobs.ticket} │ broken
+│ Δ store.put(~s, ~t, 5, 9, 1, 0, [])
+│ ├ inserted {key}
+│ ├ overflow     → ■ broken
+│ ├ no_ids       → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ reserve.claim(~s, ~t, key, 0, 3)
+│ ├ reserved
+│ ├ missing      → ■ broken
+│ ├ overflow     → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ reserve.bury(~s, ~t, key, 0, priority)
+│ ├ buried       → ■ ok {key}
+│ ├ missing      → ■ broken
+│ └ inconsistent → ■ broken
+╵
+
+pub control order(by_id: bool) ■ ok {first: u64, best: u64, urgent: usize} │ broken
+│ Δ store.create(): made {~s}
+│ Δ schedule.create(2): made {~t}
+│ Δ hide(~s, ~t, 1024): ok {a} │ broken → ■ broken
+│ Δ hide(~s, ~t, 1023): ok {b} │ broken → ■ broken
+│ Δ store.put(~s, ~t, 0, 30, 2, 0, [])
+│ ├ inserted {c}
+│ ├ overflow     → ■ broken
+│ ├ no_ids       → ■ broken
+│ └ inconsistent → ■ broken
+│ ? by_id →
+│ ┆ Δ store.kick(~s, ~t, b): kicked │ missing → ■ broken │ inconsistent → ■ broken
+│ ? ¬by_id →
+│ ┆ Δ store.kick_first_buried(~s, ~t): kicked │ empty → ■ broken │ inconsistent → ■ broken
+│ Δ queues.first(t.ready): item {head} │ empty → ■ broken
+│ Δ store.kick(~s, ~t, head.key): kicked → ■ broken │ missing │ inconsistent → ■ broken
+│ Δ store.kick_first_buried(~s, ~t): kicked │ empty → ■ broken │ inconsistent → ■ broken
+│ Δ store.kick_first_buried(~s, ~t): kicked → ■ broken │ empty │ inconsistent → ■ broken
+│ Δ queues.first(t.ready): item {best} │ empty → ■ broken
+│ ? len(t.delayed) ≠ 1 ∨ len(t.ready) ≠ 2 ∨ t.buried_jobs.count ≠ 0 → ■ broken
+│ Δ jobs.read(s.directory, a): found {one} │ missing → ■ broken
+│ Δ jobs.read(s.directory, b): found {two} │ missing → ■ broken
+│ ? one.kicks ≠ 1 ∨ two.kicks ≠ 1 ∨ one.buries ≠ 1 ∨ two.delay ≠ 9 → ■ broken
+│ ■ ok {head.key.id, best.key.id, t.urgent}
+╵
+
+//! check
+//! run order(false) => done ok {1, 2, 1}
+//! run order(true) => done ok {2, 2, 1}
+
+pub control delayed() ■ ok {ready: u64, oldest: u64} │ broken
+│ Δ store.create(): made {~s}
+│ Δ schedule.create(4): made {~t}
+│ Δ hide(~s, ~t, 0): ok {a} │ broken → ■ broken
+│ Δ store.put(~s, ~t, 7, 9, 1, 0, [])
+│ ├ inserted {b}
+│ ├ overflow     → ■ broken
+│ ├ no_ids       → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ store.kick(~s, ~t, b): kicked │ missing → ■ broken │ inconsistent → ■ broken
+│ Δ queues.first(t.ready): item {head} │ empty → ■ broken
+│ Δ buried.first(t.buried_jobs, s.directory)
+│ ├ item {oldest}
+│ ├ empty        → ■ broken
+│ └ inconsistent → ■ broken
+│ ■ ok {head.key.id, oldest.id}
+╵
+
+//! run delayed() => done ok {2, 1}
+
+pub control refuse(kind: u8) ■ safe {n: usize, first: usize, count: u32} │ broken
+│ Δ store.create(): made {~s}
+│ Δ schedule.create(4): made {~t}
+│ Δ hide(~s, ~t, 3): ok {a} │ broken → ■ broken
+│ ~key := a
+│ ? kind = 0 → key ← jobs.ticket {a.id +% 1, a.slot}
+│ ? kind = 1 → t.number ← 2
+│ ? kind = 2 → s.places ← [0]
+│ ? kind = 3 → t.urgent ← 1
+│ ? kind = 4 → s.links ← []
+│ ? kind = 5 → s.places ← []
+│ Δ store.kick(~s, ~t, key)
+│ ├ kicked       → ■ broken
+│ ├ missing      → ? kind > 1 → ■ broken
+│ └ inconsistent → ? kind ≤ 1 → ■ broken
+│ Δ jobs.read(s.directory, a): found {j} │ missing → ■ broken
+│ ? len(t.ready) ≠ 0 → ■ broken
+│ ■ safe {t.buried_jobs.count, t.buried_jobs.head, j.kicks}
+╵
+
+//! run refuse(0) => done safe {1, 0, 0}
+//! run refuse(1) => done safe {1, 0, 0}
+//! run refuse(2) => done safe {1, 0, 0}
+//! run refuse(3) => done safe {1, 0, 0}
+//! run refuse(4) => done safe {1, 0, 0}
+//! run refuse(5) => done safe {1, 0, 0}
+
+pub control damaged(held: bool) ■ safe {n: usize} │ broken
+│ Δ store.create(): made {~s}
+│ Δ schedule.create(1): made {~t}
+│ Δ hide(~s, ~t, 3): ok {a} │ broken → ■ broken
+│ ? held →
+│ ┆ Δ jobs.edit(~s.directory, a): found {j} │ missing → ■ broken
+│ ┆ j.lease ← jobs.reservation.held {2, 1}
+│ ? ¬held → t.buried_jobs.head ← 1
+│ Δ store.kick_first_buried(~s, ~t)
+│ ├ kicked       → ■ broken
+│ ├ empty        → ■ broken
+│ └ inconsistent → ■ safe {t.buried_jobs.count}
+╵
+
+//! run damaged(false) => done safe {1}
+//! run damaged(true) => done safe {1}
