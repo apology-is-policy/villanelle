@@ -4,11 +4,11 @@ The target is the job queue at upstream revision
 [`25085c5f`](https://github.com/beanstalkd/beanstalkd/tree/25085c5f).
 The in-memory job directory can serve several tubes. The loopback
 [server](#starting-the-server) currently uses one tube. It handles
-put, peeks, delete, both kicks, protocol errors and quit across
-several TCP connections. A recognized but unsupported request
-closes its connection. [Twenty-two upstream tests](#running-upstream-tests)
-have run against both servers. Waiting workers and persistence
-remain ahead.
+put, peeks, delete, both kicks, job reports, tube listings, pauses,
+protocol errors and quit across several TCP connections. A recognized
+but unsupported request closes its connection. See the [upstream
+tests](#running-upstream-tests) run against both servers. Waiting
+workers and persistence remain ahead.
 
 ## Reading one request
 
@@ -170,8 +170,8 @@ timeout. Both keep the priority and bypass the original delay.
 Use `schedule.release` with the owner ID, a new priority and delay
 and the current time. Zero delay makes the job ready. A positive
 delay starts now. A failed release keeps the reservation in place.
-To delete a reserved job use `reserve.delete` with its ticket and
-owner ID. After release the usual `store.delete` applies again.
+To delete a reserved job use `reserve.delete` with its tube, ticket
+and owner ID. After release the usual `store.delete` applies again.
 
 ## Pausing delivery
 
@@ -729,3 +729,10 @@ use, watch counts, the last-watch refusal, pause replies and a full
 job report followed by another command. The only variable field in
 that document is the age in whole seconds. The client measures the
 interval around the put and the report to bound it.
+
+## Tube statistics
+
+`total_jobs` counts completed puts for the life of the tube.
+`total_deletes` counts successful deletions, including a deletion
+by a reservation owner. A producer can spend an ID without adding
+to the first counter. A failed delete leaves the second unchanged.

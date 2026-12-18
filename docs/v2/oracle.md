@@ -14952,6 +14952,24 @@ The 18 process cases ran at both widths at O0 and O2 and with the C
 host instrumented at O1. Ten further runs with the instrumented 64-bit
 host gave the same results.
 
+### 16.317 Cumulative job counts for a tube, 18 December 2026
+
+Count a put once the complete job enters its ready or delayed
+queue. A spent ID need not reach either queue. Count a deletion
+only after removing the live job. This follows upstream
+[enqueue](https://github.com/beanstalkd/beanstalkd/blob/25085c5f/prot.c#L901-L920)
+and [delete](https://github.com/beanstalkd/beanstalkd/blob/25085c5f/prot.c#L1514-L1530).
+For a reserved job check both its tube and its owner before
+removing it. Neither counter can exceed the number of IDs issued.
+
+The 21 [cases](../../v2/tests/beanstalkd/counters.rails) exercise
+discard, overflow, repeated completion, deletion in each state,
+wrong owners and tubes, a kick and slot reuse. The two interpreters
+agreed on all 21. Fifteen deliberate changes failed cases, including
+counting at the start of completion and removing the tube check
+from deletion by the owner. The four earlier clients of that
+operation still gave 51 runs in agreement.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

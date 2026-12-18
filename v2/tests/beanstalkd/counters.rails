@@ -1,0 +1,102 @@
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/reserve.rails" as reserve
+import "../../applications/beanstalkd/schedule.rails" as schedule
+import "../../applications/beanstalkd/store.rails" as store
+
+pub control incoming(delay: u32, mode: u8)
+    ■ totals {used: u64, inserted: u64, deleted: u64} │ failed
+│ Δ store.create(): made {~s}
+│ Δ schedule.create(7): made {~t}
+│ Δ schedule.create(8): made {~other}
+│ Δ store.begin(~s, t, 3, delay, 5, 0)
+│ ├ issued {key}
+│ ├ no_ids       → ■ failed
+│ └ inconsistent → ■ failed
+│ ? t.total_jobs ≠ 0 ∨ t.total_deletes ≠ 0 → ■ failed
+│ Δ store.delete(~s, ~t, key.id): missing │ deleted → ■ failed │ inconsistent → ■ failed
+│ Δ store.finish(~s, ~other, key, 0, [])
+│ ├ missing
+│ ├ inserted     → ■ failed
+│ ├ overflow     → ■ failed
+│ └ inconsistent → ■ failed
+│ ? other.total_jobs ≠ 0 ∨ other.total_deletes ≠ 0 → ■ failed
+│ ? mode = 1 →
+│ ┆ Δ jobs.discard(~s.directory, key): discarded │ missing → ■ failed
+│ now := ? mode = 2 → i64.max │ 0
+│ Δ store.finish(~s, ~t, key, now, [1])
+│ ├ inserted     → ? mode = 1 ∨ mode = 2 ∧ delay ≠ 0 → ■ failed
+│ ├ overflow     → ? mode ≠ 2 ∨ delay = 0 → ■ failed
+│ ├ missing      → ? mode ≠ 1 → ■ failed
+│ └ inconsistent → ■ failed
+│ Δ store.finish(~s, ~t, key, 0, [])
+│ ├ missing
+│ ├ inserted     → ■ failed
+│ ├ overflow     → ■ failed
+│ └ inconsistent → ■ failed
+│ ■ totals {s.directory.next_id, t.total_jobs, t.total_deletes}
+╵
+
+pub control remove(mode: u8, delay: u32)
+    ■ counted {inserted: u64, deleted: u64, other_jobs: u64, other_deletes: u64} │ failed
+│ Δ store.create(): made {~s}
+│ Δ schedule.create(7): made {~t}
+│ Δ schedule.create(8): made {~other}
+│ Δ store.put(~s, ~t, 3, delay, 5, 0, [])
+│ ├ inserted {key}
+│ ├ overflow     → ■ failed
+│ ├ no_ids       → ■ failed
+│ └ inconsistent → ■ failed
+│ Δ store.put(~s, ~other, 2, delay, 5, 0, [])
+│ ├ inserted
+│ ├ overflow     → ■ failed
+│ ├ no_ids       → ■ failed
+│ └ inconsistent → ■ failed
+│ ? mode > 0 →
+│ ┆ Δ reserve.claim(~s, ~t, key, 2, 1)
+│ ┆ ├ reserved
+│ ┆ ├ overflow     → ■ failed
+│ ┆ ├ missing      → ■ failed
+│ ┆ └ inconsistent → ■ failed
+│ ┆ Δ reserve.delete(~s, ~other, key, 2): missing │ deleted → ■ failed │ inconsistent → ■ failed
+│ ┆ Δ reserve.delete(~s, ~t, key, 3): missing │ deleted → ■ failed │ inconsistent → ■ failed
+│ ┆ Δ store.delete(~s, ~t, key.id): missing │ deleted → ■ failed │ inconsistent → ■ failed
+│ ? mode = 1 →
+│ ┆ Δ reserve.delete(~s, ~t, key, 2): deleted │ missing → ■ failed │ inconsistent → ■ failed
+│ ? mode ≥ 2 →
+│ ┆ Δ reserve.bury(~s, ~t, key, 2, 33): buried │ missing → ■ failed │ inconsistent → ■ failed
+│ ? mode = 3 →
+│ ┆ Δ store.kick(~s, ~t, key): kicked │ missing → ■ failed │ inconsistent → ■ failed
+│ ? mode ≠ 1 →
+│ ┆ Δ store.delete(~s, ~other, key.id): missing │ deleted → ■ failed │ inconsistent → ■ failed
+│ ┆ Δ store.delete(~s, ~t, key.id): deleted │ missing → ■ failed │ inconsistent → ■ failed
+│ Δ store.delete(~s, ~t, key.id): missing │ deleted → ■ failed │ inconsistent → ■ failed
+│ Δ store.put(~s, ~t, 9, 0, 1, 0, [])
+│ ├ inserted {next} → ? next.slot ≠ key.slot → ■ failed
+│ ├ overflow        → ■ failed
+│ ├ no_ids          → ■ failed
+│ └ inconsistent    → ■ failed
+│ ■ counted {t.total_jobs, t.total_deletes, other.total_jobs, other.total_deletes}
+╵
+
+//! check
+//! run incoming(0, 0) => done totals {2, 1, 0}
+//! run incoming(0, 1) => done totals {2, 0, 0}
+//! run incoming(0, 2) => done totals {2, 1, 0}
+//! run remove(0, 0) => done counted {2, 1, 1, 0}
+//! run remove(1, 0) => done counted {2, 1, 1, 0}
+//! run remove(2, 0) => done counted {2, 1, 1, 0}
+//! run remove(3, 0) => done counted {2, 1, 1, 0}
+//! run incoming(5, 0) => done totals {2, 1, 0}
+//! run incoming(5, 1) => done totals {2, 0, 0}
+//! run incoming(5, 2) => done totals {2, 0, 0}
+//! run remove(0, 5) => done counted {2, 1, 1, 0}
+//! run remove(1, 5) => done counted {2, 1, 1, 0}
+//! run remove(2, 5) => done counted {2, 1, 1, 0}
+//! run remove(3, 5) => done counted {2, 1, 1, 0}
+//! run incoming(4294967295, 0) => done totals {2, 1, 0}
+//! run incoming(4294967295, 1) => done totals {2, 0, 0}
+//! run incoming(4294967295, 2) => done totals {2, 0, 0}
+//! run remove(0, 4294967295) => done counted {2, 1, 1, 0}
+//! run remove(1, 4294967295) => done counted {2, 1, 1, 0}
+//! run remove(2, 4294967295) => done counted {2, 1, 1, 0}
+//! run remove(3, 4294967295) => done counted {2, 1, 1, 0}

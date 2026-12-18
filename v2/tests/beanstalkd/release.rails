@@ -31,7 +31,7 @@ pub control release(delay: u32) ■ ok {first: i64, urgent: usize, n: u32, body:
 │ ├ released     → ■ broken
 │ ├ overflow     → ■ broken
 │ └ inconsistent → ■ broken
-│ Δ reserve.delete(~s, key, 31): deleted → ■ broken │ missing │ inconsistent → ■ broken
+│ Δ reserve.delete(~s, ~t, key, 31): deleted → ■ broken │ missing │ inconsistent → ■ broken
 │ Δ jobs.read(s.directory, key): found {j} │ missing → ■ broken
 │ Δ j.lease: free │ held → ■ broken
 │ ? j.priority ≠ 12 ∨ j.delay ≠ delay ∨ j.ttr ≠ 3 ∨ j.created ≠ 7 → ■ broken
@@ -54,11 +54,11 @@ pub control remove() ■ ok {active: usize, vacant: usize, id: u64, slots: usize
 │ Δ store.create(): made {~s}
 │ Δ schedule.create(1): made {~t}
 │ Δ start(~s, ~t): held {a} │ broken → ■ broken
-│ Δ reserve.delete(~s, a, 32): deleted → ■ broken │ missing │ inconsistent → ■ broken
-│ Δ reserve.delete(~s, a, 31): deleted │ missing → ■ broken │ inconsistent → ■ broken
-│ Δ reserve.delete(~s, a, 31): deleted → ■ broken │ missing │ inconsistent → ■ broken
+│ Δ reserve.delete(~s, ~t, a, 32): deleted → ■ broken │ missing │ inconsistent → ■ broken
+│ Δ reserve.delete(~s, ~t, a, 31): deleted │ missing → ■ broken │ inconsistent → ■ broken
+│ Δ reserve.delete(~s, ~t, a, 31): deleted → ■ broken │ missing │ inconsistent → ■ broken
 │ Δ start(~s, ~t): held {b} │ broken → ■ broken
-│ Δ reserve.delete(~s, a, 31): deleted → ■ broken │ missing │ inconsistent → ■ broken
+│ Δ reserve.delete(~s, ~t, a, 31): deleted → ■ broken │ missing │ inconsistent → ■ broken
 │ ? b.slot ≠ a.slot → ■ broken
 │ Δ jobs.read(s.directory, b): found {j} │ missing → ■ broken
 │ ■ ok {len(s.directory.index), len(s.directory.free), j.id, len(s.places)}
@@ -84,7 +84,7 @@ pub control reject(kind: u8) ■ safe {until: i64, priority: u32, delay: u32, co
 │ ├ overflow     → ? kind ≠ 3 → ■ broken
 │ └ inconsistent → ? kind < 4 → ■ broken
 │ ? kind ≥ 4 →
-│ ┆ Δ reserve.delete(~s, key, 31): deleted → ■ broken │ missing → ■ broken │ inconsistent
+│ ┆ Δ reserve.delete(~s, ~t, key, 31): deleted → ■ broken │ missing → ■ broken │ inconsistent
 │ ? len(t.ready) ≠ 0 ∨ len(t.delayed) ≠ 0 ∨ t.urgent ≠ 0 → ■ broken
 │ Δ jobs.read(s.directory, key): found {j} │ missing → ■ broken
 │ Δ j.lease: held {who, time} │ free → ■ broken

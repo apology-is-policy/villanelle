@@ -46,7 +46,7 @@ pub control reuse(delay: u32) ■ ok {id: u64, slot: usize, active: u64, end: i6
 │ ├ empty        → ■ broken
 │ └ inconsistent → ■ broken
 │ ? next.id ≠ replacement.id ∨ other.buried_jobs.count ≠ 1 → ■ broken
-│ Δ reserve.delete(~s, b, 5): deleted │ missing → ■ broken │ inconsistent → ■ broken
+│ Δ reserve.delete(~s, ~other, b, 5): deleted │ missing → ■ broken │ inconsistent → ■ broken
 │ ■ ok {next.id, next.slot, first.id, end}
 ╵
 
@@ -74,7 +74,7 @@ pub control refuse(kind: u8, right: bool) ■ safe {next: u64, live: usize} │ 
 │ ? right → s.links[0].next ← 0
 │ ? ¬right → s.links[0].prev ← 0
 │ ? kind = 1 →
-│ ┆ Δ reserve.delete(~s, key, 5): deleted → ■ broken │ missing → ■ broken │ inconsistent
+│ ┆ Δ reserve.delete(~s, ~t, key, 5): deleted → ■ broken │ missing → ■ broken │ inconsistent
 │ ┆ ■ safe {s.directory.next_id, len(s.directory.index)}
 │ ? kind = 2 →
 │ ┆ Δ store.delete(~s, ~t, key.id): deleted → ■ broken │ missing → ■ broken │ inconsistent

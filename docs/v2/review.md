@@ -1828,6 +1828,11 @@ connection, server and tube statistics, the log and the full comparison
 remain open. Neither a phase exit nor an application performance result
 follows from these cases.
 
+The tube counts puts and deletes on success (18 December, oracle
+16.317). The test `charge_completed_puts_and_successful_deletions_to_their_own_tube`
+covers deletion by a reservation owner in the pool. The connection
+does not yet accept reservations. The tube report remains ahead.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

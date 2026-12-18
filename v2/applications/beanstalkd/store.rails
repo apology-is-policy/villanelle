@@ -55,10 +55,12 @@ pub control finish(
 │ ├ missing      → ■ inconsistent
 │ └ inconsistent → ■ inconsistent
 │ Δ schedule.place(~t, ~state.places, state.directory, key, now)
-│ ├ ready        → ■ inserted {key}
-│ ├ delayed      → ■ inserted {key}
+│ ├ ready
+│ ├ delayed
 │ ├ overflow     → ■ inconsistent
 │ └ inconsistent → ■ inconsistent
+│ t.total_jobs ← t.total_jobs +% 1
+│ ■ inserted {key}
 ╵
 
 pub control put(
@@ -108,9 +110,11 @@ pub control delete(state: &~pool, t: &~schedule.tube, id: u64)
 │ Δ jobs.locate(state.directory, id): found {key} │ missing → ■ missing
 │ Δ detach(~state, ~t, key): detached │ missing → ■ missing │ inconsistent → ■ inconsistent
 │ Δ jobs.delete(~state.directory, key)
-│ ├ deleted      → ■ deleted
+│ ├ deleted
 │ ├ missing      → ■ inconsistent
 │ └ inconsistent → ■ inconsistent
+│ t.total_deletes ← t.total_deletes +% 1
+│ ■ deleted
 ╵
 
 ┄ A kick by ticket can select either queue, even when both have jobs.

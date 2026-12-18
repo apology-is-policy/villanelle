@@ -30,7 +30,7 @@ control step(s: &~store.pool, t: &~schedule.tube, key: jobs.ticket, action: u8)
 │ ┆ ├ missing      → ■ failed
 │ ┆ └ inconsistent → ■ failed
 │ ? action = 6 →
-│ ┆ Δ reserve.delete(~s, key, 3): deleted │ missing → ■ failed │ inconsistent → ■ failed
+│ ┆ Δ reserve.delete(~s, ~t, key, 3): deleted │ missing → ■ failed │ inconsistent → ■ failed
 │ ┆ Δ store.put(~s, ~t, 9, 0, 0, 123, [])
 │ ┆ ├ inserted     → ■ changed
 │ ┆ ├ overflow     → ■ failed

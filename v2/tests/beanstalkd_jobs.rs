@@ -287,3 +287,8 @@ fn the_job_document_quotes_the_name_and_counts_every_line() {
     }
     beanstalkd::check_cases("tests/beanstalkd/job_stats.rails", cases.trim_end(), 44);
 }
+
+#[test]
+fn charge_completed_puts_and_successful_deletions_to_their_own_tube() {
+    check_client("counters", include_str!("beanstalkd/counters.rails"), 21);
+}
