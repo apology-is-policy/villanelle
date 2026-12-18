@@ -1978,6 +1978,12 @@ samples. Both servers now pass the two-client activity trial from
 section 16.327. It checks selected counts in a single tube.
 Reservation commands and the job log remain open.
 
+Section 16.345 runs the activity comparison in the process test.
+The child PID, the 51 keys in order and the fixed identity fields
+are checked alongside the counts. Live values are not copied
+into the test. The standalone client can check the format and
+stability of the PID but cannot identify its server process.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

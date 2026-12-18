@@ -54,6 +54,10 @@ impl Server {
         address
     }
 
+    pub fn id(&self) -> u32 {
+        self.0.id()
+    }
+
     pub fn signal(&self, name: &str) {
         assert!(
             Command::new("kill")

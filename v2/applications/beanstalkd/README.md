@@ -787,7 +787,7 @@ Compile a second client from `v2`. Use the same clone, server
 build and compiler settings as in [the upstream test](#running-upstream-tests).
 
 ```sh
-rustc --edition 2024 applications/beanstalkd/tests/activity.rs -o /tmp/queue-activity
+rustc --edition 2024 applications/beanstalkd/tests/observe.rs -o /tmp/queue-activity
 MACOSX_DEPLOYMENT_TARGET=15.0 CC=clang TEST_CC=gcc-15 \
     applications/beanstalkd/tests/upstream.sh "$clone" /tmp/queue /tmp/queue-activity
 ```
@@ -811,3 +811,9 @@ instance ID for a server run. It reads the CPU counters on each
 request. The names come from the node name, version and machine
 fields of `uname`. The test uses controlled failures and compares
 two samples against the running process without logging its names.
+
+The process test also runs this observer on a fresh instance.
+The parent checks the PID against the child it started. The
+standalone client checks a positive and stable PID. Both check
+the order of the 51 keys, the CPU readings and the stability
+of the identity fields.

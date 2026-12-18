@@ -15468,6 +15468,26 @@ executables gave PASS for each. The 13 pairs of reports include
 a disconnection. The earlier executable closed at the first
 `stats` request.
 
+### 16.345 Read the live process fields in the test suite, 18 December 2026
+
+In `beanstalkd_server`,
+`the_queue_process_checks_options_and_stops_with_an_unfinished_request`
+now starts a separate server for the two-client activity trial.
+It checks the 51 keys in order, compares the reported PID with
+the child and checks the stability of the server ID and quoted
+names. Each CPU reading needs six fractional digits. The test
+also checks the in-memory log fields. The child stopped with two
+connections and zero errors.
+
+The [standalone observer](../../v2/applications/beanstalkd/tests/observe.rs)
+can run under the upstream test harness, where the server PID is
+unavailable to the client. The command in the port README gave
+PASS on each server. Against the port from section 16.326 the
+observer stopped at `reply line`, with one error in the harness.
+Eleven changes to live replies failed checks, including dropping
+a key, appending a field, changing the reported process, changing
+the OS field between reports and reporting log files.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

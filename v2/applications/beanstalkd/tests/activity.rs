@@ -48,18 +48,131 @@ impl Peer {
     }
 }
 
-fn field(text: &str, name: &str, expected: u64) {
+fn value<'a>(text: &'a str, name: &str) -> &'a str {
     let mut values = text.lines().filter_map(|line| {
         let (key, value) = line.split_once(": ")?;
         (key == name).then_some(value)
     });
     let observed = values.next().expect(name);
-    assert_eq!(observed, expected.to_string(), "{name}");
     assert!(values.next().is_none(), "duplicate {name}");
+    observed
+}
+
+fn field(text: &str, name: &str, expected: u64) {
+    assert_eq!(value(text, name), expected.to_string(), "{name}");
+}
+
+const KEYS: [&str; 51] = [
+    "current-jobs-urgent",
+    "current-jobs-ready",
+    "current-jobs-reserved",
+    "current-jobs-delayed",
+    "current-jobs-buried",
+    "cmd-put",
+    "cmd-peek",
+    "cmd-peek-ready",
+    "cmd-peek-delayed",
+    "cmd-peek-buried",
+    "cmd-reserve",
+    "cmd-reserve-with-timeout",
+    "cmd-delete",
+    "cmd-release",
+    "cmd-use",
+    "cmd-watch",
+    "cmd-ignore",
+    "cmd-bury",
+    "cmd-kick",
+    "cmd-touch",
+    "cmd-stats",
+    "cmd-stats-job",
+    "cmd-stats-tube",
+    "cmd-list-tubes",
+    "cmd-list-tube-used",
+    "cmd-list-tubes-watched",
+    "cmd-pause-tube",
+    "job-timeouts",
+    "total-jobs",
+    "max-job-size",
+    "current-tubes",
+    "current-connections",
+    "current-producers",
+    "current-workers",
+    "current-waiting",
+    "total-connections",
+    "pid",
+    "version",
+    "rusage-utime",
+    "rusage-stime",
+    "uptime",
+    "binlog-oldest-index",
+    "binlog-current-index",
+    "binlog-records-migrated",
+    "binlog-records-written",
+    "binlog-max-size",
+    "draining",
+    "id",
+    "hostname",
+    "os",
+    "platform",
+];
+
+// Do not put the machine names or the server ID in a failure message.
+fn check_server(text: &str, pid: Option<u32>, identity: &mut Option<[String; 6]>) {
+    let mut lines = text.lines().skip(1);
+    for key in KEYS {
+        let (name, data) = lines.next().expect(key).split_once(": ").expect(key);
+        assert!(name == key && !data.is_empty(), "{key}");
+    }
+    assert!(lines.next().is_none());
+    let observed = value(text, "pid").parse::<u32>().unwrap();
+    assert!(observed != 0 && pid.is_none_or(|id| id == observed), "pid");
+    for key in ["version", "hostname", "os", "platform"] {
+        let v = value(text, key);
+        assert!(
+            v.starts_with('"') && v.ends_with('"') && v.len() >= 2,
+            "{key}"
+        );
+    }
+    let id = value(text, "id");
+    assert!(
+        id.len() == 16 && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')),
+        "id"
+    );
+    let stable = ["pid", "version", "id", "hostname", "os", "platform"]
+        .map(|key| value(text, key).to_owned());
+    if let Some(first) = identity {
+        assert!(*first == stable, "identity changed");
+    } else {
+        *identity = Some(stable);
+    }
+    for key in ["rusage-utime", "rusage-stime"] {
+        let (s, us) = value(text, key).split_once('.').expect(key);
+        assert!(
+            s.parse::<u64>().is_ok() && us.len() == 6 && us.bytes().all(|b| b.is_ascii_digit()),
+            "{key}"
+        );
+    }
+    assert!(value(text, "uptime").parse::<u32>().is_ok());
+    assert_eq!(value(text, "draining"), "false");
+    field(text, "max-job-size", 65535);
+    field(text, "current-tubes", 1);
+    field(text, "binlog-max-size", 10485760);
+    for key in [
+        "job-timeouts",
+        "current-waiting",
+        "binlog-oldest-index",
+        "binlog-current-index",
+        "binlog-records-migrated",
+        "binlog-records-written",
+    ] {
+        field(text, key, 0);
+    }
 }
 
 #[derive(Default)]
 struct Counts {
+    pid: Option<u32>,
+    identity: Option<[String; 6]>,
     reports: u64,
     connections: u64,
     puts: u64,
@@ -75,6 +188,7 @@ struct Counts {
 impl Counts {
     fn check(&mut self, observer: &mut Peer) {
         let global = observer.document(b"stats\r\n");
+        check_server(&global, self.pid, &mut self.identity);
         field(&global, "cmd-stats-tube", self.reports);
         self.reports += 1;
         field(&global, "cmd-stats", self.reports);
@@ -98,12 +212,12 @@ impl Counts {
     }
 }
 
-fn main() {
-    let address = std::env::args().nth(1).unwrap().parse().unwrap();
+pub fn exercise(address: SocketAddr, pid: Option<u32>) {
     let mut observer = Peer::new(address);
     let mut sender = Peer::new(address);
     sender.exchange(b"peek 1\r\n", "NOT_FOUND");
     let mut counts = Counts {
+        pid,
         connections: 2,
         ..Counts::default()
     };
