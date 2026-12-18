@@ -152,3 +152,12 @@ fn the_live_clock_observes_each_sample_and_the_fixed_clock_skips_the_host() {
         6,
     );
 }
+
+#[test]
+fn the_shared_queue_kicks_a_single_id_or_a_bounded_batch_from_one_source() {
+    check_transport(
+        "tests/beanstalkd/kicks.rails",
+        include_str!("beanstalkd/kicks.rails"),
+        15,
+    );
+}

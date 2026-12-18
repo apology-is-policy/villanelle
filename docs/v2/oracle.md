@@ -14429,6 +14429,19 @@ microsecond succeeds. The next fails without writing the output.
 Ten host changes each failed a case, including a conversion that
 accepts a negative fraction of a positive second.
 
+### 16.288 Kicking jobs in the shared queue, 18 December 2026
+
+From `v2`, run `cargo test --test beanstalkd_transport the_shared_queue_kicks`.
+The interpreters agreed on fifteen scripts. A ready job and a held
+job cannot be kicked. A successful kick by ID cannot be repeated.
+A batch with a bound of 4,294,967,295 stops after the last buried
+job, leaving both delayed jobs where they were. With no buried
+jobs, the earlier deadline wins the first kick even when the other
+job has higher priority. The scripts check the next ready ID and
+the lengths of all three queues. A damaged urgent count must
+refuse either operation. Twelve changes each failed a case,
+including reporting the bound as the number kicked.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

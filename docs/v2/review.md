@@ -1643,6 +1643,10 @@ went undetected. A second case supplies one second and minus one
 microsecond. `the_live_clock_observes_each_sample_and_the_fixed_clock_skips_the_host`
 checks the two sources. Recovery of a stored timestamp remains open.
 
+`the_shared_queue_kicks_a_single_id_or_a_bounded_batch_from_one_source`
+checks kicks through the cell, with ready, delayed, buried and held
+jobs in one tube (oracle section 16.288). No worker is waiting for a job.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

@@ -470,3 +470,10 @@ A wall clock can go backwards. Upstream compares a saved deadline
 to the new wall time when it [recovers a delayed job](https://github.com/beanstalkd/beanstalkd/blob/25085c5f/prot.c#L2320-L2332).
 An invalid or unrepresentable sample gives `failed`. Tests can
 supply a fixed reading without consulting the host.
+
+## Kicking through the shared queue
+
+`session.kick_job` looks up the current ticket inside the cell.
+`session.kick` chooses the source once and returns the number of
+jobs moved. With no waiting workers, all the moves happen in the
+same opening of the cell.

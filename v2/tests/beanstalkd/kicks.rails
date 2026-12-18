@@ -1,0 +1,101 @@
+import "../../applications/beanstalkd/peek.rails" as peek
+import "../../applications/beanstalkd/reserve.rails" as reserve
+import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/store.rails" as store
+
+control add(common: &cell<session.queue>, pri: u32, delay: u32, hold: bool, bury: bool)
+    ■ ok │ broken
+│ q: &~session.queue := ~open(common)
+│ Δ store.put(~q.pool, ~q.tube, pri, delay, 1, 0, [])
+│ ├ inserted {key}
+│ ├ overflow     → ■ broken
+│ ├ no_ids       → ■ broken
+│ └ inconsistent → ■ broken
+│ ? ¬hold → ■ ok
+│ Δ reserve.claim(~q.pool, ~q.tube, key, 7, 0)
+│ ├ reserved
+│ ├ missing      → ■ broken
+│ ├ overflow     → ■ broken
+│ └ inconsistent → ■ broken
+│ ? ¬bury → ■ ok
+│ Δ reserve.bury(~q.pool, ~q.tube, key, 7, pri)
+│ ├ buried       → ■ ok
+│ ├ missing      → ■ broken
+│ └ inconsistent → ■ broken
+╵
+
+┄ Jobs four and five are buried in the opposite order to their
+┄ priority. The delayed jobs also differ in deadline and priority.
+pub control both(id: u64, bound: u32)
+    ■ result {one: bool, batch: u32, head: u64, ready: usize, delayed: usize, buried: usize}
+    ■ broken
+│ Δ session.create(): made {common}
+│ Δ add(common, 9, 0, false, false): ok │ broken → ■ broken
+│ Δ add(common, 4, 1, false, false): ok │ broken → ■ broken
+│ Δ add(common, 3, 2, false, false): ok │ broken → ■ broken
+│ Δ add(common, 2, 0, true, true): ok │ broken → ■ broken
+│ Δ add(common, 1, 0, true, true): ok │ broken → ■ broken
+│ Δ add(common, 0, 0, true, false): ok │ broken → ■ broken
+│ ~one := false
+│ Δ session.kick_job(common, id)
+│ ├ kicked       → one ← true
+│ ├ missing
+│ └ inconsistent → ■ broken
+│ Δ session.kick_job(common, id): missing │ kicked → ■ broken │ inconsistent → ■ broken
+│ Δ session.kick(common, bound): kicked {n} │ inconsistent → ■ broken
+│ Δ session.head(common, peek.source.ready)
+│ ├ found {head, bytes_out}
+│ ├ missing      → ■ broken
+│ └ inconsistent → ■ broken
+│ q := contents(common)
+│ ■ result {one, n, head, len(q.tube.ready), len(q.tube.delayed), q.tube.buried_jobs.count}
+╵
+
+pub control later(bound: u32)
+    ■ result {n: u32, head: u64, delayed: usize} │ broken
+│ Δ session.create(): made {common}
+│ Δ add(common, 9, 0, false, false): ok │ broken → ■ broken
+│ Δ add(common, 3, 2, false, false): ok │ broken → ■ broken
+│ Δ add(common, 4, 1, false, false): ok │ broken → ■ broken
+│ Δ session.kick(common, bound): kicked {n} │ inconsistent → ■ broken
+│ Δ session.head(common, peek.source.ready)
+│ ├ found {head, bytes_out}
+│ ├ missing      → ■ broken
+│ └ inconsistent → ■ broken
+│ q := contents(common)
+│ ■ result {n, head, len(q.tube.delayed)}
+╵
+
+control damage(common: &cell<session.queue>) ■ done
+│ q: &~session.queue := ~open(common)
+│ q.tube.urgent ← usize.max
+│ ■ done
+╵
+
+pub control damaged(one: bool) ■ refused │ broken
+│ Δ session.create(): made {common}
+│ Δ add(common, 1, 1, false, false): ok │ broken → ■ broken
+│ Δ damage(common): done
+│ ? one →
+│ ┆ Δ session.kick_job(common, 1)
+│ ┆ ├ kicked       → ■ broken
+│ ┆ ├ missing      → ■ broken
+│ ┆ └ inconsistent → ■ refused
+│ Δ session.kick(common, 1): kicked → ■ broken │ inconsistent → ■ refused
+╵
+
+//! run both(0, 0) => done result {false, 0, 1, 1, 2, 2} trace []
+//! run both(1, 1) => done result {false, 1, 4, 2, 2, 1} trace []
+//! run both(2, 0) => done result {true, 0, 2, 2, 1, 2} trace []
+//! run both(3, 1) => done result {true, 1, 4, 3, 1, 1} trace []
+//! run both(4, 0) => done result {true, 0, 4, 2, 2, 1} trace []
+//! run both(5, 1) => done result {true, 1, 5, 3, 2, 0} trace []
+//! run both(6, 2) => done result {false, 2, 5, 3, 2, 0} trace []
+//! run both(18446744073709551615, 4294967295) => done result {false, 2, 5, 3, 2, 0} trace []
+//! run both(5, 4294967295) => done result {true, 1, 5, 3, 2, 0} trace []
+//! run later(0) => done result {0, 1, 2} trace []
+//! run later(1) => done result {1, 3, 1} trace []
+//! run later(2) => done result {2, 2, 0} trace []
+//! run later(4294967295) => done result {2, 2, 0} trace []
+//! run damaged(true) => done refused {} trace []
+//! run damaged(false) => done refused {} trace []
