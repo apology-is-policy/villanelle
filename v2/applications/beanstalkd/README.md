@@ -635,3 +635,10 @@ The directory supports split puts. `jobs.begin` issues a ticket
 for a header, `jobs.finish` makes its bytes available by ID and
 `jobs.discard` gives the slot back. A ticket cannot finish or
 discard an already published job or a later occupant.
+
+`session.begin` records the header's creation time. The
+connection can wait for more bytes after the cell closes.
+`session.finish` copies the body and measures delay from that
+second time. `session.discard` releases an unfinished slot.
+A job with an earlier ID wins a tie on priority even if the
+other body arrived first.

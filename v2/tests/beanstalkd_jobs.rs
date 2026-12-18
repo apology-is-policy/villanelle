@@ -181,3 +181,8 @@ fn the_safety_margin_wins_even_when_a_late_tick_crosses_both_limits() {
 fn an_accepted_header_spends_its_id_before_the_body_arrives() {
     check_client("issuing", include_str!("beanstalkd/issuing.rails"), 11);
 }
+
+#[test]
+fn the_delay_begins_at_completion_and_an_earlier_id_wins_an_equal_priority() {
+    check_client("intake", include_str!("beanstalkd/intake.rails"), 13);
+}

@@ -1748,6 +1748,12 @@ second collection. The test rejects a repeated completion, a late
 discard, a stale ID on a reused slot and a corrupt free list. The
 connection still assigns the ID late.
 
+The shared queue separates header acceptance from enqueue
+(oracle 16.304). The first intake fixture gave only one pattern
+for the two fields of a successful peek. It was rejected with
+[U8]. Binding both fields fixes the fixture. The wire reader still
+has to make the two events distinct.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

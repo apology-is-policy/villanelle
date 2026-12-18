@@ -1,0 +1,125 @@
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/peek.rails" as peek
+import "../../applications/beanstalkd/schedule.rails" as schedule
+import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/store.rails" as store
+
+pub control later(delay: u32, at: i64)
+    ■ order {first: u64, created: i64, data: [u8], urgent: usize}
+    ■ wait {until: i64, first: u64, urgent: usize}
+    ■ broken
+│ Δ session.create(): made {common}
+│ Δ session.begin(common, 3, delay, 6, 8)
+│ ├ issued {a}
+│ ├ no_ids       → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ session.by_id(common, a.id): missing │ found → ■ broken
+│ Δ session.delete_free(common, a.id): missing │ deleted → ■ broken │ inconsistent → ■ broken
+│ Δ session.tick(common, 8): idle │ waiting → ■ broken │ inconsistent → ■ broken
+│ fast: [u8] := [2]
+│ Δ session.put(common, 3, 0, 3, 30, fast)
+│ ├ inserted {b}
+│ ├ overflow     → ■ broken
+│ ├ no_ids       → ■ broken
+│ └ inconsistent → ■ broken
+│ ? b ≠ 2 → ■ broken
+│ Δ session.head(common, peek.source.ready)
+│ ├ found {first, before} → ? first ≠ b → ■ broken
+│ ├ missing               → ■ broken
+│ └ inconsistent          → ■ broken
+│ ~bytes: [u8] := [11]
+│ Δ session.finish(common, a, 43, bytes)
+│ ├ inserted {id} → ? id ≠ 1 → ■ broken
+│ ├ overflow      → ■ broken
+│ ├ missing       → ■ broken
+│ └ inconsistent  → ■ broken
+│ bytes.push(5)
+│ Δ session.discard(common, a): discarded → ■ broken │ missing
+│ Δ session.tick(common, at)
+│ ├ waiting {due} →
+│ │ ┆ Δ session.head(common, peek.source.ready)
+│ │ ┆ ├ found {head, current} → ■ wait {due, head, contents(common).tube.urgent}
+│ │ ┆ ├ missing               → ■ broken
+│ │ ┆ └ inconsistent          → ■ broken
+│ ├ idle
+│ └ inconsistent → ■ broken
+│ Δ session.head(common, peek.source.ready)
+│ ├ found {head, data}
+│ ├ missing      → ■ broken
+│ └ inconsistent → ■ broken
+│ q := contents(common)
+│ Δ jobs.read(q.pool.directory, a): found {j} │ missing → ■ broken
+│ ? j.ttr ≠ 6 ∨ j.priority ≠ 3 → ■ broken
+│ ■ order {head, j.created, data, q.tube.urgent}
+╵
+
+//! run later(0, 43) => done order {1, 8, [11], 2}
+//! run later(1, 1000000008) => done wait {1000000043, 2, 1}
+//! run later(1, 1000000042) => done wait {1000000043, 2, 1}
+//! run later(1, 1000000043) => done order {1, 8, [11], 2}
+//! run later(4, 4000000044) => done order {1, 8, [11], 2}
+
+pub control failed(overflow: bool)
+    ■ fresh {id: u64, slot: usize, rows: usize, places: usize, links: usize} │ broken
+│ Δ session.create(): made {common}
+│ Δ session.begin(common, 3, 1, 6, 8): issued {a} │ no_ids → ■ broken │ inconsistent → ■ broken
+│ data: [u8] := [8]
+│ ? overflow →
+│ ┆ Δ session.finish(common, a, i64.max, data)
+│ ┆ ├ inserted     → ■ broken
+│ ┆ ├ overflow
+│ ┆ ├ missing      → ■ broken
+│ ┆ └ inconsistent → ■ broken
+│ ? ¬overflow →
+│ ┆ Δ session.discard(common, a): discarded │ missing → ■ broken
+│ Δ session.begin(common, 4, 2, 6, 8): issued {b} │ no_ids → ■ broken │ inconsistent → ■ broken
+│ Δ session.discard(common, a): discarded → ■ broken │ missing
+│ Δ session.finish(common, a, 11, data)
+│ ├ inserted     → ■ broken
+│ ├ overflow     → ■ broken
+│ ├ missing
+│ └ inconsistent → ■ broken
+│ Δ session.finish(common, b, 11, data)
+│ ├ inserted {id}
+│ ├ overflow     → ■ broken
+│ ├ missing      → ■ broken
+│ └ inconsistent → ■ broken
+│ q := contents(common)
+│ ? len(q.tube.delayed) ≠ 1 ∨ len(q.tube.ready) ≠ 0 → ■ broken
+│ ■ fresh {id, b.slot, len(q.pool.directory.rows), len(q.pool.places), len(q.pool.links)}
+╵
+
+//! run failed(true) => done fresh {2, 0, 1, 1, 1}
+//! run failed(false) => done fresh {2, 0, 1, 1, 1}
+
+pub control refuse(kind: u8) ■ safe {next: u64, pending: u64} │ broken
+│ Δ store.create(): made {~pool}
+│ Δ schedule.create(7): made {~tube}
+│ Δ store.begin(~pool, tube, 4, 0, 6, 3): issued {key} │ no_ids → ■ broken │ inconsistent → ■ broken
+│ ? len(pool.places) ≠ 1 ∨ len(pool.links) ≠ 1 → ■ broken
+│ ? kind = 0 → tube.number ← 8
+│ ? kind = 1 → pool.places[0] ← 0
+│ ? kind = 2 → pool.links[0].next ← 0
+│ ? kind = 3 → pool.places ← []
+│ ? kind = 4 → pool.links ← []
+│ ? kind = 5 →
+│ ┆ Δ jobs.discard(~pool.directory, key): discarded │ missing → ■ broken
+│ ┆ pool.places[0] ← 0
+│ ┆ Δ store.begin(~pool, tube, 4, 0, 6, 3): issued → ■ broken │ no_ids → ■ broken │ inconsistent
+│ ┆ ■ safe {pool.directory.next_id, 0}
+│ Δ store.finish(~pool, ~tube, key, 9, [33])
+│ ├ inserted     → ■ broken
+│ ├ missing      → ? kind ≠ 0 → ■ broken
+│ ├ overflow     → ■ broken
+│ └ inconsistent → ? kind = 0 → ■ broken
+│ ? len(pool.directory.index) ≠ 0 ∨ len(tube.ready) ≠ 0 → ■ broken
+│ Δ jobs.pending(pool.directory, key): found {h} │ missing → ■ broken
+│ ■ safe {pool.directory.next_id, h.id}
+╵
+
+//! run refuse(0) => done safe {2, 1}
+//! run refuse(1) => done safe {2, 1}
+//! run refuse(2) => done safe {2, 1}
+//! run refuse(3) => done safe {2, 1}
+//! run refuse(4) => done safe {2, 1}
+//! run refuse(5) => done safe {2, 0}

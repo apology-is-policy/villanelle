@@ -14721,6 +14721,24 @@ the directory failed cases. So did treating a pending row at
 the front of the burial list as an empty list. The earlier
 directory and burial fixtures ran 29 cases with no failures.
 
+### 16.304 Header time and enqueue time, 18 December 2026
+
+Run `cargo test --test beanstalkd_jobs the_delay_begins` in
+`v2`. For an accepted header the pool allocates room for the
+heap position and burial links. Neither queue can see the job
+yet. A pending ID loses its slot on discard or deadline overflow.
+With equal priorities a job whose body arrives last can still
+win by its earlier ID. The creation time is that of the header.
+The deadline counts from completion, as in upstream
+`allocate_job` and `enqueue_job`.
+
+Both interpreters agreed on thirteen cases. These include the
+tick before a deadline and the tick at it, a wrong tube, a slot
+still in a heap or burial list, and a previous occupant trying
+to finish after reuse. Twelve changes in the pool and seven in
+the shared queue failed cases. The earlier pool and connection
+fixtures ran 38 cases without failures.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

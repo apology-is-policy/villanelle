@@ -16,27 +16,64 @@ pub control unlinked(state: &pool, slot: usize) ■ clear │ inconsistent
 │ ■ clear
 ╵
 
-pub control put(
-    state: &~pool, t: &~schedule.tube, priority: u32, delay: u32, ttr: u32, now: i64, data: [u8]
-) ■ inserted {key: jobs.ticket} │ overflow │ no_ids │ inconsistent
+pub control begin(
+    state: &~pool, t: &schedule.tube, priority: u32, delay: u32, ttr: u32, now: i64
+) ■ issued {key: jobs.ticket} │ no_ids │ inconsistent
 │ ? len(state.places) ≠ len(state.directory.rows) → ■ inconsistent
 │ ? len(state.links) ≠ len(state.places) → ■ inconsistent
 │ ? len(state.directory.free) > 0 →
 │ ┆ slot := state.directory.free[len(state.directory.free) - 1]
 │ ┆ Δ unlinked(state, slot): clear │ inconsistent → ■ inconsistent
-│ Δ schedule.deadline(now, delay): at │ overflow → ■ overflow
-│ Δ jobs.put(~state.directory, t.number, priority, delay, ttr, now, data)
-│ ├ stored {key}
+│ ┆ ? slot ≥ len(state.places) → ■ inconsistent
+│ ┆ ? state.places[slot] ≠ usize.max → ■ inconsistent
+│ Δ jobs.begin(~state.directory, t.number, priority, delay, ttr, now)
+│ ├ issued {key}
 │ ├ no_ids       → ■ no_ids
 │ └ inconsistent → ■ inconsistent
 │ ? key.slot = len(state.places) →
 │ ┆ state.places.push(usize.max)
 │ ┆ state.links.push(buried.link {usize.max, usize.max})
+│ ■ issued {key}
+╵
+
+┄ Creation is dated at the header. The delay starts only when
+┄ the job enters the queue, after receiving its body.
+pub control finish(
+    state: &~pool, t: &~schedule.tube, key: jobs.ticket, now: i64, data: [u8]
+) ■ inserted {key: jobs.ticket} │ missing │ overflow │ inconsistent
+│ Δ jobs.pending(state.directory, key): found {h} │ missing → ■ missing
+│ ? h.tube ≠ t.number → ■ missing
+│ ? key.slot ≥ len(state.places) → ■ inconsistent
+│ ? state.places[key.slot] ≠ usize.max → ■ inconsistent
+│ Δ unlinked(state, key.slot): clear │ inconsistent → ■ inconsistent
+│ Δ schedule.deadline(now, h.delay)
+│ ├ at
+│ └ overflow →
+│   ┆ Δ jobs.discard(~state.directory, key): discarded → ■ overflow │ missing → ■ inconsistent
+│ Δ jobs.finish(~state.directory, key, data)
+│ ├ stored
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
 │ Δ schedule.place(~t, ~state.places, state.directory, key, now)
 │ ├ ready        → ■ inserted {key}
 │ ├ delayed      → ■ inserted {key}
 │ ├ overflow     → ■ inconsistent
 │ └ inconsistent → ■ inconsistent
+╵
+
+pub control put(
+    state: &~pool, t: &~schedule.tube, priority: u32, delay: u32, ttr: u32, now: i64, data: [u8]
+) ■ inserted {key: jobs.ticket} │ overflow │ no_ids │ inconsistent
+│ Δ schedule.deadline(now, delay): at │ overflow → ■ overflow
+│ Δ begin(~state, t, priority, delay, ttr, now)
+│ ├ issued {key}
+│ ├ no_ids       → ■ no_ids
+│ └ inconsistent → ■ inconsistent
+│ Δ finish(~state, ~t, key, now, data)
+│ ├ inserted {stored} → ■ inserted {stored}
+│ ├ missing           → ■ inconsistent
+│ ├ overflow          → ■ inconsistent
+│ └ inconsistent      → ■ inconsistent
 ╵
 
 ┄ A ready entry and a delayed entry can have the same position.

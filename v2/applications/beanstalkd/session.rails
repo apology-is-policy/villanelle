@@ -24,6 +24,29 @@ pub control put(
 │ └ inconsistent   → ■ inconsistent
 ╵
 
+pub control begin(
+    common: &cell<queue>, pri: u32, delay: u32, ttr: u32, now: i64
+) ■ issued {key: jobs.ticket} │ no_ids │ inconsistent
+│ q: &~queue := ~open(common)
+│ forward store.begin(~q.pool, q.tube, pri, delay, ttr, now)
+╵
+
+pub control finish(
+    common: &cell<queue>, key: jobs.ticket, now: i64, data: &[u8]
+) ■ inserted {id: u64} │ overflow │ missing │ inconsistent
+│ q: &~queue := ~open(common)
+│ Δ store.finish(~q.pool, ~q.tube, key, now, clone(data))
+│ ├ inserted {stored} → ■ inserted {stored.id}
+│ ├ overflow          → ■ overflow
+│ ├ missing           → ■ missing
+│ └ inconsistent      → ■ inconsistent
+╵
+
+pub control discard(common: &cell<queue>, key: jobs.ticket) ■ discarded │ missing
+│ q: &~queue := ~open(common)
+│ forward jobs.discard(~q.pool.directory, key)
+╵
+
 pub control by_id(common: &cell<queue>, id: u64)
     ■ found {data: [u8]} │ missing
 │ q: &~queue := ~open(common)
