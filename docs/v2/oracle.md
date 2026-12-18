@@ -15164,6 +15164,24 @@ repeated marks. Eighteen changes failed a case, including decrementing
 the wrong count, losing the other worker and refusing the last slot.
 The session does not yet maintain these counts.
 
+### 16.329 Count the connection and the tube together, 18 December 2026
+
+[A session](../../v2/applications/beanstalkd/session.rails)
+admits the connection and adds the default tube's user and watcher
+in one opening of the cell. The peer holds the two role flags
+alongside its socket. Before closing the socket, the session checks
+the tube counts and both roles. An inconsistent departure changes
+none of the counts. A socket close error after a valid departure
+leaves the connection out of the counts.
+
+`vn2 test v2/tests/beanstalkd/visitors.rails` gave 32 comparisons
+with the erased semantics, no failures. Every case fixes the one
+close and its result. Seventeen changes failed cases. These included
+discarding a role on departure and changing the connection count
+when the tube was full. The 24 clients cases and 247 scripts in the
+nine reader and service fixtures still agreed between interpreters.
+The role marks in this step come from the test.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

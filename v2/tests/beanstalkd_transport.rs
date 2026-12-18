@@ -242,3 +242,12 @@ fn a_tube_query_reads_one_snapshot_and_sends_the_whole_document() {
         19,
     );
 }
+
+#[test]
+fn a_connection_and_its_tube_join_and_leave_together() {
+    check_transport(
+        "tests/beanstalkd/visitors.rails",
+        include_str!("beanstalkd/visitors.rails"),
+        32,
+    );
+}

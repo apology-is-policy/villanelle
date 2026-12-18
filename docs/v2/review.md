@@ -1895,6 +1895,12 @@ Section 16.328 adds independent connection and role counts. The
 71 activity cases include a peer with both roles, refused arrivals
 and inconsistent departures. The server still lacks these counts.
 
+In section 16.329 the session counts the socket and the default
+tube together. The first visitors fixture exhausted the 2,000,000
+steps in `seed` (J6). Each mutually exclusive setup now returns
+after its assignment. The checker validated 6,976 certificates with
+the same limit. The client does not yet set a role from a request.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

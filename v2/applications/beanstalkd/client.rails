@@ -1,3 +1,4 @@
+import "activity.rails" as activity
 import "clock.rails" as clock
 import "frames.rails" as frames
 import "input.rails" as input
@@ -11,17 +12,17 @@ import "session.rails" as session
 import "transport.rails" as transport
 import "tube_stats.rails" as tubes
 
-pub struct peer {link: queue_connection}
+pub struct peer {link: queue_connection, member: activity.roles}
 
 pub control join(common: &cell<session.queue>, link: queue_connection)
     ■ joined {who: peer} │ full │ failed
-│ Δ session.join(common): joined → ■ joined {peer {▾link}} │ full
+│ Δ session.join(common): joined {member} → ■ joined {peer {▾link, member}} │ full
 │ Δ transport.close(▾link): closed → ■ full │ failed → ■ failed
 ╵
 
 pub control close(common: &cell<session.queue>, who: peer) ■ closed │ failed
-│ peer {link} := ▾who
-│ Δ session.depart(common)
+│ peer {link, member} := ▾who
+│ Δ session.depart(common, member)
 │ ├ left → forward transport.close(▾link)
 │ └ inconsistent
 │ Δ transport.close(▾link): closed │ failed
