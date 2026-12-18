@@ -15297,6 +15297,27 @@ the 24 updates to a different field failed a case. In the 12 other
 transport fixtures exercised here the interpreters agreed on 323
 cases. The server still closes on `stats`.
 
+### 16.336 The timeout total survives slot reuse, 18 December 2026
+
+[Requeue](../../v2/applications/beanstalkd/schedule.rails)
+increments the directory's 64-bit total and the job's 32-bit
+count after returning a timed-out job to the ready queue.
+Neither count changes at the exact deadline, on disconnect,
+for the wrong owner or on a failed transition.
+
+`vn2 test v2/tests/beanstalkd/timeouts.rails` gave 24 runs,
+24 comparisons with the erased semantics and no failures.
+Sixteen cases delete a job and reuse the slot in another tube.
+They check the two counts independently at both unsigned limits.
+Ten deliberate changes failed, including counting a disconnect
+and setting the total to the current job's count.
+
+The 13 transport fixtures through section 16.335 gave 458
+comparisons with no failures. The 135 frame, 20 accounting,
+16 peer and 56 service scripts agreed with the scheduled host
+at both pointer widths. This exercise did not time the server
+or add network reservation commands.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

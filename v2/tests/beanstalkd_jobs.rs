@@ -40,7 +40,7 @@ fn reservations_follow_the_ticket_and_only_the_owner_can_touch_them() {
 
 #[test]
 fn a_reservation_expires_after_its_deadline_or_ends_on_disconnect() {
-    check_client("timeouts", include_str!("beanstalkd/timeouts.rails"), 8);
+    check_client("timeouts", include_str!("beanstalkd/timeouts.rails"), 24);
 }
 
 #[test]

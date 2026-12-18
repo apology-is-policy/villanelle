@@ -1931,6 +1931,12 @@ All 24 update sites have a failing substitution. A recognized
 command can still be unsupported. In particular these counts do
 not mean that a worker can reserve a job over the network.
 
+Section 16.336 keeps the number of expirations after a job leaves
+the directory. All 24 timeout cases agreed in the two interpreters.
+The current port has the counters for a server report. Preparing
+the snapshot, reading the host data and sending the reply remain
+open.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

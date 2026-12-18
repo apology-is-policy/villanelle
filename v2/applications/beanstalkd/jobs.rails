@@ -35,11 +35,12 @@ pub struct directory {
     next_id: u64,
     index: u64 ⇀ usize,
     rows: [row],
-    free: [usize]
+    free: [usize],
+    timeouts: u64
 }
 
 pub control create() ■ made {jobs: directory}
-│ ■ made {directory {1, ∅, [], []}}
+│ ■ made {directory {1, ∅, [], [], 0}}
 ╵
 
 pub control read(jobs: &directory, key: ticket)

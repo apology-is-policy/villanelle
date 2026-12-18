@@ -358,10 +358,11 @@ request. Close on failure or cancellation during recovery.
 
 ## Reading a command
 
-Call `frames.read` with the maximum job size in bytes, at most
-1,073,741,824. The window allows 224 more bytes for the command
-line and two for the job trailer. This is a limit on the next
-read plus unread bytes. The host can return a smaller chunk.
+Pass `frames.read` the connection, the input window, the maximum job
+size in bytes (at most 1,073,741,824) and the shared session.
+The window allows 224 more bytes for the command line and two
+for the job trailer. This is a limit on the next read plus unread
+bytes. The host can return a smaller chunk.
 
 For a put within the limit, `frames.read` returns the header
 length and declared size. Leave the header in the window. Try
@@ -795,3 +796,9 @@ The client observes two connections through 13 pairs of reports.
 It checks malformed and rejected puts, a successful put, missing
 and successful deletes and pauses, both kicks and disconnection.
 At this step only upstream can answer the server-wide query.
+
+A peer takes the producer role at the first accepted put header.
+The command itself counts earlier, once its four numbers have
+been read. A timed-out job increments its own count and the
+directory's lifetime count. Deleting a job leaves the lifetime
+count in place.

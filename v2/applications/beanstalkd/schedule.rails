@@ -139,7 +139,9 @@ pub control requeue(
 │ Δ make_ready(~t, ~places, key, j.priority): ready │ inconsistent → ■ inconsistent
 │ j.lease ← jobs.reservation.free
 │ Δ cause
-│ ├ tick → j.timeouts ← j.timeouts +% 1
+│ ├ tick →
+│ │ ┆ j.timeouts ← j.timeouts +% 1
+│ │ ┆ d.timeouts ← d.timeouts +% 1
 │ └ disconnected
 │ ■ ready
 ╵

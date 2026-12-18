@@ -28,6 +28,7 @@ pub control return_job(close: bool, late: i64)
 │ │ ┆ Δ jobs.read(s.directory, key): found {held} │ missing → ■ broken
 │ │ ┆ Δ held.lease: held {who, time} │ free → ■ broken
 │ │ ┆ ? who ≠ 3 ∨ time ≠ until ∨ held.timeouts ≠ 0 → ■ broken
+│ │ ┆ ? s.directory.timeouts ≠ 0 → ■ broken
 │ │ ┆ ■ waiting {until}
 │ ├ missing      → ■ broken
 │ └ inconsistent → ■ broken
@@ -48,10 +49,76 @@ pub control return_job(close: bool, late: i64)
 │ └ inconsistent → ■ broken
 │ ? another.id ≠ key.id ∨ end ≠ 2000000100 → ■ broken
 │ Δ jobs.read(s.directory, another): found {j} │ missing → ■ broken
+│ ? s.directory.timeouts ≠ u64(j.timeouts) → ■ broken
 │ ■ changed {j.timeouts, j.reserves, urgent}
 ╵
 
+control cycle(s: &~store.pool, t: &~schedule.tube, close: bool, initial: u32)
+    ■ deleted {slot: usize, timeouts: u32} │ broken
+│ Δ store.put(~s, ~t, 2, 0, 1, 0, [90])
+│ ├ inserted {key}
+│ ├ overflow     → ■ broken
+│ ├ no_ids       → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ jobs.edit(~s.directory, key): found {before} │ missing → ■ broken
+│ ? before.timeouts ≠ 0 → ■ broken
+│ before.timeouts ← initial
+│ Δ reserve.claim(~s, ~t, key, 5, 0)
+│ ├ reserved
+│ ├ missing      → ■ broken
+│ ├ overflow     → ■ broken
+│ └ inconsistent → ■ broken
+│ total := s.directory.timeouts
+│ Δ schedule.requeue(~t, ~s.places, ~s.directory, key, 7, schedule.event.tick {1000000001})
+│ ├ missing
+│ ├ inconsistent → ■ broken
+│ ├ ready        → ■ broken
+│ └ waiting      → ■ broken
+│ ? s.directory.timeouts ≠ total → ■ broken
+│ cause := ? close → schedule.event.disconnected │ schedule.event.tick {1000000001}
+│ Δ schedule.requeue(~t, ~s.places, ~s.directory, key, 5, cause)
+│ ├ ready
+│ ├ missing      → ■ broken
+│ ├ waiting      → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ jobs.read(s.directory, key): found {after} │ missing → ■ broken
+│ count := after.timeouts
+│ Δ store.delete(~s, ~t, key.id): deleted │ missing → ■ broken │ inconsistent → ■ broken
+│ ■ deleted {key.slot, count}
+╵
+
+pub control reuse(first: bool, second: bool, n: u64, initial: u32)
+    ■ counts {one: u32, halfway: u64, two: u32, total: u64} │ broken
+│ Δ store.create(): made {~s}
+│ ? s.directory.timeouts ≠ 0 → ■ broken
+│ s.directory.timeouts ← n
+│ Δ schedule.create(1): made {~a}
+│ Δ schedule.create(2): made {~b}
+│ Δ cycle(~s, ~a, first, initial): deleted {old, one} │ broken → ■ broken
+│ halfway := s.directory.timeouts
+│ Δ cycle(~s, ~b, second, 0): deleted {new, two} │ broken → ■ broken
+│ ? old ≠ new ∨ len(s.directory.index) ≠ 0 → ■ broken
+│ ■ counts {one, halfway, two, s.directory.timeouts}
+╵
+
 //! check
+//! run reuse(true, true, 0, 0) => done counts {0, 0, 0, 0}
+//! run reuse(true, true, 97, 4294967295) => done counts {4294967295, 97, 0, 97}
+//! run reuse(true, true, 18446744073709551614, 21) => done counts {21, 18446744073709551614, 0, 18446744073709551614}
+//! run reuse(true, true, 18446744073709551615, 0) => done counts {0, 18446744073709551615, 0, 18446744073709551615}
+//! run reuse(true, false, 0, 0) => done counts {0, 0, 1, 1}
+//! run reuse(true, false, 97, 4294967295) => done counts {4294967295, 97, 1, 98}
+//! run reuse(true, false, 18446744073709551614, 21) => done counts {21, 18446744073709551614, 1, 18446744073709551615}
+//! run reuse(true, false, 18446744073709551615, 0) => done counts {0, 18446744073709551615, 1, 0}
+//! run reuse(false, true, 0, 0) => done counts {1, 1, 0, 1}
+//! run reuse(false, true, 97, 4294967295) => done counts {0, 98, 0, 98}
+//! run reuse(false, true, 18446744073709551614, 21) => done counts {22, 18446744073709551615, 0, 18446744073709551615}
+//! run reuse(false, true, 18446744073709551615, 0) => done counts {1, 0, 0, 0}
+//! run reuse(false, false, 0, 0) => done counts {1, 1, 1, 2}
+//! run reuse(false, false, 97, 4294967295) => done counts {0, 98, 1, 99}
+//! run reuse(false, false, 18446744073709551614, 21) => done counts {22, 18446744073709551615, 1, 0}
+//! run reuse(false, false, 18446744073709551615, 0) => done counts {1, 0, 1, 1}
+
 //! run return_job(false, 1000000014) => done waiting {1000000015}
 //! run return_job(false, 1000000015) => done waiting {1000000015}
 //! run return_job(false, 1000000016) => done changed {1, 2, 1}
@@ -83,6 +150,7 @@ pub control invalid(kind: u8) ■ safe {jobs: usize, count: u32, end: i64} │ b
 │ Δ jobs.read(s.directory, key): found {j} │ missing → ■ broken
 │ Δ j.lease: held {who, time} │ free → ■ broken
 │ ? who ≠ 7 → ■ broken
+│ ? s.directory.timeouts ≠ 0 → ■ broken
 │ ■ safe {len(t.ready), j.timeouts, time}
 ╵
 
