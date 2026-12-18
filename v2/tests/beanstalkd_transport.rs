@@ -107,3 +107,12 @@ fn pipelined_puts_and_peeks_send_every_byte_before_the_next_reply() {
         17,
     );
 }
+
+#[test]
+fn the_listener_reports_the_bound_port_and_consumes_only_a_live_socket() {
+    check_transport(
+        "tests/beanstalkd/listener.rails",
+        include_str!("beanstalkd/listener.rails"),
+        3,
+    );
+}

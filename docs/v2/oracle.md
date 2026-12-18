@@ -14319,6 +14319,30 @@ root cancellation. Eight changes each failed a case, including
 dropping one byte of a long read and interchanging the body and
 trailer.
 
+### 16.282 Binding and releasing a loopback listener, 17 December 2026
+
+From `v2`, run `cargo test --test beanstalkd_transport the_listener`
+and `cargo test --test beanstalkd_socket the_listener`. Both
+interpreters agree on three scripts. At both widths and both
+optimization levels and with the C host instrumented as in section
+16.277, the linked fixture reports `loopback bind, collision, reuse
+and eight injected errors`.
+
+Checking the listening flag with `SO_ACCEPTCONN` returned −1 with
+error 42 on the development system. The fixture now connects and
+accepts a peer. An immediate nonblocking accept could fail before
+the listener was ready. The fixture polls first. Rebinding after
+closing a connected peer also failed. The host now requests
+`SO_REUSEADDR` as in upstream `net.c`. Twenty consecutive runs at
+`-O0` with the 64-bit interface rejected a second live bind and
+allowed the bind after release.
+
+Failures at socket creation, descriptor setup, the reuse option,
+bind, listen, reading the port, allocation and close exercise the
+release paths. Fourteen C changes and two Rails changes each failed
+a case. The four connection tests from section 16.277 at the two
+widths and levels ran again with the shared flag setup.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

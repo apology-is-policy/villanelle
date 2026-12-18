@@ -1607,6 +1607,13 @@ links the test client of section 16.276 to the C host and exchanges
 bytes over a local socket pair (oracle section 16.281). There is no
 listener in this test. The clock, tube and command limits still apply.
 
+`the_listener_binds_only_loopback_and_releases_a_failed_setup` checks
+TCP connections on 127.0.0.1. The first flag query, immediate accept
+and subsequent rebind each failed during development (oracle section
+16.282). The test now waits for an incoming peer and checks a real
+accept. The listener uses the upstream reuse option. The scripted
+test also checks the port received by the caller.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

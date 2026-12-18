@@ -1,0 +1,16 @@
+import "../../applications/beanstalkd/listener.rails" as listener
+
+pub control bind(port: u16)
+    ■ closed {bound: u16} │ failed │ close_failed
+    uses net.listen
+│ Δ listener.listen(port)
+│ ├ listening {socket, bound}
+│ └ failed → ■ failed
+│ Δ listener.close(▾socket)
+│ ├ closed → ■ closed {bound}
+│ └ failed → ■ close_failed
+╵
+
+//! run bind(0) with [queue_listen -> listening {queue_listener#1, 35291}; queue_unlisten -> closed] => done closed {35291} trace [queue_listen(0) -> listening {queue_listener#1, 35291}; queue_unlisten(queue_listener#1) -> closed]
+//! run bind(11300) with [queue_listen -> failed] => done failed {} trace [queue_listen(11300) -> failed]
+//! run bind(65535) with [queue_listen -> listening {queue_listener#2, 65535}; queue_unlisten -> failed] => done close_failed {} trace [queue_listen(65535) -> listening {queue_listener#2, 65535}; queue_unlisten(queue_listener#2) -> failed]

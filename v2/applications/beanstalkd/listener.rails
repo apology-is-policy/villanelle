@@ -1,0 +1,16 @@
+extern resource queue_listener on fault release
+extern control queue_listen(port: u16)
+    ■ listening {socket: queue_listener, bound: u16} │ failed
+    uses net.listen
+extern control queue_unlisten(socket: queue_listener) ■ closed │ failed
+
+┄ Port zero asks the system for a free port on the loopback address.
+pub control listen(port: u16)
+    ■ listening {socket: queue_listener, bound: u16} │ failed
+    uses net.listen
+│ forward queue_listen(port)
+╵
+
+pub control close(socket: queue_listener) ■ closed │ failed
+│ forward queue_unlisten(▾socket)
+╵

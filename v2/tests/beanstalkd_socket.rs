@@ -99,3 +99,13 @@ fn the_compiled_client_exchanges_binary_jobs_and_errors_with_a_real_peer() {
         "eleven socket exchanges\n",
     );
 }
+
+#[test]
+fn the_listener_binds_only_loopback_and_releases_a_failed_setup() {
+    fixture(
+        "listener",
+        &[],
+        Some("applications/beanstalkd/listener.rails"),
+        "loopback bind, collision, reuse and eight injected errors\n",
+    );
+}

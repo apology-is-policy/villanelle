@@ -411,3 +411,12 @@ runs both widths of `usize` at two optimization levels. The peer
 uses a local stream socket, writes its requests, shuts down its
 write side and checks the replies through EOF. A 240-byte oversized
 job and a 400-byte command each span multiple reads.
+
+## Listening on loopback
+
+`listener.listen` takes a port and returns a listener and its actual
+port. Zero asks the system to choose a port on 127.0.0.1. The socket
+is nonblocking and close-on-exec. It requests `SO_REUSEADDR` as in
+[upstream](https://github.com/beanstalkd/beanstalkd/blob/25085c5f/net.c#L67).
+Another live listener cannot bind the same address. Pass the
+listener by value to `listener.close` to release it.

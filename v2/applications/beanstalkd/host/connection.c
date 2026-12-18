@@ -1,7 +1,7 @@
 #include "connection.h"
+#include "descriptor.h"
 #include "module.h"
 
-#include <fcntl.h>
 #include <poll.h>
 #include <stdlib.h>
 #include <sys/socket.h>
@@ -21,11 +21,7 @@ static int prepare(int fd) {
     if (getpeername(fd, (struct sockaddr *)&peer, &len) < 0)
         return -1;
 
-    int descriptor = fcntl(fd, F_GETFD);
-    if (descriptor < 0 || fcntl(fd, F_SETFD, descriptor | FD_CLOEXEC) < 0)
-        return -1;
-    int flags = fcntl(fd, F_GETFL);
-    if (flags < 0 || fcntl(fd, F_SETFL, flags | O_NONBLOCK) < 0)
+    if (queue_prepare_fd(fd) < 0)
         return -1;
 #ifdef SO_NOSIGPIPE
     int on = 1;
