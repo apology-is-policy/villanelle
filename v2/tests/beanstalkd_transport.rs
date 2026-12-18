@@ -287,3 +287,12 @@ fn the_drain_flag_is_sampled_again_on_each_read() {
         3,
     );
 }
+
+#[test]
+fn drain_mode_returns_the_upload_slot_after_the_trailer_and_before_the_reply() {
+    check_transport(
+        "tests/beanstalkd/draining.rails",
+        include_str!("beanstalkd/draining.rails"),
+        16,
+    );
+}

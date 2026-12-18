@@ -15593,6 +15593,28 @@ the flag and reading it before a failed process sample. The five
 native service runs still closed nine connections once at both
 widths at O0, O2 and sanitized O1.
 
+### 16.352 Refuse publication after the complete body, 18 December 2026
+
+[The client](../../v2/applications/beanstalkd/client.rails)
+reads the drain flag after checking the trailer. The same control
+runs after a buffered put and after another read. When draining,
+it discards the ticket and consumes just that frame. The slot is
+free before a write can fail. The next ID is already spent. No
+publication changes the queue length or cumulative job count.
+
+In `beanstalkd_transport`,
+`drain_mode_returns_the_upload_slot_after_the_trailer_and_before_the_reply`
+gave 16 comparisons at both widths. These include two refusals
+using one slot, keeping an earlier job, reading up to the last LF
+separately, malformed and oversized bodies and four unsuccessful
+writes. Eleven changes failed cases. They include skipping the
+discard and consuming one byte too few or too many.
+
+The other ten client and service fixtures gave 267 comparisons,
+including all the earlier outcomes with their cancellation
+schedules. They now expect one more synchronous read for each
+body that reaches publication.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

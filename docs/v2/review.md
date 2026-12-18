@@ -2016,6 +2016,14 @@ Section 16.351 reads the drain flag when serving a report. A
 normal process starts with this flag clear. The server does not
 install the new handler until it can also refuse complete puts.
 
+Section 16.352 checks the refusal and the return of a slot.
+The first edit of the earlier traces added the process read only
+before an insertion reply. Four scripts failed at `queue_close`.
+Three reach publication and then overflow the due time. One is
+cancelled after publication. Adding the missing read at those four
+calls left all 267 expected outcomes intact. A real SIGUSR1 still
+needs to be connected in the executable.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
