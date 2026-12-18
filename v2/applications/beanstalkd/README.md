@@ -553,3 +553,8 @@ size at 1,073,741,824 bytes as in [the original option parser](https://github.co
 Once listening, it announces the loopback address and actual port.
 It runs until cancellation or a service error and then closes
 the listener.
+
+The host shares the settings server's signal handlers. Once a stop
+has been recorded, completing a pending read, write, accept or
+timer returns `cancelled` without doing I/O. If a system call
+already transferred data, its result stands.

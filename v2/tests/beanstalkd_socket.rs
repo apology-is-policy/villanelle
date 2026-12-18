@@ -33,6 +33,7 @@ fn fixture(name: &str, sources: &[&str], link: Option<&str>, expected: &str) {
                 .args(["-std=gnu11", "-Wall", "-Wextra", "-Werror", opt, "-I"])
                 .arg(&dir)
                 .args(["-I", "applications/beanstalkd/host"])
+                .arg("applications/settings/host/loopback/signals.c")
                 .args(
                     sources
                         .iter()
@@ -187,5 +188,15 @@ fn the_service_collects_completed_clients_and_closes_all_peers_on_admission_fail
         &["read", "write", "wait", "listener", "clock", "alarm"],
         Some("tests/beanstalkd/service.rails"),
         "five service runs, nine connections closed once\n",
+    );
+}
+
+#[test]
+fn the_queue_cancels_ready_operations_without_transferring_their_payloads() {
+    fixture(
+        "shutdown",
+        &["connection", "wait", "listener", "alarm"],
+        Some("tests/beanstalkd/alarm.rails"),
+        "two shutdown signals, eight ready operations and six interruptions\n",
     );
 }

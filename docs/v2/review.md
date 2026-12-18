@@ -1698,6 +1698,12 @@ There is no standalone server or upstream comparison yet.
 tests the Rails entry against a scripted host (oracle section
 16.297). The executable and process shutdown are separate steps.
 
+The socket host can cancel an operation that is ready to complete
+(oracle 16.298). The first test build used a 64-bit write count
+at both widths and failed with incompatible pointer types at 32.
+Using the header's slice length type fixes the fixture. Shutdown
+during a blocking poll is still to test.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

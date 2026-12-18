@@ -1,3 +1,4 @@
+#include "../../settings/host/loopback/signals.h"
 #include "alarm.h"
 #include "module.h"
 
@@ -23,6 +24,8 @@ int32_t vn2_complete_queue_until(struct vn2_wait_queue_until *r) {
     struct queue_alarm *timer = r->host_state;
     int64_t now = timer ? timer->observed : -1;
     retire(r);
+    if (loopback_signals_cancelled())
+        return VN2_QUEUE_UNTIL_CANCELLED;
     if (now < 0)
         return VN2_QUEUE_UNTIL_FAILED;
     *r->out_0_elapsed_0 = now;

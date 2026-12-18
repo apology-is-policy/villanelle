@@ -14591,6 +14591,22 @@ The read budget exposes the limit at both widths. Thirteen changes
 failed cases, including emitting the requested port instead of the
 one assigned by the host.
 
+### 16.298 Cancellation at the socket, 18 December 2026
+
+From `v2`, run `cargo test --test beanstalkd_socket the_queue_cancels`.
+The queue host uses the settings listener's signal latch. With the
+handlers installed, a pending stop cancels a read, write, accept or
+timer at completion. Even a ready operation leaves its result
+storage untouched. A signal that interrupts a system call before
+any transfer also prevents a retry. A successful transfer stands.
+
+The test raises each of SIGINT and SIGTERM at the four ready
+operations and on interruption of each of the three system calls.
+After the handlers are restored the same byte or peer is available,
+the output appears exactly once and another timer can complete.
+Clang at both widths and both optimization levels ran the test.
+Eleven changes failed it, including forgetting to retire a timer.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

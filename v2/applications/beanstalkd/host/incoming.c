@@ -1,3 +1,4 @@
+#include "../../settings/host/loopback/signals.h"
 #include "connection.h"
 #include "listener.h"
 #include "module.h"
@@ -17,8 +18,12 @@ void vn2_withdraw_queue_accept(struct vn2_wait_queue_accept *r) {
 int32_t vn2_complete_queue_accept(struct vn2_wait_queue_accept *r) {
     const struct pollfd *interest = r->host_state;
     r->host_state = NULL;
+    if (loopback_signals_cancelled())
+        return VN2_QUEUE_ACCEPT_CANCELLED;
     int fd = accept(interest->fd, NULL, NULL);
     if (fd < 0) {
+        if (errno == EINTR && loopback_signals_cancelled())
+            return VN2_QUEUE_ACCEPT_CANCELLED;
         if (errno == EAGAIN || errno == EWOULDBLOCK || errno == ECONNABORTED || errno == EINTR)
             return VN2_QUEUE_ACCEPT_RETRY;
         return VN2_QUEUE_ACCEPT_FAILED;

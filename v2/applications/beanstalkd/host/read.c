@@ -1,3 +1,4 @@
+#include "../../settings/host/loopback/signals.h"
 #include "connection.h"
 #include "module.h"
 
@@ -18,6 +19,8 @@ void vn2_withdraw_queue_read(struct vn2_wait_queue_read *r) {
 int32_t vn2_complete_queue_read(struct vn2_wait_queue_read *r) {
     const struct pollfd *interest = r->host_state;
     r->host_state = NULL;
+    if (loopback_signals_cancelled())
+        return VN2_QUEUE_READ_CANCELLED;
     if (!interest)
         return VN2_QUEUE_READ_FAILED;
 
@@ -28,9 +31,15 @@ int32_t vn2_complete_queue_read(struct vn2_wait_queue_read *r) {
     if (!data)
         return VN2_QUEUE_READ_FAILED;
     ssize_t n;
-    do {
+    for (;;) {
         n = recv(interest->fd, data, room, 0);
-    } while (n < 0 && errno == EINTR);
+        if (n >= 0 || errno != EINTR)
+            break;
+        if (loopback_signals_cancelled()) {
+            free(data);
+            return VN2_QUEUE_READ_CANCELLED;
+        }
+    }
     if (n > 0) {
         *r->out_0_received_0 = (vn2_vec){data, n, room};
         return VN2_QUEUE_READ_RECEIVED;

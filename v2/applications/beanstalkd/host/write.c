@@ -1,3 +1,4 @@
+#include "../../settings/host/loopback/signals.h"
 #include "connection.h"
 #include "module.h"
 
@@ -35,6 +36,8 @@ static int gather(const struct vn2_wait_queue_write *r, struct iovec vec[3], siz
 int32_t vn2_complete_queue_write(struct vn2_wait_queue_write *r) {
     const struct pollfd *interest = r->host_state;
     r->host_state = NULL;
+    if (loopback_signals_cancelled())
+        return VN2_QUEUE_WRITE_CANCELLED;
     if (!interest)
         return VN2_QUEUE_WRITE_FAILED;
 
@@ -49,9 +52,14 @@ int32_t vn2_complete_queue_write(struct vn2_wait_queue_write *r) {
 #error "Queue writes require MSG_NOSIGNAL or SO_NOSIGPIPE"
 #endif
     ssize_t n;
-    do {
+    for (;;) {
         n = sendmsg(interest->fd, &msg, flags);
-    } while (n < 0 && errno == EINTR);
+        if (n >= 0 || errno != EINTR)
+            break;
+        if (loopback_signals_cancelled()) {
+            return VN2_QUEUE_WRITE_CANCELLED;
+        }
+    }
     if (n > 0) {
         *r->out_0_wrote_0 = n;
         return VN2_QUEUE_WRITE_WROTE;
