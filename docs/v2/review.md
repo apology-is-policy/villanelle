@@ -1967,6 +1967,11 @@ a separate brace line (G8). Formatting the constructor from a
 single line gave a readable and accepted continuation. The server
 document still needs the other fields.
 
+Section 16.343 gives 11 comparisons for the server document.
+The fixture takes the version from the V2 package. These cases
+exercise the writer with supplied values. A client cannot request
+the document yet.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

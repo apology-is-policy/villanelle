@@ -15424,6 +15424,25 @@ field substitutions failed, as did exchanging two groups,
 omitting the last group, changing the spelling of `use` and
 adding a CR before the last LF.
 
+### 16.343 All 51 fields of a server document, 18 December 2026
+
+[The report writer](../../v2/applications/beanstalkd/report.rails)
+combines the server snapshot and process sample. The version
+identifies this port and its V2 package version. The current server
+has one tube, no open log files and no drain mode. As in the
+in-memory reference run it reports 10,485,760 for the configured
+log size. The payload ends with LF. The extra CR LF belongs to
+the reply and is excluded from the length in `OK`.
+
+In `beanstalkd_jobs`,
+`the_server_document_keeps_all_fifty_one_fields_between_header_and_trailer`
+gave 11 comparisons, no failures. Five cases compare the header,
+every byte of the 51 fields and the final two bytes. Six reject a
+bad time field, ID length or text encoding. Twenty-five changes
+failed cases, including reporting the current population as the
+cumulative count, mixing up the CPU times and adding a CR to
+the platform line.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

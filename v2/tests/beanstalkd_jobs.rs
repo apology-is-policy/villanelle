@@ -378,3 +378,68 @@ fn the_server_snapshot_outlives_the_jobs_and_connections_it_describes() {
         34,
     );
 }
+
+#[test]
+fn the_server_document_keeps_all_fifty_one_fields_between_header_and_trailer() {
+    let mut cases = String::new();
+    let version = env!("CARGO_PKG_VERSION");
+    let id = [0u8, 1, 2, 15, 16, 222, 254, 255];
+    let name = b"node\"\\";
+    let os = b"os\nv";
+    let platform = "cpu🦊".as_bytes();
+    for (now, limit, um, sm) in [
+        (7i64, 0u32, 0u32, 1u32),
+        (1_000_000_006, 65_535, 10, 999_999),
+        (1_000_000_007, 4, 279, 31_060),
+        (-1_000_000_000, 1_073_741_824, 999_999, 19),
+        (i64::MAX, 1, 100_000, 0),
+    ] {
+        let age = ((i128::from(now) - 7) / 1_000_000_000) as u32;
+        let body = format!(
+            "---\ncurrent-jobs-urgent: 1\ncurrent-jobs-ready: 2\n\
+             current-jobs-reserved: 3\ncurrent-jobs-delayed: 4\ncurrent-jobs-buried: 5\n\
+             cmd-put: 1\ncmd-peek: 2\ncmd-peek-ready: 3\ncmd-peek-delayed: 4\n\
+             cmd-peek-buried: 5\ncmd-reserve: 6\ncmd-reserve-with-timeout: 7\n\
+             cmd-delete: 8\ncmd-release: 9\ncmd-use: 10\ncmd-watch: 11\ncmd-ignore: 12\n\
+             cmd-bury: 13\ncmd-kick: 14\ncmd-touch: 15\ncmd-stats: 16\ncmd-stats-job: 17\n\
+             cmd-stats-tube: 18\ncmd-list-tubes: 19\ncmd-list-tube-used: 20\n\
+             cmd-list-tubes-watched: 21\ncmd-pause-tube: 22\njob-timeouts: 4294967297\n\
+             total-jobs: 23\nmax-job-size: {limit}\ncurrent-tubes: 1\ncurrent-connections: 7\n\
+             current-producers: 6\ncurrent-workers: 5\ncurrent-waiting: 4\n\
+             total-connections: 4294967295\npid: 42\nversion: \"villanelle-v2 {version}\"\n\
+             rusage-utime: 12.{um:06}\nrusage-stime: 56.{sm:06}\nuptime: {age}\n\
+             binlog-oldest-index: 0\nbinlog-current-index: 0\nbinlog-records-migrated: 0\n\
+             binlog-records-written: 0\nbinlog-max-size: 10485760\ndraining: false\n\
+             id: 0001020f10defeff\nhostname: \"node\\\"\\\\\"\nos: \"os\\u000av\"\n\
+             platform: \"cpu\\U0001f98a\"\n"
+        );
+        assert_eq!(body.lines().count(), 52);
+        let header = format!("OK {}\r\n", body.len());
+        writeln!(
+            cases,
+            "//! run render({now}, {limit}, {um}, {sm}, {id:?}, {name:?}, {os:?}, {platform:?}) => done reply {{{:?}, {:?}, [13, 10]}}",
+            header.as_bytes(), body.as_bytes(),
+        ).unwrap();
+    }
+    for (um, sm, instance, node, system, cpu) in [
+        (
+            1_000_000,
+            0,
+            id.as_slice(),
+            name.as_slice(),
+            os.as_slice(),
+            platform,
+        ),
+        (0, 1_000_000, &id, name, os, platform),
+        (0, 0, &id[..7], name, os, platform),
+        (0, 0, &id, &[255], os, platform),
+        (0, 0, &id, name, &[128], platform),
+        (0, 0, &id, name, os, &[192]),
+    ] {
+        writeln!(
+            cases,
+            "//! run render(0, 4, {um}, {sm}, {instance:?}, {node:?}, {system:?}, {cpu:?}) => done invalid {{}}",
+        ).unwrap();
+    }
+    beanstalkd::check_cases("tests/beanstalkd/server_document.rails", &cases, 11);
+}

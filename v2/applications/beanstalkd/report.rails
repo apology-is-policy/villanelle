@@ -1,0 +1,39 @@
+import "identity.rails" as identity
+import "metrics.rails" as metrics
+import "output.rails" as output
+import "process.rails" as process
+import "reply.rails" as reply
+import "server_stats.rails" as server
+
+┄ The single-tube server runs in memory. Upstream reports the
+┄ default log size even when no log files are open.
+pub control write(r: &server.record, host: &process.sample, now: i64)
+    ■ made {send: output.pending} │ invalid
+│ Δ identity.instance(host.instance): encoded {id} │ invalid → ■ invalid
+│ Δ identity.quote(host.hostname): encoded {name} │ invalid → ■ invalid
+│ Δ identity.quote(host.os): encoded {os} │ invalid → ■ invalid
+│ Δ identity.quote(host.platform): encoded {platform} │ invalid → ■ invalid
+│ Δ metrics.cpu(host.user_seconds, host.user_micros): text {user} │ invalid → ■ invalid
+│ Δ metrics.cpu(host.system_seconds, host.system_micros): text {system} │ invalid → ■ invalid
+│ Δ metrics.uptime(host.started, now): elapsed {uptime}
+│ Δ server.command_lines(r.commands): written {commands}
+│ j := r.jobs
+│ p := r.people
+│ start := "---\ncurrent-jobs-urgent: {j.urgent}\ncurrent-jobs-ready: {j.ready}\n"
+│ queues := "current-jobs-reserved: {j.reserved}\ncurrent-jobs-delayed: {j.delayed}\n"
+│ buried := "current-jobs-buried: {j.buried}\n"
+│ counts := "job-timeouts: {r.timeouts}\ntotal-jobs: {j.total}\nmax-job-size: {r.limit}\n"
+│ live := "current-tubes: 1\ncurrent-connections: {p.current}\n"
+│ roles := "current-producers: {p.producers}\ncurrent-workers: {p.workers}\n"
+│ totals := "current-waiting: {r.waiting}\ntotal-connections: {p.total}\n"
+│ program := "pid: {host.pid}\nversion: \"villanelle-v2 0.1.0\"\n"
+│ time := "rusage-utime: {user}\nrusage-stime: {system}\nuptime: {uptime}\n"
+│ files := "binlog-oldest-index: 0\nbinlog-current-index: 0\n"
+│ records := "binlog-records-migrated: 0\nbinlog-records-written: 0\n"
+│ options := "binlog-max-size: 10485760\ndraining: false\n"
+│ node := "id: {id}\nhostname: {name}\nos: {os}\nplatform: {platform}\n"
+│ jobs := "{start}{queues}{buried}{commands}{counts}"
+│ text := "{jobs}{live}{roles}{totals}{program}{time}{files}{records}{options}{node}"
+│ data: &[u8] := bytes(text)
+│ forward output.with_body(reply.payload.ok, clone(data))
+╵
