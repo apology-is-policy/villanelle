@@ -14,6 +14,24 @@ pub control create() ■ made {common: cell<queue>}
 │ ■ made {cell(queue {pool, tube, "default"})}
 ╵
 
+┄ Each new connection starts out using and watching the default
+┄ tube. A departing client must first end any outstanding wait.
+pub control join(common: &cell<queue>) ■ joined │ full
+│ q: &~queue := ~open(common)
+│ ? q.tube.users = u32.max ∨ q.tube.watchers = u32.max → ■ full
+│ q.tube.users ← q.tube.users + 1
+│ q.tube.watchers ← q.tube.watchers + 1
+│ ■ joined
+╵
+
+pub control depart(common: &cell<queue>) ■ left │ inconsistent
+│ q: &~queue := ~open(common)
+│ ? q.tube.users = 0 ∨ q.tube.watchers ≤ q.tube.waiting → ■ inconsistent
+│ q.tube.users ← q.tube.users - 1
+│ q.tube.watchers ← q.tube.watchers - 1
+│ ■ left
+╵
+
 pub control tube_name(common: &cell<queue>) ■ named {name: string}
 │ q: &~queue := ~open(common)
 │ ■ named {clone(q.name)}

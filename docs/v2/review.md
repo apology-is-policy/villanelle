@@ -1838,6 +1838,11 @@ oracle 16.318). The test `the_jobs_in_one_tube_partition_into_queues_and_reserva
 covers two tubes in one pool. This is a read of the pool. The
 connection still lacks the command.
 
+The socket can now be admitted to the default tube (18 December,
+oracle 16.319). `a_connection_counts_once_and_releases_the_socket_on_every_exit`
+exercises this separately from the service. There are no waiting
+clients in the live server yet.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

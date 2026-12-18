@@ -14988,6 +14988,23 @@ and ten damaged states. Sixteen changes failed cases. Using the
 number of allocated slots as the upper bound on the live total
 would accept an extra job in the unfinished slot.
 
+### 16.319 Joining and leaving the default tube, 18 December 2026
+
+Count one use and one watch on admission, as in
+[make_conn](https://github.com/beanstalkd/beanstalkd/blob/25085c5f/conn.c#L37-L55).
+Test both limits first. If either count is full, close the incoming
+socket. Otherwise the returned peer owns it. On departure remove one
+use and one watch together. The departing peer must have ended its
+wait, so at least one watcher must be outside the waiting group.
+Try the close exactly once even if the counts are inconsistent.
+
+The [24 traces](../../v2/tests/beanstalkd/clients.rails) exercise
+a successful and a failed close at each limit, ordinary counts,
+other waiting clients and damaged state on departure. Both
+interpreters agreed at both widths. Fifteen changes failed cases,
+including dropping either update, reporting a clean close after
+failure and removing the last watch of a waiting client.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

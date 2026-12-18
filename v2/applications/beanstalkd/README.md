@@ -741,3 +741,8 @@ Call [tube_stats.count](tube_stats.rails) after completing a queue
 operation. It reads the live total and queue sizes without walking
 job bodies. A job temporarily detached during a transfer would look
 like a reservation at that point.
+
+`client.join` consumes an accepted socket. On success it gives you
+a peer with one use and one watch. Hand the peer to `client.close`
+after ending any wait. On failed admission the socket has already
+been closed or the close has failed. Do not retry the close.

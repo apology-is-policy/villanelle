@@ -224,3 +224,12 @@ fn a_report_uses_one_sample_and_an_owned_snapshot_before_the_next_write() {
         15,
     );
 }
+
+#[test]
+fn a_connection_counts_once_and_releases_the_socket_on_every_exit() {
+    check_transport(
+        "tests/beanstalkd/clients.rails",
+        include_str!("beanstalkd/clients.rails"),
+        24,
+    );
+}

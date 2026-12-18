@@ -10,6 +10,23 @@ import "reply.rails" as reply
 import "session.rails" as session
 import "transport.rails" as transport
 
+pub struct peer {link: queue_connection}
+
+pub control join(common: &cell<session.queue>, link: queue_connection)
+    ■ joined {who: peer} │ full │ failed
+│ Δ session.join(common): joined → ■ joined {peer {▾link}} │ full
+│ Δ transport.close(▾link): closed → ■ full │ failed → ■ failed
+╵
+
+pub control close(common: &cell<session.queue>, who: peer) ■ closed │ failed
+│ peer {link} := ▾who
+│ Δ session.depart(common)
+│ ├ left → forward transport.close(▾link)
+│ └ inconsistent
+│ Δ transport.close(▾link): closed │ failed
+│ ■ failed
+╵
+
 pub copy variant finish
 ├ quit
 ├ disconnected
