@@ -1523,6 +1523,14 @@ tests a single tube with a fixed clock (oracle section 16.266).
 checks the timer for one waiting client (oracle section 16.267).
 The caller still supplies the earliest deadline and readiness.
 
+The [deadline study](../../experiments/collections_review/reservations/README.md)
+compares the upstream cache, a cache that survives a touch of
+another job and an indexed heap. Two runs of 54 cases gave the
+same winners. Repeated touches of the earliest job favored the
+heap. The selective cache took less time on random touches at
+depths 8, 64 and 1,024. The study measures a fixed set of held
+jobs, without sockets or storage (oracle section 16.268).
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

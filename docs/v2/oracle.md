@@ -14084,6 +14084,22 @@ at 1,000,000,010 times out. A first tick at 2,000,000,010 gives the
 warning. A tick a nanosecond before either limit still waits when
 that limit is the first.
 
+### 16.268 Finding the earliest reservation, 17 December 2026
+
+The [deadline study](../../experiments/collections_review/reservations/README.md)
+compares three ways to find the next deadline after a touch. Run
+`python3 -B experiments/collections_review/reservations/probe.py "$VN2"`.
+The two interpreters agreed on 125 cases. A change to the result
+of comparing equal deadlines survived the heap tests because they
+only ask whether the left entry comes first. The five direct cases
+now check all three results. Each of twelve changes failed a case.
+
+The checksum covers the earliest slot and deadline after each poll
+and the entire list in reservation order on disconnect. The heap
+breaks deadline ties by reservation order. In the 54 timed cases
+both compiled implementations gave the expected checksums. The
+experiments hold a fixed set of jobs in one connection.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

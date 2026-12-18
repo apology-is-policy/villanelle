@@ -1,0 +1,166 @@
+import "../../../v2/library/heap.rails" as heap
+
+┄ Hold a fixed set of jobs. The next links encode reservation order.
+┄ The caller chooses a stride coprime to the number of jobs.
+copy struct row {due: u64, next: usize}
+
+control init(live: usize, stride: usize) ⊢ live > 0 ■ made {rows: [row]}
+│ ~rows: [row] := []
+│ ↻ fill(k: usize := 0)
+│ ║ ⊢ k ≤ live
+│ ║ ? k = live → ■ made {rows}
+│ ║ rows.push(row {1 + u64(k mod 7), (k +% stride) mod live})
+│ ║ ↑ fill(k + 1)
+╵
+
+control observe(sum: u64, slot: usize, due: u64) ■ mixed {value: u64}
+│ ■ mixed {(sum *% 257 +% u64(slot)) *% 257 +% due}
+╵
+
+control disconnect(rows: &[row], sum: u64) ■ done {value: u64} │ broken
+│ ↻ drain(k: usize := 0, at: usize := 0, total: u64 := sum)
+│ ║ ⊢ k ≤ len(rows)
+│ ║ ? k = len(rows) →
+│ ║ ┆ ? at ≠ 0 → ■ broken
+│ ║ ┆ ■ done {total}
+│ ║ ? at ≥ len(rows) → ■ broken
+│ ║ ? k > 0 ∧ at = 0 → ■ broken
+│ ║ Δ observe(total, at, rows[at].due): mixed {value}
+│ ║ ↑ drain(k + 1, rows[at].next, value)
+╵
+
+control change(mode: usize, i: usize, word: u32, first: usize, live: usize)
+    ⊢ live > 0
+    ■ touch {slot: usize, due: u64} │ idle
+│ ? mode = 0 ∧ i mod 16 ≠ 0 → ■ idle
+│ slot := ? mode = 2 → first │ usize(word) mod live
+│ ■ touch {slot, u64(i ÷ 3) +% 2 +% u64(slot mod 7)}
+╵
+
+control earliest(rows: &[row]) ■ found {slot: usize} │ broken
+│ ↻ visit(k: usize := 0, at: usize := 0, best: usize := 0)
+│ ║ ⊢ k ≤ len(rows)
+│ ║ ? k = len(rows) → ■ found {best}
+│ ║ ? at ≥ len(rows) ∨ best ≥ len(rows) → ■ broken
+│ ║ pick := ? rows[at].due < rows[best].due → at │ best
+│ ║ ↑ visit(k + 1, rows[at].next, pick)
+╵
+
+control scan(rows: &~[row], words: &[u32], mode: usize, keep: bool)
+    ⊢ len(rows) > 0
+    ■ done {value: u64} │ broken
+│ ↻ step(i: usize := 0, first: usize := 0, total: u64 := 0)
+│ ║ ⊢ i ≤ len(words) ∧ len(rows) > 0
+│ ║ ? i = len(words) → forward disconnect(rows, total)
+│ ║ ~pick := first
+│ ║ Δ change(mode, i, words[i], first, len(rows))
+│ ║ ├ touch {slot, due} →
+│ ║ │ ┆ ? slot ≥ len(rows) → ■ broken
+│ ║ │ ┆ rows[slot].due ← due
+│ ║ │ ┆ ? ¬keep ∨ slot = first →
+│ ║ │ ┆ ┆ Δ earliest(rows): found {key} │ broken → ■ broken
+│ ║ │ ┆ ┆ pick ← key
+│ ║ └ idle
+│ ║ ? pick ≥ len(rows) → ■ broken
+│ ║ Δ observe(total, pick, rows[pick].due): mixed {value}
+│ ║ ↑ step(i + 1, pick, value)
+╵
+
+pub control rescan(words: &[u32], live: usize, stride: usize, mode: usize)
+    ⊢ live > 0
+    ■ done {value: u64} │ broken
+│ Δ init(live, stride): made {~rows}
+│ ? len(rows) = 0 → ■ broken
+│ forward scan(~rows, words, mode, false)
+╵
+
+pub control cached(words: &[u32], live: usize, stride: usize, mode: usize)
+    ⊢ live > 0
+    ■ done {value: u64} │ broken
+│ Δ init(live, stride): made {~rows}
+│ ? len(rows) = 0 → ■ broken
+│ forward scan(~rows, words, mode, true)
+╵
+
+copy struct entry {due: u64, order: usize, slot: usize}
+struct rule {}
+
+control rank(left: &entry, right: &entry) ■ before │ equal │ after
+│ ? left.due < right.due → ■ before
+│ ? left.due > right.due → ■ after
+│ ? left.order < right.order → ■ before
+│ ? left.order > right.order → ■ after
+│ ■ equal
+╵
+
+implement heap.placed for rule
+│ type item := entry
+│ control compare(r: &self, left: &entry, right: &entry) ■ before │ equal │ after
+│ │ forward rank(left, right)
+│ ╵
+│ control slot(r: &self, value: &entry) ■ at {index: usize}
+│ │ ■ at {value.slot}
+│ ╵
+╵
+
+control adjust(
+    rows: &~[row], q: &~[entry], positions: &~[usize], slot: usize, due: u64
+) ■ moved │ broken
+│ ? slot ≥ len(rows) → ■ broken
+│ Δ heap.remove(~q, ~positions, rule {}, slot): removed {old_entry} │ absent → ■ broken
+│ rows[slot].due ← due
+│ Δ heap.insert(~q, ~positions, rule {}, entry {due, old_entry.order, slot}): inserted
+│ ■ moved
+╵
+
+control run_index(
+    rows: &~[row], q: &~[entry], positions: &~[usize], words: &[u32], mode: usize
+) ■ done {value: u64} │ broken
+│ ↻ step(i: usize := 0, total: u64 := 0)
+│ ║ ⊢ i ≤ len(words)
+│ ║ ? i = len(words) → forward disconnect(rows, total)
+│ ║ ? len(q) = 0 ∨ len(rows) = 0 → ■ broken
+│ ║ Δ change(mode, i, words[i], q[0].slot, len(rows))
+│ ║ ├ touch {slot, due} →
+│ ║ │ ┆ Δ adjust(~rows, ~q, ~positions, slot, due): moved │ broken → ■ broken
+│ ║ └ idle
+│ ║ ? len(q) = 0 → ■ broken
+│ ║ Δ observe(total, q[0].slot, q[0].due): mixed {value}
+│ ║ ↑ step(i + 1, value)
+╵
+
+control position_table(live: usize) ■ made {table: [usize]}
+│ ~positions: [usize] := []
+│ ↻ fill(k: usize := 0)
+│ ║ ⊢ k ≤ live
+│ ║ ? k = live → ■ made {positions}
+│ ║ positions.push(usize.max)
+│ ║ ↑ fill(k + 1)
+╵
+
+pub control indexed(words: &[u32], live: usize, stride: usize, mode: usize)
+    ⊢ live > 0
+    ■ done {value: u64} │ broken
+│ Δ init(live, stride): made {~rows}
+│ Δ position_table(live): made {~positions}
+│ ~q: [entry] := []
+│ ↻ build(i: usize := 0, at: usize := 0)
+│ ║ ⊢ i ≤ live
+│ ║ ? i = live → forward run_index(~rows, ~q, ~positions, words, mode)
+│ ║ ? at ≥ len(rows) → ■ broken
+│ ║ Δ heap.insert(~q, ~positions, rule {}, entry {rows[at].due, i, at}): inserted
+│ ║ ↑ build(i + 1, rows[at].next)
+╵
+
+//! run rescan([1, 0, 9, 7], 8, 3, 1) => done done {15531600549886626384}
+//! run cached([1, 0, 9, 7], 8, 3, 1) => done done {15531600549886626384}
+//! run indexed([1, 0, 9, 7], 8, 3, 1) => done done {15531600549886626384}
+//! run rescan([2, 4, 0, 7, 5, 3], 4, 3, 2) => done done {3191596614052608291}
+//! run cached([2, 4, 0, 7, 5, 3], 4, 3, 2) => done done {3191596614052608291}
+//! run indexed([2, 4, 0, 7, 5, 3], 4, 3, 2) => done done {3191596614052608291}
+//! run rescan([5, 2, 1, 7], 3, 1, 0) => done done {11281329155933024526}
+//! run cached([5, 2, 1, 7], 3, 1, 0) => done done {11281329155933024526}
+//! run indexed([5, 2, 1, 7], 3, 1, 0) => done done {11281329155933024526}
+//! run rescan([], 4, 2, 0) => done broken {}
+//! run cached([], 4, 2, 0) => done broken {}
+//! run indexed([], 4, 2, 0) => done broken {}

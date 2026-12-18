@@ -9,6 +9,7 @@ DRIVERS = [
     "collections_review/buried_queue/driver.c",
     "collections_review/job_directory/driver.c",
     "collections_review/job_queue/driver.c",
+    "collections_review/reservations/driver.c",
     "coroutines/v2/driver_cancellation.c",
     "coroutines/v2/driver_fault.c",
     "coroutines/v2/driver_host_fault.c",
