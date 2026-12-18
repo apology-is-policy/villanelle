@@ -547,3 +547,60 @@ fn a_short_write_leaves_exactly_the_unsent_parts_of_the_reply() {
     writeln!(cases, "//! run short_header() => done caught {{}}").unwrap();
     check_cases("tests/beanstalkd/output.rails", &cases, 197);
 }
+
+#[test]
+fn tube_lists_keep_the_given_order_and_only_count_document_bytes() {
+    let mut cases = String::new();
+    let long = "x".repeat(200);
+    for names in [
+        vec![],
+        vec!["default"],
+        vec!["z", "a", "Z"],
+        vec!["a", "z", "Z"],
+        vec!["a", "a"],
+        vec!["$()+-./;_", "123"],
+        vec![&long, "default", &long],
+    ] {
+        let mut body = String::from("---\n");
+        for name in &names {
+            writeln!(body, "- {name}").unwrap();
+        }
+        let header = format!("OK {}\r\n", body.len());
+        writeln!(
+            cases,
+            "//! run show({names:?}) => done sent {{{:?}, {:?}, [13, 10]}}",
+            header.as_bytes(),
+            body.as_bytes()
+        )
+        .unwrap();
+    }
+    for bad in [
+        "",
+        "-bad",
+        "x ",
+        "a b",
+        "a:b",
+        "a\nb",
+        "é",
+        &"x".repeat(201),
+    ] {
+        let prefix = b"---\n- red\n";
+        writeln!(
+            cases,
+            "//! run show([\"red\", {bad:?}, \"blue\"]) => done invalid {{{prefix:?}}}"
+        )
+        .unwrap();
+    }
+    for (left, size, result) in [
+        (0, 0, "too_large"),
+        (2, 0, "too_large"),
+        (3, 0, "fits"),
+        (3, 1, "too_large"),
+        (4, 1, "fits"),
+        (202, 200, "too_large"),
+        (203, 200, "fits"),
+    ] {
+        writeln!(cases, "//! run space({left}, {size}) => done {result} {{}}").unwrap();
+    }
+    check_cases("tests/beanstalkd/listing.rails", &cases, 22);
+}

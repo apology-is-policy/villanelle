@@ -1,0 +1,35 @@
+import "output.rails" as output
+import "reply.rails" as reply
+import "wire.rails" as wire
+
+┄ Both list commands follow the caller's order. Only the lines
+┄ of the document count toward the size in OK.
+pub control begin() ■ writing {body: [u8]}
+│ ■ writing {[45, 45, 45, 10]}
+╵
+
+pub control room(used: usize, size: usize) ■ fits │ too_large
+│ left := usize.max - used
+│ ? left < 3 ∨ size > left - 3 → ■ too_large
+│ ■ fits
+╵
+
+pub control add(body: &~[u8], name: &string) ■ added │ bad_name │ too_large
+│ raw: &[u8] := bytes(name)
+│ Δ wire.tube_name(raw, 0): name {tube, end} │ bad_format → ■ bad_name
+│ ? end ≠ len(raw) → ■ bad_name
+│ Δ room(len(body), len(raw)): fits │ too_large → ■ too_large
+│ body.push(45)
+│ body.push(32)
+│ ↻ write(i: usize := 0)
+│ ║ ⊢ i ≤ len(raw)
+│ ║ ? i = len(raw) →
+│ ║ ┆ body.push(10)
+│ ║ ┆ ■ added
+│ ║ body.push(raw[i])
+│ ║ ↑ write(i + 1)
+╵
+
+pub control finish(body: [u8]) ■ made {send: output.pending}
+│ forward output.with_body(reply.payload.ok, body)
+╵

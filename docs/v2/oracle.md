@@ -14805,6 +14805,21 @@ name before the index. The latter took 136 µs in Rust. At 128 short names
 the scan took 187 µs against 254 µs with the extra index. These are isolated
 measurements. The server still serves one tube.
 
+### 16.308 The body of a tube list, 18 December 2026
+
+[listing.rails](../../v2/applications/beanstalkd/listing.rails)
+writes the four opening bytes and one line per supplied tube, preserving
+the caller's order. Each addition validates the entire name and checks
+the remaining space before writing the dash. Only the body counts toward
+the length after `OK`. The output window supplies the last CR LF.
+
+`tube_lists_keep_the_given_order_and_only_count_document_bytes` in
+`beanstalkd_wire` compares the header, document and trailer separately.
+It covers an empty list, reordered and repeated names, punctuation, 200
+bytes, invalid names after a valid prefix and the exact space for a line.
+The two interpreters agreed on 22 cases. Twelve deliberate changes each
+failed a case, including a space check off by one in either direction.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

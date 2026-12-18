@@ -1,0 +1,24 @@
+import "../../applications/beanstalkd/listing.rails" as listing
+import "../../applications/beanstalkd/output.rails" as output
+
+pub control show(names: &[string])
+    ■ sent {header: [u8], data: [u8], trailer: [u8]}
+    ■ invalid {prefix: [u8]} │ failed
+│ Δ listing.begin(): writing {~body}
+│ ↻ add(i: usize := 0)
+│ ║ ⊢ i ≤ len(names)
+│ ║ ? i = len(names) →
+│ ║ ┆ Δ listing.finish(body): made {send}
+│ ║ ┆ Δ output.offer(send)
+│ ║ ┆ ├ buffers {head, data, tail} → ■ sent {clone(head), clone(data), clone(tail)}
+│ ║ ┆ ├ finished                   → ■ failed
+│ ║ ┆ └ inconsistent               → ■ failed
+│ ║ Δ listing.add(~body, names[i])
+│ ║ ├ added     → ↑ add(i + 1)
+│ ║ ├ bad_name  → ■ invalid {body}
+│ ║ └ too_large → ■ failed
+╵
+
+pub control space(left: usize, size: usize) ■ fits │ too_large
+│ forward listing.room(usize.max - left, size)
+╵

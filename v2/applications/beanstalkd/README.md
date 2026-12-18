@@ -661,3 +661,7 @@ other body arrived first.
 The [name study](../../../experiments/collections_review/tube_names/README.md)
 compares three ways to find a tube while retaining the observable order
 of the list. The executable still has one tube.
+
+The [list writer](listing.rails) takes a name at a time in the
+caller's order. It counts the opening `---` line and the LF after every
+line. The CR LF after the document is outside the announced count.
