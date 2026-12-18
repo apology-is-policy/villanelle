@@ -1777,6 +1777,11 @@ executable failed the new three-client exchange. The port still
 lacks reservations across connections, multiple named tubes in
 the service, persistence and a full comparison with upstream.
 
+The [tube name comparison](../../experiments/collections_review/tube_names/README.md)
+of 18 December (oracle 16.307) covers name lookup and index construction.
+It leaves the choice of a directory to the author. Updates during client
+traffic, tube lifetime and multi-tube command handling remain open.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

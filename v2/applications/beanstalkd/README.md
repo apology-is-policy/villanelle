@@ -655,3 +655,9 @@ connection can wait for more bytes after the cell closes.
 second time. `session.discard` releases an unfinished slot.
 A job with an earlier ID wins a tie on priority even if the
 other body arrived first.
+
+## Looking up a tube
+
+The [name study](../../../experiments/collections_review/tube_names/README.md)
+compares three ways to find a tube while retaining the observable order
+of the list. The executable still has one tube.

@@ -1,0 +1,102 @@
+┄ Active tubes are listed by slot, in a different order from their
+┄ names. A lookup returns a slot, so the directory need not move.
+control scan(names: &[string], active: &[usize], key: &string)
+    ■ found {slot: usize} │ missing │ invalid
+│ ↻ next(i: usize := 0)
+│ ║ ⊢ i ≤ len(active)
+│ ║ ? i = len(active) → ■ missing
+│ ║ slot := active[i]
+│ ║ ? slot ≥ len(names) → ■ invalid
+│ ║ ? names[slot] = key → ■ found {slot}
+│ ║ ↑ next(i + 1)
+╵
+
+pub control linear(names: &[string], active: &[usize], queries: &[string])
+    ■ sum {digest: u64} │ invalid
+│ ↻ next(i: usize := 0, acc: u64 := 0)
+│ ║ ⊢ i ≤ len(queries)
+│ ║ ? i = len(queries) → ■ sum {acc}
+│ ║ h := acc *% 257
+│ ║ Δ scan(names, active, queries[i])
+│ ║ ├ found {slot} → ↑ next(i + 1, h +% u64(slot) +% 1)
+│ ║ ├ missing      → ↑ next(i + 1, h)
+│ ║ └ invalid      → ■ invalid
+╵
+
+pub control build(names: &[string], active: &[usize])
+    ■ made {index: string ⇀ usize} │ duplicate │ invalid
+│ ~index: string ⇀ usize := ∅
+│ ↻ next(i: usize := 0)
+│ ║ ⊢ i ≤ len(active)
+│ ║ ? i = len(active) → ■ made {index}
+│ ║ slot := active[i]
+│ ║ ? slot ≥ len(names) → ■ invalid
+│ ║ Δ index.insert(clone(names[slot]), slot): inserted │ replaced → ■ duplicate
+│ ║ ↑ next(i + 1)
+╵
+
+pub control lookup(index: &string ⇀ usize, queries: &[string])
+    ■ sum {digest: u64}
+│ ↻ next(i: usize := 0, acc: u64 := 0)
+│ ║ ⊢ i ≤ len(queries)
+│ ║ ? i = len(queries) → ■ sum {acc}
+│ ║ h := acc *% 257
+│ ║ Δ index.get(queries[i])
+│ ║ ├ found {slot} → ↑ next(i + 1, h +% u64(slot) +% 1)
+│ ║ └ missing      → ↑ next(i + 1, h)
+╵
+
+┄ Probe the first item in listing order before the tree.
+pub control front(index: &string ⇀ usize, name: &string, slot: usize, queries: &[string])
+    ■ sum {digest: u64}
+│ ↻ next(i: usize := 0, acc: u64 := 0)
+│ ║ ⊢ i ≤ len(queries)
+│ ║ ? i = len(queries) → ■ sum {acc}
+│ ║ h := acc *% 257
+│ ║ ? queries[i] = name → ↑ next(i + 1, h +% u64(slot) +% 1)
+│ ║ Δ index.get(queries[i])
+│ ║ ├ found {other} → ↑ next(i + 1, h +% u64(other) +% 1)
+│ ║ └ missing       → ↑ next(i + 1, h)
+╵
+
+pub control dispose(index: string ⇀ usize) ■ closed {count: usize}
+│ ■ closed {len(index)}
+╵
+
+control probe(
+    index: &string ⇀ usize,
+    names: &[string],
+    active: &[usize],
+    queries: &[string]
+) ■ sum {digest: u64} │ invalid
+│ ? len(active) = 0 → ■ sum {0}
+│ first := active[0]
+│ ? first ≥ len(names) → ■ invalid
+│ Δ front(index, names[first], first, queries): sum {f}
+│ ■ sum {f}
+╵
+
+pub control both(names: [string], active: [usize], queries: [string])
+    ■ same {value: u64} │ duplicate │ invalid │ different
+│ Δ build(names, active)
+│ ├ made {index}
+│ ├ duplicate → ■ duplicate
+│ └ invalid   → ■ invalid
+│ Δ linear(names, active, queries): sum {a} │ invalid → ■ invalid
+│ Δ lookup(index, queries): sum {b}
+│ Δ probe(index, names, active, queries): sum {f} │ invalid → ■ invalid
+│ ? a ≠ f → ■ different
+│ Δ dispose(index): closed {n}
+│ ? a ≠ b ∨ n ≠ len(active) → ■ different
+│ ■ same {a}
+╵
+
+//! run both(["red", "gone", "green"], [2, 0], ["red", "gone", "green"]) => done same {66052}
+//! run both(["default"], [0], ["default", "x"]) => done same {257}
+//! run both([], [], ["no"]) => done same {0}
+//! run both(["a", "a"], [0, 1], []) => done duplicate {}
+//! run both(["a"], [0, 0], []) => done duplicate {}
+//! run both(["a"], [1], []) => done invalid {}
+//! run linear(["a"], [1], ["a"]) => done invalid {}
+//! run both(["a", "A", "ab"], [1, 0], ["ab", "A", "a"]) => done same {515}
+//! run both(["xyz"], [0], []) => done same {0}

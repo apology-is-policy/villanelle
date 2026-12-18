@@ -14785,6 +14785,26 @@ extended process fixture at both widths with Clang at `-O0`
 and `-O2`, and with address and undefined behavior checks on
 the C host. Ten more instrumented runs at 64 bits succeeded.
 
+### 16.307 Finding tubes by name, 18 December 2026
+
+The [name study](../../experiments/collections_review/tube_names/README.md)
+compares walking active slots in listing order, looking up a name in a
+second index and trying the first active name before the index. All three
+consume the same sequence of queries and give a digest of slot numbers
+and misses. The study leaves both the order of the list and the compiler's
+map implementation alone.
+
+The nine examples and 96 generated cases agreed in the two interpreters.
+The checker validated 187 certificates. The first run of the probe stopped
+on a mutation pattern that missed a branch marker. With the pattern fixed,
+all 13 changes failed a directive. Both native drivers gave the expected
+digest or build count on 130 cases across 13 rounds, repeated with a
+previous compiler that produced identical LLVM here. At 1,024 short names,
+2,048 mixed lookups took 1,325 µs scanning or 258 µs checking the first
+name before the index. The latter took 136 µs in Rust. At 128 short names
+the scan took 187 µs against 254 µs with the extra index. These are isolated
+measurements. The server still serves one tube.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
