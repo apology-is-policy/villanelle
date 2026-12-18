@@ -15199,6 +15199,20 @@ after reading the clock and rejecting a second put. The 247 reader
 and service cases still agreed. No reservation command takes the
 worker role yet.
 
+### 16.331 The 22 command totals, 18 December 2026
+
+[Activity](../../v2/applications/beanstalkd/activity.rails)
+has a separate unsigned 64-bit total for each `cmd-` line in
+`prot.c` at `25085c5f`. Each increment wraps independently.
+The report has no field for `quit`, `kick-job` or `reserve-job`.
+
+`vn2 test v2/tests/beanstalkd/operations.rails` gave 46 runs,
+46 comparisons with the erased semantics and no failures. The
+fixture reads every field after a single increment at zero and at
+the maximum value, then tries two indices outside its table. In
+each of the 22 arms, writing to the next field failed a case and
+replacing the wrapping addition with checked addition failed one.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

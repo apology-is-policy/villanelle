@@ -360,3 +360,12 @@ fn the_tube_document_keeps_the_order_and_length_of_all_fields() {
 fn a_peer_can_keep_both_roles_and_lose_them_together() {
     check_client("activity", include_str!("beanstalkd/activity.rails"), 71);
 }
+
+#[test]
+fn each_server_command_counter_wraps_without_touching_its_neighbours() {
+    check_client(
+        "operations",
+        include_str!("beanstalkd/operations.rails"),
+        46,
+    );
+}

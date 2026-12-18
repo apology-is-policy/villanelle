@@ -65,3 +65,67 @@ pub control depart(p: &~population, member: roles) ■ gone │ inconsistent
 │ p.current ← p.current - 1
 │ ■ gone
 ╵
+
+┄ These are the cmd- fields in the server report. Neither kick-job
+┄ nor reserve-job contributes to the count of its shorter namesake.
+pub copy variant operation
+├ put
+├ peek
+├ peek_ready
+├ peek_delayed
+├ peek_buried
+├ reserve
+├ reserve_with_timeout
+├ delete
+├ release
+├ use_tube
+├ watch
+├ ignore
+├ bury
+├ kick
+├ touch
+├ stats
+├ stats_job
+├ stats_tube
+├ list_tubes
+├ list_tube_used
+├ list_tubes_watched
+└ pause_tube
+
+pub copy struct requests {
+    put: u64, peek: u64, peek_ready: u64, peek_delayed: u64, peek_buried: u64, reserve: u64,
+    reserve_with_timeout: u64, delete: u64, release: u64, use_tube: u64, watch: u64, ignore: u64,
+    bury: u64, kick: u64, touch: u64, stats: u64, stats_job: u64, stats_tube: u64, list_tubes: u64,
+    list_tube_used: u64, list_tubes_watched: u64, pause_tube: u64
+}
+
+pub control empty() ■ made {value: requests}
+│ ■ made {requests {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}}
+╵
+
+pub control record(totals: &~requests, op: operation) ■ counted
+│ Δ op
+│ ├ put                  → totals.put ← totals.put +% 1
+│ ├ peek                 → totals.peek ← totals.peek +% 1
+│ ├ peek_ready           → totals.peek_ready ← totals.peek_ready +% 1
+│ ├ peek_delayed         → totals.peek_delayed ← totals.peek_delayed +% 1
+│ ├ peek_buried          → totals.peek_buried ← totals.peek_buried +% 1
+│ ├ reserve              → totals.reserve ← totals.reserve +% 1
+│ ├ reserve_with_timeout → totals.reserve_with_timeout ← totals.reserve_with_timeout +% 1
+│ ├ delete               → totals.delete ← totals.delete +% 1
+│ ├ release              → totals.release ← totals.release +% 1
+│ ├ use_tube             → totals.use_tube ← totals.use_tube +% 1
+│ ├ watch                → totals.watch ← totals.watch +% 1
+│ ├ ignore               → totals.ignore ← totals.ignore +% 1
+│ ├ bury                 → totals.bury ← totals.bury +% 1
+│ ├ kick                 → totals.kick ← totals.kick +% 1
+│ ├ touch                → totals.touch ← totals.touch +% 1
+│ ├ stats                → totals.stats ← totals.stats +% 1
+│ ├ stats_job            → totals.stats_job ← totals.stats_job +% 1
+│ ├ stats_tube           → totals.stats_tube ← totals.stats_tube +% 1
+│ ├ list_tubes           → totals.list_tubes ← totals.list_tubes +% 1
+│ ├ list_tube_used       → totals.list_tube_used ← totals.list_tube_used +% 1
+│ ├ list_tubes_watched   → totals.list_tubes_watched ← totals.list_tubes_watched +% 1
+│ └ pause_tube           → totals.pause_tube ← totals.pause_tube +% 1
+│ ■ counted
+╵

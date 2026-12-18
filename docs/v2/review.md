@@ -1905,6 +1905,9 @@ Section 16.330 sets the producer role after a valid in-limit header.
 The 20 client scripts check both sides of the close and the host
 trace. Workers and the server's command totals are still absent.
 
+Section 16.331 gives 46 comparisons for the 22 command totals.
+The frame reader does not yet update them.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
