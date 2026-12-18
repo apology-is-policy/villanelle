@@ -14100,6 +14100,18 @@ breaks deadline ties by reservation order. In the 54 timed cases
 both compiled implementations gave the expected checksums. The
 experiments hold a fixed set of jobs in one connection.
 
+### 16.269 Status lines for the job server, 17 December 2026
+
+From `v2`, run `cargo test --test beanstalkd_wire status_replies`.
+The two interpreters agreed on 33 cases. Each of the 17 fixed
+replies ends with CR LF. Four numbered replies include the largest
+job ID, a zero kick count, and a count of watched tubes. A tube name
+must occupy the whole argument. The cases include names of 200 and
+201 bytes and a line break in a name.
+
+Twenty-eight changes each failed a case. Dropping CR from any
+reply fails, as does accepting just the first word of a tube name.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

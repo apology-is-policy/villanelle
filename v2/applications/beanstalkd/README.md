@@ -279,3 +279,12 @@ the timeout came first. This follows the
 An unrepresentable timeout gives `overflow` unless an earlier warning
 already limits the wait. The warning saturates at the minimum clock
 reading. These controls neither register waiters nor requeue jobs.
+
+## Single-line replies
+
+`reply.line` takes a status and returns the complete line with
+its CR LF. A successful `kick-job` uses `kicked`. For `kick`, use
+`kick_count` with the number actually kicked. If a put buries a
+job, `put_buried` includes the ID. A successful `bury` uses the bare
+`buried`. See the [upstream messages](https://github.com/beanstalkd/beanstalkd/blob/25085c5f/prot.c).
+`reply.using_tube` checks the entire tube name before writing it.

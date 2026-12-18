@@ -1,0 +1,57 @@
+import "wire.rails" as wire
+
+┄ A bare BURIED or KICKED and a reply with the same word followed
+┄ by a number belong to different commands.
+pub copy variant status:
+    deleted
+    │ released
+    │ buried
+    │ kicked
+    │ touched
+    │ paused
+    │ not_found
+    │ not_ignored
+    │ deadline_soon
+    │ timed_out
+    │ out_of_memory
+    │ internal_error
+    │ draining
+    │ bad_format
+    │ unknown_command
+    │ expected_crlf
+    │ job_too_big
+    │ inserted {id: u64}
+    │ put_buried {id: u64}
+    │ kick_count {count: u32}
+    │ watching {count: usize}
+
+pub control line(value: status) ■ ready {text: string}
+│ Δ value
+│ ├ deleted            → ■ ready {"DELETED\r\n"}
+│ ├ released           → ■ ready {"RELEASED\r\n"}
+│ ├ buried             → ■ ready {"BURIED\r\n"}
+│ ├ kicked             → ■ ready {"KICKED\r\n"}
+│ ├ touched            → ■ ready {"TOUCHED\r\n"}
+│ ├ paused             → ■ ready {"PAUSED\r\n"}
+│ ├ not_found          → ■ ready {"NOT_FOUND\r\n"}
+│ ├ not_ignored        → ■ ready {"NOT_IGNORED\r\n"}
+│ ├ deadline_soon      → ■ ready {"DEADLINE_SOON\r\n"}
+│ ├ timed_out          → ■ ready {"TIMED_OUT\r\n"}
+│ ├ out_of_memory      → ■ ready {"OUT_OF_MEMORY\r\n"}
+│ ├ internal_error     → ■ ready {"INTERNAL_ERROR\r\n"}
+│ ├ draining           → ■ ready {"DRAINING\r\n"}
+│ ├ bad_format         → ■ ready {"BAD_FORMAT\r\n"}
+│ ├ unknown_command    → ■ ready {"UNKNOWN_COMMAND\r\n"}
+│ ├ expected_crlf      → ■ ready {"EXPECTED_CRLF\r\n"}
+│ ├ job_too_big        → ■ ready {"JOB_TOO_BIG\r\n"}
+│ ├ inserted {id}      → ■ ready {"INSERTED {id}\r\n"}
+│ ├ put_buried {id}    → ■ ready {"BURIED {id}\r\n"}
+│ ├ kick_count {count} → ■ ready {"KICKED {count}\r\n"}
+│ └ watching {total}   → ■ ready {"WATCHING {total}\r\n"}
+╵
+
+pub control using_tube(name: &string) ■ ready {text: string} │ invalid
+│ Δ wire.tube_name(bytes(name), 0): name {tube, end} │ bad_format → ■ invalid
+│ ? end ≠ len(name) → ■ invalid
+│ ■ ready {"USING {tube}\r\n"}
+╵

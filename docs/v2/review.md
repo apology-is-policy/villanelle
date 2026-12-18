@@ -1531,6 +1531,10 @@ heap. The selective cache took less time on random touches at
 depths 8, 64 and 1,024. The study measures a fixed set of held
 jobs, without sockets or storage (oracle section 16.268).
 
+`status_replies_preserve_counts_ids_and_the_line_ending` in
+`v2/tests/beanstalkd_wire.rs` checks the single-line replies and
+the names in `USING` (oracle section 16.269). It does not send them.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

@@ -407,3 +407,61 @@ fn a_buffer_can_grow_only_after_the_last_use_of_the_borrowed_request_field() {
     }
     check_cases(LOANS, &cases, 2);
 }
+
+#[test]
+fn status_replies_preserve_counts_ids_and_the_line_ending() {
+    let mut cases = String::new();
+    for word in [
+        "DELETED",
+        "RELEASED",
+        "BURIED",
+        "KICKED",
+        "TOUCHED",
+        "PAUSED",
+        "NOT_FOUND",
+        "NOT_IGNORED",
+        "DEADLINE_SOON",
+        "TIMED_OUT",
+        "OUT_OF_MEMORY",
+        "INTERNAL_ERROR",
+        "DRAINING",
+        "BAD_FORMAT",
+        "UNKNOWN_COMMAND",
+        "EXPECTED_CRLF",
+        "JOB_TOO_BIG",
+    ] {
+        writeln!(
+            cases,
+            "//! run line(status.{}) => done ready {{\"{word}\\r\\n\"}}",
+            word.to_ascii_lowercase()
+        )
+        .unwrap();
+    }
+    for (form, word, number) in [
+        ("inserted", "INSERTED", 1u64),
+        ("inserted", "INSERTED", u64::MAX),
+        ("put_buried", "BURIED", 41),
+        ("put_buried", "BURIED", u64::MAX),
+        ("kick_count", "KICKED", 0),
+        ("kick_count", "KICKED", u64::from(u32::MAX)),
+        ("watching", "WATCHING", 1),
+        ("watching", "WATCHING", 93),
+    ] {
+        writeln!(
+            cases,
+            "//! run line(status.{form} {{{number}}}) => done ready {{\"{word} {number}\\r\\n\"}}"
+        )
+        .unwrap();
+    }
+    for tube in ["queue-1", &"x".repeat(200)] {
+        writeln!(
+            cases,
+            "//! run using_tube({tube:?}) => done ready {{\"USING {tube}\\r\\n\"}}"
+        )
+        .unwrap();
+    }
+    for bad in ["", "-a", "two words", "a\r\nb", "✓", &"x".repeat(201)] {
+        writeln!(cases, "//! run using_tube({bad:?}) => done invalid {{}}").unwrap();
+    }
+    check_cases("applications/beanstalkd/reply.rails", &cases, 33);
+}
