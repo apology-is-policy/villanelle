@@ -15669,6 +15669,23 @@ one error, `could not confirm drain mode`. Dropping the recorded
 request from the adapter gave one failure on the current port.
 The original comparison expected `DRAINING` and read `INSERTED 1`.
 
+### 16.356 Other clients while a put is refused, 18 December 2026
+
+[The service scripts](../../v2/tests/beanstalkd/service.rails)
+observe the result of a refused put through another socket.
+A delayed job refused at publication does not set an alarm. A
+peek straddling a second client's refused put and a later delete
+both return `NOT_FOUND`. Two tube reports before and after the
+trailer keep the same zero job counts. The first client can also
+be cancelled before or after the write without leaving a job.
+
+In `beanstalkd_transport`,
+`the_listener_reaps_workers_while_accepting_and_drains_them_on_exit`
+gave 66 comparisons at both widths with no failures, including
+the ten extra traces. Nine changes failed checks. One published
+the job while returning `DRAINING` and another skipped the flag
+when the last read supplied a single body byte.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

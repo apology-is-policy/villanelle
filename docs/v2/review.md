@@ -2042,6 +2042,12 @@ each server. Only this case needs an extra setup connection to
 the port. The trial of section 16.353 exercises a different point,
 a signal after a job is already arriving.
 
+Section 16.356 adds ten service cases with a draining process,
+including cancellation before and after the refusal. A visible
+job behind the expected refusal now fails this test as well
+as the client test of section 16.352. The 28 upstream tests,
+the signal trial and these scripts do not cover waiters or the log.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
