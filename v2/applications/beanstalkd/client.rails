@@ -132,7 +132,7 @@ control server_report(common: &cell<session.queue>, from: clock.source, limit: u
 │ ├ found {r}
 │ └ inconsistent → ■ stop {finish.broken}
 │ Δ process.read(): found {host} │ failed → forward word(reply.status.internal_error, used)
-│ Δ summary.write(r, host, now)
+│ Δ summary.write(r, host, now, false)
 │ ├ made {send} → ■ answer {send, used}
 │ └ invalid     → forward word(reply.status.internal_error, used)
 ╵

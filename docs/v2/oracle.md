@@ -15562,6 +15562,20 @@ line. Twenty repeats of the last build did too. Thirteen changes
 failed checks, including toggling the flag and clearing it after
 installation.
 
+### 16.350 Both values of the draining field, 18 December 2026
+
+[The report writer](../../v2/applications/beanstalkd/report.rails)
+selects the unquoted word `true` or `false`. A document produced
+while draining is one byte shorter. The length in the header
+counts that byte difference and excludes the final CR LF.
+
+In `beanstalkd_jobs`,
+`the_server_document_keeps_all_fifty_one_fields_between_header_and_trailer`
+ran all 11 cases of section 16.343 in each mode. All 22 agreed
+between interpreters. Six changes failed checks, including a
+constant mode, quoted words and moving the line past the host
+fields.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

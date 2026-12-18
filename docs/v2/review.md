@@ -2006,6 +2006,12 @@ The fixture now removes that definition locally after saving the
 real operation in a helper. The standalone server still needs to
 install this adapter.
 
+Section 16.350 checks both drain states in the full document.
+Trying to interpolate the flag gave C1, `interpolation reads an
+integer or a string, found bool`. The writer now selects text.
+The current caller still supplies false until it can read the
+native flag.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

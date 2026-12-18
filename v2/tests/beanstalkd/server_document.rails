@@ -6,7 +6,8 @@ import "../../applications/beanstalkd/server_stats.rails" as server
 import "../../applications/beanstalkd/tube_stats.rails" as tubes
 
 pub control render(
-    now: i64, limit: u32, um: u32, sm: u32, id: [u8], name: [u8], os: [u8], platform: [u8]
+    now: i64, limit: u32, um: u32, sm: u32, id: [u8], name: [u8], os: [u8], platform: [u8],
+    draining: bool
 ) ■ reply {header: [u8], data: [u8], tail: [u8]} │ invalid │ failed
 │ jobs := tubes.counts {1, 2, 3, 4, 5, 23, 9}
 │ commands := activity.requests {
@@ -14,7 +15,7 @@ pub control render(
 │ people := activity.population {7, 4294967295, 6, 5}
 │ r := server.record {jobs, commands, 4294967297, limit, people, 4}
 │ h := process.sample {7, 42, 12, um, 56, sm, id, name, os, platform}
-│ Δ report.write(r, h, now): made {send} │ invalid → ■ invalid
+│ Δ report.write(r, h, now, draining): made {send} │ invalid → ■ invalid
 │ Δ output.offer(send)
 │ ├ buffers {head, body, end} → ■ reply {clone(head), clone(body), clone(end)}
 │ ├ finished                  → ■ failed
