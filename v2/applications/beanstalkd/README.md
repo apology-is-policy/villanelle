@@ -2,10 +2,11 @@
 
 The target is the job queue at upstream revision
 [`25085c5f`](https://github.com/beanstalkd/beanstalkd/tree/25085c5f).
-The port reads requests and has an in-memory job directory.
-Tubes share the job directory and schedule jobs independently.
-A test client exchanges puts and peeks with a local socket peer.
-A running queue server, persistence and the upstream tests are still ahead.
+The in-memory job directory can serve several tubes. The linked
+service fixture uses one tube and serves multiple clients over TCP.
+It handles put, peeks, delete, both kicks, protocol errors and quit.
+A standalone server, waiting workers, persistence and the upstream
+tests remain ahead.
 
 ## Reading one request
 
@@ -538,3 +539,9 @@ the workers before collecting them.
 
 While clients are active, only commands drive the tube clock. The
 service does not yet support reservations or waiting workers.
+
+From `v2`, run `cargo test --test beanstalkd_socket the_service_collects`.
+The test listens on loopback. A producer and another client can
+finish while the first peer has sent only `p`. The client that
+finishes last can see the replacement of a deleted job. The test
+also stops a continuous run with two clients waiting on reads.

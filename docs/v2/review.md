@@ -1688,6 +1688,12 @@ The test supplies only events that complete. With active members,
 deadlines still depend on commands. A waiting worker and an
 autonomous expiry of reservations remain open.
 
+`the_service_collects_completed_clients_and_closes_all_peers_on_admission_failure`
+runs the one-tube service loop with TCP peers (oracle section 16.296).
+The test host supplies the listener and counts descriptor closes.
+It admits at most four clients in a run. This is still a fixture.
+There is no standalone server or upstream comparison yet.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

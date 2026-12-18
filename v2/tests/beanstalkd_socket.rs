@@ -179,3 +179,13 @@ fn the_listener_waits_for_a_real_deadline_and_leaves_a_peer_in_the_backlog() {
         "a timed poll, two withdrawals and three accepted peers\n",
     );
 }
+
+#[test]
+fn the_service_collects_completed_clients_and_closes_all_peers_on_admission_failure() {
+    fixture(
+        "service",
+        &["read", "write", "wait", "listener", "clock", "alarm"],
+        Some("tests/beanstalkd/service.rails"),
+        "five service runs, nine connections closed once\n",
+    );
+}

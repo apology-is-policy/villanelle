@@ -14559,6 +14559,25 @@ on either side of the insertion reply. Both require the job to
 survive. Twenty-four changes each failed a case, including skipping
 cancellation of a set on admission failure.
 
+### 16.296 The service loop over TCP, 18 December 2026
+
+From `v2`, run `cargo test --test beanstalkd_socket the_service_collects`.
+The first run admits zero peers, leaving the connection for the
+next run. In that run one peer begins a command and two others
+finish before it continues. A fourth peer can still read the job
+that replaced a deleted one. The next two runs cancel the root or
+inject an accept error while two peers are idle. A final run takes
+the peer left waiting by the failed accept. Each run checks the
+reason, counts, job total and descriptor closes. The peers check
+the bytes through EOF.
+
+The fixture prints `five service runs, nine connections closed once`
+at both widths and levels and with the C host instrumented as in
+section 16.277. Fifty more runs of the instrumented 64-bit build
+gave the same result. Six host changes each failed a case, including
+losing a binary byte and reporting a cancellation for an accept
+failure.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
