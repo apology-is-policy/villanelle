@@ -1704,6 +1704,14 @@ at both widths and failed with incompatible pointer types at 32.
 Using the header's slice length type fixes the fixture. Shutdown
 during a blocking poll is still to test.
 
+The socket host now polls the signal pipe with the pending
+operations (oracle 16.299). The first attempt to repeat the
+fixture ran the final deliberate break, which sets the hour
+timeout to zero. It failed the delay check again. After rebuilding
+the restored source, all fifty repetitions succeeded. The fixture
+checks readiness without a blocking system call. An executable
+still has to exercise the blocked server.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

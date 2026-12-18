@@ -14607,6 +14607,24 @@ the output appears exactly once and another timer can complete.
 Clang at both widths and both optimization levels ran the test.
 Eleven changes failed it, including forgetting to retire a timer.
 
+### 16.299 Wake a blocked poll, 18 December 2026
+
+Run `cargo test --test beanstalkd_socket the_queue_wakes` in
+`v2`. When installed, the read end of the wake pipe follows
+the host interests in the poll array. It has no operation
+number. A signal in the gap between testing the latch and
+entering the kernel makes the pipe readable. If input is ready
+too, the first wait still completes with cancellation.
+
+The fixture raises SIGINT or SIGTERM before the latch check,
+just before poll, on interruption of poll and alongside readable
+input. It repeats each case with an idle socket alone and with
+a timer before it. It observes actual readiness with a zero
+timeout and checks normal polling after each restore. Both widths
+ran at both optimization levels. Ten changes failed cases.
+Fifty further runs at 64 bits with address and undefined behavior
+instrumentation gave the same output.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

@@ -200,3 +200,20 @@ fn the_queue_cancels_ready_operations_without_transferring_their_payloads() {
         "two shutdown signals, eight ready operations and six interruptions\n",
     );
 }
+
+#[test]
+fn the_queue_wakes_if_a_signal_arrives_just_before_poll() {
+    fixture(
+        "wake",
+        &[
+            "connection",
+            "read",
+            "write",
+            "listener",
+            "incoming",
+            "alarm",
+        ],
+        Some("tests/beanstalkd/alarm.rails"),
+        "two stop signals at four poll boundaries with and without a timer\n",
+    );
+}

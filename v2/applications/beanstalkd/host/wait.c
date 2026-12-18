@@ -1,3 +1,4 @@
+#include "../../settings/host/loopback/signals.h"
 #include "alarm.h"
 #include "module.h"
 #include "queue_clock.h"
@@ -19,10 +20,13 @@ static int timeout_ms(int64_t remaining) {
  * finished with an error. Prefer it even if the poll array cannot
  * be allocated. Otherwise fall back to a nonblocking completion. */
 uint64_t vn2_pick_waiting(void *const *states, uint64_t count) {
-    if (!count || count > SIZE_MAX / sizeof(struct pollfd) || (nfds_t)count != count)
+    int wake = loopback_signals_fd();
+    uint64_t total = count + (wake >= 0);
+    if (!count || total < count || total > SIZE_MAX / sizeof(struct pollfd) ||
+        (nfds_t)total != total)
         return 0;
-    struct pollfd one;
-    struct pollfd *fds = count == 1 ? &one : malloc(count * sizeof *fds);
+    struct pollfd local[2];
+    struct pollfd *fds = count == 1 ? local : malloc(total * sizeof *fds);
     if (!fds) {
         for (uint64_t i = 0; i < count; i++)
             if (!states[i])
@@ -46,7 +50,12 @@ uint64_t vn2_pick_waiting(void *const *states, uint64_t count) {
             }
         }
     }
-    for (;;) {
+    /* Append the pipe after the operations so their indices do not
+     * change. A signal between the latch check and poll leaves a byte
+     * in the pipe. On a stop, complete the first wait as cancelled. */
+    if (wake >= 0)
+        fds[count] = (struct pollfd){wake, POLLIN, 0};
+    while (!loopback_signals_cancelled()) {
         int timeout = -1;
         if (timer) {
             int64_t now = queue_wall_time();
@@ -57,12 +66,14 @@ uint64_t vn2_pick_waiting(void *const *states, uint64_t count) {
             }
             timeout = timeout_ms(timer->deadline - now);
         }
-        int ready = poll(fds, (nfds_t)count, timeout);
+        int ready = poll(fds, (nfds_t)total, timeout);
         /* A timeout is a reason to check the clock. The wall time
          * can move backwards. Recompute after interruptions too. */
         if ((ready < 0 && errno == EINTR) || (!ready && timer))
             continue;
         if (ready > 0) {
+            if (wake >= 0 && fds[count].revents)
+                break;
             /* Include hangups and errors. The operation itself observes
              * remaining input or the socket error when it completes. */
             for (uint64_t i = 0; i < count; i++) {
@@ -75,7 +86,7 @@ uint64_t vn2_pick_waiting(void *const *states, uint64_t count) {
         break;
     }
 finished:
-    if (fds != &one)
+    if (fds != local)
         free(fds);
     return selected;
 }

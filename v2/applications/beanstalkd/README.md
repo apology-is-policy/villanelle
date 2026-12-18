@@ -558,3 +558,7 @@ The host shares the settings server's signal handlers. Once a stop
 has been recorded, completing a pending read, write, accept or
 timer returns `cancelled` without doing I/O. If a system call
 already transferred data, its result stands.
+
+The port includes the signal pipe in every poll while the
+handlers are installed, even when there is only one operation.
+A stop can therefore wake an idle listener.
