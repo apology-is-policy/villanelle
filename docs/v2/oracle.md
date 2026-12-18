@@ -15119,6 +15119,34 @@ widths at levels 0 and 2, then with the C code checked for address
 and undefined behavior errors at level 1. Ten more runs of that
 64-bit build gave no errors.
 
+### 16.327 A reference for server counters, 18 December 2026
+
+The [two-client probe](../../v2/applications/beanstalkd/tests/activity.rs)
+reads `stats` and `stats-tube default` after each step. For upstream
+at `25085c5f` the [comparison](../../v2/applications/beanstalkd/README.md#checking-the-server-counters)
+gave one dot and `PASS`. The client checked 13 pairs. The server
+of section 16.323 closed at the first `stats`. Its run gave
+`cttest_local_client: error` and `0 failures; 1 errors.`
+
+In the put sequence, the three columns below are the server's
+`cmd-put`, `current-producers` and `total-jobs`.
+
+| After | Commands | Producers | Jobs |
+| --- | ---: | ---: | ---: |
+| Invalid priority | 0 | 0 | 0 |
+| Extra field after four numbers | 1 | 0 | 0 |
+| Body over the size limit | 2 | 0 | 0 |
+| Invalid body trailer | 3 | 1 | 0 |
+| Accepted job | 4 | 1 | 1 |
+
+A missing ID counts toward the server's deletes. A missing tube
+counts toward its pauses. Neither counts as success in the tube.
+`kick-job` leaves `cmd-kick` alone. `stats` includes the request
+that reads it. Closing the sender leaves one connection and no
+producer. Cumulative connections stay at two. Six deliberately
+wrong expectations failed, one each for put, producer, delete,
+pause, kick and cumulative connections.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

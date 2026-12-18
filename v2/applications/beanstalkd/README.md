@@ -771,3 +771,19 @@ leaves the client counts unchanged.
 If a reply takes several writes, its counts are those at the
 request. The next report sees jobs and disconnections that
 occurred while the first one was being written.
+
+## Checking the server counters
+
+Compile a second client from `v2`. Use the same clone, server
+build and compiler settings as in [the upstream test](#running-upstream-tests).
+
+```sh
+rustc --edition 2024 applications/beanstalkd/tests/activity.rs -o /tmp/queue-activity
+MACOSX_DEPLOYMENT_TARGET=15.0 CC=clang TEST_CC=gcc-15 \
+    applications/beanstalkd/tests/upstream.sh "$clone" /tmp/queue /tmp/queue-activity
+```
+
+The client observes two connections through 13 pairs of reports.
+It checks malformed and rejected puts, a successful put, missing
+and successful deletes and pauses, both kicks and disconnection.
+At this step only upstream can answer the server-wide query.

@@ -1886,6 +1886,11 @@ does not exercise more than one live tube, an outstanding reservation,
 server-wide statistics or recovery from the log. The full application
 comparison remains open.
 
+The original accepts the server counter probe in
+`tests/activity.rs` (18 December, oracle 16.327). The port closes
+on the first `stats` and reports one error for the two connections.
+The test records a target. Server-wide reports are open.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
