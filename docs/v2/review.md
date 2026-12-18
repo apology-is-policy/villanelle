@@ -1915,6 +1915,12 @@ still answer a malformed oversized header before draining the body.
 Upstream also counts a pause with a well-formed duration and a
 name that fails the leading hyphen or length rule.
 
+Section 16.333 fixes both readers' error priority on an oversized
+put with a suffix. The buffered and async tests failed 26 and 18
+times before the change. The async test generator first wrote a CR
+into a script (Y1). Writing the final fragment as bytes fixed the
+fixture. The case now catches reading commands from a rejected body.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

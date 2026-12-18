@@ -652,3 +652,42 @@ fn the_size_before_a_put_suffix_still_counts() {
     }
     check_cases("applications/beanstalkd/commands.rails", &cases, 34);
 }
+
+#[test]
+fn the_size_limit_precedes_trailing_put_bytes() {
+    let mut cases = String::new();
+    let mut read = |bytes: &[u8], limit: u32, result: &str| {
+        writeln!(cases, "//! run read({bytes:?}, {limit}) => done {result}").unwrap();
+    };
+
+    for head in ["put 1 0 1 5x", "put 1 0 1 5 extra", "put 1 0 1 5 "] {
+        let header = head.len() + 2;
+        let pipeline = format!("{head}\r\nquit\r\n!peek-ready\r\n");
+        let bytes = pipeline.as_bytes();
+        for n in 0..7 {
+            read(
+                &bytes[..header + n],
+                4,
+                &format!("discard_body {{{}}}", 7 - n),
+            );
+        }
+        read(bytes, 4, &format!("job_too_big {{{}}}", header + 7));
+        read(bytes, 5, &format!("bad_format {{{header}}}"));
+        read(&bytes[header + 7..], 4, "peek_ready {12}");
+    }
+    read(
+        b"put 1 0 1 4294967295x\r\n!",
+        4,
+        "discard_body {4294967296}",
+    );
+    read(b"put 1 0 1 4294967296x\r\nquit\r\n", 4, "bad_format {23}");
+    read(b"put 1 0 1 0x\r\nquit\r\n", 0, "bad_format {14}");
+    read(b"put 1 0 1 1x\r\na\r\nquit\r\n", 0, "job_too_big {17}");
+    read(
+        b"put 1 0 1 4294967295x\r\n!",
+        1_073_741_824,
+        "discard_body {4294967296}",
+    );
+    read(b"put 1 0 1 1x\r\n", 1_073_741_825, "invalid_limit {}");
+    check_cases("applications/beanstalkd/request.rails", &cases, 36);
+}

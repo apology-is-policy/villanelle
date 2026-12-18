@@ -15237,6 +15237,28 @@ agreed on all 135. Twelve changes failed cases, including swapping
 delay with time to run, overlooking the suffix and treating overflow
 as an extra field. Neither reader uses this distinction yet.
 
+### 16.333 Drain an oversized body before reporting an extra field, 18 December 2026
+
+With a size limit of four, the line `put 1 0 1 5x` followed by
+CR LF, `quit`, CR LF and `!` must consume the seven bytes after
+the header. The next command starts after the exclamation mark.
+The two readers used to stop at the header. The buffered test
+first gave `expected done discard_body {7}, got: done bad_format {14}`
+and 26 failures in 34 runs. The async test gave 18 failures in 81.
+
+The [buffered reader](../../v2/applications/beanstalkd/request.rails)
+and [async reader](../../v2/applications/beanstalkd/frames.rails)
+now give the size limit priority as in section 16.332. An in-limit
+size with trailing bytes still gives `BAD_FORMAT` at the header.
+The sum of size and trailer stays in 64 bits.
+
+In `beanstalkd_wire`, `the_size_limit_precedes_trailing_put_bytes`
+including two further limit cases gave 36 comparisons and the
+original request test gave 54. `vn2 test v2/tests/beanstalkd/pipelined.rails`
+gave 81. No failures remained. Twenty changes failed cases,
+including draining one byte too few or too many in each reader.
+The 267 client and service cases also agreed between interpreters.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

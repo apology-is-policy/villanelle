@@ -75,7 +75,15 @@ pub control read(input: &[u8], limit: u32)
 │ ├ list_tube_used                 → ■ list_tube_used {header}
 │ ├ list_tubes_watched             → ■ list_tubes_watched {header}
 │ ├ quit                           → ■ quit {header}
-│ ├ bad_format                     → ■ bad_format {header}
+│ ├ bad_format →
+│ │ ┆ Δ commands.trailing_put(input[0..header - 2])
+│ │ ┆ ├ extra {declared}
+│ │ ┆ └ other → ■ bad_format {header}
+│ │ ┆ ? limit > 1073741824 → ■ invalid_limit
+│ │ ┆ ? declared ≤ limit → ■ bad_format {header}
+│ │ ┆ Δ bodies.skip_body(input[header..len(input)], u64(declared) + 2)
+│ │ ┆ ├ discard {remaining} → ■ discard_body {remaining}
+│ │ ┆ └ job_too_big {cut}   → ■ job_too_big {header + cut}
 │ └ unknown_command                → ■ unknown_command {header}
 │
 │ Δ bodies.job_body(input[header..len(input)], size, limit)

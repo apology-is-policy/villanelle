@@ -74,8 +74,11 @@ pub async control read(link: &queue_connection, w: &~input.window, limit: u32)
 │ ║   ┆ ├ cancelled     → ■ cancelled
 │ ║   ┆ ├ invalid_count → ■ invalid_count
 │ ║   ┆ └ inconsistent  → ■ inconsistent
+│ ║ ~remaining: u64 := 0
 │ ║ Δ commands.parse(buf[0..header - 2])
-│ ║ ├ put {pri, delay, ttr, size}
+│ ║ ├ put {pri, delay, ttr, size} →
+│ ║ │ ┆ ? size ≤ limit → ■ put {pri, delay, ttr, size, header}
+│ ║ │ ┆ remaining ← u64(size) + 2
 │ ║ ├ use_tube {tube}                → ■ use_tube {tube, header}
 │ ║ ├ watch {tube}                   → ■ watch {tube, header}
 │ ║ ├ ignore {tube}                  → ■ ignore {tube, header}
@@ -100,11 +103,15 @@ pub async control read(link: &queue_connection, w: &~input.window, limit: u32)
 │ ║ ├ list_tube_used                 → ■ list_tube_used {header}
 │ ║ ├ list_tubes_watched             → ■ list_tubes_watched {header}
 │ ║ ├ quit                           → ■ quit {header}
-│ ║ ├ bad_format                     → forward reject(~w, header, reply.status.bad_format)
+│ ║ ├ bad_format →
+│ ║ │ ┆ Δ commands.trailing_put(buf[0..header - 2])
+│ ║ │ ┆ ├ extra {declared}
+│ ║ │ ┆ └ other → forward reject(~w, header, reply.status.bad_format)
+│ ║ │ ┆ ? declared ≤ limit → forward reject(~w, header, reply.status.bad_format)
+│ ║ │ ┆ remaining ← u64(declared) + 2
 │ ║ └ unknown_command                → forward reject(~w, header, reply.status.unknown_command)
-│ ║ ? size ≤ limit → ■ put {pri, delay, ttr, size, header}
 │ ║ n := len(buf)
-│ ║ Δ bodies.skip_body(buf[header..n], u64(size) + 2)
+│ ║ Δ bodies.skip_body(buf[header..n], remaining)
 │ ║ ├ job_too_big {cut} → forward reject(~w, header + cut, reply.status.job_too_big)
 │ ║ └ discard {left}
 │ ║ Δ input.consume(~w, n): advanced │ invalid → ■ inconsistent │ inconsistent → ■ inconsistent

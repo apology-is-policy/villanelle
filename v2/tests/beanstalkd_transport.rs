@@ -95,7 +95,7 @@ fn the_reader_lends_one_request_or_consumes_one_rejected_frame() {
     check_transport(
         "tests/beanstalkd/pipelined.rails",
         include_str!("beanstalkd/pipelined.rails"),
-        60,
+        81,
     );
 }
 

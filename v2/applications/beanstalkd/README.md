@@ -78,6 +78,14 @@ trailing space. It can classify malformed input differently. The port
 also insists on the end of the last numeric field, including for
 `reserve-with-timeout`, and on one space before a tube name.
 
+One error takes precedence over extra bytes after a put size.
+If the four fields fit in unsigned 32-bit integers and the size
+exceeds the configured limit, both readers drain that many body
+bytes and two trailer bytes before returning `JOB_TOO_BIG`. For
+example, at a limit of four, `put 1 0 1 5x` skips seven bytes
+after the line. At a limit of five the same line gives `BAD_FORMAT`
+without consuming any body.
+
 ## Reading a put body
 
 Pass `body.job_body` the bytes after the header, the declared size and
