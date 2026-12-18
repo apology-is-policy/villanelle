@@ -1,0 +1,22 @@
+import "listener.rails" as listener
+import "service.rails" as service
+import "session.rails" as session
+
+┄ The host may choose the port. Announce it only once the socket can
+┄ accept a peer. Close it after collecting every connection task.
+pub async control start(port: u16, max_job_bytes: u64)
+    ■ stopped {accepted: u64, errors: u64}
+    ■ listen_failed │ service_failed │ close_failed
+    uses clock.read, clock.sleep, console.write, net.accept, net.listen, net.read, net.write
+│ limit: u32 := ? max_job_bytes > 1073741824 → 1073741824 │ u32(max_job_bytes)
+│ Δ listener.listen(port): listening {socket, bound} │ failed → ■ listen_failed
+│ Δ session.create(): made {common}
+│ emit("127.0.0.1:{bound}")
+│ Δ await service.serve(socket, common, limit, service.budget.continuous)
+│ └ ended {why, accepted, errors}
+│ Δ listener.close(▾socket): closed │ failed → ■ close_failed
+│ Δ why
+│ ├ cancelled → ■ stopped {accepted, errors}
+│ ├ failed    → ■ service_failed
+│ └ limit     → ■ service_failed
+╵

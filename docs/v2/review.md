@@ -1694,6 +1694,10 @@ The test host supplies the listener and counts descriptor closes.
 It admits at most four clients in a run. This is still a fixture.
 There is no standalone server or upstream comparison yet.
 
+`the_queue_server_reports_its_bound_port_and_always_closes_the_listener`
+tests the Rails entry against a scripted host (oracle section
+16.297). The executable and process shutdown are separate steps.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

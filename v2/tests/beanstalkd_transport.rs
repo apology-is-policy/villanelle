@@ -188,3 +188,12 @@ fn the_listener_reaps_workers_while_accepting_and_drains_them_on_exit() {
         36,
     );
 }
+
+#[test]
+fn the_queue_server_reports_its_bound_port_and_always_closes_the_listener() {
+    check_transport(
+        "tests/beanstalkd/server.rails",
+        include_str!("beanstalkd/server.rails"),
+        19,
+    );
+}

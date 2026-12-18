@@ -14578,6 +14578,19 @@ gave the same result. Six host changes each failed a case, including
 losing a binary byte and reporting a cancellation for an accept
 failure.
 
+### 16.297 The queue server entry, 18 December 2026
+
+From `v2`, run `cargo test --test beanstalkd_transport the_queue_server`.
+The two interpreters agreed on nineteen scripts. A failed listen
+emits nothing. A successful one announces the actual port. The
+trace ends with a listener close, even after clock or admission
+failure. A failure to close takes precedence over the service
+result. Test inputs include zero, the default limit, one below
+the maximum, the maximum, one above it and the largest `u64`.
+The read budget exposes the limit at both widths. Thirteen changes
+failed cases, including emitting the requested port instead of the
+one assigned by the host.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

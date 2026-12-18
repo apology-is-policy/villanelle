@@ -545,3 +545,11 @@ The test listens on loopback. A producer and another client can
 finish while the first peer has sent only `p`. The client that
 finishes last can see the replacement of a deleted job. The test
 also stops a continuous run with two clients waiting on reads.
+
+## Starting the server
+
+`server.start` takes the port and maximum job size. It caps the
+size at 1,073,741,824 bytes as in [the original option parser](https://github.com/beanstalkd/beanstalkd/blob/25085c5f/util.c#L173-L180).
+Once listening, it announces the loopback address and actual port.
+It runs until cancellation or a service error and then closes
+the listener.
