@@ -68,3 +68,12 @@ fn the_socket_writes_a_prefix_of_the_three_views_only_on_completion() {
         "withdrawal, three writes and nine refusals\n",
     );
 }
+
+#[test]
+fn the_host_selects_a_ready_socket_without_using_the_other_stream() {
+    host_test(
+        "wait",
+        &["connection", "read"],
+        "twelve selections and two undisturbed streams\n",
+    );
+}

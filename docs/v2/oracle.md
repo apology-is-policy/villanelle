@@ -14283,6 +14283,25 @@ previous call. Dropping the check for zero still passed. Injecting
 an unrelated error with a zero return catches that change. Nineteen
 changes each failed a case, including swapping the body and trailer.
 
+### 16.280 Selecting a waiting queue operation, 17 December 2026
+
+From `v2`, run `cargo test --test beanstalkd_socket the_host_selects`.
+Both widths at `-O0` and `-O2` and the sanitizer runs of section
+16.277 each print `twelve selections and two undisturbed streams`.
+
+Two local socket pairs have one byte each to deliver. The second
+has data first. It remains selectable after a poll, a retry on
+interruption and another poll with duplicate interests. When the
+first byte for the first pair arrives, the first interest wins.
+Only then does the test complete both reads. It also checks a
+writable socket, EOF, an invalid request, a failed allocation and
+a poll failure. The test injects hangup, error and invalid descriptor
+events individually. It polls ready sockets with a zero timeout
+after checking the timeout requested by the host.
+
+Fourteen changes each failed a case, including preferring the last
+ready descriptor, ignoring a hangup and forgetting the retry.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

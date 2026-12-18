@@ -1597,6 +1597,11 @@ checks short writes and a closed peer. The zero-byte case sets an
 unrelated value of `errno` because the previous disconnect could mask
 an omitted zero check (oracle section 16.279).
 
+`the_host_selects_a_ready_socket_without_using_the_other_stream`
+checks selection among already ready descriptors (oracle section
+16.280). This host gives precedence to the first ready entry.
+It makes no fairness guarantee across clients.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

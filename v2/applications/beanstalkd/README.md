@@ -391,3 +391,13 @@ completion. The operation offers at most `INT_MAX` bytes in all.
 A short write returns the count actually sent. A zero return or a
 closed peer gives `disconnected`. The host suppresses SIGPIPE on
 the socket or send call. It leaves the process signal policy alone.
+
+## Choosing a socket
+
+`host/wait.c` supplies `vn2_pick_waiting` for pending queue operations.
+It copies poll interests so each remains valid for the duration of
+the borrow. It retries an interrupted poll and selects the first
+entry with a readiness or error event. A null interest denotes an
+immediate error. If allocating or polling the array fails, the host
+selects the first entry for a nonblocking completion. With no data
+or space this can fail the connection.
