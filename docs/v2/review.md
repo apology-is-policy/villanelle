@@ -1794,6 +1794,11 @@ The one-tube path handles `ignore` and repeated `use` and `watch`
 (18 December, oracle 16.310). The connection still stops on a valid
 `use` or `watch` that would introduce another tube.
 
+The single-tube client handles `pause-tube` (18 December, oracle
+16.311). The clock, reply and final timer are held by
+`the_three_tube_queries_preserve_bytes_and_wait_for_the_whole_reply`.
+The server still has no waiting reservation clients to wake.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

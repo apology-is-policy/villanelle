@@ -675,3 +675,7 @@ For this one tube, `use default` replies `USING default` and
 the only watch returns `NOT_IGNORED`. Ignoring an unwatched name
 leaves the count at one. Asking to use or watch another name
 still closes the connection as unsupported.
+
+A `pause-tube` command for the current tube sets the timer
+before replying `PAUSED`. An unknown name returns `NOT_FOUND`
+without consulting the clock. The timer survives a failed write.

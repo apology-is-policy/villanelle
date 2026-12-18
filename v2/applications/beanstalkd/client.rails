@@ -150,7 +150,14 @@ async control step(
 │ │ ┆ Δ session.find_tube(common, tube)
 │ │ ┆ ├ present → forward word(reply.status.not_ignored, used)
 │ │ ┆ └ absent  → forward word(reply.status.watching {1}, used)
-│ ├ pause_tube                → ■ stop {finish.unsupported}
+│ ├ pause_tube {tube, delay, used} →
+│ │ ┆ Δ session.find_tube(common, tube)
+│ │ ┆ ├ present
+│ │ ┆ └ absent → forward word(reply.status.not_found, used)
+│ │ ┆ Δ advance(common, from): current {now} │ stop {why} → ■ stop {why}
+│ │ ┆ Δ session.pause(common, now, delay)
+│ │ ┆ ├ paused   → forward word(reply.status.paused, used)
+│ │ ┆ └ overflow → ■ stop {finish.broken}
 │ ├ reserve                   → ■ stop {finish.unsupported}
 │ ├ reserve_with_timeout      → ■ stop {finish.unsupported}
 │ ├ reserve_job               → ■ stop {finish.unsupported}

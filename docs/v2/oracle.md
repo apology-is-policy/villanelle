@@ -14849,6 +14849,22 @@ repeated requests, bad names, 200 bytes, a split command and interrupted
 replies. Both interpreters agreed on all 30 traces at both widths. Twelve
 deliberate changes each failed a trace.
 
+### 16.311 Pausing the named tube on a connection, 18 December 2026
+
+For `pause-tube` the client finds the name before reading the clock.
+An absent name gives `NOT_FOUND` and leaves the timer alone. A hit
+runs the queue tick and sets the pause from the same clock reading.
+The timer is set before any attempt to send `PAUSED`. Failure to
+represent the deadline ends the connection as broken.
+
+The [connection cases](../../v2/tests/beanstalkd/tube_commands.rails)
+observe the count, duration and deadline after close. They include
+replacement, an unknown name, expiry at equality, the largest input,
+overflow with a previous timer and writes that fail or are cancelled.
+All 46 traces agreed between the two interpreters at both widths. Ten
+changes failed traces. The seven service and connection files gave 193
+runs in agreement. The server checked with 6,226 certificates.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

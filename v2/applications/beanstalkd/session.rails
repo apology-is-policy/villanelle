@@ -102,6 +102,13 @@ pub control kick(common: &cell<queue>, bound: u32) ■ kicked {count: u32} │ i
 │ ║ └ inconsistent → ■ inconsistent
 ╵
 
+pub control pause(common: &cell<queue>, now: i64, delay: u32) ■ paused │ overflow
+│ q: &~queue := ~open(common)
+│ Δ schedule.pause(~q.tube, now, delay)
+│ ├ paused   → ■ paused
+│ └ overflow → ■ overflow
+╵
+
 ┄ Process the delayed heap before ending the pause, as in prottick.
 ┄ One reading applies to the whole turn. A paused tube can still
 ┄ gain ready jobs, even though no waiter can take them yet.
