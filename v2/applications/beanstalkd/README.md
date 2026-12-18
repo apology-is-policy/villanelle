@@ -598,8 +598,14 @@ address. Other upstream options such as the log directory are
 unsupported. A failed announcement stops the server.
 
 Send SIGINT or SIGTERM to stop accepting, cancel pending
-operations and close the connections. A second signal forces
-an immediate exit. Jobs are held only in memory. Run
+operations and close the connections. A second stop signal forces
+an immediate exit. Send SIGUSR1 to refuse new jobs without stopping
+the server. The change lasts until the process exits. Existing
+jobs remain available. A put already in progress gets `DRAINING`
+after a valid trailer, even if its header arrived before the signal.
+Format, size and trailer errors keep their own replies.
+
+Jobs are held only in memory. Run
 `cargo test --test beanstalkd_server` to exercise the process.
 
 ## Running upstream tests
@@ -836,5 +842,5 @@ rustc --edition 2024 applications/beanstalkd/tests/drain_client.rs -o /tmp/queue
 
 The driver signals only the child it started. It waits for two
 producers before signaling and for the server to report drain mode
-before finishing an upload. The original passes. At this step the
-port loses the connection at the first signal.
+before finishing an upload. Both executables passed 20 consecutive
+runs. The process test includes the same exchange against the port.

@@ -2024,6 +2024,13 @@ cancelled after publication. Adding the missing read at those four
 calls left all 267 expected outcomes intact. A real SIGUSR1 still
 needs to be connected in the executable.
 
+Section 16.353 closes the missing SIGUSR1 handler of section
+16.347 on 18 December. The exchange in
+`the_queue_process_checks_options_and_stops_with_an_unfinished_request`
+waits for the initial two producers, the mode change and the
+three closes. Faults during installation and restoration at the
+process entry point still need direct tests.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

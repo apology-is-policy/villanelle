@@ -15615,6 +15615,26 @@ including all the earlier outcomes with their cancellation
 schedules. They now expect one more synchronous read for each
 body that reaches publication.
 
+### 16.353 A live server in drain mode, 18 December 2026
+
+[Startup](../../v2/applications/beanstalkd/host/main.c)
+installs the drain handler before entering the server and restores
+it before restoring the shutdown handlers. The process test
+now includes the exchange of section 16.347.
+
+The build command in the port README validated 8,488 certificates.
+Running the drain client in `port` mode gave 20 successive clean
+exits. It previously stopped on the first signal. As on the
+reference, the existing job survived, the pending job received
+`DRAINING`, new connections could still issue commands and the
+second signal kept the mode on. SIGTERM stopped the server after
+three connections with no errors.
+
+The twenty process cases gave no failures at both widths at O0,
+O2 and O1 with ASan and UBSan on the C adapters. Four deliberate
+changes failed cases, including never installing the handler and
+treating successful restoration as an error.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

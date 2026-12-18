@@ -1,6 +1,8 @@
 //! Build the public executable and drive it as a separate process.
 #[path = "../applications/beanstalkd/tests/activity.rs"]
 mod activity;
+#[path = "../applications/beanstalkd/tests/draining.rs"]
+mod draining;
 #[path = "../applications/beanstalkd/tests/observer.rs"]
 mod observer;
 #[path = "../applications/beanstalkd/tests/process.rs"]
@@ -73,6 +75,10 @@ fn exercise(exe: &Path) {
     activity::exercise(observed.address(), Some(observed.id()));
     observed.signal("-TERM");
     observed.expect(0, "", "stopped after 2 connections with 0 errors\n");
+    let mut drain = Server::spawn(exe, &["-p0"]);
+    draining::exercise(drain.address(), drain.id(), || drain.signal("-USR1"));
+    drain.signal("-TERM");
+    drain.expect(0, "", "stopped after 3 connections with 0 errors\n");
 }
 
 #[test]

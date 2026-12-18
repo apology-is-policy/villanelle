@@ -1,5 +1,6 @@
 #include "../../settings/host/loopback/signals.h"
 #include "module.h"
+#include "queue_drain.h"
 #include "queue_process.h"
 
 #include <inttypes.h>
@@ -83,12 +84,25 @@ int main(int argc, char **argv) {
         perror("installing signal handlers");
         return 1;
     }
-    uint64_t clients, errors;
-    int32_t result = vn2_call_start((uint16_t)port, limit, &clients, &errors);
-    if (loopback_signals_restore() < 0) {
-        perror("restoring signal handlers");
+    if (queue_drain_install() < 0) {
+        perror("installing drain handler");
+        if (loopback_signals_restore() < 0)
+            perror("restoring signal handlers");
         return 1;
     }
+    uint64_t clients, errors;
+    int32_t result = vn2_call_start((uint16_t)port, limit, &clients, &errors);
+    int failed = 0;
+    if (queue_drain_restore() < 0) {
+        perror("restoring drain handler");
+        failed = 1;
+    }
+    if (loopback_signals_restore() < 0) {
+        perror("restoring signal handlers");
+        failed = 1;
+    }
+    if (failed)
+        return 1;
     if (output_failed) {
         fputs("could not announce listener\n", stderr);
         return 1;
