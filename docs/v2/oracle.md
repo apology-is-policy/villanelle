@@ -15443,6 +15443,31 @@ failed cases, including reporting the current population as the
 cumulative count, mixing up the CPU times and adding a CR to
 the platform line.
 
+### 16.344 A stats request over a live connection, 18 December 2026
+
+[The client](../../v2/applications/beanstalkd/client.rails)
+counts the request, moves due jobs and takes a server snapshot.
+It obtains a process sample and writes the document after leaving
+the queue cell. A failed sample or an invalid field gives
+`INTERNAL_ERROR`. A failed clock or inconsistent queue ends the
+conversation. The executable starts the process adapter once.
+
+In `beanstalkd_transport`,
+`a_server_report_counts_its_own_request_and_checks_process_data`
+gave 15 comparisons at each width with no failures. The scripts
+cover a split request, writes of three and then 100 bytes, a job
+becoming urgent, retry after a failed sample, cancellation and a
+damaged queue. Ten changes failed cases, including answering
+before moving a due job and closing on a bad process field.
+The other 13 client and service fixtures gave 458 comparisons
+without a failure. The five native service runs closed all nine
+connections once at both widths at O0, O2 and sanitized O1.
+
+Running the activity client from section 16.327 with the two
+executables gave PASS for each. The 13 pairs of reports include
+a disconnection. The earlier executable closed at the first
+`stats` request.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

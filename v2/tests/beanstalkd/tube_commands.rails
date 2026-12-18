@@ -11,7 +11,7 @@ control rename(common: &cell<session.queue>, name: string) ■ set
 
 pub async control serve(link: queue_connection, name: string, common: &cell<session.queue>)
     ■ closed {reason: u8} │ failed
-    uses clock.read, net.read, net.write
+    uses clock.read, net.read, net.write, process.read
 │ ? len(name) > 0 → Δ rename(common, name): set
 │ Δ client.join(common, ▾link)
 │ ├ joined {~who}
@@ -32,14 +32,14 @@ pub async control serve(link: queue_connection, name: string, common: &cell<sess
 
 pub async control probe(link: queue_connection, name: string)
     ■ closed {reason: u8} │ failed
-    uses clock.read, net.read, net.write
+    uses clock.read, net.read, net.write, process.read
 │ Δ session.create(): made {common}
 │ forward await serve(▾link, name, common)
 ╵
 
 pub async control state(link: queue_connection, name: string)
     ■ closed {reason: u8, count: u64, duration: i64, until: i64} │ failed
-    uses clock.read, net.read, net.write
+    uses clock.read, net.read, net.write, process.read
 │ Δ session.create(): made {common}
 │ Δ await serve(▾link, name, common): closed {code} │ failed → ■ failed
 │ q := contents(common)

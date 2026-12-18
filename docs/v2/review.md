@@ -1972,6 +1972,12 @@ The fixture takes the version from the V2 package. These cases
 exercise the writer with supplied values. A client cannot request
 the document yet.
 
+Section 16.344 connects the server document to the loopback
+executable. The 15 scripts include partial writes and failed host
+samples. Both servers now pass the two-client activity trial from
+section 16.327. It checks selected counts in a single tube.
+Reservation commands and the job log remain open.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

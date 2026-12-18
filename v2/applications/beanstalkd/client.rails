@@ -7,7 +7,9 @@ import "jobs.rails" as jobs
 import "listing.rails" as listing
 import "output.rails" as output
 import "peek.rails" as peek
+import "process.rails" as process
 import "reply.rails" as reply
+import "report.rails" as summary
 import "session.rails" as session
 import "transport.rails" as transport
 import "tube_stats.rails" as tubes
@@ -122,6 +124,19 @@ control tube_report(
 │ └ bad_name    → ■ stop {finish.broken}
 ╵
 
+control server_report(common: &cell<session.queue>, from: clock.source, limit: u32, used: usize)
+    ■ answer {message: output.pending, count: usize} │ stop {why: finish}
+    uses clock.read, process.read
+│ Δ advance(common, from): current {now} │ stop {why} → ■ stop {why}
+│ Δ session.server_report(common, limit)
+│ ├ found {r}
+│ └ inconsistent → ■ stop {finish.broken}
+│ Δ process.read(): found {host} │ failed → forward word(reply.status.internal_error, used)
+│ Δ summary.write(r, host, now)
+│ ├ made {send} → ■ answer {send, used}
+│ └ invalid     → forward word(reply.status.internal_error, used)
+╵
+
 control publish(
     common: &cell<session.queue>, key: jobs.ticket, now: i64, data: &[u8], used: usize
 ) ■ answer {message: output.pending, count: usize} │ stop {why: finish}
@@ -152,7 +167,7 @@ async control step(
     from: clock.source
 )
     ■ answer {message: output.pending, count: usize} │ stop {why: finish}
-    uses clock.read, net.read
+    uses clock.read, net.read, process.read
 │ Δ await frames.read(who.link, ~w, limit, common)
 │ ├ put {pri, delay, ttr, size, header} →
 │ │ ┆ Δ session.identify(common, ~who.member, activity.kind.producer)
@@ -234,7 +249,7 @@ async control step(
 │ │ ┆ ├ kicked       → forward word(reply.status.kicked, used)
 │ │ ┆ ├ missing      → forward word(reply.status.not_found, used)
 │ │ ┆ └ inconsistent → ■ stop {finish.broken}
-│ ├ stats                     → ■ stop {finish.unsupported}
+│ ├ stats {used}              → forward server_report(common, from, limit, used)
 │ ├ stats_job {id, used}      → forward report(common, from, id, used)
 │ ├ stats_tube {tube, used}   → forward tube_report(common, from, tube, used)
 │ ├ list_tubes {used}         → forward list(common, used)
@@ -250,7 +265,7 @@ pub async control talk(
     who: &~peer, common: &cell<session.queue>, limit: u32, from: clock.source
 )
     ■ stop {why: finish}
-    uses clock.read, net.read, net.write
+    uses clock.read, net.read, net.write, process.read
 │ Δ input.create(): made {~w}
 │ ↻ exchange
 │ ║ Δ await step(~who, ~w, common, limit, from)

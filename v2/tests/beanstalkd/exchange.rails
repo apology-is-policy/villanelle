@@ -14,19 +14,19 @@ pub copy variant finish
 
 pub async control serve(link: queue_connection)
     ■ closed {why: finish, jobs: usize} │ close_failed {why: finish, jobs: usize}
-    uses clock.read, net.read, net.write
+    uses clock.read, net.read, net.write, process.read
 │ forward await exchange(▾link, clock.source.fixed {0})
 ╵
 
 pub async control live(link: queue_connection)
     ■ closed {why: finish, jobs: usize} │ close_failed {why: finish, jobs: usize}
-    uses clock.read, net.read, net.write
+    uses clock.read, net.read, net.write, process.read
 │ forward await exchange(▾link, clock.source.live)
 ╵
 
 async control exchange(link: queue_connection, from: clock.source)
     ■ closed {why: finish, jobs: usize} │ close_failed {why: finish, jobs: usize}
-    uses clock.read, net.read, net.write
+    uses clock.read, net.read, net.write, process.read
 │ Δ session.create(): made {common}
 │ Δ client.join(common, ▾link)
 │ ├ joined {~who}

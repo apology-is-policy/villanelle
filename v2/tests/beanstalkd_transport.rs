@@ -269,3 +269,12 @@ fn the_process_returns_a_whole_sample_or_no_fields() {
         14,
     );
 }
+
+#[test]
+fn a_server_report_counts_its_own_request_and_checks_process_data() {
+    check_transport(
+        "tests/beanstalkd/server_reports.rails",
+        include_str!("beanstalkd/server_reports.rails"),
+        15,
+    );
+}

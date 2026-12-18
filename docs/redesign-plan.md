@@ -621,8 +621,11 @@ On 18 December the loopback server and the original each passed
 (oracle sections 16.301, 16.316 and 16.325). The current executable serves one tube.
 The server now counts commands and connections. The directory
 keeps the number of expired reservations across slot reuse
-(oracle sections 16.327 to 16.336). The server report, reservation
-commands, the job log and the full comparison remain open.
+(oracle sections 16.327 to 16.336). The server now answers `stats`.
+A two-client trial checked 13 pairs of server and tube reports on
+both implementations (oracle sections 16.337 to 16.344). Several
+tubes, reservation commands, the job log and the full comparison
+remain open.
 
 The original was then read (commit `25085c5f`), and the author chose four
 things for the port, on the same day:

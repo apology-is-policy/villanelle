@@ -1,5 +1,6 @@
 #include "../../settings/host/loopback/signals.h"
 #include "module.h"
+#include "queue_process.h"
 
 #include <inttypes.h>
 #include <signal.h>
@@ -70,6 +71,11 @@ int main(int argc, char **argv) {
         default:
             return usage(stderr, 2);
         }
+    }
+
+    if (queue_process_start() < 0) {
+        fputs("could not initialize process statistics\n", stderr);
+        return 1;
     }
 
     /* A reader can also close the pipe carrying the announcement. */

@@ -4,8 +4,8 @@ The target is the job queue at upstream revision
 [`25085c5f`](https://github.com/beanstalkd/beanstalkd/tree/25085c5f).
 The in-memory job directory can serve several tubes. The loopback
 [server](#starting-the-server) currently uses one tube. It handles
-put, peeks, delete, both kicks, job and tube reports, listings, pauses,
-protocol errors and quit across several TCP connections. A recognized
+put, peeks, delete, both kicks, job, tube and server reports, listings,
+pauses, protocol errors and quit across several TCP connections. A recognized
 but unsupported request closes its connection. See the [upstream
 tests](#running-upstream-tests) run against both servers. Waiting
 workers and persistence remain ahead.
@@ -463,7 +463,7 @@ moves at most one due job for a supplied clock reading.
 supplies a job limit and a clock source. The client samples the
 clock and ticks the tube at a valid put header, again after
 additional reads for its body, at a request for a queue head,
-at either kick command, at a job or tube report and before setting
+at either kick command, at any of the three reports and before setting
 a pause. A peek or deletion by ID needs no clock reading.
 On a recognized command it cannot handle, it returns
 `unsupported`. The caller closes the peer on every outcome.
@@ -795,7 +795,10 @@ MACOSX_DEPLOYMENT_TARGET=15.0 CC=clang TEST_CC=gcc-15 \
 The client observes two connections through 13 pairs of reports.
 It checks malformed and rejected puts, a successful put, missing
 and successful deletes and pauses, both kicks and disconnection.
-At this step only upstream can answer the server-wide query.
+The same client runs against both servers. A `stats` request
+counts itself, first moves due jobs and then takes a snapshot.
+The server returns `INTERNAL_ERROR` for a failed process read or
+an invalid sample. The next request can use the same connection.
 
 A peer takes the producer role at the first accepted put header.
 The command itself counts earlier, once its four numbers have
