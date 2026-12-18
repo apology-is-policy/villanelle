@@ -364,3 +364,13 @@ tube at time zero. It accepts put, the four peek commands and quit,
 and sends error replies for malformed requests. Another valid command
 ends the test with `unsupported`. Run
 `cargo test --test beanstalkd_transport pipelined_puts` from `v2`.
+
+## Taking ownership of a socket
+
+`host/connection.h` declares `queue_adopt`. Give it ownership of a
+connected stream descriptor. The host sets nonblocking mode and
+close-on-exec. It returns an opaque `queue_connection` or closes
+the descriptor and returns null. A normal close reports failure
+even if the operating system already released the descriptor.
+The fault release entry frees the same resources. Neither retries
+the close.

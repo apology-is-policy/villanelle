@@ -1582,6 +1582,11 @@ section 16.276). The test client handles put, four peeks, quit and
 protocol errors. An unsupported valid command stops it. Multiple
 clients, real socket traffic and the upstream comparison remain open.
 
+`the_connection_closes_once_on_return_unwind_or_refusal` checks the
+queue host's resource entry points on local stream sockets (oracle
+section 16.277). The fixture calls the release entry directly. It
+does not exercise the compiler's fault path.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

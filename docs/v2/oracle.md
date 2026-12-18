@@ -14228,6 +14228,25 @@ A failed write leaves the inserted job in the pool and prevents
 the next put. Twenty-three deliberate changes each failed a case,
 including using a fixed priority and returning the wrong ID.
 
+### 16.277 Taking and releasing a connected stream, 17 December 2026
+
+From `v2`, run `cargo test --test beanstalkd_socket the_connection`.
+The C fixture includes the header generated from `transport.rails`.
+For both widths of `usize`, at `-O0` and `-O2`, it reports
+`four retirements and eight refusals`. The same cases ran with
+`-O1 -fsanitize=address,undefined -fno-sanitize-recover=all`.
+
+A local socket pair gives a connected stream. The fixture checks
+its descriptor flags, the peer's EOF, the count of live allocations
+and the number of calls to close. It calls both the normal and the
+fault release entry, with and without an injected interruption after
+close. It tries a negative descriptor, an unconnected stream, a
+connected datagram, four failures setting up the descriptor and a
+refused allocation.
+
+Fifteen changes each failed a case, including keeping a datagram,
+omitting nonblocking mode and retrying an interrupted close.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

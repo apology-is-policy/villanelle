@@ -1,0 +1,47 @@
+//! Exercise the connection host on local stream sockets. Each C fixture
+//! includes the declarations emitted for the corresponding Rails program.
+use std::{fs, process::Command};
+use villanelle_v2::{check, codegen, surface};
+
+fn host_test(name: &str, expected: &str) {
+    let path = "applications/beanstalkd/transport.rails";
+    let program = surface::elaborate_file(path).unwrap().resolve().unwrap();
+    check::check(&program).unwrap().revalidate().unwrap();
+    let dir = std::env::temp_dir().join(format!("vn2_queue_{name}_{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let exe = dir.join("test");
+    for bits in [32, 64] {
+        let header = codegen::emit_c_header(&program, bits);
+        fs::write(dir.join("module.h"), header).unwrap();
+        for opt in ["-O0", "-O2"] {
+            let build = Command::new("clang")
+                .args(["-std=gnu11", "-Wall", "-Wextra", "-Werror", opt, "-I"])
+                .arg(&dir)
+                .args(["-I", "applications/beanstalkd/host"])
+                .arg(format!("tests/beanstalkd/host/{name}_test.c"))
+                .arg("-o")
+                .arg(&exe)
+                .output()
+                .unwrap();
+            assert!(
+                build.status.success(),
+                "{}",
+                String::from_utf8_lossy(&build.stderr)
+            );
+            let out = Command::new(&exe).output().unwrap();
+            assert!(
+                out.status.success(),
+                "{name} usize{bits} {opt} {}\n{}",
+                out.status,
+                String::from_utf8_lossy(&out.stderr)
+            );
+            assert_eq!(String::from_utf8(out.stdout).unwrap(), expected);
+        }
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn the_connection_closes_once_on_return_unwind_or_refusal() {
+    host_test("connection", "four retirements and eight refusals\n");
+}
