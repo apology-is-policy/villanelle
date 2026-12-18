@@ -14302,6 +14302,23 @@ after checking the timeout requested by the host.
 Fourteen changes each failed a case, including preferring the last
 ready descriptor, ignoring a hangup and forgetting the retry.
 
+### 16.281 Putting and peeking over a socket pair, 17 December 2026
+
+From `v2`, run `cargo test --test beanstalkd_socket the_compiled_client`.
+The host links to the LLVM IR for `tests/beanstalkd/exchange.rails`.
+For both widths at `-O0` and `-O2` and with the C host instrumented
+as in section 16.277, the fixture prints `eleven socket exchanges`.
+
+Each peer checks every reply byte and EOF. The caller checks the
+returned reason, job count and descriptor release. A 240-byte
+oversized body with embedded CR LF and a 400-byte command each
+require more than the 230-byte window. A put after either still
+gets the first ID. Other cases include priority order, a binary
+job, a truncated second put, quit, an unsupported command and
+root cancellation. Eight changes each failed a case, including
+dropping one byte of a long read and interchanging the body and
+trailer.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

@@ -4,7 +4,8 @@ The target is the job queue at upstream revision
 [`25085c5f`](https://github.com/beanstalkd/beanstalkd/tree/25085c5f).
 The port reads requests and has an in-memory job directory.
 Tubes share the job directory and schedule jobs independently.
-Persistence, sockets and the upstream server tests are still ahead.
+A test client exchanges puts and peeks with a local socket peer.
+A running queue server, persistence and the upstream tests are still ahead.
 
 ## Reading one request
 
@@ -401,3 +402,12 @@ entry with a readiness or error event. A null interest denotes an
 immediate error. If allocating or polling the array fails, the host
 selects the first entry for a nonblocking completion. With no data
 or space this can fail the connection.
+
+## Running the socket exchange
+
+From `v2`, run `cargo test --test beanstalkd_socket`. The linked
+fixture generates the header and LLVM IR for the test client. It
+runs both widths of `usize` at two optimization levels. The peer
+uses a local stream socket, writes its requests, shuts down its
+write side and checks the replies through EOF. A 240-byte oversized
+job and a 400-byte command each span multiple reads.

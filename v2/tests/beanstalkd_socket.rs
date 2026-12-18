@@ -4,7 +4,11 @@ use std::{fs, process::Command};
 use villanelle_v2::{check, codegen, surface};
 
 fn host_test(name: &str, sources: &[&str], expected: &str) {
-    let path = "applications/beanstalkd/transport.rails";
+    fixture(name, sources, None, expected);
+}
+
+fn fixture(name: &str, sources: &[&str], link: Option<&str>, expected: &str) {
+    let path = link.unwrap_or("applications/beanstalkd/transport.rails");
     let program = surface::elaborate_file(path).unwrap().resolve().unwrap();
     check::check(&program).unwrap().revalidate().unwrap();
     let dir = std::env::temp_dir().join(format!("vn2_queue_{name}_{}", std::process::id()));
@@ -13,8 +17,16 @@ fn host_test(name: &str, sources: &[&str], expected: &str) {
     for bits in [32, 64] {
         let header = codegen::emit_c_header(&program, bits);
         fs::write(dir.join("module.h"), header).unwrap();
+        let module = dir.join("module.ll");
+        if link.is_some() {
+            fs::write(&module, codegen::emit_llvm(&program, bits).unwrap()).unwrap();
+        }
         for opt in ["-O0", "-O2"] {
-            let build = Command::new("clang")
+            let mut compiler = Command::new("clang");
+            if link.is_some() {
+                compiler.arg("-Wno-override-module").arg(&module);
+            }
+            let build = compiler
                 .args(["-std=gnu11", "-Wall", "-Wextra", "-Werror", opt, "-I"])
                 .arg(&dir)
                 .args(["-I", "applications/beanstalkd/host"])
@@ -75,5 +87,15 @@ fn the_host_selects_a_ready_socket_without_using_the_other_stream() {
         "wait",
         &["connection", "read"],
         "twelve selections and two undisturbed streams\n",
+    );
+}
+
+#[test]
+fn the_compiled_client_exchanges_binary_jobs_and_errors_with_a_real_peer() {
+    fixture(
+        "exchange",
+        &["connection", "read", "write", "wait"],
+        Some("tests/beanstalkd/exchange.rails"),
+        "eleven socket exchanges\n",
     );
 }

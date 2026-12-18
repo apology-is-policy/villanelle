@@ -1,0 +1,89 @@
+#include "connection.h"
+#include "expect.h"
+#include "module.h"
+
+#include <errno.h>
+#include <fcntl.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+/* Discriminants of exchange.rails' payload-free finish variant. */
+enum { QUIT, DISCONNECTED, FAILED, CANCELLED, INVALID_COUNT, UNSUPPORTED, BROKEN };
+typedef __typeof__(((vn2_vec *)0)->len) word_size;
+static int cancel_first;
+
+uint8_t vn2_should_cancel_root(uint64_t turn) {
+    return cancel_first && turn == 1;
+}
+
+uint64_t vn2_pick_turn(uint64_t ready_count) {
+    CHECK(ready_count == 1);
+    return 0;
+}
+
+static void exchange(const char *input, size_t size, const char *reply, size_t bytes,
+                     int32_t why, word_size jobs) {
+    int pair[2];
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, pair) == 0);
+    void *link = queue_adopt(pair[0]);
+    CHECK(link);
+    if (size)
+        CHECK(write(pair[1], input, size) == (ssize_t)size);
+    CHECK(shutdown(pair[1], SHUT_WR) == 0);
+
+    int32_t end = -1, close_error = -1;
+    word_size stored = 99, unused = 99;
+    cancel_first = why == CANCELLED;
+    int32_t tag = vn2_call_serve(link, &end, &stored, &close_error, &unused);
+    CHECK(tag == VN2_SERVE_CLOSED);
+    CHECK(end == why && stored == jobs);
+    CHECK(fcntl(pair[0], F_GETFD) == -1 && errno == EBADF);
+    char got[256];
+    CHECK(bytes < sizeof got);
+    size_t off = 0;
+    for (;;) {
+        CHECK(off < sizeof got);
+        ssize_t n = read(pair[1], got + off, sizeof got - off);
+        if (!n)
+            break;
+        CHECK(n > 0);
+        off += n;
+    }
+    CHECK(off == bytes && !memcmp(got, reply, bytes));
+    CHECK(close(pair[1]) == 0);
+}
+
+#define RUN(input, reply, why, jobs) \
+    exchange(input, sizeof(input) - 1, reply, sizeof(reply) - 1, why, jobs)
+#define BINARY "put 8 0 2 4\r\n\x00\xff\r\n\r\n"
+#define PUT "put 1 0 1 2\r\nxy\r\n"
+#define QUIT_LINE "quit\r\n"
+#define TEN "0123\r\n6789"
+#define FIFTY TEN TEN TEN TEN TEN
+#define TWO_HUNDRED FIFTY FIFTY FIFTY FIFTY
+#define FORTY "0123456789012345678901234567890123456789"
+#define TWO_HUNDRED_LETTERS FORTY FORTY FORTY FORTY FORTY
+
+int main(void) {
+    alarm(15);
+    RUN(QUIT_LINE PUT, "", QUIT, 0);
+    RUN(BINARY PUT "peek-ready\r\npeek 1\r\n" QUIT_LINE,
+        "INSERTED 1\r\nINSERTED 2\r\nFOUND 2 2\r\nxy\r\nFOUND 1 4\r\n\x00\xff\r\n\r\n",
+        QUIT, 2);
+    RUN("put 3 2 7 0\r\n\r\npeek-ready\r\npeek-delayed\r\npeek-buried\r\npeek 23\r\n" QUIT_LINE,
+        "INSERTED 1\r\nNOT_FOUND\r\nFOUND 1 0\r\n\r\nNOT_FOUND\r\nNOT_FOUND\r\n", QUIT, 1);
+    RUN("unknown\r\npeek -1\r\n" PUT "peek-ready\r\n" QUIT_LINE,
+        "UNKNOWN_COMMAND\r\nBAD_FORMAT\r\nINSERTED 1\r\nFOUND 1 2\r\nxy\r\n", QUIT, 1);
+    RUN("put 1 2 3 240\r\n" TWO_HUNDRED TEN TEN TEN TEN "!!" PUT "peek 1\r\n" QUIT_LINE,
+        "JOB_TOO_BIG\r\nINSERTED 1\r\nFOUND 1 2\r\nxy\r\n", QUIT, 1);
+    RUN(TWO_HUNDRED_LETTERS TWO_HUNDRED_LETTERS "\r\n" PUT QUIT_LINE,
+        "BAD_FORMAT\r\nINSERTED 1\r\n", QUIT, 1);
+    RUN("put 1 2 3 1\r\naXYpeek-ready\r\n" QUIT_LINE, "EXPECTED_CRLF\r\nNOT_FOUND\r\n", QUIT, 0);
+    RUN(PUT "put 3 4 5 2\r\nQ", "INSERTED 1\r\n", DISCONNECTED, 1);
+    RUN("reserve\r\n" PUT, "", UNSUPPORTED, 0);
+    RUN("", "", DISCONNECTED, 0);
+    RUN("", "", CANCELLED, 0);
+    puts("eleven socket exchanges");
+    return 0;
+}

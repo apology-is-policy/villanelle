@@ -1602,6 +1602,11 @@ checks selection among already ready descriptors (oracle section
 16.280). This host gives precedence to the first ready entry.
 It makes no fairness guarantee across clients.
 
+`the_compiled_client_exchanges_binary_jobs_and_errors_with_a_real_peer`
+links the test client of section 16.276 to the C host and exchanges
+bytes over a local socket pair (oracle section 16.281). There is no
+listener in this test. The clock, tube and command limits still apply.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
