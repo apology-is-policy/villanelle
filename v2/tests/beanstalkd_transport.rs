@@ -116,3 +116,12 @@ fn the_listener_reports_the_bound_port_and_consumes_only_a_live_socket() {
         3,
     );
 }
+
+#[test]
+fn an_accept_can_retry_or_be_cancelled_before_the_peer_transfers() {
+    check_transport(
+        "tests/beanstalkd/incoming.rails",
+        include_str!("beanstalkd/incoming.rails"),
+        10,
+    );
+}

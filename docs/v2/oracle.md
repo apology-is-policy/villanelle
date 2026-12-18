@@ -14343,6 +14343,24 @@ release paths. Fourteen C changes and two Rails changes each failed
 a case. The four connection tests from section 16.277 at the two
 widths and levels ran again with the shared flag setup.
 
+### 16.283 Withdrawing and retrying an accept, 17 December 2026
+
+From `v2`, run `cargo test --test beanstalkd_transport an_accept`
+and `cargo test --test beanstalkd_socket the_listener_keeps`.
+The interpreters agree on ten scripts. With both widths at both
+levels and the instrumentation of section 16.277, the linked
+fixture prints `three peers, withdrawal, cancellation, retry and refusal`.
+
+The fixture first tries an empty nonblocking listener. A peer then
+connects. The host withdraws a ready request. The compiled caller
+cancels a second wait on turn two. Neither calls accept. A simulated
+descriptor limit fails the next request. After a simulated aborted
+connection, the first peer still receives the byte sent by the
+accepted socket. Refusing adoption closes the second socket.
+An interrupt before accepting the third leads to another wait
+and a successful close. Nine changes in C and three in Rails each
+failed a case.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

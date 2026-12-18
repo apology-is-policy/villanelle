@@ -420,3 +420,11 @@ is nonblocking and close-on-exec. It requests `SO_REUSEADDR` as in
 [upstream](https://github.com/beanstalkd/beanstalkd/blob/25085c5f/net.c#L67).
 Another live listener cannot bind the same address. Pass the
 listener by value to `listener.close` to release it.
+
+## Accepting connections
+
+`incoming.accept` borrows the listener. It waits again after an
+interruption, a peer that went away before acceptance or a readiness
+indication without a connection. Withdrawing the wait accepts
+nothing. On `accepted` the caller owns the connection. A failed
+adoption closes the accepted descriptor before returning `failed`.

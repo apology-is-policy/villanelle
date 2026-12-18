@@ -1614,6 +1614,12 @@ and subsequent rebind each failed during development (oracle section
 accept. The listener uses the upstream reuse option. The scripted
 test also checks the port received by the caller.
 
+`the_listener_keeps_a_ready_peer_when_a_wait_is_withdrawn` checks
+an accept from a compiled task. A withdrawn or cancelled wait leaves
+the waiting peer available. A successful accept transfers the new
+connection. Scripts check reentry and cancellation at three turns
+(oracle section 16.283).
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

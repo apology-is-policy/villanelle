@@ -1,0 +1,19 @@
+import "listener.rails" as listener
+import "transport.rails" as transport
+
+extern async control queue_accept(socket: &queue_listener)
+    ■ accepted {connection: queue_connection} │ retry │ failed │ cancelled
+    uses net.accept
+
+┄ A peer can go away while the task is waiting. Rejoin the pool
+┄ before waiting again so other operations have a turn.
+pub async control accept(socket: &queue_listener)
+    ■ accepted {connection: queue_connection} │ failed │ cancelled
+    uses net.accept
+│ ↻ incoming
+│ ║ Δ await queue_accept(socket)
+│ ║ ├ accepted {link} → ■ accepted {▾link}
+│ ║ ├ retry           → ↑ incoming
+│ ║ ├ failed          → ■ failed
+│ ║ └ cancelled       → ■ cancelled
+╵

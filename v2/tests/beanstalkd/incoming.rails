@@ -1,0 +1,25 @@
+import "../../applications/beanstalkd/incoming.rails" as incoming
+import "../../applications/beanstalkd/transport.rails" as transport
+
+pub async control admit(socket: &queue_listener)
+    ■ closed │ failed │ cancelled │ close_failed
+    uses net.accept
+│ Δ await incoming.accept(socket)
+│ ├ accepted {link}
+│ ├ failed    → ■ failed
+│ └ cancelled → ■ cancelled
+│ Δ transport.close(▾link)
+│ ├ closed → ■ closed
+│ └ failed → ■ close_failed
+╵
+
+//! run admit(queue_listener#1) with [queue_accept -> accepted {queue_connection#2}; queue_close -> closed] => done closed {} trace [queue_accept(queue_listener#1) -> accepted {queue_connection#2}; queue_close(queue_connection#2) -> closed]
+//! run admit(queue_listener#1) with [queue_accept -> retry; queue_accept -> retry; queue_accept -> accepted {queue_connection#3}; queue_close -> closed] => done closed {} trace [queue_accept(queue_listener#1) -> retry; queue_accept(queue_listener#1) -> retry; queue_accept(queue_listener#1) -> accepted {queue_connection#3}; queue_close(queue_connection#3) -> closed]
+//! run admit(queue_listener#1) with [queue_accept -> retry; queue_accept -> failed] => done failed {} trace [queue_accept(queue_listener#1) -> retry; queue_accept(queue_listener#1) -> failed]
+//! run admit(queue_listener#1) with [queue_accept -> failed] => done failed {} trace [queue_accept(queue_listener#1) -> failed]
+//! run admit(queue_listener#1) with [queue_accept -> cancelled] => done cancelled {} trace [queue_accept(queue_listener#1) -> cancelled]
+//! run admit(queue_listener#1) with [queue_accept -> retry; queue_accept -> cancelled] => done cancelled {} trace [queue_accept(queue_listener#1) -> retry; queue_accept(queue_listener#1) -> cancelled]
+//! run admit(queue_listener#1) with [queue_accept -> accepted {queue_connection#4}; queue_close -> failed] => done close_failed {} trace [queue_accept(queue_listener#1) -> accepted {queue_connection#4}; queue_close(queue_connection#4) -> failed]
+//! run admit(queue_listener#1) with [] cancel_at 1 => done cancelled {} trace []
+//! run admit(queue_listener#1) with [] cancel_at 2 => done cancelled {} trace []
+//! run admit(queue_listener#1) with [queue_accept -> retry] cancel_at 3 => done cancelled {} trace [queue_accept(queue_listener#1) -> retry]

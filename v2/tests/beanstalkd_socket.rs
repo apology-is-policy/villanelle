@@ -109,3 +109,13 @@ fn the_listener_binds_only_loopback_and_releases_a_failed_setup() {
         "loopback bind, collision, reuse and eight injected errors\n",
     );
 }
+
+#[test]
+fn the_listener_keeps_a_ready_peer_when_a_wait_is_withdrawn() {
+    fixture(
+        "incoming",
+        &["connection", "read", "write", "wait", "listener"],
+        Some("tests/beanstalkd/incoming.rails"),
+        "three peers, withdrawal, cancellation, retry and refusal\n",
+    );
+}
