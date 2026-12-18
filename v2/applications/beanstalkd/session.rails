@@ -67,3 +67,24 @@ pub control kick(common: &cell<queue>, bound: u32) ■ kicked {count: u32} │ i
 │ ║ ├ finished {n} → ■ kicked {n}
 │ ║ └ inconsistent → ■ inconsistent
 ╵
+
+┄ Process the delayed heap before ending the pause, as in prottick.
+┄ One reading applies to the whole turn. A paused tube can still
+┄ gain ready jobs, even though no waiter can take them yet.
+pub control tick(common: &cell<queue>, now: i64) ■ idle │ waiting {until: i64} │ inconsistent
+│ q: &~queue := ~open(common)
+│ ↻ delayed
+│ ║ Δ schedule.promote(~q.tube, ~q.pool.places, q.pool.directory, now)
+│ ║ ├ ready        → ↑ delayed
+│ ║ ├ empty →
+│ ║ │ ┆ Δ schedule.poll_pause(~q.tube, now)
+│ ║ │ ┆ ├ active          → ■ idle
+│ ║ │ ┆ ├ resumed         → ■ idle
+│ ║ │ ┆ └ waiting {until} → ■ waiting {until}
+│ ║ ├ waiting {due} →
+│ ║ │ ┆ Δ schedule.poll_pause(~q.tube, now)
+│ ║ │ ┆ ├ active          → ■ waiting {due}
+│ ║ │ ┆ ├ resumed         → ■ waiting {due}
+│ ║ │ ┆ └ waiting {pause} → ■ waiting {? due < pause → due │ pause}
+│ ║ └ inconsistent → ■ inconsistent
+╵

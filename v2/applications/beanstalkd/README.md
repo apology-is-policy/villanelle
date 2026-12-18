@@ -481,3 +481,11 @@ same opening of the cell.
 `kick-job` replies with `KICKED` or `NOT_FOUND`. The reply to
 `kick` includes the count even for an empty queue, as in the
 [command handlers](https://github.com/beanstalkd/beanstalkd/blob/25085c5f/prot.c#L1616-L1651).
+
+## Waking a tube
+
+`session.tick` uses one reading to move all the due delayed jobs,
+then expires a pause. The order follows
+[prottick](https://github.com/beanstalkd/beanstalkd/blob/25085c5f/prot.c#L2140-L2181).
+The next wake time is the earlier of the next delayed job and the
+end of the pause. With neither pending the outcome is `idle`.

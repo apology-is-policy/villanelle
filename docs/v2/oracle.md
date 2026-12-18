@@ -14458,6 +14458,18 @@ levels and with the C host instrumented as in section 16.277.
 Ten changes failed a script, including substituting the batch
 reply for the single-job reply.
 
+### 16.290 A clock tick on the shared tube, 18 December 2026
+
+From `v2`, run `cargo test --test beanstalkd_transport the_shared_queue_retains`.
+Sixteen more scripts in `connections.rails` check the timer, the pause
+state and the ready, delayed and urgent counts. Two jobs with the
+same deadline both move on the tick at that deadline. A later
+pause can remain active after the last promotion. The call returns
+the earlier future deadline or reports that no timer is needed.
+A damaged urgent count prevents promotion. The interpreters agreed
+on all 28 scripts. Thirteen changes failed a case, including stopping
+after one promotion and choosing the later of two deadlines.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

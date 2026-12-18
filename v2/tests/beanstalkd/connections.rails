@@ -1,4 +1,5 @@
 import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/schedule.rails" as schedule
 import "../../applications/beanstalkd/session.rails" as session
 import "../../applications/beanstalkd/peek.rails" as peek
 
@@ -123,3 +124,50 @@ pub control recorded(ttr: u32)
 //! run refusal(3) => done observed {3, 1, 1} trace []
 //! run recorded(0) => done fields {1, 1, 1031, 21, 1, -4} trace []
 //! run recorded(7) => done fields {1, 1, 1031, 21, 7, -4} trace []
+
+control put_later(common: &cell<session.queue>, pri: u32, delay: u32) ■ ok │ broken
+│ data: [u8] := []
+│ Δ session.put(common, pri, delay, 1, 0, data)
+│ ├ inserted     → ■ ok
+│ ├ overflow     → ■ broken
+│ ├ no_ids       → ■ broken
+│ └ inconsistent → ■ broken
+╵
+
+pub control cycle(paused: bool, delay: u32, now: i64, bad: bool)
+    ■ snapshot {wake: i64, stopped: bool, ready: usize, delayed: usize, urgent: usize}
+    ■ refused │ broken
+│ Δ session.create(): made {common}
+│ Δ put_later(common, 1030, 1): ok │ broken → ■ broken
+│ Δ put_later(common, 200, 1): ok │ broken → ■ broken
+│ Δ put_later(common, 100, 4): ok │ broken → ■ broken
+│ q: &~session.queue := ~open(common)
+│ ? bad → q.tube.urgent ← usize.max
+│ ? paused →
+│ ┆ Δ schedule.pause(~q.tube, 0, delay): paused │ overflow → ■ broken
+│ ~wake: i64 := -1
+│ Δ session.tick(common, now)
+│ ├ idle
+│ ├ waiting {at} → wake ← at
+│ └ inconsistent → ■ refused
+│ final := contents(common)
+│ stopped: bool := Δ final.tube.service: active → false │ paused → true
+│ ■ snapshot {wake, stopped, len(final.tube.ready), len(final.tube.delayed), final.tube.urgent}
+╵
+
+//! run cycle(false, 0, -1, false) => done snapshot {1000000000, false, 0, 3, 0} trace []
+//! run cycle(false, 0, 999999999, false) => done snapshot {1000000000, false, 0, 3, 0} trace []
+//! run cycle(false, 0, 1000000000, false) => done snapshot {4000000000, false, 2, 1, 1} trace []
+//! run cycle(false, 0, 4000000000, false) => done snapshot {-1, false, 3, 0, 2} trace []
+//! run cycle(true, 0, 0, false) => done snapshot {1, true, 0, 3, 0} trace []
+//! run cycle(true, 0, 1, false) => done snapshot {1000000000, false, 0, 3, 0} trace []
+//! run cycle(true, 1, 0, false) => done snapshot {1000000000, true, 0, 3, 0} trace []
+//! run cycle(true, 1, 1000000000, false) => done snapshot {4000000000, false, 2, 1, 1} trace []
+//! run cycle(true, 3, 1, false) => done snapshot {1000000000, true, 0, 3, 0} trace []
+//! run cycle(true, 3, 1000000000, false) => done snapshot {3000000000, true, 2, 1, 1} trace []
+//! run cycle(true, 3, 2999999999, false) => done snapshot {3000000000, true, 2, 1, 1} trace []
+//! run cycle(true, 3, 3000000000, false) => done snapshot {4000000000, false, 2, 1, 1} trace []
+//! run cycle(true, 6, 4000000000, false) => done snapshot {6000000000, true, 3, 0, 2} trace []
+//! run cycle(true, 6, 6000000000, false) => done snapshot {-1, false, 3, 0, 2} trace []
+//! run cycle(true, 1, 9223372036854775807, false) => done snapshot {-1, false, 3, 0, 2} trace []
+//! run cycle(true, 0, 1000000000, true) => done refused {} trace []

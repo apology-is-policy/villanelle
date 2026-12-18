@@ -1651,6 +1651,10 @@ The two tests of section 16.285 now cover kicks on a connection
 (oracle section 16.289). The client can kick delayed jobs. A
 buried job still needs a test setup outside the connection.
 
+`connections.rails` now tests a tick with multiple promotions and
+a pause (oracle section 16.290). The test supplies the reading. No
+task waits for the returned deadline yet.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
