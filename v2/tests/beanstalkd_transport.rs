@@ -278,3 +278,12 @@ fn a_server_report_counts_its_own_request_and_checks_process_data() {
         15,
     );
 }
+
+#[test]
+fn the_drain_flag_is_sampled_again_on_each_read() {
+    check_transport(
+        "tests/beanstalkd/drain.rails",
+        include_str!("beanstalkd/drain.rails"),
+        3,
+    );
+}

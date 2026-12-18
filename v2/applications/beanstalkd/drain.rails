@@ -1,0 +1,9 @@
+┄ Read again when a complete body arrives. A header can precede
+┄ the signal even when the final byte follows it.
+extern control queue_drain() ■ accepting │ draining uses process.read
+
+pub control read() ■ current {draining: bool} uses process.read
+│ Δ queue_drain()
+│ ├ accepting → ■ current {false}
+│ └ draining  → ■ current {true}
+╵

@@ -1996,6 +1996,10 @@ progress once the valid body ends. A bad trailer takes precedence.
 The comparison uses the real upstream executable since its test
 harness starts an in-process server with different signal handlers.
 
+Section 16.348 checks the two answers to the process read and
+the number of times it runs. The native handler and the points
+where the queue reads the flag remain open.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

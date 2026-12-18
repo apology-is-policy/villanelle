@@ -1,0 +1,11 @@
+import "../../applications/beanstalkd/drain.rails" as drain
+
+pub control probe() ■ pair {first: bool, second: bool} uses process.read
+│ Δ drain.read(): current {one}
+│ Δ drain.read(): current {two}
+│ ■ pair {one, two}
+╵
+
+//! run probe() with [queue_drain -> accepting; queue_drain -> accepting] => done pair {false, false} trace [queue_drain() -> accepting; queue_drain() -> accepting]
+//! run probe() with [queue_drain -> accepting; queue_drain -> draining] => done pair {false, true} trace [queue_drain() -> accepting; queue_drain() -> draining]
+//! run probe() with [queue_drain -> draining; queue_drain -> draining] => done pair {true, true} trace [queue_drain() -> draining; queue_drain() -> draining]

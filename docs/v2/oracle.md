@@ -15530,6 +15530,19 @@ the process. Reading the next line gave `Connection reset by peer`.
 The original activity observer still passed against both servers
 after sharing its wire reader with this test.
 
+### 16.348 A fresh read of drain mode, 18 December 2026
+
+[The process read](../../v2/applications/beanstalkd/drain.rails)
+returns whether the server is draining. The signal can arrive
+between any two reads. There is no operation to resume accepting
+puts. The native process owns the flag.
+
+In `beanstalkd_transport`,
+`the_drain_flag_is_sampled_again_on_each_read` gave three pairs
+of reads at each width with no failures. They cover no signal,
+a signal between reads and both reads after the signal. Reversing
+either answer and adding an extra read each failed a trace.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
