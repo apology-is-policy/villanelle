@@ -55,3 +55,14 @@ pub control using_tube(name: &string) ■ ready {text: string} │ invalid
 │ ? end ≠ len(name) → ■ invalid
 │ ■ ready {"USING {tube}\r\n"}
 ╵
+
+pub copy variant payload: reserved {id: u64} │ found {id: u64} │ ok
+
+┄ The sender writes a final CR LF after the body. The count excludes it.
+pub control with_body(kind: payload, data: [u8]) ■ prepared {header: string, body: [u8]}
+│ size := len(data)
+│ Δ kind
+│ ├ reserved {id} → ■ prepared {"RESERVED {id} {size}\r\n", data}
+│ ├ found {id}    → ■ prepared {"FOUND {id} {size}\r\n", data}
+│ └ ok            → ■ prepared {"OK {size}\r\n", data}
+╵

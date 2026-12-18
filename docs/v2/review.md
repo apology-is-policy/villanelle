@@ -1535,6 +1535,10 @@ jobs, without sockets or storage (oracle section 16.268).
 `v2/tests/beanstalkd_wire.rs` checks the single-line replies and
 the names in `USING` (oracle section 16.269). It does not send them.
 
+`the_size_of_a_reply_counts_body_bytes_without_the_last_delimiter`
+in the same file checks the headers and bodies separately before
+the sender adds the last delimiter (oracle section 16.270).
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

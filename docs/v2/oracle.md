@@ -14112,6 +14112,19 @@ must occupy the whole argument. The cases include names of 200 and
 Twenty-eight changes each failed a case. Dropping CR from any
 reply fails, as does accepting just the first word of a tube name.
 
+### 16.270 Job data and the count in its header, 17 December 2026
+
+From `v2`, run `cargo test --test beanstalkd_wire the_size_of_a_reply`.
+The two interpreters agreed on 15 cases. Each of `RESERVED`, `FOUND`
+and `OK` carries the byte count without the trailing CR LF. The
+test passes an empty body, a zero and 255 followed by CR LF, a
+multibyte string, two CR LF pairs and all 256 byte values. It checks
+the whole header and the bytes still owned by the sender.
+
+Ten changes each failed a case. Counting the final delimiter, swapping
+the fields of a job header, losing a nonempty body or writing a bare
+LF all change the observed end.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

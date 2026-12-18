@@ -465,3 +465,27 @@ fn status_replies_preserve_counts_ids_and_the_line_ending() {
     }
     check_cases("applications/beanstalkd/reply.rails", &cases, 33);
 }
+
+#[test]
+fn the_size_of_a_reply_counts_body_bytes_without_the_last_delimiter() {
+    let mut cases = String::new();
+    let all: Vec<_> = (0..=u8::MAX).collect();
+    for data in [&[][..], b"\0\xff\r\n", "a🦊é".as_bytes(), b"\r\n\r\n", &all] {
+        for (tag, start) in [
+            ("payload.reserved {17}", "RESERVED 17"),
+            (
+                "payload.found {18446744073709551615}",
+                "FOUND 18446744073709551615",
+            ),
+            ("payload.ok", "OK"),
+        ] {
+            writeln!(
+                cases,
+                "//! run with_body({tag}, {data:?}) => done prepared {{\"{start} {}\\r\\n\", {data:?}}}",
+                data.len()
+            )
+            .unwrap();
+        }
+    }
+    check_cases("applications/beanstalkd/reply.rails", &cases, 15);
+}

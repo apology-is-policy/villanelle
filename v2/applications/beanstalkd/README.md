@@ -288,3 +288,11 @@ its CR LF. A successful `kick-job` uses `kicked`. For `kick`, use
 job, `put_buried` includes the ID. A successful `bury` uses the bare
 `buried`. See the [upstream messages](https://github.com/beanstalkd/beanstalkd/blob/25085c5f/prot.c).
 `reply.using_tube` checks the entire tube name before writing it.
+
+## Replies with a body
+
+`reply.with_body` takes ownership of the bytes. It returns a header
+ending in CR LF and the same bytes. Use `reserved` or `found` with
+the job ID, and `ok` for lists and statistics. The length in the
+header excludes the CR LF to be written after the body, even when
+the body is empty or already ends with those bytes.
