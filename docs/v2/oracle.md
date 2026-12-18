@@ -14625,6 +14625,24 @@ ran at both optimization levels. Ten changes failed cases.
 Fifty further runs at 64 bits with address and undefined behavior
 instrumentation gave the same output.
 
+### 16.300 A loopback queue process, 18 December 2026
+
+Run `cargo test --test beanstalkd_server` in `v2`. The process
+test builds the Rails entry with the public build script, starts
+it on an ephemeral port and checks that another process cannot
+bind the same port. SIGINT stops the idle listener. After rebinding
+the same port with a one-byte limit, one write contains a rejected
+two-byte job, a successful one-byte job and a partial request.
+SIGTERM stops the process with one connection and no errors. The
+client sees EOF. A read-only stdout, twelve invalid option lists
+and help bring the count to seventeen process launches.
+
+The same assertions ran at both widths with Clang at `-O0` and
+`-O2` and with the C sources instrumented at `-O1` for address
+and undefined behavior checks. Fourteen deliberate changes failed
+cases, including passing a different size limit to Rails and
+ignoring the failure to announce the address.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

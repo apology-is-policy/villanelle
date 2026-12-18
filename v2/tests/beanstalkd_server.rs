@@ -1,0 +1,80 @@
+//! Build the public executable and drive it as a separate process.
+#[path = "../applications/beanstalkd/tests/process.rs"]
+mod process;
+use process::{Server, connect};
+use std::{
+    fs,
+    io::{Read, Write},
+    path::Path,
+    process::Command,
+};
+
+fn exercise(exe: &Path) {
+    let usage = "usage: queue [-l 127.0.0.1] [-p port] [-z max-job-bytes]\n";
+    Server::spawn(exe, &["-h"]).expect(0, usage, "");
+    for args in [
+        &["-l", "0.0.0.0"][..],
+        &["-p", "-1"],
+        &["-p65536"],
+        &["-p", ""],
+        &["-p", "2x"],
+        &["-p"],
+        &["-z", "18446744073709551616"],
+        &["-z", " 2"],
+        &["-z"],
+        &["-b", "unused"],
+        &["-"],
+        &["ignored"],
+    ] {
+        Server::spawn(exe, args).expect(2, "", usage);
+    }
+
+    // Give the server a read-only stdout. A lost announcement must
+    // terminate even if no connection or signal ever arrives.
+    let closed = std::fs::File::open("/dev/null").unwrap();
+    Server::with_stdout(exe, &["-p0"], closed.into()).expect(
+        1,
+        "",
+        "could not announce listener\n",
+    );
+
+    let mut idle = Server::spawn(exe, &["-l", "127.0.0.1", "-p0", "-z18446744073709551615"]);
+    let address = idle.address();
+    let port = address.port().to_string();
+    Server::spawn(exe, &["-p", &port]).expect(1, "", "could not listen\n");
+    idle.signal("-INT");
+    idle.expect(0, "", "stopped after 0 connections with 0 errors\n");
+
+    let mut busy = Server::spawn(exe, &["-p", &port, "-z", "1"]);
+    assert_eq!(busy.address(), address);
+    let mut peer = connect(address);
+    peer.write_all(b"put 1 0 1 2\r\nxy\r\nput 1 0 1 1\r\nx\r\np")
+        .unwrap();
+    let expected = b"JOB_TOO_BIG\r\nINSERTED 1\r\n";
+    let mut reply = vec![0; expected.len()];
+    peer.read_exact(&mut reply).unwrap();
+    assert_eq!(reply, expected);
+    busy.signal("-TERM");
+    busy.expect(0, "", "stopped after 1 connections with 0 errors\n");
+    assert_eq!(peer.read(&mut [0]).unwrap(), 0);
+}
+
+#[test]
+fn the_queue_process_checks_options_and_stops_with_an_unfinished_request() {
+    let dir = std::env::temp_dir().join(format!("vn2_server_{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let exe = dir.join("queue");
+    let build = Command::new("applications/beanstalkd/host/build.sh")
+        .arg(env!("CARGO_BIN_EXE_vn2"))
+        .arg(&exe)
+        .output()
+        .unwrap();
+    assert!(
+        build.status.success(),
+        "{}\n{}",
+        String::from_utf8_lossy(&build.stdout),
+        String::from_utf8_lossy(&build.stderr)
+    );
+    exercise(&exe);
+    fs::remove_dir_all(dir).unwrap();
+}

@@ -2,11 +2,12 @@
 
 The target is the job queue at upstream revision
 [`25085c5f`](https://github.com/beanstalkd/beanstalkd/tree/25085c5f).
-The in-memory job directory can serve several tubes. The linked
-service fixture uses one tube and serves multiple clients over TCP.
-It handles put, peeks, delete, both kicks, protocol errors and quit.
-A standalone server, waiting workers, persistence and the upstream
-tests remain ahead.
+The in-memory job directory can serve several tubes. The loopback
+[server](#starting-the-server) currently uses one tube. It handles
+put, peeks, delete, both kicks, protocol errors and quit across
+several TCP connections. A recognized but unsupported request
+closes its connection. Waiting workers, persistence and the
+upstream tests remain ahead.
 
 ## Reading one request
 
@@ -562,3 +563,25 @@ already transferred data, its result stands.
 The port includes the signal pipe in every poll while the
 handlers are installed, even when there is only one operation.
 A stop can therefore wake an idle listener.
+
+Build with Clang and the V2 compiler. From `v2`, run
+
+```sh
+cargo build --locked --release --bin vn2
+applications/beanstalkd/host/build.sh target/release/vn2 /tmp/queue
+/tmp/queue -p 0
+```
+
+The first line on stdout gives the address, for example
+`127.0.0.1:51345`. Without options the server listens on
+`127.0.0.1:11300` and accepts jobs up to 65,535 bytes.
+`-p 0` requests an available port. Use `-z` to change the
+job limit. Only the loopback address is accepted for `-l`.
+These options take unsigned decimal numbers or the literal
+address. Other upstream options such as the log directory are
+unsupported. A failed announcement stops the server.
+
+Send SIGINT or SIGTERM to stop accepting, cancel pending
+operations and close the connections. A second signal forces
+an immediate exit. Jobs are held only in memory. Run
+`cargo test --test beanstalkd_server` to exercise the process.

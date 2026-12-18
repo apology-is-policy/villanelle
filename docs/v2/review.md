@@ -1712,6 +1712,13 @@ the restored source, all fifty repetitions succeeded. The fixture
 checks readiness without a blocking system call. An executable
 still has to exercise the blocked server.
 
+The port can now run as a separate process (oracle 16.300).
+The process test covers idle shutdown and a client with an
+unfinished request. The first auxiliary build passed C include
+flags to a separate IR compilation and Clang rejected the unused
+arguments. The repeat used those flags only for C. No comparison
+with the upstream server has run here.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
