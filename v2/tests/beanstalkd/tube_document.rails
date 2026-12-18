@@ -1,0 +1,17 @@
+import "../../applications/beanstalkd/output.rails" as output
+import "../../applications/beanstalkd/tube_stats.rails" as stats
+
+pub control render(name: string, large: bool)
+    ■ reply {header: [u8], data: [u8], tail: [u8]} │ invalid │ failed
+│ ~r := stats.record {stats.counts {1, 2, 3, 4, 5, 23, 9}, 6, 8, 7, 10, 11, 12}
+│ ? large →
+│ ┆ r ← stats.record {
+│ ┆     stats.counts {1, 2, 3, 4, 5, u64.max, u64.max - 14},
+│ ┆     u32.max, u32.max - 1, 7, u64.max - 1,
+│ ┆     4294967295, 13518339331}
+│ Δ stats.write(name, r): made {send} │ bad_name → ■ invalid
+│ Δ output.offer(send)
+│ ├ buffers {head, body, end} → ■ reply {clone(head), clone(body), clone(end)}
+│ ├ finished                  → ■ failed
+│ └ inconsistent              → ■ failed
+╵

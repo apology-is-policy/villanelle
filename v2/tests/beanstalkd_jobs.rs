@@ -301,3 +301,57 @@ fn the_jobs_in_one_tube_partition_into_queues_and_reservations() {
         46,
     );
 }
+
+#[test]
+fn the_tube_document_keeps_the_order_and_length_of_all_fields() {
+    let mut cases = String::new();
+    for tube in ["default", "$()+-./;_", "a", &"z".repeat(200)] {
+        for large in [false, true] {
+            let (total, deletes, users, watchers, pauses, delay, left) = if large {
+                (
+                    u64::MAX,
+                    u64::MAX - 14,
+                    u32::MAX,
+                    u32::MAX - 1,
+                    u64::MAX - 1,
+                    u32::MAX,
+                    13_518_339_331i64,
+                )
+            } else {
+                (23, 9, 6, 8, 10, 11, 12)
+            };
+            let body = format!(
+                "---\nname: \"{tube}\"\ncurrent-jobs-urgent: 1\ncurrent-jobs-ready: 2\n\
+                 current-jobs-reserved: 3\ncurrent-jobs-delayed: 4\ncurrent-jobs-buried: 5\n\
+                 total-jobs: {total}\ncurrent-using: {users}\ncurrent-watching: {watchers}\n\
+                 current-waiting: 7\ncmd-delete: {deletes}\ncmd-pause-tube: {pauses}\n\
+                 pause: {delay}\npause-time-left: {left}\n"
+            );
+            let header = format!("OK {}\r\n", body.len());
+            writeln!(
+                cases,
+                "//! run render({tube:?}, {large}) => done reply {{{:?}, {:?}, [13, 10]}}",
+                header.as_bytes(),
+                body.as_bytes()
+            )
+            .unwrap();
+        }
+    }
+    for name in [
+        "",
+        "-leading",
+        "x ",
+        "a b",
+        "a\nb",
+        "a\"b",
+        "é",
+        &"y".repeat(201),
+    ] {
+        writeln!(
+            cases,
+            "//! run render({name:?}, false) => done invalid {{}}"
+        )
+        .unwrap();
+    }
+    beanstalkd::check_cases("tests/beanstalkd/tube_document.rails", cases.trim_end(), 16);
+}

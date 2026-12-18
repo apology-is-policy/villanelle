@@ -15044,6 +15044,23 @@ waiting counts at and above the number watching and damaged state.
 Both interpreters agreed on all 46. Fifteen changes failed cases,
 including capping the time left at the original duration.
 
+### 16.322 The tube document, 18 December 2026
+
+The [writer](../../v2/applications/beanstalkd/tube_stats.rails)
+validates the entire name before quoting it and orders the fields
+as in the [original](https://github.com/beanstalkd/beanstalkd/blob/25085c5f/prot.c#L194-L209).
+The announced size counts the first three dashes, every field
+and every LF through the one after the remaining seconds.
+The CR LF that follows is outside the document.
+
+The two interpreters agreed on 16 cases. The Rust test builds
+the expected bytes separately, with distinct field values and a
+second record near the integer limits. It checks four legal names
+and eight invalid ones. Twenty-three changes failed cases,
+including changing the line order, removing the quotes and
+zeroing each number in turn. The earlier 46 cases for the
+snapshot and job counts still agreed.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

@@ -1853,6 +1853,11 @@ The tube snapshot uses the time of the queue tick (18 December,
 oracle 16.321). The waiting counts supplied by the test are fixture
 data. The connection does not yet wait for a reservation.
 
+The tube statistics writer has a byte comparison in
+`the_tube_document_keeps_the_order_and_length_of_all_fields`
+(18 December, oracle 16.322). It takes a snapshot from its caller.
+The request and reply still need to be joined.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

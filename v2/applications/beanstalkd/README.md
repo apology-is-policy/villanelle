@@ -754,3 +754,7 @@ After a tick, `session.tube_report` takes the same time and returns
 the name, job counts, users, watchers, waiting clients, pause count
 and whole seconds for the duration and time left. The result can
 outlive the opening of the shared queue.
+
+`tube_stats.write` checks the tube name and returns an owned
+reply for `transport.send`. The length on the `OK` line excludes
+the final CR LF.

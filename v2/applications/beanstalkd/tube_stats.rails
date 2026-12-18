@@ -1,6 +1,9 @@
 import "job_stats.rails" as time
+import "output.rails" as output
+import "reply.rails" as reply
 import "schedule.rails" as schedule
 import "store.rails" as store
+import "wire.rails" as wire
 
 pub copy struct counts {
     urgent: usize,
@@ -61,4 +64,21 @@ pub control read(pool: &store.pool, t: &schedule.tube, now: i64)
 │   ┆ Δ time.seconds(now, until): elapsed {remaining}
 │   ┆ left ← remaining
 │ ■ found {record {jobs, t.users, t.watchers, t.waiting, t.pauses, pause, left}}
+╵
+
+pub control write(name: &string, r: &record)
+    ■ made {send: output.pending} │ bad_name
+│ Δ wire.tube_name(bytes(name), 0): name {tube, end} │ bad_format → ■ bad_name
+│ ? end ≠ len(name) → ■ bad_name
+│ j := r.jobs
+│ info := "---\nname: \"{tube}\"\ncurrent-jobs-urgent: {j.urgent}\n"
+│ heads := "current-jobs-ready: {j.ready}\ncurrent-jobs-reserved: {j.reserved}\n"
+│ rest := "current-jobs-delayed: {j.delayed}\ncurrent-jobs-buried: {j.buried}\n"
+│ puts := "total-jobs: {j.total}\ncurrent-using: {r.users}\n"
+│ readers := "current-watching: {r.watchers}\ncurrent-waiting: {r.waiting}\n"
+│ commands := "cmd-delete: {j.deletes}\ncmd-pause-tube: {r.pauses}\n"
+│ timer := "pause: {r.pause}\npause-time-left: {r.left}\n"
+│ text := "{info}{heads}{rest}{puts}{readers}{commands}{timer}"
+│ data: &[u8] := bytes(text)
+│ forward output.with_body(reply.payload.ok, clone(data))
 ╵
