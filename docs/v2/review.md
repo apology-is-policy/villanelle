@@ -1901,6 +1901,10 @@ steps in `seed` (J6). Each mutually exclusive setup now returns
 after its assignment. The checker validated 6,976 certificates with
 the same limit. The client does not yet set a role from a request.
 
+Section 16.330 sets the producer role after a valid in-limit header.
+The 20 client scripts check both sides of the close and the host
+trace. Workers and the server's command totals are still absent.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

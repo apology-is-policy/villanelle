@@ -15182,6 +15182,23 @@ when the tube was full. The 24 clients cases and 247 scripts in the
 nine reader and service fixtures still agreed between interpreters.
 The role marks in this step come from the test.
 
+### 16.330 A producer from the first accepted header, 18 December 2026
+
+[The client](../../v2/applications/beanstalkd/client.rails) takes
+the producer role before reading the clock or waiting for the body.
+A bad or oversized header does not confer the role. A bad trailer,
+a failure while reading the body and deleting the last job leave it
+in place until the peer closes.
+
+`vn2 test v2/tests/beanstalkd/accounting.rails` gave 20 runs,
+20 comparisons with the erased semantics and no failures. The
+scripts check the flags and counts before close, then the live
+and cumulative counts afterwards, even when close fails. Ten
+changes failed cases. They include marking before parsing, marking
+after reading the clock and rejecting a second put. The 247 reader
+and service cases still agreed. No reservation command takes the
+worker role yet.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

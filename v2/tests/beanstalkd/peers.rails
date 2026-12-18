@@ -4,10 +4,11 @@ import "../../applications/beanstalkd/incoming.rails" as incoming
 import "../../applications/beanstalkd/session.rails" as session
 import "../../applications/beanstalkd/transport.rails" as transport
 
-async control worker(who: client.peer, common: &cell<session.queue>, peer: u8)
+async control worker(admitted: client.peer, common: &cell<session.queue>, peer: u8)
     ■ finished {number: u8, reason: u8}
     uses clock.read, net.read, net.write
-│ Δ await client.talk(who, common, 4, clock.source.fixed {0}): stop {why}
+│ ~who := ▾admitted
+│ Δ await client.talk(~who, common, 4, clock.source.fixed {0}): stop {why}
 │ code: u8 := Δ why
 │ ├ quit          → 0
 │ ├ disconnected  → 1

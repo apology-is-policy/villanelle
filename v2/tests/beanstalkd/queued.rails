@@ -26,10 +26,10 @@ pub async control probe(link: queue_connection, first: u64)
 │ Δ session.create(): made {common}
 │ Δ start_at(common, first): set
 │ Δ client.join(common, ▾link)
-│ ├ joined {who}
+│ ├ joined {~who}
 │ ├ full   → ■ failed
 │ └ failed → ■ failed
-│ Δ await client.talk(who, common, 4, clock.source.live): stop {result}
+│ Δ await client.talk(~who, common, 4, clock.source.live): stop {result}
 │ code: u8 := Δ result
 │ ├ quit          → 0
 │ ├ disconnected  → 1

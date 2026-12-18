@@ -251,3 +251,12 @@ fn a_connection_and_its_tube_join_and_leave_together() {
         32,
     );
 }
+
+#[test]
+fn only_an_accepted_put_header_makes_the_peer_a_producer() {
+    check_transport(
+        "tests/beanstalkd/accounting.rails",
+        include_str!("beanstalkd/accounting.rails"),
+        20,
+    );
+}

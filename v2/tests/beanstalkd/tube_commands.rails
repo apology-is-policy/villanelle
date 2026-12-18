@@ -14,10 +14,10 @@ pub async control serve(link: queue_connection, name: string, common: &cell<sess
     uses clock.read, net.read, net.write
 │ ? len(name) > 0 → Δ rename(common, name): set
 │ Δ client.join(common, ▾link)
-│ ├ joined {who}
+│ ├ joined {~who}
 │ ├ full   → ■ failed
 │ └ failed → ■ failed
-│ Δ await client.talk(who, common, 4, clock.source.live): stop {result}
+│ Δ await client.talk(~who, common, 4, clock.source.live): stop {result}
 │ code: u8 := Δ result
 │ ├ quit          → 0
 │ ├ disconnected  → 1

@@ -29,10 +29,10 @@ async control exchange(link: queue_connection, from: clock.source)
     uses clock.read, net.read, net.write
 │ Δ session.create(): made {common}
 │ Δ client.join(common, ▾link)
-│ ├ joined {who}
+│ ├ joined {~who}
 │ ├ full   → ■ close_failed {finish.broken, 0}
 │ └ failed → ■ close_failed {finish.broken, 0}
-│ Δ await client.talk(who, common, 4, from): stop {result}
+│ Δ await client.talk(~who, common, 4, from): stop {result}
 │ why: finish := Δ result
 │ ├ quit          → finish.quit
 │ ├ disconnected  → finish.disconnected
