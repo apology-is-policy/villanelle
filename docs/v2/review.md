@@ -2057,6 +2057,11 @@ Section 16.358 checks both directions of the two unsigned log
 fields. It uses independent expected bytes in each direction.
 Signed times and framing remain open.
 
+Section 16.359 covers signed time fields, including the minimum
+that cannot itself be negated. These tests are for the representation
+of a field. Which negative values a job permits is a separate
+question for recovery.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

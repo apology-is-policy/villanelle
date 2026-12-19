@@ -26,3 +26,15 @@ pub control append_wide(out: &~[u8], n: u64) ■ written
 │ Δ append_word(~out, u32(n mod 4294967296)): written
 │ forward append_word(~out, u32(n ÷ 4294967296))
 ╵
+
+┄ Reflect the upper half around −1 to stay in range at i64.min.
+pub control signed(data: &[u8]) ■ read {value: i64} │ incomplete
+│ Δ wide(data): read {bits} │ incomplete → ■ incomplete
+│ ? bits ≤ u64(i64.max) → ■ read {i64(bits)}
+│ ■ read {-1 - i64(u64.max - bits)}
+╵
+
+pub control append_signed(out: &~[u8], n: i64) ■ written
+│ ? n ≥ 0 → forward append_wide(~out, u64(n))
+│ forward append_wide(~out, u64.max - u64(0 - (n + 1)))
+╵

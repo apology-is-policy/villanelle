@@ -19,3 +19,13 @@ pub control write_wide(value: u64) ■ encoded {bytes: [u8]}
 │ Δ fields.append_wide(~data, value): written
 │ ■ encoded {data}
 ╵
+
+pub control read_signed(data: &[u8]) ■ read {value: i64} │ incomplete
+│ forward fields.signed(data)
+╵
+
+pub control write_signed(value: i64) ■ encoded {bytes: [u8]}
+│ ~data: [u8] := []
+│ Δ fields.append_signed(~data, value): written
+│ ■ encoded {data}
+╵

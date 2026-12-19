@@ -15723,6 +15723,23 @@ compiled code at 32 and 64 bits at O0 and O2. Fifteen changes
 failed cases, including swapping the halves and reading a
 second field one byte early.
 
+### 16.359 Signed time fields in the log, 18 December 2026
+
+[Signed values](../../v2/applications/beanstalkd/log_bytes.rails)
+occupy eight bytes. On the negative half, a value plus one
+can be negated without exceeding the signed range. Subtracting
+that magnitude from the largest unsigned word gives the stored
+bits. Reading performs the inverse.
+
+In `beanstalkd_log`,
+`signed_log_times_include_both_ends_and_every_negative_power_of_two`
+compares each direction against Rust's little-endian bytes. The
+154 cases include the minimum and maximum, negative powers of
+two, values around a second and all incomplete prefixes. They
+agreed in both interpreters and natively at both widths at O0
+and O2. Eight changes failed cases, including returning zero for
+incomplete input and losing one unit at either conversion.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

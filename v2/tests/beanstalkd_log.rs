@@ -66,3 +66,41 @@ fn log_words_preserve_every_bit_and_reject_every_incomplete_prefix() {
     .unwrap();
     beanstalkd::check_cases("tests/beanstalkd/log_bytes.rails", &cases, 218);
 }
+
+#[test]
+fn signed_log_times_include_both_ends_and_every_negative_power_of_two() {
+    let mut cases = String::new();
+    let sample = (-2i64).to_le_bytes();
+    for size in 0..8 {
+        writeln!(
+            cases,
+            "//! run read_signed({:?}) => done incomplete {{}}",
+            &sample[..size]
+        )
+        .unwrap();
+    }
+    for value in (0..64).map(|i| -1i64 << i).chain([
+        i64::MIN + 1,
+        -3_600_000_000_001,
+        -1_000_000_001,
+        0,
+        1,
+        999_999_999,
+        3_600_000_000_000,
+        i64::MAX - 1,
+        i64::MAX,
+    ]) {
+        let bytes = value.to_le_bytes();
+        writeln!(
+            cases,
+            "//! run write_signed({value}) => done encoded {{{bytes:?}}}"
+        )
+        .unwrap();
+        writeln!(
+            cases,
+            "//! run read_signed({bytes:?}) => done read {{{value}}}"
+        )
+        .unwrap();
+    }
+    beanstalkd::check_cases("tests/beanstalkd/log_bytes.rails", &cases, 154);
+}
