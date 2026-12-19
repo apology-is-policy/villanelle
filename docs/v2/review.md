@@ -2466,6 +2466,10 @@ Deletion, burial, release, timeouts and returning held jobs on
 disconnect still need to update the same ledger. The service
 does not yet use this component.
 
+Section 16.437 removes a job from both orders and the directory.
+The caller still supplies a specific tube and connection.
+This operation has no logging or wire response.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

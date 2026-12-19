@@ -116,3 +116,38 @@ pub control touch(s: &~store.pool, q: &~ledger, key: jobs.ticket, now: i64)
 │ ├ changed → ■ touched {time}
 │ └ missing → ■ inconsistent
 ╵
+
+┄ An owner can return a job only to the tube it came from.
+┄ The original ticket must still name this slot in the directory.
+control owned(s: &store.pool, t: &schedule.tube, q: &ledger, key: jobs.ticket)
+    ■ held {until: i64} │ missing │ inconsistent
+│ Δ check(s, q, key): held {time} │ missing → ■ missing │ inconsistent → ■ inconsistent
+│ Δ jobs.read(s.directory, key): found {j} │ missing → ■ inconsistent
+│ ? j.tube ≠ t.number → ■ missing
+│ Δ jobs.locate(s.directory, key.id): found {live} │ missing → ■ inconsistent
+│ ? live.slot ≠ key.slot → ■ inconsistent
+│ ■ held {time}
+╵
+
+┄ Only after the operation's refusal checks. The job still has
+┄ its lease until the caller hands it to its destination.
+control unlink(s: &~store.pool, q: &~ledger, slot: usize)
+    ■ unlinked │ inconsistent
+│ Δ ring.remove_slot(~s.links, q.head, len(q.due.items), slot)
+│ ├ removed {next, size}
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+│ Δ deadlines.remove(~q.due, ~s.places, slot): removed │ missing → ■ inconsistent
+│ q.head ← next
+│ ■ unlinked
+╵
+
+pub control delete(s: &~store.pool, t: &~schedule.tube, q: &~ledger, key: jobs.ticket)
+    ■ deleted │ missing │ inconsistent
+│ Δ owned(s, t, q, key): held │ missing → ■ missing │ inconsistent → ■ inconsistent
+│ Δ unlink(~s, ~q, key.slot): unlinked │ inconsistent → ■ inconsistent
+│ Δ reserve.delete(~s, ~t, key, q.owner)
+│ ├ deleted      → ■ deleted
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+╵

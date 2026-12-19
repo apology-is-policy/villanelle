@@ -17140,6 +17140,24 @@ a stale ticket, ties and overflow by one nanosecond. The jobs
 test `a_touch_moves_the_job_and_the_connection_deadline_together`
 also compiles them. Thirteen changes failed cases.
 
+### 16.437 Delete a held job before slot reuse, 18 December 2026
+
+Deletion checks the ticket, lease, owner, tube and directory
+mapping before removing a reservation from both orders. It
+then gives the slot back to the directory. Reusing the slot
+does not reuse the ticket. An ordinary delete still cannot
+take the job from the connection.
+
+Run `vn2 test v2/tests/beanstalkd/held_delete.rails`. The
+65 cases check each change of head as jobs leave both orders,
+the number of deletions on each tube and the cleared positions
+and links. After job 5 reuses job 2's slot an attempt to delete
+job 2 must leave job 5 held. A different owner, a wrong tube
+and damage to the position, links or directory must not remove
+the reservation. The jobs test
+`an_owner_deletes_only_after_unlinking_the_held_slot` compiles
+the cases. Fourteen changes failed cases.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

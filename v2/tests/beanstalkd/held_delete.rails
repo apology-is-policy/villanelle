@@ -1,0 +1,171 @@
+import "held.rails" as sample
+import "../../applications/beanstalkd/held.rails" as held
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/schedule.rails" as schedule
+import "../../applications/beanstalkd/store.rails" as store
+
+pub control fill(ids: &[u64])
+    ■ ready {state: store.pool, left: schedule.tube, right: schedule.tube, account: held.ledger}
+    ■ broken
+│ Δ sample.start(): ready {~s, ~a, ~b, ~q} │ broken → ■ broken
+│ ∀ number ∈ ids
+│ ║ Δ sample.take(~s, ~a, ~b, ~q, u64(number), 0)
+│ ║ ├ reserved
+│ ║ ├ missing      → ■ broken
+│ ║ ├ overflow     → ■ broken
+│ ║ ├ exhausted    → ■ broken
+│ ║ └ inconsistent → ■ broken
+│ ■ ready {s, a, b, q}
+╵
+
+control delete(
+    s: &~store.pool, a: &~schedule.tube, b: &~schedule.tube, q: &~held.ledger, key: jobs.ticket
+) ■ deleted │ missing │ inconsistent
+│ ? key.id = 2 ∨ key.id = 4 → forward held.delete(~s, ~b, ~q, key)
+│ forward held.delete(~s, ~a, ~q, key)
+╵
+
+pub control discard(order: &[u64], targets: &[u64])
+    ■ result {earliest: [u64], oldest: [u64], left: u64, right: u64, next: u64} │ broken
+│ Δ fill(order): ready {~s, ~a, ~b, ~q} │ broken → ■ broken
+│ ~heads: [u64] := []
+│ ~first: [u64] := []
+│ ∀ id ∈ targets
+│ ║ Δ jobs.locate(s.directory, u64(id)): found {key} │ missing → ■ broken
+│ ║ Δ delete(~s, ~a, ~b, ~q, key): deleted │ missing → ■ broken │ inconsistent → ■ broken
+│ ║ Δ jobs.locate(s.directory, u64(id)): found → ■ broken │ missing
+│ ║ Δ store.unlinked(s, key.slot): clear │ inconsistent → ■ broken
+│ ║ ? key.slot ≥ len(s.places) ∨ s.places[key.slot] ≠ usize.max → ■ broken
+│ ║ Δ sample.orders(s, q): seen {remaining, head, time} │ broken → ■ broken
+│ ║ heads.push(head)
+│ ║ ? len(remaining) = 0 → first.push(0)
+│ ║ ? len(remaining) > 0 → first.push(remaining[0])
+│ ? len(s.directory.free) ≠ len(targets) → ■ broken
+│ ■ result {heads, first, a.total_deletes, b.total_deletes, q.due.next}
+╵
+
+pub control reuse() ■ preserved {id: u64, slot: usize, until: i64} │ broken
+│ ids: [u64] := [2]
+│ Δ fill(ids): ready {~s, ~a, ~b, ~q} │ broken → ■ broken
+│ old := jobs.ticket {2, 1}
+│ Δ held.delete(~s, ~b, ~q, old): deleted │ missing → ■ broken │ inconsistent → ■ broken
+│ Δ store.put(~s, ~b, 55, 0, 7, 0, [5])
+│ ├ inserted {key}
+│ ├ no_ids       → ■ broken
+│ ├ overflow     → ■ broken
+│ └ inconsistent → ■ broken
+│ ? key.slot ≠ old.slot → ■ broken
+│ Δ held.claim(~s, ~b, ~q, key, 18)
+│ ├ reserved
+│ ├ missing      → ■ broken
+│ ├ overflow     → ■ broken
+│ ├ exhausted    → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ held.delete(~s, ~b, ~q, old): deleted → ■ broken │ missing │ inconsistent → ■ broken
+│ ? b.total_deletes ≠ 1 ∨ q.due.next ≠ 1 → ■ broken
+│ Δ held.oldest(s, q): found {live, time} │ empty → ■ broken │ inconsistent → ■ broken
+│ ■ preserved {live.id, live.slot, time}
+╵
+
+pub control refuse(kind: u32) ■ missing │ inconsistent │ broken
+│ ids: [u64] := [2, 1]
+│ Δ fill(ids): ready {~s, ~a, ~b, ~q} │ broken → ■ broken
+│ Δ held.create(1401): made {~other}
+│ key := jobs.ticket {1, 0}
+│ ? kind = 1 →
+│ ┆ Δ s.directory.index.remove(1): removed │ missing → ■ broken
+│ ? kind = 2 →
+│ ┆ ? len(s.places) ≠ 4 → ■ broken
+│ ┆ s.places[0] ← usize.max
+│ ? kind = 3 →
+│ ┆ ? len(s.links) ≠ 4 → ■ broken
+│ ┆ s.links[0].next ← 0
+│ ~wrong := false
+│ ? kind = 4 →
+│ ┆ Δ held.delete(~s, ~a, ~other, key): deleted → ■ broken │ missing │ inconsistent → ■ broken
+│ ┆ wrong ← true
+│ ? kind = 5 →
+│ ┆ Δ held.delete(~s, ~b, ~q, key): deleted → ■ broken │ missing │ inconsistent → ■ broken
+│ ┆ wrong ← true
+│ ? kind = 6 →
+│ ┆ Δ held.delete(~s, ~a, ~q, jobs.ticket {3, 2})
+│ ┆ ├ deleted      → ■ broken
+│ ┆ ├ missing
+│ ┆ └ inconsistent → ■ broken
+│ ┆ wrong ← true
+│ ? ¬wrong →
+│ ┆ Δ held.delete(~s, ~a, ~q, key): deleted → ■ broken │ missing → ■ broken │ inconsistent
+│ ? a.total_deletes ≠ 0 ∨ b.total_deletes ≠ 0 ∨ len(s.directory.free) ≠ 0 → ■ broken
+│ ? q.head ≠ 1 ∨ len(q.due.items) ≠ 2 ∨ q.due.next ≠ 2 → ■ broken
+│ Δ jobs.read(s.directory, key): found {j} │ missing → ■ broken
+│ Δ j.lease: held {who, time} │ free → ■ broken
+│ ? who ≠ q.owner ∨ time ≠ 2000000000 → ■ broken
+│ ? wrong → ■ missing
+│ ■ inconsistent
+╵
+
+//! run reuse() => done preserved {5, 1, 7000000018}
+//! run refuse(1) => done inconsistent {}
+//! run refuse(2) => done inconsistent {}
+//! run refuse(3) => done inconsistent {}
+//! run refuse(4) => done missing {}
+//! run refuse(5) => done missing {}
+//! run refuse(6) => done missing {}
+//! run discard([3, 1, 4, 2], [1, 2, 3, 4]) => done result {[4, 4, 4, 0], [3, 3, 4, 0], 2, 2, 0}
+//! run discard([1, 2, 3, 4], [2, 3, 4, 1]) => done result {[4, 4, 1, 0], [1, 1, 1, 0], 2, 2, 0}
+//! run discard([3, 1, 4, 2], [1, 2, 4, 3]) => done result {[4, 4, 3, 0], [3, 3, 3, 0], 2, 2, 0}
+//! run discard([1, 2, 4, 3], [2, 3, 4, 1]) => done result {[4, 4, 1, 0], [1, 1, 1, 0], 2, 2, 0}
+//! run discard([3, 1, 4, 2], [1, 3, 2, 4]) => done result {[4, 4, 4, 0], [3, 4, 4, 0], 2, 2, 0}
+//! run discard([1, 3, 2, 4], [2, 3, 4, 1]) => done result {[4, 4, 1, 0], [1, 1, 1, 0], 2, 2, 0}
+//! run discard([3, 1, 4, 2], [1, 3, 4, 2]) => done result {[4, 4, 2, 0], [3, 4, 2, 0], 2, 2, 0}
+//! run discard([1, 3, 4, 2], [2, 3, 4, 1]) => done result {[4, 4, 1, 0], [1, 1, 1, 0], 2, 2, 0}
+//! run discard([3, 1, 4, 2], [1, 4, 2, 3]) => done result {[4, 2, 3, 0], [3, 3, 3, 0], 2, 2, 0}
+//! run discard([1, 4, 2, 3], [2, 3, 4, 1]) => done result {[4, 4, 1, 0], [1, 1, 1, 0], 2, 2, 0}
+//! run discard([3, 1, 4, 2], [1, 4, 3, 2]) => done result {[4, 2, 2, 0], [3, 3, 2, 0], 2, 2, 0}
+//! run discard([1, 4, 3, 2], [2, 3, 4, 1]) => done result {[4, 4, 1, 0], [1, 1, 1, 0], 2, 2, 0}
+//! run discard([3, 1, 4, 2], [2, 1, 3, 4]) => done result {[4, 4, 4, 0], [3, 3, 4, 0], 2, 2, 0}
+//! run discard([2, 1, 3, 4], [2, 3, 4, 1]) => done result {[4, 4, 1, 0], [1, 1, 1, 0], 2, 2, 0}
+//! run discard([3, 1, 4, 2], [2, 1, 4, 3]) => done result {[4, 4, 3, 0], [3, 3, 3, 0], 2, 2, 0}
+//! run discard([2, 1, 4, 3], [2, 3, 4, 1]) => done result {[4, 4, 1, 0], [1, 1, 1, 0], 2, 2, 0}
+//! run discard([3, 1, 4, 2], [2, 3, 1, 4]) => done result {[4, 4, 4, 0], [3, 1, 4, 0], 2, 2, 0}
+//! run discard([2, 3, 1, 4], [2, 3, 4, 1]) => done result {[4, 4, 1, 0], [3, 1, 1, 0], 2, 2, 0}
+//! run discard([3, 1, 4, 2], [2, 3, 4, 1]) => done result {[4, 4, 1, 0], [3, 1, 1, 0], 2, 2, 0}
+//! run discard([2, 3, 4, 1], [2, 3, 4, 1]) => done result {[4, 4, 1, 0], [3, 4, 1, 0], 2, 2, 0}
+//! run discard([3, 1, 4, 2], [2, 4, 1, 3]) => done result {[4, 1, 3, 0], [3, 3, 3, 0], 2, 2, 0}
+//! run discard([2, 4, 1, 3], [2, 3, 4, 1]) => done result {[4, 4, 1, 0], [4, 4, 1, 0], 2, 2, 0}
+//! run discard([3, 1, 4, 2], [2, 4, 3, 1]) => done result {[4, 1, 1, 0], [3, 3, 1, 0], 2, 2, 0}
+//! run discard([2, 4, 3, 1], [2, 3, 4, 1]) => done result {[4, 4, 1, 0], [4, 4, 1, 0], 2, 2, 0}
+//! run discard([3, 1, 4, 2], [3, 1, 2, 4]) => done result {[4, 4, 4, 0], [1, 4, 4, 0], 2, 2, 0}
+//! run discard([3, 1, 2, 4], [2, 3, 4, 1]) => done result {[4, 4, 1, 0], [3, 1, 1, 0], 2, 2, 0}
+//! run discard([3, 1, 4, 2], [3, 1, 4, 2]) => done result {[4, 4, 2, 0], [1, 4, 2, 0], 2, 2, 0}
+//! run discard([3, 1, 4, 2], [3, 2, 1, 4]) => done result {[4, 4, 4, 0], [1, 1, 4, 0], 2, 2, 0}
+//! run discard([3, 2, 1, 4], [2, 3, 4, 1]) => done result {[4, 4, 1, 0], [3, 1, 1, 0], 2, 2, 0}
+//! run discard([3, 1, 4, 2], [3, 2, 4, 1]) => done result {[4, 4, 1, 0], [1, 1, 1, 0], 2, 2, 0}
+//! run discard([3, 2, 4, 1], [2, 3, 4, 1]) => done result {[4, 4, 1, 0], [3, 4, 1, 0], 2, 2, 0}
+//! run discard([3, 1, 4, 2], [3, 4, 1, 2]) => done result {[4, 2, 2, 0], [1, 1, 2, 0], 2, 2, 0}
+//! run discard([3, 4, 1, 2], [2, 3, 4, 1]) => done result {[4, 4, 1, 0], [3, 4, 1, 0], 2, 2, 0}
+//! run discard([3, 1, 4, 2], [3, 4, 2, 1]) => done result {[4, 2, 1, 0], [1, 1, 1, 0], 2, 2, 0}
+//! run discard([3, 4, 2, 1], [2, 3, 4, 1]) => done result {[4, 4, 1, 0], [3, 4, 1, 0], 2, 2, 0}
+//! run discard([3, 1, 4, 2], [4, 1, 2, 3]) => done result {[2, 2, 3, 0], [3, 3, 3, 0], 2, 2, 0}
+//! run discard([4, 1, 2, 3], [2, 3, 4, 1]) => done result {[4, 4, 1, 0], [4, 4, 1, 0], 2, 2, 0}
+//! run discard([3, 1, 4, 2], [4, 1, 3, 2]) => done result {[2, 2, 2, 0], [3, 3, 2, 0], 2, 2, 0}
+//! run discard([4, 1, 3, 2], [2, 3, 4, 1]) => done result {[4, 4, 1, 0], [4, 4, 1, 0], 2, 2, 0}
+//! run discard([3, 1, 4, 2], [4, 2, 1, 3]) => done result {[2, 1, 3, 0], [3, 3, 3, 0], 2, 2, 0}
+//! run discard([4, 2, 1, 3], [2, 3, 4, 1]) => done result {[4, 4, 1, 0], [4, 4, 1, 0], 2, 2, 0}
+//! run discard([3, 1, 4, 2], [4, 2, 3, 1]) => done result {[2, 1, 1, 0], [3, 3, 1, 0], 2, 2, 0}
+//! run discard([4, 2, 3, 1], [2, 3, 4, 1]) => done result {[4, 4, 1, 0], [4, 4, 1, 0], 2, 2, 0}
+//! run discard([3, 1, 4, 2], [4, 3, 1, 2]) => done result {[2, 2, 2, 0], [3, 1, 2, 0], 2, 2, 0}
+//! run discard([4, 3, 1, 2], [2, 3, 4, 1]) => done result {[4, 4, 1, 0], [4, 4, 1, 0], 2, 2, 0}
+//! run discard([3, 1, 4, 2], [4, 3, 2, 1]) => done result {[2, 2, 1, 0], [3, 1, 1, 0], 2, 2, 0}
+//! run discard([4, 3, 2, 1], [2, 3, 4, 1]) => done result {[4, 4, 1, 0], [4, 4, 1, 0], 2, 2, 0}
+//! run discard([1], [1]) => done result {[0], [0], 1, 0, 0}
+//! run discard([1, 4, 2, 3], [1]) => done result {[4], [4], 1, 0, 4}
+//! run discard([2], [2]) => done result {[0], [0], 0, 1, 0}
+//! run discard([1, 4, 2, 3], [2]) => done result {[4], [1], 0, 1, 4}
+//! run discard([3], [3]) => done result {[0], [0], 1, 0, 0}
+//! run discard([1, 4, 2, 3], [3]) => done result {[4], [1], 1, 0, 4}
+//! run discard([4], [4]) => done result {[0], [0], 0, 1, 0}
+//! run discard([1, 4, 2, 3], [4]) => done result {[2], [1], 0, 1, 4}
+//! run discard([], []) => done result {[], [], 0, 0, 0}
+//! run discard([1, 2, 3], [1, 2]) => done result {[2, 3], [2, 3], 1, 1, 3}
+//! run discard([4, 3], [3]) => done result {[4], [4], 1, 0, 2}

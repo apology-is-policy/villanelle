@@ -495,3 +495,12 @@ fn a_touch_moves_the_job_and_the_connection_deadline_together() {
         70,
     );
 }
+
+#[test]
+fn an_owner_deletes_only_after_unlinking_the_held_slot() {
+    check_client(
+        "held_delete",
+        include_str!("beanstalkd/held_delete.rails"),
+        65,
+    );
+}
