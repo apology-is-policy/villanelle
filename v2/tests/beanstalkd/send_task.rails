@@ -1,0 +1,137 @@
+import "delivery.rails" as message
+import "../../applications/beanstalkd/delivery.rails" as delivery
+import "../../applications/beanstalkd/held.rails" as held
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/output.rails" as output
+import "../../applications/beanstalkd/schedule.rails" as schedule
+import "../../applications/beanstalkd/store.rails" as store
+
+┄ First try an empty tube. Then give on the same link. Reuse
+┄ the directory slot before the waiting task can see its reply.
+async control supply(data: [u8], now: i64, giver: promise<output.pending>)
+    ■ sent {until: i64} │ restored {claims: u32} │ refused │ broken
+│ Δ store.create(): made {~s}
+│ Δ schedule.create(7): made {~t}
+│ Δ held.create(3): made {~q}
+│ Δ delivery.offer(~s, ~t, ~q, now, ▾giver)
+│ ├ pending {retry}
+│ ├ sent         → ■ broken
+│ ├ gone         → ■ broken
+│ ├ overflow     → ■ broken
+│ ├ exhausted    → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ store.put(~s, ~t, 31, 0, 7, 0, data)
+│ ├ inserted {ticket}
+│ ├ overflow →
+│ │ ┆ abandon(▾retry)
+│ │ ┆ ■ broken
+│ ├ no_ids →
+│ │ ┆ abandon(▾retry)
+│ │ ┆ ■ broken
+│ └ inconsistent →
+│   ┆ abandon(▾retry)
+│   ┆ ■ broken
+│ Δ delivery.offer(~s, ~t, ~q, now, ▾retry)
+│ ├ sent {until}
+│ ├ gone →
+│ │ ┆ ? len(t.ready) ≠ 1 ∨ len(q.due.items) ≠ 0 ∨ t.ready[0].key.id ≠ ticket.id → ■ broken
+│ │ ┆ Δ jobs.read(s.directory, ticket): found {j} │ missing → ■ broken
+│ │ ┆ Δ j.lease: free │ held → ■ broken
+│ │ ┆ ? j.timeouts ≠ 0 ∨ j.releases ≠ 0 → ■ broken
+│ │ ┆ ■ restored {j.reserves}
+│ ├ overflow     → ■ refused
+│ ├ pending {extra} →
+│ │ ┆ abandon(▾extra)
+│ │ ┆ ■ broken
+│ ├ exhausted    → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ held.delete(~s, ~t, ~q, ticket): deleted │ missing → ■ broken │ inconsistent → ■ broken
+│ Δ store.put(~s, ~t, 9, 0, 1, 0, [99, 88])
+│ ├ inserted {fresh}
+│ ├ overflow     → ■ broken
+│ ├ no_ids       → ■ broken
+│ └ inconsistent → ■ broken
+│ ? fresh.slot ≠ ticket.slot ∨ fresh.id = ticket.id → ■ broken
+│ ■ sent {until}
+╵
+
+async control receive(link: future<output.pending>, stop: bool)
+    ■ reply {send: output.pending} │ left │ refused │ broken
+│ ~answer := link
+│ ? stop →
+│ ┆ Δ promise(): made {giver: promise<u32>, ~wake}
+│ ┆ Δ give(▾giver, 5): given │ gone → ■ broken
+│ ┆ Δ await first
+│ ┆ ├ data: take(~answer): given → ■ broken │ abandoned → ■ broken
+│ ┆ ├ quit: take(~wake):   given {v} → ■ left │ abandoned → ■ broken
+│ ┆ └ cancelled → ■ broken
+│ Δ await first
+│ ├ take(~answer): given {send} → ■ reply {send} │ abandoned → ■ refused
+│ └ cancelled → ■ broken
+╵
+
+pub async control across(data: &[u8], now: i64, stop: bool)
+    ■ sent {header: [u8], data: [u8], until: i64}
+    ■ restored {claims: u32} │ refused │ broken
+│ Δ promise(): made {giver: promise<output.pending>, answer}
+│ ~pool: tasks<supply> := tasks()
+│ spawn supply(clone(data), now, ▾giver) into pool
+│ Δ await receive(answer, stop): reply {response} │ left │ refused │ broken
+│ task: Δ await next pool: sent {until} │ restored {claims} │ refused │ broken │ empty → ⊥
+│ Δ await next pool: sent → ⊥ │ restored → ⊥ │ refused → ⊥ │ broken → ⊥ │ empty
+╞═ receive.reply ∧ task.sent: forward message.inspect(response, until)
+╞═ receive.left ∧ task.restored: ■ restored {claims}
+╞═ receive.refused ∧ task.refused: ■ refused
+│ ■ broken
+╵
+
+//! run across([], 1, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 48, 13, 10], [], 7000000001}
+//! run across([], 1, true) => done restored {1}
+//! run across([], 92, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 48, 13, 10], [], 7000000092}
+//! run across([], 92, true) => done restored {1}
+//! run across([], 9223372029854775807, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 48, 13, 10], [], 9223372036854775807}
+//! run across([], 9223372029854775807, true) => done restored {1}
+//! run across([], -71, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 48, 13, 10], [], 6999999929}
+//! run across([], -71, true) => done restored {1}
+//! run across([], 9223372036854775807, false) => done refused {}
+//! run across([], 9223372029854775808, false) => done refused {}
+//! run across([255, 0, 13, 10], 1, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 52, 13, 10], [255, 0, 13, 10], 7000000001}
+//! run across([255, 0, 13, 10], 1, true) => done restored {1}
+//! run across([255, 0, 13, 10], 92, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 52, 13, 10], [255, 0, 13, 10], 7000000092}
+//! run across([255, 0, 13, 10], 92, true) => done restored {1}
+//! run across([255, 0, 13, 10], 9223372029854775807, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 52, 13, 10], [255, 0, 13, 10], 9223372036854775807}
+//! run across([255, 0, 13, 10], 9223372029854775807, true) => done restored {1}
+//! run across([255, 0, 13, 10], -71, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 52, 13, 10], [255, 0, 13, 10], 6999999929}
+//! run across([255, 0, 13, 10], -71, true) => done restored {1}
+//! run across([255, 0, 13, 10], 9223372036854775807, false) => done refused {}
+//! run across([255, 0, 13, 10], 9223372029854775808, false) => done refused {}
+//! run across([0], 1, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 49, 13, 10], [0], 7000000001}
+//! run across([0], 1, true) => done restored {1}
+//! run across([0], 92, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 49, 13, 10], [0], 7000000092}
+//! run across([0], 92, true) => done restored {1}
+//! run across([0], 9223372029854775807, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 49, 13, 10], [0], 9223372036854775807}
+//! run across([0], 9223372029854775807, true) => done restored {1}
+//! run across([0], -71, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 49, 13, 10], [0], 6999999929}
+//! run across([0], -71, true) => done restored {1}
+//! run across([0], 9223372036854775807, false) => done refused {}
+//! run across([0], 9223372029854775808, false) => done refused {}
+//! run across([0, 1, 2, 3, 4, 5, 6, 7, 8, 9], 1, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 49, 48, 13, 10], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], 7000000001}
+//! run across([0, 1, 2, 3, 4, 5, 6, 7, 8, 9], 1, true) => done restored {1}
+//! run across([0, 1, 2, 3, 4, 5, 6, 7, 8, 9], 92, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 49, 48, 13, 10], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], 7000000092}
+//! run across([0, 1, 2, 3, 4, 5, 6, 7, 8, 9], 92, true) => done restored {1}
+//! run across([0, 1, 2, 3, 4, 5, 6, 7, 8, 9], 9223372029854775807, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 49, 48, 13, 10], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], 9223372036854775807}
+//! run across([0, 1, 2, 3, 4, 5, 6, 7, 8, 9], 9223372029854775807, true) => done restored {1}
+//! run across([0, 1, 2, 3, 4, 5, 6, 7, 8, 9], -71, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 49, 48, 13, 10], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], 6999999929}
+//! run across([0, 1, 2, 3, 4, 5, 6, 7, 8, 9], -71, true) => done restored {1}
+//! run across([0, 1, 2, 3, 4, 5, 6, 7, 8, 9], 9223372036854775807, false) => done refused {}
+//! run across([0, 1, 2, 3, 4, 5, 6, 7, 8, 9], 9223372029854775808, false) => done refused {}
+//! run across([255, 254, 253, 252, 251, 250, 249, 248, 247, 246, 245, 244, 243, 242, 241, 240, 239, 238, 237, 236, 235, 234, 233, 232, 231, 230, 229, 228, 227, 226, 225, 224, 223, 222, 221, 220, 219], 1, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 51, 55, 13, 10], [255, 254, 253, 252, 251, 250, 249, 248, 247, 246, 245, 244, 243, 242, 241, 240, 239, 238, 237, 236, 235, 234, 233, 232, 231, 230, 229, 228, 227, 226, 225, 224, 223, 222, 221, 220, 219], 7000000001}
+//! run across([255, 254, 253, 252, 251, 250, 249, 248, 247, 246, 245, 244, 243, 242, 241, 240, 239, 238, 237, 236, 235, 234, 233, 232, 231, 230, 229, 228, 227, 226, 225, 224, 223, 222, 221, 220, 219], 1, true) => done restored {1}
+//! run across([255, 254, 253, 252, 251, 250, 249, 248, 247, 246, 245, 244, 243, 242, 241, 240, 239, 238, 237, 236, 235, 234, 233, 232, 231, 230, 229, 228, 227, 226, 225, 224, 223, 222, 221, 220, 219], 92, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 51, 55, 13, 10], [255, 254, 253, 252, 251, 250, 249, 248, 247, 246, 245, 244, 243, 242, 241, 240, 239, 238, 237, 236, 235, 234, 233, 232, 231, 230, 229, 228, 227, 226, 225, 224, 223, 222, 221, 220, 219], 7000000092}
+//! run across([255, 254, 253, 252, 251, 250, 249, 248, 247, 246, 245, 244, 243, 242, 241, 240, 239, 238, 237, 236, 235, 234, 233, 232, 231, 230, 229, 228, 227, 226, 225, 224, 223, 222, 221, 220, 219], 92, true) => done restored {1}
+//! run across([255, 254, 253, 252, 251, 250, 249, 248, 247, 246, 245, 244, 243, 242, 241, 240, 239, 238, 237, 236, 235, 234, 233, 232, 231, 230, 229, 228, 227, 226, 225, 224, 223, 222, 221, 220, 219], 9223372029854775807, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 51, 55, 13, 10], [255, 254, 253, 252, 251, 250, 249, 248, 247, 246, 245, 244, 243, 242, 241, 240, 239, 238, 237, 236, 235, 234, 233, 232, 231, 230, 229, 228, 227, 226, 225, 224, 223, 222, 221, 220, 219], 9223372036854775807}
+//! run across([255, 254, 253, 252, 251, 250, 249, 248, 247, 246, 245, 244, 243, 242, 241, 240, 239, 238, 237, 236, 235, 234, 233, 232, 231, 230, 229, 228, 227, 226, 225, 224, 223, 222, 221, 220, 219], 9223372029854775807, true) => done restored {1}
+//! run across([255, 254, 253, 252, 251, 250, 249, 248, 247, 246, 245, 244, 243, 242, 241, 240, 239, 238, 237, 236, 235, 234, 233, 232, 231, 230, 229, 228, 227, 226, 225, 224, 223, 222, 221, 220, 219], -71, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 51, 55, 13, 10], [255, 254, 253, 252, 251, 250, 249, 248, 247, 246, 245, 244, 243, 242, 241, 240, 239, 238, 237, 236, 235, 234, 233, 232, 231, 230, 229, 228, 227, 226, 225, 224, 223, 222, 221, 220, 219], 6999999929}
+//! run across([255, 254, 253, 252, 251, 250, 249, 248, 247, 246, 245, 244, 243, 242, 241, 240, 239, 238, 237, 236, 235, 234, 233, 232, 231, 230, 229, 228, 227, 226, 225, 224, 223, 222, 221, 220, 219], -71, true) => done restored {1}
+//! run across([255, 254, 253, 252, 251, 250, 249, 248, 247, 246, 245, 244, 243, 242, 241, 240, 239, 238, 237, 236, 235, 234, 233, 232, 231, 230, 229, 228, 227, 226, 225, 224, 223, 222, 221, 220, 219], 9223372036854775807, false) => done refused {}
+//! run across([255, 254, 253, 252, 251, 250, 249, 248, 247, 246, 245, 244, 243, 242, 241, 240, 239, 238, 237, 236, 235, 234, 233, 232, 231, 230, 229, 228, 227, 226, 225, 224, 223, 222, 221, 220, 219], 9223372029854775808, false) => done refused {}

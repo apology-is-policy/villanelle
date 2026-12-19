@@ -17721,6 +17721,29 @@ warm-up, a duplicate trial and a wrong allocation count in
 one run. Fourteen changes failed tests. These fixtures say
 nothing about actual speed.
 
+### 16.466 Give a reply across tasks, 18 December 2026
+
+[A member](../../v2/tests/beanstalkd/send_task.rails)
+tries a delivery on an empty tube, puts a job and offers it
+again with the returned promise. On success it deletes the job
+and reuses the slot before the waiting task runs. The receiver
+still gets the original header and bytes. A second ready link
+can instead win `await first`. The receiver then leaves, the
+offer restores the job and neither a timeout nor a release is
+counted. On deadline overflow the member abandons its promise
+and the receiver observes the refusal.
+
+```sh
+cd v2
+cargo test --locked --test beanstalkd_jobs a_reply_survives_reuse
+```
+
+All 50 scripts agreed in both interpreters and in native code at
+both widths, at `-O0` and `-O2`. The checker validated 7,036
+certificates. Twelve changes failed cases, including forgetting
+to restore the job and sending the wrong bytes. The competing
+link is ready at entry. This does not measure a socket race.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
