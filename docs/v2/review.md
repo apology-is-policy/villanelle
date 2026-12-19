@@ -2587,6 +2587,9 @@ Section 16.464 checks withdrawals across overlapping watches.
 The distribution of jobs over tubes affects the cost of a
 scan even when no client cancels.
 
+Section 16.465 tests the waiting report reader on artificial
+reports. Measurements still need a quiet machine.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

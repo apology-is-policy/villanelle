@@ -17701,6 +17701,26 @@ changes failed checks. One run through each of the two counted
 binaries from §16.463 checked 366 results per language. Each
 cycle used the existing capacity.
 
+### 16.465 Check the reports before comparing waits, 18 December 2026
+
+[The report reader](../../experiments/collections_review/watches/compare.py)
+requires one warm-up and thirteen timed trials for both
+languages. Recompute the medians and ratios. Require one
+allocation profile for each population and layout across all
+event streams, no requests in the cycle, and the same counts
+in both runs. Alongside the cycle times report the peak for
+the whole operation so that setup space stays visible.
+
+```sh
+python3 -B experiments/collections_review/watches/test_compare.py -v
+```
+
+Four tests returned `OK` on artificial reports. The tests
+include a complete pair and 29 refusals, among them a missing
+warm-up, a duplicate trial and a wrong allocation count in
+one run. Fourteen changes failed tests. These fixtures say
+nothing about actual speed.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
