@@ -296,3 +296,12 @@ fn drain_mode_returns_the_upload_slot_after_the_trailer_and_before_the_reply() {
         16,
     );
 }
+
+#[test]
+fn the_directory_reader_returns_one_useful_name_and_closes_on_every_path() {
+    check_transport(
+        "tests/beanstalkd/log_scan.rails",
+        include_str!("beanstalkd/log_scan.rails"),
+        25,
+    );
+}

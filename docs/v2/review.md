@@ -2251,6 +2251,9 @@ from a writer hint. The port refuses negative file indices and
 values beyond the positive signed range. It still needs to read
 the directory.
 
+Section 16.395 checks the reader against a scripted host at both
+index widths. There is no native directory scan in this step.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

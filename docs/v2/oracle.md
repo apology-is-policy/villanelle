@@ -16350,6 +16350,22 @@ later digit. Three more cases catch it. With that change,
 `binlog.21474836480` was read as file 2,147,483,640. All 21 changes
 now fail.
 
+### 16.395 Separate a directory read error from the end, 18 December 2026
+
+[A log scan](../../v2/applications/beanstalkd/log_scan.rails)
+owns a directory stream. It skips unrelated names and stops
+at the first segment, hint, unsupported index, end of directory
+or read error. A failed open gives the caller no stream. The
+test reader closes a live stream on all five paths. Its close
+can fail too.
+
+In `v2`, `cargo test --test beanstalkd_transport the_directory_reader`
+compares 25 scripts including all host calls. The checker
+rejected a first fixture that bound the same number twice.
+The revised fixture distinguishes the value read from the
+number returned after close. Eleven changes failed, including
+turning a read error into an end and dropping the close error.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

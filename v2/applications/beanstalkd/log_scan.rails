@@ -1,0 +1,39 @@
+import "log_name.rails" as names
+
+extern resource queue_scan on fault release
+extern control queue_scan_open() ■ opened {reader: queue_scan} │ failed
+    uses file.read
+extern control queue_scan_read(reader: &queue_scan)
+    ■ entry {name: [u8]} │ end │ failed
+    uses file.read
+extern control queue_scan_close(reader: queue_scan) ■ closed │ failed
+
+pub control open() ■ opened {reader: queue_scan} │ failed
+    uses file.read
+│ forward queue_scan_open()
+╵
+
+pub control close(reader: queue_scan) ■ closed │ failed
+│ forward queue_scan_close(▾reader)
+╵
+
+┄ Return one useful name at a time. A read failure must never look
+┄ like a successful end of directory.
+pub control next(reader: &queue_scan)
+    ■ segment {number: u32} ⇐ number ≤ 2147483647
+    ■ hint {number: u32} ⇐ number ≤ 2147483647
+    ■ end
+    ■ unsupported
+    ■ failed
+    uses file.read
+│ ↻ advance
+│ ║ Δ queue_scan_read(reader)
+│ ║ ├ entry {name}
+│ ║ ├ end    → ■ end
+│ ║ └ failed → ■ failed
+│ ║ Δ names.read(name)
+│ ║ ├ segment {n} → ■ segment {n}
+│ ║ ├ hint {n}    → ■ hint {n}
+│ ║ ├ unsupported → ■ unsupported
+│ ║ └ other       → ↑ advance
+╵
