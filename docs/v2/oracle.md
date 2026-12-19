@@ -17286,6 +17286,27 @@ and allowed it by the recipient. The original, nineteen repeats
 and a final run on restored source agreed. Nineteen changes to
 the client failed checks.
 
+### 16.445 Withdrawing a waiting client by number, 18 December 2026
+
+[A linear search](../../experiments/collections_review/waiters/waiters.rails)
+reproduces the three rounds of §16.444 in one tube. In the last
+round a withdrawal stands for the job from the other tube.
+Only a successful take reduces the cursor modulo the current
+length and advances it. The caller registers a slot at most
+once between removals, as in the original server.
+
+```sh
+vn2 test experiments/collections_review/waiters/waiters.rails
+```
+
+The first 35 cases gave `35 runs, 35 of them compared with the
+erased semantics, 0 failures` in each of two builds. The digest
+includes every returned client, zero on a miss, the final cursor
+and each remaining slot in order. Seventeen changes failed cases,
+including resetting the cursor on empty, moving the wrong client
+and withdrawing the first client on a miss. An out-of-range slot
+rejects the input.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

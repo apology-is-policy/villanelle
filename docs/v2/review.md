@@ -2505,6 +2505,10 @@ rounds distinguish restarting at the first position and shifting
 a suffix on another tube's delivery. The port still has no
 waiting set.
 
+The linear withdrawal study in §16.445 uses one registration per
+waiting client. It exercises no sockets or promises. Timing and the
+storage choice remain open.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
