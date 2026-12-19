@@ -974,3 +974,28 @@ afterward. [The file reader](https://github.com/beanstalkd/beanstalkd/blob/25085
 compares the stored size, including CR LF, with the same limit.
 The Rails reader deliberately compares the payload length on both
 paths. It reports an oversized record with its offset.
+
+## Replaying two upstream files
+
+From `v2`, with `upstream` set to the pinned executable, run
+
+```sh
+cargo build --locked --lib
+rustc --edition 2024 -D warnings applications/beanstalkd/tests/log_replay.rs \
+    --extern villanelle_v2=target/debug/libvillanelle_v2.rlib \
+    -L dependency=target/debug/deps -o /tmp/log-replay
+/tmp/log-replay "$upstream"
+```
+
+```text
+Two upstream segments, 290 and 445 bytes used. Both files and second alone agree at both widths.
+```
+
+With both files, job 4 is ready, job 2 delayed and job 1 first
+among the two buried jobs. Its four bytes are `61 00 ff 62` in
+hexadecimal. With only the second file, the two short updates
+have no job to change. Only job 4 remains. The next ID is 6
+in either case.
+
+The test reads the segments and hands them to Rails. The running
+queue server still operates without a log.

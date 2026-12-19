@@ -2146,6 +2146,13 @@ deletes made a tube with recovered jobs appear inconsistent.
 The tube now keeps a separate initial count. The comparison
 also covers a deletion before the first new put.
 
+Sections 16.367 to 16.376 cover replay in memory for version 7,
+including a second segment without the first. The comparison
+reads actual files through a test host, then passes their bytes
+to Rails. The executable still has no log directory, writer or
+recovery at startup. File numbers on the wire, version 5, rotation,
+compaction, durability and production timings remain open.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

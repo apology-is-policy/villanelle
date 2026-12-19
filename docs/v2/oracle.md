@@ -16034,6 +16034,29 @@ installation and seven in reporting failed cases. The original
 99 tube, server and tube report scripts still agreed in the
 interpreters.
 
+### 16.376 Replay two files written by upstream, 18 December 2026
+
+[A restart comparison](../../v2/applications/beanstalkd/tests/log_replay.rs)
+uses two upstream processes to write separate 4 KiB segments.
+The second buries two jobs from the first file in reverse order,
+then puts two and deletes the last one. Upstream restarts on
+both files and separately on a copy of the second alone. The
+[Rails client](../../v2/tests/beanstalkd/replay_pair.rails)
+reads the same bytes and builds the three queues. Time zero keeps
+the future deadline in the comparison. With only the second file,
+an empty version header replaces the missing first segment.
+
+[Commands and output](../../v2/applications/beanstalkd/README.md#replaying-two-upstream-files).
+Three fresh runs agreed on the three queue heads, the binary body
+of the oldest buried job and the next ID. The V2 runs also check
+the used prefix lengths, counts, urgency and repeat burial. Seven
+changes failed comparisons. In `beanstalkd_log`,
+`a_second_segment_can_change_or_delete_jobs_from_an_earlier_one`
+checks 12 more inputs including swapped files, truncated entries
+and a repeated full job. Twelve changes failed cases. Both sets
+ran through the two interpreters and in compiled code at both
+widths at O0 and O2.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

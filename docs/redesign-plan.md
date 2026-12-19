@@ -625,9 +625,12 @@ keeps the number of expired reservations across slot reuse
 A two-client trial checked 13 pairs of server and tube reports on
 both implementations (oracle sections 16.337 to 16.344). It now
 covers 22 pairs. SIGUSR1 enters drain mode, including for a put
-waiting for its trailer (sections 16.345 to 16.353). Several tubes,
-reservation commands, the job log and the full comparison remain
-open.
+waiting for its trailer (sections 16.345 to 16.353). The version 7
+codec and in-memory replay have been exercised on
+[two upstream log files](../v2/applications/beanstalkd/README.md#replaying-two-upstream-files)
+(sections 16.357 to 16.376). The running server still needs
+log storage, several tubes, reservation commands and the full
+comparison.
 
 The original was then read (commit `25085c5f`), and the author chose four
 things for the port, on the same day:

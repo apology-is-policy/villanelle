@@ -864,3 +864,67 @@ fn live_jobs_after_restart_are_independent_of_the_new_process_totals() {
         24,
     );
 }
+
+#[test]
+fn a_second_segment_can_change_or_delete_jobs_from_an_earlier_one() {
+    let mut cases = String::new();
+    let mut run = |a: &[u8], b: &[u8], now: i64, want: &str| {
+        writeln!(cases, "//! run pair({a:?}, {b:?}, {now}) => done {want}").unwrap();
+    };
+    let empty = 7u32.to_le_bytes().to_vec();
+    let mut a = empty.clone();
+    let mut b = empty.clone();
+    let j = Record {
+        id: 1,
+        priority: 900,
+        size: 4,
+        state: 2,
+        ..SAMPLE
+    };
+    let k = Record {
+        id: 2,
+        priority: 3,
+        size: 2,
+        state: 4,
+        deadline: 41,
+        ..SAMPLE
+    };
+    run(&a, &b, 0, "seen {4, 4, 1, 0, 0, 0, 0, 0, 0, 0, 0, []}");
+    a.extend(frame(b"default", j, &[255, 0]));
+    a.extend(frame(b"default", k, &[]));
+    run(&a, &b, 40, "seen {192, 4, 3, 1, 1, 0, 1, 1, 2, 0, 0, []}");
+    b.extend(frame(b"", Record { state: 3, ..j }, &[]));
+    run(
+        &a,
+        &b,
+        40,
+        "seen {192, 88, 3, 0, 1, 1, 0, 0, 2, 1, 4002, [255, 0]}",
+    );
+    run(
+        &a,
+        &b,
+        41,
+        "seen {192, 88, 3, 1, 0, 1, 1, 2, 0, 1, 4002, [255, 0]}",
+    );
+    b.extend(frame(b"", Record { state: 0, ..k }, &[]));
+    run(
+        &a,
+        &b,
+        41,
+        "seen {192, 172, 3, 0, 0, 1, 0, 0, 0, 1, 4002, [255, 0]}",
+    );
+    run(
+        &empty,
+        &b,
+        41,
+        "seen {4, 172, 1, 0, 0, 0, 0, 0, 0, 0, 0, []}",
+    );
+    run(&b, &a, 41, "seen {172, 192, 3, 2, 0, 0, 2, 2, 0, 0, 0, []}");
+    b.extend(frame(b"default", Record { state: 1, ..j }, &[3, 4]));
+    run(&a, &b, 41, "seen {192, 267, 3, 1, 0, 0, 1, 1, 0, 0, 0, []}");
+    run(&a, &b[..266], 41, "rejected {2}");
+    run(&a[..191], &b, 41, "rejected {1}");
+    run(&[], &[], 41, "rejected {1}");
+    run(&a, &[], 41, "rejected {2}");
+    beanstalkd::check_cases("tests/beanstalkd/replay_pair.rails", &cases, 12);
+}

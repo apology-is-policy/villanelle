@@ -1,0 +1,68 @@
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/peek.rails" as peek
+import "../../applications/beanstalkd/replay.rails" as replay
+import "../../applications/beanstalkd/replay_queues.rails" as queues
+import "../../applications/beanstalkd/replay_segment.rails" as segment
+import "../../applications/beanstalkd/store.rails" as store
+import "../../applications/beanstalkd/tube_stats.rails" as stats
+
+control load(p: &~replay.pending, pool: &~store.pool, bytes: &[u8])
+    ■ read {used: usize} │ refused
+│ Δ segment.read(~p, ~pool, "default", 65535, bytes)
+│ ├ loaded {used} → ■ read {used}
+│ ├ unsupported   → ■ refused
+│ ├ incomplete    → ■ refused
+│ ├ invalid       → ■ refused
+│ ├ other_tube    → ■ refused
+│ ├ too_big       → ■ refused
+│ └ inconsistent  → ■ refused
+╵
+
+pub control pair(first: &[u8], second: &[u8], now: i64)
+    ■ seen {
+          one: usize,
+          two: usize,
+          next: u64,
+          ready: usize,
+          delayed: usize,
+          buried: usize,
+          urgent: usize,
+          top: u64,
+          waiting: u64,
+          oldest: u64,
+          buries: u32,
+          body: [u8]
+      }
+    ■ rejected {file: u8} │ broken
+│ Δ store.create(): made {~pool}
+│ Δ replay.begin(1): made {~p}
+│ Δ load(~p, ~pool, first): read {one} │ refused → ■ rejected {1}
+│ Δ load(~p, ~pool, second): read {two} │ refused → ■ rejected {2}
+│ Δ queues.finish(pool, p, now): ready {s, t} │ inconsistent → ■ broken
+│ Δ stats.job_counts(s, t): counted {c} │ inconsistent → ■ broken
+│ ? c.reserved ≠ 0 ∨ c.total ≠ 0 ∨ c.deletes ≠ 0 → ■ broken
+│ ~top: u64 := 0
+│ Δ peek.in_tube(s.directory, t, peek.source.ready)
+│ ├ found {ready_id, ready_body} → top ← ready_id
+│ ├ missing
+│ └ inconsistent                 → ■ broken
+│ ~waiting: u64 := 0
+│ Δ peek.in_tube(s.directory, t, peek.source.delayed)
+│ ├ found {delay_id, delay_body} → waiting ← delay_id
+│ ├ missing
+│ └ inconsistent                 → ■ broken
+│ Δ peek.in_tube(s.directory, t, peek.source.buried)
+│ ├ found {id, body}
+│ ├ missing →
+│ │ ┆ ■ seen {
+│ │ ┆     one, two, s.directory.next_id, c.ready, c.delayed, c.buried, c.urgent,
+│ │ ┆     top, waiting, 0, 0,
+│ │ ┆     []}
+│ └ inconsistent → ■ broken
+│ Δ jobs.locate(s.directory, id): found {key} │ missing → ■ broken
+│ Δ jobs.read(s.directory, key): found {j} │ missing → ■ broken
+│ ■ seen {
+│     one, two, s.directory.next_id, c.ready, c.delayed, c.buried, c.urgent,
+│     top, waiting, id,
+│     j.buries, body}
+╵
