@@ -1,0 +1,11 @@
+import "../../applications/beanstalkd/log_record.rails" as log
+import "../../applications/beanstalkd/replay_data.rails" as replay
+
+pub control check(id: u64, delay: i64, ttr: i64, size: u32, state: u8)
+    ■ header {id: u64, tube: usize, priority: u32, delay: u32, ttr: u32, created: i64}
+    ■ invalid
+│ r := log.record {id, 17, delay, ttr, size, -2, 7, 1, 21, 301, 4001, 5, state}
+│ Δ replay.header(r, 23)
+│ ├ live {h} → ■ header {h.id, h.tube, h.priority, h.delay, h.ttr, h.created}
+│ └ invalid  → ■ invalid
+╵

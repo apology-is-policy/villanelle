@@ -2102,6 +2102,11 @@ The pinned server returns job 1 and reports two burials for each
 of the two jobs. The test also distinguishes stored updates from
 changes made only in memory.
 
+Section 16.368 converts durations for the port. The codec can
+represent durations that include a fraction of a second.
+The job directory uses whole seconds. Replay refuses to round
+fractional seconds or truncate an oversized value.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

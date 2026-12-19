@@ -15885,6 +15885,22 @@ priority and its reserve and release counts. The kicked job came
 back ready with the old delay field. The deleted full record still
 advanced the next ID. Live counts survived but total jobs reset.
 
+### 16.368 Convert the persisted delay and time to run, 18 December 2026
+
+[Replay](../../v2/applications/beanstalkd/replay_data.rails)
+converts the two durations in a live record from nanoseconds
+to unsigned seconds. The creation time stays in nanoseconds.
+Accept only whole seconds in range and a positive time to run.
+Upstream raises a zero request to one second before storing it.
+This conversion is for the records written from protocol requests.
+
+In `beanstalkd_log`,
+`replay_requires_whole_durations_and_preserves_the_creation_time`
+gave 37 comparisons in the interpreters and in compiled code at
+both widths at O0 and O2. They include both signed limits, the
+two neighbors of the last representable second, all states and
+the extremes of the body size. Fourteen changes failed cases.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

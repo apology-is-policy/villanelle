@@ -652,3 +652,59 @@ fn the_compiled_codec_rewrites_only_complete_segments_and_clears_the_padding() {
     }
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn replay_requires_whole_durations_and_preserves_the_creation_time() {
+    let mut cases = String::new();
+    let mut sample = |id: u64, delay: i64, ttr: i64, size: u32, state: u8| {
+        let whole = |n: i64| {
+            (n % 1_000_000_000 == 0)
+                .then(|| u32::try_from(n / 1_000_000_000).ok())
+                .flatten()
+        };
+        let wanted = match (whole(delay), whole(ttr)) {
+            (Some(d), Some(t))
+                if id != 0
+                    && (1..=4).contains(&state)
+                    && t > 0
+                    && (2..=2_147_483_647).contains(&size) =>
+            {
+                format!("header {{{id}, 23, 17, {d}, {t}, -2}}")
+            }
+            _ => "invalid {}".to_string(),
+        };
+        writeln!(
+            cases,
+            "//! run check({id}, {delay}, {ttr}, {size}, {state}) => done {wanted}"
+        )
+        .unwrap();
+    };
+    let second = 1_000_000_000;
+    let last = i64::from(u32::MAX) * second;
+    for n in [
+        i64::MIN,
+        -second,
+        -1,
+        0,
+        1,
+        second - 1,
+        second,
+        second + 1,
+        2 * second,
+        last - 1,
+        last,
+        last + 1,
+        last + second,
+        i64::MAX,
+    ] {
+        sample(1, n, 17 * second, 2, 1);
+        sample(u64::MAX, 23 * second, n, i32::MAX as u32, 4);
+    }
+    for state in 0..=5 {
+        sample(2, 0, second, 3, state);
+    }
+    sample(0, 0, second, 3, 1);
+    sample(1, 0, second, 1, 1);
+    sample(1, 0, second, 2_147_483_648, 1);
+    beanstalkd::check_cases("tests/beanstalkd/replay_data.rails", &cases, 37);
+}

@@ -1,0 +1,20 @@
+import "jobs.rails" as jobs
+import "log_record.rails" as log
+
+┄ Delay and time to run come from the unsigned seconds of a request.
+┄ Only these two fields change units. Never round a stored duration.
+control seconds(n: i64) ■ whole {value: u32} │ invalid
+│ ? n < 0 ∨ n mod 1000000000 ≠ 0 → ■ invalid
+│ s := n ÷ 1000000000
+│ ? s > 4294967295 → ■ invalid
+│ ■ whole {u32(s)}
+╵
+
+pub control header(r: &log.record, tube: usize)
+    ■ live {meta: jobs.header} │ invalid
+│ Δ log.validate(r): valid │ invalid → ■ invalid
+│ ? r.state = 0 ∨ r.ttr = 0 → ■ invalid
+│ Δ seconds(r.delay): whole {delay} │ invalid → ■ invalid
+│ Δ seconds(r.ttr): whole {ttr} │ invalid → ■ invalid
+│ ■ live {jobs.header {r.id, tube, r.priority, delay, ttr, r.created}}
+╵
