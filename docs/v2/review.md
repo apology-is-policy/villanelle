@@ -2066,6 +2066,11 @@ Section 16.360 checks the fixed part of a log entry against
 offsets from 16.357. A size of two covers an empty payload.
 The field writer does not yet write the tube name or job body.
 
+Section 16.361 checks the fixed fields independently of the
+writer. The reader accepts arbitrary padding. A zero ID ends the
+records even if the remaining fields would fail validation. An
+incomplete prefix is distinct from this marker.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

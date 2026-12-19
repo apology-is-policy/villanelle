@@ -240,3 +240,55 @@ fn writing_a_log_record_checks_the_fields_before_appending_eighty_bytes() {
     }
     beanstalkd::check_cases("tests/beanstalkd/log_record.rails", &cases, 19);
 }
+
+#[test]
+fn the_reader_ignores_padding_and_checks_the_end_marker_before_the_other_fields() {
+    let mut cases = String::new();
+    for record in examples() {
+        let mut bytes = record.bytes();
+        writeln!(
+            cases,
+            "//! run decode({bytes:?}) => done found {{{}}}",
+            record.arguments()
+        )
+        .unwrap();
+        for range in [12..16, 36..40, 77..80] {
+            bytes[range].fill(0xff);
+        }
+        writeln!(
+            cases,
+            "//! run decode({bytes:?}) => done found {{{}}}",
+            record.arguments()
+        )
+        .unwrap();
+        let mut more = bytes.to_vec();
+        more.extend([31, 32, 33, 34]);
+        writeln!(
+            cases,
+            "//! run decode({more:?}) => done found {{{}}}",
+            record.arguments()
+        )
+        .unwrap();
+    }
+    for n in 0..80 {
+        writeln!(
+            cases,
+            "//! run decode({:?}) => done incomplete {{}}",
+            &SAMPLE.bytes()[..n]
+        )
+        .unwrap();
+    }
+    for bad in invalid_fields() {
+        writeln!(
+            cases,
+            "//! run decode({:?}) => done invalid {{}}",
+            bad.bytes()
+        )
+        .unwrap();
+    }
+    for mut bytes in [[0; 80], [255u8; 80]] {
+        bytes[..8].fill(0);
+        writeln!(cases, "//! run decode({bytes:?}) => done end {{}}").unwrap();
+    }
+    beanstalkd::check_cases("tests/beanstalkd/log_record.rails", &cases, 109);
+}

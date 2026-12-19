@@ -15757,6 +15757,22 @@ at the end of the index range. All 19 agreed in both interpreters
 and natively at both widths at O0 and O2. Twenty-two changes failed
 cases, including changes to each field and padding region.
 
+### 16.361 Read the fixed part of a log entry, 18 December 2026
+
+[The record reader](../../v2/applications/beanstalkd/log_record.rails)
+waits for all 80 bytes. A zero ID marks the end of the used part
+of a preallocated file. For any other ID it reads only the fields
+of section 16.357 and applies the same checks as the writer.
+
+In `beanstalkd_log`,
+`the_reader_ignores_padding_and_checks_the_end_marker_before_the_other_fields`
+compares 109 cases. These include all 80 incomplete lengths,
+padding filled with FF, bytes following the record, six invalid
+records and two end markers. All agreed between interpreters and
+in native runs at 32 and 64 bits at O0 and O2. Eighteen changes
+failed cases, including displacing each field and testing the
+end marker with a byte still missing.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

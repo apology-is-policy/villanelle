@@ -50,3 +50,28 @@ pub control append(out: &~[u8], r: &record) ■ written │ invalid │ too_larg
 │ Δ fields.append_word(~out, u32(r.state)): written
 │ ■ written
 ╵
+
+┄ A preallocated file ends with zeroes. Test the ID after reading a
+┄ complete record and before interpreting any other field. A C writer
+┄ need not have zeroed the padding between fields.
+pub control read(data: &[u8]) ■ found {item: record} │ end │ incomplete │ invalid
+│ ? len(data) < 80 → ■ incomplete
+│ Δ fields.wide(data): read {id} │ incomplete → ■ incomplete
+│ ? id = 0 → ■ end
+│ Δ fields.word(data[8..12]): read {priority} │ incomplete → ■ incomplete
+│ Δ fields.signed(data[16..24]): read {delay} │ incomplete → ■ incomplete
+│ Δ fields.signed(data[24..32]): read {ttr} │ incomplete → ■ incomplete
+│ Δ fields.word(data[32..36]): read {size} │ incomplete → ■ incomplete
+│ Δ fields.signed(data[40..48]): read {created} │ incomplete → ■ incomplete
+│ Δ fields.signed(data[48..56]): read {deadline} │ incomplete → ■ incomplete
+│ Δ fields.word(data[56..60]): read {reserves} │ incomplete → ■ incomplete
+│ Δ fields.word(data[60..64]): read {timeouts} │ incomplete → ■ incomplete
+│ Δ fields.word(data[64..68]): read {releases} │ incomplete → ■ incomplete
+│ Δ fields.word(data[68..72]): read {buries} │ incomplete → ■ incomplete
+│ Δ fields.word(data[72..76]): read {kicks} │ incomplete → ■ incomplete
+│ r := record {
+│     id, priority, delay, ttr, size, created, deadline, reserves, timeouts, releases,
+│     buries,
+│     kicks, data[76]}
+│ Δ validate(r): valid → ■ found {r} │ invalid → ■ invalid
+╵
