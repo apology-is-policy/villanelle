@@ -1,0 +1,26 @@
+import "log_space.rails" as space
+
+┄ Set aside whole deletion records after the next charge. Prefer
+┄ completing the partial record here. If that cannot fit, move
+┄ the partial record to the tail or ask for another file.
+pub control align(file: &~space.segment, tail: &~space.segment, due: u32)
+    ■ aligned
+    ■ need_file {bytes: u32} ⇐ 0 < bytes ∧ bytes < 84
+    ■ inconsistent
+│ Δ space.free(tail): room │ inconsistent → ■ inconsistent
+│ Δ space.excess(file, due)
+│ ├ aligned      → ■ aligned
+│ ├ partial {bytes}
+│ └ inconsistent → ■ inconsistent
+│
+│ extra := 84 - bytes
+│ ? tail.reserved ≥ extra →
+│ ┆ Δ space.transfer(~tail, ~file, extra)
+│ ┆ ├ moved        → ■ aligned
+│ ┆ ├ no_space
+│ ┆ └ inconsistent → ■ inconsistent
+│ Δ space.transfer(~file, ~tail, bytes)
+│ ├ moved        → ■ aligned
+│ ├ no_space     → ■ need_file {bytes}
+│ └ inconsistent → ■ inconsistent
+╵

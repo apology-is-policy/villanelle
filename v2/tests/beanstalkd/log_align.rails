@@ -1,0 +1,14 @@
+import "../../applications/beanstalkd/log_space.rails" as space
+import "../../applications/beanstalkd/log_align.rails" as balance
+
+pub control align(size: u32, a: u32, x: u32, b: u32, y: u32, due: u32)
+    ■ aligned {first: u32, held: u32, last: u32, reserved: u32}
+    ■ need_file {bytes: u32, first: u32, held: u32, last: u32, reserved: u32}
+    ■ inconsistent {first: u32, held: u32, last: u32, reserved: u32}
+│ ~file := space.segment {size, a, x}
+│ ~tail := space.segment {size, b, y}
+│ Δ balance.align(~file, ~tail, due)
+│ ├ aligned       → ■ aligned {file.used, file.reserved, tail.used, tail.reserved}
+│ ├ need_file {n} → ■ need_file {n, file.used, file.reserved, tail.used, tail.reserved}
+│ └ inconsistent  → ■ inconsistent {file.used, file.reserved, tail.used, tail.reserved}
+╵

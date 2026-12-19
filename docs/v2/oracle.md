@@ -16743,6 +16743,24 @@ of one and 83 and a next request larger than the reservation.
 Both interpreters, both index widths and levels 0 and 2 agreed.
 Seventeen changes failed a case.
 
+### 16.417 Finish or move a partial reservation, 18 December 2026
+
+[The two-file step](../../v2/applications/beanstalkd/log_align.rails)
+follows `balancerest` in `walg.c` at `25085c5f`. If possible it
+takes enough from the tail to complete another 84-byte deletion
+reservation in the first file. Otherwise it sends the partial
+reservation to the tail. If neither transfer fits it asks for
+another file and leaves both accounts alone.
+
+In `v2`, `cargo test --test beanstalkd_log log_alignment_uses`
+checks six cases for each remainder from 1 through 83, then twelve
+aligned or inconsistent cases. The tests include a current request
+of 227 bytes and a future file with no current request. The results
+give both write positions and held amounts. Both interpreters, both
+index widths and levels 0 and 2 agreed on all 510 cases. Sixteen
+changes failed, including reversing the preferred transfer and
+asking for the complement on a shortfall.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

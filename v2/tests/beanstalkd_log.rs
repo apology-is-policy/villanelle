@@ -1833,3 +1833,53 @@ fn moving_a_reservation_conserves_space_and_leaves_both_write_positions_alone() 
         63,
     );
 }
+
+#[test]
+fn log_alignment_uses_the_whole_partial_record_or_asks_for_another_file() {
+    let mut cases = String::new();
+    // With four bytes used at the tail both transfers could fit. Completing
+    // the record in the first file has priority, including an exact fit.
+    for partial in 1..84 {
+        let missing = 84 - partial;
+        let held = 227 + 84 + partial;
+        let exact = 1024 - (227 + 168);
+        for (used, last, reserved, due, first, left, right) in [
+            (exact, 4, missing, 227, held, 395, 0),
+            (exact - 1, 4, 84, 227, held, 395, partial),
+            (exact + 1, 4, missing, 227, held, 311, 84),
+            (exact, 4, missing - 1, 227, held, 311, 83),
+            (1024 - partial, 1024 - partial, 0, 0, partial, 0, partial),
+        ] {
+            writeln!(
+                cases,
+                "//! run align(1024, {used}, {first}, {last}, {reserved}, {due}) => done aligned {{{used}, {left}, {last}, {right}}}"
+            ).unwrap();
+        }
+        let last = 1025 - partial;
+        writeln!(
+            cases,
+            "//! run align(1024, {exact}, {held}, {last}, 0, 227) => done need_file {{{partial}, {exact}, {held}, {last}, 0}}"
+        ).unwrap();
+    }
+    for (size, a, x, b, y, due, end) in [
+        (4, 4, 0, 4, 0, 0, "aligned"),
+        (4096, 2578, 1512, 4, 84, 0, "aligned"),
+        (4096, 4, 227, 4, 0, 227, "aligned"),
+        (4096, 4, 311, 8, 1, 227, "aligned"),
+        (4096, 4, 227, 4, 0, 143, "aligned"),
+        (4096, 4, 226, 4, 84, 227, "inconsistent"),
+        (4096, 3, 84, 4, 0, 0, "inconsistent"),
+        (4096, 4, 84, 3, 0, 0, "inconsistent"),
+        (4096, 4, 1, 4096, 1, 0, "inconsistent"),
+        (4096, 4096, 1, 4, 84, 0, "inconsistent"),
+        (4096, 4, 84, 4, u32::MAX, 0, "inconsistent"),
+        (4096, 4, 84, 4, 0, u32::MAX, "inconsistent"),
+    ] {
+        writeln!(
+            cases,
+            "//! run align({size}, {a}, {x}, {b}, {y}, {due}) => done {end} {{{a}, {x}, {b}, {y}}}"
+        )
+        .unwrap();
+    }
+    beanstalkd::check_cases("tests/beanstalkd/log_align.rails", &cases, 510);
+}

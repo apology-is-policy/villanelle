@@ -2355,6 +2355,10 @@ the number of bytes left over after deducting a request. Selecting
 the direction, opening new files and rotating the writer remain.
 The TCP server still uses no log.
 
+Section 16.417 checks one alignment step between distinct files.
+It assumes a reservation at least as large as the next request.
+Selecting a new current file when that is false is separate.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
