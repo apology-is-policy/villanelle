@@ -1,0 +1,43 @@
+import "../../applications/beanstalkd/log_space.rails" as space
+import "../../applications/beanstalkd/log_align.rails" as balance
+
+pub control step(a: u32, used: u32, held: u32, b: u32, tail: u32, due: u32)
+    ■ advance {first: u32, last: u32}
+    ■ aligned {first: u32, last: u32}
+    ■ need_file {bytes: u32, first: u32, last: u32}
+    ■ inconsistent {first: u32, last: u32}
+│ ~file := space.segment {a, used, held}
+│ ~end := space.segment {b, 4, tail}
+│ Δ balance.step(~file, ~end, due)
+│ ├ advance       → ■ advance {file.reserved, end.reserved}
+│ ├ aligned       → ■ aligned {file.reserved, end.reserved}
+│ ├ need_file {n} → ■ need_file {n, file.reserved, end.reserved}
+│ └ inconsistent  → ■ inconsistent {file.reserved, end.reserved}
+╵
+
+//! run step(601, 365, 84, 601, 512, 512) => done advance {0, 596}
+//! run step(601, 4, 252, 601, 596, 512) => done need_file {252, 252, 596}
+//! run step(601, 4, 252, 601, 0, 512) => done advance {0, 252}
+//! run step(601, 4, 596, 601, 252, 512) => done aligned {596, 252}
+//! run step(601, 4, 512, 601, 84, 512) => done aligned {512, 84}
+//! run step(601, 4, 511, 601, 86, 512) => done advance {0, 597}
+//! run step(601, 4, 511, 601, 87, 512) => done need_file {511, 511, 87}
+//! run step(601, 4, 597, 601, 597, 597) => done aligned {597, 597}
+//! run step(601, 4, 84, 601, 0, 598) => done inconsistent {84, 0}
+//! run step(601, 4, 84, 602, 0, 85) => done inconsistent {84, 0}
+//! run step(601, 4, 84, 602, 0, 84) => done inconsistent {84, 0}
+//! run step(601, 601, 0, 601, 597, 1) => done advance {0, 597}
+//! run step(601, 4, 0, 601, 597, 0) => done aligned {0, 597}
+//! run step(601, 4, 512, 601, 598, 512) => done inconsistent {512, 598}
+//! run step(601, 600, 2, 601, 0, 512) => done inconsistent {2, 0}
+//! run step(601, 3, 84, 601, 512, 512) => done inconsistent {84, 512}
+//! run step(601, 4, 2, 601, 598, 512) => done inconsistent {2, 598}
+//! run step(4, 4, 0, 4, 0, 0) => done aligned {0, 0}
+//! run step(4, 4, 0, 4, 0, 1) => done inconsistent {0, 0}
+//! run step(3, 3, 0, 3, 0, 0) => done inconsistent {0, 0}
+//! run step(4096, 2578, 1512, 4096, 227, 227) => done aligned {1487, 252}
+//! run step(4096, 4, 1512, 4096, 227, 227) => done aligned {1571, 168}
+//! run step(4096, 4, 1, 4096, 83, 0) => done aligned {84, 0}
+//! run step(4096, 4095, 1, 4096, 4092, 0) => done need_file {1, 1, 4092}
+//! run step(2147479552, 4, 2147479547, 2147479552, 1, 2147479548) => done advance {0, 2147479548}
+//! run step(2147479552, 4, 1, 2147479552, 0, 4294967295) => done inconsistent {1, 0}

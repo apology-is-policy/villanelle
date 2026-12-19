@@ -2368,6 +2368,10 @@ Section 16.419 records the original writer's open files at each
 reservation and write. The closed files and the effect of compaction
 are outside this trace. The port has yet to reproduce it.
 
+Section 16.420 checks a decision for a single pair of files.
+The four steps of the unequal case use separately supplied inputs.
+There is no assertion yet that the port connects them correctly.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

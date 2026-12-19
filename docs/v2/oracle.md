@@ -16801,6 +16801,25 @@ For the 96 equal puts, 17 files were open at the peak. Ten runs
 on the existing build and one from a new archive agreed. Twenty-two
 changes to the input, calls or recorded values failed checks.
 
+### 16.420 Decide whether the writer must advance, 18 December 2026
+
+[A single step](../../v2/applications/beanstalkd/log_align.rails)
+checks two distinct files after a new request has been booked.
+With enough held in the current file, it aligns the remainder.
+Otherwise it moves the entire reservation to the tail and tells
+the caller to advance. A transfer that needs a fresh tail reports
+its size and leaves both files alone.
+
+In `v2`, `cargo test --test beanstalkd_log a_full_charge_can
+log_alignment_uses` covers 26 new and 510 previous cases. The
+first four exercise the steps observed in section 16.419. File 5
+takes 84 more bytes for a total of 596. File 4 cannot send its
+252 to file 5, so file 6 is needed. With those 252 in file 6,
+file 5 is ready for the request of 512. The tests also check an
+empty file, an exact fit and a request that no fresh file can
+hold. Both interpreters, both index widths and levels 0 and 2
+agreed. Fourteen changes failed cases.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

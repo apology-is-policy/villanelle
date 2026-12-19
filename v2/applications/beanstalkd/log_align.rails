@@ -24,3 +24,22 @@ pub control align(file: &~space.segment, tail: &~space.segment, due: u32)
 │ ├ no_space     → ■ need_file {bytes}
 │ └ inconsistent → ■ inconsistent
 ╵
+
+┄ A request has already been booked at the tail. If the current
+┄ file cannot pay it, move all its reservations away before closing.
+┄ The next file may still be short. Check it in turn.
+pub control step(file: &~space.segment, tail: &~space.segment, due: u32)
+    ■ advance │ aligned │ need_file {bytes: u32} │ inconsistent
+│ ? file.limit ≠ tail.limit → ■ inconsistent
+│ ? file.limit < 4 ∨ due > file.limit - 4 → ■ inconsistent
+│ ? file.reserved < due →
+│ ┆ held := file.reserved
+│ ┆ Δ space.transfer(~file, ~tail, held)
+│ ┆ ├ moved        → ■ advance
+│ ┆ ├ no_space     → ■ need_file {held}
+│ ┆ └ inconsistent → ■ inconsistent
+│ Δ align(~file, ~tail, due)
+│ ├ aligned       → ■ aligned
+│ ├ need_file {n} → ■ need_file {n}
+│ └ inconsistent  → ■ inconsistent
+╵
