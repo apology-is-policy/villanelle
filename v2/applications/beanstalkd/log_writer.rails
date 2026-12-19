@@ -1,0 +1,25 @@
+import "log_frame.rails" as frame
+
+extern resource queue_writer on fault release
+extern control queue_writer_create(number: u32, limit: u32, header: &[u8])
+    ■ created {file: queue_writer} │ exists │ failed
+    uses file.write
+extern control queue_writer_close(file: queue_writer, trim: bool) ■ closed │ failed
+    uses file.write
+
+┄ File zero may be recovered, but new numbering begins at one.
+┄ The last full block must still fit a signed 32-bit read limit.
+pub control create(number: u32, limit: u32)
+    ■ created {file: queue_writer} │ exists │ unsupported │ failed
+    uses file.write
+│ ? number = 0 ∨ number > 2147483647 → ■ unsupported
+│ ? limit < 4 ∨ limit > 2147479552 → ■ unsupported
+│ Δ frame.start(): header {bytes}
+│ forward queue_writer_create(number, limit, bytes)
+╵
+
+┄ On rotation, trim the unused tail. Shutdown can leave it in place.
+pub control close(file: queue_writer, trim: bool) ■ closed │ failed
+    uses file.write
+│ forward queue_writer_close(▾file, trim)
+╵

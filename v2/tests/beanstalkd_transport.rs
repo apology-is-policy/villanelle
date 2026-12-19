@@ -323,3 +323,12 @@ fn the_replay_keeps_the_file_number_and_reports_an_offset_on_bad_data() {
         25,
     );
 }
+
+#[test]
+fn a_writer_checks_its_physical_limit_and_closes_on_both_paths() {
+    check_transport(
+        "tests/beanstalkd/log_writer.rails",
+        include_str!("beanstalkd/log_writer.rails"),
+        20,
+    );
+}

@@ -16475,6 +16475,23 @@ The test now checks for that file before reading. The eleven
 earlier drivers using the shared launcher also ran with their
 original file limits.
 
+### 16.403 Give each new segment a writer, 18 December 2026
+
+[The writer](../../v2/applications/beanstalkd/log_writer.rails)
+creates a numbered file with the version 7 header. New numbering
+starts at one. File zero is still readable. The configured limit
+must fit the four-byte header and rounding up to the next 4,096-byte
+block must stay within the reader's signed limit. The largest
+supported writer limit is therefore 2,147,479,552. An existing name
+and a failure to create a file are separate outcomes. Close consumes
+the writer and reports whether it succeeded. The caller chooses
+whether to trim the unused tail.
+
+In `v2`, `cargo test --test beanstalkd_transport a_writer_checks`
+compares 20 results and traces. Fourteen changes failed, including
+writing the old version, exceeding the last whole block by one and
+always trimming on close.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

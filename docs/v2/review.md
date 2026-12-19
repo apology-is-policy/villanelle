@@ -2286,6 +2286,10 @@ the pinned server. The configured limit and the physical length
 can differ. The measurements cover consecutive puts to one tube.
 The port does not yet allocate or rotate files.
 
+Section 16.403 checks the writer interface against a scripted host.
+The limit on new files leaves room for physical rounding. The
+reader's limit has not changed.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
