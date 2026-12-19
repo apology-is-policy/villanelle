@@ -1,4 +1,5 @@
 import "activity.rails" as activity
+import "log_stats.rails" as journal
 import "inspect.rails" as inspect
 import "jobs.rails" as jobs
 import "peek.rails" as peek
@@ -11,7 +12,7 @@ import "tube_stats.rails" as stats
 ┄ before the task can wait for its peer or for another task.
 pub struct queue {
     pool: store.pool, tube: schedule.tube, name: string, people: activity.population,
-    commands: activity.requests
+    commands: activity.requests, files: journal.sample
 }
 
 pub control create() ■ made {common: cell<queue>}
@@ -19,7 +20,8 @@ pub control create() ■ made {common: cell<queue>}
 │ Δ schedule.create(1): made {tube}
 │ Δ activity.create(): made {people}
 │ Δ activity.empty(): made {commands}
-│ ■ made {cell(queue {pool, tube, "default", people, commands})}
+│ Δ journal.memory(): made {files}
+│ ■ made {cell(queue {pool, tube, "default", people, commands, files})}
 ╵
 
 pub control record(common: &cell<queue>, op: activity.operation) ■ counted
@@ -190,5 +192,5 @@ pub control tube_report(common: &cell<queue>, now: i64)
 pub control server_report(common: &cell<queue>, limit: u32)
     ■ found {value: server.record} │ inconsistent
 │ q: &~queue := ~open(common)
-│ forward server.read(q.pool, q.tube, q.commands, q.people, limit)
+│ forward server.read(q.pool, q.tube, q.commands, q.people, limit, q.files)
 ╵

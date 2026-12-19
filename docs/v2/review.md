@@ -2229,6 +2229,10 @@ as in 16.388. The new test gives Rails a single tube name and
 a single file. It does not exercise tube switching or a socket
 in the port.
 
+Section 16.390 samples the five log fields with the rest of the
+queue. The tests supply measured states directly. The server
+still needs to populate them from real log operations.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

@@ -1601,3 +1601,8 @@ fn a_recovered_job_report_gives_the_file_holding_its_payload() {
     .unwrap();
     beanstalkd::check_cases("tests/beanstalkd/replay_report.rails", &cases, 16);
 }
+
+#[test]
+fn a_server_snapshot_freezes_all_five_file_fields() {
+    check_replay("log_stats", include_str!("beanstalkd/log_stats.rails"), 11);
+}

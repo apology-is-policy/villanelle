@@ -1,0 +1,13 @@
+┄ The oldest file still present can differ from both the writer
+┄ and a job's own file. The two counters start over on restart.
+pub copy struct sample {
+    oldest: u32,
+    current: u32,
+    migrated: u64,
+    written: u64,
+    size: u32
+}
+
+pub control memory() ■ made {files: sample}
+│ ■ made {sample {0, 0, 0, 0, 10485760}}
+╵

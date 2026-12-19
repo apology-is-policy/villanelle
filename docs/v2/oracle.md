@@ -16261,6 +16261,23 @@ Three trials agreed on the header, document and trailer at both
 widths. Four changes failed, including dropping the quotes and
 printing file zero. The first 191 bytes contain both jobs.
 
+### 16.390 Snapshot the log with the queue, 18 December 2026
+
+[A log sample](../../v2/applications/beanstalkd/log_stats.rails)
+holds the oldest and current indices, the two process counters
+and the segment size. The queue copies those values into the
+[server snapshot](../../v2/applications/beanstalkd/server_stats.rails)
+while its cell is open. An in-memory queue has no files and
+retains the default 10 MiB size.
+
+In `v2`, `cargo test --test beanstalkd_log a_server_snapshot_freezes`
+compares 11 scripts. These include the seven samples measured
+in 16.385, counters above 32 bits and rejected limits. Changing
+the cell after taking the snapshot leaves the sample intact.
+Eleven deliberate changes failed. `cargo test --test beanstalkd_jobs
+-- the_server_snapshot the_server_document_keeps` retains 56
+earlier scripts.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

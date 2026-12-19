@@ -1,4 +1,5 @@
 import "activity.rails" as activity
+import "log_stats.rails" as journal
 import "schedule.rails" as schedule
 import "store.rails" as store
 import "tube_stats.rails" as tubes
@@ -9,21 +10,22 @@ pub copy struct record {
     timeouts: u64,
     limit: u32,
     people: activity.population,
-    waiting: u32
+    waiting: u32,
+    files: journal.sample
 }
 
 ┄ The server has one tube. Every admitted peer uses and watches it.
 ┄ The two roles overlap, so compare each with the population.
 pub control read(
     pool: &store.pool, t: &schedule.tube, commands: &activity.requests,
-    people: &activity.population, limit: u32
+    people: &activity.population, limit: u32, files: journal.sample
 ) ■ found {value: record} │ inconsistent
 │ ? limit > 1073741824 → ■ inconsistent
 │ ? t.users ≠ people.current ∨ t.watchers ≠ people.current → ■ inconsistent
 │ ? people.producers > people.current ∨ people.workers > people.current → ■ inconsistent
 │ ? t.waiting > people.workers → ■ inconsistent
 │ Δ tubes.job_counts(pool, t): counted {jobs} │ inconsistent → ■ inconsistent
-│ ■ found {record {jobs, commands, pool.directory.timeouts, limit, people, t.waiting}}
+│ ■ found {record {jobs, commands, pool.directory.timeouts, limit, people, t.waiting, files}}
 ╵
 
 ┄ Follow the order of the server report. The three peek queues
