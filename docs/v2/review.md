@@ -2210,6 +2210,10 @@ migration measured in 16.385. Reporting that number on the wire,
 opening the directory and actually migrating jobs remain open.
 The version 5 comparison applies to the measured ABI only.
 
+Section 16.387 prints a file number from the recovered job
+through a fixture that calls the job report writer. The running
+in-memory server continues to report zero.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

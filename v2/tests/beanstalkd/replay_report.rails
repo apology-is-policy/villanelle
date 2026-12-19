@@ -1,0 +1,28 @@
+import "../../applications/beanstalkd/inspect.rails" as inspect
+import "../../applications/beanstalkd/job_stats.rails" as stats
+import "../../applications/beanstalkd/output.rails" as output
+import "../../applications/beanstalkd/replay.rails" as replay
+import "../../applications/beanstalkd/replay_queues.rails" as queues
+import "../../applications/beanstalkd/replay_segment.rails" as segment
+import "../../applications/beanstalkd/store.rails" as store
+
+pub control report(name: &string, data: &[u8], file: u32, id: u64, now: i64)
+    ■ reply {header: [u8], body: [u8], tail: [u8]} │ missing │ rejected │ broken
+│ Δ store.create(): made {~pool}
+│ Δ replay.begin(1): made {~pending}
+│ Δ segment.read(~pending, ~pool, name, 65535, data, file)
+│ ├ loaded
+│ ├ unsupported  → ■ rejected
+│ ├ incomplete   → ■ rejected
+│ ├ invalid      → ■ rejected
+│ ├ other_tube   → ■ rejected
+│ ├ too_big      → ■ rejected
+│ └ inconsistent → ■ broken
+│ Δ queues.finish(pool, pending, now): ready {s, t} │ inconsistent → ■ broken
+│ Δ inspect.read(s, t, id): found {r} │ missing → ■ missing │ inconsistent → ■ broken
+│ Δ stats.write(name, r, now): made {send} │ bad_name → ■ broken
+│ Δ output.offer(send)
+│ ├ buffers {head, body, end} → ■ reply {clone(head), clone(body), clone(end)}
+│ ├ finished                  → ■ broken
+│ └ inconsistent              → ■ broken
+╵

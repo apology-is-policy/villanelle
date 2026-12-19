@@ -20,7 +20,7 @@ pub control render(name: &string, kind: u8, now: i64)
 │ ? kind = 1 → mode ← inspect.state.buried
 │ ? kind = 2 → mode ← inspect.state.reserved {10500000003}
 │ ? kind = 3 → mode ← inspect.state.delayed {10500000003}
-│ r := inspect.record {u64.max, mode, u32.max, 7, 17, 18, 123, 38, 40, 45, 99}
+│ r := inspect.record {u64.max, mode, u32.max, 7, 17, 18, 123, 38, 40, 45, 99, 0}
 │ Δ stats.write(name, r, now): made {send} │ bad_name → ■ invalid
 │ Δ output.offer(send)
 │ ├ buffers {head, body, end} → ■ reply {clone(head), clone(body), clone(end)}

@@ -1508,3 +1508,96 @@ fn only_a_full_record_changes_which_file_holds_the_job() {
     run(91, &[0], 92, &second, 1, "rejected {1}");
     beanstalkd::check_cases("tests/beanstalkd/replay_pair.rails", &cases, 15);
 }
+
+#[test]
+fn a_recovered_job_report_gives_the_file_holding_its_payload() {
+    let mut cases = String::new();
+    let mut data = 5u32.to_le_bytes().to_vec();
+    let first = Record {
+        id: 1,
+        priority: 1,
+        delay: 2_000_000,
+        ttr: 3_000_000,
+        size: 6,
+        created: 1_000_000,
+        deadline: 3_000_000,
+        counts: [0; 5],
+        state: 4,
+    };
+    let second = Record {
+        id: 2,
+        priority: 4,
+        delay: 3_000_000,
+        ttr: 2_000_000,
+        size: 3,
+        deadline: 4_000_000,
+        ..first
+    };
+    data.extend(legacy_frame(b"test", first, b"test"));
+    data.extend(legacy_frame(b"test", second, b"x"));
+    let mut document = |bytes: &[u8], file: u32, id: u64, now: i64, text: String| {
+        let header = format!("OK {}\r\n", text.len());
+        writeln!(cases,"//! run report(\"test\", {bytes:?}, {file}, {id}, {now}) => done reply {{{:?}, {:?}, [13, 10]}}",header.as_bytes(),text.as_bytes()).unwrap();
+    };
+    for file in [1, 97, 2_147_483_647] {
+        for (now, id, pri, age, delay, ttr, left, state) in [
+            (1_500_000_000i64, 1, 1, 0, 2, 3, 1, "delayed"),
+            (3_000_000_000, 1, 1, 2, 2, 3, 0, "ready"),
+            (1_500_000_000, 2, 4, 0, 3, 2, 2, "delayed"),
+            (3_000_000_000, 2, 4, 2, 3, 2, 1, "delayed"),
+        ] {
+            document(
+                &data,
+                file,
+                id,
+                now,
+                format!(
+                    "---\nid: {id}\ntube: \"test\"\nstate: {state}\npri: {pri}\nage: {age}\ndelay: {delay}\nttr: {ttr}\ntime-left: {left}\nfile: {file}\nreserves: 0\ntimeouts: 0\nreleases: 0\nburies: 0\nkicks: 0\n"
+                ),
+            );
+        }
+    }
+    let mut current = 7u32.to_le_bytes().to_vec();
+    current.extend(frame(
+        b"test",
+        Record {
+            delay: 2_000_000_000,
+            ttr: 3_000_000_000,
+            created: 1_000_000_000,
+            deadline: 3_000_000_000,
+            ..first
+        },
+        b"test",
+    ));
+    let update = Record {
+        priority: 17,
+        delay: 0,
+        ttr: 3_000_000_000,
+        size: 6,
+        created: 1_000_000_000,
+        deadline: 0,
+        counts: [1, 0, 0, 1, 0],
+        state: 3,
+        ..first
+    };
+    current.extend(frame(b"", update, b""));
+    document(&current,73,1,3_000_000_000,
+        "---\nid: 1\ntube: \"test\"\nstate: buried\npri: 17\nage: 2\ndelay: 0\nttr: 3\ntime-left: 0\nfile: 73\nreserves: 1\ntimeouts: 0\nreleases: 0\nburies: 2\nkicks: 0\n".to_string());
+    writeln!(
+        cases,
+        "//! run report(\"test\", {data:?}, 1, 3, 0) => done missing {{}}"
+    )
+    .unwrap();
+    writeln!(
+        cases,
+        "//! run report(\"default\", {data:?}, 1, 1, 0) => done rejected {{}}"
+    )
+    .unwrap();
+    current.pop();
+    writeln!(
+        cases,
+        "//! run report(\"test\", {current:?}, 1, 1, 0) => done rejected {{}}"
+    )
+    .unwrap();
+    beanstalkd::check_cases("tests/beanstalkd/replay_report.rails", &cases, 16);
+}

@@ -33,8 +33,8 @@ pub control times(status: inspect.state, created: i64, now: i64)
 │ ■ measured {age, remaining}
 ╵
 
-┄ The in-memory server has no log file. The wire value for a job
-┄ outside a log is zero.
+┄ The file that holds the payload survives short updates. A job that
+┄ has never been written reports zero.
 pub control write(name: &string, r: &inspect.record, now: i64)
     ■ made {send: output.pending} │ bad_name
 │ Δ wire.tube_name(bytes(name), 0): name {tube, end} │ bad_format → ■ bad_name
@@ -46,7 +46,7 @@ pub control write(name: &string, r: &inspect.record, now: i64)
 │ ├ delayed  → "delayed"
 │ └ reserved → "reserved"
 │ info := "---\nid: {r.id}\ntube: \"{tube}\"\nstate: {label}\npri: {r.priority}\n"
-│ clock := "age: {age}\ndelay: {r.delay}\nttr: {r.ttr}\ntime-left: {left}\nfile: 0\n"
+│ clock := "age: {age}\ndelay: {r.delay}\nttr: {r.ttr}\ntime-left: {left}\nfile: {r.file}\n"
 │ leases := "reserves: {r.reserves}\ntimeouts: {r.timeouts}\nreleases: {r.releases}\n"
 │ moves := "buries: {r.buries}\nkicks: {r.kicks}\n"
 │ text := "{info}{clock}{leases}{moves}"

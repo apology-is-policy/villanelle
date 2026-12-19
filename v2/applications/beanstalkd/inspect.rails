@@ -17,7 +17,8 @@ pub copy struct record {
     timeouts: u32,
     releases: u32,
     buries: u32,
-    kicks: u32
+    kicks: u32,
+    file: u32
 }
 
 ┄ A nonzero delay can survive a kick or a timeout. Read the actual
@@ -52,5 +53,5 @@ pub control read(pool: &store.pool, t: &schedule.tube, id: u64)
 │ ■ found {record {
 │     j.id, value, j.priority, j.created, j.delay, j.ttr,
 │     j.reserves, j.timeouts, j.releases,
-│     j.buries, j.kicks}}
+│     j.buries, j.kicks, j.file}}
 ╵

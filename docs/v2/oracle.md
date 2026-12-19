@@ -16215,6 +16215,21 @@ Sixteen deliberate changes failed, including changing the file
 before checking a replacement, clearing the number during a
 short update and assuming consecutive file numbers.
 
+### 16.387 Report the file that contains a recovered job, 18 December 2026
+
+[A snapshot](../../v2/applications/beanstalkd/inspect.rails)
+includes the job's file number. [The job document](../../v2/applications/beanstalkd/job_stats.rails)
+prints it under `file`. A job with no backing file still reports zero.
+
+In `v2`, `cargo test --test beanstalkd_log a_recovered_job_report`
+runs 16 scripts from a log to the header, body and trailer.
+These include the two delayed jobs from the upstream version 5
+example, three file numbers, a version 7 burial, a missing ID,
+a different tube and a truncated update. Twelve changes failed,
+including using the ID, priority or current time in the wrong
+field. `cargo test --test beanstalkd_jobs the_job_document_quotes`
+retains all 44 earlier comparisons for jobs without a file.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
