@@ -16553,6 +16553,24 @@ Only the header and first record remain in each file. Six builds
 ran the cases. Twenty-one changes failed, including skipping the
 trailer in the room check and accepting a later write after an error.
 
+### 16.407 Restart the original server on the port's files, 18 December 2026
+
+[A writer using the generated interface](../../v2/applications/beanstalkd/README.md#restarting-on-files-written-by-the-port)
+stores three jobs in file 1. In file 2 it buries 3 then 1, adds
+4 and 5, and deletes 5. It trims the first file to 290 bytes and
+leaves the second at 4,096 with 445 used. The six writer builds
+produced identical bytes. On each restart the original server found
+1 first among buried jobs, 2 delayed, 4 ready and 5 absent. It
+assigned 6 next. The two interpreters and compiled reader agreed
+on the queue summary and the source of job 3.
+
+The first script passed the bytes to `source` before their file
+numbers. It failed before execution. Giving each number first
+exercised the reader. Ten changes to the writer failed. Twenty-one
+changes to the comparison failed, including a nonzero byte in the
+unused tail. Starting that check four bytes earlier was inconclusive
+because the last four bytes of the deletion were already zero.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

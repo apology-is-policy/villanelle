@@ -1236,3 +1236,48 @@ Limit 8193, file 2 opened at 37, first used at 57, closed file 1 has 8012 bytes.
 Each of the sixty jobs has a 50-byte payload in the default tube.
 At a configured size of 4,097 the zero-filled file has 8,192
 bytes. Only the configured space counts toward the next reservation.
+
+## Restarting on files written by the port
+
+Build the library as for [two current files](#replaying-two-upstream-files).
+Set `vn` and `upstream` to absolute paths for the compiler and
+the pinned server. From the repository root run
+
+```sh
+(
+    set -eu
+    d=$(mktemp -d)
+    trap 'rm -rf "$d"' EXIT
+    a=v2/applications/beanstalkd
+    t=v2/tests/beanstalkd/log_append.rails
+    for width in 32 64; do
+        "$vn" emit-c "$t" --usize "$width" > "$d/module.h"
+        "$vn" emit-llvm "$t" --usize "$width" > "$d/write-$width.ll"
+        for opt in 0 2 san; do
+            if test "$opt" = san; then
+                set -- -O1 -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
+            else
+                set -- "-O$opt"
+            fi
+            clang -std=gnu11 -Wall -Wextra -Werror -Wno-override-module "$@" \
+                -I "$d" -I "$a/host" "$d/write-$width.ll" "$a/host/directory.c" \
+                "$a/host/writer.c" "$a/host/append.c" "$a/tests/log_write.c" -o "$d/emit-$width-$opt"
+        done
+    done
+    cd v2
+    rustc --edition 2024 -D warnings applications/beanstalkd/tests/log_write.rs \
+        --extern villanelle_v2=target/debug/libvillanelle_v2.rlib \
+        -L dependency=target/debug/deps -o "$d/compare"
+    "$d/compare" "$upstream" "$d"/emit-*
+)
+```
+
+The first line appeared six times, once per build.
+
+```text
+Original server recovered jobs 1 to 4, next ID 6.
+Rails read 290 and 445 bytes at both widths. Job 3 still belongs to file 1.
+```
+
+The delayed job has a fixed deadline of 4,100,000,000 seconds
+since the epoch. The test assumes a clock before that deadline.

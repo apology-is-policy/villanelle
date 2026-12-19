@@ -2303,6 +2303,11 @@ a reported write error. Neither protects an append when the process
 dies before cleanup. Failure of truncation can also leave a partial
 record. The listener still does not write or recover a log.
 
+Section 16.407 checks a restart in the other direction. The
+pinned server reads two files from the port's generated interface.
+The fixture supplies the records and the point of rotation. The
+listener does neither yet.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
