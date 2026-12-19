@@ -359,3 +359,12 @@ fn a_catalog_uses_all_names_and_closes_the_stream_before_it_orders_the_numbers()
         59,
     );
 }
+
+#[test]
+fn a_later_file_can_move_or_remove_a_job_and_stops_replay_on_the_first_error() {
+    check_transport(
+        "tests/beanstalkd/log_recovery.rails",
+        include_str!("beanstalkd/log_recovery.rails"),
+        55,
+    );
+}

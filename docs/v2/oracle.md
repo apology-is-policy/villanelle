@@ -16962,6 +16962,28 @@ and 2 and with address and undefined behavior sanitizers. Twelve
 more instrumented runs agreed. Sixteen changes to the host failed
 checks.
 
+### 16.428 Read a sequence of files into one pending queue, 18 December 2026
+
+[Recovery](../../v2/applications/beanstalkd/log_recovery.rails)
+owns a fresh pool and a single pending queue during the walk.
+Check that each number is larger than the last before asking
+the host to open it. A later full record can move the body.
+An update keeps its source. A deletion frees the slot but does
+not lower the next job ID. A short record without its full
+record never spends an ID.
+
+This path stops at the first failed read, unsupported version,
+bad record or order error. It returns the file number and, for
+a problem within a file, the record offset. It only returns the
+pool and pending queue together after all files have succeeded.
+
+In `v2`, `cargo test --test beanstalkd_transport a_later_file_can_move
+the_replay_keeps_the_file` checks 55 new scripts and 25 single
+reads. The scripts fix the host calls for mixed versions, a
+reused slot and failures following a good prefix. Both interpreters,
+both index widths and levels 0 and 2 agreed. Twenty changes
+failed cases.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

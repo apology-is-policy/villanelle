@@ -1,0 +1,45 @@
+import "replay.rails" as replay
+import "replay_file.rails" as file
+import "store.rails" as store
+
+┄ Leave the records private until the last read succeeds. A fault
+┄ in one file must not return a partial set of jobs to serve.
+pub control load(
+    numbers: &[u32], name: &string, tube: usize, job_limit: u32, byte_limit: u32
+)
+    ■ recovered {pool: store.pool, pending: replay.pending}
+    ■ out_of_order {number: u32}
+    ■ missing {number: u32}
+    ■ file_too_large {number: u32}
+    ■ unsupported_request {number: u32}
+    ■ read_failed {number: u32}
+    ■ unsupported {number: u32, version: u32}
+    ■ incomplete {number: u32, offset: usize}
+    ■ invalid {number: u32, offset: usize}
+    ■ other_tube {number: u32, offset: usize}
+    ■ too_big {number: u32, offset: usize}
+    ■ inconsistent
+    uses file.read
+│ Δ store.create(): made {~pool}
+│ Δ replay.begin(tube): made {~pending}
+│ ~first := true
+│ ~previous: u32 := 0
+│ ∀ entry ∈ numbers
+│ ║ n := u32(entry)
+│ ║ ? ¬first ∧ n ≤ previous → ■ out_of_order {n}
+│ ║ Δ file.load(~pending, ~pool, name, job_limit, n, byte_limit)
+│ ║ ├ loaded
+│ ║ ├ missing               → ■ missing {n}
+│ ║ ├ file_too_large        → ■ file_too_large {n}
+│ ║ ├ unsupported_request   → ■ unsupported_request {n}
+│ ║ ├ read_failed           → ■ read_failed {n}
+│ ║ ├ unsupported {version} → ■ unsupported {n, version}
+│ ║ ├ incomplete {at}       → ■ incomplete {n, at}
+│ ║ ├ invalid {at}          → ■ invalid {n, at}
+│ ║ ├ other_tube {at}       → ■ other_tube {n, at}
+│ ║ ├ too_big {at}          → ■ too_big {n, at}
+│ ║ └ inconsistent          → ■ inconsistent
+│ ║ first ← false
+│ ║ previous ← n
+│ ■ recovered {pool, pending}
+╵

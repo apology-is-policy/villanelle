@@ -2410,6 +2410,16 @@ Section 16.427 checks the catalog on real directory streams,
 including a change between scans. File contents are outside that
 check. Concurrent changes during a single scan are not measured.
 
+Section 16.428 adds a strict reader. The pinned server warns
+and can continue after a file error. The strict reader reports
+the first one and returns no queue. This leaves inspection of a
+good prefix to the single-segment path. It has not been connected
+to the executable. During drafting the reader displaced the
+separate recovery of a malformed client command. Restored that
+module and its fixture unchanged on 18 December and named the
+log module `log_recovery`. The joint check includes
+`recovery_skips_an_entire_line_or_body_and_leaves_the_next_command`.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
