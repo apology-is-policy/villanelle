@@ -16444,6 +16444,20 @@ checks 25 scripts with both file formats, file errors and offsets on
 malformed records. Ten changes failed, including using the job limit
 for the whole read and passing the wrong file number.
 
+### 16.401 Read files written by both versions, 18 December 2026
+
+[Two real writers](../../v2/applications/beanstalkd/README.md#reading-a-numbered-segment-from-disk)
+store a four-byte job with a zero and a byte of value 255. Their
+4,096-byte files use 102 and 101 bytes respectively. Under one lock
+the compiled reader returns both bodies, distinguishes the absent
+file between them and reads the first again after the error cases.
+Only the port sees the altered copies.
+
+Each of the six builds made twelve reads. On six runs all seven
+files were unchanged. Fifteen changes failed, including changing
+the expected source file, expecting only three body bytes and
+giving the final partial record the wrong offset.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

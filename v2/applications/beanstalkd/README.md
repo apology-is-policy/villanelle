@@ -1176,3 +1176,36 @@ Here `Some(n)` means the pinned server recovered the job from file
 `n` and reported it in `stats-job`. The eleven missing-file
 warnings come from the pinned reader trying the decimal spelling
 and each missing number between 2 and 10.
+
+## Reading a numbered segment from disk
+
+In [the 1.4.6 build](#reading-a-log-written-by-146), set `vn` to
+the V2 compiler and add these lines in the outer subshell after
+building the old server. Run them from the repository root.
+
+```sh
+a=v2/applications/beanstalkd
+t=v2/tests/beanstalkd/replay_file.rails
+rustc --edition 2024 -D warnings "$a/tests/log_read.rs" -o "$d/compare-reads"
+for width in 32 64; do
+    "$vn" emit-c "$t" --usize "$width" > "$d/module.h"
+    "$vn" emit-llvm "$t" --usize "$width" > "$d/read-$width.ll"
+    for opt in 0 2 san; do
+        if test "$opt" = san; then
+            set -- -O1 -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
+        else
+            set -- "-O$opt"
+        fi
+        clang -std=gnu11 -Wall -Wextra -Werror -Wno-override-module "$@" \
+            -I "$d" -I "$a/host" "$d/read-$width.ll" "$a/host/directory.c" \
+            "$a/host/segment.c" "$a/tests/log_read.c" -o "$d/reader-$width-$opt"
+    done
+done
+"$d/compare-reads" "$d/legacy" "$upstream" "$d"/reader-*
+```
+
+All six builds printed the same line.
+
+```text
+Twelve reads agreed. All seven files unchanged.
+```

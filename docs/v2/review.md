@@ -2277,6 +2277,10 @@ Section 16.400 joins a scripted read to the decoder. Recovery
 of the next file and the handling of an incomplete last record
 remain with the caller.
 
+Section 16.401 exercises the compiled decoder and the locked file
+reader together on files made by two versions of the server. These
+are single-file loads. The listener still starts without recovery.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
