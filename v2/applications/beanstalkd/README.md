@@ -1281,3 +1281,39 @@ Rails read 290 and 445 bytes at both widths. Job 3 still belongs to file 1.
 
 The delayed job has a fixed deadline of 4,100,000,000 seconds
 since the epoch. The test assumes a clock before that deadline.
+
+## Interrupting a burial
+
+Build the V2 library and set `vn` as for [the restart
+test](#restarting-on-files-written-by-the-port). Run from the
+repository root.
+
+```sh
+(
+    set -eu
+    d=$(mktemp -d)
+    trap 'rm -rf "$d"' EXIT
+    a=v2/applications/beanstalkd
+    t=v2/tests/beanstalkd/log_append.rails
+    "$vn" emit-c "$t" --usize 64 > "$d/module.h"
+    "$vn" emit-llvm "$t" --usize 64 > "$d/write.ll"
+    clang -std=gnu11 -O2 -Wall -Wextra -Werror -Wno-override-module -I "$d" -I "$a/host" \
+        "$d/write.ll" "$a/host/directory.c" "$a/host/writer.c" "$a/tests/log_interrupt.c" \
+        -o "$d/stop"
+    cd v2
+    rustc --edition 2024 -D warnings applications/beanstalkd/tests/log_interrupt.rs \
+        --extern villanelle_v2=target/debug/libvillanelle_v2.rlib \
+        -L dependency=target/debug/deps -o "$d/interrupt"
+    "$d/interrupt" "$d/stop"
+)
+```
+
+With a direct write into the preallocated file the result was
+
+```text
+85 prefixes. Original 5, invalid 32, deleted 44, updated 4.
+```
+
+Only the port reads these files. Each writer exits after the
+specified prefix has reached the operating system. This does
+not simulate a power failure.

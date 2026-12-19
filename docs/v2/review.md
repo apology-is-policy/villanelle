@@ -2308,6 +2308,13 @@ pinned server reads two files from the port's generated interface.
 The fixture supplies the records and the point of rotation. The
 listener does neither yet.
 
+**Open, 18 December 2026. A partial burial can remove a job.**
+Section 16.408 finds 44 prefixes of the unguarded write for which
+the reader applies a deletion. A reported error followed by close
+does not exercise this path. The file is already full of zeroes and
+the process can exit before it closes. Keep the writer out of the
+listener until an interrupted append cannot erase a previous job.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

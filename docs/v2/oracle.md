@@ -16571,6 +16571,22 @@ changes to the comparison failed, including a nonzero byte in the
 unused tail. Starting that check four bytes earlier was inconclusive
 because the last four bytes of the deletion were already zero.
 
+### 16.408 A torn burial can look like a deletion, 18 December 2026
+
+[A child writer](../../v2/applications/beanstalkd/README.md#interrupting-a-burial)
+appends job 1 and starts an 84-byte update to bury it at priority
+91. It exits after each prefix of the update, without trimming.
+The driver checks the bytes written against a complete run and
+checks the zero tail to the end of the file. It gives the first
+185 bytes to the two interpreters and the compiled decoder at
+both index widths.
+
+At lengths 0 to 4, the job is unchanged. At 5 to 36 the reader
+rejects the record at offset 101. At 37 to 80 the low size byte
+is present but the state is still zero, so the reader deletes
+the job. At 81 to 84 it sees the new priority. Twelve changes
+failed, including expecting the old job to remain at length 37.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
