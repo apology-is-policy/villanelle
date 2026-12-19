@@ -1375,3 +1375,25 @@ v2/applications/beanstalkd/tests/log_account.sh "$upstream_repo" "$vn2"
 
 The model simulates successful appends. Only the original driver
 creates files. Compaction and sync are outside this comparison.
+
+## Scan and recover a mixed directory
+
+Set `legacy` to the 1.4.6 binary and `upstream` to the pinned
+`25085c5f` binary. From the repository root run
+
+```sh
+v2/applications/beanstalkd/tests/log_start.sh "$vn2" "$legacy" "$upstream"
+```
+
+The pinned server logged 20 missing names. The checker printed
+
+```text
+Files 2 and 10. Four live jobs, next ID 6, next writer 24.
+V2 rejected the damaged copy at file 10 offset 100.
+```
+
+The script calls the real reader at both index widths, optimization
+levels 0 and 2 and with address and undefined behavior sanitizers.
+For each inspection the driver checks the two requested numbers
+and compares the input files with the original bytes. Only the
+valid directory is given to the pinned server.

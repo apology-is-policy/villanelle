@@ -2424,6 +2424,11 @@ Section 16.429 joins the scan, replay and queue installation
 with scripted replies from the host. It still assumes one tube.
 It neither creates a writer nor admits clients.
 
+Section 16.430 joins the real directory and segment hosts to
+the compiled reader. Each inspection reconstructs a fresh pool.
+The test reads job details and counts. Serving that state and
+creating the next writer are still separate.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

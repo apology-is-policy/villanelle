@@ -17003,6 +17003,24 @@ an unsupported name and a failed close before any file read.
 Both interpreters, both index widths and levels 0 and 2 agreed.
 Nineteen changes failed cases.
 
+### 16.430 Restart on two real files with a gap and a hint, 18 December 2026
+
+[A mixed-version restart](../../v2/applications/beanstalkd/README.md#scan-and-recover-a-mixed-directory)
+puts the originals of section 16.384 at 2 and 10. A third name,
+`binlog.0023`, contains only the four bytes of `hint`. The
+compiled reader must request 2 and 10 in that order. The original
+server also tried 20 missing names between 2 and 23 inclusive.
+Both reported one ready, one delayed and two buried. Job 4 is gone.
+Job 3's body is in 2 despite its burial in 10. The next job ID
+is 6 and the next writer number is 24.
+
+The test checks five IDs and their bodies or absence. On a separate
+copy for V2 alone the burial has state 255. Reading returns no queue
+and identifies offset 100 in file 10. All three files in each
+directory remain unchanged by the port. Both widths at levels
+0 and 2, both instrumented builds and ten further trials agreed.
+Twenty-one changes to the calls or expectations failed checks.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
