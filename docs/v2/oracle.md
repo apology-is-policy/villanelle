@@ -16430,6 +16430,20 @@ paths ran at both widths at O0, O2 and O1 with address and undefined
 behavior sanitizers. Twenty-six changes failed, including returning
 on the first short read and leaving the buffer live on close failure.
 
+### 16.400 Carry the file number through recovery, 18 December 2026
+
+[One call](../../v2/applications/beanstalkd/replay_file.rails)
+reads a segment, supplies its number to the decoder and releases the
+bytes after replay. The pending jobs own their bodies. A file over
+the read limit is distinct from a job over the payload limit. An
+unsupported request is distinct from an unknown version in the file.
+The good prefix survives an error in a later record.
+
+In `v2`, `cargo test --test beanstalkd_transport the_replay_keeps`
+checks 25 scripts with both file formats, file errors and offsets on
+malformed records. Ten changes failed, including using the job limit
+for the whole read and passing the wrong file number.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

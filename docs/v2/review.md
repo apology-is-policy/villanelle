@@ -2273,6 +2273,10 @@ Section 16.399 checks the native read of one numbered file within
 a locked directory. It assumes exclusive management of that directory.
 It reads the file into memory before decoding.
 
+Section 16.400 joins a scripted read to the decoder. Recovery
+of the next file and the handling of an incomplete last record
+remain with the caller.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

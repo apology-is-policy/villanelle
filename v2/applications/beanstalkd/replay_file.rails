@@ -1,0 +1,31 @@
+import "log_file.rails" as file
+import "replay.rails" as replay
+import "replay_segment.rails" as segment
+import "store.rails" as store
+
+┄ The segment can go away after this call. The pool owns every live
+┄ job body, including a replacement from a later full record.
+pub control load(
+    pending: &~replay.pending, pool: &~store.pool, tube: &string, job_limit: u32,
+    number: u32, byte_limit: u32
+)
+    ■ loaded {used: usize} ⇐ used ≤ usize(byte_limit)
+    ■ missing
+    ■ file_too_large
+    ■ unsupported_request
+    ■ read_failed
+    ■ unsupported {version: u32}
+    ■ incomplete {offset: usize}
+    ■ invalid {offset: usize}
+    ■ other_tube {offset: usize}
+    ■ too_big {offset: usize}
+    ■ inconsistent
+    uses file.read
+│ Δ file.read(number, byte_limit)
+│ ├ found {bytes}
+│ ├ missing     → ■ missing
+│ ├ too_large   → ■ file_too_large
+│ ├ unsupported → ■ unsupported_request
+│ └ failed      → ■ read_failed
+│ forward segment.read(~pending, ~pool, tube, job_limit, bytes, number)
+╵

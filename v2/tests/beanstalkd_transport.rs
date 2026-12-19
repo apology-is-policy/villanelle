@@ -314,3 +314,12 @@ fn reading_one_segment_checks_the_filename_and_its_own_byte_limit() {
         17,
     );
 }
+
+#[test]
+fn the_replay_keeps_the_file_number_and_reports_an_offset_on_bad_data() {
+    check_transport(
+        "tests/beanstalkd/replay_file.rails",
+        include_str!("beanstalkd/replay_file.rails"),
+        25,
+    );
+}
