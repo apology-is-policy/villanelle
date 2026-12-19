@@ -17452,6 +17452,24 @@ The first run, nineteen repeats and a run on restored source
 agreed. Twenty-one changes failed checks, including incorrect
 worker, reserve, release, burial and timeout counts.
 
+### 16.453 Sending a job past its deadline, 18 December 2026
+
+In the original server the [timeout path](https://github.com/beanstalkd/beanstalkd/blob/25085c5f/prot.c#L1874-L1885)
+copies a job if its reply is still being written. The port
+cannot keep an open borrow of the shared pool across a wait.
+[The ledger](../../v2/applications/beanstalkd/held.rails)
+checks the ticket, tube, owner and both reservation orders
+and copies the bytes before suspending. A later attempt to
+read by the expired ticket misses.
+
+`a_reservation_reply_keeps_its_bytes_after_expiry_and_slot_reuse`
+compares 67 cases in both interpreters and compiled code at
+both widths and optimization levels. They include an empty
+body, embedded zeros and CR LF, a reservation expiring at the
+last representable tick and a second job in the same slot.
+Twelve changes failed cases, including returning the wrong ID,
+skipping the tube check and copying no bytes.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

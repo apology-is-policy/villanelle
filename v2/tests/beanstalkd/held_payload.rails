@@ -1,0 +1,134 @@
+import "held.rails" as sample
+import "held_delete.rails" as filled
+import "../../applications/beanstalkd/held.rails" as held
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/schedule.rails" as schedule
+import "../../applications/beanstalkd/store.rails" as store
+
+pub control read(order: &[u64], id: u64, slot: usize, left: bool, owner: u64, damage: u32)
+    ■ reserved {number: u64, data: [u8]} │ missing │ inconsistent │ broken
+│ Δ filled.fill(order): ready {~s, ~a, ~b, ~q} │ broken → ■ broken
+│ ? damage > 0 →
+│ ┆ Δ sample.disturb(~s, ~a, ~b, ~q, damage): set │ broken → ■ broken
+│ ? damage = 0 → q.owner ← owner
+│ key := jobs.ticket {id, slot}
+│ ? left → forward held.payload(s, a, q, key)
+│ forward held.payload(s, b, q, key)
+╵
+
+pub control expired(data: &[u8], other: &[u8], now: i64)
+    ■ sent {number: u64, reply: [u8], present: [u8]} │ broken
+│ Δ store.create(): made {~s}
+│ Δ schedule.create(71): made {~t}
+│ Δ held.create(1400): made {~q}
+│ Δ store.put(~s, ~t, 7, 0, 1, now, clone(data))
+│ ├ inserted {key}
+│ ├ no_ids       → ■ broken
+│ ├ overflow     → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ held.claim(~s, ~t, ~q, key, now)
+│ ├ reserved {time}
+│ ├ missing      → ■ broken
+│ ├ overflow     → ■ broken
+│ ├ exhausted    → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ held.payload(s, t, q, key)
+│ ├ reserved {id, saved}
+│ ├ missing      → ■ broken
+│ └ inconsistent → ■ broken
+│ ? time = i64.max → ■ broken
+│ Δ held.requeue(~s, ~t, ~q, key, schedule.event.tick {time + 1})
+│ ├ ready
+│ ├ waiting      → ■ broken
+│ ├ missing      → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ held.payload(s, t, q, key): reserved → ■ broken │ missing │ inconsistent → ■ broken
+│ Δ store.delete(~s, ~t, key.id): deleted │ missing → ■ broken │ inconsistent → ■ broken
+│ Δ store.put(~s, ~t, 8, 0, 3, 0, clone(other))
+│ ├ inserted {replacement}
+│ ├ no_ids       → ■ broken
+│ ├ overflow     → ■ broken
+│ └ inconsistent → ■ broken
+│ ? replacement.slot ≠ key.slot ∨ replacement.id = key.id → ■ broken
+│ Δ held.claim(~s, ~t, ~q, replacement, 0)
+│ ├ reserved
+│ ├ missing      → ■ broken
+│ ├ overflow     → ■ broken
+│ ├ exhausted    → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ held.payload(s, t, q, key): reserved → ■ broken │ missing │ inconsistent → ■ broken
+│ Δ held.payload(s, t, q, replacement)
+│ ├ reserved {next, live}
+│ ├ missing      → ■ broken
+│ └ inconsistent → ■ broken
+│ ? next ≠ replacement.id → ■ broken
+│ ■ sent {id, saved, live}
+╵
+
+//! run read([1], 1, 0, true, 1400, 0) => done reserved {1, [1]}
+//! run read([1, 2, 3, 4], 1, 0, true, 1400, 0) => done reserved {1, [1]}
+//! run read([4, 2, 1, 3], 1, 0, true, 1400, 0) => done reserved {1, [1]}
+//! run read([2, 4, 3, 1], 1, 0, true, 1400, 0) => done reserved {1, [1]}
+//! run read([1], 1, 0, false, 1400, 0) => done missing {}
+//! run read([1], 1, 0, true, 1411, 0) => done missing {}
+//! run read([1], 2, 0, true, 1400, 0) => done missing {}
+//! run read([1], 1, 1, true, 1400, 0) => done missing {}
+//! run read([], 1, 0, true, 1400, 0) => done missing {}
+//! run read([1], 1, 109, true, 1400, 0) => done missing {}
+//! run read([2], 2, 1, false, 1400, 0) => done reserved {2, [2]}
+//! run read([1, 2, 3, 4], 2, 1, false, 1400, 0) => done reserved {2, [2]}
+//! run read([4, 2, 1, 3], 2, 1, false, 1400, 0) => done reserved {2, [2]}
+//! run read([2, 4, 3, 1], 2, 1, false, 1400, 0) => done reserved {2, [2]}
+//! run read([2], 2, 1, true, 1400, 0) => done missing {}
+//! run read([2], 2, 1, false, 1411, 0) => done missing {}
+//! run read([2], 3, 1, false, 1400, 0) => done missing {}
+//! run read([2], 2, 2, false, 1400, 0) => done missing {}
+//! run read([], 2, 1, false, 1400, 0) => done missing {}
+//! run read([2], 2, 109, false, 1400, 0) => done missing {}
+//! run read([3], 3, 2, true, 1400, 0) => done reserved {3, [3]}
+//! run read([1, 2, 3, 4], 3, 2, true, 1400, 0) => done reserved {3, [3]}
+//! run read([4, 2, 1, 3], 3, 2, true, 1400, 0) => done reserved {3, [3]}
+//! run read([2, 4, 3, 1], 3, 2, true, 1400, 0) => done reserved {3, [3]}
+//! run read([3], 3, 2, false, 1400, 0) => done missing {}
+//! run read([3], 3, 2, true, 1411, 0) => done missing {}
+//! run read([3], 4, 2, true, 1400, 0) => done missing {}
+//! run read([3], 3, 3, true, 1400, 0) => done missing {}
+//! run read([], 3, 2, true, 1400, 0) => done missing {}
+//! run read([3], 3, 109, true, 1400, 0) => done missing {}
+//! run read([4], 4, 3, false, 1400, 0) => done reserved {4, [4]}
+//! run read([1, 2, 3, 4], 4, 3, false, 1400, 0) => done reserved {4, [4]}
+//! run read([4, 2, 1, 3], 4, 3, false, 1400, 0) => done reserved {4, [4]}
+//! run read([2, 4, 3, 1], 4, 3, false, 1400, 0) => done reserved {4, [4]}
+//! run read([4], 4, 3, true, 1400, 0) => done missing {}
+//! run read([4], 4, 3, false, 1411, 0) => done missing {}
+//! run read([4], 5, 3, false, 1400, 0) => done missing {}
+//! run read([4], 4, 4, false, 1400, 0) => done missing {}
+//! run read([], 4, 3, false, 1400, 0) => done missing {}
+//! run read([4], 4, 109, false, 1400, 0) => done missing {}
+//! run read([], 2, 1, false, 1400, 6) => done missing {}
+//! run read([], 2, 1, false, 1400, 7) => done inconsistent {}
+//! run read([], 2, 1, false, 1400, 8) => done inconsistent {}
+//! run read([], 2, 1, false, 1400, 9) => done inconsistent {}
+//! run read([], 2, 1, false, 1400, 10) => done inconsistent {}
+//! run read([], 2, 1, false, 1400, 11) => done inconsistent {}
+//! run read([], 2, 1, false, 1400, 12) => done inconsistent {}
+//! run read([], 2, 1, false, 1400, 13) => done inconsistent {}
+//! run read([], 4, 3, false, 1400, 14) => done missing {}
+//! run read([], 3, 2, true, 1400, 15) => done missing {}
+//! run read([], 2, 1, false, 1400, 16) => done missing {}
+//! run read([], 2, 1, false, 1400, 17) => done missing {}
+//! run expired([], [9, 0, 11, 33], 0) => done sent {1, [], [9, 0, 11, 33]}
+//! run expired([], [9, 0, 11, 33], -123) => done sent {1, [], [9, 0, 11, 33]}
+//! run expired([], [9, 0, 11, 33], 9223372035854775806) => done sent {1, [], [9, 0, 11, 33]}
+//! run expired([0], [9, 0, 11, 33], 0) => done sent {1, [0], [9, 0, 11, 33]}
+//! run expired([0], [9, 0, 11, 33], -123) => done sent {1, [0], [9, 0, 11, 33]}
+//! run expired([0], [9, 0, 11, 33], 9223372035854775806) => done sent {1, [0], [9, 0, 11, 33]}
+//! run expired([255], [9, 0, 11, 33], 0) => done sent {1, [255], [9, 0, 11, 33]}
+//! run expired([255], [9, 0, 11, 33], -123) => done sent {1, [255], [9, 0, 11, 33]}
+//! run expired([255], [9, 0, 11, 33], 9223372035854775806) => done sent {1, [255], [9, 0, 11, 33]}
+//! run expired([0, 13, 10, 128, 255, 1], [9, 0, 11, 33], 0) => done sent {1, [0, 13, 10, 128, 255, 1], [9, 0, 11, 33]}
+//! run expired([0, 13, 10, 128, 255, 1], [9, 0, 11, 33], -123) => done sent {1, [0, 13, 10, 128, 255, 1], [9, 0, 11, 33]}
+//! run expired([0, 13, 10, 128, 255, 1], [9, 0, 11, 33], 9223372035854775806) => done sent {1, [0, 13, 10, 128, 255, 1], [9, 0, 11, 33]}
+//! run expired([0, 31, 62, 93, 124, 155, 186, 217, 248, 23, 54, 85, 116, 147, 178, 209, 240, 15, 46, 77, 108, 139, 170, 201, 232, 7, 38, 69, 100, 131, 162, 193, 224, 255, 30, 61, 92, 123, 154, 185, 216, 247, 22, 53, 84, 115, 146], [9, 0, 11, 33], 0) => done sent {1, [0, 31, 62, 93, 124, 155, 186, 217, 248, 23, 54, 85, 116, 147, 178, 209, 240, 15, 46, 77, 108, 139, 170, 201, 232, 7, 38, 69, 100, 131, 162, 193, 224, 255, 30, 61, 92, 123, 154, 185, 216, 247, 22, 53, 84, 115, 146], [9, 0, 11, 33]}
+//! run expired([0, 31, 62, 93, 124, 155, 186, 217, 248, 23, 54, 85, 116, 147, 178, 209, 240, 15, 46, 77, 108, 139, 170, 201, 232, 7, 38, 69, 100, 131, 162, 193, 224, 255, 30, 61, 92, 123, 154, 185, 216, 247, 22, 53, 84, 115, 146], [9, 0, 11, 33], -123) => done sent {1, [0, 31, 62, 93, 124, 155, 186, 217, 248, 23, 54, 85, 116, 147, 178, 209, 240, 15, 46, 77, 108, 139, 170, 201, 232, 7, 38, 69, 100, 131, 162, 193, 224, 255, 30, 61, 92, 123, 154, 185, 216, 247, 22, 53, 84, 115, 146], [9, 0, 11, 33]}
+//! run expired([0, 31, 62, 93, 124, 155, 186, 217, 248, 23, 54, 85, 116, 147, 178, 209, 240, 15, 46, 77, 108, 139, 170, 201, 232, 7, 38, 69, 100, 131, 162, 193, 224, 255, 30, 61, 92, 123, 154, 185, 216, 247, 22, 53, 84, 115, 146], [9, 0, 11, 33], 9223372035854775806) => done sent {1, [0, 31, 62, 93, 124, 155, 186, 217, 248, 23, 54, 85, 116, 147, 178, 209, 240, 15, 46, 77, 108, 139, 170, 201, 232, 7, 38, 69, 100, 131, 162, 193, 224, 255, 30, 61, 92, 123, 154, 185, 216, 247, 22, 53, 84, 115, 146], [9, 0, 11, 33]}

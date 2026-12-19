@@ -2541,6 +2541,11 @@ the tube is paused. The test checks the body, server counts,
 tube counts and job reports. Connecting the port's ledger to
 these requests remains open.
 
+Section 16.453 gives the pending reservation reply its own
+payload. The copy takes place even when a client would finish
+before the deadline. The cost on a live connection remains to
+measure.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

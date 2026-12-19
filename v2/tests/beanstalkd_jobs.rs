@@ -546,3 +546,12 @@ fn a_waiter_claims_the_ready_head_only_when_its_tube_is_active() {
 fn the_wait_warning_and_the_first_expired_instant_use_the_same_reservation() {
     check_client("held_wait", include_str!("beanstalkd/held_wait.rails"), 104);
 }
+
+#[test]
+fn a_reservation_reply_keeps_its_bytes_after_expiry_and_slot_reuse() {
+    check_client(
+        "held_payload",
+        include_str!("beanstalkd/held_payload.rails"),
+        67,
+    );
+}

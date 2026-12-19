@@ -260,3 +260,12 @@ pub control next(s: &~store.pool, t: &~schedule.tube, q: &~ledger, now: i64)
 │ ├ exhausted       → ■ exhausted
 │ └ inconsistent    → ■ inconsistent
 ╵
+
+┄ A peer may still be sending the reply when the reservation
+┄ expires. Take an owned copy before the next suspension.
+pub control payload(s: &store.pool, t: &schedule.tube, q: &ledger, key: jobs.ticket)
+    ■ reserved {id: u64, data: [u8]} │ missing │ inconsistent
+│ Δ owned(s, t, q, key): held │ missing → ■ missing │ inconsistent → ■ inconsistent
+│ Δ jobs.read(s.directory, key): found {j} │ missing → ■ inconsistent
+│ ■ reserved {j.id, clone(j.data)}
+╵
