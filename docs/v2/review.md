@@ -2076,6 +2076,10 @@ any other version to the caller. Recognizing the number 5 does
 not supply a reader for version 5. A short update has no tube
 name and will need an earlier job during recovery.
 
+Section 16.363 checks update bytes and the two outputs of the
+full header writer. Nothing here writes a file or confirms that
+a write survived a restart.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

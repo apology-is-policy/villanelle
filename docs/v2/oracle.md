@@ -15792,6 +15792,24 @@ zero and excessive lengths. Thirteen changes failed checks,
 including using only the low byte of the version and reading
 past the end of the declared name.
 
+### 16.363 Short updates and full log headers, 18 December 2026
+
+[A short update](../../v2/applications/beanstalkd/log_frame.rails)
+contains the zero length and fixed fields. This is how the log
+records a deletion. A full header contains the name length, the
+name and the fixed fields. It describes a live job. The writer
+checks the stored size and returns the header and the borrowed
+payload. The caller still owes the two trailer bytes.
+
+In `beanstalkd_log`,
+`log_frames_keep_update_records_short_and_leave_full_payloads_borrowed`
+gave 41 comparisons, no failures, in both interpreters and natively
+at both widths at O0 and O2. They check all five update states,
+four live states, empty and binary data, a name of 200 bytes,
+invalid fields, rejected names and mismatched lengths. Fourteen
+changes failed cases, including adding a nonzero length to an
+update and returning an empty view for a nonempty payload.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

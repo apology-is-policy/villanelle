@@ -353,3 +353,76 @@ fn the_log_prefix_limits_the_tube_name_before_reading_any_part_of_the_job_id() {
     }
     beanstalkd::check_cases("tests/beanstalkd/log_frame.rails", &cases, 267);
 }
+
+#[test]
+fn log_frames_keep_update_records_short_and_leave_full_payloads_borrowed() {
+    let mut cases = String::new();
+    let mut encode = |r: Record, short: bool, name: &str, body: &[u8], valid: bool| {
+        let header = if short {
+            let mut raw = vec![0; 4];
+            raw.extend(r.bytes());
+            raw
+        } else {
+            let mut raw = (name.len() as u32).to_le_bytes().to_vec();
+            raw.extend(name.as_bytes());
+            raw.extend(r.bytes());
+            raw
+        };
+        let payload = if short { &[][..] } else { body };
+        let end = if valid {
+            format!("written {{{header:?}, {payload:?}}}")
+        } else {
+            "invalid {}".to_string()
+        };
+        writeln!(
+            cases,
+            "//! run encode({}, {}, {}, {short}, {name:?}, {body:?}) => done {end}",
+            r.id, r.size, r.state
+        )
+        .unwrap();
+    };
+    for state in 0..=4 {
+        let r = Record { state, ..SAMPLE };
+        encode(r, true, "ignored", b"ignored", true);
+        if state > 0 {
+            for (name, body) in [
+                ("default", b"a\0\xff\r\n".as_slice()),
+                ("x", b""),
+                (&"z".repeat(200), b"x"),
+            ] {
+                encode(
+                    Record {
+                        size: body.len() as u32 + 2,
+                        ..r
+                    },
+                    false,
+                    name,
+                    body,
+                    true,
+                );
+            }
+        }
+    }
+    for bad in invalid_fields()
+        .into_iter()
+        .chain([Record { id: 0, ..SAMPLE }])
+    {
+        for short in [false, true] {
+            encode(bad, short, "default", b"abcde", false);
+        }
+    }
+    for name in ["", "-x", "x y", "a:b", "♬", &"z".repeat(201)] {
+        encode(SAMPLE, false, name, b"abcde", false);
+    }
+    for body in [b"".as_slice(), b"abcd", b"abcdef"] {
+        encode(SAMPLE, false, "default", body, false);
+    }
+    encode(
+        Record { state: 0, ..SAMPLE },
+        false,
+        "default",
+        b"abcde",
+        false,
+    );
+    beanstalkd::check_cases("tests/beanstalkd/log_frame.rails", &cases, 41);
+}
