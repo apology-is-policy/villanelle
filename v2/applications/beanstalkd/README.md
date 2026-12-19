@@ -1082,3 +1082,30 @@ The segment reader takes the file number alongside the bytes.
 It records the number on new and replacement full records. Short
 updates retain it. Jobs supplied without a file start with zero.
 The running server still operates in memory.
+
+## The original version 5 test
+
+The upstream test looks for a version 1.4.6 executable on
+`PATH` and skips if it cannot find one. The driver requires
+that executable, restricts it to loopback and checks that it
+ran. From the repository root with `clone` set to the upstream
+Git clone and `writer` to the [old executable](#reading-a-log-written-by-146),
+run
+
+```sh
+CC=clang TEST_CC=gcc-15 sh v2/applications/beanstalkd/tests/log_original.sh "$clone" "$writer"
+```
+
+This command fails on the pinned upstream server. The first
+report after restart contains a quoted name. The original
+substring check still requires the name without quotes.
+
+```text
+cttest_binlog_v5: failure
+testserv.c:330: test: strstr(line, sub)
+1 failures; 0 errors.
+```
+
+The [test](https://github.com/beanstalkd/beanstalkd/blob/25085c5f/testserv.c#L1918-L1929)
+and [report writer](https://github.com/beanstalkd/beanstalkd/blob/25085c5f/prot.c#L211-L220)
+are unchanged. This test remains outside the 28 passing cases.

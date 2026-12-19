@@ -2214,6 +2214,15 @@ Section 16.387 prints a file number from the recovered job
 through a fixture that calls the job report writer. The running
 in-memory server continues to report zero.
 
+The original `cttest_binlog_v5` failed against upstream on
+18 December 2026 (16.388). Its substring assertion requires
+`tube: test` after restart. The server at `25085c5f` writes
+`tube: "test"`. The first launch had also missed the original
+100 ms connection window with `Connection refused` and no
+writer marker. Three measured trials with the marker each
+gave `1 failures; 0 errors.` The driver preserves both the
+assertion and the timeout. No upstream pass is credited.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

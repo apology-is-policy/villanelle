@@ -16230,6 +16230,22 @@ including using the ID, priority or current time in the wrong
 field. `cargo test --test beanstalkd_jobs the_job_document_quotes`
 retains all 44 earlier comparisons for jobs without a file.
 
+### 16.388 Run the original version 5 comparison without skipping it, 18 December 2026
+
+[A single-test driver](../../v2/applications/beanstalkd/tests/log_original.sh)
+builds the original `cttest_binlog_v5` and runs it against
+the original server. Both come from revision `25085c5f`. It
+checks that the historical writer actually started. A missing
+writer normally makes the upstream test exit successfully
+without testing anything. A current writer in its place was
+rejected before the build.
+
+[Command and failure](../../v2/applications/beanstalkd/README.md#the-original-version-5-test).
+Three trials reached the same failure after restart. Version
+1.4.6 reports `tube: test`. The current writer quotes the tube
+name. The test searches for the old spelling after restart too.
+The queue port does not participate in this comparison.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
