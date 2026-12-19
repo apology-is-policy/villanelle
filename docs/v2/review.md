@@ -2480,6 +2480,10 @@ and insertion into the ready queue. The original also attempts
 a log reservation for a positive delay. The port has yet to
 join those operations.
 
+Section 16.440 returns a supplied ticket. A caller that wants to
+return every due reservation still has to select the next job,
+find its tube and repeat. No server task yet runs that loop.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

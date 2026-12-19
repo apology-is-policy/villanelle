@@ -17197,6 +17197,24 @@ The jobs test
 compiles the cases. Twelve changes to the ledger and three to
 the scheduler failed cases.
 
+### 16.440 Return a reservation on timeout or disconnect, 18 December 2026
+
+As in `conn_timeout`, a reservation with the exact current
+time as its deadline is still held. A later tick moves it to
+its tube's ready queue. Disconnect moves it even when the
+deadline has yet to arrive. Only the tick adds to the job
+and lifetime timeout counts. Both operations preserve the
+priority and original delay. A refusal leaves the connection
+orders intact.
+
+Run `vn2 test v2/tests/beanstalkd/held_expire.rails`. The 112
+cases include a nanosecond either side of the deadline,
+counter wrap, two tubes, delayed and buried origins, a
+different owner, the wrong tube and an inconsistent urgent
+count. Twelve changes failed cases. The jobs test
+`the_deadline_is_inclusive_and_disconnect_does_not_count_a_timeout`
+also compiles the cases.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

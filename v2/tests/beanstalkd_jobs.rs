@@ -518,3 +518,12 @@ fn a_release_checks_the_destination_and_time_before_removing_the_claim() {
         88,
     );
 }
+
+#[test]
+fn the_deadline_is_inclusive_and_disconnect_does_not_count_a_timeout() {
+    check_client(
+        "held_expire",
+        include_str!("beanstalkd/held_expire.rails"),
+        112,
+    );
+}

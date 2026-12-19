@@ -208,3 +208,21 @@ pub control release(
 │ ├ overflow     → ■ inconsistent
 │ └ inconsistent → ■ inconsistent
 ╵
+
+┄ An expired reservation and a disconnect both return the
+┄ job to the ready queue. Only the former counts as a timeout.
+pub control requeue(
+    s: &~store.pool, t: &~schedule.tube, q: &~ledger, key: jobs.ticket, cause: schedule.event
+) ■ ready │ waiting {until: i64} │ missing │ inconsistent
+│ Δ owned(s, t, q, key): held {time} │ missing → ■ missing │ inconsistent → ■ inconsistent
+│ Δ cause
+│ ├ tick {now} → ? now ≤ time → ■ waiting {time}
+│ └ disconnected
+│ Δ schedule.can_ready(t): available │ inconsistent → ■ inconsistent
+│ Δ unlink(~s, ~q, key.slot): unlinked │ inconsistent → ■ inconsistent
+│ Δ schedule.requeue(~t, ~s.places, ~s.directory, key, q.owner, cause)
+│ ├ ready        → ■ ready
+│ ├ waiting      → ■ inconsistent
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+╵
