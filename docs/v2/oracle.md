@@ -15954,6 +15954,21 @@ ID larger, mutation of the original source, repeated records,
 reuse and damaged positions, links and destination storage.
 Thirteen changes in replay and seven in the pool failed cases.
 
+### 16.372 Replay short updates and deletions, 18 December 2026
+
+[A short record](../../v2/applications/beanstalkd/replay.rails)
+can survive the removal of the earlier segment holding its job.
+Like upstream, skip it if the job is absent. A stale directory
+index is a different case and stops replay. A deletion unlinks
+the job before returning its slot. A live update keeps the
+original body and position and changes its destination.
+
+The test from 16.371 now has 33 comparisons in both interpreters
+and in native code at both widths at O0 and O2. The 15 new
+cases include an absent maximum ID, a stale index, deletion
+from each position in a three-job list, reuse of the freed slot
+and a repeated deletion after reuse. Eleven changes failed cases.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

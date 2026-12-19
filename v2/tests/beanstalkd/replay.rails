@@ -100,3 +100,85 @@ pub control reuse(damage: u8) ■ reused {slot: usize, code: u8} │ refused │
 //! run reuse(4) => done refused {}
 //! run reuse(5) => done refused {}
 //! run reuse(6) => done refused {}
+
+pub control change(id: u64, state: u8, size: u32, damage: u8)
+    ■ seen {result: u8, code: u8, priority: u32, end: i64}
+    ■ refused │ broken
+│ Δ store.create(): made {~pool}
+│ Δ replay.begin(1): made {~p}
+│ Δ add(~p, ~pool, 14, [1, 2]): added {a} │ broken → ■ broken
+│ Δ add(~p, ~pool, 13, [3, 4]): added │ broken → ■ broken
+│ ? damage = 1 → p.targets ← []
+│ ? damage = 2 →
+│ ┆ Δ pool.directory.index.insert(15, 0): inserted │ replaced → ■ broken
+│ ? damage = 3 → pool.links ← []
+│ r := log.record {id, 42, 0, 1000000000, size, -7, 37, 1, 2, 3, 4, 5, state}
+│ result: u8 := Δ replay.short(~p, ~pool, r)
+│ ├ updated      → 1
+│ ├ removed      → ■ broken
+│ ├ skipped      → 2
+│ ├ invalid      → 3
+│ └ inconsistent → ■ refused
+│ ? p.order.count ≠ 2 ∨ p.order.head ≠ a.slot ∨ pool.directory.next_id ≠ 15 → ■ broken
+│ ? len(pool.directory.index) ≠ 2 ∨ len(p.targets) ≠ 2 → ■ broken
+│ Δ jobs.read(pool.directory, a): found {j} │ missing → ■ broken
+│ ? len(j.data) ≠ 2 → ■ broken
+│ ? j.data[0] ≠ 1 ∨ j.data[1] ≠ 2 → ■ broken
+│ Δ p.targets[0]
+│ ├ ready         → ■ seen {result, 1, j.priority, 0}
+│ ├ buried        → ■ seen {result, 3, j.priority, 0}
+│ └ delayed {end} → ■ seen {result, 4, j.priority, end}
+╵
+
+//! run change(14, 1, 4, 0) => done seen {1, 1, 42, 0}
+//! run change(14, 2, 4, 0) => done seen {1, 1, 42, 0}
+//! run change(14, 3, 4, 0) => done seen {1, 3, 42, 0}
+//! run change(14, 4, 4, 0) => done seen {1, 4, 42, 37}
+//! run change(14, 4, 5, 0) => done seen {3, 3, 19, 0}
+//! run change(14, 5, 4, 0) => done seen {3, 3, 19, 0}
+//! run change(0, 0, 4, 0) => done seen {3, 3, 19, 0}
+//! run change(97, 0, 4, 0) => done seen {2, 3, 19, 0}
+//! run change(18446744073709551615, 1, 4, 0) => done seen {2, 3, 19, 0}
+//! run change(14, 1, 4, 1) => done refused {}
+//! run change(15, 1, 4, 2) => done refused {}
+//! run change(14, 0, 4, 3) => done refused {}
+
+pub control remove(id: u64) ■ left {order: [u64], slot: usize} │ broken
+│ Δ store.create(): made {~pool}
+│ Δ replay.begin(1): made {~p}
+│ Δ add(~p, ~pool, 9, [1, 2]): added │ broken → ■ broken
+│ Δ add(~p, ~pool, 3, [3, 4]): added │ broken → ■ broken
+│ Δ add(~p, ~pool, 6, [5, 6]): added │ broken → ■ broken
+│ r := log.record {id, 42, 0, 1000000000, 4, -7, 37, 1, 2, 3, 4, 5, 0}
+│ Δ replay.short(~p, ~pool, r)
+│ ├ removed
+│ ├ updated      → ■ broken
+│ ├ skipped      → ■ broken
+│ ├ invalid      → ■ broken
+│ └ inconsistent → ■ broken
+│ ? p.order.count ≠ 2 ∨ len(pool.directory.free) ≠ 1 ∨ pool.directory.next_id ≠ 10 → ■ broken
+│ Δ add(~p, ~pool, 1, [7, 8]): added {k} │ broken → ■ broken
+│ Δ replay.short(~p, ~pool, r)
+│ ├ skipped
+│ ├ updated      → ■ broken
+│ ├ removed      → ■ broken
+│ ├ invalid      → ■ broken
+│ └ inconsistent → ■ broken
+│ ? len(pool.directory.index) ≠ 3 ∨ len(pool.directory.rows) ≠ 3 → ■ broken
+│ ~order: [u64] := []
+│ ↻ drain
+│ ║ Δ list.first(p.order, pool.directory)
+│ ║ ├ item {key}
+│ ║ ├ empty        → ■ left {order, k.slot}
+│ ║ └ inconsistent → ■ broken
+│ ║ ? len(order) ≥ 3 → ■ broken
+│ ║ order.push(key.id)
+│ ║ Δ list.remove(~p.order, ~pool.links, pool.directory, key)
+│ ║ ├ removed      → ↑ drain
+│ ║ ├ missing      → ■ broken
+│ ║ └ inconsistent → ■ broken
+╵
+
+//! run remove(9) => done left {[3, 6, 1], 0}
+//! run remove(3) => done left {[9, 6, 1], 1}
+//! run remove(6) => done left {[9, 3, 1], 2}

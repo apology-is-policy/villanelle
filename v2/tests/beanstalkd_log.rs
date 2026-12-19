@@ -738,5 +738,5 @@ fn stored_state_and_counters_replace_the_metadata_only_for_the_same_job() {
 
 #[test]
 fn repeated_full_records_keep_the_first_position_and_replace_the_owned_body() {
-    check_replay("replay", include_str!("beanstalkd/replay.rails"), 18);
+    check_replay("replay", include_str!("beanstalkd/replay.rails"), 33);
 }

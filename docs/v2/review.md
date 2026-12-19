@@ -2122,6 +2122,10 @@ a repeated full record and checks that its stored length agrees
 with the first one. This is the one-tube path. No other tube is
 folded into it.
 
+Section 16.372 handles single short records. Skipping an update
+without an earlier full job leaves the next ID unchanged. Removing
+a live job cannot make its ID available to the next producer.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

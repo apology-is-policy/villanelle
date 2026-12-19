@@ -50,3 +50,29 @@ pub control full(p: &~pending, pool: &~store.pool, r: &log.record, body: &[u8])
 │ ├ missing      → ■ inconsistent
 │ └ inconsistent → ■ inconsistent
 ╵
+
+┄ A short record can outlive the file that supplied the full job.
+┄ Without that job it does not allocate a slot or spend an ID.
+pub control short(p: &~pending, pool: &~store.pool, r: &log.record)
+    ■ updated │ removed │ skipped │ invalid │ inconsistent
+│ Δ log.validate(r): valid │ invalid → ■ invalid
+│ Δ jobs.locate(pool.directory, r.id)
+│ ├ found {key}
+│ └ missing →
+│   ┆ Δ pool.directory.index.get(r.id): found → ■ inconsistent │ missing → ■ skipped
+│ ? key.slot ≥ len(p.targets) → ■ inconsistent
+│ ? r.state = 0 →
+│ ┆ Δ list.remove(~p.order, ~pool.links, pool.directory, key)
+│ ┆ ├ removed
+│ ┆ ├ missing      → ■ inconsistent
+│ ┆ └ inconsistent → ■ inconsistent
+│ ┆ Δ jobs.delete(~pool.directory, key)
+│ ┆ ├ deleted      → ■ removed
+│ ┆ ├ missing      → ■ inconsistent
+│ ┆ └ inconsistent → ■ inconsistent
+│ Δ data.read(r, p.order.tube): live {info} │ invalid → ■ invalid
+│ Δ jobs.edit(~pool.directory, key): found {j} │ missing → ■ inconsistent
+│ Δ data.apply(~j, info): applied │ invalid → ■ invalid
+│ p.targets[key.slot] ← info.queue
+│ ■ updated
+╵
