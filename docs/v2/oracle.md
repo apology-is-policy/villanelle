@@ -17421,6 +17421,19 @@ check. The short run returned 117 rows in the summary and 468
 measurements for the two languages. Use it to check results
 only.
 
+### 16.451 Costs of withdrawing from one tube, 18 December 2026
+
+[Timing and space](../../experiments/collections_review/waiters/README.md)
+for the three layouts in §§16.445–450 give the same winner for
+each of 39 workloads in two runs. Without withdrawals a vector
+needs no search. With 1,024 dense slots and 4,096 withdrawals
+the direct table took 21.6 µs in the second run, the scan
+769.4 µs. For eight clients spread across 65,536 slots, the
+table took 48.6 µs and 524,352 bytes, the scan 38.4 µs and
+64 bytes. All 117 pairs in each run checked the event results
+in compiled code against the model. Twenty-eight changes to the
+measurement inputs failed the comparison.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

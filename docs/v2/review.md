@@ -2531,6 +2531,11 @@ sparse case with eight clients among 65,536 slots. A take
 does not repeat the search on its own tube after removal.
 That search always misses in the original server.
 
+Section 16.451 measures a single waiting line. It leaves out
+task wakeup, socket I/O and withdrawal from multiple tubes.
+The next question is whether a position stored with the watch
+avoids the cost of a sparse table per tube. No choice yet.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
