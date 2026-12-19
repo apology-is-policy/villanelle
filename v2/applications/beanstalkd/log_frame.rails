@@ -1,3 +1,4 @@
+import "log_legacy.rails" as old
 import "log_bytes.rails" as fields
 import "log_record.rails" as log
 import "wire.rails" as wire
@@ -81,12 +82,24 @@ pub control full(r: &log.record, name: &string, body: &[u8])
 │ └ too_large → ■ invalid
 ╵
 
-control fixed(data: &[u8], start: usize)
-    ■ found {item: log.record, next: usize} ⇐ 80 ≤ next ∧ next ≤ len(data)
+control fixed(data: &[u8], start: usize, legacy: bool)
+    ■ found {
+          item: log.record,
+          next: usize
+      } ⇐ start < next ∧ next ≤ len(data) ∧ (legacy ∧ next - start = 77 ∨ ¬legacy ∧ next - start
+          = 80)
     ■ end
     ■ incomplete
     ■ invalid
-│ ? start > len(data) ∨ len(data) - start < 80 → ■ incomplete
+│ ? start > len(data) → ■ incomplete
+│ ? legacy →
+│ ┆ ? len(data) - start < 77 → ■ incomplete
+│ ┆ Δ old.read(data[start..len(data)])
+│ ┆ ├ found {item} → ■ found {item, start + 77}
+│ ┆ ├ end          → ■ end
+│ ┆ ├ incomplete   → ■ incomplete
+│ ┆ └ invalid      → ■ invalid
+│ ? len(data) - start < 80 → ■ incomplete
 │ Δ log.read(data[start..len(data)])
 │ ├ found {item} → ■ found {item, start + 80}
 │ ├ end          → ■ end
@@ -101,17 +114,27 @@ pub control read(data: &[u8])
     ■ end
     ■ incomplete
     ■ invalid
-│ Δ prefix(data)
+│ forward read_as(data, false)
+╵
+
+pub control read_as(data: &[u8], legacy: bool)
+    ■ changed {item: log.record, used: usize} ⇐ 0 < used ∧ used ≤ len(data)
+    ■ job {item: log.record, name: &string ∈ data, body: &[u8] ∈ data, used: usize}
+    ⇐ 0 < used ∧ used ≤ len(data)
+    ■ end
+    ■ incomplete
+    ■ invalid
+│ Δ read_prefix(data, legacy)
 │ ├ incomplete → ■ incomplete
 │ ├ invalid    → ■ invalid
 │ ├ update {n} →
-│ │ ┆ Δ fixed(data, n)
+│ │ ┆ Δ fixed(data, n, legacy)
 │ │ ┆ ├ found {r, count} → ■ changed {r, count}
 │ │ ┆ ├ end              → ■ end
 │ │ ┆ ├ incomplete       → ■ incomplete
 │ │ ┆ └ invalid          → ■ invalid
 │ └ full {name, used}
-│ Δ fixed(data, used)
+│ Δ fixed(data, used, legacy)
 │ ├ found {job, start}
 │ ├ end        → ■ end
 │ ├ incomplete → ■ incomplete

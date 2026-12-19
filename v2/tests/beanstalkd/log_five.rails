@@ -8,3 +8,15 @@ pub control prefix(data: &[u8])
 │ ├ incomplete        → ■ incomplete
 │ └ invalid           → ■ invalid
 ╵
+
+pub control decode(data: &[u8])
+    ■ changed {id: u64, state: u8, size: u32, used: usize}
+    ■ job {id: u64, state: u8, name: string, data: [u8], used: usize}
+    ■ end │ incomplete │ invalid
+│ Δ frame.read_as(data, true)
+│ ├ changed {r, count}        → ■ changed {r.id, r.state, r.size, count}
+│ ├ job {j, name, body, used} → ■ job {j.id, j.state, clone(name), clone(body), used}
+│ ├ end                       → ■ end
+│ ├ incomplete                → ■ incomplete
+│ └ invalid                   → ■ invalid
+╵

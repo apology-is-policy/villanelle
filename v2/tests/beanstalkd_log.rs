@@ -1102,3 +1102,95 @@ fn legacy_prefix_checks_the_whole_size_before_converting_to_an_index() {
     }
     beanstalkd::check_cases("tests/beanstalkd/log_five.rails", &cases, 422);
 }
+
+fn legacy_frame(name: &[u8], record: Record, body: &[u8]) -> Vec<u8> {
+    let mut bytes = (name.len() as u64).to_le_bytes().to_vec();
+    bytes.extend(name);
+    bytes.extend(&record.bytes()[..77]);
+    if !name.is_empty() {
+        bytes.extend(body);
+        bytes.extend(b"\r\n");
+    }
+    bytes
+}
+
+#[test]
+fn legacy_updates_and_borrowed_jobs_stop_at_the_next_byte() {
+    let mut cases = String::new();
+    let mut test = |bytes: &[u8], end: &str| {
+        writeln!(cases, "//! run decode({bytes:?}) => done {end}").unwrap();
+    };
+    let sample = Record {
+        id: 65,
+        created: 123,
+        ..SAMPLE
+    };
+    let short = legacy_frame(b"", sample, b"");
+    let full = legacy_frame(b"default", sample, b"x\r\n\xff\0");
+    assert_eq!((short.len(), full.len()), (85, 99));
+    for raw in [&short, &full] {
+        for size in 0..raw.len() {
+            test(&raw[..size], "incomplete {}");
+        }
+    }
+    for state in 0..=4 {
+        let r = Record { state, ..sample };
+        let mut bytes = legacy_frame(b"", r, b"");
+        let expected = format!("changed {{65, {state}, 7, 85}}");
+        test(&bytes, &expected);
+        bytes.extend(&full);
+        test(&bytes, &expected);
+    }
+    for state in 1..=4 {
+        for (name, body) in [
+            ("default", b"x\r\n\xff\0".as_slice()),
+            ("x", b""),
+            (&"x".repeat(200), b"1"),
+        ] {
+            let r = Record {
+                state,
+                size: body.len() as u32 + 2,
+                ..sample
+            };
+            let mut bytes = legacy_frame(name.as_bytes(), r, body);
+            let expected = format!("job {{65, {state}, {name:?}, {body:?}, {}}}", bytes.len());
+            test(&bytes, &expected);
+            bytes.extend(&short);
+            test(&bytes, &expected);
+        }
+    }
+    for bad in invalid_fields() {
+        let r = Record { created: 0, ..bad };
+        test(&legacy_frame(b"", r, b""), "invalid {}");
+        test(&legacy_frame(b"default", r, b"abcde"), "invalid {}");
+    }
+    test(&[0; 85], "end {}");
+    test(
+        &legacy_frame(b"x", Record { id: 0, ..SAMPLE }, b""),
+        "end {}",
+    );
+    test(
+        &legacy_frame(b"default", Record { state: 0, ..sample }, b"abcde"),
+        "invalid {}",
+    );
+    test(&legacy_frame(b"-bad", sample, b"abcde"), "invalid {}");
+    test(&201u64.to_le_bytes(), "invalid {}");
+    test(
+        &legacy_frame(
+            b"a",
+            Record {
+                size: i32::MAX as u32,
+                ..sample
+            },
+            b"",
+        ),
+        "incomplete {}",
+    );
+    test(&legacy_frame(b"", SAMPLE, b""), "invalid {}");
+    for i in [97, 98] {
+        let mut bytes = full.clone();
+        bytes[i] = 0;
+        test(&bytes, "invalid {}");
+    }
+    beanstalkd::check_cases("tests/beanstalkd/log_five.rails", &cases, 239);
+}

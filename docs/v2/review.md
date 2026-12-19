@@ -2175,6 +2175,10 @@ the same two tests passed without changing expectations. The
 eight-byte length applies to logs from the measured 64-bit ABI,
 including when they are read with 32-bit V2 indices.
 
+Section 16.381 checks a single version 5 frame and retains the
+version 7 comparisons. Segment selection still needs the file
+header to select the same layout for every record in a file.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

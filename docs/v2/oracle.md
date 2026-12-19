@@ -16119,6 +16119,23 @@ scripts. These cover every legal length, partial names, high
 bits and job IDs that start with letters. Thirteen changes failed,
 including truncation of the length to 32 bits.
 
+### 16.381 Read one version 5 update or full job, 18 December 2026
+
+[The frame reader](../../v2/applications/beanstalkd/log_frame.rails)
+selects the length word and fixed record together. Its certificate
+gives the exact advance of 77 or 80 after the name. An update
+has no body. A full record lends the name and the body without
+the two trailer bytes. It consumes the trailer and stops before
+any following record. Version 7 remains the default.
+
+In `v2`, `cargo test --test beanstalkd_log -- legacy_updates
+the_log_reader_lends` compares 239 and 240 scripts. These include
+all prefixes of an 85-byte update and a 99-byte full record, a
+following record, embedded CRLF, both bad trailer bytes, a zero
+ID and a time that cannot be represented. Fifteen changes failed,
+including decoding an update as version 7, bypassing conversion
+and consuming the following record.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
