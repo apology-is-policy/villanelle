@@ -427,18 +427,19 @@ fn log_frames_keep_update_records_short_and_leave_full_payloads_borrowed() {
     beanstalkd::check_cases("tests/beanstalkd/log_frame.rails", &cases, 41);
 }
 
+fn frame(name: &[u8], record: Record, body: &[u8]) -> Vec<u8> {
+    let mut bytes = (name.len() as u32).to_le_bytes().to_vec();
+    bytes.extend(name);
+    bytes.extend(record.bytes());
+    if !name.is_empty() {
+        bytes.extend(body);
+        bytes.extend(b"\r\n");
+    }
+    bytes
+}
+
 #[test]
 fn the_log_reader_lends_one_payload_and_preserves_a_following_record() {
-    fn frame(name: &[u8], record: Record, body: &[u8]) -> Vec<u8> {
-        let mut bytes = (name.len() as u32).to_le_bytes().to_vec();
-        bytes.extend(name);
-        bytes.extend(record.bytes());
-        if !name.is_empty() {
-            bytes.extend(body);
-            bytes.extend(b"\r\n");
-        }
-        bytes
-    }
     let mut cases = String::new();
     let mut test = |bytes: &[u8], end: &str| {
         writeln!(cases, "//! run decode({bytes:?}) => done {end}").unwrap();
@@ -512,4 +513,142 @@ fn the_log_reader_lends_one_payload_and_preserves_a_following_record() {
         test(&bad, "invalid {}");
     }
     beanstalkd::check_cases("tests/beanstalkd/log_frame.rails", &cases, 240);
+}
+
+fn copy_cases() -> Vec<(Vec<u8>, Option<Vec<u8>>)> {
+    let version = 7u32.to_le_bytes().to_vec();
+    let mut rows = vec![(version.clone(), Some(version.clone()))];
+    let mut canonical = version.clone();
+    let mut dirty = version.clone();
+    let mut append = |name: &[u8], record: Record, body: &[u8]| {
+        let mut bytes = frame(name, record, body);
+        canonical.extend(&bytes);
+        let start = 4 + name.len();
+        for i in (12..16).chain(36..40).chain(77..80) {
+            bytes[start + i] = 0xff;
+        }
+        dirty.extend(bytes);
+    };
+    append(b"default", SAMPLE, b"x\r\n\xff\0");
+    append(b"", Record { state: 3, ..SAMPLE }, b"");
+    append(
+        &[b'z'; 200],
+        Record {
+            id: 1,
+            size: 2,
+            state: 4,
+            ..SAMPLE
+        },
+        b"",
+    );
+    append(b"", Record { state: 0, ..SAMPLE }, b"");
+    rows.push((dirty.clone(), Some(canonical.clone())));
+    dirty.resize(4096, 0);
+    rows.push((dirty.clone(), Some(canonical.clone())));
+    let mut oversized = dirty.clone();
+    oversized.push(0);
+    rows.push((oversized, None));
+    dirty[4095] = 1;
+    rows.push((dirty, None));
+
+    let mut exact = version.clone();
+    exact.extend(frame(
+        b"z",
+        Record {
+            size: 4007,
+            ..SAMPLE
+        },
+        &[0xcc; 4005],
+    ));
+    assert_eq!(exact.len(), 4096);
+    rows.push((exact.clone(), Some(exact.clone())));
+    exact.push(0);
+    rows.push((exact, None));
+    for n in [0, 3, 5, 101, 103, 185, canonical.len() - 1] {
+        rows.push((canonical[..n].to_vec(), None));
+    }
+    for (at, replacement) in [
+        (0, 5),
+        (4, 201),
+        (8, b'-'),
+        (15 + 76, 5),
+        (100, 10),
+        (101, 13),
+    ] {
+        let mut bad = canonical.clone();
+        assert_ne!(bad[at], replacement);
+        bad[at] = replacement;
+        rows.push((bad, None));
+    }
+    rows
+}
+
+#[test]
+fn the_compiled_codec_rewrites_only_complete_segments_and_clears_the_padding() {
+    use std::{
+        fs,
+        io::Write as _,
+        process::{Command, Stdio},
+    };
+    use villanelle_v2::{check, codegen, surface};
+
+    let program = surface::elaborate_file("applications/beanstalkd/log_frame.rails")
+        .unwrap()
+        .resolve()
+        .unwrap();
+    check::check(&program).unwrap().revalidate().unwrap();
+    let dir = std::env::temp_dir().join(format!("vn2_log_copy_{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let exe = dir.join("copy");
+    let cases = copy_cases();
+    for bits in [32, 64] {
+        fs::write(dir.join("module.h"), codegen::emit_c_header(&program, bits)).unwrap();
+        let module = dir.join("module.ll");
+        fs::write(&module, codegen::emit_llvm(&program, bits).unwrap()).unwrap();
+        for opt in ["-O0", "-O2"] {
+            let build = Command::new("clang")
+                .args([
+                    "-std=gnu11",
+                    "-Wall",
+                    "-Wextra",
+                    "-Werror",
+                    "-Wno-override-module",
+                    opt,
+                    "-I",
+                ])
+                .arg(&dir)
+                .arg(&module)
+                .arg("applications/beanstalkd/tests/log_copy.c")
+                .arg("-o")
+                .arg(&exe)
+                .output()
+                .unwrap();
+            assert!(
+                build.status.success(),
+                "{}",
+                String::from_utf8_lossy(&build.stderr)
+            );
+            for (i, (input, expected)) in cases.iter().enumerate() {
+                let mut child = Command::new(&exe)
+                    .stdin(Stdio::piped())
+                    .stdout(Stdio::piped())
+                    .spawn()
+                    .unwrap();
+                child.stdin.take().unwrap().write_all(input).unwrap();
+                let out = child.wait_with_output().unwrap();
+                let label = format!("case {i} usize{bits} {opt}");
+                assert_eq!(
+                    out.status.code(),
+                    Some(i32::from(expected.is_none())),
+                    "{label}"
+                );
+                assert_eq!(
+                    out.stdout,
+                    expected.as_deref().unwrap_or_default(),
+                    "{label}"
+                );
+            }
+        }
+    }
+    fs::remove_dir_all(dir).unwrap();
 }

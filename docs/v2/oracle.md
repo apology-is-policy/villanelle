@@ -15828,6 +15828,25 @@ concatenated entries, malformed trailers, end markers and bad
 fields. Sixteen changes failed cases, including accepting only
 one correct trailer byte and dropping a full payload.
 
+### 16.365 Read and re-encode one segment in compiled code, 18 December 2026
+
+[A C test driver](../../v2/applications/beanstalkd/tests/log_copy.c)
+links the Rails module through the emitted header. It checks where
+the tube name and body point in the input, writes each record through
+the codec, then emits the used prefix. It accepts a segment of at most
+4,096 bytes ending at a record boundary or with an all-zero suffix
+long enough for an end marker. This limit and the strict suffix check
+belong to the test driver.
+
+In `beanstalkd_log`,
+`the_compiled_codec_rewrites_only_complete_segments_and_clears_the_padding`
+ran 20 inputs at each index width at O0 and O2. They include a full
+segment, dirty padding, an empty body, a binary body, a 200-byte name,
+two short updates, a wrong version and errors after a good record.
+Rejected input produced no output. Sixteen changes failed cases,
+including copying the original bytes instead of rewriting the fields
+and accepting one more byte of preallocation.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

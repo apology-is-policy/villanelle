@@ -2086,6 +2086,12 @@ offset. The checker refused the progress condition on an update
 (P4, count zero). The helper now also establishes that a successful
 read consumed at least the 80 fixed bytes.
 
+Section 16.365 joins both sides of the log codec in a C driver.
+The first oversized input also ended in a partial record. Accepting
+4,097 bytes still failed on that partial record, so the test missed
+the change. An extra zero after a whole end marker now isolates the
+size check. The server still has no file host or recovery path.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
