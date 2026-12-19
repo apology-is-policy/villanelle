@@ -2258,6 +2258,13 @@ Section 16.396 runs a real directory scan through the compiled
 reader. It does not order or open the segments. The listener
 still starts with an empty in-memory queue and writes no log.
 
+Section 16.397 compares three replay orders on the same input.
+Scanning the range tried 8,065 names for 64 files spaced 128 apart.
+Sorting a vector tried 64. On 4,096 shuffled consecutive numbers
+with the headers in memory, the vector path took 3.56 times the
+time of Rust with stable sort. The port still awaits a choice of
+order. Neither run measures complete recovery.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

@@ -1,0 +1,111 @@
+import "../../../v2/library/ordering.rails" as ordering
+
+┄ All three methods see the distinct numbers from one directory scan.
+┄ The same host either looks up a header in memory or opens a real file.
+extern control header(number: u32) ■ found {version: u32} │ missing │ failed
+    uses file.read
+
+control add(hash: u64, number: u32, version: u32) ■ updated {value: u64}
+│ ■ updated {hash *% 257 +% u64(number) *% 11 +% u64(version)}
+╵
+
+pub control span(input: &[u32]) ■ done {digest: u64} │ failed
+    uses file.read
+│ ? len(input) = 0 → ■ done {0}
+│ ~low := input[0]
+│ ~high := input[0]
+│ ∀ n ∈ input
+│ ║ ? n < low → low ← u32(n)
+│ ║ ? n > high → high ← u32(n)
+│ ↻ walk(i: u32 := low, hash: u64 := 0, hits: usize := 0)
+│ ║ Δ header(i)
+│ ║ ├ found {v} →
+│ ║ │ ┆ ? hits ≥ len(input) → ■ failed
+│ ║ │ ┆ Δ add(hash, i, v): updated {h}
+│ ║ │ ┆ ? i < high → ↑ walk(i + 1, h, hits + 1)
+│ ║ │ ┆ ? hits + 1 ≠ len(input) → ■ failed
+│ ║ │ ┆ ■ done {h}
+│ ║ ├ missing →
+│ ║ │ ┆ ? i ≥ high → ■ failed
+│ ║ │ ┆ ↑ walk(i + 1, hash, hits)
+│ ║ └ failed → ■ failed
+╵
+
+struct ascending {}
+
+implement ordering.comparator for ascending
+│ type item := u32
+│ control compare(rule: &self, left: &u32, right: &u32) ■ before │ equal │ after
+│ │ ? left < right → ■ before
+│ │ ? left = right → ■ equal
+│ │ ■ after
+│ ╵
+╵
+
+pub control vector(input: &[u32]) ■ done {digest: u64} │ failed
+    uses file.read
+│ ~files: [u32] := []
+│ ∀ n ∈ input
+│ ║ files.push(u32(n))
+│ rule := ascending {}
+│ Δ ordering.sort(files, &rule): sorted {numbers}
+│ ~hash: u64 := 0
+│ ∀ number ∈ numbers
+│ ║ Δ header(u32(number))
+│ ║ ├ found {v}
+│ ║ ├ missing → ■ failed
+│ ║ └ failed  → ■ failed
+│ ║ Δ add(hash, u32(number), v): updated {h}
+│ ║ hash ← h
+│ ■ done {hash}
+╵
+
+pub control tree(input: &[u32]) ■ done {digest: u64} │ failed
+    uses file.read
+│ ~index: u32 ⇀ u8 := ∅
+│ ∀ n ∈ input
+│ ║ Δ index.insert(u32(n), 1): inserted │ replaced → ■ failed
+│ ~hash: u64 := 0
+│ ∀ key, value ∈ index
+│ ║ Δ header(u32(key))
+│ ║ ├ found {v}
+│ ║ ├ missing → ■ failed
+│ ║ └ failed  → ■ failed
+│ ║ Δ add(hash, u32(key), v): updated {h}
+│ ║ hash ← h
+│ ■ done {hash}
+╵
+
+//! run span([]) => done done {0} trace []
+//! run span([0]) with [header -> found {5}] => done done {5} trace [header(0) -> found {5}]
+//! run span([1]) with [header -> found {7}] => done done {18} trace [header(1) -> found {7}]
+//! run span([2, 1]) with [header -> found {7}; header -> found {5}] => done done {4653} trace [header(1) -> found {7}; header(2) -> found {5}]
+//! run span([9, 8, 10]) with [header -> found {5}; header -> found {7}; header -> found {5}] => done done {6169914} trace [header(8) -> found {5}; header(9) -> found {7}; header(10) -> found {5}]
+//! run span([4, 2, 1]) with [header -> found {7}; header -> found {5}; header -> missing; header -> found {5}] => done done {1195870} trace [header(1) -> found {7}; header(2) -> found {5}; header(3) -> missing; header(4) -> found {5}]
+//! run span([4294967295, 4294967294]) with [header -> found {5}; header -> found {7}] => done done {12189117181675} trace [header(4294967294) -> found {5}; header(4294967295) -> found {7}]
+//! run span([1]) with [header -> failed] => done failed {} trace [header(1) -> failed]
+//! run span([1]) with [header -> missing] => done failed {} trace [header(1) -> missing]
+//! run span([4, 3]) with [header -> found {7}; header -> failed] => done failed {} trace [header(3) -> found {7}; header(4) -> failed]
+//! run vector([]) => done done {0} trace []
+//! run vector([0]) with [header -> found {5}] => done done {5} trace [header(0) -> found {5}]
+//! run vector([1]) with [header -> found {7}] => done done {18} trace [header(1) -> found {7}]
+//! run vector([2, 1]) with [header -> found {7}; header -> found {5}] => done done {4653} trace [header(1) -> found {7}; header(2) -> found {5}]
+//! run vector([9, 8, 10]) with [header -> found {5}; header -> found {7}; header -> found {5}] => done done {6169914} trace [header(8) -> found {5}; header(9) -> found {7}; header(10) -> found {5}]
+//! run vector([4, 2, 1]) with [header -> found {7}; header -> found {5}; header -> found {5}] => done done {1195870} trace [header(1) -> found {7}; header(2) -> found {5}; header(4) -> found {5}]
+//! run vector([4294967295, 4294967294]) with [header -> found {5}; header -> found {7}] => done done {12189117181675} trace [header(4294967294) -> found {5}; header(4294967295) -> found {7}]
+//! run vector([1]) with [header -> failed] => done failed {} trace [header(1) -> failed]
+//! run vector([1]) with [header -> missing] => done failed {} trace [header(1) -> missing]
+//! run vector([4, 3]) with [header -> found {7}; header -> failed] => done failed {} trace [header(3) -> found {7}; header(4) -> failed]
+//! run tree([]) => done done {0} trace []
+//! run tree([0]) with [header -> found {5}] => done done {5} trace [header(0) -> found {5}]
+//! run tree([1]) with [header -> found {7}] => done done {18} trace [header(1) -> found {7}]
+//! run tree([2, 1]) with [header -> found {7}; header -> found {5}] => done done {4653} trace [header(1) -> found {7}; header(2) -> found {5}]
+//! run tree([9, 8, 10]) with [header -> found {5}; header -> found {7}; header -> found {5}] => done done {6169914} trace [header(8) -> found {5}; header(9) -> found {7}; header(10) -> found {5}]
+//! run tree([4, 2, 1]) with [header -> found {7}; header -> found {5}; header -> found {5}] => done done {1195870} trace [header(1) -> found {7}; header(2) -> found {5}; header(4) -> found {5}]
+//! run tree([4294967295, 4294967294]) with [header -> found {5}; header -> found {7}] => done done {12189117181675} trace [header(4294967294) -> found {5}; header(4294967295) -> found {7}]
+//! run tree([1]) with [header -> failed] => done failed {} trace [header(1) -> failed]
+//! run tree([1]) with [header -> missing] => done failed {} trace [header(1) -> missing]
+//! run tree([4, 3]) with [header -> found {7}; header -> failed] => done failed {} trace [header(3) -> found {7}; header(4) -> failed]
+//! run span([1, 3]) with [header -> missing; header -> missing; header -> found {7}] => done failed {} trace [header(1) -> missing; header(2) -> missing; header(3) -> found {7}]
+//! run span([1, 3]) with [header -> found {5}; header -> found {5}; header -> found {7}] => done failed {} trace [header(1) -> found {5}; header(2) -> found {5}; header(3) -> found {7}]
+//! run tree([8, 8]) => done failed {} trace []

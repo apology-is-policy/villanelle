@@ -16383,6 +16383,23 @@ The test also calls the release hook directly. It ran at both
 index widths at O0 and O2 and under address and undefined behavior
 sanitizers. Fourteen changes failed.
 
+### 16.397 Order the numbered segments for replay, 18 December 2026
+
+[Three readers](../../experiments/collections_review/log_order/README.md)
+get distinct file numbers in scan order. They try every number in the
+range, sort a vector or visit an ordered map. Each reads the same
+headers in numeric order and returns a digest that depends on both
+the number and the version. An expected count alone would miss the
+right files in the wrong order.
+
+The range loop first required a relation between its initial bounds
+that the checker could not prove. Testing the upper endpoint before
+incrementing also covers a missing last file and the maximum number.
+The checker validated 2,655 certificates. Both interpreters agreed on
+33 scripts. Sixteen changes failed a script. Three changes to a real
+directory failed on each of seven native paths. The two sets of
+84 measurements and the commands are in the study.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
