@@ -17250,6 +17250,23 @@ number exhaustion and damaged state. The jobs test
 compiles the same cases. Ten changes to the ledger and four to
 selection failed cases.
 
+### 16.443 Arm the connection's reservation timers, 18 December 2026
+
+While waiting for another job, the connection uses its earliest
+deadline minus a second for the warning. An available job on a
+watched tube lets it try the queue before polling the timer.
+The timer can still distinguish a late warning from a request
+timeout. Outside a wait the first instant of expiration is one
+nanosecond after the deadline. There is no such representable
+instant for a deadline of `i64.max`.
+
+Run `vn2 test v2/tests/beanstalkd/held_wait.rails`. The 104
+cases cover several tubes and time limits, a missing or damaged
+reservation, the safety margin, exact ties and a delayed poll.
+Fourteen changes failed cases. The jobs test
+`the_wait_warning_and_the_first_expired_instant_use_the_same_reservation`
+also compiles the cases.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

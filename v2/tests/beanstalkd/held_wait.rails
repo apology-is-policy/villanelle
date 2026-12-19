@@ -1,0 +1,163 @@
+import "held.rails" as sample
+import "held_delete.rails" as filled
+import "../../applications/beanstalkd/reservation_wait.rails" as timer
+import "../../applications/beanstalkd/wait.rails" as wait
+
+control limit(seconds: u32) ■ value {p: wait.patience}
+│ ? seconds = u32.max → ■ value {wait.patience.forever}
+│ ■ value {wait.patience.seconds {seconds}}
+╵
+
+pub control begin(ids: &[u64], now: i64, ready: bool, seconds: u32, at: i64)
+    ■ soon │ overflow │ sleeping │ waiting {until: i64} │ warning │ timeout │ broken
+│ Δ filled.fill(ids): ready {s, a, b, q} │ broken → ■ broken
+│ Δ limit(seconds): value {p}
+│ Δ timer.begin(s, q, now, ready, p)
+│ ├ queue {wake}
+│ ├ deadline_soon → ■ soon
+│ ├ overflow      → ■ overflow
+│ └ inconsistent  → ■ broken
+│ Δ wait.poll(wake, at)
+│ ├ sleeping       → ■ sleeping
+│ ├ waiting {time} → ■ waiting {time}
+│ ├ deadline_soon  → ■ warning
+│ └ timed_out      → ■ timeout
+╵
+
+pub control expiry(ids: &[u64], id: u64, now: i64) ■ at {time: i64} │ none │ broken
+│ Δ sample.start(): ready {~s, ~a, ~b, ~q} │ broken → ■ broken
+│ ∀ number ∈ ids
+│ ║ Δ sample.take(~s, ~a, ~b, ~q, u64(number), 0)
+│ ║ ├ reserved
+│ ║ ├ missing      → ■ broken
+│ ║ ├ overflow     → ■ broken
+│ ║ ├ exhausted    → ■ broken
+│ ║ └ inconsistent → ■ broken
+│ ? id ≠ 0 →
+│ ┆ Δ sample.take(~s, ~a, ~b, ~q, id, now)
+│ ┆ ├ reserved
+│ ┆ ├ missing      → ■ broken
+│ ┆ ├ overflow     → ■ broken
+│ ┆ ├ exhausted    → ■ broken
+│ ┆ └ inconsistent → ■ broken
+│ Δ timer.expiry(s, q)
+│ ├ at {time}    → ■ at {time}
+│ ├ none         → ■ none
+│ └ inconsistent → ■ broken
+╵
+
+pub control damaged(which: u32) ■ inconsistent │ broken
+│ Δ sample.start(): ready {~s, ~a, ~b, ~q} │ broken → ■ broken
+│ Δ sample.disturb(~s, ~a, ~b, ~q, which): set │ broken → ■ broken
+│ Δ timer.expiry(s, q): inconsistent │ at → ■ broken │ none → ■ broken
+│ Δ timer.begin(s, q, 0, true, wait.patience.forever)
+│ ├ queue         → ■ broken
+│ ├ deadline_soon → ■ broken
+│ ├ overflow      → ■ broken
+│ └ inconsistent  → ■ inconsistent
+╵
+
+//! run begin([], 0, false, 4294967295, 1) => done sleeping {}
+//! run begin([], 0, true, 0, 0) => done timeout {}
+//! run begin([], 0, false, 0, 1) => done timeout {}
+//! run begin([], 0, false, 1, 0) => done waiting {1000000000}
+//! run begin([], 0, true, 1, 1000000000) => done timeout {}
+//! run begin([], 0, true, 1, 6000000000) => done timeout {}
+//! run begin([], 1000000000, false, 4294967295, 1000000000) => done sleeping {}
+//! run begin([], 9223372036854775807, true, 1, 9223372036854775807) => done overflow {}
+//! run begin([], 9223372036854775807, false, 1, 9223372036854775807) => done overflow {}
+//! run begin([], -9223372036854775808, false, 1, -9223372036854775808) => done waiting {-9223372035854775808}
+//! run begin([1], 0, false, 4294967295, 1) => done waiting {1000000000}
+//! run begin([1], 0, true, 0, 0) => done timeout {}
+//! run begin([1], 0, false, 0, 1) => done timeout {}
+//! run begin([1], 0, false, 1, 0) => done waiting {1000000000}
+//! run begin([1], 0, true, 1, 1000000000) => done warning {}
+//! run begin([1], 0, true, 1, 6000000000) => done warning {}
+//! run begin([1], 1000000000, false, 4294967295, 1000000000) => done soon {}
+//! run begin([1], 9223372036854775807, true, 1, 9223372036854775807) => done warning {}
+//! run begin([1], 9223372036854775807, false, 1, 9223372036854775807) => done soon {}
+//! run begin([1], -9223372036854775808, false, 1, -9223372036854775808) => done waiting {-9223372035854775808}
+//! run begin([3], 0, false, 4294967295, 1) => done waiting {4000000000}
+//! run begin([3], 0, true, 0, 0) => done timeout {}
+//! run begin([3], 0, false, 0, 1) => done timeout {}
+//! run begin([3], 0, false, 1, 0) => done waiting {1000000000}
+//! run begin([3], 0, true, 1, 1000000000) => done timeout {}
+//! run begin([3], 0, true, 1, 6000000000) => done warning {}
+//! run begin([3], 1000000000, false, 4294967295, 1000000000) => done waiting {4000000000}
+//! run begin([3], 9223372036854775807, true, 1, 9223372036854775807) => done warning {}
+//! run begin([3], 9223372036854775807, false, 1, 9223372036854775807) => done soon {}
+//! run begin([3], -9223372036854775808, false, 1, -9223372036854775808) => done waiting {-9223372035854775808}
+//! run begin([3, 1], 0, false, 4294967295, 1) => done waiting {1000000000}
+//! run begin([3, 1], 0, true, 0, 0) => done timeout {}
+//! run begin([3, 1], 0, false, 0, 1) => done timeout {}
+//! run begin([3, 1], 0, false, 1, 0) => done waiting {1000000000}
+//! run begin([3, 1], 0, true, 1, 1000000000) => done warning {}
+//! run begin([3, 1], 0, true, 1, 6000000000) => done warning {}
+//! run begin([3, 1], 1000000000, false, 4294967295, 1000000000) => done soon {}
+//! run begin([3, 1], 9223372036854775807, true, 1, 9223372036854775807) => done warning {}
+//! run begin([3, 1], 9223372036854775807, false, 1, 9223372036854775807) => done soon {}
+//! run begin([3, 1], -9223372036854775808, false, 1, -9223372036854775808) => done waiting {-9223372035854775808}
+//! run begin([1, 2], 0, false, 4294967295, 1) => done soon {}
+//! run begin([1, 2], 0, true, 0, 0) => done warning {}
+//! run begin([1, 2], 0, false, 0, 1) => done soon {}
+//! run begin([1, 2], 0, false, 1, 0) => done soon {}
+//! run begin([1, 2], 0, true, 1, 1000000000) => done warning {}
+//! run begin([1, 2], 0, true, 1, 6000000000) => done warning {}
+//! run begin([1, 2], 1000000000, false, 4294967295, 1000000000) => done soon {}
+//! run begin([1, 2], 9223372036854775807, true, 1, 9223372036854775807) => done warning {}
+//! run begin([1, 2], 9223372036854775807, false, 1, 9223372036854775807) => done soon {}
+//! run begin([1, 2], -9223372036854775808, false, 1, -9223372036854775808) => done waiting {-9223372035854775808}
+//! run begin([4, 2, 1], 0, false, 4294967295, 1) => done soon {}
+//! run begin([4, 2, 1], 0, true, 0, 0) => done warning {}
+//! run begin([4, 2, 1], 0, false, 0, 1) => done soon {}
+//! run begin([4, 2, 1], 0, false, 1, 0) => done soon {}
+//! run begin([4, 2, 1], 0, true, 1, 1000000000) => done warning {}
+//! run begin([4, 2, 1], 0, true, 1, 6000000000) => done warning {}
+//! run begin([4, 2, 1], 1000000000, false, 4294967295, 1000000000) => done soon {}
+//! run begin([4, 2, 1], 9223372036854775807, true, 1, 9223372036854775807) => done warning {}
+//! run begin([4, 2, 1], 9223372036854775807, false, 1, 9223372036854775807) => done soon {}
+//! run begin([4, 2, 1], -9223372036854775808, false, 1, -9223372036854775808) => done waiting {-9223372035854775808}
+//! run begin([3, 1], 999999999, true, 0, 999999999) => done timeout {}
+//! run begin([3, 1], 999999999, false, 0, 999999999) => done timeout {}
+//! run begin([3, 1], 999999999, true, 0, 1000000000) => done warning {}
+//! run begin([3, 1], 999999999, false, 0, 1000000000) => done warning {}
+//! run begin([3, 1], 999999999, true, 0, 2000000000) => done warning {}
+//! run begin([3, 1], 999999999, false, 0, 2000000000) => done warning {}
+//! run begin([3, 1], 1000000000, true, 0, 999999999) => done waiting {1000000000}
+//! run begin([3, 1], 1000000000, false, 0, 999999999) => done soon {}
+//! run begin([3, 1], 1000000000, true, 0, 1000000000) => done warning {}
+//! run begin([3, 1], 1000000000, false, 0, 1000000000) => done soon {}
+//! run begin([3, 1], 1000000000, true, 0, 2000000000) => done warning {}
+//! run begin([3, 1], 1000000000, false, 0, 2000000000) => done soon {}
+//! run begin([3, 1], 1000000001, true, 0, 999999999) => done waiting {1000000000}
+//! run begin([3, 1], 1000000001, false, 0, 999999999) => done soon {}
+//! run begin([3, 1], 1000000001, true, 0, 1000000000) => done warning {}
+//! run begin([3, 1], 1000000001, false, 0, 1000000000) => done soon {}
+//! run begin([3, 1], 1000000001, true, 0, 2000000000) => done warning {}
+//! run begin([3, 1], 1000000001, false, 0, 2000000000) => done soon {}
+//! run expiry([], 2, 9223372035854775807) => done none {}
+//! run expiry([], 2, 9223372035854775806) => done at {9223372036854775807}
+//! run expiry([], 2, 0) => done at {1000000001}
+//! run expiry([], 2, -9223372036854775808) => done at {-9223372035854775807}
+//! run expiry([1], 2, 9223372035854775807) => done at {2000000001}
+//! run expiry([1], 2, 9223372035854775806) => done at {2000000001}
+//! run expiry([1], 2, 0) => done at {1000000001}
+//! run expiry([1], 2, -9223372036854775808) => done at {-9223372035854775807}
+//! run expiry([3, 1], 2, 9223372035854775807) => done at {2000000001}
+//! run expiry([3, 1], 2, 9223372035854775806) => done at {2000000001}
+//! run expiry([3, 1], 2, 0) => done at {1000000001}
+//! run expiry([3, 1], 2, -9223372036854775808) => done at {-9223372035854775807}
+//! run expiry([4, 3, 1], 2, 9223372035854775807) => done at {1000000001}
+//! run expiry([4, 3, 1], 2, 9223372035854775806) => done at {1000000001}
+//! run expiry([4, 3, 1], 2, 0) => done at {1000000001}
+//! run expiry([4, 3, 1], 2, -9223372036854775808) => done at {-9223372035854775807}
+//! run expiry([], 0, 0) => done none {}
+//! run expiry([3, 4], 0, 0) => done at {1000000001}
+//! run damaged(1) => done inconsistent {}
+//! run damaged(2) => done inconsistent {}
+//! run damaged(6) => done inconsistent {}
+//! run damaged(7) => done inconsistent {}
+//! run damaged(9) => done inconsistent {}
+//! run damaged(10) => done inconsistent {}
+//! run damaged(13) => done inconsistent {}
+//! run damaged(16) => done inconsistent {}

@@ -1,0 +1,26 @@
+import "held.rails" as held
+import "store.rails" as store
+import "wait.rails" as wait
+
+┄ As in conn_ready, a ready job on a watched tube counts even
+┄ during a pause. Try to deliver it before polling the timer.
+pub control begin(
+    s: &store.pool, q: &held.ledger, now: i64, ready: bool, limit: wait.patience
+) ■ queue {wake: wait.timer} │ deadline_soon │ overflow │ inconsistent
+│ Δ held.earliest(s, q)
+│ ├ found {key, time} → forward wait.begin(now, wait.held.earliest {time}, ready, limit)
+│ ├ empty             → forward wait.begin(now, wait.held.none, ready, limit)
+│ └ inconsistent      → ■ inconsistent
+╵
+
+┄ Outside a wait there is no one-second warning. Wake at the
+┄ first representable instant strictly after the deadline.
+pub control expiry(s: &store.pool, q: &held.ledger)
+    ■ at {time: i64} │ none │ inconsistent
+│ Δ held.earliest(s, q)
+│ ├ found {key, until}
+│ ├ empty        → ■ none
+│ └ inconsistent → ■ inconsistent
+│ ? until = i64.max → ■ none
+│ ■ at {until + 1}
+╵
