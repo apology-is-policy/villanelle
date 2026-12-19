@@ -2386,6 +2386,12 @@ allows the shorter spelling. The fixture now gives the entire
 string required by the native harness. The model checks final
 counts and has no writer handles, allocation failures or rollback.
 
+Section 16.423 compares the full trace from section 16.419. This
+covers reservation and successful spending for the measured
+operations, including an advance when a deletion is written.
+The history retains closed files. No live file directory, disk
+allocations, maintenance or compaction are part of the model.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

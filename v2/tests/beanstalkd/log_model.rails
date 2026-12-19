@@ -102,18 +102,22 @@ control report(files: &[space.segment], active: usize)
 
 ┄ Nonnegative steps give payload sizes. -1 updates, -2 deletes.
 ┄ The fixture supplies legal job sequences and checks open counts.
+pub control book(files: &~[space.segment], active: usize, value: i32)
+    ■ booked {writer: usize, bytes: u32} │ invalid_name │ too_large │ inconsistent
+│ ~op := space.operation.update
+│ ? value = -2 → op ← space.operation.delete
+│ ? value ≥ 0 → op ← space.operation.put {7, usize(value)}
+│ ? value < -2 → ■ inconsistent
+│ forward arrange(~files, active, op)
+╵
+
 pub control sequence(limit: u32, steps: [i32])
     ■ open {current: usize, counts: [u32]} │ unsupported │ too_large │ inconsistent
 │ Δ space.start(limit): opened {empty} │ unsupported → ■ unsupported
 │ ~files := [empty]
 │ ↻ request(i: usize := 0, active: usize := 0)
 │ ║ ? i ≥ len(steps) → forward report(files, active)
-│ ║ value := steps[i]
-│ ║ ~op := space.operation.update
-│ ║ ? value = -2 → op ← space.operation.delete
-│ ║ ? value ≥ 0 → op ← space.operation.put {7, usize(value)}
-│ ║ ? value < -2 → ■ inconsistent
-│ ║ Δ arrange(~files, active, op)
+│ ║ Δ book(~files, active, steps[i])
 │ ║ ├ booked {at, bytes}
 │ ║ ├ invalid_name → ■ inconsistent
 │ ║ ├ too_large    → ■ too_large

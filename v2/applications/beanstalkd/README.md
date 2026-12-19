@@ -1357,3 +1357,21 @@ for writing. Each triple is the write offset, reserved bytes and
 free bytes. The Rust test checks these counts against the operations
 requested. It also checks the number of open files at the peak
 and the number of reservations advancing more than one file.
+
+Supply the compiler path as a second argument to compare the
+[reservation model](../../tests/beanstalkd/log_model.rails) with
+every line of that trace. The script builds the model with Clang
+at levels 0 and 2 and with address and undefined behavior
+sanitizers, each with 32-bit and 64-bit indices.
+
+```sh
+v2/applications/beanstalkd/tests/log_account.sh "$upstream_repo" "$vn2"
+```
+
+```text
+6 model builds agreed at all 2302 observations.
+12 workloads, 2302 snapshots. All offsets, reservations and live byte totals agreed.
+```
+
+The model simulates successful appends. Only the original driver
+creates files. Compaction and sync are outside this comparison.

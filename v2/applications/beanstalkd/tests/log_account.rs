@@ -212,7 +212,10 @@ fn check(case: &Case, trace: &str) -> usize {
 
 fn main() {
     let args: Vec<_> = env::args_os().collect();
-    assert_eq!(args.len(), 2, "usage: log_account ORIGINAL_DRIVER");
+    assert!(
+        args.len() >= 2,
+        "usage: log_account ORIGINAL_DRIVER [MODEL ...]"
+    );
     let root = env::temp_dir().join(format!("vn2_space_trace_{}", std::process::id()));
     fs::create_dir(&root).unwrap();
     let mut total = 0;
@@ -220,9 +223,23 @@ fn main() {
     for (i, case) in cases.iter().enumerate() {
         let output = trace(Path::new(&args[1]), &root.join(i.to_string()), case);
         total += check(case, &output);
+        for model in &args[2..] {
+            let actual = trace(Path::new(model), &root.join("unused"), case);
+            assert_eq!(actual.lines().count(), output.lines().count(), "case {i}");
+            for (step, (line, reference)) in actual.lines().zip(output.lines()).enumerate() {
+                assert_eq!(line, reference, "model {model:?}, case {i}, step {step}");
+            }
+            assert_eq!(actual, output);
+        }
     }
     assert_eq!((cases.len(), total), (12, 2302));
     fs::remove_dir_all(root).unwrap();
+    if args.len() > 2 {
+        println!(
+            "{} model builds agreed at all {total} observations.",
+            args.len() - 2
+        );
+    }
     println!(
         "12 workloads, 2302 snapshots. All offsets, reservations and live byte totals agreed."
     );

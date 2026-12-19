@@ -16865,6 +16865,26 @@ driver. The five unequal puts end on file 5 at offset 432,
 interpreters, both index widths and levels 0 and 2 agreed.
 Twenty-two changes failed cases.
 
+### 16.423 Compare each file before and after the write, 18 December 2026
+
+[A second driver](../../v2/applications/beanstalkd/tests/log_simulate.c)
+calls the two parts of the section 16.422 history through generated
+C declarations. The first call runs to the end of reservation.
+The second spends the charge as if the append had succeeded. The
+driver totals the live bytes per job separately. For each file it
+reads the write position and the reservation and calls the port to
+get free space.
+
+[The comparison](../../v2/applications/beanstalkd/README.md#observe-the-original-writers-accounts)
+first checks the original trace as in section 16.419. It requires
+the entire output from each build of the model to equal that trace,
+including the observations before writing. Both index widths at
+levels 0 and 2 and a build of each with address and undefined
+behavior sanitizers agreed at all 2,302 observations. Eighteen
+changes to the inputs, accounting or output of the driver failed
+checks. The 56 scripted cases still agreed at both widths and
+levels after sharing the step decoder with the driver.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
