@@ -15686,6 +15686,26 @@ the ten extra traces. Nine changes failed checks. One published
 the job while returning `DRAINING` and another skipped the flag
 when the last read supplied a single body byte.
 
+### 16.357 The upstream version 7 log layout, 18 December 2026
+
+Upstream `file.c` writes native integers and a `Jobrec` directly.
+[The layout check](../../v2/applications/beanstalkd/tests/log_layout.c)
+includes the header from the same commit, `25085c5f`. The command
+in the port README measured a four-byte version, a four-byte
+name length and an 80-byte record with the state at offset 76.
+The words are little endian and the signed test value of −2 ends
+in seven FF bytes. All 13 field offsets and widths are listed
+there. Thirty-five changes failed checks, including changing each
+offset or width, reversing the expected version bytes and dropping
+the final padding.
+
+For a short update the name length is zero and there are no body
+bytes. A full record has a tube name before the fixed fields and
+a body after them. The body size includes the final CR LF. A
+reader must skip padding. A writer can emit zeroes for it.
+This is one measured layout. No other native layout or old log
+version was exercised.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

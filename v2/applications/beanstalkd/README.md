@@ -848,3 +848,41 @@ The driver signals only the child it started. It waits for two
 producers before signaling and for the server to report drain mode
 before finishing an upload. Both executables passed 20 consecutive
 runs. The process test includes the same exchange against the port.
+
+## Reading the upstream log layout
+
+Use the pinned upstream commit from the start of this file. From
+`v2`, with `clone` set to the path to its checked-out tree, run
+
+```sh
+clang -std=gnu11 -Wall -Wextra -Werror -I "$clone" \
+    applications/beanstalkd/tests/log_layout.c -o /tmp/queue-layout
+/tmp/queue-layout
+```
+
+The measured columns below are the field, its offset within
+`Jobrec` and its width in bytes.
+
+```text
+version 7, int 4, Jobrec 80
+id 0 8
+pri 8 4
+delay 16 8
+ttr 24 8
+body_size 32 4
+created_at 40 8
+deadline_at 48 8
+reserve_ct 56 4
+timeout_ct 60 4
+release_ct 64 4
+bury_ct 68 4
+kick_ct 72 4
+state 76 1
+little endian, five states, 84 bytes per short record
+```
+
+The four-byte name length precedes the name and the 80 bytes
+above. A full record also has a body ending in CR LF. A zero
+name length denotes a short update with neither name nor body.
+The upstream layout depends on its C target. The port targets
+the measured little-endian layout at both V2 index widths.

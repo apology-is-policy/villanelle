@@ -2048,6 +2048,11 @@ job behind the expected refusal now fails this test as well
 as the client test of section 16.352. The 28 upstream tests,
 the signal trial and these scripts do not cover waiters or the log.
 
+Section 16.357 records the native layout of version 7 of the
+job log. The check is against the pinned upstream declaration.
+The present server is still in memory. Encoding, recovery, log
+rotation and synchronization remain open.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
