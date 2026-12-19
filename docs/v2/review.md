@@ -2433,6 +2433,10 @@ Section 16.431 starts the reservation index selected in section
 16.424. It checks heap membership by slot. Job identity, owner
 checks, disconnect order and service integration remain separate.
 
+Section 16.432 changes one entry without allocating another
+claim number. The job still needs to be touched together with
+its index. No timing is inferred from these cases.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

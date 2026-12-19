@@ -67,3 +67,14 @@ pub control remove(q: &~queue, places: &~[usize], slot: usize)
 │ ? len(q.items) = 0 → q.next ← 0
 │ ■ removed {item}
 ╵
+
+┄ A touch keeps the original claim order, including for a single
+┄ reservation and when the next ordinal is exhausted.
+pub control adjust(q: &~queue, places: &~[usize], slot: usize, until: i64)
+    ■ changed │ missing
+│ Δ heap.remove(~q.items, ~places, earlier {}, slot)
+│ ├ removed {prior}
+│ └ absent → ■ missing
+│ Δ heap.insert(~q.items, ~places, earlier {}, entry {until, prior.order, slot}): inserted
+│ ■ changed
+╵

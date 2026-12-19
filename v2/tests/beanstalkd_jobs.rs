@@ -462,3 +462,8 @@ fn the_server_document_keeps_all_fifty_one_fields_between_header_and_trailer() {
 fn reservation_deadlines_use_the_original_claim_order_for_ties() {
     check_client("deadlines", include_str!("beanstalkd/deadlines.rails"), 88);
 }
+
+#[test]
+fn a_touch_moves_the_deadline_and_preserves_the_claim_ordinal() {
+    check_client("retime", include_str!("beanstalkd/retime.rails"), 62);
+}

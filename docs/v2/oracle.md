@@ -17042,6 +17042,24 @@ Returning equal for a later claim survived the first 81 cases,
 since the heap only asks which item goes first. Seven direct
 comparisons now distinguish all three results.
 
+### 16.432 Change a reservation deadline, 18 December 2026
+
+A touch changes the time at which the reservation expires.
+It leaves the claim ordinal and the next free ordinal alone.
+`deadlines.adjust` removes the entry by slot and reinserts
+it under the new deadline, preserving its original ordinal.
+It works when no further claim can be numbered. An absent
+slot leaves the heap and position table alone, even if its
+position denotes a valid entry of a different heap.
+
+Run `vn2 test v2/tests/beanstalkd/retime.rails`. For 62 cases
+the jobs test `a_touch_moves_the_deadline_and_preserves_the_claim_ordinal`
+checks the head after each adjustment, the count of missed
+slots and the final removal order. The expected order sorts
+by the last time and original sequence. Eleven changes failed
+checks, including clearing the ordinal on temporary removal of
+the last entry and inserting directly at the end of the vector.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
