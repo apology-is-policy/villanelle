@@ -16614,6 +16614,28 @@ the change fails that assertion. The six writer builds gave the
 same completed files as the six in 16.407. The original server
 read all twelve pairs.
 
+### 16.410 Cost of the last byte, 18 December 2026
+
+[The append comparison](../../experiments/queue_log/README.md)
+times the current writer and the direct writer of section 16.406
+with both the compiled controls and a Rust encoder. It checks every
+completed file against an independent byte string. No sync is
+requested. The probe checked 40 files. Two timed runs each checked
+20 cases in 13 measured rounds and a warmup.
+
+For the short record and full records up to 1,024 payload bytes
+the extra write cost the port 1.13 to 1.20 µs. With that write the
+port took 214 to 287 ns more than optimized Rust. The largest payload,
+65,535 bytes, varied more across runs. Both encoders handed all the
+payload bytes straight to the host. The port made six heap requests
+per header. The Rust encoder used a bounded local array.
+
+Twenty-four changes failed comparisons. They changed fields,
+padding, the trailer, validation, trimming, the input bytes and the
+counters. Increasing the maximum name length by one first caused
+a bounds failure in the changed encoder. Increasing its buffer
+too let the change reach the rejection test for a 201-byte name.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

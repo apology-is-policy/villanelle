@@ -2323,6 +2323,11 @@ update that already looks like a deletion. Power loss, reordering
 by storage and the listener's policy for an invalid tail remain
 outside the measurement.
 
+Section 16.410 measures completed appends to a preallocated file.
+The process-exit check costs one extra byte and one system call.
+Six allocations per header remain. These figures exclude file sync
+and the server.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
