@@ -1,0 +1,121 @@
+import "held.rails" as sample
+import "../../applications/beanstalkd/held.rails" as held
+
+pub control heads(ids: &[u64], now: i64, damage: u32)
+    ■ pair {first: u64, first_slot: usize, first_time: i64, next: u64, slot: usize, time: i64}
+    ■ empty │ refused │ broken
+│ Δ sample.start(): ready {~s, ~a, ~b, ~q} │ broken → ■ broken
+│ ∀ id ∈ ids
+│ ║ Δ sample.take(~s, ~a, ~b, ~q, u64(id), now)
+│ ║ ├ reserved
+│ ║ ├ missing      → ■ broken
+│ ║ ├ overflow     → ■ broken
+│ ║ ├ exhausted    → ■ broken
+│ ║ └ inconsistent → ■ broken
+│ ? damage ≠ 0 →
+│ ┆ Δ sample.disturb(~s, ~a, ~b, ~q, damage): set │ broken → ■ broken
+│ Δ held.oldest(s, q)
+│ ├ found {first, at}
+│ ├ empty →
+│ │ ┆ Δ held.earliest(s, q): empty → ■ empty │ found → ■ broken │ inconsistent → ■ broken
+│ └ inconsistent →
+│   ┆ Δ held.earliest(s, q): inconsistent → ■ refused │ found → ■ broken │ empty → ■ broken
+│ Δ held.earliest(s, q)
+│ ├ found {next, time} → ■ pair {first.id, first.slot, at, next.id, next.slot, time}
+│ ├ empty              → ■ broken
+│ └ inconsistent       → ■ broken
+╵
+
+┄ Job 1 is the oldest. Job 2 is earliest, with job 3 before
+┄ it and job 4 after it. Damage local to job 2 misses the head.
+pub control middle(damage: u32) ■ valid │ refused │ broken
+│ Δ sample.start(): ready {~s, ~a, ~b, ~q} │ broken → ■ broken
+│ ids: [u64] := [1, 3, 2, 4]
+│ ∀ id ∈ ids
+│ ║ Δ sample.take(~s, ~a, ~b, ~q, u64(id), 0)
+│ ║ ├ reserved
+│ ║ ├ missing      → ■ broken
+│ ║ ├ overflow     → ■ broken
+│ ║ ├ exhausted    → ■ broken
+│ ║ └ inconsistent → ■ broken
+│ ? len(s.links) ≠ 4 → ■ broken
+│ ? damage = 1 → s.links[1].prev ← 1
+│ ? damage = 2 → s.links[1].next ← 1
+│ ? damage = 3 → s.links[2].next ← 3
+│ ? damage = 4 → s.links[3].prev ← 2
+│ Δ held.oldest(s, q)
+│ ├ found {first, at}
+│ ├ empty        → ■ broken
+│ └ inconsistent → ■ broken
+│ ? first.id ≠ 1 ∨ at ≠ 2000000000 → ■ broken
+│ Δ held.earliest(s, q)
+│ ├ found {next, time} →
+│ │ ┆ ? next.id ≠ 2 ∨ time ≠ 1000000000 → ■ broken
+│ │ ┆ ■ valid
+│ ├ empty        → ■ broken
+│ └ inconsistent → ■ refused
+╵
+
+//! run heads([], 0, 0) => done empty {}
+//! run heads([], 0, 1) => done refused {}
+//! run heads([], 0, 2) => done refused {}
+//! run heads([], 0, 3) => done empty {}
+//! run heads([], 0, 4) => done empty {}
+//! run heads([], 0, 5) => done pair {2, 1, 1000000017, 2, 1, 1000000017}
+//! run heads([], 0, 6) => done refused {}
+//! run heads([], 0, 7) => done refused {}
+//! run heads([], 0, 8) => done refused {}
+//! run heads([], 0, 9) => done refused {}
+//! run heads([], 0, 10) => done refused {}
+//! run heads([], 0, 11) => done refused {}
+//! run heads([], 0, 12) => done refused {}
+//! run heads([], 0, 13) => done refused {}
+//! run heads([], 0, 14) => done refused {}
+//! run heads([], 0, 15) => done refused {}
+//! run heads([], 0, 16) => done refused {}
+//! run heads([], 0, 17) => done refused {}
+//! run heads([1], -9223372036854775808, 0) => done pair {1, 0, -9223372034854775808, 1, 0, -9223372034854775808}
+//! run heads([2], -9223372036854775808, 0) => done pair {2, 1, -9223372035854775808, 2, 1, -9223372035854775808}
+//! run heads([3], -9223372036854775808, 0) => done pair {3, 2, -9223372031854775808, 3, 2, -9223372031854775808}
+//! run heads([4], -9223372036854775808, 0) => done pair {4, 3, -9223372035854775808, 4, 3, -9223372035854775808}
+//! run heads([1, 2, 3, 4], 9223372031854775807, 0) => done pair {1, 0, 9223372033854775807, 2, 1, 9223372032854775807}
+//! run heads([1, 2, 4, 3], 9223372031854775807, 0) => done pair {1, 0, 9223372033854775807, 2, 1, 9223372032854775807}
+//! run heads([1, 3, 2, 4], 9223372031854775807, 0) => done pair {1, 0, 9223372033854775807, 2, 1, 9223372032854775807}
+//! run heads([1, 3, 4, 2], 9223372031854775807, 0) => done pair {1, 0, 9223372033854775807, 4, 3, 9223372032854775807}
+//! run heads([1, 4, 2, 3], 9223372031854775807, 0) => done pair {1, 0, 9223372033854775807, 4, 3, 9223372032854775807}
+//! run heads([1, 4, 3, 2], 9223372031854775807, 0) => done pair {1, 0, 9223372033854775807, 4, 3, 9223372032854775807}
+//! run heads([2, 1, 3, 4], 9223372031854775807, 0) => done pair {2, 1, 9223372032854775807, 2, 1, 9223372032854775807}
+//! run heads([2, 1, 4, 3], 9223372031854775807, 0) => done pair {2, 1, 9223372032854775807, 2, 1, 9223372032854775807}
+//! run heads([2, 3, 1, 4], 9223372031854775807, 0) => done pair {2, 1, 9223372032854775807, 2, 1, 9223372032854775807}
+//! run heads([2, 3, 4, 1], 9223372031854775807, 0) => done pair {2, 1, 9223372032854775807, 2, 1, 9223372032854775807}
+//! run heads([2, 4, 1, 3], 9223372031854775807, 0) => done pair {2, 1, 9223372032854775807, 2, 1, 9223372032854775807}
+//! run heads([2, 4, 3, 1], 9223372031854775807, 0) => done pair {2, 1, 9223372032854775807, 2, 1, 9223372032854775807}
+//! run heads([3, 1, 2, 4], 9223372031854775807, 0) => done pair {3, 2, 9223372036854775807, 2, 1, 9223372032854775807}
+//! run heads([3, 1, 4, 2], 9223372031854775807, 0) => done pair {3, 2, 9223372036854775807, 4, 3, 9223372032854775807}
+//! run heads([3, 2, 1, 4], 9223372031854775807, 0) => done pair {3, 2, 9223372036854775807, 2, 1, 9223372032854775807}
+//! run heads([3, 2, 4, 1], 9223372031854775807, 0) => done pair {3, 2, 9223372036854775807, 2, 1, 9223372032854775807}
+//! run heads([3, 4, 1, 2], 9223372031854775807, 0) => done pair {3, 2, 9223372036854775807, 4, 3, 9223372032854775807}
+//! run heads([3, 4, 2, 1], 9223372031854775807, 0) => done pair {3, 2, 9223372036854775807, 4, 3, 9223372032854775807}
+//! run heads([4, 1, 2, 3], 9223372031854775807, 0) => done pair {4, 3, 9223372032854775807, 4, 3, 9223372032854775807}
+//! run heads([4, 1, 3, 2], 9223372031854775807, 0) => done pair {4, 3, 9223372032854775807, 4, 3, 9223372032854775807}
+//! run heads([4, 2, 1, 3], 9223372031854775807, 0) => done pair {4, 3, 9223372032854775807, 4, 3, 9223372032854775807}
+//! run heads([4, 2, 3, 1], 9223372031854775807, 0) => done pair {4, 3, 9223372032854775807, 4, 3, 9223372032854775807}
+//! run heads([4, 3, 1, 2], 9223372031854775807, 0) => done pair {4, 3, 9223372032854775807, 4, 3, 9223372032854775807}
+//! run heads([4, 3, 2, 1], 9223372031854775807, 0) => done pair {4, 3, 9223372032854775807, 4, 3, 9223372032854775807}
+//! run heads([1, 2], -2000000000, 0) => done pair {1, 0, 0, 2, 1, -1000000000}
+//! run heads([1, 3], -2000000000, 0) => done pair {1, 0, 0, 1, 0, 0}
+//! run heads([1, 4], -2000000000, 0) => done pair {1, 0, 0, 4, 3, -1000000000}
+//! run heads([2, 1], -2000000000, 0) => done pair {2, 1, -1000000000, 2, 1, -1000000000}
+//! run heads([2, 3], -2000000000, 0) => done pair {2, 1, -1000000000, 2, 1, -1000000000}
+//! run heads([2, 4], -2000000000, 0) => done pair {2, 1, -1000000000, 2, 1, -1000000000}
+//! run heads([3, 1], -2000000000, 0) => done pair {3, 2, 3000000000, 1, 0, 0}
+//! run heads([3, 2], -2000000000, 0) => done pair {3, 2, 3000000000, 2, 1, -1000000000}
+//! run heads([3, 4], -2000000000, 0) => done pair {3, 2, 3000000000, 4, 3, -1000000000}
+//! run heads([4, 1], -2000000000, 0) => done pair {4, 3, -1000000000, 4, 3, -1000000000}
+//! run heads([4, 2], -2000000000, 0) => done pair {4, 3, -1000000000, 4, 3, -1000000000}
+//! run heads([4, 3], -2000000000, 0) => done pair {4, 3, -1000000000, 4, 3, -1000000000}
+//! run middle(0) => done valid {}
+//! run middle(1) => done refused {}
+//! run middle(2) => done refused {}
+//! run middle(3) => done refused {}
+//! run middle(4) => done refused {}

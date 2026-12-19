@@ -2455,6 +2455,11 @@ branches in one control. Its check was stopped after 19 seconds
 with resident memory above 1 GiB. Returning after the selected
 change kept all 17 cases and validated 4,724 certificates.
 
+Section 16.435 returns the ticket and deadline that each
+operation should use. It leaves the job held and the indexes
+unchanged. Expiration and disconnect still need to move the
+selected reservation back to its own tube.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

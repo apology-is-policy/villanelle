@@ -17102,6 +17102,26 @@ connection, overflow and 17 refusal cases. The jobs test
 also compiles them. Nineteen ledger changes and two changes
 to the tube removal path failed cases.
 
+### 16.435 Select a reservation by either order, 18 December 2026
+
+Disconnect begins with the oldest claim. The timer begins
+with the earliest deadline. In `held.rails` both queries use
+the same checks for a live job, owner, position and matching
+deadline, including both adjacent reservations. The queries
+read different slots when the head of the claim order has
+a later deadline than another job.
+
+Run `vn2 test v2/tests/beanstalkd/held_order.rails`. The 63
+cases cover empty and damaged ledgers, all four-job orders,
+equal deadlines and both limits of signed time. Testing the
+links at the oldest claim even for the timer survived the
+first 58 cases. Five cases now put the earliest deadline
+between the second and fourth claims and check the effects
+of breaking each adjacent link. Fourteen changes failed
+cases. The jobs test
+`a_disconnect_uses_the_oldest_claim_and_a_timer_uses_the_earliest_deadline`
+also compiles these cases.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

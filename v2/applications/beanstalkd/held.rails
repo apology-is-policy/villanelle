@@ -27,21 +27,49 @@ control member(s: &store.pool, q: &ledger, slot: usize)
 │ ■ found {jobs.ticket {j.id, slot}, time}
 ╵
 
+┄ A nonempty connection has a ring and a heap. Check the
+┄ reservation and both neighbors before exposing a ticket.
+control indexed(s: &store.pool, q: &ledger, slot: usize)
+    ■ found {key: jobs.ticket, until: i64} │ inconsistent
+│ Δ member(s, q, slot): found {key, time} │ inconsistent → ■ inconsistent
+│ Δ ring.neighbors(s.links, q.head, len(q.due.items), slot)
+│ ├ linked {before, after}
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+│ Δ member(s, q, before): found │ inconsistent → ■ inconsistent
+│ Δ member(s, q, after): found │ inconsistent → ■ inconsistent
+│ ■ found {key, time}
+╵
+
+pub control oldest(s: &store.pool, q: &ledger)
+    ■ found {key: jobs.ticket, until: i64} │ empty │ inconsistent
+│ ? len(q.due.items) = 0 →
+│ ┆ ? q.head ≠ usize.max ∨ q.due.next ≠ 0 → ■ inconsistent
+│ ┆ ■ empty
+│ Δ indexed(s, q, q.head): found {key, time} │ inconsistent → ■ inconsistent
+│ ■ found {key, time}
+╵
+
+pub control earliest(s: &store.pool, q: &ledger)
+    ■ found {key: jobs.ticket, until: i64} │ empty │ inconsistent
+│ Δ deadlines.first(q.due, s.places)
+│ ├ item {e}
+│ ├ empty →
+│ │ ┆ ? q.head ≠ usize.max ∨ q.due.next ≠ 0 → ■ inconsistent
+│ │ ┆ ■ empty
+│ └ inconsistent → ■ inconsistent
+│ Δ indexed(s, q, e.slot): found {key, time} │ inconsistent → ■ inconsistent
+│ ■ found {key, time}
+╵
+
 ┄ Check the connection's head and its neighbors before detaching
 ┄ another job from its tube. The tail may belong to another tube.
 control room(s: &store.pool, q: &ledger) ■ available │ exhausted │ inconsistent
 │ ? len(s.places) ≠ len(s.links) ∨ len(s.links) ≠ len(s.directory.rows) → ■ inconsistent
-│ size := len(q.due.items)
-│ ? size = 0 →
-│ ┆ ? q.head ≠ usize.max ∨ q.due.next ≠ 0 → ■ inconsistent
-│ ┆ ■ available
-│ Δ member(s, q, q.head): found │ inconsistent → ■ inconsistent
-│ Δ ring.neighbors(s.links, q.head, size, q.head)
-│ ├ linked {tail, second}
-│ ├ missing      → ■ inconsistent
+│ Δ oldest(s, q)
+│ ├ found
+│ ├ empty        → ■ available
 │ └ inconsistent → ■ inconsistent
-│ Δ member(s, q, tail): found │ inconsistent → ■ inconsistent
-│ Δ member(s, q, second): found │ inconsistent → ■ inconsistent
 │ ? q.due.next = u64.max → ■ exhausted
 │ ■ available
 ╵

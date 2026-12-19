@@ -108,7 +108,7 @@ pub control sequence(ids: &[u64], times: &[i64])
 │ ■ result {out, head, deadline, events, counts}
 ╵
 
-control disturb(
+pub control disturb(
     s: &~store.pool, a: &~schedule.tube, b: &~schedule.tube, q: &~held.ledger, damage: u32
 ) ■ set │ broken
 │ ? damage = 1 →

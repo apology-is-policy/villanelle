@@ -477,3 +477,12 @@ fn each_slot_has_two_links_shared_between_orders() {
 fn claims_cross_tubes_without_confusing_their_queue_positions() {
     check_client("held", include_str!("beanstalkd/held.rails"), 62);
 }
+
+#[test]
+fn a_disconnect_uses_the_oldest_claim_and_a_timer_uses_the_earliest_deadline() {
+    check_client(
+        "held_order",
+        include_str!("beanstalkd/held_order.rails"),
+        63,
+    );
+}
