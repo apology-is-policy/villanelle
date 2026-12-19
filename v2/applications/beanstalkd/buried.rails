@@ -1,8 +1,8 @@
 import "jobs.rails" as jobs
 
-┄ All tubes share two links per directory slot. Both links are
-┄ usize.max while the job is outside the list. A lone job links
-┄ to itself in both directions.
+┄ A slot belongs to at most one ring, in one of replay order,
+┄ burial order or connection claim order. An unlinked slot has
+┄ two usize.max links. A lone member links to itself.
 pub copy struct link {prev: usize, next: usize}
 pub struct line {tube: usize, head: usize, count: usize}
 
@@ -26,25 +26,31 @@ pub control append(
 ) ■ added │ missing │ inconsistent
 │ Δ jobs.read(d, key): found {j} │ missing → ■ missing
 │ ? j.tube ≠ q.tube → ■ missing
-│ slot := key.slot
-│ ? slot ≥ len(links) ∨ q.count ≥ len(links) → ■ inconsistent
-│ ? links[slot].prev ≠ usize.max ∨ links[slot].next ≠ usize.max → ■ inconsistent
-│ ? q.count = 0 →
-│ ┆ ? q.head ≠ usize.max → ■ inconsistent
-│ ┆ links[slot] ← link {slot, slot}
-│ ┆ q.head ← slot
-│ ┆ q.count ← 1
-│ ┆ ■ added
-│ front := q.head
-│ ? front ≥ len(links) → ■ inconsistent
-│ tail := links[front].prev
-│ ? tail ≥ len(links) → ■ inconsistent
-│ ? links[tail].next ≠ front → ■ inconsistent
-│ links[slot] ← link {tail, front}
-│ links[tail].next ← slot
-│ links[front].prev ← slot
-│ q.count ← q.count + 1
+│ Δ append_slot(~links, q.head, q.count, key.slot)
+│ ├ added {front, length}
+│ └ inconsistent → ■ inconsistent
+│ q.head ← front
+│ q.count ← length
 │ ■ added
+╵
+
+┄ The caller establishes the ticket and which ring it belongs to.
+pub control append_slot(links: &~[link], head: usize, count: usize, slot: usize)
+    ■ added {front: usize, length: usize} │ inconsistent
+│ ? slot ≥ len(links) ∨ count ≥ len(links) → ■ inconsistent
+│ ? links[slot].prev ≠ usize.max ∨ links[slot].next ≠ usize.max → ■ inconsistent
+│ ? count = 0 →
+│ ┆ ? head ≠ usize.max → ■ inconsistent
+│ ┆ links[slot] ← link {slot, slot}
+│ ┆ ■ added {slot, 1}
+│ Δ neighbors(links, head, count, head)
+│ ├ linked {tail, second}
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+│ links[slot] ← link {tail, head}
+│ links[tail].next ← slot
+│ links[head].prev ← slot
+│ ■ added {head, count + 1}
 ╵
 
 ┄ Inspection and removal both check the two adjacent links.
@@ -62,6 +68,8 @@ pub control neighbors(links: &[link], head: usize, count: usize, slot: usize)
 │ ? links[before].next ≠ slot ∨ links[after].prev ≠ slot → ■ inconsistent
 │ ? count = 1 ∧ (head ≠ slot ∨ before ≠ slot ∨ after ≠ slot) → ■ inconsistent
 │ ? count > 1 ∧ (before = slot ∨ after = slot) → ■ inconsistent
+│ ? count = 2 ∧ (before ≠ after ∨ slot ≠ head ∧ before ≠ head) → ■ inconsistent
+│ ? count > 2 ∧ before = after → ■ inconsistent
 │ ■ linked {before, after}
 ╵
 
@@ -70,17 +78,26 @@ pub control remove(
 ) ■ removed │ missing │ inconsistent
 │ Δ jobs.read(d, key): found {j} │ missing → ■ missing
 │ ? j.tube ≠ q.tube → ■ missing
-│ slot := key.slot
-│ Δ neighbors(links, q.head, q.count, slot)
+│ Δ j.lease: free │ held → ■ missing
+│ Δ remove_slot(~links, q.head, q.count, key.slot)
+│ ├ removed {front, length}
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+│ q.head ← front
+│ q.count ← length
+│ ■ removed
+╵
+
+pub control remove_slot(links: &~[link], head: usize, count: usize, slot: usize)
+    ■ removed {front: usize, length: usize} │ missing │ inconsistent
+│ Δ neighbors(links, head, count, slot)
 │ ├ linked {before, after}
 │ ├ missing      → ■ missing
 │ └ inconsistent → ■ inconsistent
-│ ? q.count = 1 → q.head ← usize.max
-│ ? q.count > 1 →
-│ ┆ links[before].next ← after
-│ ┆ links[after].prev ← before
-│ ┆ ? q.head = slot → q.head ← after
 │ links[slot] ← link {usize.max, usize.max}
-│ q.count ← q.count - 1
-│ ■ removed
+│ ? count = 1 → ■ removed {usize.max, 0}
+│ links[before].next ← after
+│ links[after].prev ← before
+│ ? head = slot → ■ removed {after, count - 1}
+│ ■ removed {head, count - 1}
 ╵

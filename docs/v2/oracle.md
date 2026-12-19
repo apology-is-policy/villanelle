@@ -17060,6 +17060,27 @@ by the last time and original sequence. Eleven changes failed
 checks, including clearing the ordinal on temporary removal of
 the last entry and inserting directly at the end of the vector.
 
+### 16.433 Reuse the slot links for a second order, 18 December 2026
+
+The same two links in each directory slot can record replay
+order during startup, burial order on a tube or claim order
+on one connection. `buried.append_slot` and `remove_slot`
+operate on a head and count supplied by the caller. The
+caller checks job identity and membership. Linking checks
+the vacant slot and both neighbors of a nonempty head before
+writing. Removal checks the adjacent links before unlinking.
+In a two-member ring the two neighbors must coincide and one
+of the two members must be the head. In a larger ring the
+neighbors must differ. The tube removal path refuses a job
+whose reservation is still held.
+
+Run `vn2 test v2/tests/beanstalkd/links.rails`. The 97 cases
+check the link pairs after each success and refusal. Twenty-three
+changes failed cases. The jobs test
+`each_slot_has_two_links_shared_between_orders` also compiles
+them. The 100 cases in `buried`, `inspect`, `replay_queues`
+and `replay_finish` still agreed in both interpreters.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

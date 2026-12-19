@@ -2437,6 +2437,11 @@ Section 16.432 changes one entry without allocating another
 claim number. The job still needs to be touched together with
 its index. No timing is inferred from these cases.
 
+Section 16.433 factors the two slot links out of the tube
+operations. The checks are local. They cannot establish that an
+arbitrary slot belongs to a given large ring. Connection operations
+still need to establish membership by owner and job identity.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

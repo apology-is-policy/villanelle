@@ -1,0 +1,181 @@
+import "../../applications/beanstalkd/buried.rails" as ring
+import "../../applications/beanstalkd/jobs.rails" as jobs
+
+┄ Nine denotes the vacant marker at either target width.
+control unpack(n: usize) ■ value {index: usize}
+│ ? n = 9 → ■ value {usize.max}
+│ ■ value {n}
+╵
+
+control pack(n: usize) ■ value {index: usize}
+│ ? n = usize.max → ■ value {9}
+│ ■ value {n}
+╵
+
+control build(pairs: &[usize]) ■ made {links: [ring.link]} │ malformed
+│ ~links: [ring.link] := []
+│ ~i: usize := 0
+│ ↻ load
+│ ║ ? i ≥ len(pairs) → ■ made {links}
+│ ║ ? i + 1 ≥ len(pairs) → ■ malformed
+│ ║ Δ unpack(pairs[i]): value {p}
+│ ║ Δ unpack(pairs[i + 1]): value {n}
+│ ║ links.push(ring.link {p, n})
+│ ║ i ← i + 2
+│ ║ ↑ load
+╵
+
+pub control step(add: bool, head: usize, count: usize, slot: usize, pairs: &[usize])
+    ■ added {front: usize, length: usize, edges: [usize]}
+    ■ removed {front: usize, length: usize, edges: [usize]}
+    ■ missing {edges: [usize]} │ inconsistent {edges: [usize]} │ broken
+│ Δ unpack(head): value {~first}
+│ ~size := count
+│ Δ build(pairs): made {~links} │ malformed → ■ broken
+│ ~ok := false
+│ ~absent := false
+│ ? add →
+│ ┆ Δ ring.append_slot(~links, first, size, slot)
+│ ┆ ├ added {h, length} →
+│ ┆ │ ┆ first ← h
+│ ┆ │ ┆ size ← length
+│ ┆ │ ┆ ok ← true
+│ ┆ └ inconsistent
+│ ? ¬add →
+│ ┆ Δ ring.remove_slot(~links, first, size, slot)
+│ ┆ ├ removed {next, remaining} →
+│ ┆ │ ┆ first ← next
+│ ┆ │ ┆ size ← remaining
+│ ┆ │ ┆ ok ← true
+│ ┆ ├ missing → absent ← true
+│ ┆ └ inconsistent
+│ ~out: [usize] := []
+│ ∀ edge ∈ links
+│ ║ Δ pack(edge.prev): value {before}
+│ ║ Δ pack(edge.next): value {after}
+│ ║ out.push(before)
+│ ║ out.push(after)
+│ ? absent → ■ missing {out}
+│ ? ¬ok → ■ inconsistent {out}
+│ Δ pack(first): value {top}
+│ ? add → ■ added {top, size, out}
+│ ■ removed {top, size, out}
+╵
+
+pub control identity(held: bool) ■ removed │ protected │ broken
+│ Δ jobs.create(): made {~d}
+│ Δ jobs.put(~d, 3, 0, 0, 1, 0, []): stored {key} │ no_ids → ■ broken │ inconsistent → ■ broken
+│ Δ ring.create(3): made {~q}
+│ ~links := [ring.link {usize.max, usize.max}]
+│ Δ ring.append(~q, ~links, d, key): added │ missing → ■ broken │ inconsistent → ■ broken
+│ ? held →
+│ ┆ Δ jobs.edit(~d, key): found {j} │ missing → ■ broken
+│ ┆ j.lease ← jobs.reservation.held {19, 40}
+│ Δ ring.remove(~q, ~links, d, key)
+│ ├ removed →
+│ │ ┆ ? q.count ≠ 0 ∨ q.head ≠ usize.max → ■ broken
+│ │ ┆ ■ removed
+│ ├ missing →
+│ │ ┆ ? q.count ≠ 1 ∨ q.head ≠ key.slot ∨ len(links) ≠ 1 → ■ broken
+│ │ ┆ ? links[0].prev ≠ key.slot ∨ links[0].next ≠ key.slot → ■ broken
+│ │ ┆ ■ protected
+│ └ inconsistent → ■ broken
+╵
+
+//! run identity(false) => done removed {}
+//! run identity(true) => done protected {}
+//! run step(true, 9, 0, 0, [9, 9, 9, 9, 9, 9, 9, 9, 9, 9]) => done added {0, 1, [0, 0, 9, 9, 9, 9, 9, 9, 9, 9]}
+//! run step(false, 9, 0, 0, [9, 9, 9, 9, 9, 9, 9, 9, 9, 9]) => done missing {[9, 9, 9, 9, 9, 9, 9, 9, 9, 9]}
+//! run step(true, 9, 0, 1, [9, 9, 9, 9, 9, 9, 9, 9, 9, 9]) => done added {1, 1, [9, 9, 1, 1, 9, 9, 9, 9, 9, 9]}
+//! run step(false, 9, 0, 1, [9, 9, 9, 9, 9, 9, 9, 9, 9, 9]) => done missing {[9, 9, 9, 9, 9, 9, 9, 9, 9, 9]}
+//! run step(true, 9, 0, 2, [9, 9, 9, 9, 9, 9, 9, 9, 9, 9]) => done added {2, 1, [9, 9, 9, 9, 2, 2, 9, 9, 9, 9]}
+//! run step(false, 9, 0, 2, [9, 9, 9, 9, 9, 9, 9, 9, 9, 9]) => done missing {[9, 9, 9, 9, 9, 9, 9, 9, 9, 9]}
+//! run step(true, 9, 0, 3, [9, 9, 9, 9, 9, 9, 9, 9, 9, 9]) => done added {3, 1, [9, 9, 9, 9, 9, 9, 3, 3, 9, 9]}
+//! run step(false, 9, 0, 3, [9, 9, 9, 9, 9, 9, 9, 9, 9, 9]) => done missing {[9, 9, 9, 9, 9, 9, 9, 9, 9, 9]}
+//! run step(true, 9, 0, 4, [9, 9, 9, 9, 9, 9, 9, 9, 9, 9]) => done added {4, 1, [9, 9, 9, 9, 9, 9, 9, 9, 4, 4]}
+//! run step(false, 9, 0, 4, [9, 9, 9, 9, 9, 9, 9, 9, 9, 9]) => done missing {[9, 9, 9, 9, 9, 9, 9, 9, 9, 9]}
+//! run step(true, 9, 0, 5, [9, 9, 9, 9, 9, 9, 9, 9, 9, 9]) => done inconsistent {[9, 9, 9, 9, 9, 9, 9, 9, 9, 9]}
+//! run step(false, 9, 0, 5, [9, 9, 9, 9, 9, 9, 9, 9, 9, 9]) => done inconsistent {[9, 9, 9, 9, 9, 9, 9, 9, 9, 9]}
+//! run step(true, 3, 1, 0, [9, 9, 9, 9, 9, 9, 3, 3, 9, 9]) => done added {3, 2, [3, 3, 9, 9, 9, 9, 0, 0, 9, 9]}
+//! run step(false, 3, 1, 0, [9, 9, 9, 9, 9, 9, 3, 3, 9, 9]) => done missing {[9, 9, 9, 9, 9, 9, 3, 3, 9, 9]}
+//! run step(true, 3, 1, 1, [9, 9, 9, 9, 9, 9, 3, 3, 9, 9]) => done added {3, 2, [9, 9, 3, 3, 9, 9, 1, 1, 9, 9]}
+//! run step(false, 3, 1, 1, [9, 9, 9, 9, 9, 9, 3, 3, 9, 9]) => done missing {[9, 9, 9, 9, 9, 9, 3, 3, 9, 9]}
+//! run step(true, 3, 1, 2, [9, 9, 9, 9, 9, 9, 3, 3, 9, 9]) => done added {3, 2, [9, 9, 9, 9, 3, 3, 2, 2, 9, 9]}
+//! run step(false, 3, 1, 2, [9, 9, 9, 9, 9, 9, 3, 3, 9, 9]) => done missing {[9, 9, 9, 9, 9, 9, 3, 3, 9, 9]}
+//! run step(true, 3, 1, 3, [9, 9, 9, 9, 9, 9, 3, 3, 9, 9]) => done inconsistent {[9, 9, 9, 9, 9, 9, 3, 3, 9, 9]}
+//! run step(false, 3, 1, 3, [9, 9, 9, 9, 9, 9, 3, 3, 9, 9]) => done removed {9, 0, [9, 9, 9, 9, 9, 9, 9, 9, 9, 9]}
+//! run step(true, 3, 1, 4, [9, 9, 9, 9, 9, 9, 3, 3, 9, 9]) => done added {3, 2, [9, 9, 9, 9, 9, 9, 4, 4, 3, 3]}
+//! run step(false, 3, 1, 4, [9, 9, 9, 9, 9, 9, 3, 3, 9, 9]) => done missing {[9, 9, 9, 9, 9, 9, 3, 3, 9, 9]}
+//! run step(true, 3, 1, 5, [9, 9, 9, 9, 9, 9, 3, 3, 9, 9]) => done inconsistent {[9, 9, 9, 9, 9, 9, 3, 3, 9, 9]}
+//! run step(false, 3, 1, 5, [9, 9, 9, 9, 9, 9, 3, 3, 9, 9]) => done inconsistent {[9, 9, 9, 9, 9, 9, 3, 3, 9, 9]}
+//! run step(true, 3, 2, 0, [3, 3, 9, 9, 9, 9, 0, 0, 9, 9]) => done inconsistent {[3, 3, 9, 9, 9, 9, 0, 0, 9, 9]}
+//! run step(false, 3, 2, 0, [3, 3, 9, 9, 9, 9, 0, 0, 9, 9]) => done removed {3, 1, [9, 9, 9, 9, 9, 9, 3, 3, 9, 9]}
+//! run step(true, 3, 2, 1, [3, 3, 9, 9, 9, 9, 0, 0, 9, 9]) => done added {3, 3, [3, 1, 0, 3, 9, 9, 1, 0, 9, 9]}
+//! run step(false, 3, 2, 1, [3, 3, 9, 9, 9, 9, 0, 0, 9, 9]) => done missing {[3, 3, 9, 9, 9, 9, 0, 0, 9, 9]}
+//! run step(true, 3, 2, 2, [3, 3, 9, 9, 9, 9, 0, 0, 9, 9]) => done added {3, 3, [3, 2, 9, 9, 0, 3, 2, 0, 9, 9]}
+//! run step(false, 3, 2, 2, [3, 3, 9, 9, 9, 9, 0, 0, 9, 9]) => done missing {[3, 3, 9, 9, 9, 9, 0, 0, 9, 9]}
+//! run step(true, 3, 2, 3, [3, 3, 9, 9, 9, 9, 0, 0, 9, 9]) => done inconsistent {[3, 3, 9, 9, 9, 9, 0, 0, 9, 9]}
+//! run step(false, 3, 2, 3, [3, 3, 9, 9, 9, 9, 0, 0, 9, 9]) => done removed {0, 1, [0, 0, 9, 9, 9, 9, 9, 9, 9, 9]}
+//! run step(true, 3, 2, 4, [3, 3, 9, 9, 9, 9, 0, 0, 9, 9]) => done added {3, 3, [3, 4, 9, 9, 9, 9, 4, 0, 0, 3]}
+//! run step(false, 3, 2, 4, [3, 3, 9, 9, 9, 9, 0, 0, 9, 9]) => done missing {[3, 3, 9, 9, 9, 9, 0, 0, 9, 9]}
+//! run step(true, 3, 2, 5, [3, 3, 9, 9, 9, 9, 0, 0, 9, 9]) => done inconsistent {[3, 3, 9, 9, 9, 9, 0, 0, 9, 9]}
+//! run step(false, 3, 2, 5, [3, 3, 9, 9, 9, 9, 0, 0, 9, 9]) => done inconsistent {[3, 3, 9, 9, 9, 9, 0, 0, 9, 9]}
+//! run step(true, 3, 3, 0, [3, 4, 9, 9, 9, 9, 4, 0, 0, 3]) => done inconsistent {[3, 4, 9, 9, 9, 9, 4, 0, 0, 3]}
+//! run step(false, 3, 3, 0, [3, 4, 9, 9, 9, 9, 4, 0, 0, 3]) => done removed {3, 2, [9, 9, 9, 9, 9, 9, 4, 4, 3, 3]}
+//! run step(true, 3, 3, 1, [3, 4, 9, 9, 9, 9, 4, 0, 0, 3]) => done added {3, 4, [3, 4, 4, 3, 9, 9, 1, 0, 0, 1]}
+//! run step(false, 3, 3, 1, [3, 4, 9, 9, 9, 9, 4, 0, 0, 3]) => done missing {[3, 4, 9, 9, 9, 9, 4, 0, 0, 3]}
+//! run step(true, 3, 3, 2, [3, 4, 9, 9, 9, 9, 4, 0, 0, 3]) => done added {3, 4, [3, 4, 9, 9, 4, 3, 2, 0, 0, 2]}
+//! run step(false, 3, 3, 2, [3, 4, 9, 9, 9, 9, 4, 0, 0, 3]) => done missing {[3, 4, 9, 9, 9, 9, 4, 0, 0, 3]}
+//! run step(true, 3, 3, 3, [3, 4, 9, 9, 9, 9, 4, 0, 0, 3]) => done inconsistent {[3, 4, 9, 9, 9, 9, 4, 0, 0, 3]}
+//! run step(false, 3, 3, 3, [3, 4, 9, 9, 9, 9, 4, 0, 0, 3]) => done removed {0, 2, [4, 4, 9, 9, 9, 9, 9, 9, 0, 0]}
+//! run step(true, 3, 3, 4, [3, 4, 9, 9, 9, 9, 4, 0, 0, 3]) => done inconsistent {[3, 4, 9, 9, 9, 9, 4, 0, 0, 3]}
+//! run step(false, 3, 3, 4, [3, 4, 9, 9, 9, 9, 4, 0, 0, 3]) => done removed {3, 2, [3, 3, 9, 9, 9, 9, 0, 0, 9, 9]}
+//! run step(true, 3, 3, 5, [3, 4, 9, 9, 9, 9, 4, 0, 0, 3]) => done inconsistent {[3, 4, 9, 9, 9, 9, 4, 0, 0, 3]}
+//! run step(false, 3, 3, 5, [3, 4, 9, 9, 9, 9, 4, 0, 0, 3]) => done inconsistent {[3, 4, 9, 9, 9, 9, 4, 0, 0, 3]}
+//! run step(true, 3, 4, 0, [3, 4, 4, 3, 9, 9, 1, 0, 0, 1]) => done inconsistent {[3, 4, 4, 3, 9, 9, 1, 0, 0, 1]}
+//! run step(false, 3, 4, 0, [3, 4, 4, 3, 9, 9, 1, 0, 0, 1]) => done removed {3, 3, [9, 9, 4, 3, 9, 9, 1, 4, 3, 1]}
+//! run step(true, 3, 4, 1, [3, 4, 4, 3, 9, 9, 1, 0, 0, 1]) => done inconsistent {[3, 4, 4, 3, 9, 9, 1, 0, 0, 1]}
+//! run step(false, 3, 4, 1, [3, 4, 4, 3, 9, 9, 1, 0, 0, 1]) => done removed {3, 3, [3, 4, 9, 9, 9, 9, 4, 0, 0, 3]}
+//! run step(true, 3, 4, 2, [3, 4, 4, 3, 9, 9, 1, 0, 0, 1]) => done added {3, 5, [3, 4, 4, 2, 1, 3, 2, 0, 0, 1]}
+//! run step(false, 3, 4, 2, [3, 4, 4, 3, 9, 9, 1, 0, 0, 1]) => done missing {[3, 4, 4, 3, 9, 9, 1, 0, 0, 1]}
+//! run step(true, 3, 4, 3, [3, 4, 4, 3, 9, 9, 1, 0, 0, 1]) => done inconsistent {[3, 4, 4, 3, 9, 9, 1, 0, 0, 1]}
+//! run step(false, 3, 4, 3, [3, 4, 4, 3, 9, 9, 1, 0, 0, 1]) => done removed {0, 3, [1, 4, 4, 0, 9, 9, 9, 9, 0, 1]}
+//! run step(true, 3, 4, 4, [3, 4, 4, 3, 9, 9, 1, 0, 0, 1]) => done inconsistent {[3, 4, 4, 3, 9, 9, 1, 0, 0, 1]}
+//! run step(false, 3, 4, 4, [3, 4, 4, 3, 9, 9, 1, 0, 0, 1]) => done removed {3, 3, [3, 1, 0, 3, 9, 9, 1, 0, 9, 9]}
+//! run step(true, 3, 4, 5, [3, 4, 4, 3, 9, 9, 1, 0, 0, 1]) => done inconsistent {[3, 4, 4, 3, 9, 9, 1, 0, 0, 1]}
+//! run step(false, 3, 4, 5, [3, 4, 4, 3, 9, 9, 1, 0, 0, 1]) => done inconsistent {[3, 4, 4, 3, 9, 9, 1, 0, 0, 1]}
+//! run step(true, 3, 5, 0, [3, 4, 4, 2, 1, 3, 2, 0, 0, 1]) => done inconsistent {[3, 4, 4, 2, 1, 3, 2, 0, 0, 1]}
+//! run step(false, 3, 5, 0, [3, 4, 4, 2, 1, 3, 2, 0, 0, 1]) => done removed {3, 4, [9, 9, 4, 2, 1, 3, 2, 4, 3, 1]}
+//! run step(true, 3, 5, 1, [3, 4, 4, 2, 1, 3, 2, 0, 0, 1]) => done inconsistent {[3, 4, 4, 2, 1, 3, 2, 0, 0, 1]}
+//! run step(false, 3, 5, 1, [3, 4, 4, 2, 1, 3, 2, 0, 0, 1]) => done removed {3, 4, [3, 4, 9, 9, 4, 3, 2, 0, 0, 2]}
+//! run step(true, 3, 5, 2, [3, 4, 4, 2, 1, 3, 2, 0, 0, 1]) => done inconsistent {[3, 4, 4, 2, 1, 3, 2, 0, 0, 1]}
+//! run step(false, 3, 5, 2, [3, 4, 4, 2, 1, 3, 2, 0, 0, 1]) => done removed {3, 4, [3, 4, 4, 3, 9, 9, 1, 0, 0, 1]}
+//! run step(true, 3, 5, 3, [3, 4, 4, 2, 1, 3, 2, 0, 0, 1]) => done inconsistent {[3, 4, 4, 2, 1, 3, 2, 0, 0, 1]}
+//! run step(false, 3, 5, 3, [3, 4, 4, 2, 1, 3, 2, 0, 0, 1]) => done removed {0, 4, [2, 4, 4, 2, 1, 0, 9, 9, 0, 1]}
+//! run step(true, 3, 5, 4, [3, 4, 4, 2, 1, 3, 2, 0, 0, 1]) => done inconsistent {[3, 4, 4, 2, 1, 3, 2, 0, 0, 1]}
+//! run step(false, 3, 5, 4, [3, 4, 4, 2, 1, 3, 2, 0, 0, 1]) => done removed {3, 4, [3, 1, 0, 2, 1, 3, 2, 0, 9, 9]}
+//! run step(true, 3, 5, 5, [3, 4, 4, 2, 1, 3, 2, 0, 0, 1]) => done inconsistent {[3, 4, 4, 2, 1, 3, 2, 0, 0, 1]}
+//! run step(false, 3, 5, 5, [3, 4, 4, 2, 1, 3, 2, 0, 0, 1]) => done inconsistent {[3, 4, 4, 2, 1, 3, 2, 0, 0, 1]}
+//! run step(true, 0, 0, 2, [9, 9, 9, 9, 9, 9, 9, 9, 9, 9]) => done inconsistent {[9, 9, 9, 9, 9, 9, 9, 9, 9, 9]}
+//! run step(true, 0, 1, 2, [9, 9, 9, 9, 9, 9, 9, 9, 9, 9]) => done inconsistent {[9, 9, 9, 9, 9, 9, 9, 9, 9, 9]}
+//! run step(true, 0, 3, 4, [9, 1, 0, 2, 1, 0, 9, 9, 9, 9]) => done inconsistent {[9, 1, 0, 2, 1, 0, 9, 9, 9, 9]}
+//! run step(true, 0, 3, 4, [2, 9, 0, 2, 1, 0, 9, 9, 9, 9]) => done inconsistent {[2, 9, 0, 2, 1, 0, 9, 9, 9, 9]}
+//! run step(true, 0, 3, 4, [2, 1, 9, 2, 1, 0, 9, 9, 9, 9]) => done inconsistent {[2, 1, 9, 2, 1, 0, 9, 9, 9, 9]}
+//! run step(true, 0, 3, 4, [2, 1, 0, 2, 1, 9, 9, 9, 9, 9]) => done inconsistent {[2, 1, 0, 2, 1, 9, 9, 9, 9, 9]}
+//! run step(false, 0, 0, 0, [0, 0, 9, 9, 9, 9, 9, 9, 9, 9]) => done inconsistent {[0, 0, 9, 9, 9, 9, 9, 9, 9, 9]}
+//! run step(false, 0, 2, 0, [0, 0, 9, 9, 9, 9, 9, 9, 9, 9]) => done inconsistent {[0, 0, 9, 9, 9, 9, 9, 9, 9, 9]}
+//! run step(false, 2, 1, 0, [0, 0, 9, 9, 9, 9, 9, 9, 9, 9]) => done inconsistent {[0, 0, 9, 9, 9, 9, 9, 9, 9, 9]}
+//! run step(false, 0, 1, 0, [2, 2, 9, 9, 0, 0, 9, 9, 9, 9]) => done inconsistent {[2, 2, 9, 9, 0, 0, 9, 9, 9, 9]}
+//! run step(false, 1, 2, 0, [2, 2, 9, 9, 0, 0, 9, 9, 9, 9]) => done inconsistent {[2, 2, 9, 9, 0, 0, 9, 9, 9, 9]}
+//! run step(false, 0, 3, 0, [2, 2, 9, 9, 0, 0, 9, 9, 9, 9]) => done inconsistent {[2, 2, 9, 9, 0, 0, 9, 9, 9, 9]}
+//! run step(false, 0, 2, 0, [2, 1, 0, 2, 1, 0, 9, 9, 9, 9]) => done inconsistent {[2, 1, 0, 2, 1, 0, 9, 9, 9, 9]}
+//! run step(false, 0, 6, 0, [2, 1, 0, 2, 1, 0, 9, 9, 9, 9]) => done inconsistent {[2, 1, 0, 2, 1, 0, 9, 9, 9, 9]}
+//! run step(false, 5, 3, 0, [2, 1, 0, 2, 1, 0, 9, 9, 9, 9]) => done inconsistent {[2, 1, 0, 2, 1, 0, 9, 9, 9, 9]}
+//! run step(true, 0, 1, 3, [0, 0, 9, 9, 9, 9, 3, 9, 9, 9]) => done inconsistent {[0, 0, 9, 9, 9, 9, 3, 9, 9, 9]}
+//! run step(false, 0, 1, 3, [0, 0, 9, 9, 9, 9, 3, 9, 9, 9]) => done inconsistent {[0, 0, 9, 9, 9, 9, 3, 9, 9, 9]}
+//! run step(true, 0, 1, 3, [0, 0, 9, 9, 9, 9, 9, 3, 9, 9]) => done inconsistent {[0, 0, 9, 9, 9, 9, 9, 3, 9, 9]}
+//! run step(false, 0, 1, 3, [0, 0, 9, 9, 9, 9, 9, 3, 9, 9]) => done inconsistent {[0, 0, 9, 9, 9, 9, 9, 3, 9, 9]}
+//! run step(false, 0, 3, 0, [8, 1, 0, 2, 1, 0, 9, 9, 9, 9]) => done inconsistent {[8, 1, 0, 2, 1, 0, 9, 9, 9, 9]}
+//! run step(false, 0, 3, 0, [2, 8, 0, 2, 1, 0, 9, 9, 9, 9]) => done inconsistent {[2, 8, 0, 2, 1, 0, 9, 9, 9, 9]}
+//! run step(false, 0, 3, 0, [2, 1, 8, 2, 1, 0, 9, 9, 9, 9]) => done inconsistent {[2, 1, 8, 2, 1, 0, 9, 9, 9, 9]}
+//! run step(false, 0, 3, 0, [2, 1, 0, 2, 1, 8, 9, 9, 9, 9]) => done inconsistent {[2, 1, 0, 2, 1, 8, 9, 9, 9, 9]}

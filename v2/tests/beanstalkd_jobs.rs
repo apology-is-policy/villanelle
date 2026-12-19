@@ -467,3 +467,8 @@ fn reservation_deadlines_use_the_original_claim_order_for_ties() {
 fn a_touch_moves_the_deadline_and_preserves_the_claim_ordinal() {
     check_client("retime", include_str!("beanstalkd/retime.rails"), 62);
 }
+
+#[test]
+fn each_slot_has_two_links_shared_between_orders() {
+    check_client("links", include_str!("beanstalkd/links.rails"), 97);
+}
