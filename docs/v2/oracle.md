@@ -16458,6 +16458,23 @@ files were unchanged. Fifteen changes failed, including changing
 the expected source file, expecting only three body bytes and
 giving the final partial record the wrong offset.
 
+### 16.402 Observe allocation and rotation separately, 18 December 2026
+
+[A sixty-job run](../../v2/applications/beanstalkd/README.md#when-the-writer-changes)
+checks the current and oldest indices, written and migrated counts,
+logical limit, last job's file and each segment from the first to
+the last allocated. It also checks that no next file exists.
+Each put writes 143 bytes. The writer reserves another 84 for
+a later deletion. Allocation therefore leads the first write.
+At a limit of 4,097, file 2 exists at put 19 but gets its first
+job at put 28. The old file then has 3,865 bytes.
+
+Ten runs at six limits agreed. Twenty-two changes failed. Expecting
+a file one job early first failed on opening the missing file.
+The test now checks for that file before reading. The eleven
+earlier drivers using the shared launcher also ran with their
+original file limits.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

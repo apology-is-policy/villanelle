@@ -1209,3 +1209,30 @@ All six builds printed the same line.
 ```text
 Twelve reads agreed. All seven files unchanged.
 ```
+
+## When the writer changes
+
+Set `upstream` to the pinned server. Run from the repository root.
+
+```sh
+(
+    set -eu
+    d=$(mktemp -d)
+    trap 'rm -rf "$d"' EXIT
+    rustc --edition 2024 -D warnings v2/applications/beanstalkd/tests/log_space.rs -o "$d/space"
+    "$d/space" "$upstream"
+)
+```
+
+```text
+Limit 4095, file 2 opened at 19, first used at 28, closed file 1 has 3865 bytes.
+Limit 4096, file 2 opened at 19, first used at 28, closed file 1 has 3865 bytes.
+Limit 4097, file 2 opened at 19, first used at 28, closed file 1 has 3865 bytes.
+Limit 7679, file 2 opened at 34, first used at 53, closed file 1 has 7440 bytes.
+Limit 8192, file 2 opened at 37, first used at 57, closed file 1 has 8012 bytes.
+Limit 8193, file 2 opened at 37, first used at 57, closed file 1 has 8012 bytes.
+```
+
+Each of the sixty jobs has a 50-byte payload in the default tube.
+At a configured size of 4,097 the zero-filled file has 8,192
+bytes. Only the configured space counts toward the next reservation.

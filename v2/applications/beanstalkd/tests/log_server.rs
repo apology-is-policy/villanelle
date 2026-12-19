@@ -22,6 +22,16 @@ pub fn run(upstream: &Path, dir: &Path, test: impl FnOnce(&mut TcpStream)) {
 }
 
 pub fn limited(upstream: &Path, dir: &Path, size: u32, test: impl FnOnce(&mut TcpStream)) {
+    configured(upstream, dir, size, 4096, test)
+}
+
+pub fn configured(
+    upstream: &Path,
+    dir: &Path,
+    size: u32,
+    file: u32,
+    test: impl FnOnce(&mut TcpStream),
+) {
     let addr = TcpListener::bind("127.0.0.1:0")
         .unwrap()
         .local_addr()
@@ -30,7 +40,7 @@ pub fn limited(upstream: &Path, dir: &Path, size: u32, test: impl FnOnce(&mut Tc
         Command::new(upstream)
             .args(["-l", "127.0.0.1", "-p", &addr.port().to_string(), "-b"])
             .arg(dir)
-            .args(["-s", "4096", "-f", "0", "-z", &size.to_string()])
+            .args(["-s", &file.to_string(), "-f", "0", "-z", &size.to_string()])
             .spawn()
             .unwrap(),
     );

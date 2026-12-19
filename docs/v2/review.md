@@ -2281,6 +2281,11 @@ Section 16.401 exercises the compiled decoder and the locked file
 reader together on files made by two versions of the server. These
 are single-file loads. The listener still starts without recovery.
 
+Section 16.402 measures preallocation, rotation and truncation in
+the pinned server. The configured limit and the physical length
+can differ. The measurements cover consecutive puts to one tube.
+The port does not yet allocate or rotate files.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
