@@ -1409,3 +1409,26 @@ list can now keep it in claim order on one connection.
 Run the component tests from `v2` with
 `cargo test --locked --test beanstalkd_jobs`. They exercise
 the ledger outside the socket service.
+
+### Which waiter receives a job
+
+From the repository root, with the original server at revision
+`25085c5f` built in `$upstream` and an empty scratch directory
+`$out`, run the six-client test.
+
+```sh
+rustc --edition=2024 -D warnings v2/applications/beanstalkd/tests/dispatch.rs -o "$out/dispatch"
+"$out/dispatch" "$upstream/beanstalkd"
+```
+
+The test starts the original on loopback with a temporary log
+directory. Each of the six clients sends one reservation per
+round. The producer waits for the tube to count each client
+before the next one asks, then puts six jobs. In the last round
+client 3 watches two tubes and gets its job from the second one.
+
+```text
+Jobs 1 through 6 went to [1, 2, 3, 6, 5, 4].
+Jobs 7 through 12 went to [2, 3, 4, 6, 1, 5].
+Jobs 13 through 18 went to [3, 2, 6, 1, 5, 4].
+```

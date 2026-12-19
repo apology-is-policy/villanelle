@@ -17267,6 +17267,25 @@ Fourteen changes failed cases. The jobs test
 `the_wait_warning_and_the_first_expired_instant_use_the_same_reservation`
 also compiles the cases.
 
+### 16.444 Which waiting client receives a job, 18 December 2026
+
+In the pinned server [ms_take](https://github.com/beanstalkd/beanstalkd/blob/25085c5f/ms.c)
+uses an index reduced modulo the number waiting. It removes the
+chosen client by moving the last client into that slot. It then
+advances the index. Removing a client because another tube
+supplied the job also moves the last client but leaves the index
+alone. An empty set retains the index until the next take.
+
+[The six-client test](../../v2/applications/beanstalkd/README.md#which-waiter-receives-a-job)
+fixes registration order by observing `current-waiting` after
+each request. For jobs 1 to 6 the clients were 1, 2, 3, 6, 5, 4.
+For 7 to 12 they were 2, 3, 4, 6, 1, 5. For 13 to 18, with
+client 3 also waiting on the tube that supplies job 13, they
+were 3, 2, 6, 1, 5, 4. Every job refused deletion by the producer
+and allowed it by the recipient. The original, nineteen repeats
+and a final run on restored source agreed. Nineteen changes to
+the client failed checks.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

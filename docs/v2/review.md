@@ -2499,6 +2499,12 @@ The caller supplies whether any watched tube has a ready job.
 The socket service still needs a way to deliver a job to a
 waiting connection and to withdraw the wait on cancellation.
 
+Section 16.444 measures the original over TCP. The first six
+deliveries reproduce the order in `testms.c`. The two further
+rounds distinguish restarting at the first position and shifting
+a suffix on another tube's delivery. The port still has no
+waiting set.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
