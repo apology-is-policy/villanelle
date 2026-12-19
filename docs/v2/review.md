@@ -2526,6 +2526,11 @@ Section 16.449 checks input decoding, results and the allocation
 fields across all four binaries before timing. Reading the
 event file takes place outside both counts and times.
 
+Section 16.450 checks the waiting workloads, including the
+sparse case with eight clients among 65,536 slots. A take
+does not repeat the search on its own tube after removal.
+That search always misses in the original server.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

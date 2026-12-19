@@ -17386,6 +17386,41 @@ also matched 105 cases with Clang address and undefined behaviour
 sanitizers at `-O2`. This check covered the driver linked to
 generated IR.
 
+### 16.450 Replaying a fixed population of waiters, 18 December 2026
+
+[The study](../../experiments/collections_review/waiters/measure.py)
+starts with a line of clients. Each of 4,096 departures is
+followed by registration of that same client. A departure can
+be a take, a withdrawal by number, or one withdrawal in every
+sixteen departures. The input file determines the clients
+withdrawing. Each layout must reproduce every take for the
+next registration to be valid. [The independent
+check](../../experiments/collections_review/waiters/events.py)
+removes a client with a dictionary of positions, then pops and
+repairs the tail before reading the registration.
+
+```sh
+cd experiments/collections_review/waiters
+python3 -B events.py
+python3 -B measure.py "$vn2" "$out" --trials 2 --repetitions 1
+```
+
+The check printed 39 traces. The final three lines were
+
+```text
+4096 16 take 0 probes 4095 tail moves
+4096 16 mixed 508314 probes 4096 tail moves
+4096 16 withdraw 8323857 probes 4096 tail moves
+```
+
+The first two numbers are the line length and the spacing of
+client numbers. A probe compares one client number during a
+linear withdrawal. A move fills a hole from the tail. These
+are counts in the model. Fifteen changes failed the independent
+check. The short run returned 117 rows in the summary and 468
+measurements for the two languages. Use it to check results
+only.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
