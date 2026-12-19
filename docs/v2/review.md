@@ -2092,6 +2092,10 @@ The first oversized input also ended in a partial record. Accepting
 the change. An extra zero after a whole end marker now isolates the
 size check. The server still has no file host or recovery path.
 
+Section 16.366 checks the compiled version 7 codec on a file written
+by upstream. Upstream performs both restarts. Replay in Rails, writing
+from the running port, rotation and durability remain open.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

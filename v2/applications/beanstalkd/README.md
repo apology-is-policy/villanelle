@@ -886,3 +886,42 @@ above. A full record also has a body ending in CR LF. A zero
 name length denotes a short update with neither name nor body.
 The upstream layout depends on its C target. The port targets
 the measured little-endian layout at both V2 index widths.
+
+## Restarting upstream with a rewritten log
+
+From `v2`, set `clone` to an upstream clone containing the pinned
+commit. With `target/release/vn2` built as above, run
+
+```sh
+(
+    set -eu
+    d=$(mktemp -d)
+    trap 'rm -rf "$d"' EXIT
+    git -C "$clone" archive 25085c5f090031fd7110613a77fd6f816681d801 > "$d/src.tar"
+    tar -xf "$d/src.tar" -C "$d"
+    MACOSX_DEPLOYMENT_TARGET=15.0 make -C "$d" CC=clang beanstalkd
+    a=applications/beanstalkd
+    rustc --edition 2024 -D warnings "$a/tests/log_roundtrip.rs" -o "$d/restart"
+    for width in 32 64
+    do
+        target/release/vn2 emit-c "$a/log_frame.rails" --usize "$width" > "$d/module.h"
+        target/release/vn2 emit-llvm "$a/log_frame.rails" --usize "$width" > "$d/log.ll"
+        clang -std=gnu11 -Wall -Wextra -Werror -Wno-override-module -O2 \
+            -I "$d" "$d/log.ll" "$a/tests/log_copy.c" -o "$d/copy"
+        "$d/restart" "$d/beanstalkd" "$d/copy"
+    done
+)
+```
+
+Each width printed
+
+```text
+4 full, 5 short, 807 bytes. Both restarts agree on all four jobs and the next ID.
+```
+
+For the other builds replace `-O2` by `-O0` or by
+`-O1 -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer`.
+The driver takes a single 4 KiB segment on standard input and writes
+the used prefix. Only the test driver has this size limit. Upstream
+writes the original log and recovers both copies. The running port
+still stores its jobs in memory.

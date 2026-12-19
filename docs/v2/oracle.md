@@ -15847,6 +15847,25 @@ Rejected input produced no output. Sixteen changes failed cases,
 including copying the original bytes instead of rewriting the fields
 and accepting one more byte of preallocation.
 
+### 16.366 Restart upstream with the rewritten log, 18 December 2026
+
+[The restart test](../../v2/applications/beanstalkd/tests/log_roundtrip.rs)
+starts the pinned upstream server with logging enabled on loopback.
+Twelve requests write four full records and five short ones. The
+test knows the order, job IDs, states, body lengths and names. It
+compares all 807 used bytes with the compiled writer's output after
+zeroing just the eleven padding bytes per fixed record in the expected
+copy. It then starts upstream on the original 4,096-byte segment
+and separately on the 807-byte copy, each in its own directory.
+
+[Commands and output](../../v2/applications/beanstalkd/README.md#restarting-upstream-with-a-rewritten-log).
+Both restarts lost only the deleted job. They agreed on the empty
+delayed job, the ready job, the buried job with binary data and
+the next ID. The trace ran at both widths once at O0, ten times
+at O2 and once with address and undefined behavior sanitizers.
+Six changes to driver output failed the comparison. Changing
+each of the five expected replies also failed the test.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
