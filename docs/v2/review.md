@@ -2509,6 +2509,11 @@ The linear withdrawal study in §16.445 uses one registration per
 waiting client. It exercises no sockets or promises. Timing and the
 storage choice remain open.
 
+Section 16.446 adds a direct position table to the study. Its
+space cost depends on the highest slot used on each tube,
+including visits by clients no longer waiting. The comparison
+still needs a sparse index and native measurements.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

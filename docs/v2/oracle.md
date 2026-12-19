@@ -17307,6 +17307,22 @@ including resetting the cursor on empty, moving the wrong client
 and withdrawing the first client on a miss. An out-of-range slot
 rejects the input.
 
+### 16.446 Looking up a waiting client's position, 18 December 2026
+
+[A second version](../../experiments/collections_review/waiters/waiters.rails)
+grows a table of positions on each tube up to the largest
+client slot seen so far. A client on another tube can leave a
+hole. Unused and vacated slots have position `usize.max`. Both
+kinds of removal repair the position of a client moved in from
+the end of the line.
+
+Repeat the command in §16.445. With both layouts it gave
+`70 runs, 70 of them compared with the erased semantics, 0 failures`
+in both builds. Eleven changes to the table failed cases. Giving
+unused positions the value zero, setting a vacated position
+to zero and omitting the moved client's position each changed
+a result.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
