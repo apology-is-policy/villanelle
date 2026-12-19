@@ -1231,11 +1231,17 @@ Limit 4097, file 2 opened at 19, first used at 28, closed file 1 has 3865 bytes.
 Limit 7679, file 2 opened at 34, first used at 53, closed file 1 has 7440 bytes.
 Limit 8192, file 2 opened at 37, first used at 57, closed file 1 has 8012 bytes.
 Limit 8193, file 2 opened at 37, first used at 57, closed file 1 has 8012 bytes.
+Limit 601, full records in files 1, 1, 2, 3, 5. All five jobs survived restart.
 ```
 
-Each of the sixty jobs has a 50-byte payload in the default tube.
+In the first six cases each of the sixty jobs has 50 payload bytes.
 At a configured size of 4,097 the zero-filled file has 8,192
 bytes. Only the configured space counts toward the next reservation.
+
+At 601 bytes the five payloads grow by 67 bytes each. File 4
+opens during the fourth put. During the fifth the writer closes
+files 3 and 4 and writes the record in file 5. File 4 keeps only
+the version word. After restart the test reads all five bodies.
 
 ## Restarting on files written by the port
 

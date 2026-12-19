@@ -16761,6 +16761,22 @@ index widths and levels 0 and 2 agreed on all 510 cases. Sixteen
 changes failed, including reversing the preferred transfer and
 asking for the complement on a shortfall.
 
+### 16.418 One put can advance through two files, 18 December 2026
+
+[The rotation test](../../v2/applications/beanstalkd/README.md#when-the-writer-changes)
+now sends the original server five puts with payloads of 67, 134,
+201, 268 and 335 bytes on the default tube. The logical file size
+is 601. After the fourth put the current file is 3. File 4 has
+the version followed by zeroes and file 5 does not exist. The
+fifth put leaves file 5 current. Files 1 to 6 have lengths 391,
+298, 365, 4, 4096 and 4096. No jobs have migrated.
+
+This contradicts the comment above the loop in `balance` in
+`walg.c` at `25085c5f` that the loop can run only once. The test
+checks the file of each job and then restarts the server and
+reads the five bodies. Ten runs agreed, including the previous
+six constant-size cases. Sixteen changes failed cases.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

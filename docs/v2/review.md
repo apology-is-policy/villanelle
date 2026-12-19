@@ -2359,6 +2359,11 @@ Section 16.417 checks one alignment step between distinct files.
 It assumes a reservation at least as large as the next request.
 Selecting a new current file when that is false is separate.
 
+Section 16.418 rules out a single advance per reservation.
+The pinned server skips an entire future file on a run of five
+ordinary puts. Use the loop in `balance` as the reference for
+the port, despite its one-iteration comment.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

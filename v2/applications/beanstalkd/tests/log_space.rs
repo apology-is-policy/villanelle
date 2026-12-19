@@ -96,5 +96,49 @@ fn main() {
             4 + per_file * FRAME
         );
     }
+    skip_reserved_file(server, &root.join("unequal"));
     fs::remove_dir_all(root).unwrap();
+}
+
+// File 4 holds only reservations. The fifth put needs more than
+// either remaining reservation in files 3 and 4.
+fn skip_reserved_file(server: &Path, dir: &Path) {
+    fs::create_dir(dir).unwrap();
+    configured(server, dir, 65535, 601, |p| {
+        let mut observer = Peer::new(p.peer_addr().unwrap());
+        for (i, current) in [1, 1, 2, 3, 5].into_iter().enumerate() {
+            let id = i + 1;
+            let size = id * 67;
+            let put = format!("put 0 0 100 {size}\r\n{}\r\n", "a".repeat(size));
+            expect(p, put.as_bytes(), format!("INSERTED {id}\r\n").as_bytes());
+            let stats = observer.document(b"stats\r\n");
+            field(&stats, "binlog-current-index", current);
+            field(&stats, "binlog-records-written", id as u64);
+            field(&stats, "binlog-records-migrated", 0);
+            let job = observer.document(format!("stats-job {id}\r\n").as_bytes());
+            field(&job, "file", current);
+            if id == 4 {
+                let future = fs::read(dir.join("binlog.4")).unwrap();
+                assert_eq!(future.len(), 4096);
+                assert_eq!(future[..4], 7u32.to_le_bytes());
+                assert!(future[4..].iter().all(|&b| b == 0));
+                assert!(!dir.join("binlog.5").try_exists().unwrap());
+            }
+        }
+        observer.quit();
+    });
+    let lengths: Vec<_> = (1..=6)
+        .map(|i| fs::metadata(dir.join(format!("binlog.{i}"))).unwrap().len())
+        .collect();
+    assert_eq!(lengths, [391, 298, 365, 4, 4096, 4096]);
+    assert_eq!(fs::read(dir.join("binlog.4")).unwrap(), 7u32.to_le_bytes());
+    assert!(!dir.join("binlog.7").try_exists().unwrap());
+    run(server, dir, |p| {
+        for id in 1..=5 {
+            let size = id * 67;
+            let found = format!("FOUND {id} {size}\r\n{}\r\n", "a".repeat(size));
+            expect(p, format!("peek {id}\r\n").as_bytes(), found.as_bytes());
+        }
+    });
+    println!("Limit 601, full records in files 1, 1, 2, 3, 5. All five jobs survived restart.");
 }
