@@ -17359,6 +17359,33 @@ four to five for the direct table on the three rounds of §16.444
 failed that comparison. All three original digests were
 `15996060148900673856`.
 
+### 16.449 Checking the measurement binaries, 18 December 2026
+
+[The native comparison](../../experiments/collections_review/waiters/check.py)
+uses the little-endian event file that the timing runs will use.
+Each valid case must give the expected digest on a separate call
+and seven times that value modulo 2⁶⁴ in the measured loop. Each
+invalid case must report `invalid event`. Counting runs allocate
+on a registration, and the reported peak cannot exceed the sum of
+requested bytes.
+
+```sh
+python3 -B experiments/collections_review/waiters/check.py "$vn2"
+```
+
+```text
+villanelle matched 105 cases
+villanelle-counted matched 105 cases
+rust matched 105 cases
+rust-counted matched 105 cases
+```
+
+Changing the byte order, shortening a trace and corrupting the
+counts were among twelve changes caught. The counted C driver
+also matched 105 cases with Clang address and undefined behaviour
+sanitizers at `-O2`. This check covered the driver linked to
+generated IR.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

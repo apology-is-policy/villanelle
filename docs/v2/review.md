@@ -2522,6 +2522,10 @@ Section 16.448 checks the three Rust versions on the same
 inputs as the Rails programs. This covers the event results,
 the final waiting line and cursor. It gives no timing claim.
 
+Section 16.449 checks input decoding, results and the allocation
+fields across all four binaries before timing. Reading the
+event file takes place outside both counts and times.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
