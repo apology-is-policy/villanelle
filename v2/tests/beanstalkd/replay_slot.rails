@@ -21,6 +21,7 @@ pub control restore(first: u64, second: u64, keep: bool)
 │ Δ jobs.locate(d, second): found {present} │ missing → ■ broken
 │ ? present.slot ≠ key.slot ∨ key.id ≠ second ∨ len(d.free) ≠ 0 → ■ broken
 │ Δ jobs.read(d, key): found {j} │ missing → ■ broken
+│ ? j.file ≠ 0 → ■ broken
 │ ? j.tube ≠ 7 ∨ j.priority ≠ 19 ∨ j.delay ≠ 3 ∨ j.ttr ≠ 5 ∨ j.created ≠ 23 → ■ broken
 │ ■ seen {key.slot, len(d.rows), len(d.index), d.next_id, clone(j.data)}
 ╵

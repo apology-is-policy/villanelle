@@ -13,7 +13,7 @@ pub control play(bytes: &[u8], limit: u32)
     ■ broken
 │ Δ store.create(): made {~pool}
 │ Δ replay.begin(1): made {~pending}
-│ Δ segment.read(~pending, ~pool, "default", limit, bytes)
+│ Δ segment.read(~pending, ~pool, "default", limit, bytes, 1)
 │ ├ loaded {used}
 │ ├ unsupported {version} → ■ unsupported {version}
 │ ├ incomplete {offset}   → ■ incomplete {offset}

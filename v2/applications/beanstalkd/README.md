@@ -1077,3 +1077,8 @@ Job 1 stayed in file 1 across a short update in 2. File 3 received the full job.
 A short burial leaves the job's `file` alone. A full migration
 changes it. The comparison also checks the five log fields
 of `stats` before and after the migration and on restart.
+
+The segment reader takes the file number alongside the bytes.
+It records the number on new and replacement full records. Short
+updates retain it. Jobs supplied without a file start with zero.
+The running server still operates in memory.

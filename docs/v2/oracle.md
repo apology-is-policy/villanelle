@@ -16198,6 +16198,23 @@ assigning file 2 on burial and retaining file 1 after migration.
 The third process reported one migration and two records written.
 The fourth reported zero of each before writing anything.
 
+### 16.386 Keep the number of the file that contains the full record, 18 December 2026
+
+[A job](../../v2/applications/beanstalkd/jobs.rails)
+starts with file number zero. During
+[replay](../../v2/applications/beanstalkd/replay.rails) the
+first full record sets that number and a replacement sets it
+again. A short update changes the metadata but leaves the
+source of the body alone. A rejected replacement must leave
+the old number intact. Deleting a job frees its slot for a
+different job in another file.
+
+In `v2`, `cargo test --test beanstalkd_log only_a_full_record`
+checks 15 pairs. Nine replay tests compared 216 scripts together.
+Sixteen deliberate changes failed, including changing the file
+before checking a replacement, clearing the number during a
+short update and assuming consecutive file numbers.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

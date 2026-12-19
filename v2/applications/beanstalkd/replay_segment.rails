@@ -11,7 +11,7 @@ control tail(bytes: &[u8]) ■ end │ incomplete
 
 control step(
     pending: &~replay.pending, pool: &~store.pool, tube: &string, limit: u32, bytes: &[u8],
-    legacy: bool
+    legacy: bool, file: u32
 )
     ■ read {used: usize} ⇐ 0 < used ∧ used ≤ len(bytes)
     ■ end
@@ -35,7 +35,7 @@ control step(
 │ └ job {record, name, body, used}
 │ ? name ≠ tube → ■ other_tube
 │ ? len(body) > usize(limit) → ■ too_big
-│ Δ replay.full(~pending, ~pool, record, body)
+│ Δ replay.full(~pending, ~pool, record, body, file)
 │ ├ added        → ■ read {used}
 │ ├ updated      → ■ read {used}
 │ ├ invalid      → ■ invalid
@@ -43,7 +43,8 @@ control step(
 ╵
 
 pub control read(
-    pending: &~replay.pending, pool: &~store.pool, tube: &string, limit: u32, bytes: &[u8]
+    pending: &~replay.pending, pool: &~store.pool, tube: &string, limit: u32, bytes: &[u8],
+    file: u32
 )
     ■ loaded {used: usize} ⇐ used ≤ len(bytes)
     ■ unsupported {version: u32}
@@ -62,7 +63,7 @@ pub control read(
 │ ↻ scan(at: usize := 4)
 │ ║ ? at > len(bytes) → ■ inconsistent
 │ ║ ? at = len(bytes) → ■ loaded {at}
-│ ║ Δ step(~pending, ~pool, tube, limit, bytes[at..len(bytes)], legacy)
+│ ║ Δ step(~pending, ~pool, tube, limit, bytes[at..len(bytes)], legacy, file)
 │ ║ ├ read {used}  → ↑ scan(at + used)
 │ ║ ├ end          → ■ loaded {at}
 │ ║ ├ incomplete   → ■ incomplete {at}

@@ -628,9 +628,13 @@ covers 22 pairs. SIGUSR1 enters drain mode, including for a put
 waiting for its trailer (sections 16.345 to 16.353). The version 7
 codec and in-memory replay have been exercised on
 [two upstream log files](../v2/applications/beanstalkd/README.md#replaying-two-upstream-files)
-(sections 16.357 to 16.376). The running server still needs
-log storage, several tubes, reservation commands and the full
-comparison.
+(sections 16.357 to 16.376). The reader also replays
+[a version 5 file followed by version 7](../v2/applications/beanstalkd/README.md#replaying-a-version-change)
+on the measured little-endian 64-bit log layout. A job keeps
+the file number of its last full record (sections 16.377 to
+16.386). The test supplies those files. The running server
+still needs log storage, several tubes, reservation commands
+and the full comparison.
 
 The original was then read (commit `25085c5f`), and the author chose four
 things for the port, on the same day:

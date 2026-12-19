@@ -9,10 +9,11 @@ pub control update(id: u64, tube: usize, size: u32, state: u8, until: i64, held:
 │ Δ replay.read(r, tube): live {info} │ invalid → ■ invalid
 │ ~j := jobs.job {
 │     13, 23, 0, 0, 1, 0, jobs.reservation.free,
-│     0, 0, 0, 0, 0, [0, 255]}
+│     0, 0, 0, 0, 0, 19, [0, 255]}
 │ ? held → j.lease ← jobs.reservation.held {9, 21}
 │ Δ replay.apply(~j, info)
 │ ├ invalid →
+│ │ ┆ ? j.file ≠ 19 → ■ broken
 │ │ ┆ ? j.priority ≠ 0 ∨ j.delay ≠ 0 ∨ j.ttr ≠ 1 ∨ j.created ≠ 0 → ■ broken
 │ │ ┆ ? j.reserves ≠ 0 ∨ j.timeouts ≠ 0 ∨ j.releases ≠ 0 ∨ j.buries ≠ 0 ∨ j.kicks ≠ 0 → ■ broken
 │ │ ┆ Δ j.lease
@@ -22,6 +23,7 @@ pub control update(id: u64, tube: usize, size: u32, state: u8, until: i64, held:
 │ │ ┆   ┆ ? ¬held ∨ who ≠ 9 ∨ end ≠ 21 → ■ broken
 │ │ ┆ ■ mismatch
 │ └ applied
+│ ? j.file ≠ 19 → ■ broken
 │ ? j.id ≠ 13 ∨ j.tube ≠ 23 ∨ len(j.data) ≠ 2 → ■ broken
 │ ? j.data[0] ≠ 0 ∨ j.data[1] ≠ 255 → ■ broken
 │ ? j.priority ≠ 11 ∨ j.delay ≠ 13 ∨ j.ttr ≠ 17 ∨ j.created ≠ -19 → ■ broken

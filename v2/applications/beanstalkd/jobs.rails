@@ -17,6 +17,7 @@ pub struct job {
     releases: u32,
     kicks: u32,
     buries: u32,
+    file: u32,
     data: [u8]
 }
 
@@ -120,7 +121,8 @@ pub control finish(jobs: &~directory, key: ticket, data: [u8])
 │ Δ jobs.index.get(key.id): found → ■ inconsistent │ missing
 │ Δ jobs.index.insert(key.id, key.slot): inserted │ replaced → ■ inconsistent
 │ jobs.rows[key.slot] ← row.live {job {
-│     h.id, h.tube, h.priority, h.delay, h.ttr, h.created, reservation.free, 0, 0, 0, 0, 0, data}}
+│     h.id, h.tube, h.priority, h.delay, h.ttr, h.created, reservation.free, 0, 0, 0, 0, 0, 0,
+│     data}}
 │ ■ stored
 ╵
 

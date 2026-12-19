@@ -6,9 +6,9 @@ import "../../applications/beanstalkd/replay_segment.rails" as segment
 import "../../applications/beanstalkd/store.rails" as store
 import "../../applications/beanstalkd/tube_stats.rails" as stats
 
-control load(p: &~replay.pending, pool: &~store.pool, bytes: &[u8])
+control load(p: &~replay.pending, pool: &~store.pool, bytes: &[u8], file: u32)
     ■ read {used: usize} │ refused
-│ Δ segment.read(~p, ~pool, "default", 65535, bytes)
+│ Δ segment.read(~p, ~pool, "default", 65535, bytes, file)
 │ ├ loaded {used} → ■ read {used}
 │ ├ unsupported   → ■ refused
 │ ├ incomplete    → ■ refused
@@ -36,8 +36,8 @@ pub control pair(first: &[u8], second: &[u8], now: i64)
     ■ rejected {file: u8} │ broken
 │ Δ store.create(): made {~pool}
 │ Δ replay.begin(1): made {~p}
-│ Δ load(~p, ~pool, first): read {one} │ refused → ■ rejected {1}
-│ Δ load(~p, ~pool, second): read {two} │ refused → ■ rejected {2}
+│ Δ load(~p, ~pool, first, 1): read {one} │ refused → ■ rejected {1}
+│ Δ load(~p, ~pool, second, 2): read {two} │ refused → ■ rejected {2}
 │ Δ queues.finish(pool, p, now): ready {s, t} │ inconsistent → ■ broken
 │ Δ stats.job_counts(s, t): counted {c} │ inconsistent → ■ broken
 │ ? c.reserved ≠ 0 ∨ c.total ≠ 0 ∨ c.deletes ≠ 0 → ■ broken
@@ -65,4 +65,16 @@ pub control pair(first: &[u8], second: &[u8], now: i64)
 │     one, two, s.directory.next_id, c.ready, c.delayed, c.buried, c.urgent,
 │     top, waiting, id,
 │     j.buries, body}
+╵
+
+pub control source(a: u32, first: &[u8], b: u32, second: &[u8], id: u64)
+    ■ seen {file: u32, priority: u32, body: [u8]} │ missing │ rejected {file: u8} │ broken
+│ Δ store.create(): made {~pool}
+│ Δ replay.begin(1): made {~p}
+│ Δ load(~p, ~pool, first, a): read │ refused → ■ rejected {1}
+│ Δ load(~p, ~pool, second, b): read │ refused → ■ rejected {2}
+│ Δ queues.finish(pool, p, 0): ready {s, t} │ inconsistent → ■ broken
+│ Δ jobs.locate(s.directory, id): found {key} │ missing → ■ missing
+│ Δ jobs.read(s.directory, key): found {j} │ missing → ■ broken
+│ ■ seen {j.file, j.priority, clone(j.data)}
 ╵

@@ -1419,3 +1419,92 @@ fn the_next_file_selects_its_own_layout_and_retains_the_original_clock() {
     run(&current, &b, 0, "rejected {2}");
     beanstalkd::check_cases("tests/beanstalkd/replay_pair.rails", &cases, 14);
 }
+
+#[test]
+fn only_a_full_record_changes_which_file_holds_the_job() {
+    let mut cases = String::new();
+    let mut run = |a: u32, first: &[u8], b: u32, second: &[u8], id: u64, want: &str| {
+        writeln!(
+            cases,
+            "//! run source({a}, {first:?}, {b}, {second:?}, {id}) => done {want}"
+        )
+        .unwrap();
+    };
+    let job = Record {
+        id: 1,
+        priority: 11,
+        delay: 0,
+        ttr: 45_000_000_000,
+        size: 6,
+        created: 7,
+        deadline: 0,
+        ..SAMPLE
+    };
+    let buried = Record {
+        state: 3,
+        priority: 17,
+        ..job
+    };
+    let other = Record {
+        id: 2,
+        priority: 12,
+        state: 4,
+        delay: 3_600_000_000_000,
+        deadline: 3_600_000_000_007,
+        size: 2,
+        ..job
+    };
+    let empty = 7u32.to_le_bytes().to_vec();
+    let mut first = empty.clone();
+    first.extend(frame(b"default", job, b"a\0\xffb"));
+    let mut second = empty.clone();
+    second.extend(frame(b"", buried, b""));
+    second.extend(frame(b"default", other, b""));
+    let mut third = empty.clone();
+    third.extend(frame(
+        b"default",
+        Record {
+            id: 3,
+            priority: 13,
+            size: 5,
+            ..job
+        },
+        b"end",
+    ));
+    third.extend(frame(b"default", buried, b"a\0\xffb"));
+    run(1, &first, 2, &empty, 1, "seen {1, 11, [97, 0, 255, 98]}");
+    run(1, &first, 2, &second, 1, "seen {1, 17, [97, 0, 255, 98]}");
+    run(1, &first, 2, &second, 2, "seen {2, 12, []}");
+    run(2, &second, 3, &third, 1, "seen {3, 17, [97, 0, 255, 98]}");
+    run(2, &second, 3, &third, 2, "seen {2, 12, []}");
+    run(2, &second, 3, &third, 3, "seen {3, 13, [101, 110, 100]}");
+    run(2, &second, 3, &empty, 1, "missing {}");
+    run(
+        3,
+        &first,
+        987,
+        &third,
+        1,
+        "seen {987, 17, [97, 0, 255, 98]}",
+    );
+    let mut old = 5u32.to_le_bytes().to_vec();
+    old.extend(legacy_frame(
+        b"default",
+        Record {
+            ttr: 45_000_000,
+            ..job
+        },
+        b"a\0\xffb",
+    ));
+    run(8, &old, 9, &second, 1, "seen {8, 17, [97, 0, 255, 98]}");
+    run(8, &old, 9, &third, 1, "seen {9, 17, [97, 0, 255, 98]}");
+    let mut change = empty.clone();
+    change.extend(frame(b"", Record { state: 0, ..job }, b""));
+    run(8, &old, 91, &change, 1, "missing {}");
+    change.extend(frame(b"default", other, b""));
+    run(8, &old, 91, &change, 2, "seen {91, 12, []}");
+    run(8, &old, 91, &change, 1, "missing {}");
+    run(91, &first, 92, &[0], 1, "rejected {2}");
+    run(91, &[0], 92, &second, 1, "rejected {1}");
+    beanstalkd::check_cases("tests/beanstalkd/replay_pair.rails", &cases, 15);
+}

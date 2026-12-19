@@ -2204,6 +2204,12 @@ identifies the most recent full record. A short update can be
 in a later file. The file holding the full record is independent
 of both the current writer and the oldest file still present.
 
+In 16.386 the caller supplies the file number for each segment.
+A new job starts with zero. The test covers the short update and
+migration measured in 16.385. Reporting that number on the wire,
+opening the directory and actually migrating jobs remain open.
+The version 5 comparison applies to the measured ABI only.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

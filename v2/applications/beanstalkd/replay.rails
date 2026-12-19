@@ -14,24 +14,26 @@ pub control begin(tube: usize) ■ made {state: pending}
 ╵
 
 control replace(
-    p: &~pending, pool: &~store.pool, key: jobs.ticket, info: &data.change, body: &[u8]
+    p: &~pending, pool: &~store.pool, key: jobs.ticket, info: &data.change, body: &[u8], file: u32
 ) ■ updated │ invalid │ inconsistent
 │ ? key.slot ≥ len(p.targets) → ■ inconsistent
 │ Δ jobs.edit(~pool.directory, key): found {j} │ missing → ■ inconsistent
 │ Δ data.apply(~j, info): applied │ invalid → ■ invalid
 │ j.data ← clone(body)
+│ j.file ← file
 │ p.targets[key.slot] ← info.queue
 │ ■ updated
 ╵
 
-pub control full(p: &~pending, pool: &~store.pool, r: &log.record, body: &[u8])
+┄ Only a full record moves the payload to a new file.
+pub control full(p: &~pending, pool: &~store.pool, r: &log.record, body: &[u8], file: u32)
     ■ added {key: jobs.ticket} │ updated │ invalid │ inconsistent
 │ Δ data.read(r, p.order.tube): live {info} │ invalid → ■ invalid
 │ ? len(body) ≠ info.size → ■ invalid
 │ ? len(p.targets) ≠ len(pool.directory.rows) → ■ inconsistent
 │ Δ jobs.locate(pool.directory, r.id)
 │ ├ found {key} →
-│ │ ┆ Δ replace(~p, ~pool, key, info, body)
+│ │ ┆ Δ replace(~p, ~pool, key, info, body, file)
 │ │ ┆ ├ updated      → ■ updated
 │ │ ┆ ├ invalid      → ■ invalid
 │ │ ┆ └ inconsistent → ■ inconsistent
@@ -45,6 +47,7 @@ pub control full(p: &~pending, pool: &~store.pool, r: &log.record, body: &[u8])
 │ ? key.slot = len(p.targets) → p.targets.push(info.queue)
 │ Δ jobs.edit(~pool.directory, key): found {j} │ missing → ■ inconsistent
 │ Δ data.apply(~j, info): applied │ invalid → ■ inconsistent
+│ j.file ← file
 │ Δ list.append(~p.order, ~pool.links, pool.directory, key)
 │ ├ added        → ■ added {key}
 │ ├ missing      → ■ inconsistent

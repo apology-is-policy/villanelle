@@ -10,7 +10,7 @@ import "../../applications/beanstalkd/tube_stats.rails" as stats
 control feed(p: &~replay.pending, pool: &~store.pool, id: u64, state: u8)
     ■ added │ broken
 │ r := log.record {id, 19, 0, 1000000000, 3, -7, 17, 1, 2, 3, 4, 5, state}
-│ Δ replay.full(~p, ~pool, r, [0])
+│ Δ replay.full(~p, ~pool, r, [0], 1)
 │ ├ added        → ■ added
 │ ├ updated      → ■ broken
 │ ├ invalid      → ■ broken
