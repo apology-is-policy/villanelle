@@ -17522,6 +17522,30 @@ both widths and optimization levels. Thirteen changes failed
 the offer cases, including leaving the job on the ledger and
 counting the withdrawal as a timeout.
 
+### 16.457 Clients watching several tubes, 18 December 2026
+
+[A second waiting study](../../experiments/collections_review/watches/commands.rails)
+sets up a fixed number of clients. Each watches a consecutive
+set of tubes, wrapping at the end. In the shared case every
+client watches tube zero first and wraps the other watches
+among the remaining tubes. The study requires at least one
+client per tube initially, distinct watches per client and
+a bounded workload. These are limits on its inputs only.
+
+Number clients and tubes from zero. A word less than the number
+of tubes delivers from that tube. Any other word, after subtracting
+the tube count, identifies a client withdrawing from all watches.
+An unknown client rejects the word.
+
+```sh
+vn2 test experiments/collections_review/watches/commands.rails
+```
+
+This printed `78 runs, 78 of them compared with the erased
+semantics, 0 failures` in two builds. Twenty changes failed cases,
+including treating a cancellation as a delivery and wrapping an
+additional watch into the shared first tube.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

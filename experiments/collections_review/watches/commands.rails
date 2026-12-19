@@ -1,0 +1,130 @@
+┄ Fixed populations for the comparison. Number the clients and
+┄ tubes from zero. Give each tube a waiter at the start of every
+┄ step. With a shared tube, every client watches tube zero first.
+pub copy struct plan {clients: usize, tubes: usize, fan: usize, shared: bool}
+
+pub control layout(clients: usize, tubes: usize, fan: usize, shared: bool)
+    ■ valid {p: plan} │ invalid
+│ ? clients > 8192 ∨ tubes > 512 → ■ invalid
+│ ? clients < tubes ∨ fan = 0 ∨ fan > tubes ∨ fan > 8 → ■ invalid
+│ ? shared ∧ fan = 1 ∧ tubes > 1 → ■ invalid
+│ ■ valid {plan {clients, tubes, fan, shared}}
+╵
+
+pub control watched(p: plan, client: usize, rank: usize) ■ tube {number: usize} │ invalid
+│ ? client ≥ p.clients ∨ rank ≥ p.fan ∨ p.tubes = 0 → ■ invalid
+│ ? client ≥ 8192 ∨ rank ≥ 8 → ■ invalid
+│ ? ¬p.shared → ■ tube {(client + rank) mod p.tubes}
+│ ? rank = 0 → ■ tube {0}
+│ ? p.tubes ≤ 1 → ■ invalid
+│ ■ tube {1 + (client + rank - 1) mod (p.tubes - 1)}
+╵
+
+┄ Low words select a tube to supply a job. The next range names a
+┄ client withdrawing from all watches, as on cancellation.
+pub control event(word: u32, tubes: usize, clients: usize)
+    ■ deliver {tube: usize} │ cancel_wait {slot: usize} │ invalid
+│ target := usize(word)
+│ ? target < tubes → ■ deliver {target}
+│ slot := target - tubes
+│ ? slot ≥ clients → ■ invalid
+│ ■ cancel_wait {slot}
+╵
+
+pub control list(clients: usize, tubes: usize, fan: usize, shared: bool, slot: usize)
+    ■ watches {order: [usize]} │ invalid
+│ Δ layout(clients, tubes, fan, shared): valid {p} │ invalid → ■ invalid
+│ ~order: [usize] := []
+│ ↻ more(i: usize := 0)
+│ ║ ⊢ i ≤ fan
+│ ║ ? i = fan → ■ watches {order}
+│ ║ Δ watched(p, slot, i): tube {number} │ invalid → ■ invalid
+│ ║ order.push(number)
+│ ║ ↑ more(i + 1)
+╵
+
+┄ Direct calls also check that the arithmetic is safe when the plan
+┄ came from somewhere other than layout.
+pub control point(clients: usize, tubes: usize, fan: usize, shared: bool, slot: usize, rank: usize)
+    ■ tube {number: usize} │ invalid
+│ forward watched(plan {clients, tubes, fan, shared}, slot, rank)
+╵
+
+//! run list(1, 1, 1, false, 0) => done watches {[0]}
+//! run list(1, 1, 1, false, 1) => done invalid {}
+//! run list(1, 1, 1, true, 0) => done watches {[0]}
+//! run list(1, 1, 1, true, 1) => done invalid {}
+//! run list(9, 4, 4, true, 0) => done watches {[0, 1, 2, 3]}
+//! run list(9, 4, 4, true, 1) => done watches {[0, 2, 3, 1]}
+//! run list(9, 4, 4, true, 8) => done watches {[0, 3, 1, 2]}
+//! run list(9, 4, 4, true, 9) => done invalid {}
+//! run list(8, 4, 4, false, 0) => done watches {[0, 1, 2, 3]}
+//! run list(8, 4, 4, false, 1) => done watches {[1, 2, 3, 0]}
+//! run list(8, 4, 4, false, 7) => done watches {[3, 0, 1, 2]}
+//! run list(8, 4, 4, false, 8) => done invalid {}
+//! run list(8, 4, 2, true, 0) => done watches {[0, 1]}
+//! run list(8, 4, 2, true, 1) => done watches {[0, 2]}
+//! run list(8, 4, 2, true, 7) => done watches {[0, 2]}
+//! run list(8, 4, 2, true, 8) => done invalid {}
+//! run list(8, 4, 2, false, 0) => done watches {[0, 1]}
+//! run list(8, 4, 2, false, 1) => done watches {[1, 2]}
+//! run list(8, 4, 2, false, 7) => done watches {[3, 0]}
+//! run list(8, 4, 2, false, 8) => done invalid {}
+//! run list(8192, 512, 8, true, 0) => done watches {[0, 1, 2, 3, 4, 5, 6, 7]}
+//! run list(8192, 512, 8, true, 1) => done watches {[0, 2, 3, 4, 5, 6, 7, 8]}
+//! run list(8192, 512, 8, true, 8191) => done watches {[0, 16, 17, 18, 19, 20, 21, 22]}
+//! run list(8192, 512, 8, true, 8192) => done invalid {}
+//! run list(8192, 512, 8, false, 0) => done watches {[0, 1, 2, 3, 4, 5, 6, 7]}
+//! run list(8192, 512, 8, false, 1) => done watches {[1, 2, 3, 4, 5, 6, 7, 8]}
+//! run list(8192, 512, 8, false, 8191) => done watches {[511, 0, 1, 2, 3, 4, 5, 6]}
+//! run list(8192, 512, 8, false, 8192) => done invalid {}
+//! run list(1, 1, 0, false, 0) => done invalid {}
+//! run list(1, 1, 0, false, 1) => done invalid {}
+//! run list(4, 2, 1, true, 0) => done invalid {}
+//! run list(4, 2, 1, true, 1) => done invalid {}
+//! run list(4, 2, 1, true, 3) => done invalid {}
+//! run list(4, 2, 1, true, 4) => done invalid {}
+//! run list(4, 1, 2, true, 0) => done invalid {}
+//! run list(4, 1, 2, true, 1) => done invalid {}
+//! run list(4, 1, 2, true, 3) => done invalid {}
+//! run list(4, 1, 2, true, 4) => done invalid {}
+//! run list(4, 0, 1, false, 0) => done invalid {}
+//! run list(4, 0, 1, false, 1) => done invalid {}
+//! run list(4, 0, 1, false, 3) => done invalid {}
+//! run list(4, 0, 1, false, 4) => done invalid {}
+//! run list(0, 0, 0, false, 0) => done invalid {}
+//! run list(0, 0, 0, false, 1) => done invalid {}
+//! run list(1, 4, 2, false, 0) => done invalid {}
+//! run list(1, 4, 2, false, 1) => done invalid {}
+//! run list(8193, 7, 3, true, 0) => done invalid {}
+//! run list(8193, 7, 3, true, 1) => done invalid {}
+//! run list(8193, 7, 3, true, 8192) => done invalid {}
+//! run list(8193, 7, 3, true, 8193) => done invalid {}
+//! run list(2048, 513, 8, false, 0) => done invalid {}
+//! run list(2048, 513, 8, false, 1) => done invalid {}
+//! run list(2048, 513, 8, false, 2047) => done invalid {}
+//! run list(2048, 513, 8, false, 2048) => done invalid {}
+//! run list(16, 12, 9, false, 0) => done invalid {}
+//! run list(16, 12, 9, false, 1) => done invalid {}
+//! run list(16, 12, 9, false, 15) => done invalid {}
+//! run list(16, 12, 9, false, 16) => done invalid {}
+//! run event(0, 0, 0) => done invalid {}
+//! run event(0, 1, 1) => done deliver {0}
+//! run event(1, 1, 1) => done cancel_wait {0}
+//! run event(2, 1, 1) => done invalid {}
+//! run event(0, 4, 16) => done deliver {0}
+//! run event(3, 4, 16) => done deliver {3}
+//! run event(4, 4, 16) => done cancel_wait {0}
+//! run event(6, 4, 16) => done cancel_wait {2}
+//! run event(19, 4, 16) => done cancel_wait {15}
+//! run event(20, 4, 16) => done invalid {}
+//! run event(4294967295, 512, 8192) => done invalid {}
+//! run event(4294967295, 4294967295, 1) => done cancel_wait {0}
+//! run point(4, 3, 2, false, 2, 1) => done tube {0}
+//! run point(4, 3, 2, true, 2, 1) => done tube {1}
+//! run point(4, 3, 2, true, 4, 0) => done invalid {}
+//! run point(4, 3, 2, false, 2, 2) => done invalid {}
+//! run point(4, 0, 2, true, 2, 0) => done invalid {}
+//! run point(4, 1, 2, true, 2, 1) => done invalid {}
+//! run point(8193, 5, 2, true, 8192, 1) => done invalid {}
+//! run point(10, 9, 9, true, 2, 8) => done invalid {}

@@ -2558,6 +2558,9 @@ Section 16.456 checks the promise and the owned reply within
 a single task. The live server still needs waiter registration,
 withdrawal, delivery between tasks and cancellation on shutdown.
 
+The multi-tube study in §16.457 starts with the watch assignment
+and event stream. No waiter representation selected.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
