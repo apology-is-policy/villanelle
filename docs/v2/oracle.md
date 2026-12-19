@@ -17567,6 +17567,25 @@ semantics, 0 failures` in two builds. Nineteen changes failed
 cases, including clearing a cursor, withdrawing twice from the
 supplying tube and omitting a registration.
 
+### 16.459 Per-tube client positions across watches, 18 December 2026
+
+[A direct table on each tube](../../experiments/collections_review/watches/positions.rails)
+replaces the search in §16.458. Grow it on registration. When
+removing a client, clear its position and update the position
+of the last client if it moved. Validate the final positions
+while observing the order.
+
+```sh
+vn2 test experiments/collections_review/watches/positions.rails
+```
+
+This printed `76 runs, 76 of them compared with the erased
+semantics, 0 failures` in two builds. The first 68 use the
+same traces as §16.458. Eight further cases observe the gap
+between removal and registration, including an unused slot,
+a vacated slot and a false position pointing to another client.
+Thirteen changes failed cases.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

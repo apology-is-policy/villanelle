@@ -2565,6 +2565,10 @@ Section 16.458 supplies the search baseline for a fixed set
 of watches. Clients return immediately after each departure.
 A live server can also gain or lose clients between jobs.
 
+Section 16.459 checks the direct table across multiple tubes.
+Each tube retains space up to its own highest client number.
+A position on the watch is still to compare.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
