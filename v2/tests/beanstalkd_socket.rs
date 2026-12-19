@@ -321,3 +321,13 @@ fn the_log_writer_keeps_the_prefix_after_a_torn_append() {
         "full and short appends, capacity checks and 97 cuts before a failed write\n",
     );
 }
+
+#[test]
+fn the_log_catalog_rescans_the_locked_directory_and_discards_partial_reads() {
+    fixture(
+        "catalog",
+        &["directory"],
+        Some("applications/beanstalkd/log_catalog.rails"),
+        "13 catalog reads, up to 68 segments, no stream left open\n",
+    );
+}

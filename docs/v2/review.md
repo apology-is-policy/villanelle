@@ -2406,6 +2406,10 @@ Section 16.426 reads all the names on a scripted directory
 stream. The whole scan still needs comparison on a real directory
 and the server does not yet read these files at startup.
 
+Section 16.427 checks the catalog on real directory streams,
+including a change between scans. File contents are outside that
+check. Concurrent changes during a single scan are not measured.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

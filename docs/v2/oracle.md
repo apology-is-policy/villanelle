@@ -16943,6 +16943,25 @@ an error after several good reads. Both interpreters, both index
 widths and levels 0 and 2 agreed. Seventeen changes failed cases.
 The checked module includes 2,745 certificates.
 
+### 16.427 Repeat a scan on an open log directory, 18 December 2026
+
+[A native fixture](../../v2/tests/beanstalkd/host/catalog_test.c)
+calls the catalog through its generated interface. One directory
+changes between calls. It starts with just the lock, gains two
+hints and an unrelated file, then files 10, 0 and 2. Removing
+an unsupported or exhausted entry restores the three-file result.
+After adding 65 more files at multiples of 128, the catalog lists
+68 files and chooses 8,321 next. A failure at the 25th read
+reports a read error unless closing the directory also fails.
+Every opened stream closes once. A later scan still sees all 68.
+
+In `v2`, `cargo test --test beanstalkd_socket the_log_catalog_rescans
+the_compiled_scan_reads` checks the catalog and the single-entry
+reader. At both index widths the 13 calls agreed at levels 0
+and 2 and with address and undefined behavior sanitizers. Twelve
+more instrumented runs agreed. Sixteen changes to the host failed
+checks.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
