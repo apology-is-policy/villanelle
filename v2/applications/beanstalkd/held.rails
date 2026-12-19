@@ -226,3 +226,26 @@ pub control requeue(
 │ ├ missing      → ■ inconsistent
 │ └ inconsistent → ■ inconsistent
 ╵
+
+┄ A timer can wake several reservations, possibly from several
+┄ tubes. A disconnect releases every reservation in claim order.
+┄ Pick one at a time so the caller can borrow just that tube.
+pub control pending(s: &store.pool, q: &ledger, cause: schedule.event)
+    ■ next {key: jobs.ticket, tube: usize} │ waiting {until: i64} │ empty │ inconsistent
+│ Δ cause
+│ ├ tick {now} →
+│ │ ┆ Δ earliest(s, q)
+│ │ ┆ ├ found {key, time}
+│ │ ┆ ├ empty        → ■ empty
+│ │ ┆ └ inconsistent → ■ inconsistent
+│ │ ┆ ? now ≤ time → ■ waiting {time}
+│ │ ┆ Δ jobs.read(s.directory, key): found {j} │ missing → ■ inconsistent
+│ │ ┆ ■ next {key, j.tube}
+│ └ disconnected
+│ Δ oldest(s, q)
+│ ├ found {first, deadline}
+│ ├ empty        → ■ empty
+│ └ inconsistent → ■ inconsistent
+│ Δ jobs.read(s.directory, first): found {job} │ missing → ■ inconsistent
+│ ■ next {first, job.tube}
+╵

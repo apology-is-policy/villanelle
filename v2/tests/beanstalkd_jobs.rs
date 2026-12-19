@@ -527,3 +527,12 @@ fn the_deadline_is_inclusive_and_disconnect_does_not_count_a_timeout() {
         112,
     );
 }
+
+#[test]
+fn a_tick_drains_by_deadline_and_disconnect_drains_by_claim_order() {
+    check_client(
+        "held_close",
+        include_str!("beanstalkd/held_close.rails"),
+        134,
+    );
+}

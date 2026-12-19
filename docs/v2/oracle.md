@@ -17215,6 +17215,24 @@ count. Twelve changes failed cases. The jobs test
 `the_deadline_is_inclusive_and_disconnect_does_not_count_a_timeout`
 also compiles the cases.
 
+### 16.441 Return every due reservation, 18 December 2026
+
+For one connection `held.pending` selects the next job and
+the number of its tube. A tick selects the earliest reservation
+when its deadline has passed. Otherwise it reports that deadline.
+Disconnect takes the oldest claim. Either stops on an empty
+ledger or reports inconsistent state. A caller can now borrow
+one tube at a time, requeue the ticket and ask again.
+
+Run `vn2 test v2/tests/beanstalkd/held_close.rails`. The 134
+cases cover each permutation of four claims at four times, smaller
+sets and damaged links. Each first processes a tick, then returns
+the remainder on disconnect. The expected timeout count and ready
+counts are independent of the order checks. Thirteen changes
+failed cases. The jobs test
+`a_tick_drains_by_deadline_and_disconnect_drains_by_claim_order`
+compiles the same cases.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

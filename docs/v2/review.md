@@ -2484,6 +2484,12 @@ Section 16.440 returns a supplied ticket. A caller that wants to
 return every due reservation still has to select the next job,
 find its tube and repeat. No server task yet runs that loop.
 
+Section 16.441 exercises the selection and requeue loop on two
+tubes. Its first check refused a second use of the event after
+the selection call [O2]. The port now declares this variant of
+a timestamp or disconnect marker `copy`. The server still needs
+to run the loop when a connection closes or a timer fires.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

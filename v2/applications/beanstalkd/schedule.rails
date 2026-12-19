@@ -148,7 +148,7 @@ pub control kick_first_delayed(t: &~tube, places: &~[usize], d: &~jobs.directory
 │ └ inconsistent → ■ inconsistent
 ╵
 
-pub variant event: tick {now: i64} │ disconnected
+pub copy variant event: tick {now: i64} │ disconnected
 
 ┄ The original connection timer expires a reservation strictly after
 ┄ its deadline. On disconnect the owner gives up the job immediately.
