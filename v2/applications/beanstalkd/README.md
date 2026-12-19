@@ -1060,3 +1060,20 @@ Version 5 then 7, 558 and 184 bytes used. Ready 3 then 5, delayed 2, first burie
 After the first recovery the newer writer puts job 5 and buries
 job 3. Its 84-byte update has no payload. Only the older file
 has job 3's body. A second recovery must still find the job.
+
+## Which file holds a job
+
+From `v2`, with the same pinned upstream executable, run
+
+```sh
+rustc --edition 2024 -D warnings applications/beanstalkd/tests/log_files.rs -o /tmp/log-files
+/tmp/log-files "$upstream"
+```
+
+```text
+Job 1 stayed in file 1 across a short update in 2. File 3 received the full job. Oldest file 2, current file 4.
+```
+
+A short burial leaves the job's `file` alone. A full migration
+changes it. The comparison also checks the five log fields
+of `stats` before and after the migration and on restart.

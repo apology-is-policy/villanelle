@@ -2199,6 +2199,11 @@ writers against upstream recovery and both widths in Rails.
 The fixtures still supply bytes in order. The server itself
 does not yet open, lock, discover or write log files.
 
+Section 16.385 measures the upstream job file field. The number
+identifies the most recent full record. A short update can be
+in a later file. The file holding the full record is independent
+of both the current writer and the oldest file still present.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

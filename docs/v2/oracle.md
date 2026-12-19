@@ -16181,6 +16181,23 @@ the comparison fail. The second offset fell from 184 to 100 and
 the ready head stayed at 3 instead of moving to 5. The standalone
 version 5 measurement also held after sharing its setup.
 
+### 16.385 Follow a job across an upstream compaction, 18 December 2026
+
+[A file ownership test](../../v2/applications/beanstalkd/tests/log_files.rs)
+starts the pinned server four times on the same directory.
+[Command and output](../../v2/applications/beanstalkd/README.md#which-file-holds-a-job).
+The first file holds job 1. The second contains a short burial
+of job 1 and a full record for job 2. On the third start a put
+writes job 3 and triggers migration of job 1. The test checks
+the actual bytes of that full record, removal of file 1 and the
+unchanged second file. On the fourth start the migrated job is
+buried and retains its four bytes.
+
+Twenty trials agreed. Seventeen changes failed. They include
+assigning file 2 on burial and retaining file 1 after migration.
+The third process reported one migration and two records written.
+The fourth reported zero of each before writing anything.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
