@@ -16533,6 +16533,26 @@ Run `vn2 emit-llvm tests/beanstalkd/log_append.rails` in `v2`
 and inspect the second call of `vn2_ext_queue_writer_append`.
 Its last slice now refers to a string constant.
 
+### 16.406 Resume a short write and stop on a torn record, 18 December 2026
+
+[The native append](../../v2/applications/beanstalkd/host/append.c)
+checks the whole record against the logical space before writing.
+A record that does not fit leaves space available for a smaller
+one. One `writev` can take the header, borrowed payload and trailer.
+A short return advances through those parts. An interrupted write
+can retry. A zero return or a write error stops further appends on
+that writer. Close and fault release then try to trim the file back
+to the end of the last complete record.
+
+In `v2`, `cargo test --test beanstalkd_socket the_log_writer`
+checks both creation and appending. The new test compares every
+byte, checks the payload pointer and counts calls. After one
+complete record it interrupts a second 97-byte record after each
+length from 0 through 96, alternating release and normal close.
+Only the header and first record remain in each file. Six builds
+ran the cases. Twenty-one changes failed, including skipping the
+trailer in the room check and accepting a later write after an error.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

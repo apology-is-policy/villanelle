@@ -311,3 +311,13 @@ fn the_log_writer_reserves_blocks_and_never_replaces_a_file() {
         "exclusive creation, block rounding, trimming, release and failed writes\n",
     );
 }
+
+#[test]
+fn the_log_writer_keeps_the_prefix_after_a_torn_append() {
+    fixture(
+        "append",
+        &["directory", "writer"],
+        Some("tests/beanstalkd/log_append.rails"),
+        "full and short appends, capacity checks and 97 cuts before a failed write\n",
+    );
+}

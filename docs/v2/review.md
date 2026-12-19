@@ -2298,6 +2298,11 @@ Section 16.405 scripts the bytes passed to the writer. It includes
 updates without a trailer and a full record with an empty body.
 The append host has not been exercised on a file yet.
 
+Section 16.406 checks the bytes after close and fault release on
+a reported write error. Neither protects an append when the process
+dies before cleanup. Failure of truncation can also leave a partial
+record. The listener still does not write or recover a log.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

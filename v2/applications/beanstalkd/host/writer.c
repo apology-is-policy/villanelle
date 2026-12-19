@@ -1,17 +1,12 @@
 #include "module.h"
 #include "queue_directory.h"
+#include "queue_writer.h"
 #include "segment.h"
 
 #include <errno.h>
 #include <fcntl.h>
 #include <stdlib.h>
 #include <unistd.h>
-
-struct writer {
-    int fd;
-    uint32_t limit;
-    uint32_t used;
-};
 
 static int write_all(int fd, const unsigned char *data, size_t count) {
     while (count) {
@@ -60,14 +55,14 @@ int32_t vn2_ext_queue_writer_create(uint32_t number, uint32_t limit, const vn2_s
         free(file);
         return VN2_QUEUE_WRITER_CREATE_FAILED;
     }
-    *file = (struct writer){fd, limit, 4};
+    *file = (struct writer){.fd = fd, .limit = limit, .used = 4};
     *out = file;
     return VN2_QUEUE_WRITER_CREATE_CREATED;
 }
 
 int32_t vn2_ext_queue_writer_close(void *handle, uint8_t trim) {
     struct writer *file = handle;
-    int failed = trim && ftruncate(file->fd, file->used) < 0;
+    int failed = (trim || file->failed) && ftruncate(file->fd, file->used) < 0;
     if (close(file->fd) < 0)
         failed = 1;
     free(file);
