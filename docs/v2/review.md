@@ -2053,6 +2053,10 @@ job log. The check is against the pinned upstream declaration.
 The present server is still in memory. Encoding, recovery, log
 rotation and synchronization remain open.
 
+Section 16.358 checks both directions of the two unsigned log
+fields. It uses independent expected bytes in each direction.
+Signed times and framing remain open.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

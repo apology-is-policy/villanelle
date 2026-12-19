@@ -1,0 +1,21 @@
+import "../../applications/beanstalkd/log_bytes.rails" as fields
+
+pub control read_word(data: &[u8]) ■ read {value: u32} │ incomplete
+│ forward fields.word(data)
+╵
+
+pub control read_wide(data: &[u8]) ■ read {value: u64} │ incomplete
+│ forward fields.wide(data)
+╵
+
+pub control write_word(value: u32) ■ encoded {bytes: [u8]}
+│ ~data: [u8] := [99]
+│ Δ fields.append_word(~data, value): written
+│ ■ encoded {data}
+╵
+
+pub control write_wide(value: u64) ■ encoded {bytes: [u8]}
+│ ~data: [u8] := [11, 55]
+│ Δ fields.append_wide(~data, value): written
+│ ■ encoded {data}
+╵

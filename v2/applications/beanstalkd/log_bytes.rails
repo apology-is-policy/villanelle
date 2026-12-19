@@ -1,0 +1,28 @@
+┄ Version 7 writes native fields. This codec targets the little-endian
+┄ layout measured by tests/log_layout.c at either V2 index width.
+pub control word(data: &[u8]) ■ read {value: u32} │ incomplete
+│ ? len(data) < 4 → ■ incomplete
+│ lo := u32(data[0]) + u32(data[1]) * 256
+│ hi := u32(data[2]) + u32(data[3]) * 256
+│ ■ read {lo + hi * 65536}
+╵
+
+pub control wide(data: &[u8]) ■ read {value: u64} │ incomplete
+│ ? len(data) < 8 → ■ incomplete
+│ Δ word(data): read {lo} │ incomplete → ■ incomplete
+│ Δ word(data[4..8]): read {hi} │ incomplete → ■ incomplete
+│ ■ read {u64(lo) + u64(hi) * 4294967296}
+╵
+
+pub control append_word(out: &~[u8], n: u32) ■ written
+│ out.push(u8(n mod 256))
+│ out.push(u8(n ÷ 256 mod 256))
+│ out.push(u8(n ÷ 65536 mod 256))
+│ out.push(u8(n ÷ 16777216))
+│ ■ written
+╵
+
+pub control append_wide(out: &~[u8], n: u64) ■ written
+│ Δ append_word(~out, u32(n mod 4294967296)): written
+│ forward append_word(~out, u32(n ÷ 4294967296))
+╵

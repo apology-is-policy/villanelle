@@ -15706,6 +15706,23 @@ reader must skip padding. A writer can emit zeroes for it.
 This is one measured layout. No other native layout or old log
 version was exercised.
 
+### 16.358 Little-endian log words, 18 December 2026
+
+[The field reader and writer](../../v2/applications/beanstalkd/log_bytes.rails)
+work on the first four or eight bytes at either index width.
+An incomplete word needs more input. Appending a word keeps
+the bytes already written.
+
+In `beanstalkd_log`,
+`log_words_preserve_every_bit_and_reject_every_incomplete_prefix`
+compares the two directions separately against Rust byte arrays.
+It checks each bit in isolation, zero, all ones, mixed values,
+each shorter prefix and a buffer longer than the field. The
+218 comparisons gave no failures in either interpreter or in
+compiled code at 32 and 64 bits at O0 and O2. Fifteen changes
+failed cases, including swapping the halves and reading a
+second field one byte early.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
