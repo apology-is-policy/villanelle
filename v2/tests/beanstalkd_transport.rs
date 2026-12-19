@@ -368,3 +368,12 @@ fn a_later_file_can_move_or_remove_a_job_and_stops_replay_on_the_first_error() {
         55,
     );
 }
+
+#[test]
+fn closing_the_scan_precedes_every_segment_and_only_a_full_replay_installs_the_queues() {
+    check_transport(
+        "tests/beanstalkd/log_start.rails",
+        include_str!("beanstalkd/log_start.rails"),
+        35,
+    );
+}

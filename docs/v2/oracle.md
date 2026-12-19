@@ -16984,6 +16984,25 @@ reused slot and failures following a good prefix. Both interpreters,
 both index widths and levels 0 and 2 agreed. Twenty changes
 failed cases.
 
+### 16.429 Recover a pending queue from a locked directory, 18 December 2026
+
+[Startup](../../v2/applications/beanstalkd/log_start.rails)
+reads the directory and then each canonical file in numeric order.
+A name that only affects the next writer adds no read. On success
+the caller receives the pool, pending queue and next file number.
+Time can be sampled after I/O, just before placing the jobs.
+
+In `v2`, `cargo test --test beanstalkd_transport closing_the_scan_precedes`
+checks 35 full traces including installation of the queues.
+A version 5 delayed record has a deadline of 41 microseconds.
+With the jobs from two more version 7 files, the trial at
+40,999 ns has one delayed and one buried. At 41,000 and 41,001 ns
+it has one ready and one buried. Another case applies a burial in
+file 10 to a job from file 2. Errors include a missing file,
+an unsupported name and a failed close before any file read.
+Both interpreters, both index widths and levels 0 and 2 agreed.
+Nineteen changes failed cases.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

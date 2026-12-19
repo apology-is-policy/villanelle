@@ -2420,6 +2420,10 @@ module and its fixture unchanged on 18 December and named the
 log module `log_recovery`. The joint check includes
 `recovery_skips_an_entire_line_or_body_and_leaves_the_next_command`.
 
+Section 16.429 joins the scan, replay and queue installation
+with scripted replies from the host. It still assumes one tube.
+It neither creates a writer nor admits clients.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

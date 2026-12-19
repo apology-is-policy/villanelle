@@ -1,0 +1,45 @@
+import "log_catalog.rails" as catalog
+import "log_recovery.rails" as recovery
+import "replay.rails" as replay
+import "store.rails" as store
+
+┄ The caller holds the directory lock. Read each canonical name
+┄ once. Let the caller sample time after the last file has closed.
+pub control read(
+    name: &string, tube: usize, job_limit: u32, byte_limit: u32
+)
+    ■ loaded {state: store.pool, pending: replay.pending, next: u32}
+    ■ open_failed │ scan_failed │ unsupported_name │ close_failed │ exhausted
+    ■ missing {number: u32}
+    ■ file_too_large {number: u32}
+    ■ unsupported_request {number: u32}
+    ■ read_failed {number: u32}
+    ■ unsupported {number: u32, version: u32}
+    ■ incomplete {number: u32, offset: usize}
+    ■ invalid {number: u32, offset: usize}
+    ■ other_tube {number: u32, offset: usize}
+    ■ too_big {number: u32, offset: usize}
+    ■ inconsistent
+    uses file.read
+│ Δ catalog.read()
+│ ├ ordered {numbers, next}
+│ ├ open_failed  → ■ open_failed
+│ ├ read_failed  → ■ scan_failed
+│ ├ unsupported  → ■ unsupported_name
+│ ├ close_failed → ■ close_failed
+│ ├ exhausted    → ■ exhausted
+│ └ inconsistent → ■ inconsistent
+│ Δ recovery.load(numbers, name, tube, job_limit, byte_limit)
+│ ├ recovered {pool, pending} → ■ loaded {pool, pending, next}
+│ ├ out_of_order              → ■ inconsistent
+│ ├ missing {n}               → ■ missing {n}
+│ ├ file_too_large {n}        → ■ file_too_large {n}
+│ ├ unsupported_request {n}   → ■ unsupported_request {n}
+│ ├ read_failed {n}           → ■ read_failed {n}
+│ ├ unsupported {n, version}  → ■ unsupported {n, version}
+│ ├ incomplete {n, at}        → ■ incomplete {n, at}
+│ ├ invalid {n, at}           → ■ invalid {n, at}
+│ ├ other_tube {n, at}        → ■ other_tube {n, at}
+│ ├ too_big {n, at}           → ■ too_big {n, at}
+│ └ inconsistent              → ■ inconsistent
+╵
