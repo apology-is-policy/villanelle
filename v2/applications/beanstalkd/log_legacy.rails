@@ -1,7 +1,25 @@
+import "log_record.rails" as log
+
 ┄ Version 5 writes unsigned microseconds. The shared field reader
 ┄ interprets the bits as i64. A set sign bit already puts the
 ┄ unsigned value above the last convertible microsecond.
 pub control nanos(micros: i64) ■ converted {value: i64} │ invalid
 │ ? micros < 0 ∨ micros > 9223372036854775 → ■ invalid
 │ ■ converted {micros * 1000}
+╵
+
+pub control read(data: &[u8]) ■ found {item: log.record} │ end │ incomplete │ invalid
+│ Δ log.unpack(data)
+│ ├ end        → ■ end
+│ ├ incomplete → ■ incomplete
+│ ├ invalid    → ■ invalid
+│ └ found {r}
+│ Δ nanos(r.delay): converted {delay} │ invalid → ■ invalid
+│ Δ nanos(r.ttr): converted {ttr} │ invalid → ■ invalid
+│ Δ nanos(r.created): converted {created} │ invalid → ■ invalid
+│ Δ nanos(r.deadline): converted {deadline} │ invalid → ■ invalid
+│ ■ found {log.record {
+│     r.id, r.priority, delay, ttr, r.size, created, deadline, r.reserves,
+│     r.timeouts, r.releases,
+│     r.buries, r.kicks, r.state}}
 ╵

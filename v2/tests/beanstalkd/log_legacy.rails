@@ -5,3 +5,31 @@ pub control time(data: &[u8]) ■ converted {value: i64} │ invalid │ incompl
 │ Δ fields.signed(data): read {micros} │ incomplete → ■ incomplete
 │ Δ old.nanos(micros): converted {ns} → ■ converted {ns} │ invalid → ■ invalid
 ╵
+
+pub control decode(data: &[u8])
+    ■ found {
+          id: u64,
+          priority: u32,
+          delay: i64,
+          ttr: i64,
+          size: u32,
+          created: i64,
+          deadline: i64,
+          reserves: u32,
+          timeouts: u32,
+          releases: u32,
+          buries: u32,
+          kicks: u32,
+          state: u8
+      }
+    ■ end │ incomplete │ invalid
+│ Δ old.read(data)
+│ ├ end        → ■ end
+│ ├ incomplete → ■ incomplete
+│ ├ invalid    → ■ invalid
+│ └ found {r}
+│ ■ found {
+│     r.id, r.priority, r.delay, r.ttr, r.size, r.created, r.deadline, r.reserves,
+│     r.timeouts,
+│     r.releases, r.buries, r.kicks, r.state}
+╵

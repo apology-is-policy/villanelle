@@ -965,3 +965,93 @@ fn legacy_microseconds_fit_the_signed_clock_or_stop_before_multiplication() {
     }
     beanstalkd::check_cases("tests/beanstalkd/log_legacy.rails", &cases, 83);
 }
+
+#[test]
+fn legacy_fixed_fields_end_at_the_state_and_scale_all_four_times() {
+    let mut cases = String::new();
+    let sample = Record {
+        created: 1_800_000_000_000_001,
+        ..SAMPLE
+    };
+    let raw = sample.bytes();
+    for size in 0..77 {
+        writeln!(
+            cases,
+            "//! run decode({:?}) => done incomplete {{}}",
+            &raw[..size]
+        )
+        .unwrap();
+    }
+    let top = i64::MAX / 1000;
+    for state in 0..=4 {
+        let r = Record { state, ..sample };
+        let mut bytes = r.bytes()[..77].to_vec();
+        bytes[12..16].fill(0xff);
+        bytes[36..40].fill(0x71);
+        if state == 2 {
+            bytes.extend([1, 2, 3, 4]);
+        }
+        let scaled = Record {
+            delay: r.delay * 1000,
+            ttr: r.ttr * 1000,
+            created: r.created * 1000,
+            deadline: r.deadline * 1000,
+            ..r
+        };
+        writeln!(
+            cases,
+            "//! run decode({bytes:?}) => done found {{{}}}",
+            scaled.arguments()
+        )
+        .unwrap();
+    }
+    let max = Record {
+        delay: top,
+        ttr: top,
+        created: top,
+        deadline: top,
+        ..sample
+    };
+    let ns = top * 1000;
+    let scaled = Record {
+        delay: ns,
+        ttr: ns,
+        created: ns,
+        deadline: ns,
+        ..sample
+    };
+    writeln!(
+        cases,
+        "//! run decode({:?}) => done found {{{}}}",
+        &max.bytes()[..77],
+        scaled.arguments()
+    )
+    .unwrap();
+    for offset in [16, 24, 40, 48] {
+        for value in [top + 1, i64::MIN, -1] {
+            let mut bytes = raw;
+            bytes[offset..offset + 8].copy_from_slice(&value.to_le_bytes());
+            writeln!(
+                cases,
+                "//! run decode({:?}) => done invalid {{}}",
+                &bytes[..77]
+            )
+            .unwrap();
+        }
+    }
+    for bad in invalid_fields() {
+        let r = Record { created: 0, ..bad };
+        writeln!(
+            cases,
+            "//! run decode({:?}) => done invalid {{}}",
+            &r.bytes()[..77]
+        )
+        .unwrap();
+    }
+    for padding in [0, 255] {
+        let mut bytes = [padding; 77];
+        bytes[..8].fill(0);
+        writeln!(cases, "//! run decode({bytes:?}) => done end {{}}").unwrap();
+    }
+    beanstalkd::check_cases("tests/beanstalkd/log_legacy.rails", &cases, 103);
+}

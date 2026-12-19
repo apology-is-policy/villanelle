@@ -2164,6 +2164,10 @@ against a wider unsigned product. An unrepresentable result stops
 the reader before multiplication. The measured files say nothing
 about how upstream would treat overflow.
 
+Section 16.379 shares the fixed fields with version 7. The
+older layout ends after the state. The padding bytes in the
+middle of a record can still hold arbitrary values.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

@@ -58,6 +58,13 @@ pub control append(out: &~[u8], r: &record) ■ written │ invalid │ too_larg
 ┄ need not have zeroed the padding between fields.
 pub control read(data: &[u8]) ■ found {item: record} │ end │ incomplete │ invalid
 │ ? len(data) < 80 → ■ incomplete
+│ forward unpack(data)
+╵
+
+┄ Both versions store the fields through byte 76. The caller checks
+┄ any trailing padding and converts the time units for its version.
+pub control unpack(data: &[u8]) ■ found {item: record} │ end │ incomplete │ invalid
+│ ? len(data) < 77 → ■ incomplete
 │ Δ fields.wide(data): read {id} │ incomplete → ■ incomplete
 │ ? id = 0 → ■ end
 │ Δ fields.word(data[8..12]): read {priority} │ incomplete → ■ incomplete

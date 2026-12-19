@@ -16088,6 +16088,22 @@ shorter prefixes, every bit, the cutoff and its neighbours. Seven
 changes failed, including rounding away a subsecond and treating
 the high bit as a zero time.
 
+### 16.379 Read the 77-byte version 5 record, 18 December 2026
+
+[Both readers](../../v2/applications/beanstalkd/log_record.rails)
+decode the same 13 fields through the state at offset 76.
+Version 7 still requires all 80 bytes. Version 5 ends there and
+[converts](../../v2/applications/beanstalkd/log_legacy.rails)
+each of the four times. Both check for the end marker after a
+complete fixed part and before validating any other field.
+
+In `v2`, `cargo test --test beanstalkd_log -- legacy_fixed_fields
+the_reader_ignores_padding` compares 103 version 5 and 109
+version 7 scripts, including every incomplete length. Fifteen
+changes to the version 5 reader and seven to the common fields
+failed. One required 80 bytes for version 5, another accepted
+the copy state and a third left the creation time in microseconds.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
