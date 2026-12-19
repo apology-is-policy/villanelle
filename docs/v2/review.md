@@ -2062,6 +2062,10 @@ that cannot itself be negated. These tests are for the representation
 of a field. Which negative values a job permits is a separate
 question for recovery.
 
+Section 16.360 checks the fixed part of a log entry against
+offsets from 16.357. A size of two covers an empty payload.
+The field writer does not yet write the tube name or job body.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

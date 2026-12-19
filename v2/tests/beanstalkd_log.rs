@@ -104,3 +104,139 @@ fn signed_log_times_include_both_ends_and_every_negative_power_of_two() {
     }
     beanstalkd::check_cases("tests/beanstalkd/log_bytes.rails", &cases, 154);
 }
+
+#[derive(Clone, Copy)]
+struct Record {
+    id: u64,
+    priority: u32,
+    delay: i64,
+    ttr: i64,
+    size: u32,
+    created: i64,
+    deadline: i64,
+    counts: [u32; 5],
+    state: u8,
+}
+
+const SAMPLE: Record = Record {
+    id: 0xfedc_ba98_7654_3210,
+    priority: 0x1122_3344,
+    delay: 4_000_000_000,
+    ttr: 13_000_000_000,
+    size: 7,
+    created: -2,
+    deadline: 9_876_543_210,
+    counts: [1, 21, 301, 4001, 0x8877_6655],
+    state: 1,
+};
+
+impl Record {
+    fn arguments(self) -> String {
+        let [reserves, timeouts, releases, buries, kicks] = self.counts;
+        format!(
+            "{}, {}, {}, {}, {}, {}, {}, {reserves}, {timeouts}, {releases}, {buries}, {kicks}, {}",
+            self.id,
+            self.priority,
+            self.delay,
+            self.ttr,
+            self.size,
+            self.created,
+            self.deadline,
+            self.state
+        )
+    }
+
+    fn bytes(self) -> [u8; 80] {
+        let mut bytes = [0; 80];
+        bytes[..8].copy_from_slice(&self.id.to_le_bytes());
+        bytes[8..12].copy_from_slice(&self.priority.to_le_bytes());
+        bytes[16..24].copy_from_slice(&self.delay.to_le_bytes());
+        bytes[24..32].copy_from_slice(&self.ttr.to_le_bytes());
+        bytes[32..36].copy_from_slice(&self.size.to_le_bytes());
+        bytes[40..48].copy_from_slice(&self.created.to_le_bytes());
+        bytes[48..56].copy_from_slice(&self.deadline.to_le_bytes());
+        for (i, count) in self.counts.iter().enumerate() {
+            bytes[56 + 4 * i..60 + 4 * i].copy_from_slice(&count.to_le_bytes());
+        }
+        bytes[76] = self.state;
+        bytes
+    }
+}
+
+fn examples() -> impl Iterator<Item = Record> {
+    (0..5).map(|state| Record { state, ..SAMPLE }).chain([
+        Record {
+            id: 1,
+            priority: 0,
+            size: 2,
+            delay: i64::MIN,
+            ttr: i64::MAX,
+            created: i64::MAX,
+            deadline: i64::MIN,
+            counts: [0; 5],
+            ..SAMPLE
+        },
+        Record {
+            id: u64::MAX,
+            priority: u32::MAX,
+            size: i32::MAX as u32,
+            delay: i64::MAX,
+            ttr: i64::MIN,
+            created: i64::MIN,
+            deadline: i64::MAX,
+            counts: [u32::MAX; 5],
+            ..SAMPLE
+        },
+    ])
+}
+
+fn invalid_fields() -> [Record; 6] {
+    [
+        Record { size: 0, ..SAMPLE },
+        Record { size: 1, ..SAMPLE },
+        Record {
+            size: 1 << 31,
+            ..SAMPLE
+        },
+        Record {
+            size: u32::MAX,
+            ..SAMPLE
+        },
+        Record { state: 5, ..SAMPLE },
+        Record {
+            state: 255,
+            ..SAMPLE
+        },
+    ]
+}
+
+#[test]
+fn writing_a_log_record_checks_the_fields_before_appending_eighty_bytes() {
+    let mut cases = String::new();
+    for record in examples() {
+        let mut data = vec![48, 23, 7];
+        data.extend(record.bytes());
+        writeln!(
+            cases,
+            "//! run encode({}) => done written {{{data:?}}}",
+            record.arguments()
+        )
+        .unwrap();
+    }
+    for record in invalid_fields()
+        .into_iter()
+        .chain([Record { id: 0, ..SAMPLE }])
+    {
+        writeln!(
+            cases,
+            "//! run encode({}) => done invalid {{[48, 23, 7]}}",
+            record.arguments()
+        )
+        .unwrap();
+    }
+    for left in [0, 79, 80, 81, u32::MAX] {
+        let end = if left < 80 { "too_large" } else { "fits" };
+        writeln!(cases, "//! run space({left}) => done {end} {{}}").unwrap();
+    }
+    beanstalkd::check_cases("tests/beanstalkd/log_record.rails", &cases, 19);
+}

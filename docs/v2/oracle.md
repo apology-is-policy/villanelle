@@ -15740,6 +15740,23 @@ agreed in both interpreters and natively at both widths at O0
 and O2. Eight changes failed cases, including returning zero for
 incomplete input and losing one unit at either conversion.
 
+### 16.360 Write the fixed part of a log entry, 18 December 2026
+
+[A log record](../../v2/applications/beanstalkd/log_record.rails)
+stores thirteen fields. Writing it appends exactly 80 bytes with
+zeroes in the three padding regions. Before appending it checks
+that the ID is nonzero, the state is in 0 through 4 and the size
+including CR LF is between 2 and the maximum signed 32-bit value.
+A separate check tests room in the index width.
+
+In `beanstalkd_log`,
+`writing_a_log_record_checks_the_fields_before_appending_eighty_bytes`
+checks bytes by offset for seven records and checks that seven
+refusals preserve a three-byte prefix. Five cases exercise room
+at the end of the index range. All 19 agreed in both interpreters
+and natively at both widths at O0 and O2. Twenty-two changes failed
+cases, including changes to each field and padding region.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

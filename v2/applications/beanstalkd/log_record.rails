@@ -1,0 +1,52 @@
+import "log_bytes.rails" as fields
+
+┄ These are the persisted fields of Jobrec version 7. Durations and
+┄ timestamps use nanoseconds. Size includes the two trailer bytes.
+pub copy struct record {
+    id: u64,
+    priority: u32,
+    delay: i64,
+    ttr: i64,
+    size: u32,
+    created: i64,
+    deadline: i64,
+    reserves: u32,
+    timeouts: u32,
+    releases: u32,
+    buries: u32,
+    kicks: u32,
+    state: u8
+}
+
+┄ ID zero ends the file. The signed body size must leave room for
+┄ CR LF. The transient Copy state has no on-disk representation.
+pub control validate(r: &record) ■ valid │ invalid
+│ ? r.id = 0 ∨ r.size < 2 ∨ r.size > 2147483647 ∨ r.state > 4 → ■ invalid
+│ ■ valid
+╵
+
+pub control room(used: usize) ■ fits │ too_large
+│ ? used > usize.max - 80 → ■ too_large
+│ ■ fits
+╵
+
+pub control append(out: &~[u8], r: &record) ■ written │ invalid │ too_large
+│ Δ validate(r): valid │ invalid → ■ invalid
+│ Δ room(len(out)): fits │ too_large → ■ too_large
+│ Δ fields.append_wide(~out, r.id): written
+│ Δ fields.append_word(~out, r.priority): written
+│ Δ fields.append_word(~out, 0): written
+│ Δ fields.append_signed(~out, r.delay): written
+│ Δ fields.append_signed(~out, r.ttr): written
+│ Δ fields.append_word(~out, r.size): written
+│ Δ fields.append_word(~out, 0): written
+│ Δ fields.append_signed(~out, r.created): written
+│ Δ fields.append_signed(~out, r.deadline): written
+│ Δ fields.append_word(~out, r.reserves): written
+│ Δ fields.append_word(~out, r.timeouts): written
+│ Δ fields.append_word(~out, r.releases): written
+│ Δ fields.append_word(~out, r.buries): written
+│ Δ fields.append_word(~out, r.kicks): written
+│ Δ fields.append_word(~out, u32(r.state)): written
+│ ■ written
+╵
