@@ -1,0 +1,25 @@
+import "../../applications/beanstalkd/log_file.rails" as file
+
+pub control fetch(number: u32, limit: u32)
+    ■ found {bytes: [u8]} │ missing │ too_large │ unsupported │ failed
+    uses file.read
+│ forward file.read(number, limit)
+╵
+
+//! run fetch(0, 0) with [queue_segment -> read {[]}] => done found {[]} trace [queue_segment(0, 0) -> read {[]}]
+//! run fetch(0, 1) with [queue_segment -> read {[7]}] => done found {[7]} trace [queue_segment(0, 1) -> read {[7]}]
+//! run fetch(1, 4) with [queue_segment -> read {[5, 0, 0, 0]}] => done found {[5, 0, 0, 0]} trace [queue_segment(1, 4) -> read {[5, 0, 0, 0]}]
+//! run fetch(9, 4096) with [queue_segment -> read {[7, 0, 0, 0, 0, 255, 1]}] => done found {[7, 0, 0, 0, 0, 255, 1]} trace [queue_segment(9, 4096) -> read {[7, 0, 0, 0, 0, 255, 1]}]
+//! run fetch(2147483647, 2147483647) with [queue_segment -> read {[255, 255, 0, 0]}] => done found {[255, 255, 0, 0]} trace [queue_segment(2147483647, 2147483647) -> read {[255, 255, 0, 0]}]
+//! run fetch(3, 0) with [queue_segment -> read {[7]}] => done failed {} trace [queue_segment(3, 0) -> read {[7]}]
+//! run fetch(128, 3) with [queue_segment -> read {[7, 0, 0, 0]}] => done failed {} trace [queue_segment(128, 3) -> read {[7, 0, 0, 0]}]
+//! run fetch(3, 1) with [queue_segment -> missing] => done missing {} trace [queue_segment(3, 1) -> missing]
+//! run fetch(0, 0) with [queue_segment -> missing] => done missing {} trace [queue_segment(0, 0) -> missing]
+//! run fetch(1, 9) with [queue_segment -> too_large] => done too_large {} trace [queue_segment(1, 9) -> too_large]
+//! run fetch(5, 0) with [queue_segment -> too_large] => done too_large {} trace [queue_segment(5, 0) -> too_large]
+//! run fetch(10, 64) with [queue_segment -> failed] => done failed {} trace [queue_segment(10, 64) -> failed]
+//! run fetch(1, 1) with [queue_segment -> failed] => done failed {} trace [queue_segment(1, 1) -> failed]
+//! run fetch(2147483648, 1) => done unsupported {} trace []
+//! run fetch(1, 2147483648) => done unsupported {} trace []
+//! run fetch(4294967295, 0) => done unsupported {} trace []
+//! run fetch(0, 4294967295) => done unsupported {} trace []

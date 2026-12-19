@@ -2265,6 +2265,10 @@ with the headers in memory, the vector path took 3.56 times the
 time of Rust with stable sort. The port still awaits a choice of
 order. Neither run measures complete recovery.
 
+Section 16.398 checks a single segment against a limit supplied by
+the reader. Files left by an older writer can be larger than the
+new writer's configured size. The host here is scripted.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

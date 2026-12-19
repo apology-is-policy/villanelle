@@ -305,3 +305,12 @@ fn the_directory_reader_returns_one_useful_name_and_closes_on_every_path() {
         25,
     );
 }
+
+#[test]
+fn reading_one_segment_checks_the_filename_and_its_own_byte_limit() {
+    check_transport(
+        "tests/beanstalkd/log_file.rails",
+        include_str!("beanstalkd/log_file.rails"),
+        17,
+    );
+}

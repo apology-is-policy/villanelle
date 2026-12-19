@@ -1,0 +1,22 @@
+extern control queue_segment(number: u32, limit: u32)
+    ■ read {data: [u8]} │ missing │ too_large │ failed
+    uses file.read
+
+┄ The read limit belongs to this request. A new writer may be using a
+┄ different file size from the one used when this segment was created.
+pub control read(number: u32, limit: u32)
+    ■ found {bytes: [u8]} ⇐ len(bytes) ≤ usize(limit)
+    ■ missing
+    ■ too_large
+    ■ unsupported
+    ■ failed
+    uses file.read
+│ ? number > 2147483647 ∨ limit > 2147483647 → ■ unsupported
+│ Δ queue_segment(number, limit)
+│ ├ read {data}
+│ ├ missing   → ■ missing
+│ ├ too_large → ■ too_large
+│ └ failed    → ■ failed
+│ ? len(data) > usize(limit) → ■ failed
+│ ■ found {data}
+╵

@@ -16400,6 +16400,20 @@ The checker validated 2,655 certificates. Both interpreters agreed on
 directory failed on each of seven native paths. The two sets of
 84 measurements and the commands are in the study.
 
+### 16.398 Read one segment under a separate limit, 18 December 2026
+
+[The reader](../../v2/applications/beanstalkd/log_file.rails)
+takes a file number and a byte limit. Either above 2,147,483,647
+gives `unsupported` before a host call. An empty file fits a zero
+limit. A missing file, an overlong file and an I/O failure are
+distinct outcomes. If the host promises a successful read and
+returns too many bytes the reader reports a failure.
+
+In `v2`, `cargo test --test beanstalkd_transport reading_one_segment`
+checks the host trace and the result of 17 scripts. Eleven changes
+failed, including a host call on an unsupported number and accepting
+a successful overlong read.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
