@@ -1335,3 +1335,25 @@ After the last byte, priority 91.
 At a nonempty unfinished record the decoder reports the offset
 and the preceding job remains in the pool. Replacing the first byte
 does not flush the file to stable storage.
+
+## Observe the original writer's accounts
+
+With `upstream_repo` pointing to the Git checkout containing
+`25085c5f`, run from the repository root.
+
+```sh
+v2/applications/beanstalkd/tests/log_account.sh "$upstream_repo"
+```
+
+```text
+12 workloads, 2302 snapshots. All offsets, reservations and live byte totals agreed.
+```
+
+This driver stops at reservation and write. It issues no maintenance
+calls. Each line from the C driver has a phase (`I` at startup,
+`R` before writing or `W` after), the current file number, total
+reserved and live bytes, then one triple for each file still open
+for writing. Each triple is the write offset, reserved bytes and
+free bytes. The Rust test checks these counts against the operations
+requested. It also checks the number of open files at the peak
+and the number of reservations advancing more than one file.

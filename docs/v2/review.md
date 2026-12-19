@@ -2364,6 +2364,10 @@ The pinned server skips an entire future file on a run of five
 ordinary puts. Use the loop in `balance` as the reference for
 the port, despite its one-iteration comment.
 
+Section 16.419 records the original writer's open files at each
+reservation and write. The closed files and the effect of compaction
+are outside this trace. The port has yet to reproduce it.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

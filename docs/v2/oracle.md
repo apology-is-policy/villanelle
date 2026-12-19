@@ -16777,6 +16777,30 @@ checks the file of each job and then restarts the server and
 reads the five bodies. Ten runs agreed, including the previous
 six constant-size cases. Sixteen changes failed cases.
 
+### 16.419 Observe the writer between reservation and append, 18 December 2026
+
+[The account driver](../../v2/applications/beanstalkd/tests/log_account.c)
+links to the pinned server's original objects. It reads the file
+offset and the held and free counts for each open writer before
+the first request and before and after each append. It calls
+`walresvput`, `walresvupdate` and `walwrite`. A deletion uses the
+space already reserved. Maintenance, compaction, sync and the
+network are outside this comparison.
+
+[The checker](../../v2/applications/beanstalkd/tests/log_account.rs)
+sums the record sizes of live jobs, keeps the deletion reservation
+for each and checks every change to an open file during the write.
+The 12 workloads cover the seven cases of section 16.418, 96 puts
+and deletes at limit 601, and 63 unequal puts with 21 updates and
+63 deletions at each of four limits.
+
+There are 2,302 observations per run. At the fifth put in section
+16.418 the current file held 84 bytes and the next held 252.
+The request needed 512. The writer went from file 3 to file 5.
+For the 96 equal puts, 17 files were open at the peak. Ten runs
+on the existing build and one from a new archive agreed. Twenty-two
+changes to the input, calls or recorded values failed checks.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
