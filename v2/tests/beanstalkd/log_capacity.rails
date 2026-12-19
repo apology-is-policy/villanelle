@@ -1,0 +1,137 @@
+import "../../applications/beanstalkd/log_space.rails" as space
+
+pub control start(limit: u32) ■ opened {size: u32, used: u32, reserved: u32} │ unsupported
+│ Δ space.start(limit): opened {file} │ unsupported → ■ unsupported
+│ ■ opened {file.limit, file.used, file.reserved}
+╵
+
+control act(file: &~space.segment, mode: u8, n: u32) ■ changed │ no_space │ inconsistent
+│ ? mode = 1 →
+│ ┆ Δ space.reserve(~file, n)
+│ ┆ ├ reserved     → ■ changed
+│ ┆ ├ no_space     → ■ no_space
+│ ┆ └ inconsistent → ■ inconsistent
+│ ? mode = 2 →
+│ ┆ Δ space.spend(~file, n): spent → ■ changed │ inconsistent → ■ inconsistent
+│ Δ space.release(~file, n): released → ■ changed │ inconsistent → ■ inconsistent
+╵
+
+pub control change(limit: u32, used: u32, held: u32, mode: u8, n: u32)
+    ■ changed {written: u32, reserved: u32, free: u32}
+    ■ no_space {written: u32, reserved: u32}
+    ■ inconsistent {written: u32, reserved: u32}
+│ ~file := space.segment {limit, used, held}
+│ Δ act(~file, mode, n)
+│ ├ changed
+│ ├ no_space     → ■ no_space {file.used, file.reserved}
+│ └ inconsistent → ■ inconsistent {file.used, file.reserved}
+│ Δ space.free(file): room {bytes} │ inconsistent → ■ inconsistent {file.used, file.reserved}
+│ ■ changed {file.used, file.reserved, bytes}
+╵
+
+//! run start(0) => done unsupported {}
+//! run start(3) => done unsupported {}
+//! run start(4) => done opened {4, 4, 0}
+//! run start(5) => done opened {5, 4, 0}
+//! run start(4095) => done opened {4095, 4, 0}
+//! run start(4096) => done opened {4096, 4, 0}
+//! run start(4097) => done opened {4097, 4, 0}
+//! run start(2147479552) => done opened {2147479552, 4, 0}
+//! run start(2147479553) => done unsupported {}
+//! run start(4294967295) => done unsupported {}
+//! run change(4, 4, 0, 1, 0) => done changed {4, 0, 0}
+//! run change(4, 4, 0, 1, 1) => done no_space {4, 0}
+//! run change(4, 4, 0, 2, 0) => done changed {4, 0, 0}
+//! run change(4, 4, 0, 2, 1) => done inconsistent {4, 0}
+//! run change(4, 4, 0, 3, 0) => done changed {4, 0, 0}
+//! run change(4, 4, 0, 3, 1) => done inconsistent {4, 0}
+//! run change(231, 4, 0, 1, 227) => done changed {4, 227, 0}
+//! run change(231, 4, 0, 1, 228) => done no_space {4, 0}
+//! run change(231, 4, 0, 2, 227) => done inconsistent {4, 0}
+//! run change(231, 4, 0, 2, 228) => done inconsistent {4, 0}
+//! run change(231, 4, 0, 3, 227) => done inconsistent {4, 0}
+//! run change(231, 4, 0, 3, 228) => done inconsistent {4, 0}
+//! run change(231, 4, 227, 1, 0) => done changed {4, 227, 0}
+//! run change(231, 4, 227, 1, 143) => done no_space {4, 227}
+//! run change(231, 4, 227, 1, 227) => done no_space {4, 227}
+//! run change(231, 4, 227, 1, 228) => done no_space {4, 227}
+//! run change(231, 4, 227, 2, 0) => done changed {4, 227, 0}
+//! run change(231, 4, 227, 2, 143) => done changed {147, 84, 0}
+//! run change(231, 4, 227, 2, 227) => done changed {231, 0, 0}
+//! run change(231, 4, 227, 2, 228) => done inconsistent {4, 227}
+//! run change(231, 4, 227, 3, 0) => done changed {4, 227, 0}
+//! run change(231, 4, 227, 3, 143) => done changed {4, 84, 143}
+//! run change(231, 4, 227, 3, 227) => done changed {4, 0, 227}
+//! run change(231, 4, 227, 3, 228) => done inconsistent {4, 227}
+//! run change(231, 147, 84, 1, 84) => done no_space {147, 84}
+//! run change(231, 147, 84, 1, 85) => done no_space {147, 84}
+//! run change(231, 147, 84, 2, 84) => done changed {231, 0, 0}
+//! run change(231, 147, 84, 2, 85) => done inconsistent {147, 84}
+//! run change(231, 147, 84, 3, 84) => done changed {147, 0, 84}
+//! run change(231, 147, 84, 3, 85) => done inconsistent {147, 84}
+//! run change(4095, 3865, 168, 1, 62) => done changed {3865, 230, 0}
+//! run change(4095, 3865, 168, 1, 63) => done no_space {3865, 168}
+//! run change(4095, 3865, 168, 1, 84) => done no_space {3865, 168}
+//! run change(4095, 3865, 168, 2, 62) => done changed {3927, 106, 62}
+//! run change(4095, 3865, 168, 2, 63) => done changed {3928, 105, 62}
+//! run change(4095, 3865, 168, 2, 84) => done changed {3949, 84, 62}
+//! run change(4095, 3865, 168, 3, 62) => done changed {3865, 106, 124}
+//! run change(4095, 3865, 168, 3, 63) => done changed {3865, 105, 125}
+//! run change(4095, 3865, 168, 3, 84) => done changed {3865, 84, 146}
+//! run change(4096, 4096, 0, 1, 0) => done changed {4096, 0, 0}
+//! run change(4096, 4096, 0, 1, 1) => done no_space {4096, 0}
+//! run change(4096, 4096, 0, 1, 4294967295) => done no_space {4096, 0}
+//! run change(4096, 4096, 0, 2, 0) => done changed {4096, 0, 0}
+//! run change(4096, 4096, 0, 2, 1) => done inconsistent {4096, 0}
+//! run change(4096, 4096, 0, 2, 4294967295) => done inconsistent {4096, 0}
+//! run change(4096, 4096, 0, 3, 0) => done changed {4096, 0, 0}
+//! run change(4096, 4096, 0, 3, 1) => done inconsistent {4096, 0}
+//! run change(4096, 4096, 0, 3, 4294967295) => done inconsistent {4096, 0}
+//! run change(4097, 4051, 17, 1, 17) => done changed {4051, 34, 12}
+//! run change(4097, 4051, 17, 1, 29) => done changed {4051, 46, 0}
+//! run change(4097, 4051, 17, 2, 17) => done changed {4068, 0, 29}
+//! run change(4097, 4051, 17, 2, 29) => done inconsistent {4051, 17}
+//! run change(4097, 4051, 17, 3, 17) => done changed {4051, 0, 46}
+//! run change(4097, 4051, 17, 3, 29) => done inconsistent {4051, 17}
+//! run change(2147479552, 4, 2147479548, 1, 2147479548) => done no_space {4, 2147479548}
+//! run change(2147479552, 4, 2147479548, 1, 2147479549) => done no_space {4, 2147479548}
+//! run change(2147479552, 4, 2147479548, 1, 4294967295) => done no_space {4, 2147479548}
+//! run change(2147479552, 4, 2147479548, 2, 2147479548) => done changed {2147479552, 0, 0}
+//! run change(2147479552, 4, 2147479548, 2, 2147479549) => done inconsistent {4, 2147479548}
+//! run change(2147479552, 4, 2147479548, 2, 4294967295) => done inconsistent {4, 2147479548}
+//! run change(2147479552, 4, 2147479548, 3, 2147479548) => done changed {4, 0, 2147479548}
+//! run change(2147479552, 4, 2147479548, 3, 2147479549) => done inconsistent {4, 2147479548}
+//! run change(2147479552, 4, 2147479548, 3, 4294967295) => done inconsistent {4, 2147479548}
+//! run change(2147479552, 2147479551, 0, 1, 1) => done changed {2147479551, 1, 0}
+//! run change(2147479552, 2147479551, 0, 1, 2) => done no_space {2147479551, 0}
+//! run change(2147479552, 2147479551, 0, 1, 4294967295) => done no_space {2147479551, 0}
+//! run change(2147479552, 2147479551, 0, 2, 1) => done inconsistent {2147479551, 0}
+//! run change(2147479552, 2147479551, 0, 2, 2) => done inconsistent {2147479551, 0}
+//! run change(2147479552, 2147479551, 0, 2, 4294967295) => done inconsistent {2147479551, 0}
+//! run change(2147479552, 2147479551, 0, 3, 1) => done inconsistent {2147479551, 0}
+//! run change(2147479552, 2147479551, 0, 3, 2) => done inconsistent {2147479551, 0}
+//! run change(2147479552, 2147479551, 0, 3, 4294967295) => done inconsistent {2147479551, 0}
+//! run change(3, 3, 0, 1, 0) => done inconsistent {3, 0}
+//! run change(3, 3, 0, 2, 0) => done inconsistent {3, 0}
+//! run change(3, 3, 0, 3, 0) => done inconsistent {3, 0}
+//! run change(2147479553, 4, 0, 1, 0) => done inconsistent {4, 0}
+//! run change(2147479553, 4, 0, 2, 0) => done inconsistent {4, 0}
+//! run change(2147479553, 4, 0, 3, 0) => done inconsistent {4, 0}
+//! run change(4294967295, 4, 0, 1, 1) => done inconsistent {4, 0}
+//! run change(4294967295, 4, 0, 2, 1) => done inconsistent {4, 0}
+//! run change(4294967295, 4, 0, 3, 1) => done inconsistent {4, 0}
+//! run change(4096, 3, 0, 1, 0) => done inconsistent {3, 0}
+//! run change(4096, 3, 0, 2, 0) => done inconsistent {3, 0}
+//! run change(4096, 3, 0, 3, 0) => done inconsistent {3, 0}
+//! run change(4096, 4097, 0, 1, 1) => done inconsistent {4097, 0}
+//! run change(4096, 4097, 0, 2, 1) => done inconsistent {4097, 0}
+//! run change(4096, 4097, 0, 3, 1) => done inconsistent {4097, 0}
+//! run change(4096, 4001, 96, 1, 1) => done inconsistent {4001, 96}
+//! run change(4096, 4001, 96, 2, 1) => done inconsistent {4001, 96}
+//! run change(4096, 4001, 96, 3, 1) => done inconsistent {4001, 96}
+//! run change(4096, 4, 4294967295, 1, 0) => done inconsistent {4, 4294967295}
+//! run change(4096, 4, 4294967295, 1, 4294967295) => done inconsistent {4, 4294967295}
+//! run change(4096, 4, 4294967295, 2, 0) => done inconsistent {4, 4294967295}
+//! run change(4096, 4, 4294967295, 2, 4294967295) => done inconsistent {4, 4294967295}
+//! run change(4096, 4, 4294967295, 3, 0) => done inconsistent {4, 4294967295}
+//! run change(4096, 4, 4294967295, 3, 4294967295) => done inconsistent {4, 4294967295}

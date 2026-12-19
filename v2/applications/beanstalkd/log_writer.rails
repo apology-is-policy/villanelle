@@ -1,3 +1,4 @@
+import "log_space.rails" as space
 import "log_frame.rails" as frame
 
 extern resource queue_writer on fault release
@@ -13,7 +14,7 @@ pub control create(number: u32, limit: u32)
     ■ created {file: queue_writer} │ exists │ unsupported │ failed
     uses file.write
 │ ? number = 0 ∨ number > 2147483647 → ■ unsupported
-│ ? limit < 4 ∨ limit > 2147479552 → ■ unsupported
+│ Δ space.start(limit): opened │ unsupported → ■ unsupported
 │ Δ frame.start(): header {bytes}
 │ forward queue_writer_create(number, limit, bytes)
 ╵

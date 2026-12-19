@@ -2345,6 +2345,11 @@ deletion and recovery. A charge alone says nothing about space in
 a particular file. The file version and any physical block rounding
 are separate from these amounts.
 
+Section 16.415 checks the accounting of one log file and shares
+its limits with the file writer. The caller must still connect
+spending to a successful write and handle reservations across
+file boundaries.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

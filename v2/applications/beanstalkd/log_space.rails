@@ -30,3 +30,49 @@ pub control size(change: operation) ■ sized {bytes: charge} │ invalid_name �
 │ ├ delete                  → ■ sized {charge {0, 84}}
 │ └ restore                 → ■ sized {charge {84, 0}}
 ╵
+
+┄ Used includes the four-byte version. Only unreserved bytes
+┄ below the logical limit can satisfy a new request.
+pub copy struct segment {limit: u32, used: u32, reserved: u32}
+
+pub control start(limit: u32) ■ opened {file: segment} │ unsupported
+│ ? limit < 4 ∨ limit > 2147479552 → ■ unsupported
+│ ■ opened {segment {limit, 4, 0}}
+╵
+
+pub control free(file: &segment)
+    ■ room {bytes: u32}
+    ⇐
+    file.used ≤ file.limit ∧ file.reserved ≤ file.limit - file.used ∧ bytes = file.limit - file.used
+        - file.reserved
+    ■ inconsistent
+│ Δ start(file.limit): opened │ unsupported → ■ inconsistent
+│ ? file.used < 4 ∨ file.used > file.limit → ■ inconsistent
+│ left := file.limit - file.used
+│ ? file.reserved > left → ■ inconsistent
+│ ■ room {left - file.reserved}
+╵
+
+pub control reserve(file: &~segment, n: u32) ■ reserved │ no_space │ inconsistent
+│ Δ free(file): room {bytes} │ inconsistent → ■ inconsistent
+│ ? n > bytes → ■ no_space
+│ file.reserved ← file.reserved + n
+│ ■ reserved
+╵
+
+┄ Spend reserved bytes only after a successful append.
+pub control spend(file: &~segment, n: u32) ■ spent │ inconsistent
+│ Δ free(file): room │ inconsistent → ■ inconsistent
+│ ? n > file.reserved → ■ inconsistent
+│ file.used ← file.used + n
+│ file.reserved ← file.reserved - n
+│ ■ spent
+╵
+
+┄ Return an unused reservation without advancing the write position.
+pub control release(file: &~segment, n: u32) ■ released │ inconsistent
+│ Δ free(file): room │ inconsistent → ■ inconsistent
+│ ? n > file.reserved → ■ inconsistent
+│ file.reserved ← file.reserved - n
+│ ■ released
+╵

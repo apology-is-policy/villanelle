@@ -16705,6 +16705,25 @@ whose size including the trailer fits a signed 32-bit field. Both
 interpreters, widths and native levels 0 and 2 agreed. Seventeen
 changes failed a case. No large payload is allocated by these tests.
 
+### 16.415 Account for one log file, 18 December 2026
+
+[A log segment](../../v2/applications/beanstalkd/log_space.rails)
+starts with the version word occupying four bytes. Its logical
+limit also guards writer creation. Space between the logical end
+and a whole physical block is never available to a reservation.
+Reserving moves free bytes into the held count. Spending moves
+held bytes into the used count after a write. Releasing returns
+unused bytes to free space without advancing the write position.
+
+In `v2`, `cargo test --test beanstalkd_log one_log_file_separates
+log_space_separates` checks 106 new cases and the previous 31.
+Cases include an exact fit, a shortage of one byte, the largest
+supported file, a reservation past the end and a position before
+the version word. A refusal reports the old counts. Twenty changes
+failed cases. `cargo test --test beanstalkd_transport a_writer_checks
+a_short_update_writes a_header_outlives` checks 80 earlier scripts.
+Both interpreters, both index widths and levels 0 and 2 agreed.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
