@@ -1,0 +1,44 @@
+import "log_scan.rails" as scan
+import "log_order.rails" as order
+
+copy variant result: found {hint: u32} │ unsupported │ failed
+
+control collect(reader: &queue_scan, files: &~[u32])
+    ■ found {hint: u32} │ unsupported │ failed
+    uses file.read
+│ ↻ entries(high: u32 := 0)
+│ ║ Δ scan.next(reader)
+│ ║ ├ segment {n} →
+│ ║ │ ┆ files.push(n)
+│ ║ │ ┆ ↑ entries(high)
+│ ║ ├ hint {n} →
+│ ║ │ ┆ ? n > high → ↑ entries(n)
+│ ║ │ ┆ ↑ entries(high)
+│ ║ ├ end         → ■ found {high}
+│ ║ ├ unsupported → ■ unsupported
+│ ║ └ failed      → ■ failed
+╵
+
+┄ Close the stream before sorting. On any failure discard the
+┄ partial list. A failed close takes precedence over a read error.
+pub control read()
+    ■ ordered {numbers: [u32], next: u32} ⇐ 0 < next ∧ next ≤ 2147483647
+    ■ exhausted
+    ■ inconsistent
+    ■ unsupported
+    ■ open_failed
+    ■ read_failed
+    ■ close_failed
+    uses file.read
+│ Δ scan.open(): opened {reader} │ failed → ■ open_failed
+│ ~files: [u32] := []
+│ state: result := Δ collect(reader, ~files)
+│ ├ found {hint} → result.found {hint}
+│ ├ unsupported  → result.unsupported
+│ └ failed       → result.failed
+│ Δ scan.close(▾reader): closed │ failed → ■ close_failed
+│ Δ ▾state
+│ ├ found {high} → forward order.order(files, high)
+│ ├ unsupported  → ■ unsupported
+│ └ failed       → ■ read_failed
+╵

@@ -16925,6 +16925,24 @@ The retained path took six heap calls per file. Each payload
 stayed in the caller's storage. The optimized code still checks
 for vector growth four times per encoded word.
 
+### 16.426 Read a complete log directory before sorting, 18 December 2026
+
+[The catalog](../../v2/applications/beanstalkd/log_catalog.rails)
+collects only canonical file numbers. It retains the largest hint
+independently. When the read finishes, close the directory stream
+before starting the sort. If a read fails or a name is unsupported,
+discard the partial list. A close error takes precedence on every
+path that opened a stream.
+
+In `v2`, `cargo test --test beanstalkd_transport a_catalog_uses_all
+the_directory_reader_returns` checks 59 new scripts and the earlier
+one-entry reads. Each script fixes every open, read and close. They
+include the empty directory, alternative spellings above and below
+a canonical number, 17 shuffled files, a duplicate, exhaustion and
+an error after several good reads. Both interpreters, both index
+widths and levels 0 and 2 agreed. Seventeen changes failed cases.
+The checked module includes 2,745 certificates.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

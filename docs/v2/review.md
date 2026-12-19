@@ -2402,6 +2402,10 @@ gap to Rust remains in each guarded case. There is no measurement
 of sustained throughput with a client, rotation, compaction or
 sync.
 
+Section 16.426 reads all the names on a scripted directory
+stream. The whole scan still needs comparison on a real directory
+and the server does not yet read these files at startup.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

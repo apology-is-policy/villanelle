@@ -350,3 +350,12 @@ fn a_header_outlives_the_writer_that_last_used_it() {
         34,
     );
 }
+
+#[test]
+fn a_catalog_uses_all_names_and_closes_the_stream_before_it_orders_the_numbers() {
+    check_transport(
+        "tests/beanstalkd/log_catalog.rails",
+        include_str!("beanstalkd/log_catalog.rails"),
+        59,
+    );
+}
