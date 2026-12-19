@@ -1,0 +1,69 @@
+import "log_frame.rails" as frame
+import "replay.rails" as replay
+import "store.rails" as store
+
+┄ A preallocated segment may have less than one short record left.
+control tail(bytes: &[u8]) ■ end │ incomplete
+│ ∀ byte ∈ bytes
+│ ║ ? byte ≠ 0 → ■ incomplete
+│ ■ end
+╵
+
+control step(
+    pending: &~replay.pending, pool: &~store.pool, tube: &string, limit: u32, bytes: &[u8]
+)
+    ■ read {used: usize} ⇐ 0 < used ∧ used ≤ len(bytes)
+    ■ end
+    ■ incomplete
+    ■ invalid
+    ■ other_tube
+    ■ too_big
+    ■ inconsistent
+│ Δ frame.read(bytes)
+│ ├ end     → ■ end
+│ ├ incomplete →
+│ │ ┆ Δ tail(bytes): end → ■ end │ incomplete → ■ incomplete
+│ ├ invalid → ■ invalid
+│ ├ changed {r, count} →
+│ │ ┆ Δ replay.short(~pending, ~pool, r)
+│ │ ┆ ├ updated      → ■ read {count}
+│ │ ┆ ├ removed      → ■ read {count}
+│ │ ┆ ├ skipped      → ■ read {count}
+│ │ ┆ ├ invalid      → ■ invalid
+│ │ ┆ └ inconsistent → ■ inconsistent
+│ └ job {record, name, body, used}
+│ ? name ≠ tube → ■ other_tube
+│ ? len(body) > usize(limit) → ■ too_big
+│ Δ replay.full(~pending, ~pool, record, body)
+│ ├ added        → ■ read {used}
+│ ├ updated      → ■ read {used}
+│ ├ invalid      → ■ invalid
+│ └ inconsistent → ■ inconsistent
+╵
+
+pub control read(
+    pending: &~replay.pending, pool: &~store.pool, tube: &string, limit: u32, bytes: &[u8]
+)
+    ■ loaded {used: usize} ⇐ used ≤ len(bytes)
+    ■ unsupported {version: u32}
+    ■ incomplete {offset: usize}
+    ■ invalid {offset: usize}
+    ■ other_tube {offset: usize}
+    ■ too_big {offset: usize}
+    ■ inconsistent
+│ Δ frame.version(bytes)
+│ ├ current
+│ ├ other {number} → ■ unsupported {number}
+│ └ incomplete     → ■ incomplete {0}
+│ ↻ scan(at: usize := 4)
+│ ║ ? at > len(bytes) → ■ inconsistent
+│ ║ ? at = len(bytes) → ■ loaded {at}
+│ ║ Δ step(~pending, ~pool, tube, limit, bytes[at..len(bytes)])
+│ ║ ├ read {used}  → ↑ scan(at + used)
+│ ║ ├ end          → ■ loaded {at}
+│ ║ ├ incomplete   → ■ incomplete {at}
+│ ║ ├ invalid      → ■ invalid {at}
+│ ║ ├ other_tube   → ■ other_tube {at}
+│ ║ ├ too_big      → ■ too_big {at}
+│ ║ └ inconsistent → ■ inconsistent
+╵

@@ -15969,6 +15969,31 @@ cases include an absent maximum ID, a stale index, deletion
 from each position in a three-job list, reuse of the freed slot
 and a repeated deletion after reuse. Eleven changes failed cases.
 
+### 16.373 Read one version 7 segment and limit the payload, 18 December 2026
+
+[A segment reader](../../v2/applications/beanstalkd/replay_segment.rails)
+applies each entry in order. It accepts a boundary at EOF, a
+complete zero ID or a short all-zero tail left by preallocation.
+It reports the version of an unsupported file and the offset of an
+incomplete entry, invalid record, different tube or oversized body.
+A caller can inspect the good prefix. The reader does not roll back
+the preceding entries.
+
+[The upstream limit test](../../v2/applications/beanstalkd/README.md#job-size-at-restart)
+explains a deliberate difference. At a limit of 16 the pinned
+upstream accepts 15 and 16 bytes but loses both jobs on restart.
+Its file reader counts the two trailer bytes against that limit.
+The port compares the same payload length on input and replay.
+Changing five bounds in the reference test failed comparisons.
+
+In `beanstalkd_log`,
+`the_segment_reader_limits_payloads_and_names_the_offset_of_a_failed_record`
+gave 51 comparisons in both interpreters and in native code at
+both widths at O0 and O2. They check records after skipped updates,
+sizes 13 through 17, full replacements, deletion, padding and
+bad entries after a good one. Twenty changes failed cases,
+including counting the trailer against the payload limit.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

@@ -17,7 +17,11 @@ impl Drop for Server {
     }
 }
 
-pub fn run(upstream: &Path, dir: &Path, test: fn(&mut TcpStream)) {
+pub fn run(upstream: &Path, dir: &Path, test: impl FnOnce(&mut TcpStream)) {
+    limited(upstream, dir, 65535, test)
+}
+
+pub fn limited(upstream: &Path, dir: &Path, size: u32, test: impl FnOnce(&mut TcpStream)) {
     let addr = TcpListener::bind("127.0.0.1:0")
         .unwrap()
         .local_addr()
@@ -26,7 +30,7 @@ pub fn run(upstream: &Path, dir: &Path, test: fn(&mut TcpStream)) {
         Command::new(upstream)
             .args(["-l", "127.0.0.1", "-p", &addr.port().to_string(), "-b"])
             .arg(dir)
-            .args(["-s", "4096", "-f", "0"])
+            .args(["-s", "4096", "-f", "0", "-z", &size.to_string()])
             .spawn()
             .unwrap(),
     );

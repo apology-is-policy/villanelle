@@ -944,3 +944,33 @@ The priority is that of job 3. Upstream writes a release to the log
 only for a nonzero delay. A kick does write an update, so job 4 is
 ready despite still reporting a delay of 3,600 seconds. Job 5 was
 deleted. The restart test checks both job and tube reports.
+
+## Job size at restart
+
+With the same upstream build, from `v2` run
+
+```sh
+rustc --edition 2024 -D warnings applications/beanstalkd/tests/log_limit.rs -o /tmp/log-limit
+/tmp/log-limit "$upstream"
+```
+
+The columns are the payload size in bytes, the reply from a server
+with `-z 16`, the result of `peek 1` on restart with `-z 16` and
+the result on a fresh copy at the default limit. Each row uses a
+fresh directory. The test checks the returned payload too.
+
+```text
+13 | INSERTED 1 | FOUND 1 13 | FOUND 1 13
+14 | INSERTED 1 | FOUND 1 14 | FOUND 1 14
+15 | INSERTED 1 | NOT_FOUND | FOUND 1 15
+16 | INSERTED 1 | NOT_FOUND | FOUND 1 16
+17 | JOB_TOO_BIG | NOT_FOUND | NOT_FOUND
+```
+
+Upstream printed two warnings that data might be missing.
+[The put handler](https://github.com/beanstalkd/beanstalkd/blob/25085c5f/prot.c#L1326-L1346)
+compares the requested bytes with the limit and adds two for CR LF
+afterward. [The file reader](https://github.com/beanstalkd/beanstalkd/blob/25085c5f/file.c#L224-L240)
+compares the stored size, including CR LF, with the same limit.
+The Rails reader deliberately compares the payload length on both
+paths. It reports an oversized record with its offset.

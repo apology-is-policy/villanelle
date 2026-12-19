@@ -1,0 +1,32 @@
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/replay.rails" as replay
+import "../../applications/beanstalkd/replay_segment.rails" as segment
+import "../../applications/beanstalkd/store.rails" as store
+
+pub control play(bytes: &[u8], limit: u32)
+    ■ read {used: usize, count: usize, next: u64, priority: u32, body: [u8]}
+    ■ unsupported {version: u32}
+    ■ incomplete {offset: usize}
+    ■ invalid {offset: usize}
+    ■ other_tube {offset: usize}
+    ■ too_big {offset: usize}
+    ■ broken
+│ Δ store.create(): made {~pool}
+│ Δ replay.begin(1): made {~pending}
+│ Δ segment.read(~pending, ~pool, "default", limit, bytes)
+│ ├ loaded {used}
+│ ├ unsupported {version} → ■ unsupported {version}
+│ ├ incomplete {offset}   → ■ incomplete {offset}
+│ ├ invalid {offset}      → ■ invalid {offset}
+│ ├ other_tube {offset}   → ■ other_tube {offset}
+│ ├ too_big {offset}      → ■ too_big {offset}
+│ └ inconsistent          → ■ broken
+│ count := pending.order.count
+│ next := pool.directory.next_id
+│ ? count ≠ len(pool.directory.index) → ■ broken
+│ Δ jobs.locate(pool.directory, 1)
+│ ├ missing → ■ read {used, count, next, 0, []}
+│ └ found {key}
+│ Δ jobs.read(pool.directory, key): found {j} │ missing → ■ broken
+│ ■ read {used, count, next, j.priority, clone(j.data)}
+╵
