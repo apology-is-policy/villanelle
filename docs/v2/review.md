@@ -2194,6 +2194,11 @@ burial count of zero when the buried list is empty. Adding
 the missing zero retained all other comparisons. The pairs
 are constructed inputs, including the reverse version order.
 
+Section 16.384 compares version 5 and 7 files from consecutive
+writers against upstream recovery and both widths in Rails.
+The fixtures still supply bytes in order. The server itself
+does not yet open, lock, discover or write log files.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

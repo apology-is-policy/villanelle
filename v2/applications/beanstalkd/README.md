@@ -1037,3 +1037,26 @@ Version 5: 558 bytes used, 4 full records, 2 updates. Buried 1, delayed 2, ready
 Both programs run on loopback. The historical writer emits the
 binary body and its CRLF only in the full record. The short
 burial sets the priority to 17. Recovery counts the burial again.
+
+## Replaying a version change
+
+Build the library as for [two current files](#replaying-two-upstream-files).
+In [the 1.4.6 build](#reading-a-log-written-by-146), use an absolute
+path for `upstream` and add these lines before leaving the subshell
+that holds the historical executable.
+
+```sh
+cd v2
+rustc --edition 2024 -D warnings applications/beanstalkd/tests/log_mixed.rs \
+    --extern villanelle_v2=target/debug/libvillanelle_v2.rlib \
+    -L dependency=target/debug/deps -o "$d/mixed"
+"$d/mixed" "$d/legacy" "$upstream"
+```
+
+```text
+Version 5 then 7, 558 and 184 bytes used. Ready 3 then 5, delayed 2, first buried 1, next ID 5 then 6.
+```
+
+After the first recovery the newer writer puts job 5 and buries
+job 3. Its 84-byte update has no payload. Only the older file
+has job 3's body. A second recovery must still find the job.

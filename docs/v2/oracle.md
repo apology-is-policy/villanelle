@@ -16166,6 +16166,21 @@ and three to queue recovery failed. They include using the same
 file twice, leaving the deadline in microseconds, recovering at
 time zero and dropping the recovered burial count.
 
+### 16.384 Replay files from two generations of upstream, 18 December 2026
+
+[A mixed-version test](../../v2/applications/beanstalkd/tests/log_mixed.rs)
+starts version 1.4.6 and the pinned upstream server in succession.
+The newer writer puts job 5 and buries job 3 from the older log.
+A third process recovers both files. The same bytes go to the
+[queue fixture](../../v2/tests/beanstalkd/replay_pair.rails).
+See [command and output](../../v2/applications/beanstalkd/README.md#replaying-a-version-change).
+
+Three runs agreed on the first file alone and on both together.
+Removing the 84-byte update from the bytes given to Rails made
+the comparison fail. The second offset fell from 184 to 100 and
+the ready head stayed at 3 instead of moving to 5. The standalone
+version 5 measurement also held after sharing its setup.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
