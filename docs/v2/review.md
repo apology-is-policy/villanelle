@@ -2133,6 +2133,12 @@ keeps both at the original limit. This deliberate difference
 preserves the advertised payload size. It also rejects a full
 record for a different tube in the current one-tube path.
 
+Section 16.374 places one job. Treating a missing ticket at list
+insertion as a success survived the first 24 comparisons. Changing
+only the tube or the list number stopped earlier. The extra case
+sets both numbers to the same wrong value, so the list must reject
+the job's tube.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

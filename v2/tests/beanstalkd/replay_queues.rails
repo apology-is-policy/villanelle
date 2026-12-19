@@ -1,0 +1,74 @@
+import "../../applications/beanstalkd/inspect.rails" as inspect
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/replay_data.rails" as data
+import "../../applications/beanstalkd/replay_queues.rails" as queues
+import "../../applications/beanstalkd/schedule.rails" as schedule
+import "../../applications/beanstalkd/store.rails" as store
+
+pub control place(code: u8, priority: u32, now: i64, until: i64, buries: u32, damage: u8)
+    ■ seen {state: u8, deadline: i64, urgent: usize, count: u32} │ refused │ broken
+│ Δ store.create(): made {~pool}
+│ Δ schedule.create(7): made {~t}
+│ h := jobs.header {14, 7, priority, 3600, 5, -12}
+│ Δ store.restore(~pool, h, [13]): stored {a} │ invalid → ■ broken │ inconsistent → ■ broken
+│ Δ jobs.edit(~pool.directory, a): found {j} │ missing → ■ broken
+│ j.buries ← buries
+│ ? damage = 1 → j.lease ← jobs.reservation.held {8, 92}
+│ ? damage = 2 → t.number ← 8
+│ ? damage = 3 → t.buried_jobs.tube ← 8
+│ ? damage = 9 →
+│ ┆ t.number ← 8
+│ ┆ t.buried_jobs.tube ← 8
+│ ? damage = 4 → pool.places ← []
+│ ? len(pool.links) ≠ 1 → ■ broken
+│ ? damage = 5 → pool.links[0].next ← 0
+│ ? damage = 6 → pool.places ← [0]
+│ ~key := a
+│ ? damage = 7 → key ← jobs.ticket {15, 0}
+│ ? damage = 8 → key ← jobs.ticket {14, 9}
+│ ~target := data.target.ready
+│ ? code = 3 → target ← data.target.buried
+│ ? code = 4 → target ← data.target.delayed {until}
+│ Δ queues.place(~pool, ~t, key, target, now)
+│ ├ placed
+│ └ inconsistent →
+│   ┆ ? len(t.ready) ≠ 0 ∨ len(t.delayed) ≠ 0 ∨ t.buried_jobs.count ≠ 0 ∨ t.urgent ≠ 0 → ■ broken
+│   ┆ Δ jobs.read(pool.directory, a): found {old} │ missing → ■ broken
+│   ┆ ? old.buries ≠ buries → ■ broken
+│   ┆ ■ refused
+│ Δ queues.place(~pool, ~t, key, target, now): placed → ■ broken │ inconsistent
+│ ? t.total_jobs ≠ 0 ∨ t.total_deletes ≠ 0 ∨ pool.directory.timeouts ≠ 0 → ■ broken
+│ Δ inspect.read(pool, t, 14): found {r} │ missing → ■ broken │ inconsistent → ■ broken
+│ ? r.priority ≠ priority ∨ r.delay ≠ 3600 → ■ broken
+│ Δ r.status
+│ ├ ready         → ■ seen {1, 0, t.urgent, r.buries}
+│ ├ delayed {end} → ■ seen {4, end, t.urgent, r.buries}
+│ ├ buried        → ■ seen {3, 0, t.urgent, r.buries}
+│ └ reserved      → ■ broken
+╵
+
+//! run place(1, 1023, 41, 52, 4, 0) => done seen {1, 0, 1, 4}
+//! run place(1, 1024, 41, 52, 4, 0) => done seen {1, 0, 0, 4}
+//! run place(1, 0, 9223372036854775807, 0, 0, 0) => done seen {1, 0, 1, 0}
+//! run place(3, 1, 41, 47, 1, 0) => done seen {3, 0, 0, 2}
+//! run place(3, 9, 41, 47, 4294967295, 0) => done seen {3, 0, 0, 0}
+//! run place(4, 7, 9, 10, 4, 0) => done seen {4, 10, 0, 4}
+//! run place(4, 7, 10, 10, 4, 0) => done seen {1, 0, 1, 4}
+//! run place(4, 7, 11, 10, 4, 0) => done seen {1, 0, 1, 4}
+//! run place(4, 7, -9223372036854775808, 9223372036854775807, 4, 0) => done seen {4, 9223372036854775807, 0, 4}
+//! run place(4, 7, -5, -4, 4, 0) => done seen {4, -4, 0, 4}
+//! run place(1, 7, 1, 10, 4, 1) => done refused {}
+//! run place(3, 7, 1, 10, 4, 1) => done refused {}
+//! run place(4, 7, 1, 10, 4, 2) => done refused {}
+//! run place(3, 7, 1, 10, 4, 2) => done refused {}
+//! run place(3, 7, 1, 10, 4, 3) => done refused {}
+//! run place(1, 7, 1, 10, 4, 4) => done refused {}
+//! run place(3, 7, 1, 10, 4, 4) => done refused {}
+//! run place(1, 7, 1, 10, 4, 5) => done refused {}
+//! run place(3, 7, 1, 10, 4, 5) => done refused {}
+//! run place(3, 7, 1, 10, 4, 6) => done refused {}
+//! run place(4, 7, 1, 10, 4, 6) => done refused {}
+//! run place(1, 7, 1, 10, 4, 7) => done refused {}
+//! run place(3, 7, 1, 10, 4, 7) => done refused {}
+//! run place(4, 7, 1, 10, 4, 8) => done refused {}
+//! run place(3, 7, 1, 10, 4, 9) => done refused {}

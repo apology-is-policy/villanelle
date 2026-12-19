@@ -15994,6 +15994,25 @@ sizes 13 through 17, full replacements, deletion, padding and
 bad entries after a good one. Twenty changes failed cases,
 including counting the trailer against the payload limit.
 
+### 16.374 Place a recovered job at its stored deadline, 18 December 2026
+
+[Queue placement](../../v2/applications/beanstalkd/replay_queues.rails)
+requires a live, unlinked ticket with no owner. A delayed job becomes
+ready at its deadline. A future deadline goes straight into the
+delayed heap, even if the distance from the restart time would
+overflow a signed duration. Ready jobs count as urgent below
+priority 1,024. A buried job joins the tail and counts another
+burial as in 16.367. None of these placements is a fresh put.
+
+In `beanstalkd_log`,
+`recovery_obeys_absolute_deadlines_and_recounts_buried_jobs`
+gave 25 comparisons at both widths in the interpreters and in
+compiled code at O0 and O2. They check both sides of the deadline,
+urgency, count wrap, the signed time limits, a second placement
+and damaged metadata. Ten changes in replay and eight in scheduling
+failed cases. The original 26 schedule and store scripts still
+agreed in the interpreters.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

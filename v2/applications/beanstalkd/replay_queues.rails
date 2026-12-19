@@ -1,0 +1,34 @@
+import "buried.rails" as list
+import "jobs.rails" as jobs
+import "replay_data.rails" as data
+import "schedule.rails" as schedule
+import "store.rails" as store
+
+┄ Upstream calls bury_job when rebuilding the buried list. That
+┄ counts one more burial even though no client sent a command.
+control bury(pool: &~store.pool, t: &~schedule.tube, key: jobs.ticket)
+    ■ placed │ inconsistent
+│ ? key.slot ≥ len(pool.places) → ■ inconsistent
+│ ? pool.places[key.slot] ≠ usize.max ∨ t.buried_jobs.tube ≠ t.number → ■ inconsistent
+│ Δ jobs.read(pool.directory, key): found {j} │ missing → ■ inconsistent
+│ Δ j.lease: free │ held → ■ inconsistent
+│ Δ list.append(~t.buried_jobs, ~pool.links, pool.directory, key)
+│ ├ added
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+│ Δ jobs.edit(~pool.directory, key): found {job} │ missing → ■ inconsistent
+│ job.buries ← job.buries +% 1
+│ ■ placed
+╵
+
+pub control place(
+    pool: &~store.pool, t: &~schedule.tube, key: jobs.ticket, target: data.target, now: i64
+) ■ placed │ inconsistent
+│ Δ store.unlinked(pool, key.slot): clear │ inconsistent → ■ inconsistent
+│ ~until := now
+│ Δ target
+│ ├ ready
+│ ├ delayed {end} → until ← end
+│ └ buried        → forward bury(~pool, ~t, key)
+│ forward schedule.restore(~t, ~pool.places, pool.directory, key, now, until)
+╵

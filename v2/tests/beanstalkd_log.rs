@@ -846,3 +846,12 @@ fn the_segment_reader_limits_payloads_and_names_the_offset_of_a_failed_record() 
     test(&bytes, 2, "read {351, 0, 2, 0, []}");
     beanstalkd::check_cases("tests/beanstalkd/replay_segment.rails", &cases, 51);
 }
+
+#[test]
+fn recovery_obeys_absolute_deadlines_and_recounts_buried_jobs() {
+    check_replay(
+        "replay_queues",
+        include_str!("beanstalkd/replay_queues.rails"),
+        25,
+    );
+}

@@ -60,6 +60,14 @@ control make_ready(t: &~tube, places: &~[usize], key: jobs.ticket, priority: u32
 │ ■ ready
 ╵
 
+control make_delayed(t: &~tube, places: &~[usize], key: jobs.ticket, time: i64)
+    ■ delayed {until: i64} │ inconsistent
+│ Δ queues.enqueue(~t.delayed, ~places, key, time)
+│ ├ queued       → ■ delayed {time}
+│ ├ occupied     → ■ inconsistent
+│ └ unknown_slot → ■ inconsistent
+╵
+
 pub control place(
     t: &~tube, places: &~[usize], d: &jobs.directory, key: jobs.ticket, now: i64
 ) ■ ready │ delayed {until: i64} │ overflow │ inconsistent
@@ -69,10 +77,22 @@ pub control place(
 │ ? j.delay = 0 →
 │ ┆ Δ make_ready(~t, ~places, key, j.priority): ready → ■ ready │ inconsistent → ■ inconsistent
 │ Δ deadline(now, j.delay): at {time} │ overflow → ■ overflow
-│ Δ queues.enqueue(~t.delayed, ~places, key, time)
-│ ├ queued       → ■ delayed {time}
-│ ├ occupied     → ■ inconsistent
-│ └ unknown_slot → ■ inconsistent
+│ Δ make_delayed(~t, ~places, key, time)
+│ ├ delayed {until} → ■ delayed {until}
+│ └ inconsistent    → ■ inconsistent
+╵
+
+┄ A recovered job has an absolute deadline. Its original delay
+┄ may still be positive long after a kick made the job ready.
+pub control restore(
+    t: &~tube, places: &~[usize], d: &jobs.directory, key: jobs.ticket, now: i64, until: i64
+) ■ placed │ inconsistent
+│ Δ jobs.read(d, key): found {j} │ missing → ■ inconsistent
+│ ? j.tube ≠ t.number → ■ inconsistent
+│ Δ j.lease: free │ held → ■ inconsistent
+│ ? until ≤ now →
+│ ┆ Δ make_ready(~t, ~places, key, j.priority): ready → ■ placed │ inconsistent → ■ inconsistent
+│ Δ make_delayed(~t, ~places, key, until): delayed → ■ placed │ inconsistent → ■ inconsistent
 ╵
 
 ┄ Move one job at a time so a waiting client can be served after
