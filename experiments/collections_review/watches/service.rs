@@ -346,3 +346,101 @@ mod tests {
         }
     }
 }
+
+#[cfg(allocation_counts)]
+#[path = "../../ordered_maps/src/allocations.rs"]
+mod allocations;
+use std::{hint::black_box, time::Instant};
+
+#[cfg(allocation_counts)]
+fn counts(f: impl Fn() -> u64) -> (u64, usize, usize, usize) {
+    let (sum, calls, peak, requested) = allocations::measure_requests(&f);
+    assert_eq!(
+        allocations::measure(f),
+        (sum, calls, peak),
+        "allocation counts changed"
+    );
+    (sum, calls, peak, requested)
+}
+
+#[cfg(not(allocation_counts))]
+fn counts(f: impl Fn() -> u64) -> (u64, usize, usize, usize) {
+    (f(), 0, 0, 0)
+}
+
+fn measure<Q: Waiting>(p: Plan, words: &[u32], full: bool, repetitions: usize) {
+    let build = || State::<Q>::build(black_box(p)).expect("invalid event");
+    let step = |q: &mut State<Q>| q.cycle(black_box(words)).expect("invalid event");
+    let all = || {
+        let mut q = build();
+        let digest = step(&mut q);
+        q.finish(digest).expect("invalid event")
+    };
+    let (first, calls, peak, requested) = if full {
+        counts(all)
+    } else {
+        // Count only the cycle. Check the same trace again from a fresh state.
+        let mut q = build();
+        #[cfg(allocation_counts)]
+        let (digest, calls, peak, requested) = allocations::measure_requests(|| step(&mut q));
+        #[cfg(not(allocation_counts))]
+        let (digest, calls, peak, requested) = (step(&mut q), 0, 0, 0);
+        let value = q.finish(digest).expect("invalid event");
+        assert_eq!(value, all());
+        (value, calls, peak, requested)
+    };
+    let mut total = 0u64;
+    let mut nanos = 0u128;
+    for _ in 0..repetitions {
+        let value = if full {
+            let start = Instant::now();
+            let value = all();
+            nanos += start.elapsed().as_nanos();
+            value
+        } else {
+            let mut q = build();
+            let start = Instant::now();
+            let digest = step(&mut q);
+            nanos += start.elapsed().as_nanos();
+            q.finish(digest).expect("invalid event")
+        };
+        assert_eq!(first, value);
+        total = total.wrapping_add(value);
+    }
+    let elapsed = nanos as f64 / repetitions as f64;
+    println!("{elapsed:.3},{calls},{peak},{requested},0,{first},{total}");
+}
+
+fn main() {
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    assert_eq!(args.len(), 8);
+    let p = Plan {
+        clients: args[1].parse().unwrap(),
+        tubes: args[2].parse().unwrap(),
+        fan: args[3].parse().unwrap(),
+        shared: match args[4].as_str() {
+            "0" => false,
+            "1" => true,
+            _ => panic!("unknown shape"),
+        },
+    };
+    let full = match args[5].as_str() {
+        "cycle" => false,
+        "full" => true,
+        _ => panic!("unknown phase"),
+    };
+    let bytes = std::fs::read(&args[6]).unwrap();
+    assert_eq!(bytes.len() % 4, 0);
+    let words: Vec<_> = bytes
+        .chunks_exact(4)
+        .map(|w| u32::from_le_bytes(w.try_into().unwrap()))
+        .collect();
+    let repetitions: u32 = args[7].parse().unwrap();
+    assert!(repetitions > 0);
+    (match args[0].as_str() {
+        "scan" => measure::<Scan>,
+        "direct" => measure::<Direct>,
+        "linked" => measure::<Linked>,
+        _ => panic!("unknown layout"),
+    })(p, &words, full, repetitions as usize);
+}

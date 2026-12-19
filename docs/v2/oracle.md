@@ -17647,6 +17647,30 @@ for each layout, plus the observations between operations.
 Seventeen changes failed tests, including forgetting to repair
 the moved watch and removing a second time on the winning tube.
 
+### 16.463 The two intervals in native code, 18 December 2026
+
+[The native comparison](../../experiments/collections_review/watches/check.py)
+runs the same event files through both languages, with and
+without counting allocations. Each driver measures either all
+three calls or the middle one. In the latter case the driver
+still consumes the final state and checks the result, even
+though the timer has stopped. The C driver accounts for all
+storage from registration to release, including a rejected
+event after a successful registration. It reports only the
+change in the measured interval.
+
+```sh
+python3 -B experiments/collections_review/watches/check.py "$VN2"
+```
+
+All four builds printed `matched 408 cases`. Each runs the 68
+scripts in the three layouts over both intervals. A valid
+script must allocate for setup and make no allocation during
+its cycle. AddressSanitizer and UndefinedBehaviorSanitizer
+builds of both C drivers also agreed on the 408 cases. Tests
+caught ten C changes and seven Rust changes, including counting
+setup on the cycle path and omitting final consumption.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
