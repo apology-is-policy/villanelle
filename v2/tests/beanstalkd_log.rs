@@ -1289,3 +1289,133 @@ fn a_version_five_header_applies_to_every_frame_of_that_file() {
     test(&current, 2, "invalid {4}");
     beanstalkd::check_cases("tests/beanstalkd/replay_segment.rails", &cases, 37);
 }
+
+#[test]
+fn the_next_file_selects_its_own_layout_and_retains_the_original_clock() {
+    let mut cases = String::new();
+    let mut run = |a: &[u8], b: &[u8], now: i64, want: &str| {
+        writeln!(cases, "//! run pair({a:?}, {b:?}, {now}) => done {want}").unwrap();
+    };
+    let old = 5u32.to_le_bytes().to_vec();
+    let current = 7u32.to_le_bytes().to_vec();
+    let mut a = old.clone();
+    let mut b = current.clone();
+    let job = Record {
+        id: 1,
+        priority: 900,
+        delay: 0,
+        ttr: 1_000_000,
+        created: 19,
+        deadline: 0,
+        size: 4,
+        state: 1,
+        ..SAMPLE
+    };
+    let other = Record {
+        id: 2,
+        priority: 3,
+        size: 2,
+        state: 4,
+        delay: 1_000_000,
+        deadline: 41,
+        ..job
+    };
+    a.extend(legacy_frame(b"default", job, &[255, 0]));
+    a.extend(legacy_frame(b"default", other, &[]));
+    assert_eq!(a.len(), 194);
+    run(
+        &a,
+        &b,
+        40999,
+        "seen {194, 4, 3, 1, 1, 0, 1, 1, 2, 0, 0, []}",
+    );
+    run(
+        &a,
+        &b,
+        41000,
+        "seen {194, 4, 3, 2, 0, 0, 2, 2, 0, 0, 0, []}",
+    );
+    let update = Record {
+        state: 3,
+        ttr: 1_000_000_000,
+        created: 19000,
+        ..job
+    };
+    b.extend(frame(b"", update, b""));
+    run(
+        &a,
+        &b,
+        40999,
+        "seen {194, 88, 3, 0, 1, 1, 0, 0, 2, 1, 4002, [255, 0]}",
+    );
+    run(
+        &a,
+        &b,
+        41000,
+        "seen {194, 88, 3, 1, 0, 1, 1, 2, 0, 1, 4002, [255, 0]}",
+    );
+    run(
+        &old,
+        &b,
+        40999,
+        "seen {4, 88, 1, 0, 0, 0, 0, 0, 0, 0, 0, []}",
+    );
+    run(
+        &b,
+        &a,
+        40999,
+        "seen {88, 194, 3, 1, 1, 0, 1, 1, 2, 0, 0, []}",
+    );
+    b.extend(frame(
+        b"",
+        Record {
+            id: 2,
+            size: 2,
+            state: 0,
+            ..update
+        },
+        b"",
+    ));
+    run(
+        &a,
+        &b,
+        41000,
+        "seen {194, 172, 3, 0, 0, 1, 0, 0, 0, 1, 4002, [255, 0]}",
+    );
+    b.extend(frame(b"default", Record { state: 1, ..update }, &[4, 3]));
+    run(
+        &a,
+        &b,
+        41000,
+        "seen {194, 267, 3, 1, 0, 0, 1, 1, 0, 0, 0, []}",
+    );
+    let mut late = old.clone();
+    late.extend(legacy_frame(b"", Record { state: 3, ..job }, b""));
+    run(
+        &b,
+        &late,
+        41000,
+        "seen {267, 89, 2, 0, 0, 1, 0, 0, 0, 1, 4002, [4, 3]}",
+    );
+    run(
+        &a,
+        &late,
+        40999,
+        "seen {194, 89, 3, 0, 1, 1, 0, 0, 2, 1, 4002, [255, 0]}",
+    );
+    late.extend(legacy_frame(
+        b"",
+        Record {
+            deadline: -1,
+            ..job
+        },
+        b"",
+    ));
+    run(&a, &late, 0, "rejected {2}");
+    run(&late, &b, 0, "rejected {1}");
+    a[0] = 7;
+    run(&a, &b, 0, "rejected {1}");
+    b[0] = 5;
+    run(&current, &b, 0, "rejected {2}");
+    beanstalkd::check_cases("tests/beanstalkd/replay_pair.rails", &cases, 14);
+}

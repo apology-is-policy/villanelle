@@ -16152,6 +16152,20 @@ limit, both layouts in one file and the offset of a bad update.
 Fourteen changes failed, including using the old layout for
 only the first record.
 
+### 16.383 Change log versions between files, 18 December 2026
+
+In `v2`, `cargo test --test beanstalkd_log -- the_next_file_selects
+a_second_segment_can` covers 14 new pairs and 12 earlier pairs.
+With a deadline of 41 microseconds a job stays delayed at 40,999
+nanoseconds and becomes ready at 41,000. A later version 7 record
+can bury, delete or replace jobs restored from version 5. The
+first ID and payload survive a short burial in the second file.
+
+Nine changes to the observations, five to the version 5 fields
+and three to queue recovery failed. They include using the same
+file twice, leaving the deadline in microseconds, recovering at
+time zero and dropping the recovered burial count.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

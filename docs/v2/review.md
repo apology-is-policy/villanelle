@@ -2188,6 +2188,12 @@ version comparison now includes 6 instead, and the new test
 checks 5 alone and with complete and incomplete records.
 A file header still fixes the layout until the end of that file.
 
+The initial pair at 41,000 in 16.383 omitted the eleventh
+numeric field in the expected result. The fixture returns a
+burial count of zero when the buried list is empty. Adding
+the missing zero retained all other comparisons. The pairs
+are constructed inputs, including the reverse version order.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
