@@ -1893,3 +1893,8 @@ fn a_full_charge_can_skip_the_current_writer_more_than_once() {
 fn the_current_writer_books_a_whole_charge_or_keeps_its_counts() {
     check_replay("log_plan", include_str!("beanstalkd/log_plan.rails"), 90);
 }
+
+#[test]
+fn book_then_write_keeps_the_open_files_in_order_across_repeated_advances() {
+    check_replay("log_model", include_str!("beanstalkd/log_model.rails"), 56);
+}

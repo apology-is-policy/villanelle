@@ -1,0 +1,189 @@
+import "../../applications/beanstalkd/log_space.rails" as space
+import "../../applications/beanstalkd/log_plan.rails" as plan
+import "../../applications/beanstalkd/log_align.rails" as balance
+
+┄ Test history. Keep every file for inspection, even after it closes.
+┄ The first open writer is at index active. No file handles or I/O.
+control add(files: &~[space.segment], limit: u32) ■ added │ inconsistent
+│ Δ space.start(limit): opened {file} │ unsupported → ■ inconsistent
+│ files.push(file)
+│ ■ added
+╵
+
+control book_tail(files: &~[space.segment], limit: u32, n: u32)
+    ■ reserved │ inconsistent
+│ ? len(files) = 0 → ■ inconsistent
+│ last := len(files) - 1
+│ Δ space.reserve(~files[last], n)
+│ ├ reserved     → ■ reserved
+│ ├ no_space
+│ └ inconsistent → ■ inconsistent
+│ Δ space.start(limit): opened {~file} │ unsupported → ■ inconsistent
+│ Δ space.reserve(~file, n)
+│ ├ no_space     → ■ inconsistent
+│ ├ inconsistent → ■ inconsistent
+│ └ reserved
+│ files.push(file)
+│ ■ reserved
+╵
+
+control distribute(files: &~[space.segment], active: usize, n: u32)
+    ■ ready {writer: usize} │ inconsistent
+│ ┄ The initial tail must be able to cover the request by itself.
+│ ┄ Until the first alignment, no transfer takes bytes from it.
+│ ? len(files) = 0 → ■ inconsistent
+│ ? files[len(files) - 1].reserved < n → ■ inconsistent
+│ ↻ walk(first: usize := active, i: usize := active, due: u32 := n)
+│ ║ ? i ≥ len(files) → ■ inconsistent
+│ ║ last := len(files) - 1
+│ ║ ? i = last →
+│ ║ ┆ Δ space.excess(files[i], due)
+│ ║ ┆ ├ aligned      → ■ ready {first}
+│ ║ ┆ ├ partial      → ■ inconsistent
+│ ║ ┆ └ inconsistent → ■ inconsistent
+│ ║ ~file := files[i]
+│ ║ ~tail := files[last]
+│ ║ Δ balance.step(~file, ~tail, due)
+│ ║ ├ advance →
+│ ║ │ ┆ files[i] ← file
+│ ║ │ ┆ files[last] ← tail
+│ ║ │ ┆ ↑ walk(i + 1, i + 1, due)
+│ ║ ├ aligned →
+│ ║ │ ┆ files[i] ← file
+│ ║ │ ┆ files[last] ← tail
+│ ║ │ ┆ ↑ walk(first, i + 1, 0)
+│ ║ ├ need_file →
+│ ║ │ ┆ Δ add(~files, file.limit): added │ inconsistent → ■ inconsistent
+│ ║ │ ┆ ↑ walk(first, i, due)
+│ ║ └ inconsistent → ■ inconsistent
+╵
+
+pub control arrange(files: &~[space.segment], active: usize, change: space.operation)
+    ■ booked {writer: usize, bytes: u32} │ invalid_name │ too_large │ inconsistent
+│ ? active ≥ len(files) → ■ inconsistent
+│ limit := files[active].limit
+│ Δ plan.begin(~files[active], change)
+│ ├ here {cost}  → ■ booked {active, cost.write}
+│ ├ advance      → ■ booked {active, 84}
+│ ├ invalid_name → ■ invalid_name
+│ ├ too_large    → ■ too_large
+│ ├ inconsistent → ■ inconsistent
+│ └ at_tail {cost}
+│ Δ book_tail(~files, limit, cost.request): reserved │ inconsistent → ■ inconsistent
+│ Δ distribute(~files, active, cost.request)
+│ ├ ready {writer} → ■ booked {writer, cost.write}
+│ └ inconsistent   → ■ inconsistent
+╵
+
+pub control write(files: &~[space.segment], active: usize, bytes: u32)
+    ■ written {writer: usize} │ inconsistent
+│ ? active ≥ len(files) → ■ inconsistent
+│ ~at := active
+│ ? files[active].reserved = 0 ∧ bytes > 0 → at ← active + 1
+│ ? at ≥ len(files) → ■ inconsistent
+│ Δ space.spend(~files[at], bytes)
+│ ├ spent        → ■ written {at}
+│ └ inconsistent → ■ inconsistent
+╵
+
+control report(files: &[space.segment], active: usize)
+    ■ open {current: usize, counts: [u32]} │ inconsistent
+│ ~counts: [u32] := []
+│ ? active ≥ len(files) → ■ inconsistent
+│ ↻ snapshot(i: usize := active)
+│ ║ ? i ≥ len(files) → ■ open {active + 1, counts}
+│ ║ file := files[i]
+│ ║ Δ space.free(file): room {free} │ inconsistent → ■ inconsistent
+│ ║ counts.push(file.used)
+│ ║ counts.push(file.reserved)
+│ ║ counts.push(free)
+│ ║ ↑ snapshot(i + 1)
+╵
+
+┄ Nonnegative steps give payload sizes. -1 updates, -2 deletes.
+┄ The fixture supplies legal job sequences and checks open counts.
+pub control sequence(limit: u32, steps: [i32])
+    ■ open {current: usize, counts: [u32]} │ unsupported │ too_large │ inconsistent
+│ Δ space.start(limit): opened {empty} │ unsupported → ■ unsupported
+│ ~files := [empty]
+│ ↻ request(i: usize := 0, active: usize := 0)
+│ ║ ? i ≥ len(steps) → forward report(files, active)
+│ ║ value := steps[i]
+│ ║ ~op := space.operation.update
+│ ║ ? value = -2 → op ← space.operation.delete
+│ ║ ? value ≥ 0 → op ← space.operation.put {7, usize(value)}
+│ ║ ? value < -2 → ■ inconsistent
+│ ║ Δ arrange(~files, active, op)
+│ ║ ├ booked {at, bytes}
+│ ║ ├ invalid_name → ■ inconsistent
+│ ║ ├ too_large    → ■ too_large
+│ ║ └ inconsistent → ■ inconsistent
+│ ║ Δ write(~files, at, bytes)
+│ ║ ├ written {writer} → ↑ request(i + 1, writer)
+│ ║ └ inconsistent     → ■ inconsistent
+╵
+
+┄ If the tail was charged only for a write, starting the walk
+┄ could repeatedly pass the same short reservations forward.
+pub control funding(capacity: u32, held: u32, tail: u32, request: u32)
+    ■ ready {writer: usize} │ inconsistent
+│ ~files := [space.segment {capacity, 4, held}, space.segment {capacity, 4, tail}]
+│ forward distribute(~files, 0, request)
+╵
+
+//! run sequence(3, []) => done unsupported {}
+//! run sequence(2147479553, []) => done unsupported {}
+//! run sequence(4, []) => done open {1, [4, 0, 0]}
+//! run sequence(180, [0]) => done too_large {}
+//! run sequence(181, [0]) => done open {1, [97, 84, 0]}
+//! run sequence(181, [1]) => done too_large {}
+//! run sequence(4096, [-2]) => done inconsistent {}
+//! run sequence(4096, [-3]) => done inconsistent {}
+//! run sequence(181, [0, -2]) => done open {1, [181, 0, 0]}
+//! run sequence(181, [0, -1]) => done open {1, [181, 0, 0, 4, 84, 93]}
+//! run sequence(181, [0, -1, -2, 0]) => done open {3, [97, 84, 0]}
+//! run sequence(231, [0, -2]) => done open {1, [181, 0, 50]}
+//! run sequence(231, [0, -1]) => done open {1, [181, 0, 50, 4, 84, 143]}
+//! run sequence(231, [0, -1, -2, 0]) => done open {3, [97, 84, 50]}
+//! run sequence(265, [0, -2]) => done open {1, [181, 0, 84]}
+//! run sequence(265, [0, -1]) => done open {1, [181, 84, 0]}
+//! run sequence(265, [0, -1, -2, 0]) => done open {2, [97, 84, 84]}
+//! run sequence(300, [0, -2]) => done open {1, [181, 0, 119]}
+//! run sequence(300, [0, -1]) => done open {1, [181, 84, 35]}
+//! run sequence(300, [0, -1, -2, 0]) => done open {2, [97, 84, 119]}
+//! run sequence(601, [0, -2]) => done open {1, [181, 0, 420]}
+//! run sequence(601, [0, -1]) => done open {1, [181, 84, 336]}
+//! run sequence(601, [0, -1, -2, 0]) => done open {1, [358, 84, 159]}
+//! run sequence(601, [67]) => done open {1, [164, 84, 353]}
+//! run sequence(601, [67, 134]) => done open {1, [391, 168, 42]}
+//! run sequence(601, [67, 134, 201]) => done open {2, [298, 252, 51]}
+//! run sequence(601, [67, 134, 201, 268]) => done open {3, [365, 84, 152, 4, 252, 345]}
+//! run sequence(601, [67, 134, 201, 268, 335]) => done open {5, [432, 168, 1, 4, 252, 345]}
+//! run sequence(601, [67, 134, 201, 268, 335, 52]) => done open {6, [149, 336, 116, 4, 168, 429]}
+//! run sequence(601, [67, 134, 201, 268, 335, 52, 119]) => done open {6, [361, 168, 72, 4, 420, 177]}
+//! run sequence(601, [67, 134, 201, 268, 335, 52, 119, 186]) => done open {7, [283, 168, 150, 4, 504, 93]}
+//! run sequence(601, [67, 134, 201, 268, 335, 52, 119, 186, 253, 320, 37]) => done open {10, [134, 420, 47, 4, 504, 93]}
+//! run sequence(601, [67, 134, 201, 268, 335, 52, 119, 186, 253, 320, 37, 104, 171, 238, 305]) => done open {14, [402, 168, 31, 4, 420, 177, 4, 504, 93, 4, 168, 429]}
+//! run sequence(601, [67, 134, 201, 268, 335, 52, 119, 186, 253, 320, 37, 104, 171, 238, 305, 22, 89]) => done open {15, [301, 168, 132, 4, 504, 93, 4, 504, 93, 4, 252, 345]}
+//! run sequence(601, [67, 134, 201, 268, 335, 52, 119, 186, 253, 320, 37, 104, 171, 238, 305, 22, 89, 156, 223]) => done open {17, [320, 252, 29, 4, 588, 9, 4, 504, 93, 4, 252, 345]}
+//! run sequence(601, [67, 134, 201, 268, 335, 52, 119, 186, 253, 320, 37, 104, 171, 238, 305, 22, 89, 156, 223, 290, 7]) => done open {19, [104, 420, 77, 4, 252, 345, 4, 504, 93, 4, 504, 93, 4, 84, 513]}
+//! run sequence(601, [22, 22, 22]) => done open {1, [349, 252, 0]}
+//! run sequence(601, [22, 22, 22, 22]) => done open {1, [464, 84, 53, 4, 252, 345]}
+//! run sequence(601, [22, 22, 22, 22, -2]) => done open {1, [548, 0, 53, 4, 252, 345]}
+//! run sequence(601, [22, 22, 22, 22, -2, -2]) => done open {2, [88, 168, 345]}
+//! run sequence(601, [22, 22, 22, 22, -2, -2, -2, -2]) => done open {2, [256, 0, 345]}
+//! run sequence(601, [22, 22, 22, 22, 22]) => done open {2, [119, 420, 62]}
+//! run sequence(601, [0, 1, -1, 50, -2, -1, -2]) => done open {2, [399, 84, 118]}
+//! run sequence(601, [420, 420, -2, 420, -1, -2, -2]) => done open {5, [172, 0, 429]}
+//! run sequence(4096, [50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50]) => done open {1, [2578, 1512, 6]}
+//! run sequence(4096, [50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50]) => done open {1, [2721, 1344, 31, 4, 252, 3840]}
+//! run sequence(4096, [50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50]) => done open {1, [2864, 1176, 56, 4, 504, 3588]}
+//! run sequence(4096, [50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50]) => done open {1, [3865, 168, 63, 4, 2100, 1992]}
+//! run sequence(4096, [50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50]) => done open {2, [147, 2352, 1597]}
+//! run sequence(4096, [50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50]) => done open {2, [1291, 2772, 33, 4, 252, 3840]}
+//! run funding(181, 84, 93, 177) => done inconsistent {}
+//! run funding(181, 84, 177, 177) => done ready {1}
+//! run funding(601, 168, 0, 84) => done inconsistent {}
+//! run funding(601, 168, 84, 84) => done ready {0}
+//! run funding(601, 84, 168, 84) => done ready {0}
+//! run funding(601, 252, 361, 445) => done inconsistent {}

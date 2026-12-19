@@ -2377,6 +2377,15 @@ In the original, `needfree` assumes the new file is large enough
 without comparing the charge to its capacity. This is a local
 refusal in the port. No client command uses the writer yet.
 
+Section 16.422 connects the steps in a test history. Charging
+only the bytes to write could keep that model adding files.
+The initial tail check and `funding(601, 252, 361, 445)` now reject
+that state. The first native check also reported `done unsupported {}`
+where the fixture omitted the empty payload. The script reader
+allows the shorter spelling. The fixture now gives the entire
+string required by the native harness. The model checks final
+counts and has no writer handles, allocation failures or rollback.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

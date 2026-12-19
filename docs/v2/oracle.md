@@ -16838,6 +16838,33 @@ a file one byte short, the largest supported file, a misaligned
 reservation and all five operations. Both interpreters, both index
 widths and levels 0 and 2 agreed. Thirteen changes failed cases.
 
+### 16.422 Connect the reservations in a test history, 18 December 2026
+
+[A test model](../../v2/tests/beanstalkd/log_model.rails)
+starts with a version in an otherwise empty file. Its history
+retains closed files so an index also gives the file number.
+For a request that does not fit here, book it on the tail or a
+fresh file, advance until the charge fits and align the rest
+of the open files. Only a deletion can need another advance
+between booking and writing. No disk or job records are involved.
+
+The initial tail must hold at least the request. Before finding
+the writer the walk only moves reservations **to** the tail.
+Booking only the 361 bytes to write for the fourth unequal put
+left 252 and 361 in files of capacity 597. Each is less than
+445 and their sum will not fit one file. Moving the first to a
+fresh file simply reverses the pair. That change timed out at
+60 seconds before the explicit check. It now fails a case.
+
+In `v2`, `cargo test --test beanstalkd_log book_then_write
+the_current_writer_books a_full_charge_can` checks 56 new
+cases, 90 first decisions and 26 individual steps. The new
+cases include 42 final states taken from the section 16.419
+driver. The five unequal puts end on file 5 at offset 432,
+168 reserved, one byte free, and 252 held on file 6. Both
+interpreters, both index widths and levels 0 and 2 agreed.
+Twenty-two changes failed cases.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
