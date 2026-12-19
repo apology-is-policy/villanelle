@@ -855,3 +855,12 @@ fn recovery_obeys_absolute_deadlines_and_recounts_buried_jobs() {
         25,
     );
 }
+
+#[test]
+fn live_jobs_after_restart_are_independent_of_the_new_process_totals() {
+    check_replay(
+        "replay_finish",
+        include_str!("beanstalkd/replay_finish.rails"),
+        24,
+    );
+}

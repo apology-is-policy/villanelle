@@ -1,5 +1,6 @@
 import "buried.rails" as list
 import "jobs.rails" as jobs
+import "replay.rails" as replay
 import "replay_data.rails" as data
 import "schedule.rails" as schedule
 import "store.rails" as store
@@ -31,4 +32,33 @@ pub control place(
 │ ├ delayed {end} → until ← end
 │ └ buried        → forward bury(~pool, ~t, key)
 │ forward schedule.restore(~t, ~pool.places, pool.directory, key, now, until)
+╵
+
+┄ Consume the startup state. An inconsistent log must never leave
+┄ the caller with half a set of queues to serve to clients.
+pub control finish(pool: store.pool, pending: replay.pending, now: i64)
+    ■ ready {state: store.pool, tube: schedule.tube} │ inconsistent
+│ ~s := pool
+│ ~p := pending
+│ slots := len(s.directory.rows)
+│ ? slots ≠ len(s.links) ∨ slots ≠ len(s.places) ∨ slots ≠ len(p.targets) → ■ inconsistent
+│ ? p.order.count ≠ len(s.directory.index) ∨ p.order.count > slots → ■ inconsistent
+│ ? len(s.directory.free) ≠ slots - p.order.count → ■ inconsistent
+│ Δ schedule.create(p.order.tube): made {~t}
+│ t.recovered ← p.order.count
+│ ↻ install
+│ ║ Δ list.first(p.order, s.directory)
+│ ║ ├ item {key}
+│ ║ ├ empty        → ■ ready {s, t}
+│ ║ └ inconsistent → ■ inconsistent
+│ ║ ? key.slot ≥ len(p.targets) → ■ inconsistent
+│ ║ Δ jobs.locate(s.directory, key.id): found {live} │ missing → ■ inconsistent
+│ ║ ? live.slot ≠ key.slot → ■ inconsistent
+│ ║ Δ list.remove(~p.order, ~s.links, s.directory, key)
+│ ║ ├ removed
+│ ║ ├ missing      → ■ inconsistent
+│ ║ └ inconsistent → ■ inconsistent
+│ ║ Δ place(~s, ~t, key, p.targets[key.slot], now)
+│ ║ ├ placed       → ↑ install
+│ ║ └ inconsistent → ■ inconsistent
 ╵

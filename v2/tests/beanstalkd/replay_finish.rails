@@ -1,0 +1,125 @@
+import "../../applications/beanstalkd/replay_data.rails" as data
+import "../../applications/beanstalkd/buried.rails" as buried
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/log_record.rails" as log
+import "../../applications/beanstalkd/replay.rails" as replay
+import "../../applications/beanstalkd/replay_queues.rails" as queues
+import "../../applications/beanstalkd/store.rails" as store
+import "../../applications/beanstalkd/tube_stats.rails" as stats
+
+control feed(p: &~replay.pending, pool: &~store.pool, id: u64, state: u8)
+    ■ added │ broken
+│ r := log.record {id, 19, 0, 1000000000, 3, -7, 17, 1, 2, 3, 4, 5, state}
+│ Δ replay.full(~p, ~pool, r, [0])
+│ ├ added        → ■ added
+│ ├ updated      → ■ broken
+│ ├ invalid      → ■ broken
+│ └ inconsistent → ■ broken
+╵
+
+pub control install(now: i64, action: u8, damage: u8)
+    ■ seen {
+          head: u64,
+          urgent: usize,
+          ready: usize,
+          delayed: usize,
+          buried: usize,
+          puts: u64,
+          deletes: u64
+      }
+    ■ refused │ broken
+│ Δ store.create(): made {~pool}
+│ Δ replay.begin(7): made {~p}
+│ Δ feed(~p, ~pool, 14, 3): added │ broken → ■ broken
+│ Δ feed(~p, ~pool, 18, 2): added │ broken → ■ broken
+│ Δ feed(~p, ~pool, 5, 3): added │ broken → ■ broken
+│ Δ feed(~p, ~pool, 7, 4): added │ broken → ■ broken
+│ Δ feed(~p, ~pool, 19, 3): added │ broken → ■ broken
+│ r := log.record {19, 19, 0, 1000000000, 3, -7, 17, 1, 2, 3, 4, 5, 0}
+│ Δ replay.short(~p, ~pool, r)
+│ ├ removed
+│ ├ updated      → ■ broken
+│ ├ skipped      → ■ broken
+│ ├ invalid      → ■ broken
+│ └ inconsistent → ■ broken
+│ ? damage = 1 → p.order.count ← 3
+│ ? damage = 2 → pool.links.push(buried.link {usize.max, usize.max})
+│ ? damage = 3 → pool.places.push(usize.max)
+│ ? damage = 4 → p.targets ← []
+│ ? damage = 5 → pool.directory.free ← []
+│ ? damage = 6 → p.order.head ← 4
+│ ? damage = 7 →
+│ ┆ Δ pool.directory.index.insert(7, 0): replaced │ inserted → ■ broken
+│ ? damage = 8 →
+│ ┆ ? len(pool.places) ≤ 3 → ■ broken
+│ ┆ pool.places[3] ← 0
+│ ? damage = 9 → p.targets.push(data.target.ready)
+│ ? damage = 10 →
+│ ┆ Δ pool.directory.index.insert(13, 0): inserted │ replaced → ■ broken
+│ Δ queues.finish(pool, p, now): ready {~s, ~t} │ inconsistent → ■ refused
+│ ? t.number ≠ 7 ∨ s.directory.next_id ≠ 20 → ■ broken
+│ ? action ≥ 1 →
+│ ┆ Δ store.delete(~s, ~t, 14): deleted │ missing → ■ broken │ inconsistent → ■ broken
+│ ? action ≥ 2 →
+│ ┆ Δ store.put(~s, ~t, 1030, 0, 1, now, [4])
+│ ┆ ├ inserted {key} →
+│ ┆ │ ┆ ? key.id ≠ 20 ∨ key.slot ≠ 0 → ■ broken
+│ ┆ ├ overflow     → ■ broken
+│ ┆ ├ no_ids       → ■ broken
+│ ┆ └ inconsistent → ■ broken
+│ Δ stats.job_counts(s, t): counted {counts} │ inconsistent → ■ broken
+│ ? counts.reserved ≠ 0 → ■ broken
+│ Δ buried.first(t.buried_jobs, s.directory)
+│ ├ item {first}
+│ ├ empty        → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ jobs.read(s.directory, first): found {j} │ missing → ■ broken
+│ ? j.buries ≠ 5 → ■ broken
+│ ■ seen {
+│     j.id, counts.urgent, counts.ready, counts.delayed, counts.buried, counts.total,
+│     counts.deletes}
+╵
+
+//! run install(16, 0, 0) => done seen {14, 1, 1, 1, 2, 0, 0}
+//! run install(17, 0, 0) => done seen {14, 2, 2, 0, 2, 0, 0}
+//! run install(18, 0, 0) => done seen {14, 2, 2, 0, 2, 0, 0}
+//! run install(16, 1, 0) => done seen {5, 1, 1, 1, 1, 0, 1}
+//! run install(16, 2, 0) => done seen {5, 1, 2, 1, 1, 1, 1}
+//! run install(16, 0, 1) => done refused {}
+//! run install(16, 0, 2) => done refused {}
+//! run install(16, 0, 3) => done refused {}
+//! run install(16, 0, 4) => done refused {}
+//! run install(16, 0, 5) => done refused {}
+//! run install(16, 0, 6) => done refused {}
+//! run install(16, 0, 7) => done refused {}
+//! run install(16, 0, 8) => done refused {}
+//! run install(16, 0, 9) => done refused {}
+//! run install(16, 0, 10) => done refused {}
+
+pub control totals(mode: u8, added: u64, removed: u64)
+    ■ live {ready: usize} │ refused │ broken
+│ Δ store.create(): made {~pool}
+│ Δ replay.begin(1): made {~p}
+│ ? mode ≠ 0 →
+│ ┆ Δ feed(~p, ~pool, 14, 1): added │ broken → ■ broken
+│ Δ queues.finish(pool, p, 0): ready {~s, ~t} │ inconsistent → ■ broken
+│ ? mode = 2 →
+│ ┆ Δ store.delete(~s, ~t, 14): deleted │ missing → ■ broken │ inconsistent → ■ broken
+│ t.total_jobs ← added
+│ t.total_deletes ← removed
+│ Δ stats.job_counts(s, t)
+│ ├ counted {r} →
+│ │ ┆ ? r.total ≠ added ∨ r.deletes ≠ removed ∨ r.reserved ≠ 0 → ■ broken
+│ │ ┆ ■ live {r.ready}
+│ └ inconsistent → ■ refused
+╵
+
+//! run totals(0, 0, 0) => done live {0}
+//! run totals(0, 0, 1) => done refused {}
+//! run totals(1, 0, 0) => done live {1}
+//! run totals(1, 1, 0) => done refused {}
+//! run totals(1, 18446744073709551615, 18446744073709551615) => done live {1}
+//! run totals(2, 0, 1) => done live {0}
+//! run totals(2, 0, 2) => done refused {}
+//! run totals(2, 18446744073709551614, 18446744073709551615) => done live {0}
+//! run totals(2, 18446744073709551615, 0) => done refused {}

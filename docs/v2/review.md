@@ -2139,6 +2139,13 @@ only the tube or the list number stopped earlier. The extra case
 sets both numbers to the same wrong value, so the list must reject
 the job's tube.
 
+The first run for 16.375 failed five of 13 scripts. For instance
+`install(16, 0, 0)` gave `done broken {}` instead of a head of
+14 and four live jobs. Counting only this process's puts and
+deletes made a tube with recovered jobs appear inconsistent.
+The tube now keeps a separate initial count. The comparison
+also covers a deletion before the first new put.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

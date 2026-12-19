@@ -15,13 +15,25 @@ pub copy struct counts {
     deletes: u64
 }
 
+┄ The wire totals start at zero on every restart. Subtract the
+┄ smaller total first so the intermediate sum need not overflow.
+control live_count(t: &schedule.tube) ■ counted {live: u64} │ inconsistent
+│ base := u64(t.recovered)
+│ ? t.total_deletes > t.total_jobs →
+│ ┆ removed := t.total_deletes - t.total_jobs
+│ ┆ ? removed > base → ■ inconsistent
+│ ┆ ■ counted {base - removed}
+│ added := t.total_jobs - t.total_deletes
+│ ? added > u64.max - base → ■ inconsistent
+│ ■ counted {base + added}
+╵
+
 ┄ Read only between commands. Every live job outside the three
 ┄ queues belongs to a reservation. An unfinished put is in none
 ┄ of the counts, even when it has a slot and a ticket.
 pub control job_counts(pool: &store.pool, t: &schedule.tube)
     ■ counted {value: counts} │ inconsistent
-│ ? t.total_deletes > t.total_jobs → ■ inconsistent
-│ live := t.total_jobs - t.total_deletes
+│ Δ live_count(t): counted {live} │ inconsistent → ■ inconsistent
 │ ? live > u64(len(pool.directory.index)) → ■ inconsistent
 │ ready := len(t.ready)
 │ ? t.urgent > ready ∨ u64(ready) > live → ■ inconsistent

@@ -16013,6 +16013,27 @@ and damaged metadata. Ten changes in replay and eight in scheduling
 failed cases. The original 26 schedule and store scripts still
 agreed in the interpreters.
 
+### 16.375 Build all three queues and count recovered jobs, 18 December 2026
+
+[Startup](../../v2/applications/beanstalkd/replay_queues.rails)
+takes ownership of the pool and pending order. Each removal frees
+the job's two links before placing it in its final queue. If
+installation fails, neither a pool nor a tube comes back. The
+tube records how many jobs survived. Its live count starts there
+and follows the difference between new puts and deletions. The
+report still gives the number of puts and deletes since restart.
+
+In `beanstalkd_log`,
+`live_jobs_after_restart_are_independent_of_the_new_process_totals`
+gave 24 comparisons at both widths in the interpreters and in
+compiled code at O0 and O2. They check a partially occupied
+directory, two linked lists sharing storage, first deletion
+after restart, reuse by a producer, mixed deadlines, damaged
+startup state and large report totals. Twelve changes in queue
+installation and seven in reporting failed cases. The original
+99 tube, server and tube report scripts still agreed in the
+interpreters.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

@@ -12,6 +12,7 @@ pub struct tube {
     service: suspension,
     pauses: u64,
     buried_jobs: buried.line,
+    recovered: usize,
     total_jobs: u64,
     total_deletes: u64,
     users: u32,
@@ -21,7 +22,7 @@ pub struct tube {
 
 pub control create(number: usize) ■ made {value: tube}
 │ Δ buried.create(number): made {line}
-│ ■ made {tube {number, [], [], 0, suspension.active, 0, line, 0, 0, 0, 0, 0}}
+│ ■ made {tube {number, [], [], 0, suspension.active, 0, line, 0, 0, 0, 0, 0, 0}}
 ╵
 
 pub control deadline(now: i64, seconds: u32) ■ at {time: i64} │ overflow
