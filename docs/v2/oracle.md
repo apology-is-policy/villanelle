@@ -17337,6 +17337,28 @@ both builds. Eleven changes failed cases. They include keeping
 a departed client's entry, repairing the wrong key and treating
 a missing withdrawal as an error.
 
+### 16.448 Rust baselines for a waiting set, 18 December 2026
+
+[Three Rust versions](../../experiments/collections_review/waiters/waiters.rs)
+read the cases from the study itself. They use `swap_remove`
+and, respectively, a search by position, a growing vector of
+positions and a `BTreeMap`. From the root with a scratch directory
+`$out`, run
+
+```sh
+rustc --edition 2021 -D warnings --test -C opt-level=3 experiments/collections_review/waiters/waiters.rs -o "$out/check"
+"$out/check"
+```
+
+Both this build and the one with `--cfg allocation_counts` gave
+`test result: ok. 1 passed; 0 failed` for all 105 cases. Fourteen
+changes to the algorithms failed the test. The counting program
+also compares the first result, allocations and peak bytes with
+a second call outside the timer. Changing the first count from
+four to five for the direct table on the three rounds of §16.444
+failed that comparison. All three original digests were
+`15996060148900673856`.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

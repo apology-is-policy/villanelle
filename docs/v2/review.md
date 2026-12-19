@@ -2518,6 +2518,10 @@ Section 16.447 adds the sparse map to the waiting client study.
 The three layouts agree on the cases given so far. The native
 comparison and any change to the server remain open.
 
+Section 16.448 checks the three Rust versions on the same
+inputs as the Rails programs. This covers the event results,
+the final waiting line and cursor. It gives no timing claim.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
