@@ -30,3 +30,24 @@ pub control play(bytes: &[u8], limit: u32)
 │ Δ jobs.read(pool.directory, key): found {j} │ missing → ■ broken
 │ ■ read {used, count, next, j.priority, clone(j.data)}
 ╵
+
+┄ An error at the next record must leave the preceding job in the pool.
+pub control after_error(bytes: &[u8])
+    ■ loaded {used: usize}
+    ■ retained {offset: usize, priority: u32, body: [u8]}
+    ■ broken
+│ Δ store.create(): made {~pool}
+│ Δ replay.begin(1): made {~pending}
+│ Δ segment.read(~pending, ~pool, "default", 65535, bytes, 1)
+│ ├ loaded {used} → ■ loaded {used}
+│ ├ invalid {offset}
+│ ├ unsupported   → ■ broken
+│ ├ incomplete    → ■ broken
+│ ├ other_tube    → ■ broken
+│ ├ too_big       → ■ broken
+│ └ inconsistent  → ■ broken
+│ ? pending.order.count ≠ 1 ∨ len(pool.directory.index) ≠ 1 → ■ broken
+│ Δ jobs.locate(pool.directory, 1): found {key} │ missing → ■ broken
+│ Δ jobs.read(pool.directory, key): found {j} │ missing → ■ broken
+│ ■ retained {offset, j.priority, clone(j.data)}
+╵

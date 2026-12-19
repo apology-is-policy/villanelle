@@ -635,8 +635,13 @@ the file number of its last full record (sections 16.377 to
 16.386). The job and server reports accept file numbers and
 counters. The directory host excludes a second writer and the
 reader distinguishes a segment from a name that only affects
-the next writer (sections 16.387 to 16.396). The tests supply
-the files. The running server still needs replay at startup,
+the next writer (sections 16.387 to 16.396). The pinned server
+reads [two files written by the port](../v2/applications/beanstalkd/README.md#restarting-on-files-written-by-the-port).
+An interrupted burial could delete a job on restart. The writer
+now replaces its first byte last, preserving the previous job at
+all 85 tested cuts (sections 16.397 to 16.409). This measures a
+process exit without cleanup. Power loss remains untested. The
+running server still needs replay at startup,
 log writes, several tubes, reservation commands and the full
 comparison. The original upstream version 5 test fails on the
 quoted tube name even against the pinned server (16.388).

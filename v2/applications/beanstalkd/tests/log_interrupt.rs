@@ -40,22 +40,50 @@ fn main() {
     for cut in 0..=84 {
         let bytes = stop(writer, &root, cut);
         let end = 101 + cut as usize;
-        assert_eq!(&bytes[..end], &full[..end]);
+        assert_eq!(&bytes[..101], &full[..101]);
+        if cut > 0 {
+            assert_eq!(bytes[101], 255);
+            assert_eq!(&bytes[102..end], &full[102..end]);
+        }
         assert!(bytes[end..].iter().all(|&b| b == 0));
+
+        // Keep the historical control. Reassemble the same prefix without
+        // the guard and observe what the existing file format says.
+        let mut plain = bytes[..185].to_vec();
+        plain[101] = 0;
         let result = match cut {
             0..=4 => "read {101, 1, 2, 11, [97, 0, 255, 98]}",
             5..=36 => "invalid {101}",
             37..=80 => "read {185, 0, 2, 0, []}",
             _ => "read {185, 1, 2, 91, [97, 0, 255, 98]}",
         };
+        writeln!(cases, "//! run play({plain:?}, 65535) => done {result}").unwrap();
+        let held = if cut == 0 {
+            "loaded {101}"
+        } else {
+            "retained {101, 11, [97, 0, 255, 98]}"
+        };
         writeln!(
             cases,
-            "//! run play({:?}, 65535) => done {result}",
+            "//! run after_error({:?}) => done {held}",
             &bytes[..185]
         )
         .unwrap();
     }
     fs::remove_dir_all(root).unwrap();
-    beanstalkd::check_cases("tests/beanstalkd/replay_segment.rails", &cases, 85);
-    println!("85 prefixes. Original 5, invalid 32, deleted 44, updated 4.");
+    writeln!(
+        cases,
+        "//! run play({:?}, 65535) => done read {{185, 1, 2, 91, [97, 0, 255, 98]}}",
+        &full[..185]
+    )
+    .unwrap();
+    writeln!(
+        cases,
+        "//! run after_error({:?}) => done loaded {{185}}",
+        &full[..185]
+    )
+    .unwrap();
+    beanstalkd::check_cases("tests/beanstalkd/replay_segment.rails", &cases, 172);
+    println!("Without the guard, 44 deletions. With it, job 1 kept at all 85 cuts.");
+    println!("After the last byte, priority 91.");
 }

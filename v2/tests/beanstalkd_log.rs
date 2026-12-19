@@ -1701,3 +1701,56 @@ fn the_directory_scan_distinguishes_writer_hints_from_segments_to_read() {
     }
     beanstalkd::check_cases("tests/beanstalkd/log_name.rails", &cases, 144);
 }
+
+#[test]
+fn an_interrupted_burial_keeps_the_job_until_the_first_byte_is_replaced() {
+    let mut cases = String::new();
+    let job = Record {
+        id: 1,
+        priority: 11,
+        size: 6,
+        ..SAMPLE
+    };
+    let mut prefix = 7u32.to_le_bytes().to_vec();
+    prefix.extend(frame(b"default", job, b"a\0\xffb"));
+    let change = frame(
+        b"",
+        Record {
+            priority: 91,
+            state: 3,
+            ..job
+        },
+        b"",
+    );
+    assert_eq!((prefix.len(), change.len()), (101, 84));
+    for n in [1, 4, 5, 36, 37, 80, 81, 84] {
+        let mut bytes = prefix.clone();
+        bytes.extend(&change[..n]);
+        bytes.resize(185, 0);
+        bytes[101] = 255;
+        writeln!(
+            cases,
+            "//! run after_error({bytes:?}) => done retained {{101, 11, [97, 0, 255, 98]}}"
+        )
+        .unwrap();
+    }
+    writeln!(
+        cases,
+        "//! run after_error({prefix:?}) => done loaded {{101}}"
+    )
+    .unwrap();
+    prefix.extend(change);
+    writeln!(
+        cases,
+        "//! run after_error({prefix:?}) => done loaded {{185}}"
+    )
+    .unwrap();
+    writeln!(
+        cases,
+        "//! run play({prefix:?}, 4) => done read {{185, 1, 2, 91, [97, 0, 255, 98]}}"
+    )
+    .unwrap();
+    // A bad first record has no preceding job to retain.
+    cases.push_str("//! run after_error([7, 0, 0, 0, 255, 0, 0, 0]) => done broken {}\n");
+    beanstalkd::check_cases("tests/beanstalkd/replay_segment.rails", &cases, 12);
+}

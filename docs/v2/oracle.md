@@ -16587,6 +16587,33 @@ is present but the state is still zero, so the reader deletes
 the job. At 81 to 84 it sees the new priority. Twelve changes
 failed, including expecting the old job to remain at length 37.
 
+### 16.409 Replace the first byte last, 18 December 2026
+
+[The writer](../../v2/applications/beanstalkd/host/append.c)
+starts each record with byte 255, which cannot begin the little-endian
+length of a tube name of at most 200 bytes. Only after the last part
+has reached the file does it replace that byte with the original
+one. The positioned write leaves the file offset alone. An interrupted
+final write retries. An error stops further appends on this writer.
+
+The exit experiment in section 16.408 now runs 172 comparisons.
+It reconstructs the old unguarded inputs too. The 44 deletions
+remain reproducible on those inputs. In each of 85 interrupted
+writes from the new host, the previous job survives at priority
+11. After the final write it has priority 91. For a nonempty
+unfinished record, the decoder reports the invalid length at
+offset 101 and keeps the good prefix.
+
+In `v2`, `cargo test --test beanstalkd_log an_interrupted_burial`
+checks twelve cases and `cargo test --test beanstalkd_socket
+the_log_writer_keeps` checks the native writes. Six changes to
+the replay observation and thirty to the native writer failed.
+A first change bypassed the empty-header check and exposed a null
+read in the test hook. The hook now checks the pointer first and
+the change fails that assertion. The six writer builds gave the
+same completed files as the six in 16.407. The original server
+read all twelve pairs.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

@@ -2308,12 +2308,20 @@ pinned server reads two files from the port's generated interface.
 The fixture supplies the records and the point of rotation. The
 listener does neither yet.
 
-**Open, 18 December 2026. A partial burial can remove a job.**
+**Found 18 December 2026. A partial burial can remove a job.**
 Section 16.408 finds 44 prefixes of the unguarded write for which
 the reader applies a deletion. A reported error followed by close
 does not exercise this path. The file is already full of zeroes and
-the process can exit before it closes. Keep the writer out of the
-listener until an interrupted append cannot erase a previous job.
+the process can exit before it closes.
+
+**Closed for the new writer on process exit, 18 December 2026.**
+Section 16.409 and the tests
+`an_interrupted_burial_keeps_the_job_until_the_first_byte_is_replaced`
+and `the_log_writer_keeps_the_prefix_after_a_torn_append` cover the
+first-byte guard. This cannot identify an old unguarded partial
+update that already looks like a deletion. Power loss, reordering
+by storage and the listener's policy for an invalid tail remain
+outside the measurement.
 
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to

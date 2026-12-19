@@ -14,10 +14,14 @@ static int stop = -1;
 static ssize_t transfer(int fd, const struct iovec *vec, int count) {
     if (stop < 0)
         return writev(fd, vec, count);
-    if (count != 1 || vec[0].iov_len != 84 || stop > 84)
+    if (count != 2 || vec[0].iov_len != 1 || vec[1].iov_len != 83 || stop > 84)
         _exit(2);
-    if (stop && write(fd, vec[0].iov_base, (size_t)stop) != stop)
-        _exit(3);
+    if (stop > 0) {
+        struct iovec parts[] = {vec[0], vec[1]};
+        parts[1].iov_len = (size_t)stop - 1;
+        if (writev(fd, parts, 2) != stop)
+            _exit(3);
+    }
     _exit(17);
 }
 

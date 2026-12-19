@@ -1317,3 +1317,15 @@ With a direct write into the preallocated file the result was
 Only the port reads these files. Each writer exits after the
 specified prefix has reached the operating system. This does
 not simulate a power failure.
+
+The same command now checks both the earlier unguarded prefixes
+and the file left by the guarded writer. It prints
+
+```text
+Without the guard, 44 deletions. With it, job 1 kept at all 85 cuts.
+After the last byte, priority 91.
+```
+
+At a nonempty unfinished record the decoder reports the offset
+and the preceding job remains in the pool. Replacing the first byte
+does not flush the file to stable storage.

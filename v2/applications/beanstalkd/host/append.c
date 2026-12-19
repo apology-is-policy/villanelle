@@ -3,6 +3,7 @@
 
 #include <errno.h>
 #include <sys/uio.h>
+#include <unistd.h>
 
 /* The slices are borrowed only until writev returns. Check the entire
  * record before the first write, even if its body or trailer is empty. */
@@ -13,16 +14,21 @@ int32_t vn2_ext_queue_writer_append(const void **handle, const vn2_slice *header
         return VN2_QUEUE_WRITER_APPEND_FAILED;
     uint32_t space = file->limit - file->used;
     const vn2_slice *parts[] = {header, body, trailer};
-    struct iovec vec[3];
-    int count = 0;
+    /* A zero state is a deletion. Without a guard a partially written
+     * update can have a real ID and size followed by preallocated zeroes.
+     * No valid name length starts with 255 (the maximum is 200). */
+    unsigned char pending = 255;
+    struct iovec vec[4] = {{&pending, 1}};
+    int count = 1;
     for (int i = 0; i < 3; i++) {
         const vn2_slice *part = parts[i];
         if (part->len > space)
             return VN2_QUEUE_WRITER_APPEND_NO_SPACE;
-        if (part->len) {
-            space -= (uint32_t)part->len;
-            vec[count++] = (struct iovec){(void *)part->data, (size_t)part->len};
-        }
+        space -= (uint32_t)part->len;
+        size_t skip = i == 0 ? 1 : 0;
+        if (part->len > skip)
+            vec[count++] = (struct iovec){(unsigned char *)part->data + skip,
+                                         (size_t)part->len - skip};
     }
 
     int first = 0;
@@ -45,6 +51,16 @@ int32_t vn2_ext_queue_writer_append(const void **handle, const vn2_slice *header
             vec[first].iov_base = (unsigned char *)vec[first].iov_base + used;
             vec[first].iov_len -= used;
         }
+    }
+    /* Replace the guard only after the entire record has been written.
+     * pwrite leaves the next sequential write at the end of the record. */
+    ssize_t n;
+    do {
+        n = pwrite(file->fd, header->data, 1, file->used);
+    } while (n < 0 && errno == EINTR);
+    if (n != 1) {
+        file->failed = 1;
+        return VN2_QUEUE_WRITER_APPEND_FAILED;
     }
     file->used = file->limit - space;
     return VN2_QUEUE_WRITER_APPEND_WRITTEN;
