@@ -105,6 +105,7 @@ pub control detach(state: &~pool, t: &~schedule.tube, key: jobs.ticket)
     ■ detached │ missing │ inconsistent
 │ Δ jobs.read(state.directory, key): found {j} │ missing → ■ missing
 │ ? j.tube ≠ t.number → ■ missing
+│ Δ j.lease: free │ held → ■ missing
 │ ? t.urgent > len(t.ready) → ■ inconsistent
 │ ? key.slot ≥ len(state.places) → ■ inconsistent
 │ ? state.places[key.slot] = usize.max →

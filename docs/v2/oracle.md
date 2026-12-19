@@ -17081,6 +17081,27 @@ changes failed cases. The jobs test
 them. The 100 cases in `buried`, `inspect`, `replay_queues`
 and `replay_finish` still agreed in both interpreters.
 
+### 16.434 Claim jobs from several tubes on one connection, 18 December 2026
+
+A connection's ledger holds its owner number, the head of its
+claim order and the deadline heap. `held.claim` checks the slot
+table lengths, head and adjacent reservations before taking a
+ticket from a tube. Each checked reservation must have the same
+owner and deadline in the job and the index. Claim number
+exhaustion leaves a ready job ready. A successful claim removes
+the old queue entry, appends the slot to the claim order and
+inserts the deadline at the original slot. An ordinary delete
+must refuse a held job before interpreting its position or links.
+
+Run `vn2 test v2/tests/beanstalkd/held.rails`. The 62 cases
+include all 24 claim permutations of four jobs in two tubes,
+initially two ready, one delayed and one buried. They check
+the remaining queues, both orders, ties, stale IDs, a competing
+connection, overflow and 17 refusal cases. The jobs test
+`claims_cross_tubes_without_confusing_their_queue_positions`
+also compiles them. Nineteen ledger changes and two changes
+to the tube removal path failed cases.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

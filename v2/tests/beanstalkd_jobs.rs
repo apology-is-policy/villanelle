@@ -472,3 +472,8 @@ fn a_touch_moves_the_deadline_and_preserves_the_claim_ordinal() {
 fn each_slot_has_two_links_shared_between_orders() {
     check_client("links", include_str!("beanstalkd/links.rails"), 97);
 }
+
+#[test]
+fn claims_cross_tubes_without_confusing_their_queue_positions() {
+    check_client("held", include_str!("beanstalkd/held.rails"), 62);
+}

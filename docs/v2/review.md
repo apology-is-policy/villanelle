@@ -2442,6 +2442,19 @@ operations. The checks are local. They cannot establish that an
 arbitrary slot belongs to a given large ring. Connection operations
 still need to establish membership by owner and job identity.
 
+Section 16.434 checks the first connection operation. Without
+the lease check in `store.detach`, a generic delete mistook
+the reservation position and links for inconsistent tube data.
+`held.rails` case `protect` reproduces the failure and checks
+the reservation after both a kick and a delete. The correction
+is confined to the port. The service still has no per-connection
+reservation ledger.
+
+The first version of the refusal fixture accumulated all damage
+branches in one control. Its check was stopped after 19 seconds
+with resident memory above 1 GiB. Returning after the selected
+change kept all 17 cases and validated 4,724 certificates.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

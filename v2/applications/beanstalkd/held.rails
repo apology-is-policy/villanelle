@@ -1,0 +1,67 @@
+import "buried.rails" as ring
+import "deadlines.rails" as deadlines
+import "jobs.rails" as jobs
+import "reserve.rails" as reserve
+import "schedule.rails" as schedule
+import "store.rails" as store
+
+┄ One per connection. The disconnect order follows the links
+┄ from head. Both orders contain exactly len(due.items) jobs.
+pub struct ledger {owner: u64, head: usize, due: deadlines.queue}
+
+pub control create(owner: u64) ■ made {value: ledger}
+│ Δ deadlines.create(): made {due}
+│ ■ made {ledger {owner, usize.max, due}}
+╵
+
+control member(s: &store.pool, q: &ledger, slot: usize)
+    ■ found {key: jobs.ticket, until: i64} │ inconsistent
+│ Δ deadlines.find(q.due, s.places, slot): found {e} │ missing → ■ inconsistent
+│ ? slot ≥ len(s.directory.rows) → ■ inconsistent
+│ Δ s.directory.rows[slot]
+│ ├ live {j}
+│ ├ receiving → ■ inconsistent
+│ └ vacant    → ■ inconsistent
+│ Δ j.lease: held {who, time} │ free → ■ inconsistent
+│ ? who ≠ q.owner ∨ time ≠ e.until → ■ inconsistent
+│ ■ found {jobs.ticket {j.id, slot}, time}
+╵
+
+┄ Check the connection's head and its neighbors before detaching
+┄ another job from its tube. The tail may belong to another tube.
+control room(s: &store.pool, q: &ledger) ■ available │ exhausted │ inconsistent
+│ ? len(s.places) ≠ len(s.links) ∨ len(s.links) ≠ len(s.directory.rows) → ■ inconsistent
+│ size := len(q.due.items)
+│ ? size = 0 →
+│ ┆ ? q.head ≠ usize.max ∨ q.due.next ≠ 0 → ■ inconsistent
+│ ┆ ■ available
+│ Δ member(s, q, q.head): found │ inconsistent → ■ inconsistent
+│ Δ ring.neighbors(s.links, q.head, size, q.head)
+│ ├ linked {tail, second}
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+│ Δ member(s, q, tail): found │ inconsistent → ■ inconsistent
+│ Δ member(s, q, second): found │ inconsistent → ■ inconsistent
+│ ? q.due.next = u64.max → ■ exhausted
+│ ■ available
+╵
+
+pub control claim(s: &~store.pool, t: &~schedule.tube, q: &~ledger, key: jobs.ticket, now: i64)
+    ■ reserved {until: i64} │ missing │ overflow │ exhausted │ inconsistent
+│ Δ room(s, q): available │ exhausted → ■ exhausted │ inconsistent → ■ inconsistent
+│ Δ reserve.claim(~s, ~t, key, q.owner, now)
+│ ├ reserved {time}
+│ ├ missing      → ■ missing
+│ ├ overflow     → ■ overflow
+│ └ inconsistent → ■ inconsistent
+│ Δ ring.append_slot(~s.links, q.head, len(q.due.items), key.slot)
+│ ├ added {front, length}
+│ └ inconsistent → ■ inconsistent
+│ Δ deadlines.add(~q.due, ~s.places, key.slot, time)
+│ ├ added
+│ ├ occupied     → ■ inconsistent
+│ ├ unknown_slot → ■ inconsistent
+│ └ exhausted    → ■ inconsistent
+│ q.head ← front
+│ ■ reserved {time}
+╵
