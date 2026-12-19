@@ -16885,6 +16885,28 @@ changes to the inputs, accounting or output of the driver failed
 checks. The 56 scripted cases still agreed at both widths and
 levels after sharing the step decoder with the driver.
 
+### 16.424 Order the canonical segment numbers, 18 December 2026
+
+After the [three studies](../redesign-plan.md#phase-5-language-breadth)
+the author chose an indexed heap per connection with the slot
+links reused for disconnect order (16.268), a name scan until 160
+tubes followed by a first-name check and an ordered index kept
+until empty (16.307), and a vector sorted once for replay (16.397).
+
+[The replay order](../../v2/applications/beanstalkd/log_order.rails)
+uses the library sort on the owned vector. It rejects a repeated
+number or a value outside the signed file range. A hint can raise
+the number for the next writer but never adds a read. Empty input
+starts at 1. At 2,147,483,647 there is no successor. The first
+check for equality with that limit left the addition unproved
+after the loop. Testing the upper bound directly validated 2,441
+certificates including the sorting library.
+
+In `v2`, `cargo test --test beanstalkd_log recovery_orders_file_numbers`
+checks 85 cases. Both interpreters, both index widths and levels
+0 and 2 agreed. Fifteen changes failed cases, including reversing
+the comparison and letting a duplicate through.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

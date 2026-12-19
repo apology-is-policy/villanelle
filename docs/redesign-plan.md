@@ -737,6 +737,22 @@ their peak was 234,560 bytes against 152,832 with boxes. A reference
 saved by a queue must identify the job occupying a slot so that an
 old reference cannot reach a new occupant.
 
+**Three choices for the port, 18 December 2026.** The author chose
+the following after the paired trials. Each measurement isolates
+a part of the server.
+
+- For [reservation deadlines](../experiments/collections_review/reservations/README.md),
+  give each connection an indexed binary heap. Reuse the two links
+  in each held slot for disconnect order. An earlier reservation
+  wins a tie. Touching a job keeps that order.
+- For [tube names](../experiments/collections_review/tube_names/README.md),
+  scan in listing order until the count reaches 160. Then build an
+  ordered index and keep it until the list empties. Check the first
+  name in listing order before consulting the index.
+- For [recovery](../experiments/collections_review/log_order/README.md),
+  collect the canonical file numbers in a vector and sort it once.
+  A spelling that only affects the next writer adds no read.
+
 ### Phase 6. Algebra at compile time
 
 - **Symbolic automata.** The checker already computes, for each instruction, the

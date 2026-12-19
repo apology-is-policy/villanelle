@@ -1,0 +1,34 @@
+import "../../library/ordering.rails" as ordering
+
+struct ascending {}
+
+implement ordering.comparator for ascending
+│ type item := u32
+│ control compare(rule: &self, left: &u32, right: &u32) ■ before │ equal │ after
+│ │ ? left < right → ■ before
+│ │ ? left = right → ■ equal
+│ │ ■ after
+│ ╵
+╵
+
+┄ Sort just the canonical names. An alternative spelling can
+┄ raise the next writer number without causing a second read.
+pub control order(segments: [u32], hint: u32)
+    ■ ordered {numbers: [u32], next: u32} ⇐ 0 < next ∧ next ≤ 2147483647
+    ■ exhausted
+    ■ inconsistent
+│ ? hint > 2147483647 → ■ inconsistent
+│ rule := ascending {}
+│ Δ ordering.sort(segments, &rule): sorted {numbers}
+│ ~high := hint
+│ ~first := true
+│ ~previous: u32 := 0
+│ ∀ number ∈ numbers
+│ ║ ? number > 2147483647 → ■ inconsistent
+│ ║ ? ¬first ∧ number ≤ previous → ■ inconsistent
+│ ║ first ← false
+│ ║ previous ← u32(number)
+│ ║ ? number > high → high ← u32(number)
+│ ? high ≥ 2147483647 → ■ exhausted
+│ ■ ordered {numbers, high + 1}
+╵

@@ -6,14 +6,14 @@ away [the last takes its place](https://github.com/beanstalkd/beanstalkd/blob/25
 The order of the surviving names is visible in `list-tubes`. Sorting
 that list for lookup would change the protocol.
 
-## What to try in the port
+## The author's choice on 18 December 2026
 
 Keep the slots in listing order. Scan while the list is small. At
-160 live tubes consider building a second index from name to slot.
-Check the first name in listing order before looking in the index.
-Keep the index until the list empties to avoid repeated builds near
-the transition. The threshold and the lifetime are proposals. This
-experiment measures the component operations, with no transition,
+160 live tubes build an ordered index from name to slot. Check
+the first name in listing order before looking in the index.
+Keep the index until the list empties to avoid repeated builds
+near the transition. This experiment measures the component
+operations, with no transition,
 deletion, socket traffic or application timings.
 
 Scanning has the lowest extra storage. Indexing earlier helps with

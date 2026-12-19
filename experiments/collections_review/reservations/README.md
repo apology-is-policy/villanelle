@@ -32,6 +32,10 @@ reuse that space. The indexed version still needs a 24-byte entry per
 place in the connection's heap on a 64-bit machine. The experiment
 allocates a position vector of its own for this version.
 
+The author chose the indexed heap on 18 December 2026. Reuse the
+two links in each held slot to preserve disconnect order. The
+measurement above does not include disconnects.
+
 ## Reproduce
 
 From the repository root with `vn2` at `4fa8a0e3`:

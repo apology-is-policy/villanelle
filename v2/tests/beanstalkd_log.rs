@@ -1898,3 +1898,8 @@ fn the_current_writer_books_a_whole_charge_or_keeps_its_counts() {
 fn book_then_write_keeps_the_open_files_in_order_across_repeated_advances() {
     check_replay("log_model", include_str!("beanstalkd/log_model.rails"), 56);
 }
+
+#[test]
+fn recovery_orders_file_numbers_once_and_keeps_hints_out_of_the_list() {
+    check_replay("log_order", include_str!("beanstalkd/log_order.rails"), 85);
+}

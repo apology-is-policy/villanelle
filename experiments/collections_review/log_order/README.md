@@ -35,7 +35,8 @@ extra storage and won the larger trial. Only one pass needs the numbers.
 At 1,024 files the vector made 12 allocations or resizes and requested
 10,416 bytes in total, with 6,272 live at peak. The map made 31 requests
 for 14,280 bytes in total, with 13,240 live at peak. Neither approach needs
-an allocation per missing file. The decision remains with the author.
+an allocation per missing file. The author chose to collect and sort
+the numbers once on 18 December 2026.
 
 ## Cost away from file I/O
 

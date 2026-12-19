@@ -1779,7 +1779,7 @@ the service, persistence and a full comparison with upstream.
 
 The [tube name comparison](../../experiments/collections_review/tube_names/README.md)
 of 18 December (oracle 16.307) covers name lookup and index construction.
-It leaves the choice of a directory to the author. Updates during client
+The choice is recorded in section 16.424. Updates during client
 traffic, tube lifetime and multi-tube command handling remain open.
 
 The list writer (18 December, oracle 16.308) has 22 cases in
@@ -2262,8 +2262,8 @@ Section 16.397 compares three replay orders on the same input.
 Scanning the range tried 8,065 names for 64 files spaced 128 apart.
 Sorting a vector tried 64. On 4,096 shuffled consecutive numbers
 with the headers in memory, the vector path took 3.56 times the
-time of Rust with stable sort. The port still awaits a choice of
-order. Neither run measures complete recovery.
+time of Rust with stable sort. Section 16.424 records the choice.
+Neither run measures complete recovery.
 
 Section 16.398 checks a single segment against a limit supplied by
 the reader. Files left by an older writer can be larger than the
@@ -2391,6 +2391,11 @@ covers reservation and successful spending for the measured
 operations, including an advance when a deletion is written.
 The history retains closed files. No live file directory, disk
 allocations, maintenance or compaction are part of the model.
+
+The author chose the arrangements in sections 16.268, 16.307
+and 16.397 on 18 December. Section 16.424 checks the numeric
+order without reading the directory. The running server still
+has a single tube and no reservation commands.
 
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
