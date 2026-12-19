@@ -555,3 +555,8 @@ fn a_reservation_reply_keeps_its_bytes_after_expiry_and_slot_reuse() {
         67,
     );
 }
+
+#[test]
+fn an_explicit_claim_returns_a_reserved_message_even_during_a_pause() {
+    check_client("delivery", include_str!("beanstalkd/delivery.rails"), 82);
+}

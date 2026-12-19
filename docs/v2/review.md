@@ -2546,6 +2546,10 @@ payload. The copy takes place even when a client would finish
 before the deadline. The cost on a live connection remains to
 measure.
 
+Section 16.454 prepares an explicit reservation reply against
+a pool, one tube and a ledger. The live client still needs its
+ledger, worker accounting and timer.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

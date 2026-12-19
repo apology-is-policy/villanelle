@@ -17470,6 +17470,22 @@ last representable tick and a second job in the same slot.
 Twelve changes failed cases, including returning the wrong ID,
 skipping the tube check and copying no bytes.
 
+### 16.454 The reply to an explicit claim, 18 December 2026
+
+[An explicit reservation](../../v2/applications/beanstalkd/delivery.rails)
+looks up the ID, claims its ticket with the connection ledger
+and prepares the `RESERVED` header and owned bytes before it
+leaves the pool. The ID can select a ready, delayed or buried
+job during a pause, as in §16.452. A held job misses even for
+its current owner. Time overflow, exhausted order numbers and
+a damaged ledger remain separate outcomes.
+
+`an_explicit_claim_returns_a_reserved_message_even_during_a_pause`
+checks 82 cases in both interpreters and compiled code at both
+widths and optimization levels. Fourteen changes failed cases,
+including treating a pause as a refusal, sending `FOUND` and
+starting the deadline at zero.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

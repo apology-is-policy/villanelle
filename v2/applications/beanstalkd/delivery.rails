@@ -1,0 +1,32 @@
+import "held.rails" as held
+import "jobs.rails" as jobs
+import "output.rails" as output
+import "reply.rails" as reply
+import "schedule.rails" as schedule
+import "store.rails" as store
+
+control prepare(
+    s: &store.pool, t: &schedule.tube, q: &held.ledger, key: jobs.ticket, until: i64
+) ■ reserved {send: output.pending, deadline: i64} │ inconsistent
+│ Δ held.payload(s, t, q, key)
+│ ├ reserved {id, data}
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+│ Δ output.with_body(reply.payload.reserved {id}, data): made {message}
+│ ■ reserved {message, until}
+╵
+
+┄ An explicit claim never waits for a pause or the end of a delay.
+pub control by_id(
+    s: &~store.pool, t: &~schedule.tube, q: &~held.ledger, id: u64, now: i64
+)
+    ■ reserved {send: output.pending, deadline: i64}
+    ■ missing │ overflow │ exhausted │ inconsistent
+│ Δ jobs.locate(s.directory, id): found {key} │ missing → ■ missing
+│ Δ held.claim(~s, ~t, ~q, key, now)
+│ ├ reserved {time} → forward prepare(s, t, q, key, time)
+│ ├ missing         → ■ missing
+│ ├ overflow        → ■ overflow
+│ ├ exhausted       → ■ exhausted
+│ └ inconsistent    → ■ inconsistent
+╵

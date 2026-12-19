@@ -1,0 +1,147 @@
+import "held.rails" as sample
+import "held_delete.rails" as filled
+import "../../applications/beanstalkd/delivery.rails" as delivery
+import "../../applications/beanstalkd/held.rails" as held
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/output.rails" as output
+import "../../applications/beanstalkd/schedule.rails" as schedule
+import "../../applications/beanstalkd/store.rails" as store
+
+pub control inspect(send: &output.pending, deadline: i64)
+    ■ sent {header: [u8], data: [u8], until: i64} │ broken
+│ ? send.head_sent ≠ 0 ∨ send.body_sent ≠ 0 ∨ send.tail_sent ≠ 0 → ■ broken
+│ header: &[u8] := bytes(send.header)
+│ ■ sent {clone(header), clone(send.data), deadline}
+╵
+
+pub control choose(id: u64, left: bool, now: i64, paused: bool)
+    ■ sent {header: [u8], data: [u8], until: i64}
+    ■ missing │ overflow │ broken
+│ Δ sample.start(): ready {~s, ~a, ~b, ~q} │ broken → ■ broken
+│ ? left → forward select(~s, ~a, ~q, id, now, paused)
+│ forward select(~s, ~b, ~q, id, now, paused)
+╵
+
+control select(
+    s: &~store.pool, t: &~schedule.tube, q: &~held.ledger, id: u64, now: i64, paused: bool
+)
+    ■ sent {header: [u8], data: [u8], until: i64}
+    ■ missing │ overflow │ broken
+│ ? paused →
+│ ┆ Δ schedule.pause(~t, 0, 120): paused │ overflow → ■ broken
+│ Δ delivery.by_id(~s, ~t, ~q, id, now)
+│ ├ reserved {message, time}
+│ ├ missing →
+│ │ ┆ ? len(q.due.items) ≠ 0 → ■ broken
+│ │ ┆ ■ missing
+│ ├ overflow →
+│ │ ┆ ? len(q.due.items) ≠ 0 → ■ broken
+│ │ ┆ ■ overflow
+│ ├ exhausted    → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ held.oldest(s, q): found {key, end} │ empty → ■ broken │ inconsistent → ■ broken
+│ ? key.id ≠ id ∨ time ≠ end → ■ broken
+│ Δ delivery.by_id(~s, ~t, ~q, id, now)
+│ ├ reserved     → ■ broken
+│ ├ missing
+│ ├ overflow     → ■ broken
+│ ├ exhausted    → ■ broken
+│ └ inconsistent → ■ broken
+│ forward inspect(message, time)
+╵
+
+pub control occupied(order: &[u64], id: u64, damage: u32)
+    ■ missing │ exhausted │ inconsistent │ broken
+│ Δ filled.fill(order): ready {~s, ~a, ~b, ~q} │ broken → ■ broken
+│ ? damage > 0 →
+│ ┆ Δ sample.disturb(~s, ~a, ~b, ~q, damage): set │ broken → ■ broken
+│ Δ delivery.by_id(~s, ~a, ~q, id, 11)
+│ ├ reserved     → ■ broken
+│ ├ missing      → ■ missing
+│ ├ overflow     → ■ broken
+│ ├ exhausted    → ■ exhausted
+│ └ inconsistent → ■ inconsistent
+╵
+
+//! run choose(1, true, -9223372036854775808, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 49, 13, 10], [1], -9223372034854775808}
+//! run choose(1, true, -9223372036854775808, true) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 49, 13, 10], [1], -9223372034854775808}
+//! run choose(1, true, -1, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 49, 13, 10], [1], 1999999999}
+//! run choose(1, true, -1, true) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 49, 13, 10], [1], 1999999999}
+//! run choose(1, true, 0, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 49, 13, 10], [1], 2000000000}
+//! run choose(1, true, 0, true) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 49, 13, 10], [1], 2000000000}
+//! run choose(1, true, 314, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 49, 13, 10], [1], 2000000314}
+//! run choose(1, true, 314, true) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 49, 13, 10], [1], 2000000314}
+//! run choose(1, true, 9223372034854775807, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 49, 13, 10], [1], 9223372036854775807}
+//! run choose(1, true, 9223372034854775807, true) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 49, 13, 10], [1], 9223372036854775807}
+//! run choose(1, true, 9223372034854775808, false) => done overflow {}
+//! run choose(1, true, 9223372034854775808, true) => done overflow {}
+//! run choose(1, true, 9223372036854775807, false) => done overflow {}
+//! run choose(1, true, 9223372036854775807, true) => done overflow {}
+//! run choose(1, false, 0, true) => done missing {}
+//! run choose(2, false, -9223372036854775808, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 50, 32, 49, 13, 10], [2], -9223372035854775808}
+//! run choose(2, false, -9223372036854775808, true) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 50, 32, 49, 13, 10], [2], -9223372035854775808}
+//! run choose(2, false, -1, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 50, 32, 49, 13, 10], [2], 999999999}
+//! run choose(2, false, -1, true) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 50, 32, 49, 13, 10], [2], 999999999}
+//! run choose(2, false, 0, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 50, 32, 49, 13, 10], [2], 1000000000}
+//! run choose(2, false, 0, true) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 50, 32, 49, 13, 10], [2], 1000000000}
+//! run choose(2, false, 314, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 50, 32, 49, 13, 10], [2], 1000000314}
+//! run choose(2, false, 314, true) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 50, 32, 49, 13, 10], [2], 1000000314}
+//! run choose(2, false, 9223372035854775807, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 50, 32, 49, 13, 10], [2], 9223372036854775807}
+//! run choose(2, false, 9223372035854775807, true) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 50, 32, 49, 13, 10], [2], 9223372036854775807}
+//! run choose(2, false, 9223372035854775808, false) => done overflow {}
+//! run choose(2, false, 9223372035854775808, true) => done overflow {}
+//! run choose(2, false, 9223372036854775807, false) => done overflow {}
+//! run choose(2, false, 9223372036854775807, true) => done overflow {}
+//! run choose(2, true, 0, true) => done missing {}
+//! run choose(3, true, -9223372036854775808, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 51, 32, 49, 13, 10], [3], -9223372031854775808}
+//! run choose(3, true, -9223372036854775808, true) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 51, 32, 49, 13, 10], [3], -9223372031854775808}
+//! run choose(3, true, -1, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 51, 32, 49, 13, 10], [3], 4999999999}
+//! run choose(3, true, -1, true) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 51, 32, 49, 13, 10], [3], 4999999999}
+//! run choose(3, true, 0, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 51, 32, 49, 13, 10], [3], 5000000000}
+//! run choose(3, true, 0, true) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 51, 32, 49, 13, 10], [3], 5000000000}
+//! run choose(3, true, 314, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 51, 32, 49, 13, 10], [3], 5000000314}
+//! run choose(3, true, 314, true) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 51, 32, 49, 13, 10], [3], 5000000314}
+//! run choose(3, true, 9223372031854775807, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 51, 32, 49, 13, 10], [3], 9223372036854775807}
+//! run choose(3, true, 9223372031854775807, true) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 51, 32, 49, 13, 10], [3], 9223372036854775807}
+//! run choose(3, true, 9223372031854775808, false) => done overflow {}
+//! run choose(3, true, 9223372031854775808, true) => done overflow {}
+//! run choose(3, true, 9223372036854775807, false) => done overflow {}
+//! run choose(3, true, 9223372036854775807, true) => done overflow {}
+//! run choose(3, false, 0, true) => done missing {}
+//! run choose(4, false, -9223372036854775808, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 52, 32, 49, 13, 10], [4], -9223372035854775808}
+//! run choose(4, false, -9223372036854775808, true) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 52, 32, 49, 13, 10], [4], -9223372035854775808}
+//! run choose(4, false, -1, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 52, 32, 49, 13, 10], [4], 999999999}
+//! run choose(4, false, -1, true) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 52, 32, 49, 13, 10], [4], 999999999}
+//! run choose(4, false, 0, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 52, 32, 49, 13, 10], [4], 1000000000}
+//! run choose(4, false, 0, true) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 52, 32, 49, 13, 10], [4], 1000000000}
+//! run choose(4, false, 314, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 52, 32, 49, 13, 10], [4], 1000000314}
+//! run choose(4, false, 314, true) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 52, 32, 49, 13, 10], [4], 1000000314}
+//! run choose(4, false, 9223372035854775807, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 52, 32, 49, 13, 10], [4], 9223372036854775807}
+//! run choose(4, false, 9223372035854775807, true) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 52, 32, 49, 13, 10], [4], 9223372036854775807}
+//! run choose(4, false, 9223372035854775808, false) => done overflow {}
+//! run choose(4, false, 9223372035854775808, true) => done overflow {}
+//! run choose(4, false, 9223372036854775807, false) => done overflow {}
+//! run choose(4, false, 9223372036854775807, true) => done overflow {}
+//! run choose(4, true, 0, true) => done missing {}
+//! run choose(0, false, 1, true) => done missing {}
+//! run choose(5, false, 1, true) => done missing {}
+//! run choose(18446744073709551615, false, 1, true) => done missing {}
+//! run occupied([2, 1, 3], 1, 0) => done missing {}
+//! run occupied([2, 1, 3], 3, 0) => done missing {}
+//! run occupied([], 1, 1) => done inconsistent {}
+//! run occupied([], 1, 2) => done inconsistent {}
+//! run occupied([], 1, 3) => done inconsistent {}
+//! run occupied([], 1, 4) => done inconsistent {}
+//! run occupied([], 1, 5) => done exhausted {}
+//! run occupied([], 1, 6) => done inconsistent {}
+//! run occupied([], 1, 7) => done inconsistent {}
+//! run occupied([], 1, 8) => done inconsistent {}
+//! run occupied([], 1, 9) => done inconsistent {}
+//! run occupied([], 1, 10) => done inconsistent {}
+//! run occupied([], 1, 11) => done inconsistent {}
+//! run occupied([], 1, 12) => done inconsistent {}
+//! run occupied([], 1, 13) => done inconsistent {}
+//! run occupied([], 1, 14) => done inconsistent {}
+//! run occupied([], 1, 15) => done inconsistent {}
+//! run occupied([], 1, 16) => done inconsistent {}
+//! run occupied([], 1, 17) => done inconsistent {}
