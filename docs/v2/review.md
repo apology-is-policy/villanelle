@@ -2561,6 +2561,10 @@ withdrawal, delivery between tasks and cancellation on shutdown.
 The multi-tube study in §16.457 starts with the watch assignment
 and event stream. No waiter representation selected.
 
+Section 16.458 supplies the search baseline for a fixed set
+of watches. Clients return immediately after each departure.
+A live server can also gain or lose clients between jobs.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

@@ -17546,6 +17546,27 @@ semantics, 0 failures` in two builds. Twenty changes failed cases,
 including treating a cancellation as a delivery and wrapping an
 additional watch into the shared first tube.
 
+### 16.458 Removing one client from several tubes, 18 December 2026
+
+[The scanning layout](../../experiments/collections_review/watches/line.rails)
+gives each tube its own line and cursor, and each client a
+vector of watched tube numbers. On delivery the supplying
+tube selects a client by cursor and removes it. Every other
+watched tube finds the client by number. On cancellation all
+its tubes do so. Each removal fills the hole from the tail.
+The client then registers on the same tubes. The comparison
+observes the chosen clients and every tube's final cursor,
+length and order.
+
+```sh
+vn2 test experiments/collections_review/watches/line.rails
+```
+
+This printed `68 runs, 68 of them compared with the erased
+semantics, 0 failures` in two builds. Nineteen changes failed
+cases, including clearing a cursor, withdrawing twice from the
+supplying tube and omitting a registration.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

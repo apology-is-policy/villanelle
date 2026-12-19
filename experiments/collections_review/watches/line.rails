@@ -1,0 +1,182 @@
+import "commands.rails" as commands
+
+pub struct queue {line: [usize], cursor: usize}
+pub struct state {tubes: [queue], watching: [[usize]]}
+
+control register(tubes: &~[queue], client: usize, watches: &[usize]) ■ added │ invalid
+│ ∀ number ∈ watches
+│ ║ index := usize(number)
+│ ║ ? index ≥ len(tubes) → ■ invalid
+│ ║ tubes[index].line.push(client)
+│ ■ added
+╵
+
+pub control build(n: usize, t: usize, fan: usize, shared: bool)
+    ■ made {value: state} │ invalid
+│ Δ commands.layout(n, t, fan, shared): valid {p} │ invalid → ■ invalid
+│ ~tubes: [queue] := []
+│ ↻ allocate
+│ ║ ? len(tubes) ≥ t → □
+│ ║ tubes.push(queue {[], 0})
+│ ║ ↑ allocate
+│ ~watching: [[usize]] := []
+│ ↻ fill
+│ ║ client := len(watching)
+│ ║ ? client ≥ n → ■ made {state {tubes, watching}}
+│ ║ ~watches: [usize] := []
+│ ║ ↻ more
+│ ║ ║ rank := len(watches)
+│ ║ ║ ? rank ≥ fan → □
+│ ║ ║ Δ commands.watched(p, client, rank): tube {number} │ invalid → ■ invalid
+│ ║ ║ watches.push(number)
+│ ║ ║ ↑ more
+│ ║ Δ register(~tubes, client, watches): added │ invalid → ■ invalid
+│ ║ watching.push(watches)
+│ ║ ↑ fill
+╵
+
+control erase(q: &~queue, at: usize) ■ removed {client: usize} │ invalid
+│ ? at ≥ len(q.line) → ■ invalid
+│ client := q.line[at]
+│ Δ q.line.pop(): item {tail} │ empty → ■ invalid
+│ ? at < len(q.line) → q.line[at] ← tail
+│ ■ removed {client}
+╵
+
+control choose(q: &~queue) ■ removed {client: usize} │ invalid
+│ n := len(q.line)
+│ ? n = 0 → ■ invalid
+│ at := q.cursor mod n
+│ ? at ≥ n → ■ invalid
+│ q.cursor ← at + 1
+│ forward erase(~q, at)
+╵
+
+control withdraw(q: &~queue, client: usize) ■ removed {slot: usize} │ invalid
+│ ↻ find(i: usize := 0)
+│ ║ ⊢ i ≤ len(q.line)
+│ ║ ? i = len(q.line) → ■ invalid
+│ ║ ? q.line[i] = client → forward erase(~q, i)
+│ ║ ↑ find(i + 1)
+╵
+
+┄ The winning tube has already removed its client. On cancellation
+┄ the sentinel cannot name a winner. Remove from every watch.
+control depart(tubes: &~[queue], client: usize, watches: &[usize], winner: usize)
+    ■ left │ invalid
+│ ∀ number ∈ watches
+│ ║ index := usize(number)
+│ ║ ? index ≥ len(tubes) → ■ invalid
+│ ║ ? index ≠ winner →
+│ ║ ┆ Δ withdraw(~tubes[index], client): removed │ invalid → ■ invalid
+│ ■ left
+╵
+
+control pick(tubes: &~[queue], clients: usize, word: u32)
+    ■ selected {client: usize, winner: usize} │ invalid
+│ Δ commands.event(word, len(tubes), clients)
+│ ├ deliver {source} →
+│ │ ┆ ? source ≥ len(tubes) → ■ invalid
+│ │ ┆ Δ choose(~tubes[source]): removed {client} │ invalid → ■ invalid
+│ │ ┆ ■ selected {client, source}
+│ ├ cancel_wait {client} → ■ selected {client, usize.max}
+│ └ invalid              → ■ invalid
+╵
+
+pub control cycle(q: &~state, words: &[u32]) ■ done {digest: u64} │ invalid
+│ ~total: u64 := 0
+│ ∀ word ∈ words
+│ ║ Δ pick(~q.tubes, len(q.watching), u32(word))
+│ ║ ├ selected {client, winner}
+│ ║ └ invalid → ■ invalid
+│ ║ ? client ≥ len(q.watching) → ■ invalid
+│ ║ Δ depart(~q.tubes, client, q.watching[client], winner): left │ invalid → ■ invalid
+│ ║ Δ register(~q.tubes, client, q.watching[client]): added │ invalid → ■ invalid
+│ ║ total ← total *% 257 +% u64(client) +% 1
+│ ■ done {total}
+╵
+
+pub control finish(q: state, digest: u64) ■ done {value: u64}
+│ ~total := digest
+│ ∀ tube ∈ q.tubes
+│ ║ total ← (total *% 257 +% u64(tube.cursor)) *% 257 +% u64(len(tube.line))
+│ ║ ∀ client ∈ tube.line
+│ ║ ║ total ← total *% 257 +% u64(usize(client)) +% 1
+│ ■ done {total}
+╵
+
+pub control play(n: usize, t: usize, fan: usize, shared: bool, words: &[u32])
+    ■ done {value: u64} │ invalid
+│ Δ build(n, t, fan, shared): made {~q} │ invalid → ■ invalid
+│ Δ cycle(~q, words): done {digest} │ invalid → ■ invalid
+│ forward finish(q, digest)
+╵
+
+//! run play(0, 0, 0, false, []) => done invalid {}
+//! run play(4, 2, 1, true, []) => done invalid {}
+//! run play(1, 1, 1, false, [2]) => done invalid {}
+//! run play(3, 2, 1, false, [0, 1, 4, 5]) => done invalid {}
+//! run play(4, 4, 2, true, [4294967295]) => done invalid {}
+//! run play(8193, 7, 2, false, [0]) => done invalid {}
+//! run play(6, 2, 0, false, [0]) => done invalid {}
+//! run play(4, 8, 2, false, [0]) => done invalid {}
+//! run play(1, 1, 1, false, []) => done done {258}
+//! run play(1, 1, 1, false, [0]) => done done {17040900}
+//! run play(1, 1, 1, false, [0, 0, 0, 0, 0, 0, 0, 0]) => done done {11982899722766857995}
+//! run play(1, 1, 1, false, [1, 1, 1, 0, 0, 0]) => done done {658744347764990985}
+//! run play(1, 1, 1, false, [0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]) => done done {13574840618050281243}
+//! run play(1, 1, 1, false, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]) => done done {4712916554809130516}
+//! run play(6, 1, 1, false, []) => done done {1729950776117019}
+//! run play(6, 1, 1, false, [0]) => done done {660190641973653277}
+//! run play(6, 1, 1, false, [0, 0, 0, 0, 0, 0, 0, 0]) => done done {8655761104307067960}
+//! run play(6, 1, 1, false, [1, 6, 1, 0, 0, 0]) => done done {16523263118232334129}
+//! run play(6, 1, 1, false, [0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 0, 0, 0]) => done done {5472181799484900465}
+//! run play(6, 1, 1, false, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]) => done done {13295186923413965913}
+//! run play(6, 2, 2, true, []) => done done {6168121498812245558}
+//! run play(6, 2, 2, true, [0]) => done done {15608216261114509112}
+//! run play(6, 2, 2, true, [1, 1, 0, 0, 0, 0, 0, 0]) => done done {607990506508116313}
+//! run play(6, 2, 2, true, [2, 7, 2, 1, 1, 0]) => done done {18109062486458559306}
+//! run play(6, 2, 2, true, [0, 7, 6, 6, 5, 4, 4, 3, 2, 2, 1, 0, 0, 7, 6, 6, 5, 4, 4, 3, 2, 2, 1, 0]) => done done {18284662489683019403}
+//! run play(6, 2, 2, true, [0, 0, 0, 1, 1, 1, 0, 0, 0, 1, 1, 1, 0, 0, 0, 1, 1]) => done done {13988571519303017587}
+//! run play(4, 2, 2, false, []) => done done {1941678154307897372}
+//! run play(4, 2, 2, false, [0]) => done done {17247533708125778206}
+//! run play(4, 2, 2, false, [1, 1, 0, 0, 0, 0, 0, 0]) => done done {13599844886306413620}
+//! run play(4, 2, 2, false, [2, 5, 2, 1, 1, 0]) => done done {10940861429166860588}
+//! run play(4, 2, 2, false, [0, 1, 2, 4, 5, 0, 2, 3, 4, 0, 1, 2, 4, 5, 0, 2, 3, 4, 0, 1, 2, 4, 5, 0]) => done done {4269990539899636828}
+//! run play(4, 2, 2, false, [0, 0, 0, 1, 1, 1, 0, 0, 0, 1, 1, 1, 0, 0, 0, 1, 1]) => done done {14694067477659579212}
+//! run play(7, 4, 2, true, []) => done done {333823407878760518}
+//! run play(7, 4, 2, true, [0]) => done done {2139435281548329800}
+//! run play(7, 4, 2, true, [3, 3, 0, 0, 0, 0, 0, 0]) => done done {15791085997168752749}
+//! run play(7, 4, 2, true, [4, 10, 4, 3, 1, 0]) => done done {17145528058786103391}
+//! run play(7, 4, 2, true, [0, 7, 3, 0, 7, 3, 0, 7, 3, 0, 7, 3, 0, 7, 3, 0, 7, 3, 0, 7, 3, 0, 7, 3]) => done done {10939213649905084323}
+//! run play(7, 4, 2, true, [0, 2, 0, 3, 1, 3, 2, 0, 2, 1, 3, 1, 0, 2, 0, 3, 1]) => done done {8035455701442138511}
+//! run play(7, 4, 2, false, []) => done done {6563605151344849222}
+//! run play(7, 4, 2, false, [0]) => done done {15699094884332778312}
+//! run play(7, 4, 2, false, [3, 3, 0, 0, 0, 0, 0, 0]) => done done {16209306438751505507}
+//! run play(7, 4, 2, false, [4, 10, 4, 3, 1, 0]) => done done {771630718608396896}
+//! run play(7, 4, 2, false, [0, 7, 3, 0, 7, 3, 0, 7, 3, 0, 7, 3, 0, 7, 3, 0, 7, 3, 0, 7, 3, 0, 7, 3]) => done done {10338974198388393894}
+//! run play(7, 4, 2, false, [0, 2, 0, 3, 1, 3, 2, 0, 2, 1, 3, 1, 0, 2, 0, 3, 1]) => done done {14961974509445369226}
+//! run play(8, 5, 3, true, []) => done done {14375109498235265668}
+//! run play(8, 5, 3, true, [0]) => done done {13156625545249077894}
+//! run play(8, 5, 3, true, [4, 4, 0, 0, 0, 0, 0, 0]) => done done {3090600568031854252}
+//! run play(8, 5, 3, true, [5, 12, 5, 4, 1, 0]) => done done {5785232770371687071}
+//! run play(8, 5, 3, true, [0, 7, 1, 9, 3, 10, 5, 12, 6, 1, 8, 2, 10, 4, 11, 6, 0, 7, 2, 9, 3, 11, 5, 12]) => done done {11154271359947193582}
+//! run play(8, 5, 3, true, [0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1]) => done done {8915896555024782296}
+//! run play(8, 3, 3, false, []) => done done {1148977480831132804}
+//! run play(8, 3, 3, false, [0]) => done done {4507912821041640070}
+//! run play(8, 3, 3, false, [2, 2, 0, 0, 0, 0, 0, 0]) => done done {15698731851218077098}
+//! run play(8, 3, 3, false, [3, 10, 3, 2, 1, 0]) => done done {16370932298701963426}
+//! run play(8, 3, 3, false, [0, 7, 3, 0, 7, 3, 0, 7, 3, 0, 7, 3, 0, 7, 3, 0, 7, 3, 0, 7, 3, 0, 7, 3]) => done done {15174278459681821398}
+//! run play(8, 3, 3, false, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]) => done done {18250883608651539666}
+//! run play(9, 9, 1, false, []) => done done {3312378536045042998}
+//! run play(9, 9, 1, false, [0]) => done done {11372921410213909048}
+//! run play(9, 9, 1, false, [8, 8, 0, 0, 0, 0, 0, 0]) => done done {2096405656655168848}
+//! run play(9, 9, 1, false, [9, 17, 9, 8, 1, 0]) => done done {7776592205106560336}
+//! run play(9, 9, 1, false, [0, 7, 14, 4, 11, 0, 8, 15, 4, 12, 1, 8, 16, 5, 12, 2, 9, 16, 6, 13, 2, 10, 17, 6]) => done done {16662319166947368377}
+//! run play(9, 9, 1, false, [0, 6, 3, 6, 3, 0, 3, 0, 6, 0, 6, 3, 6, 3, 0, 3, 0]) => done done {1471624666710216314}
+//! run play(9, 9, 8, true, []) => done done {13252059734573153968}
+//! run play(9, 9, 8, true, [0]) => done done {11585926453746792882}
+//! run play(9, 9, 8, true, [8, 8, 0, 0, 0, 0, 0, 0]) => done done {16039063845827388632}
+//! run play(9, 9, 8, true, [9, 17, 9, 8, 1, 0]) => done done {10663127025161363403}
+//! run play(9, 9, 8, true, [0, 7, 14, 4, 11, 0, 8, 15, 4, 12, 1, 8, 16, 5, 12, 2, 9, 16, 6, 13, 2, 10, 17, 6]) => done done {13672585107226669102}
+//! run play(9, 9, 8, true, [0, 6, 3, 6, 3, 0, 3, 0, 6, 0, 6, 3, 6, 3, 0, 3, 0]) => done done {494897684440270333}
