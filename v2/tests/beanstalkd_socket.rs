@@ -281,3 +281,13 @@ fn the_log_directory_excludes_a_second_writer_until_shutdown() {
         "two writers take turns, failed opens and both close errors release their descriptors\n",
     );
 }
+
+#[test]
+fn the_compiled_scan_reads_an_independent_stream_of_owned_names() {
+    fixture(
+        "scan",
+        &["directory"],
+        Some("tests/beanstalkd/log_scan.rails"),
+        "two independent scans, four file spellings, fault release and five injected failures\n",
+    );
+}

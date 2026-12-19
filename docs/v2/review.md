@@ -2254,6 +2254,10 @@ the directory.
 Section 16.395 checks the reader against a scripted host at both
 index widths. There is no native directory scan in this step.
 
+Section 16.396 runs a real directory scan through the compiled
+reader. It does not order or open the segments. The listener
+still starts with an empty in-memory queue and writes no log.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

@@ -632,9 +632,14 @@ codec and in-memory replay have been exercised on
 [a version 5 file followed by version 7](../v2/applications/beanstalkd/README.md#replaying-a-version-change)
 on the measured little-endian 64-bit log layout. A job keeps
 the file number of its last full record (sections 16.377 to
-16.386). The test supplies those files. The running server
-still needs log storage, several tubes, reservation commands
-and the full comparison.
+16.386). The job and server reports accept file numbers and
+counters. The directory host excludes a second writer and the
+reader distinguishes a segment from a name that only affects
+the next writer (sections 16.387 to 16.396). The tests supply
+the files. The running server still needs replay at startup,
+log writes, several tubes, reservation commands and the full
+comparison. The original upstream version 5 test fails on the
+quoted tube name even against the pinned server (16.388).
 
 The original was then read (commit `25085c5f`), and the author chose four
 things for the port, on the same day:

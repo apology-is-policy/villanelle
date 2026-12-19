@@ -16366,6 +16366,23 @@ The revised fixture distinguishes the value read from the
 number returned after close. Eleven changes failed, including
 turning a read error into an end and dropping the close error.
 
+### 16.396 Give each directory scan an independent stream, 18 December 2026
+
+[The native reader](../../v2/applications/beanstalkd/host/scan.c)
+opens `.` relative to the locked directory. A duplicate of the
+directory descriptor would share its offset. Each read copies the
+name before another read can reuse it. A null result from
+`readdir` with no error gives `end`. With an error it gives
+`failed`. Closing and fault release consume the stream.
+
+In `v2`, `cargo test --test beanstalkd_socket the_compiled_scan`
+runs the compiled reader against a temporary directory, including
+four file spellings, two overlapping scans and the five injected
+failures of open, stream creation, read, allocation and close.
+The test also calls the release hook directly. It ran at both
+index widths at O0 and O2 and under address and undefined behavior
+sanitizers. Fourteen changes failed.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
