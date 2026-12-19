@@ -1109,3 +1109,25 @@ testserv.c:330: test: strstr(line, sub)
 The [test](https://github.com/beanstalkd/beanstalkd/blob/25085c5f/testserv.c#L1918-L1929)
 and [report writer](https://github.com/beanstalkd/beanstalkd/blob/25085c5f/prot.c#L211-L220)
 are unchanged. This test remains outside the 28 passing cases.
+
+## Comparing the current job reports
+
+Run as for [the version change](#replaying-a-version-change),
+using the following command and program in `v2` inside the same
+subshell with `d` and `upstream` set.
+
+```sh
+rustc --edition 2024 -D warnings applications/beanstalkd/tests/log_reports.rs \
+    --extern villanelle_v2=target/debug/libvillanelle_v2.rlib \
+    -L dependency=target/debug/deps -o "$d/reports"
+"$d/reports" "$d/legacy" "$upstream"
+```
+
+```text
+Version 5, tube test, 191 bytes used. Two quoted reports from file 1 agree at both widths.
+```
+
+The test gives Rails the bytes from 1.4.6. It compares both
+job documents with what the pinned server sent after restart.
+A request that crosses a visible change of second fails the
+test because the two observations would be ambiguous.

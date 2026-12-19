@@ -2223,6 +2223,12 @@ writer marker. Three measured trials with the marker each
 gave `1 failures; 0 errors.` The driver preserves both the
 assertion and the timeout. No upstream pass is credited.
 
+Section 16.389 compares the complete replies with the current
+server after recovery. The original upstream test still fails
+as in 16.388. The new test gives Rails a single tube name and
+a single file. It does not exercise tube switching or a socket
+in the port.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

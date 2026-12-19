@@ -16246,6 +16246,21 @@ Three trials reached the same failure after restart. Version
 name. The test searches for the old spelling after restart too.
 The queue port does not participate in this comparison.
 
+### 16.389 Compare the two recovered reports with the current server, 18 December 2026
+
+[A separate comparison](../../v2/applications/beanstalkd/tests/log_reports.rs)
+asks 1.4.6 to use the tube `test` and put the two delayed jobs
+of the original example. The historical reports have an unquoted
+name and no file field. The pinned server recovers that file,
+quotes the name and reports file 1. The test checks the fields
+independently. The times immediately before and after each request
+must imply the same integer age and remaining seconds.
+
+[Command and output](../../v2/applications/beanstalkd/README.md#comparing-the-current-job-reports).
+Three trials agreed on the header, document and trailer at both
+widths. Four changes failed, including dropping the quotes and
+printing file zero. The first 191 bytes contain both jobs.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
