@@ -249,3 +249,14 @@ pub control pending(s: &store.pool, q: &ledger, cause: schedule.event)
 │ Δ jobs.read(s.directory, first): found {job} │ missing → ■ inconsistent
 │ ■ next {first, job.tube}
 ╵
+
+pub control next(s: &~store.pool, t: &~schedule.tube, q: &~ledger, now: i64)
+    ■ reserved {key: jobs.ticket, until: i64} │ empty │ overflow │ exhausted │ inconsistent
+│ Δ reserve.front(~t, now): item {key} │ empty → ■ empty
+│ Δ claim(~s, ~t, ~q, key, now)
+│ ├ reserved {time} → ■ reserved {key, time}
+│ ├ missing         → ■ inconsistent
+│ ├ overflow        → ■ overflow
+│ ├ exhausted       → ■ exhausted
+│ └ inconsistent    → ■ inconsistent
+╵

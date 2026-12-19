@@ -20,12 +20,18 @@ pub control claim(
 ╵
 
 ┄ A pause only blocks delivery to waiters. An explicit claim still works.
-pub control next(state: &~store.pool, t: &~schedule.tube, owner: u64, now: i64)
-    ■ reserved {key: jobs.ticket, until: i64} │ empty │ overflow │ inconsistent
+pub control front(t: &~schedule.tube, now: i64)
+    ■ item {key: jobs.ticket} │ empty
 │ Δ schedule.poll_pause(~t, now): active │ waiting → ■ empty │ resumed
 │ Δ queues.first(t.ready): item {head} │ empty → ■ empty
-│ Δ claim(~state, ~t, head.key, owner, now)
-│ ├ reserved {time} → ■ reserved {head.key, time}
+│ ■ item {head.key}
+╵
+
+pub control next(state: &~store.pool, t: &~schedule.tube, owner: u64, now: i64)
+    ■ reserved {key: jobs.ticket, until: i64} │ empty │ overflow │ inconsistent
+│ Δ front(~t, now): item {key} │ empty → ■ empty
+│ Δ claim(~state, ~t, key, owner, now)
+│ ├ reserved {time} → ■ reserved {key, time}
 │ ├ missing         → ■ inconsistent
 │ ├ overflow        → ■ overflow
 │ └ inconsistent    → ■ inconsistent

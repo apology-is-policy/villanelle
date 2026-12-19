@@ -2490,6 +2490,10 @@ the selection call [O2]. The port now declares this variant of
 a timestamp or disconnect marker `copy`. The server still needs
 to run the loop when a connection closes or a timer fires.
 
+Section 16.442 selects a job from one specified tube after a
+pause check. Selecting a waiting connection and a tube from
+among several candidates remains separate.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

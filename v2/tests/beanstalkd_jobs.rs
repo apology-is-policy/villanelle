@@ -536,3 +536,8 @@ fn a_tick_drains_by_deadline_and_disconnect_drains_by_claim_order() {
         134,
     );
 }
+
+#[test]
+fn a_waiter_claims_the_ready_head_only_when_its_tube_is_active() {
+    check_client("held_next", include_str!("beanstalkd/held_next.rails"), 74);
+}

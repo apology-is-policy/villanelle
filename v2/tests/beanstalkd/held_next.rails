@@ -1,0 +1,149 @@
+import "held.rails" as sample
+import "../../applications/beanstalkd/held.rails" as held
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/schedule.rails" as schedule
+import "../../applications/beanstalkd/store.rails" as store
+
+pub control take(priorities: &[u32], pause: bool, now: i64)
+    ■ result {out: [u64], until: i64, urgent: usize, left: usize, overflow: bool}
+    ■ broken
+│ Δ store.create(): made {~s}
+│ Δ schedule.create(4): made {~t}
+│ Δ held.create(3): made {~q}
+│ ∀ p ∈ priorities
+│ ║ Δ store.put(~s, ~t, u32(p), 0, 1, 0, [])
+│ ║ ├ inserted
+│ ║ ├ no_ids       → ■ broken
+│ ║ ├ overflow     → ■ broken
+│ ║ └ inconsistent → ■ broken
+│ ? pause →
+│ ┆ Δ schedule.pause(~t, 0, 2): paused │ overflow → ■ broken
+│ ~end: i64 := 0
+│ ~count: usize := 0
+│ ↻ more
+│ ║ Δ held.next(~s, ~t, ~q, now)
+│ ║ ├ reserved {key, time} →
+│ ║ │ ┆ ? count ≥ len(priorities) → ■ broken
+│ ║ │ ┆ Δ jobs.read(s.directory, key): found {j} │ missing → ■ broken
+│ ║ │ ┆ Δ j.lease: held {who, due} │ free → ■ broken
+│ ║ │ ┆ ? who ≠ q.owner ∨ due ≠ time ∨ j.reserves ≠ 1 → ■ broken
+│ ║ │ ┆ count ← count + 1
+│ ║ │ ┆ end ← time
+│ ║ │ ┆ ↑ more
+│ ║ ├ empty →
+│ ║ │ ┆ Δ sample.orders(s, q): seen {out, first, until} │ broken → ■ broken
+│ ║ │ ┆ ? len(out) ≠ count ∨ end ≠ until → ■ broken
+│ ║ │ ┆ ? len(out) ≠ 0 ∧ out[0] ≠ first → ■ broken
+│ ║ │ ┆ ■ result {out, until, t.urgent, len(t.ready), false}
+│ ║ ├ overflow →
+│ ║ │ ┆ ? len(q.due.items) ≠ 0 ∨ count ≠ 0 → ■ broken
+│ ║ │ ┆ ■ result {[], end, t.urgent, len(t.ready), true}
+│ ║ ├ exhausted    → ■ broken
+│ ║ └ inconsistent → ■ broken
+╵
+
+pub control held_only(which: u32) ■ empty │ exhausted │ inconsistent │ broken
+│ Δ sample.start(): ready {~s, ~a, ~b, ~q} │ broken → ■ broken
+│ Δ held.next(~s, ~b, ~q, 7)
+│ ├ reserved {head, time}
+│ ├ empty        → ■ broken
+│ ├ overflow     → ■ broken
+│ ├ exhausted    → ■ broken
+│ └ inconsistent → ■ broken
+│ ? head.id ≠ 4 ∨ time ≠ 1000000007 → ■ broken
+│ Δ held.next(~s, ~b, ~q, 8)
+│ ├ reserved     → ■ broken
+│ ├ empty
+│ ├ overflow     → ■ broken
+│ ├ exhausted    → ■ broken
+│ └ inconsistent → ■ broken
+│ ? len(a.ready) ≠ 1 → ■ broken
+│ ? which = 1 → q.due.next ← u64.max
+│ ? which = 2 → a.ready[0].key.id ← 999
+│ ? which = 3 → q.head ← usize.max
+│ ? which = 4 →
+│ ┆ Δ schedule.pause(~a, 8, 0): paused │ overflow → ■ broken
+│ Δ held.next(~s, ~a, ~q, 8)
+│ ├ reserved     → ■ broken
+│ ├ empty        → ■ empty
+│ ├ overflow     → ■ broken
+│ ├ exhausted →
+│ │ ┆ ? a.urgent ≠ 1 ∨ len(a.ready) ≠ 1 ∨ len(q.due.items) ≠ 1 → ■ broken
+│ │ ┆ ■ exhausted
+│ └ inconsistent → ■ inconsistent
+╵
+
+//! run take([], false, -9223372036854775808) => done result {[], 0, 0, 0, false}
+//! run take([], false, 1999999999) => done result {[], 0, 0, 0, false}
+//! run take([], false, 2000000000) => done result {[], 0, 0, 0, false}
+//! run take([], false, 9223372035854775807) => done result {[], 0, 0, 0, false}
+//! run take([], false, 9223372036854775807) => done result {[], 0, 0, 0, false}
+//! run take([], true, -9223372036854775808) => done result {[], 0, 0, 0, false}
+//! run take([], true, 1999999999) => done result {[], 0, 0, 0, false}
+//! run take([], true, 2000000000) => done result {[], 0, 0, 0, false}
+//! run take([], true, 9223372035854775807) => done result {[], 0, 0, 0, false}
+//! run take([], true, 9223372036854775807) => done result {[], 0, 0, 0, false}
+//! run take([0], false, -9223372036854775808) => done result {[1], -9223372035854775808, 0, 0, false}
+//! run take([0], false, 1999999999) => done result {[1], 2999999999, 0, 0, false}
+//! run take([0], false, 2000000000) => done result {[1], 3000000000, 0, 0, false}
+//! run take([0], false, 9223372035854775807) => done result {[1], 9223372036854775807, 0, 0, false}
+//! run take([0], false, 9223372036854775807) => done result {[], 0, 1, 1, true}
+//! run take([0], true, -9223372036854775808) => done result {[], 0, 1, 1, false}
+//! run take([0], true, 1999999999) => done result {[], 0, 1, 1, false}
+//! run take([0], true, 2000000000) => done result {[1], 3000000000, 0, 0, false}
+//! run take([0], true, 9223372035854775807) => done result {[1], 9223372036854775807, 0, 0, false}
+//! run take([0], true, 9223372036854775807) => done result {[], 0, 1, 1, true}
+//! run take([1024], false, -9223372036854775808) => done result {[1], -9223372035854775808, 0, 0, false}
+//! run take([1024], false, 1999999999) => done result {[1], 2999999999, 0, 0, false}
+//! run take([1024], false, 2000000000) => done result {[1], 3000000000, 0, 0, false}
+//! run take([1024], false, 9223372035854775807) => done result {[1], 9223372036854775807, 0, 0, false}
+//! run take([1024], false, 9223372036854775807) => done result {[], 0, 0, 1, true}
+//! run take([1024], true, -9223372036854775808) => done result {[], 0, 0, 1, false}
+//! run take([1024], true, 1999999999) => done result {[], 0, 0, 1, false}
+//! run take([1024], true, 2000000000) => done result {[1], 3000000000, 0, 0, false}
+//! run take([1024], true, 9223372035854775807) => done result {[1], 9223372036854775807, 0, 0, false}
+//! run take([1024], true, 9223372036854775807) => done result {[], 0, 0, 1, true}
+//! run take([1, 1], false, -9223372036854775808) => done result {[1, 2], -9223372035854775808, 0, 0, false}
+//! run take([1, 1], false, 1999999999) => done result {[1, 2], 2999999999, 0, 0, false}
+//! run take([1, 1], false, 2000000000) => done result {[1, 2], 3000000000, 0, 0, false}
+//! run take([1, 1], false, 9223372035854775807) => done result {[1, 2], 9223372036854775807, 0, 0, false}
+//! run take([1, 1], false, 9223372036854775807) => done result {[], 0, 2, 2, true}
+//! run take([1, 1], true, -9223372036854775808) => done result {[], 0, 2, 2, false}
+//! run take([1, 1], true, 1999999999) => done result {[], 0, 2, 2, false}
+//! run take([1, 1], true, 2000000000) => done result {[1, 2], 3000000000, 0, 0, false}
+//! run take([1, 1], true, 9223372035854775807) => done result {[1, 2], 9223372036854775807, 0, 0, false}
+//! run take([1, 1], true, 9223372036854775807) => done result {[], 0, 2, 2, true}
+//! run take([9, 0, 9], false, -9223372036854775808) => done result {[2, 1, 3], -9223372035854775808, 0, 0, false}
+//! run take([9, 0, 9], false, 1999999999) => done result {[2, 1, 3], 2999999999, 0, 0, false}
+//! run take([9, 0, 9], false, 2000000000) => done result {[2, 1, 3], 3000000000, 0, 0, false}
+//! run take([9, 0, 9], false, 9223372035854775807) => done result {[2, 1, 3], 9223372036854775807, 0, 0, false}
+//! run take([9, 0, 9], false, 9223372036854775807) => done result {[], 0, 3, 3, true}
+//! run take([9, 0, 9], true, -9223372036854775808) => done result {[], 0, 3, 3, false}
+//! run take([9, 0, 9], true, 1999999999) => done result {[], 0, 3, 3, false}
+//! run take([9, 0, 9], true, 2000000000) => done result {[2, 1, 3], 3000000000, 0, 0, false}
+//! run take([9, 0, 9], true, 9223372035854775807) => done result {[2, 1, 3], 9223372036854775807, 0, 0, false}
+//! run take([9, 0, 9], true, 9223372036854775807) => done result {[], 0, 3, 3, true}
+//! run take([4294967295, 1023, 1024, 0], false, -9223372036854775808) => done result {[4, 2, 3, 1], -9223372035854775808, 0, 0, false}
+//! run take([4294967295, 1023, 1024, 0], false, 1999999999) => done result {[4, 2, 3, 1], 2999999999, 0, 0, false}
+//! run take([4294967295, 1023, 1024, 0], false, 2000000000) => done result {[4, 2, 3, 1], 3000000000, 0, 0, false}
+//! run take([4294967295, 1023, 1024, 0], false, 9223372035854775807) => done result {[4, 2, 3, 1], 9223372036854775807, 0, 0, false}
+//! run take([4294967295, 1023, 1024, 0], false, 9223372036854775807) => done result {[], 0, 2, 4, true}
+//! run take([4294967295, 1023, 1024, 0], true, -9223372036854775808) => done result {[], 0, 2, 4, false}
+//! run take([4294967295, 1023, 1024, 0], true, 1999999999) => done result {[], 0, 2, 4, false}
+//! run take([4294967295, 1023, 1024, 0], true, 2000000000) => done result {[4, 2, 3, 1], 3000000000, 0, 0, false}
+//! run take([4294967295, 1023, 1024, 0], true, 9223372035854775807) => done result {[4, 2, 3, 1], 9223372036854775807, 0, 0, false}
+//! run take([4294967295, 1023, 1024, 0], true, 9223372036854775807) => done result {[], 0, 2, 4, true}
+//! run take([4, 2, 4, 0, 1, 1, 3, 7, 9, 0, 1], false, -9223372036854775808) => done result {[4, 10, 5, 6, 11, 2, 7, 1, 3, 8, 9], -9223372035854775808, 0, 0, false}
+//! run take([4, 2, 4, 0, 1, 1, 3, 7, 9, 0, 1], false, 1999999999) => done result {[4, 10, 5, 6, 11, 2, 7, 1, 3, 8, 9], 2999999999, 0, 0, false}
+//! run take([4, 2, 4, 0, 1, 1, 3, 7, 9, 0, 1], false, 2000000000) => done result {[4, 10, 5, 6, 11, 2, 7, 1, 3, 8, 9], 3000000000, 0, 0, false}
+//! run take([4, 2, 4, 0, 1, 1, 3, 7, 9, 0, 1], false, 9223372035854775807) => done result {[4, 10, 5, 6, 11, 2, 7, 1, 3, 8, 9], 9223372036854775807, 0, 0, false}
+//! run take([4, 2, 4, 0, 1, 1, 3, 7, 9, 0, 1], false, 9223372036854775807) => done result {[], 0, 11, 11, true}
+//! run take([4, 2, 4, 0, 1, 1, 3, 7, 9, 0, 1], true, -9223372036854775808) => done result {[], 0, 11, 11, false}
+//! run take([4, 2, 4, 0, 1, 1, 3, 7, 9, 0, 1], true, 1999999999) => done result {[], 0, 11, 11, false}
+//! run take([4, 2, 4, 0, 1, 1, 3, 7, 9, 0, 1], true, 2000000000) => done result {[4, 10, 5, 6, 11, 2, 7, 1, 3, 8, 9], 3000000000, 0, 0, false}
+//! run take([4, 2, 4, 0, 1, 1, 3, 7, 9, 0, 1], true, 9223372035854775807) => done result {[4, 10, 5, 6, 11, 2, 7, 1, 3, 8, 9], 9223372036854775807, 0, 0, false}
+//! run take([4, 2, 4, 0, 1, 1, 3, 7, 9, 0, 1], true, 9223372036854775807) => done result {[], 0, 11, 11, true}
+//! run held_only(1) => done exhausted {}
+//! run held_only(2) => done inconsistent {}
+//! run held_only(3) => done inconsistent {}
+//! run held_only(4) => done empty {}

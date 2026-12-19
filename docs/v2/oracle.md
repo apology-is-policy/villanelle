@@ -17233,6 +17233,23 @@ failed cases. The jobs test
 `a_tick_drains_by_deadline_and_disconnect_drains_by_claim_order`
 compiles the same cases.
 
+### 16.442 Reserve the head of an active tube on a connection, 18 December 2026
+
+Ready-head selection now has one pause check for the original
+ticket operation and the indexed connection operation. During
+a pause the result is empty even when a ready job exists.
+At the exact end of a pause it can be claimed. Neither path
+selects a delayed or buried job on its own.
+
+Run `vn2 test v2/tests/beanstalkd/held_next.rails`. The 74
+cases make repeated claims on the same connection, checking the
+sequence by priority and ID, the deadline, the counts of ready
+and urgent jobs, the last representable start, overflow, claim
+number exhaustion and damaged state. The jobs test
+`a_waiter_claims_the_ready_head_only_when_its_tube_is_active`
+compiles the same cases. Ten changes to the ledger and four to
+selection failed cases.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
