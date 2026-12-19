@@ -1,0 +1,117 @@
+┄ Keep initial registration, the steady workload and final observation
+┄ separate so the driver can time the middle alone or all three.
+import "line.rails" as line
+import "positions.rails" as positions
+import "watch.rails" as watch
+
+pub control scan_start(n: usize, t: usize, fan: usize, shared: bool)
+    ■ made {value: line.state} │ invalid
+│ forward line.build(n, t, fan, shared)
+╵
+
+pub control scan_step(q: &~line.state, words: &[u32]) ■ done {digest: u64} │ invalid
+│ forward line.cycle(~q, words)
+╵
+
+pub control scan_end(q: line.state, digest: u64) ■ done {value: u64} │ invalid
+│ Δ line.finish(q, digest): done {value}
+│ ■ done {value}
+╵
+
+pub control scan(n: usize, t: usize, fan: usize, shared: bool, words: &[u32])
+    ■ done {value: u64} │ invalid
+│ Δ scan_start(n, t, fan, shared): made {~q} │ invalid → ■ invalid
+│ Δ scan_step(~q, words): done {digest} │ invalid → ■ invalid
+│ forward scan_end(q, digest)
+╵
+
+pub control direct_start(n: usize, t: usize, fan: usize, shared: bool)
+    ■ made {value: positions.state} │ invalid
+│ forward positions.build(n, t, fan, shared)
+╵
+
+pub control direct_step(q: &~positions.state, words: &[u32]) ■ done {digest: u64} │ invalid
+│ forward positions.cycle(~q, words)
+╵
+
+pub control direct_end(q: positions.state, digest: u64) ■ done {value: u64} │ invalid
+│ forward positions.finish(q, digest)
+╵
+
+pub control direct(n: usize, t: usize, fan: usize, shared: bool, words: &[u32])
+    ■ done {value: u64} │ invalid
+│ Δ direct_start(n, t, fan, shared): made {~q} │ invalid → ■ invalid
+│ Δ direct_step(~q, words): done {digest} │ invalid → ■ invalid
+│ forward direct_end(q, digest)
+╵
+
+pub control linked_start(n: usize, t: usize, fan: usize, shared: bool)
+    ■ made {value: watch.state} │ invalid
+│ forward watch.build(n, t, fan, shared)
+╵
+
+pub control linked_step(q: &~watch.state, words: &[u32]) ■ done {digest: u64} │ invalid
+│ forward watch.cycle(~q, words)
+╵
+
+pub control linked_end(q: watch.state, digest: u64) ■ done {value: u64} │ invalid
+│ forward watch.finish(q, digest)
+╵
+
+pub control linked(n: usize, t: usize, fan: usize, shared: bool, words: &[u32])
+    ■ done {value: u64} │ invalid
+│ Δ linked_start(n, t, fan, shared): made {~q} │ invalid → ■ invalid
+│ Δ linked_step(~q, words): done {digest} │ invalid → ■ invalid
+│ forward linked_end(q, digest)
+╵
+
+//! run scan(0, 0, 0, false, []) => done invalid {}
+//! run scan(4, 2, 1, true, []) => done invalid {}
+//! run scan(1, 1, 1, false, [2]) => done invalid {}
+//! run scan(4, 8, 2, false, [0]) => done invalid {}
+//! run scan(1, 1, 1, false, []) => done done {258}
+//! run scan(1, 1, 1, false, [0]) => done done {17040900}
+//! run scan(1, 1, 1, false, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]) => done done {4712916554809130516}
+//! run scan(6, 1, 1, false, [0, 0, 0, 0, 0, 0, 0, 0]) => done done {8655761104307067960}
+//! run scan(6, 2, 2, true, [0, 7, 6, 6, 5, 4, 4, 3, 2, 2, 1, 0, 0, 7, 6, 6, 5, 4, 4, 3, 2, 2, 1, 0]) => done done {18284662489683019403}
+//! run scan(4, 2, 2, false, [2, 5, 2, 1, 1, 0]) => done done {10940861429166860588}
+//! run scan(7, 4, 2, false, [0]) => done done {15699094884332778312}
+//! run scan(8, 5, 3, true, [5, 12, 5, 4, 1, 0]) => done done {5785232770371687071}
+//! run scan(8, 3, 3, false, [0]) => done done {4507912821041640070}
+//! run scan(9, 9, 8, true, [0]) => done done {11585926453746792882}
+//! run scan(9, 9, 8, true, [8, 8, 0, 0, 0, 0, 0, 0]) => done done {16039063845827388632}
+//! run scan(9, 9, 8, true, [0, 6, 3, 6, 3, 0, 3, 0, 6, 0, 6, 3, 6, 3, 0, 3, 0]) => done done {494897684440270333}
+
+//! run direct(0, 0, 0, false, []) => done invalid {}
+//! run direct(4, 2, 1, true, []) => done invalid {}
+//! run direct(1, 1, 1, false, [2]) => done invalid {}
+//! run direct(4, 8, 2, false, [0]) => done invalid {}
+//! run direct(1, 1, 1, false, []) => done done {258}
+//! run direct(1, 1, 1, false, [0]) => done done {17040900}
+//! run direct(1, 1, 1, false, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]) => done done {4712916554809130516}
+//! run direct(6, 1, 1, false, [0, 0, 0, 0, 0, 0, 0, 0]) => done done {8655761104307067960}
+//! run direct(6, 2, 2, true, [0, 7, 6, 6, 5, 4, 4, 3, 2, 2, 1, 0, 0, 7, 6, 6, 5, 4, 4, 3, 2, 2, 1, 0]) => done done {18284662489683019403}
+//! run direct(4, 2, 2, false, [2, 5, 2, 1, 1, 0]) => done done {10940861429166860588}
+//! run direct(7, 4, 2, false, [0]) => done done {15699094884332778312}
+//! run direct(8, 5, 3, true, [5, 12, 5, 4, 1, 0]) => done done {5785232770371687071}
+//! run direct(8, 3, 3, false, [0]) => done done {4507912821041640070}
+//! run direct(9, 9, 8, true, [0]) => done done {11585926453746792882}
+//! run direct(9, 9, 8, true, [8, 8, 0, 0, 0, 0, 0, 0]) => done done {16039063845827388632}
+//! run direct(9, 9, 8, true, [0, 6, 3, 6, 3, 0, 3, 0, 6, 0, 6, 3, 6, 3, 0, 3, 0]) => done done {494897684440270333}
+
+//! run linked(0, 0, 0, false, []) => done invalid {}
+//! run linked(4, 2, 1, true, []) => done invalid {}
+//! run linked(1, 1, 1, false, [2]) => done invalid {}
+//! run linked(4, 8, 2, false, [0]) => done invalid {}
+//! run linked(1, 1, 1, false, []) => done done {258}
+//! run linked(1, 1, 1, false, [0]) => done done {17040900}
+//! run linked(1, 1, 1, false, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]) => done done {4712916554809130516}
+//! run linked(6, 1, 1, false, [0, 0, 0, 0, 0, 0, 0, 0]) => done done {8655761104307067960}
+//! run linked(6, 2, 2, true, [0, 7, 6, 6, 5, 4, 4, 3, 2, 2, 1, 0, 0, 7, 6, 6, 5, 4, 4, 3, 2, 2, 1, 0]) => done done {18284662489683019403}
+//! run linked(4, 2, 2, false, [2, 5, 2, 1, 1, 0]) => done done {10940861429166860588}
+//! run linked(7, 4, 2, false, [0]) => done done {15699094884332778312}
+//! run linked(8, 5, 3, true, [5, 12, 5, 4, 1, 0]) => done done {5785232770371687071}
+//! run linked(8, 3, 3, false, [0]) => done done {4507912821041640070}
+//! run linked(9, 9, 8, true, [0]) => done done {11585926453746792882}
+//! run linked(9, 9, 8, true, [8, 8, 0, 0, 0, 0, 0, 0]) => done done {16039063845827388632}
+//! run linked(9, 9, 8, true, [0, 6, 3, 6, 3, 0, 3, 0, 6, 0, 6, 3, 6, 3, 0, 3, 0]) => done done {494897684440270333}

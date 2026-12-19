@@ -17606,6 +17606,24 @@ challenge the links in both directions. Sixteen changes failed
 cases, including clearing neither position and moving the last
 client without updating its watch.
 
+### 16.461 Time the waiting cycle separately, 18 December 2026
+
+[Three entry points per layout](../../experiments/collections_review/watches/service.rails)
+separate initial registration, the cycle of departures and
+registrations, and consuming the queues for observation. Each
+cycle starts with the same clients, watches and cursors. The
+combined operation composes these calls, including a refusal
+from any one of them.
+
+```sh
+vn2 test experiments/collections_review/watches/service.rails
+```
+
+This printed `48 runs, 48 of them compared with the erased
+semantics, 0 failures` in two builds. Four changes per layout
+failed cases. They discard the shared tube, skip all events,
+forget the chosen clients or omit the final observation.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

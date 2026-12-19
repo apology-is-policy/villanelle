@@ -2573,6 +2573,9 @@ Section 16.460 checks a position on each watch. The three
 versions agree on the multi-tube traces so far. The cost of the
 extra ordinal and of following these links remains to measure.
 
+Section 16.461 separates initial registration and observation
+from steady work for each version. Native timing is pending.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
