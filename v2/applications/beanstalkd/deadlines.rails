@@ -1,0 +1,69 @@
+import "../../library/heap.rails" as heap
+
+┄ One connection can hold jobs from several tubes. Ties follow
+┄ the order of reservation, even when jobs were claimed by ID.
+pub copy struct entry {until: i64, order: u64, slot: usize}
+pub struct queue {items: [entry], next: u64}
+
+pub control compare(left: &entry, right: &entry) ■ before │ equal │ after
+│ ? left.until < right.until → ■ before
+│ ? left.until > right.until → ■ after
+│ ? left.order < right.order → ■ before
+│ ? left.order > right.order → ■ after
+│ ■ equal
+╵
+
+struct earlier {}
+
+implement heap.placed for earlier
+│ type item := entry
+│ control compare(rule: &self, left: &entry, right: &entry) ■ before │ equal │ after
+│ │ forward compare(left, right)
+│ ╵
+│ control slot(rule: &self, value: &entry) ■ at {index: usize}
+│ │ ■ at {value.slot}
+│ ╵
+╵
+
+pub control create() ■ made {value: queue}
+│ ■ made {queue {[], 0}}
+╵
+
+┄ Reset the sequence on empty. Refuse a wrap while older entries
+┄ remain. Tube and reservation heaps share the same positions.
+pub control add(q: &~queue, places: &~[usize], slot: usize, until: i64)
+    ■ added │ occupied │ unknown_slot │ exhausted
+│ ? slot ≥ len(places) → ■ unknown_slot
+│ ? places[slot] ≠ usize.max → ■ occupied
+│ ? q.next = u64.max → ■ exhausted
+│ Δ heap.insert(~q.items, ~places, earlier {}, entry {until, q.next, slot}): inserted
+│ q.next ← q.next + 1
+│ ■ added
+╵
+
+pub control find(q: &queue, places: &[usize], slot: usize)
+    ■ found {value: entry} │ missing
+│ ? slot ≥ len(places) → ■ missing
+│ at := places[slot]
+│ ? at ≥ len(q.items) → ■ missing
+│ item := q.items[at]
+│ ? item.slot ≠ slot → ■ missing
+│ ■ found {item}
+╵
+
+pub control first(q: &queue, places: &[usize])
+    ■ item {value: entry} │ empty │ inconsistent
+│ ? len(q.items) = 0 → ■ empty
+│ head := q.items[0]
+│ ? head.slot ≥ len(places) ∨ places[head.slot] ≠ 0 → ■ inconsistent
+│ ■ item {head}
+╵
+
+pub control remove(q: &~queue, places: &~[usize], slot: usize)
+    ■ removed {value: entry} │ missing
+│ Δ heap.remove(~q.items, ~places, earlier {}, slot)
+│ ├ removed {item}
+│ └ absent → ■ missing
+│ ? len(q.items) = 0 → q.next ← 0
+│ ■ removed {item}
+╵

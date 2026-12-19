@@ -1,0 +1,169 @@
+import "../../applications/beanstalkd/deadlines.rails" as deadlines
+
+control make(n: usize) ■ ready {places: [usize]}
+│ ~pos: [usize] := []
+│ ↻ fill
+│ ║ ? len(pos) ≥ n → ■ ready {pos}
+│ ║ pos.push(usize.max)
+│ ║ ↑ fill
+╵
+
+pub control order(slots: &[usize], times: &[i64], indices: usize, start: u64)
+    ■ drained {out: [usize]} │ occupied │ unknown_slot │ exhausted │ broken
+│ Δ deadlines.create(): made {~q}
+│ ? q.next ≠ 0 ∨ len(q.items) ≠ 0 → ■ broken
+│ q.next ← start
+│ Δ make(indices): ready {~positions}
+│ ? len(slots) ≠ len(times) → ■ broken
+│ ~index: usize := 0
+│ ∀ slot ∈ slots
+│ ║ ? index ≥ len(times) → ■ broken
+│ ║ Δ deadlines.add(~q, ~positions, usize(slot), times[index])
+│ ║ ├ added        → index ← index + 1
+│ ║ ├ occupied     → ■ occupied
+│ ║ ├ unknown_slot → ■ unknown_slot
+│ ║ └ exhausted    → ■ exhausted
+│ ~out: [usize] := []
+│ ↻ drain
+│ ║ Δ deadlines.first(q, positions)
+│ ║ ├ item {e}
+│ ║ ├ empty →
+│ ║ │ ┆ ? len(out) ≠ len(slots) ∨ len(slots) > 0 ∧ q.next ≠ 0 → ■ broken
+│ ║ │ ┆ ■ drained {out}
+│ ║ └ inconsistent → ■ broken
+│ ║ ? e.order < start ∨ e.order - start > u64(usize.max) → ■ broken
+│ ║ i := usize(e.order - start)
+│ ║ ? i ≥ len(slots) ∨ i ≥ len(times) → ■ broken
+│ ║ ? e.slot ≠ slots[i] ∨ e.until ≠ times[i] → ■ broken
+│ ║ Δ deadlines.find(q, positions, e.slot): found {f} │ missing → ■ broken
+│ ║ ? f.order ≠ e.order ∨ f.slot ≠ e.slot ∨ f.until ≠ e.until → ■ broken
+│ ║ Δ deadlines.remove(~q, ~positions, e.slot): removed {old} │ missing → ■ broken
+│ ║ ? old.order ≠ e.order ∨ old.slot ≠ e.slot ∨ old.until ≠ e.until → ■ broken
+│ ║ ? e.slot ≥ len(positions) ∨ positions[e.slot] ≠ usize.max → ■ broken
+│ ║ out.push(e.slot)
+│ ║ ↑ drain
+╵
+
+pub control targeted(head: usize, position: usize, slot: usize)
+    ■ seen {valid: bool, found: bool, remaining: usize, next: u64} │ broken
+│ first := deadlines.entry {4, 10, head}
+│ second := deadlines.entry {6, 11, 0}
+│ ~q := deadlines.queue {[first, second], 12}
+│ ~positions: [usize] := [1, position]
+│ ~valid := false
+│ Δ deadlines.first(q, positions)
+│ ├ item {e} →
+│ │ ┆ ? e.slot ≠ head ∨ e.until ≠ 4 → ■ broken
+│ │ ┆ valid ← true
+│ ├ empty → ■ broken
+│ └ inconsistent
+│ ~found := false
+│ Δ deadlines.find(q, positions, slot)
+│ ├ found {f} →
+│ │ ┆ ? f.slot ≠ slot → ■ broken
+│ │ ┆ ? slot = 0 ∧ f.order ≠ 11 → ■ broken
+│ │ ┆ ? slot = 1 ∧ f.order ≠ 10 → ■ broken
+│ │ ┆ found ← true
+│ └ missing
+│ Δ deadlines.remove(~q, ~positions, slot)
+│ ├ removed {old} →
+│ │ ┆ ? ¬found ∨ old.slot ≠ slot → ■ broken
+│ │ ┆ ? slot ≥ len(positions) ∨ positions[slot] ≠ usize.max → ■ broken
+│ └ missing →
+│   ┆ ? found ∨ len(positions) ≠ 2 → ■ broken
+│   ┆ ? positions[0] ≠ 1 ∨ positions[1] ≠ position → ■ broken
+│ ■ seen {valid, found, len(q.items), q.next}
+╵
+
+pub control pair(a: i64, left: u64, b: i64, right: u64) ■ before │ equal │ after
+│ forward deadlines.compare(deadlines.entry {a, left, 9}, deadlines.entry {b, right, 2})
+╵
+
+//! run order([], [], 0, 0) => done drained {[]}
+//! run order([0], [], 1, 0) => done broken {}
+//! run order([0], [0], 0, 0) => done unknown_slot {}
+//! run order([0], [9223372036854775807], 1, 18446744073709551615) => done exhausted {}
+//! run order([7], [-9223372036854775808], 8, 18446744073709551614) => done drained {[7]}
+//! run order([0, 2, 1], [9223372036854775807, -9223372036854775808, 0], 3, 0) => done drained {[2, 1, 0]}
+//! run order([2, 0, 1], [0, 0, 0], 3, 0) => done drained {[2, 0, 1]}
+//! run order([1, 0, 1], [9, 4, 0], 3, 0) => done occupied {}
+//! run order([3, 5, 8], [1, 1, 1], 8, 0) => done unknown_slot {}
+//! run order([0, 2, 1], [9223372036854775807, -9223372036854775808, 0], 3, 77) => done drained {[2, 1, 0]}
+//! run order([2, 0, 1], [0, 0, 0], 3, 77) => done drained {[2, 0, 1]}
+//! run order([1, 0, 1], [9, 4, 0], 3, 77) => done occupied {}
+//! run order([3, 5, 8], [1, 1, 1], 8, 77) => done unknown_slot {}
+//! run order([0, 2, 1], [9223372036854775807, -9223372036854775808, 0], 3, 18446744073709551613) => done exhausted {}
+//! run order([2, 0, 1], [0, 0, 0], 3, 18446744073709551613) => done exhausted {}
+//! run order([1, 0, 1], [9, 4, 0], 3, 18446744073709551613) => done occupied {}
+//! run order([3, 5, 8], [1, 1, 1], 8, 18446744073709551613) => done unknown_slot {}
+//! run order([0, 2, 1], [9223372036854775807, -9223372036854775808, 0], 3, 18446744073709551612) => done drained {[2, 1, 0]}
+//! run order([2, 0, 1], [0, 0, 0], 3, 18446744073709551612) => done drained {[2, 0, 1]}
+//! run order([1, 0, 1], [9, 4, 0], 3, 18446744073709551612) => done occupied {}
+//! run order([3, 5, 8], [1, 1, 1], 8, 18446744073709551612) => done unknown_slot {}
+//! run order([0], [1], 1, 31) => done drained {[0]}
+//! run order([0], [-2], 1, 31) => done drained {[0]}
+//! run order([0], [0], 1, 31) => done drained {[0]}
+//! run order([0], [-9223372036854775808], 1, 31) => done drained {[0]}
+//! run order([0, 1], [1, 1], 2, 31) => done drained {[0, 1]}
+//! run order([0, 1], [-2, 1], 2, 31) => done drained {[0, 1]}
+//! run order([0, 1], [0, -1], 2, 31) => done drained {[1, 0]}
+//! run order([0, 1], [-9223372036854775808, 9223372036854775807], 2, 31) => done drained {[0, 1]}
+//! run order([1, 0, 2], [1, 1, 1], 3, 31) => done drained {[1, 0, 2]}
+//! run order([1, 0, 2], [1, -2, -1], 3, 31) => done drained {[0, 2, 1]}
+//! run order([1, 0, 2], [-1, 0, -2], 3, 31) => done drained {[2, 1, 0]}
+//! run order([1, 0, 2], [-9223372036854775808, 9223372036854775807, 0], 3, 31) => done drained {[1, 2, 0]}
+//! run order([4, 6, 1, 3, 5, 0, 2], [1, 1, 1, 1, 1, 1, 1], 7, 31) => done drained {[4, 6, 1, 3, 5, 0, 2]}
+//! run order([4, 6, 1, 3, 5, 0, 2], [0, 1, 1, 2, -2, -2, -1], 7, 31) => done drained {[5, 0, 2, 4, 6, 1, 3]}
+//! run order([4, 6, 1, 3, 5, 0, 2], [-4, -6, -1, -3, -5, 0, -2], 7, 31) => done drained {[6, 5, 4, 3, 2, 1, 0]}
+//! run order([4, 6, 1, 3, 5, 0, 2], [-9223372036854775808, 9223372036854775807, 0, 9223372036854775807, -9223372036854775808, -9223372036854775808, 9223372036854775807], 7, 31) => done drained {[4, 5, 0, 1, 6, 3, 2]}
+//! run order([4, 3, 2, 1, 0, 7, 6, 5], [1, 1, 1, 1, 1, 1, 1, 1], 8, 31) => done drained {[4, 3, 2, 1, 0, 7, 6, 5]}
+//! run order([4, 3, 2, 1, 0, 7, 6, 5], [0, 2, -1, 1, -2, -1, 1, -2], 8, 31) => done drained {[0, 5, 2, 7, 4, 1, 6, 3]}
+//! run order([4, 3, 2, 1, 0, 7, 6, 5], [-4, -3, -2, -1, 0, -7, -6, -5], 8, 31) => done drained {[7, 6, 5, 4, 3, 2, 1, 0]}
+//! run order([4, 3, 2, 1, 0, 7, 6, 5], [-9223372036854775808, 9223372036854775807, 0, 9223372036854775807, -9223372036854775808, -9223372036854775808, 9223372036854775807, 0], 8, 31) => done drained {[4, 0, 7, 2, 5, 3, 1, 6]}
+//! run order([4, 12, 5, 13, 6, 14, 7, 0, 8, 1, 9, 2, 10, 3, 11], [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], 15, 31) => done drained {[4, 12, 5, 13, 6, 14, 7, 0, 8, 1, 9, 2, 10, 3, 11]}
+//! run order([4, 12, 5, 13, 6, 14, 7, 0, 8, 1, 9, 2, 10, 3, 11], [0, -1, -2, 2, 1, 0, -1, -2, 2, 1, 0, -1, -2, 2, 1], 15, 31) => done drained {[5, 0, 10, 12, 7, 2, 4, 14, 9, 6, 1, 11, 13, 8, 3]}
+//! run order([4, 12, 5, 13, 6, 14, 7, 0, 8, 1, 9, 2, 10, 3, 11], [-4, -12, -5, -13, -6, -14, -7, 0, -8, -1, -9, -2, -10, -3, -11], 15, 31) => done drained {[14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]}
+//! run order([4, 12, 5, 13, 6, 14, 7, 0, 8, 1, 9, 2, 10, 3, 11], [-9223372036854775808, 9223372036854775807, 0, 9223372036854775807, -9223372036854775808, -9223372036854775808, 9223372036854775807, 0, 9223372036854775807, -9223372036854775808, -9223372036854775808, 9223372036854775807, 0, 9223372036854775807, -9223372036854775808], 15, 31) => done drained {[4, 6, 14, 1, 9, 11, 5, 0, 10, 12, 13, 7, 8, 2, 3]}
+//! run order([4, 11, 2, 9, 0, 7, 14, 5, 12, 3, 10, 1, 8, 15, 6, 13], [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], 16, 31) => done drained {[4, 11, 2, 9, 0, 7, 14, 5, 12, 3, 10, 1, 8, 15, 6, 13]}
+//! run order([4, 11, 2, 9, 0, 7, 14, 5, 12, 3, 10, 1, 8, 15, 6, 13], [0, 1, -1, 0, -2, -1, 0, -2, -1, 2, -2, 1, 2, -2, 1, 2], 16, 31) => done drained {[0, 5, 10, 15, 2, 7, 12, 4, 9, 14, 11, 1, 6, 3, 8, 13]}
+//! run order([4, 11, 2, 9, 0, 7, 14, 5, 12, 3, 10, 1, 8, 15, 6, 13], [-4, -11, -2, -9, 0, -7, -14, -5, -12, -3, -10, -1, -8, -15, -6, -13], 16, 31) => done drained {[15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]}
+//! run order([4, 11, 2, 9, 0, 7, 14, 5, 12, 3, 10, 1, 8, 15, 6, 13], [-9223372036854775808, 9223372036854775807, 0, 9223372036854775807, -9223372036854775808, -9223372036854775808, 9223372036854775807, 0, 9223372036854775807, -9223372036854775808, -9223372036854775808, 9223372036854775807, 0, 9223372036854775807, -9223372036854775808, -9223372036854775808], 16, 31) => done drained {[4, 0, 7, 3, 10, 6, 13, 2, 5, 8, 11, 9, 14, 12, 1, 15]}
+//! run order([4, 8, 12, 16, 1, 5, 9, 13, 17, 2, 6, 10, 14, 18, 3, 7, 11, 15, 0], [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], 19, 31) => done drained {[4, 8, 12, 16, 1, 5, 9, 13, 17, 2, 6, 10, 14, 18, 3, 7, 11, 15, 0]}
+//! run order([4, 8, 12, 16, 1, 5, 9, 13, 17, 2, 6, 10, 14, 18, 3, 7, 11, 15, 0], [0, 2, -1, 1, 1, -2, 0, 2, -1, -1, 1, -2, 0, 2, 2, -1, 1, -2, -2], 19, 31) => done drained {[5, 10, 15, 0, 12, 17, 2, 7, 4, 9, 14, 16, 1, 6, 11, 8, 13, 18, 3]}
+//! run order([4, 8, 12, 16, 1, 5, 9, 13, 17, 2, 6, 10, 14, 18, 3, 7, 11, 15, 0], [-4, -8, -12, -16, -1, -5, -9, -13, -17, -2, -6, -10, -14, -18, -3, -7, -11, -15, 0], 19, 31) => done drained {[18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]}
+//! run order([4, 8, 12, 16, 1, 5, 9, 13, 17, 2, 6, 10, 14, 18, 3, 7, 11, 15, 0], [-9223372036854775808, 9223372036854775807, 0, 9223372036854775807, -9223372036854775808, -9223372036854775808, 9223372036854775807, 0, 9223372036854775807, -9223372036854775808, -9223372036854775808, 9223372036854775807, 0, 9223372036854775807, -9223372036854775808, -9223372036854775808, 9223372036854775807, 0, 9223372036854775807], 19, 31) => done drained {[4, 1, 5, 2, 6, 3, 7, 12, 13, 14, 15, 8, 16, 9, 17, 10, 18, 11, 0]}
+//! run order([4, 27, 18, 9, 0, 23, 14, 5, 28, 19, 10, 1, 24, 15, 6, 29, 20, 11, 2, 25, 16, 7, 30, 21, 12, 3, 26, 17, 8, 31, 22, 13], [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], 32, 31) => done drained {[4, 27, 18, 9, 0, 23, 14, 5, 28, 19, 10, 1, 24, 15, 6, 29, 20, 11, 2, 25, 16, 7, 30, 21, 12, 3, 26, 17, 8, 31, 22, 13]}
+//! run order([4, 27, 18, 9, 0, 23, 14, 5, 28, 19, 10, 1, 24, 15, 6, 29, 20, 11, 2, 25, 16, 7, 30, 21, 12, 3, 26, 17, 8, 31, 22, 13], [0, -1, 2, 0, -2, 2, 0, -2, 2, 0, -2, 1, 0, -2, 1, 0, -2, 1, -1, -2, 1, -1, -2, 1, -1, 2, 1, -1, 2, 1, -1, 2], 32, 31) => done drained {[0, 5, 10, 15, 20, 25, 30, 27, 2, 7, 12, 17, 22, 4, 9, 14, 19, 24, 29, 1, 6, 11, 16, 21, 26, 31, 18, 23, 28, 3, 8, 13]}
+//! run order([4, 27, 18, 9, 0, 23, 14, 5, 28, 19, 10, 1, 24, 15, 6, 29, 20, 11, 2, 25, 16, 7, 30, 21, 12, 3, 26, 17, 8, 31, 22, 13], [-4, -27, -18, -9, 0, -23, -14, -5, -28, -19, -10, -1, -24, -15, -6, -29, -20, -11, -2, -25, -16, -7, -30, -21, -12, -3, -26, -17, -8, -31, -22, -13], 32, 31) => done drained {[31, 30, 29, 28, 27, 26, 25, 24, 23, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]}
+//! run order([4, 27, 18, 9, 0, 23, 14, 5, 28, 19, 10, 1, 24, 15, 6, 29, 20, 11, 2, 25, 16, 7, 30, 21, 12, 3, 26, 17, 8, 31, 22, 13], [-9223372036854775808, 9223372036854775807, 0, 9223372036854775807, -9223372036854775808, -9223372036854775808, 9223372036854775807, 0, 9223372036854775807, -9223372036854775808, -9223372036854775808, 9223372036854775807, 0, 9223372036854775807, -9223372036854775808, -9223372036854775808, 9223372036854775807, 0, 9223372036854775807, -9223372036854775808, -9223372036854775808, 9223372036854775807, 0, 9223372036854775807, -9223372036854775808, -9223372036854775808, 9223372036854775807, 0, 9223372036854775807, -9223372036854775808, -9223372036854775808, 9223372036854775807], 32, 31) => done drained {[4, 0, 23, 19, 10, 6, 29, 25, 16, 12, 3, 31, 22, 18, 5, 24, 11, 30, 17, 27, 9, 14, 28, 1, 15, 20, 2, 7, 21, 26, 8, 13]}
+//! run targeted(1, 0, 0) => done seen {true, true, 1, 12}
+//! run targeted(1, 0, 1) => done seen {true, true, 1, 12}
+//! run targeted(1, 0, 2) => done seen {true, false, 2, 12}
+//! run targeted(1, 1, 0) => done seen {false, true, 1, 12}
+//! run targeted(1, 1, 1) => done seen {false, false, 2, 12}
+//! run targeted(1, 1, 2) => done seen {false, false, 2, 12}
+//! run targeted(1, 2, 0) => done seen {false, true, 1, 12}
+//! run targeted(1, 2, 1) => done seen {false, false, 2, 12}
+//! run targeted(1, 2, 2) => done seen {false, false, 2, 12}
+//! run targeted(1, 13, 0) => done seen {false, true, 1, 12}
+//! run targeted(1, 13, 1) => done seen {false, false, 2, 12}
+//! run targeted(1, 13, 2) => done seen {false, false, 2, 12}
+//! run targeted(2, 0, 0) => done seen {false, true, 1, 12}
+//! run targeted(2, 0, 1) => done seen {false, false, 2, 12}
+//! run targeted(2, 0, 2) => done seen {false, false, 2, 12}
+//! run targeted(2, 1, 0) => done seen {false, true, 1, 12}
+//! run targeted(2, 1, 1) => done seen {false, false, 2, 12}
+//! run targeted(2, 1, 2) => done seen {false, false, 2, 12}
+//! run targeted(2, 2, 0) => done seen {false, true, 1, 12}
+//! run targeted(2, 2, 1) => done seen {false, false, 2, 12}
+//! run targeted(2, 2, 2) => done seen {false, false, 2, 12}
+//! run targeted(2, 13, 0) => done seen {false, true, 1, 12}
+//! run targeted(2, 13, 1) => done seen {false, false, 2, 12}
+//! run targeted(2, 13, 2) => done seen {false, false, 2, 12}
+//! run pair(-9223372036854775808, 18446744073709551615, 9223372036854775807, 0) => done before {}
+//! run pair(9223372036854775807, 0, -9223372036854775808, 18446744073709551615) => done after {}
+//! run pair(0, 1, 0, 1) => done equal {}
+//! run pair(7, 1, 7, 0) => done after {}
+//! run pair(7, 1, 7, 18446744073709551615) => done before {}
+//! run pair(-9223372036854775808, 0, -9223372036854775808, 0) => done equal {}
+//! run pair(9223372036854775807, 18446744073709551615, 9223372036854775807, 18446744073709551615) => done equal {}

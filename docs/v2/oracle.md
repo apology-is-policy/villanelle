@@ -17021,6 +17021,27 @@ directory remain unchanged by the port. Both widths at levels
 0 and 2, both instrumented builds and ten further trials agreed.
 Twenty-one changes to the calls or expectations failed checks.
 
+### 16.431 The earliest reservation on a connection, 18 December 2026
+
+In `deadlines.rails` a heap holds the deadline, claim order
+and directory slot of each reservation. Order is lexicographic
+on the first two fields. A tie goes to the first claim even
+when the later claim has a lower job ID. The slot identifies
+the position in the shared table. A lookup or removal must
+check both directions because the position can belong to
+another heap. Insertion needs a vacant position. The next
+ordinal resets when removal empties the heap. Exhaustion with
+older reservations still present refuses another insertion.
+
+Run `vn2 test v2/tests/beanstalkd/deadlines.rails`. The 88
+cases exercise ties, both signed extremes, occupied and absent
+slots, ordinal exhaustion and stale positions. The jobs test
+`reservation_deadlines_use_the_original_claim_order_for_ties`
+also runs the compiled cases. Nineteen changes failed checks.
+Returning equal for a later claim survived the first 81 cases,
+since the heap only asks which item goes first. Seven direct
+comparisons now distinguish all three results.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

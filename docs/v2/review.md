@@ -2429,6 +2429,10 @@ the compiled reader. Each inspection reconstructs a fresh pool.
 The test reads job details and counts. Serving that state and
 creating the next writer are still separate.
 
+Section 16.431 starts the reservation index selected in section
+16.424. It checks heap membership by slot. Job identity, owner
+checks, disconnect order and service integration remain separate.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

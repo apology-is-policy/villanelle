@@ -457,3 +457,8 @@ fn the_server_document_keeps_all_fifty_one_fields_between_header_and_trailer() {
     }
     beanstalkd::check_cases("tests/beanstalkd/server_document.rails", &cases, 42);
 }
+
+#[test]
+fn reservation_deadlines_use_the_original_claim_order_for_ties() {
+    check_client("deadlines", include_str!("beanstalkd/deadlines.rails"), 88);
+}
