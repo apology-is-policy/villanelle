@@ -1,0 +1,7 @@
+import "../../applications/beanstalkd/log_bytes.rails" as fields
+import "../../applications/beanstalkd/log_legacy.rails" as old
+
+pub control time(data: &[u8]) ■ converted {value: i64} │ invalid │ incomplete
+│ Δ fields.signed(data): read {micros} │ incomplete → ■ incomplete
+│ Δ old.nanos(micros): converted {ns} → ■ converted {ns} │ invalid → ■ invalid
+╵

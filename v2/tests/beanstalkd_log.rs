@@ -1,4 +1,4 @@
-//! Version 7 records use fixed field widths and the measured upstream byte order.
+//! Version 5 and 7 records use fixed field widths and the measured upstream byte order.
 use std::fmt::Write;
 
 #[path = "support/beanstalkd.rs"]
@@ -927,4 +927,41 @@ fn a_second_segment_can_change_or_delete_jobs_from_an_earlier_one() {
     run(&[], &[], 41, "rejected {1}");
     run(&a, &[], 41, "rejected {2}");
     beanstalkd::check_cases("tests/beanstalkd/replay_pair.rails", &cases, 12);
+}
+
+#[test]
+fn legacy_microseconds_fit_the_signed_clock_or_stop_before_multiplication() {
+    let mut cases = String::new();
+    let sample = 0xffee_ddcc_bbaa_9988u64.to_le_bytes();
+    for size in 0..8 {
+        writeln!(
+            cases,
+            "//! run time({:?}) => done incomplete {{}}",
+            &sample[..size]
+        )
+        .unwrap();
+    }
+    let top = i64::MAX as u64 / 1000;
+    for micros in (0..64).map(|i| 1u64 << i).chain([
+        0,
+        999,
+        1_000_000,
+        3_600_000_000,
+        1_800_000_000_000_001,
+        top - 1,
+        top,
+        top + 1,
+        i64::MAX as u64,
+        (i64::MAX as u64) + 2,
+        u64::MAX,
+    ]) {
+        let bytes = micros.to_le_bytes();
+        match i64::try_from(u128::from(micros) * 1000) {
+            Ok(ns) => {
+                writeln!(cases, "//! run time({bytes:?}) => done converted {{{ns}}}").unwrap()
+            }
+            Err(_) => writeln!(cases, "//! run time({bytes:?}) => done invalid {{}}").unwrap(),
+        }
+    }
+    beanstalkd::check_cases("tests/beanstalkd/log_legacy.rails", &cases, 83);
 }

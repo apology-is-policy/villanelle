@@ -16073,6 +16073,21 @@ are unsigned microseconds. The delayed job was created before
 the third put. Subtracting its delay from its deadline places
 the enqueue time between those two creation times.
 
+### 16.378 Convert version 5 times without wrapping, 18 December 2026
+
+[The time conversion](../../v2/applications/beanstalkd/log_legacy.rails)
+takes the signed interpretation of each 64-bit field. A negative
+value denotes at least 2^63 unsigned microseconds. The last
+convertible value is 9,223,372,036,854,775. Reject any larger
+value before multiplying by 1,000.
+
+`cargo test --test beanstalkd_log legacy_microseconds` in `v2`
+compares 83 scripts with the unsigned product in 128 bits and
+a checked conversion to signed nanoseconds. It covers the eight
+shorter prefixes, every bit, the cutoff and its neighbours. Seven
+changes failed, including rounding away a subsecond and treating
+the high bit as a zero time.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

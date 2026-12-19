@@ -2159,6 +2159,11 @@ the lower bound let an arbitrarily distant deadline through. The
 test now checks both bounds. This is a separate default-tube
 experiment. The original multi-tube upstream test is still open.
 
+Section 16.378 checks the four fields' common time conversion
+against a wider unsigned product. An unrepresentable result stops
+the reader before multiplication. The measured files say nothing
+about how upstream would treat overflow.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

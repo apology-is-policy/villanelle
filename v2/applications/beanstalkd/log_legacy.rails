@@ -1,0 +1,7 @@
+┄ Version 5 writes unsigned microseconds. The shared field reader
+┄ interprets the bits as i64. A set sign bit already puts the
+┄ unsigned value above the last convertible microsecond.
+pub control nanos(micros: i64) ■ converted {value: i64} │ invalid
+│ ? micros < 0 ∨ micros > 9223372036854775 → ■ invalid
+│ ■ converted {micros * 1000}
+╵
