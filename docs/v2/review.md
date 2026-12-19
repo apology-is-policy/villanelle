@@ -2071,6 +2071,11 @@ writer. The reader accepts arbitrary padding. A zero ID ends the
 records even if the remaining fields would fail validation. An
 incomplete prefix is distinct from this marker.
 
+Section 16.362 recognizes version 7 and returns the number of
+any other version to the caller. Recognizing the number 5 does
+not supply a reader for version 5. A short update has no tube
+name and will need an earlier job during recovery.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

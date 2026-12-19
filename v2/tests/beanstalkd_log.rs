@@ -292,3 +292,64 @@ fn the_reader_ignores_padding_and_checks_the_end_marker_before_the_other_fields(
     }
     beanstalkd::check_cases("tests/beanstalkd/log_record.rails", &cases, 109);
 }
+
+#[test]
+fn the_log_prefix_limits_the_tube_name_before_reading_any_part_of_the_job_id() {
+    let mut cases = String::new();
+    writeln!(cases, "//! run start() => done header {{[7, 0, 0, 0]}}").unwrap();
+    for size in 0..4 {
+        let part = &7u32.to_le_bytes()[..size];
+        for op in ["version", "prefix"] {
+            writeln!(cases, "//! run {op}({part:?}) => done incomplete {{}}").unwrap();
+        }
+    }
+    for n in [0u32, 1, 5, 6, 7, 8, 263, u32::MAX] {
+        let mut data = n.to_le_bytes().to_vec();
+        let wanted = if n == 7 {
+            "current {}".to_string()
+        } else {
+            format!("other {{{n}}}")
+        };
+        data.push(b'a');
+        for data in [&data[..4], &data[..]] {
+            writeln!(cases, "//! run version({data:?}) => done {wanted}").unwrap();
+        }
+    }
+    for data in [vec![0; 4], vec![0, 0, 0, 0, 65, 66]] {
+        writeln!(cases, "//! run prefix({data:?}) => done update {{4}}").unwrap();
+    }
+    for name in ["a", "default", "a.b/23;()$+-_", &"z".repeat(200)] {
+        let mut data = (name.len() as u32).to_le_bytes().to_vec();
+        for b in name.bytes() {
+            writeln!(cases, "//! run prefix({data:?}) => done incomplete {{}}").unwrap();
+            data.push(b);
+        }
+        let size = data.len();
+        for _ in 0..2 {
+            writeln!(
+                cases,
+                "//! run prefix({data:?}) => done full {{\"{name}\", {size}}}"
+            )
+            .unwrap();
+            data.extend(b"letters");
+        }
+    }
+    for name in [
+        b"-".as_slice(),
+        b"-name",
+        b"a b",
+        b"\x00",
+        b"a\r",
+        b"a\n",
+        b"\xff",
+    ] {
+        let mut data = (name.len() as u32).to_le_bytes().to_vec();
+        data.extend(name);
+        writeln!(cases, "//! run prefix({data:?}) => done invalid {{}}").unwrap();
+    }
+    for size in [201u32, 256, 1 << 31, u32::MAX] {
+        let data = size.to_le_bytes();
+        writeln!(cases, "//! run prefix({data:?}) => done invalid {{}}").unwrap();
+    }
+    beanstalkd::check_cases("tests/beanstalkd/log_frame.rails", &cases, 267);
+}

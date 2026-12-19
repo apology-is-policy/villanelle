@@ -1,0 +1,30 @@
+import "log_bytes.rails" as fields
+import "wire.rails" as wire
+
+pub control start() ■ header {data: [u8]}
+│ ~data: [u8] := []
+│ Δ fields.append_word(~data, 7): written
+│ ■ header {data}
+╵
+
+pub control version(data: &[u8]) ■ current │ other {number: u32} │ incomplete
+│ Δ fields.word(data): read {n} │ incomplete → ■ incomplete
+│ ? n ≠ 7 → ■ other {n}
+│ ■ current
+╵
+
+┄ A zero name length selects a short update. Otherwise only the bytes
+┄ of the name belong to the word. The job ID may start with a letter.
+pub control prefix(data: &[u8])
+    ■ update {used: usize}
+    ■ full {name: &string ∈ data, used: usize}
+    ■ incomplete │ invalid
+│ Δ fields.word(data): read {n} │ incomplete → ■ incomplete
+│ ? n = 0 → ■ update {4}
+│ ? n > 200 → ■ invalid
+│ last := 4 + usize(n)
+│ ? last > len(data) → ■ incomplete
+│ Δ wire.tube_name(data[4..last], 0): name {name, end} │ bad_format → ■ invalid
+│ ? end ≠ usize(n) → ■ invalid
+│ ■ full {name, last}
+╵

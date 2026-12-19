@@ -15773,6 +15773,25 @@ in native runs at 32 and 64 bits at O0 and O2. Eighteen changes
 failed cases, including displacing each field and testing the
 end marker with a byte still missing.
 
+### 16.362 Log version and tube name length, 18 December 2026
+
+[A log file](../../v2/applications/beanstalkd/log_frame.rails)
+starts with a four-byte version. The first four bytes of each
+entry give the name length. Zero means an update. A length
+above 200 is invalid even before the name arrives. For a full
+entry the reader borrows just the declared bytes as text under
+the same name rules as the protocol. A leading letter of the
+following ID is outside that view.
+
+In `beanstalkd_log`,
+`the_log_prefix_limits_the_tube_name_before_reading_any_part_of_the_job_id`
+gave 267 comparisons, no failures, in the interpreters and
+natively at both widths at O0 and O2. They cover versions including
+5, 7 and 263, all proper prefixes of a 200-byte name, bad bytes,
+zero and excessive lengths. Thirteen changes failed checks,
+including using only the low byte of the version and reading
+past the end of the declared name.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

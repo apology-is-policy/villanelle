@@ -1,0 +1,18 @@
+import "../../applications/beanstalkd/log_frame.rails" as frame
+
+pub control start() ■ header {data: [u8]}
+│ forward frame.start()
+╵
+
+pub control version(data: &[u8]) ■ current │ other {number: u32} │ incomplete
+│ forward frame.version(data)
+╵
+
+pub control prefix(data: &[u8])
+    ■ update {used: usize} │ full {name: string, used: usize} │ incomplete │ invalid
+│ Δ frame.prefix(data)
+│ ├ update {n}        → ■ update {n}
+│ ├ full {name, used} → ■ full {clone(name), used}
+│ ├ incomplete        → ■ incomplete
+│ └ invalid           → ■ invalid
+╵
