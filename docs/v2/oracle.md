@@ -16687,6 +16687,24 @@ release the last header and changing only the peak count. With
 optimization at level 3 the compiled clear checks the old length
 and stores zero for a nonempty vector. It does not loop.
 
+### 16.414 Space for an entry and a future deletion, 18 December 2026
+
+[The log charges](../../v2/applications/beanstalkd/log_space.rails)
+separate the new space requested from the bytes written now. In
+`walg.c` at `25085c5f`, `walresvput` adds a short record to the full
+size and `walresvmigrate` does not. A short update requests and writes
+84 bytes. In `prot.c`, replay requests 84 per surviving job without
+writing it and delete writes the short record without a new request.
+The positioned write of section 16.409 replaces an existing byte.
+
+In `v2`, `cargo test --test beanstalkd_log log_space_separates`
+checks 31 cases. A 50-byte payload on the default tube writes
+143 bytes and asks for 227 on insertion, 143 on migration. The tests
+include zero, one, 200 and 201 name bytes and the largest payload
+whose size including the trailer fits a signed 32-bit field. Both
+interpreters, widths and native levels 0 and 2 agreed. Seventeen
+changes failed a case. No large payload is allocated by these tests.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

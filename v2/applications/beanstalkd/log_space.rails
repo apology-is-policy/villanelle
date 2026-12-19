@@ -1,0 +1,32 @@
+┄ Entry sizes start at the name length, after the file version.
+┄ The payload count excludes CR LF, as it does on the wire.
+pub copy variant operation
+├ put {name: usize, payload: usize}
+├ migrate {name: usize, payload: usize}
+├ update
+├ delete
+└ restore
+
+┄ A request is new space to set aside. A write spends space
+┄ already set aside, which can include a previous request.
+pub copy struct charge {request: u32, write: u32}
+
+control full(name: usize, payload: usize, fresh: bool)
+    ■ sized {bytes: charge} │ invalid_name │ too_large
+│ ? name = 0 ∨ name > 200 → ■ invalid_name
+│ ? payload > 2147483645 → ■ too_large
+│ record := 4 + u32(name) + 80 + u32(payload) + 2
+│ ? fresh → ■ sized {charge {record + 84, record}}
+│ ■ sized {charge {record, record}}
+╵
+
+┄ Keep one short record in reserve per live job. Recovery rebuilds
+┄ that reservation. Deletion uses it. Migration leaves it alone.
+pub control size(change: operation) ■ sized {bytes: charge} │ invalid_name │ too_large
+│ Δ change
+│ ├ put {name, payload}     → forward full(name, payload, true)
+│ ├ migrate {name, payload} → forward full(name, payload, false)
+│ ├ update                  → ■ sized {charge {84, 84}}
+│ ├ delete                  → ■ sized {charge {0, 84}}
+│ └ restore                 → ■ sized {charge {84, 0}}
+╵

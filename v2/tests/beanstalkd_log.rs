@@ -1810,3 +1810,8 @@ fn refilling_a_header_replaces_every_byte_or_leaves_it_alone() {
     );
     beanstalkd::check_cases("tests/beanstalkd/log_frame.rails", &cases, 54);
 }
+
+#[test]
+fn log_space_separates_new_reservations_from_bytes_written() {
+    check_replay("log_space", include_str!("beanstalkd/log_space.rails"), 31);
+}
