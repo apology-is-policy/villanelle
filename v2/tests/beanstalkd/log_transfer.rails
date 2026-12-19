@@ -1,0 +1,83 @@
+import "../../applications/beanstalkd/log_space.rails" as space
+
+pub control shift(size: u32, a: u32, x: u32, b: u32, y: u32, n: u32)
+    ■ moved {left: u32, held: u32, right: u32, kept: u32}
+    ■ no_space {left: u32, held: u32, right: u32, kept: u32}
+    ■ inconsistent {left: u32, held: u32, right: u32, kept: u32}
+│ ~from := space.segment {size, a, x}
+│ ~to := space.segment {size, b, y}
+│ Δ space.transfer(~from, ~to, n)
+│ ├ moved        → ■ moved {from.used, from.reserved, to.used, to.reserved}
+│ ├ no_space     → ■ no_space {from.used, from.reserved, to.used, to.reserved}
+│ └ inconsistent → ■ inconsistent {from.used, from.reserved, to.used, to.reserved}
+╵
+
+pub control remainder(size: u32, used: u32, held: u32, due: u32)
+    ■ aligned │ partial {bytes: u32} │ inconsistent
+│ file := space.segment {size, used, held}
+│ forward space.excess(file, due)
+╵
+
+//! run shift(4, 4, 0, 4, 0, 0) => done moved {4, 0, 4, 0}
+//! run shift(4, 4, 0, 4, 0, 1) => done inconsistent {4, 0, 4, 0}
+//! run shift(4096, 2578, 1512, 4, 227, 0) => done moved {2578, 1512, 4, 227}
+//! run shift(4096, 2578, 1512, 4, 227, 1) => done moved {2578, 1511, 4, 228}
+//! run shift(4096, 2578, 1512, 4, 227, 6) => done moved {2578, 1506, 4, 233}
+//! run shift(4096, 2578, 1512, 4, 227, 78) => done moved {2578, 1434, 4, 305}
+//! run shift(4096, 2578, 1512, 4, 227, 83) => done moved {2578, 1429, 4, 310}
+//! run shift(4096, 2578, 1512, 4, 227, 84) => done moved {2578, 1428, 4, 311}
+//! run shift(4096, 2578, 1512, 4, 227, 1512) => done moved {2578, 0, 4, 1739}
+//! run shift(4096, 2578, 1512, 4, 227, 1513) => done inconsistent {2578, 1512, 4, 227}
+//! run shift(4096, 4, 227, 2578, 1512, 6) => done moved {4, 221, 2578, 1518}
+//! run shift(4096, 4, 227, 2578, 1512, 7) => done no_space {4, 227, 2578, 1512}
+//! run shift(4096, 4, 227, 2578, 1512, 84) => done no_space {4, 227, 2578, 1512}
+//! run shift(4096, 4, 227, 2578, 1512, 227) => done no_space {4, 227, 2578, 1512}
+//! run shift(4096, 4, 227, 2578, 1512, 228) => done inconsistent {4, 227, 2578, 1512}
+//! run shift(4096, 4, 84, 4012, 0, 84) => done moved {4, 0, 4012, 84}
+//! run shift(4096, 4, 84, 4012, 0, 85) => done inconsistent {4, 84, 4012, 0}
+//! run shift(4096, 5, 85, 4012, 0, 84) => done moved {5, 1, 4012, 84}
+//! run shift(4096, 5, 85, 4012, 0, 85) => done no_space {5, 85, 4012, 0}
+//! run shift(4095, 4, 83, 4012, 0, 83) => done moved {4, 0, 4012, 83}
+//! run shift(4095, 4, 83, 4012, 0, 84) => done inconsistent {4, 83, 4012, 0}
+//! run shift(4096, 4096, 0, 4096, 0, 0) => done moved {4096, 0, 4096, 0}
+//! run shift(4096, 4096, 0, 4096, 0, 1) => done inconsistent {4096, 0, 4096, 0}
+//! run shift(2147479552, 4, 2147479548, 4, 0, 2147479548) => done moved {4, 0, 4, 2147479548}
+//! run shift(2147479552, 4, 2147479548, 4, 0, 2147479549) => done inconsistent {4, 2147479548, 4, 0}
+//! run shift(2147479552, 4, 2147479548, 4, 0, 4294967295) => done inconsistent {4, 2147479548, 4, 0}
+//! run shift(2147479552, 4, 2147479548, 5, 1, 2147479546) => done moved {4, 2, 5, 2147479547}
+//! run shift(2147479552, 4, 2147479548, 5, 1, 2147479547) => done no_space {4, 2147479548, 5, 1}
+//! run shift(2147479552, 4, 2147479548, 5, 1, 2147479548) => done no_space {4, 2147479548, 5, 1}
+//! run shift(4096, 0, 50, 4, 5, 0) => done inconsistent {0, 50, 4, 5}
+//! run shift(4096, 0, 50, 4, 5, 1) => done inconsistent {0, 50, 4, 5}
+//! run shift(4096, 4, 50, 0, 5, 0) => done inconsistent {4, 50, 0, 5}
+//! run shift(4096, 4, 50, 0, 5, 1) => done inconsistent {4, 50, 0, 5}
+//! run shift(4096, 4, 4294967295, 4, 0, 1) => done inconsistent {4, 4294967295, 4, 0}
+//! run shift(4096, 4, 20, 4, 4294967295, 1) => done inconsistent {4, 20, 4, 4294967295}
+//! run shift(4096, 4, 4000, 4095, 2, 1) => done inconsistent {4, 4000, 4095, 2}
+//! run shift(3, 4, 0, 4, 0, 0) => done inconsistent {4, 0, 4, 0}
+//! run remainder(4, 4, 0, 0) => done aligned {}
+//! run remainder(4, 4, 0, 1) => done inconsistent {}
+//! run remainder(4096, 4, 84, 0) => done aligned {}
+//! run remainder(4096, 4, 84, 84) => done aligned {}
+//! run remainder(4096, 4, 84, 1) => done partial {83}
+//! run remainder(4096, 4, 84, 83) => done partial {1}
+//! run remainder(4096, 4, 84, 85) => done inconsistent {}
+//! run remainder(4096, 4, 143, 143) => done aligned {}
+//! run remainder(4096, 4, 227, 143) => done aligned {}
+//! run remainder(4096, 4, 227, 227) => done aligned {}
+//! run remainder(4096, 4, 1512, 227) => done partial {25}
+//! run remainder(4096, 4, 1512, 0) => done aligned {}
+//! run remainder(4096, 4, 1512, 84) => done aligned {}
+//! run remainder(4096, 4, 1, 0) => done partial {1}
+//! run remainder(4096, 4, 83, 0) => done partial {83}
+//! run remainder(4096, 4, 85, 0) => done partial {1}
+//! run remainder(4096, 4, 311, 227) => done aligned {}
+//! run remainder(4096, 4, 312, 227) => done partial {1}
+//! run remainder(4096, 4, 310, 227) => done partial {83}
+//! run remainder(2147479552, 4, 2147479548, 0) => done partial {60}
+//! run remainder(2147479552, 4, 2147479548, 2147479547) => done partial {1}
+//! run remainder(2147479552, 4, 2147479548, 4294967295) => done inconsistent {}
+//! run remainder(4096, 3, 200, 0) => done inconsistent {}
+//! run remainder(4096, 4096, 1, 0) => done inconsistent {}
+//! run remainder(4, 4, 4294967295, 4294967295) => done inconsistent {}
+//! run remainder(2147479553, 4, 0, 0) => done inconsistent {}

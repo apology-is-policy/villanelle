@@ -76,3 +76,30 @@ pub control release(file: &~segment, n: u32) ■ released │ inconsistent
 │ file.reserved ← file.reserved - n
 │ ■ released
 ╵
+
+┄ Move a reservation without spending it. The two files are
+┄ exclusively borrowed and both write positions stay fixed.
+pub control transfer(source: &~segment, target: &~segment, n: u32)
+    ■ moved │ no_space │ inconsistent
+│ Δ free(source): room │ inconsistent → ■ inconsistent
+│ ? n > source.reserved → ■ inconsistent
+│ Δ reserve(~target, n)
+│ ├ reserved
+│ ├ no_space     → ■ no_space
+│ └ inconsistent → ■ inconsistent
+│ source.reserved ← source.reserved - n
+│ ■ moved
+╵
+
+┄ After paying for the next operation, keep only whole deletion
+┄ records. A future file has no current operation to pay for.
+pub control excess(file: &segment, due: u32)
+    ■ aligned
+    ■ partial {bytes: u32} ⇐ 0 < bytes ∧ bytes < 84
+    ■ inconsistent
+│ Δ free(file): room │ inconsistent → ■ inconsistent
+│ ? due > file.reserved → ■ inconsistent
+│ bytes := (file.reserved - due) mod 84
+│ ? bytes = 0 → ■ aligned
+│ ■ partial {bytes}
+╵

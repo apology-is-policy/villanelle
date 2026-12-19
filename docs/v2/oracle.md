@@ -16724,6 +16724,25 @@ failed cases. `cargo test --test beanstalkd_transport a_writer_checks
 a_short_update_writes a_header_outlives` checks 80 earlier scripts.
 Both interpreters, both index widths and levels 0 and 2 agreed.
 
+### 16.416 Transfer reserved bytes between files, 18 December 2026
+
+[A transfer](../../v2/applications/beanstalkd/log_space.rails)
+checks its source and the destination's remaining space before
+reducing the source reservation. The amount held across the two
+files stays constant. Neither write position changes. The excess
+after deducting the next request is the remainder on division by
+84. Zero means that the space left is already an exact number of
+deletion records. A future file has a next request of zero.
+
+In `v2`, `cargo test --test beanstalkd_log moving_a_reservation
+one_log_file_separates log_space_separates` checks 37 transfers,
+26 remainders and 137 earlier cases. An inconsistent source, an
+inconsistent destination and a shortfall of one byte all leave
+the two original accounts intact. The cases include remainders
+of one and 83 and a next request larger than the reservation.
+Both interpreters, both index widths and levels 0 and 2 agreed.
+Seventeen changes failed a case.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

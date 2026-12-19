@@ -1824,3 +1824,12 @@ fn one_log_file_separates_occupied_reserved_and_free_bytes() {
         106,
     );
 }
+
+#[test]
+fn moving_a_reservation_conserves_space_and_leaves_both_write_positions_alone() {
+    check_replay(
+        "log_transfer",
+        include_str!("beanstalkd/log_transfer.rails"),
+        63,
+    );
+}
