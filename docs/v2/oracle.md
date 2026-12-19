@@ -17434,6 +17434,24 @@ table took 48.6 µs and 524,352 bytes, the scan 38.4 µs and
 in compiled code against the model. Twenty-eight changes to the
 measurement inputs failed the comparison.
 
+### 16.452 Six explicit reservations during a pause, 18 December 2026
+
+[A loopback test](../../v2/applications/beanstalkd/README.md#reserving-by-id)
+follows the original server through a pause with one ready job
+and one delayed job. A client becomes a worker on a successful
+`reserve-job`. A miss does not count. A worker remains a worker
+after giving up the last reservation and until it disconnects.
+
+The delayed job can be reserved by ID, touched by its owner,
+buried, reserved by a second owner and released with a new delay.
+The second owner can also reserve and release the ready job.
+On disconnect with a reservation, the job returns to ready
+without a timeout. The other client
+cannot touch, release, bury or delete the held job.
+The first run, nineteen repeats and a run on restored source
+agreed. Twenty-one changes failed checks, including incorrect
+worker, reserve, release, burial and timeout counts.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

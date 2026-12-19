@@ -2536,6 +2536,11 @@ task wakeup, socket I/O and withdrawal from multiple tubes.
 The next question is whether a position stored with the watch
 avoids the cost of a sparse table per tube. No choice yet.
 
+The original server in §16.452 accepts explicit claims while
+the tube is paused. The test checks the body, server counts,
+tube counts and job reports. Connecting the port's ledger to
+these requests remains open.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

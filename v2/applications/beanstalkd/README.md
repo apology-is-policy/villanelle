@@ -1432,3 +1432,22 @@ Jobs 1 through 6 went to [1, 2, 3, 6, 5, 4].
 Jobs 7 through 12 went to [2, 3, 4, 6, 1, 5].
 Jobs 13 through 18 went to [3, 2, 6, 1, 5, 4].
 ```
+
+### Reserving by ID
+
+Use the server built at `25085c5f` in `$upstream` and an empty
+scratch directory `$out`. From the root, run
+
+```sh
+rustc --edition 2024 -D warnings v2/applications/beanstalkd/tests/holds.rs -o "$out/holds"
+"$out/holds" "$upstream/beanstalkd"
+```
+
+```text
+Six explicit claims during a pause. One disconnect returned job 2.
+```
+
+One client puts the jobs and checks reports while two workers
+exchange ownership. A client cannot claim an already held job,
+even its own. Only its owner can touch, release, bury or delete
+it. A later successful claim transfers that right.
