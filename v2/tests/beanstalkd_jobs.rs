@@ -395,9 +395,14 @@ fn the_server_document_keeps_all_fifty_one_fields_between_header_and_trailer() {
             (-1_000_000_000, 1_073_741_824, 999_999, 19),
             (i64::MAX, 1, 100_000, 0),
         ] {
-            let age = ((i128::from(now) - 7) / 1_000_000_000) as u32;
-            let body = format!(
-                "---\ncurrent-jobs-urgent: 1\ncurrent-jobs-ready: 2\n\
+            for (oldest, current, migrated, written, size) in [
+                (0, 0, 0u64, 0u64, 10_485_760),
+                (2, 3, 1, 2, 4096),
+                (42, 123, 4_294_967_296, 4_294_967_297, 8192),
+            ] {
+                let age = ((i128::from(now) - 7) / 1_000_000_000) as u32;
+                let body = format!(
+                    "---\ncurrent-jobs-urgent: 1\ncurrent-jobs-ready: 2\n\
              current-jobs-reserved: 3\ncurrent-jobs-delayed: 4\ncurrent-jobs-buried: 5\n\
              cmd-put: 1\ncmd-peek: 2\ncmd-peek-ready: 3\ncmd-peek-delayed: 4\n\
              cmd-peek-buried: 5\ncmd-reserve: 6\ncmd-reserve-with-timeout: 7\n\
@@ -409,18 +414,23 @@ fn the_server_document_keeps_all_fifty_one_fields_between_header_and_trailer() {
              current-producers: 6\ncurrent-workers: 5\ncurrent-waiting: 4\n\
              total-connections: 4294967295\npid: 42\nversion: \"villanelle-v2 {version}\"\n\
              rusage-utime: 12.{um:06}\nrusage-stime: 56.{sm:06}\nuptime: {age}\n\
-             binlog-oldest-index: 0\nbinlog-current-index: 0\nbinlog-records-migrated: 0\n\
-             binlog-records-written: 0\nbinlog-max-size: 10485760\ndraining: {draining}\n\
+             binlog-oldest-index: {oldest}\nbinlog-current-index: {current}\nbinlog-records-migrated: {migrated}\n\
+             binlog-records-written: {written}\nbinlog-max-size: {size}\ndraining: {draining}\n\
              id: 0001020f10defeff\nhostname: \"node\\\"\\\\\"\nos: \"os\\u000av\"\n\
              platform: \"cpu\\U0001f98a\"\n"
-            );
-            assert_eq!(body.lines().count(), 52);
-            let header = format!("OK {}\r\n", body.len());
-            writeln!(
-            cases,
-            "//! run render({now}, {limit}, {um}, {sm}, {id:?}, {name:?}, {os:?}, {platform:?}, {draining}) => done reply {{{:?}, {:?}, [13, 10]}}",
-            header.as_bytes(), body.as_bytes(),
-        ).unwrap();
+                );
+                assert_eq!(body.lines().count(), 52);
+                let header = format!("OK {}\r\n", body.len());
+                let files = format!("{oldest}, {current}, {migrated}, {written}, {size}");
+                writeln!(
+                    cases,
+                    "//! run render({now}, {limit}, {um}, {sm}, {id:?}, {name:?}, \
+                     {os:?}, {platform:?}, {draining}, {files}) => done reply {{{:?}, {:?}, [13, 10]}}",
+                    header.as_bytes(),
+                    body.as_bytes(),
+                )
+                .unwrap();
+            }
         }
         for (um, sm, instance, node, system, cpu) in [
             (
@@ -438,10 +448,12 @@ fn the_server_document_keeps_all_fifty_one_fields_between_header_and_trailer() {
             (0, 0, &id, name, os, &[192]),
         ] {
             writeln!(
-            cases,
-            "//! run render(0, 4, {um}, {sm}, {instance:?}, {node:?}, {system:?}, {cpu:?}, {draining}) => done invalid {{}}",
-        ).unwrap();
+                cases,
+                "//! run render(0, 4, {um}, {sm}, {instance:?}, {node:?}, {system:?}, \
+                 {cpu:?}, {draining}, 0, 0, 0, 0, 10485760) => done invalid {{}}",
+            )
+            .unwrap();
         }
     }
-    beanstalkd::check_cases("tests/beanstalkd/server_document.rails", &cases, 22);
+    beanstalkd::check_cases("tests/beanstalkd/server_document.rails", &cases, 42);
 }

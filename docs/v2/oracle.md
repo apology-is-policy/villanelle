@@ -16278,6 +16278,21 @@ Eleven deliberate changes failed. `cargo test --test beanstalkd_jobs
 -- the_server_snapshot the_server_document_keeps` retains 56
 earlier scripts.
 
+### 16.391 Print the five log fields from the server snapshot, 18 December 2026
+
+[The server document](../../v2/applications/beanstalkd/report.rails)
+prints the oldest and current indices, records migrated, records
+written and maximum file size from the sample of 16.390. The
+in-memory server still sends zero counts and a 10 MiB size.
+
+In `v2`, `cargo test --test beanstalkd_jobs the_server_document_keeps`
+checks all 51 fields, the byte count and the final CRLF. Thirty
+replies combine five clocks, both drain settings and three log
+samples, including 4,294,967,296 migrated and 4,294,967,297 written.
+Twelve malformed process or identity samples fail to render.
+All 13 deliberate changes failed, including fixing each log value
+at its default and printing the written count for migrations.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

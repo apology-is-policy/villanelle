@@ -5,8 +5,8 @@ import "process.rails" as process
 import "reply.rails" as reply
 import "server_stats.rails" as server
 
-┄ The single-tube server runs in memory. Upstream reports the
-┄ default log size even when no log files are open.
+┄ The five log fields belong to the same snapshot as the jobs.
+┄ A queue running in memory still reports a configured segment size.
 pub control write(r: &server.record, host: &process.sample, now: i64, draining: bool)
     ■ made {send: output.pending} │ invalid
 │ Δ identity.instance(host.instance): encoded {id} │ invalid → ■ invalid
@@ -28,10 +28,11 @@ pub control write(r: &server.record, host: &process.sample, now: i64, draining: 
 │ totals := "current-waiting: {r.waiting}\ntotal-connections: {p.total}\n"
 │ program := "pid: {host.pid}\nversion: \"villanelle-v2 0.1.0\"\n"
 │ time := "rusage-utime: {user}\nrusage-stime: {system}\nuptime: {uptime}\n"
-│ files := "binlog-oldest-index: 0\nbinlog-current-index: 0\n"
-│ records := "binlog-records-migrated: 0\nbinlog-records-written: 0\n"
+│ f := r.files
+│ files := "binlog-oldest-index: {f.oldest}\nbinlog-current-index: {f.current}\n"
+│ records := "binlog-records-migrated: {f.migrated}\nbinlog-records-written: {f.written}\n"
 │ mode := ? draining → "true" │ "false"
-│ options := "binlog-max-size: 10485760\ndraining: {mode}\n"
+│ options := "binlog-max-size: {f.size}\ndraining: {mode}\n"
 │ node := "id: {id}\nhostname: {name}\nos: {os}\nplatform: {platform}\n"
 │ jobs := "{start}{queues}{buried}{commands}{counts}"
 │ text := "{jobs}{live}{roles}{totals}{program}{time}{files}{records}{options}{node}"
