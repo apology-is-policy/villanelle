@@ -1,65 +1,14 @@
 // Build an upstream log on loopback, pass it through the compiled
 // Rails codec and start upstream on a fresh directory with that copy.
+mod log_server;
+use log_server::{expect, run};
 use std::{
     env, fs,
-    io::{Read, Write},
-    net::{TcpListener, TcpStream},
+    io::Write,
+    net::TcpStream,
     path::Path,
-    process::{Child, Command, Stdio},
-    thread,
-    time::{Duration, Instant},
+    process::{Command, Stdio},
 };
-
-struct Server(Child);
-
-impl Drop for Server {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        self.0.wait().unwrap();
-    }
-}
-
-fn run(upstream: &Path, dir: &Path, test: fn(&mut TcpStream)) {
-    let addr = TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap();
-    let mut server = Server(
-        Command::new(upstream)
-            .args(["-l", "127.0.0.1", "-p", &addr.port().to_string(), "-b"])
-            .arg(dir)
-            .args(["-s", "4096", "-f", "0"])
-            .spawn()
-            .unwrap(),
-    );
-    let limit = Duration::from_secs(5);
-    let start = Instant::now();
-    loop {
-        assert_eq!(server.0.try_wait().unwrap(), None, "upstream exited");
-        match TcpStream::connect_timeout(&addr, limit) {
-            Ok(mut peer) => {
-                peer.set_read_timeout(Some(limit)).unwrap();
-                peer.set_write_timeout(Some(limit)).unwrap();
-                test(&mut peer);
-                assert_eq!(server.0.try_wait().unwrap(), None);
-                return;
-            }
-            Err(e)
-                if e.kind() == std::io::ErrorKind::ConnectionRefused && start.elapsed() < limit =>
-            {
-                thread::sleep(Duration::from_millis(10))
-            }
-            Err(e) => panic!("upstream listener: {e}"),
-        }
-    }
-}
-
-fn expect(peer: &mut TcpStream, request: &[u8], reply: &[u8]) {
-    peer.write_all(request).unwrap();
-    let mut got = vec![0; reply.len()];
-    peer.read_exact(&mut got).unwrap();
-    assert_eq!(got, reply, "request {request:?}");
-}
 
 fn populate(p: &mut TcpStream) {
     expect(p, b"put 11 0 45 4\r\na\0\xffb\r\n", b"INSERTED 1\r\n");

@@ -2096,6 +2096,12 @@ Section 16.366 checks the compiled version 7 codec on a file written
 by upstream. Upstream performs both restarts. Replay in Rails, writing
 from the running port, rotation and durability remain open.
 
+Section 16.367 measures upstream before replay in Rails. An order
+based on the last burial would return job 2 first after restart.
+The pinned server returns job 1 and reports two burials for each
+of the two jobs. The test also distinguishes stored updates from
+changes made only in memory.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

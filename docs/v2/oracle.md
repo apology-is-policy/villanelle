@@ -15866,6 +15866,25 @@ at O2 and once with address and undefined behavior sanitizers.
 Six changes to driver output failed the comparison. Changing
 each of the five expected replies also failed the test.
 
+### 16.367 Measure upstream replay order and counts, 18 December 2026
+
+[A second restart test](../../v2/applications/beanstalkd/tests/log_recovery.rs)
+buries job 2 before job 1, releases job 3 with no delay at a new
+priority, kicks a delayed job and deletes the highest ID. A separate
+connection checks job and tube reports before and after restart.
+[Run and output](../../v2/applications/beanstalkd/README.md#which-records-survive-restart).
+Twenty trials agreed. Fourteen changes failed comparisons. The
+first restart test still passed at both index widths at O0, O2
+and under sanitizers after moving the common server setup.
+
+Upstream inserts each new live job at the end of the replay list.
+An update leaves it there. Recovery buries the surviving jobs in
+that order and increments their individual burial counts again.
+The zero-delay release left no log record, so job 3 lost the changed
+priority and its reserve and release counts. The kicked job came
+back ready with the old delay field. The deleted full record still
+advanced the next ID. Live counts survived but total jobs reset.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

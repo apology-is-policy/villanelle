@@ -925,3 +925,22 @@ The driver takes a single 4 KiB segment on standard input and writes
 the used prefix. Only the test driver has this size limit. Upstream
 writes the original log and recovers both copies. The running port
 still stores its jobs in memory.
+
+## Which records survive restart
+
+With `upstream` set to the executable built from the pinned commit
+and the current directory set to `v2`, run
+
+```sh
+rustc --edition 2024 -D warnings applications/beanstalkd/tests/log_recovery.rs -o /tmp/recover
+/tmp/recover "$upstream"
+```
+
+```text
+First buried 2 -> 1, buries 1 -> 2, priority 2 -> 13, total jobs 5 -> 0, next ID 6
+```
+
+The priority is that of job 3. Upstream writes a release to the log
+only for a nonzero delay. A kick does write an update, so job 4 is
+ready despite still reporting a delay of 3,600 seconds. Job 5 was
+deleted. The restart test checks both job and tube reports.
