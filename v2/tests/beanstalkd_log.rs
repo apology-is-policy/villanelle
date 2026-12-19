@@ -1888,3 +1888,8 @@ fn log_alignment_uses_the_whole_partial_record_or_asks_for_another_file() {
 fn a_full_charge_can_skip_the_current_writer_more_than_once() {
     check_replay("log_step", include_str!("beanstalkd/log_step.rails"), 26);
 }
+
+#[test]
+fn the_current_writer_books_a_whole_charge_or_keeps_its_counts() {
+    check_replay("log_plan", include_str!("beanstalkd/log_plan.rails"), 90);
+}

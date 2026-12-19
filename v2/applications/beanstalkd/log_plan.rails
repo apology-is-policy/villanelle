@@ -1,0 +1,29 @@
+import "log_space.rails" as space
+
+┄ A writer starts each operation with whole deletion reservations.
+┄ Try it first. An insertion must fit together with its deletion
+┄ reservation even on an empty file. Never count the rounded tail.
+pub control begin(file: &~space.segment, change: space.operation)
+    ■ here {cost: space.charge}
+    ■ at_tail {cost: space.charge}
+    ■ advance │ invalid_name │ too_large │ inconsistent
+│ Δ space.size(change)
+│ ├ sized {cost}
+│ ├ invalid_name → ■ invalid_name
+│ └ too_large    → ■ too_large
+│ Δ space.excess(file, 0)
+│ ├ aligned
+│ ├ partial      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+│ capacity := file.limit - 4
+│ ? cost.request > capacity ∨ cost.write > capacity → ■ too_large
+│
+│ ┄ Only deletion spends a previous reservation without booking more.
+│ ? cost.request = 0 →
+│ ┆ ? file.reserved = 0 → ■ advance
+│ ┆ ■ here {cost}
+│ Δ space.reserve(~file, cost.request)
+│ ├ reserved     → ■ here {cost}
+│ ├ no_space     → ■ at_tail {cost}
+│ └ inconsistent → ■ inconsistent
+╵

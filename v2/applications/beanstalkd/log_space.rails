@@ -43,8 +43,8 @@ pub control start(limit: u32) ■ opened {file: segment} │ unsupported
 pub control free(file: &segment)
     ■ room {bytes: u32}
     ⇐
-    file.used ≤ file.limit ∧ file.reserved ≤ file.limit - file.used ∧ bytes = file.limit - file.used
-        - file.reserved
+    4 ≤ file.used ∧ file.used ≤ file.limit ∧ file.reserved ≤ file.limit - file.used ∧ bytes
+        = file.limit - file.used - file.reserved
     ■ inconsistent
 │ Δ start(file.limit): opened │ unsupported → ■ inconsistent
 │ ? file.used < 4 ∨ file.used > file.limit → ■ inconsistent
@@ -94,7 +94,7 @@ pub control transfer(source: &~segment, target: &~segment, n: u32)
 ┄ After paying for the next operation, keep only whole deletion
 ┄ records. A future file has no current operation to pay for.
 pub control excess(file: &segment, due: u32)
-    ■ aligned
+    ■ aligned ⇐ file.limit ≥ 4
     ■ partial {bytes: u32} ⇐ 0 < bytes ∧ bytes < 84
     ■ inconsistent
 │ Δ free(file): room │ inconsistent → ■ inconsistent

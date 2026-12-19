@@ -1,0 +1,119 @@
+import "../../applications/beanstalkd/log_space.rails" as space
+import "../../applications/beanstalkd/log_plan.rails" as plan
+
+control operation(kind: u8, name: usize, payload: usize) ■ chosen {op: space.operation}
+│ ? kind = 1 → ■ chosen {space.operation.put {name, payload}}
+│ ? kind = 2 → ■ chosen {space.operation.migrate {name, payload}}
+│ ? kind = 3 → ■ chosen {space.operation.update}
+│ ? kind = 4 → ■ chosen {space.operation.delete}
+│ ■ chosen {space.operation.restore}
+╵
+
+pub control start(size: u32, at: u32, held: u32, kind: u8, name: usize, payload: usize)
+    ■ here {request: u32, write: u32, used: u32, reserved: u32}
+    ■ at_tail {request: u32, write: u32, used: u32, reserved: u32}
+    ■ advance {used: u32, reserved: u32}
+    ■ invalid_name {used: u32, reserved: u32}
+    ■ too_large {used: u32, reserved: u32}
+    ■ inconsistent {used: u32, reserved: u32}
+│ ~file := space.segment {size, at, held}
+│ Δ operation(kind, name, payload): chosen {op}
+│ Δ plan.begin(~file, op)
+│ ├ here {c}     → ■ here {c.request, c.write, file.used, file.reserved}
+│ ├ at_tail {c}  → ■ at_tail {c.request, c.write, file.used, file.reserved}
+│ ├ advance      → ■ advance {file.used, file.reserved}
+│ ├ invalid_name → ■ invalid_name {file.used, file.reserved}
+│ ├ too_large    → ■ too_large {file.used, file.reserved}
+│ └ inconsistent → ■ inconsistent {file.used, file.reserved}
+╵
+
+//! run start(230, 4, 0, 1, 7, 50) => done too_large {4, 0}
+//! run start(231, 4, 0, 1, 7, 50) => done here {227, 143, 4, 227}
+//! run start(231, 5, 0, 1, 7, 50) => done at_tail {227, 143, 5, 0}
+//! run start(315, 4, 84, 1, 7, 50) => done here {227, 143, 4, 311}
+//! run start(315, 5, 84, 1, 7, 50) => done at_tail {227, 143, 5, 84}
+//! run start(4096, 4096, 0, 1, 7, 50) => done at_tail {227, 143, 4096, 0}
+//! run start(4096, 4012, 84, 1, 7, 50) => done at_tail {227, 143, 4012, 84}
+//! run start(3, 4, 0, 1, 7, 50) => done inconsistent {4, 0}
+//! run start(4096, 3, 84, 1, 7, 50) => done inconsistent {3, 84}
+//! run start(4096, 4, 83, 1, 7, 50) => done inconsistent {4, 83}
+//! run start(4096, 4, 85, 1, 7, 50) => done inconsistent {4, 85}
+//! run start(4096, 4013, 84, 1, 7, 50) => done inconsistent {4013, 84}
+//! run start(2147479553, 4, 0, 1, 7, 50) => done inconsistent {4, 0}
+//! run start(4096, 4, 4294967295, 1, 7, 50) => done inconsistent {4, 4294967295}
+//! run start(146, 4, 0, 2, 7, 50) => done too_large {4, 0}
+//! run start(147, 4, 0, 2, 7, 50) => done here {143, 143, 4, 143}
+//! run start(147, 5, 0, 2, 7, 50) => done at_tail {143, 143, 5, 0}
+//! run start(231, 4, 84, 2, 7, 50) => done here {143, 143, 4, 227}
+//! run start(231, 5, 84, 2, 7, 50) => done at_tail {143, 143, 5, 84}
+//! run start(4096, 4096, 0, 2, 7, 50) => done at_tail {143, 143, 4096, 0}
+//! run start(4096, 4012, 84, 2, 7, 50) => done at_tail {143, 143, 4012, 84}
+//! run start(3, 4, 0, 2, 7, 50) => done inconsistent {4, 0}
+//! run start(4096, 3, 84, 2, 7, 50) => done inconsistent {3, 84}
+//! run start(4096, 4, 83, 2, 7, 50) => done inconsistent {4, 83}
+//! run start(4096, 4, 85, 2, 7, 50) => done inconsistent {4, 85}
+//! run start(4096, 4013, 84, 2, 7, 50) => done inconsistent {4013, 84}
+//! run start(2147479553, 4, 0, 2, 7, 50) => done inconsistent {4, 0}
+//! run start(4096, 4, 4294967295, 2, 7, 50) => done inconsistent {4, 4294967295}
+//! run start(87, 4, 0, 3, 7, 50) => done too_large {4, 0}
+//! run start(88, 4, 0, 3, 7, 50) => done here {84, 84, 4, 84}
+//! run start(88, 5, 0, 3, 7, 50) => done at_tail {84, 84, 5, 0}
+//! run start(172, 4, 84, 3, 7, 50) => done here {84, 84, 4, 168}
+//! run start(172, 5, 84, 3, 7, 50) => done at_tail {84, 84, 5, 84}
+//! run start(4096, 4096, 0, 3, 7, 50) => done at_tail {84, 84, 4096, 0}
+//! run start(4096, 4012, 84, 3, 7, 50) => done at_tail {84, 84, 4012, 84}
+//! run start(3, 4, 0, 3, 7, 50) => done inconsistent {4, 0}
+//! run start(4096, 3, 84, 3, 7, 50) => done inconsistent {3, 84}
+//! run start(4096, 4, 83, 3, 7, 50) => done inconsistent {4, 83}
+//! run start(4096, 4, 85, 3, 7, 50) => done inconsistent {4, 85}
+//! run start(4096, 4013, 84, 3, 7, 50) => done inconsistent {4013, 84}
+//! run start(2147479553, 4, 0, 3, 7, 50) => done inconsistent {4, 0}
+//! run start(4096, 4, 4294967295, 3, 7, 50) => done inconsistent {4, 4294967295}
+//! run start(87, 4, 0, 4, 7, 50) => done too_large {4, 0}
+//! run start(88, 4, 0, 4, 7, 50) => done advance {4, 0}
+//! run start(88, 5, 0, 4, 7, 50) => done advance {5, 0}
+//! run start(172, 4, 84, 4, 7, 50) => done here {0, 84, 4, 84}
+//! run start(172, 5, 84, 4, 7, 50) => done here {0, 84, 5, 84}
+//! run start(4096, 4096, 0, 4, 7, 50) => done advance {4096, 0}
+//! run start(4096, 4012, 84, 4, 7, 50) => done here {0, 84, 4012, 84}
+//! run start(3, 4, 0, 4, 7, 50) => done inconsistent {4, 0}
+//! run start(4096, 3, 84, 4, 7, 50) => done inconsistent {3, 84}
+//! run start(4096, 4, 83, 4, 7, 50) => done inconsistent {4, 83}
+//! run start(4096, 4, 85, 4, 7, 50) => done inconsistent {4, 85}
+//! run start(4096, 4013, 84, 4, 7, 50) => done inconsistent {4013, 84}
+//! run start(2147479553, 4, 0, 4, 7, 50) => done inconsistent {4, 0}
+//! run start(4096, 4, 4294967295, 4, 7, 50) => done inconsistent {4, 4294967295}
+//! run start(87, 4, 0, 5, 7, 50) => done too_large {4, 0}
+//! run start(88, 4, 0, 5, 7, 50) => done here {84, 0, 4, 84}
+//! run start(88, 5, 0, 5, 7, 50) => done at_tail {84, 0, 5, 0}
+//! run start(172, 4, 84, 5, 7, 50) => done here {84, 0, 4, 168}
+//! run start(172, 5, 84, 5, 7, 50) => done at_tail {84, 0, 5, 84}
+//! run start(4096, 4096, 0, 5, 7, 50) => done at_tail {84, 0, 4096, 0}
+//! run start(4096, 4012, 84, 5, 7, 50) => done at_tail {84, 0, 4012, 84}
+//! run start(3, 4, 0, 5, 7, 50) => done inconsistent {4, 0}
+//! run start(4096, 3, 84, 5, 7, 50) => done inconsistent {3, 84}
+//! run start(4096, 4, 83, 5, 7, 50) => done inconsistent {4, 83}
+//! run start(4096, 4, 85, 5, 7, 50) => done inconsistent {4, 85}
+//! run start(4096, 4013, 84, 5, 7, 50) => done inconsistent {4013, 84}
+//! run start(2147479553, 4, 0, 5, 7, 50) => done inconsistent {4, 0}
+//! run start(4096, 4, 4294967295, 5, 7, 50) => done inconsistent {4, 4294967295}
+//! run start(4096, 4, 84, 1, 0, 0) => done invalid_name {4, 84}
+//! run start(4096, 4, 84, 1, 201, 0) => done invalid_name {4, 84}
+//! run start(4096, 4, 84, 1, 4294967295, 0) => done invalid_name {4, 84}
+//! run start(2147479552, 4, 0, 1, 200, 2147483645) => done too_large {4, 0}
+//! run start(2147479552, 4, 0, 1, 200, 2147483646) => done too_large {4, 0}
+//! run start(2147479552, 4, 0, 1, 200, 4294967295) => done too_large {4, 0}
+//! run start(2147479552, 4, 0, 1, 200, 2147479178) => done here {2147479548, 2147479464, 4, 2147479548}
+//! run start(2147479552, 4, 0, 1, 200, 2147479179) => done too_large {4, 0}
+//! run start(601, 365, 84, 1, 7, 335) => done at_tail {512, 428, 365, 84}
+//! run start(4096, 2578, 1512, 1, 7, 50) => done at_tail {227, 143, 2578, 1512}
+//! run start(4096, 4, 84, 2, 0, 0) => done invalid_name {4, 84}
+//! run start(4096, 4, 84, 2, 201, 0) => done invalid_name {4, 84}
+//! run start(4096, 4, 84, 2, 4294967295, 0) => done invalid_name {4, 84}
+//! run start(2147479552, 4, 0, 2, 200, 2147483645) => done too_large {4, 0}
+//! run start(2147479552, 4, 0, 2, 200, 2147483646) => done too_large {4, 0}
+//! run start(2147479552, 4, 0, 2, 200, 4294967295) => done too_large {4, 0}
+//! run start(2147479552, 4, 0, 2, 200, 2147479262) => done here {2147479548, 2147479548, 4, 2147479548}
+//! run start(2147479552, 4, 0, 2, 200, 2147479263) => done too_large {4, 0}
+//! run start(601, 365, 84, 2, 7, 335) => done at_tail {428, 428, 365, 84}
+//! run start(4096, 2578, 1512, 2, 7, 50) => done at_tail {143, 143, 2578, 1512}

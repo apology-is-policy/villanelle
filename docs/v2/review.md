@@ -2372,6 +2372,11 @@ Section 16.420 checks a decision for a single pair of files.
 The four steps of the unequal case use separately supplied inputs.
 There is no assertion yet that the port connects them correctly.
 
+Section 16.421 refuses a record that cannot fit a fresh file.
+In the original, `needfree` assumes the new file is large enough
+without comparing the charge to its capacity. This is a local
+refusal in the port. No client command uses the writer yet.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

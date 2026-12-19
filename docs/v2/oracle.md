@@ -16820,6 +16820,24 @@ empty file, an exact fit and a request that no fresh file can
 hold. Both interpreters, both index widths and levels 0 and 2
 agreed. Fourteen changes failed cases.
 
+### 16.421 Try the current writer before moving reservations, 18 December 2026
+
+[The first decision](../../v2/applications/beanstalkd/log_plan.rails)
+requires whole deletion reservations before a request. Count the
+four version bytes against the logical limit. Reject a request
+or a write larger than the remaining capacity of an empty file.
+Otherwise book the entire request here if possible, or leave
+the counts alone and direct it to the tail. A deletion makes no
+request. If the current writer has no bytes held, it will have
+to advance when the deletion is written.
+
+In `v2`, `cargo test --test beanstalkd_log the_current_writer_books
+moving_a_reservation one_log_file_separates a_full_charge_can`
+checks 90 new cases and the three previous groups. They include
+a file one byte short, the largest supported file, a misaligned
+reservation and all five operations. Both interpreters, both index
+widths and levels 0 and 2 agreed. Thirteen changes failed cases.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
