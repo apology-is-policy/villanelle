@@ -16492,6 +16492,26 @@ compares 20 results and traces. Fourteen changes failed, including
 writing the old version, exceeding the last whole block by one and
 always trimming on close.
 
+### 16.404 Allocate a new file without replacing a segment, 18 December 2026
+
+[The native writer](../../v2/applications/beanstalkd/host/writer.c)
+requires a locked directory and exclusive creation. It writes whole
+blocks of zeroes, rewinds and writes the version supplied by Rails.
+It retries an interrupted write and advances on a short write.
+A zero-byte write with data outstanding is an error. On preparation
+failure it closes the descriptor and tries to remove only its own
+new file. If removal also fails, creation still reports failure and
+an incomplete file can remain.
+
+Normal close can shorten the file to the last written byte. It
+tries to close even after truncation fails. Fault release closes
+without truncating. In `v2`, `cargo test --test beanstalkd_socket
+the_log_writer_reserves` checks real files, including a collision,
+rounding across a block boundary and injected failures. The four
+ordinary builds and two sanitizer builds ran. Thirty-six changes
+failed, including reopening an existing file, treating a short write
+as complete and trimming on release.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

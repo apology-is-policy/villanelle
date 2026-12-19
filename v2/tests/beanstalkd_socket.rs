@@ -301,3 +301,13 @@ fn the_log_host_returns_a_whole_segment_only_after_a_successful_close() {
         "empty, binary, interrupted and short reads, a size limit and failed transfers\n",
     );
 }
+
+#[test]
+fn the_log_writer_reserves_blocks_and_never_replaces_a_file() {
+    fixture(
+        "writer",
+        &["directory"],
+        Some("tests/beanstalkd/log_writer.rails"),
+        "exclusive creation, block rounding, trimming, release and failed writes\n",
+    );
+}

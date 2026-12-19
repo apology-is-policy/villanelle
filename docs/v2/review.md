@@ -2290,6 +2290,10 @@ Section 16.403 checks the writer interface against a scripted host.
 The limit on new files leaves room for physical rounding. The
 reader's limit has not changed.
 
+Section 16.404 checks the compiled creation and retirement of an
+individual log file. A second failure during cleanup can leave
+an incomplete file. The writer has only written the header so far.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
