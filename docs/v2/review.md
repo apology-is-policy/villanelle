@@ -2583,6 +2583,10 @@ Section 16.463 checks the native drivers and the accounting
 interval. The fixed traces here rejoin immediately after a
 withdrawal and fit in the original capacity.
 
+Section 16.464 checks withdrawals across overlapping watches.
+The distribution of jobs over tubes affects the cost of a
+scan even when no client cancels.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

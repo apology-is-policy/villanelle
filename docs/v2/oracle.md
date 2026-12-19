@@ -17671,6 +17671,36 @@ builds of both C drivers also agreed on the 408 cases. Tests
 caught ten C changes and seven Rust changes, including counting
 setup on the cycle path and omitting final consumption.
 
+### 16.464 Overlapping watches, 18 December 2026
+
+[Generate 61 traces](../../experiments/collections_review/watches/measure.py)
+of 4,096 withdrawals and registrations apiece. Vary the number
+of clients, tubes and watches per client. Four shapes have a
+shared tube with the rest of each client's watches spread over
+the others. Supply jobs on varying tubes, mix in a cancellation
+every sixteen events, cancel every time or supply jobs only on
+the shared tube.
+
+```sh
+python3 -B experiments/collections_review/watches/events.py
+```
+
+[An independent replay](../../experiments/collections_review/watches/events.py)
+checked the event choices, every selected client through the
+digest, final order and counts of search probes and moves.
+Among its 61 lines were
+
+```
+4096 512 2 True take 7094333 probes 7909 tail moves
+4096 512 2 True default 14891 probes 8190 tail moves
+```
+
+The same population requires many more probes when a delivery
+on a side tube withdraws a client from the shared tube. Sixteen
+changes failed checks. One run through each of the two counted
+binaries from §16.463 checked 366 results per language. Each
+cycle used the existing capacity.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
