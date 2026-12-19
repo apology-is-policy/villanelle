@@ -2241,6 +2241,11 @@ Section 16.392 checks the directory lock against the pinned server
 in both orders. This is a startup component. No listener in the
 port yet opens a log.
 
+Section 16.393 distinguishes a file number used to pick the next
+writer from a name that upstream opens. This is measured in the
+original server only. A gap between files 2 and 10 tests replay
+in numeric order.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

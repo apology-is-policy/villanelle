@@ -16313,6 +16313,26 @@ sanitizers. [Against the pinned server](../../v2/applications/beanstalkd/README.
 other order the host refused, then reopened after shutdown with
 the 4,096 bytes intact. Seven changed expectations failed.
 
+### 16.393 Observe which file names a restart replays, 18 December 2026
+
+[A log directory probe](../../v2/applications/beanstalkd/tests/log_names.rs)
+runs `25085c5f` on ten separate copies of the same first segment.
+Two decisions differ. The scan in `walscandir` uses `strtol` to
+choose the next file. The read uses the spelling from `fileinit`.
+Thus `binlog.9`, `binlog.009`, `binlog.+9`, a space before 9 and
+a tab before +9 all lead to file 10. Only the first recovers the
+job. A trailing space, a trailing extension or another prefix has
+no effect on the new file number. Files 0 and 1 both replay.
+
+A separate restart has the full record in file 2 and a short burial
+in file 10, placed in the directory in reverse order. The job
+returns buried, with priority 17 and its body still in file 2.
+The new file is 11. Reversing the records failed the oldest-index
+check. Nineteen other changes failed. [Ten trials](../../v2/applications/beanstalkd/README.md#which-log-names-a-restart-reads)
+gave identical replies to these checks. Each trial also produced
+11 open warnings for missing names, four for the alternate
+spellings and seven for the gap.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

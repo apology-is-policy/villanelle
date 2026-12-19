@@ -1152,3 +1152,27 @@ Upstream exit 10. Host refused a live writer and reopened after shutdown.
 The test puts and peeks one job while the pinned server holds the
 lock. It compares the bytes of its first segment before and after
 the directory host next takes and releases the lock.
+
+## Which log names a restart reads
+
+With the same directory and pinned executable as above, in `v2` run
+
+```sh
+rustc --edition 2024 -D warnings applications/beanstalkd/tests/log_names.rs -o "$d/names"
+"$d/names" "$upstream"
+```
+
+Among the output lines are
+
+```text
+"binlog.0" sets writer 1, replay Some(0)
+"binlog.9" sets writer 10, replay Some(9)
+"binlog.009" sets writer 10, replay None
+"binlog.9.tmp" sets writer 1, replay None
+File 2 then 10 restores the buried job and starts file 11.
+```
+
+Here `Some(n)` means the pinned server recovered the job from file
+`n` and reported it in `stats-job`. The eleven missing-file
+warnings come from the pinned reader trying the decimal spelling
+and each missing number between 2 and 10.
