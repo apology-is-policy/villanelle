@@ -2397,6 +2397,11 @@ and 16.397 on 18 December. Section 16.424 checks the numeric
 order without reading the directory. The running server still
 has a single tube and no reservation commands.
 
+Section 16.425 gives the two runs with a retained header. The
+gap to Rust remains in each guarded case. There is no measurement
+of sustained throughput with a client, rotation, compaction or
+sync.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

@@ -119,3 +119,48 @@ the direct writer as well. Rust used no heap storage.
 The assembly command above shows a single length test and a store
 of zero in `vn2_call_log_frame__clear`. The byte removal loop
 disappears at `-O3`.
+
+## Timings with a retained header, 18 December 2026
+
+The two extended runs used the machine settings above with all six
+combinations interleaved. Each reported
+
+```text
+30 cases, 13 rounds. Every record and byte count agreed.
+```
+
+From `experiments/queue_log`, check the counters and print the two
+sets of medians with
+
+```sh
+python3 -B compare.py reuse-first.csv reuse-second.csv
+```
+
+For the guarded writer the results below give paired medians in
+nanoseconds per record. Each comparison is within one run. Ranges
+and the earlier direct writer are in [the first](reuse-first.csv)
+and [the second](reuse-second.csv) summary.
+
+| Record | Fresh V2 | Retained V2 | Rust | Time saved | Retained over Rust |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Short | 2,649 / 2,832 | 2,464 / 2,615 | 2,394 / 2,526 | 7.0 / 7.7% | 3.0 / 3.5% |
+| Full, empty | 3,033 / 2,958 | 2,795 / 2,780 | 2,718 / 2,690 | 7.9 / 6.0% | 2.8 / 3.3% |
+| Full, 4 bytes | 3,519 / 3,149 | 3,291 / 2,928 | 3,203 / 2,826 | 6.5 / 7.0% | 2.7 / 3.6% |
+| Full, 1,024 bytes | 3,346 / 3,123 | 3,091 / 2,874 | 3,023 / 2,798 | 7.6 / 8.0% | 2.2 / 2.7% |
+| Full, 65,535 bytes | 7,188 / 6,813 | 6,672 / 6,609 | 6,359 / 6,234 | 7.2 / 3.0% | 4.9 / 6.0% |
+
+Retaining one vector per file reduced 24,576 allocation or resize
+calls for 4,096 updates to six. Requested bytes fell from 1,032,192
+to 252. Peak storage remained 128 bytes. Rust used no heap storage.
+The explicit copy and move counters remained zero. Every write and
+borrowed byte count agreed. On the largest payloads the difference
+between rounds was larger than the median gap to Rust.
+
+In the assembly from the command above, follow
+`vn2_call_log_bytes__append_word` to its helper. There are four
+sites that may call `vn2_vec_grown` per word. The 80-byte record
+writer calls that helper for 20 words. The counted run shows that
+after the first record the growth calls are no longer taken. The
+checks remain. A next experiment is to overwrite an existing
+fixed-size short header by index. Keep the guard and compare the
+resulting bytes, counters and timings on the same workload.

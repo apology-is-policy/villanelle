@@ -16907,6 +16907,24 @@ checks 85 cases. Both interpreters, both index widths and levels
 0 and 2 agreed. Fifteen changes failed cases, including reversing
 the comparison and letting a duplicate through.
 
+### 16.425 Measure appends with a retained header, 18 December 2026
+
+[Two runs](../../experiments/queue_log/README.md#timings-with-a-retained-header-18-december-2026)
+interleaved six combinations at five sizes. For each of 30
+combinations per run, discard one round and take the median
+of 13. Fresh and retained V2 used the same guarded writer as
+Rust for the guarded comparison. Across the ten pairs of medians
+the retained header saved 3.0 to 8.0 percent over a fresh header.
+The gap to Rust was 2.2 to 6.0 percent. Timings include the
+first allocation and final release. There was no file sync.
+
+All 60 medians were also recalculated from the individual rounds.
+The [summary check](../../experiments/queue_log/compare.py) refused
+a missing row, a duplicate and a change to each of 22 fields.
+The retained path took six heap calls per file. Each payload
+stayed in the caller's storage. The optimized code still checks
+for vector growth four times per encoded word.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
