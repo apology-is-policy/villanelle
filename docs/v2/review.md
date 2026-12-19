@@ -2269,6 +2269,10 @@ Section 16.398 checks a single segment against a limit supplied by
 the reader. Files left by an older writer can be larger than the
 new writer's configured size. The host here is scripted.
 
+Section 16.399 checks the native read of one numbered file within
+a locked directory. It assumes exclusive management of that directory.
+It reads the file into memory before decoding.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

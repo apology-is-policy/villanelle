@@ -291,3 +291,13 @@ fn the_compiled_scan_reads_an_independent_stream_of_owned_names() {
         "two independent scans, four file spellings, fault release and five injected failures\n",
     );
 }
+
+#[test]
+fn the_log_host_returns_a_whole_segment_only_after_a_successful_close() {
+    fixture(
+        "segment",
+        &["directory"],
+        Some("tests/beanstalkd/log_file.rails"),
+        "empty, binary, interrupted and short reads, a size limit and failed transfers\n",
+    );
+}

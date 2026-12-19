@@ -16414,6 +16414,22 @@ checks the host trace and the result of 17 scripts. Eleven changes
 failed, including a host call on an unsupported number and accepting
 a successful overlong read.
 
+### 16.399 Transfer a segment only when the file closes, 18 December 2026
+
+[The native segment reader](../../v2/applications/beanstalkd/host/segment.c)
+looks up the canonical name in the locked directory. It requires a
+regular file with one link, checks the identity of the open file and
+tests its size before allocating. It retries interrupted reads, loops
+on short reads and checks for end of file at the expected length.
+A close failure discards the buffer even after a successful read.
+
+In `v2`, `cargo test --test beanstalkd_socket the_log_host_returns`
+compiles the reader with real files and injected errors. Empty and
+binary files, an absent name, short and long inputs and failure
+paths ran at both widths at O0, O2 and O1 with address and undefined
+behavior sanitizers. Twenty-six changes failed, including returning
+on the first short read and leaving the buffer live on close failure.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
