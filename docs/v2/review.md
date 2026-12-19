@@ -2576,6 +2576,9 @@ extra ordinal and of following these links remains to measure.
 Section 16.461 separates initial registration and observation
 from steady work for each version. Native timing is pending.
 
+Section 16.462 checks Rust counterparts for all three waiting
+layouts. No server timing follows from these checks.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

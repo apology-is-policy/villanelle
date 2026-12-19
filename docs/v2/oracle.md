@@ -17624,6 +17624,29 @@ semantics, 0 failures` in two builds. Four changes per layout
 failed cases. They discard the shared tube, skip all events,
 forget the chosen clients or omit the final observation.
 
+### 16.462 The three waiting layouts in Rust, 18 December 2026
+
+[A Rust comparison](../../experiments/collections_review/watches/service.rs)
+uses `Vec::swap_remove` and the same three representations,
+including the current cursor on each tube. It checks each result
+against the script, including the refused events. A separate
+test observes withdrawal before rejoining and checks damaged
+back pointers.
+
+```sh
+for opt in 0 3
+do
+    rustc --test --edition=2021 -D warnings -C opt-level=$opt \
+        experiments/collections_review/watches/service.rs -o /tmp/watches-test
+    /tmp/watches-test
+done
+```
+
+Each run printed `2 passed; 0 failed`. This covers 68 scripts
+for each layout, plus the observations between operations.
+Seventeen changes failed tests, including forgetting to repair
+the moved watch and removing a second time on the winning tube.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
