@@ -11,10 +11,52 @@ control seconds(n: i64) ■ whole {value: u32} │ invalid
 ╵
 
 pub control header(r: &log.record, tube: usize)
-    ■ live {meta: jobs.header} │ invalid
+    ■ live {meta: jobs.header} ⇐ r.size ≥ 2
+    ■ invalid
 │ Δ log.validate(r): valid │ invalid → ■ invalid
 │ ? r.state = 0 ∨ r.ttr = 0 → ■ invalid
 │ Δ seconds(r.delay): whole {delay} │ invalid → ■ invalid
 │ Δ seconds(r.ttr): whole {ttr} │ invalid → ■ invalid
 │ ■ live {jobs.header {r.id, tube, r.priority, delay, ttr, r.created}}
+╵
+
+pub copy variant target: ready │ delayed {until: i64} │ buried
+
+pub copy struct change {
+    meta: jobs.header,
+    size: usize,
+    queue: target,
+    reserves: u32,
+    timeouts: u32,
+    releases: u32,
+    buries: u32,
+    kicks: u32
+}
+
+┄ A reservation belongs to a connection that did not survive the
+┄ restart. The stored delay alone cannot identify a delayed job.
+pub control read(r: &log.record, tube: usize) ■ live {value: change} │ invalid
+│ Δ header(r, tube): live {h} │ invalid → ■ invalid
+│ ~queue := target.ready
+│ ? r.state = 3 → queue ← target.buried
+│ ? r.state = 4 → queue ← target.delayed {r.deadline}
+│ ■ live {change {
+│     h, usize(r.size - 2), queue,
+│     r.reserves, r.timeouts, r.releases, r.buries, r.kicks}}
+╵
+
+pub control apply(j: &~jobs.job, value: &change) ■ applied │ invalid
+│ h := value.meta
+│ ? j.id ≠ h.id ∨ j.tube ≠ h.tube ∨ len(j.data) ≠ value.size → ■ invalid
+│ Δ j.lease: free │ held → ■ invalid
+│ j.priority ← h.priority
+│ j.delay ← h.delay
+│ j.ttr ← h.ttr
+│ j.created ← h.created
+│ j.reserves ← value.reserves
+│ j.timeouts ← value.timeouts
+│ j.releases ← value.releases
+│ j.buries ← value.buries
+│ j.kicks ← value.kicks
+│ ■ applied
 ╵

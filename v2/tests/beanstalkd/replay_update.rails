@@ -1,0 +1,49 @@
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/log_record.rails" as log
+import "../../applications/beanstalkd/replay_data.rails" as replay
+
+pub control update(id: u64, tube: usize, size: u32, state: u8, until: i64, held: bool)
+    ■ changed {code: u8, deadline: i64} │ invalid │ mismatch │ broken
+│ r := log.record {
+│     id, 11, 13000000000, 17000000000, size, -19, until, 2, 3, 5, 7, 4294967295, state}
+│ Δ replay.read(r, tube): live {info} │ invalid → ■ invalid
+│ ~j := jobs.job {
+│     13, 23, 0, 0, 1, 0, jobs.reservation.free,
+│     0, 0, 0, 0, 0, [0, 255]}
+│ ? held → j.lease ← jobs.reservation.held {9, 21}
+│ Δ replay.apply(~j, info)
+│ ├ invalid →
+│ │ ┆ ? j.priority ≠ 0 ∨ j.delay ≠ 0 ∨ j.ttr ≠ 1 ∨ j.created ≠ 0 → ■ broken
+│ │ ┆ ? j.reserves ≠ 0 ∨ j.timeouts ≠ 0 ∨ j.releases ≠ 0 ∨ j.buries ≠ 0 ∨ j.kicks ≠ 0 → ■ broken
+│ │ ┆ Δ j.lease
+│ │ ┆ ├ free →
+│ │ ┆ │ ┆ ? held → ■ broken
+│ │ ┆ └ held {who, end} →
+│ │ ┆   ┆ ? ¬held ∨ who ≠ 9 ∨ end ≠ 21 → ■ broken
+│ │ ┆ ■ mismatch
+│ └ applied
+│ ? j.id ≠ 13 ∨ j.tube ≠ 23 ∨ len(j.data) ≠ 2 → ■ broken
+│ ? j.data[0] ≠ 0 ∨ j.data[1] ≠ 255 → ■ broken
+│ ? j.priority ≠ 11 ∨ j.delay ≠ 13 ∨ j.ttr ≠ 17 ∨ j.created ≠ -19 → ■ broken
+│ ? j.reserves ≠ 2 ∨ j.timeouts ≠ 3 ∨ j.releases ≠ 5 ∨ j.buries ≠ 7 ∨ j.kicks ≠ u32.max → ■ broken
+│ Δ j.lease: held → ■ broken │ free
+│ Δ info.queue
+│ ├ ready         → ■ changed {1, 0}
+│ ├ buried        → ■ changed {3, 0}
+│ └ delayed {end} → ■ changed {4, end}
+╵
+
+//! run update(13, 23, 4, 1, 23, false) => done changed {1, 0}
+//! run update(13, 23, 4, 2, 23, false) => done changed {1, 0}
+//! run update(13, 23, 4, 3, 23, false) => done changed {3, 0}
+//! run update(13, 23, 4, 4, 23, false) => done changed {4, 23}
+//! run update(13, 23, 4, 4, -9223372036854775808, false) => done changed {4, -9223372036854775808}
+//! run update(13, 23, 4, 4, 9223372036854775807, false) => done changed {4, 9223372036854775807}
+//! run update(13, 23, 4, 0, 23, false) => done invalid {}
+//! run update(13, 23, 4, 5, 23, false) => done invalid {}
+//! run update(13, 23, 1, 1, 23, false) => done invalid {}
+//! run update(13, 23, 3, 1, 23, false) => done mismatch {}
+//! run update(13, 23, 5, 1, 23, false) => done mismatch {}
+//! run update(13, 23, 4, 2, 23, true) => done mismatch {}
+//! run update(14, 23, 4, 3, 23, false) => done mismatch {}
+//! run update(13, 24, 4, 3, 23, false) => done mismatch {}

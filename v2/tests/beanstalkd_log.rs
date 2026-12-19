@@ -726,3 +726,12 @@ fn restoring_an_id_keeps_deleted_and_out_of_order_ids_spent() {
         16,
     );
 }
+
+#[test]
+fn stored_state_and_counters_replace_the_metadata_only_for_the_same_job() {
+    check_replay(
+        "replay_update",
+        include_str!("beanstalkd/replay_update.rails"),
+        14,
+    );
+}

@@ -15918,6 +15918,23 @@ and O2 natively. Thirteen changes failed cases. The 11 comparisons
 in `issuing.rails` still held in the interpreters and caught three
 changes on the path for a new producer.
 
+### 16.370 Restore job metadata without changing the body, 18 December 2026
+
+[A stored change](../../v2/applications/beanstalkd/replay_data.rails)
+contains the header, payload size, destination and five counts.
+Only a delayed record supplies a deadline. A reservation becomes
+ready. Applying the change first checks the ID, tube, length
+and absence of an active lease. The record validator guarantees
+room for the two trailer bytes. Lowering its minimum size to one
+failed that guarantee in the checker (P4).
+
+In `beanstalkd_log`,
+`stored_state_and_counters_replace_the_metadata_only_for_the_same_job`
+gave 14 comparisons in the interpreters and in native code at both
+widths at O0 and O2. They check the two signed deadline limits,
+all stored states, every count, binary data and refusals before
+mutation. Twenty changes failed cases.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

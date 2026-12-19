@@ -2112,6 +2112,11 @@ ID comes from a full record. A directory with producers receiving
 bodies is outside this startup operation. A later full record for
 a still live ID will need to update the existing job.
 
+Section 16.370 restores fields and selects a destination without
+enqueuing the job. A recorded reservation loses its owner at
+restart. A delayed job must still be checked against the clock
+when the complete log has been read.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

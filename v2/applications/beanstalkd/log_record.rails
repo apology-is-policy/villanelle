@@ -20,7 +20,9 @@ pub copy struct record {
 
 ┄ ID zero ends the file. The signed body size must leave room for
 ┄ CR LF. The transient Copy state has no on-disk representation.
-pub control validate(r: &record) ■ valid │ invalid
+pub control validate(r: &record)
+    ■ valid ⇐ r.size ≥ 2
+    ■ invalid
 │ ? r.id = 0 ∨ r.size < 2 ∨ r.size > 2147483647 ∨ r.state > 4 → ■ invalid
 │ ■ valid
 ╵
