@@ -2080,6 +2080,12 @@ Section 16.363 checks update bytes and the two outputs of the
 full header writer. Nothing here writes a file or confirms that
 a write survived a restart.
 
+Section 16.364 checks reading one log entry. The first contract
+of the fixed-field helper gave only an upper bound on the next
+offset. The checker refused the progress condition on an update
+(P4, count zero). The helper now also establishes that a successful
+read consumed at least the 80 fixed bytes.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

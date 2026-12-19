@@ -426,3 +426,90 @@ fn log_frames_keep_update_records_short_and_leave_full_payloads_borrowed() {
     );
     beanstalkd::check_cases("tests/beanstalkd/log_frame.rails", &cases, 41);
 }
+
+#[test]
+fn the_log_reader_lends_one_payload_and_preserves_a_following_record() {
+    fn frame(name: &[u8], record: Record, body: &[u8]) -> Vec<u8> {
+        let mut bytes = (name.len() as u32).to_le_bytes().to_vec();
+        bytes.extend(name);
+        bytes.extend(record.bytes());
+        if !name.is_empty() {
+            bytes.extend(body);
+            bytes.extend(b"\r\n");
+        }
+        bytes
+    }
+    let mut cases = String::new();
+    let mut test = |bytes: &[u8], end: &str| {
+        writeln!(cases, "//! run decode({bytes:?}) => done {end}").unwrap();
+    };
+    let other = frame(b"", SAMPLE, b"");
+    for r in examples() {
+        let mut bytes = frame(b"", r, b"");
+        for _ in 0..2 {
+            test(
+                &bytes,
+                &format!("changed {{{}, {}, {}, 84}}", r.id, r.state, r.size),
+            );
+            bytes.extend(&other);
+        }
+    }
+    for state in 1..=4 {
+        for (name, body) in [
+            ("default", b"x\r\n\xff\0".as_slice()),
+            ("x", b""),
+            (&"z".repeat(200), b"x"),
+        ] {
+            let r = Record {
+                id: 65,
+                size: body.len() as u32 + 2,
+                state,
+                ..SAMPLE
+            };
+            let mut bytes = frame(name.as_bytes(), r, body);
+            let expected = format!("job {{65, {state}, {name:?}, {body:?}, {}}}", bytes.len());
+            test(&bytes, &expected);
+            bytes.extend(&other);
+            test(&bytes, &expected);
+        }
+    }
+    for r in invalid_fields() {
+        test(&frame(b"", r, b""), "invalid {}");
+        test(&frame(b"default", r, b"abcde"), "invalid {}");
+    }
+    let full = frame(b"default", SAMPLE, b"x\r\n\xff\0");
+    assert_eq!((other.len(), full.len()), (84, 98));
+    for raw in [&other, &full] {
+        for n in 0..raw.len() {
+            test(&raw[..n], "incomplete {}");
+        }
+    }
+    test(&[0; 84], "end {}");
+    test(
+        &frame(b"default", Record { id: 0, ..SAMPLE }, b"abcde"),
+        "end {}",
+    );
+    test(
+        &frame(b"default", Record { state: 0, ..SAMPLE }, b"abcde"),
+        "invalid {}",
+    );
+    test(&frame(b"-bad", SAMPLE, b"abcde"), "invalid {}");
+    test(&201u32.to_le_bytes(), "invalid {}");
+    test(
+        &frame(
+            b"a",
+            Record {
+                size: i32::MAX as u32,
+                ..SAMPLE
+            },
+            b"",
+        ),
+        "incomplete {}",
+    );
+    for i in [96, 97] {
+        let mut bad = full.clone();
+        bad[i] = 0;
+        test(&bad, "invalid {}");
+    }
+    beanstalkd::check_cases("tests/beanstalkd/log_frame.rails", &cases, 240);
+}

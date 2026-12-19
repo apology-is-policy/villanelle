@@ -57,3 +57,46 @@ pub control full(r: &log.record, name: &string, body: &[u8])
 │ ├ invalid   → ■ invalid
 │ └ too_large → ■ invalid
 ╵
+
+control fixed(data: &[u8], start: usize)
+    ■ found {item: log.record, next: usize} ⇐ 80 ≤ next ∧ next ≤ len(data)
+    ■ end
+    ■ incomplete
+    ■ invalid
+│ ? start > len(data) ∨ len(data) - start < 80 → ■ incomplete
+│ Δ log.read(data[start..len(data)])
+│ ├ found {item} → ■ found {item, start + 80}
+│ ├ end          → ■ end
+│ ├ incomplete   → ■ incomplete
+│ └ invalid      → ■ invalid
+╵
+
+pub control read(data: &[u8])
+    ■ changed {item: log.record, used: usize} ⇐ 0 < used ∧ used ≤ len(data)
+    ■ job {item: log.record, name: &string ∈ data, body: &[u8] ∈ data, used: usize}
+    ⇐ 0 < used ∧ used ≤ len(data)
+    ■ end
+    ■ incomplete
+    ■ invalid
+│ Δ prefix(data)
+│ ├ incomplete → ■ incomplete
+│ ├ invalid    → ■ invalid
+│ ├ update {n} →
+│ │ ┆ Δ fixed(data, n)
+│ │ ┆ ├ found {r, count} → ■ changed {r, count}
+│ │ ┆ ├ end              → ■ end
+│ │ ┆ ├ incomplete       → ■ incomplete
+│ │ ┆ └ invalid          → ■ invalid
+│ └ full {name, used}
+│ Δ fixed(data, used)
+│ ├ found {job, start}
+│ ├ end        → ■ end
+│ ├ incomplete → ■ incomplete
+│ └ invalid    → ■ invalid
+│ ? job.state = 0 ∨ job.size < 2 → ■ invalid
+│ nbytes := usize(job.size)
+│ ? nbytes > len(data) - start → ■ incomplete
+│ after := start + nbytes
+│ ? data[after - 2] ≠ 13 ∨ data[after - 1] ≠ 10 → ■ invalid
+│ ■ job {job, name, data[start..after - 2], after}
+╵

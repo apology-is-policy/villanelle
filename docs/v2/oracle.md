@@ -15810,6 +15810,24 @@ invalid fields, rejected names and mismatched lengths. Fourteen
 changes failed cases, including adding a nonzero length to an
 update and returning an empty view for a nonempty payload.
 
+### 16.364 Borrow a log entry and leave the next one, 18 December 2026
+
+[The entry reader](../../v2/applications/beanstalkd/log_frame.rails)
+returns an update or a job, each with a positive count no greater
+than the input length. A full record must describe a live job.
+It checks both final bytes and lends the name and body separately.
+The body omits CR LF. The count includes it. A short update has
+no trailer even if the body size in the fixed record is large.
+
+In `beanstalkd_log`,
+`the_log_reader_lends_one_payload_and_preserves_a_following_record`
+gave 240 comparisons in the interpreters and natively at both
+widths at O0 and O2. They check all shorter lengths of an
+84-byte update and a 98-byte full entry, all stored states,
+concatenated entries, malformed trailers, end markers and bad
+fields. Sixteen changes failed cases, including accepting only
+one correct trailer byte and dropping a full payload.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
