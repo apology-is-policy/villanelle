@@ -751,7 +751,7 @@ fn the_segment_reader_limits_payloads_and_names_the_offset_of_a_failed_record() 
     for n in 0..4 {
         test(&version[..n], 16, "incomplete {0}");
     }
-    for n in [0u32, 5, 8, u32::MAX] {
+    for n in [0u32, 6, 8, u32::MAX] {
         test(&n.to_le_bytes(), 16, &format!("unsupported {{{n}}}"));
     }
     let job = Record {
@@ -1193,4 +1193,99 @@ fn legacy_updates_and_borrowed_jobs_stop_at_the_next_byte() {
         test(&bytes, "invalid {}");
     }
     beanstalkd::check_cases("tests/beanstalkd/log_five.rails", &cases, 239);
+}
+
+#[test]
+fn a_version_five_header_applies_to_every_frame_of_that_file() {
+    let mut cases = String::new();
+    let mut test = |bytes: &[u8], limit: u32, end: &str| {
+        writeln!(cases, "//! run play({bytes:?}, {limit}) => done {end}").unwrap();
+    };
+    let version = 5u32.to_le_bytes().to_vec();
+    for size in 0..4 {
+        test(&version[..size], 2, "incomplete {0}");
+    }
+    for n in [4u32, 6, 0x10005] {
+        test(&n.to_le_bytes(), 2, &format!("unsupported {{{n}}}"));
+    }
+    for n in [0, 1, 7, 8, 84, 85, 86, 120] {
+        let mut data = version.clone();
+        data.resize(4 + n, 0);
+        test(&data, 2, "read {4, 0, 1, 0, []}");
+        if (1..85).contains(&n) {
+            data[4 + n - 1] = 1;
+            test(
+                &data,
+                2,
+                if n == 8 {
+                    "invalid {4}"
+                } else {
+                    "incomplete {4}"
+                },
+            );
+        }
+    }
+    let job = Record {
+        id: 1,
+        priority: 19,
+        delay: 0,
+        ttr: 1_000_000,
+        created: 123_456_789,
+        size: 4,
+        ..SAMPLE
+    };
+    let short = |r| legacy_frame(b"", r, b"");
+    let full = legacy_frame(b"default", job, &[0, 255]);
+    assert_eq!(full.len(), 96);
+    let mut bytes = version.clone();
+    bytes.extend(short(Record { id: 99, ..job }));
+    test(&bytes, 2, "read {89, 0, 1, 0, []}");
+    bytes.extend(&full);
+    test(&bytes, 1, "too_big {89}");
+    test(&bytes, 2, "read {185, 1, 2, 19, [0, 255]}");
+    let mut tail = |record: Vec<u8>, end: &str| {
+        let mut input = bytes.clone();
+        input.extend(record);
+        test(&input, 2, end);
+    };
+    tail(legacy_frame(b"other", job, &[1, 2]), "other_tube {185}");
+    tail(
+        legacy_frame(b"default", Record { size: 5, ..job }, &[0, 1, 2]),
+        "too_big {185}",
+    );
+    tail(
+        legacy_frame(b"default", job, &[3, 4]),
+        "read {281, 1, 2, 19, [3, 4]}",
+    );
+    tail(short(Record { delay: 1, ..job }), "invalid {185}");
+    tail(short(Record { ttr: 0, ..job }), "invalid {185}");
+    tail(
+        short(Record {
+            deadline: -1,
+            ..job
+        }),
+        "invalid {185}",
+    );
+    tail(short(Record { size: 3, ..job }), "invalid {185}");
+    let mut trailer = full.clone();
+    trailer.pop();
+    tail(trailer.clone(), "incomplete {185}");
+    trailer.push(13);
+    tail(trailer, "invalid {185}");
+    tail(frame(b"default", job, &[1, 2]), "invalid {185}");
+    bytes.extend(short(Record {
+        priority: 11,
+        ..job
+    }));
+    test(&bytes, 2, "read {270, 1, 2, 11, [0, 255]}");
+    bytes.extend(short(Record { state: 0, ..job }));
+    test(&bytes, 2, "read {355, 0, 2, 0, []}");
+    bytes.resize(512, 0);
+    test(&bytes, 2, "read {355, 0, 2, 0, []}");
+    bytes[511] = 9;
+    test(&bytes, 2, "read {355, 0, 2, 0, []}");
+    let mut current = 7u32.to_le_bytes().to_vec();
+    current.extend(full);
+    test(&current, 2, "invalid {4}");
+    beanstalkd::check_cases("tests/beanstalkd/replay_segment.rails", &cases, 37);
 }

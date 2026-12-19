@@ -2179,6 +2179,15 @@ Section 16.381 checks a single version 5 frame and retains the
 version 7 comparisons. Segment selection still needs the file
 header to select the same layout for every record in a file.
 
+On 18 December 2026 section 16.382 supersedes the version 5
+refusal in 16.373. The old expectation of `unsupported {5}`
+described a version 7-only reader. Version 5 is readable in
+upstream (16.377) and now has its own decoder. A four-byte
+header alone consumes four bytes with no jobs. The unknown
+version comparison now includes 6 instead, and the new test
+checks 5 alone and with complete and incomplete records.
+A file header still fixes the layout until the end of that file.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

@@ -10,7 +10,8 @@ control tail(bytes: &[u8]) ■ end │ incomplete
 ╵
 
 control step(
-    pending: &~replay.pending, pool: &~store.pool, tube: &string, limit: u32, bytes: &[u8]
+    pending: &~replay.pending, pool: &~store.pool, tube: &string, limit: u32, bytes: &[u8],
+    legacy: bool
 )
     ■ read {used: usize} ⇐ 0 < used ∧ used ≤ len(bytes)
     ■ end
@@ -19,7 +20,7 @@ control step(
     ■ other_tube
     ■ too_big
     ■ inconsistent
-│ Δ frame.read(bytes)
+│ Δ frame.read_as(bytes, legacy)
 │ ├ end     → ■ end
 │ ├ incomplete →
 │ │ ┆ Δ tail(bytes): end → ■ end │ incomplete → ■ incomplete
@@ -51,14 +52,17 @@ pub control read(
     ■ other_tube {offset: usize}
     ■ too_big {offset: usize}
     ■ inconsistent
+│ ~legacy := false
 │ Δ frame.version(bytes)
 │ ├ current
-│ ├ other {number} → ■ unsupported {number}
-│ └ incomplete     → ■ incomplete {0}
+│ ├ other {number} →
+│ │ ┆ ? number ≠ 5 → ■ unsupported {number}
+│ │ ┆ legacy ← true
+│ └ incomplete → ■ incomplete {0}
 │ ↻ scan(at: usize := 4)
 │ ║ ? at > len(bytes) → ■ inconsistent
 │ ║ ? at = len(bytes) → ■ loaded {at}
-│ ║ Δ step(~pending, ~pool, tube, limit, bytes[at..len(bytes)])
+│ ║ Δ step(~pending, ~pool, tube, limit, bytes[at..len(bytes)], legacy)
 │ ║ ├ read {used}  → ↑ scan(at + used)
 │ ║ ├ end          → ■ loaded {at}
 │ ║ ├ incomplete   → ■ incomplete {at}

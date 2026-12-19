@@ -16136,6 +16136,22 @@ ID and a time that cannot be represented. Fifteen changes failed,
 including decoding an update as version 7, bypassing conversion
 and consuming the following record.
 
+### 16.382 Select the layout once per segment, 18 December 2026
+
+[Segment replay](../../v2/applications/beanstalkd/replay_segment.rails)
+reads the file version before the first record. Version 5 selects
+the measured eight-byte name length and 77-byte fixed part
+throughout that file. Version 7 keeps the four-byte length and
+80-byte fixed part. Unknown versions return the original number.
+
+In `v2`, `cargo test --test beanstalkd_log -- a_version_five
+the_segment_reader` compares 37 new and 51 existing scripts.
+The cases include a missing earlier file, a changed priority,
+a replacement, deletion, another tube, a payload over the
+limit, both layouts in one file and the offset of a bad update.
+Fourteen changes failed, including using the old layout for
+only the first record.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
