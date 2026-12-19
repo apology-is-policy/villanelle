@@ -17486,6 +17486,22 @@ widths and optimization levels. Fourteen changes failed cases,
 including treating a pause as a refusal, sending `FOUND` and
 starting the deadline at zero.
 
+### 16.455 The reply to an ordinary reservation, 18 December 2026
+
+[Ordinary delivery](../../v2/applications/beanstalkd/delivery.rails)
+takes the ready head after the pause ends and prepares the same
+owned reply as an explicit claim. The first job on equal priority
+is the one with the smaller ID. An empty tube, an active pause,
+a deadline overflow and a ledger refusal leave the jobs in place.
+
+`ordinary_delivery_observes_priority_id_and_the_end_of_a_pause`
+checks 73 cases in both interpreters and in compiled code at
+both widths and optimization levels. They include an empty body,
+a binary body, a zero-second pause lasting one nanosecond and
+both sides of the largest starting time that admits the TTR.
+Twelve changes failed cases. They include sending the wrong
+job, ignoring the clock and rejecting a tube after it resumes.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

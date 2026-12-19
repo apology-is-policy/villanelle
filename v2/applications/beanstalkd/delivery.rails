@@ -30,3 +30,15 @@ pub control by_id(
 │ ├ exhausted       → ■ exhausted
 │ └ inconsistent    → ■ inconsistent
 ╵
+
+┄ An ordinary reservation can only take the current ready head.
+pub control next(s: &~store.pool, t: &~schedule.tube, q: &~held.ledger, now: i64)
+    ■ reserved {send: output.pending, deadline: i64}
+    ■ empty │ overflow │ exhausted │ inconsistent
+│ Δ held.next(~s, ~t, ~q, now)
+│ ├ reserved {key, time} → forward prepare(s, t, q, key, time)
+│ ├ empty                → ■ empty
+│ ├ overflow             → ■ overflow
+│ ├ exhausted            → ■ exhausted
+│ └ inconsistent         → ■ inconsistent
+╵

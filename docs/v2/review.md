@@ -2550,6 +2550,10 @@ Section 16.454 prepares an explicit reservation reply against
 a pool, one tube and a ledger. The live client still needs its
 ledger, worker accounting and timer.
 
+Section 16.455 prepares the ordinary reservation reply after
+selecting the tube and the client. A waiting set and the handoff
+to the selected task are still needed.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
