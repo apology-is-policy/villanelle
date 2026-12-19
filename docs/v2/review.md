@@ -2153,6 +2153,12 @@ to Rails. The executable still has no log directory, writer or
 recovery at startup. File numbers on the wire, version 5, rotation,
 compaction, durability and production timings remain open.
 
+Section 16.377 measures version 5 upstream. The first comparison
+missed a change at byte 172, the high byte of a deadline. Checking
+the lower bound let an arbitrarily distant deadline through. The
+test now checks both bounds. This is a separate default-tube
+experiment. The original multi-tube upstream test is still open.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

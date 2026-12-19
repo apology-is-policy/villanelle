@@ -16057,6 +16057,22 @@ and a repeated full job. Twelve changes failed cases. Both sets
 ran through the two interpreters and in compiled code at both
 widths at O0 and O2.
 
+### 16.377 Measure a version 5 log and restart, 18 December 2026
+
+[A restart test](../../v2/applications/beanstalkd/tests/log_legacy.rs)
+starts version 1.4.6, writes four jobs, buries one and deletes the
+last. It examines the actual bytes and starts the pinned upstream
+server on the same directory. [Command and output](../../v2/applications/beanstalkd/README.md#reading-a-log-written-by-146).
+Twenty trials agreed. Twenty-one changes to the bytes seen by
+the test failed. Neither server read altered bytes.
+
+On this little-endian 64-bit ABI the name length occupies eight
+bytes. The fixed part stops after the state at byte 76. The
+short record therefore occupies 85 bytes. The four time fields
+are unsigned microseconds. The delayed job was created before
+the third put. Subtracting its delay from its deadline places
+the enqueue time between those two creation times.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

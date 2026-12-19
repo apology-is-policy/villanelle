@@ -999,3 +999,41 @@ in either case.
 
 The test reads the segments and hands them to Rails. The running
 queue server still operates without a log.
+
+## Reading a log written by 1.4.6
+
+Run from the repository root with the executable from
+[the upstream comparison](#restarting-upstream-with-a-rewritten-log)
+in `upstream`. For the historical writer the following build
+uses GNU C and libevent 2.1.13. The compatibility header reads
+stdio before the old debug macro and selects the callback
+member by its current name. The checkout stays unchanged.
+
+```sh
+(
+    set -eu
+    d=$(mktemp -d)
+    trap 'rm -rf "$d"' EXIT
+    git clone --quiet --depth 1 --branch v1.4.6 https://github.com/beanstalkd/beanstalkd.git "$d/old"
+    test "$(git -C "$d/old" rev-parse HEAD)" = b4dbe7ec2ac6193c262b49cfdaede31a1af0e5f5
+    printf '%s\n' '#define VERSION "1.4.6"' '#define HAVE_STDINT_H 1' > "$d/config.h"
+    printf '%s\n' '#include <stdio.h>' '#include <event.h>' \
+        '#define ev_callback ev_evcallback.evcb_cb_union.evcb_callback' > "$d/compat.h"
+    (
+        cd "$d/old"
+        gcc-15 -include ../compat.h -std=gnu11 -I .. $(pkg-config --cflags libevent) \
+            -O2 -Wall -Werror beanstalkd.c binlog.c conn.c job.c ms.c net.c port.c \
+            pq.c primes.c prot.c tube.c util.c $(pkg-config --libs libevent) -o ../legacy
+    )
+    rustc --edition 2024 -D warnings v2/applications/beanstalkd/tests/log_legacy.rs -o "$d/compare"
+    "$d/compare" "$d/legacy" "$upstream"
+)
+```
+
+```text
+Version 5: 558 bytes used, 4 full records, 2 updates. Buried 1, delayed 2, ready 3, next ID 5.
+```
+
+Both programs run on loopback. The historical writer emits the
+binary body and its CRLF only in the full record. The short
+burial sets the priority to 17. Recovery counts the burial again.
