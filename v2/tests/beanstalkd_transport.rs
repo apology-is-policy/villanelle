@@ -341,3 +341,12 @@ fn a_short_update_writes_neither_body_nor_trailer() {
         26,
     );
 }
+
+#[test]
+fn a_header_outlives_the_writer_that_last_used_it() {
+    check_transport(
+        "tests/beanstalkd/log_reuse.rails",
+        include_str!("beanstalkd/log_reuse.rails"),
+        34,
+    );
+}

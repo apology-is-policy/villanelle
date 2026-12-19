@@ -16654,6 +16654,23 @@ widths and the native builds at levels 0 and 2 agreed. Twelve
 changes failed a case, including clearing before validation and
 leaving the tail of the old header in the vector.
 
+### 16.412 Carry the header across files, 18 December 2026
+
+[The append controls](../../v2/applications/beanstalkd/log_append.rails)
+take a caller's header in `update_using` and `full_using`. The two
+shorter calls still supply a fresh vector. No file owns the header.
+Each call lends it to the host only for that append.
+
+In `v2`, `cargo test --test beanstalkd_transport a_header_outlives
+a_short_update_writes` checks 34 new scripts and the earlier 26.
+A first writer closes before the next receives the same buffer.
+The four combinations of short and full records include refusal,
+a missing ID, no remaining space and a failed write. A close error
+on either file also leaves the header with its caller. The tests
+check both results, final size and every byte sent to each host.
+Both interpreters, both index widths and levels 0 and 2 agreed.
+Twelve changes failed cases.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

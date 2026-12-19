@@ -2332,6 +2332,10 @@ Section 16.411 checks replacement and rejection with caller-owned
 header storage. Neither the file writer nor the server reuses that
 storage yet. Time and allocation savings are unmeasured.
 
+Section 16.412 scripts the reuse of a header with a second
+writer even when the first reports an error. Reusing the header
+does not authorize another write to a failed file.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
