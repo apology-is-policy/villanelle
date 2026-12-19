@@ -2237,6 +2237,10 @@ Section 16.391 prints the five file fields from a saved sample.
 The 42 cases include the earlier 22. Nonzero log samples are
 injected in the test. The running port still has no disk writer.
 
+Section 16.392 checks the directory lock against the pinned server
+in both orders. This is a startup component. No listener in the
+port yet opens a log.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

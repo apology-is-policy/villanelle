@@ -272,3 +272,12 @@ fn the_queue_entry_restores_both_handlers_even_when_one_call_fails() {
         "seven failed entries and a clean start and stop\n",
     );
 }
+
+#[test]
+fn the_log_directory_excludes_a_second_writer_until_shutdown() {
+    host_test(
+        "directory",
+        &[],
+        "two writers take turns, failed opens and both close errors release their descriptors\n",
+    );
+}

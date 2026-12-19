@@ -1131,3 +1131,24 @@ The test gives Rails the bytes from 1.4.6. It compares both
 job documents with what the pinned server sent after restart.
 A request that crosses a visible change of second fails the
 test because the two observations would be ambiguous.
+
+## Competing log writers
+
+From `v2`, with `upstream` the executable built from `25085c5f`
+and `d` an empty temporary directory, run
+
+```sh
+host=applications/beanstalkd/host
+clang -std=gnu11 -Wall -Wextra -Werror -O2 -I "$host" -c "$host/directory.c" -o "$d/directory.o"
+rustc --edition 2024 -D warnings applications/beanstalkd/tests/log_lock.rs \
+    -C "link-arg=$d/directory.o" -o "$d/locks"
+"$d/locks" "$upstream"
+```
+
+```text
+Upstream exit 10. Host refused a live writer and reopened after shutdown.
+```
+
+The test puts and peeks one job while the pinned server holds the
+lock. It compares the bytes of its first segment before and after
+the directory host next takes and releases the lock.

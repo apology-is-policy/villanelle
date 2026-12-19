@@ -16293,6 +16293,26 @@ Twelve malformed process or identity samples fail to render.
 All 13 deliberate changes failed, including fixing each log value
 at its default and printing the written count for migrations.
 
+### 16.392 Keep a single writer in the log directory, 18 December 2026
+
+[The directory host](../../v2/applications/beanstalkd/host/directory.c)
+opens the directory once and holds the same whole-file record lock
+as `waldirlock` at `25085c5f`. It refuses a second start in this
+process before opening another descriptor for the lock. Closing
+that descriptor could drop the first lock. The lock must be a
+regular file with one name. A symbolic link, an alias of a segment
+or a FIFO fails startup. The directory descriptor is borrowed
+until shutdown. Close attempts both releases even on error.
+
+In `v2`, `cargo test --test beanstalkd_socket the_log_directory`
+checks both orders of acquisition in separate processes, a repeated
+start, failed opens and failure of each close. The fixture caught
+20 changes. It also ran under address and undefined behavior
+sanitizers. [Against the pinned server](../../v2/applications/beanstalkd/README.md#competing-log-writers),
+20 trials gave its exit 10 with the host holding the lock. In the
+other order the host refused, then reopened after shutdown with
+the 4,096 bytes intact. Seven changed expectations failed.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
