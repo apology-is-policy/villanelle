@@ -17586,6 +17586,26 @@ between removal and registration, including an unused slot,
 a vacated slot and a false position pointing to another client.
 Thirteen changes failed cases.
 
+### 16.460 The position on the watch, 18 December 2026
+
+[A third version](../../experiments/collections_review/watches/watch.rails)
+stores a position beside each tube the client watches. A
+waiting entry names the client and the ordinal of its watch.
+When moving the last client into a gap, check both directions
+and repair that one watch. Removing a client clears its
+positions before the next registration.
+
+```sh
+vn2 test experiments/collections_review/watches/watch.rails
+```
+
+This printed `78 runs, 78 of them compared with the erased
+semantics, 0 failures` in two builds. The same 68 scripts check
+order. Ten more inspect a withdrawal before the next wait and
+challenge the links in both directions. Sixteen changes failed
+cases, including clearing neither position and moving the last
+client without updating its watch.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

@@ -2569,6 +2569,10 @@ Section 16.459 checks the direct table across multiple tubes.
 Each tube retains space up to its own highest client number.
 A position on the watch is still to compare.
 
+Section 16.460 checks a position on each watch. The three
+versions agree on the multi-tube traces so far. The cost of the
+extra ordinal and of following these links remains to measure.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
