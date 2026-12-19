@@ -332,3 +332,12 @@ fn a_writer_checks_its_physical_limit_and_closes_on_both_paths() {
         20,
     );
 }
+
+#[test]
+fn a_short_update_writes_neither_body_nor_trailer() {
+    check_transport(
+        "tests/beanstalkd/log_append.rails",
+        include_str!("beanstalkd/log_append.rails"),
+        26,
+    );
+}

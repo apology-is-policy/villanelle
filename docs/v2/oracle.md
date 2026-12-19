@@ -16512,6 +16512,27 @@ ordinary builds and two sanitizer builds ran. Thirty-six changes
 failed, including reopening an existing file, treating a short write
 as complete and trimming on release.
 
+### 16.405 Borrow the payload for one log append, 18 December 2026
+
+[A full append](../../v2/applications/beanstalkd/log_append.rails)
+passes a header, the job's borrowed body and CR LF in one host call.
+An update has only a header. A malformed record never reaches the
+host. A refusal for lack of room is distinct from a write failure.
+
+In `v2`, `cargo test --test beanstalkd_transport a_short_update`
+checks 26 scripts through close. Twelve changes failed, including
+swapping the header and body, adding a trailer to an update and
+reversing CR LF. A draft expected a size of six to fail on four
+body bytes. The two trailer bytes make six correct, so the negative
+case uses five and the positive case uses six.
+
+The initial two-element vector for CR LF called `malloc` in the
+emitted LLVM. A literal directly inside `bytes` failed the place
+check. Naming the string lets the call borrow its static bytes.
+Run `vn2 emit-llvm tests/beanstalkd/log_append.rails` in `v2`
+and inspect the second call of `vn2_ext_queue_writer_append`.
+Its last slice now refers to a string constant.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

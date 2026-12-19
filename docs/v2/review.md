@@ -2294,6 +2294,10 @@ Section 16.404 checks the compiled creation and retirement of an
 individual log file. A second failure during cleanup can leave
 an incomplete file. The writer has only written the header so far.
 
+Section 16.405 scripts the bytes passed to the writer. It includes
+updates without a trailer and a full record with an empty body.
+The append host has not been exercised on a file yet.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

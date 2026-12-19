@@ -1,0 +1,26 @@
+import "log_writer.rails" as writer
+import "log_record.rails" as log
+import "log_frame.rails" as frame
+
+extern control queue_writer_append(
+    file: &queue_writer, header: &[u8], body: &[u8], trailer: &[u8]
+) ■ written │ no_space │ failed
+    uses file.write
+
+┄ A short update carries no tube name, body or trailer.
+pub control update(file: &queue_writer, r: &log.record)
+    ■ written │ no_space │ invalid │ failed
+    uses file.write
+│ Δ frame.update(r): framed {header} │ invalid → ■ invalid
+│ empty: [u8] := []
+│ forward queue_writer_append(file, header, empty, empty)
+╵
+
+┄ Keep the job's own payload separate from the header and CR LF.
+pub control full(file: &queue_writer, r: &log.record, name: &string, body: &[u8])
+    ■ written │ no_space │ invalid │ failed
+    uses file.write
+│ Δ frame.full(r, name, body): framed {header, data} │ invalid → ■ invalid
+│ trailer := "\r\n"
+│ forward queue_writer_append(file, header, data, bytes(trailer))
+╵
