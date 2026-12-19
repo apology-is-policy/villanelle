@@ -16,9 +16,7 @@ pub control unlinked(state: &pool, slot: usize) ■ clear │ inconsistent
 │ ■ clear
 ╵
 
-pub control begin(
-    state: &~pool, t: &schedule.tube, priority: u32, delay: u32, ttr: u32, now: i64
-) ■ issued {key: jobs.ticket} │ no_ids │ inconsistent
+control available(state: &pool) ■ clear │ inconsistent
 │ ? len(state.places) ≠ len(state.directory.rows) → ■ inconsistent
 │ ? len(state.links) ≠ len(state.places) → ■ inconsistent
 │ ? len(state.directory.free) > 0 →
@@ -26,14 +24,37 @@ pub control begin(
 │ ┆ Δ unlinked(state, slot): clear │ inconsistent → ■ inconsistent
 │ ┆ ? slot ≥ len(state.places) → ■ inconsistent
 │ ┆ ? state.places[slot] ≠ usize.max → ■ inconsistent
+│ ■ clear
+╵
+
+control extend(state: &~pool, key: jobs.ticket) ■ done
+│ ? key.slot = len(state.places) →
+│ ┆ state.places.push(usize.max)
+│ ┆ state.links.push(buried.link {usize.max, usize.max})
+│ ■ done
+╵
+
+pub control begin(
+    state: &~pool, t: &schedule.tube, priority: u32, delay: u32, ttr: u32, now: i64
+) ■ issued {key: jobs.ticket} │ no_ids │ inconsistent
+│ Δ available(state): clear │ inconsistent → ■ inconsistent
 │ Δ jobs.begin(~state.directory, t.number, priority, delay, ttr, now)
 │ ├ issued {key}
 │ ├ no_ids       → ■ no_ids
 │ └ inconsistent → ■ inconsistent
-│ ? key.slot = len(state.places) →
-│ ┆ state.places.push(usize.max)
-│ ┆ state.links.push(buried.link {usize.max, usize.max})
+│ Δ extend(~state, key): done
 │ ■ issued {key}
+╵
+
+pub control restore(state: &~pool, h: jobs.header, data: [u8])
+    ■ stored {key: jobs.ticket} │ invalid │ inconsistent
+│ Δ available(state): clear │ inconsistent → ■ inconsistent
+│ Δ jobs.restore(~state.directory, h, data)
+│ ├ stored {key}
+│ ├ invalid      → ■ invalid
+│ └ inconsistent → ■ inconsistent
+│ Δ extend(~state, key): done
+│ ■ stored {key}
 ╵
 
 ┄ Creation is dated at the header. The delay starts only when

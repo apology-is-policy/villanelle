@@ -15935,6 +15935,25 @@ widths at O0 and O2. They check the two signed deadline limits,
 all stored states, every count, binary data and refusals before
 mutation. Twenty changes failed cases.
 
+### 16.371 Keep first appearance across repeated full records, 18 December 2026
+
+[Replay](../../v2/applications/beanstalkd/replay.rails) copies
+the body into the directory. Until the queues are built the pool's
+two links per slot hold the order of the surviving jobs. Each slot
+also has a destination during replay. A second full record for the
+same live ID replaces its data and metadata in place. A different
+body length is refused before either changes. Ordinary headers and
+replay now share the checks on links and heap positions for a free
+slot, and extend the same two arrays for a new one.
+
+In `beanstalkd_log`,
+`repeated_full_records_keep_the_first_position_and_replace_the_owned_body`
+gave 18 comparisons in the interpreters and at O0 and O2 natively
+at both widths. They include two different jobs with the first
+ID larger, mutation of the original source, repeated records,
+reuse and damaged positions, links and destination storage.
+Thirteen changes in replay and seven in the pool failed cases.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

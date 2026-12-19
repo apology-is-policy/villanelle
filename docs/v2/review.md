@@ -2117,6 +2117,11 @@ enqueuing the job. A recorded reservation loses its owner at
 restart. A delayed job must still be checked against the clock
 when the complete log has been read.
 
+Section 16.371 retains the original position of each job across
+a repeated full record and checks that its stored length agrees
+with the first one. This is the one-tube path. No other tube is
+folded into it.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

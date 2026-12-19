@@ -1,0 +1,52 @@
+import "buried.rails" as list
+import "jobs.rails" as jobs
+import "log_record.rails" as log
+import "replay_data.rails" as data
+import "store.rails" as store
+
+┄ Before the queues are built the pool links order the surviving jobs
+┄ by first appearance. Another full record does not change that order.
+pub struct pending {order: list.line, targets: [data.target]}
+
+pub control begin(tube: usize) ■ made {state: pending}
+│ Δ list.create(tube): made {order}
+│ ■ made {pending {order, []}}
+╵
+
+control replace(
+    p: &~pending, pool: &~store.pool, key: jobs.ticket, info: &data.change, body: &[u8]
+) ■ updated │ invalid │ inconsistent
+│ ? key.slot ≥ len(p.targets) → ■ inconsistent
+│ Δ jobs.edit(~pool.directory, key): found {j} │ missing → ■ inconsistent
+│ Δ data.apply(~j, info): applied │ invalid → ■ invalid
+│ j.data ← clone(body)
+│ p.targets[key.slot] ← info.queue
+│ ■ updated
+╵
+
+pub control full(p: &~pending, pool: &~store.pool, r: &log.record, body: &[u8])
+    ■ added {key: jobs.ticket} │ updated │ invalid │ inconsistent
+│ Δ data.read(r, p.order.tube): live {info} │ invalid → ■ invalid
+│ ? len(body) ≠ info.size → ■ invalid
+│ ? len(p.targets) ≠ len(pool.directory.rows) → ■ inconsistent
+│ Δ jobs.locate(pool.directory, r.id)
+│ ├ found {key} →
+│ │ ┆ Δ replace(~p, ~pool, key, info, body)
+│ │ ┆ ├ updated      → ■ updated
+│ │ ┆ ├ invalid      → ■ invalid
+│ │ ┆ └ inconsistent → ■ inconsistent
+│ └ missing
+│ Δ store.restore(~pool, info.meta, clone(body))
+│ ├ stored {key}
+│ ├ invalid      → ■ invalid
+│ └ inconsistent → ■ inconsistent
+│ ? key.slot > len(p.targets) → ■ inconsistent
+│ ? key.slot < len(p.targets) → p.targets[key.slot] ← info.queue
+│ ? key.slot = len(p.targets) → p.targets.push(info.queue)
+│ Δ jobs.edit(~pool.directory, key): found {j} │ missing → ■ inconsistent
+│ Δ data.apply(~j, info): applied │ invalid → ■ inconsistent
+│ Δ list.append(~p.order, ~pool.links, pool.directory, key)
+│ ├ added        → ■ added {key}
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+╵
