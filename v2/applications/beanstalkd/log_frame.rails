@@ -54,32 +54,56 @@ control read_prefix(data: &[u8], legacy: bool)
 │ ■ full {name, last}
 ╵
 
-pub control update(r: &log.record) ■ framed {bytes: [u8]} │ invalid
-│ ~data: [u8] := [0, 0, 0, 0]
+┄ Clear the caller's scratch only after validating the next record.
+┄ The header owns no part of the name or payload.
+control clear(data: &~[u8]) ■ empty ⇐ len(data) = 0
+│ ↻ discard
+│ ║ ? len(data) = 0 → ■ empty
+│ ║ Δ data.pop(): item │ empty → ⊥
+│ ║ ↑ discard
+╵
+
+pub control fill_update(data: &~[u8], r: &log.record) ■ framed │ invalid
+│ Δ log.validate(r): valid │ invalid → ■ invalid
+│ Δ clear(~data): empty
+│ Δ fields.append_word(~data, 0): written
 │ Δ log.append(~data, r)
-│ ├ written   → ■ framed {data}
+│ ├ written   → ■ framed
 │ ├ invalid   → ■ invalid
 │ └ too_large → ■ invalid
 ╵
 
+pub control update(r: &log.record) ■ framed {bytes: [u8]} │ invalid
+│ ~data: [u8] := []
+│ Δ fill_update(~data, r): framed │ invalid → ■ invalid
+│ ■ framed {data}
+╵
+
 ┄ A full entry writes this header, the borrowed payload and CR LF.
 ┄ The length in the record counts the trailer too.
-pub control full(r: &log.record, name: &string, body: &[u8])
-    ■ framed {header: [u8], payload: &[u8] ∈ body} │ invalid
-│ ? r.state = 0 ∨ r.size < 2 → ■ invalid
-│ ? usize(r.size - 2) ≠ len(body) → ■ invalid
+pub control fill_full(data: &~[u8], r: &log.record, name: &string, body: &[u8])
+    ■ framed │ invalid
+│ Δ log.validate(r): valid │ invalid → ■ invalid
+│ ? r.state = 0 ∨ usize(r.size - 2) ≠ len(body) → ■ invalid
 │ raw: &[u8] := bytes(name)
 │ ? len(raw) > 200 → ■ invalid
 │ Δ wire.tube_name(raw, 0): name {tube, end} │ bad_format → ■ invalid
 │ ? end ≠ len(raw) → ■ invalid
-│ ~data: [u8] := []
+│ Δ clear(~data): empty
 │ Δ fields.append_word(~data, u32(len(raw))): written
 │ ∀ byte ∈ raw
 │ ║ data.push(byte)
 │ Δ log.append(~data, r)
-│ ├ written   → ■ framed {data, body}
+│ ├ written   → ■ framed
 │ ├ invalid   → ■ invalid
 │ └ too_large → ■ invalid
+╵
+
+pub control full(r: &log.record, name: &string, body: &[u8])
+    ■ framed {header: [u8], payload: &[u8] ∈ body} │ invalid
+│ ~data: [u8] := []
+│ Δ fill_full(~data, r, name, body): framed │ invalid → ■ invalid
+│ ■ framed {data, body}
 ╵
 
 control fixed(data: &[u8], start: usize, legacy: bool)

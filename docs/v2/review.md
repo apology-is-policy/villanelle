@@ -2328,6 +2328,10 @@ The process-exit check costs one extra byte and one system call.
 Six allocations per header remain. These figures exclude file sync
 and the server.
 
+Section 16.411 checks replacement and rejection with caller-owned
+header storage. Neither the file writer nor the server reuses that
+storage yet. Time and allocation savings are unmeasured.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

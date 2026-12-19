@@ -16636,6 +16636,24 @@ counters. Increasing the maximum name length by one first caused
 a bounds failure in the changed encoder. Increasing its buffer
 too let the change reach the rejection test for a 201-byte name.
 
+### 16.411 Refill a log header, 18 December 2026
+
+[The frame encoder](../../v2/applications/beanstalkd/log_frame.rails)
+can fill a caller's byte vector. It checks the fixed fields and,
+for a full record, the name and body size before clearing any
+previous header. A short update ignores the name and body. Both
+original entry points call these operations with an empty vector.
+
+In `v2`, `cargo test --test beanstalkd_log refilling_a_header
+log_frames_keep_update` checks 54 new cases and the previous 41.
+Each valid record replaces an empty vector, a single byte, an
+84-byte update and a 284-byte full header in turn. On rejection
+the entire old header remains. The expected bytes come from the
+field offsets in the Rust test. Both interpreters, both index
+widths and the native builds at levels 0 and 2 agreed. Twelve
+changes failed a case, including clearing before validation and
+leaving the tail of the old header in the vector.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

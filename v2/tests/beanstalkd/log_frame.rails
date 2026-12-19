@@ -42,3 +42,18 @@ pub control decode(data: &[u8])
 │ ├ incomplete                → ■ incomplete
 │ └ invalid                   → ■ invalid
 ╵
+
+pub control refill(
+    prior: [u8], id: u64, size: u32, state: u8, short: bool, name: &string, body: &[u8]
+) ■ written {header: [u8]} │ invalid {old: [u8]}
+│ ~data := prior
+│ r := log.record {
+│     id, 287454020, 4000000000, 13000000000, size, -2, 9876543210,
+│     1, 21, 301, 4001, 2289526357,
+│     state}
+│ ? short →
+│ ┆ Δ frame.fill_update(~data, r): framed → ■ written {data} │ invalid → ■ invalid {data}
+│ Δ frame.fill_full(~data, r, name, body)
+│ ├ framed  → ■ written {data}
+│ └ invalid → ■ invalid {data}
+╵

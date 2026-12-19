@@ -1754,3 +1754,59 @@ fn an_interrupted_burial_keeps_the_job_until_the_first_byte_is_replaced() {
     cases.push_str("//! run after_error([7, 0, 0, 0, 255, 0, 0, 0]) => done broken {}\n");
     beanstalkd::check_cases("tests/beanstalkd/replay_segment.rails", &cases, 12);
 }
+
+#[test]
+fn refilling_a_header_replaces_every_byte_or_leaves_it_alone() {
+    fn header(name: &[u8], record: Record) -> Vec<u8> {
+        let mut bytes = (name.len() as u32).to_le_bytes().to_vec();
+        bytes.extend(name);
+        bytes.extend(record.bytes());
+        bytes
+    }
+    let mut cases = String::new();
+    let mut fill =
+        |old: &[u8], record: Record, short: bool, name: &str, body: &[u8], valid: bool| {
+            let end = if valid {
+                let bytes = header(if short { b"" } else { name.as_bytes() }, record);
+                format!("written {{{bytes:?}}}")
+            } else {
+                format!("invalid {{{old:?}}}")
+            };
+            writeln!(
+                cases,
+                "//! run refill({old:?}, {}, {}, {}, {short}, {name:?}, {body:?}) => done {end}",
+                record.id, record.size, record.state
+            )
+            .unwrap();
+        };
+    let long = header(&[b'q'; 200], Record { id: 2, ..SAMPLE });
+    for old in [&[][..], &[255], &header(b"", SAMPLE), &long] {
+        for state in 0..=4 {
+            fill(old, Record { state, ..SAMPLE }, true, "-x", b"", true);
+        }
+        fill(old, SAMPLE, false, "default", b"\xff\0abc", true);
+        fill(old, Record { size: 2, ..SAMPLE }, false, "x", b"", true);
+        fill(old, SAMPLE, false, &"z".repeat(200), b"abcde", true);
+    }
+    for bad in invalid_fields()
+        .into_iter()
+        .chain([Record { id: 0, ..SAMPLE }])
+    {
+        for short in [false, true] {
+            fill(&long, bad, short, "x", b"abcde", false);
+        }
+    }
+    for name in ["", "-x", "x y", "x:y", "♬", &"z".repeat(201)] {
+        fill(&long, SAMPLE, false, name, b"abcde", false);
+    }
+    fill(&long, SAMPLE, false, "abc", b"abcd", false);
+    fill(
+        &long,
+        Record { state: 0, ..SAMPLE },
+        false,
+        "x",
+        b"abcde",
+        false,
+    );
+    beanstalkd::check_cases("tests/beanstalkd/log_frame.rails", &cases, 54);
+}
