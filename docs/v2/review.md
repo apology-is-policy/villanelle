@@ -2460,6 +2460,12 @@ operation should use. It leaves the job held and the indexes
 unchanged. Expiration and disconnect still need to move the
 selected reservation back to its own tube.
 
+Section 16.436 joins the deadline adjustment to a job's lease.
+The ledger now handles claims, the two queries and touches.
+Deletion, burial, release, timeouts and returning held jobs on
+disconnect still need to update the same ledger. The service
+does not yet use this component.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

@@ -17122,6 +17122,24 @@ cases. The jobs test
 `a_disconnect_uses_the_oldest_claim_and_a_timer_uses_the_earliest_deadline`
 also compiles these cases.
 
+### 16.436 Touch a reservation in both places, 18 December 2026
+
+A stale ticket or another owner gets `missing`. A held job
+whose deadline or slot does not agree with the ledger gives
+`inconsistent` before either changes. For a live reservation
+the port first checks the ticket, lease and neighbors. It
+then computes the new deadline from the job's time to run.
+Overflow leaves the old deadline intact. Success updates the
+job and heap entry without changing the order of the claims.
+
+Run `vn2 test v2/tests/beanstalkd/held_touch.rails`. Seventy
+cases compare the result of each attempt, the returned times,
+each new earliest job and deadline, and the ring after each
+attempt. They include an exhausted ordinal, an empty account,
+a stale ticket, ties and overflow by one nanosecond. The jobs
+test `a_touch_moves_the_job_and_the_connection_deadline_together`
+also compiles them. Thirteen changes failed cases.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

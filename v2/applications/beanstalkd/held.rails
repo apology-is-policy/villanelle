@@ -93,3 +93,26 @@ pub control claim(s: &~store.pool, t: &~schedule.tube, q: &~ledger, key: jobs.ti
 │ q.head ← front
 │ ■ reserved {time}
 ╵
+
+┄ A stale ticket or a different owner is an ordinary miss.
+┄ The matching owner's two orders must agree with the job.
+control check(s: &store.pool, q: &ledger, key: jobs.ticket)
+    ■ held {until: i64} │ missing │ inconsistent
+│ Δ jobs.read(s.directory, key): found {j} │ missing → ■ missing
+│ Δ j.lease: held {who, time} │ free → ■ missing
+│ ? who ≠ q.owner → ■ missing
+│ Δ indexed(s, q, key.slot): found │ inconsistent → ■ inconsistent
+│ ■ held {time}
+╵
+
+pub control touch(s: &~store.pool, q: &~ledger, key: jobs.ticket, now: i64)
+    ■ touched {until: i64} │ missing │ overflow │ inconsistent
+│ Δ check(s, q, key): held │ missing → ■ missing │ inconsistent → ■ inconsistent
+│ Δ reserve.touch(~s, key, q.owner, now)
+│ ├ touched {time}
+│ ├ missing  → ■ inconsistent
+│ └ overflow → ■ overflow
+│ Δ deadlines.adjust(~q.due, ~s.places, key.slot, time)
+│ ├ changed → ■ touched {time}
+│ └ missing → ■ inconsistent
+╵

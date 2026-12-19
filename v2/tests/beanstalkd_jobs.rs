@@ -486,3 +486,12 @@ fn a_disconnect_uses_the_oldest_claim_and_a_timer_uses_the_earliest_deadline() {
         63,
     );
 }
+
+#[test]
+fn a_touch_moves_the_job_and_the_connection_deadline_together() {
+    check_client(
+        "held_touch",
+        include_str!("beanstalkd/held_touch.rails"),
+        70,
+    );
+}

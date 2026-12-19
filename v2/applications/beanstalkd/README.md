@@ -1397,3 +1397,15 @@ levels 0 and 2 and with address and undefined behavior sanitizers.
 For each inspection the driver checks the two requested numbers
 and compares the input files with the original bytes. Only the
 valid directory is given to the pinned server.
+
+### Reservation order
+
+The [connection ledger](held.rails) shares the directory's
+slot positions and links. The [deadline heap](deadlines.rails)
+orders by time and then original claim number. A touch keeps
+that number. The same links that held a job in a tube's buried
+list can now keep it in claim order on one connection.
+
+Run the component tests from `v2` with
+`cargo test --locked --test beanstalkd_jobs`. They exercise
+the ledger outside the socket service.
