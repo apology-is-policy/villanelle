@@ -20,12 +20,35 @@ pub control prefix(data: &[u8])
     ■ update {used: usize}
     ■ full {name: &string ∈ data, used: usize}
     ■ incomplete │ invalid
-│ Δ fields.word(data): read {n} │ incomplete → ■ incomplete
-│ ? n = 0 → ■ update {4}
+│ forward read_prefix(data, false)
+╵
+
+┄ Version 5 on the measured ABI stores an eight-byte size_t.
+pub control legacy_prefix(data: &[u8])
+    ■ update {used: usize}
+    ■ full {name: &string ∈ data, used: usize}
+    ■ incomplete │ invalid
+│ forward read_prefix(data, true)
+╵
+
+control read_prefix(data: &[u8], legacy: bool)
+    ■ update {used: usize}
+    ■ full {name: &string ∈ data, used: usize}
+    ■ incomplete │ invalid
+│ ~n: u64 := 0
+│ ~first: usize := 4
+│ ? legacy →
+│ ┆ Δ fields.wide(data): read {wide} │ incomplete → ■ incomplete
+│ ┆ n ← wide
+│ ┆ first ← 8
+│ ? ¬legacy →
+│ ┆ Δ fields.word(data): read {small} │ incomplete → ■ incomplete
+│ ┆ n ← u64(small)
+│ ? n = 0 → ■ update {first}
 │ ? n > 200 → ■ invalid
-│ last := 4 + usize(n)
+│ last := first + usize(n)
 │ ? last > len(data) → ■ incomplete
-│ Δ wire.tube_name(data[4..last], 0): name {name, end} │ bad_format → ■ invalid
+│ Δ wire.tube_name(data[first..last], 0): name {name, end} │ bad_format → ■ invalid
 │ ? end ≠ usize(n) → ■ invalid
 │ ■ full {name, last}
 ╵

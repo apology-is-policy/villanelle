@@ -1055,3 +1055,50 @@ fn legacy_fixed_fields_end_at_the_state_and_scale_all_four_times() {
     }
     beanstalkd::check_cases("tests/beanstalkd/log_legacy.rails", &cases, 103);
 }
+
+#[test]
+fn legacy_prefix_checks_the_whole_size_before_converting_to_an_index() {
+    let mut cases = String::new();
+    for size in 0..8 {
+        let data = &1u64.to_le_bytes()[..size];
+        writeln!(cases, "//! run prefix({data:?}) => done incomplete {{}}").unwrap();
+    }
+    for n in 0..=200u64 {
+        let mut data = n.to_le_bytes().to_vec();
+        let name = "a".repeat(n as usize);
+        data.extend(name.bytes());
+        if n > 0 {
+            let short = &data[..data.len() - 1];
+            writeln!(cases, "//! run prefix({short:?}) => done incomplete {{}}").unwrap();
+        }
+        let used = data.len();
+        if n % 2 == 0 {
+            data.extend(b"letters");
+        }
+        let expected = if n == 0 {
+            "update {8}".to_string()
+        } else {
+            format!("full {{\"{name}\", {used}}}")
+        };
+        writeln!(cases, "//! run prefix({data:?}) => done {expected}").unwrap();
+    }
+    for name in [b"-x".as_slice(), b"a b", b"b\0", b"\r", b"x\n", b"\xff"] {
+        let mut data = (name.len() as u64).to_le_bytes().to_vec();
+        data.extend(name);
+        writeln!(cases, "//! run prefix({data:?}) => done invalid {{}}").unwrap();
+    }
+    for n in [
+        201u64,
+        256,
+        u32::MAX as u64,
+        1 << 32,
+        (1 << 32) + 1,
+        1 << 63,
+        u64::MAX,
+    ] {
+        let mut data = n.to_le_bytes().to_vec();
+        data.push(b'a');
+        writeln!(cases, "//! run prefix({data:?}) => done invalid {{}}").unwrap();
+    }
+    beanstalkd::check_cases("tests/beanstalkd/log_five.rails", &cases, 422);
+}

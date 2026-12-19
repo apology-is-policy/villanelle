@@ -16104,6 +16104,21 @@ changes to the version 5 reader and seven to the common fields
 failed. One required 80 bytes for version 5, another accepted
 the copy state and a third left the creation time in microseconds.
 
+### 16.380 Read version 5 name lengths before narrowing, 18 December 2026
+
+[The prefix reader](../../v2/applications/beanstalkd/log_frame.rails)
+reads an eight-byte length for version 5 and a four-byte length
+for version 7 on the measured ABI. The full value must fit in
+0 to 200 before conversion to an index, even with 32-bit indices.
+Zero denotes an update. A full record must have a valid name
+consuming exactly the indicated bytes.
+
+In `v2`, `cargo test --test beanstalkd_log -- legacy_prefix
+the_log_prefix_limits` compares 422 version 5 and 267 version 7
+scripts. These cover every legal length, partial names, high
+bits and job IDs that start with letters. Thirteen changes failed,
+including truncation of the length to 32 bits.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

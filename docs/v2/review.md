@@ -2168,6 +2168,13 @@ Section 16.379 shares the fixed fields with version 7. The
 older layout ends after the state. The padding bytes in the
 middle of a record can still hold arbitrary values.
 
+The initial native comparison for 16.380 overlapped deliberate
+changes in the same file. It saw `done invalid {}` for the
+zero-length update and for a one-byte name. After restoration
+the same two tests passed without changing expectations. The
+eight-byte length applies to logs from the measured 64-bit ABI,
+including when they are read with 32-bit V2 indices.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

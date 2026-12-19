@@ -1,0 +1,10 @@
+import "../../applications/beanstalkd/log_frame.rails" as frame
+
+pub control prefix(data: &[u8])
+    ■ update {used: usize} │ full {name: string, used: usize} │ incomplete │ invalid
+│ Δ frame.legacy_prefix(data)
+│ ├ update {n}        → ■ update {n}
+│ ├ full {name, used} → ■ full {clone(name), used}
+│ ├ incomplete        → ■ incomplete
+│ └ invalid           → ■ invalid
+╵
