@@ -1,0 +1,163 @@
+import "delivery.rails" as message
+import "held.rails" as sample
+import "../../applications/beanstalkd/delivery.rails" as delivery
+import "../../applications/beanstalkd/held.rails" as held
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/output.rails" as output
+import "../../applications/beanstalkd/schedule.rails" as schedule
+import "../../applications/beanstalkd/store.rails" as store
+
+control drop_receiver(f: future<output.pending>) ■ gone
+│ ■ gone
+╵
+
+control send(
+    s: &~store.pool, t: &~schedule.tube, q: &~held.ledger, giver: promise<output.pending>,
+    now: i64, paused: bool
+) ■ sent {until: i64} │ gone │ broken
+│ ? paused →
+│ ┆ Δ delivery.offer(~s, ~t, ~q, 0, ▾giver)
+│ ┆ ├ pending {retry}
+│ ┆ ├ sent         → ■ broken
+│ ┆ ├ gone         → ■ broken
+│ ┆ ├ overflow     → ■ broken
+│ ┆ ├ exhausted    → ■ broken
+│ ┆ └ inconsistent → ■ broken
+│ ┆ ? len(t.ready) ≠ 1 ∨ len(q.due.items) ≠ 0 →
+│ ┆ ┆ abandon(▾retry)
+│ ┆ ┆ ■ broken
+│ ┆ forward send(~s, ~t, ~q, ▾retry, now, false)
+│ Δ delivery.offer(~s, ~t, ~q, now, ▾giver)
+│ ├ sent {time}  → ■ sent {time}
+│ ├ gone         → ■ gone
+│ ├ pending {left} →
+│ │ ┆ abandon(▾left)
+│ │ ┆ ■ broken
+│ ├ overflow     → ■ broken
+│ ├ exhausted    → ■ broken
+│ └ inconsistent → ■ broken
+╵
+
+pub async control offer(data: &[u8], now: i64, paused: bool, lost: bool)
+    ■ sent {header: [u8], body: [u8], until: i64}
+    ■ restored {id: u64, bytes: [u8], claims: u32, timeouts: u32, releases: u32}
+    ■ broken
+│ Δ store.create(): made {~s}
+│ Δ schedule.create(7): made {~t}
+│ Δ held.create(3): made {~q}
+│ Δ store.put(~s, ~t, 31, 0, 7, 0, clone(data))
+│ ├ inserted {key}
+│ ├ overflow     → ■ broken
+│ ├ no_ids       → ■ broken
+│ └ inconsistent → ■ broken
+│ ? paused →
+│ ┆ Δ schedule.pause(~t, 0, 0): paused │ overflow → ■ broken
+│ Δ promise(): made {giver: promise<output.pending>, ~taker}
+│ ? lost →
+│ ┆ Δ drop_receiver(taker): gone
+│ ┆ Δ send(~s, ~t, ~q, ▾giver, now, paused)
+│ ┆ ├ gone
+│ ┆ ├ sent   → ■ broken
+│ ┆ └ broken → ■ broken
+│ ┆ Δ held.oldest(s, q): empty │ found → ■ broken │ inconsistent → ■ broken
+│ ┆ ? len(t.ready) ≠ 1 ∨ t.urgent ≠ 1 ∨ t.ready[0].key.id ≠ key.id → ■ broken
+│ ┆ Δ jobs.read(s.directory, key): found {j} │ missing → ■ broken
+│ ┆ Δ j.lease: free │ held → ■ broken
+│ ┆ ■ restored {j.id, clone(j.data), j.reserves, j.timeouts, j.releases}
+│ Δ send(~s, ~t, ~q, ▾giver, now, paused)
+│ ├ sent {time}
+│ ├ gone   → ■ broken
+│ └ broken → ■ broken
+│ Δ await take(~taker)
+│ ├ given {response}
+│ ├ abandoned → ■ broken
+│ └ cancelled → ■ broken
+│ Δ held.earliest(s, q): found {first, end} │ empty → ■ broken │ inconsistent → ■ broken
+│ ? first.id ≠ key.id ∨ end ≠ time ∨ len(t.ready) ≠ 0 → ■ broken
+│ forward message.inspect(response, time)
+╵
+
+pub async control failed(damage: u32) ■ abandoned {code: u8} │ broken
+│ Δ sample.start(): ready {~s, ~a, ~b, ~q} │ broken → ■ broken
+│ ? damage > 0 →
+│ ┆ Δ sample.disturb(~s, ~a, ~b, ~q, damage): set │ broken → ■ broken
+│ Δ promise(): made {giver: promise<output.pending>, ~taker}
+│ ~code: u8 := 0
+│ Δ delivery.offer(~s, ~a, ~q, i64.max, ▾giver)
+│ ├ sent         → ■ broken
+│ ├ gone         → ■ broken
+│ ├ pending {g} →
+│ │ ┆ abandon(▾g)
+│ │ ┆ ■ broken
+│ ├ overflow     → code ← 1
+│ ├ exhausted    → code ← 2
+│ └ inconsistent → code ← 3
+│ Δ await take(~taker): abandoned → ■ abandoned {code} │ given → ■ broken │ cancelled → ■ broken
+╵
+
+//! run offer([], 1, false, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 48, 13, 10], [], 7000000001}
+//! run offer([], 1, false, true) => done restored {1, [], 1, 0, 0}
+//! run offer([], 1, true, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 48, 13, 10], [], 7000000001}
+//! run offer([], 1, true, true) => done restored {1, [], 1, 0, 0}
+//! run offer([], 233, false, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 48, 13, 10], [], 7000000233}
+//! run offer([], 233, false, true) => done restored {1, [], 1, 0, 0}
+//! run offer([], 233, true, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 48, 13, 10], [], 7000000233}
+//! run offer([], 233, true, true) => done restored {1, [], 1, 0, 0}
+//! run offer([], 9223372029854775807, false, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 48, 13, 10], [], 9223372036854775807}
+//! run offer([], 9223372029854775807, false, true) => done restored {1, [], 1, 0, 0}
+//! run offer([], 9223372029854775807, true, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 48, 13, 10], [], 9223372036854775807}
+//! run offer([], 9223372029854775807, true, true) => done restored {1, [], 1, 0, 0}
+//! run offer([0], 1, false, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 49, 13, 10], [0], 7000000001}
+//! run offer([0], 1, false, true) => done restored {1, [0], 1, 0, 0}
+//! run offer([0], 1, true, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 49, 13, 10], [0], 7000000001}
+//! run offer([0], 1, true, true) => done restored {1, [0], 1, 0, 0}
+//! run offer([0], 233, false, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 49, 13, 10], [0], 7000000233}
+//! run offer([0], 233, false, true) => done restored {1, [0], 1, 0, 0}
+//! run offer([0], 233, true, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 49, 13, 10], [0], 7000000233}
+//! run offer([0], 233, true, true) => done restored {1, [0], 1, 0, 0}
+//! run offer([0], 9223372029854775807, false, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 49, 13, 10], [0], 9223372036854775807}
+//! run offer([0], 9223372029854775807, false, true) => done restored {1, [0], 1, 0, 0}
+//! run offer([0], 9223372029854775807, true, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 49, 13, 10], [0], 9223372036854775807}
+//! run offer([0], 9223372029854775807, true, true) => done restored {1, [0], 1, 0, 0}
+//! run offer([0, 255, 1, 13, 10], 1, false, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 53, 13, 10], [0, 255, 1, 13, 10], 7000000001}
+//! run offer([0, 255, 1, 13, 10], 1, false, true) => done restored {1, [0, 255, 1, 13, 10], 1, 0, 0}
+//! run offer([0, 255, 1, 13, 10], 1, true, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 53, 13, 10], [0, 255, 1, 13, 10], 7000000001}
+//! run offer([0, 255, 1, 13, 10], 1, true, true) => done restored {1, [0, 255, 1, 13, 10], 1, 0, 0}
+//! run offer([0, 255, 1, 13, 10], 233, false, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 53, 13, 10], [0, 255, 1, 13, 10], 7000000233}
+//! run offer([0, 255, 1, 13, 10], 233, false, true) => done restored {1, [0, 255, 1, 13, 10], 1, 0, 0}
+//! run offer([0, 255, 1, 13, 10], 233, true, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 53, 13, 10], [0, 255, 1, 13, 10], 7000000233}
+//! run offer([0, 255, 1, 13, 10], 233, true, true) => done restored {1, [0, 255, 1, 13, 10], 1, 0, 0}
+//! run offer([0, 255, 1, 13, 10], 9223372029854775807, false, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 53, 13, 10], [0, 255, 1, 13, 10], 9223372036854775807}
+//! run offer([0, 255, 1, 13, 10], 9223372029854775807, false, true) => done restored {1, [0, 255, 1, 13, 10], 1, 0, 0}
+//! run offer([0, 255, 1, 13, 10], 9223372029854775807, true, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 53, 13, 10], [0, 255, 1, 13, 10], 9223372036854775807}
+//! run offer([0, 255, 1, 13, 10], 9223372029854775807, true, true) => done restored {1, [0, 255, 1, 13, 10], 1, 0, 0}
+//! run offer([9, 75, 0, 9, 13, 10, 99, 15, 0, 255, 0, 0, 1], 1, false, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 49, 51, 13, 10], [9, 75, 0, 9, 13, 10, 99, 15, 0, 255, 0, 0, 1], 7000000001}
+//! run offer([9, 75, 0, 9, 13, 10, 99, 15, 0, 255, 0, 0, 1], 1, false, true) => done restored {1, [9, 75, 0, 9, 13, 10, 99, 15, 0, 255, 0, 0, 1], 1, 0, 0}
+//! run offer([9, 75, 0, 9, 13, 10, 99, 15, 0, 255, 0, 0, 1], 1, true, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 49, 51, 13, 10], [9, 75, 0, 9, 13, 10, 99, 15, 0, 255, 0, 0, 1], 7000000001}
+//! run offer([9, 75, 0, 9, 13, 10, 99, 15, 0, 255, 0, 0, 1], 1, true, true) => done restored {1, [9, 75, 0, 9, 13, 10, 99, 15, 0, 255, 0, 0, 1], 1, 0, 0}
+//! run offer([9, 75, 0, 9, 13, 10, 99, 15, 0, 255, 0, 0, 1], 233, false, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 49, 51, 13, 10], [9, 75, 0, 9, 13, 10, 99, 15, 0, 255, 0, 0, 1], 7000000233}
+//! run offer([9, 75, 0, 9, 13, 10, 99, 15, 0, 255, 0, 0, 1], 233, false, true) => done restored {1, [9, 75, 0, 9, 13, 10, 99, 15, 0, 255, 0, 0, 1], 1, 0, 0}
+//! run offer([9, 75, 0, 9, 13, 10, 99, 15, 0, 255, 0, 0, 1], 233, true, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 49, 51, 13, 10], [9, 75, 0, 9, 13, 10, 99, 15, 0, 255, 0, 0, 1], 7000000233}
+//! run offer([9, 75, 0, 9, 13, 10, 99, 15, 0, 255, 0, 0, 1], 233, true, true) => done restored {1, [9, 75, 0, 9, 13, 10, 99, 15, 0, 255, 0, 0, 1], 1, 0, 0}
+//! run offer([9, 75, 0, 9, 13, 10, 99, 15, 0, 255, 0, 0, 1], 9223372029854775807, false, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 49, 51, 13, 10], [9, 75, 0, 9, 13, 10, 99, 15, 0, 255, 0, 0, 1], 9223372036854775807}
+//! run offer([9, 75, 0, 9, 13, 10, 99, 15, 0, 255, 0, 0, 1], 9223372029854775807, false, true) => done restored {1, [9, 75, 0, 9, 13, 10, 99, 15, 0, 255, 0, 0, 1], 1, 0, 0}
+//! run offer([9, 75, 0, 9, 13, 10, 99, 15, 0, 255, 0, 0, 1], 9223372029854775807, true, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 49, 51, 13, 10], [9, 75, 0, 9, 13, 10, 99, 15, 0, 255, 0, 0, 1], 9223372036854775807}
+//! run offer([9, 75, 0, 9, 13, 10, 99, 15, 0, 255, 0, 0, 1], 9223372029854775807, true, true) => done restored {1, [9, 75, 0, 9, 13, 10, 99, 15, 0, 255, 0, 0, 1], 1, 0, 0}
+//! run failed(0) => done abandoned {1}
+//! run failed(1) => done abandoned {3}
+//! run failed(2) => done abandoned {3}
+//! run failed(3) => done abandoned {3}
+//! run failed(4) => done abandoned {3}
+//! run failed(5) => done abandoned {2}
+//! run failed(6) => done abandoned {3}
+//! run failed(7) => done abandoned {3}
+//! run failed(8) => done abandoned {3}
+//! run failed(9) => done abandoned {3}
+//! run failed(10) => done abandoned {3}
+//! run failed(11) => done abandoned {3}
+//! run failed(12) => done abandoned {3}
+//! run failed(13) => done abandoned {3}
+//! run failed(14) => done abandoned {3}
+//! run failed(15) => done abandoned {3}
+//! run failed(16) => done abandoned {3}
+//! run failed(17) => done abandoned {3}

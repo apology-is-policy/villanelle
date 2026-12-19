@@ -2554,6 +2554,10 @@ Section 16.455 prepares the ordinary reservation reply after
 selecting the tube and the client. A waiting set and the handoff
 to the selected task are still needed.
 
+Section 16.456 checks the promise and the owned reply within
+a single task. The live server still needs waiter registration,
+withdrawal, delivery between tasks and cancellation on shutdown.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

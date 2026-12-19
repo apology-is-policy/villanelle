@@ -33,12 +33,43 @@ pub control by_id(
 
 ┄ An ordinary reservation can only take the current ready head.
 pub control next(s: &~store.pool, t: &~schedule.tube, q: &~held.ledger, now: i64)
-    ■ reserved {send: output.pending, deadline: i64}
+    ■ reserved {send: output.pending, deadline: i64, ticket: jobs.ticket}
     ■ empty │ overflow │ exhausted │ inconsistent
 │ Δ held.next(~s, ~t, ~q, now)
-│ ├ reserved {key, time} → forward prepare(s, t, q, key, time)
-│ ├ empty                → ■ empty
-│ ├ overflow             → ■ overflow
-│ ├ exhausted            → ■ exhausted
-│ └ inconsistent         → ■ inconsistent
+│ ├ reserved {key, time} →
+│ │ ┆ Δ prepare(s, t, q, key, time)
+│ │ ┆ ├ reserved {message, until} → ■ reserved {message, until, key}
+│ │ ┆ └ inconsistent              → ■ inconsistent
+│ ├ empty        → ■ empty
+│ ├ overflow     → ■ overflow
+│ ├ exhausted    → ■ exhausted
+│ └ inconsistent → ■ inconsistent
+╵
+
+┄ A client waiting on a different task gets an owned reply.
+┄ Without a ready job the caller keeps the promise. A receiver
+┄ that has left returns this reservation to the ready queue.
+pub control offer(
+    s: &~store.pool, t: &~schedule.tube, q: &~held.ledger, now: i64, g: promise<output.pending>
+)
+    ■ sent {until: i64} │ gone │ pending {sender: promise<output.pending>}
+    ■ overflow │ exhausted │ inconsistent
+│ Δ next(~s, ~t, ~q, now)
+│ ├ reserved {message, time, key}
+│ ├ empty → ■ pending {▾g}
+│ ├ overflow →
+│ │ ┆ abandon(▾g)
+│ │ ┆ ■ overflow
+│ ├ exhausted →
+│ │ ┆ abandon(▾g)
+│ │ ┆ ■ exhausted
+│ └ inconsistent →
+│   ┆ abandon(▾g)
+│   ┆ ■ inconsistent
+│ Δ give(▾g, message): given → ■ sent {time} │ gone
+│ Δ held.requeue(~s, ~t, ~q, key, schedule.event.disconnected)
+│ ├ ready        → ■ gone
+│ ├ waiting      → ■ inconsistent
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
 ╵

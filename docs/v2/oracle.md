@@ -17502,6 +17502,26 @@ both sides of the largest starting time that admits the TTR.
 Twelve changes failed cases. They include sending the wrong
 job, ignoring the clock and rejecting a tube after it resumes.
 
+### 16.456 A promised delivery when the receiver leaves, 18 December 2026
+
+[An offer](../../v2/applications/beanstalkd/delivery.rails)
+takes the next ready job for a selected client and gives the
+owned pending reply to its task. Without a ready job the sender
+keeps the promise for a retry. The other refusal paths abandon
+it. If the future has already gone, the sender puts this job
+back in the same turn using the disconnect rule. The claim
+counted once. Neither the timeout count nor the release count
+changes.
+
+`ordinary_delivery_returns_a_job_if_the_receiving_task_has_left`
+exercises 66 offers, including a retry on the same promise
+after a pause, a dropped future and abandonment on a refusal.
+The ordinary test in §16.455 also checks the returned ticket.
+Both tests compare interpreter results and compiled runs at
+both widths and optimization levels. Thirteen changes failed
+the offer cases, including leaving the job on the ledger and
+counting the withdrawal as a timeout.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

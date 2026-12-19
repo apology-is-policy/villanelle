@@ -569,3 +569,8 @@ fn ordinary_delivery_observes_priority_id_and_the_end_of_a_pause() {
         73,
     );
 }
+
+#[test]
+fn ordinary_delivery_returns_a_job_if_the_receiving_task_has_left() {
+    check_client("offer", include_str!("beanstalkd/offer.rails"), 66);
+}

@@ -24,7 +24,7 @@ pub control choose(a: u32, b: u32, paused: bool, now: i64, data: &[u8])
 │ ? paused →
 │ ┆ Δ schedule.pause(~t, 9, 0): paused │ overflow → ■ broken
 │ Δ delivery.next(~s, ~t, ~q, now)
-│ ├ reserved {send, until}
+│ ├ reserved {send, until, chosen}
 │ ├ empty →
 │ │ ┆ ? len(t.ready) ≠ 2 ∨ len(q.due.items) ≠ 0 → ■ broken
 │ │ ┆ ■ empty
@@ -35,7 +35,7 @@ pub control choose(a: u32, b: u32, paused: bool, now: i64, data: &[u8])
 │ └ inconsistent → ■ broken
 │ ? len(t.ready) ≠ 1 ∨ len(q.due.items) ≠ 1 → ■ broken
 │ Δ held.oldest(s, q): found {key, end} │ empty → ■ broken │ inconsistent → ■ broken
-│ ? until ≠ end → ■ broken
+│ ? until ≠ end ∨ key.id ≠ chosen.id ∨ key.slot ≠ chosen.slot → ■ broken
 │ forward message.inspect(send, until)
 ╵
 
