@@ -2470,6 +2470,10 @@ Section 16.437 removes a job from both orders and the directory.
 The caller still supplies a specific tube and connection.
 This operation has no logging or wire response.
 
+Section 16.438 moves a job from one connection to one buried
+list. It checks the destination links that it uses. It does
+not traverse or attempt to repair a damaged ring.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

@@ -504,3 +504,8 @@ fn an_owner_deletes_only_after_unlinking_the_held_slot() {
         65,
     );
 }
+
+#[test]
+fn a_burial_moves_the_slot_between_the_two_orders() {
+    check_client("held_bury", include_str!("beanstalkd/held_bury.rails"), 75);
+}

@@ -1,0 +1,223 @@
+import "held.rails" as sample
+import "held_delete.rails" as filled
+import "../../applications/beanstalkd/buried.rails" as ring
+import "../../applications/beanstalkd/held.rails" as held
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/schedule.rails" as schedule
+import "../../applications/beanstalkd/store.rails" as store
+
+control drain(s: &~store.pool, t: &~schedule.tube)
+    ■ order {ids: [u64]} │ broken
+│ ~out: [u64] := []
+│ ↻ walk
+│ ║ Δ ring.first(t.buried_jobs, s.directory)
+│ ║ ├ item {key}
+│ ║ ├ empty        → ■ order {out}
+│ ║ └ inconsistent → ■ broken
+│ ║ ? len(out) ≥ 4 → ■ broken
+│ ║ Δ jobs.read(s.directory, key): found {j} │ missing → ■ broken
+│ ║ Δ j.lease: free │ held → ■ broken
+│ ║ ? key.slot ≥ len(s.places) ∨ s.places[key.slot] ≠ usize.max → ■ broken
+│ ║ out.push(key.id)
+│ ║ Δ store.kick(~s, ~t, key): kicked │ missing → ■ broken │ inconsistent → ■ broken
+│ ║ ↑ walk
+╵
+
+control bury(
+    s: &~store.pool, a: &~schedule.tube, b: &~schedule.tube, q: &~held.ledger,
+    key: jobs.ticket, priority: u32
+) ■ buried │ missing │ inconsistent
+│ ? key.id = 2 ∨ key.id = 4 → forward held.bury(~s, ~b, ~q, key, priority)
+│ forward held.bury(~s, ~a, ~q, key, priority)
+╵
+
+pub control sequence(order: &[u64], targets: &[u64], priority: u32)
+    ■ result {left: [u64], right: [u64], retained: [u64], next: u64, seen: [u32]} │ broken
+│ Δ filled.fill(order): ready {~s, ~a, ~b, ~q} │ broken → ■ broken
+│ ~counts: [u32] := []
+│ ∀ id ∈ targets
+│ ║ Δ jobs.locate(s.directory, u64(id)): found {key} │ missing → ■ broken
+│ ║ Δ bury(~s, ~a, ~b, ~q, key, priority)
+│ ║ ├ buried
+│ ║ ├ missing      → ■ broken
+│ ║ └ inconsistent → ■ broken
+│ ║ Δ jobs.read(s.directory, key): found {j} │ missing → ■ broken
+│ ║ ? j.priority ≠ priority ∨ j.releases ≠ 0 → ■ broken
+│ ║ counts.push(j.buries)
+│ Δ drain(~s, ~a): order {left} │ broken → ■ broken
+│ Δ drain(~s, ~b): order {right} │ broken → ■ broken
+│ Δ sample.orders(s, q): seen {remaining, head, time} │ broken → ■ broken
+│ ■ result {left, right, remaining, head, counts}
+╵
+
+control damage(s: &~store.pool, t: &~schedule.tube, q: &~held.ledger, kind: u32)
+    ■ set │ broken
+│ ? len(s.places) ≠ 4 ∨ len(s.links) ≠ 4 ∨ len(s.directory.rows) ≠ 4 → ■ broken
+│ ? kind = 1 →
+│ ┆ t.buried_jobs.tube ← 0
+│ ┆ ■ set
+│ ? kind = 2 →
+│ ┆ t.buried_jobs.count ← 0
+│ ┆ ■ set
+│ ? kind = 3 →
+│ ┆ t.buried_jobs.count ← 4
+│ ┆ ■ set
+│ ? kind = 4 →
+│ ┆ t.buried_jobs.head ← 0
+│ ┆ ■ set
+│ ? kind = 5 →
+│ ┆ s.links[2].prev ← 1
+│ ┆ ■ set
+│ ? kind = 6 →
+│ ┆ s.places[2] ← 1
+│ ┆ ■ set
+│ ? kind = 7 →
+│ ┆ s.directory.rows[2] ← jobs.row.vacant
+│ ┆ ■ set
+│ ? kind = 8 →
+│ ┆ h := jobs.header {3, 71, 33, 0, 5, 0}
+│ ┆ s.directory.rows[2] ← jobs.row.receiving {h}
+│ ┆ ■ set
+│ ? kind = 9 →
+│ ┆ Δ jobs.edit(~s.directory, jobs.ticket {3, 2}): found {j} │ missing → ■ broken
+│ ┆ j.tube ← 72
+│ ┆ ■ set
+│ ? kind = 10 →
+│ ┆ Δ jobs.edit(~s.directory, jobs.ticket {3, 2}): found {k} │ missing → ■ broken
+│ ┆ k.lease ← jobs.reservation.held {999, 300}
+│ ┆ ■ set
+│ ? kind = 11 →
+│ ┆ q.owner ← 999
+│ ┆ ■ set
+│ ■ broken
+╵
+
+pub control refuse(kind: u32) ■ missing │ inconsistent │ broken
+│ ids: [u64] := [1]
+│ Δ filled.fill(ids): ready {~s, ~a, ~b, ~q} │ broken → ■ broken
+│ Δ damage(~s, ~a, ~q, kind): set │ broken → ■ broken
+│ ~wrong := false
+│ Δ held.bury(~s, ~a, ~q, jobs.ticket {1, 0}, 987)
+│ ├ buried  → ■ broken
+│ ├ missing → wrong ← true
+│ └ inconsistent
+│ ? q.head ≠ 0 ∨ len(q.due.items) ≠ 1 ∨ q.due.next ≠ 1 → ■ broken
+│ ? len(s.places) ≠ 4 ∨ s.places[0] ≠ 0 ∨ len(s.links) ≠ 4 → ■ broken
+│ ? s.links[0].prev ≠ 0 ∨ s.links[0].next ≠ 0 → ■ broken
+│ Δ jobs.read(s.directory, jobs.ticket {1, 0}): found {j} │ missing → ■ broken
+│ Δ j.lease: held {who, time} │ free → ■ broken
+│ ? who ≠ 1400 ∨ time ≠ 2000000000 ∨ j.priority ≠ 11 ∨ j.buries ≠ 0 → ■ broken
+│ ? wrong → ■ missing
+│ ■ inconsistent
+╵
+
+┄ Give one tube a head, a second job and a distinct tail. A
+┄ damaged destination must leave job 1 on the connection.
+pub control ends(kind: u32) ■ kept │ appended {left: [u64]} │ broken
+│ ids: [u64] := [1]
+│ Δ filled.fill(ids): ready {~s, ~a, ~b, ~q} │ broken → ■ broken
+│ extra: [u32] := [500, 600]
+│ ∀ priority ∈ extra
+│ ║ Δ store.put(~s, ~a, u32(priority), 0, 3, 0, [])
+│ ║ ├ inserted {key}
+│ ║ ├ no_ids       → ■ broken
+│ ║ ├ overflow     → ■ broken
+│ ║ └ inconsistent → ■ broken
+│ ║ Δ held.claim(~s, ~a, ~q, key, 0)
+│ ║ ├ reserved
+│ ║ ├ missing      → ■ broken
+│ ║ ├ overflow     → ■ broken
+│ ║ ├ exhausted    → ■ broken
+│ ║ └ inconsistent → ■ broken
+│ ║ Δ held.bury(~s, ~a, ~q, key, 700): buried │ missing → ■ broken │ inconsistent → ■ broken
+│ ? len(s.places) ≠ 6 ∨ a.buried_jobs.count ≠ 3 → ■ broken
+│ ? kind = 1 → s.places[2] ← 0
+│ ? kind = 2 → s.places[4] ← 0
+│ ? kind = 3 → s.places[5] ← 0
+│ ? kind = 4 → a.buried_jobs.count ← 6
+│ Δ held.bury(~s, ~a, ~q, jobs.ticket {1, 0}, 888)
+│ ├ buried →
+│ │ ┆ Δ drain(~s, ~a): order {out} │ broken → ■ broken
+│ │ ┆ ■ appended {out}
+│ ├ missing → ■ broken
+│ └ inconsistent
+│ Δ held.oldest(s, q): found {first, time} │ empty → ■ broken │ inconsistent → ■ broken
+│ ? first.id ≠ 1 ∨ time ≠ 2000000000 ∨ len(q.due.items) ≠ 1 → ■ broken
+│ ■ kept
+╵
+
+//! run refuse(1) => done inconsistent {}
+//! run refuse(2) => done inconsistent {}
+//! run refuse(3) => done inconsistent {}
+//! run refuse(4) => done inconsistent {}
+//! run refuse(5) => done inconsistent {}
+//! run refuse(6) => done inconsistent {}
+//! run refuse(7) => done inconsistent {}
+//! run refuse(8) => done inconsistent {}
+//! run refuse(9) => done inconsistent {}
+//! run refuse(10) => done inconsistent {}
+//! run refuse(11) => done missing {}
+//! run sequence([3, 1, 4, 2], [1, 2, 3, 4], 4294967295) => done result {[1, 3], [2, 4], [], 0, [1, 1, 2, 1]}
+//! run sequence([1, 2, 3, 4], [2, 3], 0) => done result {[3], [2], [1, 4], 4, [1, 2]}
+//! run sequence([3, 1, 4, 2], [1, 2, 4, 3], 4294967295) => done result {[1, 3], [2, 4], [], 0, [1, 1, 1, 2]}
+//! run sequence([1, 2, 4, 3], [2, 3], 0) => done result {[3], [2], [1, 4], 4, [1, 2]}
+//! run sequence([3, 1, 4, 2], [1, 3, 2, 4], 4294967295) => done result {[1, 3], [2, 4], [], 0, [1, 2, 1, 1]}
+//! run sequence([1, 3, 2, 4], [2, 3], 0) => done result {[3], [2], [1, 4], 4, [1, 2]}
+//! run sequence([3, 1, 4, 2], [1, 3, 4, 2], 4294967295) => done result {[1, 3], [4, 2], [], 0, [1, 2, 1, 1]}
+//! run sequence([1, 3, 4, 2], [2, 3], 0) => done result {[3], [2], [1, 4], 4, [1, 2]}
+//! run sequence([3, 1, 4, 2], [1, 4, 2, 3], 4294967295) => done result {[1, 3], [4, 2], [], 0, [1, 1, 1, 2]}
+//! run sequence([1, 4, 2, 3], [2, 3], 0) => done result {[3], [2], [1, 4], 4, [1, 2]}
+//! run sequence([3, 1, 4, 2], [1, 4, 3, 2], 4294967295) => done result {[1, 3], [4, 2], [], 0, [1, 1, 2, 1]}
+//! run sequence([1, 4, 3, 2], [2, 3], 0) => done result {[3], [2], [1, 4], 4, [1, 2]}
+//! run sequence([3, 1, 4, 2], [2, 1, 3, 4], 4294967295) => done result {[1, 3], [2, 4], [], 0, [1, 1, 2, 1]}
+//! run sequence([2, 1, 3, 4], [2, 3], 0) => done result {[3], [2], [1, 4], 4, [1, 2]}
+//! run sequence([3, 1, 4, 2], [2, 1, 4, 3], 4294967295) => done result {[1, 3], [2, 4], [], 0, [1, 1, 1, 2]}
+//! run sequence([2, 1, 4, 3], [2, 3], 0) => done result {[3], [2], [1, 4], 4, [1, 2]}
+//! run sequence([3, 1, 4, 2], [2, 3, 1, 4], 4294967295) => done result {[3, 1], [2, 4], [], 0, [1, 2, 1, 1]}
+//! run sequence([2, 3, 1, 4], [2, 3], 0) => done result {[3], [2], [1, 4], 4, [1, 2]}
+//! run sequence([3, 1, 4, 2], [2, 3, 4, 1], 4294967295) => done result {[3, 1], [2, 4], [], 0, [1, 2, 1, 1]}
+//! run sequence([2, 3, 4, 1], [2, 3], 0) => done result {[3], [2], [4, 1], 4, [1, 2]}
+//! run sequence([3, 1, 4, 2], [2, 4, 1, 3], 4294967295) => done result {[1, 3], [2, 4], [], 0, [1, 1, 1, 2]}
+//! run sequence([2, 4, 1, 3], [2, 3], 0) => done result {[3], [2], [4, 1], 4, [1, 2]}
+//! run sequence([3, 1, 4, 2], [2, 4, 3, 1], 4294967295) => done result {[3, 1], [2, 4], [], 0, [1, 1, 2, 1]}
+//! run sequence([2, 4, 3, 1], [2, 3], 0) => done result {[3], [2], [4, 1], 4, [1, 2]}
+//! run sequence([3, 1, 4, 2], [3, 1, 2, 4], 4294967295) => done result {[3, 1], [2, 4], [], 0, [2, 1, 1, 1]}
+//! run sequence([3, 1, 2, 4], [2, 3], 0) => done result {[3], [2], [1, 4], 4, [1, 2]}
+//! run sequence([3, 1, 4, 2], [3, 1, 4, 2], 4294967295) => done result {[3, 1], [4, 2], [], 0, [2, 1, 1, 1]}
+//! run sequence([3, 1, 4, 2], [2, 3], 0) => done result {[3], [2], [1, 4], 4, [1, 2]}
+//! run sequence([3, 1, 4, 2], [3, 2, 1, 4], 4294967295) => done result {[3, 1], [2, 4], [], 0, [2, 1, 1, 1]}
+//! run sequence([3, 2, 1, 4], [2, 3], 0) => done result {[3], [2], [1, 4], 4, [1, 2]}
+//! run sequence([3, 1, 4, 2], [3, 2, 4, 1], 4294967295) => done result {[3, 1], [2, 4], [], 0, [2, 1, 1, 1]}
+//! run sequence([3, 2, 4, 1], [2, 3], 0) => done result {[3], [2], [4, 1], 4, [1, 2]}
+//! run sequence([3, 1, 4, 2], [3, 4, 1, 2], 4294967295) => done result {[3, 1], [4, 2], [], 0, [2, 1, 1, 1]}
+//! run sequence([3, 4, 1, 2], [2, 3], 0) => done result {[3], [2], [4, 1], 4, [1, 2]}
+//! run sequence([3, 1, 4, 2], [3, 4, 2, 1], 4294967295) => done result {[3, 1], [4, 2], [], 0, [2, 1, 1, 1]}
+//! run sequence([3, 4, 2, 1], [2, 3], 0) => done result {[3], [2], [4, 1], 4, [1, 2]}
+//! run sequence([3, 1, 4, 2], [4, 1, 2, 3], 4294967295) => done result {[1, 3], [4, 2], [], 0, [1, 1, 1, 2]}
+//! run sequence([4, 1, 2, 3], [2, 3], 0) => done result {[3], [2], [4, 1], 4, [1, 2]}
+//! run sequence([3, 1, 4, 2], [4, 1, 3, 2], 4294967295) => done result {[1, 3], [4, 2], [], 0, [1, 1, 2, 1]}
+//! run sequence([4, 1, 3, 2], [2, 3], 0) => done result {[3], [2], [4, 1], 4, [1, 2]}
+//! run sequence([3, 1, 4, 2], [4, 2, 1, 3], 4294967295) => done result {[1, 3], [4, 2], [], 0, [1, 1, 1, 2]}
+//! run sequence([4, 2, 1, 3], [2, 3], 0) => done result {[3], [2], [4, 1], 4, [1, 2]}
+//! run sequence([3, 1, 4, 2], [4, 2, 3, 1], 4294967295) => done result {[3, 1], [4, 2], [], 0, [1, 1, 2, 1]}
+//! run sequence([4, 2, 3, 1], [2, 3], 0) => done result {[3], [2], [4, 1], 4, [1, 2]}
+//! run sequence([3, 1, 4, 2], [4, 3, 1, 2], 4294967295) => done result {[3, 1], [4, 2], [], 0, [1, 2, 1, 1]}
+//! run sequence([4, 3, 1, 2], [2, 3], 0) => done result {[3], [2], [4, 1], 4, [1, 2]}
+//! run sequence([3, 1, 4, 2], [4, 3, 2, 1], 4294967295) => done result {[3, 1], [4, 2], [], 0, [1, 2, 1, 1]}
+//! run sequence([4, 3, 2, 1], [2, 3], 0) => done result {[3], [2], [4, 1], 4, [1, 2]}
+//! run sequence([1], [1], 111) => done result {[3, 1], [], [], 0, [1]}
+//! run sequence([1, 4, 2, 3], [1], 4294967295) => done result {[1], [], [4, 2, 3], 4, [1]}
+//! run sequence([2], [2], 111) => done result {[3], [2], [], 0, [1]}
+//! run sequence([1, 4, 2, 3], [2], 4294967295) => done result {[], [2], [1, 4, 3], 4, [1]}
+//! run sequence([3], [3], 111) => done result {[3], [], [], 0, [2]}
+//! run sequence([1, 4, 2, 3], [3], 4294967295) => done result {[3], [], [1, 4, 2], 4, [2]}
+//! run sequence([4], [4], 111) => done result {[3], [4], [], 0, [1]}
+//! run sequence([1, 4, 2, 3], [4], 4294967295) => done result {[], [4], [1, 2, 3], 2, [1]}
+//! run sequence([], [], 4294967295) => done result {[3], [], [], 0, []}
+//! run sequence([1, 2, 4], [1, 2], 4294967295) => done result {[3, 1], [2], [4], 4, [1, 1]}
+//! run sequence([4, 3], [3], 4294967295) => done result {[3], [], [4], 4, [2]}
+//! run ends(0) => done appended {[3, 5, 6, 1]}
+//! run ends(1) => done kept {}
+//! run ends(2) => done kept {}
+//! run ends(3) => done kept {}
+//! run ends(4) => done kept {}

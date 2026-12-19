@@ -151,3 +151,43 @@ pub control delete(s: &~store.pool, t: &~schedule.tube, q: &~ledger, key: jobs.t
 │ ├ missing      → ■ inconsistent
 │ └ inconsistent → ■ inconsistent
 ╵
+
+┄ Before freeing the reservation's links, check the ends of the
+┄ destination ring. A held slot in that ring would alias a source.
+control buried_slot(s: &store.pool, tube: usize, slot: usize) ■ valid │ inconsistent
+│ ? slot ≥ len(s.places) ∨ s.places[slot] ≠ usize.max → ■ inconsistent
+│ ? slot ≥ len(s.directory.rows) → ■ inconsistent
+│ Δ s.directory.rows[slot]
+│ ├ live {j}
+│ ├ receiving → ■ inconsistent
+│ └ vacant    → ■ inconsistent
+│ ? j.tube ≠ tube → ■ inconsistent
+│ Δ j.lease: free → ■ valid │ held → ■ inconsistent
+╵
+
+control burial_room(s: &store.pool, tube: usize, line: &ring.line) ■ available │ inconsistent
+│ ? line.tube ≠ tube ∨ line.count ≥ len(s.links) → ■ inconsistent
+│ ? line.count = 0 →
+│ ┆ ? line.head ≠ usize.max → ■ inconsistent
+│ ┆ ■ available
+│ Δ ring.neighbors(s.links, line.head, line.count, line.head)
+│ ├ linked {tail, second}
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+│ Δ buried_slot(s, tube, line.head): valid │ inconsistent → ■ inconsistent
+│ Δ buried_slot(s, tube, tail): valid │ inconsistent → ■ inconsistent
+│ Δ buried_slot(s, tube, second): valid │ inconsistent → ■ inconsistent
+│ ■ available
+╵
+
+pub control bury(
+    s: &~store.pool, t: &~schedule.tube, q: &~ledger, key: jobs.ticket, priority: u32
+) ■ buried │ missing │ inconsistent
+│ Δ owned(s, t, q, key): held │ missing → ■ missing │ inconsistent → ■ inconsistent
+│ Δ burial_room(s, t.number, t.buried_jobs): available │ inconsistent → ■ inconsistent
+│ Δ unlink(~s, ~q, key.slot): unlinked │ inconsistent → ■ inconsistent
+│ Δ reserve.bury(~s, ~t, key, q.owner, priority)
+│ ├ buried       → ■ buried
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+╵

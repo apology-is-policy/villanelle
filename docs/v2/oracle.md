@@ -17158,6 +17158,25 @@ the reservation. The jobs test
 `an_owner_deletes_only_after_unlinking_the_held_slot` compiles
 the cases. Fourteen changes failed cases.
 
+### 16.438 Return the reservation's links to a buried list, 18 December 2026
+
+Burial checks the owner and destination before detaching a
+reservation. The buried list must belong to the same tube and
+have space for one more job. Its head, predecessor and successor
+must be live on that tube, without a lease or a heap position.
+The job leaves both connection orders before its links are
+reused to append it to the buried list.
+
+Run `vn2 test v2/tests/beanstalkd/held_bury.rails`. The 75
+cases read back the burial order on each tube by kicking its
+head until empty. They check the remaining claims, priorities
+and burial counts, including a second burial of a job claimed
+by ID. Breaking any one of the three positions in an existing
+three-job list leaves the new job on its connection. Sixteen
+changes failed cases. The jobs test
+`a_burial_moves_the_slot_between_the_two_orders` also compiles
+the cases.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
