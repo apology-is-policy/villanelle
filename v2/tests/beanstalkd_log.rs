@@ -1606,3 +1606,98 @@ fn a_recovered_job_report_gives_the_file_holding_its_payload() {
 fn a_server_snapshot_freezes_all_five_file_fields() {
     check_replay("log_stats", include_str!("beanstalkd/log_stats.rails"), 11);
 }
+
+#[test]
+fn the_directory_scan_distinguishes_writer_hints_from_segments_to_read() {
+    let mut cases = String::new();
+    for number in [
+        0u32,
+        1,
+        2,
+        9,
+        10,
+        99,
+        1_000_000_001,
+        2_147_483_646,
+        2_147_483_647,
+    ] {
+        for prefix in [
+            "", "0", "00", "+", " ", " \t+", "\t+", "\n", "\x0b", "\x0c", "\r",
+        ] {
+            let name = format!("binlog.{prefix}{number}");
+            let outcome = if prefix.is_empty() { "segment" } else { "hint" };
+            writeln!(
+                cases,
+                "//! run scan({:?}) => done {outcome} {{{number}}}",
+                name.as_bytes(),
+            )
+            .unwrap();
+        }
+    }
+    for suffix in ["-0", " -00", "+00"] {
+        let name = format!("binlog.{suffix}");
+        writeln!(
+            cases,
+            "//! run scan({:?}) => done hint {{0}}",
+            name.as_bytes()
+        )
+        .unwrap();
+    }
+    for suffix in [
+        "-1",
+        " -9",
+        "2147483648",
+        "21474836480",
+        "+21474836497",
+        "021474836480",
+        "0002147483648",
+        "+4294967296",
+        "18446744073709551616",
+        "999999999999999999990",
+        &"8".repeat(248),
+    ] {
+        let name = format!("binlog.{suffix}");
+        writeln!(
+            cases,
+            "//! run scan({:?}) => done unsupported {{}}",
+            name.as_bytes()
+        )
+        .unwrap();
+    }
+    for i in 0..=7 {
+        writeln!(
+            cases,
+            "//! run scan({:?}) => done other {{}}",
+            &b"binlog."[..i]
+        )
+        .unwrap();
+    }
+    for name in [
+        &b"binlog.9 "[..],
+        b"binlog.9.tmp",
+        b"xbinlog.9",
+        b"Binlog.3",
+        b"binlog.-",
+        b"binlog.+",
+        b"binlog. \t",
+        b"binlog.  + 1",
+        b"binlog.++1",
+        b"binlog.9+",
+        b"binlog.9\n",
+        b"binlog.99\0",
+        b"binlog.99999999999999999999.tmp",
+        b"binlog.\x089",
+        b"binlog.\x0e9",
+        b"binlog./",
+        b"binlog.:",
+        b"binlog.\xff",
+        b"binlo\xfe.3",
+        b"binlog.1.1",
+        b"binlog.-1x",
+        b"binlog.2 0",
+        b"binlog.0x2",
+    ] {
+        writeln!(cases, "//! run scan({name:?}) => done other {{}}").unwrap();
+    }
+    beanstalkd::check_cases("tests/beanstalkd/log_name.rails", &cases, 144);
+}

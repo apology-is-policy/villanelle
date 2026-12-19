@@ -1,0 +1,39 @@
+┄ A nonempty suffix can have leading whitespace and a sign in the
+┄ directory scan. The path used for replay has neither.
+control start(name: &[u8])
+    ■ found {at: usize, negative: bool} ⇐ at < len(name)
+    ■ other
+│ ? len(name) ≤ 7 → ■ other
+│ Δ as_text(name[0..7]): text {prefix} │ invalid → ■ other
+│ ? prefix ≠ "binlog." → ■ other
+│ ↻ skip(i: usize := 7)
+│ ║ ⊢ i ≤ len(name)
+│ ║ ? i = len(name) → ■ other
+│ ║ c := name[i]
+│ ║ ? c = 32 ∨ 9 ≤ c ∧ c ≤ 13 → ↑ skip(i + 1)
+│ ║ ? c ≠ 43 ∧ c ≠ 45 → ■ found {i, false}
+│ ║ ? i + 1 = len(name) → ■ other
+│ ║ ■ found {i + 1, c = 45}
+╵
+
+┄ A spelling such as binlog.009 can raise the next writer number.
+┄ Only binlog.9 supplies the bytes for file 9. Keep scanning after
+┄ overflow so an unrelated name ending in .tmp is still ignored.
+pub control read(name: &[u8])
+    ■ segment {number: u32} ⇐ number ≤ 2147483647
+    ■ hint {number: u32} ⇐ number ≤ 2147483647
+    ■ unsupported
+    ■ other
+│ Δ start(name): found {first, negative} │ other → ■ other
+│ ↻ digits(i: usize := first, value: u32 := 0, overflow: bool := false)
+│ ║ ⊢ first ≤ i ∧ i ≤ len(name) ∧ value ≤ 2147483647
+│ ║ ? i = len(name) →
+│ ║ ┆ ? overflow ∨ negative ∧ value ≠ 0 → ■ unsupported
+│ ║ ┆ ? first ≠ 7 ∨ name[first] = 48 ∧ i > first + 1 → ■ hint {value}
+│ ║ ┆ ■ segment {value}
+│ ║ c := name[i]
+│ ║ ? c < 48 ∨ c > 57 → ■ other
+│ ║ next := u64(value) * 10 + u64(c - 48)
+│ ║ ? next > 2147483647 → ↑ digits(i + 1, value, true)
+│ ║ ↑ digits(i + 1, u32(next), overflow)
+╵

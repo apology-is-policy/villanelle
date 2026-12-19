@@ -1,0 +1,10 @@
+import "../../applications/beanstalkd/log_name.rails" as names
+
+pub control scan(name: &[u8])
+    ■ segment {index: u32} │ hint {index: u32} │ unsupported │ other
+│ Δ names.read(name)
+│ ├ segment {n} → ■ segment {n}
+│ ├ hint {n}    → ■ hint {n}
+│ ├ unsupported → ■ unsupported
+│ └ other       → ■ other
+╵

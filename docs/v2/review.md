@@ -2246,6 +2246,11 @@ writer from a name that upstream opens. This is measured in the
 original server only. A gap between files 2 and 10 tests replay
 in numeric order.
 
+Section 16.394 checks the spelling used for replay separately
+from a writer hint. The port refuses negative file indices and
+values beyond the positive signed range. It still needs to read
+the directory.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

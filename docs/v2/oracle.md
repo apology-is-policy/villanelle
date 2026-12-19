@@ -16333,6 +16333,23 @@ gave identical replies to these checks. Each trial also produced
 11 open warnings for missing names, four for the alternate
 spellings and seven for the gap.
 
+### 16.394 Classify a directory entry before opening a segment, 18 December 2026
+
+[The name reader](../../v2/applications/beanstalkd/log_name.rails)
+separates the decimal path to read from a hint for choosing the
+next writer. It accepts numbers from 0 through 2,147,483,647,
+the nonnegative range of the pinned writer's signed file number.
+A negative number or an out-of-range one is `unsupported`. This
+avoids narrowing or wrapping an index. An unrelated suffix such
+as `.tmp` still gives `other`, even after a very long digit string.
+These checks cover the measured spellings in 16.393.
+
+In `v2`, `cargo test --test beanstalkd_log the_directory_scan`
+compares 144 names. The first 141 missed clearing overflow on a
+later digit. Three more cases catch it. With that change,
+`binlog.21474836480` was read as file 2,147,483,640. All 21 changes
+now fail.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
