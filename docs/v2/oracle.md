@@ -15901,6 +15901,23 @@ both widths at O0 and O2. They include both signed limits, the
 two neighbors of the last representable second, all states and
 the extremes of the body size. Fourteen changes failed cases.
 
+### 16.369 Restore a job in a reusable slot, 18 December 2026
+
+[The directory](../../v2/applications/beanstalkd/jobs.rails)
+shares its slot allocator between a new request and a full record
+at startup. The latter supplies its own ID. Restoring a lower ID
+leaves the next number alone. Restoring the largest possible ID
+exhausts the supply even if later records have smaller IDs. An
+attempt to introduce the same live job twice leaves its slot and
+its data alone.
+
+In `beanstalkd_log`,
+`restoring_an_id_keeps_deleted_and_out_of_order_ids_spent`
+gave 16 comparisons at both widths in the interpreters and at O0
+and O2 natively. Thirteen changes failed cases. The 11 comparisons
+in `issuing.rails` still held in the interpreters and caught three
+changes on the path for a new producer.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

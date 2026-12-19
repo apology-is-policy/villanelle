@@ -2107,6 +2107,11 @@ represent durations that include a fraction of a second.
 The job directory uses whole seconds. Replay refuses to round
 fractional seconds or truncate an oversized value.
 
+Section 16.369 reuses the ordinary slot allocator at startup. The
+ID comes from a full record. A directory with producers receiving
+bodies is outside this startup operation. A later full record for
+a still live ID will need to update the existing job.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

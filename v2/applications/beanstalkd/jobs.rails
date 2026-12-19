@@ -65,18 +65,10 @@ pub control locate(jobs: &directory, id: u64) ■ found {key: ticket} │ missin
 │ Δ read(jobs, key): found → ■ found {key} │ missing → ■ missing
 ╵
 
-┄ Spend an ID when accepting a header. Until the producer finishes
-┄ the body, only its ticket can reach this slot. The live index has
-┄ no entry for it.
-pub control begin(
-    jobs: &~directory, tube: usize, priority: u32, delay: u32, ttr: u32, now: i64
-) ■ issued {key: ticket} │ no_ids │ inconsistent
-│ id := jobs.next_id
-│ ? id = 0 → ■ no_ids
-│ Δ jobs.index.get(id): found → ■ inconsistent │ missing
-│ ~seconds := ttr
-│ ? seconds = 0 → seconds ← 1
-│ value := row.receiving {header {id, tube, priority, delay, seconds, now}}
+control allocate(jobs: &~directory, meta: header)
+    ■ issued {key: ticket} │ inconsistent
+│ Δ jobs.index.get(meta.id): found → ■ inconsistent │ missing
+│ value := row.receiving {meta}
 │ ~slot := len(jobs.rows)
 │ ? len(jobs.free) > 0 →
 │ ┆ place := jobs.free[len(jobs.free) - 1]
@@ -86,8 +78,24 @@ pub control begin(
 │ ┆ slot ← place
 │ ┆ jobs.rows[place] ← value
 │ ? slot = len(jobs.rows) → jobs.rows.push(value)
+│ ■ issued {ticket {meta.id, slot}}
+╵
+
+┄ Spend an ID when accepting a header. Until the producer finishes
+┄ the body, only its ticket can reach this slot. The live index has
+┄ no entry for it.
+pub control begin(
+    jobs: &~directory, tube: usize, priority: u32, delay: u32, ttr: u32, now: i64
+) ■ issued {key: ticket} │ no_ids │ inconsistent
+│ id := jobs.next_id
+│ ? id = 0 → ■ no_ids
+│ ~seconds := ttr
+│ ? seconds = 0 → seconds ← 1
+│ Δ allocate(~jobs, header {id, tube, priority, delay, seconds, now})
+│ ├ issued {key}
+│ └ inconsistent → ■ inconsistent
 │ jobs.next_id ← id +% 1
-│ ■ issued {ticket {id, slot}}
+│ ■ issued {key}
 ╵
 
 pub control pending(jobs: &directory, key: ticket) ■ found {meta: header} │ missing
@@ -114,6 +122,21 @@ pub control finish(jobs: &~directory, key: ticket, data: [u8])
 │ jobs.rows[key.slot] ← row.live {job {
 │     h.id, h.tube, h.priority, h.delay, h.ttr, h.created, reservation.free, 0, 0, 0, 0, 0, data}}
 │ ■ stored
+╵
+
+┄ Used only while replaying records, before accepting producers.
+┄ Files may introduce jobs out of ID order. A deleted job's ID
+┄ stays spent, even when it was the largest ID in the log.
+pub control restore(jobs: &~directory, meta: header, data: [u8])
+    ■ stored {key: ticket} │ invalid │ inconsistent
+│ ? meta.id = 0 ∨ meta.ttr = 0 → ■ invalid
+│ Δ allocate(~jobs, meta): issued {key} │ inconsistent → ■ inconsistent
+│ Δ finish(~jobs, key, data)
+│ ├ stored
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+│ ? jobs.next_id ≠ 0 ∧ meta.id ≥ jobs.next_id → jobs.next_id ← meta.id +% 1
+│ ■ stored {key}
 ╵
 
 pub control put(

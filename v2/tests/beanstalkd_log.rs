@@ -708,3 +708,21 @@ fn replay_requires_whole_durations_and_preserves_the_creation_time() {
     sample(1, 0, second, 2_147_483_648, 1);
     beanstalkd::check_cases("tests/beanstalkd/replay_data.rails", &cases, 37);
 }
+
+fn check_replay(name: &str, source: &str, count: usize) {
+    let cases = source
+        .lines()
+        .filter(|line| line.starts_with("//! run "))
+        .collect::<Vec<_>>()
+        .join("\n");
+    beanstalkd::check_cases(&format!("tests/beanstalkd/{name}.rails"), &cases, count);
+}
+
+#[test]
+fn restoring_an_id_keeps_deleted_and_out_of_order_ids_spent() {
+    check_replay(
+        "replay_slot",
+        include_str!("beanstalkd/replay_slot.rails"),
+        16,
+    );
+}

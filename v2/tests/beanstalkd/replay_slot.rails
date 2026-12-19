@@ -1,0 +1,60 @@
+import "../../applications/beanstalkd/jobs.rails" as jobs
+
+pub control restore(first: u64, second: u64, keep: bool)
+    ■ seen {slot: usize, rows: usize, live: usize, next: u64, bytes: [u8]}
+    ■ conflict {rows: usize, next: u64, original: [u8]} │ invalid │ broken
+│ Δ jobs.create(): made {~d}
+│ a := jobs.header {first, 6, 12, 0, 7, -4}
+│ Δ jobs.restore(~d, a, [1])
+│ ├ stored {old}
+│ ├ invalid      → ■ invalid
+│ └ inconsistent → ■ broken
+│ ? ¬keep →
+│ ┆ Δ jobs.delete(~d, old): deleted │ missing → ■ broken │ inconsistent → ■ broken
+│ b := jobs.header {second, 7, 19, 3, 5, 23}
+│ Δ jobs.restore(~d, b, [255, 0])
+│ ├ stored {key}
+│ ├ invalid → ■ invalid
+│ └ inconsistent →
+│   ┆ Δ jobs.read(d, old): found {j} │ missing → ■ broken
+│   ┆ ■ conflict {len(d.rows), d.next_id, clone(j.data)}
+│ Δ jobs.locate(d, second): found {present} │ missing → ■ broken
+│ ? present.slot ≠ key.slot ∨ key.id ≠ second ∨ len(d.free) ≠ 0 → ■ broken
+│ Δ jobs.read(d, key): found {j} │ missing → ■ broken
+│ ? j.tube ≠ 7 ∨ j.priority ≠ 19 ∨ j.delay ≠ 3 ∨ j.ttr ≠ 5 ∨ j.created ≠ 23 → ■ broken
+│ ■ seen {key.slot, len(d.rows), len(d.index), d.next_id, clone(j.data)}
+╵
+
+//! run restore(1, 2, true) => done seen {1, 2, 2, 3, [255, 0]}
+//! run restore(2, 1, true) => done seen {1, 2, 2, 3, [255, 0]}
+//! run restore(1, 3, false) => done seen {0, 1, 1, 4, [255, 0]}
+//! run restore(8, 3, false) => done seen {0, 1, 1, 9, [255, 0]}
+//! run restore(1, 1, true) => done conflict {1, 2, [1]}
+//! run restore(17, 17, true) => done conflict {1, 18, [1]}
+//! run restore(0, 4, true) => done invalid {}
+//! run restore(1, 0, true) => done invalid {}
+//! run restore(18446744073709551615, 2, false) => done seen {0, 1, 1, 0, [255, 0]}
+//! run restore(1, 18446744073709551615, true) => done seen {1, 2, 2, 0, [255, 0]}
+
+pub control issue(id: u64, ttr: u32) ■ next {number: u64} │ exhausted │ invalid │ broken
+│ Δ jobs.create(): made {~d}
+│ h := jobs.header {id, 6, 12, 0, ttr, -4}
+│ Δ jobs.restore(~d, h, [13])
+│ ├ stored {key}
+│ ├ inconsistent → ■ broken
+│ └ invalid →
+│   ┆ ? len(d.rows) ≠ 0 ∨ d.next_id ≠ 1 → ■ broken
+│   ┆ ■ invalid
+│ Δ jobs.delete(~d, key): deleted │ missing → ■ broken │ inconsistent → ■ broken
+│ Δ jobs.put(~d, 6, 13, 0, 45, -1, [14])
+│ ├ stored {other} → ■ next {other.id}
+│ ├ no_ids         → ■ exhausted
+│ └ inconsistent   → ■ broken
+╵
+
+//! run issue(1, 0) => done invalid {}
+//! run issue(0, 2) => done invalid {}
+//! run issue(1, 1) => done next {2}
+//! run issue(53, 8) => done next {54}
+//! run issue(18446744073709551614, 8) => done next {18446744073709551615}
+//! run issue(18446744073709551615, 8) => done exhausted {}
