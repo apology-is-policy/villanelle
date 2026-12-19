@@ -2514,6 +2514,10 @@ space cost depends on the highest slot used on each tube,
 including visits by clients no longer waiting. The comparison
 still needs a sparse index and native measurements.
 
+Section 16.447 adds the sparse map to the waiting client study.
+The three layouts agree on the cases given so far. The native
+comparison and any change to the server remain open.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

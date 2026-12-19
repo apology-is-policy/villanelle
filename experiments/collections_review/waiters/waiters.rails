@@ -110,6 +110,43 @@ pub control direct(words: &[u32], limit: usize) ■ done {digest: u64} │ inval
 │ ║ └ invalid → ■ invalid
 ╵
 
+┄ An ordered index contains only current waiters. It still has
+┄ to repair the moved client's position on every removal.
+control forget(line: &~[usize], index: &~usize ⇀ usize, at: usize)
+    ■ removed {slot: usize} │ invalid
+│ Δ erase(~line, at): removed {slot} │ invalid → ■ invalid
+│ Δ index.remove(slot): removed │ missing → ■ invalid
+│ ? at < len(line) →
+│ ┆ moved := line[at]
+│ ┆ Δ index.insert(moved, at): replaced │ inserted → ■ invalid
+│ ■ removed {slot}
+╵
+
+pub control ordered(words: &[u32], limit: usize) ■ done {digest: u64} │ invalid
+│ ~line: [usize] := []
+│ ~index: usize ⇀ usize := ∅
+│ ↻ step(i: usize := 0, cursor: usize := 0, acc: u64 := 0)
+│ ║ ⊢ i ≤ len(words)
+│ ║ ? i = len(words) → forward end(line, cursor, acc)
+│ ║ h := acc *% 257
+│ ║ Δ decode(words[i], limit, len(line), cursor)
+│ ║ ├ register {slot} →
+│ ║ │ ┆ Δ index.insert(slot, len(line)): inserted │ replaced → ■ invalid
+│ ║ │ ┆ line.push(slot)
+│ ║ │ ┆ ↑ step(i + 1, cursor, h)
+│ ║ ├ withdraw {slot} →
+│ ║ │ ┆ Δ index.get(slot): found {pos} │ missing → ↑ step(i + 1, cursor, h)
+│ ║ │ ┆ at := usize(pos)
+│ ║ │ ┆ Δ forget(~line, ~index, at): removed {key} │ invalid → ■ invalid
+│ ║ │ ┆ ↑ step(i + 1, cursor, h +% u64(key) +% 1)
+│ ║ ├ serve {at} →
+│ ║ │ ┆ ? at ≥ len(line) → ■ invalid
+│ ║ │ ┆ Δ forget(~line, ~index, at): removed {key} │ invalid → ■ invalid
+│ ║ │ ┆ ↑ step(i + 1, at + 1, h +% u64(key) +% 1)
+│ ║ ├ vacant  → ↑ step(i + 1, cursor, h)
+│ ║ └ invalid → ■ invalid
+╵
+
 //! run scan([], 0) => done done {0}
 //! run scan([0, 0], 0) => done done {0}
 //! run scan([0, 2, 1], 1) => done done {1}
@@ -180,3 +217,38 @@ pub control direct(words: &[u32], limit: usize) ■ done {digest: u64} │ inval
 //! run direct([7, 17, 15, 13, 0, 0, 0, 13, 16, 9, 11, 14, 0, 0, 4, 5, 19, 2, 8], 10) => done done {8353308595722472764}
 //! run direct([0, 0, 1, 11, 0, 19, 3, 8, 0, 0, 8, 0, 9, 2, 19, 6, 0, 0, 0], 11) => done done {1288371151750885667}
 //! run direct([19, 9, 0, 0, 12, 17, 23, 0, 3, 18, 16, 0, 11, 17, 7, 5, 3, 2, 0], 12) => done done {9387703311617874752}
+//! run ordered([], 0) => done done {0}
+//! run ordered([0, 0], 0) => done done {0}
+//! run ordered([0, 2, 1], 1) => done done {1}
+//! run ordered([1, 0, 0, 2, 1, 2, 1, 0], 1) => done done {74051159548496644}
+//! run ordered([1, 3, 5, 7, 2], 4) => done done {4362735114}
+//! run ordered([1, 3, 5, 7, 8], 4) => done done {17449948170}
+//! run ordered([1, 3, 5, 7, 6, 8, 2, 0], 4) => done done {13155376139}
+//! run ordered([1, 3, 5, 7, 9, 11, 0, 0, 0, 0, 0, 0], 6) => done done {290392306891798}
+//! run ordered([1, 3, 5, 7, 9, 11, 0, 0, 0, 0, 0, 0, 1, 3, 5, 7, 9, 11, 0, 0, 0, 0, 0, 0], 6) => done done {14761139237360139307}
+//! run ordered([1, 3, 5, 7, 9, 11, 0, 0, 0, 0, 0, 0, 1, 3, 5, 7, 9, 11, 0, 0, 0, 0, 0, 0, 1, 3, 5, 7, 9, 11, 6, 0, 0, 0, 0, 0], 6) => done done {15996060148900673856}
+//! run ordered([1, 3, 5, 7, 9, 11, 0, 0, 0, 8, 2, 0, 3, 0], 6) => done done {4009970263872202520}
+//! run ordered([1, 3, 5, 7, 9, 11, 0, 0, 10, 9, 0, 4, 0, 2, 0], 6) => done done {16864895805508974620}
+//! run ordered([65, 1, 33, 66, 34, 2, 0, 65, 66], 33) => done done {9527578643677268}
+//! run ordered([511, 2, 5, 0, 0, 512, 512], 256) => done done {1116843346436}
+//! run ordered([1], 0) => done invalid {}
+//! run ordered([3], 1) => done invalid {}
+//! run ordered([2, 4], 1) => done invalid {}
+//! run ordered([4294967295], 999) => done invalid {}
+//! run ordered([1, 3, 5, 7, 0, 2, 6, 19], 9) => done invalid {}
+//! run ordered([1, 3, 0, 4, 0, 0, 0, 3, 1, 0], 2) => done done {3786664216234892552}
+//! run ordered([5, 3, 1, 4, 2, 0, 0], 3) => done done {8742113543}
+//! run ordered([1, 3, 5, 7, 0, 0, 0, 1, 0, 0], 4) => done done {290396567250188}
+//! run ordered([1, 7, 3, 5, 9, 11, 13, 0, 0, 0, 0, 0, 7, 0, 0, 0], 7) => done done {5104445524501103649}
+//! run ordered([0, 1, 0, 1, 2, 0, 2, 0, 1, 2, 2, 0, 0, 1, 2, 0, 2, 1, 2], 1) => done done {15554293456018354182}
+//! run ordered([4, 2, 0, 1, 3, 2, 4, 1, 0, 2, 0, 1, 3, 0, 0, 0, 0, 1, 3], 2) => done done {613377162042823947}
+//! run ordered([6, 1, 6, 5, 0, 1, 0, 1, 4, 6, 2, 3, 0, 3, 4, 0, 5, 1, 2], 3) => done done {12653096685987981327}
+//! run ordered([3, 1, 7, 5, 4, 2, 8, 0, 0, 0, 7, 0, 0, 1, 0, 0, 3, 1, 0], 4) => done done {7337599272966142996}
+//! run ordered([7, 0, 4, 1, 7, 0, 7, 2, 5, 0, 0, 3, 5, 6, 4, 9, 10, 0, 3], 5) => done done {3067363615947167005}
+//! run ordered([0, 0, 7, 0, 0, 1, 3, 9, 11, 0, 3, 5, 12, 10, 7, 0, 0, 0, 8], 6) => done done {3835364005062750493}
+//! run ordered([4, 0, 5, 1, 13, 14, 9, 8, 0, 14, 12, 3, 0, 0, 4, 4, 2, 3, 5], 7) => done done {3065404725849348632}
+//! run ordered([11, 2, 0, 5, 0, 0, 0, 13, 0, 1, 15, 0, 0, 9, 7, 0, 11, 0, 15], 8) => done done {17602676222891167025}
+//! run ordered([2, 18, 0, 7, 3, 13, 14, 4, 9, 3, 13, 0, 4, 0, 0, 0, 0, 0, 0], 9) => done done {8417695281039139356}
+//! run ordered([7, 17, 15, 13, 0, 0, 0, 13, 16, 9, 11, 14, 0, 0, 4, 5, 19, 2, 8], 10) => done done {8353308595722472764}
+//! run ordered([0, 0, 1, 11, 0, 19, 3, 8, 0, 0, 8, 0, 9, 2, 19, 6, 0, 0, 0], 11) => done done {1288371151750885667}
+//! run ordered([19, 9, 0, 0, 12, 17, 23, 0, 3, 18, 16, 0, 11, 17, 7, 5, 3, 2, 0], 12) => done done {9387703311617874752}

@@ -17323,6 +17323,20 @@ unused positions the value zero, setting a vacated position
 to zero and omitting the moved client's position each changed
 a result.
 
+### 16.447 Indexing only clients who are waiting, 18 December 2026
+
+[An ordered map](../../experiments/collections_review/waiters/waiters.rails)
+is the third layout for the study in §§16.445–446. The vector
+still determines who gets a job. The map holds the position of
+each current waiter. A registration must add a key. Repairing a
+position after removal must replace an existing one.
+
+With all three layouts, the command in §16.445 gave `105 runs,
+105 of them compared with the erased semantics, 0 failures` in
+both builds. Eleven changes failed cases. They include keeping
+a departed client's entry, repairing the wrong key and treating
+a missing withdrawal as an error.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
