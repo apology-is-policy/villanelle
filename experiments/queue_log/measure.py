@@ -22,7 +22,7 @@ RAILS = ROOT / "v2/tests/beanstalkd/log_append.rails"
 DIRECT = "71b4c154de1be93be5898380ccc551c653dab325"
 CASES = (("short", 4, 4096), ("full", 0, 4096), ("full", 4, 4096),
          ("full", 1024, 2048), ("full", 65535, 64))
-MODES = [(writer, lang) for writer in ("direct", "guarded") for lang in ("villanelle", "rust")]
+MODES = [(writer, lang) for writer in ("direct", "guarded") for lang in ("villanelle", "reuse", "rust")]
 SYSCALLS = """#include <sys/uio.h>
 #include <unistd.h>
 ssize_t measured_writev(int, const struct iovec *, int);
@@ -126,6 +126,15 @@ def table(path, headings, rows):
         writer.writerows(rows)
 
 
+def check_storage(mode, count, cold, batch):
+    # The retained header has the same maximum size within each workload.
+    # A new one on every append repeats the heap requests, never the peak.
+    multiplier = 1 if mode[1] == "reuse" else count
+    calls, peak, requested = cold[:3]
+    expected_heap = [calls * multiplier, peak, requested * multiplier]
+    assert batch[:3] == expected_heap, (mode, count, expected_heap, batch)
+
+
 def probe(vn, results):
     results.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=results) as tmp:
@@ -138,8 +147,11 @@ def probe(vn, results):
                 want = expected(*case)
                 sample(out, mode, case, want, False)
                 _, stats = sample(out, mode, case, want, True)
+                cold = (kind, length, 1)
+                _, first = sample(out, mode, cold, expected(*cold), True)
+                check_storage(mode, 3, first, stats)
                 print(*mode, kind, length, *stats)
-    print("40 files. Each byte, each write count and the borrowed payload agreed.")
+    print("90 files. Bytes, writes, borrowing and heap counts agreed.")
 
 
 def run(vn, results, trials):
@@ -156,9 +168,12 @@ def run(vn, results, trials):
             want = expected(*case)
             times = {key: [] for key in MODES}
             counters = {}
+            batch = {}
             small = (kind, length, 1)
             for key in MODES:
                 _, counters[key] = sample(out, key, small, expected(*small), True)
+                _, batch[key] = sample(out, key, case, want, True)
+                check_storage(key, count, counters[key], batch[key])
             for round_number in range(trials + 1):
                 order = MODES.copy()
                 rng.shuffle(order)
@@ -170,12 +185,13 @@ def run(vn, results, trials):
             for key in MODES:
                 ns = times[key]
                 rows.append((*case, *key, round(statistics.median(ns), 3),
-                             round(min(ns), 3), round(max(ns), 3), *counters[key]))
+                             round(min(ns), 3), round(max(ns), 3), *counters[key], *batch[key][:5]))
     (results / "environment.json").write_text(json.dumps(env, indent=2) + "\n")
     labels = "record payload count writer encoder"
     table(results / "trials.csv", labels + " round ns", raw)
     table(results / "summary.csv", labels + " median_ns min_ns max_ns calls peak requested "
-          "vn_copy vn_move writev pwrite transferred borrowed", rows)
+          "vn_copy vn_move writev pwrite transferred borrowed "
+          "batch_calls batch_peak batch_requested batch_vn_copy batch_vn_move", rows)
     print(f"{len(rows)} cases, {trials} rounds. Every record and byte count agreed.")
 
 

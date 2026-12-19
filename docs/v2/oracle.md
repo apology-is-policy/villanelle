@@ -16671,6 +16671,22 @@ check both results, final size and every byte sent to each host.
 Both interpreters, both index widths and levels 0 and 2 agreed.
 Twelve changes failed cases.
 
+### 16.413 Count allocations across appends, 18 December 2026
+
+[The extended comparison](../../experiments/queue_log/README.md#reusing-a-header)
+writes one record and three records, with a new header or with
+the same one each time. The three-record runs made 18 requests
+for 756 bytes with fresh headers, six for 252 bytes with a retained
+header and none for Rust. Both V2 versions peaked at 128 bytes.
+These are measured requests for the short record and four payload
+sizes on the default tube.
+
+The probe checked 90 files across the two writers. Twelve changes
+failed, including a fresh header on each short update, failing to
+release the last header and changing only the peak count. With
+optimization at level 3 the compiled clear checks the old length
+and stores zero for a nonempty vector. It does not loop.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

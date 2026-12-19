@@ -2336,6 +2336,10 @@ Section 16.412 scripts the reuse of a header with a second
 writer even when the first reports an error. Reusing the header
 does not authorize another write to a failed file.
 
+Section 16.413 measures allocations across three records and
+checks the compiled clear. The timings of 16.410 predate the change
+to the header builder. They cannot establish its effect.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

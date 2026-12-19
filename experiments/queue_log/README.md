@@ -11,7 +11,7 @@ python3 -B experiments/queue_log/measure.py "$VN2" "$OUT/first"
 python3 -B experiments/queue_log/measure.py "$VN2" "$OUT/second"
 ```
 
-The probe reported
+The original probe in section 16.410 reported
 
 ```text
 1 files checked, 649 certificates validated, 0 failures
@@ -19,7 +19,7 @@ The probe reported
 40 files. Each byte, each write count and the borrowed payload agreed.
 ```
 
-Each timed run reported
+Each original timed run reported
 
 ```text
 20 cases, 13 rounds. Every record and byte count agreed.
@@ -85,5 +85,37 @@ clang -O3 -Wno-override-module -S "$OUT/header.ll" -o "$OUT/header.s"
 
 The optimized update still allocates the four-byte prefix. The field
 writer uses the vector growth helper and the caller frees the result
-after the host returns. The next experiment is to reuse the header
-across records and measure it with the same guard.
+after the host returns. The next experiment reuses the header
+across records with the same guard.
+
+## Reusing a header
+
+The same commands now include a third set of results for the
+Villanelle encoder with one header per file, named `reuse`. Its first
+allocation and the final free are inside the timer. The counter build
+checks one record and the entire workload separately. It checks that
+the heap requests repeat for a fresh header and stay at the cost of
+one header for the retained one. The cold counters keep their original
+column names and the whole run has the prefix `batch_`.
+
+The extended probe printed
+
+```text
+1 files checked, 680 certificates validated, 0 failures
+1 files, 26 runs, 26 of them compared with the erased semantics, 0 failures
+guarded villanelle full 4 18 128 756 0 0 3 3 294 12
+guarded reuse full 4 6 128 252 0 0 3 3 294 12
+guarded rust full 4 0 0 0 0 0 3 3 294 12
+90 files. Bytes, writes, borrowing and heap counts agreed.
+```
+
+These three lines give the results for three records of four payload
+bytes each. After the payload size come heap calls, peak live bytes,
+requested bytes, explicit copy and move bytes, then counts of
+`writev` and `pwrite`, bytes transferred and bytes borrowed from the
+payload. The same allocation counts held at all five sizes and with
+the direct writer as well. Rust used no heap storage.
+
+The assembly command above shows a single length test and a store
+of zero in `vn2_call_log_frame__clear`. The byte removal loop
+disappears at `-O3`.

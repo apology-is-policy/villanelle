@@ -57,7 +57,8 @@ unsafe extern "C" {
     ) -> i32;
     fn run_appends(
         dir: *const c_char,
-        rust: i32,
+        mode: i32,
+        counted: i32,
         updates: i32,
         length: u32,
         count: u32,
@@ -129,7 +130,12 @@ extern "C" fn rust_full(file: File, r: &Record, name: &Name, body: &Bytes) -> i3
 fn main() {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let dir = CString::new(args[0].as_bytes()).unwrap();
-    let rust = args[1].as_str() == "rust";
+    let mode = match args[1].as_str() {
+        "villanelle" => 0,
+        "rust" => 1,
+        "reuse" => 2,
+        _ => panic!("unknown encoder"),
+    };
     let updates = args[2].as_str() == "short";
     let length = args[3].parse().unwrap();
     let count = args[4].parse().unwrap();
@@ -139,7 +145,8 @@ fn main() {
         unsafe {
             run_appends(
                 dir.as_ptr(),
-                rust.into(),
+                mode,
+                cfg!(allocation_counts).into(),
                 updates.into(),
                 length,
                 count,
@@ -155,7 +162,7 @@ fn main() {
         // Fail if that changes, as those calls must stay outside the counts.
         let (out, calls, peak, requested) = allocations::measure_requests(run);
         assert_eq!((calls, peak, requested), (0, 0, 0));
-        if rust {
+        if mode == 1 {
             assert_eq!(out[1..6], [0; 5]);
         }
         out

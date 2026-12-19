@@ -85,13 +85,35 @@ void vn2_m_free(void *ptr) {
     }
 }
 
+/* Each process runs one workload on one thread. Keep this vector only
+ * across that workload, including its initial allocation and final free. */
+static vn2_vec scratch;
+
+static int32_t reuse_update(const void **file, const record *job) {
+    return vn2_call_log_append__update_using(file, job, &scratch);
+}
+
+static int32_t reuse_full(const void **file, const record *job,
+                          const vn2_string *name, const vn2_slice *body) {
+    return vn2_call_log_append__full_using(file, job, name, body, &scratch);
+}
+
+static void release_header(int counted) {
+    void *base = vn2_vec_storage(&scratch, sizeof(unsigned char));
+    if (counted)
+        vn2_m_free(base);
+    else
+        free(base);
+    scratch = (vn2_vec){0};
+}
+
 static uint64_t now(void) {
     struct timespec t;
     REQUIRE(clock_gettime(CLOCK_MONOTONIC, &t) == 0);
     return (uint64_t)t.tv_sec * 1000000000 + (uint64_t)t.tv_nsec;
 }
 
-void run_appends(const char *dir, int rust, int updates, uint32_t length, uint32_t count,
+void run_appends(const char *dir, int mode, int counted, int updates, uint32_t length, uint32_t count,
                  uint64_t out[10]) {
     REQUIRE(length <= sizeof payload && count && count <= 16384);
     uint32_t limit = 4 + (updates ? 93 + length + count * 84 : (93 + length) * count);
@@ -108,9 +130,9 @@ void run_appends(const char *dir, int rust, int updates, uint32_t length, uint32
         .size = length + 2, .created = INT64_C(1700000000000000000), .state = 1
     };
     int32_t (*full)(const void **, const record *, const vn2_string *, const vn2_slice *) =
-        rust ? rust_full : vn2_call_log_append__full;
+        mode == 2 ? reuse_full : mode == 1 ? rust_full : vn2_call_log_append__full;
     int32_t (*update)(const void **, const record *) =
-        rust ? rust_update : vn2_call_log_append__update;
+        mode == 2 ? reuse_update : mode == 1 ? rust_update : vn2_call_log_append__update;
 
     /* Invalid records must fail before using any part of the file. */
     record bad = job;
@@ -136,6 +158,8 @@ void run_appends(const char *dir, int rust, int updates, uint32_t length, uint32
     for (size_t i = 0; i < sizeof invalid / sizeof *invalid; i++)
         REQUIRE(full(&file, &job, &invalid[i], &body) == VN2_LOG_APPEND__FULL_INVALID);
 
+    REQUIRE(!scratch.len);
+    release_header(counted);
     if (updates)
         REQUIRE(vn2_call_log_append__full(&file, &job, &name, &body) == VN2_LOG_APPEND__FULL_WRITTEN);
     REQUIRE(!live);
@@ -157,6 +181,8 @@ void run_appends(const char *dir, int rust, int updates, uint32_t length, uint32
             REQUIRE(full(&file, &job, &name, &body) == VN2_LOG_APPEND__FULL_WRITTEN);
         }
     }
+    if (mode == 2)
+        release_header(counted);
     out[0] = now() - start;
     REQUIRE(!live);
     out[1] = calls;
@@ -170,6 +196,8 @@ void run_appends(const char *dir, int rust, int updates, uint32_t length, uint32
     out[9] = borrowed;
     REQUIRE(update(&file, &job) == VN2_LOG_APPEND__UPDATE_NO_SPACE);
     REQUIRE(full(&file, &job, &name, &body) == VN2_LOG_APPEND__FULL_NO_SPACE);
+    release_header(counted);
+    REQUIRE(!live);
     REQUIRE(vn2_call_log_writer__close(handle, 1) == VN2_LOG_WRITER__CLOSE_CLOSED);
     REQUIRE(queue_directory_close() == 0);
 }
