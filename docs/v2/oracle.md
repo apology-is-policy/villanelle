@@ -17177,6 +17177,26 @@ changes failed cases. The jobs test
 `a_burial_moves_the_slot_between_the_two_orders` also compiles
 the cases.
 
+### 16.439 Release with an immediate or delayed return, 18 December 2026
+
+A zero delay sends the job to its tube's ready queue. The port
+checks the urgent count before freeing the reservation. A positive
+delay needs a representable deadline and sends the job to the
+delayed queue. Refusal leaves the connection's heap, ring and
+lease intact. Success changes the priority, delay and release
+count. The caller can immediately claim the job again by ID.
+
+Run `vn2 test v2/tests/beanstalkd/held_release.rails`. The 88
+cases check urgent priorities on either side of 1,024, both
+limits of signed time, the last possible start for each delay
+and the nanosecond after it. Another owner cannot use a delay
+overflow to distinguish a held job. An explicit reclaim checks
+the remaining claim, new order and both deadline positions.
+The jobs test
+`a_release_checks_the_destination_and_time_before_removing_the_claim`
+compiles the cases. Twelve changes to the ledger and three to
+the scheduler failed cases.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

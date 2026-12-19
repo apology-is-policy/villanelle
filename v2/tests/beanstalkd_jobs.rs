@@ -509,3 +509,12 @@ fn an_owner_deletes_only_after_unlinking_the_held_slot() {
 fn a_burial_moves_the_slot_between_the_two_orders() {
     check_client("held_bury", include_str!("beanstalkd/held_bury.rails"), 75);
 }
+
+#[test]
+fn a_release_checks_the_destination_and_time_before_removing_the_claim() {
+    check_client(
+        "held_release",
+        include_str!("beanstalkd/held_release.rails"),
+        88,
+    );
+}

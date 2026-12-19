@@ -1,0 +1,145 @@
+import "held.rails" as sample
+import "held_delete.rails" as filled
+import "../../applications/beanstalkd/held.rails" as held
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/queues.rails" as queues
+import "../../applications/beanstalkd/store.rails" as store
+
+pub control return_job(priority: u32, delay: u32, now: i64, bad: u32)
+    ■ released {rank: i64, urgent: usize, order: [u64], first: u64}
+    ■ missing │ overflow │ inconsistent │ broken
+│ ids: [u64] := [1, 2]
+│ Δ filled.fill(ids): ready {~s, ~a, ~b, ~q} │ broken → ■ broken
+│ key := jobs.ticket {1, 0}
+│ ? bad = 1 → q.owner ← 333
+│ ? bad = 2 → a.urgent ← 1
+│ ? bad = 3 → a.urgent ← usize.max
+│ ~result: u32 := 0
+│ Δ held.release(~s, ~a, ~q, key, priority, delay, now)
+│ ├ released
+│ ├ missing      → result ← 1
+│ ├ overflow     → result ← 2
+│ └ inconsistent → result ← 3
+│ Δ jobs.read(s.directory, key): found {j} │ missing → ■ broken
+│ ? result ≠ 0 →
+│ ┆ ? len(a.ready) ≠ 0 ∨ len(a.delayed) ≠ 0 ∨ j.releases ≠ 0 → ■ broken
+│ ┆ ? j.priority ≠ 11 ∨ j.delay ≠ 0 ∨ q.due.next ≠ 2 → ■ broken
+│ ┆ q.owner ← 1400
+│ ┆ Δ sample.orders(s, q): seen {remaining, head, time} │ broken → ■ broken
+│ ┆ ? len(remaining) ≠ 2 ∨ remaining[0] ≠ 1 ∨ remaining[1] ≠ 2 → ■ broken
+│ ┆ ? head ≠ 2 ∨ time ≠ 1000000000 → ■ broken
+│ ┆ ? result = 1 → ■ missing
+│ ┆ ? result = 2 → ■ overflow
+│ ┆ ■ inconsistent
+│ Δ j.lease: free │ held → ■ broken
+│ ? j.releases ≠ 1 ∨ j.priority ≠ priority ∨ j.delay ≠ delay → ■ broken
+│ Δ store.unlinked(s, key.slot): clear │ inconsistent → ■ broken
+│ ~rank: i64 := 0
+│ ? delay = 0 →
+│ ┆ ? len(a.ready) ≠ 1 ∨ len(a.delayed) ≠ 0 → ■ broken
+│ ┆ Δ queues.position(a.ready, s.places, key): found {i} │ missing → ■ broken
+│ ┆ rank ← a.ready[i].rank
+│ ? delay ≠ 0 →
+│ ┆ ? len(a.ready) ≠ 0 ∨ len(a.delayed) ≠ 1 → ■ broken
+│ ┆ Δ queues.position(a.delayed, s.places, key): found {at} │ missing → ■ broken
+│ ┆ rank ← a.delayed[at].rank
+│ urgent := a.urgent
+│ Δ held.claim(~s, ~a, ~q, key, -2000000000)
+│ ├ reserved
+│ ├ missing      → ■ broken
+│ ├ overflow     → ■ broken
+│ ├ exhausted    → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ sample.orders(s, q): seen {out, first, until} │ broken → ■ broken
+│ ? until ≠ 0 ∨ q.due.next ≠ 3 → ■ broken
+│ ■ released {rank, urgent, out, first}
+╵
+
+//! run return_job(0, 0, -9223372036854775808, 0) => done released {0, 1, [2, 1], 1}
+//! run return_job(0, 0, 0, 0) => done released {0, 1, [2, 1], 1}
+//! run return_job(0, 0, 9223372036854775807, 0) => done released {0, 1, [2, 1], 1}
+//! run return_job(0, 1, -9223372036854775808, 0) => done released {-9223372035854775808, 0, [2, 1], 1}
+//! run return_job(0, 1, 0, 0) => done released {1000000000, 0, [2, 1], 1}
+//! run return_job(0, 1, 9223372035854775807, 0) => done released {9223372036854775807, 0, [2, 1], 1}
+//! run return_job(0, 1, 9223372036854775807, 0) => done overflow {}
+//! run return_job(0, 1, 9223372035854775808, 0) => done overflow {}
+//! run return_job(0, 7, -9223372036854775808, 0) => done released {-9223372029854775808, 0, [2, 1], 1}
+//! run return_job(0, 7, 0, 0) => done released {7000000000, 0, [2, 1], 1}
+//! run return_job(0, 7, 9223372029854775807, 0) => done released {9223372036854775807, 0, [2, 1], 1}
+//! run return_job(0, 7, 9223372036854775807, 0) => done overflow {}
+//! run return_job(0, 7, 9223372029854775808, 0) => done overflow {}
+//! run return_job(0, 4294967295, -9223372036854775808, 0) => done released {-4928404741854775808, 0, [2, 1], 1}
+//! run return_job(0, 4294967295, 0, 0) => done released {4294967295000000000, 0, [2, 1], 1}
+//! run return_job(0, 4294967295, 4928404741854775807, 0) => done released {9223372036854775807, 0, [2, 1], 1}
+//! run return_job(0, 4294967295, 9223372036854775807, 0) => done overflow {}
+//! run return_job(0, 4294967295, 4928404741854775808, 0) => done overflow {}
+//! run return_job(0, 0, 9223372036854775807, 2) => done inconsistent {}
+//! run return_job(0, 0, 9223372036854775807, 3) => done inconsistent {}
+//! run return_job(0, 1, 9223372036854775807, 1) => done missing {}
+//! run return_job(0, 0, 1, 1) => done missing {}
+//! run return_job(1023, 0, -9223372036854775808, 0) => done released {1023, 1, [2, 1], 1}
+//! run return_job(1023, 0, 0, 0) => done released {1023, 1, [2, 1], 1}
+//! run return_job(1023, 0, 9223372036854775807, 0) => done released {1023, 1, [2, 1], 1}
+//! run return_job(1023, 1, -9223372036854775808, 0) => done released {-9223372035854775808, 0, [2, 1], 1}
+//! run return_job(1023, 1, 0, 0) => done released {1000000000, 0, [2, 1], 1}
+//! run return_job(1023, 1, 9223372035854775807, 0) => done released {9223372036854775807, 0, [2, 1], 1}
+//! run return_job(1023, 1, 9223372036854775807, 0) => done overflow {}
+//! run return_job(1023, 1, 9223372035854775808, 0) => done overflow {}
+//! run return_job(1023, 7, -9223372036854775808, 0) => done released {-9223372029854775808, 0, [2, 1], 1}
+//! run return_job(1023, 7, 0, 0) => done released {7000000000, 0, [2, 1], 1}
+//! run return_job(1023, 7, 9223372029854775807, 0) => done released {9223372036854775807, 0, [2, 1], 1}
+//! run return_job(1023, 7, 9223372036854775807, 0) => done overflow {}
+//! run return_job(1023, 7, 9223372029854775808, 0) => done overflow {}
+//! run return_job(1023, 4294967295, -9223372036854775808, 0) => done released {-4928404741854775808, 0, [2, 1], 1}
+//! run return_job(1023, 4294967295, 0, 0) => done released {4294967295000000000, 0, [2, 1], 1}
+//! run return_job(1023, 4294967295, 4928404741854775807, 0) => done released {9223372036854775807, 0, [2, 1], 1}
+//! run return_job(1023, 4294967295, 9223372036854775807, 0) => done overflow {}
+//! run return_job(1023, 4294967295, 4928404741854775808, 0) => done overflow {}
+//! run return_job(1023, 0, 9223372036854775807, 2) => done inconsistent {}
+//! run return_job(1023, 0, 9223372036854775807, 3) => done inconsistent {}
+//! run return_job(1023, 1, 9223372036854775807, 1) => done missing {}
+//! run return_job(1023, 0, 1, 1) => done missing {}
+//! run return_job(1024, 0, -9223372036854775808, 0) => done released {1024, 0, [2, 1], 1}
+//! run return_job(1024, 0, 0, 0) => done released {1024, 0, [2, 1], 1}
+//! run return_job(1024, 0, 9223372036854775807, 0) => done released {1024, 0, [2, 1], 1}
+//! run return_job(1024, 1, -9223372036854775808, 0) => done released {-9223372035854775808, 0, [2, 1], 1}
+//! run return_job(1024, 1, 0, 0) => done released {1000000000, 0, [2, 1], 1}
+//! run return_job(1024, 1, 9223372035854775807, 0) => done released {9223372036854775807, 0, [2, 1], 1}
+//! run return_job(1024, 1, 9223372036854775807, 0) => done overflow {}
+//! run return_job(1024, 1, 9223372035854775808, 0) => done overflow {}
+//! run return_job(1024, 7, -9223372036854775808, 0) => done released {-9223372029854775808, 0, [2, 1], 1}
+//! run return_job(1024, 7, 0, 0) => done released {7000000000, 0, [2, 1], 1}
+//! run return_job(1024, 7, 9223372029854775807, 0) => done released {9223372036854775807, 0, [2, 1], 1}
+//! run return_job(1024, 7, 9223372036854775807, 0) => done overflow {}
+//! run return_job(1024, 7, 9223372029854775808, 0) => done overflow {}
+//! run return_job(1024, 4294967295, -9223372036854775808, 0) => done released {-4928404741854775808, 0, [2, 1], 1}
+//! run return_job(1024, 4294967295, 0, 0) => done released {4294967295000000000, 0, [2, 1], 1}
+//! run return_job(1024, 4294967295, 4928404741854775807, 0) => done released {9223372036854775807, 0, [2, 1], 1}
+//! run return_job(1024, 4294967295, 9223372036854775807, 0) => done overflow {}
+//! run return_job(1024, 4294967295, 4928404741854775808, 0) => done overflow {}
+//! run return_job(1024, 0, 9223372036854775807, 2) => done inconsistent {}
+//! run return_job(1024, 0, 9223372036854775807, 3) => done inconsistent {}
+//! run return_job(1024, 1, 9223372036854775807, 1) => done missing {}
+//! run return_job(1024, 0, 1, 1) => done missing {}
+//! run return_job(4294967295, 0, -9223372036854775808, 0) => done released {4294967295, 0, [2, 1], 1}
+//! run return_job(4294967295, 0, 0, 0) => done released {4294967295, 0, [2, 1], 1}
+//! run return_job(4294967295, 0, 9223372036854775807, 0) => done released {4294967295, 0, [2, 1], 1}
+//! run return_job(4294967295, 1, -9223372036854775808, 0) => done released {-9223372035854775808, 0, [2, 1], 1}
+//! run return_job(4294967295, 1, 0, 0) => done released {1000000000, 0, [2, 1], 1}
+//! run return_job(4294967295, 1, 9223372035854775807, 0) => done released {9223372036854775807, 0, [2, 1], 1}
+//! run return_job(4294967295, 1, 9223372036854775807, 0) => done overflow {}
+//! run return_job(4294967295, 1, 9223372035854775808, 0) => done overflow {}
+//! run return_job(4294967295, 7, -9223372036854775808, 0) => done released {-9223372029854775808, 0, [2, 1], 1}
+//! run return_job(4294967295, 7, 0, 0) => done released {7000000000, 0, [2, 1], 1}
+//! run return_job(4294967295, 7, 9223372029854775807, 0) => done released {9223372036854775807, 0, [2, 1], 1}
+//! run return_job(4294967295, 7, 9223372036854775807, 0) => done overflow {}
+//! run return_job(4294967295, 7, 9223372029854775808, 0) => done overflow {}
+//! run return_job(4294967295, 4294967295, -9223372036854775808, 0) => done released {-4928404741854775808, 0, [2, 1], 1}
+//! run return_job(4294967295, 4294967295, 0, 0) => done released {4294967295000000000, 0, [2, 1], 1}
+//! run return_job(4294967295, 4294967295, 4928404741854775807, 0) => done released {9223372036854775807, 0, [2, 1], 1}
+//! run return_job(4294967295, 4294967295, 9223372036854775807, 0) => done overflow {}
+//! run return_job(4294967295, 4294967295, 4928404741854775808, 0) => done overflow {}
+//! run return_job(4294967295, 0, 9223372036854775807, 2) => done inconsistent {}
+//! run return_job(4294967295, 0, 9223372036854775807, 3) => done inconsistent {}
+//! run return_job(4294967295, 1, 9223372036854775807, 1) => done missing {}
+//! run return_job(4294967295, 0, 1, 1) => done missing {}

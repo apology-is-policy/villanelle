@@ -2474,6 +2474,12 @@ Section 16.438 moves a job from one connection to one buried
 list. It checks the destination links that it uses. It does
 not traverse or attempt to repair a damaged ring.
 
+Section 16.439 checks release in memory. A single predicate now
+guards the urgent count for release, wake, a kick from burial
+and insertion into the ready queue. The original also attempts
+a log reservation for a positive delay. The port has yet to
+join those operations.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

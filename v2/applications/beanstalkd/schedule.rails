@@ -50,9 +50,17 @@ pub control poll_pause(t: &~tube, now: i64) ■ active │ waiting {until: i64} 
 │ ■ resumed
 ╵
 
+┄ Check the destination before removing a job from its old order.
+pub control can_ready(t: &tube)
+    ■ available ⇐ t.urgent ≤ len(t.ready) ∧ t.urgent < usize.max
+    ■ inconsistent
+│ ? t.urgent > len(t.ready) ∨ t.urgent = usize.max → ■ inconsistent
+│ ■ available
+╵
+
 control make_ready(t: &~tube, places: &~[usize], key: jobs.ticket, priority: u32)
     ■ ready │ inconsistent
-│ ? t.urgent > len(t.ready) ∨ t.urgent = usize.max → ■ inconsistent
+│ Δ can_ready(t): available │ inconsistent → ■ inconsistent
 │ Δ queues.enqueue(~t.ready, ~places, key, i64(priority))
 │ ├ queued
 │ ├ occupied     → ■ inconsistent
@@ -113,7 +121,7 @@ pub control promote(t: &~tube, places: &~[usize], d: &jobs.directory, now: i64)
 
 control wake(t: &~tube, places: &~[usize], key: jobs.ticket, priority: u32)
     ■ ready │ missing │ inconsistent
-│ ? t.urgent > len(t.ready) ∨ t.urgent = usize.max → ■ inconsistent
+│ Δ can_ready(t): available │ inconsistent → ■ inconsistent
 │ Δ queues.remove(~t.delayed, ~places, key): removed │ missing → ■ missing
 │ forward make_ready(~t, ~places, key, priority)
 ╵
@@ -198,7 +206,7 @@ pub control kick_buried(
 │ Δ j.lease: free │ held → ■ missing
 │ ? key.slot ≥ len(places) → ■ inconsistent
 │ ? places[key.slot] ≠ usize.max → ■ inconsistent
-│ ? t.urgent > len(t.ready) ∨ t.urgent = usize.max → ■ inconsistent
+│ Δ can_ready(t): available │ inconsistent → ■ inconsistent
 │ Δ buried.remove(~t.buried_jobs, ~links, d, key)
 │ ├ removed
 │ ├ missing      → ■ missing

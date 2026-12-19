@@ -191,3 +191,20 @@ pub control bury(
 │ ├ missing      → ■ inconsistent
 │ └ inconsistent → ■ inconsistent
 ╵
+
+pub control release(
+    s: &~store.pool, t: &~schedule.tube, q: &~ledger, key: jobs.ticket,
+    priority: u32, delay: u32, now: i64
+) ■ released │ missing │ overflow │ inconsistent
+│ Δ owned(s, t, q, key): held │ missing → ■ missing │ inconsistent → ■ inconsistent
+│ ? delay = 0 →
+│ ┆ Δ schedule.can_ready(t): available │ inconsistent → ■ inconsistent
+│ ? delay ≠ 0 →
+│ ┆ Δ schedule.deadline(now, delay): at │ overflow → ■ overflow
+│ Δ unlink(~s, ~q, key.slot): unlinked │ inconsistent → ■ inconsistent
+│ Δ schedule.release(~t, ~s.places, ~s.directory, key, q.owner, priority, delay, now)
+│ ├ released     → ■ released
+│ ├ missing      → ■ inconsistent
+│ ├ overflow     → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+╵
