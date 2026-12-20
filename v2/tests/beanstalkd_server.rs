@@ -5,8 +5,12 @@ mod activity;
 mod blocked;
 #[path = "../applications/beanstalkd/tests/draining.rs"]
 mod draining;
+#[path = "../applications/beanstalkd/tests/half_close.rs"]
+mod half_close;
 #[path = "../applications/beanstalkd/tests/observer.rs"]
 mod observer;
+#[path = "../applications/beanstalkd/tests/offer_order.rs"]
+mod offer_order;
 #[path = "../applications/beanstalkd/tests/process.rs"]
 mod process;
 #[path = "../applications/beanstalkd/tests/reservations.rs"]
@@ -93,6 +97,14 @@ fn exercise(exe: &Path) {
     blocked::exercise(blocked.address());
     blocked.signal("-TERM");
     blocked.expect(0, "", "stopped after 3 connections with 0 errors\n");
+    let mut half = Server::spawn(exe, &["-p0"]);
+    half_close::exercise(half.address());
+    half.signal("-TERM");
+    half.expect(0, "", "stopped after 8 connections with 0 errors\n");
+    let mut waiting = Server::spawn(exe, &["-p0"]);
+    offer_order::exercise(waiting.address());
+    waiting.signal("-TERM");
+    waiting.expect(0, "", "stopped after 4 connections with 0 errors\n");
     let mut slow = Server::spawn(exe, &["-p0", "-z", "8388608"]);
     slow::exercise(slow.address());
     slow.signal("-TERM");

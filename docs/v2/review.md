@@ -3057,6 +3057,13 @@ traces, command counts, remaining jobs and shutdown checks
 The host can return either alarm at a tie. Comparing live waiting
 clients with the original server is a separate step.
 
+The live comparisons left open in 16.491 and 16.536 now agree on
+the default tube (18 December, 16.546,
+`the_queue_process_checks_options_and_stops_with_an_unfinished_request`
+and `tests/upstream.sh` with each client). Several watched
+tubes, live log writes, startup replay and the rest of the
+upstream suite remain open.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

@@ -642,10 +642,15 @@ now replaces its first byte last, preserving the previous job at
 all 85 tested cuts (sections 16.397 to 16.409). This measures a
 process exit without cleanup. Power loss remains untested. Two workers now
 [reserve jobs by ID](../v2/applications/beanstalkd/README.md#reserving-by-id)
-during a pause and exchange ownership (16.480). The running
+during a pause and exchange ownership (16.480). Ordinary and
+timed reserves can now wait in a connection task. Two
+[loopback clients](../v2/applications/beanstalkd/README.md#delivery-inside-one-command)
+checked half closes and the assignment of eight jobs to two
+workers against both servers (16.544 to 16.546). The running
 server still needs replay at startup, log writes, several
-tubes, ordinary reservation waits and the full comparison. The original upstream version 5 test fails on the
-quoted tube name even against the pinned server (16.388).
+tubes and the full comparison. The original upstream version
+5 test fails on the quoted tube name even against the pinned
+server (16.388).
 
 The original was then read (commit `25085c5f`), and the author chose four
 things for the port, on the same day:

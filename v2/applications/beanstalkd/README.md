@@ -569,7 +569,8 @@ the original reason for stopping stands.
 
 Once a finite budget runs out, the service drops the accept
 from this wait. It continues to check the clock until the last
-worker finishes. Ordinary reservation waits are still open.
+worker finishes. A due job can reach a waiting worker even
+while the producer's reply is blocked.
 
 From `v2`, run `cargo test --test beanstalkd_socket the_service_collects`.
 The test listens on loopback. A producer and another client can
@@ -1588,9 +1589,11 @@ rustc --edition 2024 -D warnings "$a/tests/wake_order.rs" -o "$out/order"
 "$a/host/build.sh" vn2 "$out/queue"
 "$a/tests/upstream.sh" "$clone" "$out/queue"
 "$a/tests/upstream.sh" "$clone" "$out/queue" "$out/order"
+rustc --edition 2024 -D warnings "$a/tests/hangup.rs" -o "$out/half"
+"$a/tests/upstream.sh" "$clone" "$out/queue" "$out/half"
 ```
 
-The original produced these four pairs in order.
+Both implementations delivered these pairs in order.
 
 ```text
 Clients A and B received [1, 2].
@@ -1599,5 +1602,12 @@ Clients A and B received [6, 5].
 Clients A and B received [7, 8].
 ```
 
-The last comparison still fails at the port's first ordinary
-reservation. See oracle 16.536.
+The second client closes the sending half during an ordinary
+or timed wait, with zero, one or forty commands behind it. Each
+case gets `TIMED_OUT` before the queued replies. With the sending
+half open the same input stays queued until the job arrives.
+A full disconnect returns that job to the ready queue.
+
+Both clients run as part of the server test. From `v2` run
+`cargo test --locked --test beanstalkd_server the_queue_process_checks`.
+See oracle 16.546 for the comparison with the old executable.

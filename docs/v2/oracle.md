@@ -19858,6 +19858,41 @@ queue without delivering it, arming the wrong timer in either
 mode, rejecting an exact wake and losing a worker's error at
 shutdown. Run `cargo test --locked --test beanstalkd_transport the_listener_offers_due_jobs` in `v2`.
 
+### 16.546 Both waiting clients on the wire, 18 December 2026
+
+Run the [delivery comparison](../../v2/applications/beanstalkd/README.md#delivery-inside-one-command).
+Before the wire handler, both clients failed against the port at
+`current-waiting: 0` with one worker expected. The same calls to
+`upstream.sh` now printed this result for each client.
+
+```text
+upstream 25085c5f090031fd7110613a77fd6f816681d801 (1 case)
+.
+
+PASS
+Villanelle V2 (1 case)
+.
+
+PASS
+```
+
+The two workers received [1, 2], [3, 4], [6, 5] and [7, 8].
+The first two pairs test a bounded kick from each source. The
+third tests a departing owner. The fourth tests priority when
+a pause ends. The other client checks six half closes, one
+delivery with commands queued behind it and the return of a
+held job when a waiting connection closes. Both trials wait
+for registration through a report before the next action.
+
+The server process test now runs the same two clients. In 13
+separate trials per client the port stopped with zero errors
+after eight and four connections respectively. Fourteen
+changes to the comparisons failed, including reversing each
+pair, changing a body byte and expecting the job to stay
+reserved after disconnect. The 34 selected upstream tests also
+printed 34 dots and `PASS` on each server. The two clients are
+separate from that count.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
