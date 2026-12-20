@@ -1621,3 +1621,22 @@ A full disconnect returns that job to the ready queue.
 Both clients run as part of the server test. From `v2` run
 `cargo test --locked --test beanstalkd_server the_queue_process_checks`.
 See oracle 16.546 for the comparison with the old executable.
+
+## Which names survive
+
+From the repository root, with the original executable in
+`original`, its clone in `clone` and a temporary build directory
+in `out`, run
+
+```sh
+a=v2/applications/beanstalkd
+rustc --edition 2024 -D warnings "$a/tests/tube_lifetime.rs" -o "$out/lifetime"
+"$out/lifetime" "$original"
+"$a/host/build.sh" vn2 "$out/queue"
+"$a/tests/upstream.sh" "$clone" "$out/queue" "$out/lifetime"
+```
+
+The original leaves the server list in the order
+`default A D B C`. The remaining client still watches
+`default A B C D`. The port closes at `use alpha`
+(oracle 16.549).

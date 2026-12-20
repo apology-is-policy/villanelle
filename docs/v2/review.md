@@ -3077,6 +3077,12 @@ Of the 63 `cttest_` definitions in the pinned `testserv.c`,
 44 are in the comparison. Eight named-tube cases, two Unix
 socket cases and nine log cases are outside it.
 
+On 18 December `tests/tube_lifetime.rs` fixes the lifetime
+and listing order expected by the pinned server (16.549).
+The single-tube port fails this comparison at `use alpha`.
+Keep the failure until the two lists and the job references
+are live on the wire.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

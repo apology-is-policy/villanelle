@@ -1,0 +1,127 @@
+//! Observe tube references and the two independent listing orders over TCP.
+mod log_server;
+mod observer;
+
+use observer::{Peer, field, value};
+use std::net::SocketAddr;
+use std::{env, fs, path::Path};
+
+fn list(p: &mut Peer, watched: bool, names: &str) {
+    let cmd = if watched {
+        "list-tubes-watched"
+    } else {
+        "list-tubes"
+    };
+    let mut expected = String::from("---\n");
+    for name in names.split_whitespace() {
+        expected.push_str(&format!("- {name}\n"));
+    }
+    assert_eq!(
+        p.document(format!("{cmd}\r\n").as_bytes()),
+        expected,
+        "{cmd}"
+    );
+}
+
+fn counts(p: &mut Peer, name: &str, users: u64, watches: u64) -> String {
+    let report = p.document(format!("stats-tube {name}\r\n").as_bytes());
+    assert_eq!(value(&report, "name"), format!("\"{name}\""));
+    field(&report, "current-using", users);
+    field(&report, "current-watching", watches);
+    report
+}
+
+fn observe(addr: SocketAddr) {
+    assert!(addr.ip().is_loopback());
+    let mut p = Peer::new(addr);
+    let mut x = Peer::new(addr);
+    list(&mut p, false, "default");
+    x.exchange(b"ignore default\r\n", "NOT_IGNORED");
+    for _ in 0..2 {
+        x.exchange(b"use alpha\r\n", "USING alpha");
+        counts(&mut p, "alpha", 1, 0);
+    }
+    x.exchange(b"watch beta\r\n", "WATCHING 2");
+    x.exchange(b"watch gamma\r\n", "WATCHING 3");
+    x.exchange(b"watch delta\r\n", "WATCHING 4");
+    x.exchange(b"watch delta\r\n", "WATCHING 4");
+    counts(&mut p, "delta", 0, 1);
+    list(&mut p, false, "default alpha beta gamma delta");
+    list(&mut x, true, "default beta gamma delta");
+    x.exchange(b"ignore beta\r\n", "WATCHING 3");
+    list(&mut p, false, "default alpha delta gamma");
+    list(&mut x, true, "default delta gamma");
+
+    // Create zeta before dropping alpha. The new name fills the gap.
+    x.exchange(b"use zeta\r\n", "USING zeta");
+    list(&mut p, false, "default zeta delta gamma");
+    p.exchange(b"stats-tube alpha\r\n", "NOT_FOUND");
+    p.exchange(b"pause-tube gamma 600\r\n", "PAUSED");
+    x.exchange(b"ignore gamma\r\n", "WATCHING 2");
+    p.exchange(b"stats-tube gamma\r\n", "NOT_FOUND");
+    x.exchange(b"ignore default\r\n", "WATCHING 1");
+    x.exchange(b"ignore delta\r\n", "NOT_IGNORED");
+    x.exchange(b"use default\r\n", "USING default");
+    list(&mut p, false, "default delta");
+    list(&mut x, true, "delta");
+    x.exchange(b"watch default\r\n", "WATCHING 2");
+    x.exchange(b"ignore delta\r\n", "WATCHING 1");
+    list(&mut p, false, "default");
+
+    // A job keeps a tube alive without a user or watcher.
+    x.exchange(b"use kept\r\n", "USING kept");
+    x.exchange(b"put 1 300 120 1\r\nx\r\n", "INSERTED 1");
+    x.exchange(b"use default\r\n", "USING default");
+    field(&counts(&mut p, "kept", 0, 0), "current-jobs-delayed", 1);
+    p.exchange(b"kick-job 1\r\n", "KICKED");
+    field(&counts(&mut p, "kept", 0, 0), "current-jobs-ready", 1);
+    x.exchange(b"reserve-job 1\r\n", "RESERVED 1 1");
+    assert_eq!(x.line(), "x");
+    field(&counts(&mut p, "kept", 0, 0), "current-jobs-reserved", 1);
+    p.exchange(b"delete 1\r\n", "NOT_FOUND");
+    x.exchange(b"bury 1 4\r\n", "BURIED");
+    field(&counts(&mut p, "kept", 0, 0), "current-jobs-buried", 1);
+    p.exchange(b"delete 1\r\n", "DELETED");
+    p.exchange(b"stats-tube kept\r\n", "NOT_FOUND");
+    list(&mut p, false, "default");
+
+    // Close removes watch zero repeatedly, then the tube used for puts.
+    x.exchange(b"use own\r\n", "USING own");
+    x.exchange(b"watch one\r\n", "WATCHING 2");
+    x.exchange(b"ignore default\r\n", "WATCHING 1");
+    x.exchange(b"watch two\r\n", "WATCHING 2");
+    x.exchange(b"watch three\r\n", "WATCHING 3");
+    for (i, name) in ["A", "B", "C", "D"].into_iter().enumerate() {
+        p.exchange(
+            format!("watch {name}\r\n").as_bytes(),
+            &format!("WATCHING {}", i + 2),
+        );
+    }
+    list(&mut p, false, "default own one two three A B C D");
+    list(&mut x, true, "one two three");
+    x.quit();
+    list(&mut p, false, "default A D B C");
+    list(&mut p, true, "default A B C D");
+    p.quit();
+    println!("The server lists default A D B C. The survivor watches default A B C D.");
+}
+
+fn main() {
+    let args: Vec<_> = env::args_os().collect();
+    assert_eq!(
+        args.len(),
+        2,
+        "usage: tube_lifetime SERVER_OR_LOOPBACK_ADDRESS"
+    );
+    if let Some(addr) = args[1].to_str().and_then(|v| v.parse().ok()) {
+        observe(addr);
+        return;
+    }
+    let dir = env::temp_dir().join(format!("vn2_tube_lifetime_{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    log_server::run(Path::new(&args[1]), &dir, |peer| {
+        log_server::expect(peer, b"list-tube-used\r\n", b"USING default\r\n");
+        observe(peer.peer_addr().unwrap());
+    });
+    fs::remove_dir_all(dir).unwrap();
+}

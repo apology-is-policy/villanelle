@@ -19953,6 +19953,40 @@ Twelve changes failed, including rejecting the exact limit,
 treating the maximum as unbounded and replying immediately
 instead of finishing the discard.
 
+### 16.549 When a tube disappears, 18 December 2026
+
+Use the [tube lifetime client](../../v2/applications/beanstalkd/README.md#which-names-survive).
+A repeated use or watch counts once. On a change of use the new
+tube is created before the old one loses its last user. The new
+last name can therefore take the old one's place. A pause alone
+does not keep a tube. A job keeps it through delay, promotion,
+reservation and burial, even with no users or watchers. Deleting
+the last job then drops the name.
+
+The two clients put these names in the global list.
+
+```text
+default own one two three A B C D
+```
+
+The departing client watches one, two and three. The original
+removes watch zero repeatedly, then drops its use of own
+(`conn.c`, `ms.c`). Watch zero becomes three when one leaves.
+On the server list, D fills one's place, C fills three's, B
+fills two's and A fills own's. In 13 runs the client printed
+
+```text
+The server lists default A D B C. The survivor watches default A B C D.
+```
+
+Seventeen changes failed, including making the two lists equal,
+incrementing the count on a duplicate, forgetting the held job
+and keeping an empty paused tube. With `tests/upstream.sh` the
+original printed `PASS`. The current port closes at `use alpha`.
+The client reported `reply line`, the server reported
+`stopped after 2 connections with 1 errors` and the runner
+reported `0 failures; 1 errors.`
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
