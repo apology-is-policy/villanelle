@@ -2650,6 +2650,11 @@ The evidence here uses a scripted host. Ordinary reserve,
 changes to the reservation and a comparison using two
 real workers remain open.
 
+Section 16.478 tests `touch`, `bury` and `release` in the
+exchange. The timer can interrupt a send. Commands that read
+queue heads or statistics still advance only the tube clock
+at their own sample.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

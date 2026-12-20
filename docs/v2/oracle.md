@@ -18026,6 +18026,29 @@ interpreters and four native configurations agreed. Eleven
 changes failed cases, including draining at time zero and
 ignoring the ID.
 
+### 16.478 Change the requesting peer's reservations, 18 December 2026
+
+[Three commands](../../v2/applications/beanstalkd/client.rails)
+apply the same ownership check. For `touch` and a delayed
+`release`, use the clock reading that established the claim
+was still valid. At that instant a `bury` can still succeed
+too. Once the deadline has passed, return the job to the
+ready queue before looking for the reservation.
+
+```sh
+cd v2
+cargo test --locked --test beanstalkd_transport the_client_reserves_a_job
+```
+
+[97 cases](../../v2/tests/beanstalkd/claims.rails)
+now include 52 for changes. They check a touch in the last
+nanosecond and at equality, expiry during a reply, immediate
+and delayed release, reclaims from burial and delay, requests
+without a claim, bad syntax and overflow. The interpreters
+and four native configurations agreed. Fourteen changes failed
+cases, including an old start time on touch, a priority and
+delay exchanged and a burial always applied to job one.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

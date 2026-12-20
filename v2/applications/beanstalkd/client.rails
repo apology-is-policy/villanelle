@@ -123,6 +123,20 @@ control claim(
 │ └ inconsistent              → ■ stop {finish.broken}
 ╵
 
+control alter(
+    common: &cell<session.queue>, book: &~held.ledger, id: u64,
+    op: ownership.change, used: usize
+)
+    ■ answer {message: output.pending, count: usize} │ stop {why: finish}
+│ Δ ownership.alter(common, ~book, id, op)
+│ ├ touched      → forward word(reply.status.touched, used)
+│ ├ buried       → forward word(reply.status.buried, used)
+│ ├ released     → forward word(reply.status.released, used)
+│ ├ missing      → forward word(reply.status.not_found, used)
+│ ├ overflow     → ■ stop {finish.broken}
+│ └ inconsistent → ■ stop {finish.broken}
+╵
+
 control first(common: &cell<session.queue>, from: clock.source, which: peek.source, used: usize)
     ■ answer {message: output.pending, count: usize} │ stop {why: finish}
     uses clock.read
@@ -281,9 +295,16 @@ async control step(
 │ │ ┆ ├ deleted      → forward word(reply.status.deleted, used)
 │ │ ┆ ├ missing      → forward word(reply.status.not_found, used)
 │ │ ┆ └ inconsistent → ■ stop {finish.broken}
-│ ├ release                   → ■ stop {finish.unsupported}
-│ ├ bury                      → ■ stop {finish.unsupported}
-│ ├ touch                     → ■ stop {finish.unsupported}
+│ ├ release {id, priority, delay, used} →
+│ │ ┆ Δ current(common, ~who.book, from): at {now} │ stop {why} → ■ stop {why}
+│ │ ┆ op := ownership.change.release {priority, delay, now}
+│ │ ┆ forward alter(common, ~who.book, id, op, used)
+│ ├ bury {id, priority, used} →
+│ │ ┆ Δ current(common, ~who.book, from): at │ stop {why} → ■ stop {why}
+│ │ ┆ forward alter(common, ~who.book, id, ownership.change.bury {priority}, used)
+│ ├ touch {id, used} →
+│ │ ┆ Δ current(common, ~who.book, from): at {now} │ stop {why} → ■ stop {why}
+│ │ ┆ forward alter(common, ~who.book, id, ownership.change.touch {now}, used)
 │ ├ kick {bound, used} →
 │ │ ┆ Δ advance(common, from): current │ stop {why} → ■ stop {why}
 │ │ ┆ Δ session.kick(common, bound)

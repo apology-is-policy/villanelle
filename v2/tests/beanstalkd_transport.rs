@@ -410,6 +410,6 @@ fn the_client_reserves_a_job_by_id_across_a_pause() {
     check_transport(
         "tests/beanstalkd/claims.rails",
         include_str!("beanstalkd/claims.rails"),
-        45,
+        97,
     );
 }

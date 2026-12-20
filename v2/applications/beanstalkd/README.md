@@ -4,8 +4,9 @@ The target is the job queue at upstream revision
 [`25085c5f`](https://github.com/beanstalkd/beanstalkd/tree/25085c5f).
 The in-memory job directory can serve several tubes. The loopback
 [server](#starting-the-server) currently uses one tube. It handles
-put, peeks, `reserve-job`, delete, both kicks, reports, listings, pauses,
-protocol errors and quit across several TCP connections. A recognized
+put, peeks, `reserve-job`, touch, bury, release, delete, both kicks,
+reports, listings, pauses, protocol errors and quit across several
+TCP connections. A recognized
 but unsupported request closes its connection. See the [upstream
 tests](#running-upstream-tests) run against both servers. Waiting
 workers and persistence remain ahead.
