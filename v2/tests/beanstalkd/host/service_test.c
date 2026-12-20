@@ -82,7 +82,7 @@ static void *drive(void *arg) {
     SEND(producer, "put 8 0 2 3\r\nx\x00\xff\r\nquit\r\n");
     REPLY(producer, "INSERTED 1\r\n");
     int other = connect_peer(peers->port);
-    SEND(other, "reserve\r\n");
+    SEND(other, "use other\r\n");
     REPLY(other, "");
     SEND(peers->first, "eek-ready\r\ndelete 1\r\nput 8 0 1 1\r\ny\r\nquit\r\n");
     REPLY(peers->first, "FOUND 1 3\r\nx\x00\xff\r\nDELETED\r\nINSERTED 2\r\n");

@@ -107,9 +107,10 @@ fn the_compiled_client_exchanges_binary_jobs_and_errors_with_a_real_peer() {
             "process",
             "drain",
             "alarm",
+            "hangup",
         ],
         Some("tests/beanstalkd/exchange.rails"),
-        "twenty-two socket exchanges\n",
+        "twenty-seven socket exchanges\n",
     );
 }
 
@@ -148,6 +149,7 @@ fn the_producer_can_finish_while_a_peer_is_idle_or_has_not_connected() {
             "process",
             "drain",
             "alarm",
+            "hangup",
         ],
         Some("tests/beanstalkd/peers.rails"),
         "three two-client exchanges over loopback\n",
@@ -189,6 +191,7 @@ fn the_listener_waits_for_a_real_deadline_and_leaves_a_peer_in_the_backlog() {
             "process",
             "drain",
             "alarm",
+            "hangup",
         ],
         Some("tests/beanstalkd/timed.rails"),
         "a timed poll, two withdrawals and three accepted peers\n",
@@ -200,7 +203,7 @@ fn the_service_collects_completed_clients_and_closes_all_peers_on_admission_fail
     fixture(
         "service",
         &[
-            "read", "write", "wait", "listener", "clock", "process", "drain", "alarm",
+            "read", "write", "wait", "listener", "clock", "process", "drain", "alarm", "hangup",
         ],
         Some("tests/beanstalkd/service.rails"),
         "five service runs, nine connections closed once\n",
@@ -269,6 +272,7 @@ fn the_queue_entry_restores_both_handlers_even_when_one_call_fails() {
             "alarm",
             "process",
             "drain",
+            "hangup",
         ],
         Some("applications/beanstalkd/server.rails"),
         "seven failed entries and a clean start and stop\n",
@@ -366,6 +370,7 @@ fn the_alarm_is_replaced_once_and_quiet_peers_have_no_timer() {
             "incoming",
             "process",
             "drain",
+            "hangup",
         ],
         Some("tests/beanstalkd/active_alarm.rails"),
         "two listener runs, six timers, two withdrawals, four expiries\n",

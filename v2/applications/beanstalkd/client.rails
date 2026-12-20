@@ -15,6 +15,8 @@ import "output.rails" as output
 import "peek.rails" as peek
 import "process.rails" as process
 import "reply.rails" as reply
+import "reserve_next.rails" as next
+import "wait.rails" as wait
 import "report.rails" as summary
 import "dispatch.rails" as dispatch
 import "wake.rails" as handoff
@@ -114,6 +116,22 @@ control current(
 │ ├ empty        → ■ at {now}
 │ ├ waiting      → ■ at {now}
 │ └ inconsistent → ■ stop {finish.broken}
+╵
+
+async control reserve(
+    who: &~peer, common: &cell<session.queue>, table: &cell<rows.table>, from: clock.source,
+    patience: wait.patience, used: usize
+)
+    ■ answer {message: output.pending, count: usize} │ stop {why: finish}
+    uses clock.read, clock.sleep, net.read
+│ Δ current(common, table, ~who.book, from): at {now} │ stop {why} → ■ stop {why}
+│ Δ await next.reserve(who.link, common, table, who.key, ~who.member, ~who.book, now, patience)
+│ ├ reserved {message, until} → ■ answer {message, used}
+│ ├ timed_out                 → forward word(reply.status.timed_out, used)
+│ ├ deadline_soon             → forward word(reply.status.deadline_soon, used)
+│ ├ failed                    → ■ stop {finish.failed}
+│ ├ cancelled                 → ■ stop {finish.cancelled}
+│ └ inconsistent              → ■ stop {finish.broken}
 ╵
 
 control claim(
@@ -331,8 +349,10 @@ async control step(
 │ │ ┆ Δ session.pause(common, now, delay)
 │ │ ┆ ├ paused   → forward word(reply.status.paused, used)
 │ │ ┆ └ overflow → ■ stop {finish.broken}
-│ ├ reserve                   → ■ stop {finish.unsupported}
-│ ├ reserve_with_timeout      → ■ stop {finish.unsupported}
+│ ├ reserve {used} →
+│ │ ┆ forward await reserve(~who, common, table, from, wait.patience.forever, used)
+│ ├ reserve_with_timeout {timeout, used} →
+│ │ ┆ forward await reserve(~who, common, table, from, wait.patience.seconds {timeout}, used)
 │ ├ reserve_job {id, used}    → forward claim(~who, common, table, from, id, used)
 │ ├ delete {id, used} →
 │ │ ┆ Δ ownership.delete(common, ~who.book, id)

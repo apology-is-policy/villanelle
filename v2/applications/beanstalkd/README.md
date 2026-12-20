@@ -4,12 +4,12 @@ The target is the job queue at upstream revision
 [`25085c5f`](https://github.com/beanstalkd/beanstalkd/tree/25085c5f).
 The in-memory job directory can serve several tubes. The loopback
 [server](#starting-the-server) currently uses one tube. It handles
-put, peeks, `reserve-job`, touch, bury, release, delete, both kicks,
-reports, listings, pauses, protocol errors and quit across several
-TCP connections. A recognized
+put, peeks, `reserve`, `reserve-with-timeout`, `reserve-job`, touch,
+bury, release, delete, both kicks, reports, listings, pauses,
+protocol errors and quit across several TCP connections. A recognized
 but unsupported request closes its connection. See the [upstream
-tests](#running-upstream-tests) run against both servers. Waiting
-workers and persistence remain ahead.
+tests](#running-upstream-tests) run against both servers. More tubes
+and persistence in the server remain ahead.
 
 ## Reading one request
 
@@ -380,9 +380,10 @@ next request. Other errors end the connection.
 
 The [exchange test](../../tests/beanstalkd/exchange.rails) runs a
 connection from the first read through close. It uses one private
-tube at time zero. It accepts put, the four peek commands,
-delete and quit, and sends error replies for malformed requests. Another valid command
-ends the test with `unsupported`. Run
+tube and either a fixed or a scripted clock. Try a put followed
+by `reserve-with-timeout 0` and delete, or send `reserve` with
+a put already buffered and close the sending half. A request to
+use another tube still ends the test with `unsupported`. Run
 `cargo test --test beanstalkd_transport pipelined_puts` from `v2`.
 
 ## Taking ownership of a socket
@@ -464,8 +465,9 @@ moves at most one due job for a supplied clock reading.
 supplies a job limit and a clock source. The client samples the
 clock and ticks the tube at a valid put header, again after
 additional reads for its body, at a request for a queue head,
-at either kick command, at any of the three reports and before setting
-a pause. A peek or deletion by ID needs no clock reading.
+at either kick command, at any of the three reports, on a reserve,
+touch, release or bury, and before setting a pause. A peek or
+deletion by ID needs no clock reading.
 On a recognized command it cannot handle, it returns
 `unsupported`. The caller closes the peer on every outcome.
 
@@ -1536,11 +1538,17 @@ offers `INSERTED 2` to the producer.
 
 ### Waiting for the next job
 
-The executable still supports explicit claims only.
-The tests below exercise ordinary reservations directly.
-With one waiting request the sender and the worker can
-take turns in either order. The worker keeps its receiver and recovers
-its ledger even if it has already been cancelled.
+Send `reserve\r\n` to wait for the next job in the default tube,
+or `reserve-with-timeout 3\r\n` to wait up to three seconds. A
+timeout of zero still gives a ready job a chance. A worker gets
+`RESERVED` with the job number and byte count followed by the body,
+`TIMED_OUT` if its wait expires, or `DEADLINE_SOON` if it needs
+to attend to an earlier claim. A client that closes only its
+sending half while waiting can still read `TIMED_OUT` and the
+replies to commands already sent.
+
+The two tasks can take turns in either order. The worker keeps
+its receiver until it recovers its ledger, even on cancellation.
 
 From `v2` run
 

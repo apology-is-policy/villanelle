@@ -3026,6 +3026,31 @@ active listener can offer work to waiting clients (oracle 16.543,
 The test places the workers in the line directly. The ordinary
 reserve commands still end the connection.
 
+The old `reserve` tests in exchange, peers and service used that
+command to stand for an unsupported request. That was a temporary
+limit of the server (16.543). Applying it now would skip the
+required wait and discard pipelined input. The first run with
+the new handler failed exactly one of 40 exchanges, one of 16
+pairs and one of 66 service scripts, calling `queue_hangup` twice
+and `queue_now` once where the scripts expected `queue_close`.
+On 18 December those scripts and the two host tests use
+`use other` for the same refusal and keep their original result
+checks. See 16.544 for the original command and its trailing put.
+
+The single-tube server handles ordinary and timed reserve on
+18 December (oracle 16.544, `pipelined_puts_and_peeks_send_every_byte_before_the_next_reply`
+and `the_compiled_client_exchanges_binary_jobs_and_errors_with_a_real_peer`).
+Single-client evidence includes the connection after a half
+close. The timing and order of replies to concurrent clients
+still need comparison.
+
+The initial link checks for that change missed the timed
+listener. It imports the service and now needs the hangup
+host as well. Closed 19 December 2026 by linking that source
+in `the_listener_waits_for_a_real_deadline_and_leaves_a_peer_in_the_backlog`
+(oracle 16.544). The earlier draft fails at link time with
+all three hangup operations unresolved.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

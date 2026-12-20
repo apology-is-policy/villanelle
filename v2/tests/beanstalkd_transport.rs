@@ -104,7 +104,7 @@ fn pipelined_puts_and_peeks_send_every_byte_before_the_next_reply() {
     check_transport(
         "tests/beanstalkd/exchange.rails",
         include_str!("beanstalkd/exchange.rails"),
-        40,
+        120,
     );
 }
 

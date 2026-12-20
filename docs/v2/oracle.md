@@ -19789,6 +19789,50 @@ a put on a broken line. The 1,369 earlier runs in 18 files agreed
 in both interpreters. These commands drive the line with two
 workers already waiting. Entry through the wire is still to come.
 
+### 16.544 Wait for a job over the wire, 18 December 2026
+
+Both forms of reserve now use the same waiting line as 16.532.
+The client reads the clock and advances its leases first. With
+no timeout it can still receive a warning for a job it already
+holds. A timeout of zero still tries the ready queue. The client
+retrieves its ledger before writing, closing or accepting another
+command. It consumes only the reserve line.
+
+The 40 scripts in `exchange.rails` grew to 120. The original
+`reserve` with a put behind it now waits for a half close,
+writes `TIMED_OUT`, accepts the put with its four binary bytes
+and closes after EOF. The other cases include deletion after a
+reply, release followed by a second reservation, a write lost
+after delivery, stop and fault paths in both waits, the largest
+timeout at time 7, and refusal when the sum overflows. Both
+interpreters and four native builds agreed. In 19 more files
+1,585 runs agreed in both interpreters.
+
+For the largest timeout compute the expected time with integers.
+The first draft of the scripts omitted the socket argument of
+16 hangup calls and rounded 2,147,483,647,000,000,007 down by
+seven in four more cases. A change that capped an unbounded
+wait at two seconds survived all 108 initial cases. Warnings at
+three, five and twelve seconds catch it. The 120 cases caught
+all 13 changes, including closing on the old unsupported path
+and returning a timeout for a warning.
+
+The socket pair test now checks 27 exchanges including five
+ordinary reservations. From `v2` run
+`cargo test --locked --test beanstalkd_socket the_compiled_client_exchanges`.
+The service and executable comparisons with waiting clients
+are separate steps.
+
+On 19 December the timed listener fixture exposed a missing
+link input. From `v2` run
+`cargo test --locked --test beanstalkd_socket the_listener_waits_for_a_real_deadline`.
+The previous step passed. With the new reserve path in the
+imported service the linker could not find
+`vn2_start_queue_hangup`, `vn2_complete_queue_hangup` and
+`vn2_withdraw_queue_hangup`. Adding `hangup.c` to this
+fixture too restored the timed poll, two withdrawals and
+three acceptances at both widths and both optimization levels.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

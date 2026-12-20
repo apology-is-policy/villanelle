@@ -84,7 +84,7 @@ int main(void) {
         "BAD_FORMAT\r\nINSERTED 1\r\n", QUIT, 1);
     RUN("put 1 2 3 1\r\naXYpeek-ready\r\n" QUIT_LINE, "EXPECTED_CRLF\r\nNOT_FOUND\r\n", QUIT, 0);
     RUN(PUT "put 3 4 5 2\r\nQ", "INSERTED 1\r\n", DISCONNECTED, 1);
-    RUN("reserve\r\n" PUT, "", UNSUPPORTED, 0);
+    RUN("use other\r\n" PUT, "", UNSUPPORTED, 0);
     RUN("", "", DISCONNECTED, 0);
     RUN("", "", CANCELLED, 0);
     RUN(PUT "delete 1\r\npeek 1\r\ndelete 1\r\n" QUIT_LINE,
@@ -110,6 +110,16 @@ int main(void) {
     RUN(PUT "peek-ready\r\n" QUIT_LINE, "INSERTED 1\r\nFOUND 1 2\r\nxy\r\n", QUIT, 1);
     RUN("put 3 86400 2 0\r\n\r\npeek-delayed\r\nkick-job 1\r\npeek-ready\r\n" QUIT_LINE,
         "INSERTED 1\r\nFOUND 1 0\r\n\r\nKICKED\r\nFOUND 1 0\r\n\r\n", QUIT, 1);
-    puts("twenty-two socket exchanges");
+    RUN("reserve\r\n" PUT, "TIMED_OUT\r\nINSERTED 1\r\n", DISCONNECTED, 1);
+    RUN(BINARY "reserve\r\ndelete 1\r\n" QUIT_LINE,
+        "INSERTED 1\r\nRESERVED 1 4\r\n\x00\xff\r\n\r\nDELETED\r\n", QUIT, 0);
+    RUN("reserve-with-timeout 0\r\n" PUT "reserve-with-timeout 0\r\n" QUIT_LINE,
+        "TIMED_OUT\r\nINSERTED 1\r\nRESERVED 1 2\r\nxy\r\n", QUIT, 1);
+    RUN(PUT "reserve\r\nreserve\r\n" QUIT_LINE,
+        "INSERTED 1\r\nRESERVED 1 2\r\nxy\r\nDEADLINE_SOON\r\n", QUIT, 1);
+    RUN(PUT "reserve\r\nrelease 1 2 0\r\nreserve-with-timeout 3\r\n" QUIT_LINE,
+        "INSERTED 1\r\nRESERVED 1 2\r\nxy\r\nRELEASED\r\nRESERVED 1 2\r\nxy\r\n",
+        QUIT, 1);
+    puts("twenty-seven socket exchanges");
     return 0;
 }
