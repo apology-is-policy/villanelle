@@ -1,0 +1,7 @@
+pub struct pair {id: u64, sender: promise<u64>}
+
+struct hidden {id: u64, sender: promise<u64>}
+
+pub variant choice: first │ other
+
+pub copy struct point {left: u64, right: u64}

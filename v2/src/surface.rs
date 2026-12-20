@@ -4493,9 +4493,21 @@ impl Parser {
                 let Tok::Name(first) = self.advance() else {
                     unreachable!();
                 };
-                // Struct unpacking `S {x̄} := e` ([E-Unpack]).
-                if self.peek() == &Tok::LeftBrace {
+                // A field assignment also starts with `a.S`. Only try a
+                // qualified unpacking when the binders follow ([U22]).
+                let qualified = self.peek() == &Tok::Dot
+                    && matches!(self.peek_next(), Tok::Name(_))
+                    && self
+                        .tokens
+                        .get(self.pos + 2)
+                        .is_some_and(|t| t.tok == Tok::LeftBrace);
+                if self.peek() == &Tok::LeftBrace || qualified {
                     let saved = self.pos;
+                    let struct_name = if self.eat(&Tok::Dot) {
+                        format!("{first}.{}", self.name("G8", "a struct name")?)
+                    } else {
+                        first.clone()
+                    };
                     self.advance();
                     let mut names = Vec::new();
                     let mut ok = true;
@@ -4515,7 +4527,7 @@ impl Parser {
                         let value = self.expr()?;
                         return Ok(SurfaceStmt::Unpack {
                             line,
-                            struct_name: first,
+                            struct_name,
                             names,
                             value,
                         });

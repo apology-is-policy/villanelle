@@ -19033,6 +19033,33 @@ full call with 64 clients waiting among 4,096, packed storage
 peaked at 50,784 bytes and direct at 340,576. The advantage
 reversed with all clients waiting.
 
+### 16.518 Take apart a public struct by its qualified name, 18 December 2026
+
+The author chose the form `row.pair {id, sender} := ▾p`
+([U22](surface.md)). The parser recognises the member as a
+struct name when followed by the braces of an unpacking.
+A field assignment still reads a place. Module resolution
+checks the kind and visibility, then binds the local names
+in field order. The core receives an ordinary [E-Unpack].
+
+```sh
+cd v2
+cargo test --locked --test modules
+vn2 test tests/modules/unpack.rails
+vn2 check tests/modules/unpack.rails
+```
+
+All four new tests in `modules.rs` failed with the earlier
+parser, which refused the opening brace at [G8]. The new
+parser passed all 22 module tests. Both interpreters agreed
+on the four runs in [the entry](../../v2/tests/modules/unpack.rails)
+and the kernel validated 43 certificates. The entry also
+checks a field assignment and a local struct of the same
+name. With the wrong field count, the program is refused
+by [C1]. Taking the same owner apart again gets stuck at
+[X2] and is refused by [O2]. Leaving the sender at scope
+exit gets stuck at [X5] and is refused by [O5].
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

@@ -738,7 +738,12 @@ their peak was 234,560 bytes against 152,832 with boxes. A reference
 saved by a queue must identify the job occupying a slot so that an
 old reference cannot reach a new occupant.
 
-**Four choices for the port, 18 December 2026.** The author chose
+**Unpacking a public struct, 18 December 2026.** The author chose
+to allow `row.pair {id, sender} := ▾p` when `pair` is a public struct
+in the file imported as `row`. Field order and the ownership rules
+are the same as for a local struct ([U22](v2/surface.md)).
+
+**Five choices for the port, 18 December 2026.** The author chose
 the following after the paired trials. Each measurement isolates
 a part of the server.
 

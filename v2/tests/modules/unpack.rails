@@ -1,0 +1,26 @@
+import "lib/letters.rails" as row
+
+┄ A different local struct of the same name must not win resolution.
+copy struct pair {n: u32}
+
+pub async control main(value: u64) ■ got {n: u64} │ broken
+│ Δ promise(): made {g: promise<u64>, ~f}
+│ p := row.pair {value, ▾g}
+│ row.pair {id, sender} := ▾p
+│ Δ give(▾sender, id): given │ gone → ■ broken
+│ Δ await take(~f): given {x} → ■ got {x} │ abandoned → ■ broken │ cancelled → ■ broken
+╵
+
+pub control fields(a: u64, b: u64) ■ seen {x: u64, y: u64, other: u32}
+│ ~p := row.point {0, b}
+│ p.left ← a
+│ row.point {first, second} := p
+│ local := pair {7}
+│ pair {third} := local
+│ ■ seen {first, second, third}
+╵
+
+//! run main(17) => done got {17}
+//! run main(0) => done got {0}
+//! run fields(6, 9) => done seen {6, 9, 7}
+//! run fields(0, 18446744073709551615) => done seen {0, 18446744073709551615, 7}

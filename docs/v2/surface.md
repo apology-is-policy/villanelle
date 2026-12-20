@@ -436,7 +436,7 @@ Stmt     ::= [~] name [: Type] := Arg                       bind
            | [~] name [: Type] := [name :] Δ Operand Arms   bind the value of a decision ([U26])
            | Place ← [name :] Δ Operand Arms                assign the value of a decision ([U26])
            | [~] name := capture [await | run] Call         capture a completed outcome
-           | name { name,* } := Expr                        take a struct apart
+           | [name .] name { name,* } := (Expr | ▾ Place)  take a struct apart
            | Place ← (Expr | ▾ Place)                       assign
            | ⊢ Formula                                      obligation
            | ? Expr → (Simple | {Stmt*})                    test
@@ -1072,7 +1072,8 @@ no `pub` of their own, and the host's declarations are written in source
 - **[U22] Qualified names and visibility.** A file names its own declarations
   by their names, and a declaration `m` of the file imported as `a` by `a.m`,
   which is an error unless `m` is declared `pub` there. The qualified forms
-  are a type `a.t`, a constructor `a.S {ē}`, `a.V.c {ē}` and `a.V.c`, a call
+  are a type `a.t`, a constructor `a.S {ē}`, `a.V.c {ē}` and `a.V.c`,
+  an unpacking `a.S {x̄} := e`, a call
   `a.f(ā)` in a decision, a capture, `forward`, a call statement and an
   expression (a function), `await a.f(ā)`, `run a.f(ā)`, `spawn a.f(ā) into x`
   and `tasks<a.f>`, a contract `■ a.o`, and an outcome group `…a.g` in a
@@ -1080,7 +1081,12 @@ no `pub` of their own, and the host's declarations are written in source
   kind than the form names. A boundary is never `pub`. A `pub` declaration of
   a file that another file imports names no declaration of its own file that
   is not `pub`: not in a parameter, a field or a result, nor in its contract.
-  The fields of a `pub` struct are visible wherever the struct is. A decision
+  The fields of a `pub` struct are visible wherever the struct is.
+  In `a.S {x̄} := e`, `S` must be a public struct of the file imported
+  as `a`. The names in the braces are local binders in field order.
+  After resolving `a.S`, the same unpacking and ownership rules apply
+  as for a local struct (core, [E-Unpack]). In particular, moving a
+  value with a promise field still consumes that value. A decision
   on `a.f(ā)` is a site named `f` ([U1]), as the call names the operation.
 - **[U23] The host's declarations.** `extern control` and `extern resource`
   declare what the host provides. Neither declaration takes `pub`. They belong to the program, not to the
@@ -1615,3 +1621,4 @@ and what asked for it:
 | 16 December 2026 | Section 4.3 says that `promise()` is decided, by `Δ` or by `■ Δ`, and that `capture promise()` and `forward promise()` are refused. | The test of the prelude (oracle, section 16.229) passes each entry on by `forward`, and for `promise` the reader refused it: the type of what is promised is written for a name of `made`, and neither form has one. The text gave `Δ promise()` and did not say what the two other forms are. The crate refuses them in the words of the core, "`promise` is not a control [C1]", and `v2/tests/promises_rails.rs` holds both refusals. Taking the type from the contract of the control that forwards would read `forward promise()`; that is a change of [U20] and the author's. |
 | 16 December 2026 | [U28] and the grammar have `await first`, and [U19] its core form; section 4.3 says that the spelling `~open(p)` and the names of the cell are the author's. | The core's `await first` (core, [E-First], [W18]) and the author's answers of 16 December 2026 (core, section 11). |
 | 16 December 2026 | [U28] says that a line that continues the arms of an operand begins with the `│` before its next arm, that `next` names a `cancelled` of its producer, that the last line may open a block, that the arguments are evaluated before any operand binds a name, that `first`, `next` and `cancelled` are no reserved words, and how the plain form writes the form; its example is drawn as the formatter writes it. The grammar has `next(x)`, and section 3 the layout of the form. | Rails for `await first` (oracle, section 16.234). The example drew a line that went on under the rail `│` of the arms, which [Y7] does not have (an arm goes on on the rail of the body), and began it with the arm, which the reader cannot tell from the end of the arm before it; [U28] said that an operand names every alternative but `cancelled`, where the core's [W18] lists the `cancelled` of a producer for `next`; and [G9] gave the form no spelling. |
+| 18 December 2026 | Qualified unpacking in section 4.2 and [U22] takes apart a public struct of an imported file. | The author chose to allow the same qualified name in construction and unpacking. The queue can transfer an owned sender together with its reservation ledger. |

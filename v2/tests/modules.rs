@@ -79,6 +79,7 @@ const RUNS: &[(&str, usize)] = &[
     ("app.rails", 14),
     ("builtin_names.rails", 4),
     ("field_named_as_parameter.rails", 1),
+    ("unpack.rails", 4),
 ];
 
 fn entries() -> Vec<String> {
@@ -780,4 +781,128 @@ fn read_from_send<'a>(
             .map(|(_, text)| text.clone())
             .ok_or_else(|| format!("no file `{path}`"))
     }
+}
+
+const UNPACK: &str = include_str!("modules/unpack.rails");
+const LETTERS: &str = include_str!("modules/lib/letters.rails");
+
+fn unpack_files(entry: &str) -> [(&'static str, String); 2] {
+    [
+        ("entry.rails", entry.to_string()),
+        ("lib/letters.rails", LETTERS.to_string()),
+    ]
+}
+
+#[test]
+fn qualified_unpacking_uses_the_imported_struct_u22() {
+    // The local pair takes one field, the imported pair takes two.
+    let loose = UNPACK
+        .replace("row.pair {id, sender}", "row . pair { id,sender }")
+        .replace(
+            "row.point {first, second}",
+            "row.\n│     point {first, second}",
+        );
+    let files = unpack_files(&loose);
+    let canonical = surface::format_with_files("entry.rails", &mut read_from_send(&files))
+        .expect("format supplied buffers");
+    assert_eq!(canonical, UNPACK);
+    let files = unpack_files(&canonical);
+    let second = surface::format_with_files("entry.rails", &mut read_from_send(&files)).unwrap();
+    assert_eq!(second, canonical);
+    let report =
+        script::check_surface_with_files("entry.rails", &canonical, &mut read_from_send(&files));
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    assert_eq!((report.runs, report.compared), (4, 4));
+    let elaborated =
+        surface::elaborate_with_files("entry.rails", &mut read_from_send(&files)).unwrap();
+    let program = elaborated.resolve().unwrap();
+    check::check(&program)
+        .unwrap_or_else(|e| panic!("{e}"))
+        .revalidate()
+        .unwrap();
+}
+
+#[test]
+fn qualified_unpacking_checks_visibility_kind_and_binders_u22() {
+    let pattern = "row.pair {id, sender}";
+    for (replacement, clause, detail) in [
+        ("row.hidden {id, sender}", "U22", "`hidden` is not `pub`"),
+        ("row.absent {id, sender}", "U22", "no declaration `absent`"),
+        (
+            "row.choice {id, sender}",
+            "U22",
+            "a variant, where a struct is expected",
+        ),
+        (
+            "row.pair {row, sender}",
+            "U21",
+            "`row` names an import and cannot name a value",
+        ),
+    ] {
+        let files = unpack_files(&UNPACK.replace(pattern, replacement));
+        let error = surface::elaborate_with_files("entry.rails", &mut read_from_send(&files))
+            .expect_err("invalid unpacking accepted");
+        assert_eq!(error.clause, clause, "{replacement}: {error}");
+        assert!(error.message.contains(detail), "{replacement}: {error}");
+    }
+}
+
+#[test]
+fn qualified_unpacking_checks_the_imported_field_count_u22() {
+    for (binders, count) in [("first", 1), ("first, second, extra", 3)] {
+        let entry = UNPACK.replace(
+            "row.point {first, second}",
+            &format!("row.point {{{binders}}}"),
+        );
+        let files = unpack_files(&entry);
+        let reason = surface::elaborate_with_files("entry.rails", &mut read_from_send(&files))
+            .map_err(|error| error.to_string())
+            .and_then(|module| module.resolve().map_err(|error| error.to_string()))
+            .expect_err("wrong number of binders accepted");
+        assert!(
+            reason.contains("[C1]") && reason.contains(&format!("has 2 fields, and {count} names")),
+            "{reason}"
+        );
+    }
+}
+
+#[test]
+fn qualified_unpacking_moves_the_whole_owner_u22() {
+    fn stuck_and_rejected(body: &str, state: &str, clause: &str, detail: &str) {
+        let entry = format!(
+            "import \"lib/letters.rails\" as row\n\n\
+            pub async control main() ■ done\n\
+            │ Δ promise(): made {{g: promise<u64>, f}}\n\
+            │ p := row.pair {{17, ▾g}}\n\
+            │ row.pair {{id, sender}} := ▾p\n\
+            {body}│ ■ done\n╵\n\n//! run main() => stuck {state}\n"
+        );
+        let files = unpack_files(&entry);
+        let report =
+            script::check_surface_with_files("entry.rails", &entry, &mut read_from_send(&files));
+        assert!(report.failures.is_empty(), "{:?}", report.failures);
+        assert_eq!(report.runs, 1);
+        assert_eq!(
+            report.stuck.iter().map(String::as_str).collect::<Vec<_>>(),
+            [state]
+        );
+        let elaborated =
+            surface::elaborate_with_files("entry.rails", &mut read_from_send(&files)).unwrap();
+        let program = elaborated.resolve().unwrap();
+        let error = check::check(&program).expect_err("broken ownership accepted");
+        assert_eq!(error.clause, clause, "{error}");
+        assert!(error.message.contains(detail), "{error}");
+    }
+    stuck_and_rejected(
+        "",
+        "X5 E-Scope",
+        "O5",
+        "`sender` holds an unconsumed obligation",
+    );
+    stuck_and_rejected(
+        "│ abandon(▾sender)\n│ row.pair {next_id, other} := ▾p\n│ abandon(▾other)\n",
+        "X2 E-Var",
+        "O2",
+        "`p` may not be available",
+    );
 }

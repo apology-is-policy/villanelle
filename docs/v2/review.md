@@ -2874,6 +2874,13 @@ unchanged senders, Rust direct took 30.8 and 29.2 µs for the
 moves against 41.0 and 40.8 µs for Villanelle packed. Retained
 capacity after a burst and the live worker path remain unmeasured.
 
+On 18 December 2026 the author allowed qualified unpacking
+of a public struct ([U22], section 16.518). The former [G8]
+refusal in section 16.507 was in the statement parser. The
+four `qualified_unpacking_` tests in `v2/tests/modules.rs`
+cover the imported struct, visibility, field count and movement
+of a promise. This requires no new core rule.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
