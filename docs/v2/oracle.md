@@ -18201,6 +18201,29 @@ the exchange. Passing zero as the elapsed time returned
 the job on disconnect and failed the timeout count (0 for 1).
 The restored test ran at both widths.
 
+### 16.485 The cost of leaving several waiting lists, 18 December 2026
+
+[Two runs](../../experiments/collections_review/watches/)
+checked 366 configurations each in V2 and Rust. Each
+4,096-command cycle ran without allocating. The full call
+includes building, inspecting and dropping the lists. Keeping
+positions on watches won 40 of 61 full workloads in each run,
+a table per tube won 16 and scanning won five.
+
+With 4,096 clients sharing one tube and watching one more
+among 512, the second run on deliveries across the tubes took
+85.0 µs per cycle with the position on the watch, 73.8 µs with
+a table per tube and 2,305.4 µs scanning. Peak storage was
+508,800, 17,101,248 and 311,744 bytes respectively. Delivering
+only on the shared tube changed these times to 61.2, 114.4
+and 70.2 µs. Rust took 49.6 µs on that first layout. The
+study gives the code inspection and the gaps for each layout.
+
+The comparison recomputed the medians from 10,248 timed
+rows per run. A separate check read all ten table rows back
+against the two summaries and caught a change from 2,305.4 to
+2,305.3. No socket or task scheduling is included.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

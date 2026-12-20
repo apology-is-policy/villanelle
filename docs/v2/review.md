@@ -2692,6 +2692,12 @@ Exactly 8,388,591 body bytes are still in the port when the
 timer wins. This measures a controlled stop. The amount
 buffered by an unmodified host in 16.483 is unknown.
 
+Section 16.485 compares three ways of withdrawing from
+several waiting lists. Positions on watches keep space
+proportional to membership. The author has the recommendation.
+These timings cover registration, delivery and withdrawal in
+the study. Registration of waiting tasks in the port is open.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
