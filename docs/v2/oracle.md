@@ -20210,6 +20210,23 @@ against 106,672 and 62,136. Neither probe counts scalar loads,
 stores or cache traffic. The instrumented builds provide counts
 only. Section 16.557 uses separate timing builds.
 
+### 16.560 Time and storage across the tube workloads, 18 December 2026
+
+Run `python3 -B churn_report.py` in
+[the study directory](../../experiments/collections_review/tube_names/records.md)
+to read the two tables of medians and the 159 allocation rows.
+All 40 medians quoted in the report were checked against the tables.
+The checks refused 18 changes to the rows and text.
+
+Parallel vectors took 0.9646 and 0.9697 times the combined record's
+command time across 53 equally weighted ratios (geometric means).
+With construction and cleanup the ratios were 0.9927 and 0.9933.
+Boxed states retained 279,231 requested bytes after 4,096 tubes
+fell to 64, against 858,815 for both inline layouts. At a steady
+64 tubes the boxes cost an additional 256 allocations in the mixed
+loop. The separate layout took 1.1188 and 1.1197 times Rust's
+command time. At 160 wide names the ratios reached 1.65 and 1.61.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

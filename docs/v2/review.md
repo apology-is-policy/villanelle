@@ -3148,6 +3148,12 @@ in Rust (oracle 16.559). The comparison counts agree on all the
 unindexed inputs. The measured difference does not isolate a cause
 of the timing difference.
 
+The [tube record measurements](../../experiments/collections_review/tube_names/records.md)
+cover both timing windows and memory after a burst (oracle 16.560).
+The parallel vectors still take about 12% longer than Rust for commands
+on geometric average. The next comparison is search within an index
+node at fixed split points. There is no server performance result here.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

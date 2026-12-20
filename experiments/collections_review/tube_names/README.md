@@ -104,3 +104,10 @@ Each sample times eight operations, multiplied for builds by the larger
 of one and `floor(512 / n)`. Input generation, process launch, printing
 and allocation probes run outside the timers. The underlying trial
 times and tool versions are written to the result directory.
+
+## Tube records
+
+The [follow-up study](records.md) keeps the lookup rule above and
+compares three ways to store a name and a tube's scheduling state.
+It includes replacements, index construction and the storage still
+held after most tubes disappear.
