@@ -1,0 +1,24 @@
+import "../../applications/beanstalkd/transport.rails" as transport
+
+pub async control observe(link: queue_connection) ■ closed {code: u8} │ failed
+    uses net.read
+│ n: u8 := Δ await queue_hangup(link)
+│ ├ closed    → 0
+│ ├ failed    → 1
+│ └ cancelled → 2
+│ Δ transport.close(▾link): closed │ failed → ■ failed
+│ ■ closed {n}
+╵
+
+//! run observe(queue_connection#1) with [queue_hangup -> closed; queue_close -> closed] => done closed {0} trace [queue_hangup(queue_connection#1) -> closed; queue_close(queue_connection#1) -> closed]
+//! run observe(queue_connection#1) with [queue_hangup -> closed; queue_close -> failed] => done failed {} trace [queue_hangup(queue_connection#1) -> closed; queue_close(queue_connection#1) -> failed]
+//! run observe(queue_connection#1) with [queue_hangup -> failed; queue_close -> closed] => done closed {1} trace [queue_hangup(queue_connection#1) -> failed; queue_close(queue_connection#1) -> closed]
+//! run observe(queue_connection#1) with [queue_hangup -> failed; queue_close -> failed] => done failed {} trace [queue_hangup(queue_connection#1) -> failed; queue_close(queue_connection#1) -> failed]
+//! run observe(queue_connection#1) with [queue_hangup -> cancelled; queue_close -> closed] => done closed {2} trace [queue_hangup(queue_connection#1) -> cancelled; queue_close(queue_connection#1) -> closed]
+//! run observe(queue_connection#1) with [queue_hangup -> cancelled; queue_close -> failed] => done failed {} trace [queue_hangup(queue_connection#1) -> cancelled; queue_close(queue_connection#1) -> failed]
+//! run observe(queue_connection#17) with [queue_hangup -> closed; queue_close -> closed] => done closed {0} trace [queue_hangup(queue_connection#17) -> closed; queue_close(queue_connection#17) -> closed]
+//! run observe(queue_connection#17) with [queue_hangup -> closed; queue_close -> failed] => done failed {} trace [queue_hangup(queue_connection#17) -> closed; queue_close(queue_connection#17) -> failed]
+//! run observe(queue_connection#17) with [queue_hangup -> failed; queue_close -> closed] => done closed {1} trace [queue_hangup(queue_connection#17) -> failed; queue_close(queue_connection#17) -> closed]
+//! run observe(queue_connection#17) with [queue_hangup -> failed; queue_close -> failed] => done failed {} trace [queue_hangup(queue_connection#17) -> failed; queue_close(queue_connection#17) -> failed]
+//! run observe(queue_connection#17) with [queue_hangup -> cancelled; queue_close -> closed] => done closed {2} trace [queue_hangup(queue_connection#17) -> cancelled; queue_close(queue_connection#17) -> closed]
+//! run observe(queue_connection#17) with [queue_hangup -> cancelled; queue_close -> failed] => done failed {} trace [queue_hangup(queue_connection#17) -> cancelled; queue_close(queue_connection#17) -> failed]

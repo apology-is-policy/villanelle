@@ -5,6 +5,10 @@ extern resource queue_connection on fault release
 extern async control queue_read(connection: &queue_connection, available: usize)
     ■ received {chunk: [u8]} │ disconnected │ failed │ cancelled
     uses net.read
+┄ Wait for the peer to finish sending, leaving later commands unread.
+extern async control queue_hangup(connection: &queue_connection)
+    ■ closed │ failed │ cancelled
+    uses net.read
 extern async control queue_write(
     connection: &queue_connection, header: &[u8], body: &[u8], trailer: &[u8]
 ) ■ wrote {count: usize} │ disconnected │ failed │ cancelled

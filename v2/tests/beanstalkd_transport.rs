@@ -413,3 +413,12 @@ fn the_client_reserves_a_job_by_id_across_a_pause() {
         119,
     );
 }
+
+#[test]
+fn a_hangup_closes_the_wait_without_consuming_the_connection() {
+    check_transport(
+        "tests/beanstalkd/hangup.rails",
+        include_str!("beanstalkd/hangup.rails"),
+        12,
+    );
+}

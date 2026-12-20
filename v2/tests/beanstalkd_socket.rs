@@ -333,3 +333,13 @@ fn the_log_catalog_rescans_the_locked_directory_and_discards_partial_reads() {
         "13 catalog reads, up to 68 segments, no stream left open\n",
     );
 }
+
+#[test]
+fn a_half_close_wakes_the_wait_and_leaves_every_input_byte() {
+    fixture(
+        "end_wait",
+        &["connection", "read", "write", "wait"],
+        Some("tests/beanstalkd/hangup.rails"),
+        "two half closes, retained input and one complete close\n",
+    );
+}

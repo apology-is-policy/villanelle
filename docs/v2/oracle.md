@@ -18394,6 +18394,39 @@ server and failed it on the port. The port closed the
 first waiting connection. Expected one waiter, observed
 `current-waiting: 0` and `0 failures; 1 errors.`
 
+### 16.492 Wait for the peer to finish sending, 18 December 2026
+
+[The hangup operation](../../v2/applications/beanstalkd/host/hangup.c)
+watches the read side of a borrowed connection. It takes
+no input. On Darwin it arms a read filter with a high
+water mark for notification, as in `darwin.c` at
+`25085c5f`. It checks for EOF on completion. The
+scheduler polls the filter's descriptor. Hosts with
+`POLLRDHUP` can poll the stream directly. Both paths
+recheck without blocking because an error in the
+scheduler can also select an operation.
+
+```sh
+cd v2
+cargo test --locked --test beanstalkd_transport a_hangup_closes_the_wait
+cargo test --locked --test beanstalkd_socket a_half_close_wakes_the_wait
+```
+
+[12 traces](../../v2/tests/beanstalkd/hangup.rails)
+agreed in both interpreters at both widths and four
+native configurations. Five changes failed cases.
+[Two local pairs](../../v2/tests/beanstalkd/host/end_wait_test.c)
+test empty and unread input. A ready withdrawal leaves
+the close visible to the next watch. A peer can still
+receive a reply. One more pair runs the compiled
+control. At both widths, at levels 0 and 2 and with
+address and undefined behaviour instrumentation on the
+C host, each run printed `two half closes, retained input and one complete close`.
+All 15 changes on Darwin failed checks. These included
+waking on one byte, leaking a descriptor on failed
+registration, ignoring cancellation and missing a
+retry after interruption.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

@@ -2735,6 +2735,12 @@ wait without consuming later commands or closing the
 reply side. Rerun the same client on both servers when
 ordinary reservations reach the wire.
 
+Section 16.492 covers the read filter on Darwin. A
+live watch costs an extra descriptor there. The branch
+using `POLLRDHUP` was not exercised locally. The
+fixture checks the host interface. The server still
+needs to choose among a reply, a timer and a half close.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
