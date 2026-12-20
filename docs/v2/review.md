@@ -2972,6 +2972,13 @@ through departure. See oracle 16.534 and
 The service owns the table across the worker pool. The command
 loop still refuses ordinary reservations.
 
+18 December 2026. A remaining wait after the last worker
+counts as one service issue, even on cancellation or admission
+failure. Oracle 16.535 and
+`the_service_counts_a_leftover_wait_alongside_worker_failures`
+exercise this with synthetic counters. The test does not show
+that a valid request can leak.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

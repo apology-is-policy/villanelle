@@ -485,3 +485,12 @@ fn the_peer_keeps_its_admission_ticket_until_the_socket_closes() {
         80,
     );
 }
+
+#[test]
+fn the_service_counts_a_leftover_wait_alongside_worker_failures() {
+    check_transport(
+        "tests/beanstalkd/wait_shutdown.rails",
+        include_str!("beanstalkd/wait_shutdown.rails"),
+        98,
+    );
+}

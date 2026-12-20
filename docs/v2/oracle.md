@@ -19506,6 +19506,34 @@ fixture takes its table back along with the admitted peer. The
 two-peer test uses one table. Ordinary reservation commands
 still need to use it.
 
+### 16.535 Report an unbalanced wait on service shutdown, 18 December 2026
+
+[A shutdown fixture](../../v2/tests/beanstalkd/wait_shutdown.rails)
+sets the service's waiting count before any socket arrives. No
+request owns these waits. It also runs with zero waiting. A
+nonzero count at table close adds one issue on any exit. It
+does not change the reason the service stopped or erase a
+worker failure. The service must not invent a departure to
+clear a count it cannot explain.
+
+```sh
+cd v2
+vn2 test tests/beanstalkd/wait_shutdown.rails
+cargo test --locked --test beanstalkd_transport the_service_counts_a_leftover
+```
+
+Seven initial states include a full waiting count and counts
+above the number of watchers. In the latter case the worker
+cannot leave without losing a watcher needed by a wait. With
+one such worker a clean socket close still leaves one client
+and two issues. With one watcher and one unmatched wait the
+worker can leave. A clean disconnect then reports one issue
+and a failed close reports two. The 98 scripts also check no
+admissions, a failed clock, refusal and cancellation of accept
+with and without an active worker, and three read outcomes.
+Both interpreters and four native builds agreed. Thirteen
+changes failed, including replacing earlier errors with one.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
