@@ -19893,6 +19893,34 @@ reserved after disconnect. The 34 selected upstream tests also
 printed 34 dots and `PASS` on each server. The two clients are
 separate from that count.
 
+### 16.547 Nine original tests for waiting workers, 18 December 2026
+
+Run the [upstream selection](../../v2/applications/beanstalkd/README.md#running-upstream-tests)
+from `v2`. Two runs gave the same output.
+
+```text
+upstream 25085c5f090031fd7110613a77fd6f816681d801 (43 cases)
+...........................................
+
+PASS
+Villanelle V2 (43 cases)
+...........................................
+
+PASS
+```
+
+The added cases are `peek_buried_kick`, `kickjob_buried`,
+`delete_reserved_by_other`, `pause`, `unpause_tube`,
+`reserve_ttr_deadline_soon`, `reserve_job_ttr_deadline_soon`,
+`close_releases_job` and `quit_releases_job`. Keep the original
+assertion that the one-second pause lasts at least a second.
+The explicit claim test also waits for a job taken from the
+delay heap to return to the ready queue after its lease.
+
+The executable from 16.536 printed `0 failures; 9 errors.`
+Each new test reported exit status 4. It closed the connection
+on an ordinary reserve. The other 34 cases still ran.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

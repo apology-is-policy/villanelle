@@ -3064,6 +3064,12 @@ and `tests/upstream.sh` with each client). Several watched
 tubes, live log writes, startup replay and the rest of the
 upstream suite remain open.
 
+On 18 December the selection in `tests/upstream.sh` now passes
+43 original bodies twice on each server (16.547). All nine
+new cases failed against the port from 16.536. The maximum
+size rejection, named tubes, Unix sockets and the log tests
+remain outside that count.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

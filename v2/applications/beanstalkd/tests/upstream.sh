@@ -54,7 +54,10 @@ else
         zero_delay release_bad_format omit_time_left statsjob_ck_format ttrlarge ttr_small \
         delayed_to_ready put_in_drain \
         touch_not_found release_not_found reserve_job_already_reserved \
-        reserve_job_ready reserve_job_delayed reserve_job_buried
+        reserve_job_ready reserve_job_delayed reserve_job_buried \
+        peek_buried_kick kickjob_buried delete_reserved_by_other \
+        pause unpause_tube reserve_ttr_deadline_soon reserve_job_ttr_deadline_soon \
+        close_releases_job quit_releases_job
 fi
 {
     echo '#include <stdint.h>'
