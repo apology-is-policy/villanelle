@@ -1,0 +1,9 @@
+┄ Measure the command loop between two host calls. The program
+┄ still builds the same table and checks every entry afterwards.
+extern control request_meter(phase: u8) ■ noted uses clock.read
+
+pub control mark(phase: u8, measure: bool) ■ marked uses clock.read
+│ ? measure →
+│ ┆ Δ request_meter(phase): noted
+│ ■ marked
+╵

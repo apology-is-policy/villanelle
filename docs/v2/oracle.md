@@ -18816,6 +18816,27 @@ examples. Replacing either the sender or the ledger in
 `post.parts` also failed examples. The earlier post, offer
 and worker fixtures still agree on 84, 78 and 118 cases.
 
+### 16.508 Reserve one request slot per connected client, 18 December 2026
+
+[Direct storage](../../experiments/collections_review/requests/direct.rails)
+puts the whole waiting entry in the client slot. Every slot
+has space for one, even for a client with no request. A swap
+and pop move the entry out. A push and swap restore the new
+entry to the original slot. Each step checks the owner and
+deadline. The final walk sends to every remaining receiver
+and checks every vacancy. The requested client IDs determine
+a rolling digest. The final sum covers every occupied slot.
+
+```sh
+vn2 test experiments/collections_review/requests/direct.rails
+```
+
+Both interpreters agreed on 123 runs. The checker validated
+8,230 certificates. Fourteen changes failed examples, including
+forgetting the swap back, exchanging the wrong client and
+advancing the digest twice. Two changes to the optional
+clock markers also failed examples.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

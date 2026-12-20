@@ -2829,6 +2829,10 @@ construction and the unpacking grammar takes a single
 name. For now the defining module exposes `post.parts`.
 No change to the surface is assumed.
 
+Section 16.508 places a full waiting entry in every
+occupied client slot. The request comparison still needs
+the alternatives and the timed runs.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
