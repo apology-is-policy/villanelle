@@ -18938,6 +18938,32 @@ the requested bytes during the operations. Sixteen changes
 failed examples, including selecting a different valid
 layout for each of the three.
 
+### 16.514 Check the native request examples in both intervals, 18 December 2026
+
+[The native comparison](../../experiments/collections_review/requests/check.py)
+uses all 72 distinct inputs from the three tables. Check that
+the examples coincide before reading the expected outcomes.
+Require the digest and remaining sum from every call, plus
+both totals over seven calls. For a refusal require the
+diagnostic as well as a nonzero exit.
+
+```sh
+cd experiments/collections_review/requests
+python3 -B test_check.py
+python3 -B check.py "$vn2"
+```
+
+All four builds (Villanelle and Rust, with and without
+allocation counting) matched 432 cases each. Each layout
+in each interval had 30 answers and 42 refusals. Both
+counted builds also passed the 18 allocation profiles and
+16 driver refusals. The Rust build used a 64-byte entry
+and an 88-byte channel. All three report tests passed.
+A change accepting a negative peak initially escaped the
+full-call check because it still required a positive peak.
+A separate case for the operations alone caught it. All
+fourteen changes then failed tests.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

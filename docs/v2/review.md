@@ -2853,6 +2853,11 @@ Section 16.513 distinguishes all three request tables in a
 64-bit native build by measuring allocations. No elapsed
 time comparison follows from this short trace.
 
+Section 16.514 checks the native request builds on the same
+inputs as the interpreters and checks the report reader.
+This includes the operations alone, where a zero increase
+in peak is possible.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
