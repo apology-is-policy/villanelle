@@ -772,13 +772,16 @@ job bodies. A job temporarily detached during a transfer would look
 like a reservation at that point.
 
 `client.join` consumes an accepted socket. On success it gives you
-a peer with one use and one watch. Hand the peer to `client.close`
-after ending any wait. On failed admission the socket has already
+a peer with one use, one watch and a ticket for its waiting seat.
+Pass the peer and the same waiting table to `client.close` after
+ending any wait. On failed admission the socket has already
 been closed or the close has failed. Do not retry the close.
 
-The service registers clients before starting their workers.
-If admission fails, it cancels and drains other workers.
-The accepted count includes the socket that could not join.
+The service creates the [shared table](wait_hall.rails) before
+the first worker and closes it after joining the last. If admission
+fails, it cancels and drains other workers. The accepted count
+includes the socket that could not join. A new connection can use
+a vacated seat. Its ticket carries a fresh owner number.
 
 After a tick, `session.tube_report` takes the same time and returns
 the name, job counts, users, watchers, waiting clients, pause count

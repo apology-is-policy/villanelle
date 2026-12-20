@@ -476,3 +476,12 @@ fn the_producer_can_post_before_or_after_the_worker_enters_the_line() {
         124,
     );
 }
+
+#[test]
+fn the_peer_keeps_its_admission_ticket_until_the_socket_closes() {
+    check_transport(
+        "tests/beanstalkd/client_seat.rails",
+        include_str!("beanstalkd/client_seat.rails"),
+        80,
+    );
+}

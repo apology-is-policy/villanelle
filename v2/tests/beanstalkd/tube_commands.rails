@@ -1,3 +1,4 @@
+import "one_client.rails" as solo
 import "../../applications/beanstalkd/client.rails" as client
 import "../../applications/beanstalkd/clock_wake.rails" as pulse
 import "../../applications/beanstalkd/clock.rails" as clock
@@ -14,8 +15,8 @@ pub async control serve(link: queue_connection, name: string, common: &cell<sess
     ■ closed {reason: u8} │ failed
     uses clock.read, clock.sleep, net.read, net.write, process.read
 │ ? len(name) > 0 → Δ rename(common, name): set
-│ Δ client.join(common, ▾link)
-│ ├ joined {~who}
+│ Δ solo.join(common, ▾link)
+│ ├ joined {~who, table}
 │ ├ full   → ■ failed
 │ └ failed → ■ failed
 │ Δ pulse.create(): made {signal}
@@ -29,7 +30,7 @@ pub async control serve(link: queue_connection, name: string, common: &cell<sess
 │ ├ invalid_count → 4
 │ ├ unsupported   → 5
 │ └ broken        → 6
-│ Δ client.close(common, ▾who): closed │ failed → ■ failed
+│ Δ solo.close(common, ▾table, ▾who): closed │ failed → ■ failed
 │ ■ closed {code}
 ╵
 

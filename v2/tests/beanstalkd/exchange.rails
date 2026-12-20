@@ -1,3 +1,4 @@
+import "one_client.rails" as solo
 import "../../applications/beanstalkd/client.rails" as client
 import "../../applications/beanstalkd/clock_wake.rails" as pulse
 import "../../applications/beanstalkd/clock.rails" as clock
@@ -29,8 +30,8 @@ async control exchange(link: queue_connection, from: clock.source)
     ■ closed {why: finish, jobs: usize} │ close_failed {why: finish, jobs: usize}
     uses clock.read, clock.sleep, net.read, net.write, process.read
 │ Δ session.create(): made {common}
-│ Δ client.join(common, ▾link)
-│ ├ joined {~who}
+│ Δ solo.join(common, ▾link)
+│ ├ joined {~who, table}
 │ ├ full   → ■ close_failed {finish.broken, 0}
 │ └ failed → ■ close_failed {finish.broken, 0}
 │ Δ pulse.create(): made {signal}
@@ -44,7 +45,7 @@ async control exchange(link: queue_connection, from: clock.source)
 │ ├ invalid_count → finish.invalid_count
 │ ├ unsupported   → finish.unsupported
 │ └ broken        → finish.broken
-│ Δ client.close(common, ▾who)
+│ Δ solo.close(common, ▾table, ▾who)
 │ ├ closed
 │ └ failed →
 │   ┆ after := contents(common)

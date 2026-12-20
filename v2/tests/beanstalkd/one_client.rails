@@ -1,0 +1,26 @@
+import "../../applications/beanstalkd/client.rails" as client
+import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/wait_hall.rails" as hall
+import "../../applications/beanstalkd/waiting_rows.rails" as rows
+
+┄ A fixture with just one client still owns the waiting table
+┄ from admission to shutdown, including when admission fails.
+pub control join(common: &cell<session.queue>, link: queue_connection)
+    ■ joined {who: client.peer, table: cell<rows.table>} │ full │ failed
+│ Δ hall.create(): made {table}
+│ r: Δ client.join(common, table, ▾link)
+│ ├ joined {who} → ■ joined {▾who, ▾table}
+│ ├ full
+│ └ failed
+│ Δ hall.close(common, ▾table): closed │ inconsistent → ■ failed
+╞═ r.full: ■ full
+│ ■ failed
+╵
+
+pub control close(common: &cell<session.queue>, table: cell<rows.table>, who: client.peer)
+    ■ closed │ failed
+│ r: Δ client.close(common, table, ▾who): closed │ failed
+│ Δ hall.close(common, ▾table): closed │ inconsistent → ■ failed
+╞═ r.closed: ■ closed
+│ ■ failed
+╵

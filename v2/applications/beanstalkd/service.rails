@@ -6,6 +6,8 @@ import "incoming.rails" as incoming
 import "next_tick.rails" as tick
 import "service_alarm.rails" as bell
 import "session.rails" as session
+import "wait_hall.rails" as hall
+import "waiting_rows.rails" as rows
 import "timer.rails" as timer
 import "transport.rails" as transport
 
@@ -31,13 +33,14 @@ pub copy variant budget: continuous │ connections {total: u64}
 pub copy variant stop: limit │ cancelled │ failed
 
 async control worker(
-    admitted: client.peer, common: &cell<session.queue>, limit: u32, signal: &cell<pulse.line>
+    admitted: client.peer, common: &cell<session.queue>, table: &cell<rows.table>, limit: u32,
+    signal: &cell<pulse.line>
 )
     ■ finished {issues: u64}
     uses clock.read, clock.sleep, net.read, net.write, process.read
 │ ~who := ▾admitted
 │ Δ await client.talk(~who, common, limit, clock.source.live, signal): stop {why}
-│ Δ client.close(common, ▾who): closed │ failed → ■ finished {1}
+│ Δ client.close(common, table, ▾who): closed │ failed → ■ finished {1}
 │ Δ why
 │ ├ quit          → ■ finished {0}
 │ ├ disconnected  → ■ finished {0}
@@ -68,6 +71,7 @@ pub async control serve(
 )
     ■ ended {why: stop, accepted: u64, errors: u64}
     uses clock.read, clock.sleep, net.accept, net.read, net.write, process.read
+│ Δ hall.create(): made {table}
 │ Δ pulse.create(): made {signal}
 │ ~active: tasks<worker> := tasks()
 │ ~n: u64 := 0
@@ -83,11 +87,11 @@ pub async control serve(
 │ ║ ┆ ├ failed    → □ failure
 │ ║ ┆ └ cancelled → □ stopped
 │ ║ ┆ n ← n +| 1
-│ ║ ┆ Δ client.join(common, ▾link)
+│ ║ ┆ Δ client.join(common, table, ▾link)
 │ ║ ┆ ├ joined {first}
 │ ║ ┆ ├ full   → □ failure
 │ ║ ┆ └ failed → □ failure
-│ ║ ┆ spawn worker(▾first, common, limit, signal) into active
+│ ║ ┆ spawn worker(▾first, common, table, limit, signal) into active
 │ ║ ┆ ↑ more
 │ ║ Δ bell.watch(common, signal): armed {target, ~wake} │ busy → □ failure
 │ ║ Δ mode(full, target)
@@ -120,11 +124,11 @@ pub async control serve(
 │ ║ ┆ Δ session.tick(common, now): idle → ↑ more │ waiting → ↑ more │ inconsistent → □ failure
 │ ╠═ plain.accepted ∨ timed.accepted
 │ ║ ┆ n ← n +| 1
-│ ║ ┆ Δ client.join(common, ▾peer)
+│ ║ ┆ Δ client.join(common, table, ▾peer)
 │ ║ ┆ ├ joined {next_peer}
 │ ║ ┆ ├ full   → □ failure
 │ ║ ┆ └ failed → □ failure
-│ ║ ┆ spawn worker(▾next_peer, common, limit, signal) into active
+│ ║ ┆ spawn worker(▾next_peer, common, table, limit, signal) into active
 │ ║ ↑ more
 │
 │ Δ pulse.disarm(signal): withdrawn │ unarmed
@@ -133,6 +137,7 @@ pub async control serve(
 │ ║ Δ await next active: finished {issues} │ empty → □
 │ ║ errors ← errors +| issues
 │ ║ ↑ drain
+│ Δ hall.close(common, ▾table): closed │ inconsistent → errors ← errors +| 1
 │ Δ pulse.close(▾signal): closed {remaining}
 │ ? remaining ≠ 0 → errors ← errors +| 1
 │

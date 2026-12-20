@@ -1,0 +1,151 @@
+import "../../applications/beanstalkd/client.rails" as client
+import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/wait_hall.rails" as hall
+import "../../applications/beanstalkd/wait_room.rails" as room
+import "../../applications/beanstalkd/waiting_rows.rails" as rows
+
+control seed(common: &cell<session.queue>, table: &cell<rows.table>, base: u64, mode: u8)
+    ■ set │ broken
+│ q: &~session.queue := ~open(common)
+│ q.issued ← base
+│ t: &~rows.table := ~open(table)
+│ ? mode = 1 → q.issued ← u64.max
+│ ? mode = 2 → t.seats.issued ← u64.max
+│ ? mode = 3 → Δ t.seats.lists.lines.pop(): item │ empty → ■ broken
+│ ? mode = 9 →
+│ ┆ Δ room.join(~t.seats, base): joined │ stale → ■ broken │ inconsistent → ■ broken
+│ ■ set
+╵
+
+control observe(
+    common: &cell<session.queue>, table: &cell<rows.table>, who: &~client.peer,
+    base: u64, mode: u8
+) ■ valid │ broken
+│ t: &~rows.table := ~open(table)
+│ q: &~session.queue := ~open(common)
+│ at: usize := ? mode = 9 → 1 │ 0
+│ ? who.key.client ≠ at ∨ who.key.owner ≠ base +% 1 ∨ who.book.owner ≠ who.key.owner → ■ broken
+│ Δ room.find(t.seats, who.key): active {position} │ missing → ■ broken
+│ ? position ≠ usize.max ∨ at ≥ len(t.seats.clients) → ■ broken
+│ ? q.people.current ≠ 1 ∨ q.tube.users ≠ 1 ∨ q.tube.watchers ≠ 1 → ■ broken
+│ ? mode = 4 → who.key.owner ← base
+│ ? mode = 5 → who.key.client ← 1
+│ ? mode = 6 → who.book.owner ← base
+│ ? mode = 7 → t.seats.clients[at].position ← 0
+│ ? mode = 8 → q.tube.users ← 0
+│ ? mode = 9 →
+│ ┆ Δ room.depart(~t.seats, room.ticket {0, base})
+│ ┆ ├ left
+│ ┆ ├ busy         → ■ broken
+│ ┆ ├ missing      → ■ broken
+│ ┆ └ inconsistent → ■ broken
+│ ■ valid
+╵
+
+control exchange(
+    link: queue_connection, common: &cell<session.queue>, table: &cell<rows.table>, base: u64,
+    mode: u8
+) ■ status {code: u8} │ broken
+│ Δ client.join(common, table, ▾link)
+│ ├ joined {~who}
+│ ├ full   → ■ status {2}
+│ └ failed → ■ status {3}
+│ op: Δ observe(common, table, ~who, base, mode): valid │ broken
+│ Δ client.close(common, table, ▾who): closed │ failed
+╞═ op.broken:    ■ broken
+╞═ close.closed: ■ status {0}
+│ ■ status {1}
+╵
+
+pub control trial(link: queue_connection, base: u64, mode: u8)
+    ■ result {code: u8, clean: bool, active: u32, total: u32, issued: u64} │ broken
+│ Δ session.create(): made {common}
+│ Δ hall.create(): made {table}
+│ r: Δ seed(common, table, base, mode): set │ broken
+│ op: Δ exchange(▾link, common, table, base, mode): status {code} │ broken
+│ clean: bool := Δ hall.close(common, ▾table): closed → true │ inconsistent → false
+╞═ r.broken ∨ op.broken: ■ broken
+│ q := contents(common)
+│ ■ result {code, clean, q.people.current, q.people.total, q.issued}
+╵
+
+//! run trial(queue_connection#27, 1, 0) with [queue_close -> closed] => done result {0, true, 0, 1, 2} trace [queue_close(queue_connection#27) -> closed]
+//! run trial(queue_connection#27, 1, 0) with [queue_close -> failed] => done result {1, true, 0, 1, 2} trace [queue_close(queue_connection#27) -> failed]
+//! run trial(queue_connection#27, 1, 1) with [queue_close -> closed] => done result {2, true, 0, 0, 18446744073709551615} trace [queue_close(queue_connection#27) -> closed]
+//! run trial(queue_connection#27, 1, 1) with [queue_close -> failed] => done result {3, true, 0, 0, 18446744073709551615} trace [queue_close(queue_connection#27) -> failed]
+//! run trial(queue_connection#27, 1, 2) with [queue_close -> closed] => done result {3, true, 0, 1, 2} trace [queue_close(queue_connection#27) -> closed]
+//! run trial(queue_connection#27, 1, 2) with [queue_close -> failed] => done result {3, true, 0, 1, 2} trace [queue_close(queue_connection#27) -> failed]
+//! run trial(queue_connection#27, 1, 3) with [queue_close -> closed] => done result {3, true, 0, 1, 2} trace [queue_close(queue_connection#27) -> closed]
+//! run trial(queue_connection#27, 1, 3) with [queue_close -> failed] => done result {3, true, 0, 1, 2} trace [queue_close(queue_connection#27) -> failed]
+//! run trial(queue_connection#27, 1, 4) with [queue_close -> closed] => done result {1, false, 1, 1, 2} trace [queue_close(queue_connection#27) -> closed]
+//! run trial(queue_connection#27, 1, 4) with [queue_close -> failed] => done result {1, false, 1, 1, 2} trace [queue_close(queue_connection#27) -> failed]
+//! run trial(queue_connection#27, 1, 5) with [queue_close -> closed] => done result {1, false, 1, 1, 2} trace [queue_close(queue_connection#27) -> closed]
+//! run trial(queue_connection#27, 1, 5) with [queue_close -> failed] => done result {1, false, 1, 1, 2} trace [queue_close(queue_connection#27) -> failed]
+//! run trial(queue_connection#27, 1, 6) with [queue_close -> closed] => done result {1, false, 1, 1, 2} trace [queue_close(queue_connection#27) -> closed]
+//! run trial(queue_connection#27, 1, 6) with [queue_close -> failed] => done result {1, false, 1, 1, 2} trace [queue_close(queue_connection#27) -> failed]
+//! run trial(queue_connection#27, 1, 7) with [queue_close -> closed] => done result {1, false, 1, 1, 2} trace [queue_close(queue_connection#27) -> closed]
+//! run trial(queue_connection#27, 1, 7) with [queue_close -> failed] => done result {1, false, 1, 1, 2} trace [queue_close(queue_connection#27) -> failed]
+//! run trial(queue_connection#27, 1, 8) with [queue_close -> closed] => done result {1, true, 1, 1, 2} trace [queue_close(queue_connection#27) -> closed]
+//! run trial(queue_connection#27, 1, 8) with [queue_close -> failed] => done result {1, true, 1, 1, 2} trace [queue_close(queue_connection#27) -> failed]
+//! run trial(queue_connection#27, 1, 9) with [queue_close -> closed] => done result {0, true, 0, 1, 2} trace [queue_close(queue_connection#27) -> closed]
+//! run trial(queue_connection#27, 1, 9) with [queue_close -> failed] => done result {1, true, 0, 1, 2} trace [queue_close(queue_connection#27) -> failed]
+//! run trial(queue_connection#27, 10, 0) with [queue_close -> closed] => done result {0, true, 0, 1, 11} trace [queue_close(queue_connection#27) -> closed]
+//! run trial(queue_connection#27, 10, 0) with [queue_close -> failed] => done result {1, true, 0, 1, 11} trace [queue_close(queue_connection#27) -> failed]
+//! run trial(queue_connection#27, 10, 1) with [queue_close -> closed] => done result {2, true, 0, 0, 18446744073709551615} trace [queue_close(queue_connection#27) -> closed]
+//! run trial(queue_connection#27, 10, 1) with [queue_close -> failed] => done result {3, true, 0, 0, 18446744073709551615} trace [queue_close(queue_connection#27) -> failed]
+//! run trial(queue_connection#27, 10, 2) with [queue_close -> closed] => done result {3, true, 0, 1, 11} trace [queue_close(queue_connection#27) -> closed]
+//! run trial(queue_connection#27, 10, 2) with [queue_close -> failed] => done result {3, true, 0, 1, 11} trace [queue_close(queue_connection#27) -> failed]
+//! run trial(queue_connection#27, 10, 3) with [queue_close -> closed] => done result {3, true, 0, 1, 11} trace [queue_close(queue_connection#27) -> closed]
+//! run trial(queue_connection#27, 10, 3) with [queue_close -> failed] => done result {3, true, 0, 1, 11} trace [queue_close(queue_connection#27) -> failed]
+//! run trial(queue_connection#27, 10, 4) with [queue_close -> closed] => done result {1, false, 1, 1, 11} trace [queue_close(queue_connection#27) -> closed]
+//! run trial(queue_connection#27, 10, 4) with [queue_close -> failed] => done result {1, false, 1, 1, 11} trace [queue_close(queue_connection#27) -> failed]
+//! run trial(queue_connection#27, 10, 5) with [queue_close -> closed] => done result {1, false, 1, 1, 11} trace [queue_close(queue_connection#27) -> closed]
+//! run trial(queue_connection#27, 10, 5) with [queue_close -> failed] => done result {1, false, 1, 1, 11} trace [queue_close(queue_connection#27) -> failed]
+//! run trial(queue_connection#27, 10, 6) with [queue_close -> closed] => done result {1, false, 1, 1, 11} trace [queue_close(queue_connection#27) -> closed]
+//! run trial(queue_connection#27, 10, 6) with [queue_close -> failed] => done result {1, false, 1, 1, 11} trace [queue_close(queue_connection#27) -> failed]
+//! run trial(queue_connection#27, 10, 7) with [queue_close -> closed] => done result {1, false, 1, 1, 11} trace [queue_close(queue_connection#27) -> closed]
+//! run trial(queue_connection#27, 10, 7) with [queue_close -> failed] => done result {1, false, 1, 1, 11} trace [queue_close(queue_connection#27) -> failed]
+//! run trial(queue_connection#27, 10, 8) with [queue_close -> closed] => done result {1, true, 1, 1, 11} trace [queue_close(queue_connection#27) -> closed]
+//! run trial(queue_connection#27, 10, 8) with [queue_close -> failed] => done result {1, true, 1, 1, 11} trace [queue_close(queue_connection#27) -> failed]
+//! run trial(queue_connection#27, 10, 9) with [queue_close -> closed] => done result {0, true, 0, 1, 11} trace [queue_close(queue_connection#27) -> closed]
+//! run trial(queue_connection#27, 10, 9) with [queue_close -> failed] => done result {1, true, 0, 1, 11} trace [queue_close(queue_connection#27) -> failed]
+//! run trial(queue_connection#27, 4294967296, 0) with [queue_close -> closed] => done result {0, true, 0, 1, 4294967297} trace [queue_close(queue_connection#27) -> closed]
+//! run trial(queue_connection#27, 4294967296, 0) with [queue_close -> failed] => done result {1, true, 0, 1, 4294967297} trace [queue_close(queue_connection#27) -> failed]
+//! run trial(queue_connection#27, 4294967296, 1) with [queue_close -> closed] => done result {2, true, 0, 0, 18446744073709551615} trace [queue_close(queue_connection#27) -> closed]
+//! run trial(queue_connection#27, 4294967296, 1) with [queue_close -> failed] => done result {3, true, 0, 0, 18446744073709551615} trace [queue_close(queue_connection#27) -> failed]
+//! run trial(queue_connection#27, 4294967296, 2) with [queue_close -> closed] => done result {3, true, 0, 1, 4294967297} trace [queue_close(queue_connection#27) -> closed]
+//! run trial(queue_connection#27, 4294967296, 2) with [queue_close -> failed] => done result {3, true, 0, 1, 4294967297} trace [queue_close(queue_connection#27) -> failed]
+//! run trial(queue_connection#27, 4294967296, 3) with [queue_close -> closed] => done result {3, true, 0, 1, 4294967297} trace [queue_close(queue_connection#27) -> closed]
+//! run trial(queue_connection#27, 4294967296, 3) with [queue_close -> failed] => done result {3, true, 0, 1, 4294967297} trace [queue_close(queue_connection#27) -> failed]
+//! run trial(queue_connection#27, 4294967296, 4) with [queue_close -> closed] => done result {1, false, 1, 1, 4294967297} trace [queue_close(queue_connection#27) -> closed]
+//! run trial(queue_connection#27, 4294967296, 4) with [queue_close -> failed] => done result {1, false, 1, 1, 4294967297} trace [queue_close(queue_connection#27) -> failed]
+//! run trial(queue_connection#27, 4294967296, 5) with [queue_close -> closed] => done result {1, false, 1, 1, 4294967297} trace [queue_close(queue_connection#27) -> closed]
+//! run trial(queue_connection#27, 4294967296, 5) with [queue_close -> failed] => done result {1, false, 1, 1, 4294967297} trace [queue_close(queue_connection#27) -> failed]
+//! run trial(queue_connection#27, 4294967296, 6) with [queue_close -> closed] => done result {1, false, 1, 1, 4294967297} trace [queue_close(queue_connection#27) -> closed]
+//! run trial(queue_connection#27, 4294967296, 6) with [queue_close -> failed] => done result {1, false, 1, 1, 4294967297} trace [queue_close(queue_connection#27) -> failed]
+//! run trial(queue_connection#27, 4294967296, 7) with [queue_close -> closed] => done result {1, false, 1, 1, 4294967297} trace [queue_close(queue_connection#27) -> closed]
+//! run trial(queue_connection#27, 4294967296, 7) with [queue_close -> failed] => done result {1, false, 1, 1, 4294967297} trace [queue_close(queue_connection#27) -> failed]
+//! run trial(queue_connection#27, 4294967296, 8) with [queue_close -> closed] => done result {1, true, 1, 1, 4294967297} trace [queue_close(queue_connection#27) -> closed]
+//! run trial(queue_connection#27, 4294967296, 8) with [queue_close -> failed] => done result {1, true, 1, 1, 4294967297} trace [queue_close(queue_connection#27) -> failed]
+//! run trial(queue_connection#27, 4294967296, 9) with [queue_close -> closed] => done result {0, true, 0, 1, 4294967297} trace [queue_close(queue_connection#27) -> closed]
+//! run trial(queue_connection#27, 4294967296, 9) with [queue_close -> failed] => done result {1, true, 0, 1, 4294967297} trace [queue_close(queue_connection#27) -> failed]
+//! run trial(queue_connection#27, 18446744073709551614, 0) with [queue_close -> closed] => done result {0, true, 0, 1, 18446744073709551615} trace [queue_close(queue_connection#27) -> closed]
+//! run trial(queue_connection#27, 18446744073709551614, 0) with [queue_close -> failed] => done result {1, true, 0, 1, 18446744073709551615} trace [queue_close(queue_connection#27) -> failed]
+//! run trial(queue_connection#27, 18446744073709551614, 1) with [queue_close -> closed] => done result {2, true, 0, 0, 18446744073709551615} trace [queue_close(queue_connection#27) -> closed]
+//! run trial(queue_connection#27, 18446744073709551614, 1) with [queue_close -> failed] => done result {3, true, 0, 0, 18446744073709551615} trace [queue_close(queue_connection#27) -> failed]
+//! run trial(queue_connection#27, 18446744073709551614, 2) with [queue_close -> closed] => done result {3, true, 0, 1, 18446744073709551615} trace [queue_close(queue_connection#27) -> closed]
+//! run trial(queue_connection#27, 18446744073709551614, 2) with [queue_close -> failed] => done result {3, true, 0, 1, 18446744073709551615} trace [queue_close(queue_connection#27) -> failed]
+//! run trial(queue_connection#27, 18446744073709551614, 3) with [queue_close -> closed] => done result {3, true, 0, 1, 18446744073709551615} trace [queue_close(queue_connection#27) -> closed]
+//! run trial(queue_connection#27, 18446744073709551614, 3) with [queue_close -> failed] => done result {3, true, 0, 1, 18446744073709551615} trace [queue_close(queue_connection#27) -> failed]
+//! run trial(queue_connection#27, 18446744073709551614, 4) with [queue_close -> closed] => done result {1, false, 1, 1, 18446744073709551615} trace [queue_close(queue_connection#27) -> closed]
+//! run trial(queue_connection#27, 18446744073709551614, 4) with [queue_close -> failed] => done result {1, false, 1, 1, 18446744073709551615} trace [queue_close(queue_connection#27) -> failed]
+//! run trial(queue_connection#27, 18446744073709551614, 5) with [queue_close -> closed] => done result {1, false, 1, 1, 18446744073709551615} trace [queue_close(queue_connection#27) -> closed]
+//! run trial(queue_connection#27, 18446744073709551614, 5) with [queue_close -> failed] => done result {1, false, 1, 1, 18446744073709551615} trace [queue_close(queue_connection#27) -> failed]
+//! run trial(queue_connection#27, 18446744073709551614, 6) with [queue_close -> closed] => done result {1, false, 1, 1, 18446744073709551615} trace [queue_close(queue_connection#27) -> closed]
+//! run trial(queue_connection#27, 18446744073709551614, 6) with [queue_close -> failed] => done result {1, false, 1, 1, 18446744073709551615} trace [queue_close(queue_connection#27) -> failed]
+//! run trial(queue_connection#27, 18446744073709551614, 7) with [queue_close -> closed] => done result {1, false, 1, 1, 18446744073709551615} trace [queue_close(queue_connection#27) -> closed]
+//! run trial(queue_connection#27, 18446744073709551614, 7) with [queue_close -> failed] => done result {1, false, 1, 1, 18446744073709551615} trace [queue_close(queue_connection#27) -> failed]
+//! run trial(queue_connection#27, 18446744073709551614, 8) with [queue_close -> closed] => done result {1, true, 1, 1, 18446744073709551615} trace [queue_close(queue_connection#27) -> closed]
+//! run trial(queue_connection#27, 18446744073709551614, 8) with [queue_close -> failed] => done result {1, true, 1, 1, 18446744073709551615} trace [queue_close(queue_connection#27) -> failed]
+//! run trial(queue_connection#27, 18446744073709551614, 9) with [queue_close -> closed] => done result {0, true, 0, 1, 18446744073709551615} trace [queue_close(queue_connection#27) -> closed]
+//! run trial(queue_connection#27, 18446744073709551614, 9) with [queue_close -> failed] => done result {1, true, 0, 1, 18446744073709551615} trace [queue_close(queue_connection#27) -> failed]

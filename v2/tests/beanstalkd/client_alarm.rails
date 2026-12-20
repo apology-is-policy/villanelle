@@ -1,3 +1,4 @@
+import "one_client.rails" as solo
 import "../../applications/beanstalkd/client.rails" as client
 import "../../applications/beanstalkd/clock.rails" as clock
 import "../../applications/beanstalkd/clock_wake.rails" as pulse
@@ -55,21 +56,21 @@ pub async control probe(link: queue_connection, delay: u32, lost: bool)
     ■ closed {code: u8, wake: i64, current: i64} │ failed
     uses clock.read, clock.sleep, net.read, net.write, process.read
 │ Δ session.create(): made {common}
-│ Δ client.join(common, ▾link)
-│ ├ joined {~who}
+│ Δ solo.join(common, ▾link)
+│ ├ joined {~who, table}
 │ ├ full   → ■ failed
 │ └ failed → ■ failed
 │ Δ start(common, delay)
 │ ├ ready
-│ └ broken → Δ client.close(common, ▾who): closed → ■ failed │ failed → ■ failed
+│ └ broken → Δ solo.close(common, ▾table, ▾who): closed → ■ failed │ failed → ■ failed
 │ Δ pulse.create(): made {signal}
 │ Δ await talk(~who, common, signal, lost)
 │ ├ observed {code, wake, current}
 │ └ failed →
 │   ┆ Δ pulse.close(▾signal): closed
-│   ┆ Δ client.close(common, ▾who): closed → ■ failed │ failed → ■ failed
+│   ┆ Δ solo.close(common, ▾table, ▾who): closed → ■ failed │ failed → ■ failed
 │ Δ pulse.close(▾signal): closed {count}
-│ Δ client.close(common, ▾who): closed │ failed → ■ failed
+│ Δ solo.close(common, ▾table, ▾who): closed │ failed → ■ failed
 │ ? count ≠ 0 → ■ failed
 │ ■ closed {code, wake, current}
 ╵

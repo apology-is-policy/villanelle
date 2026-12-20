@@ -19473,6 +19473,39 @@ builds at 32 and 64 bits and levels 0 and 2. They caught 13
 changes including shifting either task's dispatch time by one
 nanosecond. The kernel validated 10,272 certificates.
 
+### 16.534 Give each accepted socket a waiting seat, 18 December 2026
+
+[The service](../../v2/applications/beanstalkd/service.rails)
+creates one table before accepting connections. It gives each
+worker the same cell. The peer holds a ticket for its seat and
+a ledger for the same owner. Both admission paths close a
+refused connection. Departure tries to release the seat and
+the reservations before closing the socket, even on an error.
+After the last join the service consumes the table.
+
+```sh
+cd v2
+vn2 test tests/beanstalkd/client_seat.rails
+cargo test --locked --test beanstalkd_transport the_peer_keeps_its_admission_ticket
+```
+
+[The peer fixture](../../v2/tests/beanstalkd/client_seat.rails)
+checks four starting owner numbers including one below the
+limit. It fills the counter, makes a ticket stale, removes the
+default line, changes each part of the ticket, changes the
+ledger owner, leaves the seat busy and breaks departure
+accounting. A previous client also forces a second seat. Each
+case checks both socket close outcomes, the remaining seats and
+connection counts. All 80 scripts agreed in both interpreters
+and four native builds. Eleven changes failed, including making
+every peer take the first seat and hiding an error at close.
+
+Across the thirteen earlier fixtures that use these paths, all
+661 scripts still agreed in both interpreters. A single-client
+fixture takes its table back along with the admitted peer. The
+two-peer test uses one table. Ordinary reservation commands
+still need to use it.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

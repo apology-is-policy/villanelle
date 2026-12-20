@@ -2966,6 +2966,12 @@ turns through the shared waiting table. The producer calls the
 put and assignment controls directly. There is still no command
 loop or TCP comparison in this test.
 
+18 December 2026. A socket now keeps its seat from admission
+through departure. See oracle 16.534 and
+`the_peer_keeps_its_admission_ticket_until_the_socket_closes`.
+The service owns the table across the worker pool. The command
+loop still refuses ordinary reservations.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

@@ -19,24 +19,33 @@ import "report.rails" as summary
 import "schedule.rails" as schedule
 import "session.rails" as session
 import "transport.rails" as transport
+import "wait_hall.rails" as hall
+import "waiting_rows.rails" as rows
+import "wait_room.rails" as room
 import "tube_stats.rails" as tubes
 
-pub struct peer {link: queue_connection, member: activity.roles, book: held.ledger}
+pub struct peer {
+    link: queue_connection, member: activity.roles,
+    key: room.ticket, book: held.ledger
+}
 
-pub control join(common: &cell<session.queue>, link: queue_connection)
+pub control join(common: &cell<session.queue>, table: &cell<rows.table>, link: queue_connection)
     ■ joined {who: peer} │ full │ failed
-│ Δ session.join(common)
-│ ├ joined {member, owner} →
-│ │ ┆ Δ held.create(owner): made {book}
-│ │ ┆ ■ joined {peer {▾link, member, book}}
-│ └ full
-│ Δ transport.close(▾link): closed → ■ full │ failed → ■ failed
+│ Δ hall.join(common, table)
+│ ├ joined {member, key} →
+│ │ ┆ Δ held.create(key.owner): made {book}
+│ │ ┆ ■ joined {peer {▾link, member, key, book}}
+│ ├ full → Δ transport.close(▾link): closed → ■ full │ failed → ■ failed
+│ └ inconsistent
+│ Δ transport.close(▾link): closed │ failed
+│ ■ failed
 ╵
 
-pub control close(common: &cell<session.queue>, who: peer) ■ closed │ failed
-│ peer {link, member, held_jobs} := ▾who
+pub control close(common: &cell<session.queue>, table: &cell<rows.table>, who: peer)
+    ■ closed │ failed
+│ peer {link, member, key, held_jobs} := ▾who
 │ ~book := held_jobs
-│ Δ ownership.depart(common, member, ~book)
+│ Δ hall.depart(common, table, member, key, ~book)
 │ ├ left → forward transport.close(▾link)
 │ └ inconsistent
 │ Δ transport.close(▾link): closed │ failed

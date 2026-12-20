@@ -1,3 +1,4 @@
+import "one_client.rails" as solo
 import "../../applications/beanstalkd/client.rails" as client
 import "../../applications/beanstalkd/clock_wake.rails" as pulse
 import "../../applications/beanstalkd/clock.rails" as clock
@@ -9,16 +10,16 @@ pub async control probe(link: queue_connection)
     ■ failed
     uses clock.read, clock.sleep, net.read, net.write, process.read
 │ Δ session.create(): made {common}
-│ Δ client.join(common, ▾link)
-│ ├ joined {~who}
+│ Δ solo.join(common, ▾link)
+│ ├ joined {~who, table}
 │ ├ full   → ■ failed
 │ └ failed → ■ failed
 │ Δ sample.add(common, ~who.book, 3)
 │ ├ ok
-│ └ broken → Δ client.close(common, ▾who): closed → ■ failed │ failed → ■ failed
+│ └ broken → Δ solo.close(common, ▾table, ▾who): closed → ■ failed │ failed → ■ failed
 │ Δ sample.add(common, ~who.book, 1)
 │ ├ ok
-│ └ broken → Δ client.close(common, ▾who): closed → ■ failed │ failed → ■ failed
+│ └ broken → Δ solo.close(common, ▾table, ▾who): closed → ■ failed │ failed → ■ failed
 │ Δ pulse.create(): made {signal}
 │ Δ await client.talk(~who, common, 4, clock.source.fixed {0}, signal): stop {result}
 │ Δ pulse.close(▾signal): closed
@@ -31,7 +32,7 @@ pub async control probe(link: queue_connection)
 │ ├ unsupported   → 5
 │ └ broken        → 6
 │ pending := len(who.book.due.items)
-│ Δ client.close(common, ▾who): closed │ failed → ■ failed
+│ Δ solo.close(common, ▾table, ▾who): closed │ failed → ■ failed
 │ q: &~session.queue := ~open(common)
 │ ? q.people.current ≠ 0 ∨ q.tube.users ≠ 0 ∨ q.tube.watchers ≠ 0 → ■ failed
 │ ■ closed {code, pending, len(q.tube.ready), q.pool.directory.timeouts}
