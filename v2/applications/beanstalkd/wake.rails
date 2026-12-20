@@ -1,5 +1,6 @@
 import "dispatch.rails" as dispatch
 import "session.rails" as session
+import "store.rails" as store
 import "waiting_rows.rails" as rows
 
 ┄ Give each change a chance to satisfy a wait before the next
@@ -16,4 +17,22 @@ pub control tick(common: &cell<session.queue>, table: &cell<rows.table>, now: i6
 │ ║ └ inconsistent    → ■ inconsistent
 │ ║ Δ dispatch.drain(~q, ~t, now): idle │ inconsistent → ■ inconsistent
 │ ║ ↑ more
+╵
+
+┄ A kick selects either the buried line or the delay heap once.
+┄ The first job may be in a worker's ledger before the second
+┄ job joins the ready heap.
+pub control kick(
+    common: &cell<session.queue>, table: &cell<rows.table>, bound: u32, now: i64
+) ■ kicked {count: u32} │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ t: &~rows.table := ~open(table)
+│ Δ store.begin_kicks(q.tube, bound): started {~plan}
+│ ↻ batch
+│ ║ Δ store.next_kick(~plan, ~q.pool, ~q.tube)
+│ ║ ├ kicked
+│ ║ ├ finished {n} → ■ kicked {n}
+│ ║ └ inconsistent → ■ inconsistent
+│ ║ Δ dispatch.drain(~q, ~t, now): idle │ inconsistent → ■ inconsistent
+│ ║ ↑ batch
 ╵

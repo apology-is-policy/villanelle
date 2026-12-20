@@ -2992,6 +2992,11 @@ promotion. See oracle 16.537 and
 `a_waiter_can_take_each_promoted_job_before_the_next_one_wakes`.
 The running service still uses the idle path.
 
+18 December 2026. A kick can now offer a job between moves
+from its selected queue. See oracle 16.538 and
+`a_kick_offers_each_job_without_switching_from_buried_to_delayed`.
+This path still needs connecting to the command loop.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

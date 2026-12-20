@@ -19601,6 +19601,37 @@ jobs remained and overlooking a pause ending ahead of a delay.
 The six earlier fixtures for these paths still agreed in both
 interpreters on 394 scripts.
 
+### 16.538 Offer work inside a kick, 18 December 2026
+
+[A kick with waiting workers](../../v2/applications/beanstalkd/wake.rails)
+selects one source for the whole command. A nonempty buried
+line takes precedence over delayed jobs. After every move to
+the ready heap, offer jobs to the workers before consulting
+the source again. Count the moves even if the jobs have
+already left that heap.
+
+```sh
+cd v2
+vn2 test tests/beanstalkd/wake_kick.rails
+cargo test --locked --test beanstalkd_jobs a_kick_offers_each_job
+```
+
+[The test](../../v2/tests/beanstalkd/wake_kick.rails)
+places two delayed jobs in deadline order opposite to priority.
+A second case buries them in reverse ID order. A third buries
+only job 2. In that case even the largest bound kicks one job,
+changes its kick count once and leaves job 1 delayed. The
+fixture also pauses the tube until one nanosecond after the
+kick. The first turn then goes to the higher priority job
+when both await delivery. Each worker checks the header and
+body against its ledger before deleting the job.
+
+All 120 scripts agreed in two interpreters and four native
+builds. Thirteen changes failed, including selecting the
+source on each iteration, waiting for the end of the command
+to dispatch, ignoring the bound and losing a failure in the
+queue or in delivery.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

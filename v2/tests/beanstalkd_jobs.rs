@@ -781,3 +781,8 @@ fn a_waiter_can_take_each_promoted_job_before_the_next_one_wakes() {
         123,
     );
 }
+
+#[test]
+fn a_kick_offers_each_job_without_switching_from_buried_to_delayed() {
+    check_client("wake_kick", include_str!("beanstalkd/wake_kick.rails"), 120);
+}

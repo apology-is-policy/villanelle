@@ -1,0 +1,204 @@
+import "wake_pair.rails" as sample
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/reserve.rails" as reserve
+import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/wake.rails" as wake
+import "../../applications/beanstalkd/wait_hall.rails" as hall
+import "../../applications/beanstalkd/waiting_rows.rails" as rows
+
+control bury(q: &~session.queue, id: u64, pri: u32) ■ saved │ broken
+│ Δ jobs.locate(q.pool.directory, id): found {key} │ missing → ■ broken
+│ Δ reserve.claim(~q.pool, ~q.tube, key, 7, 0)
+│ ├ reserved
+│ ├ missing      → ■ broken
+│ ├ overflow     → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ reserve.bury(~q.pool, ~q.tube, key, 7, pri)
+│ ├ buried       → ■ saved
+│ ├ missing      → ■ broken
+│ └ inconsistent → ■ broken
+╵
+
+control setup(common: &cell<session.queue>, mode: u8) ■ saved │ broken
+│ Δ sample.put(common, 9, 12, 1): stored │ broken → ■ broken
+│ Δ sample.put(common, 1, 24, 2): stored │ broken → ■ broken
+│ ? mode ≠ 1 ∧ mode ≠ 2 → ■ saved
+│ q: &~session.queue := ~open(common)
+│ Δ bury(~q, 2, 9): saved │ broken → ■ broken
+│ ? mode = 1 → Δ bury(~q, 1, 1): saved │ broken → ■ broken
+│ ■ saved
+╵
+
+control damage(common: &cell<session.queue>, mode: u8, restore: bool) ■ set
+│ q: &~session.queue := ~open(common)
+│ ? mode = 3 → q.tube.urgent ← ? restore → 0 │ usize.max
+│ ? mode = 4 → q.people.workers ← ? restore → 2 │ 1
+│ ■ set
+╵
+
+control inspect(common: &cell<session.queue>)
+    ■ read {buried: usize, kicks: [u32]} │ broken
+│ q: &~session.queue := ~open(common)
+│ Δ jobs.locate(q.pool.directory, 1): found {one} │ missing → ■ broken
+│ Δ jobs.locate(q.pool.directory, 2): found {two} │ missing → ■ broken
+│ Δ jobs.read(q.pool.directory, one): found {a} │ missing → ■ broken
+│ Δ jobs.read(q.pool.directory, two): found {b} │ missing → ■ broken
+│ ■ read {q.tube.buried_jobs.count, [a.kicks, b.kicks]}
+╵
+
+async control observe(
+    common: &cell<session.queue>, table: &cell<rows.table>, start: usize,
+    mode: u8, bound: u32, pause: u8
+)
+    ■ result {number: i64, buried: usize, kicks: [u32], state: [usize], ids: [u64], times: [i64]}
+    │ broken
+│ Δ setup(common, mode): saved │ broken → ■ broken
+│ ? pause ≠ 0 → Δ session.pause(common, 7, 0): paused │ overflow → ■ broken
+│ Δ sample.cursor(table, start): set │ broken → ■ broken
+│ Δ sample.join(common, table): waiting {a} │ broken → ■ broken
+│ Δ sample.join(common, table): waiting {b} │ broken → ■ broken
+│ Δ damage(common, mode, false): set
+│ number: i64 := Δ wake.kick(common, table, bound, 7)
+│ ├ kicked {n}   → i64(n)
+│ └ inconsistent → -1
+│ Δ damage(common, mode, true): set
+│ Δ inspect(common): read {buried, kicks} │ broken → ■ broken
+│ ? pause = 2 → Δ wake.tick(common, table, 8): idle │ waiting │ inconsistent → ■ broken
+│ Δ await sample.finish(common, table, a, b)
+│ ├ result {counts, ids, times} → ■ result {number, buried, kicks, counts, ids, times}
+│ └ broken                      → ■ broken
+╵
+
+pub async control trial(start: usize, mode: u8, bound: u32, pause: u8)
+    ■ result {number: i64, buried: usize, kicks: [u32], state: [usize], ids: [u64], times: [i64]}
+    │ broken
+│ Δ session.create(): made {common}
+│ Δ hall.create(): made {table}
+│ r: Δ await observe(common, table, start, mode, bound, pause)
+│ ├ result {number, buried, kicks, counts, ids, times}
+│ └ broken
+│ Δ hall.close(common, ▾table): closed │ inconsistent → ■ broken
+╞═ r.broken: ■ broken
+│ ■ result {number, buried, kicks, counts, ids, times}
+╵
+
+//! run trial(0, 0, 0, 0) => done result {0, 0, [0, 0], [2, 0, 2, 0], [0, 0], [0, 0]}
+//! run trial(0, 0, 0, 1) => done result {0, 0, [0, 0], [2, 0, 2, 0], [0, 0], [0, 0]}
+//! run trial(0, 0, 0, 2) => done result {0, 0, [0, 0], [2, 0, 2, 0], [0, 0], [0, 0]}
+//! run trial(0, 0, 1, 0) => done result {1, 0, [1, 0], [1, 0, 1, 1], [1, 0], [5000000007, 0]}
+//! run trial(0, 0, 1, 1) => done result {1, 0, [1, 0], [2, 1, 1, 0], [0, 0], [0, 0]}
+//! run trial(0, 0, 1, 2) => done result {1, 0, [1, 0], [1, 0, 1, 1], [1, 0], [5000000008, 0]}
+//! run trial(0, 0, 2, 0) => done result {2, 0, [1, 1], [0, 0, 0, 1], [1, 2], [5000000007, 5000000007]}
+//! run trial(0, 0, 2, 1) => done result {2, 0, [1, 1], [2, 2, 0, 0], [0, 0], [0, 0]}
+//! run trial(0, 0, 2, 2) => done result {2, 0, [1, 1], [0, 0, 0, 1], [2, 1], [5000000008, 5000000008]}
+//! run trial(0, 0, 4294967295, 0) => done result {2, 0, [1, 1], [0, 0, 0, 1], [1, 2], [5000000007, 5000000007]}
+//! run trial(0, 0, 4294967295, 1) => done result {2, 0, [1, 1], [2, 2, 0, 0], [0, 0], [0, 0]}
+//! run trial(0, 0, 4294967295, 2) => done result {2, 0, [1, 1], [0, 0, 0, 1], [2, 1], [5000000008, 5000000008]}
+//! run trial(0, 1, 0, 0) => done result {0, 2, [0, 0], [2, 0, 0, 0], [0, 0], [0, 0]}
+//! run trial(0, 1, 0, 1) => done result {0, 2, [0, 0], [2, 0, 0, 0], [0, 0], [0, 0]}
+//! run trial(0, 1, 0, 2) => done result {0, 2, [0, 0], [2, 0, 0, 0], [0, 0], [0, 0]}
+//! run trial(0, 1, 1, 0) => done result {1, 1, [0, 1], [1, 0, 0, 1], [2, 0], [5000000007, 0]}
+//! run trial(0, 1, 1, 1) => done result {1, 1, [0, 1], [2, 1, 0, 0], [0, 0], [0, 0]}
+//! run trial(0, 1, 1, 2) => done result {1, 1, [0, 1], [1, 0, 0, 1], [2, 0], [5000000008, 0]}
+//! run trial(0, 1, 2, 0) => done result {2, 0, [1, 1], [0, 0, 0, 1], [2, 1], [5000000007, 5000000007]}
+//! run trial(0, 1, 2, 1) => done result {2, 0, [1, 1], [2, 2, 0, 0], [0, 0], [0, 0]}
+//! run trial(0, 1, 2, 2) => done result {2, 0, [1, 1], [0, 0, 0, 1], [1, 2], [5000000008, 5000000008]}
+//! run trial(0, 1, 4294967295, 0) => done result {2, 0, [1, 1], [0, 0, 0, 1], [2, 1], [5000000007, 5000000007]}
+//! run trial(0, 1, 4294967295, 1) => done result {2, 0, [1, 1], [2, 2, 0, 0], [0, 0], [0, 0]}
+//! run trial(0, 1, 4294967295, 2) => done result {2, 0, [1, 1], [0, 0, 0, 1], [1, 2], [5000000008, 5000000008]}
+//! run trial(0, 2, 0, 0) => done result {0, 1, [0, 0], [2, 0, 1, 0], [0, 0], [0, 0]}
+//! run trial(0, 2, 0, 1) => done result {0, 1, [0, 0], [2, 0, 1, 0], [0, 0], [0, 0]}
+//! run trial(0, 2, 0, 2) => done result {0, 1, [0, 0], [2, 0, 1, 0], [0, 0], [0, 0]}
+//! run trial(0, 2, 1, 0) => done result {1, 0, [0, 1], [1, 0, 1, 1], [2, 0], [5000000007, 0]}
+//! run trial(0, 2, 1, 1) => done result {1, 0, [0, 1], [2, 1, 1, 0], [0, 0], [0, 0]}
+//! run trial(0, 2, 1, 2) => done result {1, 0, [0, 1], [1, 0, 1, 1], [2, 0], [5000000008, 0]}
+//! run trial(0, 2, 2, 0) => done result {1, 0, [0, 1], [1, 0, 1, 1], [2, 0], [5000000007, 0]}
+//! run trial(0, 2, 2, 1) => done result {1, 0, [0, 1], [2, 1, 1, 0], [0, 0], [0, 0]}
+//! run trial(0, 2, 2, 2) => done result {1, 0, [0, 1], [1, 0, 1, 1], [2, 0], [5000000008, 0]}
+//! run trial(0, 2, 4294967295, 0) => done result {1, 0, [0, 1], [1, 0, 1, 1], [2, 0], [5000000007, 0]}
+//! run trial(0, 2, 4294967295, 1) => done result {1, 0, [0, 1], [2, 1, 1, 0], [0, 0], [0, 0]}
+//! run trial(0, 2, 4294967295, 2) => done result {1, 0, [0, 1], [1, 0, 1, 1], [2, 0], [5000000008, 0]}
+//! run trial(0, 3, 0, 0) => done result {0, 0, [0, 0], [2, 0, 2, 0], [0, 0], [0, 0]}
+//! run trial(0, 3, 2, 0) => done result {-1, 0, [0, 0], [2, 0, 2, 0], [0, 0], [0, 0]}
+//! run trial(0, 4, 0, 0) => done result {0, 0, [0, 0], [2, 0, 2, 0], [0, 0], [0, 0]}
+//! run trial(0, 4, 2, 0) => done result {-1, 0, [1, 0], [2, 1, 1, 0], [0, 0], [0, 0]}
+//! run trial(1, 0, 0, 0) => done result {0, 0, [0, 0], [2, 0, 2, 1], [0, 0], [0, 0]}
+//! run trial(1, 0, 0, 1) => done result {0, 0, [0, 0], [2, 0, 2, 1], [0, 0], [0, 0]}
+//! run trial(1, 0, 0, 2) => done result {0, 0, [0, 0], [2, 0, 2, 1], [0, 0], [0, 0]}
+//! run trial(1, 0, 1, 0) => done result {1, 0, [1, 0], [1, 0, 1, 2], [0, 1], [0, 5000000007]}
+//! run trial(1, 0, 1, 1) => done result {1, 0, [1, 0], [2, 1, 1, 1], [0, 0], [0, 0]}
+//! run trial(1, 0, 1, 2) => done result {1, 0, [1, 0], [1, 0, 1, 2], [0, 1], [0, 5000000008]}
+//! run trial(1, 0, 2, 0) => done result {2, 0, [1, 1], [0, 0, 0, 1], [2, 1], [5000000007, 5000000007]}
+//! run trial(1, 0, 2, 1) => done result {2, 0, [1, 1], [2, 2, 0, 1], [0, 0], [0, 0]}
+//! run trial(1, 0, 2, 2) => done result {2, 0, [1, 1], [0, 0, 0, 1], [1, 2], [5000000008, 5000000008]}
+//! run trial(1, 0, 4294967295, 0) => done result {2, 0, [1, 1], [0, 0, 0, 1], [2, 1], [5000000007, 5000000007]}
+//! run trial(1, 0, 4294967295, 1) => done result {2, 0, [1, 1], [2, 2, 0, 1], [0, 0], [0, 0]}
+//! run trial(1, 0, 4294967295, 2) => done result {2, 0, [1, 1], [0, 0, 0, 1], [1, 2], [5000000008, 5000000008]}
+//! run trial(1, 1, 0, 0) => done result {0, 2, [0, 0], [2, 0, 0, 1], [0, 0], [0, 0]}
+//! run trial(1, 1, 0, 1) => done result {0, 2, [0, 0], [2, 0, 0, 1], [0, 0], [0, 0]}
+//! run trial(1, 1, 0, 2) => done result {0, 2, [0, 0], [2, 0, 0, 1], [0, 0], [0, 0]}
+//! run trial(1, 1, 1, 0) => done result {1, 1, [0, 1], [1, 0, 0, 2], [0, 2], [0, 5000000007]}
+//! run trial(1, 1, 1, 1) => done result {1, 1, [0, 1], [2, 1, 0, 1], [0, 0], [0, 0]}
+//! run trial(1, 1, 1, 2) => done result {1, 1, [0, 1], [1, 0, 0, 2], [0, 2], [0, 5000000008]}
+//! run trial(1, 1, 2, 0) => done result {2, 0, [1, 1], [0, 0, 0, 1], [1, 2], [5000000007, 5000000007]}
+//! run trial(1, 1, 2, 1) => done result {2, 0, [1, 1], [2, 2, 0, 1], [0, 0], [0, 0]}
+//! run trial(1, 1, 2, 2) => done result {2, 0, [1, 1], [0, 0, 0, 1], [2, 1], [5000000008, 5000000008]}
+//! run trial(1, 1, 4294967295, 0) => done result {2, 0, [1, 1], [0, 0, 0, 1], [1, 2], [5000000007, 5000000007]}
+//! run trial(1, 1, 4294967295, 1) => done result {2, 0, [1, 1], [2, 2, 0, 1], [0, 0], [0, 0]}
+//! run trial(1, 1, 4294967295, 2) => done result {2, 0, [1, 1], [0, 0, 0, 1], [2, 1], [5000000008, 5000000008]}
+//! run trial(1, 2, 0, 0) => done result {0, 1, [0, 0], [2, 0, 1, 1], [0, 0], [0, 0]}
+//! run trial(1, 2, 0, 1) => done result {0, 1, [0, 0], [2, 0, 1, 1], [0, 0], [0, 0]}
+//! run trial(1, 2, 0, 2) => done result {0, 1, [0, 0], [2, 0, 1, 1], [0, 0], [0, 0]}
+//! run trial(1, 2, 1, 0) => done result {1, 0, [0, 1], [1, 0, 1, 2], [0, 2], [0, 5000000007]}
+//! run trial(1, 2, 1, 1) => done result {1, 0, [0, 1], [2, 1, 1, 1], [0, 0], [0, 0]}
+//! run trial(1, 2, 1, 2) => done result {1, 0, [0, 1], [1, 0, 1, 2], [0, 2], [0, 5000000008]}
+//! run trial(1, 2, 2, 0) => done result {1, 0, [0, 1], [1, 0, 1, 2], [0, 2], [0, 5000000007]}
+//! run trial(1, 2, 2, 1) => done result {1, 0, [0, 1], [2, 1, 1, 1], [0, 0], [0, 0]}
+//! run trial(1, 2, 2, 2) => done result {1, 0, [0, 1], [1, 0, 1, 2], [0, 2], [0, 5000000008]}
+//! run trial(1, 2, 4294967295, 0) => done result {1, 0, [0, 1], [1, 0, 1, 2], [0, 2], [0, 5000000007]}
+//! run trial(1, 2, 4294967295, 1) => done result {1, 0, [0, 1], [2, 1, 1, 1], [0, 0], [0, 0]}
+//! run trial(1, 2, 4294967295, 2) => done result {1, 0, [0, 1], [1, 0, 1, 2], [0, 2], [0, 5000000008]}
+//! run trial(1, 3, 0, 0) => done result {0, 0, [0, 0], [2, 0, 2, 1], [0, 0], [0, 0]}
+//! run trial(1, 3, 2, 0) => done result {-1, 0, [0, 0], [2, 0, 2, 1], [0, 0], [0, 0]}
+//! run trial(1, 4, 0, 0) => done result {0, 0, [0, 0], [2, 0, 2, 1], [0, 0], [0, 0]}
+//! run trial(1, 4, 2, 0) => done result {-1, 0, [1, 0], [2, 1, 1, 1], [0, 0], [0, 0]}
+//! run trial(7, 0, 0, 0) => done result {0, 0, [0, 0], [2, 0, 2, 7], [0, 0], [0, 0]}
+//! run trial(7, 0, 0, 1) => done result {0, 0, [0, 0], [2, 0, 2, 7], [0, 0], [0, 0]}
+//! run trial(7, 0, 0, 2) => done result {0, 0, [0, 0], [2, 0, 2, 7], [0, 0], [0, 0]}
+//! run trial(7, 0, 1, 0) => done result {1, 0, [1, 0], [1, 0, 1, 2], [0, 1], [0, 5000000007]}
+//! run trial(7, 0, 1, 1) => done result {1, 0, [1, 0], [2, 1, 1, 7], [0, 0], [0, 0]}
+//! run trial(7, 0, 1, 2) => done result {1, 0, [1, 0], [1, 0, 1, 2], [0, 1], [0, 5000000008]}
+//! run trial(7, 0, 2, 0) => done result {2, 0, [1, 1], [0, 0, 0, 1], [2, 1], [5000000007, 5000000007]}
+//! run trial(7, 0, 2, 1) => done result {2, 0, [1, 1], [2, 2, 0, 7], [0, 0], [0, 0]}
+//! run trial(7, 0, 2, 2) => done result {2, 0, [1, 1], [0, 0, 0, 1], [1, 2], [5000000008, 5000000008]}
+//! run trial(7, 0, 4294967295, 0) => done result {2, 0, [1, 1], [0, 0, 0, 1], [2, 1], [5000000007, 5000000007]}
+//! run trial(7, 0, 4294967295, 1) => done result {2, 0, [1, 1], [2, 2, 0, 7], [0, 0], [0, 0]}
+//! run trial(7, 0, 4294967295, 2) => done result {2, 0, [1, 1], [0, 0, 0, 1], [1, 2], [5000000008, 5000000008]}
+//! run trial(7, 1, 0, 0) => done result {0, 2, [0, 0], [2, 0, 0, 7], [0, 0], [0, 0]}
+//! run trial(7, 1, 0, 1) => done result {0, 2, [0, 0], [2, 0, 0, 7], [0, 0], [0, 0]}
+//! run trial(7, 1, 0, 2) => done result {0, 2, [0, 0], [2, 0, 0, 7], [0, 0], [0, 0]}
+//! run trial(7, 1, 1, 0) => done result {1, 1, [0, 1], [1, 0, 0, 2], [0, 2], [0, 5000000007]}
+//! run trial(7, 1, 1, 1) => done result {1, 1, [0, 1], [2, 1, 0, 7], [0, 0], [0, 0]}
+//! run trial(7, 1, 1, 2) => done result {1, 1, [0, 1], [1, 0, 0, 2], [0, 2], [0, 5000000008]}
+//! run trial(7, 1, 2, 0) => done result {2, 0, [1, 1], [0, 0, 0, 1], [1, 2], [5000000007, 5000000007]}
+//! run trial(7, 1, 2, 1) => done result {2, 0, [1, 1], [2, 2, 0, 7], [0, 0], [0, 0]}
+//! run trial(7, 1, 2, 2) => done result {2, 0, [1, 1], [0, 0, 0, 1], [2, 1], [5000000008, 5000000008]}
+//! run trial(7, 1, 4294967295, 0) => done result {2, 0, [1, 1], [0, 0, 0, 1], [1, 2], [5000000007, 5000000007]}
+//! run trial(7, 1, 4294967295, 1) => done result {2, 0, [1, 1], [2, 2, 0, 7], [0, 0], [0, 0]}
+//! run trial(7, 1, 4294967295, 2) => done result {2, 0, [1, 1], [0, 0, 0, 1], [2, 1], [5000000008, 5000000008]}
+//! run trial(7, 2, 0, 0) => done result {0, 1, [0, 0], [2, 0, 1, 7], [0, 0], [0, 0]}
+//! run trial(7, 2, 0, 1) => done result {0, 1, [0, 0], [2, 0, 1, 7], [0, 0], [0, 0]}
+//! run trial(7, 2, 0, 2) => done result {0, 1, [0, 0], [2, 0, 1, 7], [0, 0], [0, 0]}
+//! run trial(7, 2, 1, 0) => done result {1, 0, [0, 1], [1, 0, 1, 2], [0, 2], [0, 5000000007]}
+//! run trial(7, 2, 1, 1) => done result {1, 0, [0, 1], [2, 1, 1, 7], [0, 0], [0, 0]}
+//! run trial(7, 2, 1, 2) => done result {1, 0, [0, 1], [1, 0, 1, 2], [0, 2], [0, 5000000008]}
+//! run trial(7, 2, 2, 0) => done result {1, 0, [0, 1], [1, 0, 1, 2], [0, 2], [0, 5000000007]}
+//! run trial(7, 2, 2, 1) => done result {1, 0, [0, 1], [2, 1, 1, 7], [0, 0], [0, 0]}
+//! run trial(7, 2, 2, 2) => done result {1, 0, [0, 1], [1, 0, 1, 2], [0, 2], [0, 5000000008]}
+//! run trial(7, 2, 4294967295, 0) => done result {1, 0, [0, 1], [1, 0, 1, 2], [0, 2], [0, 5000000007]}
+//! run trial(7, 2, 4294967295, 1) => done result {1, 0, [0, 1], [2, 1, 1, 7], [0, 0], [0, 0]}
+//! run trial(7, 2, 4294967295, 2) => done result {1, 0, [0, 1], [1, 0, 1, 2], [0, 2], [0, 5000000008]}
+//! run trial(7, 3, 0, 0) => done result {0, 0, [0, 0], [2, 0, 2, 7], [0, 0], [0, 0]}
+//! run trial(7, 3, 2, 0) => done result {-1, 0, [0, 0], [2, 0, 2, 7], [0, 0], [0, 0]}
+//! run trial(7, 4, 0, 0) => done result {0, 0, [0, 0], [2, 0, 2, 7], [0, 0], [0, 0]}
+//! run trial(7, 4, 2, 0) => done result {-1, 0, [1, 0], [2, 1, 1, 7], [0, 0], [0, 0]}
