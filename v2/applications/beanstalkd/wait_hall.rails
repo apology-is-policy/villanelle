@@ -1,0 +1,50 @@
+import "held.rails" as held
+import "ownership.rails" as ownership
+import "post.rails" as post
+import "schedule.rails" as schedule
+import "session.rails" as session
+import "waiter.rails" as waiter
+import "waiting_rows.rails" as rows
+
+pub control create() ■ made {hall: cell<rows.table>}
+│ Δ rows.create(): made {t}
+│ ■ made {cell(▾t)}
+╵
+
+control release(common: &cell<session.queue>, value: waiter.entry)
+    ■ released {book: held.ledger, counted: bool}
+│ Δ ▾value
+│ ├ finished {book, why} → ■ released {book, true}
+│ └ waiting {item}
+│ q: &~session.queue := ~open(common)
+│ Δ post.withdraw(~q, ▾item)
+│ ├ withdrawn {book}    → ■ released {book, true}
+│ └ inconsistent {book} → ■ released {book, false}
+╵
+
+┄ All workers have joined. Any remaining request is an error.
+┄ End every outstanding reply and return any claims we still
+┄ hold, even when an earlier request could not be recovered.
+pub control close(common: &cell<session.queue>, hall: cell<rows.table>)
+    ■ closed │ inconsistent {recovered: usize, failed: usize}
+│ rows.table {seats, slots} := contents(▾hall)
+│ ~recovered: usize := 0
+│ ~failed: usize := 0
+│ ↻ more(rest: [rows.row] := ▾slots)
+│ ║ Δ take(▾rest): item {saved, tail} │ empty → □
+│ ║ rows.row {client, value} := ▾saved
+│ ║ Δ release(common, ▾value): released {~book, counted}
+│ ║ Δ ownership.drain(common, ~book, schedule.event.disconnected)
+│ ║ ├ empty →
+│ ║ │ ┆ ? counted →
+│ ║ │ ┆ ┆ recovered ← recovered +% 1
+│ ║ │ ┆ ┆ ↑ more(▾tail)
+│ ║ ├ waiting
+│ ║ └ inconsistent
+│ ║ failed ← failed +% 1
+│ ║ ↑ more(▾tail)
+│ q: &~session.queue := ~open(common)
+│ ? recovered ≠ 0 ∨ failed ≠ 0 ∨ len(seats.free) ≠ len(seats.clients) ∨ q.tube.waiting ≠ 0 →
+│ ┆ ■ inconsistent {recovered, failed}
+│ ■ closed
+╵

@@ -2936,6 +2936,11 @@ The executable still lacks ordinary reservations. The comparison
 over TCP against the port and the third round with two tubes
 remain open.
 
+Section 16.528 checks cleanup after workers have finished.
+It reports any leftover request, even when cleanup recovers
+every job. A damaged heap position can prevent recovery of a
+claim. The service has yet to own and close this cell.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

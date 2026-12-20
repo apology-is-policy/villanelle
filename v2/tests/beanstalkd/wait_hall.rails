@@ -1,0 +1,171 @@
+import "row_offer.rails" as sample
+import "../../applications/beanstalkd/dispatch.rails" as dispatch
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/output.rails" as output
+import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/wait_hall.rails" as hall
+import "../../applications/beanstalkd/wait_room.rails" as room
+import "../../applications/beanstalkd/waiting_rows.rails" as rows
+
+control disturb(common: &cell<session.queue>, table: &cell<rows.table>, issue: u8) ■ set │ broken
+│ t: &~rows.table := ~open(table)
+│ ? issue = 3 →
+│ ┆ q: &~session.queue := ~open(common)
+│ ┆ q.tube.waiting ← 1
+│ ┆ ■ set
+│ ? issue = 0 → ■ set
+│ Δ room.join(~t.seats, 1): joined {key} │ stale → ■ broken │ inconsistent → ■ broken
+│ ? issue = 1 → ■ set
+│ Δ room.depart(~t.seats, key)
+│ ├ left
+│ ├ missing      → ■ broken
+│ ├ busy         → ■ broken
+│ └ inconsistent → ■ broken
+│ ■ set
+╵
+
+pub control vacant(issue: u8) ■ closed │ flagged {recovered: usize, failed: usize} │ broken
+│ Δ session.create(): made {common}
+│ Δ hall.create(): made {table}
+│ r: Δ disturb(common, table, issue): set │ broken
+│ Δ hall.close(common, ▾table): closed │ inconsistent {a, b}
+╞═ r.broken:     ■ broken
+╞═ close.closed: ■ closed
+│ ■ flagged {a, b}
+╵
+
+control setup(
+    common: &cell<session.queue>, table: &cell<rows.table>, prior: bool, mode: u8, first: usize
+)
+    ■ ready {left: future<output.pending>, right: future<output.pending>} │ broken
+│ t: &~rows.table := ~open(table)
+│ Δ sample.pair(common, ~t, prior, 0): ready {a, b} │ broken → ■ broken
+│ ? mode ≥ 3 →
+│ ┆ Δ session.put(common, 2, 0, 9, 0, [44, 255])
+│ ┆ ├ inserted {id} → ? id ≠ 4 → ■ broken
+│ ┆ ├ overflow      → ■ broken
+│ ┆ ├ no_ids        → ■ broken
+│ ┆ └ inconsistent  → ■ broken
+│ q: &~session.queue := ~open(common)
+│ ? len(t.seats.lists.lines) ≠ 1 → ■ broken
+│ t.seats.lists.lines[0].cursor ← first
+│ ? mode ≥ 2 →
+│ ┆ Δ dispatch.drain(~q, ~t, 1): idle {count, stopped} │ inconsistent → ■ broken
+│ ┆ ? count ≠ (? mode = 2 → 1 │ 2) ∨ stopped ≠ 0 → ■ broken
+│ ? mode = 1 → q.tube.waiting ← 1
+│ ? mode ≥ 4 →
+│ ┆ Δ jobs.locate(q.pool.directory, ? mode = 4 → 2 │ 4): found {key} │ missing → ■ broken
+│ ┆ ? key.slot ≥ len(q.pool.places) → ■ broken
+│ ┆ q.pool.places[key.slot] ← usize.max
+│ ■ ready {a, b}
+╵
+
+async control response(receiver: future<output.pending>) ■ reply {byte: u8} │ broken
+│ ~answer := receiver
+│ Δ await take(~answer)
+│ ├ given {send}
+│ ├ abandoned → ■ reply {0}
+│ └ cancelled → ■ broken
+│ ? len(send.data) ≠ 2 ∨ send.data[1] ≠ 255 → ■ broken
+│ ■ reply {send.data[0]}
+╵
+
+control inspect(common: &cell<session.queue>) ■ free {ids: [u64]} │ broken
+│ q: &~session.queue := ~open(common)
+│ ? q.tube.waiting ≠ 0 → ■ broken
+│ ~one := false
+│ ~two := false
+│ ~four := false
+│ ∀ e ∈ q.tube.ready
+│ ║ Δ jobs.read(q.pool.directory, e.key): found {j} │ missing → ■ broken
+│ ║ Δ j.lease: free │ held → ■ broken
+│ ║ ? j.timeouts ≠ 0 ∨ j.releases ≠ 0 → ■ broken
+│ ║ ? j.id = 1 → one ← true
+│ ║ ? j.id = 2 → two ← true
+│ ║ ? j.id = 4 → four ← true
+│ ~ids: [u64] := []
+│ ? two → ids.push(2)
+│ ? four → ids.push(4)
+│ ? one → ids.push(1)
+│ ? len(ids) ≠ len(q.tube.ready) → ■ broken
+│ ? len(ids) > 0 ∧ len(q.tube.ready) > 0 ∧ q.tube.ready[0].key.id ≠ ids[0] → ■ broken
+│ ■ free {ids}
+╵
+
+pub async control trial(prior: bool, mode: u8, first: usize)
+    ■ report {recovered: usize, failed: usize, replies: [u8], ids: [u64]} │ broken
+│ Δ session.create(): made {common}
+│ Δ hall.create(): made {table}
+│ s: Δ setup(common, table, prior, mode, first): ready {a, b} │ broken
+│ Δ hall.close(common, ▾table): inconsistent {n, m} │ closed → ■ broken
+╞═ s.broken: ■ broken
+│ Δ await response(a): reply {x} │ broken → ■ broken
+│ Δ await response(b): reply {y} │ broken → ■ broken
+│ Δ inspect(common): free {ids} │ broken → ■ broken
+│ ■ report {n, m, [x, y], ids}
+╵
+
+//! run vacant(0) => done closed {}
+//! run vacant(1) => done flagged {0, 0}
+//! run vacant(2) => done closed {}
+//! run vacant(3) => done flagged {0, 0}
+//! run trial(true, 0, 0) => done report {2, 0, [0, 0], [2, 1]}
+//! run trial(true, 1, 0) => done report {1, 1, [0, 0], [2, 1]}
+//! run trial(true, 2, 0) => done report {2, 0, [22, 0], [2, 1]}
+//! run trial(true, 3, 0) => done report {2, 0, [22, 44], [2, 4, 1]}
+//! run trial(true, 0, 1) => done report {2, 0, [0, 0], [2, 1]}
+//! run trial(true, 1, 1) => done report {1, 1, [0, 0], [2, 1]}
+//! run trial(true, 2, 1) => done report {2, 0, [0, 22], [2, 1]}
+//! run trial(true, 3, 1) => done report {2, 0, [44, 22], [2, 4, 1]}
+//! run trial(true, 0, 2) => done report {2, 0, [0, 0], [2, 1]}
+//! run trial(true, 1, 2) => done report {1, 1, [0, 0], [2, 1]}
+//! run trial(true, 2, 2) => done report {2, 0, [22, 0], [2, 1]}
+//! run trial(true, 3, 2) => done report {2, 0, [22, 44], [2, 4, 1]}
+//! run trial(true, 0, 7) => done report {2, 0, [0, 0], [2, 1]}
+//! run trial(true, 1, 7) => done report {1, 1, [0, 0], [2, 1]}
+//! run trial(true, 2, 7) => done report {2, 0, [0, 22], [2, 1]}
+//! run trial(true, 3, 7) => done report {2, 0, [44, 22], [2, 4, 1]}
+//! run trial(true, 0, 10) => done report {2, 0, [0, 0], [2, 1]}
+//! run trial(true, 1, 10) => done report {1, 1, [0, 0], [2, 1]}
+//! run trial(true, 2, 10) => done report {2, 0, [22, 0], [2, 1]}
+//! run trial(true, 3, 10) => done report {2, 0, [22, 44], [2, 4, 1]}
+//! run trial(true, 0, 31) => done report {2, 0, [0, 0], [2, 1]}
+//! run trial(true, 1, 31) => done report {1, 1, [0, 0], [2, 1]}
+//! run trial(true, 2, 31) => done report {2, 0, [0, 22], [2, 1]}
+//! run trial(true, 3, 31) => done report {2, 0, [44, 22], [2, 4, 1]}
+//! run trial(false, 0, 0) => done report {2, 0, [0, 0], [2]}
+//! run trial(false, 1, 0) => done report {1, 1, [0, 0], [2]}
+//! run trial(false, 2, 0) => done report {2, 0, [22, 0], [2]}
+//! run trial(false, 3, 0) => done report {2, 0, [22, 44], [2, 4]}
+//! run trial(false, 4, 0) => done report {1, 1, [22, 44], [4]}
+//! run trial(false, 5, 0) => done report {1, 1, [22, 44], [2]}
+//! run trial(false, 0, 1) => done report {2, 0, [0, 0], [2]}
+//! run trial(false, 1, 1) => done report {1, 1, [0, 0], [2]}
+//! run trial(false, 2, 1) => done report {2, 0, [0, 22], [2]}
+//! run trial(false, 3, 1) => done report {2, 0, [44, 22], [2, 4]}
+//! run trial(false, 4, 1) => done report {1, 1, [44, 22], [4]}
+//! run trial(false, 5, 1) => done report {1, 1, [44, 22], [2]}
+//! run trial(false, 0, 2) => done report {2, 0, [0, 0], [2]}
+//! run trial(false, 1, 2) => done report {1, 1, [0, 0], [2]}
+//! run trial(false, 2, 2) => done report {2, 0, [22, 0], [2]}
+//! run trial(false, 3, 2) => done report {2, 0, [22, 44], [2, 4]}
+//! run trial(false, 4, 2) => done report {1, 1, [22, 44], [4]}
+//! run trial(false, 5, 2) => done report {1, 1, [22, 44], [2]}
+//! run trial(false, 0, 7) => done report {2, 0, [0, 0], [2]}
+//! run trial(false, 1, 7) => done report {1, 1, [0, 0], [2]}
+//! run trial(false, 2, 7) => done report {2, 0, [0, 22], [2]}
+//! run trial(false, 3, 7) => done report {2, 0, [44, 22], [2, 4]}
+//! run trial(false, 4, 7) => done report {1, 1, [44, 22], [4]}
+//! run trial(false, 5, 7) => done report {1, 1, [44, 22], [2]}
+//! run trial(false, 0, 10) => done report {2, 0, [0, 0], [2]}
+//! run trial(false, 1, 10) => done report {1, 1, [0, 0], [2]}
+//! run trial(false, 2, 10) => done report {2, 0, [22, 0], [2]}
+//! run trial(false, 3, 10) => done report {2, 0, [22, 44], [2, 4]}
+//! run trial(false, 4, 10) => done report {1, 1, [22, 44], [4]}
+//! run trial(false, 5, 10) => done report {1, 1, [22, 44], [2]}
+//! run trial(false, 0, 31) => done report {2, 0, [0, 0], [2]}
+//! run trial(false, 1, 31) => done report {1, 1, [0, 0], [2]}
+//! run trial(false, 2, 31) => done report {2, 0, [0, 22], [2]}
+//! run trial(false, 3, 31) => done report {2, 0, [44, 22], [2, 4]}
+//! run trial(false, 4, 31) => done report {1, 1, [44, 22], [4]}
+//! run trial(false, 5, 31) => done report {1, 1, [44, 22], [2]}

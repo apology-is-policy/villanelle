@@ -19302,6 +19302,36 @@ and in four native builds at 32 and 64 bits and levels 0 and 2.
 They caught twelve changes including resetting the cursor when
 the line empties. The kernel validated 13,008 certificates.
 
+### 16.528 End the remaining reply links on shutdown, 18 December 2026
+
+[The waiting table](../../v2/applications/beanstalkd/wait_hall.rails)
+lives in a cell. Its owner closes it after joining all workers.
+An active seat, a waiting count or any remaining request means
+shutdown was inconsistent. The owner still abandons each
+remaining sender and tries to return every ledger's reservations
+in disconnect order. It counts recovered and failed requests
+separately. A damaged ledger can leave jobs held.
+
+```sh
+cd v2
+vn2 test tests/beanstalkd/wait_hall.rails
+cargo test --locked --test beanstalkd_jobs shutdown_releases
+```
+
+[The cases](../../v2/tests/beanstalkd/wait_hall.rails) leave two
+pending requests, one pending and one finished, or two finished.
+They check the replies after shutdown, the waiting count and the
+free jobs in the ready queue. Breaking the stored position of
+either of two reservations left one ledger unrecovered. The other
+job was available. An earlier claim on a pending request also
+returned to the ready queue. A clean shutdown is tested with
+both a new table and a vacated seat.
+
+All 64 cases agreed in the two interpreters and in four native
+builds at 32 and 64 bits and levels 0 and 2. They caught 13
+changes including treating a disconnect as a clock tick.
+The kernel validated 13,508 certificates.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

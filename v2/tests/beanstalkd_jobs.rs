@@ -748,3 +748,8 @@ fn drain_can_skip_a_failed_receiver_and_give_the_same_job_to_the_next_worker() {
 fn two_rounds_assign_the_same_jobs_whether_puts_arrive_together_or_singly() {
     check_client("turns", include_str!("beanstalkd/turns.rails"), 32);
 }
+
+#[test]
+fn shutdown_releases_pending_and_finished_requests_even_after_a_bad_ledger() {
+    check_client("wait_hall", include_str!("beanstalkd/wait_hall.rails"), 64);
+}
