@@ -1508,3 +1508,14 @@ MACOSX_DEPLOYMENT_TARGET=15.0 CC=clang TEST_CC=gcc-15 \
 Each server printed one dot and `PASS`. After the first 17
 body bytes the reader waits for another client to observe
 the timeout, delete the job and put its replacement.
+
+To force the server to keep the remaining bytes until the
+replacement job is present, run from `v2`
+
+```sh
+cargo test --locked --test beanstalkd_server the_sender_reoffers
+```
+
+The test host stops after writing 17 body bytes, checks the
+withdrawal and retry and resumes the write when the server
+offers `INSERTED 2` to the producer.

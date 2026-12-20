@@ -18169,6 +18169,38 @@ the remaining bytes at 16 instead of 17. This measures when
 the client reads. It cannot say how many bytes the kernel
 had buffered at expiry.
 
+### 16.484 Hold a write across expiry and replacement, 18 December 2026
+
+[A test host](../../v2/tests/beanstalkd/host/paused_write.c)
+limits the first writes to the header and 17 bytes. The next
+offer has a valid descriptor with no interest in writability.
+On timeout the host sees the withdrawal. The retry has to
+offer the same byte count with the trailer still to send.
+Enable writability only once the producer receives a new ID.
+The [reader](../../v2/applications/beanstalkd/tests/slow.rs)
+compares all bytes as before. Polling, timers, the actual
+socket and the scheduler are unchanged.
+
+```sh
+cd v2
+cargo test --locked --test beanstalkd_server the_sender_reoffers
+```
+
+At both widths at `-O0`, `-O2` and with the C host at `-O1`
+under ASan and UBSan the process gave
+
+```text
+withdrew 8388591 body bytes
+replacement released the write
+stopped after 2 connections with 0 errors
+```
+
+Moving the send alarm to the end of time failed with
+`job 1 did not expire`. Restarting the body at zero broke
+the exchange. Passing zero as the elapsed time returned
+the job on disconnect and failed the timeout count (0 for 1).
+The restored test ran at both widths.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

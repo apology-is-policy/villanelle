@@ -2686,6 +2686,12 @@ The client checks the entire binary reply. A separate
 observation is needed to show that bytes were still in
 the port's hands at expiry.
 
+Section 16.484 makes the partial write deterministic in
+`the_sender_reoffers_the_same_suffix_after_timeout_and_deletion`.
+Exactly 8,388,591 body bytes are still in the port when the
+timer wins. This measures a controlled stop. The amount
+buffered by an unmodified host in 16.483 is unknown.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

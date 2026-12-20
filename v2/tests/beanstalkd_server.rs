@@ -118,3 +118,69 @@ fn the_queue_process_checks_options_and_stops_with_an_unfinished_request() {
     exercise(&exe);
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn the_sender_reoffers_the_same_suffix_after_timeout_and_deletion() {
+    use villanelle_v2::{check, codegen, surface};
+    let program = surface::elaborate_file("applications/beanstalkd/server.rails")
+        .unwrap()
+        .resolve()
+        .unwrap();
+    check::check(&program).unwrap().revalidate().unwrap();
+    let dir = std::env::temp_dir().join(format!("vn2_slow_writer_{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let exe = dir.join("queue");
+    for bits in [32, 64] {
+        let module = dir.join("module.ll");
+        fs::write(&module, codegen::emit_llvm(&program, bits).unwrap()).unwrap();
+        fs::write(dir.join("module.h"), codegen::emit_c_header(&program, bits)).unwrap();
+        let host = "applications/beanstalkd/host";
+        let sources = [
+            "main",
+            "connection",
+            "listener",
+            "incoming",
+            "read",
+            "wait",
+            "clock",
+            "process",
+            "drain",
+            "alarm",
+        ];
+        let build = Command::new("clang")
+            .args([
+                "-std=gnu11",
+                "-Wall",
+                "-Wextra",
+                "-Werror",
+                "-Wno-override-module",
+                "-O2",
+                "-pthread",
+                "-I",
+            ])
+            .arg(&dir)
+            .arg(&module)
+            .arg("applications/settings/host/loopback/signals.c")
+            .args(sources.map(|s| format!("{host}/{s}.c")))
+            .arg("tests/beanstalkd/host/paused_write.c")
+            .arg("-o")
+            .arg(&exe)
+            .output()
+            .unwrap();
+        assert!(
+            build.status.success(),
+            "{}",
+            String::from_utf8_lossy(&build.stderr)
+        );
+        let mut server = Server::spawn(&exe, &["-p0", "-z", "8388608"]);
+        slow::exercise(server.address());
+        server.signal("-TERM");
+        server.expect(
+            0,
+            "",
+            "withdrew 8388591 body bytes\nreplacement released the write\n\
+             stopped after 2 connections with 0 errors\n",
+        );
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
