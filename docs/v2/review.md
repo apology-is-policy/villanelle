@@ -3154,6 +3154,13 @@ The parallel vectors still take about 12% longer than Rust for commands
 on geometric average. The next comparison is search within an index
 node at fixed split points. There is no server performance result here.
 
+The watch list now handles removal in the order used by upstream
+`ms_remove` (oracle 16.561). The draft fixture initially put setup,
+damage and observation in one control. I stopped its checker run
+after 26 seconds with over 1 GB resident and split those steps.
+The resulting 101 cases check the list operation. A client command
+still needs the named directory and tube reference counts.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

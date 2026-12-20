@@ -116,3 +116,33 @@ pub control delivered(q: &~lists, tube: usize, client: usize) ■ removed │ in
 │ q.lines[tube].cursor ← at + 1
 │ ■ removed
 ╵
+
+┄ An idle client can drop any watch except its last. The last
+┄ watch moves to the vacated rank, just as in list-tubes-watched.
+control drop_watch(watches: &~[watch], rank: usize) ■ removed │ invalid
+│ ? rank ≥ len(watches) → ■ invalid
+│ Δ watches.pop(): item {tail} │ empty → ■ invalid
+│ ? rank < len(watches) → watches[rank] ← tail
+│ ■ removed
+╵
+
+pub control ignore(q: &~lists, client: usize, tube: usize)
+    ■ removed │ absent │ last │ busy │ invalid
+│ ? client ≥ len(q.watching) ∨ tube ≥ len(q.lines) → ■ invalid
+│ ? len(q.watching[client]) = 0 → ■ invalid
+│ last := len(q.watching[client]) - 1
+│ moved := q.watching[client][last].tube
+│ ~at := usize.max
+│ ~rank: usize := 0
+│ ∀ current ∈ q.watching[client]
+│ ║ ? current.tube ≥ len(q.lines) → ■ invalid
+│ ║ ? current.at ≠ usize.max → ■ busy
+│ ║ ? rank ≠ last ∧ current.tube = moved → ■ invalid
+│ ║ ? current.tube = tube →
+│ ║ ┆ ? at ≠ usize.max → ■ invalid
+│ ║ ┆ at ← rank
+│ ║ rank ← rank +| 1
+│ ? at = usize.max → ■ absent
+│ ? len(q.watching[client]) = 1 → ■ last
+│ forward drop_watch(~q.watching[client], at)
+╵

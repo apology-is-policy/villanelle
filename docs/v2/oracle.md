@@ -20227,6 +20227,21 @@ fell to 64, against 858,815 for both inline layouts. At a steady
 loop. The separate layout took 1.1188 and 1.1197 times Rust's
 command time. At 160 wide names the ratios reached 1.65 and 1.61.
 
+### 16.561 Ignoring a watched tube, 18 December 2026
+
+In `v2` run `cargo test --test beanstalkd_jobs ignoring_a_watch`.
+For a known tube, `waiting_lines.ignore` distinguishes a missing
+watch from a request to drop the only watch. Removing an idle watch
+fills the gap with the last one. Check the target and the moving
+watch before removal and refuse changes while the client waits.
+The next wait writes the new rank to the corresponding tube.
+
+The 101 cases check each outcome, the order and places on the
+client, and the back-links after a new wait. They include repeated
+ignores, damaged links and duplicate target or tail. Both interpreters
+and the native comparison agreed. The checker validated 544
+certificates. Each of 15 deliberate changes failed a case.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
