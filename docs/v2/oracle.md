@@ -17744,6 +17744,28 @@ certificates. Twelve changes failed cases, including forgetting
 to restore the job and sending the wrong bytes. The competing
 link is ready at entry. This does not measure a socket race.
 
+### 16.467 Reservation ownership across counter wrap, 18 December 2026
+
+[Admission](../../v2/applications/beanstalkd/session.rails)
+gives the connection a nonzero owner number. Issue it only
+after the checks on capacity, keep it across departures, and
+refuse a new connection if all numbers have been issued. The
+reported 32-bit total can still wrap as in the original.
+
+```sh
+cd v2
+cargo test --locked --test beanstalkd_jobs a_reservation_owner_never_wraps the_server_snapshot_outlives
+cargo test --locked --test beanstalkd_transport a_connection_counts_once
+```
+
+The [42 scripts](../../v2/tests/beanstalkd/owners.rails)
+cover two live peers, replacement, independent counter wrap,
+full populations and the last two owner numbers. They agreed
+in both interpreters and in all four native configurations.
+Thirteen changes failed tests, including deriving an owner from
+the current or cumulative count. The existing 34 server
+snapshot and 24 transport cases also agreed.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

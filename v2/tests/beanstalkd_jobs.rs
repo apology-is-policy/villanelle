@@ -579,3 +579,8 @@ fn ordinary_delivery_returns_a_job_if_the_receiving_task_has_left() {
 fn a_reply_survives_reuse_and_a_lost_race_returns_the_job() {
     check_client("send_task", include_str!("beanstalkd/send_task.rails"), 50);
 }
+
+#[test]
+fn a_reservation_owner_never_wraps_with_the_connection_statistics() {
+    check_client("owners", include_str!("beanstalkd/owners.rails"), 42);
+}

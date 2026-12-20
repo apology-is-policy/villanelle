@@ -60,7 +60,7 @@ pub control freeze(delay: u32, priority: u32)
       }
     ■ failed
 │ Δ session.create(): made {common}
-│ Δ session.join(common): joined {~who} │ full → ■ failed
+│ Δ session.join(common): joined {~who, owner} │ full → ■ failed
 │ Δ session.identify(common, ~who, activity.kind.producer)
 │ ├ marked
 │ ├ known        → ■ failed

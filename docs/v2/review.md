@@ -2594,6 +2594,10 @@ Section 16.466 checks the transfer of a reserved reply between
 tasks, including reusing the slot while the reply is in transit.
 The socket service still has to connect waits and reservations.
 
+Section 16.467 gives each admitted peer a distinct number for
+reservation ownership. The 32-bit count in stats retains its
+previous meaning.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
