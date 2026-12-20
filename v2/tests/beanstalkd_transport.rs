@@ -467,3 +467,12 @@ fn each_reservation_recovers_its_ledger_before_the_worker_replies() {
         168,
     );
 }
+
+#[test]
+fn the_producer_can_post_before_or_after_the_worker_enters_the_line() {
+    check_transport(
+        "tests/beanstalkd/reserve_task.rails",
+        include_str!("beanstalkd/reserve_task.rails"),
+        124,
+    );
+}

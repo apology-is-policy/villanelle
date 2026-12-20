@@ -2961,6 +2961,11 @@ and timer wait. It checks one worker on a scripted connection.
 A producer running as a different task and use by the command
 loop remain separate checks.
 
+Section 16.533 exercises a worker and a producer with separate
+turns through the shared waiting table. The producer calls the
+put and assignment controls directly. There is still no command
+loop or TCP comparison in this test.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

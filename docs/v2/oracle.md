@@ -19446,6 +19446,33 @@ builds at 32 and 64 bits and levels 0 and 2. They caught 15
 changes including skipping retrieval on failed dispatch. The
 kernel validated 10,206 certificates.
 
+### 16.533 Post before and after the worker starts waiting, 18 December 2026
+
+[A producer task](../../v2/tests/beanstalkd/reserve_task.rails)
+puts a job and calls dispatch using the same two cells as the
+worker. The task reports the waiting count before the put and
+the number ready after dispatch. The worker reports its reply
+and the oldest job it holds. It gives the jobs back on departure.
+
+```sh
+cd v2
+vn2 test tests/beanstalkd/reserve_task.rails
+cargo test --locked --test beanstalkd_transport the_producer_can_post
+```
+
+With a ready job the producer that ran first saw zero waiting
+and left one job ready. A producer running after enrollment
+saw one waiting and left none ready. Both orders delivered
+the same reply. If root cancellation won before the producer
+ran, the worker withdrew and the later job remained ready.
+With a delayed job, the scripts also check timer, half close,
+cancellation and failure traces, with and without a prior claim.
+
+All 124 schedules agreed in both interpreters and in four native
+builds at 32 and 64 bits and levels 0 and 2. They caught 13
+changes including shifting either task's dispatch time by one
+nanosecond. The kernel validated 10,272 certificates.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
