@@ -1,9 +1,12 @@
 import "activity.rails" as activity
+import "enrollment.rails" as enroll
 import "held.rails" as held
+import "output.rails" as output
 import "ownership.rails" as ownership
 import "post.rails" as post
 import "schedule.rails" as schedule
 import "session.rails" as session
+import "wait.rails" as wait
 import "wait_room.rails" as room
 import "waiter.rails" as waiter
 import "waiting_rows.rails" as rows
@@ -77,4 +80,28 @@ pub control depart(
 │ ├ missing      → ■ inconsistent
 │ ├ busy         → ■ inconsistent
 │ └ inconsistent → ■ inconsistent
+╵
+
+┄ A waiting worker keeps the receiver and its admission ticket.
+┄ Its reservations travel with the sender. On refusal restore
+┄ the same ledger before returning to the worker.
+pub control start(
+    common: &cell<session.queue>, hall: &cell<rows.table>, key: room.ticket,
+    member: &~activity.roles, book: &~held.ledger, now: i64, limit: wait.patience
+)
+    ■ queued {answer: future<output.pending>, wake: wait.timer}
+    ■ deadline_soon │ overflow │ inconsistent
+│ ? key.owner ≠ book.owner → ■ inconsistent
+│ Δ held.park(~book): parked {saved} │ inconsistent → ■ inconsistent
+│ t: &~rows.table := ~open(hall)
+│ q: &~session.queue := ~open(common)
+│ r: Δ enroll.join(~q, ~t, key, saved, ~member, now, limit)
+│ ├ queued {answer, wake} → ■ queued {answer, wake}
+│ ├ deadline_soon {back}
+│ ├ overflow {back}
+│ └ inconsistent {back}
+│ Δ held.reclaim(~book, key.owner, back): resumed │ refused → ■ inconsistent
+╞═ r.deadline_soon: ■ deadline_soon
+╞═ r.overflow:      ■ overflow
+╞═ r.inconsistent:  ■ inconsistent
 ╵

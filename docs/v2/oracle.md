@@ -19360,6 +19360,35 @@ changes including leaving a member behind and reporting a
 missing ticket as a successful departure. The kernel validated 9,486
 certificates.
 
+### 16.530 Move a worker's ledger into its request, 18 December 2026
+
+[Starting a wait](../../v2/applications/beanstalkd/wait_hall.rails)
+checks the ticket against the worker's ledger. The worker keeps
+its ticket and the receiver. Its ledger is parked with the
+sender until the worker collects the request. If enrollment
+fails it gets the ledger back in the same turn.
+
+```sh
+cd v2
+vn2 test tests/beanstalkd/wait_request.rails
+cargo test --locked --test beanstalkd_jobs a_wait_moves
+```
+
+[The cases](../../v2/tests/beanstalkd/wait_request.rails) vary a
+prior claim, the one-second warning, finite and indefinite waits,
+and a paused ready job. They check a second start, a wrong seat,
+a foreign owner and a damaged ledger. An unrepresentable timeout
+with no prior claim must return the empty ledger without marking
+the client as a worker. For a registered request the fixture
+checks the parked state, timer and counts, then leaves the sender
+for shutdown to abandon.
+
+All 143 cases agreed in the two interpreters and in four native
+builds at 32 and 64 bits and levels 0 and 2. They caught eleven
+changes including omitting restoration on refusal and using an
+indefinite wait in place of a timeout. The kernel validated
+9,994 certificates.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

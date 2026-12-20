@@ -2946,6 +2946,11 @@ outstanding claims. These controls sit between a connection
 and the waiting table. Passing the ticket through the socket
 service remains.
 
+Section 16.530 checks a worker starting a wait, including
+restoration of its ledger on refusal. The cases deliberately
+leave successful requests for shutdown. Collecting the ledger
+on the worker's return is a separate step.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

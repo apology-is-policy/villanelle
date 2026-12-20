@@ -758,3 +758,12 @@ fn shutdown_releases_pending_and_finished_requests_even_after_a_bad_ledger() {
 fn a_reused_seat_has_a_new_owner_and_a_failed_admission_leaves_no_member() {
     check_client("wait_join", include_str!("beanstalkd/wait_join.rails"), 29);
 }
+
+#[test]
+fn a_wait_moves_the_reservations_or_restores_them_on_refusal() {
+    check_client(
+        "wait_request",
+        include_str!("beanstalkd/wait_request.rails"),
+        143,
+    );
+}
