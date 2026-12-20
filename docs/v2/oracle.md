@@ -18873,6 +18873,26 @@ Among them were retaining the former last position after a
 move, leaving the returning client at its earlier position,
 and recording zero for a vacancy.
 
+### 16.511 Call all three request tables through one interface, 18 December 2026
+
+[The entry point](../../experiments/collections_review/requests/service.rails)
+selects direct, boxed or packed storage with 0, 1 or 2. Any
+other value returns `invalid` without starting the meter.
+The two marker calls surround the client operations. With
+measurement off, there are no host calls.
+
+```sh
+vn2 test experiments/collections_review/requests/service.rails
+```
+
+The two interpreters agreed on 56 cases, including the marker
+traces. The checker validated 9,294 certificates. Twelve
+changes failed cases. For each layout these changed the
+selector, suppressed a marker pair, exchanged the counts or
+forced an unknown operation. The selectors must also be
+checked by observing storage. Returning the same two numbers
+alone cannot distinguish the layouts.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

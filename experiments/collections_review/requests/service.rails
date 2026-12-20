@@ -1,0 +1,80 @@
+import "direct.rails" as direct
+import "boxed.rails" as boxed
+import "packed.rails" as packed
+
+pub control run_table(
+    layout: u8, n: usize, active: usize, mode: u8, words: &[u32], measure: bool
+)
+    ■ done {digest: u64, final: u64} │ invalid
+    uses clock.read
+│ ? layout = 0 →
+│ ┆ Δ direct.execute(n, active, mode, words, measure)
+│ ┆ ├ done {sum, remaining} → ■ done {sum, remaining}
+│ ┆ └ invalid               → ■ invalid
+│ ? layout = 1 →
+│ ┆ Δ boxed.execute(n, active, mode, words, measure)
+│ ┆ ├ done {sum, remaining} → ■ done {sum, remaining}
+│ ┆ └ invalid               → ■ invalid
+│ ? layout = 2 →
+│ ┆ Δ packed.execute(n, active, mode, words, measure)
+│ ┆ ├ done {sum, remaining} → ■ done {sum, remaining}
+│ ┆ └ invalid               → ■ invalid
+│ ■ invalid
+╵
+
+//! run run_table(0, 1, 1, 0, [], false) => done done {0, 1}
+//! run run_table(0, 1, 1, 1, [], true) with [request_meter -> noted; request_meter -> noted] => done done {0, 1} trace [request_meter(0) -> noted; request_meter(1) -> noted]
+//! run run_table(0, 1, 1, 3, [], true) => done invalid {}
+//! run run_table(0, 1, 1, 3, [1], true) => done invalid {}
+//! run run_table(0, 3, 3, 0, [0, 2, 1, 2, 1], true) with [request_meter -> noted; request_meter -> noted] => done done {4413527051, 6} trace [request_meter(0) -> noted; request_meter(1) -> noted]
+//! run run_table(0, 3, 3, 1, [0, 2, 1, 2, 1], true) with [request_meter -> noted; request_meter -> noted] => done done {4413527051, 6} trace [request_meter(0) -> noted; request_meter(1) -> noted]
+//! run run_table(0, 3, 3, 2, [0, 2, 1, 2, 1], true) with [request_meter -> noted; request_meter -> noted] => done done {4413527051, 6} trace [request_meter(0) -> noted; request_meter(1) -> noted]
+//! run run_table(0, 3, 3, 3, [0, 2, 1, 2, 1], false) => done invalid {}
+//! run run_table(0, 4, 2, 0, [1, 3, 1], true) with [request_meter -> noted; request_meter -> noted] => done done {133128, 6} trace [request_meter(0) -> noted; request_meter(1) -> noted]
+//! run run_table(0, 4, 2, 2, [1, 3, 1], true) with [request_meter -> noted; request_meter -> noted] => done done {133128, 6} trace [request_meter(0) -> noted; request_meter(1) -> noted]
+//! run run_table(0, 4, 2, 0, [1, 2], false) => done invalid {}
+//! run run_table(0, 8, 8, 1, [3, 7, 5, 0, 1, 4, 6, 2], false) => done done {298516463912322340, 36}
+//! run run_table(0, 16, 8, 0, [9, 15, 3, 7, 5, 11, 13, 1, 3], false) => done done {7030019354268490316, 72}
+//! run run_table(0, 16, 8, 0, [9, 15, 3, 7, 5, 11, 13, 1, 3], true) with [request_meter -> noted; request_meter -> noted] => done done {7030019354268490316, 72} trace [request_meter(0) -> noted; request_meter(1) -> noted]
+//! run run_table(0, 64, 4, 0, [15, 31, 63, 47, 63], false) => done done {70346952928, 160}
+//! run run_table(0, 0, 0, 3, [], false) => done invalid {}
+//! run run_table(0, 7, 2, 3, [6], false) => done invalid {}
+//! run run_table(0, 2, 4, 2, [], true) => done invalid {}
+//! run run_table(1, 1, 1, 0, [], false) => done done {0, 1}
+//! run run_table(1, 1, 1, 1, [], true) with [request_meter -> noted; request_meter -> noted] => done done {0, 1} trace [request_meter(0) -> noted; request_meter(1) -> noted]
+//! run run_table(1, 1, 1, 3, [], true) => done invalid {}
+//! run run_table(1, 1, 1, 3, [1], true) => done invalid {}
+//! run run_table(1, 3, 3, 0, [0, 2, 1, 2, 1], true) with [request_meter -> noted; request_meter -> noted] => done done {4413527051, 6} trace [request_meter(0) -> noted; request_meter(1) -> noted]
+//! run run_table(1, 3, 3, 1, [0, 2, 1, 2, 1], true) with [request_meter -> noted; request_meter -> noted] => done done {4413527051, 6} trace [request_meter(0) -> noted; request_meter(1) -> noted]
+//! run run_table(1, 3, 3, 2, [0, 2, 1, 2, 1], true) with [request_meter -> noted; request_meter -> noted] => done done {4413527051, 6} trace [request_meter(0) -> noted; request_meter(1) -> noted]
+//! run run_table(1, 3, 3, 3, [0, 2, 1, 2, 1], false) => done invalid {}
+//! run run_table(1, 4, 2, 0, [1, 3, 1], true) with [request_meter -> noted; request_meter -> noted] => done done {133128, 6} trace [request_meter(0) -> noted; request_meter(1) -> noted]
+//! run run_table(1, 4, 2, 2, [1, 3, 1], true) with [request_meter -> noted; request_meter -> noted] => done done {133128, 6} trace [request_meter(0) -> noted; request_meter(1) -> noted]
+//! run run_table(1, 4, 2, 0, [1, 2], false) => done invalid {}
+//! run run_table(1, 8, 8, 1, [3, 7, 5, 0, 1, 4, 6, 2], false) => done done {298516463912322340, 36}
+//! run run_table(1, 16, 8, 0, [9, 15, 3, 7, 5, 11, 13, 1, 3], false) => done done {7030019354268490316, 72}
+//! run run_table(1, 16, 8, 0, [9, 15, 3, 7, 5, 11, 13, 1, 3], true) with [request_meter -> noted; request_meter -> noted] => done done {7030019354268490316, 72} trace [request_meter(0) -> noted; request_meter(1) -> noted]
+//! run run_table(1, 64, 4, 0, [15, 31, 63, 47, 63], false) => done done {70346952928, 160}
+//! run run_table(1, 0, 0, 3, [], false) => done invalid {}
+//! run run_table(1, 7, 2, 3, [6], false) => done invalid {}
+//! run run_table(1, 2, 4, 2, [], true) => done invalid {}
+//! run run_table(2, 1, 1, 0, [], false) => done done {0, 1}
+//! run run_table(2, 1, 1, 1, [], true) with [request_meter -> noted; request_meter -> noted] => done done {0, 1} trace [request_meter(0) -> noted; request_meter(1) -> noted]
+//! run run_table(2, 1, 1, 3, [], true) => done invalid {}
+//! run run_table(2, 1, 1, 3, [1], true) => done invalid {}
+//! run run_table(2, 3, 3, 0, [0, 2, 1, 2, 1], true) with [request_meter -> noted; request_meter -> noted] => done done {4413527051, 6} trace [request_meter(0) -> noted; request_meter(1) -> noted]
+//! run run_table(2, 3, 3, 1, [0, 2, 1, 2, 1], true) with [request_meter -> noted; request_meter -> noted] => done done {4413527051, 6} trace [request_meter(0) -> noted; request_meter(1) -> noted]
+//! run run_table(2, 3, 3, 2, [0, 2, 1, 2, 1], true) with [request_meter -> noted; request_meter -> noted] => done done {4413527051, 6} trace [request_meter(0) -> noted; request_meter(1) -> noted]
+//! run run_table(2, 3, 3, 3, [0, 2, 1, 2, 1], false) => done invalid {}
+//! run run_table(2, 4, 2, 0, [1, 3, 1], true) with [request_meter -> noted; request_meter -> noted] => done done {133128, 6} trace [request_meter(0) -> noted; request_meter(1) -> noted]
+//! run run_table(2, 4, 2, 2, [1, 3, 1], true) with [request_meter -> noted; request_meter -> noted] => done done {133128, 6} trace [request_meter(0) -> noted; request_meter(1) -> noted]
+//! run run_table(2, 4, 2, 0, [1, 2], false) => done invalid {}
+//! run run_table(2, 8, 8, 1, [3, 7, 5, 0, 1, 4, 6, 2], false) => done done {298516463912322340, 36}
+//! run run_table(2, 16, 8, 0, [9, 15, 3, 7, 5, 11, 13, 1, 3], false) => done done {7030019354268490316, 72}
+//! run run_table(2, 16, 8, 0, [9, 15, 3, 7, 5, 11, 13, 1, 3], true) with [request_meter -> noted; request_meter -> noted] => done done {7030019354268490316, 72} trace [request_meter(0) -> noted; request_meter(1) -> noted]
+//! run run_table(2, 64, 4, 0, [15, 31, 63, 47, 63], false) => done done {70346952928, 160}
+//! run run_table(2, 0, 0, 3, [], false) => done invalid {}
+//! run run_table(2, 7, 2, 3, [6], false) => done invalid {}
+//! run run_table(2, 2, 4, 2, [], true) => done invalid {}
+//! run run_table(3, 1, 1, 0, [0], true) => done invalid {}
+//! run run_table(255, 1, 1, 1, [], false) => done invalid {}
