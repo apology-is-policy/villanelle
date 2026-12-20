@@ -795,3 +795,12 @@ fn each_returned_job_reaches_a_waiter_in_claim_or_deadline_order() {
         132,
     );
 }
+
+#[test]
+fn each_tube_keeps_its_pause_and_its_position_in_all_three_layouts() {
+    check_client(
+        "tube_slots",
+        include_str!("beanstalkd/tube_slots.rails"),
+        79,
+    );
+}

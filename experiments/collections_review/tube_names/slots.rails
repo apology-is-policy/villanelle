@@ -1,0 +1,86 @@
+import "../../../v2/applications/beanstalkd/schedule.rails" as schedule
+
+┄ All three candidates keep the same slot number for the lifetime
+┄ of a tube. Its position in listing order can change.
+pub struct label {name: string, at: usize}
+pub struct record {key: label, value: schedule.tube}
+pub variant seat: vacant │ live {value: box<schedule.tube>}
+
+pub variant table
+├ combined {both: [record]}
+├ separate {keys: [label], states: [schedule.tube]}
+└ indirect {keys: [label], states: [seat]}
+
+pub control create(choice: u8) ■ made {slots: table} │ invalid
+│ ? choice = 0 → ■ made {table.combined {[]}}
+│ ? choice = 1 → ■ made {table.separate {[], []}}
+│ ? choice = 2 → ■ made {table.indirect {[], []}}
+│ ■ invalid
+╵
+
+pub control append(t: &~table, name: string, at: usize) ■ added {slot: usize} │ invalid
+│ ? len(name) = 0 ∨ at = usize.max → ■ invalid
+│ key := label {name, at}
+│ Δ ~t
+│ ├ combined {both} →
+│ │ ┆ slot := len(both)
+│ │ ┆ ? slot = usize.max → ■ invalid
+│ │ ┆ Δ schedule.create(slot + 1): made {value}
+│ │ ┆ both.push(record {key, value})
+│ │ ┆ ■ added {slot}
+│ ├ separate {keys, states} →
+│ │ ┆ slot := len(keys)
+│ │ ┆ ? slot = usize.max ∨ slot ≠ len(states) → ■ invalid
+│ │ ┆ Δ schedule.create(slot + 1): made {value}
+│ │ ┆ keys.push(key)
+│ │ ┆ states.push(value)
+│ │ ┆ ■ added {slot}
+│ └ indirect {keys, seats} →
+│   ┆ slot := len(keys)
+│   ┆ ? slot = usize.max ∨ slot ≠ len(seats) → ■ invalid
+│   ┆ Δ schedule.create(slot + 1): made {inner}
+│   ┆ keys.push(key)
+│   ┆ seats.push(seat.live {box(inner)})
+│   ┆ ■ added {slot}
+╵
+
+pub control read(t: &table, slot: usize) ■ found {key: &label ∈ t} │ missing
+│ Δ t
+│ ├ combined {both} →
+│ │ ┆ ? slot ≥ len(both) → ■ missing
+│ │ ┆ ? both[slot].key.at = usize.max → ■ missing
+│ │ ┆ ■ found {both[slot].key}
+│ ├ separate {keys, states} →
+│ │ ┆ ? slot ≥ len(keys) → ■ missing
+│ │ ┆ ? keys[slot].at = usize.max → ■ missing
+│ │ ┆ ■ found {keys[slot]}
+│ └ indirect {keys, seats} →
+│   ┆ ? slot ≥ len(keys) → ■ missing
+│   ┆ ? keys[slot].at = usize.max → ■ missing
+│   ┆ ■ found {keys[slot]}
+╵
+
+pub control edit(t: &~table, slot: usize)
+    ■ found {value: &~schedule.tube ∈ t} │ missing
+│ Δ ~t
+│ ├ combined {both} →
+│ │ ┆ ? slot ≥ len(both) → ■ missing
+│ │ ┆ ? both[slot].key.at = usize.max → ■ missing
+│ │ ┆ ■ found {~both[slot].value}
+│ ├ separate {keys, states} →
+│ │ ┆ ? slot ≥ len(keys) ∨ slot ≥ len(states) → ■ missing
+│ │ ┆ ? keys[slot].at = usize.max → ■ missing
+│ │ ┆ ■ found {~states[slot]}
+│ └ indirect {keys, seats} →
+│   ┆ ? slot ≥ len(keys) ∨ slot ≥ len(seats) → ■ missing
+│   ┆ ? keys[slot].at = usize.max → ■ missing
+│   ┆ Δ ~seats[slot]: live {inner} │ vacant → ■ missing
+│   ┆ ■ found {~inner}
+╵
+
+pub control pause(t: &~table, slot: usize, now: i64, seconds: u32)
+    ■ changed {count: u64, until: i64} │ missing │ overflow
+│ Δ edit(~t, slot): found {v} │ missing → ■ missing
+│ Δ schedule.pause(~v, now, seconds): paused {until} │ overflow → ■ overflow
+│ ■ changed {v.pauses, until}
+╵

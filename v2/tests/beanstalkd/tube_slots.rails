@@ -1,0 +1,125 @@
+import "../../../experiments/collections_review/tube_names/slots.rails" as slots
+
+pub control probe(choice: u8, names: [string], change: usize, see: usize)
+    ■ seen {name: string, at: usize, number: usize, pauses: u64, until: i64}
+    ■ invalid │ missing │ inconsistent
+│ Δ slots.create(choice): made {~t} │ invalid → ■ invalid
+│ ↻ more(i: usize := 0)
+│ ║ ⊢ i ≤ len(names)
+│ ║ ? i = len(names) → □ inspect
+│ ║ Δ slots.append(~t, clone(names[i]), len(names) - i)
+│ ║ ├ added {slot}
+│ ║ └ invalid → ■ invalid
+│ ║ ? slot ≠ i → ■ inconsistent
+│ ║ ↑ more(i + 1)
+╞═ inspect
+│ ┆ Δ slots.pause(~t, change, 3, 5)
+│ ┆ ├ changed {count, end}
+│ ┆ ├ missing  → ■ missing
+│ ┆ └ overflow → ■ inconsistent
+│ ┆ ? count ≠ 1 ∨ end ≠ 5000000003 → ■ inconsistent
+│ ┆ Δ slots.read(t, see): found {key} │ missing → ■ missing
+│ ┆ name := clone(key.name)
+│ ┆ at := usize(key.at)
+│ ┆ Δ slots.edit(~t, see): found {w} │ missing → ■ inconsistent
+│ ┆ ? w.buried_jobs.tube ≠ w.number → ■ inconsistent
+│ ┆ Δ w.service
+│ ┆ ├ active                   → ■ seen {name, at, w.number, w.pauses, 0}
+│ ┆ └ paused {duration, until} → ■ seen {name, at, w.number, w.pauses, until}
+╵
+
+pub control refuse(choice: u8, mode: u8) ■ invalid │ overflow │ missing │ inconsistent
+│ Δ slots.create(choice): made {~t} │ invalid → ■ invalid
+│ ~at: usize := 0
+│ ? mode = 1 → at ← usize.max
+│ Δ slots.append(~t, "q", at): added {slot} │ invalid → ■ invalid
+│ Δ slots.pause(~t, slot, i64.max, 0)
+│ ├ overflow
+│ ├ changed → ■ inconsistent
+│ └ missing → ■ inconsistent
+│ Δ slots.edit(~t, slot): found {v} │ missing → ■ inconsistent
+│ ? v.pauses ≠ 0 → ■ inconsistent
+│ ? mode = 2 →
+│ ┆ Δ slots.edit(~t, slot +% 1): found → ■ inconsistent │ missing → ■ missing
+│ ■ overflow
+╵
+
+//! run refuse(0, 0) => done overflow {}
+//! run refuse(0, 1) => done invalid {}
+//! run refuse(0, 2) => done missing {}
+//! run refuse(1, 0) => done overflow {}
+//! run refuse(1, 1) => done invalid {}
+//! run refuse(1, 2) => done missing {}
+//! run refuse(2, 0) => done overflow {}
+//! run refuse(2, 1) => done invalid {}
+//! run refuse(2, 2) => done missing {}
+//! run probe(0, [], 0, 0) => done missing {}
+//! run probe(0, ["default", ""], 0, 0) => done invalid {}
+//! run probe(0, ["default"], 0, 0) => done seen {"default", 1, 1, 1, 5000000003}
+//! run probe(0, ["default"], 1, 0) => done missing {}
+//! run probe(0, ["default"], 0, 1) => done missing {}
+//! run probe(0, ["default","q1"], 0, 0) => done seen {"default", 2, 1, 1, 5000000003}
+//! run probe(0, ["default","q1"], 1, 1) => done seen {"q1", 1, 2, 1, 5000000003}
+//! run probe(0, ["default","q1"], 0, 1) => done seen {"q1", 1, 2, 0, 0}
+//! run probe(0, ["default","q1"], 1, 0) => done seen {"default", 2, 1, 0, 0}
+//! run probe(0, ["default","q1"], 2, 0) => done missing {}
+//! run probe(0, ["default","q1"], 0, 2) => done missing {}
+//! run probe(0, ["default","q1","q2"], 0, 0) => done seen {"default", 3, 1, 1, 5000000003}
+//! run probe(0, ["default","q1","q2"], 2, 2) => done seen {"q2", 1, 3, 1, 5000000003}
+//! run probe(0, ["default","q1","q2"], 0, 2) => done seen {"q2", 1, 3, 0, 0}
+//! run probe(0, ["default","q1","q2"], 2, 0) => done seen {"default", 3, 1, 0, 0}
+//! run probe(0, ["default","q1","q2"], 3, 0) => done missing {}
+//! run probe(0, ["default","q1","q2"], 0, 3) => done missing {}
+//! run probe(0, ["default","q1","q2","q3","q4","q5","q6"], 0, 0) => done seen {"default", 7, 1, 1, 5000000003}
+//! run probe(0, ["default","q1","q2","q3","q4","q5","q6"], 6, 6) => done seen {"q6", 1, 7, 1, 5000000003}
+//! run probe(0, ["default","q1","q2","q3","q4","q5","q6"], 0, 6) => done seen {"q6", 1, 7, 0, 0}
+//! run probe(0, ["default","q1","q2","q3","q4","q5","q6"], 6, 0) => done seen {"default", 7, 1, 0, 0}
+//! run probe(0, ["default","q1","q2","q3","q4","q5","q6"], 7, 0) => done missing {}
+//! run probe(0, ["default","q1","q2","q3","q4","q5","q6"], 0, 7) => done missing {}
+//! run probe(1, [], 0, 0) => done missing {}
+//! run probe(1, ["default", ""], 0, 0) => done invalid {}
+//! run probe(1, ["default"], 0, 0) => done seen {"default", 1, 1, 1, 5000000003}
+//! run probe(1, ["default"], 1, 0) => done missing {}
+//! run probe(1, ["default"], 0, 1) => done missing {}
+//! run probe(1, ["default","q1"], 0, 0) => done seen {"default", 2, 1, 1, 5000000003}
+//! run probe(1, ["default","q1"], 1, 1) => done seen {"q1", 1, 2, 1, 5000000003}
+//! run probe(1, ["default","q1"], 0, 1) => done seen {"q1", 1, 2, 0, 0}
+//! run probe(1, ["default","q1"], 1, 0) => done seen {"default", 2, 1, 0, 0}
+//! run probe(1, ["default","q1"], 2, 0) => done missing {}
+//! run probe(1, ["default","q1"], 0, 2) => done missing {}
+//! run probe(1, ["default","q1","q2"], 0, 0) => done seen {"default", 3, 1, 1, 5000000003}
+//! run probe(1, ["default","q1","q2"], 2, 2) => done seen {"q2", 1, 3, 1, 5000000003}
+//! run probe(1, ["default","q1","q2"], 0, 2) => done seen {"q2", 1, 3, 0, 0}
+//! run probe(1, ["default","q1","q2"], 2, 0) => done seen {"default", 3, 1, 0, 0}
+//! run probe(1, ["default","q1","q2"], 3, 0) => done missing {}
+//! run probe(1, ["default","q1","q2"], 0, 3) => done missing {}
+//! run probe(1, ["default","q1","q2","q3","q4","q5","q6"], 0, 0) => done seen {"default", 7, 1, 1, 5000000003}
+//! run probe(1, ["default","q1","q2","q3","q4","q5","q6"], 6, 6) => done seen {"q6", 1, 7, 1, 5000000003}
+//! run probe(1, ["default","q1","q2","q3","q4","q5","q6"], 0, 6) => done seen {"q6", 1, 7, 0, 0}
+//! run probe(1, ["default","q1","q2","q3","q4","q5","q6"], 6, 0) => done seen {"default", 7, 1, 0, 0}
+//! run probe(1, ["default","q1","q2","q3","q4","q5","q6"], 7, 0) => done missing {}
+//! run probe(1, ["default","q1","q2","q3","q4","q5","q6"], 0, 7) => done missing {}
+//! run probe(2, [], 0, 0) => done missing {}
+//! run probe(2, ["default", ""], 0, 0) => done invalid {}
+//! run probe(2, ["default"], 0, 0) => done seen {"default", 1, 1, 1, 5000000003}
+//! run probe(2, ["default"], 1, 0) => done missing {}
+//! run probe(2, ["default"], 0, 1) => done missing {}
+//! run probe(2, ["default","q1"], 0, 0) => done seen {"default", 2, 1, 1, 5000000003}
+//! run probe(2, ["default","q1"], 1, 1) => done seen {"q1", 1, 2, 1, 5000000003}
+//! run probe(2, ["default","q1"], 0, 1) => done seen {"q1", 1, 2, 0, 0}
+//! run probe(2, ["default","q1"], 1, 0) => done seen {"default", 2, 1, 0, 0}
+//! run probe(2, ["default","q1"], 2, 0) => done missing {}
+//! run probe(2, ["default","q1"], 0, 2) => done missing {}
+//! run probe(2, ["default","q1","q2"], 0, 0) => done seen {"default", 3, 1, 1, 5000000003}
+//! run probe(2, ["default","q1","q2"], 2, 2) => done seen {"q2", 1, 3, 1, 5000000003}
+//! run probe(2, ["default","q1","q2"], 0, 2) => done seen {"q2", 1, 3, 0, 0}
+//! run probe(2, ["default","q1","q2"], 2, 0) => done seen {"default", 3, 1, 0, 0}
+//! run probe(2, ["default","q1","q2"], 3, 0) => done missing {}
+//! run probe(2, ["default","q1","q2"], 0, 3) => done missing {}
+//! run probe(2, ["default","q1","q2","q3","q4","q5","q6"], 0, 0) => done seen {"default", 7, 1, 1, 5000000003}
+//! run probe(2, ["default","q1","q2","q3","q4","q5","q6"], 6, 6) => done seen {"q6", 1, 7, 1, 5000000003}
+//! run probe(2, ["default","q1","q2","q3","q4","q5","q6"], 0, 6) => done seen {"q6", 1, 7, 0, 0}
+//! run probe(2, ["default","q1","q2","q3","q4","q5","q6"], 6, 0) => done seen {"default", 7, 1, 0, 0}
+//! run probe(2, ["default","q1","q2","q3","q4","q5","q6"], 7, 0) => done missing {}
+//! run probe(2, ["default","q1","q2","q3","q4","q5","q6"], 0, 7) => done missing {}
+//! run probe(3, ["default"], 0, 0) => done invalid {}

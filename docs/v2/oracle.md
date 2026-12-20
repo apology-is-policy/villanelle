@@ -19987,6 +19987,22 @@ The client reported `reply line`, the server reported
 `stopped after 2 connections with 1 errors` and the runner
 reported `0 failures; 1 errors.`
 
+### 16.550 Writing through three tube directories, 18 December 2026
+
+The three candidates in `experiments/collections_review/tube_names/slots.rails`
+store a real `schedule.tube` beside each label, in a second vector,
+or in a box per live slot. The number in the tube and in its buried
+list is one more than the slot. Neither depends on listing position.
+
+`each_tube_keeps_its_pause_and_its_position_in_all_three_layouts`
+checks 79 cases. Pause one slot, read it or a neighbour, compare
+name, position, number, counter and end time. Refuse an absent slot,
+an empty name, the absent position and a time that would overflow.
+`vn2 check v2/tests/beanstalkd/tube_slots.rails` validated 3,000
+certificates. Sixteen changes failed, among them writing the first
+slot, changing the number and ignoring the pause duration. There
+are no timing results at this step.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

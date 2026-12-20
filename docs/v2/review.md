@@ -3083,6 +3083,17 @@ The single-tube port fails this comparison at `use alpha`.
 Keep the failure until the two lists and the job references
 are live on the wire.
 
+**18 December 2026, tube storage and [U21].** The three candidates
+have the same 79 outcomes so far (oracle 16.550). In the first
+fixture a direct import of `../../applications/beanstalkd/schedule.rails`
+alongside the one through the experiment worked from the repository
+root. From `v2`, the native test stopped before compilation with
+`borrowed place has type schedule__tube, and schedule__tube_2 is expected [C1]`.
+The second path went up to the parent directory and back through
+`v2`. The two names of one file were read as distinct modules.
+The fixture calls the pause operation through the candidate now.
+The disk reader still needs a regression for the two imports.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
