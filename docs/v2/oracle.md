@@ -18224,6 +18224,30 @@ rows per run. A separate check read all ten table rows back
 against the two summaries and caught a change from 2,305.4 to
 2,305.3. No socket or task scheduling is included.
 
+### 16.486 A sender in a shared cell, 18 December 2026
+
+[A task](../../v2/tests/beanstalkd/send_shared.rails)
+gets a borrow of a cell containing two promises. It uses
+checked swap and pop to take one by position. The opening
+ends before delivery. Only after the last task has left
+can the caller take the contents, consume the vector and
+abandon any senders still there. The second future must
+observe abandonment.
+
+```sh
+cd v2
+cargo test --locked --test beanstalkd_jobs a_task_draws_the_selected_sender
+cargo test --locked --test beanstalkd_jobs a_reply_survives_reuse
+```
+
+All 75 new and 50 earlier cases agreed in the two interpreters
+at both widths and the four native configurations. Checks
+include a stop before delivery, an out-of-range position,
+an empty cell, a reused job slot and both sides of deadline
+overflow. Fourteen separate changes failed cases. They include
+exchanging the wrong element and miscounting the promises
+abandoned during shutdown.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

@@ -612,3 +612,12 @@ fn deletion_distinguishes_a_free_job_from_a_foreign_reservation() {
 fn only_the_owner_can_change_a_reservation_in_the_shared_queue() {
     check_client("ownership", include_str!("beanstalkd/ownership.rails"), 64);
 }
+
+#[test]
+fn a_task_draws_the_selected_sender_from_a_shared_cell() {
+    check_client(
+        "send_shared",
+        include_str!("beanstalkd/send_shared.rails"),
+        75,
+    );
+}

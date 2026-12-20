@@ -8,7 +8,7 @@ import "../../applications/beanstalkd/store.rails" as store
 
 ┄ First try an empty tube. Then give on the same link. Reuse
 ┄ the directory slot before the waiting task can see its reply.
-async control supply(data: [u8], now: i64, giver: promise<output.pending>)
+pub async control supply(data: [u8], now: i64, giver: promise<output.pending>)
     ■ sent {until: i64} │ restored {claims: u32} │ refused │ broken
 │ Δ store.create(): made {~s}
 │ Δ schedule.create(7): made {~t}
@@ -55,7 +55,7 @@ async control supply(data: [u8], now: i64, giver: promise<output.pending>)
 │ ■ sent {until}
 ╵
 
-async control receive(link: future<output.pending>, stop: bool)
+pub async control receive(link: future<output.pending>, stop: bool)
     ■ reply {send: output.pending} │ left │ refused │ broken
 │ ~answer := link
 │ ? stop →

@@ -1,0 +1,148 @@
+import "delivery.rails" as message
+import "send_task.rails" as task
+import "../../applications/beanstalkd/output.rails" as output
+
+┄ A fixture with two links. Put the selected sender first or last.
+control stage(g: promise<output.pending>, h: promise<output.pending>, last: bool)
+    ■ made {links: cell<[promise<output.pending>]>}
+│ ? last → ■ made {cell([▾h, ▾g])}
+│ ■ made {cell([▾g, ▾h])}
+╵
+
+control pull(links: &cell<[promise<output.pending>]>, at: usize)
+    ■ taken {sender: promise<output.pending>} │ missing
+│ q: &~[promise<output.pending>] := ~open(links)
+│ ? len(q) = 0 → ■ missing
+│ Δ q.swap(at, len(q) - 1): swapped │ out_of_bounds → ■ missing
+│ Δ q.pop(): item {sender} │ empty → ■ missing
+│ ■ taken {▾sender}
+╵
+
+control close(links: cell<[promise<output.pending>]>)
+    ■ closed {count: usize}
+│ ↻ drain(left: [promise<output.pending>] := contents(▾links), n: usize := 0)
+│ ║ Δ take(▾left): item {g, rest} │ empty → ■ closed {n}
+│ ║ abandon(▾g)
+│ ║ ↑ drain(▾rest, n +% 1)
+╵
+
+async control post(links: &cell<[promise<output.pending>]>, at: usize, data: [u8], now: i64)
+    ■ sent {until: i64} │ restored {claims: u32} │ refused │ absent │ broken
+│ Δ pull(links, at): taken {g} │ missing → ■ absent
+│ Δ await task.supply(data, now, ▾g)
+│ ├ sent {until}      → ■ sent {until}
+│ ├ restored {claims} → ■ restored {claims}
+│ ├ refused           → ■ refused
+│ └ broken            → ■ broken
+╵
+
+pub async control relay(data: &[u8], now: i64, at: usize, stop: bool)
+    ■ sent {header: [u8], data: [u8], until: i64}
+    ■ restored {claims: u32} │ refused │ absent │ broken
+│ Δ promise(): made {g: promise<output.pending>, answer}
+│ Δ promise(): made {h: promise<output.pending>, ~spare}
+│ Δ stage(▾g, ▾h, at = 1): made {links}
+│ ~pool: tasks<post> := tasks()
+│ spawn post(links, at, clone(data), now) into pool
+│ Δ await task.receive(answer, stop ∨ at > 1): reply {response} │ left │ refused │ broken
+│ work: Δ await next pool: sent {until} │ restored {claims} │ refused │ absent │ broken │ empty → ⊥
+│ Δ await next pool: sent → ⊥ │ restored → ⊥ │ refused → ⊥ │ absent → ⊥ │ broken → ⊥ │ empty
+│ Δ close(▾links): closed {count}
+│ Δ await take(~spare): given → ■ broken │ abandoned │ cancelled → ■ broken
+╞═ receive.left ∧ work.absent
+│ ┆ ? count = 2 → ■ absent
+│ ┆ ■ broken
+│ ? count ≠ 1 → ■ broken
+╞═ receive.reply ∧ work.sent: forward message.inspect(response, until)
+╞═ receive.left ∧ work.restored: ■ restored {claims}
+╞═ (receive.refused ∨ receive.left) ∧ work.refused: ■ refused
+│ ■ broken
+╵
+
+pub control empty_slot(at: usize) ■ clean {count: usize} │ broken
+│ links: cell<[promise<output.pending>]> := cell([])
+│ Δ pull(links, at)
+│ ├ taken {g} →
+│ │ ┆ abandon(▾g)
+│ │ ┆ Δ close(▾links): closed
+│ │ ┆ ■ broken
+│ └ missing
+│ Δ close(▾links): closed {count}
+│ ■ clean {count}
+╵
+
+//! run relay([], 0, 0, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 48, 13, 10], [], 7000000000}
+//! run relay([], 0, 0, true) => done restored {1}
+//! run relay([], -11, 0, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 48, 13, 10], [], 6999999989}
+//! run relay([], -11, 0, true) => done restored {1}
+//! run relay([], 9223372029854775807, 0, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 48, 13, 10], [], 9223372036854775807}
+//! run relay([], 9223372029854775807, 0, true) => done restored {1}
+//! run relay([], 9223372029854775808, 0, false) => done refused {}
+//! run relay([], 9223372029854775808, 0, true) => done refused {}
+//! run relay([], 0, 1, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 48, 13, 10], [], 7000000000}
+//! run relay([], 0, 1, true) => done restored {1}
+//! run relay([], -11, 1, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 48, 13, 10], [], 6999999989}
+//! run relay([], -11, 1, true) => done restored {1}
+//! run relay([], 9223372029854775807, 1, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 48, 13, 10], [], 9223372036854775807}
+//! run relay([], 9223372029854775807, 1, true) => done restored {1}
+//! run relay([], 9223372029854775808, 1, false) => done refused {}
+//! run relay([], 9223372029854775808, 1, true) => done refused {}
+//! run relay([], 1, 2, false) => done absent {}
+//! run relay([], 1, 4294967295, false) => done absent {}
+//! run relay([0, 255, 90], 0, 0, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 51, 13, 10], [0, 255, 90], 7000000000}
+//! run relay([0, 255, 90], 0, 0, true) => done restored {1}
+//! run relay([0, 255, 90], -11, 0, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 51, 13, 10], [0, 255, 90], 6999999989}
+//! run relay([0, 255, 90], -11, 0, true) => done restored {1}
+//! run relay([0, 255, 90], 9223372029854775807, 0, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 51, 13, 10], [0, 255, 90], 9223372036854775807}
+//! run relay([0, 255, 90], 9223372029854775807, 0, true) => done restored {1}
+//! run relay([0, 255, 90], 9223372029854775808, 0, false) => done refused {}
+//! run relay([0, 255, 90], 9223372029854775808, 0, true) => done refused {}
+//! run relay([0, 255, 90], 0, 1, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 51, 13, 10], [0, 255, 90], 7000000000}
+//! run relay([0, 255, 90], 0, 1, true) => done restored {1}
+//! run relay([0, 255, 90], -11, 1, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 51, 13, 10], [0, 255, 90], 6999999989}
+//! run relay([0, 255, 90], -11, 1, true) => done restored {1}
+//! run relay([0, 255, 90], 9223372029854775807, 1, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 51, 13, 10], [0, 255, 90], 9223372036854775807}
+//! run relay([0, 255, 90], 9223372029854775807, 1, true) => done restored {1}
+//! run relay([0, 255, 90], 9223372029854775808, 1, false) => done refused {}
+//! run relay([0, 255, 90], 9223372029854775808, 1, true) => done refused {}
+//! run relay([0, 255, 90], 1, 2, false) => done absent {}
+//! run relay([0, 255, 90], 1, 4294967295, false) => done absent {}
+//! run relay([1, 2], 0, 0, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 50, 13, 10], [1, 2], 7000000000}
+//! run relay([1, 2], 0, 0, true) => done restored {1}
+//! run relay([1, 2], -11, 0, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 50, 13, 10], [1, 2], 6999999989}
+//! run relay([1, 2], -11, 0, true) => done restored {1}
+//! run relay([1, 2], 9223372029854775807, 0, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 50, 13, 10], [1, 2], 9223372036854775807}
+//! run relay([1, 2], 9223372029854775807, 0, true) => done restored {1}
+//! run relay([1, 2], 9223372029854775808, 0, false) => done refused {}
+//! run relay([1, 2], 9223372029854775808, 0, true) => done refused {}
+//! run relay([1, 2], 0, 1, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 50, 13, 10], [1, 2], 7000000000}
+//! run relay([1, 2], 0, 1, true) => done restored {1}
+//! run relay([1, 2], -11, 1, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 50, 13, 10], [1, 2], 6999999989}
+//! run relay([1, 2], -11, 1, true) => done restored {1}
+//! run relay([1, 2], 9223372029854775807, 1, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 50, 13, 10], [1, 2], 9223372036854775807}
+//! run relay([1, 2], 9223372029854775807, 1, true) => done restored {1}
+//! run relay([1, 2], 9223372029854775808, 1, false) => done refused {}
+//! run relay([1, 2], 9223372029854775808, 1, true) => done refused {}
+//! run relay([1, 2], 1, 2, false) => done absent {}
+//! run relay([1, 2], 1, 4294967295, false) => done absent {}
+//! run relay([10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0], 0, 0, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 49, 49, 13, 10], [10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0], 7000000000}
+//! run relay([10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0], 0, 0, true) => done restored {1}
+//! run relay([10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0], -11, 0, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 49, 49, 13, 10], [10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0], 6999999989}
+//! run relay([10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0], -11, 0, true) => done restored {1}
+//! run relay([10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0], 9223372029854775807, 0, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 49, 49, 13, 10], [10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0], 9223372036854775807}
+//! run relay([10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0], 9223372029854775807, 0, true) => done restored {1}
+//! run relay([10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0], 9223372029854775808, 0, false) => done refused {}
+//! run relay([10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0], 9223372029854775808, 0, true) => done refused {}
+//! run relay([10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0], 0, 1, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 49, 49, 13, 10], [10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0], 7000000000}
+//! run relay([10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0], 0, 1, true) => done restored {1}
+//! run relay([10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0], -11, 1, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 49, 49, 13, 10], [10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0], 6999999989}
+//! run relay([10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0], -11, 1, true) => done restored {1}
+//! run relay([10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0], 9223372029854775807, 1, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 49, 49, 13, 10], [10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0], 9223372036854775807}
+//! run relay([10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0], 9223372029854775807, 1, true) => done restored {1}
+//! run relay([10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0], 9223372029854775808, 1, false) => done refused {}
+//! run relay([10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0], 9223372029854775808, 1, true) => done refused {}
+//! run relay([10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0], 1, 2, false) => done absent {}
+//! run relay([10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0], 1, 4294967295, false) => done absent {}
+//! run empty_slot(0) => done clean {0}
+//! run empty_slot(1) => done clean {0}
+//! run empty_slot(4294967295) => done clean {0}

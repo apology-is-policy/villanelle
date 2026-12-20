@@ -2698,6 +2698,12 @@ proportional to membership. The author has the recommendation.
 These timings cover registration, delivery and withdrawal in
 the study. Registration of waiting tasks in the port is open.
 
+Section 16.486 tests two promises in a shared cell with
+`a_task_draws_the_selected_sender_from_a_shared_cell`. The
+fixture chooses an index before starting the task. Selection
+among waiting clients, transfer of their reservation ledgers
+and cancellation in the server remain open.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
