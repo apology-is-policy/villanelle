@@ -18049,6 +18049,30 @@ and four native configurations agreed. Fourteen changes failed
 cases, including an old start time on touch, a priority and
 delay exchanged and a burial always applied to job one.
 
+### 16.479 Tick both clocks before observing the queue, 18 December 2026
+
+[A timed command](../../v2/applications/beanstalkd/client.rails)
+can already be in the buffer when the preceding reply
+finishes. Its clock sample must return the worker's expired
+jobs as well as running the tube timers. Otherwise a queue
+head can be missing and a report can show a reservation past
+its deadline. Repeat the check if a put had to await its body.
+
+```sh
+cd v2
+cargo test --locked --test beanstalkd_transport the_client_reserves_a_job
+cargo test --locked --test beanstalkd_transport the_listener_reaps
+```
+
+[22 cases](../../v2/tests/beanstalkd/claims.rails)
+use equality and one nanosecond past the deadline for eleven
+commands or stages. Before the change all eleven late cases
+failed. In one, `peek-ready` offered `NOT_FOUND` in place
+of job 1. With the change all 119 cases and the 66 service
+cases agreed in the interpreters and four native configurations.
+Replacing nine individual calls by a clock read without
+advancing the queue failed a case each.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

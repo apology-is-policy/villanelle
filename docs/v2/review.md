@@ -2655,6 +2655,14 @@ exchange. The timer can interrupt a send. Commands that read
 queue heads or statistics still advance only the tube clock
 at their own sample.
 
+18 December 2026, section 16.479. Timed commands could
+observe an expired job as held after another command on
+the same read. Fixed in `client.current`. The test
+`the_client_reserves_a_job_by_id_across_a_pause` checks
+both sides of the deadline for queue heads, reports, both
+kicks, pausing and each stage of put. A different worker's
+ledger is still serviced by its own timer.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

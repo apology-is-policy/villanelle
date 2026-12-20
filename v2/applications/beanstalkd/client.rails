@@ -82,26 +82,19 @@ control found(id: u64, data: [u8], used: usize)
 │ ■ answer {message, used}
 ╵
 
-┄ Sample at a command and again if a body needed another read.
-┄ The cell closes before any further await.
-control advance(common: &cell<session.queue>, from: clock.source)
-    ■ current {now: i64} │ stop {why: finish}
-    uses clock.read
-│ Δ clock.read(from): at {now} │ failed → ■ stop {finish.failed}
-│ Δ session.tick(common, now)
-│ ├ idle         → ■ current {now}
-│ ├ waiting      → ■ current {now}
-│ └ inconsistent → ■ stop {finish.broken}
-╵
-
-┄ A request can be buffered already. At a command that
-┄ claims or retimes a job, use one sample for the whole turn.
+┄ A request can be buffered already. Let the same sample
+┄ advance the tube and this worker's reservations. Sample
+┄ again when a put had to wait for the rest of the body.
 control current(
     common: &cell<session.queue>, book: &~held.ledger, from: clock.source
 )
     ■ at {time: i64} │ stop {why: finish}
     uses clock.read
-│ Δ advance(common, from): current {now} │ stop {why} → ■ stop {why}
+│ Δ clock.read(from): at {now} │ failed → ■ stop {finish.failed}
+│ Δ session.tick(common, now)
+│ ├ idle
+│ ├ waiting
+│ └ inconsistent → ■ stop {finish.broken}
 │ Δ ownership.drain(common, ~book, schedule.event.tick {now})
 │ ├ empty        → ■ at {now}
 │ ├ waiting      → ■ at {now}
@@ -137,20 +130,25 @@ control alter(
 │ └ inconsistent → ■ stop {finish.broken}
 ╵
 
-control first(common: &cell<session.queue>, from: clock.source, which: peek.source, used: usize)
+control first(
+    common: &cell<session.queue>, book: &~held.ledger, from: clock.source, which: peek.source,
+    used: usize
+)
     ■ answer {message: output.pending, count: usize} │ stop {why: finish}
     uses clock.read
-│ Δ advance(common, from): current │ stop {why} → ■ stop {why}
+│ Δ current(common, ~book, from): at │ stop {why} → ■ stop {why}
 │ Δ session.head(common, which)
 │ ├ found {id, data} → forward found(id, data, used)
 │ ├ missing          → forward word(reply.status.not_found, used)
 │ └ inconsistent     → ■ stop {finish.broken}
 ╵
 
-control report(common: &cell<session.queue>, from: clock.source, id: u64, used: usize)
+control report(
+    common: &cell<session.queue>, book: &~held.ledger, from: clock.source, id: u64, used: usize
+)
     ■ answer {message: output.pending, count: usize} │ stop {why: finish}
     uses clock.read
-│ Δ advance(common, from): current {now} │ stop {why} → ■ stop {why}
+│ Δ current(common, ~book, from): at {now} │ stop {why} → ■ stop {why}
 │ Δ session.report(common, id)
 │ ├ found {name, r}
 │ ├ missing      → forward word(reply.status.not_found, used)
@@ -161,14 +159,15 @@ control report(common: &cell<session.queue>, from: clock.source, id: u64, used: 
 ╵
 
 control tube_report(
-    common: &cell<session.queue>, from: clock.source, wanted: &string, used: usize
+    common: &cell<session.queue>, book: &~held.ledger, from: clock.source, wanted: &string,
+    used: usize
 )
     ■ answer {message: output.pending, count: usize} │ stop {why: finish}
     uses clock.read
 │ Δ session.find_tube(common, wanted)
 │ ├ present
 │ └ absent → forward word(reply.status.not_found, used)
-│ Δ advance(common, from): current {now} │ stop {why} → ■ stop {why}
+│ Δ current(common, ~book, from): at {now} │ stop {why} → ■ stop {why}
 │ Δ session.tube_report(common, now)
 │ ├ found {name, r}
 │ └ inconsistent → ■ stop {finish.broken}
@@ -177,10 +176,12 @@ control tube_report(
 │ └ bad_name    → ■ stop {finish.broken}
 ╵
 
-control server_report(common: &cell<session.queue>, from: clock.source, limit: u32, used: usize)
+control server_report(
+    common: &cell<session.queue>, book: &~held.ledger, from: clock.source, limit: u32, used: usize
+)
     ■ answer {message: output.pending, count: usize} │ stop {why: finish}
     uses clock.read, process.read
-│ Δ advance(common, from): current {now} │ stop {why} → ■ stop {why}
+│ Δ current(common, ~book, from): at {now} │ stop {why} → ■ stop {why}
 │ Δ session.server_report(common, limit)
 │ ├ found {r}
 │ └ inconsistent → ■ stop {finish.broken}
@@ -234,7 +235,7 @@ async control step(
 │ │ ┆ ├ marked
 │ │ ┆ ├ known
 │ │ ┆ └ inconsistent → ■ stop {finish.broken}
-│ │ ┆ Δ advance(common, from): current {created} │ stop {why} → ■ stop {why}
+│ │ ┆ Δ current(common, ~who.book, from): at {created} │ stop {why} → ■ stop {why}
 │ │ ┆ Δ session.begin(common, pri, delay, ttr, created)
 │ │ ┆ ├ issued {ticket}
 │ │ ┆ ├ no_ids       → ■ stop {finish.broken}
@@ -252,15 +253,17 @@ async control step(
 │ │ ┆ ├ cancelled         → forward drop_body(common, ticket, finish.cancelled)
 │ │ ┆ ├ invalid_count     → forward drop_body(common, ticket, finish.invalid_count)
 │ │ ┆ └ inconsistent      → forward drop_body(common, ticket, finish.broken)
-│ │ ┆ Δ advance(common, from): current {now} │ stop {end} → forward drop_body(common, ticket, end)
+│ │ ┆ Δ current(common, ~who.book, from)
+│ │ ┆ ├ at {now}
+│ │ ┆ └ stop {end} → forward drop_body(common, ticket, end)
 │ │ ┆ forward publish(common, ticket, now, bytes_in, used)
 │ ├ peek {id, used} →
 │ │ ┆ Δ session.by_id(common, id)
 │ │ ┆ ├ found {data} → forward found(id, data, used)
 │ │ ┆ └ missing      → forward word(reply.status.not_found, used)
-│ ├ peek_ready {used}         → forward first(common, from, peek.source.ready, used)
-│ ├ peek_delayed {used}       → forward first(common, from, peek.source.delayed, used)
-│ ├ peek_buried {used}        → forward first(common, from, peek.source.buried, used)
+│ ├ peek_ready {used}         → forward first(common, ~who.book, from, peek.source.ready, used)
+│ ├ peek_delayed {used}       → forward first(common, ~who.book, from, peek.source.delayed, used)
+│ ├ peek_buried {used}        → forward first(common, ~who.book, from, peek.source.buried, used)
 │ ├ quit                      → ■ stop {finish.quit}
 │ ├ rejected {reason}         → forward word(reason, 0)
 │ ├ disconnected              → ■ stop {finish.disconnected}
@@ -283,7 +286,7 @@ async control step(
 │ │ ┆ Δ session.find_tube(common, tube)
 │ │ ┆ ├ present
 │ │ ┆ └ absent → forward word(reply.status.not_found, used)
-│ │ ┆ Δ advance(common, from): current {now} │ stop {why} → ■ stop {why}
+│ │ ┆ Δ current(common, ~who.book, from): at {now} │ stop {why} → ■ stop {why}
 │ │ ┆ Δ session.pause(common, now, delay)
 │ │ ┆ ├ paused   → forward word(reply.status.paused, used)
 │ │ ┆ └ overflow → ■ stop {finish.broken}
@@ -306,19 +309,19 @@ async control step(
 │ │ ┆ Δ current(common, ~who.book, from): at {now} │ stop {why} → ■ stop {why}
 │ │ ┆ forward alter(common, ~who.book, id, ownership.change.touch {now}, used)
 │ ├ kick {bound, used} →
-│ │ ┆ Δ advance(common, from): current │ stop {why} → ■ stop {why}
+│ │ ┆ Δ current(common, ~who.book, from): at │ stop {why} → ■ stop {why}
 │ │ ┆ Δ session.kick(common, bound)
 │ │ ┆ ├ kicked {n}   → forward word(reply.status.kick_count {n}, used)
 │ │ ┆ └ inconsistent → ■ stop {finish.broken}
 │ ├ kick_job {id, used} →
-│ │ ┆ Δ advance(common, from): current │ stop {why} → ■ stop {why}
+│ │ ┆ Δ current(common, ~who.book, from): at │ stop {why} → ■ stop {why}
 │ │ ┆ Δ session.kick_job(common, id)
 │ │ ┆ ├ kicked       → forward word(reply.status.kicked, used)
 │ │ ┆ ├ missing      → forward word(reply.status.not_found, used)
 │ │ ┆ └ inconsistent → ■ stop {finish.broken}
-│ ├ stats {used}              → forward server_report(common, from, limit, used)
-│ ├ stats_job {id, used}      → forward report(common, from, id, used)
-│ ├ stats_tube {tube, used}   → forward tube_report(common, from, tube, used)
+│ ├ stats {used}              → forward server_report(common, ~who.book, from, limit, used)
+│ ├ stats_job {id, used}      → forward report(common, ~who.book, from, id, used)
+│ ├ stats_tube {tube, used}   → forward tube_report(common, ~who.book, from, tube, used)
 │ ├ list_tubes {used}         → forward list(common, used)
 │ ├ list_tube_used {used} →
 │ │ ┆ Δ session.tube_name(common): named {name}
