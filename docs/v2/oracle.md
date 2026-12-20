@@ -19332,6 +19332,34 @@ builds at 32 and 64 bits and levels 0 and 2. They caught 13
 changes including treating a disconnect as a clock tick.
 The kernel validated 13,508 certificates.
 
+### 16.529 Admit and retire a worker with its seat, 18 December 2026
+
+[A join](../../v2/applications/beanstalkd/wait_hall.rails)
+registers a member and assigns its seat in one turn. A stale
+directory or missing line undoes the membership. The owner
+number stays spent. On departure the ticket must still name
+this ledger's owner and the seat must be free of requests.
+Departure returns held jobs before ending the membership.
+
+```sh
+cd v2
+vn2 test tests/beanstalkd/wait_join.rails
+cargo test --locked --test beanstalkd_jobs a_reused_seat
+```
+
+[The cases](../../v2/tests/beanstalkd/wait_join.rails) check
+the first worker's prior claims, a different ledger, a client
+still on a line and a stale departure after reuse. They also
+try an exhausted owner number, an advanced directory and a
+missing line. The final counts distinguish a refused arrival
+from an arrival followed by a rollback.
+
+The 29 cases agreed in both interpreters and in four native
+builds at 32 and 64 bits and levels 0 and 2. They caught 13
+changes including leaving a member behind and reporting a
+missing ticket as a successful departure. The kernel validated 9,486
+certificates.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

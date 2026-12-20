@@ -1,8 +1,10 @@
+import "activity.rails" as activity
 import "held.rails" as held
 import "ownership.rails" as ownership
 import "post.rails" as post
 import "schedule.rails" as schedule
 import "session.rails" as session
+import "wait_room.rails" as room
 import "waiter.rails" as waiter
 import "waiting_rows.rails" as rows
 
@@ -47,4 +49,32 @@ pub control close(common: &cell<session.queue>, hall: cell<rows.table>)
 │ ? recovered ≠ 0 ∨ failed ≠ 0 ∨ len(seats.free) ≠ len(seats.clients) ∨ q.tube.waiting ≠ 0 →
 │ ┆ ■ inconsistent {recovered, failed}
 │ ■ closed
+╵
+
+┄ Allocate the seat in the same turn that issues the owner
+┄ number. Roll back the membership on a bad directory. Never
+┄ give the spent owner number to another client.
+pub control join(common: &cell<session.queue>, hall: &cell<rows.table>)
+    ■ joined {member: activity.roles, key: room.ticket} │ full │ inconsistent
+│ Δ session.join(common): joined {member, owner} │ full → ■ full
+│ t: &~rows.table := ~open(hall)
+│ Δ room.join(~t.seats, owner)
+│ ├ joined {key} → ■ joined {member, key}
+│ ├ stale
+│ └ inconsistent
+│ Δ session.depart(common, member): left │ inconsistent
+│ ■ inconsistent
+╵
+
+pub control depart(
+    common: &cell<session.queue>, hall: &cell<rows.table>, member: activity.roles,
+    key: room.ticket, book: &~held.ledger
+) ■ left │ inconsistent
+│ ? book.owner ≠ key.owner → ■ inconsistent
+│ t: &~rows.table := ~open(hall)
+│ Δ room.depart(~t.seats, key)
+│ ├ left         → forward ownership.depart(common, member, ~book)
+│ ├ missing      → ■ inconsistent
+│ ├ busy         → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
 ╵

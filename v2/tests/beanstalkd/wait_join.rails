@@ -1,0 +1,120 @@
+import "mine.rails" as sample
+import "../../applications/beanstalkd/held.rails" as held
+import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/wait_hall.rails" as hall
+import "../../applications/beanstalkd/wait_room.rails" as room
+import "../../applications/beanstalkd/waiting_lines.rails" as lines
+import "../../applications/beanstalkd/waiting_rows.rails" as rows
+
+control play(common: &cell<session.queue>, table: &cell<rows.table>, id: u64, mode: u8)
+    ■ result {one: room.ticket, two: room.ticket} │ broken
+│ Δ sample.start(common): ready │ broken → ■ broken
+│ Δ hall.join(common, table): joined {~member, a} │ full → ■ broken │ inconsistent → ■ broken
+│ Δ held.create(a.owner): made {~book}
+│ Δ sample.take_job(common, ~book, ~member, id, 0): result {n} │ broken → ■ broken
+│ ? mode = 1 →
+│ ┆ Δ hall.depart(common, table, member, room.ticket {a.client +% 1, a.owner}, ~book)
+│ ┆ ├ inconsistent
+│ ┆ └ left → ■ broken
+│ ? mode = 2 →
+│ ┆ Δ held.create(a.owner +% 1): made {~other}
+│ ┆ Δ hall.depart(common, table, member, a, ~other): inconsistent │ left → ■ broken
+│ ? mode = 3 →
+│ ┆ Δ disturb(table, a, true): changed │ broken → ■ broken
+│ ┆ Δ hall.depart(common, table, member, a, ~book): inconsistent │ left → ■ broken
+│ ┆ Δ disturb(table, a, false): changed │ broken → ■ broken
+│ ? len(book.due.items) ≠ (? n = 3 → 0 │ 1) → ■ broken
+│ Δ hall.depart(common, table, member, a, ~book): left │ inconsistent → ■ broken
+│ ? len(book.due.items) ≠ 0 → ■ broken
+│ Δ hall.join(common, table): joined {second, b} │ full → ■ broken │ inconsistent → ■ broken
+│ Δ held.create(b.owner): made {~again_book}
+│ Δ hall.depart(common, table, member, a, ~book): inconsistent │ left → ■ broken
+│ Δ hall.depart(common, table, second, b, ~again_book): left │ inconsistent → ■ broken
+│ ■ result {a, b}
+╵
+
+control disturb(table: &cell<rows.table>, key: room.ticket, enter: bool) ■ changed │ broken
+│ t: &~rows.table := ~open(table)
+│ ? enter →
+│ ┆ Δ lines.enter(~t.seats.lists, key.client)
+│ ┆ ├ queued  → ■ changed
+│ ┆ ├ busy    → ■ broken
+│ ┆ └ invalid → ■ broken
+│ Δ lines.withdraw(~t.seats.lists, key.client): removed → ■ changed │ invalid → ■ broken
+╵
+
+control counts(common: &cell<session.queue>) ■ read {total: u32, issued: u64, ready: usize} │ broken
+│ q: &~session.queue := ~open(common)
+│ ? q.people.current ≠ 0 ∨ q.people.workers ≠ 0 ∨ q.people.producers ≠ 0 → ■ broken
+│ ? q.tube.watchers ≠ 0 ∨ q.tube.users ≠ 0 → ■ broken
+│ ■ read {q.people.total, q.issued, len(q.tube.ready)}
+╵
+
+pub control trial(id: u64, mode: u8)
+    ■ observed {first: u64, second: u64, slot: usize, total: u32, ready: usize} │ broken
+│ Δ session.create(): made {common}
+│ Δ hall.create(): made {table}
+│ r: Δ play(common, table, id, mode): result {a, b} │ broken
+│ Δ hall.close(common, ▾table): closed │ inconsistent → ■ broken
+╞═ r.broken: ■ broken
+│ Δ counts(common): read {total, issued, ready} │ broken → ■ broken
+│ ? issued ≠ b.owner ∨ a.client ≠ b.client → ■ broken
+│ ■ observed {a.owner, b.owner, a.client, total, ready}
+╵
+
+control damage(common: &cell<session.queue>, table: &cell<rows.table>, mode: u8, value: u64)
+    ■ set
+    ■ broken
+│ q: &~session.queue := ~open(common)
+│ ? mode = 0 →
+│ ┆ q.issued ← u64.max
+│ ┆ ■ set
+│ t: &~rows.table := ~open(table)
+│ ? mode = 1 →
+│ ┆ t.seats.issued ← value
+│ ┆ ■ set
+│ Δ t.seats.lists.lines.pop(): item → ■ set │ empty → ■ broken
+╵
+
+pub control refuse(mode: u8, value: u64)
+    ■ refused {full: bool, total: u32, issued: u64} │ broken
+│ Δ session.create(): made {common}
+│ Δ hall.create(): made {table}
+│ r: Δ damage(common, table, mode, value): set │ broken
+│ kind: u8 := Δ hall.join(common, table): full → 1 │ inconsistent → 0 │ joined → 2
+│ Δ hall.close(common, ▾table): closed │ inconsistent → ■ broken
+╞═ r.broken: ■ broken
+│ ? kind = 2 → ■ broken
+│ Δ counts(common): read {total, issued, ready} │ broken → ■ broken
+│ ■ refused {kind = 1, total, issued}
+╵
+
+//! run trial(1, 0) => done observed {1, 2, 0, 2, 2}
+//! run trial(2, 0) => done observed {1, 2, 0, 2, 1}
+//! run trial(3, 0) => done observed {1, 2, 0, 2, 1}
+//! run trial(7, 0) => done observed {1, 2, 0, 2, 1}
+//! run trial(991, 0) => done observed {1, 2, 0, 2, 1}
+//! run trial(671798, 0) => done observed {1, 2, 0, 2, 1}
+//! run trial(1, 1) => done observed {1, 2, 0, 2, 2}
+//! run trial(2, 1) => done observed {1, 2, 0, 2, 1}
+//! run trial(3, 1) => done observed {1, 2, 0, 2, 1}
+//! run trial(7, 1) => done observed {1, 2, 0, 2, 1}
+//! run trial(991, 1) => done observed {1, 2, 0, 2, 1}
+//! run trial(671798, 1) => done observed {1, 2, 0, 2, 1}
+//! run trial(1, 2) => done observed {1, 2, 0, 2, 2}
+//! run trial(2, 2) => done observed {1, 2, 0, 2, 1}
+//! run trial(3, 2) => done observed {1, 2, 0, 2, 1}
+//! run trial(7, 2) => done observed {1, 2, 0, 2, 1}
+//! run trial(991, 2) => done observed {1, 2, 0, 2, 1}
+//! run trial(671798, 2) => done observed {1, 2, 0, 2, 1}
+//! run trial(1, 3) => done observed {1, 2, 0, 2, 2}
+//! run trial(2, 3) => done observed {1, 2, 0, 2, 1}
+//! run trial(3, 3) => done observed {1, 2, 0, 2, 1}
+//! run trial(7, 3) => done observed {1, 2, 0, 2, 1}
+//! run trial(991, 3) => done observed {1, 2, 0, 2, 1}
+//! run trial(671798, 3) => done observed {1, 2, 0, 2, 1}
+//! run refuse(0, 1) => done refused {true, 0, 18446744073709551615}
+//! run refuse(1, 1) => done refused {false, 1, 1}
+//! run refuse(1, 2) => done refused {false, 1, 1}
+//! run refuse(1, 18446744073709551615) => done refused {false, 1, 1}
+//! run refuse(2, 0) => done refused {false, 1, 1}

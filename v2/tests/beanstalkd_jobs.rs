@@ -753,3 +753,8 @@ fn two_rounds_assign_the_same_jobs_whether_puts_arrive_together_or_singly() {
 fn shutdown_releases_pending_and_finished_requests_even_after_a_bad_ledger() {
     check_client("wait_hall", include_str!("beanstalkd/wait_hall.rails"), 64);
 }
+
+#[test]
+fn a_reused_seat_has_a_new_owner_and_a_failed_admission_leaves_no_member() {
+    check_client("wait_join", include_str!("beanstalkd/wait_join.rails"), 29);
+}

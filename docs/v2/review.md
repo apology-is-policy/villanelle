@@ -2941,6 +2941,11 @@ It reports any leftover request, even when cleanup recovers
 every job. A damaged heap position can prevent recovery of a
 claim. The service has yet to own and close this cell.
 
+Section 16.529 checks admission, reuse, and departure with
+outstanding claims. These controls sit between a connection
+and the waiting table. Passing the ticket through the socket
+service remains.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
