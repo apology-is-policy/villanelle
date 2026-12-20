@@ -1,4 +1,7 @@
 import "dispatch.rails" as dispatch
+import "held.rails" as held
+import "ownership.rails" as ownership
+import "schedule.rails" as schedule
 import "session.rails" as session
 import "store.rails" as store
 import "waiting_rows.rails" as rows
@@ -35,4 +38,37 @@ pub control kick(
 │ ║ └ inconsistent → ■ inconsistent
 │ ║ Δ dispatch.drain(~q, ~t, now): idle │ inconsistent → ■ inconsistent
 │ ║ ↑ batch
+╵
+
+┄ An owner can return several jobs in one turn. Expiry takes
+┄ the earliest deadline first. Disconnect takes the oldest claim.
+control drain(
+    common: &cell<session.queue>, table: &cell<rows.table>, book: &~held.ledger,
+    cause: schedule.event, now: i64
+) ■ empty │ waiting {until: i64} │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ t: &~rows.table := ~open(table)
+│ ↻ more
+│ ║ Δ ownership.return_one(~q, ~book, cause)
+│ ║ ├ ready
+│ ║ ├ empty           → ■ empty
+│ ║ ├ waiting {until} → ■ waiting {until}
+│ ║ └ inconsistent    → ■ inconsistent
+│ ║ Δ dispatch.drain(~q, ~t, now): idle │ inconsistent → ■ inconsistent
+│ ║ ↑ more
+╵
+
+pub control expire(
+    common: &cell<session.queue>, table: &cell<rows.table>, book: &~held.ledger, now: i64
+) ■ empty │ waiting {until: i64} │ inconsistent
+│ forward drain(common, table, ~book, schedule.event.tick {now}, now)
+╵
+
+pub control disconnect(
+    common: &cell<session.queue>, table: &cell<rows.table>, book: &~held.ledger, now: i64
+) ■ empty │ inconsistent
+│ Δ drain(common, table, ~book, schedule.event.disconnected, now)
+│ ├ empty        → ■ empty
+│ ├ waiting      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
 ╵

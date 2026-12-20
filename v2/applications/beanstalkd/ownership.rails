@@ -9,21 +9,30 @@ import "session.rails" as session
 
 ┄ A timestamp returns jobs strictly past their deadlines.
 ┄ Disconnect returns all remaining jobs in claim order.
+pub control return_one(q: &~session.queue, book: &~held.ledger, cause: schedule.event)
+    ■ ready │ empty │ waiting {until: i64} │ inconsistent
+│ Δ held.pending(q.pool, book, cause)
+│ ├ next {key, tube}
+│ ├ empty           → ■ empty
+│ ├ waiting {until} → ■ waiting {until}
+│ └ inconsistent    → ■ inconsistent
+│ ? tube ≠ q.tube.number → ■ inconsistent
+│ Δ held.requeue(~q.pool, ~q.tube, ~book, key, cause)
+│ ├ ready        → ■ ready
+│ ├ waiting      → ■ inconsistent
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+╵
+
 pub control drain(common: &cell<session.queue>, book: &~held.ledger, cause: schedule.event)
     ■ empty │ waiting {until: i64} │ inconsistent
 │ q: &~session.queue := ~open(common)
 │ ↻ more
-│ ║ Δ held.pending(q.pool, book, cause)
-│ ║ ├ next {key, tube}
+│ ║ Δ return_one(~q, ~book, cause)
+│ ║ ├ ready           → ↑ more
 │ ║ ├ empty           → ■ empty
 │ ║ ├ waiting {until} → ■ waiting {until}
 │ ║ └ inconsistent    → ■ inconsistent
-│ ║ ? tube ≠ q.tube.number → ■ inconsistent
-│ ║ Δ held.requeue(~q.pool, ~q.tube, ~book, key, cause)
-│ ║ ├ ready        → ↑ more
-│ ║ ├ waiting      → ■ inconsistent
-│ ║ ├ missing      → ■ inconsistent
-│ ║ └ inconsistent → ■ inconsistent
 ╵
 
 pub control depart(common: &cell<session.queue>, member: activity.roles, book: &~held.ledger)

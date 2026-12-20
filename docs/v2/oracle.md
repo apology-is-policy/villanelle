@@ -19632,6 +19632,39 @@ source on each iteration, waiting for the end of the command
 to dispatch, ignoring the bound and losing a failure in the
 queue or in delivery.
 
+### 16.539 Dispatch between returns from the same owner, 18 December 2026
+
+[A single return](../../v2/applications/beanstalkd/ownership.rails)
+selects one reservation, validates the tube and moves the job
+back to ready. The [path with workers](../../v2/applications/beanstalkd/wake.rails)
+offers that job before the next return. Disconnect uses claim
+order. A timer uses deadline order and stops at the first job
+that still belongs to the owner.
+
+```sh
+cd v2
+vn2 test tests/beanstalkd/wake_disconnect.rails
+cargo test --locked --test beanstalkd_jobs each_returned_job_reaches_a_waiter
+```
+
+[An owner](../../v2/tests/beanstalkd/wake_disconnect.rails)
+takes job 1 and then 2. A touch extends the first reservation.
+At 5,000,000,001 ns both are still held. One nanosecond later
+only job 2 has expired. After another nanosecond both have
+expired and the first worker takes job 2. A disconnect at the
+same time gives that worker job 1. Only expiry increases the
+timeout counters. The fixture reverses priorities, moves the
+cursor, pauses the tube and damages the tube number, urgent
+count or worker count. It checks which jobs the owner retains
+after an error as well as which jobs reach the workers.
+
+All 132 scripts agreed in two interpreters and four native
+builds. Fifteen changes failed, including switching the two
+orders, expiring at the deadline, suppressing the second
+return and deferring delivery until the ledger was empty.
+The seven earlier fixtures still agreed in both interpreters
+on 608 scripts.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

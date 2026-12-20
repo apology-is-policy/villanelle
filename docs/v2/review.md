@@ -2997,6 +2997,11 @@ from its selected queue. See oracle 16.538 and
 `a_kick_offers_each_job_without_switching_from_buried_to_delayed`.
 This path still needs connecting to the command loop.
 
+18 December 2026. A worker can take a job before its former
+owner returns another one. See oracle 16.539 and
+`each_returned_job_reaches_a_waiter_in_claim_or_deadline_order`.
+The socket and timer paths have yet to use this dispatch.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
