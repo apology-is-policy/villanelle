@@ -13,7 +13,7 @@ import measure
 
 
 def fixture(directory):
-    config = dict(trials=14, repetitions=5, check="1 files checked, 9294 certificates validated, 0 failures",
+    config = dict(trials=14, repetitions=5, check="1 files checked, 9278 certificates validated, 0 failures",
                   test="1 files, 56 runs, 56 of them compared with the erased semantics, 0 failures")
     (directory / "environment.json").write_text(json.dumps(config))
     with (directory / "trials.csv").open("w") as out:
@@ -66,6 +66,17 @@ class Reports(unittest.TestCase):
         changed["direct 1 1 random move full"]["rust"] = 7, (9999, 2000000, 4000000)
         with self.assertRaises(AssertionError):
             compare.compare(data, changed)
+
+    def test_unpacking(self):
+        file = self.directory / "environment.json"
+        config = json.loads(file.read_text())
+        with self.assertRaises(AssertionError):
+            compare.read(self.directory, before_unpacking=True)
+        config["check"] = "1 files checked, 9294 certificates validated, 0 failures"
+        file.write_text(json.dumps(config))
+        with self.assertRaises(AssertionError):
+            compare.read(self.directory)
+        self.assertEqual(len(compare.read(self.directory, before_unpacking=True)), 432)
 
     def test_configuration(self):
         file = self.directory / "environment.json"

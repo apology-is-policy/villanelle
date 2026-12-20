@@ -19060,6 +19060,37 @@ by [C1]. Taking the same owner apart again gets stuck at
 [X2] and is refused by [O2]. Leaving the sender at scope
 exit gets stuck at [X5] and is refused by [O5].
 
+### 16.519 Move the sender out of the public request, 18 December 2026
+
+The request study now takes apart `post.request` directly. The
+server uses the unqualified form inside `post.rails`. Neither
+needs the helper `post.parts`. The previous parser refused the
+first qualified statement at [G8].
+
+```sh
+cd experiments/collections_review/requests
+vn2 test request.rails direct.rails boxed.rails packed.rails service.rails
+vn2 check service.rails
+python3 -B check.py "$vn2"
+python3 -B test_compare.py
+cd ../../../v2
+vn2 test tests/beanstalkd/{post,post_offer,waiter,waiter_task}.rails
+```
+
+The two interpreters agreed on 529 study runs and 327 server
+runs. The 104 runs in `request.rails` caught all 19 changes
+from section 16.507. The native comparison checked 432 cases
+on each of four builds. Removing the helper changed the
+certificate count from 9,294 to 9,278 and reduced the LLVM
+module from 1,124,642 to 1,121,154 bytes. The two compiler
+builds emitted identical modules for the changed program.
+
+The [study](../../experiments/collections_review/requests/README.md)
+gives the commands and measurements. The original reports still
+compare with `--before-unpacking`. The default check refuses
+them and a test checks the reverse refusal. The seven report
+tests include both counts.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

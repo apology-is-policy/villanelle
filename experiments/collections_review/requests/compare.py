@@ -1,12 +1,12 @@
 """Cross-check timings and allocations before comparing layouts."""
 
+import argparse
 from collections import defaultdict
 import csv
 import json
 import math
 from pathlib import Path
 import statistics
-import sys
 
 import measure
 
@@ -52,10 +52,11 @@ def expected(case, language):
     return calls, peak, requested
 
 
-def read(directory):
+def read(directory, *, before_unpacking=False):
     config = json.loads((directory / "environment.json").read_text())
     assert config["trials"] == 14 and config["repetitions"] == 5
-    assert config["check"] == "1 files checked, 9294 certificates validated, 0 failures"
+    certificates = 9294 if before_unpacking else 9278
+    assert config["check"] == f"1 files checked, {certificates} certificates validated, 0 failures"
     assert config["test"] == ("1 files, 56 runs, 56 of them compared with the erased "
                               "semantics, 0 failures")
 
@@ -113,5 +114,10 @@ def compare(first, second):
 
 
 if __name__ == "__main__":
-    assert len(sys.argv) == 3 and not Path(sys.argv[1]).samefile(sys.argv[2])
-    compare(*(read(Path(name)) for name in sys.argv[1:]))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--before-unpacking", action="store_true",
+                        help="check the original reports that called post.parts")
+    parser.add_argument("reports", type=Path, nargs=2)
+    args = parser.parse_args()
+    assert not args.reports[0].samefile(args.reports[1])
+    compare(*(read(path, before_unpacking=args.before_unpacking) for path in args.reports))

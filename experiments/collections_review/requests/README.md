@@ -41,8 +41,9 @@ scheduling, real job movement or socket I/O is timed.
 
 ## Reproduce
 
-From this directory, with two paths to `vn2` and an empty output
-directory, run the following on a 64-bit target.
+From this directory, set `release` and `debug` to two builds of `vn2`
+with qualified unpacking. Set `vn2` to the release build and `out`
+to an empty directory on a 64-bit target.
 
 ```sh
 rustc --edition 2021 -D warnings --test service.rs -o "$out/tests"
@@ -51,12 +52,16 @@ python3 -B test_check.py
 python3 -B check.py "$vn2"
 python3 -B test_measure.py
 python3 -B test_compare.py
-python3 -B measure.py "$prior" "$out/first" --trials 14 --repetitions 5
-python3 -B measure.py "$vn2" "$out/second" --trials 14 --repetitions 5
+python3 -B measure.py "$release" "$out/first" --trials 14 --repetitions 5
+python3 -B measure.py "$debug" "$out/second" --trials 14 --repetitions 5
 python3 -B compare.py "$out/first" "$out/second"
 ```
 
-The two compilers emitted identical LLVM modules (1,124,642 bytes).
+The two builds emitted identical LLVM modules (1,121,154 bytes).
+Before qualified unpacking, the module had 1,124,642 bytes. For
+the original pair of reports, use `compare.py --before-unpacking`
+with both directories. That checks the original 9,294 certificates.
+The current program has 9,278.
 The [common harness](../../v2_measure.py) built Villanelle with
 Clang 21 at `-O3 -flto` and Rust 1.97.1 at `-C opt-level=3`.
 Both runs on an M2 took place between local suite runs. In each
@@ -74,7 +79,7 @@ call with construction and teardown. Each run produced 12,096 timings
 and 432 pairs of medians. All allocation profiles agreed with the
 [separate calculation](compare.py).
 
-## Results
+## Results after qualified unpacking
 
 Times below are microseconds for 4,096 operations. The two numbers in
 each cell are the medians of the two experiments. The first three
@@ -82,20 +87,25 @@ columns identify the population, order and interval.
 
 | Waiting / clients | Order and action | Interval | Direct | Boxed | Packed | Rust packed |
 |---|---|---|---:|---:|---:|---:|
-| 64 / 4,096 | Random send | Operations | 98.0 / 98.8 | 155.2 / 151.6 | 95.6 / 98.0 | 121.3 / 120.9 |
-| 64 / 4,096 | Random send | Full | 113.6 / 115.4 | 173.6 / 172.6 | 111.4 / 110.6 | 144.3 / 141.9 |
-| 4,096 / 4,096 | Random send | Operations | 159.2 / 161.4 | 264.8 / 289.2 | 160.8 / 160.8 | 185.2 / 184.1 |
-| 4,096 / 4,096 | Random send | Full | 334.8 / 333.4 | 522.2 / 500.8 | 336.2 / 332.0 | 395.3 / 394.4 |
-| 64 / 65,536 | Random send | Full | 687.8 / 698.0 | 322.0 / 327.4 | 191.0 / 197.8 | 294.9 / 292.5 |
-| 64 / 1,024 | Hot move | Operations | 49.2 / 49.0 | 86.6 / 85.2 | 28.6 / 27.2 | 87.1 / 85.7 |
-| 1,024 / 4,096 | Round move | Operations | 54.2 / 55.2 | 85.4 / 85.2 | 41.0 / 40.8 | 66.9 / 67.4 |
+| 64 / 4,096 | Random send | Operations | 109.0 / 106.4 | 164.4 / 166.6 | 104.8 / 107.4 | 134.3 / 134.3 |
+| 64 / 4,096 | Random send | Full | 127.2 / 124.2 | 186.4 / 187.6 | 117.4 / 116.6 | 154.9 / 152.3 |
+| 4,096 / 4,096 | Random send | Operations | 143.4 / 154.6 | 231.8 / 232.4 | 142.4 / 145.2 | 199.4 / 208.0 |
+| 4,096 / 4,096 | Random send | Full | 336.8 / 343.0 | 522.6 / 536.8 | 336.2 / 348.8 | 439.5 / 442.6 |
+| 64 / 65,536 | Random send | Full | 697.8 / 712.6 | 347.2 / 343.8 | 207.6 / 215.4 | 321.9 / 320.4 |
+| 64 / 1,024 | Hot move | Operations | 54.0 / 51.0 | 94.2 / 96.0 | 29.4 / 30.6 | 93.4 / 93.6 |
+| 1,024 / 4,096 | Round move | Operations | 59.0 / 58.6 | 94.4 / 93.4 | 45.2 / 45.4 | 73.4 / 75.6 |
 
-Packed had the lowest Villanelle median outright on 54 and 58 of 72
-workloads for the operations alone and on 55 and 62 for the full call.
-Direct won 17 and 13, then 15 and 9 respectively. The rest were ties.
-Packed took less time than the Rust packed implementation in every
-pair here. Rust direct can still take less time than either packed
-implementation. It took 30.8 and 29.2 µs on the last row.
+Packed had the lowest Villanelle median on 56 of 72 workloads
+for the operations alone in both runs. For the full call it led
+on 57 and 61. Direct led on the rest. Packed took less time than
+the Rust packed implementation in every pair here. Rust direct
+took 33.3 µs in both runs on the last row.
+
+Before qualified unpacking the full random send with 64 clients
+waiting among 4,096 took 111.4 and 110.6 µs for packed storage.
+Every allocation profile stayed the same across the two studies.
+The runs took place at different times, so the timing change cannot
+be attributed to the syntax change alone.
 
 For 64 waiting among 4,096 clients, the full random send costs were
 as follows. The peak for packed storage rose above direct storage at

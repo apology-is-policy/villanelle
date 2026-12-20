@@ -2881,6 +2881,12 @@ four `qualified_unpacking_` tests in `v2/tests/modules.rs`
 cover the imported struct, visibility, field count and movement
 of a promise. This requires no new core rule.
 
+Section 16.519 removes the public workaround for moving a sender
+out of a request. The earlier certificate count includes that
+helper. The revised study checks the two exact counts separately.
+Successful native comparison of the storage loops gives no evidence
+yet about the throughput of workers on sockets.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

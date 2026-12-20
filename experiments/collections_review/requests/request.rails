@@ -41,7 +41,7 @@ pub control start(client: usize)
 
 pub control release(slot: waiter.entry) ■ closed
 │ Δ ▾slot: finished → ■ closed │ waiting {item}
-│ Δ post.parts(▾item): opened {book, sender}
+│ post.request {book, sender} := ▾item
 │ abandon(▾sender)
 │ ■ closed
 ╵
@@ -64,7 +64,7 @@ pub control turn(
 )
     ■ moved {back: waiter.entry, digest: u64} │ invalid
 │ Δ ▾slot: waiting {item} │ finished → ■ invalid
-│ Δ post.parts(▾item): opened {book, sender}
+│ post.request {book, sender} := ▾item
 │ Δ inspect(book, client)
 │ ├ valid
 │ └ invalid →
@@ -85,7 +85,7 @@ pub control turn(
 
 pub control finish(slot: waiter.entry, client: usize) ■ seen {id: u64} │ invalid
 │ Δ ▾slot: waiting {item} │ finished → ■ invalid
-│ Δ post.parts(▾item): opened {book, g}
+│ post.request {book, g} := ▾item
 │ Δ send(▾g): sent │ lost → ■ invalid
 │ Δ inspect(book, client): valid │ invalid → ■ invalid
 │ ■ seen {book.owner}
