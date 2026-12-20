@@ -90,31 +90,37 @@ pub(super) struct OrderingModule {
 /// name one module ([U21]).
 fn import_path(importer: &str, path: &str) -> String {
     let base = Path::new(importer).parent().unwrap_or(Path::new(""));
+    normalized(&base.join(path)).to_string_lossy().into_owned()
+}
+
+fn normalized(path: &Path) -> PathBuf {
     let mut out = PathBuf::new();
-    for component in base.join(path).components() {
+    for component in path.components() {
         match component {
             Component::CurDir => {}
             Component::ParentDir => {
                 if matches!(out.components().next_back(), Some(Component::Normal(_))) {
                     out.pop();
-                } else {
+                } else if !out.has_root() {
                     out.push("..");
                 }
             }
             other => out.push(other.as_os_str()),
         }
     }
-    out.to_string_lossy().into_owned()
+    out
 }
 
 /// Reads the program whose entry is `entry`: the entry first, then each file
 /// it imports, once ([U21]). The list has every file after the files it
 /// imports, so the entry is last.
 pub(super) fn load(
+    directory: Option<&Path>,
     entry: &str,
     read: &mut dyn FnMut(&str) -> Result<String, String>,
 ) -> Result<Vec<File>, Error> {
     let mut loader = Loader {
+        directory,
         read,
         files: Vec::new(),
         index: HashMap::new(),
@@ -126,21 +132,32 @@ pub(super) fn load(
         clause: "U21",
         message: format!("cannot read `{entry}`: {error}"),
     })?;
-    loader.visit(entry.to_string(), source)?;
+    loader.visit(entry.to_string(), loader.key(entry), source)?;
     Ok(loader.files)
 }
 
 struct Loader<'r> {
+    directory: Option<&'r Path>,
     read: &'r mut dyn FnMut(&str) -> Result<String, String>,
     files: Vec<File>,
-    index: HashMap<String, usize>,
-    /// The files being read, from the entry to the one being read now.
-    open: Vec<String>,
+    index: HashMap<PathBuf, usize>,
+    /// Original spellings for diagnostics and keys for cycle detection.
+    open: Vec<(String, PathBuf)>,
     bytes: usize,
 }
 
 impl Loader<'_> {
-    fn visit(&mut self, path: String, source: String) -> Result<usize, Error> {
+    // Only the disk reader has a working directory. A path that goes
+    // above it and comes back can name a file we have already read.
+    // Keep absolute keys out of diagnostics and the caller's reader.
+    fn key(&self, path: &str) -> PathBuf {
+        match self.directory {
+            Some(base) => normalized(&base.join(path)),
+            None => normalized(Path::new(path)),
+        }
+    }
+
+    fn visit(&mut self, path: String, key: PathBuf, source: String) -> Result<usize, Error> {
         let label = (!self.open.is_empty()).then(|| path.clone());
         self.bytes += source.len();
         if self.bytes > MAX_BYTES {
@@ -152,7 +169,7 @@ impl Loader<'_> {
             .within(label.as_deref()));
         }
         let decls = parse_surface_file(&source).map_err(|error| error.within(label.as_deref()))?;
-        self.open.push(path.clone());
+        self.open.push((path.clone(), key));
         let mut imports = HashMap::new();
         for decl in &decls {
             let TopDecl::Import(ImportDecl {
@@ -176,10 +193,14 @@ impl Loader<'_> {
                 return Err(at(format!("two imports are named `{alias}`")).within(label.as_deref()));
             }
             let target_path = import_path(&path, target);
-            let index = if let Some(&index) = self.index.get(&target_path) {
+            let target_key = self.key(&target_path);
+            let index = if let Some(&index) = self.index.get(&target_key) {
                 index
-            } else if let Some(start) = self.open.iter().position(|open| *open == target_path) {
-                let mut cycle: Vec<&str> = self.open[start..].iter().map(String::as_str).collect();
+            } else if let Some(start) = self.open.iter().position(|(_, open)| *open == target_key) {
+                let mut cycle: Vec<&str> = self.open[start..]
+                    .iter()
+                    .map(|(name, _)| name.as_str())
+                    .collect();
                 cycle.push(&target_path);
                 return Err(
                     at(format!("the imports form a cycle: {}", cycle.join(" → ")))
@@ -193,19 +214,19 @@ impl Loader<'_> {
                 let text = (self.read)(&target_path).map_err(|error| {
                     at(format!("cannot read `{target_path}`: {error}")).within(label.as_deref())
                 })?;
-                self.visit(target_path, text)?
+                self.visit(target_path, target_key, text)?
             };
             imports.insert(alias.clone(), index);
         }
-        self.open.pop();
+        let (_, key) = self.open.pop().expect("the file being read");
         let index = self.files.len();
         self.files.push(File {
-            path: path.clone(),
+            path,
             source,
             decls,
             imports,
         });
-        self.index.insert(path, index);
+        self.index.insert(key, index);
         Ok(index)
     }
 }

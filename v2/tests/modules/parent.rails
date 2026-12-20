@@ -1,0 +1,17 @@
+import "lib/letters.rails" as direct
+import "../../../v2/tests/modules/lib/letters.rails" as back
+
+┄ From the crate directory the second import climbs out of
+┄ the working directory before returning to the same file.
+control read(p: &direct.point) ■ seen {a: u64, b: u64}
+│ ■ seen {p.left, p.right}
+╵
+
+pub control pair(a: u64, b: u64) ■ seen {first: u64, second: u64}
+│ p := back.point {a, b}
+│ Δ read(p): seen {left, right}
+│ ■ seen {left, right}
+╵
+
+//! run pair(17, 8) => done seen {17, 8}
+//! run pair(0, 18446744073709551615) => done seen {0, 18446744073709551615}

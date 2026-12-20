@@ -13116,15 +13116,17 @@ pub fn elaborate_with_warnings(source: &str) -> Result<Elaborated, Error> {
 /// Reads the Rails program whose entry file is `path`, with every file it
 /// imports ([U21]), and elaborates it into one core program.
 pub fn elaborate_file(path: &str) -> Result<Elaborated, Error> {
-    elaborate_with_files(path, &mut |file: &str| {
-        std::fs::read_to_string(file).map_err(|error| error.to_string())
-    })
+    elaborate_at(
+        std::env::current_dir().ok().as_deref(),
+        path,
+        &mut |file: &str| std::fs::read_to_string(file).map_err(|error| error.to_string()),
+    )
 }
 
 /// Elaborates the entry text the caller already read. Imports still
 /// resolve against the entry path and come from their own files ([U21]).
 pub(crate) fn elaborate_file_source(path: &str, source: &str) -> Result<Elaborated, Error> {
-    elaborate_with_files(path, &mut |file| {
+    elaborate_at(std::env::current_dir().ok().as_deref(), path, &mut |file| {
         if file == path {
             Ok(source.to_string())
         } else {
@@ -13140,8 +13142,16 @@ pub fn elaborate_with_files(
     entry: &str,
     read: &mut (dyn FnMut(&str) -> Result<String, String> + Send),
 ) -> Result<Elaborated, Error> {
+    elaborate_at(None, entry, read)
+}
+
+fn elaborate_at(
+    directory: Option<&std::path::Path>,
+    entry: &str,
+    read: &mut (dyn FnMut(&str) -> Result<String, String> + Send),
+) -> Result<Elaborated, Error> {
     on_stack(|| {
-        let files = modules::load(entry, read)?;
+        let files = modules::load(directory, entry, read)?;
         let merged = modules::merge(files)?;
         elaborate_decls(merged)
     })
@@ -14117,7 +14127,7 @@ pub fn format(source: &str) -> Result<String, Error> {
 /// [`format`] for the entry file of a program at `path`, which may import
 /// others ([U21]); the program is read whole before the file is formatted.
 pub fn format_file(path: &str) -> Result<String, Error> {
-    format_with_files(path, &mut |file| {
+    format_at(std::env::current_dir().ok().as_deref(), path, &mut |file| {
         std::fs::read_to_string(file).map_err(|error| error.to_string())
     })
 }
@@ -14135,8 +14145,16 @@ pub fn format_with_files(
     entry: &str,
     read: &mut (dyn FnMut(&str) -> Result<String, String> + Send),
 ) -> Result<String, Error> {
+    format_at(None, entry, read)
+}
+
+fn format_at(
+    directory: Option<&std::path::Path>,
+    entry: &str,
+    read: &mut (dyn FnMut(&str) -> Result<String, String> + Send),
+) -> Result<String, Error> {
     let mut entry_source = None;
-    elaborate_with_files(entry, &mut |path| {
+    elaborate_at(directory, entry, &mut |path| {
         let text = read(path)?;
         if path == entry {
             entry_source = Some(text.clone());

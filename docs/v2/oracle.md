@@ -20003,6 +20003,37 @@ certificates. Sixteen changes failed, among them writing the first
 slot, changing the number and ignoring the pause duration. There
 are no timing results at this step.
 
+### 16.551 One file reached through its parent directory, 18 December 2026
+
+Run `vn2 check tests/modules/parent.rails` in `v2`. Two paths
+to the letters module meet when a control takes a point by reference.
+Previously the checker saw `letters__point_2` and `letters__point`
+and refused the call under [C1]. The entry read from disk also
+used to count a second time when a cycle returned through its
+parent. With an unsaved entry this could read the saved version
+and miss the cycle altogether.
+
+Use the disk working directory for identity alone. Keep the path
+for the reader and for diagnostics. Entries participate in the
+same comparison as imports. A caller that supplies all files can
+give two distinct meanings to `../v2/tests` and `tests`. Compare
+those paths in the caller's namespace. Apply [U21] lexically.
+The comparison does not chase symbolic links.
+
+Four of the 26 module tests failed on the previous reader.
+`cargo test --test modules` now passes all 26. The tests cover
+either order of imports, one read of a virtual entry, a distinct
+virtual module and the cycle to an unsaved entry. With both
+debug and release readers, `vn2 test` gave both expected pairs
+from either directory. The 12 certificates validated in all four
+runs. Only the comment naming the entry changed between directories.
+The C interfaces and LLVM text were identical at each width.
+Calling `vn2_call_pair` with 4,096 pairs at each of 32 and 64 bits
+preserved both fields at O0, O2 and O1 with address and undefined
+behaviour checks. The tube client in section 16.550 now also calls
+`schedule.poll_pause` through the direct import on a record lent
+through the experiment. Its 79 cases passed at both widths.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

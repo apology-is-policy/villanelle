@@ -80,6 +80,7 @@ const RUNS: &[(&str, usize)] = &[
     ("builtin_names.rails", 4),
     ("field_named_as_parameter.rails", 1),
     ("unpack.rails", 4),
+    ("parent.rails", 2),
 ];
 
 fn entries() -> Vec<String> {
@@ -905,4 +906,91 @@ fn qualified_unpacking_moves_the_whole_owner_u22() {
         "O2",
         "`p` may not be available",
     );
+}
+
+const PARENT: &str = include_str!("modules/parent.rails");
+
+#[test]
+fn disk_imports_can_return_through_the_parent_directory_u21() {
+    let path = "tests/modules/parent.rails";
+    let parent_first = PARENT
+        .replace(
+            "lib/letters.rails\" as direct",
+            "../../../v2/tests/modules/lib/letters.rails\" as direct",
+        )
+        .replace(
+            "../../../v2/tests/modules/lib/letters.rails\" as back",
+            "lib/letters.rails\" as back",
+        );
+    assert_ne!(PARENT, parent_first);
+    for text in [PARENT, &parent_first] {
+        let report = script::check_surface_file(path, text);
+        assert!(report.failures.is_empty(), "{:?}", report.failures);
+        assert_eq!((report.runs, report.compared), (2, 2));
+        let formatted = surface::format_file_source(path, text).unwrap();
+        assert_eq!(formatted, text);
+    }
+    assert_eq!(surface::format_file(path).unwrap(), PARENT);
+    let module = surface::elaborate_file(path).unwrap();
+    check::check(&module.resolve().unwrap())
+        .unwrap()
+        .revalidate()
+        .unwrap();
+}
+
+#[test]
+fn disk_cycles_are_reported_before_rereading_the_entry_u21() {
+    let entry = "tests/modules/parent.rails";
+    let text = "import \"../../../v2/tests/modules/parent.rails\" as self_ref\n";
+    let error = surface::format_file_source(entry, text).expect_err("cycle to unsaved entry");
+    assert_eq!(error.clause, "U21");
+    assert_eq!(
+        error.message,
+        "the imports form a cycle: tests/modules/parent.rails → ../v2/tests/modules/parent.rails"
+    );
+}
+
+#[test]
+fn virtual_imports_have_no_disk_working_directory_u21() {
+    let entry = "tests/modules/parent.rails";
+    let mut reads = Vec::new();
+    let result = surface::elaborate_with_files(entry, &mut |path| {
+        reads.push(path.to_string());
+        match path {
+            "tests/modules/parent.rails" => Ok(PARENT.to_string()),
+            "tests/modules/lib/letters.rails" | "../v2/tests/modules/lib/letters.rails" => {
+                Ok(LETTERS.to_string())
+            }
+            _ => Err(format!("unknown {path}")),
+        }
+    });
+    let error = result
+        .unwrap()
+        .resolve()
+        .expect_err("two distinct nominal types");
+    assert_eq!(error.clause, "C1");
+    assert_eq!(
+        reads,
+        [
+            entry,
+            "tests/modules/lib/letters.rails",
+            "../v2/tests/modules/lib/letters.rails"
+        ]
+    );
+}
+
+#[test]
+fn the_virtual_entry_keeps_its_spelling_and_has_one_read_u21() {
+    let mut reads = Vec::new();
+    let error = surface::elaborate_with_files("scripts/./try.rails", &mut |name| {
+        reads.push(name.to_string());
+        Ok("import \"try.rails\" as back\n".to_string())
+    })
+    .expect_err("normalised entry cycle");
+    assert_eq!(error.clause, "U21");
+    assert_eq!(
+        error.message,
+        "the imports form a cycle: scripts/./try.rails → scripts/try.rails"
+    );
+    assert_eq!(reads, ["scripts/./try.rails"]);
 }

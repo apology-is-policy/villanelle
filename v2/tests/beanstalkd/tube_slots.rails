@@ -1,4 +1,5 @@
 import "../../../experiments/collections_review/tube_names/slots.rails" as slots
+import "../../applications/beanstalkd/schedule.rails" as schedule
 
 pub control probe(choice: u8, names: [string], change: usize, see: usize)
     ■ seen {name: string, at: usize, number: usize, pauses: u64, until: i64}
@@ -23,6 +24,11 @@ pub control probe(choice: u8, names: [string], change: usize, see: usize)
 │ ┆ at := usize(key.at)
 │ ┆ Δ slots.edit(~t, see): found {w} │ missing → ■ inconsistent
 │ ┆ ? w.buried_jobs.tube ≠ w.number → ■ inconsistent
+│ ┆ ┄ The same module arrived by a second path through the experiment.
+│ ┆ Δ schedule.poll_pause(~w, 0)
+│ ┆ ├ active
+│ ┆ ├ waiting {due} → ? due ≠ 5000000003 → ■ inconsistent
+│ ┆ └ resumed       → ■ inconsistent
 │ ┆ Δ w.service
 │ ┆ ├ active                   → ■ seen {name, at, w.number, w.pauses, 0}
 │ ┆ └ paused {duration, until} → ■ seen {name, at, w.number, w.pauses, until}

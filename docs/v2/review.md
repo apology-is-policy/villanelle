@@ -3094,6 +3094,16 @@ The second path went up to the parent directory and back through
 The fixture calls the pause operation through the candidate now.
 The disk reader still needs a regression for the two imports.
 
+**18 December 2026, [U21] disk aliases fixed.** Oracle 16.551
+records the [C1] refusal from the two paths and the missed cycle to
+a saved copy of the entry. The regressions are
+`disk_imports_can_return_through_the_parent_directory_u21`,
+`disk_cycles_are_reported_before_rereading_the_entry_u21`,
+`virtual_imports_have_no_disk_working_directory_u21` and
+`the_virtual_entry_keeps_its_spelling_and_has_one_read_u21`.
+The original tube client again uses both paths and exercises a
+cross-module loan in the native suite.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

@@ -1062,7 +1062,12 @@ no `pub` of their own, and the host's declarations are written in source
   file, and the name `a` stands for it in the importing file only. A program
   is its entry file and every file that it imports, directly or through
   others. Two paths that name one file once `.` and `..` are taken out name
-  one module, which is read once however many files import it. An empty
+  one module, which is read once however many files import it.
+  This includes the entry file. On disk, resolve relative paths from
+  the working directory when comparing names. For a reader supplied
+  by the caller, compare names in that reader's paths. In particular,
+  a leading `..` with no preceding directory to cancel stays in a
+  relative path. Diagnostics keep the path used to read the file. An empty
   path, a file that cannot be read, imports that form a cycle, two imports
   with one name, an import with the name of a declaration of its file, and a
   name of an import used as a value or bound as one are errors, and so is a
@@ -1622,3 +1627,4 @@ and what asked for it:
 | 16 December 2026 | [U28] and the grammar have `await first`, and [U19] its core form; section 4.3 says that the spelling `~open(p)` and the names of the cell are the author's. | The core's `await first` (core, [E-First], [W18]) and the author's answers of 16 December 2026 (core, section 11). |
 | 16 December 2026 | [U28] says that a line that continues the arms of an operand begins with the `│` before its next arm, that `next` names a `cancelled` of its producer, that the last line may open a block, that the arguments are evaluated before any operand binds a name, that `first`, `next` and `cancelled` are no reserved words, and how the plain form writes the form; its example is drawn as the formatter writes it. The grammar has `next(x)`, and section 3 the layout of the form. | Rails for `await first` (oracle, section 16.234). The example drew a line that went on under the rail `│` of the arms, which [Y7] does not have (an arm goes on on the rail of the body), and began it with the arm, which the reader cannot tell from the end of the arm before it; [U28] said that an operand names every alternative but `cancelled`, where the core's [W18] lists the `cancelled` of a producer for `next`; and [G9] gave the form no spelling. |
 | 18 December 2026 | Qualified unpacking in section 4.2 and [U22] takes apart a public struct of an imported file. | The author chose to allow the same qualified name in construction and unpacking. The queue can transfer an owned sender together with its reservation ledger. |
+| 18 December 2026 | [U21] includes the entry in the one-read rule and distinguishes the disk working directory from paths supplied by a caller. | Two spellings of a module through the parent directory produced two nominal types on disk. A cycle through the same parent could reread an unsaved entry from disk (oracle 16.551). |
