@@ -630,3 +630,8 @@ fn ordinary_reservations_mark_workers_before_the_warning() {
         113,
     );
 }
+
+#[test]
+fn a_wait_moves_both_orders_and_refuses_a_foreign_return() {
+    check_client("park", include_str!("beanstalkd/park.rails"), 96);
+}

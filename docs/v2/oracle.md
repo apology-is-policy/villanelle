@@ -18271,6 +18271,49 @@ overflow, invalid owners and impossible counts. Each of
 17 changes failed a case. Counting only unpaused jobs
 would give a warning before trying the queue.
 
+### 16.488 Move a waiting worker’s reservation ledger, 18 December 2026
+
+[Parking a ledger](../../v2/applications/beanstalkd/held.rails)
+moves its deadline heap with `split_off(0)`. The worker
+keeps its owner number and an empty ledger with no owner.
+Returning a ledger to the wrong worker gives it back to the
+caller. The worker must still check its owner number.
+
+```sh
+cd v2
+cargo test --locked --test beanstalkd_jobs a_wait_moves_both_orders
+app=applications/beanstalkd
+d=$(mktemp -d)
+for w in 32 64
+do
+    vn2 emit-c "$app/held.rails" --usize "$w" > "$d/module.h"
+    vn2 emit-llvm "$app/held.rails" --usize "$w" > "$d/module.ll"
+    for opt in -O0 -O2 "-O1 -fsanitize=address,undefined -fno-sanitize-recover=all"
+    do
+        clang -std=c11 $opt -Wall -Wextra -Werror -Wno-override-module -I "$d" \
+            "$d/module.ll" "$app/tests/transfer.c" -o "$d/transfer"
+        "$d/transfer"
+    done
+done
+```
+
+[96 cases](../../v2/tests/beanstalkd/park.rails)
+agreed in both interpreters at both widths and four
+native configurations. They check claims made while
+parked, the oldest claim and the soonest deadline across
+two tubes, a second park, damaged metadata and a foreign
+return followed by a valid one. All 18 changes failed
+cases, including splitting after the first element and
+losing the next serial.
+
+Each of the six [C runs](../../v2/applications/beanstalkd/tests/transfer.c)
+printed `5 ledger transfers kept storage, capacity and entries`.
+Sizes were 0, 1, 3, 1,024 and 4,096 with seven spare places.
+Replacing the parked buffer by a copy, reducing capacity
+and changing the final serial each failed a check. This
+observes the allocation at each handoff, not time or
+temporary storage.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

@@ -269,3 +269,36 @@ pub control payload(s: &store.pool, t: &schedule.tube, q: &ledger, key: jobs.tic
 │ Δ jobs.read(s.directory, key): found {j} │ missing → ■ inconsistent
 │ ■ reserved {j.id, clone(j.data)}
 ╵
+
+┄ Transfer the whole deadline heap to the waiting request. Only
+┄ the request may use the links until the worker takes it back.
+control shape(q: &ledger) ■ valid │ inconsistent
+│ ? q.owner = 0 → ■ inconsistent
+│ ? len(q.due.items) = 0 →
+│ ┆ ? q.head ≠ usize.max ∨ q.due.next ≠ 0 → ■ inconsistent
+│ ┆ ■ valid
+│ ? q.head = usize.max ∨ q.due.next < u64(len(q.due.items)) → ■ inconsistent
+│ ■ valid
+╵
+
+pub control park(q: &~ledger) ■ parked {saved: ledger} │ inconsistent
+│ Δ shape(q): valid │ inconsistent → ■ inconsistent
+│ Δ q.due.items.split_off(0): split {all} │ out_of_bounds → ■ inconsistent
+│ saved := ledger {q.owner, q.head, deadlines.queue {all, q.due.next}}
+│ q.owner ← 0
+│ q.head ← usize.max
+│ q.due.next ← 0
+│ ■ parked {saved}
+╵
+
+pub control reclaim(q: &~ledger, owner: u64, saved: ledger)
+    ■ resumed │ refused {back: ledger}
+│ ? q.owner ≠ 0 ∨ q.head ≠ usize.max ∨ q.due.next ≠ 0 ∨ len(q.due.items) ≠ 0 → ■ refused {saved}
+│ ? owner ≠ saved.owner → ■ refused {saved}
+│ Δ shape(saved): valid │ inconsistent → ■ refused {saved}
+│ ledger {who, head, due} := saved
+│ q.owner ← who
+│ q.head ← head
+│ q.due ← due
+│ ■ resumed
+╵

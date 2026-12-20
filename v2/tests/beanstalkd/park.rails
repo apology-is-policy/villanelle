@@ -1,0 +1,172 @@
+import "held.rails" as sample
+import "../../applications/beanstalkd/deadlines.rails" as deadlines
+import "../../applications/beanstalkd/held.rails" as held
+
+pub control trip(sequence: &[u8], extra: u64, now: i64)
+    ■ read {order: [u64], first: u64, time: i64, serial: u64}
+    ■ broken
+│ Δ sample.start(): ready {~s, ~a, ~b, ~q} │ broken → ■ broken
+│ ∀ id ∈ sequence
+│ ║ Δ sample.take(~s, ~a, ~b, ~q, u64(id), 0)
+│ ║ ├ reserved
+│ ║ ├ missing      → ■ broken
+│ ║ ├ overflow     → ■ broken
+│ ║ ├ exhausted    → ■ broken
+│ ║ └ inconsistent → ■ broken
+│ owner := q.owner
+│ Δ held.park(~q): parked {~away} │ inconsistent → ■ broken
+│ ? q.owner ≠ 0 ∨ q.head ≠ usize.max ∨ len(q.due.items) ≠ 0 ∨ q.due.next ≠ 0 → ■ broken
+│ Δ held.park(~q): inconsistent │ parked → ■ broken
+│ ? extra ≠ 0 →
+│ ┆ Δ sample.take(~s, ~a, ~b, ~away, extra, now)
+│ ┆ ├ reserved
+│ ┆ ├ missing      → ■ broken
+│ ┆ ├ overflow     → ■ broken
+│ ┆ ├ exhausted    → ■ broken
+│ ┆ └ inconsistent → ■ broken
+│ Δ held.reclaim(~q, 1401, away): refused {back} │ resumed → ■ broken
+│ Δ held.reclaim(~q, owner, back): resumed │ refused → ■ broken
+│ ? q.owner ≠ owner → ■ broken
+│ Δ sample.orders(s, q): seen {all, first, time} │ broken → ■ broken
+│ ■ read {all, first, time, q.due.next}
+╵
+
+control damage(q: &~held.ledger, which: u8) ■ set
+│ ? which = 1 →
+│ ┆ q.owner ← 0
+│ ┆ ■ set
+│ ? which = 2 →
+│ ┆ q.head ← 4
+│ ┆ ■ set
+│ ? which = 3 →
+│ ┆ q.due.next ← 1
+│ ┆ ■ set
+│ ? which = 4 →
+│ ┆ q.due.items.push(deadlines.entry {3, 0, 0})
+│ ┆ q.due.next ← 1
+│ ┆ ■ set
+│ ? which = 5 →
+│ ┆ q.head ← 0
+│ ┆ q.due.items.push(deadlines.entry {3, 0, 0})
+│ ┆ ■ set
+│ ? which = 6 →
+│ ┆ q.owner ← 1400
+│ ┆ ■ set
+│ ? which = 7 →
+│ ┆ q.due.items.push(deadlines.entry {3, 0, 0})
+│ ┆ ■ set
+│ ? which = 8 → q.owner ← 1401
+│ ■ set
+╵
+
+pub control refuse(source: u8, target: u8, saved: u8)
+    ■ read {parked: bool, accepted: bool, here: u64, away: u64, count: usize, serial: u64}
+    ■ broken
+│ Δ held.create(1400): made {~q}
+│ Δ damage(~q, source): set
+│ Δ held.park(~q)
+│ ├ inconsistent → ■ read {false, false, q.owner, 0, len(q.due.items), q.due.next}
+│ └ parked {~away}
+│ Δ damage(~q, target): set
+│ Δ damage(~away, saved): set
+│ Δ held.reclaim(~q, 1400, away)
+│ ├ refused {back} → ■ read {true, false, q.owner, back.owner, len(back.due.items), back.due.next}
+│ └ resumed        → ■ read {true, true, q.owner, 0, len(q.due.items), q.due.next}
+╵
+
+//! run trip([], 0, 0) => done read {[], 0, 0, 0}
+//! run trip([], 1, -500000000) => done read {[1], 1, 1500000000, 1}
+//! run trip([], 1, 0) => done read {[1], 1, 2000000000, 1}
+//! run trip([], 1, 3000000001) => done read {[1], 1, 5000000001, 1}
+//! run trip([], 2, -500000000) => done read {[2], 2, 500000000, 1}
+//! run trip([], 2, 0) => done read {[2], 2, 1000000000, 1}
+//! run trip([], 2, 3000000001) => done read {[2], 2, 4000000001, 1}
+//! run trip([], 3, -500000000) => done read {[3], 3, 4500000000, 1}
+//! run trip([], 3, 0) => done read {[3], 3, 5000000000, 1}
+//! run trip([], 3, 3000000001) => done read {[3], 3, 8000000001, 1}
+//! run trip([], 4, -500000000) => done read {[4], 4, 500000000, 1}
+//! run trip([], 4, 0) => done read {[4], 4, 1000000000, 1}
+//! run trip([], 4, 3000000001) => done read {[4], 4, 4000000001, 1}
+//! run trip([1], 0, 0) => done read {[1], 1, 2000000000, 1}
+//! run trip([1], 2, -500000000) => done read {[1, 2], 2, 500000000, 2}
+//! run trip([1], 2, 0) => done read {[1, 2], 2, 1000000000, 2}
+//! run trip([1], 2, 3000000001) => done read {[1, 2], 1, 2000000000, 2}
+//! run trip([1], 3, -500000000) => done read {[1, 3], 1, 2000000000, 2}
+//! run trip([1], 3, 0) => done read {[1, 3], 1, 2000000000, 2}
+//! run trip([1], 3, 3000000001) => done read {[1, 3], 1, 2000000000, 2}
+//! run trip([1], 4, -500000000) => done read {[1, 4], 4, 500000000, 2}
+//! run trip([1], 4, 0) => done read {[1, 4], 4, 1000000000, 2}
+//! run trip([1], 4, 3000000001) => done read {[1, 4], 1, 2000000000, 2}
+//! run trip([2], 0, 0) => done read {[2], 2, 1000000000, 1}
+//! run trip([2], 1, -500000000) => done read {[2, 1], 2, 1000000000, 2}
+//! run trip([2], 1, 0) => done read {[2, 1], 2, 1000000000, 2}
+//! run trip([2], 1, 3000000001) => done read {[2, 1], 2, 1000000000, 2}
+//! run trip([2], 3, -500000000) => done read {[2, 3], 2, 1000000000, 2}
+//! run trip([2], 3, 0) => done read {[2, 3], 2, 1000000000, 2}
+//! run trip([2], 3, 3000000001) => done read {[2, 3], 2, 1000000000, 2}
+//! run trip([2], 4, -500000000) => done read {[2, 4], 4, 500000000, 2}
+//! run trip([2], 4, 0) => done read {[2, 4], 2, 1000000000, 2}
+//! run trip([2], 4, 3000000001) => done read {[2, 4], 2, 1000000000, 2}
+//! run trip([3], 0, 0) => done read {[3], 3, 5000000000, 1}
+//! run trip([3], 1, -500000000) => done read {[3, 1], 1, 1500000000, 2}
+//! run trip([3], 1, 0) => done read {[3, 1], 1, 2000000000, 2}
+//! run trip([3], 1, 3000000001) => done read {[3, 1], 3, 5000000000, 2}
+//! run trip([3], 2, -500000000) => done read {[3, 2], 2, 500000000, 2}
+//! run trip([3], 2, 0) => done read {[3, 2], 2, 1000000000, 2}
+//! run trip([3], 2, 3000000001) => done read {[3, 2], 2, 4000000001, 2}
+//! run trip([3], 4, -500000000) => done read {[3, 4], 4, 500000000, 2}
+//! run trip([3], 4, 0) => done read {[3, 4], 4, 1000000000, 2}
+//! run trip([3], 4, 3000000001) => done read {[3, 4], 4, 4000000001, 2}
+//! run trip([4], 0, 0) => done read {[4], 4, 1000000000, 1}
+//! run trip([4], 1, -500000000) => done read {[4, 1], 4, 1000000000, 2}
+//! run trip([4], 1, 0) => done read {[4, 1], 4, 1000000000, 2}
+//! run trip([4], 1, 3000000001) => done read {[4, 1], 4, 1000000000, 2}
+//! run trip([4], 2, -500000000) => done read {[4, 2], 2, 500000000, 2}
+//! run trip([4], 2, 0) => done read {[4, 2], 4, 1000000000, 2}
+//! run trip([4], 2, 3000000001) => done read {[4, 2], 4, 1000000000, 2}
+//! run trip([4], 3, -500000000) => done read {[4, 3], 4, 1000000000, 2}
+//! run trip([4], 3, 0) => done read {[4, 3], 4, 1000000000, 2}
+//! run trip([4], 3, 3000000001) => done read {[4, 3], 4, 1000000000, 2}
+//! run trip([1, 3], 0, 0) => done read {[1, 3], 1, 2000000000, 2}
+//! run trip([1, 3], 2, -500000000) => done read {[1, 3, 2], 2, 500000000, 3}
+//! run trip([1, 3], 2, 0) => done read {[1, 3, 2], 2, 1000000000, 3}
+//! run trip([1, 3], 2, 3000000001) => done read {[1, 3, 2], 1, 2000000000, 3}
+//! run trip([1, 3], 4, -500000000) => done read {[1, 3, 4], 4, 500000000, 3}
+//! run trip([1, 3], 4, 0) => done read {[1, 3, 4], 4, 1000000000, 3}
+//! run trip([1, 3], 4, 3000000001) => done read {[1, 3, 4], 1, 2000000000, 3}
+//! run trip([2, 4], 0, 0) => done read {[2, 4], 2, 1000000000, 2}
+//! run trip([2, 4], 1, -500000000) => done read {[2, 4, 1], 2, 1000000000, 3}
+//! run trip([2, 4], 1, 0) => done read {[2, 4, 1], 2, 1000000000, 3}
+//! run trip([2, 4], 1, 3000000001) => done read {[2, 4, 1], 2, 1000000000, 3}
+//! run trip([2, 4], 3, -500000000) => done read {[2, 4, 3], 2, 1000000000, 3}
+//! run trip([2, 4], 3, 0) => done read {[2, 4, 3], 2, 1000000000, 3}
+//! run trip([2, 4], 3, 3000000001) => done read {[2, 4, 3], 2, 1000000000, 3}
+//! run trip([4, 2], 0, 0) => done read {[4, 2], 4, 1000000000, 2}
+//! run trip([4, 2], 1, -500000000) => done read {[4, 2, 1], 4, 1000000000, 3}
+//! run trip([4, 2], 1, 0) => done read {[4, 2, 1], 4, 1000000000, 3}
+//! run trip([4, 2], 1, 3000000001) => done read {[4, 2, 1], 4, 1000000000, 3}
+//! run trip([4, 2], 3, -500000000) => done read {[4, 2, 3], 4, 1000000000, 3}
+//! run trip([4, 2], 3, 0) => done read {[4, 2, 3], 4, 1000000000, 3}
+//! run trip([4, 2], 3, 3000000001) => done read {[4, 2, 3], 4, 1000000000, 3}
+//! run trip([3, 2, 4], 0, 0) => done read {[3, 2, 4], 2, 1000000000, 3}
+//! run trip([3, 2, 4], 1, -500000000) => done read {[3, 2, 4, 1], 2, 1000000000, 4}
+//! run trip([3, 2, 4], 1, 0) => done read {[3, 2, 4, 1], 2, 1000000000, 4}
+//! run trip([3, 2, 4], 1, 3000000001) => done read {[3, 2, 4, 1], 2, 1000000000, 4}
+//! run trip([1, 2, 3, 4], 0, 0) => done read {[1, 2, 3, 4], 2, 1000000000, 4}
+//! run trip([4, 3, 2, 1], 0, 0) => done read {[4, 3, 2, 1], 4, 1000000000, 4}
+//! run refuse(0, 0, 0) => done read {true, true, 1400, 0, 0, 0}
+//! run refuse(1, 0, 0) => done read {false, false, 0, 0, 0, 0}
+//! run refuse(2, 0, 0) => done read {false, false, 1400, 0, 0, 0}
+//! run refuse(3, 0, 0) => done read {false, false, 1400, 0, 0, 1}
+//! run refuse(4, 0, 0) => done read {false, false, 1400, 0, 1, 1}
+//! run refuse(5, 0, 0) => done read {false, false, 1400, 0, 1, 0}
+//! run refuse(0, 6, 0) => done read {true, false, 1400, 1400, 0, 0}
+//! run refuse(0, 2, 0) => done read {true, false, 0, 1400, 0, 0}
+//! run refuse(0, 3, 0) => done read {true, false, 0, 1400, 0, 0}
+//! run refuse(0, 7, 0) => done read {true, false, 0, 1400, 0, 0}
+//! run refuse(0, 0, 1) => done read {true, false, 0, 0, 0, 0}
+//! run refuse(0, 0, 2) => done read {true, false, 0, 1400, 0, 0}
+//! run refuse(0, 0, 3) => done read {true, false, 0, 1400, 0, 1}
+//! run refuse(0, 0, 4) => done read {true, false, 0, 1400, 1, 1}
+//! run refuse(0, 0, 5) => done read {true, false, 0, 1400, 1, 0}
+//! run refuse(0, 0, 8) => done read {true, false, 0, 1401, 0, 0}

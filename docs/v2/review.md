@@ -2709,6 +2709,13 @@ count in the single tube. The caller has to establish
 which worker is waiting before decrementing the count.
 It does not yet put a promise on a waiting list.
 
+Section 16.488 moves an individual ledger. The owner
+number is the caller's evidence of which ledger to return.
+The shape check covers the head, length and next serial.
+It does not walk the heap or the links in the job directory.
+A waiting list still needs to retain each ledger through
+delivery and cancellation.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
