@@ -19833,6 +19833,31 @@ imported service the linker could not find
 fixture too restored the timed poll, two withdrawals and
 three acceptances at both widths and both optimization levels.
 
+### 16.545 The listener and an outstanding reply, 18 December 2026
+
+In `service_delivery.rails` the first connection sends a reserve
+before the second even connects. The producer's put can be ready
+at once, delayed or paused. Keep the producer waiting for its
+acknowledgement while the worker gets the job, or let the producer
+finish and close before the worker gets its reply. Exercise both
+the listener that can accept another connection and the listener
+that has spent its admission budget. Expire a delivered job during
+the write or during the next read. Check the original body in the
+write and again in the final directory.
+
+For delays of 1, 3, 61 and 2,147,483,647 seconds, give the worker
+and the tube the same deadline. Choose between the two host waits
+by position. When the tube goes first the worker receives the job
+once. When the worker times out first its registration goes away
+and the job stays ready. These are scripted host choices. They
+do not establish a tie rule for the operating system.
+
+The 164 runs agreed in both interpreters and four native builds.
+Fourteen changes failed, including moving the job to the ready
+queue without delivering it, arming the wrong timer in either
+mode, rejecting an exact wake and losing a worker's error at
+shutdown. Run `cargo test --locked --test beanstalkd_transport the_listener_offers_due_jobs` in `v2`.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

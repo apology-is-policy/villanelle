@@ -530,3 +530,12 @@ fn commands_offer_each_new_job_before_acknowledging_the_writer() {
         96,
     );
 }
+
+#[test]
+fn the_listener_offers_due_jobs_while_the_producer_is_still_writing() {
+    check_transport(
+        "tests/beanstalkd/service_delivery.rails",
+        include_str!("beanstalkd/service_delivery.rails"),
+        164,
+    );
+}

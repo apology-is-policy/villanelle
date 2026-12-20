@@ -3051,6 +3051,12 @@ in `the_listener_waits_for_a_real_deadline_and_leaves_a_peer_in_the_backlog`
 (oracle 16.544). The earlier draft fails at link time with
 all three hangup operations unresolved.
 
+The listener now has 164 two-connection scripts with full reply
+traces, command counts, remaining jobs and shutdown checks
+(18 December, 16.545, `the_listener_offers_due_jobs_while_the_producer_is_still_writing`).
+The host can return either alarm at a tie. Comparing live waiting
+clients with the original server is a separate step.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
