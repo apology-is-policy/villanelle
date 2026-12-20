@@ -2804,6 +2804,12 @@ of §16.444 through the waiting lists. A stale delivery
 or a broken link cannot advance a cursor. The service
 must still connect these lists to live requests.
 
+Section 16.504 makes an earlier deadline visible to an
+active listener, even while the worker is blocked writing.
+Seventy-two traces failed against the previous loop. A
+finite service still stops checking the tube when the last
+admission uses its budget.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

@@ -18714,6 +18714,32 @@ Jobs 13 through 18 went to [3, 2, 6, 1, 5, 4].
 Job 13 goes through the second tube. The port ran the lists
 alone here. The original ran over TCP.
 
+### 16.504 Tick the tube during active admission, 18 December 2026
+
+[A listening service](../../v2/applications/beanstalkd/service.rails)
+waits for a connection, a worker, an earlier deadline
+or the alarm. When idle there is no alarm to register.
+A notification makes the service read the current tube
+again, even when the notifying worker has yet to send
+its reply. At an alarm, use the actual wake time. One
+late wake can cover several deadlines. An early alarm
+is an error.
+
+```sh
+cd v2
+cargo test --test beanstalkd_transport the_listener_observes_delays_and_pauses_while_clients_are_active
+```
+
+With the previous service 72 of 80 traces failed. In the
+first, the script answered `queue_until` while the listener
+had no timer. Both interpreters now agree on all 80, also
+run in generated C at both widths. The 66 service and 19
+server traces still agree. The checker validated 11,836
+certificates for the new fixture and 11,820 for the server.
+Fourteen changes failed cases, including disarming too late,
+using the planned wake time and treating a cancellation as
+a failed alarm.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

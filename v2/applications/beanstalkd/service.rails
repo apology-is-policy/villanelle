@@ -3,7 +3,9 @@ import "client.rails" as client
 import "clock.rails" as clock
 import "clock_wake.rails" as pulse
 import "incoming.rails" as incoming
+import "service_alarm.rails" as bell
 import "session.rails" as session
+import "timer.rails" as timer
 import "transport.rails" as transport
 
 ┄ With no active connections the deadlines can change only here.
@@ -57,6 +59,8 @@ pub async control serve(
 │ ~n: u64 := 0
 │ ~errors: u64 := 0
 │ ↻ more
+│ ║ ┄ End the previous race before any worker can run again.
+│ ║ Δ pulse.disarm(signal): withdrawn │ unarmed
 │ ║ Δ plan: continuous │ connections {total} → ? n ≥ total → □ exhausted
 │ ║ ? active.count() = 0 →
 │ ║ ┆ Δ await admit(socket, common)
@@ -70,11 +74,25 @@ pub async control serve(
 │ ║ ┆ └ failed → □ failure
 │ ║ ┆ spawn worker(▾first, common, limit, signal) into active
 │ ║ ┆ ↑ more
-│ ║ Δ await first
-│ ║ ├ a: queue_accept(socket): accepted {peer} │ retry → ↑ more │ failed → □ failure
-│ ║ ├ next active:             finished {issues} → errors ← errors +| issues │ empty → ⊥
-│ ║ └ cancelled → □ stopped
-│ ╠═ a.accepted
+│ ║ Δ bell.watch(common, signal): armed {target, ~wake} │ busy → □ failure
+│ ║ Δ target
+│ ║ ├ idle →
+│ ║ │ ┆ Δ await first
+│ ║ │ ┆ ├ plain: queue_accept(socket): accepted {peer} │ retry → ↑ more │ failed → □ failure
+│ ║ │ ┆ ├ next active:                 finished {issues} → errors ← errors +| issues │ empty → ⊥
+│ ║ │ ┆ ├ take(~wake):                 given → ↑ more │ abandoned → □ failure
+│ ║ │ ┆ └ cancelled → □ stopped
+│ ║ └ at {deadline} →
+│ ║   ┆ Δ await first
+│ ║   ┆ ├ timed: queue_accept(socket): accepted {peer} │ retry → ↑ more │ failed → □ failure
+│ ║   ┆ ├ next active:                 finished {issues} → errors ← errors +| issues │ empty → ⊥
+│ ║   ┆ ├ take(~wake):                 given → ↑ more │ abandoned → □ failure
+│ ║   ┆ ├ queue_until(deadline):       elapsed {now} │ failed → □ failure
+│ ║   ┆ └ cancelled → □ stopped
+│ ╠═ queue_until.elapsed
+│ ║ ┆ ? now < deadline → □ failure
+│ ║ ┆ Δ session.tick(common, now): idle → ↑ more │ waiting → ↑ more │ inconsistent → □ failure
+│ ╠═ plain.accepted ∨ timed.accepted
 │ ║ ┆ n ← n +| 1
 │ ║ ┆ Δ client.join(common, ▾peer)
 │ ║ ┆ ├ joined {next_peer}
@@ -83,6 +101,7 @@ pub async control serve(
 │ ║ ┆ spawn worker(▾next_peer, common, limit, signal) into active
 │ ║ ↑ more
 │
+│ Δ pulse.disarm(signal): withdrawn │ unarmed
 ╞═ failure ∨ stopped: cancel active
 │ ↻ drain
 │ ║ Δ await next active: finished {issues} │ empty → □

@@ -546,17 +546,18 @@ maximum job size and an admission budget. `continuous` keeps
 listening until failure or cancellation. `connections` stops after
 the given number of admissions and lets those workers finish.
 
-With active clients the service waits for either an accept or a
-finished member. It collects completions without waiting for
-another client to connect. With none left it runs the idle listener.
+While admitting with active clients, the service waits for an
+accept, a finished member, an earlier deadline from a worker
+or the current alarm. It reads the tube again on each wake.
+With no clients left it runs the idle listener.
 The end reports why admission ended, the number admitted and the
 number of workers with an error. A disconnect or cancellation is
 ordinary. A failed close counts once even if the request also
 failed. On an admission error or cancellation, the service cancels
 the workers before collecting them.
 
-While clients are active, only commands drive the tube clock. The
-service does not yet support reservations or waiting workers.
+Once a finite budget runs out, only commands drive the tube clock
+during the last joins. Ordinary reservation waits are still open.
 
 From `v2`, run `cargo test --test beanstalkd_socket the_service_collects`.
 The test listens on loopback. A producer and another client can
