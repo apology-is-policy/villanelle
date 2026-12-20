@@ -386,3 +386,12 @@ fn expire_reservations_during_a_socket_read() {
         54,
     );
 }
+
+#[test]
+fn resume_the_exact_reserved_bytes_after_expiry() {
+    check_transport(
+        "tests/beanstalkd/lease_write.rails",
+        include_str!("beanstalkd/lease_write.rails"),
+        68,
+    );
+}

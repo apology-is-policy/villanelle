@@ -1,6 +1,7 @@
 import "alarm.rails" as alarm
 import "held.rails" as held
 import "input.rails" as input
+import "output.rails" as output
 import "ownership.rails" as ownership
 import "reservation_wait.rails" as wait
 import "schedule.rails" as schedule
@@ -56,4 +57,39 @@ control finish(w: &~input.window, chunk: [u8], available: usize)
 │ ├ added        → ■ read
 │ ├ invalid      → ■ invalid_count
 │ └ inconsistent → ■ inconsistent
+╵
+
+┄ A RESERVED reply owns its body. The job can return to
+┄ the queue even between two writes of that body.
+pub async control send(
+    link: &queue_connection, message: output.pending,
+    common: &cell<session.queue>, book: &~held.ledger
+)
+    ■ sent │ disconnected │ failed │ cancelled │ invalid_count │ inconsistent
+    uses net.write, clock.sleep
+│ ~pending := message
+│ ↻ write
+│ ║ Δ expiry(common, book)
+│ ║ ├ at {deadline}
+│ ║ ├ none         → forward await transport.send(link, pending)
+│ ║ └ inconsistent → ■ inconsistent
+│ ║ Δ output.offer(pending)
+│ ║ ├ buffers {head, data, tail}
+│ ║ ├ finished     → ■ sent
+│ ║ └ inconsistent → ■ inconsistent
+│ ║ Δ await first
+│ ║ ├ queue_write(link, head, data, tail): wrote {count} │ disconnected → ■ disconnected
+│ ║                                        │ failed → ■ failed
+│ ║ ├ queue_until(deadline):               elapsed {now} │ failed → ■ failed
+│ ║ └ cancelled → ■ cancelled
+│ ╠═ queue_until.elapsed
+│ ║ ┆ Δ elapsed(common, ~book, deadline, now)
+│ ║ ┆ ├ retry        → ↑ write
+│ ║ ┆ ├ failed       → ■ failed
+│ ║ ┆ └ inconsistent → ■ inconsistent
+│ ╠═ queue_write.wrote
+│ ║ ┆ Δ output.advance(~pending, count)
+│ ║ ┆ ├ advanced     → ↑ write
+│ ║ ┆ ├ invalid      → ■ invalid_count
+│ ║ ┆ └ inconsistent → ■ inconsistent
 ╵

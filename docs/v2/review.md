@@ -2618,6 +2618,10 @@ Section 16.472 tests the receive loop and expiry with host
 scripts. The connection still calls the earlier receive loop.
 Sending and a blocked real socket remain to check.
 
+Section 16.473 checks a send through expiry using scripted
+completions. A slow socket and the connection's ordinary
+exchange still need this test.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

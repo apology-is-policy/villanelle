@@ -17875,6 +17875,30 @@ agreed. Fifteen changes failed cases, including draining at
 the scheduled instant after a late wake and losing the read
 limit when the input window already held one byte.
 
+### 16.473 Keep writing a reply after expiry, 18 December 2026
+
+[Send](../../v2/applications/beanstalkd/leases.rails)
+waits on the socket and the owner's next deadline. Only a
+completed write advances the three buffers. A timer can
+return the very job being sent. The connection still owns
+the bytes it promised to send.
+
+```sh
+cd v2
+cargo test --locked --test beanstalkd_transport resume_the_exact_reserved_bytes_after_expiry
+```
+
+[68 traces](../../v2/tests/beanstalkd/lease_write.rails)
+include every unsent suffix of a 19-byte reply, with the
+timer returning one or both jobs, and a send in pieces
+across two separate expiries. Compare every offered buffer,
+the new queue head, remaining reservations and timeout
+count. The two interpreters and native configurations at
+both widths and both levels agreed. Fifteen changes failed
+cases, including reversing body and trailer, completing on
+the first short write and losing the unsent suffix after
+the last timer.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
