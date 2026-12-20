@@ -2,8 +2,10 @@
 # Run selected testserv.c functions on both servers. Work only in a
 # temporary export. Do not fetch, build in or edit the supplied clone.
 set -eu
-if [ "$#" -lt 2 ] || [ "$#" -gt 3 ] || [ ! -x "$2" ] || { [ "$#" -eq 3 ] && [ ! -x "$3" ]; }; then
-    echo "usage: $0 BEANSTALKD_GIT_DIR QUEUE_EXECUTABLE [CLIENT]" >&2
+if [ "$#" -lt 2 ] || [ "$#" -gt 4 ] || [ ! -x "$2" ] || \
+    { [ "$#" -ge 3 ] && [ ! -x "$3" ]; } || \
+    { [ "$#" -eq 4 ] && [ "$4" != --large ]; }; then
+    echo "usage: $0 BEANSTALKD_GIT_DIR QUEUE_EXECUTABLE [CLIENT [--large]]" >&2
     exit 2
 fi
 revision=25085c5f090031fd7110613a77fd6f816681d801
@@ -12,7 +14,7 @@ case $2 in
     /*) queue=$2 ;;
     *) queue=$PWD/$2 ;;
 esac
-if [ "$#" -eq 3 ]; then
+if [ "$#" -ge 3 ]; then
     case $3 in
         /*) QUEUE_TEST_CLIENT=$3 ;;
         *) QUEUE_TEST_CLIENT=$PWD/$3 ;;
@@ -37,6 +39,9 @@ sed '/^#define SERVER()/c\
 ' testserv.c > selected.c
 if [ -n "${QUEUE_TEST_CLIENT:-}" ]; then
     cp "$here/client.h" .
+    if [ "$#" -eq 4 ]; then
+        printf '\n#define LARGE_QUEUE_TEST 1\n' >> selected.c
+    fi
     printf '\n#include "client.h"\n' >> selected.c
     set -- local_client
     echo "local client"

@@ -1493,3 +1493,18 @@ Each server printed one dot and `PASS`. The client checks
 two expired reservations before the workers resume sending.
 It leaves one unexpired job on the first worker and a
 half-written put on the second.
+
+### A slow reader
+
+For this client only, supply `--large` after the client path
+to set both job limits to 8 MiB. From the repository root
+
+```sh
+rustc --edition 2024 -D warnings v2/applications/beanstalkd/tests/reader.rs -o "$out/reader"
+MACOSX_DEPLOYMENT_TARGET=15.0 CC=clang TEST_CC=gcc-15 \
+    v2/applications/beanstalkd/tests/upstream.sh "$clone" /tmp/queue "$out/reader" --large
+```
+
+Each server printed one dot and `PASS`. After the first 17
+body bytes the reader waits for another client to observe
+the timeout, delete the job and put its replacement.

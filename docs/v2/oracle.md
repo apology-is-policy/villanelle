@@ -18145,6 +18145,30 @@ gave `job-timeouts stayed at 0, expected 2`. Restoring
 `r->in_deadline` passed five more process runs. Fifteen
 separate changes to the expectations failed checks.
 
+### 16.483 Delete a job before its reader finishes, 18 December 2026
+
+[A reader](../../v2/applications/beanstalkd/tests/slow.rs)
+takes a job of 8,388,608 bytes, reads the reply header and 17
+body bytes and stops reading. The producer waits for the job
+to expire, deletes it and puts another job. Only then does
+the reader check every remaining byte, the trailer and the
+next two replies on the same connection.
+
+```sh
+cd v2
+cargo test --locked --test beanstalkd_server
+```
+
+[Both servers](../../v2/applications/beanstalkd/README.md#a-slow-reader)
+printed one dot and `PASS` in the comparison. Dropping
+`--large` failed the size check with 65,535 instead of
+8,388,608. Three wrong options gave exit 2. The 34 original
+tests and the blocked reads still passed at the default limit.
+Twelve changes to the exchange failed checks. One started
+the remaining bytes at 16 instead of 17. This measures when
+the client reads. It cannot say how many bytes the kernel
+had buffered at expiry.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

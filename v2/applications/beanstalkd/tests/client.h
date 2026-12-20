@@ -1,6 +1,9 @@
 /* One local exchange, kept separate from upstream's test count.
- * Both servers use the same client executable and the same defaults. */
+ * Both servers use the same client executable and the same job limit. */
 void cttest_local_client(void) {
+#ifdef LARGE_QUEUE_TEST
+    job_data_size_limit = 8 * 1024 * 1024;
+#endif
     int port = SERVER();
     char address[32];
     snprintf(address, sizeof address, "127.0.0.1:%d", port);

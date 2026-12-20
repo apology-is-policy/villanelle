@@ -2680,6 +2680,12 @@ A reservation expires while the peer is silent and while it
 is still sending a job body. The second peer resumes at the
 next byte. A blocked write remains to be tested over TCP.
 
+Section 16.483 checks a slow reader, expiry, deletion
+and a replacement in `beanstalkd_server` and against upstream.
+The client checks the entire binary reply. A separate
+observation is needed to show that bytes were still in
+the port's hands at expiry.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

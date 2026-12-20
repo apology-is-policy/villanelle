@@ -11,6 +11,8 @@ mod observer;
 mod process;
 #[path = "../applications/beanstalkd/tests/reservations.rs"]
 mod reservations;
+#[path = "../applications/beanstalkd/tests/slow.rs"]
+mod slow;
 #[path = "../applications/beanstalkd/tests/traffic.rs"]
 mod traffic;
 use process::Server;
@@ -91,6 +93,10 @@ fn exercise(exe: &Path) {
     blocked::exercise(blocked.address());
     blocked.signal("-TERM");
     blocked.expect(0, "", "stopped after 3 connections with 0 errors\n");
+    let mut slow = Server::spawn(exe, &["-p0", "-z", "8388608"]);
+    slow::exercise(slow.address());
+    slow.signal("-TERM");
+    slow.expect(0, "", "stopped after 2 connections with 0 errors\n");
 }
 
 #[test]
