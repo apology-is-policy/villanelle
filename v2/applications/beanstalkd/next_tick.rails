@@ -1,0 +1,27 @@
+import "queues.rails" as queues
+import "schedule.rails" as schedule
+
+pub copy variant plan: idle │ at {time: i64}
+
+┄ Read a deadline without promoting a job or ending a pause.
+┄ The worker can use this while the listener is still asleep.
+pub control read(t: &schedule.tube) ■ found {wake: plan}
+│ Δ queues.first(t.delayed)
+│ ├ item {head}
+│ └ empty →
+│   ┆ Δ t.service
+│   ┆ ├ active                   → ■ found {plan.idle}
+│   ┆ └ paused {duration, pause} → ■ found {plan.at {pause}}
+│ Δ t.service
+│ ├ active                   → ■ found {plan.at {head.rank}}
+│ └ paused {duration, pause} → ■ found {plan.at {? head.rank < pause → head.rank │ pause}}
+╵
+
+┄ A cancelled or delayed deadline can leave the old alarm in place.
+┄ The service will find the new deadline when the old alarm rings.
+pub control compare(armed: plan, current: plan) ■ earlier │ covered
+│ Δ current: idle → ■ covered │ at {proposed}
+│ Δ armed: idle → ■ earlier │ at {prior}
+│ ? proposed < prior → ■ earlier
+│ ■ covered
+╵

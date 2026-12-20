@@ -2766,6 +2766,11 @@ lacks ordinary reservations, selection among waiters
 and delivery when a delayed job becomes ready. The
 half-close comparison in 16.491 is still open.
 
+Section 16.497 reads the next time. The listener
+still needs to wake when an active peer moves a
+deadline earlier. Otherwise a waiting client may
+have no further socket event to wake it.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

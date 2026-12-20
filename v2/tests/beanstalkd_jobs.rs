@@ -654,3 +654,8 @@ fn delivery_finishes_the_request_or_retains_its_sender_and_ledger() {
 fn a_finished_wait_returns_the_same_ledger_to_its_owner_once() {
     check_client("waiter", include_str!("beanstalkd/waiter.rails"), 47);
 }
+
+#[test]
+fn workers_detect_earlier_delays_and_pauses_without_ticking() {
+    check_client("next_tick", include_str!("beanstalkd/next_tick.rails"), 140);
+}

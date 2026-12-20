@@ -18551,6 +18551,31 @@ the late take and expiring in place of disconnecting.
 The earlier 225 cases across three files still agreed
 in both interpreters.
 
+### 16.497 Detect an earlier tube deadline without ticking, 18 December 2026
+
+[A worker](../../v2/applications/beanstalkd/next_tick.rails)
+can read the earlier of the delayed heap head and
+the end of the pause without changing either. The
+first deadline on an idle tube needs a wake. When
+a deadline is removed or postponed, the service can
+still check the tube at the old time. Even the last
+representable instant differs from no alarm.
+
+```sh
+cd v2
+cargo test --locked --test beanstalkd_jobs workers_detect_earlier_delays
+```
+
+[140 cases](../../v2/tests/beanstalkd/next_tick.rails)
+agreed in both interpreters at both widths and four
+native configurations. They check ready and delayed
+jobs, zero length pauses, tied deadlines, overflow
+and every pair of six possible alarm settings. All
+14 changes failed cases. They include reading the
+ready queue, inspecting the pause duration instead
+of its end, waking on an equal time and comparing
+by a subtraction that can wrap.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

@@ -1,0 +1,174 @@
+import "../../applications/beanstalkd/next_tick.rails" as tick
+import "../../applications/beanstalkd/schedule.rails" as schedule
+import "../../applications/beanstalkd/store.rails" as store
+
+pub control inspect(base: i64, delays: &[u32], paused: bool, seconds: u32)
+    ■ idle {ready: usize} │ at {time: i64, ready: usize, delayed: usize, pause: bool}
+    ■ overflow │ broken
+│ Δ store.create(): made {~pool}
+│ Δ schedule.create(7): made {~tube}
+│ ∀ delay ∈ delays
+│ ║ Δ store.put(~pool, ~tube, 21, delay, 9, base, [17])
+│ ║ ├ inserted
+│ ║ ├ overflow     → ■ overflow
+│ ║ ├ no_ids       → ■ broken
+│ ║ └ inconsistent → ■ broken
+│ ? paused →
+│ ┆ Δ schedule.pause(~tube, base, seconds): paused │ overflow → ■ overflow
+│ Δ tick.read(tube): found {wake}
+│ busy := Δ tube.service: active → false │ paused → true
+│ Δ wake
+│ ├ idle →
+│ │ ┆ ? busy ∨ len(tube.delayed) ≠ 0 → ■ broken
+│ │ ┆ ■ idle {len(tube.ready)}
+│ └ at {time} → ■ at {time, len(tube.ready), len(tube.delayed), busy}
+╵
+
+pub control shorten(had: bool, old: i64, has: bool, fresh: i64) ■ changed │ keep
+│ ~armed := tick.plan.idle
+│ ~current := tick.plan.idle
+│ ? had → armed ← tick.plan.at {old}
+│ ? has → current ← tick.plan.at {fresh}
+│ Δ tick.compare(armed, current): earlier → ■ changed │ covered → ■ keep
+╵
+
+//! run inspect(0, [], false, 29) => done idle {0}
+//! run inspect(0, [], true, 0) => done at {1, 0, 0, true}
+//! run inspect(0, [], true, 1) => done at {1000000000, 0, 0, true}
+//! run inspect(0, [], true, 2) => done at {2000000000, 0, 0, true}
+//! run inspect(0, [], true, 7) => done at {7000000000, 0, 0, true}
+//! run inspect(0, [0], false, 29) => done idle {1}
+//! run inspect(0, [0], true, 0) => done at {1, 1, 0, true}
+//! run inspect(0, [0], true, 1) => done at {1000000000, 1, 0, true}
+//! run inspect(0, [0], true, 2) => done at {2000000000, 1, 0, true}
+//! run inspect(0, [0], true, 7) => done at {7000000000, 1, 0, true}
+//! run inspect(0, [1], false, 29) => done at {1000000000, 0, 1, false}
+//! run inspect(0, [1], true, 0) => done at {1, 0, 1, true}
+//! run inspect(0, [1], true, 1) => done at {1000000000, 0, 1, true}
+//! run inspect(0, [1], true, 2) => done at {1000000000, 0, 1, true}
+//! run inspect(0, [1], true, 7) => done at {1000000000, 0, 1, true}
+//! run inspect(0, [2, 1, 7, 0, 1], false, 29) => done at {1000000000, 1, 4, false}
+//! run inspect(0, [2, 1, 7, 0, 1], true, 0) => done at {1, 1, 4, true}
+//! run inspect(0, [2, 1, 7, 0, 1], true, 1) => done at {1000000000, 1, 4, true}
+//! run inspect(0, [2, 1, 7, 0, 1], true, 2) => done at {1000000000, 1, 4, true}
+//! run inspect(0, [2, 1, 7, 0, 1], true, 7) => done at {1000000000, 1, 4, true}
+//! run inspect(0, [9, 0, 3], false, 29) => done at {3000000000, 1, 2, false}
+//! run inspect(0, [9, 0, 3], true, 0) => done at {1, 1, 2, true}
+//! run inspect(0, [9, 0, 3], true, 1) => done at {1000000000, 1, 2, true}
+//! run inspect(0, [9, 0, 3], true, 2) => done at {2000000000, 1, 2, true}
+//! run inspect(0, [9, 0, 3], true, 7) => done at {3000000000, 1, 2, true}
+//! run inspect(91, [], false, 29) => done idle {0}
+//! run inspect(91, [], true, 0) => done at {92, 0, 0, true}
+//! run inspect(91, [], true, 1) => done at {1000000091, 0, 0, true}
+//! run inspect(91, [], true, 2) => done at {2000000091, 0, 0, true}
+//! run inspect(91, [], true, 7) => done at {7000000091, 0, 0, true}
+//! run inspect(91, [0], false, 29) => done idle {1}
+//! run inspect(91, [0], true, 0) => done at {92, 1, 0, true}
+//! run inspect(91, [0], true, 1) => done at {1000000091, 1, 0, true}
+//! run inspect(91, [0], true, 2) => done at {2000000091, 1, 0, true}
+//! run inspect(91, [0], true, 7) => done at {7000000091, 1, 0, true}
+//! run inspect(91, [1], false, 29) => done at {1000000091, 0, 1, false}
+//! run inspect(91, [1], true, 0) => done at {92, 0, 1, true}
+//! run inspect(91, [1], true, 1) => done at {1000000091, 0, 1, true}
+//! run inspect(91, [1], true, 2) => done at {1000000091, 0, 1, true}
+//! run inspect(91, [1], true, 7) => done at {1000000091, 0, 1, true}
+//! run inspect(91, [2, 1, 7, 0, 1], false, 29) => done at {1000000091, 1, 4, false}
+//! run inspect(91, [2, 1, 7, 0, 1], true, 0) => done at {92, 1, 4, true}
+//! run inspect(91, [2, 1, 7, 0, 1], true, 1) => done at {1000000091, 1, 4, true}
+//! run inspect(91, [2, 1, 7, 0, 1], true, 2) => done at {1000000091, 1, 4, true}
+//! run inspect(91, [2, 1, 7, 0, 1], true, 7) => done at {1000000091, 1, 4, true}
+//! run inspect(91, [9, 0, 3], false, 29) => done at {3000000091, 1, 2, false}
+//! run inspect(91, [9, 0, 3], true, 0) => done at {92, 1, 2, true}
+//! run inspect(91, [9, 0, 3], true, 1) => done at {1000000091, 1, 2, true}
+//! run inspect(91, [9, 0, 3], true, 2) => done at {2000000091, 1, 2, true}
+//! run inspect(91, [9, 0, 3], true, 7) => done at {3000000091, 1, 2, true}
+//! run inspect(-9223372036854775808, [], false, 29) => done idle {0}
+//! run inspect(-9223372036854775808, [], true, 0) => done at {-9223372036854775807, 0, 0, true}
+//! run inspect(-9223372036854775808, [], true, 1) => done at {-9223372035854775808, 0, 0, true}
+//! run inspect(-9223372036854775808, [], true, 2) => done at {-9223372034854775808, 0, 0, true}
+//! run inspect(-9223372036854775808, [], true, 7) => done at {-9223372029854775808, 0, 0, true}
+//! run inspect(-9223372036854775808, [0], false, 29) => done idle {1}
+//! run inspect(-9223372036854775808, [0], true, 0) => done at {-9223372036854775807, 1, 0, true}
+//! run inspect(-9223372036854775808, [0], true, 1) => done at {-9223372035854775808, 1, 0, true}
+//! run inspect(-9223372036854775808, [0], true, 2) => done at {-9223372034854775808, 1, 0, true}
+//! run inspect(-9223372036854775808, [0], true, 7) => done at {-9223372029854775808, 1, 0, true}
+//! run inspect(-9223372036854775808, [1], false, 29) => done at {-9223372035854775808, 0, 1, false}
+//! run inspect(-9223372036854775808, [1], true, 0) => done at {-9223372036854775807, 0, 1, true}
+//! run inspect(-9223372036854775808, [1], true, 1) => done at {-9223372035854775808, 0, 1, true}
+//! run inspect(-9223372036854775808, [1], true, 2) => done at {-9223372035854775808, 0, 1, true}
+//! run inspect(-9223372036854775808, [1], true, 7) => done at {-9223372035854775808, 0, 1, true}
+//! run inspect(-9223372036854775808, [2, 1, 7, 0, 1], false, 29) => done at {-9223372035854775808, 1, 4, false}
+//! run inspect(-9223372036854775808, [2, 1, 7, 0, 1], true, 0) => done at {-9223372036854775807, 1, 4, true}
+//! run inspect(-9223372036854775808, [2, 1, 7, 0, 1], true, 1) => done at {-9223372035854775808, 1, 4, true}
+//! run inspect(-9223372036854775808, [2, 1, 7, 0, 1], true, 2) => done at {-9223372035854775808, 1, 4, true}
+//! run inspect(-9223372036854775808, [2, 1, 7, 0, 1], true, 7) => done at {-9223372035854775808, 1, 4, true}
+//! run inspect(-9223372036854775808, [9, 0, 3], false, 29) => done at {-9223372033854775808, 1, 2, false}
+//! run inspect(-9223372036854775808, [9, 0, 3], true, 0) => done at {-9223372036854775807, 1, 2, true}
+//! run inspect(-9223372036854775808, [9, 0, 3], true, 1) => done at {-9223372035854775808, 1, 2, true}
+//! run inspect(-9223372036854775808, [9, 0, 3], true, 2) => done at {-9223372034854775808, 1, 2, true}
+//! run inspect(-9223372036854775808, [9, 0, 3], true, 7) => done at {-9223372033854775808, 1, 2, true}
+//! run inspect(9223372035854775807, [], false, 29) => done idle {0}
+//! run inspect(9223372035854775807, [], true, 0) => done at {9223372035854775808, 0, 0, true}
+//! run inspect(9223372035854775807, [], true, 1) => done at {9223372036854775807, 0, 0, true}
+//! run inspect(9223372035854775807, [], true, 2) => done overflow {}
+//! run inspect(9223372035854775807, [], true, 7) => done overflow {}
+//! run inspect(9223372035854775807, [0], false, 29) => done idle {1}
+//! run inspect(9223372035854775807, [0], true, 0) => done at {9223372035854775808, 1, 0, true}
+//! run inspect(9223372035854775807, [0], true, 1) => done at {9223372036854775807, 1, 0, true}
+//! run inspect(9223372035854775807, [0], true, 2) => done overflow {}
+//! run inspect(9223372035854775807, [0], true, 7) => done overflow {}
+//! run inspect(9223372035854775807, [1], false, 29) => done at {9223372036854775807, 0, 1, false}
+//! run inspect(9223372035854775807, [1], true, 0) => done at {9223372035854775808, 0, 1, true}
+//! run inspect(9223372035854775807, [1], true, 1) => done at {9223372036854775807, 0, 1, true}
+//! run inspect(9223372035854775807, [1], true, 2) => done overflow {}
+//! run inspect(9223372035854775807, [1], true, 7) => done overflow {}
+//! run inspect(9223372035854775807, [2, 1, 7, 0, 1], false, 29) => done overflow {}
+//! run inspect(9223372035854775807, [2, 1, 7, 0, 1], true, 0) => done overflow {}
+//! run inspect(9223372035854775807, [2, 1, 7, 0, 1], true, 1) => done overflow {}
+//! run inspect(9223372035854775807, [2, 1, 7, 0, 1], true, 2) => done overflow {}
+//! run inspect(9223372035854775807, [2, 1, 7, 0, 1], true, 7) => done overflow {}
+//! run inspect(9223372035854775807, [9, 0, 3], false, 29) => done overflow {}
+//! run inspect(9223372035854775807, [9, 0, 3], true, 0) => done overflow {}
+//! run inspect(9223372035854775807, [9, 0, 3], true, 1) => done overflow {}
+//! run inspect(9223372035854775807, [9, 0, 3], true, 2) => done overflow {}
+//! run inspect(9223372035854775807, [9, 0, 3], true, 7) => done overflow {}
+//! run inspect(9223372036854775806, [], false, 29) => done idle {0}
+//! run inspect(9223372036854775806, [], true, 0) => done at {9223372036854775807, 0, 0, true}
+//! run inspect(9223372036854775807, [], false, 29) => done idle {0}
+//! run inspect(9223372036854775807, [], true, 0) => done overflow {}
+//! run shorten(false, -5, false, 9) => done keep {}
+//! run shorten(false, -5, true, -9223372036854775808) => done changed {}
+//! run shorten(false, -5, true, -1) => done changed {}
+//! run shorten(false, -5, true, 0) => done changed {}
+//! run shorten(false, -5, true, 1) => done changed {}
+//! run shorten(false, -5, true, 9223372036854775807) => done changed {}
+//! run shorten(true, -9223372036854775808, false, 9) => done keep {}
+//! run shorten(true, -9223372036854775808, true, -9223372036854775808) => done keep {}
+//! run shorten(true, -9223372036854775808, true, -1) => done keep {}
+//! run shorten(true, -9223372036854775808, true, 0) => done keep {}
+//! run shorten(true, -9223372036854775808, true, 1) => done keep {}
+//! run shorten(true, -9223372036854775808, true, 9223372036854775807) => done keep {}
+//! run shorten(true, -1, false, 9) => done keep {}
+//! run shorten(true, -1, true, -9223372036854775808) => done changed {}
+//! run shorten(true, -1, true, -1) => done keep {}
+//! run shorten(true, -1, true, 0) => done keep {}
+//! run shorten(true, -1, true, 1) => done keep {}
+//! run shorten(true, -1, true, 9223372036854775807) => done keep {}
+//! run shorten(true, 0, false, 9) => done keep {}
+//! run shorten(true, 0, true, -9223372036854775808) => done changed {}
+//! run shorten(true, 0, true, -1) => done changed {}
+//! run shorten(true, 0, true, 0) => done keep {}
+//! run shorten(true, 0, true, 1) => done keep {}
+//! run shorten(true, 0, true, 9223372036854775807) => done keep {}
+//! run shorten(true, 1, false, 9) => done keep {}
+//! run shorten(true, 1, true, -9223372036854775808) => done changed {}
+//! run shorten(true, 1, true, -1) => done changed {}
+//! run shorten(true, 1, true, 0) => done changed {}
+//! run shorten(true, 1, true, 1) => done keep {}
+//! run shorten(true, 1, true, 9223372036854775807) => done keep {}
+//! run shorten(true, 9223372036854775807, false, 9) => done keep {}
+//! run shorten(true, 9223372036854775807, true, -9223372036854775808) => done changed {}
+//! run shorten(true, 9223372036854775807, true, -1) => done changed {}
+//! run shorten(true, 9223372036854775807, true, 0) => done changed {}
+//! run shorten(true, 9223372036854775807, true, 1) => done changed {}
+//! run shorten(true, 9223372036854775807, true, 9223372036854775807) => done keep {}
