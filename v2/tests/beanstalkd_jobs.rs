@@ -1,4 +1,4 @@
-//! Exercise job storage, scheduling and ownership from Rails clients.
+//! Exercise job storage, scheduling and ownership from Villanelle clients.
 use std::fmt::Write;
 
 #[path = "support/beanstalkd.rs"]
@@ -695,4 +695,9 @@ fn a_withdrawal_repairs_each_last_member_without_advancing_the_cursors() {
 #[test]
 fn only_the_tube_that_delivers_advances_its_waiting_cursor() {
     check_client("rotate", include_str!("beanstalkd/rotate.rails"), 112);
+}
+
+#[test]
+fn a_new_owner_reuses_the_slot_but_cannot_reuse_the_ticket() {
+    check_client("wait_room", include_str!("beanstalkd/wait_room.rails"), 100);
 }

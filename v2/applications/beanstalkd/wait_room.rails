@@ -1,0 +1,65 @@
+import "waiting_lines.rails" as lines
+
+┄ A peer keeps its ticket for the life of the connection. The
+┄ current occupant owns the position of its waiting request.
+pub copy struct ticket {client: usize, owner: u64}
+pub copy struct seat {owner: u64, position: usize}
+pub struct directory {clients: [seat], free: [usize], issued: u64, lists: lines.lists}
+
+pub control create() ■ made {value: directory}
+│ Δ lines.create(): made {~lists}
+│ Δ lines.add_tube(~lists): added
+│ ■ made {directory {[], [], 0, lists}}
+╵
+
+pub control find(d: &directory, key: ticket) ■ active {position: usize} │ missing
+│ ? key.client ≥ len(d.clients) ∨ key.owner = 0 → ■ missing
+│ c := d.clients[key.client]
+│ ? c.owner ≠ key.owner → ■ missing
+│ ■ active {c.position}
+╵
+
+┄ Admit in the order session.join issues the owner numbers.
+┄ The initial watch is always the default tube.
+pub control join(d: &~directory, owner: u64)
+    ■ joined {key: ticket} │ stale │ inconsistent
+│ ? owner ≤ d.issued → ■ stale
+│ ? len(d.clients) ≠ len(d.lists.watching) ∨ len(d.lists.lines) = 0 → ■ inconsistent
+│ ~at := len(d.clients)
+│ ? len(d.free) > 0 →
+│ ┆ at ← d.free[len(d.free) - 1]
+│ ┆ ? at ≥ len(d.clients) ∨ at ≥ len(d.lists.watching) → ■ inconsistent
+│ ┆ ? d.clients[at].owner ≠ 0 ∨ d.clients[at].position ≠ usize.max → ■ inconsistent
+│ ┆ ? len(d.lists.watching[at]) ≠ 0 → ■ inconsistent
+│ ┆ Δ d.free.pop(): item │ empty → ■ inconsistent
+│ ┆ d.clients[at] ← seat {owner, usize.max}
+│ ? at = len(d.clients) →
+│ ┆ Δ lines.add_client(~d.lists): added
+│ ┆ d.clients.push(seat {owner, usize.max})
+│ Δ lines.subscribe(~d.lists, at, 0)
+│ ├ added
+│ ├ known   → ■ inconsistent
+│ ├ busy    → ■ inconsistent
+│ └ invalid → ■ inconsistent
+│ d.issued ← owner
+│ ■ joined {ticket {at, owner}}
+╵
+
+control erase(watches: &~[lines.watch]) ■ cleared
+│ ↻ more
+│ ║ Δ watches.pop(): item → ↑ more │ empty → ■ cleared
+╵
+
+pub control depart(d: &~directory, key: ticket)
+    ■ left │ missing │ busy │ inconsistent
+│ Δ find(d, key): active {position} │ missing → ■ missing
+│ ? position ≠ usize.max → ■ busy
+│ at := key.client
+│ ? at ≥ len(d.clients) ∨ at ≥ len(d.lists.watching) → ■ inconsistent
+│ ∀ w ∈ d.lists.watching[at]
+│ ║ ? w.at ≠ usize.max → ■ busy
+│ Δ erase(~d.lists.watching[at]): cleared
+│ d.clients[at] ← seat {0, usize.max}
+│ d.free.push(at)
+│ ■ left
+╵

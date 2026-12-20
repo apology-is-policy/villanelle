@@ -1,0 +1,230 @@
+import "../../applications/beanstalkd/wait_room.rails" as room
+import "../../applications/beanstalkd/waiting_lines.rails" as lines
+
+┄ Low words admit owners. Higher words reuse a ticket from
+┄ the admission history, including after its owner has left.
+pub control probe(words: &[u8])
+    ■ report {events: [usize], owners: [u64], spare: [usize], issued: u64} │ broken
+│ Δ room.create(): made {~d}
+│ Δ lines.add_tube(~d.lists): added {extra}
+│ ? extra ≠ 1 → ■ broken
+│ ~keys: [room.ticket] := []
+│ ~events: [usize] := []
+│ ↻ step(i: usize := 0)
+│ ║ ? i ≥ len(words) → □
+│ ║ word := words[i]
+│ ║ next := i + 1
+│ ║ ? word < 64 →
+│ ║ ┆ Δ room.join(~d, u64(word))
+│ ║ ┆ ├ stale →
+│ ║ ┆ │ ┆ events.push(64)
+│ ║ ┆ │ ┆ ↑ step(next)
+│ ║ ┆ ├ inconsistent → ■ broken
+│ ║ ┆ └ joined {key}
+│ ║ ┆ ? key.owner ≠ u64(word) ∨ key.client ≥ len(d.lists.watching) → ■ broken
+│ ║ ┆ group: &[lines.watch] := &d.lists.watching[key.client]
+│ ║ ┆ ? len(group) ≠ 1 ∨ group[0].tube ≠ 0 ∨ group[0].at ≠ usize.max → ■ broken
+│ ║ ┆ Δ lines.subscribe(~d.lists, key.client, extra)
+│ ║ ┆ ├ added
+│ ║ ┆ ├ known   → ■ broken
+│ ║ ┆ ├ busy    → ■ broken
+│ ║ ┆ └ invalid → ■ broken
+│ ║ ┆ keys.push(key)
+│ ║ ┆ events.push(key.client)
+│ ║ ┆ ↑ step(next)
+│ ║ at := usize(word mod 64)
+│ ║ ? at ≥ len(keys) → ■ broken
+│ ║ key := keys[at]
+│ ║ ? word < 128 →
+│ ║ ┆ Δ room.depart(~d, key)
+│ ║ ┆ ├ left         → events.push(65)
+│ ║ ┆ ├ missing      → events.push(66)
+│ ║ ┆ ├ busy         → ■ broken
+│ ║ ┆ └ inconsistent → ■ broken
+│ ║ ┆ ↑ step(next)
+│ ║ Δ room.find(d, key)
+│ ║ ├ active {pos} →
+│ ║ │ ┆ ? pos ≠ usize.max → ■ broken
+│ ║ │ ┆ events.push(67)
+│ ║ └ missing → events.push(68)
+│ ║ ↑ step(next)
+│ ~owners: [u64] := []
+│ ? len(d.clients) ≠ len(d.lists.watching) → ■ broken
+│ ∀ c ∈ d.clients
+│ ║ at := len(owners)
+│ ║ ? c.position ≠ usize.max ∨ at ≥ len(d.lists.watching) → ■ broken
+│ ║ want: usize := ? c.owner = 0 → 0 │ 2
+│ ║ ? len(d.lists.watching[at]) ≠ want → ■ broken
+│ ║ owners.push(c.owner)
+│ room.directory {clients, free, issued, lists} := d
+│ ■ report {events, owners, free, issued}
+╵
+
+control leaving(d: &~room.directory, key: room.ticket, mode: u8)
+    ■ observed {result: u8} │ broken
+│ ? len(d.clients) ≠ 1 ∨ len(d.lists.watching) ≠ 1 → ■ broken
+│ ~code: u8 := 0
+│ ? mode = 1 → d.clients[0].position ← 9
+│ ? mode = 2 →
+│ ┆ Δ lines.add_tube(~d.lists): added {extra}
+│ ┆ Δ lines.subscribe(~d.lists, 0, extra)
+│ ┆ ├ added
+│ ┆ ├ known   → ■ broken
+│ ┆ ├ busy    → ■ broken
+│ ┆ └ invalid → ■ broken
+│ ┆ ? len(d.lists.watching) ≠ 1 ∨ len(d.lists.watching[0]) ≠ 2 → ■ broken
+│ ┆ d.lists.watching[0][1].at ← 2
+│ ? mode = 3 → d.lists.watching ← []
+│ test := room.ticket {? mode = 4 → 1 │ 0, ? mode = 5 → 0 │ key.owner}
+│ Δ room.depart(~d, test)
+│ ├ left         → code ← 1
+│ ├ busy         → code ← 2
+│ ├ missing      → code ← 3
+│ └ inconsistent → code ← 4
+│ ? mode = 6 →
+│ ┆ Δ room.find(d, room.ticket {0, 0}): missing │ active → ■ broken
+│ ■ observed {code}
+╵
+
+control reusing(d: &~room.directory, key: room.ticket, mode: u8)
+    ■ observed {result: u8} │ broken
+│ ? len(d.clients) ≠ 1 ∨ len(d.lists.watching) ≠ 1 → ■ broken
+│ ~code: u8 := 0
+│ Δ room.depart(~d, key)
+│ ├ left
+│ ├ busy         → ■ broken
+│ ├ missing      → ■ broken
+│ └ inconsistent → ■ broken
+│ ? len(d.clients) ≠ 1 ∨ len(d.free) ≠ 1 ∨ len(d.lists.watching) ≠ 1 → ■ broken
+│ ? mode = 7 → d.free[0] ← 1
+│ ? mode = 8 → d.clients[0].owner ← 18
+│ ? mode = 9 → d.clients[0].position ← 42
+│ ? mode = 10 → d.lists.watching[0].push(lines.watch {0, usize.max})
+│ ? mode = 11 → d.lists.lines ← []
+│ ? mode = 12 → d.lists.watching.push([])
+│ Δ room.join(~d, u64.max)
+│ ├ joined {new} →
+│ │ ┆ ? new.client ≠ 0 ∨ new.owner ≠ u64.max → ■ broken
+│ │ ┆ code ← 5
+│ ├ inconsistent → code ← 6
+│ └ stale        → ■ broken
+│ ■ observed {code}
+╵
+
+pub control disturb(mode: u8)
+    ■ observed {code: u8, owner: u64, newest: u64, spare: usize, watches: usize} │ broken
+│ Δ room.create(): made {~d}
+│ Δ room.join(~d, u64.max - 1): joined {key} │ stale → ■ broken │ inconsistent → ■ broken
+│ ? key.client ≠ 0 ∨ len(d.clients) ≠ 1 ∨ len(d.lists.watching) ≠ 1 → ■ broken
+│ ~code: u8 := 0
+│ ? mode ≤ 6 →
+│ ┆ Δ leaving(~d, key, mode): observed {n} → code ← n │ broken → ■ broken
+│ ? mode > 6 →
+│ ┆ Δ reusing(~d, key, mode): observed {n} → code ← n │ broken → ■ broken
+│ ? len(d.clients) ≠ 1 → ■ broken
+│ ~count: usize := 0
+│ ∀ group ∈ d.lists.watching
+│ ║ count ← count +% len(group)
+│ ■ observed {code, d.clients[0].owner, d.issued, len(d.free), count}
+╵
+
+//! run probe([]) => done report {[], [], [], 0}
+//! run probe([0]) => done report {[64], [], [], 0}
+//! run probe([1, 1, 1, 0]) => done report {[0, 64, 64, 64], [1], [], 1}
+//! run probe([1, 64, 1, 128, 64, 2, 128, 129, 64]) => done report {[0, 65, 64, 68, 66, 0, 68, 67, 66], [2], [], 2}
+//! run probe([1, 2, 3, 4, 65, 66, 5, 6, 130, 129, 64, 67, 68, 69, 7, 8, 9, 10]) => done report {[0, 1, 2, 3, 65, 65, 2, 1, 68, 68, 65, 65, 65, 65, 1, 2, 3, 0], [10, 7, 8, 9], [], 10}
+//! run probe([3, 7, 21, 65, 9, 19, 21, 22, 129, 64, 128, 67]) => done report {[0, 1, 2, 65, 64, 64, 64, 1, 68, 65, 68, 65], [0, 0, 21], [0, 1], 22}
+//! run probe([1, 3, 65, 129]) => done report {[0, 1, 65, 68], [1, 0], [1], 3}
+//! run probe([1, 1, 64, 128, 2, 4, 2, 6]) => done report {[0, 64, 65, 68, 0, 1, 64, 2], [2, 4, 6], [], 6}
+//! run probe([1, 0, 2]) => done report {[0, 64, 1], [1, 2], [], 2}
+//! run probe([1, 128, 3, 5, 66, 6, 131, 8]) => done report {[0, 67, 1, 2, 65, 2, 67, 3], [1, 3, 6, 8], [], 8}
+//! run probe([1, 64, 1, 3, 4, 6, 67, 8, 10, 65, 67, 11, 12]) => done report {[0, 65, 64, 0, 1, 2, 65, 2, 3, 65, 66, 0, 4], [11, 4, 8, 10, 12], [], 12}
+//! run probe([1, 64, 64]) => done report {[0, 65, 66], [0], [0], 1}
+//! run probe([1, 64, 64, 64, 2, 65, 4, 6, 64, 5, 129, 67]) => done report {[0, 65, 66, 66, 0, 65, 0, 1, 66, 64, 68, 65], [4, 0], [1], 6}
+//! run probe([1, 64, 64, 64, 2, 4, 64, 66, 6, 65, 7, 68, 9, 7, 129, 11, 69, 12, 8]) => done report {[0, 65, 66, 66, 0, 1, 66, 65, 1, 65, 0, 65, 0, 64, 68, 2, 65, 0, 64], [12, 6, 11], [], 12}
+//! run probe([1, 64, 64, 2, 65, 3, 66, 4, 64, 66, 129, 130, 6, 7, 64, 9, 10]) => done report {[0, 65, 66, 0, 65, 0, 65, 0, 66, 66, 68, 68, 1, 2, 66, 3, 4], [4, 6, 7, 9, 10], [], 10}
+//! run probe([1, 2, 2, 65, 2, 65, 64, 3, 1, 4, 65, 6, 8, 67, 9, 70, 68]) => done report {[0, 1, 64, 65, 64, 66, 65, 0, 64, 1, 66, 2, 3, 65, 1, 65, 65], [3, 0, 0, 8], [1, 2], 9}
+//! run probe([1, 2, 65, 4, 130, 129, 5, 66, 7, 6, 8, 64, 10, 66, 12, 14, 16]) => done report {[0, 1, 65, 1, 67, 68, 2, 65, 1, 64, 3, 65, 0, 66, 4, 5, 6], [10, 7, 5, 8, 12, 14, 16], [], 16}
+//! run probe([1, 3, 65, 5, 6, 66, 8, 9, 68, 10, 64, 11, 67, 66, 13, 7, 15]) => done report {[0, 1, 65, 1, 2, 65, 1, 3, 65, 1, 65, 0, 65, 66, 2, 64, 4], [11, 10, 13, 9, 15], [], 15}
+//! run probe([1, 64, 2, 65, 3, 65]) => done report {[0, 65, 0, 65, 0, 66], [3], [], 3}
+//! run probe([1, 2, 4, 5, 64, 6, 66, 67, 128, 68, 66, 7, 5, 65, 0, 66, 9, 131]) => done report {[0, 1, 2, 3, 65, 0, 65, 65, 68, 65, 66, 0, 64, 65, 64, 66, 1, 68], [7, 9, 0, 0], [2, 3], 9}
+//! run probe([1, 128, 2, 3, 4, 6, 8, 2, 9, 10]) => done report {[0, 67, 1, 2, 3, 4, 5, 64, 6, 7], [1, 2, 3, 4, 6, 8, 9, 10], [], 10}
+//! run probe([1, 64, 3, 65, 64, 128, 0, 3, 4, 66, 5, 6, 7, 66, 65]) => done report {[0, 65, 0, 65, 66, 68, 64, 64, 0, 65, 0, 1, 2, 66, 66], [5, 6, 7], [], 7}
+//! run probe([1, 64, 3, 4, 5, 66]) => done report {[0, 65, 0, 1, 2, 65], [3, 0, 5], [1], 5}
+//! run probe([1, 3, 64, 64, 64, 64, 4, 5, 5, 66]) => done report {[0, 1, 65, 66, 66, 66, 0, 2, 64, 65], [0, 3, 5], [0], 5}
+//! run probe([1, 3, 4, 6, 7, 68, 8, 69, 65, 133, 4, 10, 11, 13, 15, 16, 70, 3, 71]) => done report {[0, 1, 2, 3, 4, 65, 4, 65, 65, 68, 64, 1, 4, 5, 6, 7, 65, 64, 65], [1, 0, 4, 6, 0, 13, 15, 16], [1, 4], 16}
+//! run probe([1, 64, 64, 64, 64, 1, 64, 3]) => done report {[0, 65, 66, 66, 66, 64, 66, 0], [3], [], 3}
+//! run probe([1, 3, 64, 5, 5, 6, 8, 64, 64, 64, 65, 10, 64, 1, 12, 13]) => done report {[0, 1, 65, 0, 64, 2, 3, 66, 66, 66, 65, 1, 66, 64, 4, 5], [5, 10, 6, 8, 12, 13], [], 13}
+//! run probe([1, 128, 128, 3, 5, 7, 65, 8, 66]) => done report {[0, 67, 67, 1, 2, 3, 65, 1, 65], [1, 8, 0, 7], [2], 8}
+//! run probe([1, 3, 4, 64, 5, 66, 65, 2]) => done report {[0, 1, 2, 65, 0, 65, 65, 64], [5, 0, 0], [2, 1], 5}
+//! run probe([1, 128, 0, 3, 4, 129, 5, 6, 130, 8, 10, 133, 11, 13, 15]) => done report {[0, 67, 64, 1, 2, 67, 3, 4, 67, 5, 6, 67, 7, 8, 9], [1, 3, 4, 5, 6, 8, 10, 11, 13, 15], [], 15}
+//! run probe([1, 64, 128, 2, 3, 65, 5, 129, 65, 131, 131, 7, 132, 9, 129]) => done report {[0, 65, 68, 0, 1, 65, 0, 68, 66, 67, 67, 2, 67, 3, 68], [5, 3, 7, 9], [], 9}
+//! run probe([1, 0, 64, 64, 3, 65, 65, 128]) => done report {[0, 64, 65, 66, 0, 65, 66, 68], [0], [0], 3}
+//! run probe([1, 0, 64, 3, 65]) => done report {[0, 64, 65, 0, 65], [0], [0], 3}
+//! run probe([1, 3, 4, 5, 7, 7, 66, 129, 131, 66, 9, 65, 11, 68, 128]) => done report {[0, 1, 2, 3, 4, 64, 65, 67, 67, 66, 2, 65, 1, 65, 67], [1, 11, 9, 5, 0], [4], 11}
+//! run probe([1, 128, 0, 64, 3, 65, 5, 0, 6, 66, 67, 66, 65, 131, 66]) => done report {[0, 67, 64, 65, 0, 65, 0, 64, 1, 65, 65, 66, 66, 68, 66], [0, 0], [0, 1], 6}
+//! run probe([1, 2, 4, 65, 66, 5]) => done report {[0, 1, 2, 65, 65, 2], [1, 0, 5], [1], 5}
+//! run probe([1, 3, 64, 4, 5, 1, 6, 8, 2, 9, 11, 64, 12, 14]) => done report {[0, 1, 65, 0, 2, 64, 3, 4, 64, 5, 6, 66, 7, 8], [4, 3, 5, 6, 8, 9, 11, 12, 14], [], 14}
+//! run probe([1, 64, 64, 3, 0, 4]) => done report {[0, 65, 66, 0, 64, 1], [3, 4], [], 4}
+//! run probe([1, 64, 2, 3, 66, 4, 5, 66, 66, 7, 8, 70, 10, 68, 12, 13, 14]) => done report {[0, 65, 0, 1, 65, 1, 2, 66, 66, 3, 4, 65, 4, 65, 2, 5, 6], [2, 4, 12, 7, 10, 13, 14], [], 14}
+//! run probe([1, 3, 65, 64, 64, 64, 128, 128, 5, 64, 64, 5, 129, 66, 6, 65]) => done report {[0, 1, 65, 65, 66, 66, 68, 68, 0, 66, 66, 64, 68, 65, 0, 66], [6, 0], [1], 6}
+//! run probe([1, 1, 3, 65, 64, 129, 65, 4, 5, 64, 5, 6, 7, 69, 8, 10, 2, 11]) => done report {[0, 64, 1, 65, 65, 68, 66, 0, 1, 66, 64, 2, 3, 65, 3, 4, 64, 5], [4, 5, 6, 8, 10, 11], [], 11}
+//! run probe([1, 64, 2, 64, 64, 3, 4, 131, 5, 6, 3, 65, 7, 8]) => done report {[0, 65, 0, 66, 66, 1, 2, 67, 3, 4, 64, 65, 0, 5], [7, 3, 4, 5, 6, 8], [], 8}
+//! run probe([1, 2, 64, 1]) => done report {[0, 1, 65, 64], [0, 2], [0], 2}
+//! run probe([1, 128, 2, 65, 3, 64, 1, 4, 5, 64]) => done report {[0, 67, 1, 65, 1, 65, 64, 0, 2, 66], [4, 3, 5], [], 5}
+//! run probe([1, 2, 4, 5, 6, 7, 9, 10, 5, 11, 13, 15, 74, 17, 73, 13, 18, 19]) => done report {[0, 1, 2, 3, 4, 5, 6, 7, 64, 8, 9, 10, 65, 10, 65, 64, 9, 11], [1, 2, 4, 5, 6, 7, 9, 10, 11, 18, 17, 19], [], 19}
+//! run probe([1, 64, 3, 64, 64, 4, 5, 64, 6, 129]) => done report {[0, 65, 0, 66, 66, 1, 2, 66, 3, 67], [3, 4, 5, 6], [], 6}
+//! run probe([1, 2, 65, 64, 129, 3, 64, 4, 131, 6]) => done report {[0, 1, 65, 65, 68, 0, 66, 1, 67, 2], [3, 4, 6], [], 6}
+//! run probe([1, 3, 64, 65, 4, 66, 6, 65, 8, 65, 9]) => done report {[0, 1, 65, 65, 1, 65, 1, 66, 0, 66, 2], [8, 6, 9], [], 9}
+//! run probe([1, 3, 65, 65, 65, 128, 4, 66, 1, 66, 65, 65]) => done report {[0, 1, 65, 66, 66, 67, 1, 65, 64, 66, 66, 66], [1, 0], [1], 4}
+//! run probe([1, 2, 65, 64, 3, 128]) => done report {[0, 1, 65, 65, 0, 68], [3, 0], [1], 3}
+//! run probe([1, 3, 4, 0, 6, 7, 9, 65, 11, 70, 65, 128, 64, 12, 67]) => done report {[0, 1, 2, 64, 3, 4, 5, 65, 1, 65, 66, 67, 65, 0, 65], [12, 0, 4, 0, 7, 9], [1, 3], 12}
+//! run probe([1, 2, 3, 64, 5, 66, 65]) => done report {[0, 1, 2, 65, 0, 65, 65], [5, 0, 0], [2, 1], 5}
+//! run probe([1, 2, 3, 5, 6, 7, 9, 11, 65]) => done report {[0, 1, 2, 3, 4, 5, 6, 7, 65], [1, 0, 3, 5, 6, 7, 9, 11], [1], 11}
+//! run probe([1, 3, 65, 64, 4, 6, 8, 68]) => done report {[0, 1, 65, 65, 0, 1, 2, 65], [4, 6, 0], [2], 8}
+//! run probe([1, 64, 2, 1, 3, 129, 65, 3, 64, 1, 5, 131, 7, 66, 0, 68, 9]) => done report {[0, 65, 0, 64, 1, 67, 65, 64, 66, 64, 0, 67, 2, 65, 64, 65, 2], [5, 0, 9], [1], 9}
+//! run probe([1, 1, 3, 65, 4, 6, 66, 1, 67, 8, 66, 65]) => done report {[0, 64, 1, 65, 1, 2, 65, 64, 65, 2, 66, 66], [1, 0, 8], [1], 8}
+//! run probe([1, 2, 4, 64, 64, 66, 3, 6, 0, 7, 8, 69, 64, 132]) => done report {[0, 1, 2, 65, 66, 65, 64, 2, 64, 0, 3, 65, 66, 67], [7, 2, 6, 0], [3], 8}
+//! run probe([1, 2, 128, 65, 4]) => done report {[0, 1, 67, 65, 1], [1, 4], [], 4}
+//! run probe([1, 2, 3, 4, 6, 4, 8, 6, 9, 11, 12, 134, 133, 9, 13, 15, 16]) => done report {[0, 1, 2, 3, 4, 64, 5, 64, 6, 7, 8, 67, 67, 64, 9, 10, 11], [1, 2, 3, 4, 6, 8, 9, 11, 12, 13, 15, 16], [], 16}
+//! run probe([1, 3, 128, 129, 4, 6]) => done report {[0, 1, 67, 67, 2, 3], [1, 3, 4, 6], [], 6}
+//! run probe([1, 2, 4, 128, 0]) => done report {[0, 1, 2, 67, 64], [1, 2, 4], [], 4}
+//! run probe([1, 3, 5, 66, 7, 8, 2, 10, 128, 69, 12, 64, 67, 130, 14, 15, 70, 69, 16]) => done report {[0, 1, 2, 65, 2, 3, 64, 4, 67, 65, 4, 65, 65, 68, 2, 0, 65, 66, 4], [15, 3, 14, 8, 16], [], 16}
+//! run probe([1, 2, 65, 3, 64, 1, 4, 5, 0, 3, 7, 67, 133, 9]) => done report {[0, 1, 65, 1, 65, 64, 0, 2, 64, 64, 3, 65, 67, 0], [9, 3, 5, 7], [], 9}
+//! run probe([1, 3, 65, 65, 128, 4, 6, 66, 7, 8, 10, 11, 13, 10, 15]) => done report {[0, 1, 65, 66, 67, 1, 2, 65, 1, 3, 4, 5, 6, 64, 7], [1, 7, 6, 8, 10, 11, 13, 15], [], 15}
+//! run probe([1, 128, 3, 4, 5, 129, 6, 8]) => done report {[0, 67, 1, 2, 3, 67, 4, 5], [1, 3, 4, 5, 6, 8], [], 8}
+//! run probe([1, 64, 3, 2, 0, 64, 4, 130, 65, 6, 7]) => done report {[0, 65, 0, 64, 64, 66, 1, 67, 65, 0, 2], [6, 4, 7], [], 7}
+//! run probe([1, 2, 64, 3, 66, 64, 4, 5, 4, 4, 6, 132, 69, 69, 67]) => done report {[0, 1, 65, 0, 65, 66, 0, 2, 64, 64, 3, 67, 65, 66, 65], [0, 2, 5, 0], [3, 0], 6}
+//! run probe([1, 128, 64, 0, 1, 3, 4, 5]) => done report {[0, 67, 65, 64, 64, 0, 1, 2], [3, 4, 5], [], 5}
+//! run probe([1, 0, 3, 4, 0, 5, 3, 131, 66, 7, 9, 69, 10]) => done report {[0, 64, 1, 2, 64, 3, 64, 67, 65, 2, 4, 65, 4], [1, 3, 7, 5, 10], [], 10}
+//! run probe([1, 64, 64, 3, 64, 4]) => done report {[0, 65, 66, 0, 66, 1], [3, 4], [], 4}
+//! run probe([1, 2, 4, 5, 6, 64, 7, 69, 4, 67, 4, 69, 8, 10, 12, 14, 66]) => done report {[0, 1, 2, 3, 4, 65, 0, 65, 64, 65, 64, 66, 3, 0, 5, 6, 65], [10, 2, 0, 8, 6, 12, 14], [2], 14}
+//! run probe([1, 64, 2, 129, 65, 4]) => done report {[0, 65, 0, 67, 65, 0], [4], [], 4}
+//! run probe([1, 64, 0, 0]) => done report {[0, 65, 64, 64], [0], [0], 1}
+//! run probe([1, 64, 64, 64, 64, 64]) => done report {[0, 65, 66, 66, 66, 66], [0], [0], 1}
+//! run probe([1, 3, 5, 6]) => done report {[0, 1, 2, 3], [1, 3, 5, 6], [], 6}
+//! run probe([1, 2, 1, 64, 65, 64, 3, 3, 66, 129, 65, 4]) => done report {[0, 1, 64, 65, 65, 66, 1, 64, 65, 68, 66, 1], [0, 4], [0], 4}
+//! run probe([1, 64, 3, 3, 5, 6, 7]) => done report {[0, 65, 0, 64, 1, 2, 3], [3, 5, 6, 7], [], 7}
+//! run probe([1, 3, 4, 6, 7, 129, 64, 9]) => done report {[0, 1, 2, 3, 4, 67, 65, 0], [9, 3, 4, 6, 7], [], 9}
+//! run probe([1, 0, 3, 128, 0, 64, 5, 129, 64, 65, 64, 7, 66, 67, 131]) => done report {[0, 64, 1, 67, 64, 65, 0, 67, 66, 65, 66, 1, 65, 65, 68], [0, 0], [0, 1], 7}
+//! run probe([1, 128, 64, 3, 65, 4, 6, 8, 10, 65, 131, 12, 13, 133, 15]) => done report {[0, 67, 65, 0, 65, 0, 1, 2, 3, 66, 67, 4, 5, 67, 6], [4, 6, 8, 10, 12, 13, 15], [], 15}
+//! run probe([1, 3, 65, 65, 4, 6, 8, 64, 66, 66, 128, 9, 10, 134, 133, 12, 7, 68, 4]) => done report {[0, 1, 65, 66, 1, 2, 3, 65, 65, 66, 68, 1, 0, 67, 67, 4, 64, 65, 64], [10, 9, 6, 0, 12], [3], 12}
+//! run probe([1, 1, 3, 65, 4]) => done report {[0, 64, 1, 65, 1], [1, 4], [], 4}
+//! run probe([1, 64, 1, 3, 2]) => done report {[0, 65, 64, 0, 64], [3], [], 3}
+//! run probe([1, 3, 4, 65, 65, 66, 5, 7, 9, 66, 69, 11, 69]) => done report {[0, 1, 2, 65, 66, 65, 2, 1, 3, 66, 65, 3, 66], [1, 7, 5, 11], [], 11}
+//! run probe([1, 64, 64, 3, 64, 5, 6, 8, 9, 69, 130, 69, 10, 11, 12, 14, 15, 69]) => done report {[0, 65, 66, 0, 66, 1, 2, 3, 4, 65, 67, 66, 4, 5, 6, 7, 8, 66], [3, 5, 6, 8, 10, 11, 12, 14, 15], [], 15}
+//! run probe([1, 2, 64, 3, 65, 4, 65, 6, 68, 68, 68, 7, 131]) => done report {[0, 1, 65, 0, 65, 1, 66, 2, 65, 66, 66, 2, 67], [3, 4, 7], [], 7}
+//! run disturb(0) => done observed {1, 0, 18446744073709551614, 1, 0}
+//! run disturb(1) => done observed {2, 18446744073709551614, 18446744073709551614, 0, 1}
+//! run disturb(2) => done observed {2, 18446744073709551614, 18446744073709551614, 0, 2}
+//! run disturb(3) => done observed {4, 18446744073709551614, 18446744073709551614, 0, 0}
+//! run disturb(4) => done observed {3, 18446744073709551614, 18446744073709551614, 0, 1}
+//! run disturb(5) => done observed {3, 18446744073709551614, 18446744073709551614, 0, 1}
+//! run disturb(6) => done observed {1, 0, 18446744073709551614, 1, 0}
+//! run disturb(7) => done observed {6, 0, 18446744073709551614, 1, 0}
+//! run disturb(8) => done observed {6, 18, 18446744073709551614, 1, 0}
+//! run disturb(9) => done observed {6, 0, 18446744073709551614, 1, 0}
+//! run disturb(10) => done observed {6, 0, 18446744073709551614, 1, 1}
+//! run disturb(11) => done observed {6, 0, 18446744073709551614, 1, 0}
+//! run disturb(12) => done observed {6, 0, 18446744073709551614, 1, 0}
+//! run disturb(13) => done observed {5, 18446744073709551615, 18446744073709551615, 0, 1}

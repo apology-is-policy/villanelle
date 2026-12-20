@@ -19091,6 +19091,30 @@ compare with `--before-unpacking`. The default check refuses
 them and a test checks the reverse refusal. The seven report
 tests include both counts.
 
+### 16.520 Give the waiting worker a stable ticket, 18 December 2026
+
+[wait_room.rails](../../v2/applications/beanstalkd/wait_room.rails)
+pairs a reusable client slot with the fresh owner number from
+`session.join`. Admit in order. A seat records the position of
+its request or `usize.max` when idle. Departure checks the ticket,
+the position and every watch before clearing the watches. Reuse
+the last free slot as in the job directory and start again with
+just the default watch.
+
+```sh
+cd v2
+vn2 test tests/beanstalkd/wait_room.rails
+cargo test --locked --test beanstalkd_jobs a_new_owner_reuses
+```
+
+All 100 runs agreed in both interpreters and at both native
+widths with optimization levels 0 and 2. They check admission
+order, departures, reused slots, stale tickets, a second active
+watch, bad spare slots and the last two owner numbers. The kernel
+validated 660 certificates. Nineteen changes failed, including
+letting a departed owner find the next occupant and clearing
+only the last watch.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

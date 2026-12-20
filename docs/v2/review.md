@@ -2887,6 +2887,12 @@ helper. The revised study checks the two exact counts separately.
 Successful native comparison of the storage loops gives no evidence
 yet about the throughput of workers on sockets.
 
+Section 16.520 adds the client directory for ordinary reserve.
+The combined departure and readmission fixture reached [J6]
+at the two million step limit. Separate controls for the two
+operations check the same cases within the limit. The directory
+is still separate from live admission.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
