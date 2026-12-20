@@ -18740,6 +18740,29 @@ Fourteen changes failed cases, including disarming too late,
 using the planned wake time and treating a cancellation as
 a failed alarm.
 
+### 16.505 Keep ticking through the last join, 18 December 2026
+
+After the [last admission](../../v2/applications/beanstalkd/service.rails)
+a finite service can still have workers awaiting a deadline.
+Take accept out of the wait. Keep the timer and the earlier
+deadline signal. Stop after the last worker, even if a job
+is still delayed. Cancellation during those joins keeps the
+reason admission ended. A failed alarm reports failure.
+
+```sh
+cd v2
+cargo test --test beanstalkd_transport the_listener_observes_delays_and_pauses_while_clients_are_active
+```
+
+The previous loop failed 56 of 63 new traces. Both interpreters
+now agree on all 143, also run in generated C at both widths.
+The 66 service and 19 server traces still agree. The checker
+validated 11,988 certificates for the fixture and 11,972 for
+the server. Twelve changes failed examples. A thirteenth
+registered an extra timer for time zero when finishing with
+no deadline. The scripts choose a completion and never
+answered that extra operation. Count starts in a linked host.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

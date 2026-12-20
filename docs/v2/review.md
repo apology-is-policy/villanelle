@@ -2810,6 +2810,10 @@ Seventy-two traces failed against the previous loop. A
 finite service still stops checking the tube when the last
 admission uses its budget.
 
+Section 16.505 keeps the clock running through the final
+joins. The scripts miss an unnecessary timer on a quiet
+connection. Check host registration and withdrawal directly.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

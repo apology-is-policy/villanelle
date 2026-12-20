@@ -455,6 +455,6 @@ fn the_listener_observes_delays_and_pauses_while_clients_are_active() {
     check_transport(
         "tests/beanstalkd/active_alarm.rails",
         include_str!("beanstalkd/active_alarm.rails"),
-        80,
+        143,
     );
 }

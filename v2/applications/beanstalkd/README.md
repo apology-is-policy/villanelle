@@ -556,8 +556,9 @@ ordinary. A failed close counts once even if the request also
 failed. On an admission error or cancellation, the service cancels
 the workers before collecting them.
 
-Once a finite budget runs out, only commands drive the tube clock
-during the last joins. Ordinary reservation waits are still open.
+Once a finite budget runs out, the service drops the accept
+from this wait. It continues to check the clock until the last
+worker finishes. Ordinary reservation waits are still open.
 
 From `v2`, run `cargo test --test beanstalkd_socket the_service_collects`.
 The test listens on loopback. A producer and another client can

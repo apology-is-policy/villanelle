@@ -3,6 +3,7 @@ import "client.rails" as client
 import "clock.rails" as clock
 import "clock_wake.rails" as pulse
 import "incoming.rails" as incoming
+import "next_tick.rails" as tick
 import "service_alarm.rails" as bell
 import "session.rails" as session
 import "timer.rails" as timer
@@ -47,6 +48,19 @@ async control worker(
 │ └ broken        → ■ finished {1}
 ╵
 
+┄ An admission limit takes accept out of the wait. Keep driving
+┄ the clock until the last worker has finished.
+control mode(full: bool, target: tick.plan)
+    ■ idle │ timed {deadline: i64} │ finishing │ alarm {deadline: i64}
+│ Δ target
+│ ├ idle →
+│ │ ┆ ? full → ■ finishing
+│ │ ┆ ■ idle
+│ └ at {time}
+│ ? full → ■ alarm {time}
+│ ■ timed {time}
+╵
+
 ┄ A finite run drains the last clients. Cancellation and an admission
 ┄ error stop pending reads before the final drain.
 pub async control serve(
@@ -61,8 +75,9 @@ pub async control serve(
 │ ↻ more
 │ ║ ┄ End the previous race before any worker can run again.
 │ ║ Δ pulse.disarm(signal): withdrawn │ unarmed
-│ ║ Δ plan: continuous │ connections {total} → ? n ≥ total → □ exhausted
+│ ║ full := Δ plan: continuous → false │ connections {total} → n ≥ total
 │ ║ ? active.count() = 0 →
+│ ║ ┆ ? full → □ exhausted
 │ ║ ┆ Δ await admit(socket, common)
 │ ║ ┆ ├ accepted {link}
 │ ║ ┆ ├ failed    → □ failure
@@ -75,21 +90,32 @@ pub async control serve(
 │ ║ ┆ spawn worker(▾first, common, limit, signal) into active
 │ ║ ┆ ↑ more
 │ ║ Δ bell.watch(common, signal): armed {target, ~wake} │ busy → □ failure
-│ ║ Δ target
+│ ║ Δ mode(full, target)
 │ ║ ├ idle →
 │ ║ │ ┆ Δ await first
 │ ║ │ ┆ ├ plain: queue_accept(socket): accepted {peer} │ retry → ↑ more │ failed → □ failure
 │ ║ │ ┆ ├ next active:                 finished {issues} → errors ← errors +| issues │ empty → ⊥
 │ ║ │ ┆ ├ take(~wake):                 given → ↑ more │ abandoned → □ failure
 │ ║ │ ┆ └ cancelled → □ stopped
-│ ║ └ at {deadline} →
+│ ║ ├ timed {deadline} →
+│ ║ │ ┆ Δ await first
+│ ║ │ ┆ ├ timed: queue_accept(socket): accepted {peer} │ retry → ↑ more │ failed → □ failure
+│ ║ │ ┆ ├ next active:                 finished {issues} → errors ← errors +| issues │ empty → ⊥
+│ ║ │ ┆ ├ take(~wake):                 given → ↑ more │ abandoned → □ failure
+│ ║ │ ┆ ├ queue_until(deadline):       elapsed {now} │ failed → □ failure
+│ ║ │ ┆ └ cancelled → □ stopped
+│ ║ ├ finishing →
+│ ║ │ ┆ Δ await first
+│ ║ │ ┆ ├ next active: finished {issues} → errors ← errors +| issues │ empty → ⊥
+│ ║ │ ┆ ├ take(~wake): given → ↑ more │ abandoned → □ failure
+│ ║ │ ┆ └ cancelled → □ ending
+│ ║ └ alarm {deadline} →
 │ ║   ┆ Δ await first
-│ ║   ┆ ├ timed: queue_accept(socket): accepted {peer} │ retry → ↑ more │ failed → □ failure
 │ ║   ┆ ├ next active:                 finished {issues} → errors ← errors +| issues │ empty → ⊥
 │ ║   ┆ ├ take(~wake):                 given → ↑ more │ abandoned → □ failure
-│ ║   ┆ ├ queue_until(deadline):       elapsed {now} │ failed → □ failure
-│ ║   ┆ └ cancelled → □ stopped
-│ ╠═ queue_until.elapsed
+│ ║   ┆ ├ last: queue_until(deadline): elapsed {now} │ failed → □ failure
+│ ║   ┆ └ cancelled → □ ending
+│ ╠═ queue_until.elapsed ∨ last.elapsed
 │ ║ ┆ ? now < deadline → □ failure
 │ ║ ┆ Δ session.tick(common, now): idle → ↑ more │ waiting → ↑ more │ inconsistent → □ failure
 │ ╠═ plain.accepted ∨ timed.accepted
@@ -102,7 +128,7 @@ pub async control serve(
 │ ║ ↑ more
 │
 │ Δ pulse.disarm(signal): withdrawn │ unarmed
-╞═ failure ∨ stopped: cancel active
+╞═ failure ∨ stopped ∨ ending: cancel active
 │ ↻ drain
 │ ║ Δ await next active: finished {issues} │ empty → □
 │ ║ errors ← errors +| issues
@@ -110,7 +136,7 @@ pub async control serve(
 │ Δ pulse.close(▾signal): closed {remaining}
 │ ? remaining ≠ 0 → errors ← errors +| 1
 │
-╞═ exhausted: ■ ended {stop.limit, n, errors}
-╞═ failure:   ■ ended {stop.failed, n, errors}
-╞═ stopped:   ■ ended {stop.cancelled, n, errors}
+╞═ exhausted ∨ ending: ■ ended {stop.limit, n, errors}
+╞═ failure: ■ ended {stop.failed, n, errors}
+╞═ stopped: ■ ended {stop.cancelled, n, errors}
 ╵
