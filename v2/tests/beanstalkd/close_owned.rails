@@ -1,0 +1,107 @@
+import "../../applications/beanstalkd/held.rails" as held
+import "../../applications/beanstalkd/ownership.rails" as ownership
+import "../../applications/beanstalkd/schedule.rails" as schedule
+import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/store.rails" as store
+
+control add(common: &cell<session.queue>, book: &~held.ledger, ttr: u32) ■ ok │ broken
+│ q: &~session.queue := ~open(common)
+│ Δ store.put(~q.pool, ~q.tube, 9, 0, ttr, 0, [99])
+│ ├ inserted {key}
+│ ├ no_ids       → ■ broken
+│ ├ overflow     → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ held.claim(~q.pool, ~q.tube, ~book, key, 0)
+│ ├ reserved     → ■ ok
+│ ├ missing      → ■ broken
+│ ├ overflow     → ■ broken
+│ ├ exhausted    → ■ broken
+│ └ inconsistent → ■ broken
+╵
+
+control damage(common: &cell<session.queue>, book: &~held.ledger, problem: u8) ■ set
+│ q: &~session.queue := ~open(common)
+│ ? problem = 1 → book.owner ← 99
+│ ? problem = 2 → book.head ← usize.max
+│ ? problem = 3 → q.tube.number ← 8
+│ ? problem = 4 → q.tube.urgent ← usize.max
+│ ■ set
+╵
+
+pub control close(now: i64, loaded: bool, problem: u8)
+    ■ read {
+          next: i64,
+          pending: usize,
+          ready: usize,
+          late: u64,
+          first: u64,
+          other: u64,
+          live: u32,
+          users: u32,
+          watchers: u32
+      }
+    ■ rejected │ broken
+│ Δ session.create(): made {common}
+│ Δ session.join(common): joined {member, id} │ full → ■ broken
+│ Δ session.join(common): joined {another, second} │ full → ■ broken
+│ Δ held.create(id): made {~book}
+│ Δ held.create(second): made {~other}
+│ ? loaded →
+│ ┆ Δ add(common, ~book, 3): ok │ broken → ■ broken
+│ ┆ Δ add(common, ~book, 1): ok │ broken → ■ broken
+│ ┆ Δ add(common, ~book, 2): ok │ broken → ■ broken
+│ Δ add(common, ~other, 1): ok │ broken → ■ broken
+│ Δ damage(common, ~book, problem): set
+│ ~next: i64 := 0
+│ Δ ownership.drain(common, ~book, schedule.event.tick {now})
+│ ├ empty
+│ ├ waiting {until} → next ← until
+│ └ inconsistent    → ■ rejected
+│ pending := len(book.due.items)
+│ Δ ownership.depart(common, member, ~book): left │ inconsistent → ■ rejected
+│ ? len(book.due.items) ≠ 0 ∨ book.head ≠ usize.max → ■ broken
+│ q: &~session.queue := ~open(common)
+│ Δ held.earliest(q.pool, other): found {key, time} │ empty → ■ broken │ inconsistent → ■ broken
+│ ? time ≠ 1000000000 ∨ second = id → ■ broken
+│ ~first: u64 := 0
+│ ? len(q.tube.ready) > 0 → first ← q.tube.ready[0].key.id
+│ ? q.tube.urgent ≠ len(q.tube.ready) → ■ broken
+│ ■ read {
+│     next, pending, len(q.tube.ready), q.pool.directory.timeouts, first, key.id, q.people.current,
+│     q.tube.users, q.tube.watchers}
+╵
+
+//! run close(-1, true, 0) => done read {1000000000, 3, 3, 0, 1, 4, 1, 1, 1}
+//! run close(-1, false, 0) => done read {0, 0, 0, 0, 0, 1, 1, 1, 1}
+//! run close(0, true, 0) => done read {1000000000, 3, 3, 0, 1, 4, 1, 1, 1}
+//! run close(0, false, 0) => done read {0, 0, 0, 0, 0, 1, 1, 1, 1}
+//! run close(999999999, true, 0) => done read {1000000000, 3, 3, 0, 1, 4, 1, 1, 1}
+//! run close(999999999, false, 0) => done read {0, 0, 0, 0, 0, 1, 1, 1, 1}
+//! run close(1000000000, true, 0) => done read {1000000000, 3, 3, 0, 1, 4, 1, 1, 1}
+//! run close(1000000000, false, 0) => done read {0, 0, 0, 0, 0, 1, 1, 1, 1}
+//! run close(1000000001, true, 0) => done read {2000000000, 2, 3, 1, 1, 4, 1, 1, 1}
+//! run close(1000000001, false, 0) => done read {0, 0, 0, 0, 0, 1, 1, 1, 1}
+//! run close(1999999999, true, 0) => done read {2000000000, 2, 3, 1, 1, 4, 1, 1, 1}
+//! run close(1999999999, false, 0) => done read {0, 0, 0, 0, 0, 1, 1, 1, 1}
+//! run close(2000000000, true, 0) => done read {2000000000, 2, 3, 1, 1, 4, 1, 1, 1}
+//! run close(2000000000, false, 0) => done read {0, 0, 0, 0, 0, 1, 1, 1, 1}
+//! run close(2000000001, true, 0) => done read {3000000000, 1, 3, 2, 1, 4, 1, 1, 1}
+//! run close(2000000001, false, 0) => done read {0, 0, 0, 0, 0, 1, 1, 1, 1}
+//! run close(3000000000, true, 0) => done read {3000000000, 1, 3, 2, 1, 4, 1, 1, 1}
+//! run close(3000000000, false, 0) => done read {0, 0, 0, 0, 0, 1, 1, 1, 1}
+//! run close(3000000001, true, 0) => done read {0, 0, 3, 3, 1, 4, 1, 1, 1}
+//! run close(3000000001, false, 0) => done read {0, 0, 0, 0, 0, 1, 1, 1, 1}
+//! run close(9223372036854775807, true, 0) => done read {0, 0, 3, 3, 1, 4, 1, 1, 1}
+//! run close(9223372036854775807, false, 0) => done read {0, 0, 0, 0, 0, 1, 1, 1, 1}
+//! run close(1, true, 1) => done rejected {}
+//! run close(1, true, 2) => done rejected {}
+//! run close(1, true, 3) => done rejected {}
+//! run close(1, true, 4) => done rejected {}
+//! run close(1000000001, true, 1) => done rejected {}
+//! run close(1000000001, true, 2) => done rejected {}
+//! run close(1000000001, true, 3) => done rejected {}
+//! run close(1000000001, true, 4) => done rejected {}
+//! run close(3000000001, true, 1) => done rejected {}
+//! run close(3000000001, true, 2) => done rejected {}
+//! run close(3000000001, true, 3) => done rejected {}
+//! run close(3000000001, true, 4) => done rejected {}

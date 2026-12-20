@@ -584,3 +584,12 @@ fn a_reply_survives_reuse_and_a_lost_race_returns_the_job() {
 fn a_reservation_owner_never_wraps_with_the_connection_statistics() {
     check_client("owners", include_str!("beanstalkd/owners.rails"), 42);
 }
+
+#[test]
+fn a_tick_and_a_disconnect_return_only_their_owners_jobs() {
+    check_client(
+        "close_owned",
+        include_str!("beanstalkd/close_owned.rails"),
+        34,
+    );
+}

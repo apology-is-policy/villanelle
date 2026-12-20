@@ -1,0 +1,31 @@
+import "activity.rails" as activity
+import "held.rails" as held
+import "schedule.rails" as schedule
+import "session.rails" as session
+
+┄ A timestamp returns jobs strictly past their deadlines.
+┄ Disconnect returns all remaining jobs in claim order.
+pub control drain(common: &cell<session.queue>, book: &~held.ledger, cause: schedule.event)
+    ■ empty │ waiting {until: i64} │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ ↻ more
+│ ║ Δ held.pending(q.pool, book, cause)
+│ ║ ├ next {key, tube}
+│ ║ ├ empty           → ■ empty
+│ ║ ├ waiting {until} → ■ waiting {until}
+│ ║ └ inconsistent    → ■ inconsistent
+│ ║ ? tube ≠ q.tube.number → ■ inconsistent
+│ ║ Δ held.requeue(~q.pool, ~q.tube, ~book, key, cause)
+│ ║ ├ ready        → ↑ more
+│ ║ ├ waiting      → ■ inconsistent
+│ ║ ├ missing      → ■ inconsistent
+│ ║ └ inconsistent → ■ inconsistent
+╵
+
+pub control depart(common: &cell<session.queue>, member: activity.roles, book: &~held.ledger)
+    ■ left │ inconsistent
+│ Δ drain(common, ~book, schedule.event.disconnected)
+│ ├ empty        → forward session.depart(common, member)
+│ ├ waiting      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+╵

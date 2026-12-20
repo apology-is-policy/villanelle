@@ -2,6 +2,8 @@ import "activity.rails" as activity
 import "clock.rails" as clock
 import "drain.rails" as drain
 import "frames.rails" as frames
+import "held.rails" as held
+import "ownership.rails" as ownership
 import "input.rails" as input
 import "job_stats.rails" as stats
 import "jobs.rails" as jobs
@@ -15,17 +17,22 @@ import "session.rails" as session
 import "transport.rails" as transport
 import "tube_stats.rails" as tubes
 
-pub struct peer {link: queue_connection, member: activity.roles, owner: u64}
+pub struct peer {link: queue_connection, member: activity.roles, book: held.ledger}
 
 pub control join(common: &cell<session.queue>, link: queue_connection)
     ■ joined {who: peer} │ full │ failed
-│ Δ session.join(common): joined {member, owner} → ■ joined {peer {▾link, member, owner}} │ full
+│ Δ session.join(common)
+│ ├ joined {member, owner} →
+│ │ ┆ Δ held.create(owner): made {book}
+│ │ ┆ ■ joined {peer {▾link, member, book}}
+│ └ full
 │ Δ transport.close(▾link): closed → ■ full │ failed → ■ failed
 ╵
 
 pub control close(common: &cell<session.queue>, who: peer) ■ closed │ failed
-│ peer {link, member, owner} := ▾who
-│ Δ session.depart(common, member)
+│ peer {link, member, held_jobs} := ▾who
+│ ~book := held_jobs
+│ Δ ownership.depart(common, member, ~book)
 │ ├ left → forward transport.close(▾link)
 │ └ inconsistent
 │ Δ transport.close(▾link): closed │ failed

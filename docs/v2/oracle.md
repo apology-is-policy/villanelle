@@ -17766,6 +17766,28 @@ Thirteen changes failed tests, including deriving an owner from
 the current or cumulative count. The existing 34 server
 snapshot and 24 transport cases also agreed.
 
+### 16.468 Return the departing connection’s jobs, 18 December 2026
+
+[A peer](../../v2/applications/beanstalkd/client.rails)
+owns a ledger under its admission number.
+[Drain it](../../v2/applications/beanstalkd/ownership.rails)
+before accounting for the departure. When given a timestamp
+instead, drain just the expired jobs and report the next
+inclusive deadline. A different connection's jobs stay held.
+
+```sh
+cd v2
+cargo test --locked --test beanstalkd_jobs a_tick_and_a_disconnect_return
+cargo test --locked --test beanstalkd_transport a_connection_counts_once the_listener_reaps_workers
+```
+
+[34 scripts](../../v2/tests/beanstalkd/close_owned.rails)
+checked empty and occupied ledgers, all sides of three deadlines,
+two owners and four damaged states. They agreed in both
+interpreters and in all four native configurations. Twelve
+changes failed tests. The 24 connection and 66 service cases
+still agreed, including cancellation and close failures.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

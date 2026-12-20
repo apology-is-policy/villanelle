@@ -2598,6 +2598,10 @@ Section 16.467 gives each admitted peer a distinct number for
 reservation ownership. The 32-bit count in stats retains its
 previous meaning.
 
+Section 16.468 gives a peer its reservation ledger and returns
+its jobs before closing the connection. Socket clients cannot
+yet claim jobs. Deadline handling during I/O is still ahead.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
