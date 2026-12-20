@@ -782,7 +782,12 @@ a part of the server.
   tests extended with mutable tests. Extraction and expansion can then be
   certified by one mechanism.
 - **Feasibility.** The logical facts of phase 3 prune infeasible traces, so
-  policies do not drown in impossible paths.
+  policies do not drown in impossible paths. The
+  [queue examples](v2/rattle-proposals.md) give two proposals for the
+  author's decision on preserving facts across calls (1A and 1B).
+  They also isolate the cost of joining paths after writes (RC58).
+  Measure this before trying controlled unfolding and reuse of
+  certificates between edits. See sections 2 and 3 of the comparison.
 - **Explanations as histories.** `explain` returns ordered alternatives derived
   from the automaton, as the vision's section 8 shows, in place of an unordered
   set.
@@ -804,8 +809,15 @@ effects may be used later to reduce schedules in testing.
 - **Nest and flatten** refactorings between flat selectors and nested arms,
   certified by BDD equivalence.
 - **Migrator** from v1 syntax, plus a formatter that owns the layout rule.
-- **Trust report.** `vnc check --trust` lists every `extern` contract, every
-  unproven assumption and every policy in force.
+- **Trust report.** `vnc check --trust` lists every `extern` contract,
+  unproved assumption and policy in force. The
+  [proposed report for v2](v2/rattle-proposals.md) gives stable lines
+  for host promises, [I10] purity assumptions, release duties, C entry
+  preconditions and assumptions about the target and runtime.
+- **Guide for coding agents.** A compact Villanelle `SKILL.md` pairs
+  accepted examples with nearby refusals. Include formatting, contracts,
+  counterexamples, borrows, tasks and cancellation. See section 5 of
+  the [comparison](v2/rattle-proposals.md).
 
 ### Phase 8. Evidence
 
@@ -1059,4 +1071,6 @@ Consequences for the plan:
   tests (Grathwohl, Kozen and Mamouras); bisimulation up to congruence (Bonchi and
   Pous); symbolic KAT (Pous); KATch for NetKAT.
 - Untrusted producer with trusted checker: translation validation and
-  proof-carrying code.
+  proof-carrying code. The [comparison with Rattle](v2/rattle-proposals.md)
+  relates the trust report and controlled unfolding to that work and
+  gives a starting point for the staged Lean 4 proof under D6.
