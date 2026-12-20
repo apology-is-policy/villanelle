@@ -2727,6 +2727,14 @@ can take it back. The test drives one request directly.
 The server still lacks the waiting list and the race with a
 socket close or timer.
 
+Section 16.491 records a failing comparison. The port
+does not yet accept ordinary reserve commands. The
+pinned server distinguishes a half close during a wait
+from ordinary pipelined data. The port must withdraw the
+wait without consuming later commands or closing the
+reply side. Rerun the same client on both servers when
+ordinary reservations reach the wire.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

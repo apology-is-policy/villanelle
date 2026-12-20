@@ -18360,6 +18360,40 @@ All 14 deliberate changes failed cases, including losing
 the ledger during a pause, changing the owner and
 returning the wrong deadline.
 
+### 16.491 Close the sending half during a reservation wait, 18 December 2026
+
+In `prot.c` at `25085c5f`, `wait_for_job` keeps an
+interest in hangup. In `STATE_WAIT` a half close removes
+the waiter and replies `TIMED_OUT` even for a plain
+`reserve`. Later input can still be commands.
+
+```sh
+cd v2/applications/beanstalkd/tests
+rustc --edition=2024 -D warnings hangup.rs -o "$d/hangup"
+"$d/hangup" "$upstream/beanstalkd"
+./upstream.sh "$upstream" "$port" "$d/hangup"
+```
+
+[The client](../../v2/applications/beanstalkd/tests/hangup.rs)
+waits for the tube and server to report one waiter. It
+then sends zero, one or 40 commands before closing the
+sending half, for `reserve` and `reserve-with-timeout 60`.
+All six replies were `TIMED_OUT` followed by one
+`USING default` for each later command and then EOF.
+Without a half close the worker got a three-byte job
+including a zero byte, then the reply to its queued
+command. Closing the whole connection on its next wait
+returned that earlier job to ready.
+
+21 launches of the pinned server printed
+`6 half closes, one pipelined delivery and one return on disconnect`.
+All 15 changes failed the client, including a full close
+in place of a half close and an extra queued command.
+The last command passed the local client on the pinned
+server and failed it on the port. The port closed the
+first waiting connection. Expected one waiter, observed
+`current-waiting: 0` and `0 failures; 1 errors.`
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
