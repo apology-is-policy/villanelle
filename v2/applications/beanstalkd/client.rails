@@ -42,13 +42,16 @@ pub control join(common: &cell<session.queue>, table: &cell<rows.table>, link: q
 ╵
 
 pub control close(common: &cell<session.queue>, table: &cell<rows.table>, who: peer)
-    ■ closed │ failed
+    ■ closed │ failed │ stalled
+    uses clock.read
 │ peer {link, member, key, held_jobs} := ▾who
 │ ~book := held_jobs
-│ Δ hall.depart(common, table, member, key, ~book)
+│ end: Δ hall.disconnect(common, table, member, key, ~book, clock.source.live)
 │ ├ left → forward transport.close(▾link)
+│ ├ stalled
 │ └ inconsistent
 │ Δ transport.close(▾link): closed │ failed
+╞═ end.stalled: ■ stalled
 │ ■ failed
 ╵
 

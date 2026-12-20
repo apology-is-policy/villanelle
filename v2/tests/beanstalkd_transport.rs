@@ -503,3 +503,12 @@ fn disconnect_reads_one_clock_only_for_a_possible_delivery() {
         107,
     );
 }
+
+#[test]
+fn a_stalled_transfer_stops_admission_and_closes_every_client() {
+    check_transport(
+        "tests/beanstalkd/transfer_failure.rails",
+        include_str!("beanstalkd/transfer_failure.rails"),
+        136,
+    );
+}

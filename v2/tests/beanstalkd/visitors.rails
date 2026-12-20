@@ -67,6 +67,7 @@ pub control one(link: queue_connection, both: bool, mode: u8)
           watchers: u32
       }
     ■ failed
+    uses clock.read
 │ Δ session.create(): made {common}
 │ ? mode < 4 → Δ seed(common, mode): set
 │ ~code: u8 := 0

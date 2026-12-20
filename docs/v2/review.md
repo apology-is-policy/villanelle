@@ -3007,6 +3007,12 @@ one clock reading and report a failure to resume waiting workers.
 Oracle 16.540 and `disconnect_reads_one_clock_only_for_a_possible_delivery`
 exercise this path. The service has yet to react to that failure.
 
+18 December 2026. A failed transfer on disconnect now stops
+the socket service and cancels other workers. See oracle
+16.541 and `a_stalled_transfer_stops_admission_and_closes_every_client`.
+That fixture injects a waiting count. Actual ordinary waits
+still need connecting to the command loop.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

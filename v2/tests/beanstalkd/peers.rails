@@ -25,8 +25,9 @@ async control worker(
 │ ├ unsupported   → 5
 │ └ broken        → 6
 │ Δ client.close(common, table, ▾who)
-│ ├ closed → ■ finished {peer, code}
-│ └ failed → ■ finished {peer, 7}
+│ ├ closed  → ■ finished {peer, code}
+│ ├ failed  → ■ finished {peer, 7}
+│ └ stalled → ■ finished {peer, 8}
 ╵
 
 ┄ Start a member as soon as its peer connects. A failed second

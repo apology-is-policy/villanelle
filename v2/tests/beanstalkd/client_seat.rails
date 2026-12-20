@@ -46,12 +46,13 @@ control exchange(
     link: queue_connection, common: &cell<session.queue>, table: &cell<rows.table>, base: u64,
     mode: u8
 ) ■ status {code: u8} │ broken
+    uses clock.read
 │ Δ client.join(common, table, ▾link)
 │ ├ joined {~who}
 │ ├ full   → ■ status {2}
 │ └ failed → ■ status {3}
 │ op: Δ observe(common, table, ~who, base, mode): valid │ broken
-│ Δ client.close(common, table, ▾who): closed │ failed
+│ Δ client.close(common, table, ▾who): closed │ failed │ stalled → ■ broken
 ╞═ op.broken:    ■ broken
 ╞═ close.closed: ■ status {0}
 │ ■ status {1}
@@ -59,6 +60,7 @@ control exchange(
 
 pub control trial(link: queue_connection, base: u64, mode: u8)
     ■ result {code: u8, clean: bool, active: u32, total: u32, issued: u64} │ broken
+    uses clock.read
 │ Δ session.create(): made {common}
 │ Δ hall.create(): made {table}
 │ r: Δ seed(common, table, base, mode): set │ broken

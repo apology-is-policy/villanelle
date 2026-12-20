@@ -36,11 +36,11 @@ async control worker(
     admitted: client.peer, common: &cell<session.queue>, table: &cell<rows.table>, limit: u32,
     signal: &cell<pulse.line>
 )
-    ■ finished {issues: u64}
+    ■ finished {issues: u64} │ stalled
     uses clock.read, clock.sleep, net.read, net.write, process.read
 │ ~who := ▾admitted
 │ Δ await client.talk(~who, common, limit, clock.source.live, signal): stop {why}
-│ Δ client.close(common, table, ▾who): closed │ failed → ■ finished {1}
+│ Δ client.close(common, table, ▾who): closed │ failed → ■ finished {1} │ stalled → ■ stalled
 │ Δ why
 │ ├ quit          → ■ finished {0}
 │ ├ disconnected  → ■ finished {0}
@@ -98,24 +98,28 @@ pub async control serve(
 │ ║ ├ idle →
 │ ║ │ ┆ Δ await first
 │ ║ │ ┆ ├ plain: queue_accept(socket): accepted {peer} │ retry → ↑ more │ failed → □ failure
-│ ║ │ ┆ ├ next active:                 finished {issues} → errors ← errors +| issues │ empty → ⊥
+│ ║ │ ┆ ├ next active:                 finished {issues} → errors ← errors +| issues
+│ ║ │ ┆                                │ stalled → □ stalled │ empty → ⊥
 │ ║ │ ┆ ├ take(~wake):                 given → ↑ more │ abandoned → □ failure
 │ ║ │ ┆ └ cancelled → □ stopped
 │ ║ ├ timed {deadline} →
 │ ║ │ ┆ Δ await first
 │ ║ │ ┆ ├ timed: queue_accept(socket): accepted {peer} │ retry → ↑ more │ failed → □ failure
-│ ║ │ ┆ ├ next active:                 finished {issues} → errors ← errors +| issues │ empty → ⊥
+│ ║ │ ┆ ├ next active:                 finished {issues} → errors ← errors +| issues
+│ ║ │ ┆                                │ stalled → □ stalled │ empty → ⊥
 │ ║ │ ┆ ├ take(~wake):                 given → ↑ more │ abandoned → □ failure
 │ ║ │ ┆ ├ queue_until(deadline):       elapsed {now} │ failed → □ failure
 │ ║ │ ┆ └ cancelled → □ stopped
 │ ║ ├ finishing →
 │ ║ │ ┆ Δ await first
-│ ║ │ ┆ ├ next active: finished {issues} → errors ← errors +| issues │ empty → ⊥
+│ ║ │ ┆ ├ next active: finished {issues} → errors ← errors +| issues │ stalled → □ stalled
+│ ║ │ ┆                │ empty → ⊥
 │ ║ │ ┆ ├ take(~wake): given → ↑ more │ abandoned → □ failure
 │ ║ │ ┆ └ cancelled → □ ending
 │ ║ └ alarm {deadline} →
 │ ║   ┆ Δ await first
-│ ║   ┆ ├ next active:                 finished {issues} → errors ← errors +| issues │ empty → ⊥
+│ ║   ┆ ├ next active:                 finished {issues} → errors ← errors +| issues
+│ ║   ┆                                │ stalled → □ stalled │ empty → ⊥
 │ ║   ┆ ├ take(~wake):                 given → ↑ more │ abandoned → □ failure
 │ ║   ┆ ├ last: queue_until(deadline): elapsed {now} │ failed → □ failure
 │ ║   ┆ └ cancelled → □ ending
@@ -132,16 +136,19 @@ pub async control serve(
 │ ║ ↑ more
 │
 │ Δ pulse.disarm(signal): withdrawn │ unarmed
-╞═ failure ∨ stopped ∨ ending: cancel active
+╞═ stalled: errors ← errors +| 1
+╞═ stalled ∨ failure ∨ stopped ∨ ending: cancel active
 │ ↻ drain
-│ ║ Δ await next active: finished {issues} │ empty → □
-│ ║ errors ← errors +| issues
+│ ║ Δ await next active
+│ ║ ├ finished {issues} → errors ← errors +| issues
+│ ║ ├ stalled           → errors ← errors +| 1
+│ ║ └ empty             → □
 │ ║ ↑ drain
 │ Δ hall.close(common, ▾table): closed │ inconsistent → errors ← errors +| 1
 │ Δ pulse.close(▾signal): closed {remaining}
 │ ? remaining ≠ 0 → errors ← errors +| 1
 │
 ╞═ exhausted ∨ ending: ■ ended {stop.limit, n, errors}
-╞═ failure: ■ ended {stop.failed, n, errors}
+╞═ failure ∨ stalled: ■ ended {stop.failed, n, errors}
 ╞═ stopped: ■ ended {stop.cancelled, n, errors}
 ╵

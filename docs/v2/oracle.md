@@ -19696,6 +19696,40 @@ builds. Fourteen changes failed, including accepting a busy
 seat, losing the clock failure and leaving the owner counted
 after delivery.
 
+### 16.541 Stop the service when a transfer stalls, 18 December 2026
+
+[A worker](../../v2/applications/beanstalkd/service.rails)
+can now report `stalled` after closing its socket. A failed
+clock or dispatch can leave a job ready while a worker is
+still asleep. Stop admission and cancel the remaining workers
+on this outcome. Count the worker once even when the close
+also failed. If shutdown had already started, keep the reason
+it started and include the worker in the error count.
+
+```sh
+cd v2
+vn2 test tests/beanstalkd/transfer_failure.rails
+cargo test --locked --test beanstalkd_transport a_stalled_transfer
+```
+
+[The service fixture](../../v2/tests/beanstalkd/transfer_failure.rails)
+has a peer claim job 1 by ID. A synthetic wait without a
+receiver breaks dispatch on departure. A failed clock also
+reaches this path. One to three workers run under a finite
+admission budget with and without a timer. The service
+reports two issues, one for the worker and one for the
+unmatched count at shutdown. The job returns to ready and
+the host trace includes every close. Without an unmatched
+wait, a failed write or close counts once and the service
+can finish normally. Other cases cancel or fail admission
+before or after the write.
+
+Both interpreters and four native builds agreed on 136
+scripts. Fifteen changes failed, including losing the error
+in each of the four waits, skipping cancellation or failing
+to count an error during the final drain. The 839 scripts in
+fifteen earlier fixtures still agreed in both interpreters.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

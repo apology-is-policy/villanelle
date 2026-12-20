@@ -551,10 +551,19 @@ accept, a finished member, an earlier deadline from a worker
 or the current alarm. It reads the tube again on each wake.
 With no clients left it runs the idle listener.
 The end reports why admission ended, the number admitted and the
-number of workers with an error. A disconnect or cancellation is
-ordinary. A failed close counts once even if the request also
-failed. On an admission error or cancellation, the service cancels
-the workers before collecting them.
+number of issues. A disconnect or cancellation is ordinary. A
+failed close counts once even if the request also failed. An
+unbalanced waiting table adds one issue after the last join.
+
+When a departing peer holds reservations and another worker is
+waiting, a clock reading supplies the time of any new claims.
+A failure to read that clock or dispatch those jobs leaves the
+remaining claims to be returned without delivery. The worker
+reports `stalled` even if closing the socket also failed. The
+service stops admission and cancels outstanding waits so that
+no worker has to wait for work left ready. During cancellation
+or an admission failure a stalled worker adds one issue and
+the original reason for stopping stands.
 
 Once a finite budget runs out, the service drops the accept
 from this wait. It continues to check the clock until the last

@@ -19,7 +19,8 @@ pub control join(common: &cell<session.queue>, link: queue_connection)
 
 pub control close(common: &cell<session.queue>, table: cell<rows.table>, who: client.peer)
     ■ closed │ failed
-│ r: Δ client.close(common, table, ▾who): closed │ failed
+    uses clock.read
+│ r: Δ client.close(common, table, ▾who): closed │ failed │ stalled
 │ Δ hall.close(common, ▾table): closed │ inconsistent → ■ failed
 ╞═ r.closed: ■ closed
 │ ■ failed
