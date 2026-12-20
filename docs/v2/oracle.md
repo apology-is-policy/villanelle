@@ -18834,8 +18834,25 @@ vn2 test experiments/collections_review/requests/direct.rails
 Both interpreters agreed on 123 runs. The checker validated
 8,230 certificates. Fourteen changes failed examples, including
 forgetting the swap back, exchanging the wrong client and
-advancing the digest twice. Two changes to the optional
+adding one to each step's digest. Two changes to the optional
 clock markers also failed examples.
+
+### 16.509 Box the occupied waiting slots, 18 December 2026
+
+[Boxed storage](../../experiments/collections_review/requests/boxed.rails)
+reserves one optional box per client and allocates its contents
+only for the occupied slots. Taking out a request consumes its
+box. Reinsertion allocates a new one, even when the sender is
+unchanged. The comparison includes that cost.
+
+```sh
+vn2 test experiments/collections_review/requests/boxed.rails
+```
+
+The same 123 cases agreed between the interpreters. The checker
+validated 8,286 certificates. The same fourteen changes to the
+table failed examples, including selecting the wrong owner and
+skipping the exchange that restores the slot.
 
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 

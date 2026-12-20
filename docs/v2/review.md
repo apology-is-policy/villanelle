@@ -2833,6 +2833,10 @@ Section 16.508 places a full waiting entry in every
 occupied client slot. The request comparison still needs
 the alternatives and the timed runs.
 
+Section 16.509 checks boxed waiting requests against the same
+examples as the direct layout. Space and allocation counts
+still need measurement.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
