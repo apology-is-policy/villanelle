@@ -2752,6 +2752,12 @@ with a link at the socket. The giver in the fixture runs
 in the worker. A giver in a second task and recovery of
 the same parked ledger remain to be checked together.
 
+Section 16.495 tests the two states of one entry.
+The second worker contributes to the count but has
+no entry of its own in the fixture. The port still
+needs to choose an entry for each ready job and let
+the worker find its own entry after the wait.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

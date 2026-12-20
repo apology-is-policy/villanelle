@@ -1,0 +1,177 @@
+import "post_offer.rails" as sample
+import "../../applications/beanstalkd/held.rails" as held
+import "../../applications/beanstalkd/output.rails" as output
+import "../../applications/beanstalkd/pending.rails" as pending
+import "../../applications/beanstalkd/post.rails" as post
+import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/wait.rails" as wait
+import "../../applications/beanstalkd/waiter.rails" as waiter
+
+control second(common: &cell<session.queue>) ■ ready │ broken
+│ Δ session.join(common): joined {~member, owner} │ full → ■ broken
+│ Δ held.create(owner): made {book}
+│ q: &~session.queue := ~open(common)
+│ Δ pending.begin(~q, book, ~member, 0, wait.patience.forever)
+│ ├ queued        → ■ ready
+│ ├ deadline_soon → ■ broken
+│ ├ overflow      → ■ broken
+│ └ inconsistent  → ■ broken
+╵
+
+control discard(q: &~session.queue, slot: waiter.entry) ■ cleared
+│ Δ ▾slot: finished → ■ cleared │ waiting {item}
+│ Δ post.withdraw(~q, ▾item): withdrawn │ inconsistent
+│ ■ cleared
+╵
+
+control try_job(q: &~session.queue, slot: waiter.entry, mode: u8, now: i64)
+    ■ ready {result: waiter.entry} │ broken
+│ Δ waiter.offer(~q, ▾slot, 0)
+│ ├ waiting {retry}
+│ ├ finished {x} →
+│ │ ┆ Δ discard(~q, ▾x): cleared
+│ │ ┆ ■ broken
+│ └ inactive {x} →
+│   ┆ Δ discard(~q, ▾x): cleared
+│   ┆ ■ broken
+│ ? mode = 1 ∨ mode = 7 → ■ ready {▾retry}
+│ ? mode = 6 → q.tube.waiting ← 0
+│ Δ waiter.offer(~q, ▾retry, now)
+│ ├ finished {ended}
+│ ├ waiting {x} →
+│ │ ┆ Δ discard(~q, ▾x): cleared
+│ │ ┆ ■ broken
+│ └ inactive {x} →
+│   ┆ Δ discard(~q, ▾x): cleared
+│   ┆ ■ broken
+│ Δ waiter.offer(~q, ▾ended, now)
+│ ├ inactive {same} → ■ ready {▾same}
+│ ├ waiting {x} →
+│ │ ┆ Δ discard(~q, ▾x): cleared
+│ │ ┆ ■ broken
+│ └ finished {x} →
+│   ┆ Δ discard(~q, ▾x): cleared
+│   ┆ ■ broken
+╵
+
+control code(why: waiter.finish) ■ read {n: u8, at: i64}
+│ Δ why
+│ ├ sent {until} → ■ read {0, until}
+│ ├ withdrawn    → ■ read {1, 0}
+│ ├ gone         → ■ read {2, 0}
+│ ├ overflow     → ■ read {3, 0}
+│ ├ exhausted    → ■ read {4, 0}
+│ └ inconsistent → ■ read {5, 0}
+╵
+
+pub control finish(
+    common: &cell<session.queue>, slot: waiter.entry, mode: u8, now: i64
+)
+    ■ read {n: u8, at: i64, size: usize, first: u64, waiting: u32} │ broken
+│ q: &~session.queue := ~open(common)
+│ Δ try_job(~q, ▾slot, mode, now): ready {item} │ broken → ■ broken
+│ ? mode = 7 → q.tube.waiting ← 0
+│ before := q.tube.waiting
+│ Δ waiter.collect(~q, 2, ▾item): refused {back} │ returned → ■ broken
+│ ? q.tube.waiting ≠ before →
+│ ┆ Δ discard(~q, ▾back): cleared
+│ ┆ ■ broken
+│ Δ waiter.collect(~q, 1, ▾back)
+│ ├ returned {book, why}
+│ └ refused {other} →
+│   ┆ Δ discard(~q, ▾other): cleared
+│   ┆ ■ broken
+│ ? book.owner ≠ 1 → ■ broken
+│ Δ code(why): read {n, at}
+│ Δ held.oldest(q.pool, book)
+│ ├ found {key, time} → ■ read {n, at, len(book.due.items), key.id, q.tube.waiting}
+│ ├ empty             → ■ read {n, at, 0, 0, q.tube.waiting}
+│ └ inconsistent      → ■ broken
+╵
+
+control drop_receiver(f: future<output.pending>) ■ gone
+│ ■ gone
+╵
+
+pub async control trial(prior: bool, mode: u8, now: i64)
+    ■ read {n: u8, at: i64, size: usize, first: u64, waiting: u32} │ broken
+│ Δ session.create(): made {common}
+│ Δ sample.prepare(common, prior, mode): waiting {item, ~answer} │ broken → ■ broken
+│ Δ second(common)
+│ ├ ready
+│ └ broken →
+│   ┆ q: &~session.queue := ~open(common)
+│   ┆ Δ post.withdraw(~q, ▾item): withdrawn │ inconsistent
+│   ┆ ■ broken
+│ slot := waiter.entry.waiting {▾item}
+│ ? mode = 2 →
+│ ┆ Δ drop_receiver(answer): gone
+│ ┆ forward finish(common, ▾slot, mode, now)
+│ Δ finish(common, ▾slot, mode, now): read {n, at, size, first, waiting} │ broken → ■ broken
+│ Δ await take(~answer)
+│ ├ given {send} → ? n ≠ 0 ∨ len(send.data) ≠ 2 ∨ send.data[0] ≠ 22 → ■ broken
+│ ├ abandoned    → ? n = 0 → ■ broken
+│ └ cancelled    → ■ broken
+│ ■ read {n, at, size, first, waiting}
+╵
+
+pub control zero() ■ refused {id: u64} │ broken
+│ Δ session.create(): made {common}
+│ Δ held.create(0): made {book}
+│ q: &~session.queue := ~open(common)
+│ slot := waiter.entry.finished {book, waiter.finish.gone}
+│ Δ waiter.collect(~q, 0, ▾slot): refused {same} │ returned → ■ broken
+│ Δ ▾same
+│ ├ finished {back, why} → ■ refused {back.owner}
+│ └ waiting {item} →
+│   ┆ Δ post.withdraw(~q, ▾item): withdrawn │ inconsistent
+│   ┆ ■ broken
+╵
+
+//! run zero() => done refused {0}
+//! run trial(false, 0, 1) => done read {0, 3000000001, 1, 2, 1}
+//! run trial(false, 1, 1) => done read {1, 0, 0, 0, 1}
+//! run trial(false, 2, 1) => done read {2, 0, 0, 0, 1}
+//! run trial(false, 6, 1) => done read {5, 0, 0, 0, 0}
+//! run trial(false, 7, 1) => done read {5, 0, 0, 0, 0}
+//! run trial(false, 0, 137) => done read {0, 3000000137, 1, 2, 1}
+//! run trial(false, 1, 137) => done read {1, 0, 0, 0, 1}
+//! run trial(false, 2, 137) => done read {2, 0, 0, 0, 1}
+//! run trial(false, 6, 137) => done read {5, 0, 0, 0, 0}
+//! run trial(false, 7, 137) => done read {5, 0, 0, 0, 0}
+//! run trial(false, 0, 1000000000) => done read {0, 4000000000, 1, 2, 1}
+//! run trial(false, 1, 1000000000) => done read {1, 0, 0, 0, 1}
+//! run trial(false, 2, 1000000000) => done read {2, 0, 0, 0, 1}
+//! run trial(false, 6, 1000000000) => done read {5, 0, 0, 0, 0}
+//! run trial(false, 7, 1000000000) => done read {5, 0, 0, 0, 0}
+//! run trial(false, 0, 1999999999) => done read {0, 4999999999, 1, 2, 1}
+//! run trial(false, 1, 1999999999) => done read {1, 0, 0, 0, 1}
+//! run trial(false, 2, 1999999999) => done read {2, 0, 0, 0, 1}
+//! run trial(false, 6, 1999999999) => done read {5, 0, 0, 0, 0}
+//! run trial(false, 7, 1999999999) => done read {5, 0, 0, 0, 0}
+//! run trial(true, 0, 1) => done read {0, 3000000001, 2, 1, 1}
+//! run trial(true, 1, 1) => done read {1, 0, 1, 1, 1}
+//! run trial(true, 2, 1) => done read {2, 0, 1, 1, 1}
+//! run trial(true, 4, 1) => done read {4, 0, 1, 1, 1}
+//! run trial(true, 6, 1) => done read {5, 0, 1, 1, 0}
+//! run trial(true, 7, 1) => done read {5, 0, 1, 1, 0}
+//! run trial(true, 0, 137) => done read {0, 3000000137, 2, 1, 1}
+//! run trial(true, 1, 137) => done read {1, 0, 1, 1, 1}
+//! run trial(true, 2, 137) => done read {2, 0, 1, 1, 1}
+//! run trial(true, 4, 137) => done read {4, 0, 1, 1, 1}
+//! run trial(true, 6, 137) => done read {5, 0, 1, 1, 0}
+//! run trial(true, 7, 137) => done read {5, 0, 1, 1, 0}
+//! run trial(true, 0, 1000000000) => done read {0, 4000000000, 2, 1, 1}
+//! run trial(true, 1, 1000000000) => done read {1, 0, 1, 1, 1}
+//! run trial(true, 2, 1000000000) => done read {2, 0, 1, 1, 1}
+//! run trial(true, 4, 1000000000) => done read {4, 0, 1, 1, 1}
+//! run trial(true, 6, 1000000000) => done read {5, 0, 1, 1, 0}
+//! run trial(true, 7, 1000000000) => done read {5, 0, 1, 1, 0}
+//! run trial(true, 0, 1999999999) => done read {0, 4999999999, 2, 1, 1}
+//! run trial(true, 1, 1999999999) => done read {1, 0, 1, 1, 1}
+//! run trial(true, 2, 1999999999) => done read {2, 0, 1, 1, 1}
+//! run trial(true, 4, 1999999999) => done read {4, 0, 1, 1, 1}
+//! run trial(true, 6, 1999999999) => done read {5, 0, 1, 1, 0}
+//! run trial(true, 7, 1999999999) => done read {5, 0, 1, 1, 0}
+//! run trial(false, 3, 9223372033854775808) => done read {3, 0, 0, 0, 1}
+//! run trial(false, 3, 9223372036854775807) => done read {3, 0, 0, 0, 1}

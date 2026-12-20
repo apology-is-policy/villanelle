@@ -7,7 +7,7 @@ import "../../applications/beanstalkd/post.rails" as post
 import "../../applications/beanstalkd/session.rails" as session
 import "../../applications/beanstalkd/wait.rails" as wait
 
-control prepare(common: &cell<session.queue>, prior: bool, mode: u8)
+pub control prepare(common: &cell<session.queue>, prior: bool, mode: u8)
     ■ waiting {item: post.request, answer: future<output.pending>} │ broken
 │ Δ sample.start(common): ready │ broken → ■ broken
 │ Δ session.pause(common, 0, 0): paused │ overflow → ■ broken

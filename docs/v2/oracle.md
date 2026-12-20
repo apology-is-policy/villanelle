@@ -18486,6 +18486,34 @@ deadline and one tick short of it. Both interpreters
 and four native configurations agreed. Four trace
 changes failed cases.
 
+### 16.495 Store the result until the owner returns, 18 December 2026
+
+[A waiter](../../v2/applications/beanstalkd/waiter.rails)
+is waiting with a sender or finished with a ledger and a
+reason. Only the matching nonzero owner can collect the
+ledger. If the worker comes back while still waiting, it
+withdraws its request. A second offer on a finished
+entry leaves the ledger and the reason alone.
+
+```sh
+cd v2
+cargo test --locked --test beanstalkd_jobs a_finished_wait_returns
+cargo test --locked --test beanstalkd_jobs delivery_finishes_the_request
+```
+
+[47 cases](../../v2/tests/beanstalkd/waiter.rails)
+agreed in both interpreters at both widths and four
+native configurations. A second worker registers before
+the first one gets a job or withdraws. The first worker
+tries to collect after the second one was refused. The
+test reads the surviving count, the oldest claim, the
+number of claims, the reason and deadline, and the reply
+or abandonment. Separate cases damage the count and
+attempt a return with owner zero. All 17 changes failed
+cases, including a second decrement, a changed owner
+and loss of the first offer's result. The 78 earlier
+offer cases still agreed in the two interpreters.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
