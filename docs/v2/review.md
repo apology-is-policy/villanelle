@@ -2635,6 +2635,11 @@ The tests for draining, reports, server_reports and
 tube_reports check those declarations and the original
 68 traces on the recovery path.
 
+Section 16.475 returns expired jobs during ordinary frame
+reads. The first attempt added a cancellation point and
+failed six service cases. The direct host read preserves the
+earlier count. The outgoing connection still needs the timer.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

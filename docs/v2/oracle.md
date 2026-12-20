@@ -17950,6 +17950,32 @@ gives 42,440 certificates. All 68 unchanged scripts agreed
 in both interpreters and in both native configurations at
 each of 32 and 64 bits.
 
+### 16.475 Keep reservation deadlines through a partial frame, 18 December 2026
+
+[Read the command and its body](../../v2/applications/beanstalkd/frames.rails)
+with the connection's ledger. If there is no timer, wait
+directly on the read. An extra async call here advances
+the cancellation count even for a peer that has never
+reserved a job.
+
+```sh
+cd v2
+cargo test --locked --test beanstalkd_transport the_reader_lends
+cargo test --locked --test beanstalkd_transport the_listener_reaps
+cargo test --locked --test beanstalkd_transport expire_reservations
+```
+
+[201 frame cases](../../v2/tests/beanstalkd/pipelined.rails),
+66 service cases and 54 read cases agreed in the interpreters
+and four native configurations. The 38 new frame cases put
+an alarm at each split of a binary put and check the tail
+after a bad trailer, a truncated read or a second wake. Eleven
+changes failed frame cases. Using an ordinary read in either
+the header or the body lost a timer. The initial extra call
+failed six service traces, including one where the script
+expected a write and got a close. All six hold unchanged
+with the direct read.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

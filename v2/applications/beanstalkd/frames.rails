@@ -1,5 +1,6 @@
 import "activity.rails" as activity
 import "held.rails" as held
+import "leases.rails" as leases
 import "session.rails" as session
 import "input.rails" as input
 import "recovery.rails" as recovery
@@ -72,7 +73,7 @@ pub async control read(
 │ ║ │ ┆ └ inconsistent → ■ inconsistent
 │ ║ │ ┆ forward await drain(link, ~w, capacity, recovery.mode.line, common, ~book)
 │ ║ └ incomplete →
-│ ║   ┆ Δ await transport.receive(link, ~w, capacity)
+│ ║   ┆ Δ await leases.receive(link, ~w, capacity, common, ~book)
 │ ║   ┆ ├ read          → ↑ frame
 │ ║   ┆ ├ full          → ■ inconsistent
 │ ║   ┆ ├ disconnected  → ■ disconnected
@@ -194,7 +195,8 @@ pub control buffered(w: &~input.window, limit: u32, size: u32, header: usize)
 ┄ turns. A completed body lends its bytes until the caller consumes
 ┄ the whole frame. Report whether another read was needed.
 pub async control payload(
-    link: &queue_connection, w: &~input.window, limit: u32, size: u32, header: usize
+    link: &queue_connection, w: &~input.window, limit: u32, size: u32, header: usize,
+    common: &cell<session.queue>, book: &~held.ledger
 )
     ■ body {data: &[u8] ∈ w, used: usize, waited: bool} ⇐ 0 < used
     ■ rejected {status: reply.status}
@@ -203,7 +205,7 @@ pub async control payload(
     ■ cancelled
     ■ invalid_count
     ■ inconsistent
-    uses net.read
+    uses net.read, clock.sleep
 │ ? limit > 1073741824 ∨ size > limit → ■ inconsistent
 │ ↻ more(waited: bool := false)
 │ ║ Δ buffered(~w, limit, size, header)
@@ -211,7 +213,7 @@ pub async control payload(
 │ ║ ├ rejected {reason}  → ■ rejected {reason}
 │ ║ ├ inconsistent       → ■ inconsistent
 │ ║ └ incomplete
-│ ║ Δ await transport.receive(link, ~w, usize(limit) + 226)
+│ ║ Δ await leases.receive(link, ~w, usize(limit) + 226, common, ~book)
 │ ║ ├ read          → ↑ more(true)
 │ ║ ├ full          → ■ inconsistent
 │ ║ ├ disconnected  → ■ disconnected

@@ -31,14 +31,19 @@ pub async control receive(
 )
     ■ read │ full │ disconnected │ failed │ cancelled │ invalid_count │ inconsistent
     uses net.read, clock.sleep
+│ Δ input.room(w, limit)
+│ ├ space {available}
+│ ├ full         → ■ full
+│ └ inconsistent → ■ inconsistent
 │ ↻ refill
 │ ║ Δ expiry(common, book)
 │ ║ ├ at {deadline}
-│ ║ ├ none         → forward await transport.receive(link, ~w, limit)
-│ ║ └ inconsistent → ■ inconsistent
-│ ║ Δ input.room(w, limit)
-│ ║ ├ space {available}
-│ ║ ├ full         → ■ full
+│ ║ ├ none →
+│ ║ │ ┆ Δ await queue_read(link, available)
+│ ║ │ ┆ ├ received {chunk} → forward finish(~w, chunk, available)
+│ ║ │ ┆ ├ disconnected     → ■ disconnected
+│ ║ │ ┆ ├ failed           → ■ failed
+│ ║ │ ┆ └ cancelled        → ■ cancelled
 │ ║ └ inconsistent → ■ inconsistent
 │ ║ Δ await first
 │ ║ ├ queue_read(link, available): received {chunk} → forward finish(~w, chunk, available)

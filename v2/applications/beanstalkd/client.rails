@@ -199,7 +199,7 @@ async control step(
 │ │ ┆ ├ rejected {bad}           → forward bad_body(common, ticket, bad)
 │ │ ┆ ├ inconsistent             → forward drop_body(common, ticket, finish.broken)
 │ │ ┆ └ incomplete
-│ │ ┆ Δ await frames.payload(who.link, ~w, limit, size, header)
+│ │ ┆ Δ await frames.payload(who.link, ~w, limit, size, header, common, ~who.book)
 │ │ ┆ ├ body {bytes_in, used, waited}
 │ │ ┆ ├ rejected {reason} → forward bad_body(common, ticket, reason)
 │ │ ┆ ├ disconnected      → forward drop_body(common, ticket, finish.disconnected)
