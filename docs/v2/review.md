@@ -2845,6 +2845,10 @@ Section 16.511 joins the three request storage studies.
 An allocation check is still needed to distinguish a
 substitution of one valid layout for another.
 
+Section 16.512 checks the Rust comparison, including the
+first receiver after replacing its sender. The timing scope
+excludes scheduling, socket work and moving real jobs.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

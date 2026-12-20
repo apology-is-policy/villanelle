@@ -18893,6 +18893,26 @@ forced an unknown operation. The selectors must also be
 checked by observing storage. Returning the same two numbers
 alone cannot distinguish the layouts.
 
+### 16.512 A Rust baseline for the request tables, 18 December 2026
+
+[The Rust comparison](../../experiments/collections_review/requests/service.rs)
+uses a single-threaded channel with two handles to a shared
+cell. Each request owns a vector with one deadline. Use
+`Option::take` for the two tables indexed by client, and
+`swap_remove` for the packed one. Deliver an empty reply
+to each remaining receiver on teardown.
+
+```sh
+rustc --edition 2021 --test -D warnings experiments/collections_review/requests/service.rs -o /tmp/request-tests
+/tmp/request-tests
+```
+
+All five tests passed. Eighteen deliberate changes failed
+tests. Keeping the original receiver aside detected an
+exchange of send and abandon that would give the same owner
+digest. The tests also include a missing receiver and twelve
+kinds of damaged record or table.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
