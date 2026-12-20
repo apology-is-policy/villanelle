@@ -2645,6 +2645,11 @@ and close. The fixture still sets up the reservations. The
 server needs reservation commands and tests with a real
 blocked peer.
 
+Section 16.477 connects `reserve-job` to the protocol.
+The evidence here uses a scripted host. Ordinary reserve,
+changes to the reservation and a comparison using two
+real workers remain open.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

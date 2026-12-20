@@ -18002,6 +18002,30 @@ in native runs at both widths and both levels. Six changes in
 the client and ten in the send loop failed cases, including
 an untimed send with jobs still outstanding.
 
+### 16.477 Reserve a job by ID on the connection, 18 December 2026
+
+[A client](../../v2/applications/beanstalkd/client.rails)
+can request a particular job even while its tube is paused.
+Sample time once, run the tube clock, return the peer's expired
+jobs, then try the claim. A miss or a repeated claim on a held
+job gets `NOT_FOUND`. Only a successful claim makes a worker.
+The answer carries its own copy of the exact body.
+
+```sh
+cd v2
+cargo test --locked --test beanstalkd_transport the_client_reserves_a_job
+```
+
+[45 traces](../../v2/tests/beanstalkd/claims.rails)
+check the worker count and the job just before disconnect.
+They cover binary and empty bodies, a ready and a delayed job,
+two claims by one peer, deletion, a second request exactly at
+and just past the deadline, expiry during a reply or the next
+read, a bad clock and a deadline at the signed limit. The two
+interpreters and four native configurations agreed. Eleven
+changes failed cases, including draining at time zero and
+ignoring the ID.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

@@ -14,6 +14,7 @@ import "peek.rails" as peek
 import "process.rails" as process
 import "reply.rails" as reply
 import "report.rails" as summary
+import "schedule.rails" as schedule
 import "session.rails" as session
 import "transport.rails" as transport
 import "tube_stats.rails" as tubes
@@ -91,6 +92,35 @@ control advance(common: &cell<session.queue>, from: clock.source)
 │ ├ idle         → ■ current {now}
 │ ├ waiting      → ■ current {now}
 │ └ inconsistent → ■ stop {finish.broken}
+╵
+
+┄ A request can be buffered already. At a command that
+┄ claims or retimes a job, use one sample for the whole turn.
+control current(
+    common: &cell<session.queue>, book: &~held.ledger, from: clock.source
+)
+    ■ at {time: i64} │ stop {why: finish}
+    uses clock.read
+│ Δ advance(common, from): current {now} │ stop {why} → ■ stop {why}
+│ Δ ownership.drain(common, ~book, schedule.event.tick {now})
+│ ├ empty        → ■ at {now}
+│ ├ waiting      → ■ at {now}
+│ └ inconsistent → ■ stop {finish.broken}
+╵
+
+control claim(
+    who: &~peer, common: &cell<session.queue>, from: clock.source,
+    id: u64, used: usize
+)
+    ■ answer {message: output.pending, count: usize} │ stop {why: finish}
+    uses clock.read
+│ Δ current(common, ~who.book, from): at {now} │ stop {why} → ■ stop {why}
+│ Δ ownership.claim(common, ~who.book, ~who.member, id, now)
+│ ├ reserved {message, until} → ■ answer {message, used}
+│ ├ missing                   → forward word(reply.status.not_found, used)
+│ ├ overflow                  → ■ stop {finish.broken}
+│ ├ exhausted                 → ■ stop {finish.broken}
+│ └ inconsistent              → ■ stop {finish.broken}
 ╵
 
 control first(common: &cell<session.queue>, from: clock.source, which: peek.source, used: usize)
@@ -245,7 +275,7 @@ async control step(
 │ │ ┆ └ overflow → ■ stop {finish.broken}
 │ ├ reserve                   → ■ stop {finish.unsupported}
 │ ├ reserve_with_timeout      → ■ stop {finish.unsupported}
-│ ├ reserve_job               → ■ stop {finish.unsupported}
+│ ├ reserve_job {id, used}    → forward claim(~who, common, from, id, used)
 │ ├ delete {id, used} →
 │ │ ┆ Δ ownership.delete(common, ~who.book, id)
 │ │ ┆ ├ deleted      → forward word(reply.status.deleted, used)

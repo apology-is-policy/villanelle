@@ -404,3 +404,12 @@ fn a_reply_and_a_disconnect_observe_the_same_reservations() {
         57,
     );
 }
+
+#[test]
+fn the_client_reserves_a_job_by_id_across_a_pause() {
+    check_transport(
+        "tests/beanstalkd/claims.rails",
+        include_str!("beanstalkd/claims.rails"),
+        45,
+    );
+}
