@@ -1,0 +1,164 @@
+import "../../applications/beanstalkd/clock_wake.rails" as pulse
+import "../../applications/beanstalkd/next_tick.rails" as tick
+
+control announce(signal: &cell<pulse.line>, proposal: tick.plan) ■ seen {result: u8}
+│ Δ pulse.notify(signal, proposal)
+│ ├ sent    → ■ seen {0}
+│ ├ covered → ■ seen {1}
+│ ├ unarmed → ■ seen {2}
+│ └ gone    → ■ seen {3}
+╵
+
+control drop_receiver(link: future<tick.plan>) ■ gone
+│ ■ gone
+╵
+
+async control pass(
+    signal: &cell<pulse.line>, target: tick.plan, proposals: &[i64], lost: bool
+)
+    ■ read {events: [u8], code: u8, time: i64}
+    ■ broken
+│ Δ pulse.arm(signal, target): armed {~link} │ busy → ■ broken
+│ Δ pulse.arm(signal, tick.plan.at {1}): busy │ armed → ■ broken
+│ Δ announce(signal, tick.plan.idle): seen {ignored}
+│ ? ignored ≠ 1 → ■ broken
+│ ~events: [u8] := []
+│ ? lost →
+│ ┆ Δ drop_receiver(link): gone
+│ ┆ ∀ t ∈ proposals
+│ ┆ ║ Δ announce(signal, tick.plan.at {t}): seen {n}
+│ ┆ ║ events.push(n)
+│ ┆ Δ pulse.disarm(signal): withdrawn → ■ read {events, 3, 0} │ unarmed → ■ read {events, 4, 0}
+│ ∀ t ∈ proposals
+│ ║ Δ announce(signal, tick.plan.at {t}): seen {n}
+│ ║ events.push(n)
+│ state: u8 := Δ pulse.disarm(signal): withdrawn → 1 │ unarmed → 0
+│ Δ pulse.disarm(signal): unarmed │ withdrawn → ■ broken
+│ Δ await take(~link)
+│ ├ given {wake}
+│ ├ abandoned →
+│ │ ┆ ? state ≠ 1 → ■ broken
+│ │ ┆ ■ read {events, 1, 0}
+│ └ cancelled → ■ broken
+│ ? state ≠ 0 → ■ broken
+│ Δ wake: at {time} → ■ read {events, 0, time} │ idle → ■ broken
+╵
+
+pub async control cycle(active: bool, old: i64, changes: &[i64], lost: bool)
+    ■ read {events: [u8], code: u8, time: i64}
+    ■ broken
+│ Δ pulse.create(): made {signal}
+│ Δ announce(signal, tick.plan.at {12}): seen {n}
+│ ~target := tick.plan.idle
+│ ? active → target ← tick.plan.at {old}
+│ Δ await pass(signal, target, changes, lost)
+│ ├ read {events, code, time}
+│ └ broken →
+│   ┆ Δ pulse.close(▾signal): closed
+│   ┆ ■ broken
+│ Δ await pass(signal, tick.plan.at {6}, [7, 5, 3], false)
+│ ├ read {second, check_code, at_time}
+│ └ broken →
+│   ┆ Δ pulse.close(▾signal): closed
+│   ┆ ■ broken
+│ Δ pulse.close(▾signal): closed {count}
+│ ? n ≠ 2 ∨ count ≠ 0 ∨ check_code ≠ 0 ∨ at_time ≠ 5 → ■ broken
+│ ? len(second) ≠ 3 ∨ second[0] ≠ 1 ∨ second[1] ≠ 0 ∨ second[2] ≠ 2 → ■ broken
+│ ■ read {events, code, time}
+╵
+
+pub async control closing(n: usize) ■ closed {count: usize} │ broken
+│ Δ pulse.create(): made {signal}
+│ Δ pulse.arm(signal, tick.plan.idle)
+│ ├ armed {~link}
+│ └ busy →
+│   ┆ Δ pulse.close(▾signal): closed
+│   ┆ ■ broken
+│ ? n = 0 →
+│ ┆ Δ pulse.disarm(signal): withdrawn │ unarmed
+│ Δ pulse.close(▾signal): closed {count}
+│ Δ await take(~link): abandoned → ■ closed {count} │ given → ■ broken │ cancelled → ■ broken
+╵
+
+//! run closing(0) => done closed {0}
+//! run closing(1) => done closed {1}
+//! run cycle(true, -9223372036854775808, [], false) => done read {[], 1, 0}
+//! run cycle(true, -9223372036854775808, [], true) => done read {[], 3, 0}
+//! run cycle(true, -9223372036854775808, [-9223372036854775808], false) => done read {[1], 1, 0}
+//! run cycle(true, -9223372036854775808, [-9223372036854775808], true) => done read {[1], 3, 0}
+//! run cycle(true, -9223372036854775808, [9223372036854775807], false) => done read {[1], 1, 0}
+//! run cycle(true, -9223372036854775808, [9223372036854775807], true) => done read {[1], 3, 0}
+//! run cycle(true, -9223372036854775808, [0], false) => done read {[1], 1, 0}
+//! run cycle(true, -9223372036854775808, [0], true) => done read {[1], 3, 0}
+//! run cycle(true, -9223372036854775808, [8, 6, 4, 1], false) => done read {[1, 1, 1, 1], 1, 0}
+//! run cycle(true, -9223372036854775808, [8, 6, 4, 1], true) => done read {[1, 1, 1, 1], 3, 0}
+//! run cycle(true, -9223372036854775808, [9223372036854775807, -9223372036854775808, 0], false) => done read {[1, 1, 1], 1, 0}
+//! run cycle(true, -9223372036854775808, [9223372036854775807, -9223372036854775808, 0], true) => done read {[1, 1, 1], 3, 0}
+//! run cycle(true, -9223372036854775808, [1, 5, 2, 6], false) => done read {[1, 1, 1, 1], 1, 0}
+//! run cycle(true, -9223372036854775808, [1, 5, 2, 6], true) => done read {[1, 1, 1, 1], 3, 0}
+//! run cycle(true, -9223372036854775808, [6, 6, 6], false) => done read {[1, 1, 1], 1, 0}
+//! run cycle(true, -9223372036854775808, [6, 6, 6], true) => done read {[1, 1, 1], 3, 0}
+//! run cycle(true, 0, [], false) => done read {[], 1, 0}
+//! run cycle(true, 0, [], true) => done read {[], 3, 0}
+//! run cycle(true, 0, [-9223372036854775808], false) => done read {[0], 0, -9223372036854775808}
+//! run cycle(true, 0, [-9223372036854775808], true) => done read {[3], 4, 0}
+//! run cycle(true, 0, [9223372036854775807], false) => done read {[1], 1, 0}
+//! run cycle(true, 0, [9223372036854775807], true) => done read {[1], 3, 0}
+//! run cycle(true, 0, [0], false) => done read {[1], 1, 0}
+//! run cycle(true, 0, [0], true) => done read {[1], 3, 0}
+//! run cycle(true, 0, [8, 6, 4, 1], false) => done read {[1, 1, 1, 1], 1, 0}
+//! run cycle(true, 0, [8, 6, 4, 1], true) => done read {[1, 1, 1, 1], 3, 0}
+//! run cycle(true, 0, [9223372036854775807, -9223372036854775808, 0], false) => done read {[1, 0, 2], 0, -9223372036854775808}
+//! run cycle(true, 0, [9223372036854775807, -9223372036854775808, 0], true) => done read {[1, 3, 2], 4, 0}
+//! run cycle(true, 0, [1, 5, 2, 6], false) => done read {[1, 1, 1, 1], 1, 0}
+//! run cycle(true, 0, [1, 5, 2, 6], true) => done read {[1, 1, 1, 1], 3, 0}
+//! run cycle(true, 0, [6, 6, 6], false) => done read {[1, 1, 1], 1, 0}
+//! run cycle(true, 0, [6, 6, 6], true) => done read {[1, 1, 1], 3, 0}
+//! run cycle(true, 6, [], false) => done read {[], 1, 0}
+//! run cycle(true, 6, [], true) => done read {[], 3, 0}
+//! run cycle(true, 6, [-9223372036854775808], false) => done read {[0], 0, -9223372036854775808}
+//! run cycle(true, 6, [-9223372036854775808], true) => done read {[3], 4, 0}
+//! run cycle(true, 6, [9223372036854775807], false) => done read {[1], 1, 0}
+//! run cycle(true, 6, [9223372036854775807], true) => done read {[1], 3, 0}
+//! run cycle(true, 6, [0], false) => done read {[0], 0, 0}
+//! run cycle(true, 6, [0], true) => done read {[3], 4, 0}
+//! run cycle(true, 6, [8, 6, 4, 1], false) => done read {[1, 1, 0, 2], 0, 4}
+//! run cycle(true, 6, [8, 6, 4, 1], true) => done read {[1, 1, 3, 2], 4, 0}
+//! run cycle(true, 6, [9223372036854775807, -9223372036854775808, 0], false) => done read {[1, 0, 2], 0, -9223372036854775808}
+//! run cycle(true, 6, [9223372036854775807, -9223372036854775808, 0], true) => done read {[1, 3, 2], 4, 0}
+//! run cycle(true, 6, [1, 5, 2, 6], false) => done read {[0, 2, 2, 2], 0, 1}
+//! run cycle(true, 6, [1, 5, 2, 6], true) => done read {[3, 2, 2, 2], 4, 0}
+//! run cycle(true, 6, [6, 6, 6], false) => done read {[1, 1, 1], 1, 0}
+//! run cycle(true, 6, [6, 6, 6], true) => done read {[1, 1, 1], 3, 0}
+//! run cycle(true, 9223372036854775807, [], false) => done read {[], 1, 0}
+//! run cycle(true, 9223372036854775807, [], true) => done read {[], 3, 0}
+//! run cycle(true, 9223372036854775807, [-9223372036854775808], false) => done read {[0], 0, -9223372036854775808}
+//! run cycle(true, 9223372036854775807, [-9223372036854775808], true) => done read {[3], 4, 0}
+//! run cycle(true, 9223372036854775807, [9223372036854775807], false) => done read {[1], 1, 0}
+//! run cycle(true, 9223372036854775807, [9223372036854775807], true) => done read {[1], 3, 0}
+//! run cycle(true, 9223372036854775807, [0], false) => done read {[0], 0, 0}
+//! run cycle(true, 9223372036854775807, [0], true) => done read {[3], 4, 0}
+//! run cycle(true, 9223372036854775807, [8, 6, 4, 1], false) => done read {[0, 2, 2, 2], 0, 8}
+//! run cycle(true, 9223372036854775807, [8, 6, 4, 1], true) => done read {[3, 2, 2, 2], 4, 0}
+//! run cycle(true, 9223372036854775807, [9223372036854775807, -9223372036854775808, 0], false) => done read {[1, 0, 2], 0, -9223372036854775808}
+//! run cycle(true, 9223372036854775807, [9223372036854775807, -9223372036854775808, 0], true) => done read {[1, 3, 2], 4, 0}
+//! run cycle(true, 9223372036854775807, [1, 5, 2, 6], false) => done read {[0, 2, 2, 2], 0, 1}
+//! run cycle(true, 9223372036854775807, [1, 5, 2, 6], true) => done read {[3, 2, 2, 2], 4, 0}
+//! run cycle(true, 9223372036854775807, [6, 6, 6], false) => done read {[0, 2, 2], 0, 6}
+//! run cycle(true, 9223372036854775807, [6, 6, 6], true) => done read {[3, 2, 2], 4, 0}
+//! run cycle(false, 9, [], false) => done read {[], 1, 0}
+//! run cycle(false, 9, [], true) => done read {[], 3, 0}
+//! run cycle(false, 9, [-9223372036854775808], false) => done read {[0], 0, -9223372036854775808}
+//! run cycle(false, 9, [-9223372036854775808], true) => done read {[3], 4, 0}
+//! run cycle(false, 9, [9223372036854775807], false) => done read {[0], 0, 9223372036854775807}
+//! run cycle(false, 9, [9223372036854775807], true) => done read {[3], 4, 0}
+//! run cycle(false, 9, [0], false) => done read {[0], 0, 0}
+//! run cycle(false, 9, [0], true) => done read {[3], 4, 0}
+//! run cycle(false, 9, [8, 6, 4, 1], false) => done read {[0, 2, 2, 2], 0, 8}
+//! run cycle(false, 9, [8, 6, 4, 1], true) => done read {[3, 2, 2, 2], 4, 0}
+//! run cycle(false, 9, [9223372036854775807, -9223372036854775808, 0], false) => done read {[0, 2, 2], 0, 9223372036854775807}
+//! run cycle(false, 9, [9223372036854775807, -9223372036854775808, 0], true) => done read {[3, 2, 2], 4, 0}
+//! run cycle(false, 9, [1, 5, 2, 6], false) => done read {[0, 2, 2, 2], 0, 1}
+//! run cycle(false, 9, [1, 5, 2, 6], true) => done read {[3, 2, 2, 2], 4, 0}
+//! run cycle(false, 9, [6, 6, 6], false) => done read {[0, 2, 2], 0, 6}
+//! run cycle(false, 9, [6, 6, 6], true) => done read {[3, 2, 2], 4, 0}

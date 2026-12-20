@@ -2771,6 +2771,12 @@ still needs to wake when an active peer moves a
 deadline earlier. Otherwise a waiting client may
 have no further socket event to wake it.
 
+[The wake line](../../v2/applications/beanstalkd/clock_wake.rails)
+can signal one earlier deadline between arms. The second
+pass through each cycle checks reuse after delivery, loss
+of the listener or withdrawal (oracle §16.498). It still
+needs to observe the shared tube while serving clients.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

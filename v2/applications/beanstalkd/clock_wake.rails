@@ -1,0 +1,44 @@
+import "next_tick.rails" as tick
+
+┄ One service task, one outstanding wait. Pop the sender before
+┄ giving or abandoning. Keep the space for the next wait.
+pub struct line {armed: tick.plan, senders: [promise<tick.plan>]}
+
+pub control create() ■ made {signal: cell<line>}
+│ ■ made {cell(line {tick.plan.idle, []})}
+╵
+
+pub control arm(signal: &cell<line>, target: tick.plan)
+    ■ armed {link: future<tick.plan>} │ busy
+│ q: &~line := ~open(signal)
+│ ? len(q.senders) ≠ 0 → ■ busy
+│ Δ promise(): made {g: promise<tick.plan>, f}
+│ q.armed ← target
+│ q.senders.push(▾g)
+│ ■ armed {f}
+╵
+
+pub control notify(signal: &cell<line>, proposal: tick.plan)
+    ■ sent │ gone │ unarmed │ covered
+│ q: &~line := ~open(signal)
+│ ? len(q.senders) = 0 → ■ unarmed
+│ Δ tick.compare(q.armed, proposal): earlier │ covered → ■ covered
+│ Δ q.senders.pop(): item {g} │ empty → ■ unarmed
+│ Δ give(▾g, proposal): given → ■ sent │ gone → ■ gone
+╵
+
+pub control disarm(signal: &cell<line>) ■ withdrawn │ unarmed
+│ q: &~line := ~open(signal)
+│ Δ q.senders.pop(): item {g} │ empty → ■ unarmed
+│ abandon(▾g)
+│ ■ withdrawn
+╵
+
+┄ Close any outstanding link even on the service's failure path.
+pub control close(signal: cell<line>) ■ closed {count: usize}
+│ line {armed, senders} := contents(▾signal)
+│ ↻ finish(left: [promise<tick.plan>] := ▾senders, n: usize := 0)
+│ ║ Δ take(▾left): item {g, rest} │ empty → ■ closed {n}
+│ ║ abandon(▾g)
+│ ║ ↑ finish(▾rest, n +% 1)
+╵

@@ -659,3 +659,12 @@ fn a_finished_wait_returns_the_same_ledger_to_its_owner_once() {
 fn workers_detect_earlier_delays_and_pauses_without_ticking() {
     check_client("next_tick", include_str!("beanstalkd/next_tick.rails"), 140);
 }
+
+#[test]
+fn the_service_takes_only_the_first_earlier_wake_and_rearms() {
+    check_client(
+        "clock_wake",
+        include_str!("beanstalkd/clock_wake.rails"),
+        82,
+    );
+}

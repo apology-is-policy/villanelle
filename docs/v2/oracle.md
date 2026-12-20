@@ -18576,6 +18576,26 @@ ready queue, inspecting the pause duration instead
 of its end, waking on an equal time and comparing
 by a subtraction that can wrap.
 
+### 16.498 Wake the service on the first earlier deadline, 18 December 2026
+
+[The wake line](../../v2/applications/beanstalkd/clock_wake.rails)
+holds at most one promise. Arming twice leaves the
+original alarm in place. The first earlier deadline
+consumes the sender, even if the listener has already
+dropped its future. Withdrawing an outstanding alarm
+abandons the promise. A later arm uses a fresh pair.
+
+```sh
+cd v2
+cargo test --test beanstalkd_jobs the_service_takes_only_the_first_earlier_wake_and_rearms
+```
+
+Both interpreters agreed on 82 runs. Generated C ran
+the same examples at both widths. The checker validated
+3,040 certificates. All 13 deliberate changes failed
+examples, including overwriting a pending alarm,
+waking on a covered deadline and giving on disarm.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
