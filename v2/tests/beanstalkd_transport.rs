@@ -428,6 +428,6 @@ fn the_worker_keeps_the_receiver_until_it_recovers_its_claims() {
     check_transport(
         "tests/beanstalkd/reply_wait.rails",
         include_str!("beanstalkd/reply_wait.rails"),
-        91,
+        100,
     );
 }

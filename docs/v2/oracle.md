@@ -18453,6 +18453,39 @@ those replies from the ones ready on entry. All 17 changes
 failed cases, including sleeping until the later deadline
 and mistaking a closed stream for an error.
 
+### 16.494 Observe both losing waits at the socket, 18 December 2026
+
+[A native client](../../v2/tests/beanstalkd/host/reply_race_test.c)
+counts starts, completions and withdrawals around the
+real hangup and alarm operations. It writes four bytes
+before the worker waits. A ready link starts neither
+operation. An open link starts a watch and, only for a
+finite deadline, one timer. The client closes its
+sending half or signals the service after registration.
+The real scheduler selects the operation. For a timer
+that is already due the client leaves the socket open.
+
+```sh
+cd v2
+cargo test --locked --test beanstalkd_socket the_worker_withdraws_only
+cargo test --locked --test beanstalkd_transport the_worker_keeps_the_receiver
+```
+
+At both widths and levels 0 and 2, and with address and
+undefined behaviour instrumentation on the C host, all
+six runs printed `ten ready links, two half closes, three timers and five stops`.
+In the timed races the losing operation was withdrawn
+exactly once after completion of the winner. The four
+bytes were still present after the poll. The checks
+caught all 13 changes, including reporting the scheduled
+time rather than the late reading, completing the
+wrong operation and discarding a stop. Nine more
+[traces](../../v2/tests/beanstalkd/reply_wait.rails)
+bring the total to 100. They include the largest
+deadline and one tick short of it. Both interpreters
+and four native configurations agreed. Four trace
+changes failed cases.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

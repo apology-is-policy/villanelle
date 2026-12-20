@@ -2747,6 +2747,11 @@ task sends. Resolving the state of the request and its
 ledger after that race remains to be tested with
 concurrent workers.
 
+Section 16.494 checks the two host operations competing
+with a link at the socket. The giver in the fixture runs
+in the worker. A giver in a second task and recovery of
+the same parked ledger remain to be checked together.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

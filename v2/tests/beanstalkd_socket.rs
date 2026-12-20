@@ -343,3 +343,13 @@ fn a_half_close_wakes_the_wait_and_leaves_every_input_byte() {
         "two half closes, retained input and one complete close\n",
     );
 }
+
+#[test]
+fn the_worker_withdraws_only_the_losing_operations_in_a_reply_wait() {
+    fixture(
+        "reply_race",
+        &["connection", "read", "write"],
+        Some("tests/beanstalkd/reply_wait.rails"),
+        "ten ready links, two half closes, three timers and five stops\n",
+    );
+}
