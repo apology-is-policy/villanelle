@@ -19244,6 +19244,36 @@ turn on a failed offer. The kernel validated 13,588 certificates.
 The earlier 785 cases across eight fixtures agreed in both
 interpreters.
 
+### 16.526 Try the next waiting client after a refusal, 18 December 2026
+
+[Dispatch](../../v2/applications/beanstalkd/dispatch.rails) keeps
+assigning jobs at the same clock reading while the tube and the
+waiting line have work. A disconnected receiver returns its job.
+An unrepresentable deadline or an exhausted claim sequence leaves
+the job ready. In all three cases the next client can try. An
+inconsistent queue stops the loop. Each offer must reduce the
+waiting count by exactly one.
+
+```sh
+cd v2
+vn2 test tests/beanstalkd/dispatch_many.rails
+cargo test --locked --test beanstalkd_jobs drain_can_skip
+```
+
+[Two clients](../../v2/tests/beanstalkd/dispatch_many.rails)
+wait for one or two ready jobs. The later job has higher priority
+and a longer time to run. The cases inspect both replies, both
+ledgers, deadlines, waiting counts and the cursor, including the
+last valid nanosecond for each time to run and the next one.
+They check a second call at the same time and collect the
+requests in reverse order. A broken position table during a
+claim and a bad worker count before it both stop dispatch.
+
+All 96 cases agreed in both interpreters and in four native
+builds at 32 and 64 bits and levels 0 and 2. They caught 15
+changes including returning after one attempt and stopping on
+a dropped receiver. The kernel validated 13,336 certificates.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

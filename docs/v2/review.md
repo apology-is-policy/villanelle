@@ -2924,6 +2924,12 @@ default tube. The tests cover broken links before the send and
 a receiver that has already gone away. Running until no more jobs
 can be assigned and driving this path from the server remain.
 
+Section 16.526 checks repeated assignment on the default tube.
+A failed attempt can leave the same job for another worker.
+The tests drive dispatch directly. The running server still
+lacks ordinary reservations and the live waiter tests remain
+open.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

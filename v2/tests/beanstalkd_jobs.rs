@@ -734,3 +734,12 @@ fn a_waiter_can_collect_its_ledger_after_its_slot_moves_during_an_offer() {
 fn only_a_delivered_job_advances_the_selected_tube_cursor() {
     check_client("dispatch", include_str!("beanstalkd/dispatch.rails"), 100);
 }
+
+#[test]
+fn drain_can_skip_a_failed_receiver_and_give_the_same_job_to_the_next_worker() {
+    check_client(
+        "dispatch_many",
+        include_str!("beanstalkd/dispatch_many.rails"),
+        96,
+    );
+}

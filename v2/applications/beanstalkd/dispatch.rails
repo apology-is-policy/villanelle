@@ -40,3 +40,28 @@ pub control next(q: &~session.queue, t: &~rows.table, now: i64)
 │ Δ lines.withdraw(~t.seats.lists, client): removed │ invalid → ■ inconsistent
 │ ■ stopped {key, why}
 ╵
+
+┄ Try further waiters after a receiver leaves or a claim reaches
+┄ its limit. Each attempt must retire exactly one waiting request.
+pub control drain(q: &~session.queue, t: &~rows.table, now: i64)
+    ■ idle {sent: u32, stopped: u32} │ inconsistent
+│ ~sent: u32 := 0
+│ ~stopped: u32 := 0
+│ ↻ more
+│ ║ before := q.tube.waiting
+│ ║ Δ next(~q, ~t, now)
+│ ║ ├ idle         → ■ idle {sent, stopped}
+│ ║ ├ sent         → sent ← sent +% 1
+│ ║ ├ stopped {key, why} →
+│ ║ │ ┆ Δ why
+│ ║ │ ┆ ├ gone
+│ ║ │ ┆ ├ overflow
+│ ║ │ ┆ ├ exhausted
+│ ║ │ ┆ ├ inconsistent → ■ inconsistent
+│ ║ │ ┆ ├ withdrawn    → ■ inconsistent
+│ ║ │ ┆ └ sent         → ■ inconsistent
+│ ║ │ ┆ stopped ← stopped +% 1
+│ ║ └ inconsistent → ■ inconsistent
+│ ║ ? before = 0 ∨ q.tube.waiting ≠ before - 1 → ■ inconsistent
+│ ║ ↑ more
+╵
