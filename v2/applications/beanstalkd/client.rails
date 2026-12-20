@@ -7,6 +7,7 @@ import "ownership.rails" as ownership
 import "input.rails" as input
 import "job_stats.rails" as stats
 import "jobs.rails" as jobs
+import "leases.rails" as leases
 import "listing.rails" as listing
 import "output.rails" as output
 import "peek.rails" as peek
@@ -291,7 +292,7 @@ pub async control talk(
 │ ║ ┆ ├ advanced
 │ ║ ┆ ├ invalid      → ■ stop {finish.broken}
 │ ║ ┆ └ inconsistent → ■ stop {finish.broken}
-│ ║ Δ await transport.send(who.link, message)
+│ ║ Δ await leases.send(who.link, message, common, ~who.book)
 │ ║ ├ sent          → ↑ exchange
 │ ║ ├ disconnected  → ■ stop {finish.disconnected}
 │ ║ ├ failed        → ■ stop {finish.failed}

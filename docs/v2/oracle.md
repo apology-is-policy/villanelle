@@ -17976,6 +17976,32 @@ failed six service traces, including one where the script
 expected a write and got a close. All six hold unchanged
 with the direct read.
 
+### 16.476 Watch the ledger through a complete exchange, 18 December 2026
+
+[A peer](../../v2/applications/beanstalkd/client.rails)
+now waits for its own next deadline while sending a reply.
+An untimed write waits directly on the host. A timed write
+and an untimed write use the same byte count checks. Close
+returns any jobs still held after the exchange.
+
+```sh
+cd v2
+cargo test --locked --test beanstalkd_transport a_reply_and_a_disconnect
+cargo test --locked --test beanstalkd_transport resume_the_exact
+cargo test --locked --test beanstalkd_transport the_listener_reaps
+```
+
+[57 exchanges](../../v2/tests/beanstalkd/lease_peer.rails)
+start with two claims made by the fixture. They check every
+split of a 15-byte reply, a timer each side of a short write,
+a second request already present or still to come, failure,
+cancellation and close. Disconnect restores the remaining
+jobs without adding to the timeout count. These, the 68 write
+cases and the 66 service cases agreed in the interpreters and
+in native runs at both widths and both levels. Six changes in
+the client and ten in the send loop failed cases, including
+an untimed send with jobs still outstanding.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

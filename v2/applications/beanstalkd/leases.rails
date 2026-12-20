@@ -74,27 +74,31 @@ pub async control send(
     uses net.write, clock.sleep
 │ ~pending := message
 │ ↻ write
-│ ║ Δ expiry(common, book)
-│ ║ ├ at {deadline}
-│ ║ ├ none         → forward await transport.send(link, pending)
-│ ║ └ inconsistent → ■ inconsistent
 │ ║ Δ output.offer(pending)
 │ ║ ├ buffers {head, data, tail}
 │ ║ ├ finished     → ■ sent
 │ ║ └ inconsistent → ■ inconsistent
-│ ║ Δ await first
-│ ║ ├ queue_write(link, head, data, tail): wrote {count} │ disconnected → ■ disconnected
-│ ║                                        │ failed → ■ failed
-│ ║ ├ queue_until(deadline):               elapsed {now} │ failed → ■ failed
-│ ║ └ cancelled → ■ cancelled
+│ ║ Δ expiry(common, book)
+│ ║ ├ none →
+│ ║ │ ┆ Δ await queue_write(link, head, data, tail)
+│ ║ │ ┆ ├ wrote {count}
+│ ║ │ ┆ ├ disconnected → ■ disconnected
+│ ║ │ ┆ ├ failed       → ■ failed
+│ ║ │ ┆ └ cancelled    → ■ cancelled
+│ ║ ├ at {deadline} →
+│ ║ │ ┆ Δ await first
+│ ║ │ ┆ ├ timed: queue_write(link, head, data, tail): wrote {count} │ disconnected → ■ disconnected
+│ ║ │ ┆                                               │ failed → ■ failed
+│ ║ │ ┆ ├ queue_until(deadline):                      elapsed {now} │ failed → ■ failed
+│ ║ │ ┆ └ cancelled → ■ cancelled
+│ ║ └ inconsistent → ■ inconsistent
 │ ╠═ queue_until.elapsed
 │ ║ ┆ Δ elapsed(common, ~book, deadline, now)
 │ ║ ┆ ├ retry        → ↑ write
 │ ║ ┆ ├ failed       → ■ failed
 │ ║ ┆ └ inconsistent → ■ inconsistent
-│ ╠═ queue_write.wrote
-│ ║ ┆ Δ output.advance(~pending, count)
-│ ║ ┆ ├ advanced     → ↑ write
-│ ║ ┆ ├ invalid      → ■ invalid_count
-│ ║ ┆ └ inconsistent → ■ inconsistent
+│ ║ Δ output.advance(~pending, count)
+│ ║ ├ advanced     → ↑ write
+│ ║ ├ invalid      → ■ invalid_count
+│ ║ └ inconsistent → ■ inconsistent
 ╵

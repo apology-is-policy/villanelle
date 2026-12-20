@@ -1451,3 +1451,13 @@ One client puts the jobs and checks reports while two workers
 exchange ownership. A client cannot claim an already held job,
 even its own. Only its owner can touch, release, bury or delete
 it. A later successful claim transfers that right.
+
+### Reservation timers during an exchange
+
+A connection keeps two orders of its reservations. A timer
+returns the jobs whose deadlines have passed. Disconnect
+returns the rest in claim order. A timer may win while a
+header, a body or the tail of a reply is still on the wire.
+Resume at the same byte in that case. The tests in
+`v2/tests/beanstalkd/lease_peer.rails` start with reservations
+made by the fixture.

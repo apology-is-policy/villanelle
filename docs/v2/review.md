@@ -2640,6 +2640,11 @@ reads. The first attempt added a cancellation point and
 failed six service cases. The direct host read preserves the
 earlier count. The outgoing connection still needs the timer.
 
+Section 16.476 checks the connection through a partial reply
+and close. The fixture still sets up the reservations. The
+server needs reservation commands and tests with a real
+blocked peer.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

@@ -395,3 +395,12 @@ fn resume_the_exact_reserved_bytes_after_expiry() {
         68,
     );
 }
+
+#[test]
+fn a_reply_and_a_disconnect_observe_the_same_reservations() {
+    check_transport(
+        "tests/beanstalkd/lease_peer.rails",
+        include_str!("beanstalkd/lease_peer.rails"),
+        57,
+    );
+}
