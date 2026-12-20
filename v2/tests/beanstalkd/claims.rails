@@ -1,4 +1,5 @@
 import "../../applications/beanstalkd/client.rails" as client
+import "../../applications/beanstalkd/clock_wake.rails" as pulse
 import "../../applications/beanstalkd/clock.rails" as clock
 import "../../applications/beanstalkd/inspect.rails" as inspect
 import "../../applications/beanstalkd/session.rails" as session
@@ -46,7 +47,9 @@ pub async control probe(link: queue_connection, id: u64)
 │ Δ start(common)
 │ ├ ready
 │ └ broken → Δ client.close(common, ▾who): closed → ■ failed │ failed → ■ failed
-│ Δ await client.talk(~who, common, 4, clock.source.live): stop {result}
+│ Δ pulse.create(): made {signal}
+│ Δ await client.talk(~who, common, 4, clock.source.live, signal): stop {result}
+│ Δ pulse.close(▾signal): closed
 │ code: u8 := Δ result
 │ ├ quit          → 0
 │ ├ disconnected  → 1

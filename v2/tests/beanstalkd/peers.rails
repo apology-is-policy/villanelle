@@ -1,4 +1,5 @@
 import "../../applications/beanstalkd/client.rails" as client
+import "../../applications/beanstalkd/clock_wake.rails" as pulse
 import "../../applications/beanstalkd/clock.rails" as clock
 import "../../applications/beanstalkd/incoming.rails" as incoming
 import "../../applications/beanstalkd/session.rails" as session
@@ -8,7 +9,9 @@ async control worker(admitted: client.peer, common: &cell<session.queue>, peer: 
     ■ finished {number: u8, reason: u8}
     uses clock.read, clock.sleep, net.read, net.write, process.read
 │ ~who := ▾admitted
-│ Δ await client.talk(~who, common, 4, clock.source.fixed {0}): stop {why}
+│ Δ pulse.create(): made {signal}
+│ Δ await client.talk(~who, common, 4, clock.source.fixed {0}, signal): stop {why}
+│ Δ pulse.close(▾signal): closed
 │ code: u8 := Δ why
 │ ├ quit          → 0
 │ ├ disconnected  → 1

@@ -1,4 +1,5 @@
 import "../../applications/beanstalkd/client.rails" as client
+import "../../applications/beanstalkd/clock_wake.rails" as pulse
 import "../../applications/beanstalkd/clock.rails" as clock
 import "../../applications/beanstalkd/session.rails" as session
 import "../../applications/beanstalkd/transport.rails" as transport
@@ -32,7 +33,9 @@ async control exchange(link: queue_connection, from: clock.source)
 │ ├ joined {~who}
 │ ├ full   → ■ close_failed {finish.broken, 0}
 │ └ failed → ■ close_failed {finish.broken, 0}
-│ Δ await client.talk(~who, common, 4, from): stop {result}
+│ Δ pulse.create(): made {signal}
+│ Δ await client.talk(~who, common, 4, from, signal): stop {result}
+│ Δ pulse.close(▾signal): closed
 │ why: finish := Δ result
 │ ├ quit          → finish.quit
 │ ├ disconnected  → finish.disconnected

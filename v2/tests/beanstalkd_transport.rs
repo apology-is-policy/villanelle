@@ -440,3 +440,12 @@ fn a_second_task_finishes_the_request_while_the_worker_waits() {
         118,
     );
 }
+
+#[test]
+fn the_client_signals_an_earlier_deadline_before_writing() {
+    check_transport(
+        "tests/beanstalkd/client_alarm.rails",
+        include_str!("beanstalkd/client_alarm.rails"),
+        61,
+    );
+}

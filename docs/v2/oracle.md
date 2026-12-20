@@ -18618,6 +18618,30 @@ in generated C at both widths. The checker validated
 including arming with no deadline, reporting a lost
 receiver as a delivery and waking on deletion.
 
+### 16.500 Wake the listener before writing a reply, 18 December 2026
+
+[A client](../../v2/applications/beanstalkd/client.rails)
+checks the queue at the end of a command, before waiting
+for the peer to read. A delayed put uses the instant the
+body arrives. Release and pause can also advance a deadline.
+The first notification stays with the listener even if
+the next command removes the job. The next arm then sees
+the empty queue.
+
+```sh
+cd v2
+cargo test --test beanstalkd_transport the_client_signals_an_earlier_deadline_before_writing
+```
+
+Both interpreters agreed on 61 traces, also run in generated C
+at both widths. The checker validated 11,238 certificates for
+the fixture and 11,568 for the server. All 401 earlier traces
+in the seven direct callers, service and server still agree.
+Ten changes failed examples. Moving the check after a successful
+write lost the wake in all six failed writes. For the one second
+delay the first result changed from `closed {2, 1000000000, 1000000000}`
+to `closed {2, 0, 1000000000}`.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

@@ -1,6 +1,7 @@
 import "alarm.rails" as alarm
 import "client.rails" as client
 import "clock.rails" as clock
+import "clock_wake.rails" as pulse
 import "incoming.rails" as incoming
 import "session.rails" as session
 import "transport.rails" as transport
@@ -26,11 +27,13 @@ pub async control admit(socket: &queue_listener, common: &cell<session.queue>)
 pub copy variant budget: continuous │ connections {total: u64}
 pub copy variant stop: limit │ cancelled │ failed
 
-async control worker(admitted: client.peer, common: &cell<session.queue>, limit: u32)
+async control worker(
+    admitted: client.peer, common: &cell<session.queue>, limit: u32, signal: &cell<pulse.line>
+)
     ■ finished {issues: u64}
     uses clock.read, clock.sleep, net.read, net.write, process.read
 │ ~who := ▾admitted
-│ Δ await client.talk(~who, common, limit, clock.source.live): stop {why}
+│ Δ await client.talk(~who, common, limit, clock.source.live, signal): stop {why}
 │ Δ client.close(common, ▾who): closed │ failed → ■ finished {1}
 │ Δ why
 │ ├ quit          → ■ finished {0}
@@ -49,6 +52,7 @@ pub async control serve(
 )
     ■ ended {why: stop, accepted: u64, errors: u64}
     uses clock.read, clock.sleep, net.accept, net.read, net.write, process.read
+│ Δ pulse.create(): made {signal}
 │ ~active: tasks<worker> := tasks()
 │ ~n: u64 := 0
 │ ~errors: u64 := 0
@@ -64,7 +68,7 @@ pub async control serve(
 │ ║ ┆ ├ joined {first}
 │ ║ ┆ ├ full   → □ failure
 │ ║ ┆ └ failed → □ failure
-│ ║ ┆ spawn worker(▾first, common, limit) into active
+│ ║ ┆ spawn worker(▾first, common, limit, signal) into active
 │ ║ ┆ ↑ more
 │ ║ Δ await first
 │ ║ ├ a: queue_accept(socket): accepted {peer} │ retry → ↑ more │ failed → □ failure
@@ -76,7 +80,7 @@ pub async control serve(
 │ ║ ┆ ├ joined {next_peer}
 │ ║ ┆ ├ full   → □ failure
 │ ║ ┆ └ failed → □ failure
-│ ║ ┆ spawn worker(▾next_peer, common, limit) into active
+│ ║ ┆ spawn worker(▾next_peer, common, limit, signal) into active
 │ ║ ↑ more
 │
 ╞═ failure ∨ stopped: cancel active
@@ -84,6 +88,8 @@ pub async control serve(
 │ ║ Δ await next active: finished {issues} │ empty → □
 │ ║ errors ← errors +| issues
 │ ║ ↑ drain
+│ Δ pulse.close(▾signal): closed {remaining}
+│ ? remaining ≠ 0 → errors ← errors +| 1
 │
 ╞═ exhausted: ■ ended {stop.limit, n, errors}
 ╞═ failure:   ■ ended {stop.failed, n, errors}

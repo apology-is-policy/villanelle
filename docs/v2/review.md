@@ -2783,6 +2783,11 @@ can insert, delete or change the pause while the listener
 holds the previous future (oracle §16.499). The connection
 and listener loops still need to use the line.
 
+Section 16.500 checks that a connection signals an
+earlier deadline before it tries to write. The listener
+owns the wake line for the lifetime of the task pool.
+It still needs to arm the line during its wait.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
