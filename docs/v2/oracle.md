@@ -19417,6 +19417,35 @@ changes including removing a row without leaving the line.
 The kernel validated 12,582 certificates. The 96 earlier ledger
 transfer cases still agreed in both interpreters.
 
+### 16.532 Recover the ledger on each end of a reservation wait, 18 December 2026
+
+[An ordinary reservation](../../v2/applications/beanstalkd/reserve_next.rails)
+enters the line and tries dispatch before waiting. A ready job
+can therefore win with a timeout of zero. The worker keeps the
+receiver until it has taken its ledger back, even on cancellation,
+a failed clock or a closed socket. A half close during a wait
+returns `timed_out` as in §16.491.
+
+```sh
+cd v2
+vn2 test tests/beanstalkd/reserve_next.rails
+cargo test --locked --test beanstalkd_transport each_reservation_recovers
+```
+
+[The fixture](../../v2/tests/beanstalkd/reserve_next.rails)
+checks the reply, claims, deadline, cursor and worker role,
+then departs and checks that no request remains. It covers a
+ready reply, timeouts, an early clock reading, a warning that
+overtakes the timeout, cancellation by the host and by the root,
+a missing owner, a bad position table and exhausted deadlines.
+Each script fixes the host trace, including whether the worker
+asks the host to wait at all.
+
+All 168 scripts agreed in both interpreters and in four native
+builds at 32 and 64 bits and levels 0 and 2. They caught 15
+changes including skipping retrieval on failed dispatch. The
+kernel validated 10,206 certificates.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

@@ -458,3 +458,12 @@ fn the_listener_observes_delays_and_pauses_while_clients_are_active() {
         143,
     );
 }
+
+#[test]
+fn each_reservation_recovers_its_ledger_before_the_worker_replies() {
+    check_transport(
+        "tests/beanstalkd/reserve_next.rails",
+        include_str!("beanstalkd/reserve_next.rails"),
+        168,
+    );
+}
