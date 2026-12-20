@@ -65,3 +65,10 @@ pub control drain(q: &~session.queue, t: &~rows.table, now: i64)
 │ ║ ? before = 0 ∨ q.tube.waiting ≠ before - 1 → ■ inconsistent
 │ ║ ↑ more
 ╵
+
+pub control assign(common: &cell<session.queue>, table: &cell<rows.table>, now: i64)
+    ■ idle │ inconsistent
+│ t: &~rows.table := ~open(table)
+│ q: &~session.queue := ~open(common)
+│ Δ drain(~q, ~t, now): idle → ■ idle │ inconsistent → ■ inconsistent
+╵

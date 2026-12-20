@@ -3020,6 +3020,12 @@ Oracle 16.542 and
 check the reply still in flight. The fixture registers the
 workers directly. The ordinary commands remain to be wired.
 
+On 18 December the producer, the client reading the clock and the
+active listener can offer work to waiting clients (oracle 16.543,
+`commands_offer_each_new_job_before_acknowledging_the_writer`).
+The test places the workers in the line directly. The ordinary
+reserve commands still end the connection.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

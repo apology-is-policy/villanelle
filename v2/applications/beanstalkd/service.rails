@@ -9,6 +9,7 @@ import "session.rails" as session
 import "wait_hall.rails" as hall
 import "waiting_rows.rails" as rows
 import "timer.rails" as timer
+import "wake.rails" as handoff
 import "transport.rails" as transport
 
 ┄ With no active connections the deadlines can change only here.
@@ -125,7 +126,10 @@ pub async control serve(
 │ ║   ┆ └ cancelled → □ ending
 │ ╠═ queue_until.elapsed ∨ last.elapsed
 │ ║ ┆ ? now < deadline → □ failure
-│ ║ ┆ Δ session.tick(common, now): idle → ↑ more │ waiting → ↑ more │ inconsistent → □ failure
+│ ║ ┆ Δ handoff.tick(common, table, now)
+│ ║ ┆ ├ idle         → ↑ more
+│ ║ ┆ ├ waiting      → ↑ more
+│ ║ ┆ └ inconsistent → □ failure
 │ ╠═ plain.accepted ∨ timed.accepted
 │ ║ ┆ n ← n +| 1
 │ ║ ┆ Δ client.join(common, table, ▾peer)

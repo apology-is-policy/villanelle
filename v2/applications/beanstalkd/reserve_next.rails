@@ -10,13 +10,6 @@ import "wait_hall.rails" as hall
 import "wait_room.rails" as room
 import "waiting_rows.rails" as rows
 
-pub control assign(common: &cell<session.queue>, table: &cell<rows.table>, now: i64)
-    ■ idle │ inconsistent
-│ t: &~rows.table := ~open(table)
-│ q: &~session.queue := ~open(common)
-│ Δ dispatch.drain(~q, ~t, now): idle → ■ idle │ inconsistent → ■ inconsistent
-╵
-
 ┄ Enter the line before looking at the ready queue, even with
 ┄ zero patience. Keep the receiver until the ledger is back.
 pub async control reserve(
@@ -31,7 +24,7 @@ pub async control reserve(
 │ ├ deadline_soon → ■ deadline_soon
 │ ├ overflow      → ■ inconsistent
 │ └ inconsistent  → ■ inconsistent
-│ Δ assign(common, table, now)
+│ Δ dispatch.assign(common, table, now)
 │ ├ idle
 │ └ inconsistent →
 │   ┆ Δ hall.retrieve(common, table, key, ~book): returned │ inconsistent

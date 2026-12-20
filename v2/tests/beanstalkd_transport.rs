@@ -521,3 +521,12 @@ fn expiry_hands_off_jobs_between_partial_writes_and_during_reads() {
         160,
     );
 }
+
+#[test]
+fn commands_offer_each_new_job_before_acknowledging_the_writer() {
+    check_transport(
+        "tests/beanstalkd/wake_command.rails",
+        include_str!("beanstalkd/wake_command.rails"),
+        96,
+    );
+}

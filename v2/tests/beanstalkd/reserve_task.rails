@@ -1,4 +1,5 @@
 import "mine.rails" as sample
+import "../../applications/beanstalkd/dispatch.rails" as dispatch
 import "../../applications/beanstalkd/held.rails" as held
 import "../../applications/beanstalkd/reserve_next.rails" as next
 import "../../applications/beanstalkd/session.rails" as session
@@ -16,7 +17,7 @@ async control produce(common: &cell<session.queue>, table: &cell<rows.table>, de
 │ ├ overflow     → ■ broken
 │ ├ no_ids       → ■ broken
 │ └ inconsistent → ■ broken
-│ Δ next.assign(common, table, now): idle │ inconsistent → ■ broken
+│ Δ dispatch.assign(common, table, now): idle │ inconsistent → ■ broken
 │ after: &~session.queue := ~open(common)
 │ ■ posted {before, len(after.tube.ready)}
 ╵

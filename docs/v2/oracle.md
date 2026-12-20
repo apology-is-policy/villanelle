@@ -19763,6 +19763,32 @@ and dropping a byte from the remaining reply. The sixteen
 earlier fixtures agreed in both interpreters on 1,077 scripts.
 The new workers enter through the waiting table directly.
 
+### 16.543 Offers from a command, 18 December 2026
+
+A producer can stop reading just after sending a put. Give the
+waiting worker its own reply before attempting the producer's
+write. Use the same rule for release and kick-job, and offer
+each job during a bounded kick (16.538). A second read to finish
+a put moves the offer to the time of the body. A client reading
+the clock or the active listener reaching its alarm can serve
+workers from the delay heap or at the end of a pause. A client
+also returns its expired reservations in that turn.
+
+`wake_command.rails` places two waiting clients ahead of the
+command. The 96 runs check their job numbers, contents, deadlines,
+the line cursor and both queues, including a failed write, a
+pause, a drain, a release with a delay and a broken worker count.
+One kick offers 1 before 2 despite 2's higher priority. When a
+pause ends, 2 goes first. A reserve by number cannot take the job
+just promised to a waiting worker.
+
+Both interpreters and four native builds agreed. Sixteen changes
+failed, including offering at the header time after a second read,
+deferring assignment until the end of a kick and acknowledging
+a put on a broken line. The 1,369 earlier runs in 18 files agreed
+in both interpreters. These commands drive the line with two
+workers already waiting. Entry through the wire is still to come.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
