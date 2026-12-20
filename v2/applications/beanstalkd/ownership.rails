@@ -1,5 +1,7 @@
 import "activity.rails" as activity
+import "delivery.rails" as delivery
 import "held.rails" as held
+import "output.rails" as output
 import "schedule.rails" as schedule
 import "session.rails" as session
 
@@ -28,4 +30,31 @@ pub control depart(common: &cell<session.queue>, member: activity.roles, book: &
 │ ├ empty        → forward session.depart(common, member)
 │ ├ waiting      → ■ inconsistent
 │ └ inconsistent → ■ inconsistent
+╵
+
+┄ An explicit claim makes a worker only on success. Check
+┄ the counters on a copy before taking anything out of a tube.
+pub control claim(
+    common: &cell<session.queue>, book: &~held.ledger, member: &~activity.roles,
+    id: u64, now: i64
+)
+    ■ reserved {send: output.pending, deadline: i64}
+    ■ missing │ overflow │ exhausted │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ ? book.owner = 0 ∨ book.owner > q.issued → ■ inconsistent
+│ ~people := q.people
+│ ~who := activity.roles {member.producer, member.worker}
+│ Δ activity.mark(~people, ~who, activity.kind.worker)
+│ ├ marked
+│ ├ known
+│ └ inconsistent → ■ inconsistent
+│ Δ delivery.by_id(~q.pool, ~q.tube, ~book, id, now)
+│ ├ reserved {message, time}
+│ ├ missing      → ■ missing
+│ ├ overflow     → ■ overflow
+│ ├ exhausted    → ■ exhausted
+│ └ inconsistent → ■ inconsistent
+│ q.people ← people
+│ member.worker ← who.worker
+│ ■ reserved {message, time}
 ╵

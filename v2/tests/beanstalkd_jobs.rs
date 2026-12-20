@@ -593,3 +593,8 @@ fn a_tick_and_a_disconnect_return_only_their_owners_jobs() {
         34,
     );
 }
+
+#[test]
+fn only_an_explicit_claim_that_succeeds_counts_a_worker() {
+    check_client("mine", include_str!("beanstalkd/mine.rails"), 64);
+}

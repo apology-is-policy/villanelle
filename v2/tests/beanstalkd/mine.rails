@@ -1,0 +1,161 @@
+import "../../applications/beanstalkd/activity.rails" as activity
+import "../../applications/beanstalkd/held.rails" as held
+import "../../applications/beanstalkd/ownership.rails" as ownership
+import "../../applications/beanstalkd/session.rails" as session
+
+control start(common: &cell<session.queue>) ■ ready │ broken
+│ Δ session.put(common, 9, 18, 3, 0, [11, 0])
+│ ├ inserted
+│ ├ no_ids       → ■ broken
+│ ├ overflow     → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ session.put(common, 1, 0, 3, 0, [22, 255])
+│ ├ inserted
+│ ├ no_ids       → ■ broken
+│ ├ overflow     → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ session.begin(common, 9, 0, 3, 0): issued │ no_ids → ■ broken │ inconsistent → ■ broken
+│ Δ session.pause(common, 0, 60): paused │ overflow → ■ broken
+│ ■ ready
+╵
+
+pub control take_job(
+    common: &cell<session.queue>, book: &~held.ledger, member: &~activity.roles,
+    id: u64, now: i64
+) ■ result {code: u8} │ broken
+│ Δ ownership.claim(common, ~book, ~member, id, now)
+│ ├ reserved {message, until} →
+│ │ ┆ ? len(message.data) ≠ 2 ∨ until ≠ now +% 3000000000 → ■ broken
+│ │ ┆ ? id = 1 ∧ message.data[0] = 11 ∧ message.data[1] = 0 → ■ result {1}
+│ │ ┆ ? id = 2 ∧ message.data[0] = 22 ∧ message.data[1] = 255 → ■ result {2}
+│ │ ┆ ■ broken
+│ ├ missing      → ■ result {3}
+│ ├ overflow     → ■ result {4}
+│ ├ exhausted    → ■ result {5}
+│ └ inconsistent → ■ result {6}
+╵
+
+pub control trial(first: u64, second: u64, different: bool, now: i64)
+    ■ read {
+          a: u8,
+          b: u8,
+          first_worker: bool,
+          second_worker: bool,
+          workers: u32,
+          held_a: usize,
+          held_b: usize,
+          ready: usize,
+          delayed: usize
+      }
+    ■ broken
+│ Δ session.create(): made {common}
+│ Δ start(common): ready │ broken → ■ broken
+│ Δ session.join(common): joined {~one, n} │ full → ■ broken
+│ Δ session.join(common): joined {~two, m} │ full → ■ broken
+│ Δ held.create(n): made {~q}
+│ Δ held.create(m): made {~r}
+│ Δ session.identify(common, ~one, activity.kind.producer)
+│ ├ marked
+│ ├ known        → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ take_job(common, ~q, ~one, first, now): result {a} │ broken → ■ broken
+│ ~b: u8 := 0
+│ ? different →
+│ ┆ Δ take_job(common, ~r, ~two, second, 100): result {y} │ broken → ■ broken
+│ ┆ b ← y
+│ ? ¬different →
+│ ┆ Δ take_job(common, ~q, ~one, second, 100): result {x} │ broken → ■ broken
+│ ┆ b ← x
+│ p: &~session.queue := ~open(common)
+│ ? ¬one.producer ∨ two.producer ∨ p.people.producers ≠ 1 → ■ broken
+│ ■ read {
+│     a, b, one.worker, two.worker, p.people.workers, len(q.due.items), len(r.due.items),
+│     len(p.tube.ready), len(p.tube.delayed)}
+╵
+
+control damage(common: &cell<session.queue>, book: &~held.ledger, problem: u8) ■ set
+│ p: &~session.queue := ~open(common)
+│ ? problem = 0 → book.owner ← 0
+│ ? problem = 1 → book.owner ← 2
+│ ? problem = 2 → p.people.workers ← 1
+│ ? problem = 3 → p.people.current ← 0
+│ ■ set
+╵
+
+pub control reject(problem: u8)
+    ■ read {code: u8, active: bool, reserved: usize, ready: usize, delayed: usize}
+    ■ broken
+│ Δ session.create(): made {common}
+│ Δ start(common): ready │ broken → ■ broken
+│ Δ session.join(common): joined {~one, n} │ full → ■ broken
+│ Δ held.create(n): made {~q}
+│ Δ damage(common, ~q, problem): set
+│ Δ take_job(common, ~q, ~one, 2, 0): result {a} │ broken → ■ broken
+│ p: &~session.queue := ~open(common)
+│ ■ read {a, one.worker, len(q.due.items), len(p.tube.ready), len(p.tube.delayed)}
+╵
+
+//! run trial(0, 1, true, 1) => done read {3, 1, false, true, 1, 0, 1, 1, 0}
+//! run trial(0, 1, true, 9223372036854775807) => done read {3, 1, false, true, 1, 0, 1, 1, 0}
+//! run trial(0, 1, false, 1) => done read {3, 1, true, false, 1, 1, 0, 1, 0}
+//! run trial(0, 1, false, 9223372036854775807) => done read {3, 1, true, false, 1, 1, 0, 1, 0}
+//! run trial(0, 2, true, 1) => done read {3, 2, false, true, 1, 0, 1, 0, 1}
+//! run trial(0, 2, true, 9223372036854775807) => done read {3, 2, false, true, 1, 0, 1, 0, 1}
+//! run trial(0, 2, false, 1) => done read {3, 2, true, false, 1, 1, 0, 0, 1}
+//! run trial(0, 2, false, 9223372036854775807) => done read {3, 2, true, false, 1, 1, 0, 0, 1}
+//! run trial(0, 3, true, 1) => done read {3, 3, false, false, 0, 0, 0, 1, 1}
+//! run trial(0, 3, true, 9223372036854775807) => done read {3, 3, false, false, 0, 0, 0, 1, 1}
+//! run trial(0, 3, false, 1) => done read {3, 3, false, false, 0, 0, 0, 1, 1}
+//! run trial(0, 3, false, 9223372036854775807) => done read {3, 3, false, false, 0, 0, 0, 1, 1}
+//! run trial(1, 1, true, 1) => done read {1, 3, true, false, 1, 1, 0, 1, 0}
+//! run trial(1, 1, true, 9223372036854775807) => done read {4, 1, false, true, 1, 0, 1, 1, 0}
+//! run trial(1, 1, false, 1) => done read {1, 3, true, false, 1, 1, 0, 1, 0}
+//! run trial(1, 1, false, 9223372036854775807) => done read {4, 1, true, false, 1, 1, 0, 1, 0}
+//! run trial(1, 2, true, 1) => done read {1, 2, true, true, 2, 1, 1, 0, 0}
+//! run trial(1, 2, true, 9223372036854775807) => done read {4, 2, false, true, 1, 0, 1, 0, 1}
+//! run trial(1, 2, false, 1) => done read {1, 2, true, false, 1, 2, 0, 0, 0}
+//! run trial(1, 2, false, 9223372036854775807) => done read {4, 2, true, false, 1, 1, 0, 0, 1}
+//! run trial(1, 3, true, 1) => done read {1, 3, true, false, 1, 1, 0, 1, 0}
+//! run trial(1, 3, true, 9223372036854775807) => done read {4, 3, false, false, 0, 0, 0, 1, 1}
+//! run trial(1, 3, false, 1) => done read {1, 3, true, false, 1, 1, 0, 1, 0}
+//! run trial(1, 3, false, 9223372036854775807) => done read {4, 3, false, false, 0, 0, 0, 1, 1}
+//! run trial(2, 1, true, 1) => done read {2, 1, true, true, 2, 1, 1, 0, 0}
+//! run trial(2, 1, true, 9223372036854775807) => done read {4, 1, false, true, 1, 0, 1, 1, 0}
+//! run trial(2, 1, false, 1) => done read {2, 1, true, false, 1, 2, 0, 0, 0}
+//! run trial(2, 1, false, 9223372036854775807) => done read {4, 1, true, false, 1, 1, 0, 1, 0}
+//! run trial(2, 2, true, 1) => done read {2, 3, true, false, 1, 1, 0, 0, 1}
+//! run trial(2, 2, true, 9223372036854775807) => done read {4, 2, false, true, 1, 0, 1, 0, 1}
+//! run trial(2, 2, false, 1) => done read {2, 3, true, false, 1, 1, 0, 0, 1}
+//! run trial(2, 2, false, 9223372036854775807) => done read {4, 2, true, false, 1, 1, 0, 0, 1}
+//! run trial(2, 3, true, 1) => done read {2, 3, true, false, 1, 1, 0, 0, 1}
+//! run trial(2, 3, true, 9223372036854775807) => done read {4, 3, false, false, 0, 0, 0, 1, 1}
+//! run trial(2, 3, false, 1) => done read {2, 3, true, false, 1, 1, 0, 0, 1}
+//! run trial(2, 3, false, 9223372036854775807) => done read {4, 3, false, false, 0, 0, 0, 1, 1}
+//! run trial(3, 1, true, 1) => done read {3, 1, false, true, 1, 0, 1, 1, 0}
+//! run trial(3, 1, true, 9223372036854775807) => done read {3, 1, false, true, 1, 0, 1, 1, 0}
+//! run trial(3, 1, false, 1) => done read {3, 1, true, false, 1, 1, 0, 1, 0}
+//! run trial(3, 1, false, 9223372036854775807) => done read {3, 1, true, false, 1, 1, 0, 1, 0}
+//! run trial(3, 2, true, 1) => done read {3, 2, false, true, 1, 0, 1, 0, 1}
+//! run trial(3, 2, true, 9223372036854775807) => done read {3, 2, false, true, 1, 0, 1, 0, 1}
+//! run trial(3, 2, false, 1) => done read {3, 2, true, false, 1, 1, 0, 0, 1}
+//! run trial(3, 2, false, 9223372036854775807) => done read {3, 2, true, false, 1, 1, 0, 0, 1}
+//! run trial(3, 3, true, 1) => done read {3, 3, false, false, 0, 0, 0, 1, 1}
+//! run trial(3, 3, true, 9223372036854775807) => done read {3, 3, false, false, 0, 0, 0, 1, 1}
+//! run trial(3, 3, false, 1) => done read {3, 3, false, false, 0, 0, 0, 1, 1}
+//! run trial(3, 3, false, 9223372036854775807) => done read {3, 3, false, false, 0, 0, 0, 1, 1}
+//! run trial(4, 1, true, 1) => done read {3, 1, false, true, 1, 0, 1, 1, 0}
+//! run trial(4, 1, true, 9223372036854775807) => done read {3, 1, false, true, 1, 0, 1, 1, 0}
+//! run trial(4, 1, false, 1) => done read {3, 1, true, false, 1, 1, 0, 1, 0}
+//! run trial(4, 1, false, 9223372036854775807) => done read {3, 1, true, false, 1, 1, 0, 1, 0}
+//! run trial(4, 2, true, 1) => done read {3, 2, false, true, 1, 0, 1, 0, 1}
+//! run trial(4, 2, true, 9223372036854775807) => done read {3, 2, false, true, 1, 0, 1, 0, 1}
+//! run trial(4, 2, false, 1) => done read {3, 2, true, false, 1, 1, 0, 0, 1}
+//! run trial(4, 2, false, 9223372036854775807) => done read {3, 2, true, false, 1, 1, 0, 0, 1}
+//! run trial(4, 3, true, 1) => done read {3, 3, false, false, 0, 0, 0, 1, 1}
+//! run trial(4, 3, true, 9223372036854775807) => done read {3, 3, false, false, 0, 0, 0, 1, 1}
+//! run trial(4, 3, false, 1) => done read {3, 3, false, false, 0, 0, 0, 1, 1}
+//! run trial(4, 3, false, 9223372036854775807) => done read {3, 3, false, false, 0, 0, 0, 1, 1}
+//! run reject(0) => done read {6, false, 0, 1, 1}
+//! run reject(1) => done read {6, false, 0, 1, 1}
+//! run reject(2) => done read {6, false, 0, 1, 1}
+//! run reject(3) => done read {6, false, 0, 1, 1}

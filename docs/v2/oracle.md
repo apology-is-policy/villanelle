@@ -17788,6 +17788,27 @@ interpreters and in all four native configurations. Twelve
 changes failed tests. The 24 connection and 66 service cases
 still agreed, including cancellation and close failures.
 
+### 16.469 Count a worker on its first successful claim, 18 December 2026
+
+In upstream `prot.c`, `OP_RESERVE_JOB` calls `connsetworker`
+after removing an available job. [The shared claim](../../v2/applications/beanstalkd/ownership.rails)
+checks capacity on a copy of the role counts and commits the
+worker flag and counts only with a reservation. The task keeps
+its producer role. An explicit claim bypasses a pause.
+
+```sh
+cd v2
+cargo test --locked --test beanstalkd_jobs only_an_explicit_claim
+```
+
+[64 cases](../../v2/tests/beanstalkd/mine.rails) agreed in
+both interpreters and all four native configurations. They
+include competing peers, repeat claims, an incomplete put,
+a deadline that would overflow and inconsistent roles or
+owner numbers. Fifteen changes failed tests, including
+counting an unsuccessful claim and counting one worker
+twice.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

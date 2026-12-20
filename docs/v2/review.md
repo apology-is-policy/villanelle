@@ -2602,6 +2602,10 @@ Section 16.468 gives a peer its reservation ledger and returns
 its jobs before closing the connection. Socket clients cannot
 yet claim jobs. Deadline handling during I/O is still ahead.
 
+Section 16.469 checks explicit claims through the shared queue.
+This changes which peers count as workers on successful claims.
+The socket command still needs wiring.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
