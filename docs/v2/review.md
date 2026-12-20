@@ -2606,6 +2606,10 @@ Section 16.469 checks explicit claims through the shared queue.
 This changes which peers count as workers on successful claims.
 The socket command still needs wiring.
 
+Section 16.470 routes deletion through the peer's ledger for a
+held job. The existing command still allows every peer to delete
+a free job.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

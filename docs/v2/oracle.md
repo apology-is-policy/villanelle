@@ -17809,6 +17809,28 @@ owner numbers. Fifteen changes failed tests, including
 counting an unsuccessful claim and counting one worker
 twice.
 
+### 16.470 Delete a free or personally reserved job, 18 December 2026
+
+[Delete](../../v2/applications/beanstalkd/ownership.rails)
+looks up the job and distinguishes a free ticket from a held
+one. Free tickets still go through the store. A reservation
+also leaves the owner's two orders. A different owner gets a
+miss. A put awaiting its body cannot be deleted.
+
+```sh
+cd v2
+cargo test --locked --test beanstalkd_jobs deletion_distinguishes
+cargo test --locked --test beanstalkd_transport pipelined_puts_and_peeks the_two_connection_tasks
+```
+
+[40 scripts](../../v2/tests/beanstalkd/delete_owned.rails)
+cover all four live states and a partial upload. Each
+successful deletion is followed by slot reuse, a repeated
+deletion and a call with the original ticket. The replacement
+survived. Both interpreters and all four native configurations
+agreed, as did the existing 56 transport cases. Ten changes to
+the dispatch and four to the store failed tests.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

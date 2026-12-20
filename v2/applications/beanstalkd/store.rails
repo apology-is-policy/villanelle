@@ -130,6 +130,11 @@ pub control detach(state: &~pool, t: &~schedule.tube, key: jobs.ticket)
 pub control delete(state: &~pool, t: &~schedule.tube, id: u64)
     ■ deleted │ missing │ inconsistent
 │ Δ jobs.locate(state.directory, id): found {key} │ missing → ■ missing
+│ forward delete_ticket(~state, ~t, key)
+╵
+
+pub control delete_ticket(state: &~pool, t: &~schedule.tube, key: jobs.ticket)
+    ■ deleted │ missing │ inconsistent
 │ Δ detach(~state, ~t, key): detached │ missing → ■ missing │ inconsistent → ■ inconsistent
 │ Δ jobs.delete(~state.directory, key)
 │ ├ deleted

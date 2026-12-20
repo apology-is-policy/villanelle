@@ -1,0 +1,127 @@
+import "../../applications/beanstalkd/activity.rails" as activity
+import "../../applications/beanstalkd/held.rails" as held
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/ownership.rails" as ownership
+import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/store.rails" as store
+
+control start(common: &cell<session.queue>, mode: u8, member: &~activity.roles, q: &~held.ledger)
+    ■ ok │ broken
+│ ? mode = 4 →
+│ ┆ Δ session.begin(common, 8, 0, 3, 0): issued → ■ ok │ no_ids → ■ broken │ inconsistent → ■ broken
+│ delay: u32 := ? mode = 1 → 17 │ 0
+│ Δ session.put(common, 8, delay, 3, 0, [99])
+│ ├ inserted {id}
+│ ├ overflow     → ■ broken
+│ ├ no_ids       → ■ broken
+│ └ inconsistent → ■ broken
+│ ? mode < 2 → ■ ok
+│ Δ ownership.claim(common, ~q, ~member, id, 42)
+│ ├ reserved
+│ ├ missing      → ■ broken
+│ ├ overflow     → ■ broken
+│ ├ exhausted    → ■ broken
+│ └ inconsistent → ■ broken
+│ ? mode = 3 → ■ ok
+│ p: &~session.queue := ~open(common)
+│ Δ jobs.locate(p.pool.directory, id): found {key} │ missing → ■ broken
+│ Δ held.bury(~p.pool, ~p.tube, ~q, key, 9)
+│ ├ buried       → ■ ok
+│ ├ missing      → ■ broken
+│ └ inconsistent → ■ broken
+╵
+
+control attempt(common: &cell<session.queue>, q: &~held.ledger, id: u64)
+    ■ tried {removed: bool}
+    ■ broken
+│ Δ ownership.delete(common, ~q, id)
+│ ├ deleted
+│ ├ missing      → ■ tried {false}
+│ └ inconsistent → ■ broken
+│ Δ session.put(common, 1, 0, 10, 0, [77])
+│ ├ inserted {new_id}
+│ ├ no_ids       → ■ broken
+│ ├ overflow     → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ ownership.delete(common, ~q, id): missing │ deleted → ■ broken │ inconsistent → ■ broken
+│ p: &~session.queue := ~open(common)
+│ Δ jobs.locate(p.pool.directory, new_id): found {fresh} │ missing → ■ broken
+│ ? fresh.slot ≠ 0 ∨ new_id ≠ 2 → ■ broken
+│ Δ store.delete_ticket(~p.pool, ~p.tube, jobs.ticket {id, fresh.slot})
+│ ├ deleted      → ■ broken
+│ ├ missing      → ■ tried {true}
+│ └ inconsistent → ■ broken
+╵
+
+pub control trial(mode: u8, other: bool, id: u64)
+    ■ read {
+          deleted: bool,
+          count: u64,
+          pending: usize,
+          ready: usize,
+          delayed: usize,
+          buried: usize,
+          urgent: usize
+      }
+    ■ broken
+│ Δ session.create(): made {common}
+│ Δ session.join(common): joined {~one, n} │ full → ■ broken
+│ Δ session.join(common): joined {two, m} │ full → ■ broken
+│ Δ held.create(n): made {~q}
+│ Δ held.create(m): made {~r}
+│ Δ start(common, mode, ~one, ~q): ok │ broken → ■ broken
+│ ~deleted := false
+│ ? other →
+│ ┆ Δ attempt(common, ~r, id): tried {result} │ broken → ■ broken
+│ ┆ deleted ← result
+│ ? ¬other →
+│ ┆ Δ attempt(common, ~q, id): tried {changed} │ broken → ■ broken
+│ ┆ deleted ← changed
+│ p: &~session.queue := ~open(common)
+│ ? len(r.due.items) ≠ 0 → ■ broken
+│ Δ held.oldest(p.pool, q): found │ empty │ inconsistent → ■ broken
+│ ■ read {
+│     deleted, p.tube.total_deletes, len(q.due.items), len(p.tube.ready), len(p.tube.delayed),
+│     p.tube.buried_jobs.count, p.tube.urgent}
+╵
+
+//! run trial(0, false, 1) => done read {true, 1, 0, 1, 0, 0, 1}
+//! run trial(0, false, 0) => done read {false, 0, 0, 1, 0, 0, 1}
+//! run trial(0, false, 2) => done read {false, 0, 0, 1, 0, 0, 1}
+//! run trial(0, false, 18446744073709551615) => done read {false, 0, 0, 1, 0, 0, 1}
+//! run trial(0, true, 1) => done read {true, 1, 0, 1, 0, 0, 1}
+//! run trial(0, true, 0) => done read {false, 0, 0, 1, 0, 0, 1}
+//! run trial(0, true, 2) => done read {false, 0, 0, 1, 0, 0, 1}
+//! run trial(0, true, 18446744073709551615) => done read {false, 0, 0, 1, 0, 0, 1}
+//! run trial(1, false, 1) => done read {true, 1, 0, 1, 0, 0, 1}
+//! run trial(1, false, 0) => done read {false, 0, 0, 0, 1, 0, 0}
+//! run trial(1, false, 2) => done read {false, 0, 0, 0, 1, 0, 0}
+//! run trial(1, false, 18446744073709551615) => done read {false, 0, 0, 0, 1, 0, 0}
+//! run trial(1, true, 1) => done read {true, 1, 0, 1, 0, 0, 1}
+//! run trial(1, true, 0) => done read {false, 0, 0, 0, 1, 0, 0}
+//! run trial(1, true, 2) => done read {false, 0, 0, 0, 1, 0, 0}
+//! run trial(1, true, 18446744073709551615) => done read {false, 0, 0, 0, 1, 0, 0}
+//! run trial(2, false, 1) => done read {true, 1, 0, 1, 0, 0, 1}
+//! run trial(2, false, 0) => done read {false, 0, 0, 0, 0, 1, 0}
+//! run trial(2, false, 2) => done read {false, 0, 0, 0, 0, 1, 0}
+//! run trial(2, false, 18446744073709551615) => done read {false, 0, 0, 0, 0, 1, 0}
+//! run trial(2, true, 1) => done read {true, 1, 0, 1, 0, 0, 1}
+//! run trial(2, true, 0) => done read {false, 0, 0, 0, 0, 1, 0}
+//! run trial(2, true, 2) => done read {false, 0, 0, 0, 0, 1, 0}
+//! run trial(2, true, 18446744073709551615) => done read {false, 0, 0, 0, 0, 1, 0}
+//! run trial(3, false, 1) => done read {true, 1, 0, 1, 0, 0, 1}
+//! run trial(3, false, 0) => done read {false, 0, 1, 0, 0, 0, 0}
+//! run trial(3, false, 2) => done read {false, 0, 1, 0, 0, 0, 0}
+//! run trial(3, false, 18446744073709551615) => done read {false, 0, 1, 0, 0, 0, 0}
+//! run trial(3, true, 1) => done read {false, 0, 1, 0, 0, 0, 0}
+//! run trial(3, true, 0) => done read {false, 0, 1, 0, 0, 0, 0}
+//! run trial(3, true, 2) => done read {false, 0, 1, 0, 0, 0, 0}
+//! run trial(3, true, 18446744073709551615) => done read {false, 0, 1, 0, 0, 0, 0}
+//! run trial(4, false, 1) => done read {false, 0, 0, 0, 0, 0, 0}
+//! run trial(4, false, 0) => done read {false, 0, 0, 0, 0, 0, 0}
+//! run trial(4, false, 2) => done read {false, 0, 0, 0, 0, 0, 0}
+//! run trial(4, false, 18446744073709551615) => done read {false, 0, 0, 0, 0, 0, 0}
+//! run trial(4, true, 1) => done read {false, 0, 0, 0, 0, 0, 0}
+//! run trial(4, true, 0) => done read {false, 0, 0, 0, 0, 0, 0}
+//! run trial(4, true, 2) => done read {false, 0, 0, 0, 0, 0, 0}
+//! run trial(4, true, 18446744073709551615) => done read {false, 0, 0, 0, 0, 0, 0}

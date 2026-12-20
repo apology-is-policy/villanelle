@@ -1,7 +1,9 @@
 import "activity.rails" as activity
 import "delivery.rails" as delivery
 import "held.rails" as held
+import "jobs.rails" as jobs
 import "output.rails" as output
+import "store.rails" as store
 import "schedule.rails" as schedule
 import "session.rails" as session
 
@@ -57,4 +59,16 @@ pub control claim(
 │ q.people ← people
 │ member.worker ← who.worker
 │ ■ reserved {message, time}
+╵
+
+┄ A free job can be deleted by anyone. A reservation must be
+┄ removed from both orders of the connection that owns it.
+pub control delete(common: &cell<session.queue>, book: &~held.ledger, id: u64)
+    ■ deleted │ missing │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ Δ jobs.locate(q.pool.directory, id): found {key} │ missing → ■ missing
+│ Δ jobs.read(q.pool.directory, key): found {j} │ missing → ■ missing
+│ Δ j.lease
+│ ├ free → forward store.delete_ticket(~q.pool, ~q.tube, key)
+│ └ held → forward held.delete(~q.pool, ~q.tube, ~book, key)
 ╵
