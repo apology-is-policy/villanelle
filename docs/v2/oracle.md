@@ -19274,6 +19274,34 @@ builds at 32 and 64 bits and levels 0 and 2. They caught 15
 changes including returning after one attempt and stopping on
 a dropped receiver. The kernel validated 13,336 certificates.
 
+### 16.527 Give jobs to the same workers twice, 18 December 2026
+
+[Two rounds](../../v2/tests/beanstalkd/turns.rails) use the
+same workers, watches and waiting line. The first client enters
+first both times. Once each worker has a job, the fixture
+collects the replies in reverse client order. It checks each
+header and body against the job in the worker's ledger. The
+producer must fail to delete it and the recipient must succeed.
+The second round starts with the cursor left by the first.
+
+```sh
+cd v2
+vn2 test tests/beanstalkd/turns.rails
+cargo test --locked --test beanstalkd_jobs two_rounds_assign
+```
+
+With six workers the recipients were 1, 2, 3, 6, 5, 4 and then
+2, 3, 4, 6, 1, 5. Repeating the upstream command in §16.444
+gave the same twelve assignments. The fixture checks both one
+put per call to dispatch and all puts before one call. Upstream
+was run with one put at a time. Its third round includes a
+second tube and is outside this comparison.
+
+The 32 cases, with up to 32 workers, agreed in both interpreters
+and in four native builds at 32 and 64 bits and levels 0 and 2.
+They caught twelve changes including resetting the cursor when
+the line empties. The kernel validated 13,008 certificates.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

@@ -1525,9 +1525,9 @@ offers `INSERTED 2` to the producer.
 ### Waiting for the next job
 
 The executable still supports explicit claims only.
-The tests for ordinary reservations use one waiting
-request. The sender and the worker can take turns in
-either order. The worker keeps its receiver and recovers
+The tests below exercise ordinary reservations directly.
+With one waiting request the sender and the worker can
+take turns in either order. The worker keeps its receiver and recovers
 its ledger even if it has already been cancelled.
 
 From `v2` run
@@ -1542,3 +1542,13 @@ schedules and checks the ready queue after disconnect.
 The second observes shutdown, timeouts and half closes
 on live sockets. The original server's behaviour over
 TCP is recorded in [oracle 16.491](../../../docs/v2/oracle.md#16491-close-the-sending-half-during-a-reservation-wait-18-december-2026).
+
+To check repeated assignments on a single tube, run
+
+```sh
+cargo test --locked --test beanstalkd_jobs two_rounds_assign
+```
+
+This calls dispatch directly. The six-worker cases check the
+first two rounds of the [upstream client](#which-waiter-receives-a-job)
+with a fresh reply link per reservation.

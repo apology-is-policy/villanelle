@@ -1,0 +1,184 @@
+import "waiting_rows.rails" as storage
+import "waiter.rails" as previous
+import "../../applications/beanstalkd/activity.rails" as activity
+import "../../applications/beanstalkd/dispatch.rails" as dispatch
+import "../../applications/beanstalkd/enrollment.rails" as enroll
+import "../../applications/beanstalkd/held.rails" as held
+import "../../applications/beanstalkd/output.rails" as output
+import "../../applications/beanstalkd/ownership.rails" as ownership
+import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/wait.rails" as wait
+import "../../applications/beanstalkd/wait_room.rails" as room
+import "../../applications/beanstalkd/waiter.rails" as waiter
+import "../../applications/beanstalkd/waiting_rows.rails" as rows
+
+control admit(common: &cell<session.queue>, t: &~rows.table, n: usize)
+    ■ ready {members: [activity.roles]} │ broken
+│ ~members: [activity.roles] := []
+│ ↻ more
+│ ║ ? len(members) ≥ n → ■ ready {members}
+│ ║ Δ session.join(common): joined {member, owner} │ full → ■ broken
+│ ║ Δ room.join(~t.seats, owner): joined {key} │ stale → ■ broken │ inconsistent → ■ broken
+│ ║ ? key.client ≠ len(members) ∨ key.owner ≠ u64(key.client) +% 1 → ■ broken
+│ ║ members.push(member)
+│ ║ ↑ more
+╵
+
+control line(
+    common: &cell<session.queue>, t: &~rows.table, members: &~[activity.roles]
+) ■ ready {answers: [future<output.pending>]} │ broken
+│ ~links: [future<output.pending>] := []
+│ q: &~session.queue := ~open(common)
+│ ↻ more
+│ ║ i := len(links)
+│ ║ ? i ≥ len(members) → ■ ready {links}
+│ ║ key := room.ticket {i, u64(i) +% 1}
+│ ║ Δ held.create(key.owner): made {book}
+│ ║ ~member := members[i]
+│ ║ Δ enroll.join(~q, ~t, key, book, ~member, 0, wait.patience.forever)
+│ ║ ├ queued {answer, wake}
+│ ║ ├ overflow      → ■ broken
+│ ║ ├ deadline_soon → ■ broken
+│ ║ └ inconsistent  → ■ broken
+│ ║ members[i] ← member
+│ ║ links.push(answer)
+│ ║ ? usize(q.tube.waiting) ≠ len(links) → ■ broken
+│ ║ ↑ more
+╵
+
+control send(common: &cell<session.queue>, t: &~rows.table, n: usize, first: u64, single: bool)
+    ■ ready │ broken
+│ ↻ more(i: usize := 0)
+│ ║ ? i ≥ n →
+│ ║ ┆ q: &~session.queue := ~open(common)
+│ ║ ┆ Δ dispatch.drain(~q, ~t, 9): idle {count, stopped} │ inconsistent → ■ broken
+│ ║ ┆ ? usize(count) ≠ (? single → 0 │ n) ∨ stopped ≠ 0 → ■ broken
+│ ║ ┆ ? q.tube.waiting ≠ 0 ∨ usize(q.people.workers) ≠ n ∨ len(q.tube.ready) ≠ 0 → ■ broken
+│ ║ ┆ ■ ready
+│ ║ Δ session.put(common, 7, 0, 120, 0, [120])
+│ ║ ├ inserted {id} → ? id ≠ first +% u64(i) → ■ broken
+│ ║ ├ overflow      → ■ broken
+│ ║ ├ no_ids        → ■ broken
+│ ║ └ inconsistent  → ■ broken
+│ ║ ? single →
+│ ║ ┆ q: &~session.queue := ~open(common)
+│ ║ ┆ Δ dispatch.drain(~q, ~t, 9): idle {count, stopped} │ inconsistent → ■ broken
+│ ║ ┆ ? count ≠ 1 ∨ stopped ≠ 0 ∨ usize(q.tube.waiting) ≠ n - i - 1 → ■ broken
+│ ║ ↑ more(i + 1)
+╵
+
+control collect(common: &cell<session.queue>, t: &~rows.table, key: room.ticket)
+    ■ owned {book: held.ledger, id: u64} │ broken
+│ q: &~session.queue := ~open(common)
+│ Δ rows.collect(~t, key): taken {value} │ inconsistent → ■ broken │ missing → ■ broken
+│ Δ waiter.collect(~q, key.owner, ▾value)
+│ ├ returned {book, why}
+│ └ refused {other} →
+│   ┆ Δ previous.discard(~q, ▾other): cleared
+│   ┆ ■ broken
+│ Δ why
+│ ├ sent {until}
+│ ├ withdrawn    → ■ broken
+│ ├ gone         → ■ broken
+│ ├ overflow     → ■ broken
+│ ├ exhausted    → ■ broken
+│ └ inconsistent → ■ broken
+│ ? until ≠ 120000000009 ∨ book.owner ≠ key.owner ∨ len(book.due.items) ≠ 1 → ■ broken
+│ Δ held.oldest(q.pool, book): found {job, deadline} │ empty → ■ broken │ inconsistent → ■ broken
+│ ? deadline ≠ until → ■ broken
+│ ■ owned {book, job.id}
+╵
+
+control place(order: &~[u64], id: u64, owner: u64) ■ recorded │ broken
+│ ↻ more(i: usize := 0)
+│ ║ ? i ≥ len(order) → ■ broken
+│ ║ ? id ≠ u64(i) +% 1 → ↑ more(i + 1)
+│ ║ ? order[i] ≠ 0 → ■ broken
+│ ║ order[i] ← owner
+│ ║ ■ recorded
+╵
+
+async control round(
+    common: &cell<session.queue>, t: &~rows.table, members: &~[activity.roles],
+    order: &~[u64], single: bool
+) ■ done │ broken
+│ Δ line(common, ~t, ~members): ready {~links} │ broken → ■ broken
+│ Δ send(common, ~t, len(links), u64(len(order)) +% 1, single): ready │ broken → ■ broken
+│ ∀ member ∈ members
+│ ║ ? ¬member.worker → ■ broken
+│ ║ order.push(0)
+│ ↻ more
+│ ║ Δ links.pop(): item {~answer} │ empty → ■ done
+│ ║ key := room.ticket {len(links), u64(len(links)) +% 1}
+│ ║ Δ collect(common, ~t, key): owned {~book, id} │ broken → ■ broken
+│ ║ Δ await take(~answer): given {message} │ abandoned → ■ broken │ cancelled → ■ broken
+│ ║ ? message.header ≠ "RESERVED {id} 1\r\n" ∨ len(message.data) ≠ 1
+│ ║   ∨ message.data[0] ≠ 120 → ■ broken
+│ ║ Δ held.create(u64(len(members)) +% 1): made {~other}
+│ ║ Δ ownership.delete(common, ~other, id): missing │ deleted → ■ broken │ inconsistent → ■ broken
+│ ║ Δ ownership.delete(common, ~book, id): deleted │ missing → ■ broken │ inconsistent → ■ broken
+│ ║ ? len(book.due.items) ≠ 0 → ■ broken
+│ ║ Δ place(~order, id, key.owner): recorded │ broken → ■ broken
+│ ║ ↑ more
+╵
+
+async control run_two(common: &cell<session.queue>, t: &~rows.table, n: u8, single: bool)
+    ■ assigned {order: [u64], cursor: usize} │ broken
+│ Δ admit(common, ~t, usize(n)): ready {~members} │ broken → ■ broken
+│ Δ session.join(common): joined {~producer, id} │ full → ■ broken
+│ ? id ≠ u64(n) +% 1 → ■ broken
+│ Δ session.identify(common, ~producer, activity.kind.producer)
+│ ├ marked
+│ ├ known        → ■ broken
+│ └ inconsistent → ■ broken
+│ ~order: [u64] := []
+│ Δ await round(common, ~t, ~members, ~order, single): done │ broken → ■ broken
+│ Δ await round(common, ~t, ~members, ~order, single): done │ broken → ■ broken
+│ ? len(t.seats.lists.lines) ≠ 1 ∨ len(t.rows) ≠ 0 → ■ broken
+│ ■ assigned {order, t.seats.lists.lines[0].cursor}
+╵
+
+pub async control trial(n: u8, single: bool) ■ assigned {order: [u64], cursor: usize} │ broken
+│ Δ session.create(): made {common}
+│ Δ rows.create(): made {~t}
+│ op: Δ await run_two(common, ~t, n, single)
+│ ├ assigned {order, cursor}
+│ └ broken
+│ Δ storage.close(▾t): closed {rest}
+╞═ op.broken: ■ broken
+│ ? len(rest) ≠ 0 → ■ broken
+│ ■ assigned {order, cursor}
+╵
+
+//! run trial(0, true) => done assigned {[], 0}
+//! run trial(0, false) => done assigned {[], 0}
+//! run trial(1, true) => done assigned {[1, 1], 1}
+//! run trial(1, false) => done assigned {[1, 1], 1}
+//! run trial(2, true) => done assigned {[1, 2, 2, 1], 1}
+//! run trial(2, false) => done assigned {[1, 2, 2, 1], 1}
+//! run trial(3, true) => done assigned {[1, 2, 3, 2, 1, 3], 1}
+//! run trial(3, false) => done assigned {[1, 2, 3, 2, 1, 3], 1}
+//! run trial(4, true) => done assigned {[1, 2, 4, 3, 2, 3, 4, 1], 1}
+//! run trial(4, false) => done assigned {[1, 2, 4, 3, 2, 3, 4, 1], 1}
+//! run trial(5, true) => done assigned {[1, 2, 3, 4, 5, 2, 3, 1, 5, 4], 1}
+//! run trial(5, false) => done assigned {[1, 2, 3, 4, 5, 2, 3, 1, 5, 4], 1}
+//! run trial(6, true) => done assigned {[1, 2, 3, 6, 5, 4, 2, 3, 4, 6, 1, 5], 1}
+//! run trial(6, false) => done assigned {[1, 2, 3, 6, 5, 4, 2, 3, 4, 6, 1, 5], 1}
+//! run trial(7, true) => done assigned {[1, 2, 3, 4, 6, 7, 5, 2, 3, 4, 1, 7, 5, 6], 1}
+//! run trial(7, false) => done assigned {[1, 2, 3, 4, 6, 7, 5, 2, 3, 4, 1, 7, 5, 6], 1}
+//! run trial(8, true) => done assigned {[1, 2, 3, 4, 8, 7, 5, 6, 2, 3, 4, 5, 8, 7, 6, 1], 1}
+//! run trial(8, false) => done assigned {[1, 2, 3, 4, 8, 7, 5, 6, 2, 3, 4, 5, 8, 7, 6, 1], 1}
+//! run trial(9, true) => done assigned {[1, 2, 3, 4, 5, 8, 7, 6, 9, 2, 3, 4, 5, 1, 9, 8, 7, 6], 1}
+//! run trial(9, false) => done assigned {[1, 2, 3, 4, 5, 8, 7, 6, 9, 2, 3, 4, 5, 1, 9, 8, 7, 6], 1}
+//! run trial(10, true) => done assigned {[1, 2, 3, 4, 5, 10, 9, 8, 7, 6, 2, 3, 4, 5, 6, 10, 9, 1, 7, 8], 1}
+//! run trial(10, false) => done assigned {[1, 2, 3, 4, 5, 10, 9, 8, 7, 6, 2, 3, 4, 5, 6, 10, 9, 1, 7, 8], 1}
+//! run trial(12, true) => done assigned {[1, 2, 3, 4, 5, 6, 12, 11, 10, 7, 8, 9, 2, 3, 4, 5, 6, 7, 12, 11, 10, 8, 1, 9], 1}
+//! run trial(12, false) => done assigned {[1, 2, 3, 4, 5, 6, 12, 11, 10, 7, 8, 9, 2, 3, 4, 5, 6, 7, 12, 11, 10, 8, 1, 9], 1}
+//! run trial(16, true) => done assigned {[1, 2, 3, 4, 5, 6, 7, 8, 16, 15, 14, 13, 9, 10, 12, 11, 2, 3, 4, 5, 6, 7, 8, 9, 16, 15, 14, 13, 10, 11, 12, 1], 1}
+//! run trial(16, false) => done assigned {[1, 2, 3, 4, 5, 6, 7, 8, 16, 15, 14, 13, 9, 10, 12, 11, 2, 3, 4, 5, 6, 7, 8, 9, 16, 15, 14, 13, 10, 11, 12, 1], 1}
+//! run trial(19, true) => done assigned {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 18, 17, 16, 15, 19, 11, 12, 13, 14, 2, 3, 4, 5, 6, 7, 8, 9, 10, 1, 19, 18, 17, 16, 11, 12, 13, 14, 15], 1}
+//! run trial(19, false) => done assigned {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 18, 17, 16, 15, 19, 11, 12, 13, 14, 2, 3, 4, 5, 6, 7, 8, 9, 10, 1, 19, 18, 17, 16, 11, 12, 13, 14, 15], 1}
+//! run trial(24, true) => done assigned {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 24, 23, 22, 21, 20, 19, 13, 14, 15, 18, 17, 16, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 24, 23, 22, 21, 20, 19, 14, 15, 16, 18, 1, 17], 1}
+//! run trial(24, false) => done assigned {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 24, 23, 22, 21, 20, 19, 13, 14, 15, 18, 17, 16, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 24, 23, 22, 21, 20, 19, 14, 15, 16, 18, 1, 17], 1}
+//! run trial(32, true) => done assigned {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 32, 31, 30, 29, 28, 27, 26, 25, 17, 18, 19, 20, 24, 23, 21, 22, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 32, 31, 30, 29, 28, 27, 26, 25, 18, 19, 20, 21, 24, 23, 22, 1], 1}
+//! run trial(32, false) => done assigned {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 32, 31, 30, 29, 28, 27, 26, 25, 17, 18, 19, 20, 24, 23, 21, 22, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 32, 31, 30, 29, 28, 27, 26, 25, 18, 19, 20, 21, 24, 23, 22, 1], 1}

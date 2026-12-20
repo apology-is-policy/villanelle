@@ -2930,6 +2930,12 @@ The tests drive dispatch directly. The running server still
 lacks ordinary reservations and the live waiter tests remain
 open.
 
+Section 16.527 compares the first two rounds of §16.444 with
+direct calls to dispatch, including the owner check on deletion.
+The executable still lacks ordinary reservations. The comparison
+over TCP against the port and the third round with two tubes
+remain open.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
