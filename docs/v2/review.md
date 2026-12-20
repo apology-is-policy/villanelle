@@ -3142,6 +3142,12 @@ bulk operations separately (oracle 16.558). All layouts request the
 same bulk operations. The store counts include compiler temporaries
 and do not give traffic at the memory bus.
 
+The tube directory study found additional comparisons in the
+ordered index at 1,024 tubes, with 92,667 calls against 41,987
+in Rust (oracle 16.559). The comparison counts agree on all the
+unindexed inputs. The measured difference does not isolate a cause
+of the timing difference.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

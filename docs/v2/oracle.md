@@ -20181,6 +20181,35 @@ call to `memcpy`. The two lookup implementations both call
 312,664 bytes of shifts and 94,966 comparisons. Measure how much
 work each ordered index does on the same keys.
 
+### 16.559 Comparing the ordered lookups, 18 December 2026
+
+Use the previous probe's CSV as input. Run in the same directory
+with a clang that reads the LLVM version from rustc.
+
+```
+python3 -B churn_bulk.py "$VN2" "$CSV" "$OUT" --clang "$CLANG"
+```
+
+With LLVM 22 and rustc 1.97.1 each of three runs produced the same
+636 rows. The probe inserts counters after optimisation of each
+module separately and performs no further LLVM optimisation pass.
+It checks both digests. It counts calls that reach a byte comparison
+and the length argument, including bytes after the first difference.
+This differs from counting all string comparisons in section 16.558.
+Unequal lengths can settle equality without comparing any bytes.
+Some moves become copies. The sum of requested move and copy bytes
+in Villanelle agreed with the earlier probe on all 318 rows.
+The checks rejected 34 counter and instrumentation changes.
+
+In the 64-tube mixed loop both implementations asked for 89,071
+byte comparisons (712,535 bytes) with no shifts. At 1,024 tubes
+and the same mix Villanelle asked for 92,667 (741,262 bytes)
+against 41,987 (335,877 bytes) for Rust. For the parallel vectors
+the respective copy and move requests were 4,928 and 311,872 bytes
+against 106,672 and 62,136. Neither probe counts scalar loads,
+stores or cache traffic. The instrumented builds provide counts
+only. Section 16.557 uses separate timing builds.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
