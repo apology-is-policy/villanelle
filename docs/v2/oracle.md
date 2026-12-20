@@ -19921,6 +19921,38 @@ The executable from 16.536 printed `0 failures; 9 errors.`
 Each new test reported exit status 4. It closed the connection
 on an ordinary reserve. The other 34 cases still ran.
 
+### 16.548 One byte over the maximum job size, 18 December 2026
+
+Add the original `job_size_max_plus_1` to the
+[upstream selection](../../v2/applications/beanstalkd/README.md#running-upstream-tests).
+It sets the limit to 1,073,741,824 before starting the server.
+It sends 1,024 chunks of 1,048,576 bytes each, then one byte
+and the line ending. Both servers returned `JOB_TOO_BIG`.
+
+```text
+upstream 25085c5f090031fd7110613a77fd6f816681d801 (44 cases)
+............................................
+
+PASS
+Villanelle V2 (44 cases)
+............................................
+
+PASS
+```
+
+At the maximum and one below it, 40 scripts in
+`pipelined.rails` check a split header, the unread input
+after accepting the header, and the next read after rejecting
+the length. The latter must keep draining even if a body
+prefix arrived with the header. Check disconnect, failure and
+cancellation. These scripts stop before a full-sized accepted
+body. The suite does not measure storage for that body.
+
+The 241 runs agreed in both interpreters and four native builds.
+Twelve changes failed, including rejecting the exact limit,
+treating the maximum as unbounded and replying immediately
+instead of finishing the discard.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

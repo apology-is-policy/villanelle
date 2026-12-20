@@ -48,7 +48,7 @@ if [ -n "${QUEUE_TEST_CLIENT:-}" ]; then
 else
     set -- unknown_command too_long_commandline peek_ok peek_not_found \
         peek_bad_format peek_delayed touch_bad_format bury_bad_format \
-        kickjob_bad_format kickjob_delayed too_big job_size_invalid \
+        kickjob_bad_format kickjob_delayed too_big job_size_invalid job_size_max_plus_1 \
         delete_ready delete_bad_format negative_delay garbage_priority \
         negative_priority max_priority too_big_priority small_delay \
         zero_delay release_bad_format omit_time_left statsjob_ck_format ttrlarge ttr_small \

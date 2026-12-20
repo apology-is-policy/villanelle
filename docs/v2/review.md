@@ -3070,6 +3070,13 @@ new cases failed against the port from 16.536. The maximum
 size rejection, named tubes, Unix sockets and the log tests
 remain outside that count.
 
+The original `job_size_max_plus_1` now runs on both servers
+(18 December, 16.548 and
+`the_reader_lends_one_request_or_consumes_one_rejected_frame`).
+Of the 63 `cttest_` definitions in the pinned `testserv.c`,
+44 are in the comparison. Eight named-tube cases, two Unix
+socket cases and nine log cases are outside it.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

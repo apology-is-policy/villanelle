@@ -643,7 +643,7 @@ MACOSX_DEPLOYMENT_TARGET=15.0 CC=clang TEST_CC=gcc-15 \
     applications/beanstalkd/tests/upstream.sh "$clone" /tmp/queue
 ```
 
-Both runs printed 43 dots and `PASS`. The selection covers unknown
+Both runs printed 44 dots and `PASS`. The selection covers unknown
 commands, recovery after a long header, job size, priority and
 delay, peeking, deleting a ready job, kicking a delayed job by
 ID, job reports, tube reports and malformed requests. In
@@ -662,8 +662,13 @@ still checks the original reply to its own put.
 Nine more cases exercise a waiting worker. They kick buried
 jobs by count or ID, try deletion by another client, time a
 pause, end a pause, check both deadline warnings and return
-a job on close or quit. These 43 cases are a subset of the
-upstream suite.
+a job on close or quit. The maximum size test transmits
+1,073,741,825 body bytes on each connection. Expect that volume
+of loopback traffic when running the selection. The two servers
+return `JOB_TOO_BIG` after the oversized body and its trailer.
+
+The selection covers 44 of 63 cases in `testserv.c`. Eight more
+need named tubes, two use Unix sockets and nine concern the log.
 
 ## Three clients
 
@@ -1134,7 +1139,7 @@ testserv.c:330: test: strstr(line, sub)
 
 The [test](https://github.com/beanstalkd/beanstalkd/blob/25085c5f/testserv.c#L1918-L1929)
 and [report writer](https://github.com/beanstalkd/beanstalkd/blob/25085c5f/prot.c#L211-L220)
-are unchanged. This test remains outside the 43 passing cases.
+are unchanged. This test remains outside the 44 passing cases.
 
 ## Comparing the current job reports
 
