@@ -3,7 +3,7 @@ import "../../applications/beanstalkd/held.rails" as held
 import "../../applications/beanstalkd/ownership.rails" as ownership
 import "../../applications/beanstalkd/session.rails" as session
 
-control start(common: &cell<session.queue>) ■ ready │ broken
+pub control start(common: &cell<session.queue>) ■ ready │ broken
 │ Δ session.put(common, 9, 18, 3, 0, [11, 0])
 │ ├ inserted
 │ ├ no_ids       → ■ broken

@@ -2704,6 +2704,11 @@ fixture chooses an index before starting the task. Selection
 among waiting clients, transfer of their reservation ledgers
 and cancellation in the server remain open.
 
+Section 16.487 accounts for the worker and the waiting
+count in the single tube. The caller has to establish
+which worker is waiting before decrementing the count.
+It does not yet put a promise on a waiting list.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

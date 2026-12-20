@@ -18248,6 +18248,29 @@ overflow. Fourteen separate changes failed cases. They include
 exchanging the wrong element and miscounting the promises
 abandoned during shutdown.
 
+### 16.487 Account for an ordinary reservation request, 18 December 2026
+
+In `prot.c` at `25085c5f`, the worker flag for `reserve`
+and `reserve-with-timeout` precedes the warning check.
+Only the path through `wait_for_job` counts a waiter.
+[A ready job](../../v2/applications/beanstalkd/pending.rails)
+still counts for the warning check on a paused tube. The
+request gets a chance at delivery before the warning timer
+can win.
+
+```sh
+cd v2
+cargo test --locked --test beanstalkd_jobs ordinary_reservations_mark_workers
+```
+
+[113 cases](../../v2/tests/beanstalkd/waiting_job.rails)
+agreed in the two interpreters at both widths and four
+native configurations. They cover the first and a later
+wait, both sides of the safety margin, a zero timeout,
+overflow, invalid owners and impossible counts. Each of
+17 changes failed a case. Counting only unpaused jobs
+would give a warning before trying the queue.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

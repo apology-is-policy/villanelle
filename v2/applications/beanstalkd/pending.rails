@@ -1,0 +1,42 @@
+import "activity.rails" as activity
+import "held.rails" as held
+import "reservation_wait.rails" as reservations
+import "session.rails" as session
+import "wait.rails" as wait
+
+┄ An ordinary reserve counts the connection as a worker even
+┄ when it gets a warning instead of joining the waiting list.
+┄ The caller has advanced the queue and this connection's ledger.
+pub control begin(
+    q: &~session.queue, book: &held.ledger, member: &~activity.roles,
+    now: i64, limit: wait.patience
+)
+    ■ queued {wake: wait.timer} │ deadline_soon │ overflow │ inconsistent
+│ ? book.owner = 0 ∨ book.owner > q.issued → ■ inconsistent
+│ ? q.tube.waiting ≥ q.tube.watchers → ■ inconsistent
+│ ~people := q.people
+│ ~who := activity.roles {member.producer, member.worker}
+│ Δ activity.mark(~people, ~who, activity.kind.worker)
+│ ├ marked
+│ ├ known
+│ └ inconsistent → ■ inconsistent
+│ ? q.tube.waiting ≥ people.workers → ■ inconsistent
+│ op: Δ reservations.begin(q.pool, book, now, len(q.tube.ready) > 0, limit)
+│ ├ queue {wake}
+│ ├ deadline_soon
+│ ├ overflow     → ■ overflow
+│ └ inconsistent → ■ inconsistent
+│ q.people ← people
+│ member.worker ← true
+╞═ op.deadline_soon: ■ deadline_soon
+│ q.tube.waiting ← q.tube.waiting + 1
+│ ■ queued {wake}
+╵
+
+┄ The caller must have found this worker on the waiting list.
+pub control withdraw(q: &~session.queue) ■ left │ inconsistent
+│ ? q.tube.waiting = 0 ∨ q.tube.waiting > q.people.workers → ■ inconsistent
+│ ? q.tube.waiting > q.tube.watchers → ■ inconsistent
+│ q.tube.waiting ← q.tube.waiting - 1
+│ ■ left
+╵

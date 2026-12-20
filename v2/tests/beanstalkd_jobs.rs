@@ -621,3 +621,12 @@ fn a_task_draws_the_selected_sender_from_a_shared_cell() {
         75,
     );
 }
+
+#[test]
+fn ordinary_reservations_mark_workers_before_the_warning() {
+    check_client(
+        "waiting_job",
+        include_str!("beanstalkd/waiting_job.rails"),
+        113,
+    );
+}

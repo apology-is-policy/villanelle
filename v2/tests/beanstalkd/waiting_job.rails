@@ -1,0 +1,190 @@
+import "mine.rails" as sample
+import "../../applications/beanstalkd/activity.rails" as activity
+import "../../applications/beanstalkd/held.rails" as held
+import "../../applications/beanstalkd/pending.rails" as pending
+import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/wait.rails" as wait
+
+control request(
+    q: &~session.queue, book: &held.ledger, member: &~activity.roles,
+    now: i64, limit: wait.patience
+)
+    ■ result {code: u8, at: i64, warning: i64}
+│ Δ pending.begin(~q, book, ~member, now, limit)
+│ ├ queued {wake}
+│ ├ deadline_soon → ■ result {4, 0, 0}
+│ ├ overflow      → ■ result {5, 0, 0}
+│ └ inconsistent  → ■ result {6, 0, 0}
+│ Δ wake
+│ ├ none        → ■ result {0, 0, 0}
+│ ├ warn {t}    → ■ result {1, t, t}
+│ ├ timeout {t} → ■ result {2, t, 0}
+│ └ both {t, w} → ■ result {3, t, w}
+╵
+
+pub control trial(id: u64, now: i64, finite: bool, seconds: u32)
+    ■ observed {code: u8, at: i64, warning: i64, workers: u32, waiting: u32, active: bool}
+    ■ broken
+│ Δ session.create(): made {common}
+│ Δ sample.start(common): ready │ broken → ■ broken
+│ Δ session.join(common): joined {~member, owner} │ full → ■ broken
+│ Δ held.create(owner): made {~book}
+│ ? id ≠ 0 →
+│ ┆ Δ sample.take_job(common, ~book, ~member, id, 0): result {n} │ broken → ■ broken
+│ ┆ ? u64(n) ≠ id → ■ broken
+│ ~limit := wait.patience.forever
+│ ? finite → limit ← wait.patience.seconds {seconds}
+│ q: &~session.queue := ~open(common)
+│ Δ request(~q, book, ~member, now, limit): result {code, at, warning}
+│ waiting := q.tube.waiting
+│ ? code ≤ 3 →
+│ ┆ Δ pending.withdraw(~q): left │ inconsistent → ■ broken
+│ Δ pending.withdraw(~q): inconsistent │ left → ■ broken
+│ ? q.tube.waiting ≠ 0 → ■ broken
+│ ■ observed {code, at, warning, q.people.workers, waiting, member.worker}
+╵
+
+pub control population(
+    owner: u64, active: bool, all: u32, workers: u32, watchers: u32, waiting: u32
+)
+    ■ read {code: u8, worker: bool, workers: u32, waiting: u32}
+    ■ broken
+│ Δ session.create(): made {common}
+│ Δ held.create(owner): made {book}
+│ ~member := activity.roles {true, active}
+│ q: &~session.queue := ~open(common)
+│ q.issued ← 5
+│ q.people.current ← all
+│ q.people.workers ← workers
+│ q.tube.watchers ← watchers
+│ q.tube.waiting ← waiting
+│ Δ request(~q, book, ~member, 1, wait.patience.forever): result {code, at, warning}
+│ ? ¬member.producer → ■ broken
+│ ■ read {code, member.worker, q.people.workers, q.tube.waiting}
+╵
+
+pub control finish(workers: u32, watchers: u32, waiting: u32)
+    ■ result {ok: bool, waiting: u32}
+│ Δ session.create(): made {common}
+│ q: &~session.queue := ~open(common)
+│ q.people.workers ← workers
+│ q.tube.watchers ← watchers
+│ q.tube.waiting ← waiting
+│ Δ pending.withdraw(~q)
+│ ├ left         → ■ result {true, q.tube.waiting}
+│ └ inconsistent → ■ result {false, q.tube.waiting}
+╵
+
+//! run trial(0, 0, false, 7) => done observed {0, 0, 0, 1, 1, true}
+//! run trial(0, 0, true, 0) => done observed {2, 0, 0, 1, 1, true}
+//! run trial(0, 0, true, 1) => done observed {2, 1000000000, 0, 1, 1, true}
+//! run trial(0, 0, true, 2) => done observed {2, 2000000000, 0, 1, 1, true}
+//! run trial(0, 999999999, false, 7) => done observed {0, 0, 0, 1, 1, true}
+//! run trial(0, 999999999, true, 0) => done observed {2, 999999999, 0, 1, 1, true}
+//! run trial(0, 999999999, true, 1) => done observed {2, 1999999999, 0, 1, 1, true}
+//! run trial(0, 999999999, true, 2) => done observed {2, 2999999999, 0, 1, 1, true}
+//! run trial(0, 1000000000, false, 7) => done observed {0, 0, 0, 1, 1, true}
+//! run trial(0, 1000000000, true, 0) => done observed {2, 1000000000, 0, 1, 1, true}
+//! run trial(0, 1000000000, true, 1) => done observed {2, 2000000000, 0, 1, 1, true}
+//! run trial(0, 1000000000, true, 2) => done observed {2, 3000000000, 0, 1, 1, true}
+//! run trial(0, 1999999999, false, 7) => done observed {0, 0, 0, 1, 1, true}
+//! run trial(0, 1999999999, true, 0) => done observed {2, 1999999999, 0, 1, 1, true}
+//! run trial(0, 1999999999, true, 1) => done observed {2, 2999999999, 0, 1, 1, true}
+//! run trial(0, 1999999999, true, 2) => done observed {2, 3999999999, 0, 1, 1, true}
+//! run trial(0, 2000000000, false, 7) => done observed {0, 0, 0, 1, 1, true}
+//! run trial(0, 2000000000, true, 0) => done observed {2, 2000000000, 0, 1, 1, true}
+//! run trial(0, 2000000000, true, 1) => done observed {2, 3000000000, 0, 1, 1, true}
+//! run trial(0, 2000000000, true, 2) => done observed {2, 4000000000, 0, 1, 1, true}
+//! run trial(0, 2999999999, false, 7) => done observed {0, 0, 0, 1, 1, true}
+//! run trial(0, 2999999999, true, 0) => done observed {2, 2999999999, 0, 1, 1, true}
+//! run trial(0, 2999999999, true, 1) => done observed {2, 3999999999, 0, 1, 1, true}
+//! run trial(0, 2999999999, true, 2) => done observed {2, 4999999999, 0, 1, 1, true}
+//! run trial(0, 3000000000, false, 7) => done observed {0, 0, 0, 1, 1, true}
+//! run trial(0, 3000000000, true, 0) => done observed {2, 3000000000, 0, 1, 1, true}
+//! run trial(0, 3000000000, true, 1) => done observed {2, 4000000000, 0, 1, 1, true}
+//! run trial(0, 3000000000, true, 2) => done observed {2, 5000000000, 0, 1, 1, true}
+//! run trial(1, 0, false, 7) => done observed {1, 2000000000, 2000000000, 1, 1, true}
+//! run trial(1, 0, true, 0) => done observed {3, 0, 2000000000, 1, 1, true}
+//! run trial(1, 0, true, 1) => done observed {3, 1000000000, 2000000000, 1, 1, true}
+//! run trial(1, 0, true, 2) => done observed {1, 2000000000, 2000000000, 1, 1, true}
+//! run trial(1, 999999999, false, 7) => done observed {1, 2000000000, 2000000000, 1, 1, true}
+//! run trial(1, 999999999, true, 0) => done observed {3, 999999999, 2000000000, 1, 1, true}
+//! run trial(1, 999999999, true, 1) => done observed {3, 1999999999, 2000000000, 1, 1, true}
+//! run trial(1, 999999999, true, 2) => done observed {1, 2000000000, 2000000000, 1, 1, true}
+//! run trial(1, 1000000000, false, 7) => done observed {1, 2000000000, 2000000000, 1, 1, true}
+//! run trial(1, 1000000000, true, 0) => done observed {3, 1000000000, 2000000000, 1, 1, true}
+//! run trial(1, 1000000000, true, 1) => done observed {1, 2000000000, 2000000000, 1, 1, true}
+//! run trial(1, 1000000000, true, 2) => done observed {1, 2000000000, 2000000000, 1, 1, true}
+//! run trial(1, 1999999999, false, 7) => done observed {1, 2000000000, 2000000000, 1, 1, true}
+//! run trial(1, 1999999999, true, 0) => done observed {3, 1999999999, 2000000000, 1, 1, true}
+//! run trial(1, 1999999999, true, 1) => done observed {1, 2000000000, 2000000000, 1, 1, true}
+//! run trial(1, 1999999999, true, 2) => done observed {1, 2000000000, 2000000000, 1, 1, true}
+//! run trial(1, 2000000000, false, 7) => done observed {1, 2000000000, 2000000000, 1, 1, true}
+//! run trial(1, 2000000000, true, 0) => done observed {1, 2000000000, 2000000000, 1, 1, true}
+//! run trial(1, 2000000000, true, 1) => done observed {1, 2000000000, 2000000000, 1, 1, true}
+//! run trial(1, 2000000000, true, 2) => done observed {1, 2000000000, 2000000000, 1, 1, true}
+//! run trial(1, 2999999999, false, 7) => done observed {1, 2000000000, 2000000000, 1, 1, true}
+//! run trial(1, 2999999999, true, 0) => done observed {1, 2000000000, 2000000000, 1, 1, true}
+//! run trial(1, 2999999999, true, 1) => done observed {1, 2000000000, 2000000000, 1, 1, true}
+//! run trial(1, 2999999999, true, 2) => done observed {1, 2000000000, 2000000000, 1, 1, true}
+//! run trial(1, 3000000000, false, 7) => done observed {1, 2000000000, 2000000000, 1, 1, true}
+//! run trial(1, 3000000000, true, 0) => done observed {1, 2000000000, 2000000000, 1, 1, true}
+//! run trial(1, 3000000000, true, 1) => done observed {1, 2000000000, 2000000000, 1, 1, true}
+//! run trial(1, 3000000000, true, 2) => done observed {1, 2000000000, 2000000000, 1, 1, true}
+//! run trial(2, 0, false, 7) => done observed {1, 2000000000, 2000000000, 1, 1, true}
+//! run trial(2, 0, true, 0) => done observed {3, 0, 2000000000, 1, 1, true}
+//! run trial(2, 0, true, 1) => done observed {3, 1000000000, 2000000000, 1, 1, true}
+//! run trial(2, 0, true, 2) => done observed {1, 2000000000, 2000000000, 1, 1, true}
+//! run trial(2, 999999999, false, 7) => done observed {1, 2000000000, 2000000000, 1, 1, true}
+//! run trial(2, 999999999, true, 0) => done observed {3, 999999999, 2000000000, 1, 1, true}
+//! run trial(2, 999999999, true, 1) => done observed {3, 1999999999, 2000000000, 1, 1, true}
+//! run trial(2, 999999999, true, 2) => done observed {1, 2000000000, 2000000000, 1, 1, true}
+//! run trial(2, 1000000000, false, 7) => done observed {1, 2000000000, 2000000000, 1, 1, true}
+//! run trial(2, 1000000000, true, 0) => done observed {3, 1000000000, 2000000000, 1, 1, true}
+//! run trial(2, 1000000000, true, 1) => done observed {1, 2000000000, 2000000000, 1, 1, true}
+//! run trial(2, 1000000000, true, 2) => done observed {1, 2000000000, 2000000000, 1, 1, true}
+//! run trial(2, 1999999999, false, 7) => done observed {1, 2000000000, 2000000000, 1, 1, true}
+//! run trial(2, 1999999999, true, 0) => done observed {3, 1999999999, 2000000000, 1, 1, true}
+//! run trial(2, 1999999999, true, 1) => done observed {1, 2000000000, 2000000000, 1, 1, true}
+//! run trial(2, 1999999999, true, 2) => done observed {1, 2000000000, 2000000000, 1, 1, true}
+//! run trial(2, 2000000000, false, 7) => done observed {4, 0, 0, 1, 0, true}
+//! run trial(2, 2000000000, true, 0) => done observed {4, 0, 0, 1, 0, true}
+//! run trial(2, 2000000000, true, 1) => done observed {4, 0, 0, 1, 0, true}
+//! run trial(2, 2000000000, true, 2) => done observed {4, 0, 0, 1, 0, true}
+//! run trial(2, 2999999999, false, 7) => done observed {4, 0, 0, 1, 0, true}
+//! run trial(2, 2999999999, true, 0) => done observed {4, 0, 0, 1, 0, true}
+//! run trial(2, 2999999999, true, 1) => done observed {4, 0, 0, 1, 0, true}
+//! run trial(2, 2999999999, true, 2) => done observed {4, 0, 0, 1, 0, true}
+//! run trial(2, 3000000000, false, 7) => done observed {4, 0, 0, 1, 0, true}
+//! run trial(2, 3000000000, true, 0) => done observed {4, 0, 0, 1, 0, true}
+//! run trial(2, 3000000000, true, 1) => done observed {4, 0, 0, 1, 0, true}
+//! run trial(2, 3000000000, true, 2) => done observed {4, 0, 0, 1, 0, true}
+//! run trial(0, 9223372036854775807, true, 1) => done observed {5, 0, 0, 0, 0, false}
+//! run trial(0, 9223372036854775807, true, 0) => done observed {2, 9223372036854775807, 0, 1, 1, true}
+//! run population(1, true, 2, 2, 2, 1) => done read {0, true, 2, 2}
+//! run population(5, false, 2, 1, 2, 1) => done read {0, true, 2, 2}
+//! run population(1, false, 1, 0, 1, 0) => done read {0, true, 1, 1}
+//! run population(1, true, 1, 1, 1, 0) => done read {0, true, 1, 1}
+//! run population(0, true, 1, 1, 1, 0) => done read {6, true, 1, 0}
+//! run population(6, false, 1, 0, 1, 0) => done read {6, false, 0, 0}
+//! run population(1, true, 1, 1, 1, 1) => done read {6, true, 1, 1}
+//! run population(1, true, 2, 1, 2, 1) => done read {6, true, 1, 1}
+//! run population(1, true, 2, 0, 2, 0) => done read {6, true, 0, 0}
+//! run population(1, true, 1, 2, 1, 0) => done read {6, true, 2, 0}
+//! run population(1, false, 1, 1, 1, 0) => done read {6, false, 1, 0}
+//! run population(1, false, 1, 0, 0, 0) => done read {6, false, 0, 0}
+//! run population(1, false, 2, 1, 1, 1) => done read {6, false, 1, 1}
+//! run population(1, false, 3, 1, 1, 2) => done read {6, false, 1, 2}
+//! run population(5, false, 4294967295, 4294967294, 4294967295, 4294967294) => done read {0, true, 4294967295, 4294967295}
+//! run population(5, true, 4294967295, 4294967295, 4294967295, 4294967294) => done read {0, true, 4294967295, 4294967295}
+//! run population(5, true, 4294967295, 4294967295, 4294967295, 4294967295) => done read {6, true, 4294967295, 4294967295}
+//! run finish(1, 1, 1) => done result {true, 0}
+//! run finish(3, 3, 2) => done result {true, 1}
+//! run finish(3, 5, 0) => done result {false, 0}
+//! run finish(1, 1, 2) => done result {false, 2}
+//! run finish(2, 1, 2) => done result {false, 2}
+//! run finish(1, 2, 2) => done result {false, 2}
+//! run finish(0, 0, 0) => done result {false, 0}
+//! run finish(1, 2, 1) => done result {true, 0}
+//! run finish(4294967295, 4294967295, 4294967295) => done result {true, 4294967294}
+//! run finish(4294967295, 1, 4294967295) => done result {false, 4294967295}
