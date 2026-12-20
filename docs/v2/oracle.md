@@ -18854,6 +18854,25 @@ validated 8,286 certificates. The same fourteen changes to the
 table failed examples, including selecting the wrong owner and
 skipping the exchange that restores the slot.
 
+### 16.510 Pack the occupied waiting slots, 18 December 2026
+
+[Packed storage](../../experiments/collections_review/requests/packed.rails)
+keeps one position per client and one row per waiting client.
+Each row names its client. Move the last row into the gap on
+removal and repair its client's position. Append the new row
+and update the returning client's position. Check both the
+positions of all live rows and the sentinel at every vacancy.
+
+```sh
+vn2 test experiments/collections_review/requests/packed.rails
+```
+
+The same 123 cases agreed between the interpreters. The checker
+validated 8,364 certificates. Eighteen changes failed cases.
+Among them were retaining the former last position after a
+move, leaving the returning client at its earlier position,
+and recording zero for a vacancy.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

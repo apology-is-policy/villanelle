@@ -1,0 +1,227 @@
+import "request.rails" as sample
+import "meter.rails" as meter
+import "../../../v2/applications/beanstalkd/output.rails" as output
+import "../../../v2/applications/beanstalkd/waiter.rails" as waiter
+
+struct row {client: usize, value: waiter.entry}
+
+control build(p: sample.layout)
+    ■ made {slots: [row], positions: [usize], answers: [future<output.pending>]}
+│ ~slots: [row] := []
+│ ~positions: [usize] := []
+│ ~answers: [future<output.pending>] := []
+│ ↻ more
+│ ║ client := len(positions)
+│ ║ ? client ≥ p.clients → ■ made {▾slots, positions, answers}
+│ ║ Δ sample.index(p, client)
+│ ║ ├ missing →
+│ ║ │ ┆ positions.push(usize.max)
+│ ║ │ ┆ ↑ more
+│ ║ └ found
+│ ║ Δ sample.start(client): made {slot, answer}
+│ ║ positions.push(len(slots))
+│ ║ slots.push(row {client, ▾slot})
+│ ║ answers.push(answer)
+│ ║ ↑ more
+╵
+
+┄ The last row fills the gap. Repair its client's position,
+┄ then put the replacement request at the end.
+control step(
+    slots: &~[row], positions: &~[usize], answers: &~[future<output.pending>],
+    p: sample.layout, op: sample.operation, words: &[u32]
+)
+    ■ done {digest: u64} │ invalid
+│ ~sum: u64 := 0
+│ ∀ word ∈ words
+│ ║ client := usize(word)
+│ ║ Δ sample.index(p, client): found {at} │ missing → ■ invalid
+│ ║ ? client ≥ len(positions) ∨ len(slots) = 0 → ■ invalid
+│ ║ pos := positions[client]
+│ ║ last := len(slots) - 1
+│ ║ moved := slots[last].client
+│ ║ ? moved ≥ len(positions) ∨ positions[moved] ≠ last → ■ invalid
+│ ║ Δ slots.swap(pos, last): swapped │ out_of_bounds → ■ invalid
+│ ║ positions[moved] ← pos
+│ ║ Δ slots.pop(): item {saved} │ empty → ■ invalid
+│ ║ row {id, value} := ▾saved
+│ ║ ? id ≠ client →
+│ ║ ┆ Δ sample.release(▾value): closed
+│ ║ ┆ ■ invalid
+│ ║ Δ sample.turn(▾value, client, op, ~answers, at, sum)
+│ ║ ├ moved {back, next_sum}
+│ ║ └ invalid → ■ invalid
+│ ║ sum ← next_sum
+│ ║ positions[client] ← len(slots)
+│ ║ slots.push(row {client, ▾back})
+│ ■ done {sum}
+╵
+
+control check(positions: &[usize], p: sample.layout) ■ valid │ invalid
+│ ? len(positions) ≠ p.clients → ■ invalid
+│ ~client: usize := 0
+│ ∀ pos ∈ positions
+│ ║ Δ sample.index(p, client)
+│ ║ ├ found   → ? pos ≥ p.active → ■ invalid
+│ ║ └ missing → ? pos ≠ usize.max → ■ invalid
+│ ║ client ← client +% 1
+│ ■ valid
+╵
+
+control close(slots: [row], positions: &[usize], p: sample.layout)
+    ■ checked {sum: u64} │ invalid
+│ ~valid := len(slots) = p.active
+│ Δ check(positions, p): valid │ invalid → valid ← false
+│ ~sum: u64 := 0
+│ ↻ more(rest: [row] := ▾slots, pos: usize := 0)
+│ ║ Δ take(▾rest)
+│ ║ ├ item {saved, tail}
+│ ║ └ empty →
+│ ║   ┆ ? ¬valid → ■ invalid
+│ ║   ┆ ■ checked {sum}
+│ ║ row {client, value} := ▾saved
+│ ║ ? client ≥ len(positions) ∨ positions[client] ≠ pos → valid ← false
+│ ║ Δ sample.finish(▾value, client): seen {id} → sum ← sum +% id │ invalid → valid ← false
+│ ║ ↑ more(▾tail, pos +% 1)
+╵
+
+pub control execute(n: usize, active: usize, mode: u8, words: &[u32], measure: bool)
+    ■ done {digest: u64, final: u64} │ invalid
+    uses clock.read
+│ Δ sample.shape(n, active, mode): valid {p, op} │ invalid → ■ invalid
+│ Δ build(p): made {~slots, ~positions, ~answers}
+│ Δ meter.mark(0, measure): marked
+│ ~ok := true
+│ ~sum: u64 := 0
+│ Δ step(~slots, ~positions, ~answers, p, op, words)
+│ ├ done {digest} → sum ← digest
+│ └ invalid       → ok ← false
+│ Δ meter.mark(1, measure): marked
+│ Δ close(▾slots, &positions, p): checked {result} │ invalid → ■ invalid
+│ ? ¬ok ∨ len(answers) ≠ p.active → ■ invalid
+│ ■ done {sum, result}
+╵
+
+//! run execute(1, 1, 0, [], false) => done done {0, 1}
+//! run execute(1, 1, 0, [], true) with [request_meter -> noted; request_meter -> noted] => done done {0, 1} trace [request_meter(0) -> noted; request_meter(1) -> noted]
+//! run execute(1, 1, 1, [], false) => done done {0, 1}
+//! run execute(1, 1, 1, [], true) with [request_meter -> noted; request_meter -> noted] => done done {0, 1} trace [request_meter(0) -> noted; request_meter(1) -> noted]
+//! run execute(1, 1, 2, [], false) => done done {0, 1}
+//! run execute(1, 1, 2, [], true) with [request_meter -> noted; request_meter -> noted] => done done {0, 1} trace [request_meter(0) -> noted; request_meter(1) -> noted]
+//! run execute(1, 1, 3, [], false) => done invalid {}
+//! run execute(1, 1, 3, [], true) => done invalid {}
+//! run execute(1, 1, 0, [0, 0], false) => done done {258, 1}
+//! run execute(1, 1, 0, [0, 0], true) with [request_meter -> noted; request_meter -> noted] => done done {258, 1} trace [request_meter(0) -> noted; request_meter(1) -> noted]
+//! run execute(1, 1, 1, [0, 0], false) => done done {258, 1}
+//! run execute(1, 1, 1, [0, 0], true) with [request_meter -> noted; request_meter -> noted] => done done {258, 1} trace [request_meter(0) -> noted; request_meter(1) -> noted]
+//! run execute(1, 1, 2, [0, 0], false) => done done {258, 1}
+//! run execute(1, 1, 2, [0, 0], true) with [request_meter -> noted; request_meter -> noted] => done done {258, 1} trace [request_meter(0) -> noted; request_meter(1) -> noted]
+//! run execute(1, 1, 3, [0, 0], false) => done invalid {}
+//! run execute(1, 1, 3, [0, 0], true) => done invalid {}
+//! run execute(1, 1, 0, [1], false) => done invalid {}
+//! run execute(1, 1, 0, [1], true) with [request_meter -> noted; request_meter -> noted] => done invalid {} trace [request_meter(0) -> noted; request_meter(1) -> noted]
+//! run execute(1, 1, 1, [1], false) => done invalid {}
+//! run execute(1, 1, 1, [1], true) with [request_meter -> noted; request_meter -> noted] => done invalid {} trace [request_meter(0) -> noted; request_meter(1) -> noted]
+//! run execute(1, 1, 2, [1], false) => done invalid {}
+//! run execute(1, 1, 2, [1], true) with [request_meter -> noted; request_meter -> noted] => done invalid {} trace [request_meter(0) -> noted; request_meter(1) -> noted]
+//! run execute(1, 1, 3, [1], false) => done invalid {}
+//! run execute(1, 1, 3, [1], true) => done invalid {}
+//! run execute(2, 1, 0, [1, 1, 1], false) => done done {132614, 2}
+//! run execute(2, 1, 0, [1, 1, 1], true) with [request_meter -> noted; request_meter -> noted] => done done {132614, 2} trace [request_meter(0) -> noted; request_meter(1) -> noted]
+//! run execute(2, 1, 1, [1, 1, 1], false) => done done {132614, 2}
+//! run execute(2, 1, 1, [1, 1, 1], true) with [request_meter -> noted; request_meter -> noted] => done done {132614, 2} trace [request_meter(0) -> noted; request_meter(1) -> noted]
+//! run execute(2, 1, 2, [1, 1, 1], false) => done done {132614, 2}
+//! run execute(2, 1, 2, [1, 1, 1], true) with [request_meter -> noted; request_meter -> noted] => done done {132614, 2} trace [request_meter(0) -> noted; request_meter(1) -> noted]
+//! run execute(2, 1, 3, [1, 1, 1], false) => done invalid {}
+//! run execute(2, 1, 3, [1, 1, 1], true) => done invalid {}
+//! run execute(2, 1, 0, [0], false) => done invalid {}
+//! run execute(2, 1, 0, [0], true) with [request_meter -> noted; request_meter -> noted] => done invalid {} trace [request_meter(0) -> noted; request_meter(1) -> noted]
+//! run execute(2, 1, 1, [0], false) => done invalid {}
+//! run execute(2, 1, 1, [0], true) with [request_meter -> noted; request_meter -> noted] => done invalid {} trace [request_meter(0) -> noted; request_meter(1) -> noted]
+//! run execute(2, 1, 2, [0], false) => done invalid {}
+//! run execute(2, 1, 2, [0], true) with [request_meter -> noted; request_meter -> noted] => done invalid {} trace [request_meter(0) -> noted; request_meter(1) -> noted]
+//! run execute(2, 1, 3, [0], false) => done invalid {}
+//! run execute(2, 1, 3, [0], true) => done invalid {}
+//! run execute(3, 3, 0, [0, 2, 1, 2, 1], false) => done done {4413527051, 6}
+//! run execute(3, 3, 0, [0, 2, 1, 2, 1], true) with [request_meter -> noted; request_meter -> noted] => done done {4413527051, 6} trace [request_meter(0) -> noted; request_meter(1) -> noted]
+//! run execute(3, 3, 1, [0, 2, 1, 2, 1], false) => done done {4413527051, 6}
+//! run execute(3, 3, 1, [0, 2, 1, 2, 1], true) with [request_meter -> noted; request_meter -> noted] => done done {4413527051, 6} trace [request_meter(0) -> noted; request_meter(1) -> noted]
+//! run execute(3, 3, 2, [0, 2, 1, 2, 1], false) => done done {4413527051, 6}
+//! run execute(3, 3, 2, [0, 2, 1, 2, 1], true) with [request_meter -> noted; request_meter -> noted] => done done {4413527051, 6} trace [request_meter(0) -> noted; request_meter(1) -> noted]
+//! run execute(3, 3, 3, [0, 2, 1, 2, 1], false) => done invalid {}
+//! run execute(3, 3, 3, [0, 2, 1, 2, 1], true) => done invalid {}
+//! run execute(4, 2, 0, [1, 3, 1], false) => done done {133128, 6}
+//! run execute(4, 2, 0, [1, 3, 1], true) with [request_meter -> noted; request_meter -> noted] => done done {133128, 6} trace [request_meter(0) -> noted; request_meter(1) -> noted]
+//! run execute(4, 2, 1, [1, 3, 1], false) => done done {133128, 6}
+//! run execute(4, 2, 1, [1, 3, 1], true) with [request_meter -> noted; request_meter -> noted] => done done {133128, 6} trace [request_meter(0) -> noted; request_meter(1) -> noted]
+//! run execute(4, 2, 2, [1, 3, 1], false) => done done {133128, 6}
+//! run execute(4, 2, 2, [1, 3, 1], true) with [request_meter -> noted; request_meter -> noted] => done done {133128, 6} trace [request_meter(0) -> noted; request_meter(1) -> noted]
+//! run execute(4, 2, 3, [1, 3, 1], false) => done invalid {}
+//! run execute(4, 2, 3, [1, 3, 1], true) => done invalid {}
+//! run execute(4, 2, 0, [1, 2], false) => done invalid {}
+//! run execute(4, 2, 0, [1, 2], true) with [request_meter -> noted; request_meter -> noted] => done invalid {} trace [request_meter(0) -> noted; request_meter(1) -> noted]
+//! run execute(4, 2, 1, [1, 2], false) => done invalid {}
+//! run execute(4, 2, 1, [1, 2], true) with [request_meter -> noted; request_meter -> noted] => done invalid {} trace [request_meter(0) -> noted; request_meter(1) -> noted]
+//! run execute(4, 2, 2, [1, 2], false) => done invalid {}
+//! run execute(4, 2, 2, [1, 2], true) with [request_meter -> noted; request_meter -> noted] => done invalid {} trace [request_meter(0) -> noted; request_meter(1) -> noted]
+//! run execute(4, 2, 3, [1, 2], false) => done invalid {}
+//! run execute(4, 2, 3, [1, 2], true) => done invalid {}
+//! run execute(8, 8, 0, [3, 7, 5, 0, 1, 4, 6, 2], false) => done done {298516463912322340, 36}
+//! run execute(8, 8, 0, [3, 7, 5, 0, 1, 4, 6, 2], true) with [request_meter -> noted; request_meter -> noted] => done done {298516463912322340, 36} trace [request_meter(0) -> noted; request_meter(1) -> noted]
+//! run execute(8, 8, 1, [3, 7, 5, 0, 1, 4, 6, 2], false) => done done {298516463912322340, 36}
+//! run execute(8, 8, 2, [3, 7, 5, 0, 1, 4, 6, 2], false) => done done {298516463912322340, 36}
+//! run execute(8, 8, 3, [3, 7, 5, 0, 1, 4, 6, 2], false) => done invalid {}
+//! run execute(8, 2, 0, [3, 3, 7, 7, 3, 7], false) => done done {4502205780004, 12}
+//! run execute(8, 2, 0, [3, 3, 7, 7, 3, 7], true) with [request_meter -> noted; request_meter -> noted] => done done {4502205780004, 12} trace [request_meter(0) -> noted; request_meter(1) -> noted]
+//! run execute(8, 2, 1, [3, 3, 7, 7, 3, 7], false) => done done {4502205780004, 12}
+//! run execute(8, 2, 2, [3, 3, 7, 7, 3, 7], false) => done done {4502205780004, 12}
+//! run execute(8, 2, 3, [3, 3, 7, 7, 3, 7], false) => done invalid {}
+//! run execute(8, 2, 0, [7, 3, 8], false) => done invalid {}
+//! run execute(8, 2, 0, [7, 3, 8], true) with [request_meter -> noted; request_meter -> noted] => done invalid {} trace [request_meter(0) -> noted; request_meter(1) -> noted]
+//! run execute(8, 2, 1, [7, 3, 8], false) => done invalid {}
+//! run execute(8, 2, 2, [7, 3, 8], false) => done invalid {}
+//! run execute(8, 2, 3, [7, 3, 8], false) => done invalid {}
+//! run execute(16, 8, 0, [9, 15, 3, 7, 5, 11, 13, 1, 3], false) => done done {7030019354268490316, 72}
+//! run execute(16, 8, 0, [9, 15, 3, 7, 5, 11, 13, 1, 3], true) with [request_meter -> noted; request_meter -> noted] => done done {7030019354268490316, 72} trace [request_meter(0) -> noted; request_meter(1) -> noted]
+//! run execute(16, 8, 1, [9, 15, 3, 7, 5, 11, 13, 1, 3], false) => done done {7030019354268490316, 72}
+//! run execute(16, 8, 2, [9, 15, 3, 7, 5, 11, 13, 1, 3], false) => done done {7030019354268490316, 72}
+//! run execute(16, 8, 3, [9, 15, 3, 7, 5, 11, 13, 1, 3], false) => done invalid {}
+//! run execute(32, 1, 0, [31, 31], false) => done done {8256, 32}
+//! run execute(32, 1, 0, [31, 31], true) with [request_meter -> noted; request_meter -> noted] => done done {8256, 32} trace [request_meter(0) -> noted; request_meter(1) -> noted]
+//! run execute(32, 1, 1, [31, 31], false) => done done {8256, 32}
+//! run execute(32, 1, 2, [31, 31], false) => done done {8256, 32}
+//! run execute(32, 1, 3, [31, 31], false) => done invalid {}
+//! run execute(64, 4, 0, [15, 31, 63, 47, 63], false) => done done {70346952928, 160}
+//! run execute(64, 4, 0, [15, 31, 63, 47, 63], true) with [request_meter -> noted; request_meter -> noted] => done done {70346952928, 160} trace [request_meter(0) -> noted; request_meter(1) -> noted]
+//! run execute(64, 4, 1, [15, 31, 63, 47, 63], false) => done done {70346952928, 160}
+//! run execute(64, 4, 2, [15, 31, 63, 47, 63], false) => done done {70346952928, 160}
+//! run execute(64, 4, 3, [15, 31, 63, 47, 63], false) => done invalid {}
+//! run execute(0, 0, 0, [], false) => done invalid {}
+//! run execute(0, 0, 0, [], true) => done invalid {}
+//! run execute(0, 0, 1, [], false) => done invalid {}
+//! run execute(0, 0, 1, [], true) => done invalid {}
+//! run execute(0, 0, 2, [], false) => done invalid {}
+//! run execute(0, 0, 2, [], true) => done invalid {}
+//! run execute(0, 0, 3, [], false) => done invalid {}
+//! run execute(0, 0, 3, [], true) => done invalid {}
+//! run execute(7, 2, 0, [6], false) => done invalid {}
+//! run execute(7, 2, 0, [6], true) => done invalid {}
+//! run execute(7, 2, 1, [6], false) => done invalid {}
+//! run execute(7, 2, 2, [6], false) => done invalid {}
+//! run execute(7, 2, 3, [6], false) => done invalid {}
+//! run execute(0, 1, 0, [0], false) => done invalid {}
+//! run execute(0, 1, 0, [0], true) => done invalid {}
+//! run execute(0, 1, 1, [0], false) => done invalid {}
+//! run execute(0, 1, 1, [0], true) => done invalid {}
+//! run execute(0, 1, 2, [0], false) => done invalid {}
+//! run execute(0, 1, 2, [0], true) => done invalid {}
+//! run execute(0, 1, 3, [0], false) => done invalid {}
+//! run execute(0, 1, 3, [0], true) => done invalid {}
+//! run execute(2, 4, 0, [], false) => done invalid {}
+//! run execute(2, 4, 0, [], true) => done invalid {}
+//! run execute(2, 4, 1, [], false) => done invalid {}
+//! run execute(2, 4, 1, [], true) => done invalid {}
+//! run execute(2, 4, 2, [], false) => done invalid {}
+//! run execute(2, 4, 2, [], true) => done invalid {}
+//! run execute(2, 4, 3, [], false) => done invalid {}
+//! run execute(2, 4, 3, [], true) => done invalid {}
