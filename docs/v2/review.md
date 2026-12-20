@@ -3109,6 +3109,14 @@ have tests for the gap between removal and insertion (oracle
 16.552). These tests take the slot and the new listing position
 as inputs. They do not measure lookup or choose a layout.
 
+**18 December 2026, lookup during removal.** The tube study
+covers the transition into and out of indexing (oracle 16.553).
+The first native comparison stopped on the spelling of a vector.
+The test generator used compact JSON `[1,0]`. The harness
+compares the printed value literally, which puts a space after
+each comma. The fixtures now use that spacing. All numbers,
+names and dispositions stayed the same.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

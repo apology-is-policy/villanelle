@@ -1,0 +1,203 @@
+import "../../../experiments/collections_review/tube_names/directory.rails" as directory
+import "../../../experiments/collections_review/tube_names/slots.rails" as slots
+
+pub control trial(choice: u8, names: [string], erase: [usize], more: [string], search: [string])
+    ■ seen {order: [usize], indexed: usize, hits: [usize], total: usize}
+    ■ invalid │ missing │ duplicate │ inconsistent
+│ Δ directory.create(choice): made {~d} │ invalid → ■ invalid
+│ ↻ seed(i: usize := 0)
+│ ║ ⊢ i ≤ len(names)
+│ ║ ? i = len(names) → □ delete
+│ ║ Δ directory.add(~d, names[i])
+│ ║ ├ created {slot}
+│ ║ ├ known        → ■ duplicate
+│ ║ ├ invalid      → ■ invalid
+│ ║ └ inconsistent → ■ inconsistent
+│ ║ ? slot ≠ i → ■ inconsistent
+│ ║ ↑ seed(i + 1)
+╞═ delete
+│ ┆ ↻ cut(j: usize := 0)
+│ ┆ ║ ⊢ j ≤ len(erase)
+│ ┆ ║ ? j = len(erase) → □ add
+│ ┆ ║ Δ directory.remove(~d, erase[j])
+│ ┆ ║ ├ removed
+│ ┆ ║ ├ missing      → ■ missing
+│ ┆ ║ └ inconsistent → ■ inconsistent
+│ ┆ ║ ↑ cut(j + 1)
+╞═ add
+│ ┆ ↻ refill(k: usize := 0)
+│ ┆ ║ ⊢ k ≤ len(more)
+│ ┆ ║ ? k = len(more) → □ lookup
+│ ┆ ║ Δ directory.add(~d, more[k])
+│ ┆ ║ ├ created
+│ ┆ ║ ├ known        → ■ duplicate
+│ ┆ ║ ├ invalid      → ■ invalid
+│ ┆ ║ └ inconsistent → ■ inconsistent
+│ ┆ ║ ↑ refill(k + 1)
+╞═ lookup
+│ ┆ ~hits: [usize] := []
+│ ┆ ↻ query(q: usize := 0)
+│ ┆ ║ ⊢ q ≤ len(search)
+│ ┆ ║ ? q = len(search) → □ check
+│ ┆ ║ Δ directory.find(d, search[q])
+│ ┆ ║ ├ found {s}    → hits.push(s +% 1)
+│ ┆ ║ ├ missing      → hits.push(0)
+│ ┆ ║ └ inconsistent → ■ inconsistent
+│ ┆ ║ ↑ query(q + 1)
+╞═ check
+│ ┆ ~order: [usize] := []
+│ ┆ ↻ verify(n: usize := 0)
+│ ┆ ║ ⊢ n ≤ len(d.order)
+│ ┆ ║ ? n = len(d.order) → ■ seen {order, len(d.index), hits, len(d.free)}
+│ ┆ ║ s := d.order[n]
+│ ┆ ║ Δ slots.read(d.rows, s): found {key} │ missing → ■ inconsistent
+│ ┆ ║ ? key.at ≠ n → ■ inconsistent
+│ ┆ ║ order.push(s)
+│ ┆ ║ ↑ verify(n + 1)
+╵
+
+┄ Seed 158 slots directly. Cross the threshold with two additions.
+┄ Delete the first slot and check the new
+┄ first name, a second hit and the old name before emptying the list.
+pub control threshold(choice: u8)
+    ■ seen {before: usize, during: usize, after: usize, reset: usize} │ inconsistent
+│ Δ directory.create(choice): made {~d} │ invalid → ■ inconsistent
+│ ↻ seed(i: usize := 0)
+│ ║ ⊢ i ≤ 158
+│ ║ ? i = 158 → □ cross
+│ ║ Δ slots.append(~d.rows, "t{i}", i): added {slot} │ invalid → ■ inconsistent
+│ ║ d.order.push(slot)
+│ ║ ? slot ≠ i → ■ inconsistent
+│ ║ ↑ seed(i + 1)
+╞═ cross
+│ ┆ Δ directory.add(~d, "t158")
+│ ┆ ├ created {penultimate}
+│ ┆ ├ known        → ■ inconsistent
+│ ┆ ├ invalid      → ■ inconsistent
+│ ┆ └ inconsistent → ■ inconsistent
+│ ┆ ? penultimate ≠ 158 → ■ inconsistent
+│ ┆ before := len(d.index)
+│ ┆ Δ directory.add(~d, "last")
+│ ┆ ├ created {end}
+│ ┆ ├ known        → ■ inconsistent
+│ ┆ ├ invalid      → ■ inconsistent
+│ ┆ └ inconsistent → ■ inconsistent
+│ ┆ during := len(d.index)
+│ ┆ Δ directory.remove(~d, 0): removed │ missing → ■ inconsistent │ inconsistent → ■ inconsistent
+│ ┆ after := len(d.index)
+│ ┆ Δ directory.find(d, "last")
+│ ┆ ├ found {first}
+│ ┆ ├ missing      → ■ inconsistent
+│ ┆ └ inconsistent → ■ inconsistent
+│ ┆ Δ directory.find(d, "t1")
+│ ┆ ├ found {next_slot}
+│ ┆ ├ missing      → ■ inconsistent
+│ ┆ └ inconsistent → ■ inconsistent
+│ ┆ ? first ≠ 159 ∨ next_slot ≠ 1 → ■ inconsistent
+│ ┆ Δ directory.find(d, "t0"): missing │ found → ■ inconsistent │ inconsistent → ■ inconsistent
+│ ┆ Δ directory.add(~d, "new")
+│ ┆ ├ created {new_slot}
+│ ┆ ├ known        → ■ inconsistent
+│ ┆ ├ invalid      → ■ inconsistent
+│ ┆ └ inconsistent → ■ inconsistent
+│ ┆ ? new_slot ≠ 0 → ■ inconsistent
+│ ┆ Δ directory.add(~d, "new")
+│ ┆ ├ known {old}
+│ ┆ ├ created      → ■ inconsistent
+│ ┆ ├ invalid      → ■ inconsistent
+│ ┆ └ inconsistent → ■ inconsistent
+│ ┆ ? old ≠ 0 → ■ inconsistent
+│ ┆ ↻ drain(j: usize := 0)
+│ ┆ ║ ⊢ j ≤ 160
+│ ┆ ║ ? j = 160 → □ restart
+│ ┆ ║ Δ directory.remove(~d, j)
+│ ┆ ║ ├ removed
+│ ┆ ║ ├ missing      → ■ inconsistent
+│ ┆ ║ └ inconsistent → ■ inconsistent
+│ ┆ ║ ↑ drain(j + 1)
+╞═ restart
+│ ┆ Δ directory.add(~d, "restored")
+│ ┆ ├ created
+│ ┆ ├ known        → ■ inconsistent
+│ ┆ ├ invalid      → ■ inconsistent
+│ ┆ └ inconsistent → ■ inconsistent
+│ ┆ ■ seen {before, during, after, len(d.index)}
+╵
+
+//! run trial(0, [], [], [], ["?"]) => done seen {[], 0, [0], 0}
+//! run trial(0, [], [0], [], []) => done missing {}
+//! run trial(0, ["default"], [0], ["q"], ["q", "default"]) => done seen {[0], 0, [1, 0], 0}
+//! run trial(0, ["d", ""], [], [], []) => done invalid {}
+//! run trial(0, ["a", "a"], [], [], []) => done duplicate {}
+//! run trial(0, ["a", "b"], [1], ["a"], []) => done duplicate {}
+//! run trial(0, ["a", "b"], [0], [""], []) => done invalid {}
+//! run trial(0, ["d", "A", "B", "C", "D"], [1, 2], ["E", "F", "G"], ["d", "A", "B", "C", "D", "E", "F", "G"]) => done seen {[0, 4, 3, 2, 1, 5], 0, [1, 0, 0, 4, 5, 3, 2, 6], 0}
+//! run trial(0, ["d", "own", "1", "2", "3", "A", "B", "C", "D"], [2, 4, 3, 1], [], ["A", "D", "B", "C", "own"]) => done seen {[0, 5, 8, 6, 7], 0, [6, 9, 7, 8, 0], 4}
+//! run trial(0, ["one", "two", "Two", "three"], [0], [], ["one", "two", "Two", "three", "four", "five"]) => done seen {[3, 1, 2], 0, [0, 2, 3, 4, 0, 0], 1}
+//! run trial(0, ["one", "two", "Two", "three"], [0], ["four"], ["one", "two", "Two", "three", "four", "five"]) => done seen {[3, 1, 2, 0], 0, [0, 2, 3, 4, 1, 0], 0}
+//! run trial(0, ["one", "two", "Two", "three"], [0], ["one", "five"], ["one", "two", "Two", "three", "four", "five"]) => done seen {[3, 1, 2, 0, 4], 0, [1, 2, 3, 4, 0, 5], 0}
+//! run trial(0, ["one", "two", "Two", "three"], [0, 0], [], ["one", "two", "Two", "three", "four", "five"]) => done missing {}
+//! run trial(0, ["one", "two", "Two", "three"], [1], [], ["one", "two", "Two", "three", "four", "five"]) => done seen {[0, 3, 2], 0, [1, 0, 3, 4, 0, 0], 1}
+//! run trial(0, ["one", "two", "Two", "three"], [1], ["four"], ["one", "two", "Two", "three", "four", "five"]) => done seen {[0, 3, 2, 1], 0, [1, 0, 3, 4, 2, 0], 0}
+//! run trial(0, ["one", "two", "Two", "three"], [1], ["two", "five"], ["one", "two", "Two", "three", "four", "five"]) => done seen {[0, 3, 2, 1, 4], 0, [1, 2, 3, 4, 0, 5], 0}
+//! run trial(0, ["one", "two", "Two", "three"], [1, 1], [], ["one", "two", "Two", "three", "four", "five"]) => done missing {}
+//! run trial(0, ["one", "two", "Two", "three"], [2], [], ["one", "two", "Two", "three", "four", "five"]) => done seen {[0, 1, 3], 0, [1, 2, 0, 4, 0, 0], 1}
+//! run trial(0, ["one", "two", "Two", "three"], [2], ["four"], ["one", "two", "Two", "three", "four", "five"]) => done seen {[0, 1, 3, 2], 0, [1, 2, 0, 4, 3, 0], 0}
+//! run trial(0, ["one", "two", "Two", "three"], [2], ["Two", "five"], ["one", "two", "Two", "three", "four", "five"]) => done seen {[0, 1, 3, 2, 4], 0, [1, 2, 3, 4, 0, 5], 0}
+//! run trial(0, ["one", "two", "Two", "three"], [2, 2], [], ["one", "two", "Two", "three", "four", "five"]) => done missing {}
+//! run trial(0, ["one", "two", "Two", "three"], [3], [], ["one", "two", "Two", "three", "four", "five"]) => done seen {[0, 1, 2], 0, [1, 2, 3, 0, 0, 0], 1}
+//! run trial(0, ["one", "two", "Two", "three"], [3], ["four"], ["one", "two", "Two", "three", "four", "five"]) => done seen {[0, 1, 2, 3], 0, [1, 2, 3, 0, 4, 0], 0}
+//! run trial(0, ["one", "two", "Two", "three"], [3], ["three", "five"], ["one", "two", "Two", "three", "four", "five"]) => done seen {[0, 1, 2, 3, 4], 0, [1, 2, 3, 4, 0, 5], 0}
+//! run trial(0, ["one", "two", "Two", "three"], [3, 3], [], ["one", "two", "Two", "three", "four", "five"]) => done missing {}
+//! run trial(1, [], [], [], ["?"]) => done seen {[], 0, [0], 0}
+//! run trial(1, [], [0], [], []) => done missing {}
+//! run trial(1, ["default"], [0], ["q"], ["q", "default"]) => done seen {[0], 0, [1, 0], 0}
+//! run trial(1, ["d", ""], [], [], []) => done invalid {}
+//! run trial(1, ["a", "a"], [], [], []) => done duplicate {}
+//! run trial(1, ["a", "b"], [1], ["a"], []) => done duplicate {}
+//! run trial(1, ["a", "b"], [0], [""], []) => done invalid {}
+//! run trial(1, ["d", "A", "B", "C", "D"], [1, 2], ["E", "F", "G"], ["d", "A", "B", "C", "D", "E", "F", "G"]) => done seen {[0, 4, 3, 2, 1, 5], 0, [1, 0, 0, 4, 5, 3, 2, 6], 0}
+//! run trial(1, ["d", "own", "1", "2", "3", "A", "B", "C", "D"], [2, 4, 3, 1], [], ["A", "D", "B", "C", "own"]) => done seen {[0, 5, 8, 6, 7], 0, [6, 9, 7, 8, 0], 4}
+//! run trial(1, ["one", "two", "Two", "three"], [0], [], ["one", "two", "Two", "three", "four", "five"]) => done seen {[3, 1, 2], 0, [0, 2, 3, 4, 0, 0], 1}
+//! run trial(1, ["one", "two", "Two", "three"], [0], ["four"], ["one", "two", "Two", "three", "four", "five"]) => done seen {[3, 1, 2, 0], 0, [0, 2, 3, 4, 1, 0], 0}
+//! run trial(1, ["one", "two", "Two", "three"], [0], ["one", "five"], ["one", "two", "Two", "three", "four", "five"]) => done seen {[3, 1, 2, 0, 4], 0, [1, 2, 3, 4, 0, 5], 0}
+//! run trial(1, ["one", "two", "Two", "three"], [0, 0], [], ["one", "two", "Two", "three", "four", "five"]) => done missing {}
+//! run trial(1, ["one", "two", "Two", "three"], [1], [], ["one", "two", "Two", "three", "four", "five"]) => done seen {[0, 3, 2], 0, [1, 0, 3, 4, 0, 0], 1}
+//! run trial(1, ["one", "two", "Two", "three"], [1], ["four"], ["one", "two", "Two", "three", "four", "five"]) => done seen {[0, 3, 2, 1], 0, [1, 0, 3, 4, 2, 0], 0}
+//! run trial(1, ["one", "two", "Two", "three"], [1], ["two", "five"], ["one", "two", "Two", "three", "four", "five"]) => done seen {[0, 3, 2, 1, 4], 0, [1, 2, 3, 4, 0, 5], 0}
+//! run trial(1, ["one", "two", "Two", "three"], [1, 1], [], ["one", "two", "Two", "three", "four", "five"]) => done missing {}
+//! run trial(1, ["one", "two", "Two", "three"], [2], [], ["one", "two", "Two", "three", "four", "five"]) => done seen {[0, 1, 3], 0, [1, 2, 0, 4, 0, 0], 1}
+//! run trial(1, ["one", "two", "Two", "three"], [2], ["four"], ["one", "two", "Two", "three", "four", "five"]) => done seen {[0, 1, 3, 2], 0, [1, 2, 0, 4, 3, 0], 0}
+//! run trial(1, ["one", "two", "Two", "three"], [2], ["Two", "five"], ["one", "two", "Two", "three", "four", "five"]) => done seen {[0, 1, 3, 2, 4], 0, [1, 2, 3, 4, 0, 5], 0}
+//! run trial(1, ["one", "two", "Two", "three"], [2, 2], [], ["one", "two", "Two", "three", "four", "five"]) => done missing {}
+//! run trial(1, ["one", "two", "Two", "three"], [3], [], ["one", "two", "Two", "three", "four", "five"]) => done seen {[0, 1, 2], 0, [1, 2, 3, 0, 0, 0], 1}
+//! run trial(1, ["one", "two", "Two", "three"], [3], ["four"], ["one", "two", "Two", "three", "four", "five"]) => done seen {[0, 1, 2, 3], 0, [1, 2, 3, 0, 4, 0], 0}
+//! run trial(1, ["one", "two", "Two", "three"], [3], ["three", "five"], ["one", "two", "Two", "three", "four", "five"]) => done seen {[0, 1, 2, 3, 4], 0, [1, 2, 3, 4, 0, 5], 0}
+//! run trial(1, ["one", "two", "Two", "three"], [3, 3], [], ["one", "two", "Two", "three", "four", "five"]) => done missing {}
+//! run trial(2, [], [], [], ["?"]) => done seen {[], 0, [0], 0}
+//! run trial(2, [], [0], [], []) => done missing {}
+//! run trial(2, ["default"], [0], ["q"], ["q", "default"]) => done seen {[0], 0, [1, 0], 0}
+//! run trial(2, ["d", ""], [], [], []) => done invalid {}
+//! run trial(2, ["a", "a"], [], [], []) => done duplicate {}
+//! run trial(2, ["a", "b"], [1], ["a"], []) => done duplicate {}
+//! run trial(2, ["a", "b"], [0], [""], []) => done invalid {}
+//! run trial(2, ["d", "A", "B", "C", "D"], [1, 2], ["E", "F", "G"], ["d", "A", "B", "C", "D", "E", "F", "G"]) => done seen {[0, 4, 3, 2, 1, 5], 0, [1, 0, 0, 4, 5, 3, 2, 6], 0}
+//! run trial(2, ["d", "own", "1", "2", "3", "A", "B", "C", "D"], [2, 4, 3, 1], [], ["A", "D", "B", "C", "own"]) => done seen {[0, 5, 8, 6, 7], 0, [6, 9, 7, 8, 0], 4}
+//! run trial(2, ["one", "two", "Two", "three"], [0], [], ["one", "two", "Two", "three", "four", "five"]) => done seen {[3, 1, 2], 0, [0, 2, 3, 4, 0, 0], 1}
+//! run trial(2, ["one", "two", "Two", "three"], [0], ["four"], ["one", "two", "Two", "three", "four", "five"]) => done seen {[3, 1, 2, 0], 0, [0, 2, 3, 4, 1, 0], 0}
+//! run trial(2, ["one", "two", "Two", "three"], [0], ["one", "five"], ["one", "two", "Two", "three", "four", "five"]) => done seen {[3, 1, 2, 0, 4], 0, [1, 2, 3, 4, 0, 5], 0}
+//! run trial(2, ["one", "two", "Two", "three"], [0, 0], [], ["one", "two", "Two", "three", "four", "five"]) => done missing {}
+//! run trial(2, ["one", "two", "Two", "three"], [1], [], ["one", "two", "Two", "three", "four", "five"]) => done seen {[0, 3, 2], 0, [1, 0, 3, 4, 0, 0], 1}
+//! run trial(2, ["one", "two", "Two", "three"], [1], ["four"], ["one", "two", "Two", "three", "four", "five"]) => done seen {[0, 3, 2, 1], 0, [1, 0, 3, 4, 2, 0], 0}
+//! run trial(2, ["one", "two", "Two", "three"], [1], ["two", "five"], ["one", "two", "Two", "three", "four", "five"]) => done seen {[0, 3, 2, 1, 4], 0, [1, 2, 3, 4, 0, 5], 0}
+//! run trial(2, ["one", "two", "Two", "three"], [1, 1], [], ["one", "two", "Two", "three", "four", "five"]) => done missing {}
+//! run trial(2, ["one", "two", "Two", "three"], [2], [], ["one", "two", "Two", "three", "four", "five"]) => done seen {[0, 1, 3], 0, [1, 2, 0, 4, 0, 0], 1}
+//! run trial(2, ["one", "two", "Two", "three"], [2], ["four"], ["one", "two", "Two", "three", "four", "five"]) => done seen {[0, 1, 3, 2], 0, [1, 2, 0, 4, 3, 0], 0}
+//! run trial(2, ["one", "two", "Two", "three"], [2], ["Two", "five"], ["one", "two", "Two", "three", "four", "five"]) => done seen {[0, 1, 3, 2, 4], 0, [1, 2, 3, 4, 0, 5], 0}
+//! run trial(2, ["one", "two", "Two", "three"], [2, 2], [], ["one", "two", "Two", "three", "four", "five"]) => done missing {}
+//! run trial(2, ["one", "two", "Two", "three"], [3], [], ["one", "two", "Two", "three", "four", "five"]) => done seen {[0, 1, 2], 0, [1, 2, 3, 0, 0, 0], 1}
+//! run trial(2, ["one", "two", "Two", "three"], [3], ["four"], ["one", "two", "Two", "three", "four", "five"]) => done seen {[0, 1, 2, 3], 0, [1, 2, 3, 0, 4, 0], 0}
+//! run trial(2, ["one", "two", "Two", "three"], [3], ["three", "five"], ["one", "two", "Two", "three", "four", "five"]) => done seen {[0, 1, 2, 3, 4], 0, [1, 2, 3, 4, 0, 5], 0}
+//! run trial(2, ["one", "two", "Two", "three"], [3, 3], [], ["one", "two", "Two", "three", "four", "five"]) => done missing {}
+
+//! run threshold(1) => done seen {0, 160, 159, 0}

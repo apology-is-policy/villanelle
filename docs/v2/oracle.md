@@ -20050,6 +20050,25 @@ compares 147 scripts at both widths. All 18 deliberate changes
 failed, including retaining the old box, storing the wrong number
 and moving the label of the first slot.
 
+### 16.553 Listing, indexing and reusing a tube name, 18 December 2026
+
+The directory in the tube name study keeps the listing order in
+a vector of slot numbers. Removing a name replaces it with the
+last number in that vector and corrects the survivor's position.
+New names can take a free slot. Each layout scans in listing
+order before the switch to an ordered index. Then it checks the
+first name in the list before consulting the index.
+
+`the_tube_index_survives_removal_and_tracks_the_listing` compares
+76 scripts, including the departure order of section 16.549.
+The threshold test seeds the first 158 slots directly. It inserts
+two more names, removes the first, checks the moved name and a
+second hit, misses the removed name, reuses the slot and rejects
+a duplicate. The index sizes at 159, 160, 159 and a fresh start
+after emptying are 0, 160, 159 and 0. Both widths agreed. All 19
+changes failed, including switching at 159 or 161 and indexing
+only the name that caused the switch.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

@@ -1,0 +1,102 @@
+import "slots.rails" as slots
+
+┄ Use the same listing order, free list and index for all three layouts.
+pub struct catalog {
+    rows: slots.table,
+    order: [usize],
+    free: [usize],
+    index: string ⇀ usize
+}
+
+pub control create(choice: u8) ■ made {value: catalog} │ invalid
+│ Δ slots.create(choice): made {rows} │ invalid → ■ invalid
+│ ■ made {catalog {rows, [], [], ∅}}
+╵
+
+control labels(keys: &[slots.label], order: &[usize], name: &string)
+    ■ found {slot: usize} │ missing │ inconsistent
+│ ↻ more(i: usize := 0)
+│ ║ ⊢ i ≤ len(order)
+│ ║ ? i = len(order) → ■ missing
+│ ║ slot := order[i]
+│ ║ ? slot ≥ len(keys) → ■ inconsistent
+│ ║ ? keys[slot].name = name → ■ found {slot}
+│ ║ ↑ more(i + 1)
+╵
+
+control records(both: &[slots.record], order: &[usize], name: &string)
+    ■ found {slot: usize} │ missing │ inconsistent
+│ ↻ more(i: usize := 0)
+│ ║ ⊢ i ≤ len(order)
+│ ║ ? i = len(order) → ■ missing
+│ ║ slot := order[i]
+│ ║ ? slot ≥ len(both) → ■ inconsistent
+│ ║ ? both[slot].key.name = name → ■ found {slot}
+│ ║ ↑ more(i + 1)
+╵
+
+pub control find(d: &catalog, name: &string)
+    ■ found {slot: usize} │ missing │ inconsistent
+│ ? len(d.order) = 0 → ■ missing
+│ ? len(d.index) > 0 →
+│ ┆ first := d.order[0]
+│ ┆ Δ slots.read(d.rows, first): found {key} │ missing → ■ inconsistent
+│ ┆ ? key.name = name → ■ found {first}
+│ ┆ Δ d.index.get(name): found {slot} → ■ found {usize(slot)} │ missing → ■ missing
+│ Δ d.rows
+│ ├ combined {both}         → forward records(both, d.order, name)
+│ ├ separate {keys, states} → forward labels(keys, d.order, name)
+│ └ indirect {keys, seats}  → forward labels(keys, d.order, name)
+╵
+
+control extend(d: &~catalog, first: usize) ■ indexed │ inconsistent
+│ ? first > len(d.order) → ■ inconsistent
+│ ↻ more(i: usize := first)
+│ ║ ⊢ i ≤ len(d.order)
+│ ║ ? i = len(d.order) → ■ indexed
+│ ║ slot := d.order[i]
+│ ║ Δ slots.read(d.rows, slot): found {key} │ missing → ■ inconsistent
+│ ║ Δ d.index.insert(clone(key.name), slot): inserted │ replaced → ■ inconsistent
+│ ║ ↑ more(i + 1)
+╵
+
+pub control add(d: &~catalog, name: &string)
+    ■ created {slot: usize} │ known {slot: usize} │ invalid │ inconsistent
+│ ? len(name) = 0 → ■ invalid
+│ Δ find(d, name)
+│ ├ found {old}  → ■ known {old}
+│ ├ missing
+│ └ inconsistent → ■ inconsistent
+│ at := len(d.order)
+│ ~slot: usize := 0
+│ Δ d.free.pop()
+│ ├ item {place} →
+│ │ ┆ Δ slots.reuse(~d.rows, place, clone(name), at): filled │ invalid → ■ inconsistent
+│ │ ┆ slot ← place
+│ └ empty →
+│   ┆ Δ slots.append(~d.rows, clone(name), at): added {new_slot} │ invalid → ■ inconsistent
+│   ┆ slot ← new_slot
+│ d.order.push(slot)
+│ ? len(d.index) > 0 →
+│ ┆ Δ extend(~d, at): indexed → ■ created {slot} │ inconsistent → ■ inconsistent
+│ ? len(d.order) = 160 →
+│ ┆ Δ extend(~d, 0): indexed │ inconsistent → ■ inconsistent
+│ ■ created {slot}
+╵
+
+pub control remove(d: &~catalog, slot: usize) ■ removed │ missing │ inconsistent
+│ Δ slots.read(d.rows, slot): found {key} │ missing → ■ missing
+│ at := usize(key.at)
+│ ? at ≥ len(d.order) → ■ inconsistent
+│ ? d.order[at] ≠ slot → ■ inconsistent
+│ ? len(d.index) > 0 →
+│ ┆ Δ d.index.remove(key.name): removed │ missing → ■ inconsistent
+│ Δ d.order.pop(): item {last} │ empty → ■ inconsistent
+│ ? last ≠ slot →
+│ ┆ ? at ≥ len(d.order) → ■ inconsistent
+│ ┆ Δ slots.relocate(~d.rows, last, at): moved │ invalid → ■ inconsistent
+│ ┆ d.order[at] ← last
+│ Δ slots.clear(~d.rows, slot): cleared │ invalid → ■ inconsistent
+│ d.free.push(slot)
+│ ■ removed
+╵

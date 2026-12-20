@@ -813,3 +813,12 @@ fn reusing_a_tube_slot_clears_its_past_without_clearing_its_neighbour() {
         147,
     );
 }
+
+#[test]
+fn the_tube_index_survives_removal_and_tracks_the_listing() {
+    check_client(
+        "tube_directory",
+        include_str!("beanstalkd/tube_directory.rails"),
+        76,
+    );
+}
