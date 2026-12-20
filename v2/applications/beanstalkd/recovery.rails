@@ -1,5 +1,8 @@
 import "body.rails" as body
 import "input.rails" as input
+import "held.rails" as held
+import "leases.rails" as leases
+import "session.rails" as session
 import "transport.rails" as transport
 import "wire.rails" as wire
 
@@ -29,10 +32,11 @@ control scan(data: &[u8], state: mode)
 ┄ discard_body that prefix is the whole window. On a read error
 ┄ the caller closes the connection.
 pub async control drain(
-    link: &queue_connection, w: &~input.window, limit: usize, initial: mode
+    link: &queue_connection, w: &~input.window, limit: usize, initial: mode,
+    common: &cell<session.queue>, book: &~held.ledger
 ) ■ bad_format │ job_too_big │ full │ disconnected │ failed │ cancelled │ invalid_count
     │ inconsistent
-    uses net.read
+    uses net.read, clock.sleep
 │ ↻ skip(state: mode := initial)
 │ ║ Δ input.unread(w): bytes_left {data} │ inconsistent → ■ inconsistent
 │ ║ Δ scan(data, state)
@@ -47,7 +51,7 @@ pub async control drain(
 │ ║ │ ┆ ■ job_too_big
 │ ║ ├ inconsistent → ■ inconsistent
 │ ║ └ need_input
-│ ║ Δ await transport.receive(link, ~w, limit)
+│ ║ Δ await leases.receive(link, ~w, limit, common, ~book)
 │ ║ ├ read          → ↑ skip(state)
 │ ║ ├ full          → ■ full
 │ ║ ├ disconnected  → ■ disconnected

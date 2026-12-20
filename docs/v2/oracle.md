@@ -17899,6 +17899,57 @@ cases, including reversing body and trailer, completing on
 the first short write and losing the unsent suffix after
 the last timer.
 
+### 16.474 Expire jobs while discarding input, 18 December 2026
+
+[Recovery](../../v2/applications/beanstalkd/recovery.rails)
+takes the ledger through every refill. The retained CR of
+an overlong line or the remaining byte count of a refused
+job survives any number of alarms. The caller passes the
+connection's ledger and the shared queue.
+
+```sh
+cd v2
+cargo test --locked --test beanstalkd_transport the_reader_lends
+cargo test --locked --test beanstalkd_transport recovery_skips
+cargo test --locked --test beanstalkd_socket the_compiled_client_exchanges
+cargo test --locked --test beanstalkd_socket the_producer_can_finish
+```
+
+[163 frame cases](../../v2/tests/beanstalkd/pipelined.rails)
+and 13 recovery cases agreed in the interpreters and in
+native code at both widths and both levels. The 28 added
+cases include CR and LF on opposite sides of a timeout
+and two different jobs timing out during one discard.
+They check the exact suffix, including a following command.
+Ten changes failed cases. Restoring an ordinary read lost
+the first timer. Restarting the count on each read ate
+bytes from the next command.
+
+The first socket build failed to link both fixtures. The
+client lacked the timer host and importing the accept loop
+brought in the listener. [The timer](../../v2/applications/beanstalkd/timer.rails)
+now stands on its own. Linking the alarm host in those
+fixtures gave 22 exchanges and three two-client runs in
+each of the four native configurations.
+
+Follow-up on 19 December 2026. A call to either entry
+of [tube_commands](../../v2/tests/beanstalkd/tube_commands.rails)
+can now wait on the clock. The initial draft omitted that
+effect on six callers. Run these four transport tests
+from the same directory.
+
+```sh
+cargo test --locked --test beanstalkd_transport -- a_report_uses a_tube_query_reads a_server_report_counts drain_mode_returns
+```
+
+All four files checked before the change to recovery
+(41,064 certificates). The first draft failed in all four
+with [F3] at `probe` and validated no certificates. Declaring
+`clock.sleep` in the four probes and both `seeded` controls
+gives 42,440 certificates. All 68 unchanged scripts agreed
+in both interpreters and in both native configurations at
+each of 32 and 64 bits.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

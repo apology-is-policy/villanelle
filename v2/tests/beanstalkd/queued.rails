@@ -22,7 +22,7 @@ pub async control probe(link: queue_connection, first: u64)
           urgent: usize
       }
     ■ failed │ broken
-    uses clock.read, net.read, net.write, process.read
+    uses clock.read, clock.sleep, net.read, net.write, process.read
 │ Δ session.create(): made {common}
 │ Δ start_at(common, first): set
 │ Δ client.join(common, ▾link)

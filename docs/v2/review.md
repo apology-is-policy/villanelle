@@ -2622,6 +2622,19 @@ Section 16.473 checks a send through expiry using scripted
 completions. A slow socket and the connection's ordinary
 exchange still need this test.
 
+Section 16.474 carries reservation timers through recovery
+from an overlong line or a rejected body. The missing host
+links found in this step are covered by the exchange and
+peers cases of beanstalkd_socket. Ordinary frames and
+replies still need the same treatment.
+
+Correction on 19 December 2026 (section 16.474). The draft
+also left six callers of the tube command fixture without
+`clock.sleep`. All four importing files failed [F3].
+The tests for draining, reports, server_reports and
+tube_reports check those declarations and the original
+68 traces on the recovery path.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

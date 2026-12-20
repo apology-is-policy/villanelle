@@ -1,3 +1,5 @@
+import "close_owned.rails" as sample
+import "../../applications/beanstalkd/held.rails" as held
 import "../../applications/beanstalkd/session.rails" as session
 import "../../applications/beanstalkd/frames.rails" as frames
 import "../../applications/beanstalkd/input.rails" as input
@@ -50,11 +52,11 @@ control save(w: &~input.window, item: seen, used: usize) ■ got {value: seen} �
 
 async control one(
     link: &queue_connection, w: &~input.window, limit: u32, header_only: bool,
-    common: &cell<session.queue>
+    common: &cell<session.queue>, book: &~held.ledger
 )
     ■ got {value: seen} │ broken
-    uses net.read
-│ Δ await frames.read(link, ~w, limit, common)
+    uses net.read, clock.sleep
+│ Δ await frames.read(link, ~w, limit, common, ~book)
 │ ├ put {priority, delay, ttr, size, header} →
 │ │ ┆ ? header_only → ■ got {seen.accepted {priority, delay, ttr, size, header}}
 │ │ ┆ Δ await frames.payload(link, ~w, limit, size, header)
@@ -107,16 +109,17 @@ async control one(
 
 pub async control observe(link: queue_connection, data: [u8], limit: u32)
     ■ closed {value: seen, rest: [u8]} │ failed │ broken
-    uses net.read
+    uses net.read, clock.sleep
 │ forward await inspect(▾link, data, limit, false)
 ╵
 
 pub async control inspect(link: queue_connection, data: [u8], limit: u32, header_only: bool)
     ■ closed {value: seen, rest: [u8]} │ failed │ broken
-    uses net.read
+    uses net.read, clock.sleep
 │ ~w := input.window {data, 0}
 │ Δ session.create(): made {common}
-│ Δ await one(link, ~w, limit, header_only, common)
+│ Δ held.create(1): made {~book}
+│ Δ await one(link, ~w, limit, header_only, common, ~book)
 │ ├ broken →
 │ │ ┆ Δ transport.close(▾link): closed │ failed → ■ failed
 │ │ ┆ ■ broken
@@ -128,7 +131,7 @@ pub async control inspect(link: queue_connection, data: [u8], limit: u32, header
 
 pub async control long(link: queue_connection, limit: u32)
     ■ closed {value: seen, rest: [u8]} │ failed │ broken
-    uses net.read
+    uses net.read, clock.sleep
 │ ~data: [u8] := []
 │ ↻ fill(k: usize := 0)
 │ ║ ⊢ k ≤ 223
@@ -152,7 +155,7 @@ async control body_part(
     link: &queue_connection, w: &~input.window, limit: u32, size: u32, header: usize
 )
     ■ read {value: received_body}
-    uses net.read
+    uses net.read, clock.sleep
 │ Δ await frames.payload(link, ~w, limit, size, header)
 │ ├ body {bytes, used, waited} → ■ read {received_body.bytes {clone(bytes), used, waited}}
 │ ├ rejected {reason} →
@@ -169,7 +172,7 @@ pub async control body_only(
     link: queue_connection, data: [u8], limit: u32, size: u32, header: usize
 )
     ■ closed {value: received_body, start: usize} │ failed
-    uses net.read
+    uses net.read, clock.sleep
 │ ~w := input.window {data, 0}
 │ Δ await body_part(link, ~w, limit, size, header): read {item}
 │ Δ transport.close(▾link): closed │ failed → ■ failed
@@ -180,10 +183,11 @@ pub async control body_only(
 ┄ been read yet. An oversized put counts even if the body never ends.
 pub async control tally(link: queue_connection, data: [u8])
     ■ counts {fields: [u64]} │ failed
-    uses net.read
+    uses net.read, clock.sleep
 │ Δ session.create(): made {common}
 │ ~w := input.window {data, 0}
-│ Δ await one(link, ~w, 4, true, common)
+│ Δ held.create(1): made {~book}
+│ Δ await one(link, ~w, 4, true, common, ~book)
 │ ├ got
 │ └ broken → Δ transport.close(▾link): closed → ■ failed │ failed → ■ failed
 │ Δ transport.close(▾link): closed │ failed → ■ failed
@@ -194,6 +198,35 @@ pub async control tally(link: queue_connection, data: [u8])
 │     r.delete, r.release, r.use_tube, r.watch, r.ignore, r.bury, r.kick, r.touch, r.stats,
 │     r.stats_job, r.stats_tube, r.list_tubes, r.list_tube_used, r.list_tubes_watched,
 │     r.pause_tube]}
+╵
+
+pub async control leased(link: queue_connection, data: [u8])
+    ■ read {value: seen, rest: [u8], pending: usize, ready: usize, late: u64}
+    ■ failed
+    uses net.read, clock.sleep
+│ Δ session.create(): made {common}
+│ Δ held.create(1): made {~book}
+│ Δ sample.add(common, ~book, 3)
+│ ├ ok
+│ └ broken → Δ transport.close(▾link): closed → ■ failed │ failed → ■ failed
+│ Δ sample.add(common, ~book, 1)
+│ ├ ok
+│ └ broken → Δ transport.close(▾link): closed → ■ failed │ failed → ■ failed
+│ ~w := input.window {data, 0}
+│ ? len(w.data) = 0 →
+│ ┆ ↻ fill(k: usize := 0)
+│ ┆ ║ ⊢ k ≤ 223
+│ ┆ ║ ? k = 223 → □
+│ ┆ ║ w.data.push(97)
+│ ┆ ║ ↑ fill(k + 1)
+│ ┆ w.data.push(13)
+│ Δ await one(link, ~w, 4, false, common, ~book)
+│ ├ got {item}
+│ └ broken → Δ transport.close(▾link): closed → ■ failed │ failed → ■ failed
+│ Δ transport.close(▾link): closed │ failed → ■ failed
+│ Δ input.unread(w): bytes_left {tail} │ inconsistent → ■ failed
+│ q: &~session.queue := ~open(common)
+│ ■ read {item, clone(tail), len(book.due.items), len(q.tube.ready), q.pool.directory.timeouts}
 ╵
 
 //! run observe(queue_connection#1, [112, 117, 116, 32, 57, 32, 50, 32, 55, 32, 52, 13, 10, 0], 4) with [queue_read -> received {[255, 13, 10, 13, 10, 81, 13, 10]}; queue_close -> closed] => done closed {seen.put {9, 2, 7, [0, 255, 13, 10]}, [81, 13, 10]} trace [queue_read(queue_connection#1, 216) -> received {[255, 13, 10, 13, 10, 81, 13, 10]}; queue_close(queue_connection#1) -> closed]
@@ -334,3 +367,31 @@ pub async control tally(link: queue_connection, data: [u8])
 //! run tally(queue_connection#1, [112, 117, 116, 32, 48, 32, 48, 32, 49, 32, 52, 50, 57, 52, 57, 54, 55, 50, 57, 53, 120, 13, 10]) with [queue_read -> failed; queue_close -> closed] => done counts {[1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]} trace [queue_read(queue_connection#1, 230) -> failed; queue_close(queue_connection#1) -> closed]
 //! run tally(queue_connection#1, [112, 117, 116, 32]) with [queue_read -> disconnected; queue_close -> closed] => done counts {[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]} trace [queue_read(queue_connection#1, 226) -> disconnected; queue_close(queue_connection#1) -> closed]
 //! run tally(queue_connection#1, [115, 116, 97]) with [queue_read -> received {[116, 115, 13, 10]}; queue_close -> closed] => done counts {[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0]} trace [queue_read(queue_connection#1, 227) -> received {[116, 115, 13, 10]}; queue_close(queue_connection#1) -> closed]
+//! run leased(queue_connection#1, []) with [queue_read -> received {[10, 81, 13, 10]}; queue_close -> closed] => done read {seen.rejected {"BAD_FORMAT\r\n"}, [81, 13, 10], 2, 0, 0} trace [queue_read(queue_connection#1, 229) -> received {[10, 81, 13, 10]}; queue_close(queue_connection#1) -> closed]
+//! run leased(queue_connection#1, []) with [queue_until -> elapsed {1000000001}; queue_read -> received {[10, 81, 13, 10]}; queue_close -> closed] => done read {seen.rejected {"BAD_FORMAT\r\n"}, [81, 13, 10], 1, 1, 1} trace [queue_until(1000000001) -> elapsed {1000000001}; queue_read(queue_connection#1, 229) -> received {[10, 81, 13, 10]}; queue_close(queue_connection#1) -> closed]
+//! run leased(queue_connection#1, []) with [queue_until -> elapsed {1000000001}; queue_until -> elapsed {3000000001}; queue_read -> received {[10, 81, 13, 10]}; queue_close -> closed] => done read {seen.rejected {"BAD_FORMAT\r\n"}, [81, 13, 10], 0, 2, 2} trace [queue_until(1000000001) -> elapsed {1000000001}; queue_until(3000000001) -> elapsed {3000000001}; queue_read(queue_connection#1, 229) -> received {[10, 81, 13, 10]}; queue_close(queue_connection#1) -> closed]
+//! run leased(queue_connection#1, []) with [queue_until -> elapsed {3000000001}; queue_read -> received {[10, 81, 13, 10]}; queue_close -> closed] => done read {seen.rejected {"BAD_FORMAT\r\n"}, [81, 13, 10], 0, 2, 2} trace [queue_until(1000000001) -> elapsed {3000000001}; queue_read(queue_connection#1, 229) -> received {[10, 81, 13, 10]}; queue_close(queue_connection#1) -> closed]
+//! run leased(queue_connection#1, []) with [queue_until -> elapsed {1000000001}; queue_read -> disconnected; queue_close -> closed] => done read {seen.disconnected {}, [13], 1, 1, 1} trace [queue_until(1000000001) -> elapsed {1000000001}; queue_read(queue_connection#1, 229) -> disconnected; queue_close(queue_connection#1) -> closed]
+//! run leased(queue_connection#1, []) with [queue_until -> elapsed {1000000001}; queue_read -> cancelled; queue_close -> closed] => done read {seen.cancelled {}, [13], 1, 1, 1} trace [queue_until(1000000001) -> elapsed {1000000001}; queue_read(queue_connection#1, 229) -> cancelled; queue_close(queue_connection#1) -> closed]
+//! run leased(queue_connection#1, []) with [queue_until -> elapsed {1000000001}; queue_read -> failed; queue_close -> closed] => done read {seen.failed {}, [13], 1, 1, 1} trace [queue_until(1000000001) -> elapsed {1000000001}; queue_read(queue_connection#1, 229) -> failed; queue_close(queue_connection#1) -> closed]
+//! run leased(queue_connection#1, []) with [queue_until -> elapsed {1000000001}; queue_read -> received {[]}; queue_close -> closed] => done read {seen.invalid_count {}, [13], 1, 1, 1} trace [queue_until(1000000001) -> elapsed {1000000001}; queue_read(queue_connection#1, 229) -> received {[]}; queue_close(queue_connection#1) -> closed]
+//! run leased(queue_connection#1, []) with [queue_until -> elapsed {1000000000}; queue_close -> closed] => done read {seen.failed {}, [13], 2, 0, 0} trace [queue_until(1000000001) -> elapsed {1000000000}; queue_close(queue_connection#1) -> closed]
+//! run leased(queue_connection#1, []) with [queue_until -> failed; queue_close -> closed] => done read {seen.failed {}, [13], 2, 0, 0} trace [queue_until(1000000001) -> failed; queue_close(queue_connection#1) -> closed]
+//! run leased(queue_connection#1, []) with [queue_until -> cancelled; queue_close -> closed] => done read {seen.cancelled {}, [13], 2, 0, 0} trace [queue_until(1000000001) -> cancelled; queue_close(queue_connection#1) -> closed]
+//! run leased(queue_connection#1, []) with [queue_until -> elapsed {1000000001}; queue_until -> elapsed {3000000000}; queue_close -> closed] => done read {seen.failed {}, [13], 1, 1, 1} trace [queue_until(1000000001) -> elapsed {1000000001}; queue_until(3000000001) -> elapsed {3000000000}; queue_close(queue_connection#1) -> closed]
+//! run leased(queue_connection#1, []) with [queue_until -> elapsed {1000000001}; queue_read -> received {[10, 81, 13, 10]}; queue_close -> failed] => done failed {} trace [queue_until(1000000001) -> elapsed {1000000001}; queue_read(queue_connection#1, 229) -> received {[10, 81, 13, 10]}; queue_close(queue_connection#1) -> failed]
+//! run leased(queue_connection#1, [112, 117, 116, 32, 49, 32, 50, 32, 51, 32, 53, 13, 10, 97]) with [queue_read -> received {[98, 13, 10, 9, 10, 13, 81, 13, 10]}; queue_close -> closed] => done read {seen.rejected {"JOB_TOO_BIG\r\n"}, [81, 13, 10], 2, 0, 0} trace [queue_read(queue_connection#1, 230) -> received {[98, 13, 10, 9, 10, 13, 81, 13, 10]}; queue_close(queue_connection#1) -> closed]
+//! run leased(queue_connection#1, [112, 117, 116, 32, 49, 32, 50, 32, 51, 32, 53, 13, 10, 97]) with [queue_until -> elapsed {1000000001}; queue_read -> received {[98, 13, 10, 9, 10, 13, 81, 13, 10]}; queue_close -> closed] => done read {seen.rejected {"JOB_TOO_BIG\r\n"}, [81, 13, 10], 1, 1, 1} trace [queue_until(1000000001) -> elapsed {1000000001}; queue_read(queue_connection#1, 230) -> received {[98, 13, 10, 9, 10, 13, 81, 13, 10]}; queue_close(queue_connection#1) -> closed]
+//! run leased(queue_connection#1, [112, 117, 116, 32, 49, 32, 50, 32, 51, 32, 53, 13, 10, 97]) with [queue_until -> elapsed {1000000001}; queue_until -> elapsed {3000000001}; queue_read -> received {[98, 13, 10, 9, 10, 13, 81, 13, 10]}; queue_close -> closed] => done read {seen.rejected {"JOB_TOO_BIG\r\n"}, [81, 13, 10], 0, 2, 2} trace [queue_until(1000000001) -> elapsed {1000000001}; queue_until(3000000001) -> elapsed {3000000001}; queue_read(queue_connection#1, 230) -> received {[98, 13, 10, 9, 10, 13, 81, 13, 10]}; queue_close(queue_connection#1) -> closed]
+//! run leased(queue_connection#1, [112, 117, 116, 32, 49, 32, 50, 32, 51, 32, 53, 13, 10, 97]) with [queue_until -> elapsed {3000000001}; queue_read -> received {[98, 13, 10, 9, 10, 13, 81, 13, 10]}; queue_close -> closed] => done read {seen.rejected {"JOB_TOO_BIG\r\n"}, [81, 13, 10], 0, 2, 2} trace [queue_until(1000000001) -> elapsed {3000000001}; queue_read(queue_connection#1, 230) -> received {[98, 13, 10, 9, 10, 13, 81, 13, 10]}; queue_close(queue_connection#1) -> closed]
+//! run leased(queue_connection#1, [112, 117, 116, 32, 49, 32, 50, 32, 51, 32, 53, 13, 10, 97]) with [queue_read -> received {[98, 13, 10]}; queue_until -> elapsed {1000000001}; queue_read -> received {[9]}; queue_until -> elapsed {3000000001}; queue_read -> received {[0, 1, 77]}; queue_close -> closed] => done read {seen.rejected {"JOB_TOO_BIG\r\n"}, [77], 0, 2, 2} trace [queue_read(queue_connection#1, 230) -> received {[98, 13, 10]}; queue_until(1000000001) -> elapsed {1000000001}; queue_read(queue_connection#1, 230) -> received {[9]}; queue_until(3000000001) -> elapsed {3000000001}; queue_read(queue_connection#1, 230) -> received {[0, 1, 77]}; queue_close(queue_connection#1) -> closed]
+//! run leased(queue_connection#1, [112, 117, 116, 32, 49, 32, 50, 32, 51, 32, 53, 13, 10, 97]) with [queue_until -> elapsed {1000000001}; queue_read -> received {[0, 0, 0, 0, 0]}; queue_until -> elapsed {3000000001}; queue_read -> received {[13, 0, 10, 13]}; queue_close -> closed] => done read {seen.rejected {"JOB_TOO_BIG\r\n"}, [0, 10, 13], 0, 2, 2} trace [queue_until(1000000001) -> elapsed {1000000001}; queue_read(queue_connection#1, 230) -> received {[0, 0, 0, 0, 0]}; queue_until(3000000001) -> elapsed {3000000001}; queue_read(queue_connection#1, 230) -> received {[13, 0, 10, 13]}; queue_close(queue_connection#1) -> closed]
+//! run leased(queue_connection#1, [112, 117, 116, 32, 49, 32, 50, 32, 51, 32, 53, 13, 10, 97]) with [queue_until -> elapsed {1000000001}; queue_read -> disconnected; queue_close -> closed] => done read {seen.disconnected {}, [], 1, 1, 1} trace [queue_until(1000000001) -> elapsed {1000000001}; queue_read(queue_connection#1, 230) -> disconnected; queue_close(queue_connection#1) -> closed]
+//! run leased(queue_connection#1, [112, 117, 116, 32, 49, 32, 50, 32, 51, 32, 53, 13, 10, 97]) with [queue_until -> elapsed {1000000001}; queue_read -> cancelled; queue_close -> closed] => done read {seen.cancelled {}, [], 1, 1, 1} trace [queue_until(1000000001) -> elapsed {1000000001}; queue_read(queue_connection#1, 230) -> cancelled; queue_close(queue_connection#1) -> closed]
+//! run leased(queue_connection#1, [112, 117, 116, 32, 49, 32, 50, 32, 51, 32, 53, 13, 10, 97]) with [queue_until -> elapsed {1000000001}; queue_read -> failed; queue_close -> closed] => done read {seen.failed {}, [], 1, 1, 1} trace [queue_until(1000000001) -> elapsed {1000000001}; queue_read(queue_connection#1, 230) -> failed; queue_close(queue_connection#1) -> closed]
+//! run leased(queue_connection#1, [112, 117, 116, 32, 49, 32, 50, 32, 51, 32, 53, 13, 10, 97]) with [queue_until -> elapsed {1000000001}; queue_read -> received {[]}; queue_close -> closed] => done read {seen.invalid_count {}, [], 1, 1, 1} trace [queue_until(1000000001) -> elapsed {1000000001}; queue_read(queue_connection#1, 230) -> received {[]}; queue_close(queue_connection#1) -> closed]
+//! run leased(queue_connection#1, [112, 117, 116, 32, 49, 32, 50, 32, 51, 32, 53, 13, 10, 97]) with [queue_until -> elapsed {1000000000}; queue_close -> closed] => done read {seen.failed {}, [], 2, 0, 0} trace [queue_until(1000000001) -> elapsed {1000000000}; queue_close(queue_connection#1) -> closed]
+//! run leased(queue_connection#1, [112, 117, 116, 32, 49, 32, 50, 32, 51, 32, 53, 13, 10, 97]) with [queue_until -> failed; queue_close -> closed] => done read {seen.failed {}, [], 2, 0, 0} trace [queue_until(1000000001) -> failed; queue_close(queue_connection#1) -> closed]
+//! run leased(queue_connection#1, [112, 117, 116, 32, 49, 32, 50, 32, 51, 32, 53, 13, 10, 97]) with [queue_until -> cancelled; queue_close -> closed] => done read {seen.cancelled {}, [], 2, 0, 0} trace [queue_until(1000000001) -> cancelled; queue_close(queue_connection#1) -> closed]
+//! run leased(queue_connection#1, [112, 117, 116, 32, 49, 32, 50, 32, 51, 32, 53, 13, 10, 97]) with [queue_until -> elapsed {1000000001}; queue_until -> elapsed {3000000000}; queue_close -> closed] => done read {seen.failed {}, [], 1, 1, 1} trace [queue_until(1000000001) -> elapsed {1000000001}; queue_until(3000000001) -> elapsed {3000000000}; queue_close(queue_connection#1) -> closed]
+//! run leased(queue_connection#1, [112, 117, 116, 32, 49, 32, 50, 32, 51, 32, 53, 13, 10, 97]) with [queue_until -> elapsed {1000000001}; queue_read -> received {[98, 13, 10, 9, 10, 13, 81, 13, 10]}; queue_close -> failed] => done failed {} trace [queue_until(1000000001) -> elapsed {1000000001}; queue_read(queue_connection#1, 230) -> received {[98, 13, 10, 9, 10, 13, 81, 13, 10]}; queue_close(queue_connection#1) -> failed]

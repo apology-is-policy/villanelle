@@ -1,0 +1,3 @@
+extern async control queue_until(deadline: i64)
+    ■ elapsed {now: i64} │ failed │ cancelled
+    uses clock.sleep

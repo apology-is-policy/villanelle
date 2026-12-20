@@ -28,7 +28,7 @@ pub copy variant stop: limit │ cancelled │ failed
 
 async control worker(admitted: client.peer, common: &cell<session.queue>, limit: u32)
     ■ finished {issues: u64}
-    uses clock.read, net.read, net.write, process.read
+    uses clock.read, clock.sleep, net.read, net.write, process.read
 │ ~who := ▾admitted
 │ Δ await client.talk(~who, common, limit, clock.source.live): stop {why}
 │ Δ client.close(common, ▾who): closed │ failed → ■ finished {1}

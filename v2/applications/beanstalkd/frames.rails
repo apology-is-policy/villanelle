@@ -1,4 +1,5 @@
 import "activity.rails" as activity
+import "held.rails" as held
 import "session.rails" as session
 import "input.rails" as input
 import "recovery.rails" as recovery
@@ -20,7 +21,8 @@ control reject(w: &~input.window, count: usize, reason: reply.status)
 ┄ The caller can issue a ticket before the next await. A rejected
 ┄ command has already advanced the window.
 pub async control read(
-    link: &queue_connection, w: &~input.window, limit: u32, common: &cell<session.queue>
+    link: &queue_connection, w: &~input.window, limit: u32,
+    common: &cell<session.queue>, book: &~held.ledger
 )
     ■ put {priority: u32, delay: u32, ttr: u32, size: u32, header: usize}
     ⇐ 0 < header ∧ header ≤ 224 ∧ size ≤ limit
@@ -55,7 +57,7 @@ pub async control read(
     ■ cancelled
     ■ invalid_count
     ■ inconsistent
-    uses net.read
+    uses net.read, clock.sleep
 │ ? limit > 1073741824 → ■ invalid_limit
 │ capacity := usize(limit) + 226
 │ ↻ frame
@@ -68,7 +70,7 @@ pub async control read(
 │ ║ │ ┆ ├ advanced
 │ ║ │ ┆ ├ invalid      → ■ inconsistent
 │ ║ │ ┆ └ inconsistent → ■ inconsistent
-│ ║ │ ┆ forward await drain(link, ~w, capacity, recovery.mode.line)
+│ ║ │ ┆ forward await drain(link, ~w, capacity, recovery.mode.line, common, ~book)
 │ ║ └ incomplete →
 │ ║   ┆ Δ await transport.receive(link, ~w, capacity)
 │ ║   ┆ ├ read          → ↑ frame
@@ -167,7 +169,7 @@ pub async control read(
 │ ║ ├ job_too_big {cut} → forward reject(~w, header + cut, reply.status.job_too_big)
 │ ║ └ discard {left}
 │ ║ Δ input.consume(~w, n): advanced │ invalid → ■ inconsistent │ inconsistent → ■ inconsistent
-│ ║ forward await drain(link, ~w, capacity, recovery.mode.oversized {left})
+│ ║ forward await drain(link, ~w, capacity, recovery.mode.oversized {left}, common, ~book)
 ╵
 
 ┄ Do not yield to another task merely to inspect a buffered body.
@@ -220,12 +222,13 @@ pub async control payload(
 ╵
 
 async control drain(
-    link: &queue_connection, w: &~input.window, capacity: usize, mode: recovery.mode
+    link: &queue_connection, w: &~input.window, capacity: usize, mode: recovery.mode,
+    common: &cell<session.queue>, book: &~held.ledger
 )
     ■ rejected {status: reply.status}
     ■ disconnected │ failed │ cancelled │ invalid_count │ inconsistent
-    uses net.read
-│ Δ await recovery.drain(link, ~w, capacity, mode)
+    uses net.read, clock.sleep
+│ Δ await recovery.drain(link, ~w, capacity, mode, common, ~book)
 │ ├ bad_format    → ■ rejected {reply.status.bad_format}
 │ ├ job_too_big   → ■ rejected {reply.status.job_too_big}
 │ ├ full          → ■ inconsistent

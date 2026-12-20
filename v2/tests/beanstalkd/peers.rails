@@ -6,7 +6,7 @@ import "../../applications/beanstalkd/transport.rails" as transport
 
 async control worker(admitted: client.peer, common: &cell<session.queue>, peer: u8)
     ■ finished {number: u8, reason: u8}
-    uses clock.read, net.read, net.write, process.read
+    uses clock.read, clock.sleep, net.read, net.write, process.read
 │ ~who := ▾admitted
 │ Δ await client.talk(~who, common, 4, clock.source.fixed {0}): stop {why}
 │ code: u8 := Δ why
@@ -27,7 +27,7 @@ async control worker(admitted: client.peer, common: &cell<session.queue>, peer: 
 pub async control pair(socket: &queue_listener)
     ■ ended {admission: u8, order: [u8], results: [u8], jobs: usize}
     ■ unbalanced
-    uses clock.read, net.accept, net.read, net.write, process.read
+    uses clock.read, clock.sleep, net.accept, net.read, net.write, process.read
 │ Δ session.create(): made {common}
 │ ~active: tasks<worker> := tasks()
 │ ~status: u8 := 0

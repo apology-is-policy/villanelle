@@ -9,7 +9,7 @@ control damage(common: &cell<session.queue>) ■ set
 
 pub async control probe(link: queue_connection, corrupt: bool)
     ■ closed {reason: u8} │ failed
-    uses clock.read, net.read, net.write, process.read
+    uses clock.read, clock.sleep, net.read, net.write, process.read
 │ Δ session.create(): made {common}
 │ ? corrupt → Δ damage(common): set
 │ forward await connection.serve(▾link, "", common)
