@@ -2919,6 +2919,11 @@ live reply links. The caller still selects the client and removes
 the watches. The fixture takes the first client explicitly and
 does not measure dispatch order.
 
+Section 16.525 checks one choice from the waiting line of the
+default tube. The tests cover broken links before the send and
+a receiver that has already gone away. Running until no more jobs
+can be assigned and driving this path from the server remain.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

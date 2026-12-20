@@ -1,0 +1,42 @@
+import "reserve.rails" as reserve
+import "session.rails" as session
+import "wait_room.rails" as room
+import "waiter.rails" as waiter
+import "waiting_lines.rails" as lines
+import "waiting_rows.rails" as rows
+
+┄ The running server uses only the default tube. Validate every
+┄ watch that a successful send would remove before giving the reply.
+pub control next(q: &~session.queue, t: &~rows.table, now: i64)
+    ■ idle
+    ■ sent {key: room.ticket, until: i64}
+    ■ stopped {key: room.ticket, why: waiter.finish}
+    ■ inconsistent
+│ ? len(t.seats.lists.lines) = 0 → ■ inconsistent
+│ ? u64(q.tube.waiting) ≠ u64(len(t.seats.lists.lines[0].entries)) → ■ inconsistent
+│ ? q.tube.waiting > q.tube.watchers ∨ q.tube.waiting > q.people.workers → ■ inconsistent
+│ Δ lines.front(t.seats.lists, 0)
+│ ├ chosen {client, pos}
+│ ├ empty   → ■ idle
+│ └ invalid → ■ inconsistent
+│ Δ reserve.front(~q.tube, now): item │ empty → ■ idle
+│ ? client ≥ len(t.seats.clients) → ■ inconsistent
+│ key := room.ticket {client, t.seats.clients[client].owner}
+│ Δ lines.can_withdraw(t.seats.lists, client): valid │ invalid → ■ inconsistent
+│ Δ rows.offer(~q, ~t, key, now)
+│ ├ finished {why}
+│ ├ waiting      → ■ inconsistent
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+│ Δ why
+│ ├ sent {until} →
+│ │ ┆ Δ lines.delivered(~t.seats.lists, 0, client): removed │ invalid → ■ inconsistent
+│ │ ┆ ■ sent {key, until}
+│ ├ gone
+│ ├ overflow
+│ ├ exhausted
+│ ├ inconsistent
+│ └ withdrawn
+│ Δ lines.withdraw(~t.seats.lists, client): removed │ invalid → ■ inconsistent
+│ ■ stopped {key, why}
+╵

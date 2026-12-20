@@ -66,12 +66,16 @@ control check_move(q: &lists, client: usize, rank: usize, w: watch) ■ valid �
 │ ■ valid
 ╵
 
-pub control withdraw(q: &~lists, client: usize) ■ removed │ invalid
+pub control can_withdraw(q: &lists, client: usize) ■ valid │ invalid
 │ ? client ≥ len(q.watching) ∨ len(q.watching[client]) = 0 → ■ invalid
 │ ↻ inspect(rank: usize := 0)
-│ ║ ? rank ≥ len(q.watching[client]) → □
+│ ║ ? rank ≥ len(q.watching[client]) → ■ valid
 │ ║ Δ check_move(q, client, rank, q.watching[client][rank]): valid │ invalid → ■ invalid
 │ ║ ↑ inspect(rank + 1)
+╵
+
+pub control withdraw(q: &~lists, client: usize) ■ removed │ invalid
+│ Δ can_withdraw(q, client): valid │ invalid → ■ invalid
 │ ↻ erase(rank: usize := 0)
 │ ║ ? client ≥ len(q.watching) → ■ invalid
 │ ║ ? rank ≥ len(q.watching[client]) → ■ removed

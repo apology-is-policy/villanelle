@@ -19215,6 +19215,35 @@ using the wrong time. The kernel validated 12,850 certificates.
 The earlier 384 cases for the table and waiter still agreed in
 both interpreters.
 
+### 16.525 Advance the waiting line only on delivery, 18 December 2026
+
+[Dispatch](../../v2/applications/beanstalkd/dispatch.rails) reads
+the next client of the default tube and checks the links of every
+watch that a send would remove. It checks the number waiting
+against the list, watchers and workers. A paused or empty queue
+leaves the turn in place. A delivery advances the cursor of the
+source tube. A refusal removes the client and keeps the cursor.
+
+```sh
+cd v2
+vn2 test tests/beanstalkd/dispatch.rails
+cargo test --locked --test beanstalkd_jobs only_a_delivered_job
+```
+
+The [fixture](../../v2/tests/beanstalkd/dispatch.rails) varies the
+starting cursor, prior claim, time and availability of the
+receiver. It checks the chosen owner, reply, deadline, ledger,
+next client and cursor. A damaged second watch or a bad link on
+the row that would move must stop the offer before it gives away
+the job. These cases check that the ready job and senders remain.
+
+All 100 cases agreed in the two interpreters and in four native
+builds at 32 and 64 bits and levels 0 and 2. They caught 18 changes
+including skipping the check of the other watches and spending a
+turn on a failed offer. The kernel validated 13,588 certificates.
+The earlier 785 cases across eight fixtures agreed in both
+interpreters.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

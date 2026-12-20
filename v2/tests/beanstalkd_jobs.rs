@@ -729,3 +729,8 @@ fn collecting_a_finished_request_leaves_the_other_clients_in_place() {
 fn a_waiter_can_collect_its_ledger_after_its_slot_moves_during_an_offer() {
     check_client("row_offer", include_str!("beanstalkd/row_offer.rails"), 46);
 }
+
+#[test]
+fn only_a_delivered_job_advances_the_selected_tube_cursor() {
+    check_client("dispatch", include_str!("beanstalkd/dispatch.rails"), 100);
+}
