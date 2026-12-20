@@ -84,3 +84,67 @@ pub control pause(t: &~table, slot: usize, now: i64, seconds: u32)
 │ Δ schedule.pause(~v, now, seconds): paused {until} │ overflow → ■ overflow
 │ ■ changed {v.pauses, until}
 ╵
+
+┄ Only a listing position changes when the last live tube takes
+┄ the place of another in the list. Its slot number stays put.
+pub control relocate(t: &~table, slot: usize, at: usize) ■ moved │ invalid
+│ ? at = usize.max → ■ invalid
+│ Δ ~t
+│ ├ combined {both} →
+│ │ ┆ ? slot ≥ len(both) → ■ invalid
+│ │ ┆ ? both[slot].key.at = usize.max → ■ invalid
+│ │ ┆ both[slot].key.at ← at
+│ ├ separate {keys, states} →
+│ │ ┆ ? slot ≥ len(keys) → ■ invalid
+│ │ ┆ ? keys[slot].at = usize.max → ■ invalid
+│ │ ┆ keys[slot].at ← at
+│ └ indirect {keys, seats} →
+│   ┆ ? slot ≥ len(keys) → ■ invalid
+│   ┆ ? keys[slot].at = usize.max → ■ invalid
+│   ┆ keys[slot].at ← at
+│ ■ moved
+╵
+
+pub control clear(t: &~table, slot: usize) ■ cleared │ invalid
+│ empty := label {"", usize.max}
+│ Δ ~t
+│ ├ combined {both} →
+│ │ ┆ ? slot ≥ len(both) → ■ invalid
+│ │ ┆ ? both[slot].key.at = usize.max → ■ invalid
+│ │ ┆ Δ schedule.create(0): made {value}
+│ │ ┆ both[slot] ← record {empty, value}
+│ ├ separate {keys, states} →
+│ │ ┆ ? slot ≥ len(keys) ∨ slot ≥ len(states) → ■ invalid
+│ │ ┆ ? keys[slot].at = usize.max → ■ invalid
+│ │ ┆ Δ schedule.create(0): made {value}
+│ │ ┆ keys[slot] ← empty
+│ │ ┆ states[slot] ← value
+│ └ indirect {keys, seats} →
+│   ┆ ? slot ≥ len(keys) ∨ slot ≥ len(seats) → ■ invalid
+│   ┆ ? keys[slot].at = usize.max → ■ invalid
+│   ┆ keys[slot] ← empty
+│   ┆ seats[slot] ← seat.vacant
+│ ■ cleared
+╵
+
+pub control reuse(t: &~table, slot: usize, name: string, at: usize) ■ filled │ invalid
+│ ? slot = usize.max ∨ len(name) = 0 ∨ at = usize.max → ■ invalid
+│ key := label {name, at}
+│ Δ schedule.create(slot + 1): made {value}
+│ Δ ~t
+│ ├ combined {both} →
+│ │ ┆ ? slot ≥ len(both) → ■ invalid
+│ │ ┆ ? both[slot].key.at ≠ usize.max → ■ invalid
+│ │ ┆ both[slot] ← record {key, value}
+│ ├ separate {keys, states} →
+│ │ ┆ ? slot ≥ len(keys) ∨ slot ≥ len(states) → ■ invalid
+│ │ ┆ ? keys[slot].at ≠ usize.max → ■ invalid
+│ │ ┆ keys[slot] ← key
+│ │ ┆ states[slot] ← value
+│ └ indirect {keys, seats} →
+│   ┆ ? slot ≥ len(keys) ∨ slot ≥ len(seats) → ■ invalid
+│   ┆ ? keys[slot].at ≠ usize.max → ■ invalid
+│   ┆ keys[slot] ← key
+│   ┆ seats[slot] ← seat.live {box(value)}
+│ ■ filled
+╵

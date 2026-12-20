@@ -3104,6 +3104,11 @@ a saved copy of the entry. The regressions are
 The original tube client again uses both paths and exercises a
 cross-module loan in the native suite.
 
+**18 December 2026, recycling a tube.** The three candidates
+have tests for the gap between removal and insertion (oracle
+16.552). These tests take the slot and the new listing position
+as inputs. They do not measure lookup or choose a layout.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

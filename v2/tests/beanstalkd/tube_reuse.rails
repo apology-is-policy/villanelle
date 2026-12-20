@@ -1,0 +1,196 @@
+import "../../../experiments/collections_review/tube_names/slots.rails" as slots
+
+control vacant(t: &slots.table, slot: usize) ■ clear │ stale
+│ Δ t
+│ ├ combined {both} →
+│ │ ┆ ? slot ≥ len(both) → ■ stale
+│ │ ┆ ? len(both[slot].key.name) ≠ 0 ∨ both[slot].value.number ≠ 0 → ■ stale
+│ ├ separate {keys, states} →
+│ │ ┆ ? slot ≥ len(keys) ∨ slot ≥ len(states) → ■ stale
+│ │ ┆ ? len(keys[slot].name) ≠ 0 ∨ states[slot].number ≠ 0 → ■ stale
+│ └ indirect {keys, seats} →
+│   ┆ ? slot ≥ len(keys) ∨ slot ≥ len(seats) → ■ stale
+│   ┆ ? len(keys[slot].name) ≠ 0 → ■ stale
+│   ┆ Δ seats[slot]: vacant │ live → ■ stale
+│ ■ clear
+╵
+
+pub control replace(choice: u8, drop: usize, last: usize, see: usize)
+    ■ seen {name: string, at: usize, number: usize, pauses: u64}
+    ■ invalid │ missing │ inconsistent
+│ Δ slots.create(choice): made {~t} │ invalid → ■ invalid
+│ names := ["a", "b", "c", "d"]
+│ ↻ more(i: usize := 0)
+│ ║ ⊢ i ≤ len(names)
+│ ║ ? i = len(names) → □ change
+│ ║ Δ slots.append(~t, clone(names[i]), i): added {slot} │ invalid → ■ inconsistent
+│ ║ Δ slots.pause(~t, slot, 7, 2): changed │ missing → ■ inconsistent │ overflow → ■ inconsistent
+│ ║ ↑ more(i + 1)
+╞═ change
+│ ┆ Δ slots.reuse(~t, drop, "wrong", 4): invalid │ filled → ■ inconsistent
+│ ┆ Δ slots.clear(~t, drop): cleared │ invalid → ■ invalid
+│ ┆ Δ vacant(t, drop): clear │ stale → ■ inconsistent
+│ ┆ Δ slots.clear(~t, drop): invalid │ cleared → ■ inconsistent
+│ ┆ Δ slots.read(t, drop): missing │ found → ■ inconsistent
+│ ┆ Δ slots.edit(~t, drop): missing │ found → ■ inconsistent
+│ ┆ Δ slots.relocate(~t, drop, 0): invalid │ moved → ■ inconsistent
+│ ┆ Δ slots.relocate(~t, last, usize.max): invalid │ moved → ■ inconsistent
+│ ┆ Δ slots.relocate(~t, last, drop): moved │ invalid → ■ invalid
+│ ┆ Δ slots.reuse(~t, drop, "", last): invalid │ filled → ■ inconsistent
+│ ┆ Δ slots.reuse(~t, drop, "new", usize.max): invalid │ filled → ■ inconsistent
+│ ┆ Δ slots.reuse(~t, drop, "new", last): filled │ invalid → ■ inconsistent
+│ ┆ Δ slots.read(t, see): found {key} │ missing → ■ missing
+│ ┆ name := clone(key.name)
+│ ┆ at := usize(key.at)
+│ ┆ Δ slots.edit(~t, see): found {v} │ missing → ■ inconsistent
+│ ┆ ? v.number ≠ v.buried_jobs.tube → ■ inconsistent
+│ ┆ ■ seen {name, at, v.number, v.pauses}
+╵
+
+//! run replace(0, 0, 0, 0) => done invalid {}
+//! run replace(0, 0, 1, 0) => done seen {"new", 1, 1, 0}
+//! run replace(0, 0, 1, 1) => done seen {"b", 0, 2, 1}
+//! run replace(0, 0, 1, 2) => done seen {"c", 2, 3, 1}
+//! run replace(0, 0, 1, 3) => done seen {"d", 3, 4, 1}
+//! run replace(0, 0, 1, 4) => done missing {}
+//! run replace(0, 0, 3, 0) => done seen {"new", 3, 1, 0}
+//! run replace(0, 0, 3, 1) => done seen {"b", 1, 2, 1}
+//! run replace(0, 0, 3, 2) => done seen {"c", 2, 3, 1}
+//! run replace(0, 0, 3, 3) => done seen {"d", 0, 4, 1}
+//! run replace(0, 0, 3, 4) => done missing {}
+//! run replace(0, 0, 4, 0) => done invalid {}
+//! run replace(0, 1, 1, 0) => done invalid {}
+//! run replace(0, 1, 2, 0) => done seen {"a", 0, 1, 1}
+//! run replace(0, 1, 2, 1) => done seen {"new", 2, 2, 0}
+//! run replace(0, 1, 2, 2) => done seen {"c", 1, 3, 1}
+//! run replace(0, 1, 2, 3) => done seen {"d", 3, 4, 1}
+//! run replace(0, 1, 2, 4) => done missing {}
+//! run replace(0, 1, 0, 0) => done seen {"a", 1, 1, 1}
+//! run replace(0, 1, 0, 1) => done seen {"new", 0, 2, 0}
+//! run replace(0, 1, 0, 2) => done seen {"c", 2, 3, 1}
+//! run replace(0, 1, 0, 3) => done seen {"d", 3, 4, 1}
+//! run replace(0, 1, 0, 4) => done missing {}
+//! run replace(0, 1, 4, 0) => done invalid {}
+//! run replace(0, 2, 2, 0) => done invalid {}
+//! run replace(0, 2, 3, 0) => done seen {"a", 0, 1, 1}
+//! run replace(0, 2, 3, 1) => done seen {"b", 1, 2, 1}
+//! run replace(0, 2, 3, 2) => done seen {"new", 3, 3, 0}
+//! run replace(0, 2, 3, 3) => done seen {"d", 2, 4, 1}
+//! run replace(0, 2, 3, 4) => done missing {}
+//! run replace(0, 2, 1, 0) => done seen {"a", 0, 1, 1}
+//! run replace(0, 2, 1, 1) => done seen {"b", 2, 2, 1}
+//! run replace(0, 2, 1, 2) => done seen {"new", 1, 3, 0}
+//! run replace(0, 2, 1, 3) => done seen {"d", 3, 4, 1}
+//! run replace(0, 2, 1, 4) => done missing {}
+//! run replace(0, 2, 4, 0) => done invalid {}
+//! run replace(0, 3, 3, 0) => done invalid {}
+//! run replace(0, 3, 0, 0) => done seen {"a", 3, 1, 1}
+//! run replace(0, 3, 0, 1) => done seen {"b", 1, 2, 1}
+//! run replace(0, 3, 0, 2) => done seen {"c", 2, 3, 1}
+//! run replace(0, 3, 0, 3) => done seen {"new", 0, 4, 0}
+//! run replace(0, 3, 0, 4) => done missing {}
+//! run replace(0, 3, 2, 0) => done seen {"a", 0, 1, 1}
+//! run replace(0, 3, 2, 1) => done seen {"b", 1, 2, 1}
+//! run replace(0, 3, 2, 2) => done seen {"c", 3, 3, 1}
+//! run replace(0, 3, 2, 3) => done seen {"new", 2, 4, 0}
+//! run replace(0, 3, 2, 4) => done missing {}
+//! run replace(0, 3, 4, 0) => done invalid {}
+//! run replace(0, 4, 0, 0) => done invalid {}
+//! run replace(1, 0, 0, 0) => done invalid {}
+//! run replace(1, 0, 1, 0) => done seen {"new", 1, 1, 0}
+//! run replace(1, 0, 1, 1) => done seen {"b", 0, 2, 1}
+//! run replace(1, 0, 1, 2) => done seen {"c", 2, 3, 1}
+//! run replace(1, 0, 1, 3) => done seen {"d", 3, 4, 1}
+//! run replace(1, 0, 1, 4) => done missing {}
+//! run replace(1, 0, 3, 0) => done seen {"new", 3, 1, 0}
+//! run replace(1, 0, 3, 1) => done seen {"b", 1, 2, 1}
+//! run replace(1, 0, 3, 2) => done seen {"c", 2, 3, 1}
+//! run replace(1, 0, 3, 3) => done seen {"d", 0, 4, 1}
+//! run replace(1, 0, 3, 4) => done missing {}
+//! run replace(1, 0, 4, 0) => done invalid {}
+//! run replace(1, 1, 1, 0) => done invalid {}
+//! run replace(1, 1, 2, 0) => done seen {"a", 0, 1, 1}
+//! run replace(1, 1, 2, 1) => done seen {"new", 2, 2, 0}
+//! run replace(1, 1, 2, 2) => done seen {"c", 1, 3, 1}
+//! run replace(1, 1, 2, 3) => done seen {"d", 3, 4, 1}
+//! run replace(1, 1, 2, 4) => done missing {}
+//! run replace(1, 1, 0, 0) => done seen {"a", 1, 1, 1}
+//! run replace(1, 1, 0, 1) => done seen {"new", 0, 2, 0}
+//! run replace(1, 1, 0, 2) => done seen {"c", 2, 3, 1}
+//! run replace(1, 1, 0, 3) => done seen {"d", 3, 4, 1}
+//! run replace(1, 1, 0, 4) => done missing {}
+//! run replace(1, 1, 4, 0) => done invalid {}
+//! run replace(1, 2, 2, 0) => done invalid {}
+//! run replace(1, 2, 3, 0) => done seen {"a", 0, 1, 1}
+//! run replace(1, 2, 3, 1) => done seen {"b", 1, 2, 1}
+//! run replace(1, 2, 3, 2) => done seen {"new", 3, 3, 0}
+//! run replace(1, 2, 3, 3) => done seen {"d", 2, 4, 1}
+//! run replace(1, 2, 3, 4) => done missing {}
+//! run replace(1, 2, 1, 0) => done seen {"a", 0, 1, 1}
+//! run replace(1, 2, 1, 1) => done seen {"b", 2, 2, 1}
+//! run replace(1, 2, 1, 2) => done seen {"new", 1, 3, 0}
+//! run replace(1, 2, 1, 3) => done seen {"d", 3, 4, 1}
+//! run replace(1, 2, 1, 4) => done missing {}
+//! run replace(1, 2, 4, 0) => done invalid {}
+//! run replace(1, 3, 3, 0) => done invalid {}
+//! run replace(1, 3, 0, 0) => done seen {"a", 3, 1, 1}
+//! run replace(1, 3, 0, 1) => done seen {"b", 1, 2, 1}
+//! run replace(1, 3, 0, 2) => done seen {"c", 2, 3, 1}
+//! run replace(1, 3, 0, 3) => done seen {"new", 0, 4, 0}
+//! run replace(1, 3, 0, 4) => done missing {}
+//! run replace(1, 3, 2, 0) => done seen {"a", 0, 1, 1}
+//! run replace(1, 3, 2, 1) => done seen {"b", 1, 2, 1}
+//! run replace(1, 3, 2, 2) => done seen {"c", 3, 3, 1}
+//! run replace(1, 3, 2, 3) => done seen {"new", 2, 4, 0}
+//! run replace(1, 3, 2, 4) => done missing {}
+//! run replace(1, 3, 4, 0) => done invalid {}
+//! run replace(1, 4, 0, 0) => done invalid {}
+//! run replace(2, 0, 0, 0) => done invalid {}
+//! run replace(2, 0, 1, 0) => done seen {"new", 1, 1, 0}
+//! run replace(2, 0, 1, 1) => done seen {"b", 0, 2, 1}
+//! run replace(2, 0, 1, 2) => done seen {"c", 2, 3, 1}
+//! run replace(2, 0, 1, 3) => done seen {"d", 3, 4, 1}
+//! run replace(2, 0, 1, 4) => done missing {}
+//! run replace(2, 0, 3, 0) => done seen {"new", 3, 1, 0}
+//! run replace(2, 0, 3, 1) => done seen {"b", 1, 2, 1}
+//! run replace(2, 0, 3, 2) => done seen {"c", 2, 3, 1}
+//! run replace(2, 0, 3, 3) => done seen {"d", 0, 4, 1}
+//! run replace(2, 0, 3, 4) => done missing {}
+//! run replace(2, 0, 4, 0) => done invalid {}
+//! run replace(2, 1, 1, 0) => done invalid {}
+//! run replace(2, 1, 2, 0) => done seen {"a", 0, 1, 1}
+//! run replace(2, 1, 2, 1) => done seen {"new", 2, 2, 0}
+//! run replace(2, 1, 2, 2) => done seen {"c", 1, 3, 1}
+//! run replace(2, 1, 2, 3) => done seen {"d", 3, 4, 1}
+//! run replace(2, 1, 2, 4) => done missing {}
+//! run replace(2, 1, 0, 0) => done seen {"a", 1, 1, 1}
+//! run replace(2, 1, 0, 1) => done seen {"new", 0, 2, 0}
+//! run replace(2, 1, 0, 2) => done seen {"c", 2, 3, 1}
+//! run replace(2, 1, 0, 3) => done seen {"d", 3, 4, 1}
+//! run replace(2, 1, 0, 4) => done missing {}
+//! run replace(2, 1, 4, 0) => done invalid {}
+//! run replace(2, 2, 2, 0) => done invalid {}
+//! run replace(2, 2, 3, 0) => done seen {"a", 0, 1, 1}
+//! run replace(2, 2, 3, 1) => done seen {"b", 1, 2, 1}
+//! run replace(2, 2, 3, 2) => done seen {"new", 3, 3, 0}
+//! run replace(2, 2, 3, 3) => done seen {"d", 2, 4, 1}
+//! run replace(2, 2, 3, 4) => done missing {}
+//! run replace(2, 2, 1, 0) => done seen {"a", 0, 1, 1}
+//! run replace(2, 2, 1, 1) => done seen {"b", 2, 2, 1}
+//! run replace(2, 2, 1, 2) => done seen {"new", 1, 3, 0}
+//! run replace(2, 2, 1, 3) => done seen {"d", 3, 4, 1}
+//! run replace(2, 2, 1, 4) => done missing {}
+//! run replace(2, 2, 4, 0) => done invalid {}
+//! run replace(2, 3, 3, 0) => done invalid {}
+//! run replace(2, 3, 0, 0) => done seen {"a", 3, 1, 1}
+//! run replace(2, 3, 0, 1) => done seen {"b", 1, 2, 1}
+//! run replace(2, 3, 0, 2) => done seen {"c", 2, 3, 1}
+//! run replace(2, 3, 0, 3) => done seen {"new", 0, 4, 0}
+//! run replace(2, 3, 0, 4) => done missing {}
+//! run replace(2, 3, 2, 0) => done seen {"a", 0, 1, 1}
+//! run replace(2, 3, 2, 1) => done seen {"b", 1, 2, 1}
+//! run replace(2, 3, 2, 2) => done seen {"c", 3, 3, 1}
+//! run replace(2, 3, 2, 3) => done seen {"new", 2, 4, 0}
+//! run replace(2, 3, 2, 4) => done missing {}
+//! run replace(2, 3, 4, 0) => done invalid {}
+//! run replace(2, 4, 0, 0) => done invalid {}

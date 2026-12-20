@@ -804,3 +804,12 @@ fn each_tube_keeps_its_pause_and_its_position_in_all_three_layouts() {
         79,
     );
 }
+
+#[test]
+fn reusing_a_tube_slot_clears_its_past_without_clearing_its_neighbour() {
+    check_client(
+        "tube_reuse",
+        include_str!("beanstalkd/tube_reuse.rails"),
+        147,
+    );
+}

@@ -20034,6 +20034,22 @@ behaviour checks. The tube client in section 16.550 now also calls
 `schedule.poll_pause` through the direct import on a record lent
 through the experiment. Its 79 cases passed at both widths.
 
+### 16.552 Vacant and reused tube slots, 18 December 2026
+
+In the three candidates of section 16.550, clear a slot, move
+the position of a surviving name and reuse the empty slot.
+The fixture `v2/tests/beanstalkd/tube_reuse.rails` inspects the
+vacant representation between removal and insertion. The label
+has lost the name. The two inline states have number zero. The
+boxed seat is vacant. Reading or moving the slot now fails.
+A live slot refuses replacement. The new occupant starts with
+zero pauses while every survivor retains one.
+
+`reusing_a_tube_slot_clears_its_past_without_clearing_its_neighbour`
+compares 147 scripts at both widths. All 18 deliberate changes
+failed, including retaining the old box, storing the wrong number
+and moving the label of the first slot.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
