@@ -3127,6 +3127,12 @@ driver has checked examples and separate allocation probes
 (oracle 16.555). Its counts include the spare capacity of the
 free list. The timing comparison with Rust is still to come.
 
+**18 December 2026, comparison before timing.** The Rust and
+Villanelle drivers for tube records agree on the scripts and
+meet the separate allocation predictions (oracle 16.556).
+The timing runs and the choice of where to keep each record
+remain open.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

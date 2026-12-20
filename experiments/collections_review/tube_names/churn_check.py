@@ -75,6 +75,8 @@ def check(directory, binary):
 
 def profiles(directory, binary):
     """Check all allocations for a smaller directory without the name index."""
+    indirect = 8 if binary == "rust-counted" else 16
+    name_bytes = 3 if binary == "rust-counted" else 4
     path = directory / "cost.bin"
     for peak, stride, steps in ((1, 1, 0), (1, 1, 9), (4, 2, 8), (8, 8, 1),
                                 (16, 2, 2), (64, 1, 5), (128, 2, 4)):
@@ -87,9 +89,9 @@ def profiles(directory, binary):
         grows = steps and capacity_free == free
         new = max(4, 2 * capacity_free) if grows else capacity_free
         for layout in range(3):
-            # Each key owns four bytes. Only occupied indirect seats own a tube.
-            base = capacity * (32 + 8 + (16 if layout == 2 else 160))
-            payload = 4 + (160 if layout == 2 else 0)
+            # Villanelle also keeps a trailing zero. Only occupied boxes own a tube.
+            base = capacity * (32 + 8 + (indirect if layout == 2 else 160))
+            payload = name_bytes + (160 if layout == 2 else 0)
             before = base + 8 * capacity_free + active * payload
             after = before + 8 * (new - capacity_free)
             change = steps * (2 if layout == 2 else 1) + bool(grows)
@@ -117,7 +119,12 @@ def build(vn2, directory):
         subprocess.run(["clang", "-O3", "-flto", "-Wall", "-Wextra", "-Werror", *linker,
                         "-I.", "module.o", HERE / "churn.c", "-o", name], check=True, cwd=directory)
         check(directory, name)
-    profiles(directory, 'villanelle-counted')
+    profiles(directory, "villanelle-counted")
+    for name, flags in [("rust", []), ("rust-counted", ["--cfg", "allocation_counts"])]:
+        subprocess.run(["rustc", "--edition=2021", "-D", "warnings", "-C", "opt-level=3",
+                        *flags, HERE / "churn.rs", "-o", directory / name], check=True)
+        check(directory, name)
+    profiles(directory, "rust-counted")
 
 
 if __name__ == "__main__":

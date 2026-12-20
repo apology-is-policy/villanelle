@@ -20107,6 +20107,25 @@ bytes and the states 640. Changing the command, stride, count,
 cumulative result, time, requested bytes or any of the three
 live-byte observations failed a check. Fourteen changes tried.
 
+### 16.556 Checking the Rust workload on tube records, 18 December 2026
+
+Run the command in section 16.555. It also builds the Rust
+comparison twice at optimisation level three, once with the
+allocation counter. The Rust program takes the same file of
+names and commands, keeps the same fields in each tube, pauses
+on a hit, swaps the last entry into a gap and uses the same
+threshold for its ordered map. After timing the work interval
+it checks the lookup, position and pause count of every live tube.
+
+Each of the four builds gave 96 accepted and 116 refused results.
+Both counted builds also gave the 21 predicted allocation profiles.
+The prediction allows for a trailing byte on each Villanelle name
+and an eight-byte optional pointer in Rust against a 16-byte
+tagged seat in Villanelle on this target. All 12 changes to the
+Rust comparison failed, including keeping deletion order, using
+the wrong name after a replacement and reporting zero time for
+the 128-tube sample.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
