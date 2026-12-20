@@ -3161,6 +3161,12 @@ after 26 seconds with over 1 GB resident and split those steps.
 The resulting 101 cases check the list operation. A client command
 still needs the named directory and tube reference counts.
 
+A retiring seat can give its watches to the disconnect handler
+(oracle 16.562). The server still drops that vector without visiting
+the entries, since every peer currently watches only the default
+tube. The named service must return reservations before releasing
+the watches in order, then release the tube used for puts.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

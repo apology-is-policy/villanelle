@@ -20242,6 +20242,24 @@ ignores, damaged links and duplicate target or tail. Both interpreters
 and the native comparison agreed. The checker validated 544
 certificates. Each of 15 deliberate changes failed a case.
 
+### 16.562 Releasing the watches on disconnect, 18 December 2026
+
+In `v2` run `cargo test --test beanstalkd_jobs retiring_a_client`
+and `cargo test --test beanstalkd_jobs a_new_owner`.
+After checking the owner, the request position and every watch,
+`wait_room.retire` transfers the vector to the caller. The old
+ticket cannot retire a new occupant. The caller can now release
+the old watches even if another connection has claimed the seat.
+
+Upstream `ms_clear` repeatedly deletes element zero. Given watches
+one, two and three it releases one, three and two. The last tube
+fills the gap each time. The order can affect the global listing
+(16.549). The 114 new cases recycle the seat before inspecting
+the detached watches and check refusals on both sides of the
+transfer. Both interpreters and the native comparison agreed.
+The 100 earlier cases also agreed. The checker validated 693
+certificates and 16 deliberate changes failed.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

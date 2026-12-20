@@ -45,21 +45,30 @@ pub control join(d: &~directory, owner: u64)
 │ ■ joined {ticket {at, owner}}
 ╵
 
-control erase(watches: &~[lines.watch]) ■ cleared
-│ ↻ more
-│ ║ Δ watches.pop(): item → ↑ more │ empty → ■ cleared
-╵
-
-pub control depart(d: &~directory, key: ticket)
-    ■ left │ missing │ busy │ inconsistent
+┄ Transfer all watches before recycling the seat. The caller
+┄ can release their tube references after returning reservations.
+pub control retire(d: &~directory, key: ticket)
+    ■ retired {watches: [lines.watch]} │ missing │ busy │ inconsistent
 │ Δ find(d, key): active {position} │ missing → ■ missing
 │ ? position ≠ usize.max → ■ busy
 │ at := key.client
 │ ? at ≥ len(d.clients) ∨ at ≥ len(d.lists.watching) → ■ inconsistent
+│ ? len(d.lists.watching[at]) = 0 → ■ inconsistent
 │ ∀ w ∈ d.lists.watching[at]
 │ ║ ? w.at ≠ usize.max → ■ busy
-│ Δ erase(~d.lists.watching[at]): cleared
+│ ║ ? w.tube ≥ len(d.lists.lines) → ■ inconsistent
+│ Δ d.lists.watching[at].split_off(0)
+│ ├ split {all}
+│ └ out_of_bounds → ■ inconsistent
 │ d.clients[at] ← seat {0, usize.max}
 │ d.free.push(at)
-│ ■ left
+│ ■ retired {all}
+╵
+
+pub control depart(d: &~directory, key: ticket) ■ left │ missing │ busy │ inconsistent
+│ Δ retire(~d, key)
+│ ├ retired      → ■ left
+│ ├ missing      → ■ missing
+│ ├ busy         → ■ busy
+│ └ inconsistent → ■ inconsistent
 ╵

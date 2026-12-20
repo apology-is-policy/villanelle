@@ -827,3 +827,8 @@ fn the_tube_index_survives_removal_and_tracks_the_listing() {
 fn ignoring_a_watch_swaps_the_last_rank_and_preserves_a_sole_watch() {
     check_client("ignore", include_str!("beanstalkd/ignore.rails"), 101);
 }
+
+#[test]
+fn retiring_a_client_hands_over_its_watches_in_disconnect_order() {
+    check_client("retire", include_str!("beanstalkd/retire.rails"), 114);
+}

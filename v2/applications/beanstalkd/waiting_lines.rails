@@ -146,3 +146,13 @@ pub control ignore(q: &~lists, client: usize, tube: usize)
 │ ? len(q.watching[client]) = 1 → ■ last
 │ forward drop_watch(~q.watching[client], at)
 ╵
+
+┄ A disconnect drops the first watch repeatedly, including
+┄ the last one. Each removal fills the gap from the tail.
+pub control release(watches: &~[watch]) ■ dropped {tube: usize} │ empty │ busy │ invalid
+│ ? len(watches) = 0 → ■ empty
+│ first := watches[0]
+│ ? first.at ≠ usize.max ∨ watches[len(watches) - 1].at ≠ usize.max → ■ busy
+│ Δ drop_watch(~watches, 0): removed │ invalid → ■ invalid
+│ ■ dropped {first.tube}
+╵
