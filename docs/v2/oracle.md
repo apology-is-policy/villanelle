@@ -18642,6 +18642,28 @@ write lost the wake in all six failed writes. For the one second
 delay the first result changed from `closed {2, 1000000000, 1000000000}`
 to `closed {2, 0, 1000000000}`.
 
+### 16.501 Keep each waiting position on its watch, 18 December 2026
+
+Following the [comparison](../../experiments/collections_review/watches/README.md)
+in §16.485 the author chose the position on the watch.
+[Registering a worker](../../v2/applications/beanstalkd/waiting_lines.rails)
+places a pair on each tube. The pair names the client and the
+index in its own list of watches. A repeated subscription
+adds nothing. A client cannot add a watch while waiting.
+Before adding the first entry, check every destination
+and require every position to be vacant.
+
+```sh
+cd v2
+cargo test --test beanstalkd_jobs each_watch_records_its_own_position_in_the_tube
+```
+
+Both interpreters agreed on 90 cases, also run in generated C
+at both widths. The checker validated 296 certificates. The
+fixture compares each position and the actual pairs in all
+three lists. Sixteen changes failed cases, including publishing
+a first entry before checking a bad second destination.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

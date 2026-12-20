@@ -125,8 +125,13 @@ but checks the departing watch again before marking it
 vacant. A next experiment is to keep the membership checks
 and test whether the second lookup can be avoided.
 
-I recommend keeping the position on the watch for a server
-that allows several watches. It bounds withdrawal work by
-the number of watches and keeps storage proportional to
-actual memberships. Scanning saves space and wins the simple
+## Choice for the port
+
+On 18 December 2026 the author chose to store the position
+on each watch. A waiting entry points back to the client and
+the ordinal of its watch. This bounds withdrawal work by the
+number of watches and keeps storage proportional to actual
+memberships. Scanning saves space and wins the simple
 one-tube delivery. This is a study of waiting lists alone.
+[Registration in the port](../../../v2/applications/beanstalkd/waiting_lines.rails)
+checks each destination before publishing the entries.

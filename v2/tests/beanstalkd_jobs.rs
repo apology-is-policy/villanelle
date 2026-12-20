@@ -677,3 +677,12 @@ fn the_listener_reads_the_live_tube_after_a_worker_sends() {
         107,
     );
 }
+
+#[test]
+fn each_watch_records_its_own_position_in_the_tube() {
+    check_client(
+        "waiting_lines",
+        include_str!("beanstalkd/waiting_lines.rails"),
+        90,
+    );
+}

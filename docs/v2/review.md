@@ -2694,9 +2694,10 @@ buffered by an unmodified host in 16.483 is unknown.
 
 Section 16.485 compares three ways of withdrawing from
 several waiting lists. Positions on watches keep space
-proportional to membership. The author has the recommendation.
-These timings cover registration, delivery and withdrawal in
-the study. Registration of waiting tasks in the port is open.
+proportional to membership. The author chose this arrangement
+on 18 December 2026. These timings cover registration, delivery
+and withdrawal in the study. Connecting the lists to waiting
+tasks in the port is open.
 
 Section 16.486 tests two promises in a shared cell with
 `a_task_draws_the_selected_sender_from_a_shared_cell`. The
@@ -2787,6 +2788,11 @@ Section 16.500 checks that a connection signals an
 earlier deadline before it tries to write. The listener
 owns the wake line for the lifetime of the task pool.
 It still needs to arm the line during its wait.
+
+Section 16.501 exercises registration on three tubes,
+including all six watch orders and both an invalid and a
+busy second watch. It covers the lists alone. Removal must
+repair a moved entry through its own watch.
 
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to

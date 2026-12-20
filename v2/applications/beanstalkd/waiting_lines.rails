@@ -1,0 +1,49 @@
+┄ A position belongs to a watch for as long as its client is
+┄ waiting. Each tube entry points back to the same watch.
+pub copy struct watch {tube: usize, at: usize}
+pub copy struct member {client: usize, rank: usize}
+pub struct line {entries: [member], cursor: usize}
+pub struct lists {lines: [line], watching: [[watch]]}
+
+pub control create() ■ made {value: lists}
+│ ■ made {lists {[], []}}
+╵
+
+pub control add_tube(q: &~lists) ■ added {index: usize}
+│ index := len(q.lines)
+│ q.lines.push(line {[], 0})
+│ ■ added {index}
+╵
+
+pub control add_client(q: &~lists) ■ added {index: usize}
+│ index := len(q.watching)
+│ q.watching.push([])
+│ ■ added {index}
+╵
+
+pub control subscribe(q: &~lists, client: usize, tube: usize)
+    ■ added │ known │ busy │ invalid
+│ ? client ≥ len(q.watching) ∨ tube ≥ len(q.lines) → ■ invalid
+│ ∀ w ∈ q.watching[client]
+│ ║ ? w.at ≠ usize.max → ■ busy
+│ ║ ? w.tube = tube → ■ known
+│ q.watching[client].push(watch {tube, usize.max})
+│ ■ added
+╵
+
+┄ Only subscribe adds watches. Check every destination before
+┄ publishing the first entry. The watch order stays unchanged.
+pub control enter(q: &~lists, client: usize) ■ queued │ busy │ invalid
+│ ? client ≥ len(q.watching) ∨ len(q.watching[client]) = 0 → ■ invalid
+│ ∀ w ∈ q.watching[client]
+│ ║ ? w.tube ≥ len(q.lines) → ■ invalid
+│ ║ ? w.at ≠ usize.max → ■ busy
+│ ↻ attach(rank: usize := 0)
+│ ║ ? client ≥ len(q.watching) → ■ invalid
+│ ║ ? rank ≥ len(q.watching[client]) → ■ queued
+│ ║ tube := q.watching[client][rank].tube
+│ ║ ? tube ≥ len(q.lines) → ■ invalid
+│ ║ q.watching[client][rank].at ← len(q.lines[tube].entries)
+│ ║ q.lines[tube].entries.push(member {client, rank})
+│ ║ ↑ attach(rank + 1)
+╵

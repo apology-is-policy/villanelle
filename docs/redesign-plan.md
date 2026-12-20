@@ -738,7 +738,7 @@ their peak was 234,560 bytes against 152,832 with boxes. A reference
 saved by a queue must identify the job occupying a slot so that an
 old reference cannot reach a new occupant.
 
-**Three choices for the port, 18 December 2026.** The author chose
+**Four choices for the port, 18 December 2026.** The author chose
 the following after the paired trials. Each measurement isolates
 a part of the server.
 
@@ -753,6 +753,10 @@ a part of the server.
 - For [recovery](../experiments/collections_review/log_order/README.md),
   collect the canonical file numbers in a vector and sort it once.
   A spelling that only affects the next writer adds no read.
+- For [waiting clients](../experiments/collections_review/watches/README.md),
+  store each position on its watch. A tube entry points back to
+  the client and the ordinal of its watch. When a client leaves
+  several tubes, only the one that delivered advances its cursor.
 
 ### Phase 6. Algebra at compile time
 
