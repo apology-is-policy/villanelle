@@ -2741,6 +2741,12 @@ using `POLLRDHUP` was not exercised locally. The
 fixture checks the host interface. The server still
 needs to choose among a reply, a timer and a half close.
 
+Section 16.493 tests the wait with a receiver kept by
+the worker. A host completion can win before another
+task sends. Resolving the state of the request and its
+ledger after that race remains to be tested with
+concurrent workers.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

@@ -18427,6 +18427,32 @@ waking on one byte, leaking a descriptor on failed
 registration, ignoring cancellation and missing a
 retry after interruption.
 
+### 16.493 Keep the receiver through a reservation wait, 18 December 2026
+
+[A waiting worker](../../v2/applications/beanstalkd/reply_wait.rails)
+can receive a reply, observe the end of the peer's writes
+or reach its first deadline. When a timeout comes before
+a reservation warning, a late wake can still reach the
+warning. An early timer completion is a host failure.
+The worker borrows its receiver. If a host wins, another
+task can still give on the link before the worker gets
+its reservations back.
+
+```sh
+cd v2
+cargo test --locked --test beanstalkd_transport the_worker_keeps_the_receiver
+```
+
+[91 traces](../../v2/tests/beanstalkd/reply_wait.rails)
+agreed in both interpreters at both widths and four
+native configurations. A ready or abandoned link needs
+no host operation. The tests give again on an open
+link after the host wins or the task is cancelled, then
+check the received bytes. The two data patterns distinguish
+those replies from the ones ready on entry. All 17 changes
+failed cases, including sleeping until the later deadline
+and mistaking a closed stream for an error.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

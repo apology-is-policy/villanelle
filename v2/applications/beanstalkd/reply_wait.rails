@@ -1,0 +1,40 @@
+import "output.rails" as output
+import "timer.rails" as timer
+import "transport.rails" as transport
+import "wait.rails" as wait
+
+┄ A timeout can precede a warning. A late wake can cross both.
+control first_time(wake: wait.timer) ■ indefinite │ at {deadline: i64}
+│ Δ wake
+│ ├ none              → ■ indefinite
+│ ├ warn {t}          → ■ at {t}
+│ ├ timeout {t}       → ■ at {t}
+│ └ both {t, warning} → ■ at {t}
+╵
+
+┄ Keep the receiver alive until the caller has recovered the
+┄ ledger. Another task may send after a host operation completes.
+pub async control receive(
+    link: &queue_connection, answer: &~future<output.pending>, wake: wait.timer
+)
+    ■ reserved {send: output.pending}
+    ■ abandoned │ hung_up │ timed_out │ deadline_soon │ failed │ cancelled
+    uses net.read, clock.sleep
+│ Δ first_time(wake)
+│ ├ indefinite →
+│ │ ┆ Δ await first
+│ │ ┆ ├ take(~answer):      given {send} → ■ reserved {send} │ abandoned → ■ abandoned
+│ │ ┆ ├ queue_hangup(link): closed → ■ hung_up │ failed → ■ failed
+│ │ ┆ └ cancelled → ■ cancelled
+│ └ at {deadline}
+│ Δ await first
+│ ├ take(~answer):         given {send} → ■ reserved {send} │ abandoned → ■ abandoned
+│ ├ queue_hangup(link):    closed → ■ hung_up │ failed → ■ failed
+│ ├ queue_until(deadline): elapsed {now} │ failed → ■ failed
+│ └ cancelled → ■ cancelled
+│ Δ wait.poll(wake, now)
+│ ├ timed_out     → ■ timed_out
+│ ├ deadline_soon → ■ deadline_soon
+│ ├ waiting       → ■ failed
+│ └ sleeping      → ■ failed
+╵

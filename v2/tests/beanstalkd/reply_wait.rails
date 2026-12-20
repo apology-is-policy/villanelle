@@ -1,0 +1,146 @@
+import "../../applications/beanstalkd/output.rails" as output
+import "../../applications/beanstalkd/reply_wait.rails" as reply_wait
+import "../../applications/beanstalkd/transport.rails" as transport
+import "../../applications/beanstalkd/wait.rails" as wait
+
+control message(mark: u8) ■ made {send: output.pending}
+│ ■ made {output.pending {"reserved", [mark, 0, 255], 0, 0, 0}}
+╵
+
+async control read(
+    link: &queue_connection, answer: &~future<output.pending>, wake: wait.timer
+)
+    ■ result {code: u8, data: [u8]}
+    uses net.read, clock.sleep
+│ Δ await reply_wait.receive(link, ~answer, wake)
+│ ├ reserved {send} → ■ result {0, clone(send.data)}
+│ ├ abandoned       → ■ result {1, []}
+│ ├ hung_up         → ■ result {2, []}
+│ ├ timed_out       → ■ result {3, []}
+│ ├ deadline_soon   → ■ result {4, []}
+│ ├ failed          → ■ result {5, []}
+│ └ cancelled       → ■ result {6, []}
+╵
+
+async control trial(link: &queue_connection, wake: wait.timer, mode: u8)
+    ■ result {code: u8, data: [u8]}
+    uses net.read, clock.sleep
+│ Δ promise(): made {g: promise<output.pending>, ~answer}
+│ ? mode = 1 →
+│ ┆ Δ message(17): made {m}
+│ ┆ Δ give(▾g, m): given │ gone → ■ result {7, []}
+│ ┆ forward await read(link, ~answer, wake)
+│ ? mode = 2 →
+│ ┆ abandon(▾g)
+│ ┆ forward await read(link, ~answer, wake)
+│ Δ await read(link, ~answer, wake): result {code, data}
+│ Δ message(29): made {later}
+│ Δ give(▾g, later): given │ gone → ■ result {7, []}
+│ Δ await take(~answer): given {send} │ abandoned → ■ result {8, []} │ cancelled → ■ result {9, []}
+│ ? len(data) ≠ 0 → ■ result {10, data}
+│ ■ result {code, clone(send.data)}
+╵
+
+pub async control observe(link: queue_connection, timer: u8, mode: u8)
+    ■ closed {code: u8, data: [u8]} │ failed
+    uses net.read, clock.sleep
+│ ~wake := wait.timer.none
+│ ? timer = 1 → wake ← wait.timer.warn {71}
+│ ? timer = 2 → wake ← wait.timer.timeout {33}
+│ ? timer = 3 → wake ← wait.timer.both {33, 71}
+│ Δ await trial(link, wake, mode): result {code, data}
+│ Δ transport.close(▾link): closed │ failed → ■ failed
+│ ■ closed {code, data}
+╵
+
+//! run observe(queue_connection#27, 0, 1) with [queue_close -> closed] => done closed {0, [17, 0, 255]} trace [queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 0, 2) with [queue_close -> closed] => done closed {1, []} trace [queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 0, 0) with [queue_hangup -> closed; queue_close -> closed] => done closed {2, [29, 0, 255]} trace [queue_hangup(queue_connection#27) -> closed; queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 0, 0) with [queue_hangup -> failed; queue_close -> closed] => done closed {5, [29, 0, 255]} trace [queue_hangup(queue_connection#27) -> failed; queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 0, 0) with [queue_hangup -> cancelled; queue_close -> closed] => done closed {6, [29, 0, 255]} trace [queue_hangup(queue_connection#27) -> cancelled; queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 0, 1) with [queue_close -> failed] => done failed {} trace [queue_close(queue_connection#27) -> failed]
+//! run observe(queue_connection#27, 0, 2) with [queue_close -> failed] => done failed {} trace [queue_close(queue_connection#27) -> failed]
+//! run observe(queue_connection#27, 0, 0) with [queue_hangup -> closed; queue_close -> failed] => done failed {} trace [queue_hangup(queue_connection#27) -> closed; queue_close(queue_connection#27) -> failed]
+//! run observe(queue_connection#27, 0, 0) with [queue_hangup -> failed; queue_close -> failed] => done failed {} trace [queue_hangup(queue_connection#27) -> failed; queue_close(queue_connection#27) -> failed]
+//! run observe(queue_connection#27, 0, 0) with [queue_hangup -> cancelled; queue_close -> failed] => done failed {} trace [queue_hangup(queue_connection#27) -> cancelled; queue_close(queue_connection#27) -> failed]
+//! run observe(queue_connection#27, 0, 0) with [queue_close -> closed] cancel_at 1 => done closed {6, [29, 0, 255]} trace [queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 0, 0) with [queue_close -> closed] cancel_at 2 => done closed {6, [29, 0, 255]} trace [queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 0, 1) with [queue_close -> closed] cancel_at 1 => done closed {0, [17, 0, 255]} trace [queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 0, 1) with [queue_close -> closed] cancel_at 2 => done closed {0, [17, 0, 255]} trace [queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 0, 2) with [queue_close -> closed] cancel_at 1 => done closed {1, []} trace [queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 0, 2) with [queue_close -> closed] cancel_at 2 => done closed {1, []} trace [queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 1, 1) with [queue_close -> closed] => done closed {0, [17, 0, 255]} trace [queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 1, 2) with [queue_close -> closed] => done closed {1, []} trace [queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 1, 0) with [queue_hangup -> closed; queue_close -> closed] => done closed {2, [29, 0, 255]} trace [queue_hangup(queue_connection#27) -> closed; queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 1, 0) with [queue_hangup -> failed; queue_close -> closed] => done closed {5, [29, 0, 255]} trace [queue_hangup(queue_connection#27) -> failed; queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 1, 0) with [queue_hangup -> cancelled; queue_close -> closed] => done closed {6, [29, 0, 255]} trace [queue_hangup(queue_connection#27) -> cancelled; queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 1, 1) with [queue_close -> failed] => done failed {} trace [queue_close(queue_connection#27) -> failed]
+//! run observe(queue_connection#27, 1, 2) with [queue_close -> failed] => done failed {} trace [queue_close(queue_connection#27) -> failed]
+//! run observe(queue_connection#27, 1, 0) with [queue_hangup -> closed; queue_close -> failed] => done failed {} trace [queue_hangup(queue_connection#27) -> closed; queue_close(queue_connection#27) -> failed]
+//! run observe(queue_connection#27, 1, 0) with [queue_hangup -> failed; queue_close -> failed] => done failed {} trace [queue_hangup(queue_connection#27) -> failed; queue_close(queue_connection#27) -> failed]
+//! run observe(queue_connection#27, 1, 0) with [queue_hangup -> cancelled; queue_close -> failed] => done failed {} trace [queue_hangup(queue_connection#27) -> cancelled; queue_close(queue_connection#27) -> failed]
+//! run observe(queue_connection#27, 1, 0) with [queue_until -> elapsed {0}; queue_close -> closed] => done closed {5, [29, 0, 255]} trace [queue_until(71) -> elapsed {0}; queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 1, 0) with [queue_until -> elapsed {32}; queue_close -> closed] => done closed {5, [29, 0, 255]} trace [queue_until(71) -> elapsed {32}; queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 1, 0) with [queue_until -> elapsed {33}; queue_close -> closed] => done closed {5, [29, 0, 255]} trace [queue_until(71) -> elapsed {33}; queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 1, 0) with [queue_until -> elapsed {34}; queue_close -> closed] => done closed {5, [29, 0, 255]} trace [queue_until(71) -> elapsed {34}; queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 1, 0) with [queue_until -> elapsed {70}; queue_close -> closed] => done closed {5, [29, 0, 255]} trace [queue_until(71) -> elapsed {70}; queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 1, 0) with [queue_until -> elapsed {71}; queue_close -> closed] => done closed {4, [29, 0, 255]} trace [queue_until(71) -> elapsed {71}; queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 1, 0) with [queue_until -> elapsed {72}; queue_close -> closed] => done closed {4, [29, 0, 255]} trace [queue_until(71) -> elapsed {72}; queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 1, 0) with [queue_until -> failed; queue_close -> closed] => done closed {5, [29, 0, 255]} trace [queue_until(71) -> failed; queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 1, 0) with [queue_until -> cancelled; queue_close -> closed] => done closed {6, [29, 0, 255]} trace [queue_until(71) -> cancelled; queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 1, 0) with [queue_close -> closed] cancel_at 1 => done closed {6, [29, 0, 255]} trace [queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 1, 0) with [queue_close -> closed] cancel_at 2 => done closed {6, [29, 0, 255]} trace [queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 1, 1) with [queue_close -> closed] cancel_at 1 => done closed {0, [17, 0, 255]} trace [queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 1, 1) with [queue_close -> closed] cancel_at 2 => done closed {0, [17, 0, 255]} trace [queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 1, 2) with [queue_close -> closed] cancel_at 1 => done closed {1, []} trace [queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 1, 2) with [queue_close -> closed] cancel_at 2 => done closed {1, []} trace [queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 2, 1) with [queue_close -> closed] => done closed {0, [17, 0, 255]} trace [queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 2, 2) with [queue_close -> closed] => done closed {1, []} trace [queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 2, 0) with [queue_hangup -> closed; queue_close -> closed] => done closed {2, [29, 0, 255]} trace [queue_hangup(queue_connection#27) -> closed; queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 2, 0) with [queue_hangup -> failed; queue_close -> closed] => done closed {5, [29, 0, 255]} trace [queue_hangup(queue_connection#27) -> failed; queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 2, 0) with [queue_hangup -> cancelled; queue_close -> closed] => done closed {6, [29, 0, 255]} trace [queue_hangup(queue_connection#27) -> cancelled; queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 2, 1) with [queue_close -> failed] => done failed {} trace [queue_close(queue_connection#27) -> failed]
+//! run observe(queue_connection#27, 2, 2) with [queue_close -> failed] => done failed {} trace [queue_close(queue_connection#27) -> failed]
+//! run observe(queue_connection#27, 2, 0) with [queue_hangup -> closed; queue_close -> failed] => done failed {} trace [queue_hangup(queue_connection#27) -> closed; queue_close(queue_connection#27) -> failed]
+//! run observe(queue_connection#27, 2, 0) with [queue_hangup -> failed; queue_close -> failed] => done failed {} trace [queue_hangup(queue_connection#27) -> failed; queue_close(queue_connection#27) -> failed]
+//! run observe(queue_connection#27, 2, 0) with [queue_hangup -> cancelled; queue_close -> failed] => done failed {} trace [queue_hangup(queue_connection#27) -> cancelled; queue_close(queue_connection#27) -> failed]
+//! run observe(queue_connection#27, 2, 0) with [queue_until -> elapsed {0}; queue_close -> closed] => done closed {5, [29, 0, 255]} trace [queue_until(33) -> elapsed {0}; queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 2, 0) with [queue_until -> elapsed {32}; queue_close -> closed] => done closed {5, [29, 0, 255]} trace [queue_until(33) -> elapsed {32}; queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 2, 0) with [queue_until -> elapsed {33}; queue_close -> closed] => done closed {3, [29, 0, 255]} trace [queue_until(33) -> elapsed {33}; queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 2, 0) with [queue_until -> elapsed {34}; queue_close -> closed] => done closed {3, [29, 0, 255]} trace [queue_until(33) -> elapsed {34}; queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 2, 0) with [queue_until -> elapsed {70}; queue_close -> closed] => done closed {3, [29, 0, 255]} trace [queue_until(33) -> elapsed {70}; queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 2, 0) with [queue_until -> elapsed {71}; queue_close -> closed] => done closed {3, [29, 0, 255]} trace [queue_until(33) -> elapsed {71}; queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 2, 0) with [queue_until -> elapsed {72}; queue_close -> closed] => done closed {3, [29, 0, 255]} trace [queue_until(33) -> elapsed {72}; queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 2, 0) with [queue_until -> failed; queue_close -> closed] => done closed {5, [29, 0, 255]} trace [queue_until(33) -> failed; queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 2, 0) with [queue_until -> cancelled; queue_close -> closed] => done closed {6, [29, 0, 255]} trace [queue_until(33) -> cancelled; queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 2, 0) with [queue_close -> closed] cancel_at 1 => done closed {6, [29, 0, 255]} trace [queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 2, 0) with [queue_close -> closed] cancel_at 2 => done closed {6, [29, 0, 255]} trace [queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 2, 1) with [queue_close -> closed] cancel_at 1 => done closed {0, [17, 0, 255]} trace [queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 2, 1) with [queue_close -> closed] cancel_at 2 => done closed {0, [17, 0, 255]} trace [queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 2, 2) with [queue_close -> closed] cancel_at 1 => done closed {1, []} trace [queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 2, 2) with [queue_close -> closed] cancel_at 2 => done closed {1, []} trace [queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 3, 1) with [queue_close -> closed] => done closed {0, [17, 0, 255]} trace [queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 3, 2) with [queue_close -> closed] => done closed {1, []} trace [queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 3, 0) with [queue_hangup -> closed; queue_close -> closed] => done closed {2, [29, 0, 255]} trace [queue_hangup(queue_connection#27) -> closed; queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 3, 0) with [queue_hangup -> failed; queue_close -> closed] => done closed {5, [29, 0, 255]} trace [queue_hangup(queue_connection#27) -> failed; queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 3, 0) with [queue_hangup -> cancelled; queue_close -> closed] => done closed {6, [29, 0, 255]} trace [queue_hangup(queue_connection#27) -> cancelled; queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 3, 1) with [queue_close -> failed] => done failed {} trace [queue_close(queue_connection#27) -> failed]
+//! run observe(queue_connection#27, 3, 2) with [queue_close -> failed] => done failed {} trace [queue_close(queue_connection#27) -> failed]
+//! run observe(queue_connection#27, 3, 0) with [queue_hangup -> closed; queue_close -> failed] => done failed {} trace [queue_hangup(queue_connection#27) -> closed; queue_close(queue_connection#27) -> failed]
+//! run observe(queue_connection#27, 3, 0) with [queue_hangup -> failed; queue_close -> failed] => done failed {} trace [queue_hangup(queue_connection#27) -> failed; queue_close(queue_connection#27) -> failed]
+//! run observe(queue_connection#27, 3, 0) with [queue_hangup -> cancelled; queue_close -> failed] => done failed {} trace [queue_hangup(queue_connection#27) -> cancelled; queue_close(queue_connection#27) -> failed]
+//! run observe(queue_connection#27, 3, 0) with [queue_until -> elapsed {0}; queue_close -> closed] => done closed {5, [29, 0, 255]} trace [queue_until(33) -> elapsed {0}; queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 3, 0) with [queue_until -> elapsed {32}; queue_close -> closed] => done closed {5, [29, 0, 255]} trace [queue_until(33) -> elapsed {32}; queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 3, 0) with [queue_until -> elapsed {33}; queue_close -> closed] => done closed {3, [29, 0, 255]} trace [queue_until(33) -> elapsed {33}; queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 3, 0) with [queue_until -> elapsed {34}; queue_close -> closed] => done closed {3, [29, 0, 255]} trace [queue_until(33) -> elapsed {34}; queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 3, 0) with [queue_until -> elapsed {70}; queue_close -> closed] => done closed {3, [29, 0, 255]} trace [queue_until(33) -> elapsed {70}; queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 3, 0) with [queue_until -> elapsed {71}; queue_close -> closed] => done closed {4, [29, 0, 255]} trace [queue_until(33) -> elapsed {71}; queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 3, 0) with [queue_until -> elapsed {72}; queue_close -> closed] => done closed {4, [29, 0, 255]} trace [queue_until(33) -> elapsed {72}; queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 3, 0) with [queue_until -> failed; queue_close -> closed] => done closed {5, [29, 0, 255]} trace [queue_until(33) -> failed; queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 3, 0) with [queue_until -> cancelled; queue_close -> closed] => done closed {6, [29, 0, 255]} trace [queue_until(33) -> cancelled; queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 3, 0) with [queue_close -> closed] cancel_at 1 => done closed {6, [29, 0, 255]} trace [queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 3, 0) with [queue_close -> closed] cancel_at 2 => done closed {6, [29, 0, 255]} trace [queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 3, 1) with [queue_close -> closed] cancel_at 1 => done closed {0, [17, 0, 255]} trace [queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 3, 1) with [queue_close -> closed] cancel_at 2 => done closed {0, [17, 0, 255]} trace [queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 3, 2) with [queue_close -> closed] cancel_at 1 => done closed {1, []} trace [queue_close(queue_connection#27) -> closed]
+//! run observe(queue_connection#27, 3, 2) with [queue_close -> closed] cancel_at 2 => done closed {1, []} trace [queue_close(queue_connection#27) -> closed]
