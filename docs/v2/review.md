@@ -3137,6 +3137,11 @@ The tube layout measurements cover name lookup, pause and replacement
 on empty queues (oracle 16.557). Both trials agreed on all 636
 allocation profiles. They do not measure scheduling or socket service.
 
+The tube study counts typed stores before optimisation and explicit
+bulk operations separately (oracle 16.558). All layouts request the
+same bulk operations. The store counts include compiler temporaries
+and do not give traffic at the memory bus.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

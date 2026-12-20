@@ -20155,6 +20155,32 @@ total during the commands. The audit refused 23 changes, including
 a duplicate sample, a zero duration, a wrong final listing, the
 same shuffle twice and a one-byte difference in requested storage.
 
+### 16.558 Where the tube records move, 18 December 2026
+
+In the same directory run `python3 -B churn_movement.py "$VN2" "$CSV"`
+with a new output file. Release and debug compiler builds and a
+repeat produced the same 318 rows. The probe counts comparisons,
+bytes supplied to the three memory primitives and stores of whole
+labels, tube states and combined records in the generated LLVM.
+The C side checks the three widths. The probe rejected 24 changes
+of one to a counter and seven changes to the LLVM it recognises.
+
+All three layouts asked for the same comparisons and bulk copies.
+With 64 tubes and mixed commands there were 91,342 comparisons,
+712,535 bytes offered to `memcmp`, 2,048 to `memcpy` and none to
+`memmove`. Whole-value stores, including temporaries, account for
+475,136 bytes combined, 376,832 separate and 253,952 boxed before
+optimisation. These counts can overlap. They cannot be added to
+obtain bytes moved on the machine.
+
+On arm64, `otool -tvV` on the uninstrumented build shows that
+the two inline paths in `slots.clear` each use two paired vector
+stores to zero fields. Neither copies a complete record with a
+call to `memcpy`. The two lookup implementations both call
+`memcmp`. With 1,024 tubes and mixed commands, Villanelle requested
+312,664 bytes of shifts and 94,966 comparisons. Measure how much
+work each ordered index does on the same keys.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
