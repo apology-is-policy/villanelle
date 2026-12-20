@@ -2799,6 +2799,11 @@ again with five clients, three tubes and eleven damaged
 arrangements. A move repairs the affected client's watch.
 Delivery still needs to advance the source cursor.
 
+Section 16.503 reproduces all three observed rounds
+of §16.444 through the waiting lists. A stale delivery
+or a broken link cannot advance a cursor. The service
+must still connect these lists to live requests.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

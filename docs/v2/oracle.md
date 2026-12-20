@@ -18685,6 +18685,35 @@ Damaging the second of three exposed the skip. All 16 changes
 failed cases after that addition. The comparison includes
 every entry, watch and cursor after the operation sequence.
 
+### 16.503 Advance only the delivering tube, 18 December 2026
+
+[A tube](../../v2/applications/beanstalkd/waiting_lines.rails)
+selects the client at its cursor modulo the current length.
+The read checks the watch in both directions. After a successful
+delivery the cursor becomes the selected position plus one.
+It survives even when the last client leaves. No other cursor
+changes on that delivery.
+
+```sh
+cd v2
+cargo test --test beanstalkd_jobs only_the_tube_that_delivers_advances_its_waiting_cursor
+```
+
+The two interpreters agreed on 112 cases, also run in generated C
+at both widths. The checker validated 692 certificates. Fifteen
+changes failed cases, including resetting an empty line. Repeating
+the upstream run in §16.444 and comparing with `rounds(3, true)`
+gave the following orders in both.
+
+```text
+Jobs 1 through 6 went to [1, 2, 3, 6, 5, 4].
+Jobs 7 through 12 went to [2, 3, 4, 6, 1, 5].
+Jobs 13 through 18 went to [3, 2, 6, 1, 5, 4].
+```
+
+Job 13 goes through the second tube. The port ran the lists
+alone here. The original ran over TCP.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

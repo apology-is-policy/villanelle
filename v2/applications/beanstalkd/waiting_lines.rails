@@ -85,3 +85,30 @@ pub control withdraw(q: &~lists, client: usize) ■ removed │ invalid
 │ ║ ┆ q.watching[tail.client][tail.rank].at ← w.at
 │ ║ ↑ erase(rank + 1)
 ╵
+
+┄ Choosing a worker is a read. Advance the cursor only when
+┄ the job goes to this worker. A named withdrawal can never
+┄ spend a turn, even if it happens to remove the next client.
+pub control front(q: &lists, tube: usize)
+    ■ chosen {client: usize, position: usize} │ empty │ invalid
+│ ? tube ≥ len(q.lines) → ■ invalid
+│ source: &line := q.lines[tube]
+│ n := len(source.entries)
+│ ? n = 0 → ■ empty
+│ at := source.cursor mod n
+│ ? at ≥ len(source.entries) → ■ invalid
+│ item := source.entries[at]
+│ ? item.client ≥ len(q.watching) ∨ item.rank ≥ len(q.watching[item.client]) → ■ invalid
+│ w := q.watching[item.client][item.rank]
+│ ? w.tube ≠ tube ∨ w.at ≠ at → ■ invalid
+│ ■ chosen {item.client, at}
+╵
+
+pub control delivered(q: &~lists, tube: usize, client: usize) ■ removed │ invalid
+│ Δ front(q, tube): chosen {selected, at} │ empty → ■ invalid │ invalid → ■ invalid
+│ ? selected ≠ client → ■ invalid
+│ Δ withdraw(~q, client): removed │ invalid → ■ invalid
+│ ? tube ≥ len(q.lines) ∨ at = usize.max → ■ invalid
+│ q.lines[tube].cursor ← at + 1
+│ ■ removed
+╵
