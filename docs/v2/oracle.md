@@ -20069,6 +20069,23 @@ after emptying are 0, 160, 159 and 0. Both widths agreed. All 19
 changes failed, including switching at 159 or 161 and indexing
 only the name that caused the switch.
 
+### 16.554 A script for replacing tubes between lookups, 18 December 2026
+
+In `experiments/collections_review/tube_names/churn.rails`, fill a
+directory, leave a regular subset of the slots in use and run
+the given sequence of operations. A name can miss, pause its
+tube or replace the tube with a fresh one under its other name.
+A replacement must reclaim the slot just released. One digest
+records the result of each command, another the name and pause
+count in final listing order. Check that the free count, numbers
+and lookup results agree with the listing.
+
+`a_tube_can_be_replaced_between_name_probes` checks 106 scripts
+including both timer calls, no timer, and refusals before and
+after starting the timer. Both widths agreed with the two
+interpreters. Eighteen changes failed, among them replacing
+the wrong slot, losing the count and starting the timer twice.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

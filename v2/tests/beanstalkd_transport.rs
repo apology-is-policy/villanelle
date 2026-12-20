@@ -539,3 +539,12 @@ fn the_listener_offers_due_jobs_while_the_producer_is_still_writing() {
         164,
     );
 }
+
+#[test]
+fn a_tube_can_be_replaced_between_name_probes() {
+    check_transport(
+        "../experiments/collections_review/tube_names/churn.rails",
+        include_str!("../../experiments/collections_review/tube_names/churn.rails"),
+        106,
+    );
+}

@@ -3117,6 +3117,11 @@ compares the printed value literally, which puts a space after
 each comma. The fixtures now use that spacing. All numbers,
 names and dispositions stayed the same.
 
+**18 December 2026, tube workload.** The script for timing lookup,
+pauses and replacement runs on all three candidates (oracle 16.554).
+It covers holes left after a burst and observes every survivor
+after the timed commands. The cases contain no jobs or sockets.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
