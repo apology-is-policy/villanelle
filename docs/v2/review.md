@@ -2858,6 +2858,10 @@ inputs as the interpreters and checks the report reader.
 This includes the operations alone, where a zero increase
 in peak is possible.
 
+Section 16.515 checks movement counts, command files and
+expected answers across the 72 workloads of the request
+comparison. Native timing remains separate.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

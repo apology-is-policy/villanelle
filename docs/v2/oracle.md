@@ -18964,6 +18964,32 @@ full-call check because it still required a positive peak.
 A separate case for the operations alone caught it. All
 fourteen changes then failed tests.
 
+### 16.515 Trace request movement at different occupancies, 18 December 2026
+
+[The measurement](../../experiments/collections_review/requests/measure.py)
+uses 18 populations and three of them in two extra orders.
+Draw 4,096 clients from the occupied slots of each population.
+The extra orders visit those slots in turn or return to the
+first slot on fifteen of every sixteen operations. Exercise
+each order with unchanged senders, abandonment, and delivery
+of empty replies. The two intervals include 432 configurations
+across the three layouts.
+
+```sh
+python3 -B experiments/collections_review/requests/test_measure.py
+```
+
+Four tests passed. Sixteen changes failed tests, including
+a stale last position, exchanging a row only once in the
+direct table and counting both rows in a single packed
+exchange. An independent simulation checks every exchange
+of distinct positions. For 1,024 clients with 64 waiting,
+the repeated round makes 8,064 such exchanges for direct
+and boxed storage, and 4,096 for packed storage. With the
+first slot hot these become 8,178 and 508 respectively.
+The counts describe the algorithm. They do not measure
+traffic at the memory bus.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
