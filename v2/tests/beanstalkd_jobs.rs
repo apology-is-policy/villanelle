@@ -715,3 +715,12 @@ fn moving_the_last_request_repairs_its_seat_even_after_the_send() {
 fn joining_all_watches_and_registering_a_request_is_one_turn() {
     check_client("enroll", include_str!("beanstalkd/enroll.rails"), 123);
 }
+
+#[test]
+fn collecting_a_finished_request_leaves_the_other_clients_in_place() {
+    check_client(
+        "collect_rows",
+        include_str!("beanstalkd/collect_rows.rails"),
+        109,
+    );
+}

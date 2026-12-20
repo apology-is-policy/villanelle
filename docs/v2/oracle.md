@@ -19165,6 +19165,29 @@ Twelve further cases try later owners in fresh and reused slots.
 The full set caught all 15 changes, including that one, leaving
 an extra watcher and discarding the timer.
 
+### 16.523 Collect a pending or finished request, 18 December 2026
+
+When the worker collects its own row, a pending sender still
+has an entry in each watched line. A finished sender has already
+left every line. Check both row positions before withdrawing any
+watch. A dispatch can also take a row temporarily without leaving
+the lines.
+
+```sh
+cd v2
+vn2 test tests/beanstalkd/{collect_rows,waiting_rows,enroll}.rails
+cargo test --locked --test beanstalkd_jobs collecting_a_finished_request
+```
+
+[collect_rows.rails](../../v2/tests/beanstalkd/collect_rows.rails)
+sets up three clients, two watched lines with different membership
+and distinct cursors. The 109 cases agreed in both interpreters
+and in 32 and 64 bit builds at optimization levels 0 and 2.
+The kernel validated 9,422 certificates. They caught 15 changes,
+including spending a turn on withdrawal, withdrawing twice and
+leaving the old position of a moved request. The earlier 228
+registration and storage cases still agreed in both interpreters.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

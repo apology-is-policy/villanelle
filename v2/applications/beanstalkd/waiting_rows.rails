@@ -1,5 +1,6 @@
 import "wait_room.rails" as room
 import "waiter.rails" as waiter
+import "waiting_lines.rails" as lines
 
 ┄ A request stays in the table until its own worker collects it.
 ┄ The sender can finish while that worker is still asleep.
@@ -22,35 +23,51 @@ pub control store(t: &~table, key: room.ticket, value: waiter.entry)
 │ ■ stored
 ╵
 
-control verify(t: &table, at: usize) ■ valid │ invalid
+control verify(t: &table, at: usize) ■ valid {waiting: bool} │ invalid
 │ ? at ≥ len(t.rows) → ■ invalid
 │ slot := t.rows[at].client
 │ ? slot ≥ len(t.seats.clients) → ■ invalid
 │ c := t.seats.clients[slot]
 │ ? c.owner = 0 ∨ c.position ≠ at → ■ invalid
-│ who: u64 := Δ waiter.owner(t.rows[at].value): waiting {id} → id │ finished {id} → id
-│ ? who ≠ c.owner → ■ invalid
-│ ■ valid
+│ state: Δ waiter.owner(t.rows[at].value): waiting {id} │ finished {id}
+│ ? id ≠ c.owner → ■ invalid
+╞═ state.waiting:  ■ valid {true}
+╞═ state.finished: ■ valid {false}
 ╵
 
 ┄ Check the selected row and the one that would fill its place
 ┄ before moving either. A failed check leaves both senders here.
-pub control remove(t: &~table, key: room.ticket)
+control extract(t: &~table, key: room.ticket, collecting: bool)
     ■ taken {value: waiter.entry} │ missing │ inconsistent
 │ Δ room.find(t.seats, key): active {at} │ missing → ■ missing
 │ ? at = usize.max → ■ missing
 │ ? at ≥ len(t.rows) ∨ key.client ≥ len(t.seats.clients) → ■ inconsistent
 │ ? t.rows[at].client ≠ key.client → ■ inconsistent
-│ Δ verify(t, at): valid │ invalid → ■ inconsistent
+│ Δ verify(t, at): valid {pending} │ invalid → ■ inconsistent
 │ last := len(t.rows) - 1
 │ moved := t.rows[last].client
 │ ? moved ≥ len(t.seats.clients) → ■ inconsistent
 │ ? last ≠ at →
 │ ┆ Δ verify(t, last): valid │ invalid → ■ inconsistent
+│ ? collecting ∧ pending →
+│ ┆ Δ lines.withdraw(~t.seats.lists, key.client): removed │ invalid → ■ inconsistent
 │ Δ t.rows.swap(at, last): swapped │ out_of_bounds → ■ inconsistent
 │ Δ t.rows.pop(): item {saved} │ empty → ■ inconsistent
 │ t.seats.clients[moved].position ← at
 │ t.seats.clients[key.client].position ← usize.max
 │ row {slot, value} := ▾saved
 │ ■ taken {▾value}
+╵
+
+┄ A dispatch may put the sender back and try again later.
+pub control remove(t: &~table, key: room.ticket)
+    ■ taken {value: waiter.entry} │ missing │ inconsistent
+│ forward extract(~t, key, false)
+╵
+
+┄ A worker ends a pending wait on every tube. When the sender
+┄ has finished, it has already removed those memberships.
+pub control collect(t: &~table, key: room.ticket)
+    ■ taken {value: waiter.entry} │ missing │ inconsistent
+│ forward extract(~t, key, true)
 ╵

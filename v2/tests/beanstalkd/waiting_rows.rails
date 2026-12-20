@@ -12,7 +12,7 @@ control make(who: u64, sent: bool) ■ made {value: waiter.entry}
 │ ■ made {waiter.entry.waiting {post.request {book, ▾g}}}
 ╵
 
-control finish(value: waiter.entry) ■ seen {owner: u64, sent: bool}
+pub control finish(value: waiter.entry) ■ seen {owner: u64, sent: bool}
 │ Δ ▾value
 │ ├ waiting {item}
 │ └ finished {book, why} → ■ seen {book.owner, true}
@@ -21,7 +21,7 @@ control finish(value: waiter.entry) ■ seen {owner: u64, sent: bool}
 │ ■ seen {book.owner, false}
 ╵
 
-control put(t: &~rows.table, key: room.ticket, owner: u64, sent: bool)
+pub control put(t: &~rows.table, key: room.ticket, owner: u64, sent: bool)
     ■ stored │ refused │ broken
 │ Δ make(owner, sent): made {value}
 │ Δ rows.store(~t, key, ▾value): stored → ■ stored │ refused {back}

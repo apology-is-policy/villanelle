@@ -2907,6 +2907,13 @@ caught it on 18 December 2026. This fixture withdraws explicitly.
 The worker still needs to collect a request after a race with
 a sender.
 
+Section 16.523 checks the worker's removal of a row and its
+remaining memberships. The first combined fixture was stopped
+after 59 seconds of checking without a result. Factoring setup
+and observation into separate controls kept all 109 cases. The
+fixture constructs the finished entries directly. The sender
+still has to advance the right cursor when it delivers a job.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
