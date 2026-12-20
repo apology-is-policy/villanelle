@@ -2675,6 +2675,11 @@ three-client test is outside that count. The original
 `reserve_job_ttr_deadline_soon` also asks for a timed
 reservation. The exchange still lacks that command.
 
+Section 16.482 adds two real reads to `beanstalkd_server`.
+A reservation expires while the peer is silent and while it
+is still sending a job body. The second peer resumes at the
+next byte. A blocked write remains to be tested over TCP.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

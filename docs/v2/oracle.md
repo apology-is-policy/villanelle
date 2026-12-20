@@ -18120,6 +18120,31 @@ reported exit status 4. These were `touch_not_found`,
 `reserve_job_ready`, `reserve_job_delayed` and
 `reserve_job_buried`.
 
+### 16.482 A reservation expires during a partial put, 18 December 2026
+
+[Two workers](../../v2/applications/beanstalkd/tests/blocked.rs)
+each take a one-second reservation. One also holds a longer
+reservation. The other starts a two-byte put and sends just
+the first byte. Wait for two producers in the server report
+to establish that the put header has been processed. Send
+nothing more on either worker until two timeouts appear.
+
+```sh
+cd v2
+cargo test --locked --test beanstalkd_server
+```
+
+[Both servers](../../v2/applications/beanstalkd/README.md#waiting-for-bytes)
+gave two ready jobs and one reserved. Completing the put
+returned `INSERTED 4`. Its body was `xy` and the command after
+it refused to touch the expired job. The longer reservation
+could still be touched. Disconnect returned it without a timeout.
+
+Starting each alarm at `INT64_MAX` in the port's `alarm.c`
+gave `job-timeouts stayed at 0, expected 2`. Restoring
+`r->in_deadline` passed five more process runs. Fifteen
+separate changes to the expectations failed checks.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

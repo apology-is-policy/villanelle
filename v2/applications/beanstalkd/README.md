@@ -1476,3 +1476,20 @@ header, a body or the tail of a reply is still on the wire.
 Resume at the same byte in that case. The tests in
 `v2/tests/beanstalkd/lease_peer.rails` start with reservations
 made by the fixture.
+
+### Waiting for bytes
+
+From the repository root with the same clone, executable
+and scratch directory as in [Reserving by ID](#reserving-by-id),
+run
+
+```sh
+rustc --edition 2024 -D warnings v2/applications/beanstalkd/tests/stall.rs -o "$out/stall"
+MACOSX_DEPLOYMENT_TARGET=15.0 CC=clang TEST_CC=gcc-15 \
+    v2/applications/beanstalkd/tests/upstream.sh "$clone" /tmp/queue "$out/stall"
+```
+
+Each server printed one dot and `PASS`. The client checks
+two expired reservations before the workers resume sending.
+It leaves one unexpired job on the first worker and a
+half-written put on the second.
