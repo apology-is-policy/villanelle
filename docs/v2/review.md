@@ -2986,6 +2986,12 @@ before making the next one ready during a kick or a disconnect.
 Draining only after both insertions would reverse three pairs.
 The 34 earlier original cases passed on both servers.
 
+18 December 2026. A tick with waiting workers now has a
+separate path that can offer each job before the next
+promotion. See oracle 16.537 and
+`a_waiter_can_take_each_promoted_job_before_the_next_one_wakes`.
+The running service still uses the idle path.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

@@ -19568,6 +19568,39 @@ reported `wanted 1 waiting`, `current-waiting: 0` and
 unsupported command. The service now owns a waiting table,
 but has yet to put this command through it.
 
+### 16.537 Offer a promoted job before promoting the next, 18 December 2026
+
+[A single step](../../v2/applications/beanstalkd/session.rails)
+promotes one delayed job or ends a pause. The idle service can
+take steps until nothing changes. With workers present,
+[the new clock path](../../v2/applications/beanstalkd/wake.rails)
+offers work after each change. Each worker that receives a job
+in that turn gets its full time to run from the clock reading.
+
+```sh
+cd v2
+vn2 test tests/beanstalkd/wake_delay.rails
+cargo test --locked --test beanstalkd_jobs a_waiter_can_take_each_promoted
+```
+
+[Two workers](../../v2/tests/beanstalkd/wake_pair.rails)
+wait for jobs due after one and two seconds. The second job
+has higher priority. At two seconds a single tick gives job 1
+to the first worker and then job 2 to the second. If both jobs
+became ready during a longer pause, the first worker gets
+job 2 at the end of the pause. A pause ending at 1.5 seconds
+can release job 1 while job 2 still has half a second to wait.
+
+The 123 scripts check both clock results, the remaining jobs,
+the wait count, the cursor, the ledger deadlines, the reply
+headers and bytes and each owner's right to delete its job.
+They include a bad worker count and a missing heap position.
+Both interpreters and four native builds agreed. Seventeen
+changes failed, including postponing delivery until no delayed
+jobs remained and overlooking a pause ending ahead of a delay.
+The six earlier fixtures for these paths still agreed in both
+interpreters on 394 scripts.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

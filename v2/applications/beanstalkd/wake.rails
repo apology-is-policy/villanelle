@@ -1,0 +1,19 @@
+import "dispatch.rails" as dispatch
+import "session.rails" as session
+import "waiting_rows.rails" as rows
+
+┄ Give each change a chance to satisfy a wait before the next
+┄ promotion. One clock reading covers the whole turn.
+pub control tick(common: &cell<session.queue>, table: &cell<rows.table>, now: i64)
+    ■ idle │ waiting {until: i64} │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ t: &~rows.table := ~open(table)
+│ ↻ more
+│ ║ Δ session.advance(~q, now)
+│ ║ ├ changed
+│ ║ ├ idle            → ■ idle
+│ ║ ├ waiting {until} → ■ waiting {until}
+│ ║ └ inconsistent    → ■ inconsistent
+│ ║ Δ dispatch.drain(~q, ~t, now): idle │ inconsistent → ■ inconsistent
+│ ║ ↑ more
+╵

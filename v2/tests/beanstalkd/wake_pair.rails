@@ -1,0 +1,104 @@
+import "../../applications/beanstalkd/activity.rails" as activity
+import "../../applications/beanstalkd/held.rails" as held
+import "../../applications/beanstalkd/output.rails" as output
+import "../../applications/beanstalkd/ownership.rails" as ownership
+import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/wait.rails" as wait
+import "../../applications/beanstalkd/wait_hall.rails" as hall
+import "../../applications/beanstalkd/wait_room.rails" as room
+import "../../applications/beanstalkd/waiting_rows.rails" as rows
+
+pub struct worker {
+    member: activity.roles,
+    key: room.ticket,
+    book: held.ledger,
+    answer: future<output.pending>
+}
+
+pub control put(common: &cell<session.queue>, pri: u32, delay: u32, id: u8) ■ stored │ broken
+│ Δ session.put(common, pri, delay, 5, 0, [id])
+│ ├ inserted {n} → ? n = u64(id) → ■ stored
+│ ├ overflow
+│ ├ no_ids
+│ └ inconsistent
+│ ■ broken
+╵
+
+pub control join(common: &cell<session.queue>, table: &cell<rows.table>)
+    ■ waiting {peer: worker} │ broken
+│ Δ hall.join(common, table)
+│ ├ joined {~member, key}
+│ ├ full         → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ held.create(key.owner): made {~book}
+│ Δ hall.start(common, table, key, ~member, ~book, 0, wait.patience.forever)
+│ ├ queued {answer, wake}
+│ ├ deadline_soon → ■ broken
+│ ├ overflow      → ■ broken
+│ └ inconsistent  → ■ broken
+│ ■ waiting {worker {member, key, book, answer}}
+╵
+
+pub control cursor(table: &cell<rows.table>, first: usize) ■ set │ broken
+│ t: &~rows.table := ~open(table)
+│ ? len(t.seats.lists.lines) ≠ 1 → ■ broken
+│ t.seats.lists.lines[0].cursor ← first
+│ ■ set
+╵
+
+control read(common: &cell<session.queue>, book: &held.ledger, deadline: i64)
+    ■ found {id: u64} │ broken
+│ q: &~session.queue := ~open(common)
+│ ? len(book.due.items) ≠ 1 → ■ broken
+│ Δ held.oldest(q.pool, book)
+│ ├ found {job, until} → ? until = deadline → ■ found {job.id}
+│ ├ empty
+│ └ inconsistent
+│ ■ broken
+╵
+
+async control collect(common: &cell<session.queue>, table: &cell<rows.table>, peer: worker)
+    ■ done {id: u64, until: i64} │ broken
+│ worker {member, key, saved, receiver} := peer
+│ ~answer := receiver
+│ ~book := saved
+│ Δ hall.retrieve(common, table, key, ~book): returned {why} │ inconsistent → ■ broken
+│ ? book.owner ≠ key.owner → ■ broken
+│ Δ why
+│ ├ sent {until} →
+│ │ ┆ Δ read(common, book, until): found {id} │ broken → ■ broken
+│ │ ┆ Δ await take(~answer): given {reply} │ abandoned → ■ broken │ cancelled → ■ broken
+│ │ ┆ ? reply.header ≠ "RESERVED {id} 1\r\n" ∨ len(reply.data) ≠ 1
+│ │ ┆   ∨ u64(reply.data[0]) ≠ id → ■ broken
+│ │ ┆ Δ ownership.delete(common, ~book, id): deleted │ missing → ■ broken │ inconsistent → ■ broken
+│ │ ┆ Δ hall.depart(common, table, member, key, ~book): left │ inconsistent → ■ broken
+│ │ ┆ ■ done {id, until}
+│ ├ withdrawn
+│ ├ gone         → ■ broken
+│ ├ overflow     → ■ broken
+│ ├ exhausted    → ■ broken
+│ └ inconsistent → ■ broken
+│ ? len(book.due.items) ≠ 0 → ■ broken
+│ Δ await take(~answer): given → ■ broken │ abandoned │ cancelled → ■ broken
+│ Δ hall.depart(common, table, member, key, ~book): left │ inconsistent → ■ broken
+│ ■ done {0, 0}
+╵
+
+control snapshot(common: &cell<session.queue>, table: &cell<rows.table>)
+    ■ read {counts: [usize]} │ broken
+│ q: &~session.queue := ~open(common)
+│ t: &~rows.table := ~open(table)
+│ ? len(t.seats.lists.lines) ≠ 1 → ■ broken
+│ ■ read {[
+│     usize(q.tube.waiting), len(q.tube.ready), len(q.tube.delayed), t.seats.lists.lines[0].cursor]}
+╵
+
+pub async control finish(
+    common: &cell<session.queue>, table: &cell<rows.table>, a: worker, b: worker
+)
+    ■ result {state: [usize], ids: [u64], times: [i64]} │ broken
+│ Δ snapshot(common, table): read {counts} │ broken → ■ broken
+│ Δ await collect(common, table, a): done {ia, ta} │ broken → ■ broken
+│ Δ await collect(common, table, b): done {ib, tb} │ broken → ■ broken
+│ ■ result {counts, [ia, ib], [ta, tb]}
+╵

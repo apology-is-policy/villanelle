@@ -772,3 +772,12 @@ fn a_wait_moves_the_reservations_or_restores_them_on_refusal() {
 fn the_worker_takes_back_the_right_ledger_after_a_send_or_withdrawal() {
     check_client("retrieve", include_str!("beanstalkd/retrieve.rails"), 78);
 }
+
+#[test]
+fn a_waiter_can_take_each_promoted_job_before_the_next_one_wakes() {
+    check_client(
+        "wake_delay",
+        include_str!("beanstalkd/wake_delay.rails"),
+        123,
+    );
+}

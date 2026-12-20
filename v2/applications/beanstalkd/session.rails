@@ -164,25 +164,35 @@ pub control pause(common: &cell<queue>, now: i64, delay: u32) ■ paused │ ove
 │ └ overflow → ■ overflow
 ╵
 
-┄ Process the delayed heap before ending the pause, as in prottick.
-┄ One reading applies to the whole turn. A paused tube can still
-┄ gain ready jobs, even though no waiter can take them yet.
+┄ Return after each promotion so that a worker can take the
+┄ job before the next one joins the ready heap. Ending a pause
+┄ can also make a waiting worker runnable.
+pub control advance(q: &~queue, now: i64)
+    ■ changed │ idle │ waiting {until: i64} │ inconsistent
+│ Δ schedule.promote(~q.tube, ~q.pool.places, q.pool.directory, now)
+│ ├ ready        → ■ changed
+│ ├ empty →
+│ │ ┆ Δ schedule.poll_pause(~q.tube, now)
+│ │ ┆ ├ active          → ■ idle
+│ │ ┆ ├ resumed         → ■ changed
+│ │ ┆ └ waiting {until} → ■ waiting {until}
+│ ├ waiting {due} →
+│ │ ┆ Δ schedule.poll_pause(~q.tube, now)
+│ │ ┆ ├ active          → ■ waiting {due}
+│ │ ┆ ├ resumed         → ■ changed
+│ │ ┆ └ waiting {pause} → ■ waiting {? due < pause → due │ pause}
+│ └ inconsistent → ■ inconsistent
+╵
+
+┄ No workers are waiting for jobs while the service is idle.
 pub control tick(common: &cell<queue>, now: i64) ■ idle │ waiting {until: i64} │ inconsistent
 │ q: &~queue := ~open(common)
 │ ↻ delayed
-│ ║ Δ schedule.promote(~q.tube, ~q.pool.places, q.pool.directory, now)
-│ ║ ├ ready        → ↑ delayed
-│ ║ ├ empty →
-│ ║ │ ┆ Δ schedule.poll_pause(~q.tube, now)
-│ ║ │ ┆ ├ active          → ■ idle
-│ ║ │ ┆ ├ resumed         → ■ idle
-│ ║ │ ┆ └ waiting {until} → ■ waiting {until}
-│ ║ ├ waiting {due} →
-│ ║ │ ┆ Δ schedule.poll_pause(~q.tube, now)
-│ ║ │ ┆ ├ active          → ■ waiting {due}
-│ ║ │ ┆ ├ resumed         → ■ waiting {due}
-│ ║ │ ┆ └ waiting {pause} → ■ waiting {? due < pause → due │ pause}
-│ ║ └ inconsistent → ■ inconsistent
+│ ║ Δ advance(~q, now)
+│ ║ ├ changed         → ↑ delayed
+│ ║ ├ idle            → ■ idle
+│ ║ ├ waiting {until} → ■ waiting {until}
+│ ║ └ inconsistent    → ■ inconsistent
 ╵
 
 pub control tube_report(common: &cell<queue>, now: i64)
