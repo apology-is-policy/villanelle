@@ -1,0 +1,184 @@
+import "delivery.rails" as message
+import "mine.rails" as sample
+import "../../applications/beanstalkd/held.rails" as held
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/output.rails" as output
+import "../../applications/beanstalkd/post.rails" as post
+import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/wait.rails" as wait
+
+control prepare(common: &cell<session.queue>, prior: bool, mode: u8)
+    ■ waiting {item: post.request, answer: future<output.pending>} │ broken
+│ Δ sample.start(common): ready │ broken → ■ broken
+│ Δ session.pause(common, 0, 0): paused │ overflow → ■ broken
+│ Δ session.join(common): joined {~member, owner} │ full → ■ broken
+│ Δ held.create(owner): made {~book}
+│ ? prior →
+│ ┆ Δ sample.take_job(common, ~book, ~member, 1, 0): result {n} │ broken → ■ broken
+│ ┆ ? n ≠ 1 → ■ broken
+│ ? mode = 4 → book.due.next ← u64.max
+│ q: &~session.queue := ~open(common)
+│ Δ post.register(~q, book, ~member, 0, wait.patience.forever)
+│ ├ queued {item, answer, wake}
+│ ├ deadline_soon → ■ broken
+│ ├ overflow      → ■ broken
+│ └ inconsistent  → ■ broken
+│ ■ waiting {▾item, answer}
+╵
+
+control while_paused(q: &~session.queue, item: post.request, attempts: u8)
+    ■ waiting {back: post.request} │ broken
+│ ? attempts = 0 → ■ waiting {▾item}
+│ Δ post.offer(~q, ▾item, 0)
+│ ├ pending {back}
+│ ├ sent         → ■ broken
+│ ├ gone         → ■ broken
+│ ├ overflow     → ■ broken
+│ ├ exhausted    → ■ broken
+│ └ inconsistent → ■ broken
+│ ? q.tube.waiting ≠ 1 ∨ len(q.tube.ready) ≠ 1 →
+│ ┆ Δ post.withdraw(~q, ▾back): withdrawn │ inconsistent
+│ ┆ ■ broken
+│ forward while_paused(~q, ▾back, attempts - 1)
+╵
+
+control try_one(q: &~session.queue, item: post.request, now: i64, mode: u8)
+    ■ result {code: u8, saved: held.ledger, time: i64} │ broken
+│ ? mode = 1 → q.tube.waiting ← 0
+│ ? mode = 2 → q.tube.watchers ← 0
+│ ? mode = 3 → q.people.workers ← 0
+│ ? mode = 5 → q.pool.places.push(1)
+│ Δ post.offer(~q, ▾item, now)
+│ ├ sent {book, time}   → ■ result {0, book, time}
+│ ├ pending {left} →
+│ │ ┆ Δ post.withdraw(~q, ▾left): withdrawn │ inconsistent
+│ │ ┆ ■ broken
+│ ├ gone {book}         → ■ result {1, book, 0}
+│ ├ overflow {book}     → ■ result {2, book, 0}
+│ ├ exhausted {book}    → ■ result {3, book, 0}
+│ └ inconsistent {book} → ■ result {4, book, 0}
+╵
+
+control deliver(
+    common: &cell<session.queue>, item: post.request, attempts: u8, now: i64, mode: u8
+)
+    ■ result {code: u8, time: i64, count: usize, waiting: u32, claims: u32} │ broken
+│ q: &~session.queue := ~open(common)
+│ Δ while_paused(~q, ▾item, attempts): waiting {next_up} │ broken → ■ broken
+│ Δ try_one(~q, ▾next_up, now, mode): result {code, book, time} │ broken → ■ broken
+│ ? book.owner ≠ 1 → ■ broken
+│ Δ jobs.locate(q.pool.directory, 2): found {key} │ missing → ■ broken
+│ Δ jobs.read(q.pool.directory, key): found {j} │ missing → ■ broken
+│ ? code = 0 →
+│ ┆ ? q.tube.waiting ≠ 0 ∨ len(q.tube.ready) ≠ 0 ∨ j.reserves ≠ 1 → ■ broken
+│ ┆ Δ j.lease: held {who, until} │ free → ■ broken
+│ ┆ ? who ≠ book.owner ∨ time ≠ until → ■ broken
+│ ? code ≠ 0 →
+│ ┆ ? len(q.tube.ready) ≠ 1 ∨ q.tube.ready[0].key.id ≠ 2 → ■ broken
+│ ┆ Δ j.lease: free │ held → ■ broken
+│ ■ result {code, time, len(book.due.items), q.tube.waiting, j.reserves}
+╵
+
+control drop_receiver(f: future<output.pending>) ■ gone
+│ ■ gone
+╵
+
+pub async control give_one(prior: bool, attempts: u8, now: i64, mode: u8, lost: bool)
+    ■ sent {header: [u8], data: [u8], until: i64}
+    ■ ended {why: u8, count: usize, waiting: u32, claims: u32} │ broken
+│ Δ session.create(): made {common}
+│ Δ prepare(common, prior, mode): waiting {item, ~answer} │ broken → ■ broken
+│ ? lost →
+│ ┆ Δ drop_receiver(answer): gone
+│ ┆ Δ deliver(common, ▾item, attempts, now, mode)
+│ ┆ ├ result {code, time, count, waiting, claims} → ■ ended {code, count, waiting, claims}
+│ ┆ └ broken                                      → ■ broken
+│ Δ deliver(common, ▾item, attempts, now, mode)
+│ ├ result {code, time, count, waiting, claims}
+│ └ broken → ■ broken
+│ Δ await take(~answer)
+│ ├ given {send}
+│ ├ abandoned → ■ ended {code, count, waiting, claims}
+│ └ cancelled → ■ broken
+│ ? code ≠ 0 ∨ count ≠ (? prior → 2 │ 1) → ■ broken
+│ forward message.inspect(send, time)
+╵
+
+//! run give_one(false, 0, 1, 0, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 50, 32, 50, 13, 10], [22, 255], 3000000001}
+//! run give_one(false, 0, 999999999, 0, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 50, 32, 50, 13, 10], [22, 255], 3999999999}
+//! run give_one(false, 0, 9223372033854775807, 0, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 50, 32, 50, 13, 10], [22, 255], 9223372036854775807}
+//! run give_one(false, 0, 9223372033854775808, 0, false) => done ended {2, 0, 0, 0}
+//! run give_one(false, 0, 1, 1, false) => done ended {4, 0, 0, 0}
+//! run give_one(false, 0, 1, 2, false) => done ended {4, 0, 1, 0}
+//! run give_one(false, 0, 1, 3, false) => done ended {4, 0, 1, 0}
+//! run give_one(false, 0, 1, 5, false) => done ended {4, 0, 0, 0}
+//! run give_one(false, 0, 1, 0, true) => done ended {1, 0, 0, 1}
+//! run give_one(false, 0, 999999999, 0, true) => done ended {1, 0, 0, 1}
+//! run give_one(false, 0, 9223372033854775807, 0, true) => done ended {1, 0, 0, 1}
+//! run give_one(false, 0, 9223372033854775808, 0, true) => done ended {2, 0, 0, 0}
+//! run give_one(false, 0, 1, 1, true) => done ended {4, 0, 0, 0}
+//! run give_one(false, 0, 1, 2, true) => done ended {4, 0, 1, 0}
+//! run give_one(false, 0, 1, 3, true) => done ended {4, 0, 1, 0}
+//! run give_one(false, 0, 1, 5, true) => done ended {4, 0, 0, 0}
+//! run give_one(false, 1, 1, 0, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 50, 32, 50, 13, 10], [22, 255], 3000000001}
+//! run give_one(false, 1, 999999999, 0, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 50, 32, 50, 13, 10], [22, 255], 3999999999}
+//! run give_one(false, 1, 9223372033854775807, 0, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 50, 32, 50, 13, 10], [22, 255], 9223372036854775807}
+//! run give_one(false, 1, 9223372033854775808, 0, false) => done ended {2, 0, 0, 0}
+//! run give_one(false, 1, 1, 0, true) => done ended {1, 0, 0, 1}
+//! run give_one(false, 1, 999999999, 0, true) => done ended {1, 0, 0, 1}
+//! run give_one(false, 1, 9223372033854775807, 0, true) => done ended {1, 0, 0, 1}
+//! run give_one(false, 1, 9223372033854775808, 0, true) => done ended {2, 0, 0, 0}
+//! run give_one(false, 3, 1, 0, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 50, 32, 50, 13, 10], [22, 255], 3000000001}
+//! run give_one(false, 3, 999999999, 0, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 50, 32, 50, 13, 10], [22, 255], 3999999999}
+//! run give_one(false, 3, 9223372033854775807, 0, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 50, 32, 50, 13, 10], [22, 255], 9223372036854775807}
+//! run give_one(false, 3, 9223372033854775808, 0, false) => done ended {2, 0, 0, 0}
+//! run give_one(false, 3, 1, 1, false) => done ended {4, 0, 0, 0}
+//! run give_one(false, 3, 1, 2, false) => done ended {4, 0, 1, 0}
+//! run give_one(false, 3, 1, 3, false) => done ended {4, 0, 1, 0}
+//! run give_one(false, 3, 1, 5, false) => done ended {4, 0, 0, 0}
+//! run give_one(false, 3, 1, 0, true) => done ended {1, 0, 0, 1}
+//! run give_one(false, 3, 999999999, 0, true) => done ended {1, 0, 0, 1}
+//! run give_one(false, 3, 9223372033854775807, 0, true) => done ended {1, 0, 0, 1}
+//! run give_one(false, 3, 9223372033854775808, 0, true) => done ended {2, 0, 0, 0}
+//! run give_one(false, 3, 1, 1, true) => done ended {4, 0, 0, 0}
+//! run give_one(false, 3, 1, 2, true) => done ended {4, 0, 1, 0}
+//! run give_one(false, 3, 1, 3, true) => done ended {4, 0, 1, 0}
+//! run give_one(false, 3, 1, 5, true) => done ended {4, 0, 0, 0}
+//! run give_one(true, 0, 1, 0, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 50, 32, 50, 13, 10], [22, 255], 3000000001}
+//! run give_one(true, 0, 999999999, 0, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 50, 32, 50, 13, 10], [22, 255], 3999999999}
+//! run give_one(true, 0, 1999999999, 0, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 50, 32, 50, 13, 10], [22, 255], 4999999999}
+//! run give_one(true, 0, 1, 1, false) => done ended {4, 1, 0, 0}
+//! run give_one(true, 0, 1, 2, false) => done ended {4, 1, 1, 0}
+//! run give_one(true, 0, 1, 3, false) => done ended {4, 1, 1, 0}
+//! run give_one(true, 0, 1, 5, false) => done ended {4, 1, 0, 0}
+//! run give_one(true, 0, 1, 4, false) => done ended {3, 1, 0, 0}
+//! run give_one(true, 0, 1, 0, true) => done ended {1, 1, 0, 1}
+//! run give_one(true, 0, 999999999, 0, true) => done ended {1, 1, 0, 1}
+//! run give_one(true, 0, 1999999999, 0, true) => done ended {1, 1, 0, 1}
+//! run give_one(true, 0, 1, 1, true) => done ended {4, 1, 0, 0}
+//! run give_one(true, 0, 1, 2, true) => done ended {4, 1, 1, 0}
+//! run give_one(true, 0, 1, 3, true) => done ended {4, 1, 1, 0}
+//! run give_one(true, 0, 1, 5, true) => done ended {4, 1, 0, 0}
+//! run give_one(true, 0, 1, 4, true) => done ended {3, 1, 0, 0}
+//! run give_one(true, 1, 1, 0, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 50, 32, 50, 13, 10], [22, 255], 3000000001}
+//! run give_one(true, 1, 999999999, 0, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 50, 32, 50, 13, 10], [22, 255], 3999999999}
+//! run give_one(true, 1, 1999999999, 0, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 50, 32, 50, 13, 10], [22, 255], 4999999999}
+//! run give_one(true, 1, 1, 0, true) => done ended {1, 1, 0, 1}
+//! run give_one(true, 1, 999999999, 0, true) => done ended {1, 1, 0, 1}
+//! run give_one(true, 1, 1999999999, 0, true) => done ended {1, 1, 0, 1}
+//! run give_one(true, 3, 1, 0, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 50, 32, 50, 13, 10], [22, 255], 3000000001}
+//! run give_one(true, 3, 999999999, 0, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 50, 32, 50, 13, 10], [22, 255], 3999999999}
+//! run give_one(true, 3, 1999999999, 0, false) => done sent {[82, 69, 83, 69, 82, 86, 69, 68, 32, 50, 32, 50, 13, 10], [22, 255], 4999999999}
+//! run give_one(true, 3, 1, 1, false) => done ended {4, 1, 0, 0}
+//! run give_one(true, 3, 1, 2, false) => done ended {4, 1, 1, 0}
+//! run give_one(true, 3, 1, 3, false) => done ended {4, 1, 1, 0}
+//! run give_one(true, 3, 1, 5, false) => done ended {4, 1, 0, 0}
+//! run give_one(true, 3, 1, 4, false) => done ended {3, 1, 0, 0}
+//! run give_one(true, 3, 1, 0, true) => done ended {1, 1, 0, 1}
+//! run give_one(true, 3, 999999999, 0, true) => done ended {1, 1, 0, 1}
+//! run give_one(true, 3, 1999999999, 0, true) => done ended {1, 1, 0, 1}
+//! run give_one(true, 3, 1, 1, true) => done ended {4, 1, 0, 0}
+//! run give_one(true, 3, 1, 2, true) => done ended {4, 1, 1, 0}
+//! run give_one(true, 3, 1, 3, true) => done ended {4, 1, 1, 0}
+//! run give_one(true, 3, 1, 5, true) => done ended {4, 1, 0, 0}
+//! run give_one(true, 3, 1, 4, true) => done ended {3, 1, 0, 0}

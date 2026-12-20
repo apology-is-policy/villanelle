@@ -2721,6 +2721,12 @@ The test withdraws it before waiting on the receiver.
 Delivery to a registered waiter, selection between waiters
 and the worker's socket wait are still separate work.
 
+Section 16.490 covers the turn after a waiter is selected.
+The caller must retain the returned ledger until its owner
+can take it back. The test drives one request directly.
+The server still lacks the waiting list and the race with a
+socket close or timer.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

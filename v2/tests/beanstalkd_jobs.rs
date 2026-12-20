@@ -640,3 +640,12 @@ fn a_wait_moves_both_orders_and_refuses_a_foreign_return() {
 fn withdrawal_gives_back_prior_claims_and_abandons_the_link() {
     check_client("post", include_str!("beanstalkd/post.rails"), 84);
 }
+
+#[test]
+fn delivery_finishes_the_request_or_retains_its_sender_and_ledger() {
+    check_client(
+        "post_offer",
+        include_str!("beanstalkd/post_offer.rails"),
+        78,
+    );
+}

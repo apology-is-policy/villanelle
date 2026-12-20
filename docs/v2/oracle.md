@@ -18336,6 +18336,30 @@ All 15 changes failed cases. They include losing a prior
 claim, giving a reply on withdrawal, replacing an
 indefinite wait with zero and concealing a bad count.
 
+### 16.490 Offer a job to a registered waiter, 18 December 2026
+
+[An offer](../../v2/applications/beanstalkd/post.rails)
+first checks the waiting count by withdrawing the selected
+request in the same turn. With no available job it restores
+the count and hands back the same sender and ledger. When
+the receiver has already left, the job is ready again and
+the worker still has its earlier reservations.
+
+```sh
+cd v2
+cargo test --locked --test beanstalkd_jobs delivery_finishes_the_request
+```
+
+[78 cases](../../v2/tests/beanstalkd/post_offer.rails)
+agreed in both interpreters at both widths and four
+native configurations. They check repeated offers during
+a pause, delivery to the original receiver at the first
+unpaused instant, receiver loss, full serial space,
+deadline overflow and inconsistent counts and positions.
+All 14 deliberate changes failed cases, including losing
+the ledger during a pause, changing the owner and
+returning the wrong deadline.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

@@ -1,4 +1,5 @@
 import "activity.rails" as activity
+import "delivery.rails" as delivery
 import "held.rails" as held
 import "output.rails" as output
 import "pending.rails" as pending
@@ -32,5 +33,33 @@ pub control withdraw(q: &~session.queue, item: request)
 │ abandon(▾sender)
 │ Δ pending.withdraw(~q)
 │ ├ left         → ■ withdrawn {book}
+│ └ inconsistent → ■ inconsistent {book}
+╵
+
+┄ Try the selected request without suspending. A pause or an
+┄ empty tube leaves it in place with the original reply link.
+pub control offer(q: &~session.queue, item: request, now: i64)
+    ■ sent {back: held.ledger, until: i64}
+    ■ pending {retry: request}
+    ■ gone {back: held.ledger}
+    ■ overflow {back: held.ledger}
+    ■ exhausted {back: held.ledger}
+    ■ inconsistent {back: held.ledger}
+│ request {parked, sender} := ▾item
+│ ~book := parked
+│ count := q.tube.waiting
+│ Δ pending.withdraw(~q)
+│ ├ left
+│ └ inconsistent →
+│   ┆ abandon(▾sender)
+│   ┆ ■ inconsistent {book}
+│ Δ delivery.offer(~q.pool, ~q.tube, ~book, now, ▾sender)
+│ ├ sent {until} → ■ sent {book, until}
+│ ├ pending {retry} →
+│ │ ┆ q.tube.waiting ← count
+│ │ ┆ ■ pending {request {book, ▾retry}}
+│ ├ gone         → ■ gone {book}
+│ ├ overflow     → ■ overflow {book}
+│ ├ exhausted    → ■ exhausted {book}
 │ └ inconsistent → ■ inconsistent {book}
 ╵
