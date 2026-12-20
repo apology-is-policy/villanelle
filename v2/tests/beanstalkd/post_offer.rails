@@ -9,6 +9,13 @@ import "../../applications/beanstalkd/wait.rails" as wait
 
 pub control prepare(common: &cell<session.queue>, prior: bool, mode: u8)
     ■ waiting {item: post.request, answer: future<output.pending>} │ broken
+│ Δ request(common, prior, mode, wait.patience.forever)
+│ ├ waiting {item, answer, wake} → ■ waiting {▾item, answer}
+│ └ broken                       → ■ broken
+╵
+
+pub control request(common: &cell<session.queue>, prior: bool, mode: u8, limit: wait.patience)
+    ■ waiting {item: post.request, answer: future<output.pending>, wake: wait.timer} │ broken
 │ Δ sample.start(common): ready │ broken → ■ broken
 │ Δ session.pause(common, 0, 0): paused │ overflow → ■ broken
 │ Δ session.join(common): joined {~member, owner} │ full → ■ broken
@@ -18,12 +25,12 @@ pub control prepare(common: &cell<session.queue>, prior: bool, mode: u8)
 │ ┆ ? n ≠ 1 → ■ broken
 │ ? mode = 4 → book.due.next ← u64.max
 │ q: &~session.queue := ~open(common)
-│ Δ post.register(~q, book, ~member, 0, wait.patience.forever)
+│ Δ post.register(~q, book, ~member, 0, limit)
 │ ├ queued {item, answer, wake}
 │ ├ deadline_soon → ■ broken
 │ ├ overflow      → ■ broken
 │ └ inconsistent  → ■ broken
-│ ■ waiting {▾item, answer}
+│ ■ waiting {▾item, answer, wake}
 ╵
 
 control while_paused(q: &~session.queue, item: post.request, attempts: u8)

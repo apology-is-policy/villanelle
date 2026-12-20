@@ -431,3 +431,12 @@ fn the_worker_keeps_the_receiver_until_it_recovers_its_claims() {
         100,
     );
 }
+
+#[test]
+fn a_second_task_finishes_the_request_while_the_worker_waits() {
+    check_transport(
+        "tests/beanstalkd/waiter_task.rails",
+        include_str!("beanstalkd/waiter_task.rails"),
+        118,
+    );
+}

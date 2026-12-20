@@ -7,7 +7,7 @@ control message(mark: u8) ■ made {send: output.pending}
 │ ■ made {output.pending {"reserved", [mark, 0, 255], 0, 0, 0}}
 ╵
 
-async control read(
+pub async control read(
     link: &queue_connection, answer: &~future<output.pending>, wake: wait.timer
 )
     ■ result {code: u8, data: [u8]}

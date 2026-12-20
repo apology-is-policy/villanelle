@@ -1519,3 +1519,24 @@ cargo test --locked --test beanstalkd_server the_sender_reoffers
 The test host stops after writing 17 body bytes, checks the
 withdrawal and retry and resumes the write when the server
 offers `INSERTED 2` to the producer.
+
+### Waiting for the next job
+
+The executable still supports explicit claims only.
+The tests for ordinary reservations use one waiting
+request. The sender and the worker can take turns in
+either order. The worker keeps its receiver and recovers
+its ledger even if it has already been cancelled.
+
+From `v2` run
+
+```sh
+cargo test --locked --test beanstalkd_transport a_second_task_finishes_the_request
+cargo test --locked --test beanstalkd_socket the_worker_withdraws_only
+```
+
+The first fixes the outcomes and host events of 118
+schedules and checks the ready queue after disconnect.
+The second observes shutdown, timeouts and half closes
+on live sockets. The original server's behaviour over
+TCP is recorded in [oracle 16.491](../../../docs/v2/oracle.md#16491-close-the-sending-half-during-a-reservation-wait-18-december-2026).

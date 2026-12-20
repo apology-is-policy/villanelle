@@ -1,0 +1,250 @@
+import "post_offer.rails" as sample
+import "reply_wait.rails" as receiver
+import "../../applications/beanstalkd/held.rails" as held
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/ownership.rails" as ownership
+import "../../applications/beanstalkd/schedule.rails" as schedule
+import "../../applications/beanstalkd/post.rails" as post
+import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/transport.rails" as transport
+import "../../applications/beanstalkd/wait.rails" as wait
+import "../../applications/beanstalkd/waiter.rails" as waiter
+
+┄ A single request. Selecting between workers is a separate test.
+control send(common: &cell<session.queue>, entries: &cell<[waiter.entry]>, now: i64)
+    ■ tried {code: u8}
+│ list: &~[waiter.entry] := ~open(entries)
+│ Δ list.pop(): item {slot} │ empty → ■ tried {3}
+│ q: &~session.queue := ~open(common)
+│ Δ waiter.offer(~q, ▾slot, now)
+│ ├ waiting {x} →
+│ │ ┆ list.push(▾x)
+│ │ ┆ ■ tried {0}
+│ ├ finished {x} →
+│ │ ┆ list.push(▾x)
+│ │ ┆ ■ tried {1}
+│ └ inactive {x} →
+│   ┆ list.push(▾x)
+│   ┆ ■ tried {2}
+╵
+
+async control dispatch(common: &cell<session.queue>, entries: &cell<[waiter.entry]>, now: i64)
+    ■ tried {code: u8}
+│ Δ send(common, entries, 0): tried {early}
+│ ? early ≠ 0 → ■ tried {4}
+│ forward send(common, entries, now)
+╵
+
+control drop_extra(q: &~session.queue, items: [waiter.entry]) ■ checked {count: usize}
+│ ↻ drain(left: [waiter.entry] := ▾items, n: usize := 0)
+│ ║ Δ take(▾left): item {slot, rest} │ empty → ■ checked {n}
+│ ║ Δ ▾slot: finished → ↑ drain(▾rest, n +% 1) │ waiting {item}
+│ ║ Δ post.withdraw(~q, ▾item): withdrawn │ inconsistent
+│ ║ ↑ drain(▾rest, n +% 1)
+╵
+
+control collect(common: &cell<session.queue>, entries: cell<[waiter.entry]>)
+    ■ result {state: u8, until: i64, size: usize, first: u64, back: held.ledger} │ broken
+│ list := contents(▾entries)
+│ Δ take(▾list): item {slot, tail} │ empty → ■ broken
+│ q: &~session.queue := ~open(common)
+│ Δ drop_extra(~q, ▾tail): checked {n}
+│ Δ waiter.collect(~q, 1, ▾slot)
+│ ├ returned {book, why}
+│ └ refused {other} →
+│   ┆ Δ drop_extra(~q, [▾other]): checked
+│   ┆ ■ broken
+│ ? n ≠ 0 ∨ q.tube.waiting ≠ 0 ∨ book.owner ≠ 1 → ■ broken
+│ oldest: u64 := Δ held.oldest(q.pool, book)
+│ ├ found {key, time} → key.id
+│ ├ empty             → 0
+│ └ inconsistent      → ■ broken
+│ m := len(book.due.items)
+│ Δ why
+│ ├ sent {t}     → ■ result {0, t, m, oldest, book}
+│ ├ withdrawn    → ■ result {1, 0, m, oldest, book}
+│ ├ overflow     → ■ result {2, 0, m, oldest, book}
+│ ├ gone         → ■ broken
+│ ├ exhausted    → ■ broken
+│ └ inconsistent → ■ broken
+╵
+
+control disconnect(common: &cell<session.queue>, book: held.ledger, prior: bool)
+    ■ released │ broken
+│ ~here := book
+│ Δ ownership.drain(common, ~here, schedule.event.disconnected)
+│ ├ empty
+│ ├ waiting      → ■ broken
+│ └ inconsistent → ■ broken
+│ ? here.head ≠ usize.max ∨ len(here.due.items) ≠ 0 → ■ broken
+│ q: &~session.queue := ~open(common)
+│ expected: usize := ? prior → 2 │ 1
+│ ? len(q.tube.ready) ≠ expected → ■ broken
+│ ∀ e ∈ q.tube.ready
+│ ║ Δ jobs.read(q.pool.directory, e.key): found {j} │ missing → ■ broken
+│ ║ Δ j.lease: free │ held → ■ broken
+│ ║ ? j.timeouts ≠ 0 ∨ j.releases ≠ 0 → ■ broken
+│ ? len(q.tube.ready) = 0 ∨ q.tube.ready[0].key.id ≠ 2 → ■ broken
+│ ? prior →
+│ ┆ ? len(q.tube.ready) ≠ 2 ∨ q.tube.ready[1].key.id ≠ 1 → ■ broken
+│ ■ released
+╵
+
+async control exchange(link: &queue_connection, prior: bool, now: i64, timed: bool)
+    ■ observed {code: u8, data: [u8], state: u8, until: i64, size: usize, first: u64}
+    ■ broken
+    uses net.read, clock.sleep
+│ Δ session.create(): made {common}
+│ ~limit := wait.patience.forever
+│ ? timed → limit ← wait.patience.seconds {1}
+│ Δ sample.request(common, prior, 0, limit): waiting {item, ~answer, wake} │ broken → ■ broken
+│ entries: cell<[waiter.entry]> := cell([waiter.entry.waiting {▾item}])
+│ ~pool: tasks<dispatch> := tasks()
+│ spawn dispatch(common, entries, now) into pool
+│ Δ await receiver.read(link, ~answer, wake): result {code, data}
+│ Δ await next pool: tried {sent} │ empty → ⊥
+│ Δ await next pool: tried → ⊥ │ empty
+│ Δ collect(common, ▾entries): result {state, until, size, first, back} │ broken → ■ broken
+│ ? sent = 0 ∧ state ≠ 1 → ■ broken
+│ ? sent = 1 ∧ state = 1 → ■ broken
+│ ? sent > 1 → ■ broken
+│ Δ disconnect(common, back, prior): released │ broken → ■ broken
+│ ┄ An early cancellation can beat the sender. The reply is still
+│ ┄ present after the join and the return of both claims.
+│ ? state = 0 ∧ code = 6 →
+│ ┆ Δ await take(~answer): given {reply} │ abandoned → ■ broken │ cancelled → ■ broken
+│ ┆ ■ observed {code, clone(reply.data), state, until, size, first}
+│ ■ observed {code, data, state, until, size, first}
+╵
+
+pub async control relay(link: queue_connection, prior: bool, now: i64, timed: bool)
+    ■ observed {code: u8, data: [u8], state: u8, until: i64, size: usize, first: u64}
+    ■ broken
+    uses net.read, clock.sleep
+│ Δ await exchange(link, prior, now, timed)
+│ ├ observed {code, data, state, until, size, first}
+│ └ broken →
+│   ┆ Δ transport.close(▾link): closed │ failed
+│   ┆ ■ broken
+│ Δ transport.close(▾link): closed │ failed → ■ broken
+│ ■ observed {code, data, state, until, size, first}
+╵
+
+//! run relay(queue_connection#1, false, 1, false) with [queue_close -> closed] turns [0, 0, 0, 0, 0, 0, 0, 0] => done observed {0, [22, 255], 0, 3000000001, 1, 2} trace [queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, false, 999999999, false) with [queue_close -> closed] turns [0, 0, 0, 0, 0, 0, 0, 0] => done observed {0, [22, 255], 0, 3999999999, 1, 2} trace [queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, false, 0, false) with [queue_hangup -> closed; queue_close -> closed] turns [0, 0, 0, 0, 0, 0, 0, 0] => done observed {2, [], 1, 0, 0, 0} trace [queue_hangup(queue_connection#1) -> closed; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, false, 0, false) with [queue_hangup -> failed; queue_close -> closed] turns [0, 0, 0, 0, 0, 0, 0, 0] => done observed {5, [], 1, 0, 0, 0} trace [queue_hangup(queue_connection#1) -> failed; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, false, 0, false) with [queue_hangup -> cancelled; queue_close -> closed] turns [0, 0, 0, 0, 0, 0, 0, 0] => done observed {6, [], 1, 0, 0, 0} trace [queue_hangup(queue_connection#1) -> cancelled; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, false, 0, false) with [queue_close -> closed] turns [0, 0, 0, 0, 0, 0, 0, 0] cancel_at 1 => done observed {6, [], 1, 0, 0, 0} trace [queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, false, 1, false) with [queue_close -> failed] turns [0, 0, 0, 0, 0, 0, 0, 0] => done broken {} trace [queue_close(queue_connection#1) -> failed]
+//! run relay(queue_connection#1, false, 9223372036854775807, false) with [queue_close -> closed] turns [0, 0, 0, 0, 0, 0, 0, 0] => done observed {1, [], 2, 0, 0, 0} trace [queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, false, 1, false) with [queue_close -> closed] turns [1, 1, 1, 1, 1, 1, 1, 1] => done observed {0, [22, 255], 0, 3000000001, 1, 2} trace [queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, false, 999999999, false) with [queue_close -> closed] turns [1, 1, 1, 1, 1, 1, 1, 1] => done observed {0, [22, 255], 0, 3999999999, 1, 2} trace [queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, false, 0, false) with [queue_hangup -> closed; queue_close -> closed] turns [1, 1, 1, 1, 1, 1, 1, 1] => done observed {2, [], 1, 0, 0, 0} trace [queue_hangup(queue_connection#1) -> closed; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, false, 0, false) with [queue_hangup -> failed; queue_close -> closed] turns [1, 1, 1, 1, 1, 1, 1, 1] => done observed {5, [], 1, 0, 0, 0} trace [queue_hangup(queue_connection#1) -> failed; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, false, 0, false) with [queue_hangup -> cancelled; queue_close -> closed] turns [1, 1, 1, 1, 1, 1, 1, 1] => done observed {6, [], 1, 0, 0, 0} trace [queue_hangup(queue_connection#1) -> cancelled; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, false, 0, false) with [queue_close -> closed] turns [1, 1, 1, 1, 1, 1, 1, 1] cancel_at 1 => done observed {6, [], 1, 0, 0, 0} trace [queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, false, 1, false) with [queue_close -> failed] turns [1, 1, 1, 1, 1, 1, 1, 1] => done broken {} trace [queue_close(queue_connection#1) -> failed]
+//! run relay(queue_connection#1, false, 9223372036854775807, false) with [queue_close -> closed] turns [1, 1, 1, 1, 1, 1, 1, 1] => done observed {1, [], 2, 0, 0, 0} trace [queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, false, 1, true) with [queue_close -> closed] turns [0, 0, 0, 0, 0, 0, 0, 0] => done observed {0, [22, 255], 0, 3000000001, 1, 2} trace [queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, false, 999999999, true) with [queue_close -> closed] turns [0, 0, 0, 0, 0, 0, 0, 0] => done observed {0, [22, 255], 0, 3999999999, 1, 2} trace [queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, false, 0, true) with [queue_hangup -> closed; queue_close -> closed] turns [0, 0, 0, 0, 0, 0, 0, 0] => done observed {2, [], 1, 0, 0, 0} trace [queue_hangup(queue_connection#1) -> closed; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, false, 0, true) with [queue_hangup -> failed; queue_close -> closed] turns [0, 0, 0, 0, 0, 0, 0, 0] => done observed {5, [], 1, 0, 0, 0} trace [queue_hangup(queue_connection#1) -> failed; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, false, 0, true) with [queue_hangup -> cancelled; queue_close -> closed] turns [0, 0, 0, 0, 0, 0, 0, 0] => done observed {6, [], 1, 0, 0, 0} trace [queue_hangup(queue_connection#1) -> cancelled; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, false, 0, true) with [queue_until -> elapsed {999999999}; queue_close -> closed] turns [0, 0, 0, 0, 0, 0, 0, 0] => done observed {5, [], 1, 0, 0, 0} trace [queue_until(1000000000) -> elapsed {999999999}; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, false, 0, true) with [queue_until -> elapsed {1000000000}; queue_close -> closed] turns [0, 0, 0, 0, 0, 0, 0, 0] => done observed {3, [], 1, 0, 0, 0} trace [queue_until(1000000000) -> elapsed {1000000000}; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, false, 0, true) with [queue_until -> elapsed {1999999999}; queue_close -> closed] turns [0, 0, 0, 0, 0, 0, 0, 0] => done observed {3, [], 1, 0, 0, 0} trace [queue_until(1000000000) -> elapsed {1999999999}; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, false, 0, true) with [queue_until -> elapsed {2000000000}; queue_close -> closed] turns [0, 0, 0, 0, 0, 0, 0, 0] => done observed {3, [], 1, 0, 0, 0} trace [queue_until(1000000000) -> elapsed {2000000000}; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, false, 0, true) with [queue_until -> failed; queue_close -> closed] turns [0, 0, 0, 0, 0, 0, 0, 0] => done observed {5, [], 1, 0, 0, 0} trace [queue_until(1000000000) -> failed; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, false, 0, true) with [queue_until -> cancelled; queue_close -> closed] turns [0, 0, 0, 0, 0, 0, 0, 0] => done observed {6, [], 1, 0, 0, 0} trace [queue_until(1000000000) -> cancelled; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, false, 0, true) with [queue_close -> closed] turns [0, 0, 0, 0, 0, 0, 0, 0] cancel_at 1 => done observed {6, [], 1, 0, 0, 0} trace [queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, false, 1, true) with [queue_close -> failed] turns [0, 0, 0, 0, 0, 0, 0, 0] => done broken {} trace [queue_close(queue_connection#1) -> failed]
+//! run relay(queue_connection#1, false, 1, true) with [queue_close -> closed] turns [1, 1, 1, 1, 1, 1, 1, 1] => done observed {0, [22, 255], 0, 3000000001, 1, 2} trace [queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, false, 999999999, true) with [queue_close -> closed] turns [1, 1, 1, 1, 1, 1, 1, 1] => done observed {0, [22, 255], 0, 3999999999, 1, 2} trace [queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, false, 0, true) with [queue_hangup -> closed; queue_close -> closed] turns [1, 1, 1, 1, 1, 1, 1, 1] => done observed {2, [], 1, 0, 0, 0} trace [queue_hangup(queue_connection#1) -> closed; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, false, 0, true) with [queue_hangup -> failed; queue_close -> closed] turns [1, 1, 1, 1, 1, 1, 1, 1] => done observed {5, [], 1, 0, 0, 0} trace [queue_hangup(queue_connection#1) -> failed; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, false, 0, true) with [queue_hangup -> cancelled; queue_close -> closed] turns [1, 1, 1, 1, 1, 1, 1, 1] => done observed {6, [], 1, 0, 0, 0} trace [queue_hangup(queue_connection#1) -> cancelled; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, false, 0, true) with [queue_until -> elapsed {999999999}; queue_close -> closed] turns [1, 1, 1, 1, 1, 1, 1, 1] => done observed {5, [], 1, 0, 0, 0} trace [queue_until(1000000000) -> elapsed {999999999}; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, false, 0, true) with [queue_until -> elapsed {1000000000}; queue_close -> closed] turns [1, 1, 1, 1, 1, 1, 1, 1] => done observed {3, [], 1, 0, 0, 0} trace [queue_until(1000000000) -> elapsed {1000000000}; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, false, 0, true) with [queue_until -> elapsed {1999999999}; queue_close -> closed] turns [1, 1, 1, 1, 1, 1, 1, 1] => done observed {3, [], 1, 0, 0, 0} trace [queue_until(1000000000) -> elapsed {1999999999}; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, false, 0, true) with [queue_until -> elapsed {2000000000}; queue_close -> closed] turns [1, 1, 1, 1, 1, 1, 1, 1] => done observed {3, [], 1, 0, 0, 0} trace [queue_until(1000000000) -> elapsed {2000000000}; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, false, 0, true) with [queue_until -> failed; queue_close -> closed] turns [1, 1, 1, 1, 1, 1, 1, 1] => done observed {5, [], 1, 0, 0, 0} trace [queue_until(1000000000) -> failed; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, false, 0, true) with [queue_until -> cancelled; queue_close -> closed] turns [1, 1, 1, 1, 1, 1, 1, 1] => done observed {6, [], 1, 0, 0, 0} trace [queue_until(1000000000) -> cancelled; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, false, 0, true) with [queue_close -> closed] turns [1, 1, 1, 1, 1, 1, 1, 1] cancel_at 1 => done observed {6, [], 1, 0, 0, 0} trace [queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, false, 1, true) with [queue_close -> failed] turns [1, 1, 1, 1, 1, 1, 1, 1] => done broken {} trace [queue_close(queue_connection#1) -> failed]
+//! run relay(queue_connection#1, true, 1, false) with [queue_close -> closed] turns [0, 0, 0, 0, 0, 0, 0, 0] => done observed {0, [22, 255], 0, 3000000001, 2, 1} trace [queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 999999999, false) with [queue_close -> closed] turns [0, 0, 0, 0, 0, 0, 0, 0] => done observed {0, [22, 255], 0, 3999999999, 2, 1} trace [queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 0, false) with [queue_hangup -> closed; queue_close -> closed] turns [0, 0, 0, 0, 0, 0, 0, 0] => done observed {2, [], 1, 0, 1, 1} trace [queue_hangup(queue_connection#1) -> closed; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 0, false) with [queue_hangup -> failed; queue_close -> closed] turns [0, 0, 0, 0, 0, 0, 0, 0] => done observed {5, [], 1, 0, 1, 1} trace [queue_hangup(queue_connection#1) -> failed; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 0, false) with [queue_hangup -> cancelled; queue_close -> closed] turns [0, 0, 0, 0, 0, 0, 0, 0] => done observed {6, [], 1, 0, 1, 1} trace [queue_hangup(queue_connection#1) -> cancelled; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 0, false) with [queue_until -> elapsed {999999999}; queue_close -> closed] turns [0, 0, 0, 0, 0, 0, 0, 0] => done observed {5, [], 1, 0, 1, 1} trace [queue_until(2000000000) -> elapsed {999999999}; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 0, false) with [queue_until -> elapsed {1000000000}; queue_close -> closed] turns [0, 0, 0, 0, 0, 0, 0, 0] => done observed {5, [], 1, 0, 1, 1} trace [queue_until(2000000000) -> elapsed {1000000000}; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 0, false) with [queue_until -> elapsed {1999999999}; queue_close -> closed] turns [0, 0, 0, 0, 0, 0, 0, 0] => done observed {5, [], 1, 0, 1, 1} trace [queue_until(2000000000) -> elapsed {1999999999}; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 0, false) with [queue_until -> elapsed {2000000000}; queue_close -> closed] turns [0, 0, 0, 0, 0, 0, 0, 0] => done observed {4, [], 1, 0, 1, 1} trace [queue_until(2000000000) -> elapsed {2000000000}; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 0, false) with [queue_until -> failed; queue_close -> closed] turns [0, 0, 0, 0, 0, 0, 0, 0] => done observed {5, [], 1, 0, 1, 1} trace [queue_until(2000000000) -> failed; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 0, false) with [queue_until -> cancelled; queue_close -> closed] turns [0, 0, 0, 0, 0, 0, 0, 0] => done observed {6, [], 1, 0, 1, 1} trace [queue_until(2000000000) -> cancelled; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 0, false) with [queue_close -> closed] turns [0, 0, 0, 0, 0, 0, 0, 0] cancel_at 1 => done observed {6, [], 1, 0, 1, 1} trace [queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 1, false) with [queue_close -> failed] turns [0, 0, 0, 0, 0, 0, 0, 0] => done broken {} trace [queue_close(queue_connection#1) -> failed]
+//! run relay(queue_connection#1, true, 1, false) with [queue_close -> closed] turns [1, 1, 1, 1, 1, 1, 1, 1] => done observed {0, [22, 255], 0, 3000000001, 2, 1} trace [queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 999999999, false) with [queue_close -> closed] turns [1, 1, 1, 1, 1, 1, 1, 1] => done observed {0, [22, 255], 0, 3999999999, 2, 1} trace [queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 0, false) with [queue_hangup -> closed; queue_close -> closed] turns [1, 1, 1, 1, 1, 1, 1, 1] => done observed {2, [], 1, 0, 1, 1} trace [queue_hangup(queue_connection#1) -> closed; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 0, false) with [queue_hangup -> failed; queue_close -> closed] turns [1, 1, 1, 1, 1, 1, 1, 1] => done observed {5, [], 1, 0, 1, 1} trace [queue_hangup(queue_connection#1) -> failed; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 0, false) with [queue_hangup -> cancelled; queue_close -> closed] turns [1, 1, 1, 1, 1, 1, 1, 1] => done observed {6, [], 1, 0, 1, 1} trace [queue_hangup(queue_connection#1) -> cancelled; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 0, false) with [queue_until -> elapsed {999999999}; queue_close -> closed] turns [1, 1, 1, 1, 1, 1, 1, 1] => done observed {5, [], 1, 0, 1, 1} trace [queue_until(2000000000) -> elapsed {999999999}; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 0, false) with [queue_until -> elapsed {1000000000}; queue_close -> closed] turns [1, 1, 1, 1, 1, 1, 1, 1] => done observed {5, [], 1, 0, 1, 1} trace [queue_until(2000000000) -> elapsed {1000000000}; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 0, false) with [queue_until -> elapsed {1999999999}; queue_close -> closed] turns [1, 1, 1, 1, 1, 1, 1, 1] => done observed {5, [], 1, 0, 1, 1} trace [queue_until(2000000000) -> elapsed {1999999999}; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 0, false) with [queue_until -> elapsed {2000000000}; queue_close -> closed] turns [1, 1, 1, 1, 1, 1, 1, 1] => done observed {4, [], 1, 0, 1, 1} trace [queue_until(2000000000) -> elapsed {2000000000}; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 0, false) with [queue_until -> failed; queue_close -> closed] turns [1, 1, 1, 1, 1, 1, 1, 1] => done observed {5, [], 1, 0, 1, 1} trace [queue_until(2000000000) -> failed; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 0, false) with [queue_until -> cancelled; queue_close -> closed] turns [1, 1, 1, 1, 1, 1, 1, 1] => done observed {6, [], 1, 0, 1, 1} trace [queue_until(2000000000) -> cancelled; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 0, false) with [queue_close -> closed] turns [1, 1, 1, 1, 1, 1, 1, 1] cancel_at 1 => done observed {6, [], 1, 0, 1, 1} trace [queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 1, false) with [queue_close -> failed] turns [1, 1, 1, 1, 1, 1, 1, 1] => done broken {} trace [queue_close(queue_connection#1) -> failed]
+//! run relay(queue_connection#1, true, 1, true) with [queue_close -> closed] turns [0, 0, 0, 0, 0, 0, 0, 0] => done observed {0, [22, 255], 0, 3000000001, 2, 1} trace [queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 999999999, true) with [queue_close -> closed] turns [0, 0, 0, 0, 0, 0, 0, 0] => done observed {0, [22, 255], 0, 3999999999, 2, 1} trace [queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 0, true) with [queue_hangup -> closed; queue_close -> closed] turns [0, 0, 0, 0, 0, 0, 0, 0] => done observed {2, [], 1, 0, 1, 1} trace [queue_hangup(queue_connection#1) -> closed; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 0, true) with [queue_hangup -> failed; queue_close -> closed] turns [0, 0, 0, 0, 0, 0, 0, 0] => done observed {5, [], 1, 0, 1, 1} trace [queue_hangup(queue_connection#1) -> failed; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 0, true) with [queue_hangup -> cancelled; queue_close -> closed] turns [0, 0, 0, 0, 0, 0, 0, 0] => done observed {6, [], 1, 0, 1, 1} trace [queue_hangup(queue_connection#1) -> cancelled; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 0, true) with [queue_until -> elapsed {999999999}; queue_close -> closed] turns [0, 0, 0, 0, 0, 0, 0, 0] => done observed {5, [], 1, 0, 1, 1} trace [queue_until(1000000000) -> elapsed {999999999}; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 0, true) with [queue_until -> elapsed {1000000000}; queue_close -> closed] turns [0, 0, 0, 0, 0, 0, 0, 0] => done observed {3, [], 1, 0, 1, 1} trace [queue_until(1000000000) -> elapsed {1000000000}; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 0, true) with [queue_until -> elapsed {1999999999}; queue_close -> closed] turns [0, 0, 0, 0, 0, 0, 0, 0] => done observed {3, [], 1, 0, 1, 1} trace [queue_until(1000000000) -> elapsed {1999999999}; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 0, true) with [queue_until -> elapsed {2000000000}; queue_close -> closed] turns [0, 0, 0, 0, 0, 0, 0, 0] => done observed {4, [], 1, 0, 1, 1} trace [queue_until(1000000000) -> elapsed {2000000000}; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 0, true) with [queue_until -> failed; queue_close -> closed] turns [0, 0, 0, 0, 0, 0, 0, 0] => done observed {5, [], 1, 0, 1, 1} trace [queue_until(1000000000) -> failed; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 0, true) with [queue_until -> cancelled; queue_close -> closed] turns [0, 0, 0, 0, 0, 0, 0, 0] => done observed {6, [], 1, 0, 1, 1} trace [queue_until(1000000000) -> cancelled; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 0, true) with [queue_close -> closed] turns [0, 0, 0, 0, 0, 0, 0, 0] cancel_at 1 => done observed {6, [], 1, 0, 1, 1} trace [queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 1, true) with [queue_close -> failed] turns [0, 0, 0, 0, 0, 0, 0, 0] => done broken {} trace [queue_close(queue_connection#1) -> failed]
+//! run relay(queue_connection#1, true, 1, true) with [queue_close -> closed] turns [1, 1, 1, 1, 1, 1, 1, 1] => done observed {0, [22, 255], 0, 3000000001, 2, 1} trace [queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 999999999, true) with [queue_close -> closed] turns [1, 1, 1, 1, 1, 1, 1, 1] => done observed {0, [22, 255], 0, 3999999999, 2, 1} trace [queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 0, true) with [queue_hangup -> closed; queue_close -> closed] turns [1, 1, 1, 1, 1, 1, 1, 1] => done observed {2, [], 1, 0, 1, 1} trace [queue_hangup(queue_connection#1) -> closed; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 0, true) with [queue_hangup -> failed; queue_close -> closed] turns [1, 1, 1, 1, 1, 1, 1, 1] => done observed {5, [], 1, 0, 1, 1} trace [queue_hangup(queue_connection#1) -> failed; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 0, true) with [queue_hangup -> cancelled; queue_close -> closed] turns [1, 1, 1, 1, 1, 1, 1, 1] => done observed {6, [], 1, 0, 1, 1} trace [queue_hangup(queue_connection#1) -> cancelled; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 0, true) with [queue_until -> elapsed {999999999}; queue_close -> closed] turns [1, 1, 1, 1, 1, 1, 1, 1] => done observed {5, [], 1, 0, 1, 1} trace [queue_until(1000000000) -> elapsed {999999999}; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 0, true) with [queue_until -> elapsed {1000000000}; queue_close -> closed] turns [1, 1, 1, 1, 1, 1, 1, 1] => done observed {3, [], 1, 0, 1, 1} trace [queue_until(1000000000) -> elapsed {1000000000}; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 0, true) with [queue_until -> elapsed {1999999999}; queue_close -> closed] turns [1, 1, 1, 1, 1, 1, 1, 1] => done observed {3, [], 1, 0, 1, 1} trace [queue_until(1000000000) -> elapsed {1999999999}; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 0, true) with [queue_until -> elapsed {2000000000}; queue_close -> closed] turns [1, 1, 1, 1, 1, 1, 1, 1] => done observed {4, [], 1, 0, 1, 1} trace [queue_until(1000000000) -> elapsed {2000000000}; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 0, true) with [queue_until -> failed; queue_close -> closed] turns [1, 1, 1, 1, 1, 1, 1, 1] => done observed {5, [], 1, 0, 1, 1} trace [queue_until(1000000000) -> failed; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 0, true) with [queue_until -> cancelled; queue_close -> closed] turns [1, 1, 1, 1, 1, 1, 1, 1] => done observed {6, [], 1, 0, 1, 1} trace [queue_until(1000000000) -> cancelled; queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 0, true) with [queue_close -> closed] turns [1, 1, 1, 1, 1, 1, 1, 1] cancel_at 1 => done observed {6, [], 1, 0, 1, 1} trace [queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 1, true) with [queue_close -> failed] turns [1, 1, 1, 1, 1, 1, 1, 1] => done broken {} trace [queue_close(queue_connection#1) -> failed]
+//! run relay(queue_connection#1, false, 1, false) with [queue_close -> closed] turns [0, 0, 0, 0, 0, 0, 0, 0] cancel_at 1 => done observed {6, [22, 255], 0, 3000000001, 1, 2} trace [queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, false, 1, false) with [queue_close -> closed] turns [0, 0, 0, 0, 0, 0, 0, 0] cancel_at 2 => done observed {6, [22, 255], 0, 3000000001, 1, 2} trace [queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, false, 1, false) with [queue_close -> closed] turns [0, 0, 0, 0, 0, 0, 0, 0] cancel_at 3 => done observed {6, [22, 255], 0, 3000000001, 1, 2} trace [queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, false, 1, false) with [queue_close -> closed] turns [1, 1, 1, 1, 1, 1, 1, 1] cancel_at 1 => done observed {0, [22, 255], 0, 3000000001, 1, 2} trace [queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, false, 1, false) with [queue_close -> closed] turns [1, 1, 1, 1, 1, 1, 1, 1] cancel_at 2 => done observed {0, [22, 255], 0, 3000000001, 1, 2} trace [queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, false, 1, false) with [queue_close -> closed] turns [1, 1, 1, 1, 1, 1, 1, 1] cancel_at 3 => done observed {0, [22, 255], 0, 3000000001, 1, 2} trace [queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, false, 1, true) with [queue_close -> closed] turns [0, 0, 0, 0, 0, 0, 0, 0] cancel_at 1 => done observed {6, [22, 255], 0, 3000000001, 1, 2} trace [queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, false, 1, true) with [queue_close -> closed] turns [0, 0, 0, 0, 0, 0, 0, 0] cancel_at 2 => done observed {6, [22, 255], 0, 3000000001, 1, 2} trace [queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, false, 1, true) with [queue_close -> closed] turns [0, 0, 0, 0, 0, 0, 0, 0] cancel_at 3 => done observed {6, [22, 255], 0, 3000000001, 1, 2} trace [queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, false, 1, true) with [queue_close -> closed] turns [1, 1, 1, 1, 1, 1, 1, 1] cancel_at 1 => done observed {0, [22, 255], 0, 3000000001, 1, 2} trace [queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, false, 1, true) with [queue_close -> closed] turns [1, 1, 1, 1, 1, 1, 1, 1] cancel_at 2 => done observed {0, [22, 255], 0, 3000000001, 1, 2} trace [queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, false, 1, true) with [queue_close -> closed] turns [1, 1, 1, 1, 1, 1, 1, 1] cancel_at 3 => done observed {0, [22, 255], 0, 3000000001, 1, 2} trace [queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 1, false) with [queue_close -> closed] turns [0, 0, 0, 0, 0, 0, 0, 0] cancel_at 1 => done observed {6, [22, 255], 0, 3000000001, 2, 1} trace [queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 1, false) with [queue_close -> closed] turns [0, 0, 0, 0, 0, 0, 0, 0] cancel_at 2 => done observed {6, [22, 255], 0, 3000000001, 2, 1} trace [queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 1, false) with [queue_close -> closed] turns [0, 0, 0, 0, 0, 0, 0, 0] cancel_at 3 => done observed {6, [22, 255], 0, 3000000001, 2, 1} trace [queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 1, false) with [queue_close -> closed] turns [1, 1, 1, 1, 1, 1, 1, 1] cancel_at 1 => done observed {0, [22, 255], 0, 3000000001, 2, 1} trace [queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 1, false) with [queue_close -> closed] turns [1, 1, 1, 1, 1, 1, 1, 1] cancel_at 2 => done observed {0, [22, 255], 0, 3000000001, 2, 1} trace [queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 1, false) with [queue_close -> closed] turns [1, 1, 1, 1, 1, 1, 1, 1] cancel_at 3 => done observed {0, [22, 255], 0, 3000000001, 2, 1} trace [queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 1, true) with [queue_close -> closed] turns [0, 0, 0, 0, 0, 0, 0, 0] cancel_at 1 => done observed {6, [22, 255], 0, 3000000001, 2, 1} trace [queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 1, true) with [queue_close -> closed] turns [0, 0, 0, 0, 0, 0, 0, 0] cancel_at 2 => done observed {6, [22, 255], 0, 3000000001, 2, 1} trace [queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 1, true) with [queue_close -> closed] turns [0, 0, 0, 0, 0, 0, 0, 0] cancel_at 3 => done observed {6, [22, 255], 0, 3000000001, 2, 1} trace [queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 1, true) with [queue_close -> closed] turns [1, 1, 1, 1, 1, 1, 1, 1] cancel_at 1 => done observed {0, [22, 255], 0, 3000000001, 2, 1} trace [queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 1, true) with [queue_close -> closed] turns [1, 1, 1, 1, 1, 1, 1, 1] cancel_at 2 => done observed {0, [22, 255], 0, 3000000001, 2, 1} trace [queue_close(queue_connection#1) -> closed]
+//! run relay(queue_connection#1, true, 1, true) with [queue_close -> closed] turns [1, 1, 1, 1, 1, 1, 1, 1] cancel_at 3 => done observed {0, [22, 255], 0, 3000000001, 2, 1} trace [queue_close(queue_connection#1) -> closed]

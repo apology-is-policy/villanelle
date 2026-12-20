@@ -18514,6 +18514,43 @@ cases, including a second decrement, a changed owner
 and loss of the first offer's result. The 78 earlier
 offer cases still agreed in the two interpreters.
 
+### 16.496 Collect the ledger after another task delivers, 18 December 2026
+
+[A second task](../../v2/tests/beanstalkd/waiter_task.rails)
+opens two cells. One holds the session and the other
+one waiting entry. It offers while the tube is paused
+and tries again. The worker waits on its own receiver,
+the socket and the timer from registration. After the
+join it collects the ledger, returns every claim on
+disconnect and checks both queue order and job state.
+
+```sh
+cd v2
+cargo test --locked --test beanstalkd_transport a_second_task_finishes_the_request
+```
+
+118 traces agreed in the two interpreters at both
+widths and four native configurations. Among these
+were 24 cancellations in the first three turns with a
+job on offer. Choosing the worker first selected
+`cancelled` in 12. The sender gave before the join
+ended and the worker could still take the two bytes
+`[22, 255]` after both claims had been returned where
+there was a prior claim. Choosing the sender first
+delivered those bytes in the wait in the other 12.
+The close occurred once in both orders.
+
+These are two legal schedules for cancellation.
+Under [E-Turn] the host can only complete an operation
+when no task is ready. The later give in section 16.493
+is explicit. The test does not show a ready giver
+overtaken by a host operation. The cases also cover
+timeout, warning, half close, overflow and failure.
+All 15 changes failed cases, including suppressing
+the late take and expiring in place of disconnecting.
+The earlier 225 cases across three files still agreed
+in both interpreters.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

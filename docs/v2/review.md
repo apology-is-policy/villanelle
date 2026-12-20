@@ -2758,6 +2758,14 @@ no entry of its own in the fixture. The port still
 needs to choose an entry for each ready job and let
 the worker find its own entry after the wait.
 
+Section 16.496 tests a single shared request. On
+cancellation the task can still receive a job before
+another suspension ends. Always collect the ledger
+before releasing the worker. The queue executable still
+lacks ordinary reservations, selection among waiters
+and delivery when a delayed job becomes ready. The
+half-close comparison in 16.491 is still open.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
