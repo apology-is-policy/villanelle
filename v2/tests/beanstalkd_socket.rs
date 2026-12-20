@@ -353,3 +353,21 @@ fn the_worker_withdraws_only_the_losing_operations_in_a_reply_wait() {
         "ten ready links, two half closes, three timers and five stops\n",
     );
 }
+
+#[test]
+fn the_alarm_is_replaced_once_and_quiet_peers_have_no_timer() {
+    fixture(
+        "live_alarm",
+        &[
+            "connection",
+            "read",
+            "write",
+            "listener",
+            "incoming",
+            "process",
+            "drain",
+        ],
+        Some("tests/beanstalkd/active_alarm.rails"),
+        "two listener runs, six timers, two withdrawals, four expiries\n",
+    );
+}

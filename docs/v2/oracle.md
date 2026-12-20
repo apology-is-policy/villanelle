@@ -18763,6 +18763,38 @@ registered an extra timer for time zero when finishing with
 no deadline. The scripts choose a completion and never
 answered that extra operation. Count starts in a linked host.
 
+### 16.506 Count alarm starts over loopback, 18 December 2026
+
+[A linked host](../../v2/tests/beanstalkd/host/live_alarm_test.c)
+accepts a connection, receives two puts and reads both
+acknowledgements over real loopback sockets. It controls
+the wall clock and advances it when poll would block. The
+first put at second 9 is due at 13. The second is due at 10.
+The service must withdraw the first alarm, run the earlier
+one, then arm for 13 again. There is no client traffic
+between the second acknowledgement and both expiries.
+One run reaches the admission limit before either put.
+The other admits another client after both expiries.
+
+```sh
+cd v2
+cargo test --test beanstalkd_socket the_alarm_is_replaced_once_and_quiet_peers_have_no_timer
+```
+
+At both widths, at `-O0`, `-O2` and `-O1` with address
+and undefined behaviour sanitizers, each pair of runs gave
+
+```text
+two listener runs, six timers, two withdrawals, four expiries
+```
+
+Twenty more runs of the sanitized 64-bit executable gave
+the same line. Ten host changes failed checks. Replacing
+`■ finishing` with `■ alarm {0}` still agreed on all 143
+traces in §16.505. In the linked test it failed the check
+on the first deadline. These counts say nothing about
+real elapsed time.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

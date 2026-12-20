@@ -2814,6 +2814,12 @@ Section 16.505 keeps the clock running through the final
 joins. The scripts miss an unnecessary timer on a quiet
 connection. Check host registration and withdrawal directly.
 
+Section 16.506 catches the extra timer missed in
+§16.505. Between two puts and the next command the
+linked service promotes both jobs. The clock is controlled.
+The live service has yet to select a waiting client on
+those promotions.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
