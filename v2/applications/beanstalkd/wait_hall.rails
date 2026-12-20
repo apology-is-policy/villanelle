@@ -1,4 +1,5 @@
 import "activity.rails" as activity
+import "clock.rails" as clock
 import "enrollment.rails" as enroll
 import "held.rails" as held
 import "output.rails" as output
@@ -10,6 +11,7 @@ import "wait.rails" as wait
 import "wait_room.rails" as room
 import "waiter.rails" as waiter
 import "waiting_rows.rails" as rows
+import "wake.rails" as handoff
 
 pub control create() ■ made {hall: cell<rows.table>}
 │ Δ rows.create(): made {t}
@@ -69,17 +71,51 @@ pub control join(common: &cell<session.queue>, hall: &cell<rows.table>)
 │ ■ inconsistent
 ╵
 
+control unseat(hall: &cell<rows.table>, key: room.ticket, book: &held.ledger)
+    ■ left │ inconsistent
+│ ? book.owner ≠ key.owner → ■ inconsistent
+│ t: &~rows.table := ~open(hall)
+│ Δ room.depart(~t.seats, key)
+│ ├ left         → ■ left
+│ ├ missing      → ■ inconsistent
+│ ├ busy         → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+╵
+
 pub control depart(
     common: &cell<session.queue>, hall: &cell<rows.table>, member: activity.roles,
     key: room.ticket, book: &~held.ledger
 ) ■ left │ inconsistent
-│ ? book.owner ≠ key.owner → ■ inconsistent
-│ t: &~rows.table := ~open(hall)
-│ Δ room.depart(~t.seats, key)
-│ ├ left         → forward ownership.depart(common, member, ~book)
-│ ├ missing      → ■ inconsistent
-│ ├ busy         → ■ inconsistent
-│ └ inconsistent → ■ inconsistent
+│ Δ unseat(hall, key, book): left │ inconsistent → ■ inconsistent
+│ forward ownership.depart(common, member, ~book)
+╵
+
+control waiting(common: &cell<session.queue>) ■ active │ none
+│ q: &~session.queue := ~open(common)
+│ ? q.tube.waiting = 0 → ■ none
+│ ■ active
+╵
+
+┄ A new reservation needs a deadline. Read the clock only when
+┄ another worker could receive one of the departing peer's jobs.
+┄ If delivery stalls, release the remaining claims and report it
+┄ separately so the service can stop the pending waits.
+pub control disconnect(
+    common: &cell<session.queue>, hall: &cell<rows.table>, member: activity.roles,
+    key: room.ticket, book: &~held.ledger, from: clock.source
+) ■ left │ inconsistent │ stalled
+    uses clock.read
+│ Δ unseat(hall, key, book): left │ inconsistent → ■ inconsistent
+│ ? len(book.due.items) = 0 → forward ownership.depart(common, member, ~book)
+│ Δ waiting(common): active │ none → forward ownership.depart(common, member, ~book)
+│ Δ clock.read(from)
+│ ├ at {now} →
+│ │ ┆ Δ handoff.disconnect(common, hall, ~book, now)
+│ │ ┆ ├ empty → forward session.depart(common, member)
+│ │ ┆ └ inconsistent
+│ └ failed
+│ Δ ownership.depart(common, member, ~book): left │ inconsistent
+│ ■ stalled
 ╵
 
 ┄ A waiting worker keeps the receiver and its admission ticket.

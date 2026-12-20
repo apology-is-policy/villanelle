@@ -494,3 +494,12 @@ fn the_service_counts_a_leftover_wait_alongside_worker_failures() {
         98,
     );
 }
+
+#[test]
+fn disconnect_reads_one_clock_only_for_a_possible_delivery() {
+    check_transport(
+        "tests/beanstalkd/wake_depart.rails",
+        include_str!("beanstalkd/wake_depart.rails"),
+        107,
+    );
+}

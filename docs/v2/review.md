@@ -3002,6 +3002,11 @@ owner returns another one. See oracle 16.539 and
 `each_returned_job_reaches_a_waiter_in_claim_or_deadline_order`.
 The socket and timer paths have yet to use this dispatch.
 
+18 December 2026. A departure can now deliver held jobs with
+one clock reading and report a failure to resume waiting workers.
+Oracle 16.540 and `disconnect_reads_one_clock_only_for_a_possible_delivery`
+exercise this path. The service has yet to react to that failure.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

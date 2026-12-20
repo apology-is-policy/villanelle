@@ -19665,6 +19665,37 @@ return and deferring delivery until the ledger was empty.
 The seven earlier fixtures still agreed in both interpreters
 on 608 scripts.
 
+### 16.540 Take a clock reading for a possible transfer, 18 December 2026
+
+[A departing peer](../../v2/applications/beanstalkd/wait_hall.rails)
+first gives up its seat. A stale ticket or an active request
+prevents departure. With no claims or no waiters, the peer
+can leave without taking a clock reading. Otherwise one reading
+supplies the time for the new reservations. A failed clock or
+a failure during dispatch calls for returning the remaining
+claims and reporting `stalled` to the service. No worker
+should have to wait indefinitely for a job left ready this way.
+
+```sh
+cd v2
+vn2 test tests/beanstalkd/wake_depart.rails
+cargo test --locked --test beanstalkd_transport disconnect_reads_one_clock
+```
+
+[The fixture](../../v2/tests/beanstalkd/wake_depart.rails)
+checks which calls read the clock. It compares a fixed time
+and a host reading, including the end of a pause. A failed
+clock leaves two jobs ready, two workers still waiting, an
+empty ledger and no timeouts. A broken wait count blocks
+delivery after the first return. Cleanup still returns the
+second job and removes the owner. The fixture repairs its
+injected count before collecting the waits.
+
+All 107 scripts agreed in two interpreters and four native
+builds. Fourteen changes failed, including accepting a busy
+seat, losing the clock failure and leaving the owner counted
+after delivery.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
