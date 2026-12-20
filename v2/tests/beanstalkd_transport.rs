@@ -512,3 +512,12 @@ fn a_stalled_transfer_stops_admission_and_closes_every_client() {
         136,
     );
 }
+
+#[test]
+fn expiry_hands_off_jobs_between_partial_writes_and_during_reads() {
+    check_transport(
+        "tests/beanstalkd/wake_io.rails",
+        include_str!("beanstalkd/wake_io.rails"),
+        160,
+    );
+}

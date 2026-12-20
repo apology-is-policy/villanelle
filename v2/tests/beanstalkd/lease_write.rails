@@ -3,6 +3,7 @@ import "../../applications/beanstalkd/leases.rails" as leases
 import "../../applications/beanstalkd/output.rails" as output
 import "../../applications/beanstalkd/ownership.rails" as ownership
 import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/wait_hall.rails" as hall
 import "../../applications/beanstalkd/transport.rails" as transport
 import "close_owned.rails" as sample
 
@@ -40,14 +41,17 @@ pub async control post(link: queue_connection, problem: u8)
 │ ? problem = 3 →
 │ ┆ damaged: &~session.queue := ~open(common)
 │ ┆ damaged.tube.number ← 8
-│ code: u8 := Δ await leases.send(link, message, common, ~book)
+│ Δ hall.create(): made {table}
+│ code: u8 := Δ await leases.send(link, message, common, table, ~book)
 │ ├ sent          → 0
 │ ├ disconnected  → 1
 │ ├ failed        → 2
 │ ├ cancelled     → 3
 │ ├ invalid_count → 4
 │ └ inconsistent  → 5
-│ Δ transport.close(▾link): closed │ failed → ■ failed
+│ r: Δ transport.close(▾link): closed │ failed
+│ Δ hall.close(common, ▾table): closed │ inconsistent → ■ failed
+╞═ r.failed: ■ failed
 │ q: &~session.queue := ~open(common)
 │ ~first: u64 := 0
 │ ? len(q.tube.ready) > 0 → first ← q.tube.ready[0].key.id

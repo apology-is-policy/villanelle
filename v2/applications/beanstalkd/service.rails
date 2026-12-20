@@ -39,7 +39,7 @@ async control worker(
     ■ finished {issues: u64} │ stalled
     uses clock.read, clock.sleep, net.read, net.write, process.read
 │ ~who := ▾admitted
-│ Δ await client.talk(~who, common, limit, clock.source.live, signal): stop {why}
+│ Δ await client.talk(~who, common, table, limit, clock.source.live, signal): stop {why}
 │ Δ client.close(common, table, ▾who): closed │ failed → ■ finished {1} │ stalled → ■ stalled
 │ Δ why
 │ ├ quit          → ■ finished {0}

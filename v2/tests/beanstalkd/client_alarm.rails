@@ -5,6 +5,7 @@ import "../../applications/beanstalkd/clock_wake.rails" as pulse
 import "../../applications/beanstalkd/next_tick.rails" as tick
 import "../../applications/beanstalkd/service_alarm.rails" as bell
 import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/waiting_rows.rails" as rows
 
 control start(common: &cell<session.queue>, delay: u32) ■ ready │ broken
 │ Δ session.put(common, 1, 0, 9, 0, [])
@@ -22,14 +23,15 @@ control discard(link: future<tick.plan>) ■ dropped
 ╵
 
 async control talk(
-    who: &~client.peer, common: &cell<session.queue>, signal: &cell<pulse.line>, lost: bool
+    who: &~client.peer, common: &cell<session.queue>, table: &cell<rows.table>,
+    signal: &cell<pulse.line>, lost: bool
 )
     ■ observed {code: u8, wake: i64, current: i64} │ failed
     uses clock.read, clock.sleep, net.read, net.write, process.read
 │ Δ bell.watch(common, signal): armed {before, ~link} │ busy → ■ failed
 │ ? lost →
 │ ┆ Δ discard(link): dropped
-│ Δ await client.talk(~who, common, 4, clock.source.live, signal): stop {why}
+│ Δ await client.talk(~who, common, table, 4, clock.source.live, signal): stop {why}
 │ code: u8 := Δ why
 │ ├ quit          → 0
 │ ├ disconnected  → 1
@@ -64,7 +66,7 @@ pub async control probe(link: queue_connection, delay: u32, lost: bool)
 │ ├ ready
 │ └ broken → Δ solo.close(common, ▾table, ▾who): closed → ■ failed │ failed → ■ failed
 │ Δ pulse.create(): made {signal}
-│ Δ await talk(~who, common, signal, lost)
+│ Δ await talk(~who, common, table, signal, lost)
 │ ├ observed {code, wake, current}
 │ └ failed →
 │   ┆ Δ pulse.close(▾signal): closed

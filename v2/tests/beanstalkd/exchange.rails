@@ -35,7 +35,7 @@ async control exchange(link: queue_connection, from: clock.source)
 │ ├ full   → ■ close_failed {finish.broken, 0}
 │ └ failed → ■ close_failed {finish.broken, 0}
 │ Δ pulse.create(): made {signal}
-│ Δ await client.talk(~who, common, 4, from, signal): stop {result}
+│ Δ await client.talk(~who, common, table, 4, from, signal): stop {result}
 │ Δ pulse.close(▾signal): closed
 │ why: finish := Δ result
 │ ├ quit          → finish.quit

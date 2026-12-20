@@ -1,6 +1,8 @@
 import "close_owned.rails" as sample
 import "../../applications/beanstalkd/held.rails" as held
 import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/wait_hall.rails" as hall
+import "../../applications/beanstalkd/waiting_rows.rails" as rows
 import "../../applications/beanstalkd/frames.rails" as frames
 import "../../applications/beanstalkd/input.rails" as input
 import "../../applications/beanstalkd/reply.rails" as reply
@@ -56,10 +58,25 @@ async control one(
 )
     ■ got {value: seen} │ broken
     uses net.read, clock.sleep
-│ Δ await frames.read(link, ~w, limit, common, ~book)
+│ Δ hall.create(): made {table}
+│ r: Δ await read_frame(link, ~w, limit, header_only, common, table, ~book)
+│ ├ got {item}
+│ └ broken
+│ Δ hall.close(common, ▾table): closed │ inconsistent → ■ broken
+╞═ r.broken: ■ broken
+│ ■ got {item}
+╵
+
+async control read_frame(
+    link: &queue_connection, w: &~input.window, limit: u32, header_only: bool,
+    common: &cell<session.queue>, table: &cell<rows.table>, book: &~held.ledger
+)
+    ■ got {value: seen} │ broken
+    uses net.read, clock.sleep
+│ Δ await frames.read(link, ~w, limit, common, table, ~book)
 │ ├ put {priority, delay, ttr, size, header} →
 │ │ ┆ ? header_only → ■ got {seen.accepted {priority, delay, ttr, size, header}}
-│ │ ┆ Δ await frames.payload(link, ~w, limit, size, header, common, ~book)
+│ │ ┆ Δ await frames.payload(link, ~w, limit, size, header, common, table, ~book)
 │ │ ┆ ├ body {data, used, waited}
 │ │ ┆ ├ rejected {issue} →
 │ │ ┆ │ ┆ Δ reply.line(issue): ready {message}
@@ -152,13 +169,13 @@ pub variant received_body:
     │ inconsistent
 
 async control body_part(
-    link: &queue_connection, w: &~input.window, limit: u32, size: u32, header: usize
+    link: &queue_connection, w: &~input.window, limit: u32, size: u32, header: usize,
+    common: &cell<session.queue>, table: &cell<rows.table>
 )
     ■ read {value: received_body}
     uses net.read, clock.sleep
-│ Δ session.create(): made {common}
 │ Δ held.create(1): made {~book}
-│ Δ await frames.payload(link, ~w, limit, size, header, common, ~book)
+│ Δ await frames.payload(link, ~w, limit, size, header, common, table, ~book)
 │ ├ body {bytes, used, waited} → ■ read {received_body.bytes {clone(bytes), used, waited}}
 │ ├ rejected {reason} →
 │ │ ┆ Δ reply.line(reason): ready {message}
@@ -176,8 +193,12 @@ pub async control body_only(
     ■ closed {value: received_body, start: usize} │ failed
     uses net.read, clock.sleep
 │ ~w := input.window {data, 0}
-│ Δ await body_part(link, ~w, limit, size, header): read {item}
-│ Δ transport.close(▾link): closed │ failed → ■ failed
+│ Δ session.create(): made {common}
+│ Δ hall.create(): made {table}
+│ Δ await body_part(link, ~w, limit, size, header, common, table): read {item}
+│ r: Δ transport.close(▾link): closed │ failed
+│ Δ hall.close(common, ▾table): closed │ inconsistent → ■ failed
+╞═ r.failed: ■ failed
 │ ■ closed {item, w.start}
 ╵
 

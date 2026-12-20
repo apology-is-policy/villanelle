@@ -2,6 +2,7 @@ import "../../applications/beanstalkd/held.rails" as held
 import "../../applications/beanstalkd/input.rails" as input
 import "../../applications/beanstalkd/leases.rails" as leases
 import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/wait_hall.rails" as hall
 import "../../applications/beanstalkd/transport.rails" as transport
 import "close_owned.rails" as sample
 
@@ -29,7 +30,8 @@ pub async control refill(link: queue_connection, mode: u8, limit: usize)
 │   ┆ Δ transport.close(▾link): closed │ failed → ■ failed
 │   ┆ ■ failed
 │ ~w := input.window {[55, 13], 1}
-│ code: u8 := Δ await leases.receive(link, ~w, limit, common, ~book)
+│ Δ hall.create(): made {table}
+│ code: u8 := Δ await leases.receive(link, ~w, limit, common, table, ~book)
 │ ├ read          → 0
 │ ├ full          → 1
 │ ├ disconnected  → 2
@@ -37,7 +39,9 @@ pub async control refill(link: queue_connection, mode: u8, limit: usize)
 │ ├ cancelled     → 4
 │ ├ invalid_count → 5
 │ └ inconsistent  → 6
-│ Δ transport.close(▾link): closed │ failed → ■ failed
+│ r: Δ transport.close(▾link): closed │ failed
+│ Δ hall.close(common, ▾table): closed │ inconsistent → ■ failed
+╞═ r.failed: ■ failed
 │ Δ input.unread(w): bytes_left {buf} │ inconsistent → ■ failed
 │ q: &~session.queue := ~open(common)
 │ ■ closed {code, clone(buf), len(book.due.items), len(q.tube.ready), q.pool.directory.timeouts}

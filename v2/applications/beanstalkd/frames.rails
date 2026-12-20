@@ -2,6 +2,7 @@ import "activity.rails" as activity
 import "held.rails" as held
 import "leases.rails" as leases
 import "session.rails" as session
+import "waiting_rows.rails" as rows
 import "input.rails" as input
 import "recovery.rails" as recovery
 import "reply.rails" as reply
@@ -23,7 +24,7 @@ control reject(w: &~input.window, count: usize, reason: reply.status)
 ┄ command has already advanced the window.
 pub async control read(
     link: &queue_connection, w: &~input.window, limit: u32,
-    common: &cell<session.queue>, book: &~held.ledger
+    common: &cell<session.queue>, table: &cell<rows.table>, book: &~held.ledger
 )
     ■ put {priority: u32, delay: u32, ttr: u32, size: u32, header: usize}
     ⇐ 0 < header ∧ header ≤ 224 ∧ size ≤ limit
@@ -71,9 +72,9 @@ pub async control read(
 │ ║ │ ┆ ├ advanced
 │ ║ │ ┆ ├ invalid      → ■ inconsistent
 │ ║ │ ┆ └ inconsistent → ■ inconsistent
-│ ║ │ ┆ forward await drain(link, ~w, capacity, recovery.mode.line, common, ~book)
+│ ║ │ ┆ forward await drain(link, ~w, capacity, recovery.mode.line, common, table, ~book)
 │ ║ └ incomplete →
-│ ║   ┆ Δ await leases.receive(link, ~w, capacity, common, ~book)
+│ ║   ┆ Δ await leases.receive(link, ~w, capacity, common, table, ~book)
 │ ║   ┆ ├ read          → ↑ frame
 │ ║   ┆ ├ full          → ■ inconsistent
 │ ║   ┆ ├ disconnected  → ■ disconnected
@@ -170,7 +171,7 @@ pub async control read(
 │ ║ ├ job_too_big {cut} → forward reject(~w, header + cut, reply.status.job_too_big)
 │ ║ └ discard {left}
 │ ║ Δ input.consume(~w, n): advanced │ invalid → ■ inconsistent │ inconsistent → ■ inconsistent
-│ ║ forward await drain(link, ~w, capacity, recovery.mode.oversized {left}, common, ~book)
+│ ║ forward await drain(link, ~w, capacity, recovery.mode.oversized {left}, common, table, ~book)
 ╵
 
 ┄ Do not yield to another task merely to inspect a buffered body.
@@ -196,7 +197,7 @@ pub control buffered(w: &~input.window, limit: u32, size: u32, header: usize)
 ┄ the whole frame. Report whether another read was needed.
 pub async control payload(
     link: &queue_connection, w: &~input.window, limit: u32, size: u32, header: usize,
-    common: &cell<session.queue>, book: &~held.ledger
+    common: &cell<session.queue>, table: &cell<rows.table>, book: &~held.ledger
 )
     ■ body {data: &[u8] ∈ w, used: usize, waited: bool} ⇐ 0 < used
     ■ rejected {status: reply.status}
@@ -213,7 +214,7 @@ pub async control payload(
 │ ║ ├ rejected {reason}  → ■ rejected {reason}
 │ ║ ├ inconsistent       → ■ inconsistent
 │ ║ └ incomplete
-│ ║ Δ await leases.receive(link, ~w, usize(limit) + 226, common, ~book)
+│ ║ Δ await leases.receive(link, ~w, usize(limit) + 226, common, table, ~book)
 │ ║ ├ read          → ↑ more(true)
 │ ║ ├ full          → ■ inconsistent
 │ ║ ├ disconnected  → ■ disconnected
@@ -225,12 +226,12 @@ pub async control payload(
 
 async control drain(
     link: &queue_connection, w: &~input.window, capacity: usize, mode: recovery.mode,
-    common: &cell<session.queue>, book: &~held.ledger
+    common: &cell<session.queue>, table: &cell<rows.table>, book: &~held.ledger
 )
     ■ rejected {status: reply.status}
     ■ disconnected │ failed │ cancelled │ invalid_count │ inconsistent
     uses net.read, clock.sleep
-│ Δ await recovery.drain(link, ~w, capacity, mode, common, ~book)
+│ Δ await recovery.drain(link, ~w, capacity, mode, common, table, ~book)
 │ ├ bad_format    → ■ rejected {reply.status.bad_format}
 │ ├ job_too_big   → ■ rejected {reply.status.job_too_big}
 │ ├ full          → ■ inconsistent

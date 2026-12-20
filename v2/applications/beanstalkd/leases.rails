@@ -1,10 +1,10 @@
 import "held.rails" as held
 import "input.rails" as input
 import "output.rails" as output
-import "ownership.rails" as ownership
+import "wake.rails" as handoff
 import "reservation_wait.rails" as wait
-import "schedule.rails" as schedule
 import "session.rails" as session
+import "waiting_rows.rails" as rows
 import "timer.rails" as timer
 import "transport.rails" as transport
 
@@ -16,10 +16,14 @@ control expiry(common: &cell<session.queue>, book: &held.ledger)
 │ forward wait.expiry(q.pool, book)
 ╵
 
-control elapsed(common: &cell<session.queue>, book: &~held.ledger, deadline: i64, now: i64)
+control elapsed(
+    common: &cell<session.queue>, table: &cell<rows.table>, book: &~held.ledger, deadline: i64,
+    now: i64
+)
     ■ retry │ failed │ inconsistent
 │ ? now < deadline → ■ failed
-│ Δ ownership.drain(common, ~book, schedule.event.tick {now})
+│ Δ handoff.tick(common, table, now): idle │ waiting │ inconsistent → ■ inconsistent
+│ Δ handoff.expire(common, table, ~book, now)
 │ ├ waiting      → ■ retry
 │ ├ empty        → ■ retry
 │ └ inconsistent → ■ inconsistent
@@ -27,7 +31,7 @@ control elapsed(common: &cell<session.queue>, book: &~held.ledger, deadline: i64
 
 pub async control receive(
     link: &queue_connection, w: &~input.window, limit: usize,
-    common: &cell<session.queue>, book: &~held.ledger
+    common: &cell<session.queue>, table: &cell<rows.table>, book: &~held.ledger
 )
     ■ read │ full │ disconnected │ failed │ cancelled │ invalid_count │ inconsistent
     uses net.read, clock.sleep
@@ -50,7 +54,7 @@ pub async control receive(
 │ ║                                │ disconnected → ■ disconnected │ failed → ■ failed
 │ ║ ├ queue_until(deadline):       elapsed {now} │ failed → ■ failed
 │ ║ └ cancelled → ■ cancelled
-│ ║ Δ elapsed(common, ~book, deadline, now)
+│ ║ Δ elapsed(common, table, ~book, deadline, now)
 │ ║ ├ retry        → ↑ refill
 │ ║ ├ failed       → ■ failed
 │ ║ └ inconsistent → ■ inconsistent
@@ -68,7 +72,7 @@ control finish(w: &~input.window, chunk: [u8], available: usize)
 ┄ the queue even between two writes of that body.
 pub async control send(
     link: &queue_connection, message: output.pending,
-    common: &cell<session.queue>, book: &~held.ledger
+    common: &cell<session.queue>, table: &cell<rows.table>, book: &~held.ledger
 )
     ■ sent │ disconnected │ failed │ cancelled │ invalid_count │ inconsistent
     uses net.write, clock.sleep
@@ -93,7 +97,7 @@ pub async control send(
 │ ║ │ ┆ └ cancelled → ■ cancelled
 │ ║ └ inconsistent → ■ inconsistent
 │ ╠═ queue_until.elapsed
-│ ║ ┆ Δ elapsed(common, ~book, deadline, now)
+│ ║ ┆ Δ elapsed(common, table, ~book, deadline, now)
 │ ║ ┆ ├ retry        → ↑ write
 │ ║ ┆ ├ failed       → ■ failed
 │ ║ ┆ └ inconsistent → ■ inconsistent

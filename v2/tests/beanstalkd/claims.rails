@@ -49,7 +49,7 @@ pub async control probe(link: queue_connection, id: u64)
 │ ├ ready
 │ └ broken → Δ solo.close(common, ▾table, ▾who): closed → ■ failed │ failed → ■ failed
 │ Δ pulse.create(): made {signal}
-│ Δ await client.talk(~who, common, 4, clock.source.live, signal): stop {result}
+│ Δ await client.talk(~who, common, table, 4, clock.source.live, signal): stop {result}
 │ Δ pulse.close(▾signal): closed
 │ code: u8 := Δ result
 │ ├ quit          → 0

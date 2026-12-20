@@ -3013,6 +3013,13 @@ the socket service and cancels other workers. See oracle
 That fixture injects a waiting count. Actual ordinary waits
 still need connecting to the command loop.
 
+18 December 2026. A socket timer can now deliver a delayed
+job and an expired reservation to two waiting clients.
+Oracle 16.542 and
+`expiry_hands_off_jobs_between_partial_writes_and_during_reads`
+check the reply still in flight. The fixture registers the
+workers directly. The ordinary commands remain to be wired.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

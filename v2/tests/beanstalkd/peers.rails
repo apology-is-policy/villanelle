@@ -14,7 +14,7 @@ async control worker(
     uses clock.read, clock.sleep, net.read, net.write, process.read
 │ ~who := ▾admitted
 │ Δ pulse.create(): made {signal}
-│ Δ await client.talk(~who, common, 4, clock.source.fixed {0}, signal): stop {why}
+│ Δ await client.talk(~who, common, table, 4, clock.source.fixed {0}, signal): stop {why}
 │ Δ pulse.close(▾signal): closed
 │ code: u8 := Δ why
 │ ├ quit          → 0

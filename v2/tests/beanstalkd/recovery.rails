@@ -1,5 +1,6 @@
 import "../../applications/beanstalkd/held.rails" as held
 import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/wait_hall.rails" as hall
 import "../../applications/beanstalkd/input.rails" as input
 import "../../applications/beanstalkd/transport.rails" as transport
 import "../../applications/beanstalkd/recovery.rails" as recovery
@@ -12,7 +13,8 @@ pub async control resume(
 │ state := ? line → recovery.mode.line │ recovery.mode.oversized {left}
 │ Δ session.create(): made {common}
 │ Δ held.create(1): made {~book}
-│ code: u8 := Δ await recovery.drain(link, ~w, limit, state, common, ~book)
+│ Δ hall.create(): made {table}
+│ code: u8 := Δ await recovery.drain(link, ~w, limit, state, common, table, ~book)
 │ ├ bad_format    → 0
 │ ├ job_too_big   → 1
 │ ├ full          → 2
@@ -21,7 +23,9 @@ pub async control resume(
 │ ├ cancelled     → 5
 │ ├ invalid_count → 6
 │ └ inconsistent  → 7
-│ Δ transport.close(▾link): closed │ failed → ■ failed
+│ r: Δ transport.close(▾link): closed │ failed
+│ Δ hall.close(common, ▾table): closed │ inconsistent → ■ failed
+╞═ r.failed: ■ failed
 │ Δ input.unread(w): bytes_left {tail} │ inconsistent → ■ failed
 │ ■ closed {code, clone(tail)}
 ╵

@@ -3,6 +3,7 @@ import "input.rails" as input
 import "held.rails" as held
 import "leases.rails" as leases
 import "session.rails" as session
+import "waiting_rows.rails" as rows
 import "transport.rails" as transport
 import "wire.rails" as wire
 
@@ -33,7 +34,7 @@ control scan(data: &[u8], state: mode)
 ┄ the caller closes the connection.
 pub async control drain(
     link: &queue_connection, w: &~input.window, limit: usize, initial: mode,
-    common: &cell<session.queue>, book: &~held.ledger
+    common: &cell<session.queue>, table: &cell<rows.table>, book: &~held.ledger
 ) ■ bad_format │ job_too_big │ full │ disconnected │ failed │ cancelled │ invalid_count
     │ inconsistent
     uses net.read, clock.sleep
@@ -51,7 +52,7 @@ pub async control drain(
 │ ║ │ ┆ ■ job_too_big
 │ ║ ├ inconsistent → ■ inconsistent
 │ ║ └ need_input
-│ ║ Δ await leases.receive(link, ~w, limit, common, ~book)
+│ ║ Δ await leases.receive(link, ~w, limit, common, table, ~book)
 │ ║ ├ read          → ↑ skip(state)
 │ ║ ├ full          → ■ full
 │ ║ ├ disconnected  → ■ disconnected

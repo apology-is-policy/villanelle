@@ -19730,6 +19730,39 @@ in each of the four waits, skipping cancellation or failing
 to count an error during the final drain. The 839 scripts in
 fifteen earlier fixtures still agreed in both interpreters.
 
+### 16.542 Serve waiters during a pending read or write, 18 December 2026
+
+[A reservation timer](../../v2/applications/beanstalkd/leases.rails)
+can win while the owner waits for more input or finishes
+writing a reply. Pass the waiting table through the reader,
+the body reader, frame recovery and the sender. Advance the
+tube first. Offer a newly available job before expiring this
+connection's claims at the same time. This follows the order
+in the original `prottick`.
+
+```sh
+cd v2
+vn2 test tests/beanstalkd/wake_io.rails
+cargo test --locked --test beanstalkd_transport expiry_hands_off_jobs
+```
+
+[The fixture](../../v2/tests/beanstalkd/wake_io.rails)
+holds job 1 with a one-second limit. Job 2 can become ready
+after one second. On a reading one nanosecond later, the
+first worker gets 2 and the other gets 1, even though 1 has
+higher priority. A longer pause can leave both jobs ready.
+The original socket must finish sending exactly the bytes
+that remain, even when only the last newline is left.
+The read case preserves the carriage return before a refill
+containing a newline, zero and 255.
+
+Both interpreters and four native builds agreed on all
+160 scripts. Fourteen changes failed, including reversing
+promotion and expiry, using the alarm time for a late tick
+and dropping a byte from the remaining reply. The sixteen
+earlier fixtures agreed in both interpreters on 1,077 scripts.
+The new workers enter through the waiting table directly.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
