@@ -2663,6 +2663,12 @@ both sides of the deadline for queue heads, reports, both
 kicks, pausing and each stage of put. A different worker's
 ledger is still serviced by its own timer.
 
+Section 16.480 tests six explicit claims over three real
+connections. The upstream comparison and `beanstalkd_server`
+use the same requests, bodies, job counters and tube totals.
+The pause lasts longer than the exchange. This does not yet
+test expiry on a blocked socket.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

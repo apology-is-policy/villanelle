@@ -7,6 +7,8 @@ mod draining;
 mod observer;
 #[path = "../applications/beanstalkd/tests/process.rs"]
 mod process;
+#[path = "../applications/beanstalkd/tests/reservations.rs"]
+mod reservations;
 #[path = "../applications/beanstalkd/tests/traffic.rs"]
 mod traffic;
 use process::Server;
@@ -79,6 +81,10 @@ fn exercise(exe: &Path) {
     draining::exercise(drain.address(), drain.id(), || drain.signal("-USR1"));
     drain.signal("-TERM");
     drain.expect(0, "", "stopped after 3 connections with 0 errors\n");
+    let mut claims = Server::spawn(exe, &["-p0"]);
+    reservations::exercise(claims.address());
+    claims.signal("-TERM");
+    claims.expect(0, "", "stopped after 3 connections with 0 errors\n");
 }
 
 #[test]

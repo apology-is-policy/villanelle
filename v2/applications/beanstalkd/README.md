@@ -1453,6 +1453,17 @@ exchange ownership. A client cannot claim an already held job,
 even its own. Only its owner can touch, release, bury or delete
 it. A later successful claim transfers that right.
 
+To compare the two servers, build the port as `/tmp/queue`
+as above. From the root with the same `clone` and `out`, run
+
+```sh
+MACOSX_DEPLOYMENT_TARGET=15.0 CC=clang TEST_CC=gcc-15 \
+    v2/applications/beanstalkd/tests/upstream.sh "$clone" /tmp/queue "$out/holds"
+```
+
+Each server printed one dot and `PASS`. The process test
+in `beanstalkd_server.rs` runs this exchange on the port too.
+
 ### Reservation timers during an exchange
 
 A connection keeps two orders of its reservations. A timer

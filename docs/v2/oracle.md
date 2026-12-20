@@ -18073,6 +18073,29 @@ cases agreed in the interpreters and four native configurations.
 Replacing nine individual calls by a clock read without
 advancing the queue failed a case each.
 
+### 16.480 Two workers share a paused tube, 18 December 2026
+
+[One exchange](../../v2/applications/beanstalkd/tests/reservations.rs)
+now runs on both executables and in the process test. A producer
+puts a ready and a delayed job, pauses the tube and checks the
+reports after each transfer. Two workers claim the jobs by ID.
+A refused claim must leave the worker count alone. Disconnect
+returns a job without counting a timeout or a release.
+
+```sh
+cd v2
+cargo test --locked --test beanstalkd_server
+```
+
+The [comparison](../../v2/applications/beanstalkd/README.md#reserving-by-id)
+printed one dot and `PASS` for each server. On the earlier port,
+before `reserve-job`, it printed `E` and `0 failures; 1 errors.`
+The peer closed without sending a reply. The executable used
+11,232 validated certificates. The process cases ran ten more
+times without a failure. Changing 21 expectations or requests
+one at a time failed a check each, including sending the
+other worker's commands as the owner.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
