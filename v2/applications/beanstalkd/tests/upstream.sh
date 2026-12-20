@@ -47,7 +47,9 @@ else
         delete_ready delete_bad_format negative_delay garbage_priority \
         negative_priority max_priority too_big_priority small_delay \
         zero_delay release_bad_format omit_time_left statsjob_ck_format ttrlarge ttr_small \
-        delayed_to_ready put_in_drain
+        delayed_to_ready put_in_drain \
+        touch_not_found release_not_found reserve_job_already_reserved \
+        reserve_job_ready reserve_job_delayed reserve_job_buried
 fi
 {
     echo '#include <stdint.h>'

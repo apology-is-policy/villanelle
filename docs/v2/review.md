@@ -2669,6 +2669,12 @@ use the same requests, bodies, job counters and tube totals.
 The pause lasts longer than the exchange. This does not yet
 test expiry on a blocked socket.
 
+Section 16.481 brings the selection in `tests/upstream.sh`
+to 34 original tests on both executables. The separate
+three-client test is outside that count. The original
+`reserve_job_ttr_deadline_soon` also asks for a timed
+reservation. The exchange still lacks that command.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

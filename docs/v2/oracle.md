@@ -18096,6 +18096,30 @@ times without a failure. Changing 21 expectations or requests
 one at a time failed a check each, including sending the
 other worker's commands as the owner.
 
+### 16.481 Six more original job tests, 18 December 2026
+
+Run the [upstream selection](../../v2/applications/beanstalkd/README.md#running-upstream-tests)
+with the port that handles explicit reservations. The six new
+functions in `testserv.c` are unchanged at `25085c5f`.
+
+```text
+upstream 25085c5f090031fd7110613a77fd6f816681d801 (34 cases)
+..................................
+
+PASS
+Villanelle V2 (34 cases)
+..................................
+
+PASS
+```
+
+With the earlier executable the second line of marks was
+`............................EEEEEE`. Each added test
+reported exit status 4. These were `touch_not_found`,
+`release_not_found`, `reserve_job_already_reserved`,
+`reserve_job_ready`, `reserve_job_delayed` and
+`reserve_job_buried`.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
