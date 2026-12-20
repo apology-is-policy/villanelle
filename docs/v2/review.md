@@ -2849,6 +2849,10 @@ Section 16.512 checks the Rust comparison, including the
 first receiver after replacing its sender. The timing scope
 excludes scheduling, socket work and moving real jobs.
 
+Section 16.513 distinguishes all three request tables in a
+64-bit native build by measuring allocations. No elapsed
+time comparison follows from this short trace.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

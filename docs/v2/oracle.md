@@ -18913,6 +18913,31 @@ exchange of send and abandon that would give the same owner
 digest. The tests also include a missing receiver and twelve
 kinds of damaged record or table.
 
+### 16.513 Recognise the request table from the native allocation counts, 18 December 2026
+
+[The driver](../../experiments/collections_review/requests/driver.c)
+counts allocations in a separate build, through
+`experiments/v2_measure.py`. Track live bytes throughout
+each counted call. Reset requested bytes and allocation
+counts at the start of the chosen interval and report the
+peak above its starting live bytes. Check that the entire
+table was released after the call, including on refusal.
+
+```sh
+python3 experiments/collections_review/requests/driver_cases.py "$counted"
+```
+
+With the 64-bit counted Villanelle executable, this gave
+18 allocation profiles and 16 refusals. Four clients, two
+waiting, move clients 1, 3 and 1 again. The full direct,
+boxed and packed calls allocated 6, 11 and 7 times. The
+three moves alone allocated 0, 3 and 0 times. Replacing
+each channel added three allocations in all layouts.
+The 72-byte box contents and 96-byte channels also explain
+the requested bytes during the operations. Sixteen changes
+failed examples, including selecting a different valid
+layout for each of the three.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
