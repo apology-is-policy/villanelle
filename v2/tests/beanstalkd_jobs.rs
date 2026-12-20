@@ -668,3 +668,12 @@ fn the_service_takes_only_the_first_earlier_wake_and_rearms() {
         82,
     );
 }
+
+#[test]
+fn the_listener_reads_the_live_tube_after_a_worker_sends() {
+    check_client(
+        "service_alarm",
+        include_str!("beanstalkd/service_alarm.rails"),
+        107,
+    );
+}

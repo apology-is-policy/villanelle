@@ -2777,6 +2777,12 @@ pass through each cycle checks reuse after delivery, loss
 of the listener or withdrawal (oracle §16.498). It still
 needs to observe the shared tube while serving clients.
 
+[The service alarm](../../v2/applications/beanstalkd/service_alarm.rails)
+rechecks the actual queue when it arms. A helper task
+can insert, delete or change the pause while the listener
+holds the previous future (oracle §16.499). The connection
+and listener loops still need to use the line.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

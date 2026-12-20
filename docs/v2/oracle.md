@@ -18596,6 +18596,28 @@ the same examples at both widths. The checker validated
 examples, including overwriting a pending alarm,
 waking on a covered deadline and giving on disarm.
 
+### 16.499 Read the tube again after a wake, 18 December 2026
+
+[The service alarm](../../v2/applications/beanstalkd/service_alarm.rails)
+reads the delayed head and pause in the same turn
+that it arms the listener. A worker checks the same
+two sources when it changes the queue. A wake says
+to look again. In 22 cases another change brings
+the deadline forward between the first send and
+the next arm. The original future still contains
+the first time while the next arm sees the second.
+
+```sh
+cd v2
+cargo test --test beanstalkd_jobs the_listener_reads_the_live_tube_after_a_worker_sends
+```
+
+The two interpreters agreed on 107 runs, also run
+in generated C at both widths. The checker validated
+5,506 certificates. Twelve changes failed examples,
+including arming with no deadline, reporting a lost
+receiver as a delivery and waking on deletion.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

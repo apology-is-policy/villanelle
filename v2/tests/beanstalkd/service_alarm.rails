@@ -1,0 +1,197 @@
+import "../../applications/beanstalkd/clock_wake.rails" as pulse
+import "../../applications/beanstalkd/next_tick.rails" as tick
+import "../../applications/beanstalkd/service_alarm.rails" as bell
+import "../../applications/beanstalkd/session.rails" as session
+
+control time(target: tick.plan) ■ seen {t: i64}
+│ Δ target: idle → ■ seen {0} │ at {t} → ■ seen {t}
+╵
+
+control change(common: &cell<session.queue>, op: u8, seconds: u32) ■ ok │ failed
+│ ? op = 0 →
+│ ┆ Δ session.put(common, 1, seconds, 9, 21, [23, 41])
+│ ┆ ├ inserted     → ■ ok
+│ ┆ ├ no_ids       → ■ failed
+│ ┆ ├ inconsistent → ■ failed
+│ ┆ └ overflow     → ■ failed
+│ ? op = 1 →
+│ ┆ Δ session.pause(common, 21, seconds): paused → ■ ok │ overflow → ■ failed
+│ Δ session.delete_free(common, 1): deleted → ■ ok │ missing → ■ failed │ inconsistent → ■ failed
+╵
+
+async control publish(common: &cell<session.queue>, signal: &cell<pulse.line>, op: u8, seconds: u32)
+    ■ published {result: u8}
+│ Δ change(common, op, seconds): ok │ failed → ■ published {3}
+│ Δ bell.changed(common, signal)
+│ ├ quiet → ■ published {0}
+│ ├ sent  → ■ published {1}
+│ └ gone  → ■ published {2}
+╵
+
+control drop_receiver(link: future<tick.plan>) ■ dropped
+│ ■ dropped
+╵
+
+async control observe(
+    common: &cell<session.queue>, signal: &cell<pulse.line>, op: u8, seconds: u32, lost: bool,
+    second: bool
+)
+    ■ result {old: i64, code: u8, sent: i64, fresh: i64} │ broken
+│ Δ bell.changed(common, signal): quiet │ sent → ■ broken │ gone → ■ broken
+│ Δ bell.watch(common, signal): armed {target, ~answer} │ busy → ■ broken
+│ Δ bell.watch(common, signal): busy │ armed → ■ broken
+│ Δ time(target): seen {old}
+│ ~pool: tasks<publish> := tasks()
+│ ? lost →
+│ ┆ Δ drop_receiver(answer): dropped
+│ spawn publish(common, signal, op, seconds) into pool
+│ Δ await next pool: published {code} │ empty → ⊥
+│ Δ await next pool: published → ⊥ │ empty
+│ ? code > 2 → ■ broken
+│ ? second →
+│ ┆ Δ change(common, 1, 0): ok │ failed → ■ broken
+│ ┆ Δ bell.changed(common, signal): quiet │ sent → ■ broken │ gone → ■ broken
+│ Δ pulse.disarm(signal)
+│ ├ unarmed   → ? code = 0 → ■ broken
+│ └ withdrawn → ? code ≠ 0 → ■ broken
+│ ~sent: i64 := 0
+│ ? ¬lost →
+│ ┆ Δ await take(~answer)
+│ ┆ ├ given {wake} →
+│ ┆ │ ┆ Δ time(wake): seen {n}
+│ ┆ │ ┆ sent ← n
+│ ┆ ├ abandoned → ? code ≠ 0 → ■ broken
+│ ┆ └ cancelled → ■ broken
+│ Δ bell.watch(common, signal): armed {updated, ~new_link} │ busy → ■ broken
+│ Δ pulse.disarm(signal): withdrawn │ unarmed → ■ broken
+│ Δ await take(~new_link): abandoned │ given → ■ broken │ cancelled → ■ broken
+│ Δ time(updated): seen {fresh}
+│ ■ result {old, code, sent, fresh}
+╵
+
+pub async control probe(
+    job: u32, paused: bool, pause: u32, op: u8, seconds: u32, lost: bool, second: bool
+)
+    ■ result {old: i64, code: u8, sent: i64, fresh: i64} │ broken
+│ Δ session.create(): made {common}
+│ Δ change(common, 0, job): ok │ failed → ■ broken
+│ ? paused →
+│ ┆ Δ change(common, 1, pause): ok │ failed → ■ broken
+│ Δ pulse.create(): made {signal}
+│ Δ await observe(common, signal, op, seconds, lost, second)
+│ ├ result {old, code, sent, fresh}
+│ └ broken →
+│   ┆ Δ pulse.close(▾signal): closed
+│   ┆ ■ broken
+│ Δ pulse.close(▾signal): closed {count}
+│ ? count ≠ 0 → ■ broken
+│ ■ result {old, code, sent, fresh}
+╵
+
+//! run probe(0, false, 8, 0, 0, false, false) => done result {0, 0, 0, 0}
+//! run probe(0, false, 8, 0, 2, false, false) => done result {0, 1, 2000000021, 2000000021}
+//! run probe(0, false, 8, 0, 2, true, false) => done result {0, 2, 0, 2000000021}
+//! run probe(0, false, 8, 0, 2, false, true) => done result {0, 1, 2000000021, 22}
+//! run probe(0, false, 8, 0, 6, false, false) => done result {0, 1, 6000000021, 6000000021}
+//! run probe(0, false, 8, 0, 6, true, false) => done result {0, 2, 0, 6000000021}
+//! run probe(0, false, 8, 0, 6, false, true) => done result {0, 1, 6000000021, 22}
+//! run probe(0, false, 8, 1, 1, false, false) => done result {0, 1, 1000000021, 1000000021}
+//! run probe(0, false, 8, 1, 1, true, false) => done result {0, 2, 0, 1000000021}
+//! run probe(0, false, 8, 1, 1, false, true) => done result {0, 1, 1000000021, 22}
+//! run probe(0, false, 8, 1, 7, false, false) => done result {0, 1, 7000000021, 7000000021}
+//! run probe(0, false, 8, 1, 7, true, false) => done result {0, 2, 0, 7000000021}
+//! run probe(0, false, 8, 1, 7, false, true) => done result {0, 1, 7000000021, 22}
+//! run probe(0, false, 8, 1, 9, false, false) => done result {0, 1, 9000000021, 9000000021}
+//! run probe(0, false, 8, 1, 9, true, false) => done result {0, 2, 0, 9000000021}
+//! run probe(0, false, 8, 1, 9, false, true) => done result {0, 1, 9000000021, 22}
+//! run probe(0, false, 8, 2, 0, false, false) => done result {0, 0, 0, 0}
+//! run probe(0, true, 2, 0, 0, false, false) => done result {2000000021, 0, 0, 2000000021}
+//! run probe(0, true, 2, 0, 2, false, false) => done result {2000000021, 0, 0, 2000000021}
+//! run probe(0, true, 2, 0, 6, false, false) => done result {2000000021, 0, 0, 2000000021}
+//! run probe(0, true, 2, 1, 1, false, false) => done result {2000000021, 1, 1000000021, 1000000021}
+//! run probe(0, true, 2, 1, 1, true, false) => done result {2000000021, 2, 0, 1000000021}
+//! run probe(0, true, 2, 1, 1, false, true) => done result {2000000021, 1, 1000000021, 22}
+//! run probe(0, true, 2, 1, 7, false, false) => done result {2000000021, 0, 0, 7000000021}
+//! run probe(0, true, 2, 1, 9, false, false) => done result {2000000021, 0, 0, 9000000021}
+//! run probe(0, true, 2, 2, 0, false, false) => done result {2000000021, 0, 0, 2000000021}
+//! run probe(0, true, 7, 0, 0, false, false) => done result {7000000021, 0, 0, 7000000021}
+//! run probe(0, true, 7, 0, 2, false, false) => done result {7000000021, 1, 2000000021, 2000000021}
+//! run probe(0, true, 7, 0, 2, true, false) => done result {7000000021, 2, 0, 2000000021}
+//! run probe(0, true, 7, 0, 2, false, true) => done result {7000000021, 1, 2000000021, 22}
+//! run probe(0, true, 7, 0, 6, false, false) => done result {7000000021, 1, 6000000021, 6000000021}
+//! run probe(0, true, 7, 0, 6, true, false) => done result {7000000021, 2, 0, 6000000021}
+//! run probe(0, true, 7, 0, 6, false, true) => done result {7000000021, 1, 6000000021, 22}
+//! run probe(0, true, 7, 1, 1, false, false) => done result {7000000021, 1, 1000000021, 1000000021}
+//! run probe(0, true, 7, 1, 1, true, false) => done result {7000000021, 2, 0, 1000000021}
+//! run probe(0, true, 7, 1, 1, false, true) => done result {7000000021, 1, 1000000021, 22}
+//! run probe(0, true, 7, 1, 7, false, false) => done result {7000000021, 0, 0, 7000000021}
+//! run probe(0, true, 7, 1, 9, false, false) => done result {7000000021, 0, 0, 9000000021}
+//! run probe(0, true, 7, 2, 0, false, false) => done result {7000000021, 0, 0, 7000000021}
+//! run probe(6, false, 8, 0, 0, false, false) => done result {6000000021, 0, 0, 6000000021}
+//! run probe(6, false, 8, 0, 2, false, false) => done result {6000000021, 1, 2000000021, 2000000021}
+//! run probe(6, false, 8, 0, 2, true, false) => done result {6000000021, 2, 0, 2000000021}
+//! run probe(6, false, 8, 0, 2, false, true) => done result {6000000021, 1, 2000000021, 22}
+//! run probe(6, false, 8, 0, 6, false, false) => done result {6000000021, 0, 0, 6000000021}
+//! run probe(6, false, 8, 1, 1, false, false) => done result {6000000021, 1, 1000000021, 1000000021}
+//! run probe(6, false, 8, 1, 1, true, false) => done result {6000000021, 2, 0, 1000000021}
+//! run probe(6, false, 8, 1, 1, false, true) => done result {6000000021, 1, 1000000021, 22}
+//! run probe(6, false, 8, 1, 7, false, false) => done result {6000000021, 0, 0, 6000000021}
+//! run probe(6, false, 8, 1, 9, false, false) => done result {6000000021, 0, 0, 6000000021}
+//! run probe(6, false, 8, 2, 0, false, false) => done result {6000000021, 0, 0, 0}
+//! run probe(6, true, 2, 0, 0, false, false) => done result {2000000021, 0, 0, 2000000021}
+//! run probe(6, true, 2, 0, 2, false, false) => done result {2000000021, 0, 0, 2000000021}
+//! run probe(6, true, 2, 0, 6, false, false) => done result {2000000021, 0, 0, 2000000021}
+//! run probe(6, true, 2, 1, 1, false, false) => done result {2000000021, 1, 1000000021, 1000000021}
+//! run probe(6, true, 2, 1, 1, true, false) => done result {2000000021, 2, 0, 1000000021}
+//! run probe(6, true, 2, 1, 1, false, true) => done result {2000000021, 1, 1000000021, 22}
+//! run probe(6, true, 2, 1, 7, false, false) => done result {2000000021, 0, 0, 6000000021}
+//! run probe(6, true, 2, 1, 9, false, false) => done result {2000000021, 0, 0, 6000000021}
+//! run probe(6, true, 2, 2, 0, false, false) => done result {2000000021, 0, 0, 2000000021}
+//! run probe(6, true, 7, 0, 0, false, false) => done result {6000000021, 0, 0, 6000000021}
+//! run probe(6, true, 7, 0, 2, false, false) => done result {6000000021, 1, 2000000021, 2000000021}
+//! run probe(6, true, 7, 0, 2, true, false) => done result {6000000021, 2, 0, 2000000021}
+//! run probe(6, true, 7, 0, 2, false, true) => done result {6000000021, 1, 2000000021, 22}
+//! run probe(6, true, 7, 0, 6, false, false) => done result {6000000021, 0, 0, 6000000021}
+//! run probe(6, true, 7, 1, 1, false, false) => done result {6000000021, 1, 1000000021, 1000000021}
+//! run probe(6, true, 7, 1, 1, true, false) => done result {6000000021, 2, 0, 1000000021}
+//! run probe(6, true, 7, 1, 1, false, true) => done result {6000000021, 1, 1000000021, 22}
+//! run probe(6, true, 7, 1, 7, false, false) => done result {6000000021, 0, 0, 6000000021}
+//! run probe(6, true, 7, 1, 9, false, false) => done result {6000000021, 0, 0, 6000000021}
+//! run probe(6, true, 7, 2, 0, false, false) => done result {6000000021, 0, 0, 7000000021}
+//! run probe(9, false, 8, 0, 0, false, false) => done result {9000000021, 0, 0, 9000000021}
+//! run probe(9, false, 8, 0, 2, false, false) => done result {9000000021, 1, 2000000021, 2000000021}
+//! run probe(9, false, 8, 0, 2, true, false) => done result {9000000021, 2, 0, 2000000021}
+//! run probe(9, false, 8, 0, 2, false, true) => done result {9000000021, 1, 2000000021, 22}
+//! run probe(9, false, 8, 0, 6, false, false) => done result {9000000021, 1, 6000000021, 6000000021}
+//! run probe(9, false, 8, 0, 6, true, false) => done result {9000000021, 2, 0, 6000000021}
+//! run probe(9, false, 8, 0, 6, false, true) => done result {9000000021, 1, 6000000021, 22}
+//! run probe(9, false, 8, 1, 1, false, false) => done result {9000000021, 1, 1000000021, 1000000021}
+//! run probe(9, false, 8, 1, 1, true, false) => done result {9000000021, 2, 0, 1000000021}
+//! run probe(9, false, 8, 1, 1, false, true) => done result {9000000021, 1, 1000000021, 22}
+//! run probe(9, false, 8, 1, 7, false, false) => done result {9000000021, 1, 7000000021, 7000000021}
+//! run probe(9, false, 8, 1, 7, true, false) => done result {9000000021, 2, 0, 7000000021}
+//! run probe(9, false, 8, 1, 7, false, true) => done result {9000000021, 1, 7000000021, 22}
+//! run probe(9, false, 8, 1, 9, false, false) => done result {9000000021, 0, 0, 9000000021}
+//! run probe(9, false, 8, 2, 0, false, false) => done result {9000000021, 0, 0, 0}
+//! run probe(9, true, 2, 0, 0, false, false) => done result {2000000021, 0, 0, 2000000021}
+//! run probe(9, true, 2, 0, 2, false, false) => done result {2000000021, 0, 0, 2000000021}
+//! run probe(9, true, 2, 0, 6, false, false) => done result {2000000021, 0, 0, 2000000021}
+//! run probe(9, true, 2, 1, 1, false, false) => done result {2000000021, 1, 1000000021, 1000000021}
+//! run probe(9, true, 2, 1, 1, true, false) => done result {2000000021, 2, 0, 1000000021}
+//! run probe(9, true, 2, 1, 1, false, true) => done result {2000000021, 1, 1000000021, 22}
+//! run probe(9, true, 2, 1, 7, false, false) => done result {2000000021, 0, 0, 7000000021}
+//! run probe(9, true, 2, 1, 9, false, false) => done result {2000000021, 0, 0, 9000000021}
+//! run probe(9, true, 2, 2, 0, false, false) => done result {2000000021, 0, 0, 2000000021}
+//! run probe(9, true, 7, 0, 0, false, false) => done result {7000000021, 0, 0, 7000000021}
+//! run probe(9, true, 7, 0, 2, false, false) => done result {7000000021, 1, 2000000021, 2000000021}
+//! run probe(9, true, 7, 0, 2, true, false) => done result {7000000021, 2, 0, 2000000021}
+//! run probe(9, true, 7, 0, 2, false, true) => done result {7000000021, 1, 2000000021, 22}
+//! run probe(9, true, 7, 0, 6, false, false) => done result {7000000021, 1, 6000000021, 6000000021}
+//! run probe(9, true, 7, 0, 6, true, false) => done result {7000000021, 2, 0, 6000000021}
+//! run probe(9, true, 7, 0, 6, false, true) => done result {7000000021, 1, 6000000021, 22}
+//! run probe(9, true, 7, 1, 1, false, false) => done result {7000000021, 1, 1000000021, 1000000021}
+//! run probe(9, true, 7, 1, 1, true, false) => done result {7000000021, 2, 0, 1000000021}
+//! run probe(9, true, 7, 1, 1, false, true) => done result {7000000021, 1, 1000000021, 22}
+//! run probe(9, true, 7, 1, 7, false, false) => done result {7000000021, 0, 0, 7000000021}
+//! run probe(9, true, 7, 1, 9, false, false) => done result {7000000021, 0, 0, 9000000021}
+//! run probe(9, true, 7, 2, 0, false, false) => done result {7000000021, 0, 0, 7000000021}
