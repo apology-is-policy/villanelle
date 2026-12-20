@@ -20086,6 +20086,27 @@ after starting the timer. Both widths agreed with the two
 interpreters. Eighteen changes failed, among them replacing
 the wrong slot, losing the count and starting the timer twice.
 
+### 16.555 Timing commands separately from setting up the tube directory, 18 December 2026
+
+Run `python3 -B experiments/collections_review/tube_names/churn_check.py VN2`
+with the current compiler in place of `VN2`. Decode before timing.
+The driver checks the two digests of the last run and the sums
+over all three repetitions. The work interval lies between two
+host calls. The full interval includes setup, the observation
+of the final state and disposal. A second build counts allocation
+requests and checks that every call leaves zero bytes outstanding.
+
+Both builds gave 96 accepted and 116 refused cases across the
+two intervals. The counted build also reproduced 21 allocation
+profiles without the index on a 64-bit target. For example, four
+live slots in a vector of capacity four have 800 bytes of vectors
+for the combined layout before the name bytes. In a separate
+layout the same 800 comprise 128 for the labels, 640 for the
+states and 32 for order. With boxes the three vectors use 224
+bytes and the states 640. Changing the command, stride, count,
+cumulative result, time, requested bytes or any of the three
+live-byte observations failed a check. Fourteen changes tried.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

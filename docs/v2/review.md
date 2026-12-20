@@ -3122,6 +3122,11 @@ pauses and replacement runs on all three candidates (oracle 16.554).
 It covers holes left after a burst and observes every survivor
 after the timed commands. The cases contain no jobs or sockets.
 
+**18 December 2026, native tube measurements.** The Villanelle
+driver has checked examples and separate allocation probes
+(oracle 16.555). Its counts include the spare capacity of the
+free list. The timing comparison with Rust is still to come.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
