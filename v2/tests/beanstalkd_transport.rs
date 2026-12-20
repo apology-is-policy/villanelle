@@ -377,3 +377,12 @@ fn closing_the_scan_precedes_every_segment_and_only_a_full_replay_installs_the_q
         35,
     );
 }
+
+#[test]
+fn expire_reservations_during_a_socket_read() {
+    check_transport(
+        "tests/beanstalkd/lease.rails",
+        include_str!("beanstalkd/lease.rails"),
+        54,
+    );
+}

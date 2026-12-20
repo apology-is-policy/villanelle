@@ -17852,6 +17852,29 @@ Both interpreters and all four native configurations agreed.
 Fifteen changes failed tests, among them losing the priority,
 time or delay on a release.
 
+### 16.472 Return expired reservations during a read, 18 December 2026
+
+[A read](../../v2/applications/beanstalkd/leases.rails)
+takes the next wake time out of the shared queue before it
+waits. On expiry return every job strictly past its deadline,
+then check for another alarm before reading again. Reject an
+early alarm. Only an actual read changes the input window.
+
+```sh
+cd v2
+cargo test --locked --test beanstalkd_transport expire_reservations_during_a_socket_read
+```
+
+[54 traces](../../v2/tests/beanstalkd/lease.rails)
+compared the bytes, space, outstanding jobs, ready count and
+timeouts. They cover two equal deadlines, a later deadline,
+one late wake for all three jobs, corrupt ownership, a wrong
+tube, cancellation, bad counts and failure on close. The
+interpreters and native runs at both widths and both levels
+agreed. Fifteen changes failed cases, including draining at
+the scheduled instant after a late wake and losing the read
+limit when the input window already held one byte.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

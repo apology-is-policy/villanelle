@@ -4,7 +4,7 @@ import "../../applications/beanstalkd/schedule.rails" as schedule
 import "../../applications/beanstalkd/session.rails" as session
 import "../../applications/beanstalkd/store.rails" as store
 
-control add(common: &cell<session.queue>, book: &~held.ledger, ttr: u32) ■ ok │ broken
+pub control add(common: &cell<session.queue>, book: &~held.ledger, ttr: u32) ■ ok │ broken
 │ q: &~session.queue := ~open(common)
 │ Δ store.put(~q.pool, ~q.tube, 9, 0, ttr, 0, [99])
 │ ├ inserted {key}

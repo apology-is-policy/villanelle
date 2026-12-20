@@ -1,0 +1,59 @@
+import "alarm.rails" as alarm
+import "held.rails" as held
+import "input.rails" as input
+import "ownership.rails" as ownership
+import "reservation_wait.rails" as wait
+import "schedule.rails" as schedule
+import "session.rails" as session
+import "transport.rails" as transport
+
+┄ Only a time leaves the opening. The connection keeps its
+┄ ledger while the socket and the timer compete.
+control expiry(common: &cell<session.queue>, book: &held.ledger)
+    ■ at {time: i64} │ none │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ forward wait.expiry(q.pool, book)
+╵
+
+control elapsed(common: &cell<session.queue>, book: &~held.ledger, deadline: i64, now: i64)
+    ■ retry │ failed │ inconsistent
+│ ? now < deadline → ■ failed
+│ Δ ownership.drain(common, ~book, schedule.event.tick {now})
+│ ├ waiting      → ■ retry
+│ ├ empty        → ■ retry
+│ └ inconsistent → ■ inconsistent
+╵
+
+pub async control receive(
+    link: &queue_connection, w: &~input.window, limit: usize,
+    common: &cell<session.queue>, book: &~held.ledger
+)
+    ■ read │ full │ disconnected │ failed │ cancelled │ invalid_count │ inconsistent
+    uses net.read, clock.sleep
+│ ↻ refill
+│ ║ Δ expiry(common, book)
+│ ║ ├ at {deadline}
+│ ║ ├ none         → forward await transport.receive(link, ~w, limit)
+│ ║ └ inconsistent → ■ inconsistent
+│ ║ Δ input.room(w, limit)
+│ ║ ├ space {available}
+│ ║ ├ full         → ■ full
+│ ║ └ inconsistent → ■ inconsistent
+│ ║ Δ await first
+│ ║ ├ queue_read(link, available): received {chunk} → forward finish(~w, chunk, available)
+│ ║                                │ disconnected → ■ disconnected │ failed → ■ failed
+│ ║ ├ queue_until(deadline):       elapsed {now} │ failed → ■ failed
+│ ║ └ cancelled → ■ cancelled
+│ ║ Δ elapsed(common, ~book, deadline, now)
+│ ║ ├ retry        → ↑ refill
+│ ║ ├ failed       → ■ failed
+│ ║ └ inconsistent → ■ inconsistent
+╵
+
+control finish(w: &~input.window, chunk: [u8], available: usize)
+    ■ read │ invalid_count │ inconsistent
+│ Δ input.received(~w, chunk, available)
+│ ├ added        → ■ read
+│ ├ invalid      → ■ invalid_count
+│ └ inconsistent → ■ inconsistent
+╵
