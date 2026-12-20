@@ -20126,6 +20126,35 @@ Rust comparison failed, including keeping deletion order, using
 the wrong name after a replacement and reporting zero time for
 the 128-tube sample.
 
+### 16.557 Measuring the three tube layouts, 18 December 2026
+
+From `experiments/collections_review/tube_names` run
+
+```
+python3 -B churn_measure.py "$VN2" "$FIRST" --seed 1
+python3 -B churn_measure.py "$VN2_DEBUG" "$SECOND" --seed 2
+python3 -B churn_compare.py "$FIRST" "$SECOND" "$EXTRACT"
+```
+
+Use new result directories and release and debug builds of the
+compiler. They emitted identical LLVM (466,178 bytes). Each study
+checked 8,904 timings for 636 medians. Each median drops the first
+of 14 shuffled rounds and takes the middle of 13 samples, five
+repetitions per sample. Each repetition runs 2,048 commands on
+empty queues. One interval covers commands alone. The other
+includes construction, the initial removals, inspection and
+destruction. Separate counted builds agreed between runs on all
+636 allocation profiles.
+
+For each of 53 scripts the model selects a surviving slot and
+writes commands using its name. It tracks the listing separately
+with a linear search on removal. Both languages must return the
+predicted digest of the commands and of the final listing. Below
+the indexing threshold the model also predicts each allocation
+total during the commands. The audit refused 23 changes, including
+a duplicate sample, a zero duration, a wrong final listing, the
+same shuffle twice and a one-byte difference in requested storage.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

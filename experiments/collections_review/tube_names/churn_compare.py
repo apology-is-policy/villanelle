@@ -1,0 +1,111 @@
+"""Audit two tube studies and extract their paired medians and byte counts."""
+import csv
+import json
+import math
+from pathlib import Path
+from statistics import median
+import sys
+import tempfile
+
+import churn_measure as study
+
+
+def read(path):
+    with path.open() as f:
+        return list(csv.DictReader(f))
+
+
+def key(row):
+    return (int(row["peak_tubes"]), int(row["live"]), row["mode"],
+            row["layout"], row["language"], row["phase"])
+
+
+def audit(directory, scripts):
+    details = json.loads((directory / "environment.json").read_text())
+    assert details["steps"] == study.STEPS and details["repetitions"] > 0
+    assert "3876 certificates validated, 0 failures" in details["build"][0]
+    assert "106 of them compared with the erased semantics, 0 failures" in details["build"][1]
+    count = details["trials"]
+    assert count > 1
+    cases = {(*case, layout, lang, phase)
+             for case in scripts for layout in study.LAYOUTS
+             for lang in study.LANGUAGES for phase in ("work", "full")}
+    samples = {k: {} for k in cases}
+    for row in read(directory / "trials.csv"):
+        k, trial = key(row), int(row["trial"])
+        assert k in cases and 0 <= trial < count and trial not in samples[k], row
+        ns = float(row["ns"])
+        assert ns > 0 and math.isfinite(ns), row
+        samples[k][trial] = ns
+    rows = {}
+    for row in read(directory / "summary.csv"):
+        k = key(row)
+        assert k in cases and k not in rows and len(samples[k]) == count, k
+        times = samples[k]
+        ns = median(times[i] for i in range(1, count))
+        assert float(row["ns"]) == ns and ns > 0, k
+        script = scripts[k[:3]]
+        assert (int(row["digest"]), int(row["final"])) == script.result, k
+        assert int(row["replaced"]) == script.replacements and int(row["missed"]) == script.misses
+        costs = tuple(int(row[x]) for x in ("calls", "peak_extra", "requested", "before", "after"))
+        calls, high, size, before, after = costs
+        assert min(costs) >= 0 and size >= high >= after - before, k
+        assert (calls == 0) == (size == 0), k
+        if k[-1] == "work":
+            study.allocation_check(k[:3], script, study.LAYOUTS.index(k[3]), k[4], costs)
+        else:
+            assert high > 0 and before == after == 0
+        rows[k] = (ns, costs)
+    assert rows.keys() == cases
+    for k in cases:
+        if k[-1] == "work":
+            a, b = rows[k][1], rows[(*k[:-1], "full")][1]
+            assert b[0] > a[0] and b[1] >= a[3] + a[1] and b[2] > a[2], k
+    print(directory.name, count * len(rows), "timings", len(rows), "medians checked")
+    return details, rows
+
+
+def extract(folder, runs):
+    folder.mkdir(parents=True)
+    phases = ("work", "full")
+    order = [(layout, lang, phase) for layout in study.LAYOUTS
+             for lang in study.LANGUAGES for phase in phases]
+    fields = ["peak_tubes", "live", "mode"]
+    for i, data in enumerate(runs, 1):
+        times = [(*case, *(data[(*case, *k)][0] for k in order)) for case in study.CASES]
+        names = ["_".join((*k, "ns")) for k in order]
+        study.write(folder / f"times-{i}.csv", fields + names, times)
+    names = ("calls", "peak_extra", "requested", "before", "after")
+    costs = []
+    for case in study.CASES:
+        for layout in study.LAYOUTS:
+            values = []
+            for lang in study.LANGUAGES:
+                for phase in phases:
+                    row = runs[0][(*case, layout, lang, phase)][1]
+                    values.extend(row if phase == "work" else row[:3])
+            costs.append((*case, layout, *values))
+    headers = [f"{lang}_{phase}_{name}" for lang in study.LANGUAGES
+               for phase in phases for name in (names if phase == "work" else names[:3])]
+    study.write(folder / "costs.csv", fields + ["layout"] + headers, costs)
+
+
+def compare(first, second, output=None):
+    with tempfile.TemporaryDirectory(prefix="tube-audit-") as work:
+        scripts = {case: study.prepare(Path(work), *case) for case in study.CASES}
+        a, one = audit(first, scripts)
+        b, two = audit(second, scripts)
+    assert a["seed"] != b["seed"]
+    for prop in ("trials", "repetitions", "steps", "build"):
+        assert a[prop] == b[prop], prop
+    assert one.keys() == two.keys()
+    for k in one:
+        assert one[k][1] == two[k][1], k
+    print(len(one), "identical allocation profiles")
+    if output:
+        extract(output, [one, two])
+    return one, two
+
+
+if __name__ == "__main__":
+    compare(*map(Path, sys.argv[1:]))
