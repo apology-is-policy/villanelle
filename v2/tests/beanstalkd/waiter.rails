@@ -18,7 +18,7 @@ control second(common: &cell<session.queue>) ■ ready │ broken
 │ └ inconsistent  → ■ broken
 ╵
 
-control discard(q: &~session.queue, slot: waiter.entry) ■ cleared
+pub control discard(q: &~session.queue, slot: waiter.entry) ■ cleared
 │ Δ ▾slot: finished → ■ cleared │ waiting {item}
 │ Δ post.withdraw(~q, ▾item): withdrawn │ inconsistent
 │ ■ cleared
@@ -54,7 +54,7 @@ control try_job(q: &~session.queue, slot: waiter.entry, mode: u8, now: i64)
 │   ┆ ■ broken
 ╵
 
-control code(why: waiter.finish) ■ read {n: u8, at: i64}
+pub control code(why: waiter.finish) ■ read {n: u8, at: i64}
 │ Δ why
 │ ├ sent {until} → ■ read {0, until}
 │ ├ withdrawn    → ■ read {1, 0}
@@ -89,7 +89,7 @@ pub control finish(
 │ └ inconsistent      → ■ broken
 ╵
 
-control drop_receiver(f: future<output.pending>) ■ gone
+pub control drop_receiver(f: future<output.pending>) ■ gone
 │ ■ gone
 ╵
 

@@ -2914,6 +2914,11 @@ and observation into separate controls kept all 109 cases. The
 fixture constructs the finished entries directly. The sender
 still has to advance the right cursor when it delivers a job.
 
+Section 16.524 checks offers to a selected client through two
+live reply links. The caller still selects the client and removes
+the watches. The fixture takes the first client explicitly and
+does not measure dispatch order.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

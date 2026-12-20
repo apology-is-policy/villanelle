@@ -19188,6 +19188,33 @@ including spending a turn on withdrawal, withdrawing twice and
 leaving the old position of a moved request. The earlier 228
 registration and storage cases still agreed in both interpreters.
 
+### 16.524 Offer a job through a packed request, 18 December 2026
+
+Reserve the old last position for the selected client before
+trying the sender. A pending attempt puts back the same promise.
+A finished attempt puts back the ledger and the reason. A stale
+ticket or an attempt on a finished sender leaves the table alone.
+
+```sh
+cd v2
+vn2 test tests/beanstalkd/row_offer.rails
+cargo test --locked --test beanstalkd_jobs a_waiter_can_collect
+```
+
+[The fixture](../../v2/tests/beanstalkd/row_offer.rails) tries
+the first of two requests while the tube is paused. The other
+request moves into its slot. After a send the fixture moves the
+finished request again before attempting a second send. It checks
+the reply bytes, reason, deadline, prior reservation, waiting
+count and the other client's position.
+
+The 46 cases agreed in both interpreters and in 32 and 64 bit
+builds at optimization levels 0 and 2. They caught 15 changes,
+including a retry that moved a finished request and an offer
+using the wrong time. The kernel validated 12,850 certificates.
+The earlier 384 cases for the table and waiter still agreed in
+both interpreters.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
