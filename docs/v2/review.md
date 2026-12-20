@@ -2610,6 +2610,10 @@ Section 16.470 routes deletion through the peer's ledger for a
 held job. The existing command still allows every peer to delete
 a free job.
 
+Section 16.471 checks touch, burial and release through the
+shared queue. They still need a client command and deadlines
+during socket operations.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

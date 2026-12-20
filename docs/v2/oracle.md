@@ -17831,6 +17831,27 @@ survived. Both interpreters and all four native configurations
 agreed, as did the existing 56 transport cases. Ten changes to
 the dispatch and four to the store failed tests.
 
+### 16.471 Apply an owner's changes to the shared queue, 18 December 2026
+
+[A change](../../v2/applications/beanstalkd/ownership.rails)
+can extend a reservation, bury it, or release it immediately
+or with a delay. Resolve the ID inside the opening and use
+the same ledger that accepted the claim. An unrepresentable
+deadline leaves the job with the owner.
+
+```sh
+cd v2
+cargo test --locked --test beanstalkd_jobs only_the_owner_can_change
+```
+
+[64 cases](../../v2/tests/beanstalkd/ownership.rails)
+compared the result and the job report, including rank, delay,
+deadline and counters. They also compared the owner's earliest
+deadline, including at the largest representable value.
+Both interpreters and all four native configurations agreed.
+Fifteen changes failed tests, among them losing the priority,
+time or delay on a release.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

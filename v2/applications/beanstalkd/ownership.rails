@@ -72,3 +72,34 @@ pub control delete(common: &cell<session.queue>, book: &~held.ledger, id: u64)
 │ ├ free → forward store.delete_ticket(~q.pool, ~q.tube, key)
 │ └ held → forward held.delete(~q.pool, ~q.tube, ~book, key)
 ╵
+
+pub copy variant change
+├ touch {now: i64}
+├ bury {priority: u32}
+└ release {priority: u32, delay: u32, now: i64}
+
+pub control alter(
+    common: &cell<session.queue>, book: &~held.ledger, id: u64, op: change
+)
+    ■ touched {until: i64} │ buried │ released │ missing │ overflow │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ Δ jobs.locate(q.pool.directory, id): found {key} │ missing → ■ missing
+│ Δ op
+│ ├ touch {now} →
+│ │ ┆ Δ held.touch(~q.pool, ~book, key, now)
+│ │ ┆ ├ touched {time} → ■ touched {time}
+│ │ ┆ ├ missing        → ■ missing
+│ │ ┆ ├ overflow       → ■ overflow
+│ │ ┆ └ inconsistent   → ■ inconsistent
+│ ├ bury {priority} →
+│ │ ┆ Δ held.bury(~q.pool, ~q.tube, ~book, key, priority)
+│ │ ┆ ├ buried       → ■ buried
+│ │ ┆ ├ missing      → ■ missing
+│ │ ┆ └ inconsistent → ■ inconsistent
+│ └ release {priority, delay, now} →
+│   ┆ Δ held.release(~q.pool, ~q.tube, ~book, key, priority, delay, now)
+│   ┆ ├ released     → ■ released
+│   ┆ ├ missing      → ■ missing
+│   ┆ ├ overflow     → ■ overflow
+│   ┆ └ inconsistent → ■ inconsistent
+╵
