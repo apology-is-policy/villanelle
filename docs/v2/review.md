@@ -2862,6 +2862,12 @@ Section 16.515 checks movement counts, command files and
 expected answers across the 72 workloads of the request
 comparison. Native timing remains separate.
 
+Section 16.516 reconciles the two native measurements of the
+request tables. The direct and boxed tables still have gaps
+against Rust. The measurements concern a synthetic deadline
+and sender turnover. The server does not yet admit an
+ordinary reserve.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

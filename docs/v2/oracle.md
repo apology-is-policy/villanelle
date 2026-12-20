@@ -18990,6 +18990,32 @@ first slot hot these become 8,178 and 508 respectively.
 The counts describe the algorithm. They do not measure
 traffic at the memory bus.
 
+### 16.516 Account for the two request table measurements, 18 December 2026
+
+[The comparison](../../experiments/collections_review/requests/compare.py)
+requires all fourteen timings for each implementation, recomputes
+each median after dropping the first round and checks the ratio.
+It derives all three allocation measures from representation sizes,
+the sequence of vector growths, and which of the old box and old
+channel are still live when their replacements are made.
+
+```sh
+cd experiments/collections_review/requests
+python3 -B test_compare.py
+python3 -B measure.py "$earlier" "$first" --trials 14 --repetitions 5
+python3 -B measure.py "$current" "$second" --trials 14 --repetitions 5
+python3 -B compare.py "$first" "$second"
+```
+
+The two compilers emitted identical 64-bit modules of 1,124,642
+bytes. The measurements each had 12,096 timings and 432 paired
+configurations. All allocation counts, requested bytes and peak
+increases agreed with the calculation. Six report tests passed.
+A change accepting an extra unknown trial escaped examples
+that replaced a known trial, since one expected trial then
+went missing. Adding an extra trial without losing the known
+one caught it. All sixteen changes failed tests.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
