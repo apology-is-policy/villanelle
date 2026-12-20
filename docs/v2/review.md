@@ -2951,6 +2951,11 @@ restoration of its ledger on refusal. The cases deliberately
 leave successful requests for shutdown. Collecting the ledger
 on the worker's return is a separate step.
 
+Section 16.531 checks retrieval through the shared table on
+withdrawal and after dispatch. The fixture takes the reply after
+retrieving the ledger. The worker must also recover its ledger
+when a socket, a timer or cancellation ends a wait.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

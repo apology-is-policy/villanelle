@@ -291,9 +291,14 @@ pub control park(q: &~ledger) ■ parked {saved: ledger} │ inconsistent
 │ ■ parked {saved}
 ╵
 
+pub control parked(q: &ledger) ■ vacant │ occupied
+│ ? q.owner ≠ 0 ∨ q.head ≠ usize.max ∨ q.due.next ≠ 0 ∨ len(q.due.items) ≠ 0 → ■ occupied
+│ ■ vacant
+╵
+
 pub control reclaim(q: &~ledger, owner: u64, saved: ledger)
     ■ resumed │ refused {back: ledger}
-│ ? q.owner ≠ 0 ∨ q.head ≠ usize.max ∨ q.due.next ≠ 0 ∨ len(q.due.items) ≠ 0 → ■ refused {saved}
+│ Δ parked(q): vacant │ occupied → ■ refused {saved}
 │ ? owner ≠ saved.owner → ■ refused {saved}
 │ Δ shape(saved): valid │ inconsistent → ■ refused {saved}
 │ ledger {who, head, due} := saved

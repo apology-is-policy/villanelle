@@ -1,0 +1,189 @@
+import "mine.rails" as sample
+import "waiter.rails" as previous
+import "../../applications/beanstalkd/dispatch.rails" as dispatch
+import "../../applications/beanstalkd/held.rails" as held
+import "../../applications/beanstalkd/output.rails" as output
+import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/wait.rails" as wait
+import "../../applications/beanstalkd/wait_hall.rails" as hall
+import "../../applications/beanstalkd/wait_room.rails" as room
+import "../../applications/beanstalkd/waiting_rows.rails" as rows
+
+control deliver(common: &cell<session.queue>, table: &cell<rows.table>, now: i64, mode: u8)
+    ■ ready │ broken
+│ t: &~rows.table := ~open(table)
+│ q: &~session.queue := ~open(common)
+│ ? mode = 5 →
+│ ┆ q.tube.waiting ← 0
+│ ┆ ■ ready
+│ ? mode = 0 → ■ ready
+│ Δ dispatch.drain(~q, ~t, now): idle {count, stopped} │ inconsistent → ■ broken
+│ ? count +% stopped ≠ 1 → ■ broken
+│ ■ ready
+╵
+
+control pickup(
+    common: &cell<session.queue>, table: &cell<rows.table>, key: room.ticket,
+    book: &~held.ledger, now: i64, mode: u8, damage: u8
+)
+    ■ result {code: u8, time: i64, size: usize, first: u64} │ broken
+│ Δ deliver(common, table, now, mode): ready │ broken → ■ broken
+│ ? damage > 0 →
+│ ┆ ~wrong := key
+│ ┆ ? damage = 1 → wrong.client ← 1
+│ ┆ ? damage = 2 → wrong.owner ← 2
+│ ┆ ? damage = 3 → book.owner ← key.owner
+│ ┆ ? damage = 4 → book.head ← 0
+│ ┆ ? damage = 5 → book.due.next ← 1
+│ ┆ Δ hall.retrieve(common, table, wrong, ~book): inconsistent │ returned → ■ broken
+│ ┆ book.owner ← 0
+│ ┆ book.head ← usize.max
+│ ┆ book.due.next ← 0
+│ Δ hall.retrieve(common, table, key, ~book): returned {why} │ inconsistent → ■ broken
+│ Δ hall.retrieve(common, table, key, ~book): inconsistent │ returned → ■ broken
+│ Δ previous.code(why): read {code, until}
+│ t: &~rows.table := ~open(table)
+│ q: &~session.queue := ~open(common)
+│ ? len(t.rows) ≠ 0 ∨ q.tube.waiting ≠ 0 ∨ book.owner ≠ key.owner → ■ broken
+│ ? len(t.seats.lists.lines) ≠ 1 ∨ len(t.seats.lists.lines[0].entries) ≠ 0 → ■ broken
+│ Δ held.oldest(q.pool, book)
+│ ├ found {job, time} → ■ result {code, until, len(book.due.items), job.id}
+│ ├ empty             → ■ result {code, until, 0, 0}
+│ └ inconsistent      → ■ broken
+╵
+
+async control collect(
+    common: &cell<session.queue>, table: &cell<rows.table>, key: room.ticket,
+    book: &~held.ledger, now: i64, mode: u8, damage: u8, receiver: future<output.pending>
+)
+    ■ result {code: u8, time: i64, size: usize, first: u64} │ broken
+│ ? mode = 2 →
+│ ┆ Δ previous.drop_receiver(receiver): gone
+│ ┆ forward pickup(common, table, key, ~book, now, mode, damage)
+│ ~answer := receiver
+│ Δ pickup(common, table, key, ~book, now, mode, damage)
+│ ├ result {code, until, size, first}
+│ └ broken → ■ broken
+│ Δ await take(~answer)
+│ ├ given {send} →
+│ │ ┆ ? code ≠ 0 ∨ len(send.data) ≠ 2 ∨ send.data[0] ≠ 22 ∨ send.data[1] ≠ 255 → ■ broken
+│ ├ abandoned → ? code = 0 → ■ broken
+│ └ cancelled → ■ broken
+│ ■ result {code, until, size, first}
+╵
+
+async control run_one(
+    common: &cell<session.queue>, table: &cell<rows.table>, prior: bool, now: i64, mode: u8,
+    damage: u8
+)
+    ■ result {code: u8, time: i64, size: usize, first: u64} │ broken
+│ Δ sample.start(common): ready │ broken → ■ broken
+│ Δ session.pause(common, 0, 0): paused │ overflow → ■ broken
+│ Δ hall.join(common, table): joined {~member, key} │ full → ■ broken │ inconsistent → ■ broken
+│ Δ held.create(key.owner): made {~book}
+│ ? prior →
+│ ┆ Δ sample.take_job(common, ~book, ~member, 1, 0): result {n} │ broken → ■ broken
+│ ┆ ? n ≠ 1 → ■ broken
+│ ? mode = 4 → book.due.next ← u64.max
+│ Δ hall.start(common, table, key, ~member, ~book, 0, wait.patience.forever)
+│ ├ queued {answer, wake}
+│ ├ deadline_soon → ■ broken
+│ ├ overflow      → ■ broken
+│ └ inconsistent  → ■ broken
+│ Δ await collect(common, table, key, ~book, now, mode, damage, answer)
+│ ├ result {code, until, size, first}
+│ └ broken → ■ broken
+│ Δ hall.depart(common, table, member, key, ~book): left │ inconsistent → ■ broken
+│ ■ result {code, until, size, first}
+╵
+
+pub async control trial(prior: bool, now: i64, mode: u8, damage: u8)
+    ■ result {code: u8, time: i64, size: usize, first: u64} │ broken
+│ Δ session.create(): made {common}
+│ Δ hall.create(): made {table}
+│ r: Δ await run_one(common, table, prior, now, mode, damage)
+│ ├ result {code, time, size, first}
+│ └ broken
+│ Δ hall.close(common, ▾table): closed │ inconsistent → ■ broken
+╞═ r.broken: ■ broken
+│ ■ result {code, time, size, first}
+╵
+
+//! run trial(true, 0, 0, 0) => done result {1, 0, 1, 1}
+//! run trial(true, 1, 1, 0) => done result {0, 3000000001, 2, 1}
+//! run trial(true, 139, 1, 0) => done result {0, 3000000139, 2, 1}
+//! run trial(true, 11, 2, 0) => done result {2, 0, 1, 1}
+//! run trial(true, 9223372036854775807, 3, 0) => done result {3, 0, 1, 1}
+//! run trial(true, 4, 4, 0) => done result {4, 0, 1, 1}
+//! run trial(true, 18, 5, 0) => done result {5, 0, 1, 1}
+//! run trial(false, 0, 0, 0) => done result {1, 0, 0, 0}
+//! run trial(false, 1, 1, 0) => done result {0, 3000000001, 1, 2}
+//! run trial(false, 139, 1, 0) => done result {0, 3000000139, 1, 2}
+//! run trial(false, 11, 2, 0) => done result {2, 0, 0, 0}
+//! run trial(false, 9223372036854775807, 3, 0) => done result {3, 0, 0, 0}
+//! run trial(false, 18, 5, 0) => done result {5, 0, 0, 0}
+//! run trial(true, 0, 0, 1) => done result {1, 0, 1, 1}
+//! run trial(true, 1, 1, 1) => done result {0, 3000000001, 2, 1}
+//! run trial(true, 139, 1, 1) => done result {0, 3000000139, 2, 1}
+//! run trial(true, 11, 2, 1) => done result {2, 0, 1, 1}
+//! run trial(true, 9223372036854775807, 3, 1) => done result {3, 0, 1, 1}
+//! run trial(true, 4, 4, 1) => done result {4, 0, 1, 1}
+//! run trial(true, 18, 5, 1) => done result {5, 0, 1, 1}
+//! run trial(false, 0, 0, 1) => done result {1, 0, 0, 0}
+//! run trial(false, 1, 1, 1) => done result {0, 3000000001, 1, 2}
+//! run trial(false, 139, 1, 1) => done result {0, 3000000139, 1, 2}
+//! run trial(false, 11, 2, 1) => done result {2, 0, 0, 0}
+//! run trial(false, 9223372036854775807, 3, 1) => done result {3, 0, 0, 0}
+//! run trial(false, 18, 5, 1) => done result {5, 0, 0, 0}
+//! run trial(true, 0, 0, 2) => done result {1, 0, 1, 1}
+//! run trial(true, 1, 1, 2) => done result {0, 3000000001, 2, 1}
+//! run trial(true, 139, 1, 2) => done result {0, 3000000139, 2, 1}
+//! run trial(true, 11, 2, 2) => done result {2, 0, 1, 1}
+//! run trial(true, 9223372036854775807, 3, 2) => done result {3, 0, 1, 1}
+//! run trial(true, 4, 4, 2) => done result {4, 0, 1, 1}
+//! run trial(true, 18, 5, 2) => done result {5, 0, 1, 1}
+//! run trial(false, 0, 0, 2) => done result {1, 0, 0, 0}
+//! run trial(false, 1, 1, 2) => done result {0, 3000000001, 1, 2}
+//! run trial(false, 139, 1, 2) => done result {0, 3000000139, 1, 2}
+//! run trial(false, 11, 2, 2) => done result {2, 0, 0, 0}
+//! run trial(false, 9223372036854775807, 3, 2) => done result {3, 0, 0, 0}
+//! run trial(false, 18, 5, 2) => done result {5, 0, 0, 0}
+//! run trial(true, 0, 0, 3) => done result {1, 0, 1, 1}
+//! run trial(true, 1, 1, 3) => done result {0, 3000000001, 2, 1}
+//! run trial(true, 139, 1, 3) => done result {0, 3000000139, 2, 1}
+//! run trial(true, 11, 2, 3) => done result {2, 0, 1, 1}
+//! run trial(true, 9223372036854775807, 3, 3) => done result {3, 0, 1, 1}
+//! run trial(true, 4, 4, 3) => done result {4, 0, 1, 1}
+//! run trial(true, 18, 5, 3) => done result {5, 0, 1, 1}
+//! run trial(false, 0, 0, 3) => done result {1, 0, 0, 0}
+//! run trial(false, 1, 1, 3) => done result {0, 3000000001, 1, 2}
+//! run trial(false, 139, 1, 3) => done result {0, 3000000139, 1, 2}
+//! run trial(false, 11, 2, 3) => done result {2, 0, 0, 0}
+//! run trial(false, 9223372036854775807, 3, 3) => done result {3, 0, 0, 0}
+//! run trial(false, 18, 5, 3) => done result {5, 0, 0, 0}
+//! run trial(true, 0, 0, 4) => done result {1, 0, 1, 1}
+//! run trial(true, 1, 1, 4) => done result {0, 3000000001, 2, 1}
+//! run trial(true, 139, 1, 4) => done result {0, 3000000139, 2, 1}
+//! run trial(true, 11, 2, 4) => done result {2, 0, 1, 1}
+//! run trial(true, 9223372036854775807, 3, 4) => done result {3, 0, 1, 1}
+//! run trial(true, 4, 4, 4) => done result {4, 0, 1, 1}
+//! run trial(true, 18, 5, 4) => done result {5, 0, 1, 1}
+//! run trial(false, 0, 0, 4) => done result {1, 0, 0, 0}
+//! run trial(false, 1, 1, 4) => done result {0, 3000000001, 1, 2}
+//! run trial(false, 139, 1, 4) => done result {0, 3000000139, 1, 2}
+//! run trial(false, 11, 2, 4) => done result {2, 0, 0, 0}
+//! run trial(false, 9223372036854775807, 3, 4) => done result {3, 0, 0, 0}
+//! run trial(false, 18, 5, 4) => done result {5, 0, 0, 0}
+//! run trial(true, 0, 0, 5) => done result {1, 0, 1, 1}
+//! run trial(true, 1, 1, 5) => done result {0, 3000000001, 2, 1}
+//! run trial(true, 139, 1, 5) => done result {0, 3000000139, 2, 1}
+//! run trial(true, 11, 2, 5) => done result {2, 0, 1, 1}
+//! run trial(true, 9223372036854775807, 3, 5) => done result {3, 0, 1, 1}
+//! run trial(true, 4, 4, 5) => done result {4, 0, 1, 1}
+//! run trial(true, 18, 5, 5) => done result {5, 0, 1, 1}
+//! run trial(false, 0, 0, 5) => done result {1, 0, 0, 0}
+//! run trial(false, 1, 1, 5) => done result {0, 3000000001, 1, 2}
+//! run trial(false, 139, 1, 5) => done result {0, 3000000139, 1, 2}
+//! run trial(false, 11, 2, 5) => done result {2, 0, 0, 0}
+//! run trial(false, 9223372036854775807, 3, 5) => done result {3, 0, 0, 0}
+//! run trial(false, 18, 5, 5) => done result {5, 0, 0, 0}

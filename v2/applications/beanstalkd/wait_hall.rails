@@ -105,3 +105,25 @@ pub control start(
 ╞═ r.overflow:      ■ overflow
 ╞═ r.inconsistent:  ■ inconsistent
 ╵
+
+┄ A cancelled worker still has to collect its request. Reject a
+┄ second pickup before touching either the row or its watches.
+pub control retrieve(
+    common: &cell<session.queue>, hall: &cell<rows.table>, key: room.ticket, book: &~held.ledger
+) ■ returned {why: waiter.finish} │ inconsistent
+│ Δ held.parked(book): vacant │ occupied → ■ inconsistent
+│ t: &~rows.table := ~open(hall)
+│ Δ rows.collect(~t, key): taken {value} │ missing → ■ inconsistent │ inconsistent → ■ inconsistent
+│ q: &~session.queue := ~open(common)
+│ Δ waiter.collect(~q, key.owner, ▾value)
+│ ├ returned {saved, why}
+│ └ refused {other} →
+│   ┆ Δ release(common, ▾other): released {~lost, counted}
+│   ┆ Δ ownership.drain(common, ~lost, schedule.event.disconnected): empty │ waiting │ inconsistent
+│   ┆ ■ inconsistent
+│ Δ held.reclaim(~book, key.owner, saved)
+│ ├ resumed → ■ returned {why}
+│ └ refused {~back}
+│ Δ ownership.drain(common, ~back, schedule.event.disconnected): empty │ waiting │ inconsistent
+│ ■ inconsistent
+╵
