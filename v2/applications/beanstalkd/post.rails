@@ -1,0 +1,36 @@
+import "activity.rails" as activity
+import "held.rails" as held
+import "output.rails" as output
+import "pending.rails" as pending
+import "session.rails" as session
+import "wait.rails" as wait
+
+┄ While the worker waits, the request has its reservations and
+┄ the only sender. The worker keeps the receiver and its timer.
+pub struct request {book: held.ledger, sender: promise<output.pending>}
+
+pub control register(
+    q: &~session.queue, book: held.ledger, member: &~activity.roles,
+    now: i64, limit: wait.patience
+)
+    ■ queued {item: request, answer: future<output.pending>, wake: wait.timer}
+    ■ deadline_soon {back: held.ledger}
+    ■ overflow {back: held.ledger}
+    ■ inconsistent {back: held.ledger}
+│ Δ pending.begin(~q, book, ~member, now, limit)
+│ ├ queued {wake}
+│ ├ deadline_soon → ■ deadline_soon {book}
+│ ├ overflow      → ■ overflow {book}
+│ └ inconsistent  → ■ inconsistent {book}
+│ Δ promise(): made {g: promise<output.pending>, f}
+│ ■ queued {request {book, ▾g}, f, wake}
+╵
+
+pub control withdraw(q: &~session.queue, item: request)
+    ■ withdrawn {back: held.ledger} │ inconsistent {back: held.ledger}
+│ request {book, sender} := ▾item
+│ abandon(▾sender)
+│ Δ pending.withdraw(~q)
+│ ├ left         → ■ withdrawn {book}
+│ └ inconsistent → ■ inconsistent {book}
+╵

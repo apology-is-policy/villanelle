@@ -18314,6 +18314,28 @@ and changing the final serial each failed a check. This
 observes the allocation at each handoff, not time or
 temporary storage.
 
+### 16.489 Give one waiting request a reply link, 18 December 2026
+
+[A request](../../v2/applications/beanstalkd/post.rails)
+owns the parked ledger and the sender. The client gets the
+receiver and the timer. A refusal returns the ledger before
+creating a link. Withdrawal abandons the sender even if the
+waiting count is already inconsistent.
+
+```sh
+cd v2
+cargo test --locked --test beanstalkd_jobs withdrawal_gives_back_prior_claims
+```
+
+[84 cases](../../v2/tests/beanstalkd/post.rails)
+agreed in the two interpreters at both widths and four
+native configurations. They check the exact timer, the
+worker flag and counts, the earliest prior claim and its
+deadline on return, and `abandoned` on the receiver.
+All 15 changes failed cases. They include losing a prior
+claim, giving a reply on withdrawal, replacing an
+indefinite wait with zero and concealing a bad count.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

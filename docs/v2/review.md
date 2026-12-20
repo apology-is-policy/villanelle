@@ -2716,6 +2716,11 @@ It does not walk the heap or the links in the job directory.
 A waiting list still needs to retain each ledger through
 delivery and cancellation.
 
+Section 16.489 registers and withdraws a single request.
+The test withdraws it before waiting on the receiver.
+Delivery to a registered waiter, selection between waiters
+and the worker's socket wait are still separate work.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
