@@ -757,6 +757,11 @@ a part of the server.
   store each position on its watch. A tube entry points back to
   the client and the ordinal of its watch. When a client leaves
   several tubes, only the one that delivered advances its cursor.
+- For [waiting requests](../experiments/collections_review/requests/README.md),
+  the author chose a packed vector on 18 December. Keep the row
+  position on its client. When the last row moves into a gap,
+  update the position of its client. The row can hold the ledger
+  after delivery until the worker collects it.
 
 ### Phase 6. Algebra at compile time
 

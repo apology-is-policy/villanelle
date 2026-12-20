@@ -19016,6 +19016,23 @@ that replaced a known trial, since one expected trial then
 went missing. Adding an extra trial without losing the known
 one caught it. All sixteen changes failed tests.
 
+### 16.517 Choose the packed table for waiting requests, 18 December 2026
+
+The author chose the packed table after the
+[request study](../../experiments/collections_review/requests/README.md).
+The position stored for a client identifies its request. That
+position is independent of the positions of its watches in the
+tubes. A delivery can remove every watch from the waiting lists
+while the ledger stays in the request table for collection.
+
+The commands and both measurements are in the study report.
+A comparison against the two reports checked its seven timing
+rows and four allocation profiles. Changing the final value
+on each of the eleven rows failed that comparison. For the
+full call with 64 clients waiting among 4,096, packed storage
+peaked at 50,784 bytes and direct at 340,576. The advantage
+reversed with all clients waiting.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

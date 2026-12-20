@@ -2868,6 +2868,12 @@ against Rust. The measurements concern a synthetic deadline
 and sender turnover. The server does not yet admit an
 ordinary reserve.
 
+Section 16.517 records the author's choice of a packed request
+table. In the round with 1,024 waiting among 4,096 clients and
+unchanged senders, Rust direct took 30.8 and 29.2 µs for the
+moves against 41.0 and 40.8 µs for Villanelle packed. Retained
+capacity after a burst and the live worker path remain unmeasured.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
