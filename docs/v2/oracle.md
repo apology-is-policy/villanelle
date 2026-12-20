@@ -19534,6 +19534,40 @@ with and without an active worker, and three read outcomes.
 Both interpreters and four native builds agreed. Thirteen
 changes failed, including replacing earlier errors with one.
 
+### 16.536 Check delivery order inside one command, 18 December 2026
+
+[A loopback client](../../v2/applications/beanstalkd/tests/wake_order.rs)
+registers A and then B, waiting for the tube and server counts
+after each registration. It repeats this with the same two
+clients. The first turn belongs to A. The cursor gives B the
+first turn on each later round. See the run command in the
+[queue notes](../../v2/applications/beanstalkd/README.md#delivery-inside-one-command).
+
+| Action | First available | Higher priority | A received | B received |
+| --- | ---: | ---: | ---: | ---: |
+| Kick two delayed jobs | 1 | 2 | 1 | 2 |
+| Kick after burying 4 before 3 | 4 | 3 | 3 | 4 |
+| Disconnect after claiming 5 before 6 | 5 | 6 | 6 | 5 |
+| Kick two while paused, then resume | 7 | 8 | 7 | 8 |
+
+In the last round both jobs were ready and both clients still
+waiting before the pause ended. B then received 8. In each
+earlier round the first job went straight to a waiter before
+the second entered the ready heap. This follows the call to
+`process_queue` inside `enqueue_job` in the pinned
+`prot.c`. The client checks the bodies, reservation and kick
+counts, refusal of deletion by another client and deletion by
+the owner. The observed pairs above held in 21 runs with the
+original server. Seventeen changes failed, among them reversing
+the claims on disconnect and reversing each expected pair.
+
+Both executables passed all 34 selected original cases. In the
+separate exchange above the original passed and the port
+reported `wanted 1 waiting`, `current-waiting: 0` and
+`0 failures; 1 errors.` The first worker left on the
+unsupported command. The service now owns a waiting table,
+but has yet to put this command through it.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

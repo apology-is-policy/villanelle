@@ -2979,6 +2979,13 @@ failure. Oracle 16.535 and
 exercise this with synthetic counters. The test does not show
 that a valid request can leak.
 
+18 December 2026. Oracle 16.536 records a failing comparison
+with `wake_order.rs` on the port. The first ordinary reservation
+leaves zero waiting. The original assigns each unpaused job
+before making the next one ready during a kick or a disconnect.
+Draining only after both insertions would reverse three pairs.
+The 34 earlier original cases passed on both servers.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

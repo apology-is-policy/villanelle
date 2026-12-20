@@ -1555,3 +1555,32 @@ cargo test --locked --test beanstalkd_jobs two_rounds_assign
 This calls dispatch directly. The six-worker cases check the
 first two rounds of the [upstream client](#which-waiter-receives-a-job)
 with a fresh reply link per reservation.
+
+## Delivery inside one command
+
+The two workers in this test register in a known order. They
+observe a delayed kick, a buried kick, a departing owner and
+a kick while paused. Run from the repository root with the
+pinned executable in `original`, its clone in `clone` and a
+temporary output directory in `out`.
+
+```sh
+a=v2/applications/beanstalkd
+rustc --edition 2024 -D warnings "$a/tests/wake_order.rs" -o "$out/order"
+"$out/order" "$original"
+"$a/host/build.sh" vn2 "$out/queue"
+"$a/tests/upstream.sh" "$clone" "$out/queue"
+"$a/tests/upstream.sh" "$clone" "$out/queue" "$out/order"
+```
+
+The original produced these four pairs in order.
+
+```text
+Clients A and B received [1, 2].
+Clients A and B received [3, 4].
+Clients A and B received [6, 5].
+Clients A and B received [7, 8].
+```
+
+The last comparison still fails at the port's first ordinary
+reservation. See oracle 16.536.
