@@ -701,3 +701,12 @@ fn only_the_tube_that_delivers_advances_its_waiting_cursor() {
 fn a_new_owner_reuses_the_slot_but_cannot_reuse_the_ticket() {
     check_client("wait_room", include_str!("beanstalkd/wait_room.rails"), 100);
 }
+
+#[test]
+fn moving_the_last_request_repairs_its_seat_even_after_the_send() {
+    check_client(
+        "waiting_rows",
+        include_str!("beanstalkd/waiting_rows.rails"),
+        105,
+    );
+}

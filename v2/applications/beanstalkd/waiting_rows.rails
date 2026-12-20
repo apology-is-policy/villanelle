@@ -1,0 +1,56 @@
+import "wait_room.rails" as room
+import "waiter.rails" as waiter
+
+┄ A request stays in the table until its own worker collects it.
+┄ The sender can finish while that worker is still asleep.
+pub struct row {client: usize, value: waiter.entry}
+pub struct table {seats: room.directory, rows: [row]}
+
+pub control create() ■ made {value: table}
+│ Δ room.create(): made {seats}
+│ ■ made {table {seats, []}}
+╵
+
+pub control store(t: &~table, key: room.ticket, value: waiter.entry)
+    ■ stored │ refused {back: waiter.entry}
+│ Δ room.find(t.seats, key): active {position} │ missing → ■ refused {▾value}
+│ ? position ≠ usize.max ∨ key.client ≥ len(t.seats.clients) → ■ refused {▾value}
+│ who: u64 := Δ waiter.owner(value): waiting {id} → id │ finished {id} → id
+│ ? who ≠ key.owner → ■ refused {▾value}
+│ t.seats.clients[key.client].position ← len(t.rows)
+│ t.rows.push(row {key.client, ▾value})
+│ ■ stored
+╵
+
+control verify(t: &table, at: usize) ■ valid │ invalid
+│ ? at ≥ len(t.rows) → ■ invalid
+│ slot := t.rows[at].client
+│ ? slot ≥ len(t.seats.clients) → ■ invalid
+│ c := t.seats.clients[slot]
+│ ? c.owner = 0 ∨ c.position ≠ at → ■ invalid
+│ who: u64 := Δ waiter.owner(t.rows[at].value): waiting {id} → id │ finished {id} → id
+│ ? who ≠ c.owner → ■ invalid
+│ ■ valid
+╵
+
+┄ Check the selected row and the one that would fill its place
+┄ before moving either. A failed check leaves both senders here.
+pub control remove(t: &~table, key: room.ticket)
+    ■ taken {value: waiter.entry} │ missing │ inconsistent
+│ Δ room.find(t.seats, key): active {at} │ missing → ■ missing
+│ ? at = usize.max → ■ missing
+│ ? at ≥ len(t.rows) ∨ key.client ≥ len(t.seats.clients) → ■ inconsistent
+│ ? t.rows[at].client ≠ key.client → ■ inconsistent
+│ Δ verify(t, at): valid │ invalid → ■ inconsistent
+│ last := len(t.rows) - 1
+│ moved := t.rows[last].client
+│ ? moved ≥ len(t.seats.clients) → ■ inconsistent
+│ ? last ≠ at →
+│ ┆ Δ verify(t, last): valid │ invalid → ■ inconsistent
+│ Δ t.rows.swap(at, last): swapped │ out_of_bounds → ■ inconsistent
+│ Δ t.rows.pop(): item {saved} │ empty → ■ inconsistent
+│ t.seats.clients[moved].position ← at
+│ t.seats.clients[key.client].position ← usize.max
+│ row {slot, value} := ▾saved
+│ ■ taken {▾value}
+╵

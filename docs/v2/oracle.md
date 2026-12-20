@@ -19115,6 +19115,31 @@ validated 660 certificates. Nineteen changes failed, including
 letting a departed owner find the next occupant and clearing
 only the last watch.
 
+### 16.521 Store active requests in a packed vector, 18 December 2026
+
+[waiting_rows.rails](../../v2/applications/beanstalkd/waiting_rows.rails)
+stores one request per occupied seat. A waiting entry owns a
+sender and a ledger. A finished entry holds the ledger and the
+reason. Both stay addressable by the worker's ticket. A second
+store returns the incoming entry intact. Before a removal,
+check the selected row and the one that would move into the
+gap. Swap with the last row, pop the request, repair the other
+seat and clear the one that was taken.
+
+```sh
+cd v2
+vn2 test tests/beanstalkd/waiting_rows.rails
+cargo test --locked --test beanstalkd_jobs moving_the_last_request
+```
+
+All 105 runs agreed in both interpreters and in 32 and 64 bit
+native builds at optimization levels 0 and 2. They check the
+outcomes of each action, the five seat positions and the order,
+owners and states left at the end. The damaged tables exercise
+both ends of a removal. The kernel validated 8,888 certificates.
+Seventeen changes failed, including skipping the check on the
+other seat and leaving the old position after a move.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

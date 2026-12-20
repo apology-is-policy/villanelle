@@ -2893,6 +2893,12 @@ at the two million step limit. Separate controls for the two
 operations check the same cases within the limit. The directory
 is still separate from live admission.
 
+Section 16.521 implements the packed table selected in 16.517.
+The fixture consumes every entry it created, including after a
+refused store or a damaged position. These checks cover storage.
+They do not yet bind a row to the worker's watch positions or
+observe the reply at a socket.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
