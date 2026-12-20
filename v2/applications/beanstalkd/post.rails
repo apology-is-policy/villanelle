@@ -10,6 +10,11 @@ import "wait.rails" as wait
 ┄ the only sender. The worker keeps the receiver and its timer.
 pub struct request {book: held.ledger, sender: promise<output.pending>}
 
+pub control parts(item: request) ■ opened {book: held.ledger, sender: promise<output.pending>}
+│ request {saved, g} := ▾item
+│ ■ opened {saved, ▾g}
+╵
+
 pub control register(
     q: &~session.queue, book: held.ledger, member: &~activity.roles,
     now: i64, limit: wait.patience
@@ -29,7 +34,7 @@ pub control register(
 
 pub control withdraw(q: &~session.queue, item: request)
     ■ withdrawn {back: held.ledger} │ inconsistent {back: held.ledger}
-│ request {book, sender} := ▾item
+│ Δ parts(▾item): opened {book, sender}
 │ abandon(▾sender)
 │ Δ pending.withdraw(~q)
 │ ├ left         → ■ withdrawn {book}
@@ -45,7 +50,7 @@ pub control offer(q: &~session.queue, item: request, now: i64)
     ■ overflow {back: held.ledger}
     ■ exhausted {back: held.ledger}
     ■ inconsistent {back: held.ledger}
-│ request {parked, sender} := ▾item
+│ Δ parts(▾item): opened {parked, sender}
 │ ~book := parked
 │ count := q.tube.waiting
 │ Δ pending.withdraw(~q)

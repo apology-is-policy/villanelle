@@ -1,0 +1,232 @@
+┄ Measure the storage of a waiting request in isolation. Keep
+┄ the other end of its promise in the simulated worker.
+import "../../../v2/applications/beanstalkd/deadlines.rails" as deadlines
+import "../../../v2/applications/beanstalkd/held.rails" as held
+import "../../../v2/applications/beanstalkd/output.rails" as output
+import "../../../v2/applications/beanstalkd/post.rails" as post
+import "../../../v2/applications/beanstalkd/waiter.rails" as waiter
+
+pub copy struct layout {clients: usize, active: usize, stride: usize}
+pub copy variant operation: move_only │ cancel_request │ send_reply
+
+pub control shape(n: usize, count: usize, mode: u8)
+    ■ valid {spec: layout, op: operation} │ invalid
+│ ? count = 0 ∨ count > n ∨ n > 65536 → ■ invalid
+│ ? n mod count ≠ 0 → ■ invalid
+│ p := layout {n, count, n ÷ count}
+│ ? mode = 0 → ■ valid {p, operation.move_only}
+│ ? mode = 1 → ■ valid {p, operation.cancel_request}
+│ ? mode = 2 → ■ valid {p, operation.send_reply}
+│ ■ invalid
+╵
+
+┄ Slot numbers are spread across the full client table. Each
+┄ group of stride clients contributes its last client.
+pub control index(p: layout, client: usize) ■ found {at: usize} │ missing
+│ ? client ≥ p.clients ∨ p.stride = 0 → ■ missing
+│ ? client mod p.stride ≠ p.stride - 1 → ■ missing
+│ ■ found {client ÷ p.stride}
+╵
+
+pub control start(client: usize)
+    ■ made {slot: waiter.entry, answer: future<output.pending>}
+│ id := u64(client) +% 1
+│ Δ held.create(id): made {~book}
+│ book.head ← client
+│ book.due.items.push(deadlines.entry {17, 0, client})
+│ book.due.next ← 1
+│ Δ promise(): made {g: promise<output.pending>, f}
+│ ■ made {waiter.entry.waiting {post.request {book, ▾g}}, f}
+╵
+
+pub control release(slot: waiter.entry) ■ closed
+│ Δ ▾slot: finished → ■ closed │ waiting {item}
+│ Δ post.parts(▾item): opened {book, sender}
+│ abandon(▾sender)
+│ ■ closed
+╵
+
+control inspect(book: &held.ledger, client: usize) ■ valid │ invalid
+│ ? book.owner ≠ u64(client) +% 1 ∨ book.head ≠ client → ■ invalid
+│ ? book.due.next ≠ 1 ∨ len(book.due.items) ≠ 1 → ■ invalid
+│ first := book.due.items[0]
+│ ? first.until ≠ 17 ∨ first.order ≠ 0 ∨ first.slot ≠ client → ■ invalid
+│ ■ valid
+╵
+
+control send(g: promise<output.pending>) ■ sent │ lost
+│ Δ give(▾g, output.pending {"", [], 0, 0, 0}): given → ■ sent │ gone → ■ lost
+╵
+
+pub control turn(
+    slot: waiter.entry, client: usize, op: operation, answers: &~[future<output.pending>],
+    at: usize, previous: u64
+)
+    ■ moved {back: waiter.entry, digest: u64} │ invalid
+│ Δ ▾slot: waiting {item} │ finished → ■ invalid
+│ Δ post.parts(▾item): opened {book, sender}
+│ Δ inspect(book, client)
+│ ├ valid
+│ └ invalid →
+│   ┆ abandon(▾sender)
+│   ┆ ■ invalid
+│ total := previous *% 257 +% book.owner
+│ ? at ≥ len(answers) →
+│ ┆ abandon(▾sender)
+│ ┆ ■ invalid
+│ Δ op
+│ ├ move_only      → ■ moved {waiter.entry.waiting {post.request {book, ▾sender}}, total}
+│ ├ cancel_request → abandon(▾sender)
+│ └ send_reply     → Δ send(▾sender): sent │ lost → ■ invalid
+│ Δ promise(): made {g: promise<output.pending>, f}
+│ answers[at] ← f
+│ ■ moved {waiter.entry.waiting {post.request {book, ▾g}}, total}
+╵
+
+pub control finish(slot: waiter.entry, client: usize) ■ seen {id: u64} │ invalid
+│ Δ ▾slot: waiting {item} │ finished → ■ invalid
+│ Δ post.parts(▾item): opened {book, g}
+│ Δ send(▾g): sent │ lost → ■ invalid
+│ Δ inspect(book, client): valid │ invalid → ■ invalid
+│ ■ seen {book.owner}
+╵
+
+async control received(answer: future<output.pending>) ■ seen {code: u8}
+│ ~link := answer
+│ Δ await take(~link)
+│ ├ given {message}
+│ ├ abandoned → ■ seen {1}
+│ └ cancelled → ■ seen {2}
+│ ? len(message.header) ≠ 0 ∨ len(message.data) ≠ 0 → ■ seen {3}
+│ ? message.head_sent ≠ 0 ∨ message.body_sent ≠ 0 ∨ message.tail_sent ≠ 0 → ■ seen {4}
+│ ■ seen {0}
+╵
+
+pub async control probe(n: usize, count: usize, mode: u8, client: usize, issue: u8)
+    ■ result {at: usize, digest: u64, owner: u64, first: u8, second: u8}
+    ■ invalid │ missing │ refused │ broken
+│ Δ shape(n, count, mode): valid {p, op} │ invalid → ■ invalid
+│ Δ index(p, client): found {at} │ missing → ■ missing
+│ Δ start(client): made {slot, answer}
+│ Δ promise(): made {g: promise<output.pending>, f}
+│ abandon(▾g)
+│ ~answers := [f]
+│ ? issue = 1 →
+│ ┆ Δ release(▾slot): closed
+│ ┆ Δ await received(answer): seen {code}
+│ ┆ ? code ≠ 1 → ■ broken
+│ ┆ ■ refused
+│ Δ turn(▾slot, ? issue = 2 → n │ client, op, ~answers, ? issue = 3 → 1 │ 0, 3)
+│ ├ moved {back, sum}
+│ └ invalid → ■ refused
+│ Δ finish(▾back, ? issue = 4 → n │ client): seen {owner} │ invalid → ■ refused
+│ Δ answers.pop(): item {other} │ empty → ■ broken
+│ Δ await received(answer): seen {a}
+│ Δ await received(other): seen {b}
+│ ■ result {at, sum, owner, a, b}
+╵
+
+//! run probe(1, 1, 0, 0, 0) => done result {0, 772, 1, 0, 1}
+//! run probe(1, 1, 0, 0, 1) => done refused {}
+//! run probe(1, 1, 0, 0, 2) => done refused {}
+//! run probe(1, 1, 0, 0, 3) => done refused {}
+//! run probe(1, 1, 0, 0, 4) => done refused {}
+//! run probe(1, 1, 0, 1, 0) => done missing {}
+//! run probe(1, 1, 1, 0, 0) => done result {0, 772, 1, 1, 0}
+//! run probe(1, 1, 1, 0, 1) => done refused {}
+//! run probe(1, 1, 1, 0, 2) => done refused {}
+//! run probe(1, 1, 1, 0, 3) => done refused {}
+//! run probe(1, 1, 1, 0, 4) => done refused {}
+//! run probe(1, 1, 1, 1, 0) => done missing {}
+//! run probe(1, 1, 2, 0, 0) => done result {0, 772, 1, 0, 0}
+//! run probe(1, 1, 2, 0, 1) => done refused {}
+//! run probe(1, 1, 2, 0, 2) => done refused {}
+//! run probe(1, 1, 2, 0, 3) => done refused {}
+//! run probe(1, 1, 2, 0, 4) => done refused {}
+//! run probe(1, 1, 2, 1, 0) => done missing {}
+//! run probe(1, 1, 3, 0, 0) => done invalid {}
+//! run probe(1, 1, 3, 1, 0) => done invalid {}
+//! run probe(8, 2, 0, 0, 0) => done missing {}
+//! run probe(8, 2, 0, 2, 0) => done missing {}
+//! run probe(8, 2, 0, 3, 0) => done result {0, 775, 4, 0, 1}
+//! run probe(8, 2, 0, 3, 1) => done refused {}
+//! run probe(8, 2, 0, 3, 2) => done refused {}
+//! run probe(8, 2, 0, 3, 3) => done refused {}
+//! run probe(8, 2, 0, 3, 4) => done refused {}
+//! run probe(8, 2, 0, 4, 0) => done missing {}
+//! run probe(8, 2, 0, 7, 0) => done result {1, 779, 8, 0, 1}
+//! run probe(8, 2, 0, 8, 0) => done missing {}
+//! run probe(8, 2, 1, 0, 0) => done missing {}
+//! run probe(8, 2, 1, 2, 0) => done missing {}
+//! run probe(8, 2, 1, 3, 0) => done result {0, 775, 4, 1, 0}
+//! run probe(8, 2, 1, 3, 1) => done refused {}
+//! run probe(8, 2, 1, 3, 2) => done refused {}
+//! run probe(8, 2, 1, 3, 3) => done refused {}
+//! run probe(8, 2, 1, 3, 4) => done refused {}
+//! run probe(8, 2, 1, 4, 0) => done missing {}
+//! run probe(8, 2, 1, 7, 0) => done result {1, 779, 8, 1, 0}
+//! run probe(8, 2, 1, 8, 0) => done missing {}
+//! run probe(8, 2, 2, 0, 0) => done missing {}
+//! run probe(8, 2, 2, 2, 0) => done missing {}
+//! run probe(8, 2, 2, 3, 0) => done result {0, 775, 4, 0, 0}
+//! run probe(8, 2, 2, 3, 1) => done refused {}
+//! run probe(8, 2, 2, 3, 2) => done refused {}
+//! run probe(8, 2, 2, 3, 3) => done refused {}
+//! run probe(8, 2, 2, 3, 4) => done refused {}
+//! run probe(8, 2, 2, 4, 0) => done missing {}
+//! run probe(8, 2, 2, 7, 0) => done result {1, 779, 8, 0, 0}
+//! run probe(8, 2, 2, 8, 0) => done missing {}
+//! run probe(8, 2, 3, 0, 0) => done invalid {}
+//! run probe(8, 2, 3, 2, 0) => done invalid {}
+//! run probe(8, 2, 3, 3, 0) => done invalid {}
+//! run probe(8, 2, 3, 4, 0) => done invalid {}
+//! run probe(8, 2, 3, 7, 0) => done invalid {}
+//! run probe(8, 2, 3, 8, 0) => done invalid {}
+//! run probe(16, 8, 0, 0, 0) => done missing {}
+//! run probe(16, 8, 0, 1, 0) => done result {0, 773, 2, 0, 1}
+//! run probe(16, 8, 0, 7, 0) => done result {3, 779, 8, 0, 1}
+//! run probe(16, 8, 0, 15, 0) => done result {7, 787, 16, 0, 1}
+//! run probe(16, 8, 1, 0, 0) => done missing {}
+//! run probe(16, 8, 1, 1, 0) => done result {0, 773, 2, 1, 0}
+//! run probe(16, 8, 1, 7, 0) => done result {3, 779, 8, 1, 0}
+//! run probe(16, 8, 1, 15, 0) => done result {7, 787, 16, 1, 0}
+//! run probe(16, 8, 2, 0, 0) => done missing {}
+//! run probe(16, 8, 2, 1, 0) => done result {0, 773, 2, 0, 0}
+//! run probe(16, 8, 2, 7, 0) => done result {3, 779, 8, 0, 0}
+//! run probe(16, 8, 2, 15, 0) => done result {7, 787, 16, 0, 0}
+//! run probe(16, 8, 3, 0, 0) => done invalid {}
+//! run probe(16, 8, 3, 1, 0) => done invalid {}
+//! run probe(16, 8, 3, 7, 0) => done invalid {}
+//! run probe(16, 8, 3, 15, 0) => done invalid {}
+//! run probe(65536, 1, 0, 0, 0) => done missing {}
+//! run probe(65536, 1, 0, 65535, 0) => done result {0, 66307, 65536, 0, 1}
+//! run probe(65536, 1, 1, 0, 0) => done missing {}
+//! run probe(65536, 1, 1, 65535, 0) => done result {0, 66307, 65536, 1, 0}
+//! run probe(65536, 1, 2, 0, 0) => done missing {}
+//! run probe(65536, 1, 2, 65535, 0) => done result {0, 66307, 65536, 0, 0}
+//! run probe(65536, 1, 3, 0, 0) => done invalid {}
+//! run probe(65536, 1, 3, 65535, 0) => done invalid {}
+//! run probe(65536, 65536, 0, 65535, 0) => done result {65535, 66307, 65536, 0, 1}
+//! run probe(65536, 65536, 1, 65535, 0) => done result {65535, 66307, 65536, 1, 0}
+//! run probe(65536, 65536, 2, 65535, 0) => done result {65535, 66307, 65536, 0, 0}
+//! run probe(65536, 65536, 3, 65535, 0) => done invalid {}
+//! run probe(5, 0, 0, 0, 0) => done invalid {}
+//! run probe(5, 0, 1, 0, 0) => done invalid {}
+//! run probe(5, 0, 2, 0, 0) => done invalid {}
+//! run probe(5, 0, 3, 0, 0) => done invalid {}
+//! run probe(9, 2, 0, 0, 0) => done invalid {}
+//! run probe(9, 2, 1, 0, 0) => done invalid {}
+//! run probe(9, 2, 2, 0, 0) => done invalid {}
+//! run probe(9, 2, 3, 0, 0) => done invalid {}
+//! run probe(2, 4, 0, 0, 0) => done invalid {}
+//! run probe(2, 4, 1, 0, 0) => done invalid {}
+//! run probe(2, 4, 2, 0, 0) => done invalid {}
+//! run probe(2, 4, 3, 0, 0) => done invalid {}
+//! run probe(0, 0, 0, 0, 0) => done invalid {}
+//! run probe(0, 0, 1, 0, 0) => done invalid {}
+//! run probe(0, 0, 2, 0, 0) => done invalid {}
+//! run probe(0, 0, 3, 0, 0) => done invalid {}
+//! run probe(65537, 1, 0, 0, 0) => done invalid {}
+//! run probe(65537, 1, 1, 0, 0) => done invalid {}
+//! run probe(65537, 1, 2, 0, 0) => done invalid {}
+//! run probe(65537, 1, 3, 0, 0) => done invalid {}

@@ -2820,6 +2820,15 @@ linked service promotes both jobs. The clock is controlled.
 The live service has yet to select a waiting client on
 those promotions.
 
+Section 16.507 starts the request storage comparison.
+The sample carries a real sender. A qualified constructor
+`post.request {book, ▾g}` works. Unpacking with
+`post.request {book, g} := ▾item` stops at the brace
+with [G8]. Section 7 of the surface lists qualified
+construction and the unpacking grammar takes a single
+name. For now the defining module exposes `post.parts`.
+No change to the surface is assumed.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

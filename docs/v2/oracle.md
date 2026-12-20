@@ -18795,6 +18795,27 @@ traces in §16.505. In the linked test it failed the check
 on the first deadline. These counts say nothing about
 real elapsed time.
 
+### 16.507 A request for the storage comparison, 18 December 2026
+
+[The study](../../experiments/collections_review/requests/request.rails)
+uses the port's waiting entry, including an owned promise and a
+ledger containing one deadline. The deadline is synthetic. No
+jobs change hands. The receiver stays with the simulated worker.
+One operation moves the request intact. A second abandons its
+sender and obtains a fresh pair. A third sends an empty reply
+and obtains a fresh pair. Check the original receiver as well
+as the one held after the operation.
+
+```sh
+vn2 test experiments/collections_review/requests/request.rails
+```
+
+Both interpreters agreed on 104 cases. The checker validated
+7,818 certificates. Nineteen changes to the study failed
+examples. Replacing either the sender or the ledger in
+`post.parts` also failed examples. The earlier post, offer
+and worker fixtures still agree on 84, 78 and 118 cases.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
