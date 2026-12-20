@@ -1,0 +1,291 @@
+import "mine.rails" as sample
+import "post.rails" as previous
+import "waiting_rows.rails" as table_test
+import "../../applications/beanstalkd/enrollment.rails" as enroll
+import "../../applications/beanstalkd/wait_room.rails" as room
+import "../../applications/beanstalkd/waiter.rails" as waiter
+import "../../applications/beanstalkd/waiting_lines.rails" as lines
+import "../../applications/beanstalkd/waiting_rows.rails" as rows
+import "../../applications/beanstalkd/activity.rails" as activity
+import "../../applications/beanstalkd/held.rails" as held
+import "../../applications/beanstalkd/output.rails" as output
+import "../../applications/beanstalkd/post.rails" as post
+import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/wait.rails" as wait
+
+pub control setup(t: &~rows.table, damage: u8) ■ ready {key: room.ticket} │ broken
+│ Δ room.join(~t.seats, ? damage = 3 → 2 │ 1)
+│ ├ joined {key}
+│ ├ stale        → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ lines.add_tube(~t.seats.lists): added {extra}
+│ Δ lines.subscribe(~t.seats.lists, 0, extra)
+│ ├ added
+│ ├ known   → ■ broken
+│ ├ busy    → ■ broken
+│ └ invalid → ■ broken
+│ ? len(t.seats.lists.lines) ≠ 2 ∨ len(t.seats.lists.watching) ≠ 1 → ■ broken
+│ ? len(t.seats.clients) ≠ 1 ∨ len(t.seats.lists.watching[0]) ≠ 2 → ■ broken
+│ t.seats.lists.lines[0].cursor ← 13
+│ t.seats.lists.lines[1].cursor ← 7
+│ ? damage = 2 → ■ ready {room.ticket {0, 3}}
+│ ? damage = 4 → t.seats.clients[0].position ← 0
+│ ? damage = 5 → t.seats.lists.watching[0][1].at ← 7
+│ ? damage = 6 → t.seats.lists.watching[0][1].tube ← 2
+│ ■ ready {key}
+╵
+
+pub control inspect(t: &rows.table, damage: u8, queued: bool) ■ valid │ broken
+│ d: &room.directory := t.seats
+│ ? len(d.lists.lines) ≠ 2 ∨ len(d.lists.watching) ≠ 1 → ■ broken
+│ ? d.lists.lines[0].cursor ≠ 13 ∨ d.lists.lines[1].cursor ≠ 7 → ■ broken
+│ n: usize := ? queued → 1 │ 0
+│ ? len(t.rows) ≠ n ∨ len(d.clients) ≠ 1 ∨ len(d.lists.watching[0]) ≠ 2 → ■ broken
+│ want: usize := ? queued ∨ damage = 4 → 0 │ usize.max
+│ ? d.clients[0].position ≠ want → ■ broken
+│ ∀ line ∈ d.lists.lines
+│ ║ ? len(line.entries) ≠ n → ■ broken
+│ ║ ? n > 0 →
+│ ║ ┆ ? len(line.entries) = 0 ∨ line.entries[0].client ≠ 0 → ■ broken
+│ expected: usize := ? queued → 0 │ usize.max
+│ ? d.lists.watching[0][0].at ≠ expected → ■ broken
+│ last: usize := ? damage = 5 → 7 │ expected
+│ ? d.lists.watching[0][1].at ≠ last → ■ broken
+│ ■ valid
+╵
+
+control attempt(
+    common: &cell<session.queue>, t: &~rows.table, book: &~held.ledger,
+    member: &~activity.roles, now: i64, limit: wait.patience, damage: u8
+)
+    ■ stopped {answer: future<output.pending>, code: u8, at: i64, warning: i64}
+    ■ refused {code: u8}
+    ■ broken
+│ Δ setup(~t, damage): ready {key} │ broken → ■ broken
+│ Δ held.park(~book): parked {saved} │ inconsistent → ■ broken
+│ q: &~session.queue := ~open(common)
+│ ? damage = 1 → q.issued ← 0
+│ op: Δ enroll.join(~q, ~t, key, saved, ~member, now, limit)
+│ ├ queued {answer, wake} →
+│ │ ┆ ? q.tube.waiting ≠ 1 → ■ broken
+│ │ ┆ Δ inspect(t, 0, true): valid │ broken → ■ broken
+│ │ ┆ Δ lines.withdraw(~t.seats.lists, 0): removed │ invalid → ■ broken
+│ │ ┆ Δ rows.remove(~t, key): taken {value} │ inconsistent → ■ broken │ missing → ■ broken
+│ │ ┆ Δ ▾value: waiting {item} │ finished → ■ broken
+│ │ ┆ Δ post.withdraw(~q, ▾item): withdrawn {back} │ inconsistent → ■ broken
+│ │ ┆ Δ held.reclaim(~book, 1, back): resumed │ refused → ■ broken
+│ │ ┆ Δ inspect(t, 0, false): valid │ broken → ■ broken
+│ │ ┆ Δ previous.read(wake): timer {code, at, warning}
+│ │ ┆ ■ stopped {answer, code, at, warning}
+│ ├ deadline_soon {saved_again}
+│ ├ overflow {saved_again}
+│ └ inconsistent {saved_again}
+│ Δ held.reclaim(~book, 1, saved_again): resumed │ refused → ■ broken
+│ Δ inspect(t, damage, false): valid │ broken → ■ broken
+╞═ op.deadline_soon: ■ refused {4}
+╞═ op.overflow:      ■ refused {5}
+╞═ op.inconsistent:  ■ refused {6}
+╵
+
+pub async control withdraw(id: u64, now: i64, finite: bool, seconds: u32, damage: u8)
+    ■ observed {why: u8, time: i64, warn: i64, job: u64, waiting: u32, workers: u32}
+    ■ broken
+│ Δ session.create(): made {common}
+│ Δ sample.start(common): ready │ broken → ■ broken
+│ Δ session.join(common): joined {~member, owner} │ full → ■ broken
+│ Δ held.create(owner): made {~book}
+│ ? id ≠ 0 →
+│ ┆ Δ sample.take_job(common, ~book, ~member, id, 0): result {n} │ broken → ■ broken
+│ ┆ ? u64(n) ≠ id → ■ broken
+│ ~limit := wait.patience.forever
+│ ? finite → limit ← wait.patience.seconds {seconds}
+│ Δ rows.create(): made {~t}
+│ op: Δ attempt(common, ~t, ~book, ~member, now, limit, damage)
+│ ├ stopped {~answer, code, at, warning}
+│ ├ refused {why}
+│ └ broken
+│ Δ table_test.close(▾t): closed {order}
+│ ? len(order) ≠ 0 → ■ broken
+╞═ op.broken:  ■ broken
+╞═ op.refused: forward previous.check(common, book, member, why, 0, 0)
+│ Δ await take(~answer): abandoned │ given → ■ broken │ cancelled → ■ broken
+│ forward previous.check(common, book, member, code, at, warning)
+╵
+
+control later(
+    common: &cell<session.queue>, t: &~rows.table, prior: usize, reuse: bool
+)
+    ■ waiting {answer: future<output.pending>, at: usize, owner: u64}
+    ■ broken
+│ ↻ more(i: usize := 0)
+│ ║ ? i ≥ prior → □
+│ ║ Δ session.join(common): joined {prior_member, old_owner} │ full → ■ broken
+│ ║ Δ room.join(~t.seats, old_owner): joined {old} │ stale → ■ broken │ inconsistent → ■ broken
+│ ║ ? reuse →
+│ ║ ┆ Δ session.depart(common, prior_member): left │ inconsistent → ■ broken
+│ ║ ┆ Δ room.depart(~t.seats, old)
+│ ║ ┆ ├ left
+│ ║ ┆ ├ busy         → ■ broken
+│ ║ ┆ ├ missing      → ■ broken
+│ ║ ┆ └ inconsistent → ■ broken
+│ ║ ↑ more(i + 1)
+│ Δ session.join(common): joined {~member, owner} │ full → ■ broken
+│ Δ room.join(~t.seats, owner): joined {key} │ stale → ■ broken │ inconsistent → ■ broken
+│ Δ held.create(owner): made {book}
+│ q: &~session.queue := ~open(common)
+│ Δ enroll.join(~q, ~t, key, book, ~member, 0, wait.patience.forever)
+│ ├ queued {answer, wake}
+│ ├ deadline_soon → ■ broken
+│ ├ overflow      → ■ broken
+│ └ inconsistent  → ■ broken
+│ ? q.tube.waiting ≠ 1 ∨ q.people.workers ≠ 1 ∨ ¬member.worker → ■ broken
+│ ? reuse ∧ q.tube.watchers ≠ 1 → ■ broken
+│ ? ¬reuse ∧ u64(q.tube.watchers) ≠ owner → ■ broken
+│ Δ lines.front(t.seats.lists, 0)
+│ ├ chosen {client, pos}
+│ ├ empty   → ■ broken
+│ └ invalid → ■ broken
+│ ? client ≠ key.client ∨ pos ≠ 0 → ■ broken
+│ Δ lines.withdraw(~t.seats.lists, client): removed │ invalid → ■ broken
+│ Δ rows.remove(~t, key): taken {value} │ inconsistent → ■ broken │ missing → ■ broken
+│ Δ ▾value: waiting {item} │ finished → ■ broken
+│ Δ post.withdraw(~q, ▾item): withdrawn {back} │ inconsistent → ■ broken
+│ ? q.tube.waiting ≠ 0 → ■ broken
+│ ■ waiting {answer, client, back.owner}
+╵
+
+pub async control next_owner(prior: usize, reuse: bool)
+    ■ received {client: usize, who: u64} │ broken
+│ Δ session.create(): made {common}
+│ Δ rows.create(): made {~t}
+│ op: Δ later(common, ~t, prior, reuse): waiting {~answer, client, owner} │ broken
+│ Δ table_test.close(▾t): closed {order}
+│ ? len(order) ≠ 0 → ■ broken
+╞═ op.broken: ■ broken
+│ Δ await take(~answer): abandoned │ given → ■ broken │ cancelled → ■ broken
+│ ■ received {client, owner}
+╵
+
+//! run withdraw(0, 0, false, 73, 0) => done observed {0, 0, 0, 0, 0, 1}
+//! run withdraw(0, 0, true, 0, 0) => done observed {2, 0, 0, 0, 0, 1}
+//! run withdraw(0, 0, true, 1, 0) => done observed {2, 1000000000, 0, 0, 0, 1}
+//! run withdraw(0, 0, true, 2, 0) => done observed {2, 2000000000, 0, 0, 0, 1}
+//! run withdraw(0, 1999999999, false, 73, 0) => done observed {0, 0, 0, 0, 0, 1}
+//! run withdraw(0, 1999999999, true, 0, 0) => done observed {2, 1999999999, 0, 0, 0, 1}
+//! run withdraw(0, 1999999999, true, 1, 0) => done observed {2, 2999999999, 0, 0, 0, 1}
+//! run withdraw(0, 1999999999, true, 2, 0) => done observed {2, 3999999999, 0, 0, 0, 1}
+//! run withdraw(0, 2000000000, false, 73, 0) => done observed {0, 0, 0, 0, 0, 1}
+//! run withdraw(0, 2000000000, true, 0, 0) => done observed {2, 2000000000, 0, 0, 0, 1}
+//! run withdraw(0, 2000000000, true, 1, 0) => done observed {2, 3000000000, 0, 0, 0, 1}
+//! run withdraw(0, 2000000000, true, 2, 0) => done observed {2, 4000000000, 0, 0, 0, 1}
+//! run withdraw(0, 2000000001, false, 73, 0) => done observed {0, 0, 0, 0, 0, 1}
+//! run withdraw(0, 2000000001, true, 0, 0) => done observed {2, 2000000001, 0, 0, 0, 1}
+//! run withdraw(0, 2000000001, true, 1, 0) => done observed {2, 3000000001, 0, 0, 0, 1}
+//! run withdraw(0, 2000000001, true, 2, 0) => done observed {2, 4000000001, 0, 0, 0, 1}
+//! run withdraw(1, 0, false, 73, 0) => done observed {1, 2000000000, 2000000000, 1, 0, 1}
+//! run withdraw(1, 0, true, 0, 0) => done observed {3, 0, 2000000000, 1, 0, 1}
+//! run withdraw(1, 0, true, 1, 0) => done observed {3, 1000000000, 2000000000, 1, 0, 1}
+//! run withdraw(1, 0, true, 2, 0) => done observed {1, 2000000000, 2000000000, 1, 0, 1}
+//! run withdraw(1, 1999999999, false, 73, 0) => done observed {1, 2000000000, 2000000000, 1, 0, 1}
+//! run withdraw(1, 1999999999, true, 0, 0) => done observed {3, 1999999999, 2000000000, 1, 0, 1}
+//! run withdraw(1, 1999999999, true, 1, 0) => done observed {1, 2000000000, 2000000000, 1, 0, 1}
+//! run withdraw(1, 1999999999, true, 2, 0) => done observed {1, 2000000000, 2000000000, 1, 0, 1}
+//! run withdraw(1, 2000000000, false, 73, 0) => done observed {1, 2000000000, 2000000000, 1, 0, 1}
+//! run withdraw(1, 2000000000, true, 0, 0) => done observed {1, 2000000000, 2000000000, 1, 0, 1}
+//! run withdraw(1, 2000000000, true, 1, 0) => done observed {1, 2000000000, 2000000000, 1, 0, 1}
+//! run withdraw(1, 2000000000, true, 2, 0) => done observed {1, 2000000000, 2000000000, 1, 0, 1}
+//! run withdraw(1, 2000000001, false, 73, 0) => done observed {1, 2000000000, 2000000000, 1, 0, 1}
+//! run withdraw(1, 2000000001, true, 0, 0) => done observed {1, 2000000000, 2000000000, 1, 0, 1}
+//! run withdraw(1, 2000000001, true, 1, 0) => done observed {1, 2000000000, 2000000000, 1, 0, 1}
+//! run withdraw(1, 2000000001, true, 2, 0) => done observed {1, 2000000000, 2000000000, 1, 0, 1}
+//! run withdraw(2, 0, false, 73, 0) => done observed {1, 2000000000, 2000000000, 2, 0, 1}
+//! run withdraw(2, 0, true, 0, 0) => done observed {3, 0, 2000000000, 2, 0, 1}
+//! run withdraw(2, 0, true, 1, 0) => done observed {3, 1000000000, 2000000000, 2, 0, 1}
+//! run withdraw(2, 0, true, 2, 0) => done observed {1, 2000000000, 2000000000, 2, 0, 1}
+//! run withdraw(2, 1999999999, false, 73, 0) => done observed {1, 2000000000, 2000000000, 2, 0, 1}
+//! run withdraw(2, 1999999999, true, 0, 0) => done observed {3, 1999999999, 2000000000, 2, 0, 1}
+//! run withdraw(2, 1999999999, true, 1, 0) => done observed {1, 2000000000, 2000000000, 2, 0, 1}
+//! run withdraw(2, 1999999999, true, 2, 0) => done observed {1, 2000000000, 2000000000, 2, 0, 1}
+//! run withdraw(2, 2000000000, false, 73, 0) => done observed {4, 0, 0, 2, 0, 1}
+//! run withdraw(2, 2000000000, true, 0, 0) => done observed {4, 0, 0, 2, 0, 1}
+//! run withdraw(2, 2000000000, true, 1, 0) => done observed {4, 0, 0, 2, 0, 1}
+//! run withdraw(2, 2000000000, true, 2, 0) => done observed {4, 0, 0, 2, 0, 1}
+//! run withdraw(2, 2000000001, false, 73, 0) => done observed {4, 0, 0, 2, 0, 1}
+//! run withdraw(2, 2000000001, true, 0, 0) => done observed {4, 0, 0, 2, 0, 1}
+//! run withdraw(2, 2000000001, true, 1, 0) => done observed {4, 0, 0, 2, 0, 1}
+//! run withdraw(2, 2000000001, true, 2, 0) => done observed {4, 0, 0, 2, 0, 1}
+//! run withdraw(0, 9223372035854775807, false, 73, 0) => done observed {0, 0, 0, 0, 0, 1}
+//! run withdraw(0, 9223372035854775807, true, 0, 0) => done observed {2, 9223372035854775807, 0, 0, 0, 1}
+//! run withdraw(0, 9223372035854775807, true, 1, 0) => done observed {2, 9223372036854775807, 0, 0, 0, 1}
+//! run withdraw(0, 9223372035854775808, false, 73, 0) => done observed {0, 0, 0, 0, 0, 1}
+//! run withdraw(0, 9223372035854775808, true, 0, 0) => done observed {2, 9223372035854775808, 0, 0, 0, 1}
+//! run withdraw(0, 9223372035854775808, true, 1, 0) => done observed {5, 0, 0, 0, 0, 0}
+//! run withdraw(0, 9223372036854775807, false, 73, 0) => done observed {0, 0, 0, 0, 0, 1}
+//! run withdraw(0, 9223372036854775807, true, 0, 0) => done observed {2, 9223372036854775807, 0, 0, 0, 1}
+//! run withdraw(0, 9223372036854775807, true, 1, 0) => done observed {5, 0, 0, 0, 0, 0}
+//! run withdraw(0, 0, false, 73, 1) => done observed {6, 0, 0, 0, 0, 0}
+//! run withdraw(0, 0, true, 0, 1) => done observed {6, 0, 0, 0, 0, 0}
+//! run withdraw(0, 0, true, 1, 1) => done observed {6, 0, 0, 0, 0, 0}
+//! run withdraw(1, 0, false, 73, 1) => done observed {6, 0, 0, 1, 0, 1}
+//! run withdraw(1, 0, true, 0, 1) => done observed {6, 0, 0, 1, 0, 1}
+//! run withdraw(1, 0, true, 1, 1) => done observed {6, 0, 0, 1, 0, 1}
+//! run withdraw(2, 0, false, 73, 1) => done observed {6, 0, 0, 2, 0, 1}
+//! run withdraw(2, 0, true, 0, 1) => done observed {6, 0, 0, 2, 0, 1}
+//! run withdraw(2, 0, true, 1, 1) => done observed {6, 0, 0, 2, 0, 1}
+//! run withdraw(0, 0, false, 73, 2) => done observed {6, 0, 0, 0, 0, 0}
+//! run withdraw(0, 0, true, 0, 2) => done observed {6, 0, 0, 0, 0, 0}
+//! run withdraw(0, 0, true, 1, 2) => done observed {6, 0, 0, 0, 0, 0}
+//! run withdraw(1, 0, false, 73, 2) => done observed {6, 0, 0, 1, 0, 1}
+//! run withdraw(1, 0, true, 0, 2) => done observed {6, 0, 0, 1, 0, 1}
+//! run withdraw(1, 0, true, 1, 2) => done observed {6, 0, 0, 1, 0, 1}
+//! run withdraw(2, 0, false, 73, 2) => done observed {6, 0, 0, 2, 0, 1}
+//! run withdraw(2, 0, true, 0, 2) => done observed {6, 0, 0, 2, 0, 1}
+//! run withdraw(2, 0, true, 1, 2) => done observed {6, 0, 0, 2, 0, 1}
+//! run withdraw(0, 0, false, 73, 3) => done observed {6, 0, 0, 0, 0, 0}
+//! run withdraw(0, 0, true, 0, 3) => done observed {6, 0, 0, 0, 0, 0}
+//! run withdraw(0, 0, true, 1, 3) => done observed {6, 0, 0, 0, 0, 0}
+//! run withdraw(1, 0, false, 73, 3) => done observed {6, 0, 0, 1, 0, 1}
+//! run withdraw(1, 0, true, 0, 3) => done observed {6, 0, 0, 1, 0, 1}
+//! run withdraw(1, 0, true, 1, 3) => done observed {6, 0, 0, 1, 0, 1}
+//! run withdraw(2, 0, false, 73, 3) => done observed {6, 0, 0, 2, 0, 1}
+//! run withdraw(2, 0, true, 0, 3) => done observed {6, 0, 0, 2, 0, 1}
+//! run withdraw(2, 0, true, 1, 3) => done observed {6, 0, 0, 2, 0, 1}
+//! run withdraw(0, 0, false, 73, 4) => done observed {6, 0, 0, 0, 0, 0}
+//! run withdraw(0, 0, true, 0, 4) => done observed {6, 0, 0, 0, 0, 0}
+//! run withdraw(0, 0, true, 1, 4) => done observed {6, 0, 0, 0, 0, 0}
+//! run withdraw(1, 0, false, 73, 4) => done observed {6, 0, 0, 1, 0, 1}
+//! run withdraw(1, 0, true, 0, 4) => done observed {6, 0, 0, 1, 0, 1}
+//! run withdraw(1, 0, true, 1, 4) => done observed {6, 0, 0, 1, 0, 1}
+//! run withdraw(2, 0, false, 73, 4) => done observed {6, 0, 0, 2, 0, 1}
+//! run withdraw(2, 0, true, 0, 4) => done observed {6, 0, 0, 2, 0, 1}
+//! run withdraw(2, 0, true, 1, 4) => done observed {6, 0, 0, 2, 0, 1}
+//! run withdraw(0, 0, false, 73, 5) => done observed {6, 0, 0, 0, 0, 0}
+//! run withdraw(0, 0, true, 0, 5) => done observed {6, 0, 0, 0, 0, 0}
+//! run withdraw(0, 0, true, 1, 5) => done observed {6, 0, 0, 0, 0, 0}
+//! run withdraw(1, 0, false, 73, 5) => done observed {6, 0, 0, 1, 0, 1}
+//! run withdraw(1, 0, true, 0, 5) => done observed {6, 0, 0, 1, 0, 1}
+//! run withdraw(1, 0, true, 1, 5) => done observed {6, 0, 0, 1, 0, 1}
+//! run withdraw(2, 0, false, 73, 5) => done observed {6, 0, 0, 2, 0, 1}
+//! run withdraw(2, 0, true, 0, 5) => done observed {6, 0, 0, 2, 0, 1}
+//! run withdraw(2, 0, true, 1, 5) => done observed {6, 0, 0, 2, 0, 1}
+//! run withdraw(0, 0, false, 73, 6) => done observed {6, 0, 0, 0, 0, 0}
+//! run withdraw(0, 0, true, 0, 6) => done observed {6, 0, 0, 0, 0, 0}
+//! run withdraw(0, 0, true, 1, 6) => done observed {6, 0, 0, 0, 0, 0}
+//! run withdraw(1, 0, false, 73, 6) => done observed {6, 0, 0, 1, 0, 1}
+//! run withdraw(1, 0, true, 0, 6) => done observed {6, 0, 0, 1, 0, 1}
+//! run withdraw(1, 0, true, 1, 6) => done observed {6, 0, 0, 1, 0, 1}
+//! run withdraw(2, 0, false, 73, 6) => done observed {6, 0, 0, 2, 0, 1}
+//! run withdraw(2, 0, true, 0, 6) => done observed {6, 0, 0, 2, 0, 1}
+//! run withdraw(2, 0, true, 1, 6) => done observed {6, 0, 0, 2, 0, 1}
+//! run next_owner(1, true) => done received {0, 2}
+//! run next_owner(1, false) => done received {1, 2}
+//! run next_owner(2, true) => done received {0, 3}
+//! run next_owner(2, false) => done received {2, 3}
+//! run next_owner(3, true) => done received {0, 4}
+//! run next_owner(3, false) => done received {3, 4}
+//! run next_owner(7, true) => done received {0, 8}
+//! run next_owner(7, false) => done received {7, 8}
+//! run next_owner(9, true) => done received {0, 10}
+//! run next_owner(9, false) => done received {9, 10}
+//! run next_owner(16, true) => done received {0, 17}
+//! run next_owner(16, false) => done received {16, 17}

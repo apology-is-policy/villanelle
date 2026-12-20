@@ -19140,6 +19140,31 @@ both ends of a removal. The kernel validated 8,888 certificates.
 Seventeen changes failed, including skipping the check on the
 other seat and leaving the old position after a move.
 
+### 16.522 Register one worker on every watched tube, 18 December 2026
+
+[enrollment.rails](../../v2/applications/beanstalkd/enrollment.rails)
+checks the ticket, the vacant position and the owner of the ledger.
+A single synchronous call enters the watched lines, registers
+the request and stores its sender. Only the worker gets the answer
+and the timer. A warning, overflow or invalid registration removes
+the appended memberships without spending a turn. A warning can
+still mark the connection as a worker.
+
+```sh
+cd v2
+vn2 test tests/beanstalkd/{enroll,post,waiting_rows}.rails
+cargo test --locked --test beanstalkd_jobs joining_all_watches
+```
+
+All 123 enrollment runs agreed in both interpreters and in
+32 and 64 bit builds at optimization levels 0 and 2. The kernel
+validated 10,790 certificates. The 189 earlier request and
+storage runs still agreed in both interpreters. Checking only
+owner 1 let a change pass that always looked up that owner.
+Twelve further cases try later owners in fresh and reused slots.
+The full set caught all 15 changes, including that one, leaving
+an extra watcher and discarding the timer.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

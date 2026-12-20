@@ -68,7 +68,7 @@ control inspect(t: &rows.table) ■ read {places: [usize]} │ broken
 │ ■ read {places}
 ╵
 
-control close(t: rows.table) ■ closed {order: [u64]}
+pub control close(t: rows.table) ■ closed {order: [u64]}
 │ rows.table {seats, slots} := ▾t
 │ ~order: [u64] := []
 │ ↻ more(rest: [rows.row] := ▾slots)

@@ -6,7 +6,7 @@ import "../../applications/beanstalkd/post.rails" as post
 import "../../applications/beanstalkd/session.rails" as session
 import "../../applications/beanstalkd/wait.rails" as wait
 
-control read(wake: wait.timer) ■ timer {code: u8, at: i64, warning: i64}
+pub control read(wake: wait.timer) ■ timer {code: u8, at: i64, warning: i64}
 │ Δ wake
 │ ├ none        → ■ timer {0, 0, 0}
 │ ├ warn {t}    → ■ timer {1, t, t}
@@ -50,7 +50,7 @@ control attempt(
 │ ■ stopped {answer, code, at, warning}
 ╵
 
-control check(
+pub control check(
     common: &cell<session.queue>, book: &held.ledger, member: &activity.roles,
     code: u8, at: i64, warning: i64
 )

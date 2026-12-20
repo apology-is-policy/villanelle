@@ -2899,6 +2899,14 @@ refused store or a damaged position. These checks cover storage.
 They do not yet bind a row to the worker's watch positions or
 observe the reply at a socket.
 
+Section 16.522 joins registration to the watched lines and
+the packed request table. The first 111 examples missed a
+constant owner in the lookup. The later-owner cases in
+`joining_all_watches_and_registering_a_request_is_one_turn`
+caught it on 18 December 2026. This fixture withdraws explicitly.
+The worker still needs to collect a request after a race with
+a sender.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

@@ -1,0 +1,46 @@
+import "activity.rails" as activity
+import "held.rails" as held
+import "output.rails" as output
+import "post.rails" as post
+import "session.rails" as session
+import "wait.rails" as wait
+import "wait_room.rails" as room
+import "waiter.rails" as waiter
+import "waiting_lines.rails" as lines
+import "waiting_rows.rails" as rows
+
+┄ Enter every watched line in the same turn. If the time or
+┄ the counts prevent a wait, remove just those appended entries.
+pub control join(
+    q: &~session.queue, t: &~rows.table, key: room.ticket, book: held.ledger,
+    member: &~activity.roles, now: i64, limit: wait.patience
+)
+    ■ queued {answer: future<output.pending>, wake: wait.timer}
+    ■ deadline_soon {back: held.ledger}
+    ■ overflow {back: held.ledger}
+    ■ inconsistent {back: held.ledger}
+│ Δ room.find(t.seats, key): active {position} │ missing → ■ inconsistent {book}
+│ ? position ≠ usize.max ∨ book.owner ≠ key.owner → ■ inconsistent {book}
+│ Δ lines.enter(~t.seats.lists, key.client)
+│ ├ queued
+│ ├ busy    → ■ inconsistent {book}
+│ └ invalid → ■ inconsistent {book}
+│ attempt: Δ post.register(~q, book, ~member, now, limit)
+│ ├ queued {item, answer, wake} →
+│ │ ┆ Δ rows.store(~t, key, waiter.entry.waiting {▾item})
+│ │ ┆ ├ stored → ■ queued {answer, wake}
+│ │ ┆ └ refused {back}
+│ │ ┆ Δ lines.withdraw(~t.seats.lists, key.client): removed │ invalid
+│ │ ┆ Δ ▾back
+│ │ ┆ ├ finished {saved, why} → ■ inconsistent {saved}
+│ │ ┆ └ waiting {retry}
+│ │ ┆ Δ post.withdraw(~q, ▾retry): withdrawn {saved} │ inconsistent {saved}
+│ │ ┆ ■ inconsistent {saved}
+│ ├ deadline_soon {saved}
+│ ├ overflow {saved}
+│ └ inconsistent {saved}
+│ Δ lines.withdraw(~t.seats.lists, key.client): removed │ invalid → ■ inconsistent {saved}
+╞═ attempt.deadline_soon: ■ deadline_soon {saved}
+╞═ attempt.overflow:      ■ overflow {saved}
+╞═ attempt.inconsistent:  ■ inconsistent {saved}
+╵
