@@ -686,3 +686,8 @@ fn each_watch_records_its_own_position_in_the_tube() {
         90,
     );
 }
+
+#[test]
+fn a_withdrawal_repairs_each_last_member_without_advancing_the_cursors() {
+    check_client("withdraw", include_str!("beanstalkd/withdraw.rails"), 100);
+}

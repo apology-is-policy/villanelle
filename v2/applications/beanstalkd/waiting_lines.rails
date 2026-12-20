@@ -47,3 +47,41 @@ pub control enter(q: &~lists, client: usize) ■ queued │ busy │ invalid
 │ ║ q.lines[tube].entries.push(member {client, rank})
 │ ║ ↑ attach(rank + 1)
 ╵
+
+┄ A named withdrawal does not advance any cursor. Check both
+┄ ends of every move before touching the first line.
+control check_move(q: &lists, client: usize, rank: usize, w: watch) ■ valid │ invalid
+│ ? w.tube ≥ len(q.lines) → ■ invalid
+│ entries: &[member] := &q.lines[w.tube].entries
+│ ? w.at ≥ len(entries) → ■ invalid
+│ leaving := entries[w.at]
+│ ? leaving.client ≠ client ∨ leaving.rank ≠ rank → ■ invalid
+│ last := len(entries) - 1
+│ ? w.at = last → ■ valid
+│ tail := entries[last]
+│ ? tail.client = client ∨ tail.client ≥ len(q.watching) → ■ invalid
+│ ? tail.rank ≥ len(q.watching[tail.client]) → ■ invalid
+│ back := q.watching[tail.client][tail.rank]
+│ ? back.tube ≠ w.tube ∨ back.at ≠ last → ■ invalid
+│ ■ valid
+╵
+
+pub control withdraw(q: &~lists, client: usize) ■ removed │ invalid
+│ ? client ≥ len(q.watching) ∨ len(q.watching[client]) = 0 → ■ invalid
+│ ↻ inspect(rank: usize := 0)
+│ ║ ? rank ≥ len(q.watching[client]) → □
+│ ║ Δ check_move(q, client, rank, q.watching[client][rank]): valid │ invalid → ■ invalid
+│ ║ ↑ inspect(rank + 1)
+│ ↻ erase(rank: usize := 0)
+│ ║ ? client ≥ len(q.watching) → ■ invalid
+│ ║ ? rank ≥ len(q.watching[client]) → ■ removed
+│ ║ w := q.watching[client][rank]
+│ ║ ? w.tube ≥ len(q.lines) → ■ invalid
+│ ║ q.watching[client][rank].at ← usize.max
+│ ║ Δ q.lines[w.tube].entries.pop(): item {tail} │ empty → ■ invalid
+│ ║ ? w.at < len(q.lines[w.tube].entries) →
+│ ║ ┆ ? tail.client ≥ len(q.watching) ∨ tail.rank ≥ len(q.watching[tail.client]) → ■ invalid
+│ ║ ┆ q.lines[w.tube].entries[w.at] ← tail
+│ ║ ┆ q.watching[tail.client][tail.rank].at ← w.at
+│ ║ ↑ erase(rank + 1)
+╵

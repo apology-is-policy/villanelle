@@ -2794,6 +2794,11 @@ including all six watch orders and both an invalid and a
 busy second watch. It covers the lists alone. Removal must
 repair a moved entry through its own watch.
 
+Section 16.502 checks named withdrawal and registration
+again with five clients, three tubes and eleven damaged
+arrangements. A move repairs the affected client's watch.
+Delivery still needs to advance the source cursor.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

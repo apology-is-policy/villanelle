@@ -18664,6 +18664,27 @@ fixture compares each position and the actual pairs in all
 three lists. Sixteen changes failed cases, including publishing
 a first entry before checking a bad second destination.
 
+### 16.502 Repair the last watch on a named withdrawal, 18 December 2026
+
+[A departing client](../../v2/applications/beanstalkd/waiting_lines.rails)
+leaves each waiting list without advancing a cursor. The last
+member fills a gap and its own watch points at the new place.
+Check both directions before the first removal. This way a
+bad link on a later tube cannot strand the client between
+lists.
+
+```sh
+cd v2
+cargo test --test beanstalkd_jobs a_withdrawal_repairs_each_last_member_without_advancing_the_cursors
+```
+
+The two interpreters agreed on 100 cases, also run in generated C
+at both widths. The checker validated 453 certificates. The
+first 99 cases missed a loop that checked every other watch.
+Damaging the second of three exposed the skip. All 16 changes
+failed cases after that addition. The comparison includes
+every entry, watch and cursor after the operation sequence.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
