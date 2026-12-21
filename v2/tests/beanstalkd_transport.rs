@@ -620,3 +620,12 @@ fn returning_jobs_checks_waiters_outside_the_default_tube_before_sampling_time()
         114,
     );
 }
+
+#[test]
+fn a_pause_names_its_own_tube_and_a_miss_does_not_consult_the_clock() {
+    check_transport(
+        "tests/beanstalkd/group_wire.rails",
+        include_str!("beanstalkd/group_wire.rails"),
+        150,
+    );
+}

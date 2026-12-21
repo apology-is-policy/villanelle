@@ -388,12 +388,12 @@ async control step(
 │ │ ┆ ├ absent       → forward word(reply.status.watching {1}, used)
 │ │ ┆ └ inconsistent → ■ stop {finish.broken}
 │ ├ pause_tube {tube, delay, used} →
-│ │ ┆ Δ session.find_tube(common, tube)
-│ │ ┆ ├ present
-│ │ ┆ ├ absent       → forward word(reply.status.not_found, used)
+│ │ ┆ Δ session.lookup(common, tube)
+│ │ ┆ ├ found {target}
+│ │ ┆ ├ missing      → forward word(reply.status.not_found, used)
 │ │ ┆ └ inconsistent → ■ stop {finish.broken}
 │ │ ┆ Δ current(common, table, ~who.book, from): at {now} │ stop {why} → ■ stop {why}
-│ │ ┆ Δ session.pause(common, now, delay)
+│ │ ┆ Δ session.pause_on(common, target, now, delay)
 │ │ ┆ ├ paused       → forward word(reply.status.paused, used)
 │ │ ┆ ├ overflow     → ■ stop {finish.broken}
 │ │ ┆ └ inconsistent → ■ stop {finish.broken}
