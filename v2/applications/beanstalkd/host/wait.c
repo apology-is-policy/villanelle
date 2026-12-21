@@ -34,6 +34,7 @@ uint64_t vn2_pick_waiting(void *const *states, uint64_t count) {
         return 0;
     }
     uint64_t selected = 0, earliest = 0;
+    nfds_t open = 0;
     struct queue_alarm *timer = NULL;
     for (uint64_t i = 0; i < count; i++) {
         const struct pollfd *interest = states[i];
@@ -41,20 +42,25 @@ uint64_t vn2_pick_waiting(void *const *states, uint64_t count) {
             selected = i;
             goto finished;
         }
-        fds[i] = *interest;
         if (interest->fd < 0) {
             struct queue_alarm *next = states[i];
             if (!timer || next->deadline < timer->deadline) {
                 earliest = i;
                 timer = next;
             }
+            continue;
         }
+        fds[open++] = *interest;
     }
-    /* Append the pipe after the operations so their indices do not
-     * change. A signal between the latch check and poll leaves a byte
-     * in the pipe. On a stop, complete the first wait as cancelled. */
+    /* poll refuses more entries than the process may have descriptors,
+     * and a waiting client is a descriptor and a timer. Offer only the
+     * descriptors: one pending operation each keeps them within the
+     * limit. Put the pipe after them. A signal between the latch check
+     * and poll leaves a byte in the pipe. On a stop, complete the first
+     * wait as cancelled. */
+    nfds_t pipe = open;
     if (wake >= 0)
-        fds[count] = (struct pollfd){wake, POLLIN, 0};
+        fds[open++] = (struct pollfd){wake, POLLIN, 0};
     while (!loopback_signals_cancelled()) {
         int timeout = -1;
         if (timer) {
@@ -66,18 +72,22 @@ uint64_t vn2_pick_waiting(void *const *states, uint64_t count) {
             }
             timeout = timeout_ms(timer->deadline - now);
         }
-        int ready = poll(fds, (nfds_t)total, timeout);
+        int ready = poll(fds, open, timeout);
         /* A timeout is a reason to check the clock. The wall time
          * can move backwards. Recompute after interruptions too. */
         if ((ready < 0 && errno == EINTR) || (!ready && timer))
             continue;
         if (ready > 0) {
-            if (wake >= 0 && fds[count].revents)
+            if (wake >= 0 && fds[pipe].revents)
                 break;
             /* Include hangups and errors. The operation itself observes
              * remaining input or the socket error when it completes. */
+            nfds_t at = 0;
             for (uint64_t i = 0; i < count; i++) {
-                if (fds[i].revents) {
+                const struct pollfd *interest = states[i];
+                if (interest->fd < 0)
+                    continue;
+                if (fds[at++].revents) {
                     selected = i;
                     break;
                 }

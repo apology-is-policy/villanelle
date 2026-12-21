@@ -20682,6 +20682,17 @@ of one second of rest, frees forty and waits for the reply to the last.
 The server before the change fails both. The C tests `listener` and
 `incoming` hold the rest, its report, a clock set back, and each error.
 
+### 16.588 More waiting operations than descriptors, 21 December 2026
+
+RA2. `poll` refuses more entries than the process may have descriptors.
+A trace of the server before the change shows `EINVAL` at 257 entries
+under a limit of 256, on every turn. `host/wait.c` gave `poll` an entry for
+each timer. It now gives it the descriptors alone and takes the delay
+from the earliest timer, so the entries never exceed the open
+descriptors. The case `holders` has forty clients with a job each under a
+table of 64. The C test `wait` offers sixty timers and two sockets under
+a limit of sixteen and counts two entries.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
