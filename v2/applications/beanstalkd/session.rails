@@ -6,23 +6,26 @@ import "peek.rails" as peek
 import "schedule.rails" as schedule
 import "server_stats.rails" as server
 import "store.rails" as store
+import "tube_heads.rails" as heads
 import "tube_stats.rails" as stats
 import "tubes.rails" as catalog
 
 ┄ Connections share one job pool and tube directory. Each opening ends
 ┄ before the task can wait for its peer or for another task.
 pub struct queue {
-    pool: store.pool, tubes: catalog.directory, people: activity.population,
+    pool: store.pool, tubes: catalog.directory, scheduler: heads.tracker,
+    people: activity.population,
     commands: activity.requests, files: journal.sample, issued: u64, waiting: u32
 }
 
 pub control create() ■ made {common: cell<queue>}
 │ Δ store.create(): made {pool}
 │ Δ catalog.create(): made {tubes}
+│ Δ heads.empty(): made {scheduler}
 │ Δ activity.create(): made {people}
 │ Δ activity.empty(): made {commands}
 │ Δ journal.memory(): made {files}
-│ ■ made {cell(queue {pool, tubes, people, commands, files, 0, 0})}
+│ ■ made {cell(queue {pool, tubes, scheduler, people, commands, files, 0, 0})}
 ╵
 
 pub control record(common: &cell<queue>, op: activity.operation) ■ counted
