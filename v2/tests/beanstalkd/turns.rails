@@ -18,7 +18,7 @@ control admit(common: &cell<session.queue>, t: &~rows.table, n: usize)
 │ ~members: [activity.roles] := []
 │ ↻ more
 │ ║ ? len(members) ≥ n → ■ ready {members}
-│ ║ Δ session.join(common): joined {member, owner} │ full → ■ broken
+│ ║ Δ session.join(common): joined {member, owner} │ full → ■ broken │ inconsistent → ■ broken
 │ ║ Δ room.join(~t.seats, owner): joined {key} │ stale → ■ broken │ inconsistent → ■ broken
 │ ║ ? key.client ≠ len(members) ∨ key.owner ≠ u64(key.client) +% 1 → ■ broken
 │ ║ members.push(member)
@@ -130,7 +130,7 @@ async control round(
 async control run_two(common: &cell<session.queue>, t: &~rows.table, n: u8, single: bool)
     ■ assigned {order: [u64], cursor: usize} │ broken
 │ Δ admit(common, ~t, usize(n)): ready {~members} │ broken → ■ broken
-│ Δ session.join(common): joined {~producer, id} │ full → ■ broken
+│ Δ session.join(common): joined {~producer, id} │ full → ■ broken │ inconsistent → ■ broken
 │ ? id ≠ u64(n) +% 1 → ■ broken
 │ Δ session.identify(common, ~producer, activity.kind.producer)
 │ ├ marked

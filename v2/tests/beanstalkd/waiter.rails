@@ -9,7 +9,7 @@ import "../../applications/beanstalkd/wait.rails" as wait
 import "../../applications/beanstalkd/waiter.rails" as waiter
 
 control second(common: &cell<session.queue>) ■ ready │ broken
-│ Δ session.join(common): joined {~member, owner} │ full → ■ broken
+│ Δ session.join(common): joined {~member, owner} │ full → ■ broken │ inconsistent → ■ broken
 │ Δ held.create(owner): made {book}
 │ q: &~session.queue := ~open(common)
 │ Δ pending.begin(~q, book, ~member, 0, wait.patience.forever)

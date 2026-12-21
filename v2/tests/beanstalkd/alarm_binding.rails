@@ -1,0 +1,100 @@
+import "home.rails" as home
+import "../../applications/beanstalkd/clock_wake.rails" as pulse
+import "../../applications/beanstalkd/next_tick.rails" as tick
+import "../../applications/beanstalkd/service_alarm.rails" as bell
+import "../../applications/beanstalkd/session.rails" as session
+
+control damage(common: &cell<session.queue>, mode: u8) ■ set │ broken
+│ q: &~session.queue := ~open(common)
+│ ? mode = 3 →
+│ ┆ Δ home.rename(~q, ""): set → ■ set │ missing → ■ broken
+│ Δ home.edit(~q): found {pool, t} │ missing → ■ broken
+│ ? mode = 1 ∨ mode = 4 → t.number ← 8
+│ ? mode = 2 ∨ mode = 4 → t.buried_jobs.tube ← 8
+│ ■ set
+╵
+
+control read(common: &cell<session.queue>, signal: &cell<pulse.line>, change: bool)
+    ■ seen {result: u8, until: i64}
+│ ? change →
+│ ┆ Δ bell.changed(common, signal)
+│ ┆ ├ sent         → ■ seen {1, 0}
+│ ┆ ├ quiet        → ■ seen {2, 0}
+│ ┆ ├ gone         → ■ seen {3, 0}
+│ ┆ └ inconsistent → ■ seen {4, 0}
+│ Δ bell.watch(common, signal)
+│ ├ armed {target, link} →
+│ │ ┆ Δ target: idle → ■ seen {5, 0} │ at {t} → ■ seen {5, t}
+│ ├ busy         → ■ seen {6, 0}
+│ └ inconsistent → ■ seen {4, 0}
+╵
+
+control inspect(common: &cell<session.queue>, signal: &cell<pulse.line>, prior: bool, change: bool)
+    ■ seen {result: u8, until: i64} │ broken
+│ ? ¬prior → forward read(common, signal, change)
+│ Δ pulse.arm(signal, tick.plan.idle): armed {link} │ busy → ■ broken
+│ forward read(common, signal, change)
+╵
+
+control read_target(signal: &cell<pulse.line>) ■ target {at: i64}
+│ s: &~pulse.line := ~open(signal)
+│ Δ s.armed: idle → ■ target {0} │ at {due} → ■ target {due}
+╵
+
+pub control probe(mode: u8, paused: bool, prior: bool, change: bool)
+    ■ result {code: u8, until: i64, open_links: usize, installed: i64} │ broken
+│ Δ session.create(): made {common}
+│ ? paused →
+│ ┆ Δ session.pause(common, 71, 3): paused │ overflow → ■ broken │ inconsistent → ■ broken
+│ Δ damage(common, mode): set │ broken → ■ broken
+│ Δ pulse.create(): made {signal}
+│ Δ inspect(common, signal, prior, change)
+│ ├ seen {code, until}
+│ └ broken →
+│   ┆ Δ pulse.close(▾signal): closed
+│   ┆ ■ broken
+│ Δ read_target(signal): target {installed}
+│ Δ pulse.close(▾signal): closed {count}
+│ ■ result {code, until, count, installed}
+╵
+
+//! run probe(0, false, false, false) => done result {5, 0, 1, 0}
+//! run probe(0, false, false, true) => done result {2, 0, 0, 0}
+//! run probe(0, false, true, false) => done result {6, 0, 1, 0}
+//! run probe(0, false, true, true) => done result {2, 0, 1, 0}
+//! run probe(0, true, false, false) => done result {5, 3000000071, 1, 3000000071}
+//! run probe(0, true, false, true) => done result {2, 0, 0, 0}
+//! run probe(0, true, true, false) => done result {6, 0, 1, 0}
+//! run probe(0, true, true, true) => done result {1, 0, 0, 0}
+//! run probe(1, false, false, false) => done result {4, 0, 0, 0}
+//! run probe(1, false, false, true) => done result {4, 0, 0, 0}
+//! run probe(1, false, true, false) => done result {4, 0, 1, 0}
+//! run probe(1, false, true, true) => done result {4, 0, 1, 0}
+//! run probe(1, true, false, false) => done result {4, 0, 0, 0}
+//! run probe(1, true, false, true) => done result {4, 0, 0, 0}
+//! run probe(1, true, true, false) => done result {4, 0, 1, 0}
+//! run probe(1, true, true, true) => done result {4, 0, 1, 0}
+//! run probe(2, false, false, false) => done result {4, 0, 0, 0}
+//! run probe(2, false, false, true) => done result {4, 0, 0, 0}
+//! run probe(2, false, true, false) => done result {4, 0, 1, 0}
+//! run probe(2, false, true, true) => done result {4, 0, 1, 0}
+//! run probe(2, true, false, false) => done result {4, 0, 0, 0}
+//! run probe(2, true, false, true) => done result {4, 0, 0, 0}
+//! run probe(2, true, true, false) => done result {4, 0, 1, 0}
+//! run probe(2, true, true, true) => done result {4, 0, 1, 0}
+//! run probe(3, false, false, false) => done result {4, 0, 0, 0}
+//! run probe(3, false, false, true) => done result {4, 0, 0, 0}
+//! run probe(3, false, true, false) => done result {4, 0, 1, 0}
+//! run probe(3, false, true, true) => done result {4, 0, 1, 0}
+//! run probe(3, true, false, false) => done result {4, 0, 0, 0}
+//! run probe(3, true, false, true) => done result {4, 0, 0, 0}
+//! run probe(3, true, true, false) => done result {4, 0, 1, 0}
+//! run probe(3, true, true, true) => done result {4, 0, 1, 0}
+//! run probe(4, false, false, false) => done result {4, 0, 0, 0}
+//! run probe(4, false, false, true) => done result {4, 0, 0, 0}
+//! run probe(4, false, true, false) => done result {4, 0, 1, 0}
+//! run probe(4, false, true, true) => done result {4, 0, 1, 0}
+//! run probe(4, true, false, false) => done result {4, 0, 0, 0}
+//! run probe(4, true, false, true) => done result {4, 0, 0, 0}
+//! run probe(4, true, true, false) => done result {4, 0, 1, 0}
+//! run probe(4, true, true, true) => done result {4, 0, 1, 0}

@@ -28,7 +28,7 @@ pub control trial(id: u64, now: i64, finite: bool, seconds: u32)
     ■ broken
 │ Δ session.create(): made {common}
 │ Δ sample.start(common): ready │ broken → ■ broken
-│ Δ session.join(common): joined {~member, owner} │ full → ■ broken
+│ Δ session.join(common): joined {~member, owner} │ full → ■ broken │ inconsistent → ■ broken
 │ Δ held.create(owner): made {~book}
 │ ? id ≠ 0 →
 │ ┆ Δ sample.take_job(common, ~book, ~member, id, 0): result {n} │ broken → ■ broken

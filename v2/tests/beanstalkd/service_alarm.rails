@@ -26,9 +26,10 @@ async control publish(common: &cell<session.queue>, signal: &cell<pulse.line>, o
     ■ published {result: u8}
 │ Δ change(common, op, seconds): ok │ failed → ■ published {3}
 │ Δ bell.changed(common, signal)
-│ ├ quiet → ■ published {0}
-│ ├ sent  → ■ published {1}
-│ └ gone  → ■ published {2}
+│ ├ quiet        → ■ published {0}
+│ ├ sent         → ■ published {1}
+│ ├ gone         → ■ published {2}
+│ └ inconsistent → ■ published {3}
 ╵
 
 control drop_receiver(link: future<tick.plan>) ■ dropped
@@ -40,9 +41,13 @@ async control observe(
     second: bool
 )
     ■ result {old: i64, code: u8, sent: i64, fresh: i64} │ broken
-│ Δ bell.changed(common, signal): quiet │ sent → ■ broken │ gone → ■ broken
-│ Δ bell.watch(common, signal): armed {target, ~answer} │ busy → ■ broken
-│ Δ bell.watch(common, signal): busy │ armed → ■ broken
+│ Δ bell.changed(common, signal)
+│ ├ quiet
+│ ├ sent         → ■ broken
+│ ├ gone         → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ bell.watch(common, signal): armed {target, ~answer} │ busy → ■ broken │ inconsistent → ■ broken
+│ Δ bell.watch(common, signal): busy │ armed → ■ broken │ inconsistent → ■ broken
 │ Δ time(target): seen {old}
 │ ~pool: tasks<publish> := tasks()
 │ ? lost →
@@ -53,7 +58,11 @@ async control observe(
 │ ? code > 2 → ■ broken
 │ ? second →
 │ ┆ Δ change(common, 1, 0): ok │ failed → ■ broken
-│ ┆ Δ bell.changed(common, signal): quiet │ sent → ■ broken │ gone → ■ broken
+│ ┆ Δ bell.changed(common, signal)
+│ ┆ ├ quiet
+│ ┆ ├ sent         → ■ broken
+│ ┆ ├ gone         → ■ broken
+│ ┆ └ inconsistent → ■ broken
 │ Δ pulse.disarm(signal)
 │ ├ unarmed   → ? code = 0 → ■ broken
 │ └ withdrawn → ? code ≠ 0 → ■ broken
@@ -65,7 +74,10 @@ async control observe(
 │ ┆ │ ┆ sent ← n
 │ ┆ ├ abandoned → ? code ≠ 0 → ■ broken
 │ ┆ └ cancelled → ■ broken
-│ Δ bell.watch(common, signal): armed {updated, ~new_link} │ busy → ■ broken
+│ Δ bell.watch(common, signal)
+│ ├ armed {updated, ~new_link}
+│ ├ busy         → ■ broken
+│ └ inconsistent → ■ broken
 │ Δ pulse.disarm(signal): withdrawn │ unarmed → ■ broken
 │ Δ await take(~new_link): abandoned │ given → ■ broken │ cancelled → ■ broken
 │ Δ time(updated): seen {fresh}

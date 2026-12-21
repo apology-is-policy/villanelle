@@ -45,8 +45,8 @@ pub control close(now: i64, loaded: bool, problem: u8)
       }
     ■ rejected │ broken
 │ Δ session.create(): made {common}
-│ Δ session.join(common): joined {member, id} │ full → ■ broken
-│ Δ session.join(common): joined {another, second} │ full → ■ broken
+│ Δ session.join(common): joined {member, id} │ full → ■ broken │ inconsistent → ■ broken
+│ Δ session.join(common): joined {another, second} │ full → ■ broken │ inconsistent → ■ broken
 │ Δ held.create(id): made {~book}
 │ Δ held.create(second): made {~other}
 │ ? loaded →

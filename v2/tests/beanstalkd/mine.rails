@@ -51,8 +51,8 @@ pub control trial(first: u64, second: u64, different: bool, now: i64)
     ■ broken
 │ Δ session.create(): made {common}
 │ Δ start(common): ready │ broken → ■ broken
-│ Δ session.join(common): joined {~one, n} │ full → ■ broken
-│ Δ session.join(common): joined {~two, m} │ full → ■ broken
+│ Δ session.join(common): joined {~one, n} │ full → ■ broken │ inconsistent → ■ broken
+│ Δ session.join(common): joined {~two, m} │ full → ■ broken │ inconsistent → ■ broken
 │ Δ held.create(n): made {~q}
 │ Δ held.create(m): made {~r}
 │ Δ session.identify(common, ~one, activity.kind.producer)
@@ -89,7 +89,7 @@ pub control reject(problem: u8)
     ■ broken
 │ Δ session.create(): made {common}
 │ Δ start(common): ready │ broken → ■ broken
-│ Δ session.join(common): joined {~one, n} │ full → ■ broken
+│ Δ session.join(common): joined {~one, n} │ full → ■ broken │ inconsistent → ■ broken
 │ Δ held.create(n): made {~q}
 │ Δ damage(common, ~q, problem): set
 │ Δ take_job(common, ~q, ~one, 2, 0): result {a} │ broken → ■ broken

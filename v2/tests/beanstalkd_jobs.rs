@@ -973,3 +973,21 @@ fn the_first_slot_requires_both_positions_to_be_zero() {
         90,
     );
 }
+
+#[test]
+fn a_bad_tube_cannot_change_the_service_alarm() {
+    check_client(
+        "alarm_binding",
+        include_str!("beanstalkd/alarm_binding.rails"),
+        40,
+    );
+}
+
+#[test]
+fn admission_checks_the_tube_before_spending_an_owner_number() {
+    check_client(
+        "join_binding",
+        include_str!("beanstalkd/join_binding.rails"),
+        50,
+    );
+}

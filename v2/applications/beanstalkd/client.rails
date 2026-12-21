@@ -440,7 +440,11 @@ pub async control talk(
 │ ║ ├ answer {message, count}
 │ ║ └ stop {why} → ■ stop {why}
 │ ║ ┄ A slow reader must not hold up the queue's next deadline.
-│ ║ Δ bell.changed(common, signal): sent │ quiet │ gone → ■ stop {finish.broken}
+│ ║ Δ bell.changed(common, signal)
+│ ║ ├ sent
+│ ║ ├ quiet
+│ ║ ├ gone         → ■ stop {finish.broken}
+│ ║ └ inconsistent → ■ stop {finish.broken}
 │ ║ ? count > 0 →
 │ ║ ┆ Δ input.consume(~w, count)
 │ ║ ┆ ├ advanced

@@ -42,7 +42,7 @@ async control observe(
 )
     ■ result {code: u8, size: usize, state: [usize], ids: [u64], times: [i64]} │ broken
     uses net.read, net.write, clock.sleep
-│ Δ session.join(common): joined {~member, owner} │ full → ■ broken
+│ Δ session.join(common): joined {~member, owner} │ full → ■ broken │ inconsistent → ■ broken
 │ Δ held.create(owner): made {~book}
 │ Δ session.put(common, 1, 0, 1, 0, [1])
 │ ├ inserted {id}

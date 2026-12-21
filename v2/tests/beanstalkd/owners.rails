@@ -22,7 +22,8 @@ pub control join(issued: u64, total: u32, full: u8)
 │ ├ joined {member, owner} →
 │ │ ┆ ? member.producer ∨ member.worker → ■ broken
 │ │ ┆ id ← owner
-│ └ full
+│ ├ full
+│ └ inconsistent → ■ broken
 │ q: &~session.queue := ~open(common)
 │ Δ home.read(q): found {primary} │ missing → ■ broken
 │ ■ read {id, q.issued, q.people.total, q.people.current, primary.users, primary.watchers}
@@ -32,10 +33,10 @@ pub control replace(issued: u64, total: u32, overlap: bool)
     ■ ids {first: u64, second: u64, last: u64, count: u32} │ full │ broken
 │ Δ session.create(): made {common}
 │ Δ set(common, issued, total, 0): set │ broken → ■ broken
-│ Δ session.join(common): joined {one, first} │ full → ■ full
+│ Δ session.join(common): joined {one, first} │ full → ■ full │ inconsistent → ■ broken
 │ ? ¬overlap →
 │ ┆ Δ session.depart(common, one): left │ inconsistent → ■ broken
-│ Δ session.join(common): joined {two, second} │ full → ■ full
+│ Δ session.join(common): joined {two, second} │ full → ■ full │ inconsistent → ■ broken
 │ ? overlap →
 │ ┆ Δ session.depart(common, one): left │ inconsistent → ■ broken
 │ Δ session.depart(common, two): left │ inconsistent → ■ broken

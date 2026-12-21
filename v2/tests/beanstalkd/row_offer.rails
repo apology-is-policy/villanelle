@@ -24,7 +24,7 @@ pub control pair(
 │ └ refused {back} →
 │   ┆ Δ storage.finish(▾back): seen
 │   ┆ ■ broken
-│ Δ session.join(common): joined {~member, owner} │ full → ■ broken
+│ Δ session.join(common): joined {~member, owner} │ full → ■ broken │ inconsistent → ■ broken
 │ Δ room.join(~t.seats, owner): joined {two} │ stale → ■ broken │ inconsistent → ■ broken
 │ Δ held.create(owner): made {book}
 │ q: &~session.queue := ~open(common)

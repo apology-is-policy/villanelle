@@ -33,8 +33,12 @@ pub control record(common: &cell<queue>, op: activity.operation) ■ counted
 ┄ tube. A departing client must first end any outstanding wait.
 ┄ The total in stats can wrap. A reservation must never confuse
 ┄ a later connection with an earlier one, even across that wrap.
-pub control join(common: &cell<queue>) ■ joined {member: activity.roles, owner: u64} │ full
+pub control join(common: &cell<queue>)
+    ■ joined {member: activity.roles, owner: u64}
+    ■ full
+    ■ inconsistent
 │ q: &~queue := ~open(common)
+│ Δ binding(q): valid │ inconsistent → ■ inconsistent
 │ ? q.issued = u64.max → ■ full
 │ ? q.tube.users = u32.max ∨ q.tube.watchers = u32.max → ■ full
 │ Δ activity.arrive(~q.people): joined {member} │ full → ■ full
@@ -59,7 +63,7 @@ pub control depart(common: &cell<queue>, member: activity.roles) ■ left │ in
 │ ■ left
 ╵
 
-control binding(q: &queue) ■ valid │ inconsistent
+pub control binding(q: &queue) ■ valid │ inconsistent
 │ ? q.tube.number ≠ 1 ∨ q.tube.buried_jobs.tube ≠ 1 ∨ len(q.name) = 0 → ■ inconsistent
 │ ■ valid
 ╵

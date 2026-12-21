@@ -94,7 +94,10 @@ pub async control serve(
 │ ║ ┆ └ failed → □ failure
 │ ║ ┆ spawn worker(▾first, common, table, limit, signal) into active
 │ ║ ┆ ↑ more
-│ ║ Δ bell.watch(common, signal): armed {target, ~wake} │ busy → □ failure
+│ ║ Δ bell.watch(common, signal)
+│ ║ ├ armed {target, ~wake}
+│ ║ ├ busy         → □ failure
+│ ║ └ inconsistent → □ failure
 │ ║ Δ mode(full, target)
 │ ║ ├ idle →
 │ ║ │ ┆ Δ await first

@@ -94,7 +94,7 @@ pub async control withdraw(id: u64, now: i64, finite: bool, seconds: u32, damage
     ■ broken
 │ Δ session.create(): made {common}
 │ Δ sample.start(common): ready │ broken → ■ broken
-│ Δ session.join(common): joined {~member, owner} │ full → ■ broken
+│ Δ session.join(common): joined {~member, owner} │ full → ■ broken │ inconsistent → ■ broken
 │ Δ held.create(owner): made {~book}
 │ ? id ≠ 0 →
 │ ┆ Δ sample.take_job(common, ~book, ~member, id, 0): result {n} │ broken → ■ broken
@@ -121,7 +121,10 @@ control later(
     ■ broken
 │ ↻ more(i: usize := 0)
 │ ║ ? i ≥ prior → □
-│ ║ Δ session.join(common): joined {prior_member, old_owner} │ full → ■ broken
+│ ║ Δ session.join(common)
+│ ║ ├ joined {prior_member, old_owner}
+│ ║ ├ full         → ■ broken
+│ ║ └ inconsistent → ■ broken
 │ ║ Δ room.join(~t.seats, old_owner): joined {old} │ stale → ■ broken │ inconsistent → ■ broken
 │ ║ ? reuse →
 │ ║ ┆ Δ session.depart(common, prior_member): left │ inconsistent → ■ broken
@@ -131,7 +134,7 @@ control later(
 │ ║ ┆ ├ missing      → ■ broken
 │ ║ ┆ └ inconsistent → ■ broken
 │ ║ ↑ more(i + 1)
-│ Δ session.join(common): joined {~member, owner} │ full → ■ broken
+│ Δ session.join(common): joined {~member, owner} │ full → ■ broken │ inconsistent → ■ broken
 │ Δ room.join(~t.seats, owner): joined {key} │ stale → ■ broken │ inconsistent → ■ broken
 │ Δ held.create(owner): made {book}
 │ q: &~session.queue := ~open(common)

@@ -33,8 +33,8 @@ pub control trial(verb: u8, other: bool, id: u64, now: i64, priority: u32)
       }
     ■ broken
 │ Δ session.create(): made {common}
-│ Δ session.join(common): joined {~one, n} │ full → ■ broken
-│ Δ session.join(common): joined {two, m} │ full → ■ broken
+│ Δ session.join(common): joined {~one, n} │ full → ■ broken │ inconsistent → ■ broken
+│ Δ session.join(common): joined {two, m} │ full → ■ broken │ inconsistent → ■ broken
 │ Δ held.create(n): made {~q}
 │ Δ held.create(m): made {~r}
 │ Δ session.put(common, 72, 0, 3, 0, [11, 0])

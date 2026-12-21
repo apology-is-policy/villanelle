@@ -28,7 +28,7 @@ async control talk(
 )
     ■ observed {code: u8, wake: i64, current: i64} │ failed
     uses clock.read, clock.sleep, net.read, net.write, process.read
-│ Δ bell.watch(common, signal): armed {before, ~link} │ busy → ■ failed
+│ Δ bell.watch(common, signal): armed {before, ~link} │ busy → ■ failed │ inconsistent → ■ failed
 │ ? lost →
 │ ┆ Δ discard(link): dropped
 │ Δ await client.talk(~who, common, table, 4, clock.source.live, signal): stop {why}
@@ -47,7 +47,7 @@ async control talk(
 │ │ ┆ ┆ Δ await take(~link): given {wake} │ abandoned → ■ failed │ cancelled → ■ failed
 │ │ ┆ ┆ Δ wake: idle → ■ failed │ at {t} → at_time ← t
 │ └ withdrawn
-│ Δ bell.watch(common, signal): armed {seen, second} │ busy → ■ failed
+│ Δ bell.watch(common, signal): armed {seen, second} │ busy → ■ failed │ inconsistent → ■ failed
 │ Δ pulse.disarm(signal): withdrawn │ unarmed → ■ failed
 │ Δ seen
 │ ├ idle       → ■ observed {code, at_time, 0}

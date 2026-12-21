@@ -10,7 +10,7 @@ import "close_owned.rails" as sample
 
 control prepare(common: &cell<session.queue>, book: &~held.ledger)
     ■ made {send: output.pending} │ broken
-│ Δ session.join(common): joined {~member, owner} │ full → ■ broken
+│ Δ session.join(common): joined {~member, owner} │ full → ■ broken │ inconsistent → ■ broken
 │ ? owner ≠ book.owner → ■ broken
 │ Δ sample.add(common, ~book, 3): ok │ broken → ■ broken
 │ Δ session.put(common, 8, 0, 1, 0, [0, 255, 42])

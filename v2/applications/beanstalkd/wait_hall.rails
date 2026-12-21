@@ -61,7 +61,7 @@ pub control close(common: &cell<session.queue>, hall: cell<rows.table>)
 ┄ give the spent owner number to another client.
 pub control join(common: &cell<session.queue>, hall: &cell<rows.table>)
     ■ joined {member: activity.roles, key: room.ticket} │ full │ inconsistent
-│ Δ session.join(common): joined {member, owner} │ full → ■ full
+│ Δ session.join(common): joined {member, owner} │ full → ■ full │ inconsistent → ■ inconsistent
 │ t: &~rows.table := ~open(hall)
 │ Δ room.join(~t.seats, owner)
 │ ├ joined {key} → ■ joined {member, key}

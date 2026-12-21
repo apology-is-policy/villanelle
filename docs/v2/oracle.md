@@ -20754,6 +20754,21 @@ the two interpreters and in compiled code. Seventeen breaks of these
 operations each fail a fixture. The server does not use them yet. Drafted
 by Astra.
 
+### 16.594 A damaged default tube admits nobody, 21 December 2026
+
+The alarm of the service and the admission of a connection check
+`session.binding` first (section 16.592). The alarm then neither arms nor
+notifies, and an earlier link stays as it was. An admission takes no owner
+number, no seat and no count, and a full server is told from a damaged one.
+`bell.watch`, `bell.changed`, `session.join` and `hall.join` give
+`inconsistent`, which ends the service.
+
+[alarm_binding](../../v2/tests/beanstalkd/alarm_binding.rails) (40 cases)
+and [join_binding](../../v2/tests/beanstalkd/join_binding.rails) (50) run in
+the two interpreters and in compiled code. Eleven breaks each fail one of
+them, among them a check made after the notification and one made after the
+test for room. Drafted by Astra.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
