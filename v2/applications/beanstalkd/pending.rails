@@ -93,3 +93,29 @@ pub control withdraw(q: &~session.queue) ■ left │ inconsistent
 │ q.tubes.states[0].waiting ← q.tubes.states[0].waiting - 1
 │ ■ left
 ╵
+
+┄ Withdraw before sending or after collection has removed
+┄ the entries. The counts still include this worker in both
+┄ cases. The line lengths determine the new local counts.
+pub control withdraw_all(q: &~session.queue, l: &lines.lists, client: usize, at: counts.step)
+    ■ left │ inconsistent
+│ present := Δ at
+│ ├ entered → ■ inconsistent
+│ ├ waiting → true
+│ └ removed → false
+│ Δ counts.inspect(q, l, client, at): valid │ inconsistent → ■ inconsistent
+│ ? q.waiting = 0 → ■ inconsistent
+│ total := q.waiting - 1
+│ ∀ w ∈ l.watching[client]
+│ ║ i := w.tube
+│ ║ ? i ≥ len(q.tubes.states) ∨ i ≥ len(l.lines) → ■ inconsistent
+│ ║ n := len(l.lines[i].entries)
+│ ║ ~remaining := n
+│ ║ ? present →
+│ ║ ┆ ? n = 0 → ■ inconsistent
+│ ║ ┆ remaining ← n - 1
+│ ║ ? u64(remaining) > u64(u32.max) → ■ inconsistent
+│ ║ q.tubes.states[i].waiting ← u32(remaining)
+│ q.waiting ← total
+│ ■ left
+╵

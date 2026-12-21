@@ -1146,3 +1146,12 @@ fn one_worker_joins_every_watched_tube_unless_its_warning_is_due() {
         220,
     );
 }
+
+#[test]
+fn remove_all_wait_counts_once_even_after_the_last_entry_moved() {
+    check_client(
+        "group_withdraw",
+        include_str!("beanstalkd/group_withdraw.rails"),
+        176,
+    );
+}

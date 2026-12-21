@@ -68,7 +68,7 @@ control earlier(l: &~lines.lists) ■ set │ broken
 │ Δ lines.enter(~l, 0): queued → ■ set │ busy → ■ broken │ invalid → ■ broken
 ╵
 
-control damage(q: &~session.queue, l: &~lines.lists, m: u8)
+pub control damage(q: &~session.queue, l: &~lines.lists, m: u8)
     ■ set │ broken
 │ ? m = 0 → ■ set
 │ ? m = 19 → forward earlier(~l)
