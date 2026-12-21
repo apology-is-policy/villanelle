@@ -46,6 +46,16 @@ pub control changed(t: &~tracker, d: &catalog.directory, slot: usize)
 │ └ ordered {q} → forward index.changed(~q, d, slot)
 ╵
 
+pub control paused(t: &~tracker, d: &catalog.directory, slot: usize, until: i64)
+    ■ updated │ inconsistent
+│ ? slot ≥ len(d.labels) → ■ inconsistent
+│ Δ ~t.mode
+│ ├ walk →
+│ │ ┆ ? len(d.order) ≥ 3 → ■ inconsistent
+│ │ ┆ ■ updated
+│ └ ordered {q} → forward index.paused(~q, slot, d.labels[slot].at, until)
+╵
+
 pub control select(t: &~tracker, d: &~catalog.directory, how: scan.query)
     ■ found {value: scan.heads} │ inconsistent
 │ Δ ~t.mode

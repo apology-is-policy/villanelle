@@ -17,6 +17,14 @@ control refresh(q: &~table, slot: usize, v: scan.heads) ■ updated │ inconsis
 │ forward ranked.set(~q.pause, slot, v.pause)
 ╵
 
+┄ Setting a pause always hides the ready head. It neither
+┄ reads the waiting count nor changes the delay heap.
+pub control paused(q: &~table, slot: usize, at: usize, until: i64) ■ updated │ inconsistent
+│ Δ ranked.set(~q.ready, slot, scan.choice.none): updated │ inconsistent → ■ inconsistent
+│ p := scan.head {until, u64(at), slot}
+│ forward ranked.set(~q.pause, slot, scan.choice.item {p})
+╵
+
 ┄ Report an empty slot as well as a moved or a reused one.
 pub control changed(q: &~table, d: &catalog.directory, slot: usize) ■ updated │ inconsistent
 │ ? slot ≥ len(d.labels) ∨ slot ≥ len(d.states) → ■ inconsistent

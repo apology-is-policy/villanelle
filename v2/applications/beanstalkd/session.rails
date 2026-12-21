@@ -280,7 +280,8 @@ pub control promote(common: &cell<queue>, now: i64)
 │ q: &~queue := ~open(common)
 │ Δ storage(q): valid │ inconsistent → ■ inconsistent
 │ Δ schedule.promote(~q.tubes.states[0], ~q.pool.places, q.pool.directory, now)
-│ ├ ready {key}     → ■ ready {key.id}
+│ ├ ready {key} →
+│ │ ┆ Δ refresh(~q, 0): updated → ■ ready {key.id} │ inconsistent → ■ inconsistent
 │ ├ waiting {until} → ■ waiting {until}
 │ ├ empty           → ■ empty
 │ └ inconsistent    → ■ inconsistent
@@ -317,19 +318,24 @@ pub control kick_on(common: &cell<queue>, slot: usize, bound: u32)
 pub control pause(common: &cell<queue>, now: i64, delay: u32) ■ paused │ overflow │ inconsistent
 │ q: &~queue := ~open(common)
 │ Δ named(q): valid │ inconsistent → ■ inconsistent
-│ forward set_pause(~q.tubes.states[0], now, delay)
+│ forward set_pause(~q, 0, now, delay)
 ╵
 
 pub control pause_on(common: &cell<queue>, slot: usize, now: i64, delay: u32)
     ■ paused │ overflow │ inconsistent
 │ q: &~queue := ~open(common)
 │ Δ selected(q, slot): valid │ inconsistent → ■ inconsistent
-│ forward set_pause(~q.tubes.states[slot], now, delay)
+│ forward set_pause(~q, slot, now, delay)
 ╵
 
-control set_pause(t: &~schedule.tube, now: i64, delay: u32) ■ paused │ overflow
-│ Δ schedule.pause(~t, now, delay)
-│ ├ paused   → ■ paused
+control set_pause(q: &~queue, slot: usize, now: i64, delay: u32)
+    ■ paused │ overflow │ inconsistent
+│ ? slot ≥ len(q.tubes.states) → ■ inconsistent
+│ Δ schedule.pause(~q.tubes.states[slot], now, delay)
+│ ├ paused {until} →
+│ │ ┆ Δ heads.paused(~q.scheduler, q.tubes, slot, until)
+│ │ ┆ ├ updated      → ■ paused
+│ │ ┆ └ inconsistent → ■ inconsistent
 │ └ overflow → ■ overflow
 ╵
 
@@ -340,16 +346,16 @@ pub control advance(q: &~queue, now: i64)
     ■ changed │ idle │ waiting {until: i64} │ inconsistent
 │ Δ storage(q): valid │ inconsistent → ■ inconsistent
 │ Δ schedule.promote(~q.tubes.states[0], ~q.pool.places, q.pool.directory, now)
-│ ├ ready        → ■ changed
+│ ├ ready        → Δ refresh(~q, 0): updated → ■ changed │ inconsistent → ■ inconsistent
 │ ├ empty →
 │ │ ┆ Δ schedule.poll_pause(~q.tubes.states[0], now)
 │ │ ┆ ├ active          → ■ idle
-│ │ ┆ ├ resumed         → ■ changed
+│ │ ┆ ├ resumed         → Δ refresh(~q, 0): updated → ■ changed │ inconsistent → ■ inconsistent
 │ │ ┆ └ waiting {until} → ■ waiting {until}
 │ ├ waiting {due} →
 │ │ ┆ Δ schedule.poll_pause(~q.tubes.states[0], now)
 │ │ ┆ ├ active          → ■ waiting {due}
-│ │ ┆ ├ resumed         → ■ changed
+│ │ ┆ ├ resumed         → Δ refresh(~q, 0): updated → ■ changed │ inconsistent → ■ inconsistent
 │ │ ┆ └ waiting {pause} → ■ waiting {? due < pause → due │ pause}
 │ └ inconsistent → ■ inconsistent
 ╵

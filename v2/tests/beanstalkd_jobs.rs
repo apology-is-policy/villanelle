@@ -1345,3 +1345,12 @@ fn new_jobs_and_kicks_refresh_the_ready_and_delayed_heads_before_the_next_operat
         135,
     );
 }
+
+#[test]
+fn pause_replacement_and_an_expiring_default_job_refresh_the_scheduled_heads() {
+    check_client(
+        "timed_heads",
+        include_str!("beanstalkd/timed_heads.rails"),
+        156,
+    );
+}
