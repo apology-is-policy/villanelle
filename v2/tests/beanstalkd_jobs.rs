@@ -1128,3 +1128,12 @@ fn an_offer_returns_the_source_tube_even_with_an_earlier_lease_elsewhere() {
         160,
     );
 }
+
+#[test]
+fn a_waiter_checks_each_reverse_link_and_sees_ready_jobs_on_watched_tubes() {
+    check_client(
+        "watch_counts",
+        include_str!("beanstalkd/watch_counts.rails"),
+        196,
+    );
+}
