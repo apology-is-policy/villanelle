@@ -1417,3 +1417,12 @@ fn an_earlier_deadline_on_another_tube_wakes_the_listener_once() {
         200,
     );
 }
+
+#[test]
+fn a_waiter_can_take_the_first_job_due_before_a_higher_priority_job_is_ready() {
+    check_client(
+        "global_tick",
+        include_str!("beanstalkd/global_tick.rails"),
+        360,
+    );
+}
