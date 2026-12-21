@@ -1,0 +1,313 @@
+import "head_order.rails" as sample
+import "../../applications/beanstalkd/store.rails" as store
+import "../../applications/beanstalkd/tube_changes.rails" as change
+import "../../applications/beanstalkd/tube_heads.rails" as heads
+import "../../applications/beanstalkd/tube_lifetime.rails" as life
+import "../../applications/beanstalkd/tube_minimum.rails" as scan
+import "../../applications/beanstalkd/tubes.rails" as catalog
+
+control hold(d: &~catalog.directory, slot: usize, r: &~life.receipt) ■ held │ broken
+│ ? slot = usize.max → ■ broken
+│ Δ catalog.pin(~d, slot + 1, ~r): held → ■ held │ full → ■ broken │ inconsistent → ■ broken
+╵
+
+┄ Slot one lies between the default and two tubes with jobs.
+┄ The jobs in the other tubes are synthetic heads. Only the gap
+┄ is subject to the lifetime check.
+control release(t: &~heads.tracker, d: &~catalog.directory, pool: &store.pool, mode: u8)
+    ■ changed │ inconsistent │ broken
+│ ? mode = 0 →
+│ ┆ Δ change.remove(~t, pool, ~d, 1)
+│ ┆ ├ removed      → ■ changed
+│ ┆ ├ kept         → ■ broken
+│ ┆ ├ missing      → ■ broken
+│ ┆ └ inconsistent → ■ inconsistent
+│ ~r := life.receipt {0}
+│ ? mode ≠ 6 → Δ hold(~d, 1, ~r): held │ broken → ■ broken
+│ ? mode = 2 →
+│ ┆ ~other := life.receipt {0}
+│ ┆ Δ hold(~d, 1, ~other): held │ broken → ■ broken
+│ ? mode = 3 ∨ mode = 4 →
+│ ┆ Δ change.remove(~t, pool, ~d, 1)
+│ ┆ ├ removed      → ■ broken
+│ ┆ ├ kept
+│ ┆ ├ missing      → ■ broken
+│ ┆ └ inconsistent → ■ inconsistent
+│ ┆ ? mode = 3 → ■ changed
+│ ? mode = 5 →
+│ ┆ ? len(d.states) ≤ 1 → ■ broken
+│ ┆ d.states[1].users ← 1
+│ Δ change.unpin(~t, pool, ~d, ~r): released │ inconsistent → ■ inconsistent
+│ ? r.number ≠ 0 → ■ broken
+│ ? mode = 7 →
+│ ┆ Δ change.unpin(~t, pool, ~d, ~r): released → ■ broken │ inconsistent → ■ inconsistent
+│ ? mode = 4 →
+│ ┆ Δ change.add(~t, ~d, "reused")
+│ ┆ ├ created {slot} → ? slot ≠ 1 → ■ broken
+│ ┆ ├ known          → ■ broken
+│ ┆ ├ invalid        → ■ broken
+│ ┆ └ inconsistent   → ■ inconsistent
+│ ■ changed
+╵
+
+pub control retire(step: u8, mode: u8, now: i64)
+    ■ seen {order: [usize], copies: u32, ready: u64, delay: u64, pause: usize, blocked: [usize]}
+    ■ inconsistent
+    ■ broken
+│ Δ sample.setup(step, 0): made {~d} │ broken → ■ broken
+│ Δ store.create(): made {pool}
+│ Δ heads.create(d): made {~t} │ inconsistent → ■ inconsistent
+│ Δ release(~t, ~d, pool, mode): changed │ inconsistent → ■ inconsistent │ broken → ■ broken
+│ Δ heads.select(~t, ~d, scan.query.resume {now}): found {v} │ inconsistent → ■ inconsistent
+│ ? len(d.states) ≤ 1 → ■ broken
+│ Δ sample.show(d, v): seen {ready, delay, pause, blocked} │ broken → ■ broken
+│ ■ seen {clone(d.order), d.states[1].copies, ready, delay, pause, blocked}
+╵
+
+pub control names(items: [string], slot: usize, next: string)
+    ■ seen {removed: bool, created: bool, key: usize, slots: usize, order: [usize]}
+    ■ missing
+    ■ invalid
+    ■ inconsistent
+│ Δ catalog.create(): made {~d}
+│ Δ store.create(): made {pool}
+│ Δ heads.empty(): made {~t}
+│ ∀ name ∈ items
+│ ║ Δ change.add(~t, ~d, name)
+│ ║ ├ created
+│ ║ ├ known
+│ ║ ├ invalid      → ■ invalid
+│ ║ └ inconsistent → ■ inconsistent
+│ ~removed := false
+│ Δ change.remove(~t, pool, ~d, slot)
+│ ├ removed      → removed ← true
+│ ├ kept
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+│ ~created := false
+│ ~key: usize := 0
+│ Δ change.add(~t, ~d, next)
+│ ├ created {new} →
+│ │ ┆ created ← true
+│ │ ┆ key ← new
+│ ├ known {old}  → key ← old
+│ ├ invalid      → ■ invalid
+│ └ inconsistent → ■ inconsistent
+│ ~slots: usize := 0
+│ Δ t.mode
+│ ├ walk
+│ └ ordered {q} → slots ← len(q.pause.places)
+│ ■ seen {removed, created, key, slots, clone(d.order)}
+╵
+
+//! run retire(0, 0, 0) => done seen {[0, 3, 2], 0, 0, 0, 0, []}
+//! run retire(0, 1, 0) => done seen {[0, 3, 2], 0, 0, 0, 0, []}
+//! run retire(0, 2, 0) => done seen {[0, 1, 2, 3], 1, 0, 0, 0, []}
+//! run retire(0, 3, 0) => done seen {[0, 1, 2, 3], 1, 0, 0, 0, []}
+//! run retire(0, 4, 0) => done seen {[0, 3, 2, 1], 0, 0, 0, 0, []}
+//! run retire(0, 5, 0) => done seen {[0, 1, 2, 3], 0, 0, 0, 0, []}
+//! run retire(0, 6, 9) => done inconsistent {}
+//! run retire(0, 7, 9) => done inconsistent {}
+//! run retire(2, 0, 0) => done seen {[0, 3, 2], 0, 12, 0, 0, []}
+//! run retire(2, 1, 0) => done seen {[0, 3, 2], 0, 12, 0, 0, []}
+//! run retire(2, 2, 0) => done seen {[0, 1, 2, 3], 1, 12, 0, 0, []}
+//! run retire(2, 3, 0) => done seen {[0, 1, 2, 3], 1, 12, 0, 0, []}
+//! run retire(2, 4, 0) => done seen {[0, 3, 2, 1], 0, 12, 0, 0, []}
+//! run retire(2, 5, 0) => done seen {[0, 1, 2, 3], 0, 12, 0, 0, []}
+//! run retire(2, 6, 9) => done inconsistent {}
+//! run retire(2, 7, 9) => done inconsistent {}
+//! run retire(4, 0, 0) => done seen {[0, 3, 2], 0, 15, 0, 0, []}
+//! run retire(4, 1, 0) => done seen {[0, 3, 2], 0, 15, 0, 0, []}
+//! run retire(4, 2, 0) => done seen {[0, 1, 2, 3], 1, 15, 0, 0, []}
+//! run retire(4, 3, 0) => done seen {[0, 1, 2, 3], 1, 15, 0, 0, []}
+//! run retire(4, 4, 0) => done seen {[0, 3, 2, 1], 0, 15, 0, 0, []}
+//! run retire(4, 5, 0) => done seen {[0, 1, 2, 3], 0, 15, 0, 0, []}
+//! run retire(4, 6, 9) => done inconsistent {}
+//! run retire(4, 7, 9) => done inconsistent {}
+//! run retire(5, 0, 9) => done seen {[0, 3, 2], 0, 12, 0, 4, [3]}
+//! run retire(5, 0, 10) => done seen {[0, 3, 2], 0, 6, 0, 0, []}
+//! run retire(5, 1, 9) => done seen {[0, 3, 2], 0, 12, 0, 4, [3]}
+//! run retire(5, 1, 10) => done seen {[0, 3, 2], 0, 6, 0, 0, []}
+//! run retire(5, 2, 9) => done seen {[0, 1, 2, 3], 1, 12, 0, 4, [3]}
+//! run retire(5, 2, 10) => done seen {[0, 1, 2, 3], 1, 6, 0, 0, []}
+//! run retire(5, 3, 9) => done seen {[0, 1, 2, 3], 1, 12, 0, 4, [3]}
+//! run retire(5, 3, 10) => done seen {[0, 1, 2, 3], 1, 6, 0, 0, []}
+//! run retire(5, 4, 9) => done seen {[0, 3, 2, 1], 0, 12, 0, 4, [3]}
+//! run retire(5, 4, 10) => done seen {[0, 3, 2, 1], 0, 6, 0, 0, []}
+//! run retire(5, 5, 9) => done seen {[0, 1, 2, 3], 0, 12, 0, 4, [3]}
+//! run retire(5, 5, 10) => done seen {[0, 1, 2, 3], 0, 6, 0, 0, []}
+//! run retire(5, 6, 9) => done inconsistent {}
+//! run retire(5, 7, 9) => done inconsistent {}
+//! run retire(6, 0, 9) => done seen {[0, 3, 2], 0, 12, 9, 4, [3]}
+//! run retire(6, 0, 10) => done seen {[0, 3, 2], 0, 6, 9, 0, []}
+//! run retire(6, 1, 9) => done seen {[0, 3, 2], 0, 12, 9, 4, [3]}
+//! run retire(6, 1, 10) => done seen {[0, 3, 2], 0, 6, 9, 0, []}
+//! run retire(6, 2, 9) => done seen {[0, 1, 2, 3], 1, 12, 9, 4, [3]}
+//! run retire(6, 2, 10) => done seen {[0, 1, 2, 3], 1, 6, 9, 0, []}
+//! run retire(6, 3, 9) => done seen {[0, 1, 2, 3], 1, 12, 9, 4, [3]}
+//! run retire(6, 3, 10) => done seen {[0, 1, 2, 3], 1, 6, 9, 0, []}
+//! run retire(6, 4, 9) => done seen {[0, 3, 2, 1], 0, 12, 9, 4, [3]}
+//! run retire(6, 4, 10) => done seen {[0, 3, 2, 1], 0, 6, 9, 0, []}
+//! run retire(6, 5, 9) => done seen {[0, 1, 2, 3], 0, 12, 9, 4, [3]}
+//! run retire(6, 5, 10) => done seen {[0, 1, 2, 3], 0, 6, 9, 0, []}
+//! run retire(6, 6, 9) => done inconsistent {}
+//! run retire(6, 7, 9) => done inconsistent {}
+//! run retire(7, 0, 9) => done seen {[0, 3, 2], 0, 12, 7, 4, [3]}
+//! run retire(7, 0, 10) => done seen {[0, 3, 2], 0, 6, 7, 0, []}
+//! run retire(7, 1, 9) => done seen {[0, 3, 2], 0, 12, 7, 4, [3]}
+//! run retire(7, 1, 10) => done seen {[0, 3, 2], 0, 6, 7, 0, []}
+//! run retire(7, 2, 9) => done seen {[0, 1, 2, 3], 1, 12, 7, 4, [3]}
+//! run retire(7, 2, 10) => done seen {[0, 1, 2, 3], 1, 6, 7, 0, []}
+//! run retire(7, 3, 9) => done seen {[0, 1, 2, 3], 1, 12, 7, 4, [3]}
+//! run retire(7, 3, 10) => done seen {[0, 1, 2, 3], 1, 6, 7, 0, []}
+//! run retire(7, 4, 9) => done seen {[0, 3, 2, 1], 0, 12, 7, 4, [3]}
+//! run retire(7, 4, 10) => done seen {[0, 3, 2, 1], 0, 6, 7, 0, []}
+//! run retire(7, 5, 9) => done seen {[0, 1, 2, 3], 0, 12, 7, 4, [3]}
+//! run retire(7, 5, 10) => done seen {[0, 1, 2, 3], 0, 6, 7, 0, []}
+//! run retire(7, 6, 9) => done inconsistent {}
+//! run retire(7, 7, 9) => done inconsistent {}
+//! run retire(8, 0, 9) => done seen {[0, 3, 2], 0, 12, 7, 4, [3]}
+//! run retire(8, 0, 10) => done seen {[0, 3, 2], 0, 6, 7, 0, []}
+//! run retire(8, 1, 9) => done seen {[0, 3, 2], 0, 12, 7, 4, [3]}
+//! run retire(8, 1, 10) => done seen {[0, 3, 2], 0, 6, 7, 0, []}
+//! run retire(8, 2, 9) => done seen {[0, 1, 2, 3], 1, 12, 101, 4, [3]}
+//! run retire(8, 2, 10) => done seen {[0, 1, 2, 3], 1, 6, 101, 0, []}
+//! run retire(8, 3, 9) => done seen {[0, 1, 2, 3], 1, 12, 101, 4, [3]}
+//! run retire(8, 3, 10) => done seen {[0, 1, 2, 3], 1, 6, 101, 0, []}
+//! run retire(8, 4, 9) => done seen {[0, 3, 2, 1], 0, 12, 7, 4, [3]}
+//! run retire(8, 4, 10) => done seen {[0, 3, 2, 1], 0, 6, 7, 0, []}
+//! run retire(8, 5, 9) => done seen {[0, 1, 2, 3], 0, 12, 101, 4, [3]}
+//! run retire(8, 5, 10) => done seen {[0, 1, 2, 3], 0, 6, 101, 0, []}
+//! run retire(8, 6, 9) => done inconsistent {}
+//! run retire(8, 7, 9) => done inconsistent {}
+//! run retire(9, 0, 0) => done seen {[0, 3, 2], 0, 12, 7, 1, [0, 3]}
+//! run retire(9, 0, 9) => done seen {[0, 3, 2], 0, 12, 7, 4, [3]}
+//! run retire(9, 0, 10) => done seen {[0, 3, 2], 0, 6, 7, 0, []}
+//! run retire(9, 1, 0) => done seen {[0, 3, 2], 0, 12, 7, 1, [0, 3]}
+//! run retire(9, 1, 9) => done seen {[0, 3, 2], 0, 12, 7, 4, [3]}
+//! run retire(9, 1, 10) => done seen {[0, 3, 2], 0, 6, 7, 0, []}
+//! run retire(9, 2, 0) => done seen {[0, 1, 2, 3], 1, 12, 101, 1, [0, 1, 3]}
+//! run retire(9, 2, 9) => done seen {[0, 1, 2, 3], 1, 12, 101, 2, [1, 3]}
+//! run retire(9, 2, 10) => done seen {[0, 1, 2, 3], 1, 6, 101, 0, []}
+//! run retire(9, 3, 0) => done seen {[0, 1, 2, 3], 1, 12, 101, 1, [0, 1, 3]}
+//! run retire(9, 3, 9) => done seen {[0, 1, 2, 3], 1, 12, 101, 2, [1, 3]}
+//! run retire(9, 3, 10) => done seen {[0, 1, 2, 3], 1, 6, 101, 0, []}
+//! run retire(9, 4, 0) => done seen {[0, 3, 2, 1], 0, 12, 7, 1, [0, 3]}
+//! run retire(9, 4, 9) => done seen {[0, 3, 2, 1], 0, 12, 7, 4, [3]}
+//! run retire(9, 4, 10) => done seen {[0, 3, 2, 1], 0, 6, 7, 0, []}
+//! run retire(9, 5, 0) => done seen {[0, 1, 2, 3], 0, 12, 101, 1, [0, 1, 3]}
+//! run retire(9, 5, 9) => done seen {[0, 1, 2, 3], 0, 12, 101, 2, [1, 3]}
+//! run retire(9, 5, 10) => done seen {[0, 1, 2, 3], 0, 6, 101, 0, []}
+//! run retire(9, 6, 9) => done inconsistent {}
+//! run retire(9, 7, 9) => done inconsistent {}
+//! run names([], 0, "default") => done seen {false, false, 0, 0, [0]}
+//! run names([], 0, "A") => done seen {false, true, 1, 0, [0, 1]}
+//! run names([], 0, "Z") => done seen {false, true, 1, 0, [0, 1]}
+//! run names([], 0, "") => done invalid {}
+//! run names([], 1, "default") => done missing {}
+//! run names([], 1, "A") => done missing {}
+//! run names([], 1, "Z") => done missing {}
+//! run names([], 1, "") => done missing {}
+//! run names(["A"], 0, "default") => done seen {false, false, 0, 0, [0, 1]}
+//! run names(["A"], 0, "A") => done seen {false, false, 1, 0, [0, 1]}
+//! run names(["A"], 0, "Z") => done seen {false, true, 2, 3, [0, 1, 2]}
+//! run names(["A"], 0, "") => done invalid {}
+//! run names(["A"], 1, "default") => done seen {true, false, 0, 0, [0]}
+//! run names(["A"], 1, "A") => done seen {true, true, 1, 0, [0, 1]}
+//! run names(["A"], 1, "Z") => done seen {true, true, 1, 0, [0, 1]}
+//! run names(["A"], 1, "") => done invalid {}
+//! run names(["A"], 2, "default") => done missing {}
+//! run names(["A"], 2, "A") => done missing {}
+//! run names(["A"], 2, "Z") => done missing {}
+//! run names(["A"], 2, "") => done missing {}
+//! run names(["A", "B"], 0, "default") => done seen {false, false, 0, 3, [0, 1, 2]}
+//! run names(["A", "B"], 0, "A") => done seen {false, false, 1, 3, [0, 1, 2]}
+//! run names(["A", "B"], 0, "Z") => done seen {false, true, 3, 4, [0, 1, 2, 3]}
+//! run names(["A", "B"], 0, "") => done invalid {}
+//! run names(["A", "B"], 1, "default") => done seen {true, false, 0, 3, [0, 2]}
+//! run names(["A", "B"], 1, "A") => done seen {true, true, 1, 3, [0, 2, 1]}
+//! run names(["A", "B"], 1, "Z") => done seen {true, true, 1, 3, [0, 2, 1]}
+//! run names(["A", "B"], 1, "") => done invalid {}
+//! run names(["A", "B"], 2, "default") => done seen {true, false, 0, 3, [0, 1]}
+//! run names(["A", "B"], 2, "A") => done seen {true, false, 1, 3, [0, 1]}
+//! run names(["A", "B"], 2, "Z") => done seen {true, true, 2, 3, [0, 1, 2]}
+//! run names(["A", "B"], 2, "") => done invalid {}
+//! run names(["A", "B"], 3, "default") => done missing {}
+//! run names(["A", "B"], 3, "A") => done missing {}
+//! run names(["A", "B"], 3, "Z") => done missing {}
+//! run names(["A", "B"], 3, "") => done missing {}
+//! run names(["A", "B", "C"], 0, "default") => done seen {false, false, 0, 4, [0, 1, 2, 3]}
+//! run names(["A", "B", "C"], 0, "A") => done seen {false, false, 1, 4, [0, 1, 2, 3]}
+//! run names(["A", "B", "C"], 0, "Z") => done seen {false, true, 4, 5, [0, 1, 2, 3, 4]}
+//! run names(["A", "B", "C"], 0, "") => done invalid {}
+//! run names(["A", "B", "C"], 1, "default") => done seen {true, false, 0, 4, [0, 3, 2]}
+//! run names(["A", "B", "C"], 1, "A") => done seen {true, true, 1, 4, [0, 3, 2, 1]}
+//! run names(["A", "B", "C"], 1, "Z") => done seen {true, true, 1, 4, [0, 3, 2, 1]}
+//! run names(["A", "B", "C"], 1, "") => done invalid {}
+//! run names(["A", "B", "C"], 2, "default") => done seen {true, false, 0, 4, [0, 1, 3]}
+//! run names(["A", "B", "C"], 2, "A") => done seen {true, false, 1, 4, [0, 1, 3]}
+//! run names(["A", "B", "C"], 2, "Z") => done seen {true, true, 2, 4, [0, 1, 3, 2]}
+//! run names(["A", "B", "C"], 2, "") => done invalid {}
+//! run names(["A", "B", "C"], 3, "default") => done seen {true, false, 0, 4, [0, 1, 2]}
+//! run names(["A", "B", "C"], 3, "A") => done seen {true, false, 1, 4, [0, 1, 2]}
+//! run names(["A", "B", "C"], 3, "Z") => done seen {true, true, 3, 4, [0, 1, 2, 3]}
+//! run names(["A", "B", "C"], 3, "") => done invalid {}
+//! run names(["A", "B", "C"], 4, "default") => done missing {}
+//! run names(["A", "B", "C"], 4, "A") => done missing {}
+//! run names(["A", "B", "C"], 4, "Z") => done missing {}
+//! run names(["A", "B", "C"], 4, "") => done missing {}
+//! run names(["A", "B", "C", "D"], 0, "default") => done seen {false, false, 0, 5, [0, 1, 2, 3, 4]}
+//! run names(["A", "B", "C", "D"], 0, "A") => done seen {false, false, 1, 5, [0, 1, 2, 3, 4]}
+//! run names(["A", "B", "C", "D"], 0, "Z") => done seen {false, true, 5, 6, [0, 1, 2, 3, 4, 5]}
+//! run names(["A", "B", "C", "D"], 0, "") => done invalid {}
+//! run names(["A", "B", "C", "D"], 1, "default") => done seen {true, false, 0, 5, [0, 4, 2, 3]}
+//! run names(["A", "B", "C", "D"], 1, "A") => done seen {true, true, 1, 5, [0, 4, 2, 3, 1]}
+//! run names(["A", "B", "C", "D"], 1, "Z") => done seen {true, true, 1, 5, [0, 4, 2, 3, 1]}
+//! run names(["A", "B", "C", "D"], 1, "") => done invalid {}
+//! run names(["A", "B", "C", "D"], 2, "default") => done seen {true, false, 0, 5, [0, 1, 4, 3]}
+//! run names(["A", "B", "C", "D"], 2, "A") => done seen {true, false, 1, 5, [0, 1, 4, 3]}
+//! run names(["A", "B", "C", "D"], 2, "Z") => done seen {true, true, 2, 5, [0, 1, 4, 3, 2]}
+//! run names(["A", "B", "C", "D"], 2, "") => done invalid {}
+//! run names(["A", "B", "C", "D"], 3, "default") => done seen {true, false, 0, 5, [0, 1, 2, 4]}
+//! run names(["A", "B", "C", "D"], 3, "A") => done seen {true, false, 1, 5, [0, 1, 2, 4]}
+//! run names(["A", "B", "C", "D"], 3, "Z") => done seen {true, true, 3, 5, [0, 1, 2, 4, 3]}
+//! run names(["A", "B", "C", "D"], 3, "") => done invalid {}
+//! run names(["A", "B", "C", "D"], 4, "default") => done seen {true, false, 0, 5, [0, 1, 2, 3]}
+//! run names(["A", "B", "C", "D"], 4, "A") => done seen {true, false, 1, 5, [0, 1, 2, 3]}
+//! run names(["A", "B", "C", "D"], 4, "Z") => done seen {true, true, 4, 5, [0, 1, 2, 3, 4]}
+//! run names(["A", "B", "C", "D"], 4, "") => done invalid {}
+//! run names(["A", "B", "C", "D"], 5, "default") => done missing {}
+//! run names(["A", "B", "C", "D"], 5, "A") => done missing {}
+//! run names(["A", "B", "C", "D"], 5, "Z") => done missing {}
+//! run names(["A", "B", "C", "D"], 5, "") => done missing {}
+//! run names(["A", "B", "C", "D", "E"], 0, "default") => done seen {false, false, 0, 6, [0, 1, 2, 3, 4, 5]}
+//! run names(["A", "B", "C", "D", "E"], 0, "A") => done seen {false, false, 1, 6, [0, 1, 2, 3, 4, 5]}
+//! run names(["A", "B", "C", "D", "E"], 0, "Z") => done seen {false, true, 6, 7, [0, 1, 2, 3, 4, 5, 6]}
+//! run names(["A", "B", "C", "D", "E"], 0, "") => done invalid {}
+//! run names(["A", "B", "C", "D", "E"], 1, "default") => done seen {true, false, 0, 6, [0, 5, 2, 3, 4]}
+//! run names(["A", "B", "C", "D", "E"], 1, "A") => done seen {true, true, 1, 6, [0, 5, 2, 3, 4, 1]}
+//! run names(["A", "B", "C", "D", "E"], 1, "Z") => done seen {true, true, 1, 6, [0, 5, 2, 3, 4, 1]}
+//! run names(["A", "B", "C", "D", "E"], 1, "") => done invalid {}
+//! run names(["A", "B", "C", "D", "E"], 2, "default") => done seen {true, false, 0, 6, [0, 1, 5, 3, 4]}
+//! run names(["A", "B", "C", "D", "E"], 2, "A") => done seen {true, false, 1, 6, [0, 1, 5, 3, 4]}
+//! run names(["A", "B", "C", "D", "E"], 2, "Z") => done seen {true, true, 2, 6, [0, 1, 5, 3, 4, 2]}
+//! run names(["A", "B", "C", "D", "E"], 2, "") => done invalid {}
+//! run names(["A", "B", "C", "D", "E"], 3, "default") => done seen {true, false, 0, 6, [0, 1, 2, 5, 4]}
+//! run names(["A", "B", "C", "D", "E"], 3, "A") => done seen {true, false, 1, 6, [0, 1, 2, 5, 4]}
+//! run names(["A", "B", "C", "D", "E"], 3, "Z") => done seen {true, true, 3, 6, [0, 1, 2, 5, 4, 3]}
+//! run names(["A", "B", "C", "D", "E"], 3, "") => done invalid {}
+//! run names(["A", "B", "C", "D", "E"], 4, "default") => done seen {true, false, 0, 6, [0, 1, 2, 3, 5]}
+//! run names(["A", "B", "C", "D", "E"], 4, "A") => done seen {true, false, 1, 6, [0, 1, 2, 3, 5]}
+//! run names(["A", "B", "C", "D", "E"], 4, "Z") => done seen {true, true, 4, 6, [0, 1, 2, 3, 5, 4]}
+//! run names(["A", "B", "C", "D", "E"], 4, "") => done invalid {}
+//! run names(["A", "B", "C", "D", "E"], 5, "default") => done seen {true, false, 0, 6, [0, 1, 2, 3, 4]}
+//! run names(["A", "B", "C", "D", "E"], 5, "A") => done seen {true, false, 1, 6, [0, 1, 2, 3, 4]}
+//! run names(["A", "B", "C", "D", "E"], 5, "Z") => done seen {true, true, 5, 6, [0, 1, 2, 3, 4, 5]}
+//! run names(["A", "B", "C", "D", "E"], 5, "") => done invalid {}
+//! run names(["A", "B", "C", "D", "E"], 6, "default") => done missing {}
+//! run names(["A", "B", "C", "D", "E"], 6, "A") => done missing {}
+//! run names(["A", "B", "C", "D", "E"], 6, "Z") => done missing {}
+//! run names(["A", "B", "C", "D", "E"], 6, "") => done missing {}
+//! run names(["A", "A"], 0, "A") => done seen {false, false, 1, 0, [0, 1]}
+//! run names(["B", "A", "B", "default"], 0, "A") => done seen {false, false, 2, 3, [0, 1, 2]}
+//! run names(["", "B"], 0, "A") => done invalid {}

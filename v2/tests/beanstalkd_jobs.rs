@@ -1309,3 +1309,12 @@ fn tube_scheduling_indexes_the_third_live_tube_and_retains_all_three_heaps() {
         160,
     );
 }
+
+#[test]
+fn a_gap_in_the_listing_changes_the_delay_tie_even_when_a_reply_kept_the_tube_alive() {
+    check_client(
+        "tube_changes",
+        include_str!("beanstalkd/tube_changes.rails"),
+        211,
+    );
+}
