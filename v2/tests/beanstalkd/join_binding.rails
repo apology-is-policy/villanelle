@@ -11,6 +11,8 @@ control set(common: &cell<session.queue>, mode: u8, capacity: u8, prior: u64) �
 │ ? capacity = 1 → q.issued ← u64.max
 │ ? capacity = 2 → q.people.current ← u32.max
 │ ? mode = 3 → Δ home.rename(~q, ""): set │ missing → ■ broken
+│ ? mode = 5 → Δ home.rename(~q, "lost"): set │ missing → ■ broken
+│ ? mode = 6 → Δ home.rename(~q, "DEFAULT"): set │ missing → ■ broken
 │ Δ home.edit(~q): found {pool, t} │ missing → ■ broken
 │ ? capacity = 3 → t.users ← u32.max
 │ ? capacity = 4 → t.watchers ← u32.max
@@ -118,3 +120,23 @@ pub control probe(mode: u8, capacity: u8, prior: u64)
 //! run probe(4, 3, 18446744073709551614) => done result {2, 0, 18446744073709551614, 13, 0, 4294967295, 0, 0}
 //! run probe(4, 4, 13) => done result {2, 0, 13, 13, 0, 0, 4294967295, 0}
 //! run probe(4, 4, 18446744073709551614) => done result {2, 0, 18446744073709551614, 13, 0, 0, 4294967295, 0}
+//! run probe(5, 0, 13) => done result {2, 0, 13, 13, 0, 0, 0, 0}
+//! run probe(5, 0, 18446744073709551614) => done result {2, 0, 18446744073709551614, 13, 0, 0, 0, 0}
+//! run probe(5, 1, 13) => done result {2, 0, 18446744073709551615, 13, 0, 0, 0, 0}
+//! run probe(5, 1, 18446744073709551614) => done result {2, 0, 18446744073709551615, 13, 0, 0, 0, 0}
+//! run probe(5, 2, 13) => done result {2, 0, 13, 13, 4294967295, 0, 0, 0}
+//! run probe(5, 2, 18446744073709551614) => done result {2, 0, 18446744073709551614, 13, 4294967295, 0, 0, 0}
+//! run probe(5, 3, 13) => done result {2, 0, 13, 13, 0, 4294967295, 0, 0}
+//! run probe(5, 3, 18446744073709551614) => done result {2, 0, 18446744073709551614, 13, 0, 4294967295, 0, 0}
+//! run probe(5, 4, 13) => done result {2, 0, 13, 13, 0, 0, 4294967295, 0}
+//! run probe(5, 4, 18446744073709551614) => done result {2, 0, 18446744073709551614, 13, 0, 0, 4294967295, 0}
+//! run probe(6, 0, 13) => done result {2, 0, 13, 13, 0, 0, 0, 0}
+//! run probe(6, 0, 18446744073709551614) => done result {2, 0, 18446744073709551614, 13, 0, 0, 0, 0}
+//! run probe(6, 1, 13) => done result {2, 0, 18446744073709551615, 13, 0, 0, 0, 0}
+//! run probe(6, 1, 18446744073709551614) => done result {2, 0, 18446744073709551615, 13, 0, 0, 0, 0}
+//! run probe(6, 2, 13) => done result {2, 0, 13, 13, 4294967295, 0, 0, 0}
+//! run probe(6, 2, 18446744073709551614) => done result {2, 0, 18446744073709551614, 13, 4294967295, 0, 0, 0}
+//! run probe(6, 3, 13) => done result {2, 0, 13, 13, 0, 4294967295, 0, 0}
+//! run probe(6, 3, 18446744073709551614) => done result {2, 0, 18446744073709551614, 13, 0, 4294967295, 0, 0}
+//! run probe(6, 4, 13) => done result {2, 0, 13, 13, 0, 0, 4294967295, 0}
+//! run probe(6, 4, 18446744073709551614) => done result {2, 0, 18446744073709551614, 13, 0, 0, 4294967295, 0}

@@ -1,11 +1,50 @@
+import "one_client.rails" as solo
+import "../../applications/beanstalkd/client.rails" as client
+import "../../applications/beanstalkd/membership.rails" as membership
+import "../../applications/beanstalkd/waiting_rows.rails" as rows
 import "../../applications/beanstalkd/session.rails" as session
 import "../../applications/beanstalkd/transport.rails" as transport
 import "tube_commands.rails" as connection
 
+┄ Use a real second slot. To test a damaged reply, corrupt
+┄ the stored name only after the directory accepts it.
+control choose(
+    who: &~client.peer, common: &cell<session.queue>, table: &cell<rows.table>, name: &string
+) ■ selected │ failed
+│ q: &~session.queue := ~open(common)
+│ t: &~rows.table := ~open(table)
+│ target := ? name = "bad name" → "red" │ clone(name)
+│ Δ membership.select(q.pool, ~q.tubes, ~t.seats, who.selected, target)
+│ ├ using {slot}
+│ ├ invalid      → ■ failed
+│ ├ full         → ■ failed
+│ └ inconsistent → ■ failed
+│ who.selected ← slot
+│ ? name = "bad name" →
+│ ┆ ? slot ≥ len(q.tubes.labels) → ■ failed
+│ ┆ q.tubes.labels[slot].name ← clone(name)
+│ ■ selected
+╵
+
 pub async control probe(link: queue_connection, name: string)
     ■ closed {reason: u8} │ failed
     uses clock.read, clock.sleep, net.read, net.write, process.read
-│ forward await connection.probe(▾link, name)
+│ ? len(name) = 0 → forward await connection.probe(▾link, name)
+│ Δ session.create(): made {common}
+│ Δ solo.join(common, ▾link)
+│ ├ joined {~who, table}
+│ ├ full   → ■ failed
+│ └ failed → ■ failed
+│ Δ choose(~who, common, table, name)
+│ ├ selected
+│ └ failed →
+│   ┆ Δ solo.close(common, ▾table, ▾who): closed │ failed
+│   ┆ ■ failed
+│ Δ await connection.drive(~who, common, table): stopped {code}
+│ reset: Δ choose(~who, common, table, "default"): selected │ failed
+│ Δ solo.close(common, ▾table, ▾who): closed │ failed → ■ failed
+╞═ reset.failed: ■ failed
+│ ■ closed {code}
 ╵
 
 control damage(common: &cell<session.queue>) ■ damaged

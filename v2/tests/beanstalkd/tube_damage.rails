@@ -1,0 +1,305 @@
+import "home.rails" as home
+import "../../applications/beanstalkd/activity.rails" as activity
+import "../../applications/beanstalkd/clock.rails" as clock
+import "../../applications/beanstalkd/dispatch.rails" as dispatch
+import "../../applications/beanstalkd/held.rails" as held
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/ownership.rails" as ownership
+import "../../applications/beanstalkd/peek.rails" as peek
+import "../../applications/beanstalkd/pending.rails" as pending
+import "../../applications/beanstalkd/post.rails" as post
+import "../../applications/beanstalkd/schedule.rails" as schedule
+import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/wait.rails" as wait
+import "../../applications/beanstalkd/wait_hall.rails" as hall
+import "../../applications/beanstalkd/wait_room.rails" as room
+import "../../applications/beanstalkd/waiting_rows.rails" as rows
+import "../../applications/beanstalkd/wake.rails" as wake
+
+┄ A free slot that the directory does not have. It leaves the
+┄ jobs and the counts alone, so what follows can be read.
+control damage(common: &cell<session.queue>, on: bool) ■ set
+│ q: &~session.queue := ~open(common)
+│ ? on → q.tubes.free.push(0)
+│ ■ set
+╵
+
+control repair(common: &cell<session.queue>, on: bool) ■ set
+│ q: &~session.queue := ~open(common)
+│ ? on → Δ q.tubes.free.pop(): item │ empty
+│ ■ set
+╵
+
+control put(common: &cell<session.queue>, delay: u32) ■ stored │ broken
+│ Δ session.put(common, 1, delay, 3, 0, [5])
+│ ├ inserted     → ■ stored
+│ ├ overflow     → ■ broken
+│ ├ no_ids       → ■ broken
+│ └ inconsistent → ■ broken
+╵
+
+┄ Job 1 is ready, job 2 is due at five seconds, the connection
+┄ holds job 3 and still receives job 4.
+control prepare(common: &cell<session.queue>, book: &~held.ledger, member: &~activity.roles)
+    ■ ready {upload: jobs.ticket} │ broken
+│ Δ put(common, 0): stored │ broken → ■ broken
+│ Δ put(common, 5): stored │ broken → ■ broken
+│ Δ put(common, 0): stored │ broken → ■ broken
+│ Δ ownership.claim(common, ~book, ~member, 3, 0)
+│ ├ reserved
+│ ├ missing      → ■ broken
+│ ├ overflow     → ■ broken
+│ ├ exhausted    → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ session.begin(common, 1, 0, 3, 0)
+│ ├ issued {key} → ■ ready {key}
+│ ├ no_ids       → ■ broken
+│ └ inconsistent → ■ broken
+╵
+
+control on_queue(common: &cell<session.queue>, upload: jobs.ticket, op: u8)
+    ■ done │ refused │ other
+│ ? op = 1 →
+│ ┆ Δ session.finish(common, upload, 0, [7])
+│ ┆ ├ inserted     → ■ done
+│ ┆ ├ overflow     → ■ other
+│ ┆ ├ missing      → ■ other
+│ ┆ └ inconsistent → ■ refused
+│ ? op = 2 →
+│ ┆ Δ session.report(common, 1): found → ■ done │ missing → ■ other │ inconsistent → ■ refused
+│ ? op = 3 →
+│ ┆ Δ session.head(common, peek.source.ready)
+│ ┆ ├ found        → ■ done
+│ ┆ ├ missing      → ■ other
+│ ┆ └ inconsistent → ■ refused
+│ ? op = 4 →
+│ ┆ Δ session.delete_free(common, 1)
+│ ┆ ├ deleted      → ■ done
+│ ┆ ├ missing      → ■ other
+│ ┆ └ inconsistent → ■ refused
+│ ? op = 5 →
+│ ┆ Δ session.promote(common, 5000000000)
+│ ┆ ├ ready        → ■ done
+│ ┆ ├ waiting      → ■ other
+│ ┆ ├ empty        → ■ other
+│ ┆ └ inconsistent → ■ refused
+│ ? op = 6 →
+│ ┆ Δ session.kick_job(common, 2)
+│ ┆ ├ kicked       → ■ done
+│ ┆ ├ missing      → ■ other
+│ ┆ └ inconsistent → ■ refused
+│ ? op = 7 → Δ session.kick(common, 1): kicked → ■ done │ inconsistent → ■ refused
+│ ? op = 8 → Δ session.tube_report(common, 0): found → ■ done │ inconsistent → ■ refused
+│ ? op = 9 → Δ session.server_report(common, 9): found → ■ done │ inconsistent → ■ refused
+│ q: &~session.queue := ~open(common)
+│ Δ session.advance(~q, 5000000000)
+│ ├ changed      → ■ done
+│ ├ idle         → ■ other
+│ ├ waiting      → ■ other
+│ └ inconsistent → ■ refused
+╵
+
+control on_ledger(
+    common: &cell<session.queue>, book: &~held.ledger, member: &~activity.roles, op: u8
+) ■ done │ refused │ other
+│ ? op = 11 →
+│ ┆ Δ ownership.claim(common, ~book, ~member, 1, 0)
+│ ┆ ├ reserved     → ■ done
+│ ┆ ├ missing      → ■ other
+│ ┆ ├ overflow     → ■ other
+│ ┆ ├ exhausted    → ■ other
+│ ┆ └ inconsistent → ■ refused
+│ ? op = 12 →
+│ ┆ Δ ownership.delete(common, ~book, 1)
+│ ┆ ├ deleted      → ■ done
+│ ┆ ├ missing      → ■ other
+│ ┆ └ inconsistent → ■ refused
+│ ? op = 13 →
+│ ┆ Δ ownership.alter(common, ~book, 3, ownership.change.bury {2})
+│ ┆ ├ buried       → ■ done
+│ ┆ ├ touched      → ■ other
+│ ┆ ├ released     → ■ other
+│ ┆ ├ missing      → ■ other
+│ ┆ ├ overflow     → ■ other
+│ ┆ └ inconsistent → ■ refused
+│ ? op = 14 → Δ session.depart(common, member): left → ■ done │ inconsistent → ■ refused
+│ q: &~session.queue := ~open(common)
+│ ? op = 15 →
+│ ┆ Δ pending.begin(~q, book, ~member, 0, wait.patience.forever)
+│ ┆ ├ queued        → ■ done
+│ ┆ ├ deadline_soon → ■ other
+│ ┆ ├ overflow      → ■ other
+│ ┆ └ inconsistent  → ■ refused
+│ ? op = 16 → Δ pending.withdraw(~q): left → ■ done │ inconsistent → ■ refused
+│ Δ ownership.return_one(~q, ~book, schedule.event.disconnected)
+│ ├ ready        → ■ done
+│ ├ empty        → ■ other
+│ ├ waiting      → ■ other
+│ └ inconsistent → ■ refused
+╵
+
+control on_table(common: &cell<session.queue>, table: &cell<rows.table>, op: u8)
+    ■ done │ refused │ other
+│ ? op = 18 → Δ wake.kick(common, table, 1, 0): kicked → ■ done │ inconsistent → ■ refused
+│ ? op = 19 → Δ dispatch.assign(common, table, 0): idle → ■ done │ inconsistent → ■ refused
+│ q: &~session.queue := ~open(common)
+│ t: &~rows.table := ~open(table)
+│ Δ dispatch.next(~q, ~t, 0)
+│ ├ idle         → ■ done
+│ ├ sent         → ■ other
+│ ├ stopped      → ■ other
+│ └ inconsistent → ■ refused
+╵
+
+control act(
+    common: &cell<session.queue>, table: &cell<rows.table>, book: &~held.ledger,
+    member: &~activity.roles, upload: jobs.ticket, op: u8
+) ■ done │ refused │ other
+│ ? op ≤ 10 → forward on_queue(common, upload, op)
+│ ? op ≤ 17 → forward on_ledger(common, ~book, ~member, op)
+│ forward on_table(common, table, op)
+╵
+
+control survey(common: &cell<session.queue>, book: &held.ledger) ■ seen {state: [usize]} │ broken
+│ q: &~session.queue := ~open(common)
+│ Δ home.read(q): found {t} │ missing → ■ broken
+│ ■ seen {
+│     [
+│     usize(t.users), usize(t.watchers), usize(t.waiting), len(t.ready), len(t.delayed),
+│     len(q.pool.directory.index), len(book.due.items)]}
+╵
+
+control visit(common: &cell<session.queue>, table: &cell<rows.table>, op: u8, damaged: bool)
+    ■ result {code: u8, state: [usize]} │ broken
+│ Δ hall.join(common, table): joined {~member, key} │ full → ■ broken │ inconsistent → ■ broken
+│ Δ held.create(key.owner): made {~book}
+│ Δ prepare(common, ~book, ~member): ready {upload} │ broken → ■ broken
+│ ? op = 16 → Δ on_ledger(common, ~book, ~member, 15): done │ refused → ■ broken │ other → ■ broken
+│ Δ damage(common, damaged): set
+│ code: u8 := Δ act(common, table, ~book, ~member, upload, op)
+│ ├ done    → 0
+│ ├ refused → 1
+│ └ other   → 2
+│ Δ repair(common, damaged): set
+│ Δ survey(common, book): seen {state} │ broken → ■ broken
+│ Δ hall.depart(common, table, member, key, ~book): left │ inconsistent
+│ ■ result {code, state}
+╵
+
+pub control probe(op: u8, damaged: bool) ■ result {code: u8, state: [usize]} │ broken
+│ Δ session.create(): made {common}
+│ Δ hall.create(): made {table}
+│ r: Δ visit(common, table, op, damaged): result {code, state} │ broken
+│ Δ hall.close(common, ▾table): closed │ inconsistent
+╞═ r.broken: ■ broken
+│ ■ result {code, state}
+╵
+
+┄ The sender of a waiting request goes with the refusal.
+pub control offer(damaged: bool)
+    ■ result {code: u8, jobs: usize, state: [usize]} │ broken
+│ Δ session.create(): made {common}
+│ Δ put(common, 0): stored │ broken → ■ broken
+│ Δ session.join(common): joined {~member, owner} │ full → ■ broken │ inconsistent → ■ broken
+│ Δ held.create(owner): made {book}
+│ q: &~session.queue := ~open(common)
+│ Δ post.register(~q, book, ~member, 0, wait.patience.forever)
+│ ├ queued {item, answer, timer}
+│ ├ deadline_soon → ■ broken
+│ ├ overflow      → ■ broken
+│ └ inconsistent  → ■ broken
+│ ? damaged → q.tubes.free.push(0)
+│ Δ post.offer(~q, ▾item, 0)
+│ ├ sent {back, until} →
+│ │ ┆ Δ survey(common, back): seen {state} │ broken → ■ broken
+│ │ ┆ ■ result {0, len(back.due.items), state}
+│ ├ pending {retry} →
+│ │ ┆ Δ post.withdraw(~q, ▾retry): withdrawn │ inconsistent
+│ │ ┆ ■ broken
+│ ├ gone      → ■ broken
+│ ├ overflow  → ■ broken
+│ ├ exhausted → ■ broken
+│ └ inconsistent {back} →
+│   ┆ Δ repair(common, damaged): set
+│   ┆ Δ survey(common, back): seen {state} │ broken → ■ broken
+│   ┆ ■ result {1, len(back.due.items), state}
+╵
+
+pub control shut(damaged: bool) ■ clean │ refused
+│ Δ session.create(): made {common}
+│ Δ hall.create(): made {table}
+│ Δ damage(common, damaged): set
+│ Δ hall.close(common, ▾table): closed → ■ clean │ inconsistent → ■ refused
+╵
+
+control part(common: &cell<session.queue>, table: &cell<rows.table>, damaged: bool)
+    ■ code {value: u8} │ broken
+    uses clock.read
+│ Δ hall.join(common, table): joined {~member, key} │ full → ■ broken │ inconsistent → ■ broken
+│ Δ held.create(key.owner): made {~book}
+│ Δ prepare(common, ~book, ~member): ready │ broken → ■ broken
+│ Δ damage(common, damaged): set
+│ Δ hall.disconnect(common, table, member, key, ~book, clock.source.live)
+│ ├ left         → ■ code {0}
+│ ├ inconsistent → ■ code {1}
+│ └ stalled      → ■ code {2}
+╵
+
+┄ No clock is read: the damage is seen before the search for
+┄ another worker.
+pub control disconnect(damaged: bool) ■ code {value: u8} │ broken
+    uses clock.read
+│ Δ session.create(): made {common}
+│ Δ hall.create(): made {table}
+│ r: Δ part(common, table, damaged): code {value} │ broken
+│ Δ hall.close(common, ▾table): closed │ inconsistent
+╞═ r.broken: ■ broken
+│ ■ code {value}
+╵
+
+//! run probe(1, false) => done result {0, [1, 1, 0, 2, 1, 4, 1]}
+//! run probe(1, true) => done result {1, [1, 1, 0, 1, 1, 3, 1]}
+//! run probe(2, false) => done result {0, [1, 1, 0, 1, 1, 3, 1]}
+//! run probe(2, true) => done result {1, [1, 1, 0, 1, 1, 3, 1]}
+//! run probe(3, false) => done result {0, [1, 1, 0, 1, 1, 3, 1]}
+//! run probe(3, true) => done result {1, [1, 1, 0, 1, 1, 3, 1]}
+//! run probe(4, false) => done result {0, [1, 1, 0, 0, 1, 2, 1]}
+//! run probe(4, true) => done result {1, [1, 1, 0, 1, 1, 3, 1]}
+//! run probe(5, false) => done result {0, [1, 1, 0, 2, 0, 3, 1]}
+//! run probe(5, true) => done result {1, [1, 1, 0, 1, 1, 3, 1]}
+//! run probe(6, false) => done result {0, [1, 1, 0, 2, 0, 3, 1]}
+//! run probe(6, true) => done result {1, [1, 1, 0, 1, 1, 3, 1]}
+//! run probe(7, false) => done result {0, [1, 1, 0, 2, 0, 3, 1]}
+//! run probe(7, true) => done result {1, [1, 1, 0, 1, 1, 3, 1]}
+//! run probe(8, false) => done result {0, [1, 1, 0, 1, 1, 3, 1]}
+//! run probe(8, true) => done result {1, [1, 1, 0, 1, 1, 3, 1]}
+//! run probe(9, false) => done result {0, [1, 1, 0, 1, 1, 3, 1]}
+//! run probe(9, true) => done result {1, [1, 1, 0, 1, 1, 3, 1]}
+//! run probe(10, false) => done result {0, [1, 1, 0, 2, 0, 3, 1]}
+//! run probe(10, true) => done result {1, [1, 1, 0, 1, 1, 3, 1]}
+//! run probe(11, false) => done result {0, [1, 1, 0, 0, 1, 3, 2]}
+//! run probe(11, true) => done result {1, [1, 1, 0, 1, 1, 3, 1]}
+//! run probe(12, false) => done result {0, [1, 1, 0, 0, 1, 2, 1]}
+//! run probe(12, true) => done result {1, [1, 1, 0, 1, 1, 3, 1]}
+//! run probe(13, false) => done result {0, [1, 1, 0, 1, 1, 3, 0]}
+//! run probe(13, true) => done result {1, [1, 1, 0, 1, 1, 3, 1]}
+//! run probe(14, false) => done result {0, [0, 0, 0, 1, 1, 3, 1]}
+//! run probe(14, true) => done result {1, [1, 1, 0, 1, 1, 3, 1]}
+//! run probe(15, false) => done result {0, [1, 1, 1, 1, 1, 3, 1]}
+//! run probe(15, true) => done result {1, [1, 1, 0, 1, 1, 3, 1]}
+//! run probe(16, false) => done result {0, [1, 1, 0, 1, 1, 3, 1]}
+//! run probe(16, true) => done result {1, [1, 1, 1, 1, 1, 3, 1]}
+//! run probe(17, false) => done result {0, [1, 1, 0, 2, 1, 3, 0]}
+//! run probe(17, true) => done result {1, [1, 1, 0, 1, 1, 3, 1]}
+//! run probe(18, false) => done result {0, [1, 1, 0, 2, 0, 3, 1]}
+//! run probe(18, true) => done result {1, [1, 1, 0, 1, 1, 3, 1]}
+//! run probe(19, false) => done result {0, [1, 1, 0, 1, 1, 3, 1]}
+//! run probe(19, true) => done result {1, [1, 1, 0, 1, 1, 3, 1]}
+//! run probe(20, false) => done result {0, [1, 1, 0, 1, 1, 3, 1]}
+//! run probe(20, true) => done result {1, [1, 1, 0, 1, 1, 3, 1]}
+//! run offer(false) => done result {0, 1, [1, 1, 0, 0, 0, 1, 1]}
+//! run offer(true) => done result {1, 0, [1, 1, 1, 1, 0, 1, 0]}
+//! run shut(false) => done clean {}
+//! run shut(true) => done refused {}
+//! run disconnect(false) => done code {0}
+//! run disconnect(true) => done code {2}

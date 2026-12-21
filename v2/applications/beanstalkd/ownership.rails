@@ -11,13 +11,14 @@ import "session.rails" as session
 ┄ Disconnect returns all remaining jobs in claim order.
 pub control return_one(q: &~session.queue, book: &~held.ledger, cause: schedule.event)
     ■ ready │ empty │ waiting {until: i64} │ inconsistent
+│ Δ session.storage(q): valid │ inconsistent → ■ inconsistent
 │ Δ held.pending(q.pool, book, cause)
 │ ├ next {key, tube}
 │ ├ empty           → ■ empty
 │ ├ waiting {until} → ■ waiting {until}
 │ └ inconsistent    → ■ inconsistent
-│ ? tube ≠ q.tube.number → ■ inconsistent
-│ Δ held.requeue(~q.pool, ~q.tube, ~book, key, cause)
+│ ? tube ≠ q.tubes.states[0].number → ■ inconsistent
+│ Δ held.requeue(~q.pool, ~q.tubes.states[0], ~book, key, cause)
 │ ├ ready        → ■ ready
 │ ├ waiting      → ■ inconsistent
 │ ├ missing      → ■ inconsistent
@@ -52,6 +53,7 @@ pub control claim(
     ■ reserved {send: output.pending, deadline: i64}
     ■ missing │ overflow │ exhausted │ inconsistent
 │ q: &~session.queue := ~open(common)
+│ Δ session.storage(q): valid │ inconsistent → ■ inconsistent
 │ ? book.owner = 0 ∨ book.owner > q.issued → ■ inconsistent
 │ ~people := q.people
 │ ~who := activity.roles {member.producer, member.worker}
@@ -59,7 +61,7 @@ pub control claim(
 │ ├ marked
 │ ├ known
 │ └ inconsistent → ■ inconsistent
-│ Δ delivery.by_id(~q.pool, ~q.tube, ~book, id, now)
+│ Δ delivery.by_id(~q.pool, ~q.tubes.states[0], ~book, id, now)
 │ ├ reserved {message, time}
 │ ├ missing      → ■ missing
 │ ├ overflow     → ■ overflow
@@ -75,11 +77,12 @@ pub control claim(
 pub control delete(common: &cell<session.queue>, book: &~held.ledger, id: u64)
     ■ deleted │ missing │ inconsistent
 │ q: &~session.queue := ~open(common)
+│ Δ session.storage(q): valid │ inconsistent → ■ inconsistent
 │ Δ jobs.locate(q.pool.directory, id): found {key} │ missing → ■ missing
 │ Δ jobs.read(q.pool.directory, key): found {j} │ missing → ■ missing
 │ Δ j.lease
-│ ├ free → forward store.delete_ticket(~q.pool, ~q.tube, key)
-│ └ held → forward held.delete(~q.pool, ~q.tube, ~book, key)
+│ ├ free → forward store.delete_ticket(~q.pool, ~q.tubes.states[0], key)
+│ └ held → forward held.delete(~q.pool, ~q.tubes.states[0], ~book, key)
 ╵
 
 pub copy variant change
@@ -92,6 +95,7 @@ pub control alter(
 )
     ■ touched {until: i64} │ buried │ released │ missing │ overflow │ inconsistent
 │ q: &~session.queue := ~open(common)
+│ Δ session.storage(q): valid │ inconsistent → ■ inconsistent
 │ Δ jobs.locate(q.pool.directory, id): found {key} │ missing → ■ missing
 │ Δ op
 │ ├ touch {now} →
@@ -101,12 +105,12 @@ pub control alter(
 │ │ ┆ ├ overflow       → ■ overflow
 │ │ ┆ └ inconsistent   → ■ inconsistent
 │ ├ bury {priority} →
-│ │ ┆ Δ held.bury(~q.pool, ~q.tube, ~book, key, priority)
+│ │ ┆ Δ held.bury(~q.pool, ~q.tubes.states[0], ~book, key, priority)
 │ │ ┆ ├ buried       → ■ buried
 │ │ ┆ ├ missing      → ■ missing
 │ │ ┆ └ inconsistent → ■ inconsistent
 │ └ release {priority, delay, now} →
-│   ┆ Δ held.release(~q.pool, ~q.tube, ~book, key, priority, delay, now)
+│   ┆ Δ held.release(~q.pool, ~q.tubes.states[0], ~book, key, priority, delay, now)
 │   ┆ ├ released     → ■ released
 │   ┆ ├ missing      → ■ missing
 │   ┆ ├ overflow     → ■ overflow

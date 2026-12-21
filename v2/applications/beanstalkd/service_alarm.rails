@@ -7,8 +7,8 @@ import "session.rails" as session
 pub control watch(common: &cell<session.queue>, signal: &cell<pulse.line>)
     ■ armed {target: tick.plan, link: future<tick.plan>} │ busy │ inconsistent
 │ q: &~session.queue := ~open(common)
-│ Δ session.binding(q): valid │ inconsistent → ■ inconsistent
-│ Δ tick.read(q.tube): found {target}
+│ Δ session.named(q): valid │ inconsistent → ■ inconsistent
+│ Δ tick.read(q.tubes.states[0]): found {target}
 │ Δ pulse.arm(signal, target): armed {link} │ busy → ■ busy
 │ ■ armed {target, link}
 ╵
@@ -16,8 +16,8 @@ pub control watch(common: &cell<session.queue>, signal: &cell<pulse.line>)
 pub control changed(common: &cell<session.queue>, signal: &cell<pulse.line>)
     ■ sent │ quiet │ gone │ inconsistent
 │ q: &~session.queue := ~open(common)
-│ Δ session.binding(q): valid │ inconsistent → ■ inconsistent
-│ Δ tick.read(q.tube): found {now}
+│ Δ session.named(q): valid │ inconsistent → ■ inconsistent
+│ Δ tick.read(q.tubes.states[0]): found {now}
 │ Δ pulse.notify(signal, now)
 │ ├ sent    → ■ sent
 │ ├ covered → ■ quiet

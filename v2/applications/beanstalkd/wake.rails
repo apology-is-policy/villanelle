@@ -29,10 +29,12 @@ pub control kick(
     common: &cell<session.queue>, table: &cell<rows.table>, bound: u32, now: i64
 ) ■ kicked {count: u32} │ inconsistent
 │ q: &~session.queue := ~open(common)
+│ Δ session.storage(q): valid │ inconsistent → ■ inconsistent
 │ t: &~rows.table := ~open(table)
-│ Δ store.begin_kicks(q.tube, bound): started {~plan}
+│ Δ store.begin_kicks(q.tubes.states[0], bound): started {~plan}
 │ ↻ batch
-│ ║ Δ store.next_kick(~plan, ~q.pool, ~q.tube)
+│ ║ Δ session.storage(q): valid │ inconsistent → ■ inconsistent
+│ ║ Δ store.next_kick(~plan, ~q.pool, ~q.tubes.states[0])
 │ ║ ├ kicked
 │ ║ ├ finished {n} → ■ kicked {n}
 │ ║ └ inconsistent → ■ inconsistent

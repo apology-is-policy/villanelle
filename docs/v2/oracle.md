@@ -20681,6 +20681,8 @@ ninety peers against a table of 64 descriptors, reads the processor time
 of one second of rest, frees forty and waits for the reply to the last.
 The server before the change fails both. The C tests `listener` and
 `incoming` hold the rest, its report, a clock set back, and each error.
+Seventeen breaks of the two files each fail a C test, and six of them a
+case of `admission.rs` too.
 
 ### 16.588 More waiting operations than descriptors, 21 December 2026
 
@@ -20691,7 +20693,8 @@ each timer. It now gives it the descriptors alone and takes the delay
 from the earliest timer, so the entries never exceed the open
 descriptors. The case `holders` has forty clients with a job each under a
 table of 64. The C test `wait` offers sixty timers and two sockets under
-a limit of sixteen and counts two entries.
+a limit of sixteen and counts two entries. A timer offered to `poll` and an
+entry read at the wrong place each fail both.
 
 ### 16.589 Ready operations take turns, 21 December 2026
 
@@ -20701,7 +20704,8 @@ The search now begins after the entry selected last. In the case
 `flood` a second client is answered while the first sends blocks of
 4,096 commands, and every command of the first is answered too. The
 choice of the host is free in the semantics ([E-AwaitHost]), so no
-rule and no script changed.
+rule and no script changed. Three breaks of the search fail the C test
+`wait`, and two of them `flood`.
 
 ### 16.590 Two replies that differ by choice, 21 December 2026
 
@@ -20768,6 +20772,60 @@ and [join_binding](../../v2/tests/beanstalkd/join_binding.rails) (50) run in
 the two interpreters and in compiled code. Eleven breaks each fail one of
 them, among them a check made after the notification and one made after the
 test for room. Drafted by Astra.
+
+### 16.595 The queue holds the tube directory, 21 December 2026
+
+`session.queue` holds a tube directory instead of one tube and its name.
+The connections still use its first slot. A cell is opened for one turn, and
+every operation on the slot first checks `session.storage`, whose outcome
+`valid` proves that the slot exists. `session.kick` borrows the tube before
+its loop: the first version indexed the slot in each round, where the
+bound was no longer known, and [P5] refused it.
+
+The first draft accepted another name in the first slot, and such a
+directory issued a seat and spent a job number. `session.binding` now asks
+the directory for the entry `default`, and admission and `put` check it, as
+an upload does for its slot. `session.named` asks only that the slot is
+sound. That is enough for the alarm, the pause and the reads of the name,
+which spend nothing. A repair that asked the alarm for the name too failed
+eleven cases of `tube_commands`, whose connection is on a renamed tube.
+
+The draft's fixture held 9 of its 27 refusals of a damaged directory.
+[tube_damage](../../v2/tests/beanstalkd/tube_damage.rails) (46 cases) calls
+the operations on a sound directory and on one with a free slot too many,
+then removes the slot and reads the counts, the queues and the ledger.
+[tube_admission](../../v2/tests/beanstalkd/tube_admission.rails) has 62
+cases, and the fixtures of section 16.594 have 126 with other names in the
+slot. Some checks inside `dispatch.drain`, `wake.kick` and `post.offer` repeat
+the first one after a call: the checker needs the bound, and no run fails
+them.
+
+Of 38 breaks of these refusals 37 failed a case. The last was in the release
+of a reply's copy, which checked the shape and then called `tubes.unpin`,
+which refuses the same directory. The line is gone. No case held the refusal
+of `unpin` itself, so `tube_peek` now also closes a connection whose reply
+still holds its receipt when the count of the copies has gone. Drafted by
+Astra.
+
+### 16.596 Uploads, reports, peeks and kicks by the tube of a job, 21 December 2026
+
+A connection keeps the slot of the tube that it has selected
+(`peer.selected`). An upload begins there, `peek-ready` and its two
+siblings read there, and `session.finish`, `session.report`,
+`session.by_id` and `session.kick_job` find the tube by the number in the
+job's row. A slot stays while its tube is in use and the listing may
+change, so no position in the listing is kept. The reply to a peek charges
+the tube of the job and releases it with the last byte. No command selects
+another tube yet: the server still stays on `default`.
+
+[tube_upload](../../v2/tests/beanstalkd/tube_upload.rails) (108 cases)
+covers a removed neighbour, a reused row and a damaged or vacated slot, and
+[tube_peek](../../v2/tests/beanstalkd/tube_peek.rails) (110) drives a
+connection on a second tube, with short writes and lost peers. The drafts
+had no case for a peek on a damaged slot nor for a put on the second tube.
+Of 21 breaks 20 fail a case. The last changes the answer to a stale ticket
+directly after `jobs.locate`, which has read the row, so no run reaches it.
+Drafted by Astra.
 
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 

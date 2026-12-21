@@ -51,7 +51,9 @@ pub control close(common: &cell<session.queue>, hall: cell<rows.table>)
 │ ║ failed ← failed +% 1
 │ ║ ↑ more(▾tail)
 │ q: &~session.queue := ~open(common)
-│ ? recovered ≠ 0 ∨ failed ≠ 0 ∨ len(seats.free) ≠ len(seats.clients) ∨ q.tube.waiting ≠ 0 →
+│ Δ session.storage(q): valid │ inconsistent → ■ inconsistent {recovered, failed}
+│ ? recovered ≠ 0 ∨ failed ≠ 0 ∨ len(seats.free) ≠ len(seats.clients)
+│   ∨ q.tubes.states[0].waiting ≠ 0 →
 │ ┆ ■ inconsistent {recovered, failed}
 │ ■ closed
 ╵
@@ -90,9 +92,10 @@ pub control depart(
 │ forward ownership.depart(common, member, ~book)
 ╵
 
-control waiting(common: &cell<session.queue>) ■ active │ none
+control waiting(common: &cell<session.queue>) ■ active │ none │ inconsistent
 │ q: &~session.queue := ~open(common)
-│ ? q.tube.waiting = 0 → ■ none
+│ Δ session.storage(q): valid │ inconsistent → ■ inconsistent
+│ ? q.tubes.states[0].waiting = 0 → ■ none
 │ ■ active
 ╵
 
@@ -107,7 +110,12 @@ pub control disconnect(
     uses clock.read
 │ Δ unseat(hall, key, book): left │ inconsistent → ■ inconsistent
 │ ? len(book.due.items) = 0 → forward ownership.depart(common, member, ~book)
-│ Δ waiting(common): active │ none → forward ownership.depart(common, member, ~book)
+│ Δ waiting(common)
+│ ├ active
+│ ├ none → forward ownership.depart(common, member, ~book)
+│ └ inconsistent →
+│   ┆ Δ ownership.depart(common, member, ~book): left │ inconsistent
+│   ┆ ■ stalled
 │ Δ clock.read(from)
 │ ├ at {now} →
 │ │ ┆ Δ handoff.disconnect(common, hall, ~book, now)

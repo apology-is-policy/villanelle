@@ -557,3 +557,12 @@ fn a_job_reply_keeps_its_tube_until_the_last_write_or_the_peer_closes() {
         165,
     );
 }
+
+#[test]
+fn a_peek_charges_the_source_tube_even_when_the_client_uses_another() {
+    check_transport(
+        "tests/beanstalkd/tube_peek.rails",
+        include_str!("beanstalkd/tube_peek.rails"),
+        110,
+    );
+}
