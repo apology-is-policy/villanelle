@@ -10,8 +10,12 @@ import tempfile
 
 import check
 from check import v2_measure
-from replay import CASES, STEPS, inputs, prepare, verify
+from replay import CASES, MODES, STEPS, inputs, prepare, verify
 
+SMALL = [(n, n, mode) for n in (1, 2, 3, 4, 5, 6, 8, 12, 16)
+         for mode in MODES if n > 1 or mode != "churn"]
+SMALL += [(4096, live, mode) for live in (1, 2, 4, 8)
+          for mode in ("ready", "mixed", "pause", "inspect")]
 LANGUAGES = ("villanelle", "rust")
 LAYOUTS = ("scan", "saved", "indexed")
 
@@ -55,7 +59,13 @@ def check_costs(case, language, scan, saved, indexed):
     if n < 160:
         label = (n - 1) * 9 if language == "villanelle" else 8 * n - 1
         queues = 0 if mode == "sparse" else 1 if mode in ("ready", "delay") else 2
-        expected = 200 * (1 if n == 1 else capacity(n)) + label + 96 * n * queues
+        # The directory starts with one element, the heaps with none.
+        # Villanelle doubles any positive capacity. Rust grows these
+        # three singleton vectors to at least four on the first push.
+        slots = 1 if n == 1 else capacity(n)
+        if language == "villanelle":
+            slots = 1 << (n - 1).bit_length()
+        expected = 200 * slots + label + 96 * n * queues
         assert n == live and before == expected, (case, language, before, expected)
 
     # Three slot-to-position vectors and one 24-byte entry per heap position.
@@ -102,7 +112,7 @@ def write(path, fields, rows):
         writer.writerows(rows)
 
 
-def run(directory, args):
+def run(directory, args, workloads):
     measured = args.results
     measured.mkdir(parents=True)
     env = {"trials": args.trials, "repetitions": args.repetitions, "steps": STEPS,
@@ -115,7 +125,8 @@ def run(directory, args):
     assert " 0 failures" in checked and "124 of them compared with the erased semantics, 0 failures" in tested
     env["build"] = [checked.strip().splitlines()[-1], tested.strip().splitlines()[-1]]
     check.build(compiler, directory)
-    scripts = {case: prepare(directory, *case) for case in CASES}
+    scripts = {case: prepare(directory, *case) for case in workloads}
+    assert len(scripts) == len(workloads)
     costs = profiles(directory, scripts)
     print(len(costs), "allocation measurements", flush=True)
     samples = {key: [] for key in costs}
@@ -154,7 +165,8 @@ if __name__ == "__main__":
     parser.add_argument("--trials", type=int, default=14)
     parser.add_argument("--repetitions", type=int, default=3)
     parser.add_argument("--seed", type=int, default=1)
+    parser.add_argument("--small", action="store_true", help="time small populations and returns to them")
     options = parser.parse_args()
     assert options.trials >= 2 and options.repetitions >= 1
     with tempfile.TemporaryDirectory(prefix="tube-heads-") as work:
-        run(Path(work), options)
+        run(Path(work), options, SMALL if options.small else CASES)

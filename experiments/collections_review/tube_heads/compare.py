@@ -5,7 +5,7 @@ import math
 import random
 from pathlib import Path
 from statistics import median
-import sys
+from argparse import ArgumentParser
 import tempfile
 
 import measure as study
@@ -77,19 +77,19 @@ def audit(directory, scripts):
     return details, rows
 
 
-def extract(folder, runs):
+def extract(folder, runs, workloads):
     folder.mkdir(parents=True)
     phases = ("work", "full")
     order = [(layout, lang, phase) for layout in study.LAYOUTS
              for lang in study.LANGUAGES for phase in phases]
     fields = ["peak_tubes", "live", "mode"]
     for i, data in enumerate(runs, 1):
-        times = [(*case, *(data[(*case, *k)][0] for k in order)) for case in study.CASES]
+        times = [(*case, *(data[(*case, *k)][0] for k in order)) for case in workloads]
         names = ["_".join((*k, "ns")) for k in order]
         study.write(folder / f"times-{i}.csv", fields + names, times)
     names = ("calls", "peak_extra", "requested", "before", "after")
     costs = []
-    for case in study.CASES:
+    for case in workloads:
         for layout in study.LAYOUTS:
             values = []
             for lang in study.LANGUAGES:
@@ -111,17 +111,23 @@ def paired(a, one, b, two):
         assert one[k][1] == two[k][1], k
 
 
-def compare(first, second, output=None):
+def compare(first, second, output=None, workloads=study.CASES):
     with tempfile.TemporaryDirectory(prefix="tube-audit-") as work:
-        scripts = {case: study.prepare(Path(work), *case) for case in study.CASES}
+        scripts = {case: study.prepare(Path(work), *case) for case in workloads}
         a, one = audit(first, scripts)
         b, two = audit(second, scripts)
     paired(a, one, b, two)
     print(len(one), "identical allocation profiles")
     if output:
-        extract(output, [one, two])
+        extract(output, [one, two], workloads)
     return one, two
 
 
 if __name__ == "__main__":
-    compare(*map(Path, sys.argv[1:]))
+    parser = ArgumentParser(description=__doc__)
+    parser.add_argument("first", type=Path)
+    parser.add_argument("second", type=Path)
+    parser.add_argument("output", type=Path, nargs="?")
+    parser.add_argument("--small", action="store_true")
+    args = parser.parse_args()
+    compare(args.first, args.second, args.output, study.SMALL if args.small else study.CASES)
