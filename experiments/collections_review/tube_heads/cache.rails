@@ -1,0 +1,76 @@
+import "../../../v2/applications/beanstalkd/tubes.rails" as catalog
+import "scan.rails" as scan
+
+┄ A replacement that improves on the old minimum wins outright.
+┄ If the old winner gets worse or leaves, there is no second
+┄ place here. The next selection must walk the listing.
+pub struct cache {best: scan.heads, dirty: bool}
+
+pub control create() ■ made {value: cache}
+│ Δ scan.empty(): made {best}
+│ ■ made {cache {best, true}}
+╵
+
+control adjust(prior: scan.choice, slot: usize, candidate: scan.choice)
+    ■ kept {winner: scan.choice} │ lost
+│ Δ prior: none → ■ kept {candidate} │ item {old}
+│ ? old.slot ≠ slot →
+│ ┆ Δ scan.consider(prior, candidate): compared {winner}
+│ ┆ ■ kept {winner}
+│ Δ candidate: none → ■ lost │ item {fresh}
+│ Δ scan.before(old, fresh)
+│ ├ yes → ■ lost
+│ └ no  → ■ kept {candidate}
+╵
+
+control revise(best: &~scan.heads, slot: usize, v: scan.heads) ■ kept │ lost
+│ Δ adjust(best.ready, slot, v.ready): kept {r} │ lost → ■ lost
+│ Δ adjust(best.delay, slot, v.delay): kept {t} │ lost → ■ lost
+│ Δ adjust(best.pause, slot, v.pause): kept {p} │ lost → ■ lost
+│ best.ready ← r
+│ best.delay ← t
+│ best.pause ← p
+│ ■ kept
+╵
+
+┄ Report both a removed slot and the slot that filled the gap.
+┄ While dirty, changes are covered by the pending full walk.
+pub control changed(q: &~cache, d: &catalog.directory, slot: usize)
+    ■ updated │ inconsistent
+│ ? slot ≥ len(d.labels) ∨ slot ≥ len(d.states) → ■ inconsistent
+│ ? q.dirty → ■ updated
+│ Δ scan.empty(): made {~next}
+│ Δ catalog.check(d, slot)
+│ ├ live →
+│ │ ┆ Δ scan.read(d.states[slot], slot, d.labels[slot].at)
+│ │ ┆ ├ found {v}    → next ← v
+│ │ ┆ └ inconsistent → ■ inconsistent
+│ ├ missing
+│ └ inconsistent → ■ inconsistent
+│ Δ revise(~q.best, slot, next)
+│ ├ kept
+│ └ lost → q.dirty ← true
+│ ■ updated
+╵
+
+control lookup(q: &cache, how: scan.query) ■ hit │ miss
+│ ? q.dirty → ■ miss
+│ Δ how: look → ■ hit │ resume {now}
+│ Δ q.best.pause: none → ■ hit │ item {p}
+│ ? p.rank ≤ now → ■ miss
+│ ■ hit
+╵
+
+pub control select(q: &~cache, d: &~catalog.directory, how: scan.query)
+    ■ found {value: scan.heads} │ inconsistent
+│ Δ lookup(q, how)
+│ ├ hit → ■ found {q.best}
+│ └ miss
+│ q.dirty ← true
+│ Δ scan.select(~d, how)
+│ ├ found {v} →
+│ │ ┆ q.best ← v
+│ │ ┆ q.dirty ← false
+│ │ ┆ ■ found {v}
+│ └ inconsistent → ■ inconsistent
+╵

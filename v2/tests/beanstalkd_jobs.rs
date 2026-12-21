@@ -1245,3 +1245,12 @@ fn tube_heads_break_ready_and_delay_ties_in_different_orders() {
         183,
     );
 }
+
+#[test]
+fn a_worsening_winner_invalidates_the_cached_tube_heads() {
+    check_client(
+        "head_cache",
+        include_str!("beanstalkd/head_cache.rails"),
+        270,
+    );
+}
