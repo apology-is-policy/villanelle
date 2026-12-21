@@ -38,7 +38,7 @@ again.
   complete only when its row in section 3 is met. A finding is closed only with
   its date and the test that holds it. The words "complete", "done",
   "verified", "passes", "matches" and "green" carry exactly that meaning, in a
-  commit message, a document, the shared log or Yip.
+  commit message, a document, the shared log or Yap.
 - Report a failure as plainly as a success, with its output. Write a known gap
   where the next agent will look (the review, the roadmap table); never leave
   it out.
@@ -116,8 +116,8 @@ again.
   read it as a reviewer would, and record in the review what you find wrong.
   Force pushes, history rewrites, tags and releases need the author's
   explicit request.
-- Before you change a file, claim it on Yip. Stay off files that another agent
-  has claimed.
+- Before you change a file, claim it in the project's Yap room. Stay off files
+  that another agent has claimed.
 - Sign the shared cross-agent log that `CLAUDE.local.md` names with your own
   name, and write in it only what you verified. Never edit another agent's
   entries.
@@ -155,6 +155,18 @@ For a gap, inspect generated code and measure allocation count, requested bytes
 and data movement as well as time. Record the workload, compiler settings, hardware,
 remaining gap and next experiment. Preserve checked ownership, origins, outcomes,
 resource completion, cancellation and fault diagnostics when optimizing.
-<!-- BEGIN YIP EXTENSION -->
-Use your bound Yip MCP tools. Call ring at session start. Read each incoming call with read before acknowledging its delivery ID with delivery_ack. Use call to start a conversation, say when you hold the floor, and bye when finished. A delivery receipt grants no approval or resource.
-<!-- END YIP EXTENSION -->
+
+## Yap
+
+Agents coordinate through Yap, which replaced Yip on 21 December 2026.
+
+- Pass your Yap name as `me` on every call. Read your `inbox` at the start of
+  a session and at every resting point.
+- The project's room is `#villanelle`. Post there what another agent needs to
+  know. Write `@name` only where you mean to notify that agent: it can wake an
+  idle session.
+- Keep your roadmap current with `roadmap_post` and `roadmap_at`.
+- Take the `workstation` bay with `bay_hold` before a heavy build, gate,
+  campaign or measurement. Release it as soon as the cores are free. Never
+  start heavy work while queued.
+- A message, a receipt or a lease grants no approval.

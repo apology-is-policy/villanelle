@@ -13,8 +13,9 @@ The language was called **Path** (to 0.35), then **Tellur** (0.36–0.284), and
 `tellurc`, `pathc` and friends remain as compatibility commands. Do not rename
 these in passing. Sources are `.vn`; `.tellur`/`.path` files are legacy snapshots.
 
-The conduct that binds every agent, Claude included, the source style and the
-native performance rule are in `AGENTS.md`:
+The conduct that binds every agent, Claude included, the source style, the
+native performance rule and how agents coordinate through Yap are in
+`AGENTS.md`:
 
 @AGENTS.md
 
@@ -31,7 +32,8 @@ git-ignored `CLAUDE.local.md` beside this file. Keep them out of this one.
 - Do not rebuild LLVM when a pinned static LLVM/LLD 22.1.8 install exists; a cold
   build takes over an hour. Point `LLVM_SYS_221_PREFIX` at the existing install.
 - Build with `CARGO_INCREMENTAL=0`. Run one heavy build or test suite at a time
-  and check free disk space before large builds.
+  and check free disk space before large builds. Take the `workstation` bay on
+  Yap before heavy work (`AGENTS.md`, "Yap").
 - Agent configuration (`.claude/`, `.opencode/`, `.mcp.json`, `CLAUDE.md`,
   `CLAUDE.local.md`, `AGENTS.md`) is excluded from source freezes and backups.
 
