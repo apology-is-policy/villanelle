@@ -1259,3 +1259,12 @@ fn a_worsening_winner_invalidates_the_cached_tube_heads() {
 fn indexed_tube_heads_keep_both_order_keys_and_positions() {
     check_client("head_rank", include_str!("beanstalkd/head_rank.rails"), 94);
 }
+
+#[test]
+fn indexed_scheduling_replays_the_same_initial_and_updated_heads() {
+    check_client(
+        "head_index",
+        include_str!("beanstalkd/head_index.rails"),
+        453,
+    );
+}

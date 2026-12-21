@@ -1,0 +1,80 @@
+import "../../../v2/applications/beanstalkd/schedule.rails" as schedule
+import "../../../v2/applications/beanstalkd/tubes.rails" as catalog
+import "ranked.rails" as ranked
+import "scan.rails" as scan
+
+pub struct table {ready: ranked.queue, delay: ranked.queue, pause: ranked.queue}
+
+pub control grow(q: &~table, slots: usize) ■ ready │ inconsistent
+│ Δ ranked.grow(~q.ready, slots): ready │ inconsistent → ■ inconsistent
+│ Δ ranked.grow(~q.delay, slots): ready │ inconsistent → ■ inconsistent
+│ forward ranked.grow(~q.pause, slots)
+╵
+
+control refresh(q: &~table, slot: usize, v: scan.heads) ■ updated │ inconsistent
+│ Δ ranked.set(~q.ready, slot, v.ready): updated │ inconsistent → ■ inconsistent
+│ Δ ranked.set(~q.delay, slot, v.delay): updated │ inconsistent → ■ inconsistent
+│ forward ranked.set(~q.pause, slot, v.pause)
+╵
+
+┄ Report an empty slot as well as a moved or a reused one.
+pub control changed(q: &~table, d: &catalog.directory, slot: usize) ■ updated │ inconsistent
+│ ? slot ≥ len(d.labels) ∨ slot ≥ len(d.states) → ■ inconsistent
+│ Δ catalog.check(d, slot)
+│ ├ live →
+│ │ ┆ Δ scan.read(d.states[slot], slot, d.labels[slot].at)
+│ │ ┆ ├ found {v}    → forward refresh(~q, slot, v)
+│ │ ┆ └ inconsistent → ■ inconsistent
+│ ├ missing →
+│ │ ┆ Δ scan.empty(): made {empty}
+│ │ ┆ forward refresh(~q, slot, empty)
+│ └ inconsistent → ■ inconsistent
+╵
+
+pub control create(d: &catalog.directory) ■ made {value: table} │ inconsistent
+│ Δ catalog.shape(d): valid │ inconsistent → ■ inconsistent
+│ Δ ranked.create(): made {r}
+│ Δ ranked.create(): made {t}
+│ Δ ranked.create(): made {p}
+│ ~q := table {r, t, p}
+│ Δ grow(~q, len(d.states)): ready │ inconsistent → ■ inconsistent
+│ ↻ seed(i: usize := 0)
+│ ║ ⊢ i ≤ len(d.order)
+│ ║ ? i = len(d.order) → ■ made {q}
+│ ║ slot := d.order[i]
+│ ║ ? slot ≥ len(d.labels) ∨ d.labels[slot].at ≠ i → ■ inconsistent
+│ ║ Δ changed(~q, d, slot): updated │ inconsistent → ■ inconsistent
+│ ║ ↑ seed(i + 1)
+╵
+
+┄ Poll all expired pauses, including those on empty tubes.
+┄ The next timer lookup can read the remaining three roots.
+control resume(q: &~table, d: &~catalog.directory, now: i64) ■ ready │ inconsistent
+│ ↻ more
+│ ║ Δ ranked.least(q.pause): found {first} │ inconsistent → ■ inconsistent
+│ ║ Δ first: none → ■ ready │ item {p}
+│ ║ ? p.rank > now → ■ ready
+│ ║ Δ catalog.check(d, p.slot)
+│ ║ ├ live
+│ ║ ├ missing      → ■ inconsistent
+│ ║ └ inconsistent → ■ inconsistent
+│ ║ Δ schedule.poll_pause(~d.states[p.slot], now)
+│ ║ ├ resumed
+│ ║ ├ waiting → ■ inconsistent
+│ ║ └ active  → ■ inconsistent
+│ ║ before := len(q.pause.items)
+│ ║ Δ changed(~q, d, p.slot): updated │ inconsistent → ■ inconsistent
+│ ║ ? len(q.pause.items) ≥ before → ■ inconsistent
+│ ║ ↑ more
+╵
+
+pub control select(q: &~table, d: &~catalog.directory, how: scan.query)
+    ■ found {value: scan.heads} │ inconsistent
+│ Δ how
+│ ├ look
+│ └ resume {now} → Δ resume(~q, ~d, now): ready │ inconsistent → ■ inconsistent
+│ Δ ranked.least(q.ready): found {r} │ inconsistent → ■ inconsistent
+│ Δ ranked.least(q.delay): found {t} │ inconsistent → ■ inconsistent
+│ Δ ranked.least(q.pause): found {p} │ inconsistent → ■ inconsistent
+│ ■ found {scan.heads {r, t, p}}
+╵
