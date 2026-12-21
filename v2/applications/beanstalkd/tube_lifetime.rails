@@ -5,11 +5,30 @@ import "tube_stats.rails" as stats
 ┄ Ask only between complete queue operations. A connection
 ┄ receiving a put still uses the tube until the body is stored
 ┄ or discarded. A copy can outlive the job it came from.
-pub control inspect(pool: &store.pool, t: &schedule.tube, copies: u32)
+pub control inspect(pool: &store.pool, t: &schedule.tube)
     ■ keep │ unused │ inconsistent
 │ ? t.number = 0 ∨ t.waiting > t.watchers → ■ inconsistent
 │ Δ stats.job_counts(pool, t): counted {jobs} │ inconsistent → ■ inconsistent
-│ ? t.number = 1 ∨ t.users > 0 ∨ t.watchers > 0 ∨ copies > 0 → ■ keep
+│ ? t.number = 1 ∨ t.users > 0 ∨ t.watchers > 0 ∨ t.copies > 0 → ■ keep
 │ ? jobs.ready > 0 ∨ jobs.delayed > 0 ∨ jobs.buried > 0 ∨ jobs.reserved > 0 → ■ keep
 │ ■ unused
+╵
+
+┄ An idle peer has no outstanding receipt. Charging and releasing
+┄ the same receipt twice must not disturb another writer's copy.
+pub struct receipt {number: usize}
+
+pub control pin(t: &~schedule.tube, r: &~receipt) ■ held │ full │ invalid
+│ ? t.number = 0 ∨ r.number ≠ 0 → ■ invalid
+│ ? t.copies = u32.max → ■ full
+│ t.copies ← t.copies + 1
+│ r.number ← t.number
+│ ■ held
+╵
+
+pub control unpin(t: &~schedule.tube, r: &~receipt) ■ released │ invalid
+│ ? r.number = 0 ∨ t.number ≠ r.number ∨ t.copies = 0 → ■ invalid
+│ t.copies ← t.copies - 1
+│ r.number ← 0
+│ ■ released
 ╵

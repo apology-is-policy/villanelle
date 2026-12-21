@@ -53,7 +53,8 @@ pub control probe(
 │ ? damage = 1 → t.buried_jobs.tube ← 0
 │ ? damage = 2 → t.total_deletes ← 100
 │ ? damage = 3 → t.urgent ← 2
-│ forward life.inspect(s, t, copies)
+│ t.copies ← copies
+│ forward life.inspect(s, t)
 ╵
 
 //! run probe(2, 0, 0, 0, 0, 0, 0) => done unused {}

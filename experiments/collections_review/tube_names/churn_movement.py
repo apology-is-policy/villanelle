@@ -26,7 +26,7 @@ def instrument(module):
     # optimisation. The final machine code can eliminate or combine them.
     label, = re.findall(r"^(%vn2\.struct\.\d+) = type \{ %vn2\.string, i64 \}$", module, re.M)
     tube, = re.findall(r"^(%vn2\.struct\.\d+) = type \{ i64, %vn2\.vec, %vn2\.vec, i64, "
-                       r"%vn2\.variant\.\d+, i64, %vn2\.struct\.\d+, i64, i64, i64, i32, i32, i32 \}$",
+                       r"%vn2\.variant\.\d+, i64, %vn2\.struct\.\d+, i64, i64, i64, i32, i32, i32, i32 \}$",
                        module, re.M)
     record, = re.findall(r"^(%vn2\.struct\.\d+) = type \{ " + re.escape(f"{label}, {tube}") + r" \}$",
                          module, re.M)

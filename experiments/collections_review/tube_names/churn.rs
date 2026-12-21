@@ -37,6 +37,7 @@ pub struct Tube {
     pub users: u32,
     pub watchers: u32,
     pub waiting: u32,
+    pub copies: u32,
 }
 
 impl Tube {

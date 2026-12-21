@@ -112,3 +112,28 @@ argument. The processor can stop comparing after the first difference.
 The second probe uses clang 22 to read the optimised rustc module
 and optimises Villanelle separately from its C driver. Its counts
 exclude scalar instructions, including stores that replaced aggregates.
+
+## Repeat with a copy count, 19 December 2026
+
+A job can be deleted while a copy of its payload keeps its tube
+alive (oracle 16.563). The scheduling state now counts those
+replies. Both implementations have the extra 32-bit field.
+The Villanelle state still occupies 160 bytes on this target.
+
+Repeat the commands above with seeds 3 and 4 and fresh result paths.
+The checks again covered 8,904 timings per run, with the same
+636 allocation profiles as before. All 318 rows of the earlier
+movement probe were byte-identical. The release and debug builds
+emitted identical LLVM to each other (466,270 bytes). The tables
+above retain the earlier measurements.
+
+| Ratio of geometric means | Seed 3 | Seed 4 |
+| --- | ---: | ---: |
+| Separate to combined, commands | 0.9648 | 0.9658 |
+| Separate to combined, full | 0.9942 | 0.9948 |
+| Separate to Rust separate, commands | 1.1172 | 1.1201 |
+| Separate to Rust separate, full | 1.2469 | 1.2502 |
+
+The largest ratio to Rust for the separate vectors was again at
+160 wide names for commands alone and at 4,096 reduced to 256
+wide names for the full run.

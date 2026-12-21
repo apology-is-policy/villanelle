@@ -841,3 +841,12 @@ fn a_tube_survives_while_any_job_watch_user_or_copy_still_needs_it() {
         108,
     );
 }
+
+#[test]
+fn a_reply_releases_only_its_own_reference_even_with_another_copy_in_flight() {
+    check_client(
+        "tube_copies",
+        include_str!("beanstalkd/tube_copies.rails"),
+        110,
+    );
+}

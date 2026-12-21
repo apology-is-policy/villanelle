@@ -3179,6 +3179,11 @@ The tube lifetime predicate now accounts for unfinished copies
 job reply, releasing it on write or close and testing that sequence
 on the named server remain open.
 
+The tube now counts the replies it supplies, one receipt per
+writer (oracle 16.565). The tests cover repeated release against
+the same receipt while another writer still holds a copy.
+The connection still needs to carry the receipt through a write.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

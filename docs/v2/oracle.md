@@ -20300,6 +20300,28 @@ agreed. The checker validated 4,562 certificates. Sixteen
 deliberate changes failed, including keeping a paused tube after
 its last reference and overlooking a single copy.
 
+### 16.565 One copy per writing peer, 19 December 2026
+
+Run `cargo test --test beanstalkd_jobs a_reply_releases` and
+`cargo test --test beanstalkd_jobs a_tube_survives` in `v2`.
+A receipt starts with number zero. Holding a copy charges one
+to the source tube and writes its number. Only a matching release
+clears the receipt and reduces the count. The count has the same
+width as the population. Refuse an increase at its maximum.
+
+The 110 histories include two writers on one tube, repeated charges
+and releases with the same receipt, wrong numbers and both counter
+limits. Both interpreters and the native comparison agreed. The
+checker validated 4,374 certificates. Thirteen changes failed.
+The 108 lifetime cases now read the field and agreed again.
+
+The extra field fits the existing 160 bytes on this target. See
+[the repeat with seeds 3 and 4](../../experiments/collections_review/tube_names/records.md).
+All 636 allocation profiles and all 318 movement profiles agreed
+with the first pair of runs. Both new runs used 8,904 timings.
+The ratios for separate vectors against combined records were
+0.9648 and 0.9658 for the commands alone.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
