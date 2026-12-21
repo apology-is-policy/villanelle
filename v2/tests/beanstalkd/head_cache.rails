@@ -89,6 +89,31 @@ pub control trial(step: u8, op: u8, expire: bool, now: i64)
 │ ■ seen {dirty, r, t, p, rest}
 ╵
 
+┄ Start cold or after a complete lookup. A partial response
+┄ must leave the next complete lookup intact.
+control inspect(step: u8, warm: bool, how: scan.query)
+    ■ seen {r: u64, t: u64, p: usize, ready: u64, delay: u64, pause: usize, blocked: [usize]}
+    ■ broken
+│ Δ sample.setup(step, 0): made {~d} │ broken → ■ broken
+│ Δ cached.create(): made {~q}
+│ ? warm →
+│ ┆ Δ cached.select(~q, ~d, scan.query.look): found │ inconsistent → ■ broken
+│ Δ cached.select(~q, ~d, how): found {first} │ inconsistent → ■ broken
+│ ? ¬q.dirty → ■ broken
+│ Δ sample.show(d, first): seen {r, t, p, rest} │ broken → ■ broken
+│ Δ cached.select(~q, ~d, scan.query.look): found {next} │ inconsistent → ■ broken
+│ ? q.dirty → ■ broken
+│ Δ sample.show(d, next): seen {a, b, c, after} │ broken → ■ broken
+│ ? len(rest) ≠ len(after) → ■ broken
+│ ■ seen {r, t, p, a, b, c, after}
+╵
+
+pub control partial(step: u8, warm: bool, now: i64)
+    ■ seen {r: u64, t: u64, p: usize, ready: u64, delay: u64, pause: usize, blocked: [usize]}
+    ■ broken
+│ forward inspect(step, warm, scan.query.offer {now})
+╵
+
 //! run trial(8, 0, false, 18) => done seen {false, 12, 101, 4, [3]}
 //! run trial(8, 0, true, 8) => done seen {false, 12, 101, 4, [3]}
 //! run trial(8, 0, true, 10) => done seen {false, 6, 101, 0, []}
@@ -359,3 +384,27 @@ pub control trial(step: u8, op: u8, expire: bool, now: i64)
 //! run trial(13, 17, true, 10) => done seen {false, 0, 7, 4, [3, 2]}
 //! run trial(13, 17, true, 12) => done seen {false, 0, 7, 0, []}
 //! run trial(13, 17, true, 15) => done seen {false, 0, 7, 0, []}
+//! run partial(8, false, 0) => done seen {12, 0, 0, 12, 101, 4, [3]}
+//! run partial(8, false, 9) => done seen {12, 0, 0, 12, 101, 4, [3]}
+//! run partial(8, false, 10) => done seen {6, 0, 0, 6, 101, 0, []}
+//! run partial(8, false, 11) => done seen {6, 0, 0, 6, 101, 0, []}
+//! run partial(8, true, 0) => done seen {12, 0, 0, 12, 101, 4, [3]}
+//! run partial(8, true, 9) => done seen {12, 0, 0, 12, 101, 4, [3]}
+//! run partial(8, true, 10) => done seen {6, 0, 0, 6, 101, 0, []}
+//! run partial(8, true, 11) => done seen {6, 0, 0, 6, 101, 0, []}
+//! run partial(9, false, 0) => done seen {12, 0, 0, 12, 101, 1, [0, 1, 3]}
+//! run partial(9, false, 9) => done seen {12, 0, 0, 12, 101, 2, [1, 3]}
+//! run partial(9, false, 10) => done seen {6, 0, 0, 6, 101, 0, []}
+//! run partial(9, false, 11) => done seen {6, 0, 0, 6, 101, 0, []}
+//! run partial(9, true, 0) => done seen {12, 0, 0, 12, 101, 1, [0, 1, 3]}
+//! run partial(9, true, 9) => done seen {12, 0, 0, 12, 101, 2, [1, 3]}
+//! run partial(9, true, 10) => done seen {6, 0, 0, 6, 101, 0, []}
+//! run partial(9, true, 11) => done seen {6, 0, 0, 6, 101, 0, []}
+//! run partial(10, false, 0) => done seen {6, 0, 0, 6, 7, 0, []}
+//! run partial(10, false, 9) => done seen {6, 0, 0, 6, 7, 0, []}
+//! run partial(10, false, 10) => done seen {6, 0, 0, 6, 7, 0, []}
+//! run partial(10, false, 11) => done seen {6, 0, 0, 6, 7, 0, []}
+//! run partial(10, true, 0) => done seen {6, 0, 0, 6, 7, 0, []}
+//! run partial(10, true, 9) => done seen {6, 0, 0, 6, 7, 0, []}
+//! run partial(10, true, 10) => done seen {6, 0, 0, 6, 7, 0, []}
+//! run partial(10, true, 11) => done seen {6, 0, 0, 6, 7, 0, []}

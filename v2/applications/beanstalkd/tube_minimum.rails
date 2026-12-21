@@ -7,7 +7,9 @@ import "tubes.rails" as catalog
 pub copy struct head {rank: i64, tie: u64, slot: usize}
 pub copy variant choice: none │ item {value: head}
 pub copy struct heads {ready: choice, delay: choice, pause: choice}
-pub copy variant query: look │ resume {now: i64}
+┄ An offer needs only the ready head. It polls every paused
+┄ tube but leaves unrelated active tubes without waiters alone.
+pub copy variant query: look │ resume {now: i64} │ offer {now: i64}
 
 pub control empty() ■ made {value: heads}
 │ ■ made {heads {choice.none, choice.none, choice.none}}
@@ -45,6 +47,15 @@ pub control read(t: &schedule.tube, slot: usize, at: usize)
 │ ■ found {value}
 ╵
 
+┄ Leave the other heads empty when returning only the job
+┄ to offer. A scan can skip tubes with no possible recipient.
+pub control report(v: heads, how: query) ■ found {value: heads}
+│ Δ how
+│ ├ offer  → ■ found {heads {v.ready, choice.none, choice.none}}
+│ ├ look   → ■ found {v}
+│ └ resume → ■ found {v}
+╵
+
 ┄ A clock inspection leaves pauses intact. A search for a
 ┄ waiting client also expires pauses on tubes without waiters.
 pub control select(d: &~catalog.directory, how: query)
@@ -53,8 +64,15 @@ pub control select(d: &~catalog.directory, how: query)
 │ Δ empty(): made {~best}
 │ ↻ walk(i: usize := 0)
 │ ║ ⊢ i ≤ len(d.order)
-│ ║ ? i = len(d.order) → ■ found {best}
+│ ║ ? i = len(d.order) → forward report(best, how)
 │ ║ slot := d.order[i]
+│ ║ Δ how
+│ ║ ├ look
+│ ║ ├ resume
+│ ║ └ offer →
+│ ║   ┆ ? slot ≥ len(d.states) → ■ inconsistent
+│ ║   ┆ ? d.states[slot].waiting = 0 →
+│ ║   ┆ ┆ Δ d.states[slot].service: active → ↑ walk(i + 1) │ paused
 │ ║ Δ catalog.check(d, slot)
 │ ║ ├ live
 │ ║ ├ missing      → ■ inconsistent
@@ -62,7 +80,12 @@ pub control select(d: &~catalog.directory, how: query)
 │ ║ ? d.labels[slot].at ≠ i → ■ inconsistent
 │ ║ Δ how
 │ ║ ├ look
-│ ║ └ resume {now} →
+│ ║ ├ resume {at} →
+│ ║ │ ┆ Δ schedule.poll_pause(~d.states[slot], at)
+│ ║ │ ┆ ├ active
+│ ║ │ ┆ ├ waiting
+│ ║ │ ┆ └ resumed
+│ ║ └ offer {now} →
 │ ║   ┆ Δ schedule.poll_pause(~d.states[slot], now)
 │ ║   ┆ ├ active
 │ ║   ┆ ├ waiting

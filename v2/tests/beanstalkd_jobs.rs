@@ -1251,7 +1251,7 @@ fn a_worsening_winner_invalidates_the_cached_tube_heads() {
     check_client(
         "head_cache",
         include_str!("beanstalkd/head_cache.rails"),
-        270,
+        294,
     );
 }
 
@@ -1388,5 +1388,14 @@ fn an_offer_refreshes_the_actual_tube_after_claim_retry_or_a_lost_reply() {
         "offer_heads",
         include_str!("beanstalkd/offer_heads.rails"),
         168,
+    );
+}
+
+#[test]
+fn ready_jobs_across_all_watches_compete_by_priority_then_id_before_selecting_a_worker() {
+    check_client(
+        "global_heads",
+        include_str!("beanstalkd/global_heads.rails"),
+        252,
     );
 }

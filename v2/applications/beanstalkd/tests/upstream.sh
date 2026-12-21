@@ -52,8 +52,7 @@ if [ -n "${QUEUE_TEST_CLIENT:-}" ]; then
     echo "local client"
 else
     if [ "$named" = true ]; then
-        # The full group includes the cross-tube reserve comparison.
-        set -- multi_tube
+        set --
     else
         set -- unknown_command too_long_commandline peek_ok peek_not_found \
             peek_bad_format peek_delayed touch_bad_format bury_bad_format \
@@ -68,7 +67,7 @@ else
             pause unpause_tube reserve_ttr_deadline_soon reserve_job_ttr_deadline_soon \
             close_releases_job quit_releases_job
     fi
-    set -- "$@" underscore 2cmdpacket stats_tube reserve_with_timeout_2conns \
+    set -- "$@" multi_tube underscore 2cmdpacket stats_tube reserve_with_timeout_2conns \
         list_tube use_tube_long longest_command
 fi
 {
