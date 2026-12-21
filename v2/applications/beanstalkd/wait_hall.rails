@@ -2,6 +2,7 @@ import "activity.rails" as activity
 import "clock.rails" as clock
 import "enrollment.rails" as enroll
 import "held.rails" as held
+import "membership.rails" as membership
 import "output.rails" as output
 import "ownership.rails" as ownership
 import "post.rails" as post
@@ -10,6 +11,7 @@ import "session.rails" as session
 import "wait.rails" as wait
 import "wait_room.rails" as room
 import "waiter.rails" as waiter
+import "waiting_lines.rails" as lines
 import "waiting_rows.rails" as rows
 import "wake.rails" as handoff
 
@@ -84,12 +86,59 @@ control unseat(hall: &cell<rows.table>, key: room.ticket, book: &held.ledger)
 │ └ inconsistent → ■ inconsistent
 ╵
 
+┄ A retired seat cannot receive another job. The watches and
+┄ the selected tube stay live while the connection returns its jobs.
+struct departure {current: usize, watches: [lines.watch]}
+
+control retire(
+    common: &cell<session.queue>, hall: &cell<rows.table>, member: activity.roles,
+    key: room.ticket, current: usize, book: &held.ledger
+) ■ retired {saved: departure} │ inconsistent
+│ ? book.owner ≠ key.owner → ■ inconsistent
+│ q: &~session.queue := ~open(common)
+│ Δ session.storage(q): valid │ inconsistent → ■ inconsistent
+│ ~people := q.people
+│ Δ activity.depart(~people, member): gone │ inconsistent → ■ inconsistent
+│ t: &~rows.table := ~open(hall)
+│ Δ membership.retire(q.tubes, ~t.seats, key, current)
+│ ├ retired {watches}
+│ ├ busy         → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+│ q.people ← people
+│ ■ retired {departure {current, watches}}
+╵
+
+control finish(common: &cell<session.queue>, saved: departure) ■ left │ inconsistent
+│ departure {current, watches} := saved
+│ q: &~session.queue := ~open(common)
+│ forward membership.finish(q.pool, ~q.tubes, current, watches)
+╵
+
+control return_jobs(common: &cell<session.queue>, book: &~held.ledger, saved: departure)
+    ■ left │ inconsistent
+│ Δ ownership.drain(common, ~book, schedule.event.disconnected)
+│ ├ empty → forward finish(common, saved)
+│ ├ waiting
+│ └ inconsistent
+│ Δ finish(common, saved): left │ inconsistent
+│ ■ inconsistent
+╵
+
+pub control depart_from(
+    common: &cell<session.queue>, hall: &cell<rows.table>, member: activity.roles,
+    key: room.ticket, current: usize, book: &~held.ledger
+) ■ left │ inconsistent
+│ Δ retire(common, hall, member, key, current, book)
+│ ├ retired {saved}
+│ └ inconsistent → ■ inconsistent
+│ forward return_jobs(common, ~book, saved)
+╵
+
 pub control depart(
     common: &cell<session.queue>, hall: &cell<rows.table>, member: activity.roles,
     key: room.ticket, book: &~held.ledger
 ) ■ left │ inconsistent
-│ Δ unseat(hall, key, book): left │ inconsistent → ■ inconsistent
-│ forward ownership.depart(common, member, ~book)
+│ forward depart_from(common, hall, member, key, 0, ~book)
 ╵
 
 control waiting(common: &cell<session.queue>) ■ active │ none │ inconsistent
