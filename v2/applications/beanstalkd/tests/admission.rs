@@ -1,13 +1,16 @@
 //! Peers that the listener cannot admit: gone before the accept, or
 //! more than the process has descriptors for. Neither ends the service.
-//! And more waiting operations than descriptors.
+//! And more waiting operations than descriptors, and a peer that is
+//! always ready.
 use super::observer::{Peer, value};
 use super::process::Server;
 use std::io::{ErrorKind, Read, Write};
-use std::net::TcpStream;
+use std::net::{Shutdown, TcpStream};
 use std::os::fd::AsRawFd;
 use std::path::Path;
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread;
 use std::time::{Duration, Instant};
 
 const LIMIT: Duration = Duration::from_secs(10);
@@ -143,8 +146,65 @@ fn holders(exe: &Path) {
     server.expect(0, "", "stopped after 41 connections with 0 errors\n");
 }
 
+/// One peer sends commands without pause and reads the replies in
+/// another thread. A peer admitted after it is answered meanwhile.
+fn flood(exe: &Path) {
+    let mut server = Server::spawn(exe, &["-p0"]);
+    let address = server.address();
+    let mut busy = TcpStream::connect_timeout(&address, LIMIT).unwrap();
+    let mut late = TcpStream::connect_timeout(&address, LIMIT).unwrap();
+    late.set_read_timeout(Some(LIMIT)).unwrap();
+    let stop = AtomicBool::new(false);
+    let mut reply = [0; 15];
+    // Stop the busy peer before any assertion, so that a server which
+    // keeps the late peer waiting fails the test and does not hang it.
+    let answered = thread::scope(|scope| {
+        let mut replies = busy.try_clone().unwrap();
+        let reader = scope.spawn(move || {
+            let mut sink = vec![0; 1 << 16];
+            let mut bytes = 0;
+            loop {
+                match replies.read(&mut sink).unwrap() {
+                    0 => return bytes,
+                    n => bytes += n,
+                }
+            }
+        });
+        let writer = scope.spawn(|| {
+            let chunk = b"list-tube-used\r\n".repeat(4096);
+            let mut commands = 0;
+            while !stop.load(Ordering::Relaxed) {
+                busy.write_all(&chunk).unwrap();
+                commands += 4096;
+            }
+            busy.shutdown(Shutdown::Write).unwrap();
+            commands
+        });
+        thread::sleep(Duration::from_millis(200));
+        let answered = late
+            .write_all(b"list-tube-used\r\n")
+            .and_then(|()| late.read_exact(&mut reply));
+        stop.store(true, Ordering::Relaxed);
+        let commands: usize = writer.join().unwrap();
+        // Every command of the busy peer is answered before its end.
+        assert_eq!(reader.join().unwrap(), commands * reply.len());
+        answered
+    });
+    answered.unwrap();
+    assert_eq!(&reply, b"USING default\r\n");
+    drop(late);
+    drop(busy);
+    server.signal("-TERM");
+    server.expect(0, "", "stopped after 2 connections with 0 errors\n");
+}
+
 type Case = (&'static str, fn(&Path));
-pub const CASES: [Case; 3] = [("resets", resets), ("idle", idle), ("holders", holders)];
+pub const CASES: [Case; 4] = [
+    ("resets", resets),
+    ("idle", idle),
+    ("holders", holders),
+    ("flood", flood),
+];
 
 pub fn exercise(exe: &Path) {
     for (name, case) in CASES {

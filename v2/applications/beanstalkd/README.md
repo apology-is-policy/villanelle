@@ -417,8 +417,13 @@ the socket or send call. It leaves the process signal policy alone.
 
 `host/wait.c` supplies `vn2_pick_waiting` for pending queue operations.
 It copies poll interests so each remains valid for the duration of
-the borrow. It retries an interrupted poll and selects the first
-entry with a readiness or error event. A null interest denotes an
+the borrow. It retries an interrupted poll. Of the entries with a
+readiness or error event it selects the first one after the entry
+that it selected last, and returns to the start of the array at its
+end. The scheduler offers the operations in the same order from one
+wait to the next, so the ready operations take turns, and a peer
+that sends commands without pause cannot keep the others waiting
+(the case `flood` of `tests/admission.rs`). A null interest denotes an
 immediate error. If the poll array cannot be allocated, the host
 still selects a null interest first. Without one it falls back to
 the first entry for a nonblocking completion, as on poll failure.
