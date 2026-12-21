@@ -32,9 +32,10 @@ def mix(value, *parts):
     return value
 
 
-def reference(kind, n, stride, names, words):
+def reference(kind, n, stride, names, words, swing=False):
     """Use one table of live slots and a separate listing."""
-    if (kind not in range(3) or not 1 <= n <= 65536 or stride <= 0 or len(names) < n
+    if (kind not in range(5 if swing else 3) or not 1 <= n <= 65536
+            or stride <= 0 or (swing and stride > n) or len(names) < n
             or names[0] != "default" or len(set(names[:n])) != n or len(words) % 3 != 1
             or words[0] not in range(6)):
         return None
@@ -42,20 +43,22 @@ def reference(kind, n, stride, names, words):
         return None
 
     mode = words[0]
-    order = list(range(n))
+    # For a changing population, stride gives the number initially live.
+    order = list(range(stride if swing else n))
     tubes = {s: Tube(s + 1 if mode in (1, 3, 4, 5) else -1,
                      (s + 1) // 2 if mode in (2, 3, 4) else -1,
                      s + 1 if mode == 4 else -1, int(mode in (1, 3, 4)))
-             for s in range(0, n, stride)}
+             for s in (order if swing else range(0, n, stride))}
 
     def drop(slot):
         at = order.index(slot)
         order[at] = order[-1]
         order.pop()
 
-    for s in range(n):
-        if s not in tubes:
-            drop(s)
+    if not swing:
+        for s in range(n):
+            if s not in tubes:
+                drop(s)
     digest = 0
     for i in range(1, len(words), 3):
         op, s, arg = words[i:i + 3]
@@ -63,6 +66,15 @@ def reference(kind, n, stride, names, words):
             for t in tubes.values():
                 if t.paused <= arg:
                     t.paused = -1
+        elif swing and op == 10:
+            if not s or s != order[-1] or arg:
+                return None
+            del tubes[order.pop()]
+        elif swing and op == 11:
+            if s != len(order) or s >= n or arg:
+                return None
+            order.append(s)
+            tubes[s] = Tube()
         elif op:
             if s not in tubes:
                 return None
@@ -81,7 +93,7 @@ def reference(kind, n, stride, names, words):
                 t.waiting = arg
             elif op == 7:
                 t.paused = -1
-            elif op == 9 and s:
+            elif not swing and op == 9 and s:
                 drop(s)
                 tubes[s] = Tube()
                 order.append(s)

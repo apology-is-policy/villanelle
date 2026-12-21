@@ -7,8 +7,7 @@ import subprocess
 import tempfile
 
 import measure as study
-from check import HERE, DRIVER, validate, v2_measure
-from churn_bulk import change
+from check import HERE, DRIVER, change, validate, v2_measure
 
 HEAP = ("insert", "remove_at", "rise", "sink", "note")
 EVENTS = ("scan__select", "scan__read", *(f"heap__{x}_27e8_ranked__first_27e9_" for x in HEAP))

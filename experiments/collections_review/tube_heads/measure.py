@@ -92,16 +92,16 @@ def one(directory, script, layout, language, phase, repetitions):
     return float(ns), tuple(map(int, data[:3] + data[-2:]))
 
 
-def profiles(directory, scripts):
+def profiles(directory, scripts, layouts=LAYOUTS, validate=check_costs):
     result = {}
     for case, script in scripts.items():
-        for layout in range(3):
+        for layout in range(len(layouts)):
             for language in LANGUAGES:
                 for phase in ("work", "full"):
                     _, cost = one(directory, script, layout, language + "-counted", phase, 1)
                     result[case, layout, language, phase] = cost
         for language in LANGUAGES:
-            check_costs(case, language, *(result[case, i, language, "work"] for i in range(3)))
+            validate(case, language, *(result[case, i, language, "work"] for i in range(len(layouts))))
     return result
 
 
@@ -112,22 +112,29 @@ def write(path, fields, rows):
         writer.writerows(rows)
 
 
-def run(directory, args, workloads):
+def run(directory, args, workloads, swing=None):
+    layouts = swing.LAYOUTS if swing else LAYOUTS
+    build_script = swing.prepare if swing else prepare
+    validate = swing.check_costs if swing else check_costs
     measured = args.results
     measured.mkdir(parents=True)
     env = {"trials": args.trials, "repetitions": args.repetitions, "steps": STEPS,
            "seed": args.seed, "before": v2_measure.environment(check.HERE)}
-    verify()
+    if swing:
+        swing.verify()
+    else:
+        verify()
     compiler = args.vn2.resolve()
-    program = check.HERE / "heads.rails"
+    program = check.HERE / ("swing.rails" if swing else "heads.rails")
     checked = v2_measure.run(compiler, "check", program).stdout
     tested = v2_measure.run(compiler, "test", program).stdout
-    assert " 0 failures" in checked and "124 of them compared with the erased semantics, 0 failures" in tested
+    count = 183 if swing else 124
+    assert " 0 failures" in checked and f"{count} of them compared with the erased semantics, 0 failures" in tested
     env["build"] = [checked.strip().splitlines()[-1], tested.strip().splitlines()[-1]]
-    check.build(compiler, directory)
-    scripts = {case: prepare(directory, *case) for case in workloads}
+    check.build(compiler, directory, swing=swing is not None)
+    scripts = {case: build_script(directory, *case) for case in workloads}
     assert len(scripts) == len(workloads)
-    costs = profiles(directory, scripts)
+    costs = profiles(directory, scripts, layouts, validate)
     print(len(costs), "allocation measurements", flush=True)
     samples = {key: [] for key in costs}
     randomizer = random.Random(args.seed)
@@ -138,7 +145,7 @@ def run(directory, args, workloads):
         for key in cases:
             case, layout, language, phase = key
             ns, _ = one(directory, scripts[case], layout, language, phase, args.repetitions)
-            trials.append((trial, *case, LAYOUTS[layout], language, phase, ns))
+            trials.append((trial, *case, layouts[layout], language, phase, ns))
             if trial:
                 samples[key].append(ns)
         print("round", trial, len(cases), "checked samples", flush=True)
@@ -150,7 +157,7 @@ def run(directory, args, workloads):
         case, layout, language, phase = key
         script = scripts[case]
         assert len(times) == args.trials - 1
-        rows.append((*case, LAYOUTS[layout], language, phase, median(times),
+        rows.append((*case, layouts[layout], language, phase, median(times),
                      *costs[key], *script.result))
     write(measured / "summary.csv", [*columns, "ns", "calls", "peak_extra", "requested",
                                     "before", "after", "digest", "final"], rows)

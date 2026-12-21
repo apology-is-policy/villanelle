@@ -10,8 +10,7 @@ import subprocess
 import tempfile
 
 import measure as study
-from check import HERE, DRIVER, validate, v2_measure
-from churn_bulk import change, instrument, PROBE
+from check import HERE, DRIVER, PROBE, change, instrument, validate, v2_measure
 
 
 def build(directory, vn2, cc):

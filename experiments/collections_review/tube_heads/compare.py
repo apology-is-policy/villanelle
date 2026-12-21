@@ -21,15 +21,18 @@ def key(row):
             row["layout"], row["language"], row["phase"])
 
 
-def audit(directory, scripts):
+def audit(directory, scripts, swing=None):
+    layouts = swing.LAYOUTS if swing else study.LAYOUTS
+    validate = swing.check_costs if swing else study.check_costs
     details = json.loads((directory / "environment.json").read_text())
     assert details["steps"] == study.STEPS and details["repetitions"] > 0
-    assert "7066 certificates validated, 0 failures" in details["build"][0]
-    assert "124 of them compared with the erased semantics, 0 failures" in details["build"][1]
+    certs, runs = (7406, 183) if swing else (7066, 124)
+    assert f"{certs} certificates validated, 0 failures" in details["build"][0]
+    assert f"{runs} of them compared with the erased semantics, 0 failures" in details["build"][1]
     count = details["trials"]
     assert count > 1
     cases = {(*case, layout, lang, phase)
-             for case in scripts for layout in study.LAYOUTS
+             for case in scripts for layout in layouts
              for lang in study.LANGUAGES for phase in ("work", "full")}
     samples = {k: {} for k in cases}
     seen = []
@@ -43,7 +46,7 @@ def audit(directory, scripts):
     generator = random.Random(details["seed"])
     for trial in range(count):
         order = [(*case, layout, lang, phase)
-                 for case in scripts for layout in study.LAYOUTS
+                 for case in scripts for layout in layouts
                  for lang in study.LANGUAGES for phase in ("work", "full")]
         generator.shuffle(order)
         begin = trial * len(order)
@@ -67,8 +70,8 @@ def audit(directory, scripts):
     assert rows.keys() == cases
     for case in scripts:
         for lang in study.LANGUAGES:
-            profiles = (rows[(*case, layout, lang, "work")][1] for layout in study.LAYOUTS)
-            study.check_costs(case, lang, *profiles)
+            profiles = (rows[(*case, layout, lang, "work")][1] for layout in layouts)
+            validate(case, lang, *profiles)
     for k in cases:
         if k[-1] == "work":
             a, b = rows[k][1], rows[(*k[:-1], "full")][1]
@@ -77,10 +80,10 @@ def audit(directory, scripts):
     return details, rows
 
 
-def extract(folder, runs, workloads):
+def extract(folder, runs, workloads, layouts=study.LAYOUTS):
     folder.mkdir(parents=True)
     phases = ("work", "full")
-    order = [(layout, lang, phase) for layout in study.LAYOUTS
+    order = [(layout, lang, phase) for layout in layouts
              for lang in study.LANGUAGES for phase in phases]
     fields = ["peak_tubes", "live", "mode"]
     for i, data in enumerate(runs, 1):
@@ -90,7 +93,7 @@ def extract(folder, runs, workloads):
     names = ("calls", "peak_extra", "requested", "before", "after")
     costs = []
     for case in workloads:
-        for layout in study.LAYOUTS:
+        for layout in layouts:
             values = []
             for lang in study.LANGUAGES:
                 for phase in phases:
@@ -111,15 +114,16 @@ def paired(a, one, b, two):
         assert one[k][1] == two[k][1], k
 
 
-def compare(first, second, output=None, workloads=study.CASES):
+def compare(first, second, output=None, workloads=study.CASES, swing=None):
+    prepare = swing.prepare if swing else study.prepare
     with tempfile.TemporaryDirectory(prefix="tube-audit-") as work:
-        scripts = {case: study.prepare(Path(work), *case) for case in workloads}
-        a, one = audit(first, scripts)
-        b, two = audit(second, scripts)
+        scripts = {case: prepare(Path(work), *case) for case in workloads}
+        a, one = audit(first, scripts, swing)
+        b, two = audit(second, scripts, swing)
     paired(a, one, b, two)
     print(len(one), "identical allocation profiles")
     if output:
-        extract(output, [one, two], workloads)
+        extract(output, [one, two], workloads, swing.LAYOUTS if swing else study.LAYOUTS)
     return one, two
 
 

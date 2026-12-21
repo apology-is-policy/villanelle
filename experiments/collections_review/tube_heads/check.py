@@ -9,8 +9,15 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 DRIVER = HERE.parent / "tube_names"
-sys.path.insert(0, str(DRIVER))
-from churn_check import CASES, encode, validate, v2_measure
+# The driver imports a helper from the experiments root. Restore
+# the search path so measure and compare refer to this study.
+original = sys.path.copy()
+try:
+    sys.path.insert(0, str(DRIVER))
+    from churn_check import CASES, encode, validate, v2_measure
+    from churn_bulk import change, instrument, PROBE
+finally:
+    sys.path[:] = original
 
 
 def examples(swing=False):
