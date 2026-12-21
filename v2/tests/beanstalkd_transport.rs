@@ -584,3 +584,12 @@ fn disconnect_with_named_tubes_returns_claims_before_releasing_watches() {
         164,
     );
 }
+
+#[test]
+fn a_bounded_kick_stays_on_the_selected_tube_and_source_queue() {
+    check_transport(
+        "tests/beanstalkd/tube_kick.rails",
+        include_str!("beanstalkd/tube_kick.rails"),
+        140,
+    );
+}

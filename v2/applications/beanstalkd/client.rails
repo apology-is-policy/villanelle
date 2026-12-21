@@ -419,7 +419,7 @@ async control step(
 │ │ ┆ forward alter(common, table, ~who.book, id, ownership.change.touch {now}, used)
 │ ├ kick {bound, used} →
 │ │ ┆ Δ current(common, table, ~who.book, from): at {now} │ stop {why} → ■ stop {why}
-│ │ ┆ Δ handoff.kick(common, table, bound, now)
+│ │ ┆ Δ handoff.kick(common, table, who.selected, bound, now)
 │ │ ┆ ├ kicked {n}   → forward word(reply.status.kick_count {n}, used)
 │ │ ┆ └ inconsistent → ■ stop {finish.broken}
 │ ├ kick_job {id, used} →
