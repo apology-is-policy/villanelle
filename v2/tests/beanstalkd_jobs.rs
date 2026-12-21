@@ -1119,3 +1119,12 @@ fn a_tube_choice_updates_the_admitted_peer_and_owns_its_reply() {
         152,
     );
 }
+
+#[test]
+fn an_offer_returns_the_source_tube_even_with_an_earlier_lease_elsewhere() {
+    check_client(
+        "offer_tube",
+        include_str!("beanstalkd/offer_tube.rails"),
+        160,
+    );
+}

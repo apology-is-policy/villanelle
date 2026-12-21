@@ -19,12 +19,12 @@ pub control offer(q: &~session.queue, slot: entry, now: i64)
 │ ├ waiting {item}
 │ └ finished {saved, why} → ■ inactive {entry.finished {saved, why}}
 │ Δ post.offer(~q, ▾item, now)
-│ ├ pending {retry}     → ■ waiting {entry.waiting {▾retry}}
-│ ├ sent {book, until}  → ■ finished {entry.finished {book, finish.sent {until}}}
-│ ├ gone {book}         → ■ finished {entry.finished {book, finish.gone}}
-│ ├ overflow {book}     → ■ finished {entry.finished {book, finish.overflow}}
-│ ├ exhausted {book}    → ■ finished {entry.finished {book, finish.exhausted}}
-│ └ inconsistent {book} → ■ finished {entry.finished {book, finish.inconsistent}}
+│ ├ pending {retry}            → ■ waiting {entry.waiting {▾retry}}
+│ ├ sent {book, until, number} → ■ finished {entry.finished {book, finish.sent {until}}}
+│ ├ gone {book}                → ■ finished {entry.finished {book, finish.gone}}
+│ ├ overflow {book}            → ■ finished {entry.finished {book, finish.overflow}}
+│ ├ exhausted {book}           → ■ finished {entry.finished {book, finish.exhausted}}
+│ └ inconsistent {book}        → ■ finished {entry.finished {book, finish.inconsistent}}
 ╵
 
 ┄ Returning a finished entry must not withdraw a second time.
