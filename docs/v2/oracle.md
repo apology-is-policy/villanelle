@@ -20693,6 +20693,16 @@ descriptors. The case `holders` has forty clients with a job each under a
 table of 64. The C test `wait` offers sixty timers and two sockets under
 a limit of sixteen and counts two entries.
 
+### 16.589 Ready operations take turns, 21 December 2026
+
+RA3. The host selected the first ready entry in the order of spawning, so
+a client that sent commands without pause kept every later one waiting.
+The search now begins after the entry selected last. In the case
+`flood` a second client is answered while the first sends blocks of
+4,096 commands, and every command of the first is answered too. The
+choice of the host is free in the semantics ([E-AwaitHost]), so no
+rule and no script changed.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

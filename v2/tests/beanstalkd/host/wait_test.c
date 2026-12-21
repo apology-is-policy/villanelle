@@ -140,6 +140,24 @@ int main(void) {
     CHECK(setrlimit(RLIMIT_NOFILE, &all) == 0);
     timers = 0;
 
+    /* Ready operations take turns. The search begins after the entry
+     * selected last and returns to the first one at the end. */
+    struct pollfd third = {pair[1], POLLOUT, 0}, quiet = {pair[1], POLLIN, 0};
+    void *ready[] = {(void *)queue_writable(a), (void *)queue_writable(b), &third};
+    expect(ready, 3, 0, 1);
+    expect(ready, 3, 1, 1);
+    expect(ready, 3, 2, 1);
+    expect(ready, 3, 0, 1);
+    expect(ready, 2, 1, 1);
+    expect(ready, 2, 0, 1);
+    expect(ready, 2, 1, 1);
+    void *late[] = {(void *)queue_writable(a), &quiet, (void *)queue_writable(b)};
+    expect(late, 3, 2, 1);
+    expect(late, 3, 0, 1);
+    expect(late, 3, 2, 1);
+    expect(late, 1, 0, 1);
+    expect(late, 1, 0, 1);
+
     CHECK(close(other[1]) == 0);
     vn2_start_queue_read(&r);
     vn2_start_queue_read(&s);
@@ -150,6 +168,6 @@ int main(void) {
     CHECK(vn2_ext_queue_close(a) == VN2_QUEUE_CLOSE_CLOSED);
     CHECK(vn2_ext_queue_close(b) == VN2_QUEUE_CLOSE_CLOSED);
     CHECK(close(pair[1]) == 0);
-    puts("fourteen selections, sixty timers and two undisturbed streams");
+    puts("twenty-six selections, sixty timers and two undisturbed streams");
     return 0;
 }

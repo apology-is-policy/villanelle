@@ -16,6 +16,13 @@ static int timeout_ms(int64_t remaining) {
     return (int)((remaining + 999999) / 1000000);
 }
 
+/* Where the search for a ready descriptor begins: after the entry
+ * that the last one selected, so that a peer that is always ready
+ * cannot keep the others waiting. The array keeps the order of its
+ * members between calls. One that comes or goes shifts those after
+ * it, and an operation can then miss a turn, not every turn. */
+static uint64_t turn;
+
 /* The scheduler offers a nonempty array. A null state is already
  * finished with an error. Prefer it even if the poll array cannot
  * be allocated. Otherwise fall back to a nonblocking completion. */
@@ -83,15 +90,19 @@ uint64_t vn2_pick_waiting(void *const *states, uint64_t count) {
             /* Include hangups and errors. The operation itself observes
              * remaining input or the socket error when it completes. */
             nfds_t at = 0;
+            int found = 0;
             for (uint64_t i = 0; i < count; i++) {
                 const struct pollfd *interest = states[i];
-                if (interest->fd < 0)
+                if (interest->fd < 0 || !fds[at++].revents)
                     continue;
-                if (fds[at++].revents) {
+                if (!found || i >= turn) {
                     selected = i;
-                    break;
+                    found = 1;
                 }
+                if (i >= turn)
+                    break;
             }
+            turn = selected + 1;
         }
         break;
     }
