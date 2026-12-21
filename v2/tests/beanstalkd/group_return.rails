@@ -57,7 +57,7 @@ control send(
 │ Δ lines.delivered(~t.seats.lists, slot, key.client): removed → ■ sent │ invalid → ■ broken
 ╵
 
-control collect(
+pub control collect(
     common: &cell<session.queue>, table: &cell<rows.table>, who: activity.roles,
     key: room.ticket, book: &~held.ledger, source: usize
 )
@@ -94,7 +94,7 @@ control pair(
 │ ■ ready {left, right}
 ╵
 
-async control read(f: future<output.pending>, id: u8) ■ reply {job: u8} │ broken
+pub async control read(f: future<output.pending>, id: u8) ■ reply {job: u8} │ broken
 │ ~answer := f
 │ Δ await take(~answer): given {send} │ abandoned → ■ reply {0} │ cancelled → ■ broken
 │ ? send.header ≠ "RESERVED {id} 2\r\n" ∨ len(send.data) ≠ 2 → ■ broken
