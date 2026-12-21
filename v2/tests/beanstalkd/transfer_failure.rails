@@ -17,6 +17,7 @@ control prepare(common: &cell<session.queue>, unmatched: bool, paused: bool)
 │ ┆ Δ home.edit(~q): found {backing, primary} │ missing → ■ broken
 │ ┆ primary.watchers ← 1
 │ ┆ primary.waiting ← 1
+│ ┆ q.waiting ← 1
 │ ■ ready
 ╵
 
@@ -31,7 +32,8 @@ pub async control start(socket: &queue_listener, count: u64, unmatched: bool, pa
 │ final := contents(common)
 │ initial: u32 := ? unmatched → 1 │ 0
 │ Δ home.read(final): found {primary} │ missing → ■ broken
-│ ? primary.users ≠ 0 ∨ primary.watchers ≠ initial ∨ primary.waiting ≠ initial
+│ ? final.waiting ≠ initial ∨ primary.users ≠ 0 ∨ primary.watchers ≠ initial
+│   ∨ primary.waiting ≠ initial
 │   ∨ final.people.current ≠ 0 ∨ final.people.workers ≠ 0
 │   ∨ final.pool.directory.timeouts ≠ 0 → ■ broken
 │ ■ result {why, admitted, failures, len(primary.ready)}

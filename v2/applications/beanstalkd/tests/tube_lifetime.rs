@@ -31,10 +31,81 @@ fn counts(p: &mut Peer, name: &str, users: u64, watches: u64) -> String {
     report
 }
 
+// A paused tube disappears with its last use and watch. The
+// permanent default remains in the server list after ignore.
+fn selected(p: &mut Peer) {
+    p.exchange(b"use red\r\n", "USING red");
+    p.exchange(b"watch red\r\n", "WATCHING 2");
+    p.exchange(b"ignore default\r\n", "WATCHING 1");
+    p.exchange(b"list-tube-used\r\n", "USING red");
+    list(p, false, "default red");
+    list(p, true, "red");
+    p.exchange(b"stats-tube RED\r\n", "NOT_FOUND");
+    p.exchange(b"pause-tube red 900\r\n", "PAUSED");
+    let r = counts(p, "red", 1, 1);
+    field(&r, "cmd-pause-tube", 1);
+    field(&r, "pause", 900);
+    field(&p.document(b"stats\r\n"), "current-tubes", 2);
+    p.exchange(b"use default\r\n", "USING default");
+    counts(p, "red", 0, 1);
+    p.exchange(b"watch default\r\n", "WATCHING 2");
+    p.exchange(b"ignore red\r\n", "WATCHING 1");
+    p.exchange(b"stats-tube red\r\n", "NOT_FOUND");
+    field(&p.document(b"stats\r\n"), "current-tubes", 1);
+    println!("The server lists default red. The client watches red. Removing red leaves default.");
+}
+
+// Grow past the port's lookup threshold. Remove a middle,
+// first nondefault and last entry, then add a previously
+// removed name. Both visible orders follow swap removal.
+fn cross(p: &mut Peer) {
+    let mut names = vec![String::from("default")];
+    for n in 1..=160 {
+        let name = format!("t{n:03}");
+        p.exchange(
+            format!("watch {name}\r\n").as_bytes(),
+            &format!("WATCHING {}", n + 1),
+        );
+        names.push(name);
+        if n >= 158 {
+            list(p, false, &names.join(" "));
+            list(p, true, &names.join(" "));
+            field(&p.document(b"stats\r\n"), "current-tubes", n + 1);
+        }
+    }
+    for i in [77, 1, 158, 15, 2] {
+        let name = names.swap_remove(i);
+        p.exchange(
+            format!("ignore {name}\r\n").as_bytes(),
+            &format!("WATCHING {}", names.len()),
+        );
+        p.exchange(format!("stats-tube {name}\r\n").as_bytes(), "NOT_FOUND");
+        list(p, true, &names.join(" "));
+        list(p, false, &names.join(" "));
+    }
+    for name in ["t077", "T077", "t001"] {
+        names.push(name.to_owned());
+        p.exchange(
+            format!("watch {name}\r\n").as_bytes(),
+            &format!("WATCHING {}", names.len()),
+        );
+        counts(p, name, 0, 1);
+    }
+    p.exchange(b"watch t077\r\n", "WATCHING 159");
+    p.exchange(b"pause-tube t077 123\r\n", "PAUSED");
+    field(&counts(p, "t077", 0, 1), "pause", 123);
+    field(&counts(p, "T077", 0, 1), "pause", 0);
+    list(p, false, &names.join(" "));
+    list(p, true, &names.join(" "));
+    field(&p.document(b"stats\r\n"), "current-tubes", 159);
+    println!("Lists agree at 159, 160 and 161 tubes and after five removals and three additions.");
+}
+
 fn observe(addr: SocketAddr) {
     assert!(addr.ip().is_loopback());
     let mut p = Peer::new(addr);
     let mut x = Peer::new(addr);
+    selected(&mut x);
     list(&mut p, false, "default");
     x.exchange(b"ignore default\r\n", "NOT_IGNORED");
     for _ in 0..2 {
@@ -103,6 +174,10 @@ fn observe(addr: SocketAddr) {
     list(&mut p, false, "default A D B C");
     list(&mut p, true, "default A B C D");
     p.quit();
+    let mut y = Peer::new(addr);
+    list(&mut y, false, "default");
+    cross(&mut y);
+    y.quit();
     println!("The server lists default A D B C. The survivor watches default A B C D.");
 }
 

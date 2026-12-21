@@ -57,7 +57,6 @@ async control talk(
 │ ├ failed        → 2
 │ ├ cancelled     → 3
 │ ├ invalid_count → 4
-│ ├ unsupported   → 5
 │ └ broken        → 6
 │ Δ await sample.finish(common, table, a, b)
 │ ├ result {state, ids, times}

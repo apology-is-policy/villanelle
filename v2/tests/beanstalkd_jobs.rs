@@ -1218,3 +1218,21 @@ fn pickup_and_shutdown_remove_every_membership_and_return_uncollected_claims() {
         119,
     );
 }
+
+#[test]
+fn only_the_selected_tube_spends_a_turn_when_the_worker_watches_several() {
+    check_client(
+        "group_select",
+        include_str!("beanstalkd/group_select.rails"),
+        224,
+    );
+}
+
+#[test]
+fn a_side_tube_withdrawal_preserves_the_next_turn_on_the_default_line() {
+    check_client(
+        "group_turns",
+        include_str!("beanstalkd/group_turns.rails"),
+        110,
+    );
+}

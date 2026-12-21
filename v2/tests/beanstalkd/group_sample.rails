@@ -1,0 +1,214 @@
+import "group_return.rails" as sample
+import "../../applications/beanstalkd/activity.rails" as activity
+import "../../applications/beanstalkd/clock.rails" as clock
+import "../../applications/beanstalkd/held.rails" as held
+import "../../applications/beanstalkd/output.rails" as output
+import "../../applications/beanstalkd/ownership.rails" as ownership
+import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/wait_hall.rails" as hall
+import "../../applications/beanstalkd/waiting_rows.rails" as rows
+
+┄ Leave the tube paused while the owner departs. A successful
+┄ return and a failed clock both leave the jobs available later.
+control keep(
+    common: &cell<session.queue>, book: &~held.ledger, member: &~activity.roles,
+    slot: usize, n: u8
+)
+    ■ ready │ broken
+│ Δ session.pause_on(common, slot, 0, 9): paused │ overflow → ■ broken │ inconsistent → ■ broken
+│ ~i: u8 := 0
+│ ↻ more
+│ ║ ? i ≥ n → ■ ready
+│ ║ i ← i + 1
+│ ║ Δ session.begin_on(common, slot, 7, 0, 8, 0)
+│ ║ ├ issued {job}
+│ ║ ├ no_ids       → ■ broken
+│ ║ └ inconsistent → ■ broken
+│ ║ Δ session.finish(common, job, 0, [i, 0])
+│ ║ ├ inserted {id} → ? id ≠ u64(i) → ■ broken
+│ ║ ├ missing       → ■ broken
+│ ║ ├ overflow      → ■ broken
+│ ║ └ inconsistent  → ■ broken
+│ ║ Δ ownership.claim(common, ~book, ~member, id, 1)
+│ ║ ├ reserved {message, until, number} → ? number ≠ slot +| 1 → ■ broken
+│ ║ ├ missing                           → ■ broken
+│ ║ ├ exhausted                         → ■ broken
+│ ║ ├ overflow                          → ■ broken
+│ ║ └ inconsistent                      → ■ broken
+│ ║ ↑ more
+╵
+
+control depart(
+    common: &cell<session.queue>, table: &cell<rows.table>, home: bool, slot: usize, n: u8,
+    damage: u8
+)
+    ■ returned {code: u8, reply: future<output.pending>} │ broken
+    uses clock.read
+│ Δ hall.join(common, table): joined {~member, key} │ full → ■ broken │ inconsistent → ■ broken
+│ Δ held.create(key.owner): made {~book}
+│ Δ sample.join(common, table, home): joined {other, watching, ~ledger, answer} │ broken → ■ broken
+│ Δ keep(common, ~book, ~member, slot, n): ready │ broken → ■ broken
+│ ? damage = 1 →
+│ ┆ q: &~session.queue := ~open(common)
+│ ┆ ? ¬home ∨ q.waiting ≠ 1 → ■ broken
+│ ┆ q.waiting ← 0
+│ ~ticket := key
+│ ? damage = 2 → ticket.owner ← 3
+│ code: u8 := Δ hall.disconnect(common, table, member, ticket, 0, ~book, clock.source.live)
+│ ├ left         → 0
+│ ├ inconsistent → 1
+│ └ stalled      → 2
+│ ? damage = 1 →
+│ ┆ repair: &~session.queue := ~open(common)
+│ ┆ ? repair.waiting ≠ 0 → ■ broken
+│ ┆ repair.waiting ← 1
+│ ? code = 1 →
+│ ┆ ? len(book.due.items) ≠ usize(n) → ■ broken
+│ ┆ Δ hall.depart(common, table, member, key, ~book): left │ inconsistent → ■ broken
+│ ? len(book.due.items) ≠ 0 → ■ broken
+│ state: &~session.queue := ~open(common)
+│ ? state.people.current ≠ 1 ∨ state.people.workers ≠ 1 ∨ state.waiting ≠ 1 → ■ broken
+│ ? len(state.tubes.states) ≠ 3 ∨ state.tubes.states[0].waiting ≠ (? home → 1 │ 0) → ■ broken
+│ ? state.tubes.states[0].users ≠ 1 ∨ state.tubes.states[0].watchers ≠ (? home → 1 │ 0) → ■ broken
+│ ? state.tubes.states[1].watchers ≠ 1 ∨ state.tubes.states[2].watchers ≠ 1 → ■ broken
+│ ? state.tubes.states[1].waiting ≠ 1 ∨ state.tubes.states[2].waiting ≠ 1 → ■ broken
+│ Δ sample.collect(common, table, other, watching, ~ledger, 0): returned │ broken → ■ broken
+│ ■ returned {code, answer}
+╵
+
+pub async control trial(home: bool, slot: usize, n: u8, damage: u8)
+    ■ seen {code: u8, jobs: usize, tubes: usize} │ broken
+    uses clock.read
+│ Δ session.create(): made {common}
+│ Δ hall.create(): made {table}
+│ r: Δ depart(common, table, home, slot, n, damage)
+│ ├ returned {code, reply}
+│ └ broken
+│ Δ hall.close(common, ▾table): closed │ inconsistent → ■ broken
+╞═ r.broken: ■ broken
+│ Δ await sample.read(reply, 1): reply {value} │ broken → ■ broken
+│ ? value ≠ 0 → ■ broken
+│ q := contents(common)
+│ ? q.people.current ≠ 0 ∨ q.people.workers ≠ 0 ∨ q.pool.directory.timeouts ≠ 0 → ■ broken
+│ ∀ t ∈ q.tubes.states
+│ ║ ? t.users ≠ 0 ∨ t.watchers ≠ 0 → ■ broken
+│ Δ sample.inspect(q): free {count} │ broken → ■ broken
+│ ? n > 0 →
+│ ┆ ? slot ≥ len(q.tubes.states) ∨ len(q.tubes.states[slot].ready) ≠ count → ■ broken
+│ ■ seen {code, count, len(q.tubes.order)}
+╵
+
+//! run trial(false, 1, 1, 0) with [queue_now -> at {13}] => done seen {0, 1, 2} trace [queue_now() -> at {13}]
+//! run trial(false, 1, 1, 0) with [queue_now -> at {1000000000}] => done seen {0, 1, 2} trace [queue_now() -> at {1000000000}]
+//! run trial(false, 1, 1, 0) with [queue_now -> at {8000000000}] => done seen {0, 1, 2} trace [queue_now() -> at {8000000000}]
+//! run trial(false, 1, 1, 0) with [queue_now -> failed] => done seen {2, 1, 2} trace [queue_now() -> failed]
+//! run trial(false, 1, 1, 2) => done seen {1, 1, 2} trace []
+//! run trial(false, 1, 0, 0) => done seen {0, 0, 1} trace []
+//! run trial(false, 1, 0, 2) => done seen {1, 0, 1} trace []
+//! run trial(false, 1, 2, 0) with [queue_now -> at {13}] => done seen {0, 2, 2} trace [queue_now() -> at {13}]
+//! run trial(false, 1, 2, 0) with [queue_now -> at {1000000000}] => done seen {0, 2, 2} trace [queue_now() -> at {1000000000}]
+//! run trial(false, 1, 2, 0) with [queue_now -> at {8000000000}] => done seen {0, 2, 2} trace [queue_now() -> at {8000000000}]
+//! run trial(false, 1, 2, 0) with [queue_now -> failed] => done seen {2, 2, 2} trace [queue_now() -> failed]
+//! run trial(false, 1, 2, 2) => done seen {1, 2, 2} trace []
+//! run trial(false, 1, 4, 0) with [queue_now -> at {13}] => done seen {0, 4, 2} trace [queue_now() -> at {13}]
+//! run trial(false, 1, 4, 0) with [queue_now -> at {1000000000}] => done seen {0, 4, 2} trace [queue_now() -> at {1000000000}]
+//! run trial(false, 1, 4, 0) with [queue_now -> at {8000000000}] => done seen {0, 4, 2} trace [queue_now() -> at {8000000000}]
+//! run trial(false, 1, 4, 0) with [queue_now -> failed] => done seen {2, 4, 2} trace [queue_now() -> failed]
+//! run trial(false, 1, 4, 2) => done seen {1, 4, 2} trace []
+//! run trial(false, 2, 1, 0) with [queue_now -> at {13}] => done seen {0, 1, 2} trace [queue_now() -> at {13}]
+//! run trial(false, 2, 1, 0) with [queue_now -> at {1000000000}] => done seen {0, 1, 2} trace [queue_now() -> at {1000000000}]
+//! run trial(false, 2, 1, 0) with [queue_now -> at {8000000000}] => done seen {0, 1, 2} trace [queue_now() -> at {8000000000}]
+//! run trial(false, 2, 1, 0) with [queue_now -> failed] => done seen {2, 1, 2} trace [queue_now() -> failed]
+//! run trial(false, 2, 1, 2) => done seen {1, 1, 2} trace []
+//! run trial(false, 2, 0, 0) => done seen {0, 0, 1} trace []
+//! run trial(false, 2, 0, 2) => done seen {1, 0, 1} trace []
+//! run trial(false, 2, 2, 0) with [queue_now -> at {13}] => done seen {0, 2, 2} trace [queue_now() -> at {13}]
+//! run trial(false, 2, 2, 0) with [queue_now -> at {1000000000}] => done seen {0, 2, 2} trace [queue_now() -> at {1000000000}]
+//! run trial(false, 2, 2, 0) with [queue_now -> at {8000000000}] => done seen {0, 2, 2} trace [queue_now() -> at {8000000000}]
+//! run trial(false, 2, 2, 0) with [queue_now -> failed] => done seen {2, 2, 2} trace [queue_now() -> failed]
+//! run trial(false, 2, 2, 2) => done seen {1, 2, 2} trace []
+//! run trial(false, 2, 4, 0) with [queue_now -> at {13}] => done seen {0, 4, 2} trace [queue_now() -> at {13}]
+//! run trial(false, 2, 4, 0) with [queue_now -> at {1000000000}] => done seen {0, 4, 2} trace [queue_now() -> at {1000000000}]
+//! run trial(false, 2, 4, 0) with [queue_now -> at {8000000000}] => done seen {0, 4, 2} trace [queue_now() -> at {8000000000}]
+//! run trial(false, 2, 4, 0) with [queue_now -> failed] => done seen {2, 4, 2} trace [queue_now() -> failed]
+//! run trial(false, 2, 4, 2) => done seen {1, 4, 2} trace []
+//! run trial(false, 0, 1, 0) with [queue_now -> at {13}] => done seen {0, 1, 1} trace [queue_now() -> at {13}]
+//! run trial(false, 0, 1, 0) with [queue_now -> at {1000000000}] => done seen {0, 1, 1} trace [queue_now() -> at {1000000000}]
+//! run trial(false, 0, 1, 0) with [queue_now -> at {8000000000}] => done seen {0, 1, 1} trace [queue_now() -> at {8000000000}]
+//! run trial(false, 0, 1, 0) with [queue_now -> failed] => done seen {2, 1, 1} trace [queue_now() -> failed]
+//! run trial(false, 0, 1, 2) => done seen {1, 1, 1} trace []
+//! run trial(false, 0, 0, 0) => done seen {0, 0, 1} trace []
+//! run trial(false, 0, 0, 2) => done seen {1, 0, 1} trace []
+//! run trial(false, 0, 2, 0) with [queue_now -> at {13}] => done seen {0, 2, 1} trace [queue_now() -> at {13}]
+//! run trial(false, 0, 2, 0) with [queue_now -> at {1000000000}] => done seen {0, 2, 1} trace [queue_now() -> at {1000000000}]
+//! run trial(false, 0, 2, 0) with [queue_now -> at {8000000000}] => done seen {0, 2, 1} trace [queue_now() -> at {8000000000}]
+//! run trial(false, 0, 2, 0) with [queue_now -> failed] => done seen {2, 2, 1} trace [queue_now() -> failed]
+//! run trial(false, 0, 2, 2) => done seen {1, 2, 1} trace []
+//! run trial(false, 0, 4, 0) with [queue_now -> at {13}] => done seen {0, 4, 1} trace [queue_now() -> at {13}]
+//! run trial(false, 0, 4, 0) with [queue_now -> at {1000000000}] => done seen {0, 4, 1} trace [queue_now() -> at {1000000000}]
+//! run trial(false, 0, 4, 0) with [queue_now -> at {8000000000}] => done seen {0, 4, 1} trace [queue_now() -> at {8000000000}]
+//! run trial(false, 0, 4, 0) with [queue_now -> failed] => done seen {2, 4, 1} trace [queue_now() -> failed]
+//! run trial(false, 0, 4, 2) => done seen {1, 4, 1} trace []
+//! run trial(true, 1, 1, 0) with [queue_now -> at {13}] => done seen {0, 1, 2} trace [queue_now() -> at {13}]
+//! run trial(true, 1, 1, 0) with [queue_now -> at {1000000000}] => done seen {0, 1, 2} trace [queue_now() -> at {1000000000}]
+//! run trial(true, 1, 1, 0) with [queue_now -> at {8000000000}] => done seen {0, 1, 2} trace [queue_now() -> at {8000000000}]
+//! run trial(true, 1, 1, 0) with [queue_now -> failed] => done seen {2, 1, 2} trace [queue_now() -> failed]
+//! run trial(true, 1, 1, 1) => done seen {2, 1, 2} trace []
+//! run trial(true, 1, 1, 2) => done seen {1, 1, 2} trace []
+//! run trial(true, 1, 0, 0) => done seen {0, 0, 1} trace []
+//! run trial(true, 1, 0, 1) => done seen {0, 0, 1} trace []
+//! run trial(true, 1, 0, 2) => done seen {1, 0, 1} trace []
+//! run trial(true, 1, 2, 0) with [queue_now -> at {13}] => done seen {0, 2, 2} trace [queue_now() -> at {13}]
+//! run trial(true, 1, 2, 0) with [queue_now -> at {1000000000}] => done seen {0, 2, 2} trace [queue_now() -> at {1000000000}]
+//! run trial(true, 1, 2, 0) with [queue_now -> at {8000000000}] => done seen {0, 2, 2} trace [queue_now() -> at {8000000000}]
+//! run trial(true, 1, 2, 0) with [queue_now -> failed] => done seen {2, 2, 2} trace [queue_now() -> failed]
+//! run trial(true, 1, 2, 1) => done seen {2, 2, 2} trace []
+//! run trial(true, 1, 2, 2) => done seen {1, 2, 2} trace []
+//! run trial(true, 1, 4, 0) with [queue_now -> at {13}] => done seen {0, 4, 2} trace [queue_now() -> at {13}]
+//! run trial(true, 1, 4, 0) with [queue_now -> at {1000000000}] => done seen {0, 4, 2} trace [queue_now() -> at {1000000000}]
+//! run trial(true, 1, 4, 0) with [queue_now -> at {8000000000}] => done seen {0, 4, 2} trace [queue_now() -> at {8000000000}]
+//! run trial(true, 1, 4, 0) with [queue_now -> failed] => done seen {2, 4, 2} trace [queue_now() -> failed]
+//! run trial(true, 1, 4, 1) => done seen {2, 4, 2} trace []
+//! run trial(true, 1, 4, 2) => done seen {1, 4, 2} trace []
+//! run trial(true, 2, 1, 0) with [queue_now -> at {13}] => done seen {0, 1, 2} trace [queue_now() -> at {13}]
+//! run trial(true, 2, 1, 0) with [queue_now -> at {1000000000}] => done seen {0, 1, 2} trace [queue_now() -> at {1000000000}]
+//! run trial(true, 2, 1, 0) with [queue_now -> at {8000000000}] => done seen {0, 1, 2} trace [queue_now() -> at {8000000000}]
+//! run trial(true, 2, 1, 0) with [queue_now -> failed] => done seen {2, 1, 2} trace [queue_now() -> failed]
+//! run trial(true, 2, 1, 1) => done seen {2, 1, 2} trace []
+//! run trial(true, 2, 1, 2) => done seen {1, 1, 2} trace []
+//! run trial(true, 2, 0, 0) => done seen {0, 0, 1} trace []
+//! run trial(true, 2, 0, 1) => done seen {0, 0, 1} trace []
+//! run trial(true, 2, 0, 2) => done seen {1, 0, 1} trace []
+//! run trial(true, 2, 2, 0) with [queue_now -> at {13}] => done seen {0, 2, 2} trace [queue_now() -> at {13}]
+//! run trial(true, 2, 2, 0) with [queue_now -> at {1000000000}] => done seen {0, 2, 2} trace [queue_now() -> at {1000000000}]
+//! run trial(true, 2, 2, 0) with [queue_now -> at {8000000000}] => done seen {0, 2, 2} trace [queue_now() -> at {8000000000}]
+//! run trial(true, 2, 2, 0) with [queue_now -> failed] => done seen {2, 2, 2} trace [queue_now() -> failed]
+//! run trial(true, 2, 2, 1) => done seen {2, 2, 2} trace []
+//! run trial(true, 2, 2, 2) => done seen {1, 2, 2} trace []
+//! run trial(true, 2, 4, 0) with [queue_now -> at {13}] => done seen {0, 4, 2} trace [queue_now() -> at {13}]
+//! run trial(true, 2, 4, 0) with [queue_now -> at {1000000000}] => done seen {0, 4, 2} trace [queue_now() -> at {1000000000}]
+//! run trial(true, 2, 4, 0) with [queue_now -> at {8000000000}] => done seen {0, 4, 2} trace [queue_now() -> at {8000000000}]
+//! run trial(true, 2, 4, 0) with [queue_now -> failed] => done seen {2, 4, 2} trace [queue_now() -> failed]
+//! run trial(true, 2, 4, 1) => done seen {2, 4, 2} trace []
+//! run trial(true, 2, 4, 2) => done seen {1, 4, 2} trace []
+//! run trial(true, 0, 1, 0) with [queue_now -> at {13}] => done seen {0, 1, 1} trace [queue_now() -> at {13}]
+//! run trial(true, 0, 1, 0) with [queue_now -> at {1000000000}] => done seen {0, 1, 1} trace [queue_now() -> at {1000000000}]
+//! run trial(true, 0, 1, 0) with [queue_now -> at {8000000000}] => done seen {0, 1, 1} trace [queue_now() -> at {8000000000}]
+//! run trial(true, 0, 1, 0) with [queue_now -> failed] => done seen {2, 1, 1} trace [queue_now() -> failed]
+//! run trial(true, 0, 1, 1) => done seen {2, 1, 1} trace []
+//! run trial(true, 0, 1, 2) => done seen {1, 1, 1} trace []
+//! run trial(true, 0, 0, 0) => done seen {0, 0, 1} trace []
+//! run trial(true, 0, 0, 1) => done seen {0, 0, 1} trace []
+//! run trial(true, 0, 0, 2) => done seen {1, 0, 1} trace []
+//! run trial(true, 0, 2, 0) with [queue_now -> at {13}] => done seen {0, 2, 1} trace [queue_now() -> at {13}]
+//! run trial(true, 0, 2, 0) with [queue_now -> at {1000000000}] => done seen {0, 2, 1} trace [queue_now() -> at {1000000000}]
+//! run trial(true, 0, 2, 0) with [queue_now -> at {8000000000}] => done seen {0, 2, 1} trace [queue_now() -> at {8000000000}]
+//! run trial(true, 0, 2, 0) with [queue_now -> failed] => done seen {2, 2, 1} trace [queue_now() -> failed]
+//! run trial(true, 0, 2, 1) => done seen {2, 2, 1} trace []
+//! run trial(true, 0, 2, 2) => done seen {1, 2, 1} trace []
+//! run trial(true, 0, 4, 0) with [queue_now -> at {13}] => done seen {0, 4, 1} trace [queue_now() -> at {13}]
+//! run trial(true, 0, 4, 0) with [queue_now -> at {1000000000}] => done seen {0, 4, 1} trace [queue_now() -> at {1000000000}]
+//! run trial(true, 0, 4, 0) with [queue_now -> at {8000000000}] => done seen {0, 4, 1} trace [queue_now() -> at {8000000000}]
+//! run trial(true, 0, 4, 0) with [queue_now -> failed] => done seen {2, 4, 1} trace [queue_now() -> failed]
+//! run trial(true, 0, 4, 1) => done seen {2, 4, 1} trace []
+//! run trial(true, 0, 4, 2) => done seen {1, 4, 1} trace []

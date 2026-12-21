@@ -129,7 +129,6 @@ pub async control probe(link: queue_connection, side: bool, buried: bool)
 │ ├ failed
 │ ├ cancelled
 │ ├ invalid_count
-│ ├ unsupported
 │ └ broken
 │ ■ broken
 ╵

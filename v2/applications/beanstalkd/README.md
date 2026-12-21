@@ -2,14 +2,13 @@
 
 The target is the job queue at upstream revision
 [`25085c5f`](https://github.com/beanstalkd/beanstalkd/tree/25085c5f).
-The in-memory job directory can serve several tubes. The loopback
-[server](#starting-the-server) currently uses one tube. It handles
-put, peeks, `reserve`, `reserve-with-timeout`, `reserve-job`, touch,
-bury, release, delete, both kicks, reports, listings, pauses,
-protocol errors and quit across several TCP connections. A recognized
-but unsupported request closes its connection. See the [upstream
-tests](#running-upstream-tests) run against both servers. More tubes
-and persistence in the server remain ahead.
+The loopback [server](#starting-the-server) keeps its jobs in memory, in
+any number of named tubes. It handles all the commands of the protocol
+across several TCP connections, and protocol errors. An ordinary
+`reserve` still takes jobs only from the tube `default`, also for a
+worker that watches others. See the [upstream
+tests](#running-upstream-tests) run against both servers. Persistence
+in the server remains ahead.
 
 ## Reading one request
 
@@ -392,8 +391,7 @@ The [exchange test](../../tests/beanstalkd/exchange.rails) runs a
 connection from the first read through close. It uses one private
 tube and either a fixed or a scripted clock. Try a put followed
 by `reserve-with-timeout 0` and delete, or send `reserve` with
-a put already buffered and close the sending half. A request to
-use another tube still ends the test with `unsupported`. Run
+a put already buffered and close the sending half. Run
 `cargo test --test beanstalkd_transport pipelined_puts` from `v2`.
 
 ## Taking ownership of a socket
@@ -493,8 +491,9 @@ descriptors.
 
 `session.create` returns a cell with one job pool and a tube directory.
 The connection tasks borrow the cell, and each operation opens it for a
-single turn. They still start and stay on the first slot, which holds the
-tube `default`.
+single turn. They start on the first slot, which holds the tube
+`default`, and `use`, `watch` and `ignore` change the tubes of a
+connection (`tube_choice.rails`).
 
 - `session.storage` checks the lengths of the directory and that its
   first slot and first listing entry point to each other. Every
@@ -528,8 +527,7 @@ additional reads for its body, at a request for a queue head,
 at either kick command, at any of the three reports, on a reserve,
 touch, release or bury, and before setting a pause. A peek or
 deletion by ID needs no clock reading.
-On a recognized command it cannot handle, it returns
-`unsupported`. The caller closes the peer on every outcome.
+The caller closes the peer on every outcome.
 
 ## Two TCP clients
 
@@ -805,23 +803,24 @@ other body arrived first.
 
 The [name study](../../../experiments/collections_review/tube_names/README.md)
 compares three ways to find a tube while retaining the observable order
-of the list. The executable still has one tube.
+of the list. The port scans the listing up to 159 tubes and keeps an
+ordered index from the 160th.
 
 The [list writer](listing.rails) takes a name at a time in the
 caller's order. It counts the opening `---` line and the LF after every
 line. The CR LF after the document is outside the announced count.
 
-The single-tube server starts with `default`. It accepts `list-tubes`,
-`list-tubes-watched` and `list-tube-used`. The first two return a
-document and the last returns a `USING` line.
+The server starts with `default`. `list-tubes` and
+`list-tubes-watched` return a document, and `list-tube-used` returns a
+`USING` line.
 
-For this one tube, `use default` replies `USING default` and
-`watch default` replies `WATCHING 1` even on repetition. Ignoring
-the only watch returns `NOT_IGNORED`. Ignoring an unwatched name
-leaves the count at one. Asking to use or watch another name
-still closes the connection as unsupported.
+`use` and `watch` create a tube that does not exist yet. A name is
+watched once: `watch` gives the same count when it is repeated.
+Ignoring the only watch returns `NOT_IGNORED`, and ignoring a name
+that is not watched leaves the count as it is. A tube goes when no
+job, connection or outgoing reply needs it any more.
 
-A `pause-tube` command for the current tube sets the timer
+A `pause-tube` command sets the timer of the tube that it names
 before replying `PAUSED`. An unknown name returns `NOT_FOUND`
 without consulting the clock. The timer survives a failed write.
 
@@ -1735,8 +1734,11 @@ rustc --edition 2024 -D warnings "$a/tests/tube_lifetime.rs" -o "$out/lifetime"
 
 The original leaves the server list in the order
 `default A D B C`. The remaining client still watches
-`default A B C D`. The port closes at `use alpha`
-(oracle 16.549).
+`default A B C D`. The same test now first uses `red`,
+watches it and ignores `default`. The server lists both
+names, but this client watches only `red`. The test also
+crosses 160 live names and checks the order after removals
+and additions. The port gives the same replies (oracle 16.603).
 
 ### A copy still in flight
 
@@ -1748,13 +1750,12 @@ rustc --edition 2024 -D warnings "$a/tests/copy_lifetime.rs" -o "$out/copy"
 
 With a slow reader, deleting the last job still leaves the tube
 listed while the server sends the copy. The original shows this
-for both a peek and an expired reservation. The port closes at
-`use transient` (oracle 16.563).
+for both a peek and an expired reservation, and so does the port
+(oracle 16.603).
 
 ## Named tubes in the directory
 
-The application has the following operations for use by the
-server. The socket path above still uses one tube.
+The commands of a connection use the following operations.
 
 - `tubes.create` puts default at slot zero. Names and scheduling
   state occupy parallel vectors. A watch stores the slot. A job

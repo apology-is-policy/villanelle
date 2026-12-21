@@ -593,3 +593,57 @@ fn a_bounded_kick_stays_on_the_selected_tube_and_source_queue() {
         140,
     );
 }
+
+#[test]
+fn a_parked_worker_recovers_its_ledger_and_the_delivering_tube() {
+    check_transport(
+        "tests/beanstalkd/group_wake.rails",
+        include_str!("beanstalkd/group_wake.rails"),
+        207,
+    );
+}
+
+#[test]
+fn reserve_pins_the_delivering_tube_while_writing_and_on_disconnect() {
+    check_transport(
+        "tests/beanstalkd/group_work.rails",
+        include_str!("beanstalkd/group_work.rails"),
+        168,
+    );
+}
+
+#[test]
+fn returning_jobs_checks_waiters_outside_the_default_tube_before_sampling_time() {
+    check_transport(
+        "tests/beanstalkd/group_sample.rails",
+        include_str!("beanstalkd/group_sample.rails"),
+        114,
+    );
+}
+
+#[test]
+fn a_pause_names_its_own_tube_and_a_miss_does_not_consult_the_clock() {
+    check_transport(
+        "tests/beanstalkd/group_wire.rails",
+        include_str!("beanstalkd/group_wire.rails"),
+        150,
+    );
+}
+
+#[test]
+fn a_client_can_select_list_and_report_tubes_kept_by_another_client() {
+    check_transport(
+        "tests/beanstalkd/group_pick.rails",
+        include_str!("beanstalkd/group_pick.rails"),
+        156,
+    );
+}
+
+#[test]
+fn a_command_can_create_a_tube_and_retire_it_even_after_a_failed_reply() {
+    check_transport(
+        "tests/beanstalkd/group_error.rails",
+        include_str!("beanstalkd/group_error.rails"),
+        198,
+    );
+}
