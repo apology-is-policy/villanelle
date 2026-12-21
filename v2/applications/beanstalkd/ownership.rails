@@ -17,8 +17,11 @@ pub control return_one(q: &~session.queue, book: &~held.ledger, cause: schedule.
 │ ├ empty           → ■ empty
 │ ├ waiting {until} → ■ waiting {until}
 │ └ inconsistent    → ■ inconsistent
-│ ? tube ≠ q.tubes.states[0].number → ■ inconsistent
-│ Δ held.requeue(~q.pool, ~q.tubes.states[0], ~book, key, cause)
+│ Δ tubes.by_number(q.tubes, tube)
+│ ├ found {slot}
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+│ Δ held.requeue(~q.pool, ~q.tubes.states[slot], ~book, key, cause)
 │ ├ ready        → ■ ready
 │ ├ waiting      → ■ inconsistent
 │ ├ missing      → ■ inconsistent
@@ -105,8 +108,10 @@ pub control alter(
 )
     ■ touched {until: i64} │ buried │ released │ missing │ overflow │ inconsistent
 │ q: &~session.queue := ~open(common)
-│ Δ session.storage(q): valid │ inconsistent → ■ inconsistent
-│ Δ jobs.locate(q.pool.directory, id): found {key} │ missing → ■ missing
+│ Δ session.locate(q, id)
+│ ├ found {key, slot}
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
 │ Δ op
 │ ├ touch {now} →
 │ │ ┆ Δ held.touch(~q.pool, ~book, key, now)
@@ -115,12 +120,12 @@ pub control alter(
 │ │ ┆ ├ overflow       → ■ overflow
 │ │ ┆ └ inconsistent   → ■ inconsistent
 │ ├ bury {priority} →
-│ │ ┆ Δ held.bury(~q.pool, ~q.tubes.states[0], ~book, key, priority)
+│ │ ┆ Δ held.bury(~q.pool, ~q.tubes.states[slot], ~book, key, priority)
 │ │ ┆ ├ buried       → ■ buried
 │ │ ┆ ├ missing      → ■ missing
 │ │ ┆ └ inconsistent → ■ inconsistent
 │ └ release {priority, delay, now} →
-│   ┆ Δ held.release(~q.pool, ~q.tubes.states[0], ~book, key, priority, delay, now)
+│   ┆ Δ held.release(~q.pool, ~q.tubes.states[slot], ~book, key, priority, delay, now)
 │   ┆ ├ released     → ■ released
 │   ┆ ├ missing      → ■ missing
 │   ┆ ├ overflow     → ■ overflow

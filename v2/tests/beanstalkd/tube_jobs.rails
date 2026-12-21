@@ -1,0 +1,50 @@
+import "create_tube.rails" as sample
+import "../../applications/beanstalkd/held.rails" as held
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/store.rails" as store
+
+pub control seed(common: &cell<session.queue>) ■ ready │ broken
+│ Δ sample.seed(4): made {d} │ broken → ■ broken
+│ q: &~session.queue := ~open(common)
+│ q.tubes ← d
+│ ■ ready
+╵
+
+pub control add(q: &~session.queue, slot: usize, id: u8, delay: u32, ttr: u32)
+    ■ issued {key: jobs.ticket} │ broken
+│ ? slot ≥ len(q.tubes.states) → ■ broken
+│ Δ store.put(~q.pool, ~q.tubes.states[slot], 3, delay, ttr, 0, [id, 0])
+│ ├ inserted {key}
+│ ├ overflow     → ■ broken
+│ ├ no_ids       → ■ broken
+│ └ inconsistent → ■ broken
+│ ? key.id ≠ u64(id) → ■ broken
+│ ■ issued {key}
+╵
+
+pub control take(q: &~session.queue, book: &~held.ledger, slot: usize, key: jobs.ticket)
+    ■ taken │ broken
+│ ? slot ≥ len(q.tubes.states) → ■ broken
+│ Δ held.claim(~q.pool, ~q.tubes.states[slot], ~book, key, 0)
+│ ├ reserved     → ■ taken
+│ ├ missing      → ■ broken
+│ ├ overflow     → ■ broken
+│ ├ exhausted    → ■ broken
+│ └ inconsistent → ■ broken
+╵
+
+┄ In claim order the jobs are 1, 3, 2. In deadline order they
+┄ are 2, 3, 1. Each of the three jobs belongs to a different tube.
+pub control three(common: &cell<session.queue>, book: &~held.ledger, damage: usize)
+    ■ ready │ broken
+│ q: &~session.queue := ~open(common)
+│ Δ add(~q, 1, 1, 0, 3): issued {a} │ broken → ■ broken
+│ Δ add(~q, 3, 2, 0, 1): issued {b} │ broken → ■ broken
+│ Δ add(~q, 0, 3, 0, 2): issued {c} │ broken → ■ broken
+│ Δ take(~q, ~book, 1, a): taken │ broken → ■ broken
+│ Δ take(~q, ~book, 0, c): taken │ broken → ■ broken
+│ Δ take(~q, ~book, 3, b): taken │ broken → ■ broken
+│ ? damage < len(q.tubes.labels) → q.tubes.labels[damage].at ← 7
+│ ■ ready
+╵
