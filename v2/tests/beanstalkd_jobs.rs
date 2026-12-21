@@ -1155,3 +1155,12 @@ fn remove_all_wait_counts_once_even_after_the_last_entry_moved() {
         176,
     );
 }
+
+#[test]
+fn withdraw_a_wait_on_two_tubes_and_recover_its_earlier_reservation() {
+    check_client(
+        "group_request",
+        include_str!("beanstalkd/group_request.rails"),
+        176,
+    );
+}
