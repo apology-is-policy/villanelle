@@ -1,11 +1,13 @@
+import "home.rails" as home
 import "../../applications/beanstalkd/session.rails" as session
 
-control set(common: &cell<session.queue>, issued: u64, total: u32, full: u8) ■ set
+control set(common: &cell<session.queue>, issued: u64, total: u32, full: u8) ■ set │ broken
 │ q: &~session.queue := ~open(common)
 │ q.issued ← issued
 │ q.people.total ← total
-│ ? full = 1 → q.tube.users ← u32.max
-│ ? full = 2 → q.tube.watchers ← u32.max
+│ Δ home.edit(~q): found {backing, primary} │ missing → ■ broken
+│ ? full = 1 → primary.users ← u32.max
+│ ? full = 2 → primary.watchers ← u32.max
 │ ? full = 3 → q.people.current ← u32.max
 │ ■ set
 ╵
@@ -14,7 +16,7 @@ pub control join(issued: u64, total: u32, full: u8)
     ■ read {owner: u64, next: u64, count: u32, live: u32, using: u32, watching: u32}
     ■ broken
 │ Δ session.create(): made {common}
-│ Δ set(common, issued, total, full): set
+│ Δ set(common, issued, total, full): set │ broken → ■ broken
 │ ~id: u64 := 0
 │ Δ session.join(common)
 │ ├ joined {member, owner} →
@@ -22,13 +24,14 @@ pub control join(issued: u64, total: u32, full: u8)
 │ │ ┆ id ← owner
 │ └ full
 │ q: &~session.queue := ~open(common)
-│ ■ read {id, q.issued, q.people.total, q.people.current, q.tube.users, q.tube.watchers}
+│ Δ home.read(q): found {primary} │ missing → ■ broken
+│ ■ read {id, q.issued, q.people.total, q.people.current, primary.users, primary.watchers}
 ╵
 
 pub control replace(issued: u64, total: u32, overlap: bool)
     ■ ids {first: u64, second: u64, last: u64, count: u32} │ full │ broken
 │ Δ session.create(): made {common}
-│ Δ set(common, issued, total, 0): set
+│ Δ set(common, issued, total, 0): set │ broken → ■ broken
 │ Δ session.join(common): joined {one, first} │ full → ■ full
 │ ? ¬overlap →
 │ ┆ Δ session.depart(common, one): left │ inconsistent → ■ broken
@@ -37,7 +40,8 @@ pub control replace(issued: u64, total: u32, overlap: bool)
 │ ┆ Δ session.depart(common, one): left │ inconsistent → ■ broken
 │ Δ session.depart(common, two): left │ inconsistent → ■ broken
 │ q: &~session.queue := ~open(common)
-│ ? q.people.current ≠ 0 ∨ q.tube.users ≠ 0 ∨ q.tube.watchers ≠ 0 → ■ broken
+│ Δ home.read(q): found {primary} │ missing → ■ broken
+│ ? q.people.current ≠ 0 ∨ primary.users ≠ 0 ∨ primary.watchers ≠ 0 → ■ broken
 │ ■ ids {first, second, q.issued, q.people.total}
 ╵
 

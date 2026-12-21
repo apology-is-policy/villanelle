@@ -1,3 +1,4 @@
+import "home.rails" as home
 import "../../applications/beanstalkd/jobs.rails" as jobs
 import "../../applications/beanstalkd/reserve.rails" as reserve
 import "../../applications/beanstalkd/schedule.rails" as schedule
@@ -123,17 +124,18 @@ pub control solo(mode: u8)
 //! run solo(3) => done read {0, 0, 1, 0, 0}
 //! run solo(4) => done read {0, 0, 0, 0, 1}
 
-control seed(common: &cell<session.queue>, mode: u8, until: i64) ■ set
+control seed(common: &cell<session.queue>, mode: u8, until: i64) ■ set │ broken
 │ q: &~session.queue := ~open(common)
 │ q.name ← "green"
-│ q.tube.users ← 3
-│ q.tube.watchers ← 4
-│ q.tube.waiting ← 2
-│ ? mode = 1 → q.tube.waiting ← 5
-│ ? mode = 2 → q.tube.total_deletes ← 7
-│ ? mode = 3 → q.tube.service ← schedule.suspension.paused {0, i64.max}
-│ ? mode = 4 → q.tube.service ← schedule.suspension.paused {1, until}
-│ ? mode = 5 → q.tube.waiting ← 4
+│ Δ home.edit(~q): found {backing, primary} │ missing → ■ broken
+│ primary.users ← 3
+│ primary.watchers ← 4
+│ primary.waiting ← 2
+│ ? mode = 1 → primary.waiting ← 5
+│ ? mode = 2 → primary.total_deletes ← 7
+│ ? mode = 3 → primary.service ← schedule.suspension.paused {0, i64.max}
+│ ? mode = 4 → primary.service ← schedule.suspension.paused {1, until}
+│ ? mode = 5 → primary.waiting ← 4
 │ ? mode = 6 → q.name ← "red"
 │ ■ set
 ╵
@@ -161,9 +163,9 @@ pub control report(delay: u32, now: i64, mode: u8)
 │ Δ session.pause(common, 0, 7): paused │ overflow → ■ failed
 │ Δ session.pause(common, 11, delay): paused │ overflow → ■ failed
 │ Δ session.tick(common, now): idle │ waiting │ inconsistent → ■ failed
-│ Δ seed(common, mode, now): set
+│ Δ seed(common, mode, now): set │ broken → ■ failed
 │ Δ session.tube_report(common, now): found {name, r} │ inconsistent → ■ inconsistent
-│ Δ seed(common, 6, 0): set
+│ Δ seed(common, 6, 0): set │ broken → ■ failed
 │ Δ session.pause(common, 0, 42): paused │ overflow → ■ failed
 │ ■ snapshot {
 │     name, r.jobs.ready, r.jobs.delayed, r.users, r.watchers, r.waiting,

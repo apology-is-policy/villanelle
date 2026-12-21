@@ -1,3 +1,4 @@
+import "home.rails" as home
 import "../../applications/beanstalkd/peek.rails" as peek
 import "../../applications/beanstalkd/reserve.rails" as reserve
 import "../../applications/beanstalkd/session.rails" as session
@@ -6,19 +7,20 @@ import "../../applications/beanstalkd/store.rails" as store
 control add(common: &cell<session.queue>, pri: u32, delay: u32, hold: bool, bury: bool)
     ■ ok │ broken
 │ q: &~session.queue := ~open(common)
-│ Δ store.put(~q.pool, ~q.tube, pri, delay, 1, 0, [])
+│ Δ home.edit(~q): found {backing, primary} │ missing → ■ broken
+│ Δ store.put(~backing, ~primary, pri, delay, 1, 0, [])
 │ ├ inserted {key}
 │ ├ overflow     → ■ broken
 │ ├ no_ids       → ■ broken
 │ └ inconsistent → ■ broken
 │ ? ¬hold → ■ ok
-│ Δ reserve.claim(~q.pool, ~q.tube, key, 7, 0)
+│ Δ reserve.claim(~backing, ~primary, key, 7, 0)
 │ ├ reserved
 │ ├ missing      → ■ broken
 │ ├ overflow     → ■ broken
 │ └ inconsistent → ■ broken
 │ ? ¬bury → ■ ok
-│ Δ reserve.bury(~q.pool, ~q.tube, key, 7, pri)
+│ Δ reserve.bury(~backing, ~primary, key, 7, pri)
 │ ├ buried       → ■ ok
 │ ├ missing      → ■ broken
 │ └ inconsistent → ■ broken
@@ -48,7 +50,8 @@ pub control both(id: u64, bound: u32)
 │ ├ missing      → ■ broken
 │ └ inconsistent → ■ broken
 │ q := contents(common)
-│ ■ result {one, n, head, len(q.tube.ready), len(q.tube.delayed), q.tube.buried_jobs.count}
+│ Δ home.read(q): found {primary} │ missing → ■ broken
+│ ■ result {one, n, head, len(primary.ready), len(primary.delayed), primary.buried_jobs.count}
 ╵
 
 pub control later(bound: u32)
@@ -63,19 +66,21 @@ pub control later(bound: u32)
 │ ├ missing      → ■ broken
 │ └ inconsistent → ■ broken
 │ q := contents(common)
-│ ■ result {n, head, len(q.tube.delayed)}
+│ Δ home.read(q): found {primary} │ missing → ■ broken
+│ ■ result {n, head, len(primary.delayed)}
 ╵
 
-control damage(common: &cell<session.queue>) ■ done
+control damage(common: &cell<session.queue>) ■ done │ broken
 │ q: &~session.queue := ~open(common)
-│ q.tube.urgent ← usize.max
+│ Δ home.edit(~q): found {backing, primary} │ missing → ■ broken
+│ primary.urgent ← usize.max
 │ ■ done
 ╵
 
 pub control damaged(one: bool) ■ refused │ broken
 │ Δ session.create(): made {common}
 │ Δ add(common, 1, 1, false, false): ok │ broken → ■ broken
-│ Δ damage(common): done
+│ Δ damage(common): done │ broken → ■ broken
 │ ? one →
 │ ┆ Δ session.kick_job(common, 1)
 │ ┆ ├ kicked       → ■ broken

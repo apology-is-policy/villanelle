@@ -20597,6 +20597,23 @@ Both interpreters agreed on all 563 runs. The checker validated
 Making either helper refuse the default separately failed
 in each of the seven files.
 
+### 16.583 Preparing counters and owned jobs in a shared queue, 19 December 2026
+
+From `v2`, run `cargo test --test beanstalkd_jobs` and
+`cargo test --test beanstalkd_transport`. The clients
+`close_owned`, `kicks`, `owners`, `server_stats`, `tube_stats`
+and `waiting_job` borrow the default for setup. A failed
+lookup has its own `broken` exit. For example, the server
+statistics fixture cannot satisfy a test expecting `rejected`
+by failing to set up the queue. The waiting fixture reads
+the count again even after a refused withdrawal.
+
+The 284 scripts in the 6 files are byte-for-byte unchanged.
+Both interpreters agreed on all 284 runs. The checker validated
+36,474 certificates.
+Making either helper refuse the default failed in every
+file that called that helper.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

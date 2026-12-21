@@ -1,3 +1,4 @@
+import "home.rails" as home
 import "../../applications/beanstalkd/held.rails" as held
 import "../../applications/beanstalkd/ownership.rails" as ownership
 import "../../applications/beanstalkd/schedule.rails" as schedule
@@ -6,12 +7,13 @@ import "../../applications/beanstalkd/store.rails" as store
 
 pub control add(common: &cell<session.queue>, book: &~held.ledger, ttr: u32) ■ ok │ broken
 │ q: &~session.queue := ~open(common)
-│ Δ store.put(~q.pool, ~q.tube, 9, 0, ttr, 0, [99])
+│ Δ home.edit(~q): found {backing, primary} │ missing → ■ broken
+│ Δ store.put(~backing, ~primary, 9, 0, ttr, 0, [99])
 │ ├ inserted {key}
 │ ├ no_ids       → ■ broken
 │ ├ overflow     → ■ broken
 │ └ inconsistent → ■ broken
-│ Δ held.claim(~q.pool, ~q.tube, ~book, key, 0)
+│ Δ held.claim(~backing, ~primary, ~book, key, 0)
 │ ├ reserved     → ■ ok
 │ ├ missing      → ■ broken
 │ ├ overflow     → ■ broken
@@ -19,12 +21,13 @@ pub control add(common: &cell<session.queue>, book: &~held.ledger, ttr: u32) ■
 │ └ inconsistent → ■ broken
 ╵
 
-control damage(common: &cell<session.queue>, book: &~held.ledger, problem: u8) ■ set
+control damage(common: &cell<session.queue>, book: &~held.ledger, problem: u8) ■ set │ broken
 │ q: &~session.queue := ~open(common)
 │ ? problem = 1 → book.owner ← 99
 │ ? problem = 2 → book.head ← usize.max
-│ ? problem = 3 → q.tube.number ← 8
-│ ? problem = 4 → q.tube.urgent ← usize.max
+│ Δ home.edit(~q): found {backing, primary} │ missing → ■ broken
+│ ? problem = 3 → primary.number ← 8
+│ ? problem = 4 → primary.urgent ← usize.max
 │ ■ set
 ╵
 
@@ -51,7 +54,7 @@ pub control close(now: i64, loaded: bool, problem: u8)
 │ ┆ Δ add(common, ~book, 1): ok │ broken → ■ broken
 │ ┆ Δ add(common, ~book, 2): ok │ broken → ■ broken
 │ Δ add(common, ~other, 1): ok │ broken → ■ broken
-│ Δ damage(common, ~book, problem): set
+│ Δ damage(common, ~book, problem): set │ broken → ■ broken
 │ ~next: i64 := 0
 │ Δ ownership.drain(common, ~book, schedule.event.tick {now})
 │ ├ empty
@@ -64,11 +67,12 @@ pub control close(now: i64, loaded: bool, problem: u8)
 │ Δ held.earliest(q.pool, other): found {key, time} │ empty → ■ broken │ inconsistent → ■ broken
 │ ? time ≠ 1000000000 ∨ second = id → ■ broken
 │ ~first: u64 := 0
-│ ? len(q.tube.ready) > 0 → first ← q.tube.ready[0].key.id
-│ ? q.tube.urgent ≠ len(q.tube.ready) → ■ broken
+│ Δ home.read(q): found {primary} │ missing → ■ broken
+│ ? len(primary.ready) > 0 → first ← primary.ready[0].key.id
+│ ? primary.urgent ≠ len(primary.ready) → ■ broken
 │ ■ read {
-│     next, pending, len(q.tube.ready), q.pool.directory.timeouts, first, key.id, q.people.current,
-│     q.tube.users, q.tube.watchers}
+│     next, pending, len(primary.ready), q.pool.directory.timeouts, first, key.id, q.people.current,
+│     primary.users, primary.watchers}
 ╵
 
 //! run close(-1, true, 0) => done read {1000000000, 3, 3, 0, 1, 4, 1, 1, 1}

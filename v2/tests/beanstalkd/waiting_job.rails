@@ -1,3 +1,4 @@
+import "home.rails" as home
 import "mine.rails" as sample
 import "../../applications/beanstalkd/activity.rails" as activity
 import "../../applications/beanstalkd/held.rails" as held
@@ -36,11 +37,13 @@ pub control trial(id: u64, now: i64, finite: bool, seconds: u32)
 │ ? finite → limit ← wait.patience.seconds {seconds}
 │ q: &~session.queue := ~open(common)
 │ Δ request(~q, book, ~member, now, limit): result {code, at, warning}
-│ waiting := q.tube.waiting
+│ Δ home.read(q): found {before} │ missing → ■ broken
+│ waiting := before.waiting
 │ ? code ≤ 3 →
 │ ┆ Δ pending.withdraw(~q): left │ inconsistent → ■ broken
 │ Δ pending.withdraw(~q): inconsistent │ left → ■ broken
-│ ? q.tube.waiting ≠ 0 → ■ broken
+│ Δ home.read(q): found {after} │ missing → ■ broken
+│ ? after.waiting ≠ 0 → ■ broken
 │ ■ observed {code, at, warning, q.people.workers, waiting, member.worker}
 ╵
 
@@ -56,23 +59,26 @@ pub control population(
 │ q.issued ← 5
 │ q.people.current ← all
 │ q.people.workers ← workers
-│ q.tube.watchers ← watchers
-│ q.tube.waiting ← waiting
+│ Δ home.edit(~q): found {backing, primary} │ missing → ■ broken
+│ primary.watchers ← watchers
+│ primary.waiting ← waiting
 │ Δ request(~q, book, ~member, 1, wait.patience.forever): result {code, at, warning}
 │ ? ¬member.producer → ■ broken
-│ ■ read {code, member.worker, q.people.workers, q.tube.waiting}
+│ Δ home.read(q): found {after} │ missing → ■ broken
+│ ■ read {code, member.worker, q.people.workers, after.waiting}
 ╵
 
 pub control finish(workers: u32, watchers: u32, waiting: u32)
-    ■ result {ok: bool, waiting: u32}
+    ■ result {ok: bool, waiting: u32} │ broken
 │ Δ session.create(): made {common}
 │ q: &~session.queue := ~open(common)
 │ q.people.workers ← workers
-│ q.tube.watchers ← watchers
-│ q.tube.waiting ← waiting
-│ Δ pending.withdraw(~q)
-│ ├ left         → ■ result {true, q.tube.waiting}
-│ └ inconsistent → ■ result {false, q.tube.waiting}
+│ Δ home.edit(~q): found {backing, primary} │ missing → ■ broken
+│ primary.watchers ← watchers
+│ primary.waiting ← waiting
+│ ok: bool := Δ pending.withdraw(~q): left → true │ inconsistent → false
+│ Δ home.read(q): found {after} │ missing → ■ broken
+│ ■ result {ok, after.waiting}
 ╵
 
 //! run trial(0, 0, false, 7) => done observed {0, 0, 0, 1, 1, true}

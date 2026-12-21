@@ -3263,6 +3263,10 @@ The fixtures in section 16.582 use the test helpers to set
 and inspect damaged counters, including the refusal paths
 in the transfer and departure tests.
 
+Six more fixtures use the default helpers (section 16.583).
+A setup failure is distinct from a refused request. The
+tube snapshot fixture still changes the stored name.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

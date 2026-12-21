@@ -1,17 +1,19 @@
+import "home.rails" as home
 import "../../applications/beanstalkd/activity.rails" as activity
 import "../../applications/beanstalkd/session.rails" as session
 
 control set(
     common: &cell<session.queue>, users: u32, watchers: u32, live: u32,
     producers: u32, workers: u32, waiting: u32, damage: bool
-) ■ changed
+) ■ changed │ broken
 │ q: &~session.queue := ~open(common)
-│ q.tube.users ← users
-│ q.tube.watchers ← watchers
-│ q.tube.waiting ← waiting
 │ q.people ← activity.population {live, 5, producers, workers}
-│ q.pool.directory.timeouts ← 43
-│ ? damage → q.tube.total_deletes ← 1
+│ Δ home.edit(~q): found {backing, primary} │ missing → ■ broken
+│ primary.users ← users
+│ primary.watchers ← watchers
+│ primary.waiting ← waiting
+│ backing.directory.timeouts ← 43
+│ ? damage → primary.total_deletes ← 1
 │ ■ changed
 ╵
 
@@ -28,9 +30,11 @@ pub control sample(
           size: u32,
           timeouts: u64
       }
-    ■ rejected
+    ■ rejected │ broken
 │ Δ session.create(): made {common}
-│ Δ set(common, users, watchers, live, producers, workers, waiting, damage): changed
+│ Δ set(common, users, watchers, live, producers, workers, waiting, damage)
+│ ├ changed
+│ └ broken → ■ broken
 │ Δ session.server_report(common, limit): found {r} │ inconsistent → ■ rejected
 │ p := r.people
 │ ■ read {p.current, p.total, p.producers, p.workers, r.waiting, r.limit, r.timeouts}
