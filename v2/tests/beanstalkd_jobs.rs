@@ -395,11 +395,15 @@ fn the_server_document_keeps_all_fifty_one_fields_between_header_and_trailer() {
             (-1_000_000_000, 1_073_741_824, 999_999, 19),
             (i64::MAX, 1, 100_000, 0),
         ] {
-            for (oldest, current, migrated, written, size) in [
+            let logs = [
                 (0, 0, 0u64, 0u64, 10_485_760),
                 (2, 3, 1, 2, 4096),
                 (42, 123, 4_294_967_296, 4_294_967_297, 8192),
-            ] {
+            ];
+            let counts = [1u32, 2, 4, 160, 1_000_000, u32::MAX];
+            for ((oldest, current, migrated, written, size), count) in
+                logs.into_iter().flat_map(|log| counts.map(|n| (log, n)))
+            {
                 let age = ((i128::from(now) - 7) / 1_000_000_000) as u32;
                 let body = format!(
                     "---\ncurrent-jobs-urgent: 1\ncurrent-jobs-ready: 2\n\
@@ -410,7 +414,7 @@ fn the_server_document_keeps_all_fifty_one_fields_between_header_and_trailer() {
              cmd-bury: 13\ncmd-kick: 14\ncmd-touch: 15\ncmd-stats: 16\ncmd-stats-job: 17\n\
              cmd-stats-tube: 18\ncmd-list-tubes: 19\ncmd-list-tube-used: 20\n\
              cmd-list-tubes-watched: 21\ncmd-pause-tube: 22\njob-timeouts: 4294967297\n\
-             total-jobs: 23\nmax-job-size: {limit}\ncurrent-tubes: 1\ncurrent-connections: 7\n\
+             total-jobs: 23\nmax-job-size: {limit}\ncurrent-tubes: {count}\ncurrent-connections: 7\n\
              current-producers: 6\ncurrent-workers: 5\ncurrent-waiting: 4\n\
              total-connections: 4294967295\npid: 42\nversion: \"villanelle-v2 {version}\"\n\
              rusage-utime: 12.{um:06}\nrusage-stime: 56.{sm:06}\nuptime: {age}\n\
@@ -425,13 +429,19 @@ fn the_server_document_keeps_all_fifty_one_fields_between_header_and_trailer() {
                 writeln!(
                     cases,
                     "//! run render({now}, {limit}, {um}, {sm}, {id:?}, {name:?}, \
-                     {os:?}, {platform:?}, {draining}, {files}) => done reply {{{:?}, {:?}, [13, 10]}}",
+                     {os:?}, {platform:?}, {draining}, {files}, {count}) => done reply {{{:?}, {:?}, [13, 10]}}",
                     header.as_bytes(),
                     body.as_bytes(),
                 )
                 .unwrap();
             }
         }
+        writeln!(
+            cases,
+            "//! run render(0, 4, 0, 0, {id:?}, {name:?}, {os:?}, {platform:?}, \
+             {draining}, 0, 0, 0, 0, 10485760, 0) => done invalid {{}}",
+        )
+        .unwrap();
         for (um, sm, instance, node, system, cpu) in [
             (
                 1_000_000,
@@ -450,12 +460,12 @@ fn the_server_document_keeps_all_fifty_one_fields_between_header_and_trailer() {
             writeln!(
                 cases,
                 "//! run render(0, 4, {um}, {sm}, {instance:?}, {node:?}, {system:?}, \
-                 {cpu:?}, {draining}, 0, 0, 0, 0, 10485760) => done invalid {{}}",
+                 {cpu:?}, {draining}, 0, 0, 0, 0, 10485760, 1) => done invalid {{}}",
             )
             .unwrap();
         }
     }
-    beanstalkd::check_cases("tests/beanstalkd/server_document.rails", &cases, 42);
+    beanstalkd::check_cases("tests/beanstalkd/server_document.rails", &cases, 194);
 }
 
 #[test]
