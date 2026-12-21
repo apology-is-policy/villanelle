@@ -1018,3 +1018,8 @@ fn an_upload_and_its_report_follow_the_slot_through_a_listing_change() {
         108,
     );
 }
+
+#[test]
+fn check_the_listing_before_deleting_the_last_job() {
+    check_client("last_job", include_str!("beanstalkd/last_job.rails"), 156);
+}
