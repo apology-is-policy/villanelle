@@ -1,0 +1,364 @@
+session.join->full session.rails
+pub control join(common: &cell<queue>)
+    ■ joined {member: activity.roles, owner: u64}
+    ■ full
+    ■ inconsistent
+│ q: &~queue := ~open(common)
+│ Δ binding(q): valid │ inconsistent → ■ inconsistent
+=>
+pub control join(common: &cell<queue>)
+    ■ joined {member: activity.roles, owner: u64}
+    ■ full
+    ■ inconsistent
+│ q: &~queue := ~open(common)
+│ Δ binding(q): valid │ inconsistent → ■ full
+%%
+session.depart->left session.rails
+pub control depart(common: &cell<queue>, member: activity.roles) ■ left │ inconsistent
+│ q: &~queue := ~open(common)
+│ Δ storage(q): valid │ inconsistent → ■ inconsistent
+=>
+pub control depart(common: &cell<queue>, member: activity.roles) ■ left │ inconsistent
+│ q: &~queue := ~open(common)
+│ Δ storage(q): valid │ inconsistent → ■ left
+%%
+session.binding->valid session.rails
+pub control binding(q: &queue)
+    ■ valid ⇐ 0 < len(q.tubes.labels) ∧ 0 < len(q.tubes.states)
+    ■ inconsistent
+│ Δ storage(q): valid │ inconsistent → ■ inconsistent
+=>
+pub control binding(q: &queue)
+    ■ valid ⇐ 0 < len(q.tubes.labels) ∧ 0 < len(q.tubes.states)
+    ■ inconsistent
+│ Δ storage(q): valid │ inconsistent → ■ valid
+%%
+session.named->valid session.rails
+pub control named(q: &queue)
+    ■ valid ⇐ 0 < len(q.tubes.labels) ∧ 0 < len(q.tubes.states)
+    ■ inconsistent
+│ Δ storage(q): valid │ inconsistent → ■ inconsistent
+=>
+pub control named(q: &queue)
+    ■ valid ⇐ 0 < len(q.tubes.labels) ∧ 0 < len(q.tubes.states)
+    ■ inconsistent
+│ Δ storage(q): valid │ inconsistent → ■ valid
+%%
+session.find_tube->present session.rails
+pub control find_tube(common: &cell<queue>, wanted: &string) ■ present │ absent │ inconsistent
+│ q: &~queue := ~open(common)
+│ Δ named(q): valid │ inconsistent → ■ inconsistent
+=>
+pub control find_tube(common: &cell<queue>, wanted: &string) ■ present │ absent │ inconsistent
+│ q: &~queue := ~open(common)
+│ Δ named(q): valid │ inconsistent → ■ present
+%%
+session.put->overflow session.rails
+pub control put(
+    common: &cell<queue>, pri: u32, delay: u32, ttr: u32, now: i64, data: &[u8]
+) ■ inserted {id: u64} │ overflow │ no_ids │ inconsistent
+│ q: &~queue := ~open(common)
+│ Δ binding(q): valid │ inconsistent → ■ inconsistent
+=>
+pub control put(
+    common: &cell<queue>, pri: u32, delay: u32, ttr: u32, now: i64, data: &[u8]
+) ■ inserted {id: u64} │ overflow │ no_ids │ inconsistent
+│ q: &~queue := ~open(common)
+│ Δ binding(q): valid │ inconsistent → ■ overflow
+%%
+session.begin_on->no_ids session.rails
+pub control begin_on(
+    common: &cell<queue>, slot: usize, pri: u32, delay: u32, ttr: u32, now: i64
+) ■ issued {key: jobs.ticket} │ no_ids │ inconsistent
+│ q: &~queue := ~open(common)
+│ Δ storage(q): valid │ inconsistent → ■ inconsistent
+=>
+pub control begin_on(
+    common: &cell<queue>, slot: usize, pri: u32, delay: u32, ttr: u32, now: i64
+) ■ issued {key: jobs.ticket} │ no_ids │ inconsistent
+│ q: &~queue := ~open(common)
+│ Δ storage(q): valid │ inconsistent → ■ no_ids
+%%
+session.finish->overflow session.rails
+pub control finish(
+    common: &cell<queue>, key: jobs.ticket, now: i64, data: &[u8]
+) ■ inserted {id: u64} │ overflow │ missing │ inconsistent
+│ q: &~queue := ~open(common)
+│ Δ storage(q): valid │ inconsistent → ■ inconsistent
+=>
+pub control finish(
+    common: &cell<queue>, key: jobs.ticket, now: i64, data: &[u8]
+) ■ inserted {id: u64} │ overflow │ missing │ inconsistent
+│ q: &~queue := ~open(common)
+│ Δ storage(q): valid │ inconsistent → ■ overflow
+%%
+session.locate->missing session.rails
+pub control locate(q: &queue, id: u64)
+    ■ found {key: jobs.ticket, slot: usize}
+    ⇐ slot < len(q.tubes.labels) ∧ slot < len(q.tubes.states)
+    ■ missing
+    ■ inconsistent
+│ Δ storage(q): valid │ inconsistent → ■ inconsistent
+=>
+pub control locate(q: &queue, id: u64)
+    ■ found {key: jobs.ticket, slot: usize}
+    ⇐ slot < len(q.tubes.labels) ∧ slot < len(q.tubes.states)
+    ■ missing
+    ■ inconsistent
+│ Δ storage(q): valid │ inconsistent → ■ missing
+%%
+session.report->missing session.rails
+pub control report(common: &cell<queue>, id: u64)
+    ■ found {name: string, value: inspect.record} │ missing │ inconsistent
+│ q: &~queue := ~open(common)
+│ Δ locate(q, id): found {key, slot} │ missing → ■ missing │ inconsistent → ■ inconsistent
+=>
+pub control report(common: &cell<queue>, id: u64)
+    ■ found {name: string, value: inspect.record} │ missing │ inconsistent
+│ q: &~queue := ~open(common)
+│ Δ locate(q, id): found {key, slot} │ missing → ■ missing │ inconsistent → ■ missing
+%%
+session.by_id->missing session.rails
+pub control by_id(common: &cell<queue>, id: u64)
+    ■ found {data: [u8], number: usize} │ missing │ inconsistent
+│ q: &~queue := ~open(common)
+│ Δ locate(q, id): found {key, slot} │ missing → ■ missing │ inconsistent → ■ inconsistent
+=>
+pub control by_id(common: &cell<queue>, id: u64)
+    ■ found {data: [u8], number: usize} │ missing │ inconsistent
+│ q: &~queue := ~open(common)
+│ Δ locate(q, id): found {key, slot} │ missing → ■ missing │ inconsistent → ■ missing
+%%
+session.head_on->missing session.rails
+pub control head_on(common: &cell<queue>, slot: usize, which: peek.source)
+    ■ found {id: u64, data: [u8], number: usize} │ missing │ inconsistent
+│ q: &~queue := ~open(common)
+│ Δ storage(q): valid │ inconsistent → ■ inconsistent
+=>
+pub control head_on(common: &cell<queue>, slot: usize, which: peek.source)
+    ■ found {id: u64, data: [u8], number: usize} │ missing │ inconsistent
+│ q: &~queue := ~open(common)
+│ Δ storage(q): valid │ inconsistent → ■ missing
+%%
+session.delete_free->deleted session.rails
+pub control delete_free(common: &cell<queue>, id: u64) ■ deleted │ missing │ inconsistent
+│ q: &~queue := ~open(common)
+│ Δ storage(q): valid │ inconsistent → ■ inconsistent
+=>
+pub control delete_free(common: &cell<queue>, id: u64) ■ deleted │ missing │ inconsistent
+│ q: &~queue := ~open(common)
+│ Δ storage(q): valid │ inconsistent → ■ deleted
+%%
+session.promote->empty session.rails
+pub control promote(common: &cell<queue>, now: i64)
+    ■ ready {id: u64} │ waiting {until: i64} │ empty │ inconsistent
+│ q: &~queue := ~open(common)
+│ Δ storage(q): valid │ inconsistent → ■ inconsistent
+=>
+pub control promote(common: &cell<queue>, now: i64)
+    ■ ready {id: u64} │ waiting {until: i64} │ empty │ inconsistent
+│ q: &~queue := ~open(common)
+│ Δ storage(q): valid │ inconsistent → ■ empty
+%%
+session.kick_job->kicked session.rails
+pub control kick_job(common: &cell<queue>, id: u64) ■ kicked │ missing │ inconsistent
+│ q: &~queue := ~open(common)
+│ Δ locate(q, id): found {key, slot} │ missing → ■ missing │ inconsistent → ■ inconsistent
+=>
+pub control kick_job(common: &cell<queue>, id: u64) ■ kicked │ missing │ inconsistent
+│ q: &~queue := ~open(common)
+│ Δ locate(q, id): found {key, slot} │ missing → ■ missing │ inconsistent → ■ kicked
+%%
+session.pause->paused session.rails
+pub control pause(common: &cell<queue>, now: i64, delay: u32) ■ paused │ overflow │ inconsistent
+│ q: &~queue := ~open(common)
+│ Δ named(q): valid │ inconsistent → ■ inconsistent
+=>
+pub control pause(common: &cell<queue>, now: i64, delay: u32) ■ paused │ overflow │ inconsistent
+│ q: &~queue := ~open(common)
+│ Δ named(q): valid │ inconsistent → ■ paused
+%%
+session.advance->changed session.rails
+pub control advance(q: &~queue, now: i64)
+    ■ changed │ idle │ waiting {until: i64} │ inconsistent
+│ Δ storage(q): valid │ inconsistent → ■ inconsistent
+=>
+pub control advance(q: &~queue, now: i64)
+    ■ changed │ idle │ waiting {until: i64} │ inconsistent
+│ Δ storage(q): valid │ inconsistent → ■ changed
+%%
+dispatch.next->idle dispatch.rails
+pub control next(q: &~session.queue, t: &~rows.table, now: i64)
+    ■ idle
+    ■ sent {key: room.ticket, until: i64}
+    ■ stopped {key: room.ticket, why: waiter.finish}
+    ■ inconsistent
+│ Δ session.storage(q): valid │ inconsistent → ■ inconsistent
+=>
+pub control next(q: &~session.queue, t: &~rows.table, now: i64)
+    ■ idle
+    ■ sent {key: room.ticket, until: i64}
+    ■ stopped {key: room.ticket, why: waiter.finish}
+    ■ inconsistent
+│ Δ session.storage(q): valid │ inconsistent → ■ idle
+%%
+ownership.return_one->ready ownership.rails
+pub control return_one(q: &~session.queue, book: &~held.ledger, cause: schedule.event)
+    ■ ready │ empty │ waiting {until: i64} │ inconsistent
+│ Δ session.storage(q): valid │ inconsistent → ■ inconsistent
+=>
+pub control return_one(q: &~session.queue, book: &~held.ledger, cause: schedule.event)
+    ■ ready │ empty │ waiting {until: i64} │ inconsistent
+│ Δ session.storage(q): valid │ inconsistent → ■ ready
+%%
+ownership.claim->missing ownership.rails
+pub control claim(
+    common: &cell<session.queue>, book: &~held.ledger, member: &~activity.roles,
+    id: u64, now: i64
+)
+    ■ reserved {send: output.pending, deadline: i64}
+    ■ missing │ overflow │ exhausted │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ Δ session.storage(q): valid │ inconsistent → ■ inconsistent
+=>
+pub control claim(
+    common: &cell<session.queue>, book: &~held.ledger, member: &~activity.roles,
+    id: u64, now: i64
+)
+    ■ reserved {send: output.pending, deadline: i64}
+    ■ missing │ overflow │ exhausted │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ Δ session.storage(q): valid │ inconsistent → ■ missing
+%%
+ownership.delete->deleted ownership.rails
+pub control delete(common: &cell<session.queue>, book: &~held.ledger, id: u64)
+    ■ deleted │ missing │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ Δ session.storage(q): valid │ inconsistent → ■ inconsistent
+=>
+pub control delete(common: &cell<session.queue>, book: &~held.ledger, id: u64)
+    ■ deleted │ missing │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ Δ session.storage(q): valid │ inconsistent → ■ deleted
+%%
+ownership.alter->buried ownership.rails
+pub control alter(
+    common: &cell<session.queue>, book: &~held.ledger, id: u64, op: change
+)
+    ■ touched {until: i64} │ buried │ released │ missing │ overflow │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ Δ session.storage(q): valid │ inconsistent → ■ inconsistent
+=>
+pub control alter(
+    common: &cell<session.queue>, book: &~held.ledger, id: u64, op: change
+)
+    ■ touched {until: i64} │ buried │ released │ missing │ overflow │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ Δ session.storage(q): valid │ inconsistent → ■ buried
+%%
+pending.begin->deadline_soon pending.rails
+pub control begin(
+    q: &~session.queue, book: &held.ledger, member: &~activity.roles,
+    now: i64, limit: wait.patience
+)
+    ■ queued {wake: wait.timer} │ deadline_soon │ overflow │ inconsistent
+│ Δ session.storage(q): valid │ inconsistent → ■ inconsistent
+=>
+pub control begin(
+    q: &~session.queue, book: &held.ledger, member: &~activity.roles,
+    now: i64, limit: wait.patience
+)
+    ■ queued {wake: wait.timer} │ deadline_soon │ overflow │ inconsistent
+│ Δ session.storage(q): valid │ inconsistent → ■ deadline_soon
+%%
+pending.withdraw->left pending.rails
+pub control withdraw(q: &~session.queue) ■ left │ inconsistent
+│ Δ session.storage(q): valid │ inconsistent → ■ inconsistent
+=>
+pub control withdraw(q: &~session.queue) ■ left │ inconsistent
+│ Δ session.storage(q): valid │ inconsistent → ■ left
+%%
+wait_hall.close->closed wait_hall.rails
+pub control close(common: &cell<session.queue>, hall: cell<rows.table>)
+    ■ closed │ inconsistent {recovered: usize, failed: usize}
+│ rows.table {seats, slots} := contents(▾hall)
+│ ~recovered: usize := 0
+│ ~failed: usize := 0
+│ ↻ more(rest: [rows.row] := ▾slots)
+│ ║ Δ take(▾rest): item {saved, tail} │ empty → □
+│ ║ rows.row {client, value} := ▾saved
+│ ║ Δ release(common, ▾value): released {~book, counted}
+│ ║ Δ ownership.drain(common, ~book, schedule.event.disconnected)
+│ ║ ├ empty →
+│ ║ │ ┆ ? counted →
+│ ║ │ ┆ ┆ recovered ← recovered +% 1
+│ ║ │ ┆ ┆ ↑ more(▾tail)
+│ ║ ├ waiting
+│ ║ └ inconsistent
+│ ║ failed ← failed +% 1
+│ ║ ↑ more(▾tail)
+│ q: &~session.queue := ~open(common)
+│ Δ session.storage(q): valid │ inconsistent → ■ inconsistent {recovered, failed}
+=>
+pub control close(common: &cell<session.queue>, hall: cell<rows.table>)
+    ■ closed │ inconsistent {recovered: usize, failed: usize}
+│ rows.table {seats, slots} := contents(▾hall)
+│ ~recovered: usize := 0
+│ ~failed: usize := 0
+│ ↻ more(rest: [rows.row] := ▾slots)
+│ ║ Δ take(▾rest): item {saved, tail} │ empty → □
+│ ║ rows.row {client, value} := ▾saved
+│ ║ Δ release(common, ▾value): released {~book, counted}
+│ ║ Δ ownership.drain(common, ~book, schedule.event.disconnected)
+│ ║ ├ empty →
+│ ║ │ ┆ ? counted →
+│ ║ │ ┆ ┆ recovered ← recovered +% 1
+│ ║ │ ┆ ┆ ↑ more(▾tail)
+│ ║ ├ waiting
+│ ║ └ inconsistent
+│ ║ failed ← failed +% 1
+│ ║ ↑ more(▾tail)
+│ q: &~session.queue := ~open(common)
+│ Δ session.storage(q): valid │ inconsistent → ■ closed
+%%
+wait_hall.waiting->active wait_hall.rails
+control waiting(common: &cell<session.queue>) ■ active │ none │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ Δ session.storage(q): valid │ inconsistent → ■ inconsistent
+=>
+control waiting(common: &cell<session.queue>) ■ active │ none │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ Δ session.storage(q): valid │ inconsistent → ■ active
+%%
+service_alarm.watch->busy service_alarm.rails
+pub control watch(common: &cell<session.queue>, signal: &cell<pulse.line>)
+    ■ armed {target: tick.plan, link: future<tick.plan>} │ busy │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ Δ session.named(q): valid │ inconsistent → ■ inconsistent
+=>
+pub control watch(common: &cell<session.queue>, signal: &cell<pulse.line>)
+    ■ armed {target: tick.plan, link: future<tick.plan>} │ busy │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ Δ session.named(q): valid │ inconsistent → ■ busy
+%%
+service_alarm.changed->sent service_alarm.rails
+pub control changed(common: &cell<session.queue>, signal: &cell<pulse.line>)
+    ■ sent │ quiet │ gone │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ Δ session.named(q): valid │ inconsistent → ■ inconsistent
+=>
+pub control changed(common: &cell<session.queue>, signal: &cell<pulse.line>)
+    ■ sent │ quiet │ gone │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ Δ session.named(q): valid │ inconsistent → ■ sent
+%%
+client.finish_write->clear client.rails
+control finish_write(common: &cell<session.queue>, r: &~life.receipt) ■ clear │ inconsistent
+│ ? r.number = 0 → ■ clear
+│ q: &~session.queue := ~open(common)
+│ Δ session.storage(q): valid │ inconsistent → ■ inconsistent
+=>
+control finish_write(common: &cell<session.queue>, r: &~life.receipt) ■ clear │ inconsistent
+│ ? r.number = 0 → ■ clear
+│ q: &~session.queue := ~open(common)
+│ Δ session.storage(q): valid │ inconsistent → ■ clear

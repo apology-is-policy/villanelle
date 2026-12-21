@@ -1,0 +1,71 @@
+session.kick->kicked session.rails
+│ Δ storage(q): valid │ inconsistent → ■ inconsistent
+│ t: &~schedule.tube := ~q.tubes.states[0]
+=>
+│ Δ storage(q): valid │ inconsistent → ■ kicked {0}
+│ t: &~schedule.tube := ~q.tubes.states[0]
+%%
+binding-storage-only session.rails
+│ Δ catalog.check(q.tubes, 0)
+│ ├ live         → ■ valid
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+╵
+
+┄ The slot is sound
+=>
+│ ■ valid
+╵
+
+┄ The slot is sound
+%%
+put-storage-only session.rails
+│ Δ binding(q): valid │ inconsistent → ■ inconsistent
+│ Δ store.put(
+=>
+│ Δ storage(q): valid │ inconsistent → ■ inconsistent
+│ Δ store.put(
+%%
+join-named-only session.rails
+│ Δ binding(q): valid │ inconsistent → ■ inconsistent
+│ ? q.issued = u64.max → ■ full
+=>
+│ Δ named(q): valid │ inconsistent → ■ inconsistent
+│ ? q.issued = u64.max → ■ full
+%%
+alarm-storage-only service_alarm.rails
+│ Δ session.named(q): valid │ inconsistent → ■ inconsistent
+│ Δ tick.read(q.tubes.states[0]): found {target}
+=>
+│ Δ session.storage(q): valid │ inconsistent → ■ inconsistent
+│ Δ tick.read(q.tubes.states[0]): found {target}
+%%
+drain-damage-is-idle dispatch.rails
+│ ║ Δ session.storage(q): valid │ inconsistent → ■ inconsistent
+│ ║ before := q.tubes.states[0].waiting
+=>
+│ ║ Δ session.storage(q): valid │ inconsistent → ■ idle {0, 0}
+│ ║ before := q.tubes.states[0].waiting
+%%
+wake-kick-damage-is-done wake.rails
+│ Δ session.storage(q): valid │ inconsistent → ■ inconsistent
+│ t: &~rows.table := ~open(table)
+│ Δ store.begin_kicks
+=>
+│ Δ session.storage(q): valid │ inconsistent → ■ kicked {0}
+│ t: &~rows.table := ~open(table)
+│ Δ store.begin_kicks
+%%
+offer-damage-is-gone post.rails
+│   ┆ ■ inconsistent {book}
+│ count := q.tubes.states[0].waiting
+=>
+│   ┆ ■ gone {book}
+│ count := q.tubes.states[0].waiting
+%%
+alarm-wants-the-name service_alarm.rails
+│ Δ session.named(q): valid │ inconsistent → ■ inconsistent
+│ Δ tick.read(q.tubes.states[0]): found {now}
+=>
+│ Δ session.binding(q): valid │ inconsistent → ■ inconsistent
+│ Δ tick.read(q.tubes.states[0]): found {now}

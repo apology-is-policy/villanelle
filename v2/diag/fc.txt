@@ -1,0 +1,141 @@
+begin-first-slot session.rails
+│ forward store.begin(~q.pool, q.tubes.states[slot], pri, delay, ttr, now)
+=>
+│ forward store.begin(~q.pool, q.tubes.states[0], pri, delay, ttr, now)
+%%
+finish-first-slot session.rails
+│ Δ store.finish(~q.pool, ~q.tubes.states[slot], key, now, clone(data))
+=>
+│ Δ store.finish(~q.pool, ~q.tubes.states[0], key, now, clone(data))
+%%
+finish-gone-is-inconsistent session.rails
+│ Δ catalog.for_upload(q.tubes, q.pool.directory, key)
+│ ├ found {slot}
+│ ├ missing      → ■ missing
+=>
+│ Δ catalog.for_upload(q.tubes, q.pool.directory, key)
+│ ├ found {slot}
+│ ├ missing      → ■ inconsistent
+%%
+finish-damage-is-missing session.rails
+│ Δ catalog.for_upload(q.tubes, q.pool.directory, key)
+│ ├ found {slot}
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+=>
+│ Δ catalog.for_upload(q.tubes, q.pool.directory, key)
+│ ├ found {slot}
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ missing
+%%
+locate-first-slot session.rails
+│ ├ found {slot} → ■ found {key, slot}
+=>
+│ ├ found {slot} → ■ found {key, 0}
+%%
+locate-gone-tube-is-missing session.rails
+│ ├ found {slot} → ■ found {key, slot}
+│ ├ missing      → ■ inconsistent
+=>
+│ ├ found {slot} → ■ found {key, slot}
+│ ├ missing      → ■ missing
+%%
+locate-damage-is-missing session.rails
+│ ├ found {slot} → ■ found {key, slot}
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+=>
+│ ├ found {slot} → ■ found {key, slot}
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ missing
+%%
+report-first-name session.rails
+│ ├ found {r}    → ■ found {clone(q.tubes.labels[slot].name), r}
+=>
+│ ├ found {r}    → ■ found {clone(q.tubes.labels[0].name), r}
+%%
+by-id-default-number session.rails
+│ ■ found {clone(j.data), j.tube}
+=>
+│ ■ found {clone(j.data), 1}
+%%
+head-first-slot session.rails
+│ t: &schedule.tube := q.tubes.states[slot]
+=>
+│ t: &schedule.tube := q.tubes.states[0]
+%%
+head-default-number session.rails
+│ ├ found {id, data} → ■ found {id, data, t.number}
+=>
+│ ├ found {id, data} → ■ found {id, data, 1}
+%%
+kick-job-first-slot session.rails
+│ forward store.kick(~q.pool, ~q.tubes.states[slot], key)
+=>
+│ forward store.kick(~q.pool, ~q.tubes.states[0], key)
+%%
+begin-unchecked-slot session.rails
+│ Δ catalog.check(q.tubes, slot)
+│ ├ live
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+│ forward store.begin(
+=>
+│ ? slot ≥ len(q.tubes.states) → ■ inconsistent
+│ forward store.begin(
+%%
+head-unchecked-slot session.rails
+│ Δ catalog.check(q.tubes, slot)
+│ ├ live
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+│ t: &schedule.tube
+=>
+│ ? slot ≥ len(q.tubes.states) → ■ inconsistent
+│ t: &schedule.tube
+%%
+ticket-any-tube inspect.rails
+│ ? j.tube ≠ t.number → ■ missing
+│ Δ status(
+=>
+│ Δ status(
+%%
+client-puts-in-default client.rails
+│ │ ┆ Δ session.begin_on(common, who.selected, pri, delay, ttr, created)
+=>
+│ │ ┆ Δ session.begin_on(common, 0, pri, delay, ttr, created)
+%%
+client-peeks-in-default client.rails
+│ Δ session.head_on(common, who.selected, which)
+=>
+│ Δ session.head_on(common, 0, which)
+%%
+client-pins-default client.rails
+│ Δ catalog.pin(~q.tubes, number, ~r)
+=>
+│ Δ catalog.pin(~q.tubes, 1, ~r)
+%%
+client-full-goes-on client.rails
+│ ├ held
+│ ├ full         → ■ stop {finish.broken}
+=>
+│ ├ held
+│ ├ full
+%%
+client-never-unpins client.rails
+│ Δ catalog.unpin(q.pool, ~q.tubes, ~r): released → ■ clear │ inconsistent → ■ inconsistent
+=>
+│ ■ clear
+%%
+vacant-head-is-missing session.rails
+│ Δ catalog.check(q.tubes, slot)
+│ ├ live
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+│ t: &schedule.tube
+=>
+│ Δ catalog.check(q.tubes, slot)
+│ ├ live
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+│ t: &schedule.tube
