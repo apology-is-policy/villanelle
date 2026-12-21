@@ -1,5 +1,5 @@
 import "../../../v2/applications/beanstalkd/tubes.rails" as catalog
-import "scan.rails" as scan
+import "../../../v2/applications/beanstalkd/tube_minimum.rails" as scan
 
 ┄ A replacement that improves on the old minimum wins outright.
 ┄ If the old winner gets worse or leaves, there is no second

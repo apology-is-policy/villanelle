@@ -1,8 +1,8 @@
 import "../../../v2/applications/beanstalkd/tubes.rails" as catalog
 import "../../../v2/applications/beanstalkd/store.rails" as store
 import "cache.rails" as cached
-import "index.rails" as indexed
-import "scan.rails" as scan
+import "../../../v2/applications/beanstalkd/tube_index.rails" as indexed
+import "../../../v2/applications/beanstalkd/tube_minimum.rails" as scan
 
 pub variant policy: walk │ saved {q: cached.cache} │ ordered {q: indexed.table}
 

@@ -1,7 +1,7 @@
-import "../../../v2/applications/beanstalkd/schedule.rails" as schedule
-import "../../../v2/applications/beanstalkd/tubes.rails" as catalog
-import "ranked.rails" as ranked
-import "scan.rails" as scan
+import "schedule.rails" as schedule
+import "tubes.rails" as catalog
+import "tube_rank.rails" as ranked
+import "tube_minimum.rails" as scan
 
 pub struct table {ready: ranked.queue, delay: ranked.queue, pause: ranked.queue}
 

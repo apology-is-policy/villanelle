@@ -1,7 +1,7 @@
 import "../../../v2/applications/beanstalkd/schedule.rails" as schedule
 import "../../../v2/applications/beanstalkd/tubes.rails" as catalog
 import "policy.rails" as policy
-import "scan.rails" as scan
+import "../../../v2/applications/beanstalkd/tube_minimum.rails" as scan
 import "work.rails" as work
 
 ┄ Each event is a triple of operation, slot and argument.

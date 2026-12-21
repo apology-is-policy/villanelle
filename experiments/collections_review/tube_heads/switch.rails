@@ -1,6 +1,6 @@
 import "commands.rails" as commands
 import "policy.rails" as policy
-import "scan.rails" as scan
+import "../../../v2/applications/beanstalkd/tube_minimum.rails" as scan
 import "work.rails" as work
 
 ┄ Policies 0 to 2 stay fixed. Policy 3 gives up its heaps at

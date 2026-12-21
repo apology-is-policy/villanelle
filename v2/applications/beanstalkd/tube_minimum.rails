@@ -1,6 +1,6 @@
-import "../../../v2/applications/beanstalkd/queues.rails" as queues
-import "../../../v2/applications/beanstalkd/schedule.rails" as schedule
-import "../../../v2/applications/beanstalkd/tubes.rails" as catalog
+import "queues.rails" as queues
+import "schedule.rails" as schedule
+import "tubes.rails" as catalog
 
 ┄ A delay head uses the tube's current listing position as its
 ┄ second key. A ready head keeps the job's own ID.

@@ -1,6 +1,6 @@
 import "head_order.rails" as sample
 import "../../../experiments/collections_review/tube_heads/cache.rails" as cached
-import "../../../experiments/collections_review/tube_heads/scan.rails" as scan
+import "../../applications/beanstalkd/tube_minimum.rails" as scan
 import "../../applications/beanstalkd/schedule.rails" as schedule
 import "../../applications/beanstalkd/store.rails" as store
 import "../../applications/beanstalkd/tubes.rails" as tubes

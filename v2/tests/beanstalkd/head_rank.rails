@@ -1,5 +1,5 @@
-import "../../../experiments/collections_review/tube_heads/scan.rails" as scan
-import "../../../experiments/collections_review/tube_heads/ranked.rails" as ranked
+import "../../applications/beanstalkd/tube_minimum.rails" as scan
+import "../../applications/beanstalkd/tube_rank.rails" as ranked
 
 ┄ Check every back link, including the places a removal vacated.
 pub control audit(q: &ranked.queue) ■ valid │ broken

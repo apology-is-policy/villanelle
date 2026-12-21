@@ -1,6 +1,6 @@
 import "heads.rails" as folding
 import "policy.rails" as policy
-import "scan.rails" as scan
+import "../../../v2/applications/beanstalkd/tube_minimum.rails" as scan
 import "work.rails" as work
 
 control shrink(t: &~work.table, high: usize)

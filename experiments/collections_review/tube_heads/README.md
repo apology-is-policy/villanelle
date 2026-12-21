@@ -22,14 +22,14 @@ breaking ties by listing position for a reproducible order.
 [jobs]: https://github.com/beanstalkd/beanstalkd/blob/25085c5f090031fd7110613a77fd6f816681d801/job.c#L175-L194
 [tick]: https://github.com/beanstalkd/beanstalkd/blob/25085c5f090031fd7110613a77fd6f816681d801/prot.c#L2142-L2191
 
-- [Scan](scan.rails) reads all live tubes in listing order.
+- [Scan](../../../v2/applications/beanstalkd/tube_minimum.rails) reads all live tubes in listing order.
   It can answer three questions in one pass.
 - [Saved winners](cache.rails) update a known winner directly
   if its key improves. A lost or worsened winner can make the
   next query walk all tubes. Saving the first element is also
   useful in [ordered trees][first]. This candidate stores only
   those winners, with no second ordering behind them.
-- [Indexed heaps](index.rails) keep three minima. Each has a
+- [Indexed heaps](../../../v2/applications/beanstalkd/tube_index.rails) keep three minima. Each has a
   position for every slot and a 24-byte entry for every member
   on a 64-bit target. A key change removes the old entry and
   inserts its replacement. Both operations take [logarithmic

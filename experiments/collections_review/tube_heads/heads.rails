@@ -2,7 +2,7 @@ import "../../../v2/applications/beanstalkd/queues.rails" as queues
 import "../../../v2/applications/beanstalkd/schedule.rails" as schedule
 import "../../../v2/applications/beanstalkd/tubes.rails" as catalog
 import "commands.rails" as commands
-import "scan.rails" as scan
+import "../../../v2/applications/beanstalkd/tube_minimum.rails" as scan
 import "work.rails" as work
 
 extern control tube_meter(phase: u8) ■ noted uses clock.read

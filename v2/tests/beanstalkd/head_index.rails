@@ -1,8 +1,8 @@
 import "head_order.rails" as sample
 import "head_rank.rails" as rank
 import "head_cache.rails" as update
-import "../../../experiments/collections_review/tube_heads/scan.rails" as scan
-import "../../../experiments/collections_review/tube_heads/index.rails" as indexed
+import "../../applications/beanstalkd/tube_minimum.rails" as scan
+import "../../applications/beanstalkd/tube_index.rails" as indexed
 
 control audit(q: &indexed.table) ■ valid │ broken
 │ Δ rank.audit(q.ready): valid │ broken → ■ broken

@@ -4,7 +4,7 @@ import "../../../v2/applications/beanstalkd/schedule.rails" as schedule
 import "../../../v2/applications/beanstalkd/store.rails" as store
 import "../../../v2/applications/beanstalkd/tubes.rails" as catalog
 import "policy.rails" as policy
-import "scan.rails" as scan
+import "../../../v2/applications/beanstalkd/tube_minimum.rails" as scan
 
 ┄ The experiment supplies just the first element of each queue.
 ┄ There are no bodies, sockets or job records. IDs distinguish

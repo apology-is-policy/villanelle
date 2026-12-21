@@ -1,4 +1,4 @@
-import "../../../experiments/collections_review/tube_heads/scan.rails" as scan
+import "../../applications/beanstalkd/tube_minimum.rails" as scan
 import "../../applications/beanstalkd/jobs.rails" as jobs
 import "../../applications/beanstalkd/queues.rails" as queues
 import "../../applications/beanstalkd/schedule.rails" as schedule

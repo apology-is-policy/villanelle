@@ -1,5 +1,5 @@
-import "../../../v2/library/heap.rails" as heap
-import "scan.rails" as scan
+import "../../library/heap.rails" as heap
+import "tube_minimum.rails" as scan
 
 ┄ One position per slot for a single kind of head. A tube can
 ┄ have two jobs at its heads and a pause at the same time.
