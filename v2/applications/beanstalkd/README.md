@@ -715,6 +715,12 @@ return `JOB_TOO_BIG` after the oversized body and its trailer.
 The selection covers 44 of 63 cases in `testserv.c`. Eight more
 need named tubes, two use Unix sockets and nine concern the log.
 
+`tests/both.sh "$clone" /tmp/queue` runs this selection and then the
+eight clients of the sections below that work with one tube. The job
+`queue` of the workflow `.github/workflows/v2.yml` does the same on
+Linux for every push to `main` that changes `v2`. The programs that
+compare log files are still run by hand.
+
 ## Three clients
 
 A separate local client exercises binary payloads, a split verb,
