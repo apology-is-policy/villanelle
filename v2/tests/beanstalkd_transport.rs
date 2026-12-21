@@ -665,3 +665,12 @@ fn crossing_the_threshold_preserves_both_observations_and_the_timing_window() {
         183,
     );
 }
+
+#[test]
+fn population_windows_cover_creation_or_retirement_and_preserve_the_remaining_tubes() {
+    check_transport(
+        "../experiments/collections_review/tube_heads/population.rails",
+        include_str!("../../experiments/collections_review/tube_heads/population.rails"),
+        189,
+    );
+}
