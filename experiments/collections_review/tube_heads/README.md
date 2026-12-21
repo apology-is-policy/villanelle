@@ -77,6 +77,74 @@ for 96 bytes. The other versions made no requests during that
 window. Including setup and cleanup, saved winners took 2,730
 and 2,693 µs, indexed heaps 3,102 and 3,095 µs.
 
+## Crossing the threshold
+
+The [24 cycling workloads](results/swing) start with a peak
+population, retire tubes down to three or eight, then alternate
+between that count and one or two. Each cycle includes zero,
+16 or 128 changes of the ready head at each end. The mode
+`2-16` means a low of two and 16 changes at each end. The
+five columns below give paired medians in µs for 1,024 events.
+All rows shown start the cycles with three tubes.
+
+| Peak | Mode | Scan | Saved | Keep heaps | Release at two | Release at one |
+|---:|---|---:|---:|---:|---:|---:|
+| 3 | 2-0 | 45.0 / 45.2 | 35.2 / 35.8 | 39.2 / 39.6 | 76.6 / 78.0 | 39.0 / 39.8 |
+| 4,096 | 2-0 | 53.4 / 54.4 | 41.4 / 41.6 | 51.0 / 50.6 | 2,434.0 / 2,465.6 | 51.4 / 51.2 |
+| 4,096 | 1-0 | 48.2 / 49.6 | 41.4 / 41.8 | 50.4 / 50.0 | 1,301.6 / 1,318.2 | 1,073.2 / 1,047.6 |
+| 4,096 | 1-128 | 21.4 / 21.6 | 26.8 / 26.8 | 23.6 / 23.6 | 58.8 / 59.6 | 59.8 / 60.4 |
+
+When a third tube returns, each position vector must address
+all the old slots. In the second row, releasing at two meant
+256 rebuilds. [Both optimized loops](results/swing/rebuild.csv)
+wrote 25,165,824 bytes just to mark positions vacant. Keeping
+the heaps took 1,024 allocations for 53,760 bytes during the
+events. Rebuilding at three took 9,984 for 50,409,984 bytes.
+After the events rebuilding left 953,124 bytes live, keeping
+the heaps left 1,149,540 and saving winners left 854,628.
+These counts exclude allocator overhead.
+
+Across the 24 workloads keeping the heaps took 0.871 and
+0.867 of Rust's time during the events and 1.213 and 1.208
+for the whole call (geometric means). The crossover matters.
+Scanning often won with a long interval between changes in
+population. Saving winners led in the rapid replacement
+examples above. A changing minimum across many live tubes is
+the case that favours the heaps most strongly.
+
+**Recommendation for the port.** Scan one or two live tubes.
+From the third, retain the three heaps until the directory
+empties. This bounds the work when a winner changes and avoids
+rebuilding on every return to three. A service that rarely
+stays above two after a burst can save space with the cache.
+The choice is still open. The separate name lookup threshold
+remains 160.
+
+## Creating and retiring tubes
+
+The [population experiment](results/population) gives each
+stage its own clock. Start with empty queues or a ready and
+a delayed head in every tube. Creation includes two initial
+queries. Retirement removes the highest slots first and
+queries once. The full clock includes the final inventory and
+destruction. All three are timed independently.
+
+| Indexed, both heads | Villanelle µs | Rust µs |
+|---|---:|---:|
+| Create 159 | 47.6 / 47.7 | 47.8 / 48.0 |
+| Create 160 | 64.4 / 65.7 | 59.5 / 59.4 |
+| Retire 159 down to 3 | 8.0 / 7.9 | 7.4 / 7.4 |
+| Retire 160 down to 3 | 41.2 / 41.3 | 17.2 / 17.2 |
+| Create 4,096 | 1,706 / 1,707 | 964 / 978 |
+| Retire 4,096 down to 3 | 1,642 / 1,657 | 513 / 517 |
+
+Retirement after 4,096 requested 65,504 bytes in eleven
+allocations in both languages. With just the scanning selector,
+retirement still took 1,619 and 1,612 µs against 487 and 490.
+The jump at 160 occurs when the ordered name index appears.
+The next question is how much work comparison, shifting and
+removal do in each window.
+
 ## Remaining costs
 
 For indexed heaps the geometric mean of Villanelle time divided
@@ -141,3 +209,28 @@ repetitions, three for the primary cases and eleven for the
 small set. The audits reconstruct both shuffles and all 4,560
 medians. Run `python3 -B report.py` without arguments to
 summarize the retained tables.
+
+For the crossing and population studies use the same tools.
+Each sample averages five calls. The cycling runs use the
+original event timer. The shorter population intervals use
+`CLOCK_MONOTONIC_RAW` on Darwin after a zero reading with
+the microsecond clock. Both studies reject zero times.
+
+```sh
+python3 -B swing.py measure "$RELEASE" "$OUT/e" --seed 5
+python3 -B swing.py measure "$RELEASE" "$OUT/f" --seed 6
+S="$OUT/main/swing"
+python3 -B swing.py compare "$OUT/e" "$OUT/f" "$S"
+python3 -B movement.py "$RELEASE" "$S/logical.csv" --swing
+python3 -B bulk.py "$RELEASE" "$S/logical.csv" "$S/bulk.csv" --swing --clang "$CLANG22"
+python3 -B swing_bulk.py "$RELEASE" "$S" "$S/rebuild.csv" --clang "$CLANG22"
+python3 -B population_trials.py measure "$RELEASE" "$OUT/g" --seed 9
+python3 -B population_trials.py measure "$DEBUG" "$OUT/h" --seed 10
+python3 -B population_trials.py compare "$OUT/g" "$OUT/h" "$OUT/main/population"
+python3 -B swing_summary.py "$OUT/main"
+```
+
+`python3 -B swing_summary.py` reads the retained tables. The
+order for the ratios and individual wins is scan, saved,
+indexed, release at two and release at one. Population uses
+the first three. Ties are counted separately.

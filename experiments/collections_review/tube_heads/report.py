@@ -34,27 +34,27 @@ def allocations(folder, cases):
     return data
 
 
-def summaries(rows, phase):
-    wins = [0, 0, 0]
+def summaries(rows, phase, layouts=study.LAYOUTS):
+    wins = [0] * len(layouts)
     ties = 0
-    rel = [[], [], []]
-    rust = [[], [], []]
+    rel = [[] for _ in layouts]
+    rust = [[] for _ in layouts]
     for row in rows:
-        native = [float(row[f"{k}_villanelle_{phase}_ns"]) for k in study.LAYOUTS]
-        reference = [float(row[f"{k}_rust_{phase}_ns"]) for k in study.LAYOUTS]
+        native = [float(row[f"{k}_villanelle_{phase}_ns"]) for k in layouts]
+        reference = [float(row[f"{k}_rust_{phase}_ns"]) for k in layouts]
         assert all(isfinite(x) and x > 0 for x in native + reference)
         if native.count(min(native)) == 1:
             wins[native.index(min(native))] += 1
         else:
             ties += 1
-        for i in range(3):
+        for i in range(len(layouts)):
             rel[i].append(native[i] / native[0])
             rust[i].append(native[i] / reference[i])
     return wins, ties, [geometric_mean(x) for x in rel], [geometric_mean(x) for x in rust]
 
 
-def summary(label, data, phase):
-    wins, ties, base, rust = summaries(data, phase)
+def summary(label, data, phase, layouts=study.LAYOUTS):
+    wins, ties, base, rust = summaries(data, phase, layouts)
     ratios = lambda xs: "/".join(f"{x:.4f}" for x in xs)
     print(label, phase, "wins", *wins, "ties", ties,
           "relative to scan", ratios(base), "relative to Rust", ratios(rust))
