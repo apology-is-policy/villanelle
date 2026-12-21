@@ -1,3 +1,4 @@
+import "home.rails" as home
 import "../../applications/beanstalkd/session.rails" as session
 import "tube_commands.rails" as connection
 
@@ -8,13 +9,14 @@ pub async control probe(link: queue_connection)
 │ Δ session.create(): made {common}
 │ Δ await connection.serve(▾link, "", common): closed {why} │ failed → ■ failed
 │ q := contents(common)
-│ ? q.people.current ≠ 0 ∨ q.people.producers ≠ 0 ∨ q.tube.users ≠ 0 → ■ broken
-│ ? q.tube.watchers ≠ 0 ∨ len(q.tube.delayed) ≠ 0 → ■ broken
-│ ? len(q.pool.directory.index) ≠ len(q.tube.ready) → ■ broken
-│ ? q.tube.total_jobs ≠ u64(len(q.tube.ready)) ∨ q.tube.urgent ≠ len(q.tube.ready) → ■ broken
+│ Δ home.read(q): found {primary} │ missing → ■ broken
+│ ? q.people.current ≠ 0 ∨ q.people.producers ≠ 0 ∨ primary.users ≠ 0 → ■ broken
+│ ? primary.watchers ≠ 0 ∨ len(primary.delayed) ≠ 0 → ■ broken
+│ ? len(q.pool.directory.index) ≠ len(primary.ready) → ■ broken
+│ ? primary.total_jobs ≠ u64(len(primary.ready)) ∨ primary.urgent ≠ len(primary.ready) → ■ broken
 │ slots := len(q.pool.directory.rows)
 │ free := len(q.pool.directory.free)
-│ ■ closed {why, q.pool.directory.next_id, slots, free, q.tube.total_jobs, q.commands.put}
+│ ■ closed {why, q.pool.directory.next_id, slots, free, primary.total_jobs, q.commands.put}
 ╵
 
 //! run probe(queue_connection#1) with [queue_read -> received {[112, 117, 116, 32, 49, 32, 48, 32, 49, 32, 50, 13, 10, 97, 98, 13, 10, 113, 117, 105, 116, 13, 10]}; queue_now -> at {10}; queue_drain -> accepting; queue_write -> wrote {12}; queue_close -> closed] => done closed {0, 2, 1, 0, 1, 1} trace [queue_read(queue_connection#1, 230) -> received {[112, 117, 116, 32, 49, 32, 48, 32, 49, 32, 50, 13, 10, 97, 98, 13, 10, 113, 117, 105, 116, 13, 10]}; queue_now() -> at {10}; queue_drain() -> accepting; queue_write(queue_connection#1, [73, 78, 83, 69, 82, 84, 69, 68, 32, 49, 13, 10], [], []) -> wrote {12}; queue_close(queue_connection#1) -> closed]

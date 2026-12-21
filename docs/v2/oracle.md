@@ -20537,6 +20537,21 @@ Both interpreters agreed on all 500 runs. The checker validated
 71,934 certificates.
 A change that made the read helper refuse the default failed in every file.
 
+### 16.579 Reading the default after a client request, 19 December 2026
+
+From `v2`, run `cargo test --test beanstalkd_transport`.
+The probes in `claims`, `draining`, `lease_peer`, `pipelined`,
+`queued`, `reserve_next` and `tube_commands` obtain a view of
+the default with `home.read`. The assertions still inspect the
+queue after a transfer ends, including drain mode, lost peers,
+discarded bodies and timed reservations. Checking all seven
+together exposed the missing clock effect in section 16.474.
+
+The 665 scripts in the 7 files are byte-for-byte unchanged.
+Both interpreters agreed on all 665 runs. The checker validated
+96,674 certificates.
+A change that made the read helper refuse the default failed in every file.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

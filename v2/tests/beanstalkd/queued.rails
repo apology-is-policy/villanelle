@@ -1,3 +1,4 @@
+import "home.rails" as home
 import "one_client.rails" as solo
 import "../../applications/beanstalkd/client.rails" as client
 import "../../applications/beanstalkd/clock_wake.rails" as pulse
@@ -44,7 +45,8 @@ pub async control probe(link: queue_connection, first: u64)
 │ └ broken        → 6
 │ Δ solo.close(common, ▾table, ▾who): closed │ failed → ■ failed
 │ q := contents(common)
-│ ? q.tube.users ≠ 0 ∨ q.tube.watchers ≠ 0 ∨ q.tube.waiting ≠ 0 → ■ broken
+│ Δ home.read(q): found {primary} │ missing → ■ broken
+│ ? primary.users ≠ 0 ∨ primary.watchers ≠ 0 ∨ primary.waiting ≠ 0 → ■ broken
 │ n := len(q.pool.directory.rows)
 │ count := len(q.pool.directory.index)
 │ free := len(q.pool.directory.free)
@@ -58,8 +60,8 @@ pub async control probe(link: queue_connection, first: u64)
 │ ┆ Δ jobs.read(q.pool.directory, key): found {j} │ missing → ■ broken
 │ ┆ created ← j.created
 │ ~due: i64 := 0
-│ ? len(q.tube.delayed) > 0 → due ← q.tube.delayed[0].rank
-│ ■ closed {code, q.pool.directory.next_id, count, n, free, created, due, q.tube.urgent}
+│ ? len(primary.delayed) > 0 → due ← primary.delayed[0].rank
+│ ■ closed {code, q.pool.directory.next_id, count, n, free, created, due, primary.urgent}
 ╵
 
 //! run probe(queue_connection#1, 1) with [queue_read -> received {[112, 117, 116, 32, 49, 32, 49, 32, 50, 32, 49, 13, 10, 97, 13, 10, 113, 117, 105, 116, 13, 10]}; queue_now -> at {10}; queue_drain -> accepting; queue_write -> wrote {12}; queue_close -> closed] => done closed {0, 2, 1, 1, 0, 10, 1000000010, 0} trace [queue_read(queue_connection#1, 230) -> received {[112, 117, 116, 32, 49, 32, 49, 32, 50, 32, 49, 13, 10, 97, 13, 10, 113, 117, 105, 116, 13, 10]}; queue_now() -> at {10}; queue_drain() -> accepting; queue_write(queue_connection#1, [73, 78, 83, 69, 82, 84, 69, 68, 32, 49, 13, 10], [], []) -> wrote {12}; queue_close(queue_connection#1) -> closed]

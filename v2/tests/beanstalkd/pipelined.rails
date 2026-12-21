@@ -1,3 +1,4 @@
+import "home.rails" as home
 import "close_owned.rails" as sample
 import "../../applications/beanstalkd/held.rails" as held
 import "../../applications/beanstalkd/session.rails" as session
@@ -249,7 +250,8 @@ pub async control leased(link: queue_connection, data: [u8])
 │ Δ transport.close(▾link): closed │ failed → ■ failed
 │ Δ input.unread(w): bytes_left {tail} │ inconsistent → ■ failed
 │ q: &~session.queue := ~open(common)
-│ ■ read {item, clone(tail), len(book.due.items), len(q.tube.ready), q.pool.directory.timeouts}
+│ Δ home.read(q): found {primary} │ missing → ■ failed
+│ ■ read {item, clone(tail), len(book.due.items), len(primary.ready), q.pool.directory.timeouts}
 ╵
 
 //! run observe(queue_connection#1, [112, 117, 116, 32, 57, 32, 50, 32, 55, 32, 52, 13, 10, 0], 4) with [queue_read -> received {[255, 13, 10, 13, 10, 81, 13, 10]}; queue_close -> closed] => done closed {seen.put {9, 2, 7, [0, 255, 13, 10]}, [81, 13, 10]} trace [queue_read(queue_connection#1, 216) -> received {[255, 13, 10, 13, 10, 81, 13, 10]}; queue_close(queue_connection#1) -> closed]

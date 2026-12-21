@@ -1,3 +1,4 @@
+import "home.rails" as home
 import "one_client.rails" as solo
 import "../../applications/beanstalkd/client.rails" as client
 import "../../applications/beanstalkd/clock_wake.rails" as pulse
@@ -34,8 +35,9 @@ pub async control probe(link: queue_connection)
 │ pending := len(who.book.due.items)
 │ Δ solo.close(common, ▾table, ▾who): closed │ failed → ■ failed
 │ q: &~session.queue := ~open(common)
-│ ? q.people.current ≠ 0 ∨ q.tube.users ≠ 0 ∨ q.tube.watchers ≠ 0 → ■ failed
-│ ■ closed {code, pending, len(q.tube.ready), q.pool.directory.timeouts}
+│ Δ home.read(q): found {primary} │ missing → ■ failed
+│ ? q.people.current ≠ 0 ∨ primary.users ≠ 0 ∨ primary.watchers ≠ 0 → ■ failed
+│ ■ closed {code, pending, len(primary.ready), q.pool.directory.timeouts}
 ╵
 
 //! run probe(queue_connection#1) with [queue_read -> received {[108, 105, 115, 116, 45, 116, 117, 98, 101, 45, 117, 115, 101, 100, 13, 10, 113, 117, 105, 116, 13, 10]}; queue_until -> elapsed {1000000001}; queue_write -> wrote {15}; queue_close -> closed] => done closed {0, 1, 2, 1} trace [queue_read(queue_connection#1, 230) -> received {[108, 105, 115, 116, 45, 116, 117, 98, 101, 45, 117, 115, 101, 100, 13, 10, 113, 117, 105, 116, 13, 10]}; queue_until(1000000001) -> elapsed {1000000001}; queue_write(queue_connection#1, [85, 83, 73, 78, 71, 32, 100, 101, 102, 97, 117, 108, 116, 13, 10], [], []) -> wrote {15}; queue_close(queue_connection#1) -> closed]

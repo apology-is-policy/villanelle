@@ -3246,6 +3246,11 @@ Seven job clients now read the default through the test helper
 (oracle 16.578). The queue still stores a single tube. Other
 fixtures still use the field directly.
 
+The connection probes in section 16.579 now inspect the
+default through a borrowed view. Their traces are unchanged.
+The omitted clock declarations in the draft of 16.474 were
+corrected at that step.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

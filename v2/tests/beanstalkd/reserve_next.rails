@@ -1,3 +1,4 @@
+import "home.rails" as home
 import "mine.rails" as sample
 import "../../applications/beanstalkd/held.rails" as held
 import "../../applications/beanstalkd/reserve_next.rails" as next
@@ -22,7 +23,8 @@ control inspect(common: &cell<session.queue>, table: &cell<rows.table>, book: &h
     ■ read {oldest: u64, cursor: usize} │ broken
 │ q: &~session.queue := ~open(common)
 │ t: &~rows.table := ~open(table)
-│ ? book.owner ≠ 1 ∨ q.tube.waiting ≠ 0 ∨ len(t.rows) ≠ 0 → ■ broken
+│ Δ home.read(q): found {primary} │ missing → ■ broken
+│ ? book.owner ≠ 1 ∨ primary.waiting ≠ 0 ∨ len(t.rows) ≠ 0 → ■ broken
 │ ? len(t.seats.lists.lines) ≠ 1 ∨ len(t.seats.lists.lines[0].entries) ≠ 0 → ■ broken
 │ cursor := t.seats.lists.lines[0].cursor
 │ Δ held.oldest(q.pool, book)

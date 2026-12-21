@@ -1,3 +1,4 @@
+import "home.rails" as home
 import "one_client.rails" as solo
 import "../../applications/beanstalkd/client.rails" as client
 import "../../applications/beanstalkd/clock_wake.rails" as pulse
@@ -47,10 +48,11 @@ pub async control state(link: queue_connection, name: string)
 │ Δ session.create(): made {common}
 │ Δ await serve(▾link, name, common): closed {code} │ failed → ■ failed
 │ q := contents(common)
-│ ? q.tube.users ≠ 0 ∨ q.tube.watchers ≠ 0 ∨ q.tube.waiting ≠ 0 → ■ failed
-│ Δ q.tube.service
-│ ├ active                   → ■ closed {code, q.tube.pauses, 0, 0}
-│ └ paused {duration, until} → ■ closed {code, q.tube.pauses, duration, until}
+│ Δ home.read(q): found {primary} │ missing → ■ failed
+│ ? primary.users ≠ 0 ∨ primary.watchers ≠ 0 ∨ primary.waiting ≠ 0 → ■ failed
+│ Δ primary.service
+│ ├ active                   → ■ closed {code, primary.pauses, 0, 0}
+│ └ paused {duration, until} → ■ closed {code, primary.pauses, duration, until}
 ╵
 
 //! run probe(queue_connection#1, "") with [queue_read -> received {[108, 105, 115, 116, 45, 116, 117, 98, 101, 115, 13, 10, 108, 105, 115, 116, 45, 116, 117, 98, 101, 115, 45, 119, 97, 116, 99, 104, 101, 100, 13, 10, 108, 105, 115, 116, 45, 116, 117, 98, 101, 45, 117, 115, 101, 100, 13, 10, 113, 117, 105, 116, 13, 10]}; queue_write -> wrote {23}; queue_write -> wrote {23}; queue_write -> wrote {15}; queue_close -> closed] => done closed {0} trace [queue_read(queue_connection#1, 230) -> received {[108, 105, 115, 116, 45, 116, 117, 98, 101, 115, 13, 10, 108, 105, 115, 116, 45, 116, 117, 98, 101, 115, 45, 119, 97, 116, 99, 104, 101, 100, 13, 10, 108, 105, 115, 116, 45, 116, 117, 98, 101, 45, 117, 115, 101, 100, 13, 10, 113, 117, 105, 116, 13, 10]}; queue_write(queue_connection#1, [79, 75, 32, 49, 52, 13, 10], [45, 45, 45, 10, 45, 32, 100, 101, 102, 97, 117, 108, 116, 10], [13, 10]) -> wrote {23}; queue_write(queue_connection#1, [79, 75, 32, 49, 52, 13, 10], [45, 45, 45, 10, 45, 32, 100, 101, 102, 97, 117, 108, 116, 10], [13, 10]) -> wrote {23}; queue_write(queue_connection#1, [85, 83, 73, 78, 71, 32, 100, 101, 102, 97, 117, 108, 116, 13, 10], [], []) -> wrote {15}; queue_close(queue_connection#1) -> closed]

@@ -1,3 +1,4 @@
+import "home.rails" as home
 import "one_client.rails" as solo
 import "../../applications/beanstalkd/client.rails" as client
 import "../../applications/beanstalkd/clock_wake.rails" as pulse
@@ -24,7 +25,8 @@ control sample(common: &cell<session.queue>, who: &client.peer, id: u64)
     ■ read {state: u8, until: i64, detail: [u32]} │ broken
 │ q: &~session.queue := ~open(common)
 │ ? q.people.workers ≠ (? who.member.worker → 1 │ 0) → ■ broken
-│ Δ inspect.read(q.pool, q.tube, id)
+│ Δ home.read(q): found {primary} │ missing → ■ broken
+│ Δ inspect.read(q.pool, primary, id)
 │ ├ found {r}
 │ ├ missing      → ■ read {0, 0, []}
 │ └ inconsistent → ■ broken
@@ -66,7 +68,8 @@ pub async control probe(link: queue_connection, id: u64)
 │ └ broken → Δ solo.close(common, ▾table, ▾who): closed → ■ failed │ failed → ■ failed
 │ Δ solo.close(common, ▾table, ▾who): closed │ failed → ■ failed
 │ q: &~session.queue := ~open(common)
-│ ? q.people.current ≠ 0 ∨ q.people.workers ≠ 0 ∨ q.tube.users ≠ 0 → ■ failed
+│ Δ home.read(q): found {primary} │ missing → ■ failed
+│ ? q.people.current ≠ 0 ∨ q.people.workers ≠ 0 ∨ primary.users ≠ 0 → ■ failed
 │ ■ closed {code, worker, held, state, until, detail}
 ╵
 
