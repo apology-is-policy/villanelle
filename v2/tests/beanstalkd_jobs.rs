@@ -896,3 +896,12 @@ fn count_a_watch_once_even_when_the_tube_is_full() {
         110,
     );
 }
+
+#[test]
+fn ignoring_a_tube_repairs_the_watch_and_listing_orders_separately() {
+    check_client(
+        "ignore_tube",
+        include_str!("beanstalkd/ignore_tube.rails"),
+        104,
+    );
+}

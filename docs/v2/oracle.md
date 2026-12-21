@@ -20449,6 +20449,25 @@ Each case reads back the watch order, the names in listing
 order and their watcher counts. The checker validated 6,576
 certificates and the cases caught all 15 deliberate changes.
 
+### 16.574 Ignoring a name in two different orders, 19 December 2026
+
+Run `cargo test --test beanstalkd_jobs ignoring_a_tube` in
+`v2`. Watch default, a, b and c. Another user keeps else in
+the directory. Ignoring a moves c into the second watch and
+else into the second listing position, unless another watcher,
+user or reply still needs a. An unknown or unwatched name
+leaves the count alone. Only an attempt to remove the client's
+last watch reports `last`. Check the removal before dropping
+the count so a refusal leaves both lists intact.
+
+The first setup reached the checker limit of 2,000,000 steps
+at line 28 [J6]. Separate setup for the refusal cases keeps
+the same limit. The final fixture validates 6,766 certificates.
+Both interpreters and the native test agreed on all 104 cases
+and the cases caught 12 changes. The 110 watch, 101 rank,
+114 retirement and 89 creation cases also agreed between the
+two interpretations after sharing the name and rank checks.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

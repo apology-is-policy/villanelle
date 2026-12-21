@@ -3222,6 +3222,11 @@ Adding a watch now checks both the client's ticket and the
 per-tube count (oracle 16.573). These are directory tests. The
 running connection still watches only the default.
 
+A client can now ignore a name in the tube directory (oracle
+16.574). The original test setup exceeded the checker's search
+limit. The revised setup checks the same 104 scripts. The
+connection still needs to release all references on departure.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

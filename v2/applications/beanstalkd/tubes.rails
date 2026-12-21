@@ -112,10 +112,15 @@ control place(d: &directory) ■ available {slot: usize} │ inconsistent
 │ ■ available {slot}
 ╵
 
-pub control add(d: &~directory, name: &string)
-    ■ created {slot: usize} │ known {slot: usize} │ invalid │ inconsistent
+pub control validate(name: &string) ■ valid │ invalid
 │ Δ wire.tube_name(bytes(name), 0): name {word, end} │ bad_format → ■ invalid
 │ ? end ≠ len(name) → ■ invalid
+│ ■ valid
+╵
+
+pub control add(d: &~directory, name: &string)
+    ■ created {slot: usize} │ known {slot: usize} │ invalid │ inconsistent
+│ Δ validate(name): valid │ invalid → ■ invalid
 │ Δ find(d, name)
 │ ├ found {old}  → ■ known {old}
 │ ├ missing

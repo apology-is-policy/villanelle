@@ -1,21 +1,12 @@
+import "tube_client.rails" as sample
 import "../../applications/beanstalkd/membership.rails" as member
 import "../../applications/beanstalkd/tubes.rails" as tubes
 import "../../applications/beanstalkd/wait_room.rails" as room
 import "../../applications/beanstalkd/waiting_lines.rails" as lines
 
-pub control join(d: &~tubes.directory, r: &~room.directory, owner: u64)
-    ■ joined {key: room.ticket} │ broken
-│ ? len(d.states) = 0 → ■ broken
-│ ? d.states[0].users = u32.max ∨ d.states[0].watchers = u32.max → ■ broken
-│ Δ room.join(~r, owner): joined {key} │ stale → ■ broken │ inconsistent → ■ broken
-│ d.states[0].users ← d.states[0].users + 1
-│ d.states[0].watchers ← d.states[0].watchers + 1
-│ ■ joined {key}
-╵
-
 control setup(d: &~tubes.directory, r: &~room.directory, mode: u8)
     ■ set {key: room.ticket} │ broken
-│ Δ join(~d, ~r, 11): joined {key} │ broken → ■ broken
+│ Δ sample.join(~d, ~r, 11): joined {key} │ broken → ■ broken
 │ Δ member.ensure(~d, ~r, "red"): found │ invalid → ■ broken │ inconsistent → ■ broken
 │ ? len(d.states) ≠ 2 ∨ len(r.clients) = 0 ∨ len(r.lists.watching) = 0 → ■ broken
 │ d.states[1].users ← 1

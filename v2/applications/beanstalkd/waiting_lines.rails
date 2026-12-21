@@ -126,8 +126,12 @@ control drop_watch(watches: &~[watch], rank: usize) ■ removed │ invalid
 │ ■ removed
 ╵
 
-pub control ignore(q: &~lists, client: usize, tube: usize)
-    ■ removed │ absent │ last │ busy │ invalid
+pub control removal(q: &lists, client: usize, tube: usize)
+    ■ found {rank: usize} ⇐ client < len(q.watching)
+    ■ absent
+    ■ last
+    ■ busy
+    ■ invalid
 │ ? client ≥ len(q.watching) ∨ tube ≥ len(q.lines) → ■ invalid
 │ ? len(q.watching[client]) = 0 → ■ invalid
 │ last := len(q.watching[client]) - 1
@@ -144,7 +148,17 @@ pub control ignore(q: &~lists, client: usize, tube: usize)
 │ ║ rank ← rank +| 1
 │ ? at = usize.max → ■ absent
 │ ? len(q.watching[client]) = 1 → ■ last
-│ forward drop_watch(~q.watching[client], at)
+│ ■ found {at}
+╵
+
+pub control ignore(q: &~lists, client: usize, tube: usize)
+    ■ removed │ absent │ last │ busy │ invalid
+│ Δ removal(q, client, tube)
+│ ├ found {at} → forward drop_watch(~q.watching[client], at)
+│ ├ absent     → ■ absent
+│ ├ last       → ■ last
+│ ├ busy       → ■ busy
+│ └ invalid    → ■ invalid
 ╵
 
 ┄ A disconnect drops the first watch repeatedly, including

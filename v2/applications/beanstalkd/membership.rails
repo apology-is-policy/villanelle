@@ -106,3 +106,48 @@ pub control watch(d: &~tubes.directory, r: &~room.directory, key: room.ticket, n
 │ ? client ≥ len(r.lists.watching) → ■ inconsistent
 │ ■ watching {len(r.lists.watching[client])}
 ╵
+
+control drop_watcher(pool: &store.pool, d: &~tubes.directory, slot: usize)
+    ■ dropped │ inconsistent
+│ Δ tubes.check(d, slot): live │ missing → ■ inconsistent │ inconsistent → ■ inconsistent
+│ count := d.states[slot].watchers
+│ ? count ≤ d.states[slot].waiting → ■ inconsistent
+│ d.states[slot].watchers ← count - 1
+│ ? count > 1 → ■ dropped
+│ Δ tubes.remove(pool, ~d, slot)
+│ ├ kept    → ■ dropped
+│ ├ removed → ■ dropped
+│ ├ missing
+│ └ inconsistent
+│ ? slot ≥ len(d.states) → ■ inconsistent
+│ d.states[slot].watchers ← count
+│ ■ inconsistent
+╵
+
+pub control ignore(
+    pool: &store.pool, d: &~tubes.directory, r: &~room.directory, key: room.ticket, name: &string
+)
+    ■ watching {count: usize} │ last │ invalid │ busy │ inconsistent
+│ Δ idle(d, r, key): ready {n} │ busy → ■ busy │ inconsistent → ■ inconsistent
+│ Δ tubes.validate(name): valid │ invalid → ■ invalid
+│ Δ tubes.find(d, name)
+│ ├ found {slot}
+│ ├ missing      → ■ watching {n}
+│ └ inconsistent → ■ inconsistent
+│ client := key.client
+│ Δ lines.removal(r.lists, client, slot)
+│ ├ found
+│ ├ absent  → ■ watching {n}
+│ ├ last    → ■ last
+│ ├ busy    → ■ busy
+│ └ invalid → ■ inconsistent
+│ Δ drop_watcher(pool, ~d, slot): dropped │ inconsistent → ■ inconsistent
+│ Δ lines.ignore(~r.lists, client, slot)
+│ ├ removed
+│ ├ absent  → ■ inconsistent
+│ ├ last    → ■ inconsistent
+│ ├ busy    → ■ inconsistent
+│ └ invalid → ■ inconsistent
+│ ? client ≥ len(r.lists.watching) → ■ inconsistent
+│ ■ watching {len(r.lists.watching[client])}
+╵
