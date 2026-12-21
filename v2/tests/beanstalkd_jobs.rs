@@ -1300,3 +1300,12 @@ fn tube_selection_keeps_the_right_winners_across_size_changes() {
         167,
     );
 }
+
+#[test]
+fn tube_scheduling_indexes_the_third_live_tube_and_retains_all_three_heaps() {
+    check_client(
+        "tube_heads",
+        include_str!("beanstalkd/tube_heads.rails"),
+        160,
+    );
+}
