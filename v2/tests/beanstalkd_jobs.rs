@@ -1191,3 +1191,12 @@ fn the_owner_collects_a_sent_or_withdrawn_request_once_across_all_watches() {
         176,
     );
 }
+
+#[test]
+fn the_packed_table_keeps_the_workers_place_across_a_named_tube_retry() {
+    check_client(
+        "group_offer",
+        include_str!("beanstalkd/group_offer.rails"),
+        168,
+    );
+}
