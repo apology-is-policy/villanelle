@@ -1,3 +1,4 @@
+import "home.rails" as home
 import "one_client.rails" as solo
 import "../../applications/beanstalkd/client.rails" as client
 import "../../applications/beanstalkd/clock.rails" as clock
@@ -8,27 +9,29 @@ import "../../applications/beanstalkd/store.rails" as store
 
 control prepare(common: &cell<session.queue>, mode: u8, copies: u32) ■ set │ broken
 │ q: &~session.queue := ~open(common)
-│ q.tube.copies ← copies
-│ Δ store.put(~q.pool, ~q.tube, 3, ? mode = 1 → 4 │ 0, 3, 0, [65, 0, 66])
+│ Δ home.edit(~q): found {backing, primary} │ missing → ■ broken
+│ primary.copies ← copies
+│ Δ store.put(~backing, ~primary, 3, ? mode = 1 → 4 │ 0, 3, 0, [65, 0, 66])
 │ ├ inserted {key}
 │ ├ overflow     → ■ broken
 │ ├ no_ids       → ■ broken
 │ └ inconsistent → ■ broken
 │ ? mode ≠ 2 → ■ set
-│ Δ reserve.claim(~q.pool, ~q.tube, key, 9, 0)
+│ Δ reserve.claim(~backing, ~primary, key, 9, 0)
 │ ├ reserved
 │ ├ missing      → ■ broken
 │ ├ overflow     → ■ broken
 │ └ inconsistent → ■ broken
-│ Δ reserve.bury(~q.pool, ~q.tube, key, 9, 3)
+│ Δ reserve.bury(~backing, ~primary, key, 9, 3)
 │ ├ buried       → ■ set
 │ ├ missing      → ■ broken
 │ └ inconsistent → ■ broken
 ╵
 
-control copy_count(common: &cell<session.queue>) ■ read {copies: u32}
+control copy_count(common: &cell<session.queue>) ■ read {copies: u32} │ broken
 │ q: &~session.queue := ~open(common)
-│ ■ read {q.tube.copies}
+│ Δ home.read(q): found {primary} │ missing → ■ broken
+│ ■ read {primary.copies}
 ╵
 
 pub async control probe(link: queue_connection, mode: u8, copies: u32)
@@ -55,9 +58,11 @@ pub async control probe(link: queue_connection, mode: u8, copies: u32)
 │ └ broken        → 6
 │ pending := len(who.book.due.items)
 │ receipt := who.writing.number
-│ Δ copy_count(common): read {before}
+│ Δ copy_count(common)
+│ ├ read {before}
+│ └ broken → Δ solo.close(common, ▾table, ▾who): closed → ■ failed │ failed → ■ failed
 │ Δ solo.close(common, ▾table, ▾who): closed │ failed → ■ failed
-│ Δ copy_count(common): read {after}
+│ Δ copy_count(common): read {after} │ broken → ■ failed
 │ ■ closed {code, receipt, before, after, pending}
 ╵
 

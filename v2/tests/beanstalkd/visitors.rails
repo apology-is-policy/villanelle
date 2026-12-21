@@ -1,27 +1,29 @@
+import "home.rails" as home
 import "../../applications/beanstalkd/activity.rails" as activity
 import "one_client.rails" as solo
 import "../../applications/beanstalkd/client.rails" as client
 import "../../applications/beanstalkd/session.rails" as session
 
-control seed(common: &cell<session.queue>, mode: u8) ■ set
+control seed(common: &cell<session.queue>, mode: u8) ■ set │ broken
 │ q: &~session.queue := ~open(common)
 │ ? mode = 1 →
 │ ┆ q.people.current ← u32.max
 │ ┆ ■ set
+│ Δ home.edit(~q): found {backing, primary} │ missing → ■ broken
 │ ? mode = 2 →
-│ ┆ q.tube.users ← u32.max
+│ ┆ primary.users ← u32.max
 │ ┆ ■ set
 │ ? mode = 3 →
-│ ┆ q.tube.watchers ← u32.max
+│ ┆ primary.watchers ← u32.max
 │ ┆ ■ set
 │ ? mode = 4 →
 │ ┆ q.people.producers ← 0
 │ ┆ ■ set
 │ ? mode = 5 →
-│ ┆ q.tube.users ← 0
+│ ┆ primary.users ← 0
 │ ┆ ■ set
 │ ? mode = 6 →
-│ ┆ q.tube.waiting ← 1
+│ ┆ primary.waiting ← 1
 │ ┆ ■ set
 │ ? mode = 7 →
 │ ┆ q.people.workers ← 1
@@ -52,7 +54,8 @@ control inspect(common: &cell<session.queue>, both: bool) ■ valid │ invalid
 │ q: &~session.queue := ~open(common)
 │ ? q.people.current ≠ 1 ∨ q.people.total ≠ 1 ∨ q.people.producers ≠ 1 → ■ invalid
 │ ? q.people.workers ≠ (? both → 1 │ 0) → ■ invalid
-│ ? q.tube.users ≠ 1 ∨ q.tube.watchers ≠ 1 → ■ invalid
+│ Δ home.read(q): found {primary} │ missing → ■ invalid
+│ ? primary.users ≠ 1 ∨ primary.watchers ≠ 1 → ■ invalid
 │ ■ valid
 ╵
 
@@ -69,7 +72,10 @@ pub control one(link: queue_connection, both: bool, mode: u8)
     ■ failed
     uses clock.read
 │ Δ session.create(): made {common}
-│ ? mode < 4 → Δ seed(common, mode): set
+│ ? mode < 4 →
+│ ┆ Δ seed(common, mode)
+│ ┆ ├ set
+│ ┆ └ broken → Δ queue_close(▾link): closed → ■ failed │ failed → ■ failed
 │ ~code: u8 := 0
 │ Δ solo.join(common, ▾link)
 │ ├ joined {~who, table} →
@@ -79,14 +85,18 @@ pub control one(link: queue_connection, both: bool, mode: u8)
 │ │ ┆ Δ inspect(common, both)
 │ │ ┆ ├ valid
 │ │ ┆ └ invalid → Δ solo.close(common, ▾table, ▾who): closed → ■ failed │ failed → ■ failed
-│ │ ┆ ? mode ≥ 4 → Δ seed(common, mode): set
+│ │ ┆ ? mode ≥ 4 →
+│ │ ┆ ┆ Δ seed(common, mode)
+│ │ ┆ ┆ ├ set
+│ │ ┆ ┆ └ broken → Δ solo.close(common, ▾table, ▾who): closed → ■ failed │ failed → ■ failed
 │ │ ┆ Δ solo.close(common, ▾table, ▾who): closed │ failed → code ← 1
 │ ├ full   → code ← 2
 │ └ failed → code ← 3
 │ q := contents(common)
+│ Δ home.read(q): found {primary} │ missing → ■ failed
 │ ■ result {
-│     code, q.people.current, q.people.total, q.people.producers, q.people.workers, q.tube.users,
-│     q.tube.watchers}
+│     code, q.people.current, q.people.total, q.people.producers, q.people.workers, primary.users,
+│     primary.watchers}
 ╵
 
 //! run one(queue_connection#1, true, 0) with [queue_close -> closed] => done result {0, 0, 1, 0, 0, 0, 0} trace [queue_close(queue_connection#1) -> closed]

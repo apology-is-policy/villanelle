@@ -1,9 +1,11 @@
+import "home.rails" as home
 import "../../applications/beanstalkd/session.rails" as session
 import "tube_commands.rails" as connection
 
-control damage(common: &cell<session.queue>) ■ set
+control damage(common: &cell<session.queue>) ■ set │ broken
 │ q: &~session.queue := ~open(common)
-│ q.tube.total_deletes ← 1
+│ Δ home.edit(~q): found {backing, primary} │ missing → ■ broken
+│ primary.total_deletes ← 1
 │ ■ set
 ╵
 
@@ -11,7 +13,10 @@ pub async control probe(link: queue_connection, corrupt: bool)
     ■ closed {reason: u8} │ failed
     uses clock.read, clock.sleep, net.read, net.write, process.read
 │ Δ session.create(): made {common}
-│ ? corrupt → Δ damage(common): set
+│ ? corrupt →
+│ ┆ Δ damage(common)
+│ ┆ ├ set
+│ ┆ └ broken → Δ queue_close(▾link): closed → ■ failed │ failed → ■ failed
 │ forward await connection.serve(▾link, "", common)
 ╵
 

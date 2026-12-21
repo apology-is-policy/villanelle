@@ -1,3 +1,4 @@
+import "home.rails" as home
 import "../../applications/beanstalkd/session.rails" as session
 import "../../applications/beanstalkd/transport.rails" as transport
 import "tube_commands.rails" as connection
@@ -8,9 +9,10 @@ pub async control probe(link: queue_connection, name: string)
 │ forward await connection.probe(▾link, name)
 ╵
 
-control damage(common: &cell<session.queue>) ■ set
+control damage(common: &cell<session.queue>) ■ set │ broken
 │ q: &~session.queue := ~open(common)
-│ q.tube.total_deletes ← 1
+│ Δ home.edit(~q): found {backing, primary} │ missing → ■ broken
+│ primary.total_deletes ← 1
 │ ■ set
 ╵
 
@@ -24,7 +26,7 @@ pub async control seeded(link: queue_connection, incomplete: bool)
 │ ┆ ├ no_ids
 │ ┆ └ inconsistent
 │ ┆ Δ transport.close(▾link): closed → ■ failed │ failed → ■ failed
-│ Δ damage(common): set
+│ Δ damage(common): set │ broken → Δ transport.close(▾link): closed → ■ failed │ failed → ■ failed
 │ forward await connection.serve(▾link, "", common)
 ╵
 

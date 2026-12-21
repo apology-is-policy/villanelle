@@ -3271,6 +3271,10 @@ The connection and service tests check the final default
 through a view (section 16.584). A failed observation after
 admission must still close the peer and the wait table.
 
+The report and reply fixtures in section 16.585 now use the
+same default access as the client fixtures. The report
+probes still use the clock effect from section 16.474.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

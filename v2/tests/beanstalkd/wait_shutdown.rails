@@ -1,25 +1,28 @@
+import "home.rails" as home
 import "../../applications/beanstalkd/service.rails" as service
 import "../../applications/beanstalkd/session.rails" as session
 
 ┄ Leave the service a count with no matching client. A shutdown
 ┄ error must survive alongside any worker or admission failure.
-control seed(common: &cell<session.queue>, waiting: u32, watchers: u32) ■ set
+control seed(common: &cell<session.queue>, waiting: u32, watchers: u32) ■ set │ broken
 │ q: &~session.queue := ~open(common)
-│ q.tube.waiting ← waiting
-│ q.tube.watchers ← watchers
+│ Δ home.edit(~q): found {backing, primary} │ missing → ■ broken
+│ primary.waiting ← waiting
+│ primary.watchers ← watchers
 │ ■ set
 ╵
 
 pub async control shutdown(socket: &queue_listener, count: u64, waiting: u32, watchers: u32)
-    ■ result {why: u8, admitted: u64, issues: u64, left: u32, clients: u32}
+    ■ result {why: u8, admitted: u64, issues: u64, left: u32, clients: u32} │ broken
     uses clock.read, clock.sleep, net.accept, net.read, net.write, process.read
 │ Δ session.create(): made {common}
-│ Δ seed(common, waiting, watchers): set
+│ Δ seed(common, waiting, watchers): set │ broken → ■ broken
 │ Δ await service.serve(socket, common, 4, service.budget.connections {count})
 │ └ ended {reason, admitted, errors}
 │ why: u8 := Δ reason: limit → 0 │ cancelled → 1 │ failed → 2
 │ final := contents(common)
-│ ■ result {why, admitted, errors, final.tube.waiting, final.people.current}
+│ Δ home.read(final): found {primary} │ missing → ■ broken
+│ ■ result {why, admitted, errors, primary.waiting, final.people.current}
 ╵
 
 //! run shutdown(queue_listener#1, 0, 0, 0) => done result {0, 0, 0, 0, 0} trace []

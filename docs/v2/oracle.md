@@ -20630,6 +20630,21 @@ Both interpreters agreed on all 254 runs. The checker validated
 Making either helper refuse the default failed in every
 file that called that helper.
 
+### 16.585 Inspecting reports, visitors and replies in flight, 19 December 2026
+
+From `v2`, run `cargo test --test beanstalkd_transport`.
+The `server_reports`, `tube_reports`, `visitors`,
+`wait_shutdown` and `writing` fixtures now borrow the default
+for setup and inspection. The last of these reads the count
+of outstanding copies on both sides of closing the client.
+When the first read fails the client must still close.
+
+The 332 scripts in the 5 files are byte-for-byte unchanged.
+Both interpreters agreed on all 332 runs. The checker validated
+74,052 certificates.
+Making either helper refuse the default failed in every
+file that called that helper.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
