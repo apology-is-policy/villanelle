@@ -210,10 +210,13 @@ fn all_commands_distinguish_bad_fields_from_an_unknown_verb() {
         "pause-tube jobs",
         "pause-tube jobs -1",
         "kick +1",
+        "kick 4294967296",
+        "kick 4294967297",
         "ignore  jobs",
     ] {
         command(malformed.as_bytes(), bad);
     }
+    command(b"kick 4294967295", "kick {4294967295}");
     command(
         b"touch  18446744073709551615",
         "touch {18446744073709551615}",
@@ -239,7 +242,7 @@ fn all_commands_distinguish_bad_fields_from_an_unknown_verb() {
     ] {
         command(line, unknown);
     }
-    check_cases("applications/beanstalkd/commands.rails", &cases, 101);
+    check_cases("applications/beanstalkd/commands.rails", &cases, 104);
 }
 
 #[test]
