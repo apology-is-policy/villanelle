@@ -22,7 +22,8 @@ uint64_t vn2_pick_turn(uint64_t count) {
 
 static int admit(int fd, struct sockaddr *addr, socklen_t *len) {
     if (fail_at && accepted + 1 == fail_at) {
-        errno = EMFILE;
+        /* An error of the listener itself. A full table only rests it. */
+        errno = EBADF;
         return -1;
     }
     int peer = accept(fd, addr, len);

@@ -1,0 +1,127 @@
+//! Peers that the listener cannot admit: gone before the accept, or
+//! more than the process has descriptors for. Neither ends the service.
+use super::observer::{Peer, value};
+use super::process::Server;
+use std::io::{ErrorKind, Read, Write};
+use std::net::TcpStream;
+use std::os::fd::AsRawFd;
+use std::path::Path;
+use std::process::Command;
+use std::time::{Duration, Instant};
+
+const LIMIT: Duration = Duration::from_secs(10);
+
+#[repr(C)]
+struct Linger {
+    on: i32,
+    seconds: i32,
+}
+
+unsafe extern "C" {
+    fn setsockopt(fd: i32, level: i32, name: i32, value: *const Linger, size: u32) -> i32;
+}
+
+// SOL_SOCKET and SO_LINGER.
+#[cfg(target_os = "linux")]
+const LINGER: (i32, i32) = (1, 13);
+#[cfg(not(target_os = "linux"))]
+const LINGER: (i32, i32) = (0xffff, 0x80);
+
+fn stopped(server: &Server) -> bool {
+    let state = Command::new("ps")
+        .args(["-o", "stat=", "-p", &server.id().to_string()])
+        .output()
+        .unwrap();
+    assert!(state.status.success());
+    state.stdout.first() == Some(&b'T')
+}
+
+/// Forty peers connect and reset while the process is stopped, so every
+/// reset precedes its accept. The job put before them is still there
+/// and a later peer is served.
+fn resets(exe: &Path) {
+    let mut server = Server::spawn(exe, &["-p0"]);
+    let address = server.address();
+    let mut first = Peer::new(address);
+    first.exchange(b"put 0 0 60 1\r\nx\r\n", "INSERTED 1");
+    server.signal("-STOP");
+    let start = Instant::now();
+    while !stopped(&server) {
+        assert!(start.elapsed() < LIMIT, "the server did not stop");
+    }
+    for _ in 0..40 {
+        let peer = TcpStream::connect_timeout(&address, LIMIT).unwrap();
+        let abort = Linger { on: 1, seconds: 0 };
+        let size = size_of::<Linger>() as u32;
+        let set = unsafe { setsockopt(peer.as_raw_fd(), LINGER.0, LINGER.1, &abort, size) };
+        assert_eq!(set, 0);
+    }
+    server.signal("-CONT");
+    let job = first.document(b"stats-job 1\r\n");
+    assert_eq!(value(&job, "state"), "ready");
+    let mut late = Peer::new(address);
+    late.exchange(b"list-tube-used\r\n", "USING default");
+    late.quit();
+    first.quit();
+    server.signal("-TERM");
+    server.expect(0, "", "stopped after 2 connections with 0 errors\n");
+}
+
+fn processor_seconds(peer: &mut Peer) -> f64 {
+    let report = peer.document(b"stats\r\n");
+    let seconds = |name| value(&report, name).parse::<f64>().unwrap();
+    seconds("rusage-utime") + seconds("rusage-stime")
+}
+
+/// Ninety idle peers for a table of 64 descriptors. The server keeps
+/// serving the peers it has and uses no processor time while the rest
+/// wait in the backlog. It admits them once descriptors are free.
+fn idle(exe: &Path) {
+    let paused = "accept paused: Too many open files\n";
+    let mut server = Server::limited(exe, &["-p0"], 64);
+    let address = server.address();
+    let mut first = Peer::new(address);
+    first.exchange(b"put 0 0 60 1\r\nx\r\n", "INSERTED 1");
+    let mut held: Vec<TcpStream> = (0..90)
+        .map(|_| TcpStream::connect_timeout(&address, LIMIT).unwrap())
+        .collect();
+    let mut last = held.pop().unwrap();
+    last.write_all(b"list-tube-used\r\n").unwrap();
+    last.set_read_timeout(Some(Duration::from_secs(1))).unwrap();
+    let before = processor_seconds(&mut first);
+    let silence = last.read(&mut [0]).unwrap_err().kind();
+    assert!(matches!(
+        silence,
+        ErrorKind::WouldBlock | ErrorKind::TimedOut
+    ));
+    let used = processor_seconds(&mut first) - before;
+    assert!(used < 0.5, "{used} s of processor time in one second");
+    let job = first.document(b"stats-job 1\r\n");
+    assert_eq!(value(&job, "state"), "ready");
+
+    // The backlog is admitted in order, so a reply to the last peer
+    // means that all ninety were accepted.
+    held.drain(..40);
+    last.set_read_timeout(Some(LIMIT)).unwrap();
+    let mut reply = [0; 15];
+    last.read_exact(&mut reply).unwrap();
+    assert_eq!(&reply, b"USING default\r\n");
+    drop(held);
+    drop(last);
+    first.quit();
+    server.signal("-TERM");
+    let report = server.stopped(0, "");
+    let rest = report.trim_start_matches(paused);
+    assert!(rest.len() < report.len(), "{report}");
+    assert_eq!(rest, "stopped after 91 connections with 0 errors\n");
+}
+
+type Case = (&'static str, fn(&Path));
+pub const CASES: [Case; 2] = [("resets", resets), ("idle", idle)];
+
+pub fn exercise(exe: &Path) {
+    for (name, case) in CASES {
+        eprintln!("admission: {name}");
+        case(exe);
+    }
+}

@@ -120,7 +120,7 @@ fn the_listener_binds_only_loopback_and_releases_a_failed_setup() {
         "listener",
         &[],
         Some("applications/beanstalkd/listener.rails"),
-        "loopback bind, collision, reuse and eight injected errors\n",
+        "loopback bind, collision, reuse, eight injected errors and four rests\n",
     );
 }
 
@@ -130,7 +130,7 @@ fn the_listener_keeps_a_ready_peer_when_a_wait_is_withdrawn() {
         "incoming",
         &["connection", "read", "write", "wait", "listener"],
         Some("tests/beanstalkd/incoming.rails"),
-        "three peers, withdrawal, cancellation, retry and refusal\n",
+        "three peers, withdrawal, cancellation, six rests, retries and refusals\n",
     );
 }
 

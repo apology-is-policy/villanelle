@@ -1,3 +1,4 @@
+#include "alarm.h"
 #include "expect.h"
 #include "listener.h"
 #include "module.h"
@@ -7,7 +8,9 @@
 #include <netinet/in.h>
 #include <poll.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/socket.h>
+#include <sys/time.h>
 #include <unistd.h>
 
 /* Force setup errors after each successful step. Count descriptors
@@ -52,6 +55,27 @@ static void discard(void *p) {
     free(p);
 }
 
+/* The wall clock in nanoseconds, or a failure. */
+static int64_t wall;
+static int reports;
+
+static int sample(struct timeval *t, void *zone) {
+    CHECK(t && !zone);
+    if (wall < 0)
+        return -1;
+    t->tv_sec = (time_t)(wall / 1000000000);
+    t->tv_usec = (suseconds_t)(wall % 1000000000 / 1000);
+    return 0;
+}
+
+static int report(FILE *stream, const char *format, const char *reason) {
+    CHECK(stream == stderr && !strcmp(format, "accept paused: %s\n") && *reason);
+    reports++;
+    return 0;
+}
+
+#define gettimeofday sample
+#define fprintf report
 #define socket open_stream
 #define fcntl(...) (fault == FLAGS ? -1 : fcntl(__VA_ARGS__))
 #define setsockopt(...) (fault == REUSE ? -1 : setsockopt(__VA_ARGS__))
@@ -62,6 +86,8 @@ static void discard(void *p) {
 #define free discard
 #define close close_stream
 #include "listener.c"
+#undef gettimeofday
+#undef fprintf
 #undef socket
 #undef fcntl
 #undef setsockopt
@@ -99,12 +125,54 @@ static void verify(const void *link, uint16_t port) {
     CHECK((fcntl(state->fd, F_GETFD) & FD_CLOEXEC) != 0);
 }
 
+/* A rest is a timer a tenth of a second ahead. It is reported once
+ * until a peer is admitted, and a clock set back does not lengthen it. */
+static void rests(void *link) {
+    enum { REST = 100000000 };
+    const struct pollfd *socket = queue_incoming(link);
+    wall = INT64_C(5000000000);
+    CHECK(queue_admission(link) == socket && !reports);
+    CHECK(queue_rest(link, EMFILE) && reports == 1);
+    const struct queue_alarm *rest = (const void *)queue_admission(link);
+    CHECK(&rest->interest != socket && rest->interest.fd == -1 && !rest->interest.events);
+    CHECK(rest->deadline == wall + REST);
+    wall += 40000000;
+    CHECK(queue_rest(link, ENFILE) && reports == 1);
+    CHECK(queue_admission(link) == &rest->interest && rest->deadline == wall + REST);
+    wall += 50000000;
+    CHECK(queue_admission(link) == &rest->interest && rest->deadline == wall + REST / 2);
+    wall -= 1000000000;
+    CHECK(queue_admission(link) == &rest->interest && rest->deadline == wall + REST);
+    int64_t kept = wall;
+    wall = -1;
+    CHECK(queue_admission(link) == &rest->interest && rest->deadline == kept + REST);
+    CHECK(!queue_rest(link, EMFILE) && rest->deadline == kept + REST && reports == 1);
+    wall = kept;
+
+    queue_rouse(link, 0);
+    CHECK(queue_admission(link) == socket && !rest->deadline);
+    CHECK(queue_rest(link, EMFILE) && reports == 1);
+    queue_rouse(link, 1);
+    CHECK(queue_admission(link) == socket);
+    CHECK(queue_rest(link, EMFILE) && reports == 2);
+    queue_rouse(link, 1);
+
+    /* The last instant with a deadline, and the first without one. */
+    wall = INT64_MAX / 1000 * 1000 - REST;
+    CHECK(queue_rest(link, EMFILE) && rest->deadline == wall + REST && reports == 3);
+    queue_rouse(link, 1);
+    wall += 1000;
+    CHECK(!queue_rest(link, EMFILE) && queue_admission(link) == socket && reports == 3);
+    CHECK(socket->events == POLLIN && !socket->revents);
+}
+
 int main(void) {
     alarm(10);
     void *link, *other;
     uint16_t port, bound;
     CHECK(vn2_call_listen(0, &link, &port) == VN2_LISTEN_LISTENING);
     verify(link, port);
+    rests(link);
     CHECK(vn2_call_listen(port, &other, &bound) == VN2_LISTEN_FAILED);
     verify(link, port);
     CHECK(vn2_call_close(link) == VN2_CLOSE_CLOSED);
@@ -124,6 +192,6 @@ int main(void) {
     verify(link, bound);
     CHECK(vn2_call_close(link) == VN2_CLOSE_FAILED);
     CHECK(!sockets && !records);
-    puts("loopback bind, collision, reuse and eight injected errors");
+    puts("loopback bind, collision, reuse, eight injected errors and four rests");
     return 0;
 }
