@@ -1,0 +1,44 @@
+import "store.rails" as store
+import "tube_stats.rails" as stats
+import "tubes.rails" as tubes
+
+┄ Only current jobs add across the listing. Lifetime totals belong
+┄ to the pool and can include tubes whose names have disappeared.
+pub control add(a: stats.counts, b: stats.counts)
+    ■ combined {value: stats.counts} │ overflow
+│ ? b.urgent > usize.max - a.urgent → ■ overflow
+│ ? b.ready > usize.max - a.ready → ■ overflow
+│ ? b.reserved > u64.max - a.reserved → ■ overflow
+│ ? b.delayed > usize.max - a.delayed → ■ overflow
+│ ? b.buried > usize.max - a.buried → ■ overflow
+│ ■ combined {stats.counts {
+│     a.urgent + b.urgent, a.ready + b.ready, a.reserved + b.reserved, a.delayed + b.delayed,
+│     a.buried + b.buried, a.total, a.deletes}}
+╵
+
+┄ A held job is still in the live ID index. A partial upload
+┄ has no entry yet. Urgent jobs are already counted in ready.
+control check(v: stats.counts, live: u64) ■ counted {value: stats.counts} │ inconsistent
+│ ? u64(v.ready) > live → ■ inconsistent
+│ rest := live - u64(v.ready)
+│ ? v.reserved > rest → ■ inconsistent
+│ queued := rest - v.reserved
+│ ? u64(v.delayed) > queued → ■ inconsistent
+│ ? u64(v.buried) ≠ queued - u64(v.delayed) → ■ inconsistent
+│ ■ counted {v}
+╵
+
+pub control read(pool: &store.pool, d: &tubes.directory)
+    ■ counted {value: stats.counts} │ inconsistent
+│ Δ tubes.shape(d): valid │ inconsistent → ■ inconsistent
+│ initial := stats.counts {0, 0, 0, 0, 0, pool.total_jobs, pool.total_deletes}
+│ ↻ sum(i: usize := 0, v: stats.counts := initial)
+│ ║ ⊢ i ≤ len(d.order)
+│ ║ ? i = len(d.order) → forward check(v, u64(len(pool.directory.index)))
+│ ║ slot := d.order[i]
+│ ║ Δ tubes.check(d, slot): live │ missing → ■ inconsistent │ inconsistent → ■ inconsistent
+│ ║ ? d.labels[slot].at ≠ i → ■ inconsistent
+│ ║ Δ stats.job_counts(pool, d.states[slot]): counted {here} │ inconsistent → ■ inconsistent
+│ ║ Δ add(v, here): combined {next} │ overflow → ■ inconsistent
+│ ║ ↑ sum(i + 1, next)
+╵

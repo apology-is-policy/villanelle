@@ -8,6 +8,7 @@ control set(
 ) ■ changed │ broken
 │ q: &~session.queue := ~open(common)
 │ q.people ← activity.population {live, 5, producers, workers}
+│ q.waiting ← waiting
 │ Δ home.edit(~q): found {backing, primary} │ missing → ■ broken
 │ primary.users ← users
 │ primary.watchers ← watchers

@@ -16,7 +16,9 @@ control deliver(common: &cell<session.queue>, table: &cell<rows.table>, now: i64
 │ q: &~session.queue := ~open(common)
 │ ? mode = 5 →
 │ ┆ Δ home.edit(~q): found {backing, primary} │ missing → ■ broken
+│ ┆ ┄ Lose both counts while the request is still in the hall.
 │ ┆ primary.waiting ← 0
+│ ┆ q.waiting ← 0
 │ ┆ ■ ready
 │ ? mode = 0 → ■ ready
 │ Δ dispatch.drain(~q, ~t, now): idle {count, stopped} │ inconsistent → ■ broken
@@ -47,7 +49,7 @@ control pickup(
 │ t: &~rows.table := ~open(table)
 │ q: &~session.queue := ~open(common)
 │ Δ home.read(q): found {primary} │ missing → ■ broken
-│ ? len(t.rows) ≠ 0 ∨ primary.waiting ≠ 0 ∨ book.owner ≠ key.owner → ■ broken
+│ ? len(t.rows) ≠ 0 ∨ primary.waiting ≠ 0 ∨ q.waiting ≠ 0 ∨ book.owner ≠ key.owner → ■ broken
 │ ? len(t.seats.lists.lines) ≠ 1 ∨ len(t.seats.lists.lines[0].entries) ≠ 0 → ■ broken
 │ Δ held.oldest(q.pool, book)
 │ ├ found {job, time} → ■ result {code, until, len(book.due.items), job.id}

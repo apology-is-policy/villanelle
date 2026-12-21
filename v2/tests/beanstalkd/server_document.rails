@@ -8,14 +8,14 @@ import "../../applications/beanstalkd/tube_stats.rails" as tubes
 
 pub control render(
     now: i64, limit: u32, um: u32, sm: u32, id: [u8], name: [u8], os: [u8], platform: [u8],
-    draining: bool, oldest: u32, current: u32, migrated: u64, written: u64, size: u32
+    draining: bool, oldest: u32, current: u32, migrated: u64, written: u64, size: u32, count: usize
 ) ■ reply {header: [u8], data: [u8], tail: [u8]} │ invalid │ failed
 │ jobs := tubes.counts {1, 2, 3, 4, 5, 23, 9}
 │ commands := activity.requests {
 │     1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22}
 │ people := activity.population {7, 4294967295, 6, 5}
 │ files := journal.sample {oldest, current, migrated, written, size}
-│ r := server.record {jobs, commands, 4294967297, limit, people, 4, files}
+│ r := server.record {jobs, commands, 4294967297, limit, people, 4, files, count}
 │ h := process.sample {7, 42, 12, um, 56, sm, id, name, os, platform}
 │ Δ report.write(r, h, now, draining): made {send} │ invalid → ■ invalid
 │ Δ output.offer(send)

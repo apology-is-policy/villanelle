@@ -939,6 +939,11 @@ been read. A timed-out job increments its own count and the
 directory's lifetime count. Deleting a job leaves the lifetime
 count in place.
 
+The current jobs are added over all the tubes in the listing. The
+numbers of jobs put and deleted belong to the pool and outlive a
+tube. A waiting connection counts once in `current-waiting`, and
+once on each tube that it watches in the reports of those tubes.
+
 The [native process adapter](host/process.c) keeps one public
 instance ID for a server run. It reads the CPU counters on each
 request. The names come from the node name, version and machine
