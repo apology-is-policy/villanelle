@@ -1209,3 +1209,12 @@ fn enrollment_tracks_every_tube_and_unwinds_all_entries_on_refusal() {
         210,
     );
 }
+
+#[test]
+fn pickup_and_shutdown_remove_every_membership_and_return_uncollected_claims() {
+    check_client(
+        "group_return",
+        include_str!("beanstalkd/group_return.rails"),
+        119,
+    );
+}
