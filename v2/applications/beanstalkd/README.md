@@ -1640,3 +1640,16 @@ The original leaves the server list in the order
 `default A D B C`. The remaining client still watches
 `default A B C D`. The port closes at `use alpha`
 (oracle 16.549).
+
+### A copy still in flight
+
+```sh
+rustc --edition 2024 -D warnings "$a/tests/copy_lifetime.rs" -o "$out/copy"
+"$out/copy" "$original"
+"$a/tests/upstream.sh" "$clone" "$out/queue" "$out/copy" --large
+```
+
+With a slow reader, deleting the last job still leaves the tube
+listed while the server sends the copy. The original shows this
+for both a peek and an expired reservation. The port closes at
+`use transient` (oracle 16.563).

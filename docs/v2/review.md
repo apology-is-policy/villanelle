@@ -3167,6 +3167,13 @@ the entries, since every peer currently watches only the default
 tube. The named service must return reservations before releasing
 the watches in order, then release the tube used for puts.
 
+An unfinished copy can keep a tube listed after the last job is
+deleted (oracle 16.563). The reference client sees this for a peek
+and for a reservation that expired during the write. A test of users,
+watchers and job counts alone would reclaim the name too early.
+The named service must release the copy after writing or closing
+the connection. The port stops before this check at `use transient`.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

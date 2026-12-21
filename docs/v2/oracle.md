@@ -20260,6 +20260,28 @@ transfer. Both interpreters and the native comparison agreed.
 The 100 earlier cases also agreed. The checker validated 693
 certificates and 16 deliberate changes failed.
 
+### 16.563 A reply can outlive the last job in a tube, 18 December 2026
+
+Run the commands under “A copy still in flight” in the application
+README. For the pinned server the short peek ends before deletion.
+The tube disappears immediately. In the two longer cases a reader
+takes the header and 17 bytes of an 8 MiB payload. One reader used
+`peek`. The other reserved by ID and waited for expiry. For that
+case check one timeout and one reservation before deletion.
+
+After another connection deletes the job, lookup by ID fails.
+The global list still includes the tube and its report still
+gives one total job. Users, watchers, waiters and current jobs
+are all zero. After checking every remaining byte and the trailer,
+ask for the tube on the reader's own connection. It is now absent.
+See `job.c:job_copy`, `prot.c:conn_timeout` and `conn_want_command`.
+
+Six runs agreed on the original. Sixteen changed expectations
+failed. In the two-server comparison the upstream case passed.
+The single-tube port stopped at `use transient` with `reply line`
+and `stopped after 1 connections with 1 errors`. It never reached
+the copy check.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
