@@ -10,7 +10,8 @@ import "input.rails" as input
 import "job_stats.rails" as stats
 import "jobs.rails" as jobs
 import "leases.rails" as leases
-import "listing.rails" as listing
+import "tube_choice.rails" as choice
+import "tube_list.rails" as listing
 import "tube_lifetime.rails" as life
 import "output.rails" as output
 import "peek.rails" as peek
@@ -85,24 +86,22 @@ control word(value: reply.status, used: usize)
 │ ■ answer {message, used}
 ╵
 
-control using_tube(name: &string, used: usize)
+control list(
+    common: &cell<session.queue>, table: &cell<rows.table>, key: room.ticket, watched: bool,
+    used: usize
+)
     ■ answer {message: output.pending, count: usize} │ stop {why: finish}
-│ Δ output.using_tube(name)
-│ ├ made {send} → ■ answer {send, used}
-│ └ invalid     → ■ stop {finish.broken}
-╵
-
-┄ With one tube every connection both uses it and watches it.
-control list(common: &cell<session.queue>, used: usize)
-    ■ answer {message: output.pending, count: usize} │ stop {why: finish}
-│ Δ session.tube_name(common): named {name} │ inconsistent → ■ stop {finish.broken}
-│ Δ listing.begin(): writing {~body}
-│ Δ listing.add(~body, name)
-│ ├ added
-│ ├ bad_name  → ■ stop {finish.broken}
-│ └ too_large → forward word(reply.status.out_of_memory, used)
-│ Δ listing.finish(body): made {send}
-│ ■ answer {send, used}
+│ q: &~session.queue := ~open(common)
+│ ? watched →
+│ ┆ t: &~rows.table := ~open(table)
+│ ┆ Δ listing.watched(q.tubes, t.seats, key)
+│ ┆ ├ made {send}  → ■ answer {send, used}
+│ ┆ ├ too_large    → forward word(reply.status.out_of_memory, used)
+│ ┆ └ inconsistent → ■ stop {finish.broken}
+│ Δ listing.all(q.tubes)
+│ ├ made {send}  → ■ answer {send, used}
+│ ├ too_large    → forward word(reply.status.out_of_memory, used)
+│ └ inconsistent → ■ stop {finish.broken}
 ╵
 
 ┄ Charge the tube as soon as the peer owns a job reply. A slow
@@ -253,12 +252,12 @@ control tube_report(
 )
     ■ answer {message: output.pending, count: usize} │ stop {why: finish}
     uses clock.read
-│ Δ session.find_tube(common, wanted)
-│ ├ present
-│ ├ absent       → forward word(reply.status.not_found, used)
+│ Δ session.lookup(common, wanted)
+│ ├ found {slot}
+│ ├ missing      → forward word(reply.status.not_found, used)
 │ └ inconsistent → ■ stop {finish.broken}
 │ Δ current(common, table, ~book, from): at {now} │ stop {why} → ■ stop {why}
-│ Δ session.tube_report(common, now)
+│ Δ session.tube_report_on(common, slot, now)
 │ ├ found {name, r}
 │ └ inconsistent → ■ stop {finish.broken}
 │ Δ tubes.write(name, r)
@@ -371,21 +370,26 @@ async control step(
 │ ├ invalid_limit             → ■ stop {finish.broken}
 │ ├ inconsistent              → ■ stop {finish.broken}
 │ ├ use_tube {tube, used} →
-│ │ ┆ Δ session.find_tube(common, tube)
-│ │ ┆ ├ present
-│ │ ┆ ├ absent       → ■ stop {finish.unsupported}
+│ │ ┆ Δ session.lookup(common, tube)
+│ │ ┆ ├ found
+│ │ ┆ ├ missing      → ■ stop {finish.unsupported}
 │ │ ┆ └ inconsistent → ■ stop {finish.broken}
-│ │ ┆ forward using_tube(tube, used)
+│ │ ┆ Δ choice.use_tube(common, table, who.key, who.selected, tube)
+│ │ ┆ ├ using {slot, send} →
+│ │ ┆ │ ┆ who.selected ← slot
+│ │ ┆ │ ┆ ■ answer {send, used}
+│ │ ┆ └ inconsistent → ■ stop {finish.broken}
 │ ├ watch {tube, used} →
-│ │ ┆ Δ session.find_tube(common, tube)
-│ │ ┆ ├ present
-│ │ ┆ ├ absent       → ■ stop {finish.unsupported}
+│ │ ┆ Δ session.lookup(common, tube)
+│ │ ┆ ├ found
+│ │ ┆ ├ missing      → ■ stop {finish.unsupported}
 │ │ ┆ └ inconsistent → ■ stop {finish.broken}
-│ │ ┆ forward word(reply.status.watching {1}, used)
+│ │ ┆ Δ choice.watch(common, table, who.key, tube)
+│ │ ┆ ├ made {send}  → ■ answer {send, used}
+│ │ ┆ └ inconsistent → ■ stop {finish.broken}
 │ ├ ignore {tube, used} →
-│ │ ┆ Δ session.find_tube(common, tube)
-│ │ ┆ ├ present      → forward word(reply.status.not_ignored, used)
-│ │ ┆ ├ absent       → forward word(reply.status.watching {1}, used)
+│ │ ┆ Δ choice.ignore(common, table, who.key, tube)
+│ │ ┆ ├ made {send}  → ■ answer {send, used}
 │ │ ┆ └ inconsistent → ■ stop {finish.broken}
 │ ├ pause_tube {tube, delay, used} →
 │ │ ┆ Δ session.lookup(common, tube)
@@ -431,11 +435,13 @@ async control step(
 │ ├ stats {used}              → forward server_report(common, table, ~who.book, from, limit, used)
 │ ├ stats_job {id, used}      → forward report(common, table, ~who.book, from, id, used)
 │ ├ stats_tube {tube, used}   → forward tube_report(common, table, ~who.book, from, tube, used)
-│ ├ list_tubes {used}         → forward list(common, used)
+│ ├ list_tubes {used}         → forward list(common, table, who.key, false, used)
 │ ├ list_tube_used {used} →
-│ │ ┆ Δ session.tube_name(common): named {name} │ inconsistent → ■ stop {finish.broken}
-│ │ ┆ forward using_tube(name, used)
-│ └ list_tubes_watched {used} → forward list(common, used)
+│ │ ┆ directory: &~session.queue := ~open(common)
+│ │ ┆ Δ listing.used(directory.tubes, who.selected)
+│ │ ┆ ├ made {send}  → ■ answer {send, used}
+│ │ ┆ └ inconsistent → ■ stop {finish.broken}
+│ └ list_tubes_watched {used} → forward list(common, table, who.key, true, used)
 ╵
 
 ┄ Send a reply in full before reading the next command. The owner

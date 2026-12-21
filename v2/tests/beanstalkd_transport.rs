@@ -629,3 +629,12 @@ fn a_pause_names_its_own_tube_and_a_miss_does_not_consult_the_clock() {
         150,
     );
 }
+
+#[test]
+fn a_client_can_select_list_and_report_tubes_kept_by_another_client() {
+    check_transport(
+        "tests/beanstalkd/group_pick.rails",
+        include_str!("beanstalkd/group_pick.rails"),
+        156,
+    );
+}
