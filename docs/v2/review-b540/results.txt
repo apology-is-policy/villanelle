@@ -1,0 +1,73 @@
+Review of batches 200 to 540: what was run on 21 December 2026, and what it printed.
+Port built from 610591e7 by host/build.sh (server.rails: 15,430 certificates validated).
+Original built from 25085c5f: make USE_SYSTEMD=no CC=clang CFLAGS="-std=gnu11 -O2" beanstalkd.
+Apple M2, macOS. UPSTREAM and QUEUE stand for the two executables.
+
+$ MACOSX_DEPLOYMENT_TARGET=15.0 CC=clang TEST_CC=gcc-15 sh v2/applications/beanstalkd/tests/upstream.sh CLONE QUEUE
+44 cases pass for the original and for the port (PASS twice).
+With jobs.rails changed to `? seconds = 0 → seconds ← 2` (the checker accepts, 15,430 certificates):
+the case ttr_small fails on the port ("ttr: 2").
+
+$ python3 diff.py UPSTREAM QUEUE good 100 1500 150
+1500 trials of 150 steps, mode good: 0 differ
+With the same break (20 trials): 7 differ.
+
+$ python3 diff.py UPSTREAM QUEUE bad 1 150 60
+150 trials of 60 steps, mode bad: 147 differ
+(classified in section 11.1 of the review: all but RA4 and RA5 are differences that the port's README states)
+
+$ python3 timed.py UPSTREAM QUEUE 100 40      (and 140 40, 180 40, 220 40)
+seeds 100..139, 30 steps: 0 differ
+seeds 140..179, 30 steps: 0 differ
+seeds 180..219, 30 steps: 0 differ
+seeds 220..259, 30 steps: 0 differ
+With a break, each accepted by the checker (15,430 certificates), seeds 100..111:
+schedule.rails:30  `i64(seconds) * 1500000000`     12 differ
+schedule.rails:38  `i64(seconds) * 1500000000`      4 differ
+wait.rails:27      both constants 2000000000        1 differ
+
+$ python3 host_probes.py UPSTREAM QUEUE
+resets
+   upstream put b'INSERTED 1'; after the resets stats-job b'OK 146'; exit None, stderr ends 'read(): Connection reset by peer'
+   port     put b'INSERTED 1'; after the resets stats-job b'<closed>'; exit 1, stderr ends 'service failed'
+idle
+   upstream put b'INSERTED 1'; 90 idle connections opened; stats-job b'OK 146'; exit None, stderr ends 'accept(): Too many open files'
+   port     put b'INSERTED 1'; 59 idle connections opened; stats-job b'<ConnectionResetError>'; exit 1, stderr ends 'service failed'
+crowd
+   upstream 140 workers hold a job; the producer's stats-tube b'OK 275'; exit None, stderr ends ''
+   port     126 workers hold a job; the producer's stats-tube b'<TimeoutError>'; exit None, stderr ends ''
+flood
+   upstream the second client gets b'USING default' after 0.01 s; the first got 1 replies meanwhile; exit None, stderr ends ''
+   port     the second client gets b'<TimeoutError>' after 4.00 s; the first got 728273 replies meanwhile; exit None, stderr ends ''
+
+$ python3 wire_probes.py UPSTREAM QUEUE
+a put with a bare LF after its size, then stats
+   upstream [b'BAD_FORMAT', b'cmd-put: 1']
+   port     [b'BAD_FORMAT', b'cmd-put: 0']
+a put with a NUL after its size, then stats
+   upstream [b'BAD_FORMAT', b'cmd-put: 0']
+   port     [b'BAD_FORMAT', b'cmd-put: 0']
+one buried job, then kick 4294967296
+   upstream [b'INSERTED 1', b'RESERVED 1 1', b'BURIED', b'KICKED 0']
+   port     [b'INSERTED 1', b'RESERVED 1 1', b'BURIED', b'BAD_FORMAT']
+one buried job, then kick 4294967297
+   upstream [b'INSERTED 1', b'RESERVED 1 1', b'BURIED', b'KICKED 1']
+   port     [b'INSERTED 1', b'RESERVED 1 1', b'BURIED', b'BAD_FORMAT']
+
+$ python3 bounds.py UPSTREAM QUEUE
+2 of 34 cases differ
+(`stats` after an enormous body size differs in its byte count alone, since the masked fields have other
+lengths; a line of exactly 225 bytes, which the port's README states)
+
+RA2, the spin: with the limit at 256 the port idles at 0.0% of a core with 101, 121 and 125 workers
+holding a job (`ps -o %cpu`); after the 127th gets no reply it takes 99.3%, and `sample` finds it in
+vn2_first_wait, vn2_pick_waiting and poll.
+
+RD4: the control `write` of docs/v2/rattle-proposals.md, section 3, saved as writes.rails
+$ vn2 test writes.rails
+1 files, 1 runs, 1 of them compared with the erased semantics, 0 failures
+$ vn2 check --counts writes.rails
+writes.rails: write:11: the compiler's limit of 2000000 steps was reached before this was decided: vector index may be out of bounds [J6]
+22 queries, 615 candidates (177 by an earlier lemma), 371 theory checks of 32869 rows (140 refuted, 231 with a model), 479 premises added, 3196411 nodes of diagrams, 231 tableaus, 0 exchanges writing 0 entries, 0 splits, 0 Omega tests with 0 splinters
+1 files checked, 0 certificates validated, 1 failures
+(0.67 s, 768 MB resident)

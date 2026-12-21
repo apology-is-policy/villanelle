@@ -8907,3 +8907,222 @@ Approved by the author on 23 November 2026, in this order:
 6. An independent second review of the task rules (RD2). Made on 23
    November 2026: [task-review.md](task-review.md). Its findings are taken
    up with slice 4.
+
+
+## 11. Review of batches 200 to 540 (21 December 2026)
+
+Batches 200 to 540 are commits `712e50a6..610591e7` on `main`: 352 commits,
+549 files and 74,972 added lines, published by Astra between 17 and
+21 December. The author asked Claude Code on 21 December to read them as a
+reviewer before anything is built on them. Claude Code wrote none of the
+range except the draft of the first checkpoint of batch 200, which Astra
+repaired and published (`3798340e`).
+
+How it was read. The changes to the compiler were read whole, since they are
+small: `check.rs` (RC57), `surface.rs` and `surface/modules.rs` (qualified
+unpacking, the identity of a module), `mutate.rs` (three kinds for [TK9]).
+The port of `beanstalkd` under `v2/applications/beanstalkd` is most of the
+range (85 Rails files of 6,668 lines, a C host of 1,213 lines, 39 Rust test
+programs). It was built from `610591e7` with `host/build.sh` and run beside
+the original server at its pinned revision `25085c5f`; its stated evidence
+was reproduced, two testers written for this review compared the two servers
+on random traffic, and a second reader went through the C host. Every
+finding below was reproduced by the reviewer on both servers. The probes are
+in [`review-b540/`](review-b540/README.md), with their output.
+
+Findings of the application have the letters RA, those of the records go on
+from RD3. None of them is closed.
+
+### 11.1 What held
+
+- **The compiler changes.** No finding. RC57 drops only entries that nothing
+  reads: `collect_body_mentions` returns before the feasibility queries of
+  body 0, and every reader of those tables takes the key of a loop body, a
+  restart target, a contingency or a nested body, while the root is built
+  with `head: None`. Qualified unpacking has tests that accept, tests that
+  reject (not public, absent, a variant, an import name as a binder, the
+  count of fields) and two runs that are stuck and rejected
+  (`v2/tests/modules.rs`). Each of the three mutation kinds has a written
+  program that is stuck and rejected (`first_rules.rs`) and a generated seed
+  (`generated_firsts.rs`).
+- **Batch 200, checkpoint 1.** The handoff of 17 December guessed that the
+  checker wrongly refused `members_own_cancelled` by [O5]. The checker was
+  right: the test took the last member and never took `empty`, and only
+  `empty` consumes the set ([TK2]). Astra's repair of the test is correct.
+- **The 44 cases of the original's own tests.** `tests/upstream.sh` passes
+  for the original and for the port (44 of the 63 cases of `testserv.c`, as
+  the port's README says). The comparison can fail: with the time to run of a
+  put of zero seconds made two seconds instead of one (`jobs.rails`,
+  `seconds ← 2`), the checker accepts the port as before (15,430
+  certificates) and the case `ttr_small` fails.
+- **Random well-formed traffic.** `review-b540/diff.py` sends the same
+  commands on three connections to both servers and compares every reply,
+  with the fields of clocks and of the process masked. 1,500 trials of 150
+  commands (seeds 100 to 1599): no reply differs. With the break above, 7 of
+  20 trials differ.
+- **Time.** `review-b540/timed.py` sends commands at scheduled instants,
+  with delays, times to run, pauses and reserve timeouts of one to three
+  seconds, and holds each reply of the port to within 0.30 s of the
+  original's. 160 trials of 30 commands (seeds 100 to 259): no reply and no
+  arrival time differs. It can fail: every deadline made half as long again
+  (`schedule.rails:30`) differs in 12 of 12 trials, a pause made so
+  (`schedule.rails:38`) in 4 of 12, and the warning of a deadline given two
+  seconds ahead instead of one (`wait.rails:27`) in 1 of 12. So the tester
+  holds deadlines firmly and the warning by the few trials that reach it.
+- **Malformed input.** With malformed lines mixed in, 147 of 150 trials
+  differ. All but two kinds of difference are among those that the port's
+  README states (whole verbs where the original matches prefixes;
+  `BAD_FORMAT` for a known verb with missing arguments; the end of the last
+  number; a NUL, a bare LF or a lone CR; a named tube closes the connection,
+  since the server on `main` has one tube). The two others are RA4 and RA5.
+- **Trust.** No `extern` declaration of the port has a postcondition: the
+  checker assumes nothing of the C host beyond its types and the alternative
+  it returns. The port has six `⊥`.
+- **Two measurement reports**, of the nine that the range added, were held
+  against their data files: every median in the tables of
+  `experiments/queue_log/README.md` and all 54 cells of
+  `experiments/collections_review/reservations/README.md` are the figures of
+  the CSV files beside them, and the derived figures follow. Both give their
+  commands, machine and compilers, state the gaps to Rust (the indexed
+  layout that the author chose takes 1.203 to 1.234 times Rust's time in 3
+  of 18 cases) and claim no parity. Neither was run again.
+
+### 11.2 Findings in the C host
+
+The host is hand-written C that the checker does not see. The second reader
+found no error of memory safety, no overflow and no error in the protocol of
+start, withdraw and complete. The three findings below are of behaviour under
+conditions that neither the suite nor the selection of the original's tests
+produces. The original shows none of them. `queue` binds 127.0.0.1 only, so
+they are in reach of local clients. All were observed on macOS (Apple M2);
+none was tried on Linux. Each is one probe of
+`python3 docs/v2/review-b540/host_probes.py UPSTREAM QUEUE`.
+
+**RA1. A failed accept stops the server, and with it every job** (probes
+`resets` and `idle`). Forty peers that connect and reset before the server
+accepts them (`SO_LINGER` of zero seconds): the port exits 1 with `service
+failed`, and the job put before is gone, since jobs are in memory. The
+original logs `read(): Connection reset by peer` and answers `stats-job 1`.
+The same with idle connections up to the limit of descriptors: with the
+limit at 64 the sixtieth connection is refused and the port has exited,
+where the original logs `accept(): Too many open files` and goes on serving
+the connections it has. `host/incoming.c:23-33` returns `failed` for every
+error of `accept` but an interruption, an aborted connection and an
+empty queue, and where `queue_adopt` fails
+(`host/connection.c:14-32`: `getpeername` on a peer that is gone), and
+`service.rails:101` and `:108` leave the service on `failed`. The README
+("Accepting connections") says that the accept waits again after a peer
+that went away before acceptance; on macOS it does not.
+
+**RA2. More waiting operations than the limit of descriptors, and the
+server answers nobody** (probe `crowd`). With the limit at 256 and 140
+workers that each reserve one job: the 127th gets no reply, nor does any
+connection after it, and the process takes 99% of a core, sampled in
+`vn2_first_wait`, `vn2_pick_waiting` and `poll`. The original serves all
+140. As read, not traced: `poll` refuses a count above the limit with
+`EINVAL`, a timer is an entry of its own, `host/wait.c:69-86` handles only
+`EINTR`, and the wait returns with its first entry selected, which retries.
+
+**RA3. A client that pipelines without pause starves every connection accepted
+after it** (probe `flood`). While one client sends `list-tube-used` without
+waiting, a second gets no reply in four seconds, and the first gets hundreds
+of thousands meanwhile (728,273 in the run kept). The original answers the
+second in 0.01 s. `host/wait.c:79-84` selects the first ready entry, and the
+entries are in the order of spawning.
+
+Also read and not demonstrated, in code that the server does not link:
+`host/writer.c:28-30` rounds a new log file up to blocks of 4,096 bytes, so
+a file can pass its own limit, which `segment.c:41` refuses as too large.
+
+### 11.3 Differences from the original that no document states
+
+Each is one case of
+`python3 docs/v2/review-b540/wire_probes.py UPSTREAM QUEUE`. Both are small;
+either the port follows the original or the README's list of differences
+gains a line.
+
+**RA4.** After `put 1 0 60 1\na\r\n` both servers reply `BAD_FORMAT`; the
+original then reports `cmd-put: 1` and the port `cmd-put: 0`. The original
+counts a put once its four numbers are read. The port refuses the line for
+its bare LF before it reads them. (With a NUL in that place both report 0.)
+
+**RA5.** `kick N` with N of 2³² or more: the original keeps the low 32 bits
+(`kick 4294967297` kicks one buried job, `kick 4294967296` replies
+`KICKED 0`), and the port replies `BAD_FORMAT`.
+
+### 11.4 The records
+
+The range added to this document one paragraph for checkpoint 200 and then
+one short entry for each oracle section from 16.249 to 16.586. A second
+reader checked about 130 statements in them that a command can check, and
+found them right: all 79 tests that the entries name exist, the counts of
+cases are those of the suites, and the port's README agrees with the last
+entries. No entry calls the port or a part of it complete, done, verified or
+green, and what stays open is said where it is (`tests/tube_lifetime.rs`
+fails on the port at `use alpha`; the case of 16.563). What is wrong or
+missing, each item run again by the reviewer:
+
+**RD4. RC58 is open and this document does not have it.** `git grep RC58`
+finds it in `docs/redesign-plan.md` and in
+[`rattle-proposals.md`](rattle-proposals.md) (section 3, "Open"), nowhere
+here. It is a finding of the checker: the control `write` of that section,
+eleven lines with seven conditional writes to one index, runs to `done` in
+both semantics and is refused at [J6] (22 queries, 3,196,411 nodes of
+diagrams, 768 MB resident; reproduced with `vn2 test` and
+`vn2 check --counts`). And five entries of section 3 record the same on
+fixtures of the port: the checker reached the limit of [J6] or was stopped
+by hand, on a program whose runs end, and the fixture was split until it
+checked (16.329: 2,000,000 steps; the refusal fixture: 19 seconds and over
+1 GiB; 16.520: [J6]; 16.523: 59 seconds without a result; 16.561: 26
+seconds and over 1 GB). None is in section 5 or in section 9. A checker that
+cannot decide a valid program within its limit is a finding here, as RC35,
+RC43 and RC56 were; the port's sources are being shaped around it.
+
+**RD5. The gates of batches 220 to 540 are not recorded in the
+repository.** Section 3 has the gate of every tenth checkpoint through
+checkpoint 200. The range added four links to hosted runs (batches 200 and
+210, RC57) and none after. The runs exist: on `610591e7` the strict run
+50797560731 and the workbench run 50797560722 succeeded, and the campaigns
+of batch 540 are run 50785693492. What each tenth checkpoint ran, its counts
+and its comparison with the gate before are in records outside the
+repository.
+
+**RD6. The comparison with the original server is run by hand, and no document
+says so.** `tests/upstream.sh`, the scripts of the log and 29 of the 39 Rust
+programs under `v2/applications/beanstalkd/tests/` are named by no workflow
+and by no file of `v2/tests/`; ten are compiled into
+`v2/tests/beanstalkd_server.rs`. The README gives each command with its
+measured output, which is what a measurement owes. But a change that breaks
+the port against the original fails no check that a push runs, and the entries
+that say that both servers passed the selection (from 16.301 on) rest on runs
+by hand. A job that clones the pinned revision and runs `upstream.sh` would
+hold them.
+
+**RD7. Three status tables are behind `main`.** `README.md` (the state "on
+17 December": the application "reads one queue request at a time and has no
+server yet"), `docs/v2/README.md` ("No server or upstream comparison yet")
+and the phase 5 row of `CLAUDE.md` (requests with borrowed names and binary
+bodies, sections 16.243 to 16.248). `main` has a server of one tube that
+passes 44 of the original's cases. All three say less than is there.
+
+**RD8. Small.** The entry after 16.256 that begins "The eighteen tests in
+`v2/tests/beanstalkd_jobs.rs`" was right when written; the file has 97. "All
+eleven corrected counters": `experiments/check_realloc.py` lists 13. The
+entry of 16.517 gives 30.8 and 29.2 µs for Rust against 41.0 and 40.8 µs,
+where `experiments/collections_review/requests/README.md` has 33.3 and
+45.2 / 45.4 since it was measured again (`4aecdfd7`). And 39 lines of
+section 3 carry a day earlier than the commit that added them ("18
+December" in commits of 20 December): the day a draft was written, not the
+day it passed its gate.
+
+### 11.5 What this review did not do
+
+It did not read the Rails sources of the port line by line, nor the 182
+fixtures; it ran them. It did not yet run its mutation sample of the port's
+sources against the suites that a push runs (`review-b540/mutants.py` is
+written; the machine was taken), so it says nothing of how strong those suites
+are. It ran no campaign of the generator and no full gate: the hosted runs
+above were read, not repeated. It did not try the port on Linux. Of the nine
+measurement reports it held two against their data and ran none again. It read
+about ten headings of the 7,494 lines that the range added to `oracle.md`. The
+drafts of batches 550 and after are not on `main` and were not read.
