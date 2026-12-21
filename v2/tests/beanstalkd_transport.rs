@@ -656,3 +656,12 @@ fn scheduling_work_and_final_digest_use_the_same_events_with_or_without_the_mete
         124,
     );
 }
+
+#[test]
+fn crossing_the_threshold_preserves_both_observations_and_the_timing_window() {
+    check_transport(
+        "../experiments/collections_review/tube_heads/swing.rails",
+        include_str!("../../experiments/collections_review/tube_heads/swing.rails"),
+        183,
+    );
+}

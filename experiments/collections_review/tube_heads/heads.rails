@@ -9,7 +9,7 @@ extern control tube_meter(phase: u8) ■ noted uses clock.read
 
 ┄ In these workloads all ranks are nonnegative. Include both
 ┄ order keys as well as the slot in each observation.
-control record(hash: u64, choice: scan.choice) ■ noted {value: u64} │ invalid
+pub control record(hash: u64, choice: scan.choice) ■ noted {value: u64} │ invalid
 │ Δ choice: none → ■ noted {hash *% 257} │ item {v}
 │ ? v.rank < 0 → ■ invalid
 │ slot := hash *% 257 +% u64(v.slot) +% 1
@@ -55,7 +55,7 @@ control snapshot(t: &schedule.tube, hash: u64) ■ noted {value: u64} │ invali
 │ ■ noted {b *% 257 +% p}
 ╵
 
-control finish(d: &catalog.directory, names: &[string]) ■ done {value: u64} │ invalid
+pub control finish(d: &catalog.directory, names: &[string]) ■ done {value: u64} │ invalid
 │ Δ catalog.shape(d): valid │ inconsistent → ■ invalid
 │ ↻ verify(i: usize := 0, hash: u64 := 0)
 │ ║ ⊢ i ≤ len(d.order)
