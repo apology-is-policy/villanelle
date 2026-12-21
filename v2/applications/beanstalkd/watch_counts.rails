@@ -27,7 +27,8 @@ control position(
 ┄ The deadline warning uses the ready queues, even on a paused
 ┄ tube. A ready job on an unwatched tube does not count.
 pub control inspect(q: &session.queue, l: &lines.lists, client: usize, at: step)
-    ■ valid {ready: bool} │ inconsistent
+    ■ valid {ready: bool} ⇐ client < len(l.watching)
+    ■ inconsistent
 │ Δ session.storage(q): valid │ inconsistent → ■ inconsistent
 │ ? len(l.lines) ≠ len(q.tubes.states) ∨ client ≥ len(l.watching) → ■ inconsistent
 │ ? len(l.watching[client]) = 0 ∨ q.waiting > q.people.workers → ■ inconsistent

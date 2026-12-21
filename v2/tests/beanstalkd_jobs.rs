@@ -1137,3 +1137,12 @@ fn a_waiter_checks_each_reverse_link_and_sees_ready_jobs_on_watched_tubes() {
         196,
     );
 }
+
+#[test]
+fn one_worker_joins_every_watched_tube_unless_its_warning_is_due() {
+    check_client(
+        "many_waits",
+        include_str!("beanstalkd/many_waits.rails"),
+        220,
+    );
+}
