@@ -1768,6 +1768,12 @@ The commands of a connection use the following operations.
   returning the jobs, call `finish` to drop the watches and then
   the tube used for puts. A user, watch, job or pending reply
   keeps its name alive. The default tube remains throughout.
+- `tube_heads.rails` keeps the next ready job, delay and pause of every
+  tube. One or two tubes are scanned; from the third on there are three
+  heaps, which stay when tubes go. After changing a tube, call
+  `session.refresh` with its slot in the same turn. Add and remove tubes
+  through `tube_changes.rails`, which also refreshes a tube that moved
+  in the listing.
 - `tube_list.all`, `watched` and `used` build pending replies for
   the three listing commands. A client can see its watches in
   a different order from the server's list.

@@ -98,16 +98,7 @@ pub control offer(q: &~session.queue, item: request, now: i64)
 │ └ inconsistent →
 │   ┆ abandon(▾sender)
 │   ┆ ■ inconsistent {book}
-│ Δ delivery.offer(~q.pool, ~q.tubes.states[0], ~book, now, ▾sender)
-│ ├ sent {until, number} → ■ sent {book, until, number}
-│ ├ pending {retry} →
-│ │ ┆ q.waiting ← total
-│ │ ┆ q.tubes.states[0].waiting ← count
-│ │ ┆ ■ pending {request {book, ▾retry}}
-│ ├ gone                 → ■ gone {book}
-│ ├ overflow             → ■ overflow {book}
-│ ├ exhausted            → ■ exhausted {book}
-│ └ inconsistent         → ■ inconsistent {book}
+│ forward send(~q, 0, request {book, ▾sender}, now, empty.restore {total, count})
 ╵
 
 ┄ Try the worker selected on this tube. A retry keeps the
@@ -129,15 +120,49 @@ pub control offer_on(
 │ │ ┆ abandon(▾g)
 │ │ ┆ ■ inconsistent {saved}
 │ └ ready
+│ forward send(~q, slot, ▾item, now, empty.reject)
+╵
+
+variant empty: restore {total: u32, count: u32} │ reject
+
+┄ A sent reply can change the next ready job even when
+┄ the line stays nonempty. If the receiver has left,
+┄ use the head after the reservation has been returned.
+control send(q: &~session.queue, slot: usize, item: request, now: i64, on_empty: empty)
+    ■ sent {back: held.ledger, until: i64, number: usize}
+    ■ pending {retry: request}
+    ■ gone {back: held.ledger}
+    ■ overflow {back: held.ledger}
+    ■ exhausted {back: held.ledger}
+    ■ inconsistent {back: held.ledger}
 │ request {parked, sender} := ▾item
 │ ~book := parked
-│ Δ delivery.offer(~q.pool, ~q.tubes.states[slot], ~book, now, ▾sender)
-│ ├ sent {until, number} → ■ sent {book, until, number}
+│ ? slot ≥ len(q.tubes.states) →
+│ ┆ abandon(▾sender)
+│ ┆ ■ inconsistent {book}
+│ op: Δ delivery.offer(~q.pool, ~q.tubes.states[slot], ~book, now, ▾sender)
+│ ├ sent {until, number}
 │ ├ pending {retry} →
-│ │ ┆ abandon(▾retry)
-│ │ ┆ ■ inconsistent {book}
-│ ├ gone                 → ■ gone {book}
-│ ├ overflow             → ■ overflow {book}
-│ ├ exhausted            → ■ exhausted {book}
-│ └ inconsistent         → ■ inconsistent {book}
+│ │ ┆ Δ on_empty
+│ │ ┆ ├ restore {total, count}
+│ │ ┆ └ reject →
+│ │ ┆   ┆ abandon(▾retry)
+│ │ ┆   ┆ ■ inconsistent {book}
+│ │ ┆ q.waiting ← total
+│ │ ┆ q.tubes.states[slot].waiting ← count
+│ │ ┆ Δ session.refresh(~q, slot)
+│ │ ┆ ├ updated → ■ pending {request {book, ▾retry}}
+│ │ ┆ └ inconsistent →
+│ │ ┆   ┆ abandon(▾retry)
+│ │ ┆   ┆ ■ inconsistent {book}
+│ ├ gone
+│ ├ overflow
+│ ├ exhausted
+│ └ inconsistent
+│ Δ session.refresh(~q, slot): updated │ inconsistent → ■ inconsistent {book}
+╞═ op.sent:         ■ sent {book, until, number}
+╞═ op.gone:         ■ gone {book}
+╞═ op.overflow:     ■ overflow {book}
+╞═ op.exhausted:    ■ exhausted {book}
+╞═ op.inconsistent: ■ inconsistent {book}
 ╵

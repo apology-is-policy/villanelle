@@ -111,7 +111,7 @@ control retire(
 control finish(common: &cell<session.queue>, saved: departure) ■ left │ inconsistent
 │ departure {current, watches} := saved
 │ q: &~session.queue := ~open(common)
-│ forward membership.finish(q.pool, ~q.tubes, current, watches)
+│ forward membership.finish(~q.scheduler, q.pool, ~q.tubes, current, watches)
 ╵
 
 control return_jobs(common: &cell<session.queue>, book: &~held.ledger, saved: departure)

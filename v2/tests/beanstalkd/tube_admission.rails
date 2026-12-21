@@ -1,10 +1,11 @@
 import "../../applications/beanstalkd/jobs.rails" as jobs
 import "../../applications/beanstalkd/schedule.rails" as schedule
 import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/tube_changes.rails" as changes
 import "../../applications/beanstalkd/tubes.rails" as tubes
 
 control add(q: &~session.queue, name: &string) ■ added │ broken
-│ Δ tubes.add(~q.tubes, name)
+│ Δ changes.add(~q.scheduler, ~q.tubes, name)
 │ ├ created {slot} →
 │ │ ┆ ? slot ≠ 1 → ■ broken
 │ │ ┆ ■ added
@@ -17,7 +18,7 @@ control prepare(common: &cell<session.queue>, kind: u8, damage: u8) ■ set │ 
 │ q: &~session.queue := ~open(common)
 │ ? kind > 0 → Δ add(~q, "side"): added │ broken → ■ broken
 │ ? kind ≥ 2 →
-│ ┆ Δ tubes.remove(q.pool, ~q.tubes, 1)
+│ ┆ Δ changes.remove(~q.scheduler, q.pool, ~q.tubes, 1)
 │ ┆ ├ removed
 │ ┆ ├ kept         → ■ broken
 │ ┆ ├ missing      → ■ broken

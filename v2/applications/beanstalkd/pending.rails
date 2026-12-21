@@ -1,7 +1,6 @@
 import "activity.rails" as activity
 import "held.rails" as held
 import "reservation_wait.rails" as reservations
-import "reserve.rails" as reserve
 import "session.rails" as session
 import "wait.rails" as wait
 import "waiting_lines.rails" as lines
@@ -52,6 +51,8 @@ pub control begin(
 ╞═ op.deadline_soon: ■ deadline_soon
 │ q.waiting ← q.waiting + 1
 │ q.tubes.states[0].waiting ← q.tubes.states[0].waiting + 1
+│ ? q.tubes.states[0].waiting = 1 →
+│ ┆ Δ session.refresh(~q, 0): updated │ inconsistent → ■ inconsistent
 │ ■ queued {wake}
 ╵
 
@@ -80,6 +81,8 @@ pub control begin_all(
 │ ║ n := q.tubes.states[i].waiting
 │ ║ ? n = u32.max → ■ inconsistent
 │ ║ q.tubes.states[i].waiting ← n + 1
+│ ║ ? n = 0 →
+│ ║ ┆ Δ session.refresh(~q, i): updated │ inconsistent → ■ inconsistent
 │ q.waiting ← total
 │ ■ queued {wake}
 ╵
@@ -92,6 +95,8 @@ pub control withdraw(q: &~session.queue) ■ left │ inconsistent
 │ ? q.tubes.states[0].waiting > q.tubes.states[0].watchers → ■ inconsistent
 │ q.waiting ← q.waiting - 1
 │ q.tubes.states[0].waiting ← q.tubes.states[0].waiting - 1
+│ ? q.tubes.states[0].waiting = 0 →
+│ ┆ Δ session.refresh(~q, 0): updated │ inconsistent → ■ inconsistent
 │ ■ left
 ╵
 
@@ -123,7 +128,10 @@ pub control for_offer(q: &~session.queue, l: &lines.lists, client: usize, slot: 
 │ Δ lines.can_withdraw(l, client): valid │ invalid → ■ inconsistent
 │ Δ counts.inspect(q, l, client, counts.step.waiting): valid │ inconsistent → ■ inconsistent
 │ ? slot ≥ len(q.tubes.states) → ■ inconsistent
-│ Δ reserve.front(~q.tubes.states[slot], now): item │ empty → ■ pending
+│ Δ session.offerable(~q, slot, now)
+│ ├ ready
+│ ├ empty        → ■ pending
+│ └ inconsistent → ■ inconsistent
 │ Δ subtract(~q, l, client, true): left │ inconsistent → ■ inconsistent
 │ ? slot ≥ len(q.tubes.states) → ■ inconsistent
 │ ■ ready
@@ -144,6 +152,8 @@ control subtract(q: &~session.queue, l: &lines.lists, client: usize, present: bo
 │ ║ ┆ remaining ← n - 1
 │ ║ ? u64(remaining) > u64(u32.max) → ■ inconsistent
 │ ║ q.tubes.states[i].waiting ← u32(remaining)
+│ ║ ? remaining = 0 →
+│ ║ ┆ Δ session.refresh(~q, i): updated │ inconsistent → ■ inconsistent
 │ q.waiting ← total
 │ ■ left
 ╵

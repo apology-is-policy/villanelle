@@ -1,0 +1,148 @@
+import "tube_jobs.rails" as sample
+import "../../applications/beanstalkd/held.rails" as held
+import "../../applications/beanstalkd/ownership.rails" as ownership
+import "../../applications/beanstalkd/queues.rails" as queues
+import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/tube_heads.rails" as heads
+import "../../applications/beanstalkd/tube_lifetime.rails" as life
+import "../../applications/beanstalkd/tube_minimum.rails" as scan
+import "../../applications/beanstalkd/tubes.rails" as tubes
+
+pub control observe(q: &~session.queue, result: &~[u64]) ■ read │ broken
+│ Δ heads.select(~q.scheduler, ~q.tubes, scan.query.look)
+│ ├ found {v}
+│ └ inconsistent → ■ broken
+│ result.push(u64(len(q.tubes.order)))
+│ Δ v.ready
+│ ├ none → result.push(0)
+│ └ item {r} →
+│   ┆ ? r.slot ≥ len(q.tubes.states) → ■ broken
+│   ┆ Δ queues.first(q.tubes.states[r.slot].ready): item {job} │ empty → ■ broken
+│   ┆ ? job.key.id ≠ r.tie ∨ job.rank ≠ r.rank → ■ broken
+│   ┆ result.push(job.key.id)
+│ Δ v.delay
+│ ├ none → result.push(0)
+│ └ item {p} →
+│   ┆ ? p.slot ≥ len(q.tubes.states) ∨ p.slot ≥ len(q.tubes.labels) → ■ broken
+│   ┆ ? p.tie ≠ u64(q.tubes.labels[p.slot].at) → ■ broken
+│   ┆ Δ queues.first(q.tubes.states[p.slot].delayed): item {due} │ empty → ■ broken
+│   ┆ ? p.rank ≠ due.rank → ■ broken
+│   ┆ result.push(due.key.id)
+│ ■ read
+╵
+
+control fill(
+    q: &~session.queue, book: &~held.ledger, r: &~life.receipt, kind: u8, retain: u8
+) ■ ready │ broken
+│ delay: u32 := ? kind = 1 → 1 │ 0
+│ Δ sample.add(~q, 1, 1, delay, 5): issued {key} │ broken → ■ broken
+│ ? kind = 2 → Δ sample.take(~q, ~book, 1, key): taken │ broken → ■ broken
+│ Δ sample.add(~q, 2, 2, 5, 5): issued │ broken → ■ broken
+│ Δ sample.add(~q, 3, 3, 5, 5): issued │ broken → ■ broken
+│ ? retain = 1 ∨ retain = 4 →
+│ ┆ Δ tubes.pin(~q.tubes, 2, ~r): held │ full → ■ broken │ inconsistent → ■ broken
+│ ? retain = 2 →
+│ ┆ Δ sample.add(~q, 1, 4, 3, 5): issued │ broken → ■ broken
+│ ? retain = 3 ∨ retain = 4 →
+│ ┆ ? len(q.tubes.states) ≤ 1 → ■ broken
+│ ┆ q.tubes.states[1].watchers ← 1
+│ ┆ q.tubes.states[1].waiting ← 1
+│ Δ heads.create(q.tubes): made {scheduler} │ inconsistent → ■ broken
+│ q.scheduler ← scheduler
+│ ■ ready
+╵
+
+control remove(common: &cell<session.queue>, book: &~held.ledger, op: u8)
+    ■ deleted │ missing │ inconsistent
+│ ? op = 0 → forward session.delete_free(common, 1)
+│ ? op = 1 → forward ownership.delete(common, ~book, 1)
+│ ? op = 2 → forward session.delete_free(common, 10)
+│ Δ held.create(3): made {~other}
+│ forward ownership.delete(common, ~other, 1)
+╵
+
+pub control trial(kind: u8, retain: u8, op: u8)
+    ■ seen {deleted: bool, history: [u64], order: [usize]} │ broken
+│ Δ session.create(): made {common}
+│ Δ sample.seed(common): ready │ broken → ■ broken
+│ Δ held.create(2): made {~book}
+│ ~r := life.receipt {0}
+│ ~history: [u64] := []
+│ q: &~session.queue := ~open(common)
+│ Δ fill(~q, ~book, ~r, kind, retain): ready │ broken → ■ broken
+│ Δ observe(~q, ~history): read │ broken → ■ broken
+│ ~deleted := false
+│ Δ remove(common, ~book, op)
+│ ├ deleted      → deleted ← true
+│ ├ missing
+│ └ inconsistent → ■ broken
+│ after: &~session.queue := ~open(common)
+│ Δ observe(~after, ~history): read │ broken → ■ broken
+│ ? retain = 1 ∨ retain = 4 →
+│ ┆ Δ session.release_reply(~after, ~r): released │ inconsistent → ■ broken
+│ ┆ ? r.number ≠ 0 → ■ broken
+│ ┆ Δ session.release_reply(~after, ~r): released → ■ broken │ inconsistent
+│ ┆ Δ observe(~after, ~history): read │ broken → ■ broken
+│ ■ seen {deleted, history, clone(after.tubes.order)}
+╵
+
+//! run trial(0, 0, 0) => done seen {true, [4, 0, 2, 3, 0, 3], [0, 3, 2]}
+//! run trial(0, 0, 1) => done seen {true, [4, 0, 2, 3, 0, 3], [0, 3, 2]}
+//! run trial(0, 0, 2) => done seen {false, [4, 0, 2, 4, 0, 2], [0, 1, 2, 3]}
+//! run trial(0, 0, 3) => done seen {true, [4, 0, 2, 3, 0, 3], [0, 3, 2]}
+//! run trial(0, 1, 0) => done seen {true, [4, 0, 2, 4, 0, 2, 3, 0, 3], [0, 3, 2]}
+//! run trial(0, 1, 1) => done seen {true, [4, 0, 2, 4, 0, 2, 3, 0, 3], [0, 3, 2]}
+//! run trial(0, 1, 2) => done seen {false, [4, 0, 2, 4, 0, 2, 4, 0, 2], [0, 1, 2, 3]}
+//! run trial(0, 1, 3) => done seen {true, [4, 0, 2, 4, 0, 2, 3, 0, 3], [0, 3, 2]}
+//! run trial(0, 2, 0) => done seen {true, [4, 0, 4, 4, 0, 4], [0, 1, 2, 3]}
+//! run trial(0, 2, 1) => done seen {true, [4, 0, 4, 4, 0, 4], [0, 1, 2, 3]}
+//! run trial(0, 2, 2) => done seen {false, [4, 0, 4, 4, 0, 4], [0, 1, 2, 3]}
+//! run trial(0, 2, 3) => done seen {true, [4, 0, 4, 4, 0, 4], [0, 1, 2, 3]}
+//! run trial(0, 3, 0) => done seen {true, [4, 1, 2, 4, 0, 2], [0, 1, 2, 3]}
+//! run trial(0, 3, 1) => done seen {true, [4, 1, 2, 4, 0, 2], [0, 1, 2, 3]}
+//! run trial(0, 3, 2) => done seen {false, [4, 1, 2, 4, 1, 2], [0, 1, 2, 3]}
+//! run trial(0, 3, 3) => done seen {true, [4, 1, 2, 4, 0, 2], [0, 1, 2, 3]}
+//! run trial(0, 4, 0) => done seen {true, [4, 1, 2, 4, 0, 2, 4, 0, 2], [0, 1, 2, 3]}
+//! run trial(0, 4, 1) => done seen {true, [4, 1, 2, 4, 0, 2, 4, 0, 2], [0, 1, 2, 3]}
+//! run trial(0, 4, 2) => done seen {false, [4, 1, 2, 4, 1, 2, 4, 1, 2], [0, 1, 2, 3]}
+//! run trial(0, 4, 3) => done seen {true, [4, 1, 2, 4, 0, 2, 4, 0, 2], [0, 1, 2, 3]}
+//! run trial(1, 0, 0) => done seen {true, [4, 0, 1, 3, 0, 3], [0, 3, 2]}
+//! run trial(1, 0, 1) => done seen {true, [4, 0, 1, 3, 0, 3], [0, 3, 2]}
+//! run trial(1, 0, 2) => done seen {false, [4, 0, 1, 4, 0, 1], [0, 1, 2, 3]}
+//! run trial(1, 0, 3) => done seen {true, [4, 0, 1, 3, 0, 3], [0, 3, 2]}
+//! run trial(1, 1, 0) => done seen {true, [4, 0, 1, 4, 0, 2, 3, 0, 3], [0, 3, 2]}
+//! run trial(1, 1, 1) => done seen {true, [4, 0, 1, 4, 0, 2, 3, 0, 3], [0, 3, 2]}
+//! run trial(1, 1, 2) => done seen {false, [4, 0, 1, 4, 0, 1, 4, 0, 1], [0, 1, 2, 3]}
+//! run trial(1, 1, 3) => done seen {true, [4, 0, 1, 4, 0, 2, 3, 0, 3], [0, 3, 2]}
+//! run trial(1, 2, 0) => done seen {true, [4, 0, 1, 4, 0, 4], [0, 1, 2, 3]}
+//! run trial(1, 2, 1) => done seen {true, [4, 0, 1, 4, 0, 4], [0, 1, 2, 3]}
+//! run trial(1, 2, 2) => done seen {false, [4, 0, 1, 4, 0, 1], [0, 1, 2, 3]}
+//! run trial(1, 2, 3) => done seen {true, [4, 0, 1, 4, 0, 4], [0, 1, 2, 3]}
+//! run trial(1, 3, 0) => done seen {true, [4, 0, 1, 4, 0, 2], [0, 1, 2, 3]}
+//! run trial(1, 3, 1) => done seen {true, [4, 0, 1, 4, 0, 2], [0, 1, 2, 3]}
+//! run trial(1, 3, 2) => done seen {false, [4, 0, 1, 4, 0, 1], [0, 1, 2, 3]}
+//! run trial(1, 3, 3) => done seen {true, [4, 0, 1, 4, 0, 2], [0, 1, 2, 3]}
+//! run trial(1, 4, 0) => done seen {true, [4, 0, 1, 4, 0, 2, 4, 0, 2], [0, 1, 2, 3]}
+//! run trial(1, 4, 1) => done seen {true, [4, 0, 1, 4, 0, 2, 4, 0, 2], [0, 1, 2, 3]}
+//! run trial(1, 4, 2) => done seen {false, [4, 0, 1, 4, 0, 1, 4, 0, 1], [0, 1, 2, 3]}
+//! run trial(1, 4, 3) => done seen {true, [4, 0, 1, 4, 0, 2, 4, 0, 2], [0, 1, 2, 3]}
+//! run trial(2, 0, 0) => done seen {false, [4, 0, 2, 4, 0, 2], [0, 1, 2, 3]}
+//! run trial(2, 0, 1) => done seen {true, [4, 0, 2, 3, 0, 3], [0, 3, 2]}
+//! run trial(2, 0, 2) => done seen {false, [4, 0, 2, 4, 0, 2], [0, 1, 2, 3]}
+//! run trial(2, 0, 3) => done seen {false, [4, 0, 2, 4, 0, 2], [0, 1, 2, 3]}
+//! run trial(2, 1, 0) => done seen {false, [4, 0, 2, 4, 0, 2, 4, 0, 2], [0, 1, 2, 3]}
+//! run trial(2, 1, 1) => done seen {true, [4, 0, 2, 4, 0, 2, 3, 0, 3], [0, 3, 2]}
+//! run trial(2, 1, 2) => done seen {false, [4, 0, 2, 4, 0, 2, 4, 0, 2], [0, 1, 2, 3]}
+//! run trial(2, 1, 3) => done seen {false, [4, 0, 2, 4, 0, 2, 4, 0, 2], [0, 1, 2, 3]}
+//! run trial(2, 2, 0) => done seen {false, [4, 0, 4, 4, 0, 4], [0, 1, 2, 3]}
+//! run trial(2, 2, 1) => done seen {true, [4, 0, 4, 4, 0, 4], [0, 1, 2, 3]}
+//! run trial(2, 2, 2) => done seen {false, [4, 0, 4, 4, 0, 4], [0, 1, 2, 3]}
+//! run trial(2, 2, 3) => done seen {false, [4, 0, 4, 4, 0, 4], [0, 1, 2, 3]}
+//! run trial(2, 3, 0) => done seen {false, [4, 0, 2, 4, 0, 2], [0, 1, 2, 3]}
+//! run trial(2, 3, 1) => done seen {true, [4, 0, 2, 4, 0, 2], [0, 1, 2, 3]}
+//! run trial(2, 3, 2) => done seen {false, [4, 0, 2, 4, 0, 2], [0, 1, 2, 3]}
+//! run trial(2, 3, 3) => done seen {false, [4, 0, 2, 4, 0, 2], [0, 1, 2, 3]}
+//! run trial(2, 4, 0) => done seen {false, [4, 0, 2, 4, 0, 2, 4, 0, 2], [0, 1, 2, 3]}
+//! run trial(2, 4, 1) => done seen {true, [4, 0, 2, 4, 0, 2, 4, 0, 2], [0, 1, 2, 3]}
+//! run trial(2, 4, 2) => done seen {false, [4, 0, 2, 4, 0, 2, 4, 0, 2], [0, 1, 2, 3]}
+//! run trial(2, 4, 3) => done seen {false, [4, 0, 2, 4, 0, 2, 4, 0, 2], [0, 1, 2, 3]}

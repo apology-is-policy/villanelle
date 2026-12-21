@@ -1,6 +1,6 @@
 import "tube_jobs.rails" as sample
 import "../../applications/beanstalkd/session.rails" as session
-import "../../applications/beanstalkd/tubes.rails" as tubes
+import "../../applications/beanstalkd/tube_changes.rails" as changes
 
 ┄ Move t3 to the second listing position. A later addition
 ┄ reuses slot one without bringing back the old name.
@@ -8,13 +8,13 @@ control fill(common: &cell<session.queue>, reuse: bool)
     ■ ready │ broken
 │ Δ sample.seed(common): ready │ broken → ■ broken
 │ q: &~session.queue := ~open(common)
-│ Δ tubes.remove(q.pool, ~q.tubes, 1)
+│ Δ changes.remove(~q.scheduler, q.pool, ~q.tubes, 1)
 │ ├ removed
 │ ├ kept         → ■ broken
 │ ├ missing      → ■ broken
 │ └ inconsistent → ■ broken
 │ ? reuse →
-│ ┆ Δ tubes.add(~q.tubes, "new")
+│ ┆ Δ changes.add(~q.scheduler, ~q.tubes, "new")
 │ ┆ ├ created {slot} → ? slot ≠ 1 → ■ broken
 │ ┆ ├ known          → ■ broken
 │ ┆ ├ invalid        → ■ broken

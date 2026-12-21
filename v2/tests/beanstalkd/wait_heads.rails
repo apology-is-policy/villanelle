@@ -1,0 +1,188 @@
+import "tube_jobs.rails" as sample
+import "posted_heads.rails" as post
+import "watch_counts.rails" as watch
+import "../../applications/beanstalkd/activity.rails" as activity
+import "../../applications/beanstalkd/held.rails" as held
+import "../../applications/beanstalkd/pending.rails" as pending
+import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/tube_heads.rails" as heads
+import "../../applications/beanstalkd/tube_minimum.rails" as scan
+import "../../applications/beanstalkd/wait.rails" as wait
+import "../../applications/beanstalkd/waiting_lines.rails" as lines
+import "../../applications/beanstalkd/watch_counts.rails" as counts
+
+┄ Record all eligible heads, including changes below the root.
+pub control observe(q: &~session.queue, v: &~[usize]) ■ read │ broken
+│ Δ heads.select(~q.scheduler, ~q.tubes, scan.query.look)
+│ ├ found {value}
+│ └ inconsistent → ■ broken
+│ Δ q.scheduler.mode: walk → ■ broken │ ordered {table}
+│ v.push(usize(q.waiting))
+│ v.push(len(table.ready.items))
+│ Δ value.ready
+│ ├ none → v.push(0)
+│ └ item {job} →
+│   ┆ ? job.slot ≥ 4 → ■ broken
+│   ┆ v.push(job.slot + 1)
+│ ■ read
+╵
+
+pub control single(workers: u8, paused: bool)
+    ■ seen {values: [usize]} │ broken
+│ Δ session.create(): made {common}
+│ Δ sample.seed(common): ready │ broken → ■ broken
+│ Δ session.join(common): joined {~a, first} │ full → ■ broken │ inconsistent → ■ broken
+│ Δ session.join(common): joined {~b, second} │ full → ■ broken │ inconsistent → ■ broken
+│ Δ post.put(common, 0, 3, 0): inserted │ broken → ■ broken
+│ ? paused → Δ session.pause(common, 0, 1): paused │ overflow → ■ broken │ inconsistent → ■ broken
+│ Δ held.create(first): made {one}
+│ Δ held.create(second): made {two}
+│ q: &~session.queue := ~open(common)
+│ ~v: [usize] := []
+│ Δ observe(~q, ~v): read │ broken → ■ broken
+│ ? workers ≥ 1 →
+│ ┆ Δ pending.begin(~q, one, ~a, 0, wait.patience.forever)
+│ ┆ ├ queued
+│ ┆ ├ deadline_soon → ■ broken
+│ ┆ ├ overflow      → ■ broken
+│ ┆ └ inconsistent  → ■ broken
+│ ┆ Δ observe(~q, ~v): read │ broken → ■ broken
+│ ? workers ≥ 2 →
+│ ┆ Δ pending.begin(~q, two, ~b, 0, wait.patience.forever)
+│ ┆ ├ queued
+│ ┆ ├ deadline_soon → ■ broken
+│ ┆ ├ overflow      → ■ broken
+│ ┆ └ inconsistent  → ■ broken
+│ ┆ Δ observe(~q, ~v): read │ broken → ■ broken
+│ ┆ Δ pending.withdraw(~q): left │ inconsistent → ■ broken
+│ ┆ Δ observe(~q, ~v): read │ broken → ■ broken
+│ ? workers ≥ 1 →
+│ ┆ Δ pending.withdraw(~q): left │ inconsistent → ■ broken
+│ ┆ Δ observe(~q, ~v): read │ broken → ■ broken
+│ Δ pending.withdraw(~q): left → ■ broken │ inconsistent
+│ ■ seen {v}
+╵
+
+control last(
+    q: &~session.queue, l: &~lines.lists, book: &held.ledger, who: &~activity.roles, later: bool
+) ■ ready │ broken
+│ ? ¬later → ■ ready
+│ ┄ Client two is already counted. Client one must join at the back.
+│ Δ pending.begin_all(~q, book, ~who, 0, wait.patience.forever, l, 1)
+│ ├ queued        → ■ broken
+│ ├ deadline_soon → ■ broken
+│ ├ overflow      → ■ broken
+│ └ inconsistent
+│ Δ lines.withdraw(~l, 1): removed │ invalid → ■ broken
+│ Δ lines.enter(~l, 1): queued │ busy → ■ broken │ invalid → ■ broken
+│ ■ ready
+╵
+
+pub control several(prior: bool, later: bool, left: u32, right: u32, pause: usize, remove: bool)
+    ■ seen {values: [usize]} │ broken
+│ Δ session.create(): made {common}
+│ Δ watch.setup(common, prior, later, 0): made {~l, phase} │ broken → ■ broken
+│ Δ post.put(common, 2, left, 0): inserted │ broken → ■ broken
+│ Δ post.put(common, 3, right, 0): inserted │ broken → ■ broken
+│ ? pause ≠ 0 →
+│ ┆ Δ session.pause_on(common, pause, 0, 9): paused │ overflow → ■ broken │ inconsistent → ■ broken
+│ Δ held.create(2): made {book}
+│ ~who := activity.roles {false, true}
+│ q: &~session.queue := ~open(common)
+│ ~v: [usize] := []
+│ Δ observe(~q, ~v): read │ broken → ■ broken
+│ Δ last(~q, ~l, book, ~who, later): ready │ broken → ■ broken
+│ Δ pending.begin_all(~q, book, ~who, 0, wait.patience.forever, l, 1)
+│ ├ queued
+│ ├ deadline_soon → ■ broken
+│ ├ overflow      → ■ broken
+│ └ inconsistent  → ■ broken
+│ Δ observe(~q, ~v): read │ broken → ■ broken
+│ ~at := counts.step.waiting
+│ ? remove →
+│ ┆ Δ lines.withdraw(~l, 1): removed │ invalid → ■ broken
+│ ┆ at ← counts.step.removed
+│ Δ pending.withdraw_all(~q, l, 1, at): left │ inconsistent → ■ broken
+│ Δ observe(~q, ~v): read │ broken → ■ broken
+│ Δ pending.withdraw_all(~q, l, 1, at): left → ■ broken │ inconsistent
+│ ■ seen {v}
+╵
+
+//! run single(0, false) => done seen {[0, 0, 0]}
+//! run single(0, true) => done seen {[0, 0, 0]}
+//! run single(1, false) => done seen {[0, 0, 0, 1, 1, 1, 0, 0, 0]}
+//! run single(1, true) => done seen {[0, 0, 0, 1, 0, 0, 0, 0, 0]}
+//! run single(2, false) => done seen {[0, 0, 0, 1, 1, 1, 2, 1, 1, 1, 1, 1, 0, 0, 0]}
+//! run single(2, true) => done seen {[0, 0, 0, 1, 0, 0, 2, 0, 0, 1, 0, 0, 0, 0, 0]}
+//! run several(false, false, 2, 3, 0, false) => done seen {[0, 0, 0, 1, 2, 3, 0, 0, 0]}
+//! run several(false, false, 2, 3, 0, true) => done seen {[0, 0, 0, 1, 2, 3, 0, 0, 0]}
+//! run several(false, false, 2, 3, 2, false) => done seen {[0, 0, 0, 1, 1, 4, 0, 0, 0]}
+//! run several(false, false, 2, 3, 2, true) => done seen {[0, 0, 0, 1, 1, 4, 0, 0, 0]}
+//! run several(false, false, 2, 3, 3, false) => done seen {[0, 0, 0, 1, 1, 3, 0, 0, 0]}
+//! run several(false, false, 2, 3, 3, true) => done seen {[0, 0, 0, 1, 1, 3, 0, 0, 0]}
+//! run several(false, false, 3, 2, 0, false) => done seen {[0, 0, 0, 1, 2, 4, 0, 0, 0]}
+//! run several(false, false, 3, 2, 0, true) => done seen {[0, 0, 0, 1, 2, 4, 0, 0, 0]}
+//! run several(false, false, 3, 2, 2, false) => done seen {[0, 0, 0, 1, 1, 4, 0, 0, 0]}
+//! run several(false, false, 3, 2, 2, true) => done seen {[0, 0, 0, 1, 1, 4, 0, 0, 0]}
+//! run several(false, false, 3, 2, 3, false) => done seen {[0, 0, 0, 1, 1, 3, 0, 0, 0]}
+//! run several(false, false, 3, 2, 3, true) => done seen {[0, 0, 0, 1, 1, 3, 0, 0, 0]}
+//! run several(false, false, 2, 2, 0, false) => done seen {[0, 0, 0, 1, 2, 3, 0, 0, 0]}
+//! run several(false, false, 2, 2, 0, true) => done seen {[0, 0, 0, 1, 2, 3, 0, 0, 0]}
+//! run several(false, false, 2, 2, 2, false) => done seen {[0, 0, 0, 1, 1, 4, 0, 0, 0]}
+//! run several(false, false, 2, 2, 2, true) => done seen {[0, 0, 0, 1, 1, 4, 0, 0, 0]}
+//! run several(false, false, 2, 2, 3, false) => done seen {[0, 0, 0, 1, 1, 3, 0, 0, 0]}
+//! run several(false, false, 2, 2, 3, true) => done seen {[0, 0, 0, 1, 1, 3, 0, 0, 0]}
+//! run several(false, true, 2, 3, 0, false) => done seen {[1, 1, 4, 2, 2, 3, 1, 1, 4]}
+//! run several(false, true, 2, 3, 0, true) => done seen {[1, 1, 4, 2, 2, 3, 1, 1, 4]}
+//! run several(false, true, 2, 3, 2, false) => done seen {[1, 1, 4, 2, 1, 4, 1, 1, 4]}
+//! run several(false, true, 2, 3, 2, true) => done seen {[1, 1, 4, 2, 1, 4, 1, 1, 4]}
+//! run several(false, true, 2, 3, 3, false) => done seen {[1, 0, 0, 2, 1, 3, 1, 0, 0]}
+//! run several(false, true, 2, 3, 3, true) => done seen {[1, 0, 0, 2, 1, 3, 1, 0, 0]}
+//! run several(false, true, 3, 2, 0, false) => done seen {[1, 1, 4, 2, 2, 4, 1, 1, 4]}
+//! run several(false, true, 3, 2, 0, true) => done seen {[1, 1, 4, 2, 2, 4, 1, 1, 4]}
+//! run several(false, true, 3, 2, 2, false) => done seen {[1, 1, 4, 2, 1, 4, 1, 1, 4]}
+//! run several(false, true, 3, 2, 2, true) => done seen {[1, 1, 4, 2, 1, 4, 1, 1, 4]}
+//! run several(false, true, 3, 2, 3, false) => done seen {[1, 0, 0, 2, 1, 3, 1, 0, 0]}
+//! run several(false, true, 3, 2, 3, true) => done seen {[1, 0, 0, 2, 1, 3, 1, 0, 0]}
+//! run several(false, true, 2, 2, 0, false) => done seen {[1, 1, 4, 2, 2, 3, 1, 1, 4]}
+//! run several(false, true, 2, 2, 0, true) => done seen {[1, 1, 4, 2, 2, 3, 1, 1, 4]}
+//! run several(false, true, 2, 2, 2, false) => done seen {[1, 1, 4, 2, 1, 4, 1, 1, 4]}
+//! run several(false, true, 2, 2, 2, true) => done seen {[1, 1, 4, 2, 1, 4, 1, 1, 4]}
+//! run several(false, true, 2, 2, 3, false) => done seen {[1, 0, 0, 2, 1, 3, 1, 0, 0]}
+//! run several(false, true, 2, 2, 3, true) => done seen {[1, 0, 0, 2, 1, 3, 1, 0, 0]}
+//! run several(true, false, 2, 3, 0, false) => done seen {[1, 1, 3, 2, 2, 3, 1, 1, 3]}
+//! run several(true, false, 2, 3, 0, true) => done seen {[1, 1, 3, 2, 2, 3, 1, 1, 3]}
+//! run several(true, false, 2, 3, 2, false) => done seen {[1, 0, 0, 2, 1, 4, 1, 0, 0]}
+//! run several(true, false, 2, 3, 2, true) => done seen {[1, 0, 0, 2, 1, 4, 1, 0, 0]}
+//! run several(true, false, 2, 3, 3, false) => done seen {[1, 1, 3, 2, 1, 3, 1, 1, 3]}
+//! run several(true, false, 2, 3, 3, true) => done seen {[1, 1, 3, 2, 1, 3, 1, 1, 3]}
+//! run several(true, false, 3, 2, 0, false) => done seen {[1, 1, 3, 2, 2, 4, 1, 1, 3]}
+//! run several(true, false, 3, 2, 0, true) => done seen {[1, 1, 3, 2, 2, 4, 1, 1, 3]}
+//! run several(true, false, 3, 2, 2, false) => done seen {[1, 0, 0, 2, 1, 4, 1, 0, 0]}
+//! run several(true, false, 3, 2, 2, true) => done seen {[1, 0, 0, 2, 1, 4, 1, 0, 0]}
+//! run several(true, false, 3, 2, 3, false) => done seen {[1, 1, 3, 2, 1, 3, 1, 1, 3]}
+//! run several(true, false, 3, 2, 3, true) => done seen {[1, 1, 3, 2, 1, 3, 1, 1, 3]}
+//! run several(true, false, 2, 2, 0, false) => done seen {[1, 1, 3, 2, 2, 3, 1, 1, 3]}
+//! run several(true, false, 2, 2, 0, true) => done seen {[1, 1, 3, 2, 2, 3, 1, 1, 3]}
+//! run several(true, false, 2, 2, 2, false) => done seen {[1, 0, 0, 2, 1, 4, 1, 0, 0]}
+//! run several(true, false, 2, 2, 2, true) => done seen {[1, 0, 0, 2, 1, 4, 1, 0, 0]}
+//! run several(true, false, 2, 2, 3, false) => done seen {[1, 1, 3, 2, 1, 3, 1, 1, 3]}
+//! run several(true, false, 2, 2, 3, true) => done seen {[1, 1, 3, 2, 1, 3, 1, 1, 3]}
+//! run several(true, true, 2, 3, 0, false) => done seen {[2, 2, 3, 3, 2, 3, 2, 2, 3]}
+//! run several(true, true, 2, 3, 0, true) => done seen {[2, 2, 3, 3, 2, 3, 2, 2, 3]}
+//! run several(true, true, 2, 3, 2, false) => done seen {[2, 1, 4, 3, 1, 4, 2, 1, 4]}
+//! run several(true, true, 2, 3, 2, true) => done seen {[2, 1, 4, 3, 1, 4, 2, 1, 4]}
+//! run several(true, true, 2, 3, 3, false) => done seen {[2, 1, 3, 3, 1, 3, 2, 1, 3]}
+//! run several(true, true, 2, 3, 3, true) => done seen {[2, 1, 3, 3, 1, 3, 2, 1, 3]}
+//! run several(true, true, 3, 2, 0, false) => done seen {[2, 2, 4, 3, 2, 4, 2, 2, 4]}
+//! run several(true, true, 3, 2, 0, true) => done seen {[2, 2, 4, 3, 2, 4, 2, 2, 4]}
+//! run several(true, true, 3, 2, 2, false) => done seen {[2, 1, 4, 3, 1, 4, 2, 1, 4]}
+//! run several(true, true, 3, 2, 2, true) => done seen {[2, 1, 4, 3, 1, 4, 2, 1, 4]}
+//! run several(true, true, 3, 2, 3, false) => done seen {[2, 1, 3, 3, 1, 3, 2, 1, 3]}
+//! run several(true, true, 3, 2, 3, true) => done seen {[2, 1, 3, 3, 1, 3, 2, 1, 3]}
+//! run several(true, true, 2, 2, 0, false) => done seen {[2, 2, 3, 3, 2, 3, 2, 2, 3]}
+//! run several(true, true, 2, 2, 0, true) => done seen {[2, 2, 3, 3, 2, 3, 2, 2, 3]}
+//! run several(true, true, 2, 2, 2, false) => done seen {[2, 1, 4, 3, 1, 4, 2, 1, 4]}
+//! run several(true, true, 2, 2, 2, true) => done seen {[2, 1, 4, 3, 1, 4, 2, 1, 4]}
+//! run several(true, true, 2, 2, 3, false) => done seen {[2, 1, 3, 3, 1, 3, 2, 1, 3]}
+//! run several(true, true, 2, 2, 3, true) => done seen {[2, 1, 3, 3, 1, 3, 2, 1, 3]}
