@@ -20645,6 +20645,24 @@ Both interpreters agreed on all 332 runs. The checker validated
 Making either helper refuse the default failed in every
 file that called that helper.
 
+### 16.586 Checking a pair of waiters through the default view, 19 December 2026
+
+From `v2`, run `cargo test --test beanstalkd_jobs` and
+`cargo test --test beanstalkd_transport`. The two-worker
+snapshot in `wake_pair` checks the same three counts and
+delivery cursor. The four files with scripts are `wake_disconnect`,
+`wake_kick`, `wait_hall` and the unchanged `wake_delay`, which
+reads the snapshot through the imported helper. Separate
+checks of the helper, `wake_depart`, `wake_io` and
+`wake_command` validated 10,118, 10,788, 10,736 and 14,932
+certificates respectively.
+
+The 439 scripts in the 4 files are byte-for-byte unchanged.
+Both interpreters agreed on all 439 runs. The checker validated
+45,460 certificates.
+Making both helpers refuse the default failed in all four
+clients, including the delay client.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

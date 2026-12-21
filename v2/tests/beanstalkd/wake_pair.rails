@@ -1,3 +1,4 @@
+import "home.rails" as home
 import "../../applications/beanstalkd/activity.rails" as activity
 import "../../applications/beanstalkd/held.rails" as held
 import "../../applications/beanstalkd/output.rails" as output
@@ -89,8 +90,10 @@ control snapshot(common: &cell<session.queue>, table: &cell<rows.table>)
 │ q: &~session.queue := ~open(common)
 │ t: &~rows.table := ~open(table)
 │ ? len(t.seats.lists.lines) ≠ 1 → ■ broken
+│ Δ home.read(q): found {primary} │ missing → ■ broken
 │ ■ read {[
-│     usize(q.tube.waiting), len(q.tube.ready), len(q.tube.delayed), t.seats.lists.lines[0].cursor]}
+│     usize(primary.waiting), len(primary.ready), len(primary.delayed),
+│     t.seats.lists.lines[0].cursor]}
 ╵
 
 pub async control finish(

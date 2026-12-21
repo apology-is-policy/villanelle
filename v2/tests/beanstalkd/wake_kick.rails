@@ -1,3 +1,4 @@
+import "home.rails" as home
 import "wake_pair.rails" as sample
 import "../../applications/beanstalkd/jobs.rails" as jobs
 import "../../applications/beanstalkd/reserve.rails" as reserve
@@ -8,12 +9,13 @@ import "../../applications/beanstalkd/waiting_rows.rails" as rows
 
 control bury(q: &~session.queue, id: u64, pri: u32) ■ saved │ broken
 │ Δ jobs.locate(q.pool.directory, id): found {key} │ missing → ■ broken
-│ Δ reserve.claim(~q.pool, ~q.tube, key, 7, 0)
+│ Δ home.edit(~q): found {backing, primary} │ missing → ■ broken
+│ Δ reserve.claim(~backing, ~primary, key, 7, 0)
 │ ├ reserved
 │ ├ missing      → ■ broken
 │ ├ overflow     → ■ broken
 │ └ inconsistent → ■ broken
-│ Δ reserve.bury(~q.pool, ~q.tube, key, 7, pri)
+│ Δ reserve.bury(~backing, ~primary, key, 7, pri)
 │ ├ buried       → ■ saved
 │ ├ missing      → ■ broken
 │ └ inconsistent → ■ broken
@@ -29,9 +31,10 @@ control setup(common: &cell<session.queue>, mode: u8) ■ saved │ broken
 │ ■ saved
 ╵
 
-control damage(common: &cell<session.queue>, mode: u8, restore: bool) ■ set
+control damage(common: &cell<session.queue>, mode: u8, restore: bool) ■ set │ broken
 │ q: &~session.queue := ~open(common)
-│ ? mode = 3 → q.tube.urgent ← ? restore → 0 │ usize.max
+│ Δ home.edit(~q): found {backing, primary} │ missing → ■ broken
+│ ? mode = 3 → primary.urgent ← ? restore → 0 │ usize.max
 │ ? mode = 4 → q.people.workers ← ? restore → 2 │ 1
 │ ■ set
 ╵
@@ -43,7 +46,8 @@ control inspect(common: &cell<session.queue>)
 │ Δ jobs.locate(q.pool.directory, 2): found {two} │ missing → ■ broken
 │ Δ jobs.read(q.pool.directory, one): found {a} │ missing → ■ broken
 │ Δ jobs.read(q.pool.directory, two): found {b} │ missing → ■ broken
-│ ■ read {q.tube.buried_jobs.count, [a.kicks, b.kicks]}
+│ Δ home.read(q): found {primary} │ missing → ■ broken
+│ ■ read {primary.buried_jobs.count, [a.kicks, b.kicks]}
 ╵
 
 async control observe(
@@ -57,11 +61,11 @@ async control observe(
 │ Δ sample.cursor(table, start): set │ broken → ■ broken
 │ Δ sample.join(common, table): waiting {a} │ broken → ■ broken
 │ Δ sample.join(common, table): waiting {b} │ broken → ■ broken
-│ Δ damage(common, mode, false): set
+│ Δ damage(common, mode, false): set │ broken → ■ broken
 │ number: i64 := Δ wake.kick(common, table, bound, 7)
 │ ├ kicked {n}   → i64(n)
 │ └ inconsistent → -1
-│ Δ damage(common, mode, true): set
+│ Δ damage(common, mode, true): set │ broken → ■ broken
 │ Δ inspect(common): read {buried, kicks} │ broken → ■ broken
 │ ? pause = 2 → Δ wake.tick(common, table, 8): idle │ waiting │ inconsistent → ■ broken
 │ Δ await sample.finish(common, table, a, b)

@@ -3275,6 +3275,11 @@ The report and reply fixtures in section 16.585 now use the
 same default access as the client fixtures. The report
 probes still use the clock effect from section 16.474.
 
+The paired waiter and hall fixtures now borrow the default
+(section 16.586). Only the helper itself and its direct test
+still reach the queue's tube field in the fixtures. Service
+code still uses the single tube.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

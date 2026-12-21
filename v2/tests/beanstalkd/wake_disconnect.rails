@@ -1,3 +1,4 @@
+import "home.rails" as home
 import "wake_pair.rails" as sample
 import "../../applications/beanstalkd/activity.rails" as activity
 import "../../applications/beanstalkd/held.rails" as held
@@ -39,10 +40,11 @@ pub control setup(
 │ ■ broken
 ╵
 
-control damage(common: &cell<session.queue>, mode: u8, restore: bool) ■ set
+control damage(common: &cell<session.queue>, mode: u8, restore: bool) ■ set │ broken
 │ q: &~session.queue := ~open(common)
-│ ? mode = 1 → q.tube.number ← ? restore → 1 │ 2
-│ ? mode = 2 → q.tube.urgent ← ? restore → 0 │ usize.max
+│ Δ home.edit(~q): found {backing, primary} │ missing → ■ broken
+│ ? mode = 1 → primary.number ← ? restore → 1 │ 2
+│ ? mode = 2 → primary.urgent ← ? restore → 0 │ usize.max
 │ ? mode = 3 → q.people.workers ← ? restore → 3 │ 1
 │ ■ set
 ╵
@@ -70,7 +72,7 @@ async control observe(
 │ Δ sample.cursor(table, start): set │ broken → ■ broken
 │ Δ sample.join(common, table): waiting {a} │ broken → ■ broken
 │ Δ sample.join(common, table): waiting {b} │ broken → ■ broken
-│ Δ damage(common, mode, false): set
+│ Δ damage(common, mode, false): set │ broken → ■ broken
 │ ~at: i64 := 0
 │ ? departing →
 │ ┆ Δ wake.disconnect(common, table, ~book, now): empty │ inconsistent → at ← -1
@@ -79,7 +81,7 @@ async control observe(
 │ ┆ ├ empty
 │ ┆ ├ waiting {until} → at ← until
 │ ┆ └ inconsistent    → at ← -1
-│ Δ damage(common, mode, true): set
+│ Δ damage(common, mode, true): set │ broken → ■ broken
 │ Δ inspect(common): read {counts} │ broken → ■ broken
 │ size := len(book.due.items)
 │ Δ await sample.finish(common, table, a, b)

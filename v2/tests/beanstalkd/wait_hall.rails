@@ -1,3 +1,4 @@
+import "home.rails" as home
 import "row_offer.rails" as sample
 import "../../applications/beanstalkd/dispatch.rails" as dispatch
 import "../../applications/beanstalkd/jobs.rails" as jobs
@@ -11,7 +12,8 @@ control disturb(common: &cell<session.queue>, table: &cell<rows.table>, issue: u
 │ t: &~rows.table := ~open(table)
 │ ? issue = 3 →
 │ ┆ q: &~session.queue := ~open(common)
-│ ┆ q.tube.waiting ← 1
+│ ┆ Δ home.edit(~q): found {backing, primary} │ missing → ■ broken
+│ ┆ primary.waiting ← 1
 │ ┆ ■ set
 │ ? issue = 0 → ■ set
 │ Δ room.join(~t.seats, 1): joined {key} │ stale → ■ broken │ inconsistent → ■ broken
@@ -52,7 +54,8 @@ control setup(
 │ ? mode ≥ 2 →
 │ ┆ Δ dispatch.drain(~q, ~t, 1): idle {count, stopped} │ inconsistent → ■ broken
 │ ┆ ? count ≠ (? mode = 2 → 1 │ 2) ∨ stopped ≠ 0 → ■ broken
-│ ? mode = 1 → q.tube.waiting ← 1
+│ Δ home.edit(~q): found {backing, primary} │ missing → ■ broken
+│ ? mode = 1 → primary.waiting ← 1
 │ ? mode ≥ 4 →
 │ ┆ Δ jobs.locate(q.pool.directory, ? mode = 4 → 2 │ 4): found {key} │ missing → ■ broken
 │ ┆ ? key.slot ≥ len(q.pool.places) → ■ broken
@@ -72,11 +75,12 @@ async control response(receiver: future<output.pending>) ■ reply {byte: u8} �
 
 control inspect(common: &cell<session.queue>) ■ free {ids: [u64]} │ broken
 │ q: &~session.queue := ~open(common)
-│ ? q.tube.waiting ≠ 0 → ■ broken
+│ Δ home.read(q): found {primary} │ missing → ■ broken
+│ ? primary.waiting ≠ 0 → ■ broken
 │ ~one := false
 │ ~two := false
 │ ~four := false
-│ ∀ e ∈ q.tube.ready
+│ ∀ e ∈ primary.ready
 │ ║ Δ jobs.read(q.pool.directory, e.key): found {j} │ missing → ■ broken
 │ ║ Δ j.lease: free │ held → ■ broken
 │ ║ ? j.timeouts ≠ 0 ∨ j.releases ≠ 0 → ■ broken
@@ -87,8 +91,8 @@ control inspect(common: &cell<session.queue>) ■ free {ids: [u64]} │ broken
 │ ? two → ids.push(2)
 │ ? four → ids.push(4)
 │ ? one → ids.push(1)
-│ ? len(ids) ≠ len(q.tube.ready) → ■ broken
-│ ? len(ids) > 0 ∧ len(q.tube.ready) > 0 ∧ q.tube.ready[0].key.id ≠ ids[0] → ■ broken
+│ ? len(ids) ≠ len(primary.ready) → ■ broken
+│ ? len(ids) > 0 ∧ len(primary.ready) > 0 ∧ primary.ready[0].key.id ≠ ids[0] → ■ broken
 │ ■ free {ids}
 ╵
 
