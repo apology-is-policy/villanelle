@@ -112,13 +112,13 @@ population. Saving winners led in the rapid replacement
 examples above. A changing minimum across many live tubes is
 the case that favours the heaps most strongly.
 
-**Recommendation for the port.** Scan one or two live tubes.
+**Decision of 19 December 2026.** Scan one or two live tubes.
 From the third, retain the three heaps until the directory
 empties. This bounds the work when a winner changes and avoids
 rebuilding on every return to three. A service that rarely
 stays above two after a burst can save space with the cache.
-The choice is still open. The separate name lookup threshold
-remains 160.
+The author chose to retain the heaps. The separate name
+lookup threshold remains 160.
 
 ## Creating and retiring tubes
 
