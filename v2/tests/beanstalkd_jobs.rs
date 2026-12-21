@@ -1282,3 +1282,12 @@ fn all_scheduling_candidates_follow_tube_removal_reuse_and_growth() {
 fn tube_workloads_begin_with_the_same_heads_and_retained_slots() {
     check_client("head_work", include_str!("beanstalkd/head_work.rails"), 134);
 }
+
+#[test]
+fn each_tube_event_reports_its_three_winners_before_the_next_update() {
+    check_client(
+        "head_events",
+        include_str!("beanstalkd/head_events.rails"),
+        96,
+    );
+}
