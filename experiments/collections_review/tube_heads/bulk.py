@@ -15,11 +15,11 @@ import swing
 from check import HERE, DRIVER, PROBE, change, instrument, validate, v2_measure
 
 
-def build(directory, vn2, cc, transitions=False):
+def build(directory, vn2, cc, transitions=False, probe=PROBE, observe=instrument):
     def run(*cmd):
         subprocess.run(cmd, check=True, cwd=directory)
 
-    (directory / "probe.c").write_text(PROBE)
+    (directory / "probe.c").write_text(probe)
     run(cc, "-O2", "-Wall", "-Wextra", "-Werror", "-c", "probe.c")
     files = ("board.rs", "directory.rs")
     for name in files + (("swing.rs",) if transitions else ()):
@@ -49,7 +49,7 @@ fn main() { unsafe { study_main() } }
     run(cc, "-O3", "-S", "-emit-llvm", "module.ll", "-o", "villanelle.ll")
     for lang in study.LANGUAGES:
         file = directory / f"{lang}.ll"
-        (directory / "count.ll").write_text(instrument(file.read_text()))
+        (directory / "count.ll").write_text(observe(file.read_text()))
         run(cc, "-O0", "-Xclang", "-disable-llvm-passes", "-c", "count.ll", "-o", f"{lang}.o")
     run(cc, "-O3", "-Wall", "-Wextra", "-Werror", "driver.c", "villanelle.o", "probe.o",
         "-o", "villanelle")
