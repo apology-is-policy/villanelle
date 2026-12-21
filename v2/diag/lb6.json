@@ -1,0 +1,114 @@
+[
+{
+"file": "post.rails",
+"line": 134,
+"control": "offer_on",
+"kind": "first slot",
+"old": "│ Δ delivery.offer(~q.pool, ~q.tubes.states[slot], ~book, now, ▾sender)",
+"new": "│ Δ delivery.offer(~q.pool, ~q.tubes.states[0], ~book, now, ▾sender)"
+},
+{
+"file": "wait_hall.rails",
+"line": 47,
+"control": "close",
+"kind": "true -> false",
+"old": "│ ║ ~removed := true",
+"new": "│ ║ ~removed := false"
+},
+{
+"file": "wait_hall.rails",
+"line": 51,
+"control": "close",
+"kind": "false -> true",
+"old": "│ ║   ┆ Δ lines.withdraw(~seats.lists, client): removed │ invalid → removed ← false",
+"new": "│ ║   ┆ Δ lines.withdraw(~seats.lists, client): removed │ invalid → removed ← true"
+},
+{
+"file": "wait_hall.rails",
+"line": 55,
+"control": "close",
+"kind": "∧ -> ∨",
+"old": "│ ║ │ ┆ ? counted ∧ removed →",
+"new": "│ ║ │ ┆ ? counted ∨ removed →"
+},
+{
+"file": "wait_hall.rails",
+"line": 65,
+"control": "close",
+"kind": "≠ -> =",
+"old": "│   ∨ q.waiting ≠ 0 →",
+"new": "│   ∨ q.waiting = 0 →"
+},
+{
+"file": "wait_hall.rails",
+"line": 65,
+"control": "close",
+"kind": "∨ -> ∧",
+"old": "│   ∨ q.waiting ≠ 0 →",
+"new": "│   ∧ q.waiting ≠ 0 →"
+},
+{
+"file": "wait_hall.rails",
+"line": 68,
+"control": "close",
+"kind": "no guard",
+"old": "│ ║ ? t.waiting ≠ 0 → ■ inconsistent {recovered, failed}",
+"new": null
+},
+{
+"file": "wait_hall.rails",
+"line": 68,
+"control": "close",
+"kind": "≠ -> =",
+"old": "│ ║ ? t.waiting ≠ 0 → ■ inconsistent {recovered, failed}",
+"new": "│ ║ ? t.waiting = 0 → ■ inconsistent {recovered, failed}"
+},
+{
+"file": "wait_hall.rails",
+"line": 70,
+"control": "close",
+"kind": "no guard",
+"old": "│ ║ ? len(line.entries) ≠ 0 → ■ inconsistent {recovered, failed}",
+"new": null
+},
+{
+"file": "wait_hall.rails",
+"line": 70,
+"control": "close",
+"kind": "≠ -> =",
+"old": "│ ║ ? len(line.entries) ≠ 0 → ■ inconsistent {recovered, failed}",
+"new": "│ ║ ? len(line.entries) = 0 → ■ inconsistent {recovered, failed}"
+},
+{
+"file": "waiter.rails",
+"line": 74,
+"control": "collect_all",
+"kind": "no guard",
+"old": "│ ? id ≠ who ∨ who = 0 → ■ refused {▾slot}",
+"new": null
+},
+{
+"file": "waiter.rails",
+"line": 74,
+"control": "collect_all",
+"kind": "≠ -> =",
+"old": "│ ? id ≠ who ∨ who = 0 → ■ refused {▾slot}",
+"new": "│ ? id = who ∨ who = 0 → ■ refused {▾slot}"
+},
+{
+"file": "waiter.rails",
+"line": 74,
+"control": "collect_all",
+"kind": "= -> ≠",
+"old": "│ ? id ≠ who ∨ who = 0 → ■ refused {▾slot}",
+"new": "│ ? id ≠ who ∨ who ≠ 0 → ■ refused {▾slot}"
+},
+{
+"file": "waiter.rails",
+"line": 74,
+"control": "collect_all",
+"kind": "∨ -> ∧",
+"old": "│ ? id ≠ who ∨ who = 0 → ■ refused {▾slot}",
+"new": "│ ? id ≠ who ∧ who = 0 → ■ refused {▾slot}"
+}
+]

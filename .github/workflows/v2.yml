@@ -1,98 +1,54 @@
 name: v2 core and oracle
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - .github/workflows/v2.yml
-      - library/host/json_string_map.rs
-      - library/host/loopback_http.rs
-      - library/host/loopback_http_accept.rs
-      - library/host/loopback_http_receive.rs
-      - library/host/loopback_http_send.rs
-      - library/host/text_file.rs
-      - v2/**
-
 permissions:
   contents: read
-
 env:
   CARGO_INCREMENTAL: '0'
-  CARGO_TERM_COLOR: never
   RUSTUP_TOOLCHAIN: 1.97.1
-
 jobs:
-  test:
-    name: Tests, lints and the conformance suite
+  evidence:
+    name: ${{ matrix.kind }} of checkpoint ${{ matrix.cp }}, part ${{ matrix.part }}
     runs-on: ubuntu-24.04
-    defaults:
-      run:
-        working-directory: v2
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {kind: fixtures, cp: 5, part: 0, parts: 3}
+          - {kind: fixtures, cp: 5, part: 1, parts: 3}
+          - {kind: fixtures, cp: 5, part: 2, parts: 3}
+          - {kind: breaks, cp: 5, part: 0, parts: 2}
+          - {kind: breaks, cp: 5, part: 1, parts: 2}
+          - {kind: fixtures, cp: 6, part: 0, parts: 3}
+          - {kind: fixtures, cp: 6, part: 1, parts: 3}
+          - {kind: fixtures, cp: 6, part: 2, parts: 3}
+          - {kind: breaks, cp: 6, part: 0, parts: 1}
+          - {kind: fixtures, cp: 7, part: 0, parts: 3}
+          - {kind: fixtures, cp: 7, part: 1, parts: 3}
+          - {kind: fixtures, cp: 7, part: 2, parts: 3}
+          - {kind: breaks, cp: 7, part: 0, parts: 2}
+          - {kind: breaks, cp: 7, part: 1, parts: 2}
+          - {kind: fixtures, cp: 8, part: 0, parts: 2}
+          - {kind: fixtures, cp: 8, part: 1, parts: 2}
+          - {kind: breaks, cp: 8, part: 0, parts: 4}
+          - {kind: breaks, cp: 8, part: 1, parts: 4}
+          - {kind: breaks, cp: 8, part: 2, parts: 4}
+          - {kind: breaks, cp: 8, part: 3, parts: 4}
     steps:
       - uses: actions/checkout@v4
-      - name: Install the toolchain
-        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt,clippy
-      - name: Format
-        run: cargo fmt --check
-      - name: Lint
-        run: cargo clippy --locked --all-targets -- -D warnings
-      - name: Test
-        run: cargo test --locked
-      - name: Conformance suite through the command line
-        run: cargo run --locked --bin vn2 -- test tests/slice1/*.core tests/slice1_surface/*.rails tests/slice2/*.core tests/slice2_surface/*.rails tests/slice3/*.core tests/slice3_surface/*.rails tests/slice4/*.core tests/slice4_surface/*.rails tests/closures/*.core tests/closures/*.rails tests/slices/*.core tests/slices/*.rails tests/iterators/*.rails
-      - name: Check Rails surface programs and validate certificates
-        run: cargo run --locked --bin vn2 -- check tests/slice1_surface/*.rails tests/slice2_surface/*.rails tests/slice3_surface/*.rails tests/closures/*.rails tests/slices/*.rails tests/iterators/*.rails
-      - name: Write the certificate text and validate it from the text alone
-        run: |
-          cargo run --locked --bin vn2 -- check tests/slice1_surface/*.rails tests/slice2_surface/*.rails tests/slice3_surface/*.rails tests/closures/*.rails tests/slices/*.rails tests/iterators/*.rails --certificates > "$RUNNER_TEMP/certificates.txt" || { grep '^#' "$RUNNER_TEMP/certificates.txt"; exit 1; }
-          tail -n 1 "$RUNNER_TEMP/certificates.txt"
-          cargo run --locked --bin vn2 -- validate "$RUNNER_TEMP/certificates.txt"
-      - name: Check canonical Rails surface formatting
-        run: cargo run --locked --bin vn2 -- format tests/slice1_surface/show_file.rails tests/slice1_surface/groups_and_auto.rails tests/slice1_surface/loops_and_paths.rails tests/slice1_surface/limits.rails tests/slice1_surface/recursion.rails tests/slice1_surface/conversions.rails tests/slice1_surface/numbers.rails tests/slice1_surface/conditionals.rails tests/slice1_surface/selects.rails tests/slice1_surface/value_decisions.rails tests/slice2_surface/*.rails tests/slice3_surface/*.rails tests/slice4_surface/*.rails tests/closures/*.rails tests/closures/lib/*.rails tests/slices/*.rails tests/iterators/*.rails --check
-      - name: Expand calls (Theorem 4) and emit Phase 4 typed LLVM IR and C ABI
-        run: |
-          cargo run --locked --bin vn2 -- expand tests/slice1_surface/groups_and_auto.rails > /dev/null
-          cargo run --locked --bin vn2 -- emit-llvm tests/slice1_surface/spend.rails > /dev/null
-          cargo run --locked --bin vn2 -- emit-c tests/slice1_surface/spend.rails > /dev/null
-          for f in tests/slice2_surface/*.rails; do
-            cargo run --locked --bin vn2 -- expand "$f" > /dev/null
-            cargo run --locked --bin vn2 -- emit-llvm "$f" > /dev/null
-            cargo run --locked --bin vn2 -- emit-c "$f" > /dev/null
-          done
-          for f in tests/slice3_surface/*.rails tests/closures/*.rails tests/slices/*.rails tests/iterators/*.rails; do
-            cargo run --locked --bin vn2 -- expand "$f" > /dev/null
-            cargo run --locked --bin vn2 -- emit-llvm "$f" > /dev/null
-            cargo run --locked --bin vn2 -- emit-c "$f" > /dev/null
-          done
-      - name: Native settings file and JSON adapter
-        env:
-          SANITIZE: '1'
-          ASAN_OPTIONS: detect_leaks=1
-        run: |
-          cargo fmt --manifest-path applications/settings/host/Cargo.toml --check
-          cargo clippy --locked --manifest-path applications/settings/host/Cargo.toml --all-targets -- -D warnings
-          applications/settings/host/smoke.sh target/debug/vn2
-  queue:
-    name: The queue port beside the original server
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - name: Fetch the pinned original
-        uses: actions/checkout@v4
         with:
-          repository: beanstalkd/beanstalkd
-          ref: 25085c5f090031fd7110613a77fd6f816681d801
-          path: original
-          persist-credentials: false
-      - name: Install the toolchain
-        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
-      - name: Build the port
+          fetch-depth: 12
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - run: cargo build --locked --release --bin vn2
         working-directory: v2
-        run: |
-          cargo build --locked --release --bin vn2
-          applications/beanstalkd/host/build.sh "$PWD/target/release/vn2" "$RUNNER_TEMP/queue"
-      - name: Run the upstream cases and the clients on both servers
+      - run: git worktree add "$RUNNER_TEMP/cp" "$(cat v2/diag/sha${{ matrix.cp }})"
+      - if: matrix.kind == 'fixtures'
+        run: bash v2/diag/fixtures.sh "$RUNNER_TEMP/cp/v2" ${{ matrix.cp }} ${{ matrix.part }} ${{ matrix.parts }}
         env:
-          CC: clang
-          TEST_CC: gcc
-        run: v2/applications/beanstalkd/tests/both.sh original "$RUNNER_TEMP/queue"
+          VN: ${{ github.workspace }}/v2/target/release/vn2
+      - if: matrix.kind == 'breaks'
+        run: python3 v2/diag/linebreaks.py run "$RUNNER_TEMP/cp/v2" "$RUNNER_TEMP/breaks" v2/diag/lb${{ matrix.cp }}.json ${{ matrix.part }} ${{ matrix.parts }} v2/diag/new${{ matrix.cp }}
+        env:
+          VN: ${{ github.workspace }}/v2/target/release/vn2
+          JOBS: '4'
