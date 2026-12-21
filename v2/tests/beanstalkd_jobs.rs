@@ -1173,3 +1173,12 @@ fn a_tube_checks_the_turn_and_other_lines_before_spending_the_wait() {
         184,
     );
 }
+
+#[test]
+fn a_retry_can_deliver_on_either_watch_and_returns_the_actual_tube() {
+    check_client(
+        "group_delivery",
+        include_str!("beanstalkd/group_delivery.rails"),
+        176,
+    );
+}

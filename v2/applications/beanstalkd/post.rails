@@ -109,3 +109,35 @@ pub control offer(q: &~session.queue, item: request, now: i64)
 │ ├ exhausted            → ■ exhausted {book}
 │ └ inconsistent         → ■ inconsistent {book}
 ╵
+
+┄ Try the worker selected on this tube. A retry keeps the
+┄ original sender and stays in every line. No worker can run
+┄ between the ready check and the claim.
+pub control offer_on(
+    q: &~session.queue, item: request, now: i64, l: &lines.lists, client: usize, slot: usize
+)
+    ■ sent {back: held.ledger, until: i64, number: usize}
+    ■ pending {retry: request}
+    ■ gone {back: held.ledger}
+    ■ overflow {back: held.ledger}
+    ■ exhausted {back: held.ledger}
+    ■ inconsistent {back: held.ledger}
+│ Δ pending.for_offer(~q, l, client, slot, now)
+│ ├ pending → ■ pending {▾item}
+│ ├ inconsistent →
+│ │ ┆ request {saved, g} := ▾item
+│ │ ┆ abandon(▾g)
+│ │ ┆ ■ inconsistent {saved}
+│ └ ready
+│ request {parked, sender} := ▾item
+│ ~book := parked
+│ Δ delivery.offer(~q.pool, ~q.tubes.states[slot], ~book, now, ▾sender)
+│ ├ sent {until, number} → ■ sent {book, until, number}
+│ ├ pending {retry} →
+│ │ ┆ abandon(▾retry)
+│ │ ┆ ■ inconsistent {book}
+│ ├ gone                 → ■ gone {book}
+│ ├ overflow             → ■ overflow {book}
+│ ├ exhausted            → ■ exhausted {book}
+│ └ inconsistent         → ■ inconsistent {book}
+╵
