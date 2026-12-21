@@ -1291,3 +1291,12 @@ fn each_tube_event_reports_its_three_winners_before_the_next_update() {
         96,
     );
 }
+
+#[test]
+fn tube_selection_keeps_the_right_winners_across_size_changes() {
+    check_client(
+        "head_switch",
+        include_str!("beanstalkd/head_switch.rails"),
+        167,
+    );
+}
