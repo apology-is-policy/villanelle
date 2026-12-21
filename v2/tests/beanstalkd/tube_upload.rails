@@ -2,16 +2,17 @@ import "../../applications/beanstalkd/jobs.rails" as jobs
 import "../../applications/beanstalkd/peek.rails" as peek
 import "../../applications/beanstalkd/schedule.rails" as schedule
 import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/tube_changes.rails" as changes
 import "../../applications/beanstalkd/tubes.rails" as tubes
 
 control prepare(common: &cell<session.queue>, slot: usize, invalid: bool) ■ set │ broken
 │ q: &~session.queue := ~open(common)
-│ Δ tubes.add(~q.tubes, "one")
+│ Δ changes.add(~q.scheduler, ~q.tubes, "one")
 │ ├ created {a}  → ? a ≠ 1 → ■ broken
 │ ├ known        → ■ broken
 │ ├ invalid      → ■ broken
 │ └ inconsistent → ■ broken
-│ Δ tubes.add(~q.tubes, "two")
+│ Δ changes.add(~q.scheduler, ~q.tubes, "two")
 │ ├ created {b}  → ? b ≠ 2 → ■ broken
 │ ├ known        → ■ broken
 │ ├ invalid      → ■ broken
@@ -24,13 +25,13 @@ control prepare(common: &cell<session.queue>, slot: usize, invalid: bool) ■ se
 
 control move_last(common: &cell<session.queue>, slot: usize, mode: u8) ■ set │ broken
 │ q: &~session.queue := ~open(common)
-│ Δ tubes.remove(q.pool, ~q.tubes, slot)
+│ Δ changes.remove(~q.scheduler, q.pool, ~q.tubes, slot)
 │ ├ kept
 │ ├ removed      → ■ broken
 │ ├ missing      → ■ broken
 │ └ inconsistent → ■ broken
 │ other: usize := ? slot = 1 → 2 │ 1
-│ Δ tubes.remove(q.pool, ~q.tubes, other)
+│ Δ changes.remove(~q.scheduler, q.pool, ~q.tubes, other)
 │ ├ removed
 │ ├ kept         → ■ broken
 │ ├ missing      → ■ broken

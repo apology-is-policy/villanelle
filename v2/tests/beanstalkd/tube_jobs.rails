@@ -1,3 +1,4 @@
+import "../../applications/beanstalkd/tube_heads.rails" as heads
 import "create_tube.rails" as sample
 import "../../applications/beanstalkd/held.rails" as held
 import "../../applications/beanstalkd/jobs.rails" as jobs
@@ -8,6 +9,8 @@ pub control seed(common: &cell<session.queue>) ■ ready │ broken
 │ Δ sample.seed(4): made {d} │ broken → ■ broken
 │ q: &~session.queue := ~open(common)
 │ q.tubes ← d
+│ Δ heads.create(q.tubes): made {scheduler} │ inconsistent → ■ broken
+│ q.scheduler ← scheduler
 │ ■ ready
 ╵
 

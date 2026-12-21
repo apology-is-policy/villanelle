@@ -6,7 +6,9 @@ import "peek.rails" as peek
 import "schedule.rails" as schedule
 import "server_stats.rails" as server
 import "store.rails" as store
+import "tube_changes.rails" as changes
 import "tube_heads.rails" as heads
+import "tube_lifetime.rails" as life
 import "tube_stats.rails" as stats
 import "tubes.rails" as catalog
 
@@ -248,12 +250,20 @@ pub control delete_ticket(q: &~queue, slot: usize, key: jobs.ticket)
 
 ┄ Only after a successful deletion may the slot become vacant.
 pub control after_delete(q: &~queue, slot: usize, release: bool) ■ deleted │ inconsistent
-│ ? ¬release → ■ deleted
-│ Δ catalog.remove(q.pool, ~q.tubes, slot)
+│ ? ¬release →
+│ ┆ Δ heads.changed(~q.scheduler, q.tubes, slot)
+│ ┆ ├ updated      → ■ deleted
+│ ┆ └ inconsistent → ■ inconsistent
+│ Δ changes.remove(~q.scheduler, q.pool, ~q.tubes, slot)
 │ ├ removed      → ■ deleted
 │ ├ kept         → ■ inconsistent
 │ ├ missing      → ■ inconsistent
 │ └ inconsistent → ■ inconsistent
+╵
+
+┄ A writer's receipt can keep an otherwise unused tube alive.
+pub control release_reply(q: &~queue, r: &~life.receipt) ■ released │ inconsistent
+│ forward changes.unpin(~q.scheduler, q.pool, ~q.tubes, ~r)
 ╵
 
 ┄ Promote one due job. A waiter can receive it before the next promotion.

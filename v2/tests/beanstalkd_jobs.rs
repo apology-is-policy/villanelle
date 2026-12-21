@@ -1327,3 +1327,12 @@ fn membership_refreshes_pause_positions_on_use_ignore_and_departure() {
         198,
     );
 }
+
+#[test]
+fn removing_a_job_refreshes_its_head_even_when_a_copy_holds_the_tube() {
+    check_client(
+        "delete_heads",
+        include_str!("beanstalkd/delete_heads.rails"),
+        60,
+    );
+}
