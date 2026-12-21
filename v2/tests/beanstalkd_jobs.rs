@@ -1101,3 +1101,12 @@ fn the_server_keeps_retired_totals_and_counts_each_waiting_worker_once() {
         192,
     );
 }
+
+#[test]
+fn a_named_pause_and_report_follow_the_slot_after_listing_order_changes() {
+    check_client(
+        "named_pause",
+        include_str!("beanstalkd/named_pause.rails"),
+        223,
+    );
+}
