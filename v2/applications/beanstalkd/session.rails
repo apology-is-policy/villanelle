@@ -339,6 +339,21 @@ control set_pause(q: &~queue, slot: usize, now: i64, delay: u32)
 │ └ overflow → ■ overflow
 ╵
 
+┄ Even an empty queue can resume. Retire its pause before
+┄ the caller decides whether to keep the request waiting.
+pub control offerable(q: &~queue, slot: usize, now: i64)
+    ■ ready │ empty │ inconsistent
+│ ? slot ≥ len(q.tubes.states) → ■ inconsistent
+│ Δ schedule.poll_pause(~q.tubes.states[slot], now)
+│ ├ waiting → ■ empty
+│ ├ active
+│ └ resumed →
+│   ┆ Δ refresh(~q, slot): updated │ inconsistent → ■ inconsistent
+│ ? slot ≥ len(q.tubes.states) → ■ inconsistent
+│ ? len(q.tubes.states[slot].ready) = 0 → ■ empty
+│ ■ ready
+╵
+
 ┄ Return after each promotion so that a worker can take the
 ┄ job before the next one joins the ready heap. Ending a pause
 ┄ can also make a waiting worker runnable.

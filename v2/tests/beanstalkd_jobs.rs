@@ -1372,3 +1372,12 @@ fn a_tube_joins_the_ready_heads_on_its_first_waiter_and_leaves_on_its_last() {
         78,
     );
 }
+
+#[test]
+fn a_waiter_that_finds_no_job_retires_only_the_pause_it_polled() {
+    check_client(
+        "retry_heads",
+        include_str!("beanstalkd/retry_heads.rails"),
+        138,
+    );
+}

@@ -1,7 +1,6 @@
 import "activity.rails" as activity
 import "held.rails" as held
 import "reservation_wait.rails" as reservations
-import "reserve.rails" as reserve
 import "session.rails" as session
 import "wait.rails" as wait
 import "waiting_lines.rails" as lines
@@ -129,7 +128,10 @@ pub control for_offer(q: &~session.queue, l: &lines.lists, client: usize, slot: 
 │ Δ lines.can_withdraw(l, client): valid │ invalid → ■ inconsistent
 │ Δ counts.inspect(q, l, client, counts.step.waiting): valid │ inconsistent → ■ inconsistent
 │ ? slot ≥ len(q.tubes.states) → ■ inconsistent
-│ Δ reserve.front(~q.tubes.states[slot], now): item │ empty → ■ pending
+│ Δ session.offerable(~q, slot, now)
+│ ├ ready
+│ ├ empty        → ■ pending
+│ └ inconsistent → ■ inconsistent
 │ Δ subtract(~q, l, client, true): left │ inconsistent → ■ inconsistent
 │ ? slot ≥ len(q.tubes.states) → ■ inconsistent
 │ ■ ready
