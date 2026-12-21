@@ -22,7 +22,11 @@ struct Input {
 }
 
 fn seed(input: &Input) -> Option<Table> {
-    Table::seed(
+    #[cfg(swing)]
+    let init = Table::start;
+    #[cfg(not(swing))]
+    let init = Table::seed;
+    init(
         input.layout,
         input.n,
         input.stride,
@@ -39,6 +43,9 @@ fn work(d: &mut Table, input: &Input) -> Option<u64> {
     let mut digest = 0u64;
     let mut triples = input.words.get(1..)?.chunks_exact(3);
     for v in triples.by_ref() {
+        #[cfg(swing)]
+        let heads = d.event(&input.names, input.layout, v[0], v[1] as usize, v[2])?;
+        #[cfg(not(swing))]
         let heads = d.step(&input.names, v[0], v[1] as usize, v[2])?;
         for head in heads {
             if let Some((rank, tie, slot)) = head {

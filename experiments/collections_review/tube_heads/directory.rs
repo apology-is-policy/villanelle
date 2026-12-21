@@ -445,21 +445,25 @@ impl Table {
         }
         self.p.changed(&self.d, s)
     }
+    fn restore(&mut self, name: &str, s: usize) -> Option<()> {
+        if self.d.add(name)? != s {
+            return None;
+        }
+        if let Policy::Indexed(q) = &mut self.p {
+            for heap in q {
+                heap.grow(self.d.states.len())?;
+            }
+        }
+        self.p.changed(&self.d, s)
+    }
+
     pub fn step(&mut self, names: &[String], op: u32, s: usize, arg: u32) -> Option<Heads> {
         match op {
             0 | 8 => {}
             9 => {
                 let name = names.get(s)?;
                 self.retire(s)?;
-                if self.d.add(name)? != s {
-                    return None;
-                }
-                if let Policy::Indexed(q) = &mut self.p {
-                    for heap in q {
-                        heap.grow(self.d.states.len())?;
-                    }
-                }
-                self.p.changed(&self.d, s)?;
+                self.restore(name, s)?;
             }
             _ => {
                 self.d.check(s)?;
@@ -494,6 +498,10 @@ impl Table {
         Some(hash)
     }
 }
+
+#[cfg(swing)]
+#[path = "swing.rs"]
+pub mod swing;
 
 #[cfg(test)]
 mod tests {
