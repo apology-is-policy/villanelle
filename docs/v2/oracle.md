@@ -20703,6 +20703,15 @@ The search now begins after the entry selected last. In the case
 choice of the host is free in the semantics ([E-AwaitHost]), so no
 rule and no script changed.
 
+### 16.590 Two replies that differ by choice, 21 December 2026
+
+RA4 and RA5. The port refuses a bound of `kick` of 2³² or more, where the
+original keeps the low 32 bits, and does not count a put whose line has a
+bare LF. Both are now in the port's README. Three parses in
+`tests/beanstalkd_wire.rs` hold the bound on both sides, and
+`tests/stated.rs` reads the replies and the counters of the server. The
+original fails `stated.rs` at `cmd-put`.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

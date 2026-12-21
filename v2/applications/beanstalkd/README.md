@@ -79,6 +79,16 @@ trailing space. It can classify malformed input differently. The port
 also insists on the end of the last numeric field, including for
 `reserve-with-timeout`, and on one space before a tube name.
 
+Two more replies differ by choice (`tests/stated.rs`):
+
+- The bound of `kick` is an unsigned 32-bit field. The original reads
+  it with `strtoul` and keeps the low 32 bits, so that `kick 4294967296`
+  kicks nothing there. The port replies `BAD_FORMAT` to a bound of
+  4,294,967,296 or more.
+- A bare LF invalidates the whole line, so its fields are not read.
+  After `put 1 0 60 1`, LF, `a` and CR LF both servers reply
+  `BAD_FORMAT`, and only the original counts the command in `cmd-put`.
+
 One error takes precedence over extra bytes after a put size.
 If the four fields fit in unsigned 32-bit integers and the size
 exceeds the configured limit, both readers drain that many body
