@@ -1101,3 +1101,30 @@ fn the_server_keeps_retired_totals_and_counts_each_waiting_worker_once() {
         192,
     );
 }
+
+#[test]
+fn a_named_pause_and_report_follow_the_slot_after_listing_order_changes() {
+    check_client(
+        "named_pause",
+        include_str!("beanstalkd/named_pause.rails"),
+        223,
+    );
+}
+
+#[test]
+fn a_tube_choice_updates_the_admitted_peer_and_owns_its_reply() {
+    check_client(
+        "tube_choice",
+        include_str!("beanstalkd/tube_choice.rails"),
+        152,
+    );
+}
+
+#[test]
+fn an_offer_returns_the_source_tube_even_with_an_earlier_lease_elsewhere() {
+    check_client(
+        "offer_tube",
+        include_str!("beanstalkd/offer_tube.rails"),
+        160,
+    );
+}

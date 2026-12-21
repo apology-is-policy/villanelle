@@ -32,7 +32,7 @@ pub async control supply(data: [u8], now: i64, giver: promise<output.pending>)
 │   ┆ abandon(▾retry)
 │   ┆ ■ broken
 │ Δ delivery.offer(~s, ~t, ~q, now, ▾retry)
-│ ├ sent {until}
+│ ├ sent {until, number}
 │ ├ gone →
 │ │ ┆ ? len(t.ready) ≠ 1 ∨ len(q.due.items) ≠ 0 ∨ t.ready[0].key.id ≠ ticket.id → ■ broken
 │ │ ┆ Δ jobs.read(s.directory, ticket): found {j} │ missing → ■ broken
@@ -45,6 +45,7 @@ pub async control supply(data: [u8], now: i64, giver: promise<output.pending>)
 │ │ ┆ ■ broken
 │ ├ exhausted    → ■ broken
 │ └ inconsistent → ■ broken
+│ ? number ≠ 7 → ■ broken
 │ Δ held.delete(~s, ~t, ~q, ticket): deleted │ missing → ■ broken │ inconsistent → ■ broken
 │ Δ store.put(~s, ~t, 9, 0, 1, 0, [99, 88])
 │ ├ inserted {fresh}

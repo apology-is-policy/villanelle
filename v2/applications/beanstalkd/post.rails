@@ -39,7 +39,7 @@ pub control withdraw(q: &~session.queue, item: request)
 ┄ Try the selected request without suspending. A pause or an
 ┄ empty tube leaves it in place with the original reply link.
 pub control offer(q: &~session.queue, item: request, now: i64)
-    ■ sent {back: held.ledger, until: i64}
+    ■ sent {back: held.ledger, until: i64, number: usize}
     ■ pending {retry: request}
     ■ gone {back: held.ledger}
     ■ overflow {back: held.ledger}
@@ -65,13 +65,13 @@ pub control offer(q: &~session.queue, item: request, now: i64)
 │   ┆ abandon(▾sender)
 │   ┆ ■ inconsistent {book}
 │ Δ delivery.offer(~q.pool, ~q.tubes.states[0], ~book, now, ▾sender)
-│ ├ sent {until} → ■ sent {book, until}
+│ ├ sent {until, number} → ■ sent {book, until, number}
 │ ├ pending {retry} →
 │ │ ┆ q.waiting ← total
 │ │ ┆ q.tubes.states[0].waiting ← count
 │ │ ┆ ■ pending {request {book, ▾retry}}
-│ ├ gone         → ■ gone {book}
-│ ├ overflow     → ■ overflow {book}
-│ ├ exhausted    → ■ exhausted {book}
-│ └ inconsistent → ■ inconsistent {book}
+│ ├ gone                 → ■ gone {book}
+│ ├ overflow             → ■ overflow {book}
+│ ├ exhausted            → ■ exhausted {book}
+│ └ inconsistent         → ■ inconsistent {book}
 ╵

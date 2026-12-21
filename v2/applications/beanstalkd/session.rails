@@ -101,6 +101,14 @@ pub control tube_name(common: &cell<queue>) ■ named {name: string} │ inconsi
 │ ■ named {clone(q.tubes.labels[0].name)}
 ╵
 
+┄ Resolve a name before sampling the clock. The caller must
+┄ apply the result in the same turn, before a slot can be reused.
+pub control lookup(common: &cell<queue>, wanted: &string)
+    ■ found {slot: usize} │ missing │ inconsistent
+│ q: &~queue := ~open(common)
+│ forward catalog.find(q.tubes, wanted)
+╵
+
 pub control find_tube(common: &cell<queue>, wanted: &string) ■ present │ absent │ inconsistent
 │ q: &~queue := ~open(common)
 │ Δ named(q): valid │ inconsistent → ■ inconsistent
@@ -283,7 +291,18 @@ pub control kick_on(common: &cell<queue>, slot: usize, bound: u32)
 pub control pause(common: &cell<queue>, now: i64, delay: u32) ■ paused │ overflow │ inconsistent
 │ q: &~queue := ~open(common)
 │ Δ named(q): valid │ inconsistent → ■ inconsistent
-│ Δ schedule.pause(~q.tubes.states[0], now, delay)
+│ forward set_pause(~q.tubes.states[0], now, delay)
+╵
+
+pub control pause_on(common: &cell<queue>, slot: usize, now: i64, delay: u32)
+    ■ paused │ overflow │ inconsistent
+│ q: &~queue := ~open(common)
+│ Δ selected(q, slot): valid │ inconsistent → ■ inconsistent
+│ forward set_pause(~q.tubes.states[slot], now, delay)
+╵
+
+control set_pause(t: &~schedule.tube, now: i64, delay: u32) ■ paused │ overflow
+│ Δ schedule.pause(~t, now, delay)
 │ ├ paused   → ■ paused
 │ └ overflow → ■ overflow
 ╵
@@ -324,8 +343,20 @@ pub control tube_report(common: &cell<queue>, now: i64)
     ■ found {name: string, value: stats.record} │ inconsistent
 │ q: &~queue := ~open(common)
 │ Δ storage(q): valid │ inconsistent → ■ inconsistent
-│ Δ stats.read(q.pool, q.tubes.states[0], now)
-│ ├ found {r}    → ■ found {clone(q.tubes.labels[0].name), r}
+│ forward describe(q.pool, q.tubes.states[0], q.tubes.labels[0].name, now)
+╵
+
+pub control tube_report_on(common: &cell<queue>, slot: usize, now: i64)
+    ■ found {name: string, value: stats.record} │ inconsistent
+│ q: &~queue := ~open(common)
+│ Δ selected(q, slot): valid │ inconsistent → ■ inconsistent
+│ forward describe(q.pool, q.tubes.states[slot], q.tubes.labels[slot].name, now)
+╵
+
+control describe(pool: &store.pool, t: &schedule.tube, name: &string, now: i64)
+    ■ found {name: string, value: stats.record} │ inconsistent
+│ Δ stats.read(pool, t, now)
+│ ├ found {r}    → ■ found {clone(name), r}
 │ └ inconsistent → ■ inconsistent
 ╵
 

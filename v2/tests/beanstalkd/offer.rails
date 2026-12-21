@@ -28,7 +28,9 @@ control send(
 │ ┆ ┆ ■ broken
 │ ┆ forward send(~s, ~t, ~q, ▾retry, now, false)
 │ Δ delivery.offer(~s, ~t, ~q, now, ▾giver)
-│ ├ sent {time}  → ■ sent {time}
+│ ├ sent {time, number} →
+│ │ ┆ ? number ≠ t.number → ■ broken
+│ │ ┆ ■ sent {time}
 │ ├ gone         → ■ gone
 │ ├ pending {left} →
 │ │ ┆ abandon(▾left)

@@ -1,0 +1,325 @@
+import "tube_jobs.rails" as sample
+import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/tubes.rails" as tubes
+
+┄ Move t3 to the second listing position. A later addition
+┄ reuses slot one without bringing back the old name.
+control fill(common: &cell<session.queue>, reuse: bool)
+    ■ ready │ broken
+│ Δ sample.seed(common): ready │ broken → ■ broken
+│ q: &~session.queue := ~open(common)
+│ Δ tubes.remove(q.pool, ~q.tubes, 1)
+│ ├ removed
+│ ├ kept         → ■ broken
+│ ├ missing      → ■ broken
+│ └ inconsistent → ■ broken
+│ ? reuse →
+│ ┆ Δ tubes.add(~q.tubes, "new")
+│ ┆ ├ created {slot} → ? slot ≠ 1 → ■ broken
+│ ┆ ├ known          → ■ broken
+│ ┆ ├ invalid        → ■ broken
+│ ┆ └ inconsistent   → ■ broken
+│ Δ sample.add(~q, 2, 1, 0, 1): issued │ broken → ■ broken
+│ Δ sample.add(~q, 3, 2, 1, 1): issued │ broken → ■ broken
+│ ? len(q.tubes.states) ≠ 4 → ■ broken
+│ q.tubes.states[0].users ← 1
+│ ? reuse → q.tubes.states[1].users ← 2
+│ q.tubes.states[2].users ← 3
+│ q.tubes.states[3].users ← 4
+│ ■ ready
+╵
+
+control verify(common: &cell<session.queue>, target: usize, count: u64)
+    ■ valid │ broken
+│ q: &~session.queue := ~open(common)
+│ ~i: usize := 0
+│ ∀ t ∈ q.tubes.states
+│ ║ ? i = target ∧ t.pauses ≠ count → ■ broken
+│ ║ ? i ≠ target ∧ t.pauses ≠ 0 → ■ broken
+│ ║ i ← i +| 1
+│ ■ valid
+╵
+
+pub control probe(name: string, reuse: bool, start: i64, delay: u32, now: i64)
+    ■ seen {
+          slot: usize,
+          tube: string,
+          ready: usize,
+          delayed: usize,
+          users: u32,
+          pauses: u64,
+          pause: i64,
+          left: i64
+      }
+    ■ missing │ overflow │ due │ broken
+│ Δ session.create(): made {common}
+│ Δ fill(common, reuse): ready │ broken → ■ broken
+│ Δ session.lookup(common, name)
+│ ├ found {slot}
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ broken
+│ Δ session.pause_on(common, slot, start, delay)
+│ ├ paused
+│ ├ overflow     → Δ verify(common, slot, 0): valid → ■ overflow │ broken → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ verify(common, slot, 1): valid │ broken → ■ broken
+│ Δ session.tube_report_on(common, slot, now)
+│ ├ found {label, r}
+│ └ inconsistent → ■ due
+│ Δ session.pause_on(common, slot, 7, 42): paused │ overflow → ■ broken │ inconsistent → ■ broken
+│ Δ verify(common, slot, 2): valid │ broken → ■ broken
+│ ■ seen {slot, label, r.jobs.ready, r.jobs.delayed, r.users, r.pauses, r.pause, r.left}
+╵
+
+control damage(common: &cell<session.queue>, slot: usize, mode: u8)
+    ■ ready │ broken
+│ ? mode = 0 → ■ ready
+│ q: &~session.queue := ~open(common)
+│ ? slot ≥ len(q.tubes.states) ∨ slot ≥ len(q.tubes.labels) → ■ broken
+│ ? mode = 1 → q.tubes.states[slot].number ← 91
+│ ? mode = 2 → q.tubes.states[slot].buried_jobs.tube ← 91
+│ ? mode = 3 → q.tubes.labels[slot].at ← 91
+│ ? mode = 4 → q.tubes.free.push(91)
+│ ? mode = 5 → q.tubes.states[slot].waiting ← 9
+│ ■ ready
+╵
+
+pub control refused(slot: usize, mode: u8) ■ state {paused: bool, reported: bool} │ broken
+│ Δ session.create(): made {common}
+│ Δ fill(common, false): ready │ broken → ■ broken
+│ Δ damage(common, slot, mode): ready │ broken → ■ broken
+│ changed: bool := Δ session.pause_on(common, slot, 0, 1)
+│ ├ paused       → true
+│ ├ overflow     → false
+│ └ inconsistent → false
+│ read: bool := Δ session.tube_report_on(common, slot, 0)
+│ ├ found        → true
+│ └ inconsistent → false
+│ count: u64 := ? changed → 1 │ 0
+│ Δ verify(common, slot, count): valid │ broken → ■ broken
+│ ■ state {changed, read}
+╵
+
+//! run probe("default", false, 11, 0, 11) => done seen {0, "default", 0, 0, 1, 1, 0, 0}
+//! run probe("default", false, 11, 0, -999999989) => done seen {0, "default", 0, 0, 1, 1, 0, 1}
+//! run probe("default", false, 11, 0, 12) => done due {}
+//! run probe("default", false, 1, 7, 1) => done seen {0, "default", 0, 0, 1, 1, 7, 7}
+//! run probe("default", false, 1, 7, -999999999) => done seen {0, "default", 0, 0, 1, 1, 7, 8}
+//! run probe("default", false, 1, 7, 7000000000) => done seen {0, "default", 0, 0, 1, 1, 7, 0}
+//! run probe("default", false, 1, 7, 7000000001) => done due {}
+//! run probe("default", false, -999999999, 3, -999999999) => done seen {0, "default", 0, 0, 1, 1, 3, 3}
+//! run probe("default", false, -999999999, 3, -1999999999) => done seen {0, "default", 0, 0, 1, 1, 3, 4}
+//! run probe("default", false, -999999999, 3, 2000000000) => done seen {0, "default", 0, 0, 1, 1, 3, 0}
+//! run probe("default", false, -999999999, 3, 2000000001) => done due {}
+//! run probe("default", false, 0, 4294967295, 0) => done seen {0, "default", 0, 0, 1, 1, 4294967295, 4294967295}
+//! run probe("default", false, 0, 4294967295, -1000000000) => done seen {0, "default", 0, 0, 1, 1, 4294967295, 4294967296}
+//! run probe("default", false, 0, 4294967295, 4294967294999999999) => done seen {0, "default", 0, 0, 1, 1, 4294967295, 0}
+//! run probe("default", false, 0, 4294967295, 4294967295000000000) => done due {}
+//! run probe("default", false, 9223372036854775807, 0, 9223372036854775807) => done overflow {}
+//! run probe("default", false, 9223372035854775808, 1, 9223372035854775808) => done overflow {}
+//! run probe("default", false, 9223372035854775807, 1, 9223372035854775807) => done seen {0, "default", 0, 0, 1, 1, 1, 1}
+//! run probe("default", false, 9223372035854775807, 1, 9223372034854775807) => done seen {0, "default", 0, 0, 1, 1, 1, 2}
+//! run probe("default", false, 9223372035854775807, 1, 9223372036854775806) => done seen {0, "default", 0, 0, 1, 1, 1, 0}
+//! run probe("default", false, 9223372035854775807, 1, 9223372036854775807) => done due {}
+//! run probe("new", false, 11, 0, 11) => done missing {}
+//! run probe("new", false, 1, 7, 1) => done missing {}
+//! run probe("new", false, -999999999, 3, -999999999) => done missing {}
+//! run probe("new", false, 0, 4294967295, 0) => done missing {}
+//! run probe("new", false, 9223372036854775807, 0, 9223372036854775807) => done missing {}
+//! run probe("new", false, 9223372035854775808, 1, 9223372035854775808) => done missing {}
+//! run probe("new", false, 9223372035854775807, 1, 9223372035854775807) => done missing {}
+//! run probe("t2", false, 11, 0, 11) => done seen {2, "t2", 1, 0, 3, 1, 0, 0}
+//! run probe("t2", false, 11, 0, -999999989) => done seen {2, "t2", 1, 0, 3, 1, 0, 1}
+//! run probe("t2", false, 11, 0, 12) => done due {}
+//! run probe("t2", false, 1, 7, 1) => done seen {2, "t2", 1, 0, 3, 1, 7, 7}
+//! run probe("t2", false, 1, 7, -999999999) => done seen {2, "t2", 1, 0, 3, 1, 7, 8}
+//! run probe("t2", false, 1, 7, 7000000000) => done seen {2, "t2", 1, 0, 3, 1, 7, 0}
+//! run probe("t2", false, 1, 7, 7000000001) => done due {}
+//! run probe("t2", false, -999999999, 3, -999999999) => done seen {2, "t2", 1, 0, 3, 1, 3, 3}
+//! run probe("t2", false, -999999999, 3, -1999999999) => done seen {2, "t2", 1, 0, 3, 1, 3, 4}
+//! run probe("t2", false, -999999999, 3, 2000000000) => done seen {2, "t2", 1, 0, 3, 1, 3, 0}
+//! run probe("t2", false, -999999999, 3, 2000000001) => done due {}
+//! run probe("t2", false, 0, 4294967295, 0) => done seen {2, "t2", 1, 0, 3, 1, 4294967295, 4294967295}
+//! run probe("t2", false, 0, 4294967295, -1000000000) => done seen {2, "t2", 1, 0, 3, 1, 4294967295, 4294967296}
+//! run probe("t2", false, 0, 4294967295, 4294967294999999999) => done seen {2, "t2", 1, 0, 3, 1, 4294967295, 0}
+//! run probe("t2", false, 0, 4294967295, 4294967295000000000) => done due {}
+//! run probe("t2", false, 9223372036854775807, 0, 9223372036854775807) => done overflow {}
+//! run probe("t2", false, 9223372035854775808, 1, 9223372035854775808) => done overflow {}
+//! run probe("t2", false, 9223372035854775807, 1, 9223372035854775807) => done seen {2, "t2", 1, 0, 3, 1, 1, 1}
+//! run probe("t2", false, 9223372035854775807, 1, 9223372034854775807) => done seen {2, "t2", 1, 0, 3, 1, 1, 2}
+//! run probe("t2", false, 9223372035854775807, 1, 9223372036854775806) => done seen {2, "t2", 1, 0, 3, 1, 1, 0}
+//! run probe("t2", false, 9223372035854775807, 1, 9223372036854775807) => done due {}
+//! run probe("t3", false, 11, 0, 11) => done seen {3, "t3", 0, 1, 4, 1, 0, 0}
+//! run probe("t3", false, 11, 0, -999999989) => done seen {3, "t3", 0, 1, 4, 1, 0, 1}
+//! run probe("t3", false, 11, 0, 12) => done due {}
+//! run probe("t3", false, 1, 7, 1) => done seen {3, "t3", 0, 1, 4, 1, 7, 7}
+//! run probe("t3", false, 1, 7, -999999999) => done seen {3, "t3", 0, 1, 4, 1, 7, 8}
+//! run probe("t3", false, 1, 7, 7000000000) => done seen {3, "t3", 0, 1, 4, 1, 7, 0}
+//! run probe("t3", false, 1, 7, 7000000001) => done due {}
+//! run probe("t3", false, -999999999, 3, -999999999) => done seen {3, "t3", 0, 1, 4, 1, 3, 3}
+//! run probe("t3", false, -999999999, 3, -1999999999) => done seen {3, "t3", 0, 1, 4, 1, 3, 4}
+//! run probe("t3", false, -999999999, 3, 2000000000) => done seen {3, "t3", 0, 1, 4, 1, 3, 0}
+//! run probe("t3", false, -999999999, 3, 2000000001) => done due {}
+//! run probe("t3", false, 0, 4294967295, 0) => done seen {3, "t3", 0, 1, 4, 1, 4294967295, 4294967295}
+//! run probe("t3", false, 0, 4294967295, -1000000000) => done seen {3, "t3", 0, 1, 4, 1, 4294967295, 4294967296}
+//! run probe("t3", false, 0, 4294967295, 4294967294999999999) => done seen {3, "t3", 0, 1, 4, 1, 4294967295, 0}
+//! run probe("t3", false, 0, 4294967295, 4294967295000000000) => done due {}
+//! run probe("t3", false, 9223372036854775807, 0, 9223372036854775807) => done overflow {}
+//! run probe("t3", false, 9223372035854775808, 1, 9223372035854775808) => done overflow {}
+//! run probe("t3", false, 9223372035854775807, 1, 9223372035854775807) => done seen {3, "t3", 0, 1, 4, 1, 1, 1}
+//! run probe("t3", false, 9223372035854775807, 1, 9223372034854775807) => done seen {3, "t3", 0, 1, 4, 1, 1, 2}
+//! run probe("t3", false, 9223372035854775807, 1, 9223372036854775806) => done seen {3, "t3", 0, 1, 4, 1, 1, 0}
+//! run probe("t3", false, 9223372035854775807, 1, 9223372036854775807) => done due {}
+//! run probe("t1", false, 11, 0, 11) => done missing {}
+//! run probe("t1", false, 1, 7, 1) => done missing {}
+//! run probe("t1", false, -999999999, 3, -999999999) => done missing {}
+//! run probe("t1", false, 0, 4294967295, 0) => done missing {}
+//! run probe("t1", false, 9223372036854775807, 0, 9223372036854775807) => done missing {}
+//! run probe("t1", false, 9223372035854775808, 1, 9223372035854775808) => done missing {}
+//! run probe("t1", false, 9223372035854775807, 1, 9223372035854775807) => done missing {}
+//! run probe("T3", false, 11, 0, 11) => done missing {}
+//! run probe("T3", false, 1, 7, 1) => done missing {}
+//! run probe("T3", false, -999999999, 3, -999999999) => done missing {}
+//! run probe("T3", false, 0, 4294967295, 0) => done missing {}
+//! run probe("T3", false, 9223372036854775807, 0, 9223372036854775807) => done missing {}
+//! run probe("T3", false, 9223372035854775808, 1, 9223372035854775808) => done missing {}
+//! run probe("T3", false, 9223372035854775807, 1, 9223372035854775807) => done missing {}
+//! run probe("unknown", false, 11, 0, 11) => done missing {}
+//! run probe("unknown", false, 1, 7, 1) => done missing {}
+//! run probe("unknown", false, -999999999, 3, -999999999) => done missing {}
+//! run probe("unknown", false, 0, 4294967295, 0) => done missing {}
+//! run probe("unknown", false, 9223372036854775807, 0, 9223372036854775807) => done missing {}
+//! run probe("unknown", false, 9223372035854775808, 1, 9223372035854775808) => done missing {}
+//! run probe("unknown", false, 9223372035854775807, 1, 9223372035854775807) => done missing {}
+//! run probe("default", true, 11, 0, 11) => done seen {0, "default", 0, 0, 1, 1, 0, 0}
+//! run probe("default", true, 11, 0, -999999989) => done seen {0, "default", 0, 0, 1, 1, 0, 1}
+//! run probe("default", true, 11, 0, 12) => done due {}
+//! run probe("default", true, 1, 7, 1) => done seen {0, "default", 0, 0, 1, 1, 7, 7}
+//! run probe("default", true, 1, 7, -999999999) => done seen {0, "default", 0, 0, 1, 1, 7, 8}
+//! run probe("default", true, 1, 7, 7000000000) => done seen {0, "default", 0, 0, 1, 1, 7, 0}
+//! run probe("default", true, 1, 7, 7000000001) => done due {}
+//! run probe("default", true, -999999999, 3, -999999999) => done seen {0, "default", 0, 0, 1, 1, 3, 3}
+//! run probe("default", true, -999999999, 3, -1999999999) => done seen {0, "default", 0, 0, 1, 1, 3, 4}
+//! run probe("default", true, -999999999, 3, 2000000000) => done seen {0, "default", 0, 0, 1, 1, 3, 0}
+//! run probe("default", true, -999999999, 3, 2000000001) => done due {}
+//! run probe("default", true, 0, 4294967295, 0) => done seen {0, "default", 0, 0, 1, 1, 4294967295, 4294967295}
+//! run probe("default", true, 0, 4294967295, -1000000000) => done seen {0, "default", 0, 0, 1, 1, 4294967295, 4294967296}
+//! run probe("default", true, 0, 4294967295, 4294967294999999999) => done seen {0, "default", 0, 0, 1, 1, 4294967295, 0}
+//! run probe("default", true, 0, 4294967295, 4294967295000000000) => done due {}
+//! run probe("default", true, 9223372036854775807, 0, 9223372036854775807) => done overflow {}
+//! run probe("default", true, 9223372035854775808, 1, 9223372035854775808) => done overflow {}
+//! run probe("default", true, 9223372035854775807, 1, 9223372035854775807) => done seen {0, "default", 0, 0, 1, 1, 1, 1}
+//! run probe("default", true, 9223372035854775807, 1, 9223372034854775807) => done seen {0, "default", 0, 0, 1, 1, 1, 2}
+//! run probe("default", true, 9223372035854775807, 1, 9223372036854775806) => done seen {0, "default", 0, 0, 1, 1, 1, 0}
+//! run probe("default", true, 9223372035854775807, 1, 9223372036854775807) => done due {}
+//! run probe("new", true, 11, 0, 11) => done seen {1, "new", 0, 0, 2, 1, 0, 0}
+//! run probe("new", true, 11, 0, -999999989) => done seen {1, "new", 0, 0, 2, 1, 0, 1}
+//! run probe("new", true, 11, 0, 12) => done due {}
+//! run probe("new", true, 1, 7, 1) => done seen {1, "new", 0, 0, 2, 1, 7, 7}
+//! run probe("new", true, 1, 7, -999999999) => done seen {1, "new", 0, 0, 2, 1, 7, 8}
+//! run probe("new", true, 1, 7, 7000000000) => done seen {1, "new", 0, 0, 2, 1, 7, 0}
+//! run probe("new", true, 1, 7, 7000000001) => done due {}
+//! run probe("new", true, -999999999, 3, -999999999) => done seen {1, "new", 0, 0, 2, 1, 3, 3}
+//! run probe("new", true, -999999999, 3, -1999999999) => done seen {1, "new", 0, 0, 2, 1, 3, 4}
+//! run probe("new", true, -999999999, 3, 2000000000) => done seen {1, "new", 0, 0, 2, 1, 3, 0}
+//! run probe("new", true, -999999999, 3, 2000000001) => done due {}
+//! run probe("new", true, 0, 4294967295, 0) => done seen {1, "new", 0, 0, 2, 1, 4294967295, 4294967295}
+//! run probe("new", true, 0, 4294967295, -1000000000) => done seen {1, "new", 0, 0, 2, 1, 4294967295, 4294967296}
+//! run probe("new", true, 0, 4294967295, 4294967294999999999) => done seen {1, "new", 0, 0, 2, 1, 4294967295, 0}
+//! run probe("new", true, 0, 4294967295, 4294967295000000000) => done due {}
+//! run probe("new", true, 9223372036854775807, 0, 9223372036854775807) => done overflow {}
+//! run probe("new", true, 9223372035854775808, 1, 9223372035854775808) => done overflow {}
+//! run probe("new", true, 9223372035854775807, 1, 9223372035854775807) => done seen {1, "new", 0, 0, 2, 1, 1, 1}
+//! run probe("new", true, 9223372035854775807, 1, 9223372034854775807) => done seen {1, "new", 0, 0, 2, 1, 1, 2}
+//! run probe("new", true, 9223372035854775807, 1, 9223372036854775806) => done seen {1, "new", 0, 0, 2, 1, 1, 0}
+//! run probe("new", true, 9223372035854775807, 1, 9223372036854775807) => done due {}
+//! run probe("t2", true, 11, 0, 11) => done seen {2, "t2", 1, 0, 3, 1, 0, 0}
+//! run probe("t2", true, 11, 0, -999999989) => done seen {2, "t2", 1, 0, 3, 1, 0, 1}
+//! run probe("t2", true, 11, 0, 12) => done due {}
+//! run probe("t2", true, 1, 7, 1) => done seen {2, "t2", 1, 0, 3, 1, 7, 7}
+//! run probe("t2", true, 1, 7, -999999999) => done seen {2, "t2", 1, 0, 3, 1, 7, 8}
+//! run probe("t2", true, 1, 7, 7000000000) => done seen {2, "t2", 1, 0, 3, 1, 7, 0}
+//! run probe("t2", true, 1, 7, 7000000001) => done due {}
+//! run probe("t2", true, -999999999, 3, -999999999) => done seen {2, "t2", 1, 0, 3, 1, 3, 3}
+//! run probe("t2", true, -999999999, 3, -1999999999) => done seen {2, "t2", 1, 0, 3, 1, 3, 4}
+//! run probe("t2", true, -999999999, 3, 2000000000) => done seen {2, "t2", 1, 0, 3, 1, 3, 0}
+//! run probe("t2", true, -999999999, 3, 2000000001) => done due {}
+//! run probe("t2", true, 0, 4294967295, 0) => done seen {2, "t2", 1, 0, 3, 1, 4294967295, 4294967295}
+//! run probe("t2", true, 0, 4294967295, -1000000000) => done seen {2, "t2", 1, 0, 3, 1, 4294967295, 4294967296}
+//! run probe("t2", true, 0, 4294967295, 4294967294999999999) => done seen {2, "t2", 1, 0, 3, 1, 4294967295, 0}
+//! run probe("t2", true, 0, 4294967295, 4294967295000000000) => done due {}
+//! run probe("t2", true, 9223372036854775807, 0, 9223372036854775807) => done overflow {}
+//! run probe("t2", true, 9223372035854775808, 1, 9223372035854775808) => done overflow {}
+//! run probe("t2", true, 9223372035854775807, 1, 9223372035854775807) => done seen {2, "t2", 1, 0, 3, 1, 1, 1}
+//! run probe("t2", true, 9223372035854775807, 1, 9223372034854775807) => done seen {2, "t2", 1, 0, 3, 1, 1, 2}
+//! run probe("t2", true, 9223372035854775807, 1, 9223372036854775806) => done seen {2, "t2", 1, 0, 3, 1, 1, 0}
+//! run probe("t2", true, 9223372035854775807, 1, 9223372036854775807) => done due {}
+//! run probe("t3", true, 11, 0, 11) => done seen {3, "t3", 0, 1, 4, 1, 0, 0}
+//! run probe("t3", true, 11, 0, -999999989) => done seen {3, "t3", 0, 1, 4, 1, 0, 1}
+//! run probe("t3", true, 11, 0, 12) => done due {}
+//! run probe("t3", true, 1, 7, 1) => done seen {3, "t3", 0, 1, 4, 1, 7, 7}
+//! run probe("t3", true, 1, 7, -999999999) => done seen {3, "t3", 0, 1, 4, 1, 7, 8}
+//! run probe("t3", true, 1, 7, 7000000000) => done seen {3, "t3", 0, 1, 4, 1, 7, 0}
+//! run probe("t3", true, 1, 7, 7000000001) => done due {}
+//! run probe("t3", true, -999999999, 3, -999999999) => done seen {3, "t3", 0, 1, 4, 1, 3, 3}
+//! run probe("t3", true, -999999999, 3, -1999999999) => done seen {3, "t3", 0, 1, 4, 1, 3, 4}
+//! run probe("t3", true, -999999999, 3, 2000000000) => done seen {3, "t3", 0, 1, 4, 1, 3, 0}
+//! run probe("t3", true, -999999999, 3, 2000000001) => done due {}
+//! run probe("t3", true, 0, 4294967295, 0) => done seen {3, "t3", 0, 1, 4, 1, 4294967295, 4294967295}
+//! run probe("t3", true, 0, 4294967295, -1000000000) => done seen {3, "t3", 0, 1, 4, 1, 4294967295, 4294967296}
+//! run probe("t3", true, 0, 4294967295, 4294967294999999999) => done seen {3, "t3", 0, 1, 4, 1, 4294967295, 0}
+//! run probe("t3", true, 0, 4294967295, 4294967295000000000) => done due {}
+//! run probe("t3", true, 9223372036854775807, 0, 9223372036854775807) => done overflow {}
+//! run probe("t3", true, 9223372035854775808, 1, 9223372035854775808) => done overflow {}
+//! run probe("t3", true, 9223372035854775807, 1, 9223372035854775807) => done seen {3, "t3", 0, 1, 4, 1, 1, 1}
+//! run probe("t3", true, 9223372035854775807, 1, 9223372034854775807) => done seen {3, "t3", 0, 1, 4, 1, 1, 2}
+//! run probe("t3", true, 9223372035854775807, 1, 9223372036854775806) => done seen {3, "t3", 0, 1, 4, 1, 1, 0}
+//! run probe("t3", true, 9223372035854775807, 1, 9223372036854775807) => done due {}
+//! run probe("t1", true, 11, 0, 11) => done missing {}
+//! run probe("t1", true, 1, 7, 1) => done missing {}
+//! run probe("t1", true, -999999999, 3, -999999999) => done missing {}
+//! run probe("t1", true, 0, 4294967295, 0) => done missing {}
+//! run probe("t1", true, 9223372036854775807, 0, 9223372036854775807) => done missing {}
+//! run probe("t1", true, 9223372035854775808, 1, 9223372035854775808) => done missing {}
+//! run probe("t1", true, 9223372035854775807, 1, 9223372035854775807) => done missing {}
+//! run probe("T3", true, 11, 0, 11) => done missing {}
+//! run probe("T3", true, 1, 7, 1) => done missing {}
+//! run probe("T3", true, -999999999, 3, -999999999) => done missing {}
+//! run probe("T3", true, 0, 4294967295, 0) => done missing {}
+//! run probe("T3", true, 9223372036854775807, 0, 9223372036854775807) => done missing {}
+//! run probe("T3", true, 9223372035854775808, 1, 9223372035854775808) => done missing {}
+//! run probe("T3", true, 9223372035854775807, 1, 9223372035854775807) => done missing {}
+//! run probe("unknown", true, 11, 0, 11) => done missing {}
+//! run probe("unknown", true, 1, 7, 1) => done missing {}
+//! run probe("unknown", true, -999999999, 3, -999999999) => done missing {}
+//! run probe("unknown", true, 0, 4294967295, 0) => done missing {}
+//! run probe("unknown", true, 9223372036854775807, 0, 9223372036854775807) => done missing {}
+//! run probe("unknown", true, 9223372035854775808, 1, 9223372035854775808) => done missing {}
+//! run probe("unknown", true, 9223372035854775807, 1, 9223372035854775807) => done missing {}
+//! run refused(0, 0) => done state {true, true}
+//! run refused(0, 1) => done state {false, false}
+//! run refused(0, 2) => done state {false, false}
+//! run refused(0, 3) => done state {false, false}
+//! run refused(0, 4) => done state {false, false}
+//! run refused(0, 5) => done state {true, false}
+//! run refused(1, 0) => done state {false, false}
+//! run refused(1, 1) => done state {false, false}
+//! run refused(1, 2) => done state {false, false}
+//! run refused(1, 3) => done state {false, false}
+//! run refused(1, 4) => done state {false, false}
+//! run refused(1, 5) => done state {false, false}
+//! run refused(2, 0) => done state {true, true}
+//! run refused(2, 1) => done state {false, false}
+//! run refused(2, 2) => done state {false, false}
+//! run refused(2, 3) => done state {false, false}
+//! run refused(2, 4) => done state {false, false}
+//! run refused(2, 5) => done state {true, false}
+//! run refused(3, 0) => done state {true, true}
+//! run refused(3, 1) => done state {false, false}
+//! run refused(3, 2) => done state {false, false}
+//! run refused(3, 3) => done state {false, false}
+//! run refused(3, 4) => done state {false, false}
+//! run refused(3, 5) => done state {true, false}
+//! run refused(4, 0) => done state {false, false}
+//! run refused(91, 0) => done state {false, false}
+//! run refused(4294967295, 0) => done state {false, false}

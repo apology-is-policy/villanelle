@@ -82,13 +82,13 @@ control collect(common: &cell<session.queue>, t: &~rows.table, key: room.ticket)
 │   ┆ Δ previous.discard(~q, ▾other): cleared
 │   ┆ ■ broken
 │ Δ why
-│ ├ sent {until}
+│ ├ sent {until, number}
 │ ├ withdrawn    → ■ broken
 │ ├ gone         → ■ broken
 │ ├ overflow     → ■ broken
 │ ├ exhausted    → ■ broken
 │ └ inconsistent → ■ broken
-│ ? until ≠ 120000000009 ∨ book.owner ≠ key.owner ∨ len(book.due.items) ≠ 1 → ■ broken
+│ ? number ≠ 1 ∨ until ≠ 120000000009 ∨ book.owner ≠ key.owner ∨ len(book.due.items) ≠ 1 → ■ broken
 │ Δ held.oldest(q.pool, book): found {job, deadline} │ empty → ■ broken │ inconsistent → ■ broken
 │ ? deadline ≠ until → ■ broken
 │ ■ owned {book, job.id}

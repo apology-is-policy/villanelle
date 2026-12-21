@@ -31,7 +31,7 @@ pub control next(q: &~session.queue, t: &~rows.table, now: i64)
 │ ├ missing      → ■ inconsistent
 │ └ inconsistent → ■ inconsistent
 │ Δ why
-│ ├ sent {until} →
+│ ├ sent {until, number} →
 │ │ ┆ Δ lines.delivered(~t.seats.lists, 0, client): removed │ invalid → ■ inconsistent
 │ │ ┆ ■ sent {key, until}
 │ ├ gone
