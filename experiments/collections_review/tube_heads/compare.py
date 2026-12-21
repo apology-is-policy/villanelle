@@ -29,6 +29,22 @@ def audit(directory, scripts, swing=None):
     certs, runs = (7406, 183) if swing else (7066, 124)
     assert f"{certs} certificates validated, 0 failures" in details["build"][0]
     assert f"{runs} of them compared with the erased semantics, 0 failures" in details["build"][1]
+    rows = samples_for(directory, scripts, layouts, details)
+    count = details["trials"]
+    cases = rows.keys()
+    for case in scripts:
+        for lang in study.LANGUAGES:
+            profiles = (rows[(*case, layout, lang, "work")][1] for layout in layouts)
+            validate(case, lang, *profiles)
+    for k in cases:
+        if k[-1] == "work":
+            a, b = rows[k][1], rows[(*k[:-1], "full")][1]
+            assert b[0] > a[0] and b[1] >= a[3] + a[1] and b[2] > a[2], k
+    print(directory.name, count * len(rows), "timings", len(rows), "medians checked")
+    return details, rows
+
+
+def samples_for(directory, scripts, layouts, details):
     count = details["trials"]
     assert count > 1
     cases = {(*case, layout, lang, phase)
@@ -68,16 +84,7 @@ def audit(directory, scripts, swing=None):
             assert high > 0 and before == after == 0
         rows[k] = (ns, costs)
     assert rows.keys() == cases
-    for case in scripts:
-        for lang in study.LANGUAGES:
-            profiles = (rows[(*case, layout, lang, "work")][1] for layout in layouts)
-            validate(case, lang, *profiles)
-    for k in cases:
-        if k[-1] == "work":
-            a, b = rows[k][1], rows[(*k[:-1], "full")][1]
-            assert b[0] > a[0] and b[1] >= a[3] + a[1] and b[2] > a[2], k
-    print(directory.name, count * len(rows), "timings", len(rows), "medians checked")
-    return details, rows
+    return rows
 
 
 def extract(folder, runs, workloads, layouts=study.LAYOUTS):

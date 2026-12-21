@@ -50,11 +50,13 @@ def build(vn2, directory, swing=False):
     build_pair(vn2, directory, program, extra, lambda path, name: check(path, name, swing))
 
 
-def build_pair(vn2, directory, program, extra, verify):
+def build_pair(vn2, directory, program, extra, verify, *, clock=None):
     module, _ = v2_measure.declared(v2_measure.run(vn2, "emit-llvm", program).stdout)
     header = v2_measure.run(vn2, "emit-c", program).stdout
     (directory / "module.h").write_text(header)
     linker = ["-fuse-ld=lld"] if platform.system() == "Linux" else []
+    if clock is not None:
+        linker.append(f"-DTUBE_CLOCK={clock}")
     for name, ir in [("villanelle", module), ("villanelle-counted", v2_measure.counted(module))]:
         (directory / "module.ll").write_text(ir)
         subprocess.run(["clang", "-O3", "-flto", "-c", "module.ll", "-o", "module.o"],

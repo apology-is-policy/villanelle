@@ -3,6 +3,7 @@ from collections import Counter
 import json
 import math
 from pathlib import Path
+import platform
 import subprocess
 import sys
 import tempfile
@@ -11,6 +12,8 @@ import check
 
 SOURCE = check.HERE / "population.rails"
 MASK = (1 << 64) - 1
+# Short retirement intervals can fit inside one microsecond on Darwin.
+CLOCK = "CLOCK_MONOTONIC_RAW" if platform.system() == "Darwin" else "CLOCK_MONOTONIC"
 
 
 def examples():
@@ -53,7 +56,7 @@ def verify(directory, binary):
 
 
 def build(vn2, directory):
-    check.build_pair(vn2, directory, SOURCE, ["--cfg", "population"], verify)
+    check.build_pair(vn2, directory, SOURCE, ["--cfg", "population"], verify, clock=CLOCK)
 
 
 if __name__ == "__main__":

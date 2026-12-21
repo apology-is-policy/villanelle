@@ -135,6 +135,11 @@ def run(directory, args, workloads, swing=None):
     scripts = {case: build_script(directory, *case) for case in workloads}
     assert len(scripts) == len(workloads)
     costs = profiles(directory, scripts, layouts, validate)
+    collect(directory, args, scripts, costs, layouts, env, one)
+
+
+def collect(directory, args, scripts, costs, layouts, env, sample):
+    measured = args.results
     print(len(costs), "allocation measurements", flush=True)
     samples = {key: [] for key in costs}
     randomizer = random.Random(args.seed)
@@ -144,7 +149,7 @@ def run(directory, args, workloads, swing=None):
         randomizer.shuffle(cases)
         for key in cases:
             case, layout, language, phase = key
-            ns, _ = one(directory, scripts[case], layout, language, phase, args.repetitions)
+            ns, _ = sample(directory, scripts[case], layout, language, phase, args.repetitions)
             trials.append((trial, *case, layouts[layout], language, phase, ns))
             if trial:
                 samples[key].append(ns)
