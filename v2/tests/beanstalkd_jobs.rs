@@ -1064,3 +1064,12 @@ fn tube_totals_cover_the_live_index_and_exclude_pending_uploads() {
         174,
     );
 }
+
+#[test]
+fn one_client_can_contribute_a_wait_on_each_watched_tube() {
+    check_client(
+        "people_totals",
+        include_str!("beanstalkd/people_totals.rails"),
+        189,
+    );
+}

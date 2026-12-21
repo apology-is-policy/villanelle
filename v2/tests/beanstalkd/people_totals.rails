@@ -1,0 +1,217 @@
+import "create_tube.rails" as sample
+import "../../applications/beanstalkd/activity.rails" as activity
+import "../../applications/beanstalkd/audience.rails" as audience
+
+pub control trial(
+    current: u32, producers: u32, workers: u32, waiting: u32,
+    users: [u32], watches: [u32], queued: [u32], damage: u8
+)
+    ■ valid │ rejected │ broken
+│ Δ sample.seed(len(users)): made {~d} │ broken → ■ broken
+│ ↻ fill(i: usize := 0)
+│ ║ ⊢ i ≤ len(users)
+│ ║ ? i = len(users) → □ inspect
+│ ║ ? i ≥ len(d.states) ∨ i ≥ len(watches) ∨ i ≥ len(queued) → ■ broken
+│ ║ d.states[i].users ← users[i]
+│ ║ d.states[i].watchers ← watches[i]
+│ ║ d.states[i].waiting ← queued[i]
+│ ║ ↑ fill(i + 1)
+╞═ inspect
+│ ┆ ? damage = 1 → d.free.push(0)
+│ ┆ ? damage = 2 ∧ len(d.order) > 2 → d.order[2] ← 1
+│ ┆ ? damage = 3 ∧ len(d.order) > 2 → d.order[2] ← 9
+│ ┆ ? damage = 4 ∧ len(d.labels) > 0 → d.labels[0].name ← ""
+│ ┆ ? damage = 5 ∧ len(d.states) > 1 → d.states[1].number ← 0
+│ ┆ p := activity.population {current, 0, producers, workers}
+│ ┆ Δ audience.check(d, p, waiting): valid → ■ valid │ inconsistent → ■ rejected
+╵
+
+//! run trial(0, 0, 0, 0, [0], [0], [0], 0) => done valid {}
+//! run trial(0, 0, 0, 0, [0, 0], [0, 0], [0, 0], 0) => done valid {}
+//! run trial(0, 0, 0, 0, [0, 0, 0], [0, 0, 0], [0, 0, 0], 0) => done valid {}
+//! run trial(0, 0, 0, 0, [1, 0], [0, 0], [0, 0], 0) => done rejected {}
+//! run trial(0, 0, 0, 0, [0, 0], [0, 1], [0, 0], 0) => done rejected {}
+//! run trial(0, 1, 0, 0, [0], [0], [0], 0) => done rejected {}
+//! run trial(0, 0, 1, 0, [0], [0], [0], 0) => done rejected {}
+//! run trial(1, 1, 1, 0, [1], [1], [0], 0) => done valid {}
+//! run trial(1, 0, 0, 0, [0, 1], [0, 1], [0, 0], 0) => done valid {}
+//! run trial(1, 1, 1, 0, [0, 1, 0], [1, 1, 1], [0, 0, 0], 0) => done valid {}
+//! run trial(1, 0, 1, 0, [1, 0, 0], [0, 1, 1], [0, 0, 0], 0) => done valid {}
+//! run trial(1, 1, 1, 0, [0, 1, 0], [1, 0, 1], [0, 0, 0], 0) => done valid {}
+//! run trial(1, 1, 1, 0, [1, 1], [1, 0], [0, 0], 0) => done rejected {}
+//! run trial(1, 1, 1, 0, [0], [1], [0], 0) => done rejected {}
+//! run trial(1, 1, 1, 0, [1, 0], [0, 0], [0, 0], 0) => done rejected {}
+//! run trial(1, 1, 1, 0, [1, 0], [1, 1], [0, 1], 0) => done rejected {}
+//! run trial(1, 1, 1, 0, [1, 0], [1, 2], [0, 0], 0) => done rejected {}
+//! run trial(1, 2, 1, 0, [1], [1], [0], 0) => done rejected {}
+//! run trial(1, 1, 2, 0, [1], [1], [0], 0) => done rejected {}
+//! run trial(1, 1, 1, 1, [1], [1], [1], 0) => done valid {}
+//! run trial(1, 0, 1, 1, [1, 0], [1, 0], [1, 0], 0) => done valid {}
+//! run trial(1, 1, 1, 1, [0, 1, 0], [1, 1, 1], [1, 1, 1], 0) => done valid {}
+//! run trial(1, 0, 1, 1, [0, 0, 1], [1, 0, 1], [1, 0, 1], 0) => done valid {}
+//! run trial(1, 1, 1, 1, [0, 1, 0], [0, 1, 0], [0, 1, 0], 0) => done valid {}
+//! run trial(1, 1, 1, 1, [1, 1], [1, 0], [1, 0], 0) => done rejected {}
+//! run trial(1, 1, 1, 1, [0], [1], [1], 0) => done rejected {}
+//! run trial(1, 1, 0, 1, [1], [1], [1], 0) => done rejected {}
+//! run trial(1, 0, 1, 1, [1, 0], [0, 0], [0, 0], 0) => done rejected {}
+//! run trial(1, 0, 1, 1, [1, 0], [0, 1], [1, 1], 0) => done rejected {}
+//! run trial(1, 1, 1, 1, [1, 0], [1, 2], [1, 1], 0) => done rejected {}
+//! run trial(1, 2, 1, 1, [1], [1], [1], 0) => done rejected {}
+//! run trial(1, 1, 2, 1, [1], [1], [1], 0) => done rejected {}
+//! run trial(2, 2, 2, 0, [2], [2], [0], 0) => done valid {}
+//! run trial(2, 0, 0, 0, [0, 2], [0, 2], [0, 0], 0) => done valid {}
+//! run trial(2, 2, 2, 0, [0, 2, 0], [2, 2, 2], [0, 0, 0], 0) => done valid {}
+//! run trial(2, 0, 2, 0, [2, 0, 0], [0, 2, 2], [0, 0, 0], 0) => done valid {}
+//! run trial(2, 2, 2, 0, [0, 2, 0], [2, 0, 2], [0, 0, 0], 0) => done valid {}
+//! run trial(2, 2, 2, 0, [1, 2], [2, 0], [0, 0], 0) => done rejected {}
+//! run trial(2, 2, 2, 0, [1], [2], [0], 0) => done rejected {}
+//! run trial(2, 2, 2, 0, [2, 0], [1, 0], [0, 0], 0) => done rejected {}
+//! run trial(2, 2, 2, 0, [2, 0], [2, 1], [0, 1], 0) => done rejected {}
+//! run trial(2, 2, 2, 0, [2, 0], [2, 3], [0, 0], 0) => done rejected {}
+//! run trial(2, 3, 2, 0, [2], [2], [0], 0) => done rejected {}
+//! run trial(2, 2, 3, 0, [2], [2], [0], 0) => done rejected {}
+//! run trial(2, 2, 2, 1, [2], [2], [1], 0) => done valid {}
+//! run trial(2, 0, 1, 1, [1, 1], [1, 1], [1, 0], 0) => done valid {}
+//! run trial(2, 2, 2, 1, [0, 2, 0], [2, 2, 2], [1, 1, 1], 0) => done valid {}
+//! run trial(2, 0, 2, 1, [1, 0, 1], [1, 1, 2], [1, 0, 1], 0) => done valid {}
+//! run trial(2, 2, 2, 1, [0, 2, 0], [1, 1, 1], [0, 1, 0], 0) => done valid {}
+//! run trial(2, 2, 2, 1, [1, 2], [2, 0], [1, 0], 0) => done rejected {}
+//! run trial(2, 2, 2, 1, [1], [2], [1], 0) => done rejected {}
+//! run trial(2, 2, 0, 1, [2], [2], [1], 0) => done rejected {}
+//! run trial(2, 0, 2, 1, [2, 0], [1, 0], [0, 0], 0) => done rejected {}
+//! run trial(2, 0, 2, 1, [2, 0], [0, 2], [1, 1], 0) => done rejected {}
+//! run trial(2, 2, 2, 1, [2, 0], [1, 0], [1, 0], 0) => done rejected {}
+//! run trial(2, 2, 2, 1, [2, 0], [2, 2], [1, 2], 0) => done rejected {}
+//! run trial(2, 2, 2, 1, [2, 0], [2, 3], [1, 1], 0) => done rejected {}
+//! run trial(2, 3, 2, 1, [2], [2], [1], 0) => done rejected {}
+//! run trial(2, 2, 3, 1, [2], [2], [1], 0) => done rejected {}
+//! run trial(2, 2, 2, 2, [2], [2], [2], 0) => done valid {}
+//! run trial(2, 0, 2, 2, [2, 0], [2, 0], [2, 0], 0) => done valid {}
+//! run trial(2, 2, 2, 2, [0, 2, 0], [2, 2, 2], [2, 2, 2], 0) => done valid {}
+//! run trial(2, 0, 2, 2, [0, 0, 2], [2, 0, 2], [2, 0, 2], 0) => done valid {}
+//! run trial(2, 2, 2, 2, [0, 2, 0], [0, 2, 0], [0, 2, 0], 0) => done valid {}
+//! run trial(2, 2, 2, 2, [1, 2], [2, 0], [2, 0], 0) => done rejected {}
+//! run trial(2, 2, 2, 2, [1], [2], [2], 0) => done rejected {}
+//! run trial(2, 2, 1, 2, [2], [2], [2], 0) => done rejected {}
+//! run trial(2, 0, 2, 2, [2, 0], [1, 0], [1, 0], 0) => done rejected {}
+//! run trial(2, 0, 2, 2, [2, 0], [1, 2], [2, 2], 0) => done rejected {}
+//! run trial(2, 2, 2, 2, [2, 0], [2, 3], [2, 2], 0) => done rejected {}
+//! run trial(2, 3, 2, 2, [2], [2], [2], 0) => done rejected {}
+//! run trial(2, 2, 3, 2, [2], [2], [2], 0) => done rejected {}
+//! run trial(7, 7, 7, 0, [7], [7], [0], 0) => done valid {}
+//! run trial(7, 0, 0, 0, [0, 7], [0, 7], [0, 0], 0) => done valid {}
+//! run trial(7, 7, 7, 0, [0, 7, 0], [7, 7, 7], [0, 0, 0], 0) => done valid {}
+//! run trial(7, 0, 7, 0, [7, 0, 0], [0, 7, 7], [0, 0, 0], 0) => done valid {}
+//! run trial(7, 7, 7, 0, [0, 7, 0], [7, 0, 7], [0, 0, 0], 0) => done valid {}
+//! run trial(7, 7, 7, 0, [1, 7], [7, 0], [0, 0], 0) => done rejected {}
+//! run trial(7, 7, 7, 0, [6], [7], [0], 0) => done rejected {}
+//! run trial(7, 7, 7, 0, [7, 0], [6, 0], [0, 0], 0) => done rejected {}
+//! run trial(7, 7, 7, 0, [7, 0], [7, 1], [0, 1], 0) => done rejected {}
+//! run trial(7, 7, 7, 0, [7, 0], [7, 8], [0, 0], 0) => done rejected {}
+//! run trial(7, 8, 7, 0, [7], [7], [0], 0) => done rejected {}
+//! run trial(7, 7, 8, 0, [7], [7], [0], 0) => done rejected {}
+//! run trial(7, 7, 7, 3, [7], [7], [3], 0) => done valid {}
+//! run trial(7, 0, 3, 3, [3, 4], [3, 4], [3, 0], 0) => done valid {}
+//! run trial(7, 7, 7, 3, [0, 7, 0], [7, 7, 7], [3, 3, 3], 0) => done valid {}
+//! run trial(7, 0, 7, 3, [4, 0, 3], [3, 4, 7], [3, 0, 3], 0) => done valid {}
+//! run trial(7, 7, 7, 3, [0, 7, 0], [4, 3, 4], [0, 3, 0], 0) => done valid {}
+//! run trial(7, 7, 7, 3, [1, 7], [7, 0], [3, 0], 0) => done rejected {}
+//! run trial(7, 7, 7, 3, [6], [7], [3], 0) => done rejected {}
+//! run trial(7, 7, 2, 3, [7], [7], [3], 0) => done rejected {}
+//! run trial(7, 0, 7, 3, [7, 0], [6, 0], [2, 0], 0) => done rejected {}
+//! run trial(7, 0, 7, 3, [7, 0], [2, 7], [3, 3], 0) => done rejected {}
+//! run trial(7, 7, 7, 3, [7, 0], [6, 0], [3, 0], 0) => done rejected {}
+//! run trial(7, 7, 7, 3, [7, 0], [7, 4], [3, 4], 0) => done rejected {}
+//! run trial(7, 7, 7, 3, [7, 0], [7, 8], [3, 3], 0) => done rejected {}
+//! run trial(7, 8, 7, 3, [7], [7], [3], 0) => done rejected {}
+//! run trial(7, 7, 8, 3, [7], [7], [3], 0) => done rejected {}
+//! run trial(7, 7, 7, 7, [7], [7], [7], 0) => done valid {}
+//! run trial(7, 0, 7, 7, [7, 0], [7, 0], [7, 0], 0) => done valid {}
+//! run trial(7, 7, 7, 7, [0, 7, 0], [7, 7, 7], [7, 7, 7], 0) => done valid {}
+//! run trial(7, 0, 7, 7, [0, 0, 7], [7, 0, 7], [7, 0, 7], 0) => done valid {}
+//! run trial(7, 7, 7, 7, [0, 7, 0], [0, 7, 0], [0, 7, 0], 0) => done valid {}
+//! run trial(7, 7, 7, 7, [1, 7], [7, 0], [7, 0], 0) => done rejected {}
+//! run trial(7, 7, 7, 7, [6], [7], [7], 0) => done rejected {}
+//! run trial(7, 7, 6, 7, [7], [7], [7], 0) => done rejected {}
+//! run trial(7, 0, 7, 7, [7, 0], [6, 0], [6, 0], 0) => done rejected {}
+//! run trial(7, 0, 7, 7, [7, 0], [6, 7], [7, 7], 0) => done rejected {}
+//! run trial(7, 7, 7, 7, [7, 0], [7, 8], [7, 7], 0) => done rejected {}
+//! run trial(7, 8, 7, 7, [7], [7], [7], 0) => done rejected {}
+//! run trial(7, 7, 8, 7, [7], [7], [7], 0) => done rejected {}
+//! run trial(128, 128, 128, 0, [128], [128], [0], 0) => done valid {}
+//! run trial(128, 0, 0, 0, [0, 128], [0, 128], [0, 0], 0) => done valid {}
+//! run trial(128, 128, 128, 0, [0, 128, 0], [128, 128, 128], [0, 0, 0], 0) => done valid {}
+//! run trial(128, 0, 128, 0, [128, 0, 0], [0, 128, 128], [0, 0, 0], 0) => done valid {}
+//! run trial(128, 128, 128, 0, [0, 128, 0], [128, 0, 128], [0, 0, 0], 0) => done valid {}
+//! run trial(128, 128, 128, 0, [1, 128], [128, 0], [0, 0], 0) => done rejected {}
+//! run trial(128, 128, 128, 0, [127], [128], [0], 0) => done rejected {}
+//! run trial(128, 128, 128, 0, [128, 0], [127, 0], [0, 0], 0) => done rejected {}
+//! run trial(128, 128, 128, 0, [128, 0], [128, 1], [0, 1], 0) => done rejected {}
+//! run trial(128, 128, 128, 0, [128, 0], [128, 129], [0, 0], 0) => done rejected {}
+//! run trial(128, 129, 128, 0, [128], [128], [0], 0) => done rejected {}
+//! run trial(128, 128, 129, 0, [128], [128], [0], 0) => done rejected {}
+//! run trial(128, 128, 128, 64, [128], [128], [64], 0) => done valid {}
+//! run trial(128, 0, 64, 64, [64, 64], [64, 64], [64, 0], 0) => done valid {}
+//! run trial(128, 128, 128, 64, [0, 128, 0], [128, 128, 128], [64, 64, 64], 0) => done valid {}
+//! run trial(128, 0, 128, 64, [64, 0, 64], [64, 64, 128], [64, 0, 64], 0) => done valid {}
+//! run trial(128, 128, 128, 64, [0, 128, 0], [64, 64, 64], [0, 64, 0], 0) => done valid {}
+//! run trial(128, 128, 128, 64, [1, 128], [128, 0], [64, 0], 0) => done rejected {}
+//! run trial(128, 128, 128, 64, [127], [128], [64], 0) => done rejected {}
+//! run trial(128, 128, 63, 64, [128], [128], [64], 0) => done rejected {}
+//! run trial(128, 0, 128, 64, [128, 0], [127, 0], [63, 0], 0) => done rejected {}
+//! run trial(128, 0, 128, 64, [128, 0], [63, 128], [64, 64], 0) => done rejected {}
+//! run trial(128, 128, 128, 64, [128, 0], [127, 0], [64, 0], 0) => done rejected {}
+//! run trial(128, 128, 128, 64, [128, 0], [128, 65], [64, 65], 0) => done rejected {}
+//! run trial(128, 128, 128, 64, [128, 0], [128, 129], [64, 64], 0) => done rejected {}
+//! run trial(128, 129, 128, 64, [128], [128], [64], 0) => done rejected {}
+//! run trial(128, 128, 129, 64, [128], [128], [64], 0) => done rejected {}
+//! run trial(128, 128, 128, 128, [128], [128], [128], 0) => done valid {}
+//! run trial(128, 0, 128, 128, [128, 0], [128, 0], [128, 0], 0) => done valid {}
+//! run trial(128, 128, 128, 128, [0, 128, 0], [128, 128, 128], [128, 128, 128], 0) => done valid {}
+//! run trial(128, 0, 128, 128, [0, 0, 128], [128, 0, 128], [128, 0, 128], 0) => done valid {}
+//! run trial(128, 128, 128, 128, [0, 128, 0], [0, 128, 0], [0, 128, 0], 0) => done valid {}
+//! run trial(128, 128, 128, 128, [1, 128], [128, 0], [128, 0], 0) => done rejected {}
+//! run trial(128, 128, 128, 128, [127], [128], [128], 0) => done rejected {}
+//! run trial(128, 128, 127, 128, [128], [128], [128], 0) => done rejected {}
+//! run trial(128, 0, 128, 128, [128, 0], [127, 0], [127, 0], 0) => done rejected {}
+//! run trial(128, 0, 128, 128, [128, 0], [127, 128], [128, 128], 0) => done rejected {}
+//! run trial(128, 128, 128, 128, [128, 0], [128, 129], [128, 128], 0) => done rejected {}
+//! run trial(128, 129, 128, 128, [128], [128], [128], 0) => done rejected {}
+//! run trial(128, 128, 129, 128, [128], [128], [128], 0) => done rejected {}
+//! run trial(4294967295, 4294967295, 4294967295, 0, [4294967295], [4294967295], [0], 0) => done valid {}
+//! run trial(4294967295, 0, 0, 0, [0, 4294967295], [0, 4294967295], [0, 0], 0) => done valid {}
+//! run trial(4294967295, 4294967295, 4294967295, 0, [0, 4294967295, 0], [4294967295, 4294967295, 4294967295], [0, 0, 0], 0) => done valid {}
+//! run trial(4294967295, 0, 4294967295, 0, [4294967295, 0, 0], [0, 4294967295, 4294967295], [0, 0, 0], 0) => done valid {}
+//! run trial(4294967295, 4294967295, 4294967295, 0, [0, 4294967295, 0], [4294967295, 0, 4294967295], [0, 0, 0], 0) => done valid {}
+//! run trial(4294967295, 4294967295, 4294967295, 0, [1, 4294967295], [4294967295, 0], [0, 0], 0) => done rejected {}
+//! run trial(4294967295, 4294967295, 4294967295, 0, [4294967294], [4294967295], [0], 0) => done rejected {}
+//! run trial(4294967295, 4294967295, 4294967295, 0, [4294967295, 0], [4294967294, 0], [0, 0], 0) => done rejected {}
+//! run trial(4294967295, 4294967295, 4294967295, 0, [4294967295, 0], [4294967295, 1], [0, 1], 0) => done rejected {}
+//! run trial(4294967295, 4294967295, 4294967295, 2147483647, [4294967295], [4294967295], [2147483647], 0) => done valid {}
+//! run trial(4294967295, 0, 2147483647, 2147483647, [2147483647, 2147483648], [2147483647, 2147483648], [2147483647, 0], 0) => done valid {}
+//! run trial(4294967295, 4294967295, 4294967295, 2147483647, [0, 4294967295, 0], [4294967295, 4294967295, 4294967295], [2147483647, 2147483647, 2147483647], 0) => done valid {}
+//! run trial(4294967295, 0, 4294967295, 2147483647, [2147483648, 0, 2147483647], [2147483647, 2147483648, 4294967295], [2147483647, 0, 2147483647], 0) => done valid {}
+//! run trial(4294967295, 4294967295, 4294967295, 2147483647, [0, 4294967295, 0], [2147483648, 2147483647, 2147483648], [0, 2147483647, 0], 0) => done valid {}
+//! run trial(4294967295, 4294967295, 4294967295, 2147483647, [1, 4294967295], [4294967295, 0], [2147483647, 0], 0) => done rejected {}
+//! run trial(4294967295, 4294967295, 4294967295, 2147483647, [4294967294], [4294967295], [2147483647], 0) => done rejected {}
+//! run trial(4294967295, 4294967295, 2147483646, 2147483647, [4294967295], [4294967295], [2147483647], 0) => done rejected {}
+//! run trial(4294967295, 0, 4294967295, 2147483647, [4294967295, 0], [4294967294, 0], [2147483646, 0], 0) => done rejected {}
+//! run trial(4294967295, 0, 4294967295, 2147483647, [4294967295, 0], [2147483646, 4294967295], [2147483647, 2147483647], 0) => done rejected {}
+//! run trial(4294967295, 4294967295, 4294967295, 2147483647, [4294967295, 0], [4294967294, 0], [2147483647, 0], 0) => done rejected {}
+//! run trial(4294967295, 4294967295, 4294967295, 2147483647, [4294967295, 0], [4294967295, 2147483648], [2147483647, 2147483648], 0) => done rejected {}
+//! run trial(4294967295, 4294967295, 4294967295, 4294967295, [4294967295], [4294967295], [4294967295], 0) => done valid {}
+//! run trial(4294967295, 0, 4294967295, 4294967295, [4294967295, 0], [4294967295, 0], [4294967295, 0], 0) => done valid {}
+//! run trial(4294967295, 4294967295, 4294967295, 4294967295, [0, 4294967295, 0], [4294967295, 4294967295, 4294967295], [4294967295, 4294967295, 4294967295], 0) => done valid {}
+//! run trial(4294967295, 0, 4294967295, 4294967295, [0, 0, 4294967295], [4294967295, 0, 4294967295], [4294967295, 0, 4294967295], 0) => done valid {}
+//! run trial(4294967295, 4294967295, 4294967295, 4294967295, [0, 4294967295, 0], [0, 4294967295, 0], [0, 4294967295, 0], 0) => done valid {}
+//! run trial(4294967295, 4294967295, 4294967295, 4294967295, [1, 4294967295], [4294967295, 0], [4294967295, 0], 0) => done rejected {}
+//! run trial(4294967295, 4294967295, 4294967295, 4294967295, [4294967294], [4294967295], [4294967295], 0) => done rejected {}
+//! run trial(4294967295, 4294967295, 4294967294, 4294967295, [4294967295], [4294967295], [4294967295], 0) => done rejected {}
+//! run trial(4294967295, 0, 4294967295, 4294967295, [4294967295, 0], [4294967294, 0], [4294967294, 0], 0) => done rejected {}
+//! run trial(4294967295, 0, 4294967295, 4294967295, [4294967295, 0], [4294967294, 4294967295], [4294967295, 4294967295], 0) => done rejected {}
+//! run trial(2, 1, 2, 1, [2, 0, 0], [2, 2, 2], [1, 1, 1], 0) => done valid {}
+//! run trial(2, 1, 2, 1, [2, 0, 0], [2, 2, 2], [1, 1, 1], 1) => done rejected {}
+//! run trial(2, 1, 2, 1, [2, 0, 0], [2, 2, 2], [1, 1, 1], 2) => done rejected {}
+//! run trial(2, 1, 2, 1, [2, 0, 0], [2, 2, 2], [1, 1, 1], 3) => done rejected {}
+//! run trial(2, 1, 2, 1, [2, 0, 0], [2, 2, 2], [1, 1, 1], 4) => done rejected {}
+//! run trial(2, 1, 2, 1, [2, 0, 0], [2, 2, 2], [1, 1, 1], 5) => done rejected {}
