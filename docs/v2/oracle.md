@@ -20861,6 +20861,38 @@ there were no more jobs passed every case, and the last eleven cases of
 tube that is still in use after the check has found it unused in the same
 turn, which no run reaches. Drafted by Astra.
 
+### 16.598 A connection leaves its tubes, and a kick acts on the selected tube, 22 December 2026
+
+A connection that ends now follows the original's order over all its tubes.
+`wait_hall.retire` first takes its seat, so that no job can be given to it any
+more, and its place among the producers and workers. Its reserved jobs then go
+back, each to its own tube, in the order in which it claimed them. Its watches
+end after that, the first one repeatedly, and last the use of the selected
+tube. Each step can be the last reference of a tube and remove it. Because the
+jobs come first, a tube that only this connection keeps still receives them,
+and a worker that waits there can take one.
+
+`retire` counts the departure on a copy and commits it with the seat, so a
+refusal leaves the population and the tubes as they were. The connection is
+owned by its task and cannot be closed again, so `client.close` follows a
+refusal with `wait_hall.close_failed`: it gives up the connection's own idle
+seat and returns the jobs that it can. If there were jobs, the service stops.
+
+`kick` with a bound acts on the tube that the connection has selected. It
+still offers the ready jobs only to the workers that wait on the first tube.
+
+Three new fixtures: [tube_depart](../../v2/tests/beanstalkd/tube_depart.rails)
+(133 cases) for the order and the last references,
+[tube_close](../../v2/tests/beanstalkd/tube_close.rails) (164) for whole
+connections on several tubes and for refused closes, and
+[tube_kick](../../v2/tests/beanstalkd/tube_kick.rails) (140). `tube_commands`
+renames its tube only between the admission and the close, which both ask for
+a sound entry, and `tube_damage` follows a refused close to its end.
+
+Of 30 breaks 28 fail a case. Two repeat a check of the same turn: the count of
+the waiting workers after `retire`, and the selected tube inside the loop of a
+kick, where the checker needs the bound. Drafted by Astra.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

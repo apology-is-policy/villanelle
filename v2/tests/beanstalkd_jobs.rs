@@ -1037,3 +1037,12 @@ fn last_job_delete_retires_its_tube_only_after_all_references_are_gone() {
 fn reservations_return_to_their_own_tubes_in_time_or_claim_order() {
     check_client("tube_held", include_str!("beanstalkd/tube_held.rails"), 191);
 }
+
+#[test]
+fn a_retired_client_releases_the_watches_after_returning_its_jobs() {
+    check_client(
+        "tube_depart",
+        include_str!("beanstalkd/tube_depart.rails"),
+        133,
+    );
+}

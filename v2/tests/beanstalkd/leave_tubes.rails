@@ -21,6 +21,14 @@ control setup(
     ■ ready {key: room.ticket, other: room.ticket, current: usize} │ broken
 │ Δ sample.join(~d, ~r, 1): joined {p} │ broken → ■ broken
 │ Δ sample.join(~d, ~r, 2): joined {x} │ broken → ■ broken
+│ Δ arrange(s, ~d, ~r, x, p, first, second): chosen {current} │ broken → ■ broken
+│ ■ ready {x, p, current}
+╵
+
+pub control arrange(
+    s: &store.pool, d: &~tubes.directory, r: &~room.directory, x: room.ticket,
+    p: room.ticket, first: &[string], second: &[string]
+) ■ chosen {slot: usize} │ broken
 │ Δ member.select(s, ~d, ~r, 0, "own")
 │ ├ using {current}
 │ ├ full         → ■ broken
@@ -39,7 +47,7 @@ control setup(
 │ ║ ┆ └ inconsistent → ■ broken
 │ ∀ label ∈ second
 │ ║ Δ subscribe(~d, ~r, p, label): set │ broken → ■ broken
-│ ■ ready {x, p, current}
+│ ■ chosen {current}
 ╵
 
 control retire(

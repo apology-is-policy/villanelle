@@ -3301,8 +3301,10 @@ Uploads, reports, peeks and single kicks find the tube of their job (oracle
 section 16.596). No command selects a tube other than `default` yet.
 
 Deletions, returns, claims by number and changes to a reservation act on the
-tube of their job (oracle section 16.597). A connection still leaves only the
-tube `default`, and ordinary reservations still look only there.
+tube of their job (oracle section 16.597). A connection that ends returns its
+jobs, then drops its watches and the tube it uses, and a kick with a bound
+acts on the selected tube (oracle section 16.598). Ordinary reservations still
+look only at the tube `default`.
 
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to

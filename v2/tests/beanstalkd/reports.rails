@@ -41,9 +41,7 @@ pub async control probe(link: queue_connection, name: string)
 │   ┆ Δ solo.close(common, ▾table, ▾who): closed │ failed
 │   ┆ ■ failed
 │ Δ await connection.drive(~who, common, table): stopped {code}
-│ reset: Δ choose(~who, common, table, "default"): selected │ failed
 │ Δ solo.close(common, ▾table, ▾who): closed │ failed → ■ failed
-╞═ reset.failed: ■ failed
 │ ■ closed {code}
 ╵
 

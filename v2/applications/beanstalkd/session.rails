@@ -126,17 +126,23 @@ pub control begin(
 │ forward begin_on(common, 0, pri, delay, ttr, now)
 ╵
 
+pub control selected(q: &queue, slot: usize)
+    ■ valid ⇐ slot < len(q.tubes.labels) ∧ slot < len(q.tubes.states)
+    ■ inconsistent
+│ Δ storage(q): valid │ inconsistent → ■ inconsistent
+│ Δ catalog.check(q.tubes, slot)
+│ ├ live         → ■ valid
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+╵
+
 ┄ The producer keeps this slot until it has sent the body or
 ┄ discarded the header. Other clients can change the listing.
 pub control begin_on(
     common: &cell<queue>, slot: usize, pri: u32, delay: u32, ttr: u32, now: i64
 ) ■ issued {key: jobs.ticket} │ no_ids │ inconsistent
 │ q: &~queue := ~open(common)
-│ Δ storage(q): valid │ inconsistent → ■ inconsistent
-│ Δ catalog.check(q.tubes, slot)
-│ ├ live
-│ ├ missing      → ■ inconsistent
-│ └ inconsistent → ■ inconsistent
+│ Δ selected(q, slot): valid │ inconsistent → ■ inconsistent
 │ forward store.begin(~q.pool, q.tubes.states[slot], pri, delay, ttr, now)
 ╵
 
@@ -203,11 +209,7 @@ pub control head(common: &cell<queue>, which: peek.source)
 pub control head_on(common: &cell<queue>, slot: usize, which: peek.source)
     ■ found {id: u64, data: [u8], number: usize} │ missing │ inconsistent
 │ q: &~queue := ~open(common)
-│ Δ storage(q): valid │ inconsistent → ■ inconsistent
-│ Δ catalog.check(q.tubes, slot)
-│ ├ live
-│ ├ missing      → ■ inconsistent
-│ └ inconsistent → ■ inconsistent
+│ Δ selected(q, slot): valid │ inconsistent → ■ inconsistent
 │ t: &schedule.tube := q.tubes.states[slot]
 │ Δ peek.in_tube(q.pool.directory, t, which)
 │ ├ found {id, data} → ■ found {id, data, t.number}
@@ -262,9 +264,14 @@ pub control kick_job(common: &cell<queue>, id: u64) ■ kicked │ missing │ i
 ╵
 
 pub control kick(common: &cell<queue>, bound: u32) ■ kicked {count: u32} │ inconsistent
+│ forward kick_on(common, 0, bound)
+╵
+
+pub control kick_on(common: &cell<queue>, slot: usize, bound: u32)
+    ■ kicked {count: u32} │ inconsistent
 │ q: &~queue := ~open(common)
-│ Δ storage(q): valid │ inconsistent → ■ inconsistent
-│ t: &~schedule.tube := ~q.tubes.states[0]
+│ Δ selected(q, slot): valid │ inconsistent → ■ inconsistent
+│ t: &~schedule.tube := ~q.tubes.states[slot]
 │ Δ store.begin_kicks(t, bound): started {~plan}
 │ ↻ batch
 │ ║ Δ store.next_kick(~plan, ~q.pool, ~t)

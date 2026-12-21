@@ -575,3 +575,21 @@ fn explicit_reservations_charge_the_tube_that_supplied_the_job() {
         134,
     );
 }
+
+#[test]
+fn disconnect_with_named_tubes_returns_claims_before_releasing_watches() {
+    check_transport(
+        "tests/beanstalkd/tube_close.rails",
+        include_str!("beanstalkd/tube_close.rails"),
+        164,
+    );
+}
+
+#[test]
+fn a_bounded_kick_stays_on_the_selected_tube_and_source_queue() {
+    check_transport(
+        "tests/beanstalkd/tube_kick.rails",
+        include_str!("beanstalkd/tube_kick.rails"),
+        140,
+    );
+}

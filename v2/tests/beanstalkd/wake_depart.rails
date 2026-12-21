@@ -55,7 +55,7 @@ async control observe(
 │ Δ sample.join(common, table): waiting {a} │ broken → ■ broken
 │ Δ sample.join(common, table): waiting {b} │ broken → ■ broken
 │ Δ damage(common, table, ~key, mode, false): set │ broken → ■ broken
-│ code: u8 := Δ hall.disconnect(common, table, member, key, ~book, from)
+│ code: u8 := Δ hall.disconnect(common, table, member, key, 0, ~book, from)
 │ ├ left         → 0
 │ ├ inconsistent → 1
 │ └ stalled      → 2
@@ -88,7 +88,7 @@ control only(common: &cell<session.queue>, table: &cell<rows.table>, jobs: bool)
 │ Δ hall.join(common, table): joined {~member, key} │ full → ■ broken │ inconsistent → ■ broken
 │ Δ held.create(key.owner): made {~book}
 │ ? jobs → Δ owner.setup(common, ~book, ~member, true): ready │ broken → ■ broken
-│ Δ hall.disconnect(common, table, member, key, ~book, clock.source.live)
+│ Δ hall.disconnect(common, table, member, key, 0, ~book, clock.source.live)
 │ ├ left → ? len(book.due.items) = 0 → ■ done
 │ ├ inconsistent
 │ └ stalled
