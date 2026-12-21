@@ -1,0 +1,215 @@
+import "tube_client.rails" as sample
+import "../../applications/beanstalkd/membership.rails" as member
+import "../../applications/beanstalkd/tubes.rails" as tubes
+import "../../applications/beanstalkd/store.rails" as store
+import "../../applications/beanstalkd/wait_room.rails" as room
+import "../../applications/beanstalkd/waiting_lines.rails" as lines
+
+control subscribe(d: &~tubes.directory, r: &~room.directory, key: room.ticket, name: &string)
+    ■ set │ broken
+│ Δ member.watch(~d, ~r, key, name)
+│ ├ watching     → ■ set
+│ ├ full         → ■ broken
+│ ├ invalid      → ■ broken
+│ ├ busy         → ■ broken
+│ └ inconsistent → ■ broken
+╵
+
+control setup(
+    s: &store.pool, d: &~tubes.directory, r: &~room.directory, first: &[string], second: &[string]
+)
+    ■ ready {key: room.ticket, other: room.ticket, current: usize} │ broken
+│ Δ sample.join(~d, ~r, 1): joined {p} │ broken → ■ broken
+│ Δ sample.join(~d, ~r, 2): joined {x} │ broken → ■ broken
+│ Δ member.select(s, ~d, ~r, 0, "own")
+│ ├ using {current}
+│ ├ full         → ■ broken
+│ ├ invalid      → ■ broken
+│ └ inconsistent → ■ broken
+│ ~drop := true
+│ ∀ name ∈ first
+│ ║ Δ subscribe(~d, ~r, x, name): set │ broken → ■ broken
+│ ║ ? drop →
+│ ║ ┆ drop ← false
+│ ║ ┆ Δ member.ignore(s, ~d, ~r, x, "default")
+│ ║ ┆ ├ watching
+│ ║ ┆ ├ last         → ■ broken
+│ ║ ┆ ├ invalid      → ■ broken
+│ ║ ┆ ├ busy         → ■ broken
+│ ║ ┆ └ inconsistent → ■ broken
+│ ∀ label ∈ second
+│ ║ Δ subscribe(~d, ~r, p, label): set │ broken → ■ broken
+│ ■ ready {x, p, current}
+╵
+
+control retire(
+    d: &~tubes.directory, r: &~room.directory, key: room.ticket, current: usize, mode: u8
+)
+    ■ retired {watches: [lines.watch]} │ busy │ inconsistent │ broken
+│ ? key.client ≥ len(r.clients) ∨ current ≥ len(d.states) → ■ broken
+│ ? mode = 1 → r.clients[key.client].position ← 0
+│ ? mode = 2 →
+│ ┆ Δ member.retire(d, ~r, room.ticket {key.client, 7}, current)
+│ ┆ ├ inconsistent → ■ inconsistent
+│ ┆ ├ busy         → ■ broken
+│ ┆ └ retired      → ■ broken
+│ ? mode = 3 → d.states[current].users ← 0
+│ Δ member.retire(d, ~r, key, current)
+│ ├ retired {watches} → ■ retired {watches}
+│ ├ busy              → ■ busy
+│ └ inconsistent      → ■ inconsistent
+╵
+
+control release(
+    s: &store.pool, d: &~tubes.directory, current: usize, watches: [lines.watch], mode: u8
+)
+    ■ left │ inconsistent │ broken
+│ ? len(watches) = 0 → ■ broken
+│ at := watches[0].tube
+│ ? at ≥ len(d.states) → ■ broken
+│ ? mode = 4 → d.states[at].watchers ← 0
+│ ? mode = 5 → d.states[at].total_deletes ← 1
+│ ? mode = 6 →
+│ ┆ Δ member.finish(s, ~d, current, []): inconsistent → ■ inconsistent │ left → ■ broken
+│ Δ member.finish(s, ~d, current, watches)
+│ ├ left         → ■ left
+│ └ inconsistent → ■ inconsistent
+╵
+
+pub control probe(first: [string], second: [string], mode: u8)
+    ■ seen {
+          code: u8,
+          free: usize,
+          visible: [string],
+          other: [string],
+          users: [u32],
+          watchers: [u32]
+      }
+    ■ broken
+│ Δ tubes.create(): made {~d}
+│ Δ room.create(): made {~r}
+│ Δ store.create(): made {pool}
+│ Δ setup(pool, ~d, ~r, first, second): ready {key, peer, current} │ broken → ■ broken
+│ ~code: u8 := 0
+│ Δ retire(~d, ~r, key, current, mode)
+│ ├ busy         → code ← 1
+│ ├ inconsistent → code ← 2
+│ ├ broken       → ■ broken
+│ └ retired {watches} →
+│   ┆ Δ room.find(r, key): missing │ active → ■ broken
+│   ┆ Δ release(pool, ~d, current, watches, mode)
+│   ┆ ├ left
+│   ┆ ├ inconsistent → code ← 3
+│   ┆ └ broken       → ■ broken
+│ ~visible: [string] := []
+│ ~users: [u32] := []
+│ ~watchers: [u32] := []
+│ ∀ i ∈ d.order
+│ ║ ? i ≥ len(d.labels) ∨ i ≥ len(d.states) → ■ broken
+│ ║ visible.push(clone(d.labels[i].name))
+│ ║ users.push(d.states[i].users)
+│ ║ watchers.push(d.states[i].watchers)
+│ ~other: [string] := []
+│ ? peer.client ≥ len(r.lists.watching) → ■ broken
+│ ∀ w ∈ r.lists.watching[peer.client]
+│ ║ ? w.tube ≥ len(d.labels) → ■ broken
+│ ║ other.push(clone(d.labels[w.tube].name))
+│ ■ seen {code, len(r.free), visible, other, users, watchers}
+╵
+
+//! run probe(["one", "two", "three"], ["A", "B", "C", "D"], 0) => done seen {0, 1, ["default", "A", "D", "B", "C"], ["default", "A", "B", "C", "D"], [1, 0, 0, 0, 0], [1, 1, 1, 1, 1]}
+//! run probe([], [], 0) => done seen {0, 1, ["default"], ["default"], [1], [1]}
+//! run probe([], ["A"], 0) => done seen {0, 1, ["default", "A"], ["default", "A"], [1, 0], [1, 1]}
+//! run probe([], ["A", "B", "C", "D"], 0) => done seen {0, 1, ["default", "D", "A", "B", "C"], ["default", "A", "B", "C", "D"], [1, 0, 0, 0, 0], [1, 1, 1, 1, 1]}
+//! run probe([], ["one", "three"], 0) => done seen {0, 1, ["default", "three", "one"], ["default", "one", "three"], [1, 0, 0], [1, 1, 1]}
+//! run probe([], ["own", "four", "E", "F"], 0) => done seen {0, 1, ["default", "own", "four", "E", "F"], ["default", "own", "four", "E", "F"], [1, 0, 0, 0, 0], [1, 1, 1, 1, 1]}
+//! run probe([], ["D", "B", "B", "own", "one", "two"], 0) => done seen {0, 1, ["default", "own", "D", "B", "one", "two"], ["default", "D", "B", "own", "one", "two"], [1, 0, 0, 0, 0, 0], [1, 1, 1, 1, 1, 1]}
+//! run probe(["one"], [], 0) => done seen {0, 1, ["default"], ["default"], [1], [1]}
+//! run probe(["one"], ["A"], 0) => done seen {0, 1, ["default", "A"], ["default", "A"], [1, 0], [1, 1]}
+//! run probe(["one"], ["A", "B", "C", "D"], 0) => done seen {0, 1, ["default", "C", "D", "A", "B"], ["default", "A", "B", "C", "D"], [1, 0, 0, 0, 0], [1, 1, 1, 1, 1]}
+//! run probe(["one"], ["one", "three"], 0) => done seen {0, 1, ["default", "three", "one"], ["default", "one", "three"], [1, 0, 0], [1, 1, 1]}
+//! run probe(["one"], ["own", "four", "E", "F"], 0) => done seen {0, 1, ["default", "own", "F", "four", "E"], ["default", "own", "four", "E", "F"], [1, 0, 0, 0, 0], [1, 1, 1, 1, 1]}
+//! run probe(["one"], ["D", "B", "B", "own", "one", "two"], 0) => done seen {0, 1, ["default", "own", "one", "D", "B", "two"], ["default", "D", "B", "own", "one", "two"], [1, 0, 0, 0, 0, 0], [1, 1, 1, 1, 1, 1]}
+//! run probe(["one", "two"], [], 0) => done seen {0, 1, ["default"], ["default"], [1], [1]}
+//! run probe(["one", "two"], ["A"], 0) => done seen {0, 1, ["default", "A"], ["default", "A"], [1, 0], [1, 1]}
+//! run probe(["one", "two"], ["A", "B", "C", "D"], 0) => done seen {0, 1, ["default", "B", "D", "C", "A"], ["default", "A", "B", "C", "D"], [1, 0, 0, 0, 0], [1, 1, 1, 1, 1]}
+//! run probe(["one", "two"], ["one", "three"], 0) => done seen {0, 1, ["default", "three", "one"], ["default", "one", "three"], [1, 0, 0], [1, 1, 1]}
+//! run probe(["one", "two"], ["own", "four", "E", "F"], 0) => done seen {0, 1, ["default", "own", "F", "E", "four"], ["default", "own", "four", "E", "F"], [1, 0, 0, 0, 0], [1, 1, 1, 1, 1]}
+//! run probe(["one", "two"], ["D", "B", "B", "own", "one", "two"], 0) => done seen {0, 1, ["default", "own", "one", "two", "D", "B"], ["default", "D", "B", "own", "one", "two"], [1, 0, 0, 0, 0, 0], [1, 1, 1, 1, 1, 1]}
+//! run probe(["one", "two", "three"], [], 0) => done seen {0, 1, ["default"], ["default"], [1], [1]}
+//! run probe(["one", "two", "three"], ["A"], 0) => done seen {0, 1, ["default", "A"], ["default", "A"], [1, 0], [1, 1]}
+//! run probe(["one", "two", "three"], ["one", "three"], 0) => done seen {0, 1, ["default", "three", "one"], ["default", "one", "three"], [1, 0, 0], [1, 1, 1]}
+//! run probe(["one", "two", "three"], ["own", "four", "E", "F"], 0) => done seen {0, 1, ["default", "own", "F", "four", "E"], ["default", "own", "four", "E", "F"], [1, 0, 0, 0, 0], [1, 1, 1, 1, 1]}
+//! run probe(["one", "two", "three"], ["D", "B", "B", "own", "one", "two"], 0) => done seen {0, 1, ["default", "own", "one", "two", "B", "D"], ["default", "D", "B", "own", "one", "two"], [1, 0, 0, 0, 0, 0], [1, 1, 1, 1, 1, 1]}
+//! run probe(["one", "two", "three", "four"], [], 0) => done seen {0, 1, ["default"], ["default"], [1], [1]}
+//! run probe(["one", "two", "three", "four"], ["A"], 0) => done seen {0, 1, ["default", "A"], ["default", "A"], [1, 0], [1, 1]}
+//! run probe(["one", "two", "three", "four"], ["A", "B", "C", "D"], 0) => done seen {0, 1, ["default", "C", "D", "A", "B"], ["default", "A", "B", "C", "D"], [1, 0, 0, 0, 0], [1, 1, 1, 1, 1]}
+//! run probe(["one", "two", "three", "four"], ["one", "three"], 0) => done seen {0, 1, ["default", "three", "one"], ["default", "one", "three"], [1, 0, 0], [1, 1, 1]}
+//! run probe(["one", "two", "three", "four"], ["own", "four", "E", "F"], 0) => done seen {0, 1, ["default", "own", "F", "four", "E"], ["default", "own", "four", "E", "F"], [1, 0, 0, 0, 0], [1, 1, 1, 1, 1]}
+//! run probe(["one", "two", "three", "four"], ["D", "B", "B", "own", "one", "two"], 0) => done seen {0, 1, ["default", "own", "one", "two", "D", "B"], ["default", "D", "B", "own", "one", "two"], [1, 0, 0, 0, 0, 0], [1, 1, 1, 1, 1, 1]}
+//! run probe(["own", "one", "one", "three"], [], 0) => done seen {0, 1, ["default"], ["default"], [1], [1]}
+//! run probe(["own", "one", "one", "three"], ["A"], 0) => done seen {0, 1, ["default", "A"], ["default", "A"], [1, 0], [1, 1]}
+//! run probe(["own", "one", "one", "three"], ["A", "B", "C", "D"], 0) => done seen {0, 1, ["default", "B", "C", "D", "A"], ["default", "A", "B", "C", "D"], [1, 0, 0, 0, 0], [1, 1, 1, 1, 1]}
+//! run probe(["own", "one", "one", "three"], ["one", "three"], 0) => done seen {0, 1, ["default", "three", "one"], ["default", "one", "three"], [1, 0, 0], [1, 1, 1]}
+//! run probe(["own", "one", "one", "three"], ["own", "four", "E", "F"], 0) => done seen {0, 1, ["default", "own", "E", "F", "four"], ["default", "own", "four", "E", "F"], [1, 0, 0, 0, 0], [1, 1, 1, 1, 1]}
+//! run probe(["own", "one", "one", "three"], ["D", "B", "B", "own", "one", "two"], 0) => done seen {0, 1, ["default", "own", "one", "two", "D", "B"], ["default", "D", "B", "own", "one", "two"], [1, 0, 0, 0, 0, 0], [1, 1, 1, 1, 1, 1]}
+//! run probe(["one", "own", "two", "one", "two"], [], 0) => done seen {0, 1, ["default"], ["default"], [1], [1]}
+//! run probe(["one", "own", "two", "one", "two"], ["A"], 0) => done seen {0, 1, ["default", "A"], ["default", "A"], [1, 0], [1, 1]}
+//! run probe(["one", "own", "two", "one", "two"], ["A", "B", "C", "D"], 0) => done seen {0, 1, ["default", "B", "D", "C", "A"], ["default", "A", "B", "C", "D"], [1, 0, 0, 0, 0], [1, 1, 1, 1, 1]}
+//! run probe(["one", "own", "two", "one", "two"], ["one", "three"], 0) => done seen {0, 1, ["default", "three", "one"], ["default", "one", "three"], [1, 0, 0], [1, 1, 1]}
+//! run probe(["one", "own", "two", "one", "two"], ["own", "four", "E", "F"], 0) => done seen {0, 1, ["default", "own", "F", "E", "four"], ["default", "own", "four", "E", "F"], [1, 0, 0, 0, 0], [1, 1, 1, 1, 1]}
+//! run probe(["one", "own", "two", "one", "two"], ["D", "B", "B", "own", "one", "two"], 0) => done seen {0, 1, ["default", "own", "one", "two", "D", "B"], ["default", "D", "B", "own", "one", "two"], [1, 0, 0, 0, 0, 0], [1, 1, 1, 1, 1, 1]}
+//! run probe(["one"], [], 1) => done seen {1, 0, ["default", "own", "one"], ["default"], [1, 1, 0], [1, 0, 1]}
+//! run probe(["one"], ["A", "B"], 1) => done seen {1, 0, ["default", "own", "one", "A", "B"], ["default", "A", "B"], [1, 1, 0, 0, 0], [1, 0, 1, 1, 1]}
+//! run probe(["one"], ["A", "B", "C", "D"], 1) => done seen {1, 0, ["default", "own", "one", "A", "B", "C", "D"], ["default", "A", "B", "C", "D"], [1, 1, 0, 0, 0, 0, 0], [1, 0, 1, 1, 1, 1, 1]}
+//! run probe(["one", "two"], [], 1) => done seen {1, 0, ["default", "own", "one", "two"], ["default"], [1, 1, 0, 0], [1, 0, 1, 1]}
+//! run probe(["one", "two"], ["A", "B"], 1) => done seen {1, 0, ["default", "own", "one", "two", "A", "B"], ["default", "A", "B"], [1, 1, 0, 0, 0, 0], [1, 0, 1, 1, 1, 1]}
+//! run probe(["one", "two"], ["A", "B", "C", "D"], 1) => done seen {1, 0, ["default", "own", "one", "two", "A", "B", "C", "D"], ["default", "A", "B", "C", "D"], [1, 1, 0, 0, 0, 0, 0, 0], [1, 0, 1, 1, 1, 1, 1, 1]}
+//! run probe(["one", "two", "three"], [], 1) => done seen {1, 0, ["default", "own", "one", "two", "three"], ["default"], [1, 1, 0, 0, 0], [1, 0, 1, 1, 1]}
+//! run probe(["one", "two", "three"], ["A", "B"], 1) => done seen {1, 0, ["default", "own", "one", "two", "three", "A", "B"], ["default", "A", "B"], [1, 1, 0, 0, 0, 0, 0], [1, 0, 1, 1, 1, 1, 1]}
+//! run probe(["one", "two", "three"], ["A", "B", "C", "D"], 1) => done seen {1, 0, ["default", "own", "one", "two", "three", "A", "B", "C", "D"], ["default", "A", "B", "C", "D"], [1, 1, 0, 0, 0, 0, 0, 0, 0], [1, 0, 1, 1, 1, 1, 1, 1, 1]}
+//! run probe(["one"], [], 2) => done seen {2, 0, ["default", "own", "one"], ["default"], [1, 1, 0], [1, 0, 1]}
+//! run probe(["one"], ["A", "B"], 2) => done seen {2, 0, ["default", "own", "one", "A", "B"], ["default", "A", "B"], [1, 1, 0, 0, 0], [1, 0, 1, 1, 1]}
+//! run probe(["one"], ["A", "B", "C", "D"], 2) => done seen {2, 0, ["default", "own", "one", "A", "B", "C", "D"], ["default", "A", "B", "C", "D"], [1, 1, 0, 0, 0, 0, 0], [1, 0, 1, 1, 1, 1, 1]}
+//! run probe(["one", "two"], [], 2) => done seen {2, 0, ["default", "own", "one", "two"], ["default"], [1, 1, 0, 0], [1, 0, 1, 1]}
+//! run probe(["one", "two"], ["A", "B"], 2) => done seen {2, 0, ["default", "own", "one", "two", "A", "B"], ["default", "A", "B"], [1, 1, 0, 0, 0, 0], [1, 0, 1, 1, 1, 1]}
+//! run probe(["one", "two"], ["A", "B", "C", "D"], 2) => done seen {2, 0, ["default", "own", "one", "two", "A", "B", "C", "D"], ["default", "A", "B", "C", "D"], [1, 1, 0, 0, 0, 0, 0, 0], [1, 0, 1, 1, 1, 1, 1, 1]}
+//! run probe(["one", "two", "three"], [], 2) => done seen {2, 0, ["default", "own", "one", "two", "three"], ["default"], [1, 1, 0, 0, 0], [1, 0, 1, 1, 1]}
+//! run probe(["one", "two", "three"], ["A", "B"], 2) => done seen {2, 0, ["default", "own", "one", "two", "three", "A", "B"], ["default", "A", "B"], [1, 1, 0, 0, 0, 0, 0], [1, 0, 1, 1, 1, 1, 1]}
+//! run probe(["one", "two", "three"], ["A", "B", "C", "D"], 2) => done seen {2, 0, ["default", "own", "one", "two", "three", "A", "B", "C", "D"], ["default", "A", "B", "C", "D"], [1, 1, 0, 0, 0, 0, 0, 0, 0], [1, 0, 1, 1, 1, 1, 1, 1, 1]}
+//! run probe(["one"], [], 3) => done seen {2, 0, ["default", "own", "one"], ["default"], [1, 0, 0], [1, 0, 1]}
+//! run probe(["one"], ["A", "B"], 3) => done seen {2, 0, ["default", "own", "one", "A", "B"], ["default", "A", "B"], [1, 0, 0, 0, 0], [1, 0, 1, 1, 1]}
+//! run probe(["one"], ["A", "B", "C", "D"], 3) => done seen {2, 0, ["default", "own", "one", "A", "B", "C", "D"], ["default", "A", "B", "C", "D"], [1, 0, 0, 0, 0, 0, 0], [1, 0, 1, 1, 1, 1, 1]}
+//! run probe(["one", "two"], [], 3) => done seen {2, 0, ["default", "own", "one", "two"], ["default"], [1, 0, 0, 0], [1, 0, 1, 1]}
+//! run probe(["one", "two"], ["A", "B"], 3) => done seen {2, 0, ["default", "own", "one", "two", "A", "B"], ["default", "A", "B"], [1, 0, 0, 0, 0, 0], [1, 0, 1, 1, 1, 1]}
+//! run probe(["one", "two"], ["A", "B", "C", "D"], 3) => done seen {2, 0, ["default", "own", "one", "two", "A", "B", "C", "D"], ["default", "A", "B", "C", "D"], [1, 0, 0, 0, 0, 0, 0, 0], [1, 0, 1, 1, 1, 1, 1, 1]}
+//! run probe(["one", "two", "three"], [], 3) => done seen {2, 0, ["default", "own", "one", "two", "three"], ["default"], [1, 0, 0, 0, 0], [1, 0, 1, 1, 1]}
+//! run probe(["one", "two", "three"], ["A", "B"], 3) => done seen {2, 0, ["default", "own", "one", "two", "three", "A", "B"], ["default", "A", "B"], [1, 0, 0, 0, 0, 0, 0], [1, 0, 1, 1, 1, 1, 1]}
+//! run probe(["one", "two", "three"], ["A", "B", "C", "D"], 3) => done seen {2, 0, ["default", "own", "one", "two", "three", "A", "B", "C", "D"], ["default", "A", "B", "C", "D"], [1, 0, 0, 0, 0, 0, 0, 0, 0], [1, 0, 1, 1, 1, 1, 1, 1, 1]}
+//! run probe(["one"], [], 4) => done seen {3, 1, ["default", "one"], ["default"], [1, 0], [1, 0]}
+//! run probe(["one"], ["A", "B"], 4) => done seen {3, 1, ["default", "B", "one", "A"], ["default", "A", "B"], [1, 0, 0, 0], [1, 1, 0, 1]}
+//! run probe(["one"], ["A", "B", "C", "D"], 4) => done seen {3, 1, ["default", "D", "one", "A", "B", "C"], ["default", "A", "B", "C", "D"], [1, 0, 0, 0, 0, 0], [1, 1, 0, 1, 1, 1]}
+//! run probe(["one", "two"], [], 4) => done seen {3, 1, ["default", "one"], ["default"], [1, 0], [1, 0]}
+//! run probe(["one", "two"], ["A", "B"], 4) => done seen {3, 1, ["default", "A", "one", "B"], ["default", "A", "B"], [1, 0, 0, 0], [1, 1, 0, 1]}
+//! run probe(["one", "two"], ["A", "B", "C", "D"], 4) => done seen {3, 1, ["default", "C", "one", "D", "A", "B"], ["default", "A", "B", "C", "D"], [1, 0, 0, 0, 0, 0], [1, 1, 0, 1, 1, 1]}
+//! run probe(["one", "two", "three"], [], 4) => done seen {3, 1, ["default", "one"], ["default"], [1, 0], [1, 0]}
+//! run probe(["one", "two", "three"], ["A", "B"], 4) => done seen {3, 1, ["default", "B", "one", "A"], ["default", "A", "B"], [1, 0, 0, 0], [1, 1, 0, 1]}
+//! run probe(["one", "two", "three"], ["A", "B", "C", "D"], 4) => done seen {3, 1, ["default", "B", "one", "C", "D", "A"], ["default", "A", "B", "C", "D"], [1, 0, 0, 0, 0, 0], [1, 1, 0, 1, 1, 1]}
+//! run probe(["one"], [], 5) => done seen {3, 1, ["default", "one"], ["default"], [1, 0], [1, 1]}
+//! run probe(["one"], ["A", "B"], 5) => done seen {3, 1, ["default", "B", "one", "A"], ["default", "A", "B"], [1, 0, 0, 0], [1, 1, 1, 1]}
+//! run probe(["one"], ["A", "B", "C", "D"], 5) => done seen {3, 1, ["default", "D", "one", "A", "B", "C"], ["default", "A", "B", "C", "D"], [1, 0, 0, 0, 0, 0], [1, 1, 1, 1, 1, 1]}
+//! run probe(["one", "two"], [], 5) => done seen {3, 1, ["default", "one"], ["default"], [1, 0], [1, 1]}
+//! run probe(["one", "two"], ["A", "B"], 5) => done seen {3, 1, ["default", "A", "one", "B"], ["default", "A", "B"], [1, 0, 0, 0], [1, 1, 1, 1]}
+//! run probe(["one", "two"], ["A", "B", "C", "D"], 5) => done seen {3, 1, ["default", "C", "one", "D", "A", "B"], ["default", "A", "B", "C", "D"], [1, 0, 0, 0, 0, 0], [1, 1, 1, 1, 1, 1]}
+//! run probe(["one", "two", "three"], [], 5) => done seen {3, 1, ["default", "one"], ["default"], [1, 0], [1, 1]}
+//! run probe(["one", "two", "three"], ["A", "B"], 5) => done seen {3, 1, ["default", "B", "one", "A"], ["default", "A", "B"], [1, 0, 0, 0], [1, 1, 1, 1]}
+//! run probe(["one", "two", "three"], ["A", "B", "C", "D"], 5) => done seen {3, 1, ["default", "B", "one", "C", "D", "A"], ["default", "A", "B", "C", "D"], [1, 0, 0, 0, 0, 0], [1, 1, 1, 1, 1, 1]}
+//! run probe(["one"], [], 6) => done seen {3, 1, ["default", "one"], ["default"], [1, 0], [1, 1]}
+//! run probe(["one"], ["A", "B"], 6) => done seen {3, 1, ["default", "B", "one", "A"], ["default", "A", "B"], [1, 0, 0, 0], [1, 1, 1, 1]}
+//! run probe(["one"], ["A", "B", "C", "D"], 6) => done seen {3, 1, ["default", "D", "one", "A", "B", "C"], ["default", "A", "B", "C", "D"], [1, 0, 0, 0, 0, 0], [1, 1, 1, 1, 1, 1]}
+//! run probe(["one", "two"], [], 6) => done seen {3, 1, ["default", "two", "one"], ["default"], [1, 0, 0], [1, 1, 1]}
+//! run probe(["one", "two"], ["A", "B"], 6) => done seen {3, 1, ["default", "B", "one", "two", "A"], ["default", "A", "B"], [1, 0, 0, 0, 0], [1, 1, 1, 1, 1]}
+//! run probe(["one", "two"], ["A", "B", "C", "D"], 6) => done seen {3, 1, ["default", "D", "one", "two", "A", "B", "C"], ["default", "A", "B", "C", "D"], [1, 0, 0, 0, 0, 0, 0], [1, 1, 1, 1, 1, 1, 1]}
+//! run probe(["one", "two", "three"], [], 6) => done seen {3, 1, ["default", "three", "one", "two"], ["default"], [1, 0, 0, 0], [1, 1, 1, 1]}
+//! run probe(["one", "two", "three"], ["A", "B"], 6) => done seen {3, 1, ["default", "B", "one", "two", "three", "A"], ["default", "A", "B"], [1, 0, 0, 0, 0, 0], [1, 1, 1, 1, 1, 1]}
+//! run probe(["one", "two", "three"], ["A", "B", "C", "D"], 6) => done seen {3, 1, ["default", "D", "one", "two", "three", "A", "B", "C"], ["default", "A", "B", "C", "D"], [1, 0, 0, 0, 0, 0, 0, 0], [1, 1, 1, 1, 1, 1, 1, 1]}

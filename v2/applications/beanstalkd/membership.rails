@@ -151,3 +151,38 @@ pub control ignore(
 │ ? client ≥ len(r.lists.watching) → ■ inconsistent
 │ ■ watching {len(r.lists.watching[client])}
 ╵
+
+┄ Detach the seat first. Its watches and selected tube still
+┄ keep their names while the caller returns reserved jobs.
+pub control retire(d: &tubes.directory, r: &~room.directory, key: room.ticket, current: usize)
+    ■ retired {watches: [lines.watch]} │ busy │ inconsistent
+│ Δ idle(d, r, key): ready │ busy → ■ busy │ inconsistent → ■ inconsistent
+│ Δ tubes.check(d, current): live │ missing → ■ inconsistent │ inconsistent → ■ inconsistent
+│ ? d.states[current].users = 0 → ■ inconsistent
+│ Δ room.retire(~r, key)
+│ ├ retired {watches} → ■ retired {watches}
+│ ├ busy              → ■ busy
+│ ├ missing           → ■ inconsistent
+│ └ inconsistent      → ■ inconsistent
+╵
+
+┄ Upstream drops watch zero repeatedly and the selected tube
+┄ last. Keep cleaning up other names if a count is broken.
+pub control finish(pool: &store.pool, d: &~tubes.directory, current: usize, watches: [lines.watch])
+    ■ left │ inconsistent
+│ ~bad := len(watches) = 0
+│ ~rest := watches
+│ ↻ more
+│ ║ Δ lines.release(~rest)
+│ ║ ├ empty → □
+│ ║ ├ dropped {tube} →
+│ ║ │ ┆ Δ drop_watcher(pool, ~d, tube): dropped │ inconsistent → bad ← true
+│ ║ │ ┆ ↑ more
+│ ║ ├ busy
+│ ║ └ invalid
+│ ║ bad ← true
+│ ║ □
+│ Δ drop_user(pool, ~d, current): dropped │ inconsistent → ■ inconsistent
+│ ? bad → ■ inconsistent
+│ ■ left
+╵

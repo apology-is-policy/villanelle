@@ -905,3 +905,12 @@ fn ignoring_a_tube_repairs_the_watch_and_listing_orders_separately() {
         104,
     );
 }
+
+#[test]
+fn disconnect_drops_watch_zero_repeatedly_then_the_selected_tube() {
+    check_client(
+        "leave_tubes",
+        include_str!("beanstalkd/leave_tubes.rails"),
+        96,
+    );
+}

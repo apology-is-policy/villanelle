@@ -20468,6 +20468,31 @@ and the cases caught 12 changes. The 110 watch, 101 rank,
 114 retirement and 89 creation cases also agreed between the
 two interpretations after sharing the name and rank checks.
 
+### 16.575 The last client to use and watch a set of names, 19 December 2026
+
+Repeat the upstream run in 16.549 with the same `tube_lifetime.rs`
+client and pinned server. One client selects own and watches one,
+two and three after dropping default. The other watches default,
+A, B, C and D. The upstream client printed
+
+```text
+The server lists default A D B C. The survivor watches default A B C D.
+```
+
+In `v2` run `cargo test --test beanstalkd_jobs disconnect_drops_watch_zero`.
+The first case gives those same two orders in the directory.
+The client gives up its seat before returning reservations and
+retains its watches until they can be released. Removing watch
+zero repeatedly releases one, three and two. Releasing own last
+then leaves A in the second listing position. A bad count must
+not prevent cleanup of subsequent watches.
+
+All 96 cases agreed in both interpreters and the native test.
+The checker validated 6,966 certificates. The 12 changes caught
+include dropping own first and stopping after one bad count.
+The comparison covers the directory, with no socket or held job
+in the Villanelle test.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
