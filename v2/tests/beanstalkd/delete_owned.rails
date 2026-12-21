@@ -1,3 +1,4 @@
+import "home.rails" as home
 import "../../applications/beanstalkd/activity.rails" as activity
 import "../../applications/beanstalkd/held.rails" as held
 import "../../applications/beanstalkd/jobs.rails" as jobs
@@ -25,7 +26,8 @@ control start(common: &cell<session.queue>, mode: u8, member: &~activity.roles, 
 │ ? mode = 3 → ■ ok
 │ p: &~session.queue := ~open(common)
 │ Δ jobs.locate(p.pool.directory, id): found {key} │ missing → ■ broken
-│ Δ held.bury(~p.pool, ~p.tube, ~q, key, 9)
+│ Δ home.edit(~p): found {backing, primary} │ missing → ■ broken
+│ Δ held.bury(~backing, ~primary, ~q, key, 9)
 │ ├ buried       → ■ ok
 │ ├ missing      → ■ broken
 │ └ inconsistent → ■ broken
@@ -47,7 +49,8 @@ control attempt(common: &cell<session.queue>, q: &~held.ledger, id: u64)
 │ p: &~session.queue := ~open(common)
 │ Δ jobs.locate(p.pool.directory, new_id): found {fresh} │ missing → ■ broken
 │ ? fresh.slot ≠ 0 ∨ new_id ≠ 2 → ■ broken
-│ Δ store.delete_ticket(~p.pool, ~p.tube, jobs.ticket {id, fresh.slot})
+│ Δ home.edit(~p): found {backing, primary} │ missing → ■ broken
+│ Δ store.delete_ticket(~backing, ~primary, jobs.ticket {id, fresh.slot})
 │ ├ deleted      → ■ broken
 │ ├ missing      → ■ tried {true}
 │ └ inconsistent → ■ broken
@@ -80,9 +83,10 @@ pub control trial(mode: u8, other: bool, id: u64)
 │ p: &~session.queue := ~open(common)
 │ ? len(r.due.items) ≠ 0 → ■ broken
 │ Δ held.oldest(p.pool, q): found │ empty │ inconsistent → ■ broken
+│ Δ home.read(p): found {primary} │ missing → ■ broken
 │ ■ read {
-│     deleted, p.tube.total_deletes, len(q.due.items), len(p.tube.ready), len(p.tube.delayed),
-│     p.tube.buried_jobs.count, p.tube.urgent}
+│     deleted, primary.total_deletes, len(q.due.items), len(primary.ready), len(primary.delayed),
+│     primary.buried_jobs.count, primary.urgent}
 ╵
 
 //! run trial(0, false, 1) => done read {true, 1, 0, 1, 0, 0, 1}

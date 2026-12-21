@@ -1,3 +1,4 @@
+import "home.rails" as home
 import "delivery.rails" as message
 import "mine.rails" as sample
 import "../../applications/beanstalkd/held.rails" as held
@@ -43,7 +44,12 @@ control while_paused(q: &~session.queue, item: post.request, attempts: u8)
 │ ├ overflow     → ■ broken
 │ ├ exhausted    → ■ broken
 │ └ inconsistent → ■ broken
-│ ? q.tube.waiting ≠ 1 ∨ len(q.tube.ready) ≠ 1 →
+│ Δ home.read(q)
+│ ├ found {primary}
+│ └ missing →
+│   ┆ Δ post.withdraw(~q, ▾back): withdrawn │ inconsistent
+│   ┆ ■ broken
+│ ? primary.waiting ≠ 1 ∨ len(primary.ready) ≠ 1 →
 │ ┆ Δ post.withdraw(~q, ▾back): withdrawn │ inconsistent
 │ ┆ ■ broken
 │ forward while_paused(~q, ▾back, attempts - 1)
@@ -51,8 +57,13 @@ control while_paused(q: &~session.queue, item: post.request, attempts: u8)
 
 control try_one(q: &~session.queue, item: post.request, now: i64, mode: u8)
     ■ result {code: u8, saved: held.ledger, time: i64} │ broken
-│ ? mode = 1 → q.tube.waiting ← 0
-│ ? mode = 2 → q.tube.watchers ← 0
+│ Δ home.edit(~q)
+│ ├ found {backing, primary}
+│ └ missing →
+│   ┆ Δ post.withdraw(~q, ▾item): withdrawn │ inconsistent
+│   ┆ ■ broken
+│ ? mode = 1 → primary.waiting ← 0
+│ ? mode = 2 → primary.watchers ← 0
 │ ? mode = 3 → q.people.workers ← 0
 │ ? mode = 5 → q.pool.places.push(1)
 │ Δ post.offer(~q, ▾item, now)
@@ -76,14 +87,15 @@ control deliver(
 │ ? book.owner ≠ 1 → ■ broken
 │ Δ jobs.locate(q.pool.directory, 2): found {key} │ missing → ■ broken
 │ Δ jobs.read(q.pool.directory, key): found {j} │ missing → ■ broken
+│ Δ home.read(q): found {primary} │ missing → ■ broken
 │ ? code = 0 →
-│ ┆ ? q.tube.waiting ≠ 0 ∨ len(q.tube.ready) ≠ 0 ∨ j.reserves ≠ 1 → ■ broken
+│ ┆ ? primary.waiting ≠ 0 ∨ len(primary.ready) ≠ 0 ∨ j.reserves ≠ 1 → ■ broken
 │ ┆ Δ j.lease: held {who, until} │ free → ■ broken
 │ ┆ ? who ≠ book.owner ∨ time ≠ until → ■ broken
 │ ? code ≠ 0 →
-│ ┆ ? len(q.tube.ready) ≠ 1 ∨ q.tube.ready[0].key.id ≠ 2 → ■ broken
+│ ┆ ? len(primary.ready) ≠ 1 ∨ primary.ready[0].key.id ≠ 2 → ■ broken
 │ ┆ Δ j.lease: free │ held → ■ broken
-│ ■ result {code, time, len(book.due.items), q.tube.waiting, j.reserves}
+│ ■ result {code, time, len(book.due.items), primary.waiting, j.reserves}
 ╵
 
 control drop_receiver(f: future<output.pending>) ■ gone

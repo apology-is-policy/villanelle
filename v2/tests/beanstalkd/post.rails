@@ -1,3 +1,4 @@
+import "home.rails" as home
 import "mine.rails" as sample
 import "../../applications/beanstalkd/activity.rails" as activity
 import "../../applications/beanstalkd/held.rails" as held
@@ -36,9 +37,14 @@ control attempt(
 │ └ inconsistent {back} →
 │   ┆ Δ held.reclaim(~book, owner, back): resumed │ refused → ■ broken
 │   ┆ ■ refused {6}
-│ counted := q.tube.waiting
-│ ? damage = 2 → q.tube.waiting ← 0
-│ ? damage = 3 → q.tube.watchers ← 0
+│ Δ home.edit(~q)
+│ ├ found {backing, primary}
+│ └ missing →
+│   ┆ Δ post.withdraw(~q, ▾item): withdrawn │ inconsistent
+│   ┆ ■ broken
+│ counted := primary.waiting
+│ ? damage = 2 → primary.waiting ← 0
+│ ? damage = 3 → primary.watchers ← 0
 │ Δ post.withdraw(~q, ▾item)
 │ ├ withdrawn {back}
 │ └ inconsistent {other} →
@@ -58,11 +64,12 @@ pub control check(
     ■ broken
 │ q: &~session.queue := ~open(common)
 │ ? book.owner ≠ 1 ∨ (q.people.workers = 1) ≠ member.worker → ■ broken
+│ Δ home.read(q): found {primary} │ missing → ■ broken
 │ Δ held.earliest(q.pool, book)
 │ ├ found {job, until} →
 │ │ ┆ ? until ≠ 3000000000 ∨ len(book.due.items) ≠ 1 → ■ broken
-│ │ ┆ ■ observed {code, at, warning, job.id, q.tube.waiting, q.people.workers}
-│ ├ empty        → ■ observed {code, at, warning, 0, q.tube.waiting, q.people.workers}
+│ │ ┆ ■ observed {code, at, warning, job.id, primary.waiting, q.people.workers}
+│ ├ empty        → ■ observed {code, at, warning, 0, primary.waiting, q.people.workers}
 │ └ inconsistent → ■ broken
 ╵
 

@@ -1,3 +1,4 @@
+import "home.rails" as home
 import "post_offer.rails" as sample
 import "waiting_rows.rails" as storage
 import "waiter.rails" as previous
@@ -32,7 +33,8 @@ pub control pair(
 │ ├ deadline_soon → ■ broken
 │ ├ overflow      → ■ broken
 │ └ inconsistent  → ■ broken
-│ ? q.tube.waiting ≠ 2 → ■ broken
+│ Δ home.read(q): found {primary} │ missing → ■ broken
+│ ? primary.waiting ≠ 2 → ■ broken
 │ ■ ready {answer, other}
 ╵
 
@@ -47,7 +49,8 @@ control start(q: &~session.queue, t: &~rows.table, key: room.ticket) ■ paused 
 │ ├ finished     → ■ broken
 │ ├ missing      → ■ broken
 │ └ inconsistent → ■ broken
-│ ? q.tube.waiting ≠ 2 ∨ len(t.rows) ≠ 2 ∨ len(t.seats.clients) ≠ 2 → ■ broken
+│ Δ home.read(q): found {primary} │ missing → ■ broken
+│ ? primary.waiting ≠ 2 ∨ len(t.rows) ≠ 2 ∨ len(t.seats.clients) ≠ 2 → ■ broken
 │ ? t.rows[0].client ≠ 1 ∨ t.rows[1].client ≠ 0 → ■ broken
 │ ? t.seats.clients[0].position ≠ 1 ∨ t.seats.clients[1].position ≠ 0 → ■ broken
 │ Δ lines.front(t.seats.lists, 0): chosen {client, pos} │ empty → ■ broken │ invalid → ■ broken
@@ -66,10 +69,11 @@ control exchange(t: &~rows.table) ■ moved │ broken
 control send(q: &~session.queue, t: &~rows.table, key: room.ticket, mode: u8, now: i64)
     ■ ended {n: u8, at: i64} │ broken
 │ ? mode = 1 → ■ ended {1, 0}
+│ Δ home.edit(~q): found {backing, primary} │ missing → ■ broken
 │ ? mode = 7 →
-│ ┆ q.tube.waiting ← 0
+│ ┆ primary.waiting ← 0
 │ ┆ ■ ended {5, 0}
-│ ? mode = 6 → q.tube.waiting ← 0
+│ ? mode = 6 → primary.waiting ← 0
 │ Δ rows.offer(~q, ~t, key, now)
 │ ├ finished {why}
 │ ├ waiting      → ■ broken
@@ -97,9 +101,10 @@ pub control pickup(q: &~session.queue, t: &~rows.table, key: room.ticket)
 │   ┆ ■ broken
 │ ? book.owner ≠ key.owner → ■ broken
 │ Δ previous.code(why): read {n, at}
+│ Δ home.read(q): found {primary} │ missing → ■ broken
 │ Δ held.oldest(q.pool, book)
-│ ├ found {job, time} → ■ read {n, at, len(book.due.items), job.id, q.tube.waiting}
-│ ├ empty             → ■ read {n, at, 0, 0, q.tube.waiting}
+│ ├ found {job, time} → ■ read {n, at, len(book.due.items), job.id, primary.waiting}
+│ ├ empty             → ■ read {n, at, 0, 0, primary.waiting}
 │ └ inconsistent      → ■ broken
 ╵
 

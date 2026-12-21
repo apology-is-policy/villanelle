@@ -3255,6 +3255,10 @@ Four asynchronous fixtures read the default through
 the shared test helper (section 16.580). The shape of
 the production queue remains unchanged.
 
+The six fixtures in section 16.581 inspect and disturb a
+posted request through the test helpers. They still check
+the counters, job order and outcomes after refusal.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

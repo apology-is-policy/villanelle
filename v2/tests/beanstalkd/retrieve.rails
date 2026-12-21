@@ -1,3 +1,4 @@
+import "home.rails" as home
 import "mine.rails" as sample
 import "waiter.rails" as previous
 import "../../applications/beanstalkd/dispatch.rails" as dispatch
@@ -14,7 +15,8 @@ control deliver(common: &cell<session.queue>, table: &cell<rows.table>, now: i64
 │ t: &~rows.table := ~open(table)
 │ q: &~session.queue := ~open(common)
 │ ? mode = 5 →
-│ ┆ q.tube.waiting ← 0
+│ ┆ Δ home.edit(~q): found {backing, primary} │ missing → ■ broken
+│ ┆ primary.waiting ← 0
 │ ┆ ■ ready
 │ ? mode = 0 → ■ ready
 │ Δ dispatch.drain(~q, ~t, now): idle {count, stopped} │ inconsistent → ■ broken
@@ -44,7 +46,8 @@ control pickup(
 │ Δ previous.code(why): read {code, until}
 │ t: &~rows.table := ~open(table)
 │ q: &~session.queue := ~open(common)
-│ ? len(t.rows) ≠ 0 ∨ q.tube.waiting ≠ 0 ∨ book.owner ≠ key.owner → ■ broken
+│ Δ home.read(q): found {primary} │ missing → ■ broken
+│ ? len(t.rows) ≠ 0 ∨ primary.waiting ≠ 0 ∨ book.owner ≠ key.owner → ■ broken
 │ ? len(t.seats.lists.lines) ≠ 1 ∨ len(t.seats.lists.lines[0].entries) ≠ 0 → ■ broken
 │ Δ held.oldest(q.pool, book)
 │ ├ found {job, time} → ■ result {code, until, len(book.due.items), job.id}

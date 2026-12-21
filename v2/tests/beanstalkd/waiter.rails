@@ -1,3 +1,4 @@
+import "home.rails" as home
 import "post_offer.rails" as sample
 import "../../applications/beanstalkd/held.rails" as held
 import "../../applications/beanstalkd/output.rails" as output
@@ -35,7 +36,12 @@ control try_job(q: &~session.queue, slot: waiter.entry, mode: u8, now: i64)
 │   ┆ Δ discard(~q, ▾x): cleared
 │   ┆ ■ broken
 │ ? mode = 1 ∨ mode = 7 → ■ ready {▾retry}
-│ ? mode = 6 → q.tube.waiting ← 0
+│ Δ home.edit(~q)
+│ ├ found {backing, primary}
+│ └ missing →
+│   ┆ Δ discard(~q, ▾retry): cleared
+│   ┆ ■ broken
+│ ? mode = 6 → primary.waiting ← 0
 │ Δ waiter.offer(~q, ▾retry, now)
 │ ├ finished {ended}
 │ ├ waiting {x} →
@@ -70,10 +76,20 @@ pub control finish(
     ■ read {n: u8, at: i64, size: usize, first: u64, waiting: u32} │ broken
 │ q: &~session.queue := ~open(common)
 │ Δ try_job(~q, ▾slot, mode, now): ready {item} │ broken → ■ broken
-│ ? mode = 7 → q.tube.waiting ← 0
-│ before := q.tube.waiting
+│ Δ home.edit(~q)
+│ ├ found {backing, primary}
+│ └ missing →
+│   ┆ Δ discard(~q, ▾item): cleared
+│   ┆ ■ broken
+│ ? mode = 7 → primary.waiting ← 0
+│ before := primary.waiting
 │ Δ waiter.collect(~q, 2, ▾item): refused {back} │ returned → ■ broken
-│ ? q.tube.waiting ≠ before →
+│ Δ home.read(q)
+│ ├ found {after_refusal}
+│ └ missing →
+│   ┆ Δ discard(~q, ▾back): cleared
+│   ┆ ■ broken
+│ ? after_refusal.waiting ≠ before →
 │ ┆ Δ discard(~q, ▾back): cleared
 │ ┆ ■ broken
 │ Δ waiter.collect(~q, 1, ▾back)
@@ -83,9 +99,10 @@ pub control finish(
 │   ┆ ■ broken
 │ ? book.owner ≠ 1 → ■ broken
 │ Δ code(why): read {n, at}
+│ Δ home.read(q): found {after_collection} │ missing → ■ broken
 │ Δ held.oldest(q.pool, book)
-│ ├ found {key, time} → ■ read {n, at, len(book.due.items), key.id, q.tube.waiting}
-│ ├ empty             → ■ read {n, at, 0, 0, q.tube.waiting}
+│ ├ found {key, time} → ■ read {n, at, len(book.due.items), key.id, after_collection.waiting}
+│ ├ empty             → ■ read {n, at, 0, 0, after_collection.waiting}
 │ └ inconsistent      → ■ broken
 ╵
 

@@ -20565,6 +20565,21 @@ Both interpreters agreed on all 549 runs. The checker validated
 52,652 certificates.
 A change that made the read helper refuse the default failed in every file.
 
+### 16.581 Inspecting and changing a posted request, 19 December 2026
+
+From `v2`, run `cargo test --test beanstalkd_jobs`.
+The `delete_owned`, `post`, `post_offer`, `retrieve`, `row_offer`
+and `waiter` fixtures now borrow the default for their checks.
+A fixture holding a sender still has to consume it on the
+missing path. The posting cases call `post.withdraw` there.
+A waiter discards the entry even when the lookup fails.
+
+The 373 scripts in the 6 files are byte-for-byte unchanged.
+Both interpreters agreed on all 373 runs. The checker validated
+61,934 certificates.
+Making `home.read` refuse the default failed in all six
+files. The same change to `home.edit` also failed in all six.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
