@@ -8909,6 +8909,7 @@ Approved by the author on 23 November 2026, in this order:
    up with slice 4.
 
 
+
 ## 11. Review of batches 200 to 540 (21 December 2026)
 
 Batches 200 to 540 are commits `712e50a6..610591e7` on `main`: 352 commits,
@@ -9050,7 +9051,38 @@ its bare LF before it reads them. (With a NUL in that place both report 0.)
 (`kick 4294967297` kicks one buried job, `kick 4294967296` replies
 `KICKED 0`), and the port replies `BAD_FORMAT`.
 
-### 11.4 The records
+### 11.4 The suites against changes to the port
+
+A sample, to see whether the suites that a push runs would notice a wrong
+port. `review-b540/mutants.py` drew 60 single changes (seed 1) from 1,796
+sites in the 60 modules that `server.rails` links: a comparison, a
+connective or an arithmetic operator replaced by its neighbour, a literal
+one more or one less, an assignment deleted. The 60 fall in 26 modules.
+
+- 12 the checker refuses ([P5] eight, [P4] three, [P2] one).
+- 40 fail a run of a fixture of `v2/tests/beanstalkd/` in the oracle
+  (`vn2 test` on every fixture that imports the changed module). The suites
+  assert those runs first (`v2/tests/support/beanstalkd.rs:7`); one of the 40
+  was run in `beanstalkd_jobs.rs` itself and fails there.
+- 5 more fail `beanstalkd_wire.rs`, which has cases of its own for
+  `metrics.rails`, `identity.rails` and `body.rails`.
+- 3 pass all six suites (`review-b540/survivors.py`). As read, none changes
+  what a client can see. `frames.rails:85` gives `remaining` another first
+  value, and both readers assign it before they read. `buried.rails:70`
+  turns `before = slot ∨ after = slot` into `∧`; after the check two lines
+  above it (`links[before].next ≠ slot ∨ links[after].prev ≠ slot`), either
+  equality gives the other. `tube_stats.rails:27` turns `added > u64.max -
+  base` into `≥`, which differs only where the sum is exactly `u64.max`; no
+  fixture stands on that boundary, and a server reaches it after 2⁶⁴ jobs.
+
+So no sampled change that a client could observe passes the suites. The
+sample is 60 of 1,796 sites and of simple kinds; it says nothing of the C
+host, where RA1 to RA3 are, nor of timing. The six suites take long on the
+reviewer's machine in a debug build (`beanstalkd_server.rs` 313 s,
+`beanstalkd_socket.rs` 277 s, five of them 81 minutes together with four
+threads), which is why the sample went through the fixtures first.
+
+### 11.5 The records
 
 The range added to this document one paragraph for checkpoint 200 and then
 one short entry for each oracle section from 16.249 to 16.586. A second
@@ -9115,14 +9147,12 @@ section 3 carry a day earlier than the commit that added them ("18
 December" in commits of 20 December): the day a draft was written, not the
 day it passed its gate.
 
-### 11.5 What this review did not do
+### 11.6 What this review did not do
 
 It did not read the Rails sources of the port line by line, nor the 182
-fixtures; it ran them. It did not yet run its mutation sample of the port's
-sources against the suites that a push runs (`review-b540/mutants.py` is
-written; the machine was taken), so it says nothing of how strong those suites
-are. It ran no campaign of the generator and no full gate: the hosted runs
-above were read, not repeated. It did not try the port on Linux. Of the nine
-measurement reports it held two against their data and ran none again. It read
-about ten headings of the 7,494 lines that the range added to `oracle.md`. The
-drafts of batches 550 and after are not on `main` and were not read.
+fixtures; it ran them. It ran no campaign of the generator and no full gate:
+the hosted runs above were read, not repeated. It did not try the port on
+Linux. Of the nine measurement reports it held two against their data and ran
+none again. It read about ten headings of the 7,494 lines that the range added
+to `oracle.md`. The drafts of batches 550 and after are not on `main` and were
+not read.

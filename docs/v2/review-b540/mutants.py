@@ -1,24 +1,26 @@
 #!/usr/bin/env python3
-"""Mutation sample of the port's Rails sources against the suites that CI runs.
+"""Mutation sample of the port's Rails sources against the fixtures that the suites run.
 
-usage: mutants.py COPY_V2 VN2 BINLIST OUT.jsonl SEED COUNT
+usage: mutants.py COPY_V2 VN2 OUT.jsonl SEED COUNT
 
-COPY_V2  a scratch copy of the crate directory (applications, library, tests)
+COPY_V2  a scratch copy of the crate directory (applications, library, tests),
+         with `experiments/collections_review/tube_names` beside it
 VN2      a release vn2 built from the same revision
-BINLIST  a file naming the six beanstalkd test binaries, one path a line
 Every mutant changes one token or deletes one assignment in a module that
 server.rails links. Per mutant: `vn2 check server.rails`; where the checker
-accepts, each test binary runs with the copy as its working directory.
-The file is restored after each mutant and compared with its original.
+accepts, `vn2 test` on every fixture of `tests/beanstalkd` that imports the
+changed module, directly or not. Those are the runs that the suites
+`v2/tests/beanstalkd_*.rs` hold in the oracle; a mutant that survives them
+still has to pass the suites themselves, which also drive the executable.
+The file is restored after each mutant.
 """
 import json, os, random, re, subprocess, sys, time
 
-copy, vn2, binlist, out, seed, count = sys.argv[1:7]
+copy, vn2, out, seed, count = sys.argv[1:6]
 seed, count = int(seed), int(count)
 root = os.path.join(copy, "applications/beanstalkd")
-bins = [l.strip() for l in open(binlist) if l.strip()]
 
-def linked():
+def closure(start):
     seen = set()
     def walk(p):
         p = os.path.normpath(p)
@@ -29,8 +31,18 @@ def linked():
             m = re.match(r'\s*(?:pub\s+)?import "([^"]+)"', line)
             if m:
                 walk(os.path.join(os.path.dirname(p), m.group(1)))
-    walk(os.path.join(root, "server.rails"))
-    return sorted(s for s in seen if s.startswith(root))
+    walk(start)
+    return seen
+
+def linked():
+    return sorted(s for s in closure(os.path.join(root, "server.rails")) if s.startswith(root))
+
+fixtures = os.path.join(copy, "tests/beanstalkd")
+users = {}
+for name in sorted(os.listdir(fixtures)):
+    if name.endswith(".rails"):
+        for module in closure(os.path.join(fixtures, name)):
+            users.setdefault(module, []).append(os.path.join("tests/beanstalkd", name))
 
 SWAPS = {" < ": " ≤ ", " ≤ ": " < ", " > ": " ≥ ", " ≥ ": " > ", " = ": " ≠ ", " ≠ ": " = ",
          " ∧ ": " ∨ ", " ∨ ": " ∧ ", " + ": " - ", " - ": " + ", " +% ": " -% ", " -% ": " +% "}
@@ -79,7 +91,6 @@ for site in every:
         break
 print(f"{len(every)} sites in {len(texts)} modules; {len(chosen)} drawn with seed {seed}", flush=True)
 
-env = dict(os.environ)
 with open(out, "a") as log:
     for i, (path, n, kind, new) in enumerate(chosen):
         original = "\n".join(texts[path])
@@ -101,25 +112,23 @@ with open(out, "a") as log:
                 record["why"] = (check.stdout + check.stderr).strip().split("\n")[0][:300]
             else:
                 record["verdict"] = "survived"
-                for b in bins:
-                    try:
-                        run = subprocess.run([b], cwd=copy, capture_output=True, text=True, timeout=1500, env=env)
-                    except subprocess.TimeoutExpired:
-                        record["verdict"] = "killed"
-                        record["by"] = os.path.basename(b) + " (timeout)"
-                        break
-                    if run.returncode != 0:
-                        failed = re.findall(r"^test (\S+) \.\.\. FAILED", run.stdout, re.M)
-                        record["verdict"] = "killed"
-                        record["by"] = os.path.basename(b).split("-")[0]
-                        record["failed"] = len(failed)
-                        record["first"] = failed[:3]
-                        panic = re.search(r"panicked at [^\n]*\n([^\n]*)", run.stdout + run.stderr)
-                        record["panic"] = panic.group(1)[:300] if panic else ""
-                        break
+                files = users.get(os.path.normpath(path), [])
+                record["fixtures"] = len(files)
+                chunks = [files[k::6] for k in range(6) if files[k::6]]
+                jobs = [subprocess.Popen([vn2, "test", *chunk], cwd=copy, stdout=subprocess.PIPE,
+                                         stderr=subprocess.STDOUT, text=True) for chunk in chunks]
+                failing = []
+                for job in jobs:
+                    text = job.communicate()[0]
+                    if job.returncode != 0:
+                        failing += [l for l in text.split("\n") if l.startswith("tests/")]
+                if failing:
+                    record["verdict"] = "killed"
+                    record["failed"] = len(failing)
+                    record["first"] = failing[0][:300]
         finally:
             open(path, "w", encoding="utf-8").write(original)
         record["seconds"] = round(time.time() - t, 1)
         log.write(json.dumps(record, ensure_ascii=False) + "\n")
         log.flush()
-        print(i, record["file"], record["line"], kind, record["verdict"], record.get("by", ""), record["seconds"], flush=True)
+        print(i, record["file"], record["line"], kind, record["verdict"], record.get("fixtures", ""), record["seconds"], flush=True)

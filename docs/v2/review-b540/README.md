@@ -17,7 +17,8 @@ started by the probes, on loopback ports that the system chooses.
 | `bounds.py UPSTREAM QUEUE` | 34 cases at the limits of numbers, bodies, lines and names | none |
 | `diff.py UPSTREAM QUEUE good\|bad SEED COUNT [STEPS]` | The same random commands on three connections to both servers, every reply compared | none (`good`); RA4, RA5 (`bad`) |
 | `timed.py UPSTREAM QUEUE SEED COUNT [STEPS]` | Commands at scheduled instants; replies and their arrival times compared, to 0.30 s | none |
-| `mutants.py COPY VN2 BINARIES OUT SEED COUNT` | One change at a time to a module that the server links, then the checker and the suites of `v2/tests/beanstalkd_*.rs` | not run yet |
+| `mutants.py COPY VN2 OUT SEED COUNT` | One change at a time to a module that the server links, then the checker and the fixtures that import the module | section 11.4 |
+| `survivors.py COPY RESULTS OUT INDEXES BINARY...` | The mutants that pass the fixtures, through the test binaries of `v2/tests/beanstalkd_*.rs` | section 11.4 |
 
 [`results.txt`](results.txt) has the commands that were run and what they
 printed, on an Apple M2 with macOS. `diff.py` and `timed.py` start two

@@ -71,3 +71,74 @@ writes.rails: write:11: the compiler's limit of 2000000 steps was reached before
 22 queries, 615 candidates (177 by an earlier lemma), 371 theory checks of 32869 rows (140 refuted, 231 with a model), 479 premises added, 3196411 nodes of diagrams, 231 tableaus, 0 exchanges writing 0 entries, 0 splits, 0 Omega tests with 0 splinters
 1 files checked, 0 certificates validated, 1 failures
 (0.67 s, 768 MB resident)
+
+$ python3 mutants.py COPY VN2 mutants.jsonl 1 60      (COPY: the crate at 610591e7, with experiments/collections_review/tube_names beside it)
+1796 sites in 60 modules; 60 drawn with seed 1
+ 0 waiting_lines.rails:146 swap killed (61 fixtures)
+ 1 store.rails:122 delete killed (125 fixtures)
+ 2 store.rails:107 swap killed (125 fixtures)
+ 3 dispatch.rails:16 swap killed (44 fixtures)
+ 4 commands.rails:37 literal killed (29 fixtures)
+ 5 waiting_lines.rails:149 swap killed (61 fixtures)
+ 6 metrics.rails:17 swap survived (26 fixtures)
+ 7 tube_stats.rails:74 swap killed (85 fixtures)
+ 8 output.rails:46 literal killed (100 fixtures)
+ 9 commands.rails:14 literal rejected
+10 buried.rails:65 swap killed (135 fixtures)
+11 output.rails:20 literal killed (100 fixtures)
+12 schedule.rails:40 swap rejected
+13 frames.rails:85 literal survived (26 fixtures)
+14 server.rails:12 literal killed (1 fixtures)
+15 clock_wake.rails:43 literal killed (27 fixtures)
+16 wire.rails:23 swap rejected
+17 buried.rails:40 swap rejected
+18 waiting_lines.rails:70 swap killed (61 fixtures)
+19 commands.rails:130 swap killed (29 fixtures)
+20 client.rails:434 swap killed (25 fixtures)
+21 waiting_lines.rails:136 swap rejected
+22 wire.rails:10 swap rejected
+23 activity.rails:111 literal killed (71 fixtures)
+24 wire.rails:36 swap killed (111 fixtures)
+25 body.rails:21 literal survived (30 fixtures)
+26 service.rails:50 literal killed (7 fixtures)
+27 metrics.rails:14 literal survived (26 fixtures)
+28 held.rails:277 swap killed (74 fixtures)
+29 waiting_lines.rails:148 literal killed (61 fixtures)
+30 pending.rails:30 delete killed (53 fixtures)
+31 tube_lifetime.rails:22 swap killed (37 fixtures)
+32 dispatch.rails:48 literal killed (44 fixtures)
+33 schedule.rails:38 literal killed (132 fixtures)
+34 wire.rails:64 swap rejected
+35 identity.rails:26 literal survived (26 fixtures)
+36 activity.rails:127 swap killed (71 fixtures)
+37 wait_room.rails:33 swap killed (57 fixtures)
+38 output.rails:25 literal killed (100 fixtures)
+39 wire.rails:17 literal killed (111 fixtures)
+40 buried.rails:68 swap killed (135 fixtures)
+41 log_stats.rails:12 literal killed (69 fixtures)
+42 wire.rails:66 swap killed (111 fixtures)
+43 wait_hall.rails:47 literal killed (41 fixtures)
+44 buried.rails:70 swap survived (135 fixtures)
+45 session.rails:39 swap rejected
+46 activity.rails:118 literal killed (71 fixtures)
+47 store.rails:152 swap rejected
+48 metrics.rails:16 literal survived (26 fixtures)
+49 commands.rails:9 swap rejected
+50 schedule.rails:58 swap rejected
+51 tube_lifetime.rails:10 swap killed (37 fixtures)
+52 wait_hall.rails:54 swap killed (41 fixtures)
+53 activity.rails:124 swap killed (71 fixtures)
+54 waiting_lines.rails:170 literal killed (61 fixtures)
+55 tube_stats.rails:27 swap survived (85 fixtures)
+56 activity.rails:14 delete killed (71 fixtures)
+57 jobs.rails:74 swap rejected
+58 schedule.rails:101 swap killed (132 fixtures)
+59 activity.rails:114 swap killed (71 fixtures)
+rejected 12, killed 40, survived 8
+
+$ python3 survivors.py COPY mutants.jsonl survivors.jsonl all BEANSTALKD_WIRE
+6, 25, 27, 35, 48: killed by beanstalkd_wire
+13, 44, 55: survived
+$ python3 survivors.py COPY mutants.jsonl survivors.jsonl 13+44+55 BEANSTALKD_SERVER BEANSTALKD_SOCKET BEANSTALKD_JOBS BEANSTALKD_LOG BEANSTALKD_TRANSPORT
+13+44+55: survived (4,847 s, four test threads, debug build)
+Mutant 10 (killed by the fixture buried.rails) in beanstalkd_jobs with the filter buried_jobs: 1 failed, at tests/support/beanstalkd.rs:7
