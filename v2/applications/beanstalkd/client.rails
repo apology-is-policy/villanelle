@@ -53,13 +53,18 @@ pub control close(common: &cell<session.queue>, table: &cell<rows.table>, who: p
 │ ~r := receipt
 │ ok: bool := Δ finish_write(common, ~r): clear → true │ inconsistent → false
 │ ~book := held_jobs
-│ end: Δ hall.disconnect(common, table, member, key, ~book, clock.source.live)
+│ end: Δ hall.disconnect(common, table, member, key, selected, ~book, clock.source.live)
 │ ├ left →
 │ │ ┆ Δ transport.close(▾link): closed │ failed → ■ failed
 │ │ ┆ ? ok → ■ closed
 │ │ ┆ ■ failed
 │ ├ stalled
-│ └ inconsistent
+│ └ inconsistent →
+│   ┆ Δ hall.close_failed(common, table, key, ~book)
+│   ┆ ├ released
+│   ┆ └ stalled →
+│   ┆   ┆ Δ transport.close(▾link): closed │ failed
+│   ┆   ┆ ■ stalled
 │ Δ transport.close(▾link): closed │ failed
 ╞═ end.stalled: ■ stalled
 │ ■ failed

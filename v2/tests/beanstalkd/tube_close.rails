@@ -1,0 +1,316 @@
+import "one_client.rails" as solo
+import "../../applications/beanstalkd/client.rails" as client
+import "../../applications/beanstalkd/wait_room.rails" as room
+import "../../applications/beanstalkd/transport.rails" as transport
+import "../../applications/beanstalkd/schedule.rails" as schedule
+import "tube_depart.rails" as sample
+import "tube_jobs.rails" as jobs
+import "wake_disconnect.rails" as claims
+import "wake_pair.rails" as pair
+import "../../applications/beanstalkd/clock.rails" as clock
+import "../../applications/beanstalkd/held.rails" as held
+import "../../applications/beanstalkd/ownership.rails" as ownership
+import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/wait_hall.rails" as hall
+import "../../applications/beanstalkd/waiting_rows.rails" as rows
+
+control third(common: &cell<session.queue>, slot: usize) ■ stored │ broken
+│ q: &~session.queue := ~open(common)
+│ Δ jobs.add(~q, slot, 3, 0, 3): issued → ■ stored │ broken → ■ broken
+╵
+
+async control observe(
+    common: &cell<session.queue>, table: &cell<rows.table>, slot: usize, start: usize,
+    paused: bool, from: clock.source
+)
+    ■ seen {
+          code: u8,
+          state: [usize],
+          ids: [u64],
+          times: [i64],
+          listing: [usize],
+          free: [usize],
+          ready: [usize]
+      }
+    ■ broken
+    uses clock.read
+│ Δ hall.join(common, table): joined {p, peer} │ full → ■ broken │ inconsistent → ■ broken
+│ Δ hall.join(common, table): joined {~member, key} │ full → ■ broken │ inconsistent → ■ broken
+│ Δ sample.setup(common, table, key, peer): chosen {current} │ broken → ■ broken
+│ Δ held.create(key.owner): made {~book}
+│ Δ claims.setup(common, ~book, ~member, true): ready │ broken → ■ broken
+│ Δ third(common, slot): stored │ broken → ■ broken
+│ Δ ownership.claim(common, ~book, ~member, 3, 0)
+│ ├ reserved
+│ ├ missing      → ■ broken
+│ ├ overflow     → ■ broken
+│ ├ exhausted    → ■ broken
+│ └ inconsistent → ■ broken
+│ ? paused → Δ session.pause(common, 0, 5): paused │ overflow → ■ broken │ inconsistent → ■ broken
+│ Δ pair.cursor_in(table, start, 9): set │ broken → ■ broken
+│ Δ pair.join(common, table): waiting {a} │ broken → ■ broken
+│ Δ pair.join(common, table): waiting {b} │ broken → ■ broken
+│ code: u8 := Δ hall.disconnect(common, table, member, key, current, ~book, from)
+│ ├ left         → 0
+│ ├ inconsistent → 1
+│ └ stalled      → 2
+│ ? len(book.due.items) ≠ 0 → ■ broken
+│ Δ await pair.finish_in(common, table, a, b, 9)
+│ ├ result {counts, ids, times}
+│ └ broken → ■ broken
+│ Δ sample.snapshot(common, table, key): observed {listing, free, ready} │ broken → ■ broken
+│ Δ held.create(peer.owner): made {~other}
+│ Δ hall.depart(common, table, p, peer, ~other): left │ inconsistent → ■ broken
+│ ■ seen {code, counts, ids, times, listing, free, ready}
+╵
+
+pub async control probe(slot: usize, start: usize, paused: bool, live: bool, at: i64)
+    ■ seen {
+          code: u8,
+          state: [usize],
+          ids: [u64],
+          times: [i64],
+          listing: [usize],
+          free: [usize],
+          ready: [usize]
+      }
+    ■ broken
+    uses clock.read
+│ Δ session.create(): made {common}
+│ Δ hall.create(): made {table}
+│ from := ? live → clock.source.live │ clock.source.fixed {at}
+│ r: Δ await observe(common, table, slot, start, paused, from)
+│ ├ seen {code, counts, ids, times, listing, free, ready}
+│ └ broken
+│ Δ hall.close(common, ▾table): closed │ inconsistent → ■ broken
+╞═ r.broken: ■ broken
+│ ■ seen {code, counts, ids, times, listing, free, ready}
+╵
+
+control disturb(
+    common: &cell<session.queue>, table: &cell<rows.table>, who: &~client.peer,
+    reserved: bool, mode: u8
+) ■ set │ broken
+│ ~slots: [usize] := []
+│ ? reserved → slots.push(0)
+│ Δ sample.fill(common, ~who.member, ~who.book, slots): ready │ broken → ■ broken
+│ ? mode = 4 →
+│ ┆ who.book.owner ← 99
+│ ┆ ■ set
+│ ? mode = 5 →
+│ ┆ t: &~rows.table := ~open(table)
+│ ┆ ? len(t.seats.clients) ≠ 1 → ■ broken
+│ ┆ t.seats.clients[0].position ← 0
+│ ┆ ■ set
+│ ? mode = 7 →
+│ ┆ rows_state: &~rows.table := ~open(table)
+│ ┆ Δ room.depart(~rows_state.seats, who.key)
+│ ┆ ├ left         → ■ set
+│ ┆ ├ missing      → ■ broken
+│ ┆ ├ busy         → ■ broken
+│ ┆ └ inconsistent → ■ broken
+│ ? mode = 8 →
+│ ┆ who.selected ← 7
+│ ┆ ■ set
+│ q: &~session.queue := ~open(common)
+│ ? len(q.tubes.states) ≠ 1 → ■ broken
+│ ? mode = 1 →
+│ ┆ q.tubes.states[0].users ← 0
+│ ┆ ■ set
+│ ? mode = 2 →
+│ ┆ q.tubes.states[0].watchers ← 0
+│ ┆ ■ set
+│ ? mode = 3 →
+│ ┆ q.people.producers ← 0
+│ ┆ ■ set
+│ ? mode = 6 → q.tubes.states[0].total_deletes ← 1
+│ ■ set
+╵
+
+pub control terminal(link: queue_connection, reserved: bool, mode: u8)
+    ■ closed {code: u8, idle: bool, current: u32, users: u32, watchers: u32, ready: usize}
+    ■ broken
+    uses clock.read
+│ Δ session.create(): made {common}
+│ Δ solo.join(common, ▾link)
+│ ├ joined {~who, table}
+│ ├ full   → ■ broken
+│ └ failed → ■ broken
+│ Δ disturb(common, table, ~who, reserved, mode)
+│ ├ set
+│ └ broken → Δ solo.close(common, ▾table, ▾who): closed → ■ broken │ failed → ■ broken
+│ code: u8 := Δ client.close(common, table, ▾who)
+│ ├ closed  → 0
+│ ├ failed  → 1
+│ └ stalled → 2
+│ idle: bool := Δ hall.close(common, ▾table): closed → true │ inconsistent → false
+│ q := contents(common)
+│ ? len(q.tubes.states) ≠ 1 → ■ broken
+│ t: &schedule.tube := q.tubes.states[0]
+│ ■ closed {code, idle, q.people.current, t.users, t.watchers, len(t.ready)}
+╵
+
+//! run probe(1, 0, false, false, 15) => done seen {0, [0, 0, 0, 1], [1, 2], [5000000015, 5000000015], [0, 1, 8, 6, 7, 5], [2, 4, 3], [0, 1, 0, 0, 0, 0]} trace []
+//! run probe(1, 0, false, true, 0) with [queue_now -> at {4999999999}] => done seen {0, [0, 0, 0, 1], [1, 2], [9999999999, 9999999999], [0, 1, 8, 6, 7, 5], [2, 4, 3], [0, 1, 0, 0, 0, 0]} trace [queue_now() -> at {4999999999}]
+//! run probe(1, 0, false, true, 0) with [queue_now -> at {5000000000}] => done seen {0, [0, 0, 0, 1], [1, 2], [10000000000, 10000000000], [0, 1, 8, 6, 7, 5], [2, 4, 3], [0, 1, 0, 0, 0, 0]} trace [queue_now() -> at {5000000000}]
+//! run probe(1, 0, false, true, 0) with [queue_now -> failed] => done seen {2, [2, 2, 0, 0], [0, 0], [0, 0], [0, 1, 8, 6, 7, 5], [2, 4, 3], [2, 1, 0, 0, 0, 0]} trace [queue_now() -> failed]
+//! run probe(1, 0, true, false, 15) => done seen {0, [2, 2, 0, 0], [0, 0], [0, 0], [0, 1, 8, 6, 7, 5], [2, 4, 3], [2, 1, 0, 0, 0, 0]} trace []
+//! run probe(1, 0, true, true, 0) with [queue_now -> at {4999999999}] => done seen {0, [2, 2, 0, 0], [0, 0], [0, 0], [0, 1, 8, 6, 7, 5], [2, 4, 3], [2, 1, 0, 0, 0, 0]} trace [queue_now() -> at {4999999999}]
+//! run probe(1, 0, true, true, 0) with [queue_now -> at {5000000000}] => done seen {0, [0, 0, 0, 1], [1, 2], [10000000000, 10000000000], [0, 1, 8, 6, 7, 5], [2, 4, 3], [0, 1, 0, 0, 0, 0]} trace [queue_now() -> at {5000000000}]
+//! run probe(1, 0, true, true, 0) with [queue_now -> failed] => done seen {2, [2, 2, 0, 0], [0, 0], [0, 0], [0, 1, 8, 6, 7, 5], [2, 4, 3], [2, 1, 0, 0, 0, 0]} trace [queue_now() -> failed]
+//! run probe(1, 1, false, false, 15) => done seen {0, [0, 0, 0, 1], [2, 1], [5000000015, 5000000015], [0, 1, 8, 6, 7, 5], [2, 4, 3], [0, 1, 0, 0, 0, 0]} trace []
+//! run probe(1, 1, false, true, 0) with [queue_now -> at {4999999999}] => done seen {0, [0, 0, 0, 1], [2, 1], [9999999999, 9999999999], [0, 1, 8, 6, 7, 5], [2, 4, 3], [0, 1, 0, 0, 0, 0]} trace [queue_now() -> at {4999999999}]
+//! run probe(1, 1, false, true, 0) with [queue_now -> at {5000000000}] => done seen {0, [0, 0, 0, 1], [2, 1], [10000000000, 10000000000], [0, 1, 8, 6, 7, 5], [2, 4, 3], [0, 1, 0, 0, 0, 0]} trace [queue_now() -> at {5000000000}]
+//! run probe(1, 1, false, true, 0) with [queue_now -> failed] => done seen {2, [2, 2, 0, 1], [0, 0], [0, 0], [0, 1, 8, 6, 7, 5], [2, 4, 3], [2, 1, 0, 0, 0, 0]} trace [queue_now() -> failed]
+//! run probe(1, 1, true, false, 15) => done seen {0, [2, 2, 0, 1], [0, 0], [0, 0], [0, 1, 8, 6, 7, 5], [2, 4, 3], [2, 1, 0, 0, 0, 0]} trace []
+//! run probe(1, 1, true, true, 0) with [queue_now -> at {4999999999}] => done seen {0, [2, 2, 0, 1], [0, 0], [0, 0], [0, 1, 8, 6, 7, 5], [2, 4, 3], [2, 1, 0, 0, 0, 0]} trace [queue_now() -> at {4999999999}]
+//! run probe(1, 1, true, true, 0) with [queue_now -> at {5000000000}] => done seen {0, [0, 0, 0, 1], [2, 1], [10000000000, 10000000000], [0, 1, 8, 6, 7, 5], [2, 4, 3], [0, 1, 0, 0, 0, 0]} trace [queue_now() -> at {5000000000}]
+//! run probe(1, 1, true, true, 0) with [queue_now -> failed] => done seen {2, [2, 2, 0, 1], [0, 0], [0, 0], [0, 1, 8, 6, 7, 5], [2, 4, 3], [2, 1, 0, 0, 0, 0]} trace [queue_now() -> failed]
+//! run probe(2, 0, false, false, 15) => done seen {0, [0, 0, 0, 1], [1, 2], [5000000015, 5000000015], [0, 6, 2, 7, 8, 5], [4, 3, 1], [0, 0, 1, 0, 0, 0]} trace []
+//! run probe(2, 0, false, true, 0) with [queue_now -> at {4999999999}] => done seen {0, [0, 0, 0, 1], [1, 2], [9999999999, 9999999999], [0, 6, 2, 7, 8, 5], [4, 3, 1], [0, 0, 1, 0, 0, 0]} trace [queue_now() -> at {4999999999}]
+//! run probe(2, 0, false, true, 0) with [queue_now -> at {5000000000}] => done seen {0, [0, 0, 0, 1], [1, 2], [10000000000, 10000000000], [0, 6, 2, 7, 8, 5], [4, 3, 1], [0, 0, 1, 0, 0, 0]} trace [queue_now() -> at {5000000000}]
+//! run probe(2, 0, false, true, 0) with [queue_now -> failed] => done seen {2, [2, 2, 0, 0], [0, 0], [0, 0], [0, 6, 2, 7, 8, 5], [4, 3, 1], [2, 0, 1, 0, 0, 0]} trace [queue_now() -> failed]
+//! run probe(2, 0, true, false, 15) => done seen {0, [2, 2, 0, 0], [0, 0], [0, 0], [0, 6, 2, 7, 8, 5], [4, 3, 1], [2, 0, 1, 0, 0, 0]} trace []
+//! run probe(2, 0, true, true, 0) with [queue_now -> at {4999999999}] => done seen {0, [2, 2, 0, 0], [0, 0], [0, 0], [0, 6, 2, 7, 8, 5], [4, 3, 1], [2, 0, 1, 0, 0, 0]} trace [queue_now() -> at {4999999999}]
+//! run probe(2, 0, true, true, 0) with [queue_now -> at {5000000000}] => done seen {0, [0, 0, 0, 1], [1, 2], [10000000000, 10000000000], [0, 6, 2, 7, 8, 5], [4, 3, 1], [0, 0, 1, 0, 0, 0]} trace [queue_now() -> at {5000000000}]
+//! run probe(2, 0, true, true, 0) with [queue_now -> failed] => done seen {2, [2, 2, 0, 0], [0, 0], [0, 0], [0, 6, 2, 7, 8, 5], [4, 3, 1], [2, 0, 1, 0, 0, 0]} trace [queue_now() -> failed]
+//! run probe(2, 1, false, false, 15) => done seen {0, [0, 0, 0, 1], [2, 1], [5000000015, 5000000015], [0, 6, 2, 7, 8, 5], [4, 3, 1], [0, 0, 1, 0, 0, 0]} trace []
+//! run probe(2, 1, false, true, 0) with [queue_now -> at {4999999999}] => done seen {0, [0, 0, 0, 1], [2, 1], [9999999999, 9999999999], [0, 6, 2, 7, 8, 5], [4, 3, 1], [0, 0, 1, 0, 0, 0]} trace [queue_now() -> at {4999999999}]
+//! run probe(2, 1, false, true, 0) with [queue_now -> at {5000000000}] => done seen {0, [0, 0, 0, 1], [2, 1], [10000000000, 10000000000], [0, 6, 2, 7, 8, 5], [4, 3, 1], [0, 0, 1, 0, 0, 0]} trace [queue_now() -> at {5000000000}]
+//! run probe(2, 1, false, true, 0) with [queue_now -> failed] => done seen {2, [2, 2, 0, 1], [0, 0], [0, 0], [0, 6, 2, 7, 8, 5], [4, 3, 1], [2, 0, 1, 0, 0, 0]} trace [queue_now() -> failed]
+//! run probe(2, 1, true, false, 15) => done seen {0, [2, 2, 0, 1], [0, 0], [0, 0], [0, 6, 2, 7, 8, 5], [4, 3, 1], [2, 0, 1, 0, 0, 0]} trace []
+//! run probe(2, 1, true, true, 0) with [queue_now -> at {4999999999}] => done seen {0, [2, 2, 0, 1], [0, 0], [0, 0], [0, 6, 2, 7, 8, 5], [4, 3, 1], [2, 0, 1, 0, 0, 0]} trace [queue_now() -> at {4999999999}]
+//! run probe(2, 1, true, true, 0) with [queue_now -> at {5000000000}] => done seen {0, [0, 0, 0, 1], [2, 1], [10000000000, 10000000000], [0, 6, 2, 7, 8, 5], [4, 3, 1], [0, 0, 1, 0, 0, 0]} trace [queue_now() -> at {5000000000}]
+//! run probe(2, 1, true, true, 0) with [queue_now -> failed] => done seen {2, [2, 2, 0, 1], [0, 0], [0, 0], [0, 6, 2, 7, 8, 5], [4, 3, 1], [2, 0, 1, 0, 0, 0]} trace [queue_now() -> failed]
+//! run probe(3, 0, false, false, 15) => done seen {0, [0, 0, 0, 1], [1, 2], [5000000015, 5000000015], [0, 6, 8, 3, 7, 5], [2, 4, 1], [0, 0, 0, 1, 0, 0]} trace []
+//! run probe(3, 0, false, true, 0) with [queue_now -> at {4999999999}] => done seen {0, [0, 0, 0, 1], [1, 2], [9999999999, 9999999999], [0, 6, 8, 3, 7, 5], [2, 4, 1], [0, 0, 0, 1, 0, 0]} trace [queue_now() -> at {4999999999}]
+//! run probe(3, 0, false, true, 0) with [queue_now -> at {5000000000}] => done seen {0, [0, 0, 0, 1], [1, 2], [10000000000, 10000000000], [0, 6, 8, 3, 7, 5], [2, 4, 1], [0, 0, 0, 1, 0, 0]} trace [queue_now() -> at {5000000000}]
+//! run probe(3, 0, false, true, 0) with [queue_now -> failed] => done seen {2, [2, 2, 0, 0], [0, 0], [0, 0], [0, 6, 8, 3, 7, 5], [2, 4, 1], [2, 0, 0, 1, 0, 0]} trace [queue_now() -> failed]
+//! run probe(3, 0, true, false, 15) => done seen {0, [2, 2, 0, 0], [0, 0], [0, 0], [0, 6, 8, 3, 7, 5], [2, 4, 1], [2, 0, 0, 1, 0, 0]} trace []
+//! run probe(3, 0, true, true, 0) with [queue_now -> at {4999999999}] => done seen {0, [2, 2, 0, 0], [0, 0], [0, 0], [0, 6, 8, 3, 7, 5], [2, 4, 1], [2, 0, 0, 1, 0, 0]} trace [queue_now() -> at {4999999999}]
+//! run probe(3, 0, true, true, 0) with [queue_now -> at {5000000000}] => done seen {0, [0, 0, 0, 1], [1, 2], [10000000000, 10000000000], [0, 6, 8, 3, 7, 5], [2, 4, 1], [0, 0, 0, 1, 0, 0]} trace [queue_now() -> at {5000000000}]
+//! run probe(3, 0, true, true, 0) with [queue_now -> failed] => done seen {2, [2, 2, 0, 0], [0, 0], [0, 0], [0, 6, 8, 3, 7, 5], [2, 4, 1], [2, 0, 0, 1, 0, 0]} trace [queue_now() -> failed]
+//! run probe(3, 1, false, false, 15) => done seen {0, [0, 0, 0, 1], [2, 1], [5000000015, 5000000015], [0, 6, 8, 3, 7, 5], [2, 4, 1], [0, 0, 0, 1, 0, 0]} trace []
+//! run probe(3, 1, false, true, 0) with [queue_now -> at {4999999999}] => done seen {0, [0, 0, 0, 1], [2, 1], [9999999999, 9999999999], [0, 6, 8, 3, 7, 5], [2, 4, 1], [0, 0, 0, 1, 0, 0]} trace [queue_now() -> at {4999999999}]
+//! run probe(3, 1, false, true, 0) with [queue_now -> at {5000000000}] => done seen {0, [0, 0, 0, 1], [2, 1], [10000000000, 10000000000], [0, 6, 8, 3, 7, 5], [2, 4, 1], [0, 0, 0, 1, 0, 0]} trace [queue_now() -> at {5000000000}]
+//! run probe(3, 1, false, true, 0) with [queue_now -> failed] => done seen {2, [2, 2, 0, 1], [0, 0], [0, 0], [0, 6, 8, 3, 7, 5], [2, 4, 1], [2, 0, 0, 1, 0, 0]} trace [queue_now() -> failed]
+//! run probe(3, 1, true, false, 15) => done seen {0, [2, 2, 0, 1], [0, 0], [0, 0], [0, 6, 8, 3, 7, 5], [2, 4, 1], [2, 0, 0, 1, 0, 0]} trace []
+//! run probe(3, 1, true, true, 0) with [queue_now -> at {4999999999}] => done seen {0, [2, 2, 0, 1], [0, 0], [0, 0], [0, 6, 8, 3, 7, 5], [2, 4, 1], [2, 0, 0, 1, 0, 0]} trace [queue_now() -> at {4999999999}]
+//! run probe(3, 1, true, true, 0) with [queue_now -> at {5000000000}] => done seen {0, [0, 0, 0, 1], [2, 1], [10000000000, 10000000000], [0, 6, 8, 3, 7, 5], [2, 4, 1], [0, 0, 0, 1, 0, 0]} trace [queue_now() -> at {5000000000}]
+//! run probe(3, 1, true, true, 0) with [queue_now -> failed] => done seen {2, [2, 2, 0, 1], [0, 0], [0, 0], [0, 6, 8, 3, 7, 5], [2, 4, 1], [2, 0, 0, 1, 0, 0]} trace [queue_now() -> failed]
+//! run probe(4, 0, false, false, 15) => done seen {0, [0, 0, 0, 1], [1, 2], [5000000015, 5000000015], [0, 6, 8, 7, 4, 5], [2, 3, 1], [0, 0, 0, 0, 1, 0]} trace []
+//! run probe(4, 0, false, true, 0) with [queue_now -> at {4999999999}] => done seen {0, [0, 0, 0, 1], [1, 2], [9999999999, 9999999999], [0, 6, 8, 7, 4, 5], [2, 3, 1], [0, 0, 0, 0, 1, 0]} trace [queue_now() -> at {4999999999}]
+//! run probe(4, 0, false, true, 0) with [queue_now -> at {5000000000}] => done seen {0, [0, 0, 0, 1], [1, 2], [10000000000, 10000000000], [0, 6, 8, 7, 4, 5], [2, 3, 1], [0, 0, 0, 0, 1, 0]} trace [queue_now() -> at {5000000000}]
+//! run probe(4, 0, false, true, 0) with [queue_now -> failed] => done seen {2, [2, 2, 0, 0], [0, 0], [0, 0], [0, 6, 8, 7, 4, 5], [2, 3, 1], [2, 0, 0, 0, 1, 0]} trace [queue_now() -> failed]
+//! run probe(4, 0, true, false, 15) => done seen {0, [2, 2, 0, 0], [0, 0], [0, 0], [0, 6, 8, 7, 4, 5], [2, 3, 1], [2, 0, 0, 0, 1, 0]} trace []
+//! run probe(4, 0, true, true, 0) with [queue_now -> at {4999999999}] => done seen {0, [2, 2, 0, 0], [0, 0], [0, 0], [0, 6, 8, 7, 4, 5], [2, 3, 1], [2, 0, 0, 0, 1, 0]} trace [queue_now() -> at {4999999999}]
+//! run probe(4, 0, true, true, 0) with [queue_now -> at {5000000000}] => done seen {0, [0, 0, 0, 1], [1, 2], [10000000000, 10000000000], [0, 6, 8, 7, 4, 5], [2, 3, 1], [0, 0, 0, 0, 1, 0]} trace [queue_now() -> at {5000000000}]
+//! run probe(4, 0, true, true, 0) with [queue_now -> failed] => done seen {2, [2, 2, 0, 0], [0, 0], [0, 0], [0, 6, 8, 7, 4, 5], [2, 3, 1], [2, 0, 0, 0, 1, 0]} trace [queue_now() -> failed]
+//! run probe(4, 1, false, false, 15) => done seen {0, [0, 0, 0, 1], [2, 1], [5000000015, 5000000015], [0, 6, 8, 7, 4, 5], [2, 3, 1], [0, 0, 0, 0, 1, 0]} trace []
+//! run probe(4, 1, false, true, 0) with [queue_now -> at {4999999999}] => done seen {0, [0, 0, 0, 1], [2, 1], [9999999999, 9999999999], [0, 6, 8, 7, 4, 5], [2, 3, 1], [0, 0, 0, 0, 1, 0]} trace [queue_now() -> at {4999999999}]
+//! run probe(4, 1, false, true, 0) with [queue_now -> at {5000000000}] => done seen {0, [0, 0, 0, 1], [2, 1], [10000000000, 10000000000], [0, 6, 8, 7, 4, 5], [2, 3, 1], [0, 0, 0, 0, 1, 0]} trace [queue_now() -> at {5000000000}]
+//! run probe(4, 1, false, true, 0) with [queue_now -> failed] => done seen {2, [2, 2, 0, 1], [0, 0], [0, 0], [0, 6, 8, 7, 4, 5], [2, 3, 1], [2, 0, 0, 0, 1, 0]} trace [queue_now() -> failed]
+//! run probe(4, 1, true, false, 15) => done seen {0, [2, 2, 0, 1], [0, 0], [0, 0], [0, 6, 8, 7, 4, 5], [2, 3, 1], [2, 0, 0, 0, 1, 0]} trace []
+//! run probe(4, 1, true, true, 0) with [queue_now -> at {4999999999}] => done seen {0, [2, 2, 0, 1], [0, 0], [0, 0], [0, 6, 8, 7, 4, 5], [2, 3, 1], [2, 0, 0, 0, 1, 0]} trace [queue_now() -> at {4999999999}]
+//! run probe(4, 1, true, true, 0) with [queue_now -> at {5000000000}] => done seen {0, [0, 0, 0, 1], [2, 1], [10000000000, 10000000000], [0, 6, 8, 7, 4, 5], [2, 3, 1], [0, 0, 0, 0, 1, 0]} trace [queue_now() -> at {5000000000}]
+//! run probe(4, 1, true, true, 0) with [queue_now -> failed] => done seen {2, [2, 2, 0, 1], [0, 0], [0, 0], [0, 6, 8, 7, 4, 5], [2, 3, 1], [2, 0, 0, 0, 1, 0]} trace [queue_now() -> failed]
+//! run probe(5, 0, false, false, 15) => done seen {0, [0, 0, 0, 1], [1, 2], [5000000015, 5000000015], [0, 5, 8, 6, 7], [2, 4, 3, 1], [0, 1, 0, 0, 0]} trace []
+//! run probe(5, 0, false, true, 0) with [queue_now -> at {4999999999}] => done seen {0, [0, 0, 0, 1], [1, 2], [9999999999, 9999999999], [0, 5, 8, 6, 7], [2, 4, 3, 1], [0, 1, 0, 0, 0]} trace [queue_now() -> at {4999999999}]
+//! run probe(5, 0, false, true, 0) with [queue_now -> at {5000000000}] => done seen {0, [0, 0, 0, 1], [1, 2], [10000000000, 10000000000], [0, 5, 8, 6, 7], [2, 4, 3, 1], [0, 1, 0, 0, 0]} trace [queue_now() -> at {5000000000}]
+//! run probe(5, 0, false, true, 0) with [queue_now -> failed] => done seen {2, [2, 2, 0, 0], [0, 0], [0, 0], [0, 5, 8, 6, 7], [2, 4, 3, 1], [2, 1, 0, 0, 0]} trace [queue_now() -> failed]
+//! run probe(5, 0, true, false, 15) => done seen {0, [2, 2, 0, 0], [0, 0], [0, 0], [0, 5, 8, 6, 7], [2, 4, 3, 1], [2, 1, 0, 0, 0]} trace []
+//! run probe(5, 0, true, true, 0) with [queue_now -> at {4999999999}] => done seen {0, [2, 2, 0, 0], [0, 0], [0, 0], [0, 5, 8, 6, 7], [2, 4, 3, 1], [2, 1, 0, 0, 0]} trace [queue_now() -> at {4999999999}]
+//! run probe(5, 0, true, true, 0) with [queue_now -> at {5000000000}] => done seen {0, [0, 0, 0, 1], [1, 2], [10000000000, 10000000000], [0, 5, 8, 6, 7], [2, 4, 3, 1], [0, 1, 0, 0, 0]} trace [queue_now() -> at {5000000000}]
+//! run probe(5, 0, true, true, 0) with [queue_now -> failed] => done seen {2, [2, 2, 0, 0], [0, 0], [0, 0], [0, 5, 8, 6, 7], [2, 4, 3, 1], [2, 1, 0, 0, 0]} trace [queue_now() -> failed]
+//! run probe(5, 1, false, false, 15) => done seen {0, [0, 0, 0, 1], [2, 1], [5000000015, 5000000015], [0, 5, 8, 6, 7], [2, 4, 3, 1], [0, 1, 0, 0, 0]} trace []
+//! run probe(5, 1, false, true, 0) with [queue_now -> at {4999999999}] => done seen {0, [0, 0, 0, 1], [2, 1], [9999999999, 9999999999], [0, 5, 8, 6, 7], [2, 4, 3, 1], [0, 1, 0, 0, 0]} trace [queue_now() -> at {4999999999}]
+//! run probe(5, 1, false, true, 0) with [queue_now -> at {5000000000}] => done seen {0, [0, 0, 0, 1], [2, 1], [10000000000, 10000000000], [0, 5, 8, 6, 7], [2, 4, 3, 1], [0, 1, 0, 0, 0]} trace [queue_now() -> at {5000000000}]
+//! run probe(5, 1, false, true, 0) with [queue_now -> failed] => done seen {2, [2, 2, 0, 1], [0, 0], [0, 0], [0, 5, 8, 6, 7], [2, 4, 3, 1], [2, 1, 0, 0, 0]} trace [queue_now() -> failed]
+//! run probe(5, 1, true, false, 15) => done seen {0, [2, 2, 0, 1], [0, 0], [0, 0], [0, 5, 8, 6, 7], [2, 4, 3, 1], [2, 1, 0, 0, 0]} trace []
+//! run probe(5, 1, true, true, 0) with [queue_now -> at {4999999999}] => done seen {0, [2, 2, 0, 1], [0, 0], [0, 0], [0, 5, 8, 6, 7], [2, 4, 3, 1], [2, 1, 0, 0, 0]} trace [queue_now() -> at {4999999999}]
+//! run probe(5, 1, true, true, 0) with [queue_now -> at {5000000000}] => done seen {0, [0, 0, 0, 1], [2, 1], [10000000000, 10000000000], [0, 5, 8, 6, 7], [2, 4, 3, 1], [0, 1, 0, 0, 0]} trace [queue_now() -> at {5000000000}]
+//! run probe(5, 1, true, true, 0) with [queue_now -> failed] => done seen {2, [2, 2, 0, 1], [0, 0], [0, 0], [0, 5, 8, 6, 7], [2, 4, 3, 1], [2, 1, 0, 0, 0]} trace [queue_now() -> failed]
+//! run probe(6, 0, false, false, 15) => done seen {0, [0, 0, 0, 1], [1, 2], [5000000015, 5000000015], [0, 5, 8, 6, 7], [2, 4, 3, 1], [0, 0, 0, 1, 0]} trace []
+//! run probe(6, 0, false, true, 0) with [queue_now -> at {4999999999}] => done seen {0, [0, 0, 0, 1], [1, 2], [9999999999, 9999999999], [0, 5, 8, 6, 7], [2, 4, 3, 1], [0, 0, 0, 1, 0]} trace [queue_now() -> at {4999999999}]
+//! run probe(6, 0, false, true, 0) with [queue_now -> at {5000000000}] => done seen {0, [0, 0, 0, 1], [1, 2], [10000000000, 10000000000], [0, 5, 8, 6, 7], [2, 4, 3, 1], [0, 0, 0, 1, 0]} trace [queue_now() -> at {5000000000}]
+//! run probe(6, 0, false, true, 0) with [queue_now -> failed] => done seen {2, [2, 2, 0, 0], [0, 0], [0, 0], [0, 5, 8, 6, 7], [2, 4, 3, 1], [2, 0, 0, 1, 0]} trace [queue_now() -> failed]
+//! run probe(6, 0, true, false, 15) => done seen {0, [2, 2, 0, 0], [0, 0], [0, 0], [0, 5, 8, 6, 7], [2, 4, 3, 1], [2, 0, 0, 1, 0]} trace []
+//! run probe(6, 0, true, true, 0) with [queue_now -> at {4999999999}] => done seen {0, [2, 2, 0, 0], [0, 0], [0, 0], [0, 5, 8, 6, 7], [2, 4, 3, 1], [2, 0, 0, 1, 0]} trace [queue_now() -> at {4999999999}]
+//! run probe(6, 0, true, true, 0) with [queue_now -> at {5000000000}] => done seen {0, [0, 0, 0, 1], [1, 2], [10000000000, 10000000000], [0, 5, 8, 6, 7], [2, 4, 3, 1], [0, 0, 0, 1, 0]} trace [queue_now() -> at {5000000000}]
+//! run probe(6, 0, true, true, 0) with [queue_now -> failed] => done seen {2, [2, 2, 0, 0], [0, 0], [0, 0], [0, 5, 8, 6, 7], [2, 4, 3, 1], [2, 0, 0, 1, 0]} trace [queue_now() -> failed]
+//! run probe(6, 1, false, false, 15) => done seen {0, [0, 0, 0, 1], [2, 1], [5000000015, 5000000015], [0, 5, 8, 6, 7], [2, 4, 3, 1], [0, 0, 0, 1, 0]} trace []
+//! run probe(6, 1, false, true, 0) with [queue_now -> at {4999999999}] => done seen {0, [0, 0, 0, 1], [2, 1], [9999999999, 9999999999], [0, 5, 8, 6, 7], [2, 4, 3, 1], [0, 0, 0, 1, 0]} trace [queue_now() -> at {4999999999}]
+//! run probe(6, 1, false, true, 0) with [queue_now -> at {5000000000}] => done seen {0, [0, 0, 0, 1], [2, 1], [10000000000, 10000000000], [0, 5, 8, 6, 7], [2, 4, 3, 1], [0, 0, 0, 1, 0]} trace [queue_now() -> at {5000000000}]
+//! run probe(6, 1, false, true, 0) with [queue_now -> failed] => done seen {2, [2, 2, 0, 1], [0, 0], [0, 0], [0, 5, 8, 6, 7], [2, 4, 3, 1], [2, 0, 0, 1, 0]} trace [queue_now() -> failed]
+//! run probe(6, 1, true, false, 15) => done seen {0, [2, 2, 0, 1], [0, 0], [0, 0], [0, 5, 8, 6, 7], [2, 4, 3, 1], [2, 0, 0, 1, 0]} trace []
+//! run probe(6, 1, true, true, 0) with [queue_now -> at {4999999999}] => done seen {0, [2, 2, 0, 1], [0, 0], [0, 0], [0, 5, 8, 6, 7], [2, 4, 3, 1], [2, 0, 0, 1, 0]} trace [queue_now() -> at {4999999999}]
+//! run probe(6, 1, true, true, 0) with [queue_now -> at {5000000000}] => done seen {0, [0, 0, 0, 1], [2, 1], [10000000000, 10000000000], [0, 5, 8, 6, 7], [2, 4, 3, 1], [0, 0, 0, 1, 0]} trace [queue_now() -> at {5000000000}]
+//! run probe(6, 1, true, true, 0) with [queue_now -> failed] => done seen {2, [2, 2, 0, 1], [0, 0], [0, 0], [0, 5, 8, 6, 7], [2, 4, 3, 1], [2, 0, 0, 1, 0]} trace [queue_now() -> failed]
+//! run probe(7, 0, false, false, 15) => done seen {0, [0, 0, 0, 1], [1, 2], [5000000015, 5000000015], [0, 5, 8, 6, 7], [2, 4, 3, 1], [0, 0, 0, 0, 1]} trace []
+//! run probe(7, 0, false, true, 0) with [queue_now -> at {4999999999}] => done seen {0, [0, 0, 0, 1], [1, 2], [9999999999, 9999999999], [0, 5, 8, 6, 7], [2, 4, 3, 1], [0, 0, 0, 0, 1]} trace [queue_now() -> at {4999999999}]
+//! run probe(7, 0, false, true, 0) with [queue_now -> at {5000000000}] => done seen {0, [0, 0, 0, 1], [1, 2], [10000000000, 10000000000], [0, 5, 8, 6, 7], [2, 4, 3, 1], [0, 0, 0, 0, 1]} trace [queue_now() -> at {5000000000}]
+//! run probe(7, 0, false, true, 0) with [queue_now -> failed] => done seen {2, [2, 2, 0, 0], [0, 0], [0, 0], [0, 5, 8, 6, 7], [2, 4, 3, 1], [2, 0, 0, 0, 1]} trace [queue_now() -> failed]
+//! run probe(7, 0, true, false, 15) => done seen {0, [2, 2, 0, 0], [0, 0], [0, 0], [0, 5, 8, 6, 7], [2, 4, 3, 1], [2, 0, 0, 0, 1]} trace []
+//! run probe(7, 0, true, true, 0) with [queue_now -> at {4999999999}] => done seen {0, [2, 2, 0, 0], [0, 0], [0, 0], [0, 5, 8, 6, 7], [2, 4, 3, 1], [2, 0, 0, 0, 1]} trace [queue_now() -> at {4999999999}]
+//! run probe(7, 0, true, true, 0) with [queue_now -> at {5000000000}] => done seen {0, [0, 0, 0, 1], [1, 2], [10000000000, 10000000000], [0, 5, 8, 6, 7], [2, 4, 3, 1], [0, 0, 0, 0, 1]} trace [queue_now() -> at {5000000000}]
+//! run probe(7, 0, true, true, 0) with [queue_now -> failed] => done seen {2, [2, 2, 0, 0], [0, 0], [0, 0], [0, 5, 8, 6, 7], [2, 4, 3, 1], [2, 0, 0, 0, 1]} trace [queue_now() -> failed]
+//! run probe(7, 1, false, false, 15) => done seen {0, [0, 0, 0, 1], [2, 1], [5000000015, 5000000015], [0, 5, 8, 6, 7], [2, 4, 3, 1], [0, 0, 0, 0, 1]} trace []
+//! run probe(7, 1, false, true, 0) with [queue_now -> at {4999999999}] => done seen {0, [0, 0, 0, 1], [2, 1], [9999999999, 9999999999], [0, 5, 8, 6, 7], [2, 4, 3, 1], [0, 0, 0, 0, 1]} trace [queue_now() -> at {4999999999}]
+//! run probe(7, 1, false, true, 0) with [queue_now -> at {5000000000}] => done seen {0, [0, 0, 0, 1], [2, 1], [10000000000, 10000000000], [0, 5, 8, 6, 7], [2, 4, 3, 1], [0, 0, 0, 0, 1]} trace [queue_now() -> at {5000000000}]
+//! run probe(7, 1, false, true, 0) with [queue_now -> failed] => done seen {2, [2, 2, 0, 1], [0, 0], [0, 0], [0, 5, 8, 6, 7], [2, 4, 3, 1], [2, 0, 0, 0, 1]} trace [queue_now() -> failed]
+//! run probe(7, 1, true, false, 15) => done seen {0, [2, 2, 0, 1], [0, 0], [0, 0], [0, 5, 8, 6, 7], [2, 4, 3, 1], [2, 0, 0, 0, 1]} trace []
+//! run probe(7, 1, true, true, 0) with [queue_now -> at {4999999999}] => done seen {0, [2, 2, 0, 1], [0, 0], [0, 0], [0, 5, 8, 6, 7], [2, 4, 3, 1], [2, 0, 0, 0, 1]} trace [queue_now() -> at {4999999999}]
+//! run probe(7, 1, true, true, 0) with [queue_now -> at {5000000000}] => done seen {0, [0, 0, 0, 1], [2, 1], [10000000000, 10000000000], [0, 5, 8, 6, 7], [2, 4, 3, 1], [0, 0, 0, 0, 1]} trace [queue_now() -> at {5000000000}]
+//! run probe(7, 1, true, true, 0) with [queue_now -> failed] => done seen {2, [2, 2, 0, 1], [0, 0], [0, 0], [0, 5, 8, 6, 7], [2, 4, 3, 1], [2, 0, 0, 0, 1]} trace [queue_now() -> failed]
+//! run probe(8, 0, false, false, 15) => done seen {0, [0, 0, 0, 1], [1, 2], [5000000015, 5000000015], [0, 5, 8, 6, 7], [2, 4, 3, 1], [0, 0, 1, 0, 0]} trace []
+//! run probe(8, 0, false, true, 0) with [queue_now -> at {4999999999}] => done seen {0, [0, 0, 0, 1], [1, 2], [9999999999, 9999999999], [0, 5, 8, 6, 7], [2, 4, 3, 1], [0, 0, 1, 0, 0]} trace [queue_now() -> at {4999999999}]
+//! run probe(8, 0, false, true, 0) with [queue_now -> at {5000000000}] => done seen {0, [0, 0, 0, 1], [1, 2], [10000000000, 10000000000], [0, 5, 8, 6, 7], [2, 4, 3, 1], [0, 0, 1, 0, 0]} trace [queue_now() -> at {5000000000}]
+//! run probe(8, 0, false, true, 0) with [queue_now -> failed] => done seen {2, [2, 2, 0, 0], [0, 0], [0, 0], [0, 5, 8, 6, 7], [2, 4, 3, 1], [2, 0, 1, 0, 0]} trace [queue_now() -> failed]
+//! run probe(8, 0, true, false, 15) => done seen {0, [2, 2, 0, 0], [0, 0], [0, 0], [0, 5, 8, 6, 7], [2, 4, 3, 1], [2, 0, 1, 0, 0]} trace []
+//! run probe(8, 0, true, true, 0) with [queue_now -> at {4999999999}] => done seen {0, [2, 2, 0, 0], [0, 0], [0, 0], [0, 5, 8, 6, 7], [2, 4, 3, 1], [2, 0, 1, 0, 0]} trace [queue_now() -> at {4999999999}]
+//! run probe(8, 0, true, true, 0) with [queue_now -> at {5000000000}] => done seen {0, [0, 0, 0, 1], [1, 2], [10000000000, 10000000000], [0, 5, 8, 6, 7], [2, 4, 3, 1], [0, 0, 1, 0, 0]} trace [queue_now() -> at {5000000000}]
+//! run probe(8, 0, true, true, 0) with [queue_now -> failed] => done seen {2, [2, 2, 0, 0], [0, 0], [0, 0], [0, 5, 8, 6, 7], [2, 4, 3, 1], [2, 0, 1, 0, 0]} trace [queue_now() -> failed]
+//! run probe(8, 1, false, false, 15) => done seen {0, [0, 0, 0, 1], [2, 1], [5000000015, 5000000015], [0, 5, 8, 6, 7], [2, 4, 3, 1], [0, 0, 1, 0, 0]} trace []
+//! run probe(8, 1, false, true, 0) with [queue_now -> at {4999999999}] => done seen {0, [0, 0, 0, 1], [2, 1], [9999999999, 9999999999], [0, 5, 8, 6, 7], [2, 4, 3, 1], [0, 0, 1, 0, 0]} trace [queue_now() -> at {4999999999}]
+//! run probe(8, 1, false, true, 0) with [queue_now -> at {5000000000}] => done seen {0, [0, 0, 0, 1], [2, 1], [10000000000, 10000000000], [0, 5, 8, 6, 7], [2, 4, 3, 1], [0, 0, 1, 0, 0]} trace [queue_now() -> at {5000000000}]
+//! run probe(8, 1, false, true, 0) with [queue_now -> failed] => done seen {2, [2, 2, 0, 1], [0, 0], [0, 0], [0, 5, 8, 6, 7], [2, 4, 3, 1], [2, 0, 1, 0, 0]} trace [queue_now() -> failed]
+//! run probe(8, 1, true, false, 15) => done seen {0, [2, 2, 0, 1], [0, 0], [0, 0], [0, 5, 8, 6, 7], [2, 4, 3, 1], [2, 0, 1, 0, 0]} trace []
+//! run probe(8, 1, true, true, 0) with [queue_now -> at {4999999999}] => done seen {0, [2, 2, 0, 1], [0, 0], [0, 0], [0, 5, 8, 6, 7], [2, 4, 3, 1], [2, 0, 1, 0, 0]} trace [queue_now() -> at {4999999999}]
+//! run probe(8, 1, true, true, 0) with [queue_now -> at {5000000000}] => done seen {0, [0, 0, 0, 1], [2, 1], [10000000000, 10000000000], [0, 5, 8, 6, 7], [2, 4, 3, 1], [0, 0, 1, 0, 0]} trace [queue_now() -> at {5000000000}]
+//! run probe(8, 1, true, true, 0) with [queue_now -> failed] => done seen {2, [2, 2, 0, 1], [0, 0], [0, 0], [0, 5, 8, 6, 7], [2, 4, 3, 1], [2, 0, 1, 0, 0]} trace [queue_now() -> failed]
+//! run terminal(queue_connection#1, false, 0) with [queue_close -> closed] => done closed {0, true, 0, 0, 0, 0} trace [queue_close(queue_connection#1) -> closed]
+//! run terminal(queue_connection#1, false, 0) with [queue_close -> failed] => done closed {1, true, 0, 0, 0, 0} trace [queue_close(queue_connection#1) -> failed]
+//! run terminal(queue_connection#1, true, 0) with [queue_close -> closed] => done closed {0, true, 0, 0, 0, 1} trace [queue_close(queue_connection#1) -> closed]
+//! run terminal(queue_connection#1, true, 0) with [queue_close -> failed] => done closed {1, true, 0, 0, 0, 1} trace [queue_close(queue_connection#1) -> failed]
+//! run terminal(queue_connection#1, false, 1) with [queue_close -> closed] => done closed {1, true, 1, 0, 1, 0} trace [queue_close(queue_connection#1) -> closed]
+//! run terminal(queue_connection#1, false, 1) with [queue_close -> failed] => done closed {1, true, 1, 0, 1, 0} trace [queue_close(queue_connection#1) -> failed]
+//! run terminal(queue_connection#1, true, 1) with [queue_close -> closed] => done closed {2, true, 1, 0, 1, 1} trace [queue_close(queue_connection#1) -> closed]
+//! run terminal(queue_connection#1, true, 1) with [queue_close -> failed] => done closed {2, true, 1, 0, 1, 1} trace [queue_close(queue_connection#1) -> failed]
+//! run terminal(queue_connection#1, false, 2) with [queue_close -> closed] => done closed {1, true, 1, 1, 0, 0} trace [queue_close(queue_connection#1) -> closed]
+//! run terminal(queue_connection#1, false, 2) with [queue_close -> failed] => done closed {1, true, 1, 1, 0, 0} trace [queue_close(queue_connection#1) -> failed]
+//! run terminal(queue_connection#1, true, 2) with [queue_close -> closed] => done closed {2, true, 1, 1, 0, 1} trace [queue_close(queue_connection#1) -> closed]
+//! run terminal(queue_connection#1, true, 2) with [queue_close -> failed] => done closed {2, true, 1, 1, 0, 1} trace [queue_close(queue_connection#1) -> failed]
+//! run terminal(queue_connection#1, false, 3) with [queue_close -> closed] => done closed {1, true, 1, 1, 1, 0} trace [queue_close(queue_connection#1) -> closed]
+//! run terminal(queue_connection#1, false, 3) with [queue_close -> failed] => done closed {1, true, 1, 1, 1, 0} trace [queue_close(queue_connection#1) -> failed]
+//! run terminal(queue_connection#1, true, 3) with [queue_close -> closed] => done closed {2, true, 1, 1, 1, 1} trace [queue_close(queue_connection#1) -> closed]
+//! run terminal(queue_connection#1, true, 3) with [queue_close -> failed] => done closed {2, true, 1, 1, 1, 1} trace [queue_close(queue_connection#1) -> failed]
+//! run terminal(queue_connection#1, false, 4) with [queue_close -> closed] => done closed {1, false, 1, 1, 1, 0} trace [queue_close(queue_connection#1) -> closed]
+//! run terminal(queue_connection#1, false, 4) with [queue_close -> failed] => done closed {1, false, 1, 1, 1, 0} trace [queue_close(queue_connection#1) -> failed]
+//! run terminal(queue_connection#1, true, 4) with [queue_close -> closed] => done closed {2, false, 1, 1, 1, 0} trace [queue_close(queue_connection#1) -> closed]
+//! run terminal(queue_connection#1, true, 4) with [queue_close -> failed] => done closed {2, false, 1, 1, 1, 0} trace [queue_close(queue_connection#1) -> failed]
+//! run terminal(queue_connection#1, false, 5) with [queue_close -> closed] => done closed {1, false, 1, 1, 1, 0} trace [queue_close(queue_connection#1) -> closed]
+//! run terminal(queue_connection#1, false, 5) with [queue_close -> failed] => done closed {1, false, 1, 1, 1, 0} trace [queue_close(queue_connection#1) -> failed]
+//! run terminal(queue_connection#1, true, 5) with [queue_close -> closed] => done closed {2, false, 1, 1, 1, 0} trace [queue_close(queue_connection#1) -> closed]
+//! run terminal(queue_connection#1, true, 5) with [queue_close -> failed] => done closed {2, false, 1, 1, 1, 0} trace [queue_close(queue_connection#1) -> failed]
+//! run terminal(queue_connection#1, false, 6) with [queue_close -> closed] => done closed {1, true, 0, 1, 1, 0} trace [queue_close(queue_connection#1) -> closed]
+//! run terminal(queue_connection#1, false, 6) with [queue_close -> failed] => done closed {1, true, 0, 1, 1, 0} trace [queue_close(queue_connection#1) -> failed]
+//! run terminal(queue_connection#1, true, 6) with [queue_close -> closed] => done closed {1, true, 0, 1, 1, 1} trace [queue_close(queue_connection#1) -> closed]
+//! run terminal(queue_connection#1, true, 6) with [queue_close -> failed] => done closed {1, true, 0, 1, 1, 1} trace [queue_close(queue_connection#1) -> failed]
+//! run terminal(queue_connection#1, false, 7) with [queue_close -> closed] => done closed {1, true, 1, 1, 1, 0} trace [queue_close(queue_connection#1) -> closed]
+//! run terminal(queue_connection#1, false, 7) with [queue_close -> failed] => done closed {1, true, 1, 1, 1, 0} trace [queue_close(queue_connection#1) -> failed]
+//! run terminal(queue_connection#1, true, 7) with [queue_close -> closed] => done closed {2, true, 1, 1, 1, 0} trace [queue_close(queue_connection#1) -> closed]
+//! run terminal(queue_connection#1, true, 7) with [queue_close -> failed] => done closed {2, true, 1, 1, 1, 0} trace [queue_close(queue_connection#1) -> failed]
+//! run terminal(queue_connection#1, false, 8) with [queue_close -> closed] => done closed {1, true, 1, 1, 1, 0} trace [queue_close(queue_connection#1) -> closed]
+//! run terminal(queue_connection#1, false, 8) with [queue_close -> failed] => done closed {1, true, 1, 1, 1, 0} trace [queue_close(queue_connection#1) -> failed]
+//! run terminal(queue_connection#1, true, 8) with [queue_close -> closed] => done closed {2, true, 1, 1, 1, 1} trace [queue_close(queue_connection#1) -> closed]
+//! run terminal(queue_connection#1, true, 8) with [queue_close -> failed] => done closed {2, true, 1, 1, 1, 1} trace [queue_close(queue_connection#1) -> failed]

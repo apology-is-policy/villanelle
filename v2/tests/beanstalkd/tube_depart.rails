@@ -70,7 +70,7 @@ control refuse(
 │ ■ checked
 ╵
 
-control snapshot(
+pub control snapshot(
     common: &cell<session.queue>, table: &cell<rows.table>, key: room.ticket
 ) ■ observed {listing: [usize], free: [usize], ready: [usize]} │ broken
 │ t: &~rows.table := ~open(table)

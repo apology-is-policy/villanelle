@@ -96,9 +96,6 @@ pub async control probe(link: queue_connection, mode: u8, copies: u32)
 │ Δ view(common)
 │ ├ seen {first, side, ready, delayed}
 │ └ broken → Δ solo.close(common, ▾table, ▾who): closed → ■ failed │ failed → ■ failed
-│ Δ choose(common, table, ~who, "default")
-│ ├ selected
-│ └ broken → Δ solo.close(common, ▾table, ▾who): closed → ■ failed │ failed → ■ failed
 │ Δ solo.close(common, ▾table, ▾who): closed │ failed → ■ failed
 │ Δ view(common)
 │ ├ seen {home, remaining, r, d}

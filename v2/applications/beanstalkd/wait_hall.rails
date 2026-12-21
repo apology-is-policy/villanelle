@@ -75,17 +75,6 @@ pub control join(common: &cell<session.queue>, hall: &cell<rows.table>)
 │ ■ inconsistent
 ╵
 
-control unseat(hall: &cell<rows.table>, key: room.ticket, book: &held.ledger)
-    ■ left │ inconsistent
-│ ? book.owner ≠ key.owner → ■ inconsistent
-│ t: &~rows.table := ~open(hall)
-│ Δ room.depart(~t.seats, key)
-│ ├ left         → ■ left
-│ ├ missing      → ■ inconsistent
-│ ├ busy         → ■ inconsistent
-│ └ inconsistent → ■ inconsistent
-╵
-
 ┄ A retired seat cannot receive another job. The watches and
 ┄ the selected tube stay live while the connection returns its jobs.
 struct departure {current: usize, watches: [lines.watch]}
@@ -141,6 +130,30 @@ pub control depart(
 │ forward depart_from(common, hall, member, key, 0, ~book)
 ╵
 
+┄ An owned peer cannot retry a failed close. Only its own idle
+┄ seat may be discarded. Leave the population and tube counts
+┄ together on a refusal. Outstanding jobs require the service
+┄ to stop, even if they can all be returned without a handoff.
+pub control close_failed(
+    common: &cell<session.queue>, hall: &cell<rows.table>, key: room.ticket, book: &~held.ledger
+) ■ released │ stalled
+│ pending := len(book.due.items) ≠ 0
+│ ? book.owner = key.owner →
+│ ┆ t: &~rows.table := ~open(hall)
+│ ┆ Δ room.depart(~t.seats, key)
+│ ┆ ├ left →
+│ ┆ │ ┆ ? pending →
+│ ┆ │ ┆ ┆ Δ ownership.drain(common, ~book, schedule.event.disconnected)
+│ ┆ │ ┆ ┆ ├ empty
+│ ┆ │ ┆ ┆ ├ waiting
+│ ┆ │ ┆ ┆ └ inconsistent
+│ ┆ ├ missing
+│ ┆ ├ busy
+│ ┆ └ inconsistent
+│ ? pending → ■ stalled
+│ ■ released
+╵
+
 control waiting(common: &cell<session.queue>) ■ active │ none │ inconsistent
 │ q: &~session.queue := ~open(common)
 │ Δ session.storage(q): valid │ inconsistent → ■ inconsistent
@@ -154,24 +167,26 @@ control waiting(common: &cell<session.queue>) ■ active │ none │ inconsiste
 ┄ separately so the service can stop the pending waits.
 pub control disconnect(
     common: &cell<session.queue>, hall: &cell<rows.table>, member: activity.roles,
-    key: room.ticket, book: &~held.ledger, from: clock.source
+    key: room.ticket, current: usize, book: &~held.ledger, from: clock.source
 ) ■ left │ inconsistent │ stalled
     uses clock.read
-│ Δ unseat(hall, key, book): left │ inconsistent → ■ inconsistent
-│ ? len(book.due.items) = 0 → forward ownership.depart(common, member, ~book)
+│ Δ retire(common, hall, member, key, current, book)
+│ ├ retired {saved}
+│ └ inconsistent → ■ inconsistent
+│ ? len(book.due.items) = 0 → forward return_jobs(common, ~book, saved)
 │ Δ waiting(common)
 │ ├ active
-│ ├ none → forward ownership.depart(common, member, ~book)
+│ ├ none → forward return_jobs(common, ~book, saved)
 │ └ inconsistent →
-│   ┆ Δ ownership.depart(common, member, ~book): left │ inconsistent
+│   ┆ Δ return_jobs(common, ~book, saved): left │ inconsistent
 │   ┆ ■ stalled
 │ Δ clock.read(from)
 │ ├ at {now} →
 │ │ ┆ Δ handoff.disconnect(common, hall, ~book, now)
-│ │ ┆ ├ empty → forward session.depart(common, member)
+│ │ ┆ ├ empty → forward finish(common, saved)
 │ │ ┆ └ inconsistent
 │ └ failed
-│ Δ ownership.depart(common, member, ~book): left │ inconsistent
+│ Δ return_jobs(common, ~book, saved): left │ inconsistent
 │ ■ stalled
 ╵
 
