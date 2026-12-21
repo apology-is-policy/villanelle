@@ -3,9 +3,9 @@ import "delivery.rails" as delivery
 import "held.rails" as held
 import "jobs.rails" as jobs
 import "output.rails" as output
-import "store.rails" as store
 import "schedule.rails" as schedule
 import "session.rails" as session
+import "tubes.rails" as tubes
 
 ┄ A timestamp returns jobs strictly past their deadlines.
 ┄ Disconnect returns all remaining jobs in claim order.
@@ -77,12 +77,22 @@ pub control claim(
 pub control delete(common: &cell<session.queue>, book: &~held.ledger, id: u64)
     ■ deleted │ missing │ inconsistent
 │ q: &~session.queue := ~open(common)
-│ Δ session.storage(q): valid │ inconsistent → ■ inconsistent
-│ Δ jobs.locate(q.pool.directory, id): found {key} │ missing → ■ missing
-│ Δ jobs.read(q.pool.directory, key): found {j} │ missing → ■ missing
+│ Δ session.locate(q, id)
+│ ├ found {key, slot}
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+│ Δ jobs.read(q.pool.directory, key): found {j} │ missing → ■ inconsistent
 │ Δ j.lease
-│ ├ free → forward store.delete_ticket(~q.pool, ~q.tubes.states[0], key)
-│ └ held → forward held.delete(~q.pool, ~q.tubes.states[0], ~book, key)
+│ ├ free                → forward session.delete_ticket(~q, slot, key)
+│ └ held {owner, until} → ? owner ≠ book.owner → ■ missing
+│ Δ tubes.before_delete(q.pool, q.tubes, slot)
+│ ├ checked {release}
+│ └ inconsistent → ■ inconsistent
+│ Δ held.delete(~q.pool, ~q.tubes.states[slot], ~book, key)
+│ ├ deleted
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+│ forward session.after_delete(~q, slot, release)
 ╵
 
 pub copy variant change

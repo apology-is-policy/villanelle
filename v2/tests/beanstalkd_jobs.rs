@@ -1023,3 +1023,12 @@ fn an_upload_and_its_report_follow_the_slot_through_a_listing_change() {
 fn check_the_listing_before_deleting_the_last_job() {
     check_client("last_job", include_str!("beanstalkd/last_job.rails"), 156);
 }
+
+#[test]
+fn last_job_delete_retires_its_tube_only_after_all_references_are_gone() {
+    check_client(
+        "tube_delete",
+        include_str!("beanstalkd/tube_delete.rails"),
+        188,
+    );
+}
