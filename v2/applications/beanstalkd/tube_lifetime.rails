@@ -1,0 +1,15 @@
+import "schedule.rails" as schedule
+import "store.rails" as store
+import "tube_stats.rails" as stats
+
+┄ Ask only between complete queue operations. A connection
+┄ receiving a put still uses the tube until the body is stored
+┄ or discarded. A copy can outlive the job it came from.
+pub control inspect(pool: &store.pool, t: &schedule.tube, copies: u32)
+    ■ keep │ unused │ inconsistent
+│ ? t.number = 0 ∨ t.waiting > t.watchers → ■ inconsistent
+│ Δ stats.job_counts(pool, t): counted {jobs} │ inconsistent → ■ inconsistent
+│ ? t.number = 1 ∨ t.users > 0 ∨ t.watchers > 0 ∨ copies > 0 → ■ keep
+│ ? jobs.ready > 0 ∨ jobs.delayed > 0 ∨ jobs.buried > 0 ∨ jobs.reserved > 0 → ■ keep
+│ ■ unused
+╵

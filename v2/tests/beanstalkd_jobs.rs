@@ -832,3 +832,12 @@ fn ignoring_a_watch_swaps_the_last_rank_and_preserves_a_sole_watch() {
 fn retiring_a_client_hands_over_its_watches_in_disconnect_order() {
     check_client("retire", include_str!("beanstalkd/retire.rails"), 114);
 }
+
+#[test]
+fn a_tube_survives_while_any_job_watch_user_or_copy_still_needs_it() {
+    check_client(
+        "tube_lifetime",
+        include_str!("beanstalkd/tube_lifetime.rails"),
+        108,
+    );
+}

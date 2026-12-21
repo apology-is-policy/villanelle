@@ -20282,6 +20282,24 @@ The single-tube port stopped at `use transient` with `reply line`
 and `stopped after 1 connections with 1 errors`. It never reached
 the copy check.
 
+### 16.564 Testing whether a tube may go away, 18 December 2026
+
+In `v2` run `cargo test --test beanstalkd_jobs a_tube_survives`.
+Between queue operations, keep the default tube and any tube in
+use, watched, holding live jobs or supplying a copy still in flight.
+A reader taking in a put still uses the tube until the input is
+stored or abandoned. A pause and a historical job total do not
+keep a name alive. Check the tube's current counts even for the
+default and reject more waiters than watchers.
+
+The 108 cases use another tube in the same store. They cover
+receiving, ready, delayed, held, buried and deleted jobs, removal
+of the last held job, zero or more copies, inconsistent totals and
+an invalid number. Both interpreters and the native comparison
+agreed. The checker validated 4,562 certificates. Sixteen
+deliberate changes failed, including keeping a paused tube after
+its last reference and overlooking a single copy.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

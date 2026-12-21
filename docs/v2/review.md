@@ -3174,6 +3174,11 @@ watchers and job counts alone would reclaim the name too early.
 The named service must release the copy after writing or closing
 the connection. The port stops before this check at `use transient`.
 
+The tube lifetime predicate now accounts for unfinished copies
+(oracle 16.564). Its caller supplies the copy count. Charging each
+job reply, releasing it on write or close and testing that sequence
+on the named server remain open.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
