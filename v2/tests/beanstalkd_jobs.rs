@@ -1408,3 +1408,12 @@ fn a_turn_promotes_one_due_job_in_listing_order_then_resumes_all_due_pauses() {
         274,
     );
 }
+
+#[test]
+fn an_earlier_deadline_on_another_tube_wakes_the_listener_once() {
+    check_client(
+        "global_alarm",
+        include_str!("beanstalkd/global_alarm.rails"),
+        200,
+    );
+}
