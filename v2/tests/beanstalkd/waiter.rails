@@ -62,12 +62,12 @@ control try_job(q: &~session.queue, slot: waiter.entry, mode: u8, now: i64)
 
 pub control code(why: waiter.finish) ■ read {n: u8, at: i64}
 │ Δ why
-│ ├ sent {until} → ■ read {0, until}
-│ ├ withdrawn    → ■ read {1, 0}
-│ ├ gone         → ■ read {2, 0}
-│ ├ overflow     → ■ read {3, 0}
-│ ├ exhausted    → ■ read {4, 0}
-│ └ inconsistent → ■ read {5, 0}
+│ ├ sent {until, number} → ■ read {0, until}
+│ ├ withdrawn            → ■ read {1, 0}
+│ ├ gone                 → ■ read {2, 0}
+│ ├ overflow             → ■ read {3, 0}
+│ ├ exhausted            → ■ read {4, 0}
+│ └ inconsistent         → ■ read {5, 0}
 ╵
 
 pub control finish(

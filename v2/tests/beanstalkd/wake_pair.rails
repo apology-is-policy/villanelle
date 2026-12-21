@@ -70,7 +70,8 @@ async control collect(common: &cell<session.queue>, table: &cell<rows.table>, pe
 │ Δ hall.retrieve(common, table, key, ~book): returned {why} │ inconsistent → ■ broken
 │ ? book.owner ≠ key.owner → ■ broken
 │ Δ why
-│ ├ sent {until} →
+│ ├ sent {until, number} →
+│ │ ┆ ? number ≠ 1 → ■ broken
 │ │ ┆ Δ read(common, book, until): found {id} │ broken → ■ broken
 │ │ ┆ Δ await take(~answer): given {reply} │ abandoned → ■ broken │ cancelled → ■ broken
 │ │ ┆ ? reply.header ≠ "RESERVED {id} 1\r\n" ∨ len(reply.data) ≠ 1

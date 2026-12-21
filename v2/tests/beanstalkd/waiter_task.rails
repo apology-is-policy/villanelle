@@ -63,7 +63,9 @@ control collect(common: &cell<session.queue>, entries: cell<[waiter.entry]>)
 │ └ inconsistent      → ■ broken
 │ m := len(book.due.items)
 │ Δ why
-│ ├ sent {t}     → ■ result {0, t, m, oldest, book}
+│ ├ sent {t, number} →
+│ │ ┆ ? number ≠ 1 → ■ broken
+│ │ ┆ ■ result {0, t, m, oldest, book}
 │ ├ withdrawn    → ■ result {1, 0, m, oldest, book}
 │ ├ overflow     → ■ result {2, 0, m, oldest, book}
 │ ├ gone         → ■ broken

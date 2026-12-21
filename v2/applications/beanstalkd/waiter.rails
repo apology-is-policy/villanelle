@@ -4,7 +4,13 @@ import "session.rails" as session
 
 ┄ A worker owns the receiver. Its ledger stays here until the worker
 ┄ returns, even if a different task has already sent on the link.
-pub copy variant finish: sent {until: i64} │ withdrawn │ gone │ overflow │ exhausted │ inconsistent
+pub copy variant finish
+├ sent {until: i64, number: usize}
+├ withdrawn
+├ gone
+├ overflow
+├ exhausted
+└ inconsistent
 pub variant entry: waiting {item: post.request} │ finished {book: held.ledger, why: finish}
 
 pub control owner(slot: &entry) ■ waiting {id: u64} │ finished {id: u64}
@@ -20,7 +26,7 @@ pub control offer(q: &~session.queue, slot: entry, now: i64)
 │ └ finished {saved, why} → ■ inactive {entry.finished {saved, why}}
 │ Δ post.offer(~q, ▾item, now)
 │ ├ pending {retry}            → ■ waiting {entry.waiting {▾retry}}
-│ ├ sent {book, until, number} → ■ finished {entry.finished {book, finish.sent {until}}}
+│ ├ sent {book, until, number} → ■ finished {entry.finished {book, finish.sent {until, number}}}
 │ ├ gone {book}                → ■ finished {entry.finished {book, finish.gone}}
 │ ├ overflow {book}            → ■ finished {entry.finished {book, finish.overflow}}
 │ ├ exhausted {book}           → ■ finished {entry.finished {book, finish.exhausted}}

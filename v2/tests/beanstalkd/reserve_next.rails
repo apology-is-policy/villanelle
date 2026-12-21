@@ -54,7 +54,8 @@ async control attempt(
 │ ~at: i64 := 0
 │ ~code: u8 := 0
 │ Δ await next.reserve(link, common, table, key, ~member, ~book, now, limit)
-│ ├ reserved {message, until} →
+│ ├ reserved {message, until, number} →
+│ │ ┆ ? number ≠ 1 → ■ broken
 │ │ ┆ ? len(message.data) ≠ 2 ∨ message.data[0] ≠ 22 ∨ message.data[1] ≠ 255 → ■ broken
 │ │ ┆ at ← until
 │ ├ timed_out     → code ← 1
