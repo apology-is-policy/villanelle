@@ -38,7 +38,6 @@ async control talk(
 │ ├ failed        → 2
 │ ├ cancelled     → 3
 │ ├ invalid_count → 4
-│ ├ unsupported   → 5
 │ └ broken        → 6
 │ ~at_time: i64 := 0
 │ Δ pulse.disarm(signal)

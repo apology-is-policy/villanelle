@@ -54,7 +54,6 @@ pub async control probe(link: queue_connection, mode: u8, copies: u32)
 │ ├ failed        → 2
 │ ├ cancelled     → 3
 │ ├ invalid_count → 4
-│ ├ unsupported   → 5
 │ └ broken        → 6
 │ pending := len(who.book.due.items)
 │ receipt := who.writing.number

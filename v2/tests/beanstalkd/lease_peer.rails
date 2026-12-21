@@ -30,7 +30,6 @@ pub async control probe(link: queue_connection)
 │ ├ failed        → 2
 │ ├ cancelled     → 3
 │ ├ invalid_count → 4
-│ ├ unsupported   → 5
 │ └ broken        → 6
 │ pending := len(who.book.due.items)
 │ Δ solo.close(common, ▾table, ▾who): closed │ failed → ■ failed

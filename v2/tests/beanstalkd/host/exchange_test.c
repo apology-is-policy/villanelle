@@ -9,7 +9,7 @@
 #include <unistd.h>
 
 /* Discriminants of exchange.rails' payload-free finish variant. */
-enum { QUIT, DISCONNECTED, FAILED, CANCELLED, INVALID_COUNT, UNSUPPORTED, BROKEN };
+enum { QUIT, DISCONNECTED, FAILED, CANCELLED, INVALID_COUNT, BROKEN };
 typedef __typeof__(((vn2_vec *)0)->len) word_size;
 static int cancel_first, live;
 
@@ -84,7 +84,7 @@ int main(void) {
         "BAD_FORMAT\r\nINSERTED 1\r\n", QUIT, 1);
     RUN("put 1 2 3 1\r\naXYpeek-ready\r\n" QUIT_LINE, "EXPECTED_CRLF\r\nNOT_FOUND\r\n", QUIT, 0);
     RUN(PUT "put 3 4 5 2\r\nQ", "INSERTED 1\r\n", DISCONNECTED, 1);
-    RUN("use other\r\n" PUT, "", UNSUPPORTED, 0);
+    RUN("use other\r\n" PUT, "USING other\r\nINSERTED 1\r\n", DISCONNECTED, 1);
     RUN("", "", DISCONNECTED, 0);
     RUN("", "", CANCELLED, 0);
     RUN(PUT "delete 1\r\npeek 1\r\ndelete 1\r\n" QUIT_LINE,

@@ -77,7 +77,6 @@ pub copy variant finish
 ├ failed
 ├ cancelled
 ├ invalid_count
-├ unsupported
 └ broken
 
 control word(value: reply.status, used: usize)
@@ -370,20 +369,12 @@ async control step(
 │ ├ invalid_limit             → ■ stop {finish.broken}
 │ ├ inconsistent              → ■ stop {finish.broken}
 │ ├ use_tube {tube, used} →
-│ │ ┆ Δ session.lookup(common, tube)
-│ │ ┆ ├ found
-│ │ ┆ ├ missing      → ■ stop {finish.unsupported}
-│ │ ┆ └ inconsistent → ■ stop {finish.broken}
 │ │ ┆ Δ choice.use_tube(common, table, who.key, who.selected, tube)
 │ │ ┆ ├ using {slot, send} →
 │ │ ┆ │ ┆ who.selected ← slot
 │ │ ┆ │ ┆ ■ answer {send, used}
 │ │ ┆ └ inconsistent → ■ stop {finish.broken}
 │ ├ watch {tube, used} →
-│ │ ┆ Δ session.lookup(common, tube)
-│ │ ┆ ├ found
-│ │ ┆ ├ missing      → ■ stop {finish.unsupported}
-│ │ ┆ └ inconsistent → ■ stop {finish.broken}
 │ │ ┆ Δ choice.watch(common, table, who.key, tube)
 │ │ ┆ ├ made {send}  → ■ answer {send, used}
 │ │ ┆ └ inconsistent → ■ stop {finish.broken}

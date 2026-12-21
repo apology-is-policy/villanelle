@@ -47,7 +47,6 @@ async control worker(
 │ ├ disconnected  → ■ finished {0}
 │ ├ cancelled     → ■ finished {0}
 │ ├ invalid_count → ■ finished {1}
-│ ├ unsupported   → ■ finished {1}
 │ ├ failed        → ■ finished {1}
 │ └ broken        → ■ finished {1}
 ╵

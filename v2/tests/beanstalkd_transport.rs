@@ -638,3 +638,12 @@ fn a_client_can_select_list_and_report_tubes_kept_by_another_client() {
         156,
     );
 }
+
+#[test]
+fn a_command_can_create_a_tube_and_retire_it_even_after_a_failed_reply() {
+    check_transport(
+        "tests/beanstalkd/group_error.rails",
+        include_str!("beanstalkd/group_error.rails"),
+        198,
+    );
+}
