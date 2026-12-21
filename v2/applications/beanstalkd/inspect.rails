@@ -47,6 +47,11 @@ control status(pool: &store.pool, t: &schedule.tube, key: jobs.ticket, j: &jobs.
 pub control read(pool: &store.pool, t: &schedule.tube, id: u64)
     ■ found {value: record} │ missing │ inconsistent
 │ Δ jobs.locate(pool.directory, id): found {key} │ missing → ■ missing
+│ forward read_ticket(pool, t, key)
+╵
+
+pub control read_ticket(pool: &store.pool, t: &schedule.tube, key: jobs.ticket)
+    ■ found {value: record} │ missing │ inconsistent
 │ Δ jobs.read(pool.directory, key): found {j} │ missing → ■ inconsistent
 │ ? j.tube ≠ t.number → ■ missing
 │ Δ status(pool, t, key, j): present {value} │ inconsistent → ■ inconsistent

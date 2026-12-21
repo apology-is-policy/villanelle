@@ -47,16 +47,26 @@ pub control offer(q: &~session.queue, item: request, now: i64)
     ■ inconsistent {back: held.ledger}
 │ request {parked, sender} := ▾item
 │ ~book := parked
-│ count := q.tube.waiting
+│ Δ session.storage(q)
+│ ├ valid
+│ └ inconsistent →
+│   ┆ abandon(▾sender)
+│   ┆ ■ inconsistent {book}
+│ count := q.tubes.states[0].waiting
 │ Δ pending.withdraw(~q)
 │ ├ left
 │ └ inconsistent →
 │   ┆ abandon(▾sender)
 │   ┆ ■ inconsistent {book}
-│ Δ delivery.offer(~q.pool, ~q.tube, ~book, now, ▾sender)
+│ Δ session.storage(q)
+│ ├ valid
+│ └ inconsistent →
+│   ┆ abandon(▾sender)
+│   ┆ ■ inconsistent {book}
+│ Δ delivery.offer(~q.pool, ~q.tubes.states[0], ~book, now, ▾sender)
 │ ├ sent {until} → ■ sent {book, until}
 │ ├ pending {retry} →
-│ │ ┆ q.tube.waiting ← count
+│ │ ┆ q.tubes.states[0].waiting ← count
 │ │ ┆ ■ pending {request {book, ▾retry}}
 │ ├ gone         → ■ gone {book}
 │ ├ overflow     → ■ overflow {book}

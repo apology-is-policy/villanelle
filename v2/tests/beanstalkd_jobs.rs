@@ -979,7 +979,7 @@ fn a_bad_tube_cannot_change_the_service_alarm() {
     check_client(
         "alarm_binding",
         include_str!("beanstalkd/alarm_binding.rails"),
-        40,
+        56,
     );
 }
 
@@ -988,6 +988,33 @@ fn admission_checks_the_tube_before_spending_an_owner_number() {
     check_client(
         "join_binding",
         include_str!("beanstalkd/join_binding.rails"),
-        50,
+        70,
+    );
+}
+
+#[test]
+fn the_default_shares_a_slot_across_its_name_and_queues() {
+    check_client(
+        "tube_admission",
+        include_str!("beanstalkd/tube_admission.rails"),
+        62,
+    );
+}
+
+#[test]
+fn a_damaged_directory_is_refused_by_every_operation() {
+    check_client(
+        "tube_damage",
+        include_str!("beanstalkd/tube_damage.rails"),
+        46,
+    );
+}
+
+#[test]
+fn an_upload_and_its_report_follow_the_slot_through_a_listing_change() {
+    check_client(
+        "tube_upload",
+        include_str!("beanstalkd/tube_upload.rails"),
+        108,
     );
 }

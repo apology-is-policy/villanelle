@@ -489,14 +489,31 @@ From `v2`, run `cargo test --test beanstalkd_server`. Its cases
 their accept and hold ninety idle peers against a table of 64
 descriptors.
 
-## Sharing one tube
+## Sharing the tube directory
 
-`session.create` returns a cell containing one tube and its job pool.
-Connection tasks borrow the cell. Each operation opens it for a
-single turn. A put copies the input bytes. A peek returns owned
-bytes so a writer can wait even if another task deletes the job.
-`session.delete_free` acts on unreserved jobs. `session.promote`
-moves at most one due job for a supplied clock reading.
+`session.create` returns a cell with one job pool and a tube directory.
+The connection tasks borrow the cell, and each operation opens it for a
+single turn. They still start and stay on the first slot, which holds the
+tube `default`.
+
+- `session.storage` checks the lengths of the directory and that its
+  first slot and first listing entry point to each other. Every
+  operation on the first slot checks it.
+- `session.named` also checks the number 1 and that there is a name. The
+  alarm of the service, a pause and the reads of the name check it.
+- `session.binding` requires the name `default` too. Admission and `put`
+  check it before they change anything.
+- `session.begin_on` and `session.head_on` take the slot that the
+  connection has selected and check it. `session.finish`,
+  `session.report`, `session.by_id` and `session.kick_job` find the tube
+  of the job by the number in its row.
+
+A put copies the input bytes. A peek returns owned bytes, so a writer
+can wait even if another task deletes the job. The reply keeps a
+receipt on the tube of the job until its last byte or the end of the
+connection, and the tube stays in the directory until then.
+`session.delete_free` acts on unreserved jobs. `session.promote` moves at
+most one due job for a supplied clock reading.
 
 ## Serving the command subset
 
@@ -768,10 +785,12 @@ for a header, `jobs.finish` makes its bytes available by ID and
 `jobs.discard` gives the slot back. A ticket cannot finish or
 discard an already published job or a later occupant.
 
-`session.begin` records the header's creation time. The
-connection can wait for more bytes after the cell closes.
-`session.finish` copies the body and measures delay from that
-second time. `session.discard` releases an unfinished slot.
+`session.begin_on` records the tube that the producer has selected and
+the creation time of the header; `session.begin` selects the default. The
+connection keeps its use of the tube while it waits for the rest of the
+body. `session.finish` finds the tube by the number in the pending row,
+copies the bytes and measures the delay from that second time.
+`session.discard` releases an unfinished slot.
 A job with an earlier ID wins a tie on priority even if the
 other body arrived first.
 

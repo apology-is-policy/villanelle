@@ -12,16 +12,17 @@ pub control begin(
     now: i64, limit: wait.patience
 )
     ■ queued {wake: wait.timer} │ deadline_soon │ overflow │ inconsistent
+│ Δ session.storage(q): valid │ inconsistent → ■ inconsistent
 │ ? book.owner = 0 ∨ book.owner > q.issued → ■ inconsistent
-│ ? q.tube.waiting ≥ q.tube.watchers → ■ inconsistent
+│ ? q.tubes.states[0].waiting ≥ q.tubes.states[0].watchers → ■ inconsistent
 │ ~people := q.people
 │ ~who := activity.roles {member.producer, member.worker}
 │ Δ activity.mark(~people, ~who, activity.kind.worker)
 │ ├ marked
 │ ├ known
 │ └ inconsistent → ■ inconsistent
-│ ? q.tube.waiting ≥ people.workers → ■ inconsistent
-│ op: Δ reservations.begin(q.pool, book, now, len(q.tube.ready) > 0, limit)
+│ ? q.tubes.states[0].waiting ≥ people.workers → ■ inconsistent
+│ op: Δ reservations.begin(q.pool, book, now, len(q.tubes.states[0].ready) > 0, limit)
 │ ├ queue {wake}
 │ ├ deadline_soon
 │ ├ overflow     → ■ overflow
@@ -29,14 +30,15 @@ pub control begin(
 │ q.people ← people
 │ member.worker ← true
 ╞═ op.deadline_soon: ■ deadline_soon
-│ q.tube.waiting ← q.tube.waiting + 1
+│ q.tubes.states[0].waiting ← q.tubes.states[0].waiting + 1
 │ ■ queued {wake}
 ╵
 
 ┄ The caller must have found this worker on the waiting list.
 pub control withdraw(q: &~session.queue) ■ left │ inconsistent
-│ ? q.tube.waiting = 0 ∨ q.tube.waiting > q.people.workers → ■ inconsistent
-│ ? q.tube.waiting > q.tube.watchers → ■ inconsistent
-│ q.tube.waiting ← q.tube.waiting - 1
+│ Δ session.storage(q): valid │ inconsistent → ■ inconsistent
+│ ? q.tubes.states[0].waiting = 0 ∨ q.tubes.states[0].waiting > q.people.workers → ■ inconsistent
+│ ? q.tubes.states[0].waiting > q.tubes.states[0].watchers → ■ inconsistent
+│ q.tubes.states[0].waiting ← q.tubes.states[0].waiting - 1
 │ ■ left
 ╵

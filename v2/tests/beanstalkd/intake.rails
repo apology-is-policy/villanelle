@@ -14,7 +14,7 @@ pub control later(delay: u32, at: i64)
 │ ├ issued {a}
 │ ├ no_ids       → ■ broken
 │ └ inconsistent → ■ broken
-│ Δ session.by_id(common, a.id): missing │ found → ■ broken
+│ Δ session.by_id(common, a.id): missing │ found → ■ broken │ inconsistent → ■ broken
 │ Δ session.delete_free(common, a.id): missing │ deleted → ■ broken │ inconsistent → ■ broken
 │ Δ session.tick(common, 8): idle │ waiting → ■ broken │ inconsistent → ■ broken
 │ fast: [u8] := [2]
