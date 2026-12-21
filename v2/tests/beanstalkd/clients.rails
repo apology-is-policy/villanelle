@@ -1,19 +1,24 @@
+import "home.rails" as home
 import "../../applications/beanstalkd/wait_hall.rails" as hall
 import "../../applications/beanstalkd/client.rails" as client
 import "../../applications/beanstalkd/session.rails" as session
 
 control set(common: &cell<session.queue>, users: u32, watchers: u32, waiting: u32)
-    ■ changed
+    ■ changed │ broken
 │ q: &~session.queue := ~open(common)
-│ q.tube.users ← users
-│ q.tube.watchers ← watchers
-│ q.tube.waiting ← waiting
+│ Δ home.edit(~q): found {backing, primary} │ missing → ■ broken
+│ primary.users ← users
+│ primary.watchers ← watchers
+│ primary.waiting ← waiting
 │ ■ changed
 ╵
 
-control sample(common: &cell<session.queue>) ■ counts {users: u32, watchers: u32, waiting: u32}
+control sample(common: &cell<session.queue>)
+    ■ counts {users: u32, watchers: u32, waiting: u32}
+    ■ broken
 │ q: &~session.queue := ~open(common)
-│ ■ counts {q.tube.users, q.tube.watchers, q.tube.waiting}
+│ Δ home.read(q): found {primary} │ missing → ■ broken
+│ ■ counts {primary.users, primary.watchers, primary.waiting}
 ╵
 
 pub control one(link: queue_connection, users: u32, watchers: u32, waiting: u32, damage: u8)
@@ -28,32 +33,49 @@ pub control one(link: queue_connection, users: u32, watchers: u32, waiting: u32,
     ■ failed
     uses clock.read
 │ Δ session.create(): made {common}
-│ Δ sample(common): counts {a, b, c}
+│ Δ sample(common)
+│ ├ counts {a, b, c}
+│ └ broken →
+│   ┆ Δ queue_close(▾link): closed │ failed
+│   ┆ ■ failed
 │ ? a ≠ 0 ∨ b ≠ 0 ∨ c ≠ 0 →
 │ ┆ Δ queue_close(▾link): closed → ■ failed │ failed → ■ failed
-│ Δ set(common, users, watchers, waiting): changed
+│ Δ set(common, users, watchers, waiting)
+│ ├ changed
+│ └ broken →
+│   ┆ Δ queue_close(▾link): closed │ failed
+│   ┆ ■ failed
+│ ~lost := false
 │ ~code: u8 := 0
 │ ~using: u32 := 0
 │ ~watching: u32 := 0
 │ Δ hall.create(): made {table}
 │ Δ client.join(common, table, ▾link)
 │ ├ joined {who} →
-│ │ ┆ Δ sample(common): counts {u, w, n}
-│ │ ┆ using ← u
-│ │ ┆ watching ← w
-│ │ ┆ ? damage = 1 → Δ set(common, 0, 3, 0): changed
-│ │ ┆ ? damage = 2 → Δ set(common, 1, 0, 0): changed
-│ │ ┆ ? damage = 3 → Δ set(common, 2, 1, 1): changed
-│ │ ┆ ? damage = 4 → Δ set(common, 2, 1, 2): changed
+│ │ ┆ Δ sample(common)
+│ │ ┆ ├ counts {u, w, n} →
+│ │ ┆ │ ┆ using ← u
+│ │ ┆ │ ┆ watching ← w
+│ │ ┆ └ broken → lost ← true
+│ │ ┆ ? damage = 1 → Δ set(common, 0, 3, 0): changed │ broken → lost ← true
+│ │ ┆ ? damage = 2 → Δ set(common, 1, 0, 0): changed │ broken → lost ← true
+│ │ ┆ ? damage = 3 → Δ set(common, 2, 1, 1): changed │ broken → lost ← true
+│ │ ┆ ? damage = 4 → Δ set(common, 2, 1, 2): changed │ broken → lost ← true
 │ │ ┆ Δ client.close(common, table, ▾who): closed │ failed → code ← 1 │ stalled → code ← 4
 │ ├ full   → code ← 2
 │ └ failed → code ← 3
-│ Δ sample(common): counts {end_users, end_watchers, end_waiting}
+│ Δ sample(common)
+│ ├ counts {end_users, end_watchers, end_waiting}
+│ └ broken →
+│   ┆ Δ hall.close(common, ▾table): closed │ inconsistent
+│   ┆ ■ failed
 │ Δ hall.close(common, ▾table)
 │ ├ closed                           → ? end_waiting ≠ 0 → ■ failed
 │ └ inconsistent {recovered, failed} → ? recovered ≠ 0 ∨ failed ≠ 0 ∨ end_waiting = 0 → ■ failed
+│ ? lost → ■ failed
 │ after := contents(common)
-│ ■ result {code, using, watching, after.tube.users, after.tube.watchers, after.tube.waiting}
+│ Δ home.read(after): found {primary} │ missing → ■ failed
+│ ■ result {code, using, watching, primary.users, primary.watchers, primary.waiting}
 ╵
 
 //! run one(queue_connection#1, 0, 0, 0, 0) with [queue_close -> closed] => done result {0, 1, 1, 0, 0, 0} trace [queue_close(queue_connection#1) -> closed]

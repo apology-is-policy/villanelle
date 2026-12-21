@@ -1,3 +1,4 @@
+import "home.rails" as home
 import "../../applications/beanstalkd/wait_hall.rails" as hall
 import "../../applications/beanstalkd/waiting_rows.rails" as rows
 import "../../applications/beanstalkd/client.rails" as client
@@ -73,7 +74,8 @@ pub async control pair(socket: &queue_listener)
 │ ║ ↑ drain
 │ Δ hall.close(common, ▾table): closed │ inconsistent → ■ unbalanced
 │ q := contents(common)
-│ ? q.tube.users ≠ 0 ∨ q.tube.watchers ≠ 0 ∨ q.tube.waiting ≠ 0 → ■ unbalanced
+│ Δ home.read(q): found {primary} │ missing → ■ unbalanced
+│ ? primary.users ≠ 0 ∨ primary.watchers ≠ 0 ∨ primary.waiting ≠ 0 → ■ unbalanced
 │ ■ ended {status, order, results, len(q.pool.directory.index)}
 ╵
 

@@ -1,3 +1,4 @@
+import "home.rails" as home
 import "../../applications/beanstalkd/jobs.rails" as jobs
 import "../../applications/beanstalkd/schedule.rails" as schedule
 import "../../applications/beanstalkd/session.rails" as session
@@ -93,7 +94,8 @@ pub control refusal(which: u8)
 │ ├ inconsistent → 2
 │ └ inserted     → 3
 │ final := contents(common)
-│ ■ observed {why, len(final.pool.directory.rows), len(final.tube.delayed)}
+│ Δ home.read(final): found {primary} │ missing → ■ broken
+│ ■ observed {why, len(final.pool.directory.rows), len(primary.delayed)}
 ╵
 
 pub control recorded(ttr: u32)
@@ -142,17 +144,19 @@ pub control cycle(paused: bool, delay: u32, now: i64, bad: bool)
 │ Δ put_later(common, 200, 1): ok │ broken → ■ broken
 │ Δ put_later(common, 100, 4): ok │ broken → ■ broken
 │ q: &~session.queue := ~open(common)
-│ ? bad → q.tube.urgent ← usize.max
+│ Δ home.edit(~q): found {backing, changed} │ missing → ■ broken
+│ ? bad → changed.urgent ← usize.max
 │ ? paused →
-│ ┆ Δ schedule.pause(~q.tube, 0, delay): paused │ overflow → ■ broken
+│ ┆ Δ schedule.pause(~changed, 0, delay): paused │ overflow → ■ broken
 │ ~wake: i64 := -1
 │ Δ session.tick(common, now)
 │ ├ idle
 │ ├ waiting {at} → wake ← at
 │ └ inconsistent → ■ refused
 │ final := contents(common)
-│ stopped: bool := Δ final.tube.service: active → false │ paused → true
-│ ■ snapshot {wake, stopped, len(final.tube.ready), len(final.tube.delayed), final.tube.urgent}
+│ Δ home.read(final): found {primary} │ missing → ■ broken
+│ stopped: bool := Δ primary.service: active → false │ paused → true
+│ ■ snapshot {wake, stopped, len(primary.ready), len(primary.delayed), primary.urgent}
 ╵
 
 //! run cycle(false, 0, -1, false) => done snapshot {1000000000, false, 0, 3, 0} trace []

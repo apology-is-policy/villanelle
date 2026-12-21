@@ -20614,6 +20614,22 @@ Both interpreters agreed on all 284 runs. The checker validated
 Making either helper refuse the default failed in every
 file that called that helper.
 
+### 16.584 Taking a final snapshot after the peer closes, 19 December 2026
+
+From `v2`, run `cargo test --test beanstalkd_transport`
+and `cargo test --test beanstalkd_socket`. In `clients`,
+`connections`, `peers`, `service` and `exchange`, the test
+code reads the default after a client or service returns.
+If the client fixture cannot sample a joined peer, it
+records that failure, closes the peer and consumes the
+wait table before leaving.
+
+The 254 scripts in the 5 files are byte-for-byte unchanged.
+Both interpreters agreed on all 254 runs. The checker validated
+64,752 certificates.
+Making either helper refuse the default failed in every
+file that called that helper.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

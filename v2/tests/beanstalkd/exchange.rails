@@ -1,3 +1,4 @@
+import "home.rails" as home
 import "one_client.rails" as solo
 import "../../applications/beanstalkd/client.rails" as client
 import "../../applications/beanstalkd/clock_wake.rails" as pulse
@@ -51,7 +52,9 @@ async control exchange(link: queue_connection, from: clock.source)
 │   ┆ after := contents(common)
 │   ┆ ■ close_failed {why, len(after.pool.directory.index)}
 │ q := contents(common)
-│ ? q.tube.users ≠ 0 ∨ q.tube.watchers ≠ 0 ∨ q.tube.waiting ≠ 0 → ■ close_failed {finish.broken, 0}
+│ Δ home.read(q): found {primary} │ missing → ■ close_failed {finish.broken, 0}
+│ ? primary.users ≠ 0 ∨ primary.watchers ≠ 0
+│   ∨ primary.waiting ≠ 0 → ■ close_failed {finish.broken, 0}
 │ ■ closed {why, len(q.pool.directory.index)}
 ╵
 

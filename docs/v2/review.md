@@ -3267,6 +3267,10 @@ Six more fixtures use the default helpers (section 16.583).
 A setup failure is distinct from a refused request. The
 tube snapshot fixture still changes the stored name.
 
+The connection and service tests check the final default
+through a view (section 16.584). A failed observation after
+admission must still close the peer and the wait table.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
