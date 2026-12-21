@@ -16,8 +16,9 @@ pub control probe(number: usize, delay: u32)
     ■ absent │ broken
 │ Δ session.create(): made {common}
 │ ~q := contents(common)
-│ q.tube.number ← number
-│ q.tube.buried_jobs.tube ← number
+│ Δ session.storage(q): valid │ inconsistent → ■ broken
+│ q.tubes.states[0].number ← number
+│ q.tubes.states[0].buried_jobs.tube ← number
 │ Δ insert(~q, delay)
 │ ├ issued
 │ ├ broken → ■ broken

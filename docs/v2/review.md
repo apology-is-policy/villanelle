@@ -3294,6 +3294,9 @@ does not use it yet.
 The alarm of the service and the admission of a connection refuse a damaged
 default tube before they change anything (oracle section 16.594).
 
+The shared queue of the server holds the tube directory (oracle section
+16.595). Its connections still use the first slot, the tube `default`.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

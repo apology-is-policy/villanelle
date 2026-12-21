@@ -12,14 +12,16 @@ pub control next(q: &~session.queue, t: &~rows.table, now: i64)
     ■ sent {key: room.ticket, until: i64}
     ■ stopped {key: room.ticket, why: waiter.finish}
     ■ inconsistent
+│ Δ session.storage(q): valid │ inconsistent → ■ inconsistent
 │ ? len(t.seats.lists.lines) = 0 → ■ inconsistent
-│ ? u64(q.tube.waiting) ≠ u64(len(t.seats.lists.lines[0].entries)) → ■ inconsistent
-│ ? q.tube.waiting > q.tube.watchers ∨ q.tube.waiting > q.people.workers → ■ inconsistent
+│ ? u64(q.tubes.states[0].waiting) ≠ u64(len(t.seats.lists.lines[0].entries)) → ■ inconsistent
+│ ? q.tubes.states[0].waiting > q.tubes.states[0].watchers
+│   ∨ q.tubes.states[0].waiting > q.people.workers → ■ inconsistent
 │ Δ lines.front(t.seats.lists, 0)
 │ ├ chosen {client, pos}
 │ ├ empty   → ■ idle
 │ └ invalid → ■ inconsistent
-│ Δ reserve.front(~q.tube, now): item │ empty → ■ idle
+│ Δ reserve.front(~q.tubes.states[0], now): item │ empty → ■ idle
 │ ? client ≥ len(t.seats.clients) → ■ inconsistent
 │ key := room.ticket {client, t.seats.clients[client].owner}
 │ Δ lines.can_withdraw(t.seats.lists, client): valid │ invalid → ■ inconsistent
@@ -48,7 +50,8 @@ pub control drain(q: &~session.queue, t: &~rows.table, now: i64)
 │ ~sent: u32 := 0
 │ ~stopped: u32 := 0
 │ ↻ more
-│ ║ before := q.tube.waiting
+│ ║ Δ session.storage(q): valid │ inconsistent → ■ inconsistent
+│ ║ before := q.tubes.states[0].waiting
 │ ║ Δ next(~q, ~t, now)
 │ ║ ├ idle         → ■ idle {sent, stopped}
 │ ║ ├ sent         → sent ← sent +% 1
@@ -62,7 +65,8 @@ pub control drain(q: &~session.queue, t: &~rows.table, now: i64)
 │ ║ │ ┆ └ sent         → ■ inconsistent
 │ ║ │ ┆ stopped ← stopped +% 1
 │ ║ └ inconsistent → ■ inconsistent
-│ ║ ? before = 0 ∨ q.tube.waiting ≠ before - 1 → ■ inconsistent
+│ ║ Δ session.storage(q): valid │ inconsistent → ■ inconsistent
+│ ║ ? before = 0 ∨ q.tubes.states[0].waiting ≠ before - 1 → ■ inconsistent
 │ ║ ↑ more
 ╵
 

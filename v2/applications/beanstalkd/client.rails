@@ -106,14 +106,19 @@ control writing(
 )
     ■ answer {message: output.pending, count: usize} │ stop {why: finish}
 │ q: &~session.queue := ~open(common)
-│ Δ life.pin(~q.tube, ~r): held │ full → ■ stop {finish.broken} │ invalid → ■ stop {finish.broken}
+│ Δ session.storage(q): valid │ inconsistent → ■ stop {finish.broken}
+│ Δ life.pin(~q.tubes.states[0], ~r)
+│ ├ held
+│ ├ full    → ■ stop {finish.broken}
+│ └ invalid → ■ stop {finish.broken}
 │ ■ answer {message, used}
 ╵
 
 control finish_write(common: &cell<session.queue>, r: &~life.receipt) ■ clear │ inconsistent
 │ ? r.number = 0 → ■ clear
 │ q: &~session.queue := ~open(common)
-│ Δ life.unpin(~q.tube, ~r): released → ■ clear │ invalid → ■ inconsistent
+│ Δ session.storage(q): valid │ inconsistent → ■ inconsistent
+│ Δ life.unpin(~q.tubes.states[0], ~r): released → ■ clear │ invalid → ■ inconsistent
 ╵
 
 control found(

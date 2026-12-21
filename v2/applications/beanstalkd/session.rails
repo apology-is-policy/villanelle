@@ -7,21 +7,22 @@ import "schedule.rails" as schedule
 import "server_stats.rails" as server
 import "store.rails" as store
 import "tube_stats.rails" as stats
+import "tubes.rails" as catalog
 
-┄ A single tube shared by the connection tasks. Each opening ends
+┄ Connections share one job pool and tube directory. Each opening ends
 ┄ before the task can wait for its peer or for another task.
 pub struct queue {
-    pool: store.pool, tube: schedule.tube, name: string, people: activity.population,
+    pool: store.pool, tubes: catalog.directory, people: activity.population,
     commands: activity.requests, files: journal.sample, issued: u64
 }
 
 pub control create() ■ made {common: cell<queue>}
 │ Δ store.create(): made {pool}
-│ Δ schedule.create(1): made {tube}
+│ Δ catalog.create(): made {tubes}
 │ Δ activity.create(): made {people}
 │ Δ activity.empty(): made {commands}
 │ Δ journal.memory(): made {files}
-│ ■ made {cell(queue {pool, tube, "default", people, commands, files, 0})}
+│ ■ made {cell(queue {pool, tubes, people, commands, files, 0})}
 ╵
 
 pub control record(common: &cell<queue>, op: activity.operation) ■ counted
@@ -40,10 +41,10 @@ pub control join(common: &cell<queue>)
 │ q: &~queue := ~open(common)
 │ Δ binding(q): valid │ inconsistent → ■ inconsistent
 │ ? q.issued = u64.max → ■ full
-│ ? q.tube.users = u32.max ∨ q.tube.watchers = u32.max → ■ full
+│ ? q.tubes.states[0].users = u32.max ∨ q.tubes.states[0].watchers = u32.max → ■ full
 │ Δ activity.arrive(~q.people): joined {member} │ full → ■ full
-│ q.tube.users ← q.tube.users + 1
-│ q.tube.watchers ← q.tube.watchers + 1
+│ q.tubes.states[0].users ← q.tubes.states[0].users + 1
+│ q.tubes.states[0].watchers ← q.tubes.states[0].watchers + 1
 │ q.issued ← q.issued + 1
 │ ■ joined {member, q.issued}
 ╵
@@ -56,28 +57,54 @@ pub control identify(common: &cell<queue>, member: &~activity.roles, role: activ
 
 pub control depart(common: &cell<queue>, member: activity.roles) ■ left │ inconsistent
 │ q: &~queue := ~open(common)
-│ ? q.tube.users = 0 ∨ q.tube.watchers ≤ q.tube.waiting → ■ inconsistent
+│ Δ storage(q): valid │ inconsistent → ■ inconsistent
+│ ? q.tubes.states[0].users = 0
+│   ∨ q.tubes.states[0].watchers ≤ q.tubes.states[0].waiting → ■ inconsistent
 │ Δ activity.depart(~q.people, member): gone │ inconsistent → ■ inconsistent
-│ q.tube.users ← q.tube.users - 1
-│ q.tube.watchers ← q.tube.watchers - 1
+│ q.tubes.states[0].users ← q.tubes.states[0].users - 1
+│ q.tubes.states[0].watchers ← q.tubes.states[0].watchers - 1
 │ ■ left
 ╵
 
-pub control binding(q: &queue) ■ valid │ inconsistent
-│ ? q.tube.number ≠ 1 ∨ q.tube.buried_jobs.tube ≠ 1 ∨ len(q.name) = 0 → ■ inconsistent
+┄ Check the bounds even when looking at a damaged tube during cleanup.
+pub control storage(q: &queue)
+    ■ valid ⇐ 0 < len(q.tubes.labels) ∧ 0 < len(q.tubes.states)
+    ■ inconsistent
+│ forward catalog.shape(q.tubes)
+╵
+
+pub control binding(q: &queue)
+    ■ valid ⇐ 0 < len(q.tubes.labels) ∧ 0 < len(q.tubes.states)
+    ■ inconsistent
+│ Δ storage(q): valid │ inconsistent → ■ inconsistent
+│ Δ catalog.check(q.tubes, 0)
+│ ├ live         → ■ valid
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+╵
+
+┄ The original single-tube name and pause controls can also
+┄ inspect a named tube in isolation. Admission and the alarm
+┄ require the permanent directory entry instead.
+control named(q: &queue)
+    ■ valid ⇐ 0 < len(q.tubes.labels) ∧ 0 < len(q.tubes.states)
+    ■ inconsistent
+│ Δ storage(q): valid │ inconsistent → ■ inconsistent
+│ ? q.tubes.states[0].number ≠ 1 ∨ q.tubes.states[0].buried_jobs.tube ≠ 1
+│   ∨ len(q.tubes.labels[0].name) = 0 → ■ inconsistent
 │ ■ valid
 ╵
 
 pub control tube_name(common: &cell<queue>) ■ named {name: string} │ inconsistent
 │ q: &~queue := ~open(common)
-│ Δ binding(q): valid │ inconsistent → ■ inconsistent
-│ ■ named {clone(q.name)}
+│ Δ named(q): valid │ inconsistent → ■ inconsistent
+│ ■ named {clone(q.tubes.labels[0].name)}
 ╵
 
 pub control find_tube(common: &cell<queue>, wanted: &string) ■ present │ absent │ inconsistent
 │ q: &~queue := ~open(common)
-│ Δ binding(q): valid │ inconsistent → ■ inconsistent
-│ ? wanted = q.name → ■ present
+│ Δ named(q): valid │ inconsistent → ■ inconsistent
+│ ? wanted = q.tubes.labels[0].name → ■ present
 │ ■ absent
 ╵
 
@@ -85,7 +112,8 @@ pub control put(
     common: &cell<queue>, pri: u32, delay: u32, ttr: u32, now: i64, data: &[u8]
 ) ■ inserted {id: u64} │ overflow │ no_ids │ inconsistent
 │ q: &~queue := ~open(common)
-│ Δ store.put(~q.pool, ~q.tube, pri, delay, ttr, now, clone(data))
+│ Δ binding(q): valid │ inconsistent → ■ inconsistent
+│ Δ store.put(~q.pool, ~q.tubes.states[0], pri, delay, ttr, now, clone(data))
 │ ├ inserted {key} → ■ inserted {key.id}
 │ ├ overflow       → ■ overflow
 │ ├ no_ids         → ■ no_ids
@@ -96,14 +124,16 @@ pub control begin(
     common: &cell<queue>, pri: u32, delay: u32, ttr: u32, now: i64
 ) ■ issued {key: jobs.ticket} │ no_ids │ inconsistent
 │ q: &~queue := ~open(common)
-│ forward store.begin(~q.pool, q.tube, pri, delay, ttr, now)
+│ Δ binding(q): valid │ inconsistent → ■ inconsistent
+│ forward store.begin(~q.pool, q.tubes.states[0], pri, delay, ttr, now)
 ╵
 
 pub control finish(
     common: &cell<queue>, key: jobs.ticket, now: i64, data: &[u8]
 ) ■ inserted {id: u64} │ overflow │ missing │ inconsistent
 │ q: &~queue := ~open(common)
-│ Δ store.finish(~q.pool, ~q.tube, key, now, clone(data))
+│ Δ storage(q): valid │ inconsistent → ■ inconsistent
+│ Δ store.finish(~q.pool, ~q.tubes.states[0], key, now, clone(data))
 │ ├ inserted {stored} → ■ inserted {stored.id}
 │ ├ overflow          → ■ overflow
 │ ├ missing           → ■ missing
@@ -118,8 +148,9 @@ pub control discard(common: &cell<queue>, key: jobs.ticket) ■ discarded │ mi
 pub control report(common: &cell<queue>, id: u64)
     ■ found {name: string, value: inspect.record} │ missing │ inconsistent
 │ q: &~queue := ~open(common)
-│ Δ inspect.read(q.pool, q.tube, id)
-│ ├ found {r}    → ■ found {clone(q.name), r}
+│ Δ storage(q): valid │ inconsistent → ■ inconsistent
+│ Δ inspect.read(q.pool, q.tubes.states[0], id)
+│ ├ found {r}    → ■ found {clone(q.tubes.labels[0].name), r}
 │ ├ missing      → ■ missing
 │ └ inconsistent → ■ inconsistent
 ╵
@@ -133,19 +164,22 @@ pub control by_id(common: &cell<queue>, id: u64)
 pub control head(common: &cell<queue>, which: peek.source)
     ■ found {id: u64, data: [u8]} │ missing │ inconsistent
 │ q: &~queue := ~open(common)
-│ forward peek.in_tube(q.pool.directory, q.tube, which)
+│ Δ storage(q): valid │ inconsistent → ■ inconsistent
+│ forward peek.in_tube(q.pool.directory, q.tubes.states[0], which)
 ╵
 
 pub control delete_free(common: &cell<queue>, id: u64) ■ deleted │ missing │ inconsistent
 │ q: &~queue := ~open(common)
-│ forward store.delete(~q.pool, ~q.tube, id)
+│ Δ storage(q): valid │ inconsistent → ■ inconsistent
+│ forward store.delete(~q.pool, ~q.tubes.states[0], id)
 ╵
 
 ┄ Promote one due job. A waiter can receive it before the next promotion.
 pub control promote(common: &cell<queue>, now: i64)
     ■ ready {id: u64} │ waiting {until: i64} │ empty │ inconsistent
 │ q: &~queue := ~open(common)
-│ Δ schedule.promote(~q.tube, ~q.pool.places, q.pool.directory, now)
+│ Δ storage(q): valid │ inconsistent → ■ inconsistent
+│ Δ schedule.promote(~q.tubes.states[0], ~q.pool.places, q.pool.directory, now)
 │ ├ ready {key}     → ■ ready {key.id}
 │ ├ waiting {until} → ■ waiting {until}
 │ ├ empty           → ■ empty
@@ -154,15 +188,18 @@ pub control promote(common: &cell<queue>, now: i64)
 
 pub control kick_job(common: &cell<queue>, id: u64) ■ kicked │ missing │ inconsistent
 │ q: &~queue := ~open(common)
+│ Δ storage(q): valid │ inconsistent → ■ inconsistent
 │ Δ jobs.locate(q.pool.directory, id): found {key} │ missing → ■ missing
-│ forward store.kick(~q.pool, ~q.tube, key)
+│ forward store.kick(~q.pool, ~q.tubes.states[0], key)
 ╵
 
 pub control kick(common: &cell<queue>, bound: u32) ■ kicked {count: u32} │ inconsistent
 │ q: &~queue := ~open(common)
-│ Δ store.begin_kicks(q.tube, bound): started {~plan}
+│ Δ storage(q): valid │ inconsistent → ■ inconsistent
+│ t: &~schedule.tube := ~q.tubes.states[0]
+│ Δ store.begin_kicks(t, bound): started {~plan}
 │ ↻ batch
-│ ║ Δ store.next_kick(~plan, ~q.pool, ~q.tube)
+│ ║ Δ store.next_kick(~plan, ~q.pool, ~t)
 │ ║ ├ kicked       → ↑ batch
 │ ║ ├ finished {n} → ■ kicked {n}
 │ ║ └ inconsistent → ■ inconsistent
@@ -170,8 +207,8 @@ pub control kick(common: &cell<queue>, bound: u32) ■ kicked {count: u32} │ i
 
 pub control pause(common: &cell<queue>, now: i64, delay: u32) ■ paused │ overflow │ inconsistent
 │ q: &~queue := ~open(common)
-│ Δ binding(q): valid │ inconsistent → ■ inconsistent
-│ Δ schedule.pause(~q.tube, now, delay)
+│ Δ named(q): valid │ inconsistent → ■ inconsistent
+│ Δ schedule.pause(~q.tubes.states[0], now, delay)
 │ ├ paused   → ■ paused
 │ └ overflow → ■ overflow
 ╵
@@ -181,15 +218,16 @@ pub control pause(common: &cell<queue>, now: i64, delay: u32) ■ paused │ ove
 ┄ can also make a waiting worker runnable.
 pub control advance(q: &~queue, now: i64)
     ■ changed │ idle │ waiting {until: i64} │ inconsistent
-│ Δ schedule.promote(~q.tube, ~q.pool.places, q.pool.directory, now)
+│ Δ storage(q): valid │ inconsistent → ■ inconsistent
+│ Δ schedule.promote(~q.tubes.states[0], ~q.pool.places, q.pool.directory, now)
 │ ├ ready        → ■ changed
 │ ├ empty →
-│ │ ┆ Δ schedule.poll_pause(~q.tube, now)
+│ │ ┆ Δ schedule.poll_pause(~q.tubes.states[0], now)
 │ │ ┆ ├ active          → ■ idle
 │ │ ┆ ├ resumed         → ■ changed
 │ │ ┆ └ waiting {until} → ■ waiting {until}
 │ ├ waiting {due} →
-│ │ ┆ Δ schedule.poll_pause(~q.tube, now)
+│ │ ┆ Δ schedule.poll_pause(~q.tubes.states[0], now)
 │ │ ┆ ├ active          → ■ waiting {due}
 │ │ ┆ ├ resumed         → ■ changed
 │ │ ┆ └ waiting {pause} → ■ waiting {? due < pause → due │ pause}
@@ -210,13 +248,15 @@ pub control tick(common: &cell<queue>, now: i64) ■ idle │ waiting {until: i6
 pub control tube_report(common: &cell<queue>, now: i64)
     ■ found {name: string, value: stats.record} │ inconsistent
 │ q: &~queue := ~open(common)
-│ Δ stats.read(q.pool, q.tube, now)
-│ ├ found {r}    → ■ found {clone(q.name), r}
+│ Δ storage(q): valid │ inconsistent → ■ inconsistent
+│ Δ stats.read(q.pool, q.tubes.states[0], now)
+│ ├ found {r}    → ■ found {clone(q.tubes.labels[0].name), r}
 │ └ inconsistent → ■ inconsistent
 ╵
 
 pub control server_report(common: &cell<queue>, limit: u32)
     ■ found {value: server.record} │ inconsistent
 │ q: &~queue := ~open(common)
-│ forward server.read(q.pool, q.tube, q.commands, q.people, limit, q.files)
+│ Δ storage(q): valid │ inconsistent → ■ inconsistent
+│ forward server.read(q.pool, q.tubes.states[0], q.commands, q.people, limit, q.files)
 ╵

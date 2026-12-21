@@ -489,14 +489,24 @@ From `v2`, run `cargo test --test beanstalkd_server`. Its cases
 their accept and hold ninety idle peers against a table of 64
 descriptors.
 
-## Sharing one tube
+## Sharing the tube directory
 
-`session.create` returns a cell containing one tube and its job pool.
-Connection tasks borrow the cell. Each operation opens it for a
-single turn. A put copies the input bytes. A peek returns owned
-bytes so a writer can wait even if another task deletes the job.
-`session.delete_free` acts on unreserved jobs. `session.promote`
-moves at most one due job for a supplied clock reading.
+`session.create` returns a cell with one job pool and a tube directory.
+The connection tasks borrow the cell, and each operation opens it for a
+single turn. They still use the first slot alone, which holds the tube
+`default`.
+
+- `session.storage` checks the lengths of the directory and that its
+  first slot and first listing entry point to each other. Every
+  operation on the first slot checks it.
+- `session.binding` also checks the name `default` and the number 1.
+  Admission, `put`, an upload and the alarm of the service check it
+  before they change anything.
+
+A put copies the input bytes. A peek returns owned bytes, so a writer
+can wait even if another task deletes the job. `session.delete_free`
+acts on unreserved jobs. `session.promote` moves at most one due job for
+a supplied clock reading.
 
 ## Serving the command subset
 

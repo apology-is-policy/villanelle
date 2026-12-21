@@ -5,20 +5,23 @@ import "../../applications/beanstalkd/store.rails" as store
 ┄ Single-tube tests inspect the default, even when they have
 ┄ deliberately damaged its counters. Zero denotes a vacancy.
 pub control read(q: &session.queue) ■ found {tube: &schedule.tube ∈ q} │ missing
-│ ? q.tube.number = 0 → ■ missing
-│ ■ found {q.tube}
+│ Δ session.storage(q): valid │ inconsistent → ■ missing
+│ ? q.tubes.states[0].number = 0 → ■ missing
+│ ■ found {q.tubes.states[0]}
 ╵
 
 pub control edit(q: &~session.queue)
     ■ found {pool: &~store.pool ∈ q, tube: &~schedule.tube ∈ q} │ missing
-│ ? q.tube.number = 0 → ■ missing
-│ ■ found {~q.pool, ~q.tube}
+│ Δ session.storage(q): valid │ inconsistent → ■ missing
+│ ? q.tubes.states[0].number = 0 → ■ missing
+│ ■ found {~q.pool, ~q.tubes.states[0]}
 ╵
 
 ┄ Exercise the listing and snapshot writers with chosen names,
 ┄ including deliberately malformed names.
 pub control rename(q: &~session.queue, name: &string) ■ set │ missing
-│ ? q.tube.number = 0 → ■ missing
-│ q.name ← clone(name)
+│ Δ session.storage(q): valid │ inconsistent → ■ missing
+│ ? q.tubes.states[0].number = 0 → ■ missing
+│ q.tubes.labels[0].name ← clone(name)
 │ ■ set
 ╵
