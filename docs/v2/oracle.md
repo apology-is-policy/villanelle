@@ -20404,6 +20404,21 @@ two interpreters and the native test. The checker validated 5,998
 certificates and all 16 changes failed. The 108 lifetime cases
 also agreed after sharing their setup.
 
+### 16.571 The waiting turn belongs to a name, 19 December 2026
+
+Run `cargo test --test beanstalkd_jobs reset_the_waiting_turn`
+in `v2`. A tube keeps its place in the rotation while it is
+empty. Looking up an existing name must leave its waiting line
+alone. A new slot gets an empty line with cursor zero. Reusing
+a slot resets only its own cursor. Refuse before adding a name
+if the lines and slots differ in length or if the next vacancy
+still has waiting clients.
+
+Both interpreters and the native test agreed on 100 cases with
+distinct starting cursors. The checker validated 6,164 certificates.
+All 14 changes failed, including clearing the default cursor and
+consulting the first vacancy instead of the last.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

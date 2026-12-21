@@ -873,3 +873,12 @@ fn reclaim_only_unused_tubes_and_repair_the_moved_listing_position() {
         120,
     );
 }
+
+#[test]
+fn reset_the_waiting_turn_only_when_the_slot_changes_name() {
+    check_client(
+        "tube_lines",
+        include_str!("beanstalkd/tube_lines.rails"),
+        100,
+    );
+}

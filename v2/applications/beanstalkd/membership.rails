@@ -1,0 +1,26 @@
+import "tubes.rails" as tubes
+import "wait_room.rails" as room
+import "waiting_lines.rails" as lines
+
+┄ Each tube has one waiting line. An empty line remembers its
+┄ turn until the name goes away. A new name starts at turn zero.
+pub control ensure(d: &~tubes.directory, r: &~room.directory, name: &string)
+    ■ found {slot: usize} │ invalid │ inconsistent
+│ n := len(r.lists.lines)
+│ ? n ≠ len(d.labels) → ■ inconsistent
+│ ? len(d.free) > 0 →
+│ ┆ next := d.free[len(d.free) - 1]
+│ ┆ ? next ≥ n → ■ inconsistent
+│ ┆ ? len(r.lists.lines[next].entries) ≠ 0 → ■ inconsistent
+│ Δ tubes.add(~d, name)
+│ ├ known {old}  → ■ found {old}
+│ ├ invalid      → ■ invalid
+│ ├ inconsistent → ■ inconsistent
+│ └ created {slot}
+│ ? slot = n →
+│ ┆ Δ lines.add_tube(~r.lists): added
+│ ┆ ■ found {slot}
+│ ? slot ≥ len(r.lists.lines) → ■ inconsistent
+│ r.lists.lines[slot] ← lines.line {[], 0}
+│ ■ found {slot}
+╵

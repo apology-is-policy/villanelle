@@ -3209,6 +3209,10 @@ index (oracle 16.570). The test covers a missing key for the
 moving name as well as the removed one. The connection's list
 of waiting tubes still needs to follow slot reuse.
 
+Creating a tube now pairs the slot with a waiting line. The 100
+cases in oracle 16.571 test reuse and growth with seeded cursors.
+The connection commands have yet to use this pairing.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
