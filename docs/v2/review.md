@@ -3259,6 +3259,10 @@ The six fixtures in section 16.581 inspect and disturb a
 posted request through the test helpers. They still check
 the counters, job order and outcomes after refusal.
 
+The fixtures in section 16.582 use the test helpers to set
+and inspect damaged counters, including the refusal paths
+in the transfer and departure tests.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

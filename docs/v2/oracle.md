@@ -20580,6 +20580,23 @@ Both interpreters agreed on all 373 runs. The checker validated
 Making `home.read` refuse the default failed in all six
 files. The same change to `home.edit` also failed in all six.
 
+### 16.582 Checking a damaged default after a transfer, 19 December 2026
+
+From `v2`, run `cargo test --test beanstalkd_jobs` and
+`cargo test --test beanstalkd_transport`. The clients
+`client_seat`, `dispatch`, `lease`, `lease_write`, `timed`,
+`transfer_failure` and `wake_depart` change the default
+through a mutable loan. The read after a transfer uses a
+new loan. A failed setup before sending still closes the
+connection. The probes can still set a wrong nonzero tube
+number or a waiting count inconsistent with the line.
+
+The 563 scripts in the 7 files are byte-for-byte unchanged.
+Both interpreters agreed on all 563 runs. The checker validated
+91,542 certificates.
+Making either helper refuse the default separately failed
+in each of the seven files.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

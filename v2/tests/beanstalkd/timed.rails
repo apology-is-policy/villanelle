@@ -1,3 +1,4 @@
+import "home.rails" as home
 import "../../applications/beanstalkd/service.rails" as service
 import "../../applications/beanstalkd/session.rails" as session
 import "../../applications/beanstalkd/transport.rails" as transport
@@ -19,7 +20,8 @@ pub async control idle(socket: &queue_listener, start: i64, bad: bool)
 │ Δ insert(common, start, 3): ok │ broken → ■ broken
 │ ? bad →
 │ ┆ q: &~session.queue := ~open(common)
-│ ┆ q.tube.urgent ← usize.max
+│ ┆ Δ home.edit(~q): found {backing, changed} │ missing → ■ broken
+│ ┆ changed.urgent ← usize.max
 │ ~code: u8 := 0
 │ Δ await service.admit(socket, common)
 │ ├ accepted {link} →
@@ -27,7 +29,8 @@ pub async control idle(socket: &queue_listener, start: i64, bad: bool)
 │ ├ failed    → code ← 2
 │ └ cancelled → code ← 3
 │ final := contents(common)
-│ ■ observed {code, len(final.tube.ready), len(final.tube.delayed)}
+│ Δ home.read(final): found {primary} │ missing → ■ broken
+│ ■ observed {code, len(primary.ready), len(primary.delayed)}
 ╵
 
 //! run idle(queue_listener#1, 31, false) with [queue_now -> failed] => done observed {2, 0, 2} trace [queue_now() -> failed]

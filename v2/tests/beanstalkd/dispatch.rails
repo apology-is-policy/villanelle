@@ -1,3 +1,4 @@
+import "home.rails" as home
 import "row_offer.rails" as sample
 import "waiting_rows.rails" as storage
 import "waiter.rails" as previous
@@ -19,7 +20,8 @@ control choose(q: &~session.queue, t: &~rows.table, start: usize, now: i64)
 │ ├ stopped      → ■ broken
 │ └ inconsistent → ■ broken
 │ ? len(t.seats.lists.lines) ≠ 1 ∨ t.seats.lists.lines[0].cursor ≠ start → ■ broken
-│ ? len(t.rows) ≠ 2 ∨ t.rows[0].client ≠ 0 ∨ q.tube.waiting ≠ 2 → ■ broken
+│ Δ home.read(q): found {primary} │ missing → ■ broken
+│ ? len(t.rows) ≠ 2 ∨ t.rows[0].client ≠ 0 ∨ primary.waiting ≠ 2 → ■ broken
 │ Δ dispatch.next(~q, ~t, now)
 │ ├ sent {key, time} → ■ picked {key, 0, time}
 │ ├ stopped {key, why} →
@@ -34,7 +36,8 @@ control finish(common: &cell<session.queue>, t: &~rows.table, start: usize, now:
 │ q: &~session.queue := ~open(common)
 │ Δ choose(~q, ~t, start, now): picked {key, code, until} │ broken → ■ broken
 │ ? key.client ≠ start mod 2 ∨ key.owner ≠ u64(key.client) +% 1 → ■ broken
-│ ? len(t.seats.lists.lines) ≠ 1 ∨ q.tube.waiting ≠ 1 → ■ broken
+│ Δ home.read(q): found {primary} │ missing → ■ broken
+│ ? len(t.seats.lists.lines) ≠ 1 ∨ primary.waiting ≠ 1 → ■ broken
 │ cursor := t.seats.lists.lines[0].cursor
 │ ? len(t.seats.lists.lines[0].entries) ≠ 1 → ■ broken
 │ Δ sample.pickup(~q, ~t, key): read {n, at, size, first, left} │ broken → ■ broken
@@ -88,11 +91,12 @@ pub async control trial(prior: bool, start: usize, mode: u8, now: i64)
 control disturb(q: &~session.queue, t: &~rows.table, problem: u8) ■ prepared │ broken
 │ ? len(t.seats.lists.lines) ≠ 1 ∨ len(t.seats.lists.watching) ≠ 2 → ■ broken
 │ ? len(t.seats.clients) ≠ 2 ∨ len(t.seats.lists.watching[0]) ≠ 1 → ■ broken
+│ Δ home.edit(~q): found {backing, primary} │ missing → ■ broken
 │ ? problem = 1 →
-│ ┆ q.tube.waiting ← 1
+│ ┆ primary.waiting ← 1
 │ ┆ ■ prepared
 │ ? problem = 2 →
-│ ┆ q.tube.watchers ← 1
+│ ┆ primary.watchers ← 1
 │ ┆ ■ prepared
 │ ? problem = 3 →
 │ ┆ q.people.workers ← 1
@@ -136,11 +140,12 @@ control check_pair(common: &cell<session.queue>, t: &~rows.table, problem: u8)
 │ ├ idle    → ■ broken
 │ ├ sent    → ■ broken
 │ └ stopped → ■ broken
-│ ? len(q.tube.ready) ≠ 1 ∨ len(t.rows) ≠ 2 → ■ broken
+│ Δ home.read(q): found {primary} │ missing → ■ broken
+│ ? len(primary.ready) ≠ 1 ∨ len(t.rows) ≠ 2 → ■ broken
 │ Δ waiter.owner(t.rows[0].value): waiting {id} │ finished → ■ broken
 │ Δ waiter.owner(t.rows[1].value): waiting {other} │ finished → ■ broken
 │ ? id ≠ 1 ∨ other ≠ 2 → ■ broken
-│ ■ refused {q.tube.waiting}
+│ ■ refused {primary.waiting}
 ╵
 
 pub control damage(problem: u8) ■ refused {waiting: u32} │ broken

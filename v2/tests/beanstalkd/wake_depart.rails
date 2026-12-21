@@ -1,3 +1,4 @@
+import "home.rails" as home
 import "wake_pair.rails" as sample
 import "wake_disconnect.rails" as owner
 import "../../applications/beanstalkd/clock.rails" as clock
@@ -17,7 +18,8 @@ control damage(
 │ ┆ t.seats.clients[0].position ← ? restore → usize.max │ 0
 │ ? mode = 3 →
 │ ┆ q: &~session.queue := ~open(common)
-│ ┆ q.tube.waiting ← ? restore → 2 │ 1
+│ ┆ Δ home.edit(~q): found {backing, primary} │ missing → ■ broken
+│ ┆ primary.waiting ← ? restore → 2 │ 1
 │ ? mode = 4 → key.client ← ? restore → 0 │ 1
 │ ? mode = 5 → key.owner ← ? restore → 1 │ 2
 │ ■ set
@@ -30,7 +32,8 @@ control check(
 │ q: &~session.queue := ~open(common)
 │ t: &~rows.table := ~open(table)
 │ n: u32 := ? stayed → 3 │ 2
-│ ? q.people.current ≠ n ∨ q.tube.watchers ≠ n ∨ q.tube.users ≠ n → ■ broken
+│ Δ home.read(q): found {primary} │ missing → ■ broken
+│ ? q.people.current ≠ n ∨ primary.watchers ≠ n ∨ primary.users ≠ n → ■ broken
 │ ? q.pool.directory.timeouts ≠ 0 → ■ broken
 │ Δ room.find(t.seats, key)
 │ ├ active {at} → ? ¬stayed ∨ at ≠ usize.max ∨ len(book.due.items) ≠ 2 → ■ broken
@@ -100,8 +103,9 @@ pub control alone(jobs: bool) ■ ready {n: usize} │ broken
 │ Δ hall.close(common, ▾table): closed │ inconsistent → ■ broken
 ╞═ op.broken: ■ broken
 │ q := contents(common)
-│ ? q.people.current ≠ 0 ∨ q.tube.watchers ≠ 0 ∨ q.people.workers ≠ 0 → ■ broken
-│ ■ ready {len(q.tube.ready)}
+│ Δ home.read(q): found {primary} │ missing → ■ broken
+│ ? q.people.current ≠ 0 ∨ primary.watchers ≠ 0 ∨ q.people.workers ≠ 0 → ■ broken
+│ ■ ready {len(primary.ready)}
 ╵
 
 //! run trial(0, 0, false, 9) => done result {0, [0, 0, 0, 1], [1, 2], [5000000009, 5000000009]} trace []

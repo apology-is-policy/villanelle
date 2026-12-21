@@ -1,3 +1,4 @@
+import "home.rails" as home
 import "../../applications/beanstalkd/held.rails" as held
 import "../../applications/beanstalkd/leases.rails" as leases
 import "../../applications/beanstalkd/output.rails" as output
@@ -40,7 +41,12 @@ pub async control post(link: queue_connection, problem: u8)
 │ ? problem = 2 → message.head_sent ← usize.max
 │ ? problem = 3 →
 │ ┆ damaged: &~session.queue := ~open(common)
-│ ┆ damaged.tube.number ← 8
+│ ┆ Δ home.edit(~damaged)
+│ ┆ ├ found {backing, changed}
+│ ┆ └ missing →
+│ ┆   ┆ Δ transport.close(▾link): closed │ failed → ■ failed
+│ ┆   ┆ ■ failed
+│ ┆ changed.number ← 8
 │ Δ hall.create(): made {table}
 │ code: u8 := Δ await leases.send(link, message, common, table, ~book)
 │ ├ sent          → 0
@@ -54,7 +60,8 @@ pub async control post(link: queue_connection, problem: u8)
 ╞═ r.failed: ■ failed
 │ q: &~session.queue := ~open(common)
 │ ~first: u64 := 0
-│ ? len(q.tube.ready) > 0 → first ← q.tube.ready[0].key.id
+│ Δ home.read(q): found {primary} │ missing → ■ failed
+│ ? len(primary.ready) > 0 → first ← primary.ready[0].key.id
 │ ■ closed {code, len(book.due.items), first, q.pool.directory.timeouts}
 ╵
 

@@ -1,3 +1,4 @@
+import "home.rails" as home
 import "../../applications/beanstalkd/client.rails" as client
 import "../../applications/beanstalkd/session.rails" as session
 import "../../applications/beanstalkd/wait_hall.rails" as hall
@@ -27,12 +28,14 @@ control observe(
 │ ? who.key.client ≠ at ∨ who.key.owner ≠ base +% 1 ∨ who.book.owner ≠ who.key.owner → ■ broken
 │ Δ room.find(t.seats, who.key): active {position} │ missing → ■ broken
 │ ? position ≠ usize.max ∨ at ≥ len(t.seats.clients) → ■ broken
-│ ? q.people.current ≠ 1 ∨ q.tube.users ≠ 1 ∨ q.tube.watchers ≠ 1 → ■ broken
+│ Δ home.read(q): found {seen} │ missing → ■ broken
+│ ? q.people.current ≠ 1 ∨ seen.users ≠ 1 ∨ seen.watchers ≠ 1 → ■ broken
 │ ? mode = 4 → who.key.owner ← base
 │ ? mode = 5 → who.key.client ← 1
 │ ? mode = 6 → who.book.owner ← base
 │ ? mode = 7 → t.seats.clients[at].position ← 0
-│ ? mode = 8 → q.tube.users ← 0
+│ Δ home.edit(~q): found {backing, primary} │ missing → ■ broken
+│ ? mode = 8 → primary.users ← 0
 │ ? mode = 9 →
 │ ┆ Δ room.depart(~t.seats, room.ticket {0, base})
 │ ┆ ├ left

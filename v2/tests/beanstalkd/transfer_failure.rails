@@ -1,3 +1,4 @@
+import "home.rails" as home
 import "../../applications/beanstalkd/service.rails" as service
 import "../../applications/beanstalkd/session.rails" as session
 
@@ -13,8 +14,9 @@ control prepare(common: &cell<session.queue>, unmatched: bool, paused: bool)
 │ ? paused → Δ session.pause(common, 0, 60): paused │ overflow → ■ broken
 │ ? unmatched →
 │ ┆ q: &~session.queue := ~open(common)
-│ ┆ q.tube.watchers ← 1
-│ ┆ q.tube.waiting ← 1
+│ ┆ Δ home.edit(~q): found {backing, primary} │ missing → ■ broken
+│ ┆ primary.watchers ← 1
+│ ┆ primary.waiting ← 1
 │ ■ ready
 ╵
 
@@ -28,10 +30,11 @@ pub async control start(socket: &queue_listener, count: u64, unmatched: bool, pa
 │ why: u8 := Δ reason: limit → 0 │ cancelled → 1 │ failed → 2
 │ final := contents(common)
 │ initial: u32 := ? unmatched → 1 │ 0
-│ ? final.tube.users ≠ 0 ∨ final.tube.watchers ≠ initial ∨ final.tube.waiting ≠ initial
+│ Δ home.read(final): found {primary} │ missing → ■ broken
+│ ? primary.users ≠ 0 ∨ primary.watchers ≠ initial ∨ primary.waiting ≠ initial
 │   ∨ final.people.current ≠ 0 ∨ final.people.workers ≠ 0
 │   ∨ final.pool.directory.timeouts ≠ 0 → ■ broken
-│ ■ result {why, admitted, failures, len(final.tube.ready)}
+│ ■ result {why, admitted, failures, len(primary.ready)}
 ╵
 
 //! run start(queue_listener#1, 1, false, false) with [queue_now -> at {7}; queue_accept -> accepted {queue_connection#2}; queue_read -> received {[114, 101, 115, 101, 114, 118, 101, 45, 106, 111, 98, 32, 49, 13, 10, 113, 117, 105, 116, 13, 10]}; queue_now -> at {8}; queue_write -> wrote {19}; queue_close -> closed] => done result {0, 1, 0, 1} trace [queue_now() -> at {7}; queue_accept(queue_listener#1) -> accepted {queue_connection#2}; queue_read(queue_connection#2, 230) -> received {[114, 101, 115, 101, 114, 118, 101, 45, 106, 111, 98, 32, 49, 13, 10, 113, 117, 105, 116, 13, 10]}; queue_now() -> at {8}; queue_write(queue_connection#2, [82, 69, 83, 69, 82, 86, 69, 68, 32, 49, 32, 51, 13, 10], [0, 255, 90], [13, 10]) -> wrote {19}; queue_close(queue_connection#2) -> closed]
