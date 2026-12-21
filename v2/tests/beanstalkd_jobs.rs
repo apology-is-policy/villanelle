@@ -946,3 +946,30 @@ fn the_default_lookup_agrees_with_its_owned_name_before_a_change() {
         60,
     );
 }
+
+#[test]
+fn upload_and_live_tickets_use_the_same_tube_after_a_listing_move() {
+    check_client(
+        "default_job",
+        include_str!("beanstalkd/default_job.rails"),
+        120,
+    );
+}
+
+#[test]
+fn the_last_reply_releases_its_tube_or_restores_the_receipt_on_error() {
+    check_client(
+        "reply_tube",
+        include_str!("beanstalkd/reply_tube.rails"),
+        106,
+    );
+}
+
+#[test]
+fn the_first_slot_requires_both_positions_to_be_zero() {
+    check_client(
+        "tube_access",
+        include_str!("beanstalkd/tube_access.rails"),
+        90,
+    );
+}

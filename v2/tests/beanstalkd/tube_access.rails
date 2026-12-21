@@ -1,0 +1,154 @@
+import "../../applications/beanstalkd/store.rails" as store
+import "../../applications/beanstalkd/tubes.rails" as tubes
+
+control prepare(kind: u8, indexed: bool) ■ ready {value: tubes.directory} │ broken
+│ Δ tubes.create(): made {~d}
+│ ? kind ≠ 0 →
+│ ┆ Δ tubes.add(~d, "extra")
+│ ┆ ├ created {slot} → ? slot ≠ 1 → ■ broken
+│ ┆ ├ known          → ■ broken
+│ ┆ ├ invalid        → ■ broken
+│ ┆ └ inconsistent   → ■ broken
+│ ? indexed →
+│ ┆ Δ d.index.insert("default", 0): inserted │ replaced → ■ broken
+│ ┆ ? kind ≠ 0 → Δ d.index.insert("extra", 1): inserted │ replaced → ■ broken
+│ ? kind = 2 →
+│ ┆ Δ store.create(): made {pool}
+│ ┆ Δ tubes.remove(pool, ~d, 1)
+│ ┆ ├ removed
+│ ┆ ├ kept         → ■ broken
+│ ┆ ├ missing      → ■ broken
+│ ┆ └ inconsistent → ■ broken
+│ ■ ready {d}
+╵
+
+control disturb(d: &~tubes.directory, mode: u8) ■ set │ broken
+│ ? len(d.labels) = 0 ∨ len(d.states) = 0 ∨ len(d.order) = 0 → ■ broken
+│ ? mode = 5 ∨ mode = 14 → d.order[0] ← 1
+│ ? mode = 6 ∨ mode = 14 → d.labels[0].at ← 1
+│ ? mode = 7 → d.labels[0].at ← usize.max
+│ ? mode = 11 → d.labels[0].name ← "bad"
+│ ? mode = 12 → d.states[0].number ← 8
+│ ? mode = 13 → d.states[0].buried_jobs.tube ← 8
+│ ? mode = 1 → d.labels ← []
+│ ? mode = 2 → d.states ← []
+│ ? mode = 3 → d.order ← []
+│ ? mode = 4 → d.free.push(0)
+│ ? mode = 8 →
+│ ┆ d.order.push(0)
+│ ┆ d.order.push(0)
+│ ? mode = 9 →
+│ ┆ Δ d.index.insert("unused", 0): inserted │ replaced → ■ broken
+│ ┆ Δ d.index.insert("second", 0): inserted │ replaced → ■ broken
+│ ┆ Δ d.index.insert("third", 0): inserted │ replaced → ■ broken
+│ ? mode = 10 →
+│ ┆ Δ d.states.pop(): item │ empty → ■ broken
+│ ■ set
+╵
+
+pub control probe(kind: u8, indexed: bool, mode: u8)
+    ■ seen {slots: usize, names: usize, free: usize, name: string, number: usize, live: bool}
+    ■ inconsistent │ broken
+│ Δ prepare(kind, indexed): ready {~d} │ broken → ■ broken
+│ Δ disturb(~d, mode): set │ broken → ■ broken
+│ Δ tubes.shape(d): valid │ inconsistent → ■ inconsistent
+│ ? d.order[0] ≠ 0 ∨ d.labels[0].at ≠ 0 → ■ broken
+│ ~live := false
+│ Δ tubes.check(d, 0)
+│ ├ live    → live ← true
+│ ├ missing → ■ broken
+│ └ inconsistent
+│ ■ seen {
+│     len(d.states), len(d.order), len(d.free), clone(d.labels[0].name), d.states[0].number, live}
+╵
+
+//! run probe(0, false, 0) => done seen {1, 1, 0, "default", 1, true}
+//! run probe(0, false, 1) => done inconsistent {}
+//! run probe(0, false, 2) => done inconsistent {}
+//! run probe(0, false, 3) => done inconsistent {}
+//! run probe(0, false, 4) => done inconsistent {}
+//! run probe(0, false, 5) => done inconsistent {}
+//! run probe(0, false, 6) => done inconsistent {}
+//! run probe(0, false, 7) => done inconsistent {}
+//! run probe(0, false, 8) => done inconsistent {}
+//! run probe(0, false, 9) => done inconsistent {}
+//! run probe(0, false, 10) => done inconsistent {}
+//! run probe(0, false, 11) => done seen {1, 1, 0, "bad", 1, false}
+//! run probe(0, false, 12) => done seen {1, 1, 0, "default", 8, false}
+//! run probe(0, false, 13) => done seen {1, 1, 0, "default", 1, false}
+//! run probe(0, true, 0) => done seen {1, 1, 0, "default", 1, true}
+//! run probe(0, true, 1) => done inconsistent {}
+//! run probe(0, true, 2) => done inconsistent {}
+//! run probe(0, true, 3) => done inconsistent {}
+//! run probe(0, true, 4) => done inconsistent {}
+//! run probe(0, true, 5) => done inconsistent {}
+//! run probe(0, true, 6) => done inconsistent {}
+//! run probe(0, true, 7) => done inconsistent {}
+//! run probe(0, true, 8) => done inconsistent {}
+//! run probe(0, true, 9) => done inconsistent {}
+//! run probe(0, true, 10) => done inconsistent {}
+//! run probe(0, true, 11) => done seen {1, 1, 0, "bad", 1, false}
+//! run probe(0, true, 12) => done seen {1, 1, 0, "default", 8, false}
+//! run probe(0, true, 13) => done seen {1, 1, 0, "default", 1, false}
+//! run probe(1, false, 0) => done seen {2, 2, 0, "default", 1, true}
+//! run probe(1, false, 1) => done inconsistent {}
+//! run probe(1, false, 2) => done inconsistent {}
+//! run probe(1, false, 3) => done inconsistent {}
+//! run probe(1, false, 4) => done inconsistent {}
+//! run probe(1, false, 5) => done inconsistent {}
+//! run probe(1, false, 6) => done inconsistent {}
+//! run probe(1, false, 7) => done inconsistent {}
+//! run probe(1, false, 8) => done inconsistent {}
+//! run probe(1, false, 9) => done inconsistent {}
+//! run probe(1, false, 10) => done inconsistent {}
+//! run probe(1, false, 11) => done seen {2, 2, 0, "bad", 1, false}
+//! run probe(1, false, 12) => done seen {2, 2, 0, "default", 8, false}
+//! run probe(1, false, 13) => done seen {2, 2, 0, "default", 1, false}
+//! run probe(1, true, 0) => done seen {2, 2, 0, "default", 1, true}
+//! run probe(1, true, 1) => done inconsistent {}
+//! run probe(1, true, 2) => done inconsistent {}
+//! run probe(1, true, 3) => done inconsistent {}
+//! run probe(1, true, 4) => done inconsistent {}
+//! run probe(1, true, 5) => done inconsistent {}
+//! run probe(1, true, 6) => done inconsistent {}
+//! run probe(1, true, 7) => done inconsistent {}
+//! run probe(1, true, 8) => done inconsistent {}
+//! run probe(1, true, 9) => done inconsistent {}
+//! run probe(1, true, 10) => done inconsistent {}
+//! run probe(1, true, 11) => done seen {2, 2, 0, "bad", 1, false}
+//! run probe(1, true, 12) => done seen {2, 2, 0, "default", 8, false}
+//! run probe(1, true, 13) => done seen {2, 2, 0, "default", 1, false}
+//! run probe(2, false, 0) => done seen {2, 1, 1, "default", 1, true}
+//! run probe(2, false, 1) => done inconsistent {}
+//! run probe(2, false, 2) => done inconsistent {}
+//! run probe(2, false, 3) => done inconsistent {}
+//! run probe(2, false, 4) => done inconsistent {}
+//! run probe(2, false, 5) => done inconsistent {}
+//! run probe(2, false, 6) => done inconsistent {}
+//! run probe(2, false, 7) => done inconsistent {}
+//! run probe(2, false, 8) => done inconsistent {}
+//! run probe(2, false, 9) => done inconsistent {}
+//! run probe(2, false, 10) => done inconsistent {}
+//! run probe(2, false, 11) => done seen {2, 1, 1, "bad", 1, false}
+//! run probe(2, false, 12) => done seen {2, 1, 1, "default", 8, false}
+//! run probe(2, false, 13) => done seen {2, 1, 1, "default", 1, false}
+//! run probe(2, true, 0) => done seen {2, 1, 1, "default", 1, true}
+//! run probe(2, true, 1) => done inconsistent {}
+//! run probe(2, true, 2) => done inconsistent {}
+//! run probe(2, true, 3) => done inconsistent {}
+//! run probe(2, true, 4) => done inconsistent {}
+//! run probe(2, true, 5) => done inconsistent {}
+//! run probe(2, true, 6) => done inconsistent {}
+//! run probe(2, true, 7) => done inconsistent {}
+//! run probe(2, true, 8) => done inconsistent {}
+//! run probe(2, true, 9) => done inconsistent {}
+//! run probe(2, true, 10) => done inconsistent {}
+//! run probe(2, true, 11) => done seen {2, 1, 1, "bad", 1, false}
+//! run probe(2, true, 12) => done seen {2, 1, 1, "default", 8, false}
+//! run probe(2, true, 13) => done seen {2, 1, 1, "default", 1, false}
+//! run probe(0, false, 14) => done inconsistent {}
+//! run probe(0, true, 14) => done inconsistent {}
+//! run probe(1, false, 14) => done inconsistent {}
+//! run probe(1, true, 14) => done inconsistent {}
+//! run probe(2, false, 14) => done inconsistent {}
+//! run probe(2, true, 14) => done inconsistent {}

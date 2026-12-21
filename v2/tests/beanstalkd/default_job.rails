@@ -1,0 +1,228 @@
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/store.rails" as store
+import "../../applications/beanstalkd/tubes.rails" as tubes
+
+control prepare() ■ ready {value: tubes.directory} │ broken
+│ Δ tubes.create(): made {~d}
+│ Δ tubes.add(~d, "gap")
+│ ├ created {gap} → ? gap ≠ 1 → ■ broken
+│ ├ known         → ■ broken
+│ ├ invalid       → ■ broken
+│ └ inconsistent  → ■ broken
+│ Δ tubes.add(~d, "last")
+│ ├ created {last} → ? last ≠ 2 → ■ broken
+│ ├ known          → ■ broken
+│ ├ invalid        → ■ broken
+│ └ inconsistent   → ■ broken
+│ ■ ready {d}
+╵
+
+control close_gap(pool: &store.pool, d: &~tubes.directory) ■ closed │ broken
+│ Δ tubes.remove(pool, ~d, 1)
+│ ├ removed      → ■ closed
+│ ├ missing      → ■ broken
+│ ├ kept         → ■ broken
+│ └ inconsistent → ■ broken
+╵
+
+control allocate(rows: &~jobs.directory, number: usize, live: bool)
+    ■ issued {key: jobs.ticket} │ broken
+│ Δ jobs.begin(~rows, number, 4, 0, 7, 0)
+│ ├ issued {key}
+│ ├ no_ids       → ■ broken
+│ └ inconsistent → ■ broken
+│ ? live →
+│ ┆ Δ jobs.finish(~rows, key, [1]): stored │ missing → ■ broken │ inconsistent → ■ broken
+│ ■ issued {key}
+╵
+
+control replace(rows: &~jobs.directory, key: jobs.ticket, live: bool) ■ reused │ broken
+│ ? live → Δ jobs.delete(~rows, key): deleted │ missing → ■ broken │ inconsistent → ■ broken
+│ ? ¬live → Δ jobs.discard(~rows, key): discarded │ missing → ■ broken
+│ Δ allocate(~rows, 3, live): issued {fresh} │ broken → ■ broken
+│ ? key.slot ≠ fresh.slot ∨ key.id = fresh.id → ■ broken
+│ ■ reused
+╵
+
+pub control probe(number: usize, live: bool, mode: u8)
+    ■ routed {slot: usize, name: string, position: usize}
+    ■ missing │ inconsistent │ broken
+│ Δ prepare(): ready {~d} │ broken → ■ broken
+│ Δ store.create(): made {~pool}
+│ Δ close_gap(pool, ~d): closed │ broken → ■ broken
+│ Δ allocate(~pool.directory, number, live): issued {~key} │ broken → ■ broken
+│ ? mode = 1 → key.id ← key.id +% 1
+│ ? mode = 2 → key.slot ← usize.max
+│ ? mode = 3 → Δ replace(~pool.directory, key, live): reused │ broken → ■ broken
+│ ? len(d.labels) ≠ 3 ∨ len(d.states) ≠ 3 → ■ broken
+│ ? mode = 4 → d.labels[2].at ← 2
+│ ? mode = 5 → d.states[2].number ← 1
+│ ? mode = 6 → d.states[2].buried_jobs.tube ← 0
+│ ? mode = 7 → d.labels[0].name ← "bad"
+│ ? mode = 8 → d.labels[2].name ← ""
+│ ? live →
+│ ┆ Δ tubes.for_upload(d, pool.directory, key)
+│ ┆ ├ missing
+│ ┆ ├ inconsistent → ■ broken
+│ ┆ └ found        → ■ broken
+│ ┆ Δ tubes.for_job(d, pool.directory, key)
+│ ┆ ├ found {at}   → ■ routed {at, clone(d.labels[at].name), d.labels[at].at}
+│ ┆ ├ missing      → ■ missing
+│ ┆ └ inconsistent → ■ inconsistent
+│ Δ tubes.for_job(d, pool.directory, key): missing │ found → ■ broken │ inconsistent → ■ broken
+│ Δ tubes.for_upload(d, pool.directory, key)
+│ ├ found {slot} → ■ routed {slot, clone(d.labels[slot].name), d.labels[slot].at}
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+╵
+
+pub control submit(id: u64, delay: u32)
+    ■ placed {job: u64, slot: usize, position: usize, ready: usize, later: usize}
+    ■ broken
+│ Δ prepare(): ready {~d} │ broken → ■ broken
+│ Δ store.create(): made {~pool}
+│ pool.directory.next_id ← id
+│ Δ tubes.check(d, 2): live │ missing → ■ broken │ inconsistent → ■ broken
+│ d.states[2].users ← 1
+│ Δ store.begin(~pool, d.states[2], 7, delay, 5, 0)
+│ ├ issued {key}
+│ ├ no_ids       → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ close_gap(pool, ~d): closed │ broken → ■ broken
+│ Δ tubes.for_upload(d, pool.directory, key)
+│ ├ found {upload}
+│ ├ missing      → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ store.finish(~pool, ~d.states[upload], key, 0, [0, 255])
+│ ├ inserted {stored}
+│ ├ missing      → ■ broken
+│ ├ overflow     → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ tubes.for_job(d, pool.directory, stored)
+│ ├ found {slot}
+│ ├ missing      → ■ broken
+│ └ inconsistent → ■ broken
+│ ■ placed {
+│     stored.id, slot, d.labels[slot].at, len(d.states[slot].ready), len(d.states[slot].delayed)}
+╵
+
+//! run probe(0, false, 0) => done inconsistent {}
+//! run probe(0, false, 1) => done missing {}
+//! run probe(0, false, 2) => done missing {}
+//! run probe(0, false, 3) => done missing {}
+//! run probe(0, false, 4) => done inconsistent {}
+//! run probe(0, false, 5) => done inconsistent {}
+//! run probe(0, false, 6) => done inconsistent {}
+//! run probe(0, false, 7) => done inconsistent {}
+//! run probe(0, false, 8) => done inconsistent {}
+//! run probe(0, true, 0) => done inconsistent {}
+//! run probe(0, true, 1) => done missing {}
+//! run probe(0, true, 2) => done missing {}
+//! run probe(0, true, 3) => done missing {}
+//! run probe(0, true, 4) => done inconsistent {}
+//! run probe(0, true, 5) => done inconsistent {}
+//! run probe(0, true, 6) => done inconsistent {}
+//! run probe(0, true, 7) => done inconsistent {}
+//! run probe(0, true, 8) => done inconsistent {}
+//! run probe(1, false, 0) => done routed {0, "default", 0}
+//! run probe(1, false, 1) => done missing {}
+//! run probe(1, false, 2) => done missing {}
+//! run probe(1, false, 3) => done missing {}
+//! run probe(1, false, 4) => done routed {0, "default", 0}
+//! run probe(1, false, 5) => done routed {0, "default", 0}
+//! run probe(1, false, 6) => done routed {0, "default", 0}
+//! run probe(1, false, 7) => done inconsistent {}
+//! run probe(1, false, 8) => done routed {0, "default", 0}
+//! run probe(1, true, 0) => done routed {0, "default", 0}
+//! run probe(1, true, 1) => done missing {}
+//! run probe(1, true, 2) => done missing {}
+//! run probe(1, true, 3) => done missing {}
+//! run probe(1, true, 4) => done routed {0, "default", 0}
+//! run probe(1, true, 5) => done routed {0, "default", 0}
+//! run probe(1, true, 6) => done routed {0, "default", 0}
+//! run probe(1, true, 7) => done inconsistent {}
+//! run probe(1, true, 8) => done routed {0, "default", 0}
+//! run probe(2, false, 0) => done inconsistent {}
+//! run probe(2, false, 1) => done missing {}
+//! run probe(2, false, 2) => done missing {}
+//! run probe(2, false, 3) => done missing {}
+//! run probe(2, false, 4) => done inconsistent {}
+//! run probe(2, false, 5) => done inconsistent {}
+//! run probe(2, false, 6) => done inconsistent {}
+//! run probe(2, false, 7) => done inconsistent {}
+//! run probe(2, false, 8) => done inconsistent {}
+//! run probe(2, true, 0) => done inconsistent {}
+//! run probe(2, true, 1) => done missing {}
+//! run probe(2, true, 2) => done missing {}
+//! run probe(2, true, 3) => done missing {}
+//! run probe(2, true, 4) => done inconsistent {}
+//! run probe(2, true, 5) => done inconsistent {}
+//! run probe(2, true, 6) => done inconsistent {}
+//! run probe(2, true, 7) => done inconsistent {}
+//! run probe(2, true, 8) => done inconsistent {}
+//! run probe(3, false, 0) => done routed {2, "last", 1}
+//! run probe(3, false, 1) => done missing {}
+//! run probe(3, false, 2) => done missing {}
+//! run probe(3, false, 3) => done missing {}
+//! run probe(3, false, 4) => done inconsistent {}
+//! run probe(3, false, 5) => done inconsistent {}
+//! run probe(3, false, 6) => done inconsistent {}
+//! run probe(3, false, 7) => done routed {2, "last", 1}
+//! run probe(3, false, 8) => done inconsistent {}
+//! run probe(3, true, 0) => done routed {2, "last", 1}
+//! run probe(3, true, 1) => done missing {}
+//! run probe(3, true, 2) => done missing {}
+//! run probe(3, true, 3) => done missing {}
+//! run probe(3, true, 4) => done inconsistent {}
+//! run probe(3, true, 5) => done inconsistent {}
+//! run probe(3, true, 6) => done inconsistent {}
+//! run probe(3, true, 7) => done routed {2, "last", 1}
+//! run probe(3, true, 8) => done inconsistent {}
+//! run probe(4, false, 0) => done inconsistent {}
+//! run probe(4, false, 1) => done missing {}
+//! run probe(4, false, 2) => done missing {}
+//! run probe(4, false, 3) => done missing {}
+//! run probe(4, false, 4) => done inconsistent {}
+//! run probe(4, false, 5) => done inconsistent {}
+//! run probe(4, false, 6) => done inconsistent {}
+//! run probe(4, false, 7) => done inconsistent {}
+//! run probe(4, false, 8) => done inconsistent {}
+//! run probe(4, true, 0) => done inconsistent {}
+//! run probe(4, true, 1) => done missing {}
+//! run probe(4, true, 2) => done missing {}
+//! run probe(4, true, 3) => done missing {}
+//! run probe(4, true, 4) => done inconsistent {}
+//! run probe(4, true, 5) => done inconsistent {}
+//! run probe(4, true, 6) => done inconsistent {}
+//! run probe(4, true, 7) => done inconsistent {}
+//! run probe(4, true, 8) => done inconsistent {}
+//! run probe(65536, false, 0) => done inconsistent {}
+//! run probe(65536, false, 1) => done missing {}
+//! run probe(65536, false, 2) => done missing {}
+//! run probe(65536, false, 3) => done missing {}
+//! run probe(65536, false, 4) => done inconsistent {}
+//! run probe(65536, false, 5) => done inconsistent {}
+//! run probe(65536, false, 6) => done inconsistent {}
+//! run probe(65536, false, 7) => done inconsistent {}
+//! run probe(65536, false, 8) => done inconsistent {}
+//! run probe(65536, true, 0) => done inconsistent {}
+//! run probe(65536, true, 1) => done missing {}
+//! run probe(65536, true, 2) => done missing {}
+//! run probe(65536, true, 3) => done missing {}
+//! run probe(65536, true, 4) => done inconsistent {}
+//! run probe(65536, true, 5) => done inconsistent {}
+//! run probe(65536, true, 6) => done inconsistent {}
+//! run probe(65536, true, 7) => done inconsistent {}
+//! run probe(65536, true, 8) => done inconsistent {}
+//! run submit(1, 0) => done placed {1, 2, 1, 1, 0}
+//! run submit(1, 1) => done placed {1, 2, 1, 0, 1}
+//! run submit(1, 4294967295) => done placed {1, 2, 1, 0, 1}
+//! run submit(2, 0) => done placed {2, 2, 1, 1, 0}
+//! run submit(2, 1) => done placed {2, 2, 1, 0, 1}
+//! run submit(2, 4294967295) => done placed {2, 2, 1, 0, 1}
+//! run submit(17, 0) => done placed {17, 2, 1, 1, 0}
+//! run submit(17, 1) => done placed {17, 2, 1, 0, 1}
+//! run submit(17, 4294967295) => done placed {17, 2, 1, 0, 1}
+//! run submit(257, 0) => done placed {257, 2, 1, 1, 0}
+//! run submit(257, 1) => done placed {257, 2, 1, 0, 1}
+//! run submit(257, 4294967295) => done placed {257, 2, 1, 0, 1}

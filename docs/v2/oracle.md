@@ -20736,6 +20736,24 @@ interpreters and in compiled code. Twelve breaks of `binding`, the lookup
 and the pause each fail one of them; a check that the two numbers only
 agree with each other is among them. Drafted by Astra.
 
+### 16.593 The tube of a ticket and of a reply, 21 December 2026
+
+The tube directory gained what the server needs before it holds the queue.
+`tubes.for_upload` and `tubes.for_job` find the slot of a ticket's tube: a
+stale ticket is `missing`, and a current ticket whose tube is gone or
+damaged is `inconsistent`. `tubes.pin` and `tubes.unpin` keep a tube for a
+reply that outlives its job; the last release removes a tube that nothing
+else uses, and a refused removal gives the count and the receipt back.
+`tubes.shape` proves that the first slot and the first entry of the listing
+exist and that each points to the other.
+
+Three fixtures, [default_job](../../v2/tests/beanstalkd/default_job.rails)
+(120 cases), [reply_tube](../../v2/tests/beanstalkd/reply_tube.rails) (106)
+and [tube_access](../../v2/tests/beanstalkd/tube_access.rails) (90), run in
+the two interpreters and in compiled code. Seventeen breaks of these
+operations each fail a fixture. The server does not use them yet. Drafted
+by Astra.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

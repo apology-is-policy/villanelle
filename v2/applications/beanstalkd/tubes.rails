@@ -1,3 +1,4 @@
+import "jobs.rails" as jobs
 import "schedule.rails" as schedule
 import "store.rails" as store
 import "tube_lifetime.rails" as life
@@ -21,11 +22,15 @@ pub control create() ■ made {value: directory}
 │ ■ made {directory {[label {"default", 0}], [first], [0], [], ∅}}
 ╵
 
-control shape(d: &directory) ■ valid │ inconsistent
+┄ Every directory has storage and a listing position for the
+┄ default. Check the identity of a particular slot with check.
+pub control shape(d: &directory)
+    ■ valid ⇐ 0 < len(d.labels) ∧ 0 < len(d.states) ∧ 0 < len(d.order)
+    ■ inconsistent
 │ n := len(d.labels)
 │ ? n ≠ len(d.states) ∨ len(d.order) = 0 ∨ len(d.order) > n → ■ inconsistent
 │ ? len(d.free) ≠ n - len(d.order) → ■ inconsistent
-│ ? d.order[0] ≠ 0 → ■ inconsistent
+│ ? d.order[0] ≠ 0 ∨ d.labels[0].at ≠ 0 → ■ inconsistent
 │ ? len(d.index) = 0 ∧ len(d.order) ≥ 160 → ■ inconsistent
 │ ? len(d.index) > 0 ∧ len(d.index) ≠ len(d.order) → ■ inconsistent
 │ ■ valid
@@ -50,10 +55,36 @@ pub control check(d: &directory, slot: usize)
 ╵
 
 pub control by_number(d: &directory, number: usize)
-    ■ found {slot: usize} │ missing │ inconsistent
+    ■ found {slot: usize} ⇐ slot < len(d.labels) ∧ slot < len(d.states)
+    ■ missing
+    ■ inconsistent
 │ ? number = 0 → ■ missing
 │ slot := number - 1
 │ Δ check(d, slot): live → ■ found {slot} │ missing → ■ missing │ inconsistent → ■ inconsistent
+╵
+
+┄ A stale ticket names no job. If the job still exists, its
+┄ tube must outlive it. An upload belongs to its producer.
+pub control for_job(d: &directory, rows: &jobs.directory, key: jobs.ticket)
+    ■ found {slot: usize} ⇐ slot < len(d.labels) ∧ slot < len(d.states)
+    ■ missing
+    ■ inconsistent
+│ Δ jobs.read(rows, key): found {j} │ missing → ■ missing
+│ Δ by_number(d, j.tube)
+│ ├ found {slot} → ■ found {slot}
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+╵
+
+pub control for_upload(d: &directory, rows: &jobs.directory, key: jobs.ticket)
+    ■ found {slot: usize} ⇐ slot < len(d.labels) ∧ slot < len(d.states)
+    ■ missing
+    ■ inconsistent
+│ Δ jobs.pending(rows, key): found {h} │ missing → ■ missing
+│ Δ by_number(d, h.tube)
+│ ├ found {slot} → ■ found {slot}
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
 ╵
 
 pub control edit(d: &~directory, slot: usize)
@@ -181,4 +212,40 @@ pub control remove(pool: &store.pool, d: &~directory, slot: usize)
 │ d.states[slot] ← blank
 │ d.free.push(slot)
 │ ■ removed
+╵
+
+┄ An owned reply can outlive its job. Its receipt follows
+┄ the tube number even if the listing position has changed.
+pub control pin(d: &~directory, number: usize, receipt: &~life.receipt)
+    ■ held │ full │ inconsistent
+│ Δ by_number(d, number)
+│ ├ found {slot}
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+│ Δ life.pin(~d.states[slot], ~receipt)
+│ ├ held    → ■ held
+│ ├ full    → ■ full
+│ └ invalid → ■ inconsistent
+╵
+
+pub control unpin(pool: &store.pool, d: &~directory, receipt: &~life.receipt)
+    ■ released │ inconsistent
+│ number := receipt.number
+│ Δ by_number(d, number)
+│ ├ found {slot}
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+│ Δ life.unpin(~d.states[slot], ~receipt): released │ invalid → ■ inconsistent
+│ ? d.states[slot].copies > 0 → ■ released
+│ Δ remove(pool, ~d, slot)
+│ ├ kept    → ■ released
+│ ├ removed → ■ released
+│ ├ missing
+│ └ inconsistent
+│ ┄ A failed removal leaves the slot in place. Restore the
+│ ┄ charge so the caller still owns the same receipt.
+│ ? slot ≥ len(d.states) → ■ inconsistent
+│ d.states[slot].copies ← 1
+│ receipt.number ← number
+│ ■ inconsistent
 ╵
