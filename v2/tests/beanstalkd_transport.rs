@@ -593,3 +593,12 @@ fn a_bounded_kick_stays_on_the_selected_tube_and_source_queue() {
         140,
     );
 }
+
+#[test]
+fn a_parked_worker_recovers_its_ledger_and_the_delivering_tube() {
+    check_transport(
+        "tests/beanstalkd/group_wake.rails",
+        include_str!("beanstalkd/group_wake.rails"),
+        207,
+    );
+}
