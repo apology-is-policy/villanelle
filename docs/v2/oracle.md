@@ -20552,6 +20552,19 @@ Both interpreters agreed on all 665 runs. The checker validated
 96,674 certificates.
 A change that made the read helper refuse the default failed in every file.
 
+### 16.580 Reading the default between task turns, 19 December 2026
+
+From `v2`, run `cargo test --test beanstalkd_transport`.
+The `active_alarm`, `reserve_task`, `service_delivery` and
+`waiter_task` fixtures now read the default on each observation.
+In particular, the producer reads it again after inserting
+a job and the receiving task reads it after its wait.
+
+The 549 scripts in the 4 files are byte-for-byte unchanged.
+Both interpreters agreed on all 549 runs. The checker validated
+52,652 certificates.
+A change that made the read helper refuse the default failed in every file.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

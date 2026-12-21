@@ -1,3 +1,4 @@
+import "home.rails" as home
 import "../../applications/beanstalkd/jobs.rails" as jobs
 import "../../applications/beanstalkd/service.rails" as service
 import "../../applications/beanstalkd/session.rails" as session
@@ -14,7 +15,8 @@ pub async control probe(socket: &queue_listener, pause: u32, total: u64)
 │ plan := ? total = 0 → service.budget.continuous │ service.budget.connections {total}
 │ Δ await service.serve(socket, common, 4, plan): ended {reason, accepted, errors}
 │ q := contents(common)
-│ ? q.tube.users ≠ 0 ∨ q.tube.watchers ≠ 0 ∨ q.tube.waiting ≠ 0
+│ Δ home.read(q): found {primary} │ missing → ■ broken
+│ ? primary.users ≠ 0 ∨ primary.watchers ≠ 0 ∨ primary.waiting ≠ 0
 │   ∨ q.people.current ≠ 0 ∨ q.people.producers ≠ 0 ∨ q.people.workers ≠ 0
 │   ∨ u64(q.people.total) ≠ accepted → ■ broken
 │ ? len(q.pool.directory.index) ≠ 1 → ■ broken
@@ -22,11 +24,11 @@ pub async control probe(socket: &queue_listener, pause: u32, total: u64)
 │ Δ jobs.read(q.pool.directory, key): found {job} │ missing → ■ broken
 │ ? len(job.data) ≠ 1 ∨ job.data[0] ≠ 97 ∨ job.ttr ≠ 3 → ■ broken
 │ code: u8 := Δ reason: limit → 0 │ cancelled → 1 │ failed → 2
-│ until: i64 := Δ q.tube.service: active → 0 │ paused {duration, due} → due
+│ until: i64 := Δ primary.service: active → 0 │ paused {duration, due} → due
 │ ■ result {
 │     code, accepted, errors, until,
 │     [
-│         u64(len(q.tube.ready)), u64(len(q.tube.delayed)),
+│         u64(len(primary.ready)), u64(len(primary.delayed)),
 │         u64(job.reserves),
 │         q.pool.directory.timeouts, q.commands.put, q.commands.reserve,
 │         q.commands.reserve_with_timeout]}

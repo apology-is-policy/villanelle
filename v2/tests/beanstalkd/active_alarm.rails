@@ -1,3 +1,4 @@
+import "home.rails" as home
 import "../../applications/beanstalkd/service.rails" as service
 import "../../applications/beanstalkd/session.rails" as session
 
@@ -11,10 +12,11 @@ pub async control probe(socket: &queue_listener, pause: u32, total: u64)
 │ plan := ? total = 0 → service.budget.continuous │ service.budget.connections {total}
 │ Δ await service.serve(socket, common, 4, plan): ended {reason, accepted, errors}
 │ q := contents(common)
-│ ? q.tube.users ≠ 0 ∨ q.tube.watchers ≠ 0 ∨ q.tube.waiting ≠ 0 → ■ broken
+│ Δ home.read(q): found {primary} │ missing → ■ broken
+│ ? primary.users ≠ 0 ∨ primary.watchers ≠ 0 ∨ primary.waiting ≠ 0 → ■ broken
 │ code: u8 := Δ reason: limit → 0 │ cancelled → 1 │ failed → 2
-│ until: i64 := Δ q.tube.service: active → 0 │ paused {duration, due} → due
-│ ■ result {code, accepted, errors, len(q.tube.ready), len(q.tube.delayed), until}
+│ until: i64 := Δ primary.service: active → 0 │ paused {duration, due} → due
+│ ■ result {code, accepted, errors, len(primary.ready), len(primary.delayed), until}
 ╵
 
 //! run probe(queue_listener#1, 0, 0) with [queue_now -> at {7}; queue_accept -> accepted {queue_connection#2}; queue_read -> received {[112, 117, 116, 32, 49, 32, 49, 32, 50, 32, 49, 13, 10, 97, 13, 10]}; queue_now -> at {7}; queue_drain -> accepting; queue_until -> elapsed {1000000007}; queue_accept -> cancelled; queue_close -> closed] => done result {1, 1, 0, 1, 0, 0} trace [queue_now() -> at {7}; queue_accept(queue_listener#1) -> accepted {queue_connection#2}; queue_read(queue_connection#2, 230) -> received {[112, 117, 116, 32, 49, 32, 49, 32, 50, 32, 49, 13, 10, 97, 13, 10]}; queue_now() -> at {7}; queue_drain() -> accepting; queue_until(1000000007) -> elapsed {1000000007}; queue_accept(queue_listener#1) -> cancelled; queue_close(queue_connection#2) -> closed]

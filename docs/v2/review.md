@@ -3251,6 +3251,10 @@ default through a borrowed view. Their traces are unchanged.
 The omitted clock declarations in the draft of 16.474 were
 corrected at that step.
 
+Four asynchronous fixtures read the default through
+the shared test helper (section 16.580). The shape of
+the production queue remains unchanged.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

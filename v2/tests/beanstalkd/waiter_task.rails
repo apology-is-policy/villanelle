@@ -1,3 +1,4 @@
+import "home.rails" as home
 import "post_offer.rails" as sample
 import "reply_wait.rails" as receiver
 import "../../applications/beanstalkd/held.rails" as held
@@ -54,7 +55,8 @@ control collect(common: &cell<session.queue>, entries: cell<[waiter.entry]>)
 │ └ refused {other} →
 │   ┆ Δ drop_extra(~q, [▾other]): checked
 │   ┆ ■ broken
-│ ? n ≠ 0 ∨ q.tube.waiting ≠ 0 ∨ book.owner ≠ 1 → ■ broken
+│ Δ home.read(q): found {primary} │ missing → ■ broken
+│ ? n ≠ 0 ∨ primary.waiting ≠ 0 ∨ book.owner ≠ 1 → ■ broken
 │ oldest: u64 := Δ held.oldest(q.pool, book)
 │ ├ found {key, time} → key.id
 │ ├ empty             → 0
@@ -79,14 +81,15 @@ control disconnect(common: &cell<session.queue>, book: held.ledger, prior: bool)
 │ ? here.head ≠ usize.max ∨ len(here.due.items) ≠ 0 → ■ broken
 │ q: &~session.queue := ~open(common)
 │ expected: usize := ? prior → 2 │ 1
-│ ? len(q.tube.ready) ≠ expected → ■ broken
-│ ∀ e ∈ q.tube.ready
+│ Δ home.read(q): found {primary} │ missing → ■ broken
+│ ? len(primary.ready) ≠ expected → ■ broken
+│ ∀ e ∈ primary.ready
 │ ║ Δ jobs.read(q.pool.directory, e.key): found {j} │ missing → ■ broken
 │ ║ Δ j.lease: free │ held → ■ broken
 │ ║ ? j.timeouts ≠ 0 ∨ j.releases ≠ 0 → ■ broken
-│ ? len(q.tube.ready) = 0 ∨ q.tube.ready[0].key.id ≠ 2 → ■ broken
+│ ? len(primary.ready) = 0 ∨ primary.ready[0].key.id ≠ 2 → ■ broken
 │ ? prior →
-│ ┆ ? len(q.tube.ready) ≠ 2 ∨ q.tube.ready[1].key.id ≠ 1 → ■ broken
+│ ┆ ? len(primary.ready) ≠ 2 ∨ primary.ready[1].key.id ≠ 1 → ■ broken
 │ ■ released
 ╵
 

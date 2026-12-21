@@ -1,3 +1,4 @@
+import "home.rails" as home
 import "mine.rails" as sample
 import "../../applications/beanstalkd/dispatch.rails" as dispatch
 import "../../applications/beanstalkd/held.rails" as held
@@ -11,7 +12,8 @@ import "../../applications/beanstalkd/waiting_rows.rails" as rows
 async control produce(common: &cell<session.queue>, table: &cell<rows.table>, delay: u32, now: i64)
     ■ posted {before: u32, remaining: usize} │ broken
 │ q: &~session.queue := ~open(common)
-│ before := q.tube.waiting
+│ Δ home.read(q): found {primary} │ missing → ■ broken
+│ before := primary.waiting
 │ Δ session.put(common, 1, delay, 4, now, [17, 0, 255])
 │ ├ inserted
 │ ├ overflow     → ■ broken
@@ -19,7 +21,8 @@ async control produce(common: &cell<session.queue>, table: &cell<rows.table>, de
 │ └ inconsistent → ■ broken
 │ Δ dispatch.assign(common, table, now): idle │ inconsistent → ■ broken
 │ after: &~session.queue := ~open(common)
-│ ■ posted {before, len(after.tube.ready)}
+│ Δ home.read(after): found {stored_tube} │ missing → ■ broken
+│ ■ posted {before, len(stored_tube.ready)}
 ╵
 
 async control exchange(
@@ -65,7 +68,8 @@ async control exchange(
 ╞═ r.failed:        code ← 4
 │ q: &~session.queue := ~open(common)
 │ t: &~rows.table := ~open(table)
-│ ? book.owner ≠ 1 ∨ q.tube.waiting ≠ 0 ∨ len(t.rows) ≠ 0 → ■ broken
+│ Δ home.read(q): found {primary} │ missing → ■ broken
+│ ? book.owner ≠ 1 ∨ primary.waiting ≠ 0 ∨ len(t.rows) ≠ 0 → ■ broken
 │ ? len(t.seats.lists.lines) ≠ 1 ∨ len(t.seats.lists.lines[0].entries) ≠ 0 → ■ broken
 │ ? t.seats.lists.lines[0].cursor ≠ (? code = 0 → 1 │ 0) → ■ broken
 │ size := len(book.due.items)
@@ -76,7 +80,8 @@ async control exchange(
 │ Δ hall.depart(common, table, member, key, ~book): left │ inconsistent → ■ broken
 │ tail: &~session.queue := ~open(common)
 │ expected: usize := ? prior → 2 │ 1
-│ ? len(tail.tube.ready) +% len(tail.tube.delayed) ≠ expected → ■ broken
+│ Δ home.read(tail): found {remaining_tube} │ missing → ■ broken
+│ ? len(remaining_tube.ready) +% len(remaining_tube.delayed) ≠ expected → ■ broken
 │ ? tail.people.workers ≠ 0 ∨ tail.people.current ≠ 0 → ■ broken
 │ ■ observed {code, time, size, first, before, ready}
 ╵
