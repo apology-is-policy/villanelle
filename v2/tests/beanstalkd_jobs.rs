@@ -1018,3 +1018,22 @@ fn an_upload_and_its_report_follow_the_slot_through_a_listing_change() {
         108,
     );
 }
+
+#[test]
+fn check_the_listing_before_deleting_the_last_job() {
+    check_client("last_job", include_str!("beanstalkd/last_job.rails"), 156);
+}
+
+#[test]
+fn last_job_delete_retires_its_tube_only_after_all_references_are_gone() {
+    check_client(
+        "tube_delete",
+        include_str!("beanstalkd/tube_delete.rails"),
+        188,
+    );
+}
+
+#[test]
+fn reservations_return_to_their_own_tubes_in_time_or_claim_order() {
+    check_client("tube_held", include_str!("beanstalkd/tube_held.rails"), 191);
+}

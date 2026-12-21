@@ -1,0 +1,312 @@
+import "create_tube.rails" as sample
+import "tube_lifetime.rails" as fixture
+import "../../applications/beanstalkd/held.rails" as held
+import "../../applications/beanstalkd/inspect.rails" as inspect
+import "../../applications/beanstalkd/ownership.rails" as ownership
+import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/store.rails" as store
+import "../../applications/beanstalkd/tube_lifetime.rails" as life
+import "../../applications/beanstalkd/tubes.rails" as tubes
+
+control arrange(d: &~tubes.directory, slot: usize, mode: u8, receipt: &~life.receipt) ■ set │ broken
+│ ? len(d.labels) ≠ 4 ∨ len(d.states) ≠ 4 ∨ slot ≥ 4 → ■ broken
+│ ? mode = 2 →
+│ ┆ d.states[slot].watchers ← 1
+│ ┆ ■ set
+│ ? mode = 3 →
+│ ┆ Δ tubes.pin(~d, slot + 1, ~receipt): held → ■ set │ full → ■ broken │ inconsistent → ■ broken
+│ ? mode = 4 →
+│ ┆ d.states[slot].users ← 1
+│ ┆ ■ set
+│ ? mode = 5 →
+│ ┆ d.labels[3].at ← 2
+│ ┆ ■ set
+│ ? mode = 7 →
+│ ┆ d.states[slot].waiting ← 1
+│ ┆ ■ set
+│ ? mode ≠ 6 ∧ mode ≠ 8 ∧ mode ≠ 10 → ■ set
+│ ∀ i ∈ d.order
+│ ║ ? i ≥ len(d.labels) → ■ broken
+│ ║ Δ d.index.insert(clone(d.labels[i].name), i): inserted │ replaced → ■ broken
+│ ? mode = 8 → ■ set
+│ target := ? mode = 6 → 3 │ slot
+│ ? target ≥ len(d.labels) → ■ broken
+│ Δ d.index.remove(d.labels[target].name): removed │ missing → ■ broken
+│ Δ d.index.insert("lost", target): inserted → ■ set │ replaced → ■ broken
+╵
+
+control fill(q: &~session.queue, book: &~held.ledger, slot: usize, state: u8) ■ set │ broken
+│ ? slot ≥ len(q.tubes.states) → ■ broken
+│ ? state = 2 → forward fixture.prepare(~q.pool, ~q.tubes.states[slot], 7)
+│ delay: u32 := ? state = 1 → 5 │ 0
+│ Δ store.put(~q.pool, ~q.tubes.states[slot], 3, delay, 5, 0, [97])
+│ ├ inserted {key}
+│ ├ overflow     → ■ broken
+│ ├ no_ids       → ■ broken
+│ └ inconsistent → ■ broken
+│ ? state ≠ 3 → ■ set
+│ Δ held.claim(~q.pool, ~q.tubes.states[slot], ~book, key, 1)
+│ ├ reserved     → ■ set
+│ ├ missing      → ■ broken
+│ ├ overflow     → ■ broken
+│ ├ exhausted    → ■ broken
+│ └ inconsistent → ■ broken
+╵
+
+control prepare(
+    common: &cell<session.queue>, book: &~held.ledger, receipt: &~life.receipt,
+    slot: usize, state: u8, mode: u8
+) ■ set │ broken
+│ Δ sample.seed(4): made {d} │ broken → ■ broken
+│ q: &~session.queue := ~open(common)
+│ q.tubes ← d
+│ Δ fill(~q, ~book, slot, state): set │ broken → ■ broken
+│ ? mode = 1 ∨ mode = 11 →
+│ ┆ Δ fill(~q, ~book, ? mode = 1 → slot │ 3, 0): set │ broken → ■ broken
+│ forward arrange(~q.tubes, slot, mode, ~receipt)
+╵
+
+control remove(common: &cell<session.queue>, book: &~held.ledger, route: u8, id: u64)
+    ■ deleted │ missing │ inconsistent
+│ ? route = 0 → forward ownership.delete(common, ~book, id)
+│ ? route = 2 → forward session.delete_free(common, id)
+│ Δ held.create(88): made {~other}
+│ forward ownership.delete(common, ~other, id)
+╵
+
+control observe(q: &session.queue, slot: usize) ■ value {state: u8} │ broken
+│ ? slot ≥ len(q.tubes.states) → ■ broken
+│ Δ inspect.read(q.pool, q.tubes.states[slot], 1)
+│ ├ found {item}
+│ ├ missing      → ■ value {0}
+│ └ inconsistent → ■ broken
+│ Δ item.status
+│ ├ ready    → ■ value {1}
+│ ├ delayed  → ■ value {2}
+│ ├ buried   → ■ value {3}
+│ └ reserved → ■ value {4}
+╵
+
+pub control probe(slot: usize, state: u8, route: u8, mode: u8)
+    ■ seen {
+          code: u8,
+          status: u8,
+          jobs: usize,
+          held_count: usize,
+          before_unpin: usize,
+          order: [usize],
+          free: [usize],
+          index_size: usize,
+          number: usize
+      }
+    ■ broken
+│ Δ session.create(): made {common}
+│ Δ held.create(9): made {~book}
+│ ~receipt := life.receipt {0}
+│ Δ prepare(common, ~book, ~receipt, slot, state, mode): set │ broken → ■ broken
+│ id: u64 := ? mode = 9 → 20 │ 1
+│ ~code: u8 := 0
+│ Δ remove(common, ~book, route, id)
+│ ├ deleted
+│ ├ missing      → code ← 1
+│ └ inconsistent → code ← 2
+│ q: &~session.queue := ~open(common)
+│ before := len(q.tubes.order)
+│ ? mode = 3 →
+│ ┆ Δ tubes.unpin(q.pool, ~q.tubes, ~receipt): released │ inconsistent → ■ broken
+│ Δ observe(q, slot): value {status} │ broken → ■ broken
+│ ? slot ≥ len(q.tubes.states) → ■ broken
+│ ■ seen {
+│     code, status, len(q.pool.directory.index), len(book.due.items), before,
+│     clone(q.tubes.order),
+│     clone(q.tubes.free), len(q.tubes.index), q.tubes.states[slot].number}
+╵
+
+//! run probe(0, 0, 0, 0) => done seen {0, 0, 0, 0, 4, [0, 1, 2, 3], [], 0, 1}
+//! run probe(1, 0, 0, 0) => done seen {0, 0, 0, 0, 3, [0, 3, 2], [1], 0, 0}
+//! run probe(3, 0, 0, 0) => done seen {0, 0, 0, 0, 3, [0, 1, 2], [3], 0, 0}
+//! run probe(1, 0, 0, 1) => done seen {0, 0, 1, 0, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 0, 0, 2) => done seen {0, 0, 0, 0, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 0, 0, 3) => done seen {0, 0, 0, 0, 4, [0, 3, 2], [1], 0, 0}
+//! run probe(3, 0, 0, 3) => done seen {0, 0, 0, 0, 4, [0, 1, 2], [3], 0, 0}
+//! run probe(1, 0, 0, 4) => done seen {0, 0, 0, 0, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 0, 0, 5) => done seen {2, 1, 1, 0, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 0, 0, 6) => done seen {2, 1, 1, 0, 4, [0, 1, 2, 3], [], 4, 2}
+//! run probe(1, 0, 0, 7) => done seen {2, 1, 1, 0, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 0, 0, 8) => done seen {0, 0, 0, 0, 3, [0, 3, 2], [1], 3, 0}
+//! run probe(3, 0, 0, 8) => done seen {0, 0, 0, 0, 3, [0, 1, 2], [3], 3, 0}
+//! run probe(1, 0, 0, 9) => done seen {1, 1, 1, 0, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 0, 0, 10) => done seen {2, 1, 1, 0, 4, [0, 1, 2, 3], [], 4, 2}
+//! run probe(1, 0, 0, 11) => done seen {0, 0, 1, 0, 3, [0, 3, 2], [1], 0, 0}
+//! run probe(0, 0, 1, 0) => done seen {0, 0, 0, 0, 4, [0, 1, 2, 3], [], 0, 1}
+//! run probe(1, 0, 1, 0) => done seen {0, 0, 0, 0, 3, [0, 3, 2], [1], 0, 0}
+//! run probe(3, 0, 1, 0) => done seen {0, 0, 0, 0, 3, [0, 1, 2], [3], 0, 0}
+//! run probe(1, 0, 1, 1) => done seen {0, 0, 1, 0, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 0, 1, 2) => done seen {0, 0, 0, 0, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 0, 1, 3) => done seen {0, 0, 0, 0, 4, [0, 3, 2], [1], 0, 0}
+//! run probe(3, 0, 1, 3) => done seen {0, 0, 0, 0, 4, [0, 1, 2], [3], 0, 0}
+//! run probe(1, 0, 1, 4) => done seen {0, 0, 0, 0, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 0, 1, 5) => done seen {2, 1, 1, 0, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 0, 1, 6) => done seen {2, 1, 1, 0, 4, [0, 1, 2, 3], [], 4, 2}
+//! run probe(1, 0, 1, 7) => done seen {2, 1, 1, 0, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 0, 1, 8) => done seen {0, 0, 0, 0, 3, [0, 3, 2], [1], 3, 0}
+//! run probe(3, 0, 1, 8) => done seen {0, 0, 0, 0, 3, [0, 1, 2], [3], 3, 0}
+//! run probe(1, 0, 1, 9) => done seen {1, 1, 1, 0, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 0, 1, 10) => done seen {2, 1, 1, 0, 4, [0, 1, 2, 3], [], 4, 2}
+//! run probe(1, 0, 1, 11) => done seen {0, 0, 1, 0, 3, [0, 3, 2], [1], 0, 0}
+//! run probe(0, 0, 2, 0) => done seen {0, 0, 0, 0, 4, [0, 1, 2, 3], [], 0, 1}
+//! run probe(1, 0, 2, 0) => done seen {0, 0, 0, 0, 3, [0, 3, 2], [1], 0, 0}
+//! run probe(3, 0, 2, 0) => done seen {0, 0, 0, 0, 3, [0, 1, 2], [3], 0, 0}
+//! run probe(1, 0, 2, 1) => done seen {0, 0, 1, 0, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 0, 2, 2) => done seen {0, 0, 0, 0, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 0, 2, 3) => done seen {0, 0, 0, 0, 4, [0, 3, 2], [1], 0, 0}
+//! run probe(3, 0, 2, 3) => done seen {0, 0, 0, 0, 4, [0, 1, 2], [3], 0, 0}
+//! run probe(1, 0, 2, 4) => done seen {0, 0, 0, 0, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 0, 2, 5) => done seen {2, 1, 1, 0, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 0, 2, 6) => done seen {2, 1, 1, 0, 4, [0, 1, 2, 3], [], 4, 2}
+//! run probe(1, 0, 2, 7) => done seen {2, 1, 1, 0, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 0, 2, 8) => done seen {0, 0, 0, 0, 3, [0, 3, 2], [1], 3, 0}
+//! run probe(3, 0, 2, 8) => done seen {0, 0, 0, 0, 3, [0, 1, 2], [3], 3, 0}
+//! run probe(1, 0, 2, 9) => done seen {1, 1, 1, 0, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 0, 2, 10) => done seen {2, 1, 1, 0, 4, [0, 1, 2, 3], [], 4, 2}
+//! run probe(1, 0, 2, 11) => done seen {0, 0, 1, 0, 3, [0, 3, 2], [1], 0, 0}
+//! run probe(0, 1, 0, 0) => done seen {0, 0, 0, 0, 4, [0, 1, 2, 3], [], 0, 1}
+//! run probe(1, 1, 0, 0) => done seen {0, 0, 0, 0, 3, [0, 3, 2], [1], 0, 0}
+//! run probe(3, 1, 0, 0) => done seen {0, 0, 0, 0, 3, [0, 1, 2], [3], 0, 0}
+//! run probe(1, 1, 0, 1) => done seen {0, 0, 1, 0, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 1, 0, 2) => done seen {0, 0, 0, 0, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 1, 0, 3) => done seen {0, 0, 0, 0, 4, [0, 3, 2], [1], 0, 0}
+//! run probe(3, 1, 0, 3) => done seen {0, 0, 0, 0, 4, [0, 1, 2], [3], 0, 0}
+//! run probe(1, 1, 0, 4) => done seen {0, 0, 0, 0, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 1, 0, 5) => done seen {2, 2, 1, 0, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 1, 0, 6) => done seen {2, 2, 1, 0, 4, [0, 1, 2, 3], [], 4, 2}
+//! run probe(1, 1, 0, 7) => done seen {2, 2, 1, 0, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 1, 0, 8) => done seen {0, 0, 0, 0, 3, [0, 3, 2], [1], 3, 0}
+//! run probe(3, 1, 0, 8) => done seen {0, 0, 0, 0, 3, [0, 1, 2], [3], 3, 0}
+//! run probe(1, 1, 0, 9) => done seen {1, 2, 1, 0, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 1, 0, 10) => done seen {2, 2, 1, 0, 4, [0, 1, 2, 3], [], 4, 2}
+//! run probe(1, 1, 0, 11) => done seen {0, 0, 1, 0, 3, [0, 3, 2], [1], 0, 0}
+//! run probe(0, 1, 1, 0) => done seen {0, 0, 0, 0, 4, [0, 1, 2, 3], [], 0, 1}
+//! run probe(1, 1, 1, 0) => done seen {0, 0, 0, 0, 3, [0, 3, 2], [1], 0, 0}
+//! run probe(3, 1, 1, 0) => done seen {0, 0, 0, 0, 3, [0, 1, 2], [3], 0, 0}
+//! run probe(1, 1, 1, 1) => done seen {0, 0, 1, 0, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 1, 1, 2) => done seen {0, 0, 0, 0, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 1, 1, 3) => done seen {0, 0, 0, 0, 4, [0, 3, 2], [1], 0, 0}
+//! run probe(3, 1, 1, 3) => done seen {0, 0, 0, 0, 4, [0, 1, 2], [3], 0, 0}
+//! run probe(1, 1, 1, 4) => done seen {0, 0, 0, 0, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 1, 1, 5) => done seen {2, 2, 1, 0, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 1, 1, 6) => done seen {2, 2, 1, 0, 4, [0, 1, 2, 3], [], 4, 2}
+//! run probe(1, 1, 1, 7) => done seen {2, 2, 1, 0, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 1, 1, 8) => done seen {0, 0, 0, 0, 3, [0, 3, 2], [1], 3, 0}
+//! run probe(3, 1, 1, 8) => done seen {0, 0, 0, 0, 3, [0, 1, 2], [3], 3, 0}
+//! run probe(1, 1, 1, 9) => done seen {1, 2, 1, 0, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 1, 1, 10) => done seen {2, 2, 1, 0, 4, [0, 1, 2, 3], [], 4, 2}
+//! run probe(1, 1, 1, 11) => done seen {0, 0, 1, 0, 3, [0, 3, 2], [1], 0, 0}
+//! run probe(0, 1, 2, 0) => done seen {0, 0, 0, 0, 4, [0, 1, 2, 3], [], 0, 1}
+//! run probe(1, 1, 2, 0) => done seen {0, 0, 0, 0, 3, [0, 3, 2], [1], 0, 0}
+//! run probe(3, 1, 2, 0) => done seen {0, 0, 0, 0, 3, [0, 1, 2], [3], 0, 0}
+//! run probe(1, 1, 2, 1) => done seen {0, 0, 1, 0, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 1, 2, 2) => done seen {0, 0, 0, 0, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 1, 2, 3) => done seen {0, 0, 0, 0, 4, [0, 3, 2], [1], 0, 0}
+//! run probe(3, 1, 2, 3) => done seen {0, 0, 0, 0, 4, [0, 1, 2], [3], 0, 0}
+//! run probe(1, 1, 2, 4) => done seen {0, 0, 0, 0, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 1, 2, 5) => done seen {2, 2, 1, 0, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 1, 2, 6) => done seen {2, 2, 1, 0, 4, [0, 1, 2, 3], [], 4, 2}
+//! run probe(1, 1, 2, 7) => done seen {2, 2, 1, 0, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 1, 2, 8) => done seen {0, 0, 0, 0, 3, [0, 3, 2], [1], 3, 0}
+//! run probe(3, 1, 2, 8) => done seen {0, 0, 0, 0, 3, [0, 1, 2], [3], 3, 0}
+//! run probe(1, 1, 2, 9) => done seen {1, 2, 1, 0, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 1, 2, 10) => done seen {2, 2, 1, 0, 4, [0, 1, 2, 3], [], 4, 2}
+//! run probe(1, 1, 2, 11) => done seen {0, 0, 1, 0, 3, [0, 3, 2], [1], 0, 0}
+//! run probe(0, 2, 0, 0) => done seen {0, 0, 0, 0, 4, [0, 1, 2, 3], [], 0, 1}
+//! run probe(1, 2, 0, 0) => done seen {0, 0, 0, 0, 3, [0, 3, 2], [1], 0, 0}
+//! run probe(3, 2, 0, 0) => done seen {0, 0, 0, 0, 3, [0, 1, 2], [3], 0, 0}
+//! run probe(1, 2, 0, 1) => done seen {0, 0, 1, 0, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 2, 0, 2) => done seen {0, 0, 0, 0, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 2, 0, 3) => done seen {0, 0, 0, 0, 4, [0, 3, 2], [1], 0, 0}
+//! run probe(3, 2, 0, 3) => done seen {0, 0, 0, 0, 4, [0, 1, 2], [3], 0, 0}
+//! run probe(1, 2, 0, 4) => done seen {0, 0, 0, 0, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 2, 0, 5) => done seen {2, 3, 1, 0, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 2, 0, 6) => done seen {2, 3, 1, 0, 4, [0, 1, 2, 3], [], 4, 2}
+//! run probe(1, 2, 0, 7) => done seen {2, 3, 1, 0, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 2, 0, 8) => done seen {0, 0, 0, 0, 3, [0, 3, 2], [1], 3, 0}
+//! run probe(3, 2, 0, 8) => done seen {0, 0, 0, 0, 3, [0, 1, 2], [3], 3, 0}
+//! run probe(1, 2, 0, 9) => done seen {1, 3, 1, 0, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 2, 0, 10) => done seen {2, 3, 1, 0, 4, [0, 1, 2, 3], [], 4, 2}
+//! run probe(1, 2, 0, 11) => done seen {0, 0, 1, 0, 3, [0, 3, 2], [1], 0, 0}
+//! run probe(0, 2, 1, 0) => done seen {0, 0, 0, 0, 4, [0, 1, 2, 3], [], 0, 1}
+//! run probe(1, 2, 1, 0) => done seen {0, 0, 0, 0, 3, [0, 3, 2], [1], 0, 0}
+//! run probe(3, 2, 1, 0) => done seen {0, 0, 0, 0, 3, [0, 1, 2], [3], 0, 0}
+//! run probe(1, 2, 1, 1) => done seen {0, 0, 1, 0, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 2, 1, 2) => done seen {0, 0, 0, 0, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 2, 1, 3) => done seen {0, 0, 0, 0, 4, [0, 3, 2], [1], 0, 0}
+//! run probe(3, 2, 1, 3) => done seen {0, 0, 0, 0, 4, [0, 1, 2], [3], 0, 0}
+//! run probe(1, 2, 1, 4) => done seen {0, 0, 0, 0, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 2, 1, 5) => done seen {2, 3, 1, 0, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 2, 1, 6) => done seen {2, 3, 1, 0, 4, [0, 1, 2, 3], [], 4, 2}
+//! run probe(1, 2, 1, 7) => done seen {2, 3, 1, 0, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 2, 1, 8) => done seen {0, 0, 0, 0, 3, [0, 3, 2], [1], 3, 0}
+//! run probe(3, 2, 1, 8) => done seen {0, 0, 0, 0, 3, [0, 1, 2], [3], 3, 0}
+//! run probe(1, 2, 1, 9) => done seen {1, 3, 1, 0, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 2, 1, 10) => done seen {2, 3, 1, 0, 4, [0, 1, 2, 3], [], 4, 2}
+//! run probe(1, 2, 1, 11) => done seen {0, 0, 1, 0, 3, [0, 3, 2], [1], 0, 0}
+//! run probe(0, 2, 2, 0) => done seen {0, 0, 0, 0, 4, [0, 1, 2, 3], [], 0, 1}
+//! run probe(1, 2, 2, 0) => done seen {0, 0, 0, 0, 3, [0, 3, 2], [1], 0, 0}
+//! run probe(3, 2, 2, 0) => done seen {0, 0, 0, 0, 3, [0, 1, 2], [3], 0, 0}
+//! run probe(1, 2, 2, 1) => done seen {0, 0, 1, 0, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 2, 2, 2) => done seen {0, 0, 0, 0, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 2, 2, 3) => done seen {0, 0, 0, 0, 4, [0, 3, 2], [1], 0, 0}
+//! run probe(3, 2, 2, 3) => done seen {0, 0, 0, 0, 4, [0, 1, 2], [3], 0, 0}
+//! run probe(1, 2, 2, 4) => done seen {0, 0, 0, 0, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 2, 2, 5) => done seen {2, 3, 1, 0, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 2, 2, 6) => done seen {2, 3, 1, 0, 4, [0, 1, 2, 3], [], 4, 2}
+//! run probe(1, 2, 2, 7) => done seen {2, 3, 1, 0, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 2, 2, 8) => done seen {0, 0, 0, 0, 3, [0, 3, 2], [1], 3, 0}
+//! run probe(3, 2, 2, 8) => done seen {0, 0, 0, 0, 3, [0, 1, 2], [3], 3, 0}
+//! run probe(1, 2, 2, 9) => done seen {1, 3, 1, 0, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 2, 2, 10) => done seen {2, 3, 1, 0, 4, [0, 1, 2, 3], [], 4, 2}
+//! run probe(1, 2, 2, 11) => done seen {0, 0, 1, 0, 3, [0, 3, 2], [1], 0, 0}
+//! run probe(0, 3, 0, 0) => done seen {0, 0, 0, 0, 4, [0, 1, 2, 3], [], 0, 1}
+//! run probe(1, 3, 0, 0) => done seen {0, 0, 0, 0, 3, [0, 3, 2], [1], 0, 0}
+//! run probe(3, 3, 0, 0) => done seen {0, 0, 0, 0, 3, [0, 1, 2], [3], 0, 0}
+//! run probe(1, 3, 0, 1) => done seen {0, 0, 1, 0, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 3, 0, 2) => done seen {0, 0, 0, 0, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 3, 0, 3) => done seen {0, 0, 0, 0, 4, [0, 3, 2], [1], 0, 0}
+//! run probe(3, 3, 0, 3) => done seen {0, 0, 0, 0, 4, [0, 1, 2], [3], 0, 0}
+//! run probe(1, 3, 0, 4) => done seen {0, 0, 0, 0, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 3, 0, 5) => done seen {2, 4, 1, 1, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 3, 0, 6) => done seen {2, 4, 1, 1, 4, [0, 1, 2, 3], [], 4, 2}
+//! run probe(1, 3, 0, 7) => done seen {2, 4, 1, 1, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 3, 0, 8) => done seen {0, 0, 0, 0, 3, [0, 3, 2], [1], 3, 0}
+//! run probe(3, 3, 0, 8) => done seen {0, 0, 0, 0, 3, [0, 1, 2], [3], 3, 0}
+//! run probe(1, 3, 0, 9) => done seen {1, 4, 1, 1, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 3, 0, 10) => done seen {2, 4, 1, 1, 4, [0, 1, 2, 3], [], 4, 2}
+//! run probe(1, 3, 0, 11) => done seen {0, 0, 1, 0, 3, [0, 3, 2], [1], 0, 0}
+//! run probe(0, 3, 1, 0) => done seen {1, 4, 1, 1, 4, [0, 1, 2, 3], [], 0, 1}
+//! run probe(1, 3, 1, 0) => done seen {1, 4, 1, 1, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(3, 3, 1, 0) => done seen {1, 4, 1, 1, 4, [0, 1, 2, 3], [], 0, 4}
+//! run probe(1, 3, 1, 1) => done seen {1, 4, 2, 1, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 3, 1, 2) => done seen {1, 4, 1, 1, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 3, 1, 3) => done seen {1, 4, 1, 1, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(3, 3, 1, 3) => done seen {1, 4, 1, 1, 4, [0, 1, 2, 3], [], 0, 4}
+//! run probe(1, 3, 1, 4) => done seen {1, 4, 1, 1, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 3, 1, 5) => done seen {1, 4, 1, 1, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 3, 1, 6) => done seen {1, 4, 1, 1, 4, [0, 1, 2, 3], [], 4, 2}
+//! run probe(1, 3, 1, 7) => done seen {1, 4, 1, 1, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 3, 1, 8) => done seen {1, 4, 1, 1, 4, [0, 1, 2, 3], [], 4, 2}
+//! run probe(3, 3, 1, 8) => done seen {1, 4, 1, 1, 4, [0, 1, 2, 3], [], 4, 4}
+//! run probe(1, 3, 1, 9) => done seen {1, 4, 1, 1, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 3, 1, 10) => done seen {1, 4, 1, 1, 4, [0, 1, 2, 3], [], 4, 2}
+//! run probe(1, 3, 1, 11) => done seen {1, 4, 2, 1, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(0, 3, 2, 0) => done seen {1, 4, 1, 1, 4, [0, 1, 2, 3], [], 0, 1}
+//! run probe(1, 3, 2, 0) => done seen {1, 4, 1, 1, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(3, 3, 2, 0) => done seen {1, 4, 1, 1, 4, [0, 1, 2, 3], [], 0, 4}
+//! run probe(1, 3, 2, 1) => done seen {1, 4, 2, 1, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 3, 2, 2) => done seen {1, 4, 1, 1, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 3, 2, 3) => done seen {1, 4, 1, 1, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(3, 3, 2, 3) => done seen {1, 4, 1, 1, 4, [0, 1, 2, 3], [], 0, 4}
+//! run probe(1, 3, 2, 4) => done seen {1, 4, 1, 1, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 3, 2, 8) => done seen {1, 4, 1, 1, 4, [0, 1, 2, 3], [], 4, 2}
+//! run probe(3, 3, 2, 8) => done seen {1, 4, 1, 1, 4, [0, 1, 2, 3], [], 4, 4}
+//! run probe(1, 3, 2, 9) => done seen {1, 4, 1, 1, 4, [0, 1, 2, 3], [], 0, 2}
+//! run probe(1, 3, 2, 11) => done seen {1, 4, 2, 1, 4, [0, 1, 2, 3], [], 0, 2}

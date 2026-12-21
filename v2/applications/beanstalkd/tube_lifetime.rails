@@ -7,10 +7,24 @@ import "tube_stats.rails" as stats
 ┄ or discarded. A copy can outlive the job it came from.
 pub control inspect(pool: &store.pool, t: &schedule.tube)
     ■ keep │ unused │ inconsistent
+│ forward remaining(pool, t, 0)
+╵
+
+┄ Decide whether the last job would release a tube before
+┄ the caller removes that job from its queue.
+pub control after_delete(pool: &store.pool, t: &schedule.tube)
+    ■ keep │ unused │ inconsistent
+│ forward remaining(pool, t, 1)
+╵
+
+control remaining(pool: &store.pool, t: &schedule.tube, removed: u64)
+    ■ keep │ unused │ inconsistent
 │ ? t.number = 0 ∨ t.waiting > t.watchers → ■ inconsistent
 │ Δ stats.job_counts(pool, t): counted {jobs} │ inconsistent → ■ inconsistent
+│ live := u64(jobs.ready) +| u64(jobs.delayed) +| u64(jobs.buried) +| jobs.reserved
+│ ? live < removed → ■ inconsistent
 │ ? t.number = 1 ∨ t.users > 0 ∨ t.watchers > 0 ∨ t.copies > 0 → ■ keep
-│ ? jobs.ready > 0 ∨ jobs.delayed > 0 ∨ jobs.buried > 0 ∨ jobs.reserved > 0 → ■ keep
+│ ? live > removed → ■ keep
 │ ■ unused
 ╵
 

@@ -3,9 +3,9 @@ import "delivery.rails" as delivery
 import "held.rails" as held
 import "jobs.rails" as jobs
 import "output.rails" as output
-import "store.rails" as store
 import "schedule.rails" as schedule
 import "session.rails" as session
+import "tubes.rails" as tubes
 
 ┄ A timestamp returns jobs strictly past their deadlines.
 ┄ Disconnect returns all remaining jobs in claim order.
@@ -17,8 +17,11 @@ pub control return_one(q: &~session.queue, book: &~held.ledger, cause: schedule.
 │ ├ empty           → ■ empty
 │ ├ waiting {until} → ■ waiting {until}
 │ └ inconsistent    → ■ inconsistent
-│ ? tube ≠ q.tubes.states[0].number → ■ inconsistent
-│ Δ held.requeue(~q.pool, ~q.tubes.states[0], ~book, key, cause)
+│ Δ tubes.by_number(q.tubes, tube)
+│ ├ found {slot}
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+│ Δ held.requeue(~q.pool, ~q.tubes.states[slot], ~book, key, cause)
 │ ├ ready        → ■ ready
 │ ├ waiting      → ■ inconsistent
 │ ├ missing      → ■ inconsistent
@@ -50,10 +53,9 @@ pub control claim(
     common: &cell<session.queue>, book: &~held.ledger, member: &~activity.roles,
     id: u64, now: i64
 )
-    ■ reserved {send: output.pending, deadline: i64}
+    ■ reserved {send: output.pending, deadline: i64, number: usize}
     ■ missing │ overflow │ exhausted │ inconsistent
 │ q: &~session.queue := ~open(common)
-│ Δ session.storage(q): valid │ inconsistent → ■ inconsistent
 │ ? book.owner = 0 ∨ book.owner > q.issued → ■ inconsistent
 │ ~people := q.people
 │ ~who := activity.roles {member.producer, member.worker}
@@ -61,7 +63,11 @@ pub control claim(
 │ ├ marked
 │ ├ known
 │ └ inconsistent → ■ inconsistent
-│ Δ delivery.by_id(~q.pool, ~q.tubes.states[0], ~book, id, now)
+│ Δ session.locate(q, id)
+│ ├ found {key, slot}
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+│ Δ delivery.by_ticket(~q.pool, ~q.tubes.states[slot], ~book, key, now)
 │ ├ reserved {message, time}
 │ ├ missing      → ■ missing
 │ ├ overflow     → ■ overflow
@@ -69,7 +75,7 @@ pub control claim(
 │ └ inconsistent → ■ inconsistent
 │ q.people ← people
 │ member.worker ← who.worker
-│ ■ reserved {message, time}
+│ ■ reserved {message, time, q.tubes.states[slot].number}
 ╵
 
 ┄ A free job can be deleted by anyone. A reservation must be
@@ -77,12 +83,22 @@ pub control claim(
 pub control delete(common: &cell<session.queue>, book: &~held.ledger, id: u64)
     ■ deleted │ missing │ inconsistent
 │ q: &~session.queue := ~open(common)
-│ Δ session.storage(q): valid │ inconsistent → ■ inconsistent
-│ Δ jobs.locate(q.pool.directory, id): found {key} │ missing → ■ missing
-│ Δ jobs.read(q.pool.directory, key): found {j} │ missing → ■ missing
+│ Δ session.locate(q, id)
+│ ├ found {key, slot}
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+│ Δ jobs.read(q.pool.directory, key): found {j} │ missing → ■ inconsistent
 │ Δ j.lease
-│ ├ free → forward store.delete_ticket(~q.pool, ~q.tubes.states[0], key)
-│ └ held → forward held.delete(~q.pool, ~q.tubes.states[0], ~book, key)
+│ ├ free                → forward session.delete_ticket(~q, slot, key)
+│ └ held {owner, until} → ? owner ≠ book.owner → ■ missing
+│ Δ tubes.before_delete(q.pool, q.tubes, slot)
+│ ├ checked {release}
+│ └ inconsistent → ■ inconsistent
+│ Δ held.delete(~q.pool, ~q.tubes.states[slot], ~book, key)
+│ ├ deleted
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+│ forward session.after_delete(~q, slot, release)
 ╵
 
 pub copy variant change
@@ -95,8 +111,10 @@ pub control alter(
 )
     ■ touched {until: i64} │ buried │ released │ missing │ overflow │ inconsistent
 │ q: &~session.queue := ~open(common)
-│ Δ session.storage(q): valid │ inconsistent → ■ inconsistent
-│ Δ jobs.locate(q.pool.directory, id): found {key} │ missing → ■ missing
+│ Δ session.locate(q, id)
+│ ├ found {key, slot}
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
 │ Δ op
 │ ├ touch {now} →
 │ │ ┆ Δ held.touch(~q.pool, ~book, key, now)
@@ -105,12 +123,12 @@ pub control alter(
 │ │ ┆ ├ overflow       → ■ overflow
 │ │ ┆ └ inconsistent   → ■ inconsistent
 │ ├ bury {priority} →
-│ │ ┆ Δ held.bury(~q.pool, ~q.tubes.states[0], ~book, key, priority)
+│ │ ┆ Δ held.bury(~q.pool, ~q.tubes.states[slot], ~book, key, priority)
 │ │ ┆ ├ buried       → ■ buried
 │ │ ┆ ├ missing      → ■ missing
 │ │ ┆ └ inconsistent → ■ inconsistent
 │ └ release {priority, delay, now} →
-│   ┆ Δ held.release(~q.pool, ~q.tubes.states[0], ~book, key, priority, delay, now)
+│   ┆ Δ held.release(~q.pool, ~q.tubes.states[slot], ~book, key, priority, delay, now)
 │   ┆ ├ released     → ■ released
 │   ┆ ├ missing      → ■ missing
 │   ┆ ├ overflow     → ■ overflow

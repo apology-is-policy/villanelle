@@ -3300,6 +3300,10 @@ The shared queue of the server holds the tube directory (oracle section
 Uploads, reports, peeks and single kicks find the tube of their job (oracle
 section 16.596). No command selects a tube other than `default` yet.
 
+Deletions, returns, claims by number and changes to a reservation act on the
+tube of their job (oracle section 16.597). A connection still leaves only the
+tube `default`, and ordinary reservations still look only there.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
