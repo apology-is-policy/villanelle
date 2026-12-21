@@ -3213,6 +3213,11 @@ Creating a tube now pairs the slot with a waiting line. The 100
 cases in oracle 16.571 test reuse and growth with seeded cursors.
 The connection commands have yet to use this pairing.
 
+The tube selected for puts can now change in the directory.
+Oracle 16.572 tests the resulting listing order and user counts.
+This is the operation used by the port in isolation. The running
+server has yet to select a named tube for a connection.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

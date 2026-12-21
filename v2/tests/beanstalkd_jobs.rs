@@ -882,3 +882,8 @@ fn reset_the_waiting_turn_only_when_the_slot_changes_name() {
         100,
     );
 }
+
+#[test]
+fn use_takes_the_new_name_before_dropping_the_old_one() {
+    check_client("use_tube", include_str!("beanstalkd/use_tube.rails"), 120);
+}

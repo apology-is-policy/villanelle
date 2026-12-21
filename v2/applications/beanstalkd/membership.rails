@@ -1,3 +1,4 @@
+import "store.rails" as store
 import "tubes.rails" as tubes
 import "wait_room.rails" as room
 import "waiting_lines.rails" as lines
@@ -23,4 +24,44 @@ pub control ensure(d: &~tubes.directory, r: &~room.directory, name: &string)
 │ ? slot ≥ len(r.lists.lines) → ■ inconsistent
 │ r.lists.lines[slot] ← lines.line {[], 0}
 │ ■ found {slot}
+╵
+
+pub control drop_user(pool: &store.pool, d: &~tubes.directory, slot: usize)
+    ■ dropped │ inconsistent
+│ Δ tubes.check(d, slot): live │ missing → ■ inconsistent │ inconsistent → ■ inconsistent
+│ count := d.states[slot].users
+│ ? count = 0 → ■ inconsistent
+│ d.states[slot].users ← count - 1
+│ ? count > 1 → ■ dropped
+│ Δ tubes.remove(pool, ~d, slot)
+│ ├ kept    → ■ dropped
+│ ├ removed → ■ dropped
+│ ├ missing
+│ └ inconsistent
+│ ? slot ≥ len(d.states) → ■ inconsistent
+│ d.states[slot].users ← count
+│ ■ inconsistent
+╵
+
+┄ As in use, take the new reference before giving up the old
+┄ one. The new name can then fill the gap in the listing.
+pub control select(
+    pool: &store.pool, d: &~tubes.directory, r: &~room.directory, current: usize, name: &string
+)
+    ■ using {slot: usize} │ invalid │ full │ inconsistent
+│ Δ tubes.check(d, current): live │ missing → ■ inconsistent │ inconsistent → ■ inconsistent
+│ ? d.states[current].users = 0 → ■ inconsistent
+│ Δ ensure(~d, ~r, name)
+│ ├ found {slot}
+│ ├ invalid      → ■ invalid
+│ └ inconsistent → ■ inconsistent
+│ ? slot = current → ■ using {current}
+│ ? slot ≥ len(d.states) → ■ inconsistent
+│ n := d.states[slot].users
+│ ? n = u32.max → ■ full
+│ d.states[slot].users ← n + 1
+│ Δ drop_user(pool, ~d, current)
+│ ├ dropped → ■ using {slot}
+│ └ inconsistent
+│ Δ drop_user(pool, ~d, slot): dropped → ■ inconsistent │ inconsistent → ■ inconsistent
 ╵

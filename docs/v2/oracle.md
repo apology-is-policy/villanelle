@@ -20419,6 +20419,22 @@ distinct starting cursors. The checker validated 6,164 certificates.
 All 14 changes failed, including clearing the default cursor and
 consulting the first vacancy instead of the last.
 
+### 16.572 Changing the tube for future puts, 19 December 2026
+
+In `v2` run `cargo test --test beanstalkd_jobs use_takes`.
+Start with default, red and blue in that order. Red has the
+current user and blue has a watcher. On switching to alpha,
+add it before releasing red. With no remaining reference to
+red the order is default, alpha, blue. Keeping a user, a watch
+or a reply on red leaves alpha at the end. Repeating the
+current selection leaves the count alone, even at its limit.
+
+Both interpreters and the native test agreed on 120 cases,
+including a full destination, invalid names, a second switch
+and closing after a refusal. A failure to retire the old tube
+restores its user and gives up the new one. The checker validated
+6,252 certificates. All 16 deliberate changes failed.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
