@@ -3232,6 +3232,11 @@ in 16.549 (oracle 16.575). The test covers detaching a client
 and releasing its names. The named commands are still absent
 from the socket path.
 
+The three listing replies can be built from the tube directory
+(oracle 16.576). The server still has a single scheduling state.
+Connecting the directory to the shared queue, dispatch, timers,
+reports and the socket path remains open.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

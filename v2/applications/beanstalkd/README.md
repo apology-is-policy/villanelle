@@ -1653,3 +1653,27 @@ With a slow reader, deleting the last job still leaves the tube
 listed while the server sends the copy. The original shows this
 for both a peek and an expired reservation. The port closes at
 `use transient` (oracle 16.563).
+
+## Named tubes in the directory
+
+The application has the following operations for use by the
+server. The socket path above still uses one tube.
+
+- `tubes.create` puts default at slot zero. Names and scheduling
+  state occupy parallel vectors. A watch stores the slot. A job
+  stores the slot plus one. Listing positions can move while
+  those references stay fixed.
+- `membership.select` acquires the requested tube before dropping
+  the old one. `watch` adds a name at most once. `ignore` leaves
+  the last watch in place.
+- `membership.retire` takes the watches off the client seat. After
+  returning the jobs, call `finish` to drop the watches and then
+  the tube used for puts. A user, watch, job or pending reply
+  keeps its name alive. The default tube remains throughout.
+- `tube_list.all`, `watched` and `used` build pending replies for
+  the three listing commands. A client can see its watches in
+  a different order from the server's list.
+
+From `v2`, run `cargo test --test beanstalkd_jobs disconnect_drops_watch_zero`
+for the two orders after a disconnect. The first case follows
+the upstream client above.

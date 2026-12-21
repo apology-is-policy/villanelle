@@ -1,0 +1,46 @@
+import "listing.rails" as listing
+import "output.rails" as output
+import "tubes.rails" as tubes
+import "wait_room.rails" as room
+
+pub control all(d: &tubes.directory) ■ made {send: output.pending} │ too_large │ inconsistent
+│ ? len(d.order) = 0 ∨ d.order[0] ≠ 0 → ■ inconsistent
+│ Δ listing.begin(): writing {~body}
+│ ~at: usize := 0
+│ ∀ i ∈ d.order
+│ ║ Δ tubes.check(d, i): live │ missing → ■ inconsistent │ inconsistent → ■ inconsistent
+│ ║ ? d.labels[i].at ≠ at → ■ inconsistent
+│ ║ Δ listing.add(~body, d.labels[i].name)
+│ ║ ├ added     → at ← at +| 1
+│ ║ ├ bad_name  → ■ inconsistent
+│ ║ └ too_large → ■ too_large
+│ forward listing.finish(body)
+╵
+
+pub control watched(d: &tubes.directory, r: &room.directory, key: room.ticket)
+    ■ made {send: output.pending} │ too_large │ inconsistent
+│ Δ room.find(r, key): active {position} │ missing → ■ inconsistent
+│ ? position ≠ usize.max → ■ inconsistent
+│ client := key.client
+│ ? client ≥ len(r.lists.watching) ∨ len(r.lists.watching[client]) = 0 → ■ inconsistent
+│ Δ listing.begin(): writing {~body}
+│ ∀ w ∈ r.lists.watching[client]
+│ ║ ? w.at ≠ usize.max → ■ inconsistent
+│ ║ i := w.tube
+│ ║ Δ tubes.check(d, i): live │ missing → ■ inconsistent │ inconsistent → ■ inconsistent
+│ ║ ? d.states[i].watchers ≤ d.states[i].waiting → ■ inconsistent
+│ ║ Δ listing.add(~body, d.labels[i].name)
+│ ║ ├ added
+│ ║ ├ bad_name  → ■ inconsistent
+│ ║ └ too_large → ■ too_large
+│ forward listing.finish(body)
+╵
+
+pub control used(d: &tubes.directory, slot: usize)
+    ■ made {send: output.pending} │ inconsistent
+│ Δ tubes.check(d, slot): live │ missing → ■ inconsistent │ inconsistent → ■ inconsistent
+│ ? d.states[slot].users = 0 → ■ inconsistent
+│ Δ output.using_tube(d.labels[slot].name)
+│ ├ made {send} → ■ made {send}
+│ └ invalid     → ■ inconsistent
+╵

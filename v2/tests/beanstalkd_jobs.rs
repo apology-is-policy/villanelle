@@ -914,3 +914,8 @@ fn disconnect_drops_watch_zero_repeatedly_then_the_selected_tube() {
         96,
     );
 }
+
+#[test]
+fn return_the_global_watched_and_selected_names_in_wire_order() {
+    check_client("tube_list", include_str!("beanstalkd/tube_list.rails"), 138);
+}

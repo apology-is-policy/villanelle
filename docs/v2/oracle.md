@@ -20493,6 +20493,21 @@ include dropping own first and stopping after one bad count.
 The comparison covers the directory, with no socket or held job
 in the Villanelle test.
 
+### 16.576 Listing names from the directory and from a client, 19 December 2026
+
+In `v2` run `cargo test --test beanstalkd_jobs return_the_global`.
+`tube_list.all` follows the global listing and checks the position
+at each step. `watched` follows the client's watch ranks instead.
+`used` reads the name at the selected slot. Each successful case
+reads all three buffers of the pending reply and checks the
+header, body and trailer separately.
+
+Both interpreters and the native test agreed on 138 cases.
+They include a 200-byte name, repeated watches, ignoring a
+name, an expired ticket, an occupied seat, a bad name and a
+duplicate listing entry. All 12 deliberate changes failed.
+The checker validated 7,018 certificates.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

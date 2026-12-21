@@ -1,0 +1,231 @@
+import "tube_client.rails" as sample
+import "../../applications/beanstalkd/membership.rails" as member
+import "../../applications/beanstalkd/output.rails" as output
+import "../../applications/beanstalkd/store.rails" as store
+import "../../applications/beanstalkd/tube_list.rails" as show
+import "../../applications/beanstalkd/tubes.rails" as tubes
+import "../../applications/beanstalkd/wait_room.rails" as room
+
+control setup(
+    pool: &store.pool, d: &~tubes.directory, r: &~room.directory, used: &string, names: &[string],
+    ignore: &string
+)
+    ■ set {key: room.ticket, selected: usize} │ broken
+│ Δ sample.join(~d, ~r, 1): joined {key} │ broken → ■ broken
+│ Δ member.select(pool, ~d, ~r, 0, used)
+│ ├ using {current}
+│ ├ invalid      → ■ broken
+│ ├ full         → ■ broken
+│ └ inconsistent → ■ broken
+│ ∀ name ∈ names
+│ ║ Δ member.watch(~d, ~r, key, name)
+│ ║ ├ watching
+│ ║ ├ full         → ■ broken
+│ ║ ├ invalid      → ■ broken
+│ ║ ├ busy         → ■ broken
+│ ║ └ inconsistent → ■ broken
+│ Δ member.ignore(pool, ~d, ~r, key, ignore)
+│ ├ watching
+│ ├ last
+│ ├ invalid      → ■ broken
+│ ├ busy         → ■ broken
+│ └ inconsistent → ■ broken
+│ ■ set {key, current}
+╵
+
+control damage(d: &~tubes.directory, r: &~room.directory, mode: u8) ■ set │ broken
+│ ? mode = 0 → ■ set
+│ ? mode > 4 → forward damage_name(~d, mode)
+│ ? len(r.clients) = 0 ∨ len(r.lists.watching) = 0 ∨ len(d.states) = 0 → ■ broken
+│ ? len(r.lists.watching[0]) = 0 → ■ broken
+│ ? mode = 1 → r.clients[0].owner ← 2
+│ ? mode = 2 → r.clients[0].position ← 0
+│ ? mode = 3 → r.lists.watching[0][0].at ← 1
+│ ? mode = 4 → d.states[0].watchers ← 0
+│ ■ set
+╵
+
+control damage_name(d: &~tubes.directory, mode: u8) ■ set │ broken
+│ ? len(d.labels) < 2 ∨ len(d.states) < 2 ∨ len(d.order) < 2 → ■ broken
+│ ? mode = 5 →
+│ ┆ d.labels[1].name ← "-bad"
+│ ┆ ■ set
+│ ? mode = 6 →
+│ ┆ d.order.push(1)
+│ ┆ ■ set
+│ ? mode = 7 →
+│ ┆ d.states[1].users ← 0
+│ ┆ ■ set
+│ ? mode = 8 →
+│ ┆ d.states[1].number ← 41
+│ ┆ ■ set
+│ d.order[1] ← usize.max
+│ ■ set
+╵
+
+control read(d: &tubes.directory, r: &room.directory, key: room.ticket, slot: usize, op: u8)
+    ■ made {send: output.pending} │ too_large │ inconsistent
+│ ? op = 0 → forward show.all(d)
+│ ? op = 1 → forward show.watched(d, r, key)
+│ Δ show.used(d, slot): made {send} → ■ made {send} │ inconsistent → ■ inconsistent
+╵
+
+pub control probe(used: &string, names: [string], ignore: &string, mode: u8, op: u8)
+    ■ sent {head: string, text: string, tail: string} │ rejected │ broken
+│ Δ tubes.create(): made {~d}
+│ Δ room.create(): made {~r}
+│ Δ store.create(): made {pool}
+│ Δ setup(pool, ~d, ~r, used, names, ignore): set {key, slot} │ broken → ■ broken
+│ Δ damage(~d, ~r, mode): set │ broken → ■ broken
+│ Δ read(d, r, key, slot, op)
+│ ├ made {send}
+│ ├ too_large    → ■ broken
+│ └ inconsistent → ■ rejected
+│ Δ output.offer(send)
+│ ├ buffers {head, data, tail}
+│ ├ inconsistent → ■ broken
+│ └ finished     → ■ broken
+│ Δ as_text(head): text {header} │ invalid → ■ broken
+│ Δ as_text(data): text {body} │ invalid → ■ broken
+│ Δ as_text(tail): text {ending} │ invalid → ■ broken
+│ ■ sent {clone(header), clone(body), clone(ending)}
+╵
+
+//! run probe("default", [], "default", 0, 0) => done sent {"OK 14\r\n", "---\n- default\n", "\r\n"}
+//! run probe("default", [], "default", 0, 1) => done sent {"OK 14\r\n", "---\n- default\n", "\r\n"}
+//! run probe("default", [], "default", 0, 2) => done sent {"USING default\r\n", "", ""}
+//! run probe("default", [], "own", 0, 0) => done sent {"OK 14\r\n", "---\n- default\n", "\r\n"}
+//! run probe("default", [], "own", 0, 1) => done sent {"OK 14\r\n", "---\n- default\n", "\r\n"}
+//! run probe("default", [], "own", 0, 2) => done sent {"USING default\r\n", "", ""}
+//! run probe("default", [], "a", 0, 0) => done sent {"OK 14\r\n", "---\n- default\n", "\r\n"}
+//! run probe("default", [], "a", 0, 1) => done sent {"OK 14\r\n", "---\n- default\n", "\r\n"}
+//! run probe("default", [], "a", 0, 2) => done sent {"USING default\r\n", "", ""}
+//! run probe("default", [], "absent", 0, 0) => done sent {"OK 14\r\n", "---\n- default\n", "\r\n"}
+//! run probe("default", [], "absent", 0, 1) => done sent {"OK 14\r\n", "---\n- default\n", "\r\n"}
+//! run probe("default", [], "absent", 0, 2) => done sent {"USING default\r\n", "", ""}
+//! run probe("default", ["a", "b", "c"], "default", 0, 0) => done sent {"OK 26\r\n", "---\n- default\n- a\n- b\n- c\n", "\r\n"}
+//! run probe("default", ["a", "b", "c"], "default", 0, 1) => done sent {"OK 16\r\n", "---\n- c\n- a\n- b\n", "\r\n"}
+//! run probe("default", ["a", "b", "c"], "default", 0, 2) => done sent {"USING default\r\n", "", ""}
+//! run probe("default", ["a", "b", "c"], "own", 0, 0) => done sent {"OK 26\r\n", "---\n- default\n- a\n- b\n- c\n", "\r\n"}
+//! run probe("default", ["a", "b", "c"], "own", 0, 1) => done sent {"OK 26\r\n", "---\n- default\n- a\n- b\n- c\n", "\r\n"}
+//! run probe("default", ["a", "b", "c"], "own", 0, 2) => done sent {"USING default\r\n", "", ""}
+//! run probe("default", ["a", "b", "c"], "a", 0, 0) => done sent {"OK 22\r\n", "---\n- default\n- c\n- b\n", "\r\n"}
+//! run probe("default", ["a", "b", "c"], "a", 0, 1) => done sent {"OK 22\r\n", "---\n- default\n- c\n- b\n", "\r\n"}
+//! run probe("default", ["a", "b", "c"], "a", 0, 2) => done sent {"USING default\r\n", "", ""}
+//! run probe("default", ["a", "b", "c"], "absent", 0, 0) => done sent {"OK 26\r\n", "---\n- default\n- a\n- b\n- c\n", "\r\n"}
+//! run probe("default", ["a", "b", "c"], "absent", 0, 1) => done sent {"OK 26\r\n", "---\n- default\n- a\n- b\n- c\n", "\r\n"}
+//! run probe("default", ["a", "b", "c"], "absent", 0, 2) => done sent {"USING default\r\n", "", ""}
+//! run probe("default", ["a", "own", "a", "default", "d", "c"], "default", 0, 0) => done sent {"OK 32\r\n", "---\n- default\n- a\n- own\n- d\n- c\n", "\r\n"}
+//! run probe("default", ["a", "own", "a", "default", "d", "c"], "default", 0, 1) => done sent {"OK 22\r\n", "---\n- c\n- a\n- own\n- d\n", "\r\n"}
+//! run probe("default", ["a", "own", "a", "default", "d", "c"], "default", 0, 2) => done sent {"USING default\r\n", "", ""}
+//! run probe("default", ["a", "own", "a", "default", "d", "c"], "own", 0, 0) => done sent {"OK 26\r\n", "---\n- default\n- a\n- c\n- d\n", "\r\n"}
+//! run probe("default", ["a", "own", "a", "default", "d", "c"], "own", 0, 1) => done sent {"OK 26\r\n", "---\n- default\n- a\n- c\n- d\n", "\r\n"}
+//! run probe("default", ["a", "own", "a", "default", "d", "c"], "own", 0, 2) => done sent {"USING default\r\n", "", ""}
+//! run probe("default", ["a", "own", "a", "default", "d", "c"], "a", 0, 0) => done sent {"OK 28\r\n", "---\n- default\n- c\n- own\n- d\n", "\r\n"}
+//! run probe("default", ["a", "own", "a", "default", "d", "c"], "a", 0, 1) => done sent {"OK 28\r\n", "---\n- default\n- c\n- own\n- d\n", "\r\n"}
+//! run probe("default", ["a", "own", "a", "default", "d", "c"], "a", 0, 2) => done sent {"USING default\r\n", "", ""}
+//! run probe("default", ["a", "own", "a", "default", "d", "c"], "absent", 0, 0) => done sent {"OK 32\r\n", "---\n- default\n- a\n- own\n- d\n- c\n", "\r\n"}
+//! run probe("default", ["a", "own", "a", "default", "d", "c"], "absent", 0, 1) => done sent {"OK 32\r\n", "---\n- default\n- a\n- own\n- d\n- c\n", "\r\n"}
+//! run probe("default", ["a", "own", "a", "default", "d", "c"], "absent", 0, 2) => done sent {"USING default\r\n", "", ""}
+//! run probe("own", [], "default", 0, 0) => done sent {"OK 20\r\n", "---\n- default\n- own\n", "\r\n"}
+//! run probe("own", [], "default", 0, 1) => done sent {"OK 14\r\n", "---\n- default\n", "\r\n"}
+//! run probe("own", [], "default", 0, 2) => done sent {"USING own\r\n", "", ""}
+//! run probe("own", [], "own", 0, 0) => done sent {"OK 20\r\n", "---\n- default\n- own\n", "\r\n"}
+//! run probe("own", [], "own", 0, 1) => done sent {"OK 14\r\n", "---\n- default\n", "\r\n"}
+//! run probe("own", [], "own", 0, 2) => done sent {"USING own\r\n", "", ""}
+//! run probe("own", [], "a", 0, 0) => done sent {"OK 20\r\n", "---\n- default\n- own\n", "\r\n"}
+//! run probe("own", [], "a", 0, 1) => done sent {"OK 14\r\n", "---\n- default\n", "\r\n"}
+//! run probe("own", [], "a", 0, 2) => done sent {"USING own\r\n", "", ""}
+//! run probe("own", [], "absent", 0, 0) => done sent {"OK 20\r\n", "---\n- default\n- own\n", "\r\n"}
+//! run probe("own", [], "absent", 0, 1) => done sent {"OK 14\r\n", "---\n- default\n", "\r\n"}
+//! run probe("own", [], "absent", 0, 2) => done sent {"USING own\r\n", "", ""}
+//! run probe("own", ["a", "b", "c"], "default", 0, 0) => done sent {"OK 32\r\n", "---\n- default\n- own\n- a\n- b\n- c\n", "\r\n"}
+//! run probe("own", ["a", "b", "c"], "default", 0, 1) => done sent {"OK 16\r\n", "---\n- c\n- a\n- b\n", "\r\n"}
+//! run probe("own", ["a", "b", "c"], "default", 0, 2) => done sent {"USING own\r\n", "", ""}
+//! run probe("own", ["a", "b", "c"], "own", 0, 0) => done sent {"OK 32\r\n", "---\n- default\n- own\n- a\n- b\n- c\n", "\r\n"}
+//! run probe("own", ["a", "b", "c"], "own", 0, 1) => done sent {"OK 26\r\n", "---\n- default\n- a\n- b\n- c\n", "\r\n"}
+//! run probe("own", ["a", "b", "c"], "own", 0, 2) => done sent {"USING own\r\n", "", ""}
+//! run probe("own", ["a", "b", "c"], "a", 0, 0) => done sent {"OK 28\r\n", "---\n- default\n- own\n- c\n- b\n", "\r\n"}
+//! run probe("own", ["a", "b", "c"], "a", 0, 1) => done sent {"OK 22\r\n", "---\n- default\n- c\n- b\n", "\r\n"}
+//! run probe("own", ["a", "b", "c"], "a", 0, 2) => done sent {"USING own\r\n", "", ""}
+//! run probe("own", ["a", "b", "c"], "absent", 0, 0) => done sent {"OK 32\r\n", "---\n- default\n- own\n- a\n- b\n- c\n", "\r\n"}
+//! run probe("own", ["a", "b", "c"], "absent", 0, 1) => done sent {"OK 26\r\n", "---\n- default\n- a\n- b\n- c\n", "\r\n"}
+//! run probe("own", ["a", "b", "c"], "absent", 0, 2) => done sent {"USING own\r\n", "", ""}
+//! run probe("own", ["a", "own", "a", "default", "d", "c"], "default", 0, 0) => done sent {"OK 32\r\n", "---\n- default\n- own\n- a\n- d\n- c\n", "\r\n"}
+//! run probe("own", ["a", "own", "a", "default", "d", "c"], "default", 0, 1) => done sent {"OK 22\r\n", "---\n- c\n- a\n- own\n- d\n", "\r\n"}
+//! run probe("own", ["a", "own", "a", "default", "d", "c"], "default", 0, 2) => done sent {"USING own\r\n", "", ""}
+//! run probe("own", ["a", "own", "a", "default", "d", "c"], "own", 0, 0) => done sent {"OK 32\r\n", "---\n- default\n- own\n- a\n- d\n- c\n", "\r\n"}
+//! run probe("own", ["a", "own", "a", "default", "d", "c"], "own", 0, 1) => done sent {"OK 26\r\n", "---\n- default\n- a\n- c\n- d\n", "\r\n"}
+//! run probe("own", ["a", "own", "a", "default", "d", "c"], "own", 0, 2) => done sent {"USING own\r\n", "", ""}
+//! run probe("own", ["a", "own", "a", "default", "d", "c"], "a", 0, 0) => done sent {"OK 28\r\n", "---\n- default\n- own\n- c\n- d\n", "\r\n"}
+//! run probe("own", ["a", "own", "a", "default", "d", "c"], "a", 0, 1) => done sent {"OK 28\r\n", "---\n- default\n- c\n- own\n- d\n", "\r\n"}
+//! run probe("own", ["a", "own", "a", "default", "d", "c"], "a", 0, 2) => done sent {"USING own\r\n", "", ""}
+//! run probe("own", ["a", "own", "a", "default", "d", "c"], "absent", 0, 0) => done sent {"OK 32\r\n", "---\n- default\n- own\n- a\n- d\n- c\n", "\r\n"}
+//! run probe("own", ["a", "own", "a", "default", "d", "c"], "absent", 0, 1) => done sent {"OK 32\r\n", "---\n- default\n- a\n- own\n- d\n- c\n", "\r\n"}
+//! run probe("own", ["a", "own", "a", "default", "d", "c"], "absent", 0, 2) => done sent {"USING own\r\n", "", ""}
+//! run probe("b", [], "default", 0, 0) => done sent {"OK 18\r\n", "---\n- default\n- b\n", "\r\n"}
+//! run probe("b", [], "default", 0, 1) => done sent {"OK 14\r\n", "---\n- default\n", "\r\n"}
+//! run probe("b", [], "default", 0, 2) => done sent {"USING b\r\n", "", ""}
+//! run probe("b", [], "own", 0, 0) => done sent {"OK 18\r\n", "---\n- default\n- b\n", "\r\n"}
+//! run probe("b", [], "own", 0, 1) => done sent {"OK 14\r\n", "---\n- default\n", "\r\n"}
+//! run probe("b", [], "own", 0, 2) => done sent {"USING b\r\n", "", ""}
+//! run probe("b", [], "a", 0, 0) => done sent {"OK 18\r\n", "---\n- default\n- b\n", "\r\n"}
+//! run probe("b", [], "a", 0, 1) => done sent {"OK 14\r\n", "---\n- default\n", "\r\n"}
+//! run probe("b", [], "a", 0, 2) => done sent {"USING b\r\n", "", ""}
+//! run probe("b", [], "absent", 0, 0) => done sent {"OK 18\r\n", "---\n- default\n- b\n", "\r\n"}
+//! run probe("b", [], "absent", 0, 1) => done sent {"OK 14\r\n", "---\n- default\n", "\r\n"}
+//! run probe("b", [], "absent", 0, 2) => done sent {"USING b\r\n", "", ""}
+//! run probe("b", ["a", "b", "c"], "default", 0, 0) => done sent {"OK 26\r\n", "---\n- default\n- b\n- a\n- c\n", "\r\n"}
+//! run probe("b", ["a", "b", "c"], "default", 0, 1) => done sent {"OK 16\r\n", "---\n- c\n- a\n- b\n", "\r\n"}
+//! run probe("b", ["a", "b", "c"], "default", 0, 2) => done sent {"USING b\r\n", "", ""}
+//! run probe("b", ["a", "b", "c"], "own", 0, 0) => done sent {"OK 26\r\n", "---\n- default\n- b\n- a\n- c\n", "\r\n"}
+//! run probe("b", ["a", "b", "c"], "own", 0, 1) => done sent {"OK 26\r\n", "---\n- default\n- a\n- b\n- c\n", "\r\n"}
+//! run probe("b", ["a", "b", "c"], "own", 0, 2) => done sent {"USING b\r\n", "", ""}
+//! run probe("b", ["a", "b", "c"], "a", 0, 0) => done sent {"OK 22\r\n", "---\n- default\n- b\n- c\n", "\r\n"}
+//! run probe("b", ["a", "b", "c"], "a", 0, 1) => done sent {"OK 22\r\n", "---\n- default\n- c\n- b\n", "\r\n"}
+//! run probe("b", ["a", "b", "c"], "a", 0, 2) => done sent {"USING b\r\n", "", ""}
+//! run probe("b", ["a", "b", "c"], "absent", 0, 0) => done sent {"OK 26\r\n", "---\n- default\n- b\n- a\n- c\n", "\r\n"}
+//! run probe("b", ["a", "b", "c"], "absent", 0, 1) => done sent {"OK 26\r\n", "---\n- default\n- a\n- b\n- c\n", "\r\n"}
+//! run probe("b", ["a", "b", "c"], "absent", 0, 2) => done sent {"USING b\r\n", "", ""}
+//! run probe("b", ["a", "own", "a", "default", "d", "c"], "default", 0, 0) => done sent {"OK 36\r\n", "---\n- default\n- b\n- a\n- own\n- d\n- c\n", "\r\n"}
+//! run probe("b", ["a", "own", "a", "default", "d", "c"], "default", 0, 1) => done sent {"OK 22\r\n", "---\n- c\n- a\n- own\n- d\n", "\r\n"}
+//! run probe("b", ["a", "own", "a", "default", "d", "c"], "default", 0, 2) => done sent {"USING b\r\n", "", ""}
+//! run probe("b", ["a", "own", "a", "default", "d", "c"], "own", 0, 0) => done sent {"OK 30\r\n", "---\n- default\n- b\n- a\n- c\n- d\n", "\r\n"}
+//! run probe("b", ["a", "own", "a", "default", "d", "c"], "own", 0, 1) => done sent {"OK 26\r\n", "---\n- default\n- a\n- c\n- d\n", "\r\n"}
+//! run probe("b", ["a", "own", "a", "default", "d", "c"], "own", 0, 2) => done sent {"USING b\r\n", "", ""}
+//! run probe("b", ["a", "own", "a", "default", "d", "c"], "a", 0, 0) => done sent {"OK 32\r\n", "---\n- default\n- b\n- c\n- own\n- d\n", "\r\n"}
+//! run probe("b", ["a", "own", "a", "default", "d", "c"], "a", 0, 1) => done sent {"OK 28\r\n", "---\n- default\n- c\n- own\n- d\n", "\r\n"}
+//! run probe("b", ["a", "own", "a", "default", "d", "c"], "a", 0, 2) => done sent {"USING b\r\n", "", ""}
+//! run probe("b", ["a", "own", "a", "default", "d", "c"], "absent", 0, 0) => done sent {"OK 36\r\n", "---\n- default\n- b\n- a\n- own\n- d\n- c\n", "\r\n"}
+//! run probe("b", ["a", "own", "a", "default", "d", "c"], "absent", 0, 1) => done sent {"OK 32\r\n", "---\n- default\n- a\n- own\n- d\n- c\n", "\r\n"}
+//! run probe("b", ["a", "own", "a", "default", "d", "c"], "absent", 0, 2) => done sent {"USING b\r\n", "", ""}
+//! run probe("XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX", ["a$()+-./;_0", "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"], "default", 0, 0) => done sent {"OK 434\r\n", "---\n- default\n- XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX\n- a$()+-./;_0\n- xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n", "\r\n"}
+//! run probe("XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX", ["a$()+-./;_0", "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"], "default", 0, 1) => done sent {"OK 221\r\n", "---\n- xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n- a$()+-./;_0\n", "\r\n"}
+//! run probe("XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX", ["a$()+-./;_0", "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"], "default", 0, 2) => done sent {"USING XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX\r\n", "", ""}
+//! run probe("own", ["own", "c"], "else", 1, 0) => done sent {"OK 24\r\n", "---\n- default\n- own\n- c\n", "\r\n"}
+//! run probe("own", ["own", "c"], "else", 1, 1) => done rejected {}
+//! run probe("own", ["own", "c"], "else", 1, 2) => done sent {"USING own\r\n", "", ""}
+//! run probe("own", ["own", "c"], "else", 2, 0) => done sent {"OK 24\r\n", "---\n- default\n- own\n- c\n", "\r\n"}
+//! run probe("own", ["own", "c"], "else", 2, 1) => done rejected {}
+//! run probe("own", ["own", "c"], "else", 2, 2) => done sent {"USING own\r\n", "", ""}
+//! run probe("own", ["own", "c"], "else", 3, 0) => done sent {"OK 24\r\n", "---\n- default\n- own\n- c\n", "\r\n"}
+//! run probe("own", ["own", "c"], "else", 3, 1) => done rejected {}
+//! run probe("own", ["own", "c"], "else", 3, 2) => done sent {"USING own\r\n", "", ""}
+//! run probe("own", ["own", "c"], "else", 4, 0) => done sent {"OK 24\r\n", "---\n- default\n- own\n- c\n", "\r\n"}
+//! run probe("own", ["own", "c"], "else", 4, 1) => done rejected {}
+//! run probe("own", ["own", "c"], "else", 4, 2) => done sent {"USING own\r\n", "", ""}
+//! run probe("own", ["own", "c"], "else", 5, 0) => done rejected {}
+//! run probe("own", ["own", "c"], "else", 5, 1) => done rejected {}
+//! run probe("own", ["own", "c"], "else", 5, 2) => done rejected {}
+//! run probe("own", ["own", "c"], "else", 6, 0) => done rejected {}
+//! run probe("own", ["own", "c"], "else", 6, 1) => done sent {"OK 24\r\n", "---\n- default\n- own\n- c\n", "\r\n"}
+//! run probe("own", ["own", "c"], "else", 6, 2) => done sent {"USING own\r\n", "", ""}
+//! run probe("own", ["own", "c"], "else", 7, 0) => done sent {"OK 24\r\n", "---\n- default\n- own\n- c\n", "\r\n"}
+//! run probe("own", ["own", "c"], "else", 7, 1) => done sent {"OK 24\r\n", "---\n- default\n- own\n- c\n", "\r\n"}
+//! run probe("own", ["own", "c"], "else", 7, 2) => done rejected {}
+//! run probe("own", ["own", "c"], "else", 8, 0) => done rejected {}
+//! run probe("own", ["own", "c"], "else", 8, 1) => done rejected {}
+//! run probe("own", ["own", "c"], "else", 8, 2) => done rejected {}
+//! run probe("own", ["own", "c"], "else", 9, 0) => done rejected {}
+//! run probe("own", ["own", "c"], "else", 9, 1) => done rejected {}
+//! run probe("own", ["own", "c"], "else", 9, 2) => done rejected {}
