@@ -1,6 +1,8 @@
 //! Build the public executable and drive it as a separate process.
 #[path = "../applications/beanstalkd/tests/activity.rs"]
 mod activity;
+#[path = "../applications/beanstalkd/tests/admission.rs"]
+mod admission;
 #[path = "../applications/beanstalkd/tests/blocked.rs"]
 mod blocked;
 #[path = "../applications/beanstalkd/tests/draining.rs"]
@@ -109,6 +111,7 @@ fn exercise(exe: &Path) {
     slow::exercise(slow.address());
     slow.signal("-TERM");
     slow.expect(0, "", "stopped after 2 connections with 0 errors\n");
+    admission::exercise(exe);
 }
 
 #[test]

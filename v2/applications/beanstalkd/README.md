@@ -445,10 +445,34 @@ listener by value to `listener.close` to release it.
 ## Accepting connections
 
 `incoming.accept` borrows the listener. It waits again after an
-interruption, a peer that went away before acceptance or a readiness
-indication without a connection. Withdrawing the wait accepts
-nothing. On `accepted` the caller owns the connection. A failed
-adoption closes the accepted descriptor before returning `failed`.
+interruption, a peer that went away before acceptance, an error
+that Linux reports for the pending peer alone or a readiness
+indication without a connection. A peer that the host cannot adopt
+is closed, and the accept waits for the next. Withdrawing the wait
+accepts nothing. On `accepted` the caller owns the connection.
+
+Where the process has no descriptor or memory for the pending peer
+(`EMFILE`, `ENFILE`, `ENOBUFS`, `ENOMEM`), the peer stays in the
+backlog and the listener rests for a tenth of a second before it
+tries again. During a rest the accept waits for a timer and not for
+the socket, which the pending peer keeps readable, so the service
+goes on serving the peers it has and takes no processor time for the
+listener. The first rest after an admitted peer writes
+`accept paused:` and the reason to the standard error stream. Only an
+error of the listener itself returns `failed`.
+
+The host asks for a descriptor of its own before each accept and
+gives it back. Darwin closes the pending peer where `accept` finds
+no descriptor, and Linux leaves it in the backlog. With the question
+asked first a peer waits on both. The original server accepts
+directly. On macOS, with ninety idle peers against a table of 64
+descriptors, it closed the 32 peers it had no room for and wrote one
+line for each; it was not tried on Linux.
+
+From `v2`, run `cargo test --test beanstalkd_server`. Its cases
+`resets` and `idle` (`tests/admission.rs`) reset forty peers before
+their accept and hold ninety idle peers against a table of 64
+descriptors.
 
 ## Sharing one tube
 

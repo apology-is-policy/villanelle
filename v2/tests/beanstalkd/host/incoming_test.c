@@ -1,7 +1,9 @@
+#include "alarm.h"
 #include "connection.h"
 #include "expect.h"
 #include "listener.h"
 #include "module.h"
+#include "queue_clock.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -10,7 +12,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-static int accepts, error, refuse;
+static int accepts, error, refuse, spares, full_table;
 static uint64_t cancellation;
 
 uint8_t vn2_should_cancel_root(uint64_t turn) {
@@ -40,10 +42,22 @@ static void *adopt(int fd) {
     return queue_adopt(fd);
 }
 
+/* The descriptor that the host asks for before each accept. */
+static int spare(int fd) {
+    spares++;
+    if (full_table) {
+        errno = full_table;
+        return -1;
+    }
+    return dup(fd);
+}
+
 #define accept admit_peer
+#define dup spare
 #define queue_adopt adopt
 #include "incoming.c"
 #undef queue_adopt
+#undef dup
 #undef accept
 
 static int connect_peer(uint16_t port) {
@@ -87,12 +101,48 @@ int main(void) {
     cancellation = 2;
     CHECK(vn2_call_admit(&socket) == VN2_ADMIT_CANCELLED && accepts == 1);
     cancellation = 0;
-    error = EMFILE;
-    CHECK(vn2_call_admit(&socket) == VN2_ADMIT_FAILED && accepts == 2);
 
-    error = ECONNABORTED;
+    /* Without a descriptor or memory the peer stays pending. The next
+     * accept waits for the end of a rest and not for the socket, which
+     * the peer keeps readable. Withdrawing it leaves the rest armed. */
+    static const int full[] = {EMFILE, ENFILE, ENOBUFS, ENOMEM};
+    for (int i = 0; i < 4; i++) {
+        error = full[i];
+        vn2_start_queue_accept(&request);
+        CHECK(vn2_complete_queue_accept(&request) == VN2_QUEUE_ACCEPT_RETRY);
+        CHECK(!request.host_state && !client && accepts == 2 + i);
+        int64_t now = queue_wall_time();
+        vn2_start_queue_accept(&request);
+        const struct queue_alarm *rest = request.host_state;
+        CHECK(request.host_state != queue_incoming(listener) && rest->interest.fd < 0);
+        CHECK(rest->deadline > now && rest->deadline - now <= 100000000);
+        vn2_withdraw_queue_accept(&request);
+        CHECK(!request.host_state);
+    }
+    /* With no descriptor to spare the host does not accept at all: on
+     * Darwin that accept would close the pending peer. */
+    full_table = EMFILE;
+    spares = 0;
+    vn2_start_queue_accept(&request);
+    CHECK(vn2_complete_queue_accept(&request) == VN2_QUEUE_ACCEPT_RETRY);
+    CHECK(!client && accepts == 5 && spares == 1);
+    vn2_start_queue_accept(&request);
+    CHECK(request.host_state != queue_incoming(listener));
+    vn2_withdraw_queue_accept(&request);
+    full_table = EBADF;
+    vn2_start_queue_accept(&request);
+    CHECK(vn2_complete_queue_accept(&request) == VN2_QUEUE_ACCEPT_FAILED);
+    CHECK(!client && accepts == 5 && spares == 2);
+    full_table = 0;
+
+    int64_t before = queue_wall_time();
+    error = EMFILE;
     CHECK(vn2_call_incoming__accept(&socket, &client) == VN2_INCOMING__ACCEPT_ACCEPTED);
-    CHECK(client && accepts == 4);
+    CHECK(client && accepts == 7 && spares == 4);
+    CHECK(queue_wall_time() - before >= 100000000);
+    vn2_start_queue_accept(&request);
+    CHECK(request.host_state == queue_incoming(listener));
+    vn2_withdraw_queue_accept(&request);
     int fd = queue_fd(client);
     CHECK((fcntl(fd, F_GETFL) & O_NONBLOCK) != 0);
     CHECK((fcntl(fd, F_GETFD) & FD_CLOEXEC) != 0);
@@ -102,17 +152,46 @@ int main(void) {
     CHECK(vn2_ext_queue_close(client) == VN2_QUEUE_CLOSE_CLOSED);
     eof(peer);
 
+    /* A peer that cannot be adopted is closed, and the accept waits
+     * for the next one. */
     peer = connect_peer(port);
     refuse = 1;
-    CHECK(vn2_call_admit(&socket) == VN2_ADMIT_FAILED && accepts == 5);
+    client = NULL;
+    vn2_start_queue_accept(&request);
+    CHECK(vn2_pick_waiting(&request.host_state, 1) == 0);
+    CHECK(vn2_complete_queue_accept(&request) == VN2_QUEUE_ACCEPT_RETRY);
+    CHECK(!request.host_state && !client && accepts == 8);
     eof(peer);
-
-    peer = connect_peer(port);
     refuse = 0;
+
+    /* An error of the pending peer alone, or none pending. */
+    static const int passing[] = {EAGAIN,       EWOULDBLOCK, EINTR,        ECONNABORTED,
+                                  ENETDOWN,     EPROTO,      ENOPROTOOPT,  EHOSTDOWN,
+#ifdef ENONET
+                                  ENONET,
+#endif
+                                  EHOSTUNREACH, EOPNOTSUPP,  ENETUNREACH,  EPERM};
+    int tried = accepts;
+    for (size_t i = 0; i < sizeof passing / sizeof *passing; i++) {
+        error = passing[i];
+        vn2_start_queue_accept(&request);
+        CHECK(request.host_state == queue_incoming(listener));
+        CHECK(vn2_complete_queue_accept(&request) == VN2_QUEUE_ACCEPT_RETRY);
+        CHECK(!request.host_state && !client && accepts == ++tried);
+    }
+
+    /* An error of the listener itself ends the wait. The peer is
+     * still pending after each. */
+    peer = connect_peer(port);
+    static const int broken[] = {EBADF, EINVAL, ENOTSOCK, EFAULT, EIO};
+    for (int i = 0; i < 5; i++) {
+        error = broken[i];
+        CHECK(vn2_call_admit(&socket) == VN2_ADMIT_FAILED && accepts == ++tried);
+    }
     error = EINTR;
-    CHECK(vn2_call_admit(&socket) == VN2_ADMIT_CLOSED && accepts == 7);
+    CHECK(vn2_call_admit(&socket) == VN2_ADMIT_CLOSED && accepts == tried + 2);
     eof(peer);
     CHECK(vn2_ext_queue_unlisten(listener) == VN2_QUEUE_UNLISTEN_CLOSED);
-    puts("three peers, withdrawal, cancellation, retry and refusal");
+    puts("three peers, withdrawal, cancellation, six rests, retries and refusals");
     return 0;
 }

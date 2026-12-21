@@ -20663,6 +20663,25 @@ Both interpreters agreed on all 439 runs. The checker validated
 Making both helpers refuse the default failed in all four
 clients, including the delay client.
 
+### 16.587 A peer that cannot be admitted, 21 December 2026
+
+RA1 of the review. A failed `accept` ended the service and every job
+with it. `host/incoming.c` now tells three kinds of error apart. An
+error of the pending peer alone, or no pending peer, gives `retry`,
+as does a peer that `queue_adopt` refuses. With no descriptor or
+memory the listener rests for a tenth of a second: its next wait is
+for a timer, and the peer stays in the backlog. Any other error is of
+the listener and gives `failed`. Before each accept the host asks for a
+descriptor and gives it back, because Darwin closes the pending peer
+where `accept` finds none. No Rails source changed.
+
+`tests/admission.rs` drives the built server. `resets` stops the process,
+lets forty peers connect and reset, and continues it. `idle` holds
+ninety peers against a table of 64 descriptors, reads the processor time
+of one second of rest, frees forty and waits for the reply to the last.
+The server before the change fails both. The C tests `listener` and
+`incoming` hold the rest, its report, a clock set back, and each error.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

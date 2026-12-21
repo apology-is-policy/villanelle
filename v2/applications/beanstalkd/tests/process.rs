@@ -36,6 +36,21 @@ impl Server {
         )
     }
 
+    /// Give the server a table of `files` descriptors.
+    pub fn limited(exe: &Path, args: &[&str], files: u32) -> Self {
+        Self(
+            Command::new("sh")
+                .arg("-c")
+                .arg(format!("ulimit -n {files} && exec \"$0\" \"$@\""))
+                .arg(exe)
+                .args(args)
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap(),
+        )
+    }
+
     pub fn address(&mut self) -> SocketAddr {
         let stdout = self.0.stdout.take().unwrap();
         let (tx, rx) = mpsc::channel();
@@ -69,7 +84,12 @@ impl Server {
         );
     }
 
-    pub fn expect(mut self, code: i32, stdout: &str, stderr: &str) {
+    pub fn expect(self, code: i32, stdout: &str, stderr: &str) {
+        assert_eq!(self.stopped(code, stdout), stderr);
+    }
+
+    /// The standard error of a server that has stopped as expected.
+    pub fn stopped(mut self, code: i32, stdout: &str) -> String {
         let start = Instant::now();
         let status = loop {
             if let Some(status) = self.0.try_wait().unwrap() {
@@ -91,6 +111,6 @@ impl Server {
             .unwrap();
         assert_eq!(status.code(), Some(code), "{status} {out} {err}");
         assert_eq!(out, stdout);
-        assert_eq!(err, stderr);
+        err
     }
 }
