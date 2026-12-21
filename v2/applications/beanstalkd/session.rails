@@ -83,10 +83,10 @@ pub control binding(q: &queue)
 │ └ inconsistent → ■ inconsistent
 ╵
 
-┄ The original single-tube name and pause controls can also
-┄ inspect a named tube in isolation. Admission and the alarm
-┄ require the permanent directory entry instead.
-control named(q: &queue)
+┄ The slot is sound, whatever its name. This is enough to read
+┄ the name, the times or the pause of the tube. Admission and an
+┄ upload spend a number and require the entry `default`.
+pub control named(q: &queue)
     ■ valid ⇐ 0 < len(q.tubes.labels) ∧ 0 < len(q.tubes.states)
     ■ inconsistent
 │ Δ storage(q): valid │ inconsistent → ■ inconsistent

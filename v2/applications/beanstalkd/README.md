@@ -499,9 +499,10 @@ single turn. They still use the first slot alone, which holds the tube
 - `session.storage` checks the lengths of the directory and that its
   first slot and first listing entry point to each other. Every
   operation on the first slot checks it.
-- `session.binding` also checks the name `default` and the number 1.
-  Admission, `put`, an upload and the alarm of the service check it
-  before they change anything.
+- `session.named` also checks the number 1 and that there is a name. The
+  alarm of the service, a pause and the reads of the name check it.
+- `session.binding` requires the name `default` too. Admission, `put` and
+  an upload check it before they change anything.
 
 A put copies the input bytes. A peek returns owned bytes, so a writer
 can wait even if another task deletes the job. `session.delete_free`

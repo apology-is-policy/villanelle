@@ -14,14 +14,15 @@ control rename(common: &cell<session.queue>, name: string) ■ set │ missing
 pub async control serve(link: queue_connection, name: string, common: &cell<session.queue>)
     ■ closed {reason: u8} │ failed
     uses clock.read, clock.sleep, net.read, net.write, process.read
-│ ? len(name) > 0 →
-│ ┆ Δ rename(common, name)
-│ ┆ ├ set
-│ ┆ └ missing → Δ transport.close(▾link): closed → ■ failed │ failed → ■ failed
 │ Δ solo.join(common, ▾link)
 │ ├ joined {~who, table}
 │ ├ full   → ■ failed
 │ └ failed → ■ failed
+│ ┄ An admission requires the name `default`.
+│ ? len(name) > 0 →
+│ ┆ Δ rename(common, name)
+│ ┆ ├ set
+│ ┆ └ missing → Δ solo.close(common, ▾table, ▾who): closed → ■ failed │ failed → ■ failed
 │ Δ pulse.create(): made {signal}
 │ Δ await client.talk(~who, common, table, 4, clock.source.live, signal): stop {result}
 │ Δ pulse.close(▾signal): closed
