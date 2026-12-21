@@ -3190,6 +3190,11 @@ That covers the period after expiry while a reservation is
 still being written. The multi-tube client must charge the tube
 that supplied the job. The two-server case in 16.563 remains open.
 
+The author chose parallel vectors for tube labels and states on
+19 December (oracle 16.567). The measurement applies to the
+directory workload. Only the default tube is connected to the
+running service so far.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

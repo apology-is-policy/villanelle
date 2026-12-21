@@ -19,6 +19,19 @@ job queues. [Rust](churn.rs) uses corresponding fields. Rust's
 optional box takes eight bytes. Neither timing includes sockets,
 a populated job heap or clients waiting on several tubes.
 
+## The author's choice on 19 December 2026
+
+Keep labels and scheduling states in parallel vectors. A tube keeps
+one slot number until its last reference goes away. Moving the last
+name into a gap in the listing changes only its listing position.
+Reuse a released slot with fresh state, including the waiting cursor.
+The lookup rule at 160 tubes stays in force.
+
+The two trials below and the repeat with a copy count favour
+separating the vectors on average. A combined record is simpler
+to grow. The choice accepts the higher retained storage of both
+inline designs when few tubes survive a burst.
+
 ## Results on 18 December 2026
 
 Separate vectors took 3.5% and 3.0% less time than combined records

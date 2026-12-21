@@ -748,7 +748,7 @@ to allow `row.pair {id, sender} := ▾p` when `pair` is a public struct
 in the file imported as `row`. Field order and the ownership rules
 are the same as for a local struct ([U22](v2/surface.md)).
 
-**Five choices for the port, 18 December 2026.** The author chose
+**Six choices for the port, 18 and 19 December 2026.** The author chose
 the following after the paired trials. Each measurement isolates
 a part of the server.
 
@@ -772,6 +772,11 @@ a part of the server.
   position on its client. When the last row moves into a gap,
   update the position of its client. The row can hold the ledger
   after delivery until the worker collects it.
+- For [tube storage](../experiments/collections_review/tube_names/records.md),
+  the author chose parallel vectors on 19 December. The same slot
+  addresses the label and the scheduling state. Keep listing order
+  separately so moving the last name into a gap never changes the
+  tube number held by a job, a watch or a reply.
 
 ### Phase 6. Algebra at compile time
 

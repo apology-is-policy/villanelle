@@ -20340,6 +20340,20 @@ agreed. Thirteen deliberate changes failed. The checker validated
 14,570 certificates for the fixture and 15,416 for the server.
 Six earlier fixtures also agreed across 502 exchanges.
 
+### 16.567 The author's choice for the tube records, 19 December 2026
+
+Use the separate layout of section 16.560. The author chose two
+parallel vectors with a common slot number. Listing position may
+change independently of that number. Keep the existing lookup
+rule, including the first-name check after building the index.
+
+Repeating the audit in section 16.565 confirmed all 636 allocation
+profiles and both sets of 8,904 timings. The command ratios to
+combined records were 0.9648 and 0.9658. A directory that shrinks
+from 4,096 tubes to 64 retains 858,815 requested bytes against
+279,231 for the boxed layout in the mixed case. Both tradeoffs
+are recorded in the [study](../../experiments/collections_review/tube_names/records.md).
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
