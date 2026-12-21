@@ -1236,3 +1236,67 @@ fn a_side_tube_withdrawal_preserves_the_next_turn_on_the_default_line() {
         110,
     );
 }
+
+#[test]
+fn tube_heads_break_ready_and_delay_ties_in_different_orders() {
+    check_client(
+        "head_order",
+        include_str!("beanstalkd/head_order.rails"),
+        183,
+    );
+}
+
+#[test]
+fn a_worsening_winner_invalidates_the_cached_tube_heads() {
+    check_client(
+        "head_cache",
+        include_str!("beanstalkd/head_cache.rails"),
+        270,
+    );
+}
+
+#[test]
+fn indexed_tube_heads_keep_both_order_keys_and_positions() {
+    check_client("head_rank", include_str!("beanstalkd/head_rank.rails"), 94);
+}
+
+#[test]
+fn indexed_scheduling_replays_the_same_initial_and_updated_heads() {
+    check_client(
+        "head_index",
+        include_str!("beanstalkd/head_index.rails"),
+        453,
+    );
+}
+
+#[test]
+fn all_scheduling_candidates_follow_tube_removal_reuse_and_growth() {
+    check_client(
+        "head_policy",
+        include_str!("beanstalkd/head_policy.rails"),
+        174,
+    );
+}
+
+#[test]
+fn tube_workloads_begin_with_the_same_heads_and_retained_slots() {
+    check_client("head_work", include_str!("beanstalkd/head_work.rails"), 134);
+}
+
+#[test]
+fn each_tube_event_reports_its_three_winners_before_the_next_update() {
+    check_client(
+        "head_events",
+        include_str!("beanstalkd/head_events.rails"),
+        96,
+    );
+}
+
+#[test]
+fn tube_selection_keeps_the_right_winners_across_size_changes() {
+    check_client(
+        "head_switch",
+        include_str!("beanstalkd/head_switch.rails"),
+        167,
+    );
+}

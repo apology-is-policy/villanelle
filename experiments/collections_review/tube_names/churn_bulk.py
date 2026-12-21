@@ -54,7 +54,10 @@ def instrument(ir):
             name = target[1]
             assert name in names, name
             kind = names[name]
-            arg, = re.findall(r", i64 (?:noundef )?(%[\w.]+|\d+)(?=, i1 false\)|\))", line)
+            # LLVM may carry length bounds on the operand, as in
+            # i64 range(i64 1, 201) %name.1 for a validated tube name.
+            arg, = re.findall(r", i64 (?:noundef |range\(i64 -?\d+, -?\d+\) )*"
+                              r"(%[\w.]+|\d+)(?=, i1 false\)|\))", line)
             out.append(f"  call void @event(i32 {kind}, i64 {arg})")
             seen.add(kind)
         out.append(line)
