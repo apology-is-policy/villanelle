@@ -1435,7 +1435,8 @@ the live block in place. From the repository root run
 the old key on success and checks growth, shrinkage, failed
 growth, live and peak bytes and release. The original job
 directory driver aborted on the first successful growth.
-All eleven corrected counters passed the probe.
+All eleven corrected counters passed the probe. (Two drivers were added
+later; the probe lists thirteen on 21 December.)
 
 To compare allocation counts, run the study's `measure.py` with
 the release `vn2` from `ea46414f`, an empty output directory and
@@ -1479,7 +1480,8 @@ release and deletion (oracle section 16.255).
 `a_delayed_kick_can_choose_a_ticket_or_the_earliest_deadline` covers
 individual kicks from the delayed queue (oracle section 16.256).
 
-The eighteen tests in `v2/tests/beanstalkd_jobs.rs` exercise 201 cases.
+The eighteen tests that `v2/tests/beanstalkd_jobs.rs` had then exercise 201
+cases. (The file has 97 on 21 December.)
 `two_puts_leave_owned_jobs_when_the_reader_drops_its_input`
 joins the reader to the pool in a test client (oracle section 16.257).
 It handles only two puts and a local reservation.
@@ -2870,8 +2872,10 @@ ordinary reserve.
 
 Section 16.517 records the author's choice of a packed request
 table. In the round with 1,024 waiting among 4,096 clients and
-unchanged senders, Rust direct took 30.8 and 29.2 µs for the
-moves against 41.0 and 40.8 µs for Villanelle packed. Retained
+unchanged senders, Rust direct took 33.3 µs in both runs for the
+moves against 45.2 and 45.4 µs for Villanelle packed (as measured
+again in `4aecdfd7`; the first measurement gave 30.8 and 29.2 against
+41.0 and 40.8). Retained
 capacity after a burst and the live worker path remain unmeasured.
 
 On 18 December 2026 the author allowed qualified unpacking
@@ -3288,6 +3292,64 @@ that operation and a Boolean is the unsliceable source in the refusal.
 The test also refuses an exclusive text slice. Both scalar endpoint
 obligations have distinct stuck controls and each fails if its proof
 is removed.
+
+### The gates of batches 210 to 540
+
+Recorded on 21 December 2026 (RD5). Each row is one batch at the commit that
+it published. The strict run (tests, lints, conformance, certificates) and
+the workbench build ran on that commit after the push. The campaigns ran
+before it, on a branch whose one further commit replaces the workflow file.
+The 34 rows were read from GitHub and not copied from notes: every run
+succeeded, the number of tests is the sum over the log of the strict run,
+and no log has a failed or an ignored test.
+
+Each campaign run leaves twenty reports. They were downloaded and compared
+byte by byte with those of the batch before. Batch 210 has the reports of
+batch 200. In batch 220 fifteen differ, each only in the line `the search:`
+and in the digest of the file that holds it (RC57, section 5). From batch
+220 to batch 540 all twenty are the same in every batch. In that range the
+sources of the crate changed only in the Rails reader (qualified unpacking
+and the identity of a module).
+
+The campaigns of batch 210 ran on `76f1d78a`. The one commit after it,
+`5130ed25`, changed drivers under `experiments/` and this document.
+
+| Batch | Commit | Tests | Strict | Workbench | Campaigns |
+| ---: | --- | ---: | --- | --- | --- |
+| 210 | `5130ed25` | 1037 | [50171926356](https://github.com/apology-is-policy/villanelle/actions/runs/50171926356) | [50171926003](https://github.com/apology-is-policy/villanelle/actions/runs/50171926003) | [50162215237](https://github.com/apology-is-policy/villanelle/actions/runs/50162215237) |
+| 220 | `38e9899a` | 1046 | [50205853847](https://github.com/apology-is-policy/villanelle/actions/runs/50205853847) | [50205853752](https://github.com/apology-is-policy/villanelle/actions/runs/50205853752) | [50202822428](https://github.com/apology-is-policy/villanelle/actions/runs/50202822428) |
+| 230 | `00495432` | 1055 | [50230355282](https://github.com/apology-is-policy/villanelle/actions/runs/50230355282) | [50230355329](https://github.com/apology-is-policy/villanelle/actions/runs/50230355329) | [50227490050](https://github.com/apology-is-policy/villanelle/actions/runs/50227490050) |
+| 240 | `ad43856e` | 1067 | [50243126020](https://github.com/apology-is-policy/villanelle/actions/runs/50243126020) | [50243125911](https://github.com/apology-is-policy/villanelle/actions/runs/50243125911) | [50239432626](https://github.com/apology-is-policy/villanelle/actions/runs/50239432626) |
+| 250 | `3d1e4dcb` | 1076 | [50258758227](https://github.com/apology-is-policy/villanelle/actions/runs/50258758227) | [50258758180](https://github.com/apology-is-policy/villanelle/actions/runs/50258758180) | [50253589135](https://github.com/apology-is-policy/villanelle/actions/runs/50253589135) |
+| 260 | `c09014d8` | 1083 | [50273175130](https://github.com/apology-is-policy/villanelle/actions/runs/50273175130) | [50273175016](https://github.com/apology-is-policy/villanelle/actions/runs/50273175016) | [50268853024](https://github.com/apology-is-policy/villanelle/actions/runs/50268853024) |
+| 270 | `2e725ef9` | 1089 | [50290444246](https://github.com/apology-is-policy/villanelle/actions/runs/50290444246) | [50290444443](https://github.com/apology-is-policy/villanelle/actions/runs/50290444443) | [50284794660](https://github.com/apology-is-policy/villanelle/actions/runs/50284794660) |
+| 280 | `d1c008b3` | 1094 | [50305593941](https://github.com/apology-is-policy/villanelle/actions/runs/50305593941) | [50305594033](https://github.com/apology-is-policy/villanelle/actions/runs/50305594033) | [50302035904](https://github.com/apology-is-policy/villanelle/actions/runs/50302035904) |
+| 290 | `7f70cb01` | 1101 | [50326808271](https://github.com/apology-is-policy/villanelle/actions/runs/50326808271) | [50326808201](https://github.com/apology-is-policy/villanelle/actions/runs/50326808201) | [50320423669](https://github.com/apology-is-policy/villanelle/actions/runs/50320423669) |
+| 300 | `273b31a5` | 1109 | [50344854129](https://github.com/apology-is-policy/villanelle/actions/runs/50344854129) | [50344854202](https://github.com/apology-is-policy/villanelle/actions/runs/50344854202) | [50337876089](https://github.com/apology-is-policy/villanelle/actions/runs/50337876089) |
+| 310 | `727c8dbc` | 1113 | [50462011433](https://github.com/apology-is-policy/villanelle/actions/runs/50462011433) | [50462011477](https://github.com/apology-is-policy/villanelle/actions/runs/50462011477) | [50354134950](https://github.com/apology-is-policy/villanelle/actions/runs/50354134950) |
+| 320 | `2e8a6845` | 1121 | [50467922825](https://github.com/apology-is-policy/villanelle/actions/runs/50467922825) | [50467922839](https://github.com/apology-is-policy/villanelle/actions/runs/50467922839) | [50464514984](https://github.com/apology-is-policy/villanelle/actions/runs/50464514984) |
+| 330 | `35c8bbc4` | 1129 | [50472604953](https://github.com/apology-is-policy/villanelle/actions/runs/50472604953) | [50472604993](https://github.com/apology-is-policy/villanelle/actions/runs/50472604993) | [50470089429](https://github.com/apology-is-policy/villanelle/actions/runs/50470089429) |
+| 340 | `8504f791` | 1136 | [50484137107](https://github.com/apology-is-policy/villanelle/actions/runs/50484137107) | [50484137130](https://github.com/apology-is-policy/villanelle/actions/runs/50484137130) | [50479680183](https://github.com/apology-is-policy/villanelle/actions/runs/50479680183) |
+| 350 | `eaba6169` | 1142 | [50491565051](https://github.com/apology-is-policy/villanelle/actions/runs/50491565051) | [50491564862](https://github.com/apology-is-policy/villanelle/actions/runs/50491564862) | [50488339969](https://github.com/apology-is-policy/villanelle/actions/runs/50488339969) |
+| 360 | `f5390914` | 1149 | [50501512904](https://github.com/apology-is-policy/villanelle/actions/runs/50501512904) | [50501512892](https://github.com/apology-is-policy/villanelle/actions/runs/50501512892) | [50497021988](https://github.com/apology-is-policy/villanelle/actions/runs/50497021988) |
+| 370 | `9f005433` | 1155 | [50510277429](https://github.com/apology-is-policy/villanelle/actions/runs/50510277429) | [50510277405](https://github.com/apology-is-policy/villanelle/actions/runs/50510277405) | [50506517534](https://github.com/apology-is-policy/villanelle/actions/runs/50506517534) |
+| 380 | `648975ae` | 1161 | [50520129243](https://github.com/apology-is-policy/villanelle/actions/runs/50520129243) | [50520129189](https://github.com/apology-is-policy/villanelle/actions/runs/50520129189) | [50515562089](https://github.com/apology-is-policy/villanelle/actions/runs/50515562089) |
+| 390 | `32176f0e` | 1170 | [50528432889](https://github.com/apology-is-policy/villanelle/actions/runs/50528432889) | [50528432925](https://github.com/apology-is-policy/villanelle/actions/runs/50528432925) | [50525208771](https://github.com/apology-is-policy/villanelle/actions/runs/50525208771) |
+| 400 | `aa8c557d` | 1177 | [50538050466](https://github.com/apology-is-policy/villanelle/actions/runs/50538050466) | [50538050397](https://github.com/apology-is-policy/villanelle/actions/runs/50538050397) | [50534380548](https://github.com/apology-is-policy/villanelle/actions/runs/50534380548) |
+| 410 | `6c0876f5` | 1181 | [50548243045](https://github.com/apology-is-policy/villanelle/actions/runs/50548243045) | [50548243002](https://github.com/apology-is-policy/villanelle/actions/runs/50548243002) | [50543471016](https://github.com/apology-is-policy/villanelle/actions/runs/50543471016) |
+| 420 | `e9094cce` | 1182 | [50557196019](https://github.com/apology-is-policy/villanelle/actions/runs/50557196019) | [50557196062](https://github.com/apology-is-policy/villanelle/actions/runs/50557196062) | [50552767625](https://github.com/apology-is-policy/villanelle/actions/runs/50552767625) |
+| 430 | `17952178` | 1190 | [50566901476](https://github.com/apology-is-policy/villanelle/actions/runs/50566901476) | [50566901631](https://github.com/apology-is-policy/villanelle/actions/runs/50566901631) | [50563915203](https://github.com/apology-is-policy/villanelle/actions/runs/50563915203) |
+| 440 | `fe3d25a6` | 1193 | [50577522186](https://github.com/apology-is-policy/villanelle/actions/runs/50577522186) | [50577522171](https://github.com/apology-is-policy/villanelle/actions/runs/50577522171) | [50573896194](https://github.com/apology-is-policy/villanelle/actions/runs/50573896194) |
+| 450 | `c043d121` | 1203 | [50587188475](https://github.com/apology-is-policy/villanelle/actions/runs/50587188475) | [50587188506](https://github.com/apology-is-policy/villanelle/actions/runs/50587188506) | [50583372985](https://github.com/apology-is-policy/villanelle/actions/runs/50583372985) |
+| 460 | `e15362e5` | 1212 | [50597346300](https://github.com/apology-is-policy/villanelle/actions/runs/50597346300) | [50597346254](https://github.com/apology-is-policy/villanelle/actions/runs/50597346254) | [50593465319](https://github.com/apology-is-policy/villanelle/actions/runs/50593465319) |
+| 470 | `08bb3485` | 1212 | [50608203575](https://github.com/apology-is-policy/villanelle/actions/runs/50608203575) | [50608203560](https://github.com/apology-is-policy/villanelle/actions/runs/50608203560) | [50604530083](https://github.com/apology-is-policy/villanelle/actions/runs/50604530083) |
+| 480 | `3b6ea73b` | 1223 | [50625901518](https://github.com/apology-is-policy/villanelle/actions/runs/50625901518) | [50625901251](https://github.com/apology-is-policy/villanelle/actions/runs/50625901251) | [50620068337](https://github.com/apology-is-policy/villanelle/actions/runs/50620068337) |
+| 490 | `14d2dcc5` | 1232 | [50642131166](https://github.com/apology-is-policy/villanelle/actions/runs/50642131166) | [50642131185](https://github.com/apology-is-policy/villanelle/actions/runs/50642131185) | [50636163894](https://github.com/apology-is-policy/villanelle/actions/runs/50636163894) |
+| 500 | `95608ce2` | 1240 | [50670041859](https://github.com/apology-is-policy/villanelle/actions/runs/50670041859) | [50670041661](https://github.com/apology-is-policy/villanelle/actions/runs/50670041661) | [50665027930](https://github.com/apology-is-policy/villanelle/actions/runs/50665027930) |
+| 510 | `1d995d66` | 1248 | [50690762815](https://github.com/apology-is-policy/villanelle/actions/runs/50690762815) | [50690762924](https://github.com/apology-is-policy/villanelle/actions/runs/50690762924) | [50685561639](https://github.com/apology-is-policy/villanelle/actions/runs/50685561639) |
+| 520 | `b3d60e6e` | 1253 | [50710290761](https://github.com/apology-is-policy/villanelle/actions/runs/50710290761) | [50710290785](https://github.com/apology-is-policy/villanelle/actions/runs/50710290785) | [50704825534](https://github.com/apology-is-policy/villanelle/actions/runs/50704825534) |
+| 530 | `d6db7c11` | 1262 | [50748926101](https://github.com/apology-is-policy/villanelle/actions/runs/50748926101) | [50748926038](https://github.com/apology-is-policy/villanelle/actions/runs/50748926038) | [50725126415](https://github.com/apology-is-policy/villanelle/actions/runs/50725126415) |
+| 540 | `610591e7` | 1263 | [50797560731](https://github.com/apology-is-policy/villanelle/actions/runs/50797560731) | [50797560722](https://github.com/apology-is-policy/villanelle/actions/runs/50797560722) | [50785693492](https://github.com/apology-is-policy/villanelle/actions/runs/50785693492) |
 
 ## 4. The generator and what rests on it
 
@@ -5099,6 +5161,40 @@ Five reports were byte-identical. In each of the other fifteen, only
 the line beginning `the search:` changed. Summing the differences
 on those lines gives 171,419 fewer queries and 327,551 fewer theory
 checks. Program, run and acceptance counts did not change.
+
+**RC58. Joining the paths of conditional writes exhausts [J6]. Open.**
+Found in December 2026 with the log reader of the queue and written down
+then only in [`rattle-proposals.md`](rattle-proposals.md), section 3, which
+has the source. The control `write` there tests the length of a borrowed
+vector once and then writes `x[1]` under seven conditions, one after
+another. No write changes the length, and the run given ends `done` in both
+semantics. The checker refuses the seventh write at [J6]: 22 queries,
+3,196,411 nodes of diagrams, 768 MB resident (`vn2 check --counts`, run
+again on 21 December 2026 at `610591e7`). With the length tested again in
+each arm the same control takes 6,010 nodes. With a sixth arm that empties
+the vector the refusal is [P5], and rightly so. The checker is
+sound here and not complete: it cannot decide a valid program within its
+limit, as in RC35, RC43 and RC56.
+
+The port has met the same limit at least five times. Each time the program's
+runs ended, the checker reached the limit or was stopped by hand, and the
+fixture was split into smaller controls until it checked:
+
+| Oracle section | What was checked in one control | What happened |
+| --- | --- | --- |
+| 16.329 | the setups of the visitors, exclusive of each other | [J6], 2,000,000 steps |
+| 16.434 | every damage of the refusal fixture | stopped after 19 s, over 1 GiB |
+| 16.520 | departure and readmission | [J6], 2,000,000 steps |
+| 16.523 | setup, removal and observation of a row | stopped after 59 s without a result |
+| 16.561 | setup, damage and observation of a watch list | stopped after 26 s, over 1 GB |
+
+None of the five was reduced, so it is not shown that they have the cause of
+the seven writes. Nothing is changed for them in the checker. The first
+experiment is the one that `rattle-proposals.md` names: prove the
+equality of the lengths at the join, and measure that proof as well as the
+bounds it spares. A repair owes the original control accepted, the version
+that empties the vector still refused with its stuck run, and campaigns
+compared with the last full gate.
 
 ## 6. Oracle and erased interpreter, slices 2 to 4
 
@@ -8478,6 +8574,7 @@ A finding is closed here with the date and the test that holds it.
 | RC55 | Found and closed 15 December 2026, in the checker's rules for a cell before they were published. The rules counted every `await` as a write to the contents of every cell ([L3] (a)) and not the supervision of an `async boundary`, whose body waits in the task that supervises it ([E-Supervise]): a control that held an opening across one was accepted, and its run is stuck by [B1] where a member that had the turn opened the cell. The core's [L3] (a) had the same gap and names the supervision since (core, section 12). Test `the_supervision_of_an_async_boundary_writes_the_contents_of_every_cell_l3` in `v2/tests/cell_rules.rs` (oracle section 16.221). |
 | RC56 | Found and closed 16 December 2026, by the campaign of slice 5 that validated the generator of promises (seed 4955; older than the promise). The term of a conditional that is not a formula was a fresh name at each translation ([I14]), and a function is unfolded where it is called, so an obligation that repeated a bind of nested calls of a function with a conditional had two names for each and was decided only through the arithmetic above them: the limit of [J6]. The solver names a conditional once for its condition and branches (`Solver::conditional`; fact logic [I14], change 42). Tests `a_conditional_written_twice_is_one_name_rc56` and `conditionals_that_differ_are_two_names_rc56` in `v2/tests/checker.rs` (section 5, oracle section 16.232). |
 | RC57 | Found and closed 17 December 2026. A feasibility query unused at the root exceeded [J6] for two link updates. Tested by `updating_slot_links_does_not_query_a_restart_of_the_root_rc57` in `v2/tests/checker.rs`. |
+| RC58 | Open; recorded here on 21 December 2026 (RD4). Seven conditional writes to one index of a borrowed vector are refused at [J6] though the program is valid, and five fixtures of the port were split because their check reached the limit or was stopped by hand (section 5; `rattle-proposals.md`, section 3). |
 | RC36 | Closed on 1 December 2026 (found on 30 November by the mutants of slice 4). The checker accepted a write to a lent place in the work of a boundary that faults when the contingency restarts the loop around (`recover ↑ ℓ`) and the borrow is used after the loop; a run was stuck (X4 B1). What is live at the start of a contingency is live throughout its work now: `what_a_contingency_that_restarts_a_loop_uses_is_live_in_the_work_rc36` (`v2/tests/checker_slice3.rs`, section 5) |
 | RC37 | Closed on 1 December 2026 (found the same day). The checker refused by [L3] four programs of seeds 1 to 10,000 that the generator writes as valid and that are not stuck (slice 3: 3879, 7458, 9156; slice 4: 7326). In each, `↑ ℓ` or `recover ↑ ℓ` in a loop within the body of `ℓ` ends the scope of a borrow that the inner loop mentions, and [L2a] kept it live. A restart keeps alive only the names that outlive it now, and [L2a] says so: `a_restart_of_a_loop_ends_the_borrows_bound_in_its_body_rc37` (`v2/tests/checker_slice3.rs`, with the two reductions). A fifth refusal, seed 4088, was RG13 (section 4) |
 | RC26 | Closed 1 December 2026 by the author's choice: [J1] and [J3] of the [fact logic](facts.md) say what the checker does. That a variant value has one of its constructors comes from a decision ([I11]), and `t = S {t.x₁, …, t.xₙ}` is an instance for two values whose fields are terms (facts.md section 14, entry 17). The three statements stay refused, and the table `LEFT_OUT` of `v2/tests/checker_slice2.rs` holds them |
@@ -8558,6 +8655,8 @@ A finding is closed here with the date and the test that holds it.
 | RS15 | Closed 4 December 2026. `script_directives_run_the_supplied_entry_text_u21` requires an expectation from a stale entry to fail. `formatting_a_module_uses_the_entry_that_was_elaborated_u21` checks each module is read once, and `formatting_a_supplied_file_checks_its_own_imports_u21` checks a valid and a missing import name in a supplied entry. |
 | RS3 | Closed 11 December 2026. `rails_interpolation.rs` checks expression holes, escaped braces, rejection and hygiene. The original retry and settings sources produce their application messages in `corpus.rs`. |
 | RS10 | Closed 2 December 2026. Measured on 23 November, a level of blocks cost the reader about 42 KiB of stack in a debug build and a level of an expression about 18 KiB; measured again on 2 December with `vn2` on the 8 MiB of a main thread, a debug build overflowed on an operator chain 256 deep and on 256 nested tests, in the stages after the reader too, and a release build at 4,096. [G13] of the surface (section 4.4) limits a statement to 64 blocks, an expression's tree to 256 levels and its nested brackets and prefix operators to 1,024. The reader counts the brackets and prefix operators as it reads (`Parser.nesting`), holds the depth of a chain of operators, fields or indexes to the limit as the chain grows, so that no deeper tree is built, checks the depth of each expression it finishes (`expr_depth`), refuses a statement within more than four times 64 statements as it reads (`Nest`, before its recursion goes further) and counts the blocks exactly on what it made (`check_block_depth`). The reader and the formatter run on a stack of their own (`surface::on_stack`, 64 MiB), and `vn2` runs each command on one. `g13_limits_the_depth_of_blocks_and_expressions_rs10` (`v2/tests/surface.rs`) reads, formats, runs and checks a program at each limit and refuses one past it and one far past it (an inline chain of 600,000 tests, an operator chain of 1,500,000 terms, a million fields, a million parentheses); nine mutants each fail it: without the depth at the end of an expression, the guard of brackets or the count of blocks the test fails, and without the check of a growing chain, of fields, of a receiver, the guard of an inline chain, or the stack of the reader or of the formatter the test overflows its stack. A program at all the limits at once (63 tests around a call 255 deep) runs, checks, formats and compiles in a debug build of `vn2`, by hand: `bash rs10/lim2.sh` of the session's scratchpad. Not tested: the depth of a label's block and of an arm's, which the code counts as a test's |
+| RA1 to RA5 | Found and closed 21 December 2026: the queue's C host and two replies (sections 11.2 and 11.3 name the test of each). |
+| RD4 to RD8 | Found and closed 21 December 2026 (section 11.5). RC58, which RD4 brought here, is open. |
 | All others | Open |
 
 ## 10. The course
@@ -9015,6 +9114,12 @@ empty queue, and where `queue_adopt` fails
 ("Accepting connections") says that the accept waits again after a peer
 that went away before acceptance; on macOS it does not.
 
+*Closed 21 December 2026* (oracle 16.587). An error of the pending peer
+gives another wait, a full table rests the listener, and only an error of
+the listener ends the service. Held by the cases `resets` and `idle` of
+`v2/applications/beanstalkd/tests/admission.rs`, run by
+`v2/tests/beanstalkd_server.rs`, and by the C tests `incoming` and `listener`.
+
 **RA2. More waiting operations than the limit of descriptors, and the
 server answers nobody** (probe `crowd`). With the limit at 256 and 140
 workers that each reserve one job: the 127th gets no reply, nor does any
@@ -9024,12 +9129,20 @@ connection after it, and the process takes 99% of a core, sampled in
 `EINVAL`, a timer is an entry of its own, `host/wait.c:69-86` handles only
 `EINTR`, and the wait returns with its first entry selected, which retries.
 
+*Closed 21 December 2026* (oracle 16.588). The reading above was right: a
+trace shows `EINVAL` at 257 entries. `poll` is given the descriptors alone.
+Held by the case `holders` of `admission.rs` and by the C test `wait`.
+
 **RA3. A client that pipelines without pause starves every connection accepted
 after it** (probe `flood`). While one client sends `list-tube-used` without
 waiting, a second gets no reply in four seconds, and the first gets hundreds
 of thousands meanwhile (728,273 in the run kept). The original answers the
 second in 0.01 s. `host/wait.c:79-84` selects the first ready entry, and the
 entries are in the order of spawning.
+
+*Closed 21 December 2026* (oracle 16.589). The search begins after the entry
+selected last. Held by the case `flood` of `admission.rs` and by the C test
+`wait`.
 
 Also read and not demonstrated, in code that the server does not link:
 `host/writer.c:28-30` rounds a new log file up to blocks of 4,096 bytes, so
@@ -9047,9 +9160,16 @@ original then reports `cmd-put: 1` and the port `cmd-put: 0`. The original
 counts a put once its four numbers are read. The port refuses the line for
 its bare LF before it reads them. (With a NUL in that place both report 0.)
 
+*Closed 21 December 2026* (oracle 16.590). Stated in the port's README and
+held by `v2/applications/beanstalkd/tests/stated.rs`.
+
 **RA5.** `kick N` with N of 2³² or more: the original keeps the low 32 bits
 (`kick 4294967297` kicks one buried job, `kick 4294967296` replies
 `KICKED 0`), and the port replies `BAD_FORMAT`.
+
+*Closed 21 December 2026* (oracle 16.590). The truncation is not copied. The
+difference is stated in the README and held by `stated.rs` and by
+`all_commands_distinguish_bad_fields_from_an_unknown_verb`.
 
 ### 11.4 The suites against changes to the port
 
@@ -9110,6 +9230,9 @@ seconds and over 1 GB). None is in section 5 or in section 9. A checker that
 cannot decide a valid program within its limit is a finding here, as RC35,
 RC43 and RC56 were; the port's sources are being shaped around it.
 
+*Closed 21 December 2026* as a record: RC58 is in sections 5 and 9 with the
+five entries. RC58 itself is open.
+
 **RD5. The gates of batches 220 to 540 are not recorded in the
 repository.** Section 3 has the gate of every tenth checkpoint through
 checkpoint 200. The range added four links to hosted runs (batches 200 and
@@ -9118,6 +9241,8 @@ checkpoint 200. The range added four links to hosted runs (batches 200 and
 of batch 540 are run 50785693492. What each tenth checkpoint ran, its counts
 and its comparison with the gate before are in records outside the
 repository.
+
+*Closed 21 December 2026.* Section 3 has the table, read from GitHub.
 
 **RD6. The comparison with the original server is run by hand, and no document
 says so.** `tests/upstream.sh`, the scripts of the log and 29 of the 39 Rust
@@ -9130,12 +9255,18 @@ that say that both servers passed the selection (from 16.301 on) rest on runs
 by hand. A job that clones the pinned revision and runs `upstream.sh` would
 hold them.
 
+*Closed 21 December 2026* (oracle 16.591) for the 44 cases and the clients of
+one tube, by the job `queue` of `.github/workflows/v2.yml`. The programs that
+compare the log are still run by hand, and the README says so.
+
 **RD7. Three status tables are behind `main`.** `README.md` (the state "on
 17 December": the application "reads one queue request at a time and has no
 server yet"), `docs/v2/README.md` ("No server or upstream comparison yet")
 and the phase 5 row of `CLAUDE.md` (requests with borrowed names and binary
 bodies, sections 16.243 to 16.248). `main` has a server of one tube that
 passes 44 of the original's cases. All three say less than is there.
+
+*Closed 21 December 2026.* The three say what the server does and lacks.
 
 **RD8. Small.** The entry after 16.256 that begins "The eighteen tests in
 `v2/tests/beanstalkd_jobs.rs`" was right when written; the file has 97. "All
@@ -9146,6 +9277,9 @@ where `experiments/collections_review/requests/README.md` has 33.3 and
 section 3 carry a day earlier than the commit that added them ("18
 December" in commits of 20 December): the day a draft was written, not the
 day it passed its gate.
+
+*Closed 21 December 2026.* The three figures are corrected where they stand.
+The days of the 39 lines are left: each is the day its author wrote it.
 
 ### 11.6 What this review did not do
 
