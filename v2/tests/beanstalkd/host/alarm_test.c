@@ -36,8 +36,9 @@ static int sample(struct timeval *t, void *zone) {
     return 0;
 }
 
+/* No timer is among the entries. A wait for timers alone has none. */
 static int choose(struct pollfd *fds, nfds_t n, int delay) {
-    CHECK(n > 0 && polls < 8);
+    CHECK(polls < 8);
     struct step step = script[polls++];
     CHECK(samples == polls && delay == step.delay);
     if (step.error) {
@@ -45,15 +46,10 @@ static int choose(struct pollfd *fds, nfds_t n, int delay) {
         return -1;
     }
     for (nfds_t i = 0; i < n; i++) {
-        CHECK(!fds[i].revents);
-        if (fds[i].fd == 42) {
-            CHECK(fds[i].events == POLLIN);
-            fds[i].revents = POLLIN;
-            return 1;
-        }
-        CHECK(fds[i].fd == -1 && !fds[i].events);
+        CHECK(!fds[i].revents && fds[i].fd == 42 && fds[i].events == POLLIN);
+        fds[i].revents = POLLIN;
     }
-    return 0;
+    return (int)n;
 }
 
 static void *allocate(size_t bytes) {

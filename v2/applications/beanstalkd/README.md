@@ -549,7 +549,13 @@ a failure or a cancellation. A timer that reports early fails.
 ## Timers and sockets
 
 A pending `queue_until` owns one timer record. Its negative file
-descriptor lets `poll` skip it while preserving socket indices.
+descriptor marks it as a timer. The host gives `poll` the
+descriptors alone: `poll` refuses more entries than the process
+may have descriptors, and a client that holds a job waits for its
+socket and for a deadline. One pending operation for each
+descriptor keeps the entries within that limit. The case
+`holders` of `tests/admission.rs` has forty such clients against a
+table of 64 descriptors.
 The host checks the earliest deadline before polling. It rounds
 the remaining interval up to milliseconds and caps a single poll
 at one hour, following the cap in `prottick`. After a timeout or

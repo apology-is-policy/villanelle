@@ -1,3 +1,4 @@
+#include "alarm.h"
 #include "connection.h"
 #include "expect.h"
 #include "module.h"
@@ -5,10 +6,12 @@
 #include <errno.h>
 #include <poll.h>
 #include <stdlib.h>
+#include <sys/resource.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
-static int live, refuse, error, calls, allocations;
+static int live, refuse, error, calls, allocations, timers;
+static nfds_t offered;
 static short notice;
 
 static void *allocate(size_t bytes) {
@@ -28,8 +31,9 @@ static void discard(void *p) {
 }
 
 static int choose(struct pollfd *fds, nfds_t n, int timeout) {
-    CHECK(timeout == -1 && n > 0);
+    CHECK(n > 0 && (timers ? timeout == 3600000 : timeout == -1));
     calls++;
+    offered = n;
     if (error) {
         errno = error;
         error = 0;
@@ -112,6 +116,30 @@ int main(void) {
     notice = POLLNVAL;
     expect(write_ready, 2, 1, 1);
     notice = 0;
+
+    /* A timer gives the delay and is no entry of the poll, so a wait
+     * can hold more operations than the process may have descriptors:
+     * here sixty timers and two sockets under a limit of sixteen. */
+    struct queue_alarm far[2] = {{{-1, 0, 0}, INT64_MAX, -1}, {{-1, 0, 0}, INT64_MAX - 1, -1}};
+    void *mixed[] = {&far[0], (void *)queue_readable(a), &far[1], (void *)queue_writable(b)};
+    timers = 1;
+    expect(mixed, 4, 3, 1);
+    CHECK(offered == 2);
+    struct rlimit all, few;
+    CHECK(getrlimit(RLIMIT_NOFILE, &all) == 0);
+    few = all;
+    few.rlim_cur = 16;
+    CHECK(setrlimit(RLIMIT_NOFILE, &few) == 0);
+    void *crowd[62];
+    for (int i = 0; i < 60; i++)
+        crowd[i] = &far[i % 2];
+    crowd[60] = (void *)queue_readable(a);
+    crowd[61] = (void *)queue_writable(b);
+    expect(crowd, 62, 61, 1);
+    CHECK(offered == 2 && far[0].observed == -1 && far[1].observed == -1);
+    CHECK(setrlimit(RLIMIT_NOFILE, &all) == 0);
+    timers = 0;
+
     CHECK(close(other[1]) == 0);
     vn2_start_queue_read(&r);
     vn2_start_queue_read(&s);
@@ -122,6 +150,6 @@ int main(void) {
     CHECK(vn2_ext_queue_close(a) == VN2_QUEUE_CLOSE_CLOSED);
     CHECK(vn2_ext_queue_close(b) == VN2_QUEUE_CLOSE_CLOSED);
     CHECK(close(pair[1]) == 0);
-    puts("twelve selections and two undisturbed streams");
+    puts("fourteen selections, sixty timers and two undisturbed streams");
     return 0;
 }

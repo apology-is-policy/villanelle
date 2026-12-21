@@ -25,11 +25,10 @@ uint64_t vn2_pick_turn(uint64_t count) {
 static int choose(struct pollfd *fds, nfds_t n, int delay) {
     CHECK(++calls == 1 && when != LATCHED);
     int pipe_fd = loopback_signals_fd();
-    CHECK(n == (nfds_t)(1 + timed + (pipe_fd >= 0)));
-    CHECK(fds[timed].events == POLLIN && fds[timed].fd >= 0);
+    /* The timer is not an entry. It gives the delay. */
+    CHECK(n == (nfds_t)(1 + (pipe_fd >= 0)));
+    CHECK(fds[0].events == POLLIN && fds[0].fd >= 0);
     CHECK(delay == (timed ? 3600000 : -1));
-    if (timed)
-        CHECK(fds[0].fd == -1);
     if (when != ORDINARY) {
         CHECK(pipe_fd >= 0 && fds[n - 1].fd == pipe_fd);
         CHECK(fds[n - 1].events == POLLIN && !fds[n - 1].revents);

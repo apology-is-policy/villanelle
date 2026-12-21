@@ -1,5 +1,6 @@
 //! Peers that the listener cannot admit: gone before the accept, or
 //! more than the process has descriptors for. Neither ends the service.
+//! And more waiting operations than descriptors.
 use super::observer::{Peer, value};
 use super::process::Server;
 use std::io::{ErrorKind, Read, Write};
@@ -116,8 +117,34 @@ fn idle(exe: &Path) {
     assert_eq!(rest, "stopped after 91 connections with 0 errors\n");
 }
 
+/// Forty workers that each hold a reserved job, under a table of 64
+/// descriptors. Each waits for its socket and for the deadline of its
+/// job, which is more operations than the process may have descriptors.
+fn holders(exe: &Path) {
+    let mut server = Server::limited(exe, &["-p0"], 64);
+    let address = server.address();
+    let mut producer = Peer::new(address);
+    let mut workers = Vec::new();
+    for job in 1..=40 {
+        producer.exchange(b"put 0 0 3600 1\r\nx\r\n", &format!("INSERTED {job}"));
+        let mut worker = Peer::new(address);
+        worker.exchange(b"reserve-with-timeout 0\r\n", &format!("RESERVED {job} 1"));
+        assert_eq!(worker.line(), "x");
+        workers.push(worker);
+    }
+    let tube = producer.document(b"stats-tube default\r\n");
+    assert_eq!(value(&tube, "current-jobs-reserved"), "40");
+    for (worker, job) in workers.iter_mut().zip(1..) {
+        worker.exchange(format!("delete {job}\r\n").as_bytes(), "DELETED");
+    }
+    drop(workers);
+    producer.quit();
+    server.signal("-TERM");
+    server.expect(0, "", "stopped after 41 connections with 0 errors\n");
+}
+
 type Case = (&'static str, fn(&Path));
-pub const CASES: [Case; 2] = [("resets", resets), ("idle", idle)];
+pub const CASES: [Case; 3] = [("resets", resets), ("idle", idle), ("holders", holders)];
 
 pub fn exercise(exe: &Path) {
     for (name, case) in CASES {
