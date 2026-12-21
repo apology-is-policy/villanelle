@@ -1,0 +1,269 @@
+import "head_order.rails" as sample
+import "head_rank.rails" as rank
+import "../../../experiments/collections_review/tube_heads/policy.rails" as policy
+import "../../../experiments/collections_review/tube_heads/scan.rails" as scan
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/queues.rails" as queues
+import "../../applications/beanstalkd/schedule.rails" as schedule
+import "../../applications/beanstalkd/store.rails" as store
+import "../../applications/beanstalkd/tubes.rails" as tubes
+
+control check(p: &policy.policy, kind: u8) ■ valid │ broken
+│ Δ p
+│ ├ walk      → ? kind = 0 → ■ valid
+│ ├ saved {q} → ? kind = 1 ∧ ¬q.dirty → ■ valid
+│ └ ordered {table} →
+│   ┆ ? kind ≠ 2 → ■ broken
+│   ┆ Δ rank.audit(table.ready): valid │ broken → ■ broken
+│   ┆ Δ rank.audit(table.delay): valid │ broken → ■ broken
+│   ┆ forward rank.audit(table.pause)
+│ ■ broken
+╵
+
+control fill(d: &~tubes.directory, slot: usize, sleep: bool) ■ added │ broken
+│ ? slot ≥ len(d.states) → ■ broken
+│ t: &~schedule.tube := ~d.states[slot]
+│ t.ready.push(queues.entry {2, jobs.ticket {40, 4}})
+│ t.delayed.push(queues.entry {19, jobs.ticket {41, 5}})
+│ t.waiting ← 1
+│ t.watchers ← 1
+│ ? sleep → t.service ← schedule.suspension.paused {6, 6}
+│ ■ added
+╵
+
+control alter(p: &~policy.policy, d: &~tubes.directory, op: u8, armed: bool)
+    ■ changed │ rejected │ broken
+│ Δ store.create(): made {pool}
+│ ? op = 0 → ■ changed
+│ ? op = 1 ∨ op = 2 ∨ op = 4 →
+│ ┆ Δ policy.remove(~p, ~d, 1, pool)
+│ ┆ ├ removed
+│ ┆ ├ kept         → ■ broken
+│ ┆ └ inconsistent → ■ broken
+│ ? op = 1 → ■ changed
+│ ? op = 2 →
+│ ┆ Δ policy.remove(~p, ~d, 1, pool)
+│ ┆ ├ removed      → ■ broken
+│ ┆ ├ kept         → ■ broken
+│ ┆ └ inconsistent → ■ rejected
+│ ? op = 9 →
+│ ┆ Δ policy.remove(~p, ~d, 0, pool)
+│ ┆ ├ removed      → ■ broken
+│ ┆ ├ kept         → ■ broken
+│ ┆ └ inconsistent → ■ rejected
+│ ? op = 7 →
+│ ┆ Δ policy.remove(~p, ~d, 0, pool)
+│ ┆ ├ removed      → ■ broken
+│ ┆ ├ kept         → ■ rejected
+│ ┆ └ inconsistent → ■ broken
+│ ? op = 8 → Δ policy.changed(~p, d, 4): updated → ■ broken │ inconsistent → ■ rejected
+│ word := ? op = 5 → "left" │ ? op = 6 → "" │ "extra"
+│ Δ policy.add(~p, ~d, word)
+│ ├ created {slot}
+│ ├ known {old} →
+│ │ ┆ ? op = 5 ∧ old = 2 → ■ rejected
+│ │ ┆ ■ broken
+│ ├ invalid →
+│ │ ┆ ? op = 6 → ■ rejected
+│ │ ┆ ■ broken
+│ └ inconsistent → ■ broken
+│ ? slot ≠ (? op = 4 → 1 │ 4) → ■ broken
+│ Δ fill(~d, slot, armed): added │ broken → ■ broken
+│ Δ policy.changed(~p, d, slot): updated → ■ changed │ inconsistent → ■ broken
+╵
+
+┄ Empty default tests permanence. Op 9 keeps the synthetic
+┄ ready job without a pool entry to test the count refusal.
+pub control trial(kind: u8, op: u8, armed: bool, now: i64)
+    ■ seen {ready: u64, delay: u64, pause: usize, blocked: [usize]}
+    ■ invalid │ rejected │ broken
+│ Δ sample.setup(8, 0): made {~d} │ broken → ■ broken
+│ ? len(d.states) ≠ 4 → ■ broken
+│ ? op = 7 → d.states[0].ready ← []
+│ ? armed → d.states[1].service ← schedule.suspension.paused {4, 4}
+│ Δ policy.create(d, kind): made {~p} │ invalid → ■ invalid
+│ Δ policy.select(~p, ~d, scan.query.look): found │ inconsistent → ■ broken
+│ Δ check(p, kind): valid │ broken → ■ broken
+│ Δ alter(~p, ~d, op, armed)
+│ ├ changed
+│ ├ rejected → ■ rejected
+│ └ broken   → ■ broken
+│ Δ policy.select(~p, ~d, scan.query.resume {now}): found {v} │ inconsistent → ■ broken
+│ Δ check(p, kind): valid │ broken → ■ broken
+│ forward sample.show(d, v)
+╵
+
+//! run trial(0, 0, false, 0) => done seen {12, 101, 4, [3]}
+//! run trial(0, 0, false, 4) => done seen {12, 101, 4, [3]}
+//! run trial(0, 0, false, 6) => done seen {12, 101, 4, [3]}
+//! run trial(0, 0, false, 9) => done seen {12, 101, 4, [3]}
+//! run trial(0, 0, false, 10) => done seen {6, 101, 0, []}
+//! run trial(0, 0, true, 0) => done seen {12, 101, 2, [1, 3]}
+//! run trial(0, 0, true, 4) => done seen {12, 101, 4, [3]}
+//! run trial(0, 0, true, 6) => done seen {12, 101, 4, [3]}
+//! run trial(0, 0, true, 9) => done seen {12, 101, 4, [3]}
+//! run trial(0, 0, true, 10) => done seen {6, 101, 0, []}
+//! run trial(0, 1, false, 0) => done seen {12, 7, 4, [3]}
+//! run trial(0, 1, false, 4) => done seen {12, 7, 4, [3]}
+//! run trial(0, 1, false, 6) => done seen {12, 7, 4, [3]}
+//! run trial(0, 1, false, 9) => done seen {12, 7, 4, [3]}
+//! run trial(0, 1, false, 10) => done seen {6, 7, 0, []}
+//! run trial(0, 1, true, 0) => done seen {12, 7, 4, [3]}
+//! run trial(0, 1, true, 4) => done seen {12, 7, 4, [3]}
+//! run trial(0, 1, true, 6) => done seen {12, 7, 4, [3]}
+//! run trial(0, 1, true, 9) => done seen {12, 7, 4, [3]}
+//! run trial(0, 1, true, 10) => done seen {6, 7, 0, []}
+//! run trial(0, 2, false, 0) => done rejected {}
+//! run trial(0, 2, true, 0) => done rejected {}
+//! run trial(0, 3, false, 0) => done seen {40, 41, 4, [3]}
+//! run trial(0, 3, false, 4) => done seen {40, 41, 4, [3]}
+//! run trial(0, 3, false, 6) => done seen {40, 41, 4, [3]}
+//! run trial(0, 3, false, 9) => done seen {40, 41, 4, [3]}
+//! run trial(0, 3, false, 10) => done seen {40, 41, 0, []}
+//! run trial(0, 3, true, 0) => done seen {12, 41, 2, [1, 3, 4]}
+//! run trial(0, 3, true, 4) => done seen {12, 41, 5, [3, 4]}
+//! run trial(0, 3, true, 6) => done seen {40, 41, 4, [3]}
+//! run trial(0, 3, true, 9) => done seen {40, 41, 4, [3]}
+//! run trial(0, 3, true, 10) => done seen {40, 41, 0, []}
+//! run trial(0, 4, false, 0) => done seen {40, 41, 4, [3]}
+//! run trial(0, 4, false, 4) => done seen {40, 41, 4, [3]}
+//! run trial(0, 4, false, 6) => done seen {40, 41, 4, [3]}
+//! run trial(0, 4, false, 9) => done seen {40, 41, 4, [3]}
+//! run trial(0, 4, false, 10) => done seen {40, 41, 0, []}
+//! run trial(0, 4, true, 0) => done seen {12, 41, 2, [3, 1]}
+//! run trial(0, 4, true, 4) => done seen {12, 41, 2, [3, 1]}
+//! run trial(0, 4, true, 6) => done seen {40, 41, 4, [3]}
+//! run trial(0, 4, true, 9) => done seen {40, 41, 4, [3]}
+//! run trial(0, 4, true, 10) => done seen {40, 41, 0, []}
+//! run trial(0, 5, false, 0) => done rejected {}
+//! run trial(0, 5, true, 0) => done rejected {}
+//! run trial(0, 6, false, 0) => done rejected {}
+//! run trial(0, 6, true, 0) => done rejected {}
+//! run trial(0, 7, false, 0) => done rejected {}
+//! run trial(0, 7, true, 0) => done rejected {}
+//! run trial(0, 8, false, 0) => done rejected {}
+//! run trial(0, 8, true, 0) => done rejected {}
+//! run trial(1, 0, false, 0) => done seen {12, 101, 4, [3]}
+//! run trial(1, 0, false, 4) => done seen {12, 101, 4, [3]}
+//! run trial(1, 0, false, 6) => done seen {12, 101, 4, [3]}
+//! run trial(1, 0, false, 9) => done seen {12, 101, 4, [3]}
+//! run trial(1, 0, false, 10) => done seen {6, 101, 0, []}
+//! run trial(1, 0, true, 0) => done seen {12, 101, 2, [1, 3]}
+//! run trial(1, 0, true, 4) => done seen {12, 101, 4, [3]}
+//! run trial(1, 0, true, 6) => done seen {12, 101, 4, [3]}
+//! run trial(1, 0, true, 9) => done seen {12, 101, 4, [3]}
+//! run trial(1, 0, true, 10) => done seen {6, 101, 0, []}
+//! run trial(1, 1, false, 0) => done seen {12, 7, 4, [3]}
+//! run trial(1, 1, false, 4) => done seen {12, 7, 4, [3]}
+//! run trial(1, 1, false, 6) => done seen {12, 7, 4, [3]}
+//! run trial(1, 1, false, 9) => done seen {12, 7, 4, [3]}
+//! run trial(1, 1, false, 10) => done seen {6, 7, 0, []}
+//! run trial(1, 1, true, 0) => done seen {12, 7, 4, [3]}
+//! run trial(1, 1, true, 4) => done seen {12, 7, 4, [3]}
+//! run trial(1, 1, true, 6) => done seen {12, 7, 4, [3]}
+//! run trial(1, 1, true, 9) => done seen {12, 7, 4, [3]}
+//! run trial(1, 1, true, 10) => done seen {6, 7, 0, []}
+//! run trial(1, 2, false, 0) => done rejected {}
+//! run trial(1, 2, true, 0) => done rejected {}
+//! run trial(1, 3, false, 0) => done seen {40, 41, 4, [3]}
+//! run trial(1, 3, false, 4) => done seen {40, 41, 4, [3]}
+//! run trial(1, 3, false, 6) => done seen {40, 41, 4, [3]}
+//! run trial(1, 3, false, 9) => done seen {40, 41, 4, [3]}
+//! run trial(1, 3, false, 10) => done seen {40, 41, 0, []}
+//! run trial(1, 3, true, 0) => done seen {12, 41, 2, [1, 3, 4]}
+//! run trial(1, 3, true, 4) => done seen {12, 41, 5, [3, 4]}
+//! run trial(1, 3, true, 6) => done seen {40, 41, 4, [3]}
+//! run trial(1, 3, true, 9) => done seen {40, 41, 4, [3]}
+//! run trial(1, 3, true, 10) => done seen {40, 41, 0, []}
+//! run trial(1, 4, false, 0) => done seen {40, 41, 4, [3]}
+//! run trial(1, 4, false, 4) => done seen {40, 41, 4, [3]}
+//! run trial(1, 4, false, 6) => done seen {40, 41, 4, [3]}
+//! run trial(1, 4, false, 9) => done seen {40, 41, 4, [3]}
+//! run trial(1, 4, false, 10) => done seen {40, 41, 0, []}
+//! run trial(1, 4, true, 0) => done seen {12, 41, 2, [3, 1]}
+//! run trial(1, 4, true, 4) => done seen {12, 41, 2, [3, 1]}
+//! run trial(1, 4, true, 6) => done seen {40, 41, 4, [3]}
+//! run trial(1, 4, true, 9) => done seen {40, 41, 4, [3]}
+//! run trial(1, 4, true, 10) => done seen {40, 41, 0, []}
+//! run trial(1, 5, false, 0) => done rejected {}
+//! run trial(1, 5, true, 0) => done rejected {}
+//! run trial(1, 6, false, 0) => done rejected {}
+//! run trial(1, 6, true, 0) => done rejected {}
+//! run trial(1, 7, false, 0) => done rejected {}
+//! run trial(1, 7, true, 0) => done rejected {}
+//! run trial(1, 8, false, 0) => done rejected {}
+//! run trial(1, 8, true, 0) => done rejected {}
+//! run trial(2, 0, false, 0) => done seen {12, 101, 4, [3]}
+//! run trial(2, 0, false, 4) => done seen {12, 101, 4, [3]}
+//! run trial(2, 0, false, 6) => done seen {12, 101, 4, [3]}
+//! run trial(2, 0, false, 9) => done seen {12, 101, 4, [3]}
+//! run trial(2, 0, false, 10) => done seen {6, 101, 0, []}
+//! run trial(2, 0, true, 0) => done seen {12, 101, 2, [1, 3]}
+//! run trial(2, 0, true, 4) => done seen {12, 101, 4, [3]}
+//! run trial(2, 0, true, 6) => done seen {12, 101, 4, [3]}
+//! run trial(2, 0, true, 9) => done seen {12, 101, 4, [3]}
+//! run trial(2, 0, true, 10) => done seen {6, 101, 0, []}
+//! run trial(2, 1, false, 0) => done seen {12, 7, 4, [3]}
+//! run trial(2, 1, false, 4) => done seen {12, 7, 4, [3]}
+//! run trial(2, 1, false, 6) => done seen {12, 7, 4, [3]}
+//! run trial(2, 1, false, 9) => done seen {12, 7, 4, [3]}
+//! run trial(2, 1, false, 10) => done seen {6, 7, 0, []}
+//! run trial(2, 1, true, 0) => done seen {12, 7, 4, [3]}
+//! run trial(2, 1, true, 4) => done seen {12, 7, 4, [3]}
+//! run trial(2, 1, true, 6) => done seen {12, 7, 4, [3]}
+//! run trial(2, 1, true, 9) => done seen {12, 7, 4, [3]}
+//! run trial(2, 1, true, 10) => done seen {6, 7, 0, []}
+//! run trial(2, 2, false, 0) => done rejected {}
+//! run trial(2, 2, true, 0) => done rejected {}
+//! run trial(2, 3, false, 0) => done seen {40, 41, 4, [3]}
+//! run trial(2, 3, false, 4) => done seen {40, 41, 4, [3]}
+//! run trial(2, 3, false, 6) => done seen {40, 41, 4, [3]}
+//! run trial(2, 3, false, 9) => done seen {40, 41, 4, [3]}
+//! run trial(2, 3, false, 10) => done seen {40, 41, 0, []}
+//! run trial(2, 3, true, 0) => done seen {12, 41, 2, [1, 3, 4]}
+//! run trial(2, 3, true, 4) => done seen {12, 41, 5, [3, 4]}
+//! run trial(2, 3, true, 6) => done seen {40, 41, 4, [3]}
+//! run trial(2, 3, true, 9) => done seen {40, 41, 4, [3]}
+//! run trial(2, 3, true, 10) => done seen {40, 41, 0, []}
+//! run trial(2, 4, false, 0) => done seen {40, 41, 4, [3]}
+//! run trial(2, 4, false, 4) => done seen {40, 41, 4, [3]}
+//! run trial(2, 4, false, 6) => done seen {40, 41, 4, [3]}
+//! run trial(2, 4, false, 9) => done seen {40, 41, 4, [3]}
+//! run trial(2, 4, false, 10) => done seen {40, 41, 0, []}
+//! run trial(2, 4, true, 0) => done seen {12, 41, 2, [3, 1]}
+//! run trial(2, 4, true, 4) => done seen {12, 41, 2, [3, 1]}
+//! run trial(2, 4, true, 6) => done seen {40, 41, 4, [3]}
+//! run trial(2, 4, true, 9) => done seen {40, 41, 4, [3]}
+//! run trial(2, 4, true, 10) => done seen {40, 41, 0, []}
+//! run trial(2, 5, false, 0) => done rejected {}
+//! run trial(2, 5, true, 0) => done rejected {}
+//! run trial(2, 6, false, 0) => done rejected {}
+//! run trial(2, 6, true, 0) => done rejected {}
+//! run trial(2, 7, false, 0) => done rejected {}
+//! run trial(2, 7, true, 0) => done rejected {}
+//! run trial(2, 8, false, 0) => done rejected {}
+//! run trial(2, 8, true, 0) => done rejected {}
+//! run trial(3, 0, false, 0) => done invalid {}
+//! run trial(3, 0, true, 0) => done invalid {}
+//! run trial(3, 1, false, 0) => done invalid {}
+//! run trial(3, 1, true, 0) => done invalid {}
+//! run trial(3, 2, false, 0) => done invalid {}
+//! run trial(3, 2, true, 0) => done invalid {}
+//! run trial(3, 3, false, 0) => done invalid {}
+//! run trial(3, 3, true, 0) => done invalid {}
+//! run trial(3, 4, false, 0) => done invalid {}
+//! run trial(3, 4, true, 0) => done invalid {}
+//! run trial(3, 5, false, 0) => done invalid {}
+//! run trial(3, 5, true, 0) => done invalid {}
+//! run trial(3, 6, false, 0) => done invalid {}
+//! run trial(3, 6, true, 0) => done invalid {}
+//! run trial(3, 7, false, 0) => done invalid {}
+//! run trial(3, 7, true, 0) => done invalid {}
+//! run trial(3, 8, false, 0) => done invalid {}
+//! run trial(3, 8, true, 0) => done invalid {}
+//! run trial(0, 9, false, 0) => done rejected {}
+//! run trial(0, 9, true, 0) => done rejected {}
+//! run trial(1, 9, false, 0) => done rejected {}
+//! run trial(1, 9, true, 0) => done rejected {}
+//! run trial(2, 9, false, 0) => done rejected {}
+//! run trial(2, 9, true, 0) => done rejected {}

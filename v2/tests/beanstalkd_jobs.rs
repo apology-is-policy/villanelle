@@ -1268,3 +1268,12 @@ fn indexed_scheduling_replays_the_same_initial_and_updated_heads() {
         453,
     );
 }
+
+#[test]
+fn all_scheduling_candidates_follow_tube_removal_reuse_and_growth() {
+    check_client(
+        "head_policy",
+        include_str!("beanstalkd/head_policy.rails"),
+        174,
+    );
+}

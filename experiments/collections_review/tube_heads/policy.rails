@@ -1,0 +1,68 @@
+import "../../../v2/applications/beanstalkd/tubes.rails" as catalog
+import "../../../v2/applications/beanstalkd/store.rails" as store
+import "cache.rails" as cached
+import "index.rails" as indexed
+import "scan.rails" as scan
+
+pub variant policy: walk │ saved {q: cached.cache} │ ordered {q: indexed.table}
+
+pub control create(d: &catalog.directory, kind: u8) ■ made {value: policy} │ invalid
+│ ? kind = 0 → ■ made {policy.walk}
+│ ? kind = 1 →
+│ ┆ Δ cached.create(): made {q}
+│ ┆ ■ made {policy.saved {q}}
+│ ? kind = 2 →
+│ ┆ Δ indexed.create(d): made {table} │ inconsistent → ■ invalid
+│ ┆ ■ made {policy.ordered {table}}
+│ ■ invalid
+╵
+
+pub control changed(p: &~policy, d: &catalog.directory, slot: usize) ■ updated │ inconsistent
+│ Δ ~p
+│ ├ walk →
+│ │ ┆ ? slot ≥ len(d.labels) ∨ slot ≥ len(d.states) → ■ inconsistent
+│ │ ┆ ■ updated
+│ ├ saved {q}       → forward cached.changed(~q, d, slot)
+│ └ ordered {table} → forward indexed.changed(~table, d, slot)
+╵
+
+pub control select(p: &~policy, d: &~catalog.directory, how: scan.query)
+    ■ found {value: scan.heads} │ inconsistent
+│ Δ ~p
+│ ├ walk            → forward scan.select(~d, how)
+│ ├ saved {q}       → forward cached.select(~q, ~d, how)
+│ └ ordered {table} → forward indexed.select(~table, ~d, how)
+╵
+
+┄ A moved tube can win a delay tie even if its own jobs did
+┄ not change. Update its place before reporting the vacancy.
+pub control remove(p: &~policy, d: &~catalog.directory, slot: usize, pool: &store.pool)
+    ■ removed │ kept │ inconsistent
+│ ? slot ≥ len(d.labels) → ■ inconsistent
+│ at := d.labels[slot].at
+│ Δ catalog.remove(pool, ~d, slot)
+│ ├ removed
+│ ├ kept         → ■ kept
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+│ ? at < len(d.order) →
+│ ┆ Δ changed(~p, d, d.order[at]): updated │ inconsistent → ■ inconsistent
+│ Δ changed(~p, d, slot): updated │ inconsistent → ■ inconsistent
+│ ■ removed
+╵
+
+pub control add(p: &~policy, d: &~catalog.directory, name: &string)
+    ■ created {slot: usize} │ known {slot: usize} │ invalid │ inconsistent
+│ Δ catalog.add(~d, name)
+│ ├ created {slot}
+│ ├ known {old}  → ■ known {old}
+│ ├ invalid      → ■ invalid
+│ └ inconsistent → ■ inconsistent
+│ Δ ~p
+│ ├ walk
+│ ├ saved
+│ └ ordered {table} →
+│   ┆ Δ indexed.grow(~table, len(d.states)): ready │ inconsistent → ■ inconsistent
+│ Δ changed(~p, d, slot): updated │ inconsistent → ■ inconsistent
+│ ■ created {slot}
+╵
