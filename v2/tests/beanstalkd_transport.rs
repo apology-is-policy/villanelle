@@ -647,3 +647,12 @@ fn a_command_can_create_a_tube_and_retire_it_even_after_a_failed_reply() {
         198,
     );
 }
+
+#[test]
+fn scheduling_work_and_final_digest_use_the_same_events_with_or_without_the_meter() {
+    check_transport(
+        "../experiments/collections_review/tube_heads/heads.rails",
+        include_str!("../../experiments/collections_review/tube_heads/heads.rails"),
+        124,
+    );
+}
