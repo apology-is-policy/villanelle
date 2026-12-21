@@ -1,0 +1,81 @@
+import "schedule.rails" as schedule
+
+┄ Listing positions change on removal. Slots stay fixed until
+┄ the last reference goes away. Watches use a zero-based slot.
+┄ The job directory uses slot + 1 and reserves number zero.
+pub struct label {name: string, at: usize}
+
+pub struct directory {
+    labels: [label],
+    states: [schedule.tube],
+    order: [usize],
+    free: [usize],
+    index: string ⇀ usize
+}
+
+pub control create() ■ made {value: directory}
+│ Δ schedule.create(1): made {first}
+│ ■ made {directory {[label {"default", 0}], [first], [0], [], ∅}}
+╵
+
+control shape(d: &directory) ■ valid │ inconsistent
+│ n := len(d.labels)
+│ ? n ≠ len(d.states) ∨ len(d.order) = 0 ∨ len(d.order) > n → ■ inconsistent
+│ ? len(d.free) ≠ n - len(d.order) → ■ inconsistent
+│ ? d.order[0] ≠ 0 → ■ inconsistent
+│ ? len(d.index) = 0 ∧ len(d.order) ≥ 160 → ■ inconsistent
+│ ? len(d.index) > 0 ∧ len(d.index) ≠ len(d.order) → ■ inconsistent
+│ ■ valid
+╵
+
+┄ A free slot has no name, position or tube number.
+pub control check(d: &directory, slot: usize)
+    ■ live ⇐ slot < len(d.labels) ∧ slot < len(d.states)
+    ■ missing
+    ■ inconsistent
+│ ? slot ≥ len(d.labels) → ■ missing
+│ ? slot ≥ len(d.states) → ■ inconsistent
+│ key: &label := d.labels[slot]
+│ number := d.states[slot].number
+│ ? key.at = usize.max →
+│ ┆ ? slot = 0 ∨ len(key.name) ≠ 0 ∨ number ≠ 0 → ■ inconsistent
+│ ┆ ■ missing
+│ ? key.at ≥ len(d.order) ∨ d.order[key.at] ≠ slot → ■ inconsistent
+│ ? number ≠ slot + 1 ∨ d.states[slot].buried_jobs.tube ≠ number → ■ inconsistent
+│ ? len(key.name) = 0 ∨ slot = 0 ∧ key.name ≠ "default" → ■ inconsistent
+│ ■ live
+╵
+
+pub control by_number(d: &directory, number: usize)
+    ■ found {slot: usize} │ missing │ inconsistent
+│ ? number = 0 → ■ missing
+│ slot := number - 1
+│ Δ check(d, slot): live → ■ found {slot} │ missing → ■ missing │ inconsistent → ■ inconsistent
+╵
+
+pub control edit(d: &~directory, slot: usize)
+    ■ found {value: &~schedule.tube ∈ d} │ missing │ inconsistent
+│ Δ check(d, slot): live │ missing → ■ missing │ inconsistent → ■ inconsistent
+│ ■ found {~d.states[slot]}
+╵
+
+control hit(d: &directory, name: &string, slot: usize) ■ found {slot: usize} │ inconsistent
+│ Δ check(d, slot): live │ missing → ■ inconsistent │ inconsistent → ■ inconsistent
+│ ? d.labels[slot].name ≠ name → ■ inconsistent
+│ ■ found {slot}
+╵
+
+pub control find(d: &directory, name: &string)
+    ■ found {slot: usize} │ missing │ inconsistent
+│ Δ shape(d): valid │ inconsistent → ■ inconsistent
+│ ? len(d.index) > 0 →
+│ ┆ ? len(d.labels) = 0 → ■ inconsistent
+│ ┆ ? d.labels[0].name = name → forward hit(d, name, 0)
+│ ┆ Δ d.index.get(name)
+│ ┆ ├ found {indexed} → forward hit(d, name, usize(indexed))
+│ ┆ └ missing         → ■ missing
+│ ∀ slot ∈ d.order
+│ ║ ? slot ≥ len(d.labels) → ■ inconsistent
+│ ║ ? d.labels[slot].name = name → forward hit(d, name, slot)
+│ ■ missing
+╵

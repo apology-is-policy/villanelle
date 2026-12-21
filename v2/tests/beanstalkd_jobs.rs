@@ -850,3 +850,8 @@ fn a_reply_releases_only_its_own_reference_even_with_another_copy_in_flight() {
         110,
     );
 }
+
+#[test]
+fn the_name_and_the_job_number_reach_the_same_tube_after_a_listing_move() {
+    check_client("tubes", include_str!("beanstalkd/tubes.rails"), 108);
+}

@@ -1,0 +1,219 @@
+import "../../applications/beanstalkd/tubes.rails" as tubes
+import "../../applications/beanstalkd/schedule.rails" as schedule
+
+┄ Simulate a listing after the removal of one name. An index
+┄ can remain on a small list after it once held 160 tubes.
+control seed(indexed: bool, wrong: u8) ■ made {value: tubes.directory} │ broken
+│ Δ tubes.create(): made {~d}
+│ Δ schedule.create(2): made {a}
+│ Δ schedule.create(0): made {hole}
+│ Δ schedule.create(4): made {b}
+│ d.labels.push(tubes.label {"theta", 2})
+│ d.labels.push(tubes.label {"", usize.max})
+│ d.labels.push(tubes.label {"z", 1})
+│ d.states.push(a)
+│ d.states.push(hole)
+│ d.states.push(b)
+│ d.order.push(3)
+│ d.order.push(1)
+│ d.free.push(2)
+│ ? indexed →
+│ ┆ Δ d.index.insert("default", ? wrong = 19 → 3 │ 0): inserted │ replaced → ■ broken
+│ ┆ Δ d.index.insert("z", 3): inserted │ replaced → ■ broken
+│ ┆ ? wrong ≠ 6 →
+│ ┆ ┆ Δ d.index.insert("theta", ? wrong = 7 → 3 │ 1): inserted │ replaced → ■ broken
+│ ■ made {d}
+╵
+
+control damage(d: &~tubes.directory, mode: u8) ■ set │ broken
+│ ? len(d.labels) ≠ 4 ∨ len(d.states) ≠ 4 ∨ len(d.order) ≠ 3 → ■ broken
+│ ? mode = 8 →
+│ ┆ d.order[2] ← 9
+│ ┆ ■ set
+│ ? mode = 9 →
+│ ┆ d.labels[1].at ← 1
+│ ┆ ■ set
+│ ? mode = 10 →
+│ ┆ d.states[1].number ← 3
+│ ┆ ■ set
+│ ? mode = 11 →
+│ ┆ d.states[1].buried_jobs.tube ← 0
+│ ┆ ■ set
+│ ? mode = 12 →
+│ ┆ d.labels[2].name ← "bad"
+│ ┆ ■ set
+│ ? mode = 13 →
+│ ┆ d.states[2].number ← 9
+│ ┆ ■ set
+│ ? mode = 14 →
+│ ┆ d.labels[0].at ← usize.max
+│ ┆ ■ set
+│ ? mode = 15 →
+│ ┆ d.labels[0].name ← "wrong"
+│ ┆ ■ set
+│ ? mode = 16 →
+│ ┆ d.labels[1].at ← 9
+│ ┆ ■ set
+│ ? mode = 17 →
+│ ┆ d.order[0] ← 3
+│ ┆ ■ set
+│ ? mode = 20 →
+│ ┆ d.labels[1].name ← ""
+│ ┆ ■ set
+│ ? mode = 3 →
+│ ┆ d.states ← []
+│ ┆ ■ set
+│ ? mode = 4 →
+│ ┆ d.free ← []
+│ ┆ ■ set
+│ ? mode = 5 →
+│ ┆ d.order ← []
+│ ┆ ■ set
+│ ? mode = 18 →
+│ ┆ d.order ← [0, 3, 1, 2, 1]
+│ ┆ ■ set
+│ ■ set
+╵
+
+control sample(d: &~tubes.directory, name: &string, number: usize, slot: usize)
+    ■ seen {by_name: usize, by_job: usize, edited: usize, counts: [u64]}
+│ a: usize := Δ tubes.find(d, name)
+│ ├ found {s}    → s +| 1
+│ ├ missing      → 0
+│ └ inconsistent → 99
+│ b: usize := Δ tubes.by_number(d, number)
+│ ├ found {n}    → n +| 1
+│ ├ missing      → 0
+│ └ inconsistent → 99
+│ ~c: usize := 0
+│ Δ tubes.edit(~d, slot)
+│ ├ found {t} →
+│ │ ┆ c ← t.number
+│ │ ┆ t.pauses ← 42
+│ ├ missing
+│ └ inconsistent → c ← 99
+│ ~counts: [u64] := []
+│ ∀ state ∈ d.states
+│ ║ counts.push(state.pauses)
+│ ■ seen {a, b, c, counts}
+╵
+
+pub control probe(mode: u8, name: &string, number: usize, slot: usize)
+    ■ seen {by_name: usize, by_job: usize, edited: usize, counts: [u64]} │ broken
+│ ? mode = 0 →
+│ ┆ Δ tubes.create(): made {~first}
+│ ┆ forward sample(~first, name, number, slot)
+│ indexed := mode = 2 ∨ mode = 6 ∨ mode = 7 ∨ mode = 19
+│ Δ seed(indexed, mode): made {~d} │ broken → ■ broken
+│ Δ damage(~d, mode): set │ broken → ■ broken
+│ forward sample(~d, name, number, slot)
+╵
+
+//! run probe(0, "default", 0, 0) => done seen {1, 0, 1, [42]}
+//! run probe(0, "default", 1, 1) => done seen {1, 1, 0, [0]}
+//! run probe(0, "default", 2, 2) => done seen {1, 0, 0, [0]}
+//! run probe(0, "default", 3, 3) => done seen {1, 0, 0, [0]}
+//! run probe(0, "default", 4, 4) => done seen {1, 0, 0, [0]}
+//! run probe(0, "theta", 1, 0) => done seen {0, 1, 1, [42]}
+//! run probe(0, "theta", 2, 1) => done seen {0, 0, 0, [0]}
+//! run probe(0, "theta", 3, 2) => done seen {0, 0, 0, [0]}
+//! run probe(0, "theta", 4, 3) => done seen {0, 0, 0, [0]}
+//! run probe(0, "theta", 5, 4) => done seen {0, 0, 0, [0]}
+//! run probe(0, "z", 2, 0) => done seen {0, 0, 1, [42]}
+//! run probe(0, "z", 3, 1) => done seen {0, 0, 0, [0]}
+//! run probe(0, "z", 4, 2) => done seen {0, 0, 0, [0]}
+//! run probe(0, "z", 5, 3) => done seen {0, 0, 0, [0]}
+//! run probe(0, "z", 0, 4) => done seen {0, 0, 0, [0]}
+//! run probe(0, "gone", 3, 0) => done seen {0, 0, 1, [42]}
+//! run probe(0, "gone", 4, 1) => done seen {0, 0, 0, [0]}
+//! run probe(0, "gone", 5, 2) => done seen {0, 0, 0, [0]}
+//! run probe(0, "gone", 0, 3) => done seen {0, 0, 0, [0]}
+//! run probe(0, "gone", 1, 4) => done seen {0, 1, 0, [0]}
+//! run probe(0, "", 4, 0) => done seen {0, 0, 1, [42]}
+//! run probe(0, "", 5, 1) => done seen {0, 0, 0, [0]}
+//! run probe(0, "", 0, 2) => done seen {0, 0, 0, [0]}
+//! run probe(0, "", 1, 3) => done seen {0, 1, 0, [0]}
+//! run probe(0, "", 2, 4) => done seen {0, 0, 0, [0]}
+//! run probe(0, "Z", 5, 0) => done seen {0, 0, 1, [42]}
+//! run probe(0, "Z", 0, 1) => done seen {0, 0, 0, [0]}
+//! run probe(0, "Z", 1, 2) => done seen {0, 1, 0, [0]}
+//! run probe(0, "Z", 2, 3) => done seen {0, 0, 0, [0]}
+//! run probe(0, "Z", 3, 4) => done seen {0, 0, 0, [0]}
+//! run probe(1, "default", 0, 0) => done seen {1, 0, 1, [42, 0, 0, 0]}
+//! run probe(1, "default", 1, 1) => done seen {1, 1, 2, [0, 42, 0, 0]}
+//! run probe(1, "default", 2, 2) => done seen {1, 2, 0, [0, 0, 0, 0]}
+//! run probe(1, "default", 3, 3) => done seen {1, 0, 4, [0, 0, 0, 42]}
+//! run probe(1, "default", 4, 4) => done seen {1, 4, 0, [0, 0, 0, 0]}
+//! run probe(1, "theta", 1, 0) => done seen {2, 1, 1, [42, 0, 0, 0]}
+//! run probe(1, "theta", 2, 1) => done seen {2, 2, 2, [0, 42, 0, 0]}
+//! run probe(1, "theta", 3, 2) => done seen {2, 0, 0, [0, 0, 0, 0]}
+//! run probe(1, "theta", 4, 3) => done seen {2, 4, 4, [0, 0, 0, 42]}
+//! run probe(1, "theta", 5, 4) => done seen {2, 0, 0, [0, 0, 0, 0]}
+//! run probe(1, "z", 2, 0) => done seen {4, 2, 1, [42, 0, 0, 0]}
+//! run probe(1, "z", 3, 1) => done seen {4, 0, 2, [0, 42, 0, 0]}
+//! run probe(1, "z", 4, 2) => done seen {4, 4, 0, [0, 0, 0, 0]}
+//! run probe(1, "z", 5, 3) => done seen {4, 0, 4, [0, 0, 0, 42]}
+//! run probe(1, "z", 0, 4) => done seen {4, 0, 0, [0, 0, 0, 0]}
+//! run probe(1, "gone", 3, 0) => done seen {0, 0, 1, [42, 0, 0, 0]}
+//! run probe(1, "gone", 4, 1) => done seen {0, 4, 2, [0, 42, 0, 0]}
+//! run probe(1, "gone", 5, 2) => done seen {0, 0, 0, [0, 0, 0, 0]}
+//! run probe(1, "gone", 0, 3) => done seen {0, 0, 4, [0, 0, 0, 42]}
+//! run probe(1, "gone", 1, 4) => done seen {0, 1, 0, [0, 0, 0, 0]}
+//! run probe(1, "", 4, 0) => done seen {0, 4, 1, [42, 0, 0, 0]}
+//! run probe(1, "", 5, 1) => done seen {0, 0, 2, [0, 42, 0, 0]}
+//! run probe(1, "", 0, 2) => done seen {0, 0, 0, [0, 0, 0, 0]}
+//! run probe(1, "", 1, 3) => done seen {0, 1, 4, [0, 0, 0, 42]}
+//! run probe(1, "", 2, 4) => done seen {0, 2, 0, [0, 0, 0, 0]}
+//! run probe(1, "Z", 5, 0) => done seen {0, 0, 1, [42, 0, 0, 0]}
+//! run probe(1, "Z", 0, 1) => done seen {0, 0, 2, [0, 42, 0, 0]}
+//! run probe(1, "Z", 1, 2) => done seen {0, 1, 0, [0, 0, 0, 0]}
+//! run probe(1, "Z", 2, 3) => done seen {0, 2, 4, [0, 0, 0, 42]}
+//! run probe(1, "Z", 3, 4) => done seen {0, 0, 0, [0, 0, 0, 0]}
+//! run probe(2, "default", 0, 0) => done seen {1, 0, 1, [42, 0, 0, 0]}
+//! run probe(2, "default", 1, 1) => done seen {1, 1, 2, [0, 42, 0, 0]}
+//! run probe(2, "default", 2, 2) => done seen {1, 2, 0, [0, 0, 0, 0]}
+//! run probe(2, "default", 3, 3) => done seen {1, 0, 4, [0, 0, 0, 42]}
+//! run probe(2, "default", 4, 4) => done seen {1, 4, 0, [0, 0, 0, 0]}
+//! run probe(2, "theta", 1, 0) => done seen {2, 1, 1, [42, 0, 0, 0]}
+//! run probe(2, "theta", 2, 1) => done seen {2, 2, 2, [0, 42, 0, 0]}
+//! run probe(2, "theta", 3, 2) => done seen {2, 0, 0, [0, 0, 0, 0]}
+//! run probe(2, "theta", 4, 3) => done seen {2, 4, 4, [0, 0, 0, 42]}
+//! run probe(2, "theta", 5, 4) => done seen {2, 0, 0, [0, 0, 0, 0]}
+//! run probe(2, "z", 2, 0) => done seen {4, 2, 1, [42, 0, 0, 0]}
+//! run probe(2, "z", 3, 1) => done seen {4, 0, 2, [0, 42, 0, 0]}
+//! run probe(2, "z", 4, 2) => done seen {4, 4, 0, [0, 0, 0, 0]}
+//! run probe(2, "z", 5, 3) => done seen {4, 0, 4, [0, 0, 0, 42]}
+//! run probe(2, "z", 0, 4) => done seen {4, 0, 0, [0, 0, 0, 0]}
+//! run probe(2, "gone", 3, 0) => done seen {0, 0, 1, [42, 0, 0, 0]}
+//! run probe(2, "gone", 4, 1) => done seen {0, 4, 2, [0, 42, 0, 0]}
+//! run probe(2, "gone", 5, 2) => done seen {0, 0, 0, [0, 0, 0, 0]}
+//! run probe(2, "gone", 0, 3) => done seen {0, 0, 4, [0, 0, 0, 42]}
+//! run probe(2, "gone", 1, 4) => done seen {0, 1, 0, [0, 0, 0, 0]}
+//! run probe(2, "", 4, 0) => done seen {0, 4, 1, [42, 0, 0, 0]}
+//! run probe(2, "", 5, 1) => done seen {0, 0, 2, [0, 42, 0, 0]}
+//! run probe(2, "", 0, 2) => done seen {0, 0, 0, [0, 0, 0, 0]}
+//! run probe(2, "", 1, 3) => done seen {0, 1, 4, [0, 0, 0, 42]}
+//! run probe(2, "", 2, 4) => done seen {0, 2, 0, [0, 0, 0, 0]}
+//! run probe(2, "Z", 5, 0) => done seen {0, 0, 1, [42, 0, 0, 0]}
+//! run probe(2, "Z", 0, 1) => done seen {0, 0, 2, [0, 42, 0, 0]}
+//! run probe(2, "Z", 1, 2) => done seen {0, 1, 0, [0, 0, 0, 0]}
+//! run probe(2, "Z", 2, 3) => done seen {0, 2, 4, [0, 0, 0, 42]}
+//! run probe(2, "Z", 3, 4) => done seen {0, 0, 0, [0, 0, 0, 0]}
+//! run probe(3, "theta", 2, 1) => done seen {99, 99, 99, []}
+//! run probe(4, "theta", 2, 1) => done seen {99, 2, 2, [0, 42, 0, 0]}
+//! run probe(5, "theta", 2, 1) => done seen {99, 99, 99, [0, 0, 0, 0]}
+//! run probe(6, "theta", 2, 1) => done seen {99, 2, 2, [0, 42, 0, 0]}
+//! run probe(7, "theta", 2, 1) => done seen {99, 2, 2, [0, 42, 0, 0]}
+//! run probe(8, "theta", 2, 1) => done seen {99, 99, 99, [0, 0, 0, 0]}
+//! run probe(9, "theta", 2, 1) => done seen {99, 99, 99, [0, 0, 0, 0]}
+//! run probe(10, "theta", 2, 1) => done seen {99, 99, 99, [0, 0, 0, 0]}
+//! run probe(11, "theta", 2, 1) => done seen {99, 99, 99, [0, 0, 0, 0]}
+//! run probe(12, "bad", 3, 2) => done seen {0, 99, 99, [0, 0, 0, 0]}
+//! run probe(13, "unknown", 3, 2) => done seen {0, 99, 99, [0, 0, 0, 0]}
+//! run probe(14, "default", 1, 0) => done seen {99, 99, 99, [0, 0, 0, 0]}
+//! run probe(15, "wrong", 1, 0) => done seen {99, 99, 99, [0, 0, 0, 0]}
+//! run probe(16, "theta", 2, 1) => done seen {99, 99, 99, [0, 0, 0, 0]}
+//! run probe(17, "default", 1, 0) => done seen {99, 99, 99, [0, 0, 0, 0]}
+//! run probe(18, "theta", 2, 1) => done seen {99, 2, 2, [0, 42, 0, 0]}
+//! run probe(19, "default", 1, 0) => done seen {1, 1, 1, [42, 0, 0, 0]}
+//! run probe(20, "", 2, 1) => done seen {99, 99, 99, [0, 0, 0, 0]}

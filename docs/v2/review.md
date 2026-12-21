@@ -3195,6 +3195,10 @@ The author chose parallel vectors for tube labels and states on
 directory workload. Only the default tube is connected to the
 running service so far.
 
+The production tube directory has checked name, number and slot
+lookups (oracle 16.568). Its test seeds the gap and index directly.
+The server still keeps only its default tube.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

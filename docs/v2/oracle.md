@@ -20354,6 +20354,22 @@ from 4,096 tubes to 64 retains 858,815 requested bytes against
 279,231 for the boxed layout in the mixed case. Both tradeoffs
 are recorded in the [study](../../experiments/collections_review/tube_names/records.md).
 
+### 16.568 Looking up a tube in parallel vectors, 19 December 2026
+
+In `v2` run `cargo test --test beanstalkd_jobs the_name_and_the_job`.
+A fresh directory contains the default at slot zero. Names and state
+use the same slot. A job stores the slot plus one, leaving zero for
+a vacancy. Reading by name checks the hit against the listing, the
+stored number and the burial line. The indexed lookup checks the
+first name before consulting the index.
+
+All 108 cases agreed in both interpreters and the native test.
+They include a list with a gap, a name moved into a new listing
+position, a retained index and damaged slot and index data. A write
+through the selected state checks that an edit reaches just that
+tube. The checker validated 3,146 certificates. All 21 changes
+failed, including a lookup by listing position.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
