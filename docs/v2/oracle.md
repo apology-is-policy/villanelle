@@ -20370,6 +20370,21 @@ through the selected state checks that an edit reaches just that
 tube. The checker validated 3,146 certificates. All 21 changes
 failed, including a lookup by listing position.
 
+### 16.569 Building the tube index on the 160th name, 19 December 2026
+
+Run `cargo test --test beanstalkd_jobs the_first_tube_index` in
+`v2`. Start with up to 159 names in listing order. Add through
+`tubes.add`, both into an empty slot and beyond the last slot.
+The 160th name builds the index from the old names and the new
+one. Later additions extend it. A duplicate returns the existing
+slot, even when the last vacancy is damaged. A failed first build
+leaves the directory unindexed.
+
+All 89 runs agreed in both interpreters and the native test.
+The checker validated 3,616 certificates. The cases caught 16
+changes, including switching at 159 or 161, omitting a prior
+name's slot, and accepting a valid prefix of an invalid name.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

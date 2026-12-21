@@ -855,3 +855,12 @@ fn a_reply_releases_only_its_own_reference_even_with_another_copy_in_flight() {
 fn the_name_and_the_job_number_reach_the_same_tube_after_a_listing_move() {
     check_client("tubes", include_str!("beanstalkd/tubes.rails"), 108);
 }
+
+#[test]
+fn the_first_tube_index_includes_the_old_order_and_the_new_slot() {
+    check_client(
+        "create_tube",
+        include_str!("beanstalkd/create_tube.rails"),
+        89,
+    );
+}

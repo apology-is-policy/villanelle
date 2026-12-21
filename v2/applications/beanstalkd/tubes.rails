@@ -1,4 +1,5 @@
 import "schedule.rails" as schedule
+import "wire.rails" as wire
 
 ┄ Listing positions change on removal. Slots stay fixed until
 ┄ the last reference goes away. Watches use a zero-based slot.
@@ -78,4 +79,59 @@ pub control find(d: &directory, name: &string)
 │ ║ ? slot ≥ len(d.labels) → ■ inconsistent
 │ ║ ? d.labels[slot].name = name → forward hit(d, name, slot)
 │ ■ missing
+╵
+
+┄ Prepare the first index separately. A damaged listing must not
+┄ leave a partially indexed directory behind.
+control build(d: &directory, name: &string, slot: usize)
+    ■ built {index: string ⇀ usize} │ inconsistent
+│ ~index: string ⇀ usize := ∅
+│ ∀ old ∈ d.order
+│ ║ Δ check(d, old): live │ missing → ■ inconsistent │ inconsistent → ■ inconsistent
+│ ║ Δ index.insert(clone(d.labels[old].name), old): inserted │ replaced → ■ inconsistent
+│ Δ index.insert(clone(name), slot): inserted │ replaced → ■ inconsistent
+│ ■ built {index}
+╵
+
+control include(d: &~directory, name: &string, slot: usize) ■ ready │ inconsistent
+│ ? len(d.index) > 0 →
+│ ┆ Δ d.index.insert(clone(name), slot): inserted → ■ ready │ replaced → ■ inconsistent
+│ ? len(d.order) = 159 →
+│ ┆ Δ build(d, name, slot): built {index} │ inconsistent → ■ inconsistent
+│ ┆ d.index ← index
+│ ■ ready
+╵
+
+control place(d: &directory) ■ available {slot: usize} │ inconsistent
+│ ? len(d.free) = 0 → ■ available {len(d.labels)}
+│ slot := d.free[len(d.free) - 1]
+│ ? slot ≥ len(d.labels) ∨ slot ≥ len(d.states) → ■ inconsistent
+│ Δ check(d, slot): missing │ live → ■ inconsistent │ inconsistent → ■ inconsistent
+│ ■ available {slot}
+╵
+
+pub control add(d: &~directory, name: &string)
+    ■ created {slot: usize} │ known {slot: usize} │ invalid │ inconsistent
+│ Δ wire.tube_name(bytes(name), 0): name {word, end} │ bad_format → ■ invalid
+│ ? end ≠ len(name) → ■ invalid
+│ Δ find(d, name)
+│ ├ found {old}  → ■ known {old}
+│ ├ missing
+│ └ inconsistent → ■ inconsistent
+│ Δ place(d): available {slot} │ inconsistent → ■ inconsistent
+│ ? slot = usize.max → ■ inconsistent
+│ Δ schedule.create(slot + 1): made {value}
+│ key := label {clone(name), len(d.order)}
+│ Δ include(~d, name, slot): ready │ inconsistent → ■ inconsistent
+│ ? slot = len(d.labels) →
+│ ┆ d.labels.push(key)
+│ ┆ d.states.push(value)
+│ ┆ d.order.push(slot)
+│ ┆ ■ created {slot}
+│ ? slot ≥ len(d.labels) ∨ slot ≥ len(d.states) → ■ inconsistent
+│ Δ d.free.pop(): item │ empty → ■ inconsistent
+│ d.labels[slot] ← key
+│ d.states[slot] ← value
+│ d.order.push(slot)
+│ ■ created {slot}
 ╵

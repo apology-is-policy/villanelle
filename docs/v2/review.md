@@ -3199,6 +3199,11 @@ The production tube directory has checked name, number and slot
 lookups (oracle 16.568). Its test seeds the gap and index directly.
 The server still keeps only its default tube.
 
+The tube directory accepts whole protocol names and switches to
+indexed lookup on the 160th name (oracle 16.569). The long prefixes
+in the test are seeded. The insertion and subsequent lookups run
+through the application. Removal and connection use remain open.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

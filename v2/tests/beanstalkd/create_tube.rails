@@ -1,0 +1,152 @@
+import "../../applications/beanstalkd/tubes.rails" as tubes
+import "../../applications/beanstalkd/schedule.rails" as schedule
+
+┄ Seed the prefix in listing order. The additions under test
+┄ perform the transition at 160 and any subsequent insertions.
+pub control seed(n: usize) ■ made {value: tubes.directory} │ broken
+│ ? n = 0 ∨ n ≥ 160 → ■ broken
+│ Δ tubes.create(): made {~d}
+│ ↻ more(i: usize := 1)
+│ ║ ⊢ 1 ≤ i ∧ i ≤ n
+│ ║ ? i = n → ■ made {d}
+│ ║ Δ schedule.create(i + 1): made {value}
+│ ║ d.labels.push(tubes.label {"t{i}", i})
+│ ║ d.states.push(value)
+│ ║ d.order.push(i)
+│ ║ ↑ more(i + 1)
+╵
+
+control setup(d: &~tubes.directory, mode: u8) ■ set │ broken
+│ ? mode = 0 → ■ set
+│ n := len(d.labels)
+│ ? n < 3 ∨ n ≥ 160 ∨ n ≠ len(d.states) → ■ broken
+│ ? mode = 6 →
+│ ┆ d.states[n - 1].number ← 0
+│ ┆ ■ set
+│ ? mode = 7 →
+│ ┆ d.labels[n - 1].at ← 1
+│ ┆ ■ set
+│ ? mode = 8 →
+│ ┆ d.labels[n - 1].name ← "t1"
+│ ┆ ■ set
+│ Δ schedule.create(? mode = 5 → 5 │ 0): made {hole}
+│ d.labels.push(tubes.label {? mode = 4 → "bad" │ "", usize.max})
+│ d.states.push(hole)
+│ ~at := n
+│ ? mode = 2 → at ← 1
+│ ? mode = 3 → at ← n + 1
+│ d.free.push(at)
+│ ■ set
+╵
+
+pub control probe(n: usize, mode: u8, names: [string], queries: [string])
+    ■ seen {events: [usize], hits: [usize], live: usize, slots: usize, free: usize, indexed: usize}
+    ■ broken
+│ Δ seed(n): made {~d} │ broken → ■ broken
+│ Δ setup(~d, mode): set │ broken → ■ broken
+│ ~events: [usize] := []
+│ ∀ name ∈ names
+│ ║ Δ tubes.add(~d, name)
+│ ║ ├ created {slot} → events.push(slot +| 1)
+│ ║ ├ known {old}    → events.push(old +| 1000)
+│ ║ ├ invalid        → events.push(0)
+│ ║ └ inconsistent   → events.push(999)
+│ ~hits: [usize] := []
+│ ∀ query ∈ queries
+│ ║ Δ tubes.find(d, query)
+│ ║ ├ found {s}    → hits.push(s +| 1)
+│ ║ ├ missing      → hits.push(0)
+│ ║ └ inconsistent → hits.push(999)
+│ ? len(d.labels) ≠ len(d.states) → ■ broken
+│ ■ seen {events, hits, len(d.order), len(d.labels), len(d.free), len(d.index)}
+╵
+
+//! run probe(1, 0, ["default", "default", "base", "default", "base"], ["default", "default", "t1", "base", "absent"]) => done seen {[1000, 1000, 2, 1000, 1001], [1, 1, 0, 2, 0], 2, 2, 0, 0}
+//! run probe(1, 0, ["t1", "t1", "base", "default", "base"], ["t1", "default", "t1", "base", "absent"]) => done seen {[2, 1001, 3, 1000, 1002], [2, 1, 2, 3, 0], 3, 3, 0, 0}
+//! run probe(1, 0, ["new", "new", "base", "default", "base"], ["new", "default", "t1", "base", "absent"]) => done seen {[2, 1001, 3, 1000, 1002], [2, 1, 0, 3, 0], 3, 3, 0, 0}
+//! run probe(1, 0, ["NEW", "NEW", "base", "default", "base"], ["NEW", "default", "t1", "base", "absent"]) => done seen {[2, 1001, 3, 1000, 1002], [2, 1, 0, 3, 0], 3, 3, 0, 0}
+//! run probe(1, 0, ["", "", "base", "default", "base"], ["", "default", "t1", "base", "absent"]) => done seen {[0, 0, 2, 1000, 1001], [0, 1, 0, 2, 0], 2, 2, 0, 0}
+//! run probe(1, 0, ["-later", "-later", "base", "default", "base"], ["-later", "default", "t1", "base", "absent"]) => done seen {[0, 0, 2, 1000, 1001], [0, 1, 0, 2, 0], 2, 2, 0, 0}
+//! run probe(1, 0, ["a b", "a b", "base", "default", "base"], ["a b", "default", "t1", "base", "absent"]) => done seen {[0, 0, 2, 1000, 1001], [0, 1, 0, 2, 0], 2, 2, 0, 0}
+//! run probe(1, 0, ["a$()+-./;_0", "a$()+-./;_0", "base", "default", "base"], ["a$()+-./;_0", "default", "t1", "base", "absent"]) => done seen {[2, 1001, 3, 1000, 1002], [2, 1, 0, 3, 0], 3, 3, 0, 0}
+//! run probe(1, 0, ["A9", "A9", "base", "default", "base"], ["A9", "default", "t1", "base", "absent"]) => done seen {[2, 1001, 3, 1000, 1002], [2, 1, 0, 3, 0], 3, 3, 0, 0}
+//! run probe(1, 0, ["end ", "end ", "base", "default", "base"], ["end ", "default", "t1", "base", "absent"]) => done seen {[0, 0, 2, 1000, 1001], [0, 1, 0, 2, 0], 2, 2, 0, 0}
+//! run probe(1, 0, ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "base", "default", "base"], ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "default", "t1", "base", "absent"]) => done seen {[2, 1001, 3, 1000, 1002], [2, 1, 0, 3, 0], 3, 3, 0, 0}
+//! run probe(1, 0, ["bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "base", "default", "base"], ["bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "default", "t1", "base", "absent"]) => done seen {[0, 0, 2, 1000, 1001], [0, 1, 0, 2, 0], 2, 2, 0, 0}
+//! run probe(1, 0, ["é", "é", "base", "default", "base"], ["é", "default", "t1", "base", "absent"]) => done seen {[0, 0, 2, 1000, 1001], [0, 1, 0, 2, 0], 2, 2, 0, 0}
+//! run probe(1, 0, ["_", "_", "base", "default", "base"], ["_", "default", "t1", "base", "absent"]) => done seen {[2, 1001, 3, 1000, 1002], [2, 1, 0, 3, 0], 3, 3, 0, 0}
+//! run probe(3, 0, ["default", "default", "base", "default", "base"], ["default", "default", "t1", "base", "absent"]) => done seen {[1000, 1000, 4, 1000, 1003], [1, 1, 2, 4, 0], 4, 4, 0, 0}
+//! run probe(3, 0, ["t1", "t1", "base", "default", "base"], ["t1", "default", "t1", "base", "absent"]) => done seen {[1001, 1001, 4, 1000, 1003], [2, 1, 2, 4, 0], 4, 4, 0, 0}
+//! run probe(3, 0, ["new", "new", "base", "default", "base"], ["new", "default", "t1", "base", "absent"]) => done seen {[4, 1003, 5, 1000, 1004], [4, 1, 2, 5, 0], 5, 5, 0, 0}
+//! run probe(3, 0, ["NEW", "NEW", "base", "default", "base"], ["NEW", "default", "t1", "base", "absent"]) => done seen {[4, 1003, 5, 1000, 1004], [4, 1, 2, 5, 0], 5, 5, 0, 0}
+//! run probe(3, 0, ["", "", "base", "default", "base"], ["", "default", "t1", "base", "absent"]) => done seen {[0, 0, 4, 1000, 1003], [0, 1, 2, 4, 0], 4, 4, 0, 0}
+//! run probe(3, 0, ["-later", "-later", "base", "default", "base"], ["-later", "default", "t1", "base", "absent"]) => done seen {[0, 0, 4, 1000, 1003], [0, 1, 2, 4, 0], 4, 4, 0, 0}
+//! run probe(3, 0, ["a b", "a b", "base", "default", "base"], ["a b", "default", "t1", "base", "absent"]) => done seen {[0, 0, 4, 1000, 1003], [0, 1, 2, 4, 0], 4, 4, 0, 0}
+//! run probe(3, 0, ["a$()+-./;_0", "a$()+-./;_0", "base", "default", "base"], ["a$()+-./;_0", "default", "t1", "base", "absent"]) => done seen {[4, 1003, 5, 1000, 1004], [4, 1, 2, 5, 0], 5, 5, 0, 0}
+//! run probe(3, 0, ["A9", "A9", "base", "default", "base"], ["A9", "default", "t1", "base", "absent"]) => done seen {[4, 1003, 5, 1000, 1004], [4, 1, 2, 5, 0], 5, 5, 0, 0}
+//! run probe(3, 0, ["end ", "end ", "base", "default", "base"], ["end ", "default", "t1", "base", "absent"]) => done seen {[0, 0, 4, 1000, 1003], [0, 1, 2, 4, 0], 4, 4, 0, 0}
+//! run probe(3, 0, ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "base", "default", "base"], ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "default", "t1", "base", "absent"]) => done seen {[4, 1003, 5, 1000, 1004], [4, 1, 2, 5, 0], 5, 5, 0, 0}
+//! run probe(3, 0, ["bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "base", "default", "base"], ["bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "default", "t1", "base", "absent"]) => done seen {[0, 0, 4, 1000, 1003], [0, 1, 2, 4, 0], 4, 4, 0, 0}
+//! run probe(3, 0, ["é", "é", "base", "default", "base"], ["é", "default", "t1", "base", "absent"]) => done seen {[0, 0, 4, 1000, 1003], [0, 1, 2, 4, 0], 4, 4, 0, 0}
+//! run probe(3, 0, ["_", "_", "base", "default", "base"], ["_", "default", "t1", "base", "absent"]) => done seen {[4, 1003, 5, 1000, 1004], [4, 1, 2, 5, 0], 5, 5, 0, 0}
+//! run probe(3, 1, ["default", "default", "base", "default", "base"], ["default", "default", "t1", "base", "absent"]) => done seen {[1000, 1000, 4, 1000, 1003], [1, 1, 2, 4, 0], 4, 4, 0, 0}
+//! run probe(3, 1, ["t1", "t1", "base", "default", "base"], ["t1", "default", "t1", "base", "absent"]) => done seen {[1001, 1001, 4, 1000, 1003], [2, 1, 2, 4, 0], 4, 4, 0, 0}
+//! run probe(3, 1, ["new", "new", "base", "default", "base"], ["new", "default", "t1", "base", "absent"]) => done seen {[4, 1003, 5, 1000, 1004], [4, 1, 2, 5, 0], 5, 5, 0, 0}
+//! run probe(3, 1, ["NEW", "NEW", "base", "default", "base"], ["NEW", "default", "t1", "base", "absent"]) => done seen {[4, 1003, 5, 1000, 1004], [4, 1, 2, 5, 0], 5, 5, 0, 0}
+//! run probe(3, 1, ["", "", "base", "default", "base"], ["", "default", "t1", "base", "absent"]) => done seen {[0, 0, 4, 1000, 1003], [0, 1, 2, 4, 0], 4, 4, 0, 0}
+//! run probe(3, 1, ["-later", "-later", "base", "default", "base"], ["-later", "default", "t1", "base", "absent"]) => done seen {[0, 0, 4, 1000, 1003], [0, 1, 2, 4, 0], 4, 4, 0, 0}
+//! run probe(3, 1, ["a b", "a b", "base", "default", "base"], ["a b", "default", "t1", "base", "absent"]) => done seen {[0, 0, 4, 1000, 1003], [0, 1, 2, 4, 0], 4, 4, 0, 0}
+//! run probe(3, 1, ["a$()+-./;_0", "a$()+-./;_0", "base", "default", "base"], ["a$()+-./;_0", "default", "t1", "base", "absent"]) => done seen {[4, 1003, 5, 1000, 1004], [4, 1, 2, 5, 0], 5, 5, 0, 0}
+//! run probe(3, 1, ["A9", "A9", "base", "default", "base"], ["A9", "default", "t1", "base", "absent"]) => done seen {[4, 1003, 5, 1000, 1004], [4, 1, 2, 5, 0], 5, 5, 0, 0}
+//! run probe(3, 1, ["end ", "end ", "base", "default", "base"], ["end ", "default", "t1", "base", "absent"]) => done seen {[0, 0, 4, 1000, 1003], [0, 1, 2, 4, 0], 4, 4, 0, 0}
+//! run probe(3, 1, ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "base", "default", "base"], ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "default", "t1", "base", "absent"]) => done seen {[4, 1003, 5, 1000, 1004], [4, 1, 2, 5, 0], 5, 5, 0, 0}
+//! run probe(3, 1, ["bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "base", "default", "base"], ["bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "default", "t1", "base", "absent"]) => done seen {[0, 0, 4, 1000, 1003], [0, 1, 2, 4, 0], 4, 4, 0, 0}
+//! run probe(3, 1, ["é", "é", "base", "default", "base"], ["é", "default", "t1", "base", "absent"]) => done seen {[0, 0, 4, 1000, 1003], [0, 1, 2, 4, 0], 4, 4, 0, 0}
+//! run probe(3, 1, ["_", "_", "base", "default", "base"], ["_", "default", "t1", "base", "absent"]) => done seen {[4, 1003, 5, 1000, 1004], [4, 1, 2, 5, 0], 5, 5, 0, 0}
+//! run probe(7, 0, ["default", "default", "base", "default", "base"], ["default", "default", "t1", "base", "absent"]) => done seen {[1000, 1000, 8, 1000, 1007], [1, 1, 2, 8, 0], 8, 8, 0, 0}
+//! run probe(7, 0, ["t1", "t1", "base", "default", "base"], ["t1", "default", "t1", "base", "absent"]) => done seen {[1001, 1001, 8, 1000, 1007], [2, 1, 2, 8, 0], 8, 8, 0, 0}
+//! run probe(7, 0, ["new", "new", "base", "default", "base"], ["new", "default", "t1", "base", "absent"]) => done seen {[8, 1007, 9, 1000, 1008], [8, 1, 2, 9, 0], 9, 9, 0, 0}
+//! run probe(7, 0, ["NEW", "NEW", "base", "default", "base"], ["NEW", "default", "t1", "base", "absent"]) => done seen {[8, 1007, 9, 1000, 1008], [8, 1, 2, 9, 0], 9, 9, 0, 0}
+//! run probe(7, 0, ["", "", "base", "default", "base"], ["", "default", "t1", "base", "absent"]) => done seen {[0, 0, 8, 1000, 1007], [0, 1, 2, 8, 0], 8, 8, 0, 0}
+//! run probe(7, 0, ["-later", "-later", "base", "default", "base"], ["-later", "default", "t1", "base", "absent"]) => done seen {[0, 0, 8, 1000, 1007], [0, 1, 2, 8, 0], 8, 8, 0, 0}
+//! run probe(7, 0, ["a b", "a b", "base", "default", "base"], ["a b", "default", "t1", "base", "absent"]) => done seen {[0, 0, 8, 1000, 1007], [0, 1, 2, 8, 0], 8, 8, 0, 0}
+//! run probe(7, 0, ["a$()+-./;_0", "a$()+-./;_0", "base", "default", "base"], ["a$()+-./;_0", "default", "t1", "base", "absent"]) => done seen {[8, 1007, 9, 1000, 1008], [8, 1, 2, 9, 0], 9, 9, 0, 0}
+//! run probe(7, 0, ["A9", "A9", "base", "default", "base"], ["A9", "default", "t1", "base", "absent"]) => done seen {[8, 1007, 9, 1000, 1008], [8, 1, 2, 9, 0], 9, 9, 0, 0}
+//! run probe(7, 0, ["end ", "end ", "base", "default", "base"], ["end ", "default", "t1", "base", "absent"]) => done seen {[0, 0, 8, 1000, 1007], [0, 1, 2, 8, 0], 8, 8, 0, 0}
+//! run probe(7, 0, ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "base", "default", "base"], ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "default", "t1", "base", "absent"]) => done seen {[8, 1007, 9, 1000, 1008], [8, 1, 2, 9, 0], 9, 9, 0, 0}
+//! run probe(7, 0, ["bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "base", "default", "base"], ["bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "default", "t1", "base", "absent"]) => done seen {[0, 0, 8, 1000, 1007], [0, 1, 2, 8, 0], 8, 8, 0, 0}
+//! run probe(7, 0, ["é", "é", "base", "default", "base"], ["é", "default", "t1", "base", "absent"]) => done seen {[0, 0, 8, 1000, 1007], [0, 1, 2, 8, 0], 8, 8, 0, 0}
+//! run probe(7, 0, ["_", "_", "base", "default", "base"], ["_", "default", "t1", "base", "absent"]) => done seen {[8, 1007, 9, 1000, 1008], [8, 1, 2, 9, 0], 9, 9, 0, 0}
+//! run probe(7, 1, ["default", "default", "base", "default", "base"], ["default", "default", "t1", "base", "absent"]) => done seen {[1000, 1000, 8, 1000, 1007], [1, 1, 2, 8, 0], 8, 8, 0, 0}
+//! run probe(7, 1, ["t1", "t1", "base", "default", "base"], ["t1", "default", "t1", "base", "absent"]) => done seen {[1001, 1001, 8, 1000, 1007], [2, 1, 2, 8, 0], 8, 8, 0, 0}
+//! run probe(7, 1, ["new", "new", "base", "default", "base"], ["new", "default", "t1", "base", "absent"]) => done seen {[8, 1007, 9, 1000, 1008], [8, 1, 2, 9, 0], 9, 9, 0, 0}
+//! run probe(7, 1, ["NEW", "NEW", "base", "default", "base"], ["NEW", "default", "t1", "base", "absent"]) => done seen {[8, 1007, 9, 1000, 1008], [8, 1, 2, 9, 0], 9, 9, 0, 0}
+//! run probe(7, 1, ["", "", "base", "default", "base"], ["", "default", "t1", "base", "absent"]) => done seen {[0, 0, 8, 1000, 1007], [0, 1, 2, 8, 0], 8, 8, 0, 0}
+//! run probe(7, 1, ["-later", "-later", "base", "default", "base"], ["-later", "default", "t1", "base", "absent"]) => done seen {[0, 0, 8, 1000, 1007], [0, 1, 2, 8, 0], 8, 8, 0, 0}
+//! run probe(7, 1, ["a b", "a b", "base", "default", "base"], ["a b", "default", "t1", "base", "absent"]) => done seen {[0, 0, 8, 1000, 1007], [0, 1, 2, 8, 0], 8, 8, 0, 0}
+//! run probe(7, 1, ["a$()+-./;_0", "a$()+-./;_0", "base", "default", "base"], ["a$()+-./;_0", "default", "t1", "base", "absent"]) => done seen {[8, 1007, 9, 1000, 1008], [8, 1, 2, 9, 0], 9, 9, 0, 0}
+//! run probe(7, 1, ["A9", "A9", "base", "default", "base"], ["A9", "default", "t1", "base", "absent"]) => done seen {[8, 1007, 9, 1000, 1008], [8, 1, 2, 9, 0], 9, 9, 0, 0}
+//! run probe(7, 1, ["end ", "end ", "base", "default", "base"], ["end ", "default", "t1", "base", "absent"]) => done seen {[0, 0, 8, 1000, 1007], [0, 1, 2, 8, 0], 8, 8, 0, 0}
+//! run probe(7, 1, ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "base", "default", "base"], ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "default", "t1", "base", "absent"]) => done seen {[8, 1007, 9, 1000, 1008], [8, 1, 2, 9, 0], 9, 9, 0, 0}
+//! run probe(7, 1, ["bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "base", "default", "base"], ["bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "default", "t1", "base", "absent"]) => done seen {[0, 0, 8, 1000, 1007], [0, 1, 2, 8, 0], 8, 8, 0, 0}
+//! run probe(7, 1, ["é", "é", "base", "default", "base"], ["é", "default", "t1", "base", "absent"]) => done seen {[0, 0, 8, 1000, 1007], [0, 1, 2, 8, 0], 8, 8, 0, 0}
+//! run probe(7, 1, ["_", "_", "base", "default", "base"], ["_", "default", "t1", "base", "absent"]) => done seen {[8, 1007, 9, 1000, 1008], [8, 1, 2, 9, 0], 9, 9, 0, 0}
+//! run probe(4, 2, ["new", "t2", "other", "-a"], ["new", "t1", "t2", "other"]) => done seen {[999, 1002, 999, 0], [0, 2, 3, 0], 4, 5, 1, 0}
+//! run probe(3, 2, ["t2", "x"], ["t2", "x"]) => done seen {[1002, 999], [3, 0], 3, 4, 1, 0}
+//! run probe(4, 3, ["new", "t2", "other", "-a"], ["new", "t1", "t2", "other"]) => done seen {[999, 1002, 999, 0], [0, 2, 3, 0], 4, 5, 1, 0}
+//! run probe(3, 3, ["t2", "x"], ["t2", "x"]) => done seen {[1002, 999], [3, 0], 3, 4, 1, 0}
+//! run probe(4, 4, ["new", "t2", "other", "-a"], ["new", "t1", "t2", "other"]) => done seen {[999, 1002, 999, 0], [0, 2, 3, 0], 4, 5, 1, 0}
+//! run probe(3, 4, ["t2", "x"], ["t2", "x"]) => done seen {[1002, 999], [3, 0], 3, 4, 1, 0}
+//! run probe(4, 5, ["new", "t2", "other", "-a"], ["new", "t1", "t2", "other"]) => done seen {[999, 1002, 999, 0], [0, 2, 3, 0], 4, 5, 1, 0}
+//! run probe(3, 5, ["t2", "x"], ["t2", "x"]) => done seen {[1002, 999], [3, 0], 3, 4, 1, 0}
+//! run probe(158, 0, ["x"], ["default", "t1", "t75", "t157", "x", "y", "z", "q"]) => done seen {[159], [1, 2, 76, 158, 159, 0, 0, 0], 159, 159, 0, 0}
+//! run probe(158, 0, ["x", "y", "x", "t55", "z", "x", "z"], ["default", "t1", "t75", "t157", "x", "y", "z", "q"]) => done seen {[159, 160, 1158, 1055, 161, 1158, 1160], [1, 2, 76, 158, 159, 160, 161, 0], 161, 161, 0, 161}
+//! run probe(158, 1, ["x"], ["default", "t1", "t75", "t157", "x", "y", "z", "q"]) => done seen {[159], [1, 2, 76, 158, 159, 0, 0, 0], 159, 159, 0, 0}
+//! run probe(158, 1, ["x", "y", "x", "t55", "z", "x", "z"], ["default", "t1", "t75", "t157", "x", "y", "z", "q"]) => done seen {[159, 160, 1158, 1055, 161, 1158, 1160], [1, 2, 76, 158, 159, 160, 161, 0], 161, 161, 0, 161}
+//! run probe(159, 0, ["x"], ["default", "t1", "t75", "t158", "x", "y", "z", "q"]) => done seen {[160], [1, 2, 76, 159, 160, 0, 0, 0], 160, 160, 0, 160}
+//! run probe(159, 0, ["x", "y", "x", "t55", "z", "x", "z"], ["default", "t1", "t75", "t158", "x", "y", "z", "q"]) => done seen {[160, 161, 1159, 1055, 162, 1159, 1161], [1, 2, 76, 159, 160, 161, 162, 0], 162, 162, 0, 162}
+//! run probe(159, 1, ["x"], ["default", "t1", "t75", "t158", "x", "y", "z", "q"]) => done seen {[160], [1, 2, 76, 159, 160, 0, 0, 0], 160, 160, 0, 160}
+//! run probe(159, 1, ["x", "y", "x", "t55", "z", "x", "z"], ["default", "t1", "t75", "t158", "x", "y", "z", "q"]) => done seen {[160, 161, 1159, 1055, 162, 1159, 1161], [1, 2, 76, 159, 160, 161, 162, 0], 162, 162, 0, 162}
+//! run probe(159, 6, ["x"], ["default", "t10", "x"]) => done seen {[999], [1, 11, 0], 159, 159, 0, 0}
+//! run probe(159, 7, ["x"], ["default", "t10", "x"]) => done seen {[999], [1, 11, 0], 159, 159, 0, 0}
+//! run probe(159, 8, ["x"], ["default", "t10", "x"]) => done seen {[999], [1, 11, 0], 159, 159, 0, 0}
