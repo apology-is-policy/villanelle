@@ -35,7 +35,7 @@ control stock(
 ) ■ ready │ broken
 │ q: &~session.queue := ~open(common)
 │ t: &~rows.table := ~open(table)
-│ Δ membership.ensure(~q.tubes, ~t.seats, "side")
+│ Δ membership.ensure(~q.scheduler, ~q.tubes, ~t.seats, "side")
 │ ├ found {slot} → ? slot ≠ 1 → ■ broken
 │ ├ invalid      → ■ broken
 │ └ inconsistent → ■ broken

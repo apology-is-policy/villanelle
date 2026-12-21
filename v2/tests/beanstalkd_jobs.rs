@@ -1318,3 +1318,12 @@ fn a_gap_in_the_listing_changes_the_delay_tie_even_when_a_reply_kept_the_tube_al
         211,
     );
 }
+
+#[test]
+fn membership_refreshes_pause_positions_on_use_ignore_and_departure() {
+    check_client(
+        "member_heads",
+        include_str!("beanstalkd/member_heads.rails"),
+        198,
+    );
+}

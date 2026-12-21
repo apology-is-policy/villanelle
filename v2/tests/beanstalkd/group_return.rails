@@ -152,7 +152,7 @@ control damage(common: &cell<session.queue>, table: &cell<rows.table>, mode: u8)
 │ ┆ ? len(q.tubes.states) ≠ 3 → ■ broken
 │ ┆ q.tubes.states[2].watchers ← 0
 │ ┆ ■ set
-│ Δ membership.ensure(~q.tubes, ~t.seats, "blue")
+│ Δ membership.ensure(~q.scheduler, ~q.tubes, ~t.seats, "blue")
 │ ├ found {slot}
 │ ├ invalid      → ■ broken
 │ └ inconsistent → ■ broken

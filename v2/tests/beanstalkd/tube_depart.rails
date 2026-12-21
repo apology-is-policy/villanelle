@@ -16,7 +16,8 @@ pub control setup(
 │ q: &~session.queue := ~open(common)
 │ t: &~rows.table := ~open(table)
 │ forward sample.arrange(
-│     q.pool, ~q.tubes, ~t.seats, key, peer, ["one", "two", "three"], ["A", "B", "C", "D"])
+│     ~q.scheduler, q.pool, ~q.tubes, ~t.seats, key, peer, ["one", "two", "three"],
+│     ["A", "B", "C", "D"])
 ╵
 
 control put(common: &cell<session.queue>, slot: usize, id: u8) ■ stored │ broken
