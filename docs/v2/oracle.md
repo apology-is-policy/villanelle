@@ -20721,6 +20721,21 @@ original loses the timer of a quiet connection there (the port's README,
 "Running upstream tests"), so `stall` and `reader` are compared only
 elsewhere. The port runs both exercises on Linux in `beanstalkd_server`.
 
+### 16.592 A damaged default tube is not a missing name, 21 December 2026
+
+A lookup by name, the listings and a pause now tell a damaged default
+tube from a name that no tube has and from a deadline past the range.
+`session.binding` requires the number 1 in the tube and in its buried list
+and a name that is not empty. On `inconsistent` the server closes the
+connection as broken, and the earlier pause and its count stand.
+
+`cargo test --test beanstalkd_jobs damaged` and `the_default_lookup` run
+[64](../../v2/tests/beanstalkd/missing_pause.rails) and
+[60](../../v2/tests/beanstalkd/tube_start.rails) cases in the two
+interpreters and in compiled code. Twelve breaks of `binding`, the lookup
+and the pause each fail one of them; a check that the two numbers only
+agree with each other is among them. Drafted by Astra.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

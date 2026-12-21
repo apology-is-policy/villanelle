@@ -18,7 +18,7 @@ pub control prepare(common: &cell<session.queue>, prior: bool, mode: u8)
 pub control request(common: &cell<session.queue>, prior: bool, mode: u8, limit: wait.patience)
     ■ waiting {item: post.request, answer: future<output.pending>, wake: wait.timer} │ broken
 │ Δ sample.start(common): ready │ broken → ■ broken
-│ Δ session.pause(common, 0, 0): paused │ overflow → ■ broken
+│ Δ session.pause(common, 0, 0): paused │ overflow → ■ broken │ inconsistent → ■ broken
 │ Δ session.join(common): joined {~member, owner} │ full → ■ broken
 │ Δ held.create(owner): made {~book}
 │ ? prior →

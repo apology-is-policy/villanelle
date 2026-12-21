@@ -20,8 +20,10 @@ async control observe(
     ■ result {alarms: [i64], state: [usize], ids: [u64], times: [i64]} │ broken
 │ Δ sample.put(common, 9, 1, 1): stored │ broken → ■ broken
 │ Δ sample.put(common, 1, 2, 2): stored │ broken → ■ broken
-│ ? pause = 4 → Δ session.pause(common, 500000000, 1): paused │ overflow → ■ broken
-│ ? pause ≠ 0 ∧ pause ≠ 4 → Δ session.pause(common, 0, pause): paused │ overflow → ■ broken
+│ ? pause = 4 →
+│ ┆ Δ session.pause(common, 500000000, 1): paused │ overflow → ■ broken │ inconsistent → ■ broken
+│ ? pause ≠ 0 ∧ pause ≠ 4 →
+│ ┆ Δ session.pause(common, 0, pause): paused │ overflow → ■ broken │ inconsistent → ■ broken
 │ Δ sample.cursor(table, start): set │ broken → ■ broken
 │ Δ sample.join(common, table): waiting {a} │ broken → ■ broken
 │ Δ sample.join(common, table): waiting {b} │ broken → ■ broken

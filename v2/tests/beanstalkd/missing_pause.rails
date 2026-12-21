@@ -1,0 +1,96 @@
+import "home.rails" as home
+import "../../applications/beanstalkd/session.rails" as session
+
+control prepare(common: &cell<session.queue>, damage: u8, prior: bool) ■ ready │ broken
+│ ? prior →
+│ ┆ Δ session.pause(common, 17, 3)
+│ ┆ ├ paused
+│ ┆ ├ overflow     → ■ broken
+│ ┆ └ inconsistent → ■ broken
+│ q: &~session.queue := ~open(common)
+│ Δ home.edit(~q): found {pool, t} │ missing → ■ broken
+│ ? damage = 1 ∨ damage = 3 → t.number ← 8
+│ ? damage = 2 ∨ damage = 3 → t.buried_jobs.tube ← 8
+│ ■ ready
+╵
+
+pub control probe(damage: u8, prior: bool, now: i64, seconds: u32)
+    ■ state {result: u8, count: u64, active: bool, duration: i64, until: i64}
+    ■ broken
+│ Δ session.create(): made {common}
+│ Δ prepare(common, damage, prior): ready │ broken → ■ broken
+│ code: u8 := Δ session.pause(common, now, seconds)
+│ ├ paused       → 0
+│ ├ overflow     → 1
+│ └ inconsistent → 2
+│ q := contents(common)
+│ Δ home.read(q): found {t} │ missing → ■ broken
+│ Δ t.service
+│ ├ active              → ■ state {code, t.pauses, true, 0, 0}
+│ └ paused {span, time} → ■ state {code, t.pauses, false, span, time}
+╵
+
+//! run probe(0, false, 0, 0) => done state {0, 1, false, 1, 1}
+//! run probe(0, false, 4, 2) => done state {0, 1, false, 2000000000, 2000000004}
+//! run probe(0, false, -7, 1) => done state {0, 1, false, 1000000000, 999999993}
+//! run probe(0, false, 9, 4294967295) => done state {0, 1, false, 4294967295000000000, 4294967295000000009}
+//! run probe(0, false, 9223372036854775806, 0) => done state {0, 1, false, 1, 9223372036854775807}
+//! run probe(0, false, 9223372036854775807, 0) => done state {1, 0, true, 0, 0}
+//! run probe(0, false, 9223372035854775807, 1) => done state {0, 1, false, 1000000000, 9223372036854775807}
+//! run probe(0, false, 9223372035854775808, 1) => done state {1, 0, true, 0, 0}
+//! run probe(0, true, 0, 0) => done state {0, 2, false, 1, 1}
+//! run probe(0, true, 4, 2) => done state {0, 2, false, 2000000000, 2000000004}
+//! run probe(0, true, -7, 1) => done state {0, 2, false, 1000000000, 999999993}
+//! run probe(0, true, 9, 4294967295) => done state {0, 2, false, 4294967295000000000, 4294967295000000009}
+//! run probe(0, true, 9223372036854775806, 0) => done state {0, 2, false, 1, 9223372036854775807}
+//! run probe(0, true, 9223372036854775807, 0) => done state {1, 1, false, 3000000000, 3000000017}
+//! run probe(0, true, 9223372035854775807, 1) => done state {0, 2, false, 1000000000, 9223372036854775807}
+//! run probe(0, true, 9223372035854775808, 1) => done state {1, 1, false, 3000000000, 3000000017}
+//! run probe(1, false, 0, 0) => done state {2, 0, true, 0, 0}
+//! run probe(1, false, 4, 2) => done state {2, 0, true, 0, 0}
+//! run probe(1, false, -7, 1) => done state {2, 0, true, 0, 0}
+//! run probe(1, false, 9, 4294967295) => done state {2, 0, true, 0, 0}
+//! run probe(1, false, 9223372036854775806, 0) => done state {2, 0, true, 0, 0}
+//! run probe(1, false, 9223372036854775807, 0) => done state {2, 0, true, 0, 0}
+//! run probe(1, false, 9223372035854775807, 1) => done state {2, 0, true, 0, 0}
+//! run probe(1, false, 9223372035854775808, 1) => done state {2, 0, true, 0, 0}
+//! run probe(1, true, 0, 0) => done state {2, 1, false, 3000000000, 3000000017}
+//! run probe(1, true, 4, 2) => done state {2, 1, false, 3000000000, 3000000017}
+//! run probe(1, true, -7, 1) => done state {2, 1, false, 3000000000, 3000000017}
+//! run probe(1, true, 9, 4294967295) => done state {2, 1, false, 3000000000, 3000000017}
+//! run probe(1, true, 9223372036854775806, 0) => done state {2, 1, false, 3000000000, 3000000017}
+//! run probe(1, true, 9223372036854775807, 0) => done state {2, 1, false, 3000000000, 3000000017}
+//! run probe(1, true, 9223372035854775807, 1) => done state {2, 1, false, 3000000000, 3000000017}
+//! run probe(1, true, 9223372035854775808, 1) => done state {2, 1, false, 3000000000, 3000000017}
+//! run probe(2, false, 0, 0) => done state {2, 0, true, 0, 0}
+//! run probe(2, false, 4, 2) => done state {2, 0, true, 0, 0}
+//! run probe(2, false, -7, 1) => done state {2, 0, true, 0, 0}
+//! run probe(2, false, 9, 4294967295) => done state {2, 0, true, 0, 0}
+//! run probe(2, false, 9223372036854775806, 0) => done state {2, 0, true, 0, 0}
+//! run probe(2, false, 9223372036854775807, 0) => done state {2, 0, true, 0, 0}
+//! run probe(2, false, 9223372035854775807, 1) => done state {2, 0, true, 0, 0}
+//! run probe(2, false, 9223372035854775808, 1) => done state {2, 0, true, 0, 0}
+//! run probe(2, true, 0, 0) => done state {2, 1, false, 3000000000, 3000000017}
+//! run probe(2, true, 4, 2) => done state {2, 1, false, 3000000000, 3000000017}
+//! run probe(2, true, -7, 1) => done state {2, 1, false, 3000000000, 3000000017}
+//! run probe(2, true, 9, 4294967295) => done state {2, 1, false, 3000000000, 3000000017}
+//! run probe(2, true, 9223372036854775806, 0) => done state {2, 1, false, 3000000000, 3000000017}
+//! run probe(2, true, 9223372036854775807, 0) => done state {2, 1, false, 3000000000, 3000000017}
+//! run probe(2, true, 9223372035854775807, 1) => done state {2, 1, false, 3000000000, 3000000017}
+//! run probe(2, true, 9223372035854775808, 1) => done state {2, 1, false, 3000000000, 3000000017}
+//! run probe(3, false, 0, 0) => done state {2, 0, true, 0, 0}
+//! run probe(3, false, 4, 2) => done state {2, 0, true, 0, 0}
+//! run probe(3, false, -7, 1) => done state {2, 0, true, 0, 0}
+//! run probe(3, false, 9, 4294967295) => done state {2, 0, true, 0, 0}
+//! run probe(3, false, 9223372036854775806, 0) => done state {2, 0, true, 0, 0}
+//! run probe(3, false, 9223372036854775807, 0) => done state {2, 0, true, 0, 0}
+//! run probe(3, false, 9223372035854775807, 1) => done state {2, 0, true, 0, 0}
+//! run probe(3, false, 9223372035854775808, 1) => done state {2, 0, true, 0, 0}
+//! run probe(3, true, 0, 0) => done state {2, 1, false, 3000000000, 3000000017}
+//! run probe(3, true, 4, 2) => done state {2, 1, false, 3000000000, 3000000017}
+//! run probe(3, true, -7, 1) => done state {2, 1, false, 3000000000, 3000000017}
+//! run probe(3, true, 9, 4294967295) => done state {2, 1, false, 3000000000, 3000000017}
+//! run probe(3, true, 9223372036854775806, 0) => done state {2, 1, false, 3000000000, 3000000017}
+//! run probe(3, true, 9223372036854775807, 0) => done state {2, 1, false, 3000000000, 3000000017}
+//! run probe(3, true, 9223372035854775807, 1) => done state {2, 1, false, 3000000000, 3000000017}
+//! run probe(3, true, 9223372035854775808, 1) => done state {2, 1, false, 3000000000, 3000000017}

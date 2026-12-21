@@ -57,7 +57,7 @@ async control observe(
 │ └ inconsistent → ■ broken
 │ ? until ≠ 1000000000 → ■ broken
 │ ? delayed → Δ sample.put(common, 9, 1, 2): stored │ broken → ■ broken
-│ ? paused → Δ session.pause(common, 0, 3): paused │ overflow → ■ broken
+│ ? paused → Δ session.pause(common, 0, 3): paused │ overflow → ■ broken │ inconsistent → ■ broken
 │ Δ sample.cursor(table, cursor): set │ broken → ■ broken
 │ Δ sample.join(common, table): waiting {a} │ broken → ■ broken
 │ Δ sample.join(common, table): waiting {b} │ broken → ■ broken

@@ -57,7 +57,8 @@ async control observe(
     ■ result {number: i64, buried: usize, kicks: [u32], state: [usize], ids: [u64], times: [i64]}
     │ broken
 │ Δ setup(common, mode): saved │ broken → ■ broken
-│ ? pause ≠ 0 → Δ session.pause(common, 7, 0): paused │ overflow → ■ broken
+│ ? pause ≠ 0 →
+│ ┆ Δ session.pause(common, 7, 0): paused │ overflow → ■ broken │ inconsistent → ■ broken
 │ Δ sample.cursor(table, start): set │ broken → ■ broken
 │ Δ sample.join(common, table): waiting {a} │ broken → ■ broken
 │ Δ sample.join(common, table): waiting {b} │ broken → ■ broken

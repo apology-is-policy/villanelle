@@ -41,7 +41,7 @@ async control attempt(
     ■ broken
     uses net.read, clock.sleep
 │ Δ sample.start(common): ready │ broken → ■ broken
-│ ? active → Δ session.pause(common, 0, 0): paused │ overflow → ■ broken
+│ ? active → Δ session.pause(common, 0, 0): paused │ overflow → ■ broken │ inconsistent → ■ broken
 │ Δ hall.join(common, table): joined {~member, key} │ full → ■ broken │ inconsistent → ■ broken
 │ Δ held.create(key.owner): made {~book}
 │ ? prior ≠ 0 →

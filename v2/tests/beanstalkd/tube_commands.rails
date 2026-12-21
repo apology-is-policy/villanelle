@@ -6,16 +6,18 @@ import "../../applications/beanstalkd/clock.rails" as clock
 import "../../applications/beanstalkd/session.rails" as session
 import "../../applications/beanstalkd/transport.rails" as transport
 
-control rename(common: &cell<session.queue>, name: string) ■ set
+control rename(common: &cell<session.queue>, name: string) ■ set │ missing
 │ q: &~session.queue := ~open(common)
-│ q.name ← name
-│ ■ set
+│ forward home.rename(~q, name)
 ╵
 
 pub async control serve(link: queue_connection, name: string, common: &cell<session.queue>)
     ■ closed {reason: u8} │ failed
     uses clock.read, clock.sleep, net.read, net.write, process.read
-│ ? len(name) > 0 → Δ rename(common, name): set
+│ ? len(name) > 0 →
+│ ┆ Δ rename(common, name)
+│ ┆ ├ set
+│ ┆ └ missing → Δ transport.close(▾link): closed → ■ failed │ failed → ■ failed
 │ Δ solo.join(common, ▾link)
 │ ├ joined {~who, table}
 │ ├ full   → ■ failed

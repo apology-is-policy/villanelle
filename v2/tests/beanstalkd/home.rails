@@ -14,3 +14,11 @@ pub control edit(q: &~session.queue)
 │ ? q.tube.number = 0 → ■ missing
 │ ■ found {~q.pool, ~q.tube}
 ╵
+
+┄ Exercise the listing and snapshot writers with chosen names,
+┄ including deliberately malformed names.
+pub control rename(q: &~session.queue, name: &string) ■ set │ missing
+│ ? q.tube.number = 0 → ■ missing
+│ q.name ← clone(name)
+│ ■ set
+╵

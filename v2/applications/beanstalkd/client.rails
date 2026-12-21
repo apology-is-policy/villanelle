@@ -89,7 +89,7 @@ control using_tube(name: &string, used: usize)
 ┄ With one tube every connection both uses it and watches it.
 control list(common: &cell<session.queue>, used: usize)
     ■ answer {message: output.pending, count: usize} │ stop {why: finish}
-│ Δ session.tube_name(common): named {name}
+│ Δ session.tube_name(common): named {name} │ inconsistent → ■ stop {finish.broken}
 │ Δ listing.begin(): writing {~body}
 │ Δ listing.add(~body, name)
 │ ├ added
@@ -243,7 +243,8 @@ control tube_report(
     uses clock.read
 │ Δ session.find_tube(common, wanted)
 │ ├ present
-│ └ absent → forward word(reply.status.not_found, used)
+│ ├ absent       → forward word(reply.status.not_found, used)
+│ └ inconsistent → ■ stop {finish.broken}
 │ Δ current(common, table, ~book, from): at {now} │ stop {why} → ■ stop {why}
 │ Δ session.tube_report(common, now)
 │ ├ found {name, r}
@@ -357,23 +358,32 @@ async control step(
 │ ├ invalid_limit             → ■ stop {finish.broken}
 │ ├ inconsistent              → ■ stop {finish.broken}
 │ ├ use_tube {tube, used} →
-│ │ ┆ Δ session.find_tube(common, tube): present │ absent → ■ stop {finish.unsupported}
+│ │ ┆ Δ session.find_tube(common, tube)
+│ │ ┆ ├ present
+│ │ ┆ ├ absent       → ■ stop {finish.unsupported}
+│ │ ┆ └ inconsistent → ■ stop {finish.broken}
 │ │ ┆ forward using_tube(tube, used)
 │ ├ watch {tube, used} →
-│ │ ┆ Δ session.find_tube(common, tube): present │ absent → ■ stop {finish.unsupported}
+│ │ ┆ Δ session.find_tube(common, tube)
+│ │ ┆ ├ present
+│ │ ┆ ├ absent       → ■ stop {finish.unsupported}
+│ │ ┆ └ inconsistent → ■ stop {finish.broken}
 │ │ ┆ forward word(reply.status.watching {1}, used)
 │ ├ ignore {tube, used} →
 │ │ ┆ Δ session.find_tube(common, tube)
-│ │ ┆ ├ present → forward word(reply.status.not_ignored, used)
-│ │ ┆ └ absent  → forward word(reply.status.watching {1}, used)
+│ │ ┆ ├ present      → forward word(reply.status.not_ignored, used)
+│ │ ┆ ├ absent       → forward word(reply.status.watching {1}, used)
+│ │ ┆ └ inconsistent → ■ stop {finish.broken}
 │ ├ pause_tube {tube, delay, used} →
 │ │ ┆ Δ session.find_tube(common, tube)
 │ │ ┆ ├ present
-│ │ ┆ └ absent → forward word(reply.status.not_found, used)
+│ │ ┆ ├ absent       → forward word(reply.status.not_found, used)
+│ │ ┆ └ inconsistent → ■ stop {finish.broken}
 │ │ ┆ Δ current(common, table, ~who.book, from): at {now} │ stop {why} → ■ stop {why}
 │ │ ┆ Δ session.pause(common, now, delay)
-│ │ ┆ ├ paused   → forward word(reply.status.paused, used)
-│ │ ┆ └ overflow → ■ stop {finish.broken}
+│ │ ┆ ├ paused       → forward word(reply.status.paused, used)
+│ │ ┆ ├ overflow     → ■ stop {finish.broken}
+│ │ ┆ └ inconsistent → ■ stop {finish.broken}
 │ ├ reserve {used} →
 │ │ ┆ forward await reserve(~who, common, table, from, wait.patience.forever, used)
 │ ├ reserve_with_timeout {timeout, used} →
@@ -410,7 +420,7 @@ async control step(
 │ ├ stats_tube {tube, used}   → forward tube_report(common, table, ~who.book, from, tube, used)
 │ ├ list_tubes {used}         → forward list(common, used)
 │ ├ list_tube_used {used} →
-│ │ ┆ Δ session.tube_name(common): named {name}
+│ │ ┆ Δ session.tube_name(common): named {name} │ inconsistent → ■ stop {finish.broken}
 │ │ ┆ forward using_tube(name, used)
 │ └ list_tubes_watched {used} → forward list(common, used)
 ╵

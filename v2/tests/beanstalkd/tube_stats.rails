@@ -126,7 +126,7 @@ pub control solo(mode: u8)
 
 control seed(common: &cell<session.queue>, mode: u8, until: i64) ■ set │ broken
 │ q: &~session.queue := ~open(common)
-│ q.name ← "green"
+│ Δ home.rename(~q, "green"): set │ missing → ■ broken
 │ Δ home.edit(~q): found {backing, primary} │ missing → ■ broken
 │ primary.users ← 3
 │ primary.watchers ← 4
@@ -136,7 +136,7 @@ control seed(common: &cell<session.queue>, mode: u8, until: i64) ■ set │ bro
 │ ? mode = 3 → primary.service ← schedule.suspension.paused {0, i64.max}
 │ ? mode = 4 → primary.service ← schedule.suspension.paused {1, until}
 │ ? mode = 5 → primary.waiting ← 4
-│ ? mode = 6 → q.name ← "red"
+│ ? mode = 6 → Δ home.rename(~q, "red"): set │ missing → ■ broken
 │ ■ set
 ╵
 
@@ -160,13 +160,13 @@ pub control report(delay: u32, now: i64, mode: u8)
 │ ├ overflow     → ■ failed
 │ ├ no_ids       → ■ failed
 │ └ inconsistent → ■ failed
-│ Δ session.pause(common, 0, 7): paused │ overflow → ■ failed
-│ Δ session.pause(common, 11, delay): paused │ overflow → ■ failed
+│ Δ session.pause(common, 0, 7): paused │ overflow → ■ failed │ inconsistent → ■ failed
+│ Δ session.pause(common, 11, delay): paused │ overflow → ■ failed │ inconsistent → ■ failed
 │ Δ session.tick(common, now): idle │ waiting │ inconsistent → ■ failed
 │ Δ seed(common, mode, now): set │ broken → ■ failed
 │ Δ session.tube_report(common, now): found {name, r} │ inconsistent → ■ inconsistent
 │ Δ seed(common, 6, 0): set │ broken → ■ failed
-│ Δ session.pause(common, 0, 42): paused │ overflow → ■ failed
+│ Δ session.pause(common, 0, 42): paused │ overflow → ■ failed │ inconsistent → ■ failed
 │ ■ snapshot {
 │     name, r.jobs.ready, r.jobs.delayed, r.users, r.watchers, r.waiting,
 │     r.pauses, r.pause, r.left}

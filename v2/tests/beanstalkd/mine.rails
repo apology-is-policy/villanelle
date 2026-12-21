@@ -16,7 +16,7 @@ pub control start(common: &cell<session.queue>) ■ ready │ broken
 │ ├ overflow     → ■ broken
 │ └ inconsistent → ■ broken
 │ Δ session.begin(common, 9, 0, 3, 0): issued │ no_ids → ■ broken │ inconsistent → ■ broken
-│ Δ session.pause(common, 0, 60): paused │ overflow → ■ broken
+│ Δ session.pause(common, 0, 60): paused │ overflow → ■ broken │ inconsistent → ■ broken
 │ ■ ready
 ╵
 

@@ -14,7 +14,7 @@ control start(common: &cell<session.queue>, delay: u32) ■ ready │ broken
 │ ├ inconsistent → ■ broken
 │ └ overflow     → ■ broken
 │ ? delay > 0 →
-│ ┆ Δ session.pause(common, 0, delay): paused │ overflow → ■ broken
+│ ┆ Δ session.pause(common, 0, delay): paused │ overflow → ■ broken │ inconsistent → ■ broken
 │ ■ ready
 ╵
 

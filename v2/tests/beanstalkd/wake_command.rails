@@ -25,8 +25,8 @@ control prepare(
 │ ? mode = 7 →
 │ ┆ Δ sample.put(common, 9, 0, 1): stored │ broken → ■ broken
 │ ┆ Δ sample.put(common, 1, 0, 2): stored │ broken → ■ broken
-│ ┆ Δ session.pause(common, 0, 0): paused │ overflow → ■ broken
-│ ? paused → Δ session.pause(common, 0, 20): paused │ overflow → ■ broken
+│ ┆ Δ session.pause(common, 0, 0): paused │ overflow → ■ broken │ inconsistent → ■ broken
+│ ? paused → Δ session.pause(common, 0, 20): paused │ overflow → ■ broken │ inconsistent → ■ broken
 │ ■ ready
 ╵
 

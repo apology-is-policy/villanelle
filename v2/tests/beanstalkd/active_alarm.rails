@@ -8,7 +8,7 @@ pub async control probe(socket: &queue_listener, pause: u32, total: u64)
     uses clock.read, clock.sleep, net.accept, net.read, net.write, process.read
 │ Δ session.create(): made {common}
 │ ? pause ≠ 0 →
-│ ┆ Δ session.pause(common, 7, pause): paused │ overflow → ■ broken
+│ ┆ Δ session.pause(common, 7, pause): paused │ overflow → ■ broken │ inconsistent → ■ broken
 │ plan := ? total = 0 → service.budget.continuous │ service.budget.connections {total}
 │ Δ await service.serve(socket, common, 4, plan): ended {reason, accepted, errors}
 │ q := contents(common)

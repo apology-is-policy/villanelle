@@ -928,3 +928,21 @@ fn inspect_the_default_and_lend_its_pool_and_state_together() {
         20,
     );
 }
+
+#[test]
+fn pausing_a_damaged_tube_keeps_the_old_deadline_and_count() {
+    check_client(
+        "missing_pause",
+        include_str!("beanstalkd/missing_pause.rails"),
+        64,
+    );
+}
+
+#[test]
+fn the_default_lookup_agrees_with_its_owned_name_before_a_change() {
+    check_client(
+        "tube_start",
+        include_str!("beanstalkd/tube_start.rails"),
+        60,
+    );
+}

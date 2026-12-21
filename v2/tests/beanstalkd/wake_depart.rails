@@ -50,7 +50,7 @@ async control observe(
 │ Δ hall.join(common, table): joined {~member, ~key} │ full → ■ broken │ inconsistent → ■ broken
 │ Δ held.create(key.owner): made {~book}
 │ ? mode ≠ 1 → Δ owner.setup(common, ~book, ~member, true): ready │ broken → ■ broken
-│ ? mode = 6 → Δ session.pause(common, 0, 5): paused │ overflow → ■ broken
+│ ? mode = 6 → Δ session.pause(common, 0, 5): paused │ overflow → ■ broken │ inconsistent → ■ broken
 │ Δ sample.cursor(table, start): set │ broken → ■ broken
 │ Δ sample.join(common, table): waiting {a} │ broken → ■ broken
 │ Δ sample.join(common, table): waiting {b} │ broken → ■ broken

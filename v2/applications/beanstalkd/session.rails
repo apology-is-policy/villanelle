@@ -59,13 +59,20 @@ pub control depart(common: &cell<queue>, member: activity.roles) ■ left │ in
 │ ■ left
 ╵
 
-pub control tube_name(common: &cell<queue>) ■ named {name: string}
+control binding(q: &queue) ■ valid │ inconsistent
+│ ? q.tube.number ≠ 1 ∨ q.tube.buried_jobs.tube ≠ 1 ∨ len(q.name) = 0 → ■ inconsistent
+│ ■ valid
+╵
+
+pub control tube_name(common: &cell<queue>) ■ named {name: string} │ inconsistent
 │ q: &~queue := ~open(common)
+│ Δ binding(q): valid │ inconsistent → ■ inconsistent
 │ ■ named {clone(q.name)}
 ╵
 
-pub control find_tube(common: &cell<queue>, wanted: &string) ■ present │ absent
+pub control find_tube(common: &cell<queue>, wanted: &string) ■ present │ absent │ inconsistent
 │ q: &~queue := ~open(common)
+│ Δ binding(q): valid │ inconsistent → ■ inconsistent
 │ ? wanted = q.name → ■ present
 │ ■ absent
 ╵
@@ -157,8 +164,9 @@ pub control kick(common: &cell<queue>, bound: u32) ■ kicked {count: u32} │ i
 │ ║ └ inconsistent → ■ inconsistent
 ╵
 
-pub control pause(common: &cell<queue>, now: i64, delay: u32) ■ paused │ overflow
+pub control pause(common: &cell<queue>, now: i64, delay: u32) ■ paused │ overflow │ inconsistent
 │ q: &~queue := ~open(common)
+│ Δ binding(q): valid │ inconsistent → ■ inconsistent
 │ Δ schedule.pause(~q.tube, now, delay)
 │ ├ paused   → ■ paused
 │ └ overflow → ■ overflow

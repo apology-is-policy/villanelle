@@ -15,7 +15,10 @@ control change(common: &cell<session.queue>, op: u8, seconds: u32) ■ ok │ fa
 │ ┆ ├ inconsistent → ■ failed
 │ ┆ └ overflow     → ■ failed
 │ ? op = 1 →
-│ ┆ Δ session.pause(common, 21, seconds): paused → ■ ok │ overflow → ■ failed
+│ ┆ Δ session.pause(common, 21, seconds)
+│ ┆ ├ paused       → ■ ok
+│ ┆ ├ overflow     → ■ failed
+│ ┆ └ inconsistent → ■ failed
 │ Δ session.delete_free(common, 1): deleted → ■ ok │ missing → ■ failed │ inconsistent → ■ failed
 ╵
 

@@ -1,0 +1,95 @@
+import "home.rails" as home
+import "../../applications/beanstalkd/session.rails" as session
+
+control setup(common: &cell<session.queue>, name: &string, mode: u8) ■ ready │ broken
+│ q: &~session.queue := ~open(common)
+│ Δ home.rename(~q, name): set │ missing → ■ broken
+│ Δ home.edit(~q): found {pool, t} │ missing → ■ broken
+│ ? mode = 1 ∨ mode = 3 → t.number ← 8
+│ ? mode = 2 ∨ mode = 3 → t.buried_jobs.tube ← 8
+│ ■ ready
+╵
+
+pub control probe(name: string, wanted: string, mode: u8)
+    ■ seen {first: string, present: bool, second: string}
+    ■ rejected │ broken
+│ Δ session.create(): made {common}
+│ Δ setup(common, name, mode): ready │ broken → ■ broken
+│ Δ session.tube_name(common)
+│ ├ named {old}
+│ └ inconsistent →
+│   ┆ Δ session.find_tube(common, wanted)
+│   ┆ ├ present      → ■ broken
+│   ┆ ├ absent       → ■ broken
+│   ┆ └ inconsistent → ■ rejected
+│ ~matched := false
+│ Δ session.find_tube(common, wanted)
+│ ├ present      → matched ← true
+│ ├ absent
+│ └ inconsistent → ■ broken
+│ q: &~session.queue := ~open(common)
+│ Δ home.rename(~q, "later"): set │ missing → ■ broken
+│ Δ session.tube_name(common): named {current} │ inconsistent → ■ broken
+│ ■ seen {old, matched, current}
+╵
+
+//! run probe("default", "default", 0) => done seen {"default", true, "later"}
+//! run probe("default", "default", 1) => done rejected {}
+//! run probe("default", "default", 2) => done rejected {}
+//! run probe("default", "default", 3) => done rejected {}
+//! run probe("default", "red", 0) => done seen {"default", false, "later"}
+//! run probe("default", "red", 1) => done rejected {}
+//! run probe("default", "red", 2) => done rejected {}
+//! run probe("default", "red", 3) => done rejected {}
+//! run probe("default", "DEFAULTX", 0) => done seen {"default", false, "later"}
+//! run probe("default", "DEFAULTX", 1) => done rejected {}
+//! run probe("default", "DEFAULTX", 2) => done rejected {}
+//! run probe("default", "DEFAULTX", 3) => done rejected {}
+//! run probe("red", "red", 0) => done seen {"red", true, "later"}
+//! run probe("red", "red", 1) => done rejected {}
+//! run probe("red", "red", 2) => done rejected {}
+//! run probe("red", "red", 3) => done rejected {}
+//! run probe("red", "default", 0) => done seen {"red", false, "later"}
+//! run probe("red", "default", 1) => done rejected {}
+//! run probe("red", "default", 2) => done rejected {}
+//! run probe("red", "default", 3) => done rejected {}
+//! run probe("red", "REDX", 0) => done seen {"red", false, "later"}
+//! run probe("red", "REDX", 1) => done rejected {}
+//! run probe("red", "REDX", 2) => done rejected {}
+//! run probe("red", "REDX", 3) => done rejected {}
+//! run probe("tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt", "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt", 0) => done seen {"tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt", true, "later"}
+//! run probe("tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt", "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt", 1) => done rejected {}
+//! run probe("tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt", "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt", 2) => done rejected {}
+//! run probe("tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt", "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt", 3) => done rejected {}
+//! run probe("tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt", "default", 0) => done seen {"tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt", false, "later"}
+//! run probe("tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt", "default", 1) => done rejected {}
+//! run probe("tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt", "default", 2) => done rejected {}
+//! run probe("tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt", "default", 3) => done rejected {}
+//! run probe("tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt", "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTX", 0) => done seen {"tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt", false, "later"}
+//! run probe("tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt", "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTX", 1) => done rejected {}
+//! run probe("tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt", "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTX", 2) => done rejected {}
+//! run probe("tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt", "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTX", 3) => done rejected {}
+//! run probe("UPPER", "UPPER", 0) => done seen {"UPPER", true, "later"}
+//! run probe("UPPER", "UPPER", 1) => done rejected {}
+//! run probe("UPPER", "UPPER", 2) => done rejected {}
+//! run probe("UPPER", "UPPER", 3) => done rejected {}
+//! run probe("UPPER", "default", 0) => done seen {"UPPER", false, "later"}
+//! run probe("UPPER", "default", 1) => done rejected {}
+//! run probe("UPPER", "default", 2) => done rejected {}
+//! run probe("UPPER", "default", 3) => done rejected {}
+//! run probe("UPPER", "UPPERX", 0) => done seen {"UPPER", false, "later"}
+//! run probe("UPPER", "UPPERX", 1) => done rejected {}
+//! run probe("UPPER", "UPPERX", 2) => done rejected {}
+//! run probe("UPPER", "UPPERX", 3) => done rejected {}
+//! run probe("", "", 0) => done rejected {}
+//! run probe("", "", 1) => done rejected {}
+//! run probe("", "", 2) => done rejected {}
+//! run probe("", "", 3) => done rejected {}
+//! run probe("", "default", 0) => done rejected {}
+//! run probe("", "default", 1) => done rejected {}
+//! run probe("", "default", 2) => done rejected {}
+//! run probe("", "default", 3) => done rejected {}
+//! run probe("", "some", 0) => done rejected {}
+//! run probe("", "some", 1) => done rejected {}
+//! run probe("", "some", 2) => done rejected {}
+//! run probe("", "some", 3) => done rejected {}

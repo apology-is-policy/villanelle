@@ -3284,6 +3284,9 @@ The paired waiter and hall fixtures now borrow the default
 still reach the queue's tube field in the fixtures. Service
 code still uses the single tube.
 
+A lookup, a listing and a pause refuse a default tube whose number or
+name is damaged (oracle section 16.592). The server still holds one tube.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
