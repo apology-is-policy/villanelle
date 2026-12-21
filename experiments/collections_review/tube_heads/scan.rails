@@ -1,0 +1,78 @@
+import "../../../v2/applications/beanstalkd/queues.rails" as queues
+import "../../../v2/applications/beanstalkd/schedule.rails" as schedule
+import "../../../v2/applications/beanstalkd/tubes.rails" as catalog
+
+┄ A delay head uses the tube's current listing position as its
+┄ second key. A ready head keeps the job's own ID.
+pub copy struct head {rank: i64, tie: u64, slot: usize}
+pub copy variant choice: none │ item {value: head}
+pub copy struct heads {ready: choice, delay: choice, pause: choice}
+pub copy variant query: look │ resume {now: i64}
+
+pub control empty() ■ made {value: heads}
+│ ■ made {heads {choice.none, choice.none, choice.none}}
+╵
+
+pub control before(a: head, b: head) ■ yes │ no
+│ ? a.rank < b.rank ∨ a.rank = b.rank ∧ a.tie < b.tie → ■ yes
+│ ■ no
+╵
+
+pub control consider(best: choice, candidate: choice) ■ compared {winner: choice}
+│ Δ candidate: none → ■ compared {best} │ item {value}
+│ Δ best
+│ ├ none → ■ compared {candidate}
+│ └ item {prior} →
+│   ┆ Δ before(value, prior)
+│   ┆ ├ yes → ■ compared {candidate}
+│   ┆ └ no  → ■ compared {best}
+╵
+
+pub control read(t: &schedule.tube, slot: usize, at: usize)
+    ■ found {value: heads} │ inconsistent
+│ ? t.waiting > t.watchers → ■ inconsistent
+│ Δ empty(): made {~value}
+│ Δ queues.first(t.delayed)
+│ ├ item {due} → value.delay ← choice.item {head {due.rank, u64(at), slot}}
+│ └ empty
+│ Δ t.service
+│ ├ paused {duration, until} → value.pause ← choice.item {head {until, u64(at), slot}}
+│ └ active →
+│   ┆ ? t.waiting > 0 →
+│   ┆ ┆ Δ queues.first(t.ready)
+│   ┆ ┆ ├ item {job} → value.ready ← choice.item {head {job.rank, job.key.id, slot}}
+│   ┆ ┆ └ empty
+│ ■ found {value}
+╵
+
+┄ A clock inspection leaves pauses intact. A search for a
+┄ waiting client also expires pauses on tubes without waiters.
+pub control select(d: &~catalog.directory, how: query)
+    ■ found {value: heads} │ inconsistent
+│ Δ catalog.shape(d): valid │ inconsistent → ■ inconsistent
+│ Δ empty(): made {~best}
+│ ↻ walk(i: usize := 0)
+│ ║ ⊢ i ≤ len(d.order)
+│ ║ ? i = len(d.order) → ■ found {best}
+│ ║ slot := d.order[i]
+│ ║ Δ catalog.check(d, slot)
+│ ║ ├ live
+│ ║ ├ missing      → ■ inconsistent
+│ ║ └ inconsistent → ■ inconsistent
+│ ║ ? d.labels[slot].at ≠ i → ■ inconsistent
+│ ║ Δ how
+│ ║ ├ look
+│ ║ └ resume {now} →
+│ ║   ┆ Δ schedule.poll_pause(~d.states[slot], now)
+│ ║   ┆ ├ active
+│ ║   ┆ ├ waiting
+│ ║   ┆ └ resumed
+│ ║ Δ read(d.states[slot], slot, i): found {v} │ inconsistent → ■ inconsistent
+│ ║ Δ consider(best.ready, v.ready): compared {ready}
+│ ║ best.ready ← ready
+│ ║ Δ consider(best.delay, v.delay): compared {delay}
+│ ║ best.delay ← delay
+│ ║ Δ consider(best.pause, v.pause): compared {pause}
+│ ║ best.pause ← pause
+│ ║ ↑ walk(i + 1)
+╵

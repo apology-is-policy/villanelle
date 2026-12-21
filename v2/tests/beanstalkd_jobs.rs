@@ -1236,3 +1236,12 @@ fn a_side_tube_withdrawal_preserves_the_next_turn_on_the_default_line() {
         110,
     );
 }
+
+#[test]
+fn tube_heads_break_ready_and_delay_ties_in_different_orders() {
+    check_client(
+        "head_order",
+        include_str!("beanstalkd/head_order.rails"),
+        183,
+    );
+}
