@@ -1046,3 +1046,12 @@ fn a_retired_client_releases_the_watches_after_returning_its_jobs() {
         133,
     );
 }
+
+#[test]
+fn completed_puts_and_deletes_outlive_retired_tube_names() {
+    check_client(
+        "job_totals",
+        include_str!("beanstalkd/job_totals.rails"),
+        126,
+    );
+}
