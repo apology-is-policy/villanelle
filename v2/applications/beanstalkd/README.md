@@ -1723,8 +1723,12 @@ rustc --edition 2024 -D warnings "$a/tests/tube_lifetime.rs" -o "$out/lifetime"
 
 The original leaves the server list in the order
 `default A D B C`. The remaining client still watches
-`default A B C D`. The port closes at `use alpha`
-(oracle 16.549).
+`default A B C D`. The same test now first uses `red`,
+watches it and ignores `default`. The server lists both
+names, but this client watches only `red`. The test also
+crosses 160 live names and checks the order after removals
+and additions. The port still closes when asked to create
+`red` (oracle 16.653).
 
 ### A copy still in flight
 
