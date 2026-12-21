@@ -1,0 +1,278 @@
+import "tube_jobs.rails" as sample
+import "../../applications/beanstalkd/held.rails" as held
+import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/store.rails" as store
+import "../../applications/beanstalkd/tally.rails" as tally
+import "../../applications/beanstalkd/tube_stats.rails" as stats
+import "../../applications/beanstalkd/tubes.rails" as tubes
+
+control place(q: &~session.queue, book: &~held.ledger, slot: usize, kind: u8)
+    ■ set │ broken
+│ ? slot ≥ len(q.tubes.states) → ■ broken
+│ ? kind = 0 → ■ set
+│ ? kind = 7 →
+│ ┆ Δ tubes.remove(q.pool, ~q.tubes, slot)
+│ ┆ ├ removed      → ■ set
+│ ┆ ├ kept         → ■ broken
+│ ┆ ├ missing      → ■ broken
+│ ┆ └ inconsistent → ■ broken
+│ ? kind = 6 →
+│ ┆ Δ store.begin(~q.pool, q.tubes.states[slot], 3, 0, 5, 0)
+│ ┆ ├ issued       → ■ set
+│ ┆ ├ no_ids       → ■ broken
+│ ┆ └ inconsistent → ■ broken
+│ priority: u32 := ? kind = 2 → 1024 │ 1023
+│ delay: u32 := ? kind = 3 → 7 │ 0
+│ Δ store.put(~q.pool, ~q.tubes.states[slot], priority, delay, 5, 0, [48])
+│ ├ inserted {key}
+│ ├ overflow     → ■ broken
+│ ├ no_ids       → ■ broken
+│ └ inconsistent → ■ broken
+│ ? kind ≤ 3 → ■ set
+│ Δ held.claim(~q.pool, ~q.tubes.states[slot], ~book, key, 0)
+│ ├ reserved
+│ ├ missing      → ■ broken
+│ ├ overflow     → ■ broken
+│ ├ exhausted    → ■ broken
+│ └ inconsistent → ■ broken
+│ ? kind = 4 → ■ set
+│ Δ held.bury(~q.pool, ~q.tubes.states[slot], ~book, key, 5)
+│ ├ buried       → ■ set
+│ ├ missing      → ■ broken
+│ └ inconsistent → ■ broken
+╵
+
+control damage(q: &~session.queue, code: u8) ■ changed │ broken
+│ ? len(q.tubes.labels) ≠ 4 ∨ len(q.tubes.states) ≠ 4 → ■ broken
+│ ? code = 1 → q.tubes.labels[3].at ← 2
+│ ? code = 2 → q.tubes.labels[0].name ← "other"
+│ ? code = 3 → q.tubes.states[1].number ← 4
+│ ? code = 4 → q.tubes.free.push(1)
+│ ? code = 5 → q.tubes.states[0].total_jobs ← q.tubes.states[0].total_jobs +% 1
+│ ? code = 6 → q.tubes.states[0].total_jobs ← 0
+│ ? code = 7 → q.tubes.states[3].urgent ← 2
+│ ? code = 8 ∧ len(q.tubes.order) > 2 → q.tubes.order[2] ← 1
+│ ? code = 9 ∧ len(q.tubes.order) > 2 → q.tubes.order[2] ← 7
+│ ? code = 10 →
+│ ┆ q.pool.total_jobs ← 137
+│ ┆ q.pool.total_deletes ← 79
+│ ? code = 11 → q.tubes.states[3].total_deletes ← 2
+│ ? code = 12 → q.tubes.states[1].buried_jobs.tube ← 0
+│ ? code = 13 → q.tubes.states[3].recovered ← 1
+│ ■ changed
+╵
+
+pub control trial(kinds: [u8], code: u8)
+    ■ seen {values: [u64]} │ rejected │ broken
+│ Δ session.create(): made {common}
+│ Δ sample.seed(common): ready │ broken → ■ broken
+│ Δ held.create(3): made {~book}
+│ ~q := contents(common)
+│ ↻ fill(i: usize := 0)
+│ ║ ⊢ i ≤ len(kinds)
+│ ║ ? i = len(kinds) → □ count
+│ ║ Δ place(~q, ~book, i, kinds[i]): set │ broken → ■ broken
+│ ║ ↑ fill(i + 1)
+╞═ count
+│ ┆ Δ damage(~q, code): changed │ broken → ■ broken
+│ ┆ Δ tally.read(q.pool, q.tubes): counted {r} │ inconsistent → ■ rejected
+│ ┆ ■ seen {[
+│ ┆     u64(r.urgent), u64(r.ready), r.reserved, u64(r.delayed), u64(r.buried), r.total, r.deletes]}
+╵
+
+┄ Check the largest representable result in each field and one
+┄ more. Use target-sized inputs for both pointer widths.
+pub control ceiling(field: u8, more: bool)
+    ■ exact │ overflow │ broken
+│ ~a := stats.counts {0, 0, 0, 0, 0, 17, 18}
+│ ? field = 0 → a.urgent ← usize.max - 1
+│ ? field = 1 → a.ready ← usize.max - 1
+│ ? field = 2 → a.reserved ← u64.max - 1
+│ ? field = 3 → a.delayed ← usize.max - 1
+│ ? field = 4 → a.buried ← usize.max - 1
+│ n: usize := ? more → 2 │ 1
+│ b := stats.counts {n, n, u64(n), n, n, 91, 83}
+│ Δ tally.add(a, b): combined {r} │ overflow → ■ overflow
+│ ? r.total ≠ 17 ∨ r.deletes ≠ 18 → ■ broken
+│ ? field = 0 ∧ r.urgent ≠ usize.max → ■ broken
+│ ? field = 1 ∧ r.ready ≠ usize.max → ■ broken
+│ ? field = 2 ∧ r.reserved ≠ u64.max → ■ broken
+│ ? field = 3 ∧ r.delayed ≠ usize.max → ■ broken
+│ ? field = 4 ∧ r.buried ≠ usize.max → ■ broken
+│ ■ exact
+╵
+
+//! run trial([0, 0, 0, 0], 0) => done seen {[0, 0, 0, 0, 0, 0, 0]}
+//! run trial([0, 0, 1, 0], 0) => done seen {[1, 1, 0, 0, 0, 1, 0]}
+//! run trial([0, 1, 0, 1], 0) => done seen {[2, 2, 0, 0, 0, 2, 0]}
+//! run trial([0, 1, 2, 3], 0) => done seen {[1, 2, 0, 1, 0, 3, 0]}
+//! run trial([0, 2, 0, 2], 0) => done seen {[0, 2, 0, 0, 0, 2, 0]}
+//! run trial([0, 2, 3, 6], 0) => done seen {[0, 1, 0, 1, 0, 2, 0]}
+//! run trial([0, 3, 0, 3], 0) => done seen {[0, 0, 0, 2, 0, 2, 0]}
+//! run trial([0, 3, 4, 1], 0) => done seen {[1, 1, 1, 1, 0, 3, 0]}
+//! run trial([0, 4, 0, 4], 0) => done seen {[0, 0, 2, 0, 0, 2, 0]}
+//! run trial([0, 4, 5, 4], 0) => done seen {[0, 0, 2, 0, 1, 3, 0]}
+//! run trial([0, 5, 0, 5], 0) => done seen {[0, 0, 0, 0, 2, 2, 0]}
+//! run trial([0, 5, 6, 7], 0) => done seen {[0, 0, 0, 0, 1, 1, 0]}
+//! run trial([0, 6, 0, 6], 0) => done seen {[0, 0, 0, 0, 0, 0, 0]}
+//! run trial([0, 6, 7, 2], 0) => done seen {[0, 1, 0, 0, 0, 1, 0]}
+//! run trial([0, 7, 0, 7], 0) => done seen {[0, 0, 0, 0, 0, 0, 0]}
+//! run trial([0, 7, 0, 5], 0) => done seen {[0, 0, 0, 0, 1, 1, 0]}
+//! run trial([1, 0, 1, 0], 0) => done seen {[2, 2, 0, 0, 0, 2, 0]}
+//! run trial([1, 0, 2, 1], 0) => done seen {[2, 3, 0, 0, 0, 3, 0]}
+//! run trial([1, 1, 1, 1], 0) => done seen {[4, 4, 0, 0, 0, 4, 0]}
+//! run trial([1, 1, 3, 4], 0) => done seen {[2, 2, 1, 1, 0, 4, 0]}
+//! run trial([1, 2, 1, 2], 0) => done seen {[2, 4, 0, 0, 0, 4, 0]}
+//! run trial([1, 2, 4, 7], 0) => done seen {[1, 2, 1, 0, 0, 3, 0]}
+//! run trial([1, 3, 1, 3], 0) => done seen {[2, 2, 0, 2, 0, 4, 0]}
+//! run trial([1, 3, 5, 2], 0) => done seen {[1, 2, 0, 1, 1, 4, 0]}
+//! run trial([1, 4, 1, 4], 0) => done seen {[2, 2, 2, 0, 0, 4, 0]}
+//! run trial([1, 4, 6, 5], 0) => done seen {[1, 1, 1, 0, 1, 3, 0]}
+//! run trial([1, 5, 1, 5], 0) => done seen {[2, 2, 0, 0, 2, 4, 0]}
+//! run trial([1, 5, 7, 0], 0) => done seen {[1, 1, 0, 0, 1, 2, 0]}
+//! run trial([1, 6, 1, 6], 0) => done seen {[2, 2, 0, 0, 0, 2, 0]}
+//! run trial([1, 6, 0, 3], 0) => done seen {[1, 1, 0, 1, 0, 2, 0]}
+//! run trial([1, 7, 1, 7], 0) => done seen {[2, 2, 0, 0, 0, 2, 0]}
+//! run trial([1, 7, 1, 6], 0) => done seen {[2, 2, 0, 0, 0, 2, 0]}
+//! run trial([2, 0, 2, 0], 0) => done seen {[0, 2, 0, 0, 0, 2, 0]}
+//! run trial([2, 0, 3, 2], 0) => done seen {[0, 2, 0, 1, 0, 3, 0]}
+//! run trial([2, 1, 2, 1], 0) => done seen {[2, 4, 0, 0, 0, 4, 0]}
+//! run trial([2, 1, 4, 5], 0) => done seen {[1, 2, 1, 0, 1, 4, 0]}
+//! run trial([2, 2, 2, 2], 0) => done seen {[0, 4, 0, 0, 0, 4, 0]}
+//! run trial([2, 2, 5, 0], 0) => done seen {[0, 2, 0, 0, 1, 3, 0]}
+//! run trial([2, 3, 2, 3], 0) => done seen {[0, 2, 0, 2, 0, 4, 0]}
+//! run trial([2, 3, 6, 3], 0) => done seen {[0, 1, 0, 2, 0, 3, 0]}
+//! run trial([2, 4, 2, 4], 0) => done seen {[0, 2, 2, 0, 0, 4, 0]}
+//! run trial([2, 4, 7, 6], 0) => done seen {[0, 1, 1, 0, 0, 2, 0]}
+//! run trial([2, 5, 2, 5], 0) => done seen {[0, 2, 0, 0, 2, 4, 0]}
+//! run trial([2, 5, 0, 1], 0) => done seen {[1, 2, 0, 0, 1, 3, 0]}
+//! run trial([2, 6, 2, 6], 0) => done seen {[0, 2, 0, 0, 0, 2, 0]}
+//! run trial([2, 6, 1, 4], 0) => done seen {[1, 2, 1, 0, 0, 3, 0]}
+//! run trial([2, 7, 2, 7], 0) => done seen {[0, 2, 0, 0, 0, 2, 0]}
+//! run trial([3, 0, 3, 0], 0) => done seen {[0, 0, 0, 2, 0, 2, 0]}
+//! run trial([3, 0, 4, 3], 0) => done seen {[0, 0, 1, 2, 0, 3, 0]}
+//! run trial([3, 1, 3, 1], 0) => done seen {[2, 2, 0, 2, 0, 4, 0]}
+//! run trial([3, 1, 5, 6], 0) => done seen {[1, 1, 0, 1, 1, 3, 0]}
+//! run trial([3, 2, 3, 2], 0) => done seen {[0, 2, 0, 2, 0, 4, 0]}
+//! run trial([3, 2, 6, 1], 0) => done seen {[1, 2, 0, 1, 0, 3, 0]}
+//! run trial([3, 3, 3, 3], 0) => done seen {[0, 0, 0, 4, 0, 4, 0]}
+//! run trial([3, 3, 7, 4], 0) => done seen {[0, 0, 1, 2, 0, 3, 0]}
+//! run trial([3, 4, 3, 4], 0) => done seen {[0, 0, 2, 2, 0, 4, 0]}
+//! run trial([3, 4, 0, 7], 0) => done seen {[0, 0, 1, 1, 0, 2, 0]}
+//! run trial([3, 5, 3, 5], 0) => done seen {[0, 0, 0, 2, 2, 4, 0]}
+//! run trial([3, 5, 1, 2], 0) => done seen {[1, 2, 0, 1, 1, 4, 0]}
+//! run trial([3, 6, 3, 6], 0) => done seen {[0, 0, 0, 2, 0, 2, 0]}
+//! run trial([3, 6, 2, 5], 0) => done seen {[0, 1, 0, 1, 1, 3, 0]}
+//! run trial([3, 7, 3, 7], 0) => done seen {[0, 0, 0, 2, 0, 2, 0]}
+//! run trial([3, 7, 3, 0], 0) => done seen {[0, 0, 0, 2, 0, 2, 0]}
+//! run trial([4, 0, 4, 0], 0) => done seen {[0, 0, 2, 0, 0, 2, 0]}
+//! run trial([4, 0, 5, 4], 0) => done seen {[0, 0, 2, 0, 1, 3, 0]}
+//! run trial([4, 1, 4, 1], 0) => done seen {[2, 2, 2, 0, 0, 4, 0]}
+//! run trial([4, 1, 6, 7], 0) => done seen {[1, 1, 1, 0, 0, 2, 0]}
+//! run trial([4, 2, 4, 2], 0) => done seen {[0, 2, 2, 0, 0, 4, 0]}
+//! run trial([4, 2, 7, 2], 0) => done seen {[0, 2, 1, 0, 0, 3, 0]}
+//! run trial([4, 3, 4, 3], 0) => done seen {[0, 0, 2, 2, 0, 4, 0]}
+//! run trial([4, 3, 0, 5], 0) => done seen {[0, 0, 1, 1, 1, 3, 0]}
+//! run trial([4, 4, 4, 4], 0) => done seen {[0, 0, 4, 0, 0, 4, 0]}
+//! run trial([4, 4, 1, 0], 0) => done seen {[1, 1, 2, 0, 0, 3, 0]}
+//! run trial([4, 5, 4, 5], 0) => done seen {[0, 0, 2, 0, 2, 4, 0]}
+//! run trial([4, 5, 2, 3], 0) => done seen {[0, 1, 1, 1, 1, 4, 0]}
+//! run trial([4, 6, 4, 6], 0) => done seen {[0, 0, 2, 0, 0, 2, 0]}
+//! run trial([4, 6, 3, 6], 0) => done seen {[0, 0, 1, 1, 0, 2, 0]}
+//! run trial([4, 7, 4, 7], 0) => done seen {[0, 0, 2, 0, 0, 2, 0]}
+//! run trial([4, 7, 4, 1], 0) => done seen {[1, 1, 2, 0, 0, 3, 0]}
+//! run trial([5, 0, 5, 0], 0) => done seen {[0, 0, 0, 0, 2, 2, 0]}
+//! run trial([5, 0, 6, 5], 0) => done seen {[0, 0, 0, 0, 2, 2, 0]}
+//! run trial([5, 1, 5, 1], 0) => done seen {[2, 2, 0, 0, 2, 4, 0]}
+//! run trial([5, 1, 7, 0], 0) => done seen {[1, 1, 0, 0, 1, 2, 0]}
+//! run trial([5, 2, 5, 2], 0) => done seen {[0, 2, 0, 0, 2, 4, 0]}
+//! run trial([5, 2, 0, 3], 0) => done seen {[0, 1, 0, 1, 1, 3, 0]}
+//! run trial([5, 3, 5, 3], 0) => done seen {[0, 0, 0, 2, 2, 4, 0]}
+//! run trial([5, 3, 1, 6], 0) => done seen {[1, 1, 0, 1, 1, 3, 0]}
+//! run trial([5, 4, 5, 4], 0) => done seen {[0, 0, 2, 0, 2, 4, 0]}
+//! run trial([5, 4, 2, 1], 0) => done seen {[1, 2, 1, 0, 1, 4, 0]}
+//! run trial([5, 5, 5, 5], 0) => done seen {[0, 0, 0, 0, 4, 4, 0]}
+//! run trial([5, 5, 3, 4], 0) => done seen {[0, 0, 1, 1, 2, 4, 0]}
+//! run trial([5, 6, 5, 6], 0) => done seen {[0, 0, 0, 0, 2, 2, 0]}
+//! run trial([5, 6, 4, 7], 0) => done seen {[0, 0, 1, 0, 1, 2, 0]}
+//! run trial([5, 7, 5, 7], 0) => done seen {[0, 0, 0, 0, 2, 2, 0]}
+//! run trial([5, 7, 5, 2], 0) => done seen {[0, 1, 0, 0, 2, 3, 0]}
+//! run trial([6, 0, 6, 0], 0) => done seen {[0, 0, 0, 0, 0, 0, 0]}
+//! run trial([6, 0, 7, 6], 0) => done seen {[0, 0, 0, 0, 0, 0, 0]}
+//! run trial([6, 1, 6, 1], 0) => done seen {[2, 2, 0, 0, 0, 2, 0]}
+//! run trial([6, 1, 0, 1], 0) => done seen {[2, 2, 0, 0, 0, 2, 0]}
+//! run trial([6, 2, 6, 2], 0) => done seen {[0, 2, 0, 0, 0, 2, 0]}
+//! run trial([6, 2, 1, 4], 0) => done seen {[1, 2, 1, 0, 0, 3, 0]}
+//! run trial([6, 3, 6, 3], 0) => done seen {[0, 0, 0, 2, 0, 2, 0]}
+//! run trial([6, 3, 2, 7], 0) => done seen {[0, 1, 0, 1, 0, 2, 0]}
+//! run trial([6, 4, 6, 4], 0) => done seen {[0, 0, 2, 0, 0, 2, 0]}
+//! run trial([6, 4, 3, 2], 0) => done seen {[0, 1, 1, 1, 0, 3, 0]}
+//! run trial([6, 5, 6, 5], 0) => done seen {[0, 0, 0, 0, 2, 2, 0]}
+//! run trial([6, 5, 4, 5], 0) => done seen {[0, 0, 1, 0, 2, 3, 0]}
+//! run trial([6, 6, 6, 6], 0) => done seen {[0, 0, 0, 0, 0, 0, 0]}
+//! run trial([6, 6, 5, 0], 0) => done seen {[0, 0, 0, 0, 1, 1, 0]}
+//! run trial([6, 7, 6, 7], 0) => done seen {[0, 0, 0, 0, 0, 0, 0]}
+//! run trial([6, 7, 6, 3], 0) => done seen {[0, 0, 0, 1, 0, 1, 0]}
+//! run trial([1, 2, 3, 4], 0) => done seen {[1, 2, 1, 1, 0, 4, 0]}
+//! run trial([1, 2, 3, 4], 10) => done seen {[1, 2, 1, 1, 0, 137, 79]}
+//! run trial([5, 4, 3, 2], 0) => done seen {[0, 1, 1, 1, 1, 4, 0]}
+//! run trial([5, 4, 3, 2], 10) => done seen {[0, 1, 1, 1, 1, 137, 79]}
+//! run trial([0, 7, 7, 1], 0) => done seen {[1, 1, 0, 0, 0, 1, 0]}
+//! run trial([0, 7, 7, 1], 10) => done seen {[1, 1, 0, 0, 0, 137, 79]}
+//! run trial([4, 7, 6, 5], 0) => done seen {[0, 0, 1, 0, 1, 2, 0]}
+//! run trial([4, 7, 6, 5], 10) => done seen {[0, 0, 1, 0, 1, 137, 79]}
+//! run trial([6, 6, 6, 6], 10) => done seen {[0, 0, 0, 0, 0, 137, 79]}
+//! run trial([1, 1, 1, 1], 10) => done seen {[4, 4, 0, 0, 0, 137, 79]}
+//! run trial([3, 7, 7, 7], 0) => done seen {[0, 0, 0, 1, 0, 1, 0]}
+//! run trial([3, 7, 7, 7], 10) => done seen {[0, 0, 0, 1, 0, 137, 79]}
+//! run trial([0, 7, 7, 7], 0) => done seen {[0, 0, 0, 0, 0, 0, 0]}
+//! run trial([0, 7, 7, 7], 10) => done seen {[0, 0, 0, 0, 0, 137, 79]}
+//! run trial([4, 0, 0, 0], 1) => done rejected {}
+//! run trial([4, 1, 3, 5], 1) => done rejected {}
+//! run trial([4, 4, 4, 4], 1) => done rejected {}
+//! run trial([4, 0, 0, 0], 2) => done rejected {}
+//! run trial([4, 1, 3, 5], 2) => done rejected {}
+//! run trial([4, 4, 4, 4], 2) => done rejected {}
+//! run trial([4, 0, 0, 0], 3) => done rejected {}
+//! run trial([4, 1, 3, 5], 3) => done rejected {}
+//! run trial([4, 4, 4, 4], 3) => done rejected {}
+//! run trial([4, 0, 0, 0], 4) => done rejected {}
+//! run trial([4, 1, 3, 5], 4) => done rejected {}
+//! run trial([4, 4, 4, 4], 4) => done rejected {}
+//! run trial([4, 0, 0, 0], 5) => done rejected {}
+//! run trial([4, 1, 3, 5], 5) => done rejected {}
+//! run trial([4, 4, 4, 4], 5) => done rejected {}
+//! run trial([4, 0, 0, 0], 6) => done rejected {}
+//! run trial([4, 1, 3, 5], 6) => done rejected {}
+//! run trial([4, 4, 4, 4], 6) => done rejected {}
+//! run trial([4, 0, 0, 0], 7) => done rejected {}
+//! run trial([4, 1, 3, 5], 7) => done rejected {}
+//! run trial([4, 4, 4, 4], 7) => done rejected {}
+//! run trial([4, 0, 0, 0], 8) => done rejected {}
+//! run trial([4, 1, 3, 5], 8) => done rejected {}
+//! run trial([4, 4, 4, 4], 8) => done rejected {}
+//! run trial([4, 0, 0, 0], 9) => done rejected {}
+//! run trial([4, 1, 3, 5], 9) => done rejected {}
+//! run trial([4, 4, 4, 4], 9) => done rejected {}
+//! run trial([4, 0, 0, 0], 10) => done seen {[0, 0, 1, 0, 0, 137, 79]}
+//! run trial([4, 1, 3, 5], 10) => done seen {[1, 1, 1, 1, 1, 137, 79]}
+//! run trial([4, 4, 4, 4], 10) => done seen {[0, 0, 4, 0, 0, 137, 79]}
+//! run trial([4, 0, 0, 0], 11) => done rejected {}
+//! run trial([4, 1, 3, 5], 11) => done rejected {}
+//! run trial([4, 4, 4, 4], 11) => done rejected {}
+//! run trial([4, 0, 0, 0], 12) => done rejected {}
+//! run trial([4, 1, 3, 5], 12) => done rejected {}
+//! run trial([4, 4, 4, 4], 12) => done rejected {}
+//! run trial([4, 0, 0, 0], 13) => done rejected {}
+//! run trial([4, 1, 3, 5], 13) => done rejected {}
+//! run trial([4, 4, 4, 4], 13) => done rejected {}
+//! run ceiling(0, false) => done exact {}
+//! run ceiling(0, true) => done overflow {}
+//! run ceiling(1, false) => done exact {}
+//! run ceiling(1, true) => done overflow {}
+//! run ceiling(2, false) => done exact {}
+//! run ceiling(2, true) => done overflow {}
+//! run ceiling(3, false) => done exact {}
+//! run ceiling(3, true) => done overflow {}
+//! run ceiling(4, false) => done exact {}
+//! run ceiling(4, true) => done overflow {}

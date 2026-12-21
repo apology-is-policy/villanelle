@@ -1055,3 +1055,12 @@ fn completed_puts_and_deletes_outlive_retired_tube_names() {
         126,
     );
 }
+
+#[test]
+fn tube_totals_cover_the_live_index_and_exclude_pending_uploads() {
+    check_client(
+        "tube_totals",
+        include_str!("beanstalkd/tube_totals.rails"),
+        174,
+    );
+}
