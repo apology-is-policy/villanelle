@@ -1381,3 +1381,12 @@ fn a_waiter_that_finds_no_job_retires_only_the_pause_it_polled() {
         138,
     );
 }
+
+#[test]
+fn an_offer_refreshes_the_actual_tube_after_claim_retry_or_a_lost_reply() {
+    check_client(
+        "offer_heads",
+        include_str!("beanstalkd/offer_heads.rails"),
+        168,
+    );
+}
