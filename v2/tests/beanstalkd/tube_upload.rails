@@ -1,0 +1,282 @@
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/peek.rails" as peek
+import "../../applications/beanstalkd/schedule.rails" as schedule
+import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/tubes.rails" as tubes
+
+control prepare(common: &cell<session.queue>, slot: usize, invalid: bool) ■ set │ broken
+│ q: &~session.queue := ~open(common)
+│ Δ tubes.add(~q.tubes, "one")
+│ ├ created {a}  → ? a ≠ 1 → ■ broken
+│ ├ known        → ■ broken
+│ ├ invalid      → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ tubes.add(~q.tubes, "two")
+│ ├ created {b}  → ? b ≠ 2 → ■ broken
+│ ├ known        → ■ broken
+│ ├ invalid      → ■ broken
+│ └ inconsistent → ■ broken
+│ ? slot ≥ len(q.tubes.states) → ■ set
+│ q.tubes.states[slot].users ← 1
+│ ? invalid → q.tubes.states[slot].buried_jobs.tube ← 0
+│ ■ set
+╵
+
+control move_last(common: &cell<session.queue>, slot: usize, mode: u8) ■ set │ broken
+│ q: &~session.queue := ~open(common)
+│ Δ tubes.remove(q.pool, ~q.tubes, slot)
+│ ├ kept
+│ ├ removed      → ■ broken
+│ ├ missing      → ■ broken
+│ └ inconsistent → ■ broken
+│ other: usize := ? slot = 1 → 2 │ 1
+│ Δ tubes.remove(q.pool, ~q.tubes, other)
+│ ├ removed
+│ ├ kept         → ■ broken
+│ ├ missing      → ■ broken
+│ └ inconsistent → ■ broken
+│ ? slot ≥ len(q.tubes.states) ∨ slot ≥ len(q.tubes.labels) → ■ broken
+│ ? mode = 2 → q.tubes.states[slot].number ← 91
+│ ? mode = 3 → q.tubes.labels[slot].at ← usize.max
+│ ■ set
+╵
+
+pub control probe(slot: usize, mode: u8, delay: u32)
+    ■ inserted {
+          id: u64,
+          tube: usize,
+          name: string,
+          position: usize,
+          created: i64,
+          data: [u8],
+          rank: i64
+      }
+    ■ refused {code: u8, next: u64, pending: u64}
+    ■ broken
+│ Δ session.create(): made {common}
+│ Δ prepare(common, slot, mode = 5): set │ broken → ■ broken
+│ Δ session.begin_on(common, slot, 7, delay, 4, 17)
+│ ├ issued {key}
+│ ├ no_ids → ■ broken
+│ └ inconsistent →
+│   ┆ q := contents(common)
+│   ┆ ? len(q.pool.directory.rows) ≠ 0 → ■ broken
+│   ┆ ■ refused {1, q.pool.directory.next_id, 0}
+│ ? key.id ≠ 1 → ■ broken
+│ Δ move_last(common, slot, mode): set │ broken → ■ broken
+│ ? mode = 1 →
+│ ┆ Δ session.discard(common, key): discarded │ missing → ■ broken
+│ ┆ Δ session.begin_on(common, slot, 8, 0, 9, 22)
+│ ┆ ├ issued {new} → ? new.id ≠ 2 ∨ new.slot ≠ key.slot → ■ broken
+│ ┆ ├ no_ids       → ■ broken
+│ ┆ └ inconsistent → ■ broken
+│ now: i64 := ? mode = 4 → i64.max │ 101
+│ code: u8 := Δ session.finish(common, key, now, [17, 0, 93])
+│ ├ inserted {id} → ? id = key.id → 0 │ 7
+│ ├ missing       → 2
+│ ├ inconsistent  → 3
+│ └ overflow      → 4
+│ ? code ≠ 0 →
+│ ┆ q := contents(common)
+│ ┆ ? len(q.pool.directory.index) ≠ 0 → ■ broken
+│ ┆ other := jobs.ticket {? mode = 1 → 2 │ 1, key.slot}
+│ ┆ Δ jobs.pending(q.pool.directory, other)
+│ ┆ ├ found {h} → ■ refused {code, q.pool.directory.next_id, h.id}
+│ ┆ └ missing   → ■ refused {code, q.pool.directory.next_id, 0}
+│ Δ session.finish(common, key, 102, [0])
+│ ├ missing
+│ ├ inserted     → ■ broken
+│ ├ overflow     → ■ broken
+│ └ inconsistent → ■ broken
+│ q := contents(common)
+│ Δ jobs.read(q.pool.directory, key): found {j} │ missing → ■ broken
+│ Δ tubes.for_job(q.tubes, q.pool.directory, key)
+│ ├ found {at}
+│ ├ missing      → ■ broken
+│ └ inconsistent → ■ broken
+│ ? at ≠ slot → ■ broken
+│ t: &schedule.tube := q.tubes.states[at]
+│ ? t.total_jobs ≠ 1 ∨ t.users ≠ 1 ∨ j.delay ≠ delay → ■ broken
+│ label: &tubes.label := q.tubes.labels[at]
+│ ~rank: i64 := 0
+│ ? delay = 0 →
+│ ┆ ? len(t.ready) ≠ 1 ∨ len(t.delayed) ≠ 0 → ■ broken
+│ ┆ rank ← t.ready[0].rank
+│ ? delay ≠ 0 →
+│ ┆ ? len(t.delayed) ≠ 1 ∨ len(t.ready) ≠ 0 → ■ broken
+│ ┆ rank ← t.delayed[0].rank
+│ ■ inserted {j.id, j.tube, clone(label.name), label.at, j.created, clone(j.data), rank}
+╵
+
+control damage(common: &cell<session.queue>, slot: usize, mode: u8) ■ set │ broken
+│ q: &~session.queue := ~open(common)
+│ ? slot ≥ len(q.tubes.states) ∨ slot ≥ len(q.tubes.labels) → ■ broken
+│ ? mode = 3 → q.tubes.states[slot].number ← 91
+│ ? mode = 4 → q.tubes.labels[slot].at ← usize.max
+│ ? mode = 5 → q.pool.places ← []
+│ ? mode = 6 →
+│ ┆ q.tubes.states[slot].number ← 0
+│ ┆ q.tubes.labels[slot] ← tubes.label {"", usize.max}
+│ ■ set
+╵
+
+pub control snapshot(slot: usize, mode: u8)
+    ■ seen {name: string, id: u64, priority: u32, due: i64}
+    ■ absent │ damaged │ broken
+│ Δ session.create(): made {common}
+│ Δ prepare(common, slot, false): set │ broken → ■ broken
+│ Δ session.begin_on(common, slot, 7, 1, 4, 17)
+│ ├ issued {key}
+│ ├ no_ids       → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ move_last(common, slot, 0): set │ broken → ■ broken
+│ ? mode ≠ 2 →
+│ ┆ Δ session.finish(common, key, 101, [0])
+│ ┆ ├ inserted
+│ ┆ ├ overflow     → ■ broken
+│ ┆ ├ missing      → ■ broken
+│ ┆ └ inconsistent → ■ broken
+│ Δ damage(common, slot, mode): set │ broken → ■ broken
+│ id: u64 := ? mode = 1 → 2 │ 1
+│ Δ session.report(common, id)
+│ ├ found {name, r}
+│ ├ missing      → ■ absent
+│ └ inconsistent → ■ damaged
+│ Δ r.status
+│ ├ delayed {due} → ■ seen {name, r.id, r.priority, due}
+│ ├ reserved      → ■ broken
+│ ├ buried        → ■ broken
+│ └ ready         → ■ broken
+╵
+
+┄ A peek on the slot that a connection has selected.
+pub control first(slot: usize, mode: u8)
+    ■ seen {id: u64, number: usize, data: [u8]}
+    ■ absent │ damaged │ broken
+│ Δ session.create(): made {common}
+│ Δ prepare(common, slot, false): set │ broken → ■ broken
+│ Δ session.begin_on(common, slot, 7, 0, 4, 17)
+│ ├ issued {key}
+│ ├ no_ids       → ■ broken
+│ └ inconsistent → ■ broken
+│ ? mode ≠ 1 →
+│ ┆ Δ session.finish(common, key, 101, [8])
+│ ┆ ├ inserted
+│ ┆ ├ overflow     → ■ broken
+│ ┆ ├ missing      → ■ broken
+│ ┆ └ inconsistent → ■ broken
+│ Δ damage(common, slot, mode): set │ broken → ■ broken
+│ Δ session.head_on(common, slot, peek.source.ready)
+│ ├ found {id, data, number} → ■ seen {id, number, data}
+│ ├ missing                  → ■ absent
+│ └ inconsistent             → ■ damaged
+╵
+
+//! run probe(0, 0, 0) => done inserted {1, 1, "default", 0, 17, [17, 0, 93], 7}
+//! run probe(0, 0, 1) => done inserted {1, 1, "default", 0, 17, [17, 0, 93], 1000000101}
+//! run probe(0, 0, 3) => done inserted {1, 1, "default", 0, 17, [17, 0, 93], 3000000101}
+//! run probe(0, 0, 4294967295) => done inserted {1, 1, "default", 0, 17, [17, 0, 93], 4294967295000000101}
+//! run probe(0, 1, 0) => done refused {2, 3, 2}
+//! run probe(0, 1, 1) => done refused {2, 3, 2}
+//! run probe(0, 1, 3) => done refused {2, 3, 2}
+//! run probe(0, 1, 4294967295) => done refused {2, 3, 2}
+//! run probe(0, 2, 0) => done refused {3, 2, 1}
+//! run probe(0, 2, 1) => done refused {3, 2, 1}
+//! run probe(0, 2, 3) => done refused {3, 2, 1}
+//! run probe(0, 2, 4294967295) => done refused {3, 2, 1}
+//! run probe(0, 3, 0) => done refused {3, 2, 1}
+//! run probe(0, 3, 1) => done refused {3, 2, 1}
+//! run probe(0, 3, 3) => done refused {3, 2, 1}
+//! run probe(0, 3, 4294967295) => done refused {3, 2, 1}
+//! run probe(0, 4, 0) => done inserted {1, 1, "default", 0, 17, [17, 0, 93], 7}
+//! run probe(0, 4, 1) => done refused {4, 2, 0}
+//! run probe(0, 4, 3) => done refused {4, 2, 0}
+//! run probe(0, 4, 4294967295) => done refused {4, 2, 0}
+//! run probe(0, 5, 0) => done refused {1, 1, 0}
+//! run probe(0, 5, 1) => done refused {1, 1, 0}
+//! run probe(0, 5, 3) => done refused {1, 1, 0}
+//! run probe(0, 5, 4294967295) => done refused {1, 1, 0}
+//! run probe(1, 0, 0) => done inserted {1, 2, "one", 1, 17, [17, 0, 93], 7}
+//! run probe(1, 0, 1) => done inserted {1, 2, "one", 1, 17, [17, 0, 93], 1000000101}
+//! run probe(1, 0, 3) => done inserted {1, 2, "one", 1, 17, [17, 0, 93], 3000000101}
+//! run probe(1, 0, 4294967295) => done inserted {1, 2, "one", 1, 17, [17, 0, 93], 4294967295000000101}
+//! run probe(1, 1, 0) => done refused {2, 3, 2}
+//! run probe(1, 1, 1) => done refused {2, 3, 2}
+//! run probe(1, 1, 3) => done refused {2, 3, 2}
+//! run probe(1, 1, 4294967295) => done refused {2, 3, 2}
+//! run probe(1, 2, 0) => done refused {3, 2, 1}
+//! run probe(1, 2, 1) => done refused {3, 2, 1}
+//! run probe(1, 2, 3) => done refused {3, 2, 1}
+//! run probe(1, 2, 4294967295) => done refused {3, 2, 1}
+//! run probe(1, 3, 0) => done refused {3, 2, 1}
+//! run probe(1, 3, 1) => done refused {3, 2, 1}
+//! run probe(1, 3, 3) => done refused {3, 2, 1}
+//! run probe(1, 3, 4294967295) => done refused {3, 2, 1}
+//! run probe(1, 4, 0) => done inserted {1, 2, "one", 1, 17, [17, 0, 93], 7}
+//! run probe(1, 4, 1) => done refused {4, 2, 0}
+//! run probe(1, 4, 3) => done refused {4, 2, 0}
+//! run probe(1, 4, 4294967295) => done refused {4, 2, 0}
+//! run probe(1, 5, 0) => done refused {1, 1, 0}
+//! run probe(1, 5, 1) => done refused {1, 1, 0}
+//! run probe(1, 5, 3) => done refused {1, 1, 0}
+//! run probe(1, 5, 4294967295) => done refused {1, 1, 0}
+//! run probe(2, 0, 0) => done inserted {1, 3, "two", 1, 17, [17, 0, 93], 7}
+//! run probe(2, 0, 1) => done inserted {1, 3, "two", 1, 17, [17, 0, 93], 1000000101}
+//! run probe(2, 0, 3) => done inserted {1, 3, "two", 1, 17, [17, 0, 93], 3000000101}
+//! run probe(2, 0, 4294967295) => done inserted {1, 3, "two", 1, 17, [17, 0, 93], 4294967295000000101}
+//! run probe(2, 1, 0) => done refused {2, 3, 2}
+//! run probe(2, 1, 1) => done refused {2, 3, 2}
+//! run probe(2, 1, 3) => done refused {2, 3, 2}
+//! run probe(2, 1, 4294967295) => done refused {2, 3, 2}
+//! run probe(2, 2, 0) => done refused {3, 2, 1}
+//! run probe(2, 2, 1) => done refused {3, 2, 1}
+//! run probe(2, 2, 3) => done refused {3, 2, 1}
+//! run probe(2, 2, 4294967295) => done refused {3, 2, 1}
+//! run probe(2, 3, 0) => done refused {3, 2, 1}
+//! run probe(2, 3, 1) => done refused {3, 2, 1}
+//! run probe(2, 3, 3) => done refused {3, 2, 1}
+//! run probe(2, 3, 4294967295) => done refused {3, 2, 1}
+//! run probe(2, 4, 0) => done inserted {1, 3, "two", 1, 17, [17, 0, 93], 7}
+//! run probe(2, 4, 1) => done refused {4, 2, 0}
+//! run probe(2, 4, 3) => done refused {4, 2, 0}
+//! run probe(2, 4, 4294967295) => done refused {4, 2, 0}
+//! run probe(2, 5, 0) => done refused {1, 1, 0}
+//! run probe(2, 5, 1) => done refused {1, 1, 0}
+//! run probe(2, 5, 3) => done refused {1, 1, 0}
+//! run probe(2, 5, 4294967295) => done refused {1, 1, 0}
+//! run probe(3, 0, 0) => done refused {1, 1, 0}
+//! run probe(3, 0, 1) => done refused {1, 1, 0}
+//! run probe(3, 0, 3) => done refused {1, 1, 0}
+//! run probe(3, 0, 4294967295) => done refused {1, 1, 0}
+//! run snapshot(0, 0) => done seen {"default", 1, 7, 1000000101}
+//! run snapshot(0, 1) => done absent {}
+//! run snapshot(0, 2) => done absent {}
+//! run snapshot(0, 3) => done damaged {}
+//! run snapshot(0, 4) => done damaged {}
+//! run snapshot(0, 5) => done damaged {}
+//! run snapshot(1, 0) => done seen {"one", 1, 7, 1000000101}
+//! run snapshot(1, 1) => done absent {}
+//! run snapshot(1, 2) => done absent {}
+//! run snapshot(1, 3) => done damaged {}
+//! run snapshot(1, 4) => done damaged {}
+//! run snapshot(1, 5) => done damaged {}
+//! run snapshot(2, 0) => done seen {"two", 1, 7, 1000000101}
+//! run snapshot(2, 1) => done absent {}
+//! run snapshot(2, 2) => done absent {}
+//! run snapshot(2, 3) => done damaged {}
+//! run snapshot(2, 4) => done damaged {}
+//! run snapshot(2, 5) => done damaged {}
+//! run snapshot(1, 6) => done damaged {}
+//! run snapshot(2, 6) => done damaged {}
+//! run first(0, 0) => done seen {1, 1, [8]}
+//! run first(0, 1) => done absent {}
+//! run first(1, 0) => done seen {1, 2, [8]}
+//! run first(1, 1) => done absent {}
+//! run first(2, 0) => done seen {1, 3, [8]}
+//! run first(2, 1) => done absent {}
+//! run first(1, 3) => done damaged {}
+//! run first(1, 4) => done damaged {}
+//! run first(1, 6) => done damaged {}
+//! run first(2, 3) => done damaged {}
+//! run first(2, 4) => done damaged {}
+//! run first(2, 6) => done damaged {}

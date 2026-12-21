@@ -1009,3 +1009,12 @@ fn a_damaged_directory_is_refused_by_every_operation() {
         46,
     );
 }
+
+#[test]
+fn an_upload_and_its_report_follow_the_slot_through_a_listing_change() {
+    check_client(
+        "tube_upload",
+        include_str!("beanstalkd/tube_upload.rails"),
+        108,
+    );
+}

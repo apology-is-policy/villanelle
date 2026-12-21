@@ -123,9 +123,21 @@ pub control put(
 pub control begin(
     common: &cell<queue>, pri: u32, delay: u32, ttr: u32, now: i64
 ) ■ issued {key: jobs.ticket} │ no_ids │ inconsistent
+│ forward begin_on(common, 0, pri, delay, ttr, now)
+╵
+
+┄ The producer keeps this slot until it has sent the body or
+┄ discarded the header. Other clients can change the listing.
+pub control begin_on(
+    common: &cell<queue>, slot: usize, pri: u32, delay: u32, ttr: u32, now: i64
+) ■ issued {key: jobs.ticket} │ no_ids │ inconsistent
 │ q: &~queue := ~open(common)
-│ Δ binding(q): valid │ inconsistent → ■ inconsistent
-│ forward store.begin(~q.pool, q.tubes.states[0], pri, delay, ttr, now)
+│ Δ storage(q): valid │ inconsistent → ■ inconsistent
+│ Δ catalog.check(q.tubes, slot)
+│ ├ live
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+│ forward store.begin(~q.pool, q.tubes.states[slot], pri, delay, ttr, now)
 ╵
 
 pub control finish(
@@ -133,7 +145,11 @@ pub control finish(
 ) ■ inserted {id: u64} │ overflow │ missing │ inconsistent
 │ q: &~queue := ~open(common)
 │ Δ storage(q): valid │ inconsistent → ■ inconsistent
-│ Δ store.finish(~q.pool, ~q.tubes.states[0], key, now, clone(data))
+│ Δ catalog.for_upload(q.tubes, q.pool.directory, key)
+│ ├ found {slot}
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+│ Δ store.finish(~q.pool, ~q.tubes.states[slot], key, now, clone(data))
 │ ├ inserted {stored} → ■ inserted {stored.id}
 │ ├ overflow          → ■ overflow
 │ ├ missing           → ■ missing
@@ -145,27 +161,58 @@ pub control discard(common: &cell<queue>, key: jobs.ticket) ■ discarded │ mi
 │ forward jobs.discard(~q.pool.directory, key)
 ╵
 
+pub control locate(q: &queue, id: u64)
+    ■ found {key: jobs.ticket, slot: usize}
+    ⇐ slot < len(q.tubes.labels) ∧ slot < len(q.tubes.states)
+    ■ missing
+    ■ inconsistent
+│ Δ storage(q): valid │ inconsistent → ■ inconsistent
+│ Δ jobs.locate(q.pool.directory, id): found {key} │ missing → ■ missing
+│ Δ catalog.for_job(q.tubes, q.pool.directory, key)
+│ ├ found {slot} → ■ found {key, slot}
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+╵
+
 pub control report(common: &cell<queue>, id: u64)
     ■ found {name: string, value: inspect.record} │ missing │ inconsistent
 │ q: &~queue := ~open(common)
-│ Δ storage(q): valid │ inconsistent → ■ inconsistent
-│ Δ inspect.read(q.pool, q.tubes.states[0], id)
-│ ├ found {r}    → ■ found {clone(q.tubes.labels[0].name), r}
+│ Δ locate(q, id): found {key, slot} │ missing → ■ missing │ inconsistent → ■ inconsistent
+│ Δ inspect.read_ticket(q.pool, q.tubes.states[slot], key)
+│ ├ found {r}    → ■ found {clone(q.tubes.labels[slot].name), r}
 │ ├ missing      → ■ missing
 │ └ inconsistent → ■ inconsistent
 ╵
 
 pub control by_id(common: &cell<queue>, id: u64)
-    ■ found {data: [u8]} │ missing
+    ■ found {data: [u8], number: usize} │ missing │ inconsistent
 │ q: &~queue := ~open(common)
-│ forward peek.by_id(q.pool.directory, id)
+│ Δ locate(q, id): found {key, slot} │ missing → ■ missing │ inconsistent → ■ inconsistent
+│ Δ jobs.read(q.pool.directory, key): found {j} │ missing → ■ inconsistent
+│ ■ found {clone(j.data), j.tube}
 ╵
 
 pub control head(common: &cell<queue>, which: peek.source)
     ■ found {id: u64, data: [u8]} │ missing │ inconsistent
+│ Δ head_on(common, 0, which)
+│ ├ found {id, data, number} → ■ found {id, data}
+│ ├ missing                  → ■ missing
+│ └ inconsistent             → ■ inconsistent
+╵
+
+pub control head_on(common: &cell<queue>, slot: usize, which: peek.source)
+    ■ found {id: u64, data: [u8], number: usize} │ missing │ inconsistent
 │ q: &~queue := ~open(common)
 │ Δ storage(q): valid │ inconsistent → ■ inconsistent
-│ forward peek.in_tube(q.pool.directory, q.tubes.states[0], which)
+│ Δ catalog.check(q.tubes, slot)
+│ ├ live
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+│ t: &schedule.tube := q.tubes.states[slot]
+│ Δ peek.in_tube(q.pool.directory, t, which)
+│ ├ found {id, data} → ■ found {id, data, t.number}
+│ ├ missing          → ■ missing
+│ └ inconsistent     → ■ inconsistent
 ╵
 
 pub control delete_free(common: &cell<queue>, id: u64) ■ deleted │ missing │ inconsistent
@@ -188,9 +235,8 @@ pub control promote(common: &cell<queue>, now: i64)
 
 pub control kick_job(common: &cell<queue>, id: u64) ■ kicked │ missing │ inconsistent
 │ q: &~queue := ~open(common)
-│ Δ storage(q): valid │ inconsistent → ■ inconsistent
-│ Δ jobs.locate(q.pool.directory, id): found {key} │ missing → ■ missing
-│ forward store.kick(~q.pool, ~q.tubes.states[0], key)
+│ Δ locate(q, id): found {key, slot} │ missing → ■ missing │ inconsistent → ■ inconsistent
+│ forward store.kick(~q.pool, ~q.tubes.states[slot], key)
 ╵
 
 pub control kick(common: &cell<queue>, bound: u32) ■ kicked {count: u32} │ inconsistent

@@ -20801,6 +20801,26 @@ Some checks inside `dispatch.drain`, `wake.kick` and `post.offer` repeat
 the first one after a call: the checker needs the bound, and no run fails
 them. The change and the identity repair were drafted by Astra.
 
+### 16.596 Uploads, reports, peeks and kicks by the tube of a job, 21 December 2026
+
+A connection keeps the slot of the tube that it has selected
+(`peer.selected`). An upload begins there, `peek-ready` and its two
+siblings read there, and `session.finish`, `session.report`,
+`session.by_id` and `session.kick_job` find the tube by the number in the
+job's row. A slot stays while its tube is in use and the listing may
+change, so no position in the listing is kept. The reply to a peek charges
+the tube of the job and releases it with the last byte. No command selects
+another tube yet: the server still stays on `default`.
+
+[tube_upload](../../v2/tests/beanstalkd/tube_upload.rails) (108 cases)
+covers a removed neighbour, a reused row and a damaged or vacated slot, and
+[tube_peek](../../v2/tests/beanstalkd/tube_peek.rails) (108) drives a
+connection on a second tube, with short writes and lost peers. The drafts
+had no case for a peek on a damaged slot nor for a put on the second tube.
+Of 21 breaks 20 fail a case. The last changes the answer to a stale ticket
+directly after `jobs.locate`, which has read the row, so no run reaches it.
+Drafted by Astra.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

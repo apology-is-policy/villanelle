@@ -39,8 +39,12 @@ pub async control handoff(first: [u8], second: [u8])
 │ ║ ├ broken           → fresh ← 0
 │ ║ └ empty            → □
 │ ║ ↑ drain
-│ Δ session.by_id(common, id): missing │ found → ■ broken
-│ Δ session.by_id(common, fresh): found {after} │ missing → ■ broken
+│ Δ session.by_id(common, id): missing │ found → ■ broken │ inconsistent → ■ broken
+│ Δ session.by_id(common, fresh)
+│ ├ found {after, number}
+│ ├ missing      → ■ broken
+│ └ inconsistent → ■ broken
+│ ? number ≠ 1 → ■ broken
 │ final := contents(common)
 │ ■ snapshots {before, fresh, after, len(final.pool.directory.rows)}
 ╵
