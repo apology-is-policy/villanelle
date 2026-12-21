@@ -1227,3 +1227,12 @@ fn only_the_selected_tube_spends_a_turn_when_the_worker_watches_several() {
         224,
     );
 }
+
+#[test]
+fn a_side_tube_withdrawal_preserves_the_next_turn_on_the_default_line() {
+    check_client(
+        "group_turns",
+        include_str!("beanstalkd/group_turns.rails"),
+        110,
+    );
+}

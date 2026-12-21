@@ -13,7 +13,7 @@ import "../../applications/beanstalkd/wait_room.rails" as room
 import "../../applications/beanstalkd/waiter.rails" as waiter
 import "../../applications/beanstalkd/waiting_rows.rails" as rows
 
-control admit(common: &cell<session.queue>, t: &~rows.table, n: usize)
+pub control admit(common: &cell<session.queue>, t: &~rows.table, n: usize)
     ■ ready {members: [activity.roles]} │ broken
 │ ~members: [activity.roles] := []
 │ ↻ more
@@ -25,7 +25,7 @@ control admit(common: &cell<session.queue>, t: &~rows.table, n: usize)
 │ ║ ↑ more
 ╵
 
-control line(
+pub control line(
     common: &cell<session.queue>, t: &~rows.table, members: &~[activity.roles]
 ) ■ ready {answers: [future<output.pending>]} │ broken
 │ ~links: [future<output.pending>] := []
@@ -48,7 +48,10 @@ control line(
 │ ║ ↑ more
 ╵
 
-control send(common: &cell<session.queue>, t: &~rows.table, n: usize, first: u64, single: bool)
+pub control send(
+    common: &cell<session.queue>, t: &~rows.table, n: usize, first: u64,
+    single: bool, workers: usize
+)
     ■ ready │ broken
 │ ↻ more(i: usize := 0)
 │ ║ ? i ≥ n →
@@ -56,7 +59,7 @@ control send(common: &cell<session.queue>, t: &~rows.table, n: usize, first: u64
 │ ║ ┆ Δ dispatch.drain(~q, ~t, 9): idle {count, stopped} │ inconsistent → ■ broken
 │ ║ ┆ ? usize(count) ≠ (? single → 0 │ n) ∨ stopped ≠ 0 → ■ broken
 │ ║ ┆ Δ home.read(q): found {after_batch} │ missing → ■ broken
-│ ║ ┆ ? after_batch.waiting ≠ 0 ∨ usize(q.people.workers) ≠ n
+│ ║ ┆ ? after_batch.waiting ≠ 0 ∨ usize(q.people.workers) ≠ workers
 │ ║ ┆   ∨ len(after_batch.ready) ≠ 0 → ■ broken
 │ ║ ┆ ■ ready
 │ ║ Δ session.put(common, 7, 0, 120, 0, [120])
@@ -72,11 +75,11 @@ control send(common: &cell<session.queue>, t: &~rows.table, n: usize, first: u64
 │ ║ ↑ more(i + 1)
 ╵
 
-control collect(common: &cell<session.queue>, t: &~rows.table, key: room.ticket)
+control collect(common: &cell<session.queue>, t: &~rows.table, key: room.ticket, side_id: u64)
     ■ owned {book: held.ledger, id: u64} │ broken
 │ q: &~session.queue := ~open(common)
 │ Δ rows.collect(~t, key): taken {value} │ inconsistent → ■ broken │ missing → ■ broken
-│ Δ waiter.collect(~q, key.owner, ▾value)
+│ Δ waiter.collect_all(~q, key.owner, ▾value, t.seats.lists, key.client)
 │ ├ returned {book, why}
 │ └ refused {other} →
 │   ┆ Δ previous.discard(~q, ▾other): cleared
@@ -88,9 +91,9 @@ control collect(common: &cell<session.queue>, t: &~rows.table, key: room.ticket)
 │ ├ overflow     → ■ broken
 │ ├ exhausted    → ■ broken
 │ └ inconsistent → ■ broken
-│ ? number ≠ 1 ∨ until ≠ 120000000009 ∨ book.owner ≠ key.owner ∨ len(book.due.items) ≠ 1 → ■ broken
+│ ? until ≠ 120000000009 ∨ book.owner ≠ key.owner ∨ len(book.due.items) ≠ 1 → ■ broken
 │ Δ held.oldest(q.pool, book): found {job, deadline} │ empty → ■ broken │ inconsistent → ■ broken
-│ ? deadline ≠ until → ■ broken
+│ ? deadline ≠ until ∨ number ≠ (? job.id = side_id → 2 │ 1) → ■ broken
 │ ■ owned {book, job.id}
 ╵
 
@@ -103,19 +106,29 @@ control place(order: &~[u64], id: u64, owner: u64) ■ recorded │ broken
 │ ║ ■ recorded
 ╵
 
-async control round(
+pub async control round(
     common: &cell<session.queue>, t: &~rows.table, members: &~[activity.roles],
     order: &~[u64], single: bool
 ) ■ done │ broken
 │ Δ line(common, ~t, ~members): ready {~links} │ broken → ■ broken
-│ Δ send(common, ~t, len(links), u64(len(order)) +% 1, single): ready │ broken → ■ broken
+│ Δ send(common, ~t, len(links), u64(len(order)) +% 1, single, len(members))
+│ ├ ready
+│ └ broken → ■ broken
+│ Δ await receive(common, ~t, members, ~order, links, 0): done → ■ done │ broken → ■ broken
+╵
+
+pub async control receive(
+    common: &cell<session.queue>, t: &~rows.table, members: &[activity.roles],
+    order: &~[u64], answers: [future<output.pending>], side_id: u64
+) ■ done │ broken
+│ ~links := answers
 │ ∀ member ∈ members
 │ ║ ? ¬member.worker → ■ broken
 │ ║ order.push(0)
 │ ↻ more
 │ ║ Δ links.pop(): item {~answer} │ empty → ■ done
 │ ║ key := room.ticket {len(links), u64(len(links)) +% 1}
-│ ║ Δ collect(common, ~t, key): owned {~book, id} │ broken → ■ broken
+│ ║ Δ collect(common, ~t, key, side_id): owned {~book, id} │ broken → ■ broken
 │ ║ Δ await take(~answer): given {message} │ abandoned → ■ broken │ cancelled → ■ broken
 │ ║ ? message.header ≠ "RESERVED {id} 1\r\n" ∨ len(message.data) ≠ 1
 │ ║   ∨ message.data[0] ≠ 120 → ■ broken
