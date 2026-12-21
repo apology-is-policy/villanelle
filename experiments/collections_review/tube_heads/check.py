@@ -1,0 +1,60 @@
+"""Run all Villanelle head scripts through both measured executables."""
+from collections import Counter
+import json
+from pathlib import Path
+import platform
+import subprocess
+import sys
+import tempfile
+
+HERE = Path(__file__).resolve().parent
+DRIVER = HERE.parent / "tube_names"
+sys.path.insert(0, str(DRIVER))
+from churn_check import CASES, encode, validate, v2_measure
+
+
+def examples():
+    source = (HERE / "heads.rails").read_text()
+    cases = CASES.findall(source)
+    assert len(cases) == source.count("//! run ") == 124
+    for layout, peak, stride, names, words, first, last in cases:
+        yield (int(layout), int(peak), int(stride), json.loads(names), json.loads(words),
+               (int(first), int(last)) if first else None)
+
+
+def check(directory, binary):
+    totals = Counter()
+    path = directory / "commands.bin"
+    for layout, peak, stride, names, words, expected in examples():
+        encode(path, peak, stride, names, words)
+        for phase in ("work", "full"):
+            cmd = (directory / binary, str(layout), phase, path, "3")
+            result = subprocess.run(cmd, text=True, capture_output=True, timeout=15)
+            validate(result, expected, 3, binary.endswith("-counted"), phase)
+            totals["refused" if expected is None else "accepted"] += 1
+    assert totals == {"accepted": 144, "refused": 104}, totals
+    print(binary, totals["accepted"], "accepted", totals["refused"], "refused")
+
+
+def build(vn2, directory):
+    program = HERE / "heads.rails"
+    module, _ = v2_measure.declared(v2_measure.run(vn2, "emit-llvm", program).stdout)
+    header = v2_measure.run(vn2, "emit-c", program).stdout
+    (directory / "module.h").write_text(header)
+    linker = ["-fuse-ld=lld"] if platform.system() == "Linux" else []
+    for name, ir in [("villanelle", module), ("villanelle-counted", v2_measure.counted(module))]:
+        (directory / "module.ll").write_text(ir)
+        subprocess.run(["clang", "-O3", "-flto", "-c", "module.ll", "-o", "module.o"],
+                       check=True, cwd=directory)
+        subprocess.run(["clang", "-O3", "-flto", "-Wall", "-Wextra", "-Werror", *linker,
+                        "-I.", "module.o", DRIVER / "churn.c", "-o", name], check=True, cwd=directory)
+        check(directory, name)
+    for name, flags in [("rust", []), ("rust-counted", ["--cfg", "allocation_counts"])]:
+        subprocess.run(["rustc", "--edition=2021", "-D", "warnings", "-C", "opt-level=3",
+                        *flags, HERE / "heads.rs", "-o", directory / name], check=True)
+        check(directory, name)
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory(prefix="tube-heads-") as work:
+        build(Path(sys.argv[1]).resolve(), Path(work))
