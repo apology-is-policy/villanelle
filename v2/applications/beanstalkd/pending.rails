@@ -52,6 +52,8 @@ pub control begin(
 ╞═ op.deadline_soon: ■ deadline_soon
 │ q.waiting ← q.waiting + 1
 │ q.tubes.states[0].waiting ← q.tubes.states[0].waiting + 1
+│ ? q.tubes.states[0].waiting = 1 →
+│ ┆ Δ session.refresh(~q, 0): updated │ inconsistent → ■ inconsistent
 │ ■ queued {wake}
 ╵
 
@@ -80,6 +82,8 @@ pub control begin_all(
 │ ║ n := q.tubes.states[i].waiting
 │ ║ ? n = u32.max → ■ inconsistent
 │ ║ q.tubes.states[i].waiting ← n + 1
+│ ║ ? n = 0 →
+│ ║ ┆ Δ session.refresh(~q, i): updated │ inconsistent → ■ inconsistent
 │ q.waiting ← total
 │ ■ queued {wake}
 ╵
@@ -92,6 +96,8 @@ pub control withdraw(q: &~session.queue) ■ left │ inconsistent
 │ ? q.tubes.states[0].waiting > q.tubes.states[0].watchers → ■ inconsistent
 │ q.waiting ← q.waiting - 1
 │ q.tubes.states[0].waiting ← q.tubes.states[0].waiting - 1
+│ ? q.tubes.states[0].waiting = 0 →
+│ ┆ Δ session.refresh(~q, 0): updated │ inconsistent → ■ inconsistent
 │ ■ left
 ╵
 
@@ -144,6 +150,8 @@ control subtract(q: &~session.queue, l: &lines.lists, client: usize, present: bo
 │ ║ ┆ remaining ← n - 1
 │ ║ ? u64(remaining) > u64(u32.max) → ■ inconsistent
 │ ║ q.tubes.states[i].waiting ← u32(remaining)
+│ ║ ? remaining = 0 →
+│ ║ ┆ Δ session.refresh(~q, i): updated │ inconsistent → ■ inconsistent
 │ q.waiting ← total
 │ ■ left
 ╵

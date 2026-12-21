@@ -1363,3 +1363,12 @@ fn claims_displace_tube_heads_and_release_or_expiry_restores_the_original_tube()
         171,
     );
 }
+
+#[test]
+fn a_tube_joins_the_ready_heads_on_its_first_waiter_and_leaves_on_its_last() {
+    check_client(
+        "wait_heads",
+        include_str!("beanstalkd/wait_heads.rails"),
+        78,
+    );
+}
