@@ -1,9 +1,10 @@
 //! Observe an earlier alarm on another tube without sending a command to wake the server.
 mod observer;
+mod watch_pair;
 
 use observer::{Peer, field, value};
 use std::net::SocketAddr;
-use std::time::{Duration, Instant};
+use watch_pair::pending;
 
 fn put(p: &mut Peer, tube: &str, id: u64, priority: u32, delay: u32) {
     p.exchange(
@@ -14,23 +15,6 @@ fn put(p: &mut Peer, tube: &str, id: u64, priority: u32, delay: u32) {
         format!("put {priority} {delay} 120 {}\r\n{tube}\r\n", tube.len()).as_bytes(),
         &format!("INSERTED {id}"),
     );
-}
-
-fn pending(p: &mut Peer, w: &mut Peer) {
-    w.send(b"reserve\r\n");
-    let start = Instant::now();
-    loop {
-        let all = p.document(b"stats\r\n");
-        match value(&all, "current-waiting") {
-            "1" => break,
-            "0" if start.elapsed() < Duration::from_secs(5) => std::thread::yield_now(),
-            count => panic!("expected one waiting worker, saw {count}"),
-        }
-    }
-    for tube in ["red", "blue"] {
-        let report = p.document(format!("stats-tube {tube}\r\n").as_bytes());
-        field(&report, "current-waiting", 1);
-    }
 }
 
 fn receive(w: &mut Peer, p: &mut Peer, id: u64, tube: &str) {
@@ -66,7 +50,7 @@ fn main() {
 
     // The listener has a long alarm on red. A put on blue shortens it.
     put(p, "red", 1, 8, 120);
-    pending(p, w);
+    pending(p, w, 0);
     put(p, "blue", 2, 1, 1);
     receive(w, p, 2, "blue");
     field(&p.document(b"stats\r\n"), "current-jobs-delayed", 1);
@@ -74,13 +58,13 @@ fn main() {
     // Shorten a pause with a job waiting behind it.
     p.exchange(b"pause-tube red 120\r\n", "PAUSED");
     put(p, "red", 3, 5, 0);
-    pending(p, w);
+    pending(p, w, 0);
     p.exchange(b"pause-tube red 1\r\n", "PAUSED");
     receive(w, p, 3, "red");
 
     // Kicking blue leaves the earlier job on red delayed.
     put(p, "blue", 4, 2, 120);
-    pending(p, w);
+    pending(p, w, 0);
     p.exchange(b"kick 1\r\n", "KICKED 1");
     receive(w, p, 4, "blue");
     let prior = p.document(b"stats-job 1\r\n");
