@@ -1,0 +1,89 @@
+import "../../../v2/applications/beanstalkd/jobs.rails" as jobs
+import "../../../v2/applications/beanstalkd/queues.rails" as queues
+import "../../../v2/applications/beanstalkd/schedule.rails" as schedule
+import "../../../v2/applications/beanstalkd/store.rails" as store
+import "../../../v2/applications/beanstalkd/tubes.rails" as catalog
+import "policy.rails" as policy
+import "scan.rails" as scan
+
+┄ The experiment supplies just the first element of each queue.
+┄ There are no bodies, sockets or job records. IDs distinguish
+┄ the two synthetic jobs associated with a tube.
+pub struct table {d: catalog.directory, p: policy.policy, pool: store.pool}
+
+pub control put(queue: &~[queues.entry], number: usize, delayed: bool, rank: i64) ■ stored │ invalid
+│ ? number = 0 ∨ number > 65536 → ■ invalid
+│ id := number * 2 + (? delayed → 1 │ 0)
+│ entry := queues.entry {rank, jobs.ticket {u64(id), id}}
+│ ? len(queue) = 0 →
+│ ┆ queue.push(entry)
+│ ┆ ■ stored
+│ queue[0] ← entry
+│ ■ stored
+╵
+
+control initial(t: &~schedule.tube, mode: u32) ■ set │ invalid
+│ ? t.number = 0 ∨ t.number > 65536 → ■ invalid
+│ stamp := i64(u32(t.number))
+│ ? mode = 1 ∨ mode = 3 ∨ mode = 4 ∨ mode = 5 →
+│ ┆ Δ put(~t.ready, t.number, false, stamp): stored │ invalid → ■ invalid
+│ ┆ t.watchers ← 1
+│ ┆ ? mode ≠ 5 → t.waiting ← 1
+│ ? mode = 2 ∨ mode = 3 ∨ mode = 4 →
+│ ┆ Δ put(~t.delayed, t.number, true, stamp ÷ 2): stored │ invalid → ■ invalid
+│ ? mode = 4 → t.service ← schedule.suspension.paused {1, stamp}
+│ ■ set
+╵
+
+control fill(d: &~catalog.directory, n: usize, names: &[string], mode: u32)
+    ■ filled │ invalid
+│ ? n = 0 ∨ n > 65536 ∨ mode > 5 ∨ n > len(names) → ■ invalid
+│ ? names[0] ≠ "default" → ■ invalid
+│ ↻ seed(i: usize := 0)
+│ ║ ⊢ i ≤ n
+│ ║ ? i = n → ■ filled
+│ ║ ? i > 0 →
+│ ║ ┆ Δ catalog.add(~d, names[i])
+│ ║ ┆ ├ created {slot} → ? slot ≠ i → ■ invalid
+│ ║ ┆ ├ known          → ■ invalid
+│ ║ ┆ ├ invalid        → ■ invalid
+│ ║ ┆ └ inconsistent   → ■ invalid
+│ ║ ? i ≥ len(d.states) → ■ invalid
+│ ║ Δ initial(~d.states[i], mode): set │ invalid → ■ invalid
+│ ║ ↑ seed(i + 1)
+╵
+
+┄ After a burst retire every slot between two survivors. The
+┄ three candidates see the same moves and the same peak size.
+pub control retire(t: &~table, slot: usize) ■ removed │ invalid
+│ ? slot = 0 → ■ invalid
+│ Δ catalog.check(t.d, slot): live │ missing → ■ invalid │ inconsistent → ■ invalid
+│ t.d.states[slot].ready ← []
+│ t.d.states[slot].delayed ← []
+│ t.d.states[slot].waiting ← 0
+│ t.d.states[slot].watchers ← 0
+│ Δ policy.remove(~t.p, ~t.d, slot, t.pool)
+│ ├ removed      → ■ removed
+│ ├ kept         → ■ invalid
+│ └ inconsistent → ■ invalid
+╵
+
+pub control seed(kind: u8, n: usize, stride: usize, names: &[string], mode: u32)
+    ■ made {value: table, first: scan.heads} │ invalid
+│ ? stride = 0 → ■ invalid
+│ Δ catalog.create(): made {~d}
+│ Δ fill(~d, n, names, mode): filled │ invalid → ■ invalid
+│ Δ policy.create(d, kind): made {p} │ invalid → ■ invalid
+│ Δ store.create(): made {pool}
+│ ~t := table {d, p, pool}
+│ Δ policy.select(~t.p, ~t.d, scan.query.look): found │ inconsistent → ■ invalid
+│ ↻ reduce(i: usize := 0)
+│ ║ ⊢ i ≤ n
+│ ║ ? i = n → □ start
+│ ║ ? i mod stride ≠ 0 → Δ retire(~t, i): removed │ invalid → ■ invalid
+│ ║ ↑ reduce(i + 1)
+╞═ start
+│ ┆ Δ policy.select(~t.p, ~t.d, scan.query.look)
+│ ┆ ├ found {v}    → ■ made {t, v}
+│ ┆ └ inconsistent → ■ invalid
+╵
