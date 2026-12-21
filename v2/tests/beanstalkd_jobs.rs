@@ -1110,3 +1110,12 @@ fn a_named_pause_and_report_follow_the_slot_after_listing_order_changes() {
         223,
     );
 }
+
+#[test]
+fn a_tube_choice_updates_the_admitted_peer_and_owns_its_reply() {
+    check_client(
+        "tube_choice",
+        include_str!("beanstalkd/tube_choice.rails"),
+        152,
+    );
+}
