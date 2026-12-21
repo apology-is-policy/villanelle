@@ -1073,3 +1073,12 @@ fn one_client_can_contribute_a_wait_on_each_watched_tube() {
         189,
     );
 }
+
+#[test]
+fn a_wait_is_counted_once_even_when_a_paused_offer_retries() {
+    check_client(
+        "worker_counts",
+        include_str!("beanstalkd/worker_counts.rails"),
+        214,
+    );
+}
