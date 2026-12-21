@@ -1,0 +1,402 @@
+[
+{
+"file": "ownership.rails",
+"line": 22,
+"control": "return_one",
+"kind": "inconsistent->ready",
+"old": "│ ├ missing      → ■ inconsistent",
+"new": "│ ├ missing      → ■ ready"
+},
+{
+"file": "ownership.rails",
+"line": 23,
+"control": "return_one",
+"kind": "inconsistent->ready",
+"old": "│ └ inconsistent → ■ inconsistent",
+"new": "│ └ inconsistent → ■ ready"
+},
+{
+"file": "ownership.rails",
+"line": 24,
+"control": "return_one",
+"kind": "first slot",
+"old": "│ Δ held.requeue(~q.pool, ~q.tubes.states[slot], ~book, key, cause)",
+"new": "│ Δ held.requeue(~q.pool, ~q.tubes.states[0], ~book, key, cause)"
+},
+{
+"file": "ownership.rails",
+"line": 68,
+"control": "claim",
+"kind": "missing->overflow",
+"old": "│ ├ missing      → ■ missing",
+"new": "│ ├ missing      → ■ overflow"
+},
+{
+"file": "ownership.rails",
+"line": 69,
+"control": "claim",
+"kind": "inconsistent->missing",
+"old": "│ └ inconsistent → ■ inconsistent",
+"new": "│ └ inconsistent → ■ missing"
+},
+{
+"file": "ownership.rails",
+"line": 70,
+"control": "claim",
+"kind": "first slot",
+"old": "│ Δ delivery.by_ticket(~q.pool, ~q.tubes.states[slot], ~book, key, now)",
+"new": "│ Δ delivery.by_ticket(~q.pool, ~q.tubes.states[0], ~book, key, now)"
+},
+{
+"file": "ownership.rails",
+"line": 78,
+"control": "claim",
+"kind": "first slot",
+"old": "│ ■ reserved {message, time, q.tubes.states[slot].number}",
+"new": "│ ■ reserved {message, time, q.tubes.states[0].number}"
+},
+{
+"file": "ownership.rails",
+"line": 88,
+"control": "delete",
+"kind": "missing->deleted",
+"old": "│ ├ missing      → ■ missing",
+"new": "│ ├ missing      → ■ deleted"
+},
+{
+"file": "ownership.rails",
+"line": 89,
+"control": "delete",
+"kind": "inconsistent->deleted",
+"old": "│ └ inconsistent → ■ inconsistent",
+"new": "│ └ inconsistent → ■ deleted"
+},
+{
+"file": "ownership.rails",
+"line": 90,
+"control": "delete",
+"kind": "inconsistent->deleted",
+"old": "│ Δ jobs.read(q.pool.directory, key): found {j} │ missing → ■ inconsistent",
+"new": "│ Δ jobs.read(q.pool.directory, key): found {j} │ missing → ■ deleted"
+},
+{
+"file": "ownership.rails",
+"line": 93,
+"control": "delete",
+"kind": "missing->deleted",
+"old": "│ └ held {owner, until} → ? owner ≠ book.owner → ■ missing",
+"new": "│ └ held {owner, until} → ? owner ≠ book.owner → ■ deleted"
+},
+{
+"file": "ownership.rails",
+"line": 93,
+"control": "delete",
+"kind": "≠ -> =",
+"old": "│ └ held {owner, until} → ? owner ≠ book.owner → ■ missing",
+"new": "│ └ held {owner, until} → ? owner = book.owner → ■ missing"
+},
+{
+"file": "ownership.rails",
+"line": 96,
+"control": "delete",
+"kind": "inconsistent->deleted",
+"old": "│ └ inconsistent → ■ inconsistent",
+"new": "│ └ inconsistent → ■ deleted"
+},
+{
+"file": "ownership.rails",
+"line": 97,
+"control": "delete",
+"kind": "first slot",
+"old": "│ Δ held.delete(~q.pool, ~q.tubes.states[slot], ~book, key)",
+"new": "│ Δ held.delete(~q.pool, ~q.tubes.states[0], ~book, key)"
+},
+{
+"file": "ownership.rails",
+"line": 99,
+"control": "delete",
+"kind": "missing->deleted",
+"old": "│ ├ missing      → ■ missing",
+"new": "│ ├ missing      → ■ deleted"
+},
+{
+"file": "ownership.rails",
+"line": 100,
+"control": "delete",
+"kind": "inconsistent->deleted",
+"old": "│ └ inconsistent → ■ inconsistent",
+"new": "│ └ inconsistent → ■ deleted"
+},
+{
+"file": "ownership.rails",
+"line": 116,
+"control": "alter",
+"kind": "missing->buried",
+"old": "│ ├ missing      → ■ missing",
+"new": "│ ├ missing      → ■ buried"
+},
+{
+"file": "ownership.rails",
+"line": 117,
+"control": "alter",
+"kind": "inconsistent->buried",
+"old": "│ └ inconsistent → ■ inconsistent",
+"new": "│ └ inconsistent → ■ buried"
+},
+{
+"file": "ownership.rails",
+"line": 126,
+"control": "alter",
+"kind": "first slot",
+"old": "│ │ ┆ Δ held.bury(~q.pool, ~q.tubes.states[slot], ~book, key, priority)",
+"new": "│ │ ┆ Δ held.bury(~q.pool, ~q.tubes.states[0], ~book, key, priority)"
+},
+{
+"file": "ownership.rails",
+"line": 131,
+"control": "alter",
+"kind": "first slot",
+"old": "│   ┆ Δ held.release(~q.pool, ~q.tubes.states[slot], ~book, key, priority, delay, now)",
+"new": "│   ┆ Δ held.release(~q.pool, ~q.tubes.states[0], ~book, key, priority, delay, now)"
+},
+{
+"file": "session.rails",
+"line": 220,
+"control": "delete_free",
+"kind": "missing->deleted",
+"old": "│ Δ locate(q, id): found {key, slot} │ missing → ■ missing │ inconsistent → ■ inconsistent",
+"new": "│ Δ locate(q, id): found {key, slot} │ missing → ■ deleted │ inconsistent → ■ inconsistent"
+},
+{
+"file": "session.rails",
+"line": 220,
+"control": "delete_free",
+"kind": "inconsistent->deleted",
+"old": "│ Δ locate(q, id): found {key, slot} │ missing → ■ missing │ inconsistent → ■ inconsistent",
+"new": "│ Δ locate(q, id): found {key, slot} │ missing → ■ missing │ inconsistent → ■ deleted"
+},
+{
+"file": "session.rails",
+"line": 228,
+"control": "delete_ticket",
+"kind": "inconsistent->deleted",
+"old": "│ └ inconsistent → ■ inconsistent",
+"new": "│ └ inconsistent → ■ deleted"
+},
+{
+"file": "session.rails",
+"line": 229,
+"control": "delete_ticket",
+"kind": "first slot",
+"old": "│ Δ store.delete_ticket(~q.pool, ~q.tubes.states[slot], key)",
+"new": "│ Δ store.delete_ticket(~q.pool, ~q.tubes.states[0], key)"
+},
+{
+"file": "session.rails",
+"line": 231,
+"control": "delete_ticket",
+"kind": "missing->deleted",
+"old": "│ ├ missing      → ■ missing",
+"new": "│ ├ missing      → ■ deleted"
+},
+{
+"file": "session.rails",
+"line": 232,
+"control": "delete_ticket",
+"kind": "inconsistent->deleted",
+"old": "│ └ inconsistent → ■ inconsistent",
+"new": "│ └ inconsistent → ■ deleted"
+},
+{
+"file": "session.rails",
+"line": 238,
+"control": "after_delete",
+"kind": "deleted->inconsistent",
+"old": "│ ? ¬release → ■ deleted",
+"new": "│ ? ¬release → ■ inconsistent"
+},
+{
+"file": "session.rails",
+"line": 238,
+"control": "after_delete",
+"kind": "no guard",
+"old": "│ ? ¬release → ■ deleted",
+"new": null
+},
+{
+"file": "session.rails",
+"line": 240,
+"control": "after_delete",
+"kind": "deleted->inconsistent",
+"old": "│ ├ removed      → ■ deleted",
+"new": "│ ├ removed      → ■ inconsistent"
+},
+{
+"file": "session.rails",
+"line": 241,
+"control": "after_delete",
+"kind": "inconsistent->deleted",
+"old": "│ ├ kept         → ■ inconsistent",
+"new": "│ ├ kept         → ■ deleted"
+},
+{
+"file": "session.rails",
+"line": 242,
+"control": "after_delete",
+"kind": "inconsistent->deleted",
+"old": "│ ├ missing      → ■ inconsistent",
+"new": "│ ├ missing      → ■ deleted"
+},
+{
+"file": "session.rails",
+"line": 243,
+"control": "after_delete",
+"kind": "inconsistent->deleted",
+"old": "│ └ inconsistent → ■ inconsistent",
+"new": "│ └ inconsistent → ■ deleted"
+},
+{
+"file": "tube_lifetime.rails",
+"line": 25,
+"control": "remaining",
+"kind": "inconsistent->keep",
+"old": "│ ? live < removed → ■ inconsistent",
+"new": "│ ? live < removed → ■ keep"
+},
+{
+"file": "tube_lifetime.rails",
+"line": 25,
+"control": "remaining",
+"kind": "no guard",
+"old": "│ ? live < removed → ■ inconsistent",
+"new": null
+},
+{
+"file": "tube_lifetime.rails",
+"line": 25,
+"control": "remaining",
+"kind": "< -> ≤",
+"old": "│ ? live < removed → ■ inconsistent",
+"new": "│ ? live ≤ removed → ■ inconsistent"
+},
+{
+"file": "tube_lifetime.rails",
+"line": 27,
+"control": "remaining",
+"kind": "keep->unused",
+"old": "│ ? live > removed → ■ keep",
+"new": "│ ? live > removed → ■ unused"
+},
+{
+"file": "tube_lifetime.rails",
+"line": 27,
+"control": "remaining",
+"kind": "no guard",
+"old": "│ ? live > removed → ■ keep",
+"new": null
+},
+{
+"file": "tube_lifetime.rails",
+"line": 27,
+"control": "remaining",
+"kind": "> -> ≥",
+"old": "│ ? live > removed → ■ keep",
+"new": "│ ? live ≥ removed → ■ keep"
+},
+{
+"file": "tubes.rails",
+"line": 188,
+"control": "last_slot",
+"kind": "< -> ≤",
+"old": "    ■ found {last: usize} ⇐ last < len(d.labels)",
+"new": "    ■ found {last: usize} ⇐ last ≤ len(d.labels)"
+},
+{
+"file": "tubes.rails",
+"line": 191,
+"control": "last_slot",
+"kind": "no guard",
+"old": "│ ? n = 0 → ■ inconsistent",
+"new": null
+},
+{
+"file": "tubes.rails",
+"line": 191,
+"control": "last_slot",
+"kind": "= -> ≠",
+"old": "│ ? n = 0 → ■ inconsistent",
+"new": "│ ? n ≠ 0 → ■ inconsistent"
+},
+{
+"file": "tubes.rails",
+"line": 192,
+"control": "last_slot",
+"kind": "- 1 -> none",
+"old": "│ last := d.order[n - 1]",
+"new": "│ last := d.order[n]"
+},
+{
+"file": "tubes.rails",
+"line": 194,
+"control": "last_slot",
+"kind": "no guard",
+"old": "│ ? d.labels[last].at ≠ n - 1 → ■ inconsistent",
+"new": null
+},
+{
+"file": "tubes.rails",
+"line": 194,
+"control": "last_slot",
+"kind": "≠ -> =",
+"old": "│ ? d.labels[last].at ≠ n - 1 → ■ inconsistent",
+"new": "│ ? d.labels[last].at = n - 1 → ■ inconsistent"
+},
+{
+"file": "tubes.rails",
+"line": 194,
+"control": "last_slot",
+"kind": "- 1 -> none",
+"old": "│ ? d.labels[last].at ≠ n - 1 → ■ inconsistent",
+"new": "│ ? d.labels[last].at ≠ n → ■ inconsistent"
+},
+{
+"file": "tubes.rails",
+"line": 203,
+"control": "before_delete",
+"kind": "< -> ≤",
+"old": "    ■ checked {release: bool} ⇐ slot < len(d.states)",
+"new": "    ■ checked {release: bool} ⇐ slot ≤ len(d.states)"
+},
+{
+"file": "tubes.rails",
+"line": 207,
+"control": "before_delete",
+"kind": "first slot",
+"old": "│ Δ life.after_delete(pool, d.states[slot])",
+"new": "│ Δ life.after_delete(pool, d.states[0])"
+},
+{
+"file": "tubes.rails",
+"line": 208,
+"control": "before_delete",
+"kind": "false -> true",
+"old": "│ ├ keep         → ■ checked {false}",
+"new": "│ ├ keep         → ■ checked {true}"
+},
+{
+"file": "tubes.rails",
+"line": 211,
+"control": "before_delete",
+"kind": "true -> false",
+"old": "│ Δ last_slot(d, slot): found → ■ checked {true} │ inconsistent → ■ inconsistent",
+"new": "│ Δ last_slot(d, slot): found → ■ checked {false} │ inconsistent → ■ inconsistent"
+},
+{
+"file": "tubes.rails",
+"line": 222,
+"control": "remove",
+"kind": "inconsistent->removed",
+"old": "│ Δ last_slot(d, slot): found {last} │ inconsistent → ■ inconsistent",
+"new": "│ Δ last_slot(d, slot): found {last} │ inconsistent → ■ removed"
+}
+]

@@ -1,0 +1,58 @@
+[
+{
+"file": "reserve_next.rails",
+"line": 50,
+"control": "reserve",
+"kind": "∧ -> ∨",
+"old": "╞═ state.sent ∧ r.reserved: ■ reserved {message, until, number}",
+"new": "╞═ state.sent ∨ r.reserved: ■ reserved {message, until, number}"
+},
+{
+"file": "session.rails",
+"line": 300,
+"control": "pause_on",
+"kind": "inconsistent->paused",
+"old": "│ Δ selected(q, slot): valid │ inconsistent → ■ inconsistent",
+"new": "│ Δ selected(q, slot): valid │ inconsistent → ■ paused"
+},
+{
+"file": "session.rails",
+"line": 301,
+"control": "pause_on",
+"kind": "first slot",
+"old": "│ forward set_pause(~q.tubes.states[slot], now, delay)",
+"new": "│ forward set_pause(~q.tubes.states[0], now, delay)"
+},
+{
+"file": "session.rails",
+"line": 353,
+"control": "tube_report_on",
+"kind": "first slot",
+"old": "│ forward describe(q.pool, q.tubes.states[slot], q.tubes.labels[slot].name, now)",
+"new": "│ forward describe(q.pool, q.tubes.states[0], q.tubes.labels[slot].name, now)"
+},
+{
+"file": "session.rails",
+"line": 353,
+"control": "tube_report_on",
+"kind": "first slot",
+"old": "│ forward describe(q.pool, q.tubes.states[slot], q.tubes.labels[slot].name, now)",
+"new": "│ forward describe(q.pool, q.tubes.states[slot], q.tubes.labels[0].name, now)"
+},
+{
+"file": "tube_choice.rails",
+"line": 17,
+"control": "use_tube",
+"kind": "no guard",
+"old": "│ ? position ≠ usize.max → ■ inconsistent",
+"new": null
+},
+{
+"file": "tube_choice.rails",
+"line": 17,
+"control": "use_tube",
+"kind": "≠ -> =",
+"old": "│ ? position ≠ usize.max → ■ inconsistent",
+"new": "│ ? position = usize.max → ■ inconsistent"
+}
+]

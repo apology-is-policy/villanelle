@@ -1,0 +1,202 @@
+[
+{
+"file": "client.rails",
+"line": 67,
+"control": "close",
+"kind": "end stalled->closed",
+"old": "│   ┆   ┆ ■ stalled",
+"new": "│   ┆   ┆ ■ closed"
+},
+{
+"file": "session.rails",
+"line": 130,
+"control": "selected",
+"kind": "< -> ≤",
+"old": "    ■ valid ⇐ slot < len(q.tubes.labels) ∧ slot < len(q.tubes.states)",
+"new": "    ■ valid ⇐ slot ≤ len(q.tubes.labels) ∧ slot < len(q.tubes.states)"
+},
+{
+"file": "session.rails",
+"line": 130,
+"control": "selected",
+"kind": "< -> ≤",
+"old": "    ■ valid ⇐ slot < len(q.tubes.labels) ∧ slot < len(q.tubes.states)",
+"new": "    ■ valid ⇐ slot < len(q.tubes.labels) ∧ slot ≤ len(q.tubes.states)"
+},
+{
+"file": "session.rails",
+"line": 130,
+"control": "selected",
+"kind": "∧ -> ∨",
+"old": "    ■ valid ⇐ slot < len(q.tubes.labels) ∧ slot < len(q.tubes.states)",
+"new": "    ■ valid ⇐ slot < len(q.tubes.labels) ∨ slot < len(q.tubes.states)"
+},
+{
+"file": "session.rails",
+"line": 131,
+"control": "selected",
+"kind": "end inconsistent->valid",
+"old": "    ■ inconsistent",
+"new": "    ■ valid"
+},
+{
+"file": "session.rails",
+"line": 132,
+"control": "selected",
+"kind": "inconsistent->valid",
+"old": "│ Δ storage(q): valid │ inconsistent → ■ inconsistent",
+"new": "│ Δ storage(q): valid │ inconsistent → ■ valid"
+},
+{
+"file": "session.rails",
+"line": 134,
+"control": "selected",
+"kind": "valid->inconsistent",
+"old": "│ ├ live         → ■ valid",
+"new": "│ ├ live         → ■ inconsistent"
+},
+{
+"file": "session.rails",
+"line": 135,
+"control": "selected",
+"kind": "inconsistent->valid",
+"old": "│ ├ missing      → ■ inconsistent",
+"new": "│ ├ missing      → ■ valid"
+},
+{
+"file": "session.rails",
+"line": 136,
+"control": "selected",
+"kind": "inconsistent->valid",
+"old": "│ └ inconsistent → ■ inconsistent",
+"new": "│ └ inconsistent → ■ valid"
+},
+{
+"file": "session.rails",
+"line": 145,
+"control": "begin_on",
+"kind": "inconsistent->no_ids",
+"old": "│ Δ selected(q, slot): valid │ inconsistent → ■ inconsistent",
+"new": "│ Δ selected(q, slot): valid │ inconsistent → ■ no_ids"
+},
+{
+"file": "session.rails",
+"line": 212,
+"control": "head_on",
+"kind": "inconsistent->missing",
+"old": "│ Δ selected(q, slot): valid │ inconsistent → ■ inconsistent",
+"new": "│ Δ selected(q, slot): valid │ inconsistent → ■ missing"
+},
+{
+"file": "session.rails",
+"line": 274,
+"control": "kick_on",
+"kind": "first slot",
+"old": "│ t: &~schedule.tube := ~q.tubes.states[slot]",
+"new": "│ t: &~schedule.tube := ~q.tubes.states[0]"
+},
+{
+"file": "wait_hall.rails",
+"line": 96,
+"control": "retire",
+"kind": "no assignment",
+"old": "│ q.people ← people",
+"new": null
+},
+{
+"file": "wait_hall.rails",
+"line": 113,
+"control": "return_jobs",
+"kind": "end inconsistent->left",
+"old": "│ ■ inconsistent",
+"new": "│ ■ left"
+},
+{
+"file": "wait_hall.rails",
+"line": 122,
+"control": "depart_from",
+"kind": "inconsistent->left",
+"old": "│ └ inconsistent → ■ inconsistent",
+"new": "│ └ inconsistent → ■ left"
+},
+{
+"file": "wait_hall.rails",
+"line": 140,
+"control": "close_failed",
+"kind": "≠ -> =",
+"old": "│ pending := len(book.due.items) ≠ 0",
+"new": "│ pending := len(book.due.items) = 0"
+},
+{
+"file": "wait_hall.rails",
+"line": 141,
+"control": "close_failed",
+"kind": "= -> ≠",
+"old": "│ ? book.owner = key.owner →",
+"new": "│ ? book.owner ≠ key.owner →"
+},
+{
+"file": "wait_hall.rails",
+"line": 153,
+"control": "close_failed",
+"kind": "stalled->released",
+"old": "│ ? pending → ■ stalled",
+"new": "│ ? pending → ■ released"
+},
+{
+"file": "wait_hall.rails",
+"line": 153,
+"control": "close_failed",
+"kind": "no guard",
+"old": "│ ? pending → ■ stalled",
+"new": null
+},
+{
+"file": "wait_hall.rails",
+"line": 154,
+"control": "close_failed",
+"kind": "end released->stalled",
+"old": "│ ■ released",
+"new": "│ ■ stalled"
+},
+{
+"file": "wait_hall.rails",
+"line": 175,
+"control": "disconnect",
+"kind": "inconsistent->left",
+"old": "│ └ inconsistent → ■ inconsistent",
+"new": "│ └ inconsistent → ■ left"
+},
+{
+"file": "wait_hall.rails",
+"line": 176,
+"control": "disconnect",
+"kind": "no guard",
+"old": "│ ? len(book.due.items) = 0 → forward return_jobs(common, ~book, saved)",
+"new": null
+},
+{
+"file": "wait_hall.rails",
+"line": 176,
+"control": "disconnect",
+"kind": "= -> ≠",
+"old": "│ ? len(book.due.items) = 0 → forward return_jobs(common, ~book, saved)",
+"new": "│ ? len(book.due.items) ≠ 0 → forward return_jobs(common, ~book, saved)"
+},
+{
+"file": "wake.rails",
+"line": 34,
+"control": "kick",
+"kind": "first slot",
+"old": "│ Δ store.begin_kicks(q.tubes.states[slot], bound): started {~plan}",
+"new": "│ Δ store.begin_kicks(q.tubes.states[0], bound): started {~plan}"
+},
+{
+"file": "wake.rails",
+"line": 37,
+"control": "kick",
+"kind": "first slot",
+"old": "│ ║ Δ store.next_kick(~plan, ~q.pool, ~q.tubes.states[slot])",
+"new": "│ ║ Δ store.next_kick(~plan, ~q.pool, ~q.tubes.states[0])"
+}
+]
