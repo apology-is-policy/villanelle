@@ -887,3 +887,12 @@ fn reset_the_waiting_turn_only_when_the_slot_changes_name() {
 fn use_takes_the_new_name_before_dropping_the_old_one() {
     check_client("use_tube", include_str!("beanstalkd/use_tube.rails"), 120);
 }
+
+#[test]
+fn count_a_watch_once_even_when_the_tube_is_full() {
+    check_client(
+        "watch_tube",
+        include_str!("beanstalkd/watch_tube.rails"),
+        110,
+    );
+}

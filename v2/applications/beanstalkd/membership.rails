@@ -65,3 +65,44 @@ pub control select(
 │ └ inconsistent
 │ Δ drop_user(pool, ~d, slot): dropped → ■ inconsistent │ inconsistent → ■ inconsistent
 ╵
+
+┄ A peer may change watches only outside a wait. Check the
+┄ ticket and the old watches before creating a new name.
+control idle(d: &tubes.directory, r: &room.directory, key: room.ticket)
+    ■ ready {count: usize} ⇐ key.client < len(r.lists.watching)
+    ■ busy
+    ■ inconsistent
+│ Δ room.find(r, key): active {position} │ missing → ■ inconsistent
+│ ? position ≠ usize.max → ■ busy
+│ client := key.client
+│ ? client ≥ len(r.lists.watching) ∨ len(r.lists.lines) ≠ len(d.labels) → ■ inconsistent
+│ n := len(r.lists.watching[client])
+│ ? n = 0 → ■ inconsistent
+│ ∀ w ∈ r.lists.watching[client]
+│ ║ ? w.at ≠ usize.max → ■ busy
+│ ║ i := w.tube
+│ ║ Δ tubes.check(d, i): live │ missing → ■ inconsistent │ inconsistent → ■ inconsistent
+│ ║ ? d.states[i].watchers ≤ d.states[i].waiting → ■ inconsistent
+│ ■ ready {n}
+╵
+
+pub control watch(d: &~tubes.directory, r: &~room.directory, key: room.ticket, name: &string)
+    ■ watching {count: usize} │ invalid │ full │ busy │ inconsistent
+│ Δ idle(d, r, key): ready {n} │ busy → ■ busy │ inconsistent → ■ inconsistent
+│ Δ ensure(~d, ~r, name): found {slot} │ invalid → ■ invalid │ inconsistent → ■ inconsistent
+│ client := key.client
+│ ? slot ≥ len(d.states) ∨ client ≥ len(r.lists.watching) → ■ inconsistent
+│ old := d.states[slot].watchers
+│ ? old = u32.max →
+│ ┆ ∀ w ∈ r.lists.watching[client]
+│ ┆ ║ ? w.tube = slot → ■ watching {n}
+│ ┆ ■ full
+│ Δ lines.subscribe(~r.lists, client, slot)
+│ ├ known   → ■ watching {n}
+│ ├ busy    → ■ busy
+│ ├ invalid → ■ inconsistent
+│ └ added
+│ d.states[slot].watchers ← old + 1
+│ ? client ≥ len(r.lists.watching) → ■ inconsistent
+│ ■ watching {len(r.lists.watching[client])}
+╵

@@ -1,0 +1,189 @@
+import "../../applications/beanstalkd/membership.rails" as member
+import "../../applications/beanstalkd/tubes.rails" as tubes
+import "../../applications/beanstalkd/wait_room.rails" as room
+import "../../applications/beanstalkd/waiting_lines.rails" as lines
+
+pub control join(d: &~tubes.directory, r: &~room.directory, owner: u64)
+    ■ joined {key: room.ticket} │ broken
+│ ? len(d.states) = 0 → ■ broken
+│ ? d.states[0].users = u32.max ∨ d.states[0].watchers = u32.max → ■ broken
+│ Δ room.join(~r, owner): joined {key} │ stale → ■ broken │ inconsistent → ■ broken
+│ d.states[0].users ← d.states[0].users + 1
+│ d.states[0].watchers ← d.states[0].watchers + 1
+│ ■ joined {key}
+╵
+
+control setup(d: &~tubes.directory, r: &~room.directory, mode: u8)
+    ■ set {key: room.ticket} │ broken
+│ Δ join(~d, ~r, 11): joined {key} │ broken → ■ broken
+│ Δ member.ensure(~d, ~r, "red"): found │ invalid → ■ broken │ inconsistent → ■ broken
+│ ? len(d.states) ≠ 2 ∨ len(r.clients) = 0 ∨ len(r.lists.watching) = 0 → ■ broken
+│ d.states[1].users ← 1
+│ ? mode = 1 →
+│ ┆ d.states[1].watchers ← u32.max
+│ ┆ ■ set {key}
+│ ? mode = 2 →
+│ ┆ d.states[0].watchers ← u32.max
+│ ┆ ■ set {key}
+│ ? mode = 3 →
+│ ┆ r.clients[0].position ← 0
+│ ┆ ■ set {key}
+│ ? mode = 4 →
+│ ┆ Δ lines.enter(~r.lists, 0)
+│ ┆ ├ queued  → ■ set {key}
+│ ┆ ├ invalid → ■ broken
+│ ┆ └ busy    → ■ broken
+│ ? mode = 5 → ■ set {room.ticket {0, 10}}
+│ ? mode = 6 →
+│ ┆ d.states[0].waiting ← 1
+│ ┆ ■ set {key}
+│ ? mode = 7 →
+│ ┆ d.states[0].number ← 0
+│ ┆ ■ set {key}
+│ ? mode = 8 →
+│ ┆ d.states[0].watchers ← 0
+│ ┆ ■ set {key}
+│ ? mode = 9 →
+│ ┆ Δ r.lists.watching[0].pop(): item → ■ set {key} │ empty → ■ broken
+│ ? mode = 10 →
+│ ┆ Δ r.lists.lines.pop(): item → ■ set {key} │ empty → ■ broken
+│ ■ set {key}
+╵
+
+pub control probe(mode: u8, names: [string])
+    ■ seen {events: [usize], watches: [usize], labels: [string], counts: [u32]}
+    ■ broken
+│ Δ tubes.create(): made {~d}
+│ Δ room.create(): made {~r}
+│ Δ setup(~d, ~r, mode): set {key} │ broken → ■ broken
+│ ~events: [usize] := []
+│ ∀ name ∈ names
+│ ║ Δ member.watch(~d, ~r, key, name)
+│ ║ ├ watching {n} → events.push(n)
+│ ║ ├ invalid      → events.push(0)
+│ ║ ├ busy         → events.push(97)
+│ ║ ├ full         → events.push(98)
+│ ║ └ inconsistent → events.push(99)
+│ ~watches: [usize] := []
+│ ? len(r.lists.watching) = 0 → ■ broken
+│ ∀ w ∈ r.lists.watching[0]
+│ ║ watches.push(w.tube)
+│ ~labels: [string] := []
+│ ~counts: [u32] := []
+│ ∀ i ∈ d.order
+│ ║ ? i ≥ len(d.labels) ∨ i ≥ len(d.states) → ■ broken
+│ ║ labels.push(clone(d.labels[i].name))
+│ ║ counts.push(d.states[i].watchers)
+│ ■ seen {events, watches, labels, counts}
+╵
+
+//! run probe(0, []) => done seen {[], [0], ["default", "red"], [1, 0]}
+//! run probe(0, ["default"]) => done seen {[1], [0], ["default", "red"], [1, 0]}
+//! run probe(0, ["red", "red"]) => done seen {[2, 2], [0, 1], ["default", "red"], [1, 1]}
+//! run probe(0, ["one", "two", "one", "red", "default", "red"]) => done seen {[2, 3, 3, 4, 4, 4], [0, 2, 3, 1], ["default", "red", "one", "two"], [1, 1, 1, 1]}
+//! run probe(0, ["bad name", "one"]) => done seen {[0, 2], [0, 2], ["default", "red", "one"], [1, 0, 1]}
+//! run probe(0, ["-no", "", "one", "two", "red"]) => done seen {[0, 0, 2, 3, 4], [0, 2, 3, 1], ["default", "red", "one", "two"], [1, 1, 1, 1]}
+//! run probe(0, ["blue", "blue"]) => done seen {[2, 2], [0, 2], ["default", "red", "blue"], [1, 0, 1]}
+//! run probe(0, ["red", "green", "default", "red"]) => done seen {[2, 3, 3, 3], [0, 1, 2], ["default", "red", "green"], [1, 1, 1]}
+//! run probe(0, ["1", "2", "3", "4", "5", "1", "2", "4"]) => done seen {[2, 3, 4, 5, 6, 6, 6, 6], [0, 2, 3, 4, 5, 6], ["default", "red", "1", "2", "3", "4", "5"], [1, 0, 1, 1, 1, 1, 1]}
+//! run probe(0, ["default", "red", "blue", "default"]) => done seen {[1, 2, 3, 3], [0, 1, 2], ["default", "red", "blue"], [1, 1, 1]}
+//! run probe(1, []) => done seen {[], [0], ["default", "red"], [1, 4294967295]}
+//! run probe(1, ["default"]) => done seen {[1], [0], ["default", "red"], [1, 4294967295]}
+//! run probe(1, ["red", "red"]) => done seen {[98, 98], [0], ["default", "red"], [1, 4294967295]}
+//! run probe(1, ["one", "two", "one", "red", "default", "red"]) => done seen {[2, 3, 3, 98, 3, 98], [0, 2, 3], ["default", "red", "one", "two"], [1, 4294967295, 1, 1]}
+//! run probe(1, ["bad name", "one"]) => done seen {[0, 2], [0, 2], ["default", "red", "one"], [1, 4294967295, 1]}
+//! run probe(1, ["-no", "", "one", "two", "red"]) => done seen {[0, 0, 2, 3, 98], [0, 2, 3], ["default", "red", "one", "two"], [1, 4294967295, 1, 1]}
+//! run probe(1, ["blue", "blue"]) => done seen {[2, 2], [0, 2], ["default", "red", "blue"], [1, 4294967295, 1]}
+//! run probe(1, ["red", "green", "default", "red"]) => done seen {[98, 2, 2, 98], [0, 2], ["default", "red", "green"], [1, 4294967295, 1]}
+//! run probe(1, ["1", "2", "3", "4", "5", "1", "2", "4"]) => done seen {[2, 3, 4, 5, 6, 6, 6, 6], [0, 2, 3, 4, 5, 6], ["default", "red", "1", "2", "3", "4", "5"], [1, 4294967295, 1, 1, 1, 1, 1]}
+//! run probe(1, ["default", "red", "blue", "default"]) => done seen {[1, 98, 2, 2], [0, 2], ["default", "red", "blue"], [1, 4294967295, 1]}
+//! run probe(2, []) => done seen {[], [0], ["default", "red"], [4294967295, 0]}
+//! run probe(2, ["default"]) => done seen {[1], [0], ["default", "red"], [4294967295, 0]}
+//! run probe(2, ["red", "red"]) => done seen {[2, 2], [0, 1], ["default", "red"], [4294967295, 1]}
+//! run probe(2, ["one", "two", "one", "red", "default", "red"]) => done seen {[2, 3, 3, 4, 4, 4], [0, 2, 3, 1], ["default", "red", "one", "two"], [4294967295, 1, 1, 1]}
+//! run probe(2, ["bad name", "one"]) => done seen {[0, 2], [0, 2], ["default", "red", "one"], [4294967295, 0, 1]}
+//! run probe(2, ["-no", "", "one", "two", "red"]) => done seen {[0, 0, 2, 3, 4], [0, 2, 3, 1], ["default", "red", "one", "two"], [4294967295, 1, 1, 1]}
+//! run probe(2, ["blue", "blue"]) => done seen {[2, 2], [0, 2], ["default", "red", "blue"], [4294967295, 0, 1]}
+//! run probe(2, ["red", "green", "default", "red"]) => done seen {[2, 3, 3, 3], [0, 1, 2], ["default", "red", "green"], [4294967295, 1, 1]}
+//! run probe(2, ["1", "2", "3", "4", "5", "1", "2", "4"]) => done seen {[2, 3, 4, 5, 6, 6, 6, 6], [0, 2, 3, 4, 5, 6], ["default", "red", "1", "2", "3", "4", "5"], [4294967295, 0, 1, 1, 1, 1, 1]}
+//! run probe(2, ["default", "red", "blue", "default"]) => done seen {[1, 2, 3, 3], [0, 1, 2], ["default", "red", "blue"], [4294967295, 1, 1]}
+//! run probe(3, []) => done seen {[], [0], ["default", "red"], [1, 0]}
+//! run probe(3, ["default"]) => done seen {[97], [0], ["default", "red"], [1, 0]}
+//! run probe(3, ["red", "red"]) => done seen {[97, 97], [0], ["default", "red"], [1, 0]}
+//! run probe(3, ["one", "two", "one", "red", "default", "red"]) => done seen {[97, 97, 97, 97, 97, 97], [0], ["default", "red"], [1, 0]}
+//! run probe(3, ["bad name", "one"]) => done seen {[97, 97], [0], ["default", "red"], [1, 0]}
+//! run probe(3, ["-no", "", "one", "two", "red"]) => done seen {[97, 97, 97, 97, 97], [0], ["default", "red"], [1, 0]}
+//! run probe(3, ["blue", "blue"]) => done seen {[97, 97], [0], ["default", "red"], [1, 0]}
+//! run probe(3, ["red", "green", "default", "red"]) => done seen {[97, 97, 97, 97], [0], ["default", "red"], [1, 0]}
+//! run probe(3, ["1", "2", "3", "4", "5", "1", "2", "4"]) => done seen {[97, 97, 97, 97, 97, 97, 97, 97], [0], ["default", "red"], [1, 0]}
+//! run probe(3, ["default", "red", "blue", "default"]) => done seen {[97, 97, 97, 97], [0], ["default", "red"], [1, 0]}
+//! run probe(4, []) => done seen {[], [0], ["default", "red"], [1, 0]}
+//! run probe(4, ["default"]) => done seen {[97], [0], ["default", "red"], [1, 0]}
+//! run probe(4, ["red", "red"]) => done seen {[97, 97], [0], ["default", "red"], [1, 0]}
+//! run probe(4, ["one", "two", "one", "red", "default", "red"]) => done seen {[97, 97, 97, 97, 97, 97], [0], ["default", "red"], [1, 0]}
+//! run probe(4, ["bad name", "one"]) => done seen {[97, 97], [0], ["default", "red"], [1, 0]}
+//! run probe(4, ["-no", "", "one", "two", "red"]) => done seen {[97, 97, 97, 97, 97], [0], ["default", "red"], [1, 0]}
+//! run probe(4, ["blue", "blue"]) => done seen {[97, 97], [0], ["default", "red"], [1, 0]}
+//! run probe(4, ["red", "green", "default", "red"]) => done seen {[97, 97, 97, 97], [0], ["default", "red"], [1, 0]}
+//! run probe(4, ["1", "2", "3", "4", "5", "1", "2", "4"]) => done seen {[97, 97, 97, 97, 97, 97, 97, 97], [0], ["default", "red"], [1, 0]}
+//! run probe(4, ["default", "red", "blue", "default"]) => done seen {[97, 97, 97, 97], [0], ["default", "red"], [1, 0]}
+//! run probe(5, []) => done seen {[], [0], ["default", "red"], [1, 0]}
+//! run probe(5, ["default"]) => done seen {[99], [0], ["default", "red"], [1, 0]}
+//! run probe(5, ["red", "red"]) => done seen {[99, 99], [0], ["default", "red"], [1, 0]}
+//! run probe(5, ["one", "two", "one", "red", "default", "red"]) => done seen {[99, 99, 99, 99, 99, 99], [0], ["default", "red"], [1, 0]}
+//! run probe(5, ["bad name", "one"]) => done seen {[99, 99], [0], ["default", "red"], [1, 0]}
+//! run probe(5, ["-no", "", "one", "two", "red"]) => done seen {[99, 99, 99, 99, 99], [0], ["default", "red"], [1, 0]}
+//! run probe(5, ["blue", "blue"]) => done seen {[99, 99], [0], ["default", "red"], [1, 0]}
+//! run probe(5, ["red", "green", "default", "red"]) => done seen {[99, 99, 99, 99], [0], ["default", "red"], [1, 0]}
+//! run probe(5, ["1", "2", "3", "4", "5", "1", "2", "4"]) => done seen {[99, 99, 99, 99, 99, 99, 99, 99], [0], ["default", "red"], [1, 0]}
+//! run probe(5, ["default", "red", "blue", "default"]) => done seen {[99, 99, 99, 99], [0], ["default", "red"], [1, 0]}
+//! run probe(6, []) => done seen {[], [0], ["default", "red"], [1, 0]}
+//! run probe(6, ["default"]) => done seen {[99], [0], ["default", "red"], [1, 0]}
+//! run probe(6, ["red", "red"]) => done seen {[99, 99], [0], ["default", "red"], [1, 0]}
+//! run probe(6, ["one", "two", "one", "red", "default", "red"]) => done seen {[99, 99, 99, 99, 99, 99], [0], ["default", "red"], [1, 0]}
+//! run probe(6, ["bad name", "one"]) => done seen {[99, 99], [0], ["default", "red"], [1, 0]}
+//! run probe(6, ["-no", "", "one", "two", "red"]) => done seen {[99, 99, 99, 99, 99], [0], ["default", "red"], [1, 0]}
+//! run probe(6, ["blue", "blue"]) => done seen {[99, 99], [0], ["default", "red"], [1, 0]}
+//! run probe(6, ["red", "green", "default", "red"]) => done seen {[99, 99, 99, 99], [0], ["default", "red"], [1, 0]}
+//! run probe(6, ["1", "2", "3", "4", "5", "1", "2", "4"]) => done seen {[99, 99, 99, 99, 99, 99, 99, 99], [0], ["default", "red"], [1, 0]}
+//! run probe(6, ["default", "red", "blue", "default"]) => done seen {[99, 99, 99, 99], [0], ["default", "red"], [1, 0]}
+//! run probe(7, []) => done seen {[], [0], ["default", "red"], [1, 0]}
+//! run probe(7, ["default"]) => done seen {[99], [0], ["default", "red"], [1, 0]}
+//! run probe(7, ["red", "red"]) => done seen {[99, 99], [0], ["default", "red"], [1, 0]}
+//! run probe(7, ["one", "two", "one", "red", "default", "red"]) => done seen {[99, 99, 99, 99, 99, 99], [0], ["default", "red"], [1, 0]}
+//! run probe(7, ["bad name", "one"]) => done seen {[99, 99], [0], ["default", "red"], [1, 0]}
+//! run probe(7, ["-no", "", "one", "two", "red"]) => done seen {[99, 99, 99, 99, 99], [0], ["default", "red"], [1, 0]}
+//! run probe(7, ["blue", "blue"]) => done seen {[99, 99], [0], ["default", "red"], [1, 0]}
+//! run probe(7, ["red", "green", "default", "red"]) => done seen {[99, 99, 99, 99], [0], ["default", "red"], [1, 0]}
+//! run probe(7, ["1", "2", "3", "4", "5", "1", "2", "4"]) => done seen {[99, 99, 99, 99, 99, 99, 99, 99], [0], ["default", "red"], [1, 0]}
+//! run probe(7, ["default", "red", "blue", "default"]) => done seen {[99, 99, 99, 99], [0], ["default", "red"], [1, 0]}
+//! run probe(8, []) => done seen {[], [0], ["default", "red"], [0, 0]}
+//! run probe(8, ["default"]) => done seen {[99], [0], ["default", "red"], [0, 0]}
+//! run probe(8, ["red", "red"]) => done seen {[99, 99], [0], ["default", "red"], [0, 0]}
+//! run probe(8, ["one", "two", "one", "red", "default", "red"]) => done seen {[99, 99, 99, 99, 99, 99], [0], ["default", "red"], [0, 0]}
+//! run probe(8, ["bad name", "one"]) => done seen {[99, 99], [0], ["default", "red"], [0, 0]}
+//! run probe(8, ["-no", "", "one", "two", "red"]) => done seen {[99, 99, 99, 99, 99], [0], ["default", "red"], [0, 0]}
+//! run probe(8, ["blue", "blue"]) => done seen {[99, 99], [0], ["default", "red"], [0, 0]}
+//! run probe(8, ["red", "green", "default", "red"]) => done seen {[99, 99, 99, 99], [0], ["default", "red"], [0, 0]}
+//! run probe(8, ["1", "2", "3", "4", "5", "1", "2", "4"]) => done seen {[99, 99, 99, 99, 99, 99, 99, 99], [0], ["default", "red"], [0, 0]}
+//! run probe(8, ["default", "red", "blue", "default"]) => done seen {[99, 99, 99, 99], [0], ["default", "red"], [0, 0]}
+//! run probe(9, []) => done seen {[], [], ["default", "red"], [1, 0]}
+//! run probe(9, ["default"]) => done seen {[99], [], ["default", "red"], [1, 0]}
+//! run probe(9, ["red", "red"]) => done seen {[99, 99], [], ["default", "red"], [1, 0]}
+//! run probe(9, ["one", "two", "one", "red", "default", "red"]) => done seen {[99, 99, 99, 99, 99, 99], [], ["default", "red"], [1, 0]}
+//! run probe(9, ["bad name", "one"]) => done seen {[99, 99], [], ["default", "red"], [1, 0]}
+//! run probe(9, ["-no", "", "one", "two", "red"]) => done seen {[99, 99, 99, 99, 99], [], ["default", "red"], [1, 0]}
+//! run probe(9, ["blue", "blue"]) => done seen {[99, 99], [], ["default", "red"], [1, 0]}
+//! run probe(9, ["red", "green", "default", "red"]) => done seen {[99, 99, 99, 99], [], ["default", "red"], [1, 0]}
+//! run probe(9, ["1", "2", "3", "4", "5", "1", "2", "4"]) => done seen {[99, 99, 99, 99, 99, 99, 99, 99], [], ["default", "red"], [1, 0]}
+//! run probe(9, ["default", "red", "blue", "default"]) => done seen {[99, 99, 99, 99], [], ["default", "red"], [1, 0]}
+//! run probe(10, []) => done seen {[], [0], ["default", "red"], [1, 0]}
+//! run probe(10, ["default"]) => done seen {[99], [0], ["default", "red"], [1, 0]}
+//! run probe(10, ["red", "red"]) => done seen {[99, 99], [0], ["default", "red"], [1, 0]}
+//! run probe(10, ["one", "two", "one", "red", "default", "red"]) => done seen {[99, 99, 99, 99, 99, 99], [0], ["default", "red"], [1, 0]}
+//! run probe(10, ["bad name", "one"]) => done seen {[99, 99], [0], ["default", "red"], [1, 0]}
+//! run probe(10, ["-no", "", "one", "two", "red"]) => done seen {[99, 99, 99, 99, 99], [0], ["default", "red"], [1, 0]}
+//! run probe(10, ["blue", "blue"]) => done seen {[99, 99], [0], ["default", "red"], [1, 0]}
+//! run probe(10, ["red", "green", "default", "red"]) => done seen {[99, 99, 99, 99], [0], ["default", "red"], [1, 0]}
+//! run probe(10, ["1", "2", "3", "4", "5", "1", "2", "4"]) => done seen {[99, 99, 99, 99, 99, 99, 99, 99], [0], ["default", "red"], [1, 0]}
+//! run probe(10, ["default", "red", "blue", "default"]) => done seen {[99, 99, 99, 99], [0], ["default", "red"], [1, 0]}

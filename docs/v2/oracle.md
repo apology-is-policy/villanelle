@@ -20435,6 +20435,20 @@ and closing after a refusal. A failure to retire the old tube
 restores its user and gives up the new one. The checker validated
 6,252 certificates. All 16 deliberate changes failed.
 
+### 16.573 Adding a watch for a live client, 19 December 2026
+
+Run `cargo test --test beanstalkd_jobs count_a_watch_once` in
+`v2`. Start with a client watching default and a second tube
+in use. Watching a new tube adds one name and one watcher.
+Repeating a watch returns the same length even at the counter
+limit. A full tube refuses an additional watcher. A stale ticket,
+a waiting client or a broken watch cannot create a tube.
+
+All 110 cases agreed in both interpreters and the native test.
+Each case reads back the watch order, the names in listing
+order and their watcher counts. The checker validated 6,576
+certificates and the cases caught all 15 deliberate changes.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

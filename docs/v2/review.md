@@ -3218,6 +3218,10 @@ Oracle 16.572 tests the resulting listing order and user counts.
 This is the operation used by the port in isolation. The running
 server has yet to select a named tube for a connection.
 
+Adding a watch now checks both the client's ticket and the
+per-tube count (oracle 16.573). These are directory tests. The
+running connection still watches only the default.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`
