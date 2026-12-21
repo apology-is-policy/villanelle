@@ -602,3 +602,12 @@ fn a_parked_worker_recovers_its_ledger_and_the_delivering_tube() {
         207,
     );
 }
+
+#[test]
+fn reserve_pins_the_delivering_tube_while_writing_and_on_disconnect() {
+    check_transport(
+        "tests/beanstalkd/group_work.rails",
+        include_str!("beanstalkd/group_work.rails"),
+        168,
+    );
+}
