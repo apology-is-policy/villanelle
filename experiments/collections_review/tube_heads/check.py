@@ -46,6 +46,11 @@ def check(directory, binary, swing=False):
 
 def build(vn2, directory, swing=False):
     program = HERE / ("swing.rails" if swing else "heads.rails")
+    extra = ["--cfg", "swing"] if swing else []
+    build_pair(vn2, directory, program, extra, lambda path, name: check(path, name, swing))
+
+
+def build_pair(vn2, directory, program, extra, verify):
     module, _ = v2_measure.declared(v2_measure.run(vn2, "emit-llvm", program).stdout)
     header = v2_measure.run(vn2, "emit-c", program).stdout
     (directory / "module.h").write_text(header)
@@ -56,11 +61,11 @@ def build(vn2, directory, swing=False):
                        check=True, cwd=directory)
         subprocess.run(["clang", "-O3", "-flto", "-Wall", "-Wextra", "-Werror", *linker,
                         "-I.", "module.o", DRIVER / "churn.c", "-o", name], check=True, cwd=directory)
-        check(directory, name, swing)
+        verify(directory, name)
     for name, flags in [("rust", []), ("rust-counted", ["--cfg", "allocation_counts"])]:
         subprocess.run(["rustc", "--edition=2021", "-D", "warnings", "-C", "opt-level=3",
-                        *(["--cfg", "swing"] if swing else []), *flags, HERE / "heads.rs", "-o", directory / name], check=True)
-        check(directory, name, swing)
+                        *extra, *flags, HERE / "heads.rs", "-o", directory / name], check=True)
+        verify(directory, name)
 
 
 if __name__ == "__main__":

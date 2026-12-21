@@ -21,6 +21,12 @@ struct Input {
     words: Vec<u32>,
 }
 
+#[cfg(population)]
+mod population;
+#[cfg(population)]
+use population::one;
+
+#[cfg(not(population))]
 fn seed(input: &Input) -> Option<Table> {
     #[cfg(swing)]
     let init = Table::start;
@@ -39,6 +45,7 @@ fn mix(x: u64, y: u64) -> u64 {
     x.wrapping_mul(257).wrapping_add(y)
 }
 
+#[cfg(not(population))]
 fn work(d: &mut Table, input: &Input) -> Option<u64> {
     let mut digest = 0u64;
     let mut triples = input.words.get(1..)?.chunks_exact(3);
@@ -101,6 +108,7 @@ fn timed<T>(baseline: usize, f: impl FnOnce() -> T) -> (T, Cost) {
     )
 }
 
+#[cfg(not(population))]
 fn one(input: &Input, full: bool) -> Option<((u64, u64), Cost)> {
     let baseline = live();
     let result = if full {

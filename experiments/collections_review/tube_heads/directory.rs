@@ -439,6 +439,17 @@ impl Table {
         t.p.select(&mut t.d, None)?;
         Some(t)
     }
+    #[cfg(population)]
+    pub(super) fn reduce(&mut self, peak: usize, high: usize) -> Option<Heads> {
+        if self.d.order.len() != peak || high == 0 || high > peak {
+            return None;
+        }
+        for slot in (high..peak).rev() {
+            self.retire(slot)?;
+        }
+        self.p.select(&mut self.d, None)
+    }
+
     fn retire(&mut self, s: usize) -> Option<()> {
         if let Some(last) = self.d.remove(s)? {
             self.p.changed(&self.d, last)?;
