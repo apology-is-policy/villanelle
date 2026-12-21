@@ -4,6 +4,7 @@ import "output.rails" as output
 import "post.rails" as post
 import "session.rails" as session
 import "wait.rails" as wait
+import "watch_counts.rails" as counts
 import "wait_room.rails" as room
 import "waiter.rails" as waiter
 import "waiting_lines.rails" as lines
@@ -25,7 +26,7 @@ pub control join(
 │ ├ queued
 │ ├ busy    → ■ inconsistent {book}
 │ └ invalid → ■ inconsistent {book}
-│ attempt: Δ post.register(~q, book, ~member, now, limit)
+│ attempt: Δ post.register_all(~q, book, ~member, now, limit, t.seats.lists, key.client)
 │ ├ queued {item, answer, wake} →
 │ │ ┆ Δ rows.store(~t, key, waiter.entry.waiting {▾item})
 │ │ ┆ ├ stored → ■ queued {answer, wake}
@@ -34,7 +35,9 @@ pub control join(
 │ │ ┆ Δ ▾back
 │ │ ┆ ├ finished {saved, why} → ■ inconsistent {saved}
 │ │ ┆ └ waiting {retry}
-│ │ ┆ Δ post.withdraw(~q, ▾retry): withdrawn {saved} │ inconsistent {saved}
+│ │ ┆ Δ post.withdraw_all(~q, ▾retry, t.seats.lists, key.client, counts.step.removed)
+│ │ ┆ ├ withdrawn {saved}
+│ │ ┆ └ inconsistent {saved}
 │ │ ┆ ■ inconsistent {saved}
 │ ├ deadline_soon {saved}
 │ ├ overflow {saved}

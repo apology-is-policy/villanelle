@@ -1200,3 +1200,12 @@ fn the_packed_table_keeps_the_workers_place_across_a_named_tube_retry() {
         168,
     );
 }
+
+#[test]
+fn enrollment_tracks_every_tube_and_unwinds_all_entries_on_refusal() {
+    check_client(
+        "group_join",
+        include_str!("beanstalkd/group_join.rails"),
+        210,
+    );
+}
