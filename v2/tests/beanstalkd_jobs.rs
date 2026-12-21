@@ -1173,3 +1173,48 @@ fn a_tube_checks_the_turn_and_other_lines_before_spending_the_wait() {
         184,
     );
 }
+
+#[test]
+fn a_retry_can_deliver_on_either_watch_and_returns_the_actual_tube() {
+    check_client(
+        "group_delivery",
+        include_str!("beanstalkd/group_delivery.rails"),
+        176,
+    );
+}
+
+#[test]
+fn the_owner_collects_a_sent_or_withdrawn_request_once_across_all_watches() {
+    check_client(
+        "group_collect",
+        include_str!("beanstalkd/group_collect.rails"),
+        176,
+    );
+}
+
+#[test]
+fn the_packed_table_keeps_the_workers_place_across_a_named_tube_retry() {
+    check_client(
+        "group_offer",
+        include_str!("beanstalkd/group_offer.rails"),
+        168,
+    );
+}
+
+#[test]
+fn enrollment_tracks_every_tube_and_unwinds_all_entries_on_refusal() {
+    check_client(
+        "group_join",
+        include_str!("beanstalkd/group_join.rails"),
+        210,
+    );
+}
+
+#[test]
+fn pickup_and_shutdown_remove_every_membership_and_return_uncollected_claims() {
+    check_client(
+        "group_return",
+        include_str!("beanstalkd/group_return.rails"),
+        119,
+    );
+}

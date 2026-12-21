@@ -1,6 +1,8 @@
 import "held.rails" as held
 import "post.rails" as post
 import "session.rails" as session
+import "waiting_lines.rails" as lines
+import "watch_counts.rails" as counts
 
 ┄ A worker owns the receiver. Its ledger stays here until the worker
 ┄ returns, even if a different task has already sent on the link.
@@ -42,6 +44,38 @@ pub control collect(q: &~session.queue, who: u64, slot: entry)
 │ ├ finished {saved, why} → ■ returned {saved, why}
 │ └ waiting {item}
 │ Δ post.withdraw(~q, ▾item)
+│ ├ withdrawn {book}    → ■ returned {book, finish.withdrawn}
+│ └ inconsistent {book} → ■ returned {book, finish.inconsistent}
+╵
+
+pub control offer_on(
+    q: &~session.queue, slot: entry, now: i64, l: &lines.lists, client: usize, tube: usize
+)
+    ■ waiting {back: entry} │ finished {back: entry} │ inactive {back: entry}
+│ Δ ▾slot
+│ ├ waiting {item}
+│ └ finished {saved, why} → ■ inactive {entry.finished {saved, why}}
+│ Δ post.offer_on(~q, ▾item, now, l, client, tube)
+│ ├ pending {retry}            → ■ waiting {entry.waiting {▾retry}}
+│ ├ sent {book, until, number} → ■ finished {entry.finished {book, finish.sent {until, number}}}
+│ ├ gone {book}                → ■ finished {entry.finished {book, finish.gone}}
+│ ├ overflow {book}            → ■ finished {entry.finished {book, finish.overflow}}
+│ ├ exhausted {book}           → ■ finished {entry.finished {book, finish.exhausted}}
+│ └ inconsistent {book}        → ■ finished {entry.finished {book, finish.inconsistent}}
+╵
+
+┄ Collection has removed all entries from the waiting lines.
+┄ A finished request has already given up its counts too.
+pub control collect_all(
+    q: &~session.queue, who: u64, slot: entry, l: &lines.lists, client: usize
+)
+    ■ returned {back: held.ledger, why: finish} │ refused {same: entry}
+│ id: u64 := Δ owner(slot): waiting {n} → n │ finished {n} → n
+│ ? id ≠ who ∨ who = 0 → ■ refused {▾slot}
+│ Δ ▾slot
+│ ├ finished {saved, why} → ■ returned {saved, why}
+│ └ waiting {item}
+│ Δ post.withdraw_all(~q, ▾item, l, client, counts.step.removed)
 │ ├ withdrawn {book}    → ■ returned {book, finish.withdrawn}
 │ └ inconsistent {book} → ■ returned {book, finish.inconsistent}
 ╵

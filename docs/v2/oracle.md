@@ -20979,6 +20979,31 @@ No connection waits this way yet. Five new fixtures:
 
 BREAKS-CP5 Drafted by Astra.
 
+### 16.602 The request on several tubes delivers, returns and ends, 22 December 2026
+
+The table of waiting requests now uses the operations of section 16.601. A
+connection enters the lines of all its watches, and `rows.offer_on` tries its
+request on one tube. An attempt that finds the tube empty or paused keeps the
+sender, the row and every entry. A delivery removes the worker from all its
+lines and returns the number of the tube. If the receiver has gone, the job
+returns to its own tube.
+
+The owner collects a finished request once, without spending a second wait,
+and withdraws one that is still pending from every line. When the service
+closes the table, it withdraws the requests that are left, returns their jobs
+and then requires the count of each tube and each line to be zero.
+
+Five new fixtures:
+[group_delivery](../../v2/tests/beanstalkd/group_delivery.rails) (176 cases),
+[group_collect](../../v2/tests/beanstalkd/group_collect.rails) (176),
+[group_offer](../../v2/tests/beanstalkd/group_offer.rails) (168),
+[group_join](../../v2/tests/beanstalkd/group_join.rails) (210) and
+[group_return](../../v2/tests/beanstalkd/group_return.rails) (119). `enroll`
+had a second line without a tube. It now watches a real one and checks the
+counts of both and of the server.
+
+BREAKS-CP6 Drafted by Astra.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

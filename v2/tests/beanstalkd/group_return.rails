@@ -1,0 +1,312 @@
+import "tube_jobs.rails" as sample
+import "../../applications/beanstalkd/activity.rails" as activity
+import "../../applications/beanstalkd/held.rails" as held
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/membership.rails" as membership
+import "../../applications/beanstalkd/output.rails" as output
+import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/tube_choice.rails" as choice
+import "../../applications/beanstalkd/wait.rails" as wait
+import "../../applications/beanstalkd/wait_hall.rails" as hall
+import "../../applications/beanstalkd/wait_room.rails" as room
+import "../../applications/beanstalkd/waiter.rails" as waiter
+import "../../applications/beanstalkd/waiting_lines.rails" as lines
+import "../../applications/beanstalkd/waiting_rows.rails" as rows
+
+pub control join(common: &cell<session.queue>, table: &cell<rows.table>, home: bool)
+    ■ joined {
+          who: activity.roles,
+          key: room.ticket,
+          book: held.ledger,
+          answer: future<output.pending>
+      }
+    ■ broken
+│ Δ hall.join(common, table): joined {~who, key} │ full → ■ broken │ inconsistent → ■ broken
+│ Δ choice.watch(common, table, key, "red"): made │ inconsistent → ■ broken
+│ Δ choice.watch(common, table, key, "blue"): made │ inconsistent → ■ broken
+│ ? ¬home → Δ choice.ignore(common, table, key, "default"): made │ inconsistent → ■ broken
+│ Δ held.create(key.owner): made {~book}
+│ Δ hall.start(common, table, key, ~who, ~book, 0, wait.patience.forever)
+│ ├ queued {answer, wake} → ■ joined {who, key, book, answer}
+│ ├ deadline_soon         → ■ broken
+│ ├ overflow              → ■ broken
+│ └ inconsistent          → ■ broken
+╵
+
+control send(
+    common: &cell<session.queue>, table: &cell<rows.table>, key: room.ticket,
+    id: u8, slot: usize
+)
+    ■ sent │ broken
+│ q: &~session.queue := ~open(common)
+│ t: &~rows.table := ~open(table)
+│ Δ sample.add(~q, slot, id, 0, 5): issued │ broken → ■ broken
+│ Δ rows.offer_on(~q, ~t, key, slot, 13)
+│ ├ finished {why}
+│ ├ waiting      → ■ broken
+│ ├ missing      → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ why
+│ ├ sent {until, number}
+│ ├ withdrawn    → ■ broken
+│ ├ overflow     → ■ broken
+│ ├ exhausted    → ■ broken
+│ ├ gone         → ■ broken
+│ └ inconsistent → ■ broken
+│ ? until ≠ 5000000013 ∨ number ≠ slot +| 1 → ■ broken
+│ Δ lines.delivered(~t.seats.lists, slot, key.client): removed → ■ sent │ invalid → ■ broken
+╵
+
+control collect(
+    common: &cell<session.queue>, table: &cell<rows.table>, who: activity.roles,
+    key: room.ticket, book: &~held.ledger, source: usize
+)
+    ■ returned │ broken
+│ Δ hall.retrieve(common, table, key, ~book): returned {why} │ inconsistent → ■ broken
+│ Δ why
+│ ├ sent {until, number} →
+│ │ ┆ ? source = 0 ∨ number ≠ source +| 1 ∨ until ≠ 5000000013 → ■ broken
+│ │ ┆ ? len(book.due.items) ≠ 1 → ■ broken
+│ ├ withdrawn    → ? source ≠ 0 ∨ len(book.due.items) ≠ 0 → ■ broken
+│ ├ overflow     → ■ broken
+│ ├ exhausted    → ■ broken
+│ ├ gone         → ■ broken
+│ └ inconsistent → ■ broken
+│ ? book.owner ≠ key.owner → ■ broken
+│ Δ hall.retrieve(common, table, key, ~book): returned → ■ broken │ inconsistent
+│ Δ hall.depart(common, table, who, key, ~book): left → ■ returned │ inconsistent → ■ broken
+╵
+
+┄ A zero means the worker still waits. For a delivery,
+┄ use the selected tube slot. A worker left in the table
+┄ represents a lost task at shutdown.
+control pair(
+    common: &cell<session.queue>, table: &cell<rows.table>,
+    home_a: bool, home_b: bool, a: usize, b: usize, pick_a: bool, pick_b: bool
+)
+    ■ ready {left: future<output.pending>, right: future<output.pending>} │ broken
+│ Δ join(common, table, home_a): joined {one, x, ~first, left} │ broken → ■ broken
+│ Δ join(common, table, home_b): joined {two, y, ~second, right} │ broken → ■ broken
+│ ? a ≠ 0 → Δ send(common, table, x, 1, a): sent │ broken → ■ broken
+│ ? b ≠ 0 → Δ send(common, table, y, 2, b): sent │ broken → ■ broken
+│ ? pick_a → Δ collect(common, table, one, x, ~first, a): returned │ broken → ■ broken
+│ ? pick_b → Δ collect(common, table, two, y, ~second, b): returned │ broken → ■ broken
+│ ■ ready {left, right}
+╵
+
+async control read(f: future<output.pending>, id: u8) ■ reply {job: u8} │ broken
+│ ~answer := f
+│ Δ await take(~answer): given {send} │ abandoned → ■ reply {0} │ cancelled → ■ broken
+│ ? send.header ≠ "RESERVED {id} 2\r\n" ∨ len(send.data) ≠ 2 → ■ broken
+│ ? send.data[0] ≠ id ∨ send.data[1] ≠ 0 → ■ broken
+│ ■ reply {id}
+╵
+
+control inspect(q: &session.queue) ■ free {count: usize} │ broken
+│ ? q.waiting ≠ 0 → ■ broken
+│ ~n: usize := 0
+│ ∀ t ∈ q.tubes.states
+│ ║ ? t.waiting ≠ 0 → ■ broken
+│ ║ ∀ e ∈ t.ready
+│ ║ ║ Δ jobs.read(q.pool.directory, e.key): found {j} │ missing → ■ broken
+│ ║ ║ Δ j.lease: free │ held → ■ broken
+│ ║ ║ ? j.tube ≠ t.number ∨ j.reserves ≠ 1 → ■ broken
+│ ║ ║ n ← n +| 1
+│ ■ free {n}
+╵
+
+pub async control trial(home_a: bool, home_b: bool, a: usize, b: usize, pick_a: bool, pick_b: bool)
+    ■ seen {ok: bool, recovered: usize, failed: usize, first: u8, second: u8, free: usize}
+    ■ broken
+│ Δ session.create(): made {common}
+│ Δ hall.create(): made {table}
+│ Δ pair(common, table, home_a, home_b, a, b, pick_a, pick_b)
+│ ├ ready {left, right}
+│ └ broken →
+│   ┆ Δ hall.close(common, ▾table): closed │ inconsistent
+│   ┆ ■ broken
+│ ~ok := false
+│ ~recovered: usize := 0
+│ ~failed: usize := 0
+│ Δ hall.close(common, ▾table)
+│ ├ closed → ok ← true
+│ └ inconsistent {n, m} →
+│   ┆ recovered ← n
+│   ┆ failed ← m
+│ Δ await read(left, 1): reply {x} │ broken → ■ broken
+│ Δ await read(right, 2): reply {y} │ broken → ■ broken
+│ q := contents(common)
+│ Δ inspect(q): free {count} │ broken → ■ broken
+│ ■ seen {ok, recovered, failed, x, y, count}
+╵
+
+┄ A clean shutdown cannot overlook a named line or count
+┄ just because the default tube and all seats are empty.
+control damage(common: &cell<session.queue>, table: &cell<rows.table>, mode: u8)
+    ■ set │ broken
+│ q: &~session.queue := ~open(common)
+│ t: &~rows.table := ~open(table)
+│ ? mode = 5 →
+│ ┆ Δ lines.withdraw(~t.seats.lists, 0): removed → ■ set │ invalid → ■ broken
+│ ? mode = 6 →
+│ ┆ ? len(q.tubes.states) ≠ 3 → ■ broken
+│ ┆ q.tubes.states[2].watchers ← 0
+│ ┆ ■ set
+│ Δ membership.ensure(~q.tubes, ~t.seats, "blue")
+│ ├ found {slot}
+│ ├ invalid      → ■ broken
+│ └ inconsistent → ■ broken
+│ ? slot ≠ 1 ∨ len(q.tubes.states) ≠ 2 ∨ len(t.seats.lists.lines) ≠ 2 → ■ broken
+│ ? mode = 1 → q.tubes.states[1].waiting ← 1
+│ ? mode = 2 → t.seats.lists.lines[1].entries.push(lines.member {0, 0})
+│ ? mode = 3 → q.waiting ← 1
+│ ? mode = 4 → t.seats.lists.lines[0].entries.push(lines.member {0, 0})
+│ ■ set
+╵
+
+pub async control shutdown(mode: u8)
+    ■ report {ok: bool, recovered: usize, failed: usize, total: u32} │ broken
+│ Δ session.create(): made {common}
+│ Δ hall.create(): made {table}
+│ ? mode ≥ 5 →
+│ ┆ Δ join(common, table, false)
+│ ┆ ├ joined {who, key, book, ~answer}
+│ ┆ └ broken → Δ hall.close(common, ▾table): closed → ■ broken │ inconsistent → ■ broken
+│ ┆ Δ damage(common, table, mode)
+│ ┆ ├ set
+│ ┆ └ broken → Δ hall.close(common, ▾table): closed → ■ broken │ inconsistent → ■ broken
+│ ┆ Δ hall.close(common, ▾table): inconsistent {n, m} │ closed → ■ broken
+│ ┆ Δ await take(~answer): abandoned │ given → ■ broken │ cancelled → ■ broken
+│ ┆ q := contents(common)
+│ ┆ ■ report {false, n, m, q.waiting}
+│ Δ damage(common, table, mode)
+│ ├ set
+│ └ broken → Δ hall.close(common, ▾table): closed → ■ broken │ inconsistent → ■ broken
+│ Δ hall.close(common, ▾table)
+│ ├ closed →
+│ │ ┆ end := contents(common)
+│ │ ┆ ■ report {true, 0, 0, end.waiting}
+│ └ inconsistent {recovered, failed}
+│ after := contents(common)
+│ ■ report {false, recovered, failed, after.waiting}
+╵
+
+//! run trial(false, false, 0, 0, false, false) => done seen {false, 2, 0, 0, 0, 0}
+//! run trial(false, false, 0, 0, false, true) => done seen {false, 1, 0, 0, 0, 0}
+//! run trial(false, false, 0, 0, true, false) => done seen {false, 1, 0, 0, 0, 0}
+//! run trial(false, false, 0, 0, true, true) => done seen {true, 0, 0, 0, 0, 0}
+//! run trial(false, false, 1, 0, false, false) => done seen {false, 2, 0, 1, 0, 1}
+//! run trial(false, false, 1, 0, false, true) => done seen {false, 1, 0, 1, 0, 1}
+//! run trial(false, false, 1, 0, true, false) => done seen {false, 1, 0, 1, 0, 1}
+//! run trial(false, false, 1, 0, true, true) => done seen {true, 0, 0, 1, 0, 1}
+//! run trial(false, false, 2, 0, false, false) => done seen {false, 2, 0, 1, 0, 1}
+//! run trial(false, false, 2, 0, false, true) => done seen {false, 1, 0, 1, 0, 1}
+//! run trial(false, false, 2, 0, true, false) => done seen {false, 1, 0, 1, 0, 1}
+//! run trial(false, false, 2, 0, true, true) => done seen {true, 0, 0, 1, 0, 1}
+//! run trial(false, false, 1, 1, false, false) => done seen {false, 2, 0, 1, 2, 2}
+//! run trial(false, false, 1, 1, false, true) => done seen {false, 1, 0, 1, 2, 2}
+//! run trial(false, false, 1, 1, true, false) => done seen {false, 1, 0, 1, 2, 2}
+//! run trial(false, false, 1, 1, true, true) => done seen {true, 0, 0, 1, 2, 2}
+//! run trial(false, false, 1, 2, false, false) => done seen {false, 2, 0, 1, 2, 2}
+//! run trial(false, false, 1, 2, false, true) => done seen {false, 1, 0, 1, 2, 2}
+//! run trial(false, false, 1, 2, true, false) => done seen {false, 1, 0, 1, 2, 2}
+//! run trial(false, false, 1, 2, true, true) => done seen {true, 0, 0, 1, 2, 2}
+//! run trial(false, false, 2, 1, false, false) => done seen {false, 2, 0, 1, 2, 2}
+//! run trial(false, false, 2, 1, false, true) => done seen {false, 1, 0, 1, 2, 2}
+//! run trial(false, false, 2, 1, true, false) => done seen {false, 1, 0, 1, 2, 2}
+//! run trial(false, false, 2, 1, true, true) => done seen {true, 0, 0, 1, 2, 2}
+//! run trial(false, false, 2, 2, false, false) => done seen {false, 2, 0, 1, 2, 2}
+//! run trial(false, false, 2, 2, false, true) => done seen {false, 1, 0, 1, 2, 2}
+//! run trial(false, false, 2, 2, true, false) => done seen {false, 1, 0, 1, 2, 2}
+//! run trial(false, false, 2, 2, true, true) => done seen {true, 0, 0, 1, 2, 2}
+//! run trial(false, true, 0, 0, false, false) => done seen {false, 2, 0, 0, 0, 0}
+//! run trial(false, true, 0, 0, false, true) => done seen {false, 1, 0, 0, 0, 0}
+//! run trial(false, true, 0, 0, true, false) => done seen {false, 1, 0, 0, 0, 0}
+//! run trial(false, true, 0, 0, true, true) => done seen {true, 0, 0, 0, 0, 0}
+//! run trial(false, true, 1, 0, false, false) => done seen {false, 2, 0, 1, 0, 1}
+//! run trial(false, true, 1, 0, false, true) => done seen {false, 1, 0, 1, 0, 1}
+//! run trial(false, true, 1, 0, true, false) => done seen {false, 1, 0, 1, 0, 1}
+//! run trial(false, true, 1, 0, true, true) => done seen {true, 0, 0, 1, 0, 1}
+//! run trial(false, true, 2, 0, false, false) => done seen {false, 2, 0, 1, 0, 1}
+//! run trial(false, true, 2, 0, false, true) => done seen {false, 1, 0, 1, 0, 1}
+//! run trial(false, true, 2, 0, true, false) => done seen {false, 1, 0, 1, 0, 1}
+//! run trial(false, true, 2, 0, true, true) => done seen {true, 0, 0, 1, 0, 1}
+//! run trial(false, true, 1, 1, false, false) => done seen {false, 2, 0, 1, 2, 2}
+//! run trial(false, true, 1, 1, false, true) => done seen {false, 1, 0, 1, 2, 2}
+//! run trial(false, true, 1, 1, true, false) => done seen {false, 1, 0, 1, 2, 2}
+//! run trial(false, true, 1, 1, true, true) => done seen {true, 0, 0, 1, 2, 2}
+//! run trial(false, true, 1, 2, false, false) => done seen {false, 2, 0, 1, 2, 2}
+//! run trial(false, true, 1, 2, false, true) => done seen {false, 1, 0, 1, 2, 2}
+//! run trial(false, true, 1, 2, true, false) => done seen {false, 1, 0, 1, 2, 2}
+//! run trial(false, true, 1, 2, true, true) => done seen {true, 0, 0, 1, 2, 2}
+//! run trial(false, true, 2, 1, false, false) => done seen {false, 2, 0, 1, 2, 2}
+//! run trial(false, true, 2, 1, false, true) => done seen {false, 1, 0, 1, 2, 2}
+//! run trial(false, true, 2, 1, true, false) => done seen {false, 1, 0, 1, 2, 2}
+//! run trial(false, true, 2, 1, true, true) => done seen {true, 0, 0, 1, 2, 2}
+//! run trial(false, true, 2, 2, false, false) => done seen {false, 2, 0, 1, 2, 2}
+//! run trial(false, true, 2, 2, false, true) => done seen {false, 1, 0, 1, 2, 2}
+//! run trial(false, true, 2, 2, true, false) => done seen {false, 1, 0, 1, 2, 2}
+//! run trial(false, true, 2, 2, true, true) => done seen {true, 0, 0, 1, 2, 2}
+//! run trial(true, false, 0, 0, false, false) => done seen {false, 2, 0, 0, 0, 0}
+//! run trial(true, false, 0, 0, false, true) => done seen {false, 1, 0, 0, 0, 0}
+//! run trial(true, false, 0, 0, true, false) => done seen {false, 1, 0, 0, 0, 0}
+//! run trial(true, false, 0, 0, true, true) => done seen {true, 0, 0, 0, 0, 0}
+//! run trial(true, false, 1, 0, false, false) => done seen {false, 2, 0, 1, 0, 1}
+//! run trial(true, false, 1, 0, false, true) => done seen {false, 1, 0, 1, 0, 1}
+//! run trial(true, false, 1, 0, true, false) => done seen {false, 1, 0, 1, 0, 1}
+//! run trial(true, false, 1, 0, true, true) => done seen {true, 0, 0, 1, 0, 1}
+//! run trial(true, false, 2, 0, false, false) => done seen {false, 2, 0, 1, 0, 1}
+//! run trial(true, false, 2, 0, false, true) => done seen {false, 1, 0, 1, 0, 1}
+//! run trial(true, false, 2, 0, true, false) => done seen {false, 1, 0, 1, 0, 1}
+//! run trial(true, false, 2, 0, true, true) => done seen {true, 0, 0, 1, 0, 1}
+//! run trial(true, false, 1, 1, false, false) => done seen {false, 2, 0, 1, 2, 2}
+//! run trial(true, false, 1, 1, false, true) => done seen {false, 1, 0, 1, 2, 2}
+//! run trial(true, false, 1, 1, true, false) => done seen {false, 1, 0, 1, 2, 2}
+//! run trial(true, false, 1, 1, true, true) => done seen {true, 0, 0, 1, 2, 2}
+//! run trial(true, false, 1, 2, false, false) => done seen {false, 2, 0, 1, 2, 2}
+//! run trial(true, false, 1, 2, false, true) => done seen {false, 1, 0, 1, 2, 2}
+//! run trial(true, false, 1, 2, true, false) => done seen {false, 1, 0, 1, 2, 2}
+//! run trial(true, false, 1, 2, true, true) => done seen {true, 0, 0, 1, 2, 2}
+//! run trial(true, false, 2, 1, false, false) => done seen {false, 2, 0, 1, 2, 2}
+//! run trial(true, false, 2, 1, false, true) => done seen {false, 1, 0, 1, 2, 2}
+//! run trial(true, false, 2, 1, true, false) => done seen {false, 1, 0, 1, 2, 2}
+//! run trial(true, false, 2, 1, true, true) => done seen {true, 0, 0, 1, 2, 2}
+//! run trial(true, false, 2, 2, false, false) => done seen {false, 2, 0, 1, 2, 2}
+//! run trial(true, false, 2, 2, false, true) => done seen {false, 1, 0, 1, 2, 2}
+//! run trial(true, false, 2, 2, true, false) => done seen {false, 1, 0, 1, 2, 2}
+//! run trial(true, false, 2, 2, true, true) => done seen {true, 0, 0, 1, 2, 2}
+//! run trial(true, true, 0, 0, false, false) => done seen {false, 2, 0, 0, 0, 0}
+//! run trial(true, true, 0, 0, false, true) => done seen {false, 1, 0, 0, 0, 0}
+//! run trial(true, true, 0, 0, true, false) => done seen {false, 1, 0, 0, 0, 0}
+//! run trial(true, true, 0, 0, true, true) => done seen {true, 0, 0, 0, 0, 0}
+//! run trial(true, true, 1, 0, false, false) => done seen {false, 2, 0, 1, 0, 1}
+//! run trial(true, true, 1, 0, false, true) => done seen {false, 1, 0, 1, 0, 1}
+//! run trial(true, true, 1, 0, true, false) => done seen {false, 1, 0, 1, 0, 1}
+//! run trial(true, true, 1, 0, true, true) => done seen {true, 0, 0, 1, 0, 1}
+//! run trial(true, true, 2, 0, false, false) => done seen {false, 2, 0, 1, 0, 1}
+//! run trial(true, true, 2, 0, false, true) => done seen {false, 1, 0, 1, 0, 1}
+//! run trial(true, true, 2, 0, true, false) => done seen {false, 1, 0, 1, 0, 1}
+//! run trial(true, true, 2, 0, true, true) => done seen {true, 0, 0, 1, 0, 1}
+//! run trial(true, true, 1, 1, false, false) => done seen {false, 2, 0, 1, 2, 2}
+//! run trial(true, true, 1, 1, false, true) => done seen {false, 1, 0, 1, 2, 2}
+//! run trial(true, true, 1, 1, true, false) => done seen {false, 1, 0, 1, 2, 2}
+//! run trial(true, true, 1, 1, true, true) => done seen {true, 0, 0, 1, 2, 2}
+//! run trial(true, true, 1, 2, false, false) => done seen {false, 2, 0, 1, 2, 2}
+//! run trial(true, true, 1, 2, false, true) => done seen {false, 1, 0, 1, 2, 2}
+//! run trial(true, true, 1, 2, true, false) => done seen {false, 1, 0, 1, 2, 2}
+//! run trial(true, true, 1, 2, true, true) => done seen {true, 0, 0, 1, 2, 2}
+//! run trial(true, true, 2, 1, false, false) => done seen {false, 2, 0, 1, 2, 2}
+//! run trial(true, true, 2, 1, false, true) => done seen {false, 1, 0, 1, 2, 2}
+//! run trial(true, true, 2, 1, true, false) => done seen {false, 1, 0, 1, 2, 2}
+//! run trial(true, true, 2, 1, true, true) => done seen {true, 0, 0, 1, 2, 2}
+//! run trial(true, true, 2, 2, false, false) => done seen {false, 2, 0, 1, 2, 2}
+//! run trial(true, true, 2, 2, false, true) => done seen {false, 1, 0, 1, 2, 2}
+//! run trial(true, true, 2, 2, true, false) => done seen {false, 1, 0, 1, 2, 2}
+//! run trial(true, true, 2, 2, true, true) => done seen {true, 0, 0, 1, 2, 2}
+//! run shutdown(0) => done report {true, 0, 0, 0}
+//! run shutdown(1) => done report {false, 0, 0, 0}
+//! run shutdown(2) => done report {false, 0, 0, 0}
+//! run shutdown(3) => done report {false, 0, 0, 1}
+//! run shutdown(4) => done report {false, 0, 0, 0}
+//! run shutdown(5) => done report {false, 0, 1, 0}
+//! run shutdown(6) => done report {false, 0, 1, 1}
