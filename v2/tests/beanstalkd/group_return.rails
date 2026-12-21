@@ -102,7 +102,7 @@ pub async control read(f: future<output.pending>, id: u8) ■ reply {job: u8} �
 │ ■ reply {id}
 ╵
 
-control inspect(q: &session.queue) ■ free {count: usize} │ broken
+pub control inspect(q: &session.queue) ■ free {count: usize} │ broken
 │ ? q.waiting ≠ 0 → ■ broken
 │ ~n: usize := 0
 │ ∀ t ∈ q.tubes.states

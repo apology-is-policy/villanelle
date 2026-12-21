@@ -611,3 +611,12 @@ fn reserve_pins_the_delivering_tube_while_writing_and_on_disconnect() {
         168,
     );
 }
+
+#[test]
+fn returning_jobs_checks_waiters_outside_the_default_tube_before_sampling_time() {
+    check_transport(
+        "tests/beanstalkd/group_sample.rails",
+        include_str!("beanstalkd/group_sample.rails"),
+        114,
+    );
+}
