@@ -2,6 +2,8 @@ import "activity.rails" as activity
 import "log_stats.rails" as journal
 import "inspect.rails" as inspect
 import "jobs.rails" as jobs
+import "next_tick.rails" as ticks
+import "tube_minimum.rails" as scan
 import "peek.rails" as peek
 import "schedule.rails" as schedule
 import "server_stats.rails" as server
@@ -360,19 +362,32 @@ pub control offerable(q: &~queue, slot: usize, now: i64)
 pub control advance(q: &~queue, now: i64)
     ■ changed │ idle │ waiting {until: i64} │ inconsistent
 │ Δ storage(q): valid │ inconsistent → ■ inconsistent
-│ Δ schedule.promote(~q.tubes.states[0], ~q.pool.places, q.pool.directory, now)
-│ ├ ready        → Δ refresh(~q, 0): updated → ■ changed │ inconsistent → ■ inconsistent
-│ ├ empty →
-│ │ ┆ Δ schedule.poll_pause(~q.tubes.states[0], now)
-│ │ ┆ ├ active          → ■ idle
-│ │ ┆ ├ resumed         → Δ refresh(~q, 0): updated → ■ changed │ inconsistent → ■ inconsistent
-│ │ ┆ └ waiting {until} → ■ waiting {until}
-│ ├ waiting {due} →
-│ │ ┆ Δ schedule.poll_pause(~q.tubes.states[0], now)
-│ │ ┆ ├ active          → ■ waiting {due}
-│ │ ┆ ├ resumed         → Δ refresh(~q, 0): updated → ■ changed │ inconsistent → ■ inconsistent
-│ │ ┆ └ waiting {pause} → ■ waiting {? due < pause → due │ pause}
+│ Δ heads.select(~q.scheduler, ~q.tubes, scan.query.timers)
+│ ├ found {v}
 │ └ inconsistent → ■ inconsistent
+│ Δ v.delay
+│ ├ none
+│ └ item {due} →
+│   ┆ ? due.rank ≤ now →
+│   ┆ ┆ slot := due.slot
+│   ┆ ┆ Δ selected(q, slot): valid │ inconsistent → ■ inconsistent
+│   ┆ ┆ ? u64(q.tubes.labels[slot].at) ≠ due.tie → ■ inconsistent
+│   ┆ ┆ ? len(q.tubes.states[slot].delayed) = 0 → ■ inconsistent
+│   ┆ ┆ ? q.tubes.states[slot].delayed[0].rank ≠ due.rank → ■ inconsistent
+│   ┆ ┆ Δ schedule.promote(~q.tubes.states[slot], ~q.pool.places, q.pool.directory, now)
+│   ┆ ┆ ├ ready        → Δ refresh(~q, slot): updated → ■ changed │ inconsistent → ■ inconsistent
+│   ┆ ┆ ├ waiting      → ■ inconsistent
+│   ┆ ┆ ├ empty        → ■ inconsistent
+│   ┆ ┆ └ inconsistent → ■ inconsistent
+│ Δ v.pause
+│ ├ none
+│ └ item {pause} →
+│   ┆ ? pause.rank ≤ now →
+│   ┆ ┆ Δ heads.select(~q.scheduler, ~q.tubes, scan.query.resume {now})
+│   ┆ ┆ ├ found        → ■ changed
+│   ┆ ┆ └ inconsistent → ■ inconsistent
+│ Δ ticks.first(v): found {target}
+│ Δ target: idle → ■ idle │ at {until} → ■ waiting {until}
 ╵
 
 ┄ No workers are waiting for jobs while the service is idle.

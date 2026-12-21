@@ -9,7 +9,7 @@ pub copy variant choice: none │ item {value: head}
 pub copy struct heads {ready: choice, delay: choice, pause: choice}
 ┄ An offer needs only the ready head. It polls every paused
 ┄ tube but leaves unrelated active tubes without waiters alone.
-pub copy variant query: look │ resume {now: i64} │ offer {now: i64}
+pub copy variant query: look │ resume {now: i64} │ offer {now: i64} │ timers
 
 pub control empty() ■ made {value: heads}
 │ ■ made {heads {choice.none, choice.none, choice.none}}
@@ -32,7 +32,14 @@ pub control consider(best: choice, candidate: choice) ■ compared {winner: choi
 
 pub control read(t: &schedule.tube, slot: usize, at: usize)
     ■ found {value: heads} │ inconsistent
-│ ? t.waiting > t.watchers → ■ inconsistent
+│ forward inspect(t, slot, at, true)
+╵
+
+┄ A timer sees the delay and pause even if a waiting count
+┄ still needs to be reconciled at shutdown.
+control inspect(t: &schedule.tube, slot: usize, at: usize, ready: bool)
+    ■ found {value: heads} │ inconsistent
+│ ? ready ∧ t.waiting > t.watchers → ■ inconsistent
 │ Δ empty(): made {~value}
 │ Δ queues.first(t.delayed)
 │ ├ item {due} → value.delay ← choice.item {head {due.rank, u64(at), slot}}
@@ -40,7 +47,7 @@ pub control read(t: &schedule.tube, slot: usize, at: usize)
 │ Δ t.service
 │ ├ paused {duration, until} → value.pause ← choice.item {head {until, u64(at), slot}}
 │ └ active →
-│   ┆ ? t.waiting > 0 →
+│   ┆ ? ready ∧ t.waiting > 0 →
 │   ┆ ┆ Δ queues.first(t.ready)
 │   ┆ ┆ ├ item {job} → value.ready ← choice.item {head {job.rank, job.key.id, slot}}
 │   ┆ ┆ └ empty
@@ -51,6 +58,7 @@ pub control read(t: &schedule.tube, slot: usize, at: usize)
 ┄ to offer. A scan can skip tubes with no possible recipient.
 pub control report(v: heads, how: query) ■ found {value: heads}
 │ Δ how
+│ ├ timers → ■ found {heads {choice.none, v.delay, v.pause}}
 │ ├ offer  → ■ found {heads {v.ready, choice.none, choice.none}}
 │ ├ look   → ■ found {v}
 │ └ resume → ■ found {v}
@@ -60,6 +68,7 @@ pub control report(v: heads, how: query) ■ found {value: heads}
 ┄ waiting client also expires pauses on tubes without waiters.
 pub control select(d: &~catalog.directory, how: query)
     ■ found {value: heads} │ inconsistent
+│ ready: bool := Δ how: timers → false │ look → true │ resume → true │ offer → true
 │ Δ catalog.shape(d): valid │ inconsistent → ■ inconsistent
 │ Δ empty(): made {~best}
 │ ↻ walk(i: usize := 0)
@@ -67,6 +76,7 @@ pub control select(d: &~catalog.directory, how: query)
 │ ║ ? i = len(d.order) → forward report(best, how)
 │ ║ slot := d.order[i]
 │ ║ Δ how
+│ ║ ├ timers
 │ ║ ├ look
 │ ║ ├ resume
 │ ║ └ offer →
@@ -79,6 +89,7 @@ pub control select(d: &~catalog.directory, how: query)
 │ ║ └ inconsistent → ■ inconsistent
 │ ║ ? d.labels[slot].at ≠ i → ■ inconsistent
 │ ║ Δ how
+│ ║ ├ timers
 │ ║ ├ look
 │ ║ ├ resume {at} →
 │ ║ │ ┆ Δ schedule.poll_pause(~d.states[slot], at)
@@ -90,9 +101,9 @@ pub control select(d: &~catalog.directory, how: query)
 │ ║   ┆ ├ active
 │ ║   ┆ ├ waiting
 │ ║   ┆ └ resumed
-│ ║ Δ read(d.states[slot], slot, i): found {v} │ inconsistent → ■ inconsistent
-│ ║ Δ consider(best.ready, v.ready): compared {ready}
-│ ║ best.ready ← ready
+│ ║ Δ inspect(d.states[slot], slot, i, ready): found {v} │ inconsistent → ■ inconsistent
+│ ║ Δ consider(best.ready, v.ready): compared {winner}
+│ ║ best.ready ← winner
 │ ║ Δ consider(best.delay, v.delay): compared {delay}
 │ ║ best.delay ← delay
 │ ║ Δ consider(best.pause, v.pause): compared {pause}

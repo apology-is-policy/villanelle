@@ -1251,7 +1251,7 @@ fn a_worsening_winner_invalidates_the_cached_tube_heads() {
     check_client(
         "head_cache",
         include_str!("beanstalkd/head_cache.rails"),
-        294,
+        300,
     );
 }
 
@@ -1397,5 +1397,14 @@ fn ready_jobs_across_all_watches_compete_by_priority_then_id_before_selecting_a_
         "global_heads",
         include_str!("beanstalkd/global_heads.rails"),
         252,
+    );
+}
+
+#[test]
+fn a_turn_promotes_one_due_job_in_listing_order_then_resumes_all_due_pauses() {
+    check_client(
+        "global_clock",
+        include_str!("beanstalkd/global_clock.rails"),
+        274,
     );
 }

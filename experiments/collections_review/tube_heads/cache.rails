@@ -55,7 +55,8 @@ pub control changed(q: &~cache, d: &catalog.directory, slot: usize)
 
 control lookup(q: &cache, how: scan.query) ■ hit │ miss │ partial
 │ Δ how
-│ ├ offer → ■ partial
+│ ├ timers → ■ partial
+│ ├ offer  → ■ partial
 │ ├ look →
 │ │ ┆ ? q.dirty → ■ miss
 │ │ ┆ ■ hit
