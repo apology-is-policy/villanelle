@@ -20712,6 +20712,15 @@ bare LF. Both are now in the port's README. Three parses in
 `tests/stated.rs` reads the replies and the counters of the server. The
 original fails `stated.rs` at `cmd-put`.
 
+### 16.591 The original server in the workflow, 21 December 2026
+
+RD6. The job `queue` of `v2.yml` fetches the pinned revision and runs
+`tests/both.sh`: the 44 cases of `testserv.c` and the clients that work with
+one tube, on both servers. The first runs on Linux showed that the
+original loses the timer of a quiet connection there (the port's README,
+"Running upstream tests"), so `stall` and `reader` are compared only
+elsewhere. The port runs both exercises on Linux in `beanstalkd_server`.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

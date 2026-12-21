@@ -72,3 +72,27 @@ jobs:
           cargo fmt --manifest-path applications/settings/host/Cargo.toml --check
           cargo clippy --locked --manifest-path applications/settings/host/Cargo.toml --all-targets -- -D warnings
           applications/settings/host/smoke.sh target/debug/vn2
+  queue:
+    name: The queue port beside the original server
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch the pinned original
+        uses: actions/checkout@v4
+        with:
+          repository: beanstalkd/beanstalkd
+          ref: 25085c5f090031fd7110613a77fd6f816681d801
+          path: original
+          persist-credentials: false
+      - name: Install the toolchain
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - name: Build the port
+        working-directory: v2
+        run: |
+          cargo build --locked --release --bin vn2
+          applications/beanstalkd/host/build.sh "$PWD/target/release/vn2" "$RUNNER_TEMP/queue"
+      - name: Run the upstream cases and the clients on both servers
+        env:
+          CC: clang
+          TEST_CC: gcc
+        run: v2/applications/beanstalkd/tests/both.sh original "$RUNNER_TEMP/queue"

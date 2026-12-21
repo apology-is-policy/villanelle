@@ -715,6 +715,27 @@ return `JOB_TOO_BIG` after the oversized body and its trailer.
 The selection covers 44 of 63 cases in `testserv.c`. Eight more
 need named tubes, two use Unix sockets and nine concern the log.
 
+`tests/both.sh "$clone" /tmp/queue` runs this selection and then the
+seven clients of the sections below that work with one tube. The job
+`queue` of the workflow `.github/workflows/v2.yml` does the same on
+Linux for every push to `main` that changes `v2`. The programs that
+compare log files are still run by hand.
+
+On Linux the script leaves out two clients, `stall` and `reader`,
+because the original server loses timers there. `conn_timeout` (`prot.c:1861`)
+takes a connection whose time has come, reads the clock again and
+stops at `deadline_at >= nanoseconds()`. The clock counts
+microseconds. Where the second reading is the deadline itself, the
+function returns without scheduling the connection again, and its
+reservation expires only when the peer sends something. The wait on
+Linux is cut to whole milliseconds (`linux.c`), so the server polls
+through the last one and often meets that microsecond. Forty runs of
+`stall` against the original on a hosted Linux runner lost 66 timers
+in 37 runs, each with the clock equal to the deadline. With `>` in
+place of `>=` forty runs lost none. The port takes a deadline as due
+from the reading that reaches it, and runs both exercises on Linux
+in `cargo test --test beanstalkd_server`.
+
 ## Three clients
 
 A separate local client exercises binary payloads, a split verb,
