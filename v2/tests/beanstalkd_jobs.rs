@@ -1082,3 +1082,12 @@ fn a_wait_is_counted_once_even_when_a_paused_offer_retries() {
         214,
     );
 }
+
+#[test]
+fn the_server_keeps_retired_totals_and_counts_each_waiting_worker_once() {
+    check_client(
+        "server_totals",
+        include_str!("beanstalkd/server_totals.rails"),
+        192,
+    );
+}

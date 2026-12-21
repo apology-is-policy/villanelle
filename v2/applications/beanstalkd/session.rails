@@ -332,6 +332,5 @@ pub control tube_report(common: &cell<queue>, now: i64)
 pub control server_report(common: &cell<queue>, limit: u32)
     ■ found {value: server.record} │ inconsistent
 │ q: &~queue := ~open(common)
-│ Δ storage(q): valid │ inconsistent → ■ inconsistent
-│ forward server.read(q.pool, q.tubes.states[0], q.commands, q.people, limit, q.files)
+│ forward server.read(q.pool, q.tubes, q.commands, q.people, q.waiting, limit, q.files)
 ╵

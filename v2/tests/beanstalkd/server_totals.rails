@@ -1,0 +1,281 @@
+import "tube_jobs.rails" as sample
+import "../../applications/beanstalkd/activity.rails" as activity
+import "../../applications/beanstalkd/held.rails" as held
+import "../../applications/beanstalkd/log_stats.rails" as journal
+import "../../applications/beanstalkd/ownership.rails" as owner
+import "../../applications/beanstalkd/session.rails" as session
+
+┄ A holds a job on the second tube. B and C watch the third.
+┄ One of them also watches the last tube. Either or both can wait. No one needs
+┄ the second tube after the deletion, so the last name moves.
+control fill(common: &cell<session.queue>, book: &~held.ledger, delay: u32, queued: u32)
+    ■ ready │ broken
+│ Δ sample.seed(common): ready │ broken → ■ broken
+│ q: &~session.queue := ~open(common)
+│ ? len(q.tubes.states) ≠ 4 ∨ queued > 2 → ■ broken
+│ q.issued ← 5
+│ q.people ← activity.population {3, 5, 1, 3}
+│ q.waiting ← queued
+│ q.tubes.states[0].users ← 1
+│ q.tubes.states[0].watchers ← 1
+│ q.tubes.states[2].users ← 2
+│ q.tubes.states[2].watchers ← 2
+│ q.tubes.states[2].waiting ← queued
+│ q.tubes.states[3].watchers ← 1
+│ ? queued > 0 → q.tubes.states[3].waiting ← 1
+│ q.commands.delete ← 7
+│ q.commands.put ← 9
+│ q.pool.directory.timeouts ← 4294967299
+│ q.files ← journal.sample {2, 4, 17, 26, 8192}
+│ Δ sample.add(~q, 1, 1, 0, 3): issued {a} │ broken → ■ broken
+│ Δ sample.add(~q, 2, 2, delay, 2): issued │ broken → ■ broken
+│ Δ sample.add(~q, 3, 3, 0, 1): issued │ broken → ■ broken
+│ Δ sample.take(~q, ~book, 1, a): taken │ broken → ■ broken
+│ ■ ready
+╵
+
+control change(common: &cell<session.queue>, damage: u8) ■ changed │ broken
+│ q: &~session.queue := ~open(common)
+│ ? len(q.tubes.states) ≠ 4 ∨ len(q.tubes.order) ≠ 3 ∨ len(q.tubes.labels) ≠ 4 → ■ broken
+│ ? q.tubes.order[1] ≠ 3 → ■ broken
+│ q.commands.delete ← 8
+│ q.pool.directory.timeouts ← 4294967300
+│ q.files.current ← 5
+│ ? damage = 1 → q.people.producers ← 4
+│ ? damage = 2 → q.tubes.states[2].users ← 1
+│ ? damage = 3 → q.tubes.states[2].watchers ← 0
+│ ? damage = 4 → q.tubes.states[0].waiting ← 1
+│ ? damage = 5 → q.waiting ← 4
+│ ? damage = 6 → q.tubes.states[3].urgent ← 2
+│ ? damage = 7 → q.tubes.states[3].total_deletes ← 1
+│ ? damage = 8 → q.tubes.order[1] ← 2
+│ ? damage = 9 → q.tubes.labels[2].at ← 1
+│ ? damage = 10 → q.tubes.states[2].total_jobs ← 2
+│ ■ changed
+╵
+
+pub control snapshot(delay: u32, queued: u32, limit: u32, damage: u8)
+    ■ seen {
+          tubes: usize,
+          ready: usize,
+          urgent: usize,
+          delayed: usize,
+          total: u64,
+          deleted: u64,
+          waiting: u32,
+          requested: u64,
+          size: u32
+      }
+    ■ rejected │ broken
+│ Δ session.create(): made {common}
+│ Δ held.create(3): made {~book}
+│ Δ fill(common, ~book, delay, queued): ready │ broken → ■ broken
+│ Δ session.server_report(common, 10): found {first} │ inconsistent → ■ broken
+│ Δ owner.delete(common, ~book, 1): deleted │ missing → ■ broken │ inconsistent → ■ broken
+│ Δ change(common, damage): changed │ broken → ■ broken
+│ ? first.tubes ≠ 4 ∨ first.jobs.reserved ≠ 1 ∨ first.jobs.deletes ≠ 0 → ■ broken
+│ ? first.commands.delete ≠ 7 ∨ first.files.current ≠ 4 ∨ first.limit ≠ 10 → ■ broken
+│ ? first.timeouts ≠ 4294967299 ∨ first.waiting ≠ queued ∨ first.jobs.total ≠ 3 → ■ broken
+│ Δ session.server_report(common, limit): found {r} │ inconsistent → ■ rejected
+│ p := r.people
+│ ? p.current ≠ 3 ∨ p.total ≠ 5 ∨ p.producers ≠ 1 ∨ p.workers ≠ 3 → ■ broken
+│ ? r.timeouts ≠ 4294967300 ∨ r.files.current ≠ 5 ∨ r.commands.put ≠ 9 → ■ broken
+│ j := r.jobs
+│ ? j.buried ≠ 0 ∨ j.reserved ≠ 0 → ■ broken
+│ ■ seen {
+│     r.tubes, j.ready, j.urgent, j.delayed, j.total, j.deletes, r.waiting, r.commands.delete,
+│     r.limit}
+╵
+
+//! run snapshot(0, 0, 0, 0) => done seen {3, 2, 2, 0, 3, 1, 0, 8, 0}
+//! run snapshot(0, 0, 1, 0) => done seen {3, 2, 2, 0, 3, 1, 0, 8, 1}
+//! run snapshot(0, 0, 49152, 0) => done seen {3, 2, 2, 0, 3, 1, 0, 8, 49152}
+//! run snapshot(0, 0, 1073741824, 0) => done seen {3, 2, 2, 0, 3, 1, 0, 8, 1073741824}
+//! run snapshot(0, 0, 1073741825, 0) => done rejected {}
+//! run snapshot(0, 0, 4294967295, 0) => done rejected {}
+//! run snapshot(0, 0, 1024, 1) => done rejected {}
+//! run snapshot(0, 0, 1024, 2) => done rejected {}
+//! run snapshot(0, 0, 1024, 3) => done rejected {}
+//! run snapshot(0, 0, 1024, 4) => done rejected {}
+//! run snapshot(0, 0, 1024, 5) => done rejected {}
+//! run snapshot(0, 0, 1024, 6) => done rejected {}
+//! run snapshot(0, 0, 1024, 7) => done rejected {}
+//! run snapshot(0, 0, 1024, 8) => done rejected {}
+//! run snapshot(0, 0, 1024, 9) => done rejected {}
+//! run snapshot(0, 0, 1024, 10) => done rejected {}
+//! run snapshot(0, 1, 0, 0) => done seen {3, 2, 2, 0, 3, 1, 1, 8, 0}
+//! run snapshot(0, 1, 1, 0) => done seen {3, 2, 2, 0, 3, 1, 1, 8, 1}
+//! run snapshot(0, 1, 49152, 0) => done seen {3, 2, 2, 0, 3, 1, 1, 8, 49152}
+//! run snapshot(0, 1, 1073741824, 0) => done seen {3, 2, 2, 0, 3, 1, 1, 8, 1073741824}
+//! run snapshot(0, 1, 1073741825, 0) => done rejected {}
+//! run snapshot(0, 1, 4294967295, 0) => done rejected {}
+//! run snapshot(0, 1, 1024, 1) => done rejected {}
+//! run snapshot(0, 1, 1024, 2) => done rejected {}
+//! run snapshot(0, 1, 1024, 3) => done rejected {}
+//! run snapshot(0, 1, 1024, 4) => done rejected {}
+//! run snapshot(0, 1, 1024, 5) => done rejected {}
+//! run snapshot(0, 1, 1024, 6) => done rejected {}
+//! run snapshot(0, 1, 1024, 7) => done rejected {}
+//! run snapshot(0, 1, 1024, 8) => done rejected {}
+//! run snapshot(0, 1, 1024, 9) => done rejected {}
+//! run snapshot(0, 1, 1024, 10) => done rejected {}
+//! run snapshot(0, 2, 0, 0) => done seen {3, 2, 2, 0, 3, 1, 2, 8, 0}
+//! run snapshot(0, 2, 1, 0) => done seen {3, 2, 2, 0, 3, 1, 2, 8, 1}
+//! run snapshot(0, 2, 49152, 0) => done seen {3, 2, 2, 0, 3, 1, 2, 8, 49152}
+//! run snapshot(0, 2, 1073741824, 0) => done seen {3, 2, 2, 0, 3, 1, 2, 8, 1073741824}
+//! run snapshot(0, 2, 1073741825, 0) => done rejected {}
+//! run snapshot(0, 2, 4294967295, 0) => done rejected {}
+//! run snapshot(0, 2, 1024, 1) => done rejected {}
+//! run snapshot(0, 2, 1024, 2) => done rejected {}
+//! run snapshot(0, 2, 1024, 3) => done rejected {}
+//! run snapshot(0, 2, 1024, 4) => done rejected {}
+//! run snapshot(0, 2, 1024, 5) => done rejected {}
+//! run snapshot(0, 2, 1024, 6) => done rejected {}
+//! run snapshot(0, 2, 1024, 7) => done rejected {}
+//! run snapshot(0, 2, 1024, 8) => done rejected {}
+//! run snapshot(0, 2, 1024, 9) => done rejected {}
+//! run snapshot(0, 2, 1024, 10) => done rejected {}
+//! run snapshot(1, 0, 0, 0) => done seen {3, 1, 1, 1, 3, 1, 0, 8, 0}
+//! run snapshot(1, 0, 1, 0) => done seen {3, 1, 1, 1, 3, 1, 0, 8, 1}
+//! run snapshot(1, 0, 49152, 0) => done seen {3, 1, 1, 1, 3, 1, 0, 8, 49152}
+//! run snapshot(1, 0, 1073741824, 0) => done seen {3, 1, 1, 1, 3, 1, 0, 8, 1073741824}
+//! run snapshot(1, 0, 1073741825, 0) => done rejected {}
+//! run snapshot(1, 0, 4294967295, 0) => done rejected {}
+//! run snapshot(1, 0, 1024, 1) => done rejected {}
+//! run snapshot(1, 0, 1024, 2) => done rejected {}
+//! run snapshot(1, 0, 1024, 3) => done rejected {}
+//! run snapshot(1, 0, 1024, 4) => done rejected {}
+//! run snapshot(1, 0, 1024, 5) => done rejected {}
+//! run snapshot(1, 0, 1024, 6) => done rejected {}
+//! run snapshot(1, 0, 1024, 7) => done rejected {}
+//! run snapshot(1, 0, 1024, 8) => done rejected {}
+//! run snapshot(1, 0, 1024, 9) => done rejected {}
+//! run snapshot(1, 0, 1024, 10) => done rejected {}
+//! run snapshot(1, 1, 0, 0) => done seen {3, 1, 1, 1, 3, 1, 1, 8, 0}
+//! run snapshot(1, 1, 1, 0) => done seen {3, 1, 1, 1, 3, 1, 1, 8, 1}
+//! run snapshot(1, 1, 49152, 0) => done seen {3, 1, 1, 1, 3, 1, 1, 8, 49152}
+//! run snapshot(1, 1, 1073741824, 0) => done seen {3, 1, 1, 1, 3, 1, 1, 8, 1073741824}
+//! run snapshot(1, 1, 1073741825, 0) => done rejected {}
+//! run snapshot(1, 1, 4294967295, 0) => done rejected {}
+//! run snapshot(1, 1, 1024, 1) => done rejected {}
+//! run snapshot(1, 1, 1024, 2) => done rejected {}
+//! run snapshot(1, 1, 1024, 3) => done rejected {}
+//! run snapshot(1, 1, 1024, 4) => done rejected {}
+//! run snapshot(1, 1, 1024, 5) => done rejected {}
+//! run snapshot(1, 1, 1024, 6) => done rejected {}
+//! run snapshot(1, 1, 1024, 7) => done rejected {}
+//! run snapshot(1, 1, 1024, 8) => done rejected {}
+//! run snapshot(1, 1, 1024, 9) => done rejected {}
+//! run snapshot(1, 1, 1024, 10) => done rejected {}
+//! run snapshot(1, 2, 0, 0) => done seen {3, 1, 1, 1, 3, 1, 2, 8, 0}
+//! run snapshot(1, 2, 1, 0) => done seen {3, 1, 1, 1, 3, 1, 2, 8, 1}
+//! run snapshot(1, 2, 49152, 0) => done seen {3, 1, 1, 1, 3, 1, 2, 8, 49152}
+//! run snapshot(1, 2, 1073741824, 0) => done seen {3, 1, 1, 1, 3, 1, 2, 8, 1073741824}
+//! run snapshot(1, 2, 1073741825, 0) => done rejected {}
+//! run snapshot(1, 2, 4294967295, 0) => done rejected {}
+//! run snapshot(1, 2, 1024, 1) => done rejected {}
+//! run snapshot(1, 2, 1024, 2) => done rejected {}
+//! run snapshot(1, 2, 1024, 3) => done rejected {}
+//! run snapshot(1, 2, 1024, 4) => done rejected {}
+//! run snapshot(1, 2, 1024, 5) => done rejected {}
+//! run snapshot(1, 2, 1024, 6) => done rejected {}
+//! run snapshot(1, 2, 1024, 7) => done rejected {}
+//! run snapshot(1, 2, 1024, 8) => done rejected {}
+//! run snapshot(1, 2, 1024, 9) => done rejected {}
+//! run snapshot(1, 2, 1024, 10) => done rejected {}
+//! run snapshot(39, 0, 0, 0) => done seen {3, 1, 1, 1, 3, 1, 0, 8, 0}
+//! run snapshot(39, 0, 1, 0) => done seen {3, 1, 1, 1, 3, 1, 0, 8, 1}
+//! run snapshot(39, 0, 49152, 0) => done seen {3, 1, 1, 1, 3, 1, 0, 8, 49152}
+//! run snapshot(39, 0, 1073741824, 0) => done seen {3, 1, 1, 1, 3, 1, 0, 8, 1073741824}
+//! run snapshot(39, 0, 1073741825, 0) => done rejected {}
+//! run snapshot(39, 0, 4294967295, 0) => done rejected {}
+//! run snapshot(39, 0, 1024, 1) => done rejected {}
+//! run snapshot(39, 0, 1024, 2) => done rejected {}
+//! run snapshot(39, 0, 1024, 3) => done rejected {}
+//! run snapshot(39, 0, 1024, 4) => done rejected {}
+//! run snapshot(39, 0, 1024, 5) => done rejected {}
+//! run snapshot(39, 0, 1024, 6) => done rejected {}
+//! run snapshot(39, 0, 1024, 7) => done rejected {}
+//! run snapshot(39, 0, 1024, 8) => done rejected {}
+//! run snapshot(39, 0, 1024, 9) => done rejected {}
+//! run snapshot(39, 0, 1024, 10) => done rejected {}
+//! run snapshot(39, 1, 0, 0) => done seen {3, 1, 1, 1, 3, 1, 1, 8, 0}
+//! run snapshot(39, 1, 1, 0) => done seen {3, 1, 1, 1, 3, 1, 1, 8, 1}
+//! run snapshot(39, 1, 49152, 0) => done seen {3, 1, 1, 1, 3, 1, 1, 8, 49152}
+//! run snapshot(39, 1, 1073741824, 0) => done seen {3, 1, 1, 1, 3, 1, 1, 8, 1073741824}
+//! run snapshot(39, 1, 1073741825, 0) => done rejected {}
+//! run snapshot(39, 1, 4294967295, 0) => done rejected {}
+//! run snapshot(39, 1, 1024, 1) => done rejected {}
+//! run snapshot(39, 1, 1024, 2) => done rejected {}
+//! run snapshot(39, 1, 1024, 3) => done rejected {}
+//! run snapshot(39, 1, 1024, 4) => done rejected {}
+//! run snapshot(39, 1, 1024, 5) => done rejected {}
+//! run snapshot(39, 1, 1024, 6) => done rejected {}
+//! run snapshot(39, 1, 1024, 7) => done rejected {}
+//! run snapshot(39, 1, 1024, 8) => done rejected {}
+//! run snapshot(39, 1, 1024, 9) => done rejected {}
+//! run snapshot(39, 1, 1024, 10) => done rejected {}
+//! run snapshot(39, 2, 0, 0) => done seen {3, 1, 1, 1, 3, 1, 2, 8, 0}
+//! run snapshot(39, 2, 1, 0) => done seen {3, 1, 1, 1, 3, 1, 2, 8, 1}
+//! run snapshot(39, 2, 49152, 0) => done seen {3, 1, 1, 1, 3, 1, 2, 8, 49152}
+//! run snapshot(39, 2, 1073741824, 0) => done seen {3, 1, 1, 1, 3, 1, 2, 8, 1073741824}
+//! run snapshot(39, 2, 1073741825, 0) => done rejected {}
+//! run snapshot(39, 2, 4294967295, 0) => done rejected {}
+//! run snapshot(39, 2, 1024, 1) => done rejected {}
+//! run snapshot(39, 2, 1024, 2) => done rejected {}
+//! run snapshot(39, 2, 1024, 3) => done rejected {}
+//! run snapshot(39, 2, 1024, 4) => done rejected {}
+//! run snapshot(39, 2, 1024, 5) => done rejected {}
+//! run snapshot(39, 2, 1024, 6) => done rejected {}
+//! run snapshot(39, 2, 1024, 7) => done rejected {}
+//! run snapshot(39, 2, 1024, 8) => done rejected {}
+//! run snapshot(39, 2, 1024, 9) => done rejected {}
+//! run snapshot(39, 2, 1024, 10) => done rejected {}
+//! run snapshot(4294967295, 0, 0, 0) => done seen {3, 1, 1, 1, 3, 1, 0, 8, 0}
+//! run snapshot(4294967295, 0, 1, 0) => done seen {3, 1, 1, 1, 3, 1, 0, 8, 1}
+//! run snapshot(4294967295, 0, 49152, 0) => done seen {3, 1, 1, 1, 3, 1, 0, 8, 49152}
+//! run snapshot(4294967295, 0, 1073741824, 0) => done seen {3, 1, 1, 1, 3, 1, 0, 8, 1073741824}
+//! run snapshot(4294967295, 0, 1073741825, 0) => done rejected {}
+//! run snapshot(4294967295, 0, 4294967295, 0) => done rejected {}
+//! run snapshot(4294967295, 0, 1024, 1) => done rejected {}
+//! run snapshot(4294967295, 0, 1024, 2) => done rejected {}
+//! run snapshot(4294967295, 0, 1024, 3) => done rejected {}
+//! run snapshot(4294967295, 0, 1024, 4) => done rejected {}
+//! run snapshot(4294967295, 0, 1024, 5) => done rejected {}
+//! run snapshot(4294967295, 0, 1024, 6) => done rejected {}
+//! run snapshot(4294967295, 0, 1024, 7) => done rejected {}
+//! run snapshot(4294967295, 0, 1024, 8) => done rejected {}
+//! run snapshot(4294967295, 0, 1024, 9) => done rejected {}
+//! run snapshot(4294967295, 0, 1024, 10) => done rejected {}
+//! run snapshot(4294967295, 1, 0, 0) => done seen {3, 1, 1, 1, 3, 1, 1, 8, 0}
+//! run snapshot(4294967295, 1, 1, 0) => done seen {3, 1, 1, 1, 3, 1, 1, 8, 1}
+//! run snapshot(4294967295, 1, 49152, 0) => done seen {3, 1, 1, 1, 3, 1, 1, 8, 49152}
+//! run snapshot(4294967295, 1, 1073741824, 0) => done seen {3, 1, 1, 1, 3, 1, 1, 8, 1073741824}
+//! run snapshot(4294967295, 1, 1073741825, 0) => done rejected {}
+//! run snapshot(4294967295, 1, 4294967295, 0) => done rejected {}
+//! run snapshot(4294967295, 1, 1024, 1) => done rejected {}
+//! run snapshot(4294967295, 1, 1024, 2) => done rejected {}
+//! run snapshot(4294967295, 1, 1024, 3) => done rejected {}
+//! run snapshot(4294967295, 1, 1024, 4) => done rejected {}
+//! run snapshot(4294967295, 1, 1024, 5) => done rejected {}
+//! run snapshot(4294967295, 1, 1024, 6) => done rejected {}
+//! run snapshot(4294967295, 1, 1024, 7) => done rejected {}
+//! run snapshot(4294967295, 1, 1024, 8) => done rejected {}
+//! run snapshot(4294967295, 1, 1024, 9) => done rejected {}
+//! run snapshot(4294967295, 1, 1024, 10) => done rejected {}
+//! run snapshot(4294967295, 2, 0, 0) => done seen {3, 1, 1, 1, 3, 1, 2, 8, 0}
+//! run snapshot(4294967295, 2, 1, 0) => done seen {3, 1, 1, 1, 3, 1, 2, 8, 1}
+//! run snapshot(4294967295, 2, 49152, 0) => done seen {3, 1, 1, 1, 3, 1, 2, 8, 49152}
+//! run snapshot(4294967295, 2, 1073741824, 0) => done seen {3, 1, 1, 1, 3, 1, 2, 8, 1073741824}
+//! run snapshot(4294967295, 2, 1073741825, 0) => done rejected {}
+//! run snapshot(4294967295, 2, 4294967295, 0) => done rejected {}
+//! run snapshot(4294967295, 2, 1024, 1) => done rejected {}
+//! run snapshot(4294967295, 2, 1024, 2) => done rejected {}
+//! run snapshot(4294967295, 2, 1024, 3) => done rejected {}
+//! run snapshot(4294967295, 2, 1024, 4) => done rejected {}
+//! run snapshot(4294967295, 2, 1024, 5) => done rejected {}
+//! run snapshot(4294967295, 2, 1024, 6) => done rejected {}
+//! run snapshot(4294967295, 2, 1024, 7) => done rejected {}
+//! run snapshot(4294967295, 2, 1024, 8) => done rejected {}
+//! run snapshot(4294967295, 2, 1024, 9) => done rejected {}
+//! run snapshot(4294967295, 2, 1024, 10) => done rejected {}
