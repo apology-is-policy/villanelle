@@ -1336,3 +1336,12 @@ fn removing_a_job_refreshes_its_head_even_when_a_copy_holds_the_tube() {
         60,
     );
 }
+
+#[test]
+fn new_jobs_and_kicks_refresh_the_ready_and_delayed_heads_before_the_next_operation() {
+    check_client(
+        "posted_heads",
+        include_str!("beanstalkd/posted_heads.rails"),
+        135,
+    );
+}

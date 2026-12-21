@@ -121,16 +121,23 @@ pub control find_tube(common: &cell<queue>, wanted: &string) ■ present │ abs
 │ ■ absent
 ╵
 
+┄ Restore the head entries before another operation can
+┄ choose a job or inspect a timer.
+pub control refresh(q: &~queue, slot: usize) ■ updated │ inconsistent
+│ forward heads.changed(~q.scheduler, q.tubes, slot)
+╵
+
 pub control put(
     common: &cell<queue>, pri: u32, delay: u32, ttr: u32, now: i64, data: &[u8]
 ) ■ inserted {id: u64} │ overflow │ no_ids │ inconsistent
 │ q: &~queue := ~open(common)
 │ Δ binding(q): valid │ inconsistent → ■ inconsistent
 │ Δ store.put(~q.pool, ~q.tubes.states[0], pri, delay, ttr, now, clone(data))
-│ ├ inserted {key} → ■ inserted {key.id}
-│ ├ overflow       → ■ overflow
-│ ├ no_ids         → ■ no_ids
-│ └ inconsistent   → ■ inconsistent
+│ ├ inserted {key} →
+│ │ ┆ Δ refresh(~q, 0): updated → ■ inserted {key.id} │ inconsistent → ■ inconsistent
+│ ├ overflow     → ■ overflow
+│ ├ no_ids       → ■ no_ids
+│ └ inconsistent → ■ inconsistent
 ╵
 
 pub control begin(
@@ -169,10 +176,11 @@ pub control finish(
 │ ├ missing      → ■ missing
 │ └ inconsistent → ■ inconsistent
 │ Δ store.finish(~q.pool, ~q.tubes.states[slot], key, now, clone(data))
-│ ├ inserted {stored} → ■ inserted {stored.id}
-│ ├ overflow          → ■ overflow
-│ ├ missing           → ■ missing
-│ └ inconsistent      → ■ inconsistent
+│ ├ inserted {stored} →
+│ │ ┆ Δ refresh(~q, slot): updated → ■ inserted {stored.id} │ inconsistent → ■ inconsistent
+│ ├ overflow     → ■ overflow
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
 ╵
 
 pub control discard(common: &cell<queue>, key: jobs.ticket) ■ discarded │ missing
@@ -251,7 +259,7 @@ pub control delete_ticket(q: &~queue, slot: usize, key: jobs.ticket)
 ┄ Only after a successful deletion may the slot become vacant.
 pub control after_delete(q: &~queue, slot: usize, release: bool) ■ deleted │ inconsistent
 │ ? ¬release →
-│ ┆ Δ heads.changed(~q.scheduler, q.tubes, slot)
+│ ┆ Δ refresh(~q, slot)
 │ ┆ ├ updated      → ■ deleted
 │ ┆ └ inconsistent → ■ inconsistent
 │ Δ changes.remove(~q.scheduler, q.pool, ~q.tubes, slot)
@@ -281,7 +289,10 @@ pub control promote(common: &cell<queue>, now: i64)
 pub control kick_job(common: &cell<queue>, id: u64) ■ kicked │ missing │ inconsistent
 │ q: &~queue := ~open(common)
 │ Δ locate(q, id): found {key, slot} │ missing → ■ missing │ inconsistent → ■ inconsistent
-│ forward store.kick(~q.pool, ~q.tubes.states[slot], key)
+│ Δ store.kick(~q.pool, ~q.tubes.states[slot], key)
+│ ├ kicked       → Δ refresh(~q, slot): updated → ■ kicked │ inconsistent → ■ inconsistent
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
 ╵
 
 pub control kick(common: &cell<queue>, bound: u32) ■ kicked {count: u32} │ inconsistent
@@ -297,7 +308,9 @@ pub control kick_on(common: &cell<queue>, slot: usize, bound: u32)
 │ ↻ batch
 │ ║ Δ store.next_kick(~plan, ~q.pool, ~t)
 │ ║ ├ kicked       → ↑ batch
-│ ║ ├ finished {n} → ■ kicked {n}
+│ ║ ├ finished {n} →
+│ ║ │ ┆ ? n = 0 → ■ kicked {0}
+│ ║ │ ┆ Δ refresh(~q, slot): updated → ■ kicked {n} │ inconsistent → ■ inconsistent
 │ ║ └ inconsistent → ■ inconsistent
 ╵
 

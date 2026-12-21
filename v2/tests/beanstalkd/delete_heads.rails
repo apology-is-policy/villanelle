@@ -8,7 +8,7 @@ import "../../applications/beanstalkd/tube_lifetime.rails" as life
 import "../../applications/beanstalkd/tube_minimum.rails" as scan
 import "../../applications/beanstalkd/tubes.rails" as tubes
 
-control observe(q: &~session.queue, result: &~[u64]) ■ read │ broken
+pub control observe(q: &~session.queue, result: &~[u64]) ■ read │ broken
 │ Δ heads.select(~q.scheduler, ~q.tubes, scan.query.look)
 │ ├ found {v}
 │ └ inconsistent → ■ broken
