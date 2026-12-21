@@ -1164,3 +1164,12 @@ fn withdraw_a_wait_on_two_tubes_and_recover_its_earlier_reservation() {
         176,
     );
 }
+
+#[test]
+fn a_tube_checks_the_turn_and_other_lines_before_spending_the_wait() {
+    check_client(
+        "group_line",
+        include_str!("beanstalkd/group_line.rails"),
+        184,
+    );
+}
