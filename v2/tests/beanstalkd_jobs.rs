@@ -1128,3 +1128,48 @@ fn an_offer_returns_the_source_tube_even_with_an_earlier_lease_elsewhere() {
         160,
     );
 }
+
+#[test]
+fn a_waiter_checks_each_reverse_link_and_sees_ready_jobs_on_watched_tubes() {
+    check_client(
+        "watch_counts",
+        include_str!("beanstalkd/watch_counts.rails"),
+        196,
+    );
+}
+
+#[test]
+fn one_worker_joins_every_watched_tube_unless_its_warning_is_due() {
+    check_client(
+        "many_waits",
+        include_str!("beanstalkd/many_waits.rails"),
+        220,
+    );
+}
+
+#[test]
+fn remove_all_wait_counts_once_even_after_the_last_entry_moved() {
+    check_client(
+        "group_withdraw",
+        include_str!("beanstalkd/group_withdraw.rails"),
+        176,
+    );
+}
+
+#[test]
+fn withdraw_a_wait_on_two_tubes_and_recover_its_earlier_reservation() {
+    check_client(
+        "group_request",
+        include_str!("beanstalkd/group_request.rails"),
+        176,
+    );
+}
+
+#[test]
+fn a_tube_checks_the_turn_and_other_lines_before_spending_the_wait() {
+    check_client(
+        "group_line",
+        include_str!("beanstalkd/group_line.rails"),
+        184,
+    );
+}

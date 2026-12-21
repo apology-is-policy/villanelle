@@ -1,8 +1,34 @@
 import "activity.rails" as activity
 import "held.rails" as held
 import "reservation_wait.rails" as reservations
+import "reserve.rails" as reserve
 import "session.rails" as session
 import "wait.rails" as wait
+import "waiting_lines.rails" as lines
+import "watch_counts.rails" as counts
+
+control decide(
+    q: &session.queue, book: &held.ledger, member: &activity.roles,
+    now: i64, limit: wait.patience, ready: bool
+)
+    ■ queued {wake: wait.timer, people: activity.population} ⇐ q.waiting < u32.max
+    ■ deadline_soon {people: activity.population}
+    ■ overflow
+    ■ inconsistent
+│ ? book.owner = 0 ∨ book.owner > q.issued ∨ q.waiting > q.people.workers → ■ inconsistent
+│ ~people := q.people
+│ ~who := activity.roles {member.producer, member.worker}
+│ Δ activity.mark(~people, ~who, activity.kind.worker)
+│ ├ marked
+│ ├ known
+│ └ inconsistent → ■ inconsistent
+│ ? q.waiting ≥ people.workers → ■ inconsistent
+│ Δ reservations.begin(q.pool, book, now, ready, limit)
+│ ├ queue {wake}  → ■ queued {wake, people}
+│ ├ deadline_soon → ■ deadline_soon {people}
+│ ├ overflow      → ■ overflow
+│ └ inconsistent  → ■ inconsistent
+╵
 
 ┄ An ordinary reserve counts the connection as a worker even
 ┄ when it gets a warning instead of joining the waiting list.
@@ -13,19 +39,12 @@ pub control begin(
 )
     ■ queued {wake: wait.timer} │ deadline_soon │ overflow │ inconsistent
 │ Δ session.storage(q): valid │ inconsistent → ■ inconsistent
-│ ? book.owner = 0 ∨ book.owner > q.issued → ■ inconsistent
 │ ? q.tubes.states[0].waiting ≥ q.tubes.states[0].watchers → ■ inconsistent
-│ ? q.tubes.states[0].waiting > q.waiting ∨ q.waiting > q.people.workers → ■ inconsistent
-│ ~people := q.people
-│ ~who := activity.roles {member.producer, member.worker}
-│ Δ activity.mark(~people, ~who, activity.kind.worker)
-│ ├ marked
-│ ├ known
-│ └ inconsistent → ■ inconsistent
-│ ? q.waiting ≥ people.workers → ■ inconsistent
-│ op: Δ reservations.begin(q.pool, book, now, len(q.tubes.states[0].ready) > 0, limit)
-│ ├ queue {wake}
-│ ├ deadline_soon
+│ ? q.tubes.states[0].waiting > q.waiting → ■ inconsistent
+│ ready := len(q.tubes.states[0].ready) > 0
+│ op: Δ decide(q, book, member, now, limit, ready)
+│ ├ queued {wake, people}
+│ ├ deadline_soon {people}
 │ ├ overflow     → ■ overflow
 │ └ inconsistent → ■ inconsistent
 │ q.people ← people
@@ -33,6 +52,35 @@ pub control begin(
 ╞═ op.deadline_soon: ■ deadline_soon
 │ q.waiting ← q.waiting + 1
 │ q.tubes.states[0].waiting ← q.tubes.states[0].waiting + 1
+│ ■ queued {wake}
+╵
+
+┄ All watches have just entered their lines. Check them before
+┄ changing either the worker's role or the first count.
+pub control begin_all(
+    q: &~session.queue, book: &held.ledger, member: &~activity.roles,
+    now: i64, limit: wait.patience, l: &lines.lists, client: usize
+)
+    ■ queued {wake: wait.timer} │ deadline_soon │ overflow │ inconsistent
+│ Δ counts.inspect(q, l, client, counts.step.entered)
+│ ├ valid {ready}
+│ └ inconsistent → ■ inconsistent
+│ op: Δ decide(q, book, member, now, limit, ready)
+│ ├ queued {wake, people}
+│ ├ deadline_soon {people}
+│ ├ overflow     → ■ overflow
+│ └ inconsistent → ■ inconsistent
+│ q.people ← people
+│ member.worker ← true
+╞═ op.deadline_soon: ■ deadline_soon
+│ total := q.waiting + 1
+│ ∀ w ∈ l.watching[client]
+│ ║ i := w.tube
+│ ║ ? i ≥ len(q.tubes.states) → ■ inconsistent
+│ ║ n := q.tubes.states[i].waiting
+│ ║ ? n = u32.max → ■ inconsistent
+│ ║ q.tubes.states[i].waiting ← n + 1
+│ q.waiting ← total
 │ ■ queued {wake}
 ╵
 
@@ -44,5 +92,58 @@ pub control withdraw(q: &~session.queue) ■ left │ inconsistent
 │ ? q.tubes.states[0].waiting > q.tubes.states[0].watchers → ■ inconsistent
 │ q.waiting ← q.waiting - 1
 │ q.tubes.states[0].waiting ← q.tubes.states[0].waiting - 1
+│ ■ left
+╵
+
+┄ Withdraw before sending or after collection has removed
+┄ the entries. The counts still include this worker in both
+┄ cases. The line lengths determine the new local counts.
+pub control withdraw_all(q: &~session.queue, l: &lines.lists, client: usize, at: counts.step)
+    ■ left │ inconsistent
+│ present := Δ at
+│ ├ entered → ■ inconsistent
+│ ├ waiting → true
+│ └ removed → false
+│ Δ counts.inspect(q, l, client, at): valid │ inconsistent → ■ inconsistent
+│ forward subtract(~q, l, client, present)
+╵
+
+┄ Check the selected worker and every entry that will move
+┄ before spending a wait. A pause or an empty ready queue
+┄ leaves all counts in place for another attempt.
+pub control for_offer(q: &~session.queue, l: &lines.lists, client: usize, slot: usize, now: i64)
+    ■ ready ⇐ slot < len(q.tubes.states)
+    ■ pending
+    ■ inconsistent
+│ Δ lines.front(l, slot)
+│ ├ chosen {selected, position}
+│ ├ empty   → ■ inconsistent
+│ └ invalid → ■ inconsistent
+│ ? selected ≠ client → ■ inconsistent
+│ Δ lines.can_withdraw(l, client): valid │ invalid → ■ inconsistent
+│ Δ counts.inspect(q, l, client, counts.step.waiting): valid │ inconsistent → ■ inconsistent
+│ ? slot ≥ len(q.tubes.states) → ■ inconsistent
+│ Δ reserve.front(~q.tubes.states[slot], now): item │ empty → ■ pending
+│ Δ subtract(~q, l, client, true): left │ inconsistent → ■ inconsistent
+│ ? slot ≥ len(q.tubes.states) → ■ inconsistent
+│ ■ ready
+╵
+
+control subtract(q: &~session.queue, l: &lines.lists, client: usize, present: bool)
+    ■ left │ inconsistent
+│ ? client ≥ len(l.watching) → ■ inconsistent
+│ ? q.waiting = 0 → ■ inconsistent
+│ total := q.waiting - 1
+│ ∀ w ∈ l.watching[client]
+│ ║ i := w.tube
+│ ║ ? i ≥ len(q.tubes.states) ∨ i ≥ len(l.lines) → ■ inconsistent
+│ ║ n := len(l.lines[i].entries)
+│ ║ ~remaining := n
+│ ║ ? present →
+│ ║ ┆ ? n = 0 → ■ inconsistent
+│ ║ ┆ remaining ← n - 1
+│ ║ ? u64(remaining) > u64(u32.max) → ■ inconsistent
+│ ║ q.tubes.states[i].waiting ← u32(remaining)
+│ q.waiting ← total
 │ ■ left
 ╵
