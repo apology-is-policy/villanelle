@@ -1182,3 +1182,12 @@ fn a_retry_can_deliver_on_either_watch_and_returns_the_actual_tube() {
         176,
     );
 }
+
+#[test]
+fn the_owner_collects_a_sent_or_withdrawn_request_once_across_all_watches() {
+    check_client(
+        "group_collect",
+        include_str!("beanstalkd/group_collect.rails"),
+        176,
+    );
+}

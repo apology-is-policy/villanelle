@@ -1,0 +1,269 @@
+import "group_delivery.rails" as sample
+import "waiting_rows.rails" as table_test
+import "../../applications/beanstalkd/held.rails" as held
+import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/waiter.rails" as waiter
+import "../../applications/beanstalkd/waiting_lines.rails" as lines
+
+control skip(value: waiter.entry) ■ cleared
+│ Δ table_test.finish(▾value): seen
+│ ■ cleared
+╵
+
+┄ First try a paused tube. Collection may withdraw that
+┄ request, or the job may arrive before collection.
+control offer(
+    q: &~session.queue, l: &lines.lists, value: waiter.entry, slot: usize, mode: u8
+)
+    ■ ready {saved: waiter.entry} │ broken
+│ Δ waiter.offer_on(~q, ▾value, 0, l, 1, slot)
+│ ├ waiting {retry}
+│ ├ finished {bad} → Δ skip(▾bad): cleared → ■ broken
+│ └ inactive {bad} → Δ skip(▾bad): cleared → ■ broken
+│ ? mode = 1 ∨ mode = 5 → ■ ready {▾retry}
+│ now: i64 := ? mode = 2 → i64.max │ 1000000000
+│ ? mode = 3 → q.pool.places.push(1)
+│ Δ waiter.offer_on(~q, ▾retry, now, l, 1, slot)
+│ ├ finished {ended}
+│ ├ waiting {bad}  → Δ skip(▾bad): cleared → ■ broken
+│ └ inactive {bad} → Δ skip(▾bad): cleared → ■ broken
+│ Δ waiter.offer_on(~q, ▾ended, now, l, 1, slot)
+│ ├ inactive {back} → ■ ready {▾back}
+│ ├ waiting {bad}   → Δ skip(▾bad): cleared → ■ broken
+│ └ finished {bad}  → Δ skip(▾bad): cleared → ■ broken
+╵
+
+pub control outcome_code(why: waiter.finish)
+    ■ seen {code: u8, until: i64, number: usize}
+│ Δ why
+│ ├ sent {time, source} → ■ seen {0, time, source}
+│ ├ withdrawn           → ■ seen {1, 0, 0}
+│ ├ gone                → ■ seen {2, 0, 0}
+│ ├ overflow            → ■ seen {3, 0, 0}
+│ ├ exhausted           → ■ seen {4, 0, 0}
+│ └ inconsistent        → ■ seen {5, 0, 0}
+╵
+
+control attempt(
+    q: &~session.queue, l: &~lines.lists, value: waiter.entry,
+    slot: usize, mode: u8, wrong: u64
+)
+    ■ read {book: held.ledger, why: waiter.finish} │ broken
+│ Δ offer(~q, l, ▾value, slot, mode): ready {stored} │ broken → ■ broken
+│ Δ lines.withdraw(~l, 1)
+│ ├ removed
+│ └ invalid → Δ skip(▾stored): cleared → ■ broken
+│ ? mode = 5 ∧ len(q.tubes.states) > 3 → q.tubes.states[3].watchers ← 0
+│ Δ waiter.collect_all(~q, wrong, ▾stored, l, 1): refused {saved} │ returned → ■ broken
+│ Δ waiter.collect_all(~q, 2, ▾saved, l, 1)
+│ ├ returned {book, why} → ■ read {book, why}
+│ └ refused {left}       → Δ skip(▾left): cleared → ■ broken
+╵
+
+pub async control trial(prior: bool, reserved: bool, slot: usize, mode: u8, wrong: u64, lost: bool)
+    ■ seen {code: u8, until: i64, number: usize, total: u32, second: u32, count: usize}
+    ■ broken
+│ Δ sample.start(prior, reserved, slot, mode): made {~q, ~l, item, ~answer} │ broken → ■ broken
+│ ? lost →
+│ ┆ Δ sample.drop_receiver(answer): gone
+│ ┆ Δ attempt(~q, ~l, waiter.entry.waiting {▾item}, slot, mode, wrong)
+│ ┆ ├ read {book, why} → forward finish(q, book, why)
+│ ┆ └ broken           → ■ broken
+│ Δ attempt(~q, ~l, waiter.entry.waiting {▾item}, slot, mode, wrong)
+│ ├ read {back, status}
+│ └ broken → ■ broken
+│ Δ outcome_code(status): seen {code, until, number}
+│ Δ await take(~answer)
+│ ├ given {send} →
+│ │ ┆ ? code ≠ 0 → ■ broken
+│ │ ┆ Δ sample.message(send): valid │ broken → ■ broken
+│ ├ abandoned → ? code = 0 → ■ broken
+│ └ cancelled → ■ broken
+│ forward finish(q, back, status)
+╵
+
+control finish(q: &session.queue, book: &held.ledger, why: waiter.finish)
+    ■ seen {code: u8, until: i64, number: usize, total: u32, second: u32, count: usize}
+    ■ broken
+│ ? book.owner ≠ 2 ∨ len(q.tubes.states) ≠ 4 → ■ broken
+│ ? q.tubes.states[2].waiting ≠ q.waiting → ■ broken
+│ Δ outcome_code(why): seen {code, time, source}
+│ ■ seen {code, time, source, q.waiting, q.tubes.states[3].waiting, len(book.due.items)}
+╵
+
+//! run trial(false, false, 2, 0, 0, false) => done seen {0, 6000000000, 3, 0, 0, 1}
+//! run trial(false, false, 2, 0, 0, true) => done seen {2, 0, 0, 0, 0, 0}
+//! run trial(false, false, 2, 0, 3, false) => done seen {0, 6000000000, 3, 0, 0, 1}
+//! run trial(false, false, 2, 0, 3, true) => done seen {2, 0, 0, 0, 0, 0}
+//! run trial(false, false, 2, 1, 0, false) => done seen {1, 0, 0, 0, 0, 0}
+//! run trial(false, false, 2, 1, 0, true) => done seen {1, 0, 0, 0, 0, 0}
+//! run trial(false, false, 2, 1, 3, false) => done seen {1, 0, 0, 0, 0, 0}
+//! run trial(false, false, 2, 1, 3, true) => done seen {1, 0, 0, 0, 0, 0}
+//! run trial(false, false, 2, 2, 0, false) => done seen {3, 0, 0, 0, 0, 0}
+//! run trial(false, false, 2, 2, 0, true) => done seen {3, 0, 0, 0, 0, 0}
+//! run trial(false, false, 2, 2, 3, false) => done seen {3, 0, 0, 0, 0, 0}
+//! run trial(false, false, 2, 2, 3, true) => done seen {3, 0, 0, 0, 0, 0}
+//! run trial(false, false, 2, 3, 0, false) => done seen {5, 0, 0, 0, 0, 0}
+//! run trial(false, false, 2, 3, 0, true) => done seen {5, 0, 0, 0, 0, 0}
+//! run trial(false, false, 2, 3, 3, false) => done seen {5, 0, 0, 0, 0, 0}
+//! run trial(false, false, 2, 3, 3, true) => done seen {5, 0, 0, 0, 0, 0}
+//! run trial(false, false, 2, 5, 0, false) => done seen {5, 0, 0, 1, 1, 0}
+//! run trial(false, false, 2, 5, 0, true) => done seen {5, 0, 0, 1, 1, 0}
+//! run trial(false, false, 2, 5, 3, false) => done seen {5, 0, 0, 1, 1, 0}
+//! run trial(false, false, 2, 5, 3, true) => done seen {5, 0, 0, 1, 1, 0}
+//! run trial(false, false, 3, 0, 0, false) => done seen {0, 6000000000, 4, 0, 0, 1}
+//! run trial(false, false, 3, 0, 0, true) => done seen {2, 0, 0, 0, 0, 0}
+//! run trial(false, false, 3, 0, 3, false) => done seen {0, 6000000000, 4, 0, 0, 1}
+//! run trial(false, false, 3, 0, 3, true) => done seen {2, 0, 0, 0, 0, 0}
+//! run trial(false, false, 3, 1, 0, false) => done seen {1, 0, 0, 0, 0, 0}
+//! run trial(false, false, 3, 1, 0, true) => done seen {1, 0, 0, 0, 0, 0}
+//! run trial(false, false, 3, 1, 3, false) => done seen {1, 0, 0, 0, 0, 0}
+//! run trial(false, false, 3, 1, 3, true) => done seen {1, 0, 0, 0, 0, 0}
+//! run trial(false, false, 3, 2, 0, false) => done seen {3, 0, 0, 0, 0, 0}
+//! run trial(false, false, 3, 2, 0, true) => done seen {3, 0, 0, 0, 0, 0}
+//! run trial(false, false, 3, 2, 3, false) => done seen {3, 0, 0, 0, 0, 0}
+//! run trial(false, false, 3, 2, 3, true) => done seen {3, 0, 0, 0, 0, 0}
+//! run trial(false, false, 3, 3, 0, false) => done seen {5, 0, 0, 0, 0, 0}
+//! run trial(false, false, 3, 3, 0, true) => done seen {5, 0, 0, 0, 0, 0}
+//! run trial(false, false, 3, 3, 3, false) => done seen {5, 0, 0, 0, 0, 0}
+//! run trial(false, false, 3, 3, 3, true) => done seen {5, 0, 0, 0, 0, 0}
+//! run trial(false, false, 3, 5, 0, false) => done seen {5, 0, 0, 1, 1, 0}
+//! run trial(false, false, 3, 5, 0, true) => done seen {5, 0, 0, 1, 1, 0}
+//! run trial(false, false, 3, 5, 3, false) => done seen {5, 0, 0, 1, 1, 0}
+//! run trial(false, false, 3, 5, 3, true) => done seen {5, 0, 0, 1, 1, 0}
+//! run trial(false, true, 2, 0, 0, false) => done seen {0, 6000000000, 3, 0, 0, 2}
+//! run trial(false, true, 2, 0, 0, true) => done seen {2, 0, 0, 0, 0, 1}
+//! run trial(false, true, 2, 0, 3, false) => done seen {0, 6000000000, 3, 0, 0, 2}
+//! run trial(false, true, 2, 0, 3, true) => done seen {2, 0, 0, 0, 0, 1}
+//! run trial(false, true, 2, 1, 0, false) => done seen {1, 0, 0, 0, 0, 1}
+//! run trial(false, true, 2, 1, 0, true) => done seen {1, 0, 0, 0, 0, 1}
+//! run trial(false, true, 2, 1, 3, false) => done seen {1, 0, 0, 0, 0, 1}
+//! run trial(false, true, 2, 1, 3, true) => done seen {1, 0, 0, 0, 0, 1}
+//! run trial(false, true, 2, 2, 0, false) => done seen {3, 0, 0, 0, 0, 1}
+//! run trial(false, true, 2, 2, 0, true) => done seen {3, 0, 0, 0, 0, 1}
+//! run trial(false, true, 2, 2, 3, false) => done seen {3, 0, 0, 0, 0, 1}
+//! run trial(false, true, 2, 2, 3, true) => done seen {3, 0, 0, 0, 0, 1}
+//! run trial(false, true, 2, 3, 0, false) => done seen {5, 0, 0, 0, 0, 1}
+//! run trial(false, true, 2, 3, 0, true) => done seen {5, 0, 0, 0, 0, 1}
+//! run trial(false, true, 2, 3, 3, false) => done seen {5, 0, 0, 0, 0, 1}
+//! run trial(false, true, 2, 3, 3, true) => done seen {5, 0, 0, 0, 0, 1}
+//! run trial(false, true, 2, 4, 0, false) => done seen {4, 0, 0, 0, 0, 1}
+//! run trial(false, true, 2, 4, 0, true) => done seen {4, 0, 0, 0, 0, 1}
+//! run trial(false, true, 2, 4, 3, false) => done seen {4, 0, 0, 0, 0, 1}
+//! run trial(false, true, 2, 4, 3, true) => done seen {4, 0, 0, 0, 0, 1}
+//! run trial(false, true, 2, 5, 0, false) => done seen {5, 0, 0, 1, 1, 1}
+//! run trial(false, true, 2, 5, 0, true) => done seen {5, 0, 0, 1, 1, 1}
+//! run trial(false, true, 2, 5, 3, false) => done seen {5, 0, 0, 1, 1, 1}
+//! run trial(false, true, 2, 5, 3, true) => done seen {5, 0, 0, 1, 1, 1}
+//! run trial(false, true, 3, 0, 0, false) => done seen {0, 6000000000, 4, 0, 0, 2}
+//! run trial(false, true, 3, 0, 0, true) => done seen {2, 0, 0, 0, 0, 1}
+//! run trial(false, true, 3, 0, 3, false) => done seen {0, 6000000000, 4, 0, 0, 2}
+//! run trial(false, true, 3, 0, 3, true) => done seen {2, 0, 0, 0, 0, 1}
+//! run trial(false, true, 3, 1, 0, false) => done seen {1, 0, 0, 0, 0, 1}
+//! run trial(false, true, 3, 1, 0, true) => done seen {1, 0, 0, 0, 0, 1}
+//! run trial(false, true, 3, 1, 3, false) => done seen {1, 0, 0, 0, 0, 1}
+//! run trial(false, true, 3, 1, 3, true) => done seen {1, 0, 0, 0, 0, 1}
+//! run trial(false, true, 3, 2, 0, false) => done seen {3, 0, 0, 0, 0, 1}
+//! run trial(false, true, 3, 2, 0, true) => done seen {3, 0, 0, 0, 0, 1}
+//! run trial(false, true, 3, 2, 3, false) => done seen {3, 0, 0, 0, 0, 1}
+//! run trial(false, true, 3, 2, 3, true) => done seen {3, 0, 0, 0, 0, 1}
+//! run trial(false, true, 3, 3, 0, false) => done seen {5, 0, 0, 0, 0, 1}
+//! run trial(false, true, 3, 3, 0, true) => done seen {5, 0, 0, 0, 0, 1}
+//! run trial(false, true, 3, 3, 3, false) => done seen {5, 0, 0, 0, 0, 1}
+//! run trial(false, true, 3, 3, 3, true) => done seen {5, 0, 0, 0, 0, 1}
+//! run trial(false, true, 3, 4, 0, false) => done seen {4, 0, 0, 0, 0, 1}
+//! run trial(false, true, 3, 4, 0, true) => done seen {4, 0, 0, 0, 0, 1}
+//! run trial(false, true, 3, 4, 3, false) => done seen {4, 0, 0, 0, 0, 1}
+//! run trial(false, true, 3, 4, 3, true) => done seen {4, 0, 0, 0, 0, 1}
+//! run trial(false, true, 3, 5, 0, false) => done seen {5, 0, 0, 1, 1, 1}
+//! run trial(false, true, 3, 5, 0, true) => done seen {5, 0, 0, 1, 1, 1}
+//! run trial(false, true, 3, 5, 3, false) => done seen {5, 0, 0, 1, 1, 1}
+//! run trial(false, true, 3, 5, 3, true) => done seen {5, 0, 0, 1, 1, 1}
+//! run trial(true, false, 2, 0, 0, false) => done seen {0, 6000000000, 3, 1, 0, 1}
+//! run trial(true, false, 2, 0, 0, true) => done seen {2, 0, 0, 1, 0, 0}
+//! run trial(true, false, 2, 0, 3, false) => done seen {0, 6000000000, 3, 1, 0, 1}
+//! run trial(true, false, 2, 0, 3, true) => done seen {2, 0, 0, 1, 0, 0}
+//! run trial(true, false, 2, 1, 0, false) => done seen {1, 0, 0, 1, 0, 0}
+//! run trial(true, false, 2, 1, 0, true) => done seen {1, 0, 0, 1, 0, 0}
+//! run trial(true, false, 2, 1, 3, false) => done seen {1, 0, 0, 1, 0, 0}
+//! run trial(true, false, 2, 1, 3, true) => done seen {1, 0, 0, 1, 0, 0}
+//! run trial(true, false, 2, 2, 0, false) => done seen {3, 0, 0, 1, 0, 0}
+//! run trial(true, false, 2, 2, 0, true) => done seen {3, 0, 0, 1, 0, 0}
+//! run trial(true, false, 2, 2, 3, false) => done seen {3, 0, 0, 1, 0, 0}
+//! run trial(true, false, 2, 2, 3, true) => done seen {3, 0, 0, 1, 0, 0}
+//! run trial(true, false, 2, 3, 0, false) => done seen {5, 0, 0, 1, 0, 0}
+//! run trial(true, false, 2, 3, 0, true) => done seen {5, 0, 0, 1, 0, 0}
+//! run trial(true, false, 2, 3, 3, false) => done seen {5, 0, 0, 1, 0, 0}
+//! run trial(true, false, 2, 3, 3, true) => done seen {5, 0, 0, 1, 0, 0}
+//! run trial(true, false, 2, 5, 0, false) => done seen {5, 0, 0, 2, 1, 0}
+//! run trial(true, false, 2, 5, 0, true) => done seen {5, 0, 0, 2, 1, 0}
+//! run trial(true, false, 2, 5, 3, false) => done seen {5, 0, 0, 2, 1, 0}
+//! run trial(true, false, 2, 5, 3, true) => done seen {5, 0, 0, 2, 1, 0}
+//! run trial(true, false, 3, 0, 0, false) => done seen {0, 6000000000, 4, 1, 0, 1}
+//! run trial(true, false, 3, 0, 0, true) => done seen {2, 0, 0, 1, 0, 0}
+//! run trial(true, false, 3, 0, 3, false) => done seen {0, 6000000000, 4, 1, 0, 1}
+//! run trial(true, false, 3, 0, 3, true) => done seen {2, 0, 0, 1, 0, 0}
+//! run trial(true, false, 3, 1, 0, false) => done seen {1, 0, 0, 1, 0, 0}
+//! run trial(true, false, 3, 1, 0, true) => done seen {1, 0, 0, 1, 0, 0}
+//! run trial(true, false, 3, 1, 3, false) => done seen {1, 0, 0, 1, 0, 0}
+//! run trial(true, false, 3, 1, 3, true) => done seen {1, 0, 0, 1, 0, 0}
+//! run trial(true, false, 3, 2, 0, false) => done seen {3, 0, 0, 1, 0, 0}
+//! run trial(true, false, 3, 2, 0, true) => done seen {3, 0, 0, 1, 0, 0}
+//! run trial(true, false, 3, 2, 3, false) => done seen {3, 0, 0, 1, 0, 0}
+//! run trial(true, false, 3, 2, 3, true) => done seen {3, 0, 0, 1, 0, 0}
+//! run trial(true, false, 3, 3, 0, false) => done seen {5, 0, 0, 1, 0, 0}
+//! run trial(true, false, 3, 3, 0, true) => done seen {5, 0, 0, 1, 0, 0}
+//! run trial(true, false, 3, 3, 3, false) => done seen {5, 0, 0, 1, 0, 0}
+//! run trial(true, false, 3, 3, 3, true) => done seen {5, 0, 0, 1, 0, 0}
+//! run trial(true, false, 3, 5, 0, false) => done seen {5, 0, 0, 2, 1, 0}
+//! run trial(true, false, 3, 5, 0, true) => done seen {5, 0, 0, 2, 1, 0}
+//! run trial(true, false, 3, 5, 3, false) => done seen {5, 0, 0, 2, 1, 0}
+//! run trial(true, false, 3, 5, 3, true) => done seen {5, 0, 0, 2, 1, 0}
+//! run trial(true, true, 2, 0, 0, false) => done seen {0, 6000000000, 3, 1, 0, 2}
+//! run trial(true, true, 2, 0, 0, true) => done seen {2, 0, 0, 1, 0, 1}
+//! run trial(true, true, 2, 0, 3, false) => done seen {0, 6000000000, 3, 1, 0, 2}
+//! run trial(true, true, 2, 0, 3, true) => done seen {2, 0, 0, 1, 0, 1}
+//! run trial(true, true, 2, 1, 0, false) => done seen {1, 0, 0, 1, 0, 1}
+//! run trial(true, true, 2, 1, 0, true) => done seen {1, 0, 0, 1, 0, 1}
+//! run trial(true, true, 2, 1, 3, false) => done seen {1, 0, 0, 1, 0, 1}
+//! run trial(true, true, 2, 1, 3, true) => done seen {1, 0, 0, 1, 0, 1}
+//! run trial(true, true, 2, 2, 0, false) => done seen {3, 0, 0, 1, 0, 1}
+//! run trial(true, true, 2, 2, 0, true) => done seen {3, 0, 0, 1, 0, 1}
+//! run trial(true, true, 2, 2, 3, false) => done seen {3, 0, 0, 1, 0, 1}
+//! run trial(true, true, 2, 2, 3, true) => done seen {3, 0, 0, 1, 0, 1}
+//! run trial(true, true, 2, 3, 0, false) => done seen {5, 0, 0, 1, 0, 1}
+//! run trial(true, true, 2, 3, 0, true) => done seen {5, 0, 0, 1, 0, 1}
+//! run trial(true, true, 2, 3, 3, false) => done seen {5, 0, 0, 1, 0, 1}
+//! run trial(true, true, 2, 3, 3, true) => done seen {5, 0, 0, 1, 0, 1}
+//! run trial(true, true, 2, 4, 0, false) => done seen {4, 0, 0, 1, 0, 1}
+//! run trial(true, true, 2, 4, 0, true) => done seen {4, 0, 0, 1, 0, 1}
+//! run trial(true, true, 2, 4, 3, false) => done seen {4, 0, 0, 1, 0, 1}
+//! run trial(true, true, 2, 4, 3, true) => done seen {4, 0, 0, 1, 0, 1}
+//! run trial(true, true, 2, 5, 0, false) => done seen {5, 0, 0, 2, 1, 1}
+//! run trial(true, true, 2, 5, 0, true) => done seen {5, 0, 0, 2, 1, 1}
+//! run trial(true, true, 2, 5, 3, false) => done seen {5, 0, 0, 2, 1, 1}
+//! run trial(true, true, 2, 5, 3, true) => done seen {5, 0, 0, 2, 1, 1}
+//! run trial(true, true, 3, 0, 0, false) => done seen {0, 6000000000, 4, 1, 0, 2}
+//! run trial(true, true, 3, 0, 0, true) => done seen {2, 0, 0, 1, 0, 1}
+//! run trial(true, true, 3, 0, 3, false) => done seen {0, 6000000000, 4, 1, 0, 2}
+//! run trial(true, true, 3, 0, 3, true) => done seen {2, 0, 0, 1, 0, 1}
+//! run trial(true, true, 3, 1, 0, false) => done seen {1, 0, 0, 1, 0, 1}
+//! run trial(true, true, 3, 1, 0, true) => done seen {1, 0, 0, 1, 0, 1}
+//! run trial(true, true, 3, 1, 3, false) => done seen {1, 0, 0, 1, 0, 1}
+//! run trial(true, true, 3, 1, 3, true) => done seen {1, 0, 0, 1, 0, 1}
+//! run trial(true, true, 3, 2, 0, false) => done seen {3, 0, 0, 1, 0, 1}
+//! run trial(true, true, 3, 2, 0, true) => done seen {3, 0, 0, 1, 0, 1}
+//! run trial(true, true, 3, 2, 3, false) => done seen {3, 0, 0, 1, 0, 1}
+//! run trial(true, true, 3, 2, 3, true) => done seen {3, 0, 0, 1, 0, 1}
+//! run trial(true, true, 3, 3, 0, false) => done seen {5, 0, 0, 1, 0, 1}
+//! run trial(true, true, 3, 3, 0, true) => done seen {5, 0, 0, 1, 0, 1}
+//! run trial(true, true, 3, 3, 3, false) => done seen {5, 0, 0, 1, 0, 1}
+//! run trial(true, true, 3, 3, 3, true) => done seen {5, 0, 0, 1, 0, 1}
+//! run trial(true, true, 3, 4, 0, false) => done seen {4, 0, 0, 1, 0, 1}
+//! run trial(true, true, 3, 4, 0, true) => done seen {4, 0, 0, 1, 0, 1}
+//! run trial(true, true, 3, 4, 3, false) => done seen {4, 0, 0, 1, 0, 1}
+//! run trial(true, true, 3, 4, 3, true) => done seen {4, 0, 0, 1, 0, 1}
+//! run trial(true, true, 3, 5, 0, false) => done seen {5, 0, 0, 2, 1, 1}
+//! run trial(true, true, 3, 5, 0, true) => done seen {5, 0, 0, 2, 1, 1}
+//! run trial(true, true, 3, 5, 3, false) => done seen {5, 0, 0, 2, 1, 1}
+//! run trial(true, true, 3, 5, 3, true) => done seen {5, 0, 0, 2, 1, 1}
