@@ -566,3 +566,12 @@ fn a_peek_charges_the_source_tube_even_when_the_client_uses_another() {
         108,
     );
 }
+
+#[test]
+fn explicit_reservations_charge_the_tube_that_supplied_the_job() {
+    check_transport(
+        "tests/beanstalkd/tube_claim.rails",
+        include_str!("beanstalkd/tube_claim.rails"),
+        134,
+    );
+}

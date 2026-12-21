@@ -53,10 +53,9 @@ pub control claim(
     common: &cell<session.queue>, book: &~held.ledger, member: &~activity.roles,
     id: u64, now: i64
 )
-    ■ reserved {send: output.pending, deadline: i64}
+    ■ reserved {send: output.pending, deadline: i64, number: usize}
     ■ missing │ overflow │ exhausted │ inconsistent
 │ q: &~session.queue := ~open(common)
-│ Δ session.storage(q): valid │ inconsistent → ■ inconsistent
 │ ? book.owner = 0 ∨ book.owner > q.issued → ■ inconsistent
 │ ~people := q.people
 │ ~who := activity.roles {member.producer, member.worker}
@@ -64,7 +63,11 @@ pub control claim(
 │ ├ marked
 │ ├ known
 │ └ inconsistent → ■ inconsistent
-│ Δ delivery.by_id(~q.pool, ~q.tubes.states[0], ~book, id, now)
+│ Δ session.locate(q, id)
+│ ├ found {key, slot}
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+│ Δ delivery.by_ticket(~q.pool, ~q.tubes.states[slot], ~book, key, now)
 │ ├ reserved {message, time}
 │ ├ missing      → ■ missing
 │ ├ overflow     → ■ overflow
@@ -72,7 +75,7 @@ pub control claim(
 │ └ inconsistent → ■ inconsistent
 │ q.people ← people
 │ member.worker ← who.worker
-│ ■ reserved {message, time}
+│ ■ reserved {message, time, q.tubes.states[slot].number}
 ╵
 
 ┄ A free job can be deleted by anyone. A reservation must be

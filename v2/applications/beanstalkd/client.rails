@@ -174,11 +174,11 @@ control claim(
     uses clock.read
 │ Δ current(common, table, ~who.book, from): at {now} │ stop {why} → ■ stop {why}
 │ Δ ownership.claim(common, ~who.book, ~who.member, id, now)
-│ ├ reserved {message, until} → forward writing(common, ~who.writing, 1, message, used)
-│ ├ missing                   → forward word(reply.status.not_found, used)
-│ ├ overflow                  → ■ stop {finish.broken}
-│ ├ exhausted                 → ■ stop {finish.broken}
-│ └ inconsistent              → ■ stop {finish.broken}
+│ ├ reserved {message, until, number} → forward writing(common, ~who.writing, number, message, used)
+│ ├ missing                           → forward word(reply.status.not_found, used)
+│ ├ overflow                          → ■ stop {finish.broken}
+│ ├ exhausted                         → ■ stop {finish.broken}
+│ └ inconsistent                      → ■ stop {finish.broken}
 ╵
 
 ┄ Give the waiting worker its own reply before this peer can

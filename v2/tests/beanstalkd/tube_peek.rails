@@ -7,7 +7,7 @@ import "../../applications/beanstalkd/session.rails" as session
 import "../../applications/beanstalkd/transport.rails" as transport
 import "../../applications/beanstalkd/waiting_rows.rails" as rows
 
-control choose(
+pub control choose(
     common: &cell<session.queue>, table: &cell<rows.table>, who: &~client.peer, name: &string
 ) ■ selected │ broken
 │ q: &~session.queue := ~open(common)
@@ -21,13 +21,11 @@ control choose(
 │ └ inconsistent → ■ broken
 ╵
 
-control prepare(
-    common: &cell<session.queue>, table: &cell<rows.table>, who: &~client.peer, mode: u8,
-    copies: u32
+pub control populate(
+    common: &cell<session.queue>, table: &cell<rows.table>, who: &~client.peer, delay: u32
 ) ■ set │ broken
 │ Δ choose(common, table, ~who, "side"): selected │ broken → ■ broken
 │ ? who.selected ≠ 1 → ■ broken
-│ delay: u32 := ? mode = 2 ∨ mode = 3 ∨ mode = 6 ∨ mode = 9 → 5 │ 0
 │ Δ session.begin_on(common, who.selected, 7, delay, 4, 0)
 │ ├ issued {key}
 │ ├ no_ids       → ■ broken
@@ -42,6 +40,15 @@ control prepare(
 │ ├ no_ids            → ■ broken
 │ ├ overflow          → ■ broken
 │ └ inconsistent      → ■ broken
+│ ■ set
+╵
+
+control prepare(
+    common: &cell<session.queue>, table: &cell<rows.table>, who: &~client.peer, mode: u8,
+    copies: u32
+) ■ set │ broken
+│ delay: u32 := ? mode = 2 ∨ mode = 3 ∨ mode = 6 ∨ mode = 9 → 5 │ 0
+│ Δ populate(common, table, ~who, delay): set │ broken → ■ broken
 │ ? mode = 0 ∨ mode = 4 ∨ mode ≥ 7 →
 │ ┆ Δ choose(common, table, ~who, "default"): selected │ broken → ■ broken
 │ q: &~session.queue := ~open(common)
