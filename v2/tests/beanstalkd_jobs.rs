@@ -1354,3 +1354,12 @@ fn pause_replacement_and_an_expiring_default_job_refresh_the_scheduled_heads() {
         156,
     );
 }
+
+#[test]
+fn claims_displace_tube_heads_and_release_or_expiry_restores_the_original_tube() {
+    check_client(
+        "reserved_heads",
+        include_str!("beanstalkd/reserved_heads.rails"),
+        171,
+    );
+}
