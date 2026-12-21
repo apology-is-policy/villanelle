@@ -210,7 +210,7 @@ pub control offer(damaged: bool)
 │ └ inconsistent  → ■ broken
 │ ? damaged → q.tubes.free.push(0)
 │ Δ post.offer(~q, ▾item, 0)
-│ ├ sent {back, until} →
+│ ├ sent {back, until, number} →
 │ │ ┆ Δ survey(common, back): seen {state} │ broken → ■ broken
 │ │ ┆ ■ result {0, len(back.due.items), state}
 │ ├ pending {retry} →
