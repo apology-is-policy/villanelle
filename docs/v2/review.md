@@ -3204,6 +3204,11 @@ indexed lookup on the 160th name (oracle 16.569). The long prefixes
 in the test are seeded. The insertion and subsequent lookups run
 through the application. Removal and connection use remain open.
 
+Tube removal and reuse now check the listing and the retained
+index (oracle 16.570). The test covers a missing key for the
+moving name as well as the removed one. The connection's list
+of waiting tubes still needs to follow slot reuse.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

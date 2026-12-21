@@ -20385,6 +20385,25 @@ The checker validated 3,616 certificates. The cases caught 16
 changes, including switching at 159 or 161, omitting a prior
 name's slot, and accepting a valid prefix of an invalid name.
 
+### 16.570 Retiring a tube without renumbering its neighbors, 19 December 2026
+
+Run `cargo test --test beanstalkd_jobs reclaim_only_unused` in
+`v2`. A tube survives while a job, user, watcher or reply needs
+it. A pause alone does not keep it alive. Check the slot and the
+last name in the listing before changing the index or the
+listing. Move only the last listing entry. Reusing the
+vacant slot starts its counters at zero.
+
+The first 119 cases missed a change that treated a missing index
+entry as valid. Removing the selected name would catch its own
+missing entry, but the last name could still be lost to lookup.
+The 120th case removes that last key from the index and keeps
+the index size unchanged. The operation must refuse without
+moving or releasing either name. All 120 cases agreed in the
+two interpreters and the native test. The checker validated 5,998
+certificates and all 16 changes failed. The 108 lifetime cases
+also agreed after sharing their setup.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

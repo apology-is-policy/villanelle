@@ -13,7 +13,7 @@ control insert(s: &~store.pool, t: &~schedule.tube, delay: u32)
 │ └ inconsistent   → ■ broken
 ╵
 
-control prepare(s: &~store.pool, t: &~schedule.tube, mode: u8) ■ set │ broken
+pub control prepare(s: &~store.pool, t: &~schedule.tube, mode: u8) ■ set │ broken
 │ ? mode = 0 → ■ set
 │ ? mode = 1 →
 │ ┆ Δ schedule.pause(~t, 2, 30): paused → ■ set │ overflow → ■ broken

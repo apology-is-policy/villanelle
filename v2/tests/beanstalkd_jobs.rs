@@ -864,3 +864,12 @@ fn the_first_tube_index_includes_the_old_order_and_the_new_slot() {
         89,
     );
 }
+
+#[test]
+fn reclaim_only_unused_tubes_and_repair_the_moved_listing_position() {
+    check_client(
+        "remove_tube",
+        include_str!("beanstalkd/remove_tube.rails"),
+        120,
+    );
+}

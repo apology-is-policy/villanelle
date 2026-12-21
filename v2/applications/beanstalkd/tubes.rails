@@ -1,4 +1,6 @@
 import "schedule.rails" as schedule
+import "store.rails" as store
+import "tube_lifetime.rails" as life
 import "wire.rails" as wire
 
 ┄ Listing positions change on removal. Slots stay fixed until
@@ -134,4 +136,44 @@ pub control add(d: &~directory, name: &string)
 │ d.states[slot] ← value
 │ d.order.push(slot)
 │ ■ created {slot}
+╵
+
+┄ Removal swaps the final listing entry into the gap. Check both
+┄ ends before changing the index or releasing the slot.
+control indexed(d: &directory, slot: usize) ■ valid │ inconsistent
+│ ? len(d.index) = 0 → ■ valid
+│ ? slot ≥ len(d.labels) → ■ inconsistent
+│ Δ d.index.get(d.labels[slot].name): found {key} │ missing → ■ inconsistent
+│ ? key ≠ slot → ■ inconsistent
+│ ■ valid
+╵
+
+pub control remove(pool: &store.pool, d: &~directory, slot: usize)
+    ■ removed │ kept │ missing │ inconsistent
+│ Δ shape(d): valid │ inconsistent → ■ inconsistent
+│ Δ check(d, slot): live │ missing → ■ missing │ inconsistent → ■ inconsistent
+│ Δ life.inspect(pool, d.states[slot])
+│ ├ unused
+│ ├ keep         → ■ kept
+│ └ inconsistent → ■ inconsistent
+│ n := len(d.order)
+│ ? n = 0 → ■ inconsistent
+│ last := d.order[n - 1]
+│ Δ check(d, last): live │ missing → ■ inconsistent │ inconsistent → ■ inconsistent
+│ ? d.labels[last].at ≠ n - 1 → ■ inconsistent
+│ Δ indexed(d, slot): valid │ inconsistent → ■ inconsistent
+│ Δ indexed(d, last): valid │ inconsistent → ■ inconsistent
+│ at := d.labels[slot].at
+│ ? len(d.index) > 0 →
+│ ┆ Δ d.index.remove(d.labels[slot].name): removed │ missing → ■ inconsistent
+│ Δ d.order.pop(): item │ empty → ■ inconsistent
+│ ? last ≠ slot →
+│ ┆ ? at ≥ len(d.order) → ■ inconsistent
+│ ┆ d.order[at] ← last
+│ ┆ d.labels[last].at ← at
+│ Δ schedule.create(0): made {blank}
+│ d.labels[slot] ← label {"", usize.max}
+│ d.states[slot] ← blank
+│ d.free.push(slot)
+│ ■ removed
 ╵
