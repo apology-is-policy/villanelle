@@ -16,26 +16,18 @@ control rename(common: &cell<session.queue>, name: string) ■ set │ missing
 pub async control serve(link: queue_connection, name: string, common: &cell<session.queue>)
     ■ closed {reason: u8} │ failed
     uses clock.read, clock.sleep, net.read, net.write, process.read
-<<<<<<< ours
-=======
-│ renamed := len(name) > 0
-│ ? renamed →
-│ ┆ Δ rename(common, name)
-│ ┆ ├ set
-│ ┆ └ missing → Δ transport.close(▾link): closed → ■ failed │ failed → ■ failed
->>>>>>> theirs
 │ Δ solo.join(common, ▾link)
 │ ├ joined {~who, table}
 │ ├ full   → ■ failed
 │ └ failed → ■ failed
-│ ┄ An admission requires the name `default`.
-│ ? len(name) > 0 →
+│ ┄ An admission requires the name `default`, and so does the
+│ ┄ membership check on close. Only the commands see the other name.
+│ renamed := len(name) > 0
+│ ? renamed →
 │ ┆ Δ rename(common, name)
 │ ┆ ├ set
 │ ┆ └ missing → Δ solo.close(common, ▾table, ▾who): closed → ■ failed │ failed → ■ failed
 │ Δ await drive(~who, common, table): stopped {code}
-│ ┄ Commands above use the synthetic label. Restore the permanent
-│ ┄ default binding before the membership checks on close.
 │ ? renamed →
 │ ┆ Δ rename(common, "default")
 │ ┆ ├ set
