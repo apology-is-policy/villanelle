@@ -1,0 +1,50 @@
+import "home.rails" as home
+import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/store.rails" as store
+
+control insert(q: &~session.queue, delay: u32) ■ issued │ absent │ broken
+│ Δ home.edit(~q): found {pool, tube} │ missing → ■ absent
+│ Δ store.put(~pool, ~tube, 42, delay, 5, 0, [99])
+│ ├ inserted     → ■ issued
+│ ├ overflow     → ■ broken
+│ ├ no_ids       → ■ broken
+│ └ inconsistent → ■ broken
+╵
+
+pub control probe(number: usize, delay: u32)
+    ■ seen {number: usize, next: u64, ready: usize, delayed: usize, jobs: u64}
+    ■ absent │ broken
+│ Δ session.create(): made {common}
+│ ~q := contents(common)
+│ q.tube.number ← number
+│ q.tube.buried_jobs.tube ← number
+│ Δ insert(~q, delay)
+│ ├ issued
+│ ├ broken → ■ broken
+│ └ absent →
+│   ┆ ? len(q.pool.directory.index) ≠ 0 → ■ broken
+│   ┆ Δ home.read(q): missing → ■ absent │ found → ■ broken
+│ Δ home.read(q): found {t} │ missing → ■ broken
+│ ■ seen {t.number, q.pool.directory.next_id, len(t.ready), len(t.delayed), t.total_jobs}
+╵
+
+//! run probe(0, 0) => done absent {}
+//! run probe(0, 1) => done absent {}
+//! run probe(0, 19) => done absent {}
+//! run probe(0, 4294967295) => done absent {}
+//! run probe(1, 0) => done seen {1, 2, 1, 0, 1}
+//! run probe(1, 1) => done seen {1, 2, 0, 1, 1}
+//! run probe(1, 19) => done seen {1, 2, 0, 1, 1}
+//! run probe(1, 4294967295) => done seen {1, 2, 0, 1, 1}
+//! run probe(7, 0) => done seen {7, 2, 1, 0, 1}
+//! run probe(7, 1) => done seen {7, 2, 0, 1, 1}
+//! run probe(7, 19) => done seen {7, 2, 0, 1, 1}
+//! run probe(7, 4294967295) => done seen {7, 2, 0, 1, 1}
+//! run probe(65536, 0) => done seen {65536, 2, 1, 0, 1}
+//! run probe(65536, 1) => done seen {65536, 2, 0, 1, 1}
+//! run probe(65536, 19) => done seen {65536, 2, 0, 1, 1}
+//! run probe(65536, 4294967295) => done seen {65536, 2, 0, 1, 1}
+//! run probe(4294967295, 0) => done seen {4294967295, 2, 1, 0, 1}
+//! run probe(4294967295, 1) => done seen {4294967295, 2, 0, 1, 1}
+//! run probe(4294967295, 19) => done seen {4294967295, 2, 0, 1, 1}
+//! run probe(4294967295, 4294967295) => done seen {4294967295, 2, 0, 1, 1}

@@ -919,3 +919,12 @@ fn disconnect_drops_watch_zero_repeatedly_then_the_selected_tube() {
 fn return_the_global_watched_and_selected_names_in_wire_order() {
     check_client("tube_list", include_str!("beanstalkd/tube_list.rails"), 138);
 }
+
+#[test]
+fn inspect_the_default_and_lend_its_pool_and_state_together() {
+    check_client(
+        "default_access",
+        include_str!("beanstalkd/default_access.rails"),
+        20,
+    );
+}

@@ -3237,6 +3237,11 @@ The three listing replies can be built from the tube directory
 Connecting the directory to the shared queue, dispatch, timers,
 reports and the socket path remains open.
 
+The test fixture in oracle 16.577 gives the single-tube cases
+access to the pool and the default tube together. It still
+reads the existing single field. The shared queue has yet to
+move to the directory.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

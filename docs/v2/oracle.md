@@ -20508,6 +20508,21 @@ name, an expired ticket, an occupied seat, a bad name and a
 duplicate listing entry. All 12 deliberate changes failed.
 The checker validated 7,018 certificates.
 
+### 16.577 Inspecting the default tube in a test, 19 December 2026
+
+Run `cargo test --test beanstalkd_jobs inspect_the_default`
+in `v2`. The test helper `home.read` lends the default tube
+and `home.edit` lends the pool and the tube together. This
+keeps the existing fault cases able to inspect a damaged tube.
+Number zero marks a vacancy. Refusing that number must not
+issue a job.
+
+The 20 cases check the tube number, the next ID, both queue
+lengths and the total after inserting through the two loans.
+Both interpreters and the native test agreed. The checker
+validated 5,116 certificates. Nine deliberate changes failed,
+including modifying the ID or the counter while lending.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

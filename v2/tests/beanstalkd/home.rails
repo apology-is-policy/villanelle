@@ -1,0 +1,16 @@
+import "../../applications/beanstalkd/schedule.rails" as schedule
+import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/store.rails" as store
+
+┄ Single-tube tests inspect the default, even when they have
+┄ deliberately damaged its counters. Zero denotes a vacancy.
+pub control read(q: &session.queue) ■ found {tube: &schedule.tube ∈ q} │ missing
+│ ? q.tube.number = 0 → ■ missing
+│ ■ found {q.tube}
+╵
+
+pub control edit(q: &~session.queue)
+    ■ found {pool: &~store.pool ∈ q, tube: &~schedule.tube ∈ q} │ missing
+│ ? q.tube.number = 0 → ■ missing
+│ ■ found {~q.pool, ~q.tube}
+╵
