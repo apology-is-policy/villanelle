@@ -11,6 +11,7 @@ import "job_stats.rails" as stats
 import "jobs.rails" as jobs
 import "leases.rails" as leases
 import "listing.rails" as listing
+import "tube_lifetime.rails" as life
 import "output.rails" as output
 import "peek.rails" as peek
 import "process.rails" as process
@@ -29,7 +30,7 @@ import "tube_stats.rails" as tubes
 
 pub struct peer {
     link: queue_connection, member: activity.roles,
-    key: room.ticket, book: held.ledger
+    key: room.ticket, book: held.ledger, writing: life.receipt
 }
 
 pub control join(common: &cell<session.queue>, table: &cell<rows.table>, link: queue_connection)
@@ -37,7 +38,7 @@ pub control join(common: &cell<session.queue>, table: &cell<rows.table>, link: q
 │ Δ hall.join(common, table)
 │ ├ joined {member, key} →
 │ │ ┆ Δ held.create(key.owner): made {book}
-│ │ ┆ ■ joined {peer {▾link, member, key, book}}
+│ │ ┆ ■ joined {peer {▾link, member, key, book, life.receipt {0}}}
 │ ├ full → Δ transport.close(▾link): closed → ■ full │ failed → ■ failed
 │ └ inconsistent
 │ Δ transport.close(▾link): closed │ failed
@@ -47,10 +48,15 @@ pub control join(common: &cell<session.queue>, table: &cell<rows.table>, link: q
 pub control close(common: &cell<session.queue>, table: &cell<rows.table>, who: peer)
     ■ closed │ failed │ stalled
     uses clock.read
-│ peer {link, member, key, held_jobs} := ▾who
+│ peer {link, member, key, held_jobs, receipt} := ▾who
+│ ~r := receipt
+│ ok: bool := Δ finish_write(common, ~r): clear → true │ inconsistent → false
 │ ~book := held_jobs
 │ end: Δ hall.disconnect(common, table, member, key, ~book, clock.source.live)
-│ ├ left → forward transport.close(▾link)
+│ ├ left →
+│ │ ┆ Δ transport.close(▾link): closed │ failed → ■ failed
+│ │ ┆ ? ok → ■ closed
+│ │ ┆ ■ failed
 │ ├ stalled
 │ └ inconsistent
 │ Δ transport.close(▾link): closed │ failed
@@ -93,10 +99,29 @@ control list(common: &cell<session.queue>, used: usize)
 │ ■ answer {send, used}
 ╵
 
-control found(id: u64, data: [u8], used: usize)
-    ■ answer {message: output.pending, count: usize}
-│ Δ output.with_body(reply.payload.found {id}, data): made {message}
+┄ Charge the tube as soon as the peer owns a job reply. A slow
+┄ reservation writer can outlive the job after a timeout.
+control writing(
+    common: &cell<session.queue>, r: &~life.receipt, message: output.pending, used: usize
+)
+    ■ answer {message: output.pending, count: usize} │ stop {why: finish}
+│ q: &~session.queue := ~open(common)
+│ Δ life.pin(~q.tube, ~r): held │ full → ■ stop {finish.broken} │ invalid → ■ stop {finish.broken}
 │ ■ answer {message, used}
+╵
+
+control finish_write(common: &cell<session.queue>, r: &~life.receipt) ■ clear │ inconsistent
+│ ? r.number = 0 → ■ clear
+│ q: &~session.queue := ~open(common)
+│ Δ life.unpin(~q.tube, ~r): released → ■ clear │ invalid → ■ inconsistent
+╵
+
+control found(
+    common: &cell<session.queue>, r: &~life.receipt, id: u64, data: [u8], used: usize
+)
+    ■ answer {message: output.pending, count: usize} │ stop {why: finish}
+│ Δ output.with_body(reply.payload.found {id}, data): made {message}
+│ forward writing(common, ~r, message, used)
 ╵
 
 ┄ A request can be buffered already. Let the same sample
@@ -126,7 +151,7 @@ async control reserve(
     uses clock.read, clock.sleep, net.read
 │ Δ current(common, table, ~who.book, from): at {now} │ stop {why} → ■ stop {why}
 │ Δ await next.reserve(who.link, common, table, who.key, ~who.member, ~who.book, now, patience)
-│ ├ reserved {message, until} → ■ answer {message, used}
+│ ├ reserved {message, until} → forward writing(common, ~who.writing, message, used)
 │ ├ timed_out                 → forward word(reply.status.timed_out, used)
 │ ├ deadline_soon             → forward word(reply.status.deadline_soon, used)
 │ ├ failed                    → ■ stop {finish.failed}
@@ -142,7 +167,7 @@ control claim(
     uses clock.read
 │ Δ current(common, table, ~who.book, from): at {now} │ stop {why} → ■ stop {why}
 │ Δ ownership.claim(common, ~who.book, ~who.member, id, now)
-│ ├ reserved {message, until} → ■ answer {message, used}
+│ ├ reserved {message, until} → forward writing(common, ~who.writing, message, used)
 │ ├ missing                   → forward word(reply.status.not_found, used)
 │ ├ overflow                  → ■ stop {finish.broken}
 │ ├ exhausted                 → ■ stop {finish.broken}
@@ -180,15 +205,15 @@ control alter(
 ╵
 
 control first(
-    common: &cell<session.queue>, table: &cell<rows.table>, book: &~held.ledger, from: clock.source,
+    common: &cell<session.queue>, table: &cell<rows.table>, who: &~peer, from: clock.source,
     which: peek.source,
     used: usize
 )
     ■ answer {message: output.pending, count: usize} │ stop {why: finish}
     uses clock.read
-│ Δ current(common, table, ~book, from): at │ stop {why} → ■ stop {why}
+│ Δ current(common, table, ~who.book, from): at │ stop {why} → ■ stop {why}
 │ Δ session.head(common, which)
-│ ├ found {id, data} → forward found(id, data, used)
+│ ├ found {id, data} → forward found(common, ~who.writing, id, data, used)
 │ ├ missing          → forward word(reply.status.not_found, used)
 │ └ inconsistent     → ■ stop {finish.broken}
 ╵
@@ -315,14 +340,14 @@ async control step(
 │ │ ┆ forward publish(common, table, ticket, now, bytes_in, used)
 │ ├ peek {id, used} →
 │ │ ┆ Δ session.by_id(common, id)
-│ │ ┆ ├ found {data} → forward found(id, data, used)
+│ │ ┆ ├ found {data} → forward found(common, ~who.writing, id, data, used)
 │ │ ┆ └ missing      → forward word(reply.status.not_found, used)
 │ ├ peek_ready {used} →
-│ │ ┆ forward first(common, table, ~who.book, from, peek.source.ready, used)
+│ │ ┆ forward first(common, table, ~who, from, peek.source.ready, used)
 │ ├ peek_delayed {used} →
-│ │ ┆ forward first(common, table, ~who.book, from, peek.source.delayed, used)
+│ │ ┆ forward first(common, table, ~who, from, peek.source.delayed, used)
 │ ├ peek_buried {used} →
-│ │ ┆ forward first(common, table, ~who.book, from, peek.source.buried, used)
+│ │ ┆ forward first(common, table, ~who, from, peek.source.buried, used)
 │ ├ quit                      → ■ stop {finish.quit}
 │ ├ rejected {reason}         → forward word(reason, 0)
 │ ├ disconnected              → ■ stop {finish.disconnected}
@@ -412,7 +437,10 @@ pub async control talk(
 │ ║ ┆ ├ invalid      → ■ stop {finish.broken}
 │ ║ ┆ └ inconsistent → ■ stop {finish.broken}
 │ ║ Δ await leases.send(who.link, message, common, table, ~who.book)
-│ ║ ├ sent          → ↑ exchange
+│ ║ ├ sent →
+│ ║ │ ┆ Δ finish_write(common, ~who.writing)
+│ ║ │ ┆ ├ clear        → ↑ exchange
+│ ║ │ ┆ └ inconsistent → ■ stop {finish.broken}
 │ ║ ├ disconnected  → ■ stop {finish.disconnected}
 │ ║ ├ failed        → ■ stop {finish.failed}
 │ ║ ├ cancelled     → ■ stop {finish.cancelled}

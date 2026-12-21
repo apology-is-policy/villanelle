@@ -20322,6 +20322,24 @@ with the first pair of runs. Both new runs used 8,904 timings.
 The ratios for separate vectors against combined records were
 0.9648 and 0.9658 for the commands alone.
 
+### 16.566 Carrying the tube through a write, 19 December 2026
+
+In `v2` run `cargo test --test beanstalkd_transport a_job_reply`.
+Charge a copy when the client takes a job reply. A successful
+write releases it before another command. Any stop during the
+write leaves the receipt on the peer. Closing that peer releases
+it before returning the reservations. Other replies hold no copy.
+
+The 165 exchanges check the receipt on the peer, two observations
+of the copy count and outstanding reservations. They cover the
+four peek forms, the three ways to reserve, empty results, full
+counters, pipelined commands, short writes, disconnection, failure,
+cancellation, bad byte counts and expiry between writes. Another
+writer's copies survive. Both interpreters and the native comparison
+agreed. Thirteen deliberate changes failed. The checker validated
+14,570 certificates for the fixture and 15,416 for the server.
+Six earlier fixtures also agreed across 502 exchanges.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

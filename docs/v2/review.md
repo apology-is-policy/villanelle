@@ -3184,6 +3184,12 @@ writer (oracle 16.565). The tests cover repeated release against
 the same receipt while another writer still holds a copy.
 The connection still needs to carry the receipt through a write.
 
+The single-tube client carries a receipt from the handoff of
+a job reply to the end of the write or close (oracle 16.566).
+That covers the period after expiry while a reservation is
+still being written. The multi-tube client must charge the tube
+that supplied the job. The two-server case in 16.563 remains open.
+
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to
 represent an unsliceable value. Since the author approved `&string`

@@ -548,3 +548,12 @@ fn a_tube_can_be_replaced_between_name_probes() {
         106,
     );
 }
+
+#[test]
+fn a_job_reply_keeps_its_tube_until_the_last_write_or_the_peer_closes() {
+    check_transport(
+        "tests/beanstalkd/writing.rails",
+        include_str!("beanstalkd/writing.rails"),
+        165,
+    );
+}
