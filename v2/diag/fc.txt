@@ -1,0 +1,232 @@
+retire-any-owner wait_hall.rails
+control retire(
+    common: &cell<session.queue>, hall: &cell<rows.table>, member: activity.roles,
+    key: room.ticket, current: usize, book: &held.ledger
+) ■ retired {saved: departure} │ inconsistent
+│ ? book.owner ≠ key.owner → ■ inconsistent
+=>
+control retire(
+    common: &cell<session.queue>, hall: &cell<rows.table>, member: activity.roles,
+    key: room.ticket, current: usize, book: &held.ledger
+) ■ retired {saved: departure} │ inconsistent
+%%
+retire-people-stay wait_hall.rails
+control retire(
+    common: &cell<session.queue>, hall: &cell<rows.table>, member: activity.roles,
+    key: room.ticket, current: usize, book: &held.ledger
+) ■ retired {saved: departure} │ inconsistent
+│ ? book.owner ≠ key.owner → ■ inconsistent
+│ q: &~session.queue := ~open(common)
+│ Δ session.storage(q): valid │ inconsistent → ■ inconsistent
+│ ~people := q.people
+│ Δ activity.depart(~people, member): gone │ inconsistent → ■ inconsistent
+│ t: &~rows.table := ~open(hall)
+│ Δ membership.retire(q.tubes, ~t.seats, key, current)
+│ ├ retired {watches}
+│ ├ busy         → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+│ q.people ← people
+=>
+control retire(
+    common: &cell<session.queue>, hall: &cell<rows.table>, member: activity.roles,
+    key: room.ticket, current: usize, book: &held.ledger
+) ■ retired {saved: departure} │ inconsistent
+│ ? book.owner ≠ key.owner → ■ inconsistent
+│ q: &~session.queue := ~open(common)
+│ Δ session.storage(q): valid │ inconsistent → ■ inconsistent
+│ ~people := q.people
+│ Δ activity.depart(~people, member): gone │ inconsistent → ■ inconsistent
+│ t: &~rows.table := ~open(hall)
+│ Δ membership.retire(q.tubes, ~t.seats, key, current)
+│ ├ retired {watches}
+│ ├ busy         → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+%%
+retire-busy-is-lost wait_hall.rails
+control retire(
+    common: &cell<session.queue>, hall: &cell<rows.table>, member: activity.roles,
+    key: room.ticket, current: usize, book: &held.ledger
+) ■ retired {saved: departure} │ inconsistent
+│ ? book.owner ≠ key.owner → ■ inconsistent
+│ q: &~session.queue := ~open(common)
+│ Δ session.storage(q): valid │ inconsistent → ■ inconsistent
+│ ~people := q.people
+│ Δ activity.depart(~people, member): gone │ inconsistent → ■ inconsistent
+│ t: &~rows.table := ~open(hall)
+│ Δ membership.retire(q.tubes, ~t.seats, key, current)
+│ ├ retired {watches}
+│ ├ busy         → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+│ q.people ← people
+=>
+control retire(
+    common: &cell<session.queue>, hall: &cell<rows.table>, member: activity.roles,
+    key: room.ticket, current: usize, book: &held.ledger
+) ■ retired {saved: departure} │ inconsistent
+│ ? book.owner ≠ key.owner → ■ inconsistent
+│ q: &~session.queue := ~open(common)
+│ Δ session.storage(q): valid │ inconsistent → ■ inconsistent
+│ ~people := q.people
+│ Δ activity.depart(~people, member): gone │ inconsistent → ■ inconsistent
+│ t: &~rows.table := ~open(hall)
+│ Δ membership.retire(q.tubes, ~t.seats, key, current)
+│ ├ retired {watches}
+│ ├ busy         → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+%%
+retire-population-first wait_hall.rails
+control retire(
+    common: &cell<session.queue>, hall: &cell<rows.table>, member: activity.roles,
+    key: room.ticket, current: usize, book: &held.ledger
+) ■ retired {saved: departure} │ inconsistent
+│ ? book.owner ≠ key.owner → ■ inconsistent
+│ q: &~session.queue := ~open(common)
+│ Δ session.storage(q): valid │ inconsistent → ■ inconsistent
+│ ~people := q.people
+│ Δ activity.depart(~people, member): gone │ inconsistent → ■ inconsistent
+=>
+control retire(
+    common: &cell<session.queue>, hall: &cell<rows.table>, member: activity.roles,
+    key: room.ticket, current: usize, book: &held.ledger
+) ■ retired {saved: departure} │ inconsistent
+│ ? book.owner ≠ key.owner → ■ inconsistent
+│ q: &~session.queue := ~open(common)
+│ Δ session.storage(q): valid │ inconsistent → ■ inconsistent
+│ ~people := q.people
+│ Δ activity.depart(~people, member): gone │ inconsistent → ■ inconsistent
+│ q.people ← people
+%%
+return-jobs-after-names wait_hall.rails
+control return_jobs(common: &cell<session.queue>, book: &~held.ledger, saved: departure)
+    ■ left │ inconsistent
+│ Δ ownership.drain(common, ~book, schedule.event.disconnected)
+│ ├ empty → forward finish(common, saved)
+│ ├ waiting
+│ └ inconsistent
+│ Δ finish(common, saved): left │ inconsistent
+=>
+control return_jobs(common: &cell<session.queue>, book: &~held.ledger, saved: departure)
+    ■ left │ inconsistent
+│ Δ finish(common, saved): left │ inconsistent → ■ inconsistent
+│ Δ ownership.drain(common, ~book, schedule.event.disconnected)
+│ ├ empty → ■ left
+│ ├ waiting
+│ └ inconsistent
+%%
+return-jobs-failure-keeps-names wait_hall.rails
+control return_jobs(common: &cell<session.queue>, book: &~held.ledger, saved: departure)
+    ■ left │ inconsistent
+│ Δ ownership.drain(common, ~book, schedule.event.disconnected)
+│ ├ empty → forward finish(common, saved)
+│ ├ waiting
+│ └ inconsistent
+│ Δ finish(common, saved): left │ inconsistent
+=>
+control return_jobs(common: &cell<session.queue>, book: &~held.ledger, saved: departure)
+    ■ left │ inconsistent
+│ Δ ownership.drain(common, ~book, schedule.event.disconnected)
+│ ├ empty → forward finish(common, saved)
+│ ├ waiting
+│ └ inconsistent
+%%
+return-jobs-failure-is-left wait_hall.rails
+control return_jobs(common: &cell<session.queue>, book: &~held.ledger, saved: departure)
+    ■ left │ inconsistent
+│ Δ ownership.drain(common, ~book, schedule.event.disconnected)
+│ ├ empty → forward finish(common, saved)
+│ ├ waiting
+│ └ inconsistent
+│ Δ finish(common, saved): left │ inconsistent
+│ ■ inconsistent
+=>
+control return_jobs(common: &cell<session.queue>, book: &~held.ledger, saved: departure)
+    ■ left │ inconsistent
+│ Δ ownership.drain(common, ~book, schedule.event.disconnected)
+│ ├ empty → forward finish(common, saved)
+│ ├ waiting
+│ └ inconsistent
+│ Δ finish(common, saved): left │ inconsistent
+│ ■ left
+%%
+close-failed-any-owner wait_hall.rails
+pub control close_failed(
+    common: &cell<session.queue>, hall: &cell<rows.table>, key: room.ticket, book: &~held.ledger
+) ■ released │ stalled
+│ pending := len(book.due.items) ≠ 0
+│ ? book.owner = key.owner →
+=>
+pub control close_failed(
+    common: &cell<session.queue>, hall: &cell<rows.table>, key: room.ticket, book: &~held.ledger
+) ■ released │ stalled
+│ pending := len(book.due.items) ≠ 0
+│ ? true →
+%%
+close-failed-keeps-jobs wait_hall.rails
+pub control close_failed(
+    common: &cell<session.queue>, hall: &cell<rows.table>, key: room.ticket, book: &~held.ledger
+) ■ released │ stalled
+│ pending := len(book.due.items) ≠ 0
+│ ? book.owner = key.owner →
+│ ┆ t: &~rows.table := ~open(hall)
+│ ┆ Δ room.depart(~t.seats, key)
+│ ┆ ├ left →
+│ ┆ │ ┆ ? pending →
+=>
+pub control close_failed(
+    common: &cell<session.queue>, hall: &cell<rows.table>, key: room.ticket, book: &~held.ledger
+) ■ released │ stalled
+│ pending := len(book.due.items) ≠ 0
+│ ? book.owner = key.owner →
+│ ┆ t: &~rows.table := ~open(hall)
+│ ┆ Δ room.depart(~t.seats, key)
+│ ┆ ├ left →
+│ ┆ │ ┆ ? false →
+%%
+close-failed-keeps-seat wait_hall.rails
+pub control close_failed(
+    common: &cell<session.queue>, hall: &cell<rows.table>, key: room.ticket, book: &~held.ledger
+) ■ released │ stalled
+│ pending := len(book.due.items) ≠ 0
+│ ? book.owner = key.owner →
+=>
+pub control close_failed(
+    common: &cell<session.queue>, hall: &cell<rows.table>, key: room.ticket, book: &~held.ledger
+) ■ released │ stalled
+│ pending := len(book.due.items) ≠ 0
+│ ? false →
+%%
+close-failed-never-stalls wait_hall.rails
+pub control close_failed(
+    common: &cell<session.queue>, hall: &cell<rows.table>, key: room.ticket, book: &~held.ledger
+) ■ released │ stalled
+│ pending := len(book.due.items) ≠ 0
+│ ? book.owner = key.owner →
+│ ┆ t: &~rows.table := ~open(hall)
+│ ┆ Δ room.depart(~t.seats, key)
+│ ┆ ├ left →
+│ ┆ │ ┆ ? pending →
+│ ┆ │ ┆ ┆ Δ ownership.drain(common, ~book, schedule.event.disconnected)
+│ ┆ │ ┆ ┆ ├ empty
+│ ┆ │ ┆ ┆ ├ waiting
+│ ┆ │ ┆ ┆ └ inconsistent
+│ ┆ ├ missing
+│ ┆ ├ busy
+│ ┆ └ inconsistent
+│ ? pending → ■ stalled
+=>
+pub control close_failed(
+    common: &cell<session.queue>, hall: &cell<rows.table>, key: room.ticket, book: &~held.ledger
+) ■ released │ stalled
+│ pending := len(book.due.items) ≠ 0
+│ ? book.owner = key.owner →
+│ ┆ t: &~rows.table := ~open(hall)
+│ ┆ Δ room.depart(~t.seats, key)
+│ ┆ ├ left →
+│ ┆ │ ┆ ? pending →
+│ ┆ │ ┆ ┆ Δ ownership.drain(common, ~book, schedule.event.disconnected)
+│ ┆ │ ┆ ┆ ├ empty
+│ ┆ │ ┆ ┆ ├ waiting
+│ ┆ │ ┆ ┆ └ inconsistent
+│ ┆ ├ missing
+│ ┆ ├ busy
+│ ┆ └ inconsistent

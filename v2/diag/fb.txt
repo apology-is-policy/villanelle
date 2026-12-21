@@ -1,0 +1,802 @@
+return-first-slot ownership.rails
+pub control return_one(q: &~session.queue, book: &~held.ledger, cause: schedule.event)
+    ■ ready │ empty │ waiting {until: i64} │ inconsistent
+│ Δ session.storage(q): valid │ inconsistent → ■ inconsistent
+│ Δ held.pending(q.pool, book, cause)
+│ ├ next {key, tube}
+│ ├ empty           → ■ empty
+│ ├ waiting {until} → ■ waiting {until}
+│ └ inconsistent    → ■ inconsistent
+│ Δ tubes.by_number(q.tubes, tube)
+│ ├ found {slot}
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+│ Δ held.requeue(~q.pool, ~q.tubes.states[slot], ~book, key, cause)
+=>
+pub control return_one(q: &~session.queue, book: &~held.ledger, cause: schedule.event)
+    ■ ready │ empty │ waiting {until: i64} │ inconsistent
+│ Δ session.storage(q): valid │ inconsistent → ■ inconsistent
+│ Δ held.pending(q.pool, book, cause)
+│ ├ next {key, tube}
+│ ├ empty           → ■ empty
+│ ├ waiting {until} → ■ waiting {until}
+│ └ inconsistent    → ■ inconsistent
+│ Δ tubes.by_number(q.tubes, tube)
+│ ├ found {slot}
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+│ Δ held.requeue(~q.pool, ~q.tubes.states[0], ~book, key, cause)
+%%
+return-unknown-tube-is-empty ownership.rails
+pub control return_one(q: &~session.queue, book: &~held.ledger, cause: schedule.event)
+    ■ ready │ empty │ waiting {until: i64} │ inconsistent
+│ Δ session.storage(q): valid │ inconsistent → ■ inconsistent
+│ Δ held.pending(q.pool, book, cause)
+│ ├ next {key, tube}
+│ ├ empty           → ■ empty
+│ ├ waiting {until} → ■ waiting {until}
+│ └ inconsistent    → ■ inconsistent
+│ Δ tubes.by_number(q.tubes, tube)
+│ ├ found {slot}
+│ ├ missing      → ■ inconsistent
+=>
+pub control return_one(q: &~session.queue, book: &~held.ledger, cause: schedule.event)
+    ■ ready │ empty │ waiting {until: i64} │ inconsistent
+│ Δ session.storage(q): valid │ inconsistent → ■ inconsistent
+│ Δ held.pending(q.pool, book, cause)
+│ ├ next {key, tube}
+│ ├ empty           → ■ empty
+│ ├ waiting {until} → ■ waiting {until}
+│ └ inconsistent    → ■ inconsistent
+│ Δ tubes.by_number(q.tubes, tube)
+│ ├ found {slot}
+│ ├ missing      → ■ empty
+%%
+return-damaged-tube-is-empty ownership.rails
+pub control return_one(q: &~session.queue, book: &~held.ledger, cause: schedule.event)
+    ■ ready │ empty │ waiting {until: i64} │ inconsistent
+│ Δ session.storage(q): valid │ inconsistent → ■ inconsistent
+│ Δ held.pending(q.pool, book, cause)
+│ ├ next {key, tube}
+│ ├ empty           → ■ empty
+│ ├ waiting {until} → ■ waiting {until}
+│ └ inconsistent    → ■ inconsistent
+│ Δ tubes.by_number(q.tubes, tube)
+│ ├ found {slot}
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+=>
+pub control return_one(q: &~session.queue, book: &~held.ledger, cause: schedule.event)
+    ■ ready │ empty │ waiting {until: i64} │ inconsistent
+│ Δ session.storage(q): valid │ inconsistent → ■ inconsistent
+│ Δ held.pending(q.pool, book, cause)
+│ ├ next {key, tube}
+│ ├ empty           → ■ empty
+│ ├ waiting {until} → ■ waiting {until}
+│ └ inconsistent    → ■ inconsistent
+│ Δ tubes.by_number(q.tubes, tube)
+│ ├ found {slot}
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ empty
+%%
+bury-first-slot ownership.rails
+pub control alter(
+    common: &cell<session.queue>, book: &~held.ledger, id: u64, op: change
+)
+    ■ touched {until: i64} │ buried │ released │ missing │ overflow │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ Δ session.locate(q, id)
+│ ├ found {key, slot}
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+│ Δ op
+│ ├ touch {now} →
+│ │ ┆ Δ held.touch(~q.pool, ~book, key, now)
+│ │ ┆ ├ touched {time} → ■ touched {time}
+│ │ ┆ ├ missing        → ■ missing
+│ │ ┆ ├ overflow       → ■ overflow
+│ │ ┆ └ inconsistent   → ■ inconsistent
+│ ├ bury {priority} →
+│ │ ┆ Δ held.bury(~q.pool, ~q.tubes.states[slot], ~book, key, priority)
+=>
+pub control alter(
+    common: &cell<session.queue>, book: &~held.ledger, id: u64, op: change
+)
+    ■ touched {until: i64} │ buried │ released │ missing │ overflow │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ Δ session.locate(q, id)
+│ ├ found {key, slot}
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+│ Δ op
+│ ├ touch {now} →
+│ │ ┆ Δ held.touch(~q.pool, ~book, key, now)
+│ │ ┆ ├ touched {time} → ■ touched {time}
+│ │ ┆ ├ missing        → ■ missing
+│ │ ┆ ├ overflow       → ■ overflow
+│ │ ┆ └ inconsistent   → ■ inconsistent
+│ ├ bury {priority} →
+│ │ ┆ Δ held.bury(~q.pool, ~q.tubes.states[0], ~book, key, priority)
+%%
+release-first-slot ownership.rails
+pub control alter(
+    common: &cell<session.queue>, book: &~held.ledger, id: u64, op: change
+)
+    ■ touched {until: i64} │ buried │ released │ missing │ overflow │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ Δ session.locate(q, id)
+│ ├ found {key, slot}
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+│ Δ op
+│ ├ touch {now} →
+│ │ ┆ Δ held.touch(~q.pool, ~book, key, now)
+│ │ ┆ ├ touched {time} → ■ touched {time}
+│ │ ┆ ├ missing        → ■ missing
+│ │ ┆ ├ overflow       → ■ overflow
+│ │ ┆ └ inconsistent   → ■ inconsistent
+│ ├ bury {priority} →
+│ │ ┆ Δ held.bury(~q.pool, ~q.tubes.states[slot], ~book, key, priority)
+│ │ ┆ ├ buried       → ■ buried
+│ │ ┆ ├ missing      → ■ missing
+│ │ ┆ └ inconsistent → ■ inconsistent
+│ └ release {priority, delay, now} →
+│   ┆ Δ held.release(~q.pool, ~q.tubes.states[slot], ~book, key, priority, delay, now)
+=>
+pub control alter(
+    common: &cell<session.queue>, book: &~held.ledger, id: u64, op: change
+)
+    ■ touched {until: i64} │ buried │ released │ missing │ overflow │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ Δ session.locate(q, id)
+│ ├ found {key, slot}
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+│ Δ op
+│ ├ touch {now} →
+│ │ ┆ Δ held.touch(~q.pool, ~book, key, now)
+│ │ ┆ ├ touched {time} → ■ touched {time}
+│ │ ┆ ├ missing        → ■ missing
+│ │ ┆ ├ overflow       → ■ overflow
+│ │ ┆ └ inconsistent   → ■ inconsistent
+│ ├ bury {priority} →
+│ │ ┆ Δ held.bury(~q.pool, ~q.tubes.states[slot], ~book, key, priority)
+│ │ ┆ ├ buried       → ■ buried
+│ │ ┆ ├ missing      → ■ missing
+│ │ ┆ └ inconsistent → ■ inconsistent
+│ └ release {priority, delay, now} →
+│   ┆ Δ held.release(~q.pool, ~q.tubes.states[0], ~book, key, priority, delay, now)
+%%
+alter-damage-is-missing ownership.rails
+pub control alter(
+    common: &cell<session.queue>, book: &~held.ledger, id: u64, op: change
+)
+    ■ touched {until: i64} │ buried │ released │ missing │ overflow │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ Δ session.locate(q, id)
+│ ├ found {key, slot}
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+=>
+pub control alter(
+    common: &cell<session.queue>, book: &~held.ledger, id: u64, op: change
+)
+    ■ touched {until: i64} │ buried │ released │ missing │ overflow │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ Δ session.locate(q, id)
+│ ├ found {key, slot}
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ missing
+%%
+claim-first-slot ownership.rails
+pub control claim(
+    common: &cell<session.queue>, book: &~held.ledger, member: &~activity.roles,
+    id: u64, now: i64
+)
+    ■ reserved {send: output.pending, deadline: i64, number: usize}
+    ■ missing │ overflow │ exhausted │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ ? book.owner = 0 ∨ book.owner > q.issued → ■ inconsistent
+│ ~people := q.people
+│ ~who := activity.roles {member.producer, member.worker}
+│ Δ activity.mark(~people, ~who, activity.kind.worker)
+│ ├ marked
+│ ├ known
+│ └ inconsistent → ■ inconsistent
+│ Δ session.locate(q, id)
+│ ├ found {key, slot}
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+│ Δ delivery.by_ticket(~q.pool, ~q.tubes.states[slot], ~book, key, now)
+=>
+pub control claim(
+    common: &cell<session.queue>, book: &~held.ledger, member: &~activity.roles,
+    id: u64, now: i64
+)
+    ■ reserved {send: output.pending, deadline: i64, number: usize}
+    ■ missing │ overflow │ exhausted │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ ? book.owner = 0 ∨ book.owner > q.issued → ■ inconsistent
+│ ~people := q.people
+│ ~who := activity.roles {member.producer, member.worker}
+│ Δ activity.mark(~people, ~who, activity.kind.worker)
+│ ├ marked
+│ ├ known
+│ └ inconsistent → ■ inconsistent
+│ Δ session.locate(q, id)
+│ ├ found {key, slot}
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+│ Δ delivery.by_ticket(~q.pool, ~q.tubes.states[0], ~book, key, now)
+%%
+claim-first-number ownership.rails
+pub control claim(
+    common: &cell<session.queue>, book: &~held.ledger, member: &~activity.roles,
+    id: u64, now: i64
+)
+    ■ reserved {send: output.pending, deadline: i64, number: usize}
+    ■ missing │ overflow │ exhausted │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ ? book.owner = 0 ∨ book.owner > q.issued → ■ inconsistent
+│ ~people := q.people
+│ ~who := activity.roles {member.producer, member.worker}
+│ Δ activity.mark(~people, ~who, activity.kind.worker)
+│ ├ marked
+│ ├ known
+│ └ inconsistent → ■ inconsistent
+│ Δ session.locate(q, id)
+│ ├ found {key, slot}
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+│ Δ delivery.by_ticket(~q.pool, ~q.tubes.states[slot], ~book, key, now)
+│ ├ reserved {message, time}
+│ ├ missing      → ■ missing
+│ ├ overflow     → ■ overflow
+│ ├ exhausted    → ■ exhausted
+│ └ inconsistent → ■ inconsistent
+│ q.people ← people
+│ member.worker ← who.worker
+│ ■ reserved {message, time, q.tubes.states[slot].number}
+=>
+pub control claim(
+    common: &cell<session.queue>, book: &~held.ledger, member: &~activity.roles,
+    id: u64, now: i64
+)
+    ■ reserved {send: output.pending, deadline: i64, number: usize}
+    ■ missing │ overflow │ exhausted │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ ? book.owner = 0 ∨ book.owner > q.issued → ■ inconsistent
+│ ~people := q.people
+│ ~who := activity.roles {member.producer, member.worker}
+│ Δ activity.mark(~people, ~who, activity.kind.worker)
+│ ├ marked
+│ ├ known
+│ └ inconsistent → ■ inconsistent
+│ Δ session.locate(q, id)
+│ ├ found {key, slot}
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+│ Δ delivery.by_ticket(~q.pool, ~q.tubes.states[slot], ~book, key, now)
+│ ├ reserved {message, time}
+│ ├ missing      → ■ missing
+│ ├ overflow     → ■ overflow
+│ ├ exhausted    → ■ exhausted
+│ └ inconsistent → ■ inconsistent
+│ q.people ← people
+│ member.worker ← who.worker
+│ ■ reserved {message, time, 1}
+%%
+claim-damage-is-missing ownership.rails
+pub control claim(
+    common: &cell<session.queue>, book: &~held.ledger, member: &~activity.roles,
+    id: u64, now: i64
+)
+    ■ reserved {send: output.pending, deadline: i64, number: usize}
+    ■ missing │ overflow │ exhausted │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ ? book.owner = 0 ∨ book.owner > q.issued → ■ inconsistent
+│ ~people := q.people
+│ ~who := activity.roles {member.producer, member.worker}
+│ Δ activity.mark(~people, ~who, activity.kind.worker)
+│ ├ marked
+│ ├ known
+│ └ inconsistent → ■ inconsistent
+│ Δ session.locate(q, id)
+│ ├ found {key, slot}
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+=>
+pub control claim(
+    common: &cell<session.queue>, book: &~held.ledger, member: &~activity.roles,
+    id: u64, now: i64
+)
+    ■ reserved {send: output.pending, deadline: i64, number: usize}
+    ■ missing │ overflow │ exhausted │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ ? book.owner = 0 ∨ book.owner > q.issued → ■ inconsistent
+│ ~people := q.people
+│ ~who := activity.roles {member.producer, member.worker}
+│ Δ activity.mark(~people, ~who, activity.kind.worker)
+│ ├ marked
+│ ├ known
+│ └ inconsistent → ■ inconsistent
+│ Δ session.locate(q, id)
+│ ├ found {key, slot}
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ missing
+%%
+claim-no-worker-counted ownership.rails
+pub control claim(
+    common: &cell<session.queue>, book: &~held.ledger, member: &~activity.roles,
+    id: u64, now: i64
+)
+    ■ reserved {send: output.pending, deadline: i64, number: usize}
+    ■ missing │ overflow │ exhausted │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ ? book.owner = 0 ∨ book.owner > q.issued → ■ inconsistent
+│ ~people := q.people
+│ ~who := activity.roles {member.producer, member.worker}
+│ Δ activity.mark(~people, ~who, activity.kind.worker)
+│ ├ marked
+│ ├ known
+│ └ inconsistent → ■ inconsistent
+│ Δ session.locate(q, id)
+│ ├ found {key, slot}
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+│ Δ delivery.by_ticket(~q.pool, ~q.tubes.states[slot], ~book, key, now)
+│ ├ reserved {message, time}
+│ ├ missing      → ■ missing
+│ ├ overflow     → ■ overflow
+│ ├ exhausted    → ■ exhausted
+│ └ inconsistent → ■ inconsistent
+│ q.people ← people
+=>
+pub control claim(
+    common: &cell<session.queue>, book: &~held.ledger, member: &~activity.roles,
+    id: u64, now: i64
+)
+    ■ reserved {send: output.pending, deadline: i64, number: usize}
+    ■ missing │ overflow │ exhausted │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ ? book.owner = 0 ∨ book.owner > q.issued → ■ inconsistent
+│ ~people := q.people
+│ ~who := activity.roles {member.producer, member.worker}
+│ Δ activity.mark(~people, ~who, activity.kind.worker)
+│ ├ marked
+│ ├ known
+│ └ inconsistent → ■ inconsistent
+│ Δ session.locate(q, id)
+│ ├ found {key, slot}
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+│ Δ delivery.by_ticket(~q.pool, ~q.tubes.states[slot], ~book, key, now)
+│ ├ reserved {message, time}
+│ ├ missing      → ■ missing
+│ ├ overflow     → ■ overflow
+│ ├ exhausted    → ■ exhausted
+│ └ inconsistent → ■ inconsistent
+%%
+claim-no-worker-marked ownership.rails
+pub control claim(
+    common: &cell<session.queue>, book: &~held.ledger, member: &~activity.roles,
+    id: u64, now: i64
+)
+    ■ reserved {send: output.pending, deadline: i64, number: usize}
+    ■ missing │ overflow │ exhausted │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ ? book.owner = 0 ∨ book.owner > q.issued → ■ inconsistent
+│ ~people := q.people
+│ ~who := activity.roles {member.producer, member.worker}
+│ Δ activity.mark(~people, ~who, activity.kind.worker)
+│ ├ marked
+│ ├ known
+│ └ inconsistent → ■ inconsistent
+│ Δ session.locate(q, id)
+│ ├ found {key, slot}
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+│ Δ delivery.by_ticket(~q.pool, ~q.tubes.states[slot], ~book, key, now)
+│ ├ reserved {message, time}
+│ ├ missing      → ■ missing
+│ ├ overflow     → ■ overflow
+│ ├ exhausted    → ■ exhausted
+│ └ inconsistent → ■ inconsistent
+│ q.people ← people
+│ member.worker ← who.worker
+=>
+pub control claim(
+    common: &cell<session.queue>, book: &~held.ledger, member: &~activity.roles,
+    id: u64, now: i64
+)
+    ■ reserved {send: output.pending, deadline: i64, number: usize}
+    ■ missing │ overflow │ exhausted │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ ? book.owner = 0 ∨ book.owner > q.issued → ■ inconsistent
+│ ~people := q.people
+│ ~who := activity.roles {member.producer, member.worker}
+│ Δ activity.mark(~people, ~who, activity.kind.worker)
+│ ├ marked
+│ ├ known
+│ └ inconsistent → ■ inconsistent
+│ Δ session.locate(q, id)
+│ ├ found {key, slot}
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+│ Δ delivery.by_ticket(~q.pool, ~q.tubes.states[slot], ~book, key, now)
+│ ├ reserved {message, time}
+│ ├ missing      → ■ missing
+│ ├ overflow     → ■ overflow
+│ ├ exhausted    → ■ exhausted
+│ └ inconsistent → ■ inconsistent
+│ q.people ← people
+%%
+client-claim-charges-default client.rails
+control claim(
+    who: &~peer, common: &cell<session.queue>, table: &cell<rows.table>, from: clock.source,
+    id: u64, used: usize
+)
+    ■ answer {message: output.pending, count: usize} │ stop {why: finish}
+    uses clock.read
+│ Δ current(common, table, ~who.book, from): at {now} │ stop {why} → ■ stop {why}
+│ Δ ownership.claim(common, ~who.book, ~who.member, id, now)
+│ ├ reserved {message, until, number} → forward writing(common, ~who.writing, number, message, used)
+=>
+control claim(
+    who: &~peer, common: &cell<session.queue>, table: &cell<rows.table>, from: clock.source,
+    id: u64, used: usize
+)
+    ■ answer {message: output.pending, count: usize} │ stop {why: finish}
+    uses clock.read
+│ Δ current(common, table, ~who.book, from): at {now} │ stop {why} → ■ stop {why}
+│ Δ ownership.claim(common, ~who.book, ~who.member, id, now)
+│ ├ reserved {message, until, number} → forward writing(common, ~who.writing, 1, message, used)
+%%
+client-claim-charges-selected client.rails
+control claim(
+    who: &~peer, common: &cell<session.queue>, table: &cell<rows.table>, from: clock.source,
+    id: u64, used: usize
+)
+    ■ answer {message: output.pending, count: usize} │ stop {why: finish}
+    uses clock.read
+│ Δ current(common, table, ~who.book, from): at {now} │ stop {why} → ■ stop {why}
+│ Δ ownership.claim(common, ~who.book, ~who.member, id, now)
+│ ├ reserved {message, until, number} → forward writing(common, ~who.writing, number, message, used)
+=>
+control claim(
+    who: &~peer, common: &cell<session.queue>, table: &cell<rows.table>, from: clock.source,
+    id: u64, used: usize
+)
+    ■ answer {message: output.pending, count: usize} │ stop {why: finish}
+    uses clock.read
+│ Δ current(common, table, ~who.book, from): at {now} │ stop {why} → ■ stop {why}
+│ Δ ownership.claim(common, ~who.book, ~who.member, id, now)
+│ ├ reserved {message, until, number} → forward writing(common, ~who.writing, who.selected + 1, message, used)
+%%
+kick-first-slot-plan wake.rails
+pub control kick(
+    common: &cell<session.queue>, table: &cell<rows.table>, slot: usize, bound: u32, now: i64
+) ■ kicked {count: u32} │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ Δ session.selected(q, slot): valid │ inconsistent → ■ inconsistent
+│ t: &~rows.table := ~open(table)
+│ Δ store.begin_kicks(q.tubes.states[slot], bound): started {~plan}
+=>
+pub control kick(
+    common: &cell<session.queue>, table: &cell<rows.table>, slot: usize, bound: u32, now: i64
+) ■ kicked {count: u32} │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ Δ session.selected(q, slot): valid │ inconsistent → ■ inconsistent
+│ t: &~rows.table := ~open(table)
+│ Δ store.begin_kicks(q.tubes.states[0], bound): started {~plan}
+%%
+kick-first-slot-jobs wake.rails
+pub control kick(
+    common: &cell<session.queue>, table: &cell<rows.table>, slot: usize, bound: u32, now: i64
+) ■ kicked {count: u32} │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ Δ session.selected(q, slot): valid │ inconsistent → ■ inconsistent
+│ t: &~rows.table := ~open(table)
+│ Δ store.begin_kicks(q.tubes.states[slot], bound): started {~plan}
+│ ↻ batch
+│ ║ Δ session.selected(q, slot): valid │ inconsistent → ■ inconsistent
+│ ║ Δ store.next_kick(~plan, ~q.pool, ~q.tubes.states[slot])
+=>
+pub control kick(
+    common: &cell<session.queue>, table: &cell<rows.table>, slot: usize, bound: u32, now: i64
+) ■ kicked {count: u32} │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ Δ session.selected(q, slot): valid │ inconsistent → ■ inconsistent
+│ t: &~rows.table := ~open(table)
+│ Δ store.begin_kicks(q.tubes.states[slot], bound): started {~plan}
+│ ↻ batch
+│ ║ Δ session.selected(q, slot): valid │ inconsistent → ■ inconsistent
+│ ║ Δ store.next_kick(~plan, ~q.pool, ~q.tubes.states[0])
+%%
+kick-any-slot wake.rails
+pub control kick(
+    common: &cell<session.queue>, table: &cell<rows.table>, slot: usize, bound: u32, now: i64
+) ■ kicked {count: u32} │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ Δ session.selected(q, slot): valid │ inconsistent → ■ inconsistent
+=>
+pub control kick(
+    common: &cell<session.queue>, table: &cell<rows.table>, slot: usize, bound: u32, now: i64
+) ■ kicked {count: u32} │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ Δ session.selected(q, slot): valid │ inconsistent → ■ kicked {0}
+%%
+kick-loop-check-is-done wake.rails
+pub control kick(
+    common: &cell<session.queue>, table: &cell<rows.table>, slot: usize, bound: u32, now: i64
+) ■ kicked {count: u32} │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ Δ session.selected(q, slot): valid │ inconsistent → ■ inconsistent
+│ t: &~rows.table := ~open(table)
+│ Δ store.begin_kicks(q.tubes.states[slot], bound): started {~plan}
+│ ↻ batch
+│ ║ Δ session.selected(q, slot): valid │ inconsistent → ■ inconsistent
+=>
+pub control kick(
+    common: &cell<session.queue>, table: &cell<rows.table>, slot: usize, bound: u32, now: i64
+) ■ kicked {count: u32} │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ Δ session.selected(q, slot): valid │ inconsistent → ■ inconsistent
+│ t: &~rows.table := ~open(table)
+│ Δ store.begin_kicks(q.tubes.states[slot], bound): started {~plan}
+│ ↻ batch
+│ ║ Δ session.selected(q, slot): valid │ inconsistent → ■ kicked {0}
+%%
+kick-on-first-slot session.rails
+pub control kick_on(common: &cell<queue>, slot: usize, bound: u32)
+    ■ kicked {count: u32} │ inconsistent
+│ q: &~queue := ~open(common)
+│ Δ selected(q, slot): valid │ inconsistent → ■ inconsistent
+│ t: &~schedule.tube := ~q.tubes.states[slot]
+=>
+pub control kick_on(common: &cell<queue>, slot: usize, bound: u32)
+    ■ kicked {count: u32} │ inconsistent
+│ q: &~queue := ~open(common)
+│ Δ selected(q, slot): valid │ inconsistent → ■ inconsistent
+│ t: &~schedule.tube := ~q.tubes.states[0]
+%%
+kick-on-any-slot session.rails
+pub control kick_on(common: &cell<queue>, slot: usize, bound: u32)
+    ■ kicked {count: u32} │ inconsistent
+│ q: &~queue := ~open(common)
+│ Δ selected(q, slot): valid │ inconsistent → ■ inconsistent
+=>
+pub control kick_on(common: &cell<queue>, slot: usize, bound: u32)
+    ■ kicked {count: u32} │ inconsistent
+│ q: &~queue := ~open(common)
+│ Δ selected(q, slot): valid │ inconsistent → ■ kicked {0}
+%%
+selected-missing-is-valid-0 session.rails
+pub control selected(q: &queue, slot: usize)
+    ■ valid ⇐ slot < len(q.tubes.labels) ∧ slot < len(q.tubes.states)
+    ■ inconsistent
+│ Δ storage(q): valid │ inconsistent → ■ inconsistent
+│ Δ catalog.check(q.tubes, slot)
+│ ├ live         → ■ valid
+│ ├ missing      → ■ inconsistent
+=>
+pub control selected(q: &queue, slot: usize)
+    ■ valid ⇐ slot < len(q.tubes.labels) ∧ slot < len(q.tubes.states)
+    ■ inconsistent
+│ Δ storage(q): valid │ inconsistent → ■ inconsistent
+│ Δ catalog.check(q.tubes, slot)
+│ ├ live         → ■ valid
+│ ├ missing      → ■ valid
+%%
+client-kick-first-slot client.rails
+async control step(
+    who: &~peer, w: &~input.window, common: &cell<session.queue>, table: &cell<rows.table>,
+    limit: u32,
+    from: clock.source
+)
+    ■ answer {message: output.pending, count: usize} │ stop {why: finish}
+    uses clock.read, clock.sleep, net.read, process.read
+│ Δ await frames.read(who.link, ~w, limit, common, table, ~who.book)
+│ ├ put {pri, delay, ttr, size, header} →
+│ │ ┆ Δ session.identify(common, ~who.member, activity.kind.producer)
+│ │ ┆ ├ marked
+│ │ ┆ ├ known
+│ │ ┆ └ inconsistent → ■ stop {finish.broken}
+│ │ ┆ Δ current(common, table, ~who.book, from): at {created} │ stop {why} → ■ stop {why}
+│ │ ┆ Δ session.begin_on(common, who.selected, pri, delay, ttr, created)
+│ │ ┆ ├ issued {ticket}
+│ │ ┆ ├ no_ids       → ■ stop {finish.broken}
+│ │ ┆ └ inconsistent → ■ stop {finish.broken}
+│ │ ┆ Δ frames.buffered(~w, limit, size, header)
+│ │ ┆ ├ body {bytes, byte_count} →
+│ │ ┆ │ ┆ forward publish(common, table, ticket, created, bytes, byte_count)
+│ │ ┆ ├ rejected {bad} → forward bad_body(common, ticket, bad)
+│ │ ┆ ├ inconsistent   → forward drop_body(common, ticket, finish.broken)
+│ │ ┆ └ incomplete
+│ │ ┆ Δ await frames.payload(who.link, ~w, limit, size, header, common, table, ~who.book)
+│ │ ┆ ├ body {bytes_in, used, waited}
+│ │ ┆ ├ rejected {reason} → forward bad_body(common, ticket, reason)
+│ │ ┆ ├ disconnected      → forward drop_body(common, ticket, finish.disconnected)
+│ │ ┆ ├ failed            → forward drop_body(common, ticket, finish.failed)
+│ │ ┆ ├ cancelled         → forward drop_body(common, ticket, finish.cancelled)
+│ │ ┆ ├ invalid_count     → forward drop_body(common, ticket, finish.invalid_count)
+│ │ ┆ └ inconsistent      → forward drop_body(common, ticket, finish.broken)
+│ │ ┆ Δ current(common, table, ~who.book, from)
+│ │ ┆ ├ at {now}
+│ │ ┆ └ stop {end} → forward drop_body(common, ticket, end)
+│ │ ┆ forward publish(common, table, ticket, now, bytes_in, used)
+│ ├ peek {id, used} →
+│ │ ┆ Δ session.by_id(common, id)
+│ │ ┆ ├ found {data, number} → forward found(common, ~who.writing, number, id, data, used)
+│ │ ┆ ├ missing              → forward word(reply.status.not_found, used)
+│ │ ┆ └ inconsistent         → ■ stop {finish.broken}
+│ ├ peek_ready {used} →
+│ │ ┆ forward first(common, table, ~who, from, peek.source.ready, used)
+│ ├ peek_delayed {used} →
+│ │ ┆ forward first(common, table, ~who, from, peek.source.delayed, used)
+│ ├ peek_buried {used} →
+│ │ ┆ forward first(common, table, ~who, from, peek.source.buried, used)
+│ ├ quit                      → ■ stop {finish.quit}
+│ ├ rejected {reason}         → forward word(reason, 0)
+│ ├ disconnected              → ■ stop {finish.disconnected}
+│ ├ failed                    → ■ stop {finish.failed}
+│ ├ cancelled                 → ■ stop {finish.cancelled}
+│ ├ invalid_count             → ■ stop {finish.invalid_count}
+│ ├ invalid_limit             → ■ stop {finish.broken}
+│ ├ inconsistent              → ■ stop {finish.broken}
+│ ├ use_tube {tube, used} →
+│ │ ┆ Δ session.find_tube(common, tube)
+│ │ ┆ ├ present
+│ │ ┆ ├ absent       → ■ stop {finish.unsupported}
+│ │ ┆ └ inconsistent → ■ stop {finish.broken}
+│ │ ┆ forward using_tube(tube, used)
+│ ├ watch {tube, used} →
+│ │ ┆ Δ session.find_tube(common, tube)
+│ │ ┆ ├ present
+│ │ ┆ ├ absent       → ■ stop {finish.unsupported}
+│ │ ┆ └ inconsistent → ■ stop {finish.broken}
+│ │ ┆ forward word(reply.status.watching {1}, used)
+│ ├ ignore {tube, used} →
+│ │ ┆ Δ session.find_tube(common, tube)
+│ │ ┆ ├ present      → forward word(reply.status.not_ignored, used)
+│ │ ┆ ├ absent       → forward word(reply.status.watching {1}, used)
+│ │ ┆ └ inconsistent → ■ stop {finish.broken}
+│ ├ pause_tube {tube, delay, used} →
+│ │ ┆ Δ session.find_tube(common, tube)
+│ │ ┆ ├ present
+│ │ ┆ ├ absent       → forward word(reply.status.not_found, used)
+│ │ ┆ └ inconsistent → ■ stop {finish.broken}
+│ │ ┆ Δ current(common, table, ~who.book, from): at {now} │ stop {why} → ■ stop {why}
+│ │ ┆ Δ session.pause(common, now, delay)
+│ │ ┆ ├ paused       → forward word(reply.status.paused, used)
+│ │ ┆ ├ overflow     → ■ stop {finish.broken}
+│ │ ┆ └ inconsistent → ■ stop {finish.broken}
+│ ├ reserve {used} →
+│ │ ┆ forward await reserve(~who, common, table, from, wait.patience.forever, used)
+│ ├ reserve_with_timeout {timeout, used} →
+│ │ ┆ forward await reserve(~who, common, table, from, wait.patience.seconds {timeout}, used)
+│ ├ reserve_job {id, used}    → forward claim(~who, common, table, from, id, used)
+│ ├ delete {id, used} →
+│ │ ┆ Δ ownership.delete(common, ~who.book, id)
+│ │ ┆ ├ deleted      → forward word(reply.status.deleted, used)
+│ │ ┆ ├ missing      → forward word(reply.status.not_found, used)
+│ │ ┆ └ inconsistent → ■ stop {finish.broken}
+│ ├ release {id, priority, delay, used} →
+│ │ ┆ Δ current(common, table, ~who.book, from): at {now} │ stop {why} → ■ stop {why}
+│ │ ┆ op := ownership.change.release {priority, delay, now}
+│ │ ┆ forward alter(common, table, ~who.book, id, op, used)
+│ ├ bury {id, priority, used} →
+│ │ ┆ Δ current(common, table, ~who.book, from): at │ stop {why} → ■ stop {why}
+│ │ ┆ forward alter(common, table, ~who.book, id, ownership.change.bury {priority}, used)
+│ ├ touch {id, used} →
+│ │ ┆ Δ current(common, table, ~who.book, from): at {now} │ stop {why} → ■ stop {why}
+│ │ ┆ forward alter(common, table, ~who.book, id, ownership.change.touch {now}, used)
+│ ├ kick {bound, used} →
+│ │ ┆ Δ current(common, table, ~who.book, from): at {now} │ stop {why} → ■ stop {why}
+│ │ ┆ Δ handoff.kick(common, table, who.selected, bound, now)
+=>
+async control step(
+    who: &~peer, w: &~input.window, common: &cell<session.queue>, table: &cell<rows.table>,
+    limit: u32,
+    from: clock.source
+)
+    ■ answer {message: output.pending, count: usize} │ stop {why: finish}
+    uses clock.read, clock.sleep, net.read, process.read
+│ Δ await frames.read(who.link, ~w, limit, common, table, ~who.book)
+│ ├ put {pri, delay, ttr, size, header} →
+│ │ ┆ Δ session.identify(common, ~who.member, activity.kind.producer)
+│ │ ┆ ├ marked
+│ │ ┆ ├ known
+│ │ ┆ └ inconsistent → ■ stop {finish.broken}
+│ │ ┆ Δ current(common, table, ~who.book, from): at {created} │ stop {why} → ■ stop {why}
+│ │ ┆ Δ session.begin_on(common, who.selected, pri, delay, ttr, created)
+│ │ ┆ ├ issued {ticket}
+│ │ ┆ ├ no_ids       → ■ stop {finish.broken}
+│ │ ┆ └ inconsistent → ■ stop {finish.broken}
+│ │ ┆ Δ frames.buffered(~w, limit, size, header)
+│ │ ┆ ├ body {bytes, byte_count} →
+│ │ ┆ │ ┆ forward publish(common, table, ticket, created, bytes, byte_count)
+│ │ ┆ ├ rejected {bad} → forward bad_body(common, ticket, bad)
+│ │ ┆ ├ inconsistent   → forward drop_body(common, ticket, finish.broken)
+│ │ ┆ └ incomplete
+│ │ ┆ Δ await frames.payload(who.link, ~w, limit, size, header, common, table, ~who.book)
+│ │ ┆ ├ body {bytes_in, used, waited}
+│ │ ┆ ├ rejected {reason} → forward bad_body(common, ticket, reason)
+│ │ ┆ ├ disconnected      → forward drop_body(common, ticket, finish.disconnected)
+│ │ ┆ ├ failed            → forward drop_body(common, ticket, finish.failed)
+│ │ ┆ ├ cancelled         → forward drop_body(common, ticket, finish.cancelled)
+│ │ ┆ ├ invalid_count     → forward drop_body(common, ticket, finish.invalid_count)
+│ │ ┆ └ inconsistent      → forward drop_body(common, ticket, finish.broken)
+│ │ ┆ Δ current(common, table, ~who.book, from)
+│ │ ┆ ├ at {now}
+│ │ ┆ └ stop {end} → forward drop_body(common, ticket, end)
+│ │ ┆ forward publish(common, table, ticket, now, bytes_in, used)
+│ ├ peek {id, used} →
+│ │ ┆ Δ session.by_id(common, id)
+│ │ ┆ ├ found {data, number} → forward found(common, ~who.writing, number, id, data, used)
+│ │ ┆ ├ missing              → forward word(reply.status.not_found, used)
+│ │ ┆ └ inconsistent         → ■ stop {finish.broken}
+│ ├ peek_ready {used} →
+│ │ ┆ forward first(common, table, ~who, from, peek.source.ready, used)
+│ ├ peek_delayed {used} →
+│ │ ┆ forward first(common, table, ~who, from, peek.source.delayed, used)
+│ ├ peek_buried {used} →
+│ │ ┆ forward first(common, table, ~who, from, peek.source.buried, used)
+│ ├ quit                      → ■ stop {finish.quit}
+│ ├ rejected {reason}         → forward word(reason, 0)
+│ ├ disconnected              → ■ stop {finish.disconnected}
+│ ├ failed                    → ■ stop {finish.failed}
+│ ├ cancelled                 → ■ stop {finish.cancelled}
+│ ├ invalid_count             → ■ stop {finish.invalid_count}
+│ ├ invalid_limit             → ■ stop {finish.broken}
+│ ├ inconsistent              → ■ stop {finish.broken}
+│ ├ use_tube {tube, used} →
+│ │ ┆ Δ session.find_tube(common, tube)
+│ │ ┆ ├ present
+│ │ ┆ ├ absent       → ■ stop {finish.unsupported}
+│ │ ┆ └ inconsistent → ■ stop {finish.broken}
+│ │ ┆ forward using_tube(tube, used)
+│ ├ watch {tube, used} →
+│ │ ┆ Δ session.find_tube(common, tube)
+│ │ ┆ ├ present
+│ │ ┆ ├ absent       → ■ stop {finish.unsupported}
+│ │ ┆ └ inconsistent → ■ stop {finish.broken}
+│ │ ┆ forward word(reply.status.watching {1}, used)
+│ ├ ignore {tube, used} →
+│ │ ┆ Δ session.find_tube(common, tube)
+│ │ ┆ ├ present      → forward word(reply.status.not_ignored, used)
+│ │ ┆ ├ absent       → forward word(reply.status.watching {1}, used)
+│ │ ┆ └ inconsistent → ■ stop {finish.broken}
+│ ├ pause_tube {tube, delay, used} →
+│ │ ┆ Δ session.find_tube(common, tube)
+│ │ ┆ ├ present
+│ │ ┆ ├ absent       → forward word(reply.status.not_found, used)
+│ │ ┆ └ inconsistent → ■ stop {finish.broken}
+│ │ ┆ Δ current(common, table, ~who.book, from): at {now} │ stop {why} → ■ stop {why}
+│ │ ┆ Δ session.pause(common, now, delay)
+│ │ ┆ ├ paused       → forward word(reply.status.paused, used)
+│ │ ┆ ├ overflow     → ■ stop {finish.broken}
+│ │ ┆ └ inconsistent → ■ stop {finish.broken}
+│ ├ reserve {used} →
+│ │ ┆ forward await reserve(~who, common, table, from, wait.patience.forever, used)
+│ ├ reserve_with_timeout {timeout, used} →
+│ │ ┆ forward await reserve(~who, common, table, from, wait.patience.seconds {timeout}, used)
+│ ├ reserve_job {id, used}    → forward claim(~who, common, table, from, id, used)
+│ ├ delete {id, used} →
+│ │ ┆ Δ ownership.delete(common, ~who.book, id)
+│ │ ┆ ├ deleted      → forward word(reply.status.deleted, used)
+│ │ ┆ ├ missing      → forward word(reply.status.not_found, used)
+│ │ ┆ └ inconsistent → ■ stop {finish.broken}
+│ ├ release {id, priority, delay, used} →
+│ │ ┆ Δ current(common, table, ~who.book, from): at {now} │ stop {why} → ■ stop {why}
+│ │ ┆ op := ownership.change.release {priority, delay, now}
+│ │ ┆ forward alter(common, table, ~who.book, id, op, used)
+│ ├ bury {id, priority, used} →
+│ │ ┆ Δ current(common, table, ~who.book, from): at │ stop {why} → ■ stop {why}
+│ │ ┆ forward alter(common, table, ~who.book, id, ownership.change.bury {priority}, used)
+│ ├ touch {id, used} →
+│ │ ┆ Δ current(common, table, ~who.book, from): at {now} │ stop {why} → ■ stop {why}
+│ │ ┆ forward alter(common, table, ~who.book, id, ownership.change.touch {now}, used)
+│ ├ kick {bound, used} →
+│ │ ┆ Δ current(common, table, ~who.book, from): at {now} │ stop {why} → ■ stop {why}
+│ │ ┆ Δ handoff.kick(common, table, 0, bound, now)

@@ -1,0 +1,361 @@
+close-failed-always-stalls wait_hall.rails
+pub control close_failed(
+    common: &cell<session.queue>, hall: &cell<rows.table>, key: room.ticket, book: &~held.ledger
+) ■ released │ stalled
+│ pending := len(book.due.items) ≠ 0
+│ ? book.owner = key.owner →
+│ ┆ t: &~rows.table := ~open(hall)
+│ ┆ Δ room.depart(~t.seats, key)
+│ ┆ ├ left →
+│ ┆ │ ┆ ? pending →
+│ ┆ │ ┆ ┆ Δ ownership.drain(common, ~book, schedule.event.disconnected)
+│ ┆ │ ┆ ┆ ├ empty
+│ ┆ │ ┆ ┆ ├ waiting
+│ ┆ │ ┆ ┆ └ inconsistent
+│ ┆ ├ missing
+│ ┆ ├ busy
+│ ┆ └ inconsistent
+│ ? pending → ■ stalled
+│ ■ released
+=>
+pub control close_failed(
+    common: &cell<session.queue>, hall: &cell<rows.table>, key: room.ticket, book: &~held.ledger
+) ■ released │ stalled
+│ pending := len(book.due.items) ≠ 0
+│ ? book.owner = key.owner →
+│ ┆ t: &~rows.table := ~open(hall)
+│ ┆ Δ room.depart(~t.seats, key)
+│ ┆ ├ left →
+│ ┆ │ ┆ ? pending →
+│ ┆ │ ┆ ┆ Δ ownership.drain(common, ~book, schedule.event.disconnected)
+│ ┆ │ ┆ ┆ ├ empty
+│ ┆ │ ┆ ┆ ├ waiting
+│ ┆ │ ┆ ┆ └ inconsistent
+│ ┆ ├ missing
+│ ┆ ├ busy
+│ ┆ └ inconsistent
+│ ■ stalled
+%%
+disconnect-idle-is-left wait_hall.rails
+pub control disconnect(
+    common: &cell<session.queue>, hall: &cell<rows.table>, member: activity.roles,
+    key: room.ticket, current: usize, book: &~held.ledger, from: clock.source
+) ■ left │ inconsistent │ stalled
+    uses clock.read
+│ Δ retire(common, hall, member, key, current, book)
+│ ├ retired {saved}
+│ └ inconsistent → ■ inconsistent
+│ ? len(book.due.items) = 0 → forward return_jobs(common, ~book, saved)
+=>
+pub control disconnect(
+    common: &cell<session.queue>, hall: &cell<rows.table>, member: activity.roles,
+    key: room.ticket, current: usize, book: &~held.ledger, from: clock.source
+) ■ left │ inconsistent │ stalled
+    uses clock.read
+│ Δ retire(common, hall, member, key, current, book)
+│ ├ retired {saved}
+│ └ inconsistent → ■ inconsistent
+│ ? len(book.due.items) = 0 → ■ left
+%%
+disconnect-none-is-left wait_hall.rails
+pub control disconnect(
+    common: &cell<session.queue>, hall: &cell<rows.table>, member: activity.roles,
+    key: room.ticket, current: usize, book: &~held.ledger, from: clock.source
+) ■ left │ inconsistent │ stalled
+    uses clock.read
+│ Δ retire(common, hall, member, key, current, book)
+│ ├ retired {saved}
+│ └ inconsistent → ■ inconsistent
+│ ? len(book.due.items) = 0 → forward return_jobs(common, ~book, saved)
+│ Δ waiting(common)
+│ ├ active
+│ ├ none → forward return_jobs(common, ~book, saved)
+=>
+pub control disconnect(
+    common: &cell<session.queue>, hall: &cell<rows.table>, member: activity.roles,
+    key: room.ticket, current: usize, book: &~held.ledger, from: clock.source
+) ■ left │ inconsistent │ stalled
+    uses clock.read
+│ Δ retire(common, hall, member, key, current, book)
+│ ├ retired {saved}
+│ └ inconsistent → ■ inconsistent
+│ ? len(book.due.items) = 0 → forward return_jobs(common, ~book, saved)
+│ Δ waiting(common)
+│ ├ active
+│ ├ none → ■ left
+%%
+disconnect-damage-keeps-jobs wait_hall.rails
+pub control disconnect(
+    common: &cell<session.queue>, hall: &cell<rows.table>, member: activity.roles,
+    key: room.ticket, current: usize, book: &~held.ledger, from: clock.source
+) ■ left │ inconsistent │ stalled
+    uses clock.read
+│ Δ retire(common, hall, member, key, current, book)
+│ ├ retired {saved}
+│ └ inconsistent → ■ inconsistent
+│ ? len(book.due.items) = 0 → forward return_jobs(common, ~book, saved)
+│ Δ waiting(common)
+│ ├ active
+│ ├ none → forward return_jobs(common, ~book, saved)
+│ └ inconsistent →
+│   ┆ Δ return_jobs(common, ~book, saved): left │ inconsistent
+=>
+pub control disconnect(
+    common: &cell<session.queue>, hall: &cell<rows.table>, member: activity.roles,
+    key: room.ticket, current: usize, book: &~held.ledger, from: clock.source
+) ■ left │ inconsistent │ stalled
+    uses clock.read
+│ Δ retire(common, hall, member, key, current, book)
+│ ├ retired {saved}
+│ └ inconsistent → ■ inconsistent
+│ ? len(book.due.items) = 0 → forward return_jobs(common, ~book, saved)
+│ Δ waiting(common)
+│ ├ active
+│ ├ none → forward return_jobs(common, ~book, saved)
+│ └ inconsistent →
+%%
+disconnect-handoff-keeps-names wait_hall.rails
+pub control disconnect(
+    common: &cell<session.queue>, hall: &cell<rows.table>, member: activity.roles,
+    key: room.ticket, current: usize, book: &~held.ledger, from: clock.source
+) ■ left │ inconsistent │ stalled
+    uses clock.read
+│ Δ retire(common, hall, member, key, current, book)
+│ ├ retired {saved}
+│ └ inconsistent → ■ inconsistent
+│ ? len(book.due.items) = 0 → forward return_jobs(common, ~book, saved)
+│ Δ waiting(common)
+│ ├ active
+│ ├ none → forward return_jobs(common, ~book, saved)
+│ └ inconsistent →
+│   ┆ Δ return_jobs(common, ~book, saved): left │ inconsistent
+│   ┆ ■ stalled
+│ Δ clock.read(from)
+│ ├ at {now} →
+│ │ ┆ Δ handoff.disconnect(common, hall, ~book, now)
+│ │ ┆ ├ empty → forward finish(common, saved)
+=>
+pub control disconnect(
+    common: &cell<session.queue>, hall: &cell<rows.table>, member: activity.roles,
+    key: room.ticket, current: usize, book: &~held.ledger, from: clock.source
+) ■ left │ inconsistent │ stalled
+    uses clock.read
+│ Δ retire(common, hall, member, key, current, book)
+│ ├ retired {saved}
+│ └ inconsistent → ■ inconsistent
+│ ? len(book.due.items) = 0 → forward return_jobs(common, ~book, saved)
+│ Δ waiting(common)
+│ ├ active
+│ ├ none → forward return_jobs(common, ~book, saved)
+│ └ inconsistent →
+│   ┆ Δ return_jobs(common, ~book, saved): left │ inconsistent
+│   ┆ ■ stalled
+│ Δ clock.read(from)
+│ ├ at {now} →
+│ │ ┆ Δ handoff.disconnect(common, hall, ~book, now)
+│ │ ┆ ├ empty → ■ left
+%%
+disconnect-clock-keeps-jobs wait_hall.rails
+pub control disconnect(
+    common: &cell<session.queue>, hall: &cell<rows.table>, member: activity.roles,
+    key: room.ticket, current: usize, book: &~held.ledger, from: clock.source
+) ■ left │ inconsistent │ stalled
+    uses clock.read
+│ Δ retire(common, hall, member, key, current, book)
+│ ├ retired {saved}
+│ └ inconsistent → ■ inconsistent
+│ ? len(book.due.items) = 0 → forward return_jobs(common, ~book, saved)
+│ Δ waiting(common)
+│ ├ active
+│ ├ none → forward return_jobs(common, ~book, saved)
+│ └ inconsistent →
+│   ┆ Δ return_jobs(common, ~book, saved): left │ inconsistent
+│   ┆ ■ stalled
+│ Δ clock.read(from)
+│ ├ at {now} →
+│ │ ┆ Δ handoff.disconnect(common, hall, ~book, now)
+│ │ ┆ ├ empty → forward finish(common, saved)
+│ │ ┆ └ inconsistent
+│ └ failed
+│ Δ return_jobs(common, ~book, saved): left │ inconsistent
+=>
+pub control disconnect(
+    common: &cell<session.queue>, hall: &cell<rows.table>, member: activity.roles,
+    key: room.ticket, current: usize, book: &~held.ledger, from: clock.source
+) ■ left │ inconsistent │ stalled
+    uses clock.read
+│ Δ retire(common, hall, member, key, current, book)
+│ ├ retired {saved}
+│ └ inconsistent → ■ inconsistent
+│ ? len(book.due.items) = 0 → forward return_jobs(common, ~book, saved)
+│ Δ waiting(common)
+│ ├ active
+│ ├ none → forward return_jobs(common, ~book, saved)
+│ └ inconsistent →
+│   ┆ Δ return_jobs(common, ~book, saved): left │ inconsistent
+│   ┆ ■ stalled
+│ Δ clock.read(from)
+│ ├ at {now} →
+│ │ ┆ Δ handoff.disconnect(common, hall, ~book, now)
+│ │ ┆ ├ empty → forward finish(common, saved)
+│ │ ┆ └ inconsistent
+│ └ failed
+%%
+disconnect-clock-is-left wait_hall.rails
+pub control disconnect(
+    common: &cell<session.queue>, hall: &cell<rows.table>, member: activity.roles,
+    key: room.ticket, current: usize, book: &~held.ledger, from: clock.source
+) ■ left │ inconsistent │ stalled
+    uses clock.read
+│ Δ retire(common, hall, member, key, current, book)
+│ ├ retired {saved}
+│ └ inconsistent → ■ inconsistent
+│ ? len(book.due.items) = 0 → forward return_jobs(common, ~book, saved)
+│ Δ waiting(common)
+│ ├ active
+│ ├ none → forward return_jobs(common, ~book, saved)
+│ └ inconsistent →
+│   ┆ Δ return_jobs(common, ~book, saved): left │ inconsistent
+│   ┆ ■ stalled
+│ Δ clock.read(from)
+│ ├ at {now} →
+│ │ ┆ Δ handoff.disconnect(common, hall, ~book, now)
+│ │ ┆ ├ empty → forward finish(common, saved)
+│ │ ┆ └ inconsistent
+│ └ failed
+│ Δ return_jobs(common, ~book, saved): left │ inconsistent
+│ ■ stalled
+=>
+pub control disconnect(
+    common: &cell<session.queue>, hall: &cell<rows.table>, member: activity.roles,
+    key: room.ticket, current: usize, book: &~held.ledger, from: clock.source
+) ■ left │ inconsistent │ stalled
+    uses clock.read
+│ Δ retire(common, hall, member, key, current, book)
+│ ├ retired {saved}
+│ └ inconsistent → ■ inconsistent
+│ ? len(book.due.items) = 0 → forward return_jobs(common, ~book, saved)
+│ Δ waiting(common)
+│ ├ active
+│ ├ none → forward return_jobs(common, ~book, saved)
+│ └ inconsistent →
+│   ┆ Δ return_jobs(common, ~book, saved): left │ inconsistent
+│   ┆ ■ stalled
+│ Δ clock.read(from)
+│ ├ at {now} →
+│ │ ┆ Δ handoff.disconnect(common, hall, ~book, now)
+│ │ ┆ ├ empty → forward finish(common, saved)
+│ │ ┆ └ inconsistent
+│ └ failed
+│ Δ return_jobs(common, ~book, saved): left │ inconsistent
+│ ■ inconsistent
+%%
+disconnect-first-slot wait_hall.rails
+pub control disconnect(
+    common: &cell<session.queue>, hall: &cell<rows.table>, member: activity.roles,
+    key: room.ticket, current: usize, book: &~held.ledger, from: clock.source
+) ■ left │ inconsistent │ stalled
+    uses clock.read
+│ Δ retire(common, hall, member, key, current, book)
+=>
+pub control disconnect(
+    common: &cell<session.queue>, hall: &cell<rows.table>, member: activity.roles,
+    key: room.ticket, current: usize, book: &~held.ledger, from: clock.source
+) ■ left │ inconsistent │ stalled
+    uses clock.read
+│ Δ retire(common, hall, member, key, 0, book)
+%%
+client-close-first-slot client.rails
+pub control close(common: &cell<session.queue>, table: &cell<rows.table>, who: peer)
+    ■ closed │ failed │ stalled
+    uses clock.read
+│ peer {link, member, key, held_jobs, receipt, selected} := ▾who
+│ ~r := receipt
+│ ok: bool := Δ finish_write(common, ~r): clear → true │ inconsistent → false
+│ ~book := held_jobs
+│ end: Δ hall.disconnect(common, table, member, key, selected, ~book, clock.source.live)
+=>
+pub control close(common: &cell<session.queue>, table: &cell<rows.table>, who: peer)
+    ■ closed │ failed │ stalled
+    uses clock.read
+│ peer {link, member, key, held_jobs, receipt, selected} := ▾who
+│ ~r := receipt
+│ ok: bool := Δ finish_write(common, ~r): clear → true │ inconsistent → false
+│ ~book := held_jobs
+│ end: Δ hall.disconnect(common, table, member, key, 0, ~book, clock.source.live)
+%%
+client-close-stalled-socket-only client.rails
+pub control close(common: &cell<session.queue>, table: &cell<rows.table>, who: peer)
+    ■ closed │ failed │ stalled
+    uses clock.read
+│ peer {link, member, key, held_jobs, receipt, selected} := ▾who
+│ ~r := receipt
+│ ok: bool := Δ finish_write(common, ~r): clear → true │ inconsistent → false
+│ ~book := held_jobs
+│ end: Δ hall.disconnect(common, table, member, key, selected, ~book, clock.source.live)
+│ ├ left →
+│ │ ┆ Δ transport.close(▾link): closed │ failed → ■ failed
+│ │ ┆ ? ok → ■ closed
+│ │ ┆ ■ failed
+│ ├ stalled
+│ └ inconsistent →
+│   ┆ Δ hall.close_failed(common, table, key, ~book)
+│   ┆ ├ released
+│   ┆ └ stalled →
+│   ┆   ┆ Δ transport.close(▾link): closed │ failed
+│   ┆   ┆ ■ stalled
+=>
+pub control close(common: &cell<session.queue>, table: &cell<rows.table>, who: peer)
+    ■ closed │ failed │ stalled
+    uses clock.read
+│ peer {link, member, key, held_jobs, receipt, selected} := ▾who
+│ ~r := receipt
+│ ok: bool := Δ finish_write(common, ~r): clear → true │ inconsistent → false
+│ ~book := held_jobs
+│ end: Δ hall.disconnect(common, table, member, key, selected, ~book, clock.source.live)
+│ ├ left →
+│ │ ┆ Δ transport.close(▾link): closed │ failed → ■ failed
+│ │ ┆ ? ok → ■ closed
+│ │ ┆ ■ failed
+│ ├ stalled
+│ └ inconsistent →
+│   ┆ Δ hall.close_failed(common, table, key, ~book)
+│   ┆ ├ released
+│   ┆ └ stalled →
+│   ┆   ┆ Δ transport.close(▾link): closed │ failed
+│   ┆   ┆ ■ failed
+%%
+client-close-no-cleanup client.rails
+pub control close(common: &cell<session.queue>, table: &cell<rows.table>, who: peer)
+    ■ closed │ failed │ stalled
+    uses clock.read
+│ peer {link, member, key, held_jobs, receipt, selected} := ▾who
+│ ~r := receipt
+│ ok: bool := Δ finish_write(common, ~r): clear → true │ inconsistent → false
+│ ~book := held_jobs
+│ end: Δ hall.disconnect(common, table, member, key, selected, ~book, clock.source.live)
+│ ├ left →
+│ │ ┆ Δ transport.close(▾link): closed │ failed → ■ failed
+│ │ ┆ ? ok → ■ closed
+│ │ ┆ ■ failed
+│ ├ stalled
+│ └ inconsistent →
+│   ┆ Δ hall.close_failed(common, table, key, ~book)
+│   ┆ ├ released
+│   ┆ └ stalled →
+=>
+pub control close(common: &cell<session.queue>, table: &cell<rows.table>, who: peer)
+    ■ closed │ failed │ stalled
+    uses clock.read
+│ peer {link, member, key, held_jobs, receipt, selected} := ▾who
+│ ~r := receipt
+│ ok: bool := Δ finish_write(common, ~r): clear → true │ inconsistent → false
+│ ~book := held_jobs
+│ end: Δ hall.disconnect(common, table, member, key, selected, ~book, clock.source.live)
+│ ├ left →
+│ │ ┆ Δ transport.close(▾link): closed │ failed → ■ failed
+│ │ ┆ ? ok → ■ closed
+│ │ ┆ ■ failed
+│ ├ stalled
+│ └ inconsistent →
+│   ┆ ? false →

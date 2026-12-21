@@ -1,0 +1,502 @@
+after-delete-counts-none tube_lifetime.rails
+pub control after_delete(pool: &store.pool, t: &schedule.tube)
+    ■ keep │ unused │ inconsistent
+│ forward remaining(pool, t, 1)
+=>
+pub control after_delete(pool: &store.pool, t: &schedule.tube)
+    ■ keep │ unused │ inconsistent
+│ forward remaining(pool, t, 0)
+%%
+remaining-equal-keeps tube_lifetime.rails
+control remaining(pool: &store.pool, t: &schedule.tube, removed: u64)
+    ■ keep │ unused │ inconsistent
+│ ? t.number = 0 ∨ t.waiting > t.watchers → ■ inconsistent
+│ Δ stats.job_counts(pool, t): counted {jobs} │ inconsistent → ■ inconsistent
+│ live := u64(jobs.ready) +| u64(jobs.delayed) +| u64(jobs.buried) +| jobs.reserved
+│ ? live < removed → ■ inconsistent
+│ ? t.number = 1 ∨ t.users > 0 ∨ t.watchers > 0 ∨ t.copies > 0 → ■ keep
+│ ? live > removed → ■ keep
+=>
+control remaining(pool: &store.pool, t: &schedule.tube, removed: u64)
+    ■ keep │ unused │ inconsistent
+│ ? t.number = 0 ∨ t.waiting > t.watchers → ■ inconsistent
+│ Δ stats.job_counts(pool, t): counted {jobs} │ inconsistent → ■ inconsistent
+│ live := u64(jobs.ready) +| u64(jobs.delayed) +| u64(jobs.buried) +| jobs.reserved
+│ ? live < removed → ■ inconsistent
+│ ? t.number = 1 ∨ t.users > 0 ∨ t.watchers > 0 ∨ t.copies > 0 → ■ keep
+│ ? live ≥ removed → ■ keep
+%%
+remaining-without-ready tube_lifetime.rails
+control remaining(pool: &store.pool, t: &schedule.tube, removed: u64)
+    ■ keep │ unused │ inconsistent
+│ ? t.number = 0 ∨ t.waiting > t.watchers → ■ inconsistent
+│ Δ stats.job_counts(pool, t): counted {jobs} │ inconsistent → ■ inconsistent
+│ live := u64(jobs.ready) +| u64(jobs.delayed) +| u64(jobs.buried) +| jobs.reserved
+=>
+control remaining(pool: &store.pool, t: &schedule.tube, removed: u64)
+    ■ keep │ unused │ inconsistent
+│ ? t.number = 0 ∨ t.waiting > t.watchers → ■ inconsistent
+│ Δ stats.job_counts(pool, t): counted {jobs} │ inconsistent → ■ inconsistent
+│ live := u64(jobs.delayed) +| u64(jobs.buried) +| jobs.reserved
+%%
+remaining-without-delayed tube_lifetime.rails
+control remaining(pool: &store.pool, t: &schedule.tube, removed: u64)
+    ■ keep │ unused │ inconsistent
+│ ? t.number = 0 ∨ t.waiting > t.watchers → ■ inconsistent
+│ Δ stats.job_counts(pool, t): counted {jobs} │ inconsistent → ■ inconsistent
+│ live := u64(jobs.ready) +| u64(jobs.delayed) +| u64(jobs.buried) +| jobs.reserved
+=>
+control remaining(pool: &store.pool, t: &schedule.tube, removed: u64)
+    ■ keep │ unused │ inconsistent
+│ ? t.number = 0 ∨ t.waiting > t.watchers → ■ inconsistent
+│ Δ stats.job_counts(pool, t): counted {jobs} │ inconsistent → ■ inconsistent
+│ live := u64(jobs.ready) +| u64(jobs.buried) +| jobs.reserved
+%%
+remaining-without-buried tube_lifetime.rails
+control remaining(pool: &store.pool, t: &schedule.tube, removed: u64)
+    ■ keep │ unused │ inconsistent
+│ ? t.number = 0 ∨ t.waiting > t.watchers → ■ inconsistent
+│ Δ stats.job_counts(pool, t): counted {jobs} │ inconsistent → ■ inconsistent
+│ live := u64(jobs.ready) +| u64(jobs.delayed) +| u64(jobs.buried) +| jobs.reserved
+=>
+control remaining(pool: &store.pool, t: &schedule.tube, removed: u64)
+    ■ keep │ unused │ inconsistent
+│ ? t.number = 0 ∨ t.waiting > t.watchers → ■ inconsistent
+│ Δ stats.job_counts(pool, t): counted {jobs} │ inconsistent → ■ inconsistent
+│ live := u64(jobs.ready) +| u64(jobs.delayed) +| jobs.reserved
+%%
+remaining-without-reserved tube_lifetime.rails
+control remaining(pool: &store.pool, t: &schedule.tube, removed: u64)
+    ■ keep │ unused │ inconsistent
+│ ? t.number = 0 ∨ t.waiting > t.watchers → ■ inconsistent
+│ Δ stats.job_counts(pool, t): counted {jobs} │ inconsistent → ■ inconsistent
+│ live := u64(jobs.ready) +| u64(jobs.delayed) +| u64(jobs.buried) +| jobs.reserved
+=>
+control remaining(pool: &store.pool, t: &schedule.tube, removed: u64)
+    ■ keep │ unused │ inconsistent
+│ ? t.number = 0 ∨ t.waiting > t.watchers → ■ inconsistent
+│ Δ stats.job_counts(pool, t): counted {jobs} │ inconsistent → ■ inconsistent
+│ live := u64(jobs.ready) +| u64(jobs.delayed) +| u64(jobs.buried)
+%%
+remaining-too-few-is-kept tube_lifetime.rails
+control remaining(pool: &store.pool, t: &schedule.tube, removed: u64)
+    ■ keep │ unused │ inconsistent
+│ ? t.number = 0 ∨ t.waiting > t.watchers → ■ inconsistent
+│ Δ stats.job_counts(pool, t): counted {jobs} │ inconsistent → ■ inconsistent
+│ live := u64(jobs.ready) +| u64(jobs.delayed) +| u64(jobs.buried) +| jobs.reserved
+│ ? live < removed → ■ inconsistent
+=>
+control remaining(pool: &store.pool, t: &schedule.tube, removed: u64)
+    ■ keep │ unused │ inconsistent
+│ ? t.number = 0 ∨ t.waiting > t.watchers → ■ inconsistent
+│ Δ stats.job_counts(pool, t): counted {jobs} │ inconsistent → ■ inconsistent
+│ live := u64(jobs.ready) +| u64(jobs.delayed) +| u64(jobs.buried) +| jobs.reserved
+│ ? live < removed → ■ keep
+%%
+last-slot-any-position tubes.rails
+control last_slot(d: &directory, slot: usize)
+    ■ found {last: usize} ⇐ last < len(d.labels)
+    ■ inconsistent
+│ n := len(d.order)
+│ ? n = 0 → ■ inconsistent
+│ last := d.order[n - 1]
+│ Δ check(d, last): live │ missing → ■ inconsistent │ inconsistent → ■ inconsistent
+│ ? d.labels[last].at ≠ n - 1 → ■ inconsistent
+=>
+control last_slot(d: &directory, slot: usize)
+    ■ found {last: usize} ⇐ last < len(d.labels)
+    ■ inconsistent
+│ n := len(d.order)
+│ ? n = 0 → ■ inconsistent
+│ last := d.order[n - 1]
+│ Δ check(d, last): live │ missing → ■ inconsistent │ inconsistent → ■ inconsistent
+%%
+last-slot-unlisted tubes.rails
+control last_slot(d: &directory, slot: usize)
+    ■ found {last: usize} ⇐ last < len(d.labels)
+    ■ inconsistent
+│ n := len(d.order)
+│ ? n = 0 → ■ inconsistent
+│ last := d.order[n - 1]
+│ Δ check(d, last): live │ missing → ■ inconsistent │ inconsistent → ■ inconsistent
+=>
+control last_slot(d: &directory, slot: usize)
+    ■ found {last: usize} ⇐ last < len(d.labels)
+    ■ inconsistent
+│ n := len(d.order)
+│ ? n = 0 → ■ inconsistent
+│ last := d.order[n - 1]
+│ Δ check(d, last): live │ missing │ inconsistent
+%%
+last-slot-key-of-slot tubes.rails
+control last_slot(d: &directory, slot: usize)
+    ■ found {last: usize} ⇐ last < len(d.labels)
+    ■ inconsistent
+│ n := len(d.order)
+│ ? n = 0 → ■ inconsistent
+│ last := d.order[n - 1]
+│ Δ check(d, last): live │ missing → ■ inconsistent │ inconsistent → ■ inconsistent
+│ ? d.labels[last].at ≠ n - 1 → ■ inconsistent
+│ Δ indexed(d, slot): valid │ inconsistent → ■ inconsistent
+=>
+control last_slot(d: &directory, slot: usize)
+    ■ found {last: usize} ⇐ last < len(d.labels)
+    ■ inconsistent
+│ n := len(d.order)
+│ ? n = 0 → ■ inconsistent
+│ last := d.order[n - 1]
+│ Δ check(d, last): live │ missing → ■ inconsistent │ inconsistent → ■ inconsistent
+│ ? d.labels[last].at ≠ n - 1 → ■ inconsistent
+%%
+last-slot-key-of-last tubes.rails
+control last_slot(d: &directory, slot: usize)
+    ■ found {last: usize} ⇐ last < len(d.labels)
+    ■ inconsistent
+│ n := len(d.order)
+│ ? n = 0 → ■ inconsistent
+│ last := d.order[n - 1]
+│ Δ check(d, last): live │ missing → ■ inconsistent │ inconsistent → ■ inconsistent
+│ ? d.labels[last].at ≠ n - 1 → ■ inconsistent
+│ Δ indexed(d, slot): valid │ inconsistent → ■ inconsistent
+│ Δ indexed(d, last): valid │ inconsistent → ■ inconsistent
+=>
+control last_slot(d: &directory, slot: usize)
+    ■ found {last: usize} ⇐ last < len(d.labels)
+    ■ inconsistent
+│ n := len(d.order)
+│ ? n = 0 → ■ inconsistent
+│ last := d.order[n - 1]
+│ Δ check(d, last): live │ missing → ■ inconsistent │ inconsistent → ■ inconsistent
+│ ? d.labels[last].at ≠ n - 1 → ■ inconsistent
+│ Δ indexed(d, slot): valid │ inconsistent → ■ inconsistent
+%%
+before-delete-any-shape tubes.rails
+pub control before_delete(pool: &store.pool, d: &directory, slot: usize)
+    ■ checked {release: bool} ⇐ slot < len(d.states)
+    ■ inconsistent
+│ Δ shape(d): valid │ inconsistent → ■ inconsistent
+=>
+pub control before_delete(pool: &store.pool, d: &directory, slot: usize)
+    ■ checked {release: bool} ⇐ slot < len(d.states)
+    ■ inconsistent
+%%
+before-delete-keep-releases tubes.rails
+pub control before_delete(pool: &store.pool, d: &directory, slot: usize)
+    ■ checked {release: bool} ⇐ slot < len(d.states)
+    ■ inconsistent
+│ Δ shape(d): valid │ inconsistent → ■ inconsistent
+│ Δ check(d, slot): live │ missing → ■ inconsistent │ inconsistent → ■ inconsistent
+│ Δ life.after_delete(pool, d.states[slot])
+│ ├ keep         → ■ checked {false}
+=>
+pub control before_delete(pool: &store.pool, d: &directory, slot: usize)
+    ■ checked {release: bool} ⇐ slot < len(d.states)
+    ■ inconsistent
+│ Δ shape(d): valid │ inconsistent → ■ inconsistent
+│ Δ check(d, slot): live │ missing → ■ inconsistent │ inconsistent → ■ inconsistent
+│ Δ life.after_delete(pool, d.states[slot])
+│ ├ keep         → ■ checked {true}
+%%
+before-delete-never-releases tubes.rails
+pub control before_delete(pool: &store.pool, d: &directory, slot: usize)
+    ■ checked {release: bool} ⇐ slot < len(d.states)
+    ■ inconsistent
+│ Δ shape(d): valid │ inconsistent → ■ inconsistent
+│ Δ check(d, slot): live │ missing → ■ inconsistent │ inconsistent → ■ inconsistent
+│ Δ life.after_delete(pool, d.states[slot])
+│ ├ keep         → ■ checked {false}
+│ ├ unused
+│ └ inconsistent → ■ inconsistent
+│ Δ last_slot(d, slot): found → ■ checked {true} │ inconsistent → ■ inconsistent
+=>
+pub control before_delete(pool: &store.pool, d: &directory, slot: usize)
+    ■ checked {release: bool} ⇐ slot < len(d.states)
+    ■ inconsistent
+│ Δ shape(d): valid │ inconsistent → ■ inconsistent
+│ Δ check(d, slot): live │ missing → ■ inconsistent │ inconsistent → ■ inconsistent
+│ Δ life.after_delete(pool, d.states[slot])
+│ ├ keep         → ■ checked {false}
+│ ├ unused
+│ └ inconsistent → ■ inconsistent
+│ Δ last_slot(d, slot): found → ■ checked {false} │ inconsistent → ■ inconsistent
+%%
+before-delete-damage-releases-not tubes.rails
+pub control before_delete(pool: &store.pool, d: &directory, slot: usize)
+    ■ checked {release: bool} ⇐ slot < len(d.states)
+    ■ inconsistent
+│ Δ shape(d): valid │ inconsistent → ■ inconsistent
+│ Δ check(d, slot): live │ missing → ■ inconsistent │ inconsistent → ■ inconsistent
+│ Δ life.after_delete(pool, d.states[slot])
+│ ├ keep         → ■ checked {false}
+│ ├ unused
+│ └ inconsistent → ■ inconsistent
+│ Δ last_slot(d, slot): found → ■ checked {true} │ inconsistent → ■ inconsistent
+=>
+pub control before_delete(pool: &store.pool, d: &directory, slot: usize)
+    ■ checked {release: bool} ⇐ slot < len(d.states)
+    ■ inconsistent
+│ Δ shape(d): valid │ inconsistent → ■ inconsistent
+│ Δ check(d, slot): live │ missing → ■ inconsistent │ inconsistent → ■ inconsistent
+│ Δ life.after_delete(pool, d.states[slot])
+│ ├ keep         → ■ checked {false}
+│ ├ unused
+│ └ inconsistent → ■ inconsistent
+│ Δ last_slot(d, slot): found → ■ checked {true} │ inconsistent → ■ checked {false}
+%%
+delete-ticket-first-slot session.rails
+pub control delete_ticket(q: &~queue, slot: usize, key: jobs.ticket)
+    ■ deleted │ missing │ inconsistent
+│ Δ catalog.before_delete(q.pool, q.tubes, slot)
+│ ├ checked {release}
+│ └ inconsistent → ■ inconsistent
+│ Δ store.delete_ticket(~q.pool, ~q.tubes.states[slot], key)
+=>
+pub control delete_ticket(q: &~queue, slot: usize, key: jobs.ticket)
+    ■ deleted │ missing │ inconsistent
+│ Δ catalog.before_delete(q.pool, q.tubes, slot)
+│ ├ checked {release}
+│ └ inconsistent → ■ inconsistent
+│ Δ store.delete_ticket(~q.pool, ~q.tubes.states[0], key)
+%%
+delete-ticket-damage-is-missing session.rails
+pub control delete_ticket(q: &~queue, slot: usize, key: jobs.ticket)
+    ■ deleted │ missing │ inconsistent
+│ Δ catalog.before_delete(q.pool, q.tubes, slot)
+│ ├ checked {release}
+│ └ inconsistent → ■ inconsistent
+=>
+pub control delete_ticket(q: &~queue, slot: usize, key: jobs.ticket)
+    ■ deleted │ missing │ inconsistent
+│ Δ catalog.before_delete(q.pool, q.tubes, slot)
+│ ├ checked {release}
+│ └ inconsistent → ■ missing
+%%
+delete-ticket-keeps-slot session.rails
+pub control delete_ticket(q: &~queue, slot: usize, key: jobs.ticket)
+    ■ deleted │ missing │ inconsistent
+│ Δ catalog.before_delete(q.pool, q.tubes, slot)
+│ ├ checked {release}
+│ └ inconsistent → ■ inconsistent
+│ Δ store.delete_ticket(~q.pool, ~q.tubes.states[slot], key)
+│ ├ deleted
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+│ forward after_delete(~q, slot, release)
+=>
+pub control delete_ticket(q: &~queue, slot: usize, key: jobs.ticket)
+    ■ deleted │ missing │ inconsistent
+│ Δ catalog.before_delete(q.pool, q.tubes, slot)
+│ ├ checked {release}
+│ └ inconsistent → ■ inconsistent
+│ Δ store.delete_ticket(~q.pool, ~q.tubes.states[slot], key)
+│ ├ deleted
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+│ forward after_delete(~q, slot, false)
+%%
+after-delete-keeps-slot session.rails
+pub control after_delete(q: &~queue, slot: usize, release: bool) ■ deleted │ inconsistent
+│ ? ¬release → ■ deleted
+=>
+pub control after_delete(q: &~queue, slot: usize, release: bool) ■ deleted │ inconsistent
+│ ? true ∨ ¬release → ■ deleted
+%%
+after-delete-always-removes session.rails
+pub control after_delete(q: &~queue, slot: usize, release: bool) ■ deleted │ inconsistent
+│ ? ¬release → ■ deleted
+=>
+pub control after_delete(q: &~queue, slot: usize, release: bool) ■ deleted │ inconsistent
+%%
+after-delete-kept-is-fine session.rails
+pub control after_delete(q: &~queue, slot: usize, release: bool) ■ deleted │ inconsistent
+│ ? ¬release → ■ deleted
+│ Δ catalog.remove(q.pool, ~q.tubes, slot)
+│ ├ removed      → ■ deleted
+│ ├ kept         → ■ inconsistent
+=>
+pub control after_delete(q: &~queue, slot: usize, release: bool) ■ deleted │ inconsistent
+│ ? ¬release → ■ deleted
+│ Δ catalog.remove(q.pool, ~q.tubes, slot)
+│ ├ removed      → ■ deleted
+│ ├ kept         → ■ deleted
+%%
+delete-free-damage-is-missing session.rails
+pub control delete_free(common: &cell<queue>, id: u64) ■ deleted │ missing │ inconsistent
+│ q: &~queue := ~open(common)
+│ Δ locate(q, id): found {key, slot} │ missing → ■ missing │ inconsistent → ■ inconsistent
+=>
+pub control delete_free(common: &cell<queue>, id: u64) ■ deleted │ missing │ inconsistent
+│ q: &~queue := ~open(common)
+│ Δ locate(q, id): found {key, slot} │ missing → ■ missing │ inconsistent → ■ missing
+%%
+owner-delete-damage-is-missing ownership.rails
+pub control delete(common: &cell<session.queue>, book: &~held.ledger, id: u64)
+    ■ deleted │ missing │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ Δ session.locate(q, id)
+│ ├ found {key, slot}
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+=>
+pub control delete(common: &cell<session.queue>, book: &~held.ledger, id: u64)
+    ■ deleted │ missing │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ Δ session.locate(q, id)
+│ ├ found {key, slot}
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ missing
+%%
+owner-delete-foreign-is-damage ownership.rails
+pub control delete(common: &cell<session.queue>, book: &~held.ledger, id: u64)
+    ■ deleted │ missing │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ Δ session.locate(q, id)
+│ ├ found {key, slot}
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+│ Δ jobs.read(q.pool.directory, key): found {j} │ missing → ■ inconsistent
+│ Δ j.lease
+│ ├ free                → forward session.delete_ticket(~q, slot, key)
+│ └ held {owner, until} → ? owner ≠ book.owner → ■ missing
+=>
+pub control delete(common: &cell<session.queue>, book: &~held.ledger, id: u64)
+    ■ deleted │ missing │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ Δ session.locate(q, id)
+│ ├ found {key, slot}
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+│ Δ jobs.read(q.pool.directory, key): found {j} │ missing → ■ inconsistent
+│ Δ j.lease
+│ ├ free                → forward session.delete_ticket(~q, slot, key)
+│ └ held {owner, until} → ? owner ≠ book.owner → ■ inconsistent
+%%
+owner-delete-foreign-checks-listing ownership.rails
+pub control delete(common: &cell<session.queue>, book: &~held.ledger, id: u64)
+    ■ deleted │ missing │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ Δ session.locate(q, id)
+│ ├ found {key, slot}
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+│ Δ jobs.read(q.pool.directory, key): found {j} │ missing → ■ inconsistent
+│ Δ j.lease
+│ ├ free                → forward session.delete_ticket(~q, slot, key)
+│ └ held {owner, until} → ? owner ≠ book.owner → ■ missing
+=>
+pub control delete(common: &cell<session.queue>, book: &~held.ledger, id: u64)
+    ■ deleted │ missing │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ Δ session.locate(q, id)
+│ ├ found {key, slot}
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+│ Δ jobs.read(q.pool.directory, key): found {j} │ missing → ■ inconsistent
+│ Δ j.lease
+│ ├ free                → forward session.delete_ticket(~q, slot, key)
+│ └ held {owner, until} → ? false → ■ missing
+%%
+owner-delete-listing-damage-is-missing ownership.rails
+pub control delete(common: &cell<session.queue>, book: &~held.ledger, id: u64)
+    ■ deleted │ missing │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ Δ session.locate(q, id)
+│ ├ found {key, slot}
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+│ Δ jobs.read(q.pool.directory, key): found {j} │ missing → ■ inconsistent
+│ Δ j.lease
+│ ├ free                → forward session.delete_ticket(~q, slot, key)
+│ └ held {owner, until} → ? owner ≠ book.owner → ■ missing
+│ Δ tubes.before_delete(q.pool, q.tubes, slot)
+│ ├ checked {release}
+│ └ inconsistent → ■ inconsistent
+=>
+pub control delete(common: &cell<session.queue>, book: &~held.ledger, id: u64)
+    ■ deleted │ missing │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ Δ session.locate(q, id)
+│ ├ found {key, slot}
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+│ Δ jobs.read(q.pool.directory, key): found {j} │ missing → ■ inconsistent
+│ Δ j.lease
+│ ├ free                → forward session.delete_ticket(~q, slot, key)
+│ └ held {owner, until} → ? owner ≠ book.owner → ■ missing
+│ Δ tubes.before_delete(q.pool, q.tubes, slot)
+│ ├ checked {release}
+│ └ inconsistent → ■ missing
+%%
+owner-delete-first-slot ownership.rails
+pub control delete(common: &cell<session.queue>, book: &~held.ledger, id: u64)
+    ■ deleted │ missing │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ Δ session.locate(q, id)
+│ ├ found {key, slot}
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+│ Δ jobs.read(q.pool.directory, key): found {j} │ missing → ■ inconsistent
+│ Δ j.lease
+│ ├ free                → forward session.delete_ticket(~q, slot, key)
+│ └ held {owner, until} → ? owner ≠ book.owner → ■ missing
+│ Δ tubes.before_delete(q.pool, q.tubes, slot)
+│ ├ checked {release}
+│ └ inconsistent → ■ inconsistent
+│ Δ held.delete(~q.pool, ~q.tubes.states[slot], ~book, key)
+=>
+pub control delete(common: &cell<session.queue>, book: &~held.ledger, id: u64)
+    ■ deleted │ missing │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ Δ session.locate(q, id)
+│ ├ found {key, slot}
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+│ Δ jobs.read(q.pool.directory, key): found {j} │ missing → ■ inconsistent
+│ Δ j.lease
+│ ├ free                → forward session.delete_ticket(~q, slot, key)
+│ └ held {owner, until} → ? owner ≠ book.owner → ■ missing
+│ Δ tubes.before_delete(q.pool, q.tubes, slot)
+│ ├ checked {release}
+│ └ inconsistent → ■ inconsistent
+│ Δ held.delete(~q.pool, ~q.tubes.states[0], ~book, key)
+%%
+owner-delete-keeps-slot ownership.rails
+pub control delete(common: &cell<session.queue>, book: &~held.ledger, id: u64)
+    ■ deleted │ missing │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ Δ session.locate(q, id)
+│ ├ found {key, slot}
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+│ Δ jobs.read(q.pool.directory, key): found {j} │ missing → ■ inconsistent
+│ Δ j.lease
+│ ├ free                → forward session.delete_ticket(~q, slot, key)
+│ └ held {owner, until} → ? owner ≠ book.owner → ■ missing
+│ Δ tubes.before_delete(q.pool, q.tubes, slot)
+│ ├ checked {release}
+│ └ inconsistent → ■ inconsistent
+│ Δ held.delete(~q.pool, ~q.tubes.states[slot], ~book, key)
+│ ├ deleted
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+│ forward session.after_delete(~q, slot, release)
+=>
+pub control delete(common: &cell<session.queue>, book: &~held.ledger, id: u64)
+    ■ deleted │ missing │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ Δ session.locate(q, id)
+│ ├ found {key, slot}
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+│ Δ jobs.read(q.pool.directory, key): found {j} │ missing → ■ inconsistent
+│ Δ j.lease
+│ ├ free                → forward session.delete_ticket(~q, slot, key)
+│ └ held {owner, until} → ? owner ≠ book.owner → ■ missing
+│ Δ tubes.before_delete(q.pool, q.tubes, slot)
+│ ├ checked {release}
+│ └ inconsistent → ■ inconsistent
+│ Δ held.delete(~q.pool, ~q.tubes.states[slot], ~book, key)
+│ ├ deleted
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+│ forward session.after_delete(~q, slot, false)
