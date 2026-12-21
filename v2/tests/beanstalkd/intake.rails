@@ -1,3 +1,4 @@
+import "home.rails" as home
 import "../../applications/beanstalkd/jobs.rails" as jobs
 import "../../applications/beanstalkd/peek.rails" as peek
 import "../../applications/beanstalkd/schedule.rails" as schedule
@@ -38,9 +39,12 @@ pub control later(delay: u32, at: i64)
 │ Δ session.tick(common, at)
 │ ├ waiting {due} →
 │ │ ┆ Δ session.head(common, peek.source.ready)
-│ │ ┆ ├ found {head, current} → ■ wait {due, head, contents(common).tube.urgent}
-│ │ ┆ ├ missing               → ■ broken
-│ │ ┆ └ inconsistent          → ■ broken
+│ │ ┆ ├ found {head, current} →
+│ │ ┆ │ ┆ snapshot := contents(common)
+│ │ ┆ │ ┆ Δ home.read(snapshot): found {early_tube} │ missing → ■ broken
+│ │ ┆ │ ┆ ■ wait {due, head, early_tube.urgent}
+│ │ ┆ ├ missing      → ■ broken
+│ │ ┆ └ inconsistent → ■ broken
 │ ├ idle
 │ └ inconsistent → ■ broken
 │ Δ session.head(common, peek.source.ready)
@@ -50,7 +54,8 @@ pub control later(delay: u32, at: i64)
 │ q := contents(common)
 │ Δ jobs.read(q.pool.directory, a): found {j} │ missing → ■ broken
 │ ? j.ttr ≠ 6 ∨ j.priority ≠ 3 → ■ broken
-│ ■ order {head, j.created, data, q.tube.urgent}
+│ Δ home.read(q): found {primary} │ missing → ■ broken
+│ ■ order {head, j.created, data, primary.urgent}
 ╵
 
 //! run later(0, 43) => done order {1, 8, [11], 2}
@@ -85,7 +90,8 @@ pub control failed(overflow: bool)
 │ ├ missing      → ■ broken
 │ └ inconsistent → ■ broken
 │ q := contents(common)
-│ ? len(q.tube.delayed) ≠ 1 ∨ len(q.tube.ready) ≠ 0 → ■ broken
+│ Δ home.read(q): found {primary} │ missing → ■ broken
+│ ? len(primary.delayed) ≠ 1 ∨ len(primary.ready) ≠ 0 → ■ broken
 │ ■ fresh {id, b.slot, len(q.pool.directory.rows), len(q.pool.places), len(q.pool.links)}
 ╵
 

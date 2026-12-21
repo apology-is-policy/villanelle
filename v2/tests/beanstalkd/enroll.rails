@@ -1,3 +1,4 @@
+import "home.rails" as home
 import "mine.rails" as sample
 import "post.rails" as previous
 import "waiting_rows.rails" as table_test
@@ -67,7 +68,8 @@ control attempt(
 │ ? damage = 1 → q.issued ← 0
 │ op: Δ enroll.join(~q, ~t, key, saved, ~member, now, limit)
 │ ├ queued {answer, wake} →
-│ │ ┆ ? q.tube.waiting ≠ 1 → ■ broken
+│ │ ┆ Δ home.read(q): found {primary} │ missing → ■ broken
+│ │ ┆ ? primary.waiting ≠ 1 → ■ broken
 │ │ ┆ Δ inspect(t, 0, true): valid │ broken → ■ broken
 │ │ ┆ Δ lines.withdraw(~t.seats.lists, 0): removed │ invalid → ■ broken
 │ │ ┆ Δ rows.remove(~t, key): taken {value} │ inconsistent → ■ broken │ missing → ■ broken
@@ -138,9 +140,10 @@ control later(
 │ ├ deadline_soon → ■ broken
 │ ├ overflow      → ■ broken
 │ └ inconsistent  → ■ broken
-│ ? q.tube.waiting ≠ 1 ∨ q.people.workers ≠ 1 ∨ ¬member.worker → ■ broken
-│ ? reuse ∧ q.tube.watchers ≠ 1 → ■ broken
-│ ? ¬reuse ∧ u64(q.tube.watchers) ≠ owner → ■ broken
+│ Δ home.read(q): found {waiting_tube} │ missing → ■ broken
+│ ? waiting_tube.waiting ≠ 1 ∨ q.people.workers ≠ 1 ∨ ¬member.worker → ■ broken
+│ ? reuse ∧ waiting_tube.watchers ≠ 1 → ■ broken
+│ ? ¬reuse ∧ u64(waiting_tube.watchers) ≠ owner → ■ broken
 │ Δ lines.front(t.seats.lists, 0)
 │ ├ chosen {client, pos}
 │ ├ empty   → ■ broken
@@ -150,7 +153,8 @@ control later(
 │ Δ rows.remove(~t, key): taken {value} │ inconsistent → ■ broken │ missing → ■ broken
 │ Δ ▾value: waiting {item} │ finished → ■ broken
 │ Δ post.withdraw(~q, ▾item): withdrawn {back} │ inconsistent → ■ broken
-│ ? q.tube.waiting ≠ 0 → ■ broken
+│ Δ home.read(q): found {after_withdrawal} │ missing → ■ broken
+│ ? after_withdrawal.waiting ≠ 0 → ■ broken
 │ ■ waiting {answer, client, back.owner}
 ╵
 

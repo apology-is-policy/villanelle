@@ -1,3 +1,4 @@
+import "home.rails" as home
 import "mine.rails" as sample
 import "../../applications/beanstalkd/held.rails" as held
 import "../../applications/beanstalkd/session.rails" as session
@@ -46,8 +47,9 @@ control disturb(table: &cell<rows.table>, key: room.ticket, enter: bool) ■ cha
 control counts(common: &cell<session.queue>) ■ read {total: u32, issued: u64, ready: usize} │ broken
 │ q: &~session.queue := ~open(common)
 │ ? q.people.current ≠ 0 ∨ q.people.workers ≠ 0 ∨ q.people.producers ≠ 0 → ■ broken
-│ ? q.tube.watchers ≠ 0 ∨ q.tube.users ≠ 0 → ■ broken
-│ ■ read {q.people.total, q.issued, len(q.tube.ready)}
+│ Δ home.read(q): found {primary} │ missing → ■ broken
+│ ? primary.watchers ≠ 0 ∨ primary.users ≠ 0 → ■ broken
+│ ■ read {q.people.total, q.issued, len(primary.ready)}
 ╵
 
 pub control trial(id: u64, mode: u8)

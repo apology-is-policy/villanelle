@@ -1,3 +1,4 @@
+import "home.rails" as home
 import "../../applications/beanstalkd/activity.rails" as activity
 import "../../applications/beanstalkd/held.rails" as held
 import "../../applications/beanstalkd/ownership.rails" as ownership
@@ -68,9 +69,10 @@ pub control trial(first: u64, second: u64, different: bool, now: i64)
 │ ┆ b ← x
 │ p: &~session.queue := ~open(common)
 │ ? ¬one.producer ∨ two.producer ∨ p.people.producers ≠ 1 → ■ broken
+│ Δ home.read(p): found {primary} │ missing → ■ broken
 │ ■ read {
 │     a, b, one.worker, two.worker, p.people.workers, len(q.due.items), len(r.due.items),
-│     len(p.tube.ready), len(p.tube.delayed)}
+│     len(primary.ready), len(primary.delayed)}
 ╵
 
 control damage(common: &cell<session.queue>, book: &~held.ledger, problem: u8) ■ set
@@ -92,7 +94,8 @@ pub control reject(problem: u8)
 │ Δ damage(common, ~q, problem): set
 │ Δ take_job(common, ~q, ~one, 2, 0): result {a} │ broken → ■ broken
 │ p: &~session.queue := ~open(common)
-│ ■ read {a, one.worker, len(q.due.items), len(p.tube.ready), len(p.tube.delayed)}
+│ Δ home.read(p): found {primary} │ missing → ■ broken
+│ ■ read {a, one.worker, len(q.due.items), len(primary.ready), len(primary.delayed)}
 ╵
 
 //! run trial(0, 1, true, 1) => done read {3, 1, false, true, 1, 0, 1, 1, 0}

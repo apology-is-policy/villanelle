@@ -1,3 +1,4 @@
+import "home.rails" as home
 import "waiting_rows.rails" as storage
 import "waiter.rails" as previous
 import "../../applications/beanstalkd/activity.rails" as activity
@@ -42,7 +43,8 @@ control line(
 │ ║ └ inconsistent  → ■ broken
 │ ║ members[i] ← member
 │ ║ links.push(answer)
-│ ║ ? usize(q.tube.waiting) ≠ len(links) → ■ broken
+│ ║ Δ home.read(q): found {primary} │ missing → ■ broken
+│ ║ ? usize(primary.waiting) ≠ len(links) → ■ broken
 │ ║ ↑ more
 ╵
 
@@ -53,7 +55,9 @@ control send(common: &cell<session.queue>, t: &~rows.table, n: usize, first: u64
 │ ║ ┆ q: &~session.queue := ~open(common)
 │ ║ ┆ Δ dispatch.drain(~q, ~t, 9): idle {count, stopped} │ inconsistent → ■ broken
 │ ║ ┆ ? usize(count) ≠ (? single → 0 │ n) ∨ stopped ≠ 0 → ■ broken
-│ ║ ┆ ? q.tube.waiting ≠ 0 ∨ usize(q.people.workers) ≠ n ∨ len(q.tube.ready) ≠ 0 → ■ broken
+│ ║ ┆ Δ home.read(q): found {after_batch} │ missing → ■ broken
+│ ║ ┆ ? after_batch.waiting ≠ 0 ∨ usize(q.people.workers) ≠ n
+│ ║ ┆   ∨ len(after_batch.ready) ≠ 0 → ■ broken
 │ ║ ┆ ■ ready
 │ ║ Δ session.put(common, 7, 0, 120, 0, [120])
 │ ║ ├ inserted {id} → ? id ≠ first +% u64(i) → ■ broken
@@ -63,7 +67,8 @@ control send(common: &cell<session.queue>, t: &~rows.table, n: usize, first: u64
 │ ║ ? single →
 │ ║ ┆ q: &~session.queue := ~open(common)
 │ ║ ┆ Δ dispatch.drain(~q, ~t, 9): idle {count, stopped} │ inconsistent → ■ broken
-│ ║ ┆ ? count ≠ 1 ∨ stopped ≠ 0 ∨ usize(q.tube.waiting) ≠ n - i - 1 → ■ broken
+│ ║ ┆ Δ home.read(q): found {after_one} │ missing → ■ broken
+│ ║ ┆ ? count ≠ 1 ∨ stopped ≠ 0 ∨ usize(after_one.waiting) ≠ n - i - 1 → ■ broken
 │ ║ ↑ more(i + 1)
 ╵
 

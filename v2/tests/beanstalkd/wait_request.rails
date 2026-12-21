@@ -1,3 +1,4 @@
+import "home.rails" as home
 import "mine.rails" as sample
 import "post.rails" as previous
 import "../../applications/beanstalkd/held.rails" as held
@@ -37,7 +38,8 @@ control request(
 │ │ ┆ └ overflow      → ■ broken
 │ │ ┆ q: &~session.queue := ~open(common)
 │ │ ┆ t: &~rows.table := ~open(table)
-│ │ ┆ ? q.tube.waiting ≠ 1 ∨ q.people.workers ≠ 1 ∨ len(t.rows) ≠ 1 → ■ broken
+│ │ ┆ Δ home.read(q): found {primary} │ missing → ■ broken
+│ │ ┆ ? primary.waiting ≠ 1 ∨ q.people.workers ≠ 1 ∨ len(t.rows) ≠ 1 → ■ broken
 │ │ ┆ Δ previous.read(wake): timer {code, at, warning}
 │ │ ┆ ■ waiting {answer, code, at, warning}
 │ ├ deadline_soon

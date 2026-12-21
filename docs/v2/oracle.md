@@ -20523,6 +20523,20 @@ Both interpreters and the native test agreed. The checker
 validated 5,116 certificates. Nine deliberate changes failed,
 including modifying the ID or the counter while lending.
 
+### 16.578 Reading the default during intake, dispatch and withdrawal, 19 December 2026
+
+From `v2`, run `cargo test --test beanstalkd_jobs`. The clients
+`intake`, `mine`, `turns`, `enroll`, `dispatch_many`, `wait_join`
+and `wait_request` read the tube through `home.read`. A withdrawal
+and each round of assignments read it again after mutating the
+queue. The batch test still records the waiting count on both
+successful and inconsistent dispatch.
+
+The 500 scripts in the 7 files are byte-for-byte unchanged.
+Both interpreters agreed on all 500 runs. The checker validated
+71,934 certificates.
+A change that made the read helper refuse the default failed in every file.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

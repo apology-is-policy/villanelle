@@ -1,3 +1,4 @@
+import "home.rails" as home
 import "row_offer.rails" as sample
 import "waiting_rows.rails" as storage
 import "waiter.rails" as previous
@@ -14,9 +15,11 @@ control offers(common: &cell<session.queue>, t: &~rows.table, start: usize, now:
 │ t.seats.lists.lines[0].cursor ← start
 │ ? mode = 5 → q.pool.places.push(1)
 │ ? mode = 6 → q.people.workers ← 1
-│ counts: [u32] := Δ dispatch.drain(~q, ~t, now)
-│ ├ idle {sent, stopped} → [sent, stopped, q.tube.waiting]
-│ └ inconsistent         → [9, 9, q.tube.waiting]
+│ ~counts: [u32] := Δ dispatch.drain(~q, ~t, now)
+│ ├ idle {sent, stopped} → [sent, stopped]
+│ └ inconsistent         → [9, 9]
+│ Δ home.read(q): found {primary} │ missing → ■ broken
+│ counts.push(primary.waiting)
 │ ? mode < 5 →
 │ ┆ Δ dispatch.drain(~q, ~t, now): idle {more_sent, left} │ inconsistent → ■ broken
 │ ┆ ? more_sent ≠ 0 ∨ left ≠ 0 → ■ broken
