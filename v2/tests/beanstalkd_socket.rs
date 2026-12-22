@@ -476,3 +476,23 @@ fn the_first_writer_is_opened_only_after_a_locked_replay_and_one_clock_sample() 
         "168 locked starts with replay, deadlines, reservations and open failures\n",
     );
 }
+
+#[test]
+fn recover_and_append_the_first_job_then_reopen_both_generations() {
+    fixture(
+        "log_real_put",
+        &["directory", "writer", "segment", "scan", "clock"],
+        Some("tests/beanstalkd/log_real_put.rails"),
+        "70 first puts after replay and 266 fresh views of the files\n",
+    );
+}
+
+#[test]
+fn write_two_uploads_under_both_scheduler_choices_and_both_spawn_orders() {
+    fixture(
+        "log_clients_disk",
+        &["directory", "writer"],
+        Some("tests/beanstalkd/log_clients.rails"),
+        "132 two-client histories with both task choices and both spawn orders\n",
+    );
+}

@@ -1,0 +1,36 @@
+import "jobs.rails" as jobs
+import "log_settle.rails" as settle
+import "log_space.rails" as space
+import "log_tail.rails" as tail
+import "log_writers.rails" as series
+import "schedule.rails" as schedule
+import "session.rails" as session
+import "tubes.rails" as catalog
+
+┄ The complete body has arrived. Validate the original ticket and
+┄ the delay at this instant before changing any reservations.
+pub control reserve(
+    q: &session.queue, w: &~series.writers, key: jobs.ticket, now: i64, size: usize
+)
+    ■ booked {slot: usize} ⇐ slot < len(q.tubes.states)
+    ■ missing
+    ■ overflow
+    ■ too_large
+    ■ inconsistent
+    ■ stopped {cause: tail.issue, errors: usize}
+    uses file.write
+│ ? w.first ≠ q.files.current ∨ w.limit ≠ q.files.size → ■ inconsistent
+│ Δ jobs.pending(q.pool.directory, key): found {h} │ missing → ■ missing
+│ Δ catalog.by_number(q.tubes, h.tube)
+│ ├ found {slot}
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+│ Δ schedule.deadline(now, h.delay): at │ overflow → ■ overflow
+│ op := space.operation.put {len(q.tubes.labels[slot].name), size}
+│ Δ settle.reserve(~w, op)
+│ ├ reserved                → ■ booked {slot}
+│ ├ invalid_name            → ■ inconsistent
+│ ├ too_large               → ■ too_large
+│ ├ inconsistent            → ■ inconsistent
+│ └ stopped {cause, errors} → ■ stopped {cause, errors}
+╵
