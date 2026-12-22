@@ -1,0 +1,269 @@
+//! What a message calls a declaration, and which file it is about ([U21] of
+//! `docs/v2/surface.md`, findings RS69 and RS70): the reader gives the
+//! declarations of a program names of their own, and a message writes each
+//! as the file it is about would.
+
+use villanelle_v2::{check, script, surface};
+
+const UNIT: &str = "\
+pub struct pack {x: u32}
+
+pub control half(p: pack, by: u32) ■ got {v: u32}
+│ ■ got {p.x ÷ by}
+╵
+
+pub struct bag<t> {v: t}
+
+pub control pair() ■ got {p: pack}
+│ ■ got {pack {8}}
+╵
+";
+
+type Files<'a> = &'a [(&'a str, String)];
+
+fn read_from<'a>(files: Files<'a>) -> impl FnMut(&str) -> Result<String, String> + Send + 'a {
+    move |path: &str| {
+        files
+            .iter()
+            .find(|(name, _)| *name == path)
+            .map(|(_, text)| text.clone())
+            .ok_or_else(|| format!("no file `{path}`"))
+    }
+}
+
+/// The message that refuses the program, from the reader, the resolver or
+/// the checker.
+fn refusal(files: Files) -> String {
+    let elaborated = match surface::elaborate_with_files(files[0].0, &mut read_from(files)) {
+        Ok(elaborated) => elaborated,
+        Err(error) => return error.to_string(),
+    };
+    if let Some(Err(error)) = elaborated.resolve_templates() {
+        return error.to_string();
+    }
+    let program = match elaborated.resolve() {
+        Ok(program) => program,
+        Err(error) => return error.to_string(),
+    };
+    match check::check(&program) {
+        Ok(_) => "accepted".to_string(),
+        Err(error) => error.to_string(),
+    }
+}
+
+/// What the directives of the entry file report.
+fn failures(files: Files) -> Vec<String> {
+    script::check_surface_with_files(files[0].0, &files[0].1, &mut read_from(files)).failures
+}
+
+fn entry(body: &str) -> String {
+    format!(
+        "import \"lib/unit.rails\" as unit\n\npub control sample() ■ answer {{n: u32}}\n{body}\n╵\n"
+    )
+}
+
+/// Compares every message before it fails, so that one run shows them all.
+fn compare(cases: &[(Vec<(&str, String)>, &str)]) {
+    let wrong: Vec<String> = cases
+        .iter()
+        .map(|(files, expected)| (refusal(files), expected))
+        .filter(|(said, expected)| said != *expected)
+        .map(|(said, expected)| format!("expected {expected}\n     got {said}\n"))
+        .collect();
+    assert!(wrong.is_empty(), "\n{}", wrong.concat());
+}
+
+#[test]
+fn a_message_writes_an_imported_name_through_the_import_rs69() {
+    let unit = |text: &str| ("lib/unit.rails", text.to_string());
+    let with = |body: &str| vec![("entry.rails", entry(body)), unit(UNIT)];
+    let safe = UNIT.replace("÷ by", "+% by");
+    let writes = "\
+extern control emit(x: u32) ■ sent
+    uses console.write
+
+pub control two(x: u32) ■ low
+    uses console.write
+│ Δ emit(x): sent → ■ low
+╵
+";
+    let twice = "\
+import \"lib/unit.rails\" as unit
+
+pub control unit__half(x: u32) ■ low
+│ ■ low
+╵
+
+";
+    let sample = "pub control sample() ■ answer {n: u32}";
+    compare(&[
+        (
+            with("│ p := unit.pack {7}\n│ ■ answer {p.y}"),
+            "line 5: struct `unit.pack` has no field `y` [C1]",
+        ),
+        (
+            with("│ ■ answer {unit.pack {7}}"),
+            "line 4: `unit.pack` has type unit.pack, and u32 is expected [C1]",
+        ),
+        (
+            with("│ Δ unit.half(unit.pack {7}): got {v} → ■ answer {v}"),
+            "line 4: `unit.half` takes 2 values, and 1 are given [C1]",
+        ),
+        (
+            with("│ b: unit.bag<u32> := unit.bag {7}\n│ ■ answer {b.q}"),
+            "line 5: struct `unit.bag⟨u32⟩` has no field `q` [C1]",
+        ),
+        (
+            with("│ ■ answer {7}"),
+            "unit.half:4: divisor may be zero [P5] — on the entry history with by = 0",
+        ),
+        (
+            vec![
+                ("entry.rails", entry("│ Δ unit.two(3): low → ■ answer {1}")),
+                unit(writes),
+            ],
+            "sample:4: `unit.two` uses effect `console.write`, which `sample` does not allow [F3]",
+        ),
+        // The entry file may use the very name that the reader would give.
+        (
+            vec![
+                (
+                    "entry.rails",
+                    format!("{twice}{sample}\n│ Δ unit__half(1, 2): low → ■ answer {{1}}\n╵\n"),
+                ),
+                unit(&safe),
+            ],
+            "line 8: `unit__half` takes 1 values, and 2 are given [C1]",
+        ),
+        (
+            vec![
+                (
+                    "entry.rails",
+                    format!("{twice}{sample}\n│ Δ unit.half(3): got {{v}} → ■ answer {{v}}\n╵\n"),
+                ),
+                unit(&safe),
+            ],
+            "line 8: `unit.half` takes 2 values, and 1 are given [C1]",
+        ),
+    ]);
+}
+
+#[test]
+fn a_message_names_a_file_that_the_entry_file_does_not_import_by_its_stem_rs69() {
+    let first = "\
+import \"unit.rails\" as inner
+
+pub control make() ■ made {p: inner.pack}
+│ Δ inner.pair(): got {p} → ■ made {p}
+╵
+";
+    let program = |entry: &str, first: &str| {
+        vec![
+            ("entry.rails", entry.to_string()),
+            ("lib/first.rails", first.to_string()),
+            ("lib/unit.rails", UNIT.replace("÷ by", "+% by")),
+        ]
+    };
+    let head = "import \"lib/first.rails\" as one\n\npub control sample() ■ answer {n: u32}\n";
+    let good = format!("{head}│ Δ one.make(): made {{p}} → ■ answer {{p.x}}\n╵\n");
+    compare(&[
+        (program(&good, first), "accepted"),
+        (
+            program(&good.replace("p.x", "p.y"), first),
+            "line 4: struct `unit.pack` has no field `y` [C1]",
+        ),
+        (
+            program(&good, &first.replace("■ made {p}", "■ made {p.x}")),
+            "line 4: in `lib/first.rails`: `inner.pack.x` has type u32, and inner.pack is expected [C1]",
+        ),
+    ]);
+}
+
+#[test]
+fn an_error_of_an_imported_file_names_the_file_with_its_line_rs70() {
+    let with = |text: String| {
+        vec![
+            ("entry.rails", entry("│ ■ answer {7}")),
+            ("lib/unit.rails", text),
+        ]
+    };
+    let generic = "
+pub control open<t>(b: bag<t>) ■ got {v: t}
+│ ■ got {b.q}
+╵
+";
+    compare(&[
+        (
+            with(UNIT.replace("p.x", "p.y")),
+            "line 4: in `lib/unit.rails`: struct `pack` has no field `y` [C1]",
+        ),
+        (
+            with(UNIT.replace("pack {8}", "8")),
+            "line 10: in `lib/unit.rails`: the integer 8 stands where pack is expected [C1]",
+        ),
+        (
+            with(format!("{UNIT}{generic}")),
+            "line 14: in `lib/unit.rails`: struct `bag⟨‹open.t›⟩` has no field `q` [C1]",
+        ),
+        // What the reader itself refuses named the file before.
+        (
+            with(UNIT.replace("÷ by", "÷")),
+            "line 4: in `lib/unit.rails`: expected an expression, found rightbrace [G8]",
+        ),
+        (
+            with(UNIT.replace("v: u32}", "v: u33}")),
+            "line 3: in `lib/unit.rails`: `u33` is not a declared type [C1]",
+        ),
+    ]);
+}
+
+#[test]
+fn a_message_writes_a_name_that_shares_an_operation_as_declared_rs69() {
+    let alone = |text: &str| vec![("entry.rails", text.to_string())];
+    compare(&[
+        (
+            alone("pub control trim(x: u32) ■ got {v: u32}\n│ ■ got {x + 1}\n╵\n"),
+            "trim:2: arithmetic result may overflow `u32` [P5] — on the entry history with x = 4294967295",
+        ),
+        (
+            alone(
+                "control apply(trim: (u32) → u32) ■ got {v: u32}\n│ ■ got {trim(1, 2)}\n╵\n\n\
+                 pub control sample() ■ answer {n: u32}\n\
+                 │ Δ apply(x ↦ x): got {v} → ■ answer {v}\n╵\n",
+            ),
+            "line 2: `trim` takes 1 arguments, and 2 are given [C1]",
+        ),
+    ]);
+}
+
+#[test]
+fn a_run_ends_with_the_names_of_the_files_and_its_own_strings_rs69() {
+    let unit = format!(
+        "{UNIT}\npub control name() ■ got {{s: string}}\n│ ■ got {{\"\\\" unit__half\"}}\n╵\n"
+    );
+    let files = |entry: String| vec![("entry.rails", entry), ("lib/unit.rails", unit.clone())];
+    let zero = entry("│ Δ unit.half(unit.pack {7}, 0): got {v} → ■ answer {v}");
+    assert_eq!(
+        failures(&files(format!(
+            "{zero}\n//! run sample() => done answer {{7}}\n"
+        ))),
+        [
+            "line 7: run sample: expected done answer {7}, got: stuck X7 E-Arith at unit.half:4: 7 ÷ 0: the divisor is zero"
+        ]
+    );
+    let text = "\
+import \"lib/unit.rails\" as unit
+
+pub control sample() ■ answer {s: string}
+│ Δ unit.name(): got {s} → ■ answer {s}
+╵
+";
+    assert_eq!(
+        failures(&files(format!(
+            "{text}\n//! run sample() => done answer {{\"unit.half\"}}\n"
+        ))),
+        [
+            "line 7: run sample: expected done answer {\"unit.half\"}, got: done answer {\"\\\" unit__half\"}"
+        ]
+    );
+}
