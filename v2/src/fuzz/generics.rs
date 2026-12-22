@@ -738,6 +738,16 @@ fn verdicts(rails: &str, seconds: u64) -> (Checked, Checked) {
     )
 }
 
+/// The generic programs alone of `count` seeds from `first`, which a campaign
+/// of slice 5 tries beside the other programs of those seeds.
+pub fn campaign(first: u64, count: u64, options: &Options) -> Report {
+    let mut report = Report::default();
+    for seed in first..first + count {
+        try_seed(seed, options, &mut report);
+    }
+    report
+}
+
 pub(super) fn try_seed(seed: u64, options: &Options, report: &mut Report) {
     let Some(generic) = Generic::draw(seed) else {
         return;
@@ -785,9 +795,6 @@ impl Generic {
             .inputs
             .iter()
             .flat_map(|(xs, ys)| std::iter::repeat_n(self.expected(xs, ys), ITEMS.len()))
-            // An end is shown without the word of the directive.
-            .map(|end| end.trim_start_matches("done ").to_string())
-            .map(|end| format!("done {end}"))
             .collect();
         if specs.len() != expected.len() {
             return Err(format!("{} runs for {}", specs.len(), expected.len()));
