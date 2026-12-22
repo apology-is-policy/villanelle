@@ -1,0 +1,31 @@
+import "inspect.rails" as inspect
+import "log_record.rails" as log
+
+┄ Jobrec defines a deadline only while delayed or reserved.
+┄ The saved delay can outlive that state. Leave an unused
+┄ deadline at zero even when the delay is nonzero.
+control position(status: inspect.state) ■ placed {state: u8, deadline: i64}
+│ Δ status
+│ ├ ready            → ■ placed {1, 0}
+│ ├ reserved {until} → ■ placed {2, until}
+│ ├ buried           → ■ placed {3, 0}
+│ └ delayed {until}  → ■ placed {4, until}
+╵
+
+┄ A deletion keeps the identity and size of the job. The writer
+┄ supplies the two trailing bytes when writing a full entry.
+pub control encode(j: &inspect.record, length: usize, removed: bool)
+    ■ encoded {item: log.record} │ invalid
+│ ? j.id = 0 ∨ j.ttr = 0 ∨ length > 2147483645 → ■ invalid
+│ Δ position(j.status): placed {~state, ~deadline}
+│ ? removed →
+│ ┆ state ← 0
+│ ┆ deadline ← 0
+│ delay := i64(j.delay) * 1000000000
+│ ttr := i64(j.ttr) * 1000000000
+│ size := u32(length) + 2
+│ ■ encoded {log.record {
+│     j.id, j.priority, delay, ttr, size, j.created, deadline,
+│     j.reserves, j.timeouts, j.releases,
+│     j.buries, j.kicks, state}}
+╵

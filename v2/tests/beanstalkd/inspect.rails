@@ -4,7 +4,7 @@ import "../../applications/beanstalkd/reserve.rails" as reserve
 import "../../applications/beanstalkd/schedule.rails" as schedule
 import "../../applications/beanstalkd/store.rails" as store
 
-control step(s: &~store.pool, t: &~schedule.tube, key: jobs.ticket, action: u8)
+pub control step(s: &~store.pool, t: &~schedule.tube, key: jobs.ticket, action: u8)
     ■ changed │ failed
 │ ? action = 0 → ■ changed
 │ ? action = 1 →
