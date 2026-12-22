@@ -21181,8 +21181,11 @@ BREAKS-CP1 Drafted by Astra.
   each other. `outcome<seen>` is followed to the payload of `seen`, once
   inferred contracts are known.
 
-13 new tests. An argument that no field stores is still accepted there, as the
-rule wants.
+- *A callable parameter* (RS68). A trait whose control takes one was accepted
+  until a bound used the trait. It is refused where it is written ([W14]).
+
+13 new tests, and one for RS68 that was written with checkpoint 10. An argument
+that no field stores is still accepted there, as the rule wants.
 
 Written in five steps. 13 tests fail on the source before their step, and all
 pass with it.

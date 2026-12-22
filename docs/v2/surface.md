@@ -1084,8 +1084,10 @@ block around it, because `d.a` implies that `d` ran ([K4]).
   everywhere ([U24]), and not a resource, which a control type does not
   hold ([W14]); an instance whose control type holds a resource is an error
   where the instance is used.
-  Neither a lambda nor a callable name is written anywhere else. As every
-  name of a file does ([U22]), such a name, `f` or `a.f` of an import,
+  A control of a trait is only a signature, so it takes no callable parameter
+  ([W14]), and one is refused at the trait, whether or not a bound uses it.
+  Neither a lambda nor a callable name is written anywhere else. As every name
+  of a file does ([U22]), such a name, `f` or `a.f` of an import,
   names the declaration of that file, unless the declaration that holds the
   call binds a value of that name before it, a parameter or a local: then
   it is that value, as in the core. A callable parameter with the name of a
@@ -1737,7 +1739,7 @@ and what asked for it:
 | 18 December 2026 | Qualified unpacking in section 4.2 and [U22] takes apart a public struct of an imported file. | The author chose to allow the same qualified name in construction and unpacking. The queue can transfer an owned sender together with its reservation ledger. |
 | 18 December 2026 | [U21] includes the entry in the one-read rule and distinguishes the disk working directory from paths supplied by a caller. | Two spellings of a module through the parent directory produced two nominal types on disk. A cycle through the same parent could reread an unsaved entry from disk (oracle 16.551). |
 | 22 December 2026 | Section 4.2 says where a constructor without braces is a value and that a name bound in scope hides its type; [U22] says that a bare name is never looked up in another file. | The reader asked for a move mark on such a constructor, read a field of a library's parameter as a constructor, and let a library use what the entry file declares (RS27 to RS29, oracle 16.607). |
-| 22 December 2026 | [U22] says which declaration `a.m` means where a file uses one name for several kinds; [U25] says that the types in a trait's signatures are checked at the trait. | `unit.mark` could need the wrong one of three declarations to be `pub`, and a trait that nothing implements could hold a cell or name a type that does not exist (RS29 to RS31, oracle 16.608). |
+| 22 December 2026 | [U22] says which declaration `a.m` means where a file uses one name for several kinds; [U25] says that the types in a trait's signatures are checked at the trait, and [U27] that no control of a trait takes a callable parameter. | `unit.mark` could need the wrong one of three declarations to be `pub`, and a trait that nothing implements could hold a cell or name a type that does not exist (RS29 to RS31, RS68, oracle 16.608). |
 | 22 December 2026 | [U24] separates a generic type from a generic callable of the same name and refuses two of one kind; [U25] says that `self` is the implementing type in the type given for an associated type. | The later of two generic declarations replaced the earlier one without a word, a call could ask for an instance of a struct, and `type bag := tag<[self]>` was not the type that a method wrote (RS32, RS33, oracle 16.609). |
 | 22 December 2026 | [U25] says that associated types may refer to each other in any order, that none depends on itself, what `type x := x` means, and how far they are expanded. | A sibling's name was looked up in the caller's file, a cycle was accepted, and a printed name could hold an unresolved argument (RS33, oracle 16.610). |
 | 22 December 2026 | Section 4 keeps the names of the built-in types for the built-in types, in every file. | The author's choice of 20 December. An imported file could declare a struct `u32` (RS37, oracle 16.611). |
