@@ -727,10 +727,17 @@ size here is the one it takes without the option. A job and its deletion must
 fit into one file: 174 bytes, the name of the tube and the body. A larger job
 gets `OUT_OF_MEMORY`.
 
-- *Old files.* When the server starts it removes the files that no job needs any
-  more: the oldest ones, up to the first that holds the body of a job. If a file
-  cannot be removed, it and all later ones stay and the server starts all the same.
-  Nothing is removed while the server runs, as the original does.
+- *Old files.* After each record, and when it starts, the server removes the files
+  that no job needs any more: the oldest ones, up to the first that holds the body of a
+  job. While the files take three times the space that the jobs need, it also copies
+  jobs out of the oldest file to the end of the log. The rule is the original's, and
+  `binlog-records-migrated` counts the copies. The original removes the old file before
+  it writes the copy, so that a crash in between loses the job. Here the copy is
+  written first and, unless `-F` is given, synced. If a file cannot be removed, it and
+  all later ones stay and the server goes on. It tries again after the next record.
+- *IDs after a restart* go on from the highest one in a file that is left, as in the
+  original. When the jobs with the highest IDs are deleted and their files are gone,
+  the same IDs are given again.
 - *Deadlines in the log.* A record has a deadline if the job is delayed, and 0
   otherwise. The original leaves the last deadline that the job had. Neither server
   reads the field of a job that is not delayed.
@@ -751,8 +758,11 @@ gets `OUT_OF_MEMORY`.
 - *Power failures.* The server calls `fsync` after a record if the last call is at
   least 50 milliseconds old. `-f MS` sets another interval, `-f 0` calls it for
   every record and `-F` never. What was written after the last call can be lost
-  when the machine stops, but not when only the server does. A failed call is
-  reported and changes nothing else.
+  when the machine stops, but not when only the server does. A call covers every file
+  written since the last one. The original syncs the current file alone, so its interval
+  says nothing of the last records in the file before. A failed call is
+  reported, and the client gets its answer all the same. If the call was to cover a
+  copy, no file is removed until the next start.
 - *A port in use* is found before the log is opened.
 
 ## Running upstream tests
