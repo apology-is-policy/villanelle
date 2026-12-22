@@ -34,7 +34,7 @@ control hold(common: &cell<session.queue>, book: &~held.ledger, key: jobs.ticket
 │ forward request.index(~q)
 ╵
 
-control modify(
+pub control modify(
     common: &cell<session.queue>, group: &cell<active.journal>, book: &~held.ledger,
     op: ownership.change
 )

@@ -1124,7 +1124,7 @@ fn a_burial_or_a_delay_in_a_damaged_queue_is_inconsistent() {
     check_transport(
         "tests/beanstalkd/log_change_damage.rails",
         include_str!("beanstalkd/log_change_damage.rails"),
-        13,
+        17,
     );
 }
 

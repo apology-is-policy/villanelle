@@ -21616,10 +21616,15 @@ bytes are held since the put. Drafted by Astra.
 Fixtures: `alter_ticket` (70 cases), `log_claim_update` (113) and `log_alter`
 (85). `log_alter_test.c` has 148 histories with a failure of the reservation or
 of the last byte, and `log_alter.sh` lets the original read 136 of the logs.
-`log_change_damage` (13) does the same with a harmed queue, and tells whether the
-job had already moved when the harm was found.
+`log_change_damage` (17) does the same with a harmed queue, and tells whether the
+job had already moved when the harm was found. One of its cases writes three
+updates, of which the last two each go on in the next file.
 
-BREAKS-B590-CP2 Drafted by Astra.
+Of 86 breaks of the changed lines 75 fail a case, the checker refuses two and one
+does not elaborate. Eight change no run. Four are arms for a job that was found
+and a deadline that was computed just before, two are for a touch, which never
+comes to the log, one is for the name of a tube, which an update does not carry,
+and one is for a record that was just encoded. Drafted by Astra.
 
 ### 16.629 A kick is in the log before its job is delivered, 22 December 2026
 
@@ -21655,7 +21660,7 @@ the job to a client in the test, and a restart would have delivered it again.
 Fixtures: `log_halt` (60 cases) and `log_stop_io` (52). `log_sequence`, `log_alter`
 and `log_dispatch` check the flag too.
 
-BREAKS-B590-CP4 Drafted by Astra.
+Each of the 23 breaks of the changed lines fails a case. Drafted by Astra.
 
 ### 16.631 Replies that depend on the log, 22 December 2026
 
@@ -21685,7 +21690,9 @@ Each of the 21 breaks of the changed lines fails a case. Drafted by Astra.
 Fixtures: `log_client` (88 cases) and `log_service` (80). `log_service_test.c` runs
 a worker and a producer over real sockets and compares the file.
 
-BREAKS-B590-CP6 Drafted by Astra.
+Of 10 breaks of the changed lines 9 fail a case. The tenth is for a group that
+cannot be closed, in the control that serves one client without a log. It has no
+file to close. Drafted by Astra.
 
 ### 16.633 A start brings back the queue and then listens for clients, 22 December 2026
 
