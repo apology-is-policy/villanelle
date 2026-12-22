@@ -1,0 +1,41 @@
+copy variant lamp: on │ off
+
+copy struct bits {on: lamp}
+
+function text(state: lamp): string := ? state = lamp.on → "lit" │ "dark"
+
+boundary keep(lamp: bits) retains lamp
+│ assume ⊥ "fault"
+╵
+contingency(m: string)
+│ emit(text(lamp.on))
+│ terminate
+╵
+
+boundary drop()
+│ lamp := bits {lamp.off}
+│ emit(text(lamp.on))
+│ assume ⊥ "fault"
+╵
+contingency(m: string)
+│ emit(text(lamp.on))
+│ terminate
+╵
+
+pub control report() ■ done uses console.write
+│ supervise keep(bits {lamp.off})
+│ supervise drop()
+│ ■ done
+╵
+
+extern async control read_level() ■ got {n: u32} │ cancelled uses io
+extern async control wait_level(n: u32) ■ fired │ cancelled uses io
+
+function number(state: lamp): u32 := ? state = lamp.on → 7 │ 8
+
+pub async control bound() ■ early {n: u32} │ late │ stopped uses io
+│ Δ await first
+│ ├ read_level():                got {lamp} → ■ early {lamp}
+│ ├ wait_level(number(lamp.on)): fired → ■ late
+│ └ cancelled → ■ stopped
+╵

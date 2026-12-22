@@ -1,0 +1,3 @@
+pub variant slot: empty │ full {sender: promise<u64>}
+
+pub copy variant side: left │ right
