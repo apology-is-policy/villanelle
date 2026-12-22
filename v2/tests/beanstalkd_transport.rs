@@ -1136,3 +1136,12 @@ fn the_restart_inventory_keeps_every_canonical_file_in_replay_order() {
         29,
     );
 }
+
+#[test]
+fn keep_the_read_files_separate_from_open_writers_at_restart() {
+    check_transport(
+        "tests/beanstalkd/log_start_history.rails",
+        include_str!("beanstalkd/log_start_history.rails"),
+        31,
+    );
+}
