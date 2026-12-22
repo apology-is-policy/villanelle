@@ -21409,6 +21409,32 @@ Written in four steps. 12 tests fail on the source before their step, and all
 pass with it. Of 128 breaks 127 fail a test, and the code of one was dropped.
 Drafted by Astra.
 
+### 16.616 Inferred contracts and inferred instances, 22 December 2026
+
+- *Origins* (RS61). A control that lends its first argument is called with
+  `right` first and `left` second. Passing the field on with `forward` lost the
+  origin, or, with a parameter called `_self`, gave the wrong one. The three
+  short forms now infer what the arm with a name infers.
+- *Generic contracts* (RS60). `■ auto` in a generic control is inferred before
+  any instance exists. A method of a bound was missing there, and a wrapper
+  around an associated type kept the parameter of another control.
+- *`outcome<unit.signal>`* (RS62). The grammar had the qualified name and the
+  reader stopped at the dot.
+- *Taking a generic struct apart* (RS65). `packet {v} := ▾p` for a
+  `packet<outcome<signal>>` was refused, since the reader looked at the generic
+  declaration and not at the instance. The type may also come from the
+  constructor, `p := packet {▾r}`, and from one inside another.
+- *Variants* (RS66). The same for `packet.full {▾r}` and a decision on it.
+- *Vectors* (RS67). With `input: &~u32`, `[input]` copies the integer. It asked
+  for a borrow, which a vector cannot hold.
+
+20 new tests.
+
+Written in six steps. 16 tests fail on the source before their step, and all
+pass with it. Of 58 breaks 56 fail a test. Two change nothing: each keeps an
+inferred contract, which is otherwise inferred again and equal. Drafted by
+Astra.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
