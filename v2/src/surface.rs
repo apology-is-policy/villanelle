@@ -13826,13 +13826,14 @@ fn declare_pending(
     within: &dyn Fn(usize, Error) -> Error,
 ) -> Result<Vec<(usize, TopDecl)>, Error> {
     let mut declared = Vec::new();
-    while let Some((name, template, arguments)) = instances.next_pending() {
-        let index = instances.index_of(&template);
+    while let Some((name, definition, arguments)) = instances.next_pending() {
+        let index = definition.index;
+        let template = definition.name();
         if instances.count() > generics::MAX_INSTANCES {
             return Err(within(
                 index,
                 Error {
-                    line: line_of_decl(&template, declarations),
+                    line: line_of_decl(template, declarations),
                     clause: "U24",
                     message: format!(
                         "the program needs more than {} instances of generic declarations, the last of `{template}`",
@@ -13842,13 +13843,15 @@ fn declare_pending(
             ));
         }
         let (decl, bounds) = instances
-            .instantiate(&name, &template, &arguments)
+            .instantiate(&name, definition, &arguments)
             .map_err(|error| within(index, error))?;
-        if !generics::is_abstract(&template, &arguments) {
-            elaborator.unmarked.insert(name.clone());
-        }
-        if !bounds.is_empty() {
-            elaborator.bounds.insert(name.clone(), bounds);
+        if definition.callable() {
+            if !generics::is_abstract(template, &arguments) {
+                elaborator.unmarked.insert(name.clone());
+            }
+            if !bounds.is_empty() {
+                elaborator.bounds.insert(name.clone(), bounds);
+            }
         }
         elaborator
             .declare(&decl)

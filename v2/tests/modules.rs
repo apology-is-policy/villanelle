@@ -83,6 +83,7 @@ const RUNS: &[(&str, usize)] = &[
     ("fieldless.rails", 8),
     ("shadow.rails", 20),
     ("scoped_events.rails", 3),
+    ("two_names.rails", 5),
     ("parent.rails", 2),
 ];
 
@@ -2278,4 +2279,93 @@ fn a_variant_and_a_control_are_separate_uses_of_a_name_rs32() {
         );
         done_and_accepted_rs29(&entry, &library);
     }
+}
+
+#[test]
+fn the_same_arguments_can_name_two_instances_rs32() {
+    mixed_names_rs32(
+        "pub struct mark<t> {v:t}",
+        "pub function mark<t>(x: &t): u32 := 7",
+        "mark<u32>",
+        "mark {x}",
+        "■ answer {unit.mark(y.v)}",
+    );
+    let variant = "pub variant mark<t>: one {v:t} │ empty";
+    let operation = "pub control mark<t>(x: &t) ■ answer {n:u32}\n│ ■ answer {7}\n╵";
+    mixed_names_rs32(
+        variant,
+        operation,
+        "mark<u32>",
+        "mark.one {x}",
+        "forward unit.mark(x)",
+    );
+    let entry = "pub control sample() ■ answer {n:u32}
+│ x: u32 := 5
+│ y: unit.mark<u32> := unit.mark.empty
+│ forward unit.mark(x)
+╵";
+    for library in [
+        format!("{variant}\n\n{operation}"),
+        format!("{operation}\n\n{variant}"),
+    ] {
+        done_and_accepted_rs29(entry, &library);
+        let files = module_pair_rs29(entry, &library, "");
+        let elab =
+            surface::elaborate_with_files("entry.rails", &mut read_from_send(&files)).unwrap();
+        let program = elab.resolve().unwrap();
+        let name = "unit__mark⟨u32⟩";
+        assert!(program.variants.iter().any(|v| v.name == name));
+        assert!(program.controls.iter().any(|c| c.name == name));
+        let bad = library.replace("■ answer {7}", "■ answer {false}");
+        refused_rs29(entry, &bad, "C1", "a bool stands where u32 is expected");
+    }
+}
+
+#[test]
+fn a_data_instance_keeps_its_arguments_when_a_call_has_its_name_rs32() {
+    let entry = "pub control sample() ■ answer {n:u32}
+│ x: u32 := 5
+│ a := unit.mark(x)
+│ y: unit.mark<u32> := unit.mark {a}
+│ ■ answer {unit.read(y)}
+╵";
+    let data = "pub struct mark<t> {v:t}";
+    let function = "pub function mark<t>(x: &t): u32 := 7";
+    for declarations in [
+        format!("{data}\n\n{function}"),
+        format!("{function}\n\n{data}"),
+    ] {
+        let library = format!("{declarations}\n\npub function read<t>(x: &mark<t>): u32 := 7");
+        done_and_accepted_rs29(entry, &library);
+        let bad = library.replace("read<t>", "read<t, other>");
+        refused_rs29(
+            entry,
+            &bad,
+            "U20",
+            "is not given by the types of its arguments",
+        );
+    }
+    // The limit counts declarations, even when two closed
+    // names are alike. Of these 256 instances two are abstract,
+    // 252 hold different records and two use u32.
+    let mut pins = String::new();
+    for i in 0..252 {
+        pins.push_str(&format!(
+            "struct pin{i} {{n:u32}}\nstruct keep{i} {{v: unit.mark<pin{i}>}}\n\n"
+        ));
+    }
+    let library = format!("{data}\n\n{function}");
+    let sample = "pub control sample() ■ answer {n:u32}
+│ x: u32 := 5
+│ y: unit.mark<u32> := unit.mark {x}
+│ ■ answer {unit.mark(y.v)}
+╵";
+    done_and_accepted_rs29(&format!("{pins}{sample}"), &library);
+    pins.push_str("struct extra {slot: unit.mark<u64>}\n");
+    refused_rs29(
+        &format!("{pins}{sample}"),
+        &library,
+        "U24",
+        "more than 256 instances",
+    );
 }

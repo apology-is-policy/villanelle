@@ -1,0 +1,9 @@
+pub struct parcel<t> {v: t}
+
+pub function route<t>(x: &t, number: u32): u32 := number
+
+pub control parcel<t>(x: &t, number: u32) ■ answer {n: u32}
+│ ■ answer {number}
+╵
+
+pub variant route<t>: one {v: t} │ empty

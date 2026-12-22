@@ -61,25 +61,38 @@ const ABSTRACT_FIELDS: [(&str, BorrowMode); 2] = [
 pub(super) const MAX_INSTANCES: usize = 256;
 
 #[derive(Clone, Debug)]
-struct Template {
+pub(super) struct Template {
     generics: Vec<Generic>,
     instance_base: Option<String>,
     decl: TopDecl,
     /// The index of the declaration among those of the program, for the file
     /// that an error names.
-    index: usize,
+    pub(super) index: usize,
 }
+
+impl Template {
+    pub(super) fn name(&self) -> &str {
+        name_of(&self.decl).expect("a template has a name")
+    }
+
+    pub(super) fn callable(&self) -> bool {
+        !is_data(&self.decl)
+    }
+}
+
+/// A declaration has one slot throughout elaboration. A call
+/// and a constructor can have the same closed name [U24].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct TemplateId(usize);
 
 #[derive(Clone, Debug, Default)]
 struct Made {
-    /// The name of each instance, by its generic declaration and its type
-    /// arguments.
-    names: BTreeMap<(String, Vec<Type>), String>,
-    /// The generic declaration and the type arguments of each instance, by
-    /// its name.
+    /// Each distinct declaration and list of type arguments counts
+    /// towards the instance limit, even if the spelling is shared.
+    names: BTreeMap<(TemplateId, Vec<Type>), String>,
+    /// Unification and unpacking ask only about instances of data.
     of: HashMap<String, (String, Vec<Type>)>,
-    /// The instances named and not made yet, in the order they were named.
-    pending: Vec<String>,
+    pending: Vec<(TemplateId, Vec<Type>)>,
 }
 
 /// A trait: its associated types and the signatures of its controls ([G11]).
@@ -96,7 +109,9 @@ pub(super) type Bounds = Vec<(Type, String)>;
 /// The generic declarations of a program and the instances named of them.
 #[derive(Clone, Debug, Default)]
 pub(super) struct Instances {
-    templates: HashMap<String, Template>,
+    templates: Vec<Template>,
+    data: HashMap<String, TemplateId>,
+    calls: HashMap<String, TemplateId>,
     traits: HashMap<String, Trait>,
     /// The associated types of each implementation, by its trait and its
     /// type ([U25]).
@@ -252,23 +267,27 @@ impl Instances {
         if generics.is_empty() {
             return false;
         }
-        self.templates.insert(
-            name.to_string(),
-            Template {
-                generics: generics.to_vec(),
-                instance_base: None,
-                decl: decl.clone(),
-                index,
-            },
-        );
+        let id = TemplateId(self.templates.len());
+        let index_by_name = if is_data(decl) {
+            &mut self.data
+        } else {
+            &mut self.calls
+        };
+        index_by_name.insert(name.to_string(), id);
+        self.templates.push(Template {
+            generics: generics.to_vec(),
+            instance_base: None,
+            decl: decl.clone(),
+            index,
+        });
         true
     }
 
     /// Keep a previously emitted instance symbol when its template must be
     /// qualified to distinguish it from a new built-in operation.
     pub(super) fn keep_instance_base(&mut self, local: &str, written: &str) {
-        if let Some(template) = self.templates.get_mut(local) {
-            template.instance_base = Some(written.to_string());
+        if let Some(id) = self.calls.get(local) {
+            self.templates[id.0].instance_base = Some(written.to_string());
         }
     }
 
@@ -551,16 +570,24 @@ impl Instances {
     pub(super) fn abstract_instances(
         &mut self,
     ) -> Result<(Vec<TopDecl>, Vec<SurfaceControl>), Error> {
-        let mut names: Vec<String> = self.templates.keys().cloned().collect();
-        names.sort();
+        let mut ids: Vec<_> = (0..self.templates.len()).map(TemplateId).collect();
+        ids.sort_by_key(|id| self.templates[id.0].name());
         let mut types = Vec::new();
         let mut witnesses = Vec::new();
-        for name in names {
-            let template = self.templates[&name].clone();
+        for id in ids {
+            let template = &self.templates[id.0];
+            let name = template.name();
+            // The stand-in resources of two templates cannot be
+            // shared, even when both declare the same parameter.
+            let prefix = if !template.callable() && self.calls.contains_key(name) {
+                format!("{name}#type")
+            } else {
+                name.to_string()
+            };
             let line = super::modules::line_of(&template.decl);
             let mut arguments = Vec::with_capacity(template.generics.len());
             for generic in &template.generics {
-                let ty = Type::Named(format!("‹{name}.{}›", generic.name));
+                let ty = Type::Named(format!("‹{prefix}.{}›", generic.name));
                 let resource = |name: String| {
                     TopDecl::Resource(
                         ResourceDecl {
@@ -588,7 +615,7 @@ impl Instances {
                     let mut map: HashMap<String, Type> = HashMap::new();
                     for member in &declared.types {
                         let member_type =
-                            Type::Named(format!("‹{name}.{}.{member}›", generic.name));
+                            Type::Named(format!("‹{prefix}.{}.{member}›", generic.name));
                         types.push(resource(member_type.to_string()));
                         map.insert(member.clone(), member_type);
                     }
@@ -631,7 +658,7 @@ impl Instances {
                 }
                 arguments.push(ty);
             }
-            self.need(&name, arguments);
+            self.need(id, arguments);
         }
         Ok((types, witnesses))
     }
@@ -643,49 +670,58 @@ impl Instances {
 
     /// The number of instances named.
     pub(super) fn count(&self) -> usize {
-        self.made.borrow().of.len()
+        self.made.borrow().names.len()
     }
 
-    /// The name of the instance of `template` at `arguments`, which is made
-    /// later if it is new.
-    fn need(&self, template: &str, arguments: Vec<Type>) -> String {
+    /// The name of the instance at `arguments`. Queue it once,
+    /// keeping its declaration even if another has the same name.
+    fn need(&self, id: TemplateId, arguments: Vec<Type>) -> String {
         let mut made = self.made.borrow_mut();
-        let key = (template.to_string(), arguments);
+        let key = (id, arguments);
         if let Some(name) = made.names.get(&key) {
             return name.clone();
         }
-        let base = self.templates[template]
+        let template = &self.templates[id.0];
+        let base = template
             .instance_base
             .as_deref()
-            .unwrap_or(template);
+            .unwrap_or_else(|| template.name());
         let name = instance_name(base, &key.1);
-        made.of.insert(name.clone(), key.clone());
-        made.names.insert(key, name.clone());
-        made.pending.push(name.clone());
+        if !template.callable() {
+            made.of
+                .insert(name.clone(), (template.name().to_string(), key.1.clone()));
+        }
+        made.names.insert(key.clone(), name.clone());
+        made.pending.push(key);
         name
     }
 
-    /// The next instance to make: its name, its generic declaration and its
-    /// type arguments.
-    pub(super) fn next_pending(&self) -> Option<(String, String, Vec<Type>)> {
+    /// The next instance to make, with its own template.
+    pub(super) fn next_pending(&self) -> Option<(String, &Template, Vec<Type>)> {
         let mut made = self.made.borrow_mut();
         if made.pending.is_empty() {
             return None;
         }
-        let name = made.pending.remove(0);
-        let (template, arguments) = made.of[&name].clone();
-        Some((name, template, arguments))
+        let key = made.pending.remove(0);
+        let name = made.names[&key].clone();
+        let (id, arguments) = key;
+        Some((name, &self.templates[id.0], arguments))
     }
 
     pub(super) fn has_pending(&self) -> bool {
         !self.made.borrow().pending.is_empty()
     }
 
-    /// The instances of each generic declaration, by its name.
+    /// Effect inference needs the instances of callable names.
     pub(super) fn aliases(&self) -> HashMap<String, Vec<String>> {
         let mut out: HashMap<String, Vec<String>> = HashMap::new();
-        for (name, (template, _)) in &self.made.borrow().of {
-            out.entry(template.clone()).or_default().push(name.clone());
+        for ((id, _), name) in &self.made.borrow().names {
+            let template = &self.templates[id.0];
+            if template.callable() {
+                out.entry(template.name().to_string())
+                    .or_default()
+                    .push(name.clone());
+            }
         }
         out
     }
@@ -699,8 +735,8 @@ impl Instances {
         let made = self.made.borrow();
         made.names
             .iter()
-            .filter_map(|((template, arguments), merge)| {
-                if template != &module.merge {
+            .filter_map(|((id, arguments), merge)| {
+                if id != self.calls.get(&module.merge)? {
                     return None;
                 }
                 let [order] = arguments.as_slice() else {
@@ -712,17 +748,11 @@ impl Instances {
                 let item = implementation.get("item")?;
                 let slide = made
                     .names
-                    .get(&(module.slide.clone(), vec![item.clone()]))?;
+                    .get(&(*self.calls.get(&module.slide)?, vec![item.clone()]))?;
                 let compare = implementation_control(&module.comparator, order, "compare");
                 Some([merge.clone(), slide.clone(), compare])
             })
             .collect()
-    }
-
-    /// The index among the declarations of the program of the template
-    /// `name`.
-    pub(super) fn index_of(&self, name: &str) -> usize {
-        self.templates[name].index
     }
 
     /// Gives each written type `S<τ̄>` of a declaration that is not generic
@@ -749,13 +779,18 @@ impl Instances {
                 for argument in arguments.iter_mut() {
                     self.walk_type(argument, line, associated)?;
                 }
-                let Some(template) = self.templates.get(name.as_str()) else {
+                let Some(&id) = self
+                    .data
+                    .get(name.as_str())
+                    .or_else(|| self.calls.get(name.as_str()))
+                else {
                     return fail(
                         line,
                         "U24",
                         format!("`{name}` is no generic struct or variant, and takes no types"),
                     );
                 };
+                let template = &self.templates[id.0];
                 if !is_data(&template.decl) {
                     return fail(
                         line,
@@ -775,7 +810,7 @@ impl Instances {
                     );
                 }
                 if associated.is_none() {
-                    *ty = Type::Named(self.need(name, arguments.clone()));
+                    *ty = Type::Named(self.need(id, arguments.clone()));
                 }
                 Ok(())
             }
@@ -784,18 +819,11 @@ impl Instances {
             {
                 Ok(())
             }
-            Type::Named(name)
-                if self
-                    .templates
-                    .get(name.as_str())
-                    .is_some_and(|template| is_data(&template.decl)) =>
-            {
-                fail(
-                    line,
-                    "U24",
-                    format!("`{name}` is generic, and a type names it with its types: `{name}<…>`"),
-                )
-            }
+            Type::Named(name) if self.data.contains_key(name.as_str()) => fail(
+                line,
+                "U24",
+                format!("`{name}` is generic, and a type names it with its types: `{name}<…>`"),
+            ),
             Type::Named(name)
                 if associated.is_some_and(|scope| {
                     !scope.names.data.contains(name.as_str())
@@ -853,9 +881,10 @@ impl Instances {
         types: &mut [&mut Type],
         line: u32,
     ) -> Result<(), Error> {
-        let Some(template) = self.templates.get(control) else {
+        let Some(id) = self.calls.get(control) else {
             return Ok(());
         };
+        let template = &self.templates[id.0];
         let TopDecl::Control(declaration) = &template.decl else {
             return Ok(());
         };
@@ -910,10 +939,10 @@ impl Instances {
     pub(super) fn instantiate(
         &self,
         name: &str,
-        template_name: &str,
+        template: &Template,
         arguments: &[Type],
     ) -> Result<(TopDecl, Bounds), Error> {
-        let template = &self.templates[template_name];
+        let template_name = template.name();
         let mut decl = template.decl.clone();
         if let Err(message) = self.check_bounds(template_name, &template.generics, arguments) {
             return fail(super::modules::line_of(&decl), "U25", message);
@@ -1140,13 +1169,14 @@ fn unify(
 
 impl resolve::Instances for Instances {
     fn generic_at(&self, name: &str, at: resolve::TemplateUse<'_>) -> bool {
-        self.templates.get(name).is_some_and(|template| {
-            is_data(&template.decl) == matches!(at, resolve::TemplateUse::Data(_))
-        })
+        match at {
+            resolve::TemplateUse::Call => self.calls.contains_key(name),
+            resolve::TemplateUse::Data(_) => self.data.contains_key(name),
+        }
     }
 
     fn is_generic(&self, name: &str) -> bool {
-        self.templates.contains_key(name)
+        self.calls.contains_key(name) || self.data.contains_key(name)
     }
 
     fn instance(
@@ -1155,7 +1185,28 @@ impl resolve::Instances for Instances {
         member: Option<&str>,
         arguments: &[Option<Type>],
     ) -> Result<String, (&'static str, String)> {
-        let template = &self.templates[name];
+        let at = if member.is_none() && self.calls.contains_key(name) {
+            resolve::TemplateUse::Call
+        } else {
+            resolve::TemplateUse::Data(member)
+        };
+        self.instance_for(name, at, arguments)
+    }
+
+    fn instance_for(
+        &self,
+        name: &str,
+        at: resolve::TemplateUse<'_>,
+        arguments: &[Option<Type>],
+    ) -> Result<String, (&'static str, String)> {
+        let (id, member) = match at {
+            resolve::TemplateUse::Call => (self.calls.get(name), None),
+            resolve::TemplateUse::Data(member) => (self.data.get(name), member),
+        };
+        let Some(&id) = id else {
+            return Err(("U20", format!("`{name}` is no generic declaration here")));
+        };
+        let template = &self.templates[id.0];
         let fields = |fields: &'_ [Parameter]| fields.iter().map(|p| p.ty.clone()).collect();
         let refuse = |message: String| Err(("U20", message));
         let patterns: Vec<Type> = match (&template.decl, member) {
@@ -1209,7 +1260,7 @@ impl resolve::Instances for Instances {
         if let Err(message) = self.check_bounds(name, &template.generics, &types) {
             return Err(("U25", message));
         }
-        Ok(self.need(name, types))
+        Ok(self.need(id, types))
     }
 
     fn instance_of(&self, instance: &str, name: &str) -> bool {

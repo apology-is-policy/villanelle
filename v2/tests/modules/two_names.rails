@@ -1,0 +1,20 @@
+import "lib/declarations.rails" as mail
+
+pub control parcel_number(number: u32) ■ answer {n: u32}
+│ pair: mail.parcel<u32> := mail.parcel {number}
+│ mail.parcel {value} := pair
+│ forward mail.parcel(value, value)
+╵
+
+pub control delivery(number: u32, sent: bool) ■ answer {n: u32}
+│ event: mail.route<u32> := ? sent → mail.route.one {number} │ mail.route.empty {}
+│ Δ event
+│ ├ one {v} → ■ answer {mail.route(v, v)}
+│ └ empty   → ■ answer {mail.route(number, 33)}
+╵
+
+//! run parcel_number(0) => done answer {0}
+//! run parcel_number(4294967295) => done answer {4294967295}
+//! run delivery(0, true) => done answer {0}
+//! run delivery(4294967295, true) => done answer {4294967295}
+//! run delivery(15, false) => done answer {33}
