@@ -208,6 +208,106 @@ pub(super) fn take_templates(
     Ok(templates)
 }
 
+/// [U25] The budgets of the trait profile apply before a generic
+/// instance turns a type tree into a single name. Remember the depth
+/// and the byte length of each spelling in the core.
+struct TypeSize {
+    depth: usize,
+    bytes: usize,
+}
+
+fn associated_size(
+    ty: &Type,
+    sizes: &HashMap<String, TypeSize>,
+    line: u32,
+) -> Result<TypeSize, Error> {
+    const DEPTH: usize = 64;
+    const BYTES: usize = 16_384;
+    let mut depth = 0;
+    let mut replaced = 0;
+    let mut inserted = 0;
+    for (level, component) in super::written_depths(ty) {
+        depth = depth.max(level);
+        if let Type::Named(name) = component
+            && let Some(size) = sizes.get(name)
+        {
+            depth = depth.max(level + 1 + size.depth);
+            replaced += name.len();
+            inserted += size.bytes;
+        }
+        if depth > DEPTH {
+            return fail(line, "U25", "an associated type needs more than 64 levels");
+        }
+        if inserted > BYTES {
+            return fail(
+                line,
+                "U25",
+                "an associated type needs more than 16384 bytes",
+            );
+        }
+    }
+    // Count each use of a name before substituting. In particular,
+    // a pair of aliases can double its predecessor at every level.
+    let bytes = ty.to_string().len() - replaced + inserted;
+    if bytes > BYTES {
+        return fail(
+            line,
+            "U25",
+            "an associated type needs more than 16384 bytes",
+        );
+    }
+    Ok(TypeSize { depth, bytes })
+}
+
+/// [U25] Within an implementation a type assignment can name
+/// any other associated type, including one written later. Its own
+/// name is the file's type, which the merge of the files has checked.
+/// Visit each definition after its dependencies. Use a stack
+/// of our own even for a long chain of aliases.
+fn associated_order<'a>(
+    names: &[String],
+    assigned: &HashMap<&str, &'a super::AssociatedType>,
+) -> Result<Vec<&'a super::AssociatedType>, Error> {
+    let mut order = Vec::new();
+    let mut active = HashSet::new();
+    let mut done = HashSet::new();
+    for root in names {
+        let mut pending = vec![(assigned[root.as_str()], false)];
+        while let Some((member, leaving)) = pending.pop() {
+            if leaving {
+                active.remove(&member.name);
+                done.insert(&member.name);
+                order.push(member);
+                continue;
+            }
+            if done.contains(&member.name) {
+                continue;
+            }
+            if !active.insert(&member.name) {
+                return fail(
+                    member.line,
+                    "U25",
+                    format!("the associated type `{}` depends on itself", member.name),
+                );
+            }
+            pending.push((member, true));
+            let ty = member
+                .value
+                .as_ref()
+                .expect("an implementation gives the type");
+            for component in super::written_components(ty) {
+                if let Type::Named(name) = component
+                    && *name != member.name
+                    && let Some(&next) = assigned.get(name.as_str())
+                {
+                    pending.push((next, false));
+                }
+            }
+        }
+    }
+    Ok(order)
+}
+
 fn is_data(decl: &TopDecl) -> bool {
     matches!(decl, TopDecl::Struct(..) | TopDecl::Variant(_))
 }
@@ -436,31 +536,26 @@ impl Instances {
         // [U25] `self` names the implementing type in the assignments
         // of associated types as well as in the signatures and bodies.
         let mut map = HashMap::from([("self".to_string(), ty.clone())]);
-        let mut types: HashMap<String, Type> = HashMap::new();
+        let mut assigned = HashMap::new();
         let mut controls: Vec<&SurfaceControl> = Vec::new();
         for item in &implementation.items {
             match item {
                 TraitItem::Blank | TraitItem::Comment(_) => {}
-                TraitItem::Type(super::AssociatedType {
-                    name, value, line, ..
-                }) => {
+                TraitItem::Type(member) => {
+                    let name = &member.name;
                     if !declared.types.contains(name) {
                         return fail(
-                            *line,
+                            member.line,
                             "U25",
                             format!("the trait `{trait_name}` has no associated type `{name}`"),
                         );
                     }
-                    let mut value = value.clone().expect("an implementation gives the type");
-                    substitute(&mut value, &map, *line)?;
-                    no_cell(
-                        &format!("the associated type `{name}` of an implementation is"),
-                        &value,
-                        *line,
-                    )?;
-                    self.close_type(&mut value, *line)?;
-                    if types.insert(name.clone(), value).is_some() {
-                        return fail(*line, "U25", format!("the type `{name}` is given twice"));
+                    if assigned.insert(name.as_str(), member).is_some() {
+                        return fail(
+                            member.line,
+                            "U25",
+                            format!("the type `{name}` is given twice"),
+                        );
                     }
                 }
                 TraitItem::Control(control) => {
@@ -483,7 +578,7 @@ impl Instances {
             }
         }
         for name in &declared.types {
-            if !types.contains_key(name) {
+            if !assigned.contains_key(name.as_str()) {
                 return fail(
                     line,
                     "U25",
@@ -511,7 +606,35 @@ impl Instances {
                 format!("`{trait_name}` is implemented for `{ty}` twice"),
             );
         }
-        map.extend(types.iter().map(|(name, ty)| (name.clone(), ty.clone())));
+        let mut sizes = HashMap::new();
+        let mut types = HashMap::new();
+        for member in associated_order(&declared.types, &assigned)? {
+            let name = &member.name;
+            let mut value = member
+                .value
+                .clone()
+                .expect("an implementation gives the type");
+            if !sizes.contains_key("self")
+                && super::written_components(&value)
+                    .any(|ty| matches!(ty, Type::Named(name) if name == "self"))
+            {
+                sizes.insert(
+                    "self".to_string(),
+                    associated_size(&implementation.ty, &HashMap::new(), line)?,
+                );
+            }
+            let size = associated_size(&value, &sizes, member.line)?;
+            substitute(&mut value, &map, member.line)?;
+            no_cell(
+                &format!("the associated type `{name}` of an implementation is"),
+                &value,
+                member.line,
+            )?;
+            self.close_type(&mut value, member.line)?;
+            sizes.insert(name.clone(), size);
+            map.insert(name.clone(), value.clone());
+            types.insert(name.clone(), value);
+        }
         let replace = |control: &SurfaceControl| -> Result<SurfaceControl, Error> {
             let mut decl = TopDecl::Control(control.clone());
             each_type(&mut decl, &mut |ty, line| {
