@@ -1,4 +1,5 @@
 import "log_frame.rails" as frame
+import "log_record.rails" as log
 import "replay.rails" as replay
 import "store.rails" as store
 
@@ -7,6 +8,34 @@ control tail(bytes: &[u8]) ■ end │ incomplete
 │ ∀ byte ∈ bytes
 │ ║ ? byte ≠ 0 → ■ incomplete
 │ ■ end
+╵
+
+pub control encoding(bytes: &[u8])
+    ■ selected {legacy: bool}
+    ■ unsupported {version: u32}
+    ■ incomplete
+│ Δ frame.version(bytes)
+│ ├ current    → ■ selected {false}
+│ ├ other {number} →
+│ │ ┆ ? number ≠ 5 → ■ unsupported {number}
+│ │ ┆ ■ selected {true}
+│ └ incomplete → ■ incomplete
+╵
+
+┄ Both readers accept the same frames, including a partial zero tail.
+pub control next(bytes: &[u8], legacy: bool)
+    ■ changed {item: log.record, used: usize} ⇐ 0 < used ∧ used ≤ len(bytes)
+    ■ job {item: log.record, name: &string ∈ bytes, body: &[u8] ∈ bytes, used: usize}
+    ⇐ 0 < used ∧ used ≤ len(bytes)
+    ■ end
+    ■ incomplete
+    ■ invalid
+│ Δ frame.read_as(bytes, legacy)
+│ ├ changed {r, count}             → ■ changed {r, count}
+│ ├ job {record, name, body, used} → ■ job {record, name, body, used}
+│ ├ end                            → ■ end
+│ ├ incomplete                     → forward tail(bytes)
+│ └ invalid                        → ■ invalid
 ╵
 
 control step(
@@ -20,11 +49,10 @@ control step(
     ■ other_tube
     ■ too_big
     ■ inconsistent
-│ Δ frame.read_as(bytes, legacy)
-│ ├ end     → ■ end
-│ ├ incomplete →
-│ │ ┆ Δ tail(bytes): end → ■ end │ incomplete → ■ incomplete
-│ ├ invalid → ■ invalid
+│ Δ next(bytes, legacy)
+│ ├ end        → ■ end
+│ ├ incomplete → ■ incomplete
+│ ├ invalid    → ■ invalid
 │ ├ changed {r, count} →
 │ │ ┆ Δ replay.short(~pending, ~pool, r)
 │ │ ┆ ├ updated      → ■ read {count}
@@ -53,13 +81,10 @@ pub control read(
     ■ other_tube {offset: usize}
     ■ too_big {offset: usize}
     ■ inconsistent
-│ ~legacy := false
-│ Δ frame.version(bytes)
-│ ├ current
-│ ├ other {number} →
-│ │ ┆ ? number ≠ 5 → ■ unsupported {number}
-│ │ ┆ legacy ← true
-│ └ incomplete → ■ incomplete {0}
+│ Δ encoding(bytes)
+│ ├ selected {legacy}
+│ ├ unsupported {number} → ■ unsupported {number}
+│ └ incomplete           → ■ incomplete {0}
 │ ↻ scan(at: usize := 4)
 │ ║ ? at > len(bytes) → ■ inconsistent
 │ ║ ? at = len(bytes) → ■ loaded {at}
