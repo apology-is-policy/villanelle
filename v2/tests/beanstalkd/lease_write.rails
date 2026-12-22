@@ -19,11 +19,11 @@ control prepare(common: &cell<session.queue>, book: &~held.ledger)
 │ ├ overflow     → ■ broken
 │ └ inconsistent → ■ broken
 │ Δ ownership.claim(common, ~book, ~member, id, 0)
-│ ├ reserved {message, until} → ■ made {message}
-│ ├ missing                   → ■ broken
-│ ├ overflow                  → ■ broken
-│ ├ exhausted                 → ■ broken
-│ └ inconsistent              → ■ broken
+│ ├ reserved {message, until, number} → ■ made {message}
+│ ├ missing                           → ■ broken
+│ ├ overflow                          → ■ broken
+│ ├ exhausted                         → ■ broken
+│ └ inconsistent                      → ■ broken
 ╵
 
 pub async control post(link: queue_connection, problem: u8)

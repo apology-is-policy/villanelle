@@ -1,0 +1,59 @@
+import "tube_jobs.rails" as sample
+import "../../applications/beanstalkd/held.rails" as held
+import "../../applications/beanstalkd/ownership.rails" as ownership
+import "../../applications/beanstalkd/session.rails" as session
+
+┄ Job 1 is held and job 2 is ready, both on slot 1. The counts
+┄ and the directory stay sound, so only the step that takes the
+┄ job out of its order can meet the damage.
+control prepare(common: &cell<session.queue>, book: &~held.ledger, damaged: bool)
+    ■ ready │ broken
+│ q: &~session.queue := ~open(common)
+│ Δ sample.add(~q, 1, 1, 0, 3): issued {a} │ broken → ■ broken
+│ Δ sample.take(~q, ~book, 1, a): taken │ broken → ■ broken
+│ Δ sample.add(~q, 1, 2, 0, 3): issued {b} │ broken → ■ broken
+│ ? ¬damaged → ■ ready
+│ ? a.slot ≥ len(q.pool.places) ∨ b.slot ≥ len(q.pool.links) → ■ broken
+│ q.pool.places[a.slot] ← 9
+│ q.pool.links[b.slot].prev ← a.slot
+│ ■ ready
+╵
+
+pub control delete(id: u64, damaged: bool)
+    ■ seen {code: u8, jobs: usize, held: usize} │ broken
+│ Δ session.create(): made {common}
+│ Δ sample.seed(common): ready │ broken → ■ broken
+│ Δ held.create(9): made {~book}
+│ Δ prepare(common, ~book, damaged): ready │ broken → ■ broken
+│ code: u8 := Δ ownership.delete(common, ~book, id)
+│ ├ deleted      → 1
+│ ├ missing      → 2
+│ └ inconsistent → 3
+│ q: &~session.queue := ~open(common)
+│ ■ seen {code, len(q.pool.directory.index), len(book.due.items)}
+╵
+
+┄ The last step alone, on a tube that still has a job, on one
+┄ without references and on a slot that the directory lacks.
+pub control vacate(slot: usize, release: bool, damaged: bool)
+    ■ seen {code: u8, tubes: usize} │ broken
+│ Δ session.create(): made {common}
+│ Δ sample.seed(common): ready │ broken → ■ broken
+│ q: &~session.queue := ~open(common)
+│ Δ sample.add(~q, 1, 1, 0, 3): issued │ broken → ■ broken
+│ ? damaged → q.tubes.free.push(0)
+│ code: u8 := Δ session.after_delete(~q, slot, release): deleted → 1 │ inconsistent → 3
+│ ■ seen {code, len(q.tubes.order)}
+╵
+
+//! run delete(1, false) => done seen {1, 1, 0}
+//! run delete(2, false) => done seen {1, 1, 1}
+//! run delete(3, false) => done seen {2, 2, 1}
+//! run delete(1, true) => done seen {3, 2, 1}
+//! run delete(2, true) => done seen {3, 2, 1}
+//! run vacate(1, false, false) => done seen {1, 4}
+//! run vacate(1, false, true) => done seen {1, 4}
+//! run vacate(1, true, false) => done seen {3, 4}
+//! run vacate(2, true, false) => done seen {1, 3}
+//! run vacate(2, true, true) => done seen {3, 4}
+//! run vacate(4, true, false) => done seen {3, 4}

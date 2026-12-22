@@ -23,6 +23,14 @@ pub control by_id(
     ■ reserved {send: output.pending, deadline: i64}
     ■ missing │ overflow │ exhausted │ inconsistent
 │ Δ jobs.locate(s.directory, id): found {key} │ missing → ■ missing
+│ forward by_ticket(~s, ~t, ~q, key, now)
+╵
+
+pub control by_ticket(
+    s: &~store.pool, t: &~schedule.tube, q: &~held.ledger, key: jobs.ticket, now: i64
+)
+    ■ reserved {send: output.pending, deadline: i64}
+    ■ missing │ overflow │ exhausted │ inconsistent
 │ Δ held.claim(~s, ~t, ~q, key, now)
 │ ├ reserved {time} → forward prepare(s, t, q, key, time)
 │ ├ missing         → ■ missing

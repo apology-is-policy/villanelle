@@ -50,7 +50,7 @@ async control observe(
 │ ├ overflow     → ■ broken
 │ └ inconsistent → ■ broken
 │ Δ ownership.claim(common, ~book, ~member, id, 0)
-│ ├ reserved {message, until}
+│ ├ reserved {message, until, number}
 │ ├ missing      → ■ broken
 │ ├ exhausted    → ■ broken
 │ ├ overflow     → ■ broken
