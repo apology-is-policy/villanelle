@@ -7,63 +7,27 @@ env:
   CARGO_INCREMENTAL: '0'
   RUSTUP_TOOLCHAIN: 1.97.1
 jobs:
-  places:
-    name: places on ${{ matrix.runner }}, sample ${{ matrix.sample }}
+  code:
+    name: code on ${{ matrix.runner }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 90
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         runner: [ubuntu-24.04, ubuntu-24.04-arm]
-        sample: [1, 2]
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
       - run: |
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
           command -v ld.lld || { sudo apt-get update -q && sudo apt-get install -qy lld; }
           lscpu | grep -E 'Model name|Vendor'; clang --version | head -1
           cargo build --release --locked --manifest-path v2/Cargo.toml --bin vn2 --target-dir "$RUNNER_TEMP/after"
-          git worktree add -q --detach "$RUNNER_TEMP/tree" a423930c
-          cargo build --release --locked --manifest-path "$RUNNER_TEMP/tree/v2/Cargo.toml" --bin vn2 --target-dir "$RUNNER_TEMP/before"
-          export PATH=$PWD/v2/diag/shim:$PATH ROUNDS=2 TRIALS=5 AFTER=$RUNNER_TEMP/after/release/vn2; B=()
-          for s in 0 16 32 48; do B+=("none@$s=$RUNNER_TEMP/before/release/vn2,SHIFT=$s" "all@$s=$AFTER,SHIFT=$s" "inner@$s=$PWD/v2/diag/inner-vn2,SHIFT=$s"); done
-          python3 v2/diag/kernels_n.py "$RUNNER_TEMP/kernels" stable_ordering owned_fold first_match -- "${B[@]}"
+          export PATH=$PWD/v2/diag/shim:$PATH
+          python3 -B v2/diag/code.py "$RUNNER_TEMP/after/release/vn2" "$RUNNER_TEMP/code" ordered_bounds first_match owned_fold partition sequence_storage ordered_maps
+          find "$RUNNER_TEMP/code" -name '*-counted*' -delete
+          strip --strip-debug "$RUNNER_TEMP"/code/*/*/rust "$RUNNER_TEMP"/code/*/*/villanelle
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: places-${{ matrix.runner }}-${{ matrix.sample }}
-          path: |
-            ${{ runner.temp }}/kernels/*.json
-  newer:
-    name: Clang 22 on ${{ matrix.runner }}, sample ${{ matrix.sample }}
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { runner: ubuntu-24.04, sample: 1, file: X64, sha: df0e1ecf16caf3489a272a5eea4eec9b0d82878f6477fa309504f918a0006384 }
-          - { runner: ubuntu-24.04-arm, sample: 1, file: ARM64, sha: 805efad2bb91cb4967fa569e0881d10c0f69c04461cf671cccbae19f547acc34 }
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - run: |
-          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
-          command -v ld.lld || { sudo apt-get update -q && sudo apt-get install -qy lld; }
-          lscpu | grep -E 'Model name|Vendor'; clang --version | head -1
-          cargo build --release --locked --manifest-path v2/Cargo.toml --bin vn2 --target-dir "$RUNNER_TEMP/after"
-          curl -sSfL -o "$RUNNER_TEMP/llvm.tar.xz" "https://github.com/llvm/llvm-project/releases/download/llvmorg-22.1.8/LLVM-22.1.8-Linux-${{ matrix.file }}.tar.xz"
-          echo "${{ matrix.sha }}  $RUNNER_TEMP/llvm.tar.xz" | sha256sum -c
-          mkdir "$RUNNER_TEMP/llvm"; tar -xJf "$RUNNER_TEMP/llvm.tar.xz" -C "$RUNNER_TEMP/llvm" --strip-components=1 --wildcards '*/bin/clang*' '*/bin/lld' '*/bin/ld.lld' '*/lib/clang/*'
-          "$RUNNER_TEMP/llvm/bin/clang" --version | head -1
-          export PATH=$PWD/v2/diag/shim:$PATH ROUNDS=2 TRIALS=7; V=$RUNNER_TEMP/after/release/vn2
-          python3 v2/diag/kernels_n.py "$RUNNER_TEMP/kernels" ordered_bounds first_match owned_fold partition stable_ordering sequence_storage ordered_maps coroutines -- "clang18=$V" "clang22=$V,CLANG_HOME=$RUNNER_TEMP/llvm"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: newer-${{ matrix.runner }}-${{ matrix.sample }}
-          path: |
-            ${{ runner.temp }}/kernels/*.json
+          name: code-${{ matrix.runner }}
+          path: ${{ runner.temp }}/code
