@@ -4575,7 +4575,7 @@ impl<'g, 'a> Builder<'g, 'a> {
                     (Some(a), _) | (_, Some(a)) => a,
                     (None, None) => DEFAULT_INTEGER,
                 };
-                if !matches!(ty, Type::Int(_)) {
+                let Type::Int(kind) = ty else {
                     return fail(
                         line,
                         "C1",
@@ -4583,7 +4583,7 @@ impl<'g, 'a> Builder<'g, 'a> {
                             "`{operation}` takes integers, and its operands have the type {ty}"
                         ),
                     );
-                }
+                };
                 let left = typer.build(&arguments[0], &ty)?;
                 let right = typer.build(&arguments[1], &ty)?;
                 let (op, fits) = match operation {
@@ -4592,6 +4592,7 @@ impl<'g, 'a> Builder<'g, 'a> {
                     "checked_mul" => (BuiltinOp::CheckedMul, "product"),
                     _ => (BuiltinOp::CheckedDiv, "quotient"),
                 };
+                let (gives, leaves) = checked_conditions(op, kind);
                 let contract = vec![
                     Alternative {
                         name: fits.to_string(),
@@ -4601,12 +4602,12 @@ impl<'g, 'a> Builder<'g, 'a> {
                             origins: Vec::new(),
                             held: Vec::new(),
                         }],
-                        condition: None,
+                        condition: Some(gives),
                     },
                     Alternative {
                         name: "overflow".to_string(),
                         fields: Vec::new(),
-                        condition: None,
+                        condition: Some(leaves),
                     },
                 ];
                 Ok((
@@ -7814,4 +7815,48 @@ fn syntax_mentions(expr: &syntax::Expr, name: &str) -> bool {
             !parameters.iter().any(|parameter| parameter == name) && syntax_mentions(body, name)
         }
     }
+}
+
+/// The conditions of the two alternatives of an operation of checked
+/// arithmetic at the type `kind`, as `docs/v2/corpus/prelude.txt` writes
+/// them: the first says what `value` is, and `overflow` that the result is no
+/// value of the type. A side of the type that no result can pass is left out.
+fn checked_conditions(op: BuiltinOp, kind: IntType) -> (Expr, Expr) {
+    let operand = |index| Box::new(Expr::Var(VarRef::Parameter(index), Type::Int(kind)));
+    let literal = |value: Int| Box::new(Expr::Integer(value, kind));
+    let compare = |by, left, right| Expr::Compare(by, left, right);
+    let (low, high) = kind.literal_bounds();
+    let operator = match op {
+        BuiltinOp::CheckedAdd => Arithmetic::Add,
+        BuiltinOp::CheckedSub => Arithmetic::Subtract,
+        BuiltinOp::CheckedMul => Arithmetic::Multiply,
+        _ => Arithmetic::Divide,
+    };
+    let result = || Box::new(Expr::Arithmetic(operator, operand(0), operand(1), kind));
+    let value = Box::new(Expr::Var(VarRef::Field(0), Type::Int(kind)));
+    let gives = compare(Comparison::Equal, value, result());
+    let below = || compare(Comparison::Less, result(), literal(low.clone()));
+    let above = || {
+        let limit = match kind {
+            IntType::Usize => Box::new(Expr::UsizeMax),
+            _ => literal(high.clone()),
+        };
+        compare(Comparison::Greater, result(), limit)
+    };
+    let leaves = match (operator, kind.is_signed()) {
+        // Only the least value divided by `-1` is outside a signed type.
+        (Arithmetic::Divide, true) => Expr::And(
+            Box::new(compare(Comparison::Equal, operand(0), literal(low.clone()))),
+            Box::new(compare(
+                Comparison::Equal,
+                operand(1),
+                literal(Int::from_u64(1).negate()),
+            )),
+        ),
+        (Arithmetic::Divide, false) => Expr::Boolean(false),
+        (Arithmetic::Subtract, false) => below(),
+        (_, false) => above(),
+        (_, true) => Expr::Or(Box::new(below()), Box::new(above())),
+    };
+    (gives, leaves)
 }

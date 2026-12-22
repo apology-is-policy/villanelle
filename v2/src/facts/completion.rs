@@ -651,6 +651,7 @@ impl Solver {
                     AtomTerm::Var { .. }
                     | AtomTerm::PureAlt(_, _)
                     | AtomTerm::PurePay(_, _, _, _)
+                    | AtomTerm::Operation(_, _)
                     | AtomTerm::ScalarBoundary(_, _)
                     | AtomTerm::Trim(_)
                     | AtomTerm::Decimal(_)

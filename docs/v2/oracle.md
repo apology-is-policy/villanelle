@@ -1290,6 +1290,7 @@ of another sort is counted by one ([J1]).
 | `mul {s} {t} a A b B` | `mul(s, t)`, with the declared interval `[a, A]` of `s` and `[b, B]` of `t` ([A9]). A bound that is not known is `none` |
 | `pure-alt F [ARGUMENTS]` | `alt_F(t̄)`, the alternative that the pure operation `F` takes ([I10]) |
 | `pure-pay F A I [ARGUMENTS]` | `pay_{F, A, I}(t̄)`, field `I` of the payload of its alternative `A` |
+| `operation-alt "O" [ARGUMENTS]`, `operation-pay "O" A I [ARGUMENTS]` | The same two of a pure built-in operation, named with the types of its operands: `checked_add(u8, u8)` ([I10]) |
 | `parameter-call P [ARGUMENTS]` | `x(t̄)`, a call of the function parameter at index `P` of the control checked ([I8]) |
 | `parameter-alt P [ARGUMENTS]` | `alt_x(t̄)`, the alternative of a decision on the control parameter at index `P` ([I10]) |
 | `parameter-pay P A I [ARGUMENTS]` | `pay_x.A.I(t̄)`, field `I` of the payload of its alternative `A` |
@@ -22043,6 +22044,62 @@ reads the last field of the largest payload. An exclusive borrow has the attribu
 beside its `noalias`. Five faults each fail it: no attribute, the size plus one, the
 alignment of a pointer for each, the size of the tag, and the size of the smaller
 payload. No time was measured.
+
+### 16.639 A built-in operation decided twice, 22 December 2026
+
+`Δ i64(x)` decided twice on one `x` takes the same alternative both times and gives
+the same integer. [I10] of the fact logic says so of every pure operation, and the
+checker knew it of defined controls and control parameters alone (finding RC61). It
+has the two symbols of [I10] for a built-in operation too now
+(`Program::pure_builtin`, `Pure::Builtin`, `AtomTerm::Operation`). The symbols
+belong to the operation at the types of its operands, since the same two numbers
+can have a product at `u16` and none at `u8`. `emit` has an effect and has none,
+and neither has an operation on a resource, a cell, a promise or a future.
+
+The facts are written only for an operation that a body decides at more than one
+site (`asked_again`). A symbol applied at one site stands in no other fact, so
+leaving it out changes no answer, and most bodies ask an operation once. The work
+of the search is what it was on the library, and hardly more elsewhere: 24,143
+theory checks for 24,137 on the port's server, 12,534 for 12,529 on the first 120
+programs of slice 2, 15,780 on those of slice 4 as before, and 22,296 for 22,118 on
+those of slice 5.
+
+`v2/tests/pure_operations.rs` has eight operations, each decided twice on equal
+operands (accepted, and done in both semantics) and on others (refused by [P6], and
+stuck there), and `checked_mul` at two types. The first fails without the repair,
+and the last with symbols that leave the types out.
+
+The code asked no question of the specification.
+
+### 16.640 When checked arithmetic overflows, 22 December 2026
+
+The contracts of `checked_add`, `checked_sub`, `checked_mul` and `checked_div` state
+both of their alternatives (finding RC62; core section 6.6, and the prelude). On
+`overflow` the result is no value of the type, and on the other `value` is the
+result, for a product and a quotient too. So `overflow → ⊥` is accepted where the
+facts bound the operands. The least value of a signed type divided by `-1` is the
+one quotient that overflows, and at an unsigned type `overflow → ⊥` always is.
+
+`resolve` gives the four contracts these conditions (`checked_conditions`), where
+every contract of a built-in operation had none, and the checker reads them as it
+reads those of a declared control (`contract_facts`). An operand whose term is a
+number stands for that number ([I5] of the fact logic): `checked_mul(x, 10)` gives
+`10 · x`. A product of two unknowns keeps the bounds of [A9], which know the types
+of its operands and nothing of a smaller range, so `x ≤ 100 ∧ y ≤ 100` does not
+prove that `checked_mul(x, y)` fits. The work of the search is the same on the
+library and the port's server and on the first 120 programs of slices 2 and 4. On
+those of slice 5 it makes 22,688 theory checks for 22,296.
+
+`v2/tests/checked_conditions.rs` holds the conditions at nine integer types. For each
+operation they are proved in a program that states them (accepted, and done in both
+semantics for a result that fits and one that does not). `overflow → ⊥` is refused
+and stuck where a result can pass the type, and so is a `value` that is another
+number. A signed result can pass either end, and a program that names one end alone is
+refused and stuck. A literal factor or divisor, or a name bound to one, gives a
+multiple or a quotient by a number, and a captured result has the conditions of its
+operation. Three of its four tests fail without the change.
+`each_contract_of_the_prelude_is_proved_by_the_checker_and_holds_in_the_oracle_rs12`
+proves the new text of the prelude.
 
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
