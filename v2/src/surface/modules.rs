@@ -1775,6 +1775,45 @@ impl Renamer<'_> {
         Ok(())
     }
 
+    /// [U6, U22] A Boolean decision can start with the same spelling
+    /// as a control call. Read a function in its own file, including
+    /// when the call is the entire expression. Leave awaited calls
+    /// and receivers of trait controls for the ordinary call rules.
+    fn boolean_call(&self, call: &mut SurfaceCall) -> Option<Expr> {
+        let (name, args) = match call {
+            SurfaceCall::Method {
+                receiver: Expr::Name(head),
+                method,
+                arguments,
+            } if self.aliases.contains_key(head) => (format!("{head}.{method}"), arguments),
+            SurfaceCall::Direct {
+                operation,
+                arguments,
+                mode: CallMode::Sync,
+            } if !self.callables.contains(operation.as_str()) => (operation.clone(), arguments),
+            _ => return None,
+        };
+        let function = if let Some((head, member)) = name.split_once('.') {
+            let module = *self.aliases.get(head)?;
+            lookup(&self.tables[module], member, &[Kind::Function]).is_some()
+        } else {
+            // An unqualified function of the entry file cannot
+            // supply a missing declaration in an imported file.
+            lookup(self.own, &name, &[Kind::Control]).is_none()
+                && (lookup(self.own, &name, &[Kind::Function]).is_some()
+                    || matches!(
+                        name.as_str(),
+                        "clone" | "len" | "count" | "is_scalar_boundary"
+                    )
+                    || (self.interface
+                        && !BUILTIN_OPERATIONS.contains(&name.as_str())
+                        && name != "total_order"
+                        && !builtin_expression(&name)
+                        && lookup(self.entry, &name, &[Kind::Function]).is_some()))
+        };
+        function.then(|| Expr::Call(name, std::mem::take(args)))
+    }
+
     /// The arms of a decision: the outcome groups they name, their
     /// patterns and their targets.
     fn arms(&mut self, arms: &mut [SurfaceArm]) -> Done {
@@ -1927,22 +1966,10 @@ impl Renamer<'_> {
                     Some(ValueSlot::Assign(name)) => self.variable(name, line)?,
                     Some(ValueSlot::AssignPlace(target)) => self.place(target, line)?,
                 }
-                // The bare name in a decision can be a control.
-                // Otherwise keep the expression reading of e.g.
-                // `Δ clone(flag)`, including a file-local function.
-                if let SurfaceOperand::Call(SurfaceCall::Direct {
-                    operation,
-                    arguments,
-                    mode: CallMode::Sync,
-                }) = operand
-                    && matches!(operation.as_str(), "len" | "clone" | "count")
-                    && !self.callables.contains(operation.as_str())
-                    && lookup(self.own, operation, &[Kind::Control]).is_none()
+                if let SurfaceOperand::Call(call) = operand
+                    && let Some(expr) = self.boolean_call(call)
                 {
-                    *operand = SurfaceOperand::Expr(Expr::Call(
-                        std::mem::take(operation),
-                        std::mem::take(arguments),
-                    ));
+                    *operand = SurfaceOperand::Expr(expr);
                 }
                 match operand {
                     SurfaceOperand::Call(call) => self.call(call, line)?,

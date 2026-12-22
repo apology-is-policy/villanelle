@@ -11002,6 +11002,33 @@ impl Elaborator {
                             ctx,
                             out,
                         )?;
+                    } else if let SurfaceCall::Method {
+                        receiver,
+                        method,
+                        arguments,
+                    } = call
+                        && method == "clone"
+                        && arguments.is_empty()
+                    {
+                        // [U12] A trait call, if any, has already been
+                        // resolved. This is the same expression as in
+                        // `Δ (flag.clone())`, including for a local clone.
+                        if *adapter {
+                            return fail(
+                                *line,
+                                "U13",
+                                "`■ Δ` requires a control or operation call as its operand",
+                            );
+                        }
+                        self.elaborate_bool_decision(
+                            *line,
+                            site.as_deref(),
+                            &Expr::Clone(Box::new(receiver.clone())),
+                            arms,
+                            selection,
+                            ctx,
+                            out,
+                        )?;
                     } else if let Some((op_name, core_args, contract)) =
                         self.resolve_builtin_call(call, selection, ctx, out, *line)?
                     {

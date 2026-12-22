@@ -4565,3 +4565,108 @@ pub control sample() ■ answer {n:u32}
         "names an import",
     );
 }
+
+#[test]
+fn a_boolean_method_keeps_its_meaning_in_a_decision_rs50() {
+    let extra = "pub struct spare {x:u32}";
+    for before in [
+        "",
+        "function clone(x:bool):bool := ¬x",
+        "control clone(x:bool) ■ chosen {v:bool}\n│ ■ chosen {¬x}\n╵",
+    ] {
+        for expression in ["flag.clone()", "(flag.clone())"] {
+            let input = format!(
+                "{before}\n\npub control sample() ■ answer {{n:u32}}
+│ flag := true
+│ Δ {expression}: true → ■ answer {{7}} │ false → ■ answer {{99}}
+╵"
+            );
+            formatted_calls(&input, extra);
+            refused_rs29(
+                &input.replace("true →", "wrong →"),
+                extra,
+                "U7",
+                "alternative of `bool`",
+            );
+        }
+    }
+    let input = "control relay(clone:bool → bool) ■ answer {n:u32}
+│ flag := true
+│ Δ (flag.clone()): true → ■ answer {7} │ false → ■ answer {98}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ forward relay(x ↦ ¬x)
+╵";
+    formatted_calls(input, extra);
+    refused_rs29(
+        &input.replace("(flag.clone())", "flag.clone(1)"),
+        extra,
+        "U12",
+        "not a built-in method",
+    );
+}
+
+#[test]
+fn a_boolean_decision_cannot_see_a_callers_function_rs51() {
+    let entry = "function flip(x:bool):bool := ¬x
+
+pub control sample() ■ answer {n:u32}
+│ forward unit.select()
+╵";
+    let library = "pub control select() ■ answer {n:u32}
+│ flag := true
+│ Δ flip(flag): true → ■ answer {7} │ false → ■ answer {98}
+╵";
+    let defined = format!("pub function flip(x:bool):bool := x\n\n{library}");
+    formatted_calls(entry, &defined);
+    formatted_calls(entry.split_once("\n\n").unwrap().1, &defined);
+    refused_rs29(entry, library, "U22", "outside this file");
+}
+
+#[test]
+fn a_qualified_boolean_call_can_be_the_entire_decision_rs51() {
+    for name in [
+        "flip",
+        "clone",
+        "len",
+        "count",
+        "trim",
+        "cell",
+        "is_scalar_boundary",
+    ] {
+        for (parameters, arguments, body) in [("", "", "true"), ("x:bool", "true", "x")] {
+            let library = format!("pub function {name}({parameters}):bool := {body}");
+            let entry = format!(
+                "pub control sample() ■ answer {{n:u32}}
+│ Δ unit.{name}({arguments}): true → ■ answer {{7}} │ false → ■ answer {{98}}
+╵"
+            );
+            formatted_calls(&entry, &library);
+            refused_rs29(
+                &entry,
+                library.strip_prefix("pub ").unwrap(),
+                "U22",
+                "is not `pub`",
+            );
+            let statement = format!(
+                "pub control sample() ■ answer {{n:u32}}
+│ unit.{name}({arguments})
+│ ■ answer {{7}}
+╵"
+            );
+            refused_rs29(&statement, &library, "U22", "where a control is expected");
+        }
+    }
+    let entry = "pub control sample() ■ answer {n:u32}
+│ Δ is_scalar_boundary(\"a\",0): true → ■ answer {7} │ false → ■ answer {98}
+╵";
+    let library = "pub struct spare {x:u32}";
+    formatted_calls(entry, library);
+    refused_rs29(
+        &entry.replace("true →", "wrong →"),
+        library,
+        "U7",
+        "alternative of `bool`",
+    );
+}
