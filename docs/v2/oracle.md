@@ -21375,7 +21375,8 @@ object that has taken the name since.
 the host against real sockets, with seventeen failures of the system calls.
 `endpoints.rs` drives the executable, with a killed server among the cases.
 `tests/both.sh` now runs 54 of the 63 cases of `testserv.c`, two of them on Unix
-sockets. The other nine concern the log. BOTH-B580-CP1
+sockets. The other nine concern the log. On hosted Linux the 54 cases and eight
+clients pass on both servers.
 
 BREAKS-B580-CP1 Drafted by Astra. Taking an abandoned name was added in the
 review: the draft refused it.

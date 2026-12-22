@@ -765,8 +765,8 @@ the log.
 `tests/both.sh "$clone" /tmp/queue` runs this selection and then the
 twelve clients of the sections below that end by themselves. The job
 `queue` of the workflow `.github/workflows/v2.yml` does the same on
-Linux for every push to `main` that changes `v2`. The programs that
-compare log files are still run by hand.
+Linux for every push to `main` that changes `v2`, and lets
+[each server read the other's log](#the-log-beside-the-original).
 
 On Linux the script leaves out four clients, `stall`, `cross_lease`,
 `copy_lifetime` and `reader`. Each waits for the deadline of a quiet
