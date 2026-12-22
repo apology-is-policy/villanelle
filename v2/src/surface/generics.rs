@@ -271,7 +271,8 @@ fn associated_size(
 }
 
 /// [U25] Within an implementation a type assignment can name
-/// any other associated type, including one written later.
+/// any other associated type, including one written later. Its own
+/// name is the file's type, which the merge of the files has checked.
 /// Visit each definition after its dependencies. Use a stack
 /// of our own even for a long chain of aliases.
 fn associated_order<'a>(
@@ -307,6 +308,7 @@ fn associated_order<'a>(
                 .expect("an implementation gives the type");
             for component in super::written_components(ty) {
                 if let Type::Named(name) = component
+                    && *name != member.name
                     && let Some(&next) = assigned.get(name.as_str())
                 {
                     pending.push((next, false));
@@ -711,15 +713,21 @@ impl Instances {
             let size = associated_size(&value, &sizes, member.line)?;
             // Names in an assignment are checked before substitution.
             // The assignment may be absent from every signature.
+            let others: Vec<String> = declared
+                .types
+                .iter()
+                .filter(|other| *other != name)
+                .cloned()
+                .collect();
             self.walk_type(
                 &mut value,
                 member.line,
                 Some(&TraitScope {
-                    types: Some(&declared.types),
+                    types: Some(&others),
                     names,
                 }),
             )?;
-            names.require_owned(&value, &declared.types, trait_name == ITERATOR, member.line)?;
+            names.require_owned(&value, &others, trait_name == ITERATOR, member.line)?;
             substitute(&mut value, &map, member.line)?;
             no_cell(
                 &format!("the associated type `{name}` of an implementation is"),

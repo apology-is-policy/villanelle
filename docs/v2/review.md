@@ -7981,7 +7981,7 @@ side by side. A trait refuses a capture of a control that lends its result.
 
 RS33, RS34 and RS35 were closed on 22 December 2026 (oracle 16.610).
 Associated types are resolved among themselves, without cycles and within
-v1's limits. A local value, a task set and a callable parameter keep their
+v1's limits, and `type x := x` gives the file's own type `x`. A local value, a task set and a callable parameter keep their
 meaning beside a generic declaration of the same name.
 
 RS36 and RS37 were closed on 22 December 2026 (oracle 16.611), as the author

@@ -2539,6 +2539,210 @@ fn an_associated_name_means_the_same_in_either_order_rs33() {
     }
 }
 
+fn own_rs33(declarations: &str, bag: &str, seed: &str, row: &str) -> String {
+    format!(
+        "trait watcher
+│ type bag
+│ type seed
+│ control peek(with: &self, row: &bag, rest: &seed) ■ good {{n:u32}}
+╵
+
+struct eye {{n:u32}}
+
+{declarations}
+
+implement watcher for eye
+│ type bag := {bag}
+│ type seed := {seed}
+│ control peek(with: &self, row: &bag, rest: &seed) ■ good {{n:u32}}
+│ │ ■ good {{7}}
+│ ╵
+╵
+
+control ask<p: watcher>(by: &p, row: &p.bag, rest: &p.seed) ■ answer {{n:u32}}
+│ Δ by.peek(row, rest)
+│ └ good {{n}} → ■ answer {{n}}
+╵
+
+pub control bound() ■ answer {{n:u32}}
+│ by := eye {{3}}
+{row}
+│ forward ask(by, row, rest)
+╵
+"
+    )
+}
+
+// The same program as the only file, and as a library whose
+// caller has another type of each of its names.
+fn own_name_rs33(library: &str) {
+    let alone = library.replace("pub control bound", "pub control sample");
+    done_and_accepted_rs29(&alone, "pub struct spare {x:u32}");
+    for caller in ["", "struct bag {other:bool}\n\nstruct seed {other:bool}"] {
+        done_and_accepted_rs29(&caller_rs29(caller), library);
+    }
+}
+
+#[test]
+fn an_associated_type_is_given_by_the_files_type_of_its_name_rs33() {
+    let data = "struct bag {n:u32}\n\nstruct tag<t> {v:u32}";
+    let one = "│ row := bag {7}";
+    for (bag, row) in [
+        ("bag", one),
+        ("[bag]", "│ row: [bag] := [bag {7}]"),
+        ("tag<bag>", "│ row: tag<bag> := tag {7}"),
+        ("u32 ⇀ bag", "│ row: u32 ⇀ bag := ∅"),
+    ] {
+        // A name beside it is still the type given, in either order.
+        for (seed, rest) in [
+            ("u32", "│ rest: u32 := 1"),
+            ("[bag]", "│ rest: [REST] := []"),
+        ] {
+            let rest = rest.replace("REST", bag);
+            let library = own_rs33(data, bag, seed, &format!("{row}\n{rest}"));
+            own_name_rs33(&library);
+            let given = format!("│ type bag := {bag}\n│ type seed := {seed}\n");
+            let swapped = format!("│ type seed := {seed}\n│ type bag := {bag}\n");
+            assert!(library.contains(&given));
+            own_name_rs33(&library.replace(&given, &swapped));
+        }
+    }
+    // The body reads the field, so the type is the one of this file.
+    let read = own_rs33(data, "bag", "u32", &format!("{one}\n│ rest: u32 := 1"))
+        .replace("■ good {7}", "other := bag {row.n}\n│ │ ■ good {other.n}");
+    own_name_rs33(&read);
+    own_name_rs33(&own_rs33(
+        "variant bag: vacant │ one {n:u32}",
+        "bag",
+        "u32",
+        "│ row: bag := bag.vacant\n│ rest: u32 := 1",
+    ));
+    // Every file can name a resource, whichever declares it.
+    let tag = "struct tag<t> {v:u32}";
+    let host = "extern resource bag";
+    let rows = "│ row: tag<bag> := tag {7}\n│ rest: u32 := 1";
+    let declared = own_rs33(&format!("{host}\n\n{tag}"), "tag<bag>", "u32", rows);
+    done_and_accepted_rs29(&caller_rs29(""), &declared);
+    let named = own_rs33(tag, "tag<bag>", "u32", rows);
+    done_and_accepted_rs29(&caller_rs29(host), &named);
+}
+
+#[test]
+fn an_associated_type_given_by_its_own_name_keeps_the_rules_of_that_type_rs33() {
+    let entry = caller_rs29("struct bag {n:u32}");
+    let row = "│ row: u32 := 7\n│ rest: u32 := 1";
+    for (declarations, bag, seed, clause, part) in [
+        (
+            "",
+            "bag",
+            "u32",
+            "U25",
+            "the associated type `bag` depends on itself",
+        ),
+        (
+            "",
+            "[bag]",
+            "u32",
+            "U25",
+            "the associated type `bag` depends on itself",
+        ),
+        (
+            "outcome bag: one {n:u32} │ two",
+            "bag",
+            "u32",
+            "U25",
+            "depends on itself",
+        ),
+        // Through another associated type it is a cycle even here.
+        (
+            "struct bag {n:u32}",
+            "seed",
+            "bag",
+            "U25",
+            "depends on itself",
+        ),
+        (
+            "struct bag {n:u32}",
+            "[bag]",
+            "tag<seed>",
+            "U25",
+            "`seed` depends on itself",
+        ),
+        (
+            "struct bag<t> {n:t}",
+            "bag",
+            "u32",
+            "U24",
+            "`bag` is generic",
+        ),
+        (
+            "view struct bag {n:&u32}",
+            "bag",
+            "u32",
+            "W6",
+            "is a borrow or view",
+        ),
+        ("struct bag {n:cell<u32>}", "bag", "u32", "W16", "cell"),
+    ] {
+        let library = own_rs33(
+            &format!("{declarations}\n\nstruct tag<t> {{v:u32}}"),
+            bag,
+            seed,
+            row,
+        );
+        refused_rs29(&entry, &library, clause, part);
+    }
+    // A type that callers can see names only what they can see.
+    let shown = own_rs33(
+        "struct bag {n:u32}",
+        "bag",
+        "u32",
+        "│ row := bag {7}\n│ rest: u32 := 1",
+    )
+    .replace("trait watcher", "pub trait watcher")
+    .replace("struct eye", "pub struct eye");
+    refused_rs29(&entry, &shown, "U25", "names `bag`, which is not `pub`");
+    done_and_accepted_rs29(&entry, &shown.replace("struct bag", "pub struct bag"));
+}
+
+#[test]
+fn an_iterator_gives_the_files_type_item_as_its_item_rs33() {
+    let library = "struct item {n:u32}
+
+view struct cursor {rows:&[item], at:usize}
+
+implement iterator for cursor
+│ type item := item
+│ control next(it: &~cursor) ■ found {value: &item ∈ it.*} │ finished
+│ │ ? it.at ≥ len(it.rows) → ■ finished
+│ │ value: &item := it.rows[it.at]
+│ │ it.at ← it.at + 1
+│ │ ■ found {value}
+│ ╵
+╵
+
+control scan<p: iterator>(source: p) ■ answer {n:u32}
+│ ∀ x ∈ source
+│ ║ ■ answer {7}
+│ ■ answer {0}
+╵
+
+pub control bound() ■ answer {n:u32}
+│ rows := [item {5}]
+│ forward scan(cursor {rows, 0})
+╵
+";
+    own_name_rs33(library);
+    refused_rs29(
+        &caller_rs29("struct item {n:u32}"),
+        &library
+            .replace("struct item", "struct entry")
+            .replace("[item", "[entry"),
+        "U25",
+        "the associated type `item` depends on itself",
+    );
+}
+
 fn chain_rs33(definitions: &[(String, String)], extra: &str) -> String {
     let names = definitions
         .iter()

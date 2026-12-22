@@ -1243,8 +1243,13 @@ the C interface it keeps the written one.
   associated type and every control of `t` exactly once: a type or a control
   that `t` does not declare, one given twice and one left out are errors. In
   the type given for an associated type, `self` is τ, and the names of the
-  trait's associated types are those types, in any order. No type given may
-  depend on itself, whether or not anything uses it. As in v1
+  trait's associated types are those types, in any order. The type given for
+  `x` is the one place where `x` is not the associated type: in
+  `type x := [x]` it is the struct or variant `x` of the file, or a host
+  resource of that name. A declaration of a file that imports this one does
+  not count. No type given may depend on itself, whether or not anything uses
+  it: `type x := x` in a file without such a type is an error, and so are
+  `type x := y` and `type y := x` in any file. As in v1
   (`docs/traits.md`), such a type is expanded to a depth of 64 at most, and its
   core spelling has at most 16,384 bytes of UTF-8. The depth is 0 at the type
   given and grows by one at each part of a type and at each name followed.
@@ -1732,7 +1737,7 @@ and what asked for it:
 | 22 December 2026 | Section 4.2 says where a constructor without braces is a value and that a name bound in scope hides its type; [U22] says that a bare name is never looked up in another file. | The reader asked for a move mark on such a constructor, read a field of a library's parameter as a constructor, and let a library use what the entry file declares (RS27 to RS29, oracle 16.607). |
 | 22 December 2026 | [U22] says which declaration `a.m` means where a file uses one name for several kinds; [U25] says that the types in a trait's signatures are checked at the trait. | `unit.mark` could need the wrong one of three declarations to be `pub`, and a trait that nothing implements could hold a cell or name a type that does not exist (RS29 to RS31, oracle 16.608). |
 | 22 December 2026 | [U24] separates a generic type from a generic callable of the same name and refuses two of one kind; [U25] says that `self` is the implementing type in the type given for an associated type. | The later of two generic declarations replaced the earlier one without a word, a call could ask for an instance of a struct, and `type bag := tag<[self]>` was not the type that a method wrote (RS32, RS33, oracle 16.609). |
-| 22 December 2026 | [U25] says that associated types may refer to each other in any order, that none depends on itself, and how far they are expanded. | A sibling's name was looked up in the caller's file, a cycle was accepted, and a printed name could hold an unresolved argument (RS33, oracle 16.610). |
+| 22 December 2026 | [U25] says that associated types may refer to each other in any order, that none depends on itself, what `type x := x` means, and how far they are expanded. | A sibling's name was looked up in the caller's file, a cycle was accepted, and a printed name could hold an unresolved argument (RS33, oracle 16.610). |
 | 22 December 2026 | Section 4 keeps the names of the built-in types for the built-in types, in every file. | The author's choice of 20 December. An imported file could declare a struct `u32` (RS37, oracle 16.611). |
 | 22 December 2026 | [U23] separates a variant, a callable parameter and an operation of one name. | The author's choice of 20 December for a variant and a control. A decision on the variant called the control and gave its answer (RS36, oracle 16.611). |
 | 22 December 2026 | Section 4.3 writes the type of a captured result `outcome<signal>` in every case, and [U24] asks that each name in a type argument be declared. | The author's choice of 20 December. A bare `signal` could take a private outcome of the caller, and an argument that no field stores was never looked up (RS38, oracle 16.612). |
