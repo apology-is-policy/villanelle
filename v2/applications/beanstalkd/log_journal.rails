@@ -1,7 +1,10 @@
+import "held.rails" as held
 import "jobs.rails" as jobs
+import "log_delete.rails" as deletion
 import "log_insert.rails" as insert
 import "log_tail.rails" as tail
 import "log_writers.rails" as series
+import "ownership.rails" as ownership
 import "session.rails" as session
 
 pub variant destination: memory │ disk {files: series.writers}
@@ -81,6 +84,45 @@ pub control finish(
 │ ├ missing       → ■ missing
 │ ├ overflow      → ■ overflow
 │ ├ too_large     → ■ too_large
+│ └ blocked {cause} →
+│   ┆ line.status ← state.blocked {cause}
+│   ┆ ■ blocked {cause}
+╵
+
+control erase(
+    common: &cell<session.queue>, line: &~journal, book: &~held.ledger, id: u64
+)
+    ■ deleted │ missing │ blocked {cause: problem}
+    uses file.write
+│ Δ ~line.sink
+│ ├ memory →
+│ │ ┆ Δ ownership.delete(common, ~book, id)
+│ │ ┆ ├ deleted      → ■ deleted
+│ │ ┆ ├ missing      → ■ missing
+│ │ ┆ └ inconsistent → ■ blocked {problem.inconsistent}
+│ └ disk {w} →
+│   ┆ q: &~session.queue := ~open(common)
+│   ┆ Δ deletion.remove(~q, ~w, ~book, id, ~line.header)
+│   ┆ ├ deleted                 → ■ deleted
+│   ┆ ├ missing                 → ■ missing
+│   ┆ ├ inconsistent            → ■ blocked {problem.inconsistent}
+│   ┆ ├ stopped {cause, errors} → ■ blocked {problem.stopped {cause, errors}}
+│   ┆ ├ no_space                → ■ blocked {problem.no_space}
+│   ┆ └ failed                  → ■ blocked {problem.failed}
+╵
+
+┄ A missing job does not spend a reservation. An append
+┄ failure stops every further change, including a later put.
+pub control remove(
+    common: &cell<session.queue>, group: &cell<journal>, book: &~held.ledger, id: u64
+)
+    ■ deleted │ missing │ blocked {cause: problem}
+    uses file.write
+│ line: &~journal := ~open(group)
+│ Δ line.status: running │ blocked {prior} → ■ blocked {prior}
+│ Δ erase(common, ~line, ~book, id)
+│ ├ deleted → ■ deleted
+│ ├ missing → ■ missing
 │ └ blocked {cause} →
 │   ┆ line.status ← state.blocked {cause}
 │   ┆ ■ blocked {cause}
