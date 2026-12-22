@@ -21,6 +21,7 @@ pub control store(
 │ ├ created {file}
 │ ├ exists      → ■ create_failed
 │ ├ unsupported → ■ create_failed
+│ ├ no_space    → ■ create_failed
 │ └ failed      → ■ create_failed
 │ r := log.record {
 │     id, 42, 0, 1000000000, size, 1, 0, 0, 0, 0, 0, 0, state}
@@ -63,3 +64,4 @@ pub control store(
 //! run store(88, 1, 6, 3, true, "default", [97, 0, 255, 98]) with [queue_writer_create -> created {queue_writer#24}; queue_writer_append -> written; queue_writer_close -> failed] => done close_failed {} trace [queue_writer_create(1, 88, [7, 0, 0, 0]) -> created {queue_writer#24}; queue_writer_append(queue_writer#24, [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 42, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 202, 154, 59, 0, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0], [], []) -> written; queue_writer_close(queue_writer#24, true) -> failed]
 //! run store(4096, 256, 6, 1, true, "", []) with [queue_writer_create -> created {queue_writer#25}; queue_writer_append -> written; queue_writer_close -> closed] => done written {} trace [queue_writer_create(1, 4096, [7, 0, 0, 0]) -> created {queue_writer#25}; queue_writer_append(queue_writer#25, [0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 42, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 202, 154, 59, 0, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0], [], []) -> written; queue_writer_close(queue_writer#25, true) -> closed]
 //! run store(4096, 1, 2147483647, 4, true, "default", [97, 0, 255, 98]) with [queue_writer_create -> created {queue_writer#26}; queue_writer_append -> written; queue_writer_close -> closed] => done written {} trace [queue_writer_create(1, 4096, [7, 0, 0, 0]) -> created {queue_writer#26}; queue_writer_append(queue_writer#26, [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 42, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 202, 154, 59, 0, 0, 0, 0, 255, 255, 255, 127, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0], [], []) -> written; queue_writer_close(queue_writer#26, true) -> closed]
+//! run store(4096, 1, 6, 1, false, "default", [97, 0, 255, 98]) with [queue_writer_create -> no_space] => done create_failed {} trace [queue_writer_create(1, 4096, [7, 0, 0, 0]) -> no_space]
