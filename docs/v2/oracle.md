@@ -21378,8 +21378,9 @@ the host against real sockets, with seventeen failures of the system calls.
 sockets. The other nine concern the log. On hosted Linux the 54 cases and eight
 clients pass on both servers.
 
-BREAKS-B580-CP1 Drafted by Astra. Taking an abandoned name was added in the
-review: the draft refused it.
+Of two breaks of the changed lines one fails a case. The other takes the limit
+itself where the limit is equal, which is the same number. Drafted by Astra.
+Taking an abandoned name was added in the review: the draft refused it.
 
 ### 16.618 A log with several tubes is read into one order, 22 December 2026
 
@@ -21405,7 +21406,12 @@ not use the log yet.
 Five fixtures: `log_jobs` (25 cases), `log_walk` (35), `log_names` (88),
 `log_change` (47) and `log_finish` (32).
 
-BREAKS-B580-CP2 Drafted by Astra.
+`rebuild_damage` (9) and `replay_damage` (4) harm one part of the book that
+nothing else reads. Of 166 breaks of the changed lines 142 fail a case, the
+checker refuses 13 and six do not elaborate. Five change no run: four sit
+behind a check that has just been made, and without the fifth, the slot of the
+front job, two rows lead to one job, which the queues refuse to take twice.
+Drafted by Astra.
 
 ### 16.619 Named tubes from several log files, and a record cut short, 22 December 2026
 
@@ -21429,7 +21435,10 @@ Fixtures: `log_segments` (102 cases), `log_loader` (63), `log_restart` (60)
 and `log_index` (37). `replay_segment` cuts a burial and a put at each of
 their bytes. The rule for a record cut short was added in the review.
 
-BREAKS-B580-CP3 Drafted by Astra.
+Of 47 breaks 34 fail a case, the checker refuses six and four do not elaborate.
+Three change no run: two answers that a sorted listing and an empty book cannot
+give, and an end of the file that the next step finds as well.
+Drafted by Astra.
 
 ### 16.620 What a restart must know before it opens a file for writing, 22 December 2026
 
@@ -21451,7 +21460,10 @@ both versions of the log. `log_oldest.sh`, `log_preallocate.sh` and
 `log_session.sh` compare the same with 12 directories and 92 restarts of the
 original.
 
-BREAKS-B580-CP4 Drafted by Astra.
+Of 59 breaks 44 fail a case and five do not elaborate. Ten change no run: seven
+make the contract of `plan` say less, two are answers that the checks before
+them exclude, and one assigns a number equal to the old one.
+Drafted by Astra.
 
 ### 16.621 A writer keeps its handle and its counts together, 22 December 2026
 
@@ -21471,7 +21483,10 @@ Fixtures: `log_initial` (506 cases), `log_open` (182), `log_slot` (113),
 calls under them: `range_test.c` in each of four files, `spend_test.c` after
 each byte of two records and `log_shutdown_test.c` with up to 33 files.
 
-BREAKS-B580-CP5 Drafted by Astra.
+Of 79 breaks 61 fail a case and the checker refuses five. Thirteen change no
+run: four make the contract of `plan` say less, and nine are answers of a step
+whose input the plan or the reading of the slot has just accepted.
+Drafted by Astra.
 
 ### 16.622 A live job is written as a record, 22 December 2026
 
@@ -21490,7 +21505,9 @@ live job through a record into a new queue), `log_publish` (67) and
 `log_history` (47). `log_history_read` writes two files, takes the lock again
 and reads them back. `log_history.sh` starts the original on the same files.
 
-BREAKS-B580-CP6 Drafted by Astra.
+Of 38 breaks 35 fail a case. Three change no run: the job was found two lines
+earlier, twice, and an update has no size that could be refused.
+Drafted by Astra.
 
 ### 16.623 Reserving space across several files, 22 December 2026
 
@@ -21515,7 +21532,12 @@ Fixtures: `log_booking` (95 cases), `log_current` (104), `log_writers` (97),
 `log_tail` (92), `log_rotate` (88), `log_reach` (79) and `log_prefix` (30).
 `log_same_file` compares 567 sequences of three writes byte by byte.
 
-BREAKS-B580-CP7 Drafted by Astra.
+Of 162 breaks 132 fail a case, the checker refuses 15 and three do not elaborate.
+Twelve change no run: nine are answers that the plan of the range or the
+booking before them excludes, one makes a contract say less, one chooses the
+other of two ways to take the first file out of the vector, and one is a limit
+that the reading of the last file has checked.
+Drafted by Astra.
 
 ### 16.624 A write that ends in another file, 22 December 2026
 
@@ -21533,11 +21555,15 @@ BREAKS-B580-CP7 Drafted by Astra.
 - *The split* of a long range is `log_split.rails`. It moves and closes in the
   same order as single steps.
 
-Fixtures: `log_repair` (106 cases), `log_settle` (115), `log_commit` (72) and
+Fixtures: `log_repair` (107 cases), `log_settle` (115), `log_commit` (73) and
 `log_split` (38). `log_real_rotate` runs 1,071 sequences on real files, and
 `log_rotation.sh` starts the original on what they leave.
 
-BREAKS-B580-CP8 Drafted by Astra.
+Of 58 breaks 43 fail a case, the checker refuses eight and two do not elaborate.
+Five change no run: two meet a second check of the same fact, one asks for a
+place that was read before, one asks for a file after a step that leaves one,
+and one chooses the other way to take the first file out of the vector.
+Drafted by Astra.
 
 ### 16.625 A start opens every file before it shows a queue, 22 December 2026
 
@@ -21555,7 +21581,10 @@ at 115. Two programs in C follow real files: `log_real_advance_test.c` with a
 failure of each open, cut and close on the way, and `log_real_start_test.c` with
 168 starts, among them files that another program put there first.
 
-BREAKS-B580-CP9 Drafted by Astra.
+`writer_damage` (5) asks a group without files. Of 14 breaks ten fail a case and
+the checker refuses one. Three change no run: the same plan was accepted before
+the files were read.
+Drafted by Astra.
 
 ### 16.626 A put is in the log before its client is told, 22 December 2026
 
@@ -21578,7 +21607,10 @@ into a queue harmed in four ways. `log_real_put` writes, restarts and writes
 again, and `log_real_put.sh` lets the original read the result. The server itself
 does not open a log yet.
 
-BREAKS-B580-CP10 Drafted by Astra.
+Of 50 breaks 39 fail a case, the checker refuses one and four do not elaborate.
+Six change no run: five are answers that the reservation just made excludes, and
+one makes a contract say less.
+Drafted by Astra.
 
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
