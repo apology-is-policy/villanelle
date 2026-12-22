@@ -106,7 +106,14 @@ impl Solver {
             }
             AtomTerm::EmptyMap(key, value) => Some(Content::EmptyMap(key.clone(), value.clone())),
             AtomTerm::StrLit(text) => Some(Content::Text(text.clone())),
-            _ => None,
+            // A struct of which every field is a term is made of them, as
+            // [A4] says.
+            _ => {
+                let (struct_id, named) = self.whole.get(&id)?;
+                let value = |field| model.get(field).cloned().unwrap_or_default();
+                let fields = named.iter().map(value).collect();
+                Some(Content::Struct(*struct_id, fields))
+            }
         }
     }
 
@@ -534,20 +541,27 @@ impl Solver {
                         field_idx,
                         ..
                     } => {
-                        let whole = base.eval(int_model);
+                        let value_of_base = base.eval(int_model);
                         let argument = fixed
                             .structs
-                            .get(&(*struct_id, whole.clone()))
+                            .get(&(*struct_id, value_of_base.clone()))
                             .and_then(|ctor| match &self.terms[*ctor] {
                                 AtomTerm::StructCtor(_, args) => args.get(*field_idx),
                                 _ => None,
                             })
                             .map(|argument| argument.eval(int_model));
                         Some(argument.unwrap_or_else(|| {
+                            // A struct within a struct is the number of its
+                            // content, as a name of one is below.
+                            let own = if self.whole.contains_key(&id) {
+                                self.number_of(id, &mut contents, &fixed, int_model)
+                            } else {
+                                zero.clone()
+                            };
                             fixed
                                 .fields
-                                .entry((*struct_id, *field_idx, whole))
-                                .or_insert_with(|| zero.clone())
+                                .entry((*struct_id, *field_idx, value_of_base))
+                                .or_insert(own)
                                 .clone()
                         }))
                     }
@@ -597,18 +611,14 @@ impl Solver {
             // A struct of which nothing is said but its fields is the
             // number of its content, as a constructor term of those fields
             // would be.
-            for (base, sid, named) in &self.whole {
+            for base in self.whole.keys() {
                 if constrained.contains(base)
                     || defined.contains(base)
                     || !matches!(self.terms[*base], AtomTerm::Var { .. })
                 {
                     continue;
                 }
-                let of_fields = named
-                    .iter()
-                    .map(|field| int_model.get(field).cloned().unwrap_or_default())
-                    .collect();
-                let v = contents.number(&fixed.known, Content::Struct(*sid, of_fields));
+                let v = self.number_of(*base, &mut contents, &fixed, int_model);
                 if int_model.get(base) != Some(&v) {
                     int_model.insert(*base, v);
                     changed = true;
@@ -620,7 +630,8 @@ impl Solver {
         }
     }
 
-    /// The number of the content of the constructor term `id`.
+    /// The number of the content of the term `id`, which is a constructor
+    /// term or a struct of which every field is a term.
     fn number_of(
         &self,
         id: TermId,
@@ -632,5 +643,90 @@ impl Solver {
             Some(content) => contents.number(&fixed.known, content),
             None => model.get(&id).cloned().unwrap_or_default(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::terms::TheoryAtomId;
+
+    const INNER: StructId = 0;
+    const OUTER: StructId = 1;
+
+    fn field(solver: &mut Solver, base: TermId, struct_id: StructId, field_idx: usize) -> TermId {
+        let id = solver.intern_term(AtomTerm::Field {
+            base: LinearTerm::var(base),
+            struct_id,
+            field_idx,
+            int_ty: None,
+            is_bool: false,
+            is_value_term: true,
+        });
+        if (struct_id, field_idx) == (OUTER, 0) {
+            solver.term_sorts.insert(id, SortTag::Struct(INNER));
+        }
+        id
+    }
+
+    /// The rows of an equation.
+    fn equal(solver: &mut Solver, left: &LinearTerm, right: &LinearTerm) -> Vec<Row> {
+        let mut rows = Vec::new();
+        for (low, high) in [(left, right), (right, left)] {
+            let node = solver.le(low, high);
+            let node = solver.bdd.node(node);
+            let atom: TheoryAtomId = node.var - solver.first_theory_var;
+            let row = &solver.theory_atoms[atom];
+            rows.push(if node.high == crate::bdd::TRUE {
+                row.clone()
+            } else {
+                row.complement()
+            });
+        }
+        rows
+    }
+
+    /// A struct of which every field is known is its content, as a
+    /// constructor term is: a name of one, also where rows say that it is
+    /// another name, and a struct within a struct. With another number for
+    /// each of them a model failed [A4] for every two of one content.
+    #[test]
+    fn a_struct_of_known_fields_has_the_number_of_its_content() {
+        let mut solver = Solver::new(Vec::new());
+        solver.register_struct_arity(INNER, 2);
+        solver.register_struct_arity(OUTER, 2);
+        let mut name = |name: &str, sort: StructId| {
+            let id = solver.fresh_var(name.to_string(), None, true);
+            solver.term_sorts.insert(id, SortTag::Struct(sort));
+            id
+        };
+        let [alone, first, second, other] =
+            ["alone", "first", "second", "other"].map(|text| name(text, INNER));
+        let outer = name("outer", OUTER);
+        let within = field(&mut solver, outer, OUTER, 0);
+        field(&mut solver, outer, OUTER, 1);
+        let mut rows = Vec::new();
+        for (base, last) in [(alone, 2), (first, 2), (within, 2), (other, 3)] {
+            for (field_idx, value) in [(0, 1), (1, last)] {
+                let part = field(&mut solver, base, INNER, field_idx);
+                let value = LinearTerm::from_i128(value);
+                rows.extend(equal(&mut solver, &LinearTerm::var(part), &value));
+            }
+        }
+        let [left, right] = [first, second].map(LinearTerm::var);
+        rows.extend(equal(&mut solver, &left, &right));
+        let fields = [1, 2].map(LinearTerm::from_i128).to_vec();
+        let made = solver.intern_term(AtomTerm::StructCtor(INNER, fields));
+        solver.instantiate_all();
+
+        let crate::lia::Outcome::Sat(mut model) = crate::lia::solve(&rows, &mut 1000) else {
+            panic!("the rows have a model");
+        };
+        solver.complete_int_model(&rows, &BTreeMap::new(), &mut model);
+        for same in [alone, first, second, within] {
+            assert_eq!(model[&same], model[&made], "{:?}", solver.terms[same]);
+        }
+        assert_ne!(model[&other], model[&made]);
+        assert!(rows.iter().all(|row| row.holds(&model)));
     }
 }
