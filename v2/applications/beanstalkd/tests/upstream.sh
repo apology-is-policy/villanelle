@@ -5,13 +5,13 @@ set -eu
 group=default
 if [ "$#" -eq 3 ]; then
     case $3 in
-        --named|--unix) group=$3; set -- "$1" "$2" ;;
+        --named|--unix|--binlog) group=$3; set -- "$1" "$2" ;;
     esac
 fi
 if [ "$#" -lt 2 ] || [ "$#" -gt 4 ] || [ ! -x "$2" ] || \
     { [ "$#" -ge 3 ] && [ ! -x "$3" ]; } || \
     { [ "$#" -eq 4 ] && [ "$4" != --large ]; }; then
-    echo "usage: $0 BEANSTALKD_GIT_DIR QUEUE_EXECUTABLE [--named | --unix | CLIENT [--large]]" >&2
+    echo "usage: $0 BEANSTALKD_GIT_DIR QUEUE_EXECUTABLE [--named | --unix | --binlog | CLIENT [--large]]" >&2
     exit 2
 fi
 revision=25085c5f090031fd7110613a77fd6f816681d801
@@ -54,6 +54,9 @@ if [ -n "${QUEUE_TEST_CLIENT:-}" ]; then
     printf '\n#include "client.h"\n' >> selected.c
     set -- local_client
     echo "local client"
+elif [ "$group" = --binlog ]; then
+    set -- binlog_empty_exit binlog_bury binlog_basic binlog_size_limit \
+        binlog_allocation binlog_read
 elif [ "$group" = --unix ]; then
     set -- peek_ok_unix unix_auto_removal
 else

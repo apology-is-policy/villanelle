@@ -13,6 +13,8 @@ mod endpoints;
 mod half_close;
 #[path = "../applications/beanstalkd/tests/held.rs"]
 mod held;
+#[path = "../applications/beanstalkd/tests/journal.rs"]
+mod journal;
 #[path = "../applications/beanstalkd/tests/observer.rs"]
 mod observer;
 #[path = "../applications/beanstalkd/tests/offer_order.rs"]
@@ -37,7 +39,7 @@ use std::{
 use traffic::connect;
 
 fn exercise(exe: &Path) {
-    let usage = "usage: queue [-l 127.0.0.1|unix:path] [-p port] [-z max-job-bytes]\n";
+    let usage = "usage: queue [-l 127.0.0.1|unix:path] [-p port] [-z max-job-bytes] [-b directory] [-s file-bytes]\n";
     Server::spawn(exe, &["-h"]).expect(0, usage, "");
     for args in [
         &["-l", "0.0.0.0"][..],
@@ -53,7 +55,17 @@ fn exercise(exe: &Path) {
         &["-z", "18446744073709551616"],
         &["-z", " 2"],
         &["-z"],
-        &["-b", "unused"],
+        &["-b"],
+        &["-b", ""],
+        &["-s"],
+        &["-s", ""],
+        &["-s+4"],
+        &["-s-4"],
+        &["-s", "3"],
+        &["-s", "2147479553"],
+        &["-s4294967300"],
+        &["-s4b"],
+        &["-x", "unused"],
         &["-"],
         &["ignored"],
     ] {
@@ -61,6 +73,7 @@ fn exercise(exe: &Path) {
     }
 
     endpoints::exercise(exe);
+    journal::exercise(exe);
 
     // Give the server a read-only stdout. A lost announcement must
     // terminate even if no connection or signal ever arrives.
@@ -258,6 +271,7 @@ fn the_sender_reoffers_the_same_suffix_after_timeout_and_deletion() {
 /// the original, are compiled by hand or by a script. Each compiles without a
 /// warning, as the README compiles them. A function that one of them does not
 /// use, in a file that several include, is a warning.
+
 #[test]
 fn the_programs_beside_the_suite_compile_without_a_warning() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("applications/beanstalkd/tests");

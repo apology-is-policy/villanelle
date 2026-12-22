@@ -1,11 +1,14 @@
 #include "../../settings/host/loopback/signals.h"
 #include "module.h"
+#include "queue_directory.h"
 #include "queue_drain.h"
 #include "queue_process.h"
 
+#include <errno.h>
 #include <inttypes.h>
 #include <signal.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static int output_failed;
@@ -41,13 +44,71 @@ static int decimal(const char *text, uint64_t limit, uint64_t *out) {
 }
 
 static int usage(FILE *stream, int status) {
-    fputs("usage: queue [-l 127.0.0.1|unix:path] [-p port] [-z max-job-bytes]\n", stream);
+    fputs("usage: queue [-l 127.0.0.1|unix:path] [-p port] [-z max-job-bytes]"
+          " [-b directory] [-s file-bytes]\n", stream);
     return status;
 }
 
+static void report_recovery(const vn2_variant_log_ready__problem *cause, uint8_t closed) {
+    vn2_string message;
+    if (vn2_call_explain(cause, &message) == VN2_EXPLAIN_MESSAGE) {
+        fputs("log recovery failed: ", stderr);
+        fwrite(message.data, 1, message.len, stderr);
+        fputc('\n', stderr);
+        if (message.cap)
+            free((void *)message.data);
+    } else {
+        fputs("log recovery failed\n", stderr);
+    }
+    if (!closed)
+        fputs("could not close listener\n", stderr);
+}
+
+/* A cleanup failure must not hide an earlier error. Report what the
+ * listener returned before closing the directory and restoring signals. */
+static int report_listener(int32_t result, const vn2_variant_log_ready__problem *cause,
+                           uint8_t closed) {
+    if (output_failed)
+        fputs("could not announce listener\n", stderr);
+    switch (result) {
+    case VN2_START_STOPPED:
+        return output_failed;
+    case VN2_START_CONFIGURED_RECOVERY_FAILED:
+        report_recovery(cause, closed);
+        break;
+    case VN2_START_LISTEN_FAILED:
+        fputs("could not listen\n", stderr);
+        break;
+    case VN2_START_SERVICE_FAILED:
+        fputs("service failed\n", stderr);
+        break;
+    case VN2_START_CLOSE_FAILED:
+        fputs("could not close listener\n", stderr);
+        break;
+    default:
+        fputs("server stopped unexpectedly\n", stderr);
+        break;
+    }
+    return 1;
+}
+
+static int lock_directory(const char *directory) {
+    if (queue_directory_open(directory) == 0)
+        return 0;
+    if (errno == ENOENT || errno == ENOTDIR)
+        fputs("no such log directory\n", stderr);
+    else if (errno == EAGAIN || errno == EACCES)
+        fputs("could not get exclusive access to the log directory\n", stderr);
+    else
+        perror("opening or locking the log directory");
+    return -1;
+}
+
+#define DEFAULT_FILE_SIZE 10485760
+
 int main(int argc, char **argv) {
-    uint64_t port = 11300, limit = 65535;
-    const char *path = NULL;
+    uint64_t port = 11300, limit = 65535, size = DEFAULT_FILE_SIZE;
+    const char *path = NULL, *directory = NULL;
     for (int i = 1; i < argc; i++) {
         const char *arg = argv[i];
         if (!strcmp(arg, "-h"))
@@ -64,6 +125,15 @@ int main(int argc, char **argv) {
             else if (!strncmp(value, "unix:", 5) && value[5])
                 path = value + 5;
             else
+                return usage(stderr, 2);
+            break;
+        case 'b':
+            if (!*value)
+                return usage(stderr, 2);
+            directory = value;
+            break;
+        case 's':
+            if (!decimal(value, 2147479552, &size) || size < 4)
                 return usage(stderr, 2);
             break;
         case 'p':
@@ -101,14 +171,43 @@ int main(int argc, char **argv) {
                    VN2_START_SERVICE_FAILED == VN2_START_LOCAL_SERVICE_FAILED &&
                    VN2_START_CLOSE_FAILED == VN2_START_LOCAL_CLOSE_FAILED,
                    "both entry points must report the same outcomes");
-    int32_t result;
-    if (path) {
-        vn2_slice name = {path, strlen(path)};
-        result = vn2_call_start_local(&name, limit, &clients, &errors);
-    } else {
-        result = vn2_call_start((uint16_t)port, limit, &clients, &errors);
-    }
+    _Static_assert(VN2_START_CONFIGURED_STOPPED == VN2_START_STOPPED &&
+                   VN2_START_CONFIGURED_LISTEN_FAILED == VN2_START_LISTEN_FAILED &&
+                   VN2_START_CONFIGURED_SERVICE_FAILED == VN2_START_SERVICE_FAILED &&
+                   VN2_START_CONFIGURED_CLOSE_FAILED == VN2_START_CLOSE_FAILED &&
+                   VN2_START_LOCAL_CONFIGURED_STOPPED == VN2_START_STOPPED &&
+                   VN2_START_LOCAL_CONFIGURED_LISTEN_FAILED == VN2_START_LISTEN_FAILED &&
+                   VN2_START_LOCAL_CONFIGURED_SERVICE_FAILED == VN2_START_SERVICE_FAILED &&
+                   VN2_START_LOCAL_CONFIGURED_CLOSE_FAILED == VN2_START_CLOSE_FAILED &&
+                   VN2_START_LOCAL_CONFIGURED_RECOVERY_FAILED == VN2_START_CONFIGURED_RECOVERY_FAILED,
+                   "the configured listeners add the same recovery outcome");
     int failed = 0;
+    vn2_variant_log_ready__problem cause;
+    uint8_t closed = 0;
+    if (directory && lock_directory(directory) < 0) {
+        failed = 1;
+    } else {
+        int32_t result;
+        uint8_t disk = directory != NULL;
+        int configured = disk || size != DEFAULT_FILE_SIZE;
+        if (path) {
+            vn2_slice name = {path, strlen(path)};
+            result = configured
+                ? vn2_call_start_local_configured(&name, limit, disk, (uint32_t)size,
+                                                  &clients, &errors, &cause, &closed)
+                : vn2_call_start_local(&name, limit, &clients, &errors);
+        } else {
+            result = configured
+                ? vn2_call_start_configured((uint16_t)port, limit, disk, (uint32_t)size,
+                                            &clients, &errors, &cause, &closed)
+                : vn2_call_start((uint16_t)port, limit, &clients, &errors);
+        }
+        failed = report_listener(result, &cause, closed);
+        if (disk && queue_directory_close() < 0) {
+            perror("closing the log directory");
+            failed = 1;
+        }
+    }
     if (queue_drain_restore() < 0) {
         perror("restoring drain handler");
         failed = 1;
@@ -119,27 +218,7 @@ int main(int argc, char **argv) {
     }
     if (failed)
         return 1;
-    if (output_failed) {
-        fputs("could not announce listener\n", stderr);
-        return 1;
-    }
-    switch (result) {
-    case VN2_START_STOPPED:
-        fprintf(stderr, "stopped after %" PRIu64 " connections with %" PRIu64 " errors\n",
-                clients, errors);
-        return 0;
-    case VN2_START_LISTEN_FAILED:
-        fputs("could not listen\n", stderr);
-        break;
-    case VN2_START_SERVICE_FAILED:
-        fputs("service failed\n", stderr);
-        break;
-    case VN2_START_CLOSE_FAILED:
-        fputs("could not close listener\n", stderr);
-        break;
-    default:
-        fputs("server stopped unexpectedly\n", stderr);
-        break;
-    }
-    return 1;
+    fprintf(stderr, "stopped after %" PRIu64 " connections with %" PRIu64 " errors\n",
+            clients, errors);
+    return 0;
 }
