@@ -21677,6 +21677,26 @@ a worker and a producer over real sockets and compares the file.
 
 BREAKS-B590-CP6 Drafted by Astra.
 
+### 16.633 A start brings back the queue and then listens for clients, 22 December 2026
+
+- *One start.* `log_live.rails` gives the service an empty queue in memory or
+  the recovered one with its open files. The size of the next file does not
+  limit the reading of old ones.
+- *Lines for every tube.* The first client after a restart could only wait for
+  the tube `default`: `watch` of a recovered tube ended its connection. The hall
+  of waiting clients has a line for each slot of the directory now, also for a
+  free one. Before the repair 114 of the 132 cases failed.
+- *Order.* The server binds its address before it reads the log, so a port in
+  use leaves the directory as it was. It says that it is listening only when
+  the queue is ready.
+- *Refusals.* `server.rails` names the cause, the file and the byte. There are
+  nineteen causes.
+
+Fixtures: `log_live` (83 cases), `log_restored_client` (132), `log_listener` (118)
+and `log_diagnostic` (41).
+
+BREAKS-B590-CP7 Drafted by Astra.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

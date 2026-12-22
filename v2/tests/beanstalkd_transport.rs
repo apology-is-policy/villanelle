@@ -1055,3 +1055,39 @@ fn two_clients_share_the_same_log_until_the_last_worker_leaves() {
         80,
     );
 }
+
+#[test]
+fn the_service_gets_its_writers_and_queue_only_after_recovery() {
+    check_transport(
+        "tests/beanstalkd/log_live.rails",
+        include_str!("beanstalkd/log_live.rails"),
+        83,
+    );
+}
+
+#[test]
+fn the_first_client_finds_every_recovered_tube_and_vacant_slot() {
+    check_transport(
+        "tests/beanstalkd/log_restored_client.rails",
+        include_str!("beanstalkd/log_restored_client.rails"),
+        132,
+    );
+}
+
+#[test]
+fn the_listener_waits_for_the_journal_before_announcing_the_address() {
+    check_transport(
+        "tests/beanstalkd/log_listener.rails",
+        include_str!("beanstalkd/log_listener.rails"),
+        118,
+    );
+}
+
+#[test]
+fn the_diagnostic_keeps_the_file_and_offset_of_the_first_failure() {
+    check_transport(
+        "tests/beanstalkd/log_diagnostic.rails",
+        include_str!("beanstalkd/log_diagnostic.rails"),
+        41,
+    );
+}
