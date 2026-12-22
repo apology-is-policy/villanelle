@@ -1219,3 +1219,21 @@ fn report_the_oldest_file_still_present_and_retry_only_the_suffix() {
         83,
     );
 }
+
+#[test]
+fn copy_the_oldest_live_body_using_its_deletion_credit() {
+    check_transport(
+        "tests/beanstalkd/log_migrate.rails",
+        include_str!("beanstalkd/log_migrate.rails"),
+        242,
+    );
+}
+
+#[test]
+fn count_the_surviving_prefix_and_each_writer_once_before_copying() {
+    check_transport(
+        "tests/beanstalkd/log_maintenance.rails",
+        include_str!("beanstalkd/log_maintenance.rails"),
+        192,
+    );
+}

@@ -1,0 +1,26 @@
+import "log_space.rails" as space
+
+┄ Count the files that exist. A gap in recovered names does
+┄ not leave an extra file between the oldest and the writer.
+┄ The open files include the current writer and its successors.
+pub control allowance(sealed: u32, open_files: u32, limit: u32, alive: u64, jobs: u64)
+    ■ steps {attempts: u64} │ inconsistent
+│ Δ space.start(limit): opened │ unsupported → ■ inconsistent
+│ files := u64(sealed) + u64(open_files)
+│ ? open_files = 0 ∨ files > 2147483648 → ■ inconsistent
+│ ? jobs = 0 →
+│ ┆ ? alive ≠ 0 → ■ inconsistent
+│ ┆ ■ steps {0}
+│ ? alive = 0 ∨ jobs > u64.max ÷ 84 → ■ inconsistent
+│ held := jobs * 84
+│ ? alive > u64.max - held → ■ inconsistent
+│ used := alive + held
+│ ? sealed < 2 → ■ steps {0}
+│ capacity := files * u64(limit)
+│ ┄ The original starts at (capacity - used) ÷ used and
+│ ┄ tries a move for each integer down to and including 2.
+│ ┄ An older file can be larger than the current limit.
+│ ratio := capacity ÷ used
+│ ? ratio < 3 → ■ steps {0}
+│ ■ steps {ratio - 2}
+╵
