@@ -67,7 +67,9 @@ control try_one(q: &~session.queue, item: post.request, now: i64, mode: u8)
 │ ? mode = 3 → q.people.workers ← 0
 │ ? mode = 5 → q.pool.places.push(1)
 │ Δ post.offer(~q, ▾item, now)
-│ ├ sent {book, time}   → ■ result {0, book, time}
+│ ├ sent {book, time, number} →
+│ │ ┆ ? number ≠ 1 → ■ broken
+│ │ ┆ ■ result {0, book, time}
 │ ├ pending {left} →
 │ │ ┆ Δ post.withdraw(~q, ▾left): withdrawn │ inconsistent
 │ │ ┆ ■ broken

@@ -1,0 +1,50 @@
+import "membership.rails" as membership
+import "output.rails" as output
+import "reply.rails" as reply
+import "session.rails" as session
+import "wait_room.rails" as room
+import "waiting_rows.rails" as rows
+
+┄ The parser has already checked each name. Keep the two cells
+┄ open only while changing memberships and preparing one reply.
+pub control use_tube(
+    common: &cell<session.queue>, table: &cell<rows.table>, key: room.ticket,
+    current: usize, name: &string
+) ■ using {slot: usize, send: output.pending} │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ t: &~rows.table := ~open(table)
+│ Δ room.find(t.seats, key): active {position} │ missing → ■ inconsistent
+│ ? position ≠ usize.max → ■ inconsistent
+│ Δ output.using_tube(name): made {send} │ invalid → ■ inconsistent
+│ Δ membership.select(q.pool, ~q.tubes, ~t.seats, current, name)
+│ ├ using {slot} → ■ using {slot, send}
+│ ├ invalid      → ■ inconsistent
+│ ├ full         → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+╵
+
+pub control watch(
+    common: &cell<session.queue>, table: &cell<rows.table>, key: room.ticket, name: &string
+) ■ made {send: output.pending} │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ t: &~rows.table := ~open(table)
+│ Δ membership.watch(~q.tubes, ~t.seats, key, name)
+│ ├ watching {count} → forward output.word(reply.status.watching {count})
+│ ├ invalid          → ■ inconsistent
+│ ├ full             → ■ inconsistent
+│ ├ busy             → ■ inconsistent
+│ └ inconsistent     → ■ inconsistent
+╵
+
+pub control ignore(
+    common: &cell<session.queue>, table: &cell<rows.table>, key: room.ticket, name: &string
+) ■ made {send: output.pending} │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ t: &~rows.table := ~open(table)
+│ Δ membership.ignore(q.pool, ~q.tubes, ~t.seats, key, name)
+│ ├ watching {count} → forward output.word(reply.status.watching {count})
+│ ├ last             → forward output.word(reply.status.not_ignored)
+│ ├ invalid          → ■ inconsistent
+│ ├ busy             → ■ inconsistent
+│ └ inconsistent     → ■ inconsistent
+╵
