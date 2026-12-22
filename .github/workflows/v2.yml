@@ -8,7 +8,7 @@ env:
   RUSTUP_TOOLCHAIN: 1.97.1
 jobs:
   links:
-    name: links on ${{ matrix.runner }}
+    name: maps on ${{ matrix.runner }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     strategy:
@@ -22,13 +22,11 @@ jobs:
           command -v ld.lld || { sudo apt-get update -q && sudo apt-get install -qy lld; }
           lscpu | grep -E 'Model name|Vendor'; clang --version | head -1
           cargo build --release --locked --manifest-path v2/Cargo.toml --bin vn2 --target-dir "$RUNNER_TEMP/after"
-          export PATH=$PWD/v2/diag/shim:$PATH ROUNDS=2 TRIALS=7; V=$RUNNER_TEMP/after/release/vn2
-          python3 -B v2/diag/code.py "$V" "$RUNNER_TEMP/code" partition
-          python3 -B v2/diag/faults.py "$RUNNER_TEMP/code/partition/partition"
-          python3 v2/diag/kernels_n.py "$RUNNER_TEMP/kernels" first_match owned_fold partition sequence_storage ordered_bounds stable_ordering coroutines ordered_maps -- "full=$V" "thin=$V,LTO=-flto=thin" "none=$V,LTO=none"
+          export PATH=$PWD/v2/diag/shim:$PATH ROUNDS=2 TRIALS=5; V=$RUNNER_TEMP/after/release/vn2
+          python3 v2/diag/kernels_n.py "$RUNNER_TEMP/kernels" ordered_maps -- "full=$V" "thin=$V,LTO=-flto=thin"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: links-${{ matrix.runner }}
+          name: maps-${{ matrix.runner }}
           path: |
             ${{ runner.temp }}/kernels/*.json

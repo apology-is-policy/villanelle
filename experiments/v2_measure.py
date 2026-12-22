@@ -186,10 +186,13 @@ def main(description, here, kernel, driver, rust, cases, arguments, check, repet
         writer = csv.writer(out, lineterminator="\n")
         writer.writerow(("trial", "case", "language", "nanoseconds_per_call"))
         writer.writerows(trials)
-    summary = []
+    summary, ratios = [], []
     for case in cases:
         v = statistics.median(times[(case, "villanelle")])
         r = statistics.median(times[(case, "rust")])
+        # The mean takes the ratios as they are: one that rounds to 0.000 has no logarithm.
+        if r > 0:
+            ratios.append(v / r)
         ratio = f"{v / r:.3f}" if r > 0 else "nan"
         summary.append((case, f"{v:.3f}", f"{r:.3f}", ratio, *allocations[case]))
     with (results / "summary.csv").open("w") as out:
@@ -209,6 +212,5 @@ def main(description, here, kernel, driver, rust, cases, arguments, check, repet
     print("| --- | ---: | ---: | ---: | ---: |")
     for row in summary:
         print(f"| {row[0]} | {row[1]} | {row[2]} | {row[3]} | {row[4]} / {row[7]} |")
-    ratios = [float(row[3]) for row in summary if row[3] != "nan"]
     print(f"worst ratio {max(ratios):.3f}, geometric mean "
           f"{statistics.geometric_mean(ratios):.3f}, load {before['load']} -> {after['load']}")

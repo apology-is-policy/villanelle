@@ -1,10 +1,12 @@
 """An ordered map from string keys to u32 values, compiled Villanelle v2
-kernel versus Rust's sorted vector with binary search and Rust's `BTreeMap`,
-on arm64 macOS.
+kernel versus Rust's sorted vector with binary search, Rust's `BTreeMap` and
+the language's own tree written in Rust.
 
 The kernel is `maps.rails`, the driver `driver.c` and the Rust baselines
 `maps.rs` (`flat`: the sorted vector of `../src/main.rs`, the representation
-of the language's map; `btree`: `BTreeMap`). The keys are those of
+of the language's map of up to one leaf; `btree`: `BTreeMap`; `tree`: the
+counted B+tree of `tree.rs`, the algorithm and the representation of the
+language's map past one leaf, which the criterion of phase 4 compares). The keys are those of
 `../README.md`: the eight header names, and 4,096 settings paths sharing 32
 tenant prefixes, in the same shuffled order. The workloads are those of the
 table there: insert every key, look every key up (the odd ones with `~`
@@ -37,7 +39,7 @@ HEADERS = ["host", "origin", "accept", "content-type", "content-length", "connec
 # Calls per run for 4,096 keys, for each REPETITIONS: more for fewer keys.
 WEIGHTS = {"insert": 1, "lookup": 4, "scan": 64, "drain": 1}
 CASES = {f"{operation} {n} {baseline}": (operation, n, baseline)
-         for operation in WEIGHTS for n in (8, 64, 512, 4096, 32768) for baseline in ("flat", "btree")}
+         for operation in WEIGHTS for n in (8, 64, 512, 4096, 32768) for baseline in ("flat", "btree", "tree")}
 
 
 def scaled(operation, n, repetitions):
