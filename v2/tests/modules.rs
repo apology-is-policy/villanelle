@@ -2673,7 +2673,7 @@ fn an_associated_type_given_by_its_own_name_keeps_the_rules_of_that_type_rs33() 
             "bag",
             "u32",
             "U24",
-            "`bag` is generic",
+            "is generic, and a type names it with its types",
         ),
         (
             "view struct bag {n:&u32}",
@@ -3636,6 +3636,35 @@ fn a_text_or_cell_expression_looks_in_its_own_file_rs40() {
     ] {
         separate_function_rs40(name, body);
     }
+}
+
+/// A control `bytes` hides the bare view in its own file and in
+/// no other. With `&` the view is meant in every file.
+#[test]
+fn a_control_named_bytes_hides_the_bare_view_in_its_own_file_rs40() {
+    let total = "control total(xs: &[u8]) ■ sum {n: usize}\n│ ■ sum {len(xs)}\n╵";
+    let control = "control bytes(s: &string) ■ made {v: [u8]}\n│ ■ made {[1, 2, 3, 4, 5]}\n╵";
+    let caller = "pub control sample() ■ answer {n: u32}\n│ forward unit.bound()\n╵";
+    let library = |declared: &str, argument: &str| {
+        format!(
+            "{total}\n\n{declared}\n\npub control bound() ■ answer {{n: u32}}\n\
+             │ s: string := \"abc\"\n│ Δ total({argument}): sum {{n}}\n\
+             │ ? n ≠ 3 → ■ answer {{98}}\n│ ■ answer {{7}}\n╵\n"
+        )
+    };
+    let refusal = "stand only in a byte view `&bytes(p)`";
+    for entry in [caller.to_string(), format!("{control}\n\n{caller}")] {
+        for argument in ["bytes(s)", "&bytes(s)"] {
+            done_and_accepted_rs29(&entry, &library("", argument));
+        }
+        done_and_accepted_rs29(&entry, &library(control, "&bytes(s)"));
+        refused_rs29(&entry, &library(control, "bytes(s)"), "C1", refusal);
+    }
+    // A host control has its name in every file.
+    let host = "extern control bytes(n: u32) ■ made";
+    let entry = format!("{host}\n\n{caller}");
+    done_and_accepted_rs29(&entry, &library("", "&bytes(s)"));
+    refused_rs29(&entry, &library("", "bytes(s)"), "C1", refusal);
 }
 
 #[test]

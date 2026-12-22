@@ -21263,6 +21263,8 @@ STEPS-CP5 BREAKS-CP5 Drafted by Astra.
   same holds for the cell and text expressions, and for a control `cell` or
   `total_order`. The declaration gets a core name of its own. Its C entry point,
   constants and types keep the written name.
+  A control `bytes` still hides the bare view in its own file: `f(bytes(p))` is
+  refused there ([C1]), as before, and `f(&bytes(p))` is the view.
 - *`trim`* (RS41). `t.trim()` is the text operation and `trim(t)` the file's
   function, before and after formatting. `unit.trim()` calls the public function
   of an import.
@@ -21270,7 +21272,7 @@ STEPS-CP5 BREAKS-CP5 Drafted by Astra.
   is accepted: a function passes its borrowed parameter to a function that
   borrows, as a control does ([W5a]). It was refused in functions and lambdas.
 
-12 new tests. One of them reads the C header.
+13 new tests. One of them reads the C header.
 
 STEPS-CP6 BREAKS-CP6 Drafted by Astra.
 
