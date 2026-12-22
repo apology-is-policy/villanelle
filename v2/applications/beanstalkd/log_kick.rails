@@ -1,0 +1,94 @@
+import "inspect.rails" as inspect
+import "jobs.rails" as jobs
+import "log_change.rails" as change
+import "log_tail.rails" as tail
+import "log_writers.rails" as series
+import "schedule.rails" as schedule
+import "session.rails" as session
+import "store.rails" as store
+
+┄ A targeted kick checks its source before charging.
+┄ Publish the ready job before offering it to a waiter.
+control promote(
+    q: &~session.queue, w: &~series.writers, slot: usize, key: jobs.ticket, header: &~[u8]
+)
+    ■ kicked │ inconsistent │ stopped {cause: tail.issue, errors: usize} │ no_space │ failed
+    uses file.write
+│ ? w.first ≠ q.files.current ∨ w.limit ≠ q.files.size → ■ inconsistent
+│ Δ session.selected(q, slot): valid │ inconsistent → ■ inconsistent
+│ Δ change.reserve(~w)
+│ ├ reserved
+│ ├ inconsistent            → ■ inconsistent
+│ └ stopped {cause, errors} → ■ stopped {cause, errors}
+│ Δ store.kick(~q.pool, ~q.tubes.states[slot], key)
+│ ├ kicked
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+│ Δ session.refresh(~q, slot): updated │ inconsistent → ■ inconsistent
+│ Δ change.publish(~q, ~w, key, ~header)
+│ ├ written      → ■ kicked
+│ ├ inconsistent → ■ inconsistent
+│ ├ no_space     → ■ no_space
+│ └ failed       → ■ failed
+╵
+
+pub control kick_job(q: &~session.queue, w: &~series.writers, id: u64, header: &~[u8])
+    ■ kicked │ missing │ inconsistent
+    ■ stopped {cause: tail.issue, errors: usize} │ no_space │ failed
+    uses file.write
+│ Δ session.locate(q, id)
+│ ├ found {key, slot}
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+│ Δ inspect.read_ticket(q.pool, q.tubes.states[slot], key)
+│ ├ found {j}
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+│ Δ j.status
+│ ├ ready    → ■ missing
+│ ├ reserved → ■ missing
+│ ├ delayed
+│ └ buried
+│ Δ promote(~q, ~w, slot, key, ~header)
+│ ├ kicked                  → ■ kicked
+│ ├ inconsistent            → ■ inconsistent
+│ ├ stopped {cause, errors} → ■ stopped {cause, errors}
+│ ├ no_space                → ■ no_space
+│ └ failed                  → ■ failed
+╵
+
+┄ A command chooses one queue at the start. Only charge
+┄ another record while that queue has a job and the bound
+┄ has not been reached. Use the same removal as in memory.
+pub control next_kick(
+    q: &~session.queue, w: &~series.writers, slot: usize,
+    batch: &~store.kicks, header: &~[u8]
+)
+    ■ kicked {key: jobs.ticket} │ finished {count: u32} │ inconsistent
+    ■ stopped {cause: tail.issue, errors: usize} │ no_space │ failed
+    uses file.write
+│ ? w.first ≠ q.files.current ∨ w.limit ≠ q.files.size → ■ inconsistent
+│ Δ session.selected(q, slot): valid │ inconsistent → ■ inconsistent
+│ t: &~schedule.tube := ~q.tubes.states[slot]
+│ ? t.number ≠ batch.tube → ■ inconsistent
+│ empty := ? batch.from_buried → t.buried_jobs.count = 0 │ len(t.delayed) = 0
+│ charge := ¬empty ∧ batch.count < batch.bound
+│ ? charge →
+│ ┆ Δ change.reserve(~w)
+│ ┆ ├ reserved
+│ ┆ ├ inconsistent            → ■ inconsistent
+│ ┆ └ stopped {cause, errors} → ■ stopped {cause, errors}
+│ Δ store.next_kick(~batch, ~q.pool, ~t)
+│ ├ kicked {key}
+│ ├ finished {n} →
+│ │ ┆ ? charge → ■ inconsistent
+│ │ ┆ ■ finished {n}
+│ └ inconsistent → ■ inconsistent
+│ ? ¬charge → ■ inconsistent
+│ Δ session.refresh(~q, slot): updated │ inconsistent → ■ inconsistent
+│ Δ change.publish(~q, ~w, key, ~header)
+│ ├ written      → ■ kicked {key}
+│ ├ inconsistent → ■ inconsistent
+│ ├ no_space     → ■ no_space
+│ └ failed       → ■ failed
+╵
