@@ -938,3 +938,12 @@ fn two_producers_share_one_header_and_the_first_failed_append() {
         80,
     );
 }
+
+#[test]
+fn a_deletion_spends_one_reservation_and_writes_the_removed_record() {
+    check_transport(
+        "tests/beanstalkd/log_delete.rails",
+        include_str!("beanstalkd/log_delete.rails"),
+        77,
+    );
+}

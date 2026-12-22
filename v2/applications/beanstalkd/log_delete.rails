@@ -1,0 +1,56 @@
+import "held.rails" as held
+import "jobs.rails" as jobs
+import "log_capture.rails" as snapshot
+import "log_settle.rails" as settle
+import "log_space.rails" as space
+import "log_spend.rails" as spend
+import "log_tail.rails" as tail
+import "log_writers.rails" as series
+import "ownership.rails" as ownership
+import "session.rails" as session
+
+┄ A deletion spends the bytes held for the job. Capture the record
+┄ before removing its directory entry and possibly its last tube.
+┄ The saved record owns no reference to either one.
+pub control remove(
+    q: &~session.queue, w: &~series.writers, book: &~held.ledger,
+    id: u64, header: &~[u8]
+)
+    ■ deleted │ missing │ inconsistent
+    ■ stopped {cause: tail.issue, errors: usize}
+    ■ no_space │ failed
+    uses file.write
+│ ? w.first ≠ q.files.current ∨ w.limit ≠ q.files.size → ■ inconsistent
+│ Δ session.locate(q, id)
+│ ├ found {key, slot}
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+│ Δ jobs.read(q.pool.directory, key): found {j} │ missing → ■ inconsistent
+│ Δ j.lease
+│ ├ held {owner, until} → ? owner ≠ book.owner → ■ missing
+│ └ free
+│ Δ snapshot.read(q.pool, q.tubes, key, true)
+│ ├ found {r, name, data}
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+│ Δ settle.reserve(~w, space.operation.delete)
+│ ├ reserved
+│ ├ invalid_name            → ■ inconsistent
+│ ├ too_large               → ■ inconsistent
+│ ├ inconsistent            → ■ inconsistent
+│ └ stopped {cause, errors} → ■ stopped {cause, errors}
+│ ? len(w.files) = 0 → ■ inconsistent
+│ Δ ownership.delete_ticket(~q, ~book, slot, key)
+│ ├ deleted
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+│ Δ spend.update(~w.files[0], w.limit, r, ~header)
+│ ├ written
+│ ├ invalid      → ■ inconsistent
+│ ├ inconsistent → ■ inconsistent
+│ ├ no_space     → ■ no_space
+│ └ failed       → ■ failed
+│ q.files.current ← w.first
+│ q.files.written ← q.files.written +% 1
+│ ■ deleted
+╵
