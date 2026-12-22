@@ -11,7 +11,7 @@
 //! those names, in that same tree, its instance.
 
 use super::generics::Instances;
-use crate::resolve;
+use crate::resolve::{self, TemplateUse};
 use crate::syntax::{CallMode, Command, Declaration, Expr, PlaceStep, Program, Statement};
 use crate::typed::Type;
 use std::cell::RefCell;
@@ -47,6 +47,21 @@ impl<'i> Recorder<'i> {
 impl resolve::Instances for Recorder<'_> {
     fn is_generic(&self, name: &str) -> bool {
         resolve::Instances::is_generic(self.instances, name)
+    }
+
+    fn generic_at(&self, name: &str, at: TemplateUse<'_>) -> bool {
+        resolve::Instances::generic_at(self.instances, name, at)
+    }
+
+    fn instance_for(
+        &self,
+        name: &str,
+        at: TemplateUse<'_>,
+        arguments: &[Option<Type>],
+    ) -> Result<String, (&'static str, String)> {
+        let instance = resolve::Instances::instance_for(self.instances, name, at, arguments)?;
+        self.record(name, &instance);
+        Ok(instance)
     }
 
     fn instance(
@@ -127,10 +142,10 @@ pub(super) fn rename(program: &mut Program, recorder: Recorder<'_>) -> Result<()
 impl Renamer<'_> {
     /// Gives `name` its recorded instance; a name of a generic declaration
     /// with no instance recorded is an error.
-    fn name(&mut self, name: &mut String) -> Result<(), Unnamed> {
+    fn name(&mut self, name: &mut String, at: TemplateUse<'_>) -> Result<(), Unnamed> {
         if let Some(instance) = self.named.get(&key(name)) {
             *name = instance.clone();
-        } else if resolve::Instances::is_generic(self.instances, name) {
+        } else if resolve::Instances::generic_at(self.instances, name, at) {
             return Err(Unnamed {
                 name: name.clone(),
                 line: self.line,
@@ -182,7 +197,7 @@ impl Renamer<'_> {
                 if let Expr::Name(name) = &mut **base {
                     // `V.c` of a generic variant: `resolve` asks for its
                     // instance by the name `V`.
-                    return self.name(name);
+                    return self.name(name, TemplateUse::Data(None));
                 }
                 self.expr(base)
             }
@@ -200,10 +215,12 @@ impl Renamer<'_> {
                 self.expr(other)
             }
             Expr::Lambda(_, body) => self.expr(body),
-            Expr::Struct(name, fields)
-            | Expr::Variant(name, _, fields)
-            | Expr::Call(name, fields) => {
-                self.name(name)?;
+            Expr::Struct(name, fields) | Expr::Variant(name, _, fields) => {
+                self.name(name, TemplateUse::Data(None))?;
+                self.exprs(fields)
+            }
+            Expr::Call(name, fields) => {
+                self.name(name, TemplateUse::Call)?;
                 self.exprs(fields)
             }
             Expr::Vector(items) => self.exprs(items),
@@ -224,7 +241,7 @@ impl Renamer<'_> {
             Command::Unpack {
                 struct_name, value, ..
             } => {
-                self.name(struct_name)?;
+                self.name(struct_name, TemplateUse::Data(None))?;
                 self.expr(value)
             }
             Command::Capture {
@@ -237,14 +254,14 @@ impl Renamer<'_> {
                 arguments,
                 ..
             } => {
-                self.name(operation)?;
+                self.name(operation, TemplateUse::Call)?;
                 self.exprs(arguments)
             }
             Command::First { operands, .. } => {
                 for operand in operands {
                     // The set of `next` is a name of the body.
                     if operand.mode != CallMode::AwaitNext {
-                        self.name(&mut operand.operation)?;
+                        self.name(&mut operand.operation, TemplateUse::Call)?;
                     }
                     self.exprs(&mut operand.arguments)?;
                 }
@@ -253,7 +270,7 @@ impl Renamer<'_> {
             Command::Spawn {
                 control, arguments, ..
             } => {
-                self.name(control)?;
+                self.name(control, TemplateUse::Call)?;
                 self.exprs(arguments)
             }
             Command::AssignPlace { target, value } => {
