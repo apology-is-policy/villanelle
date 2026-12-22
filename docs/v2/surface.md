@@ -1166,7 +1166,12 @@ names the host answers to.
   it likes, as any control. `implement t for τ` gives every
   associated type and every control of `t` exactly once: a type or a control
   that `t` does not declare, one given twice and one left out are errors. In
-  the type given for an associated type, `self` is τ.
+  the type given for an associated type, `self` is τ, and the names of the
+  trait's associated types are those types, in any order. No type given may
+  depend on itself, whether or not anything uses it. As in v1
+  (`docs/traits.md`), such a type is expanded to a depth of 64 at most, and its
+  core spelling has at most 16,384 bytes of UTF-8. The depth is 0 at the type
+  given and grows by one at each part of a type and at each name followed.
   Each control of the implementation has the signature of the trait's once
   `self` is replaced by τ and each associated type by the type given for it.
   That is, the types of its parameters, in their order; the alternatives of
@@ -1647,3 +1652,4 @@ and what asked for it:
 | 22 December 2026 | Section 4.2 says where a constructor without braces is a value and that a name bound in scope hides its type; [U22] says that a bare name is never looked up in another file. | The reader asked for a move mark on such a constructor, read a field of a library's parameter as a constructor, and let a library use what the entry file declares (RS27 to RS29, oracle 16.607). |
 | 22 December 2026 | [U22] says which declaration `a.m` means where a file uses one name for several kinds; [U25] says that the types in a trait's signatures are checked at the trait. | `unit.mark` could need the wrong one of three declarations to be `pub`, and a trait that nothing implements could hold a cell or name a type that does not exist (RS29 to RS31, oracle 16.608). |
 | 22 December 2026 | [U24] separates a generic type from a generic callable of the same name and refuses two of one kind; [U25] says that `self` is the implementing type in the type given for an associated type. | The later of two generic declarations replaced the earlier one without a word, a call could ask for an instance of a struct, and `type bag := tag<[self]>` was not the type that a method wrote (RS32, RS33, oracle 16.609). |
+| 22 December 2026 | [U25] says that associated types may refer to each other in any order, that none depends on itself, and how far they are expanded. | A sibling's name was looked up in the caller's file, a cycle was accepted, and a printed name could hold an unresolved argument (RS33, oracle 16.610). |

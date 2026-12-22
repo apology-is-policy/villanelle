@@ -5343,42 +5343,54 @@ impl Held {
     }
 }
 
+/// All the components of a written type, including its arguments.
+/// This visits syntax only. A declaration has its own scope.
+fn written_components(ty: &Type) -> impl Iterator<Item = &Type> {
+    written_depths(ty).map(|(_, part)| part)
+}
+
+fn written_depths(ty: &Type) -> impl Iterator<Item = (usize, &Type)> {
+    let mut pending = vec![(0, ty)];
+    std::iter::from_fn(move || {
+        let (level, ty) = pending.pop()?;
+        let child = |ty| (level + 1, ty);
+        match ty {
+            Type::Ref(_, inner)
+            | Type::Cell(inner)
+            | Type::Box(inner)
+            | Type::Vector(inner)
+            | Type::Promise(inner)
+            | Type::Future(inner) => pending.push(child(inner.as_ref())),
+            Type::Map(key, value) => {
+                pending.push(child(value.as_ref()));
+                pending.push(child(key.as_ref()));
+            }
+            Type::Applied(_, arguments) => pending.extend(arguments.iter().rev().map(child)),
+            Type::Callable(callable) => {
+                match &callable.result {
+                    CallableResult::Function(value) => pending.push(child(value)),
+                    CallableResult::Control(choices) => {
+                        for (_, fields) in choices.iter().rev() {
+                            pending.extend(fields.iter().rev().map(|(_, ty)| child(ty)));
+                        }
+                    }
+                }
+                pending.extend(callable.parameters.iter().rev().map(child));
+            }
+            _ => {}
+        }
+        Some((level, ty))
+    })
+}
+
 impl TraitTypes {
     /// [T6] A capture has to be a type even if no value of it
     /// will be stored. Remember all occurrences in the written
     /// type, including unused arguments and associated types.
     fn remember_captures(&mut self, ty: &Type, file: usize, line: u32) {
-        let mut pending = vec![ty];
-        while let Some(ty) = pending.pop() {
-            match ty {
-                Type::OutcomeNamed(name) => {
-                    self.captures.push((name.clone(), file, line));
-                }
-                Type::Ref(_, inner)
-                | Type::Cell(inner)
-                | Type::Box(inner)
-                | Type::Vector(inner)
-                | Type::Promise(inner)
-                | Type::Future(inner) => {
-                    pending.push(inner);
-                }
-                Type::Map(key, value) => {
-                    pending.push(value);
-                    pending.push(key);
-                }
-                Type::Applied(_, arguments) => pending.extend(arguments.iter().rev()),
-                Type::Callable(callable) => {
-                    match &callable.result {
-                        CallableResult::Function(value) => pending.push(value),
-                        CallableResult::Control(choices) => {
-                            for (_, fields) in choices.iter().rev() {
-                                pending.extend(fields.iter().rev().map(|(_, ty)| ty));
-                            }
-                        }
-                    }
-                    pending.extend(callable.parameters.iter().rev());
-                }
-                _ => {}
+        for component in written_components(ty) {
+            if let Type::OutcomeNamed(name) = component {
+                self.captures.push((name.clone(), file, line));
             }
         }
     }
