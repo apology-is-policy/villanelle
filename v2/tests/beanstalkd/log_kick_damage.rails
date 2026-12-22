@@ -7,6 +7,7 @@ import "../../applications/beanstalkd/held.rails" as held
 import "../../applications/beanstalkd/jobs.rails" as jobs
 import "../../applications/beanstalkd/log_dispatch.rails" as offer
 import "../../applications/beanstalkd/log_journal.rails" as active
+import "../../applications/beanstalkd/log_sync.rails" as sync
 import "../../applications/beanstalkd/session.rails" as session
 import "../../applications/beanstalkd/waiting_lines.rails" as lines
 import "../../applications/beanstalkd/waiting_rows.rails" as rows
@@ -31,7 +32,7 @@ control journal(disk: bool, kind: u8)
 │ ┆ ? kind = 6 →
 │ ┆ ┆ w.limit ← 80
 │ ┆ ┆ ? len(w.files) > 0 → w.files[0].reserved ← 0
-│ ┆ forward active.attach(▾w)
+│ ┆ forward sample.fresh(▾w, sync.disabled())
 │ forward active.memory()
 ╵
 

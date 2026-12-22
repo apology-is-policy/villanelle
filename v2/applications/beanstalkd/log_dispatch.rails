@@ -81,7 +81,7 @@ control serve(
     uses clock.read, file.write
 │ Δ ~line.sink
 │ ├ memory → forward memory(common, table, which, now)
-│ └ disk {w}
+│ └ disk {w, history}
 │ q: &~session.queue := ~open(common)
 │ t: &~rows.table := ~open(table)
 │ forward disk(~q, ~t, ~w, which, now, ~line.header, ~line.timer)
