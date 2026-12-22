@@ -22482,7 +22482,11 @@ other kernels is what it was, byte for byte.
 `only_a_scan_gives_the_place_where_it_stopped_without_its_count_rb38`
 (`v2/tests/loop_alignment_native.rs`) counts the places in three kernels at both widths.
 
-@BREAKS-620-2
+The step was broken at 25 places (`51159413142`). The tests saw 20. Two of the other five
+were in code that did the same thing twice, and it is simpler now: one place says which
+slot a value was loaded from, and the walk over the blocks does not mark the entry, which
+no block leads to. For the other three the second unit test has a case each: a round that
+counts another slot's value, and a place given in a round or in the entry.
 
 The code asked no question of the specification.
 

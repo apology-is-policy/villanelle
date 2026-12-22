@@ -93,7 +93,7 @@ pub(super) fn aligned(ir: &str) -> String {
 /// loop at a block that only the loop's blocks lead to.
 pub(super) fn hidden(ir: &str, bits: u32) -> String {
     let lines: Vec<&str> = ir.lines().collect();
-    let width = bits.to_string();
+    let load = format!("load i{bits}, ptr ");
     // The lines that give such a value, each with the value.
     let mut giving: BTreeMap<usize, &str> = BTreeMap::new();
     for (first, end) in functions(&lines) {
@@ -103,10 +103,8 @@ pub(super) fn hidden(ir: &str, bits: u32) -> String {
             .iter()
             .filter_map(|line| line.trim_start().split_once(" = "))
             .collect();
-        let loads = |value: &str, slot: &str| {
-            let load = made.get(value).and_then(|code| code.strip_prefix("load i"));
-            load.and_then(|load| load.split_once(", ptr ")) == Some((width.as_str(), slot))
-        };
+        // The slot that a value was loaded from.
+        let loaded = |value: &str| made.get(value)?.strip_prefix(load.as_str());
         // Whether the value is the slot's own and a constant more or less.
         let counted = |value: &str, slot: &str| {
             let code = made.get(value).copied().unwrap_or_default();
@@ -116,7 +114,9 @@ pub(super) fn hidden(ir: &str, bits: u32) -> String {
                 .find_map(|step| code.strip_prefix(step.as_str()));
             operands
                 .and_then(|operands| operands.split_once(", "))
-                .is_some_and(|(from, step)| loads(from, slot) && step.parse::<u64>().is_ok())
+                .is_some_and(|(from, step)| {
+                    loaded(from) == Some(slot) && step.parse::<u64>().is_ok()
+                })
         };
         let written = format!("store i{bits} ");
         let stores = |block: &Block| {
@@ -148,10 +148,7 @@ pub(super) fn hidden(ir: &str, bits: u32) -> String {
                     continue;
                 }
                 for (at, (value, to)) in stores(block) {
-                    let slot = made.get(value).and_then(|code| code.rsplit_once(", ptr "));
-                    if to.starts_with("%out_")
-                        && slot.is_some_and(|(_, slot)| loads(value, slot) && counts(slot))
-                    {
+                    if to.starts_with("%out_") && loaded(value).is_some_and(counts) {
                         giving.insert(at, value);
                     }
                 }
@@ -181,7 +178,7 @@ pub(super) fn hidden(ir: &str, bits: u32) -> String {
 fn leading(blocks: &[Block]) -> Vec<Vec<usize>> {
     let known = by_label(blocks);
     let mut before = vec![Vec::new(); blocks.len()];
-    let mut met = BTreeSet::from([0]);
+    let mut met = BTreeSet::new();
     let mut next = vec![0];
     while let Some(index) = next.pop() {
         for &target in blocks[index].targets.iter().filter_map(|t| known.get(t)) {
@@ -412,6 +409,20 @@ done:
         let resets = "  store i64 %n, ptr %slot_0\n  store i64 %r1, ptr %slot_0\n  br label %head";
         same(
             &scan(step, plain).replace("  store i64 %r1, ptr %slot_0\n  br label %head", resets),
+            64,
+        );
+        // A round that counts another slot's value.
+        let other =
+            scan(step, plain).replace("%r0 = load i64, ptr %slot_0", "%r0 = load i64, ptr %slot_1");
+        same(&other, 64);
+        // A round and the entry give no place where the loop stopped.
+        let again = "  store i64 %r1, ptr %slot_0\n  br label %head";
+        let early = format!("  store i64 %r0, ptr %out_0_0\n{again}");
+        same(&scan(step, "").replace(again, &early), 64);
+        let entry =
+            "  %r9 = load i64, ptr %slot_0\n  store i64 %r9, ptr %out_0_0\n  br label %head\nhead:";
+        same(
+            &scan(step, "").replace("  br label %head\nhead:", entry),
             64,
         );
         // A block that another path reaches too, and code without a loop.
