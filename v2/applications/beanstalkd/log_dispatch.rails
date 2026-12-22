@@ -91,5 +91,6 @@ pub control kick(
 │ ├ missing    → ■ missing
 │ └ blocked {cause} →
 │   ┆ line.status ← active.state.blocked {cause}
+│   ┆ Δ session.halt(common): stopped
 │   ┆ ■ blocked {cause}
 ╵

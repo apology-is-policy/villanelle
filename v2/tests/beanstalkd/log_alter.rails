@@ -105,6 +105,7 @@ pub control sequence(disk: bool, action: u8, limit: u32, prior: u64)
 │   ┆ ? c = code ∧ (cn ≠ at ∨ ce ≠ more ∨ d ≠ code ∨ dn ≠ at ∨ de ≠ more) → ■ broken
 │   ┆ final ← code
 │ current := contents(common)
+│ ? current.halted ≠ (final ≠ 0) → ■ broken
 │ live := Δ jobs.read(current.pool.directory, key): found → true │ missing → false
 │ ■ seen {
 │     b, c, ct, d, dt, e, final, en, ee, live, len(book.due.items), current.pool.total_deletes,

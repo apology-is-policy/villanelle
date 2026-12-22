@@ -74,6 +74,7 @@ pub control sequence(disk: bool, delay: u32, limit: u32, prior: u64, damage: boo
 │   ┆ ? a = code ∧ (n ≠ at ∨ e ≠ more) → ■ broken
 │   ┆ final ← code
 │ current := contents(common)
+│ ? current.halted ≠ (final ≠ 0) → ■ broken
 │ left := Δ jobs.read(current.pool.directory, key): found → true │ missing → false
 │ right := Δ jobs.read(current.pool.directory, second): found → true │ missing → false
 │ ■ seen {
