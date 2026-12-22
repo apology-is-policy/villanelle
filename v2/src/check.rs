@@ -4951,31 +4951,16 @@ impl<'a> BodyChecker<'a> {
                     }
                 }
             }
-            BuiltinOp::CheckedAdd | BuiltinOp::CheckedSub => {
-                // The contracts of the prelude: `value = a + b` on `sum`,
-                // `value = a - b` on `difference`. The type of `value`
-                // bounds it, so the alternative says that the result fits.
-                if alt_pos == 0
-                    && let (Some(a), Some(b), Some(value)) =
-                        (arg_terms.first(), arg_terms.get(1), field_terms.first())
-                {
-                    let result = if op == BuiltinOp::CheckedAdd {
-                        a.add(b)
-                    } else {
-                        a.sub(b)
-                    };
-                    let eq = self.solver.eq(value, &result);
-                    self.solver.add_fact(atom, eq);
-                }
-            }
+            // The contract states the conditions of checked arithmetic
+            // (`contract_facts`).
+            BuiltinOp::CheckedAdd
+            | BuiltinOp::CheckedSub
+            | BuiltinOp::CheckedMul
+            | BuiltinOp::CheckedDiv => {}
             // A float is opaque to the fact logic ([I6]): the alternatives of
             // `total_order` and of a decided conversion say nothing more, and
             // the integer that `truncated` gives has the range of its type.
-            BuiltinOp::CheckedMul
-            | BuiltinOp::CheckedDiv
-            | BuiltinOp::Emit
-            | BuiltinOp::TotalOrder
-            | BuiltinOp::Truncate(_) => {}
+            BuiltinOp::Emit | BuiltinOp::TotalOrder | BuiltinOp::Truncate(_) => {}
             // [TK8]: no fact is known of what `give` selects, since the
             // logic has no term for a link ([S3]); the two ends that
             // `promise` makes and what `gone` gives back are names of
@@ -6701,6 +6686,13 @@ impl<'a> BodyChecker<'a> {
                     &field_terms,
                     &at.env,
                 );
+                self.contract_facts(
+                    &decision.contract,
+                    arm.alternative,
+                    &decision.old,
+                    field_terms,
+                    atom,
+                );
             }
             Operation::Variant { id: vid, .. } => {
                 // [I11]: `d.c ⇒ x = V.c {ȳ}`
@@ -6721,6 +6713,44 @@ impl<'a> BodyChecker<'a> {
                 self.outcome_facts(at, decision, atom, arm, *oid, field_terms);
             }
         }
+    }
+
+    /// The condition that the contract of a built-in operation writes for its
+    /// alternative `position` (section 6.6), over the terms of the operands.
+    /// Only checked arithmetic has one, whose operands have the type of its
+    /// result; `apply_builtin_facts` states what the others say.
+    fn contract_facts(
+        &mut self,
+        contract: &[Alternative],
+        position: usize,
+        operands: &[LinearTerm],
+        fields: Vec<LinearTerm>,
+        atom: Formula,
+    ) {
+        let Some(condition) = &contract[position].condition else {
+            return;
+        };
+        let Type::Int(kind) = contract[0].fields[0].ty else {
+            unreachable!("checked arithmetic gives an integer");
+        };
+        // [I5]: an operand whose term is a number is that number in the
+        // condition, so that a product with it is a multiple.
+        let operand = |(index, term): (usize, &LinearTerm)| match term.as_constant() {
+            Some(number) => Expr::Integer(number, kind),
+            None => Expr::Var(VarRef::Parameter(index), Type::Int(kind)),
+        };
+        let given: Vec<Expr> = operands.iter().enumerate().map(operand).collect();
+        let env = Env {
+            locals: BTreeMap::new(),
+            parameters: operands.to_vec(),
+            old_parameters: operands.to_vec(),
+            fields,
+            constants: BTreeMap::new(),
+            callables: Vec::new(),
+        };
+        let condition = subst_parameters(condition, &given);
+        let fact = translate_formula(self.program, &mut self.solver, &condition, &env);
+        self.solver.add_fact(atom, fact);
     }
 
     /// [I12]: what the alternative of a decided outcome value says: the
@@ -6767,7 +6797,11 @@ impl<'a> BodyChecker<'a> {
                             self.solver.add_fact(g, cf);
                         }
                     }
-                    Operation::Builtin { op, target, .. } => {
+                    Operation::Builtin {
+                        op,
+                        target,
+                        contract,
+                    } => {
                         self.apply_builtin_facts(
                             *op,
                             None,
@@ -6777,6 +6811,8 @@ impl<'a> BodyChecker<'a> {
                             &field_terms,
                             &at.env,
                         );
+                        let given = field_terms.clone();
+                        self.contract_facts(contract, arm.alternative, &info.old_args, given, g);
                         if target.is_some() {
                             self.shape_facts(
                                 *op,

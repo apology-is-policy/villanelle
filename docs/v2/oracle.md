@@ -22071,6 +22071,36 @@ and the last with symbols that leave the types out.
 
 The code asked no question of the specification.
 
+### 16.640 When checked arithmetic overflows, 22 December 2026
+
+The contracts of `checked_add`, `checked_sub`, `checked_mul` and `checked_div` state
+both of their alternatives (finding RC62; core section 6.6, and the prelude). On
+`overflow` the result is no value of the type, and on the other `value` is the
+result, for a product and a quotient too. So `overflow → ⊥` is accepted where the
+facts bound the operands. The least value of a signed type divided by `-1` is the
+one quotient that overflows, and at an unsigned type `overflow → ⊥` always is.
+
+`resolve` gives the four contracts these conditions (`checked_conditions`), where
+every contract of a built-in operation had none, and the checker reads them as it
+reads those of a declared control (`contract_facts`). An operand whose term is a
+number stands for that number ([I5] of the fact logic): `checked_mul(x, 10)` gives
+`10 · x`. A product of two unknowns keeps the bounds of [A9], which know the types
+of its operands and nothing of a smaller range, so `x ≤ 100 ∧ y ≤ 100` does not
+prove that `checked_mul(x, y)` fits. The work of the search is the same on the
+library and the port's server and on the first 120 programs of slices 2 and 4. On
+those of slice 5 it makes 22,688 theory checks for 22,296.
+
+`v2/tests/checked_conditions.rs` holds the conditions at nine integer types. For each
+operation they are proved in a program that states them (accepted, and done in both
+semantics for a result that fits and one that does not). `overflow → ⊥` is refused
+and stuck where a result can pass the type, and so is a `value` that is another
+number. A signed result can pass either end, and a program that names one end alone is
+refused and stuck. A literal factor or divisor, or a name bound to one, gives a
+multiple or a quotient by a number, and a captured result has the conditions of its
+operation. Three of its four tests fail without the change.
+`each_contract_of_the_prelude_is_proved_by_the_checker_and_holds_in_the_oracle_rs12`
+proves the new text of the prelude.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
