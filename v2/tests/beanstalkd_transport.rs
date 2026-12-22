@@ -1118,3 +1118,12 @@ fn the_sync_clock_is_checked_only_after_a_write() {
         64,
     );
 }
+
+#[test]
+fn sync_intervals_include_the_exact_deadline_and_can_be_disabled() {
+    check_transport(
+        "tests/beanstalkd/log_interval.rails",
+        include_str!("beanstalkd/log_interval.rails"),
+        142,
+    );
+}
