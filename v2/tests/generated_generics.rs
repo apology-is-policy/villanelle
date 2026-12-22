@@ -1,5 +1,5 @@
 //! Generic code in the campaigns of slice 5 (`src/fuzz/generics.rs`, oracle
-//! section 16.644): a control written once for a type it does not know, used
+//! section 16.645): a control written once for a type it does not know, used
 //! at five types, with what a model on plain numbers says of every run.
 
 use villanelle_v2::fuzz;

@@ -111,6 +111,11 @@ both (in the compiled module a string literal is the text with a capacity of
 `first_match` is within 1.2× of Rust in time, allocations and peak memory on
 every case measured.
 
+On Linux `find` over 4,096 values took 1.31 to 1.41 times Rust's time at first
+(22 December 2026). The cause was the harness, which linked with `-flto`: its
+last passes left the loop an index where an ordinary compilation steps a pointer.
+With `-flto=thin` no case is over 1.2 ([`../phase_four`](../phase_four/README.md)).
+
 The module that `vn2 emit-llvm` gives for this program declares no
 `%vn2.vec`, which it uses, and clang refuses it (review finding RB14, open:
 the backend declares the aggregate types only where the program has a

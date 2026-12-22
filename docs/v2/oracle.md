@@ -22253,27 +22253,54 @@ answers and were changed: three accepted an outcome beside a control with anothe
 contract, and one read `trim(s)` as the text operation in a file with a control
 `trim`.
 
-### 16.643 The exit of phase 5, item by item, 22 December 2026
+### 16.643 Every string that the harness gives has storage of its own, 22 December 2026
 
-The plan states the exit of phase 5 in one sentence, and no document said which part
-of it was met. Section 12 of the [review](review.md) takes it apart: each condition
-with its evidence, and one row for each form of phase 5 with its rules, the tests that
-run it, refuse a misuse of it and compile it, and the constructs that the generator
-has to reach. `v2/tests/phase_five_exit.rs` reads the table, so a test that is renamed
-or a construct that is no longer generated fails there.
+The native harness counts the allocations that a run leaves (RB11). It wrote the
+strings that it gave a run as constants, with a capacity of zero, and a release leaves
+such a string alone. A program that never released a string it was given, or released
+it twice, therefore ended as the oracle's run did (finding RB7).
 
-Two things were missing when the table was written, and are there now:
+A string with text is now copied into storage of its own before the run, as a vector
+was already, whether it is an argument of the entry or an answer of a host. An empty
+string still has none.
 
-- *An empty vector is disposed of without a filler arm.* The third workaround that
-  phase 1 was accepted with (O5 of the corpus) had no program that answered it.
-  `tests/slice2_surface/empty_vectors.rails` does: `Δ take(▾v): item → ⊥ │ empty`
-  ends a vector that is known to be empty.
-- *The sort was compared through two versions of LLVM.* The machines compile our module
-  with their own Clang (15 or 18), and `rustc` brings LLVM 22. With `rustc`'s own `opt`
-  and `llc` on both sides none of 2,592 ratios on six machines is over 1.2, the worst
-  being 1.162 (`experiments/collections_review/powersort_native/same_llvm`).
+`a_string_that_the_harness_gives_is_released_once_rb7` (`v2/tests/backend_slice2.rs`)
+takes the releases out of a program, or doubles them, and sees every run that was given
+text fail. With all releases of strings taken out of the programs of slice 2, 250 of
+their 662 runs show it, where 68 did before.
 
-### 16.644 Generated generic code, 22 December 2026
+No program had such a fault: every native test of the suite passes with the new
+storage. A copy of a given text is a request to the host now, where the copy of a
+constant was none, so the counts of requests in `promises_native.rs`,
+`backend_slice4.rs` and `harness.rs` rose. Each file derives its new figure from the
+texts that its runs are given.
+
+### 16.644 The path of `take` for a tail, 22 December 2026
+
+The kernels of phase 4 were timed on Linux for the first time in batch 600, and on
+some x86-64 processors loops that consume a vector by `take` were over 1.2 times the
+same loop in Rust (finding RB38). Each step chose the capacity of what is left by a
+select (section 16.21), and tested for a static vector before that.
+
+Every step of a loop after the first takes from a tail. `take` asks for that first
+now: a tail keeps its storage, and its capacity goes one step on. A whole vector
+goes the other way, where a static one is copied. Both branches have weights, and
+those matter as much as the order. Without them LLVM set the path of a tail apart, and
+each element took three jumps.
+
+The three forms were timed at four places of the code on 27 hosted machines, with
+Clang 18 and 22 (`experiments/phase_four`, which has every figure). Without weights
+the rotation of `experiments/sequence_storage` was faster than before on the Intel
+Xeon 6973P-C and 6975P-C and on the Neoverse-N2, and 15 to 20 % slower on the EPYC
+7763, the EPYC 9V74 and the Xeon 8370C, so that form was rejected. With weights no
+mean of the four places is over 1.2 on the 20 machines that ran it.
+
+What `take` does is as before. `v2/tests/backend_slice2.rs` holds it for a tail, a
+whole vector and a static one, and
+`the_path_of_take_for_a_tail_is_marked_as_the_common_one_rb38` holds the weights: it
+fails without either pair of them.
+
+### 16.645 Generated generic code, 22 December 2026
 
 The checker reads a generic declaration once, at abstract types ([T1a], [U24]), and
 what it accepts there is used at any type. No generated program had a generic
@@ -22298,23 +22325,31 @@ knows nothing of its type, and it needs no expected output.
 every step in 26 to 51 of them), runs six of them in both interpreters and in compiled
 code (240 and 480 runs), and tries their 45 mutants: 15 are not read, 12 are refused
 with a stuck run in 11, and 18 are accepted, of which 5 give another answer than the
-program and the same one at every type. @T1ABREAKS
+program and the same one at every type.
 
-### 16.645 Every string that the harness gives has storage of its own, 22 December 2026
+These programs say nothing of the kind that the checker gives an abstract type
+([T1a]): with a type parameter taken to be `drop` or `copy`, their counts stay as
+they are. `v2/tests/generics.rs` holds that rule by hand, and fails under both.
 
-The native harness counts the allocations that a run leaves (RB11). It wrote the
-strings that it gave a run as constants, with a capacity of zero, and a release leaves
-such a string alone. A program that never released a string it was given, or released
-it twice, therefore ended as the oracle's run did (finding RB7).
+### 16.646 The exit of phase 5, item by item, 22 December 2026
 
-A string with text is now copied into storage of its own before the run, as a vector
-was already, whether it is an argument of the entry or an answer of a host. An empty
-string still has none.
+The plan states the exit of phase 5 in one sentence, and no document said which part
+of it was met. Section 12 of the [review](review.md) takes it apart: each condition
+with its evidence, and one row for each form of phase 5 with its rules, the tests that
+run it, refuse a misuse of it and compile it, and the constructs that the generator
+has to reach. `v2/tests/phase_five_exit.rs` reads the table, so a test that is renamed
+or a construct that is no longer generated fails there.
 
-`a_string_that_the_harness_gives_is_released_once_rb7` (`v2/tests/backend_slice2.rs`)
-takes the releases out of a program, or doubles them, and sees every run that was given
-text fail. With all releases of strings taken out of the programs of slice 2, 250 of
-their 662 runs show it, where 68 did before. No program had such a fault (@RB7).
+Two things were missing when the table was written, and are there now:
+
+- *An empty vector is disposed of without a filler arm.* The third workaround that
+  phase 1 was accepted with (O5 of the corpus) had no program that answered it.
+  `tests/slice2_surface/empty_vectors.rails` does: `Δ take(▾v): item → ⊥ │ empty`
+  ends a vector that is known to be empty.
+- *The sort was compared through two versions of LLVM.* The machines compile our module
+  with their own Clang (15 or 18), and `rustc` brings LLVM 22. With `rustc`'s own `opt`
+  and `llc` on both sides none of 2,592 ratios on six machines is over 1.2, the worst
+  being 1.162 (`experiments/collections_review/powersort_native/same_llvm`).
 
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 

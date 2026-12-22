@@ -2,8 +2,8 @@
 in the shape that the exit rests on, against the same algorithm and the same
 representation in optimized Rust (the author's choice of 3 December 2026).
 
-    python3 -B experiments/phase_four.py run VN2 OUT [KERNEL...]   measure
-    python3 -B experiments/phase_four.py table OUT...              tabulate
+    python3 -B experiments/phase_four/exit.py run VN2 OUT [KERNEL...]   measure
+    python3 -B experiments/phase_four/exit.py table OUT...              tabulate
 
 `run` calls each kernel's `measure.py` (TRIALS in the environment, 7 where it
 is not set) with a results directory under OUT. `table` reads them and prints
@@ -18,7 +18,7 @@ import platform
 import subprocess
 import sys
 
-HERE = Path(__file__).resolve().parent
+EXPERIMENTS = Path(__file__).resolve().parent.parent
 # Which cases of a kernel are the exit's, and what they are compared with.
 SHAPES = {
     "ordered_bounds": (lambda case: not case.startswith("library_"), "partition_point"),
@@ -34,7 +34,7 @@ SHAPES = {
 
 def measure(vn2, out, kernels):
     for kernel in kernels or SHAPES:
-        for script in sorted((HERE / kernel / "v2").glob("measure*.py")):
+        for script in sorted((EXPERIMENTS / kernel / "v2").glob("measure*.py")):
             results = Path(out) / kernel / script.stem
             subprocess.run([sys.executable, "-B", str(script), vn2, str(results), "--trials",
                             os.environ.get("TRIALS", "7")], check=True)
