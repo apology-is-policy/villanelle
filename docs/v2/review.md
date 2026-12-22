@@ -876,7 +876,8 @@ Known gaps, found while writing the batch and not closed by it:
   AMD EPYC 9V74 and 1.217 and 1.221 descending on the other, in the two
   link orders of each. The other six ratios over 1.2 are over in one link
   order and at 0.79 to 1.20 in the other. What is left is in the sizes
-  that merge, and its cause was not looked for;
+  that merge, and its cause was not looked for. (The cause was found on
+  22 December 2026: RB36 in section 7);
 - with Clang 15, inputs of equal ranks take up to 1.71 times the time they
   took before the borrowed struct was marked, on 12 of 18 such workloads
   of the Intel Xeon 6973P-C (still 0.78 of Rust's time). The code of the
@@ -7847,6 +7848,22 @@ it spawns, whose type comes first now, run in compiled code at both
 widths and levels as in the oracle; it failed in clang before the
 change. The nine programs have no finding now.
 
+**RB36.** Found and closed on 22 December 2026 while the open gap of the
+stable sort was looked at (oracle section 16.212); as old as the guarded
+merge. A comparison borrows the comparator, and the loop of the merge moves an
+element after it. The merge marked the comparator `noalias readonly` only where
+its type is a `copy struct`, so for any other type LLVM had to load it again
+after each move, and branched on the direction for every element. Rust's merge
+of the same algorithm has a loop for each direction. The mark is right for
+every kind: the runs are lent exclusively for the call, and a type that holds a
+cell implements no trait ([W16]). Held by `a_merge_reads_its_rule_once_rb36`
+(`v2/tests/library_stable_sort.rs`), which fails for the two kinds that are not
+`copy` without the change. On six hosted machines the sort was over 1.2 times
+the same algorithm in Rust in 7 of 1,296 ratios before it, all random ranks at
+4,096 rows on two EPYC 9V74, and is in none with it, the worst being 1.196
+(`experiments/collections_review/powersort_native/merge_rule`). Not measured:
+an Intel processor, of which the study of 14 December had two.
+
 **Promises in compiled code, and the header's stand-in** (16 December
 2026, oracle section 16.230). Compiled code has the link of a promise,
 the four forms, the waits of a root and of a member (in a callee too),
@@ -8814,6 +8831,7 @@ A finding is closed here with the date and the test that holds it.
 | RB33 | Found and closed 15 December 2026. The native harness freed nothing of what stands behind the borrows of a view among the arguments of an entry, so a run given a view of a vector that is not empty, or one that pushes through a borrow of its view, ended with an allocation live, which the driver reads as `undefined` ([R4]); no run of the suite or of a campaign was given such a view. `main` records the slots and frees them. Test `the_places_of_a_view_argument_are_said_and_freed` in `v2/tests/left_behind_native.rs` (oracle section 16.225). |
 | RB34 | Found and closed 16 December 2026. Compiled code destroyed a value that no name holds twice, or read it after it was freed, where a reader took a component out of it through two components or more (`[named {s, 4}][0].n`), or read a component that is no `copy` where it stands by `len`, `clone` or `=`; older than the promise, whose clause file showed it. A read operand is a place or a component of a temporary with the temporary that owns it, which is destroyed once ([E-Temp]). Test `v2/tests/slice2/checked_temporary_paths.core`, run by `checked_core_programs_of_slice_two_run_natively_as_the_oracle_does` and counted by `a_run_of_compiled_code_that_leaves_an_allocation_live_is_seen` in `v2/tests/backend_slice2.rs` (oracle section 16.230). |
 | RB35 | Found and closed 16 December 2026. Compiled code wrote the type of a member's frame just before the member's code, in the order of declaration, and the frame of a member that spawns a leaf member once holds that member's frame inline: where the owner was declared first, clang refused the module (an unsized type). Found by compiled runs of the programs with promises (nine of the first 900 of slice 5, all of their runs findings); older than the promise. Each member is emitted after the members of its own sets (`tasks::children_first`). `a_member_that_spawns_a_member_declared_after_it_compiles_rb35` (`v2/tests/backend_slice4.rs`; oracle section 16.232) |
+| RB36 | Found and closed 22 December 2026. The merge of the stable sort told LLVM only of a comparator of a `copy struct` that nothing changes it, and read any other again for every element (section 7): the gap of the sort on the EPYC 9V74. `a_merge_reads_its_rule_once_rb36` (`v2/tests/library_stable_sort.rs`); timed on six machines, none of 1,296 ratios over 1.2 where 7 were. |
 | RB22 | Found and closed 9 December 2026. Expansion took a decision on a callable parameter for a call of the control of its name, and could put in place a callee that decides on that control, where the parameter takes the decision. `expansion_puts_in_place_no_control_that_a_callable_parameter_hides_w14` (`v2/tests/closures.rs`); three mutants each fail it |
 | RB21 | Found and closed 5 December 2026. `fresh_names_follow_declaration_order_rb21` and the signature-width matrix compare exact expansions. |
 | RB8 | Closed 2 December 2026. The names that an expansion makes meet no name of the program, a decision on a recursive control is kept and the program is not unrolled in every round, each kept decision is named with its reason (a control that reaches itself, an exit inside a boundary, `run` into an `async` control), and an operand that moves an `&~` parameter of the callee is a reborrow in the body put in place (section 7). `v2/tests/expansion.rs` |
