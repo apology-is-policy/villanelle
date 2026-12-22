@@ -60,6 +60,20 @@ pub(crate) struct Reads {
     /// The facts and the definitions that this module stated, by their
     /// positions. The proof of the readings leaves them out.
     stated: HashSet<(usize, usize)>,
+    stated_facts: HashSet<usize>,
+}
+
+/// EXPERIMENT. Whether the components that differ are defined.
+fn components_defined() -> bool {
+    static DEFINE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *DEFINE.get_or_init(|| std::env::var("VN2_DEFINE").as_deref() != Ok("0"))
+}
+
+impl Reads {
+    /// Whether this module stated the fact.
+    pub(crate) fn states(&self, fact: usize) -> bool {
+        self.stated_facts.contains(&fact)
+    }
 }
 
 impl Solver {
@@ -115,7 +129,7 @@ impl Solver {
     /// no range of its own. Stated for the component, the search needs no
     /// equality of two structs to find it.
     fn define_component(&mut self, component: &Component, length: bool) {
-        if component.path.is_empty() && !length {
+        if !components_defined() || component.path.is_empty() && !length {
             return;
         }
         let Some(id) = component.base.as_var() else {
@@ -147,6 +161,7 @@ impl Solver {
     fn state(&mut self, histories: Formula, of: TermId, is: LinearTerm) {
         let at = (self.facts.len(), self.definitions.len());
         self.reads.stated.insert(at);
+        self.reads.stated_facts.insert(at.0);
         self.add_def_linear(histories, of, is);
     }
 
@@ -379,6 +394,7 @@ impl ReadingProof {
         let solver = &mut self.solver;
         solver.facts.clear();
         solver.definitions.clear();
+        solver.equations.clear();
         for (holds, says) in premises {
             solver.add_fact(holds, says);
         }
@@ -409,6 +425,7 @@ impl ReadingProof {
         }
         self.solver.facts.clone_from(&self.facts);
         self.solver.definitions.clone_from(&self.given);
+        self.solver.equations.clear();
         prove_without_model(&mut self.solver, histories)
             .map_err(|error| format!("is read where it may not be: {error}"))
     }

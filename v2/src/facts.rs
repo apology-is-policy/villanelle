@@ -142,6 +142,25 @@ pub enum DefRhs {
 /// The truth of the diagram variables in a model: the history atoms as the
 /// candidate has them, and each row as the integers make it, worked out when
 /// it is first asked for.
+/// EXPERIMENT. Which definitions the theory check takes as rows. 0: none,
+/// 1: those of components, 2: all.
+fn rows_of_equations() -> u8 {
+    static ROWS: std::sync::OnceLock<u8> = std::sync::OnceLock::new();
+    *ROWS.get_or_init(|| {
+        let rows = std::env::var("VN2_ROWS").ok();
+        rows.and_then(|r| r.parse().ok()).unwrap_or(2)
+    })
+}
+
+/// A definition as the theory check can take it: on the histories of its
+/// guard, which speaks of no arithmetic, each of its literals holds.
+#[derive(Clone, Debug)]
+pub(crate) struct Equation {
+    fact: usize,
+    guard: Formula,
+    literals: Vec<(usize, bool)>,
+}
+
 struct Truth<'a> {
     assignment: &'a BTreeMap<usize, bool>,
     int_model: &'a BTreeMap<TermId, Int>,
@@ -193,6 +212,8 @@ pub struct Solver {
     pub facts: Vec<Formula>,
     /// Conditional definitions `G ⇒ u_id = rhs` for model completion.
     pub definitions: Vec<(Formula, TermId, DefRhs)>,
+    /// The definitions that are equations ([`Equation`]).
+    pub(crate) equations: Vec<Equation>,
     /// Axiom instances instantiated so far ([J3]).
     pub instances: Vec<AxiomInstance>,
     /// The index in `instances` of the instance of each term that has one
@@ -255,6 +276,7 @@ impl Solver {
             structure: Vec::new(),
             facts: Vec::new(),
             definitions: Vec::new(),
+            equations: Vec::new(),
             instances: Vec::new(),
             term_instances: HashMap::new(),
             instantiated_terms: HashSet::new(),
@@ -445,6 +467,24 @@ impl Solver {
         let eq = self.eq(&LinearTerm::var(var_id), &rhs);
         self.add_fact(guard, eq);
         self.definitions.push((guard, var_id, DefRhs::Linear(rhs)));
+        self.note_equation(guard, eq);
+    }
+
+    /// Notes the last fact, `equal` on the histories of `guard`.
+    fn note_equation(&mut self, guard: Formula, equal: Formula) {
+        let first = self.first_theory_var;
+        if equal < 2 || self.bdd.reaches(guard, first) {
+            return;
+        }
+        let literals = self.bdd.witness(equal).unwrap_or_default();
+        self.equations.push(Equation {
+            fact: self.facts.len() - 1,
+            guard,
+            literals: literals
+                .into_iter()
+                .map(|(var, holds)| (var - first, holds))
+                .collect(),
+        });
     }
 
     /// The term of a conditional that is not a formula ([I14]): a name,
@@ -1572,6 +1612,8 @@ impl Solver {
         let mut added_lemmas = vec![false; self.lemmas.len()];
         // What the certificate of a yes names, in the order of the search.
         let mut parts = Vec::new();
+        // The equations that some model of this question failed.
+        let mut wanted: Vec<usize> = Vec::new();
         let one_at_a_time = node_end.is_none();
         let conjoin = |solver: &mut Solver, left, right, remaining: &mut u64| {
             let node_room = node_end.map_or(*remaining, |end| {
@@ -1607,19 +1649,73 @@ impl Solver {
             }
             *budget -= 1;
             counts::count(|counts| counts.candidates += 1);
+            // What the candidate says of the arithmetic, and what the wanted
+            // equations of its history say. Each literal of an equation has
+            // the fact that it comes from.
+            let mut chosen: BTreeMap<usize, (bool, Option<usize>)> = assignment
+                .iter()
+                .filter(|(var, _)| **var >= self.first_theory_var)
+                .map(|(&var, &holds)| (var - self.first_theory_var, (holds, None)))
+                .collect();
+            let mut clash = Vec::new();
+            for &at in &wanted {
+                let equation = &self.equations[at];
+                if added_facts[equation.fact] || !self.bdd.evaluate(equation.guard, &assignment) {
+                    continue;
+                }
+                for &(atom, holds) in &equation.literals {
+                    let (said, from) = *chosen.entry(atom).or_insert((holds, Some(equation.fact)));
+                    if said != holds {
+                        clash.push(equation.fact);
+                        clash.extend(from);
+                    }
+                }
+                if !clash.is_empty() {
+                    break;
+                }
+            }
+            // The facts that a refutation rests on join the diagram.
+            let mut rests_on = |solver: &mut Solver,
+                                working: Formula,
+                                facts: Vec<usize>,
+                                parts: &mut Vec<Part>,
+                                budget: &mut u64| {
+                let mut working = working;
+                for fact in facts {
+                    if !std::mem::replace(&mut added_facts[fact], true) {
+                        counts::count(|counts| counts.premises += 1);
+                        parts.push(Part::Fact(fact));
+                        working = conjoin(solver, working, solver.facts[fact], budget)?;
+                    }
+                }
+                Some(working)
+            };
+            if !clash.is_empty() {
+                let Some(both) = rests_on(self, working, clash, &mut parts, budget) else {
+                    return limit;
+                };
+                working = both;
+                continue 'search;
+            }
             for (idx, added) in added_lemmas.iter_mut().enumerate() {
                 if *added {
                     continue;
                 }
-                let matches_all = self.lemmas[idx].literals.iter().all(|&(atom_id, pol)| {
-                    assignment.get(&(self.first_theory_var + atom_id)).copied() == Some(pol)
-                });
-                if matches_all {
+                let said = |atom: &usize| chosen.get(atom).copied();
+                let literals = &self.lemmas[idx].literals;
+                let from: Option<Vec<_>> = literals
+                    .iter()
+                    .map(|(atom, pol)| said(atom).filter(|(holds, _)| holds == pol))
+                    .collect();
+                if let Some(from) = from {
                     *added = true;
                     counts::count(|counts| counts.lemmas_reused += 1);
+                    let from = from.into_iter().filter_map(|(_, fact)| fact).collect();
                     let lemma = self.lemmas[idx].clone();
                     let lf = self.lemma_formula(&lemma);
-                    let Some(both) = conjoin(self, working, lf, budget) else {
+                    let Some(both) = conjoin(self, working, lf, budget)
+                        .and_then(|both| rests_on(self, both, from, &mut parts, budget))
+                    else {
                         return limit;
                     };
                     working = both;
@@ -1628,16 +1724,13 @@ impl Solver {
                 }
             }
 
-            let mut candidate_literals = Vec::new();
-            for (&bdd_var, &polarity) in &assignment {
-                if bdd_var >= self.first_theory_var {
-                    candidate_literals.push((bdd_var - self.first_theory_var, polarity));
-                }
-            }
-
+            let candidate_literals: Vec<_> = chosen
+                .iter()
+                .map(|(&atom, &(holds, from))| ((atom, holds), from))
+                .collect();
             let rows: Vec<Row> = candidate_literals
                 .iter()
-                .map(|&(atom_id, polarity)| {
+                .map(|&((atom_id, polarity), _)| {
                     let atom = &self.theory_atoms[atom_id];
                     if polarity {
                         atom.clone()
@@ -1688,18 +1781,19 @@ impl Solver {
                 }
                 lia::Outcome::Unsat { proof, literals } => {
                     counts::count(|counts| counts.refuted += 1);
+                    let used = literals.iter().map(|index| candidate_literals[*index]);
+                    let from = used.clone().filter_map(|(_, fact)| fact).collect();
                     let lemma = TheoryLemma {
-                        literals: literals
-                            .iter()
-                            .map(|index| candidate_literals[*index])
-                            .collect(),
+                        literals: used.map(|(literal, _)| literal).collect(),
                         proof,
                     };
                     let lf = self.lemma_formula(&lemma);
                     self.lemmas.push(lemma.clone());
                     added_lemmas.push(true);
                     parts.push(Part::Lemma(lemma));
-                    let Some(both) = conjoin(self, working, lf, budget) else {
+                    let Some(both) = conjoin(self, working, lf, budget)
+                        .and_then(|both| rests_on(self, both, from, &mut parts, budget))
+                    else {
                         return limit;
                     };
                     working = both;
@@ -1721,6 +1815,27 @@ impl Solver {
                         ));
                     }
                     let mut truth = Truth::new(&assignment, &int_model, self.theory_atoms.len());
+
+                    // An equation of this history that the model fails is a
+                    // row of the next check. The diagram has it only once a
+                    // refutation rests on it.
+                    let before = wanted.len();
+                    for (at, equation) in self.equations.iter().enumerate() {
+                        let taken = match rows_of_equations() {
+                            0 => false,
+                            1 => self.reads.states(equation.fact),
+                            _ => true,
+                        };
+                        if taken
+                            && !added_facts[equation.fact]
+                            && !self.holds_in(self.facts[equation.fact], &mut truth)
+                        {
+                            wanted.push(at);
+                        }
+                    }
+                    if wanted.len() > before {
+                        continue 'search;
+                    }
 
                     // The first attempt learns all the failed premises.
                     // On a retry, let the first failure exclude this model

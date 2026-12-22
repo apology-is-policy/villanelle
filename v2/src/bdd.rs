@@ -4,7 +4,7 @@
 //! queries (`docs/v2/facts.md`, section 7) are represented as interned nodes
 //! in a [`Bdd`]. `FALSE` is `0` and `TRUE` is `1`.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::hash::{BuildHasherDefault, Hasher};
 
 pub type Formula = usize;
@@ -313,6 +313,23 @@ impl Bdd {
             out.insert(node.var, value);
         }
         Some(out)
+    }
+
+    /// Whether a variable at `from` or after it is in the diagram.
+    pub(crate) fn reaches(&self, formula: Formula, from: usize) -> bool {
+        let mut seen = HashSet::new();
+        let mut open = vec![formula];
+        while let Some(formula) = open.pop() {
+            if formula < 2 || !seen.insert(formula) {
+                continue;
+            }
+            let node = self.node(formula);
+            if node.var >= from {
+                return true;
+            }
+            open.extend([node.low, node.high]);
+        }
+        false
     }
 
     /// The value of `formula` where `value` gives that of a variable. Only
