@@ -507,6 +507,10 @@ tube `default`.
   connection has selected and check it. `session.finish`,
   `session.report`, `session.by_id` and `session.kick_job` find the tube
   of the job by the number in its row.
+- `ownership.claim`, `alter`, `delete` and `return_one` find the tube the
+  same way. A deletion that leaves a tube without jobs, users, watches and
+  replies removes it from the listing. `tubes.before_delete` checks that
+  removal before the job goes.
 
 A put copies the input bytes. A peek returns owned bytes, so a writer
 can wait even if another task deletes the job. The reply keeps a

@@ -20827,6 +20827,45 @@ Of 21 breaks 20 fail a case. The last changes the answer to a stale ticket
 directly after `jobs.locate`, which has read the row, so no run reaches it.
 Drafted by Astra.
 
+### 16.597 Delete, return, touch, bury, release and claim on the job's own tube, 22 December 2026
+
+The number in a job's row selects the tube for a deletion, for each job that a
+timeout or a disconnect returns, for `touch`, `bury` and `release`, and for a
+claim by number. The reply to such a claim charges the tube of the job and
+releases it with its last byte, whatever tube the client has selected. A job
+whose tube is damaged or gone stays where it is, and the operation reports the
+damage. The jobs that a disconnect has returned before it stay returned.
+
+The deletion of the last job of a tube that nobody uses, watches or still
+sends from removes the tube from the listing, which moves the last entry into
+the gap. `tubes.before_delete` checks both entries and both keys of the index
+before the job goes. If something keeps the tube, a damaged entry elsewhere
+does not stop the deletion. Another connection's reservation is `missing`
+before any of this is read.
+
+Five new fixtures:
+
+- [last_job](../../v2/tests/beanstalkd/last_job.rails) (156 cases): the check
+  before a last deletion, for each pair of job states and each damaged entry;
+- [tube_delete](../../v2/tests/beanstalkd/tube_delete.rails) (188): deletions
+  of free and held jobs, and the listing, free slots and index after each;
+- [tube_held](../../v2/tests/beanstalkd/tube_held.rails) (191): three jobs of
+  one connection in three tubes, returned in the order of their claims and of
+  their deadlines;
+- [tube_claim](../../v2/tests/beanstalkd/tube_claim.rails) (134): a connection
+  that claims by number from a tube it has not selected;
+- [delete_damage](../../v2/tests/beanstalkd/delete_damage.rails) (11): damage
+  that only the last step of a deletion can meet, and that step by itself.
+
+The drafts had no job whose tube is gone. A break that ended the return as if
+there were no more jobs passed every case, and the last eleven cases of
+`tube_held` now fail it. Of 41 breaks 40 fail a case. The other one accepts a
+tube that is still in use after the check has found it unused in the same turn,
+which no run reaches. A second list breaks each changed line by itself. Of its
+50 breaks 48 fail a case, five of them only in `delete_damage`. The other two
+are arms of `ownership.delete` that ask again what the same turn has already
+answered. Drafted by Astra.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

@@ -217,8 +217,30 @@ pub control head_on(common: &cell<queue>, slot: usize, which: peek.source)
 
 pub control delete_free(common: &cell<queue>, id: u64) ■ deleted │ missing │ inconsistent
 │ q: &~queue := ~open(common)
-│ Δ storage(q): valid │ inconsistent → ■ inconsistent
-│ forward store.delete(~q.pool, ~q.tubes.states[0], id)
+│ Δ locate(q, id): found {key, slot} │ missing → ■ missing │ inconsistent → ■ inconsistent
+│ forward delete_ticket(~q, slot, key)
+╵
+
+pub control delete_ticket(q: &~queue, slot: usize, key: jobs.ticket)
+    ■ deleted │ missing │ inconsistent
+│ Δ catalog.before_delete(q.pool, q.tubes, slot)
+│ ├ checked {release}
+│ └ inconsistent → ■ inconsistent
+│ Δ store.delete_ticket(~q.pool, ~q.tubes.states[slot], key)
+│ ├ deleted
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+│ forward after_delete(~q, slot, release)
+╵
+
+┄ Only after a successful deletion may the slot become vacant.
+pub control after_delete(q: &~queue, slot: usize, release: bool) ■ deleted │ inconsistent
+│ ? ¬release → ■ deleted
+│ Δ catalog.remove(q.pool, ~q.tubes, slot)
+│ ├ removed      → ■ deleted
+│ ├ kept         → ■ inconsistent
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
 ╵
 
 ┄ Promote one due job. A waiter can receive it before the next promotion.
