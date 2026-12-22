@@ -20984,9 +20984,17 @@ No connection waits this way yet. Five new fixtures:
 [many_waits](../../v2/tests/beanstalkd/many_waits.rails) (220),
 [group_withdraw](../../v2/tests/beanstalkd/group_withdraw.rails) (176),
 [group_request](../../v2/tests/beanstalkd/group_request.rails) (176) and
-[group_line](../../v2/tests/beanstalkd/group_line.rails) (184).
+[group_line](../../v2/tests/beanstalkd/group_line.rails) (184). The review adds
+[ledger_damage](../../v2/tests/beanstalkd/ledger_damage.rails) (2), a request
+whose ledger names a first job and holds none.
 
-BREAKS-CP5 Drafted by Astra.
+Of 139 breaks of the changed lines 101 fail a case, one of them only in
+`ledger_damage`, and five do not elaborate. The checker, which the suite asks
+as well, refuses 21 more. Twelve are left. Two weaken a contract that no caller
+needs in full, and one moves the limit of 4,294,967,295 waiting clients by one.
+The other nine are in checks of `begin_all`, `subtract` and
+`watch_counts.inspect` that ask again what the same turn has already found.
+Drafted by Astra.
 
 ### 16.602 The request on several tubes delivers, returns and ends, 22 December 2026
 
@@ -21011,7 +21019,7 @@ Five new fixtures:
 had a second line without a tube. It now watches a real one and checks the
 counts of both and of the server.
 
-BREAKS-CP6 Drafted by Astra.
+Of 14 breaks twelve fail a case and two do not elaborate. Drafted by Astra.
 
 ### 16.603 The commands take named tubes, 22 December 2026
 
@@ -21042,7 +21050,12 @@ not. One case each of `exchange`, `peers` and `service` asked for another tube
 and expected the connection to close. They expect its replies now, and so do
 two of the C hosts.
 
-BREAKS-CP7 Drafted by Astra.
+Of 38 breaks 31 fail a case, two of them only in `dispatch_damage`, two do not
+elaborate and the checker refuses one. Four are left, all in checks that
+another check of the same turn repeats: two of the counts in `next_on`, which
+`watch_counts.inspect` compares again, the line that `can_withdraw` has just
+read, and the demand of `drain` that each attempt ends exactly one waiting
+request. Drafted by Astra.
 
 ### 16.604 Which tube goes next: the study and its modules, 22 December 2026
 
@@ -21059,7 +21072,7 @@ The parts that the server will use are modules of the port:
 `tube_index.rails` (the three heaps). Equal deadlines go to the tube listed
 first. So the tube that fills a gap in the listing gets a new key.
 
-Nine fixtures with 1,591 cases hold the modules and the study's selectors
+Nine fixtures with 1,592 cases hold the modules and the study's selectors
 (`head_order`, `head_cache`, `head_rank`, `head_index`, `head_policy`,
 `head_work`, `head_events`, `head_switch` and `index_damage`, which damages one
 part of an index or of the directory in each case), and the three measured programs
@@ -21068,7 +21081,11 @@ on one Apple M2 and are not repeated here. `report.py` and `swing_summary.py`,
 run again, derive the report's figures from the retained tables. The server
 does not use the modules yet.
 
-BREAKS-CP8 Drafted by Astra.
+Of 101 breaks 90 fail a case, 13 of them only in `index_damage`, two do not
+elaborate and the checker refuses four. Five are left, all in `tube_index`: a
+bound that the directory's check reports as well, a damaged root of the pauses
+that `select` reads again, and three forms of the demand that a pause which
+has ended leaves its heap. Drafted by Astra.
 
 ### 16.605 The server keeps the next job and timer of every tube, 22 December 2026
 
