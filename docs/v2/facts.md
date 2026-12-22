@@ -837,6 +837,22 @@ A literal is a term of its type. `[]` at two types is two terms, and so is
 sort, and a value of one type is never the same number as a value of
 another.
 
+The crate reads a component of a name through the definitions that give the
+name its value. Where histories meet, [N5] gives a name a new logical name,
+which equals on each of them the one that was current there, and [I9] gives it
+one for a change to a place. A field that no change touched is then the same
+term on all those histories, and so is the length of a vector of which only
+elements were replaced ([A6]). The crate writes that term for the component of
+the new name. Where the values of a name differ in a component, the crate states
+it for each history, as the definitions entail it. A name is current on the
+histories of its definitions and on no others ([I1]), so the terms are equal
+wherever a formula of the query speaks of them, and the answer is that of [J4].
+A component to which [A1] gives a range is not replaced by a term without one.
+Without this the search establishes the equality again for each combination of
+the histories that met, and seven conditional writes to one vector reached the
+limit of [J6] (finding RC58). `v2/tests/reads.rs` proves every such reading of
+its programs from the definitions alone, with a certificate for each.
+
 The text of [V5] is described in section 10 of the
 [oracle document](oracle.md). It holds the tables of a body (history atoms,
 terms, rows, formulas) and, for each question, the goal and the premises as
@@ -1484,3 +1500,11 @@ it.
     those of [TK6] for `next`, and none for `take` ([I10]), and the
     `cancelled` of the form has none. An operation that is awaited is not
     pure ([I10]), in the form as alone.
+
+44. **22 December 2026, section 8: components of a name.** The crate
+    renames a value whole where histories meet, so a length or a field that
+    no history changed had to be found equal again for every combination
+    of them, which took the search to the limit of [J6] (finding RC58). It
+    now reads the component that all values of a name have as the one term
+    it is. No rule changes: the terms are equal on every history on which
+    the name is current, and an answer other than the limit is what it was.
