@@ -333,6 +333,11 @@ names of the built-in types (`bool`, `string`, `usize`, `uN`, `iN`, `f32`,
 `f64`). An
 `async control` is not named `next` ([G7b]).
 
+The built-in types keep their names among the types: no file declares a
+struct, a view struct or a variant of such a name, generic or not ([C1]), and
+no trait an associated type ([G11]). A function or a control may have one (the
+author's choice of 20 December 2026).
+
 ### 4.1 Declarations
 
 ```text
@@ -1115,6 +1120,14 @@ own, which is unique in the program and begins with the stem of the file's
 name (`settings__load`). The host's declarations keep theirs, which are the
 names the host answers to.
 
+A variant may have the name of a control (the author's choice of 20 December
+2026). A decision on a value of the variant reads the value, and a call calls
+the control. The core writes both as `Δ name(…)`, so the variant gets a name of
+its own there, in the entry file too. The same holds beside a callable
+parameter or a built-in operation of that name. A callable parameter with the
+name of a built-in operation gets one too, so that `push(n)` calls the parameter
+and `q.push(7)` the operation. The C interface keeps the written names.
+
 - **[U24] Generic declarations and their instances.** A struct, variant, view
   struct, function or control with `Generics` is generic: each of its type
   parameters stands for a type in its fields, parameters, result, contract
@@ -1653,3 +1666,5 @@ and what asked for it:
 | 22 December 2026 | [U22] says which declaration `a.m` means where a file uses one name for several kinds; [U25] says that the types in a trait's signatures are checked at the trait. | `unit.mark` could need the wrong one of three declarations to be `pub`, and a trait that nothing implements could hold a cell or name a type that does not exist (RS29 to RS31, oracle 16.608). |
 | 22 December 2026 | [U24] separates a generic type from a generic callable of the same name and refuses two of one kind; [U25] says that `self` is the implementing type in the type given for an associated type. | The later of two generic declarations replaced the earlier one without a word, a call could ask for an instance of a struct, and `type bag := tag<[self]>` was not the type that a method wrote (RS32, RS33, oracle 16.609). |
 | 22 December 2026 | [U25] says that associated types may refer to each other in any order, that none depends on itself, and how far they are expanded. | A sibling's name was looked up in the caller's file, a cycle was accepted, and a printed name could hold an unresolved argument (RS33, oracle 16.610). |
+| 22 December 2026 | Section 4 keeps the names of the built-in types for the built-in types, in every file. | The author's choice of 20 December. An imported file could declare a struct `u32` (RS37, oracle 16.611). |
+| 22 December 2026 | [U23] separates a variant, a callable parameter and an operation of one name. | The author's choice of 20 December for a variant and a control. A decision on the variant called the control and gave its answer (RS36, oracle 16.611). |
