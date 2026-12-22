@@ -11,15 +11,14 @@ study=$here/../block_move
 out=$1
 mkdir -p "$out"
 cd "$out"
-cargo build --release --locked --manifest-path "$root/v2/Cargo.toml" --bin vn2 --target-dir "$out/target"
-vn2=$out/target/release/vn2
+vn2=$OLD
 "$vn2" test "$study/consumer.rails"
 "$vn2" emit-c "$study/consumer.rails" > module.h
 "$vn2" emit-llvm "$study/consumer.rails" > module.ll
 python3 "$study/block.py" "$study/rust.rs" block.rs
-# The same module without the wish of its loops, as it was before RB37.
-sed -E 's/, !llvm\.loop ![0-9]+$//; /^![0-9]+ = /d' module.ll > without.ll
-if grep -q 'llvm.loop' without.ll; then exit 1; fi
+# EXPERIMENT: the module of the new compiler, whose controls hide where a scan stopped.
+"$NEW" emit-llvm "$study/consumer.rails" > without.ll
+if cmp -s module.ll without.ll; then echo "the two modules are equal"; fi
 triple=$(rustc -vV | sed -n 's/^host: //p')
 tools=$(rustc --print sysroot)/lib/rustlib/$triple/bin
 { rustc -vV; clang --version | head -1; "$tools/llc" --version | sed -n 2p; lscpu | grep -m1 'Model name'; sha256sum module.ll without.ll; } | tee environment.txt
