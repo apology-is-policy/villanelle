@@ -63,6 +63,7 @@ pub async control read(
 │ ? limit > 1073741824 → ■ invalid_limit
 │ capacity := usize(limit) + 226
 │ ↻ frame
+│ ║ Δ session.accepting(common): running │ stopped → ■ failed
 │ ║ Δ input.unread(w): bytes_left {buf} │ inconsistent → ■ inconsistent
 │ ║ Δ wire.command_line(buf, false)
 │ ║ ├ line {header}
@@ -209,6 +210,7 @@ pub async control payload(
     uses net.read, clock.sleep
 │ ? limit > 1073741824 ∨ size > limit → ■ inconsistent
 │ ↻ more(waited: bool := false)
+│ ║ Δ session.accepting(common): running │ stopped → ■ failed
 │ ║ Δ buffered(~w, limit, size, header)
 │ ║ ├ body {bytes, used} → ■ body {bytes, used, waited}
 │ ║ ├ rejected {reason}  → ■ rejected {reason}
