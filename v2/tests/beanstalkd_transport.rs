@@ -983,3 +983,12 @@ fn two_clients_share_one_journal_while_a_body_or_reservation_changes_hands() {
         92,
     );
 }
+
+#[test]
+fn a_delayed_release_or_burial_reserves_one_short_update() {
+    check_transport(
+        "tests/beanstalkd/log_claim_update.rails",
+        include_str!("beanstalkd/log_claim_update.rails"),
+        113,
+    );
+}
