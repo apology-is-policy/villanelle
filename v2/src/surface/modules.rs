@@ -351,9 +351,47 @@ fn stem(path: &str) -> String {
     out
 }
 
+/// [U27] A callable parameter can take a call that was meant
+/// as a decision on a variant, even without any named control.
+fn parameter_operations(files: &[File]) -> HashSet<String> {
+    let mut names = HashSet::new();
+    let mut record = |parameters: &[Parameter]| {
+        for p in parameters {
+            if matches!(p.ty, Type::Callable(_)) {
+                names.insert(p.name.clone());
+            }
+        }
+    };
+    for decl in files.iter().flat_map(|file| &file.decls) {
+        let items = match decl {
+            TopDecl::Function(f, ..) => {
+                record(&f.parameters);
+                continue;
+            }
+            TopDecl::Boundary(b) => {
+                record(&b.parameters);
+                continue;
+            }
+            TopDecl::Control(c) => {
+                record(&c.parameters);
+                continue;
+            }
+            TopDecl::Trait(t) => &t.items,
+            TopDecl::Implement(i) => &i.items,
+            _ => continue,
+        };
+        for item in items {
+            if let super::TraitItem::Control(control) = item {
+                record(&control.parameters);
+            }
+        }
+    }
+    names
+}
+
 /// The core spells a decision on a variant like a call. Give
-/// the variant a separate spelling when a control would take the
-/// decision. Allocate these names last so a previously chosen name
+/// the variant a separate spelling when a call and a decision
+/// would share an operation. Allocate these names last so a previously chosen name
 /// of another file does not change. Keep the original C spelling.
 fn separate_operations(
     files: &[File],
@@ -361,17 +399,19 @@ fn separate_operations(
     taken: &mut HashSet<String>,
 ) -> HashMap<String, String> {
     let mut aliases = HashMap::new();
+    let parameters = parameter_operations(files);
     for (file, table) in files.iter().zip(tables) {
         for decl in &file.decls {
             let TopDecl::Variant(v) = decl else { continue };
             let declarations = table.get_mut(&v.name).expect("a variant");
-            if select(declarations, &[Kind::Control]).is_none() {
-                continue;
-            }
             let old = &select(declarations, &[Kind::Variant])
                 .expect("the variant")
                 .core;
-            if aliases.contains_key(old) {
+            if aliases.contains_key(old)
+                || (select(declarations, &[Kind::Control]).is_none()
+                    && !parameters.contains(old)
+                    && !BUILTIN_OPERATIONS.contains(&old.as_str()))
+            {
                 continue;
             }
             let core = fresh(taken, format!("{old}_variant"));

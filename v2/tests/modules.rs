@@ -2936,3 +2936,100 @@ fn the_order_of_a_variant_and_a_control_does_not_change_dispatch_rs36() {
         refused_rs29(entry, &private, "U22", "is not `pub`");
     }
 }
+
+#[test]
+fn the_parameter_and_the_decision_on_a_variant_are_separate_rs36() {
+    let extra = "pub struct unused {v:u32}";
+    for source in [
+        "pub variant route: one {v:u32} │ empty
+
+pub control call(x:&route) ■ one {v:u32} │ empty
+│ ■ empty
+╵
+
+control pick(route: (&route) ■ one {v:u32} │ empty) ■ answer {n:u32}
+│ n: u32 := 7
+│ event: route := route.one {n}
+│ Δ route(event)
+│ ├ one {unused} → ■ answer {98}
+│ └ empty
+│ Δ event
+│ ├ one {v} → ■ answer {v}
+│ └ empty → ■ answer {19}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ forward pick(call)
+╵",
+        "pub variant route: one {v:u32} │ empty
+
+pub function call(x:&route):u32 := 19
+
+control pick(route: (&route) → u32) ■ answer {n:u32}
+│ n: u32 := 7
+│ event: route := route.one {n}
+│ ? route(event) ≠ 19 → ■ answer {98}
+│ Δ event
+│ ├ one {v} → ■ answer {v}
+│ └ empty → ■ answer {19}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ forward pick(call)
+╵",
+    ] {
+        done_and_accepted_rs29(source, extra);
+        refused_rs29(
+            &source.replace(".one {n}", ".one {false}"),
+            extra,
+            "C1",
+            "a bool stands where u32 is expected",
+        );
+    }
+}
+
+#[test]
+fn a_variant_cannot_take_a_method_call_rs36() {
+    let extra = "pub struct unused {v:u32}";
+    for (name, action) in [
+        ("push", "q.push(7)\n│ ? len(q) ≠ 1 → ■ answer {98}"),
+        ("pop", "Δ q.pop(): item {got} → ■ answer {98} │ empty"),
+        (
+            "take",
+            "Δ q.take(): item {got, tail} → ■ answer {98} │ empty",
+        ),
+        (
+            "swap",
+            "Δ q.swap(9, 9): swapped → ■ answer {98} │ out_of_bounds",
+        ),
+        (
+            "checked_add",
+            "x: u32 := 7\n│ Δ x.checked_add(0): sum {got} │ overflow → ■ answer {98}",
+        ),
+        (
+            "append",
+            "values: [u32] := [7]\n│ q.append(values)\n│ ? len(q) ≠ 1 → ■ answer {98}",
+        ),
+    ] {
+        let source = format!(
+            "pub variant {name}: one {{v: u32}} │ empty
+
+pub control sample() ■ answer {{n:u32}}
+│ ~q: [u32] := []
+│ {action}
+│ n: u32 := 7
+│ event: {name} := {name}.one {{n}}
+│ Δ event
+│ ├ one {{v}} → ■ answer {{v}}
+│ └ empty → ■ answer {{19}}
+╵"
+        );
+        done_and_accepted_rs29(&source, extra);
+        refused_rs29(
+            &source.replace(".one {n}", ".one {false}"),
+            extra,
+            "C1",
+            "a bool stands where u32 is expected",
+        );
+    }
+}
