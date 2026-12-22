@@ -2125,3 +2125,8 @@ fn startup_reserves_only_whole_short_records_within_the_planned_range() {
         506,
     );
 }
+
+#[test]
+fn live_and_removed_jobs_encode_their_actual_state_and_deadline() {
+    check_replay("log_job", include_str!("beanstalkd/log_job.rails"), 80);
+}
