@@ -1055,3 +1055,12 @@ fn two_clients_share_the_same_log_until_the_last_worker_leaves() {
         80,
     );
 }
+
+#[test]
+fn the_service_gets_its_writers_and_queue_only_after_recovery() {
+    check_transport(
+        "tests/beanstalkd/log_live.rails",
+        include_str!("beanstalkd/log_live.rails"),
+        83,
+    );
+}

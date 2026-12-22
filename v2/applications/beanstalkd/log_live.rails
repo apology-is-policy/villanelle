@@ -1,0 +1,24 @@
+import "clock.rails" as clock
+import "log_journal.rails" as journal
+import "log_ready.rails" as restart
+import "session.rails" as session
+
+┄ The host holds the directory lock through the last close.
+┄ The next file can be smaller than one from an earlier run.
+pub control configure(max_job_bytes: u64, disk: bool, file_size: u32)
+    ■ ready {common: cell<session.queue>, group: cell<journal.journal>, limit: u32}
+    ■ failed {cause: restart.problem}
+    uses clock.read, file.read, file.write
+│ limit: u32 := ? max_job_bytes > 1073741824 → 1073741824 │ u32(max_job_bytes)
+│ ? ¬disk →
+│ ┆ Δ session.create(): made {empty}
+│ ┆ q: &~session.queue := ~open(empty)
+│ ┆ q.files.size ← file_size
+│ ┆ Δ journal.memory(): made {volatile}
+│ ┆ ■ ready {empty, ▾volatile, limit}
+│ Δ restart.restore(limit, 2147483647, file_size, clock.source.live)
+│ ├ ready {value, writers}
+│ └ failed {cause} → ■ failed {cause}
+│ Δ journal.attach(▾writers): made {line}
+│ ■ ready {cell(value), ▾line, limit}
+╵
