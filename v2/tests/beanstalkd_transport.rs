@@ -1037,3 +1037,21 @@ fn the_worker_answers_a_change_after_offering_ready_jobs() {
         132,
     );
 }
+
+#[test]
+fn the_client_replies_only_after_the_logged_change_and_closes_on_writer_failure() {
+    check_transport(
+        "tests/beanstalkd/log_client.rails",
+        include_str!("beanstalkd/log_client.rails"),
+        88,
+    );
+}
+
+#[test]
+fn two_clients_share_the_same_log_until_the_last_worker_leaves() {
+    check_transport(
+        "tests/beanstalkd/log_service.rails",
+        include_str!("beanstalkd/log_service.rails"),
+        80,
+    );
+}

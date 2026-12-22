@@ -72,7 +72,7 @@ control view(common: &cell<session.queue>)
 pub async control probe(link: queue_connection, mode: u8, copies: u32)
     ■ closed {code: u8, receipt: usize, first: u32, side: u32, ready: usize, delayed: usize}
     ■ failed
-    uses clock.read, clock.sleep, net.read, net.write, process.read
+    uses clock.read, clock.sleep, file.write, net.read, net.write, process.read
 │ Δ session.create(): made {common}
 │ Δ solo.join(common, ▾link)
 │ ├ joined {~who, table}
@@ -107,7 +107,7 @@ pub async control probe(link: queue_connection, mode: u8, copies: u32)
 ┄ receipt. The close must say so, whatever became of the socket.
 pub async control lost(link: queue_connection)
     ■ refused {receipt: usize} │ closed {receipt: usize} │ failed
-    uses clock.read, clock.sleep, net.read, net.write, process.read
+    uses clock.read, clock.sleep, file.write, net.read, net.write, process.read
 │ Δ session.create(): made {common}
 │ Δ solo.join(common, ▾link)
 │ ├ joined {~who, table}

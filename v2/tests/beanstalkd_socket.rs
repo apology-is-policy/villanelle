@@ -108,6 +108,9 @@ fn the_compiled_client_exchanges_binary_jobs_and_errors_with_a_real_peer() {
             "drain",
             "alarm",
             "hangup",
+            "directory",
+            "writer",
+            "append",
         ],
         Some("tests/beanstalkd/exchange.rails"),
         "twenty-seven socket exchanges\n",
@@ -150,6 +153,9 @@ fn the_producer_can_finish_while_a_peer_is_idle_or_has_not_connected() {
             "drain",
             "alarm",
             "hangup",
+            "directory",
+            "writer",
+            "append",
         ],
         Some("tests/beanstalkd/peers.rails"),
         "three two-client exchanges over loopback\n",
@@ -192,6 +198,9 @@ fn the_listener_waits_for_a_real_deadline_and_leaves_a_peer_in_the_backlog() {
             "drain",
             "alarm",
             "hangup",
+            "directory",
+            "writer",
+            "append",
         ],
         Some("tests/beanstalkd/timed.rails"),
         "a timed poll, two withdrawals and three accepted peers\n",
@@ -203,7 +212,18 @@ fn the_service_collects_completed_clients_and_closes_all_peers_on_admission_fail
     fixture(
         "service",
         &[
-            "read", "write", "wait", "listener", "clock", "process", "drain", "alarm", "hangup",
+            "read",
+            "write",
+            "wait",
+            "listener",
+            "clock",
+            "process",
+            "drain",
+            "alarm",
+            "hangup",
+            "directory",
+            "writer",
+            "append",
         ],
         Some("tests/beanstalkd/service.rails"),
         "five service runs, nine connections closed once\n",
@@ -273,6 +293,9 @@ fn the_queue_entry_restores_both_handlers_even_when_one_call_fails() {
             "process",
             "drain",
             "hangup",
+            "directory",
+            "writer",
+            "append",
         ],
         Some("applications/beanstalkd/server.rails"),
         "seven failed entries and a clean start and stop\n",
@@ -371,6 +394,9 @@ fn the_alarm_is_replaced_once_and_quiet_peers_have_no_timer() {
             "process",
             "drain",
             "hangup",
+            "directory",
+            "writer",
+            "append",
         ],
         Some("tests/beanstalkd/active_alarm.rails"),
         "two listener runs, six timers, two withdrawals, four expiries\n",
@@ -534,5 +560,23 @@ fn a_kick_has_a_record_before_a_waiter_receives_the_job() {
         &["directory", "writer"],
         Some("tests/beanstalkd/log_dispatch.rails"),
         "400 kicks with two waiting clients and a guard on each record\n",
+    );
+}
+
+#[test]
+fn the_listener_shares_one_journal_across_a_producer_and_a_waiting_worker() {
+    fixture(
+        "log_service",
+        &[
+            "wait",
+            "listener",
+            "process",
+            "drain",
+            "alarm",
+            "hangup",
+            "directory",
+        ],
+        Some("tests/beanstalkd/log_service.rails"),
+        "16 runs with two clients and a shared journal, 32 sockets closed\n",
     );
 }
