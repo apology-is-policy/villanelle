@@ -7,7 +7,8 @@ any number of named tubes. It handles all the commands of the protocol
 over loopback TCP or a Unix socket, and protocol errors. A worker that
 watches several tubes gets the most urgent job of them all. See the
 [upstream tests](#running-upstream-tests) run against both servers.
-Persistence in the server remains ahead.
+The modules for the log read, open and write its files, and are tested
+without the server, which does not open a log yet.
 
 ## Reading one request
 
@@ -1855,3 +1856,38 @@ directory that nobody else can write to.
 
 Each check and the removal after it are two steps, and another process can
 act between them.
+
+## The log beside the original
+
+Eight scripts compare the modules of the log with the pinned server. Each
+compiles its driver six times, for 32-bit and 64-bit indices at `-O0`, at `-O2`
+and with the address and undefined behaviour sanitizers, and works in a
+directory of its own that it removes. From the repository root, with `vn2` and
+`upstream` set to the compiler and to the server built from `25085c5f`
+
+```sh
+for t in oldest index history tubes real_put rotation preallocate session; do
+    v2/applications/beanstalkd/tests/log_$t.sh "$vn2" "$upstream"
+done
+```
+
+The original writes the files and the port reads them:
+
+- `log_tubes.sh` has nine jobs in five tubes, with deletions and burials. Give
+  [a 1.4.6 server](#reading-a-log-written-by-146) as a third argument to put
+  the first six jobs in a file of version 5.
+- `log_index.sh` has listings of 159 to 164 tubes, where the index of names
+  begins, with removed and reused tubes.
+- `log_oldest.sh` looks for the first file that a restart still needs.
+- `log_preallocate.sh` compares the number of files that a start reserves, for
+  13 file sizes and up to eight numbers of jobs, with the files that the
+  original leaves in 92 restarts.
+- `log_session.sh` has a first client read what those restarts recovered.
+
+The port writes the files, and the original starts on them, reports the jobs
+and takes a new one:
+
+- `log_history.sh` writes two records of one job, the second after a change of
+  its state.
+- `log_real_put.sh` writes the first put after a restart.
+- `log_rotation.sh` writes jobs whose records and deletions end in another file.

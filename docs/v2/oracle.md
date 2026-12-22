@@ -21421,7 +21421,7 @@ BREAKS-B580-CP2 Drafted by Astra.
 - *Against the original.* `log_tubes.sh` writes nine jobs in five tubes with
   the original, some of them with an old version whose layout differs, and
   compares the port's reading with a restart of the original.
-  `log_index.sh` does so for listings of 158 to 163 tubes, where the index of
+  `log_index.sh` does so for listings of 159 to 164 tubes, where the index of
   names begins.
 
 Fixtures: `log_segments` (102 cases), `log_loader` (63), `log_restart` (60)
@@ -21469,7 +21469,6 @@ Fixtures: `log_initial` (506 cases), `log_open` (182), `log_slot` (113),
 `log_spend` (117) and `log_shutdown` (94). Three programs in C fail the system
 calls under them: `range_test.c` in each of four files, `spend_test.c` after
 each byte of two records and `log_shutdown_test.c` with up to 33 files.
-`log_account.sh` measures the original's bookkeeping over 14,552 operations.
 
 BREAKS-B580-CP5 Drafted by Astra.
 
