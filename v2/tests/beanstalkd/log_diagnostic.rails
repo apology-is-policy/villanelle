@@ -1,0 +1,66 @@
+import "../../applications/beanstalkd/log_ready.rails" as restart
+import "../../applications/beanstalkd/server.rails" as server
+
+pub control report(kind: u8, n: u32, at: u32) ■ message {text: string}
+│ ? kind = 1 → forward server.explain(restart.problem.open_failed)
+│ ? kind = 2 → forward server.explain(restart.problem.scan_failed)
+│ ? kind = 3 → forward server.explain(restart.problem.unsupported_name)
+│ ? kind = 4 → forward server.explain(restart.problem.close_failed)
+│ ? kind = 5 → forward server.explain(restart.problem.exhausted)
+│ ? kind = 6 → forward server.explain(restart.problem.missing {n})
+│ ? kind = 7 → forward server.explain(restart.problem.file_too_large {n})
+│ ? kind = 8 → forward server.explain(restart.problem.unsupported_request {n})
+│ ? kind = 9 → forward server.explain(restart.problem.read_failed {n})
+│ ? kind = 10 → forward server.explain(restart.problem.unsupported {n, at})
+│ ? kind = 11 → forward server.explain(restart.problem.incomplete {n, usize(at)})
+│ ? kind = 12 → forward server.explain(restart.problem.invalid {n, usize(at)})
+│ ? kind = 13 → forward server.explain(restart.problem.too_big {n, usize(at)})
+│ ? kind = 14 → forward server.explain(restart.problem.inconsistent {usize(at)})
+│ ? kind = 15 → forward server.explain(restart.problem.clock_failed)
+│ ? kind = 16 → forward server.explain(restart.problem.unsupported_limit)
+│ ? kind = 17 → forward server.explain(restart.problem.too_small)
+│ ? kind = 18 → forward server.explain(restart.problem.exists {n, usize(at)})
+│ forward server.explain(restart.problem.create_failed {n, usize(at)})
+╵
+
+//! run report(1, 231, 1234567) => done message {"could not open the log directory for scanning"} trace []
+//! run report(2, 231, 1234567) => done message {"could not scan the log directory"} trace []
+//! run report(3, 231, 1234567) => done message {"unsupported log file name"} trace []
+//! run report(4, 231, 1234567) => done message {"could not close the directory scan"} trace []
+//! run report(5, 231, 1234567) => done message {"no log file numbers left"} trace []
+//! run report(6, 231, 1234567) => done message {"missing binlog.231"} trace []
+//! run report(7, 231, 1234567) => done message {"binlog.231 exceeds the file size limit"} trace []
+//! run report(8, 231, 1234567) => done message {"unsupported read of binlog.231"} trace []
+//! run report(9, 231, 1234567) => done message {"could not read binlog.231"} trace []
+//! run report(10, 231, 1234567) => done message {"binlog.231 has unsupported version 1234567"} trace []
+//! run report(11, 231, 1234567) => done message {"incomplete record in binlog.231 at byte 1234567"} trace []
+//! run report(12, 231, 1234567) => done message {"invalid record in binlog.231 at byte 1234567"} trace []
+//! run report(13, 231, 1234567) => done message {"job in binlog.231 at byte 1234567 exceeds the job size limit"} trace []
+//! run report(14, 231, 1234567) => done message {"inconsistent log state (failed closes = 1234567)"} trace []
+//! run report(15, 231, 1234567) => done message {"could not read the clock"} trace []
+//! run report(16, 231, 1234567) => done message {"unsupported log file size"} trace []
+//! run report(17, 231, 1234567) => done message {"log file size too small for recovery"} trace []
+//! run report(18, 231, 1234567) => done message {"binlog.231 already exists (failed closes = 1234567)"} trace []
+//! run report(19, 231, 1234567) => done message {"could not create binlog.231 (failed closes = 1234567)"} trace []
+//! run report(6, 2147483647, 4294967295) => done message {"missing binlog.2147483647"} trace []
+//! run report(6, 0, 0) => done message {"missing binlog.0"} trace []
+//! run report(7, 2147483647, 4294967295) => done message {"binlog.2147483647 exceeds the file size limit"} trace []
+//! run report(7, 0, 0) => done message {"binlog.0 exceeds the file size limit"} trace []
+//! run report(8, 2147483647, 4294967295) => done message {"unsupported read of binlog.2147483647"} trace []
+//! run report(8, 0, 0) => done message {"unsupported read of binlog.0"} trace []
+//! run report(9, 2147483647, 4294967295) => done message {"could not read binlog.2147483647"} trace []
+//! run report(9, 0, 0) => done message {"could not read binlog.0"} trace []
+//! run report(10, 2147483647, 4294967295) => done message {"binlog.2147483647 has unsupported version 4294967295"} trace []
+//! run report(10, 0, 0) => done message {"binlog.0 has unsupported version 0"} trace []
+//! run report(11, 2147483647, 4294967295) => done message {"incomplete record in binlog.2147483647 at byte 4294967295"} trace []
+//! run report(11, 0, 0) => done message {"incomplete record in binlog.0 at byte 0"} trace []
+//! run report(12, 2147483647, 4294967295) => done message {"invalid record in binlog.2147483647 at byte 4294967295"} trace []
+//! run report(12, 0, 0) => done message {"invalid record in binlog.0 at byte 0"} trace []
+//! run report(13, 2147483647, 4294967295) => done message {"job in binlog.2147483647 at byte 4294967295 exceeds the job size limit"} trace []
+//! run report(13, 0, 0) => done message {"job in binlog.0 at byte 0 exceeds the job size limit"} trace []
+//! run report(14, 2147483647, 4294967295) => done message {"inconsistent log state (failed closes = 4294967295)"} trace []
+//! run report(14, 0, 0) => done message {"inconsistent log state (failed closes = 0)"} trace []
+//! run report(18, 2147483647, 4294967295) => done message {"binlog.2147483647 already exists (failed closes = 4294967295)"} trace []
+//! run report(18, 0, 0) => done message {"binlog.0 already exists (failed closes = 0)"} trace []
+//! run report(19, 2147483647, 4294967295) => done message {"could not create binlog.2147483647 (failed closes = 4294967295)"} trace []
+//! run report(19, 0, 0) => done message {"could not create binlog.0 (failed closes = 0)"} trace []

@@ -21,6 +21,19 @@ pub control create() ■ made {hall: cell<rows.table>}
 │ ■ made {cell(▾t)}
 ╵
 
+┄ Recovery restores tube slots before any client joins. A new
+┄ waiting room already has the default tube. Include vacant
+┄ slots too, so a reused number still names the same line.
+pub control for_queue(common: &cell<session.queue>) ■ made {hall: cell<rows.table>}
+│ q: &~session.queue := ~open(common)
+│ Δ rows.create(): made {~t}
+│ ↻ extend
+│ ║ ? len(t.seats.lists.lines) ≥ len(q.tubes.labels) → □
+│ ║ Δ lines.add_tube(~t.seats.lists): added
+│ ║ ↑ extend
+│ ■ made {cell(▾t)}
+╵
+
 control release(common: &cell<session.queue>, value: waiter.entry, l: &lines.lists, client: usize)
     ■ released {book: held.ledger, counted: bool}
 │ Δ ▾value
