@@ -2014,3 +2014,84 @@ implement watcher for eye
         }
     }
 }
+
+#[test]
+fn the_types_of_unused_traits_must_be_declared_rs31() {
+    let entry = caller_rs29("");
+    for signature in [
+        "control peek(with: &self, ticket: &tag<present>) ■ ok",
+        "control peek(with: &self) ■ ok {v: [present]}",
+    ] {
+        for definition in [
+            "copy struct present {n: u32}",
+            "copy variant present: one",
+            "extern resource present",
+        ] {
+            let library = format!(
+                "struct tag<t> {{v: u32}}
+
+trait watcher
+│ {signature}
+╵
+
+{definition}
+
+{}",
+                library_rs29("│ ■ answer {7}")
+            );
+            done_and_accepted_rs29(&entry, &library);
+            refused_rs29(
+                &entry,
+                &library.replace(definition, ""),
+                "C1",
+                "is not a declared type",
+            );
+            let local = library
+                .replace(definition, "")
+                .replace("trait watcher", "trait watcher\n│ type present");
+            done_and_accepted_rs29(&entry, &local);
+        }
+    }
+}
+
+#[test]
+fn a_trait_checks_groups_captures_and_task_sets_at_their_use_rs31() {
+    let entry = caller_rs29("");
+    // The argument of tag need not reach any field to need a name.
+    let library = format!(
+        "struct tag<t> {{v: u32}}
+
+trait watcher
+│ control peek(with: &self, ticket: &tag<outcome<seen>>) ■ …batch
+╵
+
+outcome batch: yes
+
+control seen() ■ ok
+│ ■ ok
+╵
+
+{}",
+        library_rs29("│ ■ answer {7}")
+    );
+    done_and_accepted_rs29(&entry, &library);
+    done_and_accepted_rs29(&entry, &library.replace("outcome<seen>", "outcome<batch>"));
+    for (before, after, clause, message) in [
+        (
+            "outcome<seen>",
+            "outcome<missing>",
+            "C1",
+            "is not a declared outcome or control",
+        ),
+        (
+            "outcome<seen>",
+            "tasks<seen>",
+            "W11",
+            "only allowed as the type of a mutable local",
+        ),
+        ("…batch", "…missing", "G2", "is not a declared outcome"),
+        ("…batch", "…seen", "G2", "is not a declared outcome"),
+    ] {
+        refused_rs29(&entry, &library.replace(before, after), clause, message);
+    }
+}

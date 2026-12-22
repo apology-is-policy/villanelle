@@ -33,7 +33,7 @@ use crate::resolve;
 use crate::syntax::{Parameter, ResourceDecl, StructDecl};
 use crate::typed::{BorrowMode, CallableResult, Type};
 use std::cell::RefCell;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// The name of the trait that the prelude declares ([U25]).
 pub(super) const ITERATOR: &str = "iterator";
@@ -165,6 +165,51 @@ fn is_data(decl: &TopDecl) -> bool {
     matches!(decl, TopDecl::Struct(..) | TopDecl::Variant(_))
 }
 
+/// [U25] Even a trait with no implementation has to name
+/// declarations. The types local to the trait are looked up first.
+#[derive(Default)]
+pub(super) struct TraitNames<'a> {
+    data: HashSet<&'a str>,
+    outcomes: HashSet<&'a str>,
+    controls: HashSet<&'a str>,
+}
+
+impl<'a> TraitNames<'a> {
+    pub(super) fn collect(decls: &'a [TopDecl]) -> Self {
+        let mut names = Self::default();
+        for decl in decls {
+            match decl {
+                TopDecl::Struct(st, ..) => {
+                    names.data.insert(&st.name);
+                }
+                TopDecl::Variant(v) => {
+                    names.data.insert(&v.name);
+                }
+                TopDecl::Resource(r, _) => {
+                    names.data.insert(&r.name);
+                }
+                TopDecl::Outcome(o) => {
+                    names.outcomes.insert(&o.name);
+                }
+                TopDecl::Control(c) if c.generics.is_empty() => {
+                    names.controls.insert(&c.name);
+                }
+                _ => {}
+            }
+        }
+        names
+    }
+
+    fn has_contract(&self, name: &str) -> bool {
+        self.outcomes.contains(name) || self.controls.contains(name)
+    }
+}
+
+struct TraitScope<'a> {
+    types: &'a [String],
+    names: &'a TraitNames<'a>,
+}
+
 impl Instances {
     /// Takes `decl` as a template if it is generic, and says whether it is.
     pub(super) fn add(&mut self, decl: &TopDecl, index: usize) -> bool {
@@ -200,14 +245,18 @@ impl Instances {
         let declarations = super::parse_surface_file(ITERATOR_TRAIT)?;
         for declaration in &declarations {
             if let TopDecl::Trait(declaration) = declaration {
-                self.add_trait(declaration)?;
+                self.add_trait(declaration, &TraitNames::default())?;
             }
         }
         Ok(())
     }
 
     /// Takes the trait `declaration` ([G11]).
-    pub(super) fn add_trait(&mut self, declaration: &TraitDecl) -> Result<(), Error> {
+    pub(super) fn add_trait(
+        &mut self,
+        declaration: &TraitDecl,
+        names: &TraitNames<'_>,
+    ) -> Result<(), Error> {
         let trait_name = &declaration.name;
         let mut types: Vec<String> = Vec::new();
         let mut controls: Vec<SurfaceControl> = Vec::new();
@@ -267,9 +316,23 @@ impl Instances {
                 }
             }
         }
+        let scope = TraitScope {
+            types: &types,
+            names,
+        };
         for control in &mut controls {
+            if let SurfaceContract::Entries(entries) = &control.contract {
+                for entry in entries {
+                    if let SurfaceContractEntry::Group(group, line)
+                    | SurfaceContractEntry::Named(group, line) = entry
+                        && !names.outcomes.contains(group.as_str())
+                    {
+                        return fail(*line, "G2", format!("`{group}` is not a declared outcome"));
+                    }
+                }
+            }
             signature_types(control, &mut |ty, line| {
-                self.walk_type(ty, line, Some(&types))
+                self.walk_type(ty, line, Some(&scope))
             })?;
         }
         self.traits
@@ -647,7 +710,7 @@ impl Instances {
         &self,
         ty: &mut Type,
         line: u32,
-        associated: Option<&[String]>,
+        associated: Option<&TraitScope<'_>>,
     ) -> Result<(), Error> {
         match ty {
             Type::Applied(name, arguments) => {
@@ -685,7 +748,7 @@ impl Instances {
                 Ok(())
             }
             Type::Named(name)
-                if associated.is_some_and(|types| name == "self" || types.contains(name)) =>
+                if associated.is_some_and(|scope| name == "self" || scope.types.contains(name)) =>
             {
                 Ok(())
             }
@@ -701,6 +764,29 @@ impl Instances {
                     format!("`{name}` is generic, and a type names it with its types: `{name}<…>`"),
                 )
             }
+            Type::Named(name)
+                if associated.is_some_and(|scope| {
+                    !scope.names.data.contains(name.as_str())
+                        && !scope.names.has_contract(name)
+                        && Type::from_name(name).is_none()
+                }) =>
+            {
+                fail(line, "C1", format!("`{name}` is not a declared type"))
+            }
+            Type::OutcomeNamed(name)
+                if associated.is_some_and(|scope| !scope.names.has_contract(name)) =>
+            {
+                fail(
+                    line,
+                    "C1",
+                    format!("`{name}` is not a declared outcome or control"),
+                )
+            }
+            Type::TasksNamed(_) if associated.is_some() => fail(
+                line,
+                "W11",
+                "`tasks⟨f⟩` is only allowed as the type of a mutable local bound by `~x : tasks⟨f⟩ := tasks⟨f⟩()`",
+            ),
             Type::Vector(inner)
             | Type::Ref(_, inner)
             | Type::Box(inner)

@@ -13493,10 +13493,11 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
     // program, `t⟨τ⟩.m`, in the file of the implementation. A decision on
     // one is a site named `m` ([U1]).
     instances.add_prelude()?;
+    let names = generics::TraitNames::collect(&top_decls);
     for (index, decl) in top_decls.iter().enumerate() {
         if let TopDecl::Trait(declaration) = decl {
             instances
-                .add_trait(declaration)
+                .add_trait(declaration, &names)
                 .map_err(|error| within_files(&files, index, error))?;
         }
     }
