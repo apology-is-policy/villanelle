@@ -3,34 +3,59 @@ import "log_writer.rails" as writer
 
 extern control queue_writer_sync(file: &queue_writer) ■ synced │ failed uses file.write
 
+extern control queue_segment_sync(number: u32) ■ synced │ failed uses file.write
+
 ┄ One schedule follows the group across changes of writer.
 ┄ The initial time and the first comparison follow walsync.
-pub copy struct schedule {interval: i64, last: i64}
+┄ Since is the first file with a record that no sync has
+┄ covered, or 0. That file can be closed by now.
+pub copy struct schedule {interval: i64, last: i64, since: u32}
 
-pub function standard(): schedule := schedule {50000000, 0}
+pub function standard(): schedule := schedule {50000000, 0, 0}
 
-pub function disabled(): schedule := schedule {-1, 0}
+pub function disabled(): schedule := schedule {-1, 0, 0}
 
 pub control configure(ms: i64) ■ ready {value: schedule} │ invalid
 │ ? ms = -1 → ■ ready {disabled()}
 │ ? ms < 0 ∨ ms > 9223372036854 → ■ invalid
-│ ■ ready {schedule {ms * 1000000, 0}}
+│ ■ ready {schedule {ms * 1000000, 0, 0}}
+╵
+
+┄ Sync the closed files that still wait for it, then the writer.
+┄ A file before the oldest is gone. A failed call can drop what it
+┄ should have written, so that a later success says nothing of it:
+┄ do not repeat it, and go on with the other files.
+pub control settle(s: &~schedule, file: &queue_writer, oldest: u32, current: u32)
+    ■ synced │ failed
+    uses file.write
+│ first := ? s.since < oldest → oldest │ s.since
+│ waiting := s.since ≠ 0
+│ s.since ← 0
+│ ↻ closed(at: u32 := first, ok: bool := true)
+│ ║ ? waiting ∧ at < current →
+│ ║ ┆ Δ queue_segment_sync(at): synced → ↑ closed(at + 1, ok) │ failed → ↑ closed(at + 1, false)
+│ ║ Δ queue_writer_sync(file)
+│ ║ ├ synced
+│ ║ └ failed → ■ failed
+│ ║ ? ok → ■ synced
+│ ║ ■ failed
 ╵
 
 ┄ Keep the time of the attempt even on a failed sync. Compare
 ┄ elapsed time without adding the interval to an epoch time.
 ┄ When the wall clock is unavailable, flush without advancing.
-pub control after_write(s: &~schedule, file: &queue_writer)
+pub control after_write(s: &~schedule, file: &queue_writer, oldest: u32, current: u32)
     ■ skipped │ synced │ failed
     uses clock.read, file.write
 │ ? s.interval < 0 → ■ skipped
+│ ? s.since = 0 → s.since ← current
 │ Δ clock.read(clock.source.live)
 │ ├ at {now} →
 │ │ ┆ ? now ≥ 0 ∧ s.last ≥ 0 →
 │ │ ┆ ┆ ? now < s.last ∨ now - s.last < s.interval → ■ skipped
 │ │ ┆ ┆ s.last ← now
 │ └ failed
-│ Δ queue_writer_sync(file)
+│ Δ settle(~s, file, oldest, current)
 │ ├ synced → ■ synced
 │ └ failed → ■ failed
 ╵
