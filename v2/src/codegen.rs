@@ -75,14 +75,30 @@ pub fn symbol_name(name: &str) -> std::borrow::Cow<'_, str> {
     std::borrow::Cow::Owned(out)
 }
 
+/// A surface decision can need a name that the C caller has
+/// never seen. Keep the original interface on declarations,
+/// their instances and any map accessors that use their types.
+fn interface_symbol<'a>(program: &'a Program, name: &'a str) -> std::borrow::Cow<'a, str> {
+    symbol_name(
+        program
+            .interface_names
+            .get(name)
+            .map_or(name, String::as_str),
+    )
+}
+
 /// Refuses a program in which two controls, structs, variants, outcome types
 /// or resources would have one identifier by [`symbol_name`], since their
 /// symbols would be one symbol.
 pub fn check_symbol_names(program: &Program) -> Result<(), String> {
-    fn distinct<'a>(kind: &str, names: impl Iterator<Item = &'a str>) -> Result<(), String> {
+    fn distinct<'a>(
+        program: &Program,
+        kind: &str,
+        names: impl Iterator<Item = &'a str>,
+    ) -> Result<(), String> {
         let mut seen: HashMap<String, &str> = HashMap::new();
         for name in names {
-            let symbol = symbol_name(name).into_owned();
+            let symbol = interface_symbol(program, name).into_owned();
             if let Some(other) = seen.insert(symbol.clone(), name) {
                 return Err(format!(
                     "the {kind} `{other}` and `{name}` have one symbol name, `{symbol}`"
@@ -91,14 +107,28 @@ pub fn check_symbol_names(program: &Program) -> Result<(), String> {
         }
         Ok(())
     }
-    distinct("controls", program.controls.iter().map(|c| c.name.as_str()))?;
-    distinct("structs", program.structs.iter().map(|s| s.name.as_str()))?;
-    distinct("variants", program.variants.iter().map(|v| v.name.as_str()))?;
     distinct(
+        program,
+        "controls",
+        program.controls.iter().map(|c| c.name.as_str()),
+    )?;
+    distinct(
+        program,
+        "structs",
+        program.structs.iter().map(|s| s.name.as_str()),
+    )?;
+    distinct(
+        program,
+        "variants",
+        program.variants.iter().map(|v| v.name.as_str()),
+    )?;
+    distinct(
+        program,
         "outcome types",
         program.outcomes.iter().map(|o| o.name.as_str()),
     )?;
     distinct(
+        program,
         "resources",
         program.resources.iter().map(|r| r.name.as_str()),
     )?;
@@ -271,7 +301,7 @@ pub fn check_c_names(program: &Program) -> Result<(), String> {
                 ));
             }
         }
-        let upper_ctrl = symbol_name(&control.name).to_ascii_uppercase();
+        let upper_ctrl = interface_symbol(program, &control.name).to_ascii_uppercase();
         for alt in &control.contract {
             let upper_alt = alt.name.to_ascii_uppercase();
             let constant = format!("VN2_{upper_ctrl}_{upper_alt}");
@@ -1074,7 +1104,7 @@ fn c_header_value_ty(program: &Program, ty: &Type, usize_bits: u32) -> String {
             {
                 return format!(
                     "struct vn2_variant_{}",
-                    symbol_name(&program.variants[*vid].name)
+                    interface_symbol(program, &program.variants[*vid].name)
                 );
             }
             if let Type::Outcome(oid, _) = ty
@@ -1082,7 +1112,7 @@ fn c_header_value_ty(program: &Program, ty: &Type, usize_bits: u32) -> String {
             {
                 return format!(
                     "struct vn2_outcome_{}",
-                    symbol_name(&program.outcomes[*oid].name)
+                    interface_symbol(program, &program.outcomes[*oid].name)
                 );
             }
             c_header_scalar_ty(ty, usize_bits).to_string()
@@ -1093,7 +1123,7 @@ fn c_header_value_ty(program: &Program, ty: &Type, usize_bits: u32) -> String {
         Type::Box(inner) => format!("{} *", c_header_value_ty(program, inner, usize_bits)),
         Type::Struct(sid, _) => format!(
             "struct vn2_struct_{}",
-            symbol_name(&program.structs[*sid].name)
+            interface_symbol(program, &program.structs[*sid].name)
         ),
         _ if is_text_span(ty) => "struct vn2_text_span".to_string(),
         _ if is_slice(ty) => "struct vn2_slice".to_string(),
@@ -1485,7 +1515,7 @@ pub fn emit_c_header(program: &Program, usize_bits: u32) -> String {
                 let _ = writeln!(
                     out,
                     "typedef struct vn2_variant_{name} {{ int32_t tag; uint64_t payload[{words}]; }} vn2_variant_{name};",
-                    name = symbol_name(&v.name)
+                    name = interface_symbol(program, &v.name)
                 );
             }
         }
@@ -1499,7 +1529,7 @@ pub fn emit_c_header(program: &Program, usize_bits: u32) -> String {
                 let _ = writeln!(
                     out,
                     "typedef struct vn2_outcome_{name} {{ int32_t tag; uint64_t payload[{words}]; }} vn2_outcome_{name};",
-                    name = symbol_name(&o.name)
+                    name = interface_symbol(program, &o.name)
                 );
             }
         }
@@ -1534,7 +1564,7 @@ pub fn emit_c_header(program: &Program, usize_bits: u32) -> String {
             let _ = write!(
                 out,
                 "typedef struct vn2_struct_{} {{ ",
-                symbol_name(&s.name)
+                interface_symbol(program, &s.name)
             );
             if s.fields.is_empty() {
                 let _ = write!(out, "uint8_t _empty; ");
@@ -1554,7 +1584,7 @@ pub fn emit_c_header(program: &Program, usize_bits: u32) -> String {
                     }
                 }
             }
-            let _ = writeln!(out, "}} vn2_struct_{};", symbol_name(&s.name));
+            let _ = writeln!(out, "}} vn2_struct_{};", interface_symbol(program, &s.name));
             text_view_abi::write_returned_declaration(&mut out, program, sid, usize_bits);
         }
         for r in &program.resources {
@@ -1602,7 +1632,7 @@ pub fn emit_c_header(program: &Program, usize_bits: u32) -> String {
         if !in_the_c_interface(program, control) {
             continue;
         }
-        let upper_ctrl = symbol_name(&control.name).to_ascii_uppercase();
+        let upper_ctrl = interface_symbol(program, &control.name).to_ascii_uppercase();
         for (alt_idx, alt) in control.contract.iter().enumerate() {
             let upper_alt = alt.name.to_ascii_uppercase();
             let _ = writeln!(out, "#define VN2_{upper_ctrl}_{upper_alt} {alt_idx}");
@@ -1665,7 +1695,7 @@ pub fn emit_c_header(program: &Program, usize_bits: u32) -> String {
         let _ = writeln!(
             out,
             "int32_t {prefix}_{}({param_list});",
-            symbol_name(&control.name)
+            interface_symbol(program, &control.name)
         );
         let _ = writeln!(out);
     }
@@ -1687,11 +1717,18 @@ fn type_word(program: &Program, ty: &Type) -> String {
         Type::Cell(e) => format!("cell_{}", type_word(program, e)),
         Type::Map(k, v) => format!("map_{}_{}", type_word(program, k), type_word(program, v)),
         Type::Ref(_, inner) => format!("ref_{}", type_word(program, inner)),
-        Type::Struct(sid, _) => symbol_name(&program.structs[*sid].name).into_owned(),
-        Type::Variant(vid, _) => symbol_name(&program.variants[*vid].name).into_owned(),
-        Type::Outcome(oid, _) => symbol_name(&program.outcomes[*oid].name).into_owned(),
+        Type::Struct(sid, _) => interface_symbol(program, &program.structs[*sid].name).into_owned(),
+        Type::Variant(vid, _) => {
+            interface_symbol(program, &program.variants[*vid].name).into_owned()
+        }
+        Type::Outcome(oid, _) => {
+            interface_symbol(program, &program.outcomes[*oid].name).into_owned()
+        }
         Type::Resource(rid, _) => symbol_name(&program.resources[*rid].name).into_owned(),
-        Type::Tasks(id, _) => format!("tasks_{}", symbol_name(&program.controls[*id].name)),
+        Type::Tasks(id, _) => format!(
+            "tasks_{}",
+            interface_symbol(program, &program.controls[*id].name)
+        ),
         other => symbol_name(&other.to_string()).into_owned(),
     }
 }
@@ -9816,7 +9853,7 @@ fn emit_control_c_wrapper(
     let _ = writeln!(
         out,
         "define i32 @vn2_call_{}({}) nounwind {{",
-        symbol_name(&control.name),
+        interface_symbol(program, &control.name),
         c_params.join(", ")
     );
     let _ = writeln!(out, "entry:");

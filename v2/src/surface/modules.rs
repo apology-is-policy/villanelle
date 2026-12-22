@@ -77,6 +77,7 @@ pub(super) struct Merged {
     /// The name in its file of each declaration whose name in the core
     /// program is another, by that name.
     pub surface_names: HashMap<String, String>,
+    pub interface_aliases: HashMap<String, String>,
 }
 
 pub(super) struct OrderingModule {
@@ -350,6 +351,129 @@ fn stem(path: &str) -> String {
     out
 }
 
+/// [U27] A callable parameter can take a call that was meant
+/// as a decision on a variant, even without any named control.
+fn parameter_operations(files: &[File]) -> HashSet<String> {
+    let mut names = HashSet::new();
+    let mut record = |parameters: &[Parameter]| {
+        for p in parameters {
+            if matches!(p.ty, Type::Callable(_)) {
+                names.insert(p.name.clone());
+            }
+        }
+    };
+    for decl in files.iter().flat_map(|file| &file.decls) {
+        let items = match decl {
+            TopDecl::Function(f, ..) => {
+                record(&f.parameters);
+                continue;
+            }
+            TopDecl::Boundary(b) => {
+                record(&b.parameters);
+                continue;
+            }
+            TopDecl::Control(c) => {
+                record(&c.parameters);
+                continue;
+            }
+            TopDecl::Trait(t) => &t.items,
+            TopDecl::Implement(i) => &i.items,
+            _ => continue,
+        };
+        for item in items {
+            if let super::TraitItem::Control(control) = item {
+                record(&control.parameters);
+            }
+        }
+    }
+    names
+}
+
+/// The core spells a decision on a variant like a call. Give
+/// the variant a separate spelling when a call and a decision
+/// would share an operation. Allocate these names last so a previously chosen name
+/// of another file does not change. Keep the original C spelling.
+fn separate_operations(
+    files: &[File],
+    parameters: &HashSet<String>,
+    tables: &mut [Table],
+    taken: &mut HashSet<String>,
+) -> HashMap<String, String> {
+    let mut aliases = HashMap::new();
+    for (file, table) in files.iter().zip(tables) {
+        for decl in &file.decls {
+            let TopDecl::Variant(v) = decl else { continue };
+            let declarations = table.get_mut(&v.name).expect("a variant");
+            let old = &select(declarations, &[Kind::Variant])
+                .expect("the variant")
+                .core;
+            if aliases.contains_key(old)
+                || (select(declarations, &[Kind::Control]).is_none()
+                    && !parameters.contains(old)
+                    && !BUILTIN_OPERATIONS.contains(&old.as_str()))
+            {
+                continue;
+            }
+            let core = fresh(taken, format!("{old}_variant"));
+            aliases.insert(core.clone(), old.clone());
+            // [C1] must still see a struct and a variant with the same name.
+            for d in declarations {
+                if matches!(d.kind, Kind::Struct | Kind::Variant) {
+                    d.core.clone_from(&core);
+                }
+            }
+        }
+    }
+    aliases
+}
+
+fn fresh(taken: &mut HashSet<String>, base: String) -> String {
+    let mut core = base.clone();
+    let mut n = 2;
+    while !taken.insert(core.clone()) {
+        core = format!("{base}_{n}");
+        n += 1;
+    }
+    core
+}
+
+/// A name chosen for a variant can occur in an instance of a
+/// struct or a control too. Replace whole identifiers in the
+/// type arguments and leave unrelated names alone.
+pub(super) fn interface_names(
+    program: &mut crate::typed::Program,
+    aliases: &HashMap<String, String>,
+) {
+    if aliases.is_empty() {
+        return;
+    }
+    let names = program
+        .controls
+        .iter()
+        .map(|c| &c.name)
+        .chain(program.structs.iter().map(|s| &s.name))
+        .chain(program.variants.iter().map(|v| &v.name))
+        .chain(program.outcomes.iter().map(|o| &o.name));
+    for name in names {
+        if let Some(original) = aliases.get(name) {
+            program
+                .interface_names
+                .insert(name.clone(), original.clone());
+        } else if name.contains('⟨') {
+            let separator = |c: char| !c.is_ascii_alphanumeric() && c != '_';
+            let mut original = String::new();
+            for part in name.split_inclusive(separator) {
+                let id = part.trim_end_matches(separator);
+                original.push_str(aliases.get(id).map_or(id, String::as_str));
+                original.push_str(&part[id.len()..]);
+            }
+            if original != *name {
+                program.interface_names.insert(name.clone(), original);
+            }
+        }
+    }
+}
+
 /// One list of the declarations of every file, with the names of the core
 /// program ([U21] to [U23]).
 pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
@@ -427,6 +551,16 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
                 }
                 .within(label(index).as_deref()));
             }
+            // Check the written type name before an import or a
+            // generic instance gives it a new spelling [C1].
+            if matches!(kind, Kind::Struct | Kind::Variant) && Type::from_name(&name).is_some() {
+                return Err(Error {
+                    line: line_of(decl),
+                    clause: "C1",
+                    message: format!("type `{name}` is declared twice"),
+                }
+                .within(label(index).as_deref()));
+            }
             let declarations = table.entry(name.clone()).or_default();
             if declarations.iter().any(|d| d.kind == kind) {
                 continue;
@@ -448,19 +582,28 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
             } else if (index == entry && !builtin) || kind == Kind::Host {
                 name.clone()
             } else {
-                let mut core = format!("{prefix}__{name}");
-                let mut n = 2;
-                while taken.contains(&core) {
-                    core = format!("{prefix}__{name}_{n}");
-                    n += 1;
-                }
-                taken.insert(core.clone());
-                core
+                fresh(&mut taken, format!("{prefix}__{name}"))
             };
             declarations.push(Decl { kind, public, core });
         }
         tables.push(table);
     }
+    let parameters = parameter_operations(&files);
+    let interface_aliases = separate_operations(&files, &parameters, &mut tables, &mut taken);
+    // Each built-in has a single spelling in the core. Give a
+    // callable parameter of that name a spelling which cannot
+    // occur in the sources. The same choice works in every
+    // control because the parameters are local [U27].
+    let parameter_names: HashMap<_, _> = BUILTIN_OPERATIONS
+        .into_iter()
+        .filter(|name| parameters.contains(*name))
+        .map(|name| {
+            (
+                name.to_string(),
+                fresh(&mut taken, format!("{name}_parameter")),
+            )
+        })
+        .collect();
     source_names.extend(taken);
 
     let imported: HashSet<usize> = files
@@ -496,6 +639,7 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
             parameters: Vec::new(),
             values: HashSet::new(),
             callables: HashSet::new(),
+            parameter_names: &parameter_names,
         };
         for decl in &file.decls {
             let mut decl = decl.clone();
@@ -517,6 +661,11 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
         .flat_map(|(name, decls)| decls.iter().map(move |d| (name, d)))
         .filter(|(name, decl)| **name != decl.core)
         .map(|(name, decl)| (decl.core.clone(), name.clone()))
+        .chain(
+            parameter_names
+                .into_iter()
+                .map(|(written, core)| (core, written)),
+        )
         .collect();
     let ordering_modules = files
         .iter()
@@ -544,6 +693,7 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
         source_names,
         renamed,
         surface_names,
+        interface_aliases,
     })
 }
 
@@ -593,6 +743,7 @@ struct Renamer<'a> {
     /// Only callable parameters can stand in for the operation of a
     /// call. An ordinary value with its name does not do so.
     callables: HashSet<String>,
+    parameter_names: &'a HashMap<String, String>,
 }
 
 type Done = Result<(), Error>;
@@ -707,9 +858,10 @@ impl Renamer<'_> {
     }
 
     /// [U27] A parameter of callable type can have the same name as
-    /// a declaration. It keeps its local spelling at the call.
+    /// a declaration. Give the call the local name of the parameter.
     fn operation(&self, name: &mut String, kinds: &[Kind], line: u32) -> Done {
         if self.callables.contains(name.as_str()) {
+            self.parameter_name(name);
             return Ok(());
         }
         self.rename(name, kinds, line)
@@ -724,7 +876,10 @@ impl Renamer<'_> {
                 format!("`{name}` names an import and cannot name a value"),
             );
         }
-        if self.own.contains_key(name) || self.entry.contains_key(name) {
+        if self.own.contains_key(name)
+            || self.entry.contains_key(name)
+            || self.callables.contains(name)
+        {
             self.values.insert(name.to_string());
         }
         Ok(())
@@ -735,8 +890,10 @@ impl Renamer<'_> {
     /// also add names for one expression.
     fn nested(&mut self, visit: impl FnOnce(&mut Self) -> Done) -> Done {
         let outer = self.values.clone();
+        let callables = self.callables.clone();
         let result = visit(self);
         self.values = outer;
+        self.callables = callables;
         result
     }
 
@@ -1001,6 +1158,7 @@ impl Renamer<'_> {
                         if let Some(condition) = &mut alternative.condition {
                             self.nested(|this| {
                                 for field in &alternative.fields {
+                                    this.callables.remove(&field.name);
                                     this.binder(&field.name, *line)?;
                                 }
                                 this.expr(condition, *line)
@@ -1079,14 +1237,32 @@ impl Renamer<'_> {
 
     fn parameters(&mut self, parameters: &mut [Parameter], line: u32) -> Done {
         self.callables.clear();
-        for parameter in parameters {
+        for parameter in parameters.iter() {
             if matches!(parameter.ty, Type::Callable(_)) {
                 self.callables.insert(parameter.name.clone());
             }
-            self.binder(&parameter.name, line)?;
+        }
+        for parameter in parameters {
+            self.variable(&mut parameter.name, line)?;
             self.ty(&mut parameter.ty, line)?;
         }
         Ok(())
+    }
+
+    /// [W4] Use the same name at every binder of one variable.
+    /// This also keeps an invalid second binding visible to the core.
+    fn variable(&mut self, name: &mut String, line: u32) -> Done {
+        self.binder(name, line)?;
+        self.parameter_name(name);
+        Ok(())
+    }
+
+    fn parameter_name(&self, name: &mut String) {
+        if self.callables.contains(name.as_str())
+            && let Some(local) = self.parameter_names.get(name.as_str())
+        {
+            name.clone_from(local);
+        }
     }
 
     /// The fields of a struct, a constructor or an alternative: their names
@@ -1163,7 +1339,11 @@ impl Renamer<'_> {
             | Expr::Boolean(_)
             | Expr::String(_)
             | Expr::EmptyMap => Ok(()),
-            Expr::Old(_) | Expr::Count(_) | Expr::TasksEmpty(_) => Ok(()),
+            Expr::TasksEmpty(_) => Ok(()),
+            Expr::Old(name) | Expr::Count(name) => {
+                self.parameter_name(name);
+                Ok(())
+            }
             Expr::Name(name) => {
                 if self.aliases.contains_key(name.as_str()) {
                     return fail(
@@ -1172,6 +1352,7 @@ impl Renamer<'_> {
                         format!("`{name}` names an import, not a value"),
                     );
                 }
+                self.parameter_name(name);
                 Ok(())
             }
             Expr::Field(base, member) => {
@@ -1185,6 +1366,8 @@ impl Renamer<'_> {
                     // unknown member belongs to the variant of this file.
                     if !self.values.contains(variant.as_str()) {
                         self.rename(variant, &[Kind::Variant], line)?;
+                    } else {
+                        self.parameter_name(variant);
                     }
                     return Ok(());
                 }
@@ -1277,6 +1460,7 @@ impl Renamer<'_> {
             }
             Expr::Lambda(names, body) => self.nested(|this| {
                 for name in names {
+                    this.callables.remove(name);
                     this.binder(name, line)?;
                 }
                 this.expr(body, line)
@@ -1422,7 +1606,7 @@ impl Renamer<'_> {
 
     fn patterns(&mut self, patterns: &mut [Pattern], line: u32) -> Done {
         for pattern in patterns {
-            self.binder(&pattern.name, line)?;
+            self.variable(&mut pattern.name, line)?;
             if let Some(ty) = &mut pattern.ty {
                 self.ty(ty, line)?;
             }
@@ -1431,7 +1615,7 @@ impl Renamer<'_> {
     }
 
     fn place(&mut self, place: &mut Place, line: u32) -> Done {
-        self.binder(&place.root, line)?;
+        self.variable(&mut place.root, line)?;
         for step in &mut place.steps {
             if let PlaceStep::Index(index) = step {
                 self.expr(index, line)?;
@@ -1455,7 +1639,7 @@ impl Renamer<'_> {
                     self.ty(ty, *line)?;
                 }
                 self.expr(value, *line)?;
-                self.binder(name, *line)
+                self.variable(name, *line)
             }
             SurfaceStmt::Unpack {
                 line,
@@ -1465,8 +1649,8 @@ impl Renamer<'_> {
             } => {
                 self.rename(struct_name, &[Kind::Struct], *line)?;
                 self.expr(value, *line)?;
-                for name in names.iter() {
-                    self.binder(name, *line)?;
+                for name in names {
+                    self.variable(name, *line)?;
                 }
                 Ok(())
             }
@@ -1481,10 +1665,10 @@ impl Renamer<'_> {
                     self.ty(ty, *line)?;
                 }
                 self.call(call, *line)?;
-                self.binder(name, *line)
+                self.variable(name, *line)
             }
             SurfaceStmt::Assign { line, name, value } => {
-                self.binder(name, *line)?;
+                self.variable(name, *line)?;
                 self.expr(value, *line)
             }
             SurfaceStmt::AssignPlace {
@@ -1516,7 +1700,7 @@ impl Renamer<'_> {
                 match gives {
                     None | Some(ValueSlot::Bind { ty: None, .. }) => {}
                     Some(ValueSlot::Bind { ty: Some(ty), .. }) => self.ty(ty, line)?,
-                    Some(ValueSlot::Assign(name)) => self.binder(name, line)?,
+                    Some(ValueSlot::Assign(name)) => self.variable(name, line)?,
                     Some(ValueSlot::AssignPlace(target)) => self.place(target, line)?,
                 }
                 match operand {
@@ -1538,7 +1722,7 @@ impl Renamer<'_> {
                 }
                 self.arms(arms)?;
                 if let Some(ValueSlot::Bind { name, .. }) = gives {
-                    self.binder(name, line)?;
+                    self.variable(name, line)?;
                 }
                 Ok(())
             }
@@ -1616,7 +1800,7 @@ impl Renamer<'_> {
                 }
                 self.nested(|this| {
                     for parameter in parameters {
-                        this.binder(&parameter.name, line)?;
+                        this.variable(&mut parameter.name, line)?;
                     }
                     if let Some(invariant) = invariant {
                         this.expr(&mut invariant.formula, invariant.line)?;
@@ -1638,7 +1822,7 @@ impl Renamer<'_> {
                 }
                 self.nested(|this| {
                     for name in names {
-                        this.binder(name, *line)?;
+                        this.variable(name, *line)?;
                     }
                     this.items(body)
                 })?;
@@ -1656,7 +1840,8 @@ impl Renamer<'_> {
                 line, arguments, ..
             } => self.exprs(arguments, *line),
             SurfaceStmt::Leave { line, outputs, .. } => {
-                for LeaveOut { value, .. } in outputs {
+                for LeaveOut { name, value, .. } in outputs {
+                    self.parameter_name(name);
                     self.expr(value, *line)?;
                 }
                 Ok(())
