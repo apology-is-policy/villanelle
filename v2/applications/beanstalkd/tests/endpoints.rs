@@ -2,7 +2,7 @@
 use crate::process::Server;
 use std::{
     fs,
-    io::{ErrorKind, Read, Write},
+    io::{BufRead, BufReader, ErrorKind, Read, Write},
     net::TcpListener,
     os::unix::{
         fs::{DirBuilderExt, FileTypeExt},
@@ -33,6 +33,17 @@ fn exchange(peer: &mut UnixStream, request: &[u8], reply: &[u8]) {
     let mut data = vec![0; reply.len()];
     peer.read_exact(&mut data).unwrap();
     assert_eq!(data, reply);
+}
+
+fn report(peer: &UnixStream) -> String {
+    let mut to = peer;
+    to.write_all(b"stats\r\n").unwrap();
+    let (mut reader, mut head) = (BufReader::new(peer), String::new());
+    reader.read_line(&mut head).unwrap();
+    let size: usize = head.trim_end()[3..].parse().unwrap();
+    let mut text = vec![0; size + 2];
+    reader.read_exact(&mut text).unwrap();
+    String::from_utf8(text).unwrap()
 }
 
 fn absent(path: &Path) {
@@ -111,6 +122,7 @@ pub fn exercise(exe: &Path) {
     assert_eq!(again.announcement(), "unix\n");
     let mut peer = connect(&path);
     exchange(&mut peer, b"peek 1\r\n", b"NOT_FOUND\r\n");
+    assert!(report(&peer).contains("\nbinlog-max-size: 10485760\n"));
     fs::remove_file(&path).unwrap();
     fs::write(&path, b"replacement").unwrap();
     again.signal("-INT");
