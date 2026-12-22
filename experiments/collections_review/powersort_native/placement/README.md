@@ -101,6 +101,21 @@ branches that close a loop name a node with `llvm.loop.align` 32
 (`v2/src/codegen/loops.rs`). It covers the loops of the source and those that the
 backend writes itself, the merge of the sort among them. @NODES
 
-@ARM
+## Arm
+
+The same study on three Neoverse-N2 with Clang 18.1.3, run
+[51021116680](https://github.com/apology-is-policy/villanelle/actions/runs/51021116680)
+of the same day (`tables.py arm`, data in `arm/`). The slowest of the four places:
+
+| Host | plain | over 1.2 | worst | loops 32 | over 1.2 | worst | loops 64 | over 1.2 | worst | rust | over 1.2 | worst |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| ubuntu-24.04-arm-1 | 0.932 | 0 | 1.144 | 0.931 | 0 | 1.128 | 0.943 | 0 | 1.130 | 1.024 | 0 | 1.191 |
+| ubuntu-24.04-arm-2 | 0.939 | 0 | 1.194 | 0.941 | 0 | 1.190 | 0.951 | 0 | 1.165 | 1.028 | 0 | 1.129 |
+| ubuntu-24.04-arm-3 | 0.927 | 0 | 1.129 | 0.927 | 0 | 1.116 | 0.942 | 0 | 1.121 | 1.021 | 0 | 1.122 |
+| All | 0.933 | 0 | 1.194 | 0.933 | 0 | 1.190 | 0.945 | 0 | 1.165 | 1.024 | 0 | 1.191 |
+
+The place matters little there: the slowest is 2 to 4 % behind the fastest without
+the alignment. It costs no time and gains none. The code of the sort goes from
+5,844 to 6,408 bytes (10 %), and to 7,048 with 64.
 
 Not measured: Apple silicon, other row types and other comparators.

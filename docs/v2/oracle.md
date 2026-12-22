@@ -8968,7 +8968,10 @@ sort at the four places modulo 64 bytes that a function can have. At the slowest
 of them, on eight x86-64 machines, the geometric mean to Rust is 0.945 without the
 alignment and 0.897 with it, and 12 and 4 of 864 ratios are over 1.2 (worst 1.254
 and 1.271). Rust's own sort is over 1.2 times its mean at 40. With 64 bytes the
-times are those of 32, and the object grows by 17 % where 32 costs 6 %. @SAME
+times are those of 32, and the object grows by 17 % where 32 costs 6 %. On three
+Neoverse-N2 the slowest place is 2 to 4 % behind the fastest, the alignment changes
+no time (0.933 of Rust's with and without it) and none of 324 ratios is over 1.2.
+@SAME
 
 ### 16.213 The length and the boundaries of a string literal, 14 December 2026
 
