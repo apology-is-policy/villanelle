@@ -307,3 +307,110 @@ t.true ▷ ⊢ len(m) = 3
         "c:5: `m` may not be bound on this history [O2] — on history [t.false] with len(y) = 3, x = 0"
     );
 }
+
+/// A directive names a type as its file does (section 6 of
+/// `docs/v2/oracle.md`): an imported variant, struct and instance, a view in
+/// the answer of a host, a type of a file that the entry does not import, by
+/// its stem, and a type of the entry that shares its name with a control.
+#[test]
+fn a_directive_writes_a_type_as_its_file_does_rs71() {
+    let shapes = "\
+import \"inner.rails\" as inner
+
+pub copy struct pack {x: u32}
+
+pub struct pair<t> {a: t, b: t}
+
+pub view struct window {seen: &pack}
+
+pub variant shape
+├ dot
+└ square {side: pack}
+
+pub control side(s: shape) ■ got {p: pack} │ none
+│ Δ s
+│ ├ dot           → ■ none
+│ └ square {side} → ■ got {side}
+╵
+
+pub control deep() ■ got {d: inner.depth}
+│ ■ got {inner.depth.at {3}}
+╵
+";
+    let inner = "pub variant depth\n├ top\n└ at {n: u32}\n";
+    let head = "\
+import \"lib/shapes.rails\" as shapes
+import \"lib/shapes.rails\" as also
+
+variant signal
+├ off
+└ on {n: u32}
+
+extern control look(p: &shapes.pack) ■ seen {w: shapes.window ∈ p}
+
+pub control signal(s: signal) ■ answer {s: signal}
+│ ■ answer {s}
+╵
+
+pub control sides(s: shapes.shape, t: shapes.pair<shapes.pack>) ■ got {p: shapes.pack} │ none
+│ Δ shapes.side(s)
+│ ├ got {p} → ■ got {t.b}
+│ └ none    → ■ none
+╵
+
+pub control watch(p: &shapes.pack) ■ got {x: u32}
+│ Δ look(p): seen {w} → ■ got {w.seen.x}
+╵
+
+pub control deep() ■ got {d: shapes.pack} │ far
+│ Δ shapes.deep(): got {d} → ■ far
+╵
+
+";
+    let run = |directive: &str| {
+        let files = vec![
+            ("entry.rails", format!("{head}//! run {directive}\n")),
+            ("lib/shapes.rails", shapes.to_string()),
+            ("lib/inner.rails", inner.to_string()),
+        ];
+        failures(&files)
+    };
+    for accepted in [
+        "sides(shapes.shape.dot, shapes.pair⟨shapes.pack⟩ {shapes.pack {1}, shapes.pack {2}}) => done none",
+        "sides(shapes.shape.square {shapes.pack {7}}, shapes.pair⟨shapes.pack⟩ {shapes.pack {1}, shapes.pack {2}}) => done got {shapes.pack {2}}",
+        "sides(also.shape.square {also.pack {7}}, also.pair⟨shapes.pack⟩ {also.pack {1}, shapes.pack {2}}) => done got {also.pack {2}}",
+        "sides(shapes__shape.dot, shapes__pair⟨shapes__pack⟩ {shapes__pack {1}, shapes__pack {2}}) => done none",
+        "watch(shapes.pack {4}) with [look -> seen {shapes.window {&p}}] => done got {4}",
+        "signal(signal.on {3}) => done answer {signal.on {3}}",
+    ] {
+        assert_eq!(run(accepted), [""; 0], "{accepted}");
+    }
+    for (refused, said) in [
+        (
+            "signal(signal.up) => done answer {signal.off}",
+            "`signal` has no constructor `up`",
+        ),
+        (
+            "signal(shapes.signal.off) => done answer {signal.off}",
+            "`shapes.signal` is not a variant in this program",
+        ),
+        (
+            "sides(shape.dot, 1) => done none",
+            "`shape` is not a variant in this program",
+        ),
+        (
+            "sides(shapes.shape.round, 1) => done none",
+            "`shapes.shape` has no constructor `round`",
+        ),
+        (
+            "watch(pack {4}) => done got {4}",
+            "`pack` is not a struct in this program",
+        ),
+        (
+            "watch(inner.pack {4}) => done got {4}",
+            "`inner` is not a variant in this program",
+        ),
+    ] {
+        assert_eq!(run(refused), [format!("line 28: {said}")], "{refused}");
+    }
+}

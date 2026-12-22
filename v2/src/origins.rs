@@ -6,15 +6,15 @@
 //! its name with a built-in operation. A message speaks of the program that
 //! was written, so it names a declaration as the file it is about would.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 /// A file of a program: its path, unless it is the entry file, and the
-/// names under which it imports others, by their positions.
+/// positions of the files it imports, by the names it gives them.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Written {
     pub path: Option<String>,
     pub stem: String,
-    pub imports: HashMap<usize, String>,
+    pub imports: BTreeMap<String, usize>,
 }
 
 /// The files of a program, the entry file last, and its core names.
@@ -115,9 +115,33 @@ impl Origins {
         if *home == file {
             return Some(name.clone());
         }
-        let imported = &self.files[*home];
-        let module = self.files[file].imports.get(home).unwrap_or(&imported.stem);
+        let mut modules = self.files[file].imports.iter();
+        let module = modules
+            .find(|(_, imported)| *imported == home)
+            .map_or(&self.files[*home].stem, |(module, _)| module);
         Some(format!("{module}.{name}"))
+    }
+
+    /// Whether `written`, a name of the entry file, means the declaration
+    /// that the core names `core`. A file may be imported under two names.
+    pub(crate) fn is_called(&self, core: &str, written: &str) -> bool {
+        let shown = self.shown(core);
+        if shown == written {
+            return true;
+        }
+        let Some(entry) = self.files.last() else {
+            return false;
+        };
+        let same = |a: &str, b: &str| {
+            entry
+                .imports
+                .get(a)
+                .is_some_and(|file| entry.imports.get(b) == Some(file))
+        };
+        match (shown.split_once('.'), written.split_once('.')) {
+            (Some((a, shown)), Some((b, written))) => shown == written && same(a, b),
+            _ => false,
+        }
     }
 }
 

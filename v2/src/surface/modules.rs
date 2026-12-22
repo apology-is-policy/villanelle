@@ -729,7 +729,7 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
             .map(|(index, file)| Written {
                 path: label(index),
                 stem: stem(&file.path),
-                imports: imported_names(file),
+                imports: file.imports.clone().into_iter().collect(),
             })
             .collect(),
         declarations: tables
@@ -786,18 +786,6 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
         interface_aliases,
         origins,
     })
-}
-
-/// The name under which the file imports each other one, the first in the
-/// order of the names where it has several.
-fn imported_names(file: &File) -> HashMap<usize, String> {
-    let mut names: Vec<_> = file.imports.iter().collect();
-    names.sort_unstable();
-    names.reverse();
-    names
-        .into_iter()
-        .map(|(name, index)| (*index, name.clone()))
-        .collect()
 }
 
 /// An input has to match every byte. Pin the embedded text as well, so a change
