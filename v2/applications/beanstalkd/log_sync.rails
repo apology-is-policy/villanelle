@@ -7,6 +7,8 @@ extern control queue_writer_sync(file: &queue_writer) ■ synced │ failed uses
 ┄ The initial time and the first comparison follow walsync.
 pub copy struct schedule {interval: i64, last: i64}
 
+pub function standard(): schedule := schedule {50000000, 0}
+
 pub function disabled(): schedule := schedule {-1, 0}
 
 pub control configure(ms: i64) ■ ready {value: schedule} │ invalid

@@ -2,6 +2,7 @@ import "listener.rails" as listener
 import "log_journal.rails" as journal
 import "log_live.rails" as live
 import "log_ready.rails" as restart
+import "log_sync.rails" as sync
 import "service.rails" as service
 import "session.rails" as session
 
@@ -40,7 +41,8 @@ pub async control start_configured(
     uses clock.read, clock.sleep, console.write, file.read, file.write, net.accept,
         net.listen, net.read, net.write, process.read
 │ Δ listener.listen(port): listening {socket, bound} │ failed → ■ listen_failed
-│ forward await run_configured(▾socket, max_job_bytes, disk, file_size, "127.0.0.1:{bound}")
+│ forward await run_configured(
+│     ▾socket, max_job_bytes, disk, file_size, sync.standard(), "127.0.0.1:{bound}")
 ╵
 
 pub async control start_local_configured(
@@ -52,18 +54,48 @@ pub async control start_local_configured(
     uses clock.read, clock.sleep, console.write, file.read, file.write, net.accept,
         net.listen, net.read, net.write, process.read
 │ Δ listener.local(path): listening {socket} │ failed → ■ listen_failed
-│ forward await run_configured(▾socket, max_job_bytes, disk, file_size, "unix")
+│ forward await run_configured(▾socket, max_job_bytes, disk, file_size, sync.standard(), "unix")
+╵
+
+┄ Refuse an invalid interval before opening the socket or the log.
+pub async control start_timed(
+    port: u16, max_job_bytes: u64, disk: bool, file_size: u32, sync_ms: i64
+)
+    ■ stopped {accepted: u64, errors: u64}
+    ■ listen_failed │ service_failed │ close_failed
+    ■ recovery_failed {cause: restart.problem, listener_closed: bool}
+    ■ invalid_interval
+    uses clock.read, clock.sleep, console.write, file.read, file.write, net.accept,
+        net.listen, net.read, net.write, process.read
+│ Δ sync.configure(sync_ms): ready {timer} │ invalid → ■ invalid_interval
+│ Δ listener.listen(port): listening {socket, bound} │ failed → ■ listen_failed
+│ forward await run_configured(▾socket, max_job_bytes, disk, file_size, timer, "127.0.0.1:{bound}")
+╵
+
+pub async control start_local_timed(
+    path: &[u8], max_job_bytes: u64, disk: bool, file_size: u32, sync_ms: i64
+)
+    ■ stopped {accepted: u64, errors: u64}
+    ■ listen_failed │ service_failed │ close_failed
+    ■ recovery_failed {cause: restart.problem, listener_closed: bool}
+    ■ invalid_interval
+    uses clock.read, clock.sleep, console.write, file.read, file.write, net.accept,
+        net.listen, net.read, net.write, process.read
+│ Δ sync.configure(sync_ms): ready {timer} │ invalid → ■ invalid_interval
+│ Δ listener.local(path): listening {socket} │ failed → ■ listen_failed
+│ forward await run_configured(▾socket, max_job_bytes, disk, file_size, timer, "unix")
 ╵
 
 async control run_configured(
-    socket: queue_listener, max_job_bytes: u64, disk: bool, file_size: u32, address: string
+    socket: queue_listener, max_job_bytes: u64, disk: bool, file_size: u32, timer: sync.schedule,
+    address: string
 )
     ■ stopped {accepted: u64, errors: u64}
     ■ service_failed │ close_failed
     ■ recovery_failed {cause: restart.problem, listener_closed: bool}
     uses clock.read, clock.sleep, console.write, file.read, file.write, net.accept, net.read,
         net.write, process.read
-│ Δ live.configure(max_job_bytes, disk, file_size)
+│ Δ live.with_timer(max_job_bytes, disk, file_size, timer)
 │ ├ ready {common, group, limit}
 │ └ failed {cause} →
 │   ┆ Δ listener.close(▾socket)
