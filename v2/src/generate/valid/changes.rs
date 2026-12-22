@@ -147,7 +147,7 @@ impl Generator<'_> {
         read
     }
 
-    /// The extern controls that may be called here and that are shown a map
+    /// The extern controls that may be called here and that are shown a value
     /// of the type `ty` through a borrow, in an event of the run.
     fn showing(&self, ty: &Type) -> Vec<super::Sig> {
         let takes = |param: &Type| matches!(param, Type::Ref(_, inner) if **inner == *ty);
@@ -157,11 +157,11 @@ impl Generator<'_> {
             .collect()
     }
 
-    /// A call of an extern control that is shown the map `copy` where there
-    /// is one, three times in four: what the changes left in it is then part
-    /// of the run's events, and in compiled code the shape of the tree is
-    /// checked before it is printed.
-    fn show(&mut self, selector: &Selector, copy: &str, ty: &Type) {
+    /// A call of an extern control that is shown the map or the vector `copy`
+    /// where there is one, three times in four: what the changes left in it is
+    /// then part of the run's events, and in compiled code the shape of a tree
+    /// is checked before it is printed.
+    pub(super) fn show(&mut self, selector: &Selector, copy: &str, ty: &Type) {
         let showing = self.showing(ty);
         let running = self.running(selector);
         let live = self.scope().live.len();

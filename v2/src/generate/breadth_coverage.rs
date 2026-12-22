@@ -12,7 +12,7 @@ use crate::int::Int;
 use crate::typed::{self, Arithmetic, BuiltinOp, FloatType, IntType, Overflow, Type};
 
 /// The constructs of phase 5 that the generator of slice 5 writes.
-pub const BREADTH_CONSTRUCTS: [&str; 89] = [
+pub const BREADTH_CONSTRUCTS: [&str; 91] = [
     "limit-min",
     "limit-max",
     "limit-usize-max",
@@ -57,6 +57,8 @@ pub const BREADTH_CONSTRUCTS: [&str; 89] = [
     "total-order",
     "truncate",
     "remove-found-key",
+    "swap",
+    "slide",
     "conditional",
     "select",
     "float-select",
@@ -386,6 +388,8 @@ impl Coverage {
                         self.hit("first-scalar");
                     }
                 }
+                BuiltinOp::Swap => self.hit("swap"),
+                BuiltinOp::Slide => self.hit("slide"),
                 BuiltinOp::AsText => self.hit("as-text"),
                 BuiltinOp::TotalOrder => self.hit("total-order"),
                 BuiltinOp::Truncate(_) => self.hit("truncate"),

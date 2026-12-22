@@ -21972,6 +21972,43 @@ last one is for the version 5 log of the first servers.
 
 Each of the 38 breaks of the changed lines fails a case. Drafted by Astra.
 
+### 16.637 Generated exchanges and block moves, 22 December 2026
+
+`vn2 fuzz --slice 5` writes `swap` and `slide` (`v2/src/generate/valid/moves.rs`).
+Until then no generated program had either, and no campaign could say anything of
+them. One program of slice 5 in four may have them (`Generator.moves`), and every
+choice of the step but an integer drawn as any other comes from a random source of
+its own (`turns`). A program in which none is written is the program it was: the
+first @N14 programs of each of slices 1 to 4 are the same bytes as before (`vn2
+fuzz --slice S --seed 1 --count @N14 --show`), and of the first 900 of slice 5, 60
+changed, each with 1 or more of the 71 exchanges and 85 block moves.
+
+The step takes a vector that may be written, a name, a field or what is behind an
+exclusive borrow, or binds a copy of one that may only be read. It moves elements
+one to three times. An index is a small literal, `len(v) ÷ 2`, `len(v) - n` where
+the length is known to reach `n`, or an integer drawn as any other. On a hit both
+indices are below the length and on a miss one is not, which the statements after
+the step rely on. A copy is given to an extern control that is shown a vector of
+its type, where the program has one, so that what the moves left is in the events
+of the run.
+
+**Tests.** `moves_leave_what_the_rust_library_leaves`, in the module, writes 192
+steps for a vector behind an exclusive borrow and 192 for a copy, each as a control
+that exits with the vector on every history. The checker accepts each. For five
+vectors of 0 to 7 elements both semantics leave what `Vec::swap`, or `Vec::remove`
+and `Vec::insert`, leave, and what the generator knows of the length holds.
+`v2/tests/generated_moves.rs` counts the programs and runs the campaigns of seeds
+14 and 19 with their mutants and their compiled code. The two tests of
+`v2/tests/harness.rs` that ask for every construct ask for these too. Seed 59
+supervised a named boundary with a float in both until its program gained a block
+move, and seed 315 does now.
+
+@CAMPAIGN
+
+@AUDIT
+
+The code asked no question of the specification.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

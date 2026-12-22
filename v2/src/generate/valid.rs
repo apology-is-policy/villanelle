@@ -53,6 +53,7 @@ mod data;
 mod faults;
 mod firsts;
 mod floats;
+mod moves;
 mod numbers;
 mod promises;
 mod recursion;
@@ -1173,6 +1174,11 @@ struct Generator<'r> {
     /// slice 5 without it are those they were.
     changes: bool,
     edits: Rng,
+    /// Whether the program exchanges and moves the elements of its vectors
+    /// (`moves.rs`), and a source of its own for every choice of it, so that
+    /// the programs of slice 5 without it are those they were.
+    moves: bool,
+    turns: Rng,
     /// Whether the program has the conditional expression of phase 5
     /// (`conditionals.rs`), and a source of its own for every choice of
     /// one, so that the programs of slice 5 without it are those they were.
@@ -3994,6 +4000,8 @@ pub fn valid(rng: &mut Rng) -> Program {
         float_fields: false,
         changes: false,
         edits: Rng::new(0),
+        moves: false,
+        turns: Rng::new(0),
         conditionals: false,
         choices: Rng::new(0),
         float_conditionals: false,
@@ -4071,7 +4079,8 @@ pub fn valid_tasks(rng: &mut Rng) -> Program {
 /// boxed trees; in one program in four the conversions and the wrapping and
 /// saturating operators of phase 5 Numbers (`numbers.rs`), and in half of
 /// those floats (`floats.rs`); in one in two changes to a copy of a map that
-/// the run may be given long (`changes.rs`, RG17); and in one in four
+/// the run may be given long (`changes.rs`, RG17); in one in four exchanges
+/// and block moves in a vector (`moves.rs`); and in one in four
 /// conditional expressions (`conditionals.rs`), in half of those some
 /// written as selects; and in one in four
 /// closures: callable parameters, lambdas and the functions and controls
@@ -4101,6 +4110,9 @@ fn data_generator(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> G
     // One in two changes copies of its maps.
     let mut edits = Rng::new(mix(&[rng.clone().word(), 0x63686e67]));
     let changes = breadth && edits.chance(1, 2);
+    // One in four moves the elements of its vectors.
+    let mut turns = Rng::new(mix(&[rng.clone().word(), 0x6d6f7665]));
+    let moves = breadth && turns.chance(1, 4);
     // One in four has conditional expressions.
     let mut choices = Rng::new(mix(&[rng.clone().word(), 0x636f6e64]));
     let conditionals = breadth && choices.chance(1, 4);
@@ -4195,6 +4207,8 @@ fn data_generator(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> G
         float_fields,
         changes,
         edits,
+        moves,
+        turns,
         conditionals,
         choices,
         float_conditionals,
