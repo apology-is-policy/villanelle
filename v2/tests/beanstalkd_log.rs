@@ -2128,3 +2128,21 @@ fn named_segments_keep_the_first_tube_and_report_the_first_unread_frame() {
     }
     beanstalkd::check_cases("tests/beanstalkd/log_segments.rails", &cases, 102);
 }
+
+#[test]
+fn startup_counts_whole_job_reservations_before_opening_any_writer() {
+    check_replay(
+        "log_preallocate",
+        include_str!("beanstalkd/log_preallocate.rails"),
+        219,
+    );
+}
+
+#[test]
+fn restart_builds_a_private_queue_and_reserves_only_live_jobs() {
+    check_replay(
+        "log_resume",
+        include_str!("beanstalkd/log_resume.rails"),
+        116,
+    );
+}

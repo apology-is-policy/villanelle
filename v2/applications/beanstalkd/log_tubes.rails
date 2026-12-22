@@ -22,9 +22,10 @@ control verify(s: &records.book) ■ valid │ inconsistent
 ┄ Take the front off the global ring before using its links for
 ┄ the buried queue. Keep each tube's recovered count unchanged.
 control install(s: &~records.book, head: usize, count: usize, now: i64)
-    ■ placed {front: usize, remaining: usize} │ inconsistent
+    ■ placed {front: usize, remaining: usize, source: u32} │ inconsistent
 │ ? head ≥ len(s.targets) ∨ head ≥ len(s.pool.directory.rows) → ■ inconsistent
 │ Δ s.pool.directory.rows[head]: live {j} │ vacant → ■ inconsistent │ receiving → ■ inconsistent
+│ source := j.file
 │ Δ jobs.locate(s.pool.directory, j.id): found {key} │ missing → ■ inconsistent
 │ ? key.slot ≠ head → ■ inconsistent
 │ Δ records.owner(s, key): found {slot} │ inconsistent → ■ inconsistent
@@ -33,14 +34,15 @@ control install(s: &~records.book, head: usize, count: usize, now: i64)
 │ ├ missing      → ■ inconsistent
 │ └ inconsistent → ■ inconsistent
 │ Δ queues.place(~s.pool, ~s.tubes.states[slot], key, s.targets[head], now)
-│ ├ placed       → ■ placed {front, length}
+│ ├ placed       → ■ placed {front, length, source}
 │ └ inconsistent → ■ inconsistent
 ╵
 
 ┄ All deadlines use one sample taken after the last file was read.
 ┄ Only a complete set of queues can leave this control.
-pub control finish(state: records.book, now: i64)
-    ■ ready {pool: store.pool, tubes: catalog.directory} │ inconsistent
+control rebuild(state: records.book, now: i64, last: u32)
+    ■ ready {pool: store.pool, tubes: catalog.directory, oldest: u32} ⇐ oldest ≤ last
+    ■ inconsistent
 │ ~s := state
 │ n := len(s.pool.directory.rows)
 │ ? n ≠ len(s.pool.links) ∨ n ≠ len(s.pool.places) ∨ n ≠ len(s.targets) → ■ inconsistent
@@ -49,16 +51,42 @@ pub control finish(state: records.book, now: i64)
 │ ? s.pool.total_jobs ≠ 0 ∨ s.pool.total_deletes ≠ 0 → ■ inconsistent
 │ ~head := s.head
 │ ~left := s.count
+│ ~oldest := last
 │ ↻ walk
+│ ║ ⊢ oldest ≤ last
 │ ║ ? left = 0 →
 │ ║ ┆ ? head ≠ usize.max → ■ inconsistent
 │ ║ ┆ Δ verify(s): valid │ inconsistent → ■ inconsistent
 │ ║ ┆ records.book {pool, tubes, first, count, targets} := s
-│ ║ ┆ ■ ready {pool, tubes}
+│ ║ ┆ ■ ready {pool, tubes, oldest}
 │ ║ Δ install(~s, head, left, now)
-│ ║ ├ placed {next, remaining}
+│ ║ ├ placed {next, remaining, source}
 │ ║ └ inconsistent → ■ inconsistent
+│ ║ ? source > last → ■ inconsistent
+│ ║ ? source < oldest → oldest ← source
 │ ║ head ← next
 │ ║ left ← remaining
 │ ║ ↑ walk
+╵
+
+┄ A detached recovery has no following writer.
+pub control finish(state: records.book, now: i64)
+    ■ ready {pool: store.pool, tubes: catalog.directory} │ inconsistent
+│ Δ rebuild(state, now, u32.max)
+│ ├ ready {pool, tubes, oldest} → ■ ready {pool, tubes}
+│ └ inconsistent                → ■ inconsistent
+╵
+
+┄ File zero is a possible source. If no body remains, the
+┄ next writer itself will be the oldest file.
+pub control resume(state: records.book, now: i64, writer: u32)
+    ■ ready {pool: store.pool, tubes: catalog.directory, oldest: u32} ⇐ oldest ≤ writer
+    ■ unsupported
+    ■ inconsistent
+│ ? writer = 0 ∨ writer > 2147483647 → ■ unsupported
+│ Δ rebuild(state, now, writer - 1)
+│ ├ ready {pool, tubes, oldest}
+│ └ inconsistent → ■ inconsistent
+│ ? len(pool.directory.index) = 0 → ■ ready {pool, tubes, writer}
+│ ■ ready {pool, tubes, oldest}
 ╵
