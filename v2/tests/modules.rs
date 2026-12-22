@@ -3372,3 +3372,64 @@ fn an_unused_argument_cannot_take_a_type_from_the_callers_contract_rs38() {
         "is not `pub`",
     );
 }
+
+fn separate_function_rs40(name: &str, body: &str) {
+    let library = format!("pub control bound() ■ answer {{n:u32}}\n{body}\n╵");
+    let function = format!("function {name}(n:u32):u32 := 99");
+    let start = "pub control sample() ■ answer {n:u32}";
+    let own = format!("│ supplied: u32 := {name}(7)\n│ ? supplied ≠ 99 → ■ answer {{97}}");
+    let entry = format!("{function}\n\n{start}\n{own}\n│ forward unit.bound()\n╵");
+    done_and_accepted_rs29(&entry, &library);
+    refused_rs29(
+        &entry.replace(&format!("{name}(7)"), &format!("{name}(false)")),
+        &library,
+        "C1",
+        "a bool stands where u32 is expected",
+    );
+    let call = own.replace(&format!("{name}(7)"), &format!("unit.{name}(7)"));
+    let other = format!("{start}\n{call}\n{body}\n╵");
+    done_and_accepted_rs29(&other, &format!("pub {function}"));
+    refused_rs29(&other, &function, "U22", "is not `pub`");
+}
+
+#[test]
+fn a_numeric_conversion_does_not_call_the_entry_function_rs40() {
+    for name in [
+        "i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "usize", "f32", "f64",
+    ] {
+        let literal = if name.starts_with('f') { "7.0" } else { "7" };
+        let body = format!(
+            "│ value := {name}(7)\n│ ? value ≠ {literal} → ■ answer {{98}}\n│ ■ answer {{7}}"
+        );
+        separate_function_rs40(name, &body);
+    }
+}
+
+#[test]
+fn a_text_or_cell_expression_looks_in_its_own_file_rs40() {
+    for (name, body) in [
+        ("cell", "│ cx := cell(u32(7))\n│ ■ answer {contents(cx)}"),
+        (
+            "contents",
+            "│ cx := cell(u32(7))\n│ ■ answer {contents(cx)}",
+        ),
+        (
+            "open",
+            "│ cx := cell(u32(7))\n│ x: &~u32 := ~open(cx)\n│ ■ answer {x}",
+        ),
+        (
+            "bytes",
+            "│ s: string := \"abc\"\n│ view_bytes: &[u8] := bytes(s)\n│ ? len(view_bytes) ≠ 3 → ■ answer {98}\n│ ■ answer {7}",
+        ),
+        (
+            "trim",
+            "│ value := trim(\"  x  \")\n│ ? value ≠ \"x\" → ■ answer {98}\n│ ■ answer {7}",
+        ),
+        (
+            "is_scalar_boundary",
+            "│ ? is_scalar_boundary(\"fox\", 0) → ■ answer {7}\n│ ■ answer {98}",
+        ),
+    ] {
+        separate_function_rs40(name, body);
+    }
+}

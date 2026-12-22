@@ -48,6 +48,16 @@ pub(super) const BUILTIN_OPERATIONS: [&str; 21] = [
     "checked_div",
 ];
 
+/// [U22] An unqualified built-in expression belongs to its
+/// own file. A function of the same name elsewhere cannot supply
+/// its meaning, even when that function is in the entry file.
+fn builtin_expression(name: &str) -> bool {
+    matches!(
+        name,
+        "cell" | "open" | "contents" | "is_scalar_boundary" | "bytes" | "trim"
+    ) || matches!(Type::from_name(name), Some(Type::Int(_) | Type::Float(_)))
+}
+
 /// [U21]: the most files and the most text of one program.
 const MAX_FILES: usize = 256;
 const MAX_BYTES: usize = 8 << 20;
@@ -592,7 +602,8 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
             } else {
                 None
             };
-            let builtin = kind == Kind::Control && BUILTIN_OPERATIONS.contains(&name.as_str());
+            let builtin = (kind == Kind::Control && BUILTIN_OPERATIONS.contains(&name.as_str()))
+                || (kind == Kind::Function && builtin_expression(&name));
             let core = if let Some(previous) = shared {
                 previous.core.clone()
             } else if (index == entry && !builtin) || kind == Kind::Host {
@@ -1434,12 +1445,9 @@ impl Renamer<'_> {
                 // the elaborator tells them apart (RS18).
                 // The built-in expressions still reach the core as calls.
                 // Keep their spelling if this file has no declaration.
-                let builtin =
-                    matches!(
-                        name.as_str(),
-                        "cell" | "open" | "contents" | "is_scalar_boundary" | "bytes" | "trim"
-                    ) || matches!(Type::from_name(name), Some(Type::Int(_) | Type::Float(_)));
-                if !builtin || lookup(self.own, name, &[Kind::Function, Kind::Control]).is_some() {
+                if !builtin_expression(name)
+                    || lookup(self.own, name, &[Kind::Function, Kind::Control]).is_some()
+                {
                     self.operation(name, &[Kind::Function, Kind::Control], line)?;
                 }
                 self.operands(arguments, line)
