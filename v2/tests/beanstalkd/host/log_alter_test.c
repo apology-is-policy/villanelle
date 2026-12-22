@@ -75,7 +75,11 @@ static void trial(unsigned limit, unsigned action, unsigned failure, int occupie
     records(bytes + 4, action);
     if (!update) memmove(bytes + 97, bytes + 181, 84);
     if (split) memcpy(second + 4, bytes + 181, 84);
-    verify(8, bytes, occupied || failure == 2 ? 97 : complete && update && !split ? 265 : 181);
+    /* A deletion in the next file leaves the first without a job. */
+    if (complete && split)
+        verify(8, NULL, 0);
+    else
+        verify(8, bytes, occupied || failure == 2 ? 97 : complete && update ? 265 : 181);
     if (occupied)
         verify(9, old, sizeof old);
     else

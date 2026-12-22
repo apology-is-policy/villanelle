@@ -1,0 +1,91 @@
+import "jobs.rails" as jobs
+import "log_living.rails" as living
+import "log_maintenance.rails" as space
+import "log_migrate.rails" as migrate
+import "log_retained.rails" as retained
+import "log_sync.rails" as sync
+import "log_tail.rails" as tail
+import "log_writers.rails" as series
+import "session.rails" as session
+
+┄ The job whose body is in the oldest file that a restart needs.
+control front(q: &session.queue, w: &series.writers)
+    ■ found {key: jobs.ticket, number: u32} │ none │ inconsistent
+│ Δ living.first(w.jobs)
+│ ├ item {slot}
+│ ├ empty        → ■ none
+│ └ inconsistent → ■ inconsistent
+│ ? slot ≥ len(q.pool.directory.rows) → ■ inconsistent
+│ Δ q.pool.directory.rows[slot]
+│ ├ live {j}  → ■ found {jobs.ticket {j.id, slot}, j.file}
+│ ├ receiving → ■ inconsistent
+│ └ vacant    → ■ inconsistent
+╵
+
+┄ Remove the files that no job needs. When a job was copied out of
+┄ one, the copy has to be on the disk before that file goes. If it
+┄ cannot be, or a removal fails, all stays as it is.
+control clear(
+    q: &~session.queue, w: &series.writers, history: &~retained.history, timer: &~sync.schedule
+)
+    ■ cleared {attempts: u64} │ waiting │ inconsistent
+    uses file.write
+│ ? len(w.files) = 0 → ■ inconsistent
+│ keep: u32 := Δ front(q, w)
+│ ├ found {key, number} → number
+│ ├ none                → w.first
+│ └ inconsistent        → ■ inconsistent
+│ ? keep ≠ q.files.oldest →
+│ ┆ Δ sync.confirm(~timer, w.files[0].file, q.files.oldest, w.first)
+│ ┆ ├ confirmed
+│ ┆ └ doubtful → ■ waiting
+│ Δ space.prepare(w, ~history, ~q.files, keep, w.jobs.bytes, u64(w.jobs.count))
+│ ├ ready {removed, attempts} → ■ cleared {attempts}
+│ ├ deferred                  → ■ waiting
+│ └ inconsistent              → ■ inconsistent
+╵
+
+┄ After each record: sync it when that is due, remove old files, and
+┄ copy jobs out of the oldest one while the log is much larger than
+┄ what it holds. The number of copies is settled before the first.
+pub control tidy(
+    q: &~session.queue, w: &~series.writers, history: &~retained.history,
+    timer: &~sync.schedule, header: &~[u8]
+)
+    ■ done │ inconsistent │ no_space │ failed
+    ■ stopped {cause: tail.issue, errors: usize}
+    uses clock.read, file.write
+│ ? len(w.files) = 0 → ■ inconsistent
+│ Δ sync.after_write(~timer, w.files[0].file, q.files.oldest, w.first): skipped │ synced │ failed
+│ Δ clear(~q, w, ~history, ~timer)
+│ ├ cleared {attempts}
+│ ├ waiting      → ■ done
+│ └ inconsistent → ■ inconsistent
+│ ↻ more(left: u64 := attempts)
+│ ║ ? left = 0 → ■ done
+│ ║ Δ front(q, w)
+│ ║ ├ found {key, number}
+│ ║ ├ none         → ■ inconsistent
+│ ║ └ inconsistent → ■ inconsistent
+│ ║ Δ migrate.one(~w, history, ~q.pool, q.tubes, key, ~header)
+│ ║ ├ moved {previous, target, bytes}
+│ ║ ├ recent                  → ■ done
+│ ║ ├ full                    → ■ done
+│ ║ ├ missing                 → ■ inconsistent
+│ ║ ├ inconsistent            → ■ inconsistent
+│ ║ ├ too_large               → ■ inconsistent
+│ ║ ├ invalid                 → ■ inconsistent
+│ ║ ├ no_space                → ■ no_space
+│ ║ ├ failed                  → ■ failed
+│ ║ └ stopped {cause, errors} → ■ stopped {cause, errors}
+│ ║ Δ living.full(~w.jobs, key.slot, u64(bytes)): charged │ inconsistent → ■ inconsistent
+│ ║ q.files.current ← target
+│ ║ q.files.migrated ← q.files.migrated +% 1
+│ ║ q.files.written ← q.files.written +% 1
+│ ║ Δ sync.copied_to(~timer, target): noted
+│ ║ Δ clear(~q, w, ~history, ~timer)
+│ ║ ├ cleared
+│ ║ ├ waiting      → ■ done
+│ ║ └ inconsistent → ■ inconsistent
+│ ║ ↑ more(left - 1)
+╵

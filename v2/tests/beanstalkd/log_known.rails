@@ -5,12 +5,13 @@ import "../../applications/beanstalkd/log_writers.rails" as series
 import "../../applications/beanstalkd/session.rails" as session
 
 ┄ A fixture makes its jobs in memory. Enter each in the log with 100 bytes, as
-┄ if a file that is closed by now held its full record.
-pub control enter(w: &~series.writers, d: &jobs.directory) ■ entered │ broken
+┄ if the first of the open files had its full record.
+pub control enter(w: &~series.writers, d: &~jobs.directory) ■ entered │ broken
 │ ↻ each(slot: usize := 0)
 │ ║ ? slot ≥ len(d.rows) → ■ entered
-│ ║ Δ d.rows[slot]
+│ ║ Δ ~d.rows[slot]
 │ ║ ├ live {j} →
+│ ║ │ ┆ j.file ← w.first
 │ ║ │ ┆ Δ living.full(~w.jobs, slot, 100): charged │ inconsistent → ■ broken
 │ ║ ├ receiving
 │ ║ └ vacant
@@ -23,5 +24,5 @@ pub control enter_all(common: &cell<session.queue>, group: &cell<journal.journal
 │ line: &~journal.journal := ~open(group)
 │ Δ ~line.sink
 │ ├ memory            → ■ entered
-│ └ disk {w, history} → forward enter(~w, q.pool.directory)
+│ └ disk {w, history} → forward enter(~w, ~q.pool.directory)
 ╵
