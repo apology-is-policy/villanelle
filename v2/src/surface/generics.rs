@@ -267,6 +267,11 @@ impl Instances {
                 }
             }
         }
+        for control in &mut controls {
+            signature_types(control, &mut |ty, line| {
+                self.walk_type(ty, line, Some(&types))
+            })?;
+        }
         self.traits
             .insert(trait_name.clone(), Trait { types, controls });
         Ok(())
@@ -643,10 +648,22 @@ impl Instances {
     }
 
     fn close_type(&self, ty: &mut Type, line: u32) -> Result<(), Error> {
+        self.walk_type(ty, line, None)
+    }
+
+    /// [U24] Check type arguments in a trait too. Its parameters
+    /// are still local names, so leave instances to the substitution
+    /// of the implementing type and associated types [U25].
+    fn walk_type(
+        &self,
+        ty: &mut Type,
+        line: u32,
+        associated: Option<&[String]>,
+    ) -> Result<(), Error> {
         match ty {
             Type::Applied(name, arguments) => {
                 for argument in arguments.iter_mut() {
-                    self.close_type(argument, line)?;
+                    self.walk_type(argument, line, associated)?;
                 }
                 let Some(template) = self.templates.get(name.as_str()) else {
                     return fail(
@@ -673,7 +690,14 @@ impl Instances {
                         ),
                     );
                 }
-                *ty = Type::Named(self.need(name, arguments.clone()));
+                if associated.is_none() {
+                    *ty = Type::Named(self.need(name, arguments.clone()));
+                }
+                Ok(())
+            }
+            Type::Named(name)
+                if associated.is_some_and(|types| name == "self" || types.contains(name)) =>
+            {
                 Ok(())
             }
             Type::Named(name)
@@ -693,14 +717,14 @@ impl Instances {
             | Type::Box(inner)
             | Type::Cell(inner)
             | Type::Promise(inner)
-            | Type::Future(inner) => self.close_type(inner, line),
+            | Type::Future(inner) => self.walk_type(inner, line, associated),
             Type::Map(key, value) => {
-                self.close_type(key, line)?;
-                self.close_type(value, line)
+                self.walk_type(key, line, associated)?;
+                self.walk_type(value, line, associated)
             }
             Type::Callable(callable) => {
                 for ty in callable.types_mut() {
-                    self.close_type(ty, line)?;
+                    self.walk_type(ty, line, associated)?;
                 }
                 Ok(())
             }
@@ -1120,17 +1144,22 @@ fn each_type(decl: &mut TopDecl, visit: &mut Visit<'_>) -> Result<(), Error> {
             items(&mut boundary.contingency, visit)
         }
         TopDecl::Control(control) => {
-            parameters(&mut control.parameters, control.line, visit)?;
-            if let SurfaceContract::Entries(entries) = &mut control.contract {
-                for entry in entries {
-                    if let SurfaceContractEntry::Alt(alternative, line) = entry {
-                        parameters(&mut alternative.fields, *line, visit)?;
-                    }
-                }
-            }
+            signature_types(control, visit)?;
             items(&mut control.body, visit)
         }
     }
+}
+
+fn signature_types(control: &mut SurfaceControl, visit: &mut Visit<'_>) -> Result<(), Error> {
+    parameters(&mut control.parameters, control.line, visit)?;
+    if let SurfaceContract::Entries(entries) = &mut control.contract {
+        for entry in entries {
+            if let SurfaceContractEntry::Alt(alternative, line) = entry {
+                parameters(&mut alternative.fields, *line, visit)?;
+            }
+        }
+    }
+    Ok(())
 }
 
 fn parameters(parameters: &mut [Parameter], line: u32, visit: &mut Visit<'_>) -> Result<(), Error> {

@@ -1709,3 +1709,60 @@ pub control unpack(inbox: outcome<signal>) ■ answer {n: u32}
     let changed = library.replace("■ signal\n│ ■ answer", "■ ready {n: u32}\n│ ■ ready");
     refused_rs29(entry, &changed, "C1", "has the type outcome");
 }
+
+#[test]
+fn an_unused_trait_still_checks_the_arguments_of_each_type_rs31() {
+    let entry = caller_rs29("");
+    for declaration in ["struct sack<t> {v: t}", "variant sack<t>: one {v: t}"] {
+        for signature in [
+            "control peek(with: &self, ticket: &sack<item>) ■ ok",
+            "control peek(with: &self) ■ ok {v: [sack<item>]}",
+        ] {
+            let library = format!(
+                "trait watcher
+│ {signature}
+│ type item
+╵
+
+{declaration}
+
+{}",
+                library_rs29("│ ■ answer {7}")
+            );
+            done_and_accepted_rs29(&entry, &library);
+            for (bad, message) in [
+                ("sack", "is generic"),
+                ("sack<item, u32>", "takes 1 types, and 2 are given"),
+                ("sack<sack>", "is generic"),
+                ("sack<missing<u32>>", "is no generic struct or variant"),
+            ] {
+                refused_rs29(&entry, &library.replace("sack<item>", bad), "U24", message);
+            }
+        }
+    }
+}
+
+#[test]
+fn the_trait_does_not_instantiate_its_open_types_rs31() {
+    // The local name shadows the entry template. Asking for an
+    // instance now would also ask the core to resolve `item`.
+    let entry = caller_rs29("struct item<t> {v: t}");
+    let library = format!(
+        "struct sack<t> {{v: t}}
+
+trait watcher
+│ control peek(with: &self, ticket: &sack<item>) ■ ok {{v: item}}
+│ type item
+╵
+
+{}",
+        library_rs29("│ ■ answer {7}")
+    );
+    done_and_accepted_rs29(&entry, &library);
+    refused_rs29(
+        &entry,
+        &library.replace("sack<item>", "sack<item, u32>"),
+        "U24",
+        "takes 1 types",
+    );
+}
