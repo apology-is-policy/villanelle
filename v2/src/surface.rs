@@ -8667,7 +8667,13 @@ impl Elaborator {
                 operation,
                 arguments,
             } => {
-                if *mode != CallMode::Sync || self.controls.contains_key(operation) {
+                // [U27] A function parameter can supply the Boolean
+                // operand of a decision, even for an integer type
+                // name or total_order. Its call is an expression.
+                if *mode != CallMode::Sync
+                    || self.controls.contains_key(operation)
+                    || Self::callable_parameter(operation, &ctx.scopes).is_some()
+                {
                     return Ok(None);
                 }
                 match operation.as_str() {

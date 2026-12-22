@@ -4861,3 +4861,49 @@ pub control sample() ■ answer {{n:u32}}
         );
     }
 }
+
+#[test]
+fn a_boolean_function_parameter_wins_over_the_numeric_operation_rs55() {
+    for name in [
+        "i8",
+        "i16",
+        "i32",
+        "i64",
+        "u8",
+        "u16",
+        "u32",
+        "u64",
+        "usize",
+        "total_order",
+    ] {
+        let control = format!(
+            "pub control decide({name}:bool → bool) ■ answer {{n:u32}}
+│ flag := true
+│ n := {name}(flag)
+│ ? n → ■ answer {{97}}
+│ Δ {name}(flag): true → ■ answer {{98}} │ false → ■ answer {{7}}
+╵"
+        );
+        let entry = "function invert(v:bool):bool := ¬v
+
+pub control sample() ■ answer {n:u32}
+│ forward unit.decide(invert)
+╵";
+        let local = format!("{control}\n\n{}", entry.replace("unit.", ""));
+        let spare = "pub struct spare {x:u32}";
+        formatted_calls(&local, spare);
+        formatted_calls(entry, &control);
+        refused_rs29(
+            &local.replace("true →", "wrong →"),
+            spare,
+            "U7",
+            "alternative of `bool`",
+        );
+        refused_rs29(
+            entry,
+            &control.replace("true →", "wrong →"),
+            "U7",
+            "alternative of `bool`",
+        );
+    }
+}
