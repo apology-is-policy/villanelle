@@ -18,9 +18,9 @@ fn select(p: &mut TcpStream, name: &str) {
     );
 }
 
-fn write(p: &mut TcpStream) {
-    for (number, name) in NAMES.into_iter().enumerate() {
-        let id = number + 1;
+fn put(p: &mut TcpStream, ids: std::ops::RangeInclusive<usize>) {
+    for id in ids {
+        let name = NAMES[id - 1];
         select(p, name);
         let delay = if id == 5 { 3600 } else { 0 };
         let put = format!("put {} {delay} 45 2\r\n\0{id}\r\n", id + 100);
@@ -31,6 +31,13 @@ fn write(p: &mut TcpStream) {
             expect(p, b"delete 2\r\n", b"DELETED\r\n");
         }
     }
+}
+
+fn write(p: &mut TcpStream, mixed: bool) {
+    if !mixed {
+        put(p, 1..=6);
+    }
+    put(p, 7..=9);
     for id in [7, 3, 4] {
         expect(
             p,
@@ -44,7 +51,7 @@ fn write(p: &mut TcpStream) {
         );
     }
     expect(p, b"delete 9\r\n", b"DELETED\r\n");
-    inspect(p, false);
+    inspect(p, false, mixed);
 }
 
 fn peek(p: &mut TcpStream, queue: &str, id: usize) {
@@ -55,7 +62,7 @@ fn peek(p: &mut TcpStream, queue: &str, id: usize) {
     );
 }
 
-fn inspect(p: &mut TcpStream, restart: bool) {
+fn inspect(p: &mut TcpStream, restart: bool, mixed: bool) {
     let mut observer = Peer::new(p.peer_addr().unwrap());
     assert_eq!(
         observer.document(b"list-tubes\r\n"),
@@ -78,7 +85,7 @@ fn inspect(p: &mut TcpStream, restart: bool) {
         };
         assert_eq!(value(&report, "state"), expected);
         field(&report, "id", id as u64);
-        field(&report, "file", 1);
+        field(&report, "file", if mixed && id >= 7 { 2 } else { 1 });
         field(&report, "pri", (id + if buried { 20 } else { 100 }) as u64);
         field(
             &report,
@@ -98,7 +105,18 @@ fn inspect(p: &mut TcpStream, restart: bool) {
         field(&report, "current-jobs-delayed", delayed);
         field(&report, "current-jobs-buried", buried);
         field(&report, "current-jobs-reserved", 0);
-        field(&report, "total-jobs", if restart { 0 } else { total });
+        let puts = if restart {
+            0
+        } else if mixed {
+            match name {
+                "red" => 2,
+                "gold" => 1,
+                _ => 0,
+            }
+        } else {
+            total
+        };
+        field(&report, "total-jobs", puts);
     }
     observer.quit();
     select(p, "red");
@@ -115,11 +133,11 @@ fn inspect(p: &mut TcpStream, restart: bool) {
 }
 
 // Check the writer's inputs to both recoveries independently.
-fn records(data: &[u8]) {
+fn records(data: &[u8], version: u32, range: std::ops::Range<usize>, end: usize) {
     assert_eq!(data.len(), 4096);
-    assert_eq!(&data[..4], &7_u32.to_le_bytes());
+    assert_eq!(&data[..4], &version.to_le_bytes());
     let mut at = 4;
-    for (id, full) in [
+    let expected = [
         (1, true),
         (2, true),
         (3, true),
@@ -134,10 +152,16 @@ fn records(data: &[u8]) {
         (3, false),
         (4, false),
         (9, false),
-    ] {
+    ];
+    for &(id, full) in &expected[range] {
         let name = if full { NAMES[id - 1] } else { "" };
-        assert_eq!(&data[at..at + 4], &(name.len() as u32).to_le_bytes());
-        at += 4;
+        if version == 5 {
+            assert_eq!(&data[at..at + 8], &(name.len() as u64).to_le_bytes());
+            at += 8;
+        } else {
+            assert_eq!(&data[at..at + 4], &(name.len() as u32).to_le_bytes());
+            at += 4;
+        }
         assert_eq!(&data[at..at + name.len()], name.as_bytes());
         at += name.len();
         assert_eq!(&data[at..at + 8], &(id as u64).to_le_bytes());
@@ -150,13 +174,13 @@ fn records(data: &[u8]) {
             3
         };
         assert_eq!(data[at + 76], state, "job {id} at {at}");
-        at += 80;
+        at += if version == 5 { 77 } else { 80 };
         if full {
             assert_eq!(data[at..at + 4], [0, b'0' + id as u8, b'\r', b'\n']);
             at += 4;
         }
     }
-    assert_eq!(at, 1252);
+    assert_eq!(at, end);
     assert!(data[at..].iter().all(|&b| b == 0));
 }
 
@@ -204,18 +228,34 @@ fn compare(readers: &[OsString], dir: &Path, mut data: Vec<u8>) {
 
 fn main() {
     let args: Vec<_> = env::args_os().collect();
-    assert!(args.len() >= 2, "usage: log_tubes UPSTREAM [READER ...]");
+    let mixed = args.get(2).is_some_and(|s| s == "--legacy");
+    assert!(
+        args.len() >= 2 && (!mixed || args.len() == 4),
+        "usage: log_tubes UPSTREAM [READER ... | --legacy V1.4.6]"
+    );
     let server = Path::new(&args[1]);
     let dir = env::temp_dir().join(format!("vn2_tubes_{}", std::process::id()));
     fs::create_dir(&dir).unwrap();
-    run(server, &dir, write);
+    if mixed {
+        run(Path::new(&args[3]), &dir, |p| put(p, 1..=6));
+    }
+    run(server, &dir, |p| write(p, mixed));
     let data = fs::read(dir.join("binlog.1")).unwrap();
-    records(&data);
-    compare(&args[2..], &dir, data);
+    if mixed {
+        records(&data, 5, 0..7, 649);
+        let current = fs::read(dir.join("binlog.2")).unwrap();
+        records(&current, 7, 7..14, 614);
+    } else {
+        records(&data, 7, 0..14, 1252);
+        compare(&args[2..], &dir, data);
+    }
     run(server, &dir, |p| {
-        inspect(p, true);
+        inspect(p, true, mixed);
         expect(p, b"put 1 0 30 1\r\nx\r\n", b"INSERTED 10\r\n");
     });
     fs::remove_dir_all(dir).unwrap();
+    if mixed {
+        println!("File 1 version 5 used 649 bytes. File 2 version 7 used 614 bytes.");
+    }
     println!("Five tubes and seven jobs. First buried in red 7 then 4. Next ID 10.");
 }
