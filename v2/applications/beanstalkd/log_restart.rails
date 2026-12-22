@@ -4,8 +4,8 @@ import "log_jobs.rails" as replay
 
 ┄ The caller holds the directory lock. Read each canonical name
 ┄ once. Let the caller sample time after the last file has closed.
-pub control read(job_limit: u32, byte_limit: u32)
-    ■ loaded {state: replay.book, next: u32}
+pub control inventory(job_limit: u32, byte_limit: u32)
+    ■ loaded {state: replay.book, next: u32, numbers: [u32]}
     ■ open_failed │ scan_failed │ unsupported_name │ close_failed │ exhausted
     ■ missing {number: u32}
     ■ file_too_large {number: u32}
@@ -26,7 +26,7 @@ pub control read(job_limit: u32, byte_limit: u32)
 │ ├ exhausted    → ■ exhausted
 │ └ inconsistent → ■ inconsistent
 │ Δ recovery.load(numbers, job_limit, byte_limit)
-│ ├ recovered {state}        → ■ loaded {state, next}
+│ ├ recovered {state}        → ■ loaded {state, next, numbers}
 │ ├ out_of_order             → ■ inconsistent
 │ ├ missing {n}              → ■ missing {n}
 │ ├ file_too_large {n}       → ■ file_too_large {n}
@@ -37,4 +37,36 @@ pub control read(job_limit: u32, byte_limit: u32)
 │ ├ invalid {n, at}          → ■ invalid {n, at}
 │ ├ too_big {n, at}          → ■ too_big {n, at}
 │ └ inconsistent             → ■ inconsistent
+╵
+
+┄ Readers that only inspect the jobs can drop the file list.
+pub control read(job_limit: u32, byte_limit: u32)
+    ■ loaded {state: replay.book, next: u32}
+    ■ open_failed │ scan_failed │ unsupported_name │ close_failed │ exhausted
+    ■ missing {number: u32}
+    ■ file_too_large {number: u32}
+    ■ unsupported_request {number: u32}
+    ■ read_failed {number: u32}
+    ■ unsupported {number: u32, version: u32}
+    ■ incomplete {number: u32, offset: usize}
+    ■ invalid {number: u32, offset: usize}
+    ■ too_big {number: u32, offset: usize}
+    ■ inconsistent
+    uses file.read
+│ Δ inventory(job_limit, byte_limit)
+│ ├ loaded {state, next, numbers} → ■ loaded {state, next}
+│ ├ open_failed                   → ■ open_failed
+│ ├ scan_failed                   → ■ scan_failed
+│ ├ unsupported_name              → ■ unsupported_name
+│ ├ close_failed                  → ■ close_failed
+│ ├ exhausted                     → ■ exhausted
+│ ├ missing {n}                   → ■ missing {n}
+│ ├ file_too_large {n}            → ■ file_too_large {n}
+│ ├ unsupported_request {n}       → ■ unsupported_request {n}
+│ ├ read_failed {n}               → ■ read_failed {n}
+│ ├ unsupported {n, version}      → ■ unsupported {n, version}
+│ ├ incomplete {n, at}            → ■ incomplete {n, at}
+│ ├ invalid {n, at}               → ■ invalid {n, at}
+│ ├ too_big {n, at}               → ■ too_big {n, at}
+│ └ inconsistent                  → ■ inconsistent
 ╵

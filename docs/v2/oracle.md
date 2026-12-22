@@ -22411,6 +22411,51 @@ Thirteen breaks of the lines as they are now each fail one of these tests.
 
 The code asked no question of the specification.
 
+### 16.648 A start removes the log files that no job needs, 22 December 2026
+
+After the replay the server knows the oldest file that holds the body of a live job
+(section 16.620). The files before it hold nothing that a restart needs.
+
+- *The files.* `log_retained.history` has the numbers of the files that were read, in
+  order, and the number of the first writer. Files that the server made itself follow
+  that number without gaps. The names of older files can have gaps, which count as no
+  file.
+- *The order.* `log_retire.retire` removes the oldest file first and stops at the first
+  that the system refuses. A later file can hold the deletion of a job whose body is in
+  the file that stayed, and without it the job would be back after the next start.
+- *When.* `log_admit.start` removes the files after every new writer is open and before
+  the server announces itself. A log that cannot be read, or whose new files cannot be
+  made, keeps all its files. A refused removal is no reason not to start: the counter
+  `binlog-oldest-index` names the file that stayed, and the next start tries again.
+- *The program.* `host/retire.c` removes a regular file with one name, in the directory
+  that the server has locked, and never one at or past the file to keep.
+
+Fixtures: `log_retained` (240 cases), `log_retire` (218), `log_retire_report` (83),
+`log_admit` (39), `log_start_history` (31), `log_inventory` (29), `log_start_cleanup`
+(26) and `log_attached` (16), and four more cases each in `log_listener` and
+`log_interval`. `retirement.rs` starts the server on a log with gaps between its files,
+with and without live jobs. `log_retirement.sh` refuses the removal of each of its files
+in turn and starts the server again on what is left.
+
+Of 160 breaks of the new lines 113 fail a case, 5 are refused by the checker and 32 are no
+program. Ten were seen by nothing:
+
+- Six were in four lines that could not matter, and the lines are gone. The numbers of
+  the files are compared with their neighbours, where a first value stood for none.
+  `plan` does not look for a number past the one it wants. `retire` does not repeat what
+  `plan` established, and the host asks again. The contract of `read` said more than a
+  caller used.
+- Two were in checks of a history that no start makes. `damaged` in the fixture
+  `log_retained` makes such histories, and each operation refuses them by itself.
+- One was in a control that only a fixture called. It is in the fixture now.
+- One is left, the count of errors in the answer to a list of files out of order. The scan
+  before it has put them in order.
+
+`beanstalkd_server.rs` runs `log_retirement.sh`. With a cleanup that goes on behind a file
+that stays, its clients find files gone that must be there.
+
+Drafted by Astra. The code asked no question of the specification.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

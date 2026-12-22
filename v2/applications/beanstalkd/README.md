@@ -727,6 +727,10 @@ size here is the one it takes without the option. A job and its deletion must
 fit into one file: 174 bytes, the name of the tube and the body. A larger job
 gets `OUT_OF_MEMORY`.
 
+- *Old files.* When the server starts it removes the files that no job needs any
+  more: the oldest ones, up to the first that holds the body of a job. If a file
+  cannot be removed, it and all later ones stay and the server starts all the same.
+  Nothing is removed while the server runs, as the original does.
 - *A killed server.* A record that was not finished is ignored at the next
   start. No client had an answer for it.
 - *Damaged files.* Any other fault stops the start with the name of the file and
@@ -1969,3 +1973,7 @@ and takes a new one:
   `log_real_delete.sh` the first deletion.
 - `log_alter.sh` writes a burial or a delayed release of a held job.
 - `log_rotation.sh` writes jobs whose records and deletions end in another file.
+
+`log_retirement.sh` takes the compiler alone. It builds the server a second time with a
+removal that fails for one file, starts it on a log of four files, and starts the
+ordinary server on what is left.

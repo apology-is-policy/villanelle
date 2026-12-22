@@ -2,6 +2,7 @@ import "log_tail.rails" as note
 import "log_upload.rails" as upload
 import "../../applications/beanstalkd/jobs.rails" as jobs
 import "../../applications/beanstalkd/log_journal.rails" as active
+import "../../applications/beanstalkd/log_retained.rails" as retained
 import "../../applications/beanstalkd/log_stats.rails" as stats
 import "../../applications/beanstalkd/log_sync.rails" as sync
 import "../../applications/beanstalkd/log_writers.rails" as series
@@ -27,8 +28,13 @@ pub control with_timer(disk: bool, limit: u32, prior: u64, interval: i64)
 │ ├ inconsistent → ■ broken
 │ ├ exists       → ■ broken
 │ └ failed       → ■ broken
-│ Δ active.timed(▾w, sync.schedule {interval, 0}): made {line}
-│ ■ made {▾line}
+│ forward fresh(▾w, sync.schedule {interval, 0})
+╵
+
+┄ No file was there before the writer.
+pub control fresh(w: series.writers, timer: sync.schedule) ■ made {group: cell<active.journal>}
+│ base := w.first
+│ forward active.remember(▾w, timer, retained.history {[], 0, base})
 ╵
 
 pub control issue(p: active.problem) ■ reason {code: u8, number: u32, errors: usize}
