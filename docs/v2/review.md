@@ -5192,21 +5192,18 @@ the line beginning `the search:` changed. Summing the differences
 on those lines gives 171,419 fewer queries and 327,551 fewer theory
 checks. Program, run and acceptance counts did not change.
 
-**RC58. Joining the paths of conditional writes exhausts [J6]. Open.**
+**RC58. Joining the paths of conditional writes exhausted [J6].** *Closed.*
 Found in December 2026 with the log reader of the queue and written down
 then only in [`rattle-proposals.md`](rattle-proposals.md), section 3, which
 has the source. The control `write` there tests the length of a borrowed
 vector once and then writes `x[1]` under seven conditions, one after
 another. No write changes the length, and the run given ends `done` in both
-semantics. The checker refuses the seventh write at [J6]: 22 queries,
-3,196,411 nodes of diagrams, 768 MB resident (`vn2 check --counts`, run
-again on 21 December 2026 at `610591e7`). With the length tested again in
-each arm the same control takes 6,010 nodes. With a sixth arm that empties
-the vector the refusal is [P5], and rightly so. The checker is
-sound here and not complete: it cannot decide a valid program within its
-limit, as in RC35, RC43 and RC56.
+semantics. The checker refused the seventh write at [J6]: 22 queries,
+3,196,411 nodes of diagrams, 768 MB resident (`vn2 check --counts` at
+`610591e7`). The checker was sound here and not complete, as in RC35, RC43
+and RC56.
 
-The port has met the same limit at least five times. Each time the program's
+The port met the same limit at least five times. Each time the program's
 runs ended, the checker reached the limit or was stopped by hand, and the
 fixture was split into smaller controls until it checked:
 
@@ -5218,13 +5215,45 @@ fixture was split into smaller controls until it checked:
 | 16.523 | setup, removal and observation of a row | stopped after 59 s without a result |
 | 16.561 | setup, damage and observation of a watch list | stopped after 26 s, over 1 GB |
 
-None of the five was reduced, so it is not shown that they have the cause of
-the seven writes. Nothing is changed for them in the checker. The first
-experiment is the one that `rattle-proposals.md` names: prove the
-equality of the lengths at the join, and measure that proof as well as the
-bounds it spares. A repair owes the original control accepted, the version
-that empties the vector still refused with its stuck run, and campaigns
-compared with the last full gate.
+Closed on 22 December 2026. The limit had three causes, one behind the other:
+
+1. *A join made a new value of the whole name.* After `? b → x[1] ← 1` the
+   checker had a new name for all of `x`, equal to one of two others by the
+   history. That its length is the length of both had to be proved again in
+   every question, for each of the 2ⁿ histories of n writes. A formula is
+   read now for the names that are current ([I1], fact logic section 8,
+   entry 44): a component on which every version agrees is one term, and
+   where they differ the component has a definition of its own
+   (`v2/src/reads.rs`).
+2. *Every failed premise joined the diagram.* A definition of a component is
+   `history ⇒ equation`. On the history of a candidate it leaves no choice,
+   and still all of them came together in one diagram, which had every
+   combination of their histories. Such a premise gives rows to the theory
+   check now, and joins the diagram only where a refutation rests on it (fact
+   logic section 7, entry 46; `v2/src/facts/search.rs`).
+3. *The models said what no program can do.* Two structs of the same fields
+   had two numbers, and all vectors made by writes had one. Each model
+   failed the instances that say otherwise, and those leave a choice, so
+   they had to join the diagram. A model has these values right from the
+   start now (`v2/src/facts/completion.rs`).
+
+`write` takes @WRITE nodes now. With a sixth arm that empties the vector it
+is refused by [P5], as its stuck run asks, with @EMPTIED. Forty such writes
+check, and so do ten conditional writes to a count and to a vector of the
+same struct. The twelve tests of `v2/tests/reads.rs` hold it. Each program
+there runs in both semantics and is decided within 200,000 nodes, and every
+reading of one that is accepted is proved by the solver and the kernel from
+the definitions of the names; the last five prove the readings of the library, of the suites and of
+generated programs in the same way. Unit tests of `facts/search.rs` and
+`facts/completion.rs` hold the other two parts. Every program of the
+repository (@PROGRAMS) has the verdict that it had, and the search makes
+@NODES. @CAMPAIGNS
+
+Open beside it: ten conditional additions to two counts that are added to
+each other afterwards still reach the limit. The cause was not measured. It
+may be that a refutation there speaks of the steps of both counts, so that each
+history has its own. No program of the port has that shape. The five fixtures that were split are not joined
+again. RC60 has the same limit with another cause.
 
 **RC59. A counterexample gives values to names that have none.** *Closed.* Found on
 22 December 2026 with the repair of RC58, and older than it. A refusal of
@@ -8746,7 +8775,7 @@ A finding is closed here with the date and the test that holds it.
 | RC55 | Found and closed 15 December 2026, in the checker's rules for a cell before they were published. The rules counted every `await` as a write to the contents of every cell ([L3] (a)) and not the supervision of an `async boundary`, whose body waits in the task that supervises it ([E-Supervise]): a control that held an opening across one was accepted, and its run is stuck by [B1] where a member that had the turn opened the cell. The core's [L3] (a) had the same gap and names the supervision since (core, section 12). Test `the_supervision_of_an_async_boundary_writes_the_contents_of_every_cell_l3` in `v2/tests/cell_rules.rs` (oracle section 16.221). |
 | RC56 | Found and closed 16 December 2026, by the campaign of slice 5 that validated the generator of promises (seed 4955; older than the promise). The term of a conditional that is not a formula was a fresh name at each translation ([I14]), and a function is unfolded where it is called, so an obligation that repeated a bind of nested calls of a function with a conditional had two names for each and was decided only through the arithmetic above them: the limit of [J6]. The solver names a conditional once for its condition and branches (`Solver::conditional`; fact logic [I14], change 42). Tests `a_conditional_written_twice_is_one_name_rc56` and `conditionals_that_differ_are_two_names_rc56` in `v2/tests/checker.rs` (section 5, oracle section 16.232). |
 | RC57 | Found and closed 17 December 2026. A feasibility query unused at the root exceeded [J6] for two link updates. Tested by `updating_slot_links_does_not_query_a_restart_of_the_root_rc57` in `v2/tests/checker.rs`. |
-| RC58 | Open; recorded here on 21 December 2026 (RD4). Seven conditional writes to one index of a borrowed vector are refused at [J6] though the program is valid, and five fixtures of the port were split because their check reached the limit or was stopped by hand (section 5; `rattle-proposals.md`, section 3). |
+| RC58 | Seven conditional writes to one index of a borrowed vector reached [J6] though the program is valid, and five fixtures of the port were split for it (section 5; `rattle-proposals.md`, section 3). Recorded here on 21 December 2026 (RD4), closed 22 December with the twelve tests of `v2/tests/reads.rs` and the unit tests of `facts/search.rs` and `facts/completion.rs`. |
 | RC59 | A counterexample listed names that have no value on its history, `k = 0` for a name that another arm binds (section 5). Found and closed 22 December 2026 with `a_counterexample_shows_the_names_that_have_a_value_rc59` (`v2/tests/messages.rs`). |
 | RC36 | Closed on 1 December 2026 (found on 30 November by the mutants of slice 4). The checker accepted a write to a lent place in the work of a boundary that faults when the contingency restarts the loop around (`recover ↑ ℓ`) and the borrow is used after the loop; a run was stuck (X4 B1). What is live at the start of a contingency is live throughout its work now: `what_a_contingency_that_restarts_a_loop_uses_is_live_in_the_work_rc36` (`v2/tests/checker_slice3.rs`, section 5) |
 | RC37 | Closed on 1 December 2026 (found the same day). The checker refused by [L3] four programs of seeds 1 to 10,000 that the generator writes as valid and that are not stuck (slice 3: 3879, 7458, 9156; slice 4: 7326). In each, `↑ ℓ` or `recover ↑ ℓ` in a loop within the body of `ℓ` ends the scope of a borrow that the inner loop mentions, and [L2a] kept it live. A restart keeps alive only the names that outlive it now, and [L2a] says so: `a_restart_of_a_loop_ends_the_borrows_bound_in_its_body_rc37` (`v2/tests/checker_slice3.rs`, with the two reductions). A fifth refusal, seed 4088, was RG13 (section 4) |
@@ -8835,7 +8864,7 @@ A finding is closed here with the date and the test that holds it.
 | RS3 | Closed 11 December 2026. `rails_interpolation.rs` checks expression holes, escaped braces, rejection and hygiene. The original retry and settings sources produce their application messages in `corpus.rs`. |
 | RS10 | Closed 2 December 2026. Measured on 23 November, a level of blocks cost the reader about 42 KiB of stack in a debug build and a level of an expression about 18 KiB; measured again on 2 December with `vn2` on the 8 MiB of a main thread, a debug build overflowed on an operator chain 256 deep and on 256 nested tests, in the stages after the reader too, and a release build at 4,096. [G13] of the surface (section 4.4) limits a statement to 64 blocks, an expression's tree to 256 levels and its nested brackets and prefix operators to 1,024. The reader counts the brackets and prefix operators as it reads (`Parser.nesting`), holds the depth of a chain of operators, fields or indexes to the limit as the chain grows, so that no deeper tree is built, checks the depth of each expression it finishes (`expr_depth`), refuses a statement within more than four times 64 statements as it reads (`Nest`, before its recursion goes further) and counts the blocks exactly on what it made (`check_block_depth`). The reader and the formatter run on a stack of their own (`surface::on_stack`, 64 MiB), and `vn2` runs each command on one. `g13_limits_the_depth_of_blocks_and_expressions_rs10` (`v2/tests/surface.rs`) reads, formats, runs and checks a program at each limit and refuses one past it and one far past it (an inline chain of 600,000 tests, an operator chain of 1,500,000 terms, a million fields, a million parentheses); nine mutants each fail it: without the depth at the end of an expression, the guard of brackets or the count of blocks the test fails, and without the check of a growing chain, of fields, of a receiver, the guard of an inline chain, or the stack of the reader or of the formatter the test overflows its stack. A program at all the limits at once (63 tests around a call 255 deep) runs, checks, formats and compiles in a debug build of `vn2`, by hand: `bash rs10/lim2.sh` of the session's scratchpad. Not tested: the depth of a label's block and of an arm's, which the code counts as a test's |
 | RA1 to RA5 | Found and closed 21 December 2026: the queue's C host and two replies (sections 11.2 and 11.3 name the test of each). |
-| RD4 to RD8 | Found and closed 21 December 2026 (section 11.5). RC58, which RD4 brought here, is open. |
+| RD4 to RD8 | Found and closed 21 December 2026 (section 11.5). RC58, which RD4 brought here, was closed the day after. |
 | All others | Open |
 
 ## 10. The course
@@ -9410,7 +9439,7 @@ cannot decide a valid program within its limit is a finding here, as RC35,
 RC43 and RC56 were; the port's sources are being shaped around it.
 
 *Closed 21 December 2026* as a record: RC58 is in sections 5 and 9 with the
-five entries. RC58 itself is open.
+five entries. RC58 itself was closed on 22 December.
 
 **RD5. The gates of batches 220 to 540 are not recorded in the
 repository.** Section 3 has the gate of every tenth checkpoint through

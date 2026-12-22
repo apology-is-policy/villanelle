@@ -9,7 +9,7 @@ records the work these examples suggest.
 | --- | --- |
 | Facts about fields a call or a returned borrow leaves alone | Two proposals for the author, 1A and 1B. Neither spelling is accepted. |
 | A second opening of a cell | Keep the fresh logical name required by [I7]. |
-| The cost of joining paths (RC58) | Open. Measure a single control before trying to reuse work between controls. |
+| The cost of joining paths (RC58) | Closed on 22 December 2026 ([review](review.md), section 5). Reuse between controls was not needed for it. |
 | When to unfold a function and when to reuse a certificate | Checker experiments. Keep the existing meaning of a function. |
 | Reporting trusted assumptions and a short guide for coding agents | Phase 7. |
 | Checking the certificate kernel in Lean 4 | Part of the staged work under D6. |
@@ -237,6 +237,13 @@ The two good runs each agree with the erased semantics. The third gets
 stuck in the oracle. The node counts cover **all** queries. The limit
 of 2,000,000 steps is per query. [J6] reports an undecided obligation,
 whereas [P5] gives a history on which the bound can fail.
+
+*Since 22 December 2026* the three versions take @WRITE, @GUARDED and @EMPTIED
+nodes, and the first is accepted. The [review](review.md) has the three
+causes (section 5, RC58): a name has its length across a join because the
+checker reads it once for all versions that agree, a premise that leaves a
+candidate no choice stays out of the diagram, and a model gives written
+vectors their values. What follows was the plan before that.
 
 First try proving a length equality at a join with the existing kernel.
 Measure the cost of the new proof as well as the index checks it helps.
