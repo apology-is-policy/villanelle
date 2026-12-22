@@ -144,7 +144,8 @@ fn a_borrowed_variant_or_outcome_is_dereferenceable_for_its_size() {
             assert_eq!(first(&ir, &entry), expected, "{name}, usize {bits}");
             let index = program.control(name).unwrap();
             let body = format!("define internal fastcc i32 @vn2_ctrl_{index}(");
-            assert_eq!(first(&ir, &body), expected, "{name}, usize {bits}");
+            let kept = expected.replace("ptr ", "ptr noalias readonly ");
+            assert_eq!(first(&ir, &body), kept, "{name}, usize {bits}");
         }
         // An exclusive borrow has them beside `noalias`.
         let index = program.control("write_choice").unwrap();

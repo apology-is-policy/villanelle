@@ -1493,7 +1493,8 @@ fn a_borrowed_parameter_is_aligned_and_dereferenceable_for_the_call_rb6() {
     // borrows, in the control and in its C entry, so that LLVM loads the
     // data and the length of a borrowed vector before a loop whose body is
     // not sure to run (a struct since oracle section 16.211, where
-    // `borrowed_struct_attributes` holds its sizes); `&~` keeps `noalias`. A
+    // `borrowed_struct_attributes` holds its sizes); `&~` keeps `noalias`, and
+    // `&` has `noalias readonly` where no cell is in the type (RB39). A
     // shared borrow of a vector is a slice since review RB23: its data and
     // length are given, and there is nothing to load.
     let source = "struct pair {a : u32, b : u32}\n\
@@ -1524,9 +1525,10 @@ fn a_borrowed_parameter_is_aligned_and_dereferenceable_for_the_call_rb6() {
         // (review RB23): the control is given the two words, and its C entry
         // their address, as for any aggregate.
         let rest = format!(
-            "ptr align 4 dereferenceable(4) %p1, ptr {word} %p2, \
-             ptr align 1 dereferenceable(1) %p3, ptr noalias {vector} %p4, \
-             ptr noalias {vector} %p5, ptr align 4 dereferenceable(8) %p6"
+            "ptr noalias readonly align 4 dereferenceable(4) %p1, \
+             ptr noalias readonly {word} %p2, \
+             ptr noalias readonly align 1 dereferenceable(1) %p3, ptr noalias {vector} %p4, \
+             ptr noalias {vector} %p5, ptr noalias readonly align 4 dereferenceable(8) %p6"
         );
         let control = header(&ir, "define internal fastcc i32 @vn2_ctrl_0(");
         assert!(
@@ -1534,8 +1536,9 @@ fn a_borrowed_parameter_is_aligned_and_dereferenceable_for_the_call_rb6() {
             "{bits}: {control}"
         );
         let entry = header(&ir, "define i32 @vn2_call_reads(");
+        let plain = rest.replace("noalias ", "").replace("readonly ", "");
         assert!(
-            entry.contains(&format!("(ptr %p0, {}", rest.replace("noalias ", ""))),
+            entry.contains(&format!("(ptr %p0, {plain}")),
             "{bits}: {entry}"
         );
     }
