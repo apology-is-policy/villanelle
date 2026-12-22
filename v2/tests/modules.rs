@@ -5387,3 +5387,154 @@ pub control sample() ■ answer {n:u32}
         assert_eq!(surface::elaborate(input).unwrap().print(), baseline);
     }
 }
+
+// The missing binder is still a loan on the actual argument. A
+// deliberately reversed call distinguishes the two origins.
+#[test]
+fn forwarding_a_loan_uses_the_arguments_of_the_call_rs61() {
+    let extra = "pub struct spare {}";
+    let entry = "struct key {x:u32}
+
+control lend(a:&key,b:&key) ■ answer {value:&key ∈ a}
+│ ■ answer {a}
+╵
+
+control observe(left:&key,right:&key) ■ auto
+│ forward lend(right,left)
+╵
+
+pub control sample() ■ answer {n:u32}
+│ left:=key {13}
+│ right:=key {7}
+│ Δ observe(left,right): answer {v}
+│ ■ answer {v.x}
+╵";
+    for body in [
+        "forward lend(right,left)",
+        "■ Δ lend(right,left): answer",
+        "Δ lend(right,left): answer → ■",
+        "Δ lend(right,left): answer {v} → ■",
+        "■ Δ lend(right,left): answer {v} → answer {v}",
+        "v:=lend(right,left)\n│ ■ answer {v}",
+    ] {
+        let source = entry.replace("forward lend(right,left)", body);
+        formatted_calls(&source, extra);
+        let explicit = source.replace("■ auto", "■ answer {value:&key}");
+        refused_rs29(&explicit, extra, "W9", "origin");
+    }
+    let hidden = entry
+        .replace(
+            "forward lend(right,left)",
+            "v:=capture lend(right,left)\n│ ■ ▾v",
+        )
+        .replace("■ auto", "■ answer {value:&key ∈ right}");
+    refused_rs29(&hidden, extra, "T6", "borrow");
+}
+
+#[test]
+fn a_parameter_named_like_the_hidden_variant_receiver_keeps_its_position_rs61() {
+    let spare = "pub struct spare {}";
+    let entry = "struct key {x:u32}
+
+control lend(a:&key,_self:&key) ■ answer {value:&key ∈ _self}
+│ ■ answer {_self}
+╵
+
+control observe(left:&key,right:&key) ■ auto
+│ Δ lend(right,left): answer {value}
+│ ■ answer {value}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ left:=key {7}
+│ right:=key {13}
+│ Δ observe(left,right): answer {v}
+│ ■ answer {v.x}
+╵";
+    formatted_calls(entry, spare);
+    let pass = entry.replace(
+        "Δ lend(right,left): answer {value}\n│ ■ answer {value}",
+        "forward lend(right,left)",
+    );
+    formatted_calls(&pass, spare);
+    refused_rs29(
+        &pass.replace("∈ _self", "∈ missing"),
+        spare,
+        "T4",
+        "missing",
+    );
+}
+
+#[test]
+fn auto_gives_the_view_parameter_itself_as_the_origin_of_an_item_rs61() {
+    let spare = "pub struct spare {}";
+    let entry = "view struct cursor {values:&[u32], at:usize}
+
+control next(step:&~cursor) ■ found {value:&u32 ∈ step.*} │ finished
+│ ? step.at ≥ len(step.values) → ■ finished
+│ value:&u32 := step.values[step.at]
+│ step.at ← step.at + 1
+│ ■ found {value}
+╵
+
+control visit(it:&~cursor) ■ auto
+│ forward next(~it)
+╵
+
+pub control sample() ■ answer {n:u32}
+│ v:[u32]:=[7,12]
+│ ~c:=cursor {&v,0}
+│ Δ visit(~c): found {x} │ finished → ■ answer {93}
+│ ■ answer {x}
+╵";
+    for body in [
+        "Δ next(~it): found {x} → ■ found {x} │ finished → ■ finished",
+        "forward next(~it)",
+        "■ Δ next(~it): found │ finished",
+        "Δ next(~it): found → ■ │ finished → ■",
+    ] {
+        let source = entry.replace("forward next(~it)", body);
+        formatted_calls(&source, spare);
+        let files = module_pair_rs29(&source, spare, "");
+        let core = surface::elaborate_with_files("entry.rails", &mut read_from_send(&files))
+            .unwrap()
+            .closed_program()
+            .unwrap()
+            .print();
+        let visit = core
+            .lines()
+            .find(|line| line.starts_with("control visit("))
+            .unwrap();
+        assert!(visit.contains("∈ it") && !visit.contains("it.*"), "{visit}");
+        refused_rs29(&source.replace("step.*", "absent.*"), spare, "T4", "absent");
+    }
+}
+
+#[test]
+fn the_unchanged_arm_keeps_the_loan_of_a_mutable_view_binder_rs61() {
+    let spare = "pub struct spare {}";
+    let entry = "view struct lens {item:&key}
+
+struct key {x:u32}
+
+control lend(a:&key,b:&key) ■ answer {value:lens ∈ a}
+│ ■ answer {lens {a}}
+╵
+
+control observe(left:&key,right:&key) ■ auto
+│ Δ lend(right,left): answer {~v} → ■
+╵
+
+pub control sample() ■ answer {n:u32}
+│ left:=key {13}
+│ right:=key {7}
+│ Δ observe(left,right): answer {v}
+│ ■ answer {v.item.x}
+╵";
+    formatted_calls(entry, spare);
+    let loan = entry
+        .replace("value:lens", "value:&key")
+        .replace("lens {a}", "a")
+        .replace("v.item.x", "v.x");
+    refused_rs29(&loan, spare, "W8", "cannot be declared mutable");
+}

@@ -9776,6 +9776,44 @@ impl Elaborator {
         })
     }
 
+    /// [G3] An unnamed arm still forwards its fields. Give its hidden
+    /// binders the same origins as an explicit pattern, in the caller's
+    /// names. An inferred origin of an item is the parameter itself [T4].
+    fn bind_origins(
+        &self,
+        ctx: &mut ControlElab,
+        name: &str,
+        field: &Parameter,
+        operation: &str,
+        arguments: &[Expr],
+    ) {
+        let mut origins = Vec::new();
+        for origin in &field.origins {
+            let parameter = origin.strip_suffix(".*").unwrap_or(origin);
+            let position = if let Some(decl) = self.controls.get(operation) {
+                decl.parameters.iter().position(|p| p.name == parameter)
+            } else {
+                // A borrowed variant field or a built-in names its receiver.
+                match (operation, parameter) {
+                    (_, "_self") | ("get" | "entry_at", "map") | ("as_text", "bytes") => Some(0),
+                    _ => None,
+                }
+            };
+            if let Some(argument) = position.and_then(|i| arguments.get(i)) {
+                for value in self.expr_origins(argument, &ctx.scopes) {
+                    if !origins.contains(&value) {
+                        origins.push(value);
+                    }
+                }
+            }
+        }
+        if !origins.is_empty() {
+            ctx.current_scope_mut()
+                .var_origins
+                .insert(name.to_string(), origins);
+        }
+    }
+
     fn record_exit(
         &self,
         ctx: &mut ControlElab,
@@ -11061,6 +11099,11 @@ impl Elaborator {
                     let payload: Vec<Expr> = vars.iter().cloned().map(Expr::Name).collect();
                     let field_names = Some(alt.fields.iter().map(|f| f.name.clone()).collect());
                     let field_types = Some(alt.fields.iter().map(|f| Some(f.ty.clone())).collect());
+                    if ctx.is_auto {
+                        for (name, field) in vars.iter().zip(&alt.fields) {
+                            self.bind_origins(ctx, name, field, &operation, &checked_args);
+                        }
+                    }
                     self.record_exit(ctx, *line, &alt.name, &payload, field_names, field_types)?;
                     core_arms.push(Arm {
                         alternative: alt.name.clone(),
@@ -12064,38 +12107,12 @@ impl Elaborator {
                     ctx.current_scope_mut()
                         .vars
                         .insert(pat.name.clone(), field.ty.clone());
-                    if !field.origins.is_empty() {
-                        let mut pat_origins = Vec::new();
-                        for origin_param in &field.origins {
-                            let arg_idx = if origin_param == "_self"
-                                || ((core_operation == "get" || core_operation == "entry_at")
-                                    && origin_param == "map")
-                                || (core_operation == "as_text" && origin_param == "bytes")
-                            {
-                                Some(0)
-                            } else {
-                                self.controls.get(core_operation).and_then(|c| {
-                                    c.parameters.iter().position(|p| p.name == *origin_param)
-                                })
-                            };
-                            if let Some(aidx) = arg_idx
-                                && let Some(arg_expr) = arguments.get(aidx)
-                            {
-                                for o in self.expr_origins(arg_expr, &ctx.scopes) {
-                                    if !pat_origins.contains(&o) {
-                                        pat_origins.push(o);
-                                    }
-                                }
-                            }
-                        }
-                        if !pat_origins.is_empty() {
-                            ctx.current_scope_mut()
-                                .var_origins
-                                .insert(pat.name.clone(), pat_origins);
-                        }
-                    }
+                    self.bind_origins(ctx, &pat.name, field, core_operation, arguments);
                     if pat.mutable {
                         let raw = ctx.fresh_hidden_var();
+                        if ctx.is_auto {
+                            self.bind_origins(ctx, &raw, field, core_operation, arguments);
+                        }
                         arm_vars.push(raw.clone());
                         mutable_rebinds.push((pat.name.clone(), field.ty.clone(), raw));
                     } else {
@@ -12103,8 +12120,12 @@ impl Elaborator {
                     }
                 }
             } else {
-                for _ in &contract_alt.fields {
-                    arm_vars.push(ctx.fresh_hidden_var());
+                for field in &contract_alt.fields {
+                    let name = ctx.fresh_hidden_var();
+                    if ctx.is_auto {
+                        self.bind_origins(ctx, &name, field, core_operation, arguments);
+                    }
+                    arm_vars.push(name);
                 }
             }
 
