@@ -44,7 +44,7 @@ control read(common: &cell<session.queue>, slot: usize) ■ copies {count: u32} 
 
 pub async control probe(link: queue_connection, home: bool, slot: usize, copies: u32)
     ■ closed {code: u8, receipt: usize, before: u32, after: u32, pending: usize} │ failed
-    uses clock.read, clock.sleep, net.read, net.write, process.read
+    uses clock.read, clock.sleep, file.write, net.read, net.write, process.read
 │ Δ session.create(): made {common}
 │ Δ solo.join(common, ▾link)
 │ ├ joined {~who, table}

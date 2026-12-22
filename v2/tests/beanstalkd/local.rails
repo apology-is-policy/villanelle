@@ -3,7 +3,8 @@ import "../../applications/beanstalkd/server.rails" as server
 pub async control launch(path: [u8], limit: u64)
     ■ stopped {accepted: u64, errors: u64}
     ■ listen_failed │ service_failed │ close_failed
-    uses clock.read, clock.sleep, console.write, net.accept, net.listen, net.read, net.write,
+    uses clock.read, clock.sleep, console.write, net.accept, net.listen, file.write, net.read,
+        net.write,
         process.read
 │ forward await server.start_local(path, limit)
 ╵

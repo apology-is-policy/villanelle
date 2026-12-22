@@ -32,7 +32,7 @@ async control run_client(
     common: &cell<session.queue>, table: &cell<rows.table>, who: &~client.peer
 )
     ■ read {code: u8, selected: usize, order: [usize], counts: [u32]} │ failed
-    uses clock.read, clock.sleep, net.read, net.write, process.read
+    uses clock.read, clock.sleep, file.write, net.read, net.write, process.read
 │ Δ hall.join(common, table): joined {member, key} │ full → ■ failed │ inconsistent → ■ failed
 │ Δ held.create(key.owner): made {~book}
 │ Δ sample.watch(common, table, key, true): ready │ broken → ■ failed
@@ -45,7 +45,7 @@ async control run_client(
 
 pub async control probe(link: queue_connection)
     ■ closed {code: u8, selected: usize, order: [usize], counts: [u32]} │ failed
-    uses clock.read, clock.sleep, net.read, net.write, process.read
+    uses clock.read, clock.sleep, file.write, net.read, net.write, process.read
 │ Δ session.create(): made {common}
 │ Δ solo.join(common, ▾link)
 │ ├ joined {~who, table}
