@@ -1,0 +1,88 @@
+import "head_order.rails" as sample
+import "../../applications/beanstalkd/schedule.rails" as schedule
+import "../../applications/beanstalkd/tube_index.rails" as indexed
+import "../../applications/beanstalkd/tube_minimum.rails" as scan
+import "../../applications/beanstalkd/tube_rank.rails" as ranked
+import "../../applications/beanstalkd/tubes.rails" as tubes
+
+┄ Slot 2 has a ready and a delayed head. Slot 3 is paused until
+┄ ten and has a delayed head. Damage one part of either side.
+control harm(q: &~indexed.table, d: &~tubes.directory, kind: u8) ■ set │ broken
+│ ? len(q.ready.places) ≠ 4 ∨ len(q.delay.places) ≠ 4 → ■ broken
+│ ? len(d.labels) ≠ 4 ∨ len(d.states) ≠ 4 → ■ broken
+│ ? kind = 1 → q.delay.places.push(usize.max)
+│ ? kind = 2 → q.ready.places[2] ← 5
+│ ? kind = 3 → q.delay.places[2] ← 5
+│ ? kind = 4 → Δ d.labels.pop(): item │ empty → ■ broken
+│ ? kind = 5 → Δ d.states.pop(): item │ empty → ■ broken
+│ ? kind = 6 → d.labels[3].at ← 1
+│ ? kind = 7 → d.states[3].service ← schedule.suspension.paused {10, 30}
+│ ? kind = 8 → d.states[3].service ← schedule.suspension.active
+│ ? kind = 9 → q.ready.places[3] ← 5
+│ ■ set
+╵
+
+control prepare(kind: u8) ■ made {q: indexed.table, d: tubes.directory} │ broken
+│ Δ sample.setup(8, 0): made {~d} │ broken → ■ broken
+│ Δ indexed.create(d): made {~q} │ inconsistent → ■ broken
+│ Δ harm(~q, ~d, kind): set │ broken → ■ broken
+│ ■ made {q, d}
+╵
+
+pub control grow(kind: u8, slots: usize) ■ ready │ inconsistent │ broken
+│ Δ prepare(kind): made {~q, d} │ broken → ■ broken
+│ Δ indexed.grow(~q, slots): ready → ■ ready │ inconsistent → ■ inconsistent
+╵
+
+pub control changed(kind: u8, slot: usize) ■ updated │ inconsistent │ broken
+│ Δ prepare(kind): made {~q, d} │ broken → ■ broken
+│ ? kind = 0 → Δ indexed.grow(~q, 5): ready │ inconsistent → ■ broken
+│ Δ indexed.changed(~q, d, slot): updated → ■ updated │ inconsistent → ■ inconsistent
+╵
+
+pub control resume(kind: u8, now: i64) ■ found │ inconsistent │ broken
+│ Δ prepare(kind): made {~q, ~d} │ broken → ■ broken
+│ Δ indexed.select(~q, ~d, scan.query.resume {now})
+│ ├ found        → ■ found
+│ └ inconsistent → ■ inconsistent
+╵
+
+┄ A head that has not changed stays where it is in the heap.
+┄ One that has changed moves.
+pub control still(rank: i64) ■ order {slots: [usize]} │ broken
+│ Δ ranked.create(): made {~q}
+│ Δ ranked.grow(~q, 3): ready │ inconsistent → ■ broken
+│ ranks: [i64] := [1, 2, 3, rank]
+│ ~slot: usize := 0
+│ ∀ r ∈ ranks
+│ ║ at := slot mod 3
+│ ║ Δ ranked.set(~q, at, scan.choice.item {scan.head {r, 0, at}})
+│ ║ ├ updated
+│ ║ └ inconsistent → ■ broken
+│ ║ slot ← slot +% 1
+│ ~order: [usize] := []
+│ ∀ item ∈ q.items
+│ ║ order.push(item.slot)
+│ ■ order {order}
+╵
+
+//! run grow(0, 4) => done ready
+//! run grow(0, 5) => done ready
+//! run grow(0, 3) => done inconsistent
+//! run grow(1, 4) => done inconsistent
+//! run changed(0, 2) => done updated
+//! run changed(0, 4) => done inconsistent
+//! run changed(2, 2) => done inconsistent
+//! run changed(3, 2) => done inconsistent
+//! run changed(4, 3) => done inconsistent
+//! run changed(5, 3) => done inconsistent
+//! run resume(0, 9) => done found
+//! run resume(0, 10) => done found
+//! run resume(6, 9) => done found
+//! run resume(6, 10) => done inconsistent
+//! run resume(7, 10) => done inconsistent
+//! run resume(8, 10) => done inconsistent
+//! run resume(9, 9) => done found
+//! run resume(9, 10) => done inconsistent
+//! run still(1) => done order {[0, 1, 2]}
+//! run still(4) => done order {[1, 2, 0]}

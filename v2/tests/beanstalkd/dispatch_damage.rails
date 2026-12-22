@@ -1,0 +1,28 @@
+import "../../applications/beanstalkd/dispatch.rails" as dispatch
+import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/waiting_rows.rails" as rows
+
+┄ No client is in the line, so no later step reads the counts.
+┄ A count that names a client who is not there must not pass
+┄ for an idle tube.
+pub control trial(on_tube: u32, on_queue: u32, workers: u32)
+    ■ idle │ sent │ stopped │ inconsistent │ broken
+│ Δ session.create(): made {common}
+│ Δ rows.create(): made {~t}
+│ q: &~session.queue := ~open(common)
+│ ? len(q.tubes.states) = 0 → ■ broken
+│ q.tubes.states[0].watchers ← on_tube
+│ q.tubes.states[0].waiting ← on_tube
+│ q.waiting ← on_queue
+│ q.people.workers ← workers
+│ Δ dispatch.next_on(~q, ~t, 0, 0)
+│ ├ idle         → ■ idle
+│ ├ sent         → ■ sent
+│ ├ stopped      → ■ stopped
+│ └ inconsistent → ■ inconsistent
+╵
+
+//! run trial(0, 0, 0) => done idle
+//! run trial(0, 1, 1) => done idle
+//! run trial(0, 1, 0) => done inconsistent
+//! run trial(1, 1, 1) => done inconsistent

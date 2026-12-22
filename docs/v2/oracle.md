@@ -20843,7 +20843,7 @@ before the job goes. If something keeps the tube, a damaged entry elsewhere
 does not stop the deletion. Another connection's reservation is `missing`
 before any of this is read.
 
-Four new fixtures:
+Five new fixtures:
 
 - [last_job](../../v2/tests/beanstalkd/last_job.rails) (156 cases): the check
   before a last deletion, for each pair of job states and each damaged entry;
@@ -20853,7 +20853,9 @@ Four new fixtures:
   one connection in three tubes, returned in the order of their claims and of
   their deadlines;
 - [tube_claim](../../v2/tests/beanstalkd/tube_claim.rails) (134): a connection
-  that claims by number from a tube it has not selected.
+  that claims by number from a tube it has not selected;
+- [delete_damage](../../v2/tests/beanstalkd/delete_damage.rails) (11): damage
+  that only the last step of a deletion can meet, and that step by itself.
 
 The drafts had no job whose tube is gone. A break that ended the return as if
 there were no more jobs passed every case, and the last eleven cases of
@@ -21023,9 +21025,10 @@ A connection that leaves reads the clock when some worker waits anywhere on
 the server. It used to ask only the first tube, and a worker that had ignored
 `default` did not count.
 
-Eight new fixtures: group_select (224 cases), group_turns (110, up to sixteen
+Nine new fixtures: group_select (224 cases), group_turns (110, up to sixteen
 workers over three rounds), group_wake (207), group_work (168), group_sample
-(114), group_wire (150), group_pick (156) and group_error (198), all under
+(114), group_wire (150), group_pick (156), group_error (198) and
+dispatch_damage (4, a count with no client in the line), all under
 `v2/tests/beanstalkd/`. `group_work` drives a whole connection and tells the
 number of the delivering tube from the constant 1, which section 16.600 could
 not. One case each of `exchange`, `peers` and `service` asked for another tube
@@ -21049,9 +21052,10 @@ The parts that the server will use are modules of the port:
 `tube_index.rails` (the three heaps). Equal deadlines go to the tube listed
 first. So the tube that fills a gap in the listing gets a new key.
 
-Eight fixtures with 1,571 cases hold the modules and the study's selectors
+Nine fixtures with 1,591 cases hold the modules and the study's selectors
 (`head_order`, `head_cache`, `head_rank`, `head_index`, `head_policy`,
-`head_work`, `head_events`, `head_switch`), and the three measured programs
+`head_work`, `head_events`, `head_switch` and `index_damage`, which damages one
+part of an index or of the directory in each case), and the three measured programs
 run their 124, 183 and 189 cases as tests. The measurements were made by Astra
 on one Apple M2 and are not repeated here. `report.py` and `swing_summary.py`,
 run again, derive the report's figures from the retained tables. The server

@@ -755,6 +755,15 @@ fn drain_can_skip_a_failed_receiver_and_give_the_same_job_to_the_next_worker() {
 }
 
 #[test]
+fn a_count_without_a_waiting_client_is_not_an_idle_tube() {
+    check_client(
+        "dispatch_damage",
+        include_str!("beanstalkd/dispatch_damage.rails"),
+        4,
+    );
+}
+
+#[test]
 fn two_rounds_assign_the_same_jobs_whether_puts_arrive_together_or_singly() {
     check_client("turns", include_str!("beanstalkd/turns.rails"), 32);
 }
@@ -1049,6 +1058,15 @@ fn reservations_return_to_their_own_tubes_in_time_or_claim_order() {
 }
 
 #[test]
+fn the_last_step_of_a_deletion_reports_damage_that_the_checks_before_it_passed() {
+    check_client(
+        "delete_damage",
+        include_str!("beanstalkd/delete_damage.rails"),
+        11,
+    );
+}
+
+#[test]
 fn a_retired_client_releases_the_watches_after_returning_its_jobs() {
     check_client(
         "tube_depart",
@@ -1266,6 +1284,15 @@ fn indexed_scheduling_replays_the_same_initial_and_updated_heads() {
         "head_index",
         include_str!("beanstalkd/head_index.rails"),
         453,
+    );
+}
+
+#[test]
+fn a_damaged_index_or_directory_is_reported_by_every_update() {
+    check_client(
+        "index_damage",
+        include_str!("beanstalkd/index_damage.rails"),
+        20,
     );
 }
 
