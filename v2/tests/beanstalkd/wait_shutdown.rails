@@ -1,4 +1,5 @@
 import "home.rails" as home
+import "../../applications/beanstalkd/log_journal.rails" as journal
 import "../../applications/beanstalkd/service.rails" as service
 import "../../applications/beanstalkd/session.rails" as session
 
@@ -14,10 +15,11 @@ control seed(common: &cell<session.queue>, waiting: u32, watchers: u32) ■ set 
 
 pub async control shutdown(socket: &queue_listener, count: u64, waiting: u32, watchers: u32)
     ■ result {why: u8, admitted: u64, issues: u64, left: u32, clients: u32} │ broken
-    uses clock.read, clock.sleep, net.accept, net.read, net.write, process.read
+    uses clock.read, clock.sleep, net.accept, file.write, net.read, net.write, process.read
 │ Δ session.create(): made {common}
 │ Δ seed(common, waiting, watchers): set │ broken → ■ broken
-│ Δ await service.serve(socket, common, 4, service.budget.connections {count})
+│ Δ journal.memory(): made {group}
+│ Δ await service.serve(socket, common, ▾group, 4, service.budget.connections {count})
 │ └ ended {reason, admitted, errors}
 │ why: u8 := Δ reason: limit → 0 │ cancelled → 1 │ failed → 2
 │ final := contents(common)

@@ -1,14 +1,16 @@
 import "home.rails" as home
+import "../../applications/beanstalkd/log_journal.rails" as journal
 import "../../applications/beanstalkd/service.rails" as service
 import "../../applications/beanstalkd/session.rails" as session
 
 pub async control start(socket: &queue_listener, count: u64, forever: bool)
     ■ result {why: u8, admitted: u64, failures: u64, jobs: usize}
     ■ unbalanced
-    uses clock.read, clock.sleep, net.accept, net.read, net.write, process.read
+    uses clock.read, clock.sleep, net.accept, file.write, net.read, net.write, process.read
 │ Δ session.create(): made {common}
 │ plan := ? forever → service.budget.continuous │ service.budget.connections {count}
-│ Δ await service.serve(socket, common, 4, plan): ended {reason, admitted, failures}
+│ Δ journal.memory(): made {group}
+│ Δ await service.serve(socket, common, ▾group, 4, plan): ended {reason, admitted, failures}
 │ why: u8 := Δ reason: limit → 0 │ cancelled → 1 │ failed → 2
 │ final := contents(common)
 │ Δ home.read(final): found {primary} │ missing → ■ unbalanced
@@ -63,10 +65,11 @@ control seed(common: &cell<session.queue>, users: u32, watchers: u32) ■ set �
 
 pub async control full(socket: &queue_listener, users: u32, watchers: u32, limit: u64)
     ■ result {why: u8, admitted: u64, failures: u64, using: u32, watching: u32} │ broken
-    uses clock.read, clock.sleep, net.accept, net.read, net.write, process.read
+    uses clock.read, clock.sleep, net.accept, file.write, net.read, net.write, process.read
 │ Δ session.create(): made {common}
 │ Δ seed(common, users, watchers): set │ broken → ■ broken
-│ Δ await service.serve(socket, common, 4, service.budget.connections {limit})
+│ Δ journal.memory(): made {group}
+│ Δ await service.serve(socket, common, ▾group, 4, service.budget.connections {limit})
 │ └ ended {reason, admitted, failures}
 │ why: u8 := Δ reason: limit → 0 │ cancelled → 1 │ failed → 2
 │ final := contents(common)

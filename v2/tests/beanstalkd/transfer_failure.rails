@@ -1,4 +1,5 @@
 import "home.rails" as home
+import "../../applications/beanstalkd/log_journal.rails" as journal
 import "../../applications/beanstalkd/service.rails" as service
 import "../../applications/beanstalkd/session.rails" as session
 
@@ -23,10 +24,11 @@ control prepare(common: &cell<session.queue>, unmatched: bool, paused: bool)
 
 pub async control start(socket: &queue_listener, count: u64, unmatched: bool, paused: bool)
     ■ result {why: u8, admitted: u64, failures: u64, jobs: usize} │ broken
-    uses clock.read, clock.sleep, net.accept, net.read, net.write, process.read
+    uses clock.read, clock.sleep, net.accept, file.write, net.read, net.write, process.read
 │ Δ session.create(): made {common}
 │ Δ prepare(common, unmatched, paused): ready │ broken → ■ broken
-│ Δ await service.serve(socket, common, 4, service.budget.connections {count})
+│ Δ journal.memory(): made {group}
+│ Δ await service.serve(socket, common, ▾group, 4, service.budget.connections {count})
 │ └ ended {reason, admitted, failures}
 │ why: u8 := Δ reason: limit → 0 │ cancelled → 1 │ failed → 2
 │ final := contents(common)
