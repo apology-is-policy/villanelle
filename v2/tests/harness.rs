@@ -1917,7 +1917,10 @@ fn mutations_of_the_loans_of_a_set_are_stuck_and_rejected() {
 /// draw larger maps (RG17, oracle section 16.45), 50 of the compiled runs
 /// are given a map of more than one leaf of the harness and 14 of them one
 /// held as a tree, whose leaves and nodes make the allocations 702; every
-/// other count is as it was. Needs `clang`.
+/// other count is as it was. Since 22 December the harness gives each text
+/// in storage of its own (review, RB7), which makes them 1,430: 714 texts
+/// that the hosts give, and 14 copies that the program makes of them and
+/// that asked for nothing before. Needs `clang`.
 #[test]
 fn compiled_runs_of_a_generated_program_with_tasks_replay_the_hosts_choices() {
     let options = fuzz::Options {
@@ -1931,7 +1934,7 @@ fn compiled_runs_of_a_generated_program_with_tasks_replay_the_hosts_choices() {
     assert_eq!(report.accepted, 1);
     assert!(report.cancelled_roots > 0, "the host cancelled no root");
     assert_eq!(report.native_runs, 288);
-    assert_eq!(report.native_allocations, 702);
+    assert_eq!(report.native_allocations, 1430);
     assert_eq!(report.native_turn_dependent, 10);
     assert_eq!(report.native_waiting_dependent, 24);
     assert_eq!(report.native_exhausted, 12);
