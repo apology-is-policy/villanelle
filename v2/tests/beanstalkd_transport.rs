@@ -692,3 +692,12 @@ fn read_named_jobs_from_ordered_files_and_stop_at_the_first_bad_frame() {
         63,
     );
 }
+
+#[test]
+fn discover_the_last_writer_and_recover_all_tubes_before_placing_jobs() {
+    check_transport(
+        "tests/beanstalkd/log_restart.rails",
+        include_str!("beanstalkd/log_restart.rails"),
+        60,
+    );
+}
