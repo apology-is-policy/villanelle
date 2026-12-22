@@ -21712,7 +21712,9 @@ file to close. Drafted by Astra.
 Fixtures: `log_live` (83 cases), `log_restored_client` (132), `log_listener` (118)
 and `log_diagnostic` (41).
 
-BREAKS-B590-CP7 Drafted by Astra.
+Of 45 breaks of the changed lines 43 fail a case. The other two change the size
+of a log file that a server without a log reports. The tests of the program read
+it over TCP and over a Unix socket. Drafted by Astra.
 
 ### 16.634 The server keeps its jobs in a directory, 22 December 2026
 
@@ -21783,7 +21785,7 @@ directly behind a record that was written to one. Drafted by Astra.
 (80) and `log_client` (106). With these `testserv.c` passes 62 of its 63 cases. The
 last one is for the version 5 log of the first servers.
 
-BREAKS-B590-CP10 Drafted by Astra.
+Each of the 38 breaks of the changed lines fails a case. Drafted by Astra.
 
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
