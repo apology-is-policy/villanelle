@@ -800,3 +800,12 @@ fn an_append_in_the_current_file_commits_the_booking_only_after_success() {
         104,
     );
 }
+
+#[test]
+fn restore_all_open_log_writers_and_close_the_prefix_on_failure() {
+    check_transport(
+        "tests/beanstalkd/log_writers.rails",
+        include_str!("beanstalkd/log_writers.rails"),
+        97,
+    );
+}
