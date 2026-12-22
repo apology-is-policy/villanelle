@@ -833,7 +833,7 @@ fn move_each_short_reservation_to_the_tail_before_rotating() {
     check_transport(
         "tests/beanstalkd/log_reach.rails",
         include_str!("beanstalkd/log_reach.rails"),
-        78,
+        79,
     );
 }
 

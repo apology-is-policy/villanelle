@@ -21512,7 +21512,7 @@ later deletion. The file that is written now may be too short for it.
   19 December.
 
 Fixtures: `log_booking` (95 cases), `log_current` (104), `log_writers` (97),
-`log_tail` (92), `log_rotate` (88), `log_reach` (78) and `log_prefix` (30).
+`log_tail` (92), `log_rotate` (88), `log_reach` (79) and `log_prefix` (30).
 `log_same_file` compares 567 sequences of three writes byte by byte.
 
 BREAKS-B580-CP7 Drafted by Astra.
