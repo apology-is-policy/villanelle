@@ -1,0 +1,167 @@
+import "log_capture.rails" as sample
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/log_capture.rails" as snapshot
+import "../../applications/beanstalkd/log_frame.rails" as frame
+import "../../applications/beanstalkd/log_jobs.rails" as replay
+import "../../applications/beanstalkd/log_segments.rails" as segments
+import "../../applications/beanstalkd/log_tubes.rails" as restore
+
+┄ Assemble a complete segment in memory. The file writer keeps
+┄ the header, payload and trailer separate.
+control encode(action: u8, short: bool, removed: bool)
+    ■ made {bytes: [u8]} │ missing │ broken
+│ Δ sample.setup(action): made {s, d} │ failed → ■ broken
+│ Δ snapshot.read(s, d, jobs.ticket {2, 1}, removed)
+│ ├ found {r, name, body}
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ broken
+│ Δ frame.start(): header {~data}
+│ ? short →
+│ ┆ Δ frame.update(r): framed {change} │ invalid → ■ broken
+│ ┆ data.append(change)
+│ ┆ ■ made {data}
+│ Δ frame.full(r, name, body): framed {header, payload} │ invalid → ■ broken
+│ data.append(header)
+│ ∀ byte ∈ payload
+│ ║ data.push(byte)
+│ data.push(13)
+│ data.push(10)
+│ ■ made {data}
+╵
+
+control load(s: &~replay.book, file: u32, bytes: &[u8])
+    ■ loaded │ incomplete │ broken
+│ Δ segments.read(~s, 2, bytes, file)
+│ ├ loaded {used}
+│ ├ incomplete   → ■ incomplete
+│ ├ too_big      → ■ broken
+│ ├ invalid      → ■ broken
+│ ├ unsupported  → ■ broken
+│ └ inconsistent → ■ broken
+│ ? used ≠ len(bytes) → ■ broken
+│ ■ loaded
+╵
+
+┄ Mode zero writes the full job. One adds a short update,
+┄ two a full migration, three a deletion and four an update
+┄ whose original body has already gone away.
+pub control reload(action: u8, mode: u8, now: i64, cut: bool)
+    ■ live {
+          name: string,
+          data: [u8],
+          file: u32,
+          oldest: u32,
+          state: u8,
+          until: i64,
+          priority: u32,
+          delay: i64,
+          reserves: u32,
+          timeouts: u32,
+          releases: u32,
+          buries: u32,
+          kicks: u32
+      }
+    ■ absent {oldest: u32, tubes: usize} │ missing │ incomplete │ broken
+│ Δ replay.begin(): made {~s}
+│ ? mode ≥ 1 ∧ mode ≤ 3 →
+│ ┆ Δ encode(0, false, false): made {first} │ missing → ■ broken │ broken → ■ broken
+│ ┆ Δ load(~s, 8, first): loaded │ incomplete → ■ broken │ broken → ■ broken
+│ short := mode = 1 ∨ mode = 3 ∨ mode = 4
+│ Δ encode(action, short, mode = 3)
+│ ├ made {~last}
+│ ├ missing → ■ missing
+│ └ broken  → ■ broken
+│ ? cut →
+│ ┆ Δ last.pop(): item │ empty → ■ broken
+│ Δ load(~s, 11, last): loaded │ incomplete → ■ incomplete │ broken → ■ broken
+│ Δ restore.resume(s, now, 12)
+│ ├ ready {pool, tubes, oldest}
+│ ├ unsupported  → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ jobs.locate(pool.directory, 2)
+│ ├ found {key}
+│ └ missing → ■ absent {oldest, len(tubes.order)}
+│ Δ jobs.read(pool.directory, key): found {j} │ missing → ■ broken
+│ Δ snapshot.read(pool, tubes, key, false)
+│ ├ found {r, name, body}
+│ ├ missing      → ■ broken
+│ └ inconsistent → ■ broken
+│ ■ live {
+│     clone(name), clone(body), j.file, oldest, r.state, r.deadline,
+│     r.priority, r.delay,
+│     r.reserves, r.timeouts, r.releases, r.buries, r.kicks}
+╵
+
+//! run reload(0, 0, 12, false) => done live {"blue", [0, 255], 11, 11, 4, 5000000007, 15, 5000000000, 0, 0, 0, 0, 0}
+//! run reload(1, 0, 12, false) => done live {"blue", [0, 255], 11, 11, 1, 0, 15, 5000000000, 0, 0, 0, 0, 1}
+//! run reload(2, 0, 12, false) => done live {"blue", [0, 255], 11, 11, 1, 0, 15, 5000000000, 1, 0, 0, 0, 0}
+//! run reload(3, 0, 12, false) => done live {"blue", [0, 255], 11, 11, 1, 0, 15, 5000000000, 1, 0, 0, 0, 0}
+//! run reload(4, 0, 12, false) => done live {"blue", [0, 255], 11, 11, 4, 4000000037, 72, 4000000000, 1, 0, 1, 0, 0}
+//! run reload(5, 0, 12, false) => done live {"blue", [0, 255], 11, 11, 1, 0, 15, 5000000000, 1, 1, 0, 0, 0}
+//! run reload(6, 0, 12, false) => done missing {}
+//! run reload(7, 0, 12, false) => done live {"blue", [0, 255], 11, 11, 3, 0, 88, 5000000000, 1, 0, 0, 2, 0}
+//! run reload(8, 0, 12, false) => done live {"blue", [0, 255], 11, 11, 1, 0, 88, 5000000000, 1, 0, 0, 1, 1}
+//! run reload(0, 0, 5000000006, false) => done live {"blue", [0, 255], 11, 11, 4, 5000000007, 15, 5000000000, 0, 0, 0, 0, 0}
+//! run reload(0, 0, 5000000007, false) => done live {"blue", [0, 255], 11, 11, 1, 0, 15, 5000000000, 0, 0, 0, 0, 0}
+//! run reload(0, 0, 5000000008, false) => done live {"blue", [0, 255], 11, 11, 1, 0, 15, 5000000000, 0, 0, 0, 0, 0}
+//! run reload(0, 0, 5000000007, true) => done incomplete {}
+//! run reload(4, 0, 4000000036, false) => done live {"blue", [0, 255], 11, 11, 4, 4000000037, 72, 4000000000, 1, 0, 1, 0, 0}
+//! run reload(4, 0, 4000000037, false) => done live {"blue", [0, 255], 11, 11, 1, 0, 72, 4000000000, 1, 0, 1, 0, 0}
+//! run reload(4, 0, 4000000038, false) => done live {"blue", [0, 255], 11, 11, 1, 0, 72, 4000000000, 1, 0, 1, 0, 0}
+//! run reload(4, 0, 4000000037, true) => done incomplete {}
+//! run reload(0, 1, 12, false) => done live {"blue", [0, 255], 8, 8, 4, 5000000007, 15, 5000000000, 0, 0, 0, 0, 0}
+//! run reload(1, 1, 12, false) => done live {"blue", [0, 255], 8, 8, 1, 0, 15, 5000000000, 0, 0, 0, 0, 1}
+//! run reload(2, 1, 12, false) => done live {"blue", [0, 255], 8, 8, 1, 0, 15, 5000000000, 1, 0, 0, 0, 0}
+//! run reload(3, 1, 12, false) => done live {"blue", [0, 255], 8, 8, 1, 0, 15, 5000000000, 1, 0, 0, 0, 0}
+//! run reload(4, 1, 12, false) => done live {"blue", [0, 255], 8, 8, 4, 4000000037, 72, 4000000000, 1, 0, 1, 0, 0}
+//! run reload(5, 1, 12, false) => done live {"blue", [0, 255], 8, 8, 1, 0, 15, 5000000000, 1, 1, 0, 0, 0}
+//! run reload(6, 1, 12, false) => done missing {}
+//! run reload(7, 1, 12, false) => done live {"blue", [0, 255], 8, 8, 3, 0, 88, 5000000000, 1, 0, 0, 2, 0}
+//! run reload(8, 1, 12, false) => done live {"blue", [0, 255], 8, 8, 1, 0, 88, 5000000000, 1, 0, 0, 1, 1}
+//! run reload(0, 1, 5000000006, false) => done live {"blue", [0, 255], 8, 8, 4, 5000000007, 15, 5000000000, 0, 0, 0, 0, 0}
+//! run reload(0, 1, 5000000007, false) => done live {"blue", [0, 255], 8, 8, 1, 0, 15, 5000000000, 0, 0, 0, 0, 0}
+//! run reload(0, 1, 5000000008, false) => done live {"blue", [0, 255], 8, 8, 1, 0, 15, 5000000000, 0, 0, 0, 0, 0}
+//! run reload(0, 1, 5000000007, true) => done incomplete {}
+//! run reload(4, 1, 4000000036, false) => done live {"blue", [0, 255], 8, 8, 4, 4000000037, 72, 4000000000, 1, 0, 1, 0, 0}
+//! run reload(4, 1, 4000000037, false) => done live {"blue", [0, 255], 8, 8, 1, 0, 72, 4000000000, 1, 0, 1, 0, 0}
+//! run reload(4, 1, 4000000038, false) => done live {"blue", [0, 255], 8, 8, 1, 0, 72, 4000000000, 1, 0, 1, 0, 0}
+//! run reload(4, 1, 4000000037, true) => done incomplete {}
+//! run reload(0, 2, 12, false) => done live {"blue", [0, 255], 11, 11, 4, 5000000007, 15, 5000000000, 0, 0, 0, 0, 0}
+//! run reload(1, 2, 12, false) => done live {"blue", [0, 255], 11, 11, 1, 0, 15, 5000000000, 0, 0, 0, 0, 1}
+//! run reload(2, 2, 12, false) => done live {"blue", [0, 255], 11, 11, 1, 0, 15, 5000000000, 1, 0, 0, 0, 0}
+//! run reload(3, 2, 12, false) => done live {"blue", [0, 255], 11, 11, 1, 0, 15, 5000000000, 1, 0, 0, 0, 0}
+//! run reload(4, 2, 12, false) => done live {"blue", [0, 255], 11, 11, 4, 4000000037, 72, 4000000000, 1, 0, 1, 0, 0}
+//! run reload(5, 2, 12, false) => done live {"blue", [0, 255], 11, 11, 1, 0, 15, 5000000000, 1, 1, 0, 0, 0}
+//! run reload(6, 2, 12, false) => done missing {}
+//! run reload(7, 2, 12, false) => done live {"blue", [0, 255], 11, 11, 3, 0, 88, 5000000000, 1, 0, 0, 2, 0}
+//! run reload(8, 2, 12, false) => done live {"blue", [0, 255], 11, 11, 1, 0, 88, 5000000000, 1, 0, 0, 1, 1}
+//! run reload(0, 2, 5000000006, false) => done live {"blue", [0, 255], 11, 11, 4, 5000000007, 15, 5000000000, 0, 0, 0, 0, 0}
+//! run reload(0, 2, 5000000007, false) => done live {"blue", [0, 255], 11, 11, 1, 0, 15, 5000000000, 0, 0, 0, 0, 0}
+//! run reload(0, 2, 5000000008, false) => done live {"blue", [0, 255], 11, 11, 1, 0, 15, 5000000000, 0, 0, 0, 0, 0}
+//! run reload(0, 2, 5000000007, true) => done incomplete {}
+//! run reload(4, 2, 4000000036, false) => done live {"blue", [0, 255], 11, 11, 4, 4000000037, 72, 4000000000, 1, 0, 1, 0, 0}
+//! run reload(4, 2, 4000000037, false) => done live {"blue", [0, 255], 11, 11, 1, 0, 72, 4000000000, 1, 0, 1, 0, 0}
+//! run reload(4, 2, 4000000038, false) => done live {"blue", [0, 255], 11, 11, 1, 0, 72, 4000000000, 1, 0, 1, 0, 0}
+//! run reload(4, 2, 4000000037, true) => done incomplete {}
+//! run reload(0, 3, 12, false) => done absent {12, 1}
+//! run reload(1, 3, 12, false) => done absent {12, 1}
+//! run reload(2, 3, 12, false) => done absent {12, 1}
+//! run reload(3, 3, 12, false) => done absent {12, 1}
+//! run reload(4, 3, 12, false) => done absent {12, 1}
+//! run reload(5, 3, 12, false) => done absent {12, 1}
+//! run reload(6, 3, 12, false) => done missing {}
+//! run reload(7, 3, 12, false) => done absent {12, 1}
+//! run reload(8, 3, 12, false) => done absent {12, 1}
+//! run reload(0, 3, 5000000007, true) => done incomplete {}
+//! run reload(4, 3, 4000000037, true) => done incomplete {}
+//! run reload(0, 4, 12, false) => done absent {12, 1}
+//! run reload(1, 4, 12, false) => done absent {12, 1}
+//! run reload(2, 4, 12, false) => done absent {12, 1}
+//! run reload(3, 4, 12, false) => done absent {12, 1}
+//! run reload(4, 4, 12, false) => done absent {12, 1}
+//! run reload(5, 4, 12, false) => done absent {12, 1}
+//! run reload(6, 4, 12, false) => done missing {}
+//! run reload(7, 4, 12, false) => done absent {12, 1}
+//! run reload(8, 4, 12, false) => done absent {12, 1}
+//! run reload(0, 4, 5000000007, true) => done incomplete {}
+//! run reload(4, 4, 4000000037, true) => done incomplete {}

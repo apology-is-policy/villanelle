@@ -21473,6 +21473,25 @@ each byte of two records and `log_shutdown_test.c` with up to 33 files.
 
 BREAKS-B580-CP5 Drafted by Astra.
 
+### 16.622 A live job is written as a record, 22 December 2026
+
+- *The record.* `log_job.rails` makes the 80 bytes from the job as `stats-job`
+  sees it. It writes a deadline only for a delayed or reserved job. The
+  original leaves whatever was in that field, and no reader looks at it.
+- *From the ticket.* `log_capture.rails` borrows the job's body and the name of
+  its tube through its ticket. A pending upload has no record, and a ticket of
+  a deleted job does not reach the next job in the slot.
+- *The file of a body.* A job names the file that holds its body.
+  `log_publish.rails` changes that number only after a full record is written.
+  A short record, a deletion and a failed write leave it.
+
+Fixtures: `log_job` (80 cases), `log_capture` (64), `log_roundtrip` (73, from a
+live job through a record into a new queue), `log_publish` (67) and
+`log_history` (47). `log_history_read` writes two files, takes the lock again
+and reads them back. `log_history.sh` starts the original on the same files.
+
+BREAKS-B580-CP6 Drafted by Astra.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
