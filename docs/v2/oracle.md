@@ -22101,6 +22101,22 @@ operation. Three of its four tests fail without the change.
 `each_contract_of_the_prelude_is_proved_by_the_checker_and_holds_in_the_oracle_rs12`
 proves the new text of the prelude.
 
+### 16.641 What phase 6 can know of the forms of phase 5, 22 December 2026
+
+The plan asks each feature of phase 5 for "a statement of how precisely phase 6 can
+analyze it", and none had one but the forms of sharing, in their proposal (finding
+RD9). [How precisely phase 6 can analyze the forms of phase 5](analysis.md) has them
+now: for each form the events it adds to a trace, the histories that the facts leave
+out, and what stays open.
+
+What the page says of facts is held by programs. `v2/tests/precision/known.rails` has
+32 controls with an arm `→ ⊥` that the checker accepts, and `lost.rails` 22 with an
+arm that no run reaches and that it refuses. `v2/tests/analysis_precision.rs` runs
+both files in the two semantics (70 runs), asks the checker about each control, and
+holds the lists of the page to the files. With the arm in question disposed, each
+control of `lost.rails` is accepted, so nothing else in it is in doubt. What the page
+says of traces is an argument from the core. No code of phase 6 exists.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

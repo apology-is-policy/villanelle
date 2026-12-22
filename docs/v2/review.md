@@ -9557,6 +9557,12 @@ green, and what stays open is said where it is (`tests/tube_lifetime.rs`
 fails on the port at `use alpha`; the case of 16.563). What is wrong or
 missing, each item run again by the reviewer:
 
+**RD9. No form of phase 5 had its statement on phase 6.** Found and closed on
+22 December 2026. The plan asks for one with each feature, and only the sharing
+proposal had some. [analysis.md](analysis.md) has them, with a program for each thing
+said of facts (`v2/tests/analysis_precision.rs`, oracle section 16.641). What it says
+of traces is an argument, since no code of phase 6 exists.
+
 **RD4. RC58 is open and this document does not have it.** `git grep RC58`
 finds it in `docs/redesign-plan.md` and in
 [`rattle-proposals.md`](rattle-proposals.md) (section 3, "Open"), nowhere

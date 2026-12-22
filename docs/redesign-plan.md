@@ -245,7 +245,8 @@ until 3 December 2026 (review, RB6), is still the compiler's to close.
 ### Phase 5. Language breadth
 
 Each feature lands with its core rule, oracle semantics, and a statement of how
-precisely phase 6 can analyze it.
+precisely phase 6 can analyze it ([the statements](v2/analysis.md), since
+22 December 2026).
 
 - **Numbers.** Signed and unsigned integers of 8 to 64 bits, floats, explicit
   conversions. Infix operators carry proof obligations (5.2); `+%` wraps and `+|`

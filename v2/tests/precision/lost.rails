@@ -1,0 +1,244 @@
+┄ What the checker does not know of the forms of phase 5
+┄ (`docs/v2/analysis.md`). Each control has one arm `⊥` that no run
+┄ reaches, and the checker refuses it, since its facts leave the arm open:
+┄ an analysis of the histories of the control follows that arm. Beside each
+┄ stands what the facts would have to say. `known.rails` has the others.
+
+variant tree
+├ leaf {n: u32}
+└ node {l: box<tree>, r: box<tree>}
+
+┄ Numbers
+
+┄ A product of two unknowns has the bounds of its types and no smaller ones.
+control product_of_two(x: u32, y: u32) ■ done
+│ ? x > 100 ∨ y > 100 → ■ done
+│ Δ checked_mul(x, y): product {value} │ overflow → ⊥
+│ ■ done
+╵
+
+┄ A wrapping product is a number of its type and nothing more.
+control wrapped_product(x: u32) ■ done
+│ ? x *% 2 mod 2 = 1 → ⊥
+│ ■ done
+╵
+
+┄ The order of floats is not known to be transitive.
+control chain_of_floats(a: f64, b: f64, c: f64) ■ less │ other
+│ ? ¬(a < b) → ■ other
+│ ? ¬(b < c) → ■ other
+│ ? ¬(a < c) → ⊥
+│ ■ less
+╵
+
+┄ No float has a value, a literal neither.
+control value_of_a_float() ■ done
+│ Δ i64(2.0): truncated {value} │ outside → ⊥
+│ ■ done
+╵
+
+┄ Loops
+
+┄ Without an invariant nothing joins the two numbers.
+control adds_without_an_invariant() ■ done
+│ ↻ sum(i: u32 := 0, s: u32 := 0)
+│ ║ ? i ≥ 3 → □ out {s}
+│ ║ ↑ sum(i + 1, s +| 2)
+╞═ out
+│ ┆ ? s ≠ 6 → ⊥
+│ ┆ ■ done
+╵
+
+┄ That a scan found nothing says it of the last index and not of each.
+control finds_nothing(v: &[u32]) ⊢ len(v) ≥ 1 ■ found │ absent
+│ ↻ scan(i: usize := 0)
+│ ║ ? i ≥ len(v) → □ absent
+│ ║ ? v[i] = 7 → □ found
+│ ║ ↑ scan(i + 1)
+╞═ absent
+│ ┆ ? v[0] = 7 → ⊥
+│ ┆ ■ absent
+╞═ found: ■ found
+╵
+
+┄ Calls and recursion
+
+control never_large(x: u32) ■ small │ large
+│ ? x ≥ 0 → ■ small
+│ ■ large
+╵
+
+┄ The caller knows the contract, which says nothing of `large`.
+control calls_without_a_condition(x: u32) ■ done
+│ Δ never_large(x): small │ large → ⊥
+│ ■ done
+╵
+
+control counts(n: u32) ■ done {r: u32}
+│ ? n = 0 → ■ done {0}
+│ Δ counts(n - 1): done {r}
+│ ■ done {r +| 1}
+╵
+
+control recurses_without_a_condition(n: u32) ■ done
+│ Δ counts(n): done {r}
+│ ? n = 0 ∧ r ≠ 0 → ⊥
+│ ■ done
+╵
+
+┄ Closures
+
+control passes_on(test: (u32) ■ small │ large, x: u32) ■ small │ large
+│ forward test(x)
+╵
+
+┄ What a control given for a parameter does is known in its own body.
+control gives_a_control(x: u32) ■ done
+│ Δ passes_on(never_large, x): small │ large → ⊥
+│ ■ done
+╵
+
+┄ Views and iteration
+
+┄ A slice has a length, and its elements are not those of its vector.
+control element_of_a_slice(v: &[u32]) ⊢ len(v) ≥ 4 ■ done
+│ s: &[u32] := &v[1..3]
+│ ? s[0] ≠ v[1] → ⊥
+│ ■ done
+╵
+
+┄ A walk is a loop, and its rounds are not counted.
+control rounds_of_a_walk(v: &[u32]) ■ done
+│ ~n: usize := 0
+│ ∀ i, x ∈ v
+│ ║ n ← n +| 1
+│ ? n ≠ len(v) → ⊥
+│ ■ done
+╵
+
+┄ Collections
+
+┄ An operation that changes a vector or a map says what its length is.
+control exchanged(source: [u32]) ⊢ len(source) ≥ 2 ■ done
+│ ~v := source
+│ a := v[0]
+│ Δ v.swap(0, 1): swapped │ out_of_bounds → ⊥
+│ ? v[1] ≠ a → ⊥
+│ ■ done
+╵
+
+control pushed(source: [u32], x: u32) ■ done
+│ ~v := source
+│ v.push(x)
+│ ? v[len(v) - 1] ≠ x → ⊥
+│ ■ done
+╵
+
+control inserted(k: u32) ■ done
+│ ~m: u32 ⇀ u32 := ∅
+│ Δ m.insert(k, 5): inserted │ replaced {old} → ⊥
+│ Δ m.get(k): found {value} │ missing → ⊥
+│ ■ done
+╵
+
+┄ Text
+
+┄ A literal has a length and boundaries, and no text of its parts.
+control part_of_a_literal() ■ done
+│ t := "abc"
+│ u: &string := &t[0..1]
+│ ? u ≠ "a" → ⊥
+│ ■ done
+╵
+
+control joined(t: &string) ■ done
+│ u := "{t}!"
+│ ? u = "a" → ⊥
+│ ■ done
+╵
+
+┄ No term says that the bytes of a text are well-formed.
+control bytes_of_a_text(t: &string) ■ done
+│ b: &[u8] := &bytes(t)
+│ Δ as_text(b): text {value} │ invalid {at} → ⊥
+│ ■ done
+╵
+
+┄ Cells
+
+┄ Nothing is known of the contents where a cell is opened.
+control two_openings(c: &cell<u32>) ■ done
+│ o: &~u32 := ~open(c)
+│ o ← 3
+│ p: &~u32 := ~open(c)
+│ ? p ≠ 3 → ⊥
+│ ■ done
+╵
+
+control two_openings_of_its_own(x: u32) ■ done
+│ c: cell<u32> := cell(x)
+│ forward two_openings(&c)
+╵
+
+┄ Promises: what the other end did is known to no term.
+
+async control the_future_is_here() ■ done
+│ Δ promise(): made {giver: promise<u32>, taker}
+│ Δ give(▾giver, 7): given │ gone {value} → ⊥
+│ ■ done
+╵
+
+async control the_promise_is_kept() ■ done │ stopped
+│ Δ promise(): made {giver: promise<u32>, ~taker}
+│ Δ give(▾giver, 7): given │ gone {value} → ■ stopped
+│ Δ await take(~taker): given {value} │ abandoned → ⊥ │ cancelled → ■ stopped
+│ ■ done
+╵
+
+async control what_was_given() ■ done │ stopped
+│ Δ promise(): made {giver: promise<u32>, ~taker}
+│ Δ give(▾giver, 7): given │ gone {value} → ■ stopped
+│ Δ await take(~taker): given {value} │ abandoned → ■ stopped │ cancelled → ■ stopped
+│ ? value ≠ 7 → ⊥
+│ ■ done
+╵
+
+┄ Generic code: a payload is what its condition says of it.
+
+control routed<t>(x: t, n: u32)
+    ■ low {x: t} ⇐ n < 10
+    ■ high {x: t} ⇐ n ≥ 10
+│ ? n < 10 → ■ low {x}
+│ ■ high {x}
+╵
+
+control routed_value(x: u32) ■ done
+│ Δ routed(x, 3): low {y} │ high {y} → ⊥
+│ ? y ≠ x → ⊥
+│ ■ done
+╵
+
+//! run product_of_two(100, 100) => done done
+//! run wrapped_product(4294967295) => done done
+//! run chain_of_floats(1.0, 2.0, 3.0) => done less
+//! run value_of_a_float() => done done
+//! run adds_without_an_invariant() => done done
+//! run finds_nothing([1, 2]) => done absent
+//! run finds_nothing([7]) => done found
+//! run calls_without_a_condition(3) => done done
+//! run recurses_without_a_condition(0) => done done
+//! run recurses_without_a_condition(4) => done done
+//! run gives_a_control(3) => done done
+//! run element_of_a_slice([1, 2, 3, 4]) => done done
+//! run rounds_of_a_walk([1, 2, 3]) => done done
+//! run exchanged([1, 2]) => done done
+//! run pushed([1], 2) => done done
+//! run inserted(1) => done done
+//! run part_of_a_literal() => done done
+//! run joined("a") => done done
+//! run bytes_of_a_text("añb") => done done
+//! run the_future_is_here() => done done trace []
+//! run the_promise_is_kept() => done done trace []
+//! run what_was_given() => done done trace []
+//! run routed_value(3) => done done
+//! run two_openings_of_its_own(1) => done done
