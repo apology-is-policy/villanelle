@@ -6,7 +6,7 @@ import "../../applications/beanstalkd/tubes.rails" as catalog
 
 control put(s: &~replay.book, name: &string, id: u64) ■ stored │ broken
 │ r := log.record {id, 5, 0, 1000000000, 3, 0, 5, 1, 0, 0, 0, 0, 1}
-│ Δ replay.full(~s, name, r, [65], 1)
+│ Δ replay.full(~s, name, r, [65], 1, 100)
 │ ├ added        → ■ stored
 │ ├ updated      → ■ broken
 │ ├ invalid      → ■ broken
@@ -20,7 +20,7 @@ pub control reuse(name: &string, delete: bool)
 │ Δ put(~s, "blue", 2): stored │ broken → ■ broken
 │ ~r := log.record {1, 2, 0, 1000000000, 3, 0, 5, 0, 0, 0, 0, 0, 0}
 │ ? delete →
-│ ┆ Δ replay.short(~s, r)
+│ ┆ Δ replay.short(~s, r, 84)
 │ ┆ ├ removed
 │ ┆ ├ updated      → ■ broken
 │ ┆ ├ skipped      → ■ broken
@@ -29,7 +29,7 @@ pub control reuse(name: &string, delete: bool)
 │ ┆ ? len(s.tubes.free) ≠ 1 ∨ s.tubes.free[0] ≠ 1 ∨ s.head ≠ 1 ∨ s.count ≠ 1 → ■ broken
 │ ┆ Δ catalog.find(s.tubes, "red"): missing │ found → ■ broken │ inconsistent → ■ broken
 │ r.state ← 1
-│ Δ replay.full(~s, name, r, [67], 1)
+│ Δ replay.full(~s, name, r, [67], 1, 100)
 │ ├ added {fresh} →
 │ │ ┆ ? ¬delete ∨ fresh.slot ≠ 0 → ■ broken
 │ ├ updated      → ? delete → ■ broken
@@ -110,7 +110,7 @@ pub control change(id: u64, state: u8, damage: u8)
 │ Δ setup(~s, damage): ready │ broken → ■ broken
 │ r := log.record {id, 9, 0, 1000000000, 3, 0, 37, 2, 0, 1, 3, 0, state}
 │ ~result: u8 := 0
-│ Δ replay.short(~s, r)
+│ Δ replay.short(~s, r, 84)
 │ ├ updated      → result ← 1
 │ ├ removed      → result ← 2
 │ ├ skipped      → result ← 3

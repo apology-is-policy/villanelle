@@ -15,7 +15,7 @@ pub async control first(socket: &queue_listener, count: u8, remove: bool, vacant
 │ Δ sample.append(~state, count, 8): loaded │ broken → ■ broken
 │ ? remove → Δ sample.delete_first(~state): deleted │ broken → ■ broken
 │ Δ restart.prepare(state, 200, 9, 601)
-│ ├ ready {~q, plan}
+│ ├ ready {~q, plan, log}
 │ ├ unsupported  → ■ broken
 │ ├ too_small    → ■ broken
 │ ├ exhausted    → ■ broken

@@ -1,4 +1,5 @@
 import "jobs.rails" as jobs
+import "log_living.rails" as living
 import "log_record.rails" as log
 import "replay.rails" as replay
 import "replay_data.rails" as data
@@ -8,13 +9,19 @@ import "tubes.rails" as catalog
 ┄ Discard the whole book on a failed record. No queue is visible
 ┄ to a client until all the files have been read and jobs placed.
 pub struct book {
-    pool: store.pool, tubes: catalog.directory, head: usize, count: usize, targets: [data.target]
+    pool: store.pool,
+    tubes: catalog.directory,
+    head: usize,
+    count: usize,
+    targets: [data.target],
+    log: living.order
 }
 
 pub control begin() ■ made {value: book}
 │ Δ store.create(): made {pool}
 │ Δ catalog.create(): made {tubes}
-│ ■ made {book {pool, tubes, usize.max, 0, []}}
+│ Δ living.create(): made {none}
+│ ■ made {book {pool, tubes, usize.max, 0, [], none}}
 ╵
 
 pub control owner(s: &book, key: jobs.ticket)
@@ -45,7 +52,10 @@ control destination(s: &~book, name: &string, place: replay.destination)
 │ └ inconsistent       → ■ inconsistent
 ╵
 
-pub control full(s: &~book, name: &string, r: &log.record, body: &[u8], file: u32)
+┄ The size is what the record takes in its file.
+pub control full(
+    s: &~book, name: &string, r: &log.record, body: &[u8], file: u32, size: usize
+)
     ■ added {key: jobs.ticket} │ updated │ invalid │ inconsistent
 │ Δ replay.locate(s.pool, r.id): found {place} │ inconsistent → ■ inconsistent
 │ Δ destination(~s, name, place)
@@ -58,9 +68,13 @@ pub control full(s: &~book, name: &string, r: &log.record, body: &[u8], file: u3
 │ ? before > s.count ∨ before = usize.max → ■ inconsistent
 │ Δ replay.write(~s.pool, ~s.targets, s.head, s.count, place, number, r, body, file)
 │ ├ added {key, front, length}
-│ ├ updated      → ■ updated
+│ ├ updated →
+│ │ ┆ Δ place: known {old} │ fresh → ■ inconsistent
+│ │ ┆ Δ living.full(~s.log, old.slot, u64(size)): charged │ inconsistent → ■ inconsistent
+│ │ ┆ ■ updated
 │ ├ invalid      → ■ invalid
 │ └ inconsistent → ■ inconsistent
+│ Δ living.full(~s.log, key.slot, u64(size)): charged │ inconsistent → ■ inconsistent
 │ s.tubes.states[slot].recovered ← before + 1
 │ s.head ← front
 │ s.count ← length
@@ -70,7 +84,7 @@ pub control full(s: &~book, name: &string, r: &log.record, body: &[u8], file: u3
 ┄ A short record has no name. The live job selects its tube.
 ┄ The last deletion drops the name before a later full record
 ┄ can reuse either the job slot or the tube slot.
-pub control short(s: &~book, r: &log.record)
+pub control short(s: &~book, r: &log.record, size: usize)
     ■ updated │ removed │ skipped │ invalid │ inconsistent
 │ Δ replay.lookup(s.pool, r)
 │ ├ live {key}
@@ -81,10 +95,13 @@ pub control short(s: &~book, r: &log.record)
 │ number := s.tubes.states[slot].number
 │ before := s.tubes.states[slot].recovered
 │ Δ replay.revise(~s.pool, ~s.targets, s.head, s.count, key, number, r)
-│ ├ updated      → ■ updated
+│ ├ updated →
+│ │ ┆ Δ living.update(~s.log, key.slot, u64(size)): charged │ inconsistent → ■ inconsistent
+│ │ ┆ ■ updated
 │ ├ removed {front, length}
 │ ├ invalid      → ■ invalid
 │ └ inconsistent → ■ inconsistent
+│ Δ living.erase(~s.log, key.slot): erased │ inconsistent → ■ inconsistent
 │ s.head ← front
 │ s.count ← length
 │ s.tubes.states[slot].recovered ← before - 1

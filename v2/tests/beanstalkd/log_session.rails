@@ -76,11 +76,11 @@ pub control inspect(limit: u32, now: i64, id: u64)
 │ ├ too_big             → ■ refused
 │ └ inconsistent        → ■ refused
 │ Δ resume.prepare(state, now, writer, limit)
-│ ├ ready {queue, held} → forward client(queue, held, id)
-│ ├ unsupported         → ■ unsupported
-│ ├ too_small           → ■ too_small
-│ ├ exhausted           → ■ exhausted
-│ └ inconsistent        → ■ inconsistent
+│ ├ ready {queue, held, log} → forward client(queue, held, id)
+│ ├ unsupported              → ■ unsupported
+│ ├ too_small                → ■ too_small
+│ ├ exhausted                → ■ exhausted
+│ └ inconsistent             → ■ inconsistent
 ╵
 
 //! run inspect(4, 0, 1) with [queue_scan_open -> opened {queue_scan#1}; queue_scan_read -> end; queue_scan_close -> closed] => done seen {[1, 1, 4, 1, 0, 0, 1, 0, 0, 0, 1], "", []} trace [queue_scan_open() -> opened {queue_scan#1}; queue_scan_read(queue_scan#1) -> end; queue_scan_close(queue_scan#1) -> closed]

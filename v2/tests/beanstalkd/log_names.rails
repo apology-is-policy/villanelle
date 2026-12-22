@@ -6,7 +6,7 @@ import "../../applications/beanstalkd/tubes.rails" as catalog
 
 control add(s: &~replay.book, name: &string, id: u64, byte: u8) ■ added │ broken
 │ r := log.record {id, 5, 0, 1000000000, 3, 0, 45, 1, 0, 0, 0, 0, 1}
-│ Δ replay.full(~s, name, r, [byte], 1)
+│ Δ replay.full(~s, name, r, [byte], 1, 100)
 │ ├ added {key} →
 │ │ ┆ ? key.id ≠ id → ■ broken
 │ │ ┆ ■ added
@@ -108,7 +108,7 @@ pub control record(id: u64, name: &string, state: u8, body: &[u8], damage: u8)
 │ Δ alter(~s, damage): ready │ stale → ■ stale │ broken → ■ broken
 │ r := log.record {id, 2, 0, 1000000000, 3, 0, 45, 2, 1, 0, 3, 0, state}
 │ ~created := false
-│ Δ replay.full(~s, name, r, body, 9)
+│ Δ replay.full(~s, name, r, body, 9, 100)
 │ ├ added {key} →
 │ │ ┆ ? key.id ≠ id ∨ key.slot ≠ 2 → ■ broken
 │ │ ┆ created ← true

@@ -1,4 +1,5 @@
 import "../../applications/beanstalkd/log_jobs.rails" as replay
+import "../../applications/beanstalkd/log_living.rails" as living
 import "../../applications/beanstalkd/log_record.rails" as log
 import "../../applications/beanstalkd/log_resume.rails" as start
 import "../../applications/beanstalkd/session.rails" as session
@@ -15,7 +16,7 @@ pub control append(s: &~replay.book, n: u8, source: u32) ■ loaded │ broken
 │ ║ ? id = 3 → r.state ← 3
 │ ║ ? id = 4 → r.state ← 2
 │ ║ file := ? id = 1 → 0 │ source
-│ ║ Δ replay.full(~s, name, r, [id], file)
+│ ║ Δ replay.full(~s, name, r, [id], file, 100)
 │ ║ ├ added
 │ ║ ├ updated      → ■ broken
 │ ║ ├ invalid      → ■ broken
@@ -25,7 +26,7 @@ pub control append(s: &~replay.book, n: u8, source: u32) ■ loaded │ broken
 
 pub control delete_first(s: &~replay.book) ■ deleted │ broken
 │ r := log.record {1, 20, 0, 45000000000, 3, 0, 100, 0, 0, 0, 0, 0, 0}
-│ Δ replay.short(~s, r)
+│ Δ replay.short(~s, r, 84)
 │ ├ removed      → ■ deleted
 │ ├ updated      → ■ broken
 │ ├ skipped      → ■ broken
@@ -33,9 +34,11 @@ pub control delete_first(s: &~replay.book) ■ deleted │ broken
 │ └ inconsistent → ■ broken
 ╵
 
-control inspect(q: session.queue, plan: start.reservation)
+control inspect(q: session.queue, plan: start.reservation, known: living.order)
     ■ seen {values: [u64]} │ broken
 │ ? q.issued ≠ 0 ∨ q.halted → ■ broken
+│ jobs := len(q.pool.directory.index)
+│ ? known.count ≠ jobs ∨ known.bytes ≠ u64(jobs) *% 100 → ■ broken
 │ next := q.pool.directory.next_id
 │ shared := cell(q)
 │ Δ session.server_report(shared, 65535)
@@ -63,11 +66,11 @@ pub control restart(
 │ ? remove → Δ delete_first(~s): deleted │ broken → ■ broken
 │ ? damage → s.head ← usize.max
 │ Δ start.prepare(s, now, writer, limit)
-│ ├ ready {queue, plan} → forward inspect(queue, plan)
-│ ├ unsupported         → ■ unsupported
-│ ├ too_small           → ■ too_small
-│ ├ exhausted           → ■ exhausted
-│ └ inconsistent        → ■ inconsistent
+│ ├ ready {queue, plan, known} → forward inspect(queue, plan, known)
+│ ├ unsupported                → ■ unsupported
+│ ├ too_small                  → ■ too_small
+│ ├ exhausted                  → ■ exhausted
+│ └ inconsistent               → ■ inconsistent
 ╵
 
 //! run restart(0, false, false, 1, 2, 88, 99) => done seen {[2, 2, 88, 2, 1, 0, 1, 0, 0, 0, 1]}

@@ -75,7 +75,7 @@ pub control reload(action: u8, mode: u8, now: i64, cut: bool)
 │ ┆ Δ last.pop(): item │ empty → ■ broken
 │ Δ load(~s, 11, last): loaded │ incomplete → ■ incomplete │ broken → ■ broken
 │ Δ restore.resume(s, now, 12)
-│ ├ ready {pool, tubes, oldest}
+│ ├ ready {pool, tubes, oldest, log}
 │ ├ unsupported  → ■ broken
 │ └ inconsistent → ■ broken
 │ Δ jobs.locate(pool.directory, 2)

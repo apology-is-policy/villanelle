@@ -1,4 +1,5 @@
 import "log_journal.rails" as sample
+import "log_known.rails" as known
 import "wake_kick.rails" as pair
 import "wake_pair.rails" as waiters
 import "../../applications/beanstalkd/dispatch.rails" as dispatch
@@ -45,6 +46,7 @@ async control observe(
 │ Δ waiters.cursor(table, start): set │ broken → ■ broken
 │ Δ waiters.join(common, table): waiting {a} │ broken → ■ broken
 │ Δ waiters.join(common, table): waiting {b} │ broken → ■ broken
+│ Δ known.enter_all(common, group): entered │ broken → ■ broken
 │ Δ issue(common, table, group, which): seen {code, n, at, errors}
 │ Δ issue(common, table, group, offer.request.one {3}): seen {retry, extra, next, other}
 │ Δ active.inspect(group): found {status}
