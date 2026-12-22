@@ -1431,3 +1431,12 @@ fn a_waiter_can_take_the_first_job_due_before_a_higher_priority_job_is_ready() {
 fn the_kept_heads_equal_a_new_scan_after_every_operation_of_forty_scripts() {
     check_client("head_sync", include_str!("beanstalkd/head_sync.rails"), 40);
 }
+
+#[test]
+fn a_delete_under_one_borrow_cannot_reuse_a_stale_ticket() {
+    check_client(
+        "delete_ticket",
+        include_str!("beanstalkd/delete_ticket.rails"),
+        60,
+    );
+}
