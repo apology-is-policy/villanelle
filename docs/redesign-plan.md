@@ -618,7 +618,8 @@ sizes were counted in shallow clones on 14 December 2026. The port began on
 17 December with [command framing](../v2/applications/beanstalkd/README.md).
 On 18 December the loopback server and the original each passed
 [44 selected upstream tests](../v2/applications/beanstalkd/README.md#running-upstream-tests)
-(oracle sections 16.301, 16.316, 16.325, 16.355, 16.481, 16.547 and 16.548). The current executable serves one tube.
+(oracle sections 16.301, 16.316, 16.325, 16.355, 16.481, 16.547 and 16.548). Since
+22 December the server has named tubes and passes 52 (section 16.606).
 The server now counts commands and connections. The directory
 keeps the number of expired reservations across slot reuse
 (oracle sections 16.327 to 16.336). The server now answers `stats`.
@@ -647,8 +648,8 @@ timed reserves can now wait in a connection task. Two
 [loopback clients](../v2/applications/beanstalkd/README.md#delivery-inside-one-command)
 checked half closes and the assignment of eight jobs to two
 workers against both servers (16.544 to 16.546). The running
-server still needs replay at startup, log writes, several
-tubes and the full comparison. The original upstream version
+server still needs replay at startup, log writes and the full
+comparison. The original upstream version
 5 test fails on the quoted tube name even against the pinned
 server (16.388).
 

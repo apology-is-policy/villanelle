@@ -21129,6 +21129,55 @@ from a first. Three concern a refresh that changes nothing: of a new tube withou
 job, after a kick that moved none and after a release that removed no tube.
 Drafted by Astra; `head_sync` and `heads_damage` were written in the review.
 
+### 16.606 Jobs go out from every tube, 22 December 2026
+
+The dispatcher offers the most urgent job of all the tubes that have a waiting
+worker and are not paused: the lowest priority number, then the lowest job
+number. The tube of that job then chooses among its own waiting workers in
+turn, as before. Each search first ends every pause that is due, also on tubes
+where nobody waits, as `next_awaited_job` does in the original.
+
+The clock follows the original's `prottick`. One turn moves the first due job
+of all tubes, at equal deadlines from the tube listed first, and the
+dispatcher runs before the next one moves. So a worker can get the job that
+was due first even when a more urgent one is due in the same turn. When no
+delayed job is due, the pauses end. The sleeping listener takes its alarm from
+the earliest delay or pause of all tubes, and a change on any tube can wake it
+sooner. It reads the heads without moving a job or ending a pause.
+
+The search has two new questions, `offer` and `timers`. Each gives only the
+heads that its caller needs, so the scan of one or two tubes can pass over an
+active tube without waiting workers.
+
+Four new fixtures: global_heads (252 cases), global_clock (274), global_alarm
+(200) and global_tick (360). `group_wire` has 44 new cases with two pauses in
+one buffer, and `head_cache` 30 for the partial answers of the study's cache.
+`head_sync` of section 16.605 passes unchanged.
+
+Two old results change, each for a reason that follows from the rules above.
+In eight cases of `group_wire` a pause of zero seconds on `red` is over when
+the next command comes; a turn used to end only the pause of the first tube.
+In 16 cases of `alarm_binding` the first tube bears another valid name. The
+alarm took it, and refuses it now as an admission does.
+
+`tests/both.sh` now runs 52 of the 63 cases of `testserv.c`, eight of them with
+named tubes, and twelve clients on the original and on the port. On Linux it
+leaves out four clients that wait for the deadline of a quiet connection, since
+the original can lose that timer there; `beanstalkd_server.rs` runs the four
+against the port. Of the other
+eleven cases two use Unix sockets and nine the log. The `v2` workflow runs the
+script on hosted Linux.
+
+A fifth new fixture, `next_damage` (11 cases), gives the dispatcher and the
+clock an index that is wrong about the jobs, the workers or the directory. None
+of these cases may end as an idle queue or as a change.
+
+Of 82 breaks 78 fail a case, twelve of them only in `next_damage` or
+`heads_damage`, and the checker refuses one. Three are left: two arms of a
+promotion whose head the lines before have just compared with the clock, and a
+comparison in the alarm that gives the same time for equal ranks. Drafted by
+Astra.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

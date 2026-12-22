@@ -1,16 +1,37 @@
 import "session.rails" as session
+import "tube_heads.rails" as heads
+import "tube_minimum.rails" as scan
 import "wait_room.rails" as room
 import "waiter.rails" as waiter
 import "waiting_lines.rails" as lines
 import "waiting_rows.rails" as rows
 import "watch_counts.rails" as counts
 
+┄ A dispatch turn polls even an empty paused tube. Among the
+┄ active tubes with waiters, compare priority then job ID.
 pub control next(q: &~session.queue, t: &~rows.table, now: i64)
     ■ idle
     ■ sent {key: room.ticket, until: i64}
     ■ stopped {key: room.ticket, why: waiter.finish}
     ■ inconsistent
-│ forward next_on(~q, ~t, 0, now)
+│ Δ session.binding(q): valid │ inconsistent → ■ inconsistent
+│ ? len(t.seats.lists.lines) ≠ len(q.tubes.states) → ■ inconsistent
+│ ? u64(q.tubes.states[0].waiting) ≠ u64(len(t.seats.lists.lines[0].entries)) → ■ inconsistent
+│ ? q.tubes.states[0].waiting > q.waiting ∨ q.waiting > q.people.workers → ■ inconsistent
+│ Δ heads.select(~q.scheduler, ~q.tubes, scan.query.offer {now})
+│ ├ found {v}
+│ └ inconsistent → ■ inconsistent
+│ Δ v.ready: none → ■ idle │ item {job}
+│ slot := job.slot
+│ ? slot ≥ len(q.tubes.states) → ■ inconsistent
+│ ? len(q.tubes.states[slot].ready) = 0 → ■ inconsistent
+│ first := q.tubes.states[slot].ready[0]
+│ ? first.rank ≠ job.rank ∨ first.key.id ≠ job.tie → ■ inconsistent
+│ Δ next_on(~q, ~t, slot, now)
+│ ├ idle               → ■ inconsistent
+│ ├ sent {key, until}  → ■ sent {key, until}
+│ ├ stopped {key, why} → ■ stopped {key, why}
+│ └ inconsistent       → ■ inconsistent
 ╵
 
 ┄ The selected tube chooses the worker. Validate all the

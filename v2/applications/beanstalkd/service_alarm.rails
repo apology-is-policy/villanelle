@@ -1,23 +1,32 @@
 import "clock_wake.rails" as pulse
 import "next_tick.rails" as tick
 import "session.rails" as session
+import "tube_heads.rails" as heads
+import "tube_minimum.rails" as scan
+
+┄ Reading the service clock must not promote jobs or end pauses.
+control read(common: &cell<session.queue>) ■ found {target: tick.plan} │ inconsistent
+│ q: &~session.queue := ~open(common)
+│ Δ session.binding(q): valid │ inconsistent → ■ inconsistent
+│ Δ heads.select(~q.scheduler, ~q.tubes, scan.query.timers)
+│ ├ found {v}
+│ └ inconsistent → ■ inconsistent
+│ Δ tick.first(v): found {target}
+│ ■ found {target}
+╵
 
 ┄ Read and arm in one turn. After any wake the listener reads
-┄ the tube again. A second worker may have changed it by then.
+┄ the heads again. A worker may have changed them by then.
 pub control watch(common: &cell<session.queue>, signal: &cell<pulse.line>)
     ■ armed {target: tick.plan, link: future<tick.plan>} │ busy │ inconsistent
-│ q: &~session.queue := ~open(common)
-│ Δ session.named(q): valid │ inconsistent → ■ inconsistent
-│ Δ tick.read(q.tubes.states[0]): found {target}
+│ Δ read(common): found {target} │ inconsistent → ■ inconsistent
 │ Δ pulse.arm(signal, target): armed {link} │ busy → ■ busy
 │ ■ armed {target, link}
 ╵
 
 pub control changed(common: &cell<session.queue>, signal: &cell<pulse.line>)
     ■ sent │ quiet │ gone │ inconsistent
-│ q: &~session.queue := ~open(common)
-│ Δ session.named(q): valid │ inconsistent → ■ inconsistent
-│ Δ tick.read(q.tubes.states[0]): found {now}
+│ Δ read(common): found {now} │ inconsistent → ■ inconsistent
 │ Δ pulse.notify(signal, now)
 │ ├ sent    → ■ sent
 │ ├ covered → ■ quiet

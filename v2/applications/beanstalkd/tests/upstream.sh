@@ -2,10 +2,15 @@
 # Run selected testserv.c functions on both servers. Work only in a
 # temporary export. Do not fetch, build in or edit the supplied clone.
 set -eu
+named=false
+if [ "$#" -eq 3 ] && [ "$3" = --named ]; then
+    named=true
+    set -- "$1" "$2"
+fi
 if [ "$#" -lt 2 ] || [ "$#" -gt 4 ] || [ ! -x "$2" ] || \
     { [ "$#" -ge 3 ] && [ ! -x "$3" ]; } || \
     { [ "$#" -eq 4 ] && [ "$4" != --large ]; }; then
-    echo "usage: $0 BEANSTALKD_GIT_DIR QUEUE_EXECUTABLE [CLIENT [--large]]" >&2
+    echo "usage: $0 BEANSTALKD_GIT_DIR QUEUE_EXECUTABLE [--named | CLIENT [--large]]" >&2
     exit 2
 fi
 revision=25085c5f090031fd7110613a77fd6f816681d801
@@ -46,18 +51,24 @@ if [ -n "${QUEUE_TEST_CLIENT:-}" ]; then
     set -- local_client
     echo "local client"
 else
-    set -- unknown_command too_long_commandline peek_ok peek_not_found \
-        peek_bad_format peek_delayed touch_bad_format bury_bad_format \
-        kickjob_bad_format kickjob_delayed too_big job_size_invalid job_size_max_plus_1 \
-        delete_ready delete_bad_format negative_delay garbage_priority \
-        negative_priority max_priority too_big_priority small_delay \
-        zero_delay release_bad_format omit_time_left statsjob_ck_format ttrlarge ttr_small \
-        delayed_to_ready put_in_drain \
-        touch_not_found release_not_found reserve_job_already_reserved \
-        reserve_job_ready reserve_job_delayed reserve_job_buried \
-        peek_buried_kick kickjob_buried delete_reserved_by_other \
-        pause unpause_tube reserve_ttr_deadline_soon reserve_job_ttr_deadline_soon \
-        close_releases_job quit_releases_job
+    if [ "$named" = true ]; then
+        set --
+    else
+        set -- unknown_command too_long_commandline peek_ok peek_not_found \
+            peek_bad_format peek_delayed touch_bad_format bury_bad_format \
+            kickjob_bad_format kickjob_delayed too_big job_size_invalid job_size_max_plus_1 \
+            delete_ready delete_bad_format negative_delay garbage_priority \
+            negative_priority max_priority too_big_priority small_delay \
+            zero_delay release_bad_format omit_time_left statsjob_ck_format ttrlarge ttr_small \
+            delayed_to_ready put_in_drain \
+            touch_not_found release_not_found reserve_job_already_reserved \
+            reserve_job_ready reserve_job_delayed reserve_job_buried \
+            peek_buried_kick kickjob_buried delete_reserved_by_other \
+            pause unpause_tube reserve_ttr_deadline_soon reserve_job_ttr_deadline_soon \
+            close_releases_job quit_releases_job
+    fi
+    set -- "$@" multi_tube underscore 2cmdpacket stats_tube reserve_with_timeout_2conns \
+        list_tube use_tube_long longest_command
 fi
 {
     echo '#include <stdint.h>'

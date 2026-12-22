@@ -626,7 +626,7 @@ fn a_pause_names_its_own_tube_and_a_miss_does_not_consult_the_clock() {
     check_transport(
         "tests/beanstalkd/group_wire.rails",
         include_str!("beanstalkd/group_wire.rails"),
-        150,
+        194,
     );
 }
 
