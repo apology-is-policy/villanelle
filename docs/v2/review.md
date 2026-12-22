@@ -3305,14 +3305,13 @@ tube of their job (oracle section 16.597). A connection that ends returns its
 jobs, then drops its watches and the tube it uses, and a kick with a bound
 acts on the selected tube (oracle section 16.598). The server's report counts
 the jobs, tubes and connections over all tubes (oracle section 16.599).
-A pause, a report and a choice of tube by name are written, and no command
-reaches them yet. A delivery says which tube its job came from (oracle section
-16.600). A connection waits with one request on all the tubes that it watches
-(oracle sections 16.601 and 16.602). Every command takes named tubes (oracle
-section 16.603), but the dispatcher still offers jobs only from `default`.
-The queue keeps the next job, delay and pause of every tube in three heaps
-from the third tube on, and a fixture compares them with a new scan after
-each operation (oracle section 16.605). The dispatcher does not read them yet.
+A connection waits with one request on all the tubes that it watches (oracle
+sections 16.600 to 16.602), and every command takes named tubes (oracle section
+16.603). The queue keeps the next job, delay and pause of every tube, in three
+heaps from the third tube on (oracle section 16.604), and a fixture compares
+them with a new scan after each operation (oracle section 16.605). The
+dispatcher, the clock and the alarm of the listener read them, so jobs go out
+from every tube (oracle section 16.606). The log is not in the server yet.
 
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to

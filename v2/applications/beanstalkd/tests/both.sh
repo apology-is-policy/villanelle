@@ -1,7 +1,5 @@
 #!/bin/sh
-# Run the 44 upstream cases and seven clients on both servers.
-# tube_lifetime.rs and copy_lifetime.rs are not among them: they need
-# named tubes, which the port's server does not have yet.
+# Run the 52 upstream cases and twelve clients on both servers.
 #
 # On Linux stall.rs and reader.rs are left out. The original loses the
 # timer of a quiet connection there: conn_timeout reads the clock again,
@@ -32,7 +30,8 @@ compare() {
 echo "== testserv.c"
 "$here/upstream.sh" "$1" "$2" || failed=" testserv.c"
 large=
-for name in client observe holds wake_order hangup; do
+for name in client observe holds wake_order hangup \
+    tube_lifetime copy_lifetime cross_tube cross_lease cross_watch; do
     compare "$name" "$1" "$2"
 done
 if [ "$(uname)" != Linux ]; then
@@ -45,4 +44,4 @@ if [ -n "$failed" ]; then
     echo "failed:$failed" >&2
     exit 1
 fi
-echo "44 cases and $passed clients on both servers"
+echo "52 cases and $passed clients on both servers"

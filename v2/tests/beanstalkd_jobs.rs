@@ -1251,7 +1251,7 @@ fn a_worsening_winner_invalidates_the_cached_tube_heads() {
     check_client(
         "head_cache",
         include_str!("beanstalkd/head_cache.rails"),
-        270,
+        300,
     );
 }
 
@@ -1388,6 +1388,42 @@ fn an_offer_refreshes_the_actual_tube_after_claim_retry_or_a_lost_reply() {
         "offer_heads",
         include_str!("beanstalkd/offer_heads.rails"),
         168,
+    );
+}
+
+#[test]
+fn ready_jobs_across_all_watches_compete_by_priority_then_id_before_selecting_a_worker() {
+    check_client(
+        "global_heads",
+        include_str!("beanstalkd/global_heads.rails"),
+        252,
+    );
+}
+
+#[test]
+fn a_turn_promotes_one_due_job_in_listing_order_then_resumes_all_due_pauses() {
+    check_client(
+        "global_clock",
+        include_str!("beanstalkd/global_clock.rails"),
+        274,
+    );
+}
+
+#[test]
+fn an_earlier_deadline_on_another_tube_wakes_the_listener_once() {
+    check_client(
+        "global_alarm",
+        include_str!("beanstalkd/global_alarm.rails"),
+        200,
+    );
+}
+
+#[test]
+fn a_waiter_can_take_the_first_job_due_before_a_higher_priority_job_is_ready() {
+    check_client(
+        "global_tick",
+        include_str!("beanstalkd/global_tick.rails"),
+        360,
     );
 }
 

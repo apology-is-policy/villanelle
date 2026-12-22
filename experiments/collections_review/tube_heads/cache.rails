@@ -53,9 +53,15 @@ pub control changed(q: &~cache, d: &catalog.directory, slot: usize)
 │ ■ updated
 ╵
 
-control lookup(q: &cache, how: scan.query) ■ hit │ miss
+control lookup(q: &cache, how: scan.query) ■ hit │ miss │ partial
+│ Δ how
+│ ├ timers → ■ partial
+│ ├ offer  → ■ partial
+│ ├ look →
+│ │ ┆ ? q.dirty → ■ miss
+│ │ ┆ ■ hit
+│ └ resume {now}
 │ ? q.dirty → ■ miss
-│ Δ how: look → ■ hit │ resume {now}
 │ Δ q.best.pause: none → ■ hit │ item {p}
 │ ? p.rank ≤ now → ■ miss
 │ ■ hit
@@ -65,6 +71,11 @@ pub control select(q: &~cache, d: &~catalog.directory, how: scan.query)
     ■ found {value: scan.heads} │ inconsistent
 │ Δ lookup(q, how)
 │ ├ hit → ■ found {q.best}
+│ ├ partial →
+│ │ ┆ ┄ A partial walk can resume a tube but cannot fill all
+│ │ ┆ ┄ three fields. Leave the next full walk pending.
+│ │ ┆ q.dirty ← true
+│ │ ┆ forward scan.select(~d, how)
 │ └ miss
 │ q.dirty ← true
 │ Δ scan.select(~d, how)
