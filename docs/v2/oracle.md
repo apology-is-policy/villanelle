@@ -8881,7 +8881,8 @@ ratio over 1.2 is the miss of the exit of phase 4:
   (section 16.209);
 - `current`: 10 of 1,296, the worst 1.252. Two workloads are over in both
   link orders of a machine, random ranks at 4,096 rows on the two EPYC
-  9V74, at 1.205 to 1.221. That gap is open. On those machines the
+  9V74, at 1.205 to 1.221. That gap closed on 22 December 2026 (RB36, at
+  the end of this section). On those machines the
   inserting patterns average 0.93 to 1.07 by size up to 65 rows, where
   most of the work is the insertion, and 1.03 to 1.21 from 257 rows,
   where most of it is merging.
@@ -8928,6 +8929,23 @@ machines timed (SHA-256 `2c892eaa…7045`); those of `08ec7258` and
 `53bb30f3` were built from the commits by the run. Not measured: Apple silicon (the macOS clock
 steps by a microsecond, too coarse for the small workloads), other row
 types and comparators, other AMD processors.
+
+The gap was the reading of the comparator (review finding RB36). The merge is
+written in LLVM IR by `codegen/guarded_merge.rs`, which told LLVM only of a
+comparator of a `copy struct` that no move of an element changes it. The
+library's comparators may be of any kind, and for the others the loop of the
+merge loaded the direction again for every element. Since 22 December 2026 the
+merge marks its rule `noalias readonly` for every kind: the runs are lent
+exclusively, and a type that holds a cell implements no trait ([W16]).
+`a_merge_reads_its_rule_once_rb36` (`v2/tests/library_stable_sort.rs`) asks for
+the attributes with a `copy struct`, a `struct`, and one that owns a string.
+Timed the same day on two EPYC 9V74, an EPYC 9V45, an EPYC 7763, a Neoverse-V3
+and a Neoverse-N2, none of 1,296 ratios to Rust is over 1.2 (worst 1.196),
+where 7 were before the change, each of them random ranks at 4,096 rows on an
+EPYC 9V74. There the change takes the ratio from 1.18 to 1.23 down to 1.03 to
+1.07 (`experiments/collections_review/powersort_native/merge_rule`). No Intel
+processor was among the machines. The same marking of every shared borrow was
+measured beside it and rejected: with Clang 15, 39 ratios are over 1.2.
 
 ### 16.213 The length and the boundaries of a string literal, 14 December 2026
 

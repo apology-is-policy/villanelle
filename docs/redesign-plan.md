@@ -401,6 +401,15 @@ told apart:
 The alternatives were the same move private to the library, as the guarded
 merge is, and insertion by swaps with the misses recorded.
 
+The comparator was the compiler's work, as the last point says. Since
+14 December compiled code marks a borrowed struct, so that the scan of an
+insertion reads the comparator once, and 10 of 1,296 ratios were over 1.2×
+(oracle section 16.212). Since 22 December the merge says the same of its
+comparator (review finding RB36), and none is, on six hosted machines with
+AMD and Arm processors; the worst is 1.196×
+(`experiments/collections_review/powersort_native/merge_rule`). An
+Intel processor is still to be measured before the exit of the sort is judged.
+
 The counted B+tree was measured the same day (`experiments/collections_review`,
 "The counted B+tree"). At 4,096 and 32,768 entries it took 0.70 to 0.81 times
 `BTreeMap`'s time on random updates of u32 keys and 1.04 to 1.27 times for
