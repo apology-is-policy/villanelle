@@ -2211,7 +2211,7 @@ fn count_only_files_that_exist_and_keep_the_current_writer() {
     check_replay(
         "log_retained",
         include_str!("beanstalkd/log_retained.rails"),
-        228,
+        238,
     );
 }
 
@@ -2227,4 +2227,78 @@ fn the_jobs_in_the_log_stand_in_the_order_of_their_last_full_record() {
         include_str!("beanstalkd/log_living.rails"),
         181,
     );
+}
+
+/// The model knows the length of each record in its file and nothing else.
+#[test]
+fn a_replay_charges_each_job_with_its_last_full_record_and_what_follows_it() {
+    let mut cases = String::new();
+    let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
+    let mut draw = |n: u64| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        seed % n
+    };
+    let (mut moved, mut grown, mut gone, mut ignored) = (0, 0, 0, 0);
+    for case in 0..64 {
+        let mut jobs: Vec<(u64, u64)> = Vec::new();
+        let mut files = Vec::new();
+        for version in [case & 1, case >> 1 & 1].map(|old| 7 - 2 * old) {
+            let encode = if version == 5 { legacy_frame } else { frame };
+            let mut file = (version as u32).to_le_bytes().to_vec();
+            for _ in 0..draw(10) {
+                let id = 1 + draw(4);
+                let body = vec![b'x'; 5 * id as usize];
+                let record = Record {
+                    id,
+                    delay: 0,
+                    ttr: 3_000 * if version == 5 { 1_000 } else { 1_000_000 },
+                    size: body.len() as u32 + 2,
+                    created: 7,
+                    deadline: 0,
+                    state: [1, 3][draw(2) as usize],
+                    ..SAMPLE
+                };
+                let at = jobs.iter().position(|job| job.0 == id);
+                let bytes = match draw(5) {
+                    0 | 1 => {
+                        let name = [&b"a"[..], b"blue", b"longer-name"][draw(3) as usize];
+                        let bytes = encode(name, record, &body);
+                        moved += usize::from(at.is_some_and(|at| at + 1 < jobs.len()));
+                        at.map(|at| jobs.remove(at));
+                        jobs.push((id, bytes.len() as u64));
+                        bytes
+                    }
+                    2 | 3 => {
+                        let bytes = encode(b"", record, b"");
+                        match at {
+                            Some(at) => jobs[at].1 += bytes.len() as u64,
+                            None => ignored += 1,
+                        }
+                        grown += usize::from(at.is_some());
+                        bytes
+                    }
+                    _ => {
+                        gone += usize::from(at.is_some());
+                        at.map(|at| jobs.remove(at));
+                        encode(b"", Record { state: 0, ..record }, b"")
+                    }
+                };
+                file.extend(bytes);
+            }
+            files.push(file);
+        }
+        let (ids, bytes): (Vec<_>, Vec<_>) = jobs.into_iter().unzip();
+        let total: u64 = bytes.iter().sum();
+        writeln!(
+            cases,
+            "//! run charged({:?}, {:?}) => done seen {{{ids:?}, {bytes:?}, {total}}}",
+            files[0], files[1]
+        )
+        .unwrap();
+    }
+    // What the sequences reach, so that no change to them leaves a rule out.
+    assert!(moved > 20 && grown > 40 && gone > 20 && ignored > 10);
+    beanstalkd::check_cases("tests/beanstalkd/log_charged.rails", &cases, 64);
 }
