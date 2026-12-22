@@ -30,6 +30,7 @@ mod first;
 mod guarded_merge;
 mod host_wait;
 mod links;
+mod loops;
 mod root_cancel;
 mod tasks;
 mod text_join;
@@ -9434,6 +9435,13 @@ fn emit_pop_first(
 // ---------------------------------------------------------------------------
 // Module-level LLVM IR emission (`emit_llvm`)
 // ---------------------------------------------------------------------------
+
+/// The module `ir` with a wish on each loop to begin at a multiple of 32 bytes
+/// in the machine code (review finding RB37). It is for x86-64: on the Arm
+/// processors that were timed it makes small loops 1 to 4 % slower.
+pub fn align_loops(ir: &str) -> String {
+    loops::aligned(ir)
+}
 
 /// Emits the textual LLVM IR module for all functions, boundaries, and controls
 /// of `program`.
