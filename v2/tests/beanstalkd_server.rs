@@ -39,7 +39,7 @@ use std::{
 use traffic::connect;
 
 fn exercise(exe: &Path) {
-    let usage = "usage: queue [-l 127.0.0.1|unix:path] [-p port] [-z max-job-bytes] [-b directory] [-s file-bytes]\n";
+    let usage = "usage: queue [-l 127.0.0.1|unix:path] [-p port] [-z max-job-bytes] [-b directory] [-s file-bytes] [-f milliseconds | -F]\n";
     Server::spawn(exe, &["-h"]).expect(0, usage, "");
     for args in [
         &["-l", "0.0.0.0"][..],
@@ -65,6 +65,16 @@ fn exercise(exe: &Path) {
         &["-s", "2147479553"],
         &["-s4294967300"],
         &["-s4b"],
+        &["-f"],
+        &["-f", ""],
+        &["-f+1"],
+        &["-f", " 1"],
+        &["-f-1"],
+        &["-f", "9223372036855"],
+        &["-f18446744073709551616"],
+        &["-f0s"],
+        &["-F1"],
+        &["-F", "1"],
         &["-x", "unused"],
         &["-"],
         &["ignored"],
@@ -226,6 +236,7 @@ fn the_sender_reoffers_the_same_suffix_after_timeout_and_deletion() {
             "directory",
             "writer",
             "append",
+            "sync",
             "scan",
             "segment",
         ];

@@ -11,7 +11,7 @@ import "../../applications/beanstalkd/session.rails" as session
 control erase(
     common: &cell<session.queue>, group: &cell<active.journal>, book: &~held.ledger, id: u64
 ) ■ seen {tag: u8, number: u32, errors: usize}
-    uses file.write
+    uses clock.read, file.write
 │ Δ active.remove(common, group, ~book, id)
 │ ├ deleted → ■ seen {0, 0, 0}
 │ ├ missing → ■ seen {6, 0, 0}
@@ -39,7 +39,7 @@ pub control modify(
     op: ownership.change
 )
     ■ seen {tag: u8, until: i64, number: u32, errors: usize}
-    uses file.write
+    uses clock.read, file.write
 │ Δ active.alter(common, group, ~book, 1, op)
 │ ├ touched {time} → ■ seen {0, time, 0, 0}
 │ ├ buried         → ■ seen {12, 0, 0, 0}
@@ -70,7 +70,7 @@ pub control sequence(disk: bool, action: u8, limit: u32, prior: u64)
           closes: usize
       }
     ■ broken
-    uses file.write
+    uses clock.read, file.write
 │ Δ upload.setup("blue", 0, limit): made {~q, key} │ broken → ■ broken
 │ ? ¬disk →
 │ ┆ Δ stats.memory(): made {empty}
