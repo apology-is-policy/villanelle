@@ -115,6 +115,7 @@ fn the_compiled_client_exchanges_binary_jobs_and_errors_with_a_real_peer() {
             "directory",
             "writer",
             "append",
+            "sync",
         ],
         Some("tests/beanstalkd/exchange.rails"),
         "twenty-seven socket exchanges\n",
@@ -160,6 +161,7 @@ fn the_producer_can_finish_while_a_peer_is_idle_or_has_not_connected() {
             "directory",
             "writer",
             "append",
+            "sync",
         ],
         Some("tests/beanstalkd/peers.rails"),
         "three two-client exchanges over loopback\n",
@@ -205,6 +207,7 @@ fn the_listener_waits_for_a_real_deadline_and_leaves_a_peer_in_the_backlog() {
             "directory",
             "writer",
             "append",
+            "sync",
         ],
         Some("tests/beanstalkd/timed.rails"),
         "a timed poll, two withdrawals and three accepted peers\n",
@@ -228,6 +231,7 @@ fn the_service_collects_completed_clients_and_closes_all_peers_on_admission_fail
             "directory",
             "writer",
             "append",
+            "sync",
         ],
         Some("tests/beanstalkd/service.rails"),
         "five service runs, nine connections closed once\n",
@@ -300,6 +304,7 @@ fn the_queue_entry_restores_both_handlers_even_when_one_call_fails() {
             "directory",
             "writer",
             "append",
+            "sync",
             "scan",
             "segment",
         ],
@@ -403,6 +408,7 @@ fn the_alarm_is_replaced_once_and_quiet_peers_have_no_timer() {
             "directory",
             "writer",
             "append",
+            "sync",
         ],
         Some("tests/beanstalkd/active_alarm.rails"),
         "two listener runs, six timers, two withdrawals, four expiries\n",
@@ -523,7 +529,7 @@ fn recover_and_append_the_first_job_then_reopen_both_generations() {
 fn write_two_uploads_under_both_scheduler_choices_and_both_spawn_orders() {
     fixture(
         "log_clients_disk",
-        &["directory", "writer"],
+        &["directory", "writer", "clock", "sync"],
         Some("tests/beanstalkd/log_clients.rails"),
         "132 two-client histories with both task choices and both spawn orders\n",
     );
@@ -543,7 +549,7 @@ fn a_failed_deletion_reappears_only_when_a_new_reader_reopens_the_files() {
 fn the_last_client_can_delete_first_without_moving_another_owners_ledger() {
     fixture(
         "log_delete_clients",
-        &["directory", "writer"],
+        &["directory", "writer", "clock", "sync"],
         Some("tests/beanstalkd/log_delete_clients.rails"),
         "160 deletion races with both task choices and both spawn orders\n",
     );
@@ -553,7 +559,7 @@ fn the_last_client_can_delete_first_without_moving_another_owners_ledger() {
 fn a_held_job_keeps_its_claim_when_an_update_cannot_be_booked() {
     fixture(
         "log_alter",
-        &["directory", "writer"],
+        &["directory", "writer", "clock", "sync"],
         Some("tests/beanstalkd/log_alter.rails"),
         "148 changes of a held job with booking and append failures\n",
     );
@@ -563,7 +569,7 @@ fn a_held_job_keeps_its_claim_when_an_update_cannot_be_booked() {
 fn a_kick_has_a_record_before_a_waiter_receives_the_job() {
     fixture(
         "log_dispatch",
-        &["directory", "writer"],
+        &["directory", "writer", "sync"],
         Some("tests/beanstalkd/log_dispatch.rails"),
         "400 kicks with two waiting clients and a guard on each record\n",
     );
@@ -581,6 +587,7 @@ fn the_listener_shares_one_journal_across_a_producer_and_a_waiting_worker() {
             "alarm",
             "hangup",
             "directory",
+            "sync",
         ],
         Some("tests/beanstalkd/log_service.rails"),
         "16 runs with two clients and a shared journal, 32 sockets closed\n",
@@ -605,10 +612,44 @@ fn a_failed_restart_reports_the_cause_and_every_cleanup_error() {
             "directory",
             "writer",
             "append",
+            "sync",
             "scan",
             "segment",
         ],
         Some("applications/beanstalkd/server.rails"),
         "80 queue entries kept the launch and cleanup results in order\n",
+    );
+}
+
+#[test]
+fn a_failed_sync_keeps_the_interrupted_calls_and_the_selected_file_distinct() {
+    fixture(
+        "log_sync",
+        &["directory", "writer"],
+        Some("tests/beanstalkd/log_sync.rails"),
+        "120 pairs of sync decisions across two open files\n",
+    );
+}
+
+#[test]
+fn the_listener_syncs_after_the_selected_interval_on_both_sockets() {
+    fixture(
+        "log_interval",
+        &[
+            "listener",
+            "read",
+            "write",
+            "incoming",
+            "alarm",
+            "process",
+            "drain",
+            "hangup",
+            "directory",
+            "writer",
+            "scan",
+            "segment",
+        ],
+        Some("applications/beanstalkd/server.rails"),
+        "32 listener runs checked the sync calls after five writes\n",
     );
 }

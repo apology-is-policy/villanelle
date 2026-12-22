@@ -735,6 +735,11 @@ gets `OUT_OF_MEMORY`.
 - *A failed write* stops the server: the client gets no answer, and the other
   connections are closed. The original warns, goes on without its log and
   answers `INSERTED` for jobs that a restart loses.
+- *Power failures.* The server calls `fsync` after a record if the last call is at
+  least 50 milliseconds old. `-f MS` sets another interval, `-f 0` calls it for
+  every record and `-F` never. What was written after the last call can be lost
+  when the machine stops, but not when only the server does. A failed call is
+  reported and changes nothing else.
 - *A port in use* is found before the log is opened.
 
 ## Running upstream tests
