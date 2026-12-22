@@ -1,0 +1,658 @@
+[
+{
+"file": "dispatch.rails",
+"line": 17,
+"control": "next",
+"kind": "inconsistent->idle",
+"old": "│ Δ session.binding(q): valid │ inconsistent → ■ inconsistent",
+"new": "│ Δ session.binding(q): valid │ inconsistent → ■ idle"
+},
+{
+"file": "dispatch.rails",
+"line": 17,
+"control": "next",
+"kind": "no call",
+"old": "│ Δ session.binding(q): valid │ inconsistent → ■ inconsistent",
+"new": null
+},
+{
+"file": "dispatch.rails",
+"line": 18,
+"control": "next",
+"kind": "inconsistent->idle",
+"old": "│ ? len(t.seats.lists.lines) ≠ len(q.tubes.states) → ■ inconsistent",
+"new": "│ ? len(t.seats.lists.lines) ≠ len(q.tubes.states) → ■ idle"
+},
+{
+"file": "dispatch.rails",
+"line": 18,
+"control": "next",
+"kind": "no guard",
+"old": "│ ? len(t.seats.lists.lines) ≠ len(q.tubes.states) → ■ inconsistent",
+"new": null
+},
+{
+"file": "dispatch.rails",
+"line": 18,
+"control": "next",
+"kind": "≠ -> =",
+"old": "│ ? len(t.seats.lists.lines) ≠ len(q.tubes.states) → ■ inconsistent",
+"new": "│ ? len(t.seats.lists.lines) = len(q.tubes.states) → ■ inconsistent"
+},
+{
+"file": "dispatch.rails",
+"line": 19,
+"control": "next",
+"kind": "inconsistent->idle",
+"old": "│ ? u64(q.tubes.states[0].waiting) ≠ u64(len(t.seats.lists.lines[0].entries)) → ■ inconsistent",
+"new": "│ ? u64(q.tubes.states[0].waiting) ≠ u64(len(t.seats.lists.lines[0].entries)) → ■ idle"
+},
+{
+"file": "dispatch.rails",
+"line": 19,
+"control": "next",
+"kind": "no guard",
+"old": "│ ? u64(q.tubes.states[0].waiting) ≠ u64(len(t.seats.lists.lines[0].entries)) → ■ inconsistent",
+"new": null
+},
+{
+"file": "dispatch.rails",
+"line": 19,
+"control": "next",
+"kind": "≠ -> =",
+"old": "│ ? u64(q.tubes.states[0].waiting) ≠ u64(len(t.seats.lists.lines[0].entries)) → ■ inconsistent",
+"new": "│ ? u64(q.tubes.states[0].waiting) = u64(len(t.seats.lists.lines[0].entries)) → ■ inconsistent"
+},
+{
+"file": "dispatch.rails",
+"line": 20,
+"control": "next",
+"kind": "inconsistent->idle",
+"old": "│ ? q.tubes.states[0].waiting > q.waiting ∨ q.waiting > q.people.workers → ■ inconsistent",
+"new": "│ ? q.tubes.states[0].waiting > q.waiting ∨ q.waiting > q.people.workers → ■ idle"
+},
+{
+"file": "dispatch.rails",
+"line": 20,
+"control": "next",
+"kind": "no guard",
+"old": "│ ? q.tubes.states[0].waiting > q.waiting ∨ q.waiting > q.people.workers → ■ inconsistent",
+"new": null
+},
+{
+"file": "dispatch.rails",
+"line": 20,
+"control": "next",
+"kind": "> -> ≥",
+"old": "│ ? q.tubes.states[0].waiting > q.waiting ∨ q.waiting > q.people.workers → ■ inconsistent",
+"new": "│ ? q.tubes.states[0].waiting ≥ q.waiting ∨ q.waiting > q.people.workers → ■ inconsistent"
+},
+{
+"file": "dispatch.rails",
+"line": 20,
+"control": "next",
+"kind": "> -> ≥",
+"old": "│ ? q.tubes.states[0].waiting > q.waiting ∨ q.waiting > q.people.workers → ■ inconsistent",
+"new": "│ ? q.tubes.states[0].waiting > q.waiting ∨ q.waiting ≥ q.people.workers → ■ inconsistent"
+},
+{
+"file": "dispatch.rails",
+"line": 20,
+"control": "next",
+"kind": "∨ -> ∧",
+"old": "│ ? q.tubes.states[0].waiting > q.waiting ∨ q.waiting > q.people.workers → ■ inconsistent",
+"new": "│ ? q.tubes.states[0].waiting > q.waiting ∧ q.waiting > q.people.workers → ■ inconsistent"
+},
+{
+"file": "dispatch.rails",
+"line": 23,
+"control": "next",
+"kind": "inconsistent->idle",
+"old": "│ └ inconsistent → ■ inconsistent",
+"new": "│ └ inconsistent → ■ idle"
+},
+{
+"file": "dispatch.rails",
+"line": 24,
+"control": "next",
+"kind": "idle->inconsistent",
+"old": "│ Δ v.ready: none → ■ idle │ item {job}",
+"new": "│ Δ v.ready: none → ■ inconsistent │ item {job}"
+},
+{
+"file": "dispatch.rails",
+"line": 26,
+"control": "next",
+"kind": "inconsistent->idle",
+"old": "│ ? slot ≥ len(q.tubes.states) → ■ inconsistent",
+"new": "│ ? slot ≥ len(q.tubes.states) → ■ idle"
+},
+{
+"file": "dispatch.rails",
+"line": 26,
+"control": "next",
+"kind": "no guard",
+"old": "│ ? slot ≥ len(q.tubes.states) → ■ inconsistent",
+"new": null
+},
+{
+"file": "dispatch.rails",
+"line": 26,
+"control": "next",
+"kind": "≥ -> >",
+"old": "│ ? slot ≥ len(q.tubes.states) → ■ inconsistent",
+"new": "│ ? slot > len(q.tubes.states) → ■ inconsistent"
+},
+{
+"file": "dispatch.rails",
+"line": 27,
+"control": "next",
+"kind": "inconsistent->idle",
+"old": "│ ? len(q.tubes.states[slot].ready) = 0 → ■ inconsistent",
+"new": "│ ? len(q.tubes.states[slot].ready) = 0 → ■ idle"
+},
+{
+"file": "dispatch.rails",
+"line": 27,
+"control": "next",
+"kind": "no guard",
+"old": "│ ? len(q.tubes.states[slot].ready) = 0 → ■ inconsistent",
+"new": null
+},
+{
+"file": "dispatch.rails",
+"line": 27,
+"control": "next",
+"kind": "= -> ≠",
+"old": "│ ? len(q.tubes.states[slot].ready) = 0 → ■ inconsistent",
+"new": "│ ? len(q.tubes.states[slot].ready) ≠ 0 → ■ inconsistent"
+},
+{
+"file": "dispatch.rails",
+"line": 27,
+"control": "next",
+"kind": "first slot",
+"old": "│ ? len(q.tubes.states[slot].ready) = 0 → ■ inconsistent",
+"new": "│ ? len(q.tubes.states[0].ready) = 0 → ■ inconsistent"
+},
+{
+"file": "dispatch.rails",
+"line": 28,
+"control": "next",
+"kind": "first slot",
+"old": "│ first := q.tubes.states[slot].ready[0]",
+"new": "│ first := q.tubes.states[0].ready[0]"
+},
+{
+"file": "dispatch.rails",
+"line": 29,
+"control": "next",
+"kind": "inconsistent->idle",
+"old": "│ ? first.rank ≠ job.rank ∨ first.key.id ≠ job.tie → ■ inconsistent",
+"new": "│ ? first.rank ≠ job.rank ∨ first.key.id ≠ job.tie → ■ idle"
+},
+{
+"file": "dispatch.rails",
+"line": 29,
+"control": "next",
+"kind": "no guard",
+"old": "│ ? first.rank ≠ job.rank ∨ first.key.id ≠ job.tie → ■ inconsistent",
+"new": null
+},
+{
+"file": "dispatch.rails",
+"line": 29,
+"control": "next",
+"kind": "≠ -> =",
+"old": "│ ? first.rank ≠ job.rank ∨ first.key.id ≠ job.tie → ■ inconsistent",
+"new": "│ ? first.rank = job.rank ∨ first.key.id ≠ job.tie → ■ inconsistent"
+},
+{
+"file": "dispatch.rails",
+"line": 29,
+"control": "next",
+"kind": "≠ -> =",
+"old": "│ ? first.rank ≠ job.rank ∨ first.key.id ≠ job.tie → ■ inconsistent",
+"new": "│ ? first.rank ≠ job.rank ∨ first.key.id = job.tie → ■ inconsistent"
+},
+{
+"file": "dispatch.rails",
+"line": 29,
+"control": "next",
+"kind": "∨ -> ∧",
+"old": "│ ? first.rank ≠ job.rank ∨ first.key.id ≠ job.tie → ■ inconsistent",
+"new": "│ ? first.rank ≠ job.rank ∧ first.key.id ≠ job.tie → ■ inconsistent"
+},
+{
+"file": "dispatch.rails",
+"line": 31,
+"control": "next",
+"kind": "inconsistent->idle",
+"old": "│ ├ idle               → ■ inconsistent",
+"new": "│ ├ idle               → ■ idle"
+},
+{
+"file": "dispatch.rails",
+"line": 34,
+"control": "next",
+"kind": "inconsistent->idle",
+"old": "│ └ inconsistent       → ■ inconsistent",
+"new": "│ └ inconsistent       → ■ idle"
+},
+{
+"file": "next_tick.rails",
+"line": 31,
+"control": "first",
+"kind": "< -> ≤",
+"old": "│ └ item {p} → ■ found {plan.at {? job.rank < p.rank → job.rank │ p.rank}}",
+"new": "│ └ item {p} → ■ found {plan.at {? job.rank ≤ p.rank → job.rank │ p.rank}}"
+},
+{
+"file": "service_alarm.rails",
+"line": 10,
+"control": "read",
+"kind": "no call",
+"old": "│ Δ session.binding(q): valid │ inconsistent → ■ inconsistent",
+"new": null
+},
+{
+"file": "service_alarm.rails",
+"line": 22,
+"control": "watch",
+"kind": "inconsistent->busy",
+"old": "│ Δ read(common): found {target} │ inconsistent → ■ inconsistent",
+"new": "│ Δ read(common): found {target} │ inconsistent → ■ busy"
+},
+{
+"file": "service_alarm.rails",
+"line": 29,
+"control": "changed",
+"kind": "inconsistent->sent",
+"old": "│ Δ read(common): found {now} │ inconsistent → ■ inconsistent",
+"new": "│ Δ read(common): found {now} │ inconsistent → ■ sent"
+},
+{
+"file": "session.rails",
+"line": 371,
+"control": "advance",
+"kind": "≤ -> <",
+"old": "│   ┆ ? due.rank ≤ now →",
+"new": "│   ┆ ? due.rank < now →"
+},
+{
+"file": "session.rails",
+"line": 373,
+"control": "advance",
+"kind": "inconsistent->changed",
+"old": "│   ┆ ┆ Δ selected(q, slot): valid │ inconsistent → ■ inconsistent",
+"new": "│   ┆ ┆ Δ selected(q, slot): valid │ inconsistent → ■ changed"
+},
+{
+"file": "session.rails",
+"line": 373,
+"control": "advance",
+"kind": "no call",
+"old": "│   ┆ ┆ Δ selected(q, slot): valid │ inconsistent → ■ inconsistent",
+"new": null
+},
+{
+"file": "session.rails",
+"line": 374,
+"control": "advance",
+"kind": "inconsistent->changed",
+"old": "│   ┆ ┆ ? u64(q.tubes.labels[slot].at) ≠ due.tie → ■ inconsistent",
+"new": "│   ┆ ┆ ? u64(q.tubes.labels[slot].at) ≠ due.tie → ■ changed"
+},
+{
+"file": "session.rails",
+"line": 374,
+"control": "advance",
+"kind": "no guard",
+"old": "│   ┆ ┆ ? u64(q.tubes.labels[slot].at) ≠ due.tie → ■ inconsistent",
+"new": null
+},
+{
+"file": "session.rails",
+"line": 374,
+"control": "advance",
+"kind": "≠ -> =",
+"old": "│   ┆ ┆ ? u64(q.tubes.labels[slot].at) ≠ due.tie → ■ inconsistent",
+"new": "│   ┆ ┆ ? u64(q.tubes.labels[slot].at) = due.tie → ■ inconsistent"
+},
+{
+"file": "session.rails",
+"line": 374,
+"control": "advance",
+"kind": "first slot",
+"old": "│   ┆ ┆ ? u64(q.tubes.labels[slot].at) ≠ due.tie → ■ inconsistent",
+"new": "│   ┆ ┆ ? u64(q.tubes.labels[0].at) ≠ due.tie → ■ inconsistent"
+},
+{
+"file": "session.rails",
+"line": 375,
+"control": "advance",
+"kind": "inconsistent->changed",
+"old": "│   ┆ ┆ ? len(q.tubes.states[slot].delayed) = 0 → ■ inconsistent",
+"new": "│   ┆ ┆ ? len(q.tubes.states[slot].delayed) = 0 → ■ changed"
+},
+{
+"file": "session.rails",
+"line": 375,
+"control": "advance",
+"kind": "no guard",
+"old": "│   ┆ ┆ ? len(q.tubes.states[slot].delayed) = 0 → ■ inconsistent",
+"new": null
+},
+{
+"file": "session.rails",
+"line": 375,
+"control": "advance",
+"kind": "= -> ≠",
+"old": "│   ┆ ┆ ? len(q.tubes.states[slot].delayed) = 0 → ■ inconsistent",
+"new": "│   ┆ ┆ ? len(q.tubes.states[slot].delayed) ≠ 0 → ■ inconsistent"
+},
+{
+"file": "session.rails",
+"line": 375,
+"control": "advance",
+"kind": "first slot",
+"old": "│   ┆ ┆ ? len(q.tubes.states[slot].delayed) = 0 → ■ inconsistent",
+"new": "│   ┆ ┆ ? len(q.tubes.states[0].delayed) = 0 → ■ inconsistent"
+},
+{
+"file": "session.rails",
+"line": 376,
+"control": "advance",
+"kind": "inconsistent->changed",
+"old": "│   ┆ ┆ ? q.tubes.states[slot].delayed[0].rank ≠ due.rank → ■ inconsistent",
+"new": "│   ┆ ┆ ? q.tubes.states[slot].delayed[0].rank ≠ due.rank → ■ changed"
+},
+{
+"file": "session.rails",
+"line": 376,
+"control": "advance",
+"kind": "no guard",
+"old": "│   ┆ ┆ ? q.tubes.states[slot].delayed[0].rank ≠ due.rank → ■ inconsistent",
+"new": null
+},
+{
+"file": "session.rails",
+"line": 376,
+"control": "advance",
+"kind": "≠ -> =",
+"old": "│   ┆ ┆ ? q.tubes.states[slot].delayed[0].rank ≠ due.rank → ■ inconsistent",
+"new": "│   ┆ ┆ ? q.tubes.states[slot].delayed[0].rank = due.rank → ■ inconsistent"
+},
+{
+"file": "session.rails",
+"line": 376,
+"control": "advance",
+"kind": "first slot",
+"old": "│   ┆ ┆ ? q.tubes.states[slot].delayed[0].rank ≠ due.rank → ■ inconsistent",
+"new": "│   ┆ ┆ ? q.tubes.states[0].delayed[0].rank ≠ due.rank → ■ inconsistent"
+},
+{
+"file": "session.rails",
+"line": 377,
+"control": "advance",
+"kind": "first slot",
+"old": "│   ┆ ┆ Δ schedule.promote(~q.tubes.states[slot], ~q.pool.places, q.pool.directory, now)",
+"new": "│   ┆ ┆ Δ schedule.promote(~q.tubes.states[0], ~q.pool.places, q.pool.directory, now)"
+},
+{
+"file": "session.rails",
+"line": 378,
+"control": "advance",
+"kind": "changed->idle",
+"old": "│   ┆ ┆ ├ ready        → Δ refresh(~q, slot): updated → ■ changed │ inconsistent → ■ inconsistent",
+"new": "│   ┆ ┆ ├ ready        → Δ refresh(~q, slot): updated → ■ idle │ inconsistent → ■ inconsistent"
+},
+{
+"file": "session.rails",
+"line": 378,
+"control": "advance",
+"kind": "inconsistent->changed",
+"old": "│   ┆ ┆ ├ ready        → Δ refresh(~q, slot): updated → ■ changed │ inconsistent → ■ inconsistent",
+"new": "│   ┆ ┆ ├ ready        → Δ refresh(~q, slot): updated → ■ changed │ inconsistent → ■ changed"
+},
+{
+"file": "session.rails",
+"line": 378,
+"control": "advance",
+"kind": "no refresh",
+"old": "│   ┆ ┆ ├ ready        → Δ refresh(~q, slot): updated → ■ changed │ inconsistent → ■ inconsistent",
+"new": "│   ┆ ┆ ├ ready        → ■ changed"
+},
+{
+"file": "session.rails",
+"line": 378,
+"control": "advance",
+"kind": "wrong slot",
+"old": "│   ┆ ┆ ├ ready        → Δ refresh(~q, slot): updated → ■ changed │ inconsistent → ■ inconsistent",
+"new": "│   ┆ ┆ ├ ready        → Δ refresh(~q, 0): updated → ■ changed │ inconsistent → ■ inconsistent"
+},
+{
+"file": "session.rails",
+"line": 379,
+"control": "advance",
+"kind": "inconsistent->changed",
+"old": "│   ┆ ┆ ├ waiting      → ■ inconsistent",
+"new": "│   ┆ ┆ ├ waiting      → ■ changed"
+},
+{
+"file": "session.rails",
+"line": 380,
+"control": "advance",
+"kind": "inconsistent->changed",
+"old": "│   ┆ ┆ ├ empty        → ■ inconsistent",
+"new": "│   ┆ ┆ ├ empty        → ■ changed"
+},
+{
+"file": "session.rails",
+"line": 381,
+"control": "advance",
+"kind": "inconsistent->changed",
+"old": "│   ┆ ┆ └ inconsistent → ■ inconsistent",
+"new": "│   ┆ ┆ └ inconsistent → ■ changed"
+},
+{
+"file": "session.rails",
+"line": 385,
+"control": "advance",
+"kind": "≤ -> <",
+"old": "│   ┆ ? pause.rank ≤ now →",
+"new": "│   ┆ ? pause.rank < now →"
+},
+{
+"file": "session.rails",
+"line": 387,
+"control": "advance",
+"kind": "changed->idle",
+"old": "│   ┆ ┆ ├ found        → ■ changed",
+"new": "│   ┆ ┆ ├ found        → ■ idle"
+},
+{
+"file": "session.rails",
+"line": 388,
+"control": "advance",
+"kind": "inconsistent->changed",
+"old": "│   ┆ ┆ └ inconsistent → ■ inconsistent",
+"new": "│   ┆ ┆ └ inconsistent → ■ changed"
+},
+{
+"file": "session.rails",
+"line": 390,
+"control": "advance",
+"kind": "idle->changed",
+"old": "│ Δ target: idle → ■ idle │ at {until} → ■ waiting {until}",
+"new": "│ Δ target: idle → ■ changed │ at {until} → ■ waiting {until}"
+},
+{
+"file": "tube_minimum.rails",
+"line": 35,
+"control": "read",
+"kind": "true -> false",
+"old": "│ forward inspect(t, slot, at, true)",
+"new": "│ forward inspect(t, slot, at, false)"
+},
+{
+"file": "tube_minimum.rails",
+"line": 42,
+"control": "inspect",
+"kind": "no guard",
+"old": "│ ? ready ∧ t.waiting > t.watchers → ■ inconsistent",
+"new": null
+},
+{
+"file": "tube_minimum.rails",
+"line": 42,
+"control": "inspect",
+"kind": "> -> ≥",
+"old": "│ ? ready ∧ t.waiting > t.watchers → ■ inconsistent",
+"new": "│ ? ready ∧ t.waiting ≥ t.watchers → ■ inconsistent"
+},
+{
+"file": "tube_minimum.rails",
+"line": 42,
+"control": "inspect",
+"kind": "∧ -> ∨",
+"old": "│ ? ready ∧ t.waiting > t.watchers → ■ inconsistent",
+"new": "│ ? ready ∨ t.waiting > t.watchers → ■ inconsistent"
+},
+{
+"file": "tube_minimum.rails",
+"line": 50,
+"control": "inspect",
+"kind": "> -> ≥",
+"old": "│   ┆ ? ready ∧ t.waiting > 0 →",
+"new": "│   ┆ ? ready ∧ t.waiting ≥ 0 →"
+},
+{
+"file": "tube_minimum.rails",
+"line": 50,
+"control": "inspect",
+"kind": "∧ -> ∨",
+"old": "│   ┆ ? ready ∧ t.waiting > 0 →",
+"new": "│   ┆ ? ready ∨ t.waiting > 0 →"
+},
+{
+"file": "tube_minimum.rails",
+"line": 71,
+"control": "select",
+"kind": "true -> false",
+"old": "│ ready: bool := Δ how: timers → false │ look → true │ resume → true │ offer → true",
+"new": "│ ready: bool := Δ how: timers → false │ look → false │ resume → true │ offer → true"
+},
+{
+"file": "tube_minimum.rails",
+"line": 71,
+"control": "select",
+"kind": "true -> false",
+"old": "│ ready: bool := Δ how: timers → false │ look → true │ resume → true │ offer → true",
+"new": "│ ready: bool := Δ how: timers → false │ look → true │ resume → false │ offer → true"
+},
+{
+"file": "tube_minimum.rails",
+"line": 71,
+"control": "select",
+"kind": "true -> false",
+"old": "│ ready: bool := Δ how: timers → false │ look → true │ resume → true │ offer → true",
+"new": "│ ready: bool := Δ how: timers → false │ look → true │ resume → true │ offer → false"
+},
+{
+"file": "tube_minimum.rails",
+"line": 71,
+"control": "select",
+"kind": "false -> true",
+"old": "│ ready: bool := Δ how: timers → false │ look → true │ resume → true │ offer → true",
+"new": "│ ready: bool := Δ how: timers → true │ look → true │ resume → true │ offer → true"
+},
+{
+"file": "tube_minimum.rails",
+"line": 76,
+"control": "select",
+"kind": "no guard",
+"old": "│ ║ ? i = len(d.order) → forward report(best, how)",
+"new": null
+},
+{
+"file": "tube_minimum.rails",
+"line": 76,
+"control": "select",
+"kind": "= -> ≠",
+"old": "│ ║ ? i = len(d.order) → forward report(best, how)",
+"new": "│ ║ ? i ≠ len(d.order) → forward report(best, how)"
+},
+{
+"file": "tube_minimum.rails",
+"line": 83,
+"control": "select",
+"kind": "no guard",
+"old": "│ ║   ┆ ? slot ≥ len(d.states) → ■ inconsistent",
+"new": null
+},
+{
+"file": "tube_minimum.rails",
+"line": 83,
+"control": "select",
+"kind": "≥ -> >",
+"old": "│ ║   ┆ ? slot ≥ len(d.states) → ■ inconsistent",
+"new": "│ ║   ┆ ? slot > len(d.states) → ■ inconsistent"
+},
+{
+"file": "tube_minimum.rails",
+"line": 84,
+"control": "select",
+"kind": "= -> ≠",
+"old": "│ ║   ┆ ? d.states[slot].waiting = 0 →",
+"new": "│ ║   ┆ ? d.states[slot].waiting ≠ 0 →"
+},
+{
+"file": "tube_minimum.rails",
+"line": 84,
+"control": "select",
+"kind": "first slot",
+"old": "│ ║   ┆ ? d.states[slot].waiting = 0 →",
+"new": "│ ║   ┆ ? d.states[0].waiting = 0 →"
+},
+{
+"file": "tube_minimum.rails",
+"line": 85,
+"control": "select",
+"kind": "+ 1 -> none",
+"old": "│ ║   ┆ ┆ Δ d.states[slot].service: active → ↑ walk(i + 1) │ paused",
+"new": "│ ║   ┆ ┆ Δ d.states[slot].service: active → ↑ walk(i) │ paused"
+},
+{
+"file": "tube_minimum.rails",
+"line": 85,
+"control": "select",
+"kind": "first slot",
+"old": "│ ║   ┆ ┆ Δ d.states[slot].service: active → ↑ walk(i + 1) │ paused",
+"new": "│ ║   ┆ ┆ Δ d.states[0].service: active → ↑ walk(i + 1) │ paused"
+},
+{
+"file": "tube_minimum.rails",
+"line": 95,
+"control": "select",
+"kind": "first slot",
+"old": "│ ║ │ ┆ Δ schedule.poll_pause(~d.states[slot], at)",
+"new": "│ ║ │ ┆ Δ schedule.poll_pause(~d.states[0], at)"
+},
+{
+"file": "tube_minimum.rails",
+"line": 104,
+"control": "select",
+"kind": "first slot",
+"old": "│ ║ Δ inspect(d.states[slot], slot, i, ready): found {v} │ inconsistent → ■ inconsistent",
+"new": "│ ║ Δ inspect(d.states[0], slot, i, ready): found {v} │ inconsistent → ■ inconsistent"
+},
+{
+"file": "tube_minimum.rails",
+"line": 106,
+"control": "select",
+"kind": "no assignment",
+"old": "│ ║ best.ready ← winner",
+"new": null
+}
+]
