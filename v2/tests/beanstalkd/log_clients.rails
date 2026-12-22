@@ -9,7 +9,7 @@ import "../../applications/beanstalkd/store.rails" as store
 async control finish(
     common: &cell<session.queue>, group: &cell<active.journal>, key: jobs.ticket
 ) ■ result {code: u8, id: u64}
-    uses file.write
+    uses clock.read, file.write
 │ body: [u8] := ? key.id = 1 → [0, 255] │ [13, 10, 4]
 │ Δ sample.send(common, group, key, 7, body): seen {code, id, number, errors}
 │ ■ result {code, id}
@@ -39,7 +39,7 @@ pub async control pair(disk: bool, limit: u32, prior: u64, reverse: bool)
           closes: usize
       }
     ■ broken
-    uses file.write
+    uses clock.read, file.write
 │ Δ upload.setup("blue", 5, limit): made {~q, left} │ broken → ■ broken
 │ ? len(q.tubes.states) < 2 → ■ broken
 │ Δ store.begin(~q.pool, q.tubes.states[1], 18, 0, 3, 3)
