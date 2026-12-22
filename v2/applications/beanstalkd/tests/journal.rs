@@ -108,6 +108,7 @@ pub fn exercise(exe: &Path) {
     let busy = holder.address().port().to_string();
     Server::spawn(exe, &["-p", &busy, "-b", dir]).expect(1, "", "could not listen\n");
     assert!(!second.exists());
+    assert_eq!(fs::read(&first).unwrap(), [7, 0, 0, 0]);
     holder.signal("-TERM");
     holder.expect(0, "", IDLE);
 
@@ -116,6 +117,11 @@ pub fn exercise(exe: &Path) {
     again.expect(0, "", ONE);
     assert_eq!(fs::read(&second).unwrap(), [7, 0, 0, 0]);
 
+    assert!(!first.exists());
+
+    // Restore the empty first file. A bad third file must leave
+    // both earlier files untouched, even though neither has jobs.
+    fs::write(&first, [7, 0, 0, 0]).unwrap();
     let third = root.join("binlog.3");
     fs::write(&third, 1234u32.to_le_bytes()).unwrap();
     Server::spawn(exe, &["-p0", "-b", dir]).expect(
