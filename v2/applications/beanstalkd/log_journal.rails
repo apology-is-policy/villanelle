@@ -35,11 +35,11 @@ pub control remember(w: series.writers, timer: sync.schedule, history: retained.
 ┄ Call after each successful append and before offering the job.
 ┄ The host reports sync errors. As in walsync they do not
 ┄ reverse a record that the writer has already published.
-pub control flush(timer: &~sync.schedule, w: &series.writers)
+pub control flush(timer: &~sync.schedule, w: &series.writers, oldest: u32)
     ■ done │ inconsistent
     uses clock.read, file.write
 │ ? len(w.files) = 0 → ■ inconsistent
-│ Δ sync.after_write(~timer, w.files[0].file): skipped │ synced │ failed
+│ Δ sync.after_write(~timer, w.files[0].file, oldest, w.first): skipped │ synced │ failed
 │ ■ done
 ╵
 
@@ -87,7 +87,9 @@ control save(
 │   ┆ q: &~session.queue := ~open(common)
 │   ┆ Δ insert.finish(~q, ~w, key, now, data, ~line.header)
 │   ┆ ├ inserted {id} →
-│   ┆ │ ┆ Δ flush(~line.timer, w): done │ inconsistent → ■ blocked {problem.inconsistent}
+│   ┆ │ ┆ Δ flush(~line.timer, w, q.files.oldest)
+│   ┆ │ ┆ ├ done
+│   ┆ │ ┆ └ inconsistent → ■ blocked {problem.inconsistent}
 │   ┆ │ ┆ ■ inserted {id}
 │   ┆ ├ missing      → ■ missing
 │   ┆ ├ too_large    → ■ too_large
@@ -141,7 +143,9 @@ control erase(
 │   ┆ q: &~session.queue := ~open(common)
 │   ┆ Δ deletion.remove(~q, ~w, ~book, id, ~line.header)
 │   ┆ ├ deleted →
-│   ┆ │ ┆ Δ flush(~line.timer, w): done │ inconsistent → ■ blocked {problem.inconsistent}
+│   ┆ │ ┆ Δ flush(~line.timer, w, q.files.oldest)
+│   ┆ │ ┆ ├ done
+│   ┆ │ ┆ └ inconsistent → ■ blocked {problem.inconsistent}
 │   ┆ │ ┆ ■ deleted
 │   ┆ ├ missing                 → ■ missing
 │   ┆ ├ inconsistent            → ■ blocked {problem.inconsistent}
@@ -190,11 +194,15 @@ control modify(
 │   ┆ Δ change.alter(~q, ~w, ~book, id, op, ~line.header)
 │   ┆ ├ touched {time} → ■ touched {time}
 │   ┆ ├ buried →
-│   ┆ │ ┆ Δ flush(~line.timer, w): done │ inconsistent → ■ blocked {problem.inconsistent}
+│   ┆ │ ┆ Δ flush(~line.timer, w, q.files.oldest)
+│   ┆ │ ┆ ├ done
+│   ┆ │ ┆ └ inconsistent → ■ blocked {problem.inconsistent}
 │   ┆ │ ┆ ■ buried
 │   ┆ ├ released →
 │   ┆ │ ┆ ? q.files.written = before → ■ released
-│   ┆ │ ┆ Δ flush(~line.timer, w): done │ inconsistent → ■ blocked {problem.inconsistent}
+│   ┆ │ ┆ Δ flush(~line.timer, w, q.files.oldest)
+│   ┆ │ ┆ ├ done
+│   ┆ │ ┆ └ inconsistent → ■ blocked {problem.inconsistent}
 │   ┆ │ ┆ ■ released
 │   ┆ ├ missing        → ■ missing
 │   ┆ ├ overflow       → ■ overflow

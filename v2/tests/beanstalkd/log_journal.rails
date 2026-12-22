@@ -28,7 +28,7 @@ pub control with_timer(disk: bool, limit: u32, prior: u64, interval: i64)
 │ ├ inconsistent → ■ broken
 │ ├ exists       → ■ broken
 │ └ failed       → ■ broken
-│ forward fresh(▾w, sync.schedule {interval, 0})
+│ forward fresh(▾w, sync.schedule {interval, 0, 0})
 ╵
 
 ┄ No file was there before the writer.
