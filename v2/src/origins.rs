@@ -125,23 +125,34 @@ impl Origins {
     /// Whether `written`, a name of the entry file, means the declaration
     /// that the core names `core`. A file may be imported under two names.
     pub(crate) fn is_called(&self, core: &str, written: &str) -> bool {
-        let shown = self.shown(core);
-        if shown == written {
-            return true;
-        }
+        self.shown(core) == self.with_first_imports(written)
+    }
+
+    /// `text` with each import that it names called by the first name that
+    /// the entry file gives that import, as [`Origins::shown`] calls it.
+    fn with_first_imports(&self, text: &str) -> String {
         let Some(entry) = self.files.last() else {
-            return false;
+            return text.to_string();
         };
-        let same = |a: &str, b: &str| {
-            entry
-                .imports
-                .get(a)
-                .is_some_and(|file| entry.imports.get(b) == Some(file))
+        let first = |name: &str| {
+            let file = entry.imports.get(name)?;
+            entry.imports.iter().find(|(_, other)| *other == file)
         };
-        match (shown.split_once('.'), written.split_once('.')) {
-            (Some((a, shown)), Some((b, written))) => shown == written && same(a, b),
-            _ => false,
+        let mut out = String::with_capacity(text.len());
+        let mut rest = text;
+        while !rest.is_empty() {
+            let is_part = |c: char| c.is_alphanumeric() || c == '_';
+            let end = rest.find(|c| !is_part(c)).unwrap_or(rest.len());
+            let (name, after) = rest.split_at(end);
+            match first(name).filter(|_| after.starts_with('.') && !out.ends_with('.')) {
+                Some((module, _)) => out.push_str(module),
+                None => out.push_str(name),
+            }
+            let next = after.chars().next().map_or(0, char::len_utf8);
+            out.push_str(&after[..next]);
+            rest = &after[next..];
         }
+        out
     }
 }
 
