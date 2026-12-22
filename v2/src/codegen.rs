@@ -9453,6 +9453,13 @@ fn emit_pop_first(
 // Module-level LLVM IR emission (`emit_llvm`)
 // ---------------------------------------------------------------------------
 
+/// The module `ir` with a wish on each loop to begin at a multiple of 32 bytes
+/// in the machine code (review finding RB37). It is for x86-64: on the Arm
+/// processors that were timed it makes small loops 1 to 4 % slower.
+pub fn align_loops(ir: &str) -> String {
+    loops::aligned(ir)
+}
+
 /// Emits the textual LLVM IR module for all functions, boundaries, and controls
 /// of `program`.
 pub fn emit_llvm(program: &Program, usize_bits: u32) -> Result<String, String> {
@@ -9541,7 +9548,7 @@ pub fn emit_llvm(program: &Program, usize_bits: u32) -> Result<String, String> {
     out.push_str(&decls_out);
     out.push_str(&body_out);
     out.push_str(&helpers_out);
-    Ok(loops::aligned(&out))
+    Ok(out)
 }
 
 fn control_parameters(control: &Control) -> Vec<(String, Type)> {
@@ -12128,7 +12135,7 @@ define internal void @vn2_deadlock() cold noreturn nounwind {
     out.push_str(&body_out);
     out.push_str(&helpers);
     out.push_str(&main_out);
-    Ok(loops::aligned(&count_allocations(&out)))
+    Ok(count_allocations(&out))
 }
 
 /// The module `ir` with every allocation counted: the calls of `malloc`,

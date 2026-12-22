@@ -3,10 +3,14 @@
 //! A linker puts a function at a multiple of 16 bytes, so the same loop lies
 //! across the end of a line of the instruction cache in one program and not
 //! in the next. For a loop of a few instructions that is up to 1.6 times the
-//! time. Every loop of a module asks for a multiple of 32: LLVM reads the
+//! time. Here every loop of a module asks for a multiple of 32: LLVM reads the
 //! wish from a node that the branches back to the loop's head name, one node
 //! for all of them and none shared with another loop. Clang 18 reads it.
 //! Clang 15 does not, and takes the flag `-falign-loops=32` instead.
+//!
+//! The padding that it takes is run through each time a loop is entered. On
+//! x86-64 the slowest of the four places gains more than that costs. On Arm
+//! it does not, and `vn2 emit-llvm` leaves such a module as it is.
 
 use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write;

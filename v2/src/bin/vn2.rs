@@ -18,7 +18,10 @@ vn2 check FILE... [--certificates] [--counts]
 vn2 validate FILE...                      read certificate texts and validate them in the kernel
 vn2 format FILE... [--write | --check]    format Rails files into canonical Rails glyph form
 vn2 expand FILE                           expand decisions on defined controls (Theorem 4)
-vn2 emit-llvm FILE [--usize 32|64]        emit Phase 4 typed LLVM IR for a core or Rails file
+vn2 emit-llvm FILE [--usize 32|64] [--align-loops yes|no]
+                                          emit Phase 4 typed LLVM IR for a core or Rails file;
+                                          its loops ask for a multiple of 32 bytes where vn2 runs
+                                          on x86-64, or as --align-loops says
 vn2 emit-c FILE [--usize 32|64]           emit Phase 4 typed C ABI header for a core or Rails file
 vn2 run FILE ENTRY [VALUE...] [OPTIONS]   run one control in the oracle
 vn2 print FILE                            print a core or Rails program in the core glyph form
@@ -306,18 +309,33 @@ fn format_files(arguments: &[String]) -> Result<bool, String> {
     Ok(ok)
 }
 
-fn parse_emit_args(arguments: &[String]) -> Result<(&str, u32), String> {
-    match arguments {
-        [path] => Ok((path, 64)),
-        [path, flag, bits] if flag == "--usize" => {
-            let b: u32 = bits.parse().map_err(|_| "--usize 32 or 64".to_string())?;
-            if b != 32 && b != 64 {
-                return Err("--usize 32 or 64".to_string());
+/// The arguments of `emit-llvm` and of `emit-c`: the file, the width of `usize`,
+/// and for a module whether its loops ask for their place (finding RB37).
+fn parse_emit_args(arguments: &[String], module: bool) -> Result<(&str, u32, bool), String> {
+    let [path, options @ ..] = arguments else {
+        return Err(USAGE.to_string());
+    };
+    let (mut usize_bits, mut align) = (64, cfg!(target_arch = "x86_64"));
+    for option in options.chunks(2) {
+        match option {
+            [flag, bits] if flag == "--usize" => {
+                usize_bits = match bits.as_str() {
+                    "32" => 32,
+                    "64" => 64,
+                    _ => return Err("--usize 32 or 64".to_string()),
+                }
             }
-            Ok((path, b))
+            [flag, answer] if module && flag == "--align-loops" => {
+                align = match answer.as_str() {
+                    "yes" => true,
+                    "no" => false,
+                    _ => return Err("--align-loops yes or no".to_string()),
+                }
+            }
+            _ => return Err(USAGE.to_string()),
         }
-        _ => Err(USAGE.to_string()),
     }
+    Ok((path, usize_bits, align))
 }
 
 /// `vn2 audit [--slice N] [--seeds N] [--count N] [--draw N]`: draws `count`
@@ -542,19 +560,24 @@ fn command() -> ExitCode {
             Ok(true)
         }),
         Some((command, rest)) if command == "emit-llvm" => {
-            parse_emit_args(rest).and_then(|(path, usize_bits)| {
+            parse_emit_args(rest, true).and_then(|(path, usize_bits, align)| {
                 let source = read(path)?;
                 let program = if is_core_file(path) {
                     load(&source)?
                 } else {
                     load_surface_file(path)?
                 };
-                print!("{}", codegen::emit_llvm(&program, usize_bits)?);
+                let module = codegen::emit_llvm(&program, usize_bits)?;
+                if align {
+                    print!("{}", codegen::align_loops(&module));
+                } else {
+                    print!("{module}");
+                }
                 Ok(true)
             })
         }
         Some((command, rest)) if command == "emit-c" => {
-            parse_emit_args(rest).and_then(|(path, usize_bits)| {
+            parse_emit_args(rest, false).and_then(|(path, usize_bits, _)| {
                 let source = read(path)?;
                 let program = if is_core_file(path) {
                     load(&source)?

@@ -8955,20 +8955,25 @@ the same day, two Xeon 6975P-C have no ratio over 1.2 (worst 1.068) and a Xeon
 code: a second copy of the same module, linked into the same programs, has 10. In
 one link order the two are over 1.2 in 16 and in none of 108 workloads (review
 finding RB37). The slow one has the scan of the insertion, 17 bytes, across two
-64-byte lines. Since the same day every loop of a
-module asks LLVM for a multiple of 32 bytes: `codegen/loops.rs` walks the finished
+64-byte lines. Since the same day every loop of a module for x86-64 asks LLVM for a
+multiple of 32 bytes: `codegen/loops.rs` walks the finished
 text from the entry of each function, takes each branch to a block that is still on
 the walk's path as one that closes a loop, and puts `!llvm.loop` with
-`llvm.loop.align` on it, one node for each loop. `emit_llvm` and the native harness
-both end with that pass. The pass reads the text, and so covers the loops of the
-merge, of maps, texts and task sets, which the backend writes itself.
+`llvm.loop.align` on it, one node for each loop (`codegen::align_loops`). The pass
+reads the text, and so covers the loops of the
+merge, of maps, texts and task sets, which the backend writes itself. `vn2 emit-llvm`
+applies it where it runs on x86-64, or as `--align-loops yes` or `no` says. The
+native harness, which times nothing, leaves it out.
 
 The study `experiments/collections_review/powersort_native/placement` links the
 sort at the four places modulo 64 bytes that a function can have. At the slowest
 of them, on eight x86-64 machines, the geometric mean to Rust is 0.945 without the
 alignment and 0.897 with it, and 12 and 4 of 864 ratios are over 1.2 (worst 1.254
 and 1.271). Rust's own sort is over 1.2 times its mean at 40. With 64 bytes the
-times are those of 32, and the object grows by 17 % where 32 costs 6 %. On three
+times are those of 32, and the object grows by 17 % where 32 costs 6 %. Three
+kernels of phase 4 gain 5 to 18 % at their slowest place on two EPYC 9V74, and on two
+Neoverse-N2 they lose 1 to 4 % at the mean place, which is why a module for Arm does
+not ask. For the sort on three
 Neoverse-N2 the slowest place is 2 to 4 % behind the fastest, the alignment changes
 no time (0.933 of Rust's with and without it) and none of 324 ratios is over 1.2.
 Those figures are of Clang's own flag. With the nodes that the compiler writes,

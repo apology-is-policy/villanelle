@@ -96,10 +96,12 @@ quotients and the widest:
 
 ## What the compiler does
 
-Since 22 December 2026 the compiler writes the wish into its LLVM IR: the
+Since 22 December 2026 the compiler can write the wish into its LLVM IR: the
 branches that close a loop name a node with `llvm.loop.align` 32
 (`v2/src/codegen/loops.rs`). It covers the loops of the source and those that the
-backend writes itself, the merge of the sort among them.
+backend writes itself, the merge of the sort among them. `vn2 emit-llvm` writes it
+where it runs on x86-64, and elsewhere where `--align-loops yes` asks for it. The
+reason is the last section.
 
 The study was run again with that module (`loops 32`), beside the same module
 without its nodes (`plain`) and beside that one under `-falign-loops=32`
@@ -154,5 +156,42 @@ of the same day (`tables.py arm`, data in `arm/`). The slowest of the four place
 The place matters little there: the slowest is 2 to 4 % behind the fastest without
 the alignment. It costs no time and gains none. The code of the sort goes from
 5,844 to 6,408 bytes (10 %), and to 7,048 with 64.
+
+## The kernels of phase 4
+
+The sort is one program. Three kernels of the exit of phase 4 were timed the same
+way: a search, a fold and a merge sort of small records, each with the loops where
+LLVM leaves them (`none`), with every loop at a multiple of 32 (`all`) and with the
+innermost loops alone (`inner`). Run
+[51048011859](https://github.com/apology-is-policy/villanelle/actions/runs/51048011859)
+of 22 December 2026, two EPYC 9V74 and two Neoverse-N2, Clang 18.1.3. The data is in
+`kernels.csv`, and `kernels.py` writes the table. The first four columns of numbers
+are times over those of `none`, as geometric means over the cases of the kernel:
+
+| Machine | Kernel | all: mean place | slowest place | inner: mean place | slowest place | slowest over fastest: none | all | inner |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| ubuntu-24.04-1 | first_match | 0.955 | 0.825 | 0.954 | 0.825 | 1.252 | 1.019 | 1.023 |
+| ubuntu-24.04-1 | owned_fold | 0.993 | 0.950 | 0.991 | 0.949 | 1.081 | 1.026 | 1.025 |
+| ubuntu-24.04-1 | stable_ordering | 0.989 | 0.944 | 0.991 | 0.933 | 1.142 | 1.068 | 1.043 |
+| ubuntu-24.04-2 | first_match | 0.956 | 0.824 | 0.955 | 0.820 | 1.254 | 1.018 | 1.014 |
+| ubuntu-24.04-2 | owned_fold | 0.991 | 0.949 | 0.990 | 0.948 | 1.083 | 1.028 | 1.026 |
+| ubuntu-24.04-2 | stable_ordering | 0.975 | 0.936 | 0.975 | 0.924 | 1.137 | 1.069 | 1.041 |
+| ubuntu-24.04-arm-1 | first_match | 1.040 | 1.041 | 1.040 | 1.040 | 1.014 | 1.015 | 1.014 |
+| ubuntu-24.04-arm-1 | owned_fold | 1.018 | 1.011 | 1.020 | 1.010 | 1.025 | 1.009 | 1.006 |
+| ubuntu-24.04-arm-1 | stable_ordering | 1.013 | 1.008 | 1.007 | 0.996 | 1.041 | 1.031 | 1.021 |
+| ubuntu-24.04-arm-2 | first_match | 1.038 | 1.041 | 1.036 | 1.040 | 1.012 | 1.016 | 1.016 |
+| ubuntu-24.04-arm-2 | owned_fold | 1.022 | 1.012 | 1.020 | 1.009 | 1.034 | 1.014 | 1.011 |
+| ubuntu-24.04-arm-2 | stable_ordering | 1.009 | 0.996 | 1.005 | 0.988 | 1.058 | 1.035 | 1.027 |
+
+- On x86-64 the alignment is worth 1 to 5 % at the mean place and 5 to 18 % at the
+  slowest. The places of the search are 25 % apart without it and 2 % with it.
+- On Arm it costs up to 4 % at the mean place, and the slowest place gains nothing
+  but in one of six rows. The cost is that of short loops: a search that ends at its
+  first element takes 12 to 17 % longer, since the padding is run through each time
+  the loop is entered.
+- The innermost loops alone do as well as all of them, within 1.3 %. All of them are
+  what the study of the sort above has measured, and they stay.
+
+So the wish is written for x86-64 and not for Arm.
 
 Not measured: Apple silicon, other row types and other comparators.

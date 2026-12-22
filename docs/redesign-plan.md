@@ -413,7 +413,8 @@ every loop at a multiple of 32 bytes, 4 of 864 ratios are over 1.2× at the slow
 of the four places a function can have, on eight x86-64 machines, all on two EPYC
 7763; the worst is 1.271×
 (`experiments/collections_review/powersort_native/placement`). The compiler asks
-for that place since then (RB37). Clang 18 reads the wish; with Clang 15 a program
+for that place on x86-64 since then (RB37); on Arm the alignment costs more than it
+gives. Clang 18 reads the wish; with Clang 15 a program
 needs `-falign-loops=32`.
 
 The counted B+tree was measured the same day (`experiments/collections_review`,

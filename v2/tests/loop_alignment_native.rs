@@ -1,5 +1,6 @@
 //! A loop starts at a multiple of 32 bytes in the machine code, wherever a
-//! linker puts its function (review finding RB37). This asks for a Clang that
+//! linker puts its function, where the module is made for x86-64 (review
+//! finding RB37). This asks for a Clang that
 //! reads the wish of a module, as 18 does and 15 does not.
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::process::Command;
@@ -160,6 +161,11 @@ fn holds(ir: &str) -> BTreeMap<String, usize> {
     counts
 }
 
+/// The module for x86-64.
+fn module(program: &typed::Program, bits: u32) -> String {
+    codegen::align_loops(&codegen::emit_llvm(program, bits).unwrap())
+}
+
 fn checked(program: &typed::Program) {
     check::check(program).unwrap().revalidate().unwrap();
 }
@@ -169,7 +175,7 @@ fn every_loop_of_a_module_asks_for_its_alignment_rb37() {
     let program = load_surface(LOOPS).unwrap();
     checked(&program);
     for bits in [64, 32] {
-        let counts = holds(&codegen::emit_llvm(&program, bits).unwrap());
+        let counts = holds(&module(&program, bits));
         let of = |control: usize| counts[&format!("vn2_ctrl_{control}")];
         assert_eq!([of(0), of(1), of(2)], [1, 2, 0], "{bits} bits: {counts:?}");
     }
@@ -189,20 +195,19 @@ fn every_loop_of_a_module_asks_for_its_alignment_rb37() {
             true => load(&std::fs::read_to_string(&path).unwrap()),
             false => load_surface_file(&path),
         };
-        let ir = codegen::emit_llvm(&program.unwrap(), 64).unwrap();
-        let counts = holds(&ir);
+        let counts = holds(&module(&program.unwrap(), 64));
         assert!(counts.values().sum::<usize>() > 0, "{path}");
     }
 
-    // The module of a test run has them too.
+    // The module of a test run can have them too.
     let source = include_str!("slice1/checked_loop_latch.core");
     let (program, specs) = script::native_runs(source).unwrap();
     let ir = codegen::emit_native_harness_llvm(&program, &specs, 64).unwrap();
-    assert!(holds(&ir)["vn2_ctrl_2"] == 2);
+    assert!(holds(&codegen::align_loops(&ir))["vn2_ctrl_2"] == 2);
 
     // A module without a loop names no node.
     let plain = &LOOPS[LOOPS.find("control plain").unwrap()..];
-    let ir = codegen::emit_llvm(&load_surface(plain).unwrap(), 64).unwrap();
+    let ir = module(&load_surface(plain).unwrap(), 64);
     assert!(!ir.contains("llvm.loop"), "{ir}");
 }
 
@@ -211,11 +216,7 @@ fn the_machine_code_of_a_small_loop_starts_at_a_multiple_of_32_rb37() {
     let program = load_surface(LOOPS).unwrap();
     let dir = std::env::temp_dir().join(format!("vn2_loop_alignment_{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(
-        dir.join("loops.ll"),
-        codegen::emit_llvm(&program, 64).unwrap(),
-    )
-    .unwrap();
+    std::fs::write(dir.join("loops.ll"), module(&program, 64)).unwrap();
     let built = Command::new("clang")
         .current_dir(&dir)
         .args(["-O2", "-S", "-Wno-override-module"])
@@ -241,5 +242,54 @@ fn the_machine_code_of_a_small_loop_starts_at_a_multiple_of_32_rb37() {
         .unwrap_or_else(|| panic!("the loop is not aligned:\n{code}"));
     let power = aligned.trim().split(',').next().unwrap().trim();
     assert_eq!(power, "5", "{code}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_module_asks_for_the_place_of_its_loops_on_x86_64_alone_rb37() {
+    let dir = std::env::temp_dir().join(format!("vn2_loop_option_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("loops.rails");
+    std::fs::write(&file, LOOPS).unwrap();
+    let vn2 = |options: &[&str]| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_vn2"));
+        let out = command.arg(options[0]).arg(&file).args(&options[1..]);
+        let out = out.output().unwrap();
+        let text = String::from_utf8(out.stdout).unwrap();
+        out.status.success().then_some(text)
+    };
+    let program = load_surface(LOOPS).unwrap();
+    for (bits, width) in [(64, "64"), (32, "32")] {
+        let plain = codegen::emit_llvm(&program, bits).unwrap();
+        assert!(!plain.contains("llvm.loop"));
+        let wished = codegen::align_loops(&plain);
+        assert_ne!(wished, plain);
+        let here = if cfg!(target_arch = "x86_64") {
+            &wished
+        } else {
+            &plain
+        };
+        for (options, module) in [
+            (&["emit-llvm", "--usize", width][..], here),
+            (
+                &["emit-llvm", "--usize", width, "--align-loops", "yes"],
+                &wished,
+            ),
+            (
+                &["emit-llvm", "--align-loops", "no", "--usize", width],
+                &plain,
+            ),
+        ] {
+            assert_eq!(vn2(options).as_ref(), Some(module), "{options:?}");
+        }
+    }
+    for refused in [
+        &["emit-llvm", "--align-loops"][..],
+        &["emit-llvm", "--align-loops", "32"],
+        &["emit-llvm", "--usize", "16"],
+        &["emit-c", "--align-loops", "yes"],
+    ] {
+        assert_eq!(vn2(refused), None, "{refused:?}");
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }
