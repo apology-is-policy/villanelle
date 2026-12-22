@@ -1,0 +1,32 @@
+import "log_journal.rails" as journal
+import "log_live.rails" as live
+import "log_ready.rails" as restart
+import "log_start_cleanup.rails" as cleanup
+import "log_sync.rails" as sync
+import "session.rails" as session
+
+┄ Hold the directory lock. Pass the untouched pair from startup.
+┄ A failed unlink leaves a usable log with a longer history.
+┄ If the queue and journal disagree, close every new writer.
+pub control admit(common: cell<session.queue>, group: cell<journal.journal>, limit: u32)
+    ■ ready {service: cell<session.queue>, writers: cell<journal.journal>, limit: u32}
+    ■ failed {cause: restart.problem}
+    uses file.write
+│ Δ cleanup.clean(common, group)
+│ ├ cleared
+│ ├ deferred
+│ └ inconsistent →
+│   ┆ Δ journal.close(▾group)
+│   ┆ ├ closed     → ■ failed {restart.problem.inconsistent {0}}
+│   ┆ └ failed {n} → ■ failed {restart.problem.inconsistent {n}}
+│ ■ ready {common, ▾group, limit}
+╵
+
+pub control start(max_job_bytes: u64, disk: bool, file_size: u32, timer: sync.schedule)
+    ■ ready {service: cell<session.queue>, writers: cell<journal.journal>, limit: u32}
+    ■ failed {cause: restart.problem}
+    uses clock.read, file.read, file.write
+│ Δ live.with_timer(max_job_bytes, disk, file_size, timer)
+│ ├ ready {common, group, limit} → forward admit(common, ▾group, limit)
+│ └ failed {cause}               → ■ failed {cause}
+╵

@@ -1,0 +1,60 @@
+┄ Reuse the canonical numbers in replay order. The files created
+┄ by this process form a consecutive range starting at base.
+pub struct history {numbers: [u32], offset: usize, base: u32}
+
+pub control begin(numbers: [u32], writer: u32)
+    ■ made {state: history} │ inconsistent
+│ ? writer = 0 ∨ writer > 2147483647 → ■ inconsistent
+│ ∀ i ∈ 0..len(numbers)
+│ ║ ? numbers[i] ≥ writer → ■ inconsistent
+│ ║ ? i > 0 ∧ numbers[i] ≤ numbers[i - 1] → ■ inconsistent
+│ ■ made {history {numbers, 0, writer}}
+╵
+
+┄ Count closed files, including those with no jobs of their
+┄ own behind a file that still holds a live body. The writer
+┄ and its open successors do not belong to this count.
+pub control read(state: &history, current: u32)
+    ■ head {number: u32, sealed: u32} │ inconsistent
+│ ? state.base = 0 ∨ state.base > current ∨ current > 2147483647 → ■ inconsistent
+│ ? state.offset > len(state.numbers) → ■ inconsistent
+│ n := len(state.numbers) - state.offset
+│ ? n > usize(state.base) → ■ inconsistent
+│ ? state.offset = len(state.numbers) → ■ head {state.base, current - state.base}
+│ number := state.numbers[state.offset]
+│ ? number ≥ state.base → ■ inconsistent
+│ ■ head {number, current - state.base + u32(n)}
+╵
+
+┄ Verify the stopping point before removing even the first
+┄ file. The oldest full record cannot come from a gap.
+pub control plan(state: &history, current: u32, keep: u32)
+    ■ ready {remove: u32, left: u32} │ inconsistent
+│ Δ read(state, current): head {number, sealed} │ inconsistent → ■ inconsistent
+│ ? keep < number ∨ keep > current → ■ inconsistent
+│ ? keep ≥ state.base →
+│ ┆ left := current - keep
+│ ┆ ? left > sealed → ■ inconsistent
+│ ┆ ■ ready {sealed - left, left}
+│ ↻ find(i: usize := state.offset, remove: u32 := 0)
+│ ║ ? i ≥ len(state.numbers) ∨ remove ≥ sealed → ■ inconsistent
+│ ║ n := state.numbers[i]
+│ ║ ? n = keep → ■ ready {remove, sealed - remove}
+│ ║ ↑ find(i + 1, remove + 1)
+╵
+
+┄ Advance only after the caller has removed this exact file.
+pub control advance(state: &~history, current: u32, expected: u32)
+    ■ removed │ inconsistent
+│ Δ read(state, current): head {n, sealed} │ inconsistent → ■ inconsistent
+│ ? expected ≠ n → ■ inconsistent
+│ ? state.offset < len(state.numbers) →
+│ ┆ state.offset ← state.offset + 1
+│ ┆ ? state.offset = len(state.numbers) →
+│ ┆ ┆ state.numbers ← []
+│ ┆ ┆ state.offset ← 0
+│ ┆ ■ removed
+│ ? state.base ≥ current → ■ inconsistent
+│ state.base ← state.base + 1
+│ ■ removed
+╵

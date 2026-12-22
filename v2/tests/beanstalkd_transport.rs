@@ -1079,7 +1079,7 @@ fn the_listener_waits_for_the_journal_before_announcing_the_address() {
     check_transport(
         "tests/beanstalkd/log_listener.rails",
         include_str!("beanstalkd/log_listener.rails"),
-        118,
+        122,
     );
 }
 
@@ -1106,7 +1106,7 @@ fn sync_intervals_include_the_exact_deadline_and_can_be_disabled() {
     check_transport(
         "tests/beanstalkd/log_interval.rails",
         include_str!("beanstalkd/log_interval.rails"),
-        143,
+        147,
     );
 }
 
@@ -1143,5 +1143,68 @@ fn a_put_into_a_damaged_queue_is_inconsistent() {
         "tests/beanstalkd/log_insert_damage.rails",
         include_str!("beanstalkd/log_insert_damage.rails"),
         5,
+    );
+}
+
+#[test]
+fn retire_in_order_and_retry_the_first_file_that_could_not_be_removed() {
+    check_transport(
+        "tests/beanstalkd/log_retire.rails",
+        include_str!("beanstalkd/log_retire.rails"),
+        218,
+    );
+}
+
+#[test]
+fn the_restart_inventory_keeps_every_canonical_file_in_replay_order() {
+    check_transport(
+        "tests/beanstalkd/log_inventory.rails",
+        include_str!("beanstalkd/log_inventory.rails"),
+        29,
+    );
+}
+
+#[test]
+fn keep_the_read_files_separate_from_open_writers_at_restart() {
+    check_transport(
+        "tests/beanstalkd/log_start_history.rails",
+        include_str!("beanstalkd/log_start_history.rails"),
+        31,
+    );
+}
+
+#[test]
+fn keep_the_startup_history_in_the_same_cell_as_the_open_log() {
+    check_transport(
+        "tests/beanstalkd/log_attached.rails",
+        include_str!("beanstalkd/log_attached.rails"),
+        16,
+    );
+}
+
+#[test]
+fn keep_the_first_failed_file_and_every_later_file_before_serving() {
+    check_transport(
+        "tests/beanstalkd/log_start_cleanup.rails",
+        include_str!("beanstalkd/log_start_cleanup.rails"),
+        26,
+    );
+}
+
+#[test]
+fn publish_a_deferred_cleanup_but_close_the_writers_on_inconsistency() {
+    check_transport(
+        "tests/beanstalkd/log_admit.rails",
+        include_str!("beanstalkd/log_admit.rails"),
+        39,
+    );
+}
+
+#[test]
+fn report_the_oldest_file_still_present_and_retry_only_the_suffix() {
+    check_transport(
+        "tests/beanstalkd/log_retire_report.rails",
+        include_str!("beanstalkd/log_retire_report.rails"),
+        83,
     );
 }
