@@ -65,6 +65,11 @@ pub control alter(
 │ │ ┆ │ ┆ forward offer(common, table, now, reply.status.released)
 │ │ ┆ ├ touch → ■ failed
 │ │ ┆ └ bury  → ■ failed
+│ ├ full →
+│ │ ┆ Δ op
+│ │ ┆ ├ bury    → ■ answer {reply.status.internal_error}
+│ │ ┆ ├ release → ■ answer {reply.status.out_of_memory}
+│ │ ┆ └ touch   → ■ failed
 │ ├ missing  → ■ answer {reply.status.not_found}
 │ ├ overflow → ■ failed
 │ └ blocked  → ■ failed
