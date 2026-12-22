@@ -3,13 +3,14 @@ import "jobs.rails" as jobs
 import "log_change.rails" as change
 import "log_delete.rails" as deletion
 import "log_insert.rails" as insert
+import "log_retained.rails" as retained
 import "log_sync.rails" as sync
 import "log_tail.rails" as tail
 import "log_writers.rails" as series
 import "ownership.rails" as ownership
 import "session.rails" as session
 
-pub variant destination: memory │ disk {files: series.writers}
+pub variant destination: memory │ disk {files: series.writers, history: retained.history}
 
 pub copy variant problem
 ├ inconsistent
@@ -30,7 +31,15 @@ pub control attach(w: series.writers) ■ made {group: cell<journal>}
 ╵
 
 pub control timed(w: series.writers, timer: sync.schedule) ■ made {group: cell<journal>}
-│ ■ made {cell(journal {destination.disk {▾w}, [], state.running, timer})}
+│ base := w.first
+│ forward remember(▾w, timer, retained.history {[], 0, base})
+╵
+
+┄ A freshly attached writer has no closed predecessors.
+┄ Recovery supplies the numbers read under the directory lock.
+pub control remember(w: series.writers, timer: sync.schedule, history: retained.history)
+    ■ made {group: cell<journal>}
+│ ■ made {cell(journal {destination.disk {▾w, history}, [], state.running, timer})}
 ╵
 
 ┄ Call after each successful append and before offering the job.
@@ -55,8 +64,8 @@ pub control close(group: cell<journal>) ■ closed │ failed {count: usize}
     uses file.write
 │ journal {sink, header, status, timer} := contents(▾group)
 │ Δ ▾sink
-│ ├ memory   → ■ closed
-│ └ disk {w} → forward series.close(▾w, true)
+│ ├ memory            → ■ closed
+│ └ disk {w, history} → forward series.close(▾w, true)
 ╵
 
 ┄ Only the first booking can fail this way. An append or
@@ -84,7 +93,7 @@ control save(
 │ │ ┆ ├ missing       → ■ missing
 │ │ ┆ ├ overflow      → ■ overflow
 │ │ ┆ └ inconsistent  → ■ blocked {problem.inconsistent}
-│ └ disk {w} →
+│ └ disk {w, history} →
 │   ┆ q: &~session.queue := ~open(common)
 │   ┆ Δ insert.finish(~q, ~w, key, now, data, ~line.header)
 │   ┆ ├ inserted {id} →
@@ -138,7 +147,7 @@ control erase(
 │ │ ┆ ├ deleted      → ■ deleted
 │ │ ┆ ├ missing      → ■ missing
 │ │ ┆ └ inconsistent → ■ blocked {problem.inconsistent}
-│ └ disk {w} →
+│ └ disk {w, history} →
 │   ┆ q: &~session.queue := ~open(common)
 │   ┆ Δ deletion.remove(~q, ~w, ~book, id, ~line.header)
 │   ┆ ├ deleted →
@@ -185,7 +194,7 @@ control modify(
 │ │ ┆ ├ missing        → ■ missing
 │ │ ┆ ├ overflow       → ■ overflow
 │ │ ┆ └ inconsistent   → ■ blocked {problem.inconsistent}
-│ └ disk {w} →
+│ └ disk {w, history} →
 │   ┆ q: &~session.queue := ~open(common)
 │   ┆ before := q.files.written
 │   ┆ Δ change.alter(~q, ~w, ~book, id, op, ~line.header)

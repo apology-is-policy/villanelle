@@ -1127,3 +1127,12 @@ fn keep_the_read_files_separate_from_open_writers_at_restart() {
         31,
     );
 }
+
+#[test]
+fn keep_the_startup_history_in_the_same_cell_as_the_open_log() {
+    check_transport(
+        "tests/beanstalkd/log_attached.rails",
+        include_str!("beanstalkd/log_attached.rails"),
+        16,
+    );
+}
