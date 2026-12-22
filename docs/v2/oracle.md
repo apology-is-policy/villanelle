@@ -21598,7 +21598,10 @@ histories. `log_real_delete.sh` starts the original on 306 of the logs.
 `log_delete_damage` (8) harms the queue or the group of files in six ways: a
 deletion then ends as `inconsistent` and appends no record.
 
-BREAKS-B590-CP1 Drafted by Astra.
+Of 45 breaks of the changed lines 36 fail a case and the checker refuses one.
+Eight change no run. Seven are arms that the same turn has just ruled out. The
+eighth is for a new file that cannot be opened, and a deletion opens none: its
+bytes are held since the put. Drafted by Astra.
 
 ### 16.628 A burial and a delayed release are in the log, 22 December 2026
 
@@ -21633,7 +21636,9 @@ Fixtures: `log_claim_update` (now 157 cases), `log_batch` (81) and `log_dispatch
 record in 400 cases. `log_kick_damage` (68) kicks one job or a batch, buried or
 delayed, with a log and without, in a queue harmed in nine ways.
 
-BREAKS-B590-CP3 Drafted by Astra.
+Of 87 breaks of the changed lines 78 fail a case and the checker refuses two.
+Seven change no run: three look for a job that was found just before, and four
+stand behind the test that ends a kick. Drafted by Astra.
 
 ### 16.630 After a failed write nobody is served, 22 December 2026
 
@@ -21665,7 +21670,7 @@ BREAKS-B590-CP4 Drafted by Astra.
 Fixtures: `log_offer` (94 cases) and `log_answers` (132), each with two waiting
 clients and one more offer after a failure.
 
-BREAKS-B590-CP5 Drafted by Astra.
+Each of the 21 breaks of the changed lines fails a case. Drafted by Astra.
 
 ### 16.632 The clients of the service share one log, 22 December 2026
 
@@ -21743,11 +21748,13 @@ BREAKS-B590-CP8 Drafted by Astra.
 A server that is killed loses nothing it has answered for, with any setting. If
 the machine stops, the answers since the last `fsync` can be lost.
 
-Fixtures: `log_sync` (64 cases), `log_interval` (142), and 49 and 28 new cases in
+Fixtures: `log_sync` (64 cases), `log_interval` (143), and 49 and 28 new cases in
 `log_client` and `log_dispatch`. `log_sync_test.c` and `log_interval_test.c` count
 the calls on real files with a clock of their own.
 
-BREAKS-B590-CP9 Drafted by Astra.
+Of 65 breaks of the changed lines 54 fail a case, the checker refuses one and
+four do not elaborate. Six change no run: each reports a group without files,
+directly behind a record that was written to one. Drafted by Astra.
 
 ### 16.636 A full disk refuses one command and not the server, 22 December 2026
 
