@@ -80,6 +80,9 @@ const RUNS: &[(&str, usize)] = &[
     ("builtin_names.rails", 4),
     ("field_named_as_parameter.rails", 1),
     ("unpack.rails", 4),
+    ("fieldless.rails", 8),
+    ("shadow.rails", 20),
+    ("scoped_events.rails", 3),
     ("parent.rails", 2),
 ];
 
@@ -993,4 +996,614 @@ fn the_virtual_entry_keeps_its_spelling_and_has_one_read_u21() {
         "the imports form a cycle: scripts/./try.rails → scripts/try.rails"
     );
     assert_eq!(reads, ["scripts/./try.rails"]);
+}
+
+#[test]
+fn fieldless_constructors_and_limits_are_values_rs27() {
+    fn done_and_accepted(entry: &str) -> String {
+        let files = [
+            ("entry.rails", entry.to_owned()),
+            (
+                "lib/post.rails",
+                include_str!("modules/lib/post.rails").to_owned(),
+            ),
+        ];
+        let report =
+            script::check_surface_with_files("entry.rails", entry, &mut read_from_send(&files));
+        assert!(report.failures.is_empty(), "{:?}", report.failures);
+        assert_eq!((report.runs, report.compared), (8, 8));
+        let elaborated =
+            surface::elaborate_with_files("entry.rails", &mut read_from_send(&files)).unwrap();
+        let program = elaborated.resolve().unwrap();
+        check::check(&program).unwrap().revalidate().unwrap();
+        surface::format_with_files("entry.rails", &mut read_from_send(&files)).unwrap()
+    }
+
+    let text = include_str!("modules/fieldless.rails");
+    let printed = done_and_accepted(text);
+    assert_eq!(printed, text);
+    let explicit = text
+        .replace("slot.empty", "slot.empty {}")
+        .replace("mail.side.left", "mail.side.left {}")
+        .replace("mail.side.right", "mail.side.right {}")
+        .replace("Δ flag.on\n", "Δ flag.on {}\n");
+    let second = done_and_accepted(&explicit);
+    assert_eq!(done_and_accepted(&second), second);
+
+    for (from, to, detail) in [
+        ("slot.empty", "slot.full", "has 1 fields, and 0 are given"),
+        (
+            "mail.side.left",
+            "mail.side.missing",
+            "has no constructor `missing`",
+        ),
+    ] {
+        let entry = format!(
+            "//! reject C1\n{}",
+            text.split("//! run").next().unwrap().replacen(from, to, 1)
+        );
+        let files = [
+            ("entry.rails", entry.clone()),
+            (
+                "lib/post.rails",
+                include_str!("modules/lib/post.rails").to_owned(),
+            ),
+        ];
+        let report =
+            script::check_surface_with_files("entry.rails", &entry, &mut read_from_send(&files));
+        assert!(report.failures.is_empty(), "{:?}", report.failures);
+        assert_eq!(report.rejected.as_deref(), Some("C1"));
+        let elaborated =
+            surface::elaborate_with_files("entry.rails", &mut read_from_send(&files)).unwrap();
+        let error = elaborated.resolve().expect_err("bad constructor accepted");
+        assert!(error.to_string().contains(detail), "{error}");
+    }
+}
+
+#[test]
+fn a_value_hiding_the_variant_name_still_has_fields_rs27() {
+    fn stuck_and_rejected(source: &str, state: &str, clause: &str) {
+        let report = script::check_surface(source);
+        assert!(report.failures.is_empty(), "{:?}", report.failures);
+        assert_eq!(report.runs, 1);
+        assert_eq!(
+            report.stuck.iter().map(String::as_str).collect::<Vec<_>>(),
+            [state]
+        );
+        let program = villanelle_v2::load_surface(source).unwrap();
+        let error = check::check(&program).expect_err("broken ownership accepted");
+        assert_eq!(error.clause, clause, "{error}");
+    }
+
+    let partial = "variant slot: empty │ waiting {send: promise<u64>}
+
+struct holder {empty: slot}
+
+control relay(slot: holder) ■ made {item: slot}
+│ ■ made {▾slot.empty}
+╵
+
+pub control trial() ■ done │ wrong
+│ Δ relay(holder {slot.empty}): made {item}
+│ Δ ▾item: empty → ■ done │ waiting {send}
+│ abandon(▾send)
+│ ■ wrong
+╵
+
+//! run trial() => stuck X2 E-Field
+";
+    let unmarked = partial.replace("▾slot.empty", "slot.empty");
+    let error = villanelle_v2::load_surface(&unmarked).expect_err("unmarked field move");
+    assert!(error.contains("[U11]"), "{error}");
+    stuck_and_rejected(partial, "X2 E-Field", "O3");
+
+    let twice = "variant slot: empty │ waiting {send: promise<u64>}
+
+control make() ■ made {item: slot}
+│ ■ made {slot.empty}
+╵
+
+pub control trial() ■ done │ wrong
+│ Δ make(): made {item}
+│ Δ ▾item: empty │ waiting {g} → abandon(▾g)
+│ Δ ▾item: empty → ■ done │ waiting {send}
+│ abandon(▾send)
+│ ■ wrong
+╵
+
+//! run trial() => stuck X2 E-Var
+";
+    stuck_and_rejected(twice, "X2 E-Var", "O2");
+}
+
+#[test]
+fn the_same_field_survives_an_import_rs28() {
+    let source = include_str!("modules/lib/lamps.rails");
+    let entry = include_str!("modules/shadow.rails");
+    let local = format!(
+        "{source}\n{}",
+        entry.split_once('\n').unwrap().1.replace("mail.", "")
+    );
+    for text in [local.as_str(), entry] {
+        let files = [
+            ("entry.rails", text.to_owned()),
+            ("lib/lamps.rails", source.to_owned()),
+        ];
+        let report =
+            script::check_surface_with_files("entry.rails", text, &mut read_from_send(&files));
+        assert!(report.failures.is_empty(), "{:?}", report.failures);
+        assert_eq!((report.runs, report.compared), (20, 20));
+        let elaborated =
+            surface::elaborate_with_files("entry.rails", &mut read_from_send(&files)).unwrap();
+        let program = elaborated.resolve().unwrap();
+        check::check(&program).unwrap().revalidate().unwrap();
+    }
+}
+
+#[test]
+fn a_missing_field_cannot_turn_into_a_constructor_rs28() {
+    let entry = "//! reject C1\nimport \"lib/lamps.rails\" as mail\n";
+    let library = "copy variant lamp: on │ off
+
+copy struct bits {lit: lamp}
+
+control read(lamp: bits) ■ on │ off
+│ value: lamp := lamp.on
+│ Δ value: on → ■ on │ off → ■ off
+╵
+
+pub control bound(set: bool) ■ on │ off
+│ forward read(bits {? set → lamp.on │ lamp.off})
+╵
+";
+    let files = [
+        ("entry.rails", entry.to_owned()),
+        ("lib/lamps.rails", library.to_owned()),
+    ];
+    let report =
+        script::check_surface_with_files("entry.rails", entry, &mut read_from_send(&files));
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    assert_eq!(report.rejected.as_deref(), Some("C1"));
+    let elaborated =
+        surface::elaborate_with_files("entry.rails", &mut read_from_send(&files)).unwrap();
+    let error = elaborated.resolve().expect_err("unbound field accepted");
+    assert!(error.to_string().contains("has no field `on`"), "{error}");
+}
+
+// The file containing the script imports the library. Only the library
+// imports the third file. No name goes backwards across either edge.
+fn module_pair_rs29(entry: &str, library: &str, directive: &str) -> [(&'static str, String); 3] {
+    [
+        (
+            "entry.rails",
+            format!("import \"lib/unit.rails\" as unit\n\n{entry}\n\n{directive}\n"),
+        ),
+        ("lib/unit.rails", library.to_owned()),
+        (
+            "lib/rows.rails",
+            "pub copy struct details {value: u32}\n".to_owned(),
+        ),
+    ]
+}
+
+fn done_and_accepted_rs29(entry: &str, library: &str) {
+    let files = module_pair_rs29(entry, library, "//! run sample() => done answer {7}");
+    let report =
+        script::check_surface_with_files("entry.rails", &files[0].1, &mut read_from_send(&files));
+    assert!(
+        report.failures.is_empty(),
+        "{library}: {:?}",
+        report.failures
+    );
+    assert_eq!((report.runs, report.compared), (1, 1));
+    let elaborated =
+        surface::elaborate_with_files("entry.rails", &mut read_from_send(&files)).unwrap();
+    let program = elaborated.resolve().unwrap();
+    check::check(&program).unwrap().revalidate().unwrap();
+}
+
+fn refused_rs29(entry: &str, library: &str, clause: &str, part: &str) {
+    let files = module_pair_rs29(entry, library, &format!("//! reject {clause}"));
+    let report =
+        script::check_surface_with_files("entry.rails", &files[0].1, &mut read_from_send(&files));
+    assert!(
+        report.failures.is_empty(),
+        "{library}: {:?}",
+        report.failures
+    );
+    assert_eq!(report.rejected.as_deref(), Some(clause));
+    let message = surface::elaborate_with_files("entry.rails", &mut read_from_send(&files))
+        .map_err(|error| error.to_string())
+        .and_then(|elab| elab.resolve().map_err(|error| error.to_string()))
+        .expect_err("used a declaration of the caller");
+    assert!(message.contains(part), "{library}: {message}");
+}
+
+fn caller_rs29(decl: &str) -> String {
+    format!("{decl}\n\npub control sample() ■ answer {{n: u32}}\n│ forward unit.bound()\n╵")
+}
+
+fn library_rs29(body: &str) -> String {
+    format!("pub control bound() ■ answer {{n: u32}}\n{body}\n╵\n")
+}
+
+#[test]
+fn constructors_and_types_are_local_to_their_module_rs29() {
+    let lamp = caller_rs29("copy variant lamp: green │ blue");
+    let bare = library_rs29("│ value := lamp.green\n│ ■ answer {7}");
+    for entry in [&lamp, &lamp.replace("copy variant", "pub copy variant")] {
+        for library in [&bare, &bare.replace("lamp.green", "lamp.green {}")] {
+            refused_rs29(
+                entry,
+                library,
+                "U22",
+                "`lamp` names a variant in the entry file",
+            );
+        }
+    }
+    let different = format!("copy variant lamp: on │ off\n\n{bare}");
+    refused_rs29(&lamp, &different, "C1", "has no constructor `green`");
+    let other_kind = format!("copy struct lamp {{value: u32}}\n\n{bare}");
+    refused_rs29(
+        &lamp,
+        &other_kind,
+        "U22",
+        "`lamp` names a variant in the entry file",
+    );
+
+    let details = caller_rs29("copy struct details {value: u32}");
+    let construction = library_rs29("│ row := details {7}\n│ ■ answer {row.value}");
+    for library in [
+        construction.as_str(),
+        &library_rs29("│ ~rows: [details] := []\n│ ■ answer {7}"),
+        &library_rs29("│ details {n} := details {7}\n│ ■ answer {n}"),
+    ] {
+        refused_rs29(
+            &details,
+            library,
+            "U22",
+            "`details` names a struct in the entry file",
+        );
+    }
+    refused_rs29(
+        &caller_rs29("struct details<t> {value: t}"),
+        &library_rs29("│ ~rows: [details<u32>] := []\n│ ■ answer {7}"),
+        "U22",
+        "`details` names a struct in the entry file",
+    );
+
+    done_and_accepted_rs29(
+        &details,
+        &format!("copy struct details {{value: u32}}\n\n{construction}"),
+    );
+    done_and_accepted_rs29(
+        &details,
+        &format!(
+            "import \"rows.rails\" as rows\n\n{}",
+            construction.replace("details", "rows.details")
+        ),
+    );
+    done_and_accepted_rs29(
+        &lamp,
+        "copy struct bits {green: u32}
+
+control read(lamp: bits) ■ answer {n: u32}
+│ ■ answer {lamp.green}
+╵
+
+pub control bound() ■ answer {n: u32}
+│ forward read(bits {7})
+╵
+",
+    );
+    done_and_accepted_rs29(
+        &lamp,
+        "copy variant lamp: on │ off
+
+pub control bound() ■ answer {n: u32}
+│ f := lamp.off
+│ Δ f: off → ■ answer {7} │ on → ■ answer {8}
+╵
+",
+    );
+}
+
+#[test]
+fn a_library_cannot_call_the_entry_file_rs29() {
+    let entry = caller_rs29("control helper() ■ answer {n: u32}\n│ ■ answer {7}\n╵");
+    for head in [entry.as_str(), &format!("pub {entry}")] {
+        for body in [
+            "│ forward helper()",
+            "│ Δ helper(): answer {n}\n│ ■ answer {n}",
+            "│ x := helper()\n│ ■ answer {x}",
+            "│ value := capture helper()\n│ Δ ▾value: answer {n}\n│ ■ answer {n}",
+        ] {
+            refused_rs29(
+                head,
+                &library_rs29(body),
+                "U22",
+                "`helper` names a control in the entry file",
+            );
+        }
+    }
+    refused_rs29(
+        &caller_rs29("function helper(): u32 := 7"),
+        &library_rs29("│ ■ answer {helper()}"),
+        "U22",
+        "`helper` names a function in the entry file",
+    );
+    refused_rs29(
+        &caller_rs29("function helper(n: u32): u32 := n"),
+        "control apply(f: u32 → u32) ■ answer {n: u32}
+│ ■ answer {f(7)}
+╵
+
+pub control bound() ■ answer {n: u32}
+│ forward apply(helper)
+╵
+",
+        "U22",
+        "`helper` names a function in the entry file",
+    );
+    refused_rs29(
+        &caller_rs29("control ping() ■ ok\n│ ■ ok\n╵"),
+        &library_rs29("│ ping()\n│ ■ answer {7}"),
+        "U22",
+        "`ping` names a control in the entry file",
+    );
+    refused_rs29(
+        &caller_rs29("boundary work()\n│ terminate\n╵\ncontingency(m: string)\n│ terminate\n╵"),
+        &library_rs29("│ supervise work()\n│ ■ answer {7}"),
+        "U22",
+        "`work` names a boundary in the entry file",
+    );
+    refused_rs29(
+        "async control helper() ■ answer {n: u32}\n│ ■ answer {7}\n╵",
+        "pub async control bound() ■ answer {n: u32}
+│ ~s: tasks<helper> := tasks()
+│ spawn helper() into s
+│ Δ await next s: answer {n} │ empty → ⊥
+│ Δ await next s: empty │ answer → ⊥
+│ ■ answer {n}
+╵",
+        "U22",
+        "`helper` names a control in the entry file",
+    );
+    let local = "control helper() ■ answer {n: u32}\n│ ■ answer {7}\n╵";
+    done_and_accepted_rs29(
+        &entry.replace("{7}", "{19}"),
+        &format!("{local}\n\n{}", library_rs29("│ forward helper()")),
+    );
+}
+
+#[test]
+fn a_callable_parameter_hides_the_declaration_in_its_own_file_rs29() {
+    for (decl, use_parameter) in [
+        (
+            "function f(x: u32): u32 := 19",
+            "control indirect(f: u32 → u32) ■ answer {n: u32}
+│ ■ answer {f(7)}
+╵
+
+pub control bound() ■ answer {n: u32}
+│ forward indirect(x ↦ x)
+╵",
+        ),
+        (
+            "control f(n: u32) ■ answer {x: u32}
+│ ■ answer {19}
+╵",
+            "control indirect(f: (u32) ■ answer {n: u32}) ■ answer {n: u32}
+│ Δ f(7): answer {n}
+│ ■ answer {n}
+╵
+
+control echo(k: u32) ■ answer {n: u32}
+│ ■ answer {k}
+╵
+
+pub control bound() ■ answer {n: u32}
+│ forward indirect(echo)
+╵",
+        ),
+    ] {
+        let local = format!("{decl}\n\n{use_parameter}\n");
+        let entry = caller_rs29(decl);
+        done_and_accepted_rs29(&entry, &local);
+        done_and_accepted_rs29(&entry, use_parameter);
+    }
+}
+
+#[test]
+fn the_trait_names_its_controls_even_when_the_entry_has_one_rs29() {
+    let entry = caller_rs29("control peek() ■ ok\n│ ■ ok\n╵");
+    for visibility in ["", "pub "] {
+        let library = format!(
+            "{visibility}trait watcher
+│ control peek(with: &self) ■ seen
+╵
+
+copy struct eye {{x: u32}}
+
+implement watcher for eye
+│ control peek(with: &self) ■ seen
+│ │ ■ seen
+│ ╵
+╵
+
+{}",
+            library_rs29("│ ■ answer {7}")
+        );
+        done_and_accepted_rs29(&entry, &library);
+        let call = library.replace("│ │ ■ seen", "│ │ peek()\n│ │ ■ seen");
+        refused_rs29(
+            &entry,
+            &call,
+            "U22",
+            "`peek` names a control in the entry file",
+        );
+    }
+}
+
+// [U6] uses the contract of a control parameter at a short binding.
+// [U26] needs the same lookup to exclude operations from a value arm.
+fn indirect_rs29(callable: &str, value: &str, argument: &str) -> String {
+    format!(
+        "control indirect(f: {callable}) ■ answer {{n: u32}}
+│ x := {value}
+│ ■ answer {{x}}
+╵
+
+control echo(k: u32) ■ answer {{n: u32}}
+│ ■ answer {{k}}
+╵
+
+pub control bound() ■ answer {{n: u32}}
+│ forward indirect({argument})
+╵
+"
+    )
+}
+
+#[test]
+fn the_parameter_decides_the_kind_of_a_short_binding_rs29() {
+    for decl in [
+        "",
+        "function f(x: u32): u32 := 19",
+        "control f(n: u32) ■ answer {x: u32}\n│ ■ answer {19}\n╵",
+    ] {
+        let entry = caller_rs29(decl);
+        for (ty, arg) in [("u32 → u32", "x ↦ x"), ("(u32) ■ answer {n: u32}", "echo")] {
+            let library = indirect_rs29(ty, "f(7)", arg);
+            done_and_accepted_rs29(&entry, &library);
+            done_and_accepted_rs29(&entry, &format!("{decl}\n\n{library}"));
+        }
+    }
+
+    for (contract, reason) in [
+        ("answer {n: u32} │ absent", "has 2 alternatives"),
+        ("answer {n: u32, other: u32}", "has 2 fields"),
+        ("answer", "has 0 fields"),
+    ] {
+        let library = format!(
+            "control indirect(f: (u32) ■ {contract}) ■ answer {{n: u32}}
+│ x := f(7)
+│ ■ answer {{x}}
+╵
+
+pub control bound() ■ answer {{n: u32}}
+│ ■ answer {{7}}
+╵
+"
+        );
+        refused_rs29(&caller_rs29(""), &library, "U6", reason);
+    }
+}
+
+#[test]
+fn a_value_arm_accepts_only_the_function_parameter_rs29() {
+    let arm = "Δ true: true → f(7) │ false → 0";
+    let function = indirect_rs29("u32 → u32", arm, "x ↦ x");
+    let operation = indirect_rs29("(u32) ■ answer {n: u32}", arm, "echo");
+    for decl in [
+        "control f(n: u32) ■ answer {x: u32}\n│ ■ answer {19}\n╵",
+        "function f(x: u32): u32 := 19",
+        "",
+    ] {
+        let entry = caller_rs29(decl);
+        done_and_accepted_rs29(&entry, &function);
+        refused_rs29(&entry, &operation, "U26", "`f(…)` is an operation");
+    }
+}
+
+#[test]
+fn the_file_of_a_contract_decides_whether_one_name_is_an_outcome_rs29() {
+    let entry = caller_rs29("outcome answer_set: answer {n: u32}");
+    let missing = "pub control bound() ■ answer_set\n│ ■ answer {7}\n╵";
+    // Without a visible group this contract lists one alternative,
+    // answer_set. It has no alternative called answer.
+    refused_rs29(&entry, missing, "U15", "`answer` is not an alternative");
+    for library in [
+        missing.replace("■ answer_set", "■ …answer_set"),
+        format!(
+            "struct held {{value: outcome<answer_set>}}\n\n{}",
+            library_rs29("│ ■ answer {7}")
+        ),
+        format!(
+            "control probe() ■ answer {{n: u32}}\n│ ■ answer {{7}}\n╵\n\n{}",
+            library_rs29("│ Δ probe(): …answer_set → ■ answer {7}")
+        ),
+    ] {
+        refused_rs29(
+            &entry,
+            &library,
+            "U22",
+            "`answer_set` names an outcome in the entry file",
+        );
+    }
+    let entry = "outcome answer: done
+
+pub control sample() ■ answer {n: u32}
+│ Δ unit.bound(): answer → ■ answer {7}
+╵";
+    for library in [
+        "pub control bound() ■ answer\n│ ■ answer\n╵",
+        "outcome answer: other\n\npub control bound()\n    ■ answer ⇐ true\n│ ■ answer\n╵",
+    ] {
+        done_and_accepted_rs29(entry, library);
+    }
+}
+
+#[test]
+fn a_named_contract_keeps_its_forwarding_rule_rs29() {
+    let outcome = "pub outcome answer_set: answer {n: u32}";
+    let entry = "pub control sample() ■ unit.answer_set\n│ forward unit.bound()\n╵";
+    let library = format!("pub control bound() ■ answer_set\n│ ■ answer {{7}}\n╵\n\n{outcome}");
+    done_and_accepted_rs29(entry, &library);
+    done_and_accepted_rs29(
+        &entry.replace("unit.answer_set", "…unit.answer_set"),
+        &library.replace("■ answer_set", "■ …answer_set"),
+    );
+    refused_rs29(
+        entry,
+        &library.replace("pub outcome", "outcome"),
+        "U22",
+        "which is not `pub`",
+    );
+    let caller = format!(
+        "{outcome}\n\n{}",
+        entry.replace("unit.answer_set", "answer_set")
+    );
+    let plain = library_rs29("│ ■ answer {7}");
+    done_and_accepted_rs29(&caller, &plain);
+    refused_rs29(
+        &caller.replace("■ answer_set", "■ …answer_set"),
+        &plain,
+        "U14",
+        "to be an own entry",
+    );
+}
+
+#[test]
+fn the_trait_reads_the_payload_of_a_named_outcome_rs30() {
+    for contract in ["seen", "…seen"] {
+        let library = format!(
+            "outcome seen
+├ zero {{k: [u32]}}
+└ other
+
+trait watcher
+│ control peek(with: &self) ■ {contract}
+╵
+
+{}",
+            library_rs29("│ ■ answer {7}")
+        );
+        let entry = caller_rs29("");
+        done_and_accepted_rs29(&entry, &library);
+        for (ty, clause) in [("cell", "W16"), ("future", "W17"), ("promise", "W17")] {
+            let bad = library.replace("[u32]", &format!("[{ty}<u32>]"));
+            refused_rs29(&entry, &bad, clause, "the payload field `k`");
+        }
+    }
 }

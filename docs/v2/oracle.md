@@ -21178,6 +21178,36 @@ promotion whose head the lines before have just compared with the clock, and a
 comparison in the alarm that gives the same time for equal ranks. Drafted by
 Astra.
 
+### 16.607 A name is looked up in its own file, 22 December 2026
+
+The first five of ten steps that repair how the reader gives names their
+meaning (review section 8, RS27 to RS67). The interpreters, the checker and
+compiled code all read the core program that the reader makes, so none of
+them can notice a name that was resolved wrongly: such a fault shows only in
+a test that states the right answer.
+
+- *Constructors without braces* (RS27, RS28). `lamp.off` is a value, so it
+  needs no `▾` and can be an argument, a payload or the subject of a decision.
+  If a parameter or a local is called `lamp`, then `lamp.off` is its field, in
+  an imported file too. The reader took it for the constructor there.
+- *Types, constructors and calls* (RS29). A library could use a struct, a
+  variant, a function or a control that only the entry file declares. The name
+  is now looked up in the library, among its imports and its callable
+  parameters, and is an error otherwise ([C1], [U22]).
+- *`x := f(7)`* (RS29). Whether this is a decision depends on what `f` is. For
+  a callable parameter its type says so, before any declaration of the name.
+- *`■ answer`* (RS29). Whether this names an outcome or one alternative is
+  decided by the declarations of the file that writes it. An outcome of the
+  caller has no part in it.
+
+13 new tests in `v2/tests/modules.rs`. Most are pairs of files, in which the
+entry file declares the same name with another meaning. The conformance suite
+has new files under `v2/tests/modules`: fieldless constructors and limits (8
+runs), hidden names in one file and in an import (20 runs), and an awaited pair
+(3 runs).
+
+STEPS-CP1 BREAKS-CP1 Drafted by Astra.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

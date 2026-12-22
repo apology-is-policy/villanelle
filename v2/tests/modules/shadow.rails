@@ -1,0 +1,58 @@
+import "lib/lamps.rails" as mail
+
+pub control try_parameter(direct: bool, set: bool) ■ on │ off
+│ forward mail.parameter(direct, set)
+╵
+
+pub control try_local(set: bool) ■ on │ off
+│ forward mail.local(set)
+╵
+
+pub control try_nested(set: bool) ■ on │ off
+│ forward mail.nested(set)
+╵
+
+pub control try_looped(set: bool) ■ on │ off
+│ forward mail.looped(set)
+╵
+
+pub control try_exported(set: bool) ■ on │ off
+│ forward mail.exported(set)
+╵
+
+pub control try_decision(set: bool) ■ on │ off
+│ forward mail.decision(set)
+╵
+
+pub control try_unpack(set: bool) ■ on │ off
+│ forward mail.unpack(set)
+╵
+
+pub control try_walk(set: bool) ■ on │ off
+│ forward mail.walk(set)
+╵
+
+pub control try_sensed(set: bool) ■ on │ off
+│ forward mail.sensed(set)
+╵
+
+//! run try_parameter(true, true) => done on {}
+//! run try_parameter(true, false) => done off {}
+//! run try_parameter(false, true) => done on {}
+//! run try_parameter(false, false) => done off {}
+//! run try_local(true) => done on {}
+//! run try_local(false) => done off {}
+//! run try_nested(true) => done on {}
+//! run try_nested(false) => done off {}
+//! run try_looped(true) => done on {}
+//! run try_looped(false) => done off {}
+//! run try_exported(true) => done on {}
+//! run try_exported(false) => done off {}
+//! run try_decision(true) => done on {}
+//! run try_decision(false) => done off {}
+//! run try_unpack(true) => done on {}
+//! run try_unpack(false) => done off {}
+//! run try_walk(true) => done on {}
+//! run try_walk(false) => done off {}
+//! run try_sensed(true) => done on {}
+//! run try_sensed(false) => done off {}

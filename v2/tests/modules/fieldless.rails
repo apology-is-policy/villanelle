@@ -1,0 +1,79 @@
+import "lib/post.rails" as mail
+
+variant slot: empty │ full {sender: promise<u64>}
+
+copy variant flag: on │ off
+
+copy struct bits {on: flag}
+
+control fresh() ■ made {item: slot}
+│ ■ made {slot.empty}
+╵
+
+control accept(item: mail.slot) ■ vacant │ occupied
+│ Δ ▾item: empty → ■ vacant │ full {sender}
+│ abandon(▾sender)
+│ ■ occupied
+╵
+
+pub control local() ■ vacant │ occupied
+│ Δ fresh(): made {item}
+│ Δ ▾item: empty → ■ vacant │ full {sender}
+│ abandon(▾sender)
+│ ■ occupied
+╵
+
+pub control imported() ■ vacant │ occupied
+│ forward accept(mail.slot.empty)
+╵
+
+control inspect(s: &mail.side) ■ left │ right
+│ Δ s: left → ■ left │ right → ■ right
+╵
+
+pub control lent() ■ left │ right
+│ forward inspect(mail.side.left)
+╵
+
+pub control selected() ■ left │ right
+│ Δ mail.side.right
+│ ├ left
+│ └ right
+╞═ side.left:  ■ left
+╞═ side.right: ■ right
+╵
+
+pub control own() ■ on │ off
+│ Δ flag.on
+│ ├ on
+│ └ off
+╞═ flag.on:  ■ on
+╞═ flag.off: ■ off
+╵
+
+┄ Here flag names a parameter. Its field can have either value.
+control read(flag: bits) ■ on │ off
+│ Δ flag.on: on → ■ on │ off → ■ off
+╵
+
+pub control bound(set: bool) ■ on │ off
+│ f := ? set → flag.on │ flag.off
+│ forward read(bits {f})
+╵
+
+control extrema(low: &i32, high: &u64) ■ ends {a: i32, b: u64}
+│ ■ ends {low, high}
+╵
+
+pub control limits() ■ ends {a: i32, b: u64}
+│ forward extrema(i32.min, u64.max)
+╵
+
+//! run local() => done vacant {}
+//! run imported() => done vacant {}
+//! run lent() => done left {}
+//! run selected() => done right {}
+//! run own() => done on {}
+//! run bound(true) => done on {}
+//! run bound(false) => done off {}
+//! run limits() => done ends {-2147483648, 18446744073709551615}
