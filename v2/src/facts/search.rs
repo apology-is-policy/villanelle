@@ -201,6 +201,23 @@ struct Attempt<'a> {
 }
 
 impl Solver {
+    fn kind(&self, at: usize) -> String {
+        let kind = |id: &TermId| {
+            let text = format!("{:?}", self.terms[*id]);
+            text.split([' ', '(', '{'])
+                .next()
+                .unwrap_or_default()
+                .to_string()
+        };
+        match self.part(at) {
+            Part::Instance(Instance::Term(id)) => format!("term {}", kind(&id)),
+            Part::Instance(Instance::Pair(a, b)) => format!("pair {} {}", kind(&a), kind(&b)),
+            Part::Instance(Instance::Frame { .. }) => "frame".to_string(),
+            Part::Instance(Instance::Extension { .. }) => "extension".to_string(),
+            _ => "fact".to_string(),
+        }
+    }
+
     /// Two attempts share the steps of the question. The first adds every
     /// failed premise of a model. If its diagram grows large, the second
     /// begins at the goal again, with the lemmas already proved, and adds
@@ -522,6 +539,11 @@ impl<'a> Attempt<'a> {
         }
         if self.node_end.is_none() {
             choices.truncate(1);
+        }
+        if std::env::var_os("VN2_CHOICE").is_some() {
+            for &at in &choices {
+                eprintln!("CHOICE {}", self.solver.kind(at));
+            }
         }
         self.join(choices)
     }
