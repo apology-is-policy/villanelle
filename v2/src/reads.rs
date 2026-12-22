@@ -62,6 +62,12 @@ pub(crate) struct Reads {
     stated: HashSet<(usize, usize)>,
 }
 
+/// EXPERIMENT. Whether the components that differ are defined.
+fn components_defined() -> bool {
+    static DEFINE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *DEFINE.get_or_init(|| std::env::var("VN2_DEFINE").as_deref() != Ok("0"))
+}
+
 impl Solver {
     /// The name `id` is each of `values` on the histories beside it, and is
     /// current on no others.
@@ -115,7 +121,7 @@ impl Solver {
     /// no range of its own. Stated for the component, the search needs no
     /// equality of two structs to find it.
     fn define_component(&mut self, component: &Component, length: bool) {
-        if component.path.is_empty() && !length {
+        if !components_defined() || component.path.is_empty() && !length {
             return;
         }
         let Some(id) = component.base.as_var() else {

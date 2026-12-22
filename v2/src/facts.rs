@@ -139,6 +139,37 @@ pub enum DefRhs {
     BoolFormula(Formula),
 }
 
+thread_local! {
+    static PROFILE: std::cell::RefCell<BTreeMap<String, (usize, usize)>> =
+        const { std::cell::RefCell::new(BTreeMap::new()) };
+}
+
+/// EXPERIMENT. Which premises are rows where they leave a candidate no
+/// choice. 0: none, 1: facts, 2: all, before the others, 3: all, with them.
+fn units() -> u8 {
+    static UNITS: std::sync::OnceLock<u8> = std::sync::OnceLock::new();
+    *UNITS.get_or_init(|| {
+        let units = std::env::var("VN2_UNITS").ok();
+        units.and_then(|u| u.parse().ok()).unwrap_or(2)
+    })
+}
+
+/// The rows of a candidate, by the position of their atom: whether the atom
+/// holds, and the premise that says so with the rows of other premises that
+/// it needed, unless the candidate itself chose the row.
+type Chosen = BTreeMap<usize, (bool, Option<(usize, Vec<usize>)>)>;
+
+/// What a premise says of a candidate.
+enum Says {
+    /// Each of these rows holds, by those rows of other premises. With no
+    /// row the premise holds as it is.
+    Rows(Vec<(usize, bool)>, Vec<usize>),
+    /// The premise fails, by those rows of other premises.
+    Never(Vec<usize>),
+    /// More than one way is left to satisfy it.
+    Choice,
+}
+
 /// The truth of the diagram variables in a model: the history atoms as the
 /// candidate has them, and each row as the integers make it, worked out when
 /// it is first asked for.
@@ -1538,6 +1569,35 @@ impl Solver {
 
     fn search(&mut self, negated_goal: Formula, visible_vars: &[Shown], in_loop: bool) -> Decision {
         self.instantiate_all();
+        PROFILE.with_borrow_mut(BTreeMap::clear);
+        let made = self.bdd.nodes_made();
+        let decision = self.search_twice(negated_goal, visible_vars, in_loop);
+        let made = self.bdd.nodes_made() - made;
+        if std::env::var_os("VN2_PROFILE").is_some() && made > 200_000 {
+            let mut kinds = PROFILE.with_borrow(|p| p.clone().into_iter().collect::<Vec<_>>());
+            kinds.sort_by_key(|(_, (_, nodes))| std::cmp::Reverse(*nodes));
+            eprintln!(
+                "PROFILE {made} nodes, {} terms, {} facts, {} instances: {}",
+                self.terms.len(),
+                self.facts.len(),
+                self.instances.len(),
+                kinds
+                    .iter()
+                    .take(9)
+                    .map(|(k, (n, nodes))| format!("{k} {n} {nodes}"))
+                    .collect::<Vec<_>>()
+                    .join("; ")
+            );
+        }
+        decision
+    }
+
+    fn search_twice(
+        &mut self,
+        negated_goal: Formula,
+        visible_vars: &[Shown],
+        in_loop: bool,
+    ) -> Decision {
         counts::count(|counts| counts.queries += 1);
         let mut budget = self.step_limit;
         let allowance = usize::try_from(budget / 16).unwrap_or(usize::MAX);
@@ -1552,12 +1612,131 @@ impl Solver {
         }
     }
 
+    /// EXPERIMENT: what the premises that join a diagram cost, by kind.
+    fn profile(&self, at: usize, nodes: usize) {
+        if std::env::var_os("VN2_PROFILE").is_none() {
+            return;
+        }
+        let kind = |id: TermId| {
+            let text = format!("{:?}", self.terms[id]);
+            text.split([' ', '(', '{'])
+                .next()
+                .unwrap_or_default()
+                .to_string()
+        };
+        let name = match at.checked_sub(self.facts.len()) {
+            None => "fact".to_string(),
+            Some(instance) => match &self.instances[instance].name {
+                Instance::Term(id) => format!("term {}", kind(*id)),
+                Instance::Pair(a, b) => format!("pair {} {}", kind(*a), kind(*b)),
+                Instance::Frame { .. } => "frame".to_string(),
+                Instance::Extension { .. } => "extension".to_string(),
+            },
+        };
+        PROFILE.with_borrow_mut(|profile| {
+            let entry = profile.entry(name).or_insert((0, 0));
+            entry.0 += 1;
+            entry.1 += nodes;
+        });
+    }
+
+    /// The premise at the position `at`: the facts come first, then the
+    /// instances.
+    fn premise(&self, at: usize) -> Formula {
+        match at.checked_sub(self.facts.len()) {
+            Some(instance) => self.instances[instance].formula,
+            None => self.facts[at],
+        }
+    }
+
+    fn part(&self, at: usize) -> Part {
+        match at.checked_sub(self.facts.len()) {
+            Some(instance) => Part::Instance(self.instances[instance].name.clone()),
+            None => Part::Fact(at),
+        }
+    }
+
+    /// Follows `formula` through the variables that have a value: a history
+    /// atom has that of the candidate, false where it says nothing, and a
+    /// row that of `chosen`. Notes in `used` the rows that a premise gave.
+    fn follow(
+        &self,
+        mut formula: Formula,
+        assignment: &BTreeMap<usize, bool>,
+        chosen: &Chosen,
+        used: &mut Vec<usize>,
+    ) -> Formula {
+        while formula >= 2 {
+            let node = self.bdd.node(formula);
+            let holds = match node.var.checked_sub(self.first_theory_var) {
+                None => assignment.get(&node.var).copied().unwrap_or(false),
+                Some(atom) => match chosen.get(&atom) {
+                    None => break,
+                    Some((holds, from)) => {
+                        if from.is_some() {
+                            used.push(atom);
+                        }
+                        *holds
+                    }
+                },
+            };
+            formula = if holds { node.high } else { node.low };
+        }
+        formula
+    }
+
+    /// What the premise says of a candidate that has chosen its histories
+    /// and some rows.
+    fn says(&self, premise: Formula, assignment: &BTreeMap<usize, bool>, chosen: &Chosen) -> Says {
+        let mut rows = Vec::new();
+        let mut used = Vec::new();
+        let mut formula = self.follow(premise, assignment, chosen, &mut used);
+        while formula >= 2 {
+            let node = self.bdd.node(formula);
+            let low = self.follow(node.low, assignment, chosen, &mut used);
+            let high = self.follow(node.high, assignment, chosen, &mut used);
+            let holds = low == bdd::FALSE;
+            if !holds && high != bdd::FALSE {
+                return Says::Choice;
+            }
+            rows.push((node.var - self.first_theory_var, holds));
+            formula = if holds { high } else { low };
+        }
+        match formula {
+            bdd::TRUE => Says::Rows(rows, used),
+            _ => Says::Never(used),
+        }
+    }
+
+    /// The premises that gave the rows `atoms`, each with those that it
+    /// needed to give them.
+    fn behind(chosen: &Chosen, atoms: impl IntoIterator<Item = usize>) -> Vec<usize> {
+        let mut open: Vec<usize> = atoms.into_iter().collect();
+        let mut seen = HashSet::new();
+        let mut premises = Vec::new();
+        while let Some(atom) = open.pop() {
+            if seen.insert(atom)
+                && let Some((_, Some((premise, used)))) = chosen.get(&atom)
+            {
+                premises.push(*premise);
+                open.extend(used);
+            }
+        }
+        premises.sort_unstable();
+        premises.dedup();
+        premises
+    }
+
     /// Start by adding every failed premise of a model. If that diagram
     /// grows large, retry from the original goal, adding one failed premise
     /// at a time on paths with the fewest selected outcomes, then the fewest
     /// variables. Both attempts spend the same question's steps and can reuse
     /// the lemmas already proved. In either order a model must satisfy all
     /// premises and the kernel checks every part of a proof.
+    ///
+    /// A premise that leaves a candidate no choice, an equation of its
+    /// history, say, or the range of a term, is a few more rows of its
+    /// theory check. It joins the diagram once a refutation rests on it.
     fn search_premises(
         &mut self,
         negated_goal: Formula,
@@ -1566,10 +1745,13 @@ impl Solver {
         budget: &mut u64,
         node_end: Option<usize>,
     ) -> Decision {
+        let mode = units();
         let mut working = negated_goal;
-        let mut added_facts = vec![false; self.facts.len()];
-        let mut added_instances = vec![false; self.instances.len()];
+        let mut added = vec![false; self.facts.len() + self.instances.len()];
         let mut added_lemmas = vec![false; self.lemmas.len()];
+        // The premises that a model failed, or whose term a row has, and
+        // that the diagram does not have.
+        let mut taken: Vec<usize> = Vec::new();
         // What the certificate of a yes names, in the order of the search.
         let mut parts = Vec::new();
         let one_at_a_time = node_end.is_none();
@@ -1582,6 +1764,24 @@ impl Solver {
             let result = solver.conjoin(left, right, &mut share);
             *remaining -= before - share;
             result
+        };
+        let join = |solver: &mut Solver,
+                    working: Formula,
+                    premises: Vec<usize>,
+                    (added, parts): (&mut Vec<bool>, &mut Vec<Part>),
+                    budget: &mut u64| {
+            let mut working = working;
+            for at in premises {
+                if !std::mem::replace(&mut added[at], true) {
+                    counts::count(|counts| counts.premises += 1);
+                    parts.push(solver.part(at));
+                    let nodes = solver.bdd.nodes_made();
+                    let joined = conjoin(solver, working, solver.premise(at), budget);
+                    solver.profile(at, solver.bdd.nodes_made() - nodes);
+                    working = joined?;
+                }
+            }
+            Some(working)
         };
         let limit = Decision::Limit {
             steps: self.step_limit,
@@ -1607,34 +1807,112 @@ impl Solver {
             }
             *budget -= 1;
             counts::count(|counts| counts.candidates += 1);
-            for (idx, added) in added_lemmas.iter_mut().enumerate() {
-                if *added {
+            // The rows that the candidate chose, and those that the taken
+            // premises give it, with the premise that gave each.
+            let mut chosen: Chosen = assignment
+                .iter()
+                .filter_map(|(var, &holds)| {
+                    Some((var.checked_sub(self.first_theory_var)?, (holds, None)))
+                })
+                .collect();
+            let mut open = taken.clone();
+            let mut seen_terms = HashSet::new();
+            loop {
+                // The instance of every term that the rows mention is taken
+                // before they are checked: its range, the band of a
+                // quotient, the planes of a product. Without them the rows
+                // of a candidate can leave a term unbounded, and the theory
+                // check can spend the steps of the question looking for an
+                // integer point that the next instance would have excluded
+                // or bounded at once (RC35). They are true, and a model
+                // fails most of them anyway.
+                let mut mentioned = Vec::new();
+                for &atom in chosen.keys() {
+                    for &term in self.theory_atoms[atom].coeffs.keys() {
+                        if seen_terms.insert(term)
+                            && let Some(&idx) = self.term_instances.get(&term)
+                            && idx < self.instances.len()
+                            && !added[self.facts.len() + idx]
+                            && !taken.contains(&(self.facts.len() + idx))
+                        {
+                            mentioned.push(self.facts.len() + idx);
+                        }
+                    }
+                }
+                if mode < 2 && !mentioned.is_empty() {
+                    let Some(both) =
+                        join(self, working, mentioned, (&mut added, &mut parts), budget)
+                    else {
+                        return limit;
+                    };
+                    working = both;
+                    continue 'search;
+                }
+                taken.extend(&mentioned);
+                open.extend(&mentioned);
+                let before = chosen.len();
+                let mut left = Vec::new();
+                for at in open {
+                    if added[at] {
+                        continue;
+                    }
+                    match self.says(self.premise(at), &assignment, &chosen) {
+                        Says::Choice => left.push(at),
+                        Says::Rows(rows, used) => {
+                            for (atom, holds) in rows {
+                                chosen.insert(atom, (holds, Some((at, used.clone()))));
+                            }
+                        }
+                        Says::Never(used) => {
+                            let mut premises = Self::behind(&chosen, used);
+                            premises.push(at);
+                            let Some(both) =
+                                join(self, working, premises, (&mut added, &mut parts), budget)
+                            else {
+                                return limit;
+                            };
+                            working = both;
+                            continue 'search;
+                        }
+                    }
+                }
+                open = left;
+                if chosen.len() == before {
+                    break;
+                }
+            }
+
+            for (idx, seen) in added_lemmas.iter_mut().enumerate() {
+                if *seen {
                     continue;
                 }
-                let matches_all = self.lemmas[idx].literals.iter().all(|&(atom_id, pol)| {
-                    assignment.get(&(self.first_theory_var + atom_id)).copied() == Some(pol)
-                });
+                let matches_all = self.lemmas[idx]
+                    .literals
+                    .iter()
+                    .all(|(atom, holds)| chosen.get(atom).is_some_and(|(said, _)| said == holds));
                 if matches_all {
-                    *added = true;
+                    *seen = true;
                     counts::count(|counts| counts.lemmas_reused += 1);
                     let lemma = self.lemmas[idx].clone();
+                    let behind = Self::behind(&chosen, lemma.literals.iter().map(|l| l.0));
                     let lf = self.lemma_formula(&lemma);
                     let Some(both) = conjoin(self, working, lf, budget) else {
                         return limit;
                     };
-                    working = both;
                     parts.push(Part::Lemma(lemma));
+                    let Some(both) = join(self, both, behind, (&mut added, &mut parts), budget)
+                    else {
+                        return limit;
+                    };
+                    working = both;
                     continue 'search;
                 }
             }
 
-            let mut candidate_literals = Vec::new();
-            for (&bdd_var, &polarity) in &assignment {
-                if bdd_var >= self.first_theory_var {
-                    candidate_literals.push((bdd_var - self.first_theory_var, polarity));
-                }
-            }
-
+            let candidate_literals: Vec<(usize, bool)> = chosen
+                .iter()
+                .map(|(&atom, &(holds, _))| (atom, holds))
+                .collect();
             let rows: Vec<Row> = candidate_literals
                 .iter()
                 .map(|&(atom_id, polarity)| {
@@ -1646,36 +1924,6 @@ impl Solver {
                     }
                 })
                 .collect();
-            // The instance of every term that the rows mention is added
-            // before they are checked: its range, the band of a quotient,
-            // the planes of a product. Without them the rows of a candidate
-            // can leave a term unbounded, and the theory check can spend
-            // the steps of the question looking for an integer point that
-            // the next instance would have excluded or bounded at once
-            // (RC35). They are true, and a model fails most of them anyway.
-            let mut mentioned = Vec::new();
-            for row in &rows {
-                for term in row.coeffs.keys() {
-                    if let Some(&idx) = self.term_instances.get(term)
-                        && let Some(added @ false) = added_instances.get_mut(idx)
-                    {
-                        *added = true;
-                        mentioned.push(idx);
-                    }
-                }
-            }
-            if !mentioned.is_empty() {
-                counts::count(|counts| counts.premises += mentioned.len() as u64);
-                for idx in mentioned {
-                    parts.push(Part::Instance(self.instances[idx].name.clone()));
-                    let formula = self.instances[idx].formula;
-                    let Some(both) = conjoin(self, working, formula, budget) else {
-                        return limit;
-                    };
-                    working = both;
-                }
-                continue 'search;
-            }
             counts::count(|counts| {
                 counts.theory_checks += 1;
                 counts.rows += rows.len() as u64;
@@ -1695,11 +1943,16 @@ impl Solver {
                             .collect(),
                         proof,
                     };
+                    let behind = Self::behind(&chosen, lemma.literals.iter().map(|l| l.0));
                     let lf = self.lemma_formula(&lemma);
                     self.lemmas.push(lemma.clone());
                     added_lemmas.push(true);
                     parts.push(Part::Lemma(lemma));
                     let Some(both) = conjoin(self, working, lf, budget) else {
+                        return limit;
+                    };
+                    let Some(both) = join(self, both, behind, (&mut added, &mut parts), budget)
+                    else {
                         return limit;
                     };
                     working = both;
@@ -1722,40 +1975,37 @@ impl Solver {
                     }
                     let mut truth = Truth::new(&assignment, &int_model, self.theory_atoms.len());
 
-                    // The first attempt learns all the failed premises.
-                    // On a retry, let the first failure exclude this model
-                    // before adding a fact that the next model may satisfy.
-                    let before = parts.len();
+                    // The failed premises that leave no choice are rows of
+                    // the next check. Where there is none, the first attempt
+                    // learns all the failed premises. On a retry, let the
+                    // first failure exclude this model before adding a
+                    // premise that the next model may satisfy.
                     let mut failed = Vec::new();
-                    for (idx, &f) in self.facts.iter().enumerate() {
-                        if !added_facts[idx] && !self.holds_in(f, &mut truth) {
-                            added_facts[idx] = true;
-                            failed.push(f);
-                            parts.push(Part::Fact(idx));
-                            if one_at_a_time {
-                                break;
-                            }
+                    let before = taken.len();
+                    for at in 0..self.facts.len() + self.instances.len() {
+                        if added.get(at) == Some(&true)
+                            || self.holds_in(self.premise(at), &mut truth)
+                        {
+                            continue;
+                        }
+                        let as_rows = mode > 1 || mode == 1 && at < self.facts.len();
+                        let says = self.says(self.premise(at), &assignment, &chosen);
+                        if as_rows && !matches!(says, Says::Choice) {
+                            taken.push(at);
+                        } else if !one_at_a_time || failed.is_empty() {
+                            failed.push(at);
                         }
                     }
-                    for (idx, added) in added_instances.iter_mut().enumerate() {
-                        if one_at_a_time && !failed.is_empty() {
-                            break;
-                        }
-                        if !*added && !self.holds_in(self.instances[idx].formula, &mut truth) {
-                            *added = true;
-                            failed.push(self.instances[idx].formula);
-                            parts.push(Part::Instance(self.instances[idx].name.clone()));
-                        }
+                    if taken.len() > before && mode != 3 {
+                        continue 'search;
                     }
-                    for formula in failed {
-                        let Some(both) = conjoin(self, working, formula, budget) else {
+                    if !failed.is_empty() || taken.len() > before {
+                        let Some(both) =
+                            join(self, working, failed, (&mut added, &mut parts), budget)
+                        else {
                             return limit;
                         };
                         working = both;
-                    }
-                    if parts.len() > before {
-                        let added = (parts.len() - before) as u64;
-                        counts::count(|counts| counts.premises += added);
                         continue 'search;
                     }
 

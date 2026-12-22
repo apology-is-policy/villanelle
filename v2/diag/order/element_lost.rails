@@ -1,0 +1,14 @@
+struct row {payload: [u8], count: u32}
+
+pub control trial(v: [u8], a: bool, b: bool, c: bool, d: bool) ■ result {quotient: u32} │ refused
+│ ~s := row {v, 7}
+│ ? len(s.payload) ≠ 2 → ■ refused
+│ s.payload[1] ← 5
+│ ? a → s.count ← 1
+│ ? b → s.count ← 2
+│ ? c → s.payload[1] ← 0
+│ ? d → s.count ← 3
+│ ■ result {100 ÷ u32(s.payload[1])}
+╵
+
+//! run trial([77, 88], true, false, true, true) => stuck X7 E-Arith
