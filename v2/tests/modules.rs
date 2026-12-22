@@ -1766,3 +1766,140 @@ trait watcher
         "takes 1 types",
     );
 }
+
+#[test]
+fn the_trait_check_keeps_type_arguments_inside_data_declarations_rs30() {
+    let entry = caller_rs29("");
+    for declaration in [
+        "struct bag {value: envelope<u32>}",
+        "variant bag: empty │ full {value: envelope<u32>}",
+        "struct bag {value: box<envelope<u32>>}",
+        "struct bag {other: envelope<bool>, value: envelope<u32>}",
+    ] {
+        for (use_bag, message) in [
+            (
+                "trait watcher
+│ control peek(with: &self, ticket: &bag) ■ good
+╵",
+                "the parameter `ticket`",
+            ),
+            (
+                "trait watcher
+│ control peek(with: &self) ■ good
+╵
+
+implement watcher for bag
+│ control peek(with: &self) ■ good
+│ │ ■ good
+│ ╵
+╵",
+                "is implemented for",
+            ),
+        ] {
+            let library = format!(
+                "struct envelope<t> {{item: t}}\n\n{declaration}\n\n{use_bag}\n\n{}",
+                library_rs29("│ ■ answer {7}")
+            );
+            done_and_accepted_rs29(&entry, &library);
+            for (ty, clause) in [("cell", "W16"), ("future", "W17"), ("promise", "W17")] {
+                let bad = library.replace("envelope<u32>", &format!("envelope<{ty}<u32>>"));
+                refused_rs29(&entry, &bad, clause, message);
+            }
+        }
+    }
+}
+
+#[test]
+fn the_trait_check_reads_each_field_in_its_own_scope_rs29() {
+    for (ty, clause) in [("cell", "W16"), ("future", "W17"), ("promise", "W17")] {
+        let data = format!("struct bag {{v: {ty}<u32>}}");
+        let entry = caller_rs29(&data);
+        for (decl, arg) in [
+            ("struct sack<bag> {v: bag}", "sack<u32>"),
+            ("variant sack<bag>: item {v: bag}", "sack<u32>"),
+        ] {
+            let library = format!(
+                "{decl}
+
+trait watcher
+│ control peek(with: &self, ticket: &{arg}) ■ good
+╵
+
+{}",
+                library_rs29("│ ■ answer {7}")
+            );
+            done_and_accepted_rs29(&entry, &library);
+        }
+
+        let local = format!(
+            "trait watcher
+│ type bag
+│ control peek(with: &self, ticket: &bag) ■ good {{k: bag}}
+╵
+
+{}",
+            library_rs29("│ ■ answer {7}")
+        );
+        done_and_accepted_rs29(&entry, &local);
+        let indirect = format!(
+            "{data}\n\nstruct wrapper {{v: bag}}\n\n{}",
+            local.replace("ticket: &bag", "ticket: &wrapper")
+        );
+        refused_rs29(&entry, &indirect, clause, "the parameter `ticket`");
+
+        let group = format!(
+            "{data}\n\noutcome seen: good {{k: bag}}\n\n{}",
+            local.replace("■ good {k: bag}", "■ seen")
+        );
+        refused_rs29(&entry, &group, clause, "the payload field `k`");
+    }
+}
+
+#[test]
+fn the_trait_check_follows_only_arguments_stored_in_fields_rs30() {
+    let entry = caller_rs29("");
+    for (definition, used) in [
+        ("struct pair<a, b> {v: b}", "right"),
+        (
+            "struct pair<a, b> {v: tag<b, a>}\n\nstruct tag<x, y> {v: x}",
+            "right",
+        ),
+        ("variant pair<a, b>: empty │ one {v: b}", "right"),
+        (
+            "struct pair<a, b> {children: [side<b, a>]}\n\nstruct side<x, y> {v: x, more: [pair<y, x>]}",
+            "right",
+        ),
+        ("struct pair<a, b> {v: b, children: [pair<b, a>]}", "both"),
+        ("struct pair<a, b> {v: u32}", "neither"),
+    ] {
+        for signature in [
+            "trait watcher
+│ control peek(with: &self, ticket: &pair<left, right>) ■ ok
+╵",
+            "outcome seen: ok {v: pair<left, right>}
+
+trait watcher
+│ control peek(with: &self) ■ seen
+╵",
+        ] {
+            let library = format!(
+                "{definition}\n\n{signature}\n\n{}",
+                library_rs29("│ ■ answer {7}")
+            );
+            let plain = library.replace("left", "u32").replace("right", "u32");
+            done_and_accepted_rs29(&entry, &plain);
+            for (ty, clause) in [("cell", "W16"), ("future", "W17"), ("promise", "W17")] {
+                for (slot, other) in [("left", "right"), ("right", "left")] {
+                    let source = library
+                        .replace(slot, &format!("{ty}<u32>"))
+                        .replace(other, "u32");
+                    if used == "both" || used == slot {
+                        refused_rs29(&entry, &source, clause, "of the control `peek`");
+                    } else {
+                        done_and_accepted_rs29(&entry, &source);
+                    }
+                }
+            }
+        }
+    }
+}

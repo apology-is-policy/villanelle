@@ -1031,12 +1031,7 @@ impl Renamer<'_> {
         public: Option<&str>,
         exposed: Option<&str>,
     ) -> Done {
-        let mut parameters = vec!["self".to_string()];
-        for item in items.iter() {
-            if let super::TraitItem::Type(super::AssociatedType { name, .. }) = item {
-                parameters.push(name.clone());
-            }
-        }
+        let parameters = super::trait_parameters(items);
         for item in items {
             self.parameters = parameters.clone();
             match item {
