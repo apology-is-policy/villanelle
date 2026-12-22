@@ -155,6 +155,13 @@ impl CheckedProgram {
         Ok(())
     }
 
+    /// Proves from the definitions of the names each reading that took a
+    /// component or a length from another term ([I1]), with a certificate
+    /// that the kernel validates, and says how many there were.
+    pub fn prove_readings(&self) -> Result<usize, String> {
+        self.bodies.iter().map(Solver::prove_readings).sum()
+    }
+
     /// Writes the certificates of every body in the text of [V5]
     /// ([`crate::certificate`]), without the line that begins a text.
     pub fn write_certificates(&self, out: &mut String) -> Result<(), String> {
@@ -1000,6 +1007,14 @@ fn translate_field_term(
     {
         return fields[fidx].clone();
     }
+    let term = solver.read_field(&base, (sid, fidx), fty);
+    solver.instantiate_all();
+    term
+}
+
+/// The field term of `base` itself, for the comparison of two structs by
+/// their fields ([A4]).
+fn own_field_term(solver: &mut Solver, base: LinearTerm, sid: StructId, fidx: usize, fty: &Type) {
     let (int_ty, is_bool) = int_and_bool_info(fty);
     let is_value_term = solver.is_value_term_linear(&base);
     let id = solver.intern_term(AtomTerm::Field {
@@ -1012,7 +1027,6 @@ fn translate_field_term(
     });
     solver.register_sort(id, fty.deref_type());
     solver.instantiate_all();
-    LinearTerm::var(id)
 }
 
 fn translate_index_term(
@@ -1067,7 +1081,7 @@ fn translate_place(program: &Program, solver: &mut Solver, place: &Place, env: &
 fn translate_bytes_term(solver: &mut Solver, base: LinearTerm) -> LinearTerm {
     let id = solver.fresh_var("_bytes".to_string(), None, false);
     solver.register_sort(id, &Type::Vector(Box::new(Type::Int(IntType::U8))));
-    let base_len = solver.intern_term(AtomTerm::Len(base));
+    let base_len = solver.read_length(&base);
     let bytes_len = solver.intern_term(AtomTerm::Len(LinearTerm::var(id)));
     solver.instantiate_all();
     solver.add_def_linear(crate::bdd::TRUE, bytes_len, LinearTerm::var(base_len));
@@ -1087,7 +1101,7 @@ fn translate_slice_term(
 ) -> LinearTerm {
     let id = solver.fresh_var("_slice".to_string(), None, false);
     solver.register_sort(id, container);
-    let base_len = solver.intern_term(AtomTerm::Len(base.clone()));
+    let base_len = solver.read_length(&base);
     let slice_len = solver.intern_term(AtomTerm::Len(LinearTerm::var(id)));
     let within = valid_slice(solver, &base, &from, &to, container, base_len);
     solver.add_def_linear(within, slice_len, to.sub(&from));
@@ -1118,7 +1132,7 @@ fn valid_slice(
 /// For a string literal at a numeral the answer is an instance of [A3],
 /// as the literal's length is, which the kernel computes too.
 fn scalar_boundary(solver: &mut Solver, text: &LinearTerm, index: &LinearTerm) -> Formula {
-    let len = solver.intern_term(AtomTerm::Len(text.clone()));
+    let len = solver.read_length(text);
     let bit = solver.intern_term(AtomTerm::ScalarBoundary(text.clone(), index.clone()));
     solver.instantiate_all();
     let len = LinearTerm::var(len);
@@ -1200,6 +1214,7 @@ fn functional_update(
             let idx_term = translate_term(program, solver, idx_expr, env);
             let sub_old = translate_index_term(solver, cur_term.clone(), idx_term.clone(), ety);
             let updated_elem = functional_update(program, solver, sub_old, ety, rest, new_val, env);
+            solver.tie_length(&cur_term);
             let uid = solver.intern_term(AtomTerm::Update {
                 base: cur_term,
                 index: idx_term,
@@ -1219,7 +1234,7 @@ fn ensure_struct_fields(program: &Program, solver: &mut Solver, sid: StructId, t
         return;
     }
     for (fidx, field) in program.structs[sid].fields.iter().enumerate() {
-        let _ = translate_field_term(solver, term.clone(), sid, fidx, &field.ty);
+        own_field_term(solver, term.clone(), sid, fidx, &field.ty);
     }
 }
 
@@ -1358,13 +1373,13 @@ fn translate_term(program: &Program, solver: &mut Solver, expr: &Expr, env: &Env
         // term of a set is of no sort that `len` has another axiom for.
         Expr::Count(set) => {
             let bt = env.lookup(VarRef::Local(*set));
-            let id = solver.intern_term(AtomTerm::Len(bt));
+            let id = solver.read_length(&bt);
             solver.instantiate_all();
             LinearTerm::var(id)
         }
         Expr::Len(inner) => {
             let bt = translate_term(program, solver, inner, env);
-            let id = solver.intern_term(AtomTerm::Len(bt));
+            let id = solver.read_length(&bt);
             solver.instantiate_all();
             LinearTerm::var(id)
         }
@@ -1787,7 +1802,7 @@ fn check_index_bounds(
     in_loop: bool,
     certificates: &mut Proofs,
 ) -> Result<(), Error> {
-    let len_id = solver.intern_term(AtomTerm::Len(base_term.clone()));
+    let len_id = solver.read_length(base_term);
     solver.instantiate_all();
     let len_term = LinearTerm::var(len_id);
     let ge_zero = solver.le(&LinearTerm::from_i128(0), idx_term);
@@ -1877,7 +1892,7 @@ fn check_place_obligations(
                 }
                 let from = translate_term(program, solver, from, env);
                 let to = translate_term(program, solver, to, env);
-                let len = solver.intern_term(AtomTerm::Len(cur.clone()));
+                let len = solver.read_length(&cur);
                 let within = valid_slice(solver, &cur, &from, &to, ety, len);
                 require_formula(
                     solver,
@@ -3485,6 +3500,8 @@ impl<'a> BodyChecker<'a> {
         } else {
             let mux = self.alloc_var_term(var);
             let entries = self.versions[var].clone();
+            let values = entries.iter().map(|&(h, tid)| (h, LinearTerm::var(tid)));
+            self.solver.name_stands_for(mux, values.collect());
             let mut union_guard = bdd::FALSE;
             for (h, tid) in entries {
                 union_guard = self.solver.bdd.or(union_guard, h);
@@ -4153,6 +4170,8 @@ impl<'a> BodyChecker<'a> {
             let b = self.solver.le(&LinearTerm::from_i128(1), &val_term);
             self.solver.add_def_bool(r_i, term_id, b);
         } else {
+            self.solver
+                .name_stands_for(term_id, vec![(r_i, val_term.clone())]);
             self.solver.add_def_linear(r_i, term_id, val_term);
         }
         self.set_version(var, r_i, term_id);
@@ -4166,6 +4185,8 @@ impl<'a> BodyChecker<'a> {
             self.solver.add_def_bool(r_i, term_id, phi);
         } else {
             let val_term = translate_term(self.program, &mut self.solver, expr, env);
+            self.solver
+                .name_stands_for(term_id, vec![(r_i, val_term.clone())]);
             self.solver.add_def_linear(r_i, term_id, val_term);
         }
         self.set_version(var, r_i, term_id);
@@ -4658,17 +4679,13 @@ impl<'a> BodyChecker<'a> {
         alt_pos: usize,
         atom: Formula,
     ) {
-        let len_old_id = self.solver.intern_term(AtomTerm::Len(old.clone()));
-        let len_new_id = self.solver.intern_term(AtomTerm::Len(new.clone()));
+        let len_old_id = self.solver.read_length(old);
+        let len_new_id = self.solver.read_length(new);
         // The length of the vector that `append` consumes, and of the tail
         // that `split_off` gives.
         let len_other_id = match (op, alt_pos) {
-            (BuiltinOp::Append, _) => operands
-                .get(1)
-                .map(|other| self.solver.intern_term(AtomTerm::Len(other.clone()))),
-            (BuiltinOp::SplitOff, 0) => fields
-                .first()
-                .map(|tail| self.solver.intern_term(AtomTerm::Len(tail.clone()))),
+            (BuiltinOp::Append, _) => operands.get(1).map(|other| self.solver.read_length(other)),
+            (BuiltinOp::SplitOff, 0) => fields.first().map(|tail| self.solver.read_length(tail)),
             _ => None,
         };
         self.solver.instantiate_all();
@@ -4806,14 +4823,14 @@ impl<'a> BodyChecker<'a> {
             }
             BuiltinOp::Take => {
                 if let Some(v_old) = arg_terms.first() {
-                    let len_old_id = self.solver.intern_term(AtomTerm::Len(v_old.clone()));
+                    let len_old_id = self.solver.read_length(v_old);
                     self.solver.instantiate_all();
                     let len_old = LinearTerm::var(len_old_id);
                     if alt_pos == 0 {
                         let non_empty = self.solver.le(&LinearTerm::from_i128(1), &len_old);
                         self.solver.add_fact(atom, non_empty);
                         if let Some(tail) = field_terms.get(1) {
-                            let len_tail_id = self.solver.intern_term(AtomTerm::Len(tail.clone()));
+                            let len_tail_id = self.solver.read_length(tail);
                             self.solver.instantiate_all();
                             let minus_one = len_old.sub(&LinearTerm::from_i128(1));
                             let eq_len = self.solver.eq(&LinearTerm::var(len_tail_id), &minus_one);
@@ -4827,7 +4844,7 @@ impl<'a> BodyChecker<'a> {
             }
             BuiltinOp::TextStep => {
                 let [text, at] = arg_terms else { return };
-                let len_id = self.solver.intern_term(AtomTerm::Len(text.clone()));
+                let len_id = self.solver.read_length(text);
                 let len = LinearTerm::var(len_id);
                 let boundary = scalar_boundary(&mut self.solver, text, at);
                 let before_end = self.solver.lt(at, &len);
@@ -4857,10 +4874,10 @@ impl<'a> BodyChecker<'a> {
                 let (Some(bytes), Some(field)) = (arg_terms.first(), field_terms.first()) else {
                     return;
                 };
-                let len_bytes_id = self.solver.intern_term(AtomTerm::Len(bytes.clone()));
+                let len_bytes_id = self.solver.read_length(bytes);
                 let len_bytes = LinearTerm::var(len_bytes_id);
                 let fact = if alt_pos == 0 {
-                    let len_text_id = self.solver.intern_term(AtomTerm::Len(field.clone()));
+                    let len_text_id = self.solver.read_length(field);
                     self.solver.instantiate_all();
                     self.solver.eq(&LinearTerm::var(len_text_id), &len_bytes)
                 } else {
@@ -4873,7 +4890,7 @@ impl<'a> BodyChecker<'a> {
                 if alt_pos == 0
                     && let Some(m_old) = arg_terms.first()
                 {
-                    let len_old_id = self.solver.intern_term(AtomTerm::Len(m_old.clone()));
+                    let len_old_id = self.solver.read_length(m_old);
                     self.solver.instantiate_all();
                     let non_empty = self
                         .solver
@@ -4883,7 +4900,7 @@ impl<'a> BodyChecker<'a> {
             }
             BuiltinOp::EntryAt => {
                 if let (Some(m_old), Some(pos)) = (arg_terms.first(), arg_terms.get(1)) {
-                    let len_old_id = self.solver.intern_term(AtomTerm::Len(m_old.clone()));
+                    let len_old_id = self.solver.read_length(m_old);
                     self.solver.instantiate_all();
                     let len_old = LinearTerm::var(len_old_id);
                     if alt_pos == 0 {
@@ -5290,7 +5307,7 @@ impl<'a> BodyChecker<'a> {
 
     /// `count(x)` of the set whose term is `set` ([TK6]; fact logic, [A3]).
     fn count_of(&mut self, set: &LinearTerm) -> LinearTerm {
-        let id = self.solver.intern_term(AtomTerm::Len(set.clone()));
+        let id = self.solver.read_length(set);
         self.solver.instantiate_all();
         LinearTerm::var(id)
     }
@@ -6985,13 +7002,16 @@ impl<'a> BodyChecker<'a> {
             for &var in modified_outer {
                 if self.body.vars[var].body != loop_body {
                     let mux = self.alloc_var_term(var);
+                    let mut values = Vec::new();
                     for &(h, tid) in &leave.names.versions[var] {
                         let on_leave = self.solver.bdd.and(leave.reach, h);
                         if on_leave != bdd::FALSE {
+                            values.push((on_leave, LinearTerm::var(tid)));
                             self.solver
                                 .add_def_linear(on_leave, mux, LinearTerm::var(tid));
                         }
                     }
+                    self.solver.name_stands_for(mux, values);
                     self.set_version(var, leave.reach, mux);
                 }
             }
@@ -7597,6 +7617,7 @@ fn functional_update_frozen(
             let sub_old = translate_index_term(solver, cur_term.clone(), idx_term.clone(), ety);
             let updated_elem =
                 functional_update_frozen(program, solver, sub_old, ety, rest, new_val);
+            solver.tie_length(&cur_term);
             let uid = solver.intern_term(AtomTerm::Update {
                 base: cur_term,
                 index: idx_term.clone(),
