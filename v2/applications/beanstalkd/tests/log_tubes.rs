@@ -1,0 +1,177 @@
+//! Observe listing order and burial order across restart with interleaved tube names.
+mod log_server;
+mod observer;
+
+use log_server::{expect, run};
+use observer::{Peer, field, value};
+use std::{env, fs, net::TcpStream, path::Path};
+
+const NAMES: [&str; 9] = [
+    "red", "gone", "blue", "red", "green", "default", "red", "gold", "red",
+];
+
+fn select(p: &mut TcpStream, name: &str) {
+    expect(
+        p,
+        format!("use {name}\r\n").as_bytes(),
+        format!("USING {name}\r\n").as_bytes(),
+    );
+}
+
+fn write(p: &mut TcpStream) {
+    for (number, name) in NAMES.into_iter().enumerate() {
+        let id = number + 1;
+        select(p, name);
+        let delay = if id == 5 { 3600 } else { 0 };
+        let put = format!("put {} {delay} 45 2\r\n\0{id}\r\n", id + 100);
+        expect(p, put.as_bytes(), format!("INSERTED {id}\r\n").as_bytes());
+        if id == 6 {
+            // The final reference to gone disappears. Move green
+            // over it before a new tube takes its slot.
+            expect(p, b"delete 2\r\n", b"DELETED\r\n");
+        }
+    }
+    for id in [7, 3, 4] {
+        expect(
+            p,
+            format!("reserve-job {id}\r\n").as_bytes(),
+            format!("RESERVED {id} 2\r\n\0{id}\r\n").as_bytes(),
+        );
+        expect(
+            p,
+            format!("bury {id} {}\r\n", 20 + id).as_bytes(),
+            b"BURIED\r\n",
+        );
+    }
+    expect(p, b"delete 9\r\n", b"DELETED\r\n");
+    inspect(p, false);
+}
+
+fn peek(p: &mut TcpStream, queue: &str, id: usize) {
+    expect(
+        p,
+        format!("peek-{queue}\r\n").as_bytes(),
+        format!("FOUND {id} 2\r\n\0{id}\r\n").as_bytes(),
+    );
+}
+
+fn inspect(p: &mut TcpStream, restart: bool) {
+    let mut observer = Peer::new(p.peer_addr().unwrap());
+    assert_eq!(
+        observer.document(b"list-tubes\r\n"),
+        "---\n- default\n- red\n- green\n- blue\n- gold\n"
+    );
+    observer.exchange(b"stats-tube gone\r\n", "NOT_FOUND");
+    for id in [2, 9] {
+        observer.exchange(format!("peek {id}\r\n").as_bytes(), "NOT_FOUND");
+    }
+    for id in [1, 3, 4, 5, 6, 7, 8] {
+        let buried = matches!(id, 3 | 4 | 7);
+        let report = observer.document(format!("stats-job {id}\r\n").as_bytes());
+        assert_eq!(value(&report, "tube"), format!("\"{}\"", NAMES[id - 1]));
+        let expected = if buried {
+            "buried"
+        } else if id == 5 {
+            "delayed"
+        } else {
+            "ready"
+        };
+        assert_eq!(value(&report, "state"), expected);
+        field(&report, "id", id as u64);
+        field(&report, "file", 1);
+        field(&report, "pri", (id + if buried { 20 } else { 100 }) as u64);
+        field(
+            &report,
+            "buries",
+            u64::from(buried) * (1 + u64::from(restart)),
+        );
+    }
+    for (name, ready, delayed, buried, total) in [
+        ("default", 1, 0, 0, 1),
+        ("red", 1, 0, 2, 4),
+        ("green", 0, 1, 0, 1),
+        ("blue", 0, 0, 1, 1),
+        ("gold", 1, 0, 0, 1),
+    ] {
+        let report = observer.document(format!("stats-tube {name}\r\n").as_bytes());
+        field(&report, "current-jobs-ready", ready);
+        field(&report, "current-jobs-delayed", delayed);
+        field(&report, "current-jobs-buried", buried);
+        field(&report, "current-jobs-reserved", 0);
+        field(&report, "total-jobs", if restart { 0 } else { total });
+    }
+    observer.quit();
+    select(p, "red");
+    peek(p, "ready", 1);
+    peek(p, "buried", if restart { 4 } else { 7 });
+    select(p, "blue");
+    peek(p, "buried", 3);
+    select(p, "green");
+    peek(p, "delayed", 5);
+    select(p, "gold");
+    peek(p, "ready", 8);
+    select(p, "default");
+    peek(p, "ready", 6);
+}
+
+// Check the writer's inputs to both recoveries independently.
+fn records(data: &[u8]) {
+    assert_eq!(data.len(), 4096);
+    assert_eq!(&data[..4], &7_u32.to_le_bytes());
+    let mut at = 4;
+    for (id, full) in [
+        (1, true),
+        (2, true),
+        (3, true),
+        (4, true),
+        (5, true),
+        (6, true),
+        (2, false),
+        (7, true),
+        (8, true),
+        (9, true),
+        (7, false),
+        (3, false),
+        (4, false),
+        (9, false),
+    ] {
+        let name = if full { NAMES[id - 1] } else { "" };
+        assert_eq!(&data[at..at + 4], &(name.len() as u32).to_le_bytes());
+        at += 4;
+        assert_eq!(&data[at..at + name.len()], name.as_bytes());
+        at += name.len();
+        assert_eq!(&data[at..at + 8], &(id as u64).to_le_bytes());
+        assert_eq!(&data[at + 32..at + 36], &4_u32.to_le_bytes());
+        let state = if full {
+            if id == 5 { 4 } else { 1 }
+        } else if matches!(id, 2 | 9) {
+            0
+        } else {
+            3
+        };
+        assert_eq!(data[at + 76], state, "job {id} at {at}");
+        at += 80;
+        if full {
+            assert_eq!(data[at..at + 4], [0, b'0' + id as u8, b'\r', b'\n']);
+            at += 4;
+        }
+    }
+    assert_eq!(at, 1252);
+    assert!(data[at..].iter().all(|&b| b == 0));
+}
+
+fn main() {
+    let args: Vec<_> = env::args_os().collect();
+    assert_eq!(args.len(), 2, "usage: log_tubes UPSTREAM");
+    let server = Path::new(&args[1]);
+    let dir = env::temp_dir().join(format!("vn2_tubes_{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    run(server, &dir, write);
+    records(&fs::read(dir.join("binlog.1")).unwrap());
+    run(server, &dir, |p| {
+        inspect(p, true);
+        expect(p, b"put 1 0 30 1\r\nx\r\n", b"INSERTED 10\r\n");
+    });
+    fs::remove_dir_all(dir).unwrap();
+    println!("Five tubes and seven jobs. First buried in red 7 then 4. Next ID 10.");
+}
