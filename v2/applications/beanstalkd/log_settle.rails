@@ -1,3 +1,4 @@
+import "log_booking.rails" as booking
 import "log_repair.rails" as repair
 import "log_rotate.rails" as rotate
 import "log_slot.rails" as entry
@@ -38,4 +39,24 @@ pub control later(w: &~series.writers, bytes: u32)
 │ Δ repair.align(~w, bytes, position)
 │ ├ aligned        → ■ ready
 │ └ failed {cause} → ■ failed {cause, 0}
+╵
+
+┄ Charge a change before editing the live queues. Use this path
+┄ when an open failure must leave the job in its earlier state.
+┄ The caller must spend the charge or close the group.
+pub control reserve(w: &~series.writers, op: space.operation)
+    ■ reserved │ invalid_name │ too_large │ inconsistent
+    ■ stopped {cause: tail.issue, errors: usize}
+    uses file.write
+│ ? len(w.files) = 0 → ■ inconsistent
+│ bytes: u32 := Δ booking.begin(~w.files[0], w.limit, op)
+│ ├ here           → ■ reserved
+│ ├ at_tail {cost} → cost.request
+│ ├ advance        → 0
+│ ├ invalid_name   → ■ invalid_name
+│ ├ too_large      → ■ too_large
+│ └ inconsistent   → ■ inconsistent
+│ Δ later(~w, bytes)
+│ ├ ready                  → ■ reserved
+│ └ failed {cause, errors} → ■ stopped {cause, errors}
 ╵
