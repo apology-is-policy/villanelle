@@ -1,0 +1,67 @@
+import "log_session.rails" as startup
+import "../../applications/beanstalkd/clock.rails" as clock
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/log_insert.rails" as insert
+import "../../applications/beanstalkd/log_ready.rails" as restart
+import "../../applications/beanstalkd/log_writers.rails" as series
+import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/store.rails" as store
+import "../../applications/beanstalkd/tube_changes.rails" as changes
+
+control put(q: &~session.queue, w: &~series.writers)
+    ■ seen {values: [u64]} │ broken
+    uses file.write
+│ slot: usize := Δ changes.add(~q.scheduler, ~q.tubes, "blue")
+│ ├ created {at} → at
+│ ├ known {at}   → at
+│ ├ invalid      → ■ broken
+│ └ inconsistent → ■ broken
+│ ? slot ≥ len(q.tubes.states) → ■ broken
+│ Δ store.begin(~q.pool, q.tubes.states[slot], 15, 5, 3, 2)
+│ ├ issued {key}
+│ ├ no_ids       → ■ broken
+│ └ inconsistent → ■ broken
+│ ~header: [u8] := []
+│ body: [u8] := [0, 255]
+│ ~id: u64 := 0
+│ ~file: u32 := 0
+│ ~failed: u64 := 0
+│ Δ insert.finish(~q, ~w, key, 7, body, ~header)
+│ ├ inserted {stored} →
+│ │ ┆ Δ jobs.read(q.pool.directory, key): found {j} │ missing → ■ broken
+│ │ ┆ file ← j.file
+│ │ ┆ id ← stored
+│ ├ too_large →
+│ │ ┆ Δ jobs.discard(~q.pool.directory, key): discarded │ missing → ■ broken
+│ ├ overflow     → ■ broken
+│ ├ missing      → ■ broken
+│ ├ inconsistent → ■ broken
+│ ├ stopped      → ■ broken
+│ ├ no_space     → ■ broken
+│ └ failed →
+│   ┆ Δ jobs.read(q.pool.directory, key): found {j} │ missing → ■ broken
+│   ┆ file ← j.file
+│   ┆ failed ← 1
+│ ■ seen {[
+│     id, u64(file), u64(q.files.current), q.files.written, q.pool.total_jobs,
+│     u64(len(q.pool.directory.index)), q.pool.directory.next_id, failed]}
+╵
+
+pub control first(limit: u32) ■ seen {values: [u64]} │ broken
+    uses clock.read, file.read, file.write
+│ Δ restart.restore(65535, 65536, limit, clock.source.fixed {2})
+│ ├ ready {~q, ~w}
+│ └ failed → ■ broken
+│ Δ put(~q, ~w)
+│ ├ seen {values} →
+│ │ ┆ Δ series.close(▾w, true): closed → ■ seen {values} │ failed → ■ broken
+│ └ broken →
+│   ┆ Δ series.close(▾w, false): closed → ■ broken │ failed → ■ broken
+╵
+
+pub control after(now: i64, id: u64)
+    ■ seen {values: [u64], name: string, data: [u8]}
+    ■ refused │ unsupported │ too_small │ exhausted │ inconsistent
+    uses file.read
+│ forward startup.inspect(601, now, id)
+╵
