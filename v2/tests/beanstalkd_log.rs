@@ -2148,3 +2148,8 @@ fn restarting_from_live_records_preserves_the_body_source_and_drops_the_lease() 
         73,
     );
 }
+
+#[test]
+fn a_full_record_replaces_all_live_bytes_previously_charged_to_its_job() {
+    check_replay("log_usage", include_str!("beanstalkd/log_usage.rails"), 144);
+}
