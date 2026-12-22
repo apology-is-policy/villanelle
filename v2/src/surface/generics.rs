@@ -323,29 +323,37 @@ impl<'a> TraitNames<'a> {
     pub(super) fn collect(decls: &'a [TopDecl]) -> Self {
         let mut names = Self::default();
         for decl in decls {
-            match decl {
-                TopDecl::Struct(st, ..) => {
-                    names.data.insert(&st.name);
-                }
-                TopDecl::Variant(v) => {
-                    names.data.insert(&v.name);
-                }
-                TopDecl::Resource(r, _) => {
-                    names.data.insert(&r.name);
-                }
-                TopDecl::Outcome(o) => {
-                    names.outcomes.insert(&o.name);
-                }
-                TopDecl::Control(c) if c.generics.is_empty() => {
-                    names.controls.insert(&c.name);
-                }
-                _ => {}
-            }
+            names.record(decl, None);
         }
         names
     }
 
-    fn has_contract(&self, name: &str) -> bool {
+    pub(super) fn record(&mut self, decl: &'a TopDecl, core: Option<&'a str>) {
+        match decl {
+            TopDecl::Struct(st, ..) => {
+                self.data.insert(core.unwrap_or(&st.name));
+            }
+            TopDecl::Variant(v) => {
+                self.data.insert(core.unwrap_or(&v.name));
+            }
+            TopDecl::Resource(r, _) => {
+                self.data.insert(core.unwrap_or(&r.name));
+            }
+            TopDecl::Outcome(o) => {
+                self.outcomes.insert(core.unwrap_or(&o.name));
+            }
+            TopDecl::Control(c) if c.generics.is_empty() => {
+                self.controls.insert(core.unwrap_or(&c.name));
+            }
+            _ => {}
+        }
+    }
+
+    pub(super) fn has_data(&self, name: &str) -> bool {
+        self.data.contains(name)
+    }
+
+    pub(super) fn has_contract(&self, name: &str) -> bool {
         self.outcomes.contains(name) || self.controls.contains(name)
     }
 }
@@ -956,9 +964,7 @@ impl Instances {
             ),
             Type::Named(name)
                 if associated.is_some_and(|scope| {
-                    !scope.names.data.contains(name.as_str())
-                        && !scope.names.has_contract(name)
-                        && Type::from_name(name).is_none()
+                    !scope.names.has_data(name) && Type::from_name(name).is_none()
                 }) =>
             {
                 fail(line, "C1", format!("`{name}` is not a declared type"))

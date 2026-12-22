@@ -3181,3 +3181,637 @@ pub control sample() ■ answer {n:u32}
         "a bool stands where u32 is expected",
     );
 }
+
+#[test]
+fn the_type_of_a_captured_result_names_the_contract_explicitly_rs38() {
+    let extra = "pub struct spare {x:u32}";
+    let caller = "pub control sample() ■ answer {n: u32}
+│ x := capture unit.signal(7)
+│ forward unit.unpack(▾x)
+╵";
+    for library in [
+        "pub outcome signal: answer {n: u32}
+
+pub control signal(n: u32) ■ signal
+│ ■ answer {n}
+╵
+
+pub control unpack(inbox: outcome<signal>) ■ answer {n: u32}
+│ Δ ▾inbox: answer {n}
+│ ■ answer {n}
+╵",
+        "pub control signal(n: u32) ■ answer {n:u32}
+│ ■ answer {n}
+╵
+
+pub control unpack(inbox: outcome<signal>) ■ answer {n: u32}
+│ Δ ▾inbox: answer {n}
+│ ■ answer {n}
+╵",
+    ] {
+        done_and_accepted_rs29(caller, library);
+        let one = format!("{library}\n\n{}", caller.replace("unit.", ""));
+        done_and_accepted_rs29(&one, extra);
+        refused_rs29(
+            caller,
+            &library.replace("outcome<signal>", "signal"),
+            "C1",
+            "Write `outcome<signal>`",
+        );
+        refused_rs29(
+            &one.replace("outcome<signal>", "signal"),
+            extra,
+            "C1",
+            "Write `outcome<signal>`",
+        );
+
+        let entry = format!(
+            "{}\n\n{}",
+            library.split("\n\npub control unpack").next().unwrap(),
+            "pub control sample() ■ answer {n:u32}\n│ ■ answer {7}\n╵"
+        );
+        refused_rs29(
+            &entry
+                .replace("pub outcome signal", "outcome signal")
+                .replace("pub control signal", "control signal"),
+            "pub struct packet {inbox: signal}",
+            "C1",
+            "is not a declared type",
+        );
+        let positive = format!("pub struct packet {{inbox: outcome<signal>}}\n\n{entry}");
+        done_and_accepted_rs29(&positive, extra);
+        let core = surface::elaborate(&positive).unwrap().print();
+        let bare = core.replace("outcome⟨signal⟩", "signal");
+        assert_ne!(core, bare);
+        let result = script::check(&format!("{bare}\n//! reject C1\n"));
+        assert!(result.failures.is_empty(), "{bare}: {:?}", result.failures);
+        assert_eq!(result.rejected.as_deref(), Some("C1"));
+    }
+}
+
+#[test]
+fn data_of_the_same_name_keeps_its_own_move_rule_rs38() {
+    for (library, entry) in [
+        (
+            "pub outcome signal: answer {n:u32}
+
+pub copy struct signal {n:u32}
+
+pub control show(pair: signal) ■ answer {n:u32}
+│ ■ answer {pair.n}
+╵",
+            "pub control sample() ■ answer {n:u32}
+│ pair := unit.signal {7}
+│ forward unit.show(pair)
+╵",
+        ),
+        (
+            "pub outcome signal: answer {n:u32}
+
+pub variant signal: number {n:u32} │ other
+
+pub control show(pair: signal) ■ answer {n:u32}
+│ Δ pair
+│ ├ number {v} → ■ answer {v}
+│ └ other → ■ answer {99}
+╵",
+            "pub control sample() ■ answer {n:u32}
+│ n:u32 := 7
+│ pair := unit.signal.number {n}
+│ forward unit.show(pair)
+╵",
+        ),
+    ] {
+        done_and_accepted_rs29(entry, library);
+        refused_rs29(
+            &entry.replace("show(pair)", "show(▾pair)"),
+            library,
+            "U11",
+            "only written when moving",
+        );
+        let extra = "pub struct spare {x:u32}";
+        let one = format!("{library}\n\n{}", entry.replace("unit.", ""));
+        done_and_accepted_rs29(&one, extra);
+        refused_rs29(
+            &one.replace("show(pair)", "show(▾pair)"),
+            extra,
+            "U11",
+            "only written when moving",
+        );
+    }
+}
+
+#[test]
+fn an_argument_still_names_a_type_when_no_field_uses_it_rs38() {
+    let entry = "pub control sample() ■ answer {n:u32}\n│ ■ answer {7}\n╵";
+    let blank = "pub struct spare {x:u32}";
+    for template in [
+        "pub struct tag<t> {v:u32}",
+        "pub variant tag<t>: none │ yes {v:u32}",
+    ] {
+        let library = format!(
+            "pub struct row {{n:u32}}\n\n{template}\n\npub struct packet {{field:tag<row>}}"
+        );
+        for ty in [
+            "row",
+            "box<row>",
+            "[row]",
+            "row ⇀ u32",
+            "u32 ⇀ row",
+            "cell<row>",
+            "tag<row>",
+            "promise<row>",
+            "future<row>",
+        ] {
+            let code = library.replace("field:tag<row>", &format!("field:tag<{ty}>"));
+            let missing = code.replace("struct row", "struct other");
+            done_and_accepted_rs29(entry, &code);
+            refused_rs29(entry, &missing, "C1", "is not a declared type");
+            done_and_accepted_rs29(&format!("{code}\n\n{entry}"), blank);
+            refused_rs29(
+                &format!("{missing}\n\n{entry}"),
+                blank,
+                "C1",
+                "is not a declared type",
+            );
+        }
+    }
+}
+
+#[test]
+fn an_unused_argument_cannot_take_a_type_from_the_callers_contract_rs38() {
+    let entry = "outcome signal: answer {n:u32}\n\npub control sample() ■ answer {n:u32}\n│ ■ answer {7}\n╵";
+    let library = "pub struct tag<t> {v:u32}\n\npub struct packet {field:tag<signal>}";
+    refused_rs29(entry, library, "C1", "is not a declared type");
+    let explicit = library.replace("<signal>", "<outcome<signal>>");
+    for record in [
+        "pub outcome signal: answer {n:u32}",
+        "pub control signal(n:u32) ■ answer {n:u32}\n│ ■ answer {n}\n╵",
+    ] {
+        let good = format!("{record}\n\n{explicit}");
+        done_and_accepted_rs29(entry, &good);
+        refused_rs29(
+            entry,
+            &good.replace("outcome<signal>", "outcome<missing>"),
+            "C1",
+            "is not a declared outcome or control",
+        );
+    }
+    let use_parameter = "pub struct tag<t> {v:u32}\n\npub struct spare<signal> {v:tag<signal>}\n\npub struct packet {field:spare<u32>}";
+    done_and_accepted_rs29(entry, use_parameter);
+    let qualified = entry.replace(
+        "outcome signal: answer {n:u32}",
+        "struct packet {field:unit.tag<unit.signal>}",
+    );
+    let other = "pub struct tag<t> {v:u32}\n\npub struct signal {n:u32}";
+    done_and_accepted_rs29(&qualified, other);
+    refused_rs29(
+        &qualified,
+        &other.replace("pub struct signal", "struct signal"),
+        "U22",
+        "is not `pub`",
+    );
+}
+
+fn separate_function_rs40(name: &str, body: &str) {
+    let library = format!("pub control bound() ■ answer {{n:u32}}\n{body}\n╵");
+    let function = format!("function {name}(n:u32):u32 := 99");
+    let start = "pub control sample() ■ answer {n:u32}";
+    let own = format!("│ supplied: u32 := {name}(7)\n│ ? supplied ≠ 99 → ■ answer {{97}}");
+    let entry = format!("{function}\n\n{start}\n{own}\n│ forward unit.bound()\n╵");
+    done_and_accepted_rs29(&entry, &library);
+    refused_rs29(
+        &entry.replace(&format!("{name}(7)"), &format!("{name}(false)")),
+        &library,
+        "C1",
+        "a bool stands where u32 is expected",
+    );
+    let call = own.replace(&format!("{name}(7)"), &format!("unit.{name}(7)"));
+    let other = format!("{start}\n{call}\n{body}\n╵");
+    done_and_accepted_rs29(&other, &format!("pub {function}"));
+    refused_rs29(&other, &function, "U22", "is not `pub`");
+}
+
+#[test]
+fn a_numeric_conversion_does_not_call_the_entry_function_rs40() {
+    for name in [
+        "i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "usize", "f32", "f64",
+    ] {
+        let literal = if name.starts_with('f') { "7.0" } else { "7" };
+        let body = format!(
+            "│ value := {name}(7)\n│ ? value ≠ {literal} → ■ answer {{98}}\n│ ■ answer {{7}}"
+        );
+        separate_function_rs40(name, &body);
+    }
+}
+
+#[test]
+fn a_text_or_cell_expression_looks_in_its_own_file_rs40() {
+    for (name, body) in [
+        ("cell", "│ cx := cell(u32(7))\n│ ■ answer {contents(cx)}"),
+        (
+            "contents",
+            "│ cx := cell(u32(7))\n│ ■ answer {contents(cx)}",
+        ),
+        (
+            "open",
+            "│ cx := cell(u32(7))\n│ x: &~u32 := ~open(cx)\n│ ■ answer {x}",
+        ),
+        (
+            "bytes",
+            "│ s: string := \"abc\"\n│ view_bytes: &[u8] := bytes(s)\n│ ? len(view_bytes) ≠ 3 → ■ answer {98}\n│ ■ answer {7}",
+        ),
+        (
+            "trim",
+            "│ value := trim(\"  x  \")\n│ ? value ≠ \"x\" → ■ answer {98}\n│ ■ answer {7}",
+        ),
+        (
+            "is_scalar_boundary",
+            "│ ? is_scalar_boundary(\"fox\", 0) → ■ answer {7}\n│ ■ answer {98}",
+        ),
+    ] {
+        separate_function_rs40(name, body);
+    }
+}
+
+#[test]
+fn the_entry_control_cannot_take_a_library_binding_or_decision_rs40() {
+    for (library, entry) in [
+        (
+            "pub control bound() ■ answer {n:u32}
+│ cx := cell(u32(7))
+│ ■ answer {contents(cx)}
+╵",
+            "pub control cell(n:u32) ■ value {v:cell<u32>}
+│ ■ value {cell(u32(99))}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ n:u32 := 7
+│ current := cell(n)
+│ ? contents(current) ≠ 99 → ■ answer {98}
+│ forward unit.bound()
+╵",
+        ),
+        (
+            "pub control bound() ■ answer {n:u32}
+│ cx := cell(u32(7))
+│ result := contents(cx)
+│ ■ answer {result}
+╵",
+            "pub control contents(n:cell<u32>) ■ good {v:u32}
+│ ■ good {99}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ forward unit.bound()
+╵",
+        ),
+        (
+            "pub control bound() ■ answer {n:u32}
+│ f:f64 := 1.0
+│ Δ total_order(f, f): before → ■ answer {98} │ equal → ■ answer {7} │ after → ■ answer {99}
+╵",
+            "pub control total_order(x:f64, y:f64) ■ before │ equal │ after
+│ ■ after
+╵
+
+pub control sample() ■ answer {n:u32}
+│ forward unit.bound()
+╵",
+        ),
+    ] {
+        done_and_accepted_rs29(entry, library);
+        let private = library.replace("pub control bound", "control bound");
+        refused_rs29(entry, &private, "U22", "is not `pub`");
+    }
+}
+
+#[test]
+fn a_control_and_the_outcome_it_captures_keep_the_c_names_rs40() {
+    let source = "pub outcome cell: chosen {v:u32}
+
+pub control cell(n:u32) ■ cell
+│ ■ chosen {99}
+╵
+
+pub control read(data:outcome<cell>) ■ chosen {v:u32}
+│ Δ ▾data: chosen {k}
+│ ■ chosen {k}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ n:u32 := 7
+│ note := capture cell(n)
+│ v := read(▾note)
+│ ? v ≠ 99 → ■ answer {98}
+│ forward unit.bound()
+╵";
+    let library = "pub control bound() ■ answer {n:u32}
+│ cx := cell(u32(7))
+│ ■ answer {contents(cx)}
+╵";
+    done_and_accepted_rs29(source, library);
+    refused_rs29(
+        &source.replace("capture cell(n)", "capture cell(false)"),
+        library,
+        "C1",
+        "a bool stands where u32 is expected",
+    );
+    let files = module_pair_rs29(source, library, "");
+    let elab = surface::elaborate_with_files("entry.rails", &mut read_from_send(&files)).unwrap();
+    let core = elab.closed_program().unwrap().print();
+    assert!(core.contains("capture entry__cell("), "{core}");
+    let program = elab.resolve().unwrap();
+    let header = villanelle_v2::codegen::emit_c_header(&program, 64);
+    for text in [
+        "vn2_call_cell(uint32_t n,",
+        "#define VN2_CELL_CHOSEN 0",
+        "vn2_call_read(const struct vn2_outcome_cell * data,",
+    ] {
+        assert!(header.contains(text), "{text} missing in {header}");
+    }
+    assert!(!header.contains("vn2_call_entry__cell"));
+}
+
+fn formatted_trim_rs41(entry: &str, library: &str) -> String {
+    done_and_accepted_rs29(entry, library);
+    let mut files = module_pair_rs29(entry, library, "//! run sample() => done answer {7}");
+    let once = surface::format_with_files("entry.rails", &mut read_from_send(&files)).unwrap();
+    files[0].1 = once.clone();
+    let twice = surface::format_with_files("entry.rails", &mut read_from_send(&files)).unwrap();
+    assert_eq!(once, twice);
+    let report =
+        script::check_surface_with_files("entry.rails", &files[0].1, &mut read_from_send(&files));
+    assert!(report.failures.is_empty(), "{once}: {:?}", report.failures);
+    assert_eq!((report.runs, report.compared), (1, 1));
+    let elaborated =
+        surface::elaborate_with_files("entry.rails", &mut read_from_send(&files)).unwrap();
+    let program = elaborated.resolve().unwrap();
+    let checked = villanelle_v2::check::check(&program).unwrap();
+    checked.revalidate().unwrap();
+    once
+}
+
+#[test]
+fn the_text_method_and_a_local_function_survive_formatting_rs41() {
+    let source = r#"function trim(t:&string):string := "theirs"
+
+pub control sample() ■ answer {n:u32}
+│ s := "  a  "
+│ named := trim(s)
+│ method := s.trim()
+│ ? named ≠ "theirs" → ■ answer {98}
+│ ? method ≠ "a" → ■ answer {99}
+│ ■ answer {7}
+╵"#;
+    let library = "pub struct spare {x:u32}";
+    let written = formatted_trim_rs41(source, library);
+    assert!(written.contains("named := trim(s)"), "{written}");
+    assert!(written.contains("method := s.trim()"), "{written}");
+    refused_rs29(
+        &source.replace("s.trim()", "false.trim()"),
+        library,
+        "C1",
+        "string",
+    );
+    let other = r#"pub control sample() ■ answer {n:u32}
+│ s := "  a  "
+│ value := unit.trim()
+│ ? value ≠ "theirs" → ■ answer {99}
+│ ■ answer {7}
+╵"#;
+    for public in [
+        r#"pub function trim():string := "theirs""#,
+        r#"pub control trim() ■ chosen {v:string}
+│ ■ chosen {"theirs"}
+╵"#,
+    ] {
+        let written = formatted_trim_rs41(other, public);
+        assert!(written.contains("unit.trim()"), "{written}");
+        refused_rs29(
+            other,
+            public.strip_prefix("pub ").unwrap(),
+            "U22",
+            "is not `pub`",
+        );
+    }
+}
+
+#[test]
+fn a_parameter_hides_the_bare_spelling_only_in_its_control_rs41() {
+    let entry = r#"control read(trim: &string → string) ■ got {v:string}
+│ s := "  a  "
+│ ? s.trim() ≠ "a" → ■ got {"wrong"}
+│ ■ got {trim(s)}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ s := "  a  "
+│ ? trim(s) ≠ "a" → ■ answer {98}
+│ value := read(x ↦ "theirs")
+│ ? value ≠ "theirs" → ■ answer {99}
+│ ■ answer {7}
+╵"#;
+    let spare = "pub struct spare {x:u32}";
+    let written = formatted_trim_rs41(entry, spare);
+    assert_eq!(written.matches("s.trim()").count(), 2, "{written}");
+    assert_eq!(written.matches("trim(s)").count(), 1, "{written}");
+    refused_rs29(
+        &entry.replace("s.trim()", "false.trim()"),
+        spare,
+        "C1",
+        "string",
+    );
+    let control = r#"control probe(trim: (&string) ■ chosen {v:string}) ■ answer {n:u32}
+│ s := "  a  "
+│ value := s.trim()
+│ ? value ≠ "a" → ■ answer {99}
+│ ■ answer {7}
+╵
+
+control alternative(t:&string) ■ chosen {v:string}
+│ ■ chosen {"ours"}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ forward probe(alternative)
+╵"#;
+    let written = formatted_trim_rs41(control, spare);
+    assert!(written.contains("s.trim()"), "{written}");
+}
+
+#[test]
+fn a_reader_in_a_function_can_receive_the_functions_own_parameter_rs43() {
+    let extra = "pub struct spare {x:u32}";
+    for entry in [
+        r#"function read(x:&string):string := x.trim()
+
+function relay(s:&string):string := read(s)
+
+pub control sample() ■ answer {n:u32}
+│ s := "  a  "
+│ value := relay(s)
+│ ? value ≠ "a" → ■ answer {99}
+│ ■ answer {7}
+╵"#,
+        r#"function read(x:&u32):u32 := x
+
+function relay(s:u32):u32 := read(s)
+
+pub control sample() ■ answer {n:u32}
+│ s:u32 := 7
+│ value := relay(s)
+│ ? value ≠ 7 → ■ answer {99}
+│ ■ answer {7}
+╵"#,
+        r#"struct row {text:string,n:u32}
+
+function read(x:&string):string := x.trim()
+
+function relay(s:&row):string := read(s.text)
+
+pub control sample() ■ answer {n:u32}
+│ s := row {"  a  ",7}
+│ value := relay(s)
+│ ? value ≠ "a" → ■ answer {99}
+│ ■ answer {7}
+╵"#,
+        r#"function read(x:&u32):u32 := x
+
+function relay(s:&[u32]) ⊢ len(s) > 0:u32 := read(s[0])
+
+pub control sample() ■ answer {n:u32}
+│ s:[u32] := [7,8]
+│ value := relay(s)
+│ ? value ≠ 7 → ■ answer {99}
+│ ■ answer {7}
+╵"#,
+        r#"struct row {text:string,n:u32}
+
+function read(x:&string):string := x.trim()
+
+function relay(s:&[row]) ⊢ len(s) > 0:string := read(s[0].text)
+
+pub control sample() ■ answer {n:u32}
+│ s:[row] := [row {"  a  ",7}]
+│ value := relay(s)
+│ ? value ≠ "a" → ■ answer {99}
+│ ■ answer {7}
+╵"#,
+    ] {
+        done_and_accepted_rs29(entry, extra);
+        let explicit = entry.replace(":= read(", ":= read(&");
+        refused_rs29(&explicit, extra, "C1", "no borrow is written");
+    }
+
+    fn stuck_and_rejected(source: &str, state: &str, clause: &str) {
+        let run = script::check_surface(source);
+        assert!(run.failures.is_empty(), "{:?}", run.failures);
+        assert_eq!(run.runs, 1);
+        assert_eq!(
+            run.stuck.iter().map(String::as_str).collect::<Vec<_>>(),
+            [state]
+        );
+        let program = villanelle_v2::load_surface(source).unwrap();
+        let err = check::check(&program).expect_err("unproved call accepted");
+        assert_eq!(err.clause, clause, "{err}");
+    }
+    stuck_and_rejected(
+        r#"function read(x:&u32):u32 := x
+
+function relay(s:&[u32]):u32 := read(s[0])
+
+pub control sample() ■ answer {n:u32}
+│ s:[u32] := []
+│ value := relay(s)
+│ ? value ≠ 7 → ■ answer {99}
+│ ■ answer {7}
+╵
+
+//! run sample() => stuck X7 E-Index
+"#,
+        "X7 E-Index",
+        "P5",
+    );
+    stuck_and_rejected(
+        r#"function read(x:&u32) ⊢ x > 0:u32 := x
+
+function relay(s:u32):u32 := read(s)
+
+pub control sample() ■ answer {n:u32}
+│ s:u32 := 0
+│ value := relay(s)
+│ ? value ≠ 7 → ■ answer {99}
+│ ■ answer {7}
+╵
+
+//! run sample() => stuck X7 E-Fn
+"#,
+        "X7 E-Fn",
+        "P3",
+    );
+}
+
+#[test]
+fn a_reader_in_a_lambda_can_use_parameters_and_captures_rs43() {
+    let extra = "pub struct spare {x:u32}";
+    for entry in [
+        r#"function read(x:&string):string := x.trim()
+
+control forwarder(f:&string → string,s:&string) ■ got {v:string}
+│ ■ got {f(s)}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ s := "  a  "
+│ value := forwarder(t ↦ read(t),s)
+│ ? value ≠ "a" → ■ answer {99}
+│ ■ answer {7}
+╵"#,
+        r#"function read(x:&string):string := x.trim()
+
+control forwarder(f:u32 → string) ■ got {v:string}
+│ ■ got {f(0)}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ s := "  a  "
+│ value := forwarder(t ↦ read(s))
+│ ? value ≠ "a" → ■ answer {99}
+│ ■ answer {7}
+╵"#,
+        r#"function read(x:&u32):u32 := x
+
+control forwarder(f:u32 → u32,s:u32) ■ got {v:u32}
+│ ■ got {f(s)}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ s:u32 := 7
+│ value := forwarder(t ↦ read(t),s)
+│ ? value ≠ 7 → ■ answer {99}
+│ ■ answer {7}
+╵"#,
+        r#"struct row {text:string,n:u32}
+
+function read(x:&u32):u32 := x
+
+control forwarder(f:u32 → u32) ■ got {v:u32}
+│ ■ got {f(0)}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ s := row {"  a  ",7}
+│ value := forwarder(t ↦ read(s.n))
+│ ? value ≠ 7 → ■ answer {99}
+│ ■ answer {7}
+╵"#,
+    ] {
+        done_and_accepted_rs29(entry, extra);
+        let (prefix, call) = entry.split_once("↦ read(").unwrap();
+        let (_, tail) = call.split_once(')').unwrap();
+        let bad = format!("{prefix}↦ read(false){tail}");
+        refused_rs29(&bad, extra, "C1", "is a place");
+    }
+}

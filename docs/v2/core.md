@@ -1885,7 +1885,8 @@ are floats of one type. An operand is given by value, as `&p` or as `&~p`, as th
   statement lists exactly the alternatives that the `□` statements of its body
   use, each once, and all `□ a` of one loop agree on the payload types of `a`.
 - **[C4]** `x := capture ω(ō)` gives `x` the type `outcome⟨K⟩` for the contract
-  `K` of `ω`.
+  `K` of `ω`. The type is written so for a declared outcome too. `K` alone in
+  the place of a type is a struct or a variant.
 
 ### 7.4 Ownership
 
@@ -3064,3 +3065,4 @@ and what asked for it:
 | 17 December 2026 | [TK9] says that which alternative of `await first` holds is no fact beyond those of its operations, so that an operand complete where the form is entered is not known to win, and that [F5] asks nothing of an operand, since no form is in a contingency. | The checker of the crate (oracle section 16.235): a control of the clause file of the form relies on an empty set completing its `next` at once, and leaves the set to the end of its scope on the alternatives of the other operand and of `cancelled`; the checker refuses it by [O5], and the text did not say whether it should know better. The checker's question for an operand in a contingency has no program to ask it of. |
 | 17 December 2026 | [E-Cell] records which value a surviving cell holds after a fault. A later opening needs no recovery of the cell. | The author's answer on a turn that faults ([proposal](sharing-proposal.md), section 8). A member can write through a shared borrow before its owner recovers. |
 | 17 December 2026 | Section 11 records the author's choice of names for the promise, the future, their operations, `await first` and the end at rest. |
+| 22 December 2026 | [C4] writes the type of a captured result `outcome⟨K⟩` for a declared outcome as well as for a control. | The author's choice of 20 December (surface section 4.3; RS38, oracle 16.612). |

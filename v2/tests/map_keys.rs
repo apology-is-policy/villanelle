@@ -93,7 +93,7 @@ const REFUSED: &[Case] = &[
         "outcome⟨later⟩",
         FLOAT,
         "outcome later {two {f : f64} │ three {}}\n\
-         outcome seen {zero {m : later ⇀ u32} │ other {}}\n\
+         outcome seen {zero {m : outcome⟨later⟩ ⇀ u32} │ other {}}\n\
          control c() ■ { out }\n⊤ ▷ ■ out\n",
         ("f64", "u64"),
     ),
@@ -102,7 +102,7 @@ const REFUSED: &[Case] = &[
         1,
         "outcome⟨later⟩",
         FLOAT,
-        "outcome seen {zero {m : later ⇀ u32} │ other {}}\n\
+        "outcome seen {zero {m : outcome⟨later⟩ ⇀ u32} │ other {}}\n\
          outcome later {two {f : f64} │ three {}}\n\
          control c() ■ { out }\n⊤ ▷ ■ out\n",
         ("f64", "u64"),
@@ -112,7 +112,7 @@ const REFUSED: &[Case] = &[
         1,
         "k",
         FLOAT,
-        "outcome seen {zero {m : k ⇀ u32} │ other {}}\nstruct k {o : later}\n\
+        "outcome seen {zero {m : k ⇀ u32} │ other {}}\nstruct k {o : outcome⟨later⟩}\n\
          outcome later {two {f : f64} │ three {}}\n\
          control c() ■ { out }\n⊤ ▷ ■ out\n",
         ("m : k ⇀ u32", "m : u32 ⇀ k"),
@@ -124,7 +124,7 @@ const REFUSED: &[Case] = &[
         1,
         "outcome⟨later⟩",
         CELL,
-        "outcome seen {zero {m : later ⇀ u32} │ other {}}\n\
+        "outcome seen {zero {m : outcome⟨later⟩ ⇀ u32} │ other {}}\n\
          outcome later {two {f : cell⟨u32⟩} │ three {}}\n\
          control c() ■ { out }\n⊤ ▷ ■ out\n",
         ("cell⟨u32⟩", "box⟨u32⟩"),
@@ -134,7 +134,7 @@ const REFUSED: &[Case] = &[
         1,
         "k",
         CELL,
-        "outcome seen {zero {m : k ⇀ u32} │ other {}}\nstruct k {o : later}\n\
+        "outcome seen {zero {m : k ⇀ u32} │ other {}}\nstruct k {o : outcome⟨later⟩}\n\
          outcome later {two {f : cell⟨u32⟩} │ three {}}\n\
          control c() ■ { out }\n⊤ ▷ ■ out\n",
         ("m : k ⇀ u32", "m : u32 ⇀ k"),
