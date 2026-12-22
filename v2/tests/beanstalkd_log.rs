@@ -1959,6 +1959,24 @@ fn every_live_job_enters_its_own_queue_once_before_recovered_tubes_are_published
 }
 
 #[test]
+fn a_damaged_book_gives_no_queue_even_where_nothing_else_reads_the_part() {
+    check_replay(
+        "rebuild_damage",
+        include_str!("beanstalkd/rebuild_damage.rails"),
+        8,
+    );
+}
+
+#[test]
+fn a_group_without_files_and_a_job_without_a_tube_are_inconsistent() {
+    check_replay(
+        "writer_damage",
+        include_str!("beanstalkd/writer_damage.rails"),
+        4,
+    );
+}
+
+#[test]
 fn named_segments_keep_the_first_tube_and_report_the_first_unread_frame() {
     let mut cases = String::new();
     let mut test = |bytes: &[u8], limit: u32, damage: u8, end: &str| {
