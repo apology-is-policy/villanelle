@@ -4,6 +4,7 @@ import "log_preallocate.rails" as space
 import "log_stats.rails" as journal
 import "log_tubes.rails" as queues
 import "session.rails" as session
+import "tube_heads.rails" as heads
 
 ┄ Each writer before the last holds capacity short records.
 ┄ The last holds tail, which can equal capacity or be zero on an empty restart.
@@ -23,9 +24,10 @@ pub control prepare(state: records.book, now: i64, writer: u32, limit: u32)
 │ ├ unsupported → ■ unsupported
 │ ├ too_small   → ■ too_small
 │ └ exhausted   → ■ exhausted
+│ Δ heads.create(tubes): made {scheduler} │ inconsistent → ■ inconsistent
 │ Δ activity.create(): made {people}
 │ Δ activity.empty(): made {commands}
 │ files := journal.sample {oldest, writer, 0, 0, limit}
-│ queue := session.queue {pool, tubes, people, commands, files, 0, 0}
+│ queue := session.queue {pool, tubes, scheduler, people, commands, files, 0, 0}
 │ ■ ready {queue, reservation {last, capacity, tail}}
 ╵
