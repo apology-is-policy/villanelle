@@ -1,20 +1,23 @@
 /* Exercise the public options on a real listener. Move the test
  * clock only on completed writes. A touch and an immediate release
- * add no record. Quit after deleting the delayed job. */
+ * add no record. Quit after deleting the delayed job. Two records go
+ * to each of the first two files and the deletion to the third. */
 #include "expect.h"
 #include "module.h"
 #include "queue_clock.h"
 
 #include <errno.h>
+#include <fcntl.h>
 #include <netinet/in.h>
 #include <signal.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/un.h>
 #include <unistd.h>
 
-static int peer, file, writes, mask, fail_once;
-static const char *path;
+static int peer, file, writes, mask, closed, fail_once;
+static const char *path, *directory;
 
 static int64_t instant(void) {
     static const int64_t times[] = {
@@ -47,10 +50,24 @@ int32_t vn2_ext_queue_writer_append(const void **handle, const vn2_slice *header
     return code;
 }
 
+/* The first file still waits for a sync when the writer has left it. */
+static int flush_closed(int fd, int bit) {
+    char name[128];
+    struct stat got, first;
+    CHECK(snprintf(name, sizeof name, "%s/binlog.1", directory) > 0);
+    CHECK(fstat(fd, &got) == 0 && stat(name, &first) == 0);
+    CHECK(got.st_ino == first.st_ino && got.st_size == 184);
+    CHECK(!(closed & bit));
+    closed |= bit;
+    return fsync(fd);
+}
+
 static int flush(int fd) {
-    CHECK(fd == file && writes > 0 && writes <= 5);
+    CHECK(writes > 0 && writes <= 5);
     int bit = 1 << (writes - 1);
     CHECK(!(mask & bit));
+    if (fd != file)
+        return flush_closed(fd, bit);
     mask |= bit;
     if (fail_once) {
         fail_once = 0;
@@ -113,14 +130,15 @@ int32_t vn2_ext_queue_close(void *connection) {
 #undef fflush
 #undef main
 
-static void run(int local, char *first, char *second, int expected, int inject) {
+static void run(int local, char *first, char *second, int expected, int left, int inject) {
     char root[] = "/tmp/vn2-queue-sync-XXXXXXXX";
     CHECK(mkdtemp(root));
     char address[128], filename[128];
     CHECK(snprintf(address, sizeof address, "-lunix:%s/socket", root) > 0);
     path = local ? address + strlen("-lunix:") : NULL;
     file = peer = -1;
-    writes = mask = 0;
+    writes = mask = closed = 0;
+    directory = root;
     fail_once = inject;
     char *args[] = {"queue", local ? address : "-p0", "-s184", "-b", root, first, second, NULL};
     FILE *out = tmpfile(), *err = tmpfile();
@@ -136,7 +154,7 @@ static void run(int local, char *first, char *second, int expected, int inject) 
     CHECK(dup2(save_err, STDERR_FILENO) == STDERR_FILENO);
     CHECK(!close(save_out) && !close(save_err));
     CHECK(!status && writes == 5);
-    CHECK(mask == expected);
+    CHECK(mask == expected && closed == left);
     CHECK(fail_once == (inject && !expected));
     static const char replies[] =
         "INSERTED 1\r\nRESERVED 1 3\r\nx\0y\r\nTOUCHED\r\nRELEASED\r\n"
@@ -170,14 +188,14 @@ static void run(int local, char *first, char *second, int expected, int inject) 
 int main(void) {
     for (int local = 0; local <= 1; local++) {
         for (int fail = 0; fail <= 1; fail++) {
-            run(local, NULL, NULL, 13, fail);
-            run(local, "-f", "50", 13, fail);
-            run(local, "-f0", NULL, 31, fail);
-            run(local, "-f100", NULL, 9, fail);
-            run(local, "-F", NULL, 0, fail);
-            run(local, "-F", "-f0", 31, fail);
-            run(local, "-f0", "-F", 0, fail);
-            run(local, "-f9223372036854", NULL, 0, fail);
+            run(local, NULL, NULL, 13, 4, fail);
+            run(local, "-f", "50", 13, 4, fail);
+            run(local, "-f0", NULL, 31, 0, fail);
+            run(local, "-f100", NULL, 9, 8, fail);
+            run(local, "-F", NULL, 0, 0, fail);
+            run(local, "-F", "-f0", 31, 0, fail);
+            run(local, "-f0", "-F", 0, 0, fail);
+            run(local, "-f9223372036854", NULL, 0, 0, fail);
         }
     }
     puts("32 listener runs checked the sync calls after five writes");
