@@ -16,14 +16,14 @@ control write(
 │ forward publish.update(~s, 601, pool, tubes, key, mode = 2, ~header)
 ╵
 
-control mark(pool: &~store.pool, key: jobs.ticket, old: u32, damage: bool) ■ ready
+pub control mark(pool: &~store.pool, key: jobs.ticket, old: u32, damage: bool) ■ ready
 │ Δ jobs.edit(~pool.directory, key): found {j} │ missing → ■ ready
 │ j.file ← old
 │ ? damage → j.ttr ← 0
 │ ■ ready
 ╵
 
-control source(pool: &store.pool, key: jobs.ticket) ■ seen {file: u32}
+pub control source(pool: &store.pool, key: jobs.ticket) ■ seen {file: u32}
 │ Δ jobs.read(pool.directory, key): found {j} │ missing → ■ seen {0}
 │ ■ seen {j.file}
 ╵

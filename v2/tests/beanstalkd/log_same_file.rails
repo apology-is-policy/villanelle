@@ -1,0 +1,67 @@
+import "log_capture.rails" as sample
+import "inspect.rails" as change_job
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/log_publish.rails" as publish
+import "../../applications/beanstalkd/log_slot.rails" as entry
+import "../../applications/beanstalkd/store.rails" as store
+import "../../applications/beanstalkd/tubes.rails" as catalog
+
+control try_next(
+    s: &~entry.slot, limit: u32, pool: &~store.pool, d: &catalog.directory,
+    change: publish.change, header: &~[u8]
+) ■ seen {status: u8} │ broken
+    uses file.write
+│ key := jobs.ticket {2, 1}
+│ Δ publish.current(~s, limit, 8, ~pool, d, key, change, ~header)
+│ ├ written
+│ ├ at_tail      → ■ seen {2}
+│ ├ advance      → ■ broken
+│ ├ missing      → ■ seen {3}
+│ ├ inconsistent → ■ broken
+│ ├ too_large    → ■ seen {4}
+│ ├ no_space     → ■ broken
+│ ├ invalid      → ■ broken
+│ └ failed       → ■ seen {5}
+│ Δ jobs.read(pool.directory, key): found {j} │ missing → ■ broken
+│ ? j.file ≠ 8 → ■ broken
+│ ■ seen {1}
+╵
+
+control pair(s: &~entry.slot, action: u8, mode: u8, limit: u32) ■ seen {status: u8} │ broken
+    uses file.write
+│ Δ sample.setup(0): made {~pool, ~d} │ failed → ■ broken
+│ ~header: [u8] := []
+│ Δ try_next(~s, limit, ~pool, d, publish.change.put, ~header)
+│ ├ seen {first}
+│ └ broken → ■ broken
+│ ? first ≠ 1 → ■ seen {first}
+│ ? s.used ≠ 96 ∨ s.reserved ≠ 84 ∨ len(d.states) ≤ 2 → ■ broken
+│ key := jobs.ticket {2, 1}
+│ Δ change_job.step(~pool, ~d.states[2], key, action): changed │ failed → ■ broken
+│ next: publish.change := ? mode = 0 → publish.change.migrate │ ? mode
+│     = 1 → publish.change.update │ publish.change.delete
+│ forward try_next(~s, limit, ~pool, d, next, ~header)
+╵
+
+pub control save(action: u8, mode: u8, limit: u32)
+    ■ seen {status: u8, used: u32, left: u32} │ broken │ close_failed
+    uses file.write
+│ Δ entry.restore(8, limit, 0, 8)
+│ ├ created {~s}
+│ ├ unsupported  → ■ broken
+│ ├ too_small    → ■ broken
+│ ├ exhausted    → ■ broken
+│ ├ outside      → ■ broken
+│ ├ inconsistent → ■ broken
+│ ├ exists       → ■ broken
+│ └ failed       → ■ broken
+│ Δ pair(~s, action, mode, limit)
+│ ├ seen {status}
+│ └ broken →
+│   ┆ Δ entry.close(▾s, true): closed │ failed → ■ close_failed
+│   ┆ ■ broken
+│ used := s.used
+│ left := s.reserved
+│ Δ entry.close(▾s, true): closed │ failed → ■ close_failed
+│ ■ seen {status, used, left}
+╵

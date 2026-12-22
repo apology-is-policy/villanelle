@@ -1,0 +1,38 @@
+import "log_slot.rails" as entry
+import "log_tail.rails" as tail
+import "log_writers.rails" as series
+
+┄ A deletion can spend an existing reservation on the next file.
+┄ In that case take the first writer and keep the remaining slice.
+┄ During booking keep the space at the end for the next append.
+control remove(w: &~series.writers, spending: bool)
+    ■ retired {old: entry.slot} │ inconsistent
+│ n := len(w.files)
+│ ? n < 2 → ■ inconsistent
+│ ? spending →
+│ ┆ Δ w.files.split_off(0): split {all} │ out_of_bounds → ⊥
+│ ┆ Δ take(▾all): item {head, rest} │ empty → ⊥
+│ ┆ w.files.append(▾rest)
+│ ┆ ■ retired {▾head}
+│ Δ w.files.slide(0, n - 1): moved │ out_of_bounds → ⊥
+│ Δ w.files.pop(): item {old} │ empty → ⊥
+│ ■ retired {▾old}
+╵
+
+┄ The old handle is consumed even when a close fails. Advance
+┄ the number with the vector, before reporting any such error.
+pub control advance(w: &~series.writers, spending: bool)
+    ■ advanced │ failed {cause: tail.issue}
+    uses file.write
+│ Δ tail.last(w): found │ inconsistent → ■ failed {tail.issue.inconsistent}
+│ ? len(w.files) < 2 ∨ w.first ≥ 2147483647 → ■ failed {tail.issue.inconsistent}
+│ ? w.files[0].reserved ≠ 0 ∨ w.files[1].used ≠ 4 → ■ failed {tail.issue.inconsistent}
+│ Δ entry.read(w.files[0], w.limit): found │ inconsistent → ■ failed {tail.issue.inconsistent}
+│ Δ entry.read(w.files[1], w.limit): found │ inconsistent → ■ failed {tail.issue.inconsistent}
+│ number := w.first
+│ Δ remove(~w, spending): retired {old} │ inconsistent → ■ failed {tail.issue.inconsistent}
+│ w.first ← number + 1
+│ Δ entry.close(▾old, true)
+│ ├ closed → ■ advanced
+│ └ failed → ■ failed {tail.issue.close_failed {number}}
+╵
