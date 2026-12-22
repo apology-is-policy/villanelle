@@ -1,0 +1,23 @@
+import "log_preallocate.rails" as prepare
+import "log_space.rails" as space
+import "log_writer.rails" as writer
+
+┄ Open only after the whole range and this file's share have been
+┄ checked. Return the handle together with its initial byte counts.
+pub control restore(first: u32, limit: u32, jobs: u64, number: u32)
+    ■ created {file: queue_writer, area: space.segment}
+    ■ unsupported │ too_small │ exhausted │ outside │ inconsistent │ exists │ failed
+    uses file.write
+│ Δ prepare.initial(first, limit, jobs, number)
+│ ├ assigned {area}
+│ ├ unsupported  → ■ unsupported
+│ ├ too_small    → ■ too_small
+│ ├ exhausted    → ■ exhausted
+│ ├ outside      → ■ outside
+│ └ inconsistent → ■ inconsistent
+│ Δ writer.create(number, area.limit)
+│ ├ created {file} → ■ created {▾file, area}
+│ ├ exists         → ■ exists
+│ ├ unsupported    → ■ inconsistent
+│ └ failed         → ■ failed
+╵

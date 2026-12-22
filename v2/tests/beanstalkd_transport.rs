@@ -728,3 +728,12 @@ fn first_client_can_read_bodies_and_counts_across_both_log_versions() {
         88,
     );
 }
+
+#[test]
+fn each_initial_log_writer_must_fall_in_the_range_before_creation() {
+    check_transport(
+        "tests/beanstalkd/log_open.rails",
+        include_str!("beanstalkd/log_open.rails"),
+        182,
+    );
+}
