@@ -22536,6 +22536,28 @@ the charges in the replay and in the server each fail one of the two tests.
 
 The code asked no question of the specification.
 
+### 16.651 The copies that a write may make, and the copy of a job, 22 December 2026
+
+The original keeps its log small by copying (`walcompact`, walg.c). Three modules have
+the parts, held apart from the server.
+
+- `log_budget.allowance` gives the number of copies that one record may cause. With the
+  space of all files over the bytes that the jobs need, 84 more for the deletion of
+  each, a quotient `r` of 3 or more allows `r - 2` copies. The original subtracts first
+  and counts down to 2, which is the same number.
+- `log_maintenance.prepare` removes the files that no job needs and works the number out
+  again if one is gone. No copy is allowed past a file that could not be removed.
+- `log_migrate.one` writes the first job of the oldest file as a full record at the end.
+  The new record takes the space that was reserved for the deletion of the job, and
+  reserves that of the next one. As in the original nothing is copied while the oldest
+  file is the last closed one, or the current one.
+
+Fixtures: `log_budget` (315 cases), `log_maintenance` (192) and `log_migrate` (242). A
+model of the original's `ratio` and `walcompact` gives the same allowance in 267 of the
+315, and the others are refused.
+
+Drafted by Astra. The code asked no question of the specification.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
