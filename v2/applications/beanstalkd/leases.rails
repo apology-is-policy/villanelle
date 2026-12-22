@@ -40,6 +40,7 @@ pub async control receive(
 │ ├ full         → ■ full
 │ └ inconsistent → ■ inconsistent
 │ ↻ refill
+│ ║ Δ session.accepting(common): running │ stopped → ■ failed
 │ ║ Δ expiry(common, book)
 │ ║ ├ at {deadline}
 │ ║ ├ none →
@@ -82,6 +83,7 @@ pub async control send(
 │ ║ ├ buffers {head, data, tail}
 │ ║ ├ finished     → ■ sent
 │ ║ └ inconsistent → ■ inconsistent
+│ ║ Δ session.accepting(common): running │ stopped → ■ failed
 │ ║ Δ expiry(common, book)
 │ ║ ├ none →
 │ ║ │ ┆ Δ await queue_write(link, head, data, tail)
