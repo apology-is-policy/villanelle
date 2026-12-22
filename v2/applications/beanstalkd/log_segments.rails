@@ -1,0 +1,37 @@
+import "log_jobs.rails" as replay
+import "replay_segment.rails" as segment
+
+┄ File numbers follow bodies. Short records only affect metadata.
+pub control read(s: &~replay.book, limit: u32, bytes: &[u8], file: u32)
+    ■ loaded {used: usize} ⇐ used ≤ len(bytes)
+    ■ unsupported {version: u32}
+    ■ incomplete {offset: usize}
+    ■ invalid {offset: usize}
+    ■ too_big {offset: usize}
+    ■ inconsistent
+│ Δ segment.encoding(bytes)
+│ ├ selected {legacy}
+│ ├ unsupported {number} → ■ unsupported {number}
+│ └ incomplete           → ■ incomplete {0}
+│ ↻ scan(at: usize := 4)
+│ ║ ? at > len(bytes) → ■ inconsistent
+│ ║ ? at = len(bytes) → ■ loaded {at}
+│ ║ Δ segment.next(bytes[at..len(bytes)], legacy)
+│ ║ ├ end        → ■ loaded {at}
+│ ║ ├ incomplete → ■ incomplete {at}
+│ ║ ├ invalid    → ■ invalid {at}
+│ ║ ├ changed {r, count} →
+│ ║ │ ┆ Δ replay.short(~s, r)
+│ ║ │ ┆ ├ updated      → ↑ scan(at + count)
+│ ║ │ ┆ ├ removed      → ↑ scan(at + count)
+│ ║ │ ┆ ├ skipped      → ↑ scan(at + count)
+│ ║ │ ┆ ├ invalid      → ■ invalid {at}
+│ ║ │ ┆ └ inconsistent → ■ inconsistent
+│ ║ └ job {record, name, body, used}
+│ ║ ? len(body) > usize(limit) → ■ too_big {at}
+│ ║ Δ replay.full(~s, name, record, body, file)
+│ ║ ├ added        → ↑ scan(at + used)
+│ ║ ├ updated      → ↑ scan(at + used)
+│ ║ ├ invalid      → ■ invalid {at}
+│ ║ └ inconsistent → ■ inconsistent
+╵

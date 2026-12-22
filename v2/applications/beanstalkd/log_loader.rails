@@ -1,0 +1,42 @@
+import "log_file.rails" as file
+import "log_jobs.rails" as replay
+import "log_segments.rails" as segment
+
+┄ Read in segment order, stopping at the first error. Only a
+┄ successful load returns the pending jobs and their tube names.
+pub control load(numbers: &[u32], job_limit: u32, byte_limit: u32)
+    ■ recovered {state: replay.book}
+    ■ out_of_order {number: u32}
+    ■ missing {number: u32}
+    ■ file_too_large {number: u32}
+    ■ unsupported_request {number: u32}
+    ■ read_failed {number: u32}
+    ■ unsupported {number: u32, version: u32}
+    ■ incomplete {number: u32, offset: usize}
+    ■ invalid {number: u32, offset: usize}
+    ■ too_big {number: u32, offset: usize}
+    ■ inconsistent
+    uses file.read
+│ Δ replay.begin(): made {~s}
+│ ~first := true
+│ ~previous: u32 := 0
+│ ∀ entry ∈ numbers
+│ ║ n := u32(entry)
+│ ║ ? ¬first ∧ n ≤ previous → ■ out_of_order {n}
+│ ║ Δ file.read(n, byte_limit)
+│ ║ ├ found {bytes}
+│ ║ ├ missing     → ■ missing {n}
+│ ║ ├ too_large   → ■ file_too_large {n}
+│ ║ ├ unsupported → ■ unsupported_request {n}
+│ ║ └ failed      → ■ read_failed {n}
+│ ║ Δ segment.read(~s, job_limit, bytes, n)
+│ ║ ├ loaded
+│ ║ ├ unsupported {version} → ■ unsupported {n, version}
+│ ║ ├ incomplete {at}       → ■ incomplete {n, at}
+│ ║ ├ invalid {at}          → ■ invalid {n, at}
+│ ║ ├ too_big {at}          → ■ too_big {n, at}
+│ ║ └ inconsistent          → ■ inconsistent
+│ ║ first ← false
+│ ║ previous ← n
+│ ■ recovered {s}
+╵

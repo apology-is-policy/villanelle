@@ -1488,9 +1488,14 @@ Without the guard, 44 deletions. With it, job 1 kept at all 85 cuts.
 After the last byte, priority 91.
 ```
 
-At a nonempty unfinished record the decoder reports the offset
-and the preceding job remains in the pool. Replacing the first byte
-does not flush the file to stable storage.
+A record whose first byte is still 255 ends its file at the next
+start. The server had not replied to that command, and it writes
+nothing behind such a record, so no reply is contradicted: a job
+that was being stored is gone, and one that was being deleted is
+back. The original stops at the same byte with a warning. Any other
+damage refuses the start and names the file and the byte, where the
+original leaves out the rest of the file and starts. Replacing the
+first byte does not flush the file to stable storage.
 
 ## Observe the original writer's accounts
 
