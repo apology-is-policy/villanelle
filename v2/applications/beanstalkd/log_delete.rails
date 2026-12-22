@@ -1,6 +1,7 @@
 import "held.rails" as held
 import "jobs.rails" as jobs
 import "log_capture.rails" as snapshot
+import "log_living.rails" as living
 import "log_settle.rails" as settle
 import "log_space.rails" as space
 import "log_spend.rails" as spend
@@ -50,6 +51,7 @@ pub control remove(
 │ ├ inconsistent → ■ inconsistent
 │ ├ no_space     → ■ no_space
 │ └ failed       → ■ failed
+│ Δ living.erase(~w.jobs, key.slot): erased │ inconsistent → ■ inconsistent
 │ q.files.current ← w.first
 │ q.files.written ← q.files.written +% 1
 │ ■ deleted

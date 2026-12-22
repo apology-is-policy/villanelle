@@ -2,6 +2,7 @@ import "delete_ticket.rails" as ticket
 import "log_alter.rails" as request
 import "log_delete_damage.rails" as damage
 import "log_journal.rails" as sample
+import "log_known.rails" as known
 import "log_tail.rails" as note
 import "log_upload.rails" as upload
 import "log_writers.rails" as view
@@ -76,6 +77,7 @@ pub control apply(op: u8, kind: u8)
 │ Δ ticket.seed(~q, ~book, ~foreign, key, 2): ready │ broken → ■ broken
 │ Δ damage.harm(~q, key, kind): set │ broken → ■ broken
 │ Δ damage.group(256, kind ≠ 2): opened {~w} │ broken → ■ broken
+│ Δ known.enter(~w, q.pool.directory): entered │ broken → ■ broken
 │ ? kind = 6 →
 │ ┆ q.files.size ← 80
 │ ┆ w.limit ← 80
@@ -116,6 +118,7 @@ pub control follow()
 │ Δ held.create(31): made {~foreign}
 │ Δ ticket.seed(~q, ~book, ~foreign, key, 2): ready │ broken → ■ broken
 │ Δ damage.group(88, true): opened {~w} │ broken → ■ broken
+│ Δ known.enter(~w, q.pool.directory): entered │ broken → ■ broken
 │ Δ renew(~q, ~w, key): code {a}
 │ Δ renew(~q, ~w, key): code {b}
 │ Δ alter(~q, ~w, ~book, ownership.change.bury {9}): code {c}

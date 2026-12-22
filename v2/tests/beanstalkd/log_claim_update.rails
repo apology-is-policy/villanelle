@@ -1,5 +1,6 @@
 import "alter_ticket.rails" as sample
 import "delete_ticket.rails" as ticket
+import "log_known.rails" as known
 import "log_tail.rails" as note
 import "log_upload.rails" as upload
 import "log_writers.rails" as view
@@ -83,6 +84,7 @@ pub control alter(kind: u8, action: u8, damage: u8, limit: u32, prior: u64)
 │ ├ inconsistent → ■ broken
 │ ├ exists       → ■ broken
 │ └ failed       → ■ broken
+│ Δ known.enter(~w, q.pool.directory): entered │ broken → ■ broken
 │ ~header: [u8] := [99, 99]
 │ Δ perform(~q, ~w, ~book, id, action, ~header): seen {code, time, which, other}
 │ Δ view.snapshot(w): seen {rows}

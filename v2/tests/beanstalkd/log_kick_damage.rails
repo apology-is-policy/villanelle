@@ -1,6 +1,7 @@
 import "delete_ticket.rails" as ticket
 import "log_delete_damage.rails" as damage
 import "log_journal.rails" as sample
+import "log_known.rails" as known
 import "log_upload.rails" as upload
 import "waiting_rows.rails" as storage
 import "../../applications/beanstalkd/held.rails" as held
@@ -64,6 +65,7 @@ pub control apply(disk: bool, all: bool, buried: bool, kind: u8)
 │ Δ harm(~q, key, kind): set │ broken → ■ broken
 │ Δ journal(disk, kind): made {group} │ broken → ■ broken
 │ common := cell(q)
+│ Δ known.enter_all(common, group): entered │ broken → ■ broken
 │ Δ rows.create(): made {~t}
 │ Δ lines.add_tube(~t.seats.lists): added
 │ table := cell(▾t)

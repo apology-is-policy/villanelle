@@ -1,4 +1,5 @@
 import "jobs.rails" as jobs
+import "log_living.rails" as living
 import "log_publish.rails" as publish
 import "log_tail.rails" as tail
 import "log_upload.rails" as upload
@@ -33,6 +34,7 @@ pub control finish(
 │ ├ overflow     → ■ inconsistent
 │ └ inconsistent → ■ inconsistent
 │ Δ session.refresh(~q, slot): updated │ inconsistent → ■ inconsistent
+│ before := w.files[0].used
 │ Δ publish.full(~w.files[0], w.limit, w.first, ~q.pool, q.tubes, key, ~header)
 │ ├ written
 │ ├ missing      → ■ inconsistent
@@ -40,6 +42,10 @@ pub control finish(
 │ ├ invalid      → ■ inconsistent
 │ ├ no_space     → ■ no_space
 │ └ failed       → ■ failed
+│ ? len(w.files) = 0 → ■ inconsistent
+│ after := w.files[0].used
+│ ? after < before → ■ inconsistent
+│ Δ living.full(~w.jobs, key.slot, u64(after - before)): charged │ inconsistent → ■ inconsistent
 │ q.files.current ← w.first
 │ q.files.written ← q.files.written +% 1
 │ ■ inserted {key.id}

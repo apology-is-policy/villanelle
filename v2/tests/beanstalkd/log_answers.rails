@@ -1,5 +1,6 @@
 import "alter_ticket.rails" as sample_op
 import "log_journal.rails" as sample
+import "log_known.rails" as known
 import "wake_pair.rails" as waiters
 import "../../applications/beanstalkd/dispatch.rails" as dispatch
 import "../../applications/beanstalkd/held.rails" as held
@@ -68,6 +69,7 @@ async control observe(
 │ ├ no_ids       → ■ broken
 │ └ inconsistent → ■ broken
 │ Δ claim(common, ~book, 1): ok │ broken → ■ broken
+│ Δ known.enter_all(common, group): entered │ broken → ■ broken
 │ Δ issue(common, table, group, ~other, action): text {foreign}
 │ Δ issue(common, table, group, ~book, action): text {answer}
 │ which := ? batch → send.request.batch {0, 3} │ send.request.one {1}

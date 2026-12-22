@@ -26,7 +26,7 @@ pub control inspect(replace: bool, number: u32)
 │ └ inconsistent        → ■ refused
 │ current := ? replace → number │ writer
 │ Δ queues.resume(state, 0, current)
-│ ├ ready {pool, tubes, first}
+│ ├ ready {pool, tubes, first, log}
 │ ├ unsupported  → ■ unsupported
 │ └ inconsistent → ■ inconsistent
 │ ~rows: [u32] := []

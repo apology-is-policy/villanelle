@@ -1,6 +1,7 @@
 import "../../applications/beanstalkd/log_tail.rails" as tail
 import "../../applications/beanstalkd/log_writers.rails" as series
 import "log_writers.rails" as start
+import "../../applications/beanstalkd/log_living.rails" as living
 
 pub control code(cause: tail.issue) ■ seen {tag: u8, number: u32}
 │ Δ cause
@@ -71,7 +72,7 @@ control exercise(first: u32, limit: u32, jobs: u64, bytes: u32, damage: u8, can_
 
 pub control empty() ■ refused │ broken
     uses file.write
-│ ~w := series.writers {1, 88, []}
+│ ~w := series.writers {1, 88, [], living.order {usize.max, 0, 0, []}}
 │ Δ try_one(~w, 84, 0, false): result {tag, number, at}
 │ Δ series.close(▾w, false): closed │ failed → ■ broken
 │ ? tag = 1 → ■ refused
