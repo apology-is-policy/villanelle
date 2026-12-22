@@ -223,7 +223,7 @@ pub control remove(pool: &store.pool, d: &~directory, slot: usize)
 │ at := d.labels[slot].at
 │ ? len(d.index) > 0 →
 │ ┆ Δ d.index.remove(d.labels[slot].name): removed │ missing → ■ inconsistent
-│ Δ d.order.pop(): item │ empty → ■ inconsistent
+│ Δ d.order.pop(): item │ empty → ⊥
 │ ? last ≠ slot →
 │ ┆ ? at ≥ len(d.order) → ■ inconsistent
 │ ┆ d.order[at] ← last

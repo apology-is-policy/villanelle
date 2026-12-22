@@ -283,7 +283,7 @@ control shape(q: &ledger) ■ valid │ inconsistent
 
 pub control park(q: &~ledger) ■ parked {saved: ledger} │ inconsistent
 │ Δ shape(q): valid │ inconsistent → ■ inconsistent
-│ Δ q.due.items.split_off(0): split {all} │ out_of_bounds → ■ inconsistent
+│ Δ q.due.items.split_off(0): split {all} │ out_of_bounds → ⊥
 │ saved := ledger {q.owner, q.head, deadlines.queue {all, q.due.next}}
 │ q.owner ← 0
 │ q.head ← usize.max
