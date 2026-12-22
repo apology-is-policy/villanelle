@@ -8,13 +8,13 @@ use std::{fs, path::Path};
 const ONE: &str = "stopped after 1 connections with 0 errors\n";
 const VERSION: [u8; 4] = 7u32.to_le_bytes();
 
-fn stop(server: Server, peer: Peer) {
+pub fn stop(server: Server, peer: Peer) {
     peer.quit();
     server.signal("-TERM");
     server.expect(0, "", ONE);
 }
 
-fn files(root: &Path, numbers: &[u32]) {
+pub fn files(root: &Path, numbers: &[u32]) {
     let mut wanted = vec!["lock".to_owned(), "binlog.00012".to_owned()];
     wanted.extend(numbers.iter().map(|n| format!("binlog.{n}")));
     let mut names: Vec<_> = fs::read_dir(root)
@@ -27,7 +27,7 @@ fn files(root: &Path, numbers: &[u32]) {
     assert_eq!(fs::read(root.join("binlog.00012")).unwrap(), b"keep");
 }
 
-fn stats(peer: &mut Peer, oldest: u64, current: u64, size: u64) {
+pub fn stats(peer: &mut Peer, oldest: u64, current: u64, size: u64) {
     let report = peer.document(b"stats\r\n");
     field(&report, "binlog-oldest-index", oldest);
     field(&report, "binlog-current-index", current);
@@ -36,9 +36,9 @@ fn stats(peer: &mut Peer, oldest: u64, current: u64, size: u64) {
     field(&report, "binlog-records-migrated", 0);
 }
 
-// Make a real body in file 0 and its deletion in file 7. Two
-// surviving bodies share file 7. Leave gaps on both sides.
-pub fn seed(exe: &Path, root: &Path) {
+// Make a real body in file 0 and its deletion in file 7. The
+// optional pair of survivors shares file 7. Leave gaps on both sides.
+pub fn seed(exe: &Path, root: &Path, live: bool) {
     fs::create_dir(root).unwrap();
     let args = ["-p0", "-b", root.to_str().unwrap(), "-s4096"];
     let mut first = Server::spawn(exe, &args);
@@ -48,8 +48,10 @@ pub fn seed(exe: &Path, root: &Path) {
     let mut second = Server::spawn(exe, &args);
     let mut peer = Peer::new(second.address());
     peer.exchange(b"delete 1\r\n", "DELETED");
-    peer.exchange(b"put 3 0 90 4\r\nleft\r\n", "INSERTED 2");
-    peer.exchange(b"put 2 0 90 5\r\nright\r\n", "INSERTED 3");
+    if live {
+        peer.exchange(b"put 3 0 90 4\r\nleft\r\n", "INSERTED 2");
+        peer.exchange(b"put 2 0 90 5\r\nright\r\n", "INSERTED 3");
+    }
     stop(second, peer);
     fs::rename(root.join("binlog.1"), root.join("binlog.0")).unwrap();
     fs::rename(root.join("binlog.2"), root.join("binlog.7")).unwrap();
@@ -61,7 +63,7 @@ pub fn seed(exe: &Path, root: &Path) {
 
 pub fn exercise(exe: &Path) {
     let root = exe.parent().unwrap().join("startup history");
-    seed(exe, &root);
+    seed(exe, &root, true);
     let dir = root.to_str().unwrap();
     let old = fs::read(root.join("binlog.0")).unwrap();
     let live = fs::read(root.join("binlog.7")).unwrap();
