@@ -506,3 +506,13 @@ fn a_failed_deletion_reappears_only_when_a_new_reader_reopens_the_files() {
         "290 deletions after replay and 1130 fresh views of the files\n",
     );
 }
+
+#[test]
+fn the_last_client_can_delete_first_without_moving_another_owners_ledger() {
+    fixture(
+        "log_delete_clients",
+        &["directory", "writer"],
+        Some("tests/beanstalkd/log_delete_clients.rails"),
+        "160 deletion races with both task choices and both spawn orders\n",
+    );
+}
