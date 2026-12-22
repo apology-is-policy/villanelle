@@ -593,6 +593,26 @@ mod tests {
     }
 
     #[test]
+    fn a_lemma_that_one_question_learned_serves_the_next() {
+        let (mut solver, _, [x, _]) = body();
+        let from_five = solver.le(&number(5), &x);
+        solver.add_fact(bdd::TRUE, from_five);
+        solver.instantiate_all();
+        let goal = solver.le(&number(4), &x);
+        let mut asked = || {
+            let before = counts::now();
+            let question = Question { goal, ..ALL };
+            let Decision::Proved(proof) = solver.attempt(question, &mut 1000, None) else {
+                panic!("5 ≤ x gives 4 ≤ x");
+            };
+            crate::kernel::validate(&solver.query(goal), &proof).expect("a proof");
+            let made = counts::now().since(&before);
+            (made.refuted, made.lemmas_reused)
+        };
+        assert_eq!([asked(), asked()], [(1, 0), (0, 1)]);
+    }
+
+    #[test]
     fn a_premise_gives_rows_where_it_leaves_no_choice() {
         let (mut solver, [a, _], [x, y]) = body();
         let up_to = solver.le(&x, &number(3));
