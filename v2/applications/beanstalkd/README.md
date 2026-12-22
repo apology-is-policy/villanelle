@@ -760,7 +760,8 @@ gets `OUT_OF_MEMORY`.
   every record and `-F` never. What was written after the last call can be lost
   when the machine stops, but not when only the server does. A call covers every file
   written since the last one. The original syncs the current file alone, so its interval
-  says nothing of the last records in the file before. A failed call is
+  says nothing of the last records in the file before. A start syncs the files that
+  stay before it removes others. A failed call is
   reported, and the client gets its answer all the same. If the call was to cover a
   copy, no file is removed until the next start.
 - *A port in use* is found before the log is opened.
