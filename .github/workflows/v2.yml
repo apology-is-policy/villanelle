@@ -42,18 +42,3 @@ jobs:
           path: /home/runner/work/_temp/in
       - run: tar xf /home/runner/work/_temp/in/breaks.tar -P
       - run: python3 v2/diag/breaks.py run v2/diag/run.json ${{ matrix.part }} 6
-  expanded:
-    name: wait_room with every call written out
-    runs-on: ubuntu-24.04
-    timeout-minutes: 100
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with:
-          ref: claude/b590-evidence-2
-          path: programs
-      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
-      - run: cd v2 && CARGO_TARGET_DIR=target cargo build --locked --release --bin vn2
-      - run: |
-          v2/target/release/vn2 expand programs/v2/tests/beanstalkd/wait_room.rails > /tmp/wait_room.core
-          (/usr/bin/time -v timeout 5000 v2/target/release/vn2 check --counts /tmp/wait_room.core || true) 2>&1 | grep -v "^/tmp.*warning" | cut -c1-400 | tail -40
