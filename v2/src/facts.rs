@@ -11,6 +11,7 @@
 //! statement of the axioms.
 
 mod completion;
+mod equations;
 mod search;
 
 use crate::bdd::{self, Bdd, Formula};
