@@ -37,6 +37,10 @@ pub enum TemplateUse<'a> {
 pub trait Instances {
     /// Whether `name` is a generic declaration.
     fn is_generic(&self, name: &str) -> bool;
+    /// A name at this position denotes a value in scope. A recorder
+    /// uses this when the name could also introduce a constructor.
+    fn local(&self, _name: &str) {}
+
     /// Whether this use needs an instance. A resolver with one
     /// namespace may use the answer for the name alone.
     fn generic_at(&self, name: &str, _at: TemplateUse<'_>) -> bool {
@@ -1015,6 +1019,14 @@ impl Typer<'_> {
         Ok(())
     }
 
+    /// In `x.field` the local x can hide a generic variant. Keep
+    /// the binding when closing the program, including in a place.
+    fn local_value(&self, name: &str) -> Option<(VarRef, Type)> {
+        let binding = self.scope.find(name)?;
+        self.globals.instances.local(name);
+        Some(binding)
+    }
+
     /// The instance that a use of the generic declaration `name` names, with
     /// the types of `arguments` ([U20], [U24]); `name` itself where it is no
     /// generic declaration.
@@ -1123,7 +1135,7 @@ impl Typer<'_> {
             syntax::Expr::Integer(_) | syntax::Expr::Float(_) | syntax::Expr::EmptyMap => None,
             syntax::Expr::Boolean(_) => Some(Type::Bool),
             syntax::Expr::String(_) => Some(Type::String),
-            syntax::Expr::Name(name) => match self.scope.find(name) {
+            syntax::Expr::Name(name) => match self.local_value(name) {
                 Some((_, ty)) => Some(ty.deref_type().clone()),
                 None => return self.error(format!("`{name}` is not a name here")),
             },
@@ -1342,7 +1354,7 @@ impl Typer<'_> {
     /// Like `kind`, but preserves borrow types on names and view fields for `□` ([W8], [W9]).
     fn leave_kind(&self, expr: &syntax::Expr) -> Result<Option<Type>, Error> {
         match expr {
-            syntax::Expr::Name(name) => match self.scope.find(name) {
+            syntax::Expr::Name(name) => match self.local_value(name) {
                 Some((_, ty)) => Ok(Some(ty)),
                 None => self.error(format!("`{name}` is not a name here")),
             },
@@ -1441,7 +1453,7 @@ impl Typer<'_> {
     fn resolve_place(&self, expr: &syntax::Expr) -> Result<(Place, bool), Error> {
         match expr {
             syntax::Expr::Name(name) => {
-                let Some((VarRef::Local(var), ty)) = self.scope.find(name) else {
+                let Some((VarRef::Local(var), ty)) = self.local_value(name) else {
                     return self.error(format!("`{name}` is not a place here"));
                 };
                 if matches!(ty, Type::Tasks(_, _)) {
@@ -1792,7 +1804,7 @@ impl Typer<'_> {
             {
                 self.borrow_operand(inner, expected, exp_mode, exp_inner)
             }
-            syntax::Expr::Name(name) => match self.scope.find(name) {
+            syntax::Expr::Name(name) => match self.local_value(name) {
                 Some((var, var_ty)) if var_ty == *expected => Ok(Expr::Var(var, var_ty)),
                 Some((_, var_ty)) => self.error(format!(
                     "`{name}` has the type {var_ty}, and a slot of type {expected} takes `{sign}p` or a name of that type"
@@ -1899,7 +1911,7 @@ impl Typer<'_> {
                 return Ok(Expr::Borrow(*mode, place, expected.clone()));
             }
             syntax::Expr::Name(name) => {
-                if let Some((var, var_ty)) = self.scope.find(name) {
+                if let Some((var, var_ty)) = self.local_value(name) {
                     if var_ty == *expected {
                         return Ok(Expr::Var(var, var_ty));
                     }
@@ -2154,7 +2166,7 @@ impl Typer<'_> {
                 Ok(Expr::String(value.clone()))
             }
             syntax::Expr::Name(name) => {
-                let Some((var, ty)) = self.scope.find(name) else {
+                let Some((var, ty)) = self.local_value(name) else {
                     return self.error(format!("`{name}` is not a name here"));
                 };
                 if matches!(ty, Type::Tasks(_, _)) {

@@ -49,6 +49,12 @@ impl resolve::Instances for Recorder<'_> {
         resolve::Instances::is_generic(self.instances, name)
     }
 
+    fn local(&self, name: &str) {
+        if self.is_generic(name) {
+            self.record(name, name);
+        }
+    }
+
     fn generic_at(&self, name: &str, at: TemplateUse<'_>) -> bool {
         resolve::Instances::generic_at(self.instances, name, at)
     }
@@ -178,8 +184,7 @@ impl Renamer<'_> {
             | Expr::EmptyMap
             | Expr::TasksEmpty(_)
             | Expr::Count(_) => Ok(()),
-            // A name of a generic variant before `.c` is renamed by its
-            // record; a local name is never a generic declaration's.
+            // A local that hides a generic name keeps its own spelling.
             Expr::Name(name) => match self.named.get(&key(name)) {
                 Some(instance) => {
                     *name = instance.clone();

@@ -2581,3 +2581,61 @@ fn expanding_an_associated_type_has_a_depth_and_size_budget_rs33() {
     done_and_accepted_rs29(&entry, &size("group"));
     refused_rs29(&entry, &size("groups"), "U25", "more than 16384 bytes");
 }
+
+#[test]
+fn the_printed_core_keeps_a_field_of_a_local_value_rs34() {
+    for data in [
+        "variant mark<t>: vacant │ one {n:t}",
+        "struct mark<t> {v:t}",
+    ] {
+        let entry = format!(
+            "{data}
+
+struct row {{vacant:u32}}
+
+pub control sample() ■ answer {{n:u32}}
+│ mark := row {{7}}
+│ value := mark.vacant
+│ ■ answer {{value}}
+╵"
+        );
+        let dependency = "pub struct spare {x:u32}";
+        done_and_accepted_rs29(&entry, dependency);
+        refused_rs29(
+            &entry.replace("mark.vacant", "mark.missing"),
+            dependency,
+            "C1",
+            "struct `row` has no field `missing`",
+        );
+    }
+}
+
+#[test]
+fn the_constructor_and_a_parameter_keep_different_names_in_the_core_rs34() {
+    let entry = "variant mark<t>: vacant │ one {n:t}
+
+struct row {vacant:u32}
+
+control read(mark: &row) ■ answer {n:u32}
+│ ■ answer {mark.vacant}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ tag: mark<u32> := mark.vacant
+│ x := row {7}
+│ forward read(x)
+╵";
+    let library = "pub struct spare {x:u32}";
+    done_and_accepted_rs29(entry, library);
+    let files = module_pair_rs29(entry, library, "");
+    let elab = surface::elaborate_with_files("entry.rails", &mut read_from_send(&files)).unwrap();
+    let core = elab.closed_program().unwrap().print();
+    assert!(core.contains("mark⟨u32⟩.vacant"), "{core}");
+    assert!(core.contains("mark.vacant"), "{core}");
+    refused_rs29(
+        &entry.replacen("mark.vacant", "mark.missing", 1),
+        library,
+        "C1",
+        "struct `row` has no field `missing`",
+    );
+}
