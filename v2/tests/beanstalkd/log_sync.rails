@@ -46,6 +46,17 @@ pub control follow(
 │ ■ seen {codes, waiting}
 ╵
 
+┄ A start keeps the files 7 and 9 of three. Later a file could go.
+pub control started(ms: i64, file: &queue_writer) ■ seen {start: bool, later: bool} │ invalid
+    uses file.write
+│ Δ sync.configure(ms)
+│ ├ ready {~s}
+│ └ invalid → ■ invalid
+│ start: bool := Δ sync.recovered(~s, [3, 7, 9], 7): confirmed → true │ doubtful → false
+│ later: bool := Δ sync.confirm(~s, file, 7, 10): confirmed → true │ doubtful → false
+│ ■ seen {start, later}
+╵
+
 //! run probe(-2, 42, queue_writer#11, queue_writer#12) => done invalid {} trace []
 //! run probe(-999, 1, queue_writer#11, queue_writer#12) => done invalid {} trace []
 //! run probe(9223372036855, 0, queue_writer#11, queue_writer#12) => done invalid {} trace []
@@ -128,3 +139,8 @@ pub control follow(
 //! run follow(-1, 0, [4, 5, 6], [1, 1, 1], queue_writer#7) => done seen {[0, 0, 0], [0, 0, 0]} trace []
 //! run follow(50, 0, [1, 2], [1, 1], queue_writer#7) with [queue_now -> at {10000000}; queue_now -> at {50000000}; queue_segment_sync -> synced; queue_writer_sync -> synced] => done seen {[0, 1], [1, 0]} trace [queue_now() -> at {10000000}; queue_now() -> at {50000000}; queue_segment_sync(1) -> synced; queue_writer_sync(queue_writer#7) -> synced]
 //! run follow(50, 0, [2147483646, 2147483647], [1, 1], queue_writer#7) with [queue_now -> at {10000000}; queue_now -> at {50000000}; queue_segment_sync -> synced; queue_writer_sync -> synced] => done seen {[0, 1], [2147483646, 0]} trace [queue_now() -> at {10000000}; queue_now() -> at {50000000}; queue_segment_sync(2147483646) -> synced; queue_writer_sync(queue_writer#7) -> synced]
+//! run started(50, queue_writer#8113) with [queue_segment_sync -> synced; queue_segment_sync -> synced; queue_directory_sync -> synced] => done seen {true, true} trace [queue_segment_sync(7) -> synced; queue_segment_sync(9) -> synced; queue_directory_sync() -> synced]
+//! run started(50, queue_writer#8113) with [queue_segment_sync -> failed; queue_segment_sync -> synced] => done seen {false, false} trace [queue_segment_sync(7) -> failed; queue_segment_sync(9) -> synced]
+//! run started(50, queue_writer#8113) with [queue_segment_sync -> synced; queue_segment_sync -> failed] => done seen {false, false} trace [queue_segment_sync(7) -> synced; queue_segment_sync(9) -> failed]
+//! run started(50, queue_writer#8113) with [queue_segment_sync -> synced; queue_segment_sync -> synced; queue_directory_sync -> failed] => done seen {false, false} trace [queue_segment_sync(7) -> synced; queue_segment_sync(9) -> synced; queue_directory_sync() -> failed]
+//! run started(-1, queue_writer#8113) => done seen {true, true} trace []
