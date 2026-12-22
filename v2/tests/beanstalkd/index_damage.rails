@@ -19,6 +19,9 @@ control harm(q: &~indexed.table, d: &~tubes.directory, kind: u8) ■ set │ bro
 │ ? kind = 7 → d.states[3].service ← schedule.suspension.paused {10, 30}
 │ ? kind = 8 → d.states[3].service ← schedule.suspension.active
 │ ? kind = 9 → q.ready.places[3] ← 5
+│ ? kind = 10 →
+│ ┆ d.labels[3] ← tubes.label {"", usize.max}
+│ ┆ d.states[3].number ← 0
 │ ■ set
 ╵
 
@@ -84,5 +87,6 @@ pub control still(rank: i64) ■ order {slots: [usize]} │ broken
 //! run resume(8, 10) => done inconsistent {}
 //! run resume(9, 9) => done found {}
 //! run resume(9, 10) => done inconsistent {}
+//! run resume(10, 10) => done inconsistent {}
 //! run still(1) => done order {[0, 1, 2]}
 //! run still(4) => done order {[1, 2, 0]}

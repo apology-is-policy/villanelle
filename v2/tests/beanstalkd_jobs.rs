@@ -1301,7 +1301,7 @@ fn a_damaged_index_or_directory_is_reported_by_every_update() {
     check_client(
         "index_damage",
         include_str!("beanstalkd/index_damage.rails"),
-        20,
+        21,
     );
 }
 
