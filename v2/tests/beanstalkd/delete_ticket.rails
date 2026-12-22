@@ -1,0 +1,170 @@
+import "log_upload.rails" as upload
+import "../../applications/beanstalkd/held.rails" as held
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/ownership.rails" as ownership
+import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/store.rails" as store
+
+control place(
+    q: &~session.queue, book: &~held.ledger, key: jobs.ticket, kind: u8
+) ■ ready │ broken
+│ ? kind = 8 → ■ ready
+│ ? len(q.tubes.states) ≠ 2 → ■ broken
+│ Δ store.finish(~q.pool, ~q.tubes.states[1], key, 10, [0, 255, 7])
+│ ├ inserted
+│ ├ missing      → ■ broken
+│ ├ overflow     → ■ broken
+│ └ inconsistent → ■ broken
+│ ? kind ≥ 2 ∧ kind ≤ 4 →
+│ ┆ Δ held.claim(~q.pool, ~q.tubes.states[1], ~book, key, 33)
+│ ┆ ├ reserved
+│ ┆ ├ missing      → ■ broken
+│ ┆ ├ overflow     → ■ broken
+│ ┆ ├ exhausted    → ■ broken
+│ ┆ └ inconsistent → ■ broken
+│ ? kind = 4 →
+│ ┆ Δ held.bury(~q.pool, ~q.tubes.states[1], ~book, key, 27)
+│ ┆ ├ buried
+│ ┆ ├ missing      → ■ broken
+│ ┆ └ inconsistent → ■ broken
+│ Δ session.refresh(~q, 1): updated │ inconsistent → ■ broken
+│ ■ ready
+╵
+
+pub control seed(
+    q: &~session.queue, book: &~held.ledger, foreign: &~held.ledger, key: jobs.ticket, kind: u8
+) ■ ready │ broken
+│ ? kind = 3 → forward place(~q, ~foreign, key, kind)
+│ forward place(~q, ~book, key, kind)
+╵
+
+control charge(q: &~session.queue, pin: bool) ■ ready │ broken
+│ ? ¬pin → ■ ready
+│ ? len(q.tubes.states) ≠ 2 → ■ broken
+│ q.tubes.states[1].users ← 1
+│ ■ ready
+╵
+
+control replace(q: &~session.queue, book: &~held.ledger, old: jobs.ticket, pin: bool)
+    ■ seen {id: u64, retry: u8} │ broken
+│ slot: usize := ? pin → 1 │ 0
+│ ? slot ≥ len(q.tubes.states) → ■ broken
+│ Δ store.put(~q.pool, ~q.tubes.states[slot], 4, 0, 3, 5, [8, 0, 9])
+│ ├ inserted {key}
+│ ├ overflow     → ■ broken
+│ ├ no_ids       → ■ broken
+│ └ inconsistent → ■ broken
+│ ? key.slot ≠ old.slot ∨ key.id = old.id → ■ broken
+│ Δ session.refresh(~q, slot): updated │ inconsistent → ■ broken
+│ retry: u8 := Δ ownership.delete_ticket(~q, ~book, slot, old)
+│ ├ deleted      → 0
+│ ├ missing      → 1
+│ └ inconsistent → 2
+│ Δ jobs.read(q.pool.directory, key): found {j} │ missing → ■ broken
+│ ? len(j.data) ≠ 3 → ■ broken
+│ ? j.data[0] ≠ 8 ∨ j.data[1] ≠ 0 ∨ j.data[2] ≠ 9 → ■ broken
+│ ■ seen {j.id, retry}
+╵
+
+pub control remove(kind: u8, damage: u8, pin: bool)
+    ■ seen {
+          code: u8,
+          live: bool,
+          pending: bool,
+          count: u64,
+          tubes: usize,
+          held_count: usize,
+          foreign_count: usize,
+          linked: bool,
+          other: bool,
+          id: u64,
+          retry: u8
+      }
+    ■ broken
+│ delay: u32 := ? kind = 1 → 5 │ 0
+│ Δ upload.setup("blue", delay, 601): made {~q, key} │ broken → ■ broken
+│ Δ held.create(29): made {~book}
+│ Δ held.create(31): made {~foreign}
+│ Δ seed(~q, ~book, ~foreign, key, kind): ready │ broken → ■ broken
+│ Δ charge(~q, pin): ready │ broken → ■ broken
+│ slot: usize := ? damage = 3 → usize.max │ ? damage = 4 → 0 │ 1
+│ request := jobs.ticket {? damage = 1 → 7 │ key.id, ? damage = 2 → usize.max │ key.slot}
+│ code: u8 := Δ ownership.delete_ticket(~q, ~book, slot, request)
+│ ├ deleted      → 0
+│ ├ missing      → 1
+│ └ inconsistent → 2
+│ ~id: u64 := 0
+│ ~retry: u8 := 0
+│ ? code = 0 →
+│ ┆ Δ replace(~q, ~book, key, pin): seen {next, tag} │ broken → ■ broken
+│ ┆ id ← next
+│ ┆ retry ← tag
+│ live := Δ jobs.read(q.pool.directory, key): found → true │ missing → false
+│ pending := Δ jobs.pending(q.pool.directory, key): found → true │ missing → false
+│ ■ seen {
+│     code, live, pending, q.pool.total_deletes, len(q.tubes.order),
+│     len(book.due.items),
+│     len(foreign.due.items), book.head ≠ usize.max,
+│     foreign.head ≠ usize.max, id, retry}
+╵
+
+//! run remove(0, 0, false) => done seen {0, false, false, 1, 1, 0, 0, false, false, 2, 2}
+//! run remove(0, 0, true) => done seen {0, false, false, 1, 2, 0, 0, false, false, 2, 2}
+//! run remove(0, 1, false) => done seen {2, true, false, 0, 2, 0, 0, false, false, 0, 0}
+//! run remove(0, 1, true) => done seen {2, true, false, 0, 2, 0, 0, false, false, 0, 0}
+//! run remove(0, 2, false) => done seen {2, true, false, 0, 2, 0, 0, false, false, 0, 0}
+//! run remove(0, 2, true) => done seen {2, true, false, 0, 2, 0, 0, false, false, 0, 0}
+//! run remove(0, 3, false) => done seen {2, true, false, 0, 2, 0, 0, false, false, 0, 0}
+//! run remove(0, 3, true) => done seen {2, true, false, 0, 2, 0, 0, false, false, 0, 0}
+//! run remove(0, 4, false) => done seen {2, true, false, 0, 2, 0, 0, false, false, 0, 0}
+//! run remove(0, 4, true) => done seen {2, true, false, 0, 2, 0, 0, false, false, 0, 0}
+//! run remove(1, 0, false) => done seen {0, false, false, 1, 1, 0, 0, false, false, 2, 2}
+//! run remove(1, 0, true) => done seen {0, false, false, 1, 2, 0, 0, false, false, 2, 2}
+//! run remove(1, 1, false) => done seen {2, true, false, 0, 2, 0, 0, false, false, 0, 0}
+//! run remove(1, 1, true) => done seen {2, true, false, 0, 2, 0, 0, false, false, 0, 0}
+//! run remove(1, 2, false) => done seen {2, true, false, 0, 2, 0, 0, false, false, 0, 0}
+//! run remove(1, 2, true) => done seen {2, true, false, 0, 2, 0, 0, false, false, 0, 0}
+//! run remove(1, 3, false) => done seen {2, true, false, 0, 2, 0, 0, false, false, 0, 0}
+//! run remove(1, 3, true) => done seen {2, true, false, 0, 2, 0, 0, false, false, 0, 0}
+//! run remove(1, 4, false) => done seen {2, true, false, 0, 2, 0, 0, false, false, 0, 0}
+//! run remove(1, 4, true) => done seen {2, true, false, 0, 2, 0, 0, false, false, 0, 0}
+//! run remove(2, 0, false) => done seen {0, false, false, 1, 1, 0, 0, false, false, 2, 2}
+//! run remove(2, 0, true) => done seen {0, false, false, 1, 2, 0, 0, false, false, 2, 2}
+//! run remove(2, 1, false) => done seen {2, true, false, 0, 2, 1, 0, true, false, 0, 0}
+//! run remove(2, 1, true) => done seen {2, true, false, 0, 2, 1, 0, true, false, 0, 0}
+//! run remove(2, 2, false) => done seen {2, true, false, 0, 2, 1, 0, true, false, 0, 0}
+//! run remove(2, 2, true) => done seen {2, true, false, 0, 2, 1, 0, true, false, 0, 0}
+//! run remove(2, 3, false) => done seen {2, true, false, 0, 2, 1, 0, true, false, 0, 0}
+//! run remove(2, 3, true) => done seen {2, true, false, 0, 2, 1, 0, true, false, 0, 0}
+//! run remove(2, 4, false) => done seen {2, true, false, 0, 2, 1, 0, true, false, 0, 0}
+//! run remove(2, 4, true) => done seen {2, true, false, 0, 2, 1, 0, true, false, 0, 0}
+//! run remove(3, 0, false) => done seen {1, true, false, 0, 2, 0, 1, false, true, 0, 0}
+//! run remove(3, 0, true) => done seen {1, true, false, 0, 2, 0, 1, false, true, 0, 0}
+//! run remove(3, 1, false) => done seen {2, true, false, 0, 2, 0, 1, false, true, 0, 0}
+//! run remove(3, 1, true) => done seen {2, true, false, 0, 2, 0, 1, false, true, 0, 0}
+//! run remove(3, 2, false) => done seen {2, true, false, 0, 2, 0, 1, false, true, 0, 0}
+//! run remove(3, 2, true) => done seen {2, true, false, 0, 2, 0, 1, false, true, 0, 0}
+//! run remove(3, 3, false) => done seen {1, true, false, 0, 2, 0, 1, false, true, 0, 0}
+//! run remove(3, 3, true) => done seen {1, true, false, 0, 2, 0, 1, false, true, 0, 0}
+//! run remove(3, 4, false) => done seen {1, true, false, 0, 2, 0, 1, false, true, 0, 0}
+//! run remove(3, 4, true) => done seen {1, true, false, 0, 2, 0, 1, false, true, 0, 0}
+//! run remove(4, 0, false) => done seen {0, false, false, 1, 1, 0, 0, false, false, 2, 2}
+//! run remove(4, 0, true) => done seen {0, false, false, 1, 2, 0, 0, false, false, 2, 2}
+//! run remove(4, 1, false) => done seen {2, true, false, 0, 2, 0, 0, false, false, 0, 0}
+//! run remove(4, 1, true) => done seen {2, true, false, 0, 2, 0, 0, false, false, 0, 0}
+//! run remove(4, 2, false) => done seen {2, true, false, 0, 2, 0, 0, false, false, 0, 0}
+//! run remove(4, 2, true) => done seen {2, true, false, 0, 2, 0, 0, false, false, 0, 0}
+//! run remove(4, 3, false) => done seen {2, true, false, 0, 2, 0, 0, false, false, 0, 0}
+//! run remove(4, 3, true) => done seen {2, true, false, 0, 2, 0, 0, false, false, 0, 0}
+//! run remove(4, 4, false) => done seen {2, true, false, 0, 2, 0, 0, false, false, 0, 0}
+//! run remove(4, 4, true) => done seen {2, true, false, 0, 2, 0, 0, false, false, 0, 0}
+//! run remove(8, 0, false) => done seen {2, false, true, 0, 2, 0, 0, false, false, 0, 0}
+//! run remove(8, 0, true) => done seen {2, false, true, 0, 2, 0, 0, false, false, 0, 0}
+//! run remove(8, 1, false) => done seen {2, false, true, 0, 2, 0, 0, false, false, 0, 0}
+//! run remove(8, 1, true) => done seen {2, false, true, 0, 2, 0, 0, false, false, 0, 0}
+//! run remove(8, 2, false) => done seen {2, false, true, 0, 2, 0, 0, false, false, 0, 0}
+//! run remove(8, 2, true) => done seen {2, false, true, 0, 2, 0, 0, false, false, 0, 0}
+//! run remove(8, 3, false) => done seen {2, false, true, 0, 2, 0, 0, false, false, 0, 0}
+//! run remove(8, 3, true) => done seen {2, false, true, 0, 2, 0, 0, false, false, 0, 0}
+//! run remove(8, 4, false) => done seen {2, false, true, 0, 2, 0, 0, false, false, 0, 0}
+//! run remove(8, 4, true) => done seen {2, false, true, 0, 2, 0, 0, false, false, 0, 0}
