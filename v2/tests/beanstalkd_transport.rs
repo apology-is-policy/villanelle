@@ -983,3 +983,12 @@ fn a_failed_change_stops_later_touches_and_deletions() {
         85,
     );
 }
+
+#[test]
+fn a_batch_writes_only_the_kicks_from_its_selected_queue() {
+    check_transport(
+        "tests/beanstalkd/log_batch.rails",
+        include_str!("beanstalkd/log_batch.rails"),
+        81,
+    );
+}
