@@ -6,7 +6,7 @@ use log_server::{configured, expect, run};
 use observer::{Peer, field, value};
 use std::{
     env,
-    ffi::OsStr,
+    ffi::{OsStr, OsString},
     fmt::Write,
     fs,
     io::Write as _,
@@ -68,19 +68,56 @@ fn check(p: &TcpStream, limit: u32, jobs: usize) {
     field(&stats, "binlog-max-size", u64::from(limit));
     field(&stats, "binlog-records-written", 0);
     field(&stats, "binlog-records-migrated", 0);
+    field(&stats, "current-tubes", 1);
+    field(&stats, "current-jobs-reserved", 0);
     if jobs > 0 {
         let job = probe.document(b"stats-job 1\r\n");
         assert_eq!(value(&job, "state"), "buried");
         field(&job, "file", 1);
+        field(&job, "id", 1);
+        field(&job, "pri", 11);
+        field(&job, "buries", 2);
+        assert_eq!(value(&job, "tube"), "\"default\"");
+        probe.exchange(b"peek 1\r\n", "FOUND 1 1");
+        assert_eq!(probe.line(), "A");
     }
     probe.exchange(format!("peek {}\r\n", jobs + 1).as_bytes(), "NOT_FOUND");
     probe.quit();
 }
 
-fn trial(server: &Path, dir: &Path, data: &[u8], limit: u32, jobs: usize) -> usize {
+fn session(reader: &OsStr, dir: &Path, limit: u32, part: &[u8]) -> String {
+    let output = Command::new(reader)
+        .arg(dir)
+        .arg(limit.to_string())
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{reader:?} failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(output.stderr.is_empty());
+    assert_eq!(fs::read(dir.join("binlog.1")).unwrap(), part);
+    assert!(dir.join("lock").is_file());
+    assert_eq!(fs::read_dir(dir).unwrap().count(), 2);
+    String::from_utf8(output.stdout).unwrap()
+}
+
+fn trial(
+    server: &Path,
+    dir: &Path,
+    data: &[u8],
+    limit: u32,
+    jobs: usize,
+    readers: &[OsString],
+) -> usize {
     fs::create_dir(dir).unwrap();
     let part = prefix(data, jobs);
     fs::write(dir.join("binlog.1"), part).unwrap();
+    let reports: Vec<_> = readers
+        .iter()
+        .map(|r| session(r, dir, limit, part))
+        .collect();
     if limit == 4096 {
         run(server, dir, |p| check(p, limit, jobs));
     } else {
@@ -109,6 +146,27 @@ fn trial(server: &Path, dir: &Path, data: &[u8], limit: u32, jobs: usize) -> usi
     for i in 0..files {
         assert!(dir.join(format!("binlog.{}", 2 + i)).is_file());
     }
+    // The restart leaves job 1 buried. Its original body is A and
+    // replay counts a second burial. The next ID follows the prefix.
+    let first = if jobs == 0 { 2 } else { 1 };
+    let last = 2 + files - 1;
+    let tail = jobs - (files - 1) * per_file;
+    let buried = usize::from(jobs > 0);
+    let ready = jobs.div_ceil(2) - buried;
+    let delayed = jobs / 2;
+    let next = jobs + 1;
+    let detail = if jobs == 0 {
+        "missing"
+    } else {
+        "1 1 11 2 3 default 65"
+    };
+    let expected = format!(
+        "{first} 2 {limit} {last} {per_file} {tail} 1 {ready} {delayed} {buried} {next} {detail}\n"
+    );
+    assert_eq!(reports.len(), readers.len());
+    for (reader, report) in readers.iter().zip(reports) {
+        assert_eq!(report, expected, "{reader:?}, limit {limit}, jobs {jobs}");
+    }
     files
 }
 
@@ -132,8 +190,17 @@ fn compare(reader: &OsStr, input: &str, expected: &str) {
 
 fn main() {
     let args: Vec<_> = env::args_os().collect();
-    assert!(args.len() >= 2, "usage: log_reserve UPSTREAM [PLANNER ...]");
-    let planners = &args[2..];
+    assert!(
+        args.len() >= 2,
+        "usage: log_reserve UPSTREAM [PLANNER ... | --sessions READER ...]"
+    );
+    let (planners, sessions): (&[OsString], &[OsString]) =
+        if args.get(2).is_some_and(|a| a == "--sessions") {
+            assert!(args.len() > 3, "missing session reader");
+            (&[], &args[3..])
+        } else {
+            (&args[2..], &[])
+        };
     let mut input = String::new();
     let mut expected = String::new();
     let server = Path::new(&args[1]);
@@ -168,6 +235,7 @@ fn main() {
                 &data,
                 limit,
                 jobs,
+                sessions,
             );
             files.push(observed);
             // Writer 2 starts the range. Every writer before the last is full.
@@ -182,6 +250,12 @@ fn main() {
     fs::remove_dir_all(&root).unwrap();
     assert_eq!(total, 92);
     println!("{total} restarts. The active writer stayed at 2.");
+    if !sessions.is_empty() {
+        println!(
+            "{} recovered sessions compared before cleanup.",
+            total * sessions.len()
+        );
+    }
     for reader in planners {
         compare(reader, &input, &expected);
     }
