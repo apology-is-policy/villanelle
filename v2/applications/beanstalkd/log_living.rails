@@ -1,0 +1,120 @@
+import "log_usage.rails" as usage
+
+┄ The jobs that the log still holds, in the order of their last full record.
+┄ The first is in the oldest file that a restart needs. A job has the entry of
+┄ its slot in the directory. The bytes are what a restart reads for it: that
+┄ record and the short ones behind it. An entry without bytes has no job.
+pub copy struct entry {prev: usize, next: usize, bytes: u64}
+
+pub struct order {head: usize, count: usize, bytes: u64, entries: [entry]}
+
+pub control create() ■ made {value: order}
+│ ■ made {order {usize.max, 0, 0, []}}
+╵
+
+pub control first(o: &order)
+    ■ item {slot: usize} ⇐ slot < len(o.entries)
+    ■ empty
+    ■ inconsistent
+│ ? o.count = 0 →
+│ ┆ ? o.head ≠ usize.max ∨ o.bytes ≠ 0 → ■ inconsistent
+│ ┆ ■ empty
+│ ? o.head ≥ len(o.entries) → ■ inconsistent
+│ ? o.entries[o.head].bytes = 0 → ■ inconsistent
+│ ■ item {o.head}
+╵
+
+control unlink(o: &~order, slot: usize)
+    ■ unlinked ⇐ len(o.entries) = len(old(o).entries)
+    ■ inconsistent
+│ ? slot ≥ len(o.entries) ∨ o.head ≥ len(o.entries) → ■ inconsistent
+│ before := o.entries[slot].prev
+│ after := o.entries[slot].next
+│ ? before ≥ len(o.entries) ∨ after ≥ len(o.entries) → ■ inconsistent
+│ ? o.entries[before].next ≠ slot ∨ o.entries[after].prev ≠ slot → ■ inconsistent
+│ ? o.count < 2 →
+│ ┆ ? o.count = 0 ∨ o.head ≠ slot ∨ before ≠ slot → ■ inconsistent
+│ ┆ o.head ← usize.max
+│ ┆ o.count ← 0
+│ ┆ ■ unlinked
+│ ? before = slot → ■ inconsistent
+│ o.entries[before].next ← after
+│ o.entries[after].prev ← before
+│ ? o.head = slot → o.head ← after
+│ o.count ← o.count - 1
+│ ■ unlinked
+╵
+
+┄ The last job comes before the first in the ring.
+control link(o: &~order, slot: usize)
+    ■ linked ⇐ len(o.entries) = len(old(o).entries)
+    ■ inconsistent
+│ ? slot ≥ len(o.entries) ∨ o.count ≥ len(o.entries) → ■ inconsistent
+│ ? o.count = 0 →
+│ ┆ ? o.head ≠ usize.max → ■ inconsistent
+│ ┆ o.entries[slot].prev ← slot
+│ ┆ o.entries[slot].next ← slot
+│ ┆ o.head ← slot
+│ ┆ o.count ← 1
+│ ┆ ■ linked
+│ ? o.head ≥ len(o.entries) → ■ inconsistent
+│ last := o.entries[o.head].prev
+│ ? last ≥ len(o.entries) → ■ inconsistent
+│ ? o.entries[last].next ≠ o.head → ■ inconsistent
+│ o.entries[slot].prev ← last
+│ o.entries[slot].next ← o.head
+│ o.entries[last].next ← slot
+│ o.entries[o.head].prev ← slot
+│ o.count ← o.count + 1
+│ ■ linked
+╵
+
+┄ A full record replaces all that the log held for the job and puts it last,
+┄ even within one file. A slot can be new, or left by a deleted job.
+pub control full(o: &~order, slot: usize, size: u64) ■ charged │ inconsistent
+│ ? slot = usize.max → ■ inconsistent
+│ ↻ grow
+│ ║ ? slot < len(o.entries) → □
+│ ║ o.entries.push(entry {usize.max, usize.max, 0})
+│ ║ ↑ grow
+│ previous := o.entries[slot].bytes
+│ Δ usage.adjust(o.bytes, previous, usage.entry.full {size})
+│ ├ counted {total, owned}
+│ ├ skipped      → ■ inconsistent
+│ ├ inconsistent → ■ inconsistent
+│ └ overflow     → ■ inconsistent
+│ ? previous ≠ 0 →
+│ ┆ Δ unlink(~o, slot): unlinked │ inconsistent → ■ inconsistent
+│ Δ link(~o, slot): linked │ inconsistent → ■ inconsistent
+│ o.entries[slot].bytes ← owned
+│ o.bytes ← total
+│ ■ charged
+╵
+
+┄ A short record leaves the job where it is. Its own bytes are needed until
+┄ the next full record.
+pub control update(o: &~order, slot: usize, size: u64) ■ charged │ inconsistent
+│ ? slot ≥ len(o.entries) → ■ inconsistent
+│ Δ usage.adjust(o.bytes, o.entries[slot].bytes, usage.entry.update {size})
+│ ├ counted {total, owned}
+│ ├ skipped      → ■ inconsistent
+│ ├ inconsistent → ■ inconsistent
+│ └ overflow     → ■ inconsistent
+│ o.entries[slot].bytes ← owned
+│ o.bytes ← total
+│ ■ charged
+╵
+
+┄ The record of a deletion is not counted: without the job it says nothing.
+pub control erase(o: &~order, slot: usize) ■ erased │ inconsistent
+│ ? slot ≥ len(o.entries) → ■ inconsistent
+│ Δ usage.adjust(o.bytes, o.entries[slot].bytes, usage.entry.erase)
+│ ├ counted {total, owned}
+│ ├ skipped      → ■ inconsistent
+│ ├ inconsistent → ■ inconsistent
+│ └ overflow     → ■ inconsistent
+│ Δ unlink(~o, slot): unlinked │ inconsistent → ■ inconsistent
+│ o.entries[slot] ← entry {usize.max, usize.max, 0}
+│ o.bytes ← total
+│ ■ erased
+╵
