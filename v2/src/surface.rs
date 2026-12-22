@@ -7337,16 +7337,18 @@ impl Elaborator {
 
     /// A constructor with no written type can still give a known data
     /// instance. Use the same template and argument rules as the resolver,
-    /// so a later unpacking sees the fields at the supplied types [U24].
+    /// so unpacking and decisions see the fields at the supplied types [U24].
     fn constructed_type(
         &mut self,
         value: &Expr,
         scopes: &[BodyScope],
     ) -> Result<Option<Type>, Error> {
-        let Expr::Struct(name, fields) = value else {
-            return Ok(None);
+        let (name, member, fields) = match value {
+            Expr::Struct(name, fields) => (name, None, fields),
+            Expr::Variant(name, member, fields) => (name, Some(member.as_str()), fields),
+            _ => return Ok(None),
         };
-        let at = resolve::TemplateUse::Data(None);
+        let at = resolve::TemplateUse::Data(member);
         if !resolve::Instances::generic_at(&*self.instances, name, at) {
             return Ok(None);
         }

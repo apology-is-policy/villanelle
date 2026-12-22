@@ -6142,3 +6142,58 @@ pub control sample() ■ answer {n:u32}
         "only written for",
     );
 }
+
+#[test]
+fn the_generic_variant_constructor_gives_the_decision_its_payload_type_rs66() {
+    fn stuck_and_rejected(entry: &str, library: &str) {
+        let files = module_pair_rs29(entry, library, "//! run sample() => stuck X2 E-Var");
+        let run = script::check_surface_with_files(
+            "entry.rails",
+            &files[0].1,
+            &mut read_from_send(&files),
+        );
+        assert!(run.failures.is_empty(), "{:?}", run.failures);
+        assert_eq!(run.runs, 1);
+        assert_eq!(
+            run.stuck.iter().map(String::as_str).collect::<Vec<_>>(),
+            ["X2 E-Var"]
+        );
+        let program = surface::elaborate_with_files("entry.rails", &mut read_from_send(&files))
+            .unwrap()
+            .resolve()
+            .unwrap();
+        let error = check::check(&program).expect_err("moved a captured result out of a borrow");
+        assert_eq!(error.clause, "O3", "{error}");
+    }
+    let entry = "control signal(n:u32) ■ answer {n:u32}
+│ ■ answer {n}
+╵
+
+control decode(v:outcome<signal>) ■ answer {n:u32}
+│ Δ ▾v: answer {n}
+│ ■ answer {n}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ r := capture signal(7)
+│ q := unit.packet.full {▾r}
+│ Δ ▾q: full {v} │ empty → ■ answer {0}
+│ forward decode(▾v)
+╵";
+    let library = "pub variant packet<t>: full {v:t} │ empty";
+    for source in [
+        entry.to_owned(),
+        entry.replace("q :=", "q:unit.packet<outcome<signal>> :="),
+    ] {
+        formatted_calls(&source, library);
+        let decide = source.replace("forward decode(▾v)", "Δ ▾v: answer {n}\n│ ■ answer {n}");
+        formatted_calls(&decide, library);
+        stuck_and_rejected(&source.replace("Δ ▾q:", "Δ q:"), library);
+        refused_rs29(
+            &source.replace("{▾r}", "{r}"),
+            library,
+            "U11",
+            "requires the move mark",
+        );
+    }
+}
