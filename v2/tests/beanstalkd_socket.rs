@@ -456,3 +456,23 @@ fn rotating_log_recovers_the_last_published_job_after_either_transfer() {
         "765 restarts after real bookings, 2295 clients under a fresh lock\n",
     );
 }
+
+#[test]
+fn real_writers_cross_the_split_threshold_and_rebook_every_deletion() {
+    fixture(
+        "log_real_advance",
+        &["directory", "append"],
+        Some("tests/beanstalkd/log_real_advance.rails"),
+        "475 advances including 24 open failures with errors throughout cleanup\n",
+    );
+}
+
+#[test]
+fn the_first_writer_is_opened_only_after_a_locked_replay_and_one_clock_sample() {
+    fixture(
+        "log_real_start",
+        &["directory", "writer", "segment", "scan"],
+        Some("tests/beanstalkd/log_ready.rails"),
+        "168 locked starts with replay, deadlines, reservations and open failures\n",
+    );
+}

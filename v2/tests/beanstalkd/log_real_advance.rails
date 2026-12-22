@@ -1,0 +1,31 @@
+import "log_capture.rails" as sample
+import "log_commit.rails" as save
+import "log_publish.rails" as view
+import "log_writers.rails" as start
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/log_writers.rails" as series
+
+┄ Reserve the space of count earlier jobs. Only the new job is
+┄ present in the pool. Check which writers survive its booking.
+pub control advance(count: u64)
+    ■ result {tag: u8, number: u32, errors: usize, file: u32, rows: [u32], extra: usize}
+    ■ broken
+    uses file.write
+│ Δ sample.setup(0): made {~pool, tubes} │ failed → ■ broken
+│ Δ series.restore(8, 180, count)
+│ ├ opened {~w}
+│ ├ unsupported         → ■ broken
+│ ├ too_small           → ■ broken
+│ ├ exhausted           → ■ broken
+│ ├ inconsistent        → ■ broken
+│ ├ exists {at, errors} → ■ result {3, at, errors, 0, [], 0}
+│ └ failed {at, errors} → ■ result {4, at, errors, 0, [], 0}
+│ key := jobs.ticket {2, 1}
+│ ~header: [u8] := []
+│ Δ save.record(~w, ~pool, tubes, key, 0, ~header): seen {tag, number, errors}
+│ Δ view.source(pool, key): seen {file}
+│ Δ start.snapshot(w): seen {rows}
+│ Δ series.close(▾w, tag = 0)
+│ ├ closed         → ■ result {tag, number, errors, file, rows, 0}
+│ └ failed {extra} → ■ result {tag, number, errors, file, rows, extra}
+╵

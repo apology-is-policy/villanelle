@@ -872,7 +872,7 @@ fn reserve_a_change_across_log_files_and_use_the_next_deletion_charge() {
     check_transport(
         "tests/beanstalkd/log_settle.rails",
         include_str!("beanstalkd/log_settle.rails"),
-        75,
+        115,
     );
 }
 
@@ -882,5 +882,23 @@ fn write_one_job_after_rebooking_and_repairing_open_log_files() {
         "tests/beanstalkd/log_commit.rails",
         include_str!("beanstalkd/log_commit.rails"),
         72,
+    );
+}
+
+#[test]
+fn restart_opens_every_reserved_log_writer_before_publishing_the_queue() {
+    check_transport(
+        "tests/beanstalkd/log_activate.rails",
+        include_str!("beanstalkd/log_activate.rails"),
+        146,
+    );
+}
+
+#[test]
+fn restart_reads_the_clock_between_the_last_segment_and_the_first_writer() {
+    check_transport(
+        "tests/beanstalkd/log_ready.rails",
+        include_str!("beanstalkd/log_ready.rails"),
+        60,
     );
 }
