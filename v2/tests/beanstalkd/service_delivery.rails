@@ -1,5 +1,6 @@
 import "home.rails" as home
 import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/log_journal.rails" as journal
 import "../../applications/beanstalkd/service.rails" as service
 import "../../applications/beanstalkd/session.rails" as session
 
@@ -13,7 +14,8 @@ pub async control probe(socket: &queue_listener, pause: u32, total: u64)
 │ ? pause ≠ 0 →
 │ ┆ Δ session.pause(common, 7, pause): paused │ overflow → ■ broken │ inconsistent → ■ broken
 │ plan := ? total = 0 → service.budget.continuous │ service.budget.connections {total}
-│ Δ await service.serve(socket, common, 4, plan): ended {reason, accepted, errors}
+│ Δ journal.memory(): made {group}
+│ Δ await service.serve(socket, common, ▾group, 4, plan): ended {reason, accepted, errors}
 │ q := contents(common)
 │ Δ home.read(q): found {primary} │ missing → ■ broken
 │ ? primary.users ≠ 0 ∨ primary.watchers ≠ 0 ∨ primary.waiting ≠ 0

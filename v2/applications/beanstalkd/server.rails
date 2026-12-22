@@ -1,4 +1,5 @@
 import "listener.rails" as listener
+import "log_journal.rails" as journal
 import "service.rails" as service
 import "session.rails" as session
 
@@ -32,7 +33,8 @@ async control run_server(socket: queue_listener, max_job_bytes: u64, address: st
 │ limit: u32 := ? max_job_bytes > 1073741824 → 1073741824 │ u32(max_job_bytes)
 │ Δ session.create(): made {common}
 │ emit(address)
-│ Δ await service.serve(socket, common, limit, service.budget.continuous)
+│ Δ journal.memory(): made {group}
+│ Δ await service.serve(socket, common, ▾group, limit, service.budget.continuous)
 │ └ ended {why, accepted, errors}
 │ Δ listener.close(▾socket): closed │ failed → ■ close_failed
 │ Δ why
