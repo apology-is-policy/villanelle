@@ -21630,7 +21630,8 @@ BREAKS-B590-CP2 Drafted by Astra.
 
 Fixtures: `log_claim_update` (now 157 cases), `log_batch` (81) and `log_dispatch`
 (144, two waiting clients). `log_dispatch_test.c` fails the last byte of every
-record in 400 cases.
+record in 400 cases. `log_kick_damage` (68) kicks one job or a batch, buried or
+delayed, with a log and without, in a queue harmed in nine ways.
 
 BREAKS-B590-CP3 Drafted by Astra.
 

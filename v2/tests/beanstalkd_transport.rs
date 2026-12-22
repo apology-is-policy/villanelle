@@ -1127,3 +1127,12 @@ fn a_burial_or_a_delay_in_a_damaged_queue_is_inconsistent() {
         13,
     );
 }
+
+#[test]
+fn a_kick_in_a_damaged_queue_blocks_the_journal() {
+    check_transport(
+        "tests/beanstalkd/log_kick_damage.rails",
+        include_str!("beanstalkd/log_kick_damage.rails"),
+        68,
+    );
+}
