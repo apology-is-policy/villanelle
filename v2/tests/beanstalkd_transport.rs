@@ -947,3 +947,12 @@ fn retire_in_order_and_retry_the_first_file_that_could_not_be_removed() {
         218,
     );
 }
+
+#[test]
+fn copy_the_oldest_live_body_using_its_deletion_credit() {
+    check_transport(
+        "tests/beanstalkd/log_migrate.rails",
+        include_str!("beanstalkd/log_migrate.rails"),
+        242,
+    );
+}
