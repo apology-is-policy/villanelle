@@ -1008,22 +1008,13 @@ impl Control {
     /// [I10] for an extern control; for a defined one, which may reach a
     /// `run`, use `Program::control_is_pure`.
     pub fn is_pure(&self, program: &Program) -> bool {
-        // What an operation does with a cell depends on the contents, of
-        // which no term speaks; and what `give` selects depends on the
-        // link, of which none speaks either.
-        let impure = |ty: &Type| -> bool {
-            program.resource_occurs(ty) || program.cell_occurs(ty) || program.link_end_occurs(ty)
-        };
         !self.is_async
             && self.uses.is_empty()
             && !self
                 .parameters
                 .iter()
-                .any(|parameter| impure(&parameter.ty))
-            && !self
-                .contract
-                .iter()
-                .any(|alternative| alternative.fields.iter().any(|field| impure(&field.ty)))
+                .any(|parameter| program.escapes_the_logic(&parameter.ty))
+            && !gives_what_escapes(program, &self.contract)
     }
 }
 
@@ -1982,6 +1973,36 @@ impl Program {
     /// Full purity check ([I10]): not `async`, no effects, no resource types, and
     /// no `run` occurring in its body, in any control it calls, or in any named
     /// boundary it supervises.
+    /// Whether a type in the signature of an operation keeps it from being
+    /// pure ([I10]). What an operation does with a cell depends on the
+    /// contents, of which no term speaks; and what `give` selects depends
+    /// on the link, of which none speaks either.
+    fn escapes_the_logic(&self, ty: &Type) -> bool {
+        self.resource_occurs(ty) || self.cell_occurs(ty) || self.link_end_occurs(ty)
+    }
+
+    /// The name of a built-in operation at the types of `arguments`, where
+    /// it is a pure one ([I10]): `emit` has an effect.
+    pub fn pure_builtin(
+        &self,
+        op: BuiltinOp,
+        contract: &[Alternative],
+        arguments: &[Expr],
+    ) -> Option<String> {
+        let types: Vec<Type> = arguments.iter().map(Expr::ty).collect();
+        if op == BuiltinOp::Emit
+            || types.iter().any(|ty| self.escapes_the_logic(ty))
+            || gives_what_escapes(self, contract)
+        {
+            return None;
+        }
+        let types: Vec<String> = types
+            .iter()
+            .map(|ty| ty.deref_type().unboxed().to_string())
+            .collect();
+        Some(format!("{}({})", op.name(), types.join(", ")))
+    }
+
     pub fn control_is_pure(&self, id: ControlId) -> bool {
         fn body_has_run(
             program: &Program,
@@ -2042,6 +2063,14 @@ impl Program {
         seen_ctrl[id] = true;
         !body_has_run(self, body, &mut seen_ctrl, &mut seen_bnd)
     }
+}
+
+/// Whether a payload of `contract` keeps its operation from being pure.
+fn gives_what_escapes(program: &Program, contract: &[Alternative]) -> bool {
+    contract
+        .iter()
+        .flat_map(|alternative| &alternative.fields)
+        .any(|field| program.escapes_the_logic(&field.ty))
 }
 
 /// Whether `expr`, a formula of a signature, mentions the name `wanted` as
