@@ -884,6 +884,12 @@ impl Instances {
         Ok((types, witnesses))
     }
 
+    pub(super) fn has_bounded_controls(&self) -> bool {
+        self.templates.iter().any(|t| {
+            matches!(t.decl, TopDecl::Control(_)) && t.generics.iter().any(|g| g.bound.is_some())
+        })
+    }
+
     /// Whether the program has no generic declaration.
     pub(super) fn is_empty(&self) -> bool {
         self.templates.is_empty()
@@ -1576,7 +1582,13 @@ fn statements(stmts: &mut [SurfaceStmt], visit: &mut Visit<'_>) -> Result<(), Er
 fn statement(stmt: &mut SurfaceStmt, visit: &mut Visit<'_>) -> Result<(), Error> {
     match stmt {
         SurfaceStmt::Written { stmt, .. } => statement(stmt, visit),
-        SurfaceStmt::Bind { line, ty, .. } | SurfaceStmt::Capture { line, ty, .. } => match ty {
+        SurfaceStmt::MethodCall {
+            line,
+            gives: Some(ValueSlot::Bind { ty, .. }),
+            ..
+        }
+        | SurfaceStmt::Bind { line, ty, .. }
+        | SurfaceStmt::Capture { line, ty, .. } => match ty {
             Some(ty) => visit(ty, *line),
             None => Ok(()),
         },
