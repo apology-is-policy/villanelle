@@ -6460,3 +6460,1230 @@ pub control sample() ■ answer {n:u32}
         );
     }
 }
+
+const SPARE: &str = "pub struct spare {x: u32}";
+
+/// The message that refuses `entry`, if one does.
+fn resolved(entry: &str) -> Result<(), String> {
+    let files = module_pair_rs29(entry, SPARE, "");
+    surface::elaborate_with_files("entry.rails", &mut read_from_send(&files))
+        .and_then(|elaborated| elaborated.resolve().map(|_| ()))
+        .map_err(|error| error.to_string())
+}
+
+fn printed(entry: &str, library: &str) -> String {
+    let files = module_pair_rs29(entry, library, "");
+    let elaborated =
+        surface::elaborate_with_files("entry.rails", &mut read_from_send(&files)).unwrap();
+    elaborated.closed_program().unwrap().print()
+}
+
+fn c_header(entry: &str, library: &str) -> String {
+    let files = module_pair_rs29(entry, library, "");
+    let elaborated =
+        surface::elaborate_with_files("entry.rails", &mut read_from_send(&files)).unwrap();
+    villanelle_v2::codegen::emit_c_header(&elaborated.resolve().unwrap(), 64)
+}
+
+/// [U24] The type of a value inside a constructor decides what `p.v` is, so each
+/// of these decisions needs it.
+#[test]
+fn the_type_of_a_value_in_a_constructor_is_known_at_a_decision_u24() {
+    done_and_accepted_rs29(
+        "copy variant light: on │ off
+
+struct pack<t> {v: t}
+
+copy struct row {b: bool, l: light}
+
+pub control sample() ■ answer {n: u32}
+│ r := row {true, light.on}
+│ p := pack {r.l}
+│ Δ p.v: on → ■ answer {7} │ off → ■ answer {9}
+╵",
+        SPARE,
+    );
+    done_and_accepted_rs29(
+        "copy variant light: on │ off
+
+struct pack<t> {v: t}
+
+copy struct row {b: bool, l: light}
+
+pub control sample() ■ answer {n: u32}
+│ r := box(row {true, light.on})
+│ p := pack {r.l}
+│ Δ p.v: on → ■ answer {7} │ off → ■ answer {9}
+╵",
+        SPARE,
+    );
+    done_and_accepted_rs29(
+        "copy variant light: on │ off
+
+struct pack<t> {v: t}
+
+pub control sample() ■ answer {n: u32}
+│ r: [light] := [light.on]
+│ p := pack {r[0]}
+│ Δ p.v: on → ■ answer {7} │ off → ■ answer {9}
+╵",
+        SPARE,
+    );
+    done_and_accepted_rs29(
+        "copy variant light: on │ off
+
+struct pack<t> {v: t}
+
+pub control sample() ■ answer {n: u32}
+│ r := box([light.on])
+│ p := pack {r[0]}
+│ Δ p.v: on → ■ answer {7} │ off → ■ answer {9}
+╵",
+        SPARE,
+    );
+    done_and_accepted_rs29(
+        "copy variant light: on │ off
+
+struct pack<t> {v: t}
+
+pub control sample() ■ answer {n: u32}
+│ c: cell<light> := cell(light.on)
+│ p := pack {contents(c)}
+│ Δ p.v: on → ■ answer {7} │ off → ■ answer {9}
+╵",
+        SPARE,
+    );
+    done_and_accepted_rs29(
+        "copy variant light: on │ off
+
+struct pack<t> {v: t}
+
+pub control sample() ■ answer {n: u32}
+│ a: u32 := 7
+│ p := ? a > 3 → pack {light.on} │ pack {light.off}
+│ Δ p.v: on → ■ answer {7} │ off → ■ answer {9}
+╵",
+        SPARE,
+    );
+}
+
+/// [W16] A cell is found in the instance that a captured outcome holds, and
+/// in the key or the value of a map that a template stores.
+#[test]
+fn a_trait_finds_the_cell_of_an_instance_w16() {
+    refused_rs29(
+        "variant lamp<t>: on {c: cell<t>} │ off
+
+control make() ■ made {v: lamp<u32>}
+│ ■ made {lamp.off}
+╵
+
+trait keeper
+│ control keep(with: &self, m: outcome<make>) ■ kept
+╵
+
+pub control sample() ■ answer {n: u32}
+│ ■ answer {7}
+╵",
+        SPARE,
+        "W16",
+        "which holds a cell",
+    );
+    refused_rs29(
+        "struct lamp<t> {c: cell<t>}
+
+control make() ■ made {v: lamp<u32>}
+│ ■ made {lamp {cell(3)}}
+╵
+
+trait keeper
+│ control keep(with: &self, m: outcome<make>) ■ kept
+╵
+
+pub control sample() ■ answer {n: u32}
+│ ■ answer {7}
+╵",
+        SPARE,
+        "W16",
+        "which holds a cell",
+    );
+    refused_rs29(
+        "trait keeper
+│ control keep(with: &self, m: u32 ⇀ cell<u32>) ■ kept
+╵
+
+pub control sample() ■ answer {n: u32}
+│ ■ answer {7}
+╵",
+        SPARE,
+        "W16",
+        "which holds a cell",
+    );
+    refused_rs29(
+        "struct store<t> {m: u32 ⇀ t}
+
+trait keeper
+│ control keep(with: &self, m: store<cell<u32>>) ■ kept
+╵
+
+pub control sample() ■ answer {n: u32}
+│ ■ answer {7}
+╵",
+        SPARE,
+        "W16",
+        "which holds a cell",
+    );
+    refused_rs29(
+        "struct store<t> {m: t ⇀ u32}
+
+trait keeper
+│ control keep(with: &self, m: store<cell<u32>>) ■ kept
+╵
+
+pub control sample() ■ answer {n: u32}
+│ ■ answer {7}
+╵",
+        SPARE,
+        "W16",
+        "which holds a cell",
+    );
+}
+
+/// [U25] The levels that a written type adds count wherever `self`, or a name
+/// for it, stands in the type.
+#[test]
+fn an_associated_type_counts_the_levels_of_the_implementing_type_u25() {
+    refused_rs29("struct wrap<t> {v: t}
+
+struct seed {n: u32}
+
+trait shaped
+│ type a
+╵
+
+implement shaped for wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<seed>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
+│ type a := [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[self]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]
+╵
+
+pub control sample() ■ answer {n: u32}
+│ ■ answer {7}
+╵", SPARE, "U25", "more than 64 levels");
+    refused_rs29("struct wrap<t> {v: t}
+
+struct seed {n: u32}
+
+trait shaped
+│ type a
+│ type b
+╵
+
+implement shaped for wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<wrap<seed>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
+│ type a := self
+│ type b := [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[a]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]
+╵
+
+pub control sample() ■ answer {n: u32}
+│ ■ answer {7}
+╵", SPARE, "U25", "more than 64 levels");
+    refused_rs29("struct seed {n: u32}
+
+trait shaped
+│ type a
+│ type b
+╵
+
+implement shaped for seed
+│ type a := [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[u32]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]
+│ type b := [[a]]
+╵
+
+pub control sample() ■ answer {n: u32}
+│ ■ answer {7}
+╵", SPARE, "U25", "more than 64 levels");
+}
+
+/// [U25] An associated type is checked as an instance even where no signature
+/// uses it, and a struct can have the name `self`.
+#[test]
+fn an_unused_associated_type_is_still_a_type_u25() {
+    refused_rs29(
+        "struct table<k> {m: k ⇀ u32}
+
+struct seed {n: u32}
+
+trait shaped
+│ type a
+╵
+
+implement shaped for seed
+│ type a := table<f64>
+╵
+
+pub control sample() ■ answer {n: u32}
+│ ■ answer {7}
+╵",
+        SPARE,
+        "C1",
+        "holds a float",
+    );
+    refused_rs29(
+        "struct pack<t> {v: t}
+
+struct seed {n: u32}
+
+trait shaped
+│ type a
+╵
+
+implement shaped for seed
+│ type a := pack<u32, u32>
+╵
+
+pub control sample() ■ answer {n: u32}
+│ ■ answer {7}
+╵",
+        SPARE,
+        "U24",
+        "takes 1 types, and 2 are given",
+    );
+    refused_rs29(
+        "view struct look {v: &u32}
+
+struct pack<t> {v: u32}
+
+struct seed {n: u32}
+
+trait shaped
+│ type a
+╵
+
+implement shaped for seed
+│ type a := pack<pack<look>>
+╵
+
+pub control sample() ■ answer {n: u32}
+│ ■ answer {7}
+╵",
+        SPARE,
+        "W6",
+        "may not occur inside a type argument",
+    );
+    refused_rs29(
+        "struct pack<t> {v: [t]}
+
+struct seed {n: u32}
+
+trait shaped
+│ type a
+╵
+
+implement shaped for seed
+│ type a := pack<&u32>
+╵
+
+pub control sample() ■ answer {n: u32}
+│ ■ answer {7}
+╵",
+        SPARE,
+        "W6",
+        "may not occur inside a type argument",
+    );
+    done_and_accepted_rs29(
+        "struct pack<t> {v: t}
+
+struct seed {n: u32}
+
+trait shaped
+│ type a
+│ type b
+│ control give(with: &self) ■ got {v: b}
+│ control take(with: &self, x: a) ■ got {v: b}
+╵
+
+implement shaped for seed
+│ type a := pack<u32>
+│ type b := pack<a>
+│ control give(with: &seed) ■ got {v: pack<pack<u32>>}
+│ │ ■ got {pack {pack {with.n}}}
+│ ╵
+│ control take(with: &seed, x: pack<u32>) ■ got {v: pack<pack<u32>>}
+│ │ ■ got {pack {x}}
+│ ╵
+╵
+
+control use<t: shaped>(s: &t, x: t.a) ■ got {v: t.b}
+│ Δ s.take(x): got {v}
+│ ■ got {v}
+╵
+
+pub control sample() ■ answer {n: u32}
+│ s := seed {7}
+│ x: pack<u32> := pack {7}
+│ Δ use(&s, x): got {v}
+│ ■ answer {v.v.v}
+╵",
+        SPARE,
+    );
+    done_and_accepted_rs29(
+        "struct pack<t> {v: t}
+
+struct seed {n: u32}
+
+trait shaped
+│ type a
+│ type b
+│ control give(with: &self) ■ got {v: b}
+╵
+
+implement shaped for seed
+│ type b := pack<a>
+│ type a := pack<u32>
+│ control give(with: &seed) ■ got {v: b}
+│ │ x: a := pack {with.n}
+│ │ ■ got {pack {x}}
+│ ╵
+╵
+
+control use<t: shaped>(s: &t) ■ got {v: t.b}
+│ forward s.give()
+╵
+
+pub control sample() ■ answer {n: u32}
+│ s := seed {7}
+│ Δ use(&s): got {v}
+│ ■ answer {v.v.v}
+╵",
+        SPARE,
+    );
+    done_and_accepted_rs29(
+        "struct self {v: u32}
+
+trait shaped
+│ control show(with: &self) ■ got {n: u32}
+╵
+
+implement shaped for self
+│ control show(with: &self) ■ got {n: u32}
+│ │ ■ got {with.v}
+│ ╵
+╵
+
+control use<t: shaped>(s: &t) ■ got {n: u32}
+│ forward s.show()
+╵
+
+pub control sample() ■ answer {n: u32}
+│ s := self {7}
+│ Δ use(&s): got {n}
+│ ■ answer {n}
+╵",
+        SPARE,
+    );
+}
+
+/// [U21] No statement takes the name of an import for a value, whatever form
+/// it has.
+#[test]
+fn an_import_names_no_value_in_any_binder_u21() {
+    refused_rs29(
+        "pub control sample() ■ answer {n: u32}
+│ unit ← 7
+│ ■ answer {7}
+╵",
+        SPARE,
+        "U21",
+        "names an import and cannot name a value",
+    );
+    refused_rs29(
+        "pub control sample() ■ answer {n: u32}
+│ unit.x ← 7
+│ ■ answer {7}
+╵",
+        SPARE,
+        "U21",
+        "names an import and cannot name a value",
+    );
+    refused_rs29(
+        "copy struct row {n: u32}
+
+trait source
+│ control read(with: &self) ■ got {v: u32}
+╵
+
+implement source for row
+│ control read(with: &self) ■ got {v: u32}
+│ │ ■ got {with.n}
+│ ╵
+╵
+
+control use<t: source>(s: &t) ■ answer {n: u32}
+│ unit ← s.read()
+│ ■ answer {7}
+╵
+
+pub control sample() ■ answer {n: u32}
+│ s := row {7}
+│ forward use(s)
+╵",
+        SPARE,
+        "U21",
+        "names an import and cannot name a value",
+    );
+    refused_rs29(
+        "trait source
+│ control read(with: &self) ■ got {v: u32}
+╵
+
+control use<t: source>(s: &t) ■ answer {n: u32}
+│ unit := s.read()
+│ ■ answer {7}
+╵
+
+pub control sample() ■ answer {n: u32}
+│ ■ answer {7}
+╵",
+        SPARE,
+        "U21",
+        "names an import and cannot name a value",
+    );
+    refused_rs29(
+        r#"boundary worker()
+│ fault "abc"
+╵
+contingency(unit: string)
+│ terminate
+╵
+
+pub control sample() ■ answer {n: u32}
+│ supervise worker()
+│ ■ answer {7}
+╵"#,
+        SPARE,
+        "U21",
+        "names an import and cannot name a value",
+    );
+}
+
+/// [U12], [U22] `unit.len()` calls the function of the import, alone or within
+/// an expression and with or without parentheses.
+#[test]
+fn a_method_spelling_calls_the_function_of_an_import_u22() {
+    done_and_accepted_rs29(
+        "pub control sample() ■ answer {n: u32}
+│ n := unit.len() +% unit.clone() +% unit.count()
+│ ■ answer {n}
+╵",
+        "pub function len(): u32 := 1
+
+pub function clone(): u32 := 2
+
+pub function count(): u32 := 4",
+    );
+    done_and_accepted_rs29(
+        "pub control sample() ■ answer {n: u32}
+│ n := 2 +% unit.clone()
+│ ■ answer {n}
+╵",
+        "pub function len(): u32 := 1
+
+pub function clone(): u32 := 5",
+    );
+    done_and_accepted_rs29(
+        "pub control sample() ■ answer {n: u32}
+│ n: u32 := unit.len() +% unit.clone()
+│ ■ answer {n}
+╵",
+        "pub function len(): u32 := 3
+
+pub function clone(): u32 := 4",
+    );
+    done_and_accepted_rs29(
+        "pub control sample() ■ answer {n: u32}
+│ Δ (unit.clone()): got {n}
+│ ■ answer {n}
+╵",
+        "pub control clone() ■ got {n: u32}
+│ ■ got {7}
+╵",
+    );
+    done_and_accepted_rs29(
+        "pub control sample() ■ answer {n: u32}
+│ Δ ((unit).clone())
+│ └ got {n}
+│ ■ answer {n}
+╵",
+        "pub control clone() ■ got {n: u32}
+│ ■ got {7}
+╵",
+    );
+    done_and_accepted_rs29(
+        "pub control sample() ■ answer {n: u32}
+│ Δ (((unit).count())): got {n}
+│ ■ answer {n}
+╵",
+        "pub control count() ■ got {n: u32}
+│ ■ got {7}
+╵",
+    );
+    done_and_accepted_rs29(
+        "pub control sample() ■ answer {n: u32}
+│ Δ (unit
+│     .clone()): got {n}
+│ ■ answer {n}
+╵",
+        "pub control clone() ■ got {n: u32}
+│ ■ got {7}
+╵",
+    );
+}
+
+/// [U20], [U26] The place or the type that takes the result of a method belongs
+/// to the file of the call.
+#[test]
+fn a_method_gives_its_result_to_a_place_of_its_own_file_u26() {
+    done_and_accepted_rs29(
+        "copy struct row {b: bool}
+
+pub control sample() ■ answer {n: u32}
+│ forward unit.bound()
+╵",
+        "copy struct row {n: u32}
+
+trait source
+│ control read(with: &self) ■ got {v: row}
+╵
+
+implement source for row
+│ control read(with: &self) ■ got {v: row}
+│ │ ■ got {row {with.n}}
+│ ╵
+╵
+
+control use<t: source>(s: &t) ■ answer {n: u32}
+│ v: row := s.read()
+│ ■ answer {v.n}
+╵
+
+pub control bound() ■ answer {n: u32}
+│ s := row {7}
+│ forward use(s)
+╵",
+    );
+    done_and_accepted_rs29(
+        "pub control sample() ■ answer {n: u32}
+│ forward unit.bound()
+╵",
+        "copy struct row {n: u32}
+
+function first(): usize := 0
+
+trait source
+│ control read(with: &self) ■ got {v: u32}
+╵
+
+implement source for row
+│ control read(with: &self) ■ got {v: u32}
+│ │ ■ got {with.n}
+│ ╵
+╵
+
+pub control bound() ■ answer {n: u32}
+│ s := row {7}
+│ forward use(s)
+╵
+
+control use<t: source>(s: &t) ■ answer {n: u32}
+│ ~v: [u32] := [0]
+│ v[first()] ← s.read()
+│ ? len(v) = 0 → ■ answer {98}
+│ ■ answer {v[0]}
+╵",
+    );
+    done_and_accepted_rs29(
+        "trait named
+│ control name(with: &self) ■ got {n: u32}
+╵
+
+copy struct id {n: u32}
+
+implement named for id
+│ control name(with: &self) ■ got {n: u32}
+│ │ ■ got {with.n}
+│ ╵
+╵
+
+struct pack<t> {v: t}
+
+control wrap<k: named>(m: k ⇀ u32, probe: &k) ■ made {p: pack<k ⇀ u32>, n: u32}
+│ Δ probe.name(): got {n}
+│ p := pack {m}
+│ ■ made {p, n}
+╵
+
+pub control sample() ■ answer {n: u32}
+│ m: id ⇀ u32 := ∅
+│ i := id {7}
+│ Δ wrap(m, i): made {p, n}
+│ pack {inner} := p
+│ ■ answer {n}
+╵",
+        SPARE,
+    );
+    done_and_accepted_rs29(
+        "pub control sample() ■ answer {n: u32}
+│ forward unit.bound()
+╵",
+        "copy variant lamp: green │ blue
+
+trait pair
+│ control one(with: &self) ■ answer {n: u32}
+│ control two(with: &self) ■ answer {n: u32}
+╵
+
+copy struct seed {n: u32}
+
+implement pair for seed
+│ control one(with: &self) ■ answer {n: u32}
+│ │ lamp := with.n
+│ │ ■ answer {lamp}
+│ ╵
+│ control two(with: &self) ■ answer {n: u32}
+│ │ x := lamp.green
+│ │ Δ x
+│ │ ├ green → ■ answer {7}
+│ │ └ blue  → ■ answer {8}
+│ ╵
+╵
+
+control use<t: pair>(s: &t) ■ answer {n: u32}
+│ Δ s.one(): answer {m}
+│ ? m ≠ 4 → ■ answer {99}
+│ forward s.two()
+╵
+
+pub control bound() ■ answer {n: u32}
+│ s := seed {4}
+│ forward use(s)
+╵",
+    );
+    done_and_accepted_rs29(
+        "function unit__pick(x: u32): u32 := 1
+
+function unit__pick_2(x: u32): u32 := 2
+
+pub control sample() ■ answer {n: u32}
+│ ? unit__pick(0) + unit__pick_2(0) ≠ 3 → ■ answer {99}
+│ forward unit.bound()
+╵",
+        "function pick(x: u32): u32 := x
+
+pub control bound() ■ answer {n: u32}
+│ n := pick(7)
+│ ■ answer {n}
+╵",
+    );
+}
+
+/// [W6] The view of one template is no type argument of another one.
+#[test]
+fn a_type_parameter_is_no_view_of_another_template_w6() {
+    done_and_accepted_rs29(
+        "struct pack<t> {v: t}
+
+trait plain
+│ control weigh(with: &self) ■ got {n: u32}
+╵
+
+copy struct seed {n: u32}
+
+implement plain for seed
+│ control weigh(with: &self) ■ got {n: u32}
+│ │ ■ got {with.n}
+│ ╵
+╵
+
+control count_all<v: iterator>(it: v) ■ done
+│ ■ done
+╵
+
+control open<v: plain>(p: &pack<v>) ■ got {n: u32}
+│ forward p.v.weigh()
+╵
+
+pub control sample() ■ answer {n: u32}
+│ p := pack {seed {7}}
+│ Δ open(p): got {n}
+│ ■ answer {n}
+╵",
+        SPARE,
+    );
+}
+
+/// [U27] A parameter that is called hides a built-in form of its name in its
+/// own control only, and the refusals name it for what it is.
+#[test]
+fn a_callable_parameter_hides_a_name_in_its_own_control_u27() {
+    done_and_accepted_rs29(
+        "control find(count: (u32) → u32) ■ found {count: u32} ⇐ count > 0
+│ ■ found {1}
+╵
+
+pub control sample() ■ answer {n: u32}
+│ Δ find(y ↦ y): found {n}
+│ ? n ≤ 0 → ■ answer {99}
+│ ■ answer {n +% 6}
+╵",
+        SPARE,
+    );
+    done_and_accepted_rs29(
+        "pub control sample() ■ answer {n: u32}
+│ forward unit.bound()
+╵",
+        "function pick(x: u32): u32 := x +% 1
+
+control one(pick: (u32) → u32) ■ got {n: u32}
+│ ■ got {pick(3)}
+╵
+
+function two(x: u32): u32 := pick(x)
+
+pub control bound() ■ answer {n: u32}
+│ Δ one(x ↦ x): got {n}
+│ m := two(n)
+│ ■ answer {m +% 3}
+╵",
+    );
+    refused_rs29(
+        "control use(trim: (u32) → u32) ■ got {n: u32}
+│ ■ got {trim.on}
+╵
+
+pub control sample() ■ answer {n: u32}
+│ Δ use(x ↦ x): got {n}
+│ ■ answer {n}
+╵",
+        SPARE,
+        "W14",
+        "has a callable type",
+    );
+    refused_rs29(
+        "control use(trim: (u32) → u32) ■ got {n: u32}
+│ a := trim(3)
+│ ↻ look(i: u32 := 0)
+│ ║ ? i = 3 → □ found {trim: i}
+│ ║ ↑ look(i + 1)
+│ ■ got {a}
+╵
+
+pub control sample() ■ answer {n: u32}
+│ Δ use(x ↦ x): got {n}
+│ ■ answer {7}
+╵",
+        SPARE,
+        "W4",
+        "differ in type or mutability",
+    );
+    refused_rs29(
+        "function trim(x: u32): u32 := x
+
+control use(trim: (u32) → u32) ■ got {n: u32} ⇐ n = old(trim)
+│ ■ got {3}
+╵
+
+pub control sample() ■ answer {n: u32}
+│ Δ use(x ↦ x): got {n}
+│ ■ answer {n}
+╵",
+        SPARE,
+        "W7",
+        "to be an `&~` parameter",
+    );
+    refused_rs29(
+        "control use(trim: (u32) → u32) ■ got {n: usize}
+│ ■ got {trim.count()}
+╵
+
+pub control sample() ■ answer {n: u32}
+│ Δ use(x ↦ x): got {n}
+│ ■ answer {7}
+╵",
+        SPARE,
+        "TK1",
+        "requires a task set",
+    );
+}
+
+/// [C1] A function and a control share one namespace, also where the name is
+/// that of a built-in, and a type has its own.
+#[test]
+fn a_second_declaration_is_refused_under_a_built_in_name_c1() {
+    refused_rs29(
+        "function pick(x: u32): u32 := x
+
+control pick(x: u32) ■ got {n: u32}
+│ ■ got {x}
+╵
+
+pub control sample() ■ answer {n: u32}
+│ ■ answer {7}
+╵",
+        SPARE,
+        "C1",
+        "`pick` is declared twice",
+    );
+    refused_rs29(
+        "function give(x: u32): u32 := x
+
+control give() ■ got {n: u32}
+│ ■ got {4}
+╵
+
+pub control sample() ■ answer {n: u32}
+│ ■ answer {7}
+╵",
+        SPARE,
+        "C1",
+        "`give` is declared twice",
+    );
+    refused_rs29(
+        "function len(x: u32): u32 := x
+
+control len() ■ got {n: u32}
+│ ■ got {4}
+╵
+
+pub control sample() ■ answer {n: u32}
+│ ■ answer {7}
+╵",
+        SPARE,
+        "C1",
+        "is declared twice",
+    );
+    refused_rs29(
+        "control len() ■ got {n: u32}
+│ ■ got {4}
+╵
+
+function len(x: u32): u32 := x
+
+pub control sample() ■ answer {n: u32}
+│ ■ answer {7}
+╵",
+        SPARE,
+        "C1",
+        "is declared twice",
+    );
+    refused_rs29(
+        "struct x<t> {v: t}
+
+struct x<t> {w: t}
+
+pub control sample() ■ answer {n: u32}
+│ ■ answer {7}
+╵",
+        SPARE,
+        "C1",
+        "type `x` is declared twice",
+    );
+    let entry = "function x<t>(v: t): t := v\n\nfunction x<t>(v: t): t := v\n\npub control sample() ■ answer {n: u32}\n│ ■ answer {7}\n╵";
+    refused_rs29(entry, SPARE, "C1", "`x` is declared twice");
+    let error = resolved(entry).expect_err("declared twice");
+    assert!(!error.contains("type `x`"), "{error}");
+    done_and_accepted_rs29(
+        "control give() ■ got {n: u32}
+│ ■ got {4}
+╵
+
+copy variant give: on │ off
+
+pub control sample() ■ answer {n: u32}
+│ l := give.on
+│ Δ give(): got {n}
+│ Δ l: on → ■ answer {n +% 3} │ off → ■ answer {99}
+╵",
+        SPARE,
+    );
+    done_and_accepted_rs29(
+        "control lamp() ■ got {n: u32}
+│ ■ got {4}
+╵
+
+copy variant lamp: on │ off
+
+pub control sample() ■ answer {n: u32}
+│ l := lamp.on
+│ Δ lamp(): got {n}
+│ Δ l: on → ■ answer {n +% 3} │ off → ■ answer {99}
+╵",
+        SPARE,
+    );
+    done_and_accepted_rs29(
+        "pub control sample() ■ answer {n: u32}
+│ l := unit.lamp.on
+│ Δ unit.lamp(): got {n}
+│ Δ l: on → ■ answer {n +% 3} │ off → ■ answer {99}
+╵",
+        "pub control lamp() ■ got {n: u32}
+│ ■ got {4}
+╵
+
+pub copy variant lamp: on │ off",
+    );
+}
+
+/// [C1] A constructor of a generic variant without fields can stand on either
+/// side of a comparison.
+#[test]
+fn a_generic_constructor_is_compared_with_a_value_c1() {
+    done_and_accepted_rs29(
+        "variant maybe<t>: some {v: t} │ none
+
+pub control sample() ■ answer {n: u32}
+│ m: maybe<u32> := maybe.none
+│ ? m = maybe.none → ■ answer {7}
+│ ■ answer {99}
+╵",
+        SPARE,
+    );
+    done_and_accepted_rs29(
+        "variant maybe<t>: some {v: t} │ none
+
+pub control sample() ■ answer {n: u32}
+│ m: maybe<u32> := maybe.none
+│ ? maybe.none = m → ■ answer {7}
+│ ■ answer {99}
+╵",
+        SPARE,
+    );
+}
+
+/// [G3] An inferred contract gives a plain struct as it is and states what a
+/// borrowed result of a built-in lives in.
+#[test]
+fn an_inferred_contract_states_the_origin_of_a_built_in_result_g3() {
+    done_and_accepted_rs29(
+        "copy struct row {n: u32}
+
+control make<t>(x: &t) ■ auto
+│ ■ got {row {7}}
+╵
+
+pub control sample() ■ answer {n: u32}
+│ b: bool := true
+│ Δ make(&b): got {r}
+│ ■ answer {r.n}
+╵",
+        SPARE,
+    );
+    done_and_accepted_rs29(
+        "control find(m: &[u8]) ■ auto
+│ Δ as_text(m)
+│ ├ text {value} → ■ got {value}
+│ └ invalid      → ■ lost
+╵
+
+pub control sample() ■ answer {n: u32}
+│ b: [u8] := [104, 105]
+│ Δ find(&b)
+│ ├ got {value} → ■ answer {? len(value) = 2 → 7 │ 9}
+│ └ lost        → ■ answer {99}
+╵",
+        SPARE,
+    );
+}
+
+/// [G13] The brackets of one expression do not count for the next.
+#[test]
+fn brackets_count_within_one_expression_g13() {
+    let entry = |deep: usize| {
+        format!(
+            "pub control sample() ■ answer {{n: u32}}\n│ ~n: u32 := 7\n│ n ← (7)\n│ n ← (7)\n│ n ← {}7{}\n│ ■ answer {{n}}\n╵",
+            "(".repeat(deep),
+            ")".repeat(deep)
+        )
+    };
+    done_and_accepted_rs29(&entry(1023), SPARE);
+    refused_rs29(&entry(1025), SPARE, "G13", "more than 1024 brackets");
+}
+
+/// [U6], [U12], [U20] The formatter keeps the spelling of a call that another
+/// spelling would send elsewhere.
+#[test]
+fn the_formatter_keeps_a_call_that_a_bound_or_a_control_names_u20() {
+    let written = formatted_calls(
+        "pub control sample() ■ answer {n: u32}
+│ xs: [u32] := [1]
+│ n := xs.len()
+│ m := xs.clone()
+│ ■ answer {7}
+╵",
+        SPARE,
+    );
+    assert!(written.contains("n := len(xs)"), "{written}");
+    assert!(written.contains("m := clone(xs)"), "{written}");
+    let written = formatted_calls(
+        r#"control trim(xs: &[u32]) ■ got {n: usize}
+│ ■ got {0}
+╵
+
+pub control sample() ■ answer {n: u32}
+│ s := " a "
+│ n := trim(s)
+│ ■ answer {7}
+╵"#,
+        SPARE,
+    );
+    assert!(written.contains("s.trim()"), "{written}");
+    let written = formatted_calls(
+        "trait sized
+│ control trim(with: &self) ■ got {n: u32}
+╵
+
+control use<t: sized>(s: &t, text: &string) ■ answer {n: u32}
+│ part := trim(text)
+│ a := s.trim()
+│ ? len(part) = 0 → ■ answer {a}
+│ ■ answer {a}
+╵
+
+pub control sample() ■ answer {n: u32}
+│ ■ answer {7}
+╵",
+        SPARE,
+    );
+    assert!(written.contains("trim(text)"), "{written}");
+    let written = formatted_calls(
+        "trait sized
+│ control count(with: &self) ■ got {n: u32}
+╵
+
+control use<t: sized>(s: &t, pool: &tasks<work>) ■ answer {n: usize}
+│ n := count(pool)
+│ Δ s.count(): got {m}
+│ ■ answer {n}
+╵
+
+async control work(x: u32) ■ done
+│ ■ done
+╵
+
+pub control sample() ■ answer {n: u32}
+│ ■ answer {7}
+╵",
+        SPARE,
+    );
+    assert!(written.contains("count(pool)"), "{written}");
+}
+
+/// [U26] The name that stands between a call and a place is no variable.
+#[test]
+fn a_result_on_its_way_to_a_place_has_an_immutable_name_u26() {
+    let core = printed(
+        "control only() ■ got {n: u32}
+│ ■ got {7}
+╵
+
+pub control sample() ■ answer {n: u32}
+│ ~x: u32 := 3
+│ x ← only()
+│ ■ answer {x}
+╵",
+        SPARE,
+    );
+    assert!(core.contains("x ← _v"), "{core}");
+    assert!(!core.contains("~_v"), "{core}");
+}
+
+/// Errors come in the order of the names of the generic declarations.
+#[test]
+fn the_first_error_does_not_depend_on_the_order_of_the_templates() {
+    let error = resolved(
+        "control zeta<t>(x: &t) ■ got {n: u32}
+│ ■ got {true}
+╵
+
+control alpha<t>(x: &t) ■ got {n: u32}
+│ ■ got {true}
+╵
+
+pub control sample() ■ answer {n: u32}
+│ ■ answer {7}
+╵",
+    )
+    .expect_err("a bool for a number");
+    assert!(error.contains("line 10:"), "{error}");
+}
+
+/// [W14] No bound could call a control of a trait that takes a callable
+/// parameter, so the trait is refused (RS68).
+#[test]
+fn a_control_of_a_trait_takes_no_callable_rs68() {
+    refused_rs29(
+        "trait keeper
+│ control keep(with: &self, f: (cell<u32>) → u32) ■ kept
+╵
+
+pub control sample() ■ answer {n: u32}
+│ ■ answer {7}
+╵",
+        SPARE,
+        "W14",
+        "only a defined control takes a callable parameter",
+    );
+    refused_rs29(
+        "trait keeper
+│ control keep(with: &self, f: (u32) ■ made {c: cell<u32>}) ■ kept
+╵
+
+pub control sample() ■ answer {n: u32}
+│ ■ answer {7}
+╵",
+        SPARE,
+        "W14",
+        "only a defined control takes a callable parameter",
+    );
+}
+
+/// The accessor functions of a map have the names of the source, not those that
+/// the reader chose for a variant or an outcome (oracle section 16.46).
+#[test]
+fn a_map_of_a_renamed_type_keeps_its_c_names_rs36() {
+    let header = c_header(
+        "pub control sample() ■ answer {n: u32}
+│ ■ answer {7}
+╵
+
+copy variant lamp: on │ off
+
+struct pack<t> {v: t}
+
+control lamp(x: u32) ■ on │ off
+│ ■ on
+╵
+
+pub control look(m: &u32 ⇀ pack<lamp>, l: lamp) ■ got {n: usize}
+│ Δ l: on │ off
+│ Δ lamp(3): on │ off
+│ ■ got {len(m)}
+╵",
+        SPARE,
+    );
+    assert!(header.contains("map_u32_pack_27e8_lamp_27e9_"), "{header}");
+    assert!(!header.contains("lamp_variant"), "{header}");
+    let header = c_header(
+        "pub control sample() ■ answer {n: u32}
+│ ■ answer {7}
+╵
+
+control len(x: u32) ■ on │ off
+│ ■ on
+╵
+
+pub control look(m: &u32 ⇀ outcome<len>) ■ got {n: u32}
+│ ■ got {3}
+╵",
+        SPARE,
+    );
+    assert!(header.contains("map_u32_len"), "{header}");
+    assert!(!header.contains("entry__len"), "{header}");
+}

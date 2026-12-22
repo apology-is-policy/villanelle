@@ -1476,20 +1476,6 @@ impl resolve::Instances for Instances {
         self.calls.contains_key(name) || self.data.contains_key(name)
     }
 
-    fn instance(
-        &self,
-        name: &str,
-        member: Option<&str>,
-        arguments: &[Option<Type>],
-    ) -> Result<String, (&'static str, String)> {
-        let at = if member.is_none() && self.calls.contains_key(name) {
-            resolve::TemplateUse::Call
-        } else {
-            resolve::TemplateUse::Data(member)
-        };
-        self.instance_for(name, at, arguments)
-    }
-
     fn instance_for(
         &self,
         name: &str,

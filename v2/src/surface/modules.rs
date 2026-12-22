@@ -2008,18 +2008,6 @@ impl Renamer<'_> {
                     Some(ValueSlot::Assign(name)) => self.variable(name, line)?,
                     Some(ValueSlot::AssignPlace(target)) => self.place(target, line)?,
                 }
-                // Parentheses can give the reader an expression
-                // for `unit.clone()`. It still names the same
-                // declaration as the unparenthesized call [U22].
-                if let SurfaceOperand::Expr(expr) = operand
-                    && let Some(operation) = self.imported_method(expr)
-                {
-                    *operand = SurfaceOperand::Call(SurfaceCall::Direct {
-                        mode: CallMode::Sync,
-                        operation,
-                        arguments: Vec::new(),
-                    });
-                }
                 if let SurfaceOperand::Call(call) = operand
                     && let Some(expr) = self.boolean_call(call)
                 {

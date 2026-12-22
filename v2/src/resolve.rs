@@ -47,29 +47,16 @@ pub trait Instances {
         self.is_generic(name)
     }
 
-    /// The instance for a call or a constructor. When both can
-    /// have the same name they can have different type arguments.
+    /// The name of the instance of the generic declaration `name` whose
+    /// parameters, or the fields of its struct or of a constructor, take
+    /// values of the types of `arguments` (`None` for one whose type its
+    /// place gives), or the clause and the reason why there is none ([U20],
+    /// [U25]). A call and a constructor of one name can have different type
+    /// arguments, so `at` says which of the two uses the name.
     fn instance_for(
         &self,
         name: &str,
         at: TemplateUse<'_>,
-        arguments: &[Option<Type>],
-    ) -> Result<String, (&'static str, String)> {
-        let member = match at {
-            TemplateUse::Call => None,
-            TemplateUse::Data(member) => member,
-        };
-        self.instance(name, member, arguments)
-    }
-    /// The name of the instance of the generic declaration `name` whose
-    /// parameters, or the fields of its struct or of the constructor
-    /// `member`, take values of the types of `arguments` (`None` for one
-    /// whose type its place gives), or the clause and the reason why there
-    /// is none ([U20], [U25]).
-    fn instance(
-        &self,
-        name: &str,
-        member: Option<&str>,
         arguments: &[Option<Type>],
     ) -> Result<String, (&'static str, String)>;
     /// Whether the declaration named `instance` is an instance of `name`.
@@ -91,10 +78,10 @@ impl Instances for Closed {
         false
     }
 
-    fn instance(
+    fn instance_for(
         &self,
         name: &str,
-        _member: Option<&str>,
+        _at: TemplateUse<'_>,
         _arguments: &[Option<Type>],
     ) -> Result<String, (&'static str, String)> {
         Err(("U20", format!("`{name}` is no generic declaration")))

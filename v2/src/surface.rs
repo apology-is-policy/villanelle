@@ -8079,10 +8079,10 @@ impl Elaborator {
             .parameters
             .first()
             .is_some_and(|parameter| matches!(parameter.ty, Type::Ref(BorrowMode::Exclusive, _)));
-        let receiver = match receiver {
-            Expr::Borrow(..) => receiver.clone(),
-            _ if lends => Expr::Borrow(BorrowMode::Exclusive, Box::new(receiver.clone())),
-            _ => receiver.clone(),
+        let receiver = if lends {
+            Expr::Borrow(BorrowMode::Exclusive, Box::new(receiver.clone()))
+        } else {
+            receiver.clone()
         };
         let mut all = vec![receiver];
         all.extend(arguments.iter().cloned());
