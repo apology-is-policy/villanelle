@@ -5298,50 +5298,305 @@ struct ImplementDecl {
 
 /// What a written type is asked for where a trait takes none that holds
 /// it: a cell (core, [W16]), or a promise or a future ([W17]).
-#[derive(Clone, Copy, PartialEq, Eq)]
 enum Held {
     Cell,
     Link,
+    Contract(String),
 }
 
-/// What the written type `ty` holds of the two, the first that is found.
-/// It holds a cell (core, [W16]) when it is a cell type, or a borrow, a
-/// vector, a map or a box of a type that does, or a struct or a variant
-/// with a field that does, or an instance of a generic one with such a
-/// field or such a type argument; and a promise or a future ([W17]) in
-/// the same way. What a cell holds is not asked: a cell is refused as
-/// one. `fields_of` has the field types of each declared struct and
-/// variant.
+/// A captured type asks for the final payloads of its control.
+/// They include inferred contracts (and their closed instances).
+struct TraitUse {
+    file: usize,
+    line: u32,
+    what: String,
+    ty: Type,
+    scope: Vec<String>,
+}
+
+struct TraitTypes {
+    data: HashMap<String, WrittenFields>,
+    later: Vec<TraitUse>,
+}
+
+impl Held {
+    fn error(self, line: u32, what: &str) -> Error {
+        let (clause, why) = match self {
+            Self::Cell => ("W16", OPENS_NO_CELL),
+            Self::Link => ("W17", GIVES_NO_PROMISE),
+            Self::Contract(name) => {
+                return Error {
+                    line,
+                    clause: "C1",
+                    message: format!("`{name}` is not a declared outcome or control"),
+                };
+            }
+        };
+        Error {
+            line,
+            clause,
+            message: format!("{what}, {why}"),
+        }
+    }
+}
+
+impl TraitTypes {
+    /// Preserve the original type, location and scope where a
+    /// signature reaches a contract that has yet to be elaborated.
+    fn check(
+        &mut self,
+        ty: &Type,
+        scope: &[String],
+        file: usize,
+        line: u32,
+        what: impl FnOnce() -> String,
+    ) -> Result<(), Error> {
+        let Some(held) = written_type_holds(ty, &self.data, scope, None) else {
+            return Ok(());
+        };
+        let what = format!("{} `{}`", what(), format_surface_type(ty));
+        if let Held::Contract(_) = held {
+            self.later.push(TraitUse {
+                file,
+                line,
+                what,
+                ty: ty.clone(),
+                scope: scope.to_vec(),
+            });
+            Ok(())
+        } else {
+            Err(held.error(line, &what))
+        }
+    }
+
+    /// [W16], [W17] A declared outcome takes precedence over
+    /// a control of that name, just as in `resolve`. A payload
+    /// can now name a concrete instance of a struct or variant.
+    fn finish(
+        mut self,
+        declarations: &[Declaration],
+        files: &[Option<String>],
+    ) -> Result<(), Error> {
+        if self.later.is_empty() {
+            return Ok(());
+        }
+        let mut contracts = HashMap::new();
+        for decl in declarations {
+            match decl {
+                Declaration::Outcome(o) => {
+                    contracts.insert(o.name.as_str(), o.alternatives.as_slice());
+                }
+                Declaration::Control(c) => {
+                    contracts
+                        .entry(c.name.as_str())
+                        .or_insert(c.contract.as_slice());
+                }
+                Declaration::Struct(s) => {
+                    self.data
+                        .entry(s.name.clone())
+                        .or_insert_with(|| WrittenFields {
+                            fields: s.fields.iter().map(|f| f.ty.clone()).collect(),
+                            ..WrittenFields::default()
+                        });
+                }
+                Declaration::Variant(v) => {
+                    self.data
+                        .entry(v.name.clone())
+                        .or_insert_with(|| WrittenFields {
+                            fields: v
+                                .constructors
+                                .iter()
+                                .flat_map(|c| &c.fields)
+                                .map(|f| f.ty.clone())
+                                .collect(),
+                            ..WrittenFields::default()
+                        });
+                }
+                _ => {}
+            }
+        }
+        for item in self.later {
+            if let Some(held) =
+                written_type_holds(&item.ty, &self.data, &item.scope, Some(&contracts))
+            {
+                return Err(held
+                    .error(item.line, &item.what)
+                    .within(files[item.file].as_deref()));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// A name in a type parameter list is local to the declaration.
+/// In a trait, the receiver and the associated types are local too.
+fn trait_parameters(items: &[TraitItem]) -> Vec<String> {
+    let mut parameters = vec!["self".to_string()];
+    for item in items {
+        if let TraitItem::Type(AssociatedType { name, .. }) = item {
+            parameters.push(name.clone());
+        }
+    }
+    parameters
+}
+
+#[derive(Default)]
+struct WrittenFields {
+    parameters: Vec<String>,
+    fields: Vec<Type>,
+    stored: Vec<bool>,
+}
+
+/// An instance stores an argument only where a field eventually
+/// uses it. In `pair<a, b> { v: tag<b> }`, `b` matters only if
+/// `tag` stores its argument. Start at the fields. Set arguments
+/// aside until their parameters are reached. Each occurrence
+/// is followed at most once, even in mutually recursive types.
+fn mark_stored(fields: &mut HashMap<String, WrittenFields>) {
+    let mut stored = HashMap::new();
+    let mut pending = Vec::new();
+    for (name, data) in fields.iter().filter(|(_, d)| !d.parameters.is_empty()) {
+        stored.insert(name.clone(), vec![false; data.parameters.len()]);
+        pending.extend(data.fields.iter().map(|ty| (name.as_str(), ty)));
+    }
+    let mut waiting: HashMap<(&str, usize), Vec<_>> = HashMap::new();
+    while let Some((owner, ty)) = pending.pop() {
+        match ty {
+            Type::Named(name) => {
+                let Some(i) = fields[owner].parameters.iter().position(|p| p == name) else {
+                    continue;
+                };
+                stored.get_mut(owner).expect("a template")[i] = true;
+                if let Some(uses) = waiting.remove(&(owner, i)) {
+                    pending.extend(uses);
+                }
+            }
+            Type::Applied(name, arguments) => {
+                if let Some(slots) = stored.get(name) {
+                    for (i, (used, arg)) in slots.iter().zip(arguments).enumerate() {
+                        if *used {
+                            pending.push((owner, arg));
+                        } else {
+                            waiting
+                                .entry((name.as_str(), i))
+                                .or_default()
+                                .push((owner, arg));
+                        }
+                    }
+                }
+            }
+            Type::Ref(_, inner) | Type::Vector(inner) | Type::Box(inner) => {
+                pending.push((owner, inner));
+            }
+            Type::Map(key, value) => {
+                pending.push((owner, key));
+                pending.push((owner, value));
+            }
+            // A cell, promise or future already suffices on its own.
+            _ => {}
+        }
+    }
+    for (name, slots) in stored {
+        fields.get_mut(&name).expect("a template").stored = slots;
+    }
+}
+
+/// Keep the arguments of a generic field before [U24] replaces
+/// it by an instance name. At that point the instance need not
+/// have been declared yet.
+fn written_fields(decls: &[TopDecl]) -> HashMap<String, WrittenFields> {
+    let names = |generics: &[Generic]| generics.iter().map(|g| g.name.clone()).collect();
+    let mut fields = decls
+        .iter()
+        .filter_map(|decl| match decl {
+            TopDecl::Struct(st, parameters, _) => Some((
+                st.name.clone(),
+                WrittenFields {
+                    stored: Vec::new(),
+                    parameters: names(parameters),
+                    fields: st.fields.iter().map(|field| field.ty.clone()).collect(),
+                },
+            )),
+            TopDecl::Variant(variant) => Some((
+                variant.name.clone(),
+                WrittenFields {
+                    stored: Vec::new(),
+                    parameters: names(&variant.generics),
+                    fields: variant
+                        .constructors
+                        .iter()
+                        .flat_map(|constructor| constructor.ctor.fields.iter())
+                        .map(|field| field.ty.clone())
+                        .collect(),
+                },
+            )),
+            _ => None,
+        })
+        .collect();
+    mark_stored(&mut fields);
+    fields
+}
+
+/// [W16], [W17] Follow fields (including those of a template)
+/// in their own scope. Visit a declaration once. Arguments that
+/// reach fields still need checking at every use of a template.
 fn written_type_holds(
     ty: &Type,
-    fields_of: &HashMap<String, Vec<Type>>,
-    seen: &mut HashSet<String>,
+    fields_of: &HashMap<String, WrittenFields>,
+    parameters: &[String],
+    contracts: Option<&HashMap<&str, &[Alternative]>>,
 ) -> Option<Held> {
-    let declared = |name: &String, seen: &mut HashSet<String>| {
-        if !seen.insert(name.clone()) {
-            return None;
+    let mut seen_outcomes = HashSet::new();
+    let mut pending = vec![(ty, parameters)];
+    let mut seen = HashSet::new();
+    while let Some((ty, scope)) = pending.pop() {
+        match ty {
+            Type::Cell(_) => return Some(Held::Cell),
+            Type::Promise(_) | Type::Future(_) => return Some(Held::Link),
+            Type::Ref(_, inner) | Type::Vector(inner) | Type::Box(inner) => {
+                pending.push((inner, scope));
+            }
+            Type::Map(key, value) => {
+                pending.push((value, scope));
+                pending.push((key, scope));
+            }
+            Type::OutcomeNamed(name) => {
+                if seen_outcomes.insert(name) {
+                    let Some(contract) = contracts.and_then(|known| known.get(name.as_str()))
+                    else {
+                        return Some(Held::Contract(name.clone()));
+                    };
+                    for field in contract
+                        .iter()
+                        .rev()
+                        .flat_map(|alt| alt.fields.iter().rev())
+                    {
+                        pending.push((&field.ty, &[]));
+                    }
+                }
+            }
+            Type::Named(name) if scope.contains(name) => {}
+            Type::Named(name) | Type::Applied(name, _) => {
+                let Some(data) = fields_of.get(name) else {
+                    continue;
+                };
+                if seen.insert(name) {
+                    for field in data.fields.iter().rev() {
+                        pending.push((field, &data.parameters));
+                    }
+                }
+                if let Type::Applied(_, arguments) = ty {
+                    for (used, argument) in data.stored.iter().zip(arguments).rev() {
+                        if *used {
+                            pending.push((argument, scope));
+                        }
+                    }
+                }
+            }
+            _ => {}
         }
-        fields_of.get(name).and_then(|fields| {
-            fields
-                .iter()
-                .find_map(|field| written_type_holds(field, fields_of, seen))
-        })
-    };
-    match ty {
-        Type::Cell(_) => Some(Held::Cell),
-        Type::Promise(_) | Type::Future(_) => Some(Held::Link),
-        Type::Ref(_, inner) | Type::Vector(inner) | Type::Box(inner) => {
-            written_type_holds(inner, fields_of, seen)
-        }
-        Type::Map(key, value) => written_type_holds(key, fields_of, seen)
-            .or_else(|| written_type_holds(value, fields_of, seen)),
-        Type::Named(name) => declared(name, seen),
-        Type::Applied(name, arguments) => arguments
-            .iter()
-            .find_map(|argument| written_type_holds(argument, fields_of, seen))
-            .or_else(|| declared(name, seen)),
-        _ => None,
     }
+    None
 }
 
 /// Why no trait takes a type that holds a cell, and why none takes one
@@ -13188,6 +13443,25 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
     let (mut files, mut top_decls): (Vec<Option<String>>, Vec<TopDecl>) =
         placed.into_iter().unzip();
     let mut surface_names = surface_names;
+    let mut trait_types = TraitTypes {
+        data: written_fields(&top_decls),
+        later: Vec::new(),
+    };
+    let payloads_of: HashMap<String, Vec<Parameter>> = top_decls
+        .iter()
+        .filter_map(|decl| match decl {
+            TopDecl::Outcome(outcome) => Some((
+                outcome.name.clone(),
+                outcome
+                    .alternatives
+                    .iter()
+                    .flat_map(|alternative| alternative.alt.fields.iter())
+                    .cloned()
+                    .collect(),
+            )),
+            _ => None,
+        })
+        .collect();
 
     // [U24]: a generic declaration is a template, which only its instances
     // elaborate; a written type `S<τ̄>` of any other names an instance.
@@ -13219,10 +13493,11 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
     // program, `t⟨τ⟩.m`, in the file of the implementation. A decision on
     // one is a site named `m` ([U1]).
     instances.add_prelude()?;
+    let names = generics::TraitNames::collect(&top_decls);
     for (index, decl) in top_decls.iter().enumerate() {
         if let TopDecl::Trait(declaration) = decl {
             instances
-                .add_trait(declaration)
+                .add_trait(declaration, &names)
                 .map_err(|error| within_files(&files, index, error))?;
         }
     }
@@ -13234,63 +13509,23 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
         })
         .collect();
     let is_view = |name: &str| views.contains(name);
-    // [W16]: no capability is implemented for a type that holds a cell.
-    let fields_of: HashMap<String, Vec<Type>> = top_decls
-        .iter()
-        .filter_map(|decl| match decl {
-            TopDecl::Struct(st, ..) => Some((
-                st.name.clone(),
-                st.fields.iter().map(|field| field.ty.clone()).collect(),
-            )),
-            TopDecl::Variant(variant) => Some((
-                variant.name.clone(),
-                variant
-                    .constructors
-                    .iter()
-                    .flat_map(|constructor| constructor.ctor.fields.iter())
-                    .map(|field| field.ty.clone())
-                    .collect(),
-            )),
-            _ => None,
-        })
-        .collect();
-    // [W17]: nor for one that holds a promise or a future.
-    let refused_for_a_trait = |ty: &Type| -> Option<(&'static str, &'static str)> {
-        written_type_holds(ty, &fields_of, &mut HashSet::new()).map(|held| match held {
-            Held::Cell => ("W16", OPENS_NO_CELL),
-            Held::Link => ("W17", GIVES_NO_PROMISE),
-        })
-    };
     // [W16]: and no signature of a control of a trait holds a cell, in a
     // parameter or in a payload, a payload of an outcome it names
     // included: generic code takes such a control for a function of the
     // values it is given, which one that opened a cell would not be.
-    let payloads_of: HashMap<&str, Vec<&Parameter>> = top_decls
-        .iter()
-        .filter_map(|decl| match decl {
-            TopDecl::Outcome(outcome) => Some((
-                outcome.name.as_str(),
-                outcome
-                    .alternatives
-                    .iter()
-                    .flat_map(|alternative| alternative.alt.fields.iter())
-                    .collect(),
-            )),
-            _ => None,
-        })
-        .collect();
     for (index, decl) in top_decls.iter().enumerate() {
         let TopDecl::Trait(declaration) = decl else {
             continue;
         };
+        let parameters = trait_parameters(&declaration.items);
         for item in &declaration.items {
             let TraitItem::Control(control) = item else {
                 continue;
             };
-            let mut signature: Vec<(&str, &Parameter)> = control
+            let mut signature: Vec<(&str, &Parameter, &[String])> = control
                 .parameters
                 .iter()
-                .map(|parameter| ("parameter", parameter))
+                .map(|parameter| ("parameter", parameter, parameters.as_slice()))
                 .collect();
             if let SurfaceContract::Entries(entries) = &control.contract {
                 for entry in entries {
@@ -13299,7 +13534,7 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
                             alternative
                                 .fields
                                 .iter()
-                                .map(|field| ("payload field", field)),
+                                .map(|field| ("payload field", field, parameters.as_slice())),
                         ),
                         SurfaceContractEntry::Group(group, _)
                         | SurfaceContractEntry::Named(group, _) => signature.extend(
@@ -13307,29 +13542,20 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
                                 .get(group.as_str())
                                 .into_iter()
                                 .flatten()
-                                .map(|field| ("payload field", *field)),
+                                .map(|field| ("payload field", field, &[][..])),
                         ),
                     }
                 }
             }
-            if let Some((what, held, (clause, why))) = signature.iter().find_map(|(what, held)| {
-                refused_for_a_trait(&held.ty).map(|refused| (what, held, refused))
-            }) {
-                return Err(within_files(
-                    &files,
-                    index,
-                    Error {
-                        line: control.line,
-                        clause,
-                        message: format!(
-                            "the {what} `{}` of the control `{}` of the trait `{}` has the type `{}`, {why}",
-                            held.name,
-                            control.name,
-                            declaration.name,
-                            format_surface_type(&held.ty)
-                        ),
-                    },
-                ));
+            for (what, held, local) in signature {
+                trait_types
+                    .check(&held.ty, local, index, control.line, || {
+                        format!(
+                            "the {what} `{}` of the control `{}` of the trait `{}` has the type",
+                            held.name, control.name, declaration.name,
+                        )
+                    })
+                    .map_err(|error| within_files(&files, index, error))?;
             }
         }
     }
@@ -13337,7 +13563,9 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
     for index in 0..top_decls.len() {
         if let TopDecl::Implement(implementation) = &top_decls[index] {
             let made = instances
-                .add_implementation(implementation, &is_view, &refused_for_a_trait)
+                .add_implementation(implementation, &is_view, |what, ty, line| {
+                    trait_types.check(ty, &[], index, line, || what.to_string())
+                })
                 .map_err(|error| within_files(&files, index, error))?;
             for (signature, control) in made {
                 let written = signature.name.clone();
@@ -13420,6 +13648,7 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
     }
 
     if instances.is_empty() {
+        trait_types.finish(&declarations, &files)?;
         // [F3]: The effect of a private defined control is inferred as the
         // union of the effects of the operations it calls.
         infer_private_effects(&mut declarations, &HashMap::new());
@@ -13439,6 +13668,7 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
 
     // The instances that the uses of the generic declarations name ([U24]).
     let (program, resolved) = make_instances(&mut elaborator, &instances, declarations, &within)?;
+    trait_types.finish(&program.declarations, &files)?;
     // Capture the closed controls before either the surface tree or a typed
     // copy is exposed. make_instances already resolves this exact program.
     let guarded_merges = resolved

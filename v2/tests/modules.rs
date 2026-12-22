@@ -1200,6 +1200,15 @@ fn done_and_accepted_rs29(entry: &str, library: &str) {
         surface::elaborate_with_files("entry.rails", &mut read_from_send(&files)).unwrap();
     let program = elaborated.resolve().unwrap();
     check::check(&program).unwrap().revalidate().unwrap();
+
+    // A name shared by a declared outcome and a control must
+    // survive both the merge and the reading of its printed core.
+    let core = elaborated.closed_program().unwrap().print();
+    let replay = script::check(&format!(
+        "{core}\n//! check\n//! run sample() => done answer {{7}}\n"
+    ));
+    assert!(replay.failures.is_empty(), "{core}: {:?}", replay.failures);
+    assert_eq!((replay.runs, replay.compared), (1, 1));
 }
 
 fn refused_rs29(entry: &str, library: &str, clause: &str, part: &str) {
@@ -1605,5 +1614,484 @@ trait watcher
             let bad = library.replace("[u32]", &format!("[{ty}<u32>]"));
             refused_rs29(&entry, &bad, clause, "the payload field `k`");
         }
+    }
+}
+
+#[test]
+fn the_use_selects_the_declaration_with_that_spelling_rs29() {
+    let data = "pub copy struct mark {value: u32}";
+    let group = "pub outcome mark: answer {n: u32}";
+    let operation = "pub control mark(n: u32) ■ answer {n: u32}\n│ ■ answer {n}\n╵";
+    let entry = "pub control sample() ■ unit.mark
+│ row := unit.mark {7}
+│ forward unit.mark(row.value)
+╵";
+    for declarations in [
+        [data, group, operation],
+        [data, operation, group],
+        [group, data, operation],
+        [group, operation, data],
+        [operation, data, group],
+        [operation, group, data],
+    ] {
+        let library = declarations.join("\n\n");
+        done_and_accepted_rs29(entry, &library);
+        for private in [data, group, operation] {
+            let hidden = library.replace(private, &private[4..]);
+            refused_rs29(entry, &hidden, "U22", "`mark` is not `pub`");
+        }
+    }
+
+    let function = "pub function mark(x: u32): u32 := x";
+    let call = "pub control sample() ■ answer {n: u32}
+│ row := unit.mark {7}
+│ ■ answer {unit.mark(row.value)}
+╵";
+    for declarations in [[data, function], [function, data]] {
+        done_and_accepted_rs29(call, &declarations.join("\n\n"));
+    }
+}
+
+#[test]
+fn the_second_declaration_keeps_its_module_name_rs29() {
+    let entry = "pub control sample() ■ answer {n: u32}\n│ ■ answer {7}\n╵";
+    let data = "pub copy struct mark {value: u32}";
+    let operation = "pub control mark(n: u32) ■ answer {n: u32}\n│ ■ answer {n}\n╵";
+    let library = format!("{data}\n\n{operation}");
+    refused_rs29(
+        &entry.replace("■ answer {7}", "forward mark(7)"),
+        &library,
+        "C1",
+        "`mark` is not a control",
+    );
+    refused_rs29(
+        &entry.replace("■ answer {7}", "a := mark {7}\n│ ■ answer {a.value}"),
+        &format!("{operation}\n\n{data}"),
+        "C1",
+        "`mark` is not a struct type",
+    );
+    let application = format!(
+        "{library}\n\n{}",
+        library_rs29("│ row := mark {7}\n│ forward mark(row.value)")
+    );
+    done_and_accepted_rs29(
+        &caller_rs29(&operation.replace("■ answer {n}", "■ answer {19}")),
+        &application,
+    );
+    for invalid in [
+        format!("pub function mark(x: u32): u32 := x\n\n{operation}"),
+        format!("{data}\n\npub copy variant mark: first"),
+    ] {
+        refused_rs29(entry, &invalid, "C1", "is declared twice");
+    }
+}
+
+#[test]
+fn the_control_and_its_matching_outcome_keep_one_spelling_rs29() {
+    let entry = "pub control sample() ■ answer {n: u32}
+│ x := capture unit.signal(7)
+│ forward unit.unpack(▾x)
+╵";
+    let library = "pub outcome signal: answer {n: u32}
+
+pub control signal(n: u32) ■ signal
+│ ■ answer {n}
+╵
+
+pub control unpack(inbox: outcome<signal>) ■ answer {n: u32}
+│ Δ ▾inbox: answer {n}
+│ ■ answer {n}
+╵";
+    done_and_accepted_rs29(entry, library);
+    let renamed = library.replace("control signal(", "control different(");
+    let caller = entry.replace("capture unit.signal(", "capture unit.different(");
+    refused_rs29(&caller, &renamed, "C1", "has the type outcome");
+    let changed = library.replace("■ signal\n│ ■ answer", "■ ready {n: u32}\n│ ■ ready");
+    refused_rs29(entry, &changed, "C1", "has the type outcome");
+}
+
+#[test]
+fn an_unused_trait_still_checks_the_arguments_of_each_type_rs31() {
+    let entry = caller_rs29("");
+    for declaration in ["struct sack<t> {v: t}", "variant sack<t>: one {v: t}"] {
+        for signature in [
+            "control peek(with: &self, ticket: &sack<item>) ■ ok",
+            "control peek(with: &self) ■ ok {v: [sack<item>]}",
+        ] {
+            let library = format!(
+                "trait watcher
+│ {signature}
+│ type item
+╵
+
+{declaration}
+
+{}",
+                library_rs29("│ ■ answer {7}")
+            );
+            done_and_accepted_rs29(&entry, &library);
+            for (bad, message) in [
+                ("sack", "is generic"),
+                ("sack<item, u32>", "takes 1 types, and 2 are given"),
+                ("sack<sack>", "is generic"),
+                ("sack<missing<u32>>", "is no generic struct or variant"),
+            ] {
+                refused_rs29(&entry, &library.replace("sack<item>", bad), "U24", message);
+            }
+        }
+    }
+}
+
+#[test]
+fn the_trait_does_not_instantiate_its_open_types_rs31() {
+    // The local name shadows the entry template. Asking for an
+    // instance now would also ask the core to resolve `item`.
+    let entry = caller_rs29("struct item<t> {v: t}");
+    let library = format!(
+        "struct sack<t> {{v: t}}
+
+trait watcher
+│ control peek(with: &self, ticket: &sack<item>) ■ ok {{v: item}}
+│ type item
+╵
+
+{}",
+        library_rs29("│ ■ answer {7}")
+    );
+    done_and_accepted_rs29(&entry, &library);
+    refused_rs29(
+        &entry,
+        &library.replace("sack<item>", "sack<item, u32>"),
+        "U24",
+        "takes 1 types",
+    );
+}
+
+#[test]
+fn the_trait_check_keeps_type_arguments_inside_data_declarations_rs30() {
+    let entry = caller_rs29("");
+    for declaration in [
+        "struct bag {value: envelope<u32>}",
+        "variant bag: empty │ full {value: envelope<u32>}",
+        "struct bag {value: box<envelope<u32>>}",
+        "struct bag {other: envelope<bool>, value: envelope<u32>}",
+    ] {
+        for (use_bag, message) in [
+            (
+                "trait watcher
+│ control peek(with: &self, ticket: &bag) ■ good
+╵",
+                "the parameter `ticket`",
+            ),
+            (
+                "trait watcher
+│ control peek(with: &self) ■ good
+╵
+
+implement watcher for bag
+│ control peek(with: &self) ■ good
+│ │ ■ good
+│ ╵
+╵",
+                "is implemented for",
+            ),
+        ] {
+            let library = format!(
+                "struct envelope<t> {{item: t}}\n\n{declaration}\n\n{use_bag}\n\n{}",
+                library_rs29("│ ■ answer {7}")
+            );
+            done_and_accepted_rs29(&entry, &library);
+            for (ty, clause) in [("cell", "W16"), ("future", "W17"), ("promise", "W17")] {
+                let bad = library.replace("envelope<u32>", &format!("envelope<{ty}<u32>>"));
+                refused_rs29(&entry, &bad, clause, message);
+            }
+        }
+    }
+}
+
+#[test]
+fn the_trait_check_reads_each_field_in_its_own_scope_rs29() {
+    for (ty, clause) in [("cell", "W16"), ("future", "W17"), ("promise", "W17")] {
+        let data = format!("struct bag {{v: {ty}<u32>}}");
+        let entry = caller_rs29(&data);
+        for (decl, arg) in [
+            ("struct sack<bag> {v: bag}", "sack<u32>"),
+            ("variant sack<bag>: item {v: bag}", "sack<u32>"),
+        ] {
+            let library = format!(
+                "{decl}
+
+trait watcher
+│ control peek(with: &self, ticket: &{arg}) ■ good
+╵
+
+{}",
+                library_rs29("│ ■ answer {7}")
+            );
+            done_and_accepted_rs29(&entry, &library);
+        }
+
+        let local = format!(
+            "trait watcher
+│ type bag
+│ control peek(with: &self, ticket: &bag) ■ good {{k: bag}}
+╵
+
+{}",
+            library_rs29("│ ■ answer {7}")
+        );
+        done_and_accepted_rs29(&entry, &local);
+        let indirect = format!(
+            "{data}\n\nstruct wrapper {{v: bag}}\n\n{}",
+            local.replace("ticket: &bag", "ticket: &wrapper")
+        );
+        refused_rs29(&entry, &indirect, clause, "the parameter `ticket`");
+
+        let group = format!(
+            "{data}\n\noutcome seen: good {{k: bag}}\n\n{}",
+            local.replace("■ good {k: bag}", "■ seen")
+        );
+        refused_rs29(&entry, &group, clause, "the payload field `k`");
+    }
+}
+
+#[test]
+fn the_trait_check_follows_only_arguments_stored_in_fields_rs30() {
+    let entry = caller_rs29("");
+    for (definition, used) in [
+        ("struct pair<a, b> {v: b}", "right"),
+        (
+            "struct pair<a, b> {v: tag<b, a>}\n\nstruct tag<x, y> {v: x}",
+            "right",
+        ),
+        ("variant pair<a, b>: empty │ one {v: b}", "right"),
+        (
+            "struct pair<a, b> {children: [side<b, a>]}\n\nstruct side<x, y> {v: x, more: [pair<y, x>]}",
+            "right",
+        ),
+        ("struct pair<a, b> {v: b, children: [pair<b, a>]}", "both"),
+        ("struct pair<a, b> {v: u32}", "neither"),
+    ] {
+        for signature in [
+            "trait watcher
+│ control peek(with: &self, ticket: &pair<left, right>) ■ ok
+╵",
+            "outcome seen: ok {v: pair<left, right>}
+
+trait watcher
+│ control peek(with: &self) ■ seen
+╵",
+        ] {
+            let library = format!(
+                "{definition}\n\n{signature}\n\n{}",
+                library_rs29("│ ■ answer {7}")
+            );
+            let plain = library.replace("left", "u32").replace("right", "u32");
+            done_and_accepted_rs29(&entry, &plain);
+            for (ty, clause) in [("cell", "W16"), ("future", "W17"), ("promise", "W17")] {
+                for (slot, other) in [("left", "right"), ("right", "left")] {
+                    let source = library
+                        .replace(slot, &format!("{ty}<u32>"))
+                        .replace(other, "u32");
+                    if used == "both" || used == slot {
+                        refused_rs29(&entry, &source, clause, "of the control `peek`");
+                    } else {
+                        done_and_accepted_rs29(&entry, &source);
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn the_trait_reads_an_outcomes_fields_through_a_capture_rs30() {
+    let entry = caller_rs29("");
+    for declaration in [
+        "outcome seen: zero {k: [elem]} │ other",
+        "control seen() ■ zero {k: [elem]} │ other\n│ ■ other\n╵",
+        "outcome seen: zero {k: [outcome<seen>]} │ other {v: elem}",
+        "struct seen {v: elem}\n\noutcome seen: zero {k: seen}",
+        "struct sack<t> {v:t}\n\noutcome seen: zero {k: sack<elem>}",
+        "control reply() ■ named {v: elem} │ absent\n│ ■ absent\n╵\n\nstruct wrapper {v: outcome<reply>}\n\noutcome seen: zero {k: wrapper}",
+    ] {
+        for (signature, message) in [
+            (
+                "control peek(with: &self, ticket: &outcome<seen>) ■ ok",
+                "the parameter `ticket`",
+            ),
+            (
+                "control peek(with: &self) ■ ok {v: outcome<seen>}",
+                "the payload field `v`",
+            ),
+        ] {
+            let library = format!(
+                "{declaration}\n\ntrait watcher\n│ {signature}\n╵\n\n{}",
+                library_rs29("│ ■ answer {7}")
+            );
+            done_and_accepted_rs29(&entry, &library.replace("elem", "u32"));
+            for (ty, clause) in [("cell", "W16"), ("future", "W17"), ("promise", "W17")] {
+                let bad = library.replace("elem", &format!("{ty}<u32>"));
+                refused_rs29(&entry, &bad, clause, message);
+            }
+        }
+    }
+}
+
+#[test]
+fn an_inferred_result_is_checked_once_the_contract_is_known_rs30() {
+    let entry = caller_rs29("");
+    let signature = "trait watcher
+│ control peek(with: &self, ticket: &outcome<seen>) ■ good
+╵";
+    let library = format!(
+        "{signature}
+
+control seen() ■ auto
+│ forward source()
+╵
+
+control source() ■ auto
+│ a: [u32] := []
+│ ■ zero {{a}}
+╵
+
+{}",
+        library_rs29("│ ■ answer {7}")
+    );
+    done_and_accepted_rs29(&entry, &library);
+    let unknown = library.replace("outcome<seen>", "outcome<unknown>");
+    refused_rs29(
+        &entry,
+        &unknown,
+        "C1",
+        "is not a declared outcome or control",
+    );
+    for (ty, clause) in [("cell", "W16"), ("future", "W17"), ("promise", "W17")] {
+        let mut bad = library.replace("[u32]", &format!("[{ty}<u32>]"));
+        if ty == "promise" {
+            bad = bad.replace("zero {a}", "zero {▾a}");
+        }
+        refused_rs29(&entry, &bad, clause, "the parameter `ticket`");
+        // A declared outcome of that name takes precedence over the control.
+        done_and_accepted_rs29(&entry, &format!("{bad}\n\noutcome seen: success"));
+        let actual = format!("outcome seen: ok {{k: {ty}<u32>}}\n\n{library}");
+        refused_rs29(&entry, &actual, clause, "the parameter `ticket`");
+    }
+}
+
+#[test]
+fn a_capture_is_checked_on_both_sides_of_an_implementation_rs30() {
+    let entry = caller_rs29("");
+    for (field, item, message) in [
+        ("outcome<seen>", "u32", "is implemented for"),
+        ("u32", "outcome<seen>", "the associated type `item`"),
+    ] {
+        let library = format!(
+            "outcome seen: zero {{v: elem}}
+
+struct eye {{v: {field}}}
+
+trait watcher
+│ type item
+│ control peek(with: &self) ■ good
+╵
+
+implement watcher for eye
+│ type item := {item}
+│ control peek(with: &self) ■ good
+│ │ ■ good
+│ ╵
+╵
+
+{}",
+            library_rs29("│ ■ answer {7}")
+        );
+        done_and_accepted_rs29(&entry, &library.replace("elem", "u32"));
+        for (ty, clause) in [("cell", "W16"), ("future", "W17"), ("promise", "W17")] {
+            let bad = library.replace("elem", &format!("{ty}<u32>"));
+            refused_rs29(&entry, &bad, clause, message);
+        }
+    }
+}
+
+#[test]
+fn the_types_of_unused_traits_must_be_declared_rs31() {
+    let entry = caller_rs29("");
+    for signature in [
+        "control peek(with: &self, ticket: &tag<present>) ■ ok",
+        "control peek(with: &self) ■ ok {v: [present]}",
+    ] {
+        for definition in [
+            "copy struct present {n: u32}",
+            "copy variant present: one",
+            "extern resource present",
+        ] {
+            let library = format!(
+                "struct tag<t> {{v: u32}}
+
+trait watcher
+│ {signature}
+╵
+
+{definition}
+
+{}",
+                library_rs29("│ ■ answer {7}")
+            );
+            done_and_accepted_rs29(&entry, &library);
+            refused_rs29(
+                &entry,
+                &library.replace(definition, ""),
+                "C1",
+                "is not a declared type",
+            );
+            let local = library
+                .replace(definition, "")
+                .replace("trait watcher", "trait watcher\n│ type present");
+            done_and_accepted_rs29(&entry, &local);
+        }
+    }
+}
+
+#[test]
+fn a_trait_checks_groups_captures_and_task_sets_at_their_use_rs31() {
+    let entry = caller_rs29("");
+    // The argument of tag need not reach any field to need a name.
+    let library = format!(
+        "struct tag<t> {{v: u32}}
+
+trait watcher
+│ control peek(with: &self, ticket: &tag<outcome<seen>>) ■ …batch
+╵
+
+outcome batch: yes
+
+control seen() ■ ok
+│ ■ ok
+╵
+
+{}",
+        library_rs29("│ ■ answer {7}")
+    );
+    done_and_accepted_rs29(&entry, &library);
+    done_and_accepted_rs29(&entry, &library.replace("outcome<seen>", "outcome<batch>"));
+    for (before, after, clause, message) in [
+        (
+            "outcome<seen>",
+            "outcome<missing>",
+            "C1",
+            "is not a declared outcome or control",
+        ),
+        (
+            "outcome<seen>",
+            "tasks<seen>",
+            "W11",
+            "only allowed as the type of a mutable local",
+        ),
+        ("…batch", "…missing", "G2", "is not a declared outcome"),
+        ("…batch", "…seen", "G2", "is not a declared outcome"),
+    ] {
+        refused_rs29(&entry, &library.replace(before, after), clause, message);
     }
 }
