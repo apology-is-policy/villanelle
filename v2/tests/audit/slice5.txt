@@ -1,7 +1,7 @@
 ┄ Phase 5 audit of 100 accepted mutants. `vn2 audit --slice 5`
 ┄ (seeds 1 to 40, draw 1): 141 draws. Resolution refused 21 and the checker
 ┄ rejected 20. Each accepted mutant was compared with its original on
-┄ 1,152 to 3,472 runs. Across 222,240 comparisons, 3,040 observations differed
+┄ 1,152 to 3,472 runs. Across 223,728 comparisons, 3,032 observations differed
 ┄ and no execution was stuck. Of the 100, 92 are ordinarily equivalent and 8 valid.
 ┄ An [E-Exhaust] sentence records a separate possible storage observation,
 ┄ including where a value or a call frame is made in only one execution.
@@ -169,6 +169,18 @@
 ┄ mutant 489, a second `take` in `waits_first`. Its new site has no
 ┄ disposition on `abandoned` [K7]. This one more rejection takes the
 ┄ draw from 140 to 141. The same 100 mutants remain, in the same order.
+┄ Redrawn on 22 December 2026, when programs of slice 5 gained exchanges
+┄ and block moves (oracle section 16.637): eight programs among seeds 1
+┄ to 40 changed (14, 15, 16, 19, 21, 37, 38, 40). 19 mutants of seven of
+┄ them and one of an unchanged program, which fell past the end of the
+┄ draw, left it, and 20 mutants of the changed programs came in,
+┄ explained here: 17 equivalent and three valid (seed 16, mutant 597, a
+┄ stronger precondition; seed 37, mutant 200, another argument to the
+┄ host; seed 40, mutant 214, another exchange behind a borrow). Three
+┄ valid ones left. Of the 223,728 runs of the 100 mutants, 70,278 end
+┄ `done` or `faulted` with a borrow among the arguments of their entry;
+┄ 72 of them, all of seed 40, mutant 214, leave another value behind one
+┄ than the program's run, with the same end and the same events.
 
 seed 1, mutant 280, DropGuard in `c0`: equivalent. v4 holds the bytes C3 A9 ED 9F BF, the text of é and U+D7FF, and nothing writes it before d7. So as_text gives text on every run, and l50, which d7.invalid guards, never starts. The checker has no fact that excludes invalid and checks the obligation under ⊤ too. It holds there: p2 ≥ 10 and p3 ≥ 120 make both remainders at least 0, so their product is ≥ -7.
 
@@ -246,19 +258,17 @@ seed 13, mutant 655, RemoveStatement in `c3`: equivalent. c1 exits only by some,
 
 seed 13, mutant 736, ShiftLiteral in `c3`: valid. c1 at d20 is given p0 mod 8 in place of 0, and its t19 is false for 0 and 4 and true for 1, 2, 3, 5, 6 and 7 (for 1: 1 * 1 + 2 = 3 > 1 + 1), so c1 gives some {false, 1} for some {true, 0} and c3 exits right {1} for right {0}. The audit observed 272 different runs. [E-Exhaust] Where t19 is true only the mutant's c1 calls f0 for its exit payload, and a refusal of that frame stops it.
 
-seed 14, mutant 111, ShiftLiteral in `j0`: equivalent. 6 + 4 = 10 differs from both 4294967294 and 4294967293. j0 takes t1.true and returns some {p0} for every input.
+seed 15, mutant 68, ShiftLiteral in `g0`: equivalent. l3 leaves by miss in its first round, so i4 is 0 at every test, and 0 < 4 and 0 < 5 both hold.
 
-seed 15, mutant 66, ShiftLiteral in `g0`: equivalent. The literal is the third argument of f0, which is ¬(a2 < 5) ∧ a2 mod 6 = 5. For 8 the remainder is 2 and for 7 it is 1, so f0 is false in both and x5 starts false. Both arguments meet a2 ≥ 0.
+seed 15, mutant 110, ShiftLiteral in `g0`: equivalent. 3 mod 8 and 3 mod 7 are both 3.
 
-seed 15, mutant 341, ShiftLiteral in `c0`: equivalent. (-6 - 8) mod 7 is 0, so the third argument of the outer f0 is 4 * 0 = 0 in the program and 5 * 0 = 0 in the mutant, and t4 tests the same value.
+seed 15, mutant 299, DropGuard in `c0`: equivalent. u8.max is 255, so t2 is true on every run, as the ⊥ on t2.false states, and ⊤ and t2.true are the same histories. Nothing reads r10.
 
-seed 16, mutant 59, ShiftLiteral in `g0`: valid. The mutant admits g0 with two bytes behind p1, which the program refuses. A weaker precondition only adds entries: the body reads no element of p1 (r19 copies the borrow and the exit left gives it back), and the three calls of the program lend three bytes each (h2 at the spawn in g1, v5 at its await, h4 in c2). The audit drew its entries for the mutant, and 192 of the 3,456 runs differ. The body being the same, those can only be entries of g0 with two bytes.
+seed 16, mutant 344, ShiftLiteral in `g1`: equivalent. v37 is one greater in the mutant, and no statement reads it. In both the inner difference is not negative, since len(v5) is 3 and p1 mod 3 is at most 2.
 
-seed 16, mutant 211, DropGuard in `g1`: equivalent. l25 starts only where d13 gives right, and g0 has no exit right: it leaves by left where get finds the key and by more where it does not. So no run reaches the restart. The checker knows no fact that excludes right and checks the mutant there: it would restart l7 after one round of l25 where the program makes three, with the same three values, and the rounds left out call no host.
+seed 16, mutant 550, SwapStatements in `c2`: equivalent. The exit is under ⊤ and mentions no v13, so the mutant leaves before the bind, and nothing in the program reads v13 after it either. Its divisor 3 * v2 is 48. [E-Exhaust] Only the program asks for v13, where g0 gave right or left. A refusal there ends it exhausted where the mutant has left by ok.
 
-seed 16, mutant 301, ShiftLiteral in `g1`: equivalent. u32.min + 6 is 6, which differs from 0 and from 1, so v28 is len(v15) > v4 in both. It stands in l25, which no run starts: l25 needs d13.right, an exit that g0 never takes.
-
-seed 16, mutant 547, FlipComparison in `c2`: equivalent. No statement after the descent reads depth14, and a level that descended leaves with the exit of its callee. The mutant stops descending at depth14 = 1 where the program stops at 0, so the body runs once in both, with the same host calls, and gives ok with the same payload. [E-Exhaust] For depth14 ≥ 1 only the program asks for the frame of c2(0). A refusal there ends it exhausted where the mutant goes on.
+seed 16, mutant 597, ShiftLiteral in `c2`: valid. The mutant refuses c2 for depth14 = 3, which the program admits. A stronger precondition only removes entries: the one call of c2 is its own, with depth14 - 1 where depth14 is 1 to 2, and the audit drew its entries for the mutant. For each of those the two bodies are the same.
 
 seed 17, mutant 97, RemoveStatement in `g0`: equivalent. The removed statement makes r24, a shared borrow of v23 that no statement reads, and writes nothing, so the statements after it read and write the same places in both. [E-Exhaust] Only the program asks for r24. A refusal there ends it exhausted where the mutant goes on.
 
@@ -278,11 +288,15 @@ seed 18, mutant 267, SwapStatements in `w0`: equivalent. No statement of the pro
 
 seed 18, mutant 653, ShiftLiteral in `w1`: equivalent. v8.m2 is p2, and v8.m2 < 8 and v8.m2 < 9 differ only where p2 is 8. There p2 ÷ 5 is 1 and p2 ÷ 4 is 2, so the first arm of v11 is chosen and v11 is p1 in both. Nothing reads v11 either: b13 faults "key" next, and its contingency escalates.
 
-seed 19, mutant 99, ShiftLiteral in `g1`: equivalent. 4294967295 mod 3 is 0 and 4294967295 mod 2 is 1, both less than 5, so v1 is true in both. No statement reads v1.
-
-seed 19, mutant 191, ShiftLiteral in `g2`: equivalent. Every integer mod 1 is 0: (-4 + -6 * 5) mod 1 and (-4 + -5 * 5) mod 1 are both 0, so v8 is 0 and v11 holds the same struct.
+seed 19, mutant 197, FlipComparison in `g1`: equivalent. No statement reads v8.
 
 seed 20, mutant 222, ExtendBorrow in `c0`: equivalent. The extra shared reborrow of r5 is never read. It leaves its referent available to all the original statements. [E-Exhaust] The additional reference to r5 can be refused on a run where the original returns miss.
+
+seed 21, mutant 166, ShiftLiteral in `c0`: equivalent. w1 is a copy of p3 that nothing reads after the moves, both arms of w3 go on, and a move asks for no storage.
+
+seed 21, mutant 169, ShiftLiteral in `c0`: equivalent. As mutant 166: the changed move is one of the copy w1, which nothing reads.
+
+seed 21, mutant 173, ShiftLiteral in `c0`: equivalent. g1 reads its parameter in v14 alone, where q0 gave right, and nothing reads v14. p0 mod 4 - v8 is -2 for -9 and -3 for -10, both within i8. The request of g1 to the host is the same.
 
 seed 23, mutant 57, RepeatSpawn in `g1`: equivalent. g0 asks no host and emits nothing: it borrows a field of p2, binds two strings and exits more {0}, so a second member of the same spawn adds no event. g1 never takes a member from u2, and its last statement faults, which releases u2 with the members left in it in both versions. [E-Exhaust] Only the mutant asks for the extra task and the values of its turn. A refusal there ends it exhausted where the program goes on.
 
@@ -313,8 +327,6 @@ seed 26, mutant 92, FlipComparison in `g1`: equivalent. The changed comparison i
 seed 26, mutant 472, SwapStatements in `take_promised`: equivalent. The program calls take_promised nowhere: its one episode, in c0, makes two promises, passes the first future to forget_promised, abandons the first promise and gives the second, and no task takes. No run starts at take_promised either, since its signature holds a future ([W17]). Even in a run of it, the two swapped exits are guarded by two arms of the one decision t, so at most one of them runs.
 
 seed 27, mutant 118, ShiftLiteral in `c0`: equivalent. The obligation reads no name: (3 + 0) ÷ 5 and (3 + 0) ÷ 6 are both 0, so it holds in both.
-
-seed 29, mutant 203, ShiftLiteral in `j1`: valid. j1(7) returns some {} in the original because 7 mod 6 mod 2 = 1. In the mutant 7 mod 7 mod 2 = 0 and j1 returns miss {}. The audit found 80 different observations in 1936 runs.
 
 seed 30, mutant 32, ShiftLiteral in `g0`: equivalent. p2.m0 is a u32, so p2.m0 mod 3 is at most 2 and p2.m0 mod 4 at most 3, and either divided by 8 is 0. v1 is 0 in both.
 
@@ -348,24 +360,24 @@ seed 35, mutant 532, ShiftLiteral in `w1`: equivalent. No statement of the progr
 
 seed 35, mutant 600, ShiftLiteral in `c2`: equivalent. Only the first field of the payload of v1 changes, from 18 to 9, and nothing reads it: v1 is read only by the comparison r4 ≠ v1 in t5, and r4 borrows v1, so the comparison is false in both.
 
-seed 37, mutant 162, ShiftLiteral in `g0`: equivalent. The changed binding is on d12.high, and no run selects d12. g0 abandons v2 before the form, so the take of d5 is complete where the form is entered, and the host is not asked for q1 ([E-First]). The form selects d8.done where the member of u7 has had a turn by then and d5.abandoned where it has not, never d12, so v13 is the same in both.
+seed 37, mutant 200, ShiftLiteral in `g0`: valid. v32 is 12 in the mutant and 8 in the program, so the last await asks the host for q0(6) and not for q0(4). Both are admitted. The audit observed 384 differences, all after that request.
 
-seed 37, mutant 260, ExtendBorrow in `g0`: equivalent. z0 is a shared borrow of v40, the payload of hit from e1, and nothing reads z0 or writes v40 after it, so the longer loan conflicts with nothing and changes no value. [E-Exhaust] Only the mutant asks for z0, where d39 selected hit. A refusal there ends it exhausted where the program goes on to await q0.
+seed 37, mutant 222, ShiftLiteral in `g0`: equivalent. No statement reads v38, and neither side of the changed comparison can fault.
 
-seed 37, mutant 378, ShiftLiteral in `g1`: equivalent. 0 > 4 is false, so the changed conditional gives 2 in the program and 1 in the mutant, and both are below u8.max, which the other side gives since v6 = v6. The disjunction is true in both and v7 is 5 - 1 * 4 = 1. Nothing reads v7 either: g1 exits after it.
+seed 37, mutant 279, ExtendBorrow in `g0`: equivalent. z0 is a shared borrow of v40, the payload of hit from e1, and nothing reads z0 or writes v40 after it, so the longer loan conflicts with nothing. [E-Exhaust] Only the mutant asks for z0, where d39 selected hit. A refusal there ends it exhausted where the program leaves by high.
 
-seed 37, mutant 438, SwapStatements in `c0`: equivalent. r34 borrows p3 and v35 clones v1: neither reads what the other binds or writes anything, nothing reads either, and c0 exits after them. Each makes a value and no event comes between them, so a refusal of either request ends both versions exhausted with the same events.
+seed 37, mutant 339, RemoveStatement in `g1`: equivalent. No statement reads v7, and its value, 5 - 1 * 4, is computed without a fault. [E-Exhaust] Only the program asks for v7. A refusal there ends it exhausted where the mutant goes on to its exit.
 
-seed 37, mutant 587, ShiftLiteral in `c0`: equivalent. 5 mod 5 is 0, so the left side is 0, and 0 < 3 and 0 < 4 both hold: t33 is true in both, and the ⊥ on t33.false is never reached.
+seed 37, mutant 974, DropGuard in `c2`: equivalent. 4294967295 mod 6 is 3, so t2 is true on every run, as the ⊥ on t2.false states, and ⊤ and t2.true are the same histories.
 
-seed 37, mutant 929, ShiftLiteral in `c1`: equivalent. c1 has a callable parameter, so the host invokes it at no entry ([W14]), and it runs only as the instance that c2 calls with y5 ↦ v3 + 1, where v3 is 1: v1 = p4(9) is 2. -3 ≥ 2 is false, so the conditional gives 2 mod 7 - 2 mod 5 = 0 in the program and 2 mod 7 - 2 mod 6 = 0 in the mutant, and p0.m0 is 0 ≥ 2 mod 8, false, in both.
+seed 38, mutant 172, ShiftLiteral in `c0`: equivalent. No label mentions t4, so the program goes on in the same way whatever it gives.
 
-seed 38, mutant 54, DropGuard in `j0`: valid. No statement calls j0, and the harness runs it as an entry. Where p0 is false the original exits done {} and the mutant right {}, both declared exits without a payload, so the end of the run differs: the audit observed 192 differences with the same hosts and entry arguments. No rule asks that an exit be guarded.
+seed 38, mutant 189, ShiftLiteral in `c0`: equivalent. 5 mod 5 is 0, so the left side of the comparison in the obligation is 0 in both, and it states the value of v5 in both.
 
-seed 38, mutant 102, RemoveStatement in `w0`: equivalent. No statement of the program supervises w0, so it never runs. Even there, nothing enters its contingency: the body has no fault, calls only k1, which declares none, and ends with terminate.
+seed 38, mutant 326, ShiftLiteral in `c1`: equivalent. The changed test chooses between 0 and 0.
 
-seed 38, mutant 508, ShiftLiteral in `c2`: equivalent. c0 has one exit, high, so d2.stop is false on every run, and d19, under d2.stop ∧ d8.stop, never runs.
+seed 38, mutant 410, ShiftLiteral in `c1`: equivalent. c0 has one exit, high, so d12 gives neither right nor stop and d23 never runs.
 
 seed 39, mutant 123, SwapStatements in `c0`: equivalent. v5 is 5 * (5 -% 1) - 7 = 13 and v6 is u32(0 * 127 - i8(-1)) = 1. Neither reads the other, and the obligation after them states v6 in both orders.
 
-seed 40, mutant 168, ExtendBorrow in `c0`: equivalent. No run reaches the added statement: q0 answers hit only where its first argument is at least 8, b23 asks it with 0, and so b23 leaves c0 by ■ low on every run, as the ⊥ under b23.done states. Were it reached, r8 is a shared borrow of p2 and nothing writes p2 after it, so the longer loan conflicts with nothing.
+seed 40, mutant 214, ShiftLiteral in `c0`: valid. p2 is lent to the entry exclusively, and the mutant exchanges its elements 2 and 1 where the program exchanges 2 and 0. The audit observed 72 differences, each in what the run leaves in p2 alone. The element read under w10.moved goes into w11, which nothing reads.

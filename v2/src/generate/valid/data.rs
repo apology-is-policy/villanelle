@@ -308,7 +308,7 @@ impl Spot {
         }
     }
 
-    pub(super) fn set(&self, env: &mut Env, know: Know) {
+    fn set(&self, env: &mut Env, know: Know) {
         if let Some(seen) = know_at(env, &self.root, &self.steps) {
             *seen = know;
         }

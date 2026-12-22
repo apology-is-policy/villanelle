@@ -3496,7 +3496,7 @@ call, and nothing that the call does frees it, since the callee reaches it
 only through the borrow ([B1]), and a write or a push changes it in place.
 Both loads of the vector then leave the loop. A borrow of a struct, a variant
 or an outcome carries none yet (a struct does since 14 December, section
-16.211).
+16.211, and the others since 22 December, section 16.638).
 `a_borrowed_parameter_is_aligned_and_dereferenceable_for_the_call_rb6`
 asks for the attributes of seven
 parameters at both widths, in the control and its entry; four breaks each
@@ -8824,7 +8824,7 @@ its C entry, as one that borrows a scalar, a string, a vector or a map
 does since section 16.34 (`borrow_attributes`). The reason is the one
 given there: what it borrows is a place that outlives the call, and
 nothing that the call does frees it. A borrow of a variant or of an
-outcome carries none yet.
+outcome carries them since 22 December (section 16.638).
 
 The attribute promises LLVM that so many bytes may be read, so a size
 greater than the struct's would be a wrong promise.
@@ -21976,44 +21976,62 @@ Each of the 38 breaks of the changed lines fails a case. Drafted by Astra.
 
 `vn2 fuzz --slice 5` writes `swap` and `slide` (`v2/src/generate/valid/moves.rs`).
 Until then no generated program had either, and no campaign could say anything of
-them. One program of slice 5 in four may have them (`Generator.moves`), and every
-choice of the step but an integer drawn as any other comes from a random source of
-its own (`turns`). A program in which none is written is the program it was: the
-first @N14 programs of each of slices 1 to 4 are the same bytes as before (`vn2
-fuzz --slice S --seed 1 --count @N14 --show`), and of the first 900 of slice 5, 60
-changed, each with 1 or more of the 71 exchanges and 85 block moves.
+them. One program of slice 5 in four may have them (`Generator.moves`). Of the
+first 900 programs 131 do, with 346 exchanges and 370 block moves. 386 of the 716
+are in a vector that may be written, and what they leave can show: behind a
+parameter of the entry, in a later statement, at an exit. The other 330 are in 163
+copies of vectors that may only be read. Nothing shows what is left in a copy, so
+those runs say only that the checker, the two semantics and compiled code go
+through them.
 
-The step takes a vector that may be written, a name, a field or what is behind an
-exclusive borrow, or binds a copy of one that may only be read. It moves elements
-one to three times. An index is a small literal, `len(v) ÷ 2`, `len(v) - n` where
-the length is known to reach `n`, or an integer drawn as any other. On a hit both
-indices are below the length and on a miss one is not, which the statements after
-the step rely on. A copy is given to an extern control that is shown a vector of
-its type, where the program has one, so that what the moves left is in the events
-of the run.
+The step moves elements one to three times before another statement. An index is a
+small literal, `len(v) ÷ 2`, `len(v) - n` or `x mod len(v)` where the length is
+known to reach it, or a name of the type `usize`. The two are drawn alone, so they
+are equal at times. After a hit one of the two elements is read at times, which
+the checker must prove from the hit.
 
-**Tests.** `moves_leave_what_the_rust_library_leaves`, in the module, writes 192
-steps for a vector behind an exclusive borrow and 192 for a copy, each as a control
-that exits with the vector on every history. The checker accepts each. For five
-vectors of 0 to 7 elements both semantics leave what `Vec::swap`, or `Vec::remove`
-and `Vec::insert`, leave, and what the generator knows of the length holds. Four
-faults each fail it: a length known one too long after a hit or one too short after
-a miss, a hit that the generator does not go on with, and an exchange in the place
-of the block move in the interpreter.
-`v2/tests/generated_moves.rs` counts the programs and runs the campaigns of seeds
-14 and 19 with their mutants and their compiled code. The two tests of
-`v2/tests/harness.rs` that ask for every construct ask for these too. Seed 59
-supervised a named boundary with a float in both until its program gained a block
-move, and seed 315 does now.
+Nothing else of a program knows of its moves. Their names, `w1` and on, have a count
+of their own, and every choice comes from a random source of its own. The step takes
+no vector whose write would end what is known of another name. So a program without
+the lines of its moves is, byte for byte, the program that was written before there
+were any. An earlier version of the step split the histories as another decision
+does. That took room and names from the statements after it, and forms that other
+tests count were written less.
+
+**Tests.** `a_program_without_its_moves_is_the_one_before_them`, in the module, takes
+the lines out of the programs of 600 seeds. `moves_leave_what_the_rust_library_leaves`
+writes 192 steps for a vector behind an exclusive borrow and 192 for a copy, each as
+a control that exits with the vector. The checker accepts each, and both semantics
+leave what `Vec::swap`, or `Vec::remove` and `Vec::insert`, leave.
+`v2/tests/generated_moves.rs` counts the programs and runs the campaigns of seeds 14
+and 19 with their mutants and their compiled code.
 
 @CAMPAIGN
 
 **Audit.** The hundred explained mutants of slice 5 were drawn again
-(`v2/tests/audit/slice5.txt`). Two of the first forty programs changed, 14 and 19.
-Three mutants left the draw and three came in, two of them equivalent and one
-valid, and there is no gap of the checker among the hundred.
+(`v2/tests/audit/slice5.txt`). Eight of the first forty programs changed. Twenty
+mutants left the draw and twenty came in, 17 of them equivalent and three valid. No
+mutant of the hundred shows a gap of the checker.
 
 The code asked no question of the specification.
+
+### 16.638 A borrowed variant or outcome is dereferenceable, 22 December 2026
+
+A parameter of a control that borrows a variant or an outcome carries the `align` and
+the `dereferenceable` of its whole size, as one that borrows a struct does since
+section 16.211 (`borrow_attributes`). Such a value has room for the payload of each
+alternative, whichever it holds, so all of it may be read. One without a payload in
+any alternative is an `i32`.
+
+`a_borrowed_variant_or_outcome_is_dereferenceable_for_its_size`
+(`v2/tests/borrowed_variant_attributes.rs`) asks three things to agree for three
+variants and two outcomes at both widths, as the test of section 16.211 does: the
+size and the alignment of the type in C, the size that LLVM gives it, and the
+attributes. A C host calls a control on each at `-O0` and `-O2`, and one of them
+reads the last field of the largest payload. An exclusive borrow has the attributes
+beside its `noalias`. Five faults each fail it: no attribute, the size plus one, the
+alignment of a pointer for each, the size of the tag, and the size of the smaller
+payload. No time was measured.
 
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
