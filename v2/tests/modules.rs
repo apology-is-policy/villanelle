@@ -4026,3 +4026,88 @@ pub control bound() ■ answer {n:u32}
         );
     }
 }
+
+#[test]
+fn an_implementation_requires_owned_types_even_when_its_trait_has_no_method_rs45() {
+    let entry = caller_rs29("");
+    let lib = "trait stored
+│ type item
+│ type peer
+╵
+
+struct row {id:u32}
+
+view struct lens {n:&u32}
+
+view struct part<t> {v:&t}
+
+implement stored for row
+│ type item := peer
+│ type peer := u32
+╵
+
+pub control bound() ■ answer {n:u32}
+│ ■ answer {7}
+╵";
+    for ty in ["row", "u32", "box<row>", "[row]"] {
+        done_and_accepted_rs29(&entry, &lib.replace("for row", &format!("for {ty}")));
+        done_and_accepted_rs29(
+            &entry,
+            &lib.replace("peer := u32", &format!("peer := {ty}")),
+        );
+    }
+    for ty in [
+        "&u32",
+        "&~row",
+        "lens",
+        "part<u32>",
+        "[lens]",
+        "box<part<u32>>",
+        "lens ⇀ u32",
+        "u32 ⇀ part<u32>",
+    ] {
+        for code in [
+            lib.replace("for row", &format!("for {ty}")),
+            lib.replace("peer := u32", &format!("peer := {ty}")),
+        ] {
+            refused_rs29(&entry, &code, "W6", "implementation needs an owned type");
+        }
+    }
+    // A type of this trait can have the name of a view in its file.
+    done_and_accepted_rs29(&entry, &lib.replace("lens", "item"));
+}
+
+#[test]
+fn the_iterator_can_be_a_view_while_its_item_is_owned_rs45() {
+    let entry = caller_rs29("");
+    let lib = "view struct cursor<t> {values: &[t], at: usize}
+
+implement iterator for cursor<u32>
+│ type item := u32
+│ control next(it: &~cursor<u32>) ■ found {value: &u32 ∈ it.*} │ finished
+│ │ ? it.at ≥ len(it.values) → ■ finished
+│ │ value: &u32 := it.values[it.at]
+│ │ it.at ← it.at + 1
+│ │ ■ found {value}
+│ ╵
+╵
+
+struct tag<t> {v:u32}
+
+control scan<p: iterator>(source: p) ■ answer {n:u32}
+│ ∀ x ∈ source
+│ ║ ■ answer {7}
+│ ■ answer {19}
+╵
+
+pub control bound() ■ answer {n:u32}
+│ values: [u32] := [4,5]
+│ c: cursor<u32> := cursor {&values, 0}
+│ forward scan(c)
+╵";
+    done_and_accepted_rs29(&entry, lib);
+    for ty in ["self", "cursor<u32>", "&u32", "[cursor<u32>]"] {
+        let wrong = lib.replace("type item := u32", &format!("type item := {ty}"));
+        refused_rs29(&entry, &wrong, "W6", "implementation needs an owned type");
+    }
+}

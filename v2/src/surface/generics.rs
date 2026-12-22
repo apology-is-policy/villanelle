@@ -362,6 +362,38 @@ impl<'a> TraitNames<'a> {
         self.views.contains(name)
     }
 
+    // [U25, W6] Concrete implementations have owned types.
+    // The state of an iterator is the one view allowed as a
+    // target. Its item must still be owned. Check each definition
+    // in the scope that gives a name its meaning.
+    fn require_owned(
+        &self,
+        ty: &Type,
+        members: &[String],
+        iterator_self: bool,
+        line: u32,
+    ) -> Result<(), Error> {
+        for component in super::written_components(ty) {
+            let borrowed = match component {
+                Type::Ref(..) => true,
+                Type::Named(name) if name == "self" => iterator_self,
+                Type::Named(name) => !members.contains(name) && self.is_view(name),
+                Type::Applied(name, _) => self.is_view(name),
+                _ => false,
+            };
+            if borrowed {
+                return fail(
+                    line,
+                    "W6",
+                    format!(
+                        "the type `{component}` is a borrow or view where the implementation needs an owned type"
+                    ),
+                );
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn has_contract(&self, name: &str) -> bool {
         self.outcomes.contains(name) || self.controls.contains(name)
     }
@@ -556,6 +588,9 @@ impl Instances {
         }
         let mut ty = implementation.ty.clone();
         self.walk_type(&mut ty, line, Some(&TraitScope { types: None, names }))?;
+        if trait_name != ITERATOR {
+            names.require_owned(&ty, &[], false, line)?;
+        }
         self.close_type(&mut ty, line)?;
         // [U25] `self` names the implementing type in the assignments
         // of associated types as well as in the signatures and bodies.
@@ -658,6 +693,7 @@ impl Instances {
                     names,
                 }),
             )?;
+            names.require_owned(&value, &declared.types, trait_name == ITERATOR, member.line)?;
             substitute(&mut value, &map, member.line)?;
             no_cell(
                 &format!("the associated type `{name}` of an implementation is"),
