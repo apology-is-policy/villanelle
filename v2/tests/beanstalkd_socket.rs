@@ -516,3 +516,13 @@ fn reopen_a_migrated_job_after_a_failed_write_or_removal() {
         "65 migration attempts and 130 fresh views after closing the writers\n",
     );
 }
+
+#[test]
+fn a_failed_deletion_reappears_only_when_a_new_reader_reopens_the_files() {
+    fixture(
+        "log_real_delete",
+        &["directory", "writer", "segment", "scan", "clock"],
+        Some("tests/beanstalkd/log_real_delete.rails"),
+        "290 deletions after replay and 1130 fresh views of the files\n",
+    );
+}
