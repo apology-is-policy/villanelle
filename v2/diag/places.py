@@ -36,7 +36,17 @@ xgo:
 def branchy(ir):
     (out / "a.ll").write_text(ir); sh(sys.executable, "v2/diag/branchy.py", out / "a.ll", out / "b.ll"); return (out / "b.ll").read_text()
 OLD = os.environ["OLD_VN2"]
-FORMS = {"": lambda ir: ir, "old": lambda ir: v2_measure.declared(sh(OLD, "emit-llvm", here / program))[0], "branchy": branchy, "owned": owned}
+import re
+LIKELY, RARE = ', !prof !{!"branch_weights", i32 1023, i32 1}', ', !prof !{!"branch_weights", i32 1, i32 1023}'
+def marked(ir, *parts):
+    """The branches of a take (`tail`) and of a push (`grow`) with weights: the rest of a tail is likely, a copy and a growth are not."""
+    if "tail" in parts:
+        ir, n = re.subn(r"(?m)^(  br i1 %\w+, label %take_rest_\d+, label %take_whole_\d+)$", r"\1" + LIKELY, ir); assert n, "no take"
+        ir = re.sub(r"(?m)^(  br i1 %\w+, label %take_own_\d+, label %take_first_\d+)$", r"\1" + RARE, ir)
+    if "grow" in parts:
+        ir = re.sub(r"(?m)^(  br i1 %\w+, label %push_grow_\d+, label %push_put_\d+)$", r"\1" + RARE, ir)
+    return ir
+FORMS = {"tail": lambda ir: marked(ir, "tail"), "tailgrow": lambda ir: marked(ir, "tail", "grow"), "oldgrow": lambda ir: marked(FORMS["old"](ir), "grow"), "": lambda ir: ir, "old": lambda ir: v2_measure.declared(sh(OLD, "emit-llvm", here / program))[0], "branchy": branchy, "owned": owned}
 mean = lambda v: math.exp(sum(map(math.log, v)) / len(v)); table = {}
 for spec in rest[cut + 1:]:
     kernel, cases = spec.split(":", 1); cases = cases.split(","); got = []
