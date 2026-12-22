@@ -683,3 +683,30 @@ fn the_file_listener_announces_readiness_and_closes_after_the_workers() {
         24,
     );
 }
+
+#[test]
+fn read_named_jobs_from_ordered_files_and_stop_at_the_first_bad_frame() {
+    check_transport(
+        "tests/beanstalkd/log_loader.rails",
+        include_str!("beanstalkd/log_loader.rails"),
+        63,
+    );
+}
+
+#[test]
+fn discover_the_last_writer_and_recover_all_tubes_before_placing_jobs() {
+    check_transport(
+        "tests/beanstalkd/log_restart.rails",
+        include_str!("beanstalkd/log_restart.rails"),
+        60,
+    );
+}
+
+#[test]
+fn each_recovered_name_refers_to_its_own_queue_and_exactly_one_ready_job() {
+    check_transport(
+        "tests/beanstalkd/log_index.rails",
+        include_str!("beanstalkd/log_index.rails"),
+        37,
+    );
+}

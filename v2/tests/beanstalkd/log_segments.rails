@@ -1,0 +1,66 @@
+import "../../applications/beanstalkd/buried.rails" as list
+import "../../applications/beanstalkd/log_jobs.rails" as replay
+import "../../applications/beanstalkd/log_segments.rails" as segment
+import "../../applications/beanstalkd/tubes.rails" as catalog
+
+control snapshot(s: &replay.book)
+    ■ seen {names: [u8], jobs: [u64], bodies: [u8]} │ broken
+│ ~names: [u8] := []
+│ ∀ slot ∈ s.tubes.order
+│ ║ Δ catalog.check(s.tubes, slot): live │ missing → ■ broken │ inconsistent → ■ broken
+│ ║ raw: &[u8] := bytes(s.tubes.labels[slot].name)
+│ ║ ∀ letter ∈ raw
+│ ║ ║ names.push(letter)
+│ ║ names.push(0)
+│ ~jobs: [u64] := []
+│ ~bodies: [u8] := []
+│ ~i := s.head
+│ ~left := s.count
+│ ↻ walk
+│ ║ ? left = 0 →
+│ ║ ┆ ? i ≠ s.head → ■ broken
+│ ║ ┆ ■ seen {names, jobs, bodies}
+│ ║ ? i ≥ len(s.targets) ∨ i ≥ len(s.pool.directory.rows) → ■ broken
+│ ║ Δ s.pool.directory.rows[i]: live {j} │ vacant → ■ broken │ receiving → ■ broken
+│ ║ ? j.file ≠ 17 ∨ j.ttr ≠ 13 → ■ broken
+│ ║ jobs.push(j.id)
+│ ║ jobs.push(u64(j.tube))
+│ ║ jobs.push(u64(j.priority))
+│ ║ Δ s.targets[i]
+│ ║ ├ ready  → jobs.push(1)
+│ ║ ├ buried → jobs.push(3)
+│ ║ └ delayed {until} →
+│ ║   ┆ ? until ≠ 99000 → ■ broken
+│ ║   ┆ jobs.push(4)
+│ ║ ∀ byte ∈ j.data
+│ ║ ║ bodies.push(byte)
+│ ║ Δ list.neighbors(s.pool.links, s.head, s.count, i)
+│ ║ ├ linked {before, after}
+│ ║ ├ missing      → ■ broken
+│ ║ └ inconsistent → ■ broken
+│ ║ i ← after
+│ ║ left ← left - 1
+│ ║ ↑ walk
+╵
+
+pub control play(data: &[u8], limit: u32, damage: u8)
+    ■ read {used: usize, next: u64, names: [u8], jobs: [u64], bodies: [u8]}
+    ■ unsupported {version: u32}
+    ■ incomplete {offset: usize}
+    ■ invalid {offset: usize}
+    ■ too_big {offset: usize}
+    ■ stale │ broken
+│ Δ replay.begin(): made {~s}
+│ ? damage = 1 → s.tubes.order ← []
+│ ? damage = 2 →
+│ ┆ Δ s.pool.directory.index.insert(1, 0): inserted │ replaced → ■ broken
+│ Δ segment.read(~s, limit, data, 17)
+│ ├ loaded {used}
+│ ├ unsupported {version} → ■ unsupported {version}
+│ ├ incomplete {offset}   → ■ incomplete {offset}
+│ ├ invalid {offset}      → ■ invalid {offset}
+│ ├ too_big {offset}      → ■ too_big {offset}
+│ └ inconsistent          → ■ stale
+│ Δ snapshot(s): seen {names, jobs, bodies} │ broken → ■ broken
+│ ■ read {used, s.pool.directory.next_id, names, jobs, bodies}
+╵
