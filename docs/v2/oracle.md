@@ -22240,6 +22240,69 @@ answers and were changed: three accepted an outcome beside a control with anothe
 contract, and one read `trim(s)` as the text operation in a file with a control
 `trim`.
 
+### 16.643 The exit of phase 5, item by item, 22 December 2026
+
+The plan states the exit of phase 5 in one sentence, and no document said which part
+of it was met. Section 12 of the [review](review.md) takes it apart: each condition
+with its evidence, and one row for each form of phase 5 with its rules, the tests that
+run it, refuse a misuse of it and compile it, and the constructs that the generator
+has to reach. `v2/tests/phase_five_exit.rs` reads the table, so a test that is renamed
+or a construct that is no longer generated fails there.
+
+Two things were missing when the table was written, and are there now:
+
+- *An empty vector is disposed of without a filler arm.* The third workaround that
+  phase 1 was accepted with (O5 of the corpus) had no program that answered it.
+  `tests/slice2_surface/empty_vectors.rails` does: `Δ take(▾v): item → ⊥ │ empty`
+  ends a vector that is known to be empty.
+- *The sort was compared through two versions of LLVM.* The machines compile our module
+  with their own Clang (15 or 18), and `rustc` brings LLVM 22. With `rustc`'s own `opt`
+  and `llc` on both sides none of 2,592 ratios on six machines is over 1.2, the worst
+  being 1.162 (`experiments/collections_review/powersort_native/same_llvm`).
+
+### 16.644 Generated generic code, 22 December 2026
+
+The checker reads a generic declaration once, at abstract types ([T1a], [U24]), and
+what it accepts there is used at any type. No generated program had a generic
+declaration, so only the library and the hand-written tests held the two together.
+
+One seed in eight of slice 5 has a generic program beside its other one now
+(`v2/src/fuzz/generics.rs`). A generic control goes through three to seven steps on two
+vectors of items that it knows nothing of but a trait bound: it moves an item, passes
+one through a generic variant or struct, exchanges and slides items, cuts, turns and
+sifts a vector, asks the bound's control about an item, and repeats steps. It is used at
+five types: a number, a text, bytes, a struct of two boxes and a struct with a resource
+of the host. A value of each type stands for a number, and a model on plain numbers says
+what every run must give, so the five answers are compared with something that is not
+Villanelle.
+
+A mutant changes one line of the generic code. One that the checker accepts at the
+abstract types has to be accepted at each of the five, no run of it may be stuck, and
+all five must give the same answer. The third condition is a theorem about code that
+knows nothing of its type, and it needs no expected output.
+
+`v2/tests/generated_generics.rs` counts the programs (105 of the first 900 seeds, with
+every step in 26 to 51 of them), runs six of them in both interpreters and in compiled
+code (240 and 480 runs), and tries their 45 mutants: 15 are not read, 12 are refused
+with a stuck run in 11, and 18 are accepted, of which 5 give another answer than the
+program and the same one at every type. @T1ABREAKS
+
+### 16.645 Every string that the harness gives has storage of its own, 22 December 2026
+
+The native harness counts the allocations that a run leaves (RB11). It wrote the
+strings that it gave a run as constants, with a capacity of zero, and a release leaves
+such a string alone. A program that never released a string it was given, or released
+it twice, therefore ended as the oracle's run did (finding RB7).
+
+A string with text is now copied into storage of its own before the run, as a vector
+was already, whether it is an argument of the entry or an answer of a host. An empty
+string still has none.
+
+`a_string_that_the_harness_gives_is_released_once_rb7` (`v2/tests/backend_slice2.rs`)
+takes the releases out of a program, or doubles them, and sees every run that was given
+text fail. With all releases of strings taken out of the programs of slice 2, 250 of
+their 662 runs show it, where 68 did before. No program had such a fault (@RB7).
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
