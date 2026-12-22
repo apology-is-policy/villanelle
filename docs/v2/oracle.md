@@ -21532,11 +21532,11 @@ Fixtures: `log_booking` (95 cases), `log_current` (104), `log_writers` (97),
 `log_tail` (92), `log_rotate` (88), `log_reach` (79) and `log_prefix` (30).
 `log_same_file` compares 567 sequences of three writes byte by byte.
 
-Of 162 breaks 132 fail a case, the checker refuses 15 and three do not elaborate.
-Twelve change no run: nine are answers that the plan of the range or the
-booking before them excludes, one makes a contract say less, one chooses the
-other of two ways to take the first file out of the vector, and one is a limit
-that the reading of the last file has checked.
+Of 162 breaks 132 fail a case, the checker refuses 15 and three do not
+elaborate. Twelve change no run: nine are answers that the plan of the range or
+the booking before them excludes, one makes a contract say less, one chooses
+the other of two ways to take the first file out of the vector, and one is a
+limit that the reading of the last file has checked.
 Drafted by Astra.
 
 ### 16.624 A write that ends in another file, 22 December 2026
