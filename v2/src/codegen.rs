@@ -9573,7 +9573,7 @@ pub fn emit_llvm(program: &Program, usize_bits: u32) -> Result<String, String> {
     out.push_str(&decls_out);
     out.push_str(&body_out);
     out.push_str(&helpers_out);
-    Ok(out)
+    Ok(loops::hidden(&out, usize_bits))
 }
 
 fn control_parameters(control: &Control) -> Vec<(String, Type)> {

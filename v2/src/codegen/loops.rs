@@ -1,4 +1,19 @@
-//! Where a loop begins in the machine code (review finding RB37).
+//! What a loop of a module asks of LLVM.
+//!
+//! # What leaves a loop (review finding RB38)
+//!
+//! A path that leaves a loop often computes addresses from the place where the
+//! loop stopped: a merge walks to the end of a run, and then reads and writes
+//! from there. LLVM's loop strength reduction sees those computations and
+//! gives the loop a running value for each of them. A scan of two loads and
+//! two comparisons then took 15 instructions a round, where it needs 6. So a
+//! path that leaves a loop takes the loop's own integers of an address's
+//! width through [`HIDDEN`], an empty piece of assembly that gives back what
+//! it was given: LLVM keeps the value and no longer knows that it is one of
+//! the loop's. No instruction comes of it, and where the path does not use
+//! the value LLVM takes it away.
+//!
+//! # Where a loop begins (review finding RB37)
 //!
 //! A linker puts a function at a multiple of 16 bytes, so the same loop lies
 //! across the end of a line of the instruction cache in one program and not
@@ -12,13 +27,19 @@
 //! x86-64 the slowest of the four places gains more than that costs. On Arm
 //! it does not, and `vn2 emit-llvm` leaves such a module as it is.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write;
 
 const ALIGNMENT: u32 = 32;
 
+/// An operand that the result repeats. It reads and writes nothing, so a call
+/// whose result is not used goes away.
+const HIDDEN: &str = "asm \"\", \"=r,0\"";
+
 struct Block<'a> {
     label: &'a str,
+    /// The first line after the label.
+    start: usize,
     /// The line that ends its last instruction, and where that branches to.
     end: usize,
     targets: Vec<&'a str>,
@@ -30,19 +51,7 @@ pub(super) fn aligned(ir: &str) -> String {
     let lines: Vec<&str> = ir.lines().collect();
     let mut closing: BTreeMap<usize, usize> = BTreeMap::new();
     let mut loops = 0;
-    let mut at = 0;
-    while at < lines.len() {
-        if !lines[at].starts_with("define ") {
-            at += 1;
-            continue;
-        }
-        while !lines[at].trim_end().ends_with('{') {
-            at += 1;
-        }
-        let first = at + 1;
-        while lines[at] != "}" {
-            at += 1;
-        }
+    for (first, at) in functions(&lines) {
         let mut nodes = HashMap::new();
         for (line, head) in branches_back(&blocks(&lines, first, at)) {
             let node = *nodes.entry(head).or_insert_with(|| {
@@ -74,10 +83,126 @@ pub(super) fn aligned(ir: &str) -> String {
     out
 }
 
+/// The module `ir` whose loops keep to themselves the values that they stop at.
+/// A loop's own are the integers of `bits` bits that its closing branches
+/// write, and a path leaves it at a block that only its blocks lead to.
+pub(super) fn hidden(ir: &str, bits: u32) -> String {
+    let lines: Vec<&str> = ir.lines().collect();
+    // The slots to hide before the line that has the key as its number.
+    let mut leaving: BTreeMap<usize, BTreeSet<&str>> = BTreeMap::new();
+    for (first, end) in functions(&lines) {
+        let blocks = blocks(&lines, first, end);
+        let known = by_label(&blocks);
+        // The blocks that lead to each block, of those that the entry leads to.
+        let mut before = vec![Vec::new(); blocks.len()];
+        let mut met = BTreeSet::from([0]);
+        let mut next = vec![0];
+        while let Some(index) = next.pop() {
+            for &target in blocks[index].targets.iter().filter_map(|t| known.get(t)) {
+                before[target].push(index);
+                if met.insert(target) {
+                    next.push(target);
+                }
+            }
+        }
+        let place = format!(" = alloca i{bits}");
+        let slots: BTreeSet<&str> = lines[first..end]
+            .iter()
+            .filter_map(|line| line.trim_start().strip_suffix(&place))
+            .filter(|name| name.starts_with("%slot_"))
+            .collect();
+        let mut loops: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+        for (line, head) in branches_back(&blocks) {
+            let closing = blocks.iter().position(|block| block.end == line);
+            loops.entry(head).or_default().extend(closing);
+        }
+        for (head, closing) in loops {
+            let written = format!("store i{bits} ");
+            let own: BTreeSet<&str> = closing
+                .iter()
+                .flat_map(|block| &lines[blocks[*block].start..blocks[*block].end])
+                .filter_map(|line| line.trim_start().strip_prefix(&written))
+                .filter_map(|store| store.split_once(", ptr "))
+                .filter_map(|(_, slot)| slots.get(slot).copied())
+                .collect();
+            let inside = within(&before, head, &closing);
+            for (index, block) in blocks.iter().enumerate() {
+                let leaves = !inside.contains(&index)
+                    && !before[index].is_empty()
+                    && before[index].iter().all(|from| inside.contains(from));
+                if leaves && !own.is_empty() {
+                    let mut at = block.start;
+                    while lines[at].contains(" = phi ") {
+                        at += 1;
+                    }
+                    leaving.entry(at).or_default().extend(&own);
+                }
+            }
+        }
+    }
+    let mut out = String::with_capacity(ir.len() + 160 * leaving.len());
+    let mut made = 0;
+    for (at, line) in lines.iter().enumerate() {
+        for slot in leaving.get(&at).into_iter().flatten() {
+            let _ = writeln!(out, "  %stop{made}.is = load i{bits}, ptr {slot}");
+            let _ = writeln!(
+                out,
+                "  %stop{made} = call i{bits} {HIDDEN}(i{bits} %stop{made}.is) nounwind willreturn readnone"
+            );
+            let _ = writeln!(out, "  store i{bits} %stop{made}, ptr {slot}");
+            made += 1;
+        }
+        out.push_str(line);
+        out.push('\n');
+    }
+    out
+}
+
+/// The blocks of a loop: its head, and those that lead to one of its closing
+/// branches without passing the head.
+fn within(before: &[Vec<usize>], head: usize, closing: &[usize]) -> BTreeSet<usize> {
+    let mut inside = BTreeSet::from([head]);
+    let mut next = closing.to_vec();
+    while let Some(block) = next.pop() {
+        if inside.insert(block) {
+            next.extend(&before[block]);
+        }
+    }
+    inside
+}
+
+/// The bodies of the functions that a module defines, from the line after the
+/// opening brace to that of the closing one.
+fn functions(lines: &[&str]) -> Vec<(usize, usize)> {
+    let mut found = Vec::new();
+    let mut at = 0;
+    while at < lines.len() {
+        if !lines[at].starts_with("define ") {
+            at += 1;
+            continue;
+        }
+        while !lines[at].trim_end().ends_with('{') {
+            at += 1;
+        }
+        let first = at + 1;
+        while lines[at] != "}" {
+            at += 1;
+        }
+        found.push((first, at));
+    }
+    found
+}
+
+fn by_label<'a>(blocks: &[Block<'a>]) -> HashMap<&'a str, usize> {
+    let numbered = blocks.iter().enumerate();
+    numbered.map(|(index, block)| (block.label, index)).collect()
+}
+
 /// The blocks of the function whose body is `lines[first..end]`.
 fn blocks<'a>(lines: &[&'a str], first: usize, end: usize) -> Vec<Block<'a>> {
     let mut blocks = Vec::new();
     let mut label = "";
+    let mut start = first;
     let mut at = first;
     while at < end {
         let line = lines[at];
@@ -87,7 +212,11 @@ fn blocks<'a>(lines: &[&'a str], first: usize, end: usize) -> Vec<Block<'a>> {
             && name.chars().all(of_label)
         {
             label = name;
-        } else if code.starts_with("br ") || code.starts_with("switch ") {
+            start = at + 1;
+        } else if ["br ", "switch ", "ret ", "unreachable"]
+            .iter()
+            .any(|last| code.starts_with(last))
+        {
             let begins = at;
             // The cases of a `switch` may have lines of their own.
             if code.starts_with("switch ") {
@@ -98,6 +227,7 @@ fn blocks<'a>(lines: &[&'a str], first: usize, end: usize) -> Vec<Block<'a>> {
             let targets = lines[begins..=at].iter().flat_map(|l| labels(l)).collect();
             blocks.push(Block {
                 label,
+                start,
                 end: at,
                 targets,
             });
@@ -124,11 +254,7 @@ fn of_label(c: char) -> bool {
 /// a block it is still within. A branch that closes two loops at once is the
 /// inner one's.
 fn branches_back(blocks: &[Block]) -> Vec<(usize, usize)> {
-    let known: HashMap<&str, usize> = blocks
-        .iter()
-        .enumerate()
-        .map(|(index, block)| (block.label, index))
-        .collect();
+    let known = by_label(blocks);
     let mut found: BTreeMap<usize, usize> = BTreeMap::new();
     if blocks.is_empty() {
         return Vec::new();
@@ -146,7 +272,6 @@ fn branches_back(blocks: &[Block]) -> Vec<(usize, usize)> {
             continue;
         };
         *next += 1;
-        // A block that ends the function branches nowhere and is not listed.
         let Some(&target) = known.get(target) else {
             continue;
         };
