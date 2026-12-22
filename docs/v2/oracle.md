@@ -21159,7 +21159,9 @@ has new files under `v2/tests/modules`: fieldless constructors and limits (8
 runs), hidden names in one file and in an import (20 runs), and an awaited pair
 (3 runs).
 
-STEPS-CP1 BREAKS-CP1 Drafted by Astra.
+Written in five steps. 13 tests fail on the source before their step, and all
+pass with it.
+BREAKS-CP1 Drafted by Astra.
 
 ### 16.608 What the types of a trait name and hold, 22 December 2026
 
@@ -21182,7 +21184,9 @@ STEPS-CP1 BREAKS-CP1 Drafted by Astra.
 13 new tests. An argument that no field stores is still accepted there, as the
 rule wants.
 
-STEPS-CP2 BREAKS-CP2 Drafted by Astra.
+Written in five steps. 13 tests fail on the source before their step, and all
+pass with it.
+BREAKS-CP2 Drafted by Astra.
 
 ### 16.609 Generic declarations of one name, 22 December 2026
 
@@ -21202,7 +21206,9 @@ STEPS-CP2 BREAKS-CP2 Drafted by Astra.
 10 new tests. `v2/tests/modules/two_names.sh` compiles the pairs through the C
 interface; the suite does not run it.
 
-STEPS-CP3 BREAKS-CP3 Drafted by Astra.
+Written in five steps. 11 tests fail on the source before their step, and all
+pass with it.
+BREAKS-CP3 Drafted by Astra.
 
 ### 16.610 Associated types, and local names in the printed core, 22 December 2026
 
@@ -21228,7 +21234,9 @@ STEPS-CP3 BREAKS-CP3 Drafted by Astra.
 
 13 new tests.
 
-STEPS-CP4 BREAKS-CP4 Drafted by Astra, but for the type given by its own name.
+Written in five steps. 10 tests fail on the source before their step, and all
+pass with it.
+BREAKS-CP4 Drafted by Astra, but for the type given by its own name.
 
 ### 16.611 A variant, a parameter and an operation of one name, 22 December 2026
 
@@ -21247,7 +21255,9 @@ STEPS-CP4 BREAKS-CP4 Drafted by Astra, but for the type given by its own name.
 
 8 new tests. One of them reads the C header.
 
-STEPS-CP5 BREAKS-CP5 Drafted by Astra.
+Written in four steps. 9 tests fail on the source before their step, and all
+pass with it.
+BREAKS-CP5 Drafted by Astra.
 
 ### 16.612 Captured types, and built-in expressions in a library, 22 December 2026
 
@@ -21274,7 +21284,9 @@ STEPS-CP5 BREAKS-CP5 Drafted by Astra.
 
 13 new tests. One of them reads the C header.
 
-STEPS-CP6 BREAKS-CP6 Drafted by Astra.
+Written in six steps. 12 tests fail on the source before their step, and all
+pass with it.
+BREAKS-CP6 Drafted by Astra.
 
 ### 16.613 Types that nothing uses, and `p ← f(x)`, 22 December 2026
 
@@ -21298,7 +21310,9 @@ STEPS-CP6 BREAKS-CP6 Drafted by Astra.
 13 new tests. The three new cases of a moved field get stuck in the oracle
 ([X5], [X2]) where the checker refuses them ([O2], [O4], [O5]).
 
-STEPS-CP7 BREAKS-CP7 Drafted by Astra.
+Written in six steps. 14 tests fail on the source before their step, and all
+pass with it.
+BREAKS-CP7 Drafted by Astra.
 
 ### 16.614 Bare calls, methods and decisions on `bool`, 22 December 2026
 
@@ -21318,7 +21332,9 @@ STEPS-CP7 BREAKS-CP7 Drafted by Astra.
 
 13 new tests, among them each form after one and two passes of the formatter.
 
-STEPS-CP8 BREAKS-CP8 Drafted by Astra.
+Written in five steps. 12 tests fail on the source before their step, and all
+pass with it.
+BREAKS-CP8 Drafted by Astra.
 
 ### 16.615 Methods of a bound, 22 December 2026
 
@@ -21338,7 +21354,9 @@ STEPS-CP8 BREAKS-CP8 Drafted by Astra.
 
 12 new tests. One runs compiled code at both widths of `usize`.
 
-STEPS-CP9 BREAKS-CP9 Drafted by Astra.
+Written in four steps. 12 tests fail on the source before their step, and all
+pass with it.
+BREAKS-CP9 Drafted by Astra.
 
 ### 16.616 Inferred contracts and inferred instances, 22 December 2026
 
@@ -21361,7 +21379,9 @@ STEPS-CP9 BREAKS-CP9 Drafted by Astra.
 
 20 new tests.
 
-STEPS-CP10 BREAKS-CP10 Drafted by Astra.
+Written in six steps. 16 tests fail on the source before their step, and all
+pass with it.
+BREAKS-CP10 Drafted by Astra.
 
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
