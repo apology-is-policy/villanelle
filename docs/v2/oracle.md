@@ -21123,7 +21123,10 @@ In 16 cases of `alarm_binding` the first tube bears another valid name. The
 alarm took it, and refuses it now as an admission does.
 
 `tests/both.sh` now runs 52 of the 63 cases of `testserv.c`, eight of them with
-named tubes, and twelve clients on the original and on the port. Of the other
+named tubes, and twelve clients on the original and on the port. On Linux it
+leaves out four clients that wait for the deadline of a quiet connection, since
+the original can lose that timer there; `beanstalkd_server.rs` runs the four
+against the port. Of the other
 eleven cases two use Unix sockets and nine the log. BOTH-CP10
 
 BREAKS-CP10 Drafted by Astra.
