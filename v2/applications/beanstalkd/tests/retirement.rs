@@ -36,8 +36,9 @@ pub fn stats(peer: &mut Peer, oldest: u64, current: u64, size: u64) {
     field(&report, "binlog-records-migrated", 0);
 }
 
-// Make a real body in file 0 and its deletion in file 7. The
-// optional pair of survivors shares file 7. Leave gaps on both sides.
+// Make a real body in file 0 and its deletion in file 7, as a server
+// leaves them that stops before it removes the first. The optional
+// pair of survivors shares file 7. Leave gaps on both sides.
 pub fn seed(exe: &Path, root: &Path, live: bool) {
     fs::create_dir(root).unwrap();
     let args = ["-p0", "-b", root.to_str().unwrap(), "-s4096"];
@@ -45,6 +46,7 @@ pub fn seed(exe: &Path, root: &Path, live: bool) {
     let mut peer = Peer::new(first.address());
     peer.exchange(b"put 1 0 90 3\r\nold\r\n", "INSERTED 1");
     stop(first, peer);
+    let body = fs::read(root.join("binlog.1")).unwrap();
     let mut second = Server::spawn(exe, &args);
     let mut peer = Peer::new(second.address());
     peer.exchange(b"delete 1\r\n", "DELETED");
@@ -53,7 +55,11 @@ pub fn seed(exe: &Path, root: &Path, live: bool) {
         peer.exchange(b"put 2 0 90 5\r\nright\r\n", "INSERTED 3");
     }
     stop(second, peer);
-    fs::rename(root.join("binlog.1"), root.join("binlog.0")).unwrap();
+    assert!(
+        !root.join("binlog.1").exists(),
+        "the running server keeps it"
+    );
+    fs::write(root.join("binlog.0"), body).unwrap();
     fs::rename(root.join("binlog.2"), root.join("binlog.7")).unwrap();
     fs::write(root.join("binlog.3"), VERSION).unwrap();
     fs::write(root.join("binlog.12"), VERSION).unwrap();

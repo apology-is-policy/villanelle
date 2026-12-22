@@ -103,3 +103,23 @@ pub control after_write(s: &~schedule, file: &queue_writer, oldest: u32, current
 │ ├ synced → ■ synced
 │ └ failed → ■ failed
 ╵
+
+┄ A start knows nothing of what the last server has synced. The files
+┄ that stay can hold the only copies of jobs from those that go.
+pub control recovered(s: &~schedule, numbers: &[u32], keep: u32)
+    ■ confirmed │ doubtful
+    uses file.write
+│ ? s.interval < 0 → ■ confirmed
+│ ~ok := true
+│ ~any := false
+│ ∀ i ∈ 0..len(numbers)
+│ ║ ? numbers[i] ≥ keep →
+│ ║ ┆ any ← true
+│ ║ ┆ Δ queue_segment_sync(numbers[i]): synced │ failed → ok ← false
+│ ? ¬any → ■ confirmed
+│ s.copies ← copied.doubtful
+│ ? ¬ok → ■ doubtful
+│ Δ queue_directory_sync(): synced │ failed → ■ doubtful
+│ s.copies ← copied.none
+│ ■ confirmed
+╵
