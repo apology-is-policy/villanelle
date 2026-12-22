@@ -4,7 +4,7 @@ mod observer;
 
 use log_server::{configured, expect, run};
 use observer::{Peer, field, value};
-use std::{env, fmt::Write, fs, net::TcpStream, path::Path};
+use std::{env, ffi::OsStr, fmt::Write, fs, net::TcpStream, path::Path, process::Command};
 
 const SIZE: u32 = 65536;
 
@@ -128,6 +128,60 @@ impl Case {
         select(p, 0);
     }
 
+    // The test reader returns the directory and rows as owned vectors.
+    // Construct the expected bytes from the commands, independent of the file.
+    fn inventory(&self) -> Vec<u8> {
+        let live = self.live();
+        let slots = self.start + 1;
+        let indexed = if slots >= 160 { live.len() } else { 0 };
+        let mut names = Vec::new();
+        let mut rows = Vec::new();
+        let mut bodies = Vec::new();
+        for (id, number) in live {
+            names.extend(name(number).bytes());
+            names.push(0);
+            if id != 0 {
+                rows.extend([id, id + 1000, 1, 3]);
+                bodies.extend(format!("{id:03}").bytes());
+            }
+        }
+        let mut result = Vec::new();
+        for word in [
+            2,
+            self.next(),
+            slots,
+            indexed,
+            names.len(),
+            rows.len(),
+            bodies.len(),
+        ] {
+            result.extend((word as u64).to_ne_bytes());
+        }
+        result.extend(names);
+        for word in rows {
+            result.extend((word as u64).to_ne_bytes());
+        }
+        result.extend(bodies);
+        result
+    }
+
+    fn compare(&self, reader: &OsStr, dir: &Path) {
+        let out = Command::new(reader).arg(dir).output().unwrap();
+        assert!(
+            out.status.success(),
+            "{reader:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let expected = self.inventory();
+        assert_eq!(out.stdout.len(), expected.len(), "length from {reader:?}");
+        if let Some(at) = out.stdout.iter().zip(&expected).position(|(a, b)| a != b) {
+            panic!(
+                "inventory differs at byte {at} for {reader:?}: {} expected {}",
+                out.stdout[at], expected[at]
+            );
+        }
+    }
+
     fn check(&self, p: &mut TcpStream) {
         let mut probe = Peer::new(p.peer_addr().unwrap());
         let live = self.live();
@@ -163,10 +217,12 @@ impl Case {
 
 fn main() {
     let args: Vec<_> = env::args_os().collect();
-    assert_eq!(args.len(), 2, "usage: log_index UPSTREAM");
+    assert!(args.len() >= 2, "usage: log_index UPSTREAM [READER ...]");
     let server = Path::new(&args[1]);
     let dir = env::temp_dir().join(format!("vn2_index_{}", std::process::id()));
-    for case in cases() {
+    let trials = cases();
+    let mut checked = 0;
+    for case in trials {
         fs::create_dir(&dir).unwrap();
         case.serve(server, &dir, |p| {
             case.write(p);
@@ -176,11 +232,16 @@ fn main() {
         assert_eq!(file.len(), case.size() as usize);
         assert_eq!(file[..4], 7_u32.to_le_bytes());
         assert!(!dir.join("binlog.2").exists());
+        for reader in &args[2..] {
+            case.compare(reader, &dir);
+        }
+        assert_eq!(fs::read(dir.join("binlog.1")).unwrap(), file);
         case.serve(server, &dir, |p| {
             case.check(p);
             put(p, case.next(), 0);
         });
         fs::remove_dir_all(&dir).unwrap();
+        checked += args.len() - 2;
         println!(
             "{} tubes, {} removed, {} reused, {} after restart, next ID {}.",
             case.start + 1,
@@ -189,5 +250,8 @@ fn main() {
             case.live().len(),
             case.next()
         );
+    }
+    if checked > 0 {
+        println!("{checked} inventory comparisons.");
     }
 }
