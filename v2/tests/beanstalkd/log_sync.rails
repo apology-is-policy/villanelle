@@ -2,7 +2,7 @@ import "../../applications/beanstalkd/log_sync.rails" as sync
 
 control observe(s: &~sync.schedule, file: &queue_writer) ■ done {code: u8}
     uses clock.read, file.write
-│ Δ sync.after_write(~s, file)
+│ Δ sync.after_write(~s, file, 1, 1)
 │ ├ skipped → ■ done {0}
 │ ├ synced  → ■ done {1}
 │ └ failed  → ■ done {2}
@@ -20,6 +20,30 @@ pub control probe(ms: i64, previous: i64, a: &queue_writer, b: &queue_writer)
 │ middle := s.last
 │ Δ observe(~s, b): done {two}
 │ ■ seen {s.interval, initial, middle, s.last, one, two}
+╵
+
+┄ One write after another. Files has the number of the writer at each
+┄ write, and oldest the first file that was still there. The answer has
+┄ what came of each write and the first file left waiting behind it.
+pub control follow(
+    ms: i64, last: i64, files: &[u32], oldest: &[u32], file: &queue_writer
+)
+    ■ seen {codes: [u8], waiting: [u32]} │ invalid
+    uses clock.read, file.write
+│ Δ sync.configure(ms)
+│ ├ ready {~s}
+│ └ invalid → ■ invalid
+│ s.last ← last
+│ ~codes: [u8] := []
+│ ~waiting: [u32] := []
+│ ∀ i ∈ 0..len(files)
+│ ║ ? i ≥ len(oldest) → ■ invalid
+│ ║ Δ sync.after_write(~s, file, oldest[i], files[i])
+│ ║ ├ skipped → codes.push(0)
+│ ║ ├ synced  → codes.push(1)
+│ ║ └ failed  → codes.push(2)
+│ ║ waiting.push(s.since)
+│ ■ seen {codes, waiting}
 ╵
 
 //! run probe(-2, 42, queue_writer#11, queue_writer#12) => done invalid {} trace []
@@ -86,3 +110,21 @@ pub control probe(ms: i64, previous: i64, a: &queue_writer, b: &queue_writer)
 //! run probe(50, 1672556400000000000, queue_writer#11, queue_writer#12) with [queue_now -> at {1672556400050000000}; queue_writer_sync -> failed; queue_now -> failed; queue_writer_sync -> failed] => done seen {50000000, 0, 1672556400050000000, 1672556400050000000, 2, 2} trace [queue_now() -> at {1672556400050000000}; queue_writer_sync(queue_writer#11) -> failed; queue_now() -> failed; queue_writer_sync(queue_writer#12) -> failed]
 //! run probe(50, 0, queue_writer#11, queue_writer#12) with [queue_now -> failed; queue_writer_sync -> failed; queue_now -> failed; queue_writer_sync -> failed] => done seen {50000000, 0, 0, 0, 2, 2} trace [queue_now() -> failed; queue_writer_sync(queue_writer#11) -> failed; queue_now() -> failed; queue_writer_sync(queue_writer#12) -> failed]
 //! run probe(50, -1, queue_writer#11, queue_writer#12) with [queue_now -> at {1672556400000000000}; queue_writer_sync -> failed; queue_now -> at {1672556400000000050}; queue_writer_sync -> failed] => done seen {50000000, 0, -1, -1, 2, 2} trace [queue_now() -> at {1672556400000000000}; queue_writer_sync(queue_writer#11) -> failed; queue_now() -> at {1672556400000000050}; queue_writer_sync(queue_writer#12) -> failed]
+//! run follow(50, 0, [4, 4, 5], [1, 1, 1], queue_writer#7) with [queue_now -> at {50000000}; queue_writer_sync -> synced; queue_now -> at {60000000}; queue_now -> at {100000000}; queue_segment_sync -> synced; queue_writer_sync -> synced] => done seen {[1, 0, 1], [0, 4, 0]} trace [queue_now() -> at {50000000}; queue_writer_sync(queue_writer#7) -> synced; queue_now() -> at {60000000}; queue_now() -> at {100000000}; queue_segment_sync(4) -> synced; queue_writer_sync(queue_writer#7) -> synced]
+//! run follow(50, 0, [4, 5, 5], [1, 1, 1], queue_writer#7) with [queue_now -> at {10000000}; queue_now -> at {20000000}; queue_now -> at {50000000}; queue_segment_sync -> synced; queue_writer_sync -> synced] => done seen {[0, 0, 1], [4, 4, 0]} trace [queue_now() -> at {10000000}; queue_now() -> at {20000000}; queue_now() -> at {50000000}; queue_segment_sync(4) -> synced; queue_writer_sync(queue_writer#7) -> synced]
+//! run follow(50, 0, [4, 5, 6], [1, 1, 1], queue_writer#7) with [queue_now -> at {10000000}; queue_now -> at {20000000}; queue_now -> at {50000000}; queue_segment_sync -> synced; queue_segment_sync -> synced; queue_writer_sync -> synced] => done seen {[0, 0, 1], [4, 4, 0]} trace [queue_now() -> at {10000000}; queue_now() -> at {20000000}; queue_now() -> at {50000000}; queue_segment_sync(4) -> synced; queue_segment_sync(5) -> synced; queue_writer_sync(queue_writer#7) -> synced]
+//! run follow(50, 0, [4, 7], [4, 4], queue_writer#7) with [queue_now -> at {10000000}; queue_now -> at {50000000}; queue_segment_sync -> synced; queue_segment_sync -> synced; queue_segment_sync -> synced; queue_writer_sync -> synced] => done seen {[0, 1], [4, 0]} trace [queue_now() -> at {10000000}; queue_now() -> at {50000000}; queue_segment_sync(4) -> synced; queue_segment_sync(5) -> synced; queue_segment_sync(6) -> synced; queue_writer_sync(queue_writer#7) -> synced]
+//! run follow(0, 0, [4, 5, 6], [1, 1, 1], queue_writer#7) with [queue_now -> at {1}; queue_writer_sync -> synced; queue_now -> at {2}; queue_writer_sync -> synced; queue_now -> at {3}; queue_writer_sync -> synced] => done seen {[1, 1, 1], [0, 0, 0]} trace [queue_now() -> at {1}; queue_writer_sync(queue_writer#7) -> synced; queue_now() -> at {2}; queue_writer_sync(queue_writer#7) -> synced; queue_now() -> at {3}; queue_writer_sync(queue_writer#7) -> synced]
+//! run follow(50, 0, [4, 5, 5], [1, 1, 1], queue_writer#7) with [queue_now -> at {50000000}; queue_writer_sync -> synced; queue_now -> at {60000000}; queue_now -> at {100000000}; queue_writer_sync -> synced] => done seen {[1, 0, 1], [0, 5, 0]} trace [queue_now() -> at {50000000}; queue_writer_sync(queue_writer#7) -> synced; queue_now() -> at {60000000}; queue_now() -> at {100000000}; queue_writer_sync(queue_writer#7) -> synced]
+//! run follow(50, 0, [4, 5, 6], [1, 1, 5], queue_writer#7) with [queue_now -> at {10000000}; queue_now -> at {20000000}; queue_now -> at {50000000}; queue_segment_sync -> synced; queue_writer_sync -> synced] => done seen {[0, 0, 1], [4, 4, 0]} trace [queue_now() -> at {10000000}; queue_now() -> at {20000000}; queue_now() -> at {50000000}; queue_segment_sync(5) -> synced; queue_writer_sync(queue_writer#7) -> synced]
+//! run follow(50, 0, [4, 5, 6], [1, 1, 6], queue_writer#7) with [queue_now -> at {10000000}; queue_now -> at {20000000}; queue_now -> at {50000000}; queue_writer_sync -> synced] => done seen {[0, 0, 1], [4, 4, 0]} trace [queue_now() -> at {10000000}; queue_now() -> at {20000000}; queue_now() -> at {50000000}; queue_writer_sync(queue_writer#7) -> synced]
+//! run follow(50, 0, [4, 6], [4, 5], queue_writer#7) with [queue_now -> at {10000000}; queue_now -> at {50000000}; queue_segment_sync -> synced; queue_writer_sync -> synced] => done seen {[0, 1], [4, 0]} trace [queue_now() -> at {10000000}; queue_now() -> at {50000000}; queue_segment_sync(5) -> synced; queue_writer_sync(queue_writer#7) -> synced]
+//! run follow(50, 0, [4, 5, 6, 6], [1, 1, 1, 1], queue_writer#7) with [queue_now -> at {10000000}; queue_now -> at {20000000}; queue_now -> at {50000000}; queue_segment_sync -> failed; queue_segment_sync -> synced; queue_writer_sync -> synced; queue_now -> at {100000000}; queue_writer_sync -> synced] => done seen {[0, 0, 2, 1], [4, 4, 0, 0]} trace [queue_now() -> at {10000000}; queue_now() -> at {20000000}; queue_now() -> at {50000000}; queue_segment_sync(4) -> failed; queue_segment_sync(5) -> synced; queue_writer_sync(queue_writer#7) -> synced; queue_now() -> at {100000000}; queue_writer_sync(queue_writer#7) -> synced]
+//! run follow(50, 0, [4, 5, 6, 6], [1, 1, 1, 1], queue_writer#7) with [queue_now -> at {10000000}; queue_now -> at {20000000}; queue_now -> at {50000000}; queue_segment_sync -> synced; queue_segment_sync -> failed; queue_writer_sync -> synced; queue_now -> at {100000000}; queue_writer_sync -> synced] => done seen {[0, 0, 2, 1], [4, 4, 0, 0]} trace [queue_now() -> at {10000000}; queue_now() -> at {20000000}; queue_now() -> at {50000000}; queue_segment_sync(4) -> synced; queue_segment_sync(5) -> failed; queue_writer_sync(queue_writer#7) -> synced; queue_now() -> at {100000000}; queue_writer_sync(queue_writer#7) -> synced]
+//! run follow(50, 0, [4, 5, 6, 6], [1, 1, 1, 1], queue_writer#7) with [queue_now -> at {10000000}; queue_now -> at {20000000}; queue_now -> at {50000000}; queue_segment_sync -> synced; queue_segment_sync -> synced; queue_writer_sync -> failed; queue_now -> at {100000000}; queue_writer_sync -> synced] => done seen {[0, 0, 2, 1], [4, 4, 0, 0]} trace [queue_now() -> at {10000000}; queue_now() -> at {20000000}; queue_now() -> at {50000000}; queue_segment_sync(4) -> synced; queue_segment_sync(5) -> synced; queue_writer_sync(queue_writer#7) -> failed; queue_now() -> at {100000000}; queue_writer_sync(queue_writer#7) -> synced]
+//! run follow(50, 0, [4, 5, 6, 7], [1, 1, 1, 1], queue_writer#7) with [queue_now -> at {10000000}; queue_now -> at {20000000}; queue_now -> at {50000000}; queue_segment_sync -> failed; queue_segment_sync -> failed; queue_writer_sync -> failed; queue_now -> at {100000000}; queue_writer_sync -> failed] => done seen {[0, 0, 2, 2], [4, 4, 0, 0]} trace [queue_now() -> at {10000000}; queue_now() -> at {20000000}; queue_now() -> at {50000000}; queue_segment_sync(4) -> failed; queue_segment_sync(5) -> failed; queue_writer_sync(queue_writer#7) -> failed; queue_now() -> at {100000000}; queue_writer_sync(queue_writer#7) -> failed]
+//! run follow(50, 0, [4, 5], [1, 1], queue_writer#7) with [queue_now -> at {10000000}; queue_now -> failed; queue_segment_sync -> synced; queue_writer_sync -> synced] => done seen {[0, 1], [4, 0]} trace [queue_now() -> at {10000000}; queue_now() -> failed; queue_segment_sync(4) -> synced; queue_writer_sync(queue_writer#7) -> synced]
+//! run follow(50, 0, [4, 5], [1, 1], queue_writer#7) with [queue_now -> failed; queue_writer_sync -> synced; queue_now -> failed; queue_writer_sync -> synced] => done seen {[1, 1], [0, 0]} trace [queue_now() -> failed; queue_writer_sync(queue_writer#7) -> synced; queue_now() -> failed; queue_writer_sync(queue_writer#7) -> synced]
+//! run follow(-1, 0, [4, 5, 6], [1, 1, 1], queue_writer#7) => done seen {[0, 0, 0], [0, 0, 0]} trace []
+//! run follow(50, 0, [1, 2], [1, 1], queue_writer#7) with [queue_now -> at {10000000}; queue_now -> at {50000000}; queue_segment_sync -> synced; queue_writer_sync -> synced] => done seen {[0, 1], [1, 0]} trace [queue_now() -> at {10000000}; queue_now() -> at {50000000}; queue_segment_sync(1) -> synced; queue_writer_sync(queue_writer#7) -> synced]
+//! run follow(50, 0, [2147483646, 2147483647], [1, 1], queue_writer#7) with [queue_now -> at {10000000}; queue_now -> at {50000000}; queue_segment_sync -> synced; queue_writer_sync -> synced] => done seen {[0, 1], [2147483646, 0]} trace [queue_now() -> at {10000000}; queue_now() -> at {50000000}; queue_segment_sync(2147483646) -> synced; queue_writer_sync(queue_writer#7) -> synced]
