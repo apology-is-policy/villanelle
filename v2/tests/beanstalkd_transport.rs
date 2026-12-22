@@ -863,7 +863,7 @@ fn repair_the_current_and_charged_files_with_a_header_only_tail() {
     check_transport(
         "tests/beanstalkd/log_repair.rails",
         include_str!("beanstalkd/log_repair.rails"),
-        106,
+        107,
     );
 }
 
@@ -881,7 +881,7 @@ fn write_one_job_after_rebooking_and_repairing_open_log_files() {
     check_transport(
         "tests/beanstalkd/log_commit.rails",
         include_str!("beanstalkd/log_commit.rails"),
-        72,
+        73,
     );
 }
 

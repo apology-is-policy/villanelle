@@ -29,6 +29,7 @@ control harm(s: &~records.book, kind: u8) ■ done │ broken
 │ ? kind = 2 → s.pool.links.push(list.link {0, 0})
 │ ? kind = 3 → s.pool.places.push(0)
 │ ? kind = 4 → s.targets.push(data.target.ready)
+│ ? kind = 7 → s.tubes.free.push(0)
 │ ? len(s.tubes.states) = 0 → ■ broken
 │ ? kind = 5 → s.tubes.states[0].number ← 2
 │ ? kind = 6 →
@@ -60,4 +61,5 @@ pub control rebuild(stored: bool, kind: u8) ■ ready {jobs: usize} │ inconsis
 //! run rebuild(false, 4) => done inconsistent {}
 //! run rebuild(false, 5) => done inconsistent {}
 //! run rebuild(false, 6) => done inconsistent {}
+//! run rebuild(false, 7) => done inconsistent {}
 //! run rebuild(true, 0) => done ready {1}

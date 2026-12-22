@@ -2,6 +2,8 @@ import "log_capture.rails" as sample
 import "log_tail.rails" as note
 import "../../applications/beanstalkd/jobs.rails" as jobs
 import "../../applications/beanstalkd/log_capture.rails" as snapshot
+import "../../applications/beanstalkd/log_commit.rails" as commit
+import "../../applications/beanstalkd/log_publish.rails" as publish
 import "../../applications/beanstalkd/log_reach.rails" as reach
 import "../../applications/beanstalkd/log_settle.rails" as settle
 import "../../applications/beanstalkd/log_space.rails" as space
@@ -32,6 +34,28 @@ pub control reach_none() ■ valid │ inconsistent │ broken
 │ ■ inconsistent
 ╵
 
+pub control commit_none() ■ written │ inconsistent │ other │ broken
+    uses file.write
+│ Δ sample.setup(0): made {~pool, ~tubes} │ failed → ■ broken
+│ Δ jobs.locate(pool.directory, 2): found {key} │ missing → ■ broken
+│ ~w := series.writers {8, 180, []}
+│ ~header: [u8] := []
+│ kind: publish.change := publish.change.update
+│ code: u8 := Δ commit.write(~w, ~pool, tubes, key, kind, ~header)
+│ ├ written      → 1
+│ ├ missing      → 2
+│ ├ inconsistent → 3
+│ ├ too_large    → 2
+│ ├ no_space     → 2
+│ ├ invalid      → 2
+│ ├ failed       → 2
+│ └ stopped      → 2
+│ Δ series.close(▾w, true): closed │ failed → ■ broken
+│ ? code = 1 → ■ written
+│ ? code = 3 → ■ inconsistent
+│ ■ other
+╵
+
 ┄ The job is there and its tube has gone.
 pub control capture_lost(gone: bool) ■ found │ missing │ inconsistent │ broken
 │ Δ sample.setup(0): made {~pool, ~tubes} │ failed → ■ broken
@@ -52,3 +76,4 @@ pub control capture_lost(gone: bool) ■ found │ missing │ inconsistent │ 
 //! run reach_none() => done inconsistent {}
 //! run capture_lost(false) => done found {}
 //! run capture_lost(true) => done inconsistent {}
+//! run commit_none() => done inconsistent {}

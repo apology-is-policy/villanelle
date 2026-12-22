@@ -737,6 +737,15 @@ fn stored_state_and_counters_replace_the_metadata_only_for_the_same_job() {
 }
 
 #[test]
+fn a_full_record_refuses_a_broken_order_and_an_index_that_names_another_job() {
+    check_replay(
+        "replay_damage",
+        include_str!("beanstalkd/replay_damage.rails"),
+        4,
+    );
+}
+
+#[test]
 fn repeated_full_records_keep_the_first_position_and_replace_the_owned_body() {
     check_replay("replay", include_str!("beanstalkd/replay.rails"), 33);
 }
@@ -1963,7 +1972,7 @@ fn a_damaged_book_gives_no_queue_even_where_nothing_else_reads_the_part() {
     check_replay(
         "rebuild_damage",
         include_str!("beanstalkd/rebuild_damage.rails"),
-        8,
+        9,
     );
 }
 
@@ -1972,7 +1981,7 @@ fn a_group_without_files_and_a_job_without_a_tube_are_inconsistent() {
     check_replay(
         "writer_damage",
         include_str!("beanstalkd/writer_damage.rails"),
-        4,
+        5,
     );
 }
 
