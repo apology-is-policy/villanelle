@@ -1129,7 +1129,10 @@ no `pub` of their own, and the host's declarations are written in source
   one are errors, and so is a
   program of more than 256 files or 8 MiB of text. Every file of a program is
   read and checked, whether or not anything of it is called. The directives
-  of a test are those of the entry file.
+  of a test are those of the entry file. A message names the file that it is
+  about, unless that is the entry file, and writes each declaration as that
+  file would: `m`, `a.m` for one of the file it imports as `a`, and for one of
+  a file that it does not import the stem of that file in the place of `a`.
 - **[U22] Qualified names and visibility.** A file names its own declarations
   by their names, and a declaration `m` of the file imported as `a` by `a.m`,
   which is an error unless `m` is declared `pub` there. A bare name that the
@@ -1753,3 +1756,4 @@ and what asked for it:
 | 22 December 2026 | [U6] says how a decision on a `bool` finds its function; [U21] refuses an import as an argument; [U23] covers a host control with the name of a built-in expression. | A decision in a library called the entry file's function, brackets changed which contract a call had, and formatting turned an error into a call (RS49 to RS54, oracle 16.614). |
 | 22 December 2026 | [U20] says which bound a method belongs to, and allows it as the right side of a bind or assignment; [U27] gives a callable parameter its name before a conversion. | With two parameters at one type the method of the first bound was called for both (RS55, RS57, RS58, oracle 16.615). |
 | 22 December 2026 | [G3] says how the contract of a generic control is inferred and from which arguments an unnamed field is derived; [U24] says how nested constructors give an instance and what the instance decides; section 4.3 has `outcome<unit.signal>`. | Valid programs were refused, and a field passed on by `forward` could get another parameter as its origin (RS60 to RS62, RS65 to RS67, oracle 16.616). |
+| 22 December 2026 | [U21] says which names a message gives the declarations and which file it names. | A message wrote the reader's own names, `lib2__pack`, and the resolver's errors in an imported file named the entry (RS69, RS70). |

@@ -207,6 +207,21 @@ fn translate_opening(solver: &mut Solver, contents: &Type) -> LinearTerm {
 
 /// Checks every function, named boundary, and defined control of `program`.
 pub fn check(program: &Program) -> Result<CheckedProgram, Error> {
+    let origins = &program.origins;
+    let mut checked = check_named(program).map_err(|error| Error {
+        control: origins.shown(&error.control),
+        message: origins.shown_about(&error.message, &error.control),
+        ..error
+    })?;
+    for warning in &mut checked.warnings {
+        warning.message = origins.shown_about(&warning.message, &warning.control);
+        warning.control = origins.shown(&warning.control);
+    }
+    Ok(checked)
+}
+
+/// [`check`], with the names of the core in what it says.
+fn check_named(program: &Program) -> Result<CheckedProgram, Error> {
     let mut certificates = Proofs::default();
     let mut warnings = Vec::new();
     for (id, function) in program.functions.iter().enumerate() {

@@ -5,9 +5,11 @@ use crate::differential::{Verdict, compare};
 use crate::host::{Answer, Arithmetic, Completion, Host, Scheduled, Script};
 use crate::int::Int;
 use crate::oracle::{Config, End, Event, RuntimeStep, Value, lent};
+use crate::origins::Origins;
 use crate::typed::{BorrowMode, Control, Float, FloatType, Program, Type};
 use crate::{erased, resolve, surface, text};
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Piece {
@@ -1552,6 +1554,21 @@ fn check_with(
     source: &str,
     read_surface: impl FnOnce() -> Option<Result<surface::Elaborated, surface::Error>>,
 ) -> Report {
+    let mut origins = Arc::default();
+    let mut report = check_named(source, read_surface, &mut origins);
+    for failure in &mut report.failures {
+        *failure = origins.shown(failure);
+    }
+    report
+}
+
+/// [`check_with`], with the names of the core in the ends of the runs, and
+/// the names of the files in `origins`.
+fn check_named(
+    source: &str,
+    read_surface: impl FnOnce() -> Option<Result<surface::Elaborated, surface::Error>>,
+    origins: &mut Arc<Origins>,
+) -> Report {
     let mut report = Report::default();
     let mut directives = match directives(source) {
         Ok(directives) => directives,
@@ -1575,6 +1592,7 @@ fn check_with(
                 // A run names a control as its file does; the core program
                 // may have another name for it ([U12] of the surface).
                 rename_run_entries(&mut directives, &elaborated);
+                origins.clone_from(&elaborated.origins);
                 let tree = elaborated.program.clone();
                 elaborated_program = Some(elaborated);
                 tree
