@@ -17,6 +17,7 @@ use crate::counts;
 use crate::int::Int;
 use crate::kernel::Query;
 use crate::lia;
+use crate::reads::Reads;
 pub use crate::terms::{
     AtomTerm, Certificate, End, Instance, LinearTerm, Part, Proof, Row, SortTag, Step, TermId,
     TheoryAtomId, TheoryLemma, div_ceil, div_floor, gcd,
@@ -212,7 +213,9 @@ pub struct Solver {
     counted_nodes: usize,
     /// The name of each conditional term that the checker wrote, by its
     /// condition and its branches ([`Solver::conditional`]).
-    conditionals: HashMap<(Formula, LinearTerm, LinearTerm), TermId>,
+    pub(crate) conditionals: HashMap<(Formula, LinearTerm, LinearTerm), TermId>,
+    /// What a component of a name is ([`crate::reads`]).
+    pub(crate) reads: Reads,
 }
 
 impl Solver {
@@ -256,6 +259,7 @@ impl Solver {
             step_limit: STEP_LIMIT_HERE.with(std::cell::Cell::get),
             counted_nodes: 0,
             conditionals: HashMap::new(),
+            reads: Reads::default(),
         };
         solver.usize_max_term = solver.intern_term(AtomTerm::UsizeMax);
         solver
@@ -307,6 +311,11 @@ impl Solver {
         let id = self.intern_derived(term);
         self.given[id] = true;
         id
+    }
+
+    /// The position of `term`, where the checker or an instance wrote it.
+    pub(crate) fn interned(&self, term: &AtomTerm) -> Option<TermId> {
+        self.term_ids.get(term).copied()
     }
 
     /// The position of a term that an instance speaks of. The search adds
@@ -451,6 +460,7 @@ impl Solver {
         self.register_sort(id, ty);
         self.instantiate_all();
         let fails = self.bdd.not(holds);
+        self.name_stands_for(id, vec![(holds, then.clone()), (fails, otherwise.clone())]);
         self.add_def_linear(holds, id, then);
         self.add_def_linear(fails, id, otherwise);
         self.conditionals.insert(key, id);
@@ -1816,15 +1826,8 @@ impl Solver {
                 .is_some_and(|sort| !matches!(sort, SortTag::Bool | SortTag::Int))
             {
                 let length = self
-                    .terms
-                    .iter()
-                    .enumerate()
-                    .find_map(|(id, term)| match term {
-                        AtomTerm::Len(base) if base.as_var() == Some(*term_id) => {
-                            int_model.get(&id).cloned()
-                        }
-                        _ => None,
-                    });
+                    .length_read(*term_id)
+                    .and_then(|id| int_model.get(&id).cloned());
                 if let Some(length) = length {
                     values.insert(format!("len({name})"), length.to_string());
                 }
