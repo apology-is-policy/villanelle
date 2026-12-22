@@ -24,7 +24,7 @@ async control observe(
           times: [i64]
       }
     ■ broken
-    uses file.write
+    uses clock.read, file.write
 │ Δ waiters.cursor(table, first): set │ broken → ■ broken
 │ Δ waiters.join(common, table): waiting {a} │ broken → ■ broken
 │ Δ waiters.join(common, table): waiting {b} │ broken → ■ broken
@@ -71,7 +71,7 @@ pub async control trial(
           closes: usize
       }
     ■ broken
-    uses file.write
+    uses clock.read, file.write
 │ Δ session.create(): made {common}
 │ ? disk →
 │ ┆ q: &~session.queue := ~open(common)

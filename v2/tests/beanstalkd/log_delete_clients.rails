@@ -28,7 +28,7 @@ control prepare(
     first: u8, second: u8
 )
     ■ ready {left: held.ledger, right: held.ledger} │ broken
-    uses file.write
+    uses clock.read, file.write
 │ ? mode ≠ 0 →
 │ ┆ body: [u8] := [0, 255, 7]
 │ ┆ Δ sample.send(common, group, key, 10, body): seen {code, id, number, errors}
@@ -44,7 +44,7 @@ async control act(
     key: jobs.ticket, role: u8, claims: held.ledger
 )
     ■ result {who: u8, code: u8, held_count: usize}
-    uses file.write
+    uses clock.read, file.write
 │ ? role = 0 →
 │ ┆ body: [u8] := [0, 255, 7]
 │ ┆ Δ sample.send(common, group, key, 10, body): seen {code, id, number, errors}
@@ -77,7 +77,7 @@ pub async control pair(disk: bool, mode: u8, limit: u32, prior: u64, reverse: bo
           closes: usize
       }
     ■ broken
-    uses file.write
+    uses clock.read, file.write
 │ Δ upload.setup("blue", 0, limit): made {~q, key} │ broken → ■ broken
 │ ? ¬disk →
 │ ┆ Δ stats.memory(): made {empty}
