@@ -836,3 +836,15 @@ fn move_each_short_reservation_to_the_tail_before_rotating() {
         78,
     );
 }
+
+#[path = "beanstalkd/log_prefix.rs"]
+mod log_prefix;
+
+#[test]
+fn choose_a_split_only_for_two_or_more_moves_on_a_long_range() {
+    check_transport(
+        "tests/beanstalkd/log_prefix.rails",
+        &log_prefix::plans(),
+        30,
+    );
+}
