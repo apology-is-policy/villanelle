@@ -17,9 +17,8 @@ vn2=$out/target/release/vn2
 "$vn2" emit-c "$study/consumer.rails" > module.h
 "$vn2" emit-llvm "$study/consumer.rails" > module.ll
 python3 "$study/block.py" "$study/rust.rs" block.rs
-# The same module without the wish of its loops, as it was before RB37.
-sed -E 's/, !llvm\.loop ![0-9]+$//; /^![0-9]+ = /d' module.ll > without.ll
-if grep -q 'llvm.loop' without.ll; then exit 1; fi
+# DIAGNOSTIC: the same module with the exit values of its loops hidden.
+python3 -B "$root/experiments/phase_four/barrier.py" module.ll without.ll
 triple=$(rustc -vV | sed -n 's/^host: //p')
 tools=$(rustc --print sysroot)/lib/rustlib/$triple/bin
 { rustc -vV; clang --version | head -1; "$tools/llc" --version | sed -n 2p; lscpu | grep -m1 'Model name'; sha256sum module.ll without.ll; } | tee environment.txt
