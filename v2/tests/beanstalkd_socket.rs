@@ -608,3 +608,13 @@ fn a_failed_restart_reports_the_cause_and_every_cleanup_error() {
         "80 queue entries kept the launch and cleanup results in order\n",
     );
 }
+
+#[test]
+fn a_failed_sync_keeps_the_interrupted_calls_and_the_selected_file_distinct() {
+    fixture(
+        "log_sync",
+        &["directory", "writer"],
+        Some("tests/beanstalkd/log_sync.rails"),
+        "120 pairs of sync decisions across two open files\n",
+    );
+}
