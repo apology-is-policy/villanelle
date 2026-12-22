@@ -132,8 +132,9 @@ python3 -B ci/check-collections.py --vnc /absolute/path/to/vnc   # library adopt
 
 The v2 crate builds on its own, in seconds, and needs no LLVM install. Its
 backend tests compile the emitted IR with `clang` and their reference kernels
-with `rustc`, so both must be on the path; the whole suite takes about three
-minutes:
+with `rustc`, so both must be on the path. The whole suite is long: run it
+alone, or one part of it with `python3 -B ci/v2-tests.py PART PARTS`, as the
+workflow does on four machines:
 
 ```sh
 (cd v2 && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test)
