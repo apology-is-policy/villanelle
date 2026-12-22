@@ -9360,3 +9360,11 @@ the certificates and the bridge crate in one job, and the tests of the crate in
 five, 157 + 349 + 203 + 269 + 293 = 1,271 with 0 failures. One of the five first
 found no machine and ran later. The same split on Linux gives the same 1,271;
 the strict run counts three more, the tests of the settings adapter's crate.
+
+Since the same day the workflow itself runs the tests of the crate in four parts
+at the same time (`ci/v2-tests.py`). Each test is in exactly one part: the first
+run (`50943360485`) passed the same 1,274 tests, compared by name, as the single
+job had. The parts took 6.5, 9.6, 10.0 and 12.0 minutes on hosted Linux machines,
+and the single job 91. One thing differs: the parts build the tests with light
+optimisation, with overflow checks and debug assertions still on. A `cargo test`
+by hand and the macOS gate build them without.
