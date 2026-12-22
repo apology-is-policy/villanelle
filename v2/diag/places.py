@@ -5,11 +5,37 @@ import importlib.util, json, math, os, random, statistics as st, subprocess, sys
 from pathlib import Path
 sys.path.insert(0, "experiments"); import v2_measure
 vn2, out, *rest = sys.argv[1:]; cut = rest.index("--"); out = Path(out).resolve(); vn2 = Path(vn2).resolve()
+# NAME=CLANG[+VARIANT]: `branchy` writes each take with a branch (branchy.py); `owned` puts the partition's vector in the form of a rest before the loop.
 clangs = dict(c.split("=", 1) for c in rest[:cut]); SHIFTS = (0, 16, 32, 48); ROUNDS = int(os.environ.get("ROUNDS", "9"))
 def sh(*c, **k):
     d = subprocess.run([str(x) for x in c], text=True, capture_output=True, **k)
     if d.returncode: raise SystemExit(f"{c} failed:\n{d.stdout[-2000:]}{d.stderr[-3000:]}")
     return d.stdout
+def owned(ir):
+    a = "  %r0 = load %vn2.vec, ptr %slot_0\n  store %vn2.vec %r0, ptr %slot_4\n  br label %b1_entry\n"; assert ir.count(a) == 1
+    b = """  %r0 = load %vn2.vec, ptr %slot_0
+  %x1 = extractvalue %vn2.vec %r0, 2
+  %x2 = icmp sgt i64 %x1, 0
+  %x3 = select i1 %x2, i64 -9223372036854775808, i64 %x1
+  %y1 = extractvalue %vn2.vec %r0, 0
+  %x5 = icmp eq i64 %x1, 0
+  br i1 %x5, label %xown, label %xgo
+xown:
+  %x7 = extractvalue %vn2.vec %r0, 1
+  %x8 = call preserve_mostcc ptr @vn2_vec_own(ptr %y1, i64 %x7, i64 4)
+  br label %xgo
+xgo:
+  %x9 = phi ptr [ %x8, %xown ], [ %y1, %b0_s2 ]
+  %x10 = or i64 %x3, -9223372036854775808
+  %x11 = insertvalue %vn2.vec %r0, ptr %x9, 0
+  %x4 = insertvalue %vn2.vec %x11, i64 %x10, 2
+  store %vn2.vec %x4, ptr %slot_4
+  br label %b1_entry
+"""
+    return ir.replace(a, b).replace("  %r17 = add i64 %r6, 1\n", "  %r17 = add nuw i64 %r6, 1\n", 1)
+def branchy(ir):
+    (out / "a.ll").write_text(ir); sh(sys.executable, "v2/diag/branchy.py", out / "a.ll", out / "b.ll"); return (out / "b.ll").read_text()
+FORMS = {"": lambda ir: ir, "branchy": branchy, "owned": owned}
 mean = lambda v: math.exp(sum(map(math.log, v)) / len(v)); table = {}
 for spec in rest[cut + 1:]:
     kernel, cases = spec.split(":", 1); cases = cases.split(","); got = []
@@ -21,9 +47,11 @@ for spec in rest[cut + 1:]:
     assert set(cases) <= set(known), (cases, known)
     into = out / kernel; into.mkdir(parents=True); binaries = {}
     (into / "module.h").write_text(sh(vn2, "emit-c", here / program)); ir = v2_measure.declared(sh(vn2, "emit-llvm", here / program))[0]
+    names = [n for n, c in clangs.items() if kernel == "partition" or not c.endswith("+owned")]
     for shift in SHIFTS:
-        ll = into / f"m{shift}.ll"; ll.write_text(f'module asm ".text"\nmodule asm ".balign 64"\nmodule asm ".skip {shift}"\n' + ir)
-        for name, clang in clangs.items():
+        for name in names:
+            clang, _, form = clangs[name].partition("+"); ll = into / f"{name}-{shift}.ll"
+            ll.write_text(f'module asm ".text"\nmodule asm ".balign 64"\nmodule asm ".skip {shift}"\n' + FORMS[form](ir))
             b = into / f"{name}-{shift}"; binaries[name, shift] = b
             sh(clang, "-O3", "-flto=thin", "-fuse-ld=lld", "-Wno-override-module", "-I", "experiments", "-I", into, ll, here / driver, "-o", b)
         pad = into / f"pad{shift}.s"; pad.write_text(f'.text\n.balign 64\n.skip {shift}\n.section .note.GNU-stack,"",%progbits\n'); sh("cc", "-c", pad, "-o", pad.with_suffix(".o"))
@@ -38,7 +66,7 @@ for spec in rest[cut + 1:]:
             a = (theirs if k[0] == "rust" else ours)(c, repetitions); fields = sh(binaries[k], *a).split(",")
             if r: times.setdefault((c, *k), []).append(float(fields[0]))
     for c in cases:
-        t = {n: [st.median(times[c, n, s]) for s in SHIFTS] for n in (*clangs, "rust")}; table[f"{kernel} {c}"] = t
-        for n in clangs:
+        t = {n: [st.median(times[c, n, s]) for s in SHIFTS] for n in (*names, "rust")}; table[f"{kernel} {c}"] = t
+        for n in names:
             print(f"{kernel:16}{c:28}{n:8} ours {' '.join(f'{x:10.1f}' for x in t[n])}  rust {' '.join(f'{x:10.1f}' for x in t['rust'])}  mean {mean(t[n]) / mean(t['rust']):.3f} slowest {max(t[n]) / max(t['rust']):.3f} fastest {min(t[n]) / min(t['rust']):.3f} worst pair {max(t[n]) / min(t['rust']):.3f}", flush=True)
 (out / "places.json").write_text(json.dumps(table, indent=1))
