@@ -5,7 +5,7 @@ use villanelle_v2::codegen::{
     run_native_ir,
 };
 use villanelle_v2::differential::{Verdict, compare};
-use villanelle_v2::host::{Answer, Host, Scheduled, Script};
+use villanelle_v2::host::{Answer, Completion, Host, Scheduled, Script};
 use villanelle_v2::int::Int;
 use villanelle_v2::oracle::{self, Config, Value};
 use villanelle_v2::typed::{Control, Program};
@@ -71,6 +71,39 @@ fn scheduled_host(spec: &NativeRunSpec) -> Scheduled<Script> {
     host
 }
 
+/// How many texts of at least one byte `values` hold.
+fn texts(values: &[Value]) -> u64 {
+    values
+        .iter()
+        .map(|value| match value {
+            Value::String(text) => u64::from(!text.is_empty()),
+            Value::Struct { fields, .. } | Value::Variant { fields, .. } => texts(fields),
+            Value::Vector(items) => texts(items),
+            Value::Outcome { payload, .. } => texts(payload),
+            Value::Map(entries) => entries
+                .iter()
+                .map(|(key, value)| {
+                    texts(std::slice::from_ref(key)) + texts(std::slice::from_ref(value))
+                })
+                .sum(),
+            _ => 0,
+        })
+        .sum()
+}
+
+/// The texts that the host gives a run: in its arguments, in its answers and
+/// as the messages of its faults.
+/// The harness gives each storage of its own (review, RB7).
+fn given_texts(spec: &NativeRunSpec, trace: &[villanelle_v2::oracle::Event]) -> u64 {
+    let answers = trace.iter().map(|event| match &event.completion {
+        Completion::Returned { payload, .. } => texts(payload),
+        Completion::Fault(message) => u64::from(!message.is_empty()),
+    });
+    texts(&spec.arguments) + answers.sum::<u64>()
+}
+
+/// Holds the runs of `source` to the oracle, and the storage that they ask
+/// for or are given to `allocations` and the texts among what they are given.
 fn compare_native_runs(source: &str, rules: &[&str], counts: &[u64], allocations: u64) {
     let (program, runs) = script::native_runs(source).unwrap();
     check::check(&program).unwrap().revalidate().unwrap();
@@ -82,6 +115,7 @@ fn compare_native_runs(source: &str, rules: &[&str], counts: &[u64], allocations
     );
     for bits in [32, 64] {
         let mut expected = Vec::new();
+        let mut given = 0;
         for (spec, &count) in runs.iter().zip(counts) {
             let mut host = scheduled_host(spec);
             let comparison = compare(
@@ -101,6 +135,7 @@ fn compare_native_runs(source: &str, rules: &[&str], counts: &[u64], allocations
                 );
             }
             let erased = comparison.erased.unwrap();
+            given += given_texts(spec, &erased.trace);
             expected.push((erased.end.to_string(), erased.trace));
         }
         for optimization in [0, 2] {
@@ -112,8 +147,9 @@ fn compare_native_runs(source: &str, rules: &[&str], counts: &[u64], allocations
                 .collect();
             assert_eq!(observations, expected, "usize={bits} -O{optimization}");
             assert_eq!(
-                batch.allocations, allocations,
-                "usize={bits} -O{optimization}"
+                batch.allocations,
+                allocations + given,
+                "usize={bits} -O{optimization}, {given} texts given"
             );
         }
     }
@@ -3267,6 +3303,11 @@ fn a_refusal_of_storage_ends_a_run_exhausted_in_compiled_code_rb17() {
         // node where an array asked to grow, and its clone for a node and
         // two leaves where it asked for an array, five requests more than
         // the 12 of the array.
+        // The harness gives a text in storage of its own since 22 December
+        // 2026 (review, RB7), and a copy of such a text asks for storage: six
+        // in `checked_box.core`, of one name in `first_name`, in `nested` and
+        // in each run of `boxes_compare`, and of two in the chain that
+        // `same_chain` clones. Before, that file asked for 49.
         assert_eq!(
             counts,
             [
@@ -3278,7 +3319,7 @@ fn a_refusal_of_storage_ends_a_run_exhausted_in_compiled_code_rb17() {
                 (6, 29),
                 (8, 1),
                 (6, 6),
-                (30, 49)
+                (30, 55)
             ],
             "usize={bits} -O{optimization}"
         );

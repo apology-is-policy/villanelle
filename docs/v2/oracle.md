@@ -22143,6 +22143,28 @@ answers and were changed: three accepted an outcome beside a control with anothe
 contract, and one read `trim(s)` as the text operation in a file with a control
 `trim`.
 
+### 16.643 Every string that the harness gives has storage of its own, 22 December 2026
+
+The native harness counts the allocations that a run leaves (RB11). It wrote the
+strings that it gave a run as constants, with a capacity of zero, and a release leaves
+such a string alone. A program that never released a string it was given, or released
+it twice, therefore ended as the oracle's run did (finding RB7).
+
+A string with text is now copied into storage of its own before the run, as a vector
+was already, whether it is an argument of the entry or an answer of a host. An empty
+string still has none.
+
+`a_string_that_the_harness_gives_is_released_once_rb7` (`v2/tests/backend_slice2.rs`)
+takes the releases out of a program, or doubles them, and sees every run that was given
+text fail. With all releases of strings taken out of the programs of slice 2, 250 of
+their 662 runs show it, where 68 did before.
+
+No program had such a fault: every native test of the suite passes with the new
+storage. A copy of a given text is a request to the host now, where the copy of a
+constant was none, so the counts of requests in `promises_native.rs`,
+`backend_slice4.rs` and `harness.rs` rose. Each file derives its new figure from the
+texts that its runs are given.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
