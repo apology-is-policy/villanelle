@@ -2214,3 +2214,17 @@ fn count_only_files_that_exist_and_keep_the_current_writer() {
         240,
     );
 }
+
+#[test]
+fn a_full_record_replaces_all_live_bytes_previously_charged_to_its_job() {
+    check_replay("log_usage", include_str!("beanstalkd/log_usage.rails"), 144);
+}
+
+#[test]
+fn the_jobs_in_the_log_stand_in_the_order_of_their_last_full_record() {
+    check_replay(
+        "log_living",
+        include_str!("beanstalkd/log_living.rails"),
+        184,
+    );
+}
