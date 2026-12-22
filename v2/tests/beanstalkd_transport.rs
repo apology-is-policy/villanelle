@@ -1109,3 +1109,12 @@ fn sync_intervals_include_the_exact_deadline_and_can_be_disabled() {
         142,
     );
 }
+
+#[test]
+fn a_deletion_from_a_damaged_queue_writes_nothing() {
+    check_transport(
+        "tests/beanstalkd/log_delete_damage.rails",
+        include_str!("beanstalkd/log_delete_damage.rails"),
+        8,
+    );
+}
