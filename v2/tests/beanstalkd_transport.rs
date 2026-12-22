@@ -710,3 +710,12 @@ fn each_recovered_name_refers_to_its_own_queue_and_exactly_one_ready_job() {
         37,
     );
 }
+
+#[test]
+fn the_oldest_live_body_can_be_in_file_zero_and_must_precede_the_writer() {
+    check_transport(
+        "tests/beanstalkd/log_oldest.rails",
+        include_str!("beanstalkd/log_oldest.rails"),
+        79,
+    );
+}
