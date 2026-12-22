@@ -1,0 +1,36 @@
+import "log_rotate.rails" as rotate
+import "log_slot.rails" as entry
+import "log_tail.rails" as tail
+import "log_writers.rails" as series
+
+┄ The new charge is at the end of the range. It can cover
+┄ the request even if every earlier writer falls short.
+pub control check(w: &series.writers, due: u32, charged: usize)
+    ■ valid │ inconsistent
+│ Δ tail.last(w): found {at, number} │ inconsistent → ■ inconsistent
+│ ? at ≠ charged ∨ at = 0 ∨ due = 0 → ■ inconsistent
+│ Δ entry.read(w.files[at], w.limit): found {area} │ inconsistent → ■ inconsistent
+│ ? area.used ≠ 4 ∨ area.reserved < due → ■ inconsistent
+│ ■ valid
+╵
+
+┄ Restore each short holding at the tail before releasing the
+┄ writer. A new tail leaves the charged position unchanged.
+┄ After an error the caller can only close the remaining writers.
+pub control packed(w: &~series.writers, due: u32, charged: usize)
+    ■ reached {position: usize} │ failed {cause: tail.issue}
+    uses file.write
+│ Δ check(w, due, charged): valid │ inconsistent → ■ failed {tail.issue.inconsistent}
+│ ↻ more(pos: usize := charged)
+│ ║ ? len(w.files) = 0 → ■ failed {tail.issue.inconsistent}
+│ ║ Δ entry.read(w.files[0], w.limit)
+│ ║ ├ found {area}
+│ ║ └ inconsistent → ■ failed {tail.issue.inconsistent}
+│ ║ ? area.reserved ≥ due → ■ reached {pos}
+│ ║ ? pos = 0 → ■ failed {tail.issue.inconsistent}
+│ ║ Δ tail.book(~w, area.reserved): booked │ failed {cause} → ■ failed {cause}
+│ ║ ? len(w.files) = 0 → ■ failed {tail.issue.inconsistent}
+│ ║ w.files[0].reserved ← 0
+│ ║ Δ rotate.advance(~w, false): advanced │ failed {cause} → ■ failed {cause}
+│ ║ ↑ more(pos - 1)
+╵

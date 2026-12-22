@@ -782,3 +782,69 @@ fn a_second_log_writer_uses_the_same_job_and_keeps_the_first_body_for_updates() 
         47,
     );
 }
+
+#[test]
+fn only_the_current_log_writer_can_have_data_when_booking_space() {
+    check_transport(
+        "tests/beanstalkd/log_booking.rails",
+        include_str!("beanstalkd/log_booking.rails"),
+        95,
+    );
+}
+
+#[test]
+fn an_append_in_the_current_file_commits_the_booking_only_after_success() {
+    check_transport(
+        "tests/beanstalkd/log_current.rails",
+        include_str!("beanstalkd/log_current.rails"),
+        104,
+    );
+}
+
+#[test]
+fn restore_all_open_log_writers_and_close_the_prefix_on_failure() {
+    check_transport(
+        "tests/beanstalkd/log_writers.rails",
+        include_str!("beanstalkd/log_writers.rails"),
+        97,
+    );
+}
+
+#[test]
+fn book_the_whole_charge_at_the_tail_or_open_one_writer() {
+    check_transport(
+        "tests/beanstalkd/log_tail.rails",
+        include_str!("beanstalkd/log_tail.rails"),
+        92,
+    );
+}
+
+#[test]
+fn rotation_consumes_the_current_writer_only_after_moving_every_reservation() {
+    check_transport(
+        "tests/beanstalkd/log_rotate.rails",
+        include_str!("beanstalkd/log_rotate.rails"),
+        88,
+    );
+}
+
+#[test]
+fn move_each_short_reservation_to_the_tail_before_rotating() {
+    check_transport(
+        "tests/beanstalkd/log_reach.rails",
+        include_str!("beanstalkd/log_reach.rails"),
+        78,
+    );
+}
+
+#[path = "beanstalkd/log_prefix.rs"]
+mod log_prefix;
+
+#[test]
+fn choose_a_split_only_for_two_or_more_moves_on_a_long_range() {
+    check_transport(
+        "tests/beanstalkd/log_prefix.rails",
+        &log_prefix::plans(),
+        30,
+    );
+}
