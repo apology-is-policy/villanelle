@@ -3640,3 +3640,178 @@ pub control sample() ■ answer {n:u32}
     let written = formatted_trim_rs41(control, spare);
     assert!(written.contains("s.trim()"), "{written}");
 }
+
+#[test]
+fn a_reader_in_a_function_can_receive_the_functions_own_parameter_rs43() {
+    let extra = "pub struct spare {x:u32}";
+    for entry in [
+        r#"function read(x:&string):string := x.trim()
+
+function relay(s:&string):string := read(s)
+
+pub control sample() ■ answer {n:u32}
+│ s := "  a  "
+│ value := relay(s)
+│ ? value ≠ "a" → ■ answer {99}
+│ ■ answer {7}
+╵"#,
+        r#"function read(x:&u32):u32 := x
+
+function relay(s:u32):u32 := read(s)
+
+pub control sample() ■ answer {n:u32}
+│ s:u32 := 7
+│ value := relay(s)
+│ ? value ≠ 7 → ■ answer {99}
+│ ■ answer {7}
+╵"#,
+        r#"struct row {text:string,n:u32}
+
+function read(x:&string):string := x.trim()
+
+function relay(s:&row):string := read(s.text)
+
+pub control sample() ■ answer {n:u32}
+│ s := row {"  a  ",7}
+│ value := relay(s)
+│ ? value ≠ "a" → ■ answer {99}
+│ ■ answer {7}
+╵"#,
+        r#"function read(x:&u32):u32 := x
+
+function relay(s:&[u32]) ⊢ len(s) > 0:u32 := read(s[0])
+
+pub control sample() ■ answer {n:u32}
+│ s:[u32] := [7,8]
+│ value := relay(s)
+│ ? value ≠ 7 → ■ answer {99}
+│ ■ answer {7}
+╵"#,
+        r#"struct row {text:string,n:u32}
+
+function read(x:&string):string := x.trim()
+
+function relay(s:&[row]) ⊢ len(s) > 0:string := read(s[0].text)
+
+pub control sample() ■ answer {n:u32}
+│ s:[row] := [row {"  a  ",7}]
+│ value := relay(s)
+│ ? value ≠ "a" → ■ answer {99}
+│ ■ answer {7}
+╵"#,
+    ] {
+        done_and_accepted_rs29(entry, extra);
+        let explicit = entry.replace(":= read(", ":= read(&");
+        refused_rs29(&explicit, extra, "C1", "no borrow is written");
+    }
+
+    fn stuck_and_rejected(source: &str, state: &str, clause: &str) {
+        let run = script::check_surface(source);
+        assert!(run.failures.is_empty(), "{:?}", run.failures);
+        assert_eq!(run.runs, 1);
+        assert_eq!(
+            run.stuck.iter().map(String::as_str).collect::<Vec<_>>(),
+            [state]
+        );
+        let program = villanelle_v2::load_surface(source).unwrap();
+        let err = check::check(&program).expect_err("unproved call accepted");
+        assert_eq!(err.clause, clause, "{err}");
+    }
+    stuck_and_rejected(
+        r#"function read(x:&u32):u32 := x
+
+function relay(s:&[u32]):u32 := read(s[0])
+
+pub control sample() ■ answer {n:u32}
+│ s:[u32] := []
+│ value := relay(s)
+│ ? value ≠ 7 → ■ answer {99}
+│ ■ answer {7}
+╵
+
+//! run sample() => stuck X7 E-Index
+"#,
+        "X7 E-Index",
+        "P5",
+    );
+    stuck_and_rejected(
+        r#"function read(x:&u32) ⊢ x > 0:u32 := x
+
+function relay(s:u32):u32 := read(s)
+
+pub control sample() ■ answer {n:u32}
+│ s:u32 := 0
+│ value := relay(s)
+│ ? value ≠ 7 → ■ answer {99}
+│ ■ answer {7}
+╵
+
+//! run sample() => stuck X7 E-Fn
+"#,
+        "X7 E-Fn",
+        "P3",
+    );
+}
+
+#[test]
+fn a_reader_in_a_lambda_can_use_parameters_and_captures_rs43() {
+    let extra = "pub struct spare {x:u32}";
+    for entry in [
+        r#"function read(x:&string):string := x.trim()
+
+control forwarder(f:&string → string,s:&string) ■ got {v:string}
+│ ■ got {f(s)}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ s := "  a  "
+│ value := forwarder(t ↦ read(t),s)
+│ ? value ≠ "a" → ■ answer {99}
+│ ■ answer {7}
+╵"#,
+        r#"function read(x:&string):string := x.trim()
+
+control forwarder(f:u32 → string) ■ got {v:string}
+│ ■ got {f(0)}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ s := "  a  "
+│ value := forwarder(t ↦ read(s))
+│ ? value ≠ "a" → ■ answer {99}
+│ ■ answer {7}
+╵"#,
+        r#"function read(x:&u32):u32 := x
+
+control forwarder(f:u32 → u32,s:u32) ■ got {v:u32}
+│ ■ got {f(s)}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ s:u32 := 7
+│ value := forwarder(t ↦ read(t),s)
+│ ? value ≠ 7 → ■ answer {99}
+│ ■ answer {7}
+╵"#,
+        r#"struct row {text:string,n:u32}
+
+function read(x:&u32):u32 := x
+
+control forwarder(f:u32 → u32) ■ got {v:u32}
+│ ■ got {f(0)}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ s := row {"  a  ",7}
+│ value := forwarder(t ↦ read(s.n))
+│ ? value ≠ 7 → ■ answer {99}
+│ ■ answer {7}
+╵"#,
+    ] {
+        done_and_accepted_rs29(entry, extra);
+        let (prefix, call) = entry.split_once("↦ read(").unwrap();
+        let (_, tail) = call.split_once(')').unwrap();
+        let bad = format!("{prefix}↦ read(false){tail}");
+        refused_rs29(&bad, extra, "C1", "is a place");
+    }
+}
