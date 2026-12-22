@@ -2211,7 +2211,7 @@ fn count_only_files_that_exist_and_keep_the_current_writer() {
     check_replay(
         "log_retained",
         include_str!("beanstalkd/log_retained.rails"),
-        238,
+        240,
     );
 }
 
@@ -2301,4 +2301,13 @@ fn a_replay_charges_each_job_with_its_last_full_record_and_what_follows_it() {
     // What the sequences reach, so that no change to them leaves a rule out.
     assert!(moved > 20 && grown > 40 && gone > 20 && ignored > 10);
     beanstalkd::check_cases("tests/beanstalkd/log_charged.rails", &cases, 64);
+}
+
+#[test]
+fn the_log_allows_only_the_copies_paid_for_by_files_and_live_jobs() {
+    check_replay(
+        "log_budget",
+        include_str!("beanstalkd/log_budget.rails"),
+        315,
+    );
 }
