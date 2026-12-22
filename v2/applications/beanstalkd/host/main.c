@@ -45,7 +45,7 @@ static int decimal(const char *text, uint64_t limit, uint64_t *out) {
 
 static int usage(FILE *stream, int status) {
     fputs("usage: queue [-l 127.0.0.1|unix:path] [-p port] [-z max-job-bytes]"
-          " [-b directory] [-s file-bytes]\n", stream);
+          " [-b directory] [-s file-bytes] [-f milliseconds | -F]\n", stream);
     return status;
 }
 
@@ -73,8 +73,11 @@ static int report_listener(int32_t result, const vn2_variant_log_ready__problem 
     switch (result) {
     case VN2_START_STOPPED:
         return output_failed;
-    case VN2_START_CONFIGURED_RECOVERY_FAILED:
+    case VN2_START_TIMED_RECOVERY_FAILED:
         report_recovery(cause, closed);
+        break;
+    case VN2_START_TIMED_INVALID_INTERVAL:
+        fputs("invalid log sync interval\n", stderr);
         break;
     case VN2_START_LISTEN_FAILED:
         fputs("could not listen\n", stderr);
@@ -108,6 +111,7 @@ static int lock_directory(const char *directory) {
 
 int main(int argc, char **argv) {
     uint64_t port = 11300, limit = 65535, size = DEFAULT_FILE_SIZE;
+    int64_t sync_ms = 50;
     const char *path = NULL, *directory = NULL;
     for (int i = 1; i < argc; i++) {
         const char *arg = argv[i];
@@ -115,6 +119,10 @@ int main(int argc, char **argv) {
             return usage(stdout, 0);
         if (arg[0] != '-' || !arg[1])
             return usage(stderr, 2);
+        if (!strcmp(arg, "-F")) {
+            sync_ms = -1;
+            continue;
+        }
         const char *value = arg[2] ? arg + 2 : argv[++i];
         if (!value)
             return usage(stderr, 2);
@@ -136,6 +144,13 @@ int main(int argc, char **argv) {
             if (!decimal(value, 2147479552, &size) || size < 4)
                 return usage(stderr, 2);
             break;
+        case 'f': {
+            uint64_t ms;
+            if (!decimal(value, INT64_MAX / 1000000, &ms))
+                return usage(stderr, 2);
+            sync_ms = (int64_t)ms;
+            break;
+        }
         case 'p':
             if (!decimal(value, UINT16_MAX, &port))
                 return usage(stderr, 2);
@@ -171,16 +186,18 @@ int main(int argc, char **argv) {
                    VN2_START_SERVICE_FAILED == VN2_START_LOCAL_SERVICE_FAILED &&
                    VN2_START_CLOSE_FAILED == VN2_START_LOCAL_CLOSE_FAILED,
                    "both entry points must report the same outcomes");
-    _Static_assert(VN2_START_CONFIGURED_STOPPED == VN2_START_STOPPED &&
-                   VN2_START_CONFIGURED_LISTEN_FAILED == VN2_START_LISTEN_FAILED &&
-                   VN2_START_CONFIGURED_SERVICE_FAILED == VN2_START_SERVICE_FAILED &&
-                   VN2_START_CONFIGURED_CLOSE_FAILED == VN2_START_CLOSE_FAILED &&
-                   VN2_START_LOCAL_CONFIGURED_STOPPED == VN2_START_STOPPED &&
-                   VN2_START_LOCAL_CONFIGURED_LISTEN_FAILED == VN2_START_LISTEN_FAILED &&
-                   VN2_START_LOCAL_CONFIGURED_SERVICE_FAILED == VN2_START_SERVICE_FAILED &&
-                   VN2_START_LOCAL_CONFIGURED_CLOSE_FAILED == VN2_START_CLOSE_FAILED &&
-                   VN2_START_LOCAL_CONFIGURED_RECOVERY_FAILED == VN2_START_CONFIGURED_RECOVERY_FAILED,
-                   "the configured listeners add the same recovery outcome");
+    _Static_assert(VN2_START_TIMED_STOPPED == VN2_START_STOPPED &&
+                   VN2_START_TIMED_LISTEN_FAILED == VN2_START_LISTEN_FAILED &&
+                   VN2_START_TIMED_SERVICE_FAILED == VN2_START_SERVICE_FAILED &&
+                   VN2_START_TIMED_CLOSE_FAILED == VN2_START_CLOSE_FAILED &&
+                   VN2_START_LOCAL_TIMED_STOPPED == VN2_START_STOPPED &&
+                   VN2_START_LOCAL_TIMED_LISTEN_FAILED == VN2_START_LISTEN_FAILED &&
+                   VN2_START_LOCAL_TIMED_SERVICE_FAILED == VN2_START_SERVICE_FAILED &&
+                   VN2_START_LOCAL_TIMED_CLOSE_FAILED == VN2_START_CLOSE_FAILED &&
+                   VN2_START_LOCAL_TIMED_RECOVERY_FAILED == VN2_START_TIMED_RECOVERY_FAILED,
+                   "both timed listeners must return the same outcomes");
+    _Static_assert(VN2_START_LOCAL_TIMED_INVALID_INTERVAL == VN2_START_TIMED_INVALID_INTERVAL,
+                   "both listeners check the sync interval");
     int failed = 0;
     vn2_variant_log_ready__problem cause;
     uint8_t closed = 0;
@@ -193,13 +210,13 @@ int main(int argc, char **argv) {
         if (path) {
             vn2_slice name = {path, strlen(path)};
             result = configured
-                ? vn2_call_start_local_configured(&name, limit, disk, (uint32_t)size,
-                                                  &clients, &errors, &cause, &closed)
+                ? vn2_call_start_local_timed(&name, limit, disk, (uint32_t)size, sync_ms,
+                                             &clients, &errors, &cause, &closed)
                 : vn2_call_start_local(&name, limit, &clients, &errors);
         } else {
             result = configured
-                ? vn2_call_start_configured((uint16_t)port, limit, disk, (uint32_t)size,
-                                            &clients, &errors, &cause, &closed)
+                ? vn2_call_start_timed((uint16_t)port, limit, disk, (uint32_t)size, sync_ms,
+                                       &clients, &errors, &cause, &closed)
                 : vn2_call_start((uint16_t)port, limit, &clients, &errors);
         }
         failed = report_listener(result, &cause, closed);
