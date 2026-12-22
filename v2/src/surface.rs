@@ -10518,16 +10518,31 @@ impl Elaborator {
                 names,
                 value,
             } => {
+                // The unpacking names the template. The value identifies the
+                // instance whose obligations and field types apply [U11, U24].
+                // Keep the written name for the resolver's independent check.
+                let actual = match self.expr_type(value, &ctx.scopes) {
+                    Some(Type::Named(name))
+                        if resolve::Instances::instance_of(
+                            &*self.instances,
+                            &name,
+                            struct_name,
+                        ) =>
+                    {
+                        name
+                    }
+                    _ => struct_name.clone(),
+                };
                 let checked_value = self.check_arg_into(
                     value,
-                    &Type::Named(struct_name.clone()),
+                    &Type::Named(actual.clone()),
                     selection,
                     ctx,
                     out,
                     *line,
                 )?;
                 let val_origins = self.expr_origins(&checked_value, &ctx.scopes);
-                if let Some(st) = self.structs.get(struct_name).cloned() {
+                if let Some(st) = self.structs.get(&actual).cloned() {
                     for (var_name, field) in names.iter().zip(&st.fields) {
                         ctx.current_scope_mut()
                             .vars

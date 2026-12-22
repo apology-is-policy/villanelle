@@ -5805,3 +5805,97 @@ pub control signal(n:u32) ■ answer {n:u32}
     let library = library.replace("pub control", "control");
     refused_rs29(caller, &library, "U22", "is not `pub`");
 }
+
+#[test]
+fn the_unpacked_fields_of_a_given_instance_have_their_declared_types_rs65() {
+    let source = "control signal(n:u32) ■ answer {n:u32}
+│ ■ answer {n}
+╵
+
+struct packet<t> {v:t}
+
+pub control sample() ■ answer {n:u32}
+│ r := capture signal(7)
+│ p:packet<outcome<signal>> := packet {▾r}
+│ packet {v} := ▾p
+│ Δ ▾v: answer {n}
+│ ■ answer {n}
+╵";
+    let blank = "pub struct other {v:u32}";
+    formatted_calls(source, blank);
+    refused_rs29(
+        &source.replace(":= ▾p", ":= p"),
+        blank,
+        "U11",
+        "requires the move mark",
+    );
+    let caller = source
+        .replace("struct packet<t> {v:t}\n\n", "")
+        .replace("packet", "unit.packet");
+    let library = "pub struct packet<t> {v:t}";
+    formatted_calls(&caller, library);
+    refused_rs29(
+        &caller.replace(":= ▾p", ":= p"),
+        library,
+        "U11",
+        "requires the move mark",
+    );
+}
+
+#[test]
+fn unpacking_before_a_forward_requires_the_mark_even_without_a_decision_rs65() {
+    let entry = "control signal(n:u32) ■ answer {n:u32}
+│ ■ answer {n}
+╵
+
+control decode(v:outcome<signal>) ■ answer {n:u32}
+│ Δ ▾v: answer {n}
+│ ■ answer {n}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ r := capture signal(7)
+│ p:unit.packet<outcome<signal>> := unit.packet {▾r}
+│ unit.packet {v} := p
+│ forward decode(▾v)
+╵";
+    let lib = "pub struct packet<t> {v:t}";
+    refused_rs29(entry, lib, "U11", "requires the move mark");
+    done_and_accepted_rs29(&entry.replace(":= p\n", ":= ▾p\n"), lib);
+}
+
+#[test]
+fn a_generic_packet_unpacks_at_the_kind_of_its_argument_rs65() {
+    let entry = "control signal(n:u32) ■ answer {n:u32}
+│ ■ answer {n}
+╵
+
+struct packet<t> {v:t}
+
+struct wrapper {v:packet<outcome<signal>>}
+
+pub control sample() ■ answer {n:u32}
+│ a:packet<u32> := packet {u32(7)}
+│ packet {n} := a
+│ r := capture signal(n)
+│ b := wrapper {packet {▾r}}
+│ wrapper {c} := ▾b
+│ packet {v} := ▾c
+│ Δ ▾v: answer {x}
+│ ■ answer {x}
+╵";
+    let blank = "pub struct other {v:u32}";
+    formatted_calls(entry, blank);
+    refused_rs29(
+        &entry.replace(":= a\n", ":= ▾a\n"),
+        blank,
+        "U11",
+        "only written when moving",
+    );
+    refused_rs29(
+        &entry.replace(":= ▾c", ":= c"),
+        blank,
+        "U11",
+        "requires the move mark",
+    );
+}
