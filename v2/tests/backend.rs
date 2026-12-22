@@ -1405,7 +1405,7 @@ fn recursion_runs_in_compiled_code_as_in_the_oracle_e_call() {
 /// The instructions of each block of the function `name` of `ir` that ends
 /// with a branch back to the entry of a loop body, `br label %b<k>_entry`
 /// with `k > 0`: the blocks that start a loop and those of its `↑`
-/// statements.
+/// statements, which name the loop's node behind the label (RB37).
 fn blocks_of_again(ir: &str, name: &str) -> Vec<Vec<String>> {
     let head = format!("@{name}(");
     let start = ir
@@ -1424,7 +1424,7 @@ fn blocks_of_again(ir: &str, name: &str) -> Vec<Vec<String>> {
         }
         let line = line.trim();
         if let Some(target) = line.strip_prefix("br label %b")
-            && let Some(body) = target.strip_suffix("_entry")
+            && let Some((body, _)) = target.split_once("_entry")
             && body.parse::<usize>().is_ok_and(|k| k > 0)
         {
             blocks.push(std::mem::take(&mut current));

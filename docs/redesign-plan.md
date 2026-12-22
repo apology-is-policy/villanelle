@@ -407,8 +407,12 @@ insertion reads the comparator once, and 10 of 1,296 ratios were over 1.2×
 (oracle section 16.212). Since 22 December the merge says the same of its
 comparator (review finding RB36), and none is, on six hosted machines with
 AMD and Arm processors; the worst is 1.196×
-(`experiments/collections_review/powersort_native/merge_rule`). An
-Intel processor is still to be measured before the exit of the sort is judged.
+(`experiments/collections_review/powersort_native/merge_rule`). On Intel
+processors, timed the same day, the place of the code in the program decided, and
+every loop begins at a multiple of 32 bytes since then (RB37). At the slowest of
+the four places a function can have, 4 of 864 ratios are over 1.2× on eight x86-64
+machines, all on two EPYC 7763; the worst is 1.271×
+(`experiments/collections_review/powersort_native/placement`).
 
 The counted B+tree was measured the same day (`experiments/collections_review`,
 "The counted B+tree"). At 4,096 and 32,768 entries it took 0.70 to 0.81 times

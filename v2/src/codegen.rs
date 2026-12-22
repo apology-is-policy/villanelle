@@ -30,6 +30,7 @@ mod first;
 mod guarded_merge;
 mod host_wait;
 mod links;
+mod loops;
 mod root_cancel;
 mod tasks;
 mod text_join;
@@ -9520,7 +9521,7 @@ pub fn emit_llvm(program: &Program, usize_bits: u32) -> Result<String, String> {
     out.push_str(&decls_out);
     out.push_str(&body_out);
     out.push_str(&helpers_out);
-    Ok(out)
+    Ok(loops::aligned(&out))
 }
 
 fn control_parameters(control: &Control) -> Vec<(String, Type)> {
@@ -12093,7 +12094,7 @@ define internal void @vn2_deadlock() cold noreturn nounwind {
     out.push_str(&body_out);
     out.push_str(&helpers);
     out.push_str(&main_out);
-    Ok(count_allocations(&out))
+    Ok(loops::aligned(&count_allocations(&out)))
 }
 
 /// The module `ir` with every allocation counted: the calls of `malloc`,

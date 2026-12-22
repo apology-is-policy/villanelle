@@ -96,5 +96,6 @@ standard error. `../block_move/hosted.sh 63756a34 c644f3d1` made the run, from a
 branch with the compiler of `7e424cea`, where `check.py` expected the block move
 in the first module too.
 
-Not measured: Intel processors (this run was given none, the earlier study had
-two), Apple silicon, other row types and other comparators.
+This run was given no Intel processor. [`../placement`](../placement/README.md) has
+three that were timed later. Not measured: Apple silicon, other row types and other
+comparators.
