@@ -35,6 +35,7 @@ pub control publish(
 │ Δ active.finish(common, group, key, now, data)
 │ ├ inserted {id} → forward offer(common, table, now, reply.status.inserted {id})
 │ ├ too_large     → forward decline(common, key, reply.status.out_of_memory)
+│ ├ full          → forward decline(common, key, reply.status.out_of_memory)
 │ ├ overflow      → ■ failed
 │ ├ missing       → ■ failed
 │ └ blocked       → ■ failed
