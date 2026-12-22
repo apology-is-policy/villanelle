@@ -1054,7 +1054,8 @@ clause of [surface.md](surface.md) that excludes the text:
   entry matching ([U14]); exit arity checking ([U15]); impossible-arm warnings
   when the fact logic proves an alternative cannot happen and the arm is not `⊥`
   ([U16]); and unused-route warnings when a route `→ name` is never mentioned in
-  a later label mask ([U17]).
+  a later label mask ([U17]). `vn2 check` prints the warnings since 22 December
+  2026 (RS72, `v2/tests/warnings.rs`).
 
 `v2/tests/surface.rs`, `v2/tests/checker.rs` and `v2/tests/slice1_surface/*.rails`
 test every one of the 33 surface clauses of slice 1 with both an accepting
