@@ -131,19 +131,6 @@ impl Fixed {
         }
         None
     }
-
-    /// Notes the length and the elements of a vector literal.
-    fn say_literal(&mut self, vector: &Int, items: &[LinearTerm], model: &BTreeMap<TermId, Int>) {
-        self.say(
-            vector.clone(),
-            &Slot::Len,
-            &Int::from_u64(items.len() as u64),
-        );
-        for (index, item) in (0..).zip(items) {
-            let slot = Slot::Element(Int::from_u64(index));
-            self.say(vector.clone(), &slot, &item.eval(model));
-        }
-    }
 }
 
 fn eval_all(terms: &[LinearTerm], model: &BTreeMap<TermId, Int>) -> Vec<Int> {
@@ -434,7 +421,9 @@ impl Solver {
                 } => {
                     fixed.ctors.entry((*variant_id, value)).or_insert(*ctor_idx);
                 }
-                AtomTerm::VecLit(_, items) => fixed.say_literal(&value, items, model),
+                AtomTerm::VecLit(_, items) => {
+                    fixed.say(value, &Slot::Len, &Int::from_u64(items.len() as u64));
+                }
                 AtomTerm::EmptyMap(_, _) => fixed.say(value, &Slot::Len, &Int::zero()),
                 AtomTerm::Field {
                     base,
@@ -600,7 +589,8 @@ impl Solver {
                     }
                     AtomTerm::VecLit(_, items) => {
                         let value = self.number_of(id, &mut contents, &fixed, int_model);
-                        fixed.say_literal(&value, items, int_model);
+                        let len = Int::from_u64(items.len() as u64);
+                        fixed.say(value.clone(), &Slot::Len, &len);
                         Some(value)
                     }
                     AtomTerm::EmptyMap(_, _) => {
@@ -918,10 +908,9 @@ mod tests {
         assert_eq!(failed_instances(&mut solver, &rows), [""; 0]);
     }
 
-    /// An element of a vector literal is the item, and a write to a literal
-    /// leaves the others.
+    /// A write to a vector literal leaves the length that its items give it.
     #[test]
-    fn a_literal_has_its_elements_in_a_model_rc58() {
+    fn a_written_literal_keeps_its_length_rc58() {
         let mut solver = Solver::new(Vec::new());
         let items = [3, 4].map(LinearTerm::from_i128).to_vec();
         let literal = solver.intern_term(AtomTerm::VecLit("u8".to_string(), items));
