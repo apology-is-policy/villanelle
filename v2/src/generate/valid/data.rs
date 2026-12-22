@@ -269,7 +269,7 @@ pub(super) fn mentioned(expr: &Expr, out: &mut BTreeSet<String>) {
 #[derive(Clone, Debug)]
 pub(super) struct Spot {
     pub(super) expr: Expr,
-    root: String,
+    pub(super) root: String,
     /// The fields from the root, by position and by name.
     steps: Vec<usize>,
     fields: Vec<String>,
@@ -308,7 +308,7 @@ impl Spot {
         }
     }
 
-    fn set(&self, env: &mut Env, know: Know) {
+    pub(super) fn set(&self, env: &mut Env, know: Know) {
         if let Some(seen) = know_at(env, &self.root, &self.steps) {
             *seen = know;
         }
@@ -1667,7 +1667,7 @@ impl Generator<'_> {
         self.split(selector, running, &site, &alternatives, outcomes);
     }
 
-    fn vectors(&self, env: &Env) -> Vec<Spot> {
+    pub(super) fn vectors(&self, env: &Env) -> Vec<Spot> {
         self.places(env, &|ty| matches!(ty, Type::Vector(_)))
             .into_iter()
             .filter(|spot| spot.mutable)

@@ -488,8 +488,9 @@ fn the_checker_accepts_generated_programs_with_tasks() {
 /// seeds 642 and 375 read a view field of `&f32` and of `&f64` (seed 527
 /// read the first until its program gained promises). Seed 72
 /// declares a boxed tree with `f32` leaves. Seed 337 spawns an async
-/// control with a float argument; seeds 4 and 59, within the first 63,
-/// await a float and supervise a named boundary with one, and seeds 59
+/// control with a float argument; seed 4, within the first 63,
+/// awaits a float, seed 315 supervises a named boundary with one (seed 59
+/// did until its program gained block moves), and seeds 59
 /// and 63 leave a loop with a float (seed 26 did until its program gained
 /// promises). Seed 285 forwards a float in a recursive call (seed 375 did
 /// until the same day),
@@ -546,6 +547,9 @@ fn generated_programs_with_the_forms_of_phase_five_run_to_an_end_and_reach_them(
         (586, "capture-float"),
         // Seed 250 held it until the same day.
         (409, "pass-on-operand"),
+        // Seed 59 held it until its program gained block moves on 22
+        // December 2026 (oracle section 16.637).
+        (315, "supervise-float"),
         // A string read by an interpolation: a program of the first 63 held
         // one until the views between text and bytes were written.
         (83, "text-read-string"),
@@ -1037,7 +1041,7 @@ fn no_name_of_a_program_with_the_forms_of_phase_five_is_that_of_a_type() {
 
 /// The checker accepts the programs with the forms of phase 5 that the
 /// generator calls valid: those of the first 20 seeds and of seeds 28, 43, 49,
-/// 59, 63, 69, 72, 114, 126, 127, 128, 129, 130, 156, 158, 171, 250, 285, 337,
+/// 59, 63, 69, 72, 114, 126, 127, 128, 129, 130, 156, 158, 171, 250, 285, 315, 337,
 /// 375, 409, 527, 586, 642, 745, 821, 1879, 1951 and 6251. They hold every
 /// construct of [`BREADTH_CONSTRUCTS`] (seed 409
 /// a parameter of a callable type passed on, as seed 250 did until its
@@ -1058,8 +1062,8 @@ fn no_name_of_a_program_with_the_forms_of_phase_five_is_that_of_a_type() {
 /// first, until its program gained promises), seed 127 inserts an `f32`
 /// in a map (seeds 375 and 527 did until then), and seeds 72 and
 /// 63 declare boxed trees with `f32` and `f64` leaves, seed 4 awaits a
-/// float, seed 337 spawns with one and seed 59 supervises a named boundary
-/// with one; seeds 59 and 69 loop with a float and seed 285 forwards one
+/// float, seed 337 spawns with one and seed 315 supervises a named boundary
+/// with one, as seed 59 did until its program gained block moves; seeds 59 and 69 loop with a float and seed 285 forwards one
 /// in a recursive call (seed 375 did until its program gained promises),
 /// and seed 586 captures an outcome with an `f64` field,
 /// as seeds 130 and 158 did until their programs gained the views and
@@ -1091,8 +1095,8 @@ fn the_checker_accepts_generated_programs_with_the_forms_of_phase_five() {
     let mut coverage = Coverage::new();
     let mut findings: Vec<String> = Vec::new();
     for seed in (1..=20).chain([
-        28, 43, 49, 59, 63, 69, 72, 114, 126, 127, 128, 129, 130, 156, 158, 171, 250, 285, 337,
-        375, 409, 527, 586, 642, 745, 821, 1879, 1951, 6251, 54,
+        28, 43, 49, 59, 63, 69, 72, 114, 126, 127, 128, 129, 130, 156, 158, 171, 250, 285, 315,
+        337, 375, 409, 527, 586, 642, 745, 821, 1879, 1951, 6251, 54,
     ]) {
         let report = fuzz::campaign(seed, 1, &options);
         accepted += report.accepted;
@@ -1117,8 +1121,10 @@ fn the_checker_accepts_generated_programs_with_the_forms_of_phase_five() {
     // until they gained promises; the checker accepts all four, so 45
     // became 49. Seed 54 joined on 17 December 2026 for
     // `remove-found-key`, which the program of seed 28 held until it gained
-    // `await first`; the checker accepts it, so 49 became 50.
-    assert_eq!(accepted, 50);
+    // `await first`; the checker accepts it, so 49 became 50. Seed 315 joined
+    // on 22 December 2026 for `supervise-float`, which the program of seed 59
+    // held until it gained block moves; the checker accepts it, so 50 became 51.
+    assert_eq!(accepted, 51);
     let missing = coverage.missing_breadth();
     assert!(missing.is_empty(), "the seeds hold no {missing:?}");
 }

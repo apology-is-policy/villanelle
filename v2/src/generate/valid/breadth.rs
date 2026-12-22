@@ -31,6 +31,8 @@
 //! - In the programs that `Generator.changes` names, a copy of a map is bound
 //!   and changed: inserts, removals of keys that it holds, `pop_first` and
 //!   seeks by position (`changes.rs`).
+//! - In the programs that `Generator.moves` names, elements of a vector are
+//!   exchanged and moved, `swap` and `slide` (`moves.rs`).
 //! - In the programs that `Generator.slices` names, a slice `&p[a..b]` of a
 //!   vector is bound to a name (`slices.rs`).
 
@@ -90,6 +92,9 @@ impl Generator<'_> {
 
     /// A statement of phase 5, or `false` where none could be written.
     pub(super) fn breadth_step(&mut self, selector: &Selector, running: &[usize]) -> bool {
+        if self.moves && self.turns.chance(2, 3) && self.move_elements(selector, running) {
+            return true;
+        }
         if self.float_slices
             && self.float_cuts.chance(1, 4)
             && self.bind_float_slice(selector, running)
