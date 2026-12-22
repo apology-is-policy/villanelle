@@ -11,17 +11,19 @@
 //! statement of the axioms.
 
 mod completion;
+mod search;
 
 use crate::bdd::{self, Bdd, Formula};
 use crate::counts;
 use crate::int::Int;
 use crate::kernel::Query;
-use crate::lia;
+use crate::reads::Reads;
 pub use crate::terms::{
     AtomTerm, Certificate, End, Instance, LinearTerm, Part, Proof, Row, SortTag, Step, TermId,
     TheoryAtomId, TheoryLemma, div_ceil, div_floor, gcd,
 };
 use crate::typed::{Arithmetic, IntType, Overflow, StructId, Type};
+use search::Question;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 
@@ -212,7 +214,7 @@ pub struct Solver {
     /// The terms that are no constructor terms and have a field term for
     /// every field of their struct, with those field terms: the sides of
     /// the instances of extensionality, which model completion reads too.
-    whole: Vec<(TermId, StructId, Vec<TermId>)>,
+    whole: BTreeMap<TermId, (StructId, Vec<TermId>)>,
     instantiated_update_frames: HashSet<(TermId, LinearTerm)>,
     /// Theory lemmas learned across queries of this body.
     pub lemmas: Vec<TheoryLemma>,
@@ -222,7 +224,9 @@ pub struct Solver {
     counted_nodes: usize,
     /// The name of each conditional term that the checker wrote, by its
     /// condition and its branches ([`Solver::conditional`]).
-    conditionals: HashMap<(Formula, LinearTerm, LinearTerm), TermId>,
+    pub(crate) conditionals: HashMap<(Formula, LinearTerm, LinearTerm), TermId>,
+    /// What a component of a name is ([`crate::reads`]).
+    pub(crate) reads: Reads,
 }
 
 impl Solver {
@@ -260,12 +264,13 @@ impl Solver {
             paired: 0,
             pair_steps: 0,
             instantiated_ext: HashSet::new(),
-            whole: Vec::new(),
+            whole: BTreeMap::new(),
             instantiated_update_frames: HashSet::new(),
             lemmas: Vec::new(),
             step_limit: STEP_LIMIT_HERE.with(std::cell::Cell::get),
             counted_nodes: 0,
             conditionals: HashMap::new(),
+            reads: Reads::default(),
         };
         solver.usize_max_term = solver.intern_term(AtomTerm::UsizeMax);
         solver
@@ -317,6 +322,11 @@ impl Solver {
         let id = self.intern_derived(term);
         self.given[id] = true;
         id
+    }
+
+    /// The position of `term`, where the checker or an instance wrote it.
+    pub(crate) fn interned(&self, term: &AtomTerm) -> Option<TermId> {
+        self.term_ids.get(term).copied()
     }
 
     /// The position of a term that an instance speaks of. The search adds
@@ -461,6 +471,7 @@ impl Solver {
         self.register_sort(id, ty);
         self.instantiate_all();
         let fails = self.bdd.not(holds);
+        self.name_stands_for(id, vec![(holds, then.clone()), (fails, otherwise.clone())]);
         self.add_def_linear(holds, id, then);
         self.add_def_linear(fails, id, otherwise);
         self.conditionals.insert(key, id);
@@ -1310,7 +1321,7 @@ impl Solver {
         for ((base_id, sid), slots) in fields_by_base_struct {
             if slots.iter().all(Option::is_some) {
                 let named: Vec<TermId> = slots.into_iter().flatten().collect();
-                self.whole.push((base_id, sid, named.clone()));
+                self.whole.insert(base_id, (sid, named.clone()));
                 let fields = named.iter().map(|id| LinearTerm::var(*id)).collect();
                 by_struct
                     .entry(sid)
@@ -1509,7 +1520,11 @@ impl Solver {
         visible_vars: &[Shown],
         in_loop: bool,
     ) -> Decision {
-        let decision = self.search(negated_goal, visible_vars, in_loop);
+        let decision = self.search(Question {
+            goal: negated_goal,
+            shown: visible_vars,
+            in_loop,
+        });
         let nodes = self.bdd.nodes_made();
         let made = (nodes - self.counted_nodes) as u64;
         self.counted_nodes = nodes;
@@ -1524,260 +1539,6 @@ impl Solver {
     /// steps are spent.
     fn conjoin(&mut self, working: Formula, formula: Formula, budget: &mut u64) -> Option<Formula> {
         self.bdd.and_with_budget(working, formula, budget)
-    }
-
-    fn search(&mut self, negated_goal: Formula, visible_vars: &[Shown], in_loop: bool) -> Decision {
-        self.instantiate_all();
-        counts::count(|counts| counts.queries += 1);
-        let mut budget = self.step_limit;
-        let allowance = usize::try_from(budget / 16).unwrap_or(usize::MAX);
-        let end = self.bdd.nodes_made().saturating_add(allowance);
-        let decision =
-            self.search_premises(negated_goal, visible_vars, in_loop, &mut budget, Some(end));
-        if matches!(decision, Decision::Limit { .. }) && budget > 0 && self.bdd.nodes_made() >= end
-        {
-            self.search_premises(negated_goal, visible_vars, in_loop, &mut budget, None)
-        } else {
-            decision
-        }
-    }
-
-    /// Start by adding every failed premise of a model. If that diagram
-    /// grows large, retry from the original goal, adding one failed premise
-    /// at a time on paths with the fewest selected outcomes, then the fewest
-    /// variables. Both attempts spend the same question's steps and can reuse
-    /// the lemmas already proved. In either order a model must satisfy all
-    /// premises and the kernel checks every part of a proof.
-    fn search_premises(
-        &mut self,
-        negated_goal: Formula,
-        visible_vars: &[Shown],
-        in_loop: bool,
-        budget: &mut u64,
-        node_end: Option<usize>,
-    ) -> Decision {
-        let mut working = negated_goal;
-        let mut added_facts = vec![false; self.facts.len()];
-        let mut added_instances = vec![false; self.instances.len()];
-        let mut added_lemmas = vec![false; self.lemmas.len()];
-        // What the certificate of a yes names, in the order of the search.
-        let mut parts = Vec::new();
-        let one_at_a_time = node_end.is_none();
-        let conjoin = |solver: &mut Solver, left, right, remaining: &mut u64| {
-            let node_room = node_end.map_or(*remaining, |end| {
-                end.saturating_sub(solver.bdd.nodes_made()) as u64
-            });
-            let mut share = (*remaining).min(node_room);
-            let before = share;
-            let result = solver.conjoin(left, right, &mut share);
-            *remaining -= before - share;
-            result
-        };
-        let limit = Decision::Limit {
-            steps: self.step_limit,
-        };
-
-        for idx in 0..self.structure.len() {
-            let Some(both) = conjoin(self, working, self.structure[idx], budget) else {
-                return limit;
-            };
-            working = both;
-            parts.push(Part::Structure(idx));
-        }
-
-        'search: while let Some(assignment) = if one_at_a_time {
-            self.bdd.shortest_witness(working)
-        } else {
-            self.bdd.witness(working)
-        } {
-            if *budget == 0 {
-                return Decision::Limit {
-                    steps: self.step_limit,
-                };
-            }
-            *budget -= 1;
-            counts::count(|counts| counts.candidates += 1);
-            for (idx, added) in added_lemmas.iter_mut().enumerate() {
-                if *added {
-                    continue;
-                }
-                let matches_all = self.lemmas[idx].literals.iter().all(|&(atom_id, pol)| {
-                    assignment.get(&(self.first_theory_var + atom_id)).copied() == Some(pol)
-                });
-                if matches_all {
-                    *added = true;
-                    counts::count(|counts| counts.lemmas_reused += 1);
-                    let lemma = self.lemmas[idx].clone();
-                    let lf = self.lemma_formula(&lemma);
-                    let Some(both) = conjoin(self, working, lf, budget) else {
-                        return limit;
-                    };
-                    working = both;
-                    parts.push(Part::Lemma(lemma));
-                    continue 'search;
-                }
-            }
-
-            let mut candidate_literals = Vec::new();
-            for (&bdd_var, &polarity) in &assignment {
-                if bdd_var >= self.first_theory_var {
-                    candidate_literals.push((bdd_var - self.first_theory_var, polarity));
-                }
-            }
-
-            let rows: Vec<Row> = candidate_literals
-                .iter()
-                .map(|&(atom_id, polarity)| {
-                    let atom = &self.theory_atoms[atom_id];
-                    if polarity {
-                        atom.clone()
-                    } else {
-                        atom.complement()
-                    }
-                })
-                .collect();
-            // The instance of every term that the rows mention is added
-            // before they are checked: its range, the band of a quotient,
-            // the planes of a product. Without them the rows of a candidate
-            // can leave a term unbounded, and the theory check can spend
-            // the steps of the question looking for an integer point that
-            // the next instance would have excluded or bounded at once
-            // (RC35). They are true, and a model fails most of them anyway.
-            let mut mentioned = Vec::new();
-            for row in &rows {
-                for term in row.coeffs.keys() {
-                    if let Some(&idx) = self.term_instances.get(term)
-                        && let Some(added @ false) = added_instances.get_mut(idx)
-                    {
-                        *added = true;
-                        mentioned.push(idx);
-                    }
-                }
-            }
-            if !mentioned.is_empty() {
-                counts::count(|counts| counts.premises += mentioned.len() as u64);
-                for idx in mentioned {
-                    parts.push(Part::Instance(self.instances[idx].name.clone()));
-                    let formula = self.instances[idx].formula;
-                    let Some(both) = conjoin(self, working, formula, budget) else {
-                        return limit;
-                    };
-                    working = both;
-                }
-                continue 'search;
-            }
-            counts::count(|counts| {
-                counts.theory_checks += 1;
-                counts.rows += rows.len() as u64;
-            });
-            match lia::solve(&rows, budget) {
-                lia::Outcome::Limit => {
-                    return Decision::Limit {
-                        steps: self.step_limit,
-                    };
-                }
-                lia::Outcome::Unsat { proof, literals } => {
-                    counts::count(|counts| counts.refuted += 1);
-                    let lemma = TheoryLemma {
-                        literals: literals
-                            .iter()
-                            .map(|index| candidate_literals[*index])
-                            .collect(),
-                        proof,
-                    };
-                    let lf = self.lemma_formula(&lemma);
-                    self.lemmas.push(lemma.clone());
-                    added_lemmas.push(true);
-                    parts.push(Part::Lemma(lemma));
-                    let Some(both) = conjoin(self, working, lf, budget) else {
-                        return limit;
-                    };
-                    working = both;
-                }
-                lia::Outcome::Sat(mut int_model) => {
-                    counts::count(|counts| counts.models += 1);
-                    if let Some(row) = rows.iter().find(|row| !row.holds(&int_model)) {
-                        return Decision::Fault(format!(
-                            "the theory check gave a model that fails the row {row:?}"
-                        ));
-                    }
-                    self.complete_int_model(&rows, &assignment, &mut int_model);
-                    // The completion numbers terms of the rows anew, so the
-                    // rows are evaluated again: every premise that the
-                    // search has conjoined holds in the model by them.
-                    if let Some(row) = rows.iter().find(|row| !row.holds(&int_model)) {
-                        return Decision::Fault(format!(
-                            "the completed model of a candidate fails the row {row:?}"
-                        ));
-                    }
-                    let mut truth = Truth::new(&assignment, &int_model, self.theory_atoms.len());
-
-                    // The first attempt learns all the failed premises.
-                    // On a retry, let the first failure exclude this model
-                    // before adding a fact that the next model may satisfy.
-                    let before = parts.len();
-                    let mut failed = Vec::new();
-                    for (idx, &f) in self.facts.iter().enumerate() {
-                        if !added_facts[idx] && !self.holds_in(f, &mut truth) {
-                            added_facts[idx] = true;
-                            failed.push(f);
-                            parts.push(Part::Fact(idx));
-                            if one_at_a_time {
-                                break;
-                            }
-                        }
-                    }
-                    for (idx, added) in added_instances.iter_mut().enumerate() {
-                        if one_at_a_time && !failed.is_empty() {
-                            break;
-                        }
-                        if !*added && !self.holds_in(self.instances[idx].formula, &mut truth) {
-                            *added = true;
-                            failed.push(self.instances[idx].formula);
-                            parts.push(Part::Instance(self.instances[idx].name.clone()));
-                        }
-                    }
-                    for formula in failed {
-                        let Some(both) = conjoin(self, working, formula, budget) else {
-                            return limit;
-                        };
-                        working = both;
-                    }
-                    if parts.len() > before {
-                        let added = (parts.len() - before) as u64;
-                        counts::count(|counts| counts.premises += added);
-                        continue 'search;
-                    }
-
-                    // [M1]: the query is evaluated in the model before it
-                    // is shown: the goal, and every premise, whether the
-                    // search added it or not.
-                    let holds = self.holds_in(negated_goal, &mut truth)
-                        && self
-                            .structure
-                            .iter()
-                            .chain(&self.facts)
-                            .all(|premise| self.holds_in(*premise, &mut truth));
-                    if !holds {
-                        return Decision::Fault(
-                            "the model of a counterexample fails the query".to_string(),
-                        );
-                    }
-                    let full_bool_model = self.complete_bool_model(&assignment, &int_model);
-                    return match self.build_counterexample(
-                        full_bool_model,
-                        int_model,
-                        visible_vars,
-                        in_loop,
-                    ) {
-                        Ok(cex) => Decision::Refuted(Box::new(cex)),
-                        Err(fault) => Decision::Fault(fault),
-                    };
-                }
-            }
-        }
-
-        Decision::Proved(Certificate { parts })
     }
 
     fn build_counterexample(
@@ -1830,15 +1591,8 @@ impl Solver {
                 .is_some_and(|sort| !matches!(sort, SortTag::Bool | SortTag::Int))
             {
                 let length = self
-                    .terms
-                    .iter()
-                    .enumerate()
-                    .find_map(|(id, term)| match term {
-                        AtomTerm::Len(base) if base.as_var() == Some(*term_id) => {
-                            int_model.get(&id).cloned()
-                        }
-                        _ => None,
-                    });
+                    .length_read(*term_id)
+                    .and_then(|id| int_model.get(&id).cloned());
                 if let Some(length) = length {
                     values.insert(format!("len({name})"), length.to_string());
                 }
@@ -2037,35 +1791,6 @@ fn literal_boundary(terms: &[AtomTerm], text: &LinearTerm, index: &LinearTerm) -
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn learning_one_failed_premise_at_a_time_checks_the_whole_model() {
-        let mut solver = Solver::new(vec![("a".into(), "yes".into()), ("b".into(), "yes".into())]);
-        let a = solver.bdd.variable(0);
-        let b = solver.bdd.variable(1);
-        solver.add_fact(bdd::TRUE, a);
-        solver.add_fact(bdd::TRUE, b);
-        solver.instantiate_all();
-        let Decision::Refuted(model) =
-            solver.search_premises(bdd::TRUE, &[], false, &mut 1000, None)
-        else {
-            panic!("a model exists");
-        };
-        assert_eq!(model.bool_model.get(&0), Some(&true));
-        assert_eq!(model.bool_model.get(&1), Some(&true));
-
-        let both = solver.bdd.and(a, b);
-        let missing = solver.bdd.not(both);
-        let Decision::Proved(proof) = solver.search_premises(missing, &[], false, &mut 1000, None)
-        else {
-            panic!("both facts hold in every model");
-        };
-        crate::kernel::validate(&solver.query(missing), &proof).expect("a proof of both facts");
-        assert!(matches!(
-            solver.search_premises(missing, &[], false, &mut 1, None),
-            Decision::Limit { .. }
-        ));
-    }
 
     #[test]
     fn a_single_conjunction_stops_when_it_spends_the_node_budget() {
