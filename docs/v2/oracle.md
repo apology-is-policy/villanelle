@@ -21184,6 +21184,26 @@ rule wants.
 
 STEPS-CP2 BREAKS-CP2 Drafted by Astra.
 
+### 16.609 Generic declarations of one name, 22 December 2026
+
+- *Two of one kind* (RS32). The core never sees a generic declaration, so it
+  could not refuse a second one. The later replaced the earlier, whose body was
+  then never checked. The reader refuses the pair ([C1]) before it makes any
+  instance.
+- *One of each kind* (RS32). `struct mark` and `function mark<t>` may stand in
+  one file. A constructor, a type or an unpacking means the struct, a call the
+  function. Two generic declarations of one name can both have an instance at
+  `u32`; each is made once and both count towards the 256 of [U24].
+- *A capture in a trait* (RS31). `outcome<present>` is refused in a trait where
+  `present` lends its result ([T6]), also as an argument that no field stores.
+- *`self` in an associated type* (RS33). In `implement watcher for eye<u32>`,
+  `type bag := tag<[self]>` is `tag<[eye<u32>]>`.
+
+10 new tests. `v2/tests/modules/two_names.sh` compiles the pairs through the C
+interface; the suite does not run it.
+
+STEPS-CP3 BREAKS-CP3 Drafted by Astra.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
