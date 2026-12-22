@@ -5,10 +5,18 @@ import "output.rails" as output
 import "pending.rails" as pending
 import "session.rails" as session
 import "wait.rails" as wait
+import "waiting_lines.rails" as lines
+import "watch_counts.rails" as counts
 
 ┄ While the worker waits, the request has its reservations and
 ┄ the only sender. The worker keeps the receiver and its timer.
 pub struct request {book: held.ledger, sender: promise<output.pending>}
+
+control connect(book: held.ledger, wake: wait.timer)
+    ■ queued {item: request, answer: future<output.pending>, timer: wait.timer}
+│ Δ promise(): made {g: promise<output.pending>, f}
+│ ■ queued {request {book, ▾g}, f, wake}
+╵
 
 pub control register(
     q: &~session.queue, book: held.ledger, member: &~activity.roles,
@@ -23,8 +31,23 @@ pub control register(
 │ ├ deadline_soon → ■ deadline_soon {book}
 │ ├ overflow      → ■ overflow {book}
 │ └ inconsistent  → ■ inconsistent {book}
-│ Δ promise(): made {g: promise<output.pending>, f}
-│ ■ queued {request {book, ▾g}, f, wake}
+│ forward connect(book, wake)
+╵
+
+pub control register_all(
+    q: &~session.queue, book: held.ledger, member: &~activity.roles,
+    now: i64, limit: wait.patience, l: &lines.lists, client: usize
+)
+    ■ queued {item: request, answer: future<output.pending>, wake: wait.timer}
+    ■ deadline_soon {back: held.ledger}
+    ■ overflow {back: held.ledger}
+    ■ inconsistent {back: held.ledger}
+│ Δ pending.begin_all(~q, book, ~member, now, limit, l, client)
+│ ├ queued {wake}
+│ ├ deadline_soon → ■ deadline_soon {book}
+│ ├ overflow      → ■ overflow {book}
+│ └ inconsistent  → ■ inconsistent {book}
+│ forward connect(book, wake)
 ╵
 
 pub control withdraw(q: &~session.queue, item: request)
@@ -32,6 +55,17 @@ pub control withdraw(q: &~session.queue, item: request)
 │ request {book, sender} := ▾item
 │ abandon(▾sender)
 │ Δ pending.withdraw(~q)
+│ ├ left         → ■ withdrawn {book}
+│ └ inconsistent → ■ inconsistent {book}
+╵
+
+pub control withdraw_all(
+    q: &~session.queue, item: request, l: &lines.lists, client: usize, at: counts.step
+)
+    ■ withdrawn {back: held.ledger} │ inconsistent {back: held.ledger}
+│ request {book, sender} := ▾item
+│ abandon(▾sender)
+│ Δ pending.withdraw_all(~q, l, client, at)
 │ ├ left         → ■ withdrawn {book}
 │ └ inconsistent → ■ inconsistent {book}
 ╵

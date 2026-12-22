@@ -1,0 +1,52 @@
+import "session.rails" as session
+import "tubes.rails" as tubes
+import "waiting_lines.rails" as lines
+
+┄ A request enters its lines before the worker gets a timer.
+┄ Dispatch checks the lines before sending. On withdrawal the
+┄ row has already left the lines but still owns the counts.
+pub copy variant step: entered │ waiting │ removed
+
+control position(
+    line: &lines.line, w: lines.watch, client: usize, rank: usize, count: u32, at: step
+) ■ valid │ inconsistent
+│ size := u64(len(line.entries))
+│ Δ at
+│ ├ entered →
+│ │ ┆ ? size ≠ u64(count) + 1 ∨ u64(w.at) ≠ u64(count) → ■ inconsistent
+│ ├ waiting → ? size ≠ u64(count) → ■ inconsistent
+│ └ removed →
+│   ┆ ? count = 0 ∨ size ≠ u64(count - 1) ∨ w.at ≠ usize.max → ■ inconsistent
+│   ┆ ■ valid
+│ ? w.at ≥ len(line.entries) → ■ inconsistent
+│ entry := line.entries[w.at]
+│ ? entry.client ≠ client ∨ entry.rank ≠ rank → ■ inconsistent
+│ ■ valid
+╵
+
+┄ The deadline warning uses the ready queues, even on a paused
+┄ tube. A ready job on an unwatched tube does not count.
+pub control inspect(q: &session.queue, l: &lines.lists, client: usize, at: step)
+    ■ valid {ready: bool} ⇐ client < len(l.watching)
+    ■ inconsistent
+│ Δ session.storage(q): valid │ inconsistent → ■ inconsistent
+│ ? len(l.lines) ≠ len(q.tubes.states) ∨ client ≥ len(l.watching) → ■ inconsistent
+│ ? len(l.watching[client]) = 0 ∨ q.waiting > q.people.workers → ■ inconsistent
+│ ~ready := false
+│ ~rank: usize := 0
+│ ∀ w ∈ l.watching[client]
+│ ║ i := w.tube
+│ ║ ? i ≥ len(l.lines) → ■ inconsistent
+│ ║ Δ tubes.check(q.tubes, i): live │ missing → ■ inconsistent │ inconsistent → ■ inconsistent
+│ ║ n := q.tubes.states[i].waiting
+│ ║ watching := q.tubes.states[i].watchers
+│ ║ ? n > watching ∨ n > q.waiting → ■ inconsistent
+│ ║ Δ at
+│ ║ ├ entered → ? n = watching → ■ inconsistent
+│ ║ ├ waiting
+│ ║ └ removed
+│ ║ Δ position(l.lines[i], w, client, rank, n, at): valid │ inconsistent → ■ inconsistent
+│ ║ ? len(q.tubes.states[i].ready) > 0 → ready ← true
+│ ║ rank ← rank +| 1
+│ ■ valid {ready}
+╵
