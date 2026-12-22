@@ -42,3 +42,18 @@ jobs:
           path: /home/runner/work/_temp/in
       - run: tar xf /home/runner/work/_temp/in/breaks.tar -P
       - run: python3 v2/diag/breaks.py run v2/diag/run.json ${{ matrix.part }} 6
+  rule:
+    name: The test of RB36 fails without its change
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 40
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - run: cd v2 && cargo test --locked --test library_stable_sort
+      - run: |
+          git checkout 63756a3457131e46d14b3a39635fd44f10b88dd5 -- v2/src/codegen/guarded_merge.rs
+          cd v2 && if cargo test --locked --test library_stable_sort > /tmp/without.txt 2>&1; then echo "SURVIVES"; tail -20 /tmp/without.txt; exit 1; fi
+          grep -E "^test |test result|define internal|could not compile" /tmp/without.txt | cut -c1-300
+          grep -q "a_merge_reads_its_rule_once_rb36 ... FAILED" /tmp/without.txt
