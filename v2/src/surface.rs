@@ -1645,6 +1645,10 @@ struct OutcomeDecl {
 enum SurfaceContractEntry {
     Alt(Alternative, u32),
     Group(String, u32),
+    /// [G2] A sole name resolved to an outcome in the file that
+    /// uses it. Unlike an explicit group it can receive an own
+    /// alternative of a forwarded control ([U14]).
+    Named(String, u32),
 }
 
 #[derive(Clone, Debug)]
@@ -6644,27 +6648,14 @@ impl Elaborator {
         entries: &[SurfaceContractEntry],
         line: u32,
     ) -> Result<ResolvedContract, Error> {
-        // [G2]: A contract that is one name declared as an outcome is that
-        // declaration's contract.
-        if let [SurfaceContractEntry::Alt(single, _)] = entries
-            && single.fields.is_empty()
-            && single.condition.is_none()
-            && let Some(group_alts) = self.outcomes.get(&single.name)
-        {
-            return Ok(ResolvedContract {
-                alternatives: group_alts.clone(),
-                groups: vec![single.name.clone()],
-                own_alternatives: Vec::new(),
-            });
-        }
-
         let mut alternatives: Vec<Alternative> = Vec::new();
         let mut groups = Vec::new();
         let mut own_alternatives = Vec::new();
 
         for entry in entries {
             match entry {
-                SurfaceContractEntry::Group(group, entry_line) => {
+                SurfaceContractEntry::Group(group, entry_line)
+                | SurfaceContractEntry::Named(group, entry_line) => {
                     let Some(group_alts) = self.outcomes.get(group) else {
                         return fail(
                             *entry_line,
@@ -11018,7 +11009,7 @@ impl Elaborator {
         }
         let named_contract = matches!(&self.controls[&ctx.control_name].contract,
             SurfaceContract::Entries(entries) if matches!(entries.as_slice(),
-                [SurfaceContractEntry::Alt(alt, _)] if caller.groups.contains(&alt.name)));
+                [SurfaceContractEntry::Named(_, _)]));
         for own in &callee.own_alternatives {
             if !named_contract && !caller.own_alternatives.contains(own) {
                 return fail(
@@ -13310,7 +13301,8 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
                                 .iter()
                                 .map(|field| ("payload field", field)),
                         ),
-                        SurfaceContractEntry::Group(group, _) => signature.extend(
+                        SurfaceContractEntry::Group(group, _)
+                        | SurfaceContractEntry::Named(group, _) => signature.extend(
                             payloads_of
                                 .get(group.as_str())
                                 .into_iter()
@@ -15308,6 +15300,7 @@ fn format_function(
 fn format_contract_entry(entry: &SurfaceContractEntry) -> String {
     match entry {
         SurfaceContractEntry::Group(group, _) => format!("…{group}"),
+        SurfaceContractEntry::Named(group, _) => group.clone(),
         SurfaceContractEntry::Alt(alt, _) => {
             let mut s = format!("{}{}", alt.name, format_fields(&alt.fields));
             if let Some(cond) = &alt.condition {
@@ -15592,8 +15585,9 @@ fn format_control_as(control: &SurfaceControl, body: bool, width: usize, lines: 
                     } else {
                         (true, true)
                     };
-                    let (SurfaceContractEntry::Alt(_, line) | SurfaceContractEntry::Group(_, line)) =
-                        entry;
+                    let (SurfaceContractEntry::Alt(_, line)
+                    | SurfaceContractEntry::Group(_, line)
+                    | SurfaceContractEntry::Named(_, line)) = entry;
                     out.entry(if exit { "■" } else { "│" }, entry, breaks, *line, written);
                     out.lines.mark(written.end_line);
                 }

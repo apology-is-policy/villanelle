@@ -659,7 +659,7 @@ impl Renamer<'_> {
         } else if self.interface
             && let Some(decl) = self.entry.get(name.as_str())
             && decl.core == *name
-            && !matches!(decl.kind, Kind::Outcome | Kind::Host)
+            && decl.kind != Kind::Host
             && kinds.contains(&decl.kind)
         {
             return fail(
@@ -933,7 +933,8 @@ impl Renamer<'_> {
             let single = entries.len() == 1;
             for entry in entries {
                 match entry {
-                    SurfaceContractEntry::Group(group, line) => {
+                    SurfaceContractEntry::Group(group, line)
+                    | SurfaceContractEntry::Named(group, line) => {
                         if self.qualified(group, &[Kind::Outcome], *line)?.is_none()
                             && group.contains('.')
                         {
@@ -942,25 +943,31 @@ impl Renamer<'_> {
                         self.rename(group, &[Kind::Outcome], *line)?;
                     }
                     SurfaceContractEntry::Alt(alternative, line) => {
-                        if alternative.name.contains('.') {
-                            // [G2]: a contract that is one name of an outcome.
-                            match self.qualified(&alternative.name, &[Kind::Outcome], *line)? {
-                                Some(core) if single && alternative.fields.is_empty() => {
-                                    alternative.name = core;
-                                }
-                                _ => {
-                                    return fail(
-                                        *line,
-                                        "G1",
-                                        format!(
-                                            "`{}` is not an alternative, nor the one outcome of a contract",
-                                            alternative.name
-                                        ),
-                                    );
-                                }
+                        // [G2] Only this file can tell whether a bare
+                        // name denotes a group or a single alternative.
+                        let name = &alternative.name;
+                        if single
+                            && alternative.fields.is_empty()
+                            && alternative.condition.is_none()
+                        {
+                            let core = if name.contains('.') {
+                                self.qualified(name, &[Kind::Outcome], *line)?
+                            } else {
+                                self.own_name(name, &[Kind::Outcome], *line)?
+                            };
+                            if let Some(core) = core {
+                                *entry = SurfaceContractEntry::Named(core, *line);
+                                continue;
                             }
-                        } else if single && alternative.fields.is_empty() {
-                            self.rename(&mut alternative.name, &[Kind::Outcome], *line)?;
+                        }
+                        if name.contains('.') {
+                            return fail(
+                                *line,
+                                "G1",
+                                format!(
+                                    "`{name}` is not an alternative, nor the one outcome of a contract"
+                                ),
+                            );
                         }
                         self.fields(&mut alternative.fields, *line)?;
                         if let Some(condition) = &mut alternative.condition {

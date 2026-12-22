@@ -1515,3 +1515,95 @@ fn a_value_arm_accepts_only_the_function_parameter_rs29() {
         refused_rs29(&entry, &operation, "U26", "`f(…)` is an operation");
     }
 }
+
+#[test]
+fn the_file_of_a_contract_decides_whether_one_name_is_an_outcome_rs29() {
+    let entry = caller_rs29("outcome answer_set: answer {n: u32}");
+    let missing = "pub control bound() ■ answer_set\n│ ■ answer {7}\n╵";
+    // Without a visible group this contract lists one alternative,
+    // answer_set. It has no alternative called answer.
+    refused_rs29(&entry, missing, "U15", "`answer` is not an alternative");
+    for library in [
+        missing.replace("■ answer_set", "■ …answer_set"),
+        format!(
+            "struct held {{value: outcome<answer_set>}}\n\n{}",
+            library_rs29("│ ■ answer {7}")
+        ),
+        format!(
+            "control probe() ■ answer {{n: u32}}\n│ ■ answer {{7}}\n╵\n\n{}",
+            library_rs29("│ Δ probe(): …answer_set → ■ answer {7}")
+        ),
+    ] {
+        refused_rs29(
+            &entry,
+            &library,
+            "U22",
+            "`answer_set` names an outcome in the entry file",
+        );
+    }
+    let entry = "outcome answer: done
+
+pub control sample() ■ answer {n: u32}
+│ Δ unit.bound(): answer → ■ answer {7}
+╵";
+    for library in [
+        "pub control bound() ■ answer\n│ ■ answer\n╵",
+        "outcome answer: other\n\npub control bound()\n    ■ answer ⇐ true\n│ ■ answer\n╵",
+    ] {
+        done_and_accepted_rs29(entry, library);
+    }
+}
+
+#[test]
+fn a_named_contract_keeps_its_forwarding_rule_rs29() {
+    let outcome = "pub outcome answer_set: answer {n: u32}";
+    let entry = "pub control sample() ■ unit.answer_set\n│ forward unit.bound()\n╵";
+    let library = format!("pub control bound() ■ answer_set\n│ ■ answer {{7}}\n╵\n\n{outcome}");
+    done_and_accepted_rs29(entry, &library);
+    done_and_accepted_rs29(
+        &entry.replace("unit.answer_set", "…unit.answer_set"),
+        &library.replace("■ answer_set", "■ …answer_set"),
+    );
+    refused_rs29(
+        entry,
+        &library.replace("pub outcome", "outcome"),
+        "U22",
+        "which is not `pub`",
+    );
+    let caller = format!(
+        "{outcome}\n\n{}",
+        entry.replace("unit.answer_set", "answer_set")
+    );
+    let plain = library_rs29("│ ■ answer {7}");
+    done_and_accepted_rs29(&caller, &plain);
+    refused_rs29(
+        &caller.replace("■ answer_set", "■ …answer_set"),
+        &plain,
+        "U14",
+        "to be an own entry",
+    );
+}
+
+#[test]
+fn the_trait_reads_the_payload_of_a_named_outcome_rs30() {
+    for contract in ["seen", "…seen"] {
+        let library = format!(
+            "outcome seen
+├ zero {{k: [u32]}}
+└ other
+
+trait watcher
+│ control peek(with: &self) ■ {contract}
+╵
+
+{}",
+            library_rs29("│ ■ answer {7}")
+        );
+        let entry = caller_rs29("");
+        done_and_accepted_rs29(&entry, &library);
+        for (ty, clause) in [("cell", "W16"), ("future", "W17"), ("promise", "W17")] {
+            let bad = library.replace("[u32]", &format!("[{ty}<u32>]"));
+            refused_rs29(&entry, &bad, clause, "the payload field `k`");
+        }
+    }
+}
