@@ -21578,6 +21578,26 @@ result. The server itself does not open a log yet.
 
 BREAKS-B580-CP10 Drafted by Astra.
 
+### 16.627 A deletion is in the log before its client is told, 22 December 2026
+
+- *By ticket.* `ownership.delete_ticket` removes the job that a caller has just
+  read, without a second lookup of its ID. A ticket of an earlier job in the
+  same slot finds nothing.
+- *The record.* `log_delete.rails` looks at the job, writes the short record
+  into the 84 bytes that were reserved when the job was put, and frees the
+  slot. A job that another client holds, or whose body is still arriving, is
+  `missing`, and nothing is written.
+- *One status.* `log_journal.rails` answers puts and deletions. An unknown ID
+  leaves it running. The first failure of a file stops it for both, and every
+  later request reports that first cause.
+
+Fixtures: `delete_ticket` (60 cases), `log_delete` (77), `log_sequence` (56) and
+`log_delete_clients` (92, two clients in both orders). On real files,
+`log_real_delete` makes 290 attempts and `log_delete_clients_test.c` 160
+histories. `log_real_delete.sh` starts the original on 306 of the logs.
+
+BREAKS-B590-CP1 Drafted by Astra.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

@@ -938,3 +938,30 @@ fn two_producers_share_one_header_and_the_first_failed_append() {
         80,
     );
 }
+
+#[test]
+fn a_deletion_spends_one_reservation_and_writes_the_removed_record() {
+    check_transport(
+        "tests/beanstalkd/log_delete.rails",
+        include_str!("beanstalkd/log_delete.rails"),
+        77,
+    );
+}
+
+#[test]
+fn puts_and_deletions_keep_the_cause_of_the_first_journal_failure() {
+    check_transport(
+        "tests/beanstalkd/log_sequence.rails",
+        include_str!("beanstalkd/log_sequence.rails"),
+        56,
+    );
+}
+
+#[test]
+fn two_clients_share_one_journal_while_a_body_or_reservation_changes_hands() {
+    check_transport(
+        "tests/beanstalkd/log_delete_clients.rails",
+        include_str!("beanstalkd/log_delete_clients.rails"),
+        92,
+    );
+}
