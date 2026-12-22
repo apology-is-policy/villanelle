@@ -1,0 +1,3 @@
+#!/bin/bash
+# Diagnostic only: vn2 whose modules keep the wish of innermost loops alone. AFTER names the compiler.
+if [ "$1" = emit-llvm ]; then "$AFTER" "$@" | python3 "$(dirname "$0")/inner.py"; else exec "$AFTER" "$@"; fi
