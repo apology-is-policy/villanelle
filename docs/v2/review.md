@@ -9504,3 +9504,44 @@ them were found out.
 Two things are not shown. No generated program has two files, so the campaigns
 do not try these rules. And the editor's own reading of names is v1's, which
 these repairs do not touch.
+
+### 11.10 Batch 580: the evidence for the first half of the log
+
+*22 December 2026.* Ten checkpoints give the port a Unix socket and the modules
+that read, plan and write its log (oracle sections 16.617 to 16.626). The server
+does not open a log yet. Astra drafted them. They were read and tested again
+before they were committed, and two things were added: a name that a killed
+server left is taken again, and a record that a killed server left unfinished
+ends its file instead of refusing the next start.
+
+An eleventh commit repairs RA6. The gate on macOS (`50985771113`) failed in one
+test: a server had taken two connections where three were due. The missing one
+was that of another server, which connects to a socket only to ask whether its
+name is free, and closes. It was reproduced on another Mac with the server held
+still by a signal: any client that sends a job over a Unix socket and closes
+before its connection is accepted lost the job, and so did a TCP client that
+reset its connection, there and on Linux. The original keeps the job in each of
+these cases. So does the port now, tried beside the original on hosted machines
+of both systems (`50993742145`).
+
+Each commit has a strict run of its own on hosted Linux machines. The eleven
+runs passed 1,489, 1,496, 1,500, 1,504, 1,512, 1,518, 1,526, 1,532, 1,537, 1,544
+and 1,544 tests with 0 failures. On the last tree 54 of the original's 63 cases
+and eight clients pass on both servers, and nine programs let each server read
+the log that the other wrote. `v2/src` is as batch 570 left it, and the twenty
+campaigns were run all the same (`51002439961`): each report is byte-identical
+to batch 550's. The gate on macOS ran again in parts on the last tree
+(`50993705813`): 178 + 363 + 228 + 455 + 317 = 1,541 tests, the lints, the
+conformance suite and the bridge crate, with 0 failures.
+
+Each changed line of the ten was also broken by itself, 675 breaks in all. A
+case fails for 541 of them, the checker refuses 49 and 24 do not elaborate. The
+other 61 are explained in the section of their checkpoint. Four new fixtures
+with 23 cases and six more cases in older ones came out of this list, most of
+them on damaged state that no sequence of commands produces. The host's C code
+is not in that list, and that is where RA6 was.
+
+Three things are not shown. No run cuts the power: a record cut short is made by
+cutting the file. No server runs with a log on disk before batch 590. And the
+measurements behind the split of a long range at 32 files (16.623) are Astra's,
+not repeated.
