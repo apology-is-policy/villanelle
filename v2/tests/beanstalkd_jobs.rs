@@ -1473,7 +1473,7 @@ fn an_operation_reports_a_head_that_the_tracker_refuses() {
     check_client(
         "heads_damage",
         include_str!("beanstalkd/heads_damage.rails"),
-        58,
+        66,
     );
 }
 
@@ -1482,6 +1482,6 @@ fn a_wrong_index_is_not_an_idle_queue() {
     check_client(
         "next_damage",
         include_str!("beanstalkd/next_damage.rails"),
-        6,
+        11,
     );
 }

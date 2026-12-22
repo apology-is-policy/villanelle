@@ -21117,7 +21117,17 @@ keep their results.
 
 Nothing reads the entries yet: a job still goes out only from `default`.
 
-BREAKS-CP9 Drafted by Astra; `head_sync` was written in the review.
+A twelfth, `heads_damage` (66 cases), runs each operation on a tracker that is
+damaged where only the refresh meets it. The operation must then report
+`inconsistent`, although its own change was made.
+
+Of 185 breaks 164 fail a case, seven do not elaborate and the checker refuses
+five. Nine are left. Two write the place of the first tube, and only a request
+on the first tube comes to those lines. Four concern an answer that the
+caller or the line before has ruled out, or a second failure on the way back
+from a first. Three concern a refresh that changes nothing: of a new tube without a
+job, after a kick that moved none and after a release that removed no tube.
+Drafted by Astra; `head_sync` and `heads_damage` were written in the review.
 
 ### 16.606 Jobs go out from every tube, 22 December 2026
 
@@ -21155,9 +21165,18 @@ named tubes, and twelve clients on the original and on the port. On Linux it
 leaves out four clients that wait for the deadline of a quiet connection, since
 the original can lose that timer there; `beanstalkd_server.rs` runs the four
 against the port. Of the other
-eleven cases two use Unix sockets and nine the log. BOTH-CP10
+eleven cases two use Unix sockets and nine the log. The `v2` workflow runs the
+script on hosted Linux.
 
-BREAKS-CP10 Drafted by Astra.
+A fifth new fixture, `next_damage` (11 cases), gives the dispatcher and the
+clock an index that is wrong about the jobs, the workers or the directory. None
+of these cases may end as an idle queue or as a change.
+
+Of 82 breaks 78 fail a case, twelve of them only in `next_damage` or
+`heads_damage`, and the checker refuses one. Three are left: two arms of a
+promotion whose head the lines before have just compared with the clock, and a
+comparison in the alarm that gives the same time for equal ranks. Drafted by
+Astra.
 
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 

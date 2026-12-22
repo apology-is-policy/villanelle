@@ -59,9 +59,82 @@ pub control trial(waiting: u32, workers: u32, stored: bool, indexed: bool)
 │ ■ seen {code}
 ╵
 
+┄ The index of an empty queue sends a worker, or the clock, to
+┄ the tube in `slot`. The directory has one tube, in slot 0.
+control mislead(q: &~session.queue, slot: usize, ready: bool) ■ set │ broken
+│ Δ index.create(q.tubes): made {~t} │ inconsistent → ■ broken
+│ Δ index.grow(~t, 2): ready │ inconsistent → ■ broken
+│ ? ready →
+│ ┆ Δ ranked.set(~t.ready, slot, scan.choice.item {scan.head {5, 1, slot}})
+│ ┆ ├ updated
+│ ┆ └ inconsistent → ■ broken
+│ ? ¬ready →
+│ ┆ Δ ranked.set(~t.delay, slot, scan.choice.item {scan.head {0, 0, slot}})
+│ ┆ ├ updated
+│ ┆ └ inconsistent → ■ broken
+│ q.scheduler.mode ← heads.selection.ordered {t}
+│ ■ set
+╵
+
+control follow(common: &cell<session.queue>, t: &~rows.table, slot: usize, ready: bool)
+    ■ idle │ moved │ inconsistent │ broken
+│ q: &~session.queue := ~open(common)
+│ Δ mislead(~q, slot, ready): set │ broken → ■ broken
+│ ? ready →
+│ ┆ Δ dispatch.next(~q, ~t, 0)
+│ ┆ ├ idle         → ■ idle
+│ ┆ ├ sent         → ■ moved
+│ ┆ ├ stopped      → ■ moved
+│ ┆ └ inconsistent → ■ inconsistent
+│ Δ session.advance(~q, 0)
+│ ├ changed      → ■ moved
+│ ├ idle         → ■ idle
+│ ├ waiting      → ■ idle
+│ └ inconsistent → ■ inconsistent
+╵
+
+pub control stray(slot: usize, ready: bool) ■ seen {code: u8} │ broken
+│ Δ session.create(): made {common}
+│ Δ rows.create(): made {~t}
+│ code: u8 := Δ follow(common, ~t, slot, ready)
+│ ├ idle         → 1
+│ ├ moved        → 2
+│ ├ inconsistent → 4
+│ └ broken       → 0
+│ Δ storage.close(▾t): closed
+│ ? code = 0 → ■ broken
+│ ■ seen {code}
+╵
+
+┄ The first delay has ended. With `harm` the index has no place
+┄ for the ready job, which it learns of after the promotion.
+pub control promoted(harm: bool) ■ changed │ idle │ waiting │ inconsistent │ broken
+│ Δ session.create(): made {common}
+│ body: [u8] := [7]
+│ Δ session.put(common, 1, 1, 10, 0, body)
+│ ├ inserted
+│ ├ overflow     → ■ broken
+│ ├ no_ids       → ■ broken
+│ └ inconsistent → ■ broken
+│ q: &~session.queue := ~open(common)
+│ Δ index.create(q.tubes): made {~t} │ inconsistent → ■ broken
+│ ? harm → t.ready.places ← []
+│ q.scheduler.mode ← heads.selection.ordered {t}
+│ Δ session.advance(~q, 2000000000)
+│ ├ changed      → ■ changed
+│ ├ idle         → ■ idle
+│ ├ waiting      → ■ waiting
+│ └ inconsistent → ■ inconsistent
+╵
+
 //! run trial(0, 0, true, false) => done seen {1}
 //! run trial(0, 0, false, false) => done seen {1}
 //! run trial(1, 1, true, false) => done seen {1}
 //! run trial(1, 0, true, false) => done seen {4}
 //! run trial(0, 0, false, true) => done seen {4}
 //! run trial(0, 0, true, true) => done seen {4}
+//! run stray(1, true) => done seen {4}
+//! run stray(0, false) => done seen {4}
+//! run stray(1, false) => done seen {4}
+//! run promoted(false) => done changed {}
+//! run promoted(true) => done inconsistent {}

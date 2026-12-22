@@ -466,6 +466,76 @@ pub control pause_third(third: bool) ■ updated │ inconsistent │ broken
 │ Δ heads.paused(~t, d, 0, 5): updated → ■ updated │ inconsistent → ■ inconsistent
 ╵
 
+┄ With `harm` the index has more places than the tracker will
+┄ give it, so a new tube is the change that it refuses.
+control swollen(q: &~session.queue, harm: bool) ■ set │ broken
+│ Δ index.create(q.tubes): made {~t} │ inconsistent → ■ broken
+│ slots: usize := ? harm → 9 │ 1
+│ Δ index.grow(~t, slots): ready │ inconsistent → ■ broken
+│ q.scheduler.mode ← heads.selection.ordered {t}
+│ ■ set
+╵
+
+pub control watch(harm: bool) ■ watching │ invalid │ full │ busy │ inconsistent │ broken
+│ Δ session.create(): made {common}
+│ Δ room.create(): made {~r}
+│ Δ room.join(~r, 1): joined {key} │ stale → ■ broken │ inconsistent → ■ broken
+│ q: &~session.queue := ~open(common)
+│ ? len(q.tubes.states) = 0 → ■ broken
+│ q.tubes.states[0].watchers ← 1
+│ Δ swollen(~q, harm): set │ broken → ■ broken
+│ Δ membership.watch(~q.scheduler, ~q.tubes, ~r, key, "a")
+│ ├ watching     → ■ watching
+│ ├ invalid      → ■ invalid
+│ ├ full         → ■ full
+│ ├ busy         → ■ busy
+│ └ inconsistent → ■ inconsistent
+╵
+
+pub control release(harm: bool)
+    ■ touched │ buried │ released │ missing │ overflow │ inconsistent │ broken
+│ Δ session.create(): made {common}
+│ Δ session.join(common): joined {~member, owner} │ full → ■ broken │ inconsistent → ■ broken
+│ Δ stored(common, false): put {id} │ broken → ■ broken
+│ Δ held.create(owner): made {~book}
+│ Δ ownership.claim(common, ~book, ~member, id, 0)
+│ ├ reserved
+│ ├ missing      → ■ broken
+│ ├ overflow     → ■ broken
+│ ├ exhausted    → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ blinded(common, harm): set │ broken → ■ broken
+│ Δ ownership.alter(common, ~book, id, ownership.change.release {1, 0, 0})
+│ ├ touched      → ■ touched
+│ ├ buried       → ■ buried
+│ ├ released     → ■ released
+│ ├ missing      → ■ missing
+│ ├ overflow     → ■ overflow
+│ └ inconsistent → ■ inconsistent
+╵
+
+pub control promote(harm: bool) ■ ready │ waiting │ empty │ inconsistent │ broken
+│ Δ session.create(): made {common}
+│ Δ later(common, harm): put │ broken → ■ broken
+│ Δ session.promote(common, 2000000000)
+│ ├ ready        → ■ ready
+│ ├ waiting      → ■ waiting
+│ ├ empty        → ■ empty
+│ └ inconsistent → ■ inconsistent
+╵
+
+┄ The heaps are built when the third tube comes. The new tube
+┄ is sound, and the label of the second has a wrong position.
+pub control build(harm: bool) ■ updated │ inconsistent │ broken
+│ Δ session.create(): made {common}
+│ q: &~session.queue := ~open(common)
+│ Δ crowd(~q, true): set │ broken → ■ broken
+│ ? len(q.tubes.labels) < 2 → ■ broken
+│ ? harm → q.tubes.labels[1].at ← 2
+│ Δ heads.empty(): made {~t}
+│ Δ heads.added(~t, q.tubes, 3): updated → ■ updated │ inconsistent → ■ inconsistent
+╵
+
 //! run claim(false) => done reserved {}
 //! run claim(true) => done inconsistent {}
 //! run delete(false) => done deleted {}
@@ -524,3 +594,11 @@ pub control pause_third(third: bool) ■ updated │ inconsistent │ broken
 //! run unpin_from(true) => done inconsistent {}
 //! run pause_third(false) => done updated {}
 //! run pause_third(true) => done inconsistent {}
+//! run watch(false) => done watching {}
+//! run watch(true) => done inconsistent {}
+//! run release(false) => done released {}
+//! run release(true) => done inconsistent {}
+//! run promote(false) => done ready {}
+//! run promote(true) => done inconsistent {}
+//! run build(false) => done updated {}
+//! run build(true) => done inconsistent {}
