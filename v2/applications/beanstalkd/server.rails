@@ -1,5 +1,7 @@
 import "listener.rails" as listener
 import "log_journal.rails" as journal
+import "log_live.rails" as live
+import "log_ready.rails" as restart
 import "service.rails" as service
 import "session.rails" as session
 
@@ -11,7 +13,8 @@ pub async control start(port: u16, max_job_bytes: u64)
     uses clock.read, clock.sleep, console.write, net.accept, net.listen, net.read, net.write,
         file.write, process.read
 │ Δ listener.listen(port): listening {socket, bound} │ failed → ■ listen_failed
-│ forward await run_server(▾socket, max_job_bytes, "127.0.0.1:{bound}")
+│ Δ live.memory(max_job_bytes, 10485760): ready {common, group, limit}
+│ forward await run_server(▾socket, common, ▾group, limit, "127.0.0.1:{bound}")
 ╵
 
 ┄ A path can include line breaks or non-text bytes. Announce readiness
@@ -22,18 +25,62 @@ pub async control start_local(path: &[u8], max_job_bytes: u64)
     uses clock.read, clock.sleep, console.write, net.accept, net.listen, net.read, net.write,
         file.write, process.read
 │ Δ listener.local(path): listening {socket} │ failed → ■ listen_failed
-│ forward await run_server(▾socket, max_job_bytes, "unix")
+│ Δ live.memory(max_job_bytes, 10485760): ready {common, group, limit}
+│ forward await run_server(▾socket, common, ▾group, limit, "unix")
 ╵
 
-async control run_server(socket: queue_listener, max_job_bytes: u64, address: string)
+┄ Open the listener first so that a bind failure leaves no new file.
+┄ The service only announces readiness after recovery.
+pub async control start_configured(
+    port: u16, max_job_bytes: u64, disk: bool, file_size: u32
+)
+    ■ stopped {accepted: u64, errors: u64}
+    ■ listen_failed │ service_failed │ close_failed
+    ■ recovery_failed {cause: restart.problem, listener_closed: bool}
+    uses clock.read, clock.sleep, console.write, file.read, file.write, net.accept,
+        net.listen, net.read, net.write, process.read
+│ Δ listener.listen(port): listening {socket, bound} │ failed → ■ listen_failed
+│ forward await run_configured(▾socket, max_job_bytes, disk, file_size, "127.0.0.1:{bound}")
+╵
+
+pub async control start_local_configured(
+    path: &[u8], max_job_bytes: u64, disk: bool, file_size: u32
+)
+    ■ stopped {accepted: u64, errors: u64}
+    ■ listen_failed │ service_failed │ close_failed
+    ■ recovery_failed {cause: restart.problem, listener_closed: bool}
+    uses clock.read, clock.sleep, console.write, file.read, file.write, net.accept,
+        net.listen, net.read, net.write, process.read
+│ Δ listener.local(path): listening {socket} │ failed → ■ listen_failed
+│ forward await run_configured(▾socket, max_job_bytes, disk, file_size, "unix")
+╵
+
+async control run_configured(
+    socket: queue_listener, max_job_bytes: u64, disk: bool, file_size: u32, address: string
+)
+    ■ stopped {accepted: u64, errors: u64}
+    ■ service_failed │ close_failed
+    ■ recovery_failed {cause: restart.problem, listener_closed: bool}
+    uses clock.read, clock.sleep, console.write, file.read, file.write, net.accept, net.read,
+        net.write, process.read
+│ Δ live.configure(max_job_bytes, disk, file_size)
+│ ├ ready {common, group, limit}
+│ └ failed {cause} →
+│   ┆ Δ listener.close(▾socket)
+│   ┆ ├ closed → ■ recovery_failed {cause, true}
+│   ┆ └ failed → ■ recovery_failed {cause, false}
+│ forward await run_server(▾socket, common, ▾group, limit, address)
+╵
+
+async control run_server(
+    socket: queue_listener, common: cell<session.queue>, group: cell<journal.journal>,
+    limit: u32, address: string
+)
     ■ stopped {accepted: u64, errors: u64}
     ■ service_failed │ close_failed
     uses clock.read, clock.sleep, console.write, net.accept, net.read, net.write, file.write,
         process.read
-│ limit: u32 := ? max_job_bytes > 1073741824 → 1073741824 │ u32(max_job_bytes)
-│ Δ session.create(): made {common}
 │ emit(address)
-│ Δ journal.memory(): made {group}
 │ Δ await service.serve(socket, common, ▾group, limit, service.budget.continuous)
 │ └ ended {why, accepted, errors}
 │ Δ listener.close(▾socket): closed │ failed → ■ close_failed
