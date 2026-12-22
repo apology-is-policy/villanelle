@@ -1316,10 +1316,14 @@ include appears in both signatures by that one edit.
 
 - **[U16]** An arm that disposes an alternative the checker proves impossible
   gets a warning that suggests `⊥`, in code that is not generic (core, Q5).
+  Neither a generic control nor an instance of one gets it.
 - **[U17]** A route to a path name that no label mentions gets a warning.
 - **[U18]** The warning of [U5].
 
-Warnings never change the meaning of a program.
+Warnings never change the meaning of a program. `vn2 check` prints them on
+standard error, each once, as `FILE: CONTROL:LINE: warning: …`, with the name
+that the entry file gives the control ([U21]). The verdict, the certificates
+and the exit status are those of the program without them.
 
 ## 9. Input spelling and the formatter
 
@@ -1757,3 +1761,4 @@ and what asked for it:
 | 22 December 2026 | [U20] says which bound a method belongs to, and allows it as the right side of a bind or assignment; [U27] gives a callable parameter its name before a conversion. | With two parameters at one type the method of the first bound was called for both (RS55, RS57, RS58, oracle 16.615). |
 | 22 December 2026 | [G3] says how the contract of a generic control is inferred and from which arguments an unnamed field is derived; [U24] says how nested constructors give an instance and what the instance decides; section 4.3 has `outcome<unit.signal>`. | Valid programs were refused, and a field passed on by `forward` could get another parameter as its origin (RS60 to RS62, RS65 to RS67, oracle 16.616). |
 | 22 December 2026 | [U21] says which names a message gives the declarations and which file it names. | A message wrote the reader's own names, `lib2__pack`, and the resolver's errors in an imported file named the entry (RS69, RS70). |
+| 22 December 2026 | Section 8 says where the warnings are printed and that an instance of a generic control gets none of [U16]. | `vn2 check` dropped them, and the workbench showed those of instances and gave others twice (RS72). |
