@@ -1,10 +1,82 @@
 [
 {
+"file": "client.rails",
+"line": 196,
+"control": "alter",
+"kind": "broken->other",
+"old": "│ └ failed          → ■ stop {finish.broken}",
+"new": "│ └ failed          → ■ stop {finish.quit}"
+},
+{
+"file": "client.rails",
+"line": 207,
+"control": "kick",
+"kind": "broken->other",
+"old": "│ └ failed          → ■ stop {finish.broken}",
+"new": "│ └ failed          → ■ stop {finish.quit}"
+},
+{
+"file": "client.rails",
+"line": 285,
+"control": "publish",
+"kind": "broken->other",
+"old": "│ └ failed          → ■ stop {finish.broken}",
+"new": "│ └ failed          → ■ stop {finish.quit}"
+},
+{
+"file": "client.rails",
+"line": 390,
+"control": "step",
+"kind": "broken->other",
+"old": "│ │ ┆ └ failed          → ■ stop {finish.broken}",
+"new": "│ │ ┆ └ failed          → ■ stop {finish.quit}"
+},
+{
+"file": "client.rails",
+"line": 430,
+"control": "talk",
+"kind": "broken->other",
+"old": "│ Δ active.close(▾group): closed → ■ stop {why} │ failed → ■ stop {finish.broken}",
+"new": "│ Δ active.close(▾group): closed → ■ stop {why} │ failed → ■ stop {finish.quit}"
+},
+{
+"file": "service.rails",
+"line": 87,
+"control": "serve",
+"kind": "no call",
+"old": "│ ║ Δ session.accepting(common): running │ stopped → □ failure",
+"new": null
+},
+{
+"file": "service.rails",
+"line": 164,
+"control": "serve",
+"kind": "failed->other",
+"old": "│ └ failed {lost} → ■ ended {stop.failed, n, errors +| u64(lost)}",
+"new": "│ └ failed {lost} → ■ ended {stop.cancelled, n, errors +| u64(lost)}"
+},
+{
+"file": "service.rails",
+"line": 164,
+"control": "serve",
+"kind": "no sum",
+"old": "│ └ failed {lost} → ■ ended {stop.failed, n, errors +| u64(lost)}",
+"new": "│ └ failed {lost} → ■ ended {stop.failed, n, errors +| 0 * u64(lost)}"
+},
+{
 "file": "service.rails",
 "line": 166,
 "control": "serve",
 "kind": "no call",
 "old": "│ Δ session.accepting(common): running │ stopped → ■ ended {stop.failed, n, errors}",
 "new": null
+},
+{
+"file": "service.rails",
+"line": 166,
+"control": "serve",
+"kind": "failed->other",
+"old": "│ Δ session.accepting(common): running │ stopped → ■ ended {stop.failed, n, errors}",
+"new": "│ Δ session.accepting(common): running │ stopped → ■ ended {stop.cancelled, n, errors}"
 }
 ]

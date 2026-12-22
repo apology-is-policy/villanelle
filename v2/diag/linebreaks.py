@@ -41,6 +41,21 @@ def breaks_of(line, plain):
             if a in ("true", "false") and re.match(r"\w", code[m.end():m.end() + 1] or " "): continue
             out.append((f"{a.strip()} -> {b.strip() or 'none'}", code[:m.start()] + b + code[m.end():]))
     for m in re.finditer(r"\[(slot|tube|i|w\.tube|p\.slot|target|current)\]", code): out.append(("first slot", code[:m.start()] + "[0]" + code[m.end():]))
+    # Batch 590: an outcome with fields replaced by one without, another reply, another number, a dropped statement.
+    for m in re.finditer(r"→ ■ (\w+) \{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}(?=$| │)", code):
+        if plain: out.append((f"{m[1]}->{plain[0]}", code[:m.start()] + "→ ■ " + plain[0] + code[m.end():]))
+    for m in re.finditer(r"\breply\.status\.(\w+)(?! ?\{|\w)", code):
+        o = "buried" if m[1] != "buried" else "touched"; out.append((f"reply {m[1]}->{o}", code[:m.start(1)] + o + code[m.end(1):]))
+    for m in re.finditer(r"(?<![\w.\"])(\d+)(?![\w.\"])", code):
+        if '"' not in code[:m.start()]: out.append((f"{m[1]}->{int(m[1]) + 1}", code[:m.start()] + str(int(m[1]) + 1) + code[m.end():]))
+    if re.match(r"[\w.]+\([^│]*\)$", body): out.append(("no statement", None))
+    if re.match(r"Δ [\w.]+\(.*\): \w+ │ .*→ (?!■)", body): out.append(("no call", None))
+    for x, y in ((" and ", " or "), (" or ", " and "), ("not ", "")):
+        for m in re.finditer(re.escape(x), code): out.append((f"{x.strip()} -> {y.strip() or 'none'}", code[:m.start()] + y + code[m.end():]))
+    for m in re.finditer(r"\b(finish|stop|state)\.(\w+)(?! ?\{|\w|\()", code):
+        o = {"finish": ("quit", "broken"), "stop": ("failed", "cancelled"), "state": ("ready", "buried")}[m[1]]; out.append((f"{m[2]}->other", code[:m.start(2)] + (o[0] if m[2] != o[0] else o[1]) + code[m.end(2):]))
+    for m in re.finditer(r'"([^"]+)"', code): out.append(("text", code[:m.start(1)] + "x" + code[m.start(1):]))
+    for m in re.finditer(r"\b(errors|lost|n) (\+\|) ", code): out.append(("no sum", code[:m.end(1)] + " +| 0 * " + code[m.end():]))
     seen, uniq = {code}, []
     for k, n in out:
         if n not in seen: seen.add(n); uniq.append((k, n))

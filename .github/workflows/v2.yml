@@ -18,9 +18,11 @@ jobs:
           - {kind: fixtures, cp: 1, part: 0, parts: 1}
           - {kind: breaks, cp: 1, part: 0, parts: 1}
           - {kind: fixtures, cp: 2, part: 0, parts: 1}
-          - {kind: breaks, cp: 2, part: 0, parts: 1}
+          - {kind: breaks, cp: 2, part: 0, parts: 2}
+          - {kind: breaks, cp: 2, part: 1, parts: 2}
           - {kind: fixtures, cp: 3, part: 0, parts: 1}
-          - {kind: breaks, cp: 3, part: 0, parts: 1}
+          - {kind: breaks, cp: 3, part: 0, parts: 2}
+          - {kind: breaks, cp: 3, part: 1, parts: 2}
           - {kind: fixtures, cp: 4, part: 0, parts: 1}
           - {kind: breaks, cp: 4, part: 0, parts: 1}
           - {kind: fixtures, cp: 5, part: 0, parts: 1}
@@ -32,12 +34,14 @@ jobs:
           - {kind: fixtures, cp: 7, part: 0, parts: 3}
           - {kind: fixtures, cp: 7, part: 1, parts: 3}
           - {kind: fixtures, cp: 7, part: 2, parts: 3}
-          - {kind: breaks, cp: 7, part: 0, parts: 1}
+          - {kind: breaks, cp: 7, part: 0, parts: 2}
+          - {kind: breaks, cp: 7, part: 1, parts: 2}
           - {kind: fixtures, cp: 8, part: 0, parts: 1}
           - {kind: fixtures, cp: 9, part: 0, parts: 3}
           - {kind: fixtures, cp: 9, part: 1, parts: 3}
           - {kind: fixtures, cp: 9, part: 2, parts: 3}
-          - {kind: breaks, cp: 9, part: 0, parts: 1}
+          - {kind: breaks, cp: 9, part: 0, parts: 2}
+          - {kind: breaks, cp: 9, part: 1, parts: 2}
           - {kind: fixtures, cp: 10, part: 0, parts: 3}
           - {kind: fixtures, cp: 10, part: 1, parts: 3}
           - {kind: fixtures, cp: 10, part: 2, parts: 3}

@@ -104,12 +104,44 @@
 "new": "│ queue := session.queue {pool, tubes, scheduler, people, commands, files, 0, 0, true}"
 },
 {
+"file": "log_resume.rails",
+"line": 31,
+"control": "prepare",
+"kind": "0->1",
+"old": "│ queue := session.queue {pool, tubes, scheduler, people, commands, files, 0, 0, false}",
+"new": "│ queue := session.queue {pool, tubes, scheduler, people, commands, files, 1, 0, false}"
+},
+{
+"file": "log_resume.rails",
+"line": 31,
+"control": "prepare",
+"kind": "0->1",
+"old": "│ queue := session.queue {pool, tubes, scheduler, people, commands, files, 0, 0, false}",
+"new": "│ queue := session.queue {pool, tubes, scheduler, people, commands, files, 0, 1, false}"
+},
+{
 "file": "session.rails",
 "line": 32,
 "control": "create",
 "kind": "false -> true",
 "old": "│ ■ made {cell(queue {pool, tubes, scheduler, people, commands, files, 0, 0, false})}",
 "new": "│ ■ made {cell(queue {pool, tubes, scheduler, people, commands, files, 0, 0, true})}"
+},
+{
+"file": "session.rails",
+"line": 32,
+"control": "create",
+"kind": "0->1",
+"old": "│ ■ made {cell(queue {pool, tubes, scheduler, people, commands, files, 0, 0, false})}",
+"new": "│ ■ made {cell(queue {pool, tubes, scheduler, people, commands, files, 1, 0, false})}"
+},
+{
+"file": "session.rails",
+"line": 32,
+"control": "create",
+"kind": "0->1",
+"old": "│ ■ made {cell(queue {pool, tubes, scheduler, people, commands, files, 0, 0, false})}",
+"new": "│ ■ made {cell(queue {pool, tubes, scheduler, people, commands, files, 0, 1, false})}"
 },
 {
 "file": "session.rails",

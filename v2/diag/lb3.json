@@ -1,6 +1,110 @@
 [
 {
 "file": "log_dispatch.rails",
+"line": 21,
+"control": "memory",
+"kind": "blocked->missing",
+"old": "│ │ ┆ └ inconsistent → ■ blocked {active.problem.inconsistent}",
+"new": "│ │ ┆ └ inconsistent → ■ missing"
+},
+{
+"file": "log_dispatch.rails",
+"line": 23,
+"control": "memory",
+"kind": "kicked->missing",
+"old": "│ │ ┆ ├ idle         → ■ kicked {1}",
+"new": "│ │ ┆ ├ idle         → ■ missing"
+},
+{
+"file": "log_dispatch.rails",
+"line": 23,
+"control": "memory",
+"kind": "1->2",
+"old": "│ │ ┆ ├ idle         → ■ kicked {1}",
+"new": "│ │ ┆ ├ idle         → ■ kicked {2}"
+},
+{
+"file": "log_dispatch.rails",
+"line": 24,
+"control": "memory",
+"kind": "blocked->missing",
+"old": "│ │ ┆ └ inconsistent → ■ blocked {active.problem.inconsistent}",
+"new": "│ │ ┆ └ inconsistent → ■ missing"
+},
+{
+"file": "log_dispatch.rails",
+"line": 27,
+"control": "memory",
+"kind": "kicked->missing",
+"old": "│   ┆ ├ kicked {n}   → ■ kicked {n}",
+"new": "│   ┆ ├ kicked {n}   → ■ missing"
+},
+{
+"file": "log_dispatch.rails",
+"line": 28,
+"control": "memory",
+"kind": "blocked->missing",
+"old": "│   ┆ └ inconsistent → ■ blocked {active.problem.inconsistent}",
+"new": "│   ┆ └ inconsistent → ■ missing"
+},
+{
+"file": "log_dispatch.rails",
+"line": 44,
+"control": "disk",
+"kind": "blocked->missing",
+"old": "│ │ ┆ ├ inconsistent            → ■ blocked {active.problem.inconsistent}",
+"new": "│ │ ┆ ├ inconsistent            → ■ missing"
+},
+{
+"file": "log_dispatch.rails",
+"line": 45,
+"control": "disk",
+"kind": "blocked->missing",
+"old": "│ │ ┆ ├ stopped {cause, errors} → ■ blocked {active.problem.stopped {cause, errors}}",
+"new": "│ │ ┆ ├ stopped {cause, errors} → ■ missing"
+},
+{
+"file": "log_dispatch.rails",
+"line": 46,
+"control": "disk",
+"kind": "blocked->missing",
+"old": "│ │ ┆ ├ no_space                → ■ blocked {active.problem.no_space}",
+"new": "│ │ ┆ ├ no_space                → ■ missing"
+},
+{
+"file": "log_dispatch.rails",
+"line": 47,
+"control": "disk",
+"kind": "blocked->missing",
+"old": "│ │ ┆ └ failed                  → ■ blocked {active.problem.failed}",
+"new": "│ │ ┆ └ failed                  → ■ missing"
+},
+{
+"file": "log_dispatch.rails",
+"line": 49,
+"control": "disk",
+"kind": "kicked->missing",
+"old": "│ │ ┆ ├ idle         → ■ kicked {1}",
+"new": "│ │ ┆ ├ idle         → ■ missing"
+},
+{
+"file": "log_dispatch.rails",
+"line": 49,
+"control": "disk",
+"kind": "1->2",
+"old": "│ │ ┆ ├ idle         → ■ kicked {1}",
+"new": "│ │ ┆ ├ idle         → ■ kicked {2}"
+},
+{
+"file": "log_dispatch.rails",
+"line": 50,
+"control": "disk",
+"kind": "blocked->missing",
+"old": "│ │ ┆ └ inconsistent → ■ blocked {active.problem.inconsistent}",
+"new": "│ │ ┆ └ inconsistent → ■ missing"
+},
+{
+"file": "log_dispatch.rails",
 "line": 52,
 "control": "disk",
 "kind": "no call",
@@ -9,11 +113,83 @@
 },
 {
 "file": "log_dispatch.rails",
+"line": 52,
+"control": "disk",
+"kind": "blocked->missing",
+"old": "│ Δ session.selected(q, slot): valid │ inconsistent → ■ blocked {active.problem.inconsistent}",
+"new": "│ Δ session.selected(q, slot): valid │ inconsistent → ■ missing"
+},
+{
+"file": "log_dispatch.rails",
 "line": 53,
 "control": "disk",
 "kind": "first slot",
 "old": "│ Δ store.begin_kicks(q.tubes.states[slot], bound): started {~plan}",
 "new": "│ Δ store.begin_kicks(q.tubes.states[0], bound): started {~plan}"
+},
+{
+"file": "log_dispatch.rails",
+"line": 57,
+"control": "disk",
+"kind": "kicked->missing",
+"old": "│ ║ ├ finished {n}        → ■ kicked {n}",
+"new": "│ ║ ├ finished {n}        → ■ missing"
+},
+{
+"file": "log_dispatch.rails",
+"line": 58,
+"control": "disk",
+"kind": "blocked->missing",
+"old": "│ ║ ├ inconsistent        → ■ blocked {active.problem.inconsistent}",
+"new": "│ ║ ├ inconsistent        → ■ missing"
+},
+{
+"file": "log_dispatch.rails",
+"line": 59,
+"control": "disk",
+"kind": "blocked->missing",
+"old": "│ ║ ├ stopped {why, lost} → ■ blocked {active.problem.stopped {why, lost}}",
+"new": "│ ║ ├ stopped {why, lost} → ■ missing"
+},
+{
+"file": "log_dispatch.rails",
+"line": 60,
+"control": "disk",
+"kind": "blocked->missing",
+"old": "│ ║ ├ no_space            → ■ blocked {active.problem.no_space}",
+"new": "│ ║ ├ no_space            → ■ missing"
+},
+{
+"file": "log_dispatch.rails",
+"line": 61,
+"control": "disk",
+"kind": "blocked->missing",
+"old": "│ ║ └ failed              → ■ blocked {active.problem.failed}",
+"new": "│ ║ └ failed              → ■ missing"
+},
+{
+"file": "log_dispatch.rails",
+"line": 64,
+"control": "disk",
+"kind": "blocked->missing",
+"old": "│ ║ └ inconsistent → ■ blocked {active.problem.inconsistent}",
+"new": "│ ║ └ inconsistent → ■ missing"
+},
+{
+"file": "log_dispatch.rails",
+"line": 88,
+"control": "kick",
+"kind": "blocked->missing",
+"old": "│ Δ line.status: running │ blocked {prior} → ■ blocked {prior}",
+"new": "│ Δ line.status: running │ blocked {prior} → ■ missing"
+},
+{
+"file": "log_dispatch.rails",
+"line": 90,
+"control": "kick",
+"kind": "kicked->missing",
+"old": "│ ├ kicked {n} → ■ kicked {n}",
+"new": "│ ├ kicked {n} → ■ missing"
 },
 {
 "file": "log_dispatch.rails",
@@ -86,6 +262,14 @@
 "kind": "inconsistent->kicked",
 "old": "│ ├ inconsistent            → ■ inconsistent",
 "new": "│ ├ inconsistent            → ■ kicked"
+},
+{
+"file": "log_kick.rails",
+"line": 22,
+"control": "promote",
+"kind": "stopped->kicked",
+"old": "│ └ stopped {cause, errors} → ■ stopped {cause, errors}",
+"new": "│ └ stopped {cause, errors} → ■ kicked"
 },
 {
 "file": "log_kick.rails",
@@ -241,6 +425,14 @@
 },
 {
 "file": "log_kick.rails",
+"line": 55,
+"control": "kick_job",
+"kind": "stopped->kicked",
+"old": "│ ├ stopped {cause, errors} → ■ stopped {cause, errors}",
+"new": "│ ├ stopped {cause, errors} → ■ kicked"
+},
+{
+"file": "log_kick.rails",
 "line": 56,
 "control": "kick_job",
 "kind": "no_space->kicked",
@@ -361,6 +553,22 @@
 },
 {
 "file": "log_kick.rails",
+"line": 74,
+"control": "next_kick",
+"kind": "0->1",
+"old": "│ empty := ? batch.from_buried → t.buried_jobs.count = 0 │ len(t.delayed) = 0",
+"new": "│ empty := ? batch.from_buried → t.buried_jobs.count = 1 │ len(t.delayed) = 0"
+},
+{
+"file": "log_kick.rails",
+"line": 74,
+"control": "next_kick",
+"kind": "0->1",
+"old": "│ empty := ? batch.from_buried → t.buried_jobs.count = 0 │ len(t.delayed) = 0",
+"new": "│ empty := ? batch.from_buried → t.buried_jobs.count = 0 │ len(t.delayed) = 1"
+},
+{
+"file": "log_kick.rails",
 "line": 75,
 "control": "next_kick",
 "kind": "< -> ≤",
@@ -382,6 +590,14 @@
 "kind": "inconsistent->no_space",
 "old": "│ ┆ ├ inconsistent            → ■ inconsistent",
 "new": "│ ┆ ├ inconsistent            → ■ no_space"
+},
+{
+"file": "log_kick.rails",
+"line": 80,
+"control": "next_kick",
+"kind": "stopped->inconsistent",
+"old": "│ ┆ └ stopped {cause, errors} → ■ stopped {cause, errors}",
+"new": "│ ┆ └ stopped {cause, errors} → ■ inconsistent"
 },
 {
 "file": "log_kick.rails",
@@ -446,6 +662,14 @@
 "kind": "wrong slot",
 "old": "│ Δ session.refresh(~q, slot): updated │ inconsistent → ■ inconsistent",
 "new": "│ Δ session.refresh(~q, 0): updated │ inconsistent → ■ inconsistent"
+},
+{
+"file": "log_kick.rails",
+"line": 90,
+"control": "next_kick",
+"kind": "kicked->inconsistent",
+"old": "│ ├ written      → ■ kicked {key}",
+"new": "│ ├ written      → ■ inconsistent"
 },
 {
 "file": "log_kick.rails",

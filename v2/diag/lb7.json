@@ -16,12 +16,60 @@
 "new": null
 },
 {
+"file": "log_live.rails",
+"line": 25,
+"control": "configure",
+"kind": "2147483647->2147483648",
+"old": "│ Δ restart.restore(limit, 2147483647, file_size, clock.source.live)",
+"new": "│ Δ restart.restore(limit, 2147483648, file_size, clock.source.live)"
+},
+{
+"file": "server.rails",
+"line": 16,
+"control": "start",
+"kind": "10485760->10485761",
+"old": "│ Δ live.memory(max_job_bytes, 10485760): ready {common, group, limit}",
+"new": "│ Δ live.memory(max_job_bytes, 10485761): ready {common, group, limit}"
+},
+{
+"file": "server.rails",
+"line": 17,
+"control": "start",
+"kind": "text",
+"old": "│ forward await run_server(▾socket, common, ▾group, limit, \"127.0.0.1:{bound}\")",
+"new": "│ forward await run_server(▾socket, common, ▾group, limit, \"x127.0.0.1:{bound}\")"
+},
+{
+"file": "server.rails",
+"line": 28,
+"control": "start_local",
+"kind": "10485760->10485761",
+"old": "│ Δ live.memory(max_job_bytes, 10485760): ready {common, group, limit}",
+"new": "│ Δ live.memory(max_job_bytes, 10485761): ready {common, group, limit}"
+},
+{
+"file": "server.rails",
+"line": 29,
+"control": "start_local",
+"kind": "text",
+"old": "│ forward await run_server(▾socket, common, ▾group, limit, \"unix\")",
+"new": "│ forward await run_server(▾socket, common, ▾group, limit, \"xunix\")"
+},
+{
 "file": "server.rails",
 "line": 42,
 "control": "start_configured",
 "kind": "listen_failed->service_failed",
 "old": "│ Δ listener.listen(port): listening {socket, bound} │ failed → ■ listen_failed",
 "new": "│ Δ listener.listen(port): listening {socket, bound} │ failed → ■ service_failed"
+},
+{
+"file": "server.rails",
+"line": 43,
+"control": "start_configured",
+"kind": "text",
+"old": "│ forward await run_configured(▾socket, max_job_bytes, disk, file_size, \"127.0.0.1:{bound}\")",
+"new": "│ forward await run_configured(▾socket, max_job_bytes, disk, file_size, \"x127.0.0.1:{bound}\")"
 },
 {
 "file": "server.rails",
@@ -33,11 +81,27 @@
 },
 {
 "file": "server.rails",
+"line": 55,
+"control": "start_local_configured",
+"kind": "text",
+"old": "│ forward await run_configured(▾socket, max_job_bytes, disk, file_size, \"unix\")",
+"new": "│ forward await run_configured(▾socket, max_job_bytes, disk, file_size, \"xunix\")"
+},
+{
+"file": "server.rails",
 "line": 70,
 "control": "run_configured",
 "kind": "true -> false",
 "old": "│   ┆ ├ closed → ■ recovery_failed {cause, true}",
 "new": "│   ┆ ├ closed → ■ recovery_failed {cause, false}"
+},
+{
+"file": "server.rails",
+"line": 70,
+"control": "run_configured",
+"kind": "recovery_failed->service_failed",
+"old": "│   ┆ ├ closed → ■ recovery_failed {cause, true}",
+"new": "│   ┆ ├ closed → ■ service_failed"
 },
 {
 "file": "server.rails",
@@ -49,11 +113,195 @@
 },
 {
 "file": "server.rails",
+"line": 71,
+"control": "run_configured",
+"kind": "recovery_failed->service_failed",
+"old": "│   ┆ └ failed → ■ recovery_failed {cause, false}",
+"new": "│   ┆ └ failed → ■ service_failed"
+},
+{
+"file": "server.rails",
+"line": 96,
+"control": "explain",
+"kind": "not -> none",
+"old": "│ ├ open_failed               → ■ message {\"could not open the log directory for scanning\"}",
+"new": "│ ├ open_failed               → ■ message {\"could open the log directory for scanning\"}"
+},
+{
+"file": "server.rails",
+"line": 96,
+"control": "explain",
+"kind": "text",
+"old": "│ ├ open_failed               → ■ message {\"could not open the log directory for scanning\"}",
+"new": "│ ├ open_failed               → ■ message {\"xcould not open the log directory for scanning\"}"
+},
+{
+"file": "server.rails",
+"line": 97,
+"control": "explain",
+"kind": "not -> none",
+"old": "│ ├ scan_failed               → ■ message {\"could not scan the log directory\"}",
+"new": "│ ├ scan_failed               → ■ message {\"could scan the log directory\"}"
+},
+{
+"file": "server.rails",
+"line": 97,
+"control": "explain",
+"kind": "text",
+"old": "│ ├ scan_failed               → ■ message {\"could not scan the log directory\"}",
+"new": "│ ├ scan_failed               → ■ message {\"xcould not scan the log directory\"}"
+},
+{
+"file": "server.rails",
+"line": 98,
+"control": "explain",
+"kind": "text",
+"old": "│ ├ unsupported_name          → ■ message {\"unsupported log file name\"}",
+"new": "│ ├ unsupported_name          → ■ message {\"xunsupported log file name\"}"
+},
+{
+"file": "server.rails",
+"line": 99,
+"control": "explain",
+"kind": "not -> none",
+"old": "│ ├ close_failed              → ■ message {\"could not close the directory scan\"}",
+"new": "│ ├ close_failed              → ■ message {\"could close the directory scan\"}"
+},
+{
+"file": "server.rails",
+"line": 99,
+"control": "explain",
+"kind": "text",
+"old": "│ ├ close_failed              → ■ message {\"could not close the directory scan\"}",
+"new": "│ ├ close_failed              → ■ message {\"xcould not close the directory scan\"}"
+},
+{
+"file": "server.rails",
+"line": 100,
+"control": "explain",
+"kind": "text",
+"old": "│ ├ exhausted                 → ■ message {\"no log file numbers left\"}",
+"new": "│ ├ exhausted                 → ■ message {\"xno log file numbers left\"}"
+},
+{
+"file": "server.rails",
+"line": 101,
+"control": "explain",
+"kind": "text",
+"old": "│ ├ missing {n}               → ■ message {\"missing binlog.{n}\"}",
+"new": "│ ├ missing {n}               → ■ message {\"xmissing binlog.{n}\"}"
+},
+{
+"file": "server.rails",
+"line": 102,
+"control": "explain",
+"kind": "text",
+"old": "│ ├ file_too_large {n}        → ■ message {\"binlog.{n} exceeds the file size limit\"}",
+"new": "│ ├ file_too_large {n}        → ■ message {\"xbinlog.{n} exceeds the file size limit\"}"
+},
+{
+"file": "server.rails",
+"line": 103,
+"control": "explain",
+"kind": "text",
+"old": "│ ├ unsupported_request {n}   → ■ message {\"unsupported read of binlog.{n}\"}",
+"new": "│ ├ unsupported_request {n}   → ■ message {\"xunsupported read of binlog.{n}\"}"
+},
+{
+"file": "server.rails",
+"line": 104,
+"control": "explain",
+"kind": "not -> none",
+"old": "│ ├ read_failed {n}           → ■ message {\"could not read binlog.{n}\"}",
+"new": "│ ├ read_failed {n}           → ■ message {\"could read binlog.{n}\"}"
+},
+{
+"file": "server.rails",
+"line": 104,
+"control": "explain",
+"kind": "text",
+"old": "│ ├ read_failed {n}           → ■ message {\"could not read binlog.{n}\"}",
+"new": "│ ├ read_failed {n}           → ■ message {\"xcould not read binlog.{n}\"}"
+},
+{
+"file": "server.rails",
+"line": 105,
+"control": "explain",
+"kind": "text",
+"old": "│ ├ unsupported {n, version}  → ■ message {\"binlog.{n} has unsupported version {version}\"}",
+"new": "│ ├ unsupported {n, version}  → ■ message {\"xbinlog.{n} has unsupported version {version}\"}"
+},
+{
+"file": "server.rails",
+"line": 106,
+"control": "explain",
+"kind": "text",
+"old": "│ ├ incomplete {n, at}        → ■ message {\"incomplete record in binlog.{n} at byte {at}\"}",
+"new": "│ ├ incomplete {n, at}        → ■ message {\"xincomplete record in binlog.{n} at byte {at}\"}"
+},
+{
+"file": "server.rails",
+"line": 107,
+"control": "explain",
+"kind": "text",
+"old": "│ ├ invalid {n, at}           → ■ message {\"invalid record in binlog.{n} at byte {at}\"}",
+"new": "│ ├ invalid {n, at}           → ■ message {\"xinvalid record in binlog.{n} at byte {at}\"}"
+},
+{
+"file": "server.rails",
+"line": 109,
+"control": "explain",
+"kind": "text",
+"old": "│ │ ┆ ■ message {\"job in binlog.{n} at byte {at} exceeds the job size limit\"}",
+"new": "│ │ ┆ ■ message {\"xjob in binlog.{n} at byte {at} exceeds the job size limit\"}"
+},
+{
+"file": "server.rails",
 "line": 110,
 "control": "explain",
 "kind": "= -> ≠",
 "old": "│ ├ inconsistent {errors}     → ■ message {\"inconsistent log state (failed closes = {errors})\"}",
 "new": "│ ├ inconsistent {errors}     → ■ message {\"inconsistent log state (failed closes ≠ {errors})\"}"
+},
+{
+"file": "server.rails",
+"line": 110,
+"control": "explain",
+"kind": "text",
+"old": "│ ├ inconsistent {errors}     → ■ message {\"inconsistent log state (failed closes = {errors})\"}",
+"new": "│ ├ inconsistent {errors}     → ■ message {\"xinconsistent log state (failed closes = {errors})\"}"
+},
+{
+"file": "server.rails",
+"line": 111,
+"control": "explain",
+"kind": "not -> none",
+"old": "│ ├ clock_failed              → ■ message {\"could not read the clock\"}",
+"new": "│ ├ clock_failed              → ■ message {\"could read the clock\"}"
+},
+{
+"file": "server.rails",
+"line": 111,
+"control": "explain",
+"kind": "text",
+"old": "│ ├ clock_failed              → ■ message {\"could not read the clock\"}",
+"new": "│ ├ clock_failed              → ■ message {\"xcould not read the clock\"}"
+},
+{
+"file": "server.rails",
+"line": 112,
+"control": "explain",
+"kind": "text",
+"old": "│ ├ unsupported_limit         → ■ message {\"unsupported log file size\"}",
+"new": "│ ├ unsupported_limit         → ■ message {\"xunsupported log file size\"}"
+},
+{
+"file": "server.rails",
+"line": 113,
+"control": "explain",
+"kind": "text",
+"old": "│ ├ too_small                 → ■ message {\"log file size too small for recovery\"}",
+"new": "│ ├ too_small                 → ■ message {\"xlog file size too small for recovery\"}"
 },
 {
 "file": "server.rails",
@@ -65,11 +313,35 @@
 },
 {
 "file": "server.rails",
+"line": 114,
+"control": "explain",
+"kind": "text",
+"old": "│ ├ exists {n, errors}        → ■ message {\"binlog.{n} already exists (failed closes = {errors})\"}",
+"new": "│ ├ exists {n, errors}        → ■ message {\"xbinlog.{n} already exists (failed closes = {errors})\"}"
+},
+{
+"file": "server.rails",
 "line": 115,
 "control": "explain",
 "kind": "= -> ≠",
 "old": "│ └ create_failed {n, errors} → ■ message {\"could not create binlog.{n} (failed closes = {errors})\"}",
 "new": "│ └ create_failed {n, errors} → ■ message {\"could not create binlog.{n} (failed closes ≠ {errors})\"}"
+},
+{
+"file": "server.rails",
+"line": 115,
+"control": "explain",
+"kind": "not -> none",
+"old": "│ └ create_failed {n, errors} → ■ message {\"could not create binlog.{n} (failed closes = {errors})\"}",
+"new": "│ └ create_failed {n, errors} → ■ message {\"could create binlog.{n} (failed closes = {errors})\"}"
+},
+{
+"file": "server.rails",
+"line": 115,
+"control": "explain",
+"kind": "text",
+"old": "│ └ create_failed {n, errors} → ■ message {\"could not create binlog.{n} (failed closes = {errors})\"}",
+"new": "│ └ create_failed {n, errors} → ■ message {\"xcould not create binlog.{n} (failed closes = {errors})\"}"
 },
 {
 "file": "wait_hall.rails",
