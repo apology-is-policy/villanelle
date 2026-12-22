@@ -9472,3 +9472,34 @@ Three things are not shown. The time of `stats`, which walks every tube, is not
 measured. On Linux four clients run against the port alone, since the original
 can lose the timer that they wait for (the port's README has the bug). And the
 measurements of the study of heads (16.604) are Astra's, not repeated.
+
+### 11.9 Batch 570: the evidence for the meaning of names
+
+*22 December 2026.* Eleven commits close 38 of the 41 faults RS27 to RS67 in how
+the reader gives names their meaning (oracle sections 16.607 to 16.616), and
+RS68, which came out of the breaks below. Astra found the 41 and drafted most of
+the repairs. They were read, corrected and tested again before they were
+committed. RS59, RS63 and RS64 need a decision about the language and stay open,
+as does RS69, the names that a message shows.
+
+Each commit has a strict run of its own on hosted Linux machines, with
+formatting, lints, every test, the conformance suite, the certificates and the
+port beside the original. The eleven runs passed 1,352, 1,365, 1,375, 1,388,
+1,396, 1,409, 1,422, 1,435, 1,447, 1,467 and 1,487 tests with 0 failures. The
+twenty campaigns on the last tree (`50971493999`) report no finding, and each
+report is byte-identical to batch 550's. The gate on macOS ran on hosted
+machines in parts (`50971533642`): 172 + 363 + 216 + 428 + 305 = 1,484 tests,
+the lints, the conformance suite and the bridge crate, with 0 failures.
+
+None of the interpreters, the checker or compiled code can notice a name that
+the reader resolved wrongly, since all of them read the core program that it
+makes. So the tests state the right answer. 148 new tests do, most of them on
+two files that use one name for different things, and nearly all fail on the
+source before their repair. The changed lines were broken one at a time, 744
+breaks in all: 717 fail a test, 15 stood in code that was then dropped, and 12
+change nothing that a program can show. Section 16.616 says how the last 89 of
+them were found out.
+
+Two things are not shown. No generated program has two files, so the campaigns
+do not try these rules. And the editor's own reading of names is v1's, which
+these repairs do not touch.
