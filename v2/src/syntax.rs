@@ -461,7 +461,64 @@ pub fn escape_string(s: &str) -> String {
     out
 }
 
-fn print_place(out: &mut String, place: &Place) {
+/// The four methods with a bare expression spelling that can
+/// refer to a declared function or a callable parameter instead.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct LocalCalls {
+    pub(crate) len: bool,
+    pub(crate) clone: bool,
+    pub(crate) count: bool,
+    pub(crate) trim: bool,
+}
+
+impl LocalCalls {
+    pub(crate) fn hide(&mut self, name: &str) {
+        match name {
+            "len" => self.len = true,
+            "clone" => self.clone = true,
+            "count" => self.count = true,
+            "trim" => self.trim = true,
+            _ => {}
+        }
+    }
+
+    pub(crate) fn with_parameters(mut self, parameters: &[Parameter]) -> Self {
+        for p in parameters {
+            if matches!(p.ty, Type::Callable(_)) {
+                self.hide(&p.name);
+            }
+        }
+        self
+    }
+}
+
+/// Keep a method distinct until name resolution. The leading
+/// dot cannot start a declared name.
+pub(crate) const TRIM_METHOD: &str = ".trim";
+
+#[derive(Default)]
+struct CoreText {
+    text: String,
+    calls: LocalCalls,
+}
+
+impl CoreText {
+    fn push(&mut self, c: char) {
+        self.text.push(c);
+    }
+
+    fn push_str(&mut self, s: &str) {
+        self.text.push_str(s);
+    }
+}
+
+impl std::fmt::Write for CoreText {
+    fn write_str(&mut self, s: &str) -> std::fmt::Result {
+        self.text.write_str(s)
+    }
+}
+
+fn print_place(out: &mut CoreText, place: &Place) {
     out.push_str(&place.root);
     for step in &place.steps {
         match step {
@@ -478,7 +535,7 @@ fn print_place(out: &mut String, place: &Place) {
     }
 }
 
-fn print_expr(out: &mut String, expr: &Expr, minimum: u8) {
+fn print_expr(out: &mut CoreText, expr: &Expr, minimum: u8) {
     let level = expr_level(expr);
     if level < minimum {
         out.push('(');
@@ -544,10 +601,18 @@ fn print_expr(out: &mut String, expr: &Expr, minimum: u8) {
             out.push(']');
         }
         Expr::EmptyMap => out.push('∅'),
+        Expr::Len(place) if out.calls.len => {
+            print_expr(out, place, POSTFIX_LEVEL);
+            out.push_str(".len()");
+        }
         Expr::Len(place) => {
             out.push_str("len(");
             print_expr(out, place, 0);
             out.push(')');
+        }
+        Expr::Clone(place) if out.calls.clone => {
+            print_expr(out, place, POSTFIX_LEVEL);
+            out.push_str(".clone()");
         }
         Expr::Clone(place) => {
             out.push_str("clone(");
@@ -574,6 +639,10 @@ fn print_expr(out: &mut String, expr: &Expr, minimum: u8) {
             let _ = write!(out, " {} ", operator.glyph());
             print_expr(out, right, level + 1);
         }
+        Expr::Call(name, arguments) if name == TRIM_METHOD && arguments.len() == 1 => {
+            print_expr(out, &arguments[0], POSTFIX_LEVEL);
+            out.push_str(".trim()");
+        }
         Expr::Call(name, arguments) => {
             out.push_str(name);
             out.push('(');
@@ -582,6 +651,9 @@ fn print_expr(out: &mut String, expr: &Expr, minimum: u8) {
         }
         Expr::TasksEmpty(producer) => {
             let _ = write!(out, "tasks⟨{producer}⟩()");
+        }
+        Expr::Count(set) if out.calls.count => {
+            let _ = write!(out, "{set}.count()");
         }
         Expr::Count(set) => {
             let _ = write!(out, "count({set})");
@@ -619,13 +691,13 @@ fn print_expr(out: &mut String, expr: &Expr, minimum: u8) {
 
 impl std::fmt::Display for Expr {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let mut s = String::new();
+        let mut s = CoreText::default();
         print_expr(&mut s, self, 0);
-        formatter.write_str(&s)
+        formatter.write_str(&s.text)
     }
 }
 
-fn print_list(out: &mut String, items: &[Expr]) {
+fn print_list(out: &mut CoreText, items: &[Expr]) {
     for (index, item) in items.iter().enumerate() {
         if index > 0 {
             out.push_str(", ");
@@ -643,7 +715,7 @@ fn selector_level(selector: &Selector) -> u8 {
     }
 }
 
-fn print_selector(out: &mut String, selector: &Selector, minimum: u8) {
+fn print_selector(out: &mut CoreText, selector: &Selector, minimum: u8) {
     let level = selector_level(selector);
     if level < minimum {
         out.push('(');
@@ -673,7 +745,7 @@ fn print_selector(out: &mut String, selector: &Selector, minimum: u8) {
     }
 }
 
-fn print_parameters(out: &mut String, parameters: &[Parameter]) {
+fn print_parameters(out: &mut CoreText, parameters: &[Parameter]) {
     for (index, parameter) in parameters.iter().enumerate() {
         if index > 0 {
             out.push_str(", ");
@@ -685,20 +757,20 @@ fn print_parameters(out: &mut String, parameters: &[Parameter]) {
     }
 }
 
-fn print_arms(out: &mut String, arms: &[Arm]) {
+fn print_arms(out: &mut CoreText, arms: &[Arm]) {
     for (index, arm) in arms.iter().enumerate() {
         out.push_str(if index == 0 { " ▸ " } else { " │ " });
         let _ = write!(out, "{} {{{}}}", arm.alternative, arm.names.join(", "));
     }
 }
 
-fn print_payload(out: &mut String, payload: &[Expr]) {
+fn print_payload(out: &mut CoreText, payload: &[Expr]) {
     out.push_str(" {");
     print_list(out, payload);
     out.push('}');
 }
 
-fn print_statements(out: &mut String, statements: &[Statement], indent: usize) {
+fn print_statements(out: &mut CoreText, statements: &[Statement], indent: usize) {
     for statement in statements {
         let pad = " ".repeat(indent);
         out.push_str(&pad);
@@ -936,7 +1008,7 @@ fn print_statements(out: &mut String, statements: &[Statement], indent: usize) {
     }
 }
 
-fn print_contract(out: &mut String, contract: &[Alternative]) {
+fn print_contract(out: &mut CoreText, contract: &[Alternative]) {
     out.push('{');
     for (index, alternative) in contract.iter().enumerate() {
         out.push_str(if index == 0 { " " } else { " │ " });
@@ -951,7 +1023,7 @@ fn print_contract(out: &mut String, contract: &[Alternative]) {
     out.push_str(" }");
 }
 
-fn print_signature(out: &mut String, control: &Control) {
+fn print_signature(out: &mut CoreText, control: &Control) {
     if let Some(precondition) = &control.precondition {
         out.push_str(" ⊢ ");
         print_expr(out, precondition, 0);
@@ -969,8 +1041,18 @@ fn print_signature(out: &mut String, control: &Control) {
 impl Program {
     /// The program in the glyph form of the core text.
     pub fn print(&self) -> String {
-        let mut out = String::new();
+        let mut global = LocalCalls::default();
+        for decl in &self.declarations {
+            if let Declaration::Function(f) = decl {
+                global.hide(&f.name);
+            }
+        }
+        let mut out = CoreText::default();
         for (index, declaration) in self.declarations.iter().enumerate() {
+            out.calls = match declaration {
+                Declaration::Control(c) => global.with_parameters(&c.parameters),
+                _ => global,
+            };
             if index > 0 {
                 out.push('\n');
             }
@@ -1070,6 +1152,6 @@ impl Program {
                 }
             }
         }
-        out
+        out.text
     }
 }

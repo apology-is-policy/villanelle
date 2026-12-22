@@ -5094,3 +5094,529 @@ pub control sample() ■ answer {{n:u32}}
         );
     }
 }
+
+#[test]
+fn a_boolean_function_parameter_wins_over_the_numeric_operation_rs55() {
+    for name in [
+        "i8",
+        "i16",
+        "i32",
+        "i64",
+        "u8",
+        "u16",
+        "u32",
+        "u64",
+        "usize",
+        "total_order",
+    ] {
+        let control = format!(
+            "pub control decide({name}:bool → bool) ■ answer {{n:u32}}
+│ flag := true
+│ n := {name}(flag)
+│ ? n → ■ answer {{97}}
+│ Δ {name}(flag): true → ■ answer {{98}} │ false → ■ answer {{7}}
+╵"
+        );
+        let entry = "function invert(v:bool):bool := ¬v
+
+pub control sample() ■ answer {n:u32}
+│ forward unit.decide(invert)
+╵";
+        let local = format!("{control}\n\n{}", entry.replace("unit.", ""));
+        let spare = "pub struct spare {x:u32}";
+        formatted_calls(&local, spare);
+        formatted_calls(entry, &control);
+        refused_rs29(
+            &local.replace("true →", "wrong →"),
+            spare,
+            "U7",
+            "alternative of `bool`",
+        );
+        refused_rs29(
+            entry,
+            &control.replace("true →", "wrong →"),
+            "U7",
+            "alternative of `bool`",
+        );
+    }
+}
+
+// The core reader also accepts declarations written without the
+// surface renamer. Check the original spelling, then print and reread it.
+fn read_methods_rs56(source: &str, method: &str, wrong: &str) {
+    use villanelle_v2::text;
+    let printed = text::parse(source).unwrap().print();
+    assert!(printed.contains(method), "{printed}");
+    assert_eq!(printed, text::parse(&printed).unwrap().print());
+    for program in [source, &printed] {
+        let report = script::check(&format!(
+            "{program}\n//! check\n//! run sample() => done answer {{7}}\n"
+        ));
+        assert!(
+            report.failures.is_empty(),
+            "{program}: {:?}",
+            report.failures
+        );
+        assert_eq!((report.runs, report.compared), (1, 1));
+    }
+    assert_ne!(source, wrong);
+    let refused = script::check(&format!("{wrong}\n//! reject C1\n"));
+    assert!(
+        refused.failures.is_empty(),
+        "{wrong}: {:?}",
+        refused.failures
+    );
+    assert_eq!(refused.rejected.as_deref(), Some("C1"));
+}
+
+#[test]
+fn the_core_keeps_the_method_beside_a_declared_function_rs56() {
+    for (name, test) in [
+        ("clone", "flag.clone()"),
+        ("len", "text.len() = 3"),
+        ("trim", r#"text.trim() = "x""#),
+    ] {
+        let function = format!("function {name}(v : bool) : bool := ¬v");
+        let sample = format!(
+            "pub control sample() ■ {{ answer {{n : u32}} }}
+⊤ ▷ flag := true
+⊤ ▷ text := \" x \"
+⊤ ▷ good : ? {test} ∧ ¬{name}(flag)
+good.true ▷ ■ answer {{7}}
+good.false ▷ ■ answer {{93}}"
+        );
+        for program in [
+            format!("{function}\n{sample}"),
+            format!("{sample}\n{function}"),
+        ] {
+            let wrong = program.replace(&format!("{name}(flag)"), &format!("{name}(flag, flag)"));
+            read_methods_rs56(&program, &format!(".{name}()"), &wrong);
+        }
+    }
+}
+
+#[test]
+fn the_core_keeps_the_method_in_the_scope_of_a_callable_parameter_rs56() {
+    for (name, test) in [
+        ("clone", "flag.clone()"),
+        ("len", "text.len() = 3"),
+        ("trim", r#"text.trim() = "x""#),
+    ] {
+        let program = format!(
+            "function inv(v : bool) : bool := ¬v
+control apply({name} : (bool) → bool) ■ {{ answer {{n : u32}} }}
+⊤ ▷ flag := true
+⊤ ▷ text := \" x \"
+⊤ ▷ good : ? {test} ∧ ¬{name}(flag)
+good.true ▷ ■ answer {{7}}
+good.false ▷ ■ answer {{93}}
+pub control sample() ■ {{ answer {{n : u32}} }}
+⊤ ▷ ok : ? clone(true) ∧ len(trim(\" x \")) = 1
+ok.false ▷ ■ answer {{99}}
+ok.true ▷ run_it : Δ apply(inv) ▸ answer {{n}}
+run_it.answer ▷ ■ answer {{n}}"
+        );
+        let wrong = program.replace(&format!("{name}(flag)"), &format!("{name}(flag, flag)"));
+        read_methods_rs56(&program, &format!(".{name}()"), &wrong);
+    }
+}
+
+#[test]
+fn a_direct_core_input_can_count_tasks_beside_a_function_named_count_rs56() {
+    let source = next_set_rs34("function item_count(v:u32):u32 := v")
+        .replace("voice(7)", "voice(item_count(7))")
+        .replace(
+            "~total: u32 := 0",
+            "~total: u32 := 0\n│ ? pool.count() ≠ 1 → ⊥",
+        );
+    let core = surface::elaborate(&source).unwrap().print();
+    let both = core
+        .replace("count(pool)", "pool.count()")
+        .replace("item_count", "count");
+    let wrong = both.replace("count(7)", "count(7, 7)");
+    read_methods_rs56(&both, ".count()", &wrong);
+}
+
+#[test]
+fn the_receiver_selects_its_own_bound_even_when_two_arguments_coincide_rs58() {
+    let spare = "pub struct spare {x:u32}";
+    let declarations = "trait type_a
+│ control read(s:&self) ■ answer {n:u32}
+╵
+
+trait type_b
+│ control read(s:&self) ■ answer {n:u32}
+╵
+
+struct key {x:u32}
+
+implement type_a for key
+│ control read(s:&self) ■ answer {n:u32}
+│ │ ■ answer {11}
+│ ╵
+╵
+
+implement type_b for key
+│ control read(s:&self) ■ answer {n:u32}
+│ │ ■ answer {22}
+│ ╵
+╵";
+    for order in ["t:type_a,u:type_b", "u:type_b,t:type_a"] {
+        for body in [
+            "x:u32 := Δ k.read(): answer {v} → v\n│ ? x ≠ 11 → ■ answer {93}\n│ forward z.read()",
+            "Δ z.read(): answer {x}\n│ ? x ≠ 22 → ■ answer {93}\n│ value:u32 := Δ k.read(): answer {y} → y\n│ ■ answer {value +% 11}",
+            "result := capture z.read()\n│ Δ ▾result: answer {x}\n│ ■ answer {x}",
+        ] {
+            let source = format!(
+                "{declarations}
+
+control choose<{order}>(k:&t,z:&u) ■ answer {{n:u32}}
+│ {body}
+╵
+
+pub control sample() ■ answer {{n:u32}}
+│ k:= key {{7}}
+│ z:= key {{4}}
+│ Δ choose(k,z): answer {{v}}
+│ ? v ≠ 22 → ■ answer {{99}}
+│ ■ answer {{7}}
+╵"
+            );
+            formatted_calls(&source, spare);
+            refused_rs29(
+                &source.replace("z.read()", "z.missing()"),
+                spare,
+                "U12",
+                "missing",
+            );
+        }
+    }
+}
+
+#[test]
+fn an_imported_bound_can_select_a_method_on_an_indexed_receiver_rs58() {
+    let library = "pub trait access
+│ control read(s:&self) ■ answer {n:u32}
+╵";
+    let source = "trait other
+│ control read(s:&self) ■ answer {n:u32}
+╵
+
+struct key {x:u32}
+
+implement other for key
+│ control read(s:&self) ■ answer {n:u32}
+│ │ ■ answer {99}
+│ ╵
+╵
+
+implement unit.access for key
+│ control read(s:&self) ■ answer {n:u32}
+│ │ ■ answer {s.x}
+│ ╵
+╵
+
+control choose<t:other,u:unit.access>(k:&t,z:&[u]) ■ answer {n:u32}
+│ ? z.len() = 0 → ■ answer {93}
+│ forward z[0].read()
+╵
+
+pub control sample() ■ answer {n:u32}
+│ k:= key {2}
+│ z:[key] := [key {7}]
+│ forward choose(k,z)
+╵";
+    formatted_calls(source, library);
+    refused_rs29(
+        &source.replace("z[0].read()", "z.read()"),
+        library,
+        "U12",
+        "read",
+    );
+}
+
+#[test]
+fn the_ordinary_receiver_cannot_acquire_a_method_of_another_parameter_rs58() {
+    let source = "trait access
+│ control clone(s:&self) ■ answer {n:bool}
+╵
+
+implement access for bool
+│ control clone(s:&self) ■ answer {n:bool}
+│ │ ■ answer {false}
+│ ╵
+╵
+
+control choose<t:access>(k:&t,z:bool) ■ answer {n:u32}
+│ Δ z.clone(): true → selected │ false → ■ answer {99}
+╞═ selected: ■ answer {7}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ k:= false
+│ forward choose(k,true)
+╵";
+    let spare = "pub struct spare {}";
+    formatted_calls(source, spare);
+    refused_rs29(
+        &source.replace("z.clone()", "z.missing()"),
+        spare,
+        "U12",
+        "missing",
+    );
+}
+
+#[test]
+fn two_calls_on_one_line_write_through_different_bounds_rs58() {
+    let library = "pub trait first
+│ control paint(s:&~self) ■ painted
+╵";
+    let source = "trait second
+│ control paint(s:&~self) ■ painted
+╵
+
+struct key {x:u32}
+
+implement unit.first for key
+│ control paint(s:&~self) ■ painted
+│ │ s.x ← 11
+│ │ ■ painted
+│ ╵
+╵
+
+implement second for key
+│ control paint(s:&~self) ■ painted
+│ │ s.x ← 22
+│ │ ■ painted
+│ ╵
+╵
+
+control act<t:unit.first,u:second>(k:&~t,z:&~[u]) ⊢ len(z) = 1 ■ painted {
+    k.paint(); z[0].paint(); ■ painted
+}
+
+pub control sample() ■ answer {n:u32}
+│ ~k := key {3}
+│ ~z:[key] := [key {7}]
+│ act(~k,~z)
+│ ? len(z) ≠ 1 → ■ answer {95}
+│ ? k.x ≠ 11 → ■ answer {k.x}
+│ ? z[0].x ≠ 22 → ■ answer {z[0].x}
+│ ■ answer {7}
+╵";
+    let files = module_pair_rs29(source, library, "//! run sample() => done answer {7}");
+    let unit = surface::elaborate_with_files("entry.rails", &mut read_from_send(&files)).unwrap();
+    let (program, specs) = script::native_surface_runs(&unit, &files[0].1).unwrap();
+    assert_eq!(specs.len(), 1);
+    check::check(&program).unwrap().revalidate().unwrap();
+    for width in [32, 64] {
+        for level in [0, 2] {
+            let runs =
+                villanelle_v2::codegen::run_native_batch(&program, &specs, width, level).unwrap();
+            assert_eq!(runs.len(), 1);
+            let (end, trace) = &runs[0];
+            assert_eq!(
+                end.to_string(),
+                "done answer {7}",
+                "usize {width}, -O{level}"
+            );
+            assert!(trace.is_empty(), "{trace:?}");
+        }
+    }
+    formatted_calls(source, library);
+    refused_rs29(
+        &source.replace("~z:[key]", "z:[key]"),
+        library,
+        "C1",
+        "not a mutable place",
+    );
+}
+
+#[test]
+fn the_short_call_of_a_trait_keeps_the_method_on_the_bound_receiver_rs57() {
+    let spare = "pub struct spare {x:u32}";
+    for method in ["read", "clone", "len", "trim", "count", "push"] {
+        let head = format!(
+            "trait access
+│ control {method}(s:&self) ■ answer {{n:u32}}
+╵
+
+struct key {{x:u32}}
+
+implement access for key
+│ control {method}(s:&self) ■ answer {{n:u32}}
+│ │ ■ answer {{s.x}}
+│ ╵
+╵"
+        );
+        let caller = "pub control sample() ■ answer {n:u32}
+│ k:= key {7}
+│ forward read_key(k)
+╵";
+        for body in [
+            format!("n:u32 := k.{method}()"),
+            format!("~n:u32 := 1\n│ n ← k.{method}()"),
+        ] {
+            let src = format!(
+                "{head}
+
+control read_key<t:access>(k:&t) ■ answer {{n:u32}}
+│ {body}
+│ ■ answer {{n}}
+╵
+
+{caller}"
+            );
+            let formatted = formatted_calls(&src, spare);
+            assert!(formatted.contains(&format!("k.{method}()")), "{formatted}");
+            done_and_accepted_rs29(&src, spare);
+            let wrong = src
+                .replace(
+                    "s:&self) ■ answer {n:u32}",
+                    "s:&self) ■ answer {n:u32,m:u32}",
+                )
+                .replace("answer {s.x}", "answer {s.x,s.x}");
+            refused_rs29(&wrong, spare, "U6", "has 2 fields");
+        }
+    }
+}
+
+#[test]
+fn a_bound_method_supplies_a_field_and_an_indexed_place_rs57() {
+    let library = "pub trait access
+│ control read(s:&self) ■ answer {n:u32}
+╵";
+    let src = "struct key {x:u32}
+
+implement unit.access for key
+│ control read(s:&self) ■ answer {n:u32}
+│ │ ■ answer {s.x}
+│ ╵
+╵
+
+control read_key<t:unit.access>(k:&t) ■ answer {n:u32}
+│ ~out:= key {0}
+│ ~v:[u32] := [2]
+│ out.x ← k.read()
+│ v[0] ← k.read()
+│ ? out.x ≠ 7 → ■ answer {93}
+│ ■ answer {v[0]}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ k:= key {7}
+│ forward read_key(k)
+╵";
+    formatted_calls(src, library);
+    done_and_accepted_rs29(src, library);
+    refused_rs29(
+        &src.replace("k.read()", "k.missing()"),
+        library,
+        "U12",
+        "missing",
+    );
+}
+
+#[test]
+fn grouping_the_receiver_or_the_control_preserves_the_method_rs57() {
+    let spare = "pub struct spare {x:u32}";
+    for method in ["apply", "clone"] {
+        let input = "trait access
+│ control apply(s:&~self, v:u32) ■ answer {n:u32}
+╵
+
+struct key {x:u32}
+
+implement access for key
+│ control apply(s:&~self, v:u32) ■ answer {n:u32}
+│ │ s.x ← s.x +% v
+│ │ ■ answer {s.x}
+│ ╵
+╵
+
+control read_key<t:access>(k:&~[t]) ⊢ len(k) = 1 ■ answer {n:u32}
+│ REPLACE
+│ ■ answer {value}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ ~k:[key] := [key {4}]
+│ forward read_key(~k)
+╵"
+        .replace("apply", method);
+        for call in ["(k[0].apply(3))", "(k[0]).apply(3)", "(((k[0])).apply(3))"] {
+            let call = call.replace("apply", method);
+            for body in [
+                format!("value:u32 := {call}"),
+                format!("~value:u32 := 1\n│ value ← {call}"),
+                format!("Δ {call}: answer {{value}}"),
+                format!("value:u32 := Δ {call}: answer {{n}} → n"),
+            ] {
+                let src = input.replace("REPLACE", &body);
+                let text = formatted_calls(&src, spare);
+                assert!(text.contains(&format!("k[0].{method}(3)")), "{text}");
+                done_and_accepted_rs29(&src, spare);
+                refused_rs29(
+                    &src.replace("~k:[key]", "k:[key]"),
+                    spare,
+                    "C1",
+                    "not a mutable place",
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn the_builtin_and_the_trait_still_differ_at_the_same_concrete_type_rs57() {
+    let spare = "pub struct spare {}";
+    let input = "trait access
+│ control clone(s:&self) ■ answer {n:self}
+╵
+
+copy struct key {x:u32}
+
+implement access for key
+│ control clone(s:&self) ■ answer {n:self}
+│ │ ■ answer {key {9}}
+│ ╵
+╵
+
+control read_key<t:access>(k:&t,z:&key) ■ answer {n:key,m:t}
+│ value:t := k.clone()
+│ part:key := z.clone()
+│ ■ answer {part,value}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ k:= key {4}
+│ z:= key {7}
+│ Δ read_key(k,z): answer {left,right}
+│ ? right.x ≠ 9 → ■ answer {93}
+│ ■ answer {left.x}
+╵";
+    for rhs in ["z.clone()", "(z.clone())", "(z).clone()", "clone(z)"] {
+        let source = input.replace("z.clone()", rhs);
+        formatted_calls(&source, spare);
+        let missing = source.replace("k.clone()", "k.missing()");
+        refused_rs29(&missing, spare, "U12", "missing");
+    }
+
+    // The short call is chosen after module renaming. It must
+    // print the same core as a built-in in an expression.
+    let bare = r#"pub control sample() ■ answer {n:u32}
+│ text := "  ab "
+│ ~v:string := trim(text)
+│ v ← trim(text)
+│ ~xs:[string] := ["x"]
+│ xs[0] ← trim(text)
+│ ? v ≠ "ab" ∨ xs[0] ≠ "ab" → ■ answer {98}
+│ ■ answer {7}
+╵"#;
+    let method = bare.replace("trim(text)", "text.trim()");
+    let baseline = surface::elaborate(bare).unwrap().print();
+    for input in [bare, method.as_str()] {
+        formatted_calls(input, spare);
+        assert_eq!(surface::elaborate(input).unwrap().print(), baseline);
+    }
+}
