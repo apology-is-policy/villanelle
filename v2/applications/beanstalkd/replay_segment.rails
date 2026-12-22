@@ -23,6 +23,9 @@ pub control encoding(bytes: &[u8])
 ╵
 
 ┄ Both readers accept the same frames, including a partial zero tail.
+┄ The writer keeps 255 in the first byte of a record until the rest is in
+┄ the file (host/append.c). No reply was sent for such a record, and no
+┄ record follows it, since a writer that stops in one is not used again.
 pub control next(bytes: &[u8], legacy: bool)
     ■ changed {item: log.record, used: usize} ⇐ 0 < used ∧ used ≤ len(bytes)
     ■ job {item: log.record, name: &string ∈ bytes, body: &[u8] ∈ bytes, used: usize}
@@ -30,6 +33,7 @@ pub control next(bytes: &[u8], legacy: bool)
     ■ end
     ■ incomplete
     ■ invalid
+│ ? ¬legacy ∧ len(bytes) > 0 ∧ bytes[0] = 255 → ■ end
 │ Δ frame.read_as(bytes, legacy)
 │ ├ changed {r, count}             → ■ changed {r, count}
 │ ├ job {record, name, body, used} → ■ job {record, name, body, used}
