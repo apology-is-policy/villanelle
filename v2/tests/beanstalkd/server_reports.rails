@@ -15,7 +15,7 @@ pub async control probe(link: queue_connection, corrupt: bool)
 │ Δ session.create(): made {common}
 │ ? corrupt →
 │ ┆ Δ damage(common)
-│ ┆ ├ set
+│ ┆ ├ set    → forward await connection.damaged(▾link, common)
 │ ┆ └ broken → Δ queue_close(▾link): closed → ■ failed │ failed → ■ failed
 │ forward await connection.serve(▾link, "", common)
 ╵

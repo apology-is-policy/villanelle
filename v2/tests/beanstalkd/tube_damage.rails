@@ -140,7 +140,7 @@ control on_ledger(
 
 control on_table(common: &cell<session.queue>, table: &cell<rows.table>, op: u8)
     ■ done │ refused │ other
-│ ? op = 18 → Δ wake.kick(common, table, 1, 0): kicked → ■ done │ inconsistent → ■ refused
+│ ? op = 18 → Δ wake.kick(common, table, 0, 1, 0): kicked → ■ done │ inconsistent → ■ refused
 │ ? op = 19 → Δ dispatch.assign(common, table, 0): idle → ■ done │ inconsistent → ■ refused
 │ q: &~session.queue := ~open(common)
 │ t: &~rows.table := ~open(table)
@@ -239,10 +239,12 @@ control part(common: &cell<session.queue>, table: &cell<rows.table>, damaged: bo
 │ Δ held.create(key.owner): made {~book}
 │ Δ prepare(common, ~book, ~member): ready │ broken → ■ broken
 │ Δ damage(common, damaged): set
-│ Δ hall.disconnect(common, table, member, key, ~book, clock.source.live)
-│ ├ left         → ■ code {0}
-│ ├ inconsistent → ■ code {1}
-│ └ stalled      → ■ code {2}
+│ Δ hall.disconnect(common, table, member, key, 0, ~book, clock.source.live)
+│ ├ left    → ■ code {0}
+│ ├ stalled → ■ code {2}
+│ └ inconsistent
+│ ┄ The peer has gone. A job that it still holds stops the service.
+│ Δ hall.close_failed(common, table, key, ~book): released → ■ code {1} │ stalled → ■ code {2}
 ╵
 
 ┄ No clock is read: the damage is seen before the search for

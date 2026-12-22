@@ -1046,3 +1046,12 @@ fn the_last_step_of_a_deletion_reports_damage_that_the_checks_before_it_passed()
         11,
     );
 }
+
+#[test]
+fn a_retired_client_releases_the_watches_after_returning_its_jobs() {
+    check_client(
+        "tube_depart",
+        include_str!("beanstalkd/tube_depart.rails"),
+        133,
+    );
+}

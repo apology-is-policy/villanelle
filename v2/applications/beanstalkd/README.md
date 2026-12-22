@@ -559,8 +559,9 @@ supply a fixed reading without consulting the host.
 ## Kicking through the shared queue
 
 `session.kick_job` looks up the current ticket inside the cell.
-`session.kick` chooses the source once and returns the number of
-jobs moved. With no waiting workers, all the moves happen in the
+`session.kick_on` takes the slot of the selected tube, chooses the
+source once and returns the number of jobs moved. `session.kick` acts
+on the first slot. With no waiting workers, all the moves happen in the
 same opening of the cell.
 
 `kick-job` replies with `KICKED` or `NOT_FOUND`. The reply to
@@ -623,8 +624,10 @@ number of issues. A disconnect or cancellation is ordinary. A
 failed close counts once even if the request also failed. An
 unbalanced waiting table adds one issue after the last join.
 
-When a departing peer holds reservations and another worker is
-waiting, a clock reading supplies the time of any new claims.
+A departing peer gives up its seat first, so that no job can reach
+it. Its reserved jobs then go back to their tubes, its watches end,
+and last its use of the selected tube.
+When such a peer holds reservations and another worker is waiting, a clock reading supplies the time of any new claims.
 A failure to read that clock or dispatch those jobs leaves the
 remaining claims to be returned without delivery. The worker
 reports `stalled` even if closing the socket also failed. The
