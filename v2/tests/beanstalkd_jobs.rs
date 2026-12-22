@@ -1469,6 +1469,15 @@ fn the_kept_heads_equal_a_new_scan_after_every_operation_of_forty_scripts() {
 }
 
 #[test]
+fn a_delete_under_one_borrow_cannot_reuse_a_stale_ticket() {
+    check_client(
+        "delete_ticket",
+        include_str!("beanstalkd/delete_ticket.rails"),
+        60,
+    );
+}
+
+#[test]
 fn an_operation_reports_a_head_that_the_tracker_refuses() {
     check_client(
         "heads_damage",
