@@ -20860,8 +20860,11 @@ Five new fixtures:
 The drafts had no job whose tube is gone. A break that ended the return as if
 there were no more jobs passed every case, and the last eleven cases of
 `tube_held` now fail it. Of 41 breaks 40 fail a case. The other one accepts a
-tube that is still in use after the check has found it unused in the same
-turn, which no run reaches. Drafted by Astra.
+tube that is still in use after the check has found it unused in the same turn,
+which no run reaches. A second list breaks each changed line by itself. Of its
+50 breaks 48 fail a case, five of them only in `delete_damage`. The other two
+are arms of `ownership.delete` that ask again what the same turn has already
+answered. Drafted by Astra.
 
 ### 16.598 A connection leaves its tubes, and a kick acts on the selected tube, 22 December 2026
 
@@ -20893,7 +20896,9 @@ a sound entry, and `tube_damage` follows a refused close to its end.
 
 Of 30 breaks 28 fail a case. Two repeat a check of the same turn: the count of
 the waiting workers after `retire`, and the selected tube inside the loop of a
-kick, where the checker needs the bound. Drafted by Astra.
+kick, where the checker needs the bound. Of 25 line breaks 23 fail a case and
+one does not elaborate. The last lets `session.selected` promise less about the
+labels than it has checked, which no caller here asks for. Drafted by Astra.
 
 ### 16.599 The server's counts cover every tube, 22 December 2026
 
@@ -20924,7 +20929,8 @@ of the document runs 194 cases instead of 42, with six counts of tubes and the
 refusal of none. A case of `retrieve` cleared the only waiting count to lose a
 request. It now clears both.
 
-BREAKS-CP3 Drafted by Astra.
+All 94 line breaks fail a case. One of them fails only the cases of the document
+that the test writes itself, a report that counts no tube. Drafted by Astra.
 
 ### 16.600 A pause, a choice of tube and the source of a delivery, 22 December 2026
 
@@ -20952,7 +20958,8 @@ other new fixtures are
 a slot under another name, and
 [tube_choice](../../v2/tests/beanstalkd/tube_choice.rails) (152).
 
-BREAKS-CP4 Drafted by Astra.
+Of seven line breaks six fail a case, and the checker refuses the seventh.
+Drafted by Astra.
 
 ### 16.601 One waiting request on several tubes, 22 December 2026
 
