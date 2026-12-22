@@ -43,7 +43,7 @@ async control talk(
     signal: &cell<pulse.line>, mode: u8, start: usize, paused: bool
 )
     ■ result {code: u8, held: usize, state: [usize], ids: [u64], times: [i64]} │ broken
-    uses clock.read, clock.sleep, net.read, net.write, process.read
+    uses clock.read, clock.sleep, file.write, net.read, net.write, process.read
 │ Δ prepare(common, ~who, mode, paused): ready │ broken → ■ broken
 │ Δ sample.cursor(table, start): set │ broken → ■ broken
 │ Δ sample.join(common, table): waiting {a} │ broken → ■ broken
@@ -66,7 +66,7 @@ async control talk(
 
 pub async control probe(link: queue_connection, mode: u8, start: usize, paused: bool)
     ■ closed {code: u8, held: usize, state: [usize], ids: [u64], times: [i64]} │ failed
-    uses clock.read, clock.sleep, net.read, net.write, process.read
+    uses clock.read, clock.sleep, file.write, net.read, net.write, process.read
 │ Δ session.create(): made {common}
 │ Δ solo.join(common, ▾link)
 │ ├ joined {~who, table}
