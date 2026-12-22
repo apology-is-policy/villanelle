@@ -456,3 +456,13 @@ fn rotating_log_recovers_the_last_published_job_after_either_transfer() {
         "765 restarts after real bookings, 2295 clients under a fresh lock\n",
     );
 }
+
+#[test]
+fn real_writers_cross_the_split_threshold_and_rebook_every_deletion() {
+    fixture(
+        "log_real_advance",
+        &["directory", "append"],
+        Some("tests/beanstalkd/log_real_advance.rails"),
+        "69 advances with all reservations, files and descriptor closes checked\n",
+    );
+}
