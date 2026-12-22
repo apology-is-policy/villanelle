@@ -1355,17 +1355,18 @@ fn checked_core_programs_of_slice_two_run_natively_as_the_oracle_does() {
     assert_eq!(runs, 331);
 }
 
-/// `ir` with no string freed by the program: the calls that release a
-/// string are taken out of every function but `main` and the hosts, which
-/// are the harness.
-fn without_string_releases(ir: &str) -> String {
+/// `ir` with every release of a string by the program done `times` times:
+/// the calls are taken out or doubled in every function but `main` and the
+/// hosts, which are the harness.
+fn with_string_releases(ir: &str, times: usize) -> String {
     let mut out = String::new();
     let mut harness = false;
     for line in ir.lines() {
         if line.starts_with("define ") {
             harness = line.contains("@main(") || line.contains("@vn2_ext_");
         }
-        if harness || !line.contains("call fastcc void @vn2_str_drop(") {
+        let release = !harness && line.contains("call fastcc void @vn2_str_drop(");
+        for _ in 0..if release { times } else { 1 } {
             out.push_str(line);
             out.push('\n');
         }
@@ -1373,18 +1374,99 @@ fn without_string_releases(ir: &str) -> String {
     out
 }
 
+/// How many strings with text are in the values that the harness gives a run,
+/// as arguments of its entry and as answers of its host.
+fn strings_given(spec: &NativeRunSpec) -> u64 {
+    fn strings(value: &Value) -> u64 {
+        match value {
+            Value::String(text) => u64::from(!text.is_empty()),
+            Value::Struct { fields, .. } | Value::Variant { fields, .. } => {
+                fields.iter().map(strings).sum()
+            }
+            Value::Outcome { payload, .. } => payload.iter().map(strings).sum(),
+            Value::Vector(items) => items.iter().map(strings).sum(),
+            Value::Map(entries) => entries.iter().map(|(k, v)| strings(k) + strings(v)).sum(),
+            _ => 0,
+        }
+    }
+    let answered = |answer: &Answer| match &answer.completion {
+        Completion::Returned { payload, .. } => payload.iter().map(strings).sum(),
+        Completion::Fault(_) => 0,
+    };
+    let answers: u64 = spec
+        .answers
+        .iter()
+        .map(|(_, answer)| answered(answer))
+        .sum();
+    spec.arguments.iter().map(strings).sum::<u64>() + answers
+}
+
 /// [R4] is observed: the harness counts the allocations of a run, and a run
 /// of compiled code that leaves one live does not end as the oracle's run
 /// does. The programs here are the checked files of the suite with the
 /// release of a string taken out of what was compiled.
+///
+/// Every string with text that the harness gives has storage of its own
+/// (RB7), so the runs that show it are those that are given one, and those
+/// that build one by `trim`. Until 22 December 2026 the given ones stood in
+/// constant storage and only the latter were seen, 34 of the 331 at each
+/// level.
 #[test]
 fn a_run_of_compiled_code_that_leaves_an_allocation_live_is_seen() {
-    let mut seen = 0;
-    let mut runs = 0;
-    let mut made = Vec::new();
+    // For each file with an allocation: the runs that are given no string
+    // and build one; the allocations that a run makes whatever it is given;
+    // and the copies that it makes of the strings it is given.
+    let expected = |name: &str| match name {
+        // The three strings of `trim` in the two runs of `describe`.
+        "checked_arithmetic.core" => (2, 3, 0),
+        // One for each box that a run or its host builds, a clone of one
+        // included, the three vector literals, the storage of a map and the
+        // three strings of `trim`. The names cloned: one in `first_name`,
+        // one in `nested`, one in each run of `boxes_compare` and two in
+        // the run of `same_chain` that gives a clone back.
+        "checked_box.core" => (0, 69, 6),
+        "checked_bulk.core" => (0, 34, 0),
+        // The vector literal of `values` and the storage that `push` asks
+        // for an empty one; one name cloned in `build`, one in each `pick`.
+        "checked_cond_data.core" => (0, 2, 3),
+        // The strings that `trim` builds for a comparison.
+        "checked_equality.core" => (0, 4, 0),
+        "checked_faults_and_boundaries.core" => (0, 21, 0),
+        // The sixteen boxes of the four trees that each of its five runs
+        // builds (5, 5, 3 and 3); it holds no string.
+        "checked_float_tree.core" => (0, 80, 0),
+        // The arrays, leaves and nodes of the counted B+tree that a map
+        // becomes past four entries in the harness, oracle section 16.45,
+        // those of the maps that entries and a host give it, a tree where it
+        // has an odd number of entries and more than four (RG17), and the
+        // strings of `names`; 971 before those, 1,129 before the two runs of
+        // `unseen`. One map of nine names is given, a tree of four leaves:
+        // three names are copied as its separators.
+        "checked_map_tree.core" => (0, 1141, 3),
+        "checked_nested_boundaries.core" => (9, 50, 0),
+        // A tail that needs room moves to the front of its storage, with no
+        // allocation (oracle section 16.20): this file made 25 and
+        // `checked_take.core` 40 while a tail was copied into a new buffer.
+        "checked_pop_first.core" => (0, 19, 0),
+        "checked_release_order.core" => (0, 2, 0),
+        "checked_skipped_bodies.core" => (0, 7, 0),
+        "checked_take.core" => (0, 32, 0),
+        // 8 in `two_steps` (two vectors and six strings of `trim`), 9 in
+        // `nested_elements` (the three vectors of its argument and of each
+        // of its two clones), 9 in `through_boxes` (two vectors, three
+        // boxes, four strings), 8 in `measured` (three vectors and five
+        // strings), 8 in `cloned` (a vector, four strings and three clones)
+        // and 4 in `compared` (a vector and three strings). `measured` also
+        // clones the string it is given.
+        "checked_temporary_paths.core" => (0, 46, 1),
+        // No string and no collection.
+        "erased_nested_ownership.core" | "scripted_outcome_types.core" => (0, 0, 0),
+        _ => panic!("{name}: say what its runs allocate"),
+    };
+    let (mut runs, mut seen) = (0, 0);
     for (name, program, specs) in &checked_core_files() {
         let ir = emit_native_harness_llvm(program, specs, 64).unwrap();
-        let leaking = without_string_releases(&ir);
+        let leaking = with_string_releases(&ir, 0);
         // The RO21 fixture carries only tags and u8 payloads, and the float
         // trees only floats and boxes. They serve as the control cases for
         // this mutation at both optimization levels.
@@ -1393,6 +1475,9 @@ fn a_run_of_compiled_code_that_leaves_an_allocation_live_is_seen() {
             name == "scripted_outcome_types.core" || name == "checked_float_tree.core",
             "{name}"
         );
+        let (building, own, copies) = expected(name);
+        let given: Vec<u64> = specs.iter().map(strings_given).collect();
+        let shown = building + given.iter().filter(|given| **given > 0).count();
         for level in [0, 2] {
             let whole = run_native_ir(program, specs, &ir, level).unwrap();
             let leaked = run_native_ir(program, specs, &leaking, level).unwrap();
@@ -1400,7 +1485,9 @@ fn a_run_of_compiled_code_that_leaves_an_allocation_live_is_seen() {
             assert_eq!(leaked.runs.len(), specs.len());
             // Taking a release out makes no allocation more or fewer.
             assert_eq!(whole.allocations, leaked.allocations);
-            made.push(whole.allocations);
+            let made = own + given.iter().sum::<u64>() + copies;
+            assert_eq!(whole.allocations, made, "{name} -O{level}");
+            let mut here = 0;
             for ((end, _), (leaked_end, _)) in whole.runs.iter().zip(&leaked.runs) {
                 assert!(
                     !matches!(end, erased::End::Undefined(_)),
@@ -1409,55 +1496,70 @@ fn a_run_of_compiled_code_that_leaves_an_allocation_live_is_seen() {
                 runs += 1;
                 if let erased::End::Undefined(message) = leaked_end {
                     assert!(message.contains("allocations live"), "{message}");
-                    seen += 1;
+                    here += 1;
                 }
+            }
+            assert_eq!(here, shown, "{name} -O{level}");
+            seen += here;
+        }
+    }
+    assert_eq!((runs, seen), (662, 250));
+}
+
+/// A string that the harness gives has storage of its own where it has text,
+/// as an argument of the entry and as an answer of the host, and none where
+/// it is empty (RB7). A program that releases it never, or twice, does not
+/// end as the oracle's run does; both ended so while the harness gave
+/// constant text, which a release leaves alone.
+#[test]
+fn a_string_that_the_harness_gives_is_released_once_rb7() {
+    let source = "\
+extern control ask() ■ { answered {text : string} }
+
+control given(text : string) ■ { sized {n : usize} }
+⊤ ▷ ■ sized {len(text)}
+
+control asked() ■ { sized {n : usize} }
+⊤ ▷ a : Δ ask() ▸ answered {text}
+⊤ ▷ ■ sized {len(text)}
+
+//! run given(\"text\") => done sized {4}
+//! run given(\"\") => done sized {0}
+//! run asked() with [ask -> answered {\"host\"}] => done sized {4}
+//! run asked() with [ask -> answered {\"\"}] => done sized {0}
+";
+    let (program, specs) = script::native_runs(source).unwrap();
+    check::check(&program).unwrap();
+    assert_eq!(
+        specs.iter().map(strings_given).collect::<Vec<_>>(),
+        [1, 0, 1, 0]
+    );
+    for level in [0, 2] {
+        // One run at a time: the second release of one storage may stop the
+        // process.
+        for (run, spec) in specs.iter().enumerate() {
+            let one = std::slice::from_ref(spec);
+            let ir = emit_native_harness_llvm(&program, one, 64).unwrap();
+            let whole = run_native_ir(&program, one, &ir, level).unwrap();
+            let size = [4, 0, 4, 0][run];
+            assert_eq!(
+                whole.runs[0].0.to_string(),
+                format!("done sized {{{size}}}")
+            );
+            assert_eq!(whole.allocations, u64::from(size > 0));
+            for times in [0, 2] {
+                let broken = with_string_releases(&ir, times);
+                assert_ne!(broken, ir);
+                let unseen = run_native_ir(&program, one, &broken, level)
+                    .is_ok_and(|batch| !matches!(batch.runs[0].0, erased::End::Undefined(_)));
+                assert_eq!(
+                    unseen,
+                    size == 0,
+                    "run {run} released {times} times, -O{level}"
+                );
             }
         }
     }
-    // Of `checked_box.core` only `temporaries` allocates strings (`trim`);
-    // the others are literals, which own no storage. Of
-    // `checked_arithmetic.core` only `describe` does, in both its runs. Of
-    // `checked_map_tree.core` only `names` does: its keys and the
-    // separators copied from them are strings of `trim`.
-    // `checked_cond_data.core` adds 30 runs and no leak: its strings are
-    // literals and clones of literals the host gives, and `clone` of a
-    // string that owns no storage owns none. `checked_float_tree.core` adds
-    // 10 runs and no leak: it holds no string.
-    // `checked_temporary_paths.core` adds 12 runs and 10 leaks: each of
-    // its controls but `nested_elements` builds strings by `trim`.
-    assert_eq!((runs, seen), (662, 68));
-    // The allocations of the sixteen files, at `-O0` and at `-O2`
-    // (`checked_arithmetic.core` makes 3, the strings of `trim` in
-    // `describe`; `checked_box.core` makes 69: one for each box that a run or its host
-    // builds, a clone of one included, its three vector literals, the
-    // storage of a map and the three strings of `trim`;
-    // `checked_cond_data.core` makes 2: the vector literal of `values` and
-    // the storage that `push` asks for an empty one;
-    // `checked_equality.core` makes 4: the strings that `trim` builds for
-    // a comparison; `checked_float_tree.core` makes 80: the sixteen boxes
-    // of the four trees that each of its five runs builds (5, 5, 3 and 3); `checked_map_tree.core` makes 1,141: the arrays, leaves
-    // and nodes of the counted B+tree that a map becomes past four entries
-    // in the harness, oracle section 16.45, those of the maps that entries
-    // and a host give it, a tree where it has an odd number of entries and
-    // more than four (RG17), and the strings of `names`; 971 before those,
-    // 1,129 before the two runs of `unseen`). A
-    // tail that needs room moves to the front of its storage, with no
-    // allocation (oracle section 16.20): `checked_pop_first.core` made 25
-    // and `checked_take.core` 40 while a tail was copied into a new buffer.
-    // `checked_temporary_paths.core` makes 46: 8 in `two_steps` (two
-    // vectors and six strings of `trim`), 9 in `nested_elements` (the
-    // three vectors of its argument and of each of its two clones), 9 in
-    // `through_boxes` (two vectors, three boxes, four strings), 8 in
-    // `measured` (three vectors and five strings; the clone of a literal
-    // owns none), 8 in `cloned` (a vector, four strings and three clones)
-    // and 4 in `compared` (a vector and three strings).
-    assert_eq!(
-        made,
-        [
-            3, 3, 69, 69, 34, 34, 2, 2, 4, 4, 21, 21, 80, 80, 1141, 1141, 50, 50, 19, 19, 2, 2, 7,
-            7, 32, 32, 46, 46, 0, 0, 0, 0
-        ]
-    );
 }
 
 #[test]
