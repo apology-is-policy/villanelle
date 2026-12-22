@@ -1,0 +1,103 @@
+import "delete_ticket.rails" as ticket
+import "log_delete_damage.rails" as damage
+import "log_tail.rails" as note
+import "log_upload.rails" as upload
+import "log_writers.rails" as view
+import "../../applications/beanstalkd/held.rails" as held
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/log_change.rails" as change
+import "../../applications/beanstalkd/log_writers.rails" as series
+import "../../applications/beanstalkd/ownership.rails" as ownership
+import "../../applications/beanstalkd/session.rails" as session
+
+control alter(
+    q: &~session.queue, w: &~series.writers, book: &~held.ledger, op: ownership.change
+)
+    ■ code {tag: u8}
+    uses file.write
+│ ~header: [u8] := []
+│ Δ change.alter(~q, ~w, ~book, 1, op, ~header)
+│ ├ touched      → ■ code {20}
+│ ├ buried       → ■ code {21}
+│ ├ released     → ■ code {22}
+│ ├ missing      → ■ code {6}
+│ ├ overflow     → ■ code {7}
+│ ├ inconsistent → ■ code {1}
+│ ├ stopped {cause, errors} →
+│ │ ┆ Δ note.code(cause): seen {tag, number}
+│ │ ┆ ■ code {tag}
+│ ├ no_space     → ■ code {9}
+│ └ failed       → ■ code {10}
+╵
+
+┄ Write the state of a job that nobody has changed.
+control publish(q: &~session.queue, w: &~series.writers, key: jobs.ticket)
+    ■ code {tag: u8}
+    uses file.write
+│ ~header: [u8] := []
+│ Δ change.publish(~q, ~w, key, ~header)
+│ ├ written      → ■ code {0}
+│ ├ inconsistent → ■ code {1}
+│ ├ no_space     → ■ code {9}
+│ └ failed       → ■ code {10}
+╵
+
+control perform(
+    q: &~session.queue, w: &~series.writers, book: &~held.ledger, key: jobs.ticket, op: u8
+)
+    ■ code {tag: u8}
+    uses file.write
+│ ? op = 0 → forward alter(~q, ~w, ~book, ownership.change.bury {9})
+│ ? op = 1 → forward alter(~q, ~w, ~book, ownership.change.release {9, 5, 40})
+│ ? op = 2 → forward publish(~q, ~w, key)
+│ forward publish(~q, ~w, jobs.ticket {7, key.slot})
+╵
+
+┄ The job is held by this client. The kinds of damage are those
+┄ of a deletion. With kind 8 no byte of the file is reserved.
+pub control apply(op: u8, kind: u8)
+    ■ seen {
+          code: u8,
+          due: usize,
+          buried: usize,
+          delayed: usize,
+          writes: u64,
+          rows: [u32],
+          extra: usize
+      }
+    ■ broken
+    uses file.write
+│ Δ upload.setup("blue", 0, 256): made {~q, key} │ broken → ■ broken
+│ Δ held.create(29): made {~book}
+│ Δ held.create(31): made {~foreign}
+│ Δ ticket.seed(~q, ~book, ~foreign, key, 2): ready │ broken → ■ broken
+│ Δ damage.harm(~q, key, kind): set │ broken → ■ broken
+│ Δ damage.group(256, kind ≠ 2): opened {~w} │ broken → ■ broken
+│ ? kind = 6 →
+│ ┆ q.files.size ← 80
+│ ┆ w.limit ← 80
+│ ? (kind = 6 ∨ kind = 8) ∧ len(w.files) > 0 → w.files[0].reserved ← 0
+│ Δ perform(~q, ~w, ~book, key, op): code {tag}
+│ Δ view.snapshot(w): seen {rows}
+│ ~extra: usize := 0
+│ Δ series.close(▾w, true): closed │ failed {n} → extra ← n
+│ ? len(q.tubes.states) < 2 → ■ seen {tag, len(book.due.items), 0, 0, q.files.written, rows, extra}
+│ ■ seen {
+│     tag, len(book.due.items), q.tubes.states[1].buried_jobs.count,
+│     len(q.tubes.states[1].delayed),
+│     q.files.written, rows, extra}
+╵
+
+//! run apply(0, 0) with [queue_writer_create -> created {queue_writer#8113}; queue_writer_append -> written; queue_writer_close -> closed] => done seen {21, 0, 1, 0, 1, [8, 256, 88, 84], 0} trace [queue_writer_create(8, 256, [7, 0, 0, 0]) -> created {queue_writer#8113}; queue_writer_append(queue_writer#8113, [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 94, 208, 178, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0], [], []) -> written {}; queue_writer_close(queue_writer#8113, true) -> closed {}]
+//! run apply(1, 0) with [queue_writer_create -> created {queue_writer#8113}; queue_writer_append -> written; queue_writer_close -> closed] => done seen {22, 0, 0, 1, 1, [8, 256, 88, 84], 0} trace [queue_writer_create(8, 256, [7, 0, 0, 0]) -> created {queue_writer#8113}; queue_writer_append(queue_writer#8113, [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 9, 0, 0, 0, 0, 0, 0, 0, 0, 242, 5, 42, 1, 0, 0, 0, 0, 94, 208, 178, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 40, 242, 5, 42, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0], [], []) -> written {}; queue_writer_close(queue_writer#8113, true) -> closed {}]
+//! run apply(2, 0) with [queue_writer_create -> created {queue_writer#8113}; queue_writer_append -> written; queue_writer_close -> closed] => done seen {0, 1, 0, 0, 1, [8, 256, 88, 0], 0} trace [queue_writer_create(8, 256, [7, 0, 0, 0]) -> created {queue_writer#8113}; queue_writer_append(queue_writer#8113, [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 15, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 94, 208, 178, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 33, 94, 208, 178, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0], [], []) -> written {}; queue_writer_close(queue_writer#8113, true) -> closed {}]
+//! run apply(3, 0) with [queue_writer_create -> created {queue_writer#8113}; queue_writer_close -> closed] => done seen {1, 1, 0, 0, 0, [8, 256, 4, 84], 0} trace [queue_writer_create(8, 256, [7, 0, 0, 0]) -> created {queue_writer#8113}; queue_writer_close(queue_writer#8113, true) -> closed {}]
+//! run apply(0, 1) with [queue_writer_create -> created {queue_writer#8113}; queue_writer_close -> closed] => done seen {1, 1, 0, 0, 0, [8, 256, 4, 84], 0} trace [queue_writer_create(8, 256, [7, 0, 0, 0]) -> created {queue_writer#8113}; queue_writer_close(queue_writer#8113, true) -> closed {}]
+//! run apply(0, 2) => done seen {1, 1, 0, 0, 0, [8, 256], 0} trace []
+//! run apply(1, 2) => done seen {1, 1, 0, 0, 0, [8, 256], 0} trace []
+//! run apply(1, 3) with [queue_writer_create -> created {queue_writer#8113}; queue_writer_close -> closed] => done seen {1, 0, 0, 1, 0, [8, 256, 4, 168], 0} trace [queue_writer_create(8, 256, [7, 0, 0, 0]) -> created {queue_writer#8113}; queue_writer_close(queue_writer#8113, true) -> closed {}]
+//! run apply(0, 4) with [queue_writer_create -> created {queue_writer#8113}; queue_writer_close -> closed] => done seen {1, 0, 1, 0, 0, [8, 256, 4, 168], 0} trace [queue_writer_create(8, 256, [7, 0, 0, 0]) -> created {queue_writer#8113}; queue_writer_close(queue_writer#8113, true) -> closed {}]
+//! run apply(1, 4) with [queue_writer_create -> created {queue_writer#8113}; queue_writer_close -> closed] => done seen {1, 0, 0, 1, 0, [8, 256, 4, 168], 0} trace [queue_writer_create(8, 256, [7, 0, 0, 0]) -> created {queue_writer#8113}; queue_writer_close(queue_writer#8113, true) -> closed {}]
+//! run apply(0, 6) with [queue_writer_create -> created {queue_writer#8113}; queue_writer_close -> closed] => done seen {1, 1, 0, 0, 0, [8, 80, 4, 0], 0} trace [queue_writer_create(8, 256, [7, 0, 0, 0]) -> created {queue_writer#8113}; queue_writer_close(queue_writer#8113, true) -> closed {}]
+//! run apply(2, 8) with [queue_writer_create -> created {queue_writer#8113}; queue_writer_close -> closed] => done seen {1, 1, 0, 0, 0, [8, 256, 4, 0], 0} trace [queue_writer_create(8, 256, [7, 0, 0, 0]) -> created {queue_writer#8113}; queue_writer_close(queue_writer#8113, true) -> closed {}]
+//! run apply(2, 4) with [queue_writer_create -> created {queue_writer#8113}; queue_writer_close -> closed] => done seen {1, 1, 0, 0, 0, [8, 256, 4, 84], 0} trace [queue_writer_create(8, 256, [7, 0, 0, 0]) -> created {queue_writer#8113}; queue_writer_close(queue_writer#8113, true) -> closed {}]
