@@ -350,10 +350,26 @@ describe('URL hash workspace encoding & WASM end-to-end integration', () => {
     }
 
     // 5. Tick budget ([J6]) trap + automatic <1ms WASM instance recovery!
+    // The budget is polled at each 4,096th count, and each question is a count.
+    // So a program with more questions than that spends a budget of one,
+    // however little work the search does for each.
+    const manyQuestions = Array.from(
+      { length: 1000 },
+      (_, index) =>
+        `control share_${index}(a: u32, b: u32) ■ result {value: u32}\n` +
+        '│ ? b = 0 → ■ result {0}\n│ ■ result {a ÷ b}\n╵\n',
+    ).join('\n');
+    const unlimited = bridge.call<CheckResponse>({
+      op: 'check',
+      entryFile: 'many.rails',
+      files: { 'many.rails': manyQuestions },
+    });
+    assert.equal(unlimited.ok, true, JSON.stringify(unlimited.errors));
+    assert.ok((unlimited.counts?.queries ?? 0) > 4096, JSON.stringify(unlimited.counts));
     const timedOut = bridge.call<CheckResponse>({
       op: 'check',
-      entryFile: 'ordered_search.txt',
-      files,
+      entryFile: 'many.rails',
+      files: { 'many.rails': manyQuestions },
       tickLimit: 1,
     });
     assert.equal(timedOut.ok, false);
