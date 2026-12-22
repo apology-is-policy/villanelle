@@ -598,7 +598,9 @@ mod tests {
         let from_five = solver.le(&number(5), &x);
         solver.add_fact(bdd::TRUE, from_five);
         solver.instantiate_all();
-        let goal = solver.le(&number(4), &x);
+        // A goal is what no model may satisfy: `¬ 4 ≤ x`.
+        let from_four = solver.le(&number(4), &x);
+        let goal = solver.bdd.not(from_four);
         let mut asked = || {
             let before = counts::now();
             let question = Question { goal, ..ALL };
