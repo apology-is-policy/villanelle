@@ -89,6 +89,12 @@ pub control delete(common: &cell<session.queue>, book: &~held.ledger, id: u64)
 │ ├ found {key, slot}
 │ ├ missing      → ■ missing
 │ └ inconsistent → ■ inconsistent
+│ forward delete_ticket(~q, ~book, slot, key)
+╵
+
+pub control delete_ticket(
+    q: &~session.queue, book: &~held.ledger, slot: usize, key: jobs.ticket
+) ■ deleted │ missing │ inconsistent
 │ Δ jobs.read(q.pool.directory, key): found {j} │ missing → ■ inconsistent
 │ Δ j.lease
 │ ├ free                → forward session.delete_ticket(~q, slot, key)
