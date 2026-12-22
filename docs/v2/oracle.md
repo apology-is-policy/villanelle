@@ -21287,6 +21287,28 @@ pass with it. Of 64 breaks 60 fail a test. The code of the other four was
 dropped, since nothing reached it. Drafted by Astra, but for the type given by
 its own name.
 
+### 16.611 A variant, a parameter and an operation of one name, 22 December 2026
+
+- *Built-in type names* (RS37). A library could declare `struct u32`, since its
+  declarations get new names in the core. The name is refused as written
+  ([C1], [G11]), before any renaming. A control may still be called `u32`.
+- *A variant beside a control* (RS36). `Δ event`, where `event` is of the
+  variant `route`, called the control `route` with the value and gave the
+  control's answer. The variant gets a name of its own in the core. Its C name
+  does not change, nor do the constants and types derived from it.
+- *A variant beside a parameter or a method* (RS36). The same for a callable
+  parameter `route`, and for a variant `push` beside `q.push(7)`.
+- *A parameter beside a method* (RS36). A parameter `push` made every
+  `q.push(7)` in its control an error. The parameter gets a name of its own, and
+  its site keeps the written one ([U1]).
+
+8 new tests. One of them reads the C header.
+
+Written in four steps. 9 tests fail on the source before their step, and all
+pass with it. Of 68 breaks 59 fail a test, and the code of eight was dropped.
+One changes nothing: a resource has the same name in C as in the program.
+Drafted by Astra.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
