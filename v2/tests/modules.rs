@@ -4295,3 +4295,60 @@ pub control sample(first:ticket, other:ticket) ■ answer {n:u32}
         "O5",
     );
 }
+
+// The imported and generic names have already changed by the time
+// the core sees them. Refuse the declaration even if no one calls it.
+#[test]
+fn the_three_special_forms_are_reserved_in_callable_signatures_rs47() {
+    let entry = "pub control sample() ■ answer {n:u32}\n│ ■ answer {7}\n╵";
+    let spare = "pub struct item {x:u32}";
+    for name in ["old", "box", "tasks"] {
+        let diagnostic = format!("`{name}` is reserved");
+        for declaration in [
+            format!("pub function {name}(x:u32):u32 := x"),
+            format!("pub function {name}<a>(x:a):u32 := 1"),
+            format!("pub control {name}() ■ done\n│ ■ done\n╵"),
+            format!("extern control {name}() ■ done uses io"),
+            format!("pub control relay({name}:u32 → u32) ■ done\n│ ■ done\n╵"),
+            format!("trait read\n│ control {name}(with:&self) ■ done\n╵"),
+        ] {
+            refused_rs29(
+                &format!("{declaration}\n\n{entry}"),
+                spare,
+                "C1",
+                &diagnostic,
+            );
+            refused_rs29(entry, &declaration, "C1", &diagnostic);
+        }
+        let source = format!(
+            "control pass({name}:u32) ■ ok {{n:u32}}\n│ ■ ok {{{name}}}\n╵\n\npub control sample() ■ answer {{n:u32}}\n│ {name}:u32 := 7\n│ k := pass({name})\n│ ■ answer {{k}}\n╵"
+        );
+        done_and_accepted_rs29(&source, spare);
+    }
+}
+
+#[test]
+fn a_direct_core_input_keeps_the_callable_name_rule_rs47() {
+    let spare = "pub struct item {x:u32}";
+    let entry = "pub control sample() ■ answer {n:u32}\n│ ■ answer {7}\n╵";
+    for declaration in [
+        "function keeper(x:u32):u32 := x",
+        "control keeper() ■ done\n│ ■ done\n╵",
+        "control read(keeper:u32 → u32) ■ done\n│ ■ done\n╵",
+    ] {
+        let source = format!("{declaration}\n\n{entry}");
+        done_and_accepted_rs29(&source, spare);
+        let text = surface::elaborate(&source).unwrap().print();
+        for name in ["old", "box", "tasks"] {
+            let conflict = text.replace("keeper", name);
+            assert_ne!(conflict, text);
+            let result = script::check(&format!("{conflict}\n//! reject C1\n"));
+            assert!(
+                result.failures.is_empty(),
+                "{conflict}: {:?}",
+                result.failures
+            );
+            assert_eq!(result.rejected.as_deref(), Some("C1"));
+        }
+    }
+}

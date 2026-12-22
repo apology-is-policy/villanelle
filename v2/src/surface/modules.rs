@@ -825,6 +825,14 @@ struct Renamer<'a> {
 
 type Done = Result<(), Error>;
 
+fn callable_signature(name: &str, parameters: &[Parameter], line: u32) -> Done {
+    crate::resolve::callable_signature(name, parameters, line).map_err(|e| Error {
+        line: e.line,
+        clause: e.clause,
+        message: e.message,
+    })
+}
+
 impl Renamer<'_> {
     /// The core name of a declaration of this file of one of `kinds`.
     fn own_name(&self, name: &str, kinds: &[Kind], line: u32) -> Result<Option<String>, Error> {
@@ -1150,6 +1158,7 @@ impl Renamer<'_> {
             }
             TopDecl::Function(function, public, ..) => {
                 let line = function.line;
+                callable_signature(&function.name, &function.parameters, line)?;
                 self.signature(*public, &function.name);
                 self.rename(&mut function.name, &[Kind::Function], line)?;
                 self.parameters(&mut function.parameters, line)?;
@@ -1174,6 +1183,7 @@ impl Renamer<'_> {
                 self.items(&mut bnd.contingency)
             }
             TopDecl::Control(control) => {
+                callable_signature(&control.name, &control.parameters, control.line)?;
                 if !control.external {
                     self.signature(control.public, &control.name);
                     self.rename(&mut control.name, &[Kind::Control], control.line)?;
@@ -1286,6 +1296,7 @@ impl Renamer<'_> {
                     }
                 }
                 super::TraitItem::Control(control) => {
+                    callable_signature(&control.name, &control.parameters, control.line)?;
                     // A trait names its controls. Only the types and
                     // the body look up declarations of this file.
                     if let Some(owner) = public {
