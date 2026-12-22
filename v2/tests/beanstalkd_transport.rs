@@ -866,3 +866,12 @@ fn repair_the_current_and_charged_files_with_a_header_only_tail() {
         105,
     );
 }
+
+#[test]
+fn reserve_a_change_across_log_files_and_use_the_next_deletion_charge() {
+    check_transport(
+        "tests/beanstalkd/log_settle.rails",
+        include_str!("beanstalkd/log_settle.rails"),
+        75,
+    );
+}

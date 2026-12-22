@@ -3,7 +3,7 @@ import "../../applications/beanstalkd/log_writers.rails" as series
 import "log_tail.rails" as note
 import "log_writers.rails" as start
 
-control install(w: &~series.writers, used: u32, held: &[u32], mark: usize)
+pub control install(w: &~series.writers, used: u32, held: &[u32], mark: usize)
     ■ changed │ broken
 │ ? len(w.files) = 0 ∨ len(w.files) ≠ len(held) → ■ broken
 │ w.files[0].used ← used
