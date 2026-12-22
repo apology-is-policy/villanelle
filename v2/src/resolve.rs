@@ -130,6 +130,30 @@ fn fail<T>(line: u32, clause: &'static str, message: impl Into<String>) -> Resul
     })
 }
 
+/// [C1] These names introduce expressions that have no separate
+/// method spelling. Check a written signature before file-local or
+/// generic renaming, and check the same rule for a direct core input.
+pub(crate) fn callable_signature(
+    name: &str,
+    parameters: &[syntax::Parameter],
+    line: u32,
+) -> Result<(), Error> {
+    let locals = parameters
+        .iter()
+        .filter(|p| matches!(p.ty, Type::Callable(_)))
+        .map(|p| p.name.as_str());
+    for name in std::iter::once(name).chain(locals) {
+        if matches!(name, "old" | "box" | "tasks") {
+            return fail(
+                line,
+                "C1",
+                format!("`{name}` is reserved and cannot name a callable"),
+            );
+        }
+    }
+    Ok(())
+}
+
 /// An integer literal that nothing else types is a `u32` (surface, section
 /// 13, choice 10).
 const DEFAULT_INTEGER: Type = Type::Int(IntType::U32);
@@ -7003,6 +7027,7 @@ pub fn resolve_with(
 
     let mut functions: Vec<Function> = Vec::new();
     for function in &source_functions {
+        callable_signature(&function.name, &function.parameters, function.line)?;
         if globals
             .function_ids
             .insert(&function.name, functions.len())
@@ -7067,6 +7092,7 @@ pub fn resolve_with(
     let mut controls: Vec<Control> = Vec::new();
     for (index, control) in source_controls.iter().enumerate() {
         let line = control.line;
+        callable_signature(&control.name, &control.parameters, line)?;
         if globals.function_ids.contains_key(control.name.as_str())
             || globals
                 .control_ids
