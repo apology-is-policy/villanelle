@@ -22627,6 +22627,35 @@ older cases have the syncs now. A script that knows the files of each case put t
 
 The code asked no question of the specification.
 
+### 16.655 The files of both servers after every request, 22 December 2026
+
+`log_upkeep.sh` starts the port and the original, each on an empty directory, with files
+of 4,096 bytes. It sends both the same 160 random requests: puts of up to 3,909 bytes,
+reservations, releases, burials, kicks and deletions in three tubes. After each request
+the answers, the names and sizes of the files, and the counters of the oldest and the
+current file, of the records and of the copies have to agree. Every second run deletes all
+its jobs at the end, which leaves one file. Then each server starts on the log of the
+other. Both have to report the same state for each job and give the same ID to a new one.
+
+200 runs agree. They made 2,269 copies and removed 6,129 files, and 46 of the restarts gave
+an ID again. A hosted run has 24.
+
+Three breaks of the port each fail it: a copy fewer than the rule allows, copies from
+twice the space on instead of three times, and a counter of the copies that goes up by
+two.
+
+Over TCP 3 of about 13 loops of 200 runs ended early: a server that still ran had reset
+the first connection or never answered on it. The client had asked the system for a free
+port, closed it and given its number to the server. Most likely another program of that
+busy machine had the port in between, but that is not proved. The servers listen on Unix
+sockets now, whose names nothing else takes, and 30 loops of 200 runs passed.
+
+`log_alter.sh` now names the files that each of its histories leaves. Where the job was
+deleted only the last file stays. When that has no full record, the original counts its
+IDs from 1 again, and so does the port.
+
+The code asked no question of the specification.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
