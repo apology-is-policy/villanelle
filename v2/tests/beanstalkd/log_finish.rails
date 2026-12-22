@@ -1,0 +1,233 @@
+import "../../applications/beanstalkd/buried.rails" as list
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/log_jobs.rails" as replay
+import "../../applications/beanstalkd/log_record.rails" as log
+import "../../applications/beanstalkd/log_tubes.rails" as build
+import "../../applications/beanstalkd/queues.rails" as queues
+import "../../applications/beanstalkd/schedule.rails" as schedule
+import "../../applications/beanstalkd/store.rails" as store
+import "../../applications/beanstalkd/tubes.rails" as catalog
+
+control change(s: &~replay.book, id: u8, bury: bool) ■ changed │ broken
+│ ~r := log.record {u64(id), 20 + u32(id), 0, 45000000000, 4, 0, 0, 1, 0, 0, 1, 0, 0}
+│ ? bury → r.state ← 3
+│ Δ replay.short(~s, r)
+│ ├ removed      → ? bury → ■ broken
+│ ├ updated      → ? ¬bury → ■ broken
+│ ├ skipped      → ■ broken
+│ ├ invalid      → ■ broken
+│ └ inconsistent → ■ broken
+│ ■ changed
+╵
+
+┄ First appearance puts 4 before 7 even though it was buried later.
+control setup(s: &~replay.book) ■ loaded │ broken
+│ names: [string] := ["red", "gone", "blue", "red", "green", "default", "red", "gold", "red"]
+│ ~id: u8 := 0
+│ ∀ name ∈ names
+│ ║ ? id ≥ 9 → ■ broken
+│ ║ id ← id + 1
+│ ║ ~r := log.record {u64(id), 100 + u32(id), 0, 45000000000, 4, 0, 100, 0, 0, 0, 0, 0, 1}
+│ ║ ? id = 5 → r.state ← 4
+│ ║ ? id = 6 → r.state ← 2
+│ ║ Δ replay.full(~s, name, r, [0, id], 1)
+│ ║ ├ added
+│ ║ ├ updated      → ■ broken
+│ ║ ├ invalid      → ■ broken
+│ ║ └ inconsistent → ■ broken
+│ ║ ? id = 6 → Δ change(~s, 2, false): changed │ broken → ■ broken
+│ Δ change(~s, 7, true): changed │ broken → ■ broken
+│ Δ change(~s, 3, true): changed │ broken → ■ broken
+│ Δ change(~s, 4, true): changed │ broken → ■ broken
+│ Δ change(~s, 9, false): changed │ broken → ■ broken
+│ ■ loaded
+╵
+
+control heap(pool: &store.pool, q: &[queues.entry], number: usize, delayed: bool)
+    ■ read {id: u64} │ broken
+│ ? len(q) = 0 → ■ read {0}
+│ ? len(q) ≠ 1 → ■ broken
+│ key := q[0].key
+│ Δ jobs.read(pool.directory, key): found {j} │ missing → ■ broken
+│ ? j.tube ≠ number ∨ j.buries ≠ 0 → ■ broken
+│ Δ j.lease: free │ held → ■ broken
+│ ? delayed ∧ q[0].rank ≠ 100 → ■ broken
+│ ? ¬delayed ∧ q[0].rank ≠ i64(j.priority) → ■ broken
+│ Δ queues.position(q, pool.places, key): found │ missing → ■ broken
+│ Δ store.unlinked(pool, key.slot): clear │ inconsistent → ■ broken
+│ ■ read {key.id}
+╵
+
+control inspect(pool: &store.pool, t: &schedule.tube, out: &~[u64]) ■ read │ broken
+│ ? t.urgent ≠ len(t.ready) ∨ t.total_jobs ≠ 0 ∨ t.total_deletes ≠ 0 → ■ broken
+│ Δ heap(pool, t.ready, t.number, false): read {ready} │ broken → ■ broken
+│ Δ heap(pool, t.delayed, t.number, true): read {delayed} │ broken → ■ broken
+│ out.push(u64(t.recovered))
+│ out.push(ready)
+│ out.push(delayed)
+│ out.push(u64(t.buried_jobs.count))
+│ ~i := t.buried_jobs.head
+│ ~n := t.buried_jobs.count
+│ ↻ walk
+│ ║ ? n = 0 →
+│ ║ ┆ ? i ≠ t.buried_jobs.head → ■ broken
+│ ║ ┆ ■ read
+│ ║ ? i ≥ len(pool.directory.rows) ∨ i ≥ len(pool.places) → ■ broken
+│ ║ Δ pool.directory.rows[i]: live {j} │ receiving → ■ broken │ vacant → ■ broken
+│ ║ ? j.tube ≠ t.number ∨ j.buries ≠ 2 ∨ pool.places[i] ≠ usize.max → ■ broken
+│ ║ Δ list.neighbors(pool.links, t.buried_jobs.head, t.buried_jobs.count, i)
+│ ║ ├ linked {before, after}
+│ ║ ├ missing      → ■ broken
+│ ║ └ inconsistent → ■ broken
+│ ║ out.push(j.id)
+│ ║ i ← after
+│ ║ n ← n - 1
+│ ║ ↑ walk
+╵
+
+control counters(s: &~replay.book, damage: u8) ■ changed │ broken
+│ ? len(s.tubes.states) ≠ 5 ∨ len(s.tubes.order) ≠ 5 → ■ broken
+│ ? len(s.pool.places) ≤ 1 ∨ len(s.pool.links) = 0 ∨ len(s.pool.directory.rows) = 0 → ■ broken
+│ ? damage = 1 →
+│ ┆ s.head ← usize.max
+│ ┆ ■ changed
+│ ? damage = 2 →
+│ ┆ s.count ← 6
+│ ┆ ■ changed
+│ ? damage = 3 →
+│ ┆ s.targets ← []
+│ ┆ ■ changed
+│ ? damage = 4 →
+│ ┆ s.pool.links ← []
+│ ┆ ■ changed
+│ ? damage = 5 →
+│ ┆ s.pool.places ← []
+│ ┆ ■ changed
+│ ? damage = 6 →
+│ ┆ s.pool.directory.free ← []
+│ ┆ ■ changed
+│ ? damage = 7 →
+│ ┆ s.pool.total_jobs ← 1
+│ ┆ ■ changed
+│ ? damage = 8 →
+│ ┆ s.pool.total_deletes ← 1
+│ ┆ ■ changed
+│ ■ changed
+╵
+
+control membership(s: &~replay.book, damage: u8) ■ changed │ broken
+│ ? len(s.tubes.states) ≠ 5 ∨ len(s.tubes.order) ≠ 5 → ■ broken
+│ ? len(s.pool.places) ≤ 1 ∨ len(s.pool.links) = 0 ∨ len(s.pool.directory.rows) = 0 → ■ broken
+│ ? damage = 9 →
+│ ┆ s.tubes.order ← []
+│ ┆ ■ changed
+│ ? damage = 10 →
+│ ┆ s.tubes.states[1].recovered ← 2
+│ ┆ ■ changed
+│ ? damage = 11 →
+│ ┆ s.tubes.states[1].recovered ← 4
+│ ┆ ■ changed
+│ ? damage = 12 →
+│ ┆ s.tubes.states[1].total_jobs ← 1
+│ ┆ ■ changed
+│ ? damage = 13 →
+│ ┆ s.tubes.states[1].total_deletes ← 1
+│ ┆ ■ changed
+│ ? damage = 14 →
+│ ┆ s.tubes.states[1].number ← 0
+│ ┆ ■ changed
+│ ? damage = 15 →
+│ ┆ s.pool.links[0].next ← 0
+│ ┆ ■ changed
+│ ? damage = 16 →
+│ ┆ s.pool.links[0] ← list.link {usize.max, usize.max}
+│ ┆ ■ changed
+│ ■ changed
+╵
+
+control links(s: &~replay.book, damage: u8) ■ changed │ broken
+│ ? len(s.tubes.states) ≠ 5 ∨ len(s.tubes.order) ≠ 5 → ■ broken
+│ ? len(s.pool.places) ≤ 1 ∨ len(s.pool.links) = 0 ∨ len(s.pool.directory.rows) = 0 → ■ broken
+│ ? damage = 17 →
+│ ┆ s.pool.places[0] ← 1
+│ ┆ ■ changed
+│ ? damage = 18 →
+│ ┆ s.pool.places[1] ← 0
+│ ┆ ■ changed
+│ ? damage = 19 →
+│ ┆ s.pool.directory.rows[0] ← jobs.row.vacant
+│ ┆ ■ changed
+│ ? damage = 20 →
+│ ┆ s.tubes.order[2] ← 0
+│ ┆ ■ changed
+│ ? damage = 21 →
+│ ┆ s.tubes.states[3].recovered ← 0
+│ ┆ ■ changed
+│ ? damage = 22 →
+│ ┆ Δ s.pool.directory.index.insert(1, 1): replaced → ■ changed │ inserted → ■ broken
+│ ? damage = 23 →
+│ ┆ Δ jobs.edit(~s.pool.directory, jobs.ticket {1, 0}): found {j} │ missing → ■ broken
+│ ┆ j.lease ← jobs.reservation.held {8, 92}
+│ ┆ ■ changed
+│ ? damage = 24 →
+│ ┆ Δ catalog.add(~s.tubes, "empty")
+│ ┆ ├ created      → ■ changed
+│ ┆ ├ known        → ■ broken
+│ ┆ ├ invalid      → ■ broken
+│ ┆ └ inconsistent → ■ broken
+│ ■ changed
+╵
+
+control alter(s: &~replay.book, damage: u8) ■ changed │ broken
+│ ? damage < 9 → forward counters(~s, damage)
+│ ? damage < 17 → forward membership(~s, damage)
+│ forward links(~s, damage)
+╵
+
+pub control finish(now: i64, loaded: bool, damage: u8)
+    ■ seen {order: [usize], values: [u64], next: u64} │ stale │ broken
+│ Δ replay.begin(): made {~s}
+│ ? loaded →
+│ ┆ Δ setup(~s): loaded │ broken → ■ broken
+│ ┆ Δ alter(~s, damage): changed │ broken → ■ broken
+│ ? ¬loaded ∧ damage = 1 → s.head ← 0
+│ Δ build.finish(s, now): ready {pool, tubes} │ inconsistent → ■ stale
+│ ~values: [u64] := []
+│ ∀ slot ∈ tubes.order
+│ ║ ? slot ≥ len(tubes.states) → ■ broken
+│ ║ Δ inspect(pool, tubes.states[slot], ~values): read │ broken → ■ broken
+│ ■ seen {clone(tubes.order), values, pool.directory.next_id}
+╵
+
+//! run finish(0, false, 0) => done seen {[0], [0, 0, 0, 0], 1}
+//! run finish(0, false, 1) => done stale {}
+//! run finish(-9223372036854775808, true, 0) => done seen {[0, 1, 4, 3, 2], [1, 6, 0, 0, 3, 1, 0, 2, 4, 7, 1, 0, 5, 0, 1, 0, 0, 1, 3, 1, 8, 0, 0], 10}
+//! run finish(0, true, 0) => done seen {[0, 1, 4, 3, 2], [1, 6, 0, 0, 3, 1, 0, 2, 4, 7, 1, 0, 5, 0, 1, 0, 0, 1, 3, 1, 8, 0, 0], 10}
+//! run finish(99, true, 0) => done seen {[0, 1, 4, 3, 2], [1, 6, 0, 0, 3, 1, 0, 2, 4, 7, 1, 0, 5, 0, 1, 0, 0, 1, 3, 1, 8, 0, 0], 10}
+//! run finish(100, true, 0) => done seen {[0, 1, 4, 3, 2], [1, 6, 0, 0, 3, 1, 0, 2, 4, 7, 1, 5, 0, 0, 1, 0, 0, 1, 3, 1, 8, 0, 0], 10}
+//! run finish(101, true, 0) => done seen {[0, 1, 4, 3, 2], [1, 6, 0, 0, 3, 1, 0, 2, 4, 7, 1, 5, 0, 0, 1, 0, 0, 1, 3, 1, 8, 0, 0], 10}
+//! run finish(9223372036854775807, true, 0) => done seen {[0, 1, 4, 3, 2], [1, 6, 0, 0, 3, 1, 0, 2, 4, 7, 1, 5, 0, 0, 1, 0, 0, 1, 3, 1, 8, 0, 0], 10}
+//! run finish(99, true, 1) => done stale {}
+//! run finish(99, true, 2) => done stale {}
+//! run finish(99, true, 3) => done stale {}
+//! run finish(99, true, 4) => done stale {}
+//! run finish(99, true, 5) => done stale {}
+//! run finish(99, true, 6) => done stale {}
+//! run finish(99, true, 7) => done stale {}
+//! run finish(99, true, 8) => done stale {}
+//! run finish(99, true, 9) => done stale {}
+//! run finish(99, true, 10) => done stale {}
+//! run finish(99, true, 11) => done stale {}
+//! run finish(99, true, 12) => done stale {}
+//! run finish(99, true, 13) => done stale {}
+//! run finish(99, true, 14) => done stale {}
+//! run finish(99, true, 15) => done stale {}
+//! run finish(99, true, 16) => done stale {}
+//! run finish(99, true, 17) => done stale {}
+//! run finish(99, true, 18) => done stale {}
+//! run finish(99, true, 19) => done stale {}
+//! run finish(99, true, 20) => done stale {}
+//! run finish(99, true, 21) => done stale {}
+//! run finish(99, true, 22) => done stale {}
+//! run finish(99, true, 23) => done stale {}
+//! run finish(99, true, 24) => done stale {}

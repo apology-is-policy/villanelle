@@ -1927,3 +1927,12 @@ fn a_short_record_follows_the_job_and_only_its_last_deletion_releases_a_name() {
         47,
     );
 }
+
+#[test]
+fn every_live_job_enters_its_own_queue_once_before_recovered_tubes_are_published() {
+    check_replay(
+        "log_finish",
+        include_str!("beanstalkd/log_finish.rails"),
+        32,
+    );
+}
