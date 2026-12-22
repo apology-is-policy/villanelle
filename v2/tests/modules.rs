@@ -3533,3 +3533,110 @@ pub control sample() ■ answer {n:u32}
     }
     assert!(!header.contains("vn2_call_entry__cell"));
 }
+
+fn formatted_trim_rs41(entry: &str, library: &str) -> String {
+    done_and_accepted_rs29(entry, library);
+    let mut files = module_pair_rs29(entry, library, "//! run sample() => done answer {7}");
+    let once = surface::format_with_files("entry.rails", &mut read_from_send(&files)).unwrap();
+    files[0].1 = once.clone();
+    let twice = surface::format_with_files("entry.rails", &mut read_from_send(&files)).unwrap();
+    assert_eq!(once, twice);
+    let report =
+        script::check_surface_with_files("entry.rails", &files[0].1, &mut read_from_send(&files));
+    assert!(report.failures.is_empty(), "{once}: {:?}", report.failures);
+    assert_eq!((report.runs, report.compared), (1, 1));
+    let elaborated =
+        surface::elaborate_with_files("entry.rails", &mut read_from_send(&files)).unwrap();
+    let program = elaborated.resolve().unwrap();
+    let checked = villanelle_v2::check::check(&program).unwrap();
+    checked.revalidate().unwrap();
+    once
+}
+
+#[test]
+fn the_text_method_and_a_local_function_survive_formatting_rs41() {
+    let source = r#"function trim(t:&string):string := "theirs"
+
+pub control sample() ■ answer {n:u32}
+│ s := "  a  "
+│ named := trim(s)
+│ method := s.trim()
+│ ? named ≠ "theirs" → ■ answer {98}
+│ ? method ≠ "a" → ■ answer {99}
+│ ■ answer {7}
+╵"#;
+    let library = "pub struct spare {x:u32}";
+    let written = formatted_trim_rs41(source, library);
+    assert!(written.contains("named := trim(s)"), "{written}");
+    assert!(written.contains("method := s.trim()"), "{written}");
+    refused_rs29(
+        &source.replace("s.trim()", "false.trim()"),
+        library,
+        "C1",
+        "string",
+    );
+    let other = r#"pub control sample() ■ answer {n:u32}
+│ s := "  a  "
+│ value := unit.trim()
+│ ? value ≠ "theirs" → ■ answer {99}
+│ ■ answer {7}
+╵"#;
+    for public in [
+        r#"pub function trim():string := "theirs""#,
+        r#"pub control trim() ■ chosen {v:string}
+│ ■ chosen {"theirs"}
+╵"#,
+    ] {
+        let written = formatted_trim_rs41(other, public);
+        assert!(written.contains("unit.trim()"), "{written}");
+        refused_rs29(
+            other,
+            public.strip_prefix("pub ").unwrap(),
+            "U22",
+            "is not `pub`",
+        );
+    }
+}
+
+#[test]
+fn a_parameter_hides_the_bare_spelling_only_in_its_control_rs41() {
+    let entry = r#"control read(trim: &string → string) ■ got {v:string}
+│ s := "  a  "
+│ ? s.trim() ≠ "a" → ■ got {"wrong"}
+│ ■ got {trim(s)}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ s := "  a  "
+│ ? trim(s) ≠ "a" → ■ answer {98}
+│ value := read(x ↦ "theirs")
+│ ? value ≠ "theirs" → ■ answer {99}
+│ ■ answer {7}
+╵"#;
+    let spare = "pub struct spare {x:u32}";
+    let written = formatted_trim_rs41(entry, spare);
+    assert_eq!(written.matches("s.trim()").count(), 2, "{written}");
+    assert_eq!(written.matches("trim(s)").count(), 1, "{written}");
+    refused_rs29(
+        &entry.replace("s.trim()", "false.trim()"),
+        spare,
+        "C1",
+        "string",
+    );
+    let control = r#"control probe(trim: (&string) ■ chosen {v:string}) ■ answer {n:u32}
+│ s := "  a  "
+│ value := s.trim()
+│ ? value ≠ "a" → ■ answer {99}
+│ ■ answer {7}
+╵
+
+control alternative(t:&string) ■ chosen {v:string}
+│ ■ chosen {"ours"}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ forward probe(alternative)
+╵"#;
+    let written = formatted_trim_rs41(control, spare);
+    assert!(written.contains("s.trim()"), "{written}");
+}

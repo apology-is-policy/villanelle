@@ -666,6 +666,7 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
     // control because the parameters are local [U27].
     let parameter_names: HashMap<_, _> = BUILTIN_OPERATIONS
         .into_iter()
+        .chain(["trim"])
         .filter(|name| parameters.contains(*name))
         .map(|name| {
             (
@@ -1471,6 +1472,23 @@ impl Renamer<'_> {
                     return Ok(());
                 }
                 self.expr(base, line)
+            }
+            Expr::Call(name, arguments) if name == super::TRIM_METHOD => {
+                // In `unit.trim()` the receiver can be an import.
+                // Such a call has no arguments and obeys [U22].
+                if let [Expr::Name(head)] = arguments.as_slice()
+                    && let Some(core) = self.qualified(
+                        &format!("{head}.trim"),
+                        &[Kind::Function, Kind::Control],
+                        line,
+                    )?
+                {
+                    *name = core;
+                    arguments.clear();
+                    return Ok(());
+                }
+                *name = "trim".to_string();
+                self.operands(arguments, line)
             }
             Expr::Call(name, arguments) => {
                 if let Some((head, member)) = name.split_once('.')
