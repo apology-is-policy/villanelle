@@ -7,28 +7,33 @@ env:
   CARGO_INCREMENTAL: '0'
   RUSTUP_TOOLCHAIN: 1.97.1
 jobs:
-  exit:
-    name: the exit of phase 4 on ${{ matrix.runner }}, sample ${{ matrix.sample }}
+  places:
+    name: places on ${{ matrix.runner }}, sample ${{ matrix.sample }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { runner: ubuntu-24.04, sample: 1 }
-          - { runner: ubuntu-24.04, sample: 2 }
-          - { runner: ubuntu-24.04-arm, sample: 1 }
+          - { runner: ubuntu-24.04, sample: 1, file: X64, sha: df0e1ecf16caf3489a272a5eea4eec9b0d82878f6477fa309504f918a0006384 }
+          - { runner: ubuntu-24.04, sample: 2, file: X64, sha: df0e1ecf16caf3489a272a5eea4eec9b0d82878f6477fa309504f918a0006384 }
+          - { runner: ubuntu-24.04-arm, sample: 1, file: ARM64, sha: 805efad2bb91cb4967fa569e0881d10c0f69c04461cf671cccbae19f547acc34 }
     steps:
       - uses: actions/checkout@v4
       - run: |
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
           command -v ld.lld || { sudo apt-get update -q && sudo apt-get install -qy lld; }
           lscpu | grep -E 'Model name|Vendor'; clang --version | head -1
-          cargo build --release --locked --manifest-path v2/Cargo.toml --bin vn2 --target-dir "$RUNNER_TEMP/after"
-          for k in first_match owned_fold partition sequence_storage ordered_bounds stable_ordering coroutines ordered_maps; do python3 -B experiments/phase_four.py run "$RUNNER_TEMP/after/release/vn2" "$RUNNER_TEMP/exit" $k > "$RUNNER_TEMP/$k.txt" 2>&1 || { echo "FAILED $k"; tail -30 "$RUNNER_TEMP/$k.txt"; bad=1; }; done
-          python3 -B experiments/phase_four.py table "$RUNNER_TEMP/exit"; exit ${bad:-0}
+          curl -sSfL -o "$RUNNER_TEMP/llvm.tar.xz" "https://github.com/llvm/llvm-project/releases/download/llvmorg-22.1.8/LLVM-22.1.8-Linux-${{ matrix.file }}.tar.xz" &
+          cargo build --release --locked --manifest-path v2/Cargo.toml --bin vn2 --target-dir "$RUNNER_TEMP/after"; wait
+          echo "${{ matrix.sha }}  $RUNNER_TEMP/llvm.tar.xz" | sha256sum -c
+          mkdir "$RUNNER_TEMP/llvm"; tar -xJf "$RUNNER_TEMP/llvm.tar.xz" -C "$RUNNER_TEMP/llvm" --strip-components=1 --wildcards '*/bin/clang*' '*/bin/lld' '*/bin/ld.lld' '*/lib/clang/*'
+          python3 -B v2/diag/places.py "$RUNNER_TEMP/after/release/vn2" "$RUNNER_TEMP/places" clang18=/usr/bin/clang "clang22=$RUNNER_TEMP/llvm/bin/clang" -- "partition:kept full/4096,kept full/128,kept stop-last/4096,kept random/4096" "stable_ordering:same reverse/1024,same mixed/1024,same random/1024" "ordered_bounds:lower_bound/1048576-random,lower_bound/4096-random"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: exit-${{ matrix.runner }}-${{ matrix.sample }}
-          path: ${{ runner.temp }}/exit
+          name: places-${{ matrix.runner }}-${{ matrix.sample }}
+          path: |
+            ${{ runner.temp }}/places/places.json
+            ${{ runner.temp }}/places/*/clang*-0
+            ${{ runner.temp }}/places/*/rust-0
