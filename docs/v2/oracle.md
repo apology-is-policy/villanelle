@@ -20961,6 +20961,41 @@ a slot under another name, and
 Of seven line breaks six fail a case, and the checker refuses the seventh.
 Drafted by Astra.
 
+### 16.601 One waiting request on several tubes, 22 December 2026
+
+A worker that watches several tubes waits with one request, one reply link and
+one entry in the line of each tube. `watch_counts.inspect` compares the
+entries with the counts at three moments: just entered, waiting, and just
+removed from the lines. It checks every watched tube before any count changes,
+so a damaged last watch leaves the first count as it was.
+
+- `pending.begin_all` counts the worker once on the server and once on each
+  tube. A ready job on any watched tube holds back the warning of a deadline
+  within a second, even if that tube is paused, as in the original (`prot.c`,
+  lines 1456 to 1463).
+- `pending.withdraw_all` takes the same counts off, before or after the
+  entries have left the lines.
+- `pending.for_offer` asks, before a job is spent, whether the worker has the
+  turn on the tube that offers it and whether its other entries can be
+  removed. A pause or an empty tube leaves it waiting everywhere.
+
+No connection waits this way yet. Five new fixtures:
+[watch_counts](../../v2/tests/beanstalkd/watch_counts.rails) (196 cases),
+[many_waits](../../v2/tests/beanstalkd/many_waits.rails) (220),
+[group_withdraw](../../v2/tests/beanstalkd/group_withdraw.rails) (176),
+[group_request](../../v2/tests/beanstalkd/group_request.rails) (176) and
+[group_line](../../v2/tests/beanstalkd/group_line.rails) (184). The review adds
+[ledger_damage](../../v2/tests/beanstalkd/ledger_damage.rails) (2), a request
+whose ledger names a first job and holds none.
+
+Of 139 breaks of the changed lines 101 fail a case, one of them only in
+`ledger_damage`, and five do not elaborate. The checker, which the suite asks
+as well, refuses 21 more. Twelve are left. Two weaken a contract that no caller
+needs in full, and one moves the limit of 4,294,967,295 waiting clients by one.
+The other nine are in checks of `begin_all`, `subtract` and
+`watch_counts.inspect` that ask again what the same turn has already found.
+Drafted by Astra.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

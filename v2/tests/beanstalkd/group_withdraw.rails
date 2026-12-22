@@ -1,0 +1,209 @@
+import "watch_counts.rails" as sample
+import "../../applications/beanstalkd/pending.rails" as pending
+import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/watch_counts.rails" as counts
+
+┄ Leave the other clients in place. A second attempt against
+┄ the same lines must fail even if another worker waits there.
+┄ Only case 23 marks unrelated counters to detect stray writes.
+pub control trial(prior: bool, later: bool, phase: u8, m: u8)
+    ■ seen {ok: bool, total: u32, first: u32, second: u32} │ broken
+│ Δ session.create(): made {common}
+│ Δ sample.setup(common, prior, later, phase): made {~l, actual} │ broken → ■ broken
+│ ~q := contents(common)
+│ Δ sample.damage(~q, ~l, m): set │ broken → ■ broken
+│ client: usize := ? m = 18 → 3 │ 1
+│ at := ? m = 20 → counts.step.entered │ ? m = 21 → counts.step.waiting │ ? m
+│     = 22 → counts.step.removed │ actual
+│ ? len(q.tubes.states) ≠ 4 → ■ broken
+│ a: u32 := ? m = 23 → 9 │ 0
+│ b: u32 := ? m = 23 → 11 │ 0
+│ q.tubes.states[0].waiting ← a
+│ q.tubes.states[1].waiting ← b
+│ ~ok := false
+│ Δ pending.withdraw_all(~q, l, client, at)
+│ ├ left →
+│ │ ┆ ok ← true
+│ │ ┆ Δ pending.withdraw_all(~q, l, client, at): left → ■ broken │ inconsistent
+│ └ inconsistent
+│ ? len(q.tubes.states) ≠ 4 → ■ broken
+│ ? q.tubes.states[0].waiting ≠ a ∨ q.tubes.states[1].waiting ≠ b → ■ broken
+│ ■ seen {ok, q.waiting, q.tubes.states[2].waiting, q.tubes.states[3].waiting}
+╵
+
+//! run trial(false, false, 0, 0) => done seen {false, 0, 0, 0}
+//! run trial(false, false, 0, 21) => done seen {false, 0, 0, 0}
+//! run trial(false, false, 0, 22) => done seen {false, 0, 0, 0}
+//! run trial(false, false, 1, 0) => done seen {true, 0, 0, 0}
+//! run trial(false, false, 1, 1) => done seen {false, 1, 1, 1}
+//! run trial(false, false, 1, 2) => done seen {false, 1, 1, 1}
+//! run trial(false, false, 1, 3) => done seen {false, 1, 1, 9}
+//! run trial(false, false, 1, 4) => done seen {false, 1, 1, 1}
+//! run trial(false, false, 1, 5) => done seen {false, 0, 1, 1}
+//! run trial(false, false, 1, 6) => done seen {false, 1, 1, 1}
+//! run trial(false, false, 1, 7) => done seen {false, 1, 1, 1}
+//! run trial(false, false, 1, 8) => done seen {false, 1, 1, 1}
+//! run trial(false, false, 1, 9) => done seen {false, 1, 1, 1}
+//! run trial(false, false, 1, 10) => done seen {false, 1, 1, 1}
+//! run trial(false, false, 1, 11) => done seen {false, 1, 1, 1}
+//! run trial(false, false, 1, 12) => done seen {false, 1, 1, 1}
+//! run trial(false, false, 1, 13) => done seen {false, 1, 1, 0}
+//! run trial(false, false, 1, 18) => done seen {false, 1, 1, 1}
+//! run trial(false, false, 1, 20) => done seen {false, 1, 1, 1}
+//! run trial(false, false, 1, 21) => done seen {true, 0, 0, 0}
+//! run trial(false, false, 1, 22) => done seen {false, 1, 1, 1}
+//! run trial(false, false, 1, 23) => done seen {true, 0, 0, 0}
+//! run trial(false, false, 1, 16) => done seen {false, 1, 1, 1}
+//! run trial(false, false, 1, 17) => done seen {false, 1, 1, 1}
+//! run trial(false, false, 2, 0) => done seen {true, 0, 0, 0}
+//! run trial(false, false, 2, 1) => done seen {false, 1, 1, 1}
+//! run trial(false, false, 2, 2) => done seen {false, 1, 1, 1}
+//! run trial(false, false, 2, 3) => done seen {false, 1, 1, 9}
+//! run trial(false, false, 2, 4) => done seen {false, 1, 1, 1}
+//! run trial(false, false, 2, 5) => done seen {false, 0, 1, 1}
+//! run trial(false, false, 2, 6) => done seen {false, 1, 1, 1}
+//! run trial(false, false, 2, 7) => done seen {false, 1, 1, 1}
+//! run trial(false, false, 2, 8) => done seen {false, 1, 1, 1}
+//! run trial(false, false, 2, 9) => done seen {false, 1, 1, 1}
+//! run trial(false, false, 2, 10) => done seen {false, 1, 1, 1}
+//! run trial(false, false, 2, 11) => done seen {false, 1, 1, 1}
+//! run trial(false, false, 2, 12) => done seen {false, 1, 1, 1}
+//! run trial(false, false, 2, 13) => done seen {false, 1, 1, 0}
+//! run trial(false, false, 2, 18) => done seen {false, 1, 1, 1}
+//! run trial(false, false, 2, 20) => done seen {false, 1, 1, 1}
+//! run trial(false, false, 2, 21) => done seen {false, 1, 1, 1}
+//! run trial(false, false, 2, 22) => done seen {true, 0, 0, 0}
+//! run trial(false, false, 2, 23) => done seen {true, 0, 0, 0}
+//! run trial(false, false, 2, 15) => done seen {false, 1, 1, 1}
+//! run trial(false, true, 0, 0) => done seen {false, 1, 0, 1}
+//! run trial(false, true, 0, 21) => done seen {false, 1, 0, 1}
+//! run trial(false, true, 0, 22) => done seen {false, 1, 0, 1}
+//! run trial(false, true, 1, 0) => done seen {true, 1, 0, 1}
+//! run trial(false, true, 1, 1) => done seen {false, 2, 1, 2}
+//! run trial(false, true, 1, 2) => done seen {false, 2, 1, 2}
+//! run trial(false, true, 1, 3) => done seen {false, 2, 1, 9}
+//! run trial(false, true, 1, 4) => done seen {false, 2, 1, 2}
+//! run trial(false, true, 1, 5) => done seen {false, 0, 1, 2}
+//! run trial(false, true, 1, 6) => done seen {false, 2, 1, 2}
+//! run trial(false, true, 1, 7) => done seen {false, 2, 1, 2}
+//! run trial(false, true, 1, 8) => done seen {false, 2, 1, 2}
+//! run trial(false, true, 1, 9) => done seen {false, 2, 1, 2}
+//! run trial(false, true, 1, 10) => done seen {false, 2, 1, 2}
+//! run trial(false, true, 1, 11) => done seen {false, 2, 1, 2}
+//! run trial(false, true, 1, 12) => done seen {false, 2, 1, 2}
+//! run trial(false, true, 1, 13) => done seen {false, 2, 1, 0}
+//! run trial(false, true, 1, 18) => done seen {false, 2, 1, 2}
+//! run trial(false, true, 1, 20) => done seen {false, 2, 1, 2}
+//! run trial(false, true, 1, 21) => done seen {true, 1, 0, 1}
+//! run trial(false, true, 1, 22) => done seen {false, 2, 1, 2}
+//! run trial(false, true, 1, 23) => done seen {true, 1, 0, 1}
+//! run trial(false, true, 1, 16) => done seen {false, 2, 1, 2}
+//! run trial(false, true, 1, 17) => done seen {false, 2, 1, 2}
+//! run trial(false, true, 2, 0) => done seen {true, 1, 0, 1}
+//! run trial(false, true, 2, 1) => done seen {false, 2, 1, 2}
+//! run trial(false, true, 2, 2) => done seen {false, 2, 1, 2}
+//! run trial(false, true, 2, 3) => done seen {false, 2, 1, 9}
+//! run trial(false, true, 2, 4) => done seen {false, 2, 1, 2}
+//! run trial(false, true, 2, 5) => done seen {false, 0, 1, 2}
+//! run trial(false, true, 2, 6) => done seen {false, 2, 1, 2}
+//! run trial(false, true, 2, 7) => done seen {false, 2, 1, 2}
+//! run trial(false, true, 2, 8) => done seen {false, 2, 1, 2}
+//! run trial(false, true, 2, 9) => done seen {false, 2, 1, 2}
+//! run trial(false, true, 2, 10) => done seen {false, 2, 1, 2}
+//! run trial(false, true, 2, 11) => done seen {false, 2, 1, 2}
+//! run trial(false, true, 2, 12) => done seen {false, 2, 1, 2}
+//! run trial(false, true, 2, 13) => done seen {false, 2, 1, 0}
+//! run trial(false, true, 2, 18) => done seen {false, 2, 1, 2}
+//! run trial(false, true, 2, 20) => done seen {false, 2, 1, 2}
+//! run trial(false, true, 2, 21) => done seen {false, 2, 1, 2}
+//! run trial(false, true, 2, 22) => done seen {true, 1, 0, 1}
+//! run trial(false, true, 2, 23) => done seen {true, 1, 0, 1}
+//! run trial(false, true, 2, 15) => done seen {false, 2, 1, 2}
+//! run trial(true, false, 0, 0) => done seen {false, 1, 1, 0}
+//! run trial(true, false, 0, 21) => done seen {false, 1, 1, 0}
+//! run trial(true, false, 0, 22) => done seen {false, 1, 1, 0}
+//! run trial(true, false, 1, 0) => done seen {true, 1, 1, 0}
+//! run trial(true, false, 1, 1) => done seen {false, 2, 2, 1}
+//! run trial(true, false, 1, 2) => done seen {false, 2, 2, 1}
+//! run trial(true, false, 1, 3) => done seen {false, 2, 2, 9}
+//! run trial(true, false, 1, 4) => done seen {false, 2, 2, 1}
+//! run trial(true, false, 1, 5) => done seen {false, 0, 2, 1}
+//! run trial(true, false, 1, 6) => done seen {false, 2, 2, 1}
+//! run trial(true, false, 1, 7) => done seen {false, 2, 2, 1}
+//! run trial(true, false, 1, 8) => done seen {false, 2, 2, 1}
+//! run trial(true, false, 1, 9) => done seen {false, 2, 2, 1}
+//! run trial(true, false, 1, 10) => done seen {false, 2, 2, 1}
+//! run trial(true, false, 1, 11) => done seen {false, 2, 2, 1}
+//! run trial(true, false, 1, 12) => done seen {false, 2, 2, 1}
+//! run trial(true, false, 1, 13) => done seen {false, 2, 2, 0}
+//! run trial(true, false, 1, 18) => done seen {false, 2, 2, 1}
+//! run trial(true, false, 1, 20) => done seen {false, 2, 2, 1}
+//! run trial(true, false, 1, 21) => done seen {true, 1, 1, 0}
+//! run trial(true, false, 1, 22) => done seen {false, 2, 2, 1}
+//! run trial(true, false, 1, 23) => done seen {true, 1, 1, 0}
+//! run trial(true, false, 1, 16) => done seen {false, 2, 2, 1}
+//! run trial(true, false, 1, 17) => done seen {false, 2, 2, 1}
+//! run trial(true, false, 2, 0) => done seen {true, 1, 1, 0}
+//! run trial(true, false, 2, 1) => done seen {false, 2, 2, 1}
+//! run trial(true, false, 2, 2) => done seen {false, 2, 2, 1}
+//! run trial(true, false, 2, 3) => done seen {false, 2, 2, 9}
+//! run trial(true, false, 2, 4) => done seen {false, 2, 2, 1}
+//! run trial(true, false, 2, 5) => done seen {false, 0, 2, 1}
+//! run trial(true, false, 2, 6) => done seen {false, 2, 2, 1}
+//! run trial(true, false, 2, 7) => done seen {false, 2, 2, 1}
+//! run trial(true, false, 2, 8) => done seen {false, 2, 2, 1}
+//! run trial(true, false, 2, 9) => done seen {false, 2, 2, 1}
+//! run trial(true, false, 2, 10) => done seen {false, 2, 2, 1}
+//! run trial(true, false, 2, 11) => done seen {false, 2, 2, 1}
+//! run trial(true, false, 2, 12) => done seen {false, 2, 2, 1}
+//! run trial(true, false, 2, 13) => done seen {false, 2, 2, 0}
+//! run trial(true, false, 2, 18) => done seen {false, 2, 2, 1}
+//! run trial(true, false, 2, 20) => done seen {false, 2, 2, 1}
+//! run trial(true, false, 2, 21) => done seen {false, 2, 2, 1}
+//! run trial(true, false, 2, 22) => done seen {true, 1, 1, 0}
+//! run trial(true, false, 2, 23) => done seen {true, 1, 1, 0}
+//! run trial(true, false, 2, 15) => done seen {false, 2, 2, 1}
+//! run trial(true, true, 0, 0) => done seen {false, 2, 1, 1}
+//! run trial(true, true, 0, 21) => done seen {false, 2, 1, 1}
+//! run trial(true, true, 0, 22) => done seen {false, 2, 1, 1}
+//! run trial(true, true, 1, 0) => done seen {true, 2, 1, 1}
+//! run trial(true, true, 1, 1) => done seen {false, 3, 2, 2}
+//! run trial(true, true, 1, 2) => done seen {false, 3, 2, 2}
+//! run trial(true, true, 1, 3) => done seen {false, 3, 2, 9}
+//! run trial(true, true, 1, 4) => done seen {false, 3, 2, 2}
+//! run trial(true, true, 1, 5) => done seen {false, 0, 2, 2}
+//! run trial(true, true, 1, 6) => done seen {false, 3, 2, 2}
+//! run trial(true, true, 1, 7) => done seen {false, 3, 2, 2}
+//! run trial(true, true, 1, 8) => done seen {false, 3, 2, 2}
+//! run trial(true, true, 1, 9) => done seen {false, 3, 2, 2}
+//! run trial(true, true, 1, 10) => done seen {false, 3, 2, 2}
+//! run trial(true, true, 1, 11) => done seen {false, 3, 2, 2}
+//! run trial(true, true, 1, 12) => done seen {false, 3, 2, 2}
+//! run trial(true, true, 1, 13) => done seen {false, 3, 2, 0}
+//! run trial(true, true, 1, 18) => done seen {false, 3, 2, 2}
+//! run trial(true, true, 1, 20) => done seen {false, 3, 2, 2}
+//! run trial(true, true, 1, 21) => done seen {true, 2, 1, 1}
+//! run trial(true, true, 1, 22) => done seen {false, 3, 2, 2}
+//! run trial(true, true, 1, 23) => done seen {true, 2, 1, 1}
+//! run trial(true, true, 1, 16) => done seen {false, 3, 2, 2}
+//! run trial(true, true, 1, 17) => done seen {false, 3, 2, 2}
+//! run trial(true, true, 2, 0) => done seen {true, 2, 1, 1}
+//! run trial(true, true, 2, 1) => done seen {false, 3, 2, 2}
+//! run trial(true, true, 2, 2) => done seen {false, 3, 2, 2}
+//! run trial(true, true, 2, 3) => done seen {false, 3, 2, 9}
+//! run trial(true, true, 2, 4) => done seen {false, 3, 2, 2}
+//! run trial(true, true, 2, 5) => done seen {false, 0, 2, 2}
+//! run trial(true, true, 2, 6) => done seen {false, 3, 2, 2}
+//! run trial(true, true, 2, 7) => done seen {false, 3, 2, 2}
+//! run trial(true, true, 2, 8) => done seen {false, 3, 2, 2}
+//! run trial(true, true, 2, 9) => done seen {false, 3, 2, 2}
+//! run trial(true, true, 2, 10) => done seen {false, 3, 2, 2}
+//! run trial(true, true, 2, 11) => done seen {false, 3, 2, 2}
+//! run trial(true, true, 2, 12) => done seen {false, 3, 2, 2}
+//! run trial(true, true, 2, 13) => done seen {false, 3, 2, 0}
+//! run trial(true, true, 2, 18) => done seen {false, 3, 2, 2}
+//! run trial(true, true, 2, 20) => done seen {false, 3, 2, 2}
+//! run trial(true, true, 2, 21) => done seen {false, 3, 2, 2}
+//! run trial(true, true, 2, 22) => done seen {true, 2, 1, 1}
+//! run trial(true, true, 2, 23) => done seen {true, 2, 1, 1}
+//! run trial(true, true, 2, 15) => done seen {false, 3, 2, 2}

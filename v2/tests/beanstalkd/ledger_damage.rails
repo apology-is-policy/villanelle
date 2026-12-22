@@ -1,0 +1,24 @@
+import "../../applications/beanstalkd/held.rails" as held
+import "../../applications/beanstalkd/pending.rails" as pending
+import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/wait.rails" as wait
+
+┄ The ledger holds no job but names a first one. The queue is
+┄ sound, so only the search for the earliest deadline can tell.
+pub control begin(harm: bool)
+    ■ seen {code: u8, worker: bool, waiting: u32, workers: u32} │ broken
+│ Δ session.create(): made {common}
+│ Δ session.join(common): joined {~member, owner} │ full → ■ broken │ inconsistent → ■ broken
+│ Δ held.create(owner): made {~book}
+│ ? harm → book.head ← 0
+│ q: &~session.queue := ~open(common)
+│ code: u8 := Δ pending.begin(~q, book, ~member, 0, wait.patience.forever)
+│ ├ queued        → 1
+│ ├ deadline_soon → 2
+│ ├ overflow      → 3
+│ └ inconsistent  → 4
+│ ■ seen {code, member.worker, q.waiting, q.people.workers}
+╵
+
+//! run begin(false) => done seen {1, true, 1, 1}
+//! run begin(true) => done seen {4, false, 0, 0}
