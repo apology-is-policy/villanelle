@@ -173,7 +173,8 @@ control modify(
     common: &cell<session.queue>, line: &~journal, book: &~held.ledger, id: u64,
     op: ownership.change
 )
-    ■ touched {until: i64} │ buried │ released │ missing │ overflow │ blocked {cause: problem}
+    ■ touched {until: i64} │ buried │ released │ missing │ overflow │ full {number: u32}
+    │ blocked {cause: problem}
     uses clock.read, file.write
 │ Δ ~line.sink
 │ ├ memory →
@@ -188,7 +189,7 @@ control modify(
 │   ┆ q: &~session.queue := ~open(common)
 │   ┆ before := q.files.written
 │   ┆ Δ change.alter(~q, ~w, ~book, id, op, ~line.header)
-│   ┆ ├ touched {time}          → ■ touched {time}
+│   ┆ ├ touched {time} → ■ touched {time}
 │   ┆ ├ buried →
 │   ┆ │ ┆ Δ flush(~line.timer, w): done │ inconsistent → ■ blocked {problem.inconsistent}
 │   ┆ │ ┆ ■ buried
@@ -196,19 +197,23 @@ control modify(
 │   ┆ │ ┆ ? q.files.written = before → ■ released
 │   ┆ │ ┆ Δ flush(~line.timer, w): done │ inconsistent → ■ blocked {problem.inconsistent}
 │   ┆ │ ┆ ■ released
-│   ┆ ├ missing                 → ■ missing
-│   ┆ ├ overflow                → ■ overflow
-│   ┆ ├ inconsistent            → ■ blocked {problem.inconsistent}
-│   ┆ ├ stopped {cause, errors} → ■ blocked {problem.stopped {cause, errors}}
-│   ┆ ├ no_space                → ■ blocked {problem.no_space}
-│   ┆ └ failed                  → ■ blocked {problem.failed}
+│   ┆ ├ missing        → ■ missing
+│   ┆ ├ overflow       → ■ overflow
+│   ┆ ├ inconsistent   → ■ blocked {problem.inconsistent}
+│   ┆ ├ stopped {cause, errors} →
+│   ┆ │ ┆ Δ refusal(cause)
+│   ┆ │ ┆ ├ full {number} → ■ full {number}
+│   ┆ │ ┆ └ stopped       → ■ blocked {problem.stopped {cause, errors}}
+│   ┆ ├ no_space       → ■ blocked {problem.no_space}
+│   ┆ └ failed         → ■ blocked {problem.failed}
 ╵
 
 pub control alter(
     common: &cell<session.queue>, group: &cell<journal>, book: &~held.ledger,
     id: u64, op: ownership.change
 )
-    ■ touched {until: i64} │ buried │ released │ missing │ overflow │ blocked {cause: problem}
+    ■ touched {until: i64} │ buried │ released │ missing │ overflow │ full {number: u32}
+    │ blocked {cause: problem}
     uses clock.read, file.write
 │ line: &~journal := ~open(group)
 │ Δ line.status: running │ blocked {prior} → ■ blocked {prior}
@@ -218,6 +223,7 @@ pub control alter(
 │ ├ released       → ■ released
 │ ├ missing        → ■ missing
 │ ├ overflow       → ■ overflow
+│ ├ full {number}  → ■ full {number}
 │ └ blocked {cause} →
 │   ┆ line.status ← state.blocked {cause}
 │   ┆ Δ session.halt(common): stopped

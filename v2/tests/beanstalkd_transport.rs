@@ -980,7 +980,7 @@ fn a_failed_change_stops_later_touches_and_deletions() {
     check_transport(
         "tests/beanstalkd/log_alter.rails",
         include_str!("beanstalkd/log_alter.rails"),
-        85,
+        133,
     );
 }
 
@@ -998,7 +998,7 @@ fn each_kick_is_written_before_either_waiter_gets_the_job() {
     check_transport(
         "tests/beanstalkd/log_dispatch.rails",
         include_str!("beanstalkd/log_dispatch.rails"),
-        172,
+        252,
     );
 }
 
@@ -1043,7 +1043,7 @@ fn the_client_replies_only_after_the_logged_change_and_closes_on_writer_failure(
     check_transport(
         "tests/beanstalkd/log_client.rails",
         include_str!("beanstalkd/log_client.rails"),
-        193,
+        243,
     );
 }
 
