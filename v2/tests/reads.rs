@@ -307,7 +307,7 @@ t.true ▷ ~m : [i16] := y
     let report = script::check(&source);
     assert!(report.failures.is_empty(), "{:?}", report.failures);
     assert_eq!(report.stuck.len(), 1);
-    let refused = check::check(&load(&source)).err().expect("a refusal");
+    let refused = check::check(&load(&source)).expect_err("a refusal");
     assert_eq!((refused.clause, refused.line), ("O2", 4), "{refused}");
 }
 

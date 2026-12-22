@@ -274,7 +274,7 @@ pub control sample() ■ answer {s: string}
 fn a_counterexample_shows_the_names_that_have_a_value_rc59() {
     let refusal = |source: &str| {
         let program = villanelle_v2::load(source).expect("a program");
-        check::check(&program).err().expect("a refusal").to_string()
+        check::check(&program).expect_err("a refusal").to_string()
     };
     let decided = "\
 extern control e() ■ { ok {v : u8} │ no {} } uses io
