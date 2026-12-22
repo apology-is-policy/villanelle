@@ -1,8 +1,6 @@
 /* Append after a locked restart. Reopen the result under a fresh lock,
  * check both generations, then compare every byte of every file. */
-#include "expect.h"
-#include "history_bytes.h"
-#include "module.h"
+#include "put_history.h"
 #include "queue_directory.h"
 
 #include <errno.h>
@@ -48,22 +46,6 @@ static void check_file(unsigned number, const void *buf, size_t count) {
     CHECK(unlinkat(queue_directory_fd(), name, 0) == 0);
 }
 
-static int stop, attempts;
-
-static ssize_t replace_guard(int fd, const void *buf, size_t count, off_t at) {
-    CHECK(count == 1);
-    ++attempts;
-    if (stop) {
-        errno = EIO;
-        return -1;
-    }
-    return pwrite(fd, buf, count, at);
-}
-
-#define pwrite replace_guard
-#include "append.c"
-#undef pwrite
-
 static void verify(unsigned total, unsigned oldest, unsigned writer, unsigned id,
                    unsigned file_id, unsigned due) {
     vn2_string name;
@@ -92,12 +74,7 @@ static void trial(unsigned jobs, unsigned limit, int fail) {
     stop = fail;
     attempts = 0;
     unsigned char input[BYTES] = {7}, record[96] = {7};
-    size_t size = 4;
-    for (unsigned i = 0; i < jobs; ++i) {
-        size_t used = history_entry(input + size, 0, 0);
-        input[size + 8] = i + 1;
-        size += used;
-    }
+    size_t size = old_jobs(input, jobs);
     CHECK(history_entry(record + 4, 0, 0) == 92);
     record[12] = jobs + 1;
     CHECK(queue_directory_open(scratch) == 0);
