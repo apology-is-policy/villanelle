@@ -1117,7 +1117,8 @@ when it does not fit (the author's choice of 7 December 2026). An operation of c
 one integer type ([C1]) and computes their sum, difference, product or
 quotient, the quotient truncated toward zero as `/` is ([E-Arith]); it selects
 its first alternative, with that number as `value`, where the number is a
-value of the type, and `overflow` where it is not. `checked_div` requires a
+value of the type, and `overflow` where it is not. The conditions of its
+contract say both. `checked_div` requires a
 divisor that is not zero. `swap(values, left, right)` borrows the vector exclusively. If both indices
 are less than its length, it exchanges the two elements and selects
 `swapped`. Equal valid indices select the same outcome and keep the
@@ -3075,3 +3076,4 @@ and what asked for it:
 | 22 December 2026 | [C4] writes the type of a captured result `outcome⟨K⟩` for a declared outcome as well as for a control. | The author's choice of 20 December (surface section 4.3; RS38, oracle 16.612). |
 | 22 December 2026 | [C1] reserves `old`, `box` and `tasks` among the callables. | The author's choice of 20 December (RS47, oracle 16.613). |
 | 22 December 2026 | Section 3 says what the bare call and the method form of `len`, `clone`, `count` and `trim` mean where the program declares the name. | A printed program could read back with another meaning (RS56, oracle 16.615). |
+| 22 December 2026 | Section 6.6 says that the conditions of the contracts of checked arithmetic state both alternatives, and the prelude writes them. | The contracts said nothing of `overflow`, nor of what a product and a quotient are, so no program could prove an overflow away (RC62, oracle 16.640). |

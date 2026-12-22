@@ -243,7 +243,9 @@ piece of program text denotes at a statement.
   they are the symbols `div` and `rem`, with the bounds of [A8].
 - **[I5] Products.** A product of two operands of which neither is constant is
   the symbol `mul`, with the bounds of [A9]. Its operands are ordered, so
-  `a * b` and `b * a` are one term.
+  `a * b` and `b * a` are one term. In the conditions of checked arithmetic
+  (core, section 6.6) an operand whose term is a number ([S6]) stands for
+  that number, so `checked_mul(x, 10)` gives `10 · x`.
 - **[I6] Other operators.** A conversion between integer types denotes the
   same integer. That it fits is [P5], unless every value of the source type
   is a value of the target type. Every operation on floats is a symbol by
@@ -1562,3 +1564,13 @@ it.
     gives a struct of known fields the number of its content wherever the
     struct stands, and a written vector the elements and the length of the
     vector before it. No rule changes and no certificate has a new part.
+
+47. **22 December 2026, [I5]: when checked arithmetic overflows.** The
+    contracts of `checked_add`, `checked_sub`, `checked_mul` and `checked_div`
+    say on `overflow` that the result is no value of the type, and on the
+    other alternative what `value` is, for a product and a quotient too
+    (core, section 6.6; the prelude). They were written before a program could
+    write the limits of a type ([E-Limit]), and said nothing of `overflow`, so
+    no program could prove that alternative away (finding RC62). [I5] says how
+    a product with a number among its operands is read in them. More programs
+    are accepted, and none that was is refused.
