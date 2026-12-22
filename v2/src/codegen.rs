@@ -8920,7 +8920,8 @@ fn emit_take(
     // a buffer of its own first (oracle section 16.21); its tail then starts
     // one element from the buffer with the capacity of a first tail. Keeping
     // the tail case off the whole-vector path leaves the loop a pointer step
-    // with no select (review, RB38).
+    // with no select (review, RB38). The weights keep the tail's path in line:
+    // without them LLVM set it apart, and each element took three jumps.
     let rest_lbl = em.fresh_label("take_rest");
     let whole_lbl = em.fresh_label("take_whole");
     let own_lbl = em.fresh_label("take_own");
@@ -8930,7 +8931,7 @@ fn emit_take(
     let _ = writeln!(em.code, "  {is_tail} = icmp slt {u} {cap_in}, 0");
     let _ = writeln!(
         em.code,
-        "  br i1 {is_tail}, label %{rest_lbl}, label %{whole_lbl}"
+        "  br i1 {is_tail}, label %{rest_lbl}, label %{whole_lbl}, !prof !{{!\"branch_weights\", i32 1023, i32 1}}"
     );
     // A tail: its data is its own and the next capacity is one closer to zero.
     let _ = writeln!(em.code, "{rest_lbl}:");
@@ -8943,7 +8944,7 @@ fn emit_take(
     let _ = writeln!(em.code, "  {is_static} = icmp eq {u} {cap_in}, 0");
     let _ = writeln!(
         em.code,
-        "  br i1 {is_static}, label %{own_lbl}, label %{first_lbl}"
+        "  br i1 {is_static}, label %{own_lbl}, label %{first_lbl}, !prof !{{!\"branch_weights\", i32 1, i32 1023}}"
     );
     let _ = writeln!(em.code, "{own_lbl}:");
     let copy = em.fresh_reg();

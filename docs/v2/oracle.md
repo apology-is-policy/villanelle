@@ -154,6 +154,8 @@ LoopParam   ::= [~] name : Type := Expr
 Step        ::= . name | [ Expr ]
 
 Operand     ::= Expr | name ↦ Expr | ( name,* ) ↦ Expr
+op          ::= = | ≠ | < | ≤ | > | ≥ | ∧ | ∨ | + | - | * | ÷ | mod
+              | +% | -% | *% | +| | -| | *|
 Expr        ::= ? Expr → Expr │ Expr | ‽ Expr → Expr │ Expr
               | Expr op Expr | ¬ Expr | - Expr | ▾ Expr | & [~] Expr | ~ Expr
               | Expr . name | Expr [ Expr ] | Expr [ Expr .. Expr ]
@@ -164,8 +166,8 @@ Expr        ::= ? Expr → Expr │ Expr | ‽ Expr → Expr │ Expr
 ```
 
 `X,*` is a list with commas between, `X,⁺` one that is not empty, and brackets that
-are not of the program (`[pub]`) hold what may be left out. The operators and their
-order are those of the [surface](surface.md), section 4.3. A formula is an
+are not of the program (`[pub]`) hold what may be left out. The order of
+the operators is that of the [surface](surface.md), section 4.3. A formula is an
 expression of type `bool`. The condition and the first branch of `?` and `‽` hold
 another only in parentheses.
 

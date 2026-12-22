@@ -2,11 +2,12 @@
 //! a program can hold it: the grammar of the core text form (oracle section 3),
 //! and the table of findings (review section 9).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use villanelle_v2::text;
 
 const ORACLE: &str = include_str!("../../docs/v2/oracle.md");
 const REVIEW: &str = include_str!("../../docs/v2/review.md");
+const TASK_REVIEW: &str = include_str!("../../docs/v2/task-review.md");
 const READER: &str = include_str!("../src/text.rs");
 
 /// The text between two marks, the first of which stands once in `of`.
@@ -58,7 +59,7 @@ fn the_text_form_names_every_word_and_glyph_of_its_reader() {
         );
         count += 1;
     }
-    assert_eq!(count, 42);
+    assert_eq!(count, 43);
     let glyphs = between(
         READER,
         "let (tok, length) = match character {",
@@ -69,14 +70,11 @@ fn the_text_form_names_every_word_and_glyph_of_its_reader() {
         let (glyph, _) = line.trim().strip_prefix('\'')?.split_once('\'')?;
         glyph.chars().next().filter(|c| !c.is_ascii())
     }) {
-        assert!(
-            grammar.contains(glyph) || glyph == '÷' || "≠≤≥".contains(glyph),
-            "{glyph}"
-        );
+        assert!(grammar.contains(glyph), "no `{glyph}` in the grammar");
         assert!(example.contains(glyph), "no `{glyph}` in the example");
         count += 1;
     }
-    assert_eq!(count, 31);
+    assert_eq!(count, 29);
 }
 
 /// The findings of a cell or a heading: `RS27 to RS67`, `RD4, RD5 and RD6`.
@@ -124,17 +122,23 @@ fn every_finding_of_the_review_has_one_row_with_its_state() {
             assert!(earlier.is_none(), "two rows for {name}");
         }
     }
-    // `**RB4.` and `**RS28, RS31 and RS32. …` begin the account of a finding.
-    let mut described = 0;
-    for account in REVIEW.split("\n**R").skip(1) {
-        let heading = account.split(". ").next().expect("a heading");
+    // `**RB4.` and `**RS28, RS31 and RS32.` begin the account of a finding.
+    // Each finding has one, those of the task rules in a review of their own.
+    let mut described = BTreeSet::new();
+    for account in [REVIEW, TASK_REVIEW]
+        .iter()
+        .flat_map(|review| review.split("\n**R").skip(1))
+    {
+        let heading = account.split('.').next().expect("a heading");
         let heading = heading.lines().next().expect("a line");
         for name in findings(&format!("R{heading}")) {
             assert!(rows.contains_key(&name), "{name} has no row");
-            described += 1;
+            assert!(described.insert(name.clone()), "two accounts of {name}");
         }
     }
-    assert!(described >= 190, "{described} findings are described");
+    for name in rows.keys() {
+        assert!(described.contains(name), "no account of {name}");
+    }
     // A row says at its beginning whether the finding is open.
     for (name, state) in &rows {
         let said = ["Closed", "Found and closed", "Open", "Stands"];
