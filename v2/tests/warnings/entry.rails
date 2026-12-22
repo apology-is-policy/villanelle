@@ -1,0 +1,45 @@
+import "lib/unit.rails" as unit
+
+extern control step(x: u32) ■ a │ b │ c
+
+pub control one(x: u32)
+    ■ low
+    ■ high ⇐ x ≥ 5
+│ ? x ≥ 5 → ■ high
+│ ■ low
+╵
+
+pub control pick() ■ got {v: u32}
+│ Δ one(3)
+│ ├ low  → ■ got {1}
+│ └ high → ■ got {2}
+╵
+
+control any<t>(v: &t) ■ got {n: usize}
+│ Δ one(3)
+│ ├ low  → ■ got {1}
+│ └ high → ■ got {2}
+╵
+
+control lost<t>(v: &t, x: u32) ■ done
+│ Δ step(x)
+│ ├ a → here
+│ ├ b → ■ done
+│ └ c → ■ done
+│ ■ done
+╵
+
+pub control both(x: u32) ■ done
+│ Δ any(&x): got {n}
+│ y: bool := true
+│ Δ any(&y): got {m}
+│ Δ lost(&x, x): done
+│ Δ lost(&y, x): done
+│ ■ done
+╵
+
+pub control two(x: u32) ■ done
+│ Δ step(x): a │ b │ c → ■ done
+╞═ a:  ■ done
+╞═ ¬a: ■ done
+╵
