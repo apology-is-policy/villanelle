@@ -872,7 +872,7 @@ fn reserve_a_change_across_log_files_and_use_the_next_deletion_charge() {
     check_transport(
         "tests/beanstalkd/log_settle.rails",
         include_str!("beanstalkd/log_settle.rails"),
-        115,
+        161,
     );
 }
 
