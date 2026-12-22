@@ -263,7 +263,10 @@ a continuation at the alternative's indentation. An outcome status follows
 the closing brace.
 `len(e)`, `clone(e)` and `old(x)` are written as calls, and `count` and
 `trim` in the method form, `s.count()` and `t.trim()` ([U12], [U19]), as
-the corpus writes them; both forms of each read as the same expression. A
+the corpus writes them; both forms of each read as the same expression.
+`t.trim()` always means the built-in one. In a file with a function `trim`, or
+where a callable parameter has the name, `trim(t)` calls that one and is not
+rewritten (the author's choice of 20 December 2026). A
 test whose condition is a chain of `∨`, or of `∧` where no `∨` stands
 outside brackets, breaks before an operator of the chain where its author
 broke it and where a line would pass the width; each line that goes on
@@ -520,7 +523,15 @@ of a vector of `u8` is expected, and lends the bytes of the text `p` as
 is refused, and so is a view bound with no written type, since an untyped
 bind expects a value. `bytes` is no reserved word: a program that declares
 a function or a control of that name calls it, a parameter of callable
-type of that name is called, and a local may have the name.
+type of that name is called, and a local may have the name. Where a control
+has the name, `bytes(p)` without `&` is refused in a place where no control is
+called ([C1]), and `&bytes(p)` is the view.
+
+The type of a captured result is written `outcome<signal>`, whether `signal`
+is a declared outcome or a control (the author's choice of 20 December 2026;
+core, [C4]). `signal` alone is a type only where a struct or a variant has the
+name, and then its own fields say whether it is moved. A contract is still
+written `■ signal` ([G2]).
 
 A cell is written as in the core: `cell<t>` is its type, `cell(e)` makes
 one, and `contents(e)` consumes one for what it holds (core, [E-Cell]). An
@@ -1128,13 +1139,23 @@ parameter or a built-in operation of that name. A callable parameter with the
 name of a built-in operation gets one too, so that `push(n)` calls the parameter
 and `q.push(7)` the operation. The C interface keeps the written names.
 
+A function or a control may also have the name of a built-in expression: a
+number type (a conversion), `cell`, `open`, `contents`, `trim`, `bytes`,
+`is_scalar_boundary` or `total_order`. It takes the place of the built-in one in
+its own file only, and an outcome of the same name goes with the control
+([C4]). In every other file the built-in keeps its meaning (the author's choice
+of 20 December 2026). In the core such a declaration has a name of its own; in
+the C interface it keeps the written one.
+
 - **[U24] Generic declarations and their instances.** A struct, variant, view
   struct, function or control with `Generics` is generic: each of its type
   parameters stands for a type in its fields, parameters, result, contract
   and body. A declaration lists each parameter once, none has the name of a
   built-in type, and a host declaration has none. `S<τ̄>` is a type where `S`
   is a generic struct or variant with as many parameters as the types given;
-  a generic struct or variant is never named without them. Every other use
+  a generic struct or variant is never named without them. Each name in a type
+  argument must be declared in the file, also where no field stores the
+  argument. Every other use
   of a generic declaration names an instance, whose types are inferred as
   [U20] says: a call (in a decision, a capture, `forward`, a call statement,
   `await`, `run`, or an expression) by the types of its arguments; a
@@ -1673,3 +1694,5 @@ and what asked for it:
 | 22 December 2026 | [U25] says that associated types may refer to each other in any order, that none depends on itself, what `type x := x` means, and how far they are expanded. | A sibling's name was looked up in the caller's file, a cycle was accepted, and a printed name could hold an unresolved argument (RS33, oracle 16.610). |
 | 22 December 2026 | Section 4 keeps the names of the built-in types for the built-in types, in every file. | The author's choice of 20 December. An imported file could declare a struct `u32` (RS37, oracle 16.611). |
 | 22 December 2026 | [U23] separates a variant, a callable parameter and an operation of one name. | The author's choice of 20 December for a variant and a control. A decision on the variant called the control and gave its answer (RS36, oracle 16.611). |
+| 22 December 2026 | Section 4.3 writes the type of a captured result `outcome<signal>` in every case, and [U24] asks that each name in a type argument be declared. | The author's choice of 20 December. A bare `signal` could take a private outcome of the caller, and an argument that no field stores was never looked up (RS38, oracle 16.612). |
+| 22 December 2026 | [U23] limits a function or control with the name of a built-in expression to its file; section 3 tells `t.trim()` from `trim(t)`. Section 4.3 says where a control `bytes` hides the view. | The author's choices of 20 December. A function `u32` of the entry file changed what a library computed (RS40, RS41, oracle 16.612). |
