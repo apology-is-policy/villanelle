@@ -66,7 +66,10 @@ pub control apply(disk: bool, all: bool, buried: bool, kind: u8)
 │ Δ harm(~q, key, kind): set │ broken → ■ broken
 │ Δ journal(disk, kind): made {group} │ broken → ■ broken
 │ common := cell(q)
-│ Δ known.enter_all(common, group): entered │ broken → ■ broken
+│ Δ known.enter_all(common, group)
+│ ├ entered
+│ └ broken →
+│   ┆ Δ active.close(▾group): closed → ■ broken │ failed → ■ broken
 │ Δ rows.create(): made {~t}
 │ Δ lines.add_tube(~t.seats.lists): added
 │ table := cell(▾t)

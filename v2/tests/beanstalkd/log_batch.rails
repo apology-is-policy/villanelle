@@ -122,7 +122,10 @@ pub control batch(mode: u8, bound: u32, limit: u32, prior: u64, damage: u8)
 │ ├ inconsistent → ■ broken
 │ ├ exists       → ■ broken
 │ └ failed       → ■ broken
-│ Δ known.enter(~w, q.pool.directory): entered │ broken → ■ broken
+│ Δ known.enter(~w, q.pool.directory)
+│ ├ entered
+│ └ broken →
+│   ┆ Δ series.close(▾w, false): closed → ■ broken │ failed → ■ broken
 │ Δ issue(~q, ~w, bound, damage)
 │ ├ seen {code, file, errors, ids, count}
 │ └ broken →
