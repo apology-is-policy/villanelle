@@ -22612,6 +22612,21 @@ two had before.
 
 The code asked no question of the specification.
 
+### 16.654 A start syncs what stays before it removes the rest, 22 December 2026
+
+A server that was killed may have copied a job without a sync of the copy. The next one
+reads the copy from the memory of the system, finds that the old file is not needed and
+removes it. If the machine then stops, both are gone.
+
+`log_sync.recovered` syncs each file that stays and the directory, before the first
+removal. If one call fails, nothing is removed until the next start, and
+`binlog-oldest-index` names the oldest file that is there. With `-F` nothing is synced.
+
+`log_start_cleanup` has 34 cases, eight of them with a call that fails. The calls of 66
+older cases have the syncs now. A script that knows the files of each case put them in.
+
+The code asked no question of the specification.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
