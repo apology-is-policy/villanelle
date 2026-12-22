@@ -9902,7 +9902,7 @@ This section takes the two sentences apart.
 | Condition | State | Evidence |
 | --- | --- | --- |
 | The library is rewritten idiomatically | Met | The eight modules of the paper corpus are public in `v2/library`. They walk with `∀`, take values from decisions, lend slices, and move elements by `swap` and `slide`. No arm is a filler. Three loops remain that a walk could not write: `partition` gives back the elements that it has not reached, and the ordered search and the sort do not go one element at a time. The six original clients run against the modules in both semantics and in compiled code (`corpus::the_eight_standard_collections_run_the_original_six_clients`). |
-| Its sort is within 1.2× of the same algorithm in Rust | @SORT | |
+| Its sort is within 1.2× of the same algorithm in Rust | Met | [`same_llvm`](../../experiments/collections_review/powersort_native/same_llvm/README.md): with Rust's LLVM on both sides none of 2,592 ratios is over 1.2 (six machines, four places of the code, 108 workloads; the worst 1.162). Through the machines' own Clang 15 and 18 it is 3 of 2,592, all on one machine with Clang 15 at one place (the worst 1.259). |
 | The gap to Rust's own sort is recorded | Met | [`merge_rule`](../../experiments/collections_review/powersort_native/merge_rule/README.md) has the time against `slice::sort_by` by pattern and machine. |
 | The phase 8 application compiles | Met | The port of `beanstalkd` runs as a server with its log on disk and passes 62 of the original's 63 cases (section 11.11). |
 | Each feature has its core rule, its semantics in the oracle and its statement for phase 6 | Met | Section 12.2, and [what phase 6 can know](analysis.md). |
