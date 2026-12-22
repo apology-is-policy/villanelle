@@ -1,0 +1,59 @@
+import "clock.rails" as clock
+import "log_activate.rails" as activation
+import "log_restart.rails" as restart
+import "log_writers.rails" as series
+import "session.rails" as session
+
+pub copy variant problem
+├ open_failed
+├ scan_failed
+├ unsupported_name
+├ close_failed
+├ exhausted
+├ missing {number: u32}
+├ file_too_large {number: u32}
+├ unsupported_request {number: u32}
+├ read_failed {number: u32}
+├ unsupported {number: u32, version: u32}
+├ incomplete {number: u32, offset: usize}
+├ invalid {number: u32, offset: usize}
+├ too_big {number: u32, offset: usize}
+├ inconsistent {errors: usize}
+├ clock_failed
+├ unsupported_limit
+├ too_small
+├ exists {number: u32, errors: usize}
+└ create_failed {number: u32, errors: usize}
+
+┄ Keep the directory locked. Use one sample of the clock after
+┄ the last read and before the first reservation is made.
+pub control restore(job_limit: u32, byte_limit: u32, file_limit: u32, from: clock.source)
+    ■ ready {value: session.queue, files: series.writers}
+    ■ failed {cause: problem}
+    uses clock.read, file.read, file.write
+│ Δ restart.read(job_limit, byte_limit)
+│ ├ loaded {state, writer}
+│ ├ open_failed              → ■ failed {problem.open_failed}
+│ ├ scan_failed              → ■ failed {problem.scan_failed}
+│ ├ unsupported_name         → ■ failed {problem.unsupported_name}
+│ ├ close_failed             → ■ failed {problem.close_failed}
+│ ├ exhausted                → ■ failed {problem.exhausted}
+│ ├ missing {n}              → ■ failed {problem.missing {n}}
+│ ├ file_too_large {n}       → ■ failed {problem.file_too_large {n}}
+│ ├ unsupported_request {n}  → ■ failed {problem.unsupported_request {n}}
+│ ├ read_failed {n}          → ■ failed {problem.read_failed {n}}
+│ ├ unsupported {n, version} → ■ failed {problem.unsupported {n, version}}
+│ ├ incomplete {n, at}       → ■ failed {problem.incomplete {n, at}}
+│ ├ invalid {n, at}          → ■ failed {problem.invalid {n, at}}
+│ ├ too_big {n, at}          → ■ failed {problem.too_big {n, at}}
+│ └ inconsistent             → ■ failed {problem.inconsistent {0}}
+│ Δ clock.read(from): at {now} │ failed → ■ failed {problem.clock_failed}
+│ Δ activation.activate(state, now, writer, file_limit)
+│ ├ ready {q, w}            → ■ ready {q, ▾w}
+│ ├ unsupported             → ■ failed {problem.unsupported_limit}
+│ ├ too_small               → ■ failed {problem.too_small}
+│ ├ exhausted               → ■ failed {problem.exhausted}
+│ ├ inconsistent {errors}   → ■ failed {problem.inconsistent {errors}}
+│ ├ exists {number, errors} → ■ failed {problem.exists {number, errors}}
+│ └ failed {number, errors} → ■ failed {problem.create_failed {number, errors}}
+╵
