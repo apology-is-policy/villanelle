@@ -5295,6 +5295,16 @@ operation at the types of its operands has the two symbols of [I10] now. Held by
 other operands they are refused and stuck, and so is `checked_mul` at `u16` after
 the same numbers overflowed at `u8`.
 
+**RC62. The contracts of checked arithmetic said nothing of `overflow`.** Found and
+closed on 22 December 2026 with RC61 (oracle section 16.640). The prelude gave
+`value` for a sum and a difference, and nothing for `overflow`, for a product or
+for a quotient. A program that added two numbers of at most 100 had to dispose
+`overflow`, and an analysis of its histories had to follow that arm. The contracts
+were written on 2 December, and the limits of a type can be written in a program
+since 3 December. They state both alternatives now, at each integer type. Held by
+`v2/tests/checked_conditions.rs` at nine types, and by the test that proves each
+contract of the prelude (`v2/tests/corpus.rs`).
+
 ## 6. Oracle and erased interpreter, slices 2 to 4
 
 Each probe states what the core requires as a run directive. 21 of 56 fail.
@@ -8842,6 +8852,7 @@ A finding is closed here with the date and the test that holds it.
 | RC59 | A counterexample listed names that have no value on its history, `k = 0` for a name that another arm binds (section 5). Found and closed 22 December 2026 with `a_counterexample_shows_the_names_that_have_a_value_rc59` (`v2/tests/messages.rs`). |
 | RC60 | Open; found 22 December 2026. The queue fixture `wait_room.rails` checks, and with every call written out by `vn2 expand` it is refused at [J6], after 62 million nodes and with 8.3 GB of memory (section 5). |
 | RC61 | Found and closed 22 December 2026. [I10] calls a built-in operation without effects pure, and the checker treated none as pure, so it refused programs that decide one twice on equal operands (section 5). Tests: `v2/tests/pure_operations.rs`. |
+| RC62 | Found and closed 22 December 2026. The contracts of checked arithmetic said nothing of `overflow`, of a product or of a quotient, so no program could prove an overflow away (section 5). Tests: `v2/tests/checked_conditions.rs`, `v2/tests/corpus.rs`. |
 | RC36 | Closed on 1 December 2026 (found on 30 November by the mutants of slice 4). The checker accepted a write to a lent place in the work of a boundary that faults when the contingency restarts the loop around (`recover ↑ ℓ`) and the borrow is used after the loop; a run was stuck (X4 B1). What is live at the start of a contingency is live throughout its work now: `what_a_contingency_that_restarts_a_loop_uses_is_live_in_the_work_rc36` (`v2/tests/checker_slice3.rs`, section 5) |
 | RC37 | Closed on 1 December 2026 (found the same day). The checker refused by [L3] four programs of seeds 1 to 10,000 that the generator writes as valid and that are not stuck (slice 3: 3879, 7458, 9156; slice 4: 7326). In each, `↑ ℓ` or `recover ↑ ℓ` in a loop within the body of `ℓ` ends the scope of a borrow that the inner loop mentions, and [L2a] kept it live. A restart keeps alive only the names that outlive it now, and [L2a] says so: `a_restart_of_a_loop_ends_the_borrows_bound_in_its_body_rc37` (`v2/tests/checker_slice3.rs`, with the two reductions). A fifth refusal, seed 4088, was RG13 (section 4) |
 | RC26 | Closed 1 December 2026 by the author's choice: [J1] and [J3] of the [fact logic](facts.md) say what the checker does. That a variant value has one of its constructors comes from a decision ([I11]), and `t = S {t.x₁, …, t.xₙ}` is an instance for two values whose fields are terms (facts.md section 14, entry 17). The three statements stay refused, and the table `LEFT_OUT` of `v2/tests/checker_slice2.rs` holds them |
