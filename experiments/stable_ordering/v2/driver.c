@@ -20,11 +20,12 @@
  * digest of the first result and the sum of the digests of all results (see
  * `digest`), wrapping.
  */
+#include "host.h"
+
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
 
 #include "module.h"
 
@@ -200,11 +201,11 @@ int main(int argc, char **argv) {
     for (uint64_t r = 0; r < repetitions; r++) {
         inputs[r] = input(n, (enum pattern)pattern, &state, plain);
     }
-    uint64_t start = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+    uint64_t start = nanoseconds();
     for (uint64_t r = 0; r < repetitions; r++) {
         tags[r] = hidden(&inputs[r], &results[r]);
     }
-    uint64_t elapsed = clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - start;
+    uint64_t elapsed = nanoseconds() - start;
 
     uint64_t sum = 0;
     for (uint64_t r = 0; r < repetitions; r++) {

@@ -22165,6 +22165,31 @@ constant was none, so the counts of requests in `promises_native.rs`,
 `backend_slice4.rs` and `harness.rs` rose. Each file derives its new figure from the
 texts that its runs are given.
 
+### 16.644 The path of `take` for a tail, 22 December 2026
+
+The kernels of phase 4 were timed on Linux for the first time in batch 600, and on
+some x86-64 processors loops that consume a vector by `take` were over 1.2 times the
+same loop in Rust (finding RB38). Each step chose the capacity of what is left by a
+select (section 16.21), and tested for a static vector before that.
+
+Every step of a loop after the first takes from a tail. `take` asks for that first
+now: a tail keeps its storage, and its capacity goes one step on. A whole vector
+goes the other way, where a static one is copied. Both branches have weights, and
+those matter as much as the order. Without them LLVM set the path of a tail apart, and
+each element took three jumps.
+
+The three forms were timed at four places of the code on 27 hosted machines, with
+Clang 18 and 22 (`experiments/phase_four`, which has every figure). Without weights
+the rotation of `experiments/sequence_storage` was faster than before on the Intel
+Xeon 6973P-C and 6975P-C and on the Neoverse-N2, and 15 to 20 % slower on the EPYC
+7763, the EPYC 9V74 and the Xeon 8370C, so that form was rejected. With weights no
+mean of the four places is over 1.2 on the 20 machines that ran it.
+
+What `take` does is as before. `v2/tests/backend_slice2.rs` holds it for a tail, a
+whole vector and a static one, and
+`the_path_of_take_for_a_tail_is_marked_as_the_common_one_rb38` holds the weights: it
+fails without either pair of them.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

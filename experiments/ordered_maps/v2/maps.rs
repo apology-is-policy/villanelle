@@ -1,7 +1,8 @@
 // The Rust baselines of the v2 comparison: the four workloads of maps.rails
 // over the sorted vector with binary search of ../src/main.rs (`flat`, the
-// representation of the language's map) and over `BTreeMap` (`btree`),
-// each timed over REPETITIONS calls through a function pointer hidden by
+// representation of the language's map of up to one leaf), over `BTreeMap`
+// (`btree`) and over the counted B+tree of tree.rs (`tree`, the representation
+// of the language's map past one leaf), each timed over REPETITIONS calls through a function pointer hidden by
 // `black_box`, as driver.c times the compiled Villanelle kernel, with the
 // same keys. The maps that `lookup` and `scan` read and those that `drain`
 // consumes are built before the timer starts; those that `insert` builds
@@ -10,7 +11,9 @@
 #[cfg(allocation_counts)]
 #[path = "../src/allocations.rs"]
 mod allocations;
+mod tree;
 use std::{collections::BTreeMap, hint::black_box, time::Instant};
+use tree::Tree;
 
 trait OrderedMap: Default {
     fn insert(&mut self, key: String, value: u32) -> Option<u32>;
@@ -55,6 +58,22 @@ impl OrderedMap for BTreeMap<String, u32> {
     }
     fn entries(&self) -> impl Iterator<Item = (&str, u32)> {
         self.iter().map(|(k, v)| (k.as_str(), *v))
+    }
+    fn pop_first(&mut self) -> Option<(String, u32)> {
+        self.pop_first()
+    }
+}
+
+// As the kernel's scan: by position, which the tree's finger serves.
+impl OrderedMap for Tree<String> {
+    fn insert(&mut self, key: String, value: u32) -> Option<u32> {
+        self.insert(key, value)
+    }
+    fn get(&self, key: &str) -> Option<u32> {
+        self.get(key)
+    }
+    fn entries(&self) -> impl Iterator<Item = (&str, u32)> {
+        (0..self.len()).map_while(|at| self.entry_at(at).map(|(k, v)| (k.as_str(), *v)))
     }
     fn pop_first(&mut self) -> Option<(String, u32)> {
         self.pop_first()
@@ -261,6 +280,7 @@ fn main() {
     match args[1].as_str() {
         "flat" => run::<Flat>(&args[0], n, repetitions),
         "btree" => run::<BTreeMap<String, u32>>(&args[0], n, repetitions),
-        _ => panic!("MAP is flat or btree"),
+        "tree" => run::<Tree<String>>(&args[0], n, repetitions),
+        _ => panic!("MAP is flat, btree or tree"),
     }
 }

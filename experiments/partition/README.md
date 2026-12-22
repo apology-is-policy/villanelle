@@ -141,6 +141,13 @@ one branch for the empty and the static vector (7,682 against 6,158) and the
 copy out of line of the calling convention `fastcc` (17,087 against 16,429
 on random values) ([every pair](results/v2/static-copy-lowerings.csv)).
 
+On 22 December 2026 `take` was changed to ask first whether the vector is a tail,
+with weights on its branches. On x86-64 a complete partition of 4,096 values had
+taken up to 1.31 times Rust's time, and takes at most 1.13
+([`../phase_four`](../phase_four/README.md), with the forms that were rejected).
+The baseline `kept` was added there: a loop in Rust that gives back the rest of its
+source, as `take` leaves it, where `collected` moves the rest to a vector of its own.
+
 The indexed shape is within 1.2× wherever it partitions every value (0.97
 to 1.11). After a stop it copies the rest one `push` at a time, growing from
 4 by doubling, where Rust collects the rest in place: 14.3 and 1.57 times as
