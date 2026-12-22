@@ -11,9 +11,12 @@ done
 
 Each directive states the right answer. On 22 December 2026, with the compiler
 of `610591e7` to `2f3436be`, every run gave another one, and the checker
-accepted every program.
+accepted every program. Since batch 570 of the same day each run gives the
+right answer. The tests of these findings in `v2/tests/modules.rs`, each with
+its finding's number at the end of its name, hold them; these five programs are
+kept as the record of what went wrong.
 
-| File | Right | Got |
+| File | Right | Got before batch 570 |
 | --- | --- | --- |
 | `rs28.rails`: a library reads a field of its parameter | 0 | 1 |
 | `rs36.rails`: a decision on a variant with a control of the same name | 7 | 19 |

@@ -2436,7 +2436,7 @@ impl Parser {
         }
         if self.eat(&Tok::Outcome) {
             self.expect(Tok::Less, clause, "`<` after `outcome`")?;
-            let name = self.name(clause, "an outcome name")?;
+            let name = self.qname(clause, "an outcome name")?;
             self.expect(Tok::Greater, clause, "`>`")?;
             return Ok(Type::OutcomeNamed(name));
         }
@@ -7224,11 +7224,147 @@ impl Elaborator {
                 ),
             );
         }
+        if !control.generics.is_empty() {
+            // [G3] Infer on the abstract instance, where trait methods
+            // and associated types are available. Callers need an open
+            // signature just as for a written contract ([U24], RS60).
+            let Some(instance) = self.instances.inferred_instance(&control) else {
+                return fail(
+                    control.line,
+                    "G3",
+                    format!("no abstract instance for `{name}`"),
+                );
+            };
+            let mut contract = self.ensure_contract(&instance, call_line)?;
+            for field in contract
+                .alternatives
+                .iter_mut()
+                .flat_map(|alt| &mut alt.fields)
+            {
+                self.instances
+                    .inferred_field(name, &mut field.ty, control.line)?;
+            }
+            self.resolving_auto.remove(name);
+            self.contracts.insert(name.to_owned(), contract.clone());
+            return Ok(contract);
+        }
         let elaborated = self.elaborate_control(&control)?;
         self.resolving_auto.remove(name);
         self.elaborated_controls
             .insert(name.to_string(), elaborated);
         Ok(self.contracts.get(name).expect("inferred contract").clone())
+    }
+
+    /// Infer a value for a binding or a field, including through containers. A
+    /// borrowed place gives its contents. A constructor gives its instance.
+    /// Neither a borrow nor a bare template can stand in for the value in
+    /// the enclosing constructor's type arguments [U24, W6].
+    fn inferred_value_type(
+        &mut self,
+        field: &Expr,
+        scopes: &[BodyScope],
+    ) -> Result<Option<Type>, Error> {
+        Ok(match field {
+            Expr::Struct(name, _) | Expr::Variant(name, _, _)
+                if resolve::Instances::generic_at(
+                    &*self.instances,
+                    name,
+                    resolve::TemplateUse::Data(None),
+                ) =>
+            {
+                return self.constructed_type(field, scopes);
+            }
+            Expr::Vector(items) => {
+                for item in items {
+                    if let Some(ty) = self.inferred_value_type(item, scopes)? {
+                        return Ok(Some(Type::Vector(Box::new(ty))));
+                    }
+                }
+                None
+            }
+            Expr::Box(inner) => self
+                .inferred_value_type(inner, scopes)?
+                .map(|ty| Type::Box(Box::new(ty.deref_type().clone()))),
+            Expr::Call(_, args) if self.is_cell_form(field, "cell", scopes) => self
+                .inferred_value_type(&args[0], scopes)?
+                .map(|ty| Type::Cell(Box::new(ty.deref_type().clone()))),
+            Expr::Cond(_, _, chosen, other) => match self.inferred_value_type(chosen, scopes)? {
+                Some(ty) => Some(ty),
+                None => self.inferred_value_type(other, scopes)?,
+            },
+            Expr::Field(base, name) => {
+                if let Some(ty) = self.member_value_type(base, name, scopes) {
+                    return Ok(Some(ty));
+                }
+                let Some(ty) = self.inferred_value_type(base, scopes)? else {
+                    return Ok(None);
+                };
+                let Type::Named(owner) = ty.deref_type().unboxed() else {
+                    return Ok(None);
+                };
+                self.structs
+                    .get(owner)
+                    .and_then(|st| st.fields.iter().find(|f| f.name == *name))
+                    .map(|f| f.ty.deref_type().clone())
+            }
+            Expr::Index(base, _) => match self
+                .inferred_value_type(base, scopes)?
+                .as_ref()
+                .map(|ty| ty.deref_type().unboxed())
+            {
+                Some(Type::Vector(elem)) => Some((**elem).clone()),
+                _ => None,
+            },
+            Expr::Call(_, args)
+                if self.is_cell_form(field, "contents", scopes)
+                    || self.is_cell_form(field, "open", scopes) =>
+            {
+                match self
+                    .inferred_value_type(&args[0], scopes)?
+                    .as_ref()
+                    .map(|ty| ty.deref_type().unboxed())
+                {
+                    Some(Type::Cell(contents)) => Some((**contents).clone()),
+                    _ => None,
+                }
+            }
+            Expr::Name(_) | Expr::Old(_) => self
+                .expr_type(field, scopes)
+                .map(|ty| ty.deref_type().clone()),
+            _ => self.expr_type(field, scopes),
+        })
+    }
+
+    /// A constructor with no written type can still give a known data
+    /// instance. Use the same template and argument rules as the resolver,
+    /// so unpacking and decisions see the fields at the supplied types [U24].
+    fn constructed_type(
+        &mut self,
+        value: &Expr,
+        scopes: &[BodyScope],
+    ) -> Result<Option<Type>, Error> {
+        let (name, member, fields) = match value {
+            Expr::Struct(name, fields) => (name, None, fields),
+            Expr::Variant(name, member, fields) => (name, Some(member.as_str()), fields),
+            _ => return Ok(None),
+        };
+        let at = resolve::TemplateUse::Data(member);
+        if !resolve::Instances::generic_at(&*self.instances, name, at) {
+            return Ok(None);
+        }
+        let mut given = Vec::with_capacity(fields.len());
+        for field in fields {
+            given.push(self.inferred_value_type(field, scopes)?);
+        }
+        let Ok(instance) = resolve::Instances::instance_for(&*self.instances, name, at, &given)
+        else {
+            // Resolution supplies any missing types and diagnoses a bad use.
+            return Ok(None);
+        };
+        let instances = Rc::clone(&self.instances);
+        let made = declare_pending(self, &instances, &[], &|_, error| error)?;
+        self.early.extend(made);
+        Ok(Some(Type::Named(instance)))
     }
 
     /// Whether a value of `ty` moves only with the mark `▾` ([U11]). The
@@ -7777,10 +7913,17 @@ impl Elaborator {
             }
             Expr::Struct(name, _) => Some(Type::Named(name.clone())),
             Expr::Variant(name, _, _) => Some(Type::Named(name.clone())),
-            Expr::Vector(items) => items
-                .iter()
-                .find_map(|i| self.expr_type(i, scopes))
-                .map(|t| Type::Vector(Box::new(t))),
+            // A vector stores values. Reading a borrowed place supplies
+            // its contents even when the element type is inferred [U11].
+            // Leave an explicit loan for the ordinary refusal [W6].
+            Expr::Vector(items) => items.iter().find_map(|item| {
+                let ty = self.expr_type(item, scopes)?;
+                let element = match item {
+                    Expr::Borrow(_, _) => ty,
+                    _ => ty.deref_type().clone(),
+                };
+                Some(Type::Vector(Box::new(element)))
+            }),
             Expr::Field(base, field) => {
                 if let Some(ty) = self.member_value_type(base, field, scopes) {
                     return Some(ty);
@@ -9776,6 +9919,44 @@ impl Elaborator {
         })
     }
 
+    /// [G3] An unnamed arm still forwards its fields. Give its hidden
+    /// binders the same origins as an explicit pattern, in the caller's
+    /// names. An inferred origin of an item is the parameter itself [T4].
+    fn bind_origins(
+        &self,
+        ctx: &mut ControlElab,
+        name: &str,
+        field: &Parameter,
+        operation: &str,
+        arguments: &[Expr],
+    ) {
+        let mut origins = Vec::new();
+        for origin in &field.origins {
+            let parameter = origin.strip_suffix(".*").unwrap_or(origin);
+            let position = if let Some(decl) = self.controls.get(operation) {
+                decl.parameters.iter().position(|p| p.name == parameter)
+            } else {
+                // A borrowed variant field or a built-in names its receiver.
+                match (operation, parameter) {
+                    (_, "_self") | ("get" | "entry_at", "map") | ("as_text", "bytes") => Some(0),
+                    _ => None,
+                }
+            };
+            if let Some(argument) = position.and_then(|i| arguments.get(i)) {
+                for value in self.expr_origins(argument, &ctx.scopes) {
+                    if !origins.contains(&value) {
+                        origins.push(value);
+                    }
+                }
+            }
+        }
+        if !origins.is_empty() {
+            ctx.current_scope_mut()
+                .var_origins
+                .insert(name.to_string(), origins);
+        }
+    }
+
     fn record_exit(
         &self,
         ctx: &mut ControlElab,
@@ -10386,8 +10567,11 @@ impl Elaborator {
                 } else {
                     self.check_untyped_value_into(&value_with_prod, selection, ctx, out, *line)?
                 };
-                let inferred = ty
-                    .clone()
+                let written_or_constructed = match ty {
+                    Some(written) => Some(written.clone()),
+                    None => self.inferred_value_type(&checked_value, &ctx.scopes)?,
+                };
+                let inferred = written_or_constructed
                     .or_else(|| {
                         self.expr_type(&checked_value, &ctx.scopes).map(|t| {
                             if matches!(checked_value, Expr::Borrow(_, _)) {
@@ -10456,16 +10640,34 @@ impl Elaborator {
                 names,
                 value,
             } => {
+                // The unpacking names the template. The value identifies the
+                // instance whose obligations and field types apply [U11, U24].
+                // Keep the written name for the resolver's independent check.
+                let supplied = self
+                    .constructed_type(value, &ctx.scopes)?
+                    .or_else(|| self.expr_type(value, &ctx.scopes));
+                let actual = match supplied {
+                    Some(Type::Named(name))
+                        if resolve::Instances::instance_of(
+                            &*self.instances,
+                            &name,
+                            struct_name,
+                        ) =>
+                    {
+                        name
+                    }
+                    _ => struct_name.clone(),
+                };
                 let checked_value = self.check_arg_into(
                     value,
-                    &Type::Named(struct_name.clone()),
+                    &Type::Named(actual.clone()),
                     selection,
                     ctx,
                     out,
                     *line,
                 )?;
                 let val_origins = self.expr_origins(&checked_value, &ctx.scopes);
-                if let Some(st) = self.structs.get(struct_name).cloned() {
+                if let Some(st) = self.structs.get(&actual).cloned() {
                     for (var_name, field) in names.iter().zip(&st.fields) {
                         ctx.current_scope_mut()
                             .vars
@@ -11061,6 +11263,11 @@ impl Elaborator {
                     let payload: Vec<Expr> = vars.iter().cloned().map(Expr::Name).collect();
                     let field_names = Some(alt.fields.iter().map(|f| f.name.clone()).collect());
                     let field_types = Some(alt.fields.iter().map(|f| Some(f.ty.clone())).collect());
+                    if ctx.is_auto {
+                        for (name, field) in vars.iter().zip(&alt.fields) {
+                            self.bind_origins(ctx, name, field, &operation, &checked_args);
+                        }
+                    }
                     self.record_exit(ctx, *line, &alt.name, &payload, field_names, field_types)?;
                     core_arms.push(Arm {
                         alternative: alt.name.clone(),
@@ -12064,38 +12271,12 @@ impl Elaborator {
                     ctx.current_scope_mut()
                         .vars
                         .insert(pat.name.clone(), field.ty.clone());
-                    if !field.origins.is_empty() {
-                        let mut pat_origins = Vec::new();
-                        for origin_param in &field.origins {
-                            let arg_idx = if origin_param == "_self"
-                                || ((core_operation == "get" || core_operation == "entry_at")
-                                    && origin_param == "map")
-                                || (core_operation == "as_text" && origin_param == "bytes")
-                            {
-                                Some(0)
-                            } else {
-                                self.controls.get(core_operation).and_then(|c| {
-                                    c.parameters.iter().position(|p| p.name == *origin_param)
-                                })
-                            };
-                            if let Some(aidx) = arg_idx
-                                && let Some(arg_expr) = arguments.get(aidx)
-                            {
-                                for o in self.expr_origins(arg_expr, &ctx.scopes) {
-                                    if !pat_origins.contains(&o) {
-                                        pat_origins.push(o);
-                                    }
-                                }
-                            }
-                        }
-                        if !pat_origins.is_empty() {
-                            ctx.current_scope_mut()
-                                .var_origins
-                                .insert(pat.name.clone(), pat_origins);
-                        }
-                    }
+                    self.bind_origins(ctx, &pat.name, field, core_operation, arguments);
                     if pat.mutable {
                         let raw = ctx.fresh_hidden_var();
+                        if ctx.is_auto {
+                            self.bind_origins(ctx, &raw, field, core_operation, arguments);
+                        }
                         arm_vars.push(raw.clone());
                         mutable_rebinds.push((pat.name.clone(), field.ty.clone(), raw));
                     } else {
@@ -12103,8 +12284,12 @@ impl Elaborator {
                     }
                 }
             } else {
-                for _ in &contract_alt.fields {
-                    arm_vars.push(ctx.fresh_hidden_var());
+                for field in &contract_alt.fields {
+                    let name = ctx.fresh_hidden_var();
+                    if ctx.is_auto {
+                        self.bind_origins(ctx, &name, field, core_operation, arguments);
+                    }
+                    arm_vars.push(name);
                 }
             }
 
@@ -13943,7 +14128,7 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
     // declared before any body is elaborated, so that a body reads a value
     // of one as the struct or variant it is (RS21).
     let named = declare_pending(&mut elaborator, &instances, &[], &within)?;
-    bind_methods(&mut elaborator, &within)?;
+    infer_templates(&top_decls, &mut elaborator, &within)?;
 
     let mut declarations = Vec::new();
     let bodies = top_decls
@@ -14036,13 +14221,26 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
 
 /// Bind the receiver of each method before two parameters can become
 /// the same type ([U20], RS58). Use the same abstract bodies and witnesses
-/// as [T1a]. Only the choices escape. In particular, types named by a
-/// template need not occur in the program that runs.
-fn bind_methods(
+/// as [T1a]. Carry out the method choices and the inferred signatures
+/// in terms of the declared parameters. Keep the instances private.
+fn infer_templates(
+    declarations: &[TopDecl],
     elaborator: &mut Elaborator,
     within: &dyn Fn(usize, Error) -> Error,
 ) -> Result<(), Error> {
-    if !elaborator.instances.has_bounded_controls() {
+    let mut inferred = declarations
+        .iter()
+        .enumerate()
+        .filter_map(|(index, decl)| match decl {
+            TopDecl::Control(c)
+                if !c.generics.is_empty() && matches!(c.contract, SurfaceContract::Auto) =>
+            {
+                Some((index, c))
+            }
+            _ => None,
+        })
+        .peekable();
+    if inferred.peek().is_none() && !elaborator.instances.has_bounded_controls() {
         return Ok(());
     }
     let mut trial = elaborator.clone();
@@ -14057,8 +14255,16 @@ fn bind_methods(
         trial.declare(&decl)?;
         trial.declare_contract(&decl)?;
     }
-    for (index, decl) in declare_pending(&mut trial, &instances, &[], within)? {
+    let pending = declare_pending(&mut trial, &instances, &[], within)?;
+    for (index, control) in inferred {
+        let signature = trial
+            .ensure_contract(&control.name, control.line)
+            .map_err(|error| within(index, error))?;
+        elaborator.contracts.insert(control.name.clone(), signature);
+    }
+    for (index, decl) in pending {
         if let TopDecl::Control(c) = &decl
+            && !matches!(c.contract, SurfaceContract::Auto)
             && trial.bounds.contains_key(&c.name)
             && !trial.unmarked.contains(&c.name)
         {
