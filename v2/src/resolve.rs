@@ -290,6 +290,9 @@ struct Globals<'a> {
     variant_ids: HashMap<&'a str, VariantId>,
     resource_ids: HashMap<&'a str, ResourceId>,
     outcome_ids: HashMap<String, OutcomeId>,
+    /// The types made for the captured results of an operation that no
+    /// `outcome⟨…⟩` names, by the operation ([C4]).
+    captured: HashMap<String, Vec<OutcomeId>>,
     boundary_ids: HashMap<&'a str, BoundaryId>,
     function_ids: HashMap<&'a str, FunctionId>,
     function_types: Vec<(Vec<Type>, Type)>,
@@ -4813,61 +4816,45 @@ impl<'g, 'a> Builder<'g, 'a> {
         }
     }
 
-    /// [C4]: the outcome type of the contract `K` of a captured operation.
-    /// The type is that of the contract, so a built-in captured at two
-    /// types gives two outcome types, the second with the types in its name
-    /// (RO20: both had the type of the first).
+    /// [C4] The type of the captured result of the operation `name`, whose
+    /// contract is `contract`. A control has the type that was registered with
+    /// its signature. A built-in operation has a type for each contract that it
+    /// has in the program, the second with the types in its name (RO20), and a
+    /// callable parameter one of its own. No outcome of another name is ever
+    /// taken because its fields are the same (RS64).
     fn intern_outcome_for_contract(&mut self, name: &str, contract: &[Alternative]) -> OutcomeId {
-        let same = |existing: &[Alternative]| {
-            existing.len() == contract.len()
-                && existing.iter().zip(contract).all(|(a, b)| {
-                    a.name == b.name
-                        && a.fields.len() == b.fields.len()
-                        && a.fields
-                            .iter()
-                            .zip(&b.fields)
-                            .all(|(fa, fb)| fa.ty == fb.ty)
-                })
-        };
-        if let Some(&id) = self.globals.outcome_ids.get(name)
-            && same(&self.globals.outcomes[id].alternatives)
-        {
+        let outcomes = &self.globals.outcomes;
+        let same = |id: &OutcomeId| same_contract(&outcomes[*id].alternatives, contract);
+        if let Some(&id) = self.globals.outcome_ids.get(name).filter(|id| same(id)) {
             return id;
         }
-        // Check if an existing outcome has the exact same alternative names and field types.
-        for (id, existing) in self.globals.outcomes.iter().enumerate() {
-            if same(&existing.alternatives) {
-                return id;
-            }
+        let earlier = self.globals.captured.entry(name.to_string()).or_default();
+        if let Some(&id) = earlier.iter().find(|id| same(id)) {
+            return id;
         }
-        let mut name = name.to_string();
-        if self.globals.outcome_ids.contains_key(&name) {
-            let types: Vec<String> = contract
-                .iter()
-                .flat_map(|alt| alt.fields.iter().map(|f| f.ty.to_string()))
-                .collect();
-            name = format!("{name}⟨{}⟩", types.join(", "));
-            let stem = name.clone();
+        // The name is for messages alone: no type is written with it.
+        let mut shown = name.to_string();
+        if !earlier.is_empty() || self.globals.outcome_ids.contains_key(name) {
+            let fields = contract.iter().flat_map(|alternative| &alternative.fields);
+            let types: Vec<String> = fields.map(|field| field.ty.to_string()).collect();
+            let stem = format!("{name}⟨{}⟩", types.join(", "));
+            shown.clone_from(&stem);
             let mut n = 2;
-            while self.globals.outcome_ids.contains_key(&name) {
-                name = format!("{stem}{n}");
+            while earlier.iter().any(|id| outcomes[*id].name == shown) {
+                shown = format!("{stem}{n}");
                 n += 1;
             }
         }
-        let name = name.as_str();
-        let fault_releasable = contract.iter().all(|alt| {
-            alt.fields
-                .iter()
-                .all(|f| self.globals.is_fault_releasable(&f.ty))
-        });
-        let id = self.globals.outcomes.len();
+        let id = outcomes.len();
+        earlier.push(id);
+        let mut fields = contract.iter().flat_map(|alternative| &alternative.fields);
+        let fault_releasable = fields.all(|field| self.globals.is_fault_releasable(&field.ty));
         self.globals.outcomes.push(OutcomeDef {
-            name: name.to_string(),
+            name: shown,
             public: false,
             fault_releasable,
             alternatives: contract.to_vec(),
         });
-        self.globals.outcome_ids.insert(name.to_string(), id);
         id
     }
 
@@ -6179,6 +6166,18 @@ fn ends_an_execution(statements: &[syntax::Statement]) -> bool {
     })
 }
 
+/// Whether two contracts have the same alternatives in the same order, with
+/// payloads of the same types. The names of the payloads and the conditions
+/// may differ: a value of `outcome⟨K⟩` holds neither ([C4]).
+fn same_contract(one: &[Alternative], other: &[Alternative]) -> bool {
+    let types = |alternative: &Alternative| -> Vec<Type> {
+        let fields = alternative.fields.iter();
+        fields.map(|field| field.ty.clone()).collect()
+    };
+    one.len() == other.len()
+        && (one.iter().zip(other)).all(|(a, b)| a.name == b.name && types(a) == types(b))
+}
+
 fn resolve_parameters(
     globals: &Globals<'_>,
     parameters: &[syntax::Parameter],
@@ -6805,6 +6804,7 @@ pub(crate) fn resolve_noting<'a>(
         variant_ids: HashMap::new(),
         resource_ids: HashMap::new(),
         outcome_ids: HashMap::new(),
+        captured: HashMap::new(),
         boundary_ids: HashMap::new(),
         function_ids: HashMap::new(),
         function_types: Vec::new(),
@@ -7304,14 +7304,20 @@ pub(crate) fn resolve_noting<'a>(
         }
         // The type `outcome⟨f⟩` was registered with these payloads above.
         if let Some(oid) = control_outcomes[index] {
-            debug_assert!(
-                globals.outcomes[oid]
-                    .alternatives
-                    .iter()
-                    .map(|a| (&a.name, a.fields.iter().map(|f| &f.ty).collect::<Vec<_>>()))
-                    .eq(contract
-                        .iter()
-                        .map(|a| (&a.name, a.fields.iter().map(|f| &f.ty).collect::<Vec<_>>())))
+            debug_assert!(same_contract(
+                &globals.outcomes[oid].alternatives,
+                &contract
+            ));
+        } else if let Some(&oid) = globals.outcome_ids.get(&control.name)
+            && !same_contract(&globals.outcomes[oid].alternatives, &contract)
+        {
+            return fail(
+                control.line,
+                "C4",
+                format!(
+                    "`{0}` is an outcome and a control, and `outcome⟨{0}⟩` would name two contracts: the alternatives and the types of their payloads must be the same, in the same order",
+                    control.name
+                ),
             );
         }
         if control.contingent && control.is_async {
