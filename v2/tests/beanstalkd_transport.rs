@@ -974,3 +974,12 @@ fn puts_and_deletions_keep_the_cause_of_the_first_journal_failure() {
         56,
     );
 }
+
+#[test]
+fn two_clients_share_one_journal_while_a_body_or_reservation_changes_hands() {
+    check_transport(
+        "tests/beanstalkd/log_delete_clients.rails",
+        include_str!("beanstalkd/log_delete_clients.rails"),
+        92,
+    );
+}
