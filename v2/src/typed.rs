@@ -1512,6 +1512,8 @@ pub struct Program {
     pub controls: Vec<Control>,
     /// C interface spellings of core names introduced by the reader.
     pub(crate) interface_names: std::collections::HashMap<String, String>,
+    /// How the files of the program write its names.
+    pub origins: std::sync::Arc<crate::origins::Origins>,
     pub(crate) process_statuses: ProcessStatuses,
     pub(crate) guarded_merges: guarded_merge::GuardedMerges,
 }
