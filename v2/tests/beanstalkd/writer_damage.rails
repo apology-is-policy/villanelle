@@ -8,11 +8,12 @@ import "../../applications/beanstalkd/log_reach.rails" as reach
 import "../../applications/beanstalkd/log_settle.rails" as settle
 import "../../applications/beanstalkd/log_space.rails" as space
 import "../../applications/beanstalkd/log_writers.rails" as series
+import "../../applications/beanstalkd/log_living.rails" as living
 
 ┄ The group has no open file at all.
 pub control settle_none() ■ reserved │ inconsistent │ other │ broken
     uses file.write
-│ ~w := series.writers {8, 180, []}
+│ ~w := series.writers {8, 180, [], living.order {usize.max, 0, 0, []}}
 │ code: u8 := Δ settle.reserve(~w, space.operation.delete)
 │ ├ reserved     → 1
 │ ├ invalid_name → 2
@@ -27,7 +28,7 @@ pub control settle_none() ■ reserved │ inconsistent │ other │ broken
 
 pub control reach_none() ■ valid │ inconsistent │ broken
     uses file.write
-│ w := series.writers {8, 180, []}
+│ w := series.writers {8, 180, [], living.order {usize.max, 0, 0, []}}
 │ valid := Δ reach.check(w, 84, 1): valid → true │ inconsistent → false
 │ Δ series.close(▾w, true): closed │ failed → ■ broken
 │ ? valid → ■ valid
@@ -38,7 +39,7 @@ pub control commit_none() ■ written │ inconsistent │ other │ broken
     uses file.write
 │ Δ sample.setup(0): made {~pool, ~tubes} │ failed → ■ broken
 │ Δ jobs.locate(pool.directory, 2): found {key} │ missing → ■ broken
-│ ~w := series.writers {8, 180, []}
+│ ~w := series.writers {8, 180, [], living.order {usize.max, 0, 0, []}}
 │ ~header: [u8] := []
 │ kind: publish.change := publish.change.update
 │ code: u8 := Δ commit.write(~w, ~pool, tubes, key, kind, ~header)

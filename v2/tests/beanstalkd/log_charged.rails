@@ -1,0 +1,30 @@
+import "log_living.rails" as order
+import "../../applications/beanstalkd/log_jobs.rails" as replay
+import "../../applications/beanstalkd/log_segments.rails" as segment
+
+control load(s: &~replay.book, data: &[u8], file: u32) ■ loaded │ broken
+│ Δ segment.read(~s, 64, data, file)
+│ ├ loaded       → ■ loaded
+│ ├ unsupported  → ■ broken
+│ ├ incomplete   → ■ broken
+│ ├ invalid      → ■ broken
+│ ├ too_big      → ■ broken
+│ └ inconsistent → ■ broken
+╵
+
+┄ Replay two files. The jobs of the list by their ids, from the front, and
+┄ what the list counts for each.
+pub control charged(first: &[u8], second: &[u8])
+    ■ seen {ids: [u64], bytes: [u64], total: u64} │ broken
+│ Δ replay.begin(): made {~s}
+│ Δ load(~s, first, 1): loaded │ broken → ■ broken
+│ Δ load(~s, second, 2): loaded │ broken → ■ broken
+│ Δ order.snapshot(s.log): seen {slots, bytes, total} │ broken → ■ broken
+│ ? len(slots) ≠ s.count → ■ broken
+│ ~ids: [u64] := []
+│ ∀ slot ∈ slots
+│ ║ ? slot ≥ len(s.pool.directory.rows) → ■ broken
+│ ║ Δ s.pool.directory.rows[slot]: live {j} │ vacant → ■ broken │ receiving → ■ broken
+│ ║ ids.push(j.id)
+│ ■ seen {ids, bytes, total}
+╵

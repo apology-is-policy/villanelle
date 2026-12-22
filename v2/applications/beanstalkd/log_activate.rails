@@ -13,17 +13,19 @@ pub control activate(state: records.book, now: i64, writer: u32, limit: u32)
     ■ failed {number: u32, errors: usize}
     uses file.write
 │ Δ resume.prepare(state, now, writer, limit)
-│ ├ ready {q, plan}
+│ ├ ready {q, plan, log}
 │ ├ unsupported  → ■ unsupported
 │ ├ too_small    → ■ too_small
 │ ├ exhausted    → ■ exhausted
 │ └ inconsistent → ■ inconsistent {0}
 │ Δ series.restore(writer, limit, u64(len(q.pool.directory.index)))
-│ ├ opened {w}            → ■ ready {q, ▾w}
+│ ├ opened {~w}
 │ ├ unsupported           → ■ unsupported
 │ ├ too_small             → ■ too_small
 │ ├ exhausted             → ■ exhausted
 │ ├ inconsistent {errors} → ■ inconsistent {errors}
 │ ├ exists {at, errors}   → ■ exists {at, errors}
 │ └ failed {at, errors}   → ■ failed {at, errors}
+│ w.jobs ← log
+│ ■ ready {q, ▾w}
 ╵

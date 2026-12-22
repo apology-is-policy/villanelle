@@ -1,4 +1,5 @@
 import "delete_ticket.rails" as ticket
+import "log_known.rails" as known
 import "log_tail.rails" as note
 import "log_upload.rails" as upload
 import "log_writers.rails" as view
@@ -57,6 +58,10 @@ pub control remove(kind: u8, limit: u32, prior: u64)
 │ ├ inconsistent → ■ broken
 │ ├ exists       → ■ broken
 │ └ failed       → ■ broken
+│ Δ known.enter(~w, q.pool.directory)
+│ ├ entered
+│ └ broken →
+│   ┆ Δ series.close(▾w, false): closed → ■ broken │ failed → ■ broken
 │ ? kind = 11 ∧ len(w.files) > 0 →
 │ ┆ w.files[0].used ← limit
 │ ┆ w.files[0].reserved ← 0

@@ -21,7 +21,7 @@ pub control read(s: &~replay.book, limit: u32, bytes: &[u8], file: u32)
 │ ║ ├ incomplete → ■ incomplete {at}
 │ ║ ├ invalid    → ■ invalid {at}
 │ ║ ├ changed {r, count} →
-│ ║ │ ┆ Δ replay.short(~s, r)
+│ ║ │ ┆ Δ replay.short(~s, r, count)
 │ ║ │ ┆ ├ updated      → ↑ scan(at + count)
 │ ║ │ ┆ ├ removed      → ↑ scan(at + count)
 │ ║ │ ┆ ├ skipped      → ↑ scan(at + count)
@@ -29,7 +29,7 @@ pub control read(s: &~replay.book, limit: u32, bytes: &[u8], file: u32)
 │ ║ │ ┆ └ inconsistent → ■ inconsistent
 │ ║ └ job {record, name, body, used}
 │ ║ ? len(body) > usize(limit) → ■ too_big {at}
-│ ║ Δ replay.full(~s, name, record, body, file)
+│ ║ Δ replay.full(~s, name, record, body, file, used)
 │ ║ ├ added        → ↑ scan(at + used)
 │ ║ ├ updated      → ↑ scan(at + used)
 │ ║ ├ invalid      → ■ invalid {at}

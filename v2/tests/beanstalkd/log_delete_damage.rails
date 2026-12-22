@@ -1,4 +1,5 @@
 import "delete_ticket.rails" as ticket
+import "log_known.rails" as known
 import "log_tail.rails" as note
 import "log_upload.rails" as upload
 import "log_writers.rails" as view
@@ -9,6 +10,7 @@ import "../../applications/beanstalkd/log_writers.rails" as series
 import "../../applications/beanstalkd/session.rails" as session
 import "../../applications/beanstalkd/tube_heads.rails" as heads
 import "../../applications/beanstalkd/tube_index.rails" as index
+import "../../applications/beanstalkd/log_living.rails" as living
 
 ┄ This index has every head but no place for a ready one, so a
 ┄ change is refused only after it was made.
@@ -37,7 +39,7 @@ pub control harm(q: &~session.queue, key: jobs.ticket, kind: u8) ■ set │ bro
 
 pub control group(limit: u32, files: bool) ■ opened {value: series.writers} │ broken
     uses file.write
-│ ? ¬files → ■ opened {series.writers {8, limit, []}}
+│ ? ¬files → ■ opened {series.writers {8, limit, [], living.order {usize.max, 0, 0, []}}}
 │ Δ series.restore(8, limit, 1)
 │ ├ opened {w}   → ■ opened {▾w}
 │ ├ unsupported  → ■ broken
@@ -79,6 +81,10 @@ pub control remove(state: u8, kind: u8)
 │ Δ ticket.seed(~q, ~book, ~foreign, key, state): ready │ broken → ■ broken
 │ Δ harm(~q, key, kind): set │ broken → ■ broken
 │ Δ group(256, kind ≠ 2): opened {~w} │ broken → ■ broken
+│ Δ known.enter(~w, q.pool.directory)
+│ ├ entered
+│ └ broken →
+│   ┆ Δ series.close(▾w, false): closed → ■ broken │ failed → ■ broken
 │ Δ erase(~q, ~w, ~book, kind): code {tag}
 │ Δ view.snapshot(w): seen {rows}
 │ ~extra: usize := 0

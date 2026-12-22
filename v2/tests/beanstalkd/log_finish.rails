@@ -11,7 +11,7 @@ import "../../applications/beanstalkd/tubes.rails" as catalog
 control change(s: &~replay.book, id: u8, bury: bool) ■ changed │ broken
 │ ~r := log.record {u64(id), 20 + u32(id), 0, 45000000000, 4, 0, 0, 1, 0, 0, 1, 0, 0}
 │ ? bury → r.state ← 3
-│ Δ replay.short(~s, r)
+│ Δ replay.short(~s, r, 84)
 │ ├ removed      → ? bury → ■ broken
 │ ├ updated      → ? ¬bury → ■ broken
 │ ├ skipped      → ■ broken
@@ -30,7 +30,7 @@ control setup(s: &~replay.book) ■ loaded │ broken
 │ ║ ~r := log.record {u64(id), 100 + u32(id), 0, 45000000000, 4, 0, 100, 0, 0, 0, 0, 0, 1}
 │ ║ ? id = 5 → r.state ← 4
 │ ║ ? id = 6 → r.state ← 2
-│ ║ Δ replay.full(~s, name, r, [0, id], 1)
+│ ║ Δ replay.full(~s, name, r, [0, id], 1, 100)
 │ ║ ├ added
 │ ║ ├ updated      → ■ broken
 │ ║ ├ invalid      → ■ broken

@@ -1,14 +1,16 @@
+import "log_living.rails" as living
 import "log_preallocate.rails" as prepare
 import "log_shutdown.rails" as shutdown
 import "log_slot.rails" as entry
 
-┄ File numbers are consecutive. Only the first can contain records.
-pub struct writers {first: u32, limit: u32, files: [entry.slot]}
+┄ File numbers are consecutive. Only the first can contain records. The jobs
+┄ are all that the log holds, with those in files that are closed.
+pub struct writers {first: u32, limit: u32, files: [entry.slot], jobs: living.order}
 
 pub control close(w: writers, trim: bool)
     ■ closed │ failed {count: usize}
     uses file.write
-│ writers {first, limit, files} := ▾w
+│ writers {first, limit, files, jobs} := ▾w
 │ forward shutdown.close(▾files, trim)
 ╵
 
@@ -64,5 +66,6 @@ pub control restore(first: u32, limit: u32, jobs: u64)
 │ ║ files.push(▾value)
 │ ║ ? at ≥ last → □
 │ ║ ↑ more(at + 1)
-│ ■ opened {writers {first, limit, ▾files}}
+│ Δ living.create(): made {none}
+│ ■ opened {writers {first, limit, ▾files, none}}
 ╵
