@@ -447,7 +447,13 @@ fn fuzz_command(arguments: &[String]) -> Result<bool, String> {
             );
         }
         for seed in first..first + count {
-            if let Some(source) = fuzz::rails_walk_source(seed, options.fuel) {
+            for source in [
+                fuzz::rails_walk_source(seed, options.fuel),
+                fuzz::generic_source(seed, options.fuel),
+            ]
+            .into_iter()
+            .flatten()
+            {
                 println!("┄ seed {seed}\n{source}");
             }
         }
