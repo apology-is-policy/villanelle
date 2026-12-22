@@ -99,7 +99,7 @@ class File:
                 if self.v(e - 1) == ",": e -= 1
                 if self.v(j + 1) != "{": self.cond(j + 1, e)
             elif k == "id" and x in ("true", "false") and i not in pat and self.v(i - 1) in ("(", ",", "=", ":", "{", "=>", ";", "}") and self.v(i + 1) in (")", ",", ";", "}"): self.flip(i, i + 1)
-            elif k == "op" and x in ("+", "-") and self.v(i + 1) == "1" and i and self.endop(i - 1): self.add("one", i + 1, i + 2, "crate::mutant::one(@", ")")
+            elif k == "op" and x in ("+", "-") and self.v(i + 1) == "1" and i and self.endop(i - 1): self.add("one", i + 1, i + 2, "crate::mutant::one(@, ", ")")
             elif k == "id" and x == "let" and self.v(i - 1) not in ("if", "while", "&&", "("):
                 e = self.right(i + 1, {";"}); q = self.right(i + 1, {"=", ";"})
                 if self.v(e) == ";" and self.v(q) == "=" and self.v(e - 1) == ")":
