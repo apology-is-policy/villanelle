@@ -1,0 +1,9 @@
+import "lib/trial.rails" as mail
+
+function u32(n: u32): u32 := 99
+
+pub control sample() ■ answer {n: u32}
+│ forward mail.bound()
+╵
+
+//! run sample() => done answer {7}
