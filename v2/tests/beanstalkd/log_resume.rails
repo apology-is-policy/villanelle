@@ -3,7 +3,7 @@ import "../../applications/beanstalkd/log_record.rails" as log
 import "../../applications/beanstalkd/log_resume.rails" as start
 import "../../applications/beanstalkd/session.rails" as session
 
-control append(s: &~replay.book, n: u8, source: u32) ■ loaded │ broken
+pub control append(s: &~replay.book, n: u8, source: u32) ■ loaded │ broken
 │ names: [string] := ["default", "red", "green", "green", "red"]
 │ ~id: u8 := 0
 │ ∀ name ∈ names
@@ -23,7 +23,7 @@ control append(s: &~replay.book, n: u8, source: u32) ■ loaded │ broken
 │ ■ loaded
 ╵
 
-control delete_first(s: &~replay.book) ■ deleted │ broken
+pub control delete_first(s: &~replay.book) ■ deleted │ broken
 │ r := log.record {1, 20, 0, 45000000000, 3, 0, 100, 0, 0, 0, 0, 0, 0}
 │ Δ replay.short(~s, r)
 │ ├ removed      → ■ deleted
