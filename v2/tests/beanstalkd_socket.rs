@@ -506,3 +506,13 @@ fn stop_removing_files_at_the_first_failed_unlink() {
         "22 file histories, 15 retries, one gap and rejected names\n",
     );
 }
+
+#[test]
+fn reopen_a_migrated_job_after_a_failed_write_or_removal() {
+    fixture(
+        "log_real_move",
+        &["directory", "writer", "segment", "scan", "clock"],
+        Some("tests/beanstalkd/log_real_move.rails"),
+        "65 migration attempts and 130 fresh views after closing the writers\n",
+    );
+}

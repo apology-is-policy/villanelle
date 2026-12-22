@@ -1,0 +1,75 @@
+import "log_session.rails" as startup
+import "../../applications/beanstalkd/clock.rails" as clock
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/log_migrate.rails" as migration
+import "../../applications/beanstalkd/log_ready.rails" as restart
+import "../../applications/beanstalkd/log_retained.rails" as retained
+import "../../applications/beanstalkd/log_retire.rails" as cleanup
+import "../../applications/beanstalkd/log_writers.rails" as series
+import "../../applications/beanstalkd/session.rails" as session
+
+┄ The driver created the listed files and holds the directory
+┄ lock. With one live job its old full record is necessarily
+┄ the first. After a successful copy it is safe to retire the
+┄ prefix in this test of a clean shutdown.
+control copy_one(q: &~session.queue, w: &~series.writers, numbers: [u32])
+    ■ seen {values: [u64]} │ broken
+    uses file.write
+│ ? len(q.pool.directory.index) ≠ 1 → ■ broken
+│ Δ jobs.locate(q.pool.directory, 1): found {key} │ missing → ■ broken
+│ Δ retained.begin(numbers, w.first): made {~files} │ inconsistent → ■ broken
+│ Δ retained.read(files, w.first): head {oldest, sealed} │ inconsistent → ■ broken
+│ ~header: [u8] := []
+│ ~removed: u32 := 0
+│ ~failed: u32 := 0
+│ ~tag: u64 := 0
+│ Δ migration.one(~w, files, ~q.pool, q.tubes, key, ~header)
+│ ├ moved {old, number, bytes} →
+│ │ ┆ ? old ≠ oldest ∨ number ≠ w.first ∨ bytes ≠ 92 → ■ broken
+│ │ ┆ Δ cleanup.retire(~files, w.first, number)
+│ │ ┆ ├ retired {count, left} →
+│ │ ┆ │ ┆ ? left ≠ 0 → ■ broken
+│ │ ┆ │ ┆ removed ← count
+│ │ ┆ ├ failed {at, count} →
+│ │ ┆ │ ┆ tag ← 4
+│ │ ┆ │ ┆ failed ← at
+│ │ ┆ │ ┆ removed ← count
+│ │ ┆ └ inconsistent → ■ broken
+│ ├ recent       → tag ← 1
+│ ├ too_large    → tag ← 2
+│ ├ failed       → tag ← 3
+│ ├ missing      → ■ broken
+│ ├ inconsistent → ■ broken
+│ ├ no_space     → ■ broken
+│ ├ invalid      → ■ broken
+│ ├ full         → ■ broken
+│ └ stopped      → ■ broken
+│ Δ jobs.read(q.pool.directory, key): found {job} │ missing → ■ broken
+│ Δ retained.read(files, w.first): head {front, rest} │ inconsistent → ■ broken
+│ ? len(w.files) ≠ 1 → ■ broken
+│
+│ ■ seen {[
+│     tag, u64(oldest), u64(sealed), u64(removed), u64(failed),
+│     u64(front), u64(rest),
+│     u64(job.file), u64(w.first),
+│     u64(w.files[0].used), u64(w.files[0].reserved)]}
+╵
+
+pub control first(limit: u32, numbers: [u32]) ■ seen {values: [u64]} │ broken
+    uses clock.read, file.read, file.write
+│ Δ restart.restore(65535, 65536, limit, clock.source.fixed {2})
+│ ├ ready {~q, ~w}
+│ └ failed → ■ broken
+│ Δ copy_one(~q, ~w, numbers)
+│ ├ seen {values} →
+│ │ ┆ Δ series.close(▾w, true): closed → ■ seen {values} │ failed → ■ broken
+│ └ broken →
+│   ┆ Δ series.close(▾w, false): closed → ■ broken │ failed → ■ broken
+╵
+
+pub control after(now: i64)
+    ■ seen {values: [u64], name: string, data: [u8]}
+    ■ refused │ unsupported │ too_small │ exhausted │ inconsistent
+    uses file.read
+│ forward startup.inspect(601, now, 1)
+╵
