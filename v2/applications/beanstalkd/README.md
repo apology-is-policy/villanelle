@@ -2,9 +2,9 @@
 
 The target is the job queue at upstream revision
 [`25085c5f`](https://github.com/beanstalkd/beanstalkd/tree/25085c5f).
-The loopback [server](#starting-the-server) keeps its jobs in memory, in
+The [server](#starting-the-server) keeps its jobs in memory, in
 any number of named tubes. It handles all the commands of the protocol
-across several TCP connections, and protocol errors. A worker that
+over loopback TCP or a Unix socket, and protocol errors. A worker that
 watches several tubes gets the most urgent job of them all. See the
 [upstream tests](#running-upstream-tests) run against both servers.
 Persistence in the server remains ahead.
@@ -673,10 +673,25 @@ The first line on stdout gives the address, for example
 `127.0.0.1:51345`. Without options the server listens on
 `127.0.0.1:11300` and accepts jobs up to 65,535 bytes.
 `-p 0` requests an available port. Use `-z` to change the
-job limit. Only the loopback address is accepted for `-l`.
-These options take unsigned decimal numbers or the literal
-address. Other upstream options such as the log directory are
-unsupported. A failed announcement stops the server.
+job limit. Both numbers use unsigned decimal notation.
+
+Use `-l 127.0.0.1` for loopback or `-l unix:path` for a Unix
+socket. The last `-l` wins. A local listener accepts a valid
+`-p` option and leaves the port unused. The caller supplies
+the name, so the readiness line is simply `unix` even if the
+name contains a newline. A failed announcement stops the server.
+The log directory option is still unsupported.
+
+To run a local listener in a new private directory, use
+
+```sh
+dir=$(mktemp -d) || exit 1
+/tmp/queue -l "unix:$dir/queue"
+rmdir "$dir"
+```
+
+A server that stops normally removes its socket, and one that starts takes
+the name of a killed server ([local socket ownership](#local-socket-ownership)).
 
 Send SIGINT or SIGTERM to stop accepting, cancel pending
 operations and close the connections. A second stop signal forces
@@ -709,7 +724,7 @@ MACOSX_DEPLOYMENT_TARGET=15.0 CC=clang TEST_CC=gcc-15 \
     applications/beanstalkd/tests/upstream.sh "$clone" /tmp/queue
 ```
 
-Both runs printed 52 dots and `PASS`. The selection covers unknown
+Both runs print 54 dots and `PASS`. The selection covers unknown
 commands, recovery after a long header, job size, priority and
 delay, peeking, deleting a ready job, kicking a delayed job by
 ID, job reports, tube reports and malformed requests. In
@@ -738,8 +753,13 @@ Eight cases use named tubes: `multi_tube`, `underscore`, `2cmdpacket`,
 `use_tube_long` and `longest_command`. To run only these, give
 `--named` after the executable.
 
-The selection covers 52 of 63 cases in `testserv.c`. Two more use
-Unix sockets and nine concern the log.
+`peek_ok_unix` and `unix_auto_removal` use a Unix socket; `--unix` runs
+only these. The second starts a server twice on one path. The port removes
+its socket when it stops, so the case passes without the
+[takeover](#local-socket-ownership) that it is named after.
+
+The selection covers 54 of 63 cases in `testserv.c`. The other nine concern
+the log.
 
 `tests/both.sh "$clone" /tmp/queue` runs this selection and then the
 twelve clients of the sections below that end by themselves. The job
@@ -1815,3 +1835,22 @@ The commands of a connection use the following operations.
 From `v2`, run `cargo test --test beanstalkd_jobs disconnect_drops_watch_zero`
 for the two orders after a disconnect. The first case follows
 the upstream client above.
+
+## Local socket ownership
+
+`listener.local` takes the bytes of a file name and gives a listener that
+accepts and closes like any other. The host keeps a copy of the name. Use a
+directory that nobody else can write to.
+
+- *A name in use.* If another server listens there, or if the name belongs to
+  something that is not a socket, the call fails and nothing changes. To find
+  out, the host connects once. The other server sees a connection that ends
+  without a command.
+- *A name left behind.* A server that was killed leaves its socket. Nobody
+  answers there, so the port removes it and takes the name. The original
+  removes any socket it finds, also that of a running server.
+- *Closing.* The port removes its own socket, and only if the name still has
+  the device and inode of that socket.
+
+Each check and the removal after it are two steps, and another process can
+act between them.

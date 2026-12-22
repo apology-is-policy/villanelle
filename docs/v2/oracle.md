@@ -21446,6 +21446,27 @@ out of the same list. The numbers above are those of the last tree: 717 breaks
 fail a test, 15 stood in dropped code and 12 change nothing that a program can
 show.
 
+### 16.617 The server listens on a Unix socket, 22 December 2026
+
+`queue -l unix:path` listens on a file name instead of a port. The name is a
+range of bytes, so it need not be text, and the server announces only `unix`.
+It refuses a name on which another server listens and any file that is not a
+socket. It takes the name of a socket that nobody listens on, which is what a
+killed server leaves. The original removes any socket it finds, also that of a
+running server. On closing, the port removes its own socket and no other
+object that has taken the name since.
+
+`listener.rails` has nine new cases and `local.rails` 24. `local_test.c` runs
+the host against real sockets, with seventeen failures of the system calls.
+`endpoints.rs` drives the executable, with a killed server among the cases.
+`tests/both.sh` now runs 54 of the 63 cases of `testserv.c`, two of them on Unix
+sockets. The other nine concern the log. On hosted Linux the 54 cases and eight
+clients pass on both servers.
+
+Of two breaks of the changed lines one fails a case. The other takes the limit
+itself where the limit is equal, which is the same number. Drafted by Astra.
+Taking an abandoned name was added in the review: the draft refused it.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

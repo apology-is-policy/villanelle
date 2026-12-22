@@ -1,5 +1,5 @@
 #!/bin/sh
-# Run the 52 upstream cases and twelve clients on both servers.
+# Run the 54 upstream cases and twelve clients on both servers.
 #
 # On Linux stall.rs, cross_lease.rs, copy_lifetime.rs and reader.rs are
 # left out: each waits for the deadline of a quiet connection. The
@@ -49,4 +49,4 @@ if [ -n "$failed" ]; then
     echo "failed:$failed" >&2
     exit 1
 fi
-echo "52 cases and $passed clients on both servers"
+echo "54 cases and $passed clients on both servers"
