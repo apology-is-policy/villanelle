@@ -764,3 +764,12 @@ fn a_failed_close_does_not_stop_later_writers_from_closing() {
         94,
     );
 }
+
+#[test]
+fn a_job_changes_its_body_source_only_after_a_full_write_succeeds() {
+    check_transport(
+        "tests/beanstalkd/log_publish.rails",
+        include_str!("beanstalkd/log_publish.rails"),
+        67,
+    );
+}
