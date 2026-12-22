@@ -7,39 +7,36 @@
 use std::{
     collections::BTreeMap,
     env, fs,
-    io::{BufRead, BufReader, ErrorKind, Read, Write},
-    net::{TcpListener, TcpStream},
+    io::{BufRead, BufReader, Read, Write},
+    os::unix::net::UnixStream,
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
-    sync::Mutex,
+    sync::atomic::{AtomicUsize, Ordering},
     thread,
     time::{Duration, Instant},
 };
 
 const REQUESTS: usize = 160;
 
-/// One start at a time, so that no other takes the free port.
-static STARTING: Mutex<()> = Mutex::new(());
+static STARTED: AtomicUsize = AtomicUsize::new(0);
 
 struct Server {
     name: String,
     child: Child,
-    peer: BufReader<TcpStream>,
+    peer: BufReader<UnixStream>,
 }
 
 impl Server {
-    fn start(exe: &Path, port: bool, dir: &Path) -> Self {
-        let _one = STARTING.lock().unwrap();
+    fn start(exe: &Path, dir: &Path) -> Self {
         let limit = Duration::from_secs(20);
-        let free = TcpListener::bind("127.0.0.1:0").unwrap();
-        let addr = free.local_addr().unwrap();
-        drop(free);
-        let mut command = Command::new(exe);
-        if !port {
-            command.args(["-l", "127.0.0.1"]);
-        }
-        let mut child = command
-            .args(["-p", &addr.port().to_string(), "-b"])
+        // A socket of its own: a free TCP port can be taken by another
+        // program before the server listens on it.
+        let count = STARTED.fetch_add(1, Ordering::Relaxed);
+        let path = dir.with_file_name(format!("{count}.socket"));
+        let mut child = Command::new(exe)
+            .arg("-l")
+            .arg(format!("unix:{}", path.display()))
+            .arg("-b")
             .arg(dir)
             .args(["-s", "4096", "-f", "0"])
             .stdout(Stdio::null())
@@ -48,16 +45,13 @@ impl Server {
         let begun = Instant::now();
         let stream = loop {
             assert_eq!(child.try_wait().unwrap(), None, "{exe:?} exited");
-            match TcpStream::connect_timeout(&addr, limit) {
+            match UnixStream::connect(&path) {
                 Ok(stream) => break stream,
-                Err(e) if e.kind() == ErrorKind::ConnectionRefused && begun.elapsed() < limit => {
-                    thread::sleep(Duration::from_millis(5));
-                }
+                Err(_) if begun.elapsed() < limit => thread::sleep(Duration::from_millis(5)),
                 Err(e) => panic!("{exe:?}: {e}"),
             }
         };
         stream.set_read_timeout(Some(limit)).unwrap();
-        stream.set_nodelay(true).unwrap();
         Self {
             name: format!("{exe:?} on {dir:?}"),
             child,
@@ -72,7 +66,8 @@ impl Server {
         if let Err(e) = sent.and_then(|()| self.peer.read_line(&mut line)) {
             let end = request.iter().position(|&b| b == b'\r').unwrap();
             let text = String::from_utf8_lossy(&request[..end]);
-            panic!("{}: no reply to {text}: {e}", self.name);
+            let ended = self.child.try_wait().unwrap();
+            panic!("{} ({ended:?}): no reply to {text}: {e}", self.name);
         }
         let words: Vec<_> = line.split_whitespace().collect();
         let mut body = Vec::new();
@@ -217,8 +212,8 @@ fn track(jobs: &mut BTreeMap<u64, State>, request: &[u8], reply: &str) {
 fn compare(port: &Path, upstream: &Path, root: &Path, seed: u64) -> [u64; 2] {
     let dirs: [PathBuf; 2] = ["port", "upstream"].map(|n| root.join(format!("{n}-{seed}")));
     dirs.iter().for_each(|d| fs::create_dir(d).unwrap());
-    let mut a = Server::start(port, true, &dirs[0]);
-    let mut b = Server::start(upstream, false, &dirs[1]);
+    let mut a = Server::start(port, &dirs[0]);
+    let mut b = Server::start(upstream, &dirs[1]);
     let mut r = Random(seed);
     let mut jobs = BTreeMap::new();
     let mut made = 0;
@@ -247,8 +242,8 @@ fn compare(port: &Path, upstream: &Path, root: &Path, seed: u64) -> [u64; 2] {
     }
     a.stop();
     b.stop();
-    let mut a = Server::start(port, true, &dirs[1]);
-    let mut b = Server::start(upstream, false, &dirs[0]);
+    let mut a = Server::start(port, &dirs[1]);
+    let mut b = Server::start(upstream, &dirs[0]);
     for id in 1..=made {
         let one = a.job(id);
         assert_eq!(one, b.job(id), "seed {seed}: job {id} after a restart");
