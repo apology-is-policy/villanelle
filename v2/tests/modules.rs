@@ -2140,3 +2140,72 @@ fn a_later_template_must_not_erase_a_faulty_body_rs32() {
         refused_rs29(entry, &pair, "C1", "is declared twice");
     }
 }
+
+#[test]
+fn a_trait_cannot_capture_a_control_that_lends_a_result_rs31() {
+    let entry = caller_rs29("");
+    for signature in [
+        "control peek(with: &self, ticket: &outcome<present>) ■ good",
+        "control peek(with: &self, ticket: &tag<outcome<present>>) ■ good",
+        "control peek(with: &self) ■ good {x: [outcome<present>]}",
+    ] {
+        let library = format!(
+            "struct tag<t> {{v: u32}}
+
+trait watcher
+│ {signature}
+╵
+
+{}",
+            library_rs29("│ ■ answer {7}")
+        );
+        let plain = "control present(n: u32) ■ yes {v: u32}\n│ ■ yes {n}\n╵";
+        done_and_accepted_rs29(&entry, &format!("{library}\n\n{plain}"));
+        for declaration in [
+            "control present(n: &u32) ■ yes {v: &u32 ∈ n}\n│ ■ yes {n}\n╵",
+            "control present(n: &~u32) ■ yes {v: &~u32 ∈ n}\n│ ■ yes {~n}\n╵",
+            "view struct window<t> {a: &t}\n\ncontrol present(n: &u32) ■ yes {v: window<u32> ∈ n}\n│ ■ yes {window {n}}\n╵",
+            "control present(n: &u32) ■ yes {v:u32} │ other {v: &u32 ∈ n}\n│ ■ yes {8}\n╵",
+        ] {
+            let bad = format!("{library}\n\n{declaration}");
+            refused_rs29(&entry, &bad, "T6", "holds a borrow or a view");
+            // With a declared outcome of that name the type captures
+            // the outcome, even when the control has a borrowed result.
+            done_and_accepted_rs29(&entry, &format!("{bad}\n\noutcome present: yes {{v: u32}}"));
+        }
+    }
+}
+
+#[test]
+fn a_captured_associated_type_has_to_exist_without_uses_rs31() {
+    let entry = caller_rs29("");
+    let library = format!(
+        "struct eye {{x: u32}}
+
+struct tag<t> {{v: u32}}
+
+trait watcher
+│ type bag
+│ control peek(with: &self) ■ good
+╵
+
+implement watcher for eye
+│ type bag := tag<outcome<present>>
+│ control peek(with: &self) ■ good
+│ │ ■ good
+│ ╵
+╵
+
+{}",
+        library_rs29("│ ■ answer {7}")
+    );
+    for ty in ["outcome<present>", "tag<outcome<present>>"] {
+        let base = library.replace("tag<outcome<present>>", ty);
+        let valid = format!("{base}\n\ncontrol present(n: u32) ■ yes {{v: u32}}\n│ ■ yes {{n}}\n╵");
+        done_and_accepted_rs29(&entry, &valid);
+        let bad =
+            format!("{base}\n\ncontrol present(n: &u32) ■ yes {{v: &u32 ∈ n}}\n│ ■ yes {{n}}\n╵");
+        refused_rs29(&entry, &bad, "T6", "holds a borrow or a view");
+        refused_rs29(&entry, &base, "C1", "is not a declared outcome or control");
+    }
+}

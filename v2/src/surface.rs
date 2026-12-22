@@ -5317,6 +5317,15 @@ struct TraitUse {
 struct TraitTypes {
     data: HashMap<String, WrittenFields>,
     later: Vec<TraitUse>,
+    captures: Vec<(String, usize, u32)>,
+}
+
+fn missing_contract(line: u32, name: &str) -> Error {
+    Error {
+        line,
+        clause: "C1",
+        message: format!("`{name}` is not a declared outcome or control"),
+    }
 }
 
 impl Held {
@@ -5324,13 +5333,7 @@ impl Held {
         let (clause, why) = match self {
             Self::Cell => ("W16", OPENS_NO_CELL),
             Self::Link => ("W17", GIVES_NO_PROMISE),
-            Self::Contract(name) => {
-                return Error {
-                    line,
-                    clause: "C1",
-                    message: format!("`{name}` is not a declared outcome or control"),
-                };
-            }
+            Self::Contract(name) => return missing_contract(line, &name),
         };
         Error {
             line,
@@ -5341,6 +5344,45 @@ impl Held {
 }
 
 impl TraitTypes {
+    /// [T6] A capture has to be a type even if no value of it
+    /// will be stored. Remember all occurrences in the written
+    /// type, including unused arguments and associated types.
+    fn remember_captures(&mut self, ty: &Type, file: usize, line: u32) {
+        let mut pending = vec![ty];
+        while let Some(ty) = pending.pop() {
+            match ty {
+                Type::OutcomeNamed(name) => {
+                    self.captures.push((name.clone(), file, line));
+                }
+                Type::Ref(_, inner)
+                | Type::Cell(inner)
+                | Type::Box(inner)
+                | Type::Vector(inner)
+                | Type::Promise(inner)
+                | Type::Future(inner) => {
+                    pending.push(inner);
+                }
+                Type::Map(key, value) => {
+                    pending.push(value);
+                    pending.push(key);
+                }
+                Type::Applied(_, arguments) => pending.extend(arguments.iter().rev()),
+                Type::Callable(callable) => {
+                    match &callable.result {
+                        CallableResult::Function(value) => pending.push(value),
+                        CallableResult::Control(choices) => {
+                            for (_, fields) in choices.iter().rev() {
+                                pending.extend(fields.iter().rev().map(|(_, ty)| ty));
+                            }
+                        }
+                    }
+                    pending.extend(callable.parameters.iter().rev());
+                }
+                _ => {}
+            }
+        }
+    }
+
     /// Preserve the original type, location and scope where a
     /// signature reaches a contract that has yet to be elaborated.
     fn check(
@@ -5351,6 +5393,7 @@ impl TraitTypes {
         line: u32,
         what: impl FnOnce() -> String,
     ) -> Result<(), Error> {
+        self.remember_captures(ty, file, line);
         let Some(held) = written_type_holds(ty, &self.data, scope, None) else {
             return Ok(());
         };
@@ -5376,8 +5419,9 @@ impl TraitTypes {
         mut self,
         declarations: &[Declaration],
         files: &[Option<String>],
+        elaborator: &Elaborator,
     ) -> Result<(), Error> {
-        if self.later.is_empty() {
+        if self.later.is_empty() && self.captures.is_empty() {
             return Ok(());
         }
         let mut contracts = HashMap::new();
@@ -5413,6 +5457,22 @@ impl TraitTypes {
                         });
                 }
                 _ => {}
+            }
+        }
+        for (name, file, line) in self.captures {
+            let Some(payloads) = contracts.get(name.as_str()) else {
+                return Err(missing_contract(line, &name).within(files[file].as_deref()));
+            };
+            if payloads
+                .iter()
+                .flat_map(|alt| &alt.fields)
+                .any(|field| elaborator.is_borrow_or_view(&field.ty))
+            {
+                return Err(Error {
+                    line,
+                    clause: "T6",
+                    message: format!("`outcome⟨{name}⟩` is no type: a payload of `{name}` holds a borrow or a view"),
+                }.within(files[file].as_deref()));
             }
         }
         for item in self.later {
@@ -13446,6 +13506,7 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
     let mut trait_types = TraitTypes {
         data: written_fields(&top_decls),
         later: Vec::new(),
+        captures: Vec::new(),
     };
     let payloads_of: HashMap<String, Vec<Parameter>> = top_decls
         .iter()
@@ -13644,7 +13705,7 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
     }
 
     if instances.is_empty() {
-        trait_types.finish(&declarations, &files)?;
+        trait_types.finish(&declarations, &files, &elaborator)?;
         // [F3]: The effect of a private defined control is inferred as the
         // union of the effects of the operations it calls.
         infer_private_effects(&mut declarations, &HashMap::new());
@@ -13664,7 +13725,7 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
 
     // The instances that the uses of the generic declarations name ([U24]).
     let (program, resolved) = make_instances(&mut elaborator, &instances, declarations, &within)?;
-    trait_types.finish(&program.declarations, &files)?;
+    trait_types.finish(&program.declarations, &files, &elaborator)?;
     // Capture the closed controls before either the surface tree or a typed
     // copy is exposed. make_instances already resolves this exact program.
     let guarded_merges = resolved
