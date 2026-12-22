@@ -2,13 +2,12 @@
 
 The target is the job queue at upstream revision
 [`25085c5f`](https://github.com/beanstalkd/beanstalkd/tree/25085c5f).
-The [server](#starting-the-server) keeps its jobs in memory, in
-any number of named tubes. It handles all the commands of the protocol
+The [server](#starting-the-server) keeps its jobs in memory or in
+[a log on disk](#keeping-jobs-on-disk), in any number of named tubes. It handles all the commands of the protocol
 over loopback TCP or a Unix socket, and protocol errors. A worker that
 watches several tubes gets the most urgent job of them all. See the
 [upstream tests](#running-upstream-tests) run against both servers.
-The modules for the log read, open and write its files, and are tested
-without the server, which does not open a log yet.
+Either server reads the log of the other.
 
 ## Reading one request
 
@@ -681,7 +680,6 @@ socket. The last `-l` wins. A local listener accepts a valid
 `-p` option and leaves the port unused. The caller supplies
 the name, so the readiness line is simply `unix` even if the
 name contains a newline. A failed announcement stops the server.
-The log directory option is still unsupported.
 
 To run a local listener in a new private directory, use
 
@@ -702,8 +700,31 @@ jobs remain available. A put already in progress gets `DRAINING`
 after a valid trailer, even if its header arrived before the signal.
 Format, size and trailer errors keep their own replies.
 
-Jobs are held only in memory. Run
-`cargo test --test beanstalkd_server` to exercise the process.
+Run `cargo test --test beanstalkd_server` to exercise the process.
+
+## Keeping jobs on disk
+
+```sh
+/tmp/queue -b DIRECTORY -s 10485760
+```
+
+With `-b` the server writes every put, deletion, burial, delayed release and
+kick to numbered files in that directory before it answers, and brings the jobs
+back when it starts again. The directory must exist, and only one server at a
+time can use it. `-s` sets the size of a file, from 4 to 2,147,479,552 bytes; the
+size here is the one it takes without the option. A job and its deletion must
+fit into one file: 174 bytes, the name of the tube and the body. A larger job
+gets `OUT_OF_MEMORY`.
+
+- *A killed server.* A record that was not finished is ignored at the next
+  start. No client had an answer for it.
+- *Damaged files.* Any other fault stops the start with the name of the file and
+  the byte, and changes nothing. The original warns, leaves out the rest of
+  that file and starts without its jobs.
+- *A failed write* stops the server: the client gets no answer, and the other
+  connections are closed. The original warns, goes on without its log and
+  answers `INSERTED` for jobs that a restart loses.
+- *A port in use* is found before the log is opened.
 
 ## Running upstream tests
 
@@ -759,10 +780,14 @@ only these. The second starts a server twice on one path. The port removes
 its socket when it stops, so the case passes without the
 [takeover](#local-socket-ownership) that it is named after.
 
-The selection covers 54 of 63 cases in `testserv.c`. The other nine concern
-the log.
+`--binlog` runs six cases on the log: `binlog_empty_exit`, `binlog_bury`,
+`binlog_basic`, `binlog_size_limit`, `binlog_allocation` and `binlog_read`. They
+start a server twice on one directory.
 
-`tests/both.sh "$clone" /tmp/queue` runs this selection and then the
+The two selections cover 60 of the 63 cases in `testserv.c`. The other three
+concern a full disk and the log of the first versions.
+
+`tests/both.sh "$clone" /tmp/queue` runs both selections and then the
 twelve clients of the sections below that end by themselves. The job
 `queue` of the workflow `.github/workflows/v2.yml` does the same on
 Linux for every push to `main` that changes `v2`. The programs that
@@ -1093,6 +1118,14 @@ rustc --edition 2024 -D warnings applications/beanstalkd/tests/log_recovery.rs -
 First buried 2 -> 1, buries 1 -> 2, priority 2 -> 13, total jobs 5 -> 0, next ID 6
 ```
 
+With the port's executable as a second argument the program lets each server
+write four logs, in files of 184, 256, 512 and 4,096 bytes, and starts both
+servers on each. It prints
+
+```text
+8 queues and 16 restarts, every reader recovered four jobs and issued ID 6
+```
+
 The priority is that of job 3. Upstream writes a release to the log
 only for a nonzero delay. A kick does write an update, so job 4 is
 ready despite still reporting a delay of 3,600 seconds. Job 5 was
@@ -1127,6 +1160,16 @@ afterward. [The file reader](https://github.com/beanstalkd/beanstalkd/blob/25085
 compares the stored size, including CR LF, with the same limit.
 The Rails reader deliberately compares the payload length on both
 paths. It reports an oversized record with its offset.
+
+`log_interop.rs` takes the port's executable and the original and starts each on
+the other's logs, with limits of 13, 16 and 65,535 bytes. It prints
+
+```text
+60 restarts, 30 recovered, 6 refused, 12 missing upstream, 12 never inserted
+```
+
+The port refuses to start where a job in the log is over its limit. The original
+starts, and an accepted job is missing.
 
 ## Replaying two upstream files
 

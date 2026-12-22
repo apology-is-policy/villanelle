@@ -11,6 +11,8 @@ mod draining;
 mod endpoints;
 #[path = "../applications/beanstalkd/tests/half_close.rs"]
 mod half_close;
+#[path = "../applications/beanstalkd/tests/journal.rs"]
+mod journal;
 #[path = "../applications/beanstalkd/tests/observer.rs"]
 mod observer;
 #[path = "../applications/beanstalkd/tests/offer_order.rs"]
@@ -35,7 +37,7 @@ use std::{
 use traffic::connect;
 
 fn exercise(exe: &Path) {
-    let usage = "usage: queue [-l 127.0.0.1|unix:path] [-p port] [-z max-job-bytes]\n";
+    let usage = "usage: queue [-l 127.0.0.1|unix:path] [-p port] [-z max-job-bytes] [-b directory] [-s file-bytes]\n";
     Server::spawn(exe, &["-h"]).expect(0, usage, "");
     for args in [
         &["-l", "0.0.0.0"][..],
@@ -51,7 +53,17 @@ fn exercise(exe: &Path) {
         &["-z", "18446744073709551616"],
         &["-z", " 2"],
         &["-z"],
-        &["-b", "unused"],
+        &["-b"],
+        &["-b", ""],
+        &["-s"],
+        &["-s", ""],
+        &["-s+4"],
+        &["-s-4"],
+        &["-s", "3"],
+        &["-s", "2147479553"],
+        &["-s4294967300"],
+        &["-s4b"],
+        &["-x", "unused"],
         &["-"],
         &["ignored"],
     ] {
@@ -59,6 +71,7 @@ fn exercise(exe: &Path) {
     }
 
     endpoints::exercise(exe);
+    journal::exercise(exe);
 
     // Give the server a read-only stdout. A lost announcement must
     // terminate even if no connection or signal ever arrives.
