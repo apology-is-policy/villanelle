@@ -1874,14 +1874,14 @@ act between them.
 
 ## The log beside the original
 
-Nine scripts compare the modules of the log with the pinned server. Each
+Ten scripts compare the modules of the log with the pinned server. Each
 compiles its driver six times, for 32-bit and 64-bit indices at `-O0`, at `-O2`
 and with the address and undefined behaviour sanitizers, and works in a
 directory of its own that it removes. From the repository root, with `vn2` and
 `upstream` set to the compiler and to the server built from `25085c5f`
 
 ```sh
-for t in oldest index history tubes real_put real_delete rotation preallocate session; do
+for t in oldest index history tubes real_put real_delete rotation preallocate session alter; do
     v2/applications/beanstalkd/tests/log_$t.sh "$vn2" "$upstream"
 done
 ```
@@ -1906,4 +1906,5 @@ and takes a new one:
   its state.
 - `log_real_put.sh` writes the first put after a restart, and
   `log_real_delete.sh` the first deletion.
+- `log_alter.sh` writes a burial or a delayed release of a held job.
 - `log_rotation.sh` writes jobs whose records and deletions end in another file.

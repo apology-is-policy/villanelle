@@ -21733,6 +21733,24 @@ Eight change no run. Seven are arms that the same turn has just ruled out. The
 eighth is for a new file that cannot be opened, and a deletion opens none: its
 bytes are held since the put. Drafted by Astra.
 
+### 16.628 A burial and a delayed release are in the log, 22 December 2026
+
+- *What is written.* A burial and a release with a delay write 84 bytes. A touch
+  and a release without a delay write nothing, as in the original: after a
+  restart such a job is ready with the priority of its last record.
+- *Order.* `log_change.rails` checks the owner and the new deadline, reserves
+  the space, changes the job and writes its new state. If there is no space the
+  client keeps its reservation. If the write fails after the change the server
+  stops.
+
+Fixtures: `alter_ticket` (70 cases), `log_claim_update` (113) and `log_alter`
+(85). `log_alter_test.c` has 148 histories with a failure of the reservation or
+of the last byte, and `log_alter.sh` lets the original read 136 of the logs.
+`log_change_damage` (13) does the same with a harmed queue, and tells whether the
+job had already moved when the harm was found.
+
+BREAKS-B590-CP2 Drafted by Astra.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
