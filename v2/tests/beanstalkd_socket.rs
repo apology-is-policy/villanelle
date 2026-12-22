@@ -426,3 +426,13 @@ fn two_writes_from_a_live_job_survive_a_directory_restart() {
         "27 two-file histories and 81 recovered clients under a fresh lock\n",
     );
 }
+
+#[test]
+fn one_log_file_books_both_writes_and_keeps_the_last_complete_record() {
+    fixture(
+        "log_same_file",
+        &["directory", "writer"],
+        Some("tests/beanstalkd/log_same_file.rails"),
+        "567 histories checked at seven file limits with either final byte refused\n",
+    );
+}

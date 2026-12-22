@@ -1,0 +1,51 @@
+import "../../applications/beanstalkd/log_prefix.rails" as prefix
+import "../../applications/beanstalkd/log_tail.rails" as tail
+import "../../applications/beanstalkd/log_writers.rails" as series
+
+┄ Each of the original files holds three deletion records. Start
+┄ a further file for a two-record request, then give the first
+┄ short files just one record each.
+pub control prepare(w: &~series.writers, short: usize)
+    ■ charged {at: usize} │ broken
+    uses file.write
+│ Δ tail.book(~w, 168): booked {at} │ failed → ■ broken
+│ ? short > at → ■ broken
+│ ↻ more(i: usize := 0)
+│ ║ ? i ≥ short → ■ charged {at}
+│ ║ ? i ≥ len(w.files) → ■ broken
+│ ║ w.files[i].reserved ← 84
+│ ║ ↑ more(i + 1)
+╵
+
+control choose(w: &~series.writers, short: usize, damage: u8)
+    ■ seen {tag: u8, count: usize}
+    uses file.write
+│ Δ prepare(~w, short): charged {at} │ broken → ■ seen {9, 0}
+│ ? len(w.files) < 3 → ■ seen {9, 0}
+│ ? damage = 1 → w.files[1].used ← 5
+│ ? damage = 2 → w.files[1].reserved ← 253
+│ ? damage = 3 → w.files[0].used ← 5
+│ ? damage = 4 → w.files[1].reserved ← 168
+│ pos := ? damage = 5 → usize.max │ at
+│ Δ prefix.plan(w, 168, pos)
+│ ├ ordinary      → ■ seen {0, 0}
+│ ├ ready         → ■ seen {1, 0}
+│ ├ split {count} → ■ seen {2, count}
+│ └ inconsistent  → ■ seen {3, 0}
+╵
+
+pub control inspect(n: u32, short: usize, damage: u8)
+    ■ result {tag: u8, count: usize} │ broken
+    uses file.write
+│ Δ series.restore(61, 256, u64(n) * 3)
+│ ├ opened {~w}
+│ ├ unsupported  → ■ broken
+│ ├ too_small    → ■ broken
+│ ├ exhausted    → ■ broken
+│ ├ inconsistent → ■ broken
+│ ├ exists       → ■ broken
+│ └ failed       → ■ broken
+│ Δ choose(~w, short, damage): seen {tag, count}
+│ Δ series.close(▾w, false): closed │ failed → ■ broken
+│ ■ result {tag, count}
+╵

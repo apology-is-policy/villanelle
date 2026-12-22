@@ -1,0 +1,68 @@
+import "log_preallocate.rails" as prepare
+import "log_shutdown.rails" as shutdown
+import "log_slot.rails" as entry
+
+┄ File numbers are consecutive. Only the first can contain records.
+pub struct writers {first: u32, limit: u32, files: [entry.slot]}
+
+pub control close(w: writers, trim: bool)
+    ■ closed │ failed {count: usize}
+    uses file.write
+│ writers {first, limit, files} := ▾w
+│ forward shutdown.close(▾files, trim)
+╵
+
+control abandon(files: [entry.slot]) ■ released {errors: usize}
+    uses file.write
+│ Δ shutdown.close(▾files, false)
+│ ├ closed     → ■ released {0}
+│ └ failed {n} → ■ released {n}
+╵
+
+control next(first: u32, limit: u32, jobs: u64, number: u32)
+    ■ created {value: entry.slot} │ inconsistent │ exists │ failed
+    uses file.write
+│ Δ entry.restore(first, limit, jobs, number)
+│ ├ created {value} → ■ created {▾value}
+│ ├ unsupported     → ■ inconsistent
+│ ├ too_small       → ■ inconsistent
+│ ├ exhausted       → ■ inconsistent
+│ ├ outside         → ■ inconsistent
+│ ├ inconsistent    → ■ inconsistent
+│ ├ exists          → ■ exists
+│ └ failed          → ■ failed
+╵
+
+┄ Check the whole interval before opening the first file.
+┄ On failure release the entire prefix and keep the original
+┄ cause, even when one or more closes fail too.
+pub control restore(first: u32, limit: u32, jobs: u64)
+    ■ opened {value: writers}
+    ■ unsupported │ too_small │ exhausted
+    ■ inconsistent {errors: usize}
+    ■ exists {number: u32, errors: usize}
+    ■ failed {number: u32, errors: usize}
+    uses file.write
+│ Δ prepare.plan(first, limit, jobs)
+│ ├ planned {last, capacity, tail}
+│ ├ unsupported → ■ unsupported
+│ ├ too_small   → ■ too_small
+│ └ exhausted   → ■ exhausted
+│ ~files: [entry.slot] := []
+│ ↻ more(at: u32 := first)
+│ ║ Δ next(first, limit, jobs, at)
+│ ║ ├ created {value}
+│ ║ ├ inconsistent →
+│ ║ │ ┆ Δ abandon(▾files): released {errors}
+│ ║ │ ┆ ■ inconsistent {errors}
+│ ║ ├ exists →
+│ ║ │ ┆ Δ abandon(▾files): released {errors}
+│ ║ │ ┆ ■ exists {at, errors}
+│ ║ └ failed →
+│ ║   ┆ Δ abandon(▾files): released {errors}
+│ ║   ┆ ■ failed {at, errors}
+│ ║ files.push(▾value)
+│ ║ ? at ≥ last → □
+│ ║ ↑ more(at + 1)
+│ ■ opened {writers {first, limit, ▾files}}
+╵
