@@ -1010,3 +1010,12 @@ fn a_batch_writes_only_the_kicks_from_its_selected_queue() {
         81,
     );
 }
+
+#[test]
+fn each_kick_is_written_before_either_waiter_gets_the_job() {
+    check_transport(
+        "tests/beanstalkd/log_dispatch.rails",
+        include_str!("beanstalkd/log_dispatch.rails"),
+        144,
+    );
+}
