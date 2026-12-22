@@ -496,3 +496,13 @@ fn write_two_uploads_under_both_scheduler_choices_and_both_spawn_orders() {
         "132 two-client histories with both task choices and both spawn orders\n",
     );
 }
+
+#[test]
+fn a_failed_deletion_reappears_only_when_a_new_reader_reopens_the_files() {
+    fixture(
+        "log_real_delete",
+        &["directory", "writer", "segment", "scan", "clock"],
+        Some("tests/beanstalkd/log_real_delete.rails"),
+        "290 deletions after replay and 1130 fresh views of the files\n",
+    );
+}
