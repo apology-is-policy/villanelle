@@ -4,6 +4,7 @@ import "../../applications/beanstalkd/log_live.rails" as live
 import "../../applications/beanstalkd/log_sync.rails" as sync
 import "../../applications/beanstalkd/log_writers.rails" as series
 import "../../applications/beanstalkd/server.rails" as server
+import "../../applications/beanstalkd/log_living.rails" as living
 
 pub async control start(local: bool, bytes: u64, disk: bool, size: u32, ms: i64)
     ■ stopped {accepted: u64, errors: u64}
@@ -66,7 +67,7 @@ control create(disk: bool, ms: i64)
 pub control flush_nothing() ■ done │ inconsistent │ failed
     uses clock.read, file.write
 │ ~timer := sync.standard()
-│ w := series.writers {8, 180, []}
+│ w := series.writers {8, 180, [], living.order {usize.max, 0, 0, []}}
 │ Δ journal.flush(~timer, w)
 │ ├ done         → reached := true
 │ └ inconsistent → reached := false

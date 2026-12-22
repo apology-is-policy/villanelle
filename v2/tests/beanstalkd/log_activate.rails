@@ -28,9 +28,11 @@ pub control open_group(
 │ ├ exists {at, errors}   → ■ exists {at, errors}
 │ └ failed {at, errors}   → ■ failed {at, errors}
 │ Δ view.snapshot(w): seen {rows}
+│ known := len(q.pool.directory.index)
+│ listed := w.jobs.count = known ∧ w.jobs.bytes = u64(known) *% 100
 │ ~count: usize := 0
 │ Δ series.close(▾w, true): closed │ failed {errors} → count ← errors
-│ ? q.files.current ≠ writer ∨ q.files.size ≠ limit ∨ q.issued ≠ 0 → ■ broken
+│ ? ¬listed ∨ q.files.current ≠ writer ∨ q.files.size ≠ limit ∨ q.issued ≠ 0 → ■ broken
 │ ■ seen {q.files.oldest, q.pool.directory.next_id, len(q.pool.directory.index), rows, count}
 ╵
 
