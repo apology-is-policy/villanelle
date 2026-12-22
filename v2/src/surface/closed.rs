@@ -249,6 +249,13 @@ impl Renamer<'_> {
                 self.name(struct_name, TemplateUse::Data(None))?;
                 self.expr(value)
             }
+            // The operand of `await next` is a local task set,
+            // just as it is in an arm of `await first`.
+            Command::Decide {
+                mode: CallMode::AwaitNext,
+                arguments,
+                ..
+            } => self.exprs(arguments),
             Command::Capture {
                 operation,
                 arguments,

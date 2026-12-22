@@ -2713,3 +2713,70 @@ pub control sample() ■ answer {{n:u32}}
         );
     }
 }
+
+fn next_set_rs34(declaration: &str) -> String {
+    let body = "async control voice(x:u32) ■ done {v: u32}
+│ ■ done {x}
+╵
+
+async control chorus() ■ answer {n:u32}
+│ ~pool: tasks<voice> := tasks()
+│ spawn voice(7) into pool
+│ ~total: u32 := 0
+│ ↻ drain
+│ ║ Δ await next pool: done {v} → total ← total +% v │ empty → □
+│ ║ ↑ drain
+│ ■ answer {total}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ forward run chorus()
+╵";
+    format!("{declaration}\n\n{body}")
+}
+
+#[test]
+fn await_next_names_a_task_set_even_beside_a_template_rs34() {
+    let extra = "pub struct spare {x:u32}";
+    for declaration in [
+        "function pool<t>(x: &t):u32 := 19",
+        "control pool<t>(x:t) ■ answer {n:t}\n│ ■ answer {x}\n╵",
+    ] {
+        let source = next_set_rs34(declaration);
+        done_and_accepted_rs29(&source, extra);
+        let twice = source.replace(
+            "spawn voice(7) into pool",
+            "spawn voice(3) into pool\n│ spawn voice(4) into pool",
+        );
+        done_and_accepted_rs29(&twice, extra);
+        for bad in ["total", "ghost"] {
+            refused_rs29(
+                &source.replace("next pool", &format!("next {bad}")),
+                extra,
+                "U19",
+                "is not a task set",
+            );
+        }
+    }
+}
+
+#[test]
+fn a_task_set_and_a_call_are_separate_uses_in_the_core_rs34() {
+    let extra = "pub struct spare {x:u32}";
+    let source = next_set_rs34("function pool<t>(x: &t):u32 := 19").replace(
+        "│ forward run chorus()",
+        "│ n: u32 := 7\n│ extra := pool(n)\n│ ? extra ≠ 19 → ■ answer {99}\n│ forward run chorus()",
+    );
+    done_and_accepted_rs29(&source, extra);
+    let files = module_pair_rs29(&source, extra, "");
+    let elab = surface::elaborate_with_files("entry.rails", &mut read_from_send(&files)).unwrap();
+    let core = elab.closed_program().unwrap().print();
+    assert!(core.contains("pool⟨u32⟩(n)"), "{core}");
+    assert!(core.contains("await next(pool)"), "{core}");
+    refused_rs29(
+        &source.replace("next pool", "next ghost"),
+        extra,
+        "U19",
+        "is not a task set",
+    );
+}
