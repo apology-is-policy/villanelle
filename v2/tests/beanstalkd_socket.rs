@@ -296,6 +296,8 @@ fn the_queue_entry_restores_both_handlers_even_when_one_call_fails() {
             "directory",
             "writer",
             "append",
+            "scan",
+            "segment",
         ],
         Some("applications/beanstalkd/server.rails"),
         "seven failed entries and a clean start and stop\n",
