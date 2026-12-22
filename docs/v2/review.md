@@ -9545,3 +9545,52 @@ Three things are not shown. No run cuts the power: a record cut short is made by
 cutting the file. No server runs with a log on disk before batch 590. And the
 measurements behind the split of a long range at 32 files (16.623) are Astra's,
 not repeated.
+
+### 11.11 Batch 590: the evidence for the server with its log on disk
+
+*22 December 2026.* `queue -b DIRECTORY` keeps the jobs of the port in a log
+that either server reads (oracle sections 16.627 to 16.636). Astra drafted the
+ten checkpoints. They were read and tested again before they were committed.
+Added were three fixtures that harm the queue or the group of files, a test that
+kills the server at any byte of its last record, and the comparisons with the
+original on each other's files. The first commit is a repair of batch 550's and
+580's tests: two helpers had made programs beside the suite fail to compile
+without a warning, three of them used by scripts of this batch.
+
+Each commit was tested by itself on hosted Linux machines. The strict runs of
+the first seven passed 1,544, 1,551, 1,556, 1,560, 1,562, 1,564 and 1,567 tests
+and failed one each, the same: the new test that compiles the programs beside
+the suite gave five of them no crate. It was corrected, and that test, the
+format and the lints then passed on each corrected tree (`51025341944`), which
+differs in nothing else. The run of the ninth commit failed the lints alone, for
+the type of a table in one test. It passed 1,570 tests, and the corrected tree
+passed the lints and that test (`51036435190`). The other three passed whole,
+with 1,572, 1,577 and 1,577 tests and 0 failures: the eighth (`51027074327`),
+the tenth (`51036428729`) and the last (`51046330765`). A run whose lints fail
+lacks the tests of the bridge crate, which come after them. On the last tree 62
+of the original's 63 cases and eight clients pass on both servers (the last case
+is for the version 5 log of the first servers). `v2/src` and the Cargo files are
+byte for byte those that the twenty campaigns of batch 580 ran on
+(`51002439961`), so the campaigns were not run again. On macOS the crate's tests
+ran in five parts, 1,574 passed and 0 failed (`51026307493`), on the tree before
+the type in that one test was corrected. On the last tree the lints, the
+conformance suite, the certificates, the bridge crate and the tests that build
+the corrected program passed (`51064903919`).
+
+Beside the original, on hosted Linux machines (`50990977150`, `51011329685` and
+`50993751797`), the port answered alike in 60 of the 63 cases with a log on both
+servers, on a full disk, and in the scripts that start each server on the files
+of the other: puts, deletions, burials, releases, histories of several files,
+the files of version 1.4.6, and 12 workloads with 2,302 snapshots of what each
+file holds. Where the two differ on purpose the port's README says so.
+
+Each changed line of Rails was broken by itself, 420 breaks in all. A case fails
+for 377 of them, the checker refuses 6 and 5 do not elaborate. The other 32 are
+explained in the section of their checkpoint. The program's own C code was
+broken at 25 places. A test fails for 24 of them, three only since cases were
+added for them. The other leaves a message unfreed just before the program ends.
+
+Three things are not shown. No run cuts the power: a record cut short is made by
+killing the server and cutting the file. Old files are not removed yet, so a log
+grows until its directory is emptied by hand. And no measurement compares the
+speed of the two servers.
