@@ -1117,8 +1117,9 @@ of slice 1:
   content, one number for one content; the terms that the candidate only
   says are equal, or in an order, get the numbers of their contents in
   that order; a field, a length and a tag are those of the constructor
-  term that has the number; and a struct of which every field is a term has
-  the number of those fields. A premise or an instance that this model fails
+  term that has the number; a struct of which every field is a term has
+  the number of those fields; and a vector that a write made has the length
+  and the elements of the vector before it, but for the one written. A premise or an instance that this model fails
   is asked from then on what it says of a candidate. Where it leaves no
   choice it gives rows to the theory check, and the diagram gets it only
   when a refutation rests on it (review finding RC58). The failed ones that
