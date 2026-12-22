@@ -30,9 +30,9 @@ pub control with_timer(max_job_bytes: u64, disk: bool, file_size: u32, timer: sy
     uses clock.read, file.read, file.write
 │ ? ¬disk → forward memory(max_job_bytes, file_size)
 │ limit := job_limit(max_job_bytes)
-│ Δ restart.restore(limit, 2147483647, file_size, clock.source.live)
-│ ├ ready {value, writers}
+│ Δ restart.with_history(limit, 2147483647, file_size, clock.source.live)
+│ ├ ready {value, writers, history}
 │ └ failed {cause} → ■ failed {cause}
-│ Δ journal.timed(▾writers, timer): made {line}
+│ Δ journal.remember(▾writers, timer, history): made {line}
 │ ■ ready {cell(value), ▾line, limit}
 ╵
