@@ -1,0 +1,2593 @@
+machine,kernel,case,loops,place,ns,ratio_to_rust
+ubuntu-24.04-1,first_match,"find/256-first",none,0,1.423,0.5555
+ubuntu-24.04-1,first_match,"find/256-first",all,0,1.627,0.6365
+ubuntu-24.04-1,first_match,"find/256-first",inner,0,1.626,0.647
+ubuntu-24.04-1,first_match,"find/256-first",none,16,1.626,0.64
+ubuntu-24.04-1,first_match,"find/256-first",all,16,1.65,0.6515
+ubuntu-24.04-1,first_match,"find/256-first",inner,16,1.6555,0.65
+ubuntu-24.04-1,first_match,"find/256-first",none,32,1.625,0.6345
+ubuntu-24.04-1,first_match,"find/256-first",all,32,1.663,0.637
+ubuntu-24.04-1,first_match,"find/256-first",inner,32,1.626,0.6375
+ubuntu-24.04-1,first_match,"find/256-first",none,48,1.6405,0.645
+ubuntu-24.04-1,first_match,"find/256-first",all,48,1.626,0.6455
+ubuntu-24.04-1,first_match,"find/256-first",inner,48,1.6415,0.639
+ubuntu-24.04-1,first_match,"find/256-last",none,0,112.97,0.7685
+ubuntu-24.04-1,first_match,"find/256-last",all,0,113.55,0.7725
+ubuntu-24.04-1,first_match,"find/256-last",inner,0,113.84,0.7735
+ubuntu-24.04-1,first_match,"find/256-last",none,16,112.24,0.762
+ubuntu-24.04-1,first_match,"find/256-last",all,16,114.05,0.774
+ubuntu-24.04-1,first_match,"find/256-last",inner,16,108.6,0.7355
+ubuntu-24.04-1,first_match,"find/256-last",none,32,147.41,1
+ubuntu-24.04-1,first_match,"find/256-last",all,32,111.42,0.757
+ubuntu-24.04-1,first_match,"find/256-last",inner,32,112.81,0.7675
+ubuntu-24.04-1,first_match,"find/256-last",none,48,111.28,0.7555
+ubuntu-24.04-1,first_match,"find/256-last",all,48,113.13,0.7695
+ubuntu-24.04-1,first_match,"find/256-last",inner,48,114.65,0.778
+ubuntu-24.04-1,first_match,"find/256-miss",none,0,114.7,0.7815
+ubuntu-24.04-1,first_match,"find/256-miss",all,0,114.81,0.7835
+ubuntu-24.04-1,first_match,"find/256-miss",inner,0,114.58,0.7805
+ubuntu-24.04-1,first_match,"find/256-miss",none,16,114.77,0.781
+ubuntu-24.04-1,first_match,"find/256-miss",all,16,115.22,0.7835
+ubuntu-24.04-1,first_match,"find/256-miss",inner,16,114.36,0.78
+ubuntu-24.04-1,first_match,"find/256-miss",none,32,147.16,1.002
+ubuntu-24.04-1,first_match,"find/256-miss",all,32,114.87,0.782
+ubuntu-24.04-1,first_match,"find/256-miss",inner,32,114.79,0.7815
+ubuntu-24.04-1,first_match,"find/256-miss",none,48,114.27,0.7785
+ubuntu-24.04-1,first_match,"find/256-miss",all,48,113.77,0.775
+ubuntu-24.04-1,first_match,"find/256-miss",inner,48,113.85,0.7745
+ubuntu-24.04-1,first_match,"find/256-random",none,0,62.427,0.792
+ubuntu-24.04-1,first_match,"find/256-random",all,0,62.565,0.792
+ubuntu-24.04-1,first_match,"find/256-random",inner,0,62.237,0.7895
+ubuntu-24.04-1,first_match,"find/256-random",none,16,61.582,0.78
+ubuntu-24.04-1,first_match,"find/256-random",all,16,62.684,0.7945
+ubuntu-24.04-1,first_match,"find/256-random",inner,16,63.667,0.8075
+ubuntu-24.04-1,first_match,"find/256-random",none,32,79.009,1.002
+ubuntu-24.04-1,first_match,"find/256-random",all,32,62.909,0.798
+ubuntu-24.04-1,first_match,"find/256-random",inner,32,63.261,0.8025
+ubuntu-24.04-1,first_match,"find/256-random",none,48,62.182,0.789
+ubuntu-24.04-1,first_match,"find/256-random",all,48,62.082,0.7865
+ubuntu-24.04-1,first_match,"find/256-random",inner,48,61.885,0.7855
+ubuntu-24.04-1,first_match,"find/4096-first",none,0,1.4395,0.5595
+ubuntu-24.04-1,first_match,"find/4096-first",all,0,1.64,0.6275
+ubuntu-24.04-1,first_match,"find/4096-first",inner,0,1.642,0.6435
+ubuntu-24.04-1,first_match,"find/4096-first",none,16,1.626,0.64
+ubuntu-24.04-1,first_match,"find/4096-first",all,16,1.642,0.6435
+ubuntu-24.04-1,first_match,"find/4096-first",inner,16,1.643,0.6495
+ubuntu-24.04-1,first_match,"find/4096-first",none,32,1.65,0.647
+ubuntu-24.04-1,first_match,"find/4096-first",all,32,1.625,0.6485
+ubuntu-24.04-1,first_match,"find/4096-first",inner,32,1.625,0.6385
+ubuntu-24.04-1,first_match,"find/4096-first",none,48,1.625,0.637
+ubuntu-24.04-1,first_match,"find/4096-first",all,48,1.663,0.6655
+ubuntu-24.04-1,first_match,"find/4096-first",inner,48,1.682,0.6565
+ubuntu-24.04-1,first_match,"find/4096-last",none,0,1689.9,0.752
+ubuntu-24.04-1,first_match,"find/4096-last",all,0,1689.4,0.752
+ubuntu-24.04-1,first_match,"find/4096-last",inner,0,1687.3,0.7515
+ubuntu-24.04-1,first_match,"find/4096-last",none,16,1687.3,0.751
+ubuntu-24.04-1,first_match,"find/4096-last",all,16,1691,0.753
+ubuntu-24.04-1,first_match,"find/4096-last",inner,16,1693.5,0.754
+ubuntu-24.04-1,first_match,"find/4096-last",none,32,2248.8,1
+ubuntu-24.04-1,first_match,"find/4096-last",all,32,1690.9,0.753
+ubuntu-24.04-1,first_match,"find/4096-last",inner,32,1695.3,0.7545
+ubuntu-24.04-1,first_match,"find/4096-last",none,48,1690.4,0.753
+ubuntu-24.04-1,first_match,"find/4096-last",all,48,1689.4,0.751
+ubuntu-24.04-1,first_match,"find/4096-last",inner,48,1688.9,0.751
+ubuntu-24.04-1,first_match,"find/4096-miss",none,0,1692,0.753
+ubuntu-24.04-1,first_match,"find/4096-miss",all,0,1691.1,0.753
+ubuntu-24.04-1,first_match,"find/4096-miss",inner,0,1690,0.7525
+ubuntu-24.04-1,first_match,"find/4096-miss",none,16,1690.6,0.7525
+ubuntu-24.04-1,first_match,"find/4096-miss",all,16,1690.6,0.753
+ubuntu-24.04-1,first_match,"find/4096-miss",inner,16,1690.9,0.752
+ubuntu-24.04-1,first_match,"find/4096-miss",none,32,2249.5,1.002
+ubuntu-24.04-1,first_match,"find/4096-miss",all,32,1692,0.7535
+ubuntu-24.04-1,first_match,"find/4096-miss",inner,32,1693.7,0.7535
+ubuntu-24.04-1,first_match,"find/4096-miss",none,48,1694.8,0.754
+ubuntu-24.04-1,first_match,"find/4096-miss",all,48,1690.6,0.753
+ubuntu-24.04-1,first_match,"find/4096-miss",inner,48,1689.5,0.7525
+ubuntu-24.04-1,first_match,"find/4096-random",none,0,855.4,0.7565
+ubuntu-24.04-1,first_match,"find/4096-random",all,0,851.95,0.7545
+ubuntu-24.04-1,first_match,"find/4096-random",inner,0,850.78,0.752
+ubuntu-24.04-1,first_match,"find/4096-random",none,16,849.55,0.7515
+ubuntu-24.04-1,first_match,"find/4096-random",all,16,857.12,0.7555
+ubuntu-24.04-1,first_match,"find/4096-random",inner,16,857.4,0.759
+ubuntu-24.04-1,first_match,"find/4096-random",none,32,1146.8,1.012
+ubuntu-24.04-1,first_match,"find/4096-random",all,32,856.18,0.758
+ubuntu-24.04-1,first_match,"find/4096-random",inner,32,856.15,0.758
+ubuntu-24.04-1,first_match,"find/4096-random",none,48,855.99,0.758
+ubuntu-24.04-1,first_match,"find/4096-random",all,48,852.44,0.755
+ubuntu-24.04-1,first_match,"find/4096-random",inner,48,852.16,0.754
+ubuntu-24.04-1,first_match,"find_valid/256-first",none,0,1.6675,0.6385
+ubuntu-24.04-1,first_match,"find_valid/256-first",all,0,1.6585,0.6225
+ubuntu-24.04-1,first_match,"find_valid/256-first",inner,0,1.6465,0.618
+ubuntu-24.04-1,first_match,"find_valid/256-first",none,16,1.6425,0.616
+ubuntu-24.04-1,first_match,"find_valid/256-first",all,16,1.668,0.632
+ubuntu-24.04-1,first_match,"find_valid/256-first",inner,16,1.636,0.6145
+ubuntu-24.04-1,first_match,"find_valid/256-first",none,32,1.6405,0.608
+ubuntu-24.04-1,first_match,"find_valid/256-first",all,32,1.6885,0.6385
+ubuntu-24.04-1,first_match,"find_valid/256-first",inner,32,1.626,0.6195
+ubuntu-24.04-1,first_match,"find_valid/256-first",none,48,1.626,0.6055
+ubuntu-24.04-1,first_match,"find_valid/256-first",all,48,1.6265,0.6045
+ubuntu-24.04-1,first_match,"find_valid/256-first",inner,48,1.625,0.607
+ubuntu-24.04-1,first_match,"find_valid/256-last",none,0,54.709,0.7125
+ubuntu-24.04-1,first_match,"find_valid/256-last",all,0,54.888,0.738
+ubuntu-24.04-1,first_match,"find_valid/256-last",inner,0,55.188,0.7345
+ubuntu-24.04-1,first_match,"find_valid/256-last",none,16,72.187,0.9835
+ubuntu-24.04-1,first_match,"find_valid/256-last",all,16,54.829,0.7445
+ubuntu-24.04-1,first_match,"find_valid/256-last",inner,16,54.394,0.721
+ubuntu-24.04-1,first_match,"find_valid/256-last",none,32,56.156,0.766
+ubuntu-24.04-1,first_match,"find_valid/256-last",all,32,54.876,0.728
+ubuntu-24.04-1,first_match,"find_valid/256-last",inner,32,55.031,0.731
+ubuntu-24.04-1,first_match,"find_valid/256-last",none,48,55.257,0.74
+ubuntu-24.04-1,first_match,"find_valid/256-last",all,48,55.177,0.7385
+ubuntu-24.04-1,first_match,"find_valid/256-last",inner,48,55.126,0.7305
+ubuntu-24.04-1,first_match,"find_valid/256-miss",none,0,54.819,0.727
+ubuntu-24.04-1,first_match,"find_valid/256-miss",all,0,55.505,0.7435
+ubuntu-24.04-1,first_match,"find_valid/256-miss",inner,0,55.266,0.748
+ubuntu-24.04-1,first_match,"find_valid/256-miss",none,16,72.128,0.9605
+ubuntu-24.04-1,first_match,"find_valid/256-miss",all,16,55.099,0.7545
+ubuntu-24.04-1,first_match,"find_valid/256-miss",inner,16,54.825,0.72
+ubuntu-24.04-1,first_match,"find_valid/256-miss",none,32,55.861,0.7425
+ubuntu-24.04-1,first_match,"find_valid/256-miss",all,32,54.842,0.7565
+ubuntu-24.04-1,first_match,"find_valid/256-miss",inner,32,54.595,0.741
+ubuntu-24.04-1,first_match,"find_valid/256-miss",none,48,55.831,0.7525
+ubuntu-24.04-1,first_match,"find_valid/256-miss",all,48,54.087,0.7265
+ubuntu-24.04-1,first_match,"find_valid/256-miss",inner,48,55.535,0.721
+ubuntu-24.04-1,first_match,"find_valid/256-random",none,0,47.659,0.806
+ubuntu-24.04-1,first_match,"find_valid/256-random",all,0,47.656,0.804
+ubuntu-24.04-1,first_match,"find_valid/256-random",inner,0,46.139,0.779
+ubuntu-24.04-1,first_match,"find_valid/256-random",none,16,59.948,1.012
+ubuntu-24.04-1,first_match,"find_valid/256-random",all,16,47.529,0.8025
+ubuntu-24.04-1,first_match,"find_valid/256-random",inner,16,47.32,0.799
+ubuntu-24.04-1,first_match,"find_valid/256-random",none,32,46.82,0.7915
+ubuntu-24.04-1,first_match,"find_valid/256-random",all,32,47.407,0.7995
+ubuntu-24.04-1,first_match,"find_valid/256-random",inner,32,48.378,0.8155
+ubuntu-24.04-1,first_match,"find_valid/256-random",none,48,48.951,0.8275
+ubuntu-24.04-1,first_match,"find_valid/256-random",all,48,46.484,0.7855
+ubuntu-24.04-1,first_match,"find_valid/256-random",inner,48,46.6,0.7855
+ubuntu-24.04-1,first_match,"find_valid/4096-first",none,0,1.644,0.6225
+ubuntu-24.04-1,first_match,"find_valid/4096-first",all,0,1.626,0.609
+ubuntu-24.04-1,first_match,"find_valid/4096-first",inner,0,1.6255,0.6075
+ubuntu-24.04-1,first_match,"find_valid/4096-first",none,16,1.6705,0.622
+ubuntu-24.04-1,first_match,"find_valid/4096-first",all,16,1.6665,0.623
+ubuntu-24.04-1,first_match,"find_valid/4096-first",inner,16,1.626,0.605
+ubuntu-24.04-1,first_match,"find_valid/4096-first",none,32,1.643,0.606
+ubuntu-24.04-1,first_match,"find_valid/4096-first",all,32,1.725,0.66
+ubuntu-24.04-1,first_match,"find_valid/4096-first",inner,32,1.6735,0.6315
+ubuntu-24.04-1,first_match,"find_valid/4096-first",none,48,1.6465,0.6115
+ubuntu-24.04-1,first_match,"find_valid/4096-first",all,48,1.6775,0.628
+ubuntu-24.04-1,first_match,"find_valid/4096-first",inner,48,1.6835,0.641
+ubuntu-24.04-1,first_match,"find_valid/4096-last",none,0,54.623,0.7435
+ubuntu-24.04-1,first_match,"find_valid/4096-last",all,0,54.836,0.739
+ubuntu-24.04-1,first_match,"find_valid/4096-last",inner,0,54.954,0.7335
+ubuntu-24.04-1,first_match,"find_valid/4096-last",none,16,72.23,0.959
+ubuntu-24.04-1,first_match,"find_valid/4096-last",all,16,54.239,0.709
+ubuntu-24.04-1,first_match,"find_valid/4096-last",inner,16,54.081,0.7215
+ubuntu-24.04-1,first_match,"find_valid/4096-last",none,32,55.641,0.753
+ubuntu-24.04-1,first_match,"find_valid/4096-last",all,32,55.667,0.7555
+ubuntu-24.04-1,first_match,"find_valid/4096-last",inner,32,55.921,0.757
+ubuntu-24.04-1,first_match,"find_valid/4096-last",none,48,54.975,0.7385
+ubuntu-24.04-1,first_match,"find_valid/4096-last",all,48,54.248,0.721
+ubuntu-24.04-1,first_match,"find_valid/4096-last",inner,48,54.816,0.733
+ubuntu-24.04-1,first_match,"find_valid/4096-miss",none,0,55.094,0.7335
+ubuntu-24.04-1,first_match,"find_valid/4096-miss",all,0,54.66,0.736
+ubuntu-24.04-1,first_match,"find_valid/4096-miss",inner,0,54.606,0.736
+ubuntu-24.04-1,first_match,"find_valid/4096-miss",none,16,72.367,0.9825
+ubuntu-24.04-1,first_match,"find_valid/4096-miss",all,16,54.871,0.745
+ubuntu-24.04-1,first_match,"find_valid/4096-miss",inner,16,54.025,0.7325
+ubuntu-24.04-1,first_match,"find_valid/4096-miss",none,32,55.518,0.761
+ubuntu-24.04-1,first_match,"find_valid/4096-miss",all,32,54.555,0.7485
+ubuntu-24.04-1,first_match,"find_valid/4096-miss",inner,32,54.844,0.7405
+ubuntu-24.04-1,first_match,"find_valid/4096-miss",none,48,55.654,0.752
+ubuntu-24.04-1,first_match,"find_valid/4096-miss",all,48,55.044,0.741
+ubuntu-24.04-1,first_match,"find_valid/4096-miss",inner,48,55.829,0.746
+ubuntu-24.04-1,first_match,"find_valid/4096-random",none,0,55.457,0.7725
+ubuntu-24.04-1,first_match,"find_valid/4096-random",all,0,54.258,0.7575
+ubuntu-24.04-1,first_match,"find_valid/4096-random",inner,0,55.187,0.767
+ubuntu-24.04-1,first_match,"find_valid/4096-random",none,16,71.597,0.998
+ubuntu-24.04-1,first_match,"find_valid/4096-random",all,16,54.035,0.7535
+ubuntu-24.04-1,first_match,"find_valid/4096-random",inner,16,54.516,0.761
+ubuntu-24.04-1,first_match,"find_valid/4096-random",none,32,55.035,0.768
+ubuntu-24.04-1,first_match,"find_valid/4096-random",all,32,54.74,0.7625
+ubuntu-24.04-1,first_match,"find_valid/4096-random",inner,32,54.849,0.7655
+ubuntu-24.04-1,first_match,"find_valid/4096-random",none,48,54.519,0.7615
+ubuntu-24.04-1,first_match,"find_valid/4096-random",all,48,54.26,0.7565
+ubuntu-24.04-1,first_match,"find_valid/4096-random",inner,48,54.227,0.7545
+ubuntu-24.04-1,owned_fold,"empty",none,0,1.4005,0.972
+ubuntu-24.04-1,owned_fold,"empty",all,0,1.3565,0.98
+ubuntu-24.04-1,owned_fold,"empty",inner,0,1.4135,1.005
+ubuntu-24.04-1,owned_fold,"empty",none,16,1.356,0.9695
+ubuntu-24.04-1,owned_fold,"empty",all,16,1.6255,1.175
+ubuntu-24.04-1,owned_fold,"empty",inner,16,1.6435,1.162
+ubuntu-24.04-1,owned_fold,"empty",none,32,1.3605,0.9725
+ubuntu-24.04-1,owned_fold,"empty",all,32,1.6405,1.187
+ubuntu-24.04-1,owned_fold,"empty",inner,32,1.6255,1.123
+ubuntu-24.04-1,owned_fold,"empty",none,48,1.672,1.185
+ubuntu-24.04-1,owned_fold,"empty",all,48,1.391,0.9945
+ubuntu-24.04-1,owned_fold,"empty",inner,48,1.376,0.9945
+ubuntu-24.04-1,owned_fold,"target-first/256",none,0,1.648,1.014
+ubuntu-24.04-1,owned_fold,"target-first/256",all,0,1.6425,1.001
+ubuntu-24.04-1,owned_fold,"target-first/256",inner,0,1.642,0.9965
+ubuntu-24.04-1,owned_fold,"target-first/256",none,16,1.6265,1
+ubuntu-24.04-1,owned_fold,"target-first/256",all,16,1.6555,0.9815
+ubuntu-24.04-1,owned_fold,"target-first/256",inner,16,1.6405,0.999
+ubuntu-24.04-1,owned_fold,"target-first/256",none,32,1.6425,0.9795
+ubuntu-24.04-1,owned_fold,"target-first/256",all,32,1.629,1.002
+ubuntu-24.04-1,owned_fold,"target-first/256",inner,32,1.644,1.008
+ubuntu-24.04-1,owned_fold,"target-first/256",none,48,1.625,1
+ubuntu-24.04-1,owned_fold,"target-first/256",all,48,1.649,1.004
+ubuntu-24.04-1,owned_fold,"target-first/256",inner,48,1.63,0.963
+ubuntu-24.04-1,owned_fold,"target-last/256",none,0,146.66,0.9915
+ubuntu-24.04-1,owned_fold,"target-last/256",all,0,148.91,1.012
+ubuntu-24.04-1,owned_fold,"target-last/256",inner,0,149.41,1.014
+ubuntu-24.04-1,owned_fold,"target-last/256",none,16,148.4,1.004
+ubuntu-24.04-1,owned_fold,"target-last/256",all,16,147.16,0.9985
+ubuntu-24.04-1,owned_fold,"target-last/256",inner,16,147.96,1.003
+ubuntu-24.04-1,owned_fold,"target-last/256",none,32,147.28,0.998
+ubuntu-24.04-1,owned_fold,"target-last/256",all,32,147.74,1.003
+ubuntu-24.04-1,owned_fold,"target-last/256",inner,32,147.43,0.9975
+ubuntu-24.04-1,owned_fold,"target-last/256",none,48,149,1.009
+ubuntu-24.04-1,owned_fold,"target-last/256",all,48,148.39,1.007
+ubuntu-24.04-1,owned_fold,"target-last/256",inner,48,148.59,1.004
+ubuntu-24.04-1,owned_fold,"exhausted/256",none,0,147.46,1
+ubuntu-24.04-1,owned_fold,"exhausted/256",all,0,148.01,1.004
+ubuntu-24.04-1,owned_fold,"exhausted/256",inner,0,147.81,1.003
+ubuntu-24.04-1,owned_fold,"exhausted/256",none,16,147.54,1.002
+ubuntu-24.04-1,owned_fold,"exhausted/256",all,16,147.72,1.002
+ubuntu-24.04-1,owned_fold,"exhausted/256",inner,16,147.92,1.004
+ubuntu-24.04-1,owned_fold,"exhausted/256",none,32,177.39,1.202
+ubuntu-24.04-1,owned_fold,"exhausted/256",all,32,147.95,1.006
+ubuntu-24.04-1,owned_fold,"exhausted/256",inner,32,147.87,1.004
+ubuntu-24.04-1,owned_fold,"exhausted/256",none,48,147.86,1
+ubuntu-24.04-1,owned_fold,"exhausted/256",all,48,147.57,1.002
+ubuntu-24.04-1,owned_fold,"exhausted/256",inner,48,147.58,1.002
+ubuntu-24.04-1,owned_fold,"offline-128/256",none,0,71.082,0.9955
+ubuntu-24.04-1,owned_fold,"offline-128/256",all,0,71.253,0.998
+ubuntu-24.04-1,owned_fold,"offline-128/256",inner,0,71.221,0.9985
+ubuntu-24.04-1,owned_fold,"offline-128/256",none,16,71.034,0.996
+ubuntu-24.04-1,owned_fold,"offline-128/256",all,16,71.092,0.9985
+ubuntu-24.04-1,owned_fold,"offline-128/256",inner,16,71.225,0.999
+ubuntu-24.04-1,owned_fold,"offline-128/256",none,32,71.53,1.003
+ubuntu-24.04-1,owned_fold,"offline-128/256",all,32,71.222,0.9995
+ubuntu-24.04-1,owned_fold,"offline-128/256",inner,32,71.251,0.999
+ubuntu-24.04-1,owned_fold,"offline-128/256",none,48,71.084,0.9965
+ubuntu-24.04-1,owned_fold,"offline-128/256",all,48,71.161,0.987
+ubuntu-24.04-1,owned_fold,"offline-128/256",inner,48,71.193,0.998
+ubuntu-24.04-1,owned_fold,"overflow-2/256",none,0,1.9545,1.028
+ubuntu-24.04-1,owned_fold,"overflow-2/256",all,0,1.901,0.9945
+ubuntu-24.04-1,owned_fold,"overflow-2/256",inner,0,1.9185,1.011
+ubuntu-24.04-1,owned_fold,"overflow-2/256",none,16,1.9265,0.996
+ubuntu-24.04-1,owned_fold,"overflow-2/256",all,16,1.929,1.01
+ubuntu-24.04-1,owned_fold,"overflow-2/256",inner,16,1.8965,0.978
+ubuntu-24.04-1,owned_fold,"overflow-2/256",none,32,2.193,1.128
+ubuntu-24.04-1,owned_fold,"overflow-2/256",all,32,1.9135,0.988
+ubuntu-24.04-1,owned_fold,"overflow-2/256",inner,32,1.9405,1
+ubuntu-24.04-1,owned_fold,"overflow-2/256",none,48,1.913,1
+ubuntu-24.04-1,owned_fold,"overflow-2/256",all,48,1.9125,0.991
+ubuntu-24.04-1,owned_fold,"overflow-2/256",inner,48,1.9255,1.008
+ubuntu-24.04-1,owned_fold,"random/256",none,0,79.356,1.004
+ubuntu-24.04-1,owned_fold,"random/256",all,0,79.448,1.007
+ubuntu-24.04-1,owned_fold,"random/256",inner,0,79.831,1.01
+ubuntu-24.04-1,owned_fold,"random/256",none,16,79.459,1.007
+ubuntu-24.04-1,owned_fold,"random/256",all,16,79.227,1.005
+ubuntu-24.04-1,owned_fold,"random/256",inner,16,79.282,1.006
+ubuntu-24.04-1,owned_fold,"random/256",none,32,78.995,1
+ubuntu-24.04-1,owned_fold,"random/256",all,32,79.2,1.002
+ubuntu-24.04-1,owned_fold,"random/256",inner,32,79.242,1.004
+ubuntu-24.04-1,owned_fold,"random/256",none,48,79.558,1.01
+ubuntu-24.04-1,owned_fold,"random/256",all,48,79.258,1.006
+ubuntu-24.04-1,owned_fold,"random/256",inner,48,79.409,1.007
+ubuntu-24.04-1,owned_fold,"target-last/4096",none,0,2245,1
+ubuntu-24.04-1,owned_fold,"target-last/4096",all,0,2247.1,1
+ubuntu-24.04-1,owned_fold,"target-last/4096",inner,0,2245.9,0.999
+ubuntu-24.04-1,owned_fold,"target-last/4096",none,16,2246.2,1
+ubuntu-24.04-1,owned_fold,"target-last/4096",all,16,2247.6,1.001
+ubuntu-24.04-1,owned_fold,"target-last/4096",inner,16,2246.2,1
+ubuntu-24.04-1,owned_fold,"target-last/4096",none,32,2246.7,1
+ubuntu-24.04-1,owned_fold,"target-last/4096",all,32,2245.9,0.9985
+ubuntu-24.04-1,owned_fold,"target-last/4096",inner,32,2246.7,1
+ubuntu-24.04-1,owned_fold,"target-last/4096",none,48,2252.3,1.002
+ubuntu-24.04-1,owned_fold,"target-last/4096",all,48,2247,1
+ubuntu-24.04-1,owned_fold,"target-last/4096",inner,48,2245.7,0.9995
+ubuntu-24.04-1,owned_fold,"exhausted/4096",none,0,2246.1,1
+ubuntu-24.04-1,owned_fold,"exhausted/4096",all,0,2249.4,1.002
+ubuntu-24.04-1,owned_fold,"exhausted/4096",inner,0,2245.5,1
+ubuntu-24.04-1,owned_fold,"exhausted/4096",none,16,2245.3,0.999
+ubuntu-24.04-1,owned_fold,"exhausted/4096",all,16,2246.8,1
+ubuntu-24.04-1,owned_fold,"exhausted/4096",inner,16,2247.7,1
+ubuntu-24.04-1,owned_fold,"exhausted/4096",none,32,2777.5,1.236
+ubuntu-24.04-1,owned_fold,"exhausted/4096",all,32,2245.1,1
+ubuntu-24.04-1,owned_fold,"exhausted/4096",inner,32,2248.7,1.002
+ubuntu-24.04-1,owned_fold,"exhausted/4096",none,48,2245.8,1
+ubuntu-24.04-1,owned_fold,"exhausted/4096",all,48,2245.9,1
+ubuntu-24.04-1,owned_fold,"exhausted/4096",inner,48,2245.2,0.9995
+ubuntu-24.04-1,owned_fold,"random/4096",none,0,1130.3,1.003
+ubuntu-24.04-1,owned_fold,"random/4096",all,0,1128.6,1.002
+ubuntu-24.04-1,owned_fold,"random/4096",inner,0,1128,1
+ubuntu-24.04-1,owned_fold,"random/4096",none,16,1126.7,0.9995
+ubuntu-24.04-1,owned_fold,"random/4096",all,16,1134.7,1.007
+ubuntu-24.04-1,owned_fold,"random/4096",inner,16,1128.5,1.001
+ubuntu-24.04-1,owned_fold,"random/4096",none,32,1129.8,1
+ubuntu-24.04-1,owned_fold,"random/4096",all,32,1131.3,1.003
+ubuntu-24.04-1,owned_fold,"random/4096",inner,32,1127.5,0.9995
+ubuntu-24.04-1,owned_fold,"random/4096",none,48,1136.5,1.008
+ubuntu-24.04-1,owned_fold,"random/4096",all,48,1127.3,1
+ubuntu-24.04-1,owned_fold,"random/4096",inner,48,1127.9,0.9955
+ubuntu-24.04-1,owned_fold,"empty (Rust through the C interface)",none,0,1.3705,0.623
+ubuntu-24.04-1,owned_fold,"empty (Rust through the C interface)",all,0,1.388,0.627
+ubuntu-24.04-1,owned_fold,"empty (Rust through the C interface)",inner,0,1.3555,0.609
+ubuntu-24.04-1,owned_fold,"empty (Rust through the C interface)",none,16,1.362,0.618
+ubuntu-24.04-1,owned_fold,"empty (Rust through the C interface)",all,16,1.6755,0.7615
+ubuntu-24.04-1,owned_fold,"empty (Rust through the C interface)",inner,16,1.6455,0.7435
+ubuntu-24.04-1,owned_fold,"empty (Rust through the C interface)",none,32,1.3555,0.625
+ubuntu-24.04-1,owned_fold,"empty (Rust through the C interface)",all,32,1.626,0.75
+ubuntu-24.04-1,owned_fold,"empty (Rust through the C interface)",inner,32,1.644,0.742
+ubuntu-24.04-1,owned_fold,"empty (Rust through the C interface)",none,48,1.6325,0.7385
+ubuntu-24.04-1,owned_fold,"empty (Rust through the C interface)",all,48,1.406,0.6485
+ubuntu-24.04-1,owned_fold,"empty (Rust through the C interface)",inner,48,1.356,0.625
+ubuntu-24.04-1,owned_fold,"target-first/256 (Rust through the C interface)",none,0,1.625,0.7155
+ubuntu-24.04-1,owned_fold,"target-first/256 (Rust through the C interface)",all,0,1.629,0.7085
+ubuntu-24.04-1,owned_fold,"target-first/256 (Rust through the C interface)",inner,0,1.626,0.708
+ubuntu-24.04-1,owned_fold,"target-first/256 (Rust through the C interface)",none,16,1.644,0.711
+ubuntu-24.04-1,owned_fold,"target-first/256 (Rust through the C interface)",all,16,1.6795,0.7315
+ubuntu-24.04-1,owned_fold,"target-first/256 (Rust through the C interface)",inner,16,1.6555,0.729
+ubuntu-24.04-1,owned_fold,"target-first/256 (Rust through the C interface)",none,32,1.66,0.7205
+ubuntu-24.04-1,owned_fold,"target-first/256 (Rust through the C interface)",all,32,1.6645,0.7205
+ubuntu-24.04-1,owned_fold,"target-first/256 (Rust through the C interface)",inner,32,1.644,0.7195
+ubuntu-24.04-1,owned_fold,"target-first/256 (Rust through the C interface)",none,48,1.6255,0.705
+ubuntu-24.04-1,owned_fold,"target-first/256 (Rust through the C interface)",all,48,1.674,0.721
+ubuntu-24.04-1,owned_fold,"target-first/256 (Rust through the C interface)",inner,48,1.644,0.7095
+ubuntu-24.04-1,owned_fold,"target-last/256 (Rust through the C interface)",none,0,147.49,0.9915
+ubuntu-24.04-1,owned_fold,"target-last/256 (Rust through the C interface)",all,0,147.83,0.9955
+ubuntu-24.04-1,owned_fold,"target-last/256 (Rust through the C interface)",inner,0,148.78,1.002
+ubuntu-24.04-1,owned_fold,"target-last/256 (Rust through the C interface)",none,16,148.5,0.999
+ubuntu-24.04-1,owned_fold,"target-last/256 (Rust through the C interface)",all,16,148.72,1
+ubuntu-24.04-1,owned_fold,"target-last/256 (Rust through the C interface)",inner,16,147.58,0.997
+ubuntu-24.04-1,owned_fold,"target-last/256 (Rust through the C interface)",none,32,147.82,0.9975
+ubuntu-24.04-1,owned_fold,"target-last/256 (Rust through the C interface)",all,32,147.57,0.995
+ubuntu-24.04-1,owned_fold,"target-last/256 (Rust through the C interface)",inner,32,147,0.9885
+ubuntu-24.04-1,owned_fold,"target-last/256 (Rust through the C interface)",none,48,149.11,1.002
+ubuntu-24.04-1,owned_fold,"target-last/256 (Rust through the C interface)",all,48,148.34,0.9995
+ubuntu-24.04-1,owned_fold,"target-last/256 (Rust through the C interface)",inner,48,148.6,1.001
+ubuntu-24.04-1,owned_fold,"exhausted/256 (Rust through the C interface)",none,0,147.73,0.994
+ubuntu-24.04-1,owned_fold,"exhausted/256 (Rust through the C interface)",all,0,147.79,0.995
+ubuntu-24.04-1,owned_fold,"exhausted/256 (Rust through the C interface)",inner,0,147.78,0.997
+ubuntu-24.04-1,owned_fold,"exhausted/256 (Rust through the C interface)",none,16,147.47,0.9955
+ubuntu-24.04-1,owned_fold,"exhausted/256 (Rust through the C interface)",all,16,148.1,0.9995
+ubuntu-24.04-1,owned_fold,"exhausted/256 (Rust through the C interface)",inner,16,147.76,0.9955
+ubuntu-24.04-1,owned_fold,"exhausted/256 (Rust through the C interface)",none,32,177.84,1.2
+ubuntu-24.04-1,owned_fold,"exhausted/256 (Rust through the C interface)",all,32,147.89,0.9975
+ubuntu-24.04-1,owned_fold,"exhausted/256 (Rust through the C interface)",inner,32,147.93,0.999
+ubuntu-24.04-1,owned_fold,"exhausted/256 (Rust through the C interface)",none,48,147.93,0.9985
+ubuntu-24.04-1,owned_fold,"exhausted/256 (Rust through the C interface)",all,48,147.8,0.9965
+ubuntu-24.04-1,owned_fold,"exhausted/256 (Rust through the C interface)",inner,48,147.49,0.995
+ubuntu-24.04-1,owned_fold,"offline-128/256 (Rust through the C interface)",none,0,71.154,0.994
+ubuntu-24.04-1,owned_fold,"offline-128/256 (Rust through the C interface)",all,0,71.138,0.995
+ubuntu-24.04-1,owned_fold,"offline-128/256 (Rust through the C interface)",inner,0,71.279,0.997
+ubuntu-24.04-1,owned_fold,"offline-128/256 (Rust through the C interface)",none,16,71.038,0.9945
+ubuntu-24.04-1,owned_fold,"offline-128/256 (Rust through the C interface)",all,16,71.12,0.9955
+ubuntu-24.04-1,owned_fold,"offline-128/256 (Rust through the C interface)",inner,16,71.231,0.996
+ubuntu-24.04-1,owned_fold,"offline-128/256 (Rust through the C interface)",none,32,71.587,1.001
+ubuntu-24.04-1,owned_fold,"offline-128/256 (Rust through the C interface)",all,32,71.191,0.997
+ubuntu-24.04-1,owned_fold,"offline-128/256 (Rust through the C interface)",inner,32,71.113,0.996
+ubuntu-24.04-1,owned_fold,"offline-128/256 (Rust through the C interface)",none,48,71.181,0.9965
+ubuntu-24.04-1,owned_fold,"offline-128/256 (Rust through the C interface)",all,48,71.1,0.995
+ubuntu-24.04-1,owned_fold,"offline-128/256 (Rust through the C interface)",inner,48,71.261,0.9955
+ubuntu-24.04-1,owned_fold,"overflow-2/256 (Rust through the C interface)",none,0,1.9015,0.7795
+ubuntu-24.04-1,owned_fold,"overflow-2/256 (Rust through the C interface)",all,0,1.933,0.781
+ubuntu-24.04-1,owned_fold,"overflow-2/256 (Rust through the C interface)",inner,0,1.912,0.7655
+ubuntu-24.04-1,owned_fold,"overflow-2/256 (Rust through the C interface)",none,16,1.8965,0.7775
+ubuntu-24.04-1,owned_fold,"overflow-2/256 (Rust through the C interface)",all,16,1.896,0.7715
+ubuntu-24.04-1,owned_fold,"overflow-2/256 (Rust through the C interface)",inner,16,1.8965,0.7665
+ubuntu-24.04-1,owned_fold,"overflow-2/256 (Rust through the C interface)",none,32,2.1755,0.881
+ubuntu-24.04-1,owned_fold,"overflow-2/256 (Rust through the C interface)",all,32,1.912,0.762
+ubuntu-24.04-1,owned_fold,"overflow-2/256 (Rust through the C interface)",inner,32,1.915,0.7845
+ubuntu-24.04-1,owned_fold,"overflow-2/256 (Rust through the C interface)",none,48,1.961,0.786
+ubuntu-24.04-1,owned_fold,"overflow-2/256 (Rust through the C interface)",all,48,1.9285,0.788
+ubuntu-24.04-1,owned_fold,"overflow-2/256 (Rust through the C interface)",inner,48,1.8965,0.7655
+ubuntu-24.04-1,owned_fold,"random/256 (Rust through the C interface)",none,0,79.486,0.9965
+ubuntu-24.04-1,owned_fold,"random/256 (Rust through the C interface)",all,0,79.508,0.993
+ubuntu-24.04-1,owned_fold,"random/256 (Rust through the C interface)",inner,0,79.613,0.9975
+ubuntu-24.04-1,owned_fold,"random/256 (Rust through the C interface)",none,16,79.359,0.993
+ubuntu-24.04-1,owned_fold,"random/256 (Rust through the C interface)",all,16,79.228,0.992
+ubuntu-24.04-1,owned_fold,"random/256 (Rust through the C interface)",inner,16,79.216,0.99
+ubuntu-24.04-1,owned_fold,"random/256 (Rust through the C interface)",none,32,79.025,0.9915
+ubuntu-24.04-1,owned_fold,"random/256 (Rust through the C interface)",all,32,79.212,0.993
+ubuntu-24.04-1,owned_fold,"random/256 (Rust through the C interface)",inner,32,79.399,0.995
+ubuntu-24.04-1,owned_fold,"random/256 (Rust through the C interface)",none,48,79.688,0.999
+ubuntu-24.04-1,owned_fold,"random/256 (Rust through the C interface)",all,48,79.457,0.9965
+ubuntu-24.04-1,owned_fold,"random/256 (Rust through the C interface)",inner,48,79.45,0.996
+ubuntu-24.04-1,owned_fold,"target-last/4096 (Rust through the C interface)",none,0,2247.5,1
+ubuntu-24.04-1,owned_fold,"target-last/4096 (Rust through the C interface)",all,0,2250.1,1.001
+ubuntu-24.04-1,owned_fold,"target-last/4096 (Rust through the C interface)",inner,0,2248.3,0.991
+ubuntu-24.04-1,owned_fold,"target-last/4096 (Rust through the C interface)",none,16,2247.4,1.001
+ubuntu-24.04-1,owned_fold,"target-last/4096 (Rust through the C interface)",all,16,2246.1,0.9995
+ubuntu-24.04-1,owned_fold,"target-last/4096 (Rust through the C interface)",inner,16,2246,1
+ubuntu-24.04-1,owned_fold,"target-last/4096 (Rust through the C interface)",none,32,2250.1,1.002
+ubuntu-24.04-1,owned_fold,"target-last/4096 (Rust through the C interface)",all,32,2245.5,1
+ubuntu-24.04-1,owned_fold,"target-last/4096 (Rust through the C interface)",inner,32,2244.3,0.999
+ubuntu-24.04-1,owned_fold,"target-last/4096 (Rust through the C interface)",none,48,2250.4,1
+ubuntu-24.04-1,owned_fold,"target-last/4096 (Rust through the C interface)",all,48,2245.9,1
+ubuntu-24.04-1,owned_fold,"target-last/4096 (Rust through the C interface)",inner,48,2247.2,1
+ubuntu-24.04-1,owned_fold,"exhausted/4096 (Rust through the C interface)",none,0,2247,0.999
+ubuntu-24.04-1,owned_fold,"exhausted/4096 (Rust through the C interface)",all,0,2247.1,0.9995
+ubuntu-24.04-1,owned_fold,"exhausted/4096 (Rust through the C interface)",inner,0,2249.7,1
+ubuntu-24.04-1,owned_fold,"exhausted/4096 (Rust through the C interface)",none,16,2245.7,0.9995
+ubuntu-24.04-1,owned_fold,"exhausted/4096 (Rust through the C interface)",all,16,2247.2,0.9995
+ubuntu-24.04-1,owned_fold,"exhausted/4096 (Rust through the C interface)",inner,16,2249.2,1.002
+ubuntu-24.04-1,owned_fold,"exhausted/4096 (Rust through the C interface)",none,32,2731.7,1.216
+ubuntu-24.04-1,owned_fold,"exhausted/4096 (Rust through the C interface)",all,32,2246.1,1
+ubuntu-24.04-1,owned_fold,"exhausted/4096 (Rust through the C interface)",inner,32,2247.3,1
+ubuntu-24.04-1,owned_fold,"exhausted/4096 (Rust through the C interface)",none,48,2245.8,0.999
+ubuntu-24.04-1,owned_fold,"exhausted/4096 (Rust through the C interface)",all,48,2246.9,1
+ubuntu-24.04-1,owned_fold,"exhausted/4096 (Rust through the C interface)",inner,48,2246.7,1
+ubuntu-24.04-1,owned_fold,"random/4096 (Rust through the C interface)",none,0,1129.4,1.002
+ubuntu-24.04-1,owned_fold,"random/4096 (Rust through the C interface)",all,0,1128.9,1
+ubuntu-24.04-1,owned_fold,"random/4096 (Rust through the C interface)",inner,0,1127.4,1
+ubuntu-24.04-1,owned_fold,"random/4096 (Rust through the C interface)",none,16,1127,0.9975
+ubuntu-24.04-1,owned_fold,"random/4096 (Rust through the C interface)",all,16,1128.5,1.001
+ubuntu-24.04-1,owned_fold,"random/4096 (Rust through the C interface)",inner,16,1132.5,1.003
+ubuntu-24.04-1,owned_fold,"random/4096 (Rust through the C interface)",none,32,1128.1,1
+ubuntu-24.04-1,owned_fold,"random/4096 (Rust through the C interface)",all,32,1128,1
+ubuntu-24.04-1,owned_fold,"random/4096 (Rust through the C interface)",inner,32,1134.8,1.006
+ubuntu-24.04-1,owned_fold,"random/4096 (Rust through the C interface)",none,48,1135.1,1.006
+ubuntu-24.04-1,owned_fold,"random/4096 (Rust through the C interface)",all,48,1127.3,1
+ubuntu-24.04-1,owned_fold,"random/4096 (Rust through the C interface)",inner,48,1127.7,0.9995
+ubuntu-24.04-1,stable_ordering,"std empty",none,0,12.23,1.095
+ubuntu-24.04-1,stable_ordering,"std empty",all,0,12.212,1.079
+ubuntu-24.04-1,stable_ordering,"std empty",inner,0,12.191,1.024
+ubuntu-24.04-1,stable_ordering,"std empty",none,16,12.125,1.082
+ubuntu-24.04-1,stable_ordering,"std empty",all,16,12.328,1.067
+ubuntu-24.04-1,stable_ordering,"std empty",inner,16,12.183,1.086
+ubuntu-24.04-1,stable_ordering,"std empty",none,32,12.526,1.117
+ubuntu-24.04-1,stable_ordering,"std empty",all,32,12.207,1.097
+ubuntu-24.04-1,stable_ordering,"std empty",inner,32,12.22,1.079
+ubuntu-24.04-1,stable_ordering,"std empty",none,48,12.452,1.101
+ubuntu-24.04-1,stable_ordering,"std empty",all,48,12.407,1.075
+ubuntu-24.04-1,stable_ordering,"std empty",inner,48,12.543,1.103
+ubuntu-24.04-1,stable_ordering,"std single",none,0,12.154,1.038
+ubuntu-24.04-1,stable_ordering,"std single",all,0,12.407,1.076
+ubuntu-24.04-1,stable_ordering,"std single",inner,0,12.119,1.086
+ubuntu-24.04-1,stable_ordering,"std single",none,16,12.454,1.091
+ubuntu-24.04-1,stable_ordering,"std single",all,16,12.53,1.083
+ubuntu-24.04-1,stable_ordering,"std single",inner,16,12.153,1.081
+ubuntu-24.04-1,stable_ordering,"std single",none,32,12.539,1.026
+ubuntu-24.04-1,stable_ordering,"std single",all,32,12.212,1.062
+ubuntu-24.04-1,stable_ordering,"std single",inner,32,12.247,1.085
+ubuntu-24.04-1,stable_ordering,"std single",none,48,12.302,1.09
+ubuntu-24.04-1,stable_ordering,"std single",all,48,12.413,1.11
+ubuntu-24.04-1,stable_ordering,"std single",inner,48,12.223,1.091
+ubuntu-24.04-1,stable_ordering,"std mixed/128",none,0,987.79,1.325
+ubuntu-24.04-1,stable_ordering,"std mixed/128",all,0,1089.6,1.473
+ubuntu-24.04-1,stable_ordering,"std mixed/128",inner,0,994.28,1.347
+ubuntu-24.04-1,stable_ordering,"std mixed/128",none,16,986.09,1.329
+ubuntu-24.04-1,stable_ordering,"std mixed/128",all,16,986.45,1.33
+ubuntu-24.04-1,stable_ordering,"std mixed/128",inner,16,995.64,1.332
+ubuntu-24.04-1,stable_ordering,"std mixed/128",none,32,979.83,1.33
+ubuntu-24.04-1,stable_ordering,"std mixed/128",all,32,991.32,1.33
+ubuntu-24.04-1,stable_ordering,"std mixed/128",inner,32,994.68,1.336
+ubuntu-24.04-1,stable_ordering,"std mixed/128",none,48,992.6,1.343
+ubuntu-24.04-1,stable_ordering,"std mixed/128",all,48,998.93,1.353
+ubuntu-24.04-1,stable_ordering,"std mixed/128",inner,48,984.62,1.331
+ubuntu-24.04-1,stable_ordering,"std mixed/1024",none,0,12878,2.559
+ubuntu-24.04-1,stable_ordering,"std mixed/1024",all,0,13003,2.579
+ubuntu-24.04-1,stable_ordering,"std mixed/1024",inner,0,12930,2.574
+ubuntu-24.04-1,stable_ordering,"std mixed/1024",none,16,12882,2.512
+ubuntu-24.04-1,stable_ordering,"std mixed/1024",all,16,12871,2.547
+ubuntu-24.04-1,stable_ordering,"std mixed/1024",inner,16,13088,2.62
+ubuntu-24.04-1,stable_ordering,"std mixed/1024",none,32,12846,2.542
+ubuntu-24.04-1,stable_ordering,"std mixed/1024",all,32,12888,2.48
+ubuntu-24.04-1,stable_ordering,"std mixed/1024",inner,32,13014,2.568
+ubuntu-24.04-1,stable_ordering,"std mixed/1024",none,48,13096,2.611
+ubuntu-24.04-1,stable_ordering,"std mixed/1024",all,48,13061,2.597
+ubuntu-24.04-1,stable_ordering,"std mixed/1024",inner,48,12974,2.565
+ubuntu-24.04-1,stable_ordering,"std sorted/1024",none,0,376.39,1.135
+ubuntu-24.04-1,stable_ordering,"std sorted/1024",all,0,392.43,1.175
+ubuntu-24.04-1,stable_ordering,"std sorted/1024",inner,0,413.44,1.252
+ubuntu-24.04-1,stable_ordering,"std sorted/1024",none,16,373.78,1.135
+ubuntu-24.04-1,stable_ordering,"std sorted/1024",all,16,383.13,1.16
+ubuntu-24.04-1,stable_ordering,"std sorted/1024",inner,16,392.3,1.19
+ubuntu-24.04-1,stable_ordering,"std sorted/1024",none,32,571.3,1.73
+ubuntu-24.04-1,stable_ordering,"std sorted/1024",all,32,416.53,1.26
+ubuntu-24.04-1,stable_ordering,"std sorted/1024",inner,32,412.71,1.25
+ubuntu-24.04-1,stable_ordering,"std sorted/1024",none,48,362.54,1.102
+ubuntu-24.04-1,stable_ordering,"std sorted/1024",all,48,453.87,1.347
+ubuntu-24.04-1,stable_ordering,"std sorted/1024",inner,48,438.94,1.319
+ubuntu-24.04-1,stable_ordering,"std reverse/1024",none,0,13632,1.617
+ubuntu-24.04-1,stable_ordering,"std reverse/1024",all,0,13725,1.617
+ubuntu-24.04-1,stable_ordering,"std reverse/1024",inner,0,13587,1.619
+ubuntu-24.04-1,stable_ordering,"std reverse/1024",none,16,13784,1.635
+ubuntu-24.04-1,stable_ordering,"std reverse/1024",all,16,13488,1.607
+ubuntu-24.04-1,stable_ordering,"std reverse/1024",inner,16,13641,1.623
+ubuntu-24.04-1,stable_ordering,"std reverse/1024",none,32,13594,1.617
+ubuntu-24.04-1,stable_ordering,"std reverse/1024",all,32,13456,1.612
+ubuntu-24.04-1,stable_ordering,"std reverse/1024",inner,32,13610,1.629
+ubuntu-24.04-1,stable_ordering,"std reverse/1024",none,48,13883,1.655
+ubuntu-24.04-1,stable_ordering,"std reverse/1024",all,48,13576,1.618
+ubuntu-24.04-1,stable_ordering,"std reverse/1024",inner,48,13543,1.616
+ubuntu-24.04-1,stable_ordering,"std equal/1024",none,0,349.07,1.049
+ubuntu-24.04-1,stable_ordering,"std equal/1024",all,0,358.25,1.08
+ubuntu-24.04-1,stable_ordering,"std equal/1024",inner,0,438.66,1.331
+ubuntu-24.04-1,stable_ordering,"std equal/1024",none,16,426.97,1.288
+ubuntu-24.04-1,stable_ordering,"std equal/1024",all,16,403.92,1.223
+ubuntu-24.04-1,stable_ordering,"std equal/1024",inner,16,385.31,1.153
+ubuntu-24.04-1,stable_ordering,"std equal/1024",none,32,571.62,1.735
+ubuntu-24.04-1,stable_ordering,"std equal/1024",all,32,372.65,1.131
+ubuntu-24.04-1,stable_ordering,"std equal/1024",inner,32,441.54,1.315
+ubuntu-24.04-1,stable_ordering,"std equal/1024",none,48,412.31,1.244
+ubuntu-24.04-1,stable_ordering,"std equal/1024",all,48,447.25,1.363
+ubuntu-24.04-1,stable_ordering,"std equal/1024",inner,48,384.94,1.163
+ubuntu-24.04-1,stable_ordering,"std random/1024",none,0,41645,3.186
+ubuntu-24.04-1,stable_ordering,"std random/1024",all,0,40807,3.125
+ubuntu-24.04-1,stable_ordering,"std random/1024",inner,0,41433,3.161
+ubuntu-24.04-1,stable_ordering,"std random/1024",none,16,40025,3.064
+ubuntu-24.04-1,stable_ordering,"std random/1024",all,16,42448,3.25
+ubuntu-24.04-1,stable_ordering,"std random/1024",inner,16,41903,3.196
+ubuntu-24.04-1,stable_ordering,"std random/1024",none,32,40889,3.124
+ubuntu-24.04-1,stable_ordering,"std random/1024",all,32,42371,3.256
+ubuntu-24.04-1,stable_ordering,"std random/1024",inner,32,41850,3.215
+ubuntu-24.04-1,stable_ordering,"std random/1024",none,48,43197,3.295
+ubuntu-24.04-1,stable_ordering,"std random/1024",all,48,40304,3.07
+ubuntu-24.04-1,stable_ordering,"std random/1024",inner,48,41483,3.176
+ubuntu-24.04-1,stable_ordering,"std random/16384",none,0,1.0004e+06,3.933
+ubuntu-24.04-1,stable_ordering,"std random/16384",all,0,9.8804e+05,3.87
+ubuntu-24.04-1,stable_ordering,"std random/16384",inner,0,9.9469e+05,3.901
+ubuntu-24.04-1,stable_ordering,"std random/16384",none,16,9.6854e+05,3.798
+ubuntu-24.04-1,stable_ordering,"std random/16384",all,16,1.0114e+06,3.976
+ubuntu-24.04-1,stable_ordering,"std random/16384",inner,16,1.0048e+06,3.942
+ubuntu-24.04-1,stable_ordering,"std random/16384",none,32,9.8525e+05,3.869
+ubuntu-24.04-1,stable_ordering,"std random/16384",all,32,1.0099e+06,3.981
+ubuntu-24.04-1,stable_ordering,"std random/16384",inner,32,1.0051e+06,3.953
+ubuntu-24.04-1,stable_ordering,"std random/16384",none,48,1.0292e+06,4.034
+ubuntu-24.04-1,stable_ordering,"std random/16384",all,48,9.7559e+05,3.838
+ubuntu-24.04-1,stable_ordering,"std random/16384",inner,48,9.9414e+05,3.902
+ubuntu-24.04-1,stable_ordering,"same empty",none,0,12.399,1.029
+ubuntu-24.04-1,stable_ordering,"same empty",all,0,12.451,1.029
+ubuntu-24.04-1,stable_ordering,"same empty",inner,0,12.223,1.023
+ubuntu-24.04-1,stable_ordering,"same empty",none,16,12.085,1
+ubuntu-24.04-1,stable_ordering,"same empty",all,16,12.186,0.995
+ubuntu-24.04-1,stable_ordering,"same empty",inner,16,12.205,1.017
+ubuntu-24.04-1,stable_ordering,"same empty",none,32,12.66,1.05
+ubuntu-24.04-1,stable_ordering,"same empty",all,32,12.114,0.9915
+ubuntu-24.04-1,stable_ordering,"same empty",inner,32,12.18,1.013
+ubuntu-24.04-1,stable_ordering,"same empty",none,48,12.131,1.011
+ubuntu-24.04-1,stable_ordering,"same empty",all,48,12.465,1.026
+ubuntu-24.04-1,stable_ordering,"same empty",inner,48,12.21,1.016
+ubuntu-24.04-1,stable_ordering,"same single",none,0,12.259,1.024
+ubuntu-24.04-1,stable_ordering,"same single",all,0,12.405,0.997
+ubuntu-24.04-1,stable_ordering,"same single",inner,0,12.415,1.008
+ubuntu-24.04-1,stable_ordering,"same single",none,16,12.143,1.014
+ubuntu-24.04-1,stable_ordering,"same single",all,16,12.55,1.031
+ubuntu-24.04-1,stable_ordering,"same single",inner,16,12.236,1.023
+ubuntu-24.04-1,stable_ordering,"same single",none,32,12.154,1.002
+ubuntu-24.04-1,stable_ordering,"same single",all,32,12.139,1.008
+ubuntu-24.04-1,stable_ordering,"same single",inner,32,12.786,1.065
+ubuntu-24.04-1,stable_ordering,"same single",none,48,12.282,0.9965
+ubuntu-24.04-1,stable_ordering,"same single",all,48,12.314,1.007
+ubuntu-24.04-1,stable_ordering,"same single",inner,48,12.19,1.015
+ubuntu-24.04-1,stable_ordering,"same mixed/128",none,0,981.3,1.132
+ubuntu-24.04-1,stable_ordering,"same mixed/128",all,0,999.32,1.151
+ubuntu-24.04-1,stable_ordering,"same mixed/128",inner,0,987.2,1.132
+ubuntu-24.04-1,stable_ordering,"same mixed/128",none,16,986.81,1.129
+ubuntu-24.04-1,stable_ordering,"same mixed/128",all,16,996.06,1.15
+ubuntu-24.04-1,stable_ordering,"same mixed/128",inner,16,1000.3,1.151
+ubuntu-24.04-1,stable_ordering,"same mixed/128",none,32,981.28,1.129
+ubuntu-24.04-1,stable_ordering,"same mixed/128",all,32,985.54,1.144
+ubuntu-24.04-1,stable_ordering,"same mixed/128",inner,32,997.23,1.145
+ubuntu-24.04-1,stable_ordering,"same mixed/128",none,48,991.05,1.147
+ubuntu-24.04-1,stable_ordering,"same mixed/128",all,48,998.46,1.147
+ubuntu-24.04-1,stable_ordering,"same mixed/128",inner,48,993.06,1.15
+ubuntu-24.04-1,stable_ordering,"same mixed/1024",none,0,12924,1.212
+ubuntu-24.04-1,stable_ordering,"same mixed/1024",all,0,13017,1.212
+ubuntu-24.04-1,stable_ordering,"same mixed/1024",inner,0,12947,1.211
+ubuntu-24.04-1,stable_ordering,"same mixed/1024",none,16,12876,1.203
+ubuntu-24.04-1,stable_ordering,"same mixed/1024",all,16,12950,1.205
+ubuntu-24.04-1,stable_ordering,"same mixed/1024",inner,16,13069,1.224
+ubuntu-24.04-1,stable_ordering,"same mixed/1024",none,32,12846,1.202
+ubuntu-24.04-1,stable_ordering,"same mixed/1024",all,32,12858,1.206
+ubuntu-24.04-1,stable_ordering,"same mixed/1024",inner,32,13026,1.219
+ubuntu-24.04-1,stable_ordering,"same mixed/1024",none,48,13130,1.232
+ubuntu-24.04-1,stable_ordering,"same mixed/1024",all,48,13061,1.226
+ubuntu-24.04-1,stable_ordering,"same mixed/1024",inner,48,12970,1.21
+ubuntu-24.04-1,stable_ordering,"same sorted/1024",none,0,380.25,0.9745
+ubuntu-24.04-1,stable_ordering,"same sorted/1024",all,0,380.12,0.9895
+ubuntu-24.04-1,stable_ordering,"same sorted/1024",inner,0,407.69,1.208
+ubuntu-24.04-1,stable_ordering,"same sorted/1024",none,16,420.13,1.103
+ubuntu-24.04-1,stable_ordering,"same sorted/1024",all,16,382.7,1.089
+ubuntu-24.04-1,stable_ordering,"same sorted/1024",inner,16,449.42,1.152
+ubuntu-24.04-1,stable_ordering,"same sorted/1024",none,32,605.81,1.493
+ubuntu-24.04-1,stable_ordering,"same sorted/1024",all,32,367.69,0.9865
+ubuntu-24.04-1,stable_ordering,"same sorted/1024",inner,32,380.13,0.9055
+ubuntu-24.04-1,stable_ordering,"same sorted/1024",none,48,414.79,1.172
+ubuntu-24.04-1,stable_ordering,"same sorted/1024",all,48,448.3,1.181
+ubuntu-24.04-1,stable_ordering,"same sorted/1024",inner,48,393.98,1.003
+ubuntu-24.04-1,stable_ordering,"same reverse/1024",none,0,13567,1.315
+ubuntu-24.04-1,stable_ordering,"same reverse/1024",all,0,13724,1.329
+ubuntu-24.04-1,stable_ordering,"same reverse/1024",inner,0,13622,1.313
+ubuntu-24.04-1,stable_ordering,"same reverse/1024",none,16,13758,1.325
+ubuntu-24.04-1,stable_ordering,"same reverse/1024",all,16,13573,1.31
+ubuntu-24.04-1,stable_ordering,"same reverse/1024",inner,16,13639,1.318
+ubuntu-24.04-1,stable_ordering,"same reverse/1024",none,32,13709,1.328
+ubuntu-24.04-1,stable_ordering,"same reverse/1024",all,32,13489,1.305
+ubuntu-24.04-1,stable_ordering,"same reverse/1024",inner,32,13582,1.317
+ubuntu-24.04-1,stable_ordering,"same reverse/1024",none,48,13886,1.345
+ubuntu-24.04-1,stable_ordering,"same reverse/1024",all,48,13605,1.318
+ubuntu-24.04-1,stable_ordering,"same reverse/1024",inner,48,13561,1.316
+ubuntu-24.04-1,stable_ordering,"same equal/1024",none,0,373.76,0.9615
+ubuntu-24.04-1,stable_ordering,"same equal/1024",all,0,448.8,1.051
+ubuntu-24.04-1,stable_ordering,"same equal/1024",inner,0,390.75,0.949
+ubuntu-24.04-1,stable_ordering,"same equal/1024",none,16,407.37,1.014
+ubuntu-24.04-1,stable_ordering,"same equal/1024",all,16,411.62,1.144
+ubuntu-24.04-1,stable_ordering,"same equal/1024",inner,16,382.08,1.078
+ubuntu-24.04-1,stable_ordering,"same equal/1024",none,32,578.3,1.607
+ubuntu-24.04-1,stable_ordering,"same equal/1024",all,32,394.01,1.097
+ubuntu-24.04-1,stable_ordering,"same equal/1024",inner,32,421.05,1.058
+ubuntu-24.04-1,stable_ordering,"same equal/1024",none,48,361.08,1.05
+ubuntu-24.04-1,stable_ordering,"same equal/1024",all,48,421.15,1.025
+ubuntu-24.04-1,stable_ordering,"same equal/1024",inner,48,442.75,1.225
+ubuntu-24.04-1,stable_ordering,"same random/1024",none,0,41617,1.126
+ubuntu-24.04-1,stable_ordering,"same random/1024",all,0,40998,1.111
+ubuntu-24.04-1,stable_ordering,"same random/1024",inner,0,41323,1.119
+ubuntu-24.04-1,stable_ordering,"same random/1024",none,16,39983,1.081
+ubuntu-24.04-1,stable_ordering,"same random/1024",all,16,42434,1.148
+ubuntu-24.04-1,stable_ordering,"same random/1024",inner,16,41782,1.131
+ubuntu-24.04-1,stable_ordering,"same random/1024",none,32,40941,1.111
+ubuntu-24.04-1,stable_ordering,"same random/1024",all,32,42361,1.147
+ubuntu-24.04-1,stable_ordering,"same random/1024",inner,32,41829,1.132
+ubuntu-24.04-1,stable_ordering,"same random/1024",none,48,43133,1.168
+ubuntu-24.04-1,stable_ordering,"same random/1024",all,48,40385,1.095
+ubuntu-24.04-1,stable_ordering,"same random/1024",inner,48,41427,1.119
+ubuntu-24.04-1,stable_ordering,"same random/16384",none,0,1.0022e+06,1.131
+ubuntu-24.04-1,stable_ordering,"same random/16384",all,0,9.8712e+05,1.117
+ubuntu-24.04-1,stable_ordering,"same random/16384",inner,0,9.9627e+05,1.125
+ubuntu-24.04-1,stable_ordering,"same random/16384",none,16,9.6868e+05,1.094
+ubuntu-24.04-1,stable_ordering,"same random/16384",all,16,1.0126e+06,1.145
+ubuntu-24.04-1,stable_ordering,"same random/16384",inner,16,1.0043e+06,1.139
+ubuntu-24.04-1,stable_ordering,"same random/16384",none,32,9.8404e+05,1.119
+ubuntu-24.04-1,stable_ordering,"same random/16384",all,32,1.0125e+06,1.147
+ubuntu-24.04-1,stable_ordering,"same random/16384",inner,32,1.0039e+06,1.139
+ubuntu-24.04-1,stable_ordering,"same random/16384",none,48,1.0296e+06,1.159
+ubuntu-24.04-1,stable_ordering,"same random/16384",all,48,9.7488e+05,1.107
+ubuntu-24.04-1,stable_ordering,"same random/16384",inner,48,9.9477e+05,1.126
+ubuntu-24.04-2,first_match,"find/256-first",none,0,1.4575,0.573
+ubuntu-24.04-2,first_match,"find/256-first",all,0,1.6585,0.653
+ubuntu-24.04-2,first_match,"find/256-first",inner,0,1.6425,0.624
+ubuntu-24.04-2,first_match,"find/256-first",none,16,1.6735,0.6605
+ubuntu-24.04-2,first_match,"find/256-first",all,16,1.6265,0.6355
+ubuntu-24.04-2,first_match,"find/256-first",inner,16,1.626,0.63
+ubuntu-24.04-2,first_match,"find/256-first",none,32,1.6535,0.6435
+ubuntu-24.04-2,first_match,"find/256-first",all,32,1.642,0.6425
+ubuntu-24.04-2,first_match,"find/256-first",inner,32,1.644,0.6395
+ubuntu-24.04-2,first_match,"find/256-first",none,48,1.642,0.646
+ubuntu-24.04-2,first_match,"find/256-first",all,48,1.645,0.645
+ubuntu-24.04-2,first_match,"find/256-first",inner,48,1.6425,0.618
+ubuntu-24.04-2,first_match,"find/256-last",none,0,113.81,0.7735
+ubuntu-24.04-2,first_match,"find/256-last",all,0,113.78,0.773
+ubuntu-24.04-2,first_match,"find/256-last",inner,0,113.17,0.771
+ubuntu-24.04-2,first_match,"find/256-last",none,16,111.73,0.7585
+ubuntu-24.04-2,first_match,"find/256-last",all,16,111.94,0.764
+ubuntu-24.04-2,first_match,"find/256-last",inner,16,112.15,0.761
+ubuntu-24.04-2,first_match,"find/256-last",none,32,147.58,1.004
+ubuntu-24.04-2,first_match,"find/256-last",all,32,112.47,0.7635
+ubuntu-24.04-2,first_match,"find/256-last",inner,32,112.99,0.768
+ubuntu-24.04-2,first_match,"find/256-last",none,48,111.65,0.759
+ubuntu-24.04-2,first_match,"find/256-last",all,48,114.29,0.7775
+ubuntu-24.04-2,first_match,"find/256-last",inner,48,113.14,0.77
+ubuntu-24.04-2,first_match,"find/256-miss",none,0,116.49,0.7935
+ubuntu-24.04-2,first_match,"find/256-miss",all,0,115.55,0.787
+ubuntu-24.04-2,first_match,"find/256-miss",inner,0,114,0.7775
+ubuntu-24.04-2,first_match,"find/256-miss",none,16,114.85,0.7815
+ubuntu-24.04-2,first_match,"find/256-miss",all,16,114.69,0.7815
+ubuntu-24.04-2,first_match,"find/256-miss",inner,16,114.62,0.7805
+ubuntu-24.04-2,first_match,"find/256-miss",none,32,146.81,0.999
+ubuntu-24.04-2,first_match,"find/256-miss",all,32,114.18,0.778
+ubuntu-24.04-2,first_match,"find/256-miss",inner,32,115.76,0.789
+ubuntu-24.04-2,first_match,"find/256-miss",none,48,114.02,0.776
+ubuntu-24.04-2,first_match,"find/256-miss",all,48,113.34,0.773
+ubuntu-24.04-2,first_match,"find/256-miss",inner,48,114.88,0.783
+ubuntu-24.04-2,first_match,"find/256-random",none,0,62.429,0.7935
+ubuntu-24.04-2,first_match,"find/256-random",all,0,62.28,0.791
+ubuntu-24.04-2,first_match,"find/256-random",inner,0,62.207,0.7885
+ubuntu-24.04-2,first_match,"find/256-random",none,16,61.559,0.7805
+ubuntu-24.04-2,first_match,"find/256-random",all,16,63.03,0.7995
+ubuntu-24.04-2,first_match,"find/256-random",inner,16,62.839,0.7965
+ubuntu-24.04-2,first_match,"find/256-random",none,32,79.119,1.004
+ubuntu-24.04-2,first_match,"find/256-random",all,32,62.717,0.7945
+ubuntu-24.04-2,first_match,"find/256-random",inner,32,62.805,0.798
+ubuntu-24.04-2,first_match,"find/256-random",none,48,62.226,0.7885
+ubuntu-24.04-2,first_match,"find/256-random",all,48,62.468,0.794
+ubuntu-24.04-2,first_match,"find/256-random",inner,48,62.064,0.786
+ubuntu-24.04-2,first_match,"find/4096-first",none,0,1.4595,0.566
+ubuntu-24.04-2,first_match,"find/4096-first",all,0,1.659,0.65
+ubuntu-24.04-2,first_match,"find/4096-first",inner,0,1.626,0.608
+ubuntu-24.04-2,first_match,"find/4096-first",none,16,1.6585,0.6615
+ubuntu-24.04-2,first_match,"find/4096-first",all,16,1.626,0.634
+ubuntu-24.04-2,first_match,"find/4096-first",inner,16,1.6255,0.6515
+ubuntu-24.04-2,first_match,"find/4096-first",none,32,1.644,0.6385
+ubuntu-24.04-2,first_match,"find/4096-first",all,32,1.6265,0.6245
+ubuntu-24.04-2,first_match,"find/4096-first",inner,32,1.6265,0.6365
+ubuntu-24.04-2,first_match,"find/4096-first",none,48,1.6685,0.662
+ubuntu-24.04-2,first_match,"find/4096-first",all,48,1.627,0.6315
+ubuntu-24.04-2,first_match,"find/4096-first",inner,48,1.6435,0.6355
+ubuntu-24.04-2,first_match,"find/4096-last",none,0,1691.4,0.753
+ubuntu-24.04-2,first_match,"find/4096-last",all,0,1688.7,0.7515
+ubuntu-24.04-2,first_match,"find/4096-last",inner,0,1689,0.752
+ubuntu-24.04-2,first_match,"find/4096-last",none,16,1686.3,0.7505
+ubuntu-24.04-2,first_match,"find/4096-last",all,16,1695.4,0.7545
+ubuntu-24.04-2,first_match,"find/4096-last",inner,16,1690.2,0.752
+ubuntu-24.04-2,first_match,"find/4096-last",none,32,2244.3,1
+ubuntu-24.04-2,first_match,"find/4096-last",all,32,1692.2,0.7535
+ubuntu-24.04-2,first_match,"find/4096-last",inner,32,1691.9,0.754
+ubuntu-24.04-2,first_match,"find/4096-last",none,48,1691.6,0.7525
+ubuntu-24.04-2,first_match,"find/4096-last",all,48,1687.7,0.751
+ubuntu-24.04-2,first_match,"find/4096-last",inner,48,1688.2,0.7505
+ubuntu-24.04-2,first_match,"find/4096-miss",none,0,1690.6,0.753
+ubuntu-24.04-2,first_match,"find/4096-miss",all,0,1688.7,0.7525
+ubuntu-24.04-2,first_match,"find/4096-miss",inner,0,1692.9,0.7535
+ubuntu-24.04-2,first_match,"find/4096-miss",none,16,1691.2,0.7535
+ubuntu-24.04-2,first_match,"find/4096-miss",all,16,1688.9,0.752
+ubuntu-24.04-2,first_match,"find/4096-miss",inner,16,1691.6,0.7535
+ubuntu-24.04-2,first_match,"find/4096-miss",none,32,2244,0.9995
+ubuntu-24.04-2,first_match,"find/4096-miss",all,32,1689.8,0.752
+ubuntu-24.04-2,first_match,"find/4096-miss",inner,32,1693.2,0.7545
+ubuntu-24.04-2,first_match,"find/4096-miss",none,48,1689.5,0.7525
+ubuntu-24.04-2,first_match,"find/4096-miss",all,48,1694.4,0.754
+ubuntu-24.04-2,first_match,"find/4096-miss",inner,48,1692.3,0.752
+ubuntu-24.04-2,first_match,"find/4096-random",none,0,855.76,0.758
+ubuntu-24.04-2,first_match,"find/4096-random",all,0,851.8,0.7535
+ubuntu-24.04-2,first_match,"find/4096-random",inner,0,853.3,0.756
+ubuntu-24.04-2,first_match,"find/4096-random",none,16,849.12,0.752
+ubuntu-24.04-2,first_match,"find/4096-random",all,16,855.79,0.758
+ubuntu-24.04-2,first_match,"find/4096-random",inner,16,855.47,0.7575
+ubuntu-24.04-2,first_match,"find/4096-random",none,32,1130.4,1.001
+ubuntu-24.04-2,first_match,"find/4096-random",all,32,854.92,0.7575
+ubuntu-24.04-2,first_match,"find/4096-random",inner,32,855.86,0.7525
+ubuntu-24.04-2,first_match,"find/4096-random",none,48,855.22,0.756
+ubuntu-24.04-2,first_match,"find/4096-random",all,48,850.81,0.754
+ubuntu-24.04-2,first_match,"find/4096-random",inner,48,851.18,0.7535
+ubuntu-24.04-2,first_match,"find_valid/256-first",none,0,1.6625,0.6275
+ubuntu-24.04-2,first_match,"find_valid/256-first",all,0,1.6425,0.6235
+ubuntu-24.04-2,first_match,"find_valid/256-first",inner,0,1.627,0.6085
+ubuntu-24.04-2,first_match,"find_valid/256-first",none,16,1.625,0.6075
+ubuntu-24.04-2,first_match,"find_valid/256-first",all,16,1.6425,0.6125
+ubuntu-24.04-2,first_match,"find_valid/256-first",inner,16,1.659,0.6135
+ubuntu-24.04-2,first_match,"find_valid/256-first",none,32,1.6255,0.6085
+ubuntu-24.04-2,first_match,"find_valid/256-first",all,32,1.6965,0.6405
+ubuntu-24.04-2,first_match,"find_valid/256-first",inner,32,1.627,0.6005
+ubuntu-24.04-2,first_match,"find_valid/256-first",none,48,1.626,0.6115
+ubuntu-24.04-2,first_match,"find_valid/256-first",all,48,1.6945,0.6305
+ubuntu-24.04-2,first_match,"find_valid/256-first",inner,48,1.6405,0.611
+ubuntu-24.04-2,first_match,"find_valid/256-last",none,0,54.409,0.7425
+ubuntu-24.04-2,first_match,"find_valid/256-last",all,0,55.677,0.7585
+ubuntu-24.04-2,first_match,"find_valid/256-last",inner,0,54.712,0.7165
+ubuntu-24.04-2,first_match,"find_valid/256-last",none,16,72.282,0.9745
+ubuntu-24.04-2,first_match,"find_valid/256-last",all,16,54.307,0.744
+ubuntu-24.04-2,first_match,"find_valid/256-last",inner,16,54.748,0.741
+ubuntu-24.04-2,first_match,"find_valid/256-last",none,32,54.814,0.7255
+ubuntu-24.04-2,first_match,"find_valid/256-last",all,32,54.688,0.736
+ubuntu-24.04-2,first_match,"find_valid/256-last",inner,32,54.356,0.749
+ubuntu-24.04-2,first_match,"find_valid/256-last",none,48,54.427,0.7385
+ubuntu-24.04-2,first_match,"find_valid/256-last",all,48,54.919,0.7305
+ubuntu-24.04-2,first_match,"find_valid/256-last",inner,48,54.914,0.739
+ubuntu-24.04-2,first_match,"find_valid/256-miss",none,0,54.433,0.7205
+ubuntu-24.04-2,first_match,"find_valid/256-miss",all,0,54.036,0.7205
+ubuntu-24.04-2,first_match,"find_valid/256-miss",inner,0,55.04,0.74
+ubuntu-24.04-2,first_match,"find_valid/256-miss",none,16,72.267,0.9895
+ubuntu-24.04-2,first_match,"find_valid/256-miss",all,16,54.409,0.731
+ubuntu-24.04-2,first_match,"find_valid/256-miss",inner,16,54.806,0.7535
+ubuntu-24.04-2,first_match,"find_valid/256-miss",none,32,55.173,0.724
+ubuntu-24.04-2,first_match,"find_valid/256-miss",all,32,55.361,0.754
+ubuntu-24.04-2,first_match,"find_valid/256-miss",inner,32,54.645,0.741
+ubuntu-24.04-2,first_match,"find_valid/256-miss",none,48,54.67,0.724
+ubuntu-24.04-2,first_match,"find_valid/256-miss",all,48,54.376,0.735
+ubuntu-24.04-2,first_match,"find_valid/256-miss",inner,48,54.671,0.748
+ubuntu-24.04-2,first_match,"find_valid/256-random",none,0,47.577,0.804
+ubuntu-24.04-2,first_match,"find_valid/256-random",all,0,46.732,0.7895
+ubuntu-24.04-2,first_match,"find_valid/256-random",inner,0,46.573,0.7875
+ubuntu-24.04-2,first_match,"find_valid/256-random",none,16,60.084,1.015
+ubuntu-24.04-2,first_match,"find_valid/256-random",all,16,47.822,0.8085
+ubuntu-24.04-2,first_match,"find_valid/256-random",inner,16,48.394,0.8165
+ubuntu-24.04-2,first_match,"find_valid/256-random",none,32,46.243,0.7815
+ubuntu-24.04-2,first_match,"find_valid/256-random",all,32,47.593,0.802
+ubuntu-24.04-2,first_match,"find_valid/256-random",inner,32,47.908,0.8105
+ubuntu-24.04-2,first_match,"find_valid/256-random",none,48,47.141,0.796
+ubuntu-24.04-2,first_match,"find_valid/256-random",all,48,47.312,0.79
+ubuntu-24.04-2,first_match,"find_valid/256-random",inner,48,46.52,0.7845
+ubuntu-24.04-2,first_match,"find_valid/4096-first",none,0,1.6255,0.6175
+ubuntu-24.04-2,first_match,"find_valid/4096-first",all,0,1.629,0.6075
+ubuntu-24.04-2,first_match,"find_valid/4096-first",inner,0,1.659,0.6215
+ubuntu-24.04-2,first_match,"find_valid/4096-first",none,16,1.63,0.621
+ubuntu-24.04-2,first_match,"find_valid/4096-first",all,16,1.6425,0.6255
+ubuntu-24.04-2,first_match,"find_valid/4096-first",inner,16,1.626,0.614
+ubuntu-24.04-2,first_match,"find_valid/4096-first",none,32,1.626,0.604
+ubuntu-24.04-2,first_match,"find_valid/4096-first",all,32,1.627,0.6075
+ubuntu-24.04-2,first_match,"find_valid/4096-first",inner,32,1.626,0.6145
+ubuntu-24.04-2,first_match,"find_valid/4096-first",none,48,1.659,0.619
+ubuntu-24.04-2,first_match,"find_valid/4096-first",all,48,1.664,0.635
+ubuntu-24.04-2,first_match,"find_valid/4096-first",inner,48,1.661,0.6095
+ubuntu-24.04-2,first_match,"find_valid/4096-last",none,0,54.745,0.7375
+ubuntu-24.04-2,first_match,"find_valid/4096-last",all,0,54.37,0.743
+ubuntu-24.04-2,first_match,"find_valid/4096-last",inner,0,54.734,0.737
+ubuntu-24.04-2,first_match,"find_valid/4096-last",none,16,72.287,0.958
+ubuntu-24.04-2,first_match,"find_valid/4096-last",all,16,55.035,0.73
+ubuntu-24.04-2,first_match,"find_valid/4096-last",inner,16,54.846,0.745
+ubuntu-24.04-2,first_match,"find_valid/4096-last",none,32,54.968,0.7395
+ubuntu-24.04-2,first_match,"find_valid/4096-last",all,32,54.457,0.72
+ubuntu-24.04-2,first_match,"find_valid/4096-last",inner,32,54.805,0.728
+ubuntu-24.04-2,first_match,"find_valid/4096-last",none,48,54.568,0.739
+ubuntu-24.04-2,first_match,"find_valid/4096-last",all,48,54.716,0.7165
+ubuntu-24.04-2,first_match,"find_valid/4096-last",inner,48,55.251,0.7585
+ubuntu-24.04-2,first_match,"find_valid/4096-miss",none,0,54.739,0.7465
+ubuntu-24.04-2,first_match,"find_valid/4096-miss",all,0,54.888,0.7205
+ubuntu-24.04-2,first_match,"find_valid/4096-miss",inner,0,54.317,0.7405
+ubuntu-24.04-2,first_match,"find_valid/4096-miss",none,16,72.311,0.9695
+ubuntu-24.04-2,first_match,"find_valid/4096-miss",all,16,55.637,0.7565
+ubuntu-24.04-2,first_match,"find_valid/4096-miss",inner,16,54.712,0.7145
+ubuntu-24.04-2,first_match,"find_valid/4096-miss",none,32,55.099,0.7525
+ubuntu-24.04-2,first_match,"find_valid/4096-miss",all,32,54.807,0.757
+ubuntu-24.04-2,first_match,"find_valid/4096-miss",inner,32,54.66,0.741
+ubuntu-24.04-2,first_match,"find_valid/4096-miss",none,48,54.99,0.739
+ubuntu-24.04-2,first_match,"find_valid/4096-miss",all,48,55.782,0.7695
+ubuntu-24.04-2,first_match,"find_valid/4096-miss",inner,48,54.542,0.7405
+ubuntu-24.04-2,first_match,"find_valid/4096-random",none,0,54.063,0.755
+ubuntu-24.04-2,first_match,"find_valid/4096-random",all,0,54.951,0.767
+ubuntu-24.04-2,first_match,"find_valid/4096-random",inner,0,55.275,0.7725
+ubuntu-24.04-2,first_match,"find_valid/4096-random",none,16,71.623,0.9995
+ubuntu-24.04-2,first_match,"find_valid/4096-random",all,16,54.123,0.755
+ubuntu-24.04-2,first_match,"find_valid/4096-random",inner,16,53.548,0.7465
+ubuntu-24.04-2,first_match,"find_valid/4096-random",none,32,54.546,0.761
+ubuntu-24.04-2,first_match,"find_valid/4096-random",all,32,55.24,0.7715
+ubuntu-24.04-2,first_match,"find_valid/4096-random",inner,32,54.501,0.7615
+ubuntu-24.04-2,first_match,"find_valid/4096-random",none,48,54.975,0.7675
+ubuntu-24.04-2,first_match,"find_valid/4096-random",all,48,54.105,0.7555
+ubuntu-24.04-2,first_match,"find_valid/4096-random",inner,48,55.668,0.7775
+ubuntu-24.04-2,owned_fold,"empty",none,0,1.3555,0.9805
+ubuntu-24.04-2,owned_fold,"empty",all,0,1.388,0.992
+ubuntu-24.04-2,owned_fold,"empty",inner,0,1.374,0.9905
+ubuntu-24.04-2,owned_fold,"empty",none,16,1.4155,1.023
+ubuntu-24.04-2,owned_fold,"empty",all,16,1.667,1.191
+ubuntu-24.04-2,owned_fold,"empty",inner,16,1.626,1.176
+ubuntu-24.04-2,owned_fold,"empty",none,32,1.372,0.9875
+ubuntu-24.04-2,owned_fold,"empty",all,32,1.6425,1.175
+ubuntu-24.04-2,owned_fold,"empty",inner,32,1.647,1.165
+ubuntu-24.04-2,owned_fold,"empty",none,48,1.63,1.178
+ubuntu-24.04-2,owned_fold,"empty",all,48,1.3705,0.9685
+ubuntu-24.04-2,owned_fold,"empty",inner,48,1.356,0.959
+ubuntu-24.04-2,owned_fold,"target-first/256",none,0,1.642,1
+ubuntu-24.04-2,owned_fold,"target-first/256",all,0,1.646,0.9855
+ubuntu-24.04-2,owned_fold,"target-first/256",inner,0,1.6305,0.9915
+ubuntu-24.04-2,owned_fold,"target-first/256",none,16,1.6435,1.006
+ubuntu-24.04-2,owned_fold,"target-first/256",all,16,1.677,1.01
+ubuntu-24.04-2,owned_fold,"target-first/256",inner,16,1.6265,0.991
+ubuntu-24.04-2,owned_fold,"target-first/256",none,32,1.6505,1.015
+ubuntu-24.04-2,owned_fold,"target-first/256",all,32,1.682,1.034
+ubuntu-24.04-2,owned_fold,"target-first/256",inner,32,1.6405,1.01
+ubuntu-24.04-2,owned_fold,"target-first/256",none,48,1.6595,1.012
+ubuntu-24.04-2,owned_fold,"target-first/256",all,48,1.626,0.9865
+ubuntu-24.04-2,owned_fold,"target-first/256",inner,48,1.6525,1.013
+ubuntu-24.04-2,owned_fold,"target-last/256",none,0,147.22,1.002
+ubuntu-24.04-2,owned_fold,"target-last/256",all,0,148.85,1.005
+ubuntu-24.04-2,owned_fold,"target-last/256",inner,0,148.47,1.006
+ubuntu-24.04-2,owned_fold,"target-last/256",none,16,148.96,1.007
+ubuntu-24.04-2,owned_fold,"target-last/256",all,16,147.76,1.003
+ubuntu-24.04-2,owned_fold,"target-last/256",inner,16,147.6,1.003
+ubuntu-24.04-2,owned_fold,"target-last/256",none,32,147.58,0.998
+ubuntu-24.04-2,owned_fold,"target-last/256",all,32,147.31,0.9995
+ubuntu-24.04-2,owned_fold,"target-last/256",inner,32,147.69,1.004
+ubuntu-24.04-2,owned_fold,"target-last/256",none,48,149.11,1.009
+ubuntu-24.04-2,owned_fold,"target-last/256",all,48,148.62,1.006
+ubuntu-24.04-2,owned_fold,"target-last/256",inner,48,148.73,1.011
+ubuntu-24.04-2,owned_fold,"exhausted/256",none,0,147.63,1.002
+ubuntu-24.04-2,owned_fold,"exhausted/256",all,0,147.59,1.001
+ubuntu-24.04-2,owned_fold,"exhausted/256",inner,0,147.74,1.003
+ubuntu-24.04-2,owned_fold,"exhausted/256",none,16,147.54,1
+ubuntu-24.04-2,owned_fold,"exhausted/256",all,16,147.97,1.003
+ubuntu-24.04-2,owned_fold,"exhausted/256",inner,16,148.02,1.003
+ubuntu-24.04-2,owned_fold,"exhausted/256",none,32,179.8,1.22
+ubuntu-24.04-2,owned_fold,"exhausted/256",all,32,147.89,1.002
+ubuntu-24.04-2,owned_fold,"exhausted/256",inner,32,147.97,1.005
+ubuntu-24.04-2,owned_fold,"exhausted/256",none,48,148.01,1.003
+ubuntu-24.04-2,owned_fold,"exhausted/256",all,48,147.67,1.002
+ubuntu-24.04-2,owned_fold,"exhausted/256",inner,48,147.63,1.002
+ubuntu-24.04-2,owned_fold,"offline-128/256",none,0,71.095,0.9965
+ubuntu-24.04-2,owned_fold,"offline-128/256",all,0,71.208,0.9985
+ubuntu-24.04-2,owned_fold,"offline-128/256",inner,0,71.133,0.9975
+ubuntu-24.04-2,owned_fold,"offline-128/256",none,16,71.053,0.997
+ubuntu-24.04-2,owned_fold,"offline-128/256",all,16,71.299,1.001
+ubuntu-24.04-2,owned_fold,"offline-128/256",inner,16,71.285,1
+ubuntu-24.04-2,owned_fold,"offline-128/256",none,32,71.659,1.004
+ubuntu-24.04-2,owned_fold,"offline-128/256",all,32,71.347,1.002
+ubuntu-24.04-2,owned_fold,"offline-128/256",inner,32,71.16,0.9985
+ubuntu-24.04-2,owned_fold,"offline-128/256",none,48,71.109,0.999
+ubuntu-24.04-2,owned_fold,"offline-128/256",all,48,71.073,0.996
+ubuntu-24.04-2,owned_fold,"offline-128/256",inner,48,71.207,0.9995
+ubuntu-24.04-2,owned_fold,"overflow-2/256",none,0,1.9125,0.9925
+ubuntu-24.04-2,owned_fold,"overflow-2/256",all,0,1.902,0.99
+ubuntu-24.04-2,owned_fold,"overflow-2/256",inner,0,1.9125,0.971
+ubuntu-24.04-2,owned_fold,"overflow-2/256",none,16,1.9265,0.9825
+ubuntu-24.04-2,owned_fold,"overflow-2/256",all,16,1.932,1.018
+ubuntu-24.04-2,owned_fold,"overflow-2/256",inner,16,1.913,0.9905
+ubuntu-24.04-2,owned_fold,"overflow-2/256",none,32,2.196,1.134
+ubuntu-24.04-2,owned_fold,"overflow-2/256",all,32,1.9165,0.993
+ubuntu-24.04-2,owned_fold,"overflow-2/256",inner,32,1.932,1.01
+ubuntu-24.04-2,owned_fold,"overflow-2/256",none,48,1.929,1
+ubuntu-24.04-2,owned_fold,"overflow-2/256",all,48,1.901,0.9885
+ubuntu-24.04-2,owned_fold,"overflow-2/256",inner,48,1.913,0.991
+ubuntu-24.04-2,owned_fold,"random/256",none,0,79.165,1.003
+ubuntu-24.04-2,owned_fold,"random/256",all,0,79.512,1.007
+ubuntu-24.04-2,owned_fold,"random/256",inner,0,79.312,1.005
+ubuntu-24.04-2,owned_fold,"random/256",none,16,79.446,1.005
+ubuntu-24.04-2,owned_fold,"random/256",all,16,79.273,1.004
+ubuntu-24.04-2,owned_fold,"random/256",inner,16,79.123,1.004
+ubuntu-24.04-2,owned_fold,"random/256",none,32,79.166,1
+ubuntu-24.04-2,owned_fold,"random/256",all,32,79.19,1.003
+ubuntu-24.04-2,owned_fold,"random/256",inner,32,79.262,1.005
+ubuntu-24.04-2,owned_fold,"random/256",none,48,79.648,1.006
+ubuntu-24.04-2,owned_fold,"random/256",all,48,79.379,1.007
+ubuntu-24.04-2,owned_fold,"random/256",inner,48,79.783,1.011
+ubuntu-24.04-2,owned_fold,"target-last/4096",none,0,2245.2,1
+ubuntu-24.04-2,owned_fold,"target-last/4096",all,0,2247.9,1
+ubuntu-24.04-2,owned_fold,"target-last/4096",inner,0,2247.3,1.002
+ubuntu-24.04-2,owned_fold,"target-last/4096",none,16,2246.4,0.999
+ubuntu-24.04-2,owned_fold,"target-last/4096",all,16,2249.1,1
+ubuntu-24.04-2,owned_fold,"target-last/4096",inner,16,2248.6,1.001
+ubuntu-24.04-2,owned_fold,"target-last/4096",none,32,2248.6,1.001
+ubuntu-24.04-2,owned_fold,"target-last/4096",all,32,2244.7,0.999
+ubuntu-24.04-2,owned_fold,"target-last/4096",inner,32,2248.1,1
+ubuntu-24.04-2,owned_fold,"target-last/4096",none,48,2250.1,1.001
+ubuntu-24.04-2,owned_fold,"target-last/4096",all,48,2247.9,1
+ubuntu-24.04-2,owned_fold,"target-last/4096",inner,48,2249.3,1.002
+ubuntu-24.04-2,owned_fold,"exhausted/4096",none,0,2247.4,0.9995
+ubuntu-24.04-2,owned_fold,"exhausted/4096",all,0,2248.4,1
+ubuntu-24.04-2,owned_fold,"exhausted/4096",inner,0,2245.6,1
+ubuntu-24.04-2,owned_fold,"exhausted/4096",none,16,2246.7,0.9995
+ubuntu-24.04-2,owned_fold,"exhausted/4096",all,16,2249.6,1.002
+ubuntu-24.04-2,owned_fold,"exhausted/4096",inner,16,2248.6,1.002
+ubuntu-24.04-2,owned_fold,"exhausted/4096",none,32,2796.2,1.245
+ubuntu-24.04-2,owned_fold,"exhausted/4096",all,32,2249.6,1.002
+ubuntu-24.04-2,owned_fold,"exhausted/4096",inner,32,2250.9,1.001
+ubuntu-24.04-2,owned_fold,"exhausted/4096",none,48,2246.9,0.9995
+ubuntu-24.04-2,owned_fold,"exhausted/4096",all,48,2248.8,1.001
+ubuntu-24.04-2,owned_fold,"exhausted/4096",inner,48,2245.7,1
+ubuntu-24.04-2,owned_fold,"random/4096",none,0,1128.9,1.002
+ubuntu-24.04-2,owned_fold,"random/4096",all,0,1128.7,1
+ubuntu-24.04-2,owned_fold,"random/4096",inner,0,1127.8,1.001
+ubuntu-24.04-2,owned_fold,"random/4096",none,16,1132.9,1.002
+ubuntu-24.04-2,owned_fold,"random/4096",all,16,1129.4,1.001
+ubuntu-24.04-2,owned_fold,"random/4096",inner,16,1127.6,0.999
+ubuntu-24.04-2,owned_fold,"random/4096",none,32,1129.3,1
+ubuntu-24.04-2,owned_fold,"random/4096",all,32,1131.5,1.004
+ubuntu-24.04-2,owned_fold,"random/4096",inner,32,1132,1.004
+ubuntu-24.04-2,owned_fold,"random/4096",none,48,1135.7,1.006
+ubuntu-24.04-2,owned_fold,"random/4096",all,48,1127.4,0.999
+ubuntu-24.04-2,owned_fold,"random/4096",inner,48,1127.7,1
+ubuntu-24.04-2,owned_fold,"empty (Rust through the C interface)",none,0,1.379,0.6315
+ubuntu-24.04-2,owned_fold,"empty (Rust through the C interface)",all,0,1.3555,0.6185
+ubuntu-24.04-2,owned_fold,"empty (Rust through the C interface)",inner,0,1.355,0.611
+ubuntu-24.04-2,owned_fold,"empty (Rust through the C interface)",none,16,1.356,0.6195
+ubuntu-24.04-2,owned_fold,"empty (Rust through the C interface)",all,16,1.655,0.758
+ubuntu-24.04-2,owned_fold,"empty (Rust through the C interface)",inner,16,1.6595,0.7515
+ubuntu-24.04-2,owned_fold,"empty (Rust through the C interface)",none,32,1.3725,0.617
+ubuntu-24.04-2,owned_fold,"empty (Rust through the C interface)",all,32,1.629,0.741
+ubuntu-24.04-2,owned_fold,"empty (Rust through the C interface)",inner,32,1.64,0.7565
+ubuntu-24.04-2,owned_fold,"empty (Rust through the C interface)",none,48,1.6865,0.775
+ubuntu-24.04-2,owned_fold,"empty (Rust through the C interface)",all,48,1.371,0.621
+ubuntu-24.04-2,owned_fold,"empty (Rust through the C interface)",inner,48,1.356,0.6195
+ubuntu-24.04-2,owned_fold,"target-first/256 (Rust through the C interface)",none,0,1.6265,0.7175
+ubuntu-24.04-2,owned_fold,"target-first/256 (Rust through the C interface)",all,0,1.694,0.7365
+ubuntu-24.04-2,owned_fold,"target-first/256 (Rust through the C interface)",inner,0,1.6425,0.7095
+ubuntu-24.04-2,owned_fold,"target-first/256 (Rust through the C interface)",none,16,1.6425,0.706
+ubuntu-24.04-2,owned_fold,"target-first/256 (Rust through the C interface)",all,16,1.642,0.6945
+ubuntu-24.04-2,owned_fold,"target-first/256 (Rust through the C interface)",inner,16,1.686,0.7365
+ubuntu-24.04-2,owned_fold,"target-first/256 (Rust through the C interface)",none,32,1.644,0.7135
+ubuntu-24.04-2,owned_fold,"target-first/256 (Rust through the C interface)",all,32,1.6265,0.699
+ubuntu-24.04-2,owned_fold,"target-first/256 (Rust through the C interface)",inner,32,1.6475,0.7125
+ubuntu-24.04-2,owned_fold,"target-first/256 (Rust through the C interface)",none,48,1.6505,0.723
+ubuntu-24.04-2,owned_fold,"target-first/256 (Rust through the C interface)",all,48,1.6425,0.7145
+ubuntu-24.04-2,owned_fold,"target-first/256 (Rust through the C interface)",inner,48,1.6425,0.72
+ubuntu-24.04-2,owned_fold,"target-last/256 (Rust through the C interface)",none,0,147.52,0.9925
+ubuntu-24.04-2,owned_fold,"target-last/256 (Rust through the C interface)",all,0,148.5,0.997
+ubuntu-24.04-2,owned_fold,"target-last/256 (Rust through the C interface)",inner,0,148.61,1.002
+ubuntu-24.04-2,owned_fold,"target-last/256 (Rust through the C interface)",none,16,148.51,0.9995
+ubuntu-24.04-2,owned_fold,"target-last/256 (Rust through the C interface)",all,16,147.39,0.995
+ubuntu-24.04-2,owned_fold,"target-last/256 (Rust through the C interface)",inner,16,147.76,0.9965
+ubuntu-24.04-2,owned_fold,"target-last/256 (Rust through the C interface)",none,32,148.21,0.998
+ubuntu-24.04-2,owned_fold,"target-last/256 (Rust through the C interface)",all,32,147.18,0.9955
+ubuntu-24.04-2,owned_fold,"target-last/256 (Rust through the C interface)",inner,32,147.24,0.9905
+ubuntu-24.04-2,owned_fold,"target-last/256 (Rust through the C interface)",none,48,149.07,1.003
+ubuntu-24.04-2,owned_fold,"target-last/256 (Rust through the C interface)",all,48,148.8,1.002
+ubuntu-24.04-2,owned_fold,"target-last/256 (Rust through the C interface)",inner,48,148.9,1.003
+ubuntu-24.04-2,owned_fold,"exhausted/256 (Rust through the C interface)",none,0,147.79,0.997
+ubuntu-24.04-2,owned_fold,"exhausted/256 (Rust through the C interface)",all,0,147.59,0.996
+ubuntu-24.04-2,owned_fold,"exhausted/256 (Rust through the C interface)",inner,0,147.76,0.998
+ubuntu-24.04-2,owned_fold,"exhausted/256 (Rust through the C interface)",none,16,147.53,0.9965
+ubuntu-24.04-2,owned_fold,"exhausted/256 (Rust through the C interface)",all,16,147.93,0.998
+ubuntu-24.04-2,owned_fold,"exhausted/256 (Rust through the C interface)",inner,16,147.82,0.9985
+ubuntu-24.04-2,owned_fold,"exhausted/256 (Rust through the C interface)",none,32,173.51,1.171
+ubuntu-24.04-2,owned_fold,"exhausted/256 (Rust through the C interface)",all,32,147.76,0.996
+ubuntu-24.04-2,owned_fold,"exhausted/256 (Rust through the C interface)",inner,32,147.8,0.996
+ubuntu-24.04-2,owned_fold,"exhausted/256 (Rust through the C interface)",none,48,148.03,0.997
+ubuntu-24.04-2,owned_fold,"exhausted/256 (Rust through the C interface)",all,48,147.94,0.997
+ubuntu-24.04-2,owned_fold,"exhausted/256 (Rust through the C interface)",inner,48,147.56,0.9965
+ubuntu-24.04-2,owned_fold,"offline-128/256 (Rust through the C interface)",none,0,71.184,0.997
+ubuntu-24.04-2,owned_fold,"offline-128/256 (Rust through the C interface)",all,0,71.249,0.9965
+ubuntu-24.04-2,owned_fold,"offline-128/256 (Rust through the C interface)",inner,0,71.266,0.9965
+ubuntu-24.04-2,owned_fold,"offline-128/256 (Rust through the C interface)",none,16,71.153,0.994
+ubuntu-24.04-2,owned_fold,"offline-128/256 (Rust through the C interface)",all,16,71.127,0.9955
+ubuntu-24.04-2,owned_fold,"offline-128/256 (Rust through the C interface)",inner,16,71.225,0.994
+ubuntu-24.04-2,owned_fold,"offline-128/256 (Rust through the C interface)",none,32,71.647,1.003
+ubuntu-24.04-2,owned_fold,"offline-128/256 (Rust through the C interface)",all,32,71.183,0.9955
+ubuntu-24.04-2,owned_fold,"offline-128/256 (Rust through the C interface)",inner,32,71.24,0.9955
+ubuntu-24.04-2,owned_fold,"offline-128/256 (Rust through the C interface)",none,48,71.087,0.9935
+ubuntu-24.04-2,owned_fold,"offline-128/256 (Rust through the C interface)",all,48,71.166,0.995
+ubuntu-24.04-2,owned_fold,"offline-128/256 (Rust through the C interface)",inner,48,71.204,0.9965
+ubuntu-24.04-2,owned_fold,"overflow-2/256 (Rust through the C interface)",none,0,1.9425,0.7755
+ubuntu-24.04-2,owned_fold,"overflow-2/256 (Rust through the C interface)",all,0,1.917,0.775
+ubuntu-24.04-2,owned_fold,"overflow-2/256 (Rust through the C interface)",inner,0,1.9305,0.7805
+ubuntu-24.04-2,owned_fold,"overflow-2/256 (Rust through the C interface)",none,16,1.897,0.768
+ubuntu-24.04-2,owned_fold,"overflow-2/256 (Rust through the C interface)",all,16,1.898,0.774
+ubuntu-24.04-2,owned_fold,"overflow-2/256 (Rust through the C interface)",inner,16,1.931,0.786
+ubuntu-24.04-2,owned_fold,"overflow-2/256 (Rust through the C interface)",none,32,2.2385,0.911
+ubuntu-24.04-2,owned_fold,"overflow-2/256 (Rust through the C interface)",all,32,1.9135,0.7685
+ubuntu-24.04-2,owned_fold,"overflow-2/256 (Rust through the C interface)",inner,32,1.9185,0.767
+ubuntu-24.04-2,owned_fold,"overflow-2/256 (Rust through the C interface)",none,48,1.8965,0.7775
+ubuntu-24.04-2,owned_fold,"overflow-2/256 (Rust through the C interface)",all,48,1.9145,0.7635
+ubuntu-24.04-2,owned_fold,"overflow-2/256 (Rust through the C interface)",inner,48,1.9015,0.77
+ubuntu-24.04-2,owned_fold,"random/256 (Rust through the C interface)",none,0,79.261,0.993
+ubuntu-24.04-2,owned_fold,"random/256 (Rust through the C interface)",all,0,79.988,1.002
+ubuntu-24.04-2,owned_fold,"random/256 (Rust through the C interface)",inner,0,79.444,0.9955
+ubuntu-24.04-2,owned_fold,"random/256 (Rust through the C interface)",none,16,79.493,0.996
+ubuntu-24.04-2,owned_fold,"random/256 (Rust through the C interface)",all,16,79.263,0.9925
+ubuntu-24.04-2,owned_fold,"random/256 (Rust through the C interface)",inner,16,79.303,0.992
+ubuntu-24.04-2,owned_fold,"random/256 (Rust through the C interface)",none,32,79.071,0.991
+ubuntu-24.04-2,owned_fold,"random/256 (Rust through the C interface)",all,32,79.272,0.9945
+ubuntu-24.04-2,owned_fold,"random/256 (Rust through the C interface)",inner,32,79.469,0.9965
+ubuntu-24.04-2,owned_fold,"random/256 (Rust through the C interface)",none,48,79.512,0.9965
+ubuntu-24.04-2,owned_fold,"random/256 (Rust through the C interface)",all,48,79.393,0.9925
+ubuntu-24.04-2,owned_fold,"random/256 (Rust through the C interface)",inner,48,79.529,0.998
+ubuntu-24.04-2,owned_fold,"target-last/4096 (Rust through the C interface)",none,0,2246.2,1
+ubuntu-24.04-2,owned_fold,"target-last/4096 (Rust through the C interface)",all,0,2248.7,1
+ubuntu-24.04-2,owned_fold,"target-last/4096 (Rust through the C interface)",inner,0,2246.7,0.999
+ubuntu-24.04-2,owned_fold,"target-last/4096 (Rust through the C interface)",none,16,2247.1,1
+ubuntu-24.04-2,owned_fold,"target-last/4096 (Rust through the C interface)",all,16,2245.7,0.999
+ubuntu-24.04-2,owned_fold,"target-last/4096 (Rust through the C interface)",inner,16,2247.1,0.9995
+ubuntu-24.04-2,owned_fold,"target-last/4096 (Rust through the C interface)",none,32,2248.2,1
+ubuntu-24.04-2,owned_fold,"target-last/4096 (Rust through the C interface)",all,32,2246.7,1
+ubuntu-24.04-2,owned_fold,"target-last/4096 (Rust through the C interface)",inner,32,2245.6,0.9985
+ubuntu-24.04-2,owned_fold,"target-last/4096 (Rust through the C interface)",none,48,2248.7,0.9995
+ubuntu-24.04-2,owned_fold,"target-last/4096 (Rust through the C interface)",all,48,2246.2,1
+ubuntu-24.04-2,owned_fold,"target-last/4096 (Rust through the C interface)",inner,48,2247.2,0.9995
+ubuntu-24.04-2,owned_fold,"exhausted/4096 (Rust through the C interface)",none,0,2247.5,0.999
+ubuntu-24.04-2,owned_fold,"exhausted/4096 (Rust through the C interface)",all,0,2250.2,1.002
+ubuntu-24.04-2,owned_fold,"exhausted/4096 (Rust through the C interface)",inner,0,2246.6,0.9995
+ubuntu-24.04-2,owned_fold,"exhausted/4096 (Rust through the C interface)",none,16,2248.5,1
+ubuntu-24.04-2,owned_fold,"exhausted/4096 (Rust through the C interface)",all,16,2248.1,1
+ubuntu-24.04-2,owned_fold,"exhausted/4096 (Rust through the C interface)",inner,16,2247.5,0.998
+ubuntu-24.04-2,owned_fold,"exhausted/4096 (Rust through the C interface)",none,32,2779.8,1.237
+ubuntu-24.04-2,owned_fold,"exhausted/4096 (Rust through the C interface)",all,32,2247.9,1
+ubuntu-24.04-2,owned_fold,"exhausted/4096 (Rust through the C interface)",inner,32,2248.1,0.998
+ubuntu-24.04-2,owned_fold,"exhausted/4096 (Rust through the C interface)",none,48,2248,1
+ubuntu-24.04-2,owned_fold,"exhausted/4096 (Rust through the C interface)",all,48,2246,0.9995
+ubuntu-24.04-2,owned_fold,"exhausted/4096 (Rust through the C interface)",inner,48,2245.7,1
+ubuntu-24.04-2,owned_fold,"random/4096 (Rust through the C interface)",none,0,1131.9,1.003
+ubuntu-24.04-2,owned_fold,"random/4096 (Rust through the C interface)",all,0,1128.1,1
+ubuntu-24.04-2,owned_fold,"random/4096 (Rust through the C interface)",inner,0,1128.6,1
+ubuntu-24.04-2,owned_fold,"random/4096 (Rust through the C interface)",none,16,1129.5,1
+ubuntu-24.04-2,owned_fold,"random/4096 (Rust through the C interface)",all,16,1127.9,0.999
+ubuntu-24.04-2,owned_fold,"random/4096 (Rust through the C interface)",inner,16,1128.1,0.9995
+ubuntu-24.04-2,owned_fold,"random/4096 (Rust through the C interface)",none,32,1127.8,0.999
+ubuntu-24.04-2,owned_fold,"random/4096 (Rust through the C interface)",all,32,1127.2,0.9975
+ubuntu-24.04-2,owned_fold,"random/4096 (Rust through the C interface)",inner,32,1130.5,1.002
+ubuntu-24.04-2,owned_fold,"random/4096 (Rust through the C interface)",none,48,1139.4,1.008
+ubuntu-24.04-2,owned_fold,"random/4096 (Rust through the C interface)",all,48,1129.2,1.001
+ubuntu-24.04-2,owned_fold,"random/4096 (Rust through the C interface)",inner,48,1127.1,0.9995
+ubuntu-24.04-2,stable_ordering,"std empty",none,0,12.498,1.076
+ubuntu-24.04-2,stable_ordering,"std empty",all,0,12.176,1.062
+ubuntu-24.04-2,stable_ordering,"std empty",inner,0,12.16,1.047
+ubuntu-24.04-2,stable_ordering,"std empty",none,16,12.439,1.062
+ubuntu-24.04-2,stable_ordering,"std empty",all,16,12.358,1.055
+ubuntu-24.04-2,stable_ordering,"std empty",inner,16,12.466,1.112
+ubuntu-24.04-2,stable_ordering,"std empty",none,32,12.462,1.113
+ubuntu-24.04-2,stable_ordering,"std empty",all,32,12.247,1.079
+ubuntu-24.04-2,stable_ordering,"std empty",inner,32,12.242,1.09
+ubuntu-24.04-2,stable_ordering,"std empty",none,48,12.207,1.067
+ubuntu-24.04-2,stable_ordering,"std empty",all,48,12.665,1.123
+ubuntu-24.04-2,stable_ordering,"std empty",inner,48,12.105,1.079
+ubuntu-24.04-2,stable_ordering,"std single",none,0,12.516,1.116
+ubuntu-24.04-2,stable_ordering,"std single",all,0,12.198,1.029
+ubuntu-24.04-2,stable_ordering,"std single",inner,0,12.237,1.074
+ubuntu-24.04-2,stable_ordering,"std single",none,16,12.375,1.086
+ubuntu-24.04-2,stable_ordering,"std single",all,16,12.171,1.083
+ubuntu-24.04-2,stable_ordering,"std single",inner,16,12.593,1.078
+ubuntu-24.04-2,stable_ordering,"std single",none,32,12.593,1.084
+ubuntu-24.04-2,stable_ordering,"std single",all,32,12.736,1.14
+ubuntu-24.04-2,stable_ordering,"std single",inner,32,12.918,1.159
+ubuntu-24.04-2,stable_ordering,"std single",none,48,12.175,1.079
+ubuntu-24.04-2,stable_ordering,"std single",all,48,12.125,1.083
+ubuntu-24.04-2,stable_ordering,"std single",inner,48,12.45,1.116
+ubuntu-24.04-2,stable_ordering,"std mixed/128",none,0,985.03,1.317
+ubuntu-24.04-2,stable_ordering,"std mixed/128",all,0,1004,1.351
+ubuntu-24.04-2,stable_ordering,"std mixed/128",inner,0,993.44,1.345
+ubuntu-24.04-2,stable_ordering,"std mixed/128",none,16,987.03,1.33
+ubuntu-24.04-2,stable_ordering,"std mixed/128",all,16,981.61,1.331
+ubuntu-24.04-2,stable_ordering,"std mixed/128",inner,16,1001.2,1.323
+ubuntu-24.04-2,stable_ordering,"std mixed/128",none,32,971.4,1.306
+ubuntu-24.04-2,stable_ordering,"std mixed/128",all,32,984.99,1.322
+ubuntu-24.04-2,stable_ordering,"std mixed/128",inner,32,1007.6,1.369
+ubuntu-24.04-2,stable_ordering,"std mixed/128",none,48,991.22,1.339
+ubuntu-24.04-2,stable_ordering,"std mixed/128",all,48,1006,1.359
+ubuntu-24.04-2,stable_ordering,"std mixed/128",inner,48,984.85,1.334
+ubuntu-24.04-2,stable_ordering,"std mixed/1024",none,0,12944,2.545
+ubuntu-24.04-2,stable_ordering,"std mixed/1024",all,0,13055,2.597
+ubuntu-24.04-2,stable_ordering,"std mixed/1024",inner,0,12961,2.579
+ubuntu-24.04-2,stable_ordering,"std mixed/1024",none,16,12868,2.555
+ubuntu-24.04-2,stable_ordering,"std mixed/1024",all,16,12898,2.569
+ubuntu-24.04-2,stable_ordering,"std mixed/1024",inner,16,13001,2.59
+ubuntu-24.04-2,stable_ordering,"std mixed/1024",none,32,12834,2.532
+ubuntu-24.04-2,stable_ordering,"std mixed/1024",all,32,12987,2.563
+ubuntu-24.04-2,stable_ordering,"std mixed/1024",inner,32,13097,2.593
+ubuntu-24.04-2,stable_ordering,"std mixed/1024",none,48,13060,2.616
+ubuntu-24.04-2,stable_ordering,"std mixed/1024",all,48,13072,2.588
+ubuntu-24.04-2,stable_ordering,"std mixed/1024",inner,48,12888,2.583
+ubuntu-24.04-2,stable_ordering,"std sorted/1024",none,0,385.39,1.146
+ubuntu-24.04-2,stable_ordering,"std sorted/1024",all,0,344.02,1.042
+ubuntu-24.04-2,stable_ordering,"std sorted/1024",inner,0,370.07,1.117
+ubuntu-24.04-2,stable_ordering,"std sorted/1024",none,16,369.65,1.121
+ubuntu-24.04-2,stable_ordering,"std sorted/1024",all,16,331.34,0.9915
+ubuntu-24.04-2,stable_ordering,"std sorted/1024",inner,16,384.01,1.159
+ubuntu-24.04-2,stable_ordering,"std sorted/1024",none,32,572.31,1.718
+ubuntu-24.04-2,stable_ordering,"std sorted/1024",all,32,427.5,1.257
+ubuntu-24.04-2,stable_ordering,"std sorted/1024",inner,32,382.5,1.16
+ubuntu-24.04-2,stable_ordering,"std sorted/1024",none,48,434.67,1.313
+ubuntu-24.04-2,stable_ordering,"std sorted/1024",all,48,375.2,1.138
+ubuntu-24.04-2,stable_ordering,"std sorted/1024",inner,48,427.34,1.292
+ubuntu-24.04-2,stable_ordering,"std reverse/1024",none,0,13637,1.597
+ubuntu-24.04-2,stable_ordering,"std reverse/1024",all,0,13735,1.635
+ubuntu-24.04-2,stable_ordering,"std reverse/1024",inner,0,13601,1.614
+ubuntu-24.04-2,stable_ordering,"std reverse/1024",none,16,13746,1.629
+ubuntu-24.04-2,stable_ordering,"std reverse/1024",all,16,13566,1.611
+ubuntu-24.04-2,stable_ordering,"std reverse/1024",inner,16,13666,1.614
+ubuntu-24.04-2,stable_ordering,"std reverse/1024",none,32,13552,1.614
+ubuntu-24.04-2,stable_ordering,"std reverse/1024",all,32,13582,1.623
+ubuntu-24.04-2,stable_ordering,"std reverse/1024",inner,32,13746,1.622
+ubuntu-24.04-2,stable_ordering,"std reverse/1024",none,48,13923,1.663
+ubuntu-24.04-2,stable_ordering,"std reverse/1024",all,48,13630,1.626
+ubuntu-24.04-2,stable_ordering,"std reverse/1024",inner,48,13523,1.607
+ubuntu-24.04-2,stable_ordering,"std equal/1024",none,0,388.97,1.176
+ubuntu-24.04-2,stable_ordering,"std equal/1024",all,0,367.78,1.111
+ubuntu-24.04-2,stable_ordering,"std equal/1024",inner,0,393,1.185
+ubuntu-24.04-2,stable_ordering,"std equal/1024",none,16,422.24,1.269
+ubuntu-24.04-2,stable_ordering,"std equal/1024",all,16,398.01,1.119
+ubuntu-24.04-2,stable_ordering,"std equal/1024",inner,16,433.73,1.304
+ubuntu-24.04-2,stable_ordering,"std equal/1024",none,32,572.45,1.725
+ubuntu-24.04-2,stable_ordering,"std equal/1024",all,32,389.54,1.179
+ubuntu-24.04-2,stable_ordering,"std equal/1024",inner,32,422.23,1.264
+ubuntu-24.04-2,stable_ordering,"std equal/1024",none,48,461.68,1.389
+ubuntu-24.04-2,stable_ordering,"std equal/1024",all,48,410.43,1.245
+ubuntu-24.04-2,stable_ordering,"std equal/1024",inner,48,414.96,1.215
+ubuntu-24.04-2,stable_ordering,"std random/1024",none,0,41809,3.191
+ubuntu-24.04-2,stable_ordering,"std random/1024",all,0,40876,3.125
+ubuntu-24.04-2,stable_ordering,"std random/1024",inner,0,41370,3.164
+ubuntu-24.04-2,stable_ordering,"std random/1024",none,16,39942,3.055
+ubuntu-24.04-2,stable_ordering,"std random/1024",all,16,42357,3.238
+ubuntu-24.04-2,stable_ordering,"std random/1024",inner,16,41853,3.196
+ubuntu-24.04-2,stable_ordering,"std random/1024",none,32,41077,3.127
+ubuntu-24.04-2,stable_ordering,"std random/1024",all,32,42419,3.237
+ubuntu-24.04-2,stable_ordering,"std random/1024",inner,32,41859,3.194
+ubuntu-24.04-2,stable_ordering,"std random/1024",none,48,43129,3.288
+ubuntu-24.04-2,stable_ordering,"std random/1024",all,48,40348,3.087
+ubuntu-24.04-2,stable_ordering,"std random/1024",inner,48,41436,3.172
+ubuntu-24.04-2,stable_ordering,"std random/16384",none,0,1.0029e+06,3.909
+ubuntu-24.04-2,stable_ordering,"std random/16384",all,0,9.889e+05,3.895
+ubuntu-24.04-2,stable_ordering,"std random/16384",inner,0,9.9521e+05,3.896
+ubuntu-24.04-2,stable_ordering,"std random/16384",none,16,9.6813e+05,3.8
+ubuntu-24.04-2,stable_ordering,"std random/16384",all,16,1.0133e+06,3.974
+ubuntu-24.04-2,stable_ordering,"std random/16384",inner,16,1.0038e+06,3.952
+ubuntu-24.04-2,stable_ordering,"std random/16384",none,32,9.8457e+05,3.831
+ubuntu-24.04-2,stable_ordering,"std random/16384",all,32,1.0136e+06,3.963
+ubuntu-24.04-2,stable_ordering,"std random/16384",inner,32,1.0047e+06,3.944
+ubuntu-24.04-2,stable_ordering,"std random/16384",none,48,1.031e+06,4.054
+ubuntu-24.04-2,stable_ordering,"std random/16384",all,48,9.7579e+05,3.83
+ubuntu-24.04-2,stable_ordering,"std random/16384",inner,48,9.9415e+05,3.902
+ubuntu-24.04-2,stable_ordering,"same empty",none,0,13.059,1.044
+ubuntu-24.04-2,stable_ordering,"same empty",all,0,12.224,1.007
+ubuntu-24.04-2,stable_ordering,"same empty",inner,0,12.213,1.001
+ubuntu-24.04-2,stable_ordering,"same empty",none,16,12.384,1.031
+ubuntu-24.04-2,stable_ordering,"same empty",all,16,12.728,1.054
+ubuntu-24.04-2,stable_ordering,"same empty",inner,16,12.177,0.9815
+ubuntu-24.04-2,stable_ordering,"same empty",none,32,12.658,1.032
+ubuntu-24.04-2,stable_ordering,"same empty",all,32,12.226,1.016
+ubuntu-24.04-2,stable_ordering,"same empty",inner,32,12.092,1.008
+ubuntu-24.04-2,stable_ordering,"same empty",none,48,12.361,1.027
+ubuntu-24.04-2,stable_ordering,"same empty",all,48,12.721,1.019
+ubuntu-24.04-2,stable_ordering,"same empty",inner,48,12.327,1.01
+ubuntu-24.04-2,stable_ordering,"same single",none,0,12.279,0.9655
+ubuntu-24.04-2,stable_ordering,"same single",all,0,12.481,1.021
+ubuntu-24.04-2,stable_ordering,"same single",inner,0,12.498,1.019
+ubuntu-24.04-2,stable_ordering,"same single",none,16,12.617,1.023
+ubuntu-24.04-2,stable_ordering,"same single",all,16,12.198,1.017
+ubuntu-24.04-2,stable_ordering,"same single",inner,16,12.27,1.018
+ubuntu-24.04-2,stable_ordering,"same single",none,32,12.381,1.026
+ubuntu-24.04-2,stable_ordering,"same single",all,32,12.299,0.995
+ubuntu-24.04-2,stable_ordering,"same single",inner,32,12.253,1.025
+ubuntu-24.04-2,stable_ordering,"same single",none,48,12.417,1.014
+ubuntu-24.04-2,stable_ordering,"same single",all,48,12.294,1.024
+ubuntu-24.04-2,stable_ordering,"same single",inner,48,12.194,1.006
+ubuntu-24.04-2,stable_ordering,"same mixed/128",none,0,979.58,1.124
+ubuntu-24.04-2,stable_ordering,"same mixed/128",all,0,998.55,1.151
+ubuntu-24.04-2,stable_ordering,"same mixed/128",inner,0,989.84,1.136
+ubuntu-24.04-2,stable_ordering,"same mixed/128",none,16,983.07,1.128
+ubuntu-24.04-2,stable_ordering,"same mixed/128",all,16,986.43,1.14
+ubuntu-24.04-2,stable_ordering,"same mixed/128",inner,16,1000.8,1.151
+ubuntu-24.04-2,stable_ordering,"same mixed/128",none,32,971.2,1.123
+ubuntu-24.04-2,stable_ordering,"same mixed/128",all,32,983.86,1.13
+ubuntu-24.04-2,stable_ordering,"same mixed/128",inner,32,999.13,1.154
+ubuntu-24.04-2,stable_ordering,"same mixed/128",none,48,995.49,1.154
+ubuntu-24.04-2,stable_ordering,"same mixed/128",all,48,1011.2,1.152
+ubuntu-24.04-2,stable_ordering,"same mixed/128",inner,48,987.74,1.131
+ubuntu-24.04-2,stable_ordering,"same mixed/1024",none,0,12935,1.212
+ubuntu-24.04-2,stable_ordering,"same mixed/1024",all,0,13095,1.225
+ubuntu-24.04-2,stable_ordering,"same mixed/1024",inner,0,12984,1.213
+ubuntu-24.04-2,stable_ordering,"same mixed/1024",none,16,12918,1.208
+ubuntu-24.04-2,stable_ordering,"same mixed/1024",all,16,12919,1.206
+ubuntu-24.04-2,stable_ordering,"same mixed/1024",inner,16,13076,1.208
+ubuntu-24.04-2,stable_ordering,"same mixed/1024",none,32,12828,1.197
+ubuntu-24.04-2,stable_ordering,"same mixed/1024",all,32,12925,1.215
+ubuntu-24.04-2,stable_ordering,"same mixed/1024",inner,32,13167,1.231
+ubuntu-24.04-2,stable_ordering,"same mixed/1024",none,48,13089,1.227
+ubuntu-24.04-2,stable_ordering,"same mixed/1024",all,48,13071,1.21
+ubuntu-24.04-2,stable_ordering,"same mixed/1024",inner,48,12955,1.212
+ubuntu-24.04-2,stable_ordering,"same sorted/1024",none,0,426.6,1.163
+ubuntu-24.04-2,stable_ordering,"same sorted/1024",all,0,403.72,1.09
+ubuntu-24.04-2,stable_ordering,"same sorted/1024",inner,0,369.79,1.006
+ubuntu-24.04-2,stable_ordering,"same sorted/1024",none,16,405.74,1.099
+ubuntu-24.04-2,stable_ordering,"same sorted/1024",all,16,370.62,1.021
+ubuntu-24.04-2,stable_ordering,"same sorted/1024",inner,16,359.68,1.051
+ubuntu-24.04-2,stable_ordering,"same sorted/1024",none,32,581.86,1.482
+ubuntu-24.04-2,stable_ordering,"same sorted/1024",all,32,472.31,1.248
+ubuntu-24.04-2,stable_ordering,"same sorted/1024",inner,32,411.51,1.009
+ubuntu-24.04-2,stable_ordering,"same sorted/1024",none,48,384,0.9645
+ubuntu-24.04-2,stable_ordering,"same sorted/1024",all,48,423.13,1.081
+ubuntu-24.04-2,stable_ordering,"same sorted/1024",inner,48,376.53,0.9625
+ubuntu-24.04-2,stable_ordering,"same reverse/1024",none,0,13610,1.319
+ubuntu-24.04-2,stable_ordering,"same reverse/1024",all,0,13643,1.314
+ubuntu-24.04-2,stable_ordering,"same reverse/1024",inner,0,13589,1.312
+ubuntu-24.04-2,stable_ordering,"same reverse/1024",none,16,13703,1.323
+ubuntu-24.04-2,stable_ordering,"same reverse/1024",all,16,13471,1.306
+ubuntu-24.04-2,stable_ordering,"same reverse/1024",inner,16,13633,1.321
+ubuntu-24.04-2,stable_ordering,"same reverse/1024",none,32,13531,1.305
+ubuntu-24.04-2,stable_ordering,"same reverse/1024",all,32,13512,1.3
+ubuntu-24.04-2,stable_ordering,"same reverse/1024",inner,32,13586,1.309
+ubuntu-24.04-2,stable_ordering,"same reverse/1024",none,48,13925,1.348
+ubuntu-24.04-2,stable_ordering,"same reverse/1024",all,48,13660,1.321
+ubuntu-24.04-2,stable_ordering,"same reverse/1024",inner,48,13613,1.312
+ubuntu-24.04-2,stable_ordering,"same equal/1024",none,0,341.19,0.988
+ubuntu-24.04-2,stable_ordering,"same equal/1024",all,0,375.95,0.9875
+ubuntu-24.04-2,stable_ordering,"same equal/1024",inner,0,376.5,1.13
+ubuntu-24.04-2,stable_ordering,"same equal/1024",none,16,384.12,1.01
+ubuntu-24.04-2,stable_ordering,"same equal/1024",all,16,393.12,1.111
+ubuntu-24.04-2,stable_ordering,"same equal/1024",inner,16,401.05,1.03
+ubuntu-24.04-2,stable_ordering,"same equal/1024",none,32,572.77,1.464
+ubuntu-24.04-2,stable_ordering,"same equal/1024",all,32,399.48,1.22
+ubuntu-24.04-2,stable_ordering,"same equal/1024",inner,32,371.08,0.959
+ubuntu-24.04-2,stable_ordering,"same equal/1024",none,48,444.93,1.127
+ubuntu-24.04-2,stable_ordering,"same equal/1024",all,48,438.06,1.19
+ubuntu-24.04-2,stable_ordering,"same equal/1024",inner,48,398.48,1.034
+ubuntu-24.04-2,stable_ordering,"same random/1024",none,0,42118,1.143
+ubuntu-24.04-2,stable_ordering,"same random/1024",all,0,40844,1.107
+ubuntu-24.04-2,stable_ordering,"same random/1024",inner,0,41440,1.121
+ubuntu-24.04-2,stable_ordering,"same random/1024",none,16,40011,1.087
+ubuntu-24.04-2,stable_ordering,"same random/1024",all,16,42454,1.144
+ubuntu-24.04-2,stable_ordering,"same random/1024",inner,16,41895,1.131
+ubuntu-24.04-2,stable_ordering,"same random/1024",none,32,41068,1.108
+ubuntu-24.04-2,stable_ordering,"same random/1024",all,32,42442,1.148
+ubuntu-24.04-2,stable_ordering,"same random/1024",inner,32,41847,1.131
+ubuntu-24.04-2,stable_ordering,"same random/1024",none,48,43268,1.17
+ubuntu-24.04-2,stable_ordering,"same random/1024",all,48,40403,1.092
+ubuntu-24.04-2,stable_ordering,"same random/1024",inner,48,41408,1.122
+ubuntu-24.04-2,stable_ordering,"same random/16384",none,0,1.0038e+06,1.135
+ubuntu-24.04-2,stable_ordering,"same random/16384",all,0,9.8774e+05,1.117
+ubuntu-24.04-2,stable_ordering,"same random/16384",inner,0,9.9623e+05,1.125
+ubuntu-24.04-2,stable_ordering,"same random/16384",none,16,9.6874e+05,1.099
+ubuntu-24.04-2,stable_ordering,"same random/16384",all,16,1.0115e+06,1.147
+ubuntu-24.04-2,stable_ordering,"same random/16384",inner,16,1.005e+06,1.135
+ubuntu-24.04-2,stable_ordering,"same random/16384",none,32,9.8523e+05,1.113
+ubuntu-24.04-2,stable_ordering,"same random/16384",all,32,1.0148e+06,1.147
+ubuntu-24.04-2,stable_ordering,"same random/16384",inner,32,1.0057e+06,1.137
+ubuntu-24.04-2,stable_ordering,"same random/16384",none,48,1.0305e+06,1.167
+ubuntu-24.04-2,stable_ordering,"same random/16384",all,48,9.7623e+05,1.102
+ubuntu-24.04-2,stable_ordering,"same random/16384",inner,48,9.9496e+05,1.128
+ubuntu-24.04-arm-1,first_match,"find/256-first",none,0,1.5455,0.7465
+ubuntu-24.04-arm-1,first_match,"find/256-first",all,0,1.7925,0.867
+ubuntu-24.04-arm-1,first_match,"find/256-first",inner,0,1.7925,0.8655
+ubuntu-24.04-arm-1,first_match,"find/256-first",none,16,1.58,0.746
+ubuntu-24.04-arm-1,first_match,"find/256-first",all,16,1.8635,0.881
+ubuntu-24.04-arm-1,first_match,"find/256-first",inner,16,1.8115,0.873
+ubuntu-24.04-arm-1,first_match,"find/256-first",none,32,1.55,0.7405
+ubuntu-24.04-arm-1,first_match,"find/256-first",all,32,1.871,0.905
+ubuntu-24.04-arm-1,first_match,"find/256-first",inner,32,1.77,0.8395
+ubuntu-24.04-arm-1,first_match,"find/256-first",none,48,1.561,0.7485
+ubuntu-24.04-arm-1,first_match,"find/256-first",all,48,1.789,0.845
+ubuntu-24.04-arm-1,first_match,"find/256-first",inner,48,1.833,0.876
+ubuntu-24.04-arm-1,first_match,"find/256-last",none,0,104.67,1.326
+ubuntu-24.04-arm-1,first_match,"find/256-last",all,0,104.68,1.324
+ubuntu-24.04-arm-1,first_match,"find/256-last",inner,0,104.73,1.327
+ubuntu-24.04-arm-1,first_match,"find/256-last",none,16,104.72,1.326
+ubuntu-24.04-arm-1,first_match,"find/256-last",all,16,104.77,1.327
+ubuntu-24.04-arm-1,first_match,"find/256-last",inner,16,104.69,1.327
+ubuntu-24.04-arm-1,first_match,"find/256-last",none,32,104.67,1.325
+ubuntu-24.04-arm-1,first_match,"find/256-last",all,32,104.67,1.325
+ubuntu-24.04-arm-1,first_match,"find/256-last",inner,32,104.64,1.324
+ubuntu-24.04-arm-1,first_match,"find/256-last",none,48,104.62,1.325
+ubuntu-24.04-arm-1,first_match,"find/256-last",all,48,104.65,1.326
+ubuntu-24.04-arm-1,first_match,"find/256-last",inner,48,104.68,1.326
+ubuntu-24.04-arm-1,first_match,"find/256-miss",none,0,104.27,1.169
+ubuntu-24.04-arm-1,first_match,"find/256-miss",all,0,104.39,1.176
+ubuntu-24.04-arm-1,first_match,"find/256-miss",inner,0,104.41,1.183
+ubuntu-24.04-arm-1,first_match,"find/256-miss",none,16,104.31,1.194
+ubuntu-24.04-arm-1,first_match,"find/256-miss",all,16,104.45,1.196
+ubuntu-24.04-arm-1,first_match,"find/256-miss",inner,16,104.4,1.211
+ubuntu-24.04-arm-1,first_match,"find/256-miss",none,32,104.26,1.178
+ubuntu-24.04-arm-1,first_match,"find/256-miss",all,32,104.34,1.185
+ubuntu-24.04-arm-1,first_match,"find/256-miss",inner,32,104.39,1.177
+ubuntu-24.04-arm-1,first_match,"find/256-miss",none,48,104.39,1.183
+ubuntu-24.04-arm-1,first_match,"find/256-miss",all,48,104.4,1.201
+ubuntu-24.04-arm-1,first_match,"find/256-miss",inner,48,104.38,1.18
+ubuntu-24.04-arm-1,first_match,"find/256-random",none,0,59.035,1.231
+ubuntu-24.04-arm-1,first_match,"find/256-random",all,0,58.879,1.257
+ubuntu-24.04-arm-1,first_match,"find/256-random",inner,0,58.932,1.247
+ubuntu-24.04-arm-1,first_match,"find/256-random",none,16,59.083,1.251
+ubuntu-24.04-arm-1,first_match,"find/256-random",all,16,58.792,1.244
+ubuntu-24.04-arm-1,first_match,"find/256-random",inner,16,58.867,1.228
+ubuntu-24.04-arm-1,first_match,"find/256-random",none,32,59.032,1.248
+ubuntu-24.04-arm-1,first_match,"find/256-random",all,32,58.852,1.236
+ubuntu-24.04-arm-1,first_match,"find/256-random",inner,32,58.914,1.247
+ubuntu-24.04-arm-1,first_match,"find/256-random",none,48,59.147,1.244
+ubuntu-24.04-arm-1,first_match,"find/256-random",all,48,58.884,1.255
+ubuntu-24.04-arm-1,first_match,"find/256-random",inner,48,58.843,1.248
+ubuntu-24.04-arm-1,first_match,"find/4096-first",none,0,1.619,0.7825
+ubuntu-24.04-arm-1,first_match,"find/4096-first",all,0,1.793,0.8645
+ubuntu-24.04-arm-1,first_match,"find/4096-first",inner,0,1.768,0.8445
+ubuntu-24.04-arm-1,first_match,"find/4096-first",none,16,1.578,0.754
+ubuntu-24.04-arm-1,first_match,"find/4096-first",all,16,1.793,0.8385
+ubuntu-24.04-arm-1,first_match,"find/4096-first",inner,16,1.8155,0.878
+ubuntu-24.04-arm-1,first_match,"find/4096-first",none,32,1.556,0.7355
+ubuntu-24.04-arm-1,first_match,"find/4096-first",all,32,1.7935,0.8575
+ubuntu-24.04-arm-1,first_match,"find/4096-first",inner,32,1.8555,0.891
+ubuntu-24.04-arm-1,first_match,"find/4096-first",none,48,1.5635,0.739
+ubuntu-24.04-arm-1,first_match,"find/4096-first",all,48,1.7905,0.844
+ubuntu-24.04-arm-1,first_match,"find/4096-first",inner,48,1.801,0.8505
+ubuntu-24.04-arm-1,first_match,"find/4096-last",none,0,1660.1,1.361
+ubuntu-24.04-arm-1,first_match,"find/4096-last",all,0,1658.2,1.36
+ubuntu-24.04-arm-1,first_match,"find/4096-last",inner,0,1658.1,1.36
+ubuntu-24.04-arm-1,first_match,"find/4096-last",none,16,1659.9,1.362
+ubuntu-24.04-arm-1,first_match,"find/4096-last",all,16,1658.3,1.361
+ubuntu-24.04-arm-1,first_match,"find/4096-last",inner,16,1658,1.357
+ubuntu-24.04-arm-1,first_match,"find/4096-last",none,32,1660.3,1.362
+ubuntu-24.04-arm-1,first_match,"find/4096-last",all,32,1657.7,1.36
+ubuntu-24.04-arm-1,first_match,"find/4096-last",inner,32,1658.4,1.361
+ubuntu-24.04-arm-1,first_match,"find/4096-last",none,48,1660.1,1.362
+ubuntu-24.04-arm-1,first_match,"find/4096-last",all,48,1657.9,1.36
+ubuntu-24.04-arm-1,first_match,"find/4096-last",inner,48,1658.3,1.36
+ubuntu-24.04-arm-1,first_match,"find/4096-miss",none,0,1658,1.361
+ubuntu-24.04-arm-1,first_match,"find/4096-miss",all,0,1658.6,1.361
+ubuntu-24.04-arm-1,first_match,"find/4096-miss",inner,0,1658.7,1.361
+ubuntu-24.04-arm-1,first_match,"find/4096-miss",none,16,1659.9,1.363
+ubuntu-24.04-arm-1,first_match,"find/4096-miss",all,16,1658.3,1.361
+ubuntu-24.04-arm-1,first_match,"find/4096-miss",inner,16,1658.5,1.361
+ubuntu-24.04-arm-1,first_match,"find/4096-miss",none,32,1657.9,1.361
+ubuntu-24.04-arm-1,first_match,"find/4096-miss",all,32,1658.6,1.361
+ubuntu-24.04-arm-1,first_match,"find/4096-miss",inner,32,1658.4,1.361
+ubuntu-24.04-arm-1,first_match,"find/4096-miss",none,48,1659.4,1.362
+ubuntu-24.04-arm-1,first_match,"find/4096-miss",all,48,1658.3,1.361
+ubuntu-24.04-arm-1,first_match,"find/4096-miss",inner,48,1658.5,1.361
+ubuntu-24.04-arm-1,first_match,"find/4096-random",none,0,833.73,1.355
+ubuntu-24.04-arm-1,first_match,"find/4096-random",all,0,833.34,1.355
+ubuntu-24.04-arm-1,first_match,"find/4096-random",inner,0,833.44,1.355
+ubuntu-24.04-arm-1,first_match,"find/4096-random",none,16,833.49,1.355
+ubuntu-24.04-arm-1,first_match,"find/4096-random",all,16,833.11,1.354
+ubuntu-24.04-arm-1,first_match,"find/4096-random",inner,16,833.12,1.355
+ubuntu-24.04-arm-1,first_match,"find/4096-random",none,32,833.24,1.355
+ubuntu-24.04-arm-1,first_match,"find/4096-random",all,32,833.31,1.354
+ubuntu-24.04-arm-1,first_match,"find/4096-random",inner,32,833.27,1.353
+ubuntu-24.04-arm-1,first_match,"find/4096-random",none,48,833.48,1.355
+ubuntu-24.04-arm-1,first_match,"find/4096-random",all,48,833.25,1.355
+ubuntu-24.04-arm-1,first_match,"find/4096-random",inner,48,833.28,1.355
+ubuntu-24.04-arm-1,first_match,"find_valid/256-first",none,0,1.766,0.739
+ubuntu-24.04-arm-1,first_match,"find_valid/256-first",all,0,2.056,0.8585
+ubuntu-24.04-arm-1,first_match,"find_valid/256-first",inner,0,1.992,0.838
+ubuntu-24.04-arm-1,first_match,"find_valid/256-first",none,16,1.82,0.7625
+ubuntu-24.04-arm-1,first_match,"find_valid/256-first",all,16,1.9865,0.838
+ubuntu-24.04-arm-1,first_match,"find_valid/256-first",inner,16,1.998,0.8425
+ubuntu-24.04-arm-1,first_match,"find_valid/256-first",none,32,1.791,0.743
+ubuntu-24.04-arm-1,first_match,"find_valid/256-first",all,32,2.0135,0.858
+ubuntu-24.04-arm-1,first_match,"find_valid/256-first",inner,32,2.037,0.8545
+ubuntu-24.04-arm-1,first_match,"find_valid/256-first",none,48,1.8415,0.7785
+ubuntu-24.04-arm-1,first_match,"find_valid/256-first",all,48,2.04,0.8455
+ubuntu-24.04-arm-1,first_match,"find_valid/256-first",inner,48,1.991,0.835
+ubuntu-24.04-arm-1,first_match,"find_valid/256-last",none,0,59.956,0.936
+ubuntu-24.04-arm-1,first_match,"find_valid/256-last",all,0,60.026,0.9385
+ubuntu-24.04-arm-1,first_match,"find_valid/256-last",inner,0,59.91,0.9385
+ubuntu-24.04-arm-1,first_match,"find_valid/256-last",none,16,59.633,0.9335
+ubuntu-24.04-arm-1,first_match,"find_valid/256-last",all,16,59.971,0.937
+ubuntu-24.04-arm-1,first_match,"find_valid/256-last",inner,16,59.916,0.939
+ubuntu-24.04-arm-1,first_match,"find_valid/256-last",none,32,60.069,0.94
+ubuntu-24.04-arm-1,first_match,"find_valid/256-last",all,32,59.964,0.935
+ubuntu-24.04-arm-1,first_match,"find_valid/256-last",inner,32,59.998,0.941
+ubuntu-24.04-arm-1,first_match,"find_valid/256-last",none,48,59.668,0.935
+ubuntu-24.04-arm-1,first_match,"find_valid/256-last",all,48,60.016,0.9415
+ubuntu-24.04-arm-1,first_match,"find_valid/256-last",inner,48,60.012,0.9355
+ubuntu-24.04-arm-1,first_match,"find_valid/256-miss",none,0,59.873,0.9385
+ubuntu-24.04-arm-1,first_match,"find_valid/256-miss",all,0,59.904,0.937
+ubuntu-24.04-arm-1,first_match,"find_valid/256-miss",inner,0,59.944,0.9375
+ubuntu-24.04-arm-1,first_match,"find_valid/256-miss",none,16,59.748,0.9355
+ubuntu-24.04-arm-1,first_match,"find_valid/256-miss",all,16,60.074,0.941
+ubuntu-24.04-arm-1,first_match,"find_valid/256-miss",inner,16,60.081,0.942
+ubuntu-24.04-arm-1,first_match,"find_valid/256-miss",none,32,59.911,0.939
+ubuntu-24.04-arm-1,first_match,"find_valid/256-miss",all,32,60.043,0.9385
+ubuntu-24.04-arm-1,first_match,"find_valid/256-miss",inner,32,60.063,0.942
+ubuntu-24.04-arm-1,first_match,"find_valid/256-miss",none,48,59.572,0.933
+ubuntu-24.04-arm-1,first_match,"find_valid/256-miss",all,48,60.031,0.9395
+ubuntu-24.04-arm-1,first_match,"find_valid/256-miss",inner,48,59.959,0.939
+ubuntu-24.04-arm-1,first_match,"find_valid/256-random",none,0,48.953,0.944
+ubuntu-24.04-arm-1,first_match,"find_valid/256-random",all,0,52.275,1.006
+ubuntu-24.04-arm-1,first_match,"find_valid/256-random",inner,0,52.332,1.007
+ubuntu-24.04-arm-1,first_match,"find_valid/256-random",none,16,50.58,0.973
+ubuntu-24.04-arm-1,first_match,"find_valid/256-random",all,16,52.549,1.015
+ubuntu-24.04-arm-1,first_match,"find_valid/256-random",inner,16,53.344,1.028
+ubuntu-24.04-arm-1,first_match,"find_valid/256-random",none,32,48.653,0.938
+ubuntu-24.04-arm-1,first_match,"find_valid/256-random",all,32,52.2,1.006
+ubuntu-24.04-arm-1,first_match,"find_valid/256-random",inner,32,52.852,1.018
+ubuntu-24.04-arm-1,first_match,"find_valid/256-random",none,48,50.787,0.9775
+ubuntu-24.04-arm-1,first_match,"find_valid/256-random",all,48,52.367,1.006
+ubuntu-24.04-arm-1,first_match,"find_valid/256-random",inner,48,52.855,1.016
+ubuntu-24.04-arm-1,first_match,"find_valid/4096-first",none,0,1.8355,0.77
+ubuntu-24.04-arm-1,first_match,"find_valid/4096-first",all,0,1.9975,0.8325
+ubuntu-24.04-arm-1,first_match,"find_valid/4096-first",inner,0,2.0355,0.8335
+ubuntu-24.04-arm-1,first_match,"find_valid/4096-first",none,16,1.811,0.759
+ubuntu-24.04-arm-1,first_match,"find_valid/4096-first",all,16,2.0435,0.855
+ubuntu-24.04-arm-1,first_match,"find_valid/4096-first",inner,16,2.084,0.8775
+ubuntu-24.04-arm-1,first_match,"find_valid/4096-first",none,32,1.7755,0.7515
+ubuntu-24.04-arm-1,first_match,"find_valid/4096-first",all,32,2.0275,0.8645
+ubuntu-24.04-arm-1,first_match,"find_valid/4096-first",inner,32,2.0925,0.889
+ubuntu-24.04-arm-1,first_match,"find_valid/4096-first",none,48,1.788,0.739
+ubuntu-24.04-arm-1,first_match,"find_valid/4096-first",all,48,2.0275,0.8505
+ubuntu-24.04-arm-1,first_match,"find_valid/4096-first",inner,48,2.0365,0.8555
+ubuntu-24.04-arm-1,first_match,"find_valid/4096-last",none,0,60.001,0.939
+ubuntu-24.04-arm-1,first_match,"find_valid/4096-last",all,0,60.028,0.9385
+ubuntu-24.04-arm-1,first_match,"find_valid/4096-last",inner,0,59.939,0.938
+ubuntu-24.04-arm-1,first_match,"find_valid/4096-last",none,16,59.678,0.933
+ubuntu-24.04-arm-1,first_match,"find_valid/4096-last",all,16,59.997,0.9405
+ubuntu-24.04-arm-1,first_match,"find_valid/4096-last",inner,16,60.144,0.943
+ubuntu-24.04-arm-1,first_match,"find_valid/4096-last",none,32,59.889,0.9355
+ubuntu-24.04-arm-1,first_match,"find_valid/4096-last",all,32,60.093,0.94
+ubuntu-24.04-arm-1,first_match,"find_valid/4096-last",inner,32,60.03,0.94
+ubuntu-24.04-arm-1,first_match,"find_valid/4096-last",none,48,59.65,0.9355
+ubuntu-24.04-arm-1,first_match,"find_valid/4096-last",all,48,60.002,0.938
+ubuntu-24.04-arm-1,first_match,"find_valid/4096-last",inner,48,59.986,0.938
+ubuntu-24.04-arm-1,first_match,"find_valid/4096-miss",none,0,59.864,0.937
+ubuntu-24.04-arm-1,first_match,"find_valid/4096-miss",all,0,59.929,0.9385
+ubuntu-24.04-arm-1,first_match,"find_valid/4096-miss",inner,0,60.075,0.94
+ubuntu-24.04-arm-1,first_match,"find_valid/4096-miss",none,16,59.706,0.9345
+ubuntu-24.04-arm-1,first_match,"find_valid/4096-miss",all,16,60.041,0.941
+ubuntu-24.04-arm-1,first_match,"find_valid/4096-miss",inner,16,60.002,0.9395
+ubuntu-24.04-arm-1,first_match,"find_valid/4096-miss",none,32,59.896,0.9375
+ubuntu-24.04-arm-1,first_match,"find_valid/4096-miss",all,32,60.078,0.9405
+ubuntu-24.04-arm-1,first_match,"find_valid/4096-miss",inner,32,59.989,0.9395
+ubuntu-24.04-arm-1,first_match,"find_valid/4096-miss",none,48,59.648,0.9345
+ubuntu-24.04-arm-1,first_match,"find_valid/4096-miss",all,48,59.835,0.9345
+ubuntu-24.04-arm-1,first_match,"find_valid/4096-miss",inner,48,60.259,0.9435
+ubuntu-24.04-arm-1,first_match,"find_valid/4096-random",none,0,59.281,0.939
+ubuntu-24.04-arm-1,first_match,"find_valid/4096-random",all,0,60.522,0.958
+ubuntu-24.04-arm-1,first_match,"find_valid/4096-random",inner,0,60.543,0.9635
+ubuntu-24.04-arm-1,first_match,"find_valid/4096-random",none,16,60.004,0.9485
+ubuntu-24.04-arm-1,first_match,"find_valid/4096-random",all,16,61.062,0.9665
+ubuntu-24.04-arm-1,first_match,"find_valid/4096-random",inner,16,60.977,0.965
+ubuntu-24.04-arm-1,first_match,"find_valid/4096-random",none,32,59.471,0.945
+ubuntu-24.04-arm-1,first_match,"find_valid/4096-random",all,32,61.077,0.969
+ubuntu-24.04-arm-1,first_match,"find_valid/4096-random",inner,32,61.163,0.9695
+ubuntu-24.04-arm-1,first_match,"find_valid/4096-random",none,48,59.956,0.951
+ubuntu-24.04-arm-1,first_match,"find_valid/4096-random",all,48,67.369,1.067
+ubuntu-24.04-arm-1,first_match,"find_valid/4096-random",inner,48,63.692,1.011
+ubuntu-24.04-arm-1,owned_fold,"empty",none,0,1.482,1.213
+ubuntu-24.04-arm-1,owned_fold,"empty",all,0,1.519,1.149
+ubuntu-24.04-arm-1,owned_fold,"empty",inner,0,1.522,1.046
+ubuntu-24.04-arm-1,owned_fold,"empty",none,16,1.326,0.9455
+ubuntu-24.04-arm-1,owned_fold,"empty",all,16,1.476,1.157
+ubuntu-24.04-arm-1,owned_fold,"empty",inner,16,1.5405,1.192
+ubuntu-24.04-arm-1,owned_fold,"empty",none,32,1.476,0.978
+ubuntu-24.04-arm-1,owned_fold,"empty",all,32,1.5315,1.171
+ubuntu-24.04-arm-1,owned_fold,"empty",inner,32,1.525,1.058
+ubuntu-24.04-arm-1,owned_fold,"empty",none,48,1.2735,0.99
+ubuntu-24.04-arm-1,owned_fold,"empty",all,48,1.5005,1.2
+ubuntu-24.04-arm-1,owned_fold,"empty",inner,48,1.5295,1.156
+ubuntu-24.04-arm-1,owned_fold,"target-first/256",none,0,1.7515,1.106
+ubuntu-24.04-arm-1,owned_fold,"target-first/256",all,0,1.859,1.181
+ubuntu-24.04-arm-1,owned_fold,"target-first/256",inner,0,1.8995,1.181
+ubuntu-24.04-arm-1,owned_fold,"target-first/256",none,16,1.75,1.008
+ubuntu-24.04-arm-1,owned_fold,"target-first/256",all,16,1.8475,1.155
+ubuntu-24.04-arm-1,owned_fold,"target-first/256",inner,16,1.928,1.081
+ubuntu-24.04-arm-1,owned_fold,"target-first/256",none,32,1.7705,1.075
+ubuntu-24.04-arm-1,owned_fold,"target-first/256",all,32,1.881,1.147
+ubuntu-24.04-arm-1,owned_fold,"target-first/256",inner,32,1.8935,1.07
+ubuntu-24.04-arm-1,owned_fold,"target-first/256",none,48,1.751,1.078
+ubuntu-24.04-arm-1,owned_fold,"target-first/256",all,48,1.865,1.157
+ubuntu-24.04-arm-1,owned_fold,"target-first/256",inner,48,1.915,1.197
+ubuntu-24.04-arm-1,owned_fold,"target-last/256",none,0,151.97,0.9935
+ubuntu-24.04-arm-1,owned_fold,"target-last/256",all,0,152.02,0.994
+ubuntu-24.04-arm-1,owned_fold,"target-last/256",inner,0,151.96,0.9925
+ubuntu-24.04-arm-1,owned_fold,"target-last/256",none,16,151.91,0.9935
+ubuntu-24.04-arm-1,owned_fold,"target-last/256",all,16,151.91,0.9925
+ubuntu-24.04-arm-1,owned_fold,"target-last/256",inner,16,151.89,0.993
+ubuntu-24.04-arm-1,owned_fold,"target-last/256",none,32,151.99,0.994
+ubuntu-24.04-arm-1,owned_fold,"target-last/256",all,32,151.91,0.993
+ubuntu-24.04-arm-1,owned_fold,"target-last/256",inner,32,152.01,0.9935
+ubuntu-24.04-arm-1,owned_fold,"target-last/256",none,48,152,0.994
+ubuntu-24.04-arm-1,owned_fold,"target-last/256",all,48,151.92,0.993
+ubuntu-24.04-arm-1,owned_fold,"target-last/256",inner,48,151.99,0.9945
+ubuntu-24.04-arm-1,owned_fold,"exhausted/256",none,0,152.14,0.9935
+ubuntu-24.04-arm-1,owned_fold,"exhausted/256",all,0,152,0.992
+ubuntu-24.04-arm-1,owned_fold,"exhausted/256",inner,0,151.99,0.9915
+ubuntu-24.04-arm-1,owned_fold,"exhausted/256",none,16,152.02,0.9925
+ubuntu-24.04-arm-1,owned_fold,"exhausted/256",all,16,151.98,0.9925
+ubuntu-24.04-arm-1,owned_fold,"exhausted/256",inner,16,151.98,0.992
+ubuntu-24.04-arm-1,owned_fold,"exhausted/256",none,32,152.11,0.9925
+ubuntu-24.04-arm-1,owned_fold,"exhausted/256",all,32,152.08,0.9935
+ubuntu-24.04-arm-1,owned_fold,"exhausted/256",inner,32,152.01,0.9915
+ubuntu-24.04-arm-1,owned_fold,"exhausted/256",none,48,152.14,0.9925
+ubuntu-24.04-arm-1,owned_fold,"exhausted/256",all,48,152.03,0.992
+ubuntu-24.04-arm-1,owned_fold,"exhausted/256",inner,48,151.98,0.992
+ubuntu-24.04-arm-1,owned_fold,"offline-128/256",none,0,76.757,0.9885
+ubuntu-24.04-arm-1,owned_fold,"offline-128/256",all,0,76.637,0.9875
+ubuntu-24.04-arm-1,owned_fold,"offline-128/256",inner,0,76.62,0.988
+ubuntu-24.04-arm-1,owned_fold,"offline-128/256",none,16,76.644,0.9875
+ubuntu-24.04-arm-1,owned_fold,"offline-128/256",all,16,76.607,0.986
+ubuntu-24.04-arm-1,owned_fold,"offline-128/256",inner,16,76.62,0.9865
+ubuntu-24.04-arm-1,owned_fold,"offline-128/256",none,32,76.635,0.9845
+ubuntu-24.04-arm-1,owned_fold,"offline-128/256",all,32,76.602,0.985
+ubuntu-24.04-arm-1,owned_fold,"offline-128/256",inner,32,76.585,0.985
+ubuntu-24.04-arm-1,owned_fold,"offline-128/256",none,48,76.63,0.9845
+ubuntu-24.04-arm-1,owned_fold,"offline-128/256",all,48,76.626,0.9855
+ubuntu-24.04-arm-1,owned_fold,"offline-128/256",inner,48,76.653,0.987
+ubuntu-24.04-arm-1,owned_fold,"overflow-2/256",none,0,1.9225,1.062
+ubuntu-24.04-arm-1,owned_fold,"overflow-2/256",all,0,2.1065,0.883
+ubuntu-24.04-arm-1,owned_fold,"overflow-2/256",inner,0,2.096,1.011
+ubuntu-24.04-arm-1,owned_fold,"overflow-2/256",none,16,1.9155,1.053
+ubuntu-24.04-arm-1,owned_fold,"overflow-2/256",all,16,2.0625,1.085
+ubuntu-24.04-arm-1,owned_fold,"overflow-2/256",inner,16,2.083,1.054
+ubuntu-24.04-arm-1,owned_fold,"overflow-2/256",none,32,1.9575,1.066
+ubuntu-24.04-arm-1,owned_fold,"overflow-2/256",all,32,2.0645,1.078
+ubuntu-24.04-arm-1,owned_fold,"overflow-2/256",inner,32,2.095,1.081
+ubuntu-24.04-arm-1,owned_fold,"overflow-2/256",none,48,2.0065,1.11
+ubuntu-24.04-arm-1,owned_fold,"overflow-2/256",all,48,2.083,1.163
+ubuntu-24.04-arm-1,owned_fold,"overflow-2/256",inner,48,2.067,1.129
+ubuntu-24.04-arm-1,owned_fold,"random/256",none,0,82.667,0.98
+ubuntu-24.04-arm-1,owned_fold,"random/256",all,0,82.566,0.9795
+ubuntu-24.04-arm-1,owned_fold,"random/256",inner,0,82.596,0.981
+ubuntu-24.04-arm-1,owned_fold,"random/256",none,16,86.059,1.02
+ubuntu-24.04-arm-1,owned_fold,"random/256",all,16,82.649,0.981
+ubuntu-24.04-arm-1,owned_fold,"random/256",inner,16,82.538,0.979
+ubuntu-24.04-arm-1,owned_fold,"random/256",none,32,82.594,0.979
+ubuntu-24.04-arm-1,owned_fold,"random/256",all,32,82.552,0.9795
+ubuntu-24.04-arm-1,owned_fold,"random/256",inner,32,82.501,0.9795
+ubuntu-24.04-arm-1,owned_fold,"random/256",none,48,87.052,1.034
+ubuntu-24.04-arm-1,owned_fold,"random/256",all,48,82.588,0.98
+ubuntu-24.04-arm-1,owned_fold,"random/256",inner,48,82.559,0.98
+ubuntu-24.04-arm-1,owned_fold,"target-last/4096",none,0,2421,0.998
+ubuntu-24.04-arm-1,owned_fold,"target-last/4096",all,0,2421.3,0.992
+ubuntu-24.04-arm-1,owned_fold,"target-last/4096",inner,0,2421.1,0.9965
+ubuntu-24.04-arm-1,owned_fold,"target-last/4096",none,16,2427.8,0.9995
+ubuntu-24.04-arm-1,owned_fold,"target-last/4096",all,16,2421,0.998
+ubuntu-24.04-arm-1,owned_fold,"target-last/4096",inner,16,2420.7,0.9955
+ubuntu-24.04-arm-1,owned_fold,"target-last/4096",none,32,2420.6,0.997
+ubuntu-24.04-arm-1,owned_fold,"target-last/4096",all,32,2420.7,0.9965
+ubuntu-24.04-arm-1,owned_fold,"target-last/4096",inner,32,2421.3,0.999
+ubuntu-24.04-arm-1,owned_fold,"target-last/4096",none,48,2421.8,0.9975
+ubuntu-24.04-arm-1,owned_fold,"target-last/4096",all,48,2420.8,0.997
+ubuntu-24.04-arm-1,owned_fold,"target-last/4096",inner,48,2426.3,0.9965
+ubuntu-24.04-arm-1,owned_fold,"exhausted/4096",none,0,2423.1,0.9975
+ubuntu-24.04-arm-1,owned_fold,"exhausted/4096",all,0,2425.2,1
+ubuntu-24.04-arm-1,owned_fold,"exhausted/4096",inner,0,2424.5,0.99
+ubuntu-24.04-arm-1,owned_fold,"exhausted/4096",none,16,2435,1.003
+ubuntu-24.04-arm-1,owned_fold,"exhausted/4096",all,16,2428.9,1
+ubuntu-24.04-arm-1,owned_fold,"exhausted/4096",inner,16,2452.6,1.01
+ubuntu-24.04-arm-1,owned_fold,"exhausted/4096",none,32,2424.4,0.9975
+ubuntu-24.04-arm-1,owned_fold,"exhausted/4096",all,32,2424.5,0.999
+ubuntu-24.04-arm-1,owned_fold,"exhausted/4096",inner,32,2424.2,0.9995
+ubuntu-24.04-arm-1,owned_fold,"exhausted/4096",none,48,2423.4,0.9995
+ubuntu-24.04-arm-1,owned_fold,"exhausted/4096",all,48,2424.7,0.992
+ubuntu-24.04-arm-1,owned_fold,"exhausted/4096",inner,48,2424.5,0.999
+ubuntu-24.04-arm-1,owned_fold,"random/4096",none,0,1213.8,0.9985
+ubuntu-24.04-arm-1,owned_fold,"random/4096",all,0,1213.4,0.998
+ubuntu-24.04-arm-1,owned_fold,"random/4096",inner,0,1213.4,0.998
+ubuntu-24.04-arm-1,owned_fold,"random/4096",none,16,1215.9,1
+ubuntu-24.04-arm-1,owned_fold,"random/4096",all,16,1213.6,0.998
+ubuntu-24.04-arm-1,owned_fold,"random/4096",inner,16,1213.6,0.998
+ubuntu-24.04-arm-1,owned_fold,"random/4096",none,32,1213.4,0.998
+ubuntu-24.04-arm-1,owned_fold,"random/4096",all,32,1213.5,0.998
+ubuntu-24.04-arm-1,owned_fold,"random/4096",inner,32,1213.4,0.998
+ubuntu-24.04-arm-1,owned_fold,"random/4096",none,48,1215.4,0.9995
+ubuntu-24.04-arm-1,owned_fold,"random/4096",all,48,1213.5,0.998
+ubuntu-24.04-arm-1,owned_fold,"random/4096",inner,48,1213.7,0.9975
+ubuntu-24.04-arm-1,owned_fold,"empty (Rust through the C interface)",none,0,1.483,0.723
+ubuntu-24.04-arm-1,owned_fold,"empty (Rust through the C interface)",all,0,1.472,0.692
+ubuntu-24.04-arm-1,owned_fold,"empty (Rust through the C interface)",inner,0,1.4795,0.688
+ubuntu-24.04-arm-1,owned_fold,"empty (Rust through the C interface)",none,16,1.319,0.6375
+ubuntu-24.04-arm-1,owned_fold,"empty (Rust through the C interface)",all,16,1.5245,0.7055
+ubuntu-24.04-arm-1,owned_fold,"empty (Rust through the C interface)",inner,16,1.4775,0.7095
+ubuntu-24.04-arm-1,owned_fold,"empty (Rust through the C interface)",none,32,1.4745,0.725
+ubuntu-24.04-arm-1,owned_fold,"empty (Rust through the C interface)",all,32,1.4715,0.708
+ubuntu-24.04-arm-1,owned_fold,"empty (Rust through the C interface)",inner,32,1.472,0.7095
+ubuntu-24.04-arm-1,owned_fold,"empty (Rust through the C interface)",none,48,1.316,0.634
+ubuntu-24.04-arm-1,owned_fold,"empty (Rust through the C interface)",all,48,1.534,0.7225
+ubuntu-24.04-arm-1,owned_fold,"empty (Rust through the C interface)",inner,48,1.472,0.6945
+ubuntu-24.04-arm-1,owned_fold,"target-first/256 (Rust through the C interface)",none,0,1.76,0.744
+ubuntu-24.04-arm-1,owned_fold,"target-first/256 (Rust through the C interface)",all,0,1.902,0.8915
+ubuntu-24.04-arm-1,owned_fold,"target-first/256 (Rust through the C interface)",inner,0,1.871,0.836
+ubuntu-24.04-arm-1,owned_fold,"target-first/256 (Rust through the C interface)",none,16,1.7805,0.7865
+ubuntu-24.04-arm-1,owned_fold,"target-first/256 (Rust through the C interface)",all,16,1.897,0.8895
+ubuntu-24.04-arm-1,owned_fold,"target-first/256 (Rust through the C interface)",inner,16,1.8765,0.896
+ubuntu-24.04-arm-1,owned_fold,"target-first/256 (Rust through the C interface)",none,32,1.7595,0.783
+ubuntu-24.04-arm-1,owned_fold,"target-first/256 (Rust through the C interface)",all,32,1.8675,0.8495
+ubuntu-24.04-arm-1,owned_fold,"target-first/256 (Rust through the C interface)",inner,32,1.9395,0.9175
+ubuntu-24.04-arm-1,owned_fold,"target-first/256 (Rust through the C interface)",none,48,1.718,0.762
+ubuntu-24.04-arm-1,owned_fold,"target-first/256 (Rust through the C interface)",all,48,1.8755,0.866
+ubuntu-24.04-arm-1,owned_fold,"target-first/256 (Rust through the C interface)",inner,48,1.911,0.8295
+ubuntu-24.04-arm-1,owned_fold,"target-last/256 (Rust through the C interface)",none,0,151.98,0.988
+ubuntu-24.04-arm-1,owned_fold,"target-last/256 (Rust through the C interface)",all,0,151.94,0.988
+ubuntu-24.04-arm-1,owned_fold,"target-last/256 (Rust through the C interface)",inner,0,151.97,0.9875
+ubuntu-24.04-arm-1,owned_fold,"target-last/256 (Rust through the C interface)",none,16,151.98,0.9875
+ubuntu-24.04-arm-1,owned_fold,"target-last/256 (Rust through the C interface)",all,16,151.93,0.987
+ubuntu-24.04-arm-1,owned_fold,"target-last/256 (Rust through the C interface)",inner,16,151.99,0.988
+ubuntu-24.04-arm-1,owned_fold,"target-last/256 (Rust through the C interface)",none,32,151.98,0.9875
+ubuntu-24.04-arm-1,owned_fold,"target-last/256 (Rust through the C interface)",all,32,151.98,0.9885
+ubuntu-24.04-arm-1,owned_fold,"target-last/256 (Rust through the C interface)",inner,32,151.89,0.987
+ubuntu-24.04-arm-1,owned_fold,"target-last/256 (Rust through the C interface)",none,48,152.03,0.9875
+ubuntu-24.04-arm-1,owned_fold,"target-last/256 (Rust through the C interface)",all,48,151.94,0.9875
+ubuntu-24.04-arm-1,owned_fold,"target-last/256 (Rust through the C interface)",inner,48,152,0.988
+ubuntu-24.04-arm-1,owned_fold,"exhausted/256 (Rust through the C interface)",none,0,152.09,0.984
+ubuntu-24.04-arm-1,owned_fold,"exhausted/256 (Rust through the C interface)",all,0,152.02,0.984
+ubuntu-24.04-arm-1,owned_fold,"exhausted/256 (Rust through the C interface)",inner,0,152.13,0.9845
+ubuntu-24.04-arm-1,owned_fold,"exhausted/256 (Rust through the C interface)",none,16,152.01,0.983
+ubuntu-24.04-arm-1,owned_fold,"exhausted/256 (Rust through the C interface)",all,16,151.92,0.983
+ubuntu-24.04-arm-1,owned_fold,"exhausted/256 (Rust through the C interface)",inner,16,152.05,0.984
+ubuntu-24.04-arm-1,owned_fold,"exhausted/256 (Rust through the C interface)",none,32,152.14,0.984
+ubuntu-24.04-arm-1,owned_fold,"exhausted/256 (Rust through the C interface)",all,32,151.98,0.983
+ubuntu-24.04-arm-1,owned_fold,"exhausted/256 (Rust through the C interface)",inner,32,152.04,0.9835
+ubuntu-24.04-arm-1,owned_fold,"exhausted/256 (Rust through the C interface)",none,48,152,0.984
+ubuntu-24.04-arm-1,owned_fold,"exhausted/256 (Rust through the C interface)",all,48,151.99,0.9845
+ubuntu-24.04-arm-1,owned_fold,"exhausted/256 (Rust through the C interface)",inner,48,152.12,0.9835
+ubuntu-24.04-arm-1,owned_fold,"offline-128/256 (Rust through the C interface)",none,0,76.598,0.977
+ubuntu-24.04-arm-1,owned_fold,"offline-128/256 (Rust through the C interface)",all,0,76.662,0.979
+ubuntu-24.04-arm-1,owned_fold,"offline-128/256 (Rust through the C interface)",inner,0,76.764,0.9805
+ubuntu-24.04-arm-1,owned_fold,"offline-128/256 (Rust through the C interface)",none,16,76.653,0.9785
+ubuntu-24.04-arm-1,owned_fold,"offline-128/256 (Rust through the C interface)",all,16,76.682,0.9805
+ubuntu-24.04-arm-1,owned_fold,"offline-128/256 (Rust through the C interface)",inner,16,76.672,0.979
+ubuntu-24.04-arm-1,owned_fold,"offline-128/256 (Rust through the C interface)",none,32,76.619,0.977
+ubuntu-24.04-arm-1,owned_fold,"offline-128/256 (Rust through the C interface)",all,32,76.751,0.9805
+ubuntu-24.04-arm-1,owned_fold,"offline-128/256 (Rust through the C interface)",inner,32,76.614,0.9765
+ubuntu-24.04-arm-1,owned_fold,"offline-128/256 (Rust through the C interface)",none,48,76.712,0.979
+ubuntu-24.04-arm-1,owned_fold,"offline-128/256 (Rust through the C interface)",all,48,76.662,0.9785
+ubuntu-24.04-arm-1,owned_fold,"offline-128/256 (Rust through the C interface)",inner,48,76.718,0.98
+ubuntu-24.04-arm-1,owned_fold,"overflow-2/256 (Rust through the C interface)",none,0,1.9995,0.7675
+ubuntu-24.04-arm-1,owned_fold,"overflow-2/256 (Rust through the C interface)",all,0,2.0855,0.774
+ubuntu-24.04-arm-1,owned_fold,"overflow-2/256 (Rust through the C interface)",inner,0,2.0795,0.829
+ubuntu-24.04-arm-1,owned_fold,"overflow-2/256 (Rust through the C interface)",none,16,2.003,0.778
+ubuntu-24.04-arm-1,owned_fold,"overflow-2/256 (Rust through the C interface)",all,16,2.06,0.848
+ubuntu-24.04-arm-1,owned_fold,"overflow-2/256 (Rust through the C interface)",inner,16,2.069,0.793
+ubuntu-24.04-arm-1,owned_fold,"overflow-2/256 (Rust through the C interface)",none,32,1.964,0.785
+ubuntu-24.04-arm-1,owned_fold,"overflow-2/256 (Rust through the C interface)",all,32,2.1105,0.8135
+ubuntu-24.04-arm-1,owned_fold,"overflow-2/256 (Rust through the C interface)",inner,32,2.0795,0.778
+ubuntu-24.04-arm-1,owned_fold,"overflow-2/256 (Rust through the C interface)",none,48,1.9595,0.7715
+ubuntu-24.04-arm-1,owned_fold,"overflow-2/256 (Rust through the C interface)",all,48,2.146,0.832
+ubuntu-24.04-arm-1,owned_fold,"overflow-2/256 (Rust through the C interface)",inner,48,2.0905,0.8565
+ubuntu-24.04-arm-1,owned_fold,"random/256 (Rust through the C interface)",none,0,82.543,0.964
+ubuntu-24.04-arm-1,owned_fold,"random/256 (Rust through the C interface)",all,0,82.651,0.9635
+ubuntu-24.04-arm-1,owned_fold,"random/256 (Rust through the C interface)",inner,0,82.589,0.965
+ubuntu-24.04-arm-1,owned_fold,"random/256 (Rust through the C interface)",none,16,84.996,0.9925
+ubuntu-24.04-arm-1,owned_fold,"random/256 (Rust through the C interface)",all,16,82.477,0.9645
+ubuntu-24.04-arm-1,owned_fold,"random/256 (Rust through the C interface)",inner,16,82.596,0.965
+ubuntu-24.04-arm-1,owned_fold,"random/256 (Rust through the C interface)",none,32,82.605,0.964
+ubuntu-24.04-arm-1,owned_fold,"random/256 (Rust through the C interface)",all,32,82.63,0.965
+ubuntu-24.04-arm-1,owned_fold,"random/256 (Rust through the C interface)",inner,32,82.456,0.963
+ubuntu-24.04-arm-1,owned_fold,"random/256 (Rust through the C interface)",none,48,85.657,0.9995
+ubuntu-24.04-arm-1,owned_fold,"random/256 (Rust through the C interface)",all,48,82.6,0.9635
+ubuntu-24.04-arm-1,owned_fold,"random/256 (Rust through the C interface)",inner,48,82.584,0.963
+ubuntu-24.04-arm-1,owned_fold,"target-last/4096 (Rust through the C interface)",none,0,2421.4,0.998
+ubuntu-24.04-arm-1,owned_fold,"target-last/4096 (Rust through the C interface)",all,0,2421,0.998
+ubuntu-24.04-arm-1,owned_fold,"target-last/4096 (Rust through the C interface)",inner,0,2420.8,0.9975
+ubuntu-24.04-arm-1,owned_fold,"target-last/4096 (Rust through the C interface)",none,16,2422.4,0.998
+ubuntu-24.04-arm-1,owned_fold,"target-last/4096 (Rust through the C interface)",all,16,2420.9,0.998
+ubuntu-24.04-arm-1,owned_fold,"target-last/4096 (Rust through the C interface)",inner,16,2421,0.998
+ubuntu-24.04-arm-1,owned_fold,"target-last/4096 (Rust through the C interface)",none,32,2420.6,0.9975
+ubuntu-24.04-arm-1,owned_fold,"target-last/4096 (Rust through the C interface)",all,32,2421,0.9975
+ubuntu-24.04-arm-1,owned_fold,"target-last/4096 (Rust through the C interface)",inner,32,2423.8,0.999
+ubuntu-24.04-arm-1,owned_fold,"target-last/4096 (Rust through the C interface)",none,48,2423.5,0.9985
+ubuntu-24.04-arm-1,owned_fold,"target-last/4096 (Rust through the C interface)",all,48,2421.2,0.9975
+ubuntu-24.04-arm-1,owned_fold,"target-last/4096 (Rust through the C interface)",inner,48,2421.5,0.9985
+ubuntu-24.04-arm-1,owned_fold,"exhausted/4096 (Rust through the C interface)",none,0,2423.3,0.999
+ubuntu-24.04-arm-1,owned_fold,"exhausted/4096 (Rust through the C interface)",all,0,2426,1
+ubuntu-24.04-arm-1,owned_fold,"exhausted/4096 (Rust through the C interface)",inner,0,2425.4,1
+ubuntu-24.04-arm-1,owned_fold,"exhausted/4096 (Rust through the C interface)",none,16,2422.7,0.999
+ubuntu-24.04-arm-1,owned_fold,"exhausted/4096 (Rust through the C interface)",all,16,2425.4,1
+ubuntu-24.04-arm-1,owned_fold,"exhausted/4096 (Rust through the C interface)",inner,16,2424.7,1
+ubuntu-24.04-arm-1,owned_fold,"exhausted/4096 (Rust through the C interface)",none,32,2423.9,0.999
+ubuntu-24.04-arm-1,owned_fold,"exhausted/4096 (Rust through the C interface)",all,32,2430,1.002
+ubuntu-24.04-arm-1,owned_fold,"exhausted/4096 (Rust through the C interface)",inner,32,2426.2,1
+ubuntu-24.04-arm-1,owned_fold,"exhausted/4096 (Rust through the C interface)",none,48,2422.1,0.9985
+ubuntu-24.04-arm-1,owned_fold,"exhausted/4096 (Rust through the C interface)",all,48,2424.1,0.999
+ubuntu-24.04-arm-1,owned_fold,"exhausted/4096 (Rust through the C interface)",inner,48,2424.7,0.9995
+ubuntu-24.04-arm-1,owned_fold,"random/4096 (Rust through the C interface)",none,0,1213.8,0.9965
+ubuntu-24.04-arm-1,owned_fold,"random/4096 (Rust through the C interface)",all,0,1213.5,0.996
+ubuntu-24.04-arm-1,owned_fold,"random/4096 (Rust through the C interface)",inner,0,1213.4,0.996
+ubuntu-24.04-arm-1,owned_fold,"random/4096 (Rust through the C interface)",none,16,1215.8,0.9985
+ubuntu-24.04-arm-1,owned_fold,"random/4096 (Rust through the C interface)",all,16,1213.5,0.996
+ubuntu-24.04-arm-1,owned_fold,"random/4096 (Rust through the C interface)",inner,16,1213.5,0.996
+ubuntu-24.04-arm-1,owned_fold,"random/4096 (Rust through the C interface)",none,32,1213.4,0.996
+ubuntu-24.04-arm-1,owned_fold,"random/4096 (Rust through the C interface)",all,32,1213.5,0.996
+ubuntu-24.04-arm-1,owned_fold,"random/4096 (Rust through the C interface)",inner,32,1213.4,0.996
+ubuntu-24.04-arm-1,owned_fold,"random/4096 (Rust through the C interface)",none,48,1216.9,0.9995
+ubuntu-24.04-arm-1,owned_fold,"random/4096 (Rust through the C interface)",all,48,1213.7,0.996
+ubuntu-24.04-arm-1,owned_fold,"random/4096 (Rust through the C interface)",inner,48,1213.5,0.9965
+ubuntu-24.04-arm-1,stable_ordering,"std empty",none,0,10.597,1.008
+ubuntu-24.04-arm-1,stable_ordering,"std empty",all,0,10.585,1.035
+ubuntu-24.04-arm-1,stable_ordering,"std empty",inner,0,10.571,0.949
+ubuntu-24.04-arm-1,stable_ordering,"std empty",none,16,10.689,0.994
+ubuntu-24.04-arm-1,stable_ordering,"std empty",all,16,10.56,1.004
+ubuntu-24.04-arm-1,stable_ordering,"std empty",inner,16,10.766,0.979
+ubuntu-24.04-arm-1,stable_ordering,"std empty",none,32,10.777,1.007
+ubuntu-24.04-arm-1,stable_ordering,"std empty",all,32,10.872,1.02
+ubuntu-24.04-arm-1,stable_ordering,"std empty",inner,32,11.41,1.046
+ubuntu-24.04-arm-1,stable_ordering,"std empty",none,48,10.697,1.016
+ubuntu-24.04-arm-1,stable_ordering,"std empty",all,48,10.684,0.9605
+ubuntu-24.04-arm-1,stable_ordering,"std empty",inner,48,11.255,1.056
+ubuntu-24.04-arm-1,stable_ordering,"std single",none,0,10.832,0.9855
+ubuntu-24.04-arm-1,stable_ordering,"std single",all,0,11.004,0.9965
+ubuntu-24.04-arm-1,stable_ordering,"std single",inner,0,10.904,0.992
+ubuntu-24.04-arm-1,stable_ordering,"std single",none,16,10.663,1.028
+ubuntu-24.04-arm-1,stable_ordering,"std single",all,16,10.646,0.9885
+ubuntu-24.04-arm-1,stable_ordering,"std single",inner,16,10.771,0.9845
+ubuntu-24.04-arm-1,stable_ordering,"std single",none,32,10.805,0.9965
+ubuntu-24.04-arm-1,stable_ordering,"std single",all,32,11.184,1.075
+ubuntu-24.04-arm-1,stable_ordering,"std single",inner,32,11.048,0.9785
+ubuntu-24.04-arm-1,stable_ordering,"std single",none,48,10.574,0.958
+ubuntu-24.04-arm-1,stable_ordering,"std single",all,48,10.802,0.9985
+ubuntu-24.04-arm-1,stable_ordering,"std single",inner,48,11.16,1.058
+ubuntu-24.04-arm-1,stable_ordering,"std mixed/128",none,0,1069.1,1.383
+ubuntu-24.04-arm-1,stable_ordering,"std mixed/128",all,0,1122.4,1.45
+ubuntu-24.04-arm-1,stable_ordering,"std mixed/128",inner,0,1098.5,1.413
+ubuntu-24.04-arm-1,stable_ordering,"std mixed/128",none,16,1084.7,1.405
+ubuntu-24.04-arm-1,stable_ordering,"std mixed/128",all,16,1114.4,1.435
+ubuntu-24.04-arm-1,stable_ordering,"std mixed/128",inner,16,1090.5,1.405
+ubuntu-24.04-arm-1,stable_ordering,"std mixed/128",none,32,1064.3,1.378
+ubuntu-24.04-arm-1,stable_ordering,"std mixed/128",all,32,1112.6,1.438
+ubuntu-24.04-arm-1,stable_ordering,"std mixed/128",inner,32,1092.9,1.416
+ubuntu-24.04-arm-1,stable_ordering,"std mixed/128",none,48,1123.5,1.448
+ubuntu-24.04-arm-1,stable_ordering,"std mixed/128",all,48,1119.8,1.44
+ubuntu-24.04-arm-1,stable_ordering,"std mixed/128",inner,48,1095.3,1.406
+ubuntu-24.04-arm-1,stable_ordering,"std mixed/1024",none,0,13270,2.643
+ubuntu-24.04-arm-1,stable_ordering,"std mixed/1024",all,0,13975,2.793
+ubuntu-24.04-arm-1,stable_ordering,"std mixed/1024",inner,0,13715,2.745
+ubuntu-24.04-arm-1,stable_ordering,"std mixed/1024",none,16,13746,2.727
+ubuntu-24.04-arm-1,stable_ordering,"std mixed/1024",all,16,13844,2.786
+ubuntu-24.04-arm-1,stable_ordering,"std mixed/1024",inner,16,13776,2.75
+ubuntu-24.04-arm-1,stable_ordering,"std mixed/1024",none,32,13208,2.641
+ubuntu-24.04-arm-1,stable_ordering,"std mixed/1024",all,32,13896,2.755
+ubuntu-24.04-arm-1,stable_ordering,"std mixed/1024",inner,32,13800,2.737
+ubuntu-24.04-arm-1,stable_ordering,"std mixed/1024",none,48,14287,2.857
+ubuntu-24.04-arm-1,stable_ordering,"std mixed/1024",all,48,13863,2.755
+ubuntu-24.04-arm-1,stable_ordering,"std mixed/1024",inner,48,13800,2.752
+ubuntu-24.04-arm-1,stable_ordering,"std sorted/1024",none,0,514.92,1.204
+ubuntu-24.04-arm-1,stable_ordering,"std sorted/1024",all,0,492.77,1.153
+ubuntu-24.04-arm-1,stable_ordering,"std sorted/1024",inner,0,493.52,1.131
+ubuntu-24.04-arm-1,stable_ordering,"std sorted/1024",none,16,502.22,1.13
+ubuntu-24.04-arm-1,stable_ordering,"std sorted/1024",all,16,521.82,1.226
+ubuntu-24.04-arm-1,stable_ordering,"std sorted/1024",inner,16,503.66,1.18
+ubuntu-24.04-arm-1,stable_ordering,"std sorted/1024",none,32,499.82,1.171
+ubuntu-24.04-arm-1,stable_ordering,"std sorted/1024",all,32,493.07,1.135
+ubuntu-24.04-arm-1,stable_ordering,"std sorted/1024",inner,32,494.74,1.161
+ubuntu-24.04-arm-1,stable_ordering,"std sorted/1024",none,48,504.52,1.187
+ubuntu-24.04-arm-1,stable_ordering,"std sorted/1024",all,48,496.35,1.168
+ubuntu-24.04-arm-1,stable_ordering,"std sorted/1024",inner,48,496.52,1.168
+ubuntu-24.04-arm-1,stable_ordering,"std reverse/1024",none,0,12978,1.494
+ubuntu-24.04-arm-1,stable_ordering,"std reverse/1024",all,0,13768,1.575
+ubuntu-24.04-arm-1,stable_ordering,"std reverse/1024",inner,0,13748,1.577
+ubuntu-24.04-arm-1,stable_ordering,"std reverse/1024",none,16,13307,1.526
+ubuntu-24.04-arm-1,stable_ordering,"std reverse/1024",all,16,13982,1.611
+ubuntu-24.04-arm-1,stable_ordering,"std reverse/1024",inner,16,13655,1.567
+ubuntu-24.04-arm-1,stable_ordering,"std reverse/1024",none,32,12927,1.486
+ubuntu-24.04-arm-1,stable_ordering,"std reverse/1024",all,32,13954,1.602
+ubuntu-24.04-arm-1,stable_ordering,"std reverse/1024",inner,32,13681,1.578
+ubuntu-24.04-arm-1,stable_ordering,"std reverse/1024",none,48,13483,1.542
+ubuntu-24.04-arm-1,stable_ordering,"std reverse/1024",all,48,13799,1.583
+ubuntu-24.04-arm-1,stable_ordering,"std reverse/1024",inner,48,13679,1.577
+ubuntu-24.04-arm-1,stable_ordering,"std equal/1024",none,0,492.42,1.154
+ubuntu-24.04-arm-1,stable_ordering,"std equal/1024",all,0,520.98,1.168
+ubuntu-24.04-arm-1,stable_ordering,"std equal/1024",inner,0,498.31,1.166
+ubuntu-24.04-arm-1,stable_ordering,"std equal/1024",none,16,508.53,1.192
+ubuntu-24.04-arm-1,stable_ordering,"std equal/1024",all,16,496.8,1.17
+ubuntu-24.04-arm-1,stable_ordering,"std equal/1024",inner,16,498.92,1.177
+ubuntu-24.04-arm-1,stable_ordering,"std equal/1024",none,32,493.3,1.154
+ubuntu-24.04-arm-1,stable_ordering,"std equal/1024",all,32,525.73,1.235
+ubuntu-24.04-arm-1,stable_ordering,"std equal/1024",inner,32,492.98,1.151
+ubuntu-24.04-arm-1,stable_ordering,"std equal/1024",none,48,504.84,1.179
+ubuntu-24.04-arm-1,stable_ordering,"std equal/1024",all,48,492.77,1.102
+ubuntu-24.04-arm-1,stable_ordering,"std equal/1024",inner,48,503.22,1.176
+ubuntu-24.04-arm-1,stable_ordering,"std random/1024",none,0,31472,2.516
+ubuntu-24.04-arm-1,stable_ordering,"std random/1024",all,0,31757,2.524
+ubuntu-24.04-arm-1,stable_ordering,"std random/1024",inner,0,31939,2.537
+ubuntu-24.04-arm-1,stable_ordering,"std random/1024",none,16,32047,2.556
+ubuntu-24.04-arm-1,stable_ordering,"std random/1024",all,16,31781,2.546
+ubuntu-24.04-arm-1,stable_ordering,"std random/1024",inner,16,31822,2.542
+ubuntu-24.04-arm-1,stable_ordering,"std random/1024",none,32,31466,2.522
+ubuntu-24.04-arm-1,stable_ordering,"std random/1024",all,32,31874,2.538
+ubuntu-24.04-arm-1,stable_ordering,"std random/1024",inner,32,31854,2.559
+ubuntu-24.04-arm-1,stable_ordering,"std random/1024",none,48,31950,2.559
+ubuntu-24.04-arm-1,stable_ordering,"std random/1024",all,48,31770,2.523
+ubuntu-24.04-arm-1,stable_ordering,"std random/1024",inner,48,31723,2.537
+ubuntu-24.04-arm-1,stable_ordering,"std random/16384",none,0,7.3968e+05,3.028
+ubuntu-24.04-arm-1,stable_ordering,"std random/16384",all,0,7.5093e+05,3.102
+ubuntu-24.04-arm-1,stable_ordering,"std random/16384",inner,0,7.5151e+05,3.085
+ubuntu-24.04-arm-1,stable_ordering,"std random/16384",none,16,7.5292e+05,3.118
+ubuntu-24.04-arm-1,stable_ordering,"std random/16384",all,16,7.4938e+05,3.089
+ubuntu-24.04-arm-1,stable_ordering,"std random/16384",inner,16,7.5101e+05,3.107
+ubuntu-24.04-arm-1,stable_ordering,"std random/16384",none,32,7.4161e+05,3.056
+ubuntu-24.04-arm-1,stable_ordering,"std random/16384",all,32,7.5061e+05,3.096
+ubuntu-24.04-arm-1,stable_ordering,"std random/16384",inner,32,7.5025e+05,3.071
+ubuntu-24.04-arm-1,stable_ordering,"std random/16384",none,48,7.5271e+05,3.111
+ubuntu-24.04-arm-1,stable_ordering,"std random/16384",all,48,7.497e+05,3.079
+ubuntu-24.04-arm-1,stable_ordering,"std random/16384",inner,48,7.4995e+05,3.103
+ubuntu-24.04-arm-1,stable_ordering,"same empty",none,0,10.698,0.9345
+ubuntu-24.04-arm-1,stable_ordering,"same empty",all,0,10.487,0.9415
+ubuntu-24.04-arm-1,stable_ordering,"same empty",inner,0,10.88,0.968
+ubuntu-24.04-arm-1,stable_ordering,"same empty",none,16,10.718,0.9475
+ubuntu-24.04-arm-1,stable_ordering,"same empty",all,16,11.111,0.983
+ubuntu-24.04-arm-1,stable_ordering,"same empty",inner,16,10.818,0.8945
+ubuntu-24.04-arm-1,stable_ordering,"same empty",none,32,10.872,0.924
+ubuntu-24.04-arm-1,stable_ordering,"same empty",all,32,11.197,0.971
+ubuntu-24.04-arm-1,stable_ordering,"same empty",inner,32,11.085,0.97
+ubuntu-24.04-arm-1,stable_ordering,"same empty",none,48,11.105,0.9465
+ubuntu-24.04-arm-1,stable_ordering,"same empty",all,48,10.837,0.958
+ubuntu-24.04-arm-1,stable_ordering,"same empty",inner,48,10.72,0.941
+ubuntu-24.04-arm-1,stable_ordering,"same single",none,0,10.727,0.953
+ubuntu-24.04-arm-1,stable_ordering,"same single",all,0,10.993,0.966
+ubuntu-24.04-arm-1,stable_ordering,"same single",inner,0,11.059,0.95
+ubuntu-24.04-arm-1,stable_ordering,"same single",none,16,10.726,0.926
+ubuntu-24.04-arm-1,stable_ordering,"same single",all,16,12.049,1.034
+ubuntu-24.04-arm-1,stable_ordering,"same single",inner,16,11.436,1.008
+ubuntu-24.04-arm-1,stable_ordering,"same single",none,32,10.621,0.9325
+ubuntu-24.04-arm-1,stable_ordering,"same single",all,32,10.672,0.8815
+ubuntu-24.04-arm-1,stable_ordering,"same single",inner,32,10.599,0.9305
+ubuntu-24.04-arm-1,stable_ordering,"same single",none,48,10.776,0.9545
+ubuntu-24.04-arm-1,stable_ordering,"same single",all,48,10.88,0.9275
+ubuntu-24.04-arm-1,stable_ordering,"same single",inner,48,10.758,0.9225
+ubuntu-24.04-arm-1,stable_ordering,"same mixed/128",none,0,1066.4,0.908
+ubuntu-24.04-arm-1,stable_ordering,"same mixed/128",all,0,1118.9,0.9545
+ubuntu-24.04-arm-1,stable_ordering,"same mixed/128",inner,0,1097.5,0.9295
+ubuntu-24.04-arm-1,stable_ordering,"same mixed/128",none,16,1086.7,0.9255
+ubuntu-24.04-arm-1,stable_ordering,"same mixed/128",all,16,1125.7,0.949
+ubuntu-24.04-arm-1,stable_ordering,"same mixed/128",inner,16,1088.9,0.929
+ubuntu-24.04-arm-1,stable_ordering,"same mixed/128",none,32,1067.9,0.9115
+ubuntu-24.04-arm-1,stable_ordering,"same mixed/128",all,32,1120.9,0.9535
+ubuntu-24.04-arm-1,stable_ordering,"same mixed/128",inner,32,1089,0.9115
+ubuntu-24.04-arm-1,stable_ordering,"same mixed/128",none,48,1125.9,0.9605
+ubuntu-24.04-arm-1,stable_ordering,"same mixed/128",all,48,1114.1,0.9465
+ubuntu-24.04-arm-1,stable_ordering,"same mixed/128",inner,48,1099.2,0.937
+ubuntu-24.04-arm-1,stable_ordering,"same mixed/1024",none,0,13166,0.8775
+ubuntu-24.04-arm-1,stable_ordering,"same mixed/1024",all,0,13951,0.924
+ubuntu-24.04-arm-1,stable_ordering,"same mixed/1024",inner,0,13696,0.9105
+ubuntu-24.04-arm-1,stable_ordering,"same mixed/1024",none,16,13864,0.9215
+ubuntu-24.04-arm-1,stable_ordering,"same mixed/1024",all,16,13903,0.924
+ubuntu-24.04-arm-1,stable_ordering,"same mixed/1024",inner,16,13850,0.922
+ubuntu-24.04-arm-1,stable_ordering,"same mixed/1024",none,32,13211,0.8755
+ubuntu-24.04-arm-1,stable_ordering,"same mixed/1024",all,32,13983,0.9315
+ubuntu-24.04-arm-1,stable_ordering,"same mixed/1024",inner,32,13775,0.9175
+ubuntu-24.04-arm-1,stable_ordering,"same mixed/1024",none,48,14393,0.9575
+ubuntu-24.04-arm-1,stable_ordering,"same mixed/1024",all,48,13832,0.916
+ubuntu-24.04-arm-1,stable_ordering,"same mixed/1024",inner,48,13685,0.9105
+ubuntu-24.04-arm-1,stable_ordering,"same sorted/1024",none,0,502.68,1.007
+ubuntu-24.04-arm-1,stable_ordering,"same sorted/1024",all,0,528.4,1.03
+ubuntu-24.04-arm-1,stable_ordering,"same sorted/1024",inner,0,492.71,0.9955
+ubuntu-24.04-arm-1,stable_ordering,"same sorted/1024",none,16,523.57,0.955
+ubuntu-24.04-arm-1,stable_ordering,"same sorted/1024",all,16,494.06,0.997
+ubuntu-24.04-arm-1,stable_ordering,"same sorted/1024",inner,16,495.36,0.959
+ubuntu-24.04-arm-1,stable_ordering,"same sorted/1024",none,32,496.13,0.9995
+ubuntu-24.04-arm-1,stable_ordering,"same sorted/1024",all,32,492.66,0.9935
+ubuntu-24.04-arm-1,stable_ordering,"same sorted/1024",inner,32,496.99,1
+ubuntu-24.04-arm-1,stable_ordering,"same sorted/1024",none,48,523.44,1.053
+ubuntu-24.04-arm-1,stable_ordering,"same sorted/1024",all,48,493.83,0.988
+ubuntu-24.04-arm-1,stable_ordering,"same sorted/1024",inner,48,493.74,0.999
+ubuntu-24.04-arm-1,stable_ordering,"same reverse/1024",none,0,13009,1.006
+ubuntu-24.04-arm-1,stable_ordering,"same reverse/1024",all,0,13759,1.066
+ubuntu-24.04-arm-1,stable_ordering,"same reverse/1024",inner,0,13689,1.058
+ubuntu-24.04-arm-1,stable_ordering,"same reverse/1024",none,16,13304,1.031
+ubuntu-24.04-arm-1,stable_ordering,"same reverse/1024",all,16,13885,1.074
+ubuntu-24.04-arm-1,stable_ordering,"same reverse/1024",inner,16,13704,1.062
+ubuntu-24.04-arm-1,stable_ordering,"same reverse/1024",none,32,12999,1.004
+ubuntu-24.04-arm-1,stable_ordering,"same reverse/1024",all,32,13857,1.072
+ubuntu-24.04-arm-1,stable_ordering,"same reverse/1024",inner,32,13653,1.054
+ubuntu-24.04-arm-1,stable_ordering,"same reverse/1024",none,48,13506,1.047
+ubuntu-24.04-arm-1,stable_ordering,"same reverse/1024",all,48,13996,1.08
+ubuntu-24.04-arm-1,stable_ordering,"same reverse/1024",inner,48,13615,1.055
+ubuntu-24.04-arm-1,stable_ordering,"same equal/1024",none,0,492.98,0.9855
+ubuntu-24.04-arm-1,stable_ordering,"same equal/1024",all,0,496.37,1.004
+ubuntu-24.04-arm-1,stable_ordering,"same equal/1024",inner,0,495.09,0.9965
+ubuntu-24.04-arm-1,stable_ordering,"same equal/1024",none,16,536.83,1.086
+ubuntu-24.04-arm-1,stable_ordering,"same equal/1024",all,16,492.3,0.9955
+ubuntu-24.04-arm-1,stable_ordering,"same equal/1024",inner,16,497.41,1.005
+ubuntu-24.04-arm-1,stable_ordering,"same equal/1024",none,32,499.47,1.01
+ubuntu-24.04-arm-1,stable_ordering,"same equal/1024",all,32,494.07,0.9925
+ubuntu-24.04-arm-1,stable_ordering,"same equal/1024",inner,32,497.23,1.007
+ubuntu-24.04-arm-1,stable_ordering,"same equal/1024",none,48,527.68,1.067
+ubuntu-24.04-arm-1,stable_ordering,"same equal/1024",all,48,495.91,1
+ubuntu-24.04-arm-1,stable_ordering,"same equal/1024",inner,48,515.51,1.04
+ubuntu-24.04-arm-1,stable_ordering,"same random/1024",none,0,31543,0.9635
+ubuntu-24.04-arm-1,stable_ordering,"same random/1024",all,0,31780,0.9735
+ubuntu-24.04-arm-1,stable_ordering,"same random/1024",inner,0,31861,0.9755
+ubuntu-24.04-arm-1,stable_ordering,"same random/1024",none,16,31844,0.9745
+ubuntu-24.04-arm-1,stable_ordering,"same random/1024",all,16,31854,0.975
+ubuntu-24.04-arm-1,stable_ordering,"same random/1024",inner,16,31815,0.975
+ubuntu-24.04-arm-1,stable_ordering,"same random/1024",none,32,31497,0.9615
+ubuntu-24.04-arm-1,stable_ordering,"same random/1024",all,32,31965,0.98
+ubuntu-24.04-arm-1,stable_ordering,"same random/1024",inner,32,31851,0.9735
+ubuntu-24.04-arm-1,stable_ordering,"same random/1024",none,48,31875,0.9745
+ubuntu-24.04-arm-1,stable_ordering,"same random/1024",all,48,31791,0.974
+ubuntu-24.04-arm-1,stable_ordering,"same random/1024",inner,48,31736,0.9715
+ubuntu-24.04-arm-1,stable_ordering,"same random/16384",none,0,7.4055e+05,0.946
+ubuntu-24.04-arm-1,stable_ordering,"same random/16384",all,0,7.4896e+05,0.958
+ubuntu-24.04-arm-1,stable_ordering,"same random/16384",inner,0,7.5027e+05,0.9585
+ubuntu-24.04-arm-1,stable_ordering,"same random/16384",none,16,7.5301e+05,0.9605
+ubuntu-24.04-arm-1,stable_ordering,"same random/16384",all,16,7.4983e+05,0.96
+ubuntu-24.04-arm-1,stable_ordering,"same random/16384",inner,16,7.4944e+05,0.9585
+ubuntu-24.04-arm-1,stable_ordering,"same random/16384",none,32,7.4269e+05,0.949
+ubuntu-24.04-arm-1,stable_ordering,"same random/16384",all,32,7.518e+05,0.9595
+ubuntu-24.04-arm-1,stable_ordering,"same random/16384",inner,32,7.5047e+05,0.9595
+ubuntu-24.04-arm-1,stable_ordering,"same random/16384",none,48,7.5161e+05,0.9605
+ubuntu-24.04-arm-1,stable_ordering,"same random/16384",all,48,7.5042e+05,0.9585
+ubuntu-24.04-arm-1,stable_ordering,"same random/16384",inner,48,7.5139e+05,0.9605
+ubuntu-24.04-arm-2,first_match,"find/256-first",none,0,1.618,0.755
+ubuntu-24.04-arm-2,first_match,"find/256-first",all,0,1.791,0.8455
+ubuntu-24.04-arm-2,first_match,"find/256-first",inner,0,1.8225,0.8715
+ubuntu-24.04-arm-2,first_match,"find/256-first",none,16,1.659,0.7935
+ubuntu-24.04-arm-2,first_match,"find/256-first",all,16,1.7725,0.838
+ubuntu-24.04-arm-2,first_match,"find/256-first",inner,16,1.7685,0.8555
+ubuntu-24.04-arm-2,first_match,"find/256-first",none,32,1.634,0.7785
+ubuntu-24.04-arm-2,first_match,"find/256-first",all,32,1.827,0.8515
+ubuntu-24.04-arm-2,first_match,"find/256-first",inner,32,1.796,0.856
+ubuntu-24.04-arm-2,first_match,"find/256-first",none,48,1.615,0.76
+ubuntu-24.04-arm-2,first_match,"find/256-first",all,48,1.818,0.852
+ubuntu-24.04-arm-2,first_match,"find/256-first",inner,48,1.8185,0.8785
+ubuntu-24.04-arm-2,first_match,"find/256-last",none,0,104.61,1.324
+ubuntu-24.04-arm-2,first_match,"find/256-last",all,0,104.67,1.325
+ubuntu-24.04-arm-2,first_match,"find/256-last",inner,0,104.73,1.325
+ubuntu-24.04-arm-2,first_match,"find/256-last",none,16,104.59,1.326
+ubuntu-24.04-arm-2,first_match,"find/256-last",all,16,104.71,1.326
+ubuntu-24.04-arm-2,first_match,"find/256-last",inner,16,104.7,1.325
+ubuntu-24.04-arm-2,first_match,"find/256-last",none,32,104.69,1.325
+ubuntu-24.04-arm-2,first_match,"find/256-last",all,32,104.62,1.325
+ubuntu-24.04-arm-2,first_match,"find/256-last",inner,32,104.71,1.326
+ubuntu-24.04-arm-2,first_match,"find/256-last",none,48,104.63,1.325
+ubuntu-24.04-arm-2,first_match,"find/256-last",all,48,104.7,1.325
+ubuntu-24.04-arm-2,first_match,"find/256-last",inner,48,104.61,1.325
+ubuntu-24.04-arm-2,first_match,"find/256-miss",none,0,104.36,1.181
+ubuntu-24.04-arm-2,first_match,"find/256-miss",all,0,104.43,1.182
+ubuntu-24.04-arm-2,first_match,"find/256-miss",inner,0,104.37,1.185
+ubuntu-24.04-arm-2,first_match,"find/256-miss",none,16,104.44,1.184
+ubuntu-24.04-arm-2,first_match,"find/256-miss",all,16,104.44,1.18
+ubuntu-24.04-arm-2,first_match,"find/256-miss",inner,16,104.42,1.176
+ubuntu-24.04-arm-2,first_match,"find/256-miss",none,32,104.47,1.192
+ubuntu-24.04-arm-2,first_match,"find/256-miss",all,32,104.3,1.179
+ubuntu-24.04-arm-2,first_match,"find/256-miss",inner,32,104.35,1.173
+ubuntu-24.04-arm-2,first_match,"find/256-miss",none,48,104.4,1.186
+ubuntu-24.04-arm-2,first_match,"find/256-miss",all,48,104.31,1.194
+ubuntu-24.04-arm-2,first_match,"find/256-miss",inner,48,104.37,1.178
+ubuntu-24.04-arm-2,first_match,"find/256-random",none,0,59.059,1.258
+ubuntu-24.04-arm-2,first_match,"find/256-random",all,0,58.918,1.246
+ubuntu-24.04-arm-2,first_match,"find/256-random",inner,0,58.988,1.236
+ubuntu-24.04-arm-2,first_match,"find/256-random",none,16,59.063,1.243
+ubuntu-24.04-arm-2,first_match,"find/256-random",all,16,58.834,1.243
+ubuntu-24.04-arm-2,first_match,"find/256-random",inner,16,58.859,1.234
+ubuntu-24.04-arm-2,first_match,"find/256-random",none,32,59.028,1.241
+ubuntu-24.04-arm-2,first_match,"find/256-random",all,32,58.82,1.246
+ubuntu-24.04-arm-2,first_match,"find/256-random",inner,32,58.98,1.238
+ubuntu-24.04-arm-2,first_match,"find/256-random",none,48,59.028,1.248
+ubuntu-24.04-arm-2,first_match,"find/256-random",all,48,58.845,1.249
+ubuntu-24.04-arm-2,first_match,"find/256-random",inner,48,58.736,1.234
+ubuntu-24.04-arm-2,first_match,"find/4096-first",none,0,1.5575,0.7485
+ubuntu-24.04-arm-2,first_match,"find/4096-first",all,0,1.796,0.835
+ubuntu-24.04-arm-2,first_match,"find/4096-first",inner,0,1.782,0.8435
+ubuntu-24.04-arm-2,first_match,"find/4096-first",none,16,1.563,0.7355
+ubuntu-24.04-arm-2,first_match,"find/4096-first",all,16,1.8365,0.8565
+ubuntu-24.04-arm-2,first_match,"find/4096-first",inner,16,1.8815,0.9115
+ubuntu-24.04-arm-2,first_match,"find/4096-first",none,32,1.606,0.7605
+ubuntu-24.04-arm-2,first_match,"find/4096-first",all,32,1.8285,0.856
+ubuntu-24.04-arm-2,first_match,"find/4096-first",inner,32,1.766,0.8455
+ubuntu-24.04-arm-2,first_match,"find/4096-first",none,48,1.5885,0.7355
+ubuntu-24.04-arm-2,first_match,"find/4096-first",all,48,1.8005,0.857
+ubuntu-24.04-arm-2,first_match,"find/4096-first",inner,48,1.768,0.835
+ubuntu-24.04-arm-2,first_match,"find/4096-last",none,0,1660.4,1.363
+ubuntu-24.04-arm-2,first_match,"find/4096-last",all,0,1658.3,1.361
+ubuntu-24.04-arm-2,first_match,"find/4096-last",inner,0,1658.5,1.361
+ubuntu-24.04-arm-2,first_match,"find/4096-last",none,16,1660.3,1.362
+ubuntu-24.04-arm-2,first_match,"find/4096-last",all,16,1654.6,1.357
+ubuntu-24.04-arm-2,first_match,"find/4096-last",inner,16,1657.9,1.36
+ubuntu-24.04-arm-2,first_match,"find/4096-last",none,32,1660.5,1.362
+ubuntu-24.04-arm-2,first_match,"find/4096-last",all,32,1658,1.36
+ubuntu-24.04-arm-2,first_match,"find/4096-last",inner,32,1655.8,1.359
+ubuntu-24.04-arm-2,first_match,"find/4096-last",none,48,1660.1,1.361
+ubuntu-24.04-arm-2,first_match,"find/4096-last",all,48,1656.8,1.359
+ubuntu-24.04-arm-2,first_match,"find/4096-last",inner,48,1658.3,1.359
+ubuntu-24.04-arm-2,first_match,"find/4096-miss",none,0,1657.8,1.361
+ubuntu-24.04-arm-2,first_match,"find/4096-miss",all,0,1658.4,1.361
+ubuntu-24.04-arm-2,first_match,"find/4096-miss",inner,0,1658.8,1.361
+ubuntu-24.04-arm-2,first_match,"find/4096-miss",none,16,1660,1.363
+ubuntu-24.04-arm-2,first_match,"find/4096-miss",all,16,1658.5,1.361
+ubuntu-24.04-arm-2,first_match,"find/4096-miss",inner,16,1659.1,1.361
+ubuntu-24.04-arm-2,first_match,"find/4096-miss",none,32,1658.4,1.361
+ubuntu-24.04-arm-2,first_match,"find/4096-miss",all,32,1658.7,1.361
+ubuntu-24.04-arm-2,first_match,"find/4096-miss",inner,32,1658.9,1.361
+ubuntu-24.04-arm-2,first_match,"find/4096-miss",none,48,1659.8,1.362
+ubuntu-24.04-arm-2,first_match,"find/4096-miss",all,48,1658.6,1.361
+ubuntu-24.04-arm-2,first_match,"find/4096-miss",inner,48,1658.9,1.361
+ubuntu-24.04-arm-2,first_match,"find/4096-random",none,0,833.48,1.353
+ubuntu-24.04-arm-2,first_match,"find/4096-random",all,0,833.31,1.354
+ubuntu-24.04-arm-2,first_match,"find/4096-random",inner,0,833.39,1.355
+ubuntu-24.04-arm-2,first_match,"find/4096-random",none,16,833.55,1.355
+ubuntu-24.04-arm-2,first_match,"find/4096-random",all,16,833.27,1.355
+ubuntu-24.04-arm-2,first_match,"find/4096-random",inner,16,833.29,1.355
+ubuntu-24.04-arm-2,first_match,"find/4096-random",none,32,833.48,1.354
+ubuntu-24.04-arm-2,first_match,"find/4096-random",all,32,833.68,1.355
+ubuntu-24.04-arm-2,first_match,"find/4096-random",inner,32,833.43,1.354
+ubuntu-24.04-arm-2,first_match,"find/4096-random",none,48,833.49,1.354
+ubuntu-24.04-arm-2,first_match,"find/4096-random",all,48,833.37,1.355
+ubuntu-24.04-arm-2,first_match,"find/4096-random",inner,48,833.26,1.354
+ubuntu-24.04-arm-2,first_match,"find_valid/256-first",none,0,1.796,0.748
+ubuntu-24.04-arm-2,first_match,"find_valid/256-first",all,0,1.998,0.824
+ubuntu-24.04-arm-2,first_match,"find_valid/256-first",inner,0,2.0555,0.8615
+ubuntu-24.04-arm-2,first_match,"find_valid/256-first",none,16,1.7995,0.7595
+ubuntu-24.04-arm-2,first_match,"find_valid/256-first",all,16,1.986,0.835
+ubuntu-24.04-arm-2,first_match,"find_valid/256-first",inner,16,2.0635,0.868
+ubuntu-24.04-arm-2,first_match,"find_valid/256-first",none,32,1.8175,0.76
+ubuntu-24.04-arm-2,first_match,"find_valid/256-first",all,32,2.056,0.8665
+ubuntu-24.04-arm-2,first_match,"find_valid/256-first",inner,32,2.042,0.858
+ubuntu-24.04-arm-2,first_match,"find_valid/256-first",none,48,1.7695,0.741
+ubuntu-24.04-arm-2,first_match,"find_valid/256-first",all,48,2.014,0.8245
+ubuntu-24.04-arm-2,first_match,"find_valid/256-first",inner,48,2.0185,0.8605
+ubuntu-24.04-arm-2,first_match,"find_valid/256-last",none,0,60.013,0.939
+ubuntu-24.04-arm-2,first_match,"find_valid/256-last",all,0,59.904,0.939
+ubuntu-24.04-arm-2,first_match,"find_valid/256-last",inner,0,59.844,0.9355
+ubuntu-24.04-arm-2,first_match,"find_valid/256-last",none,16,59.662,0.936
+ubuntu-24.04-arm-2,first_match,"find_valid/256-last",all,16,60.005,0.9395
+ubuntu-24.04-arm-2,first_match,"find_valid/256-last",inner,16,60.104,0.942
+ubuntu-24.04-arm-2,first_match,"find_valid/256-last",none,32,59.875,0.938
+ubuntu-24.04-arm-2,first_match,"find_valid/256-last",all,32,59.948,0.9385
+ubuntu-24.04-arm-2,first_match,"find_valid/256-last",inner,32,60.042,0.9405
+ubuntu-24.04-arm-2,first_match,"find_valid/256-last",none,48,59.642,0.9355
+ubuntu-24.04-arm-2,first_match,"find_valid/256-last",all,48,59.919,0.9385
+ubuntu-24.04-arm-2,first_match,"find_valid/256-last",inner,48,59.958,0.9415
+ubuntu-24.04-arm-2,first_match,"find_valid/256-miss",none,0,59.804,0.9375
+ubuntu-24.04-arm-2,first_match,"find_valid/256-miss",all,0,59.878,0.9375
+ubuntu-24.04-arm-2,first_match,"find_valid/256-miss",inner,0,60.087,0.9405
+ubuntu-24.04-arm-2,first_match,"find_valid/256-miss",none,16,59.633,0.9345
+ubuntu-24.04-arm-2,first_match,"find_valid/256-miss",all,16,60.038,0.94
+ubuntu-24.04-arm-2,first_match,"find_valid/256-miss",inner,16,59.996,0.9395
+ubuntu-24.04-arm-2,first_match,"find_valid/256-miss",none,32,59.892,0.9385
+ubuntu-24.04-arm-2,first_match,"find_valid/256-miss",all,32,60.014,0.9385
+ubuntu-24.04-arm-2,first_match,"find_valid/256-miss",inner,32,59.906,0.94
+ubuntu-24.04-arm-2,first_match,"find_valid/256-miss",none,48,59.627,0.9325
+ubuntu-24.04-arm-2,first_match,"find_valid/256-miss",all,48,60.091,0.94
+ubuntu-24.04-arm-2,first_match,"find_valid/256-miss",inner,48,59.919,0.938
+ubuntu-24.04-arm-2,first_match,"find_valid/256-random",none,0,48.931,0.9435
+ubuntu-24.04-arm-2,first_match,"find_valid/256-random",all,0,52.415,1.01
+ubuntu-24.04-arm-2,first_match,"find_valid/256-random",inner,0,52.144,1.006
+ubuntu-24.04-arm-2,first_match,"find_valid/256-random",none,16,50.704,0.978
+ubuntu-24.04-arm-2,first_match,"find_valid/256-random",all,16,52.457,1.014
+ubuntu-24.04-arm-2,first_match,"find_valid/256-random",inner,16,52.454,1.01
+ubuntu-24.04-arm-2,first_match,"find_valid/256-random",none,32,48.497,0.9365
+ubuntu-24.04-arm-2,first_match,"find_valid/256-random",all,32,53.095,1.026
+ubuntu-24.04-arm-2,first_match,"find_valid/256-random",inner,32,53.004,1.021
+ubuntu-24.04-arm-2,first_match,"find_valid/256-random",none,48,50.882,0.982
+ubuntu-24.04-arm-2,first_match,"find_valid/256-random",all,48,53.43,1.03
+ubuntu-24.04-arm-2,first_match,"find_valid/256-random",inner,48,53.075,1.023
+ubuntu-24.04-arm-2,first_match,"find_valid/4096-first",none,0,1.803,0.76
+ubuntu-24.04-arm-2,first_match,"find_valid/4096-first",all,0,2.036,0.853
+ubuntu-24.04-arm-2,first_match,"find_valid/4096-first",inner,0,2.01,0.837
+ubuntu-24.04-arm-2,first_match,"find_valid/4096-first",none,16,1.806,0.7405
+ubuntu-24.04-arm-2,first_match,"find_valid/4096-first",all,16,2.021,0.8445
+ubuntu-24.04-arm-2,first_match,"find_valid/4096-first",inner,16,1.97,0.827
+ubuntu-24.04-arm-2,first_match,"find_valid/4096-first",none,32,1.798,0.7505
+ubuntu-24.04-arm-2,first_match,"find_valid/4096-first",all,32,2.0555,0.861
+ubuntu-24.04-arm-2,first_match,"find_valid/4096-first",inner,32,1.982,0.832
+ubuntu-24.04-arm-2,first_match,"find_valid/4096-first",none,48,1.7685,0.7455
+ubuntu-24.04-arm-2,first_match,"find_valid/4096-first",all,48,2.0445,0.869
+ubuntu-24.04-arm-2,first_match,"find_valid/4096-first",inner,48,2.0195,0.841
+ubuntu-24.04-arm-2,first_match,"find_valid/4096-last",none,0,59.826,0.939
+ubuntu-24.04-arm-2,first_match,"find_valid/4096-last",all,0,60,0.94
+ubuntu-24.04-arm-2,first_match,"find_valid/4096-last",inner,0,59.966,0.941
+ubuntu-24.04-arm-2,first_match,"find_valid/4096-last",none,16,59.669,0.9365
+ubuntu-24.04-arm-2,first_match,"find_valid/4096-last",all,16,60.016,0.941
+ubuntu-24.04-arm-2,first_match,"find_valid/4096-last",inner,16,60.005,0.94
+ubuntu-24.04-arm-2,first_match,"find_valid/4096-last",none,32,59.799,0.9365
+ubuntu-24.04-arm-2,first_match,"find_valid/4096-last",all,32,60.023,0.94
+ubuntu-24.04-arm-2,first_match,"find_valid/4096-last",inner,32,60.05,0.9405
+ubuntu-24.04-arm-2,first_match,"find_valid/4096-last",none,48,59.63,0.9335
+ubuntu-24.04-arm-2,first_match,"find_valid/4096-last",all,48,59.957,0.94
+ubuntu-24.04-arm-2,first_match,"find_valid/4096-last",inner,48,59.995,0.9405
+ubuntu-24.04-arm-2,first_match,"find_valid/4096-miss",none,0,59.98,0.94
+ubuntu-24.04-arm-2,first_match,"find_valid/4096-miss",all,0,60.011,0.94
+ubuntu-24.04-arm-2,first_match,"find_valid/4096-miss",inner,0,59.845,0.9385
+ubuntu-24.04-arm-2,first_match,"find_valid/4096-miss",none,16,59.692,0.9365
+ubuntu-24.04-arm-2,first_match,"find_valid/4096-miss",all,16,59.939,0.939
+ubuntu-24.04-arm-2,first_match,"find_valid/4096-miss",inner,16,59.906,0.9385
+ubuntu-24.04-arm-2,first_match,"find_valid/4096-miss",none,32,59.959,0.94
+ubuntu-24.04-arm-2,first_match,"find_valid/4096-miss",all,32,59.873,0.9375
+ubuntu-24.04-arm-2,first_match,"find_valid/4096-miss",inner,32,60.12,0.9415
+ubuntu-24.04-arm-2,first_match,"find_valid/4096-miss",none,48,59.743,0.935
+ubuntu-24.04-arm-2,first_match,"find_valid/4096-miss",all,48,60.728,0.952
+ubuntu-24.04-arm-2,first_match,"find_valid/4096-miss",inner,48,59.893,0.939
+ubuntu-24.04-arm-2,first_match,"find_valid/4096-random",none,0,59.364,0.9405
+ubuntu-24.04-arm-2,first_match,"find_valid/4096-random",all,0,60.542,0.959
+ubuntu-24.04-arm-2,first_match,"find_valid/4096-random",inner,0,60.617,0.962
+ubuntu-24.04-arm-2,first_match,"find_valid/4096-random",none,16,59.805,0.9475
+ubuntu-24.04-arm-2,first_match,"find_valid/4096-random",all,16,60.716,0.9635
+ubuntu-24.04-arm-2,first_match,"find_valid/4096-random",inner,16,60.776,0.965
+ubuntu-24.04-arm-2,first_match,"find_valid/4096-random",none,32,59.511,0.944
+ubuntu-24.04-arm-2,first_match,"find_valid/4096-random",all,32,60.91,0.966
+ubuntu-24.04-arm-2,first_match,"find_valid/4096-random",inner,32,60.68,0.963
+ubuntu-24.04-arm-2,first_match,"find_valid/4096-random",none,48,60.528,0.9585
+ubuntu-24.04-arm-2,first_match,"find_valid/4096-random",all,48,66.643,1.055
+ubuntu-24.04-arm-2,first_match,"find_valid/4096-random",inner,48,65.522,1.038
+ubuntu-24.04-arm-2,owned_fold,"empty",none,0,1.494,1.196
+ubuntu-24.04-arm-2,owned_fold,"empty",all,0,1.526,1.073
+ubuntu-24.04-arm-2,owned_fold,"empty",inner,0,1.4985,1.198
+ubuntu-24.04-arm-2,owned_fold,"empty",none,16,1.3795,0.9905
+ubuntu-24.04-arm-2,owned_fold,"empty",all,16,1.5035,1.119
+ubuntu-24.04-arm-2,owned_fold,"empty",inner,16,1.472,1.038
+ubuntu-24.04-arm-2,owned_fold,"empty",none,32,1.515,1.246
+ubuntu-24.04-arm-2,owned_fold,"empty",all,32,1.4945,1.031
+ubuntu-24.04-arm-2,owned_fold,"empty",inner,32,1.4755,1.099
+ubuntu-24.04-arm-2,owned_fold,"empty",none,48,1.262,0.879
+ubuntu-24.04-arm-2,owned_fold,"empty",all,48,1.479,0.993
+ubuntu-24.04-arm-2,owned_fold,"empty",inner,48,1.496,1.195
+ubuntu-24.04-arm-2,owned_fold,"target-first/256",none,0,1.6925,0.9765
+ubuntu-24.04-arm-2,owned_fold,"target-first/256",all,0,1.917,1.114
+ubuntu-24.04-arm-2,owned_fold,"target-first/256",inner,0,1.8455,1.141
+ubuntu-24.04-arm-2,owned_fold,"target-first/256",none,16,1.7425,1.076
+ubuntu-24.04-arm-2,owned_fold,"target-first/256",all,16,1.9425,1.128
+ubuntu-24.04-arm-2,owned_fold,"target-first/256",inner,16,1.858,1.194
+ubuntu-24.04-arm-2,owned_fold,"target-first/256",none,32,1.7785,1.11
+ubuntu-24.04-arm-2,owned_fold,"target-first/256",all,32,1.8745,1.173
+ubuntu-24.04-arm-2,owned_fold,"target-first/256",inner,32,1.904,1.192
+ubuntu-24.04-arm-2,owned_fold,"target-first/256",none,48,1.739,0.946
+ubuntu-24.04-arm-2,owned_fold,"target-first/256",all,48,1.9155,1.121
+ubuntu-24.04-arm-2,owned_fold,"target-first/256",inner,48,1.909,1.211
+ubuntu-24.04-arm-2,owned_fold,"target-last/256",none,0,151.99,0.9935
+ubuntu-24.04-arm-2,owned_fold,"target-last/256",all,0,151.96,0.993
+ubuntu-24.04-arm-2,owned_fold,"target-last/256",inner,0,152.06,0.9935
+ubuntu-24.04-arm-2,owned_fold,"target-last/256",none,16,152.06,0.9945
+ubuntu-24.04-arm-2,owned_fold,"target-last/256",all,16,152.05,0.9945
+ubuntu-24.04-arm-2,owned_fold,"target-last/256",inner,16,152.04,0.9935
+ubuntu-24.04-arm-2,owned_fold,"target-last/256",none,32,152.08,0.9935
+ubuntu-24.04-arm-2,owned_fold,"target-last/256",all,32,152.06,0.9935
+ubuntu-24.04-arm-2,owned_fold,"target-last/256",inner,32,152,0.9935
+ubuntu-24.04-arm-2,owned_fold,"target-last/256",none,48,152.83,0.9985
+ubuntu-24.04-arm-2,owned_fold,"target-last/256",all,48,152.07,0.9935
+ubuntu-24.04-arm-2,owned_fold,"target-last/256",inner,48,151.97,0.992
+ubuntu-24.04-arm-2,owned_fold,"exhausted/256",none,0,152.28,0.9935
+ubuntu-24.04-arm-2,owned_fold,"exhausted/256",all,0,152.03,0.992
+ubuntu-24.04-arm-2,owned_fold,"exhausted/256",inner,0,152.22,0.993
+ubuntu-24.04-arm-2,owned_fold,"exhausted/256",none,16,152.03,0.992
+ubuntu-24.04-arm-2,owned_fold,"exhausted/256",all,16,152.15,0.9925
+ubuntu-24.04-arm-2,owned_fold,"exhausted/256",inner,16,152.09,0.9925
+ubuntu-24.04-arm-2,owned_fold,"exhausted/256",none,32,152.19,0.993
+ubuntu-24.04-arm-2,owned_fold,"exhausted/256",all,32,152.03,0.9925
+ubuntu-24.04-arm-2,owned_fold,"exhausted/256",inner,32,152.1,0.9925
+ubuntu-24.04-arm-2,owned_fold,"exhausted/256",none,48,152.12,0.9925
+ubuntu-24.04-arm-2,owned_fold,"exhausted/256",all,48,152.07,0.9925
+ubuntu-24.04-arm-2,owned_fold,"exhausted/256",inner,48,152.25,0.993
+ubuntu-24.04-arm-2,owned_fold,"offline-128/256",none,0,76.753,0.9875
+ubuntu-24.04-arm-2,owned_fold,"offline-128/256",all,0,76.644,0.986
+ubuntu-24.04-arm-2,owned_fold,"offline-128/256",inner,0,76.814,0.9875
+ubuntu-24.04-arm-2,owned_fold,"offline-128/256",none,16,76.683,0.986
+ubuntu-24.04-arm-2,owned_fold,"offline-128/256",all,16,76.721,0.986
+ubuntu-24.04-arm-2,owned_fold,"offline-128/256",inner,16,76.686,0.987
+ubuntu-24.04-arm-2,owned_fold,"offline-128/256",none,32,76.648,0.986
+ubuntu-24.04-arm-2,owned_fold,"offline-128/256",all,32,76.638,0.9855
+ubuntu-24.04-arm-2,owned_fold,"offline-128/256",inner,32,76.755,0.9865
+ubuntu-24.04-arm-2,owned_fold,"offline-128/256",none,48,76.689,0.9855
+ubuntu-24.04-arm-2,owned_fold,"offline-128/256",all,48,76.663,0.987
+ubuntu-24.04-arm-2,owned_fold,"offline-128/256",inner,48,76.645,0.985
+ubuntu-24.04-arm-2,owned_fold,"overflow-2/256",none,0,1.971,1.069
+ubuntu-24.04-arm-2,owned_fold,"overflow-2/256",all,0,2.0895,1.123
+ubuntu-24.04-arm-2,owned_fold,"overflow-2/256",inner,0,2.1165,1.111
+ubuntu-24.04-arm-2,owned_fold,"overflow-2/256",none,16,1.9855,1.008
+ubuntu-24.04-arm-2,owned_fold,"overflow-2/256",all,16,2.1475,1.184
+ubuntu-24.04-arm-2,owned_fold,"overflow-2/256",inner,16,2.1355,0.999
+ubuntu-24.04-arm-2,owned_fold,"overflow-2/256",none,32,1.941,1.071
+ubuntu-24.04-arm-2,owned_fold,"overflow-2/256",all,32,2.178,1.185
+ubuntu-24.04-arm-2,owned_fold,"overflow-2/256",inner,32,2.1715,1.06
+ubuntu-24.04-arm-2,owned_fold,"overflow-2/256",none,48,2.0495,1.051
+ubuntu-24.04-arm-2,owned_fold,"overflow-2/256",all,48,2.081,1.11
+ubuntu-24.04-arm-2,owned_fold,"overflow-2/256",inner,48,2.1495,1.129
+ubuntu-24.04-arm-2,owned_fold,"random/256",none,0,82.682,0.9795
+ubuntu-24.04-arm-2,owned_fold,"random/256",all,0,82.66,0.981
+ubuntu-24.04-arm-2,owned_fold,"random/256",inner,0,82.625,0.9805
+ubuntu-24.04-arm-2,owned_fold,"random/256",none,16,86.196,1.023
+ubuntu-24.04-arm-2,owned_fold,"random/256",all,16,82.656,0.981
+ubuntu-24.04-arm-2,owned_fold,"random/256",inner,16,82.636,0.9805
+ubuntu-24.04-arm-2,owned_fold,"random/256",none,32,82.614,0.9795
+ubuntu-24.04-arm-2,owned_fold,"random/256",all,32,82.691,0.9805
+ubuntu-24.04-arm-2,owned_fold,"random/256",inner,32,82.517,0.9795
+ubuntu-24.04-arm-2,owned_fold,"random/256",none,48,85.28,1.012
+ubuntu-24.04-arm-2,owned_fold,"random/256",all,48,82.443,0.978
+ubuntu-24.04-arm-2,owned_fold,"random/256",inner,48,82.549,0.9795
+ubuntu-24.04-arm-2,owned_fold,"target-last/4096",none,0,2421.1,0.998
+ubuntu-24.04-arm-2,owned_fold,"target-last/4096",all,0,2420.9,0.997
+ubuntu-24.04-arm-2,owned_fold,"target-last/4096",inner,0,2422.5,0.9975
+ubuntu-24.04-arm-2,owned_fold,"target-last/4096",none,16,2422,0.9985
+ubuntu-24.04-arm-2,owned_fold,"target-last/4096",all,16,2421.4,0.9975
+ubuntu-24.04-arm-2,owned_fold,"target-last/4096",inner,16,2421.7,0.9975
+ubuntu-24.04-arm-2,owned_fold,"target-last/4096",none,32,2421.1,0.994
+ubuntu-24.04-arm-2,owned_fold,"target-last/4096",all,32,2421.5,0.9965
+ubuntu-24.04-arm-2,owned_fold,"target-last/4096",inner,32,2421.3,0.997
+ubuntu-24.04-arm-2,owned_fold,"target-last/4096",none,48,2421.8,0.997
+ubuntu-24.04-arm-2,owned_fold,"target-last/4096",all,48,2420.9,0.997
+ubuntu-24.04-arm-2,owned_fold,"target-last/4096",inner,48,2421.9,0.9975
+ubuntu-24.04-arm-2,owned_fold,"exhausted/4096",none,0,2423.7,0.994
+ubuntu-24.04-arm-2,owned_fold,"exhausted/4096",all,0,2425.6,0.9995
+ubuntu-24.04-arm-2,owned_fold,"exhausted/4096",inner,0,2427.5,0.999
+ubuntu-24.04-arm-2,owned_fold,"exhausted/4096",none,16,2430.8,1
+ubuntu-24.04-arm-2,owned_fold,"exhausted/4096",all,16,2433.5,1
+ubuntu-24.04-arm-2,owned_fold,"exhausted/4096",inner,16,2425,0.9975
+ubuntu-24.04-arm-2,owned_fold,"exhausted/4096",none,32,2430.2,1.002
+ubuntu-24.04-arm-2,owned_fold,"exhausted/4096",all,32,2425.6,0.997
+ubuntu-24.04-arm-2,owned_fold,"exhausted/4096",inner,32,2425.1,0.9985
+ubuntu-24.04-arm-2,owned_fold,"exhausted/4096",none,48,2421.8,0.998
+ubuntu-24.04-arm-2,owned_fold,"exhausted/4096",all,48,2425,0.998
+ubuntu-24.04-arm-2,owned_fold,"exhausted/4096",inner,48,2430.1,1.002
+ubuntu-24.04-arm-2,owned_fold,"random/4096",none,0,1214,0.998
+ubuntu-24.04-arm-2,owned_fold,"random/4096",all,0,1213.5,0.9975
+ubuntu-24.04-arm-2,owned_fold,"random/4096",inner,0,1213.8,0.998
+ubuntu-24.04-arm-2,owned_fold,"random/4096",none,16,1218,1.001
+ubuntu-24.04-arm-2,owned_fold,"random/4096",all,16,1213.9,0.998
+ubuntu-24.04-arm-2,owned_fold,"random/4096",inner,16,1213.6,0.998
+ubuntu-24.04-arm-2,owned_fold,"random/4096",none,32,1213.5,0.9975
+ubuntu-24.04-arm-2,owned_fold,"random/4096",all,32,1213.6,0.998
+ubuntu-24.04-arm-2,owned_fold,"random/4096",inner,32,1213.6,0.998
+ubuntu-24.04-arm-2,owned_fold,"random/4096",none,48,1216.5,1
+ubuntu-24.04-arm-2,owned_fold,"random/4096",all,48,1213.6,0.998
+ubuntu-24.04-arm-2,owned_fold,"random/4096",inner,48,1213.7,0.998
+ubuntu-24.04-arm-2,owned_fold,"empty (Rust through the C interface)",none,0,1.5135,0.7195
+ubuntu-24.04-arm-2,owned_fold,"empty (Rust through the C interface)",all,0,1.472,0.695
+ubuntu-24.04-arm-2,owned_fold,"empty (Rust through the C interface)",inner,0,1.525,0.7425
+ubuntu-24.04-arm-2,owned_fold,"empty (Rust through the C interface)",none,16,1.2755,0.6115
+ubuntu-24.04-arm-2,owned_fold,"empty (Rust through the C interface)",all,16,1.499,0.7005
+ubuntu-24.04-arm-2,owned_fold,"empty (Rust through the C interface)",inner,16,1.4765,0.7025
+ubuntu-24.04-arm-2,owned_fold,"empty (Rust through the C interface)",none,32,1.429,0.676
+ubuntu-24.04-arm-2,owned_fold,"empty (Rust through the C interface)",all,32,1.5685,0.7695
+ubuntu-24.04-arm-2,owned_fold,"empty (Rust through the C interface)",inner,32,1.475,0.692
+ubuntu-24.04-arm-2,owned_fold,"empty (Rust through the C interface)",none,48,1.2605,0.603
+ubuntu-24.04-arm-2,owned_fold,"empty (Rust through the C interface)",all,48,1.522,0.7265
+ubuntu-24.04-arm-2,owned_fold,"empty (Rust through the C interface)",inner,48,1.482,0.707
+ubuntu-24.04-arm-2,owned_fold,"target-first/256 (Rust through the C interface)",none,0,1.762,0.7875
+ubuntu-24.04-arm-2,owned_fold,"target-first/256 (Rust through the C interface)",all,0,1.8885,0.9015
+ubuntu-24.04-arm-2,owned_fold,"target-first/256 (Rust through the C interface)",inner,0,1.8985,0.86
+ubuntu-24.04-arm-2,owned_fold,"target-first/256 (Rust through the C interface)",none,16,1.75,0.778
+ubuntu-24.04-arm-2,owned_fold,"target-first/256 (Rust through the C interface)",all,16,1.873,0.8685
+ubuntu-24.04-arm-2,owned_fold,"target-first/256 (Rust through the C interface)",inner,16,1.8895,0.785
+ubuntu-24.04-arm-2,owned_fold,"target-first/256 (Rust through the C interface)",none,32,1.726,0.795
+ubuntu-24.04-arm-2,owned_fold,"target-first/256 (Rust through the C interface)",all,32,1.9075,0.8635
+ubuntu-24.04-arm-2,owned_fold,"target-first/256 (Rust through the C interface)",inner,32,1.846,0.838
+ubuntu-24.04-arm-2,owned_fold,"target-first/256 (Rust through the C interface)",none,48,1.7175,0.7775
+ubuntu-24.04-arm-2,owned_fold,"target-first/256 (Rust through the C interface)",all,48,1.948,0.907
+ubuntu-24.04-arm-2,owned_fold,"target-first/256 (Rust through the C interface)",inner,48,1.921,0.8565
+ubuntu-24.04-arm-2,owned_fold,"target-last/256 (Rust through the C interface)",none,0,152.12,0.988
+ubuntu-24.04-arm-2,owned_fold,"target-last/256 (Rust through the C interface)",all,0,152.12,0.9885
+ubuntu-24.04-arm-2,owned_fold,"target-last/256 (Rust through the C interface)",inner,0,152.06,0.9875
+ubuntu-24.04-arm-2,owned_fold,"target-last/256 (Rust through the C interface)",none,16,152.04,0.9885
+ubuntu-24.04-arm-2,owned_fold,"target-last/256 (Rust through the C interface)",all,16,152.06,0.9875
+ubuntu-24.04-arm-2,owned_fold,"target-last/256 (Rust through the C interface)",inner,16,151.92,0.987
+ubuntu-24.04-arm-2,owned_fold,"target-last/256 (Rust through the C interface)",none,32,152.12,0.9885
+ubuntu-24.04-arm-2,owned_fold,"target-last/256 (Rust through the C interface)",all,32,152.03,0.988
+ubuntu-24.04-arm-2,owned_fold,"target-last/256 (Rust through the C interface)",inner,32,151.97,0.988
+ubuntu-24.04-arm-2,owned_fold,"target-last/256 (Rust through the C interface)",none,48,152.07,0.988
+ubuntu-24.04-arm-2,owned_fold,"target-last/256 (Rust through the C interface)",all,48,151.98,0.9875
+ubuntu-24.04-arm-2,owned_fold,"target-last/256 (Rust through the C interface)",inner,48,152.04,0.9835
+ubuntu-24.04-arm-2,owned_fold,"exhausted/256 (Rust through the C interface)",none,0,152.16,0.9845
+ubuntu-24.04-arm-2,owned_fold,"exhausted/256 (Rust through the C interface)",all,0,152.19,0.9845
+ubuntu-24.04-arm-2,owned_fold,"exhausted/256 (Rust through the C interface)",inner,0,152.05,0.9835
+ubuntu-24.04-arm-2,owned_fold,"exhausted/256 (Rust through the C interface)",none,16,152.11,0.9835
+ubuntu-24.04-arm-2,owned_fold,"exhausted/256 (Rust through the C interface)",all,16,152.05,0.982
+ubuntu-24.04-arm-2,owned_fold,"exhausted/256 (Rust through the C interface)",inner,16,151.98,0.982
+ubuntu-24.04-arm-2,owned_fold,"exhausted/256 (Rust through the C interface)",none,32,152.23,0.9835
+ubuntu-24.04-arm-2,owned_fold,"exhausted/256 (Rust through the C interface)",all,32,152.15,0.9835
+ubuntu-24.04-arm-2,owned_fold,"exhausted/256 (Rust through the C interface)",inner,32,152.02,0.984
+ubuntu-24.04-arm-2,owned_fold,"exhausted/256 (Rust through the C interface)",none,48,152.17,0.9835
+ubuntu-24.04-arm-2,owned_fold,"exhausted/256 (Rust through the C interface)",all,48,152.13,0.982
+ubuntu-24.04-arm-2,owned_fold,"exhausted/256 (Rust through the C interface)",inner,48,152.09,0.9835
+ubuntu-24.04-arm-2,owned_fold,"offline-128/256 (Rust through the C interface)",none,0,76.798,0.98
+ubuntu-24.04-arm-2,owned_fold,"offline-128/256 (Rust through the C interface)",all,0,76.618,0.9785
+ubuntu-24.04-arm-2,owned_fold,"offline-128/256 (Rust through the C interface)",inner,0,76.668,0.9775
+ubuntu-24.04-arm-2,owned_fold,"offline-128/256 (Rust through the C interface)",none,16,76.665,0.979
+ubuntu-24.04-arm-2,owned_fold,"offline-128/256 (Rust through the C interface)",all,16,76.701,0.9785
+ubuntu-24.04-arm-2,owned_fold,"offline-128/256 (Rust through the C interface)",inner,16,76.675,0.9785
+ubuntu-24.04-arm-2,owned_fold,"offline-128/256 (Rust through the C interface)",none,32,76.648,0.9775
+ubuntu-24.04-arm-2,owned_fold,"offline-128/256 (Rust through the C interface)",all,32,76.752,0.978
+ubuntu-24.04-arm-2,owned_fold,"offline-128/256 (Rust through the C interface)",inner,32,76.72,0.9785
+ubuntu-24.04-arm-2,owned_fold,"offline-128/256 (Rust through the C interface)",none,48,76.759,0.979
+ubuntu-24.04-arm-2,owned_fold,"offline-128/256 (Rust through the C interface)",all,48,76.68,0.9785
+ubuntu-24.04-arm-2,owned_fold,"offline-128/256 (Rust through the C interface)",inner,48,76.755,0.9795
+ubuntu-24.04-arm-2,owned_fold,"overflow-2/256 (Rust through the C interface)",none,0,1.9785,0.756
+ubuntu-24.04-arm-2,owned_fold,"overflow-2/256 (Rust through the C interface)",all,0,2.163,0.873
+ubuntu-24.04-arm-2,owned_fold,"overflow-2/256 (Rust through the C interface)",inner,0,2.193,0.8455
+ubuntu-24.04-arm-2,owned_fold,"overflow-2/256 (Rust through the C interface)",none,16,1.9795,0.732
+ubuntu-24.04-arm-2,owned_fold,"overflow-2/256 (Rust through the C interface)",all,16,2.1005,0.832
+ubuntu-24.04-arm-2,owned_fold,"overflow-2/256 (Rust through the C interface)",inner,16,2.0975,0.82
+ubuntu-24.04-arm-2,owned_fold,"overflow-2/256 (Rust through the C interface)",none,32,2.0305,0.777
+ubuntu-24.04-arm-2,owned_fold,"overflow-2/256 (Rust through the C interface)",all,32,2.0855,0.824
+ubuntu-24.04-arm-2,owned_fold,"overflow-2/256 (Rust through the C interface)",inner,32,2.0715,0.821
+ubuntu-24.04-arm-2,owned_fold,"overflow-2/256 (Rust through the C interface)",none,48,1.942,0.715
+ubuntu-24.04-arm-2,owned_fold,"overflow-2/256 (Rust through the C interface)",all,48,2.066,0.7835
+ubuntu-24.04-arm-2,owned_fold,"overflow-2/256 (Rust through the C interface)",inner,48,2.1855,0.888
+ubuntu-24.04-arm-2,owned_fold,"random/256 (Rust through the C interface)",none,0,82.653,0.964
+ubuntu-24.04-arm-2,owned_fold,"random/256 (Rust through the C interface)",all,0,82.48,0.963
+ubuntu-24.04-arm-2,owned_fold,"random/256 (Rust through the C interface)",inner,0,82.543,0.963
+ubuntu-24.04-arm-2,owned_fold,"random/256 (Rust through the C interface)",none,16,85.629,1
+ubuntu-24.04-arm-2,owned_fold,"random/256 (Rust through the C interface)",all,16,82.469,0.963
+ubuntu-24.04-arm-2,owned_fold,"random/256 (Rust through the C interface)",inner,16,82.518,0.963
+ubuntu-24.04-arm-2,owned_fold,"random/256 (Rust through the C interface)",none,32,82.556,0.9635
+ubuntu-24.04-arm-2,owned_fold,"random/256 (Rust through the C interface)",all,32,82.529,0.9635
+ubuntu-24.04-arm-2,owned_fold,"random/256 (Rust through the C interface)",inner,32,82.56,0.964
+ubuntu-24.04-arm-2,owned_fold,"random/256 (Rust through the C interface)",none,48,87.284,1.018
+ubuntu-24.04-arm-2,owned_fold,"random/256 (Rust through the C interface)",all,48,82.604,0.9655
+ubuntu-24.04-arm-2,owned_fold,"random/256 (Rust through the C interface)",inner,48,82.533,0.9645
+ubuntu-24.04-arm-2,owned_fold,"target-last/4096 (Rust through the C interface)",none,0,2421.1,0.998
+ubuntu-24.04-arm-2,owned_fold,"target-last/4096 (Rust through the C interface)",all,0,2421,0.9975
+ubuntu-24.04-arm-2,owned_fold,"target-last/4096 (Rust through the C interface)",inner,0,2422.1,0.998
+ubuntu-24.04-arm-2,owned_fold,"target-last/4096 (Rust through the C interface)",none,16,2422.2,0.9985
+ubuntu-24.04-arm-2,owned_fold,"target-last/4096 (Rust through the C interface)",all,16,2421.4,0.996
+ubuntu-24.04-arm-2,owned_fold,"target-last/4096 (Rust through the C interface)",inner,16,2421,0.997
+ubuntu-24.04-arm-2,owned_fold,"target-last/4096 (Rust through the C interface)",none,32,2422.9,0.997
+ubuntu-24.04-arm-2,owned_fold,"target-last/4096 (Rust through the C interface)",all,32,2420.8,0.998
+ubuntu-24.04-arm-2,owned_fold,"target-last/4096 (Rust through the C interface)",inner,32,2421.3,0.997
+ubuntu-24.04-arm-2,owned_fold,"target-last/4096 (Rust through the C interface)",none,48,2421.5,0.9945
+ubuntu-24.04-arm-2,owned_fold,"target-last/4096 (Rust through the C interface)",all,48,2422,0.9975
+ubuntu-24.04-arm-2,owned_fold,"target-last/4096 (Rust through the C interface)",inner,48,2421.9,0.9965
+ubuntu-24.04-arm-2,owned_fold,"exhausted/4096 (Rust through the C interface)",none,0,2423.1,0.999
+ubuntu-24.04-arm-2,owned_fold,"exhausted/4096 (Rust through the C interface)",all,0,2424.7,0.9995
+ubuntu-24.04-arm-2,owned_fold,"exhausted/4096 (Rust through the C interface)",inner,0,2430.1,1.001
+ubuntu-24.04-arm-2,owned_fold,"exhausted/4096 (Rust through the C interface)",none,16,2430.4,1.002
+ubuntu-24.04-arm-2,owned_fold,"exhausted/4096 (Rust through the C interface)",all,16,2426.1,0.9995
+ubuntu-24.04-arm-2,owned_fold,"exhausted/4096 (Rust through the C interface)",inner,16,2433.1,1.003
+ubuntu-24.04-arm-2,owned_fold,"exhausted/4096 (Rust through the C interface)",none,32,2426.8,1
+ubuntu-24.04-arm-2,owned_fold,"exhausted/4096 (Rust through the C interface)",all,32,2424.7,0.9995
+ubuntu-24.04-arm-2,owned_fold,"exhausted/4096 (Rust through the C interface)",inner,32,2425.3,0.9995
+ubuntu-24.04-arm-2,owned_fold,"exhausted/4096 (Rust through the C interface)",none,48,2422.5,0.997
+ubuntu-24.04-arm-2,owned_fold,"exhausted/4096 (Rust through the C interface)",all,48,2424.5,0.999
+ubuntu-24.04-arm-2,owned_fold,"exhausted/4096 (Rust through the C interface)",inner,48,2424.6,0.999
+ubuntu-24.04-arm-2,owned_fold,"random/4096 (Rust through the C interface)",none,0,1214,0.9965
+ubuntu-24.04-arm-2,owned_fold,"random/4096 (Rust through the C interface)",all,0,1213.5,0.9965
+ubuntu-24.04-arm-2,owned_fold,"random/4096 (Rust through the C interface)",inner,0,1213.7,0.9965
+ubuntu-24.04-arm-2,owned_fold,"random/4096 (Rust through the C interface)",none,16,1215.5,0.998
+ubuntu-24.04-arm-2,owned_fold,"random/4096 (Rust through the C interface)",all,16,1213.5,0.996
+ubuntu-24.04-arm-2,owned_fold,"random/4096 (Rust through the C interface)",inner,16,1213.6,0.996
+ubuntu-24.04-arm-2,owned_fold,"random/4096 (Rust through the C interface)",none,32,1213.6,0.996
+ubuntu-24.04-arm-2,owned_fold,"random/4096 (Rust through the C interface)",all,32,1213.7,0.9965
+ubuntu-24.04-arm-2,owned_fold,"random/4096 (Rust through the C interface)",inner,32,1213.6,0.996
+ubuntu-24.04-arm-2,owned_fold,"random/4096 (Rust through the C interface)",none,48,1216.1,0.9985
+ubuntu-24.04-arm-2,owned_fold,"random/4096 (Rust through the C interface)",all,48,1213.4,0.996
+ubuntu-24.04-arm-2,owned_fold,"random/4096 (Rust through the C interface)",inner,48,1213.6,0.996
+ubuntu-24.04-arm-2,stable_ordering,"std empty",none,0,10.954,0.998
+ubuntu-24.04-arm-2,stable_ordering,"std empty",all,0,11.078,0.9925
+ubuntu-24.04-arm-2,stable_ordering,"std empty",inner,0,11.514,1.06
+ubuntu-24.04-arm-2,stable_ordering,"std empty",none,16,11.073,0.9915
+ubuntu-24.04-arm-2,stable_ordering,"std empty",all,16,11.406,1.022
+ubuntu-24.04-arm-2,stable_ordering,"std empty",inner,16,11.145,1.019
+ubuntu-24.04-arm-2,stable_ordering,"std empty",none,32,11.453,1.02
+ubuntu-24.04-arm-2,stable_ordering,"std empty",all,32,11.5,1.008
+ubuntu-24.04-arm-2,stable_ordering,"std empty",inner,32,11.331,0.9845
+ubuntu-24.04-arm-2,stable_ordering,"std empty",none,48,11.441,1.002
+ubuntu-24.04-arm-2,stable_ordering,"std empty",all,48,11.079,0.9695
+ubuntu-24.04-arm-2,stable_ordering,"std empty",inner,48,11.764,1.036
+ubuntu-24.04-arm-2,stable_ordering,"std single",none,0,11.258,1.036
+ubuntu-24.04-arm-2,stable_ordering,"std single",all,0,11.058,1.011
+ubuntu-24.04-arm-2,stable_ordering,"std single",inner,0,11.218,0.976
+ubuntu-24.04-arm-2,stable_ordering,"std single",none,16,12.355,1.146
+ubuntu-24.04-arm-2,stable_ordering,"std single",all,16,10.991,0.968
+ubuntu-24.04-arm-2,stable_ordering,"std single",inner,16,11.413,1.03
+ubuntu-24.04-arm-2,stable_ordering,"std single",none,32,11.104,0.9985
+ubuntu-24.04-arm-2,stable_ordering,"std single",all,32,11.496,0.987
+ubuntu-24.04-arm-2,stable_ordering,"std single",inner,32,11.595,1.022
+ubuntu-24.04-arm-2,stable_ordering,"std single",none,48,11.61,1.042
+ubuntu-24.04-arm-2,stable_ordering,"std single",all,48,11.44,1.043
+ubuntu-24.04-arm-2,stable_ordering,"std single",inner,48,11.737,1.027
+ubuntu-24.04-arm-2,stable_ordering,"std mixed/128",none,0,1066.2,1.377
+ubuntu-24.04-arm-2,stable_ordering,"std mixed/128",all,0,1121.6,1.45
+ubuntu-24.04-arm-2,stable_ordering,"std mixed/128",inner,0,1086.5,1.397
+ubuntu-24.04-arm-2,stable_ordering,"std mixed/128",none,16,1088.9,1.402
+ubuntu-24.04-arm-2,stable_ordering,"std mixed/128",all,16,1118,1.438
+ubuntu-24.04-arm-2,stable_ordering,"std mixed/128",inner,16,1090.4,1.41
+ubuntu-24.04-arm-2,stable_ordering,"std mixed/128",none,32,1060.3,1.359
+ubuntu-24.04-arm-2,stable_ordering,"std mixed/128",all,32,1117.2,1.434
+ubuntu-24.04-arm-2,stable_ordering,"std mixed/128",inner,32,1094.3,1.417
+ubuntu-24.04-arm-2,stable_ordering,"std mixed/128",none,48,1133.2,1.466
+ubuntu-24.04-arm-2,stable_ordering,"std mixed/128",all,48,1117.4,1.441
+ubuntu-24.04-arm-2,stable_ordering,"std mixed/128",inner,48,1092.3,1.404
+ubuntu-24.04-arm-2,stable_ordering,"std mixed/1024",none,0,13245,2.647
+ubuntu-24.04-arm-2,stable_ordering,"std mixed/1024",all,0,13973,2.792
+ubuntu-24.04-arm-2,stable_ordering,"std mixed/1024",inner,0,13747,2.741
+ubuntu-24.04-arm-2,stable_ordering,"std mixed/1024",none,16,13659,2.715
+ubuntu-24.04-arm-2,stable_ordering,"std mixed/1024",all,16,13848,2.768
+ubuntu-24.04-arm-2,stable_ordering,"std mixed/1024",inner,16,13824,2.741
+ubuntu-24.04-arm-2,stable_ordering,"std mixed/1024",none,32,13260,2.643
+ubuntu-24.04-arm-2,stable_ordering,"std mixed/1024",all,32,13951,2.79
+ubuntu-24.04-arm-2,stable_ordering,"std mixed/1024",inner,32,13719,2.735
+ubuntu-24.04-arm-2,stable_ordering,"std mixed/1024",none,48,14352,2.864
+ubuntu-24.04-arm-2,stable_ordering,"std mixed/1024",all,48,13860,2.763
+ubuntu-24.04-arm-2,stable_ordering,"std mixed/1024",inner,48,13752,2.72
+ubuntu-24.04-arm-2,stable_ordering,"std sorted/1024",none,0,563.17,1.238
+ubuntu-24.04-arm-2,stable_ordering,"std sorted/1024",all,0,505.65,1.172
+ubuntu-24.04-arm-2,stable_ordering,"std sorted/1024",inner,0,511.76,1.11
+ubuntu-24.04-arm-2,stable_ordering,"std sorted/1024",none,16,533.76,1.192
+ubuntu-24.04-arm-2,stable_ordering,"std sorted/1024",all,16,515.27,1.118
+ubuntu-24.04-arm-2,stable_ordering,"std sorted/1024",inner,16,509.92,1.155
+ubuntu-24.04-arm-2,stable_ordering,"std sorted/1024",none,32,508.14,1.122
+ubuntu-24.04-arm-2,stable_ordering,"std sorted/1024",all,32,530.88,1.139
+ubuntu-24.04-arm-2,stable_ordering,"std sorted/1024",inner,32,517.74,1.135
+ubuntu-24.04-arm-2,stable_ordering,"std sorted/1024",none,48,525.08,1.163
+ubuntu-24.04-arm-2,stable_ordering,"std sorted/1024",all,48,508.41,1.151
+ubuntu-24.04-arm-2,stable_ordering,"std sorted/1024",inner,48,526.85,1.179
+ubuntu-24.04-arm-2,stable_ordering,"std reverse/1024",none,0,13007,1.491
+ubuntu-24.04-arm-2,stable_ordering,"std reverse/1024",all,0,13833,1.587
+ubuntu-24.04-arm-2,stable_ordering,"std reverse/1024",inner,0,13700,1.561
+ubuntu-24.04-arm-2,stable_ordering,"std reverse/1024",none,16,13297,1.526
+ubuntu-24.04-arm-2,stable_ordering,"std reverse/1024",all,16,13832,1.583
+ubuntu-24.04-arm-2,stable_ordering,"std reverse/1024",inner,16,13675,1.563
+ubuntu-24.04-arm-2,stable_ordering,"std reverse/1024",none,32,13029,1.502
+ubuntu-24.04-arm-2,stable_ordering,"std reverse/1024",all,32,14020,1.603
+ubuntu-24.04-arm-2,stable_ordering,"std reverse/1024",inner,32,13607,1.563
+ubuntu-24.04-arm-2,stable_ordering,"std reverse/1024",none,48,13615,1.554
+ubuntu-24.04-arm-2,stable_ordering,"std reverse/1024",all,48,13924,1.587
+ubuntu-24.04-arm-2,stable_ordering,"std reverse/1024",inner,48,13664,1.558
+ubuntu-24.04-arm-2,stable_ordering,"std equal/1024",none,0,529.77,1.093
+ubuntu-24.04-arm-2,stable_ordering,"std equal/1024",all,0,503.48,1.175
+ubuntu-24.04-arm-2,stable_ordering,"std equal/1024",inner,0,507.27,1.159
+ubuntu-24.04-arm-2,stable_ordering,"std equal/1024",none,16,512.37,1.113
+ubuntu-24.04-arm-2,stable_ordering,"std equal/1024",all,16,505.6,1.153
+ubuntu-24.04-arm-2,stable_ordering,"std equal/1024",inner,16,512.8,1.181
+ubuntu-24.04-arm-2,stable_ordering,"std equal/1024",none,32,514.65,1.176
+ubuntu-24.04-arm-2,stable_ordering,"std equal/1024",all,32,516.64,1.164
+ubuntu-24.04-arm-2,stable_ordering,"std equal/1024",inner,32,505.39,1.14
+ubuntu-24.04-arm-2,stable_ordering,"std equal/1024",none,48,522.14,1.168
+ubuntu-24.04-arm-2,stable_ordering,"std equal/1024",all,48,510.91,1.136
+ubuntu-24.04-arm-2,stable_ordering,"std equal/1024",inner,48,507.59,1.167
+ubuntu-24.04-arm-2,stable_ordering,"std random/1024",none,0,31601,2.513
+ubuntu-24.04-arm-2,stable_ordering,"std random/1024",all,0,31759,2.525
+ubuntu-24.04-arm-2,stable_ordering,"std random/1024",inner,0,31858,2.534
+ubuntu-24.04-arm-2,stable_ordering,"std random/1024",none,16,32053,2.566
+ubuntu-24.04-arm-2,stable_ordering,"std random/1024",all,16,31724,2.545
+ubuntu-24.04-arm-2,stable_ordering,"std random/1024",inner,16,31792,2.549
+ubuntu-24.04-arm-2,stable_ordering,"std random/1024",none,32,31469,2.503
+ubuntu-24.04-arm-2,stable_ordering,"std random/1024",all,32,31975,2.531
+ubuntu-24.04-arm-2,stable_ordering,"std random/1024",inner,32,31861,2.544
+ubuntu-24.04-arm-2,stable_ordering,"std random/1024",none,48,31943,2.556
+ubuntu-24.04-arm-2,stable_ordering,"std random/1024",all,48,31923,2.53
+ubuntu-24.04-arm-2,stable_ordering,"std random/1024",inner,48,31747,2.53
+ubuntu-24.04-arm-2,stable_ordering,"std random/16384",none,0,7.4152e+05,3.046
+ubuntu-24.04-arm-2,stable_ordering,"std random/16384",all,0,7.5047e+05,3.083
+ubuntu-24.04-arm-2,stable_ordering,"std random/16384",inner,0,7.5161e+05,3.081
+ubuntu-24.04-arm-2,stable_ordering,"std random/16384",none,16,7.5184e+05,3.087
+ubuntu-24.04-arm-2,stable_ordering,"std random/16384",all,16,7.5033e+05,3.071
+ubuntu-24.04-arm-2,stable_ordering,"std random/16384",inner,16,7.5138e+05,3.093
+ubuntu-24.04-arm-2,stable_ordering,"std random/16384",none,32,7.4282e+05,3.061
+ubuntu-24.04-arm-2,stable_ordering,"std random/16384",all,32,7.5127e+05,3.083
+ubuntu-24.04-arm-2,stable_ordering,"std random/16384",inner,32,7.5238e+05,3.083
+ubuntu-24.04-arm-2,stable_ordering,"std random/16384",none,48,7.5246e+05,3.088
+ubuntu-24.04-arm-2,stable_ordering,"std random/16384",all,48,7.509e+05,3.091
+ubuntu-24.04-arm-2,stable_ordering,"std random/16384",inner,48,7.5222e+05,3.067
+ubuntu-24.04-arm-2,stable_ordering,"same empty",none,0,11.729,1.008
+ubuntu-24.04-arm-2,stable_ordering,"same empty",all,0,11.323,0.9195
+ubuntu-24.04-arm-2,stable_ordering,"same empty",inner,0,11.681,0.9805
+ubuntu-24.04-arm-2,stable_ordering,"same empty",none,16,11.305,0.9435
+ubuntu-24.04-arm-2,stable_ordering,"same empty",all,16,11.828,1.019
+ubuntu-24.04-arm-2,stable_ordering,"same empty",inner,16,11.259,0.9525
+ubuntu-24.04-arm-2,stable_ordering,"same empty",none,32,10.819,0.9295
+ubuntu-24.04-arm-2,stable_ordering,"same empty",all,32,12.953,1.021
+ubuntu-24.04-arm-2,stable_ordering,"same empty",inner,32,11.462,0.9405
+ubuntu-24.04-arm-2,stable_ordering,"same empty",none,48,11.693,0.979
+ubuntu-24.04-arm-2,stable_ordering,"same empty",all,48,11.023,0.8845
+ubuntu-24.04-arm-2,stable_ordering,"same empty",inner,48,11.522,0.869
+ubuntu-24.04-arm-2,stable_ordering,"same single",none,0,11.934,0.964
+ubuntu-24.04-arm-2,stable_ordering,"same single",all,0,10.914,0.907
+ubuntu-24.04-arm-2,stable_ordering,"same single",inner,0,11.376,0.9295
+ubuntu-24.04-arm-2,stable_ordering,"same single",none,16,10.934,0.904
+ubuntu-24.04-arm-2,stable_ordering,"same single",all,16,11.829,0.938
+ubuntu-24.04-arm-2,stable_ordering,"same single",inner,16,10.986,0.9365
+ubuntu-24.04-arm-2,stable_ordering,"same single",none,32,11.412,0.943
+ubuntu-24.04-arm-2,stable_ordering,"same single",all,32,12.066,1.013
+ubuntu-24.04-arm-2,stable_ordering,"same single",inner,32,11.44,0.927
+ubuntu-24.04-arm-2,stable_ordering,"same single",none,48,11.607,0.92
+ubuntu-24.04-arm-2,stable_ordering,"same single",all,48,11.502,0.9555
+ubuntu-24.04-arm-2,stable_ordering,"same single",inner,48,11.787,0.951
+ubuntu-24.04-arm-2,stable_ordering,"same mixed/128",none,0,1075.1,0.9065
+ubuntu-24.04-arm-2,stable_ordering,"same mixed/128",all,0,1127.6,0.9615
+ubuntu-24.04-arm-2,stable_ordering,"same mixed/128",inner,0,1089.2,0.918
+ubuntu-24.04-arm-2,stable_ordering,"same mixed/128",none,16,1084.5,0.925
+ubuntu-24.04-arm-2,stable_ordering,"same mixed/128",all,16,1119.6,0.945
+ubuntu-24.04-arm-2,stable_ordering,"same mixed/128",inner,16,1093.7,0.9295
+ubuntu-24.04-arm-2,stable_ordering,"same mixed/128",none,32,1059.7,0.8995
+ubuntu-24.04-arm-2,stable_ordering,"same mixed/128",all,32,1117.2,0.9535
+ubuntu-24.04-arm-2,stable_ordering,"same mixed/128",inner,32,1092.7,0.9285
+ubuntu-24.04-arm-2,stable_ordering,"same mixed/128",none,48,1138.1,0.964
+ubuntu-24.04-arm-2,stable_ordering,"same mixed/128",all,48,1120,0.945
+ubuntu-24.04-arm-2,stable_ordering,"same mixed/128",inner,48,1094,0.9255
+ubuntu-24.04-arm-2,stable_ordering,"same mixed/1024",none,0,13293,0.882
+ubuntu-24.04-arm-2,stable_ordering,"same mixed/1024",all,0,13881,0.926
+ubuntu-24.04-arm-2,stable_ordering,"same mixed/1024",inner,0,13796,0.916
+ubuntu-24.04-arm-2,stable_ordering,"same mixed/1024",none,16,13668,0.9035
+ubuntu-24.04-arm-2,stable_ordering,"same mixed/1024",all,16,13887,0.9225
+ubuntu-24.04-arm-2,stable_ordering,"same mixed/1024",inner,16,13747,0.91
+ubuntu-24.04-arm-2,stable_ordering,"same mixed/1024",none,32,13218,0.8805
+ubuntu-24.04-arm-2,stable_ordering,"same mixed/1024",all,32,13982,0.9265
+ubuntu-24.04-arm-2,stable_ordering,"same mixed/1024",inner,32,13799,0.9165
+ubuntu-24.04-arm-2,stable_ordering,"same mixed/1024",none,48,14423,0.959
+ubuntu-24.04-arm-2,stable_ordering,"same mixed/1024",all,48,13911,0.9235
+ubuntu-24.04-arm-2,stable_ordering,"same mixed/1024",inner,48,13842,0.921
+ubuntu-24.04-arm-2,stable_ordering,"same sorted/1024",none,0,503.42,0.9905
+ubuntu-24.04-arm-2,stable_ordering,"same sorted/1024",all,0,505.39,0.999
+ubuntu-24.04-arm-2,stable_ordering,"same sorted/1024",inner,0,520.34,1.013
+ubuntu-24.04-arm-2,stable_ordering,"same sorted/1024",none,16,526.83,1.021
+ubuntu-24.04-arm-2,stable_ordering,"same sorted/1024",all,16,503.62,0.9765
+ubuntu-24.04-arm-2,stable_ordering,"same sorted/1024",inner,16,541.74,1.061
+ubuntu-24.04-arm-2,stable_ordering,"same sorted/1024",none,32,512.02,0.969
+ubuntu-24.04-arm-2,stable_ordering,"same sorted/1024",all,32,519.1,1.003
+ubuntu-24.04-arm-2,stable_ordering,"same sorted/1024",inner,32,506.57,0.9875
+ubuntu-24.04-arm-2,stable_ordering,"same sorted/1024",none,48,516.61,1.022
+ubuntu-24.04-arm-2,stable_ordering,"same sorted/1024",all,48,523.41,1.023
+ubuntu-24.04-arm-2,stable_ordering,"same sorted/1024",inner,48,547.95,1.05
+ubuntu-24.04-arm-2,stable_ordering,"same reverse/1024",none,0,12980,1.006
+ubuntu-24.04-arm-2,stable_ordering,"same reverse/1024",all,0,13820,1.07
+ubuntu-24.04-arm-2,stable_ordering,"same reverse/1024",inner,0,13630,1.054
+ubuntu-24.04-arm-2,stable_ordering,"same reverse/1024",none,16,13323,1.03
+ubuntu-24.04-arm-2,stable_ordering,"same reverse/1024",all,16,13920,1.079
+ubuntu-24.04-arm-2,stable_ordering,"same reverse/1024",inner,16,13649,1.056
+ubuntu-24.04-arm-2,stable_ordering,"same reverse/1024",none,32,12972,1.002
+ubuntu-24.04-arm-2,stable_ordering,"same reverse/1024",all,32,13953,1.081
+ubuntu-24.04-arm-2,stable_ordering,"same reverse/1024",inner,32,13683,1.06
+ubuntu-24.04-arm-2,stable_ordering,"same reverse/1024",none,48,13517,1.043
+ubuntu-24.04-arm-2,stable_ordering,"same reverse/1024",all,48,13886,1.071
+ubuntu-24.04-arm-2,stable_ordering,"same reverse/1024",inner,48,13661,1.059
+ubuntu-24.04-arm-2,stable_ordering,"same equal/1024",none,0,513.53,1.018
+ubuntu-24.04-arm-2,stable_ordering,"same equal/1024",all,0,494.52,0.9635
+ubuntu-24.04-arm-2,stable_ordering,"same equal/1024",inner,0,510.68,1.011
+ubuntu-24.04-arm-2,stable_ordering,"same equal/1024",none,16,510.77,0.953
+ubuntu-24.04-arm-2,stable_ordering,"same equal/1024",all,16,498.99,0.969
+ubuntu-24.04-arm-2,stable_ordering,"same equal/1024",inner,16,499.4,0.9775
+ubuntu-24.04-arm-2,stable_ordering,"same equal/1024",none,32,517.07,0.959
+ubuntu-24.04-arm-2,stable_ordering,"same equal/1024",all,32,540.07,1.04
+ubuntu-24.04-arm-2,stable_ordering,"same equal/1024",inner,32,547.95,1.046
+ubuntu-24.04-arm-2,stable_ordering,"same equal/1024",none,48,532.91,1.043
+ubuntu-24.04-arm-2,stable_ordering,"same equal/1024",all,48,519.08,0.991
+ubuntu-24.04-arm-2,stable_ordering,"same equal/1024",inner,48,513.67,1.007
+ubuntu-24.04-arm-2,stable_ordering,"same random/1024",none,0,31457,0.962
+ubuntu-24.04-arm-2,stable_ordering,"same random/1024",all,0,31888,0.9765
+ubuntu-24.04-arm-2,stable_ordering,"same random/1024",inner,0,31796,0.9725
+ubuntu-24.04-arm-2,stable_ordering,"same random/1024",none,16,32154,0.983
+ubuntu-24.04-arm-2,stable_ordering,"same random/1024",all,16,31832,0.974
+ubuntu-24.04-arm-2,stable_ordering,"same random/1024",inner,16,31864,0.9735
+ubuntu-24.04-arm-2,stable_ordering,"same random/1024",none,32,31529,0.9625
+ubuntu-24.04-arm-2,stable_ordering,"same random/1024",all,32,31935,0.976
+ubuntu-24.04-arm-2,stable_ordering,"same random/1024",inner,32,31823,0.9695
+ubuntu-24.04-arm-2,stable_ordering,"same random/1024",none,48,32025,0.979
+ubuntu-24.04-arm-2,stable_ordering,"same random/1024",all,48,31886,0.976
+ubuntu-24.04-arm-2,stable_ordering,"same random/1024",inner,48,31874,0.9755
+ubuntu-24.04-arm-2,stable_ordering,"same random/16384",none,0,7.4147e+05,0.9475
+ubuntu-24.04-arm-2,stable_ordering,"same random/16384",all,0,7.496e+05,0.9565
+ubuntu-24.04-arm-2,stable_ordering,"same random/16384",inner,0,7.5103e+05,0.9595
+ubuntu-24.04-arm-2,stable_ordering,"same random/16384",none,16,7.5166e+05,0.958
+ubuntu-24.04-arm-2,stable_ordering,"same random/16384",all,16,7.5091e+05,0.9585
+ubuntu-24.04-arm-2,stable_ordering,"same random/16384",inner,16,7.5043e+05,0.9575
+ubuntu-24.04-arm-2,stable_ordering,"same random/16384",none,32,7.4264e+05,0.9485
+ubuntu-24.04-arm-2,stable_ordering,"same random/16384",all,32,7.5081e+05,0.9585
+ubuntu-24.04-arm-2,stable_ordering,"same random/16384",inner,32,7.509e+05,0.958
+ubuntu-24.04-arm-2,stable_ordering,"same random/16384",none,48,7.5384e+05,0.9615
+ubuntu-24.04-arm-2,stable_ordering,"same random/16384",all,48,7.4995e+05,0.958
+ubuntu-24.04-arm-2,stable_ordering,"same random/16384",inner,48,7.5225e+05,0.9595
