@@ -22495,6 +22495,47 @@ counts another slot's value, and a place given in a round or in the entry.
 
 The code asked no question of the specification.
 
+### 16.650 The jobs that the log holds, 22 December 2026
+
+To remove a file while it runs, the server must know the oldest file that a restart needs,
+and to decide when old jobs are worth copying, how many bytes of the log are live. Both
+come from one list, `log_living.order` (the author's choice of 22 December): the jobs in
+the order of their last full record, with the bytes that a restart reads for each beside
+its links. A job has the entry of its slot in the directory, so no search is needed, and
+every operation takes a constant number of steps.
+
+- *A full record* puts its job at the end and replaces what was counted for it, also
+  where both records are in one file.
+- *A short record* (a burial, a delayed release, a kick) leaves the job where it is and
+  adds its own 84 bytes, 85 in a file of version 5.
+- *A deletion* takes the job out with all its bytes. The record of the deletion is not
+  counted, since without the job it says nothing.
+
+The original counts the same bytes and has a list for each file. One list is enough
+here: the file of the first job is the oldest one needed.
+
+The list belongs to the open writers (`log_writers.writers`). The replay fills it
+(`log_jobs`), and each record of the server changes it (`log_insert`, `log_change`,
+`log_delete`). Nothing reads it yet.
+
+**Tests.** `log_living` has 184 cases, among them 60 sequences of up to 24 steps against a
+model in Python and orders damaged by hand. `log_usage` has 144. Two tests are in the suites of the
+port. `a_replay_charges_each_job_with_its_last_full_record_and_what_follows_it` replays 64
+pairs of files of both versions and compares with a model that knows the length of each
+record and nothing else.
+`each_record_of_a_server_is_charged_to_its_job_or_ends_the_charge` has two jobs, a change
+of one, a deletion, and a third job in the free slot. Its 16 cases state every byte that
+is written, worked out from the original's record.
+
+**Breaks.** Of 198 breaks of the two modules 178 fail a case, 6 are refused by the checker
+and 6 are no program. Eight were seen by nothing. Two values were overwritten behind them,
+and two checks of a bound are contracts of `link` and `unlink` now. A count of zero beside
+a job has a case. Two arms cannot run: no full record is skipped, and no deletion
+overflows. The last is the contract of `first`, which has no caller yet. Eight breaks of
+the charges in the replay and in the server each fail one of the two tests.
+
+The code asked no question of the specification.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
