@@ -9919,9 +9919,10 @@ One row for each form of [the page for phase 6](analysis.md). A test in the thir
 column runs the form in the oracle and in the erased semantics. One in the fourth
 holds that the checker refuses a misuse of it, and one in the fifth compares compiled
 code with the oracle. The last column has constructs that the campaigns of slice 5
-must reach. `v2/tests/phase_five_exit.rs` reads this table: each test stands in the
-suite named before it, each clause in the specification, each construct in the
-generator's lists, and the forms are those of the page.
+must reach, or the test that counts them. `v2/tests/phase_five_exit.rs` reads this
+table: each test stands in the suite named before it, each clause in the
+specification, each construct in the generator's lists, and the forms are those of the
+page.
 
 | Form | Rules | Runs | Refused | Compiled | Generated |
 | --- | --- | --- | --- | --- | --- |
@@ -9939,7 +9940,7 @@ generator's lists, and the forms are those of the page.
 | Cells | [E-Cell], [E-Open], [B6], [W16] | `cells::an_opening_borrows_the_contents_of_a_cell_e_cell_e_open_b6` | `cell_rules::the_clause_file_is_refused_exactly_where_a_run_is_stuck` | `cells_native::the_runs_of_the_clause_file_that_end_agree_in_compiled_code` | `cell-made`, `cell-opened`, `spawn-borrowed-cell` |
 | Promises and futures | [E-Promise], [E-Give], [E-Abandon], [E-Take], [E-Rest], [TK8] | `promises::a_link_has_two_ends_e_promise_e_give_e_abandon_e_take_e_rest` | `promise_rules::the_clause_file_is_refused_exactly_where_a_run_is_stuck` | `promises_native::the_runs_of_the_clause_file_that_end_agree_in_compiled_code` | `promise-made`, `promise-given`, `promise-abandoned`, `promise-taken` |
 | `await first` | [E-First], [W18], [TK9], [U28] | `first::the_first_of_several_awaits_completes_e_first` | `first_rules::the_clause_file_is_refused_exactly_where_a_run_is_stuck` | `first_native::the_runs_of_the_clause_file_agree` | `first-host`, `first-take`, `first-next` |
-| Generic code | [T1a], [U24] | `generics::generic_declarations_run_as_their_instances_u24` | `generics::each_generic_declaration_is_checked_once_as_its_abstract_instance_t1a` | `corpus::the_library_runs_natively_as_the_oracle_does_phase_4` | None (section 12.4) |
+| Generic code | [T1a], [U24] | `generics::generic_declarations_run_as_their_instances_u24` | `generics::each_generic_declaration_is_checked_once_as_its_abstract_instance_t1a` | `corpus::the_library_runs_natively_as_the_oracle_does_phase_4` | `generated_generics::generated_generic_code_reaches_every_step` |
 
 ### 12.3 The three workarounds
 
@@ -9960,9 +9961,6 @@ workarounds until phase 5.
 
 ### 12.4 What the exit does not ask, and is open
 
-- **No generator writes a generic declaration.** The checker reads one once, with an
-  abstract type in place of each parameter ([T1a]). The library and the tests above
-  hold that against instances, and no random program does.
 - **RC60.** A program of the port with every call written out reaches the limit of
   the checker ([J6]). The port itself is checked with its calls as calls.
 - **RS1.** A type parameter takes no bound on its kind. Generic code therefore moves an
