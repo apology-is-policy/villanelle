@@ -938,3 +938,12 @@ fn two_producers_share_one_header_and_the_first_failed_append() {
         80,
     );
 }
+
+#[test]
+fn retire_in_order_and_retry_the_first_file_that_could_not_be_removed() {
+    check_transport(
+        "tests/beanstalkd/log_retire.rails",
+        include_str!("beanstalkd/log_retire.rails"),
+        218,
+    );
+}
