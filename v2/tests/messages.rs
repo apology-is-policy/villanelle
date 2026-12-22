@@ -222,7 +222,21 @@ pub control open<t>(b: bag<t>) ■ got {v: t}
 #[test]
 fn an_error_in_any_kind_of_declaration_names_its_file_rs70() {
     let with = |unit: &str| {
-        let own = "struct mine {k: u8}\nvariant yours: here │ there\n";
+        // Each kind of declaration in the entry file too, which would be named
+        // where the file of the faulty one is not noted.
+        let own = "\
+struct mine {k: u8}
+variant yours: here │ there
+outcome ours: ok
+function own(x: u8): u8 := x
+
+boundary quiet(tag: u8)
+│ terminate
+╵
+contingency(m: string)
+│ terminate
+╵
+";
         vec![
             ("entry.rails", format!("{}\n{own}", entry("│ ■ answer {7}"))),
             (
@@ -262,6 +276,75 @@ pub control both(own: &cell<u8>) ■ done
         (
             with("pub variant word\n├ letters {text: string}\n└ letters {n: u8}\n"),
             "line 1: in `lib/unit.rails`: variant `word` lists constructor `letters` twice [W7]",
+        ),
+        (
+            with("pub struct ring {next: ring}\n"),
+            "line 1: in `lib/unit.rails`: type `ring` contains itself by value [T1]",
+        ),
+        // The kind of `late` is not known yet where `map<late, u8>` is read.
+        (
+            with("pub struct outer {m: map<late, u8>}\npub struct late {x: f64}\n"),
+            "line 1: in `lib/unit.rails`: the key type late of a map holds a float, which has no order of its own [C1]",
+        ),
+        (
+            with(
+                "pub variant outer\n├ some {m: map<late, u8>}\n└ none\npub variant late\n├ w {x: f64}\n└ n\n",
+            ),
+            "line 1: in `lib/unit.rails`: the key type late of a map holds a float, which has no order of its own [C1]",
+        ),
+        (
+            with(
+                "extern resource handle\npub outcome outer: some {m: future<late>} │ none\npub struct late {r: handle}\n",
+            ),
+            "line 2: in `lib/unit.rails`: `future⟨late⟩` is of a type of the kind `must`: what is promised is `copy` or `drop`, since what was given and is not taken is destroyed with the future [W17]",
+        ),
+        (
+            with("pub copy struct word {text: string}\n"),
+            "line 1: in `lib/unit.rails`: `copy struct word` has a field whose type is not `copy` [T1]",
+        ),
+        (
+            with("struct a {x: u8}\nstruct a {x: u8}\n"),
+            "line 2: in `lib/unit.rails`: type `a` is declared twice [C1]",
+        ),
+        (
+            with("variant a: b │ c\nvariant a: b │ c\n"),
+            "line 2: in `lib/unit.rails`: type `a` is declared twice [C1]",
+        ),
+        (
+            with("extern resource a\nextern resource a\n"),
+            "line 2: in `lib/unit.rails`: type `a` is declared twice [C1]",
+        ),
+        (
+            with("pub struct a {x: u8, x: u8}\n"),
+            "line 1: in `lib/unit.rails`: the field `x` is named twice [W4]",
+        ),
+        (
+            with("pub outcome a: ok {n: &u8}\n"),
+            "line 1: in `lib/unit.rails`: `outcome⟨K⟩` is not allowed when a payload contains a borrow [T6]",
+        ),
+        (
+            with("pub function f(x: u32, x: u32): u32 := x\n"),
+            "line 1: in `lib/unit.rails`: the parameter `x` is named twice [W4]",
+        ),
+        (
+            with("pub function f(x: u32): u32 := true\n"),
+            "line 1: in `lib/unit.rails`: a bool stands where u32 is expected [C1]",
+        ),
+        (
+            with("pub control h(x: u32) ⊢ x ■ done\n│ ■ done\n╵\n"),
+            "line 1: in `lib/unit.rails`: `x` has the type u32, and bool is expected [C1]",
+        ),
+        (
+            with(
+                "boundary guard(tag: u8)\n│ x: u8 := true\n│ terminate\n╵\ncontingency(m: string)\n│ terminate\n╵\n",
+            ),
+            "line 2: in `lib/unit.rails`: a bool stands where u8 is expected [C1]",
+        ),
+        // A declaration of the host has one name in every file ([U23]), and is
+        // still written in one of them.
+        (
+            with("extern control h(x: cell<u8>) ■ done uses io\n"),
+            "line 1: in `lib/unit.rails`: the parameter `x` of the extern control `h` has the type `cell⟨u8⟩`, which holds a cell: a host is lent the contents, by an opening [W16]",
         ),
         (
             with(guard),

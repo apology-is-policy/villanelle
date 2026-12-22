@@ -8148,7 +8148,11 @@ tests of `v2/tests/messages.rs` hold it, whose names end in `rs69`.
 *Closed.* Found on 22 December 2026 with RS69. What the reader refused named its
 file, and what the resolver found did not: line 4 of `lib/unit.rails` was called
 line 4 of the entry. The resolver's message says `in` and the file now
-(`an_error_of_an_imported_file_names_the_file_with_its_line_rs70`).
+(`an_error_of_an_imported_file_names_the_file_with_its_line_rs70`). Breaking the
+lines that note the declaration showed the same day that the errors of a
+declaration of the host still named no file, since such a declaration keeps its name
+in the core. They do now, and `an_error_in_any_kind_of_declaration_names_its_file_rs70`
+has a program for each kind of declaration and each pass that can refuse one.
 
 **RS71. A directive cannot write some types as its file does.** *Closed.* Found
 on 22 December 2026 with RS69. A value of an imported type had to be written by
@@ -8928,7 +8932,7 @@ A finding is closed here with the date and the test that holds it.
 | RS27 to RS67 | 41 faults in the meaning of names, found by Astra on 20 and 21 December 2026. Closed with tests in `v2/tests/modules.rs`, whose names end in the number of the finding (section 8): RS27, RS28, RS29, RS30, RS31, RS32, RS33, RS34, RS35, RS36, RS37, RS38, RS40, RS41, RS43, RS39, RS42, RS44, RS45, RS46, RS47, RS48, RS49, RS50, RS51, RS52, RS53, RS54, RS55, RS56, RS57, RS58, RS60, RS61, RS62, RS65, RS66, RS67. Open: RS59, RS63, RS64. |
 | RS68 | A trait accepts a control with a callable parameter (section 8). Found and closed on 22 December 2026 with `a_control_of_a_trait_takes_no_callable_rs68`. |
 | RS69 | Messages showed names that the reader chose: `lib2__pack`, `trim_parameter` (section 8). Closed 22 December 2026 with three tests of `v2/tests/messages.rs`. |
-| RS70 | An error that the resolver found in an imported file was reported with the entry file's name (section 8). Found and closed 22 December 2026 with `an_error_of_an_imported_file_names_the_file_with_its_line_rs70`. |
+| RS70 | An error that the resolver found in an imported file was reported with the entry file's name (section 8). Found and closed 22 December 2026 with `an_error_of_an_imported_file_names_the_file_with_its_line_rs70` and `an_error_in_any_kind_of_declaration_names_its_file_rs70`. |
 | RS71 | A directive could not write some types as its file does (section 8). Found and closed 22 December 2026 with `a_directive_writes_a_type_as_its_file_does_rs71`. |
 | RS72 | `vn2 check` dropped the warnings of section 8 of the surface (section 8). Found and closed 22 December 2026 with three tests of `v2/tests/warnings.rs`. |
 | RS17 | Found and closed 5 December 2026. `decl_host_declarations_reject_file_visibility` rejects an explicit file-visibility marker on a host resource and a host control. |

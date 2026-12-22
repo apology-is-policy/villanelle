@@ -23,6 +23,9 @@ pub struct Origins {
     pub(crate) files: Vec<Written>,
     /// By the core name of a declaration, its file and its name there.
     pub(crate) declarations: HashMap<String, (usize, String)>,
+    /// The file of each declaration that keeps its name in the core: those of
+    /// the host, which every file of the program sees under it ([U23]).
+    pub(crate) hosts: HashMap<String, usize>,
     /// Names that the reader gave a parameter, as they were written.
     pub(crate) parameters: HashMap<String, String>,
 }
@@ -33,10 +36,13 @@ impl Origins {
     /// what has no origin of its own.
     fn file_of(&self, declaration: &str) -> usize {
         let template = declaration.split('⟨').next().unwrap_or_default();
-        self.declarations
-            .get(declaration)
-            .or_else(|| self.declarations.get(template))
-            .map_or(self.files.len().saturating_sub(1), |(file, _)| *file)
+        let named = |name: &str| match self.declarations.get(name) {
+            Some((file, _)) => Some(*file),
+            None => self.hosts.get(name).copied(),
+        };
+        named(declaration)
+            .or_else(|| named(template))
+            .unwrap_or(self.files.len().saturating_sub(1))
     }
 
     /// The text as the entry file would write its names.

@@ -740,6 +740,10 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
             .filter(|(_, name, decl)| **name != decl.core)
             .map(|(index, name, decl)| (decl.core.clone(), (index, name.clone())))
             .collect(),
+        hosts: hosts
+            .iter()
+            .map(|(name, (index, _))| (name.clone(), *index))
+            .collect(),
         parameters: parameter_names
             .iter()
             .map(|(written, core)| (core.clone(), written.clone()))

@@ -6875,8 +6875,8 @@ pub(crate) fn resolve_noting<'a>(
             on_fault_release: r.on_fault_release,
         });
     }
+    // The reader has refused a second outcome of one name ([G2]).
     for o in &source_outcomes {
-        at.set(&o.name);
         if globals.outcome_ids.contains_key(&o.name) {
             return fail(
                 o.line,
@@ -6903,7 +6903,6 @@ pub(crate) fn resolve_noting<'a>(
     // resolved, so that each of them may name a control written anywhere.
     let mut control_outcomes: Vec<Option<OutcomeId>> = Vec::with_capacity(source_controls.len());
     for control in &source_controls {
-        at.set(&control.name);
         let borrows = control.contract.iter().any(|alternative| {
             alternative
                 .fields
@@ -6996,7 +6995,6 @@ pub(crate) fn resolve_noting<'a>(
     // reported where the control's signature is, below, in the order of the
     // text; here its type is left without alternatives.
     for (index, control) in source_controls.iter().enumerate() {
-        at.set(&control.name);
         let Some(id) = control_outcomes[index] else {
             continue;
         };
