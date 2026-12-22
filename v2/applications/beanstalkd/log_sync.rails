@@ -5,27 +5,34 @@ extern control queue_writer_sync(file: &queue_writer) ■ synced │ failed uses
 
 extern control queue_segment_sync(number: u32) ■ synced │ failed uses file.write
 
+extern control queue_directory_sync() ■ synced │ failed uses file.write
+
+┄ Whether the log holds copies of jobs that no sync has covered.
+┄ The copies are doubtful after a failed sync. Then every file has
+┄ to stay until the next start, since a job may be only in its first.
+pub copy variant copied: none │ waiting │ doubtful
+
 ┄ One schedule follows the group across changes of writer.
 ┄ The initial time and the first comparison follow walsync.
 ┄ Since is the first file with a record that no sync has
 ┄ covered, or 0. That file can be closed by now.
-pub copy struct schedule {interval: i64, last: i64, since: u32}
+pub copy struct schedule {interval: i64, last: i64, since: u32, copies: copied}
 
-pub function standard(): schedule := schedule {50000000, 0, 0}
+pub function standard(): schedule := schedule {50000000, 0, 0, copied.none}
 
-pub function disabled(): schedule := schedule {-1, 0, 0}
+pub function disabled(): schedule := schedule {-1, 0, 0, copied.none}
 
 pub control configure(ms: i64) ■ ready {value: schedule} │ invalid
 │ ? ms = -1 → ■ ready {disabled()}
 │ ? ms < 0 ∨ ms > 9223372036854 → ■ invalid
-│ ■ ready {schedule {ms * 1000000, 0, 0}}
+│ ■ ready {schedule {ms * 1000000, 0, 0, copied.none}}
 ╵
 
 ┄ Sync the closed files that still wait for it, then the writer.
 ┄ A file before the oldest is gone. A failed call can drop what it
 ┄ should have written, so that a later success says nothing of it:
 ┄ do not repeat it, and go on with the other files.
-pub control settle(s: &~schedule, file: &queue_writer, oldest: u32, current: u32)
+control reach(s: &~schedule, file: &queue_writer, oldest: u32, current: u32)
     ■ synced │ failed
     uses file.write
 │ first := ? s.since < oldest → oldest │ s.since
@@ -39,6 +46,43 @@ pub control settle(s: &~schedule, file: &queue_writer, oldest: u32, current: u32
 │ ║ └ failed → ■ failed
 │ ║ ? ok → ■ synced
 │ ║ ■ failed
+╵
+
+┄ A copy also needs the name of its file in the directory.
+control settle(s: &~schedule, file: &queue_writer, oldest: u32, current: u32)
+    ■ synced │ failed
+    uses file.write
+│ ok: bool := Δ reach(~s, file, oldest, current): synced → true │ failed → false
+│ Δ s.copies
+│ ├ none
+│ ├ waiting →
+│ │ ┆ s.copies ← copied.doubtful
+│ │ ┆ ? ok →
+│ │ ┆ ┆ Δ queue_directory_sync(): synced │ failed → ■ failed
+│ │ ┆ ┆ s.copies ← copied.none
+│ └ doubtful
+│ ? ok → ■ synced
+│ ■ failed
+╵
+
+┄ The writer has just taken a copy. Without syncs there is no
+┄ promise to keep.
+pub control copied_to(s: &~schedule, current: u32) ■ noted
+│ ? s.interval < 0 → ■ noted
+│ ? s.since = 0 → s.since ← current
+│ Δ s.copies: none → s.copies ← copied.waiting │ waiting │ doubtful
+│ ■ noted
+╵
+
+┄ Before a file is removed: the copies of its jobs must be on the disk.
+pub control confirm(s: &~schedule, file: &queue_writer, oldest: u32, current: u32)
+    ■ confirmed │ doubtful
+    uses file.write
+│ Δ s.copies
+│ ├ none     → ■ confirmed
+│ ├ waiting
+│ └ doubtful → ■ doubtful
+│ Δ settle(~s, file, oldest, current): synced → ■ confirmed │ failed → ■ doubtful
 ╵
 
 ┄ Keep the time of the attempt even on a failed sync. Compare
