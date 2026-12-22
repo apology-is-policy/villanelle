@@ -21650,6 +21650,27 @@ place that was read before, one asks for a file after a step that leaves one,
 and one chooses the other way to take the first file out of the vector.
 Drafted by Astra.
 
+### 16.625 A start opens every file before it shows a queue, 22 December 2026
+
+- *Order.* `log_ready.rails` lists the directory under its lock, reads every
+  file, reads the clock once and then opens the files for writing. A clock
+  read later would let a job become due between two of these steps.
+- *All or nothing.* `log_activate.rails` gives the queue to its caller only
+  when every file is open and the space for every deletion is reserved. If one
+  cannot be opened, the ones before it are closed and removed.
+- *Charging first.* `log_settle.reserve` charges a change before the queue is
+  touched, so that a full disk leaves the job as it was.
+
+Fixtures: `log_activate` (146 cases) and `log_ready` (60), with `log_settle` now
+at 115. Two programs in C follow real files: `log_real_advance_test.c` with a
+failure of each open, cut and close on the way, and `log_real_start_test.c` with
+168 starts, among them files that another program put there first.
+
+`writer_damage` (5) asks a group without files. Of 14 breaks ten fail a case and
+the checker refuses one. Three change no run: the same plan was accepted before
+the files were read.
+Drafted by Astra.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

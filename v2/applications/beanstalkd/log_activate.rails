@@ -1,0 +1,29 @@
+import "log_jobs.rails" as records
+import "log_resume.rails" as resume
+import "log_writers.rails" as series
+import "session.rails" as session
+
+┄ The caller holds the lock from the scan through shutdown.
+┄ Publish the queue only with all its deletion space reserved.
+pub control activate(state: records.book, now: i64, writer: u32, limit: u32)
+    ■ ready {value: session.queue, files: series.writers}
+    ■ unsupported │ too_small │ exhausted
+    ■ inconsistent {errors: usize}
+    ■ exists {number: u32, errors: usize}
+    ■ failed {number: u32, errors: usize}
+    uses file.write
+│ Δ resume.prepare(state, now, writer, limit)
+│ ├ ready {q, plan}
+│ ├ unsupported  → ■ unsupported
+│ ├ too_small    → ■ too_small
+│ ├ exhausted    → ■ exhausted
+│ └ inconsistent → ■ inconsistent {0}
+│ Δ series.restore(writer, limit, u64(len(q.pool.directory.index)))
+│ ├ opened {w}            → ■ ready {q, ▾w}
+│ ├ unsupported           → ■ unsupported
+│ ├ too_small             → ■ too_small
+│ ├ exhausted             → ■ exhausted
+│ ├ inconsistent {errors} → ■ inconsistent {errors}
+│ ├ exists {at, errors}   → ■ exists {at, errors}
+│ └ failed {at, errors}   → ■ failed {at, errors}
+╵
