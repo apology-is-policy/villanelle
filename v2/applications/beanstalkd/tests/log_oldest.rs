@@ -4,7 +4,7 @@ mod observer;
 
 use log_server::{expect, run};
 use observer::{Peer, field, value};
-use std::{env, fs, net::TcpStream, path::Path};
+use std::{env, ffi::OsString, fs, net::TcpStream, path::Path, process::Command};
 
 fn write(p: &mut TcpStream) {
     expect(p, b"use red\r\n", b"USING red\r\n");
@@ -139,6 +139,42 @@ impl Case {
         }
     }
 
+    fn compare(&self, dir: &Path, readers: &[OsString]) {
+        let segments = || {
+            (self.first..self.writer())
+                .map(|n| fs::read(dir.join(format!("binlog.{n}"))).unwrap())
+                .collect::<Vec<_>>()
+        };
+        let before = segments();
+        let first = if self.parts.is_empty() { 0 } else { self.first };
+        let wanted = format!(
+            "{} {} {} {} {} {}\n",
+            first,
+            self.parts.len(),
+            self.oldest,
+            self.writer(),
+            self.sources[0],
+            self.sources[1]
+        );
+        for reader in readers {
+            let out = Command::new(reader).arg(dir).output().unwrap();
+            assert!(
+                out.status.success(),
+                "{reader:?} {:?}: {}",
+                self.parts,
+                String::from_utf8_lossy(&out.stderr)
+            );
+            assert_eq!(out.stdout, wanted.as_bytes(), "{reader:?} {:?}", self.parts);
+            assert!(out.stderr.is_empty());
+            assert_eq!(segments(), before);
+            assert!(
+                !dir.join(format!("binlog.{}", self.writer()))
+                    .try_exists()
+                    .unwrap()
+            );
+        }
+    }
+
     fn check(&self, p: &TcpStream) {
         let mut probe = Peer::new(p.peer_addr().unwrap());
         let stats = probe.document(b"stats\r\n");
@@ -172,7 +208,7 @@ impl Case {
 
 fn main() {
     let args: Vec<_> = env::args_os().collect();
-    assert_eq!(args.len(), 2, "usage: log_oldest UPSTREAM");
+    assert!(args.len() >= 2, "usage: log_oldest UPSTREAM [READER ...]");
     let server = Path::new(&args[1]);
     let root = env::temp_dir().join(format!("vn2_oldest_{}", std::process::id()));
     fs::create_dir(&root).unwrap();
@@ -186,6 +222,7 @@ fn main() {
         let dir = root.join(format!("case-{total}"));
         fs::create_dir(&dir).unwrap();
         case.prepare(&dir, &data);
+        case.compare(&dir, &args[2..]);
         run(server, &dir, |p| case.check(p));
         for n in case.first..=case.writer() {
             assert_eq!(
@@ -198,5 +235,8 @@ fn main() {
         total += 1;
     }
     fs::remove_dir_all(&root).unwrap();
+    if args.len() > 2 {
+        println!("{} comparisons before cleanup.", total * (args.len() - 2));
+    }
     println!("{total} restarts. The oldest file held a live body or was the new writer.");
 }
