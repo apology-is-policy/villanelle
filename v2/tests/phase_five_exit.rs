@@ -88,10 +88,13 @@ fn the_table_of_the_features_names_what_exists() {
             without_a_construct.push(form);
         }
         for construct in written {
-            assert!(constructs.contains(construct), "{form}: `{construct}`");
+            // Generic code is generated as Rails text, whose test counts it.
+            let known = constructs.contains(construct)
+                || (construct.contains("::") && is_a_test(construct));
+            assert!(known, "{form}: `{construct}`");
         }
     }
-    assert_eq!(without_a_construct, ["Generic code"]);
+    assert!(without_a_construct.is_empty(), "{without_a_construct:?}");
 }
 
 /// The clause that the checker has against `source`, if it has one, after its
