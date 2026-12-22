@@ -416,3 +416,13 @@ fn the_writer_close_loop_keeps_going_after_real_descriptor_errors() {
         "78 shutdowns with every writer closed, counted and checked on disk\n",
     );
 }
+
+#[test]
+fn two_writes_from_a_live_job_survive_a_directory_restart() {
+    fixture(
+        "log_history_read",
+        &["directory", "writer", "append", "scan", "segment"],
+        Some("tests/beanstalkd/log_history_read.rails"),
+        "27 two-file histories and 81 recovered clients under a fresh lock\n",
+    );
+}
