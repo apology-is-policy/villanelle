@@ -1,0 +1,19 @@
+control write(x: &~[u8], b1: bool, b2: bool, b3: bool, b4: bool, b5: bool, b6: bool, b7: bool) ■ written │ invalid
+│ ? len(x) ≠ 2 → ■ invalid
+│ ? b1 → x[1] ← 1
+│ ? b2 → x[1] ← 2
+│ ? b3 → x[1] ← 3
+│ ? b4 → x[1] ← 4
+│ ? b5 → x[1] ← 5
+│ ? b6 → x ← []
+│ ? b7 → x[1] ← 7
+│ ■ written
+╵
+
+pub control trial(v: [u8], b1: bool, b2: bool, b3: bool, b4: bool, b5: bool, b6: bool, b7: bool) ■ result {state: [u8]} │ refused
+│ ~s := v
+│ Δ write(~s, b1, b2, b3, b4, b5, b6, b7): written │ invalid → ■ refused
+│ ■ result {s}
+╵
+
+//! run trial([77, 88], false, false, false, false, false, true, true) => stuck X7 E-Index
