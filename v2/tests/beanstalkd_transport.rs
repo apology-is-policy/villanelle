@@ -926,7 +926,7 @@ fn remember_the_first_writer_failure_across_a_second_upload_attempt() {
     check_transport(
         "tests/beanstalkd/log_journal.rails",
         include_str!("beanstalkd/log_journal.rails"),
-        69,
+        113,
     );
 }
 
@@ -1025,7 +1025,7 @@ fn the_producer_offers_a_job_only_after_the_record_is_written() {
     check_transport(
         "tests/beanstalkd/log_offer.rails",
         include_str!("beanstalkd/log_offer.rails"),
-        94,
+        130,
     );
 }
 
@@ -1043,7 +1043,7 @@ fn the_client_replies_only_after_the_logged_change_and_closes_on_writer_failure(
     check_transport(
         "tests/beanstalkd/log_client.rails",
         include_str!("beanstalkd/log_client.rails"),
-        137,
+        193,
     );
 }
 
