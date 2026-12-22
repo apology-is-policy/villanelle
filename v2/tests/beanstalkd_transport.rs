@@ -998,7 +998,7 @@ fn each_kick_is_written_before_either_waiter_gets_the_job() {
     check_transport(
         "tests/beanstalkd/log_dispatch.rails",
         include_str!("beanstalkd/log_dispatch.rails"),
-        144,
+        172,
     );
 }
 
@@ -1043,7 +1043,7 @@ fn the_client_replies_only_after_the_logged_change_and_closes_on_writer_failure(
     check_transport(
         "tests/beanstalkd/log_client.rails",
         include_str!("beanstalkd/log_client.rails"),
-        88,
+        137,
     );
 }
 

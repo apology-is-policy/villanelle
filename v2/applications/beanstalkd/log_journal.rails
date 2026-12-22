@@ -3,6 +3,7 @@ import "jobs.rails" as jobs
 import "log_change.rails" as change
 import "log_delete.rails" as deletion
 import "log_insert.rails" as insert
+import "log_sync.rails" as sync
 import "log_tail.rails" as tail
 import "log_writers.rails" as series
 import "ownership.rails" as ownership
@@ -18,14 +19,29 @@ pub copy variant problem
 
 pub copy variant state: running │ blocked {cause: problem}
 
-pub struct journal {sink: destination, header: [u8], status: state}
+pub struct journal {sink: destination, header: [u8], status: state, timer: sync.schedule}
 
 pub control memory() ■ made {group: cell<journal>}
-│ ■ made {cell(journal {destination.memory {}, [], state.running})}
+│ ■ made {cell(journal {destination.memory {}, [], state.running, sync.disabled()})}
 ╵
 
 pub control attach(w: series.writers) ■ made {group: cell<journal>}
-│ ■ made {cell(journal {destination.disk {▾w}, [], state.running})}
+│ forward timed(▾w, sync.disabled())
+╵
+
+pub control timed(w: series.writers, timer: sync.schedule) ■ made {group: cell<journal>}
+│ ■ made {cell(journal {destination.disk {▾w}, [], state.running, timer})}
+╵
+
+┄ Call after each successful append and before offering the job.
+┄ The host reports sync errors. As in walsync they do not
+┄ reverse a record that the writer has already published.
+pub control flush(timer: &~sync.schedule, w: &series.writers)
+    ■ done │ inconsistent
+    uses clock.read, file.write
+│ ? len(w.files) = 0 → ■ inconsistent
+│ Δ sync.after_write(~timer, w.files[0].file): skipped │ synced │ failed
+│ ■ done
 ╵
 
 pub control inspect(group: &cell<journal>) ■ found {status: state}
@@ -37,7 +53,7 @@ pub control inspect(group: &cell<journal>) ■ found {status: state}
 ┄ the last complete record. Trim to the writer's confirmed length.
 pub control close(group: cell<journal>) ■ closed │ failed {count: usize}
     uses file.write
-│ journal {sink, header, status} := contents(▾group)
+│ journal {sink, header, status, timer} := contents(▾group)
 │ Δ ▾sink
 │ ├ memory   → ■ closed
 │ └ disk {w} → forward series.close(▾w, true)
@@ -47,7 +63,7 @@ control save(
     common: &cell<session.queue>, line: &~journal, key: jobs.ticket, now: i64, data: &[u8]
 )
     ■ inserted {id: u64} │ missing │ overflow │ too_large │ blocked {cause: problem}
-    uses file.write
+    uses clock.read, file.write
 │ Δ ~line.sink
 │ ├ memory →
 │ │ ┆ Δ session.finish(common, key, now, data)
@@ -58,7 +74,9 @@ control save(
 │ └ disk {w} →
 │   ┆ q: &~session.queue := ~open(common)
 │   ┆ Δ insert.finish(~q, ~w, key, now, data, ~line.header)
-│   ┆ ├ inserted {id}           → ■ inserted {id}
+│   ┆ ├ inserted {id} →
+│   ┆ │ ┆ Δ flush(~line.timer, w): done │ inconsistent → ■ blocked {problem.inconsistent}
+│   ┆ │ ┆ ■ inserted {id}
 │   ┆ ├ missing                 → ■ missing
 │   ┆ ├ too_large               → ■ too_large
 │   ┆ ├ overflow →
@@ -77,7 +95,7 @@ pub control finish(
     common: &cell<session.queue>, group: &cell<journal>, key: jobs.ticket, now: i64, data: &[u8]
 )
     ■ inserted {id: u64} │ missing │ overflow │ too_large │ blocked {cause: problem}
-    uses file.write
+    uses clock.read, file.write
 │ line: &~journal := ~open(group)
 │ Δ line.status: running │ blocked {prior} → ■ blocked {prior}
 │ Δ save(common, ~line, key, now, data)
@@ -95,7 +113,7 @@ control erase(
     common: &cell<session.queue>, line: &~journal, book: &~held.ledger, id: u64
 )
     ■ deleted │ missing │ blocked {cause: problem}
-    uses file.write
+    uses clock.read, file.write
 │ Δ ~line.sink
 │ ├ memory →
 │ │ ┆ Δ ownership.delete(common, ~book, id)
@@ -105,7 +123,9 @@ control erase(
 │ └ disk {w} →
 │   ┆ q: &~session.queue := ~open(common)
 │   ┆ Δ deletion.remove(~q, ~w, ~book, id, ~line.header)
-│   ┆ ├ deleted                 → ■ deleted
+│   ┆ ├ deleted →
+│   ┆ │ ┆ Δ flush(~line.timer, w): done │ inconsistent → ■ blocked {problem.inconsistent}
+│   ┆ │ ┆ ■ deleted
 │   ┆ ├ missing                 → ■ missing
 │   ┆ ├ inconsistent            → ■ blocked {problem.inconsistent}
 │   ┆ ├ stopped {cause, errors} → ■ blocked {problem.stopped {cause, errors}}
@@ -119,7 +139,7 @@ pub control remove(
     common: &cell<session.queue>, group: &cell<journal>, book: &~held.ledger, id: u64
 )
     ■ deleted │ missing │ blocked {cause: problem}
-    uses file.write
+    uses clock.read, file.write
 │ line: &~journal := ~open(group)
 │ Δ line.status: running │ blocked {prior} → ■ blocked {prior}
 │ Δ erase(common, ~line, ~book, id)
@@ -136,7 +156,7 @@ control modify(
     op: ownership.change
 )
     ■ touched {until: i64} │ buried │ released │ missing │ overflow │ blocked {cause: problem}
-    uses file.write
+    uses clock.read, file.write
 │ Δ ~line.sink
 │ ├ memory →
 │ │ ┆ Δ ownership.alter(common, ~book, id, op)
@@ -148,10 +168,16 @@ control modify(
 │ │ ┆ └ inconsistent   → ■ blocked {problem.inconsistent}
 │ └ disk {w} →
 │   ┆ q: &~session.queue := ~open(common)
+│   ┆ before := q.files.written
 │   ┆ Δ change.alter(~q, ~w, ~book, id, op, ~line.header)
 │   ┆ ├ touched {time}          → ■ touched {time}
-│   ┆ ├ buried                  → ■ buried
-│   ┆ ├ released                → ■ released
+│   ┆ ├ buried →
+│   ┆ │ ┆ Δ flush(~line.timer, w): done │ inconsistent → ■ blocked {problem.inconsistent}
+│   ┆ │ ┆ ■ buried
+│   ┆ ├ released →
+│   ┆ │ ┆ ? q.files.written = before → ■ released
+│   ┆ │ ┆ Δ flush(~line.timer, w): done │ inconsistent → ■ blocked {problem.inconsistent}
+│   ┆ │ ┆ ■ released
 │   ┆ ├ missing                 → ■ missing
 │   ┆ ├ overflow                → ■ overflow
 │   ┆ ├ inconsistent            → ■ blocked {problem.inconsistent}
@@ -165,7 +191,7 @@ pub control alter(
     id: u64, op: ownership.change
 )
     ■ touched {until: i64} │ buried │ released │ missing │ overflow │ blocked {cause: problem}
-    uses file.write
+    uses clock.read, file.write
 │ line: &~journal := ~open(group)
 │ Δ line.status: running │ blocked {prior} → ■ blocked {prior}
 │ Δ modify(common, ~line, ~book, id, op)
