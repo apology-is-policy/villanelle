@@ -3181,3 +3181,122 @@ pub control sample() ■ answer {n:u32}
         "a bool stands where u32 is expected",
     );
 }
+
+#[test]
+fn the_type_of_a_captured_result_names_the_contract_explicitly_rs38() {
+    let extra = "pub struct spare {x:u32}";
+    let caller = "pub control sample() ■ answer {n: u32}
+│ x := capture unit.signal(7)
+│ forward unit.unpack(▾x)
+╵";
+    for library in [
+        "pub outcome signal: answer {n: u32}
+
+pub control signal(n: u32) ■ signal
+│ ■ answer {n}
+╵
+
+pub control unpack(inbox: outcome<signal>) ■ answer {n: u32}
+│ Δ ▾inbox: answer {n}
+│ ■ answer {n}
+╵",
+        "pub control signal(n: u32) ■ answer {n:u32}
+│ ■ answer {n}
+╵
+
+pub control unpack(inbox: outcome<signal>) ■ answer {n: u32}
+│ Δ ▾inbox: answer {n}
+│ ■ answer {n}
+╵",
+    ] {
+        done_and_accepted_rs29(caller, library);
+        let one = format!("{library}\n\n{}", caller.replace("unit.", ""));
+        done_and_accepted_rs29(&one, extra);
+        refused_rs29(
+            caller,
+            &library.replace("outcome<signal>", "signal"),
+            "C1",
+            "Write `outcome<signal>`",
+        );
+        refused_rs29(
+            &one.replace("outcome<signal>", "signal"),
+            extra,
+            "C1",
+            "Write `outcome<signal>`",
+        );
+
+        let entry = format!(
+            "{}\n\n{}",
+            library.split("\n\npub control unpack").next().unwrap(),
+            "pub control sample() ■ answer {n:u32}\n│ ■ answer {7}\n╵"
+        );
+        refused_rs29(
+            &entry
+                .replace("pub outcome signal", "outcome signal")
+                .replace("pub control signal", "control signal"),
+            "pub struct packet {inbox: signal}",
+            "C1",
+            "is not a declared type",
+        );
+        let positive = format!("pub struct packet {{inbox: outcome<signal>}}\n\n{entry}");
+        done_and_accepted_rs29(&positive, extra);
+        let core = surface::elaborate(&positive).unwrap().print();
+        let bare = core.replace("outcome⟨signal⟩", "signal");
+        assert_ne!(core, bare);
+        let result = script::check(&format!("{bare}\n//! reject C1\n"));
+        assert!(result.failures.is_empty(), "{bare}: {:?}", result.failures);
+        assert_eq!(result.rejected.as_deref(), Some("C1"));
+    }
+}
+
+#[test]
+fn data_of_the_same_name_keeps_its_own_move_rule_rs38() {
+    for (library, entry) in [
+        (
+            "pub outcome signal: answer {n:u32}
+
+pub copy struct signal {n:u32}
+
+pub control show(pair: signal) ■ answer {n:u32}
+│ ■ answer {pair.n}
+╵",
+            "pub control sample() ■ answer {n:u32}
+│ pair := unit.signal {7}
+│ forward unit.show(pair)
+╵",
+        ),
+        (
+            "pub outcome signal: answer {n:u32}
+
+pub variant signal: number {n:u32} │ other
+
+pub control show(pair: signal) ■ answer {n:u32}
+│ Δ pair
+│ ├ number {v} → ■ answer {v}
+│ └ other → ■ answer {99}
+╵",
+            "pub control sample() ■ answer {n:u32}
+│ n:u32 := 7
+│ pair := unit.signal.number {n}
+│ forward unit.show(pair)
+╵",
+        ),
+    ] {
+        done_and_accepted_rs29(entry, library);
+        refused_rs29(
+            &entry.replace("show(pair)", "show(▾pair)"),
+            library,
+            "U11",
+            "only written when moving",
+        );
+        let extra = "pub struct spare {x:u32}";
+        let one = format!("{library}\n\n{}", entry.replace("unit.", ""));
+        done_and_accepted_rs29(&one, extra);
+        refused_rs29(
+            &one.replace("show(pair)", "show(▾pair)"),
+            extra,
+            "U11",
+            "only written when moving",
+        );
+    }
+}

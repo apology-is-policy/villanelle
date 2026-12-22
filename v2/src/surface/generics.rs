@@ -956,9 +956,7 @@ impl Instances {
             ),
             Type::Named(name)
                 if associated.is_some_and(|scope| {
-                    !scope.names.data.contains(name.as_str())
-                        && !scope.names.has_contract(name)
-                        && Type::from_name(name).is_none()
+                    !scope.names.data.contains(name.as_str()) && Type::from_name(name).is_none()
                 }) =>
             {
                 fail(line, "C1", format!("`{name}` is not a declared type"))

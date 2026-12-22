@@ -696,9 +696,7 @@ impl Globals<'_> {
                 if let Some(&id) = self.resource_ids.get(name.as_str()) {
                     return Ok(Type::Resource(id, name.clone()));
                 }
-                if let Some(&id) = self.outcome_ids.get(name.as_str()) {
-                    return Ok(Type::Outcome(id, self.outcomes[id].name.clone()));
-                }
+                // [C4] An outcome is a value type only as outcome⟨K⟩.
                 fail(line, "C1", format!("`{name}` is not a declared type"))
             }
             Type::Struct(id, name) => {

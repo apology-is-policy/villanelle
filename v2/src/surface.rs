@@ -7171,9 +7171,7 @@ impl Elaborator {
                 Type::Vector(elem) | Type::Box(elem) | Type::Cell(elem) => inner(elab, elem, seen),
                 Type::Map(k, v) => inner(elab, k, seen) || inner(elab, v, seen),
                 Type::Named(name) => {
-                    if (elab.resources.contains(name) && !generics::stands_for_parameter(name))
-                        || elab.outcomes.contains_key(name)
-                    {
+                    if elab.resources.contains(name) && !generics::stands_for_parameter(name) {
                         return true;
                     }
                     if !seen.insert(name.clone()) {
@@ -7220,8 +7218,7 @@ impl Elaborator {
             Type::Named(name) => {
                 !(self.structs.contains_key(name)
                     || self.variants.contains_key(name)
-                    || self.resources.contains(name)
-                    || self.outcomes.contains_key(name))
+                    || self.resources.contains(name))
             }
             Type::Applied(..) => true,
             Type::Ref(_, inner)
@@ -7629,11 +7626,6 @@ impl Elaborator {
                     own_alternatives: Vec::new(),
                 })
                 .or_else(|| self.contracts.get(o).cloned()),
-            Type::Named(o) => self.outcomes.get(o).map(|alts| ResolvedContract {
-                alternatives: alts.clone(),
-                groups: vec![o.clone()],
-                own_alternatives: Vec::new(),
-            }),
             _ => None,
         }
     }

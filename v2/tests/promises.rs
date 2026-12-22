@@ -1013,7 +1013,7 @@ fn refused() -> Vec<(&'static str, String, String)> {
             "W17",
             key("outcome⟨later⟩"),
             vec![
-                "outcome seen {zero {m : later ⇀ u32} │ other {}}\noutcome later {two {f : future⟨u32⟩} │ three {}}\n",
+                "outcome seen {zero {m : outcome⟨later⟩ ⇀ u32} │ other {}}\noutcome later {two {f : future⟨u32⟩} │ three {}}\n",
                 SYNC,
                 OUT,
             ],
@@ -1022,7 +1022,7 @@ fn refused() -> Vec<(&'static str, String, String)> {
             "W17",
             key("k"),
             vec![
-                "outcome seen {zero {m : k ⇀ u32} │ other {}}\nstruct k {o : later}\noutcome later {two {f : future⟨u32⟩} │ three {}}\n",
+                "outcome seen {zero {m : k ⇀ u32} │ other {}}\nstruct k {o : outcome⟨later⟩}\noutcome later {two {f : future⟨u32⟩} │ three {}}\n",
                 SYNC,
                 OUT,
             ],
@@ -1089,8 +1089,8 @@ fn each_misuse_of_a_promise_is_refused_where_the_program_is_read() {
         "function f(x : &future⟨u32⟩) : u32 := 1\ncontrol c() ■ { out }\n⊤ ▷ ■ out\n",
         "control host(f : &~future⟨u32⟩) ■ { done }\n⊤ ▷ ■ done\n",
         "variant a {one {m : [u32 ⇀ b]} │ two {}}\nvariant b {three {f : future⟨u32⟩} │ four {}}\ncontrol c() ■ { out }\n⊤ ▷ ■ out\n",
-        "outcome seen {zero {m : later ⇀ u32} │ other {}}\noutcome later {two {f : u32} │ three {}}\ncontrol c() ■ { out }\n⊤ ▷ ■ out\n",
-        "outcome seen {zero {m : u32 ⇀ k} │ other {}}\nstruct k {o : later}\noutcome later {two {f : future⟨u32⟩} │ three {}}\ncontrol c() ■ { out }\n⊤ ▷ ■ out\n",
+        "outcome seen {zero {m : outcome⟨later⟩ ⇀ u32} │ other {}}\noutcome later {two {f : u32} │ three {}}\ncontrol c() ■ { out }\n⊤ ▷ ■ out\n",
+        "outcome seen {zero {m : u32 ⇀ k} │ other {}}\nstruct k {o : outcome⟨later⟩}\noutcome later {two {f : future⟨u32⟩} │ three {}}\ncontrol c() ■ { out }\n⊤ ▷ ■ out\n",
     ] {
         villanelle_v2::load(source).unwrap_or_else(|error| panic!("{error}\n{source}"));
     }

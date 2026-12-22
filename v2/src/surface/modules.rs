@@ -1274,7 +1274,21 @@ impl Renamer<'_> {
                 }
                 Ok(())
             }
-            Type::Named(name) => self.rename(name, &[Kind::Struct, Kind::Variant], line),
+            Type::Named(name) => {
+                let types = &[Kind::Struct, Kind::Variant];
+                if lookup(self.own, name, types).is_none()
+                    && lookup(self.own, name, &[Kind::Outcome, Kind::Control]).is_some()
+                {
+                    return fail(
+                        line,
+                        "C1",
+                        format!(
+                            "`{name}` is not a declared type. Write `outcome<{name}>` for a captured value"
+                        ),
+                    );
+                }
+                self.rename(name, types, line)
+            }
             Type::OutcomeNamed(name) => self.rename(name, &[Kind::Outcome, Kind::Control], line),
             Type::TasksNamed(name) => self.rename(name, &[Kind::Control], line),
             Type::Vector(element)
