@@ -1,4 +1,4 @@
-//! Run a loopback server and bound all waits for its output.
+//! Run a queue server and bound all waits for its output.
 use std::{
     io::{BufRead, BufReader, Read},
     net::SocketAddr,
@@ -51,7 +51,7 @@ impl Server {
         )
     }
 
-    pub fn address(&mut self) -> SocketAddr {
+    pub fn announcement(&mut self) -> String {
         let stdout = self.0.stdout.take().unwrap();
         let (tx, rx) = mpsc::channel();
         thread::spawn(move || {
@@ -61,11 +61,16 @@ impl Server {
             let _ = tx.send((line, reader));
         });
         let (line, reader) = rx.recv_timeout(LIMIT).expect("listener announcement");
+        assert!(reader.buffer().is_empty());
+        self.0.stdout = Some(reader.into_inner());
+        line
+    }
+
+    pub fn address(&mut self) -> SocketAddr {
+        let line = self.announcement();
         let address: SocketAddr = line.trim_end().parse().expect("bound address");
         assert!(address.ip().is_loopback() && address.port() != 0);
         assert_eq!(line, format!("127.0.0.1:{}\n", address.port()));
-        assert!(reader.buffer().is_empty());
-        self.0.stdout = Some(reader.into_inner());
         address
     }
 

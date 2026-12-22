@@ -41,12 +41,13 @@ static int decimal(const char *text, uint64_t limit, uint64_t *out) {
 }
 
 static int usage(FILE *stream, int status) {
-    fputs("usage: queue [-l 127.0.0.1] [-p port] [-z max-job-bytes]\n", stream);
+    fputs("usage: queue [-l 127.0.0.1|unix:path] [-p port] [-z max-job-bytes]\n", stream);
     return status;
 }
 
 int main(int argc, char **argv) {
     uint64_t port = 11300, limit = 65535;
+    const char *path = NULL;
     for (int i = 1; i < argc; i++) {
         const char *arg = argv[i];
         if (!strcmp(arg, "-h"))
@@ -58,7 +59,11 @@ int main(int argc, char **argv) {
             return usage(stderr, 2);
         switch (arg[1]) {
         case 'l':
-            if (strcmp(value, "127.0.0.1"))
+            if (!strcmp(value, "127.0.0.1"))
+                path = NULL;
+            else if (!strncmp(value, "unix:", 5) && value[5])
+                path = value + 5;
+            else
                 return usage(stderr, 2);
             break;
         case 'p':
@@ -91,7 +96,18 @@ int main(int argc, char **argv) {
         return 1;
     }
     uint64_t clients, errors;
-    int32_t result = vn2_call_start((uint16_t)port, limit, &clients, &errors);
+    _Static_assert(VN2_START_STOPPED == VN2_START_LOCAL_STOPPED &&
+                   VN2_START_LISTEN_FAILED == VN2_START_LOCAL_LISTEN_FAILED &&
+                   VN2_START_SERVICE_FAILED == VN2_START_LOCAL_SERVICE_FAILED &&
+                   VN2_START_CLOSE_FAILED == VN2_START_LOCAL_CLOSE_FAILED,
+                   "both entry points must report the same outcomes");
+    int32_t result;
+    if (path) {
+        vn2_slice name = {path, strlen(path)};
+        result = vn2_call_start_local(&name, limit, &clients, &errors);
+    } else {
+        result = vn2_call_start((uint16_t)port, limit, &clients, &errors);
+    }
     int failed = 0;
     if (queue_drain_restore() < 0) {
         perror("restoring drain handler");
