@@ -199,6 +199,19 @@ fn resolve_answer_value(
     raw: &RawValue,
     expected: Option<&Type>,
 ) -> Result<Value, String> {
+    let written = match raw {
+        RawValue::Struct { name, fields } => Some((name.clone(), fields)),
+        RawValue::Variant { name, ctor, fields } => Some((format!("{name}.{ctor}"), fields)),
+        _ => None,
+    };
+    if let Some((name, fields)) = written
+        && let Some(view) = struct_called(program, &name)
+        && program.structs[view].is_view
+    {
+        return struct_value(program, view, fields, |field, ty| {
+            resolve_answer_value(program, control, field, ty)
+        });
+    }
     match raw {
         RawValue::Within {
             exclusive,
@@ -274,34 +287,6 @@ fn resolve_answer_value(
             };
             Ok(Value::within(mode, index, path))
         }
-        RawValue::Struct { name, fields }
-            if program
-                .structs
-                .iter()
-                .any(|definition| definition.name == *name && definition.is_view) =>
-        {
-            let id = program
-                .structs
-                .iter()
-                .position(|definition| definition.name == *name)
-                .expect("the view was found");
-            Ok(Value::Struct {
-                ty: id,
-                name: name.clone(),
-                fields: fields
-                    .iter()
-                    .enumerate()
-                    .map(|(i, field)| {
-                        resolve_answer_value(
-                            program,
-                            control,
-                            field,
-                            program.structs[id].fields.get(i).map(|f| &f.ty),
-                        )
-                    })
-                    .collect::<Result<Vec<_>, _>>()?,
-            })
-        }
         other => resolve_raw_value_typed(program, other, expected),
     }
 }
@@ -331,51 +316,8 @@ fn resolve_raw_value(program: &Program, raw: &RawValue) -> Result<Value, String>
             }
             Ok(Value::Map(map))
         }
-        RawValue::Struct { name, fields } => {
-            let Some(sid) = program.structs.iter().position(|s| s.name == *name) else {
-                return Err(format!("`{name}` is not a struct in this program"));
-            };
-            let vals = fields
-                .iter()
-                .map(|f| resolve_raw_value(program, f))
-                .collect::<Result<Vec<_>, _>>()?;
-            Ok(Value::Struct {
-                ty: sid,
-                name: name.clone(),
-                fields: vals,
-            })
-        }
-        RawValue::Variant { name, ctor, fields } => {
-            if name == "outcome" {
-                return resolve_outcome_raw(program, ctor, fields, None);
-            }
-            let Some(vid) = program.variants.iter().position(|v| v.name == *name) else {
-                return Err(format!("`{name}` is not a variant in this program"));
-            };
-            let Some(cidx) = program.variants[vid]
-                .constructors
-                .iter()
-                .position(|c| c.name == *ctor)
-            else {
-                return Err(format!("`{name}` has no constructor `{ctor}`"));
-            };
-            let field_tys: Vec<Type> = program.variants[vid].constructors[cidx]
-                .fields
-                .iter()
-                .map(|f| f.ty.clone())
-                .collect();
-            let vals = fields
-                .iter()
-                .enumerate()
-                .map(|(i, f)| resolve_raw_value_typed(program, f, field_tys.get(i)))
-                .collect::<Result<Vec<_>, _>>()?;
-            Ok(Value::Variant {
-                ty: vid,
-                name: name.clone(),
-                constructor: cidx,
-                constructor_name: ctor.clone(),
-                fields: vals,
-            })
+        RawValue::Struct { .. } | RawValue::Variant { .. } => {
+            resolve_raw_value_typed(program, raw, None)
         }
         RawValue::Resource { name, id } => {
             let Some(rid) = program.resources.iter().position(|r| r.name == *name) else {
@@ -505,56 +447,90 @@ fn resolve_raw_value_typed(
             Ok(Value::Map(map))
         }
         RawValue::Struct { name, fields } => {
-            let Some(sid) = program.structs.iter().position(|s| s.name == *name) else {
+            let Some(id) = struct_called(program, name) else {
                 return Err(format!("`{name}` is not a struct in this program"));
             };
-            let field_tys: Vec<Type> = program.structs[sid]
-                .fields
-                .iter()
-                .map(|f| f.ty.clone())
-                .collect();
-            let vals = fields
-                .iter()
-                .enumerate()
-                .map(|(i, f)| resolve_raw_value_typed(program, f, field_tys.get(i)))
-                .collect::<Result<Vec<_>, _>>()?;
-            Ok(Value::Struct {
-                ty: sid,
-                name: name.clone(),
-                fields: vals,
+            struct_value(program, id, fields, |field, ty| {
+                resolve_raw_value_typed(program, field, ty)
             })
         }
         RawValue::Variant { name, ctor, fields } => {
-            let Some(vid) = program.variants.iter().position(|v| v.name == *name) else {
-                return Err(format!("`{name}` is not a variant in this program"));
+            let names = program.variants.iter().map(|v| v.name.as_str());
+            let Some(id) = called(program, name, names) else {
+                // `a.s {…}` is a struct of the file imported as `a`.
+                let Some(id) = struct_called(program, &format!("{name}.{ctor}")) else {
+                    return Err(format!("`{name}` is not a variant in this program"));
+                };
+                return struct_value(program, id, fields, |field, ty| {
+                    resolve_raw_value_typed(program, field, ty)
+                });
             };
-            let Some(cidx) = program.variants[vid]
-                .constructors
-                .iter()
-                .position(|c| c.name == *ctor)
+            let definition = &program.variants[id];
+            let Some(constructor) = definition.constructors.iter().position(|c| c.name == *ctor)
             else {
                 return Err(format!("`{name}` has no constructor `{ctor}`"));
             };
-            let field_tys: Vec<Type> = program.variants[vid].constructors[cidx]
-                .fields
-                .iter()
-                .map(|f| f.ty.clone())
-                .collect();
-            let vals = fields
+            let declared = &definition.constructors[constructor].fields;
+            let fields = fields
                 .iter()
                 .enumerate()
-                .map(|(i, f)| resolve_raw_value_typed(program, f, field_tys.get(i)))
-                .collect::<Result<Vec<_>, _>>()?;
+                .map(|(i, f)| resolve_raw_value_typed(program, f, declared.get(i).map(|d| &d.ty)))
+                .collect::<Result<_, _>>()?;
             Ok(Value::Variant {
-                ty: vid,
-                name: name.clone(),
-                constructor: cidx,
+                ty: id,
+                name: definition.name.clone(),
+                constructor,
                 constructor_name: ctor.clone(),
-                fields: vals,
+                fields,
             })
         }
         _ => resolve_raw_value(program, raw),
     }
+}
+
+/// The position among `names`, names of the core, of the declaration that a
+/// directive calls `written`: by that name, or as the entry file writes it.
+/// A name that could mean two files has to be the core's.
+fn called<'a>(
+    program: &Program,
+    written: &str,
+    names: impl Iterator<Item = &'a str> + Clone,
+) -> Option<usize> {
+    let mut calls = names
+        .clone()
+        .enumerate()
+        .filter(|(_, core)| program.origins.is_called(core, written));
+    let exact = names.clone().position(|core| core == written);
+    exact.or_else(|| match (calls.next(), calls.next()) {
+        (Some((only, _)), None) => Some(only),
+        _ => None,
+    })
+}
+
+fn struct_called(program: &Program, written: &str) -> Option<usize> {
+    let names = program.structs.iter().map(|s| s.name.as_str());
+    called(program, written, names)
+}
+
+/// The value of a struct whose fields `read` reads at their types.
+fn struct_value(
+    program: &Program,
+    ty: usize,
+    fields: &[RawValue],
+    read: impl Fn(&RawValue, Option<&Type>) -> Result<Value, String>,
+) -> Result<Value, String> {
+    let definition = &program.structs[ty];
+    let declared = |i: usize| definition.fields.get(i).map(|field| &field.ty);
+    let fields: Result<_, _> = fields
+        .iter()
+        .enumerate()
+        .map(|(i, field)| read(field, declared(i)))
+        .collect();
+    Ok(Value::Struct {
+        ty,
+        name: definition.name.clone(),
+        fields: fields?,
+    })
 }
 
 fn resolve_arguments(
@@ -837,17 +813,20 @@ impl Reader {
             return Ok(RawValue::Resource { name: word, id });
         }
         if self.mark(".") {
-            let ctor = self.word("a variant constructor")?;
+            let mut name = word;
+            let mut ctor = self.word("a variant constructor")?;
+            // `a.v.c` is a constructor of a variant of the file imported
+            // as `a` ([U22] of the surface).
+            if self.mark(".") {
+                name = format!("{name}.{ctor}");
+                ctor = self.word("a variant constructor")?;
+            }
             let fields = if self.mark("{") {
                 self.values("}")?
             } else {
                 Vec::new()
             };
-            return Ok(RawValue::Variant {
-                name: word,
-                ctor,
-                fields,
-            });
+            return Ok(RawValue::Variant { name, ctor, fields });
         }
         if self.mark("{") {
             let fields = self.values("}")?;
