@@ -31,7 +31,7 @@ def build(base, head, out):
         if not bad: print("\n".join(left[:5])); print(r.stderr[-3000:]); sys.exit(1)
         skip |= bad
     env = dict(os.environ, CARGO_PROFILE_TEST_DEBUG="0", CARGO_PROFILE_DEV_DEBUG="0"); exe = {}
-    r = subprocess.run(["cargo", "test", "--locked", "--no-run", "--message-format=json", "--lib", *(a for s in SUITES[1:] for a in ("--test", s))], cwd="v2", stdout=subprocess.PIPE, text=True, env=env)
+    r = subprocess.run(["cargo", "test", "--locked", "--no-run", "--message-format=json", "--lib", *(a for s in SUITES if s != "lib" for a in ("--test", s))], cwd="v2", stdout=subprocess.PIPE, text=True, env=env)
     for l in r.stdout.splitlines():
         m = json.loads(l)
         if m.get("executable"): exe["lib" if "lib" in m["target"]["kind"] else m["target"]["name"]] = m["executable"]
