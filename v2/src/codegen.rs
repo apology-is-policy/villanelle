@@ -2886,9 +2886,8 @@ fn emit_runtime_helpers(out: &mut String, reg: &RuntimeRegistry<'_>) {
         let _ = writeln!(out, "  %lb = extractvalue %vn2.string %vb, 1");
         let _ = writeln!(out, "  %a_lt = icmp ult {u} %la, %lb");
         let _ = writeln!(out, "  %minl = select i1 %a_lt, {u} %la, {u} %lb");
-        let _ = writeln!(out, "  %has = icmp ne {u} %minl, 0");
-        let _ = writeln!(out, "  br i1 %has, label %do_memcmp, label %cmp_len");
-        let _ = writeln!(out, "do_memcmp:");
+        // One path for every pair, as in Rust: no bytes are equal bytes, and
+        // LLVM may take the test of the order out of the select (RB38).
         let _ = writeln!(out, "  %pa = extractvalue %vn2.string %va, 0");
         let _ = writeln!(out, "  %pb = extractvalue %vn2.string %vb, 0");
         let mut m64 = "%m64".to_string();
@@ -2897,17 +2896,12 @@ fn emit_runtime_helpers(out: &mut String, reg: &RuntimeRegistry<'_>) {
             out,
             "  %mc = call i32 @memcmp(ptr %pa, ptr %pb, i64 {m_arg})"
         );
-        let _ = writeln!(out, "  %nz = icmp ne i32 %mc, 0");
-        let _ = writeln!(out, "  br i1 %nz, label %ret_mc, label %cmp_len");
-        let _ = writeln!(out, "ret_mc:");
-        let _ = writeln!(out, "  ret i32 %mc");
-        let _ = writeln!(out, "cmp_len:");
-        let _ = writeln!(out, "  %eq = icmp eq {u} %la, %lb");
-        let _ = writeln!(out, "  br i1 %eq, label %ret_zero, label %not_eq");
-        let _ = writeln!(out, "ret_zero:");
-        let _ = writeln!(out, "  ret i32 0");
-        let _ = writeln!(out, "not_eq:");
-        let _ = writeln!(out, "  %res = select i1 %a_lt, i32 -1, i32 1");
+        let _ = writeln!(out, "  %a_gt = icmp ugt {u} %la, %lb");
+        let _ = writeln!(out, "  %gt = zext i1 %a_gt to i32");
+        let _ = writeln!(out, "  %lt = zext i1 %a_lt to i32");
+        let _ = writeln!(out, "  %by_len = sub i32 %gt, %lt");
+        let _ = writeln!(out, "  %same = icmp eq i32 %mc, 0");
+        let _ = writeln!(out, "  %res = select i1 %same, i32 %by_len, i32 %mc");
         let _ = writeln!(out, "  ret i32 %res");
         let _ = writeln!(out, "}}\n");
 
