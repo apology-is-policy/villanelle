@@ -21613,6 +21613,8 @@ BREAKS-B590-CP1 Drafted by Astra.
 Fixtures: `alter_ticket` (70 cases), `log_claim_update` (113) and `log_alter`
 (85). `log_alter_test.c` has 148 histories with a failure of the reservation or
 of the last byte, and `log_alter.sh` lets the original read 136 of the logs.
+`log_change_damage` (13) does the same with a harmed queue, and tells whether the
+job had already moved when the harm was found.
 
 BREAKS-B590-CP2 Drafted by Astra.
 
