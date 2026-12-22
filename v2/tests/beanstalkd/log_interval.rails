@@ -68,7 +68,7 @@ pub control flush_nothing() ■ done │ inconsistent │ failed
     uses clock.read, file.write
 │ ~timer := sync.standard()
 │ w := series.writers {8, 180, [], living.order {usize.max, 0, 0, []}}
-│ Δ journal.flush(~timer, w)
+│ Δ journal.flush(~timer, w, 1)
 │ ├ done         → reached := true
 │ └ inconsistent → reached := false
 │ Δ series.close(▾w, true): closed │ failed → ■ failed

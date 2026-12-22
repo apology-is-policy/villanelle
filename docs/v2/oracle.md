@@ -22558,6 +22558,25 @@ model of the original's `ratio` and `walcompact` gives the same allowance in 267
 
 Drafted by Astra. The code asked no question of the specification.
 
+### 16.652 A sync covers the files that were closed since the last one, 22 December 2026
+
+`walsync` syncs the file that is being written. When the server has gone on to the next
+file since the last call, the last records of the one before stay in the memory of the
+system until it writes them on its own, whatever interval was asked for. The port did the
+same.
+
+`log_sync.schedule` now keeps the first file with a record that no call has covered
+(`since`). A sync goes from there to the current file, oldest first. A file before the
+oldest needed is gone and is left out. A failed call can drop what it should have written,
+and a later success says nothing of it. So a sync never repeats a failed call, and goes
+on with the next file. The host opens a closed file by its number for this
+(`queue_segment_sync`), without following a link.
+
+The fixture `log_sync` has 82 cases, 18 of them new. `log_sync_test.c` has a closed
+file, one that is gone, a link or a pipe in its place and a call that fails.
+
+The code asked no question of the specification.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
