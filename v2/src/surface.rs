@@ -1927,6 +1927,7 @@ enum SurfaceCall {
         receiver: Expr,
         method: String,
         arguments: Vec<Expr>,
+        site: usize,
     },
     /// `await p.m(ā)`: the method form of an awaited operation ([U12]),
     /// which `take` of a future is. It is kept apart, so that a call is
@@ -2188,7 +2189,8 @@ enum SurfaceStmt {
         site: Option<String>,
         adapter: bool,
         operand: SurfaceOperand,
-        written_operand: Option<String>,
+        // Only the formatter keeps this fragment. It never needs a growth capacity.
+        written_operand: Option<Box<str>>,
         arms: Vec<SurfaceArm>,
         /// The name or place that the decision gives a value to (`[U26]`).
         gives: Option<ValueSlot>,
@@ -2218,6 +2220,7 @@ enum SurfaceStmt {
         receiver: Expr,
         method: String,
         arguments: Vec<Expr>,
+        site: usize,
     },
     Loop {
         line: u32,
@@ -3492,6 +3495,7 @@ impl Parser {
                             | Tok::Comma
                     ) {
                         return Ok(Some(SurfaceCall::Method {
+                            site: 0,
                             receiver: base,
                             method: member,
                             arguments: args,
@@ -3542,6 +3546,7 @@ impl Parser {
             receiver,
             method,
             arguments,
+            ..
         }) = self.try_parse_method_call()?
         else {
             return Ok(None);
@@ -3950,7 +3955,9 @@ impl Parser {
         }
         let start = self.pos;
         let operand = self.parse_operand(allow_braced_arms)?;
-        let written_operand = self.written_fragment(start, self.pos);
+        let written_operand = self
+            .written_fragment(start, self.pos)
+            .map(String::into_boxed_str);
         let (vertical, arms) = if self.eat(&Tok::Colon) {
             (false, self.horizontal_arms(adapter, false)?)
         } else if allow_braced_arms && self.eat(&Tok::LeftBrace) {
@@ -4471,12 +4478,14 @@ impl Parser {
                 // First check method-call statement `p.m(ā)` ([U12]).
                 if let Some(SurfaceCall::Method {
                     receiver,
+                    site,
                     method,
                     arguments,
                 }) = self.try_parse_method_call()?
                 {
                     return Ok(SurfaceStmt::MethodCall {
                         line,
+                        site,
                         receiver,
                         method,
                         arguments,
@@ -6914,6 +6923,7 @@ impl AutoField {
 /// its payload ([W14]).
 type CallableAlternatives = Vec<(String, Vec<(String, Type)>)>;
 
+#[derive(Clone)]
 struct Elaborator {
     source_names: Rc<HashSet<String>>,
     /// The name as its file writes it of each declaration that has another
@@ -6936,6 +6946,9 @@ struct Elaborator {
     /// The type parameters of each instance that a trait bounds ([U20]),
     /// by the name of the instance.
     bounds: HashMap<String, generics::Bounds>,
+    /// A parameter's position in those bounds, or an ordinary method, by
+    /// the number of the call in the merged source ([U20], RS58).
+    method_bounds: HashMap<usize, Option<usize>>,
     /// The instances at types that the program writes: their text is their
     /// template's, which its abstract instance holds to the marks of [U11],
     /// so an instance is not held to them again (RS19).
@@ -7784,38 +7797,75 @@ impl Elaborator {
     /// borrows, is a type parameter that a trait with a control `m` bounds
     /// ([U12], [U20]). The receiver is the first argument, lent exclusively
     /// where the receiver of `m` is `&~self`, as [U12] lends it.
-    fn trait_call(&self, call: &SurfaceCall, ctx: &ControlElab) -> Option<SurfaceCall> {
+    fn trait_call(
+        &mut self,
+        call: &SurfaceCall,
+        ctx: &ControlElab,
+        line: u32,
+    ) -> Result<Option<SurfaceCall>, Error> {
         let SurfaceCall::Method {
             receiver,
             method,
             arguments,
+            site,
         } = call
         else {
-            return None;
+            return Ok(None);
         };
-        let bounds = self.bounds.get(&ctx.control_name)?;
-        let ty = self.expr_type(receiver, &ctx.scopes)?.deref_type().clone();
-        bounds.iter().find_map(|(bound, trait_name)| {
-            let operation = generics::implementation_control(trait_name, bound, method);
-            let control = self.controls.get(&operation).filter(|_| *bound == ty)?;
-            let lends = control.parameters.first().is_some_and(|parameter| {
-                matches!(parameter.ty, Type::Ref(BorrowMode::Exclusive, _))
+        let Some(bounds) = self.bounds.get(&ctx.control_name) else {
+            return Ok(None);
+        };
+        // [U20] Only the original receiver can select a bound. Its
+        // position, unlike its instantiated type, identifies the parameter.
+        // None records an ordinary method, even if a bound in a later
+        // instance has both its name and its concrete receiver type.
+        let choice = if let Some(recorded) = self.method_bounds.get(site) {
+            *recorded
+        } else {
+            if self.unmarked.contains(&ctx.control_name) {
+                return fail(
+                    line,
+                    "U20",
+                    format!("no abstract receiver for method `{method}`"),
+                );
+            }
+            let choice = self.expr_type(receiver, &ctx.scopes).and_then(|ty| {
+                bounds.iter().position(|(bound, name)| {
+                    bound == ty.deref_type()
+                        && self
+                            .controls
+                            .contains_key(&generics::implementation_control(name, bound, method))
+                })
             });
-            Some({
-                let receiver = match receiver {
-                    Expr::Borrow(..) => receiver.clone(),
-                    _ if lends => Expr::Borrow(BorrowMode::Exclusive, Box::new(receiver.clone())),
-                    _ => receiver.clone(),
-                };
-                let mut all = vec![receiver];
-                all.extend(arguments.iter().cloned());
-                SurfaceCall::Direct {
-                    mode: CallMode::Sync,
-                    operation,
-                    arguments: all,
-                }
-            })
-        })
+            self.method_bounds.insert(*site, choice);
+            choice
+        };
+        let Some(i) = choice else { return Ok(None) };
+        let (bound, trait_name) = &bounds[i];
+        let operation = generics::implementation_control(trait_name, bound, method);
+        let Some(control) = self.controls.get(&operation) else {
+            return fail(
+                line,
+                "U20",
+                format!("no implementation of `{method}` for `{bound}`"),
+            );
+        };
+        let lends = control
+            .parameters
+            .first()
+            .is_some_and(|parameter| matches!(parameter.ty, Type::Ref(BorrowMode::Exclusive, _)));
+        let receiver = match receiver {
+            Expr::Borrow(..) => receiver.clone(),
+            _ if lends => Expr::Borrow(BorrowMode::Exclusive, Box::new(receiver.clone())),
+            _ => receiver.clone(),
+        };
+        let mut all = vec![receiver];
+        all.extend(arguments.iter().cloned());
+        Ok(Some(SurfaceCall::Direct {
+            mode: CallMode::Sync,
+            operation,
+            arguments: all,
+        }))
     }
 
     /// The control of an implementation has the signature that the trait
@@ -8066,7 +8116,7 @@ impl Elaborator {
         out: &mut Vec<Statement>,
         line: u32,
     ) -> Result<(CallMode, String, Vec<Expr>, ResolvedContract), Error> {
-        let rewritten = self.trait_call(call, ctx);
+        let rewritten = self.trait_call(call, ctx, line)?;
         let call = rewritten.as_ref().unwrap_or(call);
         let mode = match call {
             SurfaceCall::Direct { mode, .. } => *mode,
@@ -8378,6 +8428,7 @@ impl Elaborator {
                 receiver,
                 method,
                 arguments,
+                ..
             } => {
                 if self.controls.contains_key(method) {
                     return fail(
@@ -10690,11 +10741,13 @@ impl Elaborator {
             SurfaceStmt::MethodCall {
                 line,
                 receiver,
+                site,
                 method,
                 arguments,
             } => {
                 let call = SurfaceCall::Method {
                     receiver: receiver.clone(),
+                    site: *site,
                     method: method.clone(),
                     arguments: arguments.clone(),
                 };
@@ -10702,7 +10755,7 @@ impl Elaborator {
                     mode,
                     operation,
                     arguments,
-                }) = self.trait_call(&call, ctx)
+                }) = self.trait_call(&call, ctx, *line)?
                 {
                     let direct = SurfaceStmt::Call {
                         line: *line,
@@ -10936,7 +10989,7 @@ impl Elaborator {
                     )?;
                 }
                 SurfaceOperand::Call(call) => {
-                    let rewritten = self.trait_call(call, ctx);
+                    let rewritten = self.trait_call(call, ctx, *line)?;
                     let call = rewritten.as_ref().unwrap_or(call);
                     let signature = match call {
                         SurfaceCall::Direct {
@@ -11013,6 +11066,7 @@ impl Elaborator {
                         receiver,
                         method,
                         arguments,
+                        ..
                     } = call
                         && method == "clone"
                         && arguments.is_empty()
@@ -13734,6 +13788,7 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
         elaborated_controls: HashMap::new(),
         warnings: Vec::new(),
         bounds: HashMap::new(),
+        method_bounds: HashMap::new(),
         unmarked: HashSet::new(),
         instances: Rc::clone(&instances),
         early: Vec::new(),
@@ -13760,6 +13815,7 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
     // declared before any body is elaborated, so that a body reads a value
     // of one as the struct or variant it is (RS21).
     let named = declare_pending(&mut elaborator, &instances, &[], &within)?;
+    bind_methods(&mut elaborator, &within)?;
 
     let mut declarations = Vec::new();
     let bodies = top_decls
@@ -13848,6 +13904,43 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
         interface_aliases,
         instances: sole(instances),
     })
+}
+
+/// Bind the receiver of each method before two parameters can become
+/// the same type ([U20], RS58). Use the same abstract bodies and witnesses
+/// as [T1a]. Only the choices escape. In particular, types named by a
+/// template need not occur in the program that runs.
+fn bind_methods(
+    elaborator: &mut Elaborator,
+    within: &dyn Fn(usize, Error) -> Error,
+) -> Result<(), Error> {
+    if !elaborator.instances.has_bounded_controls() {
+        return Ok(());
+    }
+    let mut trial = elaborator.clone();
+    let mut instances = (*trial.instances).clone();
+    let (types, witnesses) = instances.abstract_instances()?;
+    let instances = Rc::new(instances);
+    trial.instances = Rc::clone(&instances);
+    for decl in types
+        .into_iter()
+        .chain(witnesses.into_iter().map(TopDecl::Control))
+    {
+        trial.declare(&decl)?;
+        trial.declare_contract(&decl)?;
+    }
+    for (index, decl) in declare_pending(&mut trial, &instances, &[], within)? {
+        if let TopDecl::Control(c) = &decl
+            && trial.bounds.contains_key(&c.name)
+            && !trial.unmarked.contains(&c.name)
+        {
+            trial
+                .elaborate_top(decl)
+                .map_err(|error| within(index, error))?;
+        }
+    }
+    elaborator.method_bounds = trial.method_bounds;
+    Ok(())
 }
 
 /// The instances of a program that only one holder holds now.
@@ -16759,6 +16852,7 @@ fn format_surface_call(call: &SurfaceCall) -> String {
             receiver,
             method,
             arguments,
+            ..
         } => format!(
             "{}.{method}({})",
             format_surface_expr(receiver),
