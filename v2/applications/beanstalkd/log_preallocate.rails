@@ -1,0 +1,24 @@
+import "log_space.rails" as space
+
+┄ The initial reservation is one short record per live job.
+┄ All writers before the last take the same number of records.
+┄ Count from the final job to avoid rounding up near u64.max.
+pub control plan(writer: u32, limit: u32, jobs: u64)
+    ■ planned {last: u32, capacity: u32, tail: u32}
+    ⇐
+    writer ≤ last ∧ last ≤ 2147483647 ∧ tail ≤ capacity ∧ (jobs = 0 ∨ 0 < tail) ∧ (jobs > 0 ∨ last
+        = writer ∧ tail = 0)
+    ■ unsupported
+    ■ too_small
+    ■ exhausted
+│ ? writer = 0 ∨ writer > 2147483647 → ■ unsupported
+│ Δ space.start(limit): opened {file} │ unsupported → ■ unsupported
+│ Δ space.free(file): room {bytes} │ inconsistent → ■ unsupported
+│ capacity := bytes ÷ 84
+│ ? jobs = 0 → ■ planned {writer, capacity, 0}
+│ ? capacity = 0 → ■ too_small
+│ before := (jobs - 1) ÷ u64(capacity)
+│ ? before > u64(2147483647 - writer) → ■ exhausted
+│ offset := (jobs - 1) mod u64(capacity)
+│ ■ planned {writer + u32(before), capacity, u32(offset) + 1}
+╵
