@@ -21742,7 +21742,8 @@ file. The directory must exist, and one server at a time may use it.
 `log_entry_test.c` checks 80 starts of the program with failures of the close, the
 lock and the signal handlers.
 
-BREAKS-B590-CP8 Drafted by Astra.
+Of 25 breaks of `main.c` 24 fail a test. One changes no run: it leaves the text
+of a cause to the end of the program, which follows. Drafted by Astra.
 
 ### 16.635 When the log is forced to the disk, 22 December 2026
 
