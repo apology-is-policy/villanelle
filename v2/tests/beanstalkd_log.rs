@@ -2171,3 +2171,12 @@ fn a_later_full_record_keeps_its_job_in_replay_order_after_restart() {
         32,
     );
 }
+
+#[test]
+fn the_log_allows_only_the_copies_paid_for_by_files_and_live_jobs() {
+    check_replay(
+        "log_budget",
+        include_str!("beanstalkd/log_budget.rails"),
+        315,
+    );
+}
