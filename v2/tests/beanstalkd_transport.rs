@@ -938,3 +938,12 @@ fn two_producers_share_one_header_and_the_first_failed_append() {
         80,
     );
 }
+
+#[test]
+fn a_put_into_a_damaged_queue_is_inconsistent() {
+    check_transport(
+        "tests/beanstalkd/log_insert_damage.rails",
+        include_str!("beanstalkd/log_insert_damage.rails"),
+        5,
+    );
+}
