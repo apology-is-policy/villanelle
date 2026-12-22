@@ -21251,6 +21251,32 @@ interface; the suite does not run it.
 
 STEPS-CP3 BREAKS-CP3 Drafted by Astra.
 
+### 16.610 Associated types, and local names in the printed core, 22 December 2026
+
+- *Cycles and siblings* (RS33). `type bag := tag<bag>` is refused ([U25]) in a
+  file that has no type `bag`, even where `tag` stores nothing of its argument.
+  A struct `bag` of the caller took the place of the name before.
+  `type item := row` and `type bag := [item]` may stand in either order. The
+  limits are those of v1's traits. The depth and the length are counted before a
+  type is written out, since each reference can double the length.
+- *A type given by its own name* (RS33). In `type state := state` the name on
+  the right is the struct `state` of that file, as the program of
+  `library_reduction.rs` has it. The first draft of this checkpoint refused it
+  as a cycle. The published reader accepted it in the entry file and took the
+  caller's type in a library. The pass that gives the declarations of each file
+  their core names decides it now, since only that pass knows the file.
+- *A field in the printed core* (RS34). With a local `mark` and a generic
+  variant `mark<t>`, `mark.vacant` ran and checked, but `vn2 print` refused it
+  for want of an instance. The printer keeps the names of locals now, and those
+  of the task set in `Δ await next pool`.
+- *A callable parameter beside a generic control* (RS35). In a control with the
+  parameter `f`, `f(19)` calls the parameter. It reached the generic control
+  `f<t>` of the file before.
+
+13 new tests.
+
+STEPS-CP4 BREAKS-CP4 Drafted by Astra, but for the type given by its own name.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

@@ -1040,6 +1040,23 @@ impl Renamer<'_> {
                     name, value, line, ..
                 }) => {
                     if let Some(value) = value {
+                        // [U25] A type cannot be given by itself. Its own
+                        // name is the type of this file, where it has one,
+                        // or a resource of the host. A caller's type does
+                        // not count, so decide it before the files merge.
+                        if lookup(self.own, name, &[Kind::Struct, Kind::Variant]).is_some()
+                            || matches!(self.hosts.get(name), Some((_, TopDecl::Resource(..))))
+                        {
+                            self.parameters.retain(|parameter| parameter != name);
+                        } else if super::written_components(value)
+                            .any(|ty| matches!(ty, Type::Named(own) if own == name))
+                        {
+                            return fail(
+                                *line,
+                                "U25",
+                                format!("the associated type `{name}` depends on itself"),
+                            );
+                        }
                         self.exposing = exposed.map(|exposed| format!("{exposed} `{name}`"));
                         let renamed = self.ty(value, *line);
                         self.exposing = None;
