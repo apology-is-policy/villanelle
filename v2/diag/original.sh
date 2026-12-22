@@ -13,6 +13,7 @@ for name in "$@"; do
         both) v2/applications/beanstalkd/host/build.sh "$vn2" "$out/queue" && CC=clang TEST_CC=gcc "$t/both.sh" "$repo/original" "$out/queue" ;;
         log_account) "$t/log_account.sh" "$repo/original" "$vn2" ;;
         legacy)
+            sudo apt-get update -qq && sudo apt-get install -y -qq libevent-dev > /dev/null &&
             git clone --quiet --depth 1 --branch v1.4.6 https://github.com/beanstalkd/beanstalkd.git "$out/old" &&
             test "$(git -C "$out/old" rev-parse HEAD)" = b4dbe7ec2ac6193c262b49cfdaede31a1af0e5f5 &&
             printf '%s\n' '#define VERSION "1.4.6"' '#define HAVE_STDINT_H 1' > "$out/config.h" &&

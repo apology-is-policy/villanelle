@@ -24,5 +24,4 @@ jobs:
           path: original
           persist-credentials: false
       - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
-      - run: sudo apt-get install -y -qq libevent-dev
       - run: v2/diag/original.sh ${{ matrix.programs }}
