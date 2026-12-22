@@ -57,12 +57,13 @@ fn main() {
                 let fresh = path.with_extension(i.to_string());
                 assert_eq!(write(writer, &fresh, action, mode), pair);
             }
+            let body = if mode == 0 && action != 6 { 11 } else { 8 };
             // All the saved deadlines are in the first six seconds of 1970.
             configured(server, &path, 65535, 601, |p| {
-                check(p, action, mode, 601, 11, 12)
+                check(p, action, mode, 601, body, 12, true)
             });
             run(server, &path.with_extension("1"), |p| {
-                check(p, action, mode, 4096, 11, 12)
+                check(p, action, mode, 4096, body, 12, true)
             });
         }
     }

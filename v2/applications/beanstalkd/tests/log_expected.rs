@@ -5,15 +5,22 @@ use crate::{
 };
 use std::net::TcpStream;
 
-pub fn check(p: &mut TcpStream, action: u8, mode: u8, limit: u64, body: u64, writer: u64) {
+pub fn check(
+    p: &mut TcpStream,
+    action: u8,
+    mode: u8,
+    limit: u64,
+    file: u64,
+    writer: u64,
+    first_written: bool,
+) {
     // When the job was removed before the second write, the edit
     // wrote nothing. The first entry is still in force.
     let (action, mode) = if action == 6 { (0, 1) } else { (action, mode) };
     let mut peer = Peer::new(p.peer_addr().unwrap());
     let stats = peer.document(b"stats\r\n");
-    let empty = mode == 2;
+    let empty = !first_written || mode == 2;
     let buried = !empty && action == 7;
-    let file = if mode == 0 { body } else { 8 };
     field(
         &stats,
         "binlog-oldest-index",
@@ -64,5 +71,10 @@ pub fn check(p: &mut TcpStream, action: u8, mode: u8, limit: u64, body: u64, wri
         expect(p, b"peek 2\r\n", b"FOUND 2 2\r\n\0\xff\r\n");
     }
     peer.quit();
-    expect(p, b"put 4 0 1 1\r\nx\r\n", b"INSERTED 3\r\n");
+    let answer = if first_written {
+        b"INSERTED 3\r\n"
+    } else {
+        b"INSERTED 1\r\n"
+    };
+    expect(p, b"put 4 0 1 1\r\nx\r\n", answer);
 }

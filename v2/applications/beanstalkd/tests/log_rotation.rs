@@ -7,11 +7,23 @@ use log_expected::check;
 use log_server::{configured, run};
 use std::{env, ffi::OsString, fs, path::Path, process::Command};
 
-fn write(writer: &OsString, path: &Path, action: u8, mode: u8, limit: u32) -> Vec<Vec<u8>> {
+fn write(
+    writer: &OsString,
+    path: &Path,
+    action: u8,
+    mode: u8,
+    limit: u32,
+    stop: u8,
+) -> Vec<Vec<u8>> {
     fs::create_dir(path).unwrap();
     let out = Command::new(writer)
         .arg(path)
-        .args([action.to_string(), mode.to_string(), limit.to_string()])
+        .args([
+            action.to_string(),
+            mode.to_string(),
+            limit.to_string(),
+            stop.to_string(),
+        ])
         .output()
         .unwrap();
     assert!(
@@ -40,30 +52,39 @@ fn main() {
     for limit in [180, 263, 264, 271, 272] {
         for action in 0..=8 {
             for mode in 0..=4 {
-                let path = root.join(format!("history-{limit}-{action}-{mode}"));
-                let files = write(&writers[0], &path, action, mode, limit);
-                for (i, writer) in writers.iter().enumerate().skip(1) {
-                    let fresh = path.with_extension(i.to_string());
-                    assert_eq!(write(writer, &fresh, action, mode, limit), files);
+                for stop in 0..=if mode < 3 { 2 } else { 3 } {
+                    let path = root.join(format!("history-{limit}-{action}-{mode}-{stop}"));
+                    let files = write(&writers[0], &path, action, mode, limit, stop);
+                    for (i, writer) in writers.iter().enumerate().skip(1) {
+                        let fresh = path.with_extension(i.to_string());
+                        assert_eq!(write(writer, &fresh, action, mode, limit, stop), files);
+                    }
+                    let edit = action != 6 && stop != 1;
+                    let migrated = edit && matches!(mode, 0 | 3) && limit < 272;
+                    let transferred = edit && matches!(mode, 1 | 4) && limit < 264;
+                    let next = if migrated || transferred { 10 } else { 9 };
+                    let body = if migrated && stop != 2 { 9 } else { 8 };
+                    assert_eq!(files.len() as u64, next - 8);
+                    // The first put on restart needs more than 180 bytes
+                    // for the seven-byte default name, body and deletion.
+                    // The last successful record determines the live job.
+                    // A failed migration can leave a file with only its version.
+                    let (saved, last) = match stop {
+                        1 | 2 => (0, 1),
+                        3 => (action, mode - 3),
+                        _ => (action, mode.min(2)),
+                    };
+                    configured(server, &path, 65535, 601, |p| {
+                        check(p, saved, last, 601, body, next, stop != 1)
+                    });
+                    run(server, &path.with_extension("1"), |p| {
+                        check(p, saved, last, 4096, body, next, stop != 1)
+                    });
+                    trials += 1;
                 }
-                let migrated = action != 6 && matches!(mode, 0 | 3) && limit < 272;
-                let transferred = action != 6 && matches!(mode, 1 | 4) && limit < 264;
-                let next = if migrated || transferred { 10 } else { 9 };
-                let body = if migrated { 9 } else { 8 };
-                assert_eq!(files.len() as u64, next - 8);
-                // The first put on restart needs more than 180 bytes
-                // for the seven-byte default name, body and deletion.
-                let last = mode.min(2);
-                configured(server, &path, 65535, 601, |p| {
-                    check(p, action, last, 601, body, next)
-                });
-                run(server, &path.with_extension("1"), |p| {
-                    check(p, action, last, 4096, body, next)
-                });
-                trials += 1;
             }
         }
     }
-    assert_eq!(trials, 225);
-    println!("1350 histories from six builds, 450 upstream restarts, 450 first puts");
+    assert_eq!(trials, 765);
+    println!("4590 histories from six builds, 1530 upstream restarts, 1530 first puts");
 }
