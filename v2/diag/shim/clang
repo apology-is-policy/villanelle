@@ -1,9 +1,11 @@
 #!/bin/bash
 # Diagnostic only: the clang of the kernels' drivers. CLANG_HOME names another LLVM; SHIFT moves the code of a module
-# by that many bytes modulo 64 (lld puts the .text of an object before its functions' own sections).
+# by that many bytes modulo 64 (lld puts the .text of an object before its functions' own sections). LTO replaces the
+# harness's -flto (`-flto=thin`, or `none` for two objects).
 D=$(dirname "$0"); C=/usr/bin/clang; [ -n "$CLANG_HOME" ] && C=$CLANG_HOME/bin/clang
 A=()
 for a in "$@"; do
+  if [ -n "$LTO" ] && [ "$a" = -flto ]; then [ "$LTO" = none ] && continue; a=$LTO; fi
   if [ -n "$SHIFT" ] && [[ $a == *.ll ]]; then
     { printf 'module asm ".text"\nmodule asm ".balign 64"\nmodule asm ".skip %s"\n' "$SHIFT"; cat "$a"; } > "$a.shifted.ll"; a=$a.shifted.ll
   fi
