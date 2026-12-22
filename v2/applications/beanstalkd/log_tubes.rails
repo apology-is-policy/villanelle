@@ -1,0 +1,64 @@
+import "buried.rails" as list
+import "jobs.rails" as jobs
+import "log_jobs.rails" as records
+import "replay_queues.rails" as queues
+import "store.rails" as store
+import "tube_stats.rails" as stats
+import "tubes.rails" as catalog
+
+┄ A restart has no clients and cannot leave a job reserved.
+control verify(s: &records.book) ■ valid │ inconsistent
+│ Δ catalog.shape(s.tubes): valid │ inconsistent → ■ inconsistent
+│ ∀ slot ∈ s.tubes.order
+│ ║ Δ catalog.check(s.tubes, slot): live │ missing → ■ inconsistent │ inconsistent → ■ inconsistent
+│ ║ ? slot ≠ 0 ∧ s.tubes.states[slot].recovered = 0 → ■ inconsistent
+│ ║ Δ stats.job_counts(s.pool, s.tubes.states[slot])
+│ ║ ├ counted {counts}
+│ ║ └ inconsistent → ■ inconsistent
+│ ║ ? counts.total ≠ 0 ∨ counts.deletes ≠ 0 ∨ counts.reserved ≠ 0 → ■ inconsistent
+│ ■ valid
+╵
+
+┄ Take the front off the global ring before using its links for
+┄ the buried queue. Keep each tube's recovered count unchanged.
+control install(s: &~records.book, head: usize, count: usize, now: i64)
+    ■ placed {front: usize, remaining: usize} │ inconsistent
+│ ? head ≥ len(s.targets) ∨ head ≥ len(s.pool.directory.rows) → ■ inconsistent
+│ Δ s.pool.directory.rows[head]: live {j} │ vacant → ■ inconsistent │ receiving → ■ inconsistent
+│ Δ jobs.locate(s.pool.directory, j.id): found {key} │ missing → ■ inconsistent
+│ ? key.slot ≠ head → ■ inconsistent
+│ Δ records.owner(s, key): found {slot} │ inconsistent → ■ inconsistent
+│ Δ list.remove_slot(~s.pool.links, head, count, head)
+│ ├ removed {front, length}
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+│ Δ queues.place(~s.pool, ~s.tubes.states[slot], key, s.targets[head], now)
+│ ├ placed       → ■ placed {front, length}
+│ └ inconsistent → ■ inconsistent
+╵
+
+┄ All deadlines use one sample taken after the last file was read.
+┄ Only a complete set of queues can leave this control.
+pub control finish(state: records.book, now: i64)
+    ■ ready {pool: store.pool, tubes: catalog.directory} │ inconsistent
+│ ~s := state
+│ n := len(s.pool.directory.rows)
+│ ? n ≠ len(s.pool.links) ∨ n ≠ len(s.pool.places) ∨ n ≠ len(s.targets) → ■ inconsistent
+│ ? s.count ≠ len(s.pool.directory.index) ∨ s.count > n → ■ inconsistent
+│ ? len(s.pool.directory.free) ≠ n - s.count → ■ inconsistent
+│ ? s.pool.total_jobs ≠ 0 ∨ s.pool.total_deletes ≠ 0 → ■ inconsistent
+│ ~head := s.head
+│ ~left := s.count
+│ ↻ walk
+│ ║ ? left = 0 →
+│ ║ ┆ ? head ≠ usize.max → ■ inconsistent
+│ ║ ┆ Δ verify(s): valid │ inconsistent → ■ inconsistent
+│ ║ ┆ records.book {pool, tubes, first, count, targets} := s
+│ ║ ┆ ■ ready {pool, tubes}
+│ ║ Δ install(~s, head, left, now)
+│ ║ ├ placed {next, remaining}
+│ ║ └ inconsistent → ■ inconsistent
+│ ║ head ← next
+│ ║ left ← remaining
+│ ║ ↑ walk
+╵

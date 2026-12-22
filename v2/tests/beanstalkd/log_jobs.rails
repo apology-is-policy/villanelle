@@ -1,0 +1,105 @@
+import "../../applications/beanstalkd/buried.rails" as list
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/log_record.rails" as log
+import "../../applications/beanstalkd/replay.rails" as replay
+import "../../applications/beanstalkd/replay_data.rails" as data
+import "../../applications/beanstalkd/store.rails" as store
+
+control add(
+    pool: &~store.pool, targets: &~[data.target], head: usize, count: usize, id: u64, tube: usize
+) ■ stored {front: usize, length: usize} │ broken
+│ r := log.record {id, 6, 0, 1000000000, 4, -11, 78, 4, 3, 2, 1, 0, 3}
+│ Δ replay.locate(pool, id): found {place} │ inconsistent → ■ broken
+│ Δ place: fresh │ known → ■ broken
+│ Δ replay.write(~pool, ~targets, head, count, place, tube, r, [0, 61], 10)
+│ ├ added {key, front, length} →
+│ │ ┆ ? key.id ≠ id ∨ key.slot ≠ count → ■ broken
+│ │ ┆ ■ stored {front, length}
+│ ├ updated      → ■ broken
+│ ├ invalid      → ■ broken
+│ └ inconsistent → ■ broken
+╵
+
+pub control replace(id: u64, tube: usize, state: u8, body: &[u8], damage: u8)
+    ■ seen {position: usize, file: u32, kind: u8, value: [u8]} │ refused │ stale │ broken
+│ Δ store.create(): made {~pool}
+│ ~targets: [data.target] := []
+│ Δ add(~pool, ~targets, usize.max, 0, 18, 2): stored {a, first} │ broken → ■ broken
+│ Δ add(~pool, ~targets, a, first, 7, 3): stored {b, second} │ broken → ■ broken
+│ Δ add(~pool, ~targets, b, second, 9, 2): stored {head, n} │ broken → ■ broken
+│ ? head ≠ 0 ∨ n ≠ 3 ∨ len(targets) ≠ 3 → ■ broken
+│ ? damage = 1 →
+│ ┆ Δ pool.directory.index.insert(51, 2): inserted │ replaced → ■ broken
+│ Δ replay.locate(pool, id): found {place} │ inconsistent → ■ stale
+│ ? damage = 1 → ■ broken
+│ ~at := place
+│ ? damage = 2 → at ← replay.destination.known {jobs.ticket {id, 7}}
+│ ? damage = 3 → at ← replay.destination.known {jobs.ticket {id, 2}}
+│ ? damage = 4 → at ← replay.destination.fresh
+│ ? damage = 5 → targets.push(data.target.ready)
+│ ~count := n
+│ ? damage = 6 → count ← 2
+│ r := log.record {id, 8, 0, 2000000000, 4, -3, 91, 6, 4, 3, 2, 1, state}
+│ ~changed := false
+│ Δ replay.write(~pool, ~targets, head, count, at, tube, r, body, 15)
+│ ├ updated      → changed ← true
+│ ├ added        → ■ broken
+│ ├ invalid
+│ └ inconsistent → ■ stale
+│ ? len(pool.directory.index) ≠ 3 ∨ len(targets) ≠ 3 ∨ pool.directory.next_id ≠ 19 → ■ broken
+│ ~i: usize := 0
+│ ids: [u64] := [18, 7, 9]
+│ ∀ number ∈ ids
+│ ║ Δ list.neighbors(pool.links, head, n, i)
+│ ║ ├ linked {before, after}
+│ ║ ├ missing      → ■ broken
+│ ║ └ inconsistent → ■ broken
+│ ║ ? i ≥ 3 → ■ broken
+│ ║ ? after ≠ (i + 1) mod 3 ∨ before ≠ (i + 2) mod 3 → ■ broken
+│ ║ Δ jobs.read(pool.directory, jobs.ticket {number, i}): found {j} │ missing → ■ broken
+│ ║ ? i ≥ len(targets) → ■ broken
+│ ║ ? i = 1 ∧ j.tube ≠ 3 ∨ i ≠ 1 ∧ j.tube ≠ 2 → ■ broken
+│ ║ ? ¬changed ∨ j.id ≠ id →
+│ ║ ┆ ? j.priority ≠ 6 ∨ j.buries ≠ 1 ∨ j.file ≠ 10 ∨ len(j.data) ≠ 2 → ■ broken
+│ ║ ┆ ? j.data[0] ≠ 0 ∨ j.data[1] ≠ 61 → ■ broken
+│ ║ ┆ Δ targets[i]: buried │ ready → ■ broken │ delayed → ■ broken
+│ ║ i ← i + 1
+│ ? ¬changed → ■ refused
+│ Δ jobs.locate(pool.directory, id): found {key} │ missing → ■ broken
+│ Δ jobs.read(pool.directory, key): found {job} │ missing → ■ broken
+│ ? job.priority ≠ 8 ∨ job.buries ≠ 2 ∨ key.slot ≥ len(targets) → ■ broken
+│ ~code: u8 := 1
+│ Δ targets[key.slot]
+│ ├ ready
+│ ├ buried → code ← 3
+│ └ delayed {until} →
+│   ┆ ? until ≠ 91 → ■ broken
+│   ┆ code ← 4
+│ ■ seen {key.slot, job.file, code, clone(job.data)}
+╵
+
+//! run replace(18, 2, 1, [18, 1], 0) => done seen {0, 15, 1, [18, 1]}
+//! run replace(18, 2, 2, [18, 2], 0) => done seen {0, 15, 1, [18, 2]}
+//! run replace(18, 2, 3, [18, 3], 0) => done seen {0, 15, 3, [18, 3]}
+//! run replace(18, 2, 4, [18, 4], 0) => done seen {0, 15, 4, [18, 4]}
+//! run replace(7, 3, 1, [7, 1], 0) => done seen {1, 15, 1, [7, 1]}
+//! run replace(7, 3, 2, [7, 2], 0) => done seen {1, 15, 1, [7, 2]}
+//! run replace(7, 3, 3, [7, 3], 0) => done seen {1, 15, 3, [7, 3]}
+//! run replace(7, 3, 4, [7, 4], 0) => done seen {1, 15, 4, [7, 4]}
+//! run replace(9, 2, 1, [9, 1], 0) => done seen {2, 15, 1, [9, 1]}
+//! run replace(9, 2, 2, [9, 2], 0) => done seen {2, 15, 1, [9, 2]}
+//! run replace(9, 2, 3, [9, 3], 0) => done seen {2, 15, 3, [9, 3]}
+//! run replace(9, 2, 4, [9, 4], 0) => done seen {2, 15, 4, [9, 4]}
+//! run replace(18, 3, 4, [0, 9], 0) => done refused {}
+//! run replace(7, 2, 3, [5, 6], 0) => done refused {}
+//! run replace(9, 0, 1, [9, 9], 0) => done refused {}
+//! run replace(9, 2, 0, [4, 7], 0) => done refused {}
+//! run replace(7, 3, 5, [5, 2], 0) => done refused {}
+//! run replace(18, 2, 4, [1], 0) => done refused {}
+//! run replace(9, 2, 1, [2, 3, 4], 0) => done refused {}
+//! run replace(51, 3, 4, [17, 0], 1) => done stale {}
+//! run replace(7, 3, 4, [17, 0], 2) => done stale {}
+//! run replace(7, 3, 4, [17, 0], 3) => done stale {}
+//! run replace(7, 3, 4, [17, 0], 4) => done stale {}
+//! run replace(7, 3, 4, [17, 0], 5) => done stale {}
+//! run replace(7, 3, 4, [17, 0], 6) => done stale {}
