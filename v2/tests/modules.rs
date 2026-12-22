@@ -3433,3 +3433,103 @@ fn a_text_or_cell_expression_looks_in_its_own_file_rs40() {
         separate_function_rs40(name, body);
     }
 }
+
+#[test]
+fn the_entry_control_cannot_take_a_library_binding_or_decision_rs40() {
+    for (library, entry) in [
+        (
+            "pub control bound() ■ answer {n:u32}
+│ cx := cell(u32(7))
+│ ■ answer {contents(cx)}
+╵",
+            "pub control cell(n:u32) ■ value {v:cell<u32>}
+│ ■ value {cell(u32(99))}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ n:u32 := 7
+│ current := cell(n)
+│ ? contents(current) ≠ 99 → ■ answer {98}
+│ forward unit.bound()
+╵",
+        ),
+        (
+            "pub control bound() ■ answer {n:u32}
+│ cx := cell(u32(7))
+│ result := contents(cx)
+│ ■ answer {result}
+╵",
+            "pub control contents(n:cell<u32>) ■ good {v:u32}
+│ ■ good {99}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ forward unit.bound()
+╵",
+        ),
+        (
+            "pub control bound() ■ answer {n:u32}
+│ f:f64 := 1.0
+│ Δ total_order(f, f): before → ■ answer {98} │ equal → ■ answer {7} │ after → ■ answer {99}
+╵",
+            "pub control total_order(x:f64, y:f64) ■ before │ equal │ after
+│ ■ after
+╵
+
+pub control sample() ■ answer {n:u32}
+│ forward unit.bound()
+╵",
+        ),
+    ] {
+        done_and_accepted_rs29(entry, library);
+        let private = library.replace("pub control bound", "control bound");
+        refused_rs29(entry, &private, "U22", "is not `pub`");
+    }
+}
+
+#[test]
+fn a_control_and_the_outcome_it_captures_keep_the_c_names_rs40() {
+    let source = "pub outcome cell: chosen {v:u32}
+
+pub control cell(n:u32) ■ cell
+│ ■ chosen {99}
+╵
+
+pub control read(data:outcome<cell>) ■ chosen {v:u32}
+│ Δ ▾data: chosen {k}
+│ ■ chosen {k}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ n:u32 := 7
+│ note := capture cell(n)
+│ v := read(▾note)
+│ ? v ≠ 99 → ■ answer {98}
+│ forward unit.bound()
+╵";
+    let library = "pub control bound() ■ answer {n:u32}
+│ cx := cell(u32(7))
+│ ■ answer {contents(cx)}
+╵";
+    done_and_accepted_rs29(source, library);
+    refused_rs29(
+        &source.replace("capture cell(n)", "capture cell(false)"),
+        library,
+        "C1",
+        "a bool stands where u32 is expected",
+    );
+    let files = module_pair_rs29(source, library, "");
+    let elab = surface::elaborate_with_files("entry.rails", &mut read_from_send(&files)).unwrap();
+    let core = elab.closed_program().unwrap().print();
+    assert!(core.contains("capture entry__cell("), "{core}");
+    let program = elab.resolve().unwrap();
+    let header = villanelle_v2::codegen::emit_c_header(&program, 64);
+    for text in [
+        "vn2_call_cell(uint32_t n,",
+        "#define VN2_CELL_CHOSEN 0",
+        "vn2_call_read(const struct vn2_outcome_cell * data,",
+    ] {
+        assert!(header.contains(text), "{text} missing in {header}");
+    }
+    assert!(!header.contains("vn2_call_entry__cell"));
+}
