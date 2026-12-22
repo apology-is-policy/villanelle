@@ -77,7 +77,7 @@ pub control apply(op: u8, kind: u8)
 │ Δ ticket.seed(~q, ~book, ~foreign, key, 2): ready │ broken → ■ broken
 │ Δ damage.harm(~q, key, kind): set │ broken → ■ broken
 │ Δ damage.group(256, kind ≠ 2): opened {~w} │ broken → ■ broken
-│ Δ known.enter(~w, q.pool.directory)
+│ Δ known.enter(~w, ~q.pool.directory)
 │ ├ entered
 │ └ broken →
 │   ┆ Δ series.close(▾w, false): closed → ■ broken │ failed → ■ broken
@@ -121,7 +121,7 @@ pub control follow()
 │ Δ held.create(31): made {~foreign}
 │ Δ ticket.seed(~q, ~book, ~foreign, key, 2): ready │ broken → ■ broken
 │ Δ damage.group(88, true): opened {~w} │ broken → ■ broken
-│ Δ known.enter(~w, q.pool.directory)
+│ Δ known.enter(~w, ~q.pool.directory)
 │ ├ entered
 │ └ broken →
 │   ┆ Δ series.close(▾w, false): closed → ■ broken │ failed → ■ broken

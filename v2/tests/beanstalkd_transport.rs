@@ -1144,7 +1144,7 @@ fn a_kick_in_a_damaged_queue_blocks_the_journal() {
     check_transport(
         "tests/beanstalkd/log_kick_damage.rails",
         include_str!("beanstalkd/log_kick_damage.rails"),
-        68,
+        72,
     );
 }
 
@@ -1235,5 +1235,14 @@ fn count_the_surviving_prefix_and_each_writer_once_before_copying() {
         "tests/beanstalkd/log_maintenance.rails",
         include_str!("beanstalkd/log_maintenance.rails"),
         192,
+    );
+}
+
+#[test]
+fn a_running_server_keeps_only_the_files_that_its_jobs_need() {
+    check_transport(
+        "tests/beanstalkd/log_upkeep.rails",
+        include_str!("beanstalkd/log_upkeep.rails"),
+        42,
     );
 }
