@@ -646,3 +646,26 @@ fn a_failed_sync_keeps_the_interrupted_calls_and_the_selected_file_distinct() {
         "120 pairs of sync decisions across two open files\n",
     );
 }
+
+#[test]
+fn the_listener_syncs_after_the_selected_interval_on_both_sockets() {
+    fixture(
+        "log_interval",
+        &[
+            "listener",
+            "read",
+            "write",
+            "incoming",
+            "alarm",
+            "process",
+            "drain",
+            "hangup",
+            "directory",
+            "writer",
+            "scan",
+            "segment",
+        ],
+        Some("applications/beanstalkd/server.rails"),
+        "32 listener runs checked the sync calls after five writes\n",
+    );
+}
