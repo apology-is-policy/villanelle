@@ -21525,6 +21525,31 @@ Three change no run: two answers that a sorted listing and an empty book cannot
 give, and an end of the file that the next step finds as well.
 Drafted by Astra.
 
+### 16.620 What a restart must know before it opens a file for writing, 22 December 2026
+
+- *The oldest file.* `log_tubes.resume` finds the first file that still holds
+  the body of a live job. File 0 can be that file. A body in a file at or past
+  the number of the next writer is refused.
+- *Room for deletions.* A deletion writes 84 bytes, and it must not fail for
+  want of space. So a start reserves 84 bytes for each live job, in as many
+  files as that needs. `log_preallocate.plan` computes the last file, the
+  number of records that fit into one and the number in the last, without
+  rounding a count that is near the largest. It refuses a file size that holds
+  no record and a number past the largest file number.
+- *The queue.* `log_resume.rails` joins both to a queue with no clients and no
+  commands counted. The next ID and the jobs are those of the log.
+
+Fixtures: `log_oldest` (79 cases), `log_preallocate` (219), `log_resume` (116)
+and `log_session` (88), in which a first client reads what was recovered from
+both versions of the log. `log_oldest.sh`, `log_preallocate.sh` and
+`log_session.sh` compare the same with 12 directories and 92 restarts of the
+original.
+
+Of 59 breaks 44 fail a case and five do not elaborate. Ten change no run: seven
+make the contract of `plan` say less, two are answers that the checks before
+them exclude, and one assigns a number equal to the old one.
+Drafted by Astra.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
