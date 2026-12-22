@@ -4,7 +4,7 @@ mod observer;
 
 use log_server::{expect, run};
 use observer::{Peer, field, value};
-use std::{env, fs, net::TcpStream, path::Path};
+use std::{env, ffi::OsString, fs, net::TcpStream, path::Path, process::Command};
 
 const NAMES: [&str; 9] = [
     "red", "gone", "blue", "red", "green", "default", "red", "gold", "red",
@@ -160,14 +160,58 @@ fn records(data: &[u8]) {
     assert!(data[at..].iter().all(|&b| b == 0));
 }
 
+fn compare(readers: &[OsString], dir: &Path, mut data: Vec<u8>) {
+    if readers.is_empty() {
+        return;
+    }
+    let damaged = dir.join("damaged");
+    fs::create_dir(&damaged).unwrap();
+    // The full record for job 3 begins at 187. Its state byte follows
+    // the length, the name "blue" and 76 bytes of metadata.
+    let state = 187 + 4 + 4 + 76;
+    assert_eq!(data[state], 1);
+    data[state] = 255;
+    fs::write(damaged.join("binlog.1"), data).unwrap();
+    for reader in readers {
+        for (root, mode, line) in [
+            (
+                dir,
+                "good",
+                "Five tubes, seven jobs, next ID 10, next writer 2.\n",
+            ),
+            (damaged.as_path(), "bad", "Rejected file 1 at offset 187.\n"),
+        ] {
+            let out = Command::new(reader).arg(root).arg(mode).output().unwrap();
+            assert!(
+                out.status.success(),
+                "{reader:?} {mode}: {}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            assert_eq!(out.stdout, line.as_bytes());
+        }
+    }
+    fs::remove_dir_all(&damaged).unwrap();
+    println!(
+        "{} {} checked the snapshot and rejected the damaged copy.",
+        readers.len(),
+        if readers.len() == 1 {
+            "reader"
+        } else {
+            "readers"
+        }
+    );
+}
+
 fn main() {
     let args: Vec<_> = env::args_os().collect();
-    assert_eq!(args.len(), 2, "usage: log_tubes UPSTREAM");
+    assert!(args.len() >= 2, "usage: log_tubes UPSTREAM [READER ...]");
     let server = Path::new(&args[1]);
     let dir = env::temp_dir().join(format!("vn2_tubes_{}", std::process::id()));
     fs::create_dir(&dir).unwrap();
     run(server, &dir, write);
-    records(&fs::read(dir.join("binlog.1")).unwrap());
+    let data = fs::read(dir.join("binlog.1")).unwrap();
+    records(&data);
+    compare(&args[2..], &dir, data);
     run(server, &dir, |p| {
         inspect(p, true);
         expect(p, b"put 1 0 30 1\r\nx\r\n", b"INSERTED 10\r\n");
