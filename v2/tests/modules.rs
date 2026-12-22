@@ -7558,9 +7558,12 @@ pub control sample() ■ answer {n: u32}
 │ control count(with: &self) ■ got {n: u32}
 ╵
 
-control use<t: sized>(s: &t, pool: &tasks<work>) ■ answer {n: usize}
+async control use<t: sized>(s: &t) ■ answer {n: usize}
+│ ~pool: tasks<work> := tasks()
 │ n := count(pool)
 │ Δ s.count(): got {m}
+│ ↻ drain
+│ ║ Δ await next pool: done → ↑ drain │ empty → □
 │ ■ answer {n}
 ╵
 
@@ -7598,8 +7601,7 @@ pub control sample() ■ answer {n: u32}
 /// Errors come in the order of the names of the generic declarations.
 #[test]
 fn the_first_error_does_not_depend_on_the_order_of_the_templates() {
-    let error = resolved(
-        "control zeta<t>(x: &t) ■ got {n: u32}
+    let entry = "control zeta<t>(x: &t) ■ got {n: u32}
 │ ■ got {true}
 ╵
 
@@ -7609,10 +7611,16 @@ control alpha<t>(x: &t) ■ got {n: u32}
 
 pub control sample() ■ answer {n: u32}
 │ ■ answer {7}
-╵",
-    )
-    .expect_err("a bool for a number");
-    assert!(error.contains("line 10:"), "{error}");
+╵";
+    let files = module_pair_rs29(entry, SPARE, "");
+    let report =
+        script::check_surface_with_files("entry.rails", &files[0].1, &mut read_from_send(&files));
+    assert_eq!(report.failures.len(), 1, "{:?}", report.failures);
+    assert!(
+        report.failures[0].contains("line 8: a bool stands where u32 is expected"),
+        "{:?}",
+        report.failures
+    );
 }
 
 /// [W14] No bound could call a control of a trait that takes a callable
