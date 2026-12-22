@@ -5240,7 +5240,7 @@ Closed on 22 December 2026. The limit had three causes, one behind the other:
 `write` takes 2,491 nodes now. With a sixth arm that empties the vector it is
 refused by [P5], as its stuck run asks, with 1,889. Forty such writes check, and
 so do ten conditional writes to a count and to a vector of the same struct. The
-fourteen tests of `v2/tests/reads.rs` hold it. Each program there runs in both
+seventeen tests of `v2/tests/reads.rs` hold it. Each program there runs in both
 semantics and is decided within 200,000 nodes, and every reading of one that is
 accepted is proved by the solver and the kernel from the definitions of the
 names; the last five prove the readings of the library, of the suites and of
