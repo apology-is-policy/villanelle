@@ -319,12 +319,17 @@ impl Solver {
         false
     }
 
-    fn fixed(&self, constrained: &HashSet<TermId>, model: &BTreeMap<TermId, Int>) -> Fixed {
+    fn fixed(
+        &self,
+        constrained: &HashSet<TermId>,
+        kept: &BTreeSet<TermId>,
+        model: &BTreeMap<TermId, Int>,
+    ) -> Fixed {
         let mut fixed = Fixed::default();
-        for (id, term) in self.terms.iter().enumerate() {
-            if !constrained.contains(&id) {
-                continue;
-            }
+        let first = (0..self.terms.len()).filter(|id| constrained.contains(id));
+        let then = kept.iter().copied().filter(|id| !constrained.contains(id));
+        for id in first.chain(then) {
+            let term = &self.terms[id];
             let value = model.get(&id).cloned().unwrap_or_default();
             if let Some(content) = self.content_of(id, model) {
                 fixed.known.entry(content).or_insert_with(|| value.clone());
@@ -416,12 +421,17 @@ impl Solver {
             }
         }
 
+        // The fields and lengths that a definition gave their value in the
+        // last round. They keep it: the guards below are read in the values
+        // as they are, and one that speaks of such a term would be read in
+        // a value that its definition does not give.
+        let mut kept: BTreeSet<TermId> = BTreeSet::new();
         for _ in 0..8 {
             let mut changed = self.number_symbolic(&symbolic, int_model);
-            let mut fixed = self.fixed(&constrained, int_model);
+            let mut fixed = self.fixed(&constrained, &kept, int_model);
 
             for (id, term) in self.terms.iter().enumerate() {
-                if constrained.contains(&id) {
+                if constrained.contains(&id) || kept.contains(&id) {
                     continue;
                 }
                 let val = match term {
@@ -593,6 +603,15 @@ impl Solver {
                     changed = true;
                 }
             }
+            if keep() {
+                kept = defined
+                    .iter()
+                    .copied()
+                    .filter(|id| {
+                        matches!(self.terms[*id], AtomTerm::Field { .. } | AtomTerm::Len(_))
+                    })
+                    .collect();
+            }
 
             // A struct of which nothing is said but its fields is the
             // number of its content, as a constructor term of those fields
@@ -633,4 +652,9 @@ impl Solver {
             None => model.get(&id).cloned().unwrap_or_default(),
         }
     }
+}
+
+fn keep() -> bool {
+    static KEEP: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *KEEP.get_or_init(|| std::env::var("VN2_KEEP").is_ok_and(|v| v == "1"))
 }
