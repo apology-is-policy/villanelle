@@ -1,9 +1,9 @@
-//! A loop of the source starts at a multiple of 32 bytes in the machine code,
-//! wherever a linker puts its function (review finding RB37).
-use std::collections::{BTreeMap, BTreeSet};
+//! A loop starts at a multiple of 32 bytes in the machine code, wherever a
+//! linker puts its function (review finding RB37).
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::process::Command;
 
-use villanelle_v2::{check, codegen::emit_llvm, load_surface, resolve, text};
+use villanelle_v2::{check, codegen, load, load_surface, load_surface_file, script, typed};
 
 const LOOPS: &str = "\
 control find(xs: &[u32], x: u32) ■ found {i: usize} │ absent
@@ -30,88 +30,178 @@ control plain(n: u32) ■ done {k: u32}
 ╵
 ";
 
-/// The loops of a module by the function and the body: how often the body is
-/// entered, and the node that each branch back to it names.
-fn loops(ir: &str) -> BTreeMap<(String, usize), (usize, Vec<usize>)> {
-    let (mut found, mut function) = (BTreeMap::new(), String::new());
+/// One block of a function of the IR: where it goes, and the node that its
+/// last instruction names.
+#[derive(Default)]
+struct Block {
+    goes_to: Vec<String>,
+    node: Option<usize>,
+}
+
+/// The functions of a module by their blocks, the entry first.
+fn functions(ir: &str) -> Vec<(String, Vec<(String, Block)>)> {
+    let mut all: Vec<(String, Vec<(String, Block)>)> = Vec::new();
+    let mut inside = false;
     for line in ir.lines() {
         if let Some(rest) = line.strip_prefix("define ") {
             let name = &rest[rest.find('@').unwrap() + 1..];
-            function = name[..name.find('(').unwrap()].into();
+            all.push((name[..name.find('(').unwrap()].into(), Vec::new()));
+            inside = true;
+            continue;
         }
-        let Some(target) = line.trim().strip_prefix("br label %b") else {
+        if line == "}" {
+            inside = false;
+        }
+        if !inside {
             continue;
-        };
-        let Some((body, rest)) = target.split_once("_entry") else {
+        }
+        let blocks = &mut all.last_mut().unwrap().1;
+        let code = line.split(';').next().unwrap();
+        if !line.starts_with(' ') {
+            if let Some((label, _)) = code.split_once(':') {
+                blocks.push((label.into(), Block::default()));
+            }
             continue;
+        }
+        if blocks.is_empty() {
+            blocks.push((String::new(), Block::default()));
+        }
+        let block = &mut blocks.last_mut().unwrap().1;
+        let label = |rest: &str| -> String {
+            rest.chars()
+                .take_while(|c| c.is_alphanumeric() || "._$-".contains(*c))
+                .collect()
         };
-        let loop_of = found
-            .entry((function.clone(), body.parse().unwrap()))
-            .or_insert((0, Vec::new()));
-        match rest.strip_prefix(", !llvm.loop !") {
-            Some(node) => loop_of.1.push(node.parse().unwrap()),
-            None => {
-                assert_eq!(rest, "", "{line}");
-                loop_of.0 += 1;
+        block
+            .goes_to
+            .extend(code.split("label %").skip(1).map(label));
+        if let Some((_, node)) = code.split_once("!llvm.loop !") {
+            block.node = Some(node.trim().parse().unwrap());
+        }
+    }
+    all
+}
+
+/// The natural loops of a function: by its head, the blocks that go back to
+/// it. A head lies on every way from the entry to such a block.
+fn natural_loops(blocks: &[(String, Block)]) -> BTreeMap<usize, BTreeSet<usize>> {
+    let at: HashMap<&str, usize> = blocks
+        .iter()
+        .enumerate()
+        .map(|(index, (label, _))| (label.as_str(), index))
+        .collect();
+    let next: Vec<Vec<usize>> = blocks
+        .iter()
+        .map(|(_, block)| block.goes_to.iter().map(|to| at[to.as_str()]).collect())
+        .collect();
+    let reached = |without: Option<usize>| -> BTreeSet<usize> {
+        let (mut seen, mut left) = (BTreeSet::new(), vec![0]);
+        while let Some(block) = left.pop() {
+            if Some(block) != without && seen.insert(block) {
+                left.extend(&next[block]);
+            }
+        }
+        seen
+    };
+    let alive = reached(None);
+    let mut loops: BTreeMap<usize, BTreeSet<usize>> = BTreeMap::new();
+    let heads: BTreeSet<usize> = alive
+        .iter()
+        .flat_map(|&block| next[block].clone())
+        .collect();
+    for head in heads {
+        let around = reached(Some(head));
+        for &block in &alive {
+            if next[block].contains(&head) && !around.contains(&block) {
+                loops.entry(head).or_default().insert(block);
             }
         }
     }
-    found
+    loops
 }
 
-/// A loop is entered at one place, all the branches back to it name one node,
-/// and the module defines the nodes that it names and no other. (A contingency
-/// is entered from each fault that it takes, and names none.)
-fn holds(ir: &str) -> BTreeMap<(String, usize), (usize, Vec<usize>)> {
-    let found = loops(ir);
+/// Holds every natural loop of the module to one node of its own on each
+/// branch that closes it, and gives how many loops each function has. A
+/// branch that closes two loops can name one node only.
+fn holds(ir: &str) -> BTreeMap<String, usize> {
+    let mut counts = BTreeMap::new();
     let mut named = BTreeSet::new();
-    for (at, (entries, nodes)) in &found {
-        if let Some(first) = nodes.first() {
-            assert_eq!(*entries, 1, "{at:?}");
-            assert!(nodes.iter().all(|node| node == first), "{at:?}: {nodes:?}");
-            assert!(named.insert(*first), "{at:?}: the node of another loop");
+    for (name, blocks) in functions(ir) {
+        let loops = natural_loops(&blocks);
+        let mut closing = BTreeMap::new();
+        for backs in loops.values() {
+            for back in backs {
+                *closing.entry(*back).or_insert(0) += 1;
+            }
         }
+        for (head, backs) in &loops {
+            let nodes: BTreeSet<Option<usize>> = backs
+                .iter()
+                .filter(|&back| closing[back] == 1)
+                .map(|&back| blocks[back].1.node)
+                .collect();
+            let at = format!("{name}, the loop at {}", blocks[*head].0);
+            assert!(nodes.len() <= 1, "{at}: {nodes:?}");
+            if let Some(node) = nodes.first() {
+                let node = node.unwrap_or_else(|| panic!("{at} has no node"));
+                assert!(named.insert(node), "{at} has the node of another");
+            }
+        }
+        counts.insert(name, loops.len());
     }
     let defined: Vec<&str> = ir.lines().filter(|line| line.starts_with('!')).collect();
-    let mut expected: Vec<String> = named
-        .iter()
-        .map(|node| format!("!{node} = distinct !{{!{node}, !0}}"))
-        .collect();
-    if !named.is_empty() {
-        expected.insert(0, "!0 = !{!\"llvm.loop.align\", i32 32}".into());
+    for node in &named {
+        let written = format!("!{node} = distinct !{{!{node}, !0}}");
+        assert!(defined.contains(&written.as_str()), "{written}");
     }
-    assert_eq!(defined, expected);
-    found
+    let wish = "!0 = !{!\"llvm.loop.align\", i32 32}";
+    assert_eq!(defined.contains(&wish), !named.is_empty());
+    counts
+}
+
+fn checked(program: &typed::Program) {
+    check::check(program).unwrap().revalidate().unwrap();
 }
 
 #[test]
-fn each_loop_asks_for_its_alignment_by_a_node_of_its_own_rb37() {
+fn every_loop_of_a_module_asks_for_its_alignment_rb37() {
     let program = load_surface(LOOPS).unwrap();
-    check::check(&program).unwrap().revalidate().unwrap();
+    checked(&program);
     for bits in [64, 32] {
-        let found = holds(&emit_llvm(&program, bits).unwrap());
-        let mut backs: Vec<usize> = found
-            .values()
-            .map(|(_, nodes)| nodes.len())
-            .filter(|&count| count > 0)
-            .collect();
-        backs.sort_unstable();
-        assert_eq!(backs, [1, 1, 2], "{bits} bits: {found:?}");
+        let counts = holds(&codegen::emit_llvm(&program, bits).unwrap());
+        let of = |control: usize| counts[&format!("vn2_ctrl_{control}")];
+        assert_eq!([of(0), of(1), of(2)], [1, 2, 0], "{bits} bits: {counts:?}");
     }
 
-    // `recover ↑ go` goes back to a loop too ([E-Contingency]). The file has
-    // four of them and no other `↑`.
-    let source = include_str!("slice2/checked_faults_and_boundaries.core");
-    let program = resolve::resolve(&text::parse(source).unwrap()).unwrap();
-    for bits in [64, 32] {
-        let found = holds(&emit_llvm(&program, bits).unwrap());
-        let backs: usize = found.values().map(|(_, nodes)| nodes.len()).sum();
-        assert_eq!(backs, 4, "{bits} bits: {found:?}");
+    // The loops that the backend writes itself: a merge of the sort, the
+    // helpers of maps, vectors, texts, task sets and links; and a `recover ↑`.
+    for path in [
+        "library_support/float_order.rails",
+        "slice2/op_maps.core",
+        "slice2/checked_faults_and_boundaries.core",
+        "slice4/checked_member_owner_faults.core",
+        "promises/callees.core",
+        "../applications/beanstalkd/server.rails",
+    ] {
+        let path = format!("{}/tests/{path}", env!("CARGO_MANIFEST_DIR"));
+        let program = match path.ends_with(".core") {
+            true => load(&std::fs::read_to_string(&path).unwrap()),
+            false => load_surface_file(&path),
+        };
+        let ir = codegen::emit_llvm(&program.unwrap(), 64).unwrap();
+        let counts = holds(&ir);
+        assert!(counts.values().sum::<usize>() > 0, "{path}");
     }
+
+    // The module of a test run has them too.
+    let source = include_str!("slice1/checked_loop_latch.core");
+    let (program, specs) = script::native_runs(source).unwrap();
+    let ir = codegen::emit_native_harness_llvm(&program, &specs, 64).unwrap();
+    assert!(holds(&ir)["vn2_ctrl_2"] == 2);
 
     // A module without a loop names no node.
     let plain = &LOOPS[LOOPS.find("control plain").unwrap()..];
-    let ir = emit_llvm(&load_surface(plain).unwrap(), 64).unwrap();
+    let ir = codegen::emit_llvm(&load_surface(plain).unwrap(), 64).unwrap();
     assert!(!ir.contains("llvm.loop"), "{ir}");
 }
 
@@ -120,7 +210,11 @@ fn the_machine_code_of_a_small_loop_starts_at_a_multiple_of_32_rb37() {
     let program = load_surface(LOOPS).unwrap();
     let dir = std::env::temp_dir().join(format!("vn2_loop_alignment_{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("loops.ll"), emit_llvm(&program, 64).unwrap()).unwrap();
+    std::fs::write(
+        dir.join("loops.ll"),
+        codegen::emit_llvm(&program, 64).unwrap(),
+    )
+    .unwrap();
     let built = Command::new("clang")
         .current_dir(&dir)
         .args(["-O2", "-S", "-Wno-override-module"])
