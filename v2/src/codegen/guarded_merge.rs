@@ -2,8 +2,10 @@
 //! in an otherwise empty scratch vector. Between comparisons, the gap left
 //! among the elements of the input is exactly as long as the remaining buffer.
 //! Closing that gap recovers the reference's permutation even on termination.
-use super::{IrEmitter, RuntimeRegistry, emit_grown_capacity, emit_storage_check, type_size_align};
-use crate::typed::{ControlId, Kind, Program, Type};
+use super::{
+    IrEmitter, RuntimeRegistry, borrow_attributes, emit_grown_capacity, emit_storage_check,
+};
+use crate::typed::{ControlId, Program, Type};
 use std::fmt::Write as _;
 
 pub(super) fn emit<'a>(
@@ -28,18 +30,12 @@ pub(super) fn emit<'a>(
     let mut em = IrEmitter::new(program, reg);
     let u = em.usize_ty();
     let ll = em.llvm_ty(item);
-    let rule_ty = em.llvm_ty(&merge.parameters[5].ty);
-    let receiver = merge.parameters[5].ty.deref_type();
-    let rule_attrs =
-        if program.kind(receiver) == Kind::Copy && !program.contains_borrow_or_view(receiver) {
-            // This shared receiver consists of plain copyable fields. None can
-            // change while the runs are lent exclusively; LLVM may retain their
-            // values across a comparison and a raw movement into the gap.
-            let (size, align) = type_size_align(program, receiver, em.reg.usize_bits);
-            format!("noalias readonly align {align} dereferenceable({size}) ")
-        } else {
-            String::new()
-        };
+    // The rule is of a type that its program declares ([U25]), so its borrow
+    // is an address. Every comparison reads it, every move writes beside it. No
+    // move writes to it: the runs are lent exclusively, and a type that holds
+    // a cell implements no trait ([W16]). With that said, LLVM reads the rule
+    // once for a merge and not again for each element.
+    let rule_attrs = borrow_attributes(program, &merge.parameters[5].ty, em.reg.usize_bits);
     let extra = if term_tys[id].is_some() {
         ", ptr %out_term"
     } else {
@@ -47,7 +43,7 @@ pub(super) fn emit<'a>(
     };
     let _ = writeln!(
         out,
-        "define internal fastcc i32 @vn2_ctrl_{id}(ptr noalias %values, ptr noalias %scratch, {u} %first, {u} %middle, {u} %end, {rule_ty} {rule_attrs}%rule{extra}) nounwind {{\nentry:"
+        "define internal fastcc i32 @vn2_ctrl_{id}(ptr noalias %values, ptr noalias %scratch, {u} %first, {u} %middle, {u} %end, ptr noalias readonly {rule_attrs}%rule{extra}) nounwind {{\nentry:"
     );
     // An empty run needs no storage, even if a later call will need it.
     let _ = writeln!(
@@ -180,7 +176,7 @@ merge.buffer:
                 "%back.saved",
             )
         };
-        let mut args = vec![format!("{rule_ty} %rule")];
+        let mut args = vec!["ptr %rule".to_string()];
         let ty = &cmp.parameters[1].ty;
         for element in [left, right] {
             let value = em.borrow_at(element, ty);
