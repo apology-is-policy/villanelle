@@ -521,4 +521,21 @@ mod tests {
         solver.add_fact(bdd::TRUE, there);
         assert_eq!(solver.prove_readings(), Ok(4));
     }
+
+    #[test]
+    fn a_definition_of_the_body_excludes_histories_of_a_reading_rc58() {
+        let (mut solver, a, _) = body();
+        let n = solver.fresh_var("n".to_string(), None, false);
+        let there = solver.le(&LinearTerm::var(n), &LinearTerm::from_i128(3));
+        let x = name(&mut solver, &[(there, &a)]);
+        let y = name(&mut solver, &[(bdd::TRUE, &x)]);
+        claim(&solver, &x, &a);
+        claim(&solver, &y, &a);
+        refused(&solver, "is read where it may not be");
+
+        // The proof for `x` rests on the definitions of `x` alone, and the next
+        // question takes those of the body again.
+        solver.add_def_linear(bdd::TRUE, n, LinearTerm::from_i128(3));
+        assert_eq!(solver.prove_readings(), Ok(2));
+    }
 }

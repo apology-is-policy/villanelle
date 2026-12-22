@@ -408,6 +408,59 @@ pub control trial(v: [u8], b: bool) ■ result {n: u8} │ refused
     done_and_accepted(source);
 }
 
+/// The write after a join speaks of the length that the vector had. Without
+/// that length as every version of the vector has it, the first program takes
+/// 2,000,000 nodes and the second 1,276,000.
+#[test]
+fn an_element_is_read_back_after_twelve_conditional_writes_rc58() {
+    let trial = |last: &str| {
+        let writes: String = (0..12)
+            .map(|i| format!("│ ? f[{i}] → x[{}] ← {i}\n", i % 3))
+            .collect();
+        format!(
+            "\
+pub control trial(v: [u8], f: [bool]) ■ done {{n: u8}} │ refused
+│ ~x := v
+│ ? len(x) < 3 ∨ len(f) < 12 → ■ refused
+{writes}{last}│ ⊢ x[1] = 9
+│ ■ done {{x[1]}}
+╵
+
+//! run trial([1, 2, 3], [{}]) => done done {{9}}
+",
+            ["true"; 12].join(", ")
+        )
+    };
+    done_and_accepted(&trial("│ x[1] ← 9\n"));
+    done_and_accepted(&trial("│ e: &~u8 := ~x[1]\n│ e ← 9\n"));
+}
+
+/// A field that both branches of each conditional value keep is one term
+/// through all of them. Without that the checker takes more than 200,000
+/// nodes.
+#[test]
+fn a_field_is_read_through_forty_conditional_values_rc58() {
+    let values: String = (0..40)
+        .map(|i| format!("│ y{} := ? f[{i}] → mark {{{i}, y{i}.n}} │ y{i}\n", i + 1))
+        .collect();
+    let source = format!(
+        "\
+pub copy struct mark {{k: u8, n: u8}}
+
+pub control trial(p: mark, f: [bool]) ■ done {{n: u8}} │ refused
+│ ? p.n > 9 ∨ len(f) < 40 → ■ refused
+│ y0 := p
+{values}│ ⊢ y40.n ≤ 9
+│ ■ done {{y40.n}}
+╵
+
+//! run trial(mark {{1, 7}}, [{}]) => done done {{7}}
+",
+        ["true"; 40].join(", ")
+    );
+    done_and_accepted(&source);
+}
+
 #[test]
 fn a_loop_that_leaves_with_a_vector_tells_its_length_rc58() {
     let source = "\
