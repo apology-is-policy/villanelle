@@ -21792,6 +21792,21 @@ and `log_dispatch` check the flag too.
 
 Each of the 23 breaks of the changed lines fails a case. Drafted by Astra.
 
+### 16.631 Replies that depend on the log, 22 December 2026
+
+`log_replies.rails` turns the results of the journal into the protocol's words.
+
+- *A put* reads drain mode when the body has arrived. It gives `DRAINING` or
+  `OUT_OF_MEMORY` without storing the job. After the record it offers the job to
+  waiting clients and then answers.
+- *Other changes.* A missing job is `NOT_FOUND`. A stopped journal gives no
+  reply, and the connection ends.
+
+Fixtures: `log_offer` (94 cases) and `log_answers` (132), each with two waiting
+clients and one more offer after a failure.
+
+Each of the 21 breaks of the changed lines fails a case. Drafted by Astra.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
