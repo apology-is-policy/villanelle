@@ -6,15 +6,15 @@
 //! its name with a built-in operation. A message speaks of the program that
 //! was written, so it names a declaration as the file it is about would.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 /// A file of a program: its path, unless it is the entry file, and the
-/// names under which it imports others, by their positions.
+/// positions of the files it imports, by the names it gives them.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Written {
     pub path: Option<String>,
     pub stem: String,
-    pub imports: HashMap<usize, String>,
+    pub imports: BTreeMap<String, usize>,
 }
 
 /// The files of a program, the entry file last, and its core names.
@@ -115,9 +115,44 @@ impl Origins {
         if *home == file {
             return Some(name.clone());
         }
-        let imported = &self.files[*home];
-        let module = self.files[file].imports.get(home).unwrap_or(&imported.stem);
+        let mut modules = self.files[file].imports.iter();
+        let module = modules
+            .find(|(_, imported)| *imported == home)
+            .map_or(&self.files[*home].stem, |(module, _)| module);
         Some(format!("{module}.{name}"))
+    }
+
+    /// Whether `written`, a name of the entry file, means the declaration
+    /// that the core names `core`. A file may be imported under two names.
+    pub(crate) fn is_called(&self, core: &str, written: &str) -> bool {
+        self.shown(core) == self.with_first_imports(written)
+    }
+
+    /// `text` with each import that it names called by the first name that
+    /// the entry file gives that import, as [`Origins::shown`] calls it.
+    fn with_first_imports(&self, text: &str) -> String {
+        let Some(entry) = self.files.last() else {
+            return text.to_string();
+        };
+        let first = |name: &str| {
+            let file = entry.imports.get(name)?;
+            entry.imports.iter().find(|(_, other)| *other == file)
+        };
+        let mut out = String::with_capacity(text.len());
+        let mut rest = text;
+        while !rest.is_empty() {
+            let is_part = |c: char| c.is_alphanumeric() || c == '_';
+            let end = rest.find(|c| !is_part(c)).unwrap_or(rest.len());
+            let (name, after) = rest.split_at(end);
+            match first(name).filter(|_| after.starts_with('.') && !out.ends_with('.')) {
+                Some((module, _)) => out.push_str(module),
+                None => out.push_str(name),
+            }
+            let next = after.chars().next().map_or(0, char::len_utf8);
+            out.push_str(&after[..next]);
+            rest = &after[next..];
+        }
+        out
     }
 }
 

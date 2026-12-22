@@ -476,32 +476,32 @@ const PARSER_RUNS: &str = r#"
 "#;
 
 /// Runs of `programs/interpreter.txt`, whose trees are of the type that the
-/// parser declares (`parser__expr` in the core program, [U22]): each
+/// parser declares, a file that the interpreter imports as `syntax`: each
 /// operator, checked arithmetic at the limits of `i64` with a quotient
 /// truncated toward zero, a name bound, shadowed and given back, a name that
 /// no `let` binds, and an error in a bound value and in a body.
 const INTERPRETER_RUNS: &str = r#"
-//! run compute(parser__expr.literal {3}) => done value {3}
-//! run compute(parser__expr.binary {parser__op.add, parser__expr.literal {1}, parser__expr.literal {2}}) => done value {3}
-//! run compute(parser__expr.binary {parser__op.subtract, parser__expr.literal {2}, parser__expr.literal {5}}) => done value {-3}
-//! run compute(parser__expr.binary {parser__op.multiply, parser__expr.literal {6}, parser__expr.literal {7}}) => done value {42}
-//! run compute(parser__expr.binary {parser__op.divide, parser__expr.literal {-7}, parser__expr.literal {2}}) => done value {-3}
-//! run compute(parser__expr.binary {parser__op.divide, parser__expr.literal {1}, parser__expr.literal {0}}) => done division_by_zero
-//! run compute(parser__expr.binary {parser__op.divide, parser__expr.literal {-9223372036854775808}, parser__expr.literal {-1}}) => done overflow
-//! run compute(parser__expr.binary {parser__op.add, parser__expr.literal {9223372036854775807}, parser__expr.literal {1}}) => done overflow
-//! run compute(parser__expr.binary {parser__op.subtract, parser__expr.literal {-9223372036854775808}, parser__expr.literal {1}}) => done overflow
-//! run compute(parser__expr.binary {parser__op.multiply, parser__expr.literal {4611686018427387904}, parser__expr.literal {2}}) => done overflow
-//! run compute(parser__expr.binary {parser__op.multiply, parser__expr.literal {-4611686018427387904}, parser__expr.literal {2}}) => done value {-9223372036854775808}
-//! run compute(parser__expr.negate {parser__expr.literal {5}}) => done value {-5}
-//! run compute(parser__expr.negate {parser__expr.literal {-9223372036854775808}}) => done overflow
-//! run compute(parser__expr.negate {parser__expr.negate {parser__expr.literal {9223372036854775807}}}) => done value {9223372036854775807}
-//! run compute(parser__expr.variable {"x"}) => done unbound {"x"}
-//! run compute(parser__expr.bind {"x", parser__expr.literal {4}, parser__expr.binary {parser__op.multiply, parser__expr.variable {"x"}, parser__expr.variable {"x"}}}) => done value {16}
-//! run compute(parser__expr.bind {"x", parser__expr.literal {1}, parser__expr.binary {parser__op.add, parser__expr.bind {"x", parser__expr.literal {2}, parser__expr.variable {"x"}}, parser__expr.variable {"x"}}}) => done value {3}
-//! run compute(parser__expr.binary {parser__op.add, parser__expr.bind {"y", parser__expr.literal {1}, parser__expr.variable {"y"}}, parser__expr.variable {"y"}}) => done unbound {"y"}
-//! run compute(parser__expr.bind {"x", parser__expr.variable {"z"}, parser__expr.literal {1}}) => done unbound {"z"}
-//! run compute(parser__expr.bind {"x", parser__expr.literal {1}, parser__expr.binary {parser__op.add, parser__expr.bind {"x", parser__expr.literal {2}, parser__expr.binary {parser__op.divide, parser__expr.variable {"x"}, parser__expr.literal {0}}}, parser__expr.variable {"x"}}}) => done division_by_zero
-//! run compute(parser__expr.bind {"a", parser__expr.bind {"b", parser__expr.literal {2}, parser__expr.binary {parser__op.multiply, parser__expr.variable {"b"}, parser__expr.variable {"b"}}}, parser__expr.binary {parser__op.subtract, parser__expr.variable {"a"}, parser__expr.literal {1}}}) => done value {3}
+//! run compute(syntax.expr.literal {3}) => done value {3}
+//! run compute(syntax.expr.binary {syntax.op.add, syntax.expr.literal {1}, syntax.expr.literal {2}}) => done value {3}
+//! run compute(syntax.expr.binary {syntax.op.subtract, syntax.expr.literal {2}, syntax.expr.literal {5}}) => done value {-3}
+//! run compute(syntax.expr.binary {syntax.op.multiply, syntax.expr.literal {6}, syntax.expr.literal {7}}) => done value {42}
+//! run compute(syntax.expr.binary {syntax.op.divide, syntax.expr.literal {-7}, syntax.expr.literal {2}}) => done value {-3}
+//! run compute(syntax.expr.binary {syntax.op.divide, syntax.expr.literal {1}, syntax.expr.literal {0}}) => done division_by_zero
+//! run compute(syntax.expr.binary {syntax.op.divide, syntax.expr.literal {-9223372036854775808}, syntax.expr.literal {-1}}) => done overflow
+//! run compute(syntax.expr.binary {syntax.op.add, syntax.expr.literal {9223372036854775807}, syntax.expr.literal {1}}) => done overflow
+//! run compute(syntax.expr.binary {syntax.op.subtract, syntax.expr.literal {-9223372036854775808}, syntax.expr.literal {1}}) => done overflow
+//! run compute(syntax.expr.binary {syntax.op.multiply, syntax.expr.literal {4611686018427387904}, syntax.expr.literal {2}}) => done overflow
+//! run compute(syntax.expr.binary {syntax.op.multiply, syntax.expr.literal {-4611686018427387904}, syntax.expr.literal {2}}) => done value {-9223372036854775808}
+//! run compute(syntax.expr.negate {syntax.expr.literal {5}}) => done value {-5}
+//! run compute(syntax.expr.negate {syntax.expr.literal {-9223372036854775808}}) => done overflow
+//! run compute(syntax.expr.negate {syntax.expr.negate {syntax.expr.literal {9223372036854775807}}}) => done value {9223372036854775807}
+//! run compute(syntax.expr.variable {"x"}) => done unbound {"x"}
+//! run compute(syntax.expr.bind {"x", syntax.expr.literal {4}, syntax.expr.binary {syntax.op.multiply, syntax.expr.variable {"x"}, syntax.expr.variable {"x"}}}) => done value {16}
+//! run compute(syntax.expr.bind {"x", syntax.expr.literal {1}, syntax.expr.binary {syntax.op.add, syntax.expr.bind {"x", syntax.expr.literal {2}, syntax.expr.variable {"x"}}, syntax.expr.variable {"x"}}}) => done value {3}
+//! run compute(syntax.expr.binary {syntax.op.add, syntax.expr.bind {"y", syntax.expr.literal {1}, syntax.expr.variable {"y"}}, syntax.expr.variable {"y"}}) => done unbound {"y"}
+//! run compute(syntax.expr.bind {"x", syntax.expr.variable {"z"}, syntax.expr.literal {1}}) => done unbound {"z"}
+//! run compute(syntax.expr.bind {"x", syntax.expr.literal {1}, syntax.expr.binary {syntax.op.add, syntax.expr.bind {"x", syntax.expr.literal {2}, syntax.expr.binary {syntax.op.divide, syntax.expr.variable {"x"}, syntax.expr.literal {0}}}, syntax.expr.variable {"x"}}}) => done division_by_zero
+//! run compute(syntax.expr.bind {"a", syntax.expr.bind {"b", syntax.expr.literal {2}, syntax.expr.binary {syntax.op.multiply, syntax.expr.variable {"b"}, syntax.expr.variable {"b"}}}, syntax.expr.binary {syntax.op.subtract, syntax.expr.variable {"a"}, syntax.expr.literal {1}}}) => done value {3}
 "#;
 
 /// The last two programs of the corpus, the parser and the interpreter of
