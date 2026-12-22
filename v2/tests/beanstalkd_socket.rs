@@ -582,3 +582,21 @@ fn a_kick_has_a_record_before_a_waiter_receives_the_job() {
         "400 kicks with two waiting clients and a guard on each record\n",
     );
 }
+
+#[test]
+fn the_listener_shares_one_journal_across_a_producer_and_a_waiting_worker() {
+    fixture(
+        "log_service",
+        &[
+            "wait",
+            "listener",
+            "process",
+            "drain",
+            "alarm",
+            "hangup",
+            "directory",
+        ],
+        Some("tests/beanstalkd/log_service.rails"),
+        "16 runs with two clients and a shared journal, 32 sockets closed\n",
+    );
+}
