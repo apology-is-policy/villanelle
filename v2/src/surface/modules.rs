@@ -469,6 +469,7 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
             exposing: None,
             parameters: Vec::new(),
             values: HashSet::new(),
+            callables: HashSet::new(),
         };
         for decl in &file.decls {
             let mut decl = decl.clone();
@@ -555,6 +556,9 @@ struct Renamer<'a> {
     /// hides a callable operand ([U27]) or the head of a constructor
     /// written without its braces (surface section 4).
     values: HashSet<String>,
+    /// Only callable parameters can stand in for the operation of a
+    /// call. An ordinary value with its name does not do so.
+    callables: HashSet<String>,
 }
 
 type Done = Result<(), Error>;
@@ -654,7 +658,8 @@ impl Renamer<'_> {
             *name = core;
         } else if self.interface
             && let Some(decl) = self.entry.get(name.as_str())
-            && matches!(decl.kind, Kind::Struct | Kind::Variant)
+            && decl.core == *name
+            && !matches!(decl.kind, Kind::Outcome | Kind::Host)
             && kinds.contains(&decl.kind)
         {
             return fail(
@@ -667,6 +672,15 @@ impl Renamer<'_> {
             );
         }
         Ok(())
+    }
+
+    /// [U27] A parameter of callable type can have the same name as
+    /// a declaration. It keeps its local spelling at the call.
+    fn operation(&self, name: &mut String, kinds: &[Kind], line: u32) -> Done {
+        if self.callables.contains(name.as_str()) {
+            return Ok(());
+        }
+        self.rename(name, kinds, line)
     }
 
     /// A name that a statement binds: never the name of an import ([U21]).
@@ -724,6 +738,7 @@ impl Renamer<'_> {
 
     fn decl(&mut self, decl: &mut TopDecl) -> Done {
         self.values.clear();
+        self.callables.clear();
         let names = |generics: &[super::Generic]| -> Vec<String> {
             generics
                 .iter()
@@ -892,7 +907,13 @@ impl Renamer<'_> {
                 self.binder(&bnd.message.name, bnd.contingency_line)?;
                 self.items(&mut bnd.contingency)
             }
-            TopDecl::Control(control) => self.control(control),
+            TopDecl::Control(control) => {
+                if !control.external {
+                    self.signature(control.public, &control.name);
+                    self.rename(&mut control.name, &[Kind::Control], control.line)?;
+                }
+                self.control(control)
+            }
         }
     }
 
@@ -907,10 +928,6 @@ impl Renamer<'_> {
         // Each control of a trait or implementation starts a fresh body too.
         self.values.clear();
         let line = control.line;
-        if !control.external {
-            self.signature(control.public, &control.name);
-            self.rename(&mut control.name, &[Kind::Control], line)?;
-        }
         self.parameters(&mut control.parameters, line)?;
         if let SurfaceContract::Entries(entries) = &mut control.contract {
             let single = entries.len() == 1;
@@ -1000,14 +1017,12 @@ impl Renamer<'_> {
                     }
                 }
                 super::TraitItem::Control(control) => {
-                    // A signature of a `pub` trait is the trait's, which an
-                    // error names.
-                    let (name, written) = (control.name.clone(), control.public);
+                    // A trait names its controls. Only the types and
+                    // the body look up declarations of this file.
                     if let Some(owner) = public {
-                        (control.name, control.public) = (owner.to_string(), true);
+                        self.signature(true, owner);
                     }
                     self.control(control)?;
-                    (control.name, control.public) = (name, written);
                 }
             }
         }
@@ -1016,7 +1031,11 @@ impl Renamer<'_> {
     }
 
     fn parameters(&mut self, parameters: &mut [Parameter], line: u32) -> Done {
+        self.callables.clear();
         for parameter in parameters {
+            if matches!(parameter.ty, Type::Callable(_)) {
+                self.callables.insert(parameter.name.clone());
+            }
             self.binder(&parameter.name, line)?;
             self.ty(&mut parameter.ty, line)?;
         }
@@ -1149,7 +1168,16 @@ impl Renamer<'_> {
                 }
                 // A function, or the control of a bind `x := ω(ā)` ([U6]):
                 // the elaborator tells them apart (RS18).
-                self.rename(name, &[Kind::Function, Kind::Control], line)?;
+                // The built-in expressions still reach the core as calls.
+                // Keep their spelling if this file has no declaration.
+                let builtin =
+                    matches!(
+                        name.as_str(),
+                        "cell" | "open" | "contents" | "is_scalar_boundary" | "bytes" | "trim"
+                    ) || matches!(Type::from_name(name), Some(Type::Int(_) | Type::Float(_)));
+                if !builtin || self.own.contains_key(name.as_str()) {
+                    self.operation(name, &[Kind::Function, Kind::Control], line)?;
+                }
                 self.operands(arguments, line)
             }
             Expr::Struct(name, fields) => {
@@ -1279,7 +1307,7 @@ impl Renamer<'_> {
                 {
                     return fail(line, "U22", format!("`{operation}` names no control"));
                 }
-                self.rename(operation, &[Kind::Control], line)?;
+                self.operation(operation, &[Kind::Control], line)?;
                 self.operands(arguments, line)
             }
             SurfaceCall::Method {
@@ -1481,7 +1509,7 @@ impl Renamer<'_> {
                 {
                     return fail(*line, "U22", format!("`{operation}` names no control"));
                 }
-                self.rename(operation, &[Kind::Control], *line)?;
+                self.operation(operation, &[Kind::Control], *line)?;
                 self.operands(arguments, *line)
             }
             SurfaceStmt::Spawn {
@@ -1497,7 +1525,7 @@ impl Renamer<'_> {
                 {
                     return fail(*line, "U22", format!("`{operation}` names no control"));
                 }
-                self.rename(operation, &[Kind::Control], *line)?;
+                self.operation(operation, &[Kind::Control], *line)?;
                 self.exprs(arguments, *line)
             }
             SurfaceStmt::Cancel { .. } => Ok(()),

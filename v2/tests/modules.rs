@@ -1307,3 +1307,140 @@ pub control bound() ■ answer {n: u32}
 ",
     );
 }
+
+#[test]
+fn a_library_cannot_call_the_entry_file_rs29() {
+    let entry = caller_rs29("control helper() ■ answer {n: u32}\n│ ■ answer {7}\n╵");
+    for head in [entry.as_str(), &format!("pub {entry}")] {
+        for body in [
+            "│ forward helper()",
+            "│ Δ helper(): answer {n}\n│ ■ answer {n}",
+            "│ x := helper()\n│ ■ answer {x}",
+            "│ value := capture helper()\n│ Δ ▾value: answer {n}\n│ ■ answer {n}",
+        ] {
+            refused_rs29(
+                head,
+                &library_rs29(body),
+                "U22",
+                "`helper` names a control in the entry file",
+            );
+        }
+    }
+    refused_rs29(
+        &caller_rs29("function helper(): u32 := 7"),
+        &library_rs29("│ ■ answer {helper()}"),
+        "U22",
+        "`helper` names a function in the entry file",
+    );
+    refused_rs29(
+        &caller_rs29("function helper(n: u32): u32 := n"),
+        "control apply(f: u32 → u32) ■ answer {n: u32}
+│ ■ answer {f(7)}
+╵
+
+pub control bound() ■ answer {n: u32}
+│ forward apply(helper)
+╵
+",
+        "U22",
+        "`helper` names a function in the entry file",
+    );
+    refused_rs29(
+        &caller_rs29("control ping() ■ ok\n│ ■ ok\n╵"),
+        &library_rs29("│ ping()\n│ ■ answer {7}"),
+        "U22",
+        "`ping` names a control in the entry file",
+    );
+    refused_rs29(
+        &caller_rs29("boundary work()\n│ terminate\n╵\ncontingency(m: string)\n│ terminate\n╵"),
+        &library_rs29("│ supervise work()\n│ ■ answer {7}"),
+        "U22",
+        "`work` names a boundary in the entry file",
+    );
+    refused_rs29(
+        "async control helper() ■ answer {n: u32}\n│ ■ answer {7}\n╵",
+        "pub async control bound() ■ answer {n: u32}
+│ ~s: tasks<helper> := tasks()
+│ spawn helper() into s
+│ Δ await next s: answer {n} │ empty → ⊥
+│ Δ await next s: empty │ answer → ⊥
+│ ■ answer {n}
+╵",
+        "U22",
+        "`helper` names a control in the entry file",
+    );
+    let local = "control helper() ■ answer {n: u32}\n│ ■ answer {7}\n╵";
+    done_and_accepted_rs29(
+        &entry.replace("{7}", "{19}"),
+        &format!("{local}\n\n{}", library_rs29("│ forward helper()")),
+    );
+}
+
+#[test]
+fn a_callable_parameter_hides_the_declaration_in_its_own_file_rs29() {
+    for (decl, use_parameter) in [
+        (
+            "function f(x: u32): u32 := 19",
+            "control indirect(f: u32 → u32) ■ answer {n: u32}
+│ ■ answer {f(7)}
+╵
+
+pub control bound() ■ answer {n: u32}
+│ forward indirect(x ↦ x)
+╵",
+        ),
+        (
+            "control f(n: u32) ■ answer {x: u32}
+│ ■ answer {19}
+╵",
+            "control indirect(f: (u32) ■ answer {n: u32}) ■ answer {n: u32}
+│ Δ f(7): answer {n}
+│ ■ answer {n}
+╵
+
+control echo(k: u32) ■ answer {n: u32}
+│ ■ answer {k}
+╵
+
+pub control bound() ■ answer {n: u32}
+│ forward indirect(echo)
+╵",
+        ),
+    ] {
+        let local = format!("{decl}\n\n{use_parameter}\n");
+        let entry = caller_rs29(decl);
+        done_and_accepted_rs29(&entry, &local);
+        done_and_accepted_rs29(&entry, use_parameter);
+    }
+}
+
+#[test]
+fn the_trait_names_its_controls_even_when_the_entry_has_one_rs29() {
+    let entry = caller_rs29("control peek() ■ ok\n│ ■ ok\n╵");
+    for visibility in ["", "pub "] {
+        let library = format!(
+            "{visibility}trait watcher
+│ control peek(with: &self) ■ seen
+╵
+
+copy struct eye {{x: u32}}
+
+implement watcher for eye
+│ control peek(with: &self) ■ seen
+│ │ ■ seen
+│ ╵
+╵
+
+{}",
+            library_rs29("│ ■ answer {7}")
+        );
+        done_and_accepted_rs29(&entry, &library);
+        let call = library.replace("│ │ ■ seen", "│ │ peek()\n│ │ ■ seen");
+        refused_rs29(
+            &entry,
+            &call,
+            "U22",
+            "`peek` names a control in the entry file",
+        );
+    }
+}
