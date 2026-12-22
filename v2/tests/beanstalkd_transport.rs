@@ -701,3 +701,12 @@ fn discover_the_last_writer_and_recover_all_tubes_before_placing_jobs() {
         60,
     );
 }
+
+#[test]
+fn each_recovered_name_refers_to_its_own_queue_and_exactly_one_ready_job() {
+    check_transport(
+        "tests/beanstalkd/log_index.rails",
+        include_str!("beanstalkd/log_index.rails"),
+        37,
+    );
+}
