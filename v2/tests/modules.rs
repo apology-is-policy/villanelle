@@ -2313,9 +2313,13 @@ fn the_same_arguments_can_name_two_instances_rs32() {
         let elab =
             surface::elaborate_with_files("entry.rails", &mut read_from_send(&files)).unwrap();
         let program = elab.resolve().unwrap();
-        let name = "unit__mark⟨u32⟩";
-        assert!(program.variants.iter().any(|v| v.name == name));
-        assert!(program.controls.iter().any(|c| c.name == name));
+        assert!(
+            program
+                .variants
+                .iter()
+                .any(|v| v.name == "unit__mark_variant⟨u32⟩")
+        );
+        assert!(program.controls.iter().any(|c| c.name == "unit__mark⟨u32⟩"));
         let bad = library.replace("■ answer {7}", "■ answer {false}");
         refused_rs29(entry, &bad, "C1", "a bool stands where u32 is expected");
     }
@@ -2982,5 +2986,402 @@ fn a_task_set_and_a_call_are_separate_uses_in_the_core_rs34() {
         extra,
         "U19",
         "is not a task set",
+    );
+}
+
+#[test]
+fn the_type_name_is_checked_before_import_or_instantiation_rs37() {
+    let entry = "pub control sample() ■ answer {n:u32}\n│ ■ answer {7}\n╵";
+    let extra = "pub struct spare {x:u32}";
+    for template in [
+        "pub struct T {n:u32}",
+        "pub variant T: piece {n:u32}",
+        "pub view struct T {n:&u32}",
+        "pub struct T<a> {n:a}",
+        "pub variant T<a>: piece {n:a}",
+        "pub view struct T<a> {n:&a}",
+    ] {
+        let good = template.replace('T', "number");
+        done_and_accepted_rs29(entry, &good);
+        done_and_accepted_rs29(&format!("{good}\n\n{entry}"), extra);
+        let bad = template.replace('T', "u32");
+        refused_rs29(entry, &bad, "C1", "type `u32` is declared twice");
+        refused_rs29(
+            &format!("{bad}\n\n{entry}"),
+            extra,
+            "C1",
+            "type `u32` is declared twice",
+        );
+    }
+
+    let use_type = "pub control sample() ■ answer {n:u32}
+│ value: unit.number<u32> := unit.number {7}
+│ ■ answer {value.n}
+╵";
+    let data = "pub struct number<t> {n:t}";
+    done_and_accepted_rs29(use_type, data);
+    refused_rs29(
+        &use_type.replace("number", "u32"),
+        &data.replace("number", "u32"),
+        "C1",
+        "declared twice",
+    );
+}
+
+#[test]
+fn the_type_namespace_includes_associated_types_but_not_operations_rs37() {
+    let entry = "pub control sample() ■ answer {n:u32}\n│ ■ answer {7}\n╵";
+    let member = "trait source\n│ type T\n│ control read(value:&self) ■ done\n╵";
+    done_and_accepted_rs29(entry, &member.replace('T', "number"));
+    for name in [
+        "bool", "string", "u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64", "usize", "f32",
+        "f64",
+    ] {
+        refused_rs29(
+            entry,
+            &member.replace('T', name),
+            "G11",
+            "cannot be an associated type",
+        );
+        refused_rs29(
+            entry,
+            &format!("struct {name} {{n:u32}}"),
+            "C1",
+            "declared twice",
+        );
+        let control = format!("pub control {name}(x:u32) ■ good {{n:u32}}\n│ ■ good {{x}}\n╵");
+        done_and_accepted_rs29(entry, &control);
+        let function = format!("pub function {name}(x:u32):u32 := x");
+        done_and_accepted_rs29(entry, &function);
+    }
+}
+
+#[test]
+fn the_variant_decision_and_the_control_take_different_paths_rs36() {
+    let extra = "pub struct spare {x:u32}";
+    let source = "pub variant route: one {v: u32} │ empty
+
+pub control route(x: &route) ■ one {v: u32} │ empty
+│ ■ empty
+╵
+
+struct route_variant {x:u32}
+
+pub struct wrap<t> {v:t}
+
+pub control accept(x: &wrap<route>, table: &u32 ⇀ route) ■ ok
+│ ■ ok
+╵
+
+pub control sample() ■ answer {n:u32}
+│ n: u32 := 7
+│ event: route := route.one {n}
+│ Δ route(event)
+│ ├ one {unused} → ■ answer {98}
+│ └ empty
+│ Δ event
+│ ├ one {v} → ■ answer {v}
+│ └ empty → ■ answer {19}
+╵";
+    done_and_accepted_rs29(source, extra);
+    refused_rs29(
+        &source.replace("one {n}", "one {false}"),
+        extra,
+        "C1",
+        "a bool stands where u32 is expected",
+    );
+    let files = module_pair_rs29(source, extra, "");
+    let elab = surface::elaborate_with_files("entry.rails", &mut read_from_send(&files)).unwrap();
+    let core = elab.closed_program().unwrap().print();
+    assert!(core.contains("Δ route(&event)"), "{core}");
+    assert!(core.contains("Δ route_variant_2(&event)"), "{core}");
+    let program = elab.resolve().unwrap();
+    let header = villanelle_v2::codegen::emit_c_header(&program, 64);
+    for text in [
+        "vn2_call_route(const struct vn2_variant_route * x",
+        "#define VN2_ROUTE_EMPTY 1",
+        "vn2_struct_wrap_27e8_route_27e9_",
+        "vn2_map_u32_route_entry_at(",
+    ] {
+        assert!(header.contains(text), "{text} missing in {header}");
+    }
+    assert!(!header.contains("vn2_variant_route_variant_2"));
+}
+
+#[test]
+fn the_order_of_a_variant_and_a_control_does_not_change_dispatch_rs36() {
+    let variant = "pub variant route<t>: one {v: t} │ empty";
+    let operation = "pub control route<t>(x: &route<t>) ■ one {v: t} │ empty
+│ ■ empty
+╵";
+    let entry = "pub control sample() ■ answer {n:u32}
+│ n: u32 := 7
+│ event: unit.route<u32> := unit.route.one {n}
+│ Δ unit.route(event)
+│ ├ one {unused} → ■ answer {98}
+│ └ empty
+│ Δ event
+│ ├ one {v} → ■ answer {v}
+│ └ empty → ■ answer {19}
+╵";
+    for library in [
+        format!("{variant}\n\n{operation}"),
+        format!("{operation}\n\n{variant}"),
+    ] {
+        done_and_accepted_rs29(entry, &library);
+        let two = library.replace(") ■", ", n:u32) ■");
+        done_and_accepted_rs29(
+            &entry.replace("unit.route(event)", "unit.route(event, n)"),
+            &two,
+        );
+        let duplicate = format!("{library}\n\npub struct route {{n:u32}}");
+        refused_rs29(entry, &duplicate, "C1", "is declared twice");
+        let private = library.replace("pub control", "control");
+        refused_rs29(entry, &private, "U22", "is not `pub`");
+    }
+}
+
+#[test]
+fn the_parameter_and_the_decision_on_a_variant_are_separate_rs36() {
+    let extra = "pub struct unused {v:u32}";
+    for source in [
+        "pub variant route: one {v:u32} │ empty
+
+pub control call(x:&route) ■ one {v:u32} │ empty
+│ ■ empty
+╵
+
+control pick(route: (&route) ■ one {v:u32} │ empty) ■ answer {n:u32}
+│ n: u32 := 7
+│ event: route := route.one {n}
+│ Δ route(event)
+│ ├ one {unused} → ■ answer {98}
+│ └ empty
+│ Δ event
+│ ├ one {v} → ■ answer {v}
+│ └ empty → ■ answer {19}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ forward pick(call)
+╵",
+        "pub variant route: one {v:u32} │ empty
+
+pub function call(x:&route):u32 := 19
+
+control pick(route: (&route) → u32) ■ answer {n:u32}
+│ n: u32 := 7
+│ event: route := route.one {n}
+│ ? route(event) ≠ 19 → ■ answer {98}
+│ Δ event
+│ ├ one {v} → ■ answer {v}
+│ └ empty → ■ answer {19}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ forward pick(call)
+╵",
+    ] {
+        done_and_accepted_rs29(source, extra);
+        refused_rs29(
+            &source.replace(".one {n}", ".one {false}"),
+            extra,
+            "C1",
+            "a bool stands where u32 is expected",
+        );
+    }
+}
+
+#[test]
+fn a_variant_cannot_take_a_method_call_rs36() {
+    let extra = "pub struct unused {v:u32}";
+    for (name, action) in [
+        ("push", "q.push(7)\n│ ? len(q) ≠ 1 → ■ answer {98}"),
+        ("pop", "Δ q.pop(): item {got} → ■ answer {98} │ empty"),
+        (
+            "take",
+            "Δ q.take(): item {got, tail} → ■ answer {98} │ empty",
+        ),
+        (
+            "swap",
+            "Δ q.swap(9, 9): swapped → ■ answer {98} │ out_of_bounds",
+        ),
+        (
+            "checked_add",
+            "x: u32 := 7\n│ Δ x.checked_add(0): sum {got} │ overflow → ■ answer {98}",
+        ),
+        (
+            "append",
+            "values: [u32] := [7]\n│ q.append(values)\n│ ? len(q) ≠ 1 → ■ answer {98}",
+        ),
+    ] {
+        let source = format!(
+            "pub variant {name}: one {{v: u32}} │ empty
+
+pub control sample() ■ answer {{n:u32}}
+│ ~q: [u32] := []
+│ {action}
+│ n: u32 := 7
+│ event: {name} := {name}.one {{n}}
+│ Δ event
+│ ├ one {{v}} → ■ answer {{v}}
+│ └ empty → ■ answer {{19}}
+╵"
+        );
+        done_and_accepted_rs29(&source, extra);
+        refused_rs29(
+            &source.replace(".one {n}", ".one {false}"),
+            extra,
+            "C1",
+            "a bool stands where u32 is expected",
+        );
+    }
+}
+
+#[test]
+fn the_method_and_the_callable_parameter_both_keep_their_meaning_rs36() {
+    let extra = "pub struct unused {v:u32}";
+    let source = "control indirect(push: (u32) ■ answer {n:u32}) ■ answer {n:u32}
+│ ~q: [u32] := []
+│ q.push(7)
+│ ? len(q) ≠ 1 → ■ answer {98}
+│ forward through(push)
+╵
+
+control through(push: (u32) ■ answer {n:u32}) ■ answer {n:u32}
+│ n := 19
+│ forward push(n)
+╵
+
+control echo(x:u32) ■ answer {n:u32}
+│ ■ answer {7}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ forward indirect(echo)
+╵";
+    done_and_accepted_rs29(source, extra);
+    refused_rs29(
+        &source.replace("through(push)", "through(7)"),
+        extra,
+        "W14",
+        "the operand for a parameter",
+    );
+    refused_rs29(
+        &source
+            .replace("indirect(push:", "indirect(push:u32, push:")
+            .replace("indirect(echo)", "indirect(7, echo)"),
+        extra,
+        "W4",
+        "is named twice",
+    );
+
+    let named = "control indirect(push: (u32) ■ answer {n:u32}) ■ answer {n:u32}
+│ ~q: [u32] := []
+│ q.push(7)
+│ ? len(q) ≠ 1 → ■ answer {98}
+│ n := 19
+│ Δ push(n)
+│ └ answer {value}
+╞═ push.answer: ■ answer {value}
+╵
+
+control echo(x:u32) ■ answer {n:u32}
+│ ■ answer {7}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ forward indirect(echo)
+╵";
+    done_and_accepted_rs29(named, extra);
+    refused_rs29(
+        &named.replace("push.answer", "other.answer"),
+        extra,
+        "U3",
+        "no site",
+    );
+
+    // A parameter local to the lambda may have the same spelling.
+    let nested = "control invoke(g:u32 → u32) ■ result {number:u32}
+│ ■ result {g(7)}
+╵
+
+control indirect(push: (u32) ■ answer {n:u32}) ■ answer {n:u32}
+│ ~q: [u32] := []
+│ q.push(7)
+│ ? len(q) ≠ 1 → ■ answer {98}
+│ b := invoke(push ↦ push)
+│ ? b ≠ 7 → ■ answer {99}
+│ n := 19
+│ value := push(n)
+│ ■ answer {value}
+╵
+
+control echo(x:u32) ■ answer {n:u32}
+│ ■ answer {7}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ forward indirect(echo)
+╵";
+    done_and_accepted_rs29(nested, extra);
+    refused_rs29(
+        &nested.replace("push(n)", "push(true)"),
+        extra,
+        "C1",
+        "a bool stands where u32 is expected",
+    );
+}
+
+#[test]
+fn a_method_also_works_beside_a_parameter_of_function_type_rs36() {
+    let extra = "pub struct unused {v:u32}";
+    let source = "control indirect(pop: u32 → u32) ■ answer {n:u32}
+│ ~q: [u32] := []
+│ Δ q.pop(): item {got} → ■ answer {98} │ empty
+│ ? len(q) ≠ 0 → ■ answer {98}
+│ n := 7
+│ value := pop(n)
+│ ■ answer {value}
+╵
+
+control echo(x:u32) ■ answer {n:u32}
+│ ■ answer {x}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ forward indirect(x ↦ x)
+╵";
+    done_and_accepted_rs29(source, extra);
+    refused_rs29(
+        &source.replace("pop(n)", "pop(true)"),
+        extra,
+        "C1",
+        "a bool stands where u32 is expected",
+    );
+
+    let decision = "control indirect(checked_add: (u32) ■ answer {n:u32}) ■ answer {n:u32}
+│ ~q: [u32] := []
+│ base: u32 := 7
+│ Δ base.checked_add(0): sum {got} │ overflow → ■ answer {98}
+│ ? len(q) ≠ 0 → ■ answer {98}
+│ n := 19
+│ Δ checked_add(n): answer {value}
+│ ■ answer {value}
+╵
+
+control echo(x:u32) ■ answer {n:u32}
+│ ■ answer {7}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ forward indirect(echo)
+╵";
+    done_and_accepted_rs29(decision, extra);
+    refused_rs29(
+        &decision.replace("checked_add(n)", "checked_add(true)"),
+        extra,
+        "C1",
+        "a bool stands where u32 is expected",
     );
 }

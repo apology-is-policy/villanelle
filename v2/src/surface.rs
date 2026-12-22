@@ -72,6 +72,7 @@ pub struct Elaborated {
     /// program, by their names in the file: one with the name of a built-in
     /// operation ([U12]).
     pub renamed: HashMap<String, String>,
+    interface_aliases: HashMap<String, String>,
     /// The generic declarations of the program and their instances ([U24]).
     instances: generics::Instances,
     guarded_merges: crate::typed::guarded_merge::GuardedMerges,
@@ -83,6 +84,7 @@ impl Elaborated {
     /// declaration naming its instance ([U24]).
     pub fn resolve(&self) -> Result<crate::typed::Program, resolve::Error> {
         let mut program = resolve::resolve_with(&self.program, &self.instances)?;
+        modules::interface_names(&mut program, &self.interface_aliases);
         program.guarded_merges = self.guarded_merges.clone();
         program.process_statuses = self.process_statuses.clone();
         Ok(program)
@@ -13510,6 +13512,7 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
         ordering_modules,
         source_names,
         renamed,
+        interface_aliases,
         surface_names,
     } = merged;
     let (mut files, mut top_decls): (Vec<Option<String>>, Vec<TopDecl>) =
@@ -13731,6 +13734,7 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
             guarded_merges: Default::default(),
             warnings,
             renamed,
+            interface_aliases,
             instances: sole(instances),
         });
     }
@@ -13776,6 +13780,7 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
         guarded_merges,
         warnings,
         renamed,
+        interface_aliases,
         instances: sole(instances),
     })
 }

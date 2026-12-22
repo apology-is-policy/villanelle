@@ -1510,6 +1510,8 @@ pub struct Program {
     pub boundaries: Vec<BoundaryDef>,
     pub functions: Vec<Function>,
     pub controls: Vec<Control>,
+    /// C interface spellings of core names introduced by the reader.
+    pub(crate) interface_names: std::collections::HashMap<String, String>,
     pub(crate) process_statuses: ProcessStatuses,
     pub(crate) guarded_merges: guarded_merge::GuardedMerges,
 }
