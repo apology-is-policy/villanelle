@@ -21624,6 +21624,32 @@ the other of two ways to take the first file out of the vector, and one is a
 limit that the reading of the last file has checked.
 Drafted by Astra.
 
+### 16.624 A write that ends in another file, 22 December 2026
+
+- *Repair.* After a charge at most two files hold a reservation that is no
+  whole number of deletions: the current one and the charged one.
+  `log_repair.rails` repairs those two. The author confirmed that bound on
+  19 December, with the condition that the files behind the current one hold
+  nothing but their header.
+- *Settling.* `log_settle.rails` moves to the file that can take the record
+  before anything is written. A deletion asks for no new space and may use a
+  reservation in the next file.
+- *One write.* `log_commit.rails` does all of it for one job: charge, advance,
+  repair, append. If a file cannot be opened, cut or closed on the way, every
+  file is closed and the first cause is reported.
+- *The split* of a long range is `log_split.rails`. It moves and closes in the
+  same order as single steps.
+
+Fixtures: `log_repair` (107 cases), `log_settle` (115), `log_commit` (73) and
+`log_split` (38). `log_real_rotate` runs 1,071 sequences on real files, and
+`log_rotation.sh` starts the original on what they leave.
+
+Of 58 breaks 43 fail a case, the checker refuses eight and two do not elaborate.
+Five change no run: two meet a second check of the same fact, one asks for a
+place that was read before, one asks for a file after a step that leaves one,
+and one chooses the other way to take the first file out of the vector.
+Drafted by Astra.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

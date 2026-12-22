@@ -2,7 +2,7 @@
  * The first client reads a new queue built from those files alone. */
 #include "expect.h"
 #include "history_bytes.h"
-#include "module.h"
+#include "history_client.h"
 #include "queue_directory.h"
 
 #include <fcntl.h>
@@ -27,36 +27,6 @@ static void contents(const char *path, int action, int mode) {
     CHECK(!memcmp(got, want, size));
 }
 
-static void client(int action, int mode, int64_t now) {
-    vn2_string name;
-    vn2_vec values, body;
-    CHECK(vn2_call_after_restart(now, &values, &name, &body) == VN2_AFTER_RESTART_SEEN);
-    /* Action six removed the ticket before the second call. The
-     * second file has only a version, leaving the first job intact. */
-    int empty = mode == 2 && action != 6;
-    int file = !mode && action != 6 ? 11 : 8;
-    int delayed = !empty && (((action == 0 || action == 6) && now < 5000000007) ||
-                             (action == 4 && now < 4000000037));
-    int buried = !empty && action == 7;
-    int ready = !empty && !delayed && !buried;
-    uint64_t expected[] = {
-        empty ? 12 : file, 12, 601, 12, 7, !empty, empty ? 1 : 2, ready, delayed, buried, 3,
-        2, file, action >= 7 ? 88 : action == 4 ? 72 : 15, buried ? 2 : action == 8,
-        ready ? 1 : buried ? 3 : 4
-    };
-    CHECK(values.len == (empty ? 11 : 16));
-    CHECK(!memcmp(values.data, expected, values.len * sizeof(uint64_t)));
-    if (empty) {
-        CHECK(!name.len && !body.len);
-    } else {
-        CHECK(name.len == 4 && !memcmp(name.data, "blue", 4));
-        CHECK(body.len == 2 && !memcmp(body.data, "\0\xff", 2));
-    }
-    if (name.cap) free((void *)name.data);
-    free(vn2_vec_storage(&values, sizeof(uint64_t)));
-    free(vn2_vec_storage(&body, 1));
-}
-
 static void trial(int action, int mode) {
     uint32_t file = 0, size = 0, left = 0;
     CHECK(queue_directory_open(scratch) == 0);
@@ -71,9 +41,12 @@ static void trial(int action, int mode) {
     contents(first, 0, 0);
     contents(last, action, mode);
     CHECK(queue_directory_open(scratch) == 0);
-    client(action, mode, 12);
-    client(action, mode, 4000000037);
-    client(action, mode, 5000000007);
+    /* A stale ticket leaves just a version in file 11. */
+    int empty = mode == 2 && action != 6;
+    int body = !mode && action != 6 ? 11 : 8;
+    client(action, empty, body, 12, 3, 12);
+    client(action, empty, body, 12, 3, 4000000037);
+    client(action, empty, body, 12, 3, 5000000007);
     CHECK(queue_directory_close() == 0);
     CHECK(unlink(first) == 0 && unlink(last) == 0);
 }

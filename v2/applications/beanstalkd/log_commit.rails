@@ -1,0 +1,38 @@
+import "jobs.rails" as jobs
+import "log_publish.rails" as publish
+import "log_settle.rails" as settle
+import "log_tail.rails" as tail
+import "log_writers.rails" as series
+import "store.rails" as store
+import "tubes.rails" as catalog
+
+┄ Use the current writer if possible. Only a change of writer
+┄ or a transfer needs a second look at the job. No queue edit
+┄ or await intervenes. Close the range on an I/O failure.
+pub control write(
+    w: &~series.writers, pool: &~store.pool, tubes: &catalog.directory,
+    key: jobs.ticket, kind: publish.change, header: &~[u8]
+)
+    ■ written │ missing │ inconsistent │ too_large │ no_space │ invalid │ failed
+    ■ stopped {cause: tail.issue, errors: usize}
+    uses file.write
+│ ? len(w.files) = 0 → ■ inconsistent
+│ bytes: u32 := Δ publish.current(~w.files[0], w.limit, w.first, ~pool, tubes, key, kind, ~header)
+│ ├ written        → ■ written
+│ ├ at_tail {cost} → cost.request
+│ ├ advance        → 0
+│ ├ missing        → ■ missing
+│ ├ inconsistent   → ■ inconsistent
+│ ├ too_large      → ■ too_large
+│ ├ no_space       → ■ no_space
+│ ├ invalid        → ■ invalid
+│ └ failed         → ■ failed
+│
+│ Δ settle.later(~w, bytes): ready │ failed {cause, errors} → ■ stopped {cause, errors}
+│ ? len(w.files) = 0 → ■ inconsistent
+│ Δ kind
+│ ├ put     → forward publish.full(~w.files[0], w.limit, w.first, ~pool, tubes, key, ~header)
+│ ├ migrate → forward publish.full(~w.files[0], w.limit, w.first, ~pool, tubes, key, ~header)
+│ ├ update  → forward publish.update(~w.files[0], w.limit, pool, tubes, key, false, ~header)
+│ └ delete  → forward publish.update(~w.files[0], w.limit, pool, tubes, key, true, ~header)
+╵
