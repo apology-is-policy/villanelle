@@ -1106,7 +1106,7 @@ fn sync_intervals_include_the_exact_deadline_and_can_be_disabled() {
     check_transport(
         "tests/beanstalkd/log_interval.rails",
         include_str!("beanstalkd/log_interval.rails"),
-        142,
+        143,
     );
 }
 

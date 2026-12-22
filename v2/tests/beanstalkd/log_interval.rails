@@ -2,6 +2,7 @@ import "log_ready.rails" as startup
 import "../../applications/beanstalkd/log_journal.rails" as journal
 import "../../applications/beanstalkd/log_live.rails" as live
 import "../../applications/beanstalkd/log_sync.rails" as sync
+import "../../applications/beanstalkd/log_writers.rails" as series
 import "../../applications/beanstalkd/server.rails" as server
 
 pub async control start(local: bool, bytes: u64, disk: bool, size: u32, ms: i64)
@@ -59,6 +60,14 @@ control create(disk: bool, ms: i64)
 │ Δ live.with_timer(1024, disk, 4096, timer)
 │ ├ ready {common, group, limit} → ■ ready {▾group}
 │ └ failed                       → ■ failed
+╵
+
+┄ A group without files is damaged: an append needs one.
+pub control flush_nothing() ■ done │ inconsistent
+    uses clock.read, file.write
+│ ~timer := sync.standard()
+│ w := series.writers {8, 180, []}
+│ forward journal.flush(~timer, w)
 ╵
 
 //! run start(true, 10, true, 4096, 0) with [queue_local -> listening {queue_listener#1}; queue_scan_open -> failed; queue_unlisten -> closed] => done refused {1, 0, 0, true} trace [queue_local([113, 10, 255]) -> listening {queue_listener#1}; queue_scan_open() -> failed; queue_unlisten(queue_listener#1) -> closed]
@@ -203,3 +212,4 @@ control create(disk: bool, ms: i64)
 //! run inspect(false, 50) => done seen {-1, 0} trace []
 //! run inspect(true, 9223372036854) with [queue_scan_open -> opened {queue_scan#4}; queue_scan_read -> end; queue_scan_close -> closed; queue_now -> at {0}; queue_writer_create -> created {queue_writer#8113}; queue_writer_close -> closed] => done seen {9223372036854000000, 0} trace [queue_scan_open() -> opened {queue_scan#4}; queue_scan_read(queue_scan#4) -> end; queue_scan_close(queue_scan#4) -> closed; queue_now() -> at {0}; queue_writer_create(1, 4096, [7, 0, 0, 0]) -> created {queue_writer#8113}; queue_writer_close(queue_writer#8113, true) -> closed]
 //! run inspect(false, 9223372036854) => done seen {-1, 0} trace []
+//! run flush_nothing() => done inconsistent {} trace []
