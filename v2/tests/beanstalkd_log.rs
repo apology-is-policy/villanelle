@@ -1913,3 +1913,8 @@ fn a_full_record_in_the_shared_replay_order_must_keep_its_first_tube_and_links()
 fn short_records_keep_the_global_order_or_release_exactly_one_job_slot() {
     check_replay("log_walk", include_str!("beanstalkd/log_walk.rails"), 35);
 }
+
+#[test]
+fn a_new_log_job_chooses_a_tube_but_a_live_job_keeps_its_first_name() {
+    check_replay("log_names", include_str!("beanstalkd/log_names.rails"), 88);
+}

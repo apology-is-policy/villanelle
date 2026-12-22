@@ -1,0 +1,68 @@
+import "jobs.rails" as jobs
+import "log_record.rails" as log
+import "replay.rails" as replay
+import "replay_data.rails" as data
+import "store.rails" as store
+import "tubes.rails" as catalog
+
+┄ Discard the whole book on a failed record. No queue is visible
+┄ to a client until all the files have been read and jobs placed.
+pub struct book {
+    pool: store.pool, tubes: catalog.directory, head: usize, count: usize, targets: [data.target]
+}
+
+pub control begin() ■ made {value: book}
+│ Δ store.create(): made {pool}
+│ Δ catalog.create(): made {tubes}
+│ ■ made {book {pool, tubes, usize.max, 0, []}}
+╵
+
+pub control owner(s: &book, key: jobs.ticket)
+    ■ found {slot: usize} ⇐ slot < len(s.tubes.states)
+    ■ inconsistent
+│ Δ catalog.for_job(s.tubes, s.pool.directory, key)
+│ ├ found {slot}
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+│ n := s.tubes.states[slot].recovered
+│ ? n = 0 ∨ n > s.count → ■ inconsistent
+│ ■ found {slot}
+╵
+
+┄ The first full record chooses the tube. A later full record
+┄ updates the job in its original tube even if the name changes.
+control destination(s: &~book, name: &string, place: replay.destination)
+    ■ found {slot: usize} │ invalid │ inconsistent
+│ Δ place
+│ ├ known {key} →
+│ │ ┆ Δ catalog.validate(name): valid │ invalid → ■ invalid
+│ │ ┆ Δ owner(s, key): found {slot} → ■ found {slot} │ inconsistent → ■ inconsistent
+│ └ fresh
+│ Δ catalog.add(~s.tubes, name)
+│ ├ created {new_slot} → ■ found {new_slot}
+│ ├ known {existing}   → ■ found {existing}
+│ ├ invalid            → ■ invalid
+│ └ inconsistent       → ■ inconsistent
+╵
+
+pub control full(s: &~book, name: &string, r: &log.record, body: &[u8], file: u32)
+    ■ added {key: jobs.ticket} │ updated │ invalid │ inconsistent
+│ Δ replay.locate(s.pool, r.id): found {place} │ inconsistent → ■ inconsistent
+│ Δ destination(~s, name, place)
+│ ├ found {slot}
+│ ├ invalid      → ■ invalid
+│ └ inconsistent → ■ inconsistent
+│ ? slot ≥ len(s.tubes.states) → ■ inconsistent
+│ number := s.tubes.states[slot].number
+│ before := s.tubes.states[slot].recovered
+│ ? before > s.count ∨ before = usize.max → ■ inconsistent
+│ Δ replay.write(~s.pool, ~s.targets, s.head, s.count, place, number, r, body, file)
+│ ├ added {key, front, length}
+│ ├ updated      → ■ updated
+│ ├ invalid      → ■ invalid
+│ └ inconsistent → ■ inconsistent
+│ s.tubes.states[slot].recovered ← before + 1
+│ s.head ← front
+│ s.count ← length
+│ ■ added {key}
+╵
