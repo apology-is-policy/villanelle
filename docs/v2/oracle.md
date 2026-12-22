@@ -21363,6 +21363,30 @@ RS59. Drafted by Astra.
 Written in six steps. 14 tests fail on the source before their step, and all
 pass with it. All 60 breaks fail a test. Drafted by Astra.
 
+### 16.614 Bare calls, methods and decisions on `bool`, 22 December 2026
+
+- *`len`, `clone` and `count`* (RS48). As for `trim`: `t.len()` is the built-in,
+  `len(t)` the file's own function or control where there is one.
+- *An import as an argument* (RS49). `trim(unit)` is an error ([U21]). The
+  formatter wrote it as `unit.trim()`, which calls a function of the import.
+- *Decisions on a `bool`* (RS50, RS51). `Δ flip(b)` in a library calls the
+  library's `flip`. It called the function of the entry file. `Δ (flag.clone())`
+  means the same without its brackets, so formatting may remove them.
+- *Brackets* (RS52). `Δ (unit.probe(7))` and `Δ (unit).probe(7)` have the arms
+  of the control `probe`, as `Δ unit.probe(7)` has.
+- *`contents(c)`* (RS53). `Δ contents(c)` for a `cell<bool>` is a test. A
+  conversion from a float keeps its arms `truncated` and `outside`.
+- *Host controls* (RS54). `n := clone(7)` calls the host's `clone` where the host
+  declares one. The built-in was used, and the call disappeared from the trace.
+
+13 new tests, among them each form after one and two passes of the formatter.
+
+Written in five steps. 12 tests fail on the source before their step, and all
+pass with it. Of 79 breaks 75 fail a test, and the code of one was dropped.
+Three change nothing that a program can show: one frees memory earlier, and two
+restore what the next file would find, while each file is formatted on a thread
+of its own. Drafted by Astra.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

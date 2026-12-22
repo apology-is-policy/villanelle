@@ -54,7 +54,15 @@ pub(super) const BUILTIN_OPERATIONS: [&str; 21] = [
 fn builtin_expression(name: &str) -> bool {
     matches!(
         name,
-        "cell" | "open" | "contents" | "is_scalar_boundary" | "bytes" | "trim"
+        "cell"
+            | "open"
+            | "contents"
+            | "is_scalar_boundary"
+            | "bytes"
+            | "trim"
+            | "len"
+            | "clone"
+            | "count"
     ) || matches!(Type::from_name(name), Some(Type::Int(_) | Type::Float(_)))
 }
 
@@ -666,7 +674,7 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
     // control because the parameters are local [U27].
     let parameter_names: HashMap<_, _> = BUILTIN_OPERATIONS
         .into_iter()
-        .chain(["trim"])
+        .chain(["trim", "len", "clone", "count"])
         .filter(|name| parameters.contains(*name))
         .map(|name| {
             (
@@ -944,13 +952,6 @@ impl Renamer<'_> {
         Ok(())
     }
 
-    /// [U23] Both a local control and a host control can supply
-    /// the entire value of a binding or an assignment.
-    fn has_control(&self, name: &str) -> bool {
-        lookup(self.own, name, &[Kind::Control]).is_some()
-            || matches!(self.hosts.get(name), Some((_, TopDecl::Control(_))))
-    }
-
     /// [U27] A parameter of callable type can have the same name as
     /// a declaration. Give the call the local name of the parameter.
     fn operation(&self, name: &mut String, kinds: &[Kind], line: u32) -> Done {
@@ -999,7 +1000,10 @@ impl Renamer<'_> {
         const CALLABLE: [Kind; 2] = [Kind::Function, Kind::Control];
         for argument in arguments {
             match argument {
-                Expr::Name(name) if !self.values.contains(name.as_str()) => {
+                Expr::Name(name)
+                    if !self.values.contains(name.as_str())
+                        && !self.aliases.contains_key(name.as_str()) =>
+                {
                     self.rename(name, &CALLABLE, line)?;
                 }
                 Expr::Field(base, member) if matches!(base.as_ref(), Expr::Name(head) if self.aliases.contains_key(head.as_str())) =>
@@ -1498,7 +1502,41 @@ impl Renamer<'_> {
         }
     }
 
+    /// [U12, U22] Only the method spelling can have a module
+    /// as its receiver. A bare call has not been resolved yet.
+    fn imported_method(&self, expr: &Expr) -> Option<String> {
+        let (head, member) = match expr {
+            Expr::Len(value) | Expr::Clone(value) => {
+                let Expr::Name(head) = value.as_ref() else {
+                    return None;
+                };
+                (
+                    head,
+                    if matches!(expr, Expr::Len(_)) {
+                        "len"
+                    } else {
+                        "clone"
+                    },
+                )
+            }
+            Expr::Count(head) => (head, "count"),
+            Expr::Call(name, args) if name == super::TRIM_METHOD => {
+                let [Expr::Name(head)] = args.as_slice() else {
+                    return None;
+                };
+                (head, "trim")
+            }
+            _ => return None,
+        };
+        self.aliases
+            .contains_key(head)
+            .then(|| format!("{head}.{member}"))
+    }
+
     fn expr(&mut self, expr: &mut Expr, line: u32) -> Done {
+        if let Some(name) = self.imported_method(expr) {
+            *expr = Expr::Call(name, Vec::new());
+        }
         match expr {
             Expr::Integer(_)
             | Expr::Float(_)
@@ -1551,19 +1589,6 @@ impl Renamer<'_> {
                 self.expr(base, line)
             }
             Expr::Call(name, arguments) if name == super::TRIM_METHOD => {
-                // In `unit.trim()` the receiver can be an import.
-                // Such a call has no arguments and obeys [U22].
-                if let [Expr::Name(head)] = arguments.as_slice()
-                    && let Some(core) = self.qualified(
-                        &format!("{head}.trim"),
-                        &[Kind::Function, Kind::Control],
-                        line,
-                    )?
-                {
-                    *name = core;
-                    arguments.clear();
-                    return Ok(());
-                }
                 *name = "trim".to_string();
                 self.operands(arguments, line)
             }
@@ -1586,6 +1611,23 @@ impl Renamer<'_> {
                     || lookup(self.own, name, &[Kind::Function]).is_some()
                 {
                     self.operation(name, &[Kind::Function, Kind::Control], line)?;
+                } else if matches!(name.as_str(), "len" | "clone" | "count") {
+                    if arguments.len() != 1 {
+                        return fail(line, "G8", format!("`{name}` takes one argument"));
+                    }
+                    let mut value = arguments.pop().expect("one argument");
+                    self.expr(&mut value, line)?;
+                    *expr = match name.as_str() {
+                        "len" => Expr::Len(Box::new(value)),
+                        "clone" => Expr::Clone(Box::new(value)),
+                        _ => {
+                            let Expr::Name(set) = value else {
+                                return fail(line, "U19", "`count` takes a task set name");
+                            };
+                            Expr::Count(set)
+                        }
+                    };
+                    return Ok(());
                 } else if name == "bytes" && self.has_control(name) {
                     // A control is not called here, and the call must
                     // not turn into the view (surface section 4.3).
@@ -1764,6 +1806,63 @@ impl Renamer<'_> {
         Ok(())
     }
 
+    /// [U23] Both a local control and a host control can supply
+    /// the entire value of a binding or an assignment.
+    fn has_control(&self, name: &str) -> bool {
+        lookup(self.own, name, &[Kind::Control]).is_some()
+            || matches!(self.hosts.get(name), Some((_, TopDecl::Control(_))))
+    }
+
+    /// [U6, U22] A Boolean decision can start with the spelling
+    /// of a control call. Read a function in its own file. Leave
+    /// awaited calls and trait receivers to the usual call rules.
+    fn boolean_call(&self, call: &mut SurfaceCall) -> Option<Expr> {
+        let imported = |head: &str, member: &str| {
+            self.aliases.get(head).is_some_and(|&module| {
+                lookup(&self.tables[module], member, &[Kind::Function]).is_some()
+            })
+        };
+        let (name, args) = match call {
+            SurfaceCall::Method {
+                receiver: Expr::Name(head),
+                method,
+                arguments,
+            } if imported(head, method) => (format!("{head}.{method}"), arguments),
+            SurfaceCall::Direct {
+                operation,
+                arguments,
+                mode: CallMode::Sync,
+            } if !self.callables.contains(operation.as_str()) => {
+                let name = operation.as_str();
+                let expression = if let Some((head, member)) = name.split_once('.') {
+                    imported(head, member)
+                } else if self.has_control(name) {
+                    false
+                } else if lookup(self.own, name, &[Kind::Function]).is_some() {
+                    true
+                } else if matches!(Type::from_name(name), Some(Type::Int(_))) {
+                    // A float-to-integer decision has truncated and
+                    // outside arms. A function in the entry file
+                    // cannot take that decision from another file.
+                    false
+                } else {
+                    // Reject a function visible only in the entry file.
+                    builtin_expression(name)
+                        || (self.interface
+                            && !BUILTIN_OPERATIONS.contains(&name)
+                            && name != "total_order"
+                            && lookup(self.entry, name, &[Kind::Function]).is_some())
+                };
+                if !expression {
+                    return None;
+                }
+                (std::mem::take(operation), arguments)
+            }
+            _ => return None,
+        };
+        Some(Expr::Call(name, std::mem::take(args)))
+    }
+
     /// The arms of a decision: the outcome groups they name, their
     /// patterns and their targets.
     fn arms(&mut self, arms: &mut [SurfaceArm]) -> Done {
@@ -1829,7 +1928,7 @@ impl Renamer<'_> {
             && builtin_expression(name)
             && !matches!(name.as_str(), "trim" | "is_scalar_boundary")
             && !(arguments.len() == 1 && Type::from_name(name).is_some())
-            && lookup(self.own, name, &[Kind::Control]).is_some()
+            && self.has_control(name)
         {
             self.operation(name, &[Kind::Control], line)?;
             return self.operands(arguments, line);
@@ -1915,6 +2014,23 @@ impl Renamer<'_> {
                     Some(ValueSlot::Bind { ty: Some(ty), .. }) => self.ty(ty, line)?,
                     Some(ValueSlot::Assign(name)) => self.variable(name, line)?,
                     Some(ValueSlot::AssignPlace(target)) => self.place(target, line)?,
+                }
+                // Parentheses can give the reader an expression
+                // for `unit.clone()`. It still names the same
+                // declaration as the unparenthesized call [U22].
+                if let SurfaceOperand::Expr(expr) = operand
+                    && let Some(operation) = self.imported_method(expr)
+                {
+                    *operand = SurfaceOperand::Call(SurfaceCall::Direct {
+                        mode: CallMode::Sync,
+                        operation,
+                        arguments: Vec::new(),
+                    });
+                }
+                if let SurfaceOperand::Call(call) = operand
+                    && let Some(expr) = self.boolean_call(call)
+                {
+                    *operand = SurfaceOperand::Expr(expr);
                 }
                 match operand {
                     SurfaceOperand::Call(call) => self.call(call, line)?,
