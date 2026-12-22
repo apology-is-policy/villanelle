@@ -19,5 +19,6 @@ pub control restore(first: u32, limit: u32, jobs: u64, number: u32)
 │ ├ created {file} → ■ created {▾file, area}
 │ ├ exists         → ■ exists
 │ ├ unsupported    → ■ inconsistent
+│ ├ no_space       → ■ failed
 │ └ failed         → ■ failed
 ╵
