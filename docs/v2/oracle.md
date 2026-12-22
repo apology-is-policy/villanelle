@@ -21595,8 +21595,8 @@ Fixtures: `delete_ticket` (60 cases), `log_delete` (77), `log_sequence` (56) and
 `log_delete_clients` (92, two clients in both orders). On real files,
 `log_real_delete` makes 290 attempts and `log_delete_clients_test.c` 160
 histories. `log_real_delete.sh` starts the original on 306 of the logs.
-`log_delete_damage` (8) harms the queue or the group of files in seven ways:
-each deletion ends as `inconsistent` and appends no record.
+`log_delete_damage` (8) harms the queue or the group of files in six ways: a
+deletion then ends as `inconsistent` and appends no record.
 
 BREAKS-B590-CP1 Drafted by Astra.
 
