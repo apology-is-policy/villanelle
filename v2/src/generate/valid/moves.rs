@@ -23,10 +23,11 @@
 //! is one (`Generator::show`).
 //!
 //! The step is written in one program of slice 5 in four (`Generator.moves`),
-//! at two of three statements of phase 5 there, before any other form is
-//! considered. Every choice of it but the integers drawn as any other comes
-//! from a random source of its own, `Generator.turns`, so a program in which
-//! it is not written is the program it was before the step was written.
+//! before two of three statements of phase 5 there, so that no other form is
+//! written less for it. Every choice of it but the integers drawn as any
+//! other comes from a random source of its own, `Generator.turns`, so a
+//! program in which it is not written is the program it was before the step
+//! was written.
 
 use super::data::{Kind, Spot, arm};
 use super::{
