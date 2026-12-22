@@ -123,3 +123,8 @@ jobs:
             "v2/applications/beanstalkd/tests/log_$t.sh" "$PWD/v2/target/release/vn2" "$PWD/original/beanstalkd"
           done
           v2/applications/beanstalkd/tests/log_account.sh original "$PWD/v2/target/release/vn2"
+      - name: Run both servers on a full disk
+        env:
+          CC: clang
+          TEST_CC: gcc
+        run: v2/applications/beanstalkd/tests/log_full.sh "$PWD/v2/target/release/vn2" original

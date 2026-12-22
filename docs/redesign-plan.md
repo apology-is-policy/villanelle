@@ -619,8 +619,8 @@ sizes were counted in shallow clones on 14 December 2026. The port began on
 On 18 December the loopback server and the original each passed
 [44 selected upstream tests](../v2/applications/beanstalkd/README.md#running-upstream-tests)
 (oracle sections 16.301, 16.316, 16.325, 16.355, 16.481, 16.547 and 16.548). Since
-22 December the server has named tubes and a Unix socket and passes 54
-(sections 16.606 and 16.617).
+22 December the server has named tubes, a Unix socket and a log and passes
+62 (sections 16.606, 16.617 and 16.636).
 The server now counts commands and connections. The directory
 keeps the number of expired reservations across slot reuse
 (oracle sections 16.327 to 16.336). The server now answers `stats`.
