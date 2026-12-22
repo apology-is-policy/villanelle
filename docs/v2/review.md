@@ -9345,3 +9345,14 @@ Linux. Of the nine measurement reports it held two against their data and ran
 none again. It read about ten headings of the 7,494 lines that the range added
 to `oracle.md`. The drafts of batches 550 and after are not on `main` and were
 not read.
+
+### 11.7 Batch 550: the evidence for the repairs
+
+*22 December 2026.* The findings of this section are closed by ten checkpoints.
+They ran on hosted Linux machines, one strict run for each checkpoint that
+changes the crate: formatting, lints, every test, the conformance suite and the
+certificates. The last one, on the tenth, passed 1,274 tests with 0 failures,
+and the original's 44 cases and five clients pass on both servers there. The
+twenty campaigns on the last code report no finding, and each report is
+byte-identical to batch 540's. The gate on macOS had not run when this was
+written; the batch goes to `main` only after it.
