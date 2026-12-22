@@ -486,3 +486,13 @@ fn recover_and_append_the_first_job_then_reopen_both_generations() {
         "70 first puts after replay and 266 fresh views of the files\n",
     );
 }
+
+#[test]
+fn write_two_uploads_under_both_scheduler_choices_and_both_spawn_orders() {
+    fixture(
+        "log_clients_disk",
+        &["directory", "writer"],
+        Some("tests/beanstalkd/log_clients.rails"),
+        "132 two-client histories with both task choices and both spawn orders\n",
+    );
+}
