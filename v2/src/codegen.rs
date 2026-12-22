@@ -1053,6 +1053,20 @@ fn borrow_attributes(program: &Program, ty: &Type, usize_bits: u32) -> String {
     }
 }
 
+/// What a borrow says of its place while the call runs. Nothing but an
+/// exclusive borrow reaches the place. Behind a shared one nothing writes: a
+/// write through any other tag would kill the borrow ([B2]), and the call
+/// holds it. Only what a cell holds changes behind shared borrows, by an
+/// opening ([E-Open]), so the shared borrow of a type with a cell says
+/// nothing.
+fn alias_attributes(program: &Program, ty: &Type) -> &'static str {
+    match ty {
+        Type::Ref(BorrowMode::Exclusive, _) => "noalias ",
+        Type::Ref(BorrowMode::Shared, inner) if !program.cell_occurs(inner) => "noalias readonly ",
+        _ => "",
+    }
+}
+
 fn c_abi_llvm_ty(program: &Program, ty: &Type, usize_bits: u32) -> String {
     if *ty == Type::Bool {
         "i8".to_string()
@@ -6338,11 +6352,7 @@ fn emit_body_unit<'a>(
             .iter()
             .map(|(n, ty)| {
                 if is_control && matches!(ty, Type::Ref(..)) && !is_slice(ty) {
-                    let alias = if matches!(ty, Type::Ref(BorrowMode::Exclusive, _)) {
-                        "noalias "
-                    } else {
-                        ""
-                    };
+                    let alias = alias_attributes(program, ty);
                     let usize_bits = emitter.reg.usize_bits;
                     let attributes = borrow_attributes(program, ty, usize_bits);
                     format!("ptr {alias}{attributes}{n}")
