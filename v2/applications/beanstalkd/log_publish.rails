@@ -1,0 +1,49 @@
+import "jobs.rails" as jobs
+import "log_capture.rails" as snapshot
+import "log_slot.rails" as entry
+import "log_spend.rails" as spend
+import "store.rails" as store
+import "tubes.rails" as catalog
+
+┄ A short update or deletion never changes the source of a body.
+┄ The job must still be present when the deletion is recorded.
+pub control update(
+    s: &~entry.slot, limit: u32, pool: &store.pool, tubes: &catalog.directory,
+    key: jobs.ticket, removed: bool, header: &~[u8]
+) ■ written │ missing │ inconsistent │ no_space │ invalid │ failed
+    uses file.write
+│ Δ snapshot.read(pool, tubes, key, removed)
+│ ├ found {r, name, body}
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+│ Δ spend.update(~s, limit, r, ~header)
+│ ├ written      → ■ written
+│ ├ inconsistent → ■ inconsistent
+│ ├ no_space     → ■ no_space
+│ ├ invalid      → ■ invalid
+│ └ failed       → ■ failed
+╵
+
+┄ Reopen the job for editing before writing the record. While
+┄ the writer borrows its body, the job still names the previous
+┄ file. Publish the new number only on a successful full write.
+pub control full(
+    s: &~entry.slot, limit: u32, number: u32, pool: &~store.pool, tubes: &catalog.directory,
+    key: jobs.ticket, header: &~[u8]
+) ■ written │ missing │ inconsistent │ no_space │ invalid │ failed
+    uses file.write
+│ ? number = 0 ∨ number > 2147483647 → ■ inconsistent
+│ Δ snapshot.read(pool, tubes, key, false)
+│ ├ found {r, name, body}
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+│ Δ jobs.edit(~pool.directory, key): found {j} │ missing → ■ inconsistent
+│ Δ spend.full(~s, limit, r, name, j.data, ~header)
+│ ├ written
+│ ├ inconsistent → ■ inconsistent
+│ ├ no_space     → ■ no_space
+│ ├ invalid      → ■ invalid
+│ └ failed       → ■ failed
+│ j.file ← number
+│ ■ written
+╵
