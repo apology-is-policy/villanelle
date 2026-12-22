@@ -818,3 +818,12 @@ fn book_the_whole_charge_at_the_tail_or_open_one_writer() {
         92,
     );
 }
+
+#[test]
+fn rotation_consumes_the_current_writer_only_after_moving_every_reservation() {
+    check_transport(
+        "tests/beanstalkd/log_rotate.rails",
+        include_str!("beanstalkd/log_rotate.rails"),
+        88,
+    );
+}
