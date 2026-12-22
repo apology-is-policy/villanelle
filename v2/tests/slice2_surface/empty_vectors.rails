@@ -1,0 +1,42 @@
+┄ An empty vector whose elements may hold obligations is consumed by `take`:
+┄ the facts leave out the alternative with an element, so nothing has to be
+┄ done with one (the corpus, open limit O5).
+
+extern resource ticket
+extern control open_ticket() ■ opened {token: ticket} uses io
+extern control close(token: ticket) ■ closed uses io
+
+control dispose(tickets: [ticket]) ⊢ len(tickets) = 0 ■ done
+│ Δ take(▾tickets): item → ⊥ │ empty
+│ ■ done
+╵
+
+control reversed<item>(source: [item]) ■ reversed {values: [item]}
+│ ~rest: [item] := source
+│ ~result: [item] := []
+│ ↻ turn
+│ ║ Δ rest.pop(): item {last} │ empty → □
+│ ║ result.push(last)
+│ ║ ↑ turn
+│ Δ take(rest): item → ⊥ │ empty
+│ ■ reversed {result}
+╵
+
+control reversed_numbers(source: [u32]) ■ reversed {values: [u32]}
+│ forward reversed(source)
+╵
+
+control closes_the_last_first() ■ done uses io
+│ Δ open_ticket(): opened {first}
+│ Δ open_ticket(): opened {second}
+│ Δ reversed([▾first, ▾second]): reversed {tickets}
+│ ∀ token ∈ ▾tickets
+│ ║ close(▾token)
+│ dispose([])
+│ ■ done
+╵
+
+//! check
+//! run reversed_numbers([]) => done reversed {[]}
+//! run reversed_numbers([1, 2, 3]) => done reversed {[3, 2, 1]}
+//! run closes_the_last_first() with [open_ticket -> opened {ticket#1}; open_ticket -> opened {ticket#2}; close -> closed; close -> closed] => done done trace [open_ticket() -> opened {ticket#1}; open_ticket() -> opened {ticket#2}; close(ticket#2) -> closed; close(ticket#1) -> closed]
