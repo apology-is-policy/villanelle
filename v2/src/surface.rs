@@ -2436,7 +2436,7 @@ impl Parser {
         }
         if self.eat(&Tok::Outcome) {
             self.expect(Tok::Less, clause, "`<` after `outcome`")?;
-            let name = self.name(clause, "an outcome name")?;
+            let name = self.qname(clause, "an outcome name")?;
             self.expect(Tok::Greater, clause, "`>`")?;
             return Ok(Type::OutcomeNamed(name));
         }

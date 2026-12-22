@@ -5703,3 +5703,105 @@ pub control sample() ■ answer {n:u32}
     formatted_calls(&explicit, extra);
     refused_rs29(&explicit.replace("∈ v", "∈ wrong"), extra, "T4", "wrong");
 }
+
+#[test]
+fn the_type_of_a_capture_can_name_the_imported_control_rs62() {
+    let entry = "control unpack(x: outcome<unit.signal>) ■ answer {n:u32}
+│ Δ ▾x: answer {n}
+│ ■ answer {n}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ x := capture unit.signal(7)
+│ forward unpack(▾x)
+╵";
+    let library = "pub control signal(n:u32) ■ answer {n:u32}
+│ ■ answer {n}
+╵";
+    assert!(formatted_calls(entry, library).contains("outcome<unit.signal>"));
+    let same = format!("pub outcome signal: answer {{n:u32}}\n\n{library}");
+    done_and_accepted_rs29(entry, &same);
+    let renamed = library.replace("control signal(", "control different(");
+    let different = format!("pub outcome signal: answer {{n:u32}}\n\n{renamed}");
+    let other = entry.replace("capture unit.signal(", "capture unit.different(");
+    refused_rs29(&other, &different, "C1", "has the type outcome");
+}
+
+#[test]
+fn the_import_of_a_captured_type_checks_kind_and_visibility_rs62() {
+    let entry = "struct packet {inbox: outcome<unit.signal>}
+
+pub control sample() ■ answer {n:u32}
+│ ■ answer {7}
+╵";
+    for library in [
+        "pub outcome signal: answer {n:u32}",
+        "pub control signal(n:u32) ■ answer {n:u32}\n│ ■ answer {n}\n╵",
+    ] {
+        done_and_accepted_rs29(entry, library);
+        refused_rs29(
+            entry,
+            library.trim_start_matches("pub "),
+            "U22",
+            "is not `pub`",
+        );
+    }
+    refused_rs29(
+        entry,
+        "pub struct signal {n:u32}",
+        "U22",
+        "where an outcome or a control is expected",
+    );
+    refused_rs29(
+        entry,
+        "pub outcome other: answer",
+        "U22",
+        "has no declaration `signal`",
+    );
+    let unbound = entry.replace("unit.signal", "absent.signal");
+    refused_rs29(
+        &unbound,
+        "pub outcome signal: answer",
+        "C1",
+        "is not a declared outcome or control",
+    );
+    let extra = entry.replace("unit.signal", "unit.part.signal");
+    refused_rs29(
+        &extra,
+        "pub outcome signal: answer",
+        "U22",
+        "names no declaration",
+    );
+}
+
+#[test]
+fn the_type_of_an_imported_capture_survives_a_variant_and_an_erased_argument_rs62() {
+    let caller = "variant slot: waiting {x:outcome < unit . signal >} │ empty
+
+struct tag<t> {v:u32}
+
+struct packet {inbox:tag<outcome<unit.signal>>}
+
+pub control sample() ■ answer {n:u32}
+│ r := capture unit.signal(7)
+│ s := slot.waiting {▾r}
+│ Δ ▾s: waiting {v} │ empty → ■ answer {0}
+│ Δ ▾v: answer {n}
+│ ■ answer {n}
+╵";
+    let library = "pub struct signal {n:u32}
+
+pub control signal(n:u32) ■ answer {n:u32}
+│ ■ answer {n}
+╵";
+    let printed = formatted_calls(caller, library);
+    assert_eq!(
+        printed.matches("outcome<unit.signal>").count(),
+        2,
+        "{printed}"
+    );
+    let missing = caller.replace("tag<outcome<unit.signal>>", "tag<outcome<unit.absent>>");
+    refused_rs29(&missing, library, "U22", "has no declaration `absent`");
+    let library = library.replace("pub control", "control");
+    refused_rs29(caller, &library, "U22", "is not `pub`");
+}
