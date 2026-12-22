@@ -21594,6 +21594,36 @@ Of 38 breaks 35 fail a case. Three change no run: the job was found two lines
 earlier, twice, and an update has no size that could be refused.
 Drafted by Astra.
 
+### 16.623 Reserving space across several files, 22 December 2026
+
+A change is charged before it is written: a put pays for its record and for the
+later deletion. The file that is written now may be too short for it.
+
+- *In the current file* `log_booking.rails` reserves the change if it fits, and
+  `log_publish.current` writes it at once.
+- *At the end.* `log_writers.rails` holds the open files in one vector, the
+  current one first. `log_tail.rails` reserves on the last one, or opens a
+  file behind it.
+- *Moving on.* `log_rotate.rails` closes the current file and goes to the next.
+  A file ends with whatever it has left, so a reservation in it can be shorter
+  than the record that will use it. `log_reach.rails` first moves such a
+  reservation to the last file.
+- *Long ranges.* Taking the first of many files out of a vector moves the
+  others. From 32 files on, and for two or more steps, `log_prefix.rails` plans
+  to split the vector once. The author chose one vector with that split on
+  19 December.
+
+Fixtures: `log_booking` (95 cases), `log_current` (104), `log_writers` (97),
+`log_tail` (92), `log_rotate` (88), `log_reach` (79) and `log_prefix` (30).
+`log_same_file` compares 567 sequences of three writes byte by byte.
+
+Of 162 breaks 132 fail a case, the checker refuses 15 and three do not
+elaborate. Twelve change no run: nine are answers that the plan of the range or
+the booking before them excludes, one makes a contract say less, one chooses
+the other of two ways to take the first file out of the vector, and one is a
+limit that the reading of the last file has checked.
+Drafted by Astra.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

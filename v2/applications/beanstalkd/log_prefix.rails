@@ -1,0 +1,24 @@
+import "log_reach.rails" as reach
+import "log_slot.rails" as entry
+import "log_writers.rails" as series
+
+┄ Booking another holding can change the last writer and append
+┄ more files. It cannot change any writer before the charge.
+┄ Only look ahead on long ranges and only split for two moves.
+pub control plan(w: &series.writers, due: u32, charged: usize)
+    ■ ordinary
+    ■ ready
+    ■ split {count: usize} ⇐ 2 ≤ count ∧ count ≤ charged
+    ■ inconsistent
+│ Δ reach.check(w, due, charged): valid │ inconsistent → ■ inconsistent
+│ ? charged < 32 → ■ ordinary
+│ ↻ more(at: usize := 0)
+│ ║ ? at ≥ len(w.files) ∨ at > charged → ■ inconsistent
+│ ║ Δ entry.read(w.files[at], w.limit): found {area} │ inconsistent → ■ inconsistent
+│ ║ ? at > 0 ∧ area.used ≠ 4 → ■ inconsistent
+│ ║ ? area.reserved ≥ due →
+│ ║ ┆ ? at = 0 → ■ ready
+│ ║ ┆ ? at = 1 → ■ ordinary
+│ ║ ┆ ■ split {at}
+│ ║ ↑ more(at + 1)
+╵
