@@ -12,7 +12,7 @@ pub copy variant issue
 └ close_failed {number: u32}
 
 pub control last(w: &series.writers)
-    ■ found {at: usize, number: u32} ⇐ at < len(w.files) ∧ number ≤ 2147483647
+    ■ found {at: usize, number: u32} ⇐ at < len(w.files) ∧ at < 2147483647 ∧ number ≤ 2147483647
     ■ inconsistent
 │ ? w.first = 0 ∨ w.first > 2147483647 ∨ len(w.files) = 0 → ■ inconsistent
 │ at := len(w.files) - 1

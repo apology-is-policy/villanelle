@@ -1172,3 +1172,12 @@ fn publish_a_deferred_cleanup_but_close_the_writers_on_inconsistency() {
         39,
     );
 }
+
+#[test]
+fn count_the_surviving_prefix_and_each_writer_once_before_copying() {
+    check_transport(
+        "tests/beanstalkd/log_maintenance.rails",
+        include_str!("beanstalkd/log_maintenance.rails"),
+        192,
+    );
+}

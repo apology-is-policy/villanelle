@@ -1,0 +1,16 @@
+import "log_budget.rails" as budget
+import "log_retained.rails" as retained
+import "log_tail.rails" as tail
+import "log_writers.rails" as series
+
+┄ Take the allowance once before the first copy. Each open
+┄ successor contributes its capacity. Sealed files count even
+┄ when an earlier failed removal kept them in the directory.
+pub control allowance(w: &series.writers, state: &retained.history, alive: u64, jobs: u64)
+    ■ steps {attempts: u64} │ inconsistent
+│ Δ tail.last(w): found {at, last} │ inconsistent → ■ inconsistent
+│ Δ retained.read(state, w.first)
+│ ├ head {number, sealed}
+│ └ inconsistent → ■ inconsistent
+│ forward budget.allowance(sealed, u32(at) + 1, w.limit, alive, jobs)
+╵
