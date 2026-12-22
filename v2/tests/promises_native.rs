@@ -399,14 +399,19 @@ fn each_request_for_storage_of_a_run_with_a_link_can_be_refused() {
     }
     // The requests are those of the program, the same at either width.
     // In `alone.core` a run asks for each of its links, each text of
-    // `trim`, its vector and its boxes: 2 and 2; 2, 1, 1 and 1 in the four
-    // runs of `lends_its_future`; 2; 2; 5 and 5; 3; 3; 3; 1; 3; 2 and 1.
-    // In `callees.core` a run asks also for the frame of each activation
-    // of a callee that awaits (2 to 5 requests in a run, 95 in the 25
-    // runs), and in the clause file for its links and a vector (18 in 11
-    // runs): a member's own frame is its set's.
+    // `trim`, each copy of the text it is given, its vector and its boxes:
+    // 2 and 2; 2, 1, 1 and 1 in the four runs of `lends_its_future`; 2; 2;
+    // 6 and 6; 3; 3; 3; 1; 3; 2 and 1. In `callees.core` a run asks also
+    // for the frame of each activation of a callee that awaits (2 to 7
+    // requests in a run, 119 in the 25 runs), and in the clause file for
+    // its links and a vector (18 in 11 runs): a member's own frame is its
+    // set's. The counts were 39 and 95 while the harness gave a text in
+    // constant storage, whose copy asks for nothing (review, RB7): 26
+    // copies, one in each run of `gives_a_vector` and `abandoned_by_a_stop`
+    // and in its two late runs one more, and two in each of the nine runs
+    // of `handed_over`.
     assert_eq!(ended[0], ended[1]);
-    assert_eq!(ended[0], [39, 95, 18]);
+    assert_eq!(ended[0], [41, 119, 18]);
 }
 
 /// The code of a program, as `vn2 emit-llvm` writes it and with no
