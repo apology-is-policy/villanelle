@@ -1,0 +1,155 @@
+import "../../applications/beanstalkd/frames.rails" as frames
+import "../../applications/beanstalkd/held.rails" as held
+import "../../applications/beanstalkd/input.rails" as input
+import "../../applications/beanstalkd/leases.rails" as leases
+import "../../applications/beanstalkd/output.rails" as output
+import "../../applications/beanstalkd/reply.rails" as reply
+import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/transport.rails" as transport
+import "../../applications/beanstalkd/wait_hall.rails" as hall
+import "../../applications/beanstalkd/waiting_rows.rails" as rows
+
+async control attempt(
+    link: &queue_connection, w: &~input.window, common: &cell<session.queue>,
+    table: &cell<rows.table>, route: u8
+)
+    ■ result {code: u8} │ broken
+    uses net.read, net.write, clock.sleep
+│ Δ held.create(1): made {~book}
+│ ? route = 0 →
+│ ┆ Δ await leases.receive(link, ~w, 230, common, table, ~book)
+│ ┆ ├ read          → ■ result {0}
+│ ┆ ├ failed        → ■ result {2}
+│ ┆ ├ disconnected  → ■ result {1}
+│ ┆ ├ full          → ■ broken
+│ ┆ ├ cancelled     → ■ broken
+│ ┆ ├ invalid_count → ■ broken
+│ ┆ └ inconsistent  → ■ broken
+│ ? route = 1 →
+│ ┆ Δ output.word(reply.status.deleted): made {pending}
+│ ┆ Δ await leases.send(link, pending, common, table, ~book)
+│ ┆ ├ sent          → ■ result {0}
+│ ┆ ├ failed        → ■ result {2}
+│ ┆ ├ disconnected  → ■ result {1}
+│ ┆ ├ cancelled     → ■ broken
+│ ┆ ├ invalid_count → ■ broken
+│ ┆ └ inconsistent  → ■ broken
+│ ? route = 2 →
+│ ┆ Δ await frames.payload(link, ~w, 4, 1, 1, common, table, ~book)
+│ ┆ ├ body {bytes, n, waited} →
+│ ┆ │ ┆ ? n ≠ 4 ∨ len(bytes) ≠ 1 → ■ broken
+│ ┆ │ ┆ ? bytes[0] ≠ 255 → ■ broken
+│ ┆ │ ┆ ■ result {0}
+│ ┆ ├ failed        → ■ result {2}
+│ ┆ ├ disconnected  → ■ result {1}
+│ ┆ ├ rejected      → ■ broken
+│ ┆ ├ cancelled     → ■ broken
+│ ┆ ├ invalid_count → ■ broken
+│ ┆ └ inconsistent  → ■ broken
+│ Δ await frames.read(link, ~w, 4, common, table, ~book)
+│ ├ quit {used} →
+│ │ ┆ ? used ≠ 6 → ■ broken
+│ │ ┆ ■ result {0}
+│ ├ failed               → ■ result {2}
+│ ├ disconnected         → ■ result {1}
+│ ├ put                  → ■ broken
+│ ├ use_tube             → ■ broken
+│ ├ watch                → ■ broken
+│ ├ ignore               → ■ broken
+│ ├ pause_tube           → ■ broken
+│ ├ reserve              → ■ broken
+│ ├ reserve_with_timeout → ■ broken
+│ ├ reserve_job          → ■ broken
+│ ├ delete               → ■ broken
+│ ├ release              → ■ broken
+│ ├ bury                 → ■ broken
+│ ├ touch                → ■ broken
+│ ├ peek                 → ■ broken
+│ ├ peek_ready           → ■ broken
+│ ├ peek_delayed         → ■ broken
+│ ├ peek_buried          → ■ broken
+│ ├ kick                 → ■ broken
+│ ├ kick_job             → ■ broken
+│ ├ stats                → ■ broken
+│ ├ stats_job            → ■ broken
+│ ├ stats_tube           → ■ broken
+│ ├ list_tubes           → ■ broken
+│ ├ list_tube_used       → ■ broken
+│ ├ list_tubes_watched   → ■ broken
+│ ├ rejected             → ■ broken
+│ ├ invalid_limit        → ■ broken
+│ ├ cancelled            → ■ broken
+│ ├ invalid_count        → ■ broken
+│ └ inconsistent         → ■ broken
+╵
+
+pub async control probe(link: queue_connection, route: u8, stopped: bool, data: [u8])
+    ■ closed {code: u8, rest: [u8]} │ failed │ broken
+    uses net.read, net.write, clock.sleep
+│ Δ session.create(): made {common}
+│ Δ hall.create(): made {table}
+│ ~w := input.window {data, 0}
+│ ? stopped → Δ session.halt(common): stopped
+│ r: Δ await attempt(link, ~w, common, table, route)
+│ ├ result {code}
+│ └ broken
+│ c: Δ transport.close(▾link): closed │ failed
+│ Δ hall.close(common, ▾table): closed │ inconsistent → ■ broken
+╞═ r.broken: ■ broken
+╞═ c.failed: ■ failed
+│ Δ input.unread(w): bytes_left {rest} │ inconsistent → ■ broken
+│ ■ closed {code, clone(rest)}
+╵
+
+//! run probe(queue_connection#17, 0, false, []) with [queue_read -> received {[42, 0, 9]}; queue_close -> closed] => done closed {0, [42, 0, 9]} trace [queue_read(queue_connection#17, 230) -> received {[42, 0, 9]}; queue_close(queue_connection#17) -> closed]
+//! run probe(queue_connection#17, 0, false, []) with [queue_read -> received {[42, 0, 9]}; queue_close -> failed] => done failed {} trace [queue_read(queue_connection#17, 230) -> received {[42, 0, 9]}; queue_close(queue_connection#17) -> failed]
+//! run probe(queue_connection#17, 0, true, []) with [queue_close -> closed] => done closed {2, []} trace [queue_close(queue_connection#17) -> closed]
+//! run probe(queue_connection#17, 0, true, []) with [queue_close -> failed] => done failed {} trace [queue_close(queue_connection#17) -> failed]
+//! run probe(queue_connection#17, 0, false, [42]) with [queue_read -> received {[0, 9]}; queue_close -> closed] => done closed {0, [42, 0, 9]} trace [queue_read(queue_connection#17, 229) -> received {[0, 9]}; queue_close(queue_connection#17) -> closed]
+//! run probe(queue_connection#17, 0, false, [42]) with [queue_read -> received {[0, 9]}; queue_close -> failed] => done failed {} trace [queue_read(queue_connection#17, 229) -> received {[0, 9]}; queue_close(queue_connection#17) -> failed]
+//! run probe(queue_connection#17, 0, true, [42]) with [queue_close -> closed] => done closed {2, [42]} trace [queue_close(queue_connection#17) -> closed]
+//! run probe(queue_connection#17, 0, true, [42]) with [queue_close -> failed] => done failed {} trace [queue_close(queue_connection#17) -> failed]
+//! run probe(queue_connection#17, 0, false, [42, 0]) with [queue_read -> received {[9]}; queue_close -> closed] => done closed {0, [42, 0, 9]} trace [queue_read(queue_connection#17, 228) -> received {[9]}; queue_close(queue_connection#17) -> closed]
+//! run probe(queue_connection#17, 0, false, [42, 0]) with [queue_read -> received {[9]}; queue_close -> failed] => done failed {} trace [queue_read(queue_connection#17, 228) -> received {[9]}; queue_close(queue_connection#17) -> failed]
+//! run probe(queue_connection#17, 0, true, [42, 0]) with [queue_close -> closed] => done closed {2, [42, 0]} trace [queue_close(queue_connection#17) -> closed]
+//! run probe(queue_connection#17, 0, true, [42, 0]) with [queue_close -> failed] => done failed {} trace [queue_close(queue_connection#17) -> failed]
+//! run probe(queue_connection#17, 1, false, []) with [queue_write -> wrote {9}; queue_close -> closed] => done closed {0, []} trace [queue_write(queue_connection#17, [68, 69, 76, 69, 84, 69, 68, 13, 10], [], []) -> wrote {9}; queue_close(queue_connection#17) -> closed]
+//! run probe(queue_connection#17, 1, false, []) with [queue_write -> wrote {9}; queue_close -> failed] => done failed {} trace [queue_write(queue_connection#17, [68, 69, 76, 69, 84, 69, 68, 13, 10], [], []) -> wrote {9}; queue_close(queue_connection#17) -> failed]
+//! run probe(queue_connection#17, 1, true, []) with [queue_close -> closed] => done closed {2, []} trace [queue_close(queue_connection#17) -> closed]
+//! run probe(queue_connection#17, 1, true, []) with [queue_close -> failed] => done failed {} trace [queue_close(queue_connection#17) -> failed]
+//! run probe(queue_connection#17, 2, false, [65]) with [queue_read -> received {[255, 13, 10]}; queue_close -> closed] => done closed {0, [65, 255, 13, 10]} trace [queue_read(queue_connection#17, 229) -> received {[255, 13, 10]}; queue_close(queue_connection#17) -> closed]
+//! run probe(queue_connection#17, 2, false, [65]) with [queue_read -> received {[255, 13, 10]}; queue_close -> failed] => done failed {} trace [queue_read(queue_connection#17, 229) -> received {[255, 13, 10]}; queue_close(queue_connection#17) -> failed]
+//! run probe(queue_connection#17, 2, true, [65]) with [queue_close -> closed] => done closed {2, [65]} trace [queue_close(queue_connection#17) -> closed]
+//! run probe(queue_connection#17, 2, true, [65]) with [queue_close -> failed] => done failed {} trace [queue_close(queue_connection#17) -> failed]
+//! run probe(queue_connection#17, 2, false, [65, 255]) with [queue_read -> received {[13, 10]}; queue_close -> closed] => done closed {0, [65, 255, 13, 10]} trace [queue_read(queue_connection#17, 228) -> received {[13, 10]}; queue_close(queue_connection#17) -> closed]
+//! run probe(queue_connection#17, 2, false, [65, 255]) with [queue_read -> received {[13, 10]}; queue_close -> failed] => done failed {} trace [queue_read(queue_connection#17, 228) -> received {[13, 10]}; queue_close(queue_connection#17) -> failed]
+//! run probe(queue_connection#17, 2, true, [65, 255]) with [queue_close -> closed] => done closed {2, [65, 255]} trace [queue_close(queue_connection#17) -> closed]
+//! run probe(queue_connection#17, 2, true, [65, 255]) with [queue_close -> failed] => done failed {} trace [queue_close(queue_connection#17) -> failed]
+//! run probe(queue_connection#17, 2, false, [65, 255, 13]) with [queue_read -> received {[10]}; queue_close -> closed] => done closed {0, [65, 255, 13, 10]} trace [queue_read(queue_connection#17, 227) -> received {[10]}; queue_close(queue_connection#17) -> closed]
+//! run probe(queue_connection#17, 2, false, [65, 255, 13]) with [queue_read -> received {[10]}; queue_close -> failed] => done failed {} trace [queue_read(queue_connection#17, 227) -> received {[10]}; queue_close(queue_connection#17) -> failed]
+//! run probe(queue_connection#17, 2, true, [65, 255, 13]) with [queue_close -> closed] => done closed {2, [65, 255, 13]} trace [queue_close(queue_connection#17) -> closed]
+//! run probe(queue_connection#17, 2, true, [65, 255, 13]) with [queue_close -> failed] => done failed {} trace [queue_close(queue_connection#17) -> failed]
+//! run probe(queue_connection#17, 2, false, [65, 255, 13, 10]) with [queue_close -> closed] => done closed {0, [65, 255, 13, 10]} trace [queue_close(queue_connection#17) -> closed]
+//! run probe(queue_connection#17, 2, false, [65, 255, 13, 10]) with [queue_close -> failed] => done failed {} trace [queue_close(queue_connection#17) -> failed]
+//! run probe(queue_connection#17, 2, true, [65, 255, 13, 10]) with [queue_close -> closed] => done closed {2, [65, 255, 13, 10]} trace [queue_close(queue_connection#17) -> closed]
+//! run probe(queue_connection#17, 2, true, [65, 255, 13, 10]) with [queue_close -> failed] => done failed {} trace [queue_close(queue_connection#17) -> failed]
+//! run probe(queue_connection#17, 3, false, []) with [queue_read -> received {[113, 117, 105, 116, 13, 10]}; queue_close -> closed] => done closed {0, [113, 117, 105, 116, 13, 10]} trace [queue_read(queue_connection#17, 230) -> received {[113, 117, 105, 116, 13, 10]}; queue_close(queue_connection#17) -> closed]
+//! run probe(queue_connection#17, 3, false, []) with [queue_read -> received {[113, 117, 105, 116, 13, 10]}; queue_close -> failed] => done failed {} trace [queue_read(queue_connection#17, 230) -> received {[113, 117, 105, 116, 13, 10]}; queue_close(queue_connection#17) -> failed]
+//! run probe(queue_connection#17, 3, true, []) with [queue_close -> closed] => done closed {2, []} trace [queue_close(queue_connection#17) -> closed]
+//! run probe(queue_connection#17, 3, true, []) with [queue_close -> failed] => done failed {} trace [queue_close(queue_connection#17) -> failed]
+//! run probe(queue_connection#17, 3, false, [113]) with [queue_read -> received {[117, 105, 116, 13, 10]}; queue_close -> closed] => done closed {0, [113, 117, 105, 116, 13, 10]} trace [queue_read(queue_connection#17, 229) -> received {[117, 105, 116, 13, 10]}; queue_close(queue_connection#17) -> closed]
+//! run probe(queue_connection#17, 3, false, [113]) with [queue_read -> received {[117, 105, 116, 13, 10]}; queue_close -> failed] => done failed {} trace [queue_read(queue_connection#17, 229) -> received {[117, 105, 116, 13, 10]}; queue_close(queue_connection#17) -> failed]
+//! run probe(queue_connection#17, 3, true, [113]) with [queue_close -> closed] => done closed {2, [113]} trace [queue_close(queue_connection#17) -> closed]
+//! run probe(queue_connection#17, 3, true, [113]) with [queue_close -> failed] => done failed {} trace [queue_close(queue_connection#17) -> failed]
+//! run probe(queue_connection#17, 3, false, [113, 117, 105]) with [queue_read -> received {[116, 13, 10]}; queue_close -> closed] => done closed {0, [113, 117, 105, 116, 13, 10]} trace [queue_read(queue_connection#17, 227) -> received {[116, 13, 10]}; queue_close(queue_connection#17) -> closed]
+//! run probe(queue_connection#17, 3, false, [113, 117, 105]) with [queue_read -> received {[116, 13, 10]}; queue_close -> failed] => done failed {} trace [queue_read(queue_connection#17, 227) -> received {[116, 13, 10]}; queue_close(queue_connection#17) -> failed]
+//! run probe(queue_connection#17, 3, true, [113, 117, 105]) with [queue_close -> closed] => done closed {2, [113, 117, 105]} trace [queue_close(queue_connection#17) -> closed]
+//! run probe(queue_connection#17, 3, true, [113, 117, 105]) with [queue_close -> failed] => done failed {} trace [queue_close(queue_connection#17) -> failed]
+//! run probe(queue_connection#17, 3, false, [113, 117, 105, 116, 13]) with [queue_read -> received {[10]}; queue_close -> closed] => done closed {0, [113, 117, 105, 116, 13, 10]} trace [queue_read(queue_connection#17, 225) -> received {[10]}; queue_close(queue_connection#17) -> closed]
+//! run probe(queue_connection#17, 3, false, [113, 117, 105, 116, 13]) with [queue_read -> received {[10]}; queue_close -> failed] => done failed {} trace [queue_read(queue_connection#17, 225) -> received {[10]}; queue_close(queue_connection#17) -> failed]
+//! run probe(queue_connection#17, 3, true, [113, 117, 105, 116, 13]) with [queue_close -> closed] => done closed {2, [113, 117, 105, 116, 13]} trace [queue_close(queue_connection#17) -> closed]
+//! run probe(queue_connection#17, 3, true, [113, 117, 105, 116, 13]) with [queue_close -> failed] => done failed {} trace [queue_close(queue_connection#17) -> failed]
+//! run probe(queue_connection#17, 3, false, [113, 117, 105, 116, 13, 10]) with [queue_close -> closed] => done closed {0, [113, 117, 105, 116, 13, 10]} trace [queue_close(queue_connection#17) -> closed]
+//! run probe(queue_connection#17, 3, false, [113, 117, 105, 116, 13, 10]) with [queue_close -> failed] => done failed {} trace [queue_close(queue_connection#17) -> failed]
+//! run probe(queue_connection#17, 3, true, [113, 117, 105, 116, 13, 10]) with [queue_close -> closed] => done closed {2, [113, 117, 105, 116, 13, 10]} trace [queue_close(queue_connection#17) -> closed]
+//! run probe(queue_connection#17, 3, true, [113, 117, 105, 116, 13, 10]) with [queue_close -> failed] => done failed {} trace [queue_close(queue_connection#17) -> failed]
