@@ -31,7 +31,7 @@ fewer = same = 0
 for case, group in sorted(groups.items()):
     assert set(group) == set(names), case
     for ours, other in (("current", "rust_matched"), ("block_move", "current"),
-                        ("published", "rust_original")):
+                        ("published", "rust_matched")):
         for field in matched:
             assert group[ours][field] == group[other][field], (case, ours, field)
     for field in matched:
