@@ -3300,3 +3300,75 @@ pub control show(pair: signal) ■ answer {n:u32}
         );
     }
 }
+
+#[test]
+fn an_argument_still_names_a_type_when_no_field_uses_it_rs38() {
+    let entry = "pub control sample() ■ answer {n:u32}\n│ ■ answer {7}\n╵";
+    let blank = "pub struct spare {x:u32}";
+    for template in [
+        "pub struct tag<t> {v:u32}",
+        "pub variant tag<t>: none │ yes {v:u32}",
+    ] {
+        let library = format!(
+            "pub struct row {{n:u32}}\n\n{template}\n\npub struct packet {{field:tag<row>}}"
+        );
+        for ty in [
+            "row",
+            "box<row>",
+            "[row]",
+            "row ⇀ u32",
+            "u32 ⇀ row",
+            "cell<row>",
+            "tag<row>",
+            "promise<row>",
+            "future<row>",
+        ] {
+            let code = library.replace("field:tag<row>", &format!("field:tag<{ty}>"));
+            let missing = code.replace("struct row", "struct other");
+            done_and_accepted_rs29(entry, &code);
+            refused_rs29(entry, &missing, "C1", "is not a declared type");
+            done_and_accepted_rs29(&format!("{code}\n\n{entry}"), blank);
+            refused_rs29(
+                &format!("{missing}\n\n{entry}"),
+                blank,
+                "C1",
+                "is not a declared type",
+            );
+        }
+    }
+}
+
+#[test]
+fn an_unused_argument_cannot_take_a_type_from_the_callers_contract_rs38() {
+    let entry = "outcome signal: answer {n:u32}\n\npub control sample() ■ answer {n:u32}\n│ ■ answer {7}\n╵";
+    let library = "pub struct tag<t> {v:u32}\n\npub struct packet {field:tag<signal>}";
+    refused_rs29(entry, library, "C1", "is not a declared type");
+    let explicit = library.replace("<signal>", "<outcome<signal>>");
+    for record in [
+        "pub outcome signal: answer {n:u32}",
+        "pub control signal(n:u32) ■ answer {n:u32}\n│ ■ answer {n}\n╵",
+    ] {
+        let good = format!("{record}\n\n{explicit}");
+        done_and_accepted_rs29(entry, &good);
+        refused_rs29(
+            entry,
+            &good.replace("outcome<signal>", "outcome<missing>"),
+            "C1",
+            "is not a declared outcome or control",
+        );
+    }
+    let use_parameter = "pub struct tag<t> {v:u32}\n\npub struct spare<signal> {v:tag<signal>}\n\npub struct packet {field:spare<u32>}";
+    done_and_accepted_rs29(entry, use_parameter);
+    let qualified = entry.replace(
+        "outcome signal: answer {n:u32}",
+        "struct packet {field:unit.tag<unit.signal>}",
+    );
+    let other = "pub struct tag<t> {v:u32}\n\npub struct signal {n:u32}";
+    done_and_accepted_rs29(&qualified, other);
+    refused_rs29(
+        &qualified,
+        &other.replace("pub struct signal", "struct signal"),
+        "U22",
+        "is not `pub`",
+    );
+}

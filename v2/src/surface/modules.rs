@@ -351,6 +351,22 @@ fn stem(path: &str) -> String {
     out
 }
 
+/// Check type arguments against these names after qualification,
+/// while the argument still exists. A template may have no field
+/// of the type it was given [U24].
+fn argument_names<'a>(files: &'a [File], tables: &'a [Table]) -> super::generics::TraitNames<'a> {
+    let mut names = super::generics::TraitNames::default();
+    for (file, table) in files.iter().zip(tables) {
+        for decl in &file.decls {
+            if let Some((name, kind, _)) = declared(decl) {
+                let d = lookup(table, &name, &[kind]).expect("the declaration of the file");
+                names.record(decl, Some(&d.core));
+            }
+        }
+    }
+    names
+}
+
 /// [U27] A callable parameter can take a call that was meant
 /// as a decision on a variant, even without any named control.
 fn parameter_operations(files: &[File]) -> HashSet<String> {
@@ -606,6 +622,7 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
         .collect();
     source_names.extend(taken);
 
+    let argument_names = argument_names(&files, &tables);
     let imported: HashSet<usize> = files
         .iter()
         .flat_map(|file| file.imports.values().copied())
@@ -640,6 +657,7 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
             values: HashSet::new(),
             callables: HashSet::new(),
             parameter_names: &parameter_names,
+            argument_names: &argument_names,
         };
         for decl in &file.decls {
             let mut decl = decl.clone();
@@ -744,6 +762,7 @@ struct Renamer<'a> {
     /// call. An ordinary value with its name does not do so.
     callables: HashSet<String>,
     parameter_names: &'a HashMap<String, String>,
+    argument_names: &'a super::generics::TraitNames<'a>,
 }
 
 type Done = Result<(), Error>;
@@ -1258,6 +1277,10 @@ impl Renamer<'_> {
     }
 
     fn ty(&mut self, ty: &mut Type, line: u32) -> Done {
+        self.component(ty, line, false)
+    }
+
+    fn component(&mut self, ty: &mut Type, line: u32, argument: bool) -> Done {
         match ty {
             Type::Named(name)
                 if self
@@ -1270,7 +1293,7 @@ impl Renamer<'_> {
             Type::Applied(name, arguments) => {
                 self.rename(name, &[Kind::Struct, Kind::Variant], line)?;
                 for argument in arguments {
-                    self.ty(argument, line)?;
+                    self.component(argument, line, true)?;
                 }
                 Ok(())
             }
@@ -1287,30 +1310,44 @@ impl Renamer<'_> {
                         ),
                     );
                 }
-                self.rename(name, types, line)
+                self.rename(name, types, line)?;
+                if argument && !self.argument_names.has_data(name) {
+                    return fail(line, "C1", format!("`{name}` is not a declared type"));
+                }
+                Ok(())
             }
-            Type::OutcomeNamed(name) => self.rename(name, &[Kind::Outcome, Kind::Control], line),
+            Type::OutcomeNamed(name) => {
+                self.rename(name, &[Kind::Outcome, Kind::Control], line)?;
+                if argument && !self.argument_names.has_contract(name) {
+                    return fail(
+                        line,
+                        "C1",
+                        format!("`{name}` is not a declared outcome or control"),
+                    );
+                }
+                Ok(())
+            }
             Type::TasksNamed(name) => self.rename(name, &[Kind::Control], line),
             Type::Vector(element)
             | Type::Box(element)
             | Type::Cell(element)
             | Type::Promise(element)
-            | Type::Future(element) => self.ty(element, line),
+            | Type::Future(element) => self.component(element, line, argument),
             Type::Map(key, value) => {
-                self.ty(key, line)?;
-                self.ty(value, line)
+                self.component(key, line, argument)?;
+                self.component(value, line, argument)
             }
-            Type::Ref(_, inner) => self.ty(inner, line),
+            Type::Ref(_, inner) => self.component(inner, line, argument),
             Type::Callable(callable) => {
                 for parameter in &mut callable.parameters {
-                    self.ty(parameter, line)?;
+                    self.component(parameter, line, argument)?;
                 }
                 match &mut callable.result {
-                    CallableResult::Function(result) => self.ty(result, line),
+                    CallableResult::Function(result) => self.component(result, line, argument),
                     CallableResult::Control(alternatives) => {
                         for (_, fields) in alternatives {
                             for (_, ty) in fields {
-                                self.ty(ty, line)?;
+                                self.component(ty, line, argument)?;
                             }
                         }
                         Ok(())
