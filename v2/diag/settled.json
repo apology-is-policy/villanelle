@@ -1,0 +1,3416 @@
+[
+[
+"surface.rs",
+"flip",
+"self.peek() != &Tok::LeftParen",
+1
+],
+[
+"surface.rs",
+"drop",
+"self.pos = saved;",
+2
+],
+[
+"surface.rs",
+"flip",
+"matches!( self.peek(), Tok::Colon | Tok::LeftBrace | Tok::Semi | Tok::RightBrace | Tok::End | Tok::Bar | Tok::Comma )",
+1
+],
+[
+"surface.rs",
+"flip",
+"self.peek() == &Tok::LeftParen",
+1
+],
+[
+"surface.rs",
+"flip",
+"self.captures.is_empty()",
+1
+],
+[
+"surface.rs",
+"flip",
+"p == name",
+1
+],
+[
+"surface.rs",
+"no arm",
+"Type::Ref(_, inner) | Type::Vector(inner) | Type::Box(inner)",
+2
+],
+[
+"surface.rs",
+"drop",
+"mark_stored(&mut fields);",
+1
+],
+[
+"surface.rs",
+"no arm",
+"Type::OutcomeNamed(name)",
+1
+],
+[
+"surface.rs",
+"drop",
+"pending.push((argument, scope));",
+1
+],
+[
+"surface.rs",
+"no arm",
+"Expr::Box(inner)",
+1
+],
+[
+"surface.rs",
+"flip",
+"self.is_cell_form(field, \"open\", scopes)",
+1
+],
+[
+"surface.rs",
+"drop",
+"self.early.extend(made);",
+1
+],
+[
+"surface.rs",
+"flip",
+"match expr { Expr::Name(_) | Expr::Index(_, _) => true, Expr::Field(base, field) => self.member_value_type(base, field, scopes).is_none(), _ => false, }",
+1
+],
+[
+"surface.rs",
+"flip",
+"self.is_place_expr(other, &ctx.scopes)",
+3
+],
+[
+"surface.rs",
+"flip",
+"lends",
+1
+],
+[
+"surface.rs",
+"drop",
+"origins.push(value);",
+1
+],
+[
+"surface.rs",
+"flip",
+"self.is_operation(operation, arguments, &ctx.scopes)",
+4
+],
+[
+"surface.rs",
+"no arm",
+"(\"len\", [])",
+1
+],
+[
+"surface.rs",
+"flip",
+"*adapter",
+1
+],
+[
+"surface.rs",
+"flip",
+"ctx.is_auto",
+3
+],
+[
+"surface.rs",
+"drop",
+"conformance.push((top_decls.len(), signature, control.clone()));",
+1
+],
+[
+"surface.rs",
+"flip",
+"!c.generics.is_empty()",
+1
+],
+[
+"surface.rs",
+"flip",
+"!matches!(c.contract, SurfaceContract::Auto)",
+1
+],
+[
+"surface.rs",
+"flip",
+"!bounds.is_empty()",
+1
+],
+[
+"surface.rs",
+"drop",
+"format_surface_expr_prec(out, receiver, 7);",
+1
+],
+[
+"surface.rs",
+"drop",
+"LOCAL_CALLS.with(|cell| { let outer = cell.get(); cell.set(outer.with_parameters(parameters)); write(); cell.set(outer); });",
+1
+],
+[
+"surface.rs",
+"flip",
+"c.name != \"trim\"",
+1
+],
+[
+"surface.rs",
+"drop",
+"LOCAL_CALLS.set(LocalCalls { len: true, clone: true, trim: true, count: true, });",
+1
+],
+[
+"surface.rs",
+"drop",
+"format_surface_expr_prec(out, &args[0], 7);",
+1
+],
+[
+"surface.rs",
+"no arm",
+"Expr::Len(inner)",
+1
+],
+[
+"surface.rs",
+"drop",
+"text.push_str(&format!(\".{method}({})\", format_expr_list(arguments)));",
+1
+],
+[
+"surface/closed.rs",
+"drop",
+"self.name(struct_name, TemplateUse::Data(None))?;",
+1
+],
+[
+"surface/generics.rs",
+"flip",
+"generic",
+1
+],
+[
+"surface/generics.rs",
+"flip",
+"depth > DEPTH",
+1
+],
+[
+"surface/generics.rs",
+"flip",
+"done.contains(&member.name)",
+1
+],
+[
+"surface/generics.rs",
+"no arm",
+"TopDecl::Struct(st, ..)",
+1
+],
+[
+"surface/generics.rs",
+"no arm",
+"TopDecl::Outcome(o)",
+1
+],
+[
+"surface/generics.rs",
+"flip",
+"true",
+2
+],
+[
+"surface/generics.rs",
+"flip",
+"self.outcomes.contains(name) || self.controls.contains(name)",
+1
+],
+[
+"surface/generics.rs",
+"flip",
+"Type::from_name(name).is_some()",
+1
+],
+[
+"surface/generics.rs",
+"drop",
+"sizes.insert(name.clone(), size);",
+1
+],
+[
+"surface/generics.rs",
+"flip",
+"matches!(t.decl, TopDecl::Control(_))",
+1
+],
+[
+"surface/generics.rs",
+"flip",
+"!template.callable()",
+2
+],
+[
+"surface/generics.rs",
+"flip",
+"associated.is_none()",
+1
+],
+[
+"surface/generics.rs",
+"flip",
+"Type::from_name(name).is_none()",
+1
+],
+[
+"surface/generics.rs",
+"drop",
+"*ty = replacement;",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"matches!( name, \"cell\" | \"open\" | \"contents\" | \"is_scalar_boundary\" | \"bytes\" | \"trim\" | \"len\" | \"clone\" | \"count\" )",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"file.path.is_empty()",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"(select(declarations, &[Kind::Control]).is_none() && !parameters.contains(old) && !BUILTIN_OPERATIONS.contains(&old.as_str()))",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"core = format!(\"{base}_{n}\");",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"original.push_str(&part[id.len()..]);",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"index != entry",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"(index == entry && !builtin)",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"*site = *self.next_method;",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"self.callables.contains(name)",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"bound == super::generics::ITERATOR",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"!control.external",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"*entry = SurfaceContractEntry::Named(core, *line);",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"parameter != name",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"matches!(parameter.ty, Type::Callable(_))",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"argument",
+6
+],
+[
+"surface/modules.rs",
+"flip",
+"lookup(self.own, name, &[Kind::Outcome, Kind::Control]).is_some()",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"name == super::TRIM_METHOD",
+2
+],
+[
+"surface/modules.rs",
+"drop",
+"self.expr(&mut value, line)?;",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"lookup(self.own, name, &[Kind::Function]).is_none()",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"self.variable(&mut pattern.name, line)?;",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"self.operation(name, &[Kind::Control], line)?;",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"self.arms(arms)?;",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"self.method_site(site);",
+2
+],
+[
+"surface/modules.rs",
+"drop",
+"self.nested(|this| { for name in names { this.variable(name, *line)?; } this.items(body) })?;",
+1
+],
+[
+"resolve.rs",
+"flip",
+"matches!(p.ty, Type::Callable(_))",
+1
+],
+[
+"resolve.rs",
+"flip",
+"name == \"trim\"",
+2
+],
+[
+"resolve.rs",
+"flip",
+"(self.globals.variant_ids.contains_key(vname.as_str()) || self .globals .instances .generic_at(vname, TemplateUse::Data(None)))",
+1
+],
+[
+"resolve.rs",
+"flip",
+"self.globals.instances.generic_at(name, TemplateUse::Call)",
+2
+],
+[
+"resolve.rs",
+"drop",
+"callable_signature(&function.name, &function.parameters, function.line)?;",
+1
+],
+[
+"text.rs",
+"flip",
+"name == \"len\"",
+1
+],
+[
+"text.rs",
+"flip",
+"!self.calls.count",
+1
+],
+[
+"syntax.rs",
+"no arm",
+"\"trim\"",
+1
+],
+[
+"syntax.rs",
+"drop",
+"out.push_str(\".len()\");",
+1
+],
+[
+"syntax.rs",
+"flip",
+"out.calls.count",
+1
+],
+[
+"surface.rs",
+"flip",
+"self.eat(&Tok::LeftParen)",
+1
+],
+[
+"surface.rs",
+"flip",
+"self.nesting > outer",
+1
+],
+[
+"surface.rs",
+"flip",
+"operation != interpolation::WRITTEN_INTERPOLATION",
+1
+],
+[
+"surface.rs",
+"no arm",
+"Declaration::Outcome(o)",
+1
+],
+[
+"surface.rs",
+"flip",
+"payloads .iter() .flat_map(|alt| &alt.fields) .any(|field| elaborator.is_borrow_or_view(&field.ty))",
+1
+],
+[
+"surface.rs",
+"drop",
+"stored.get_mut(owner).expect(\"a template\")[i] = true;",
+1
+],
+[
+"surface.rs",
+"drop",
+"pending.push((owner, inner));",
+1
+],
+[
+"surface.rs",
+"no arm",
+"Type::Cell(_)",
+1
+],
+[
+"surface.rs",
+"flip",
+"seen_outcomes.insert(name)",
+1
+],
+[
+"surface.rs",
+"flip",
+"!control.generics.is_empty()",
+1
+],
+[
+"surface.rs",
+"flip",
+"self.is_cell_form(field, \"cell\", scopes)",
+1
+],
+[
+"surface.rs",
+"flip",
+"elab.resources.contains(name)",
+1
+],
+[
+"surface.rs",
+"no arm",
+"Expr::Name(_) | Expr::Index(_, _)",
+1
+],
+[
+"surface.rs",
+"no arm",
+"Expr::Borrow(_, _)",
+1
+],
+[
+"surface.rs",
+"drop",
+"all.extend(arguments.iter().cloned());",
+1
+],
+[
+"surface.rs",
+"flip",
+"!origins.is_empty()",
+1
+],
+[
+"surface.rs",
+"drop",
+"self.elaborate_short_call( *line, ValueSlot::Bind { mutable: *mutable, name: name.clone(), ty: ty.clone(), }, operation, arguments, selection, ctx, out, )?;",
+1
+],
+[
+"surface.rs",
+"no arm",
+"(\"clone\", [])",
+1
+],
+[
+"surface.rs",
+"drop",
+"self.elaborate_bool_decision( *line, site.as_deref(), &Expr::Clone(Box::new(receiver.clone())), arms, selection, ctx, out, )?;",
+1
+],
+[
+"surface.rs",
+"drop",
+"self.bind_origins(ctx, &name, field, core_operation, arguments);",
+1
+],
+[
+"surface.rs",
+"drop",
+"files.push(files[index].clone());",
+1
+],
+[
+"surface.rs",
+"flip",
+"matches!(c.contract, SurfaceContract::Auto)",
+1
+],
+[
+"surface.rs",
+"flip",
+"trial.bounds.contains_key(&c.name)",
+1
+],
+[
+"surface.rs",
+"drop",
+"elaborator.bounds.insert(name.clone(), bounds);",
+1
+],
+[
+"surface.rs",
+"drop",
+"out.push('.');",
+1
+],
+[
+"surface.rs",
+"drop",
+"cell.set(outer.with_parameters(parameters));",
+1
+],
+[
+"surface.rs",
+"drop",
+"out.push_str(\".count()\");",
+1
+],
+[
+"surface.rs",
+"no arm",
+"Expr::Clone(inner)",
+1
+],
+[
+"surface/closed.rs",
+"flip",
+"self.is_generic(name)",
+1
+],
+[
+"surface/closed.rs",
+"drop",
+"self.name(operation, TemplateUse::Call)?;",
+1
+],
+[
+"surface/generics.rs",
+"flip",
+"inserted > BYTES",
+1
+],
+[
+"surface/generics.rs",
+"flip",
+"!active.insert(&member.name)",
+1
+],
+[
+"surface/generics.rs",
+"drop",
+"self.data.insert(name);",
+1
+],
+[
+"surface/generics.rs",
+"drop",
+"self.outcomes.insert(core.unwrap_or(&o.name));",
+1
+],
+[
+"surface/generics.rs",
+"flip",
+"self.outcomes.contains(name)",
+1
+],
+[
+"surface/generics.rs",
+"flip",
+"!names.outcomes.contains(group.as_str())",
+1
+],
+[
+"surface/generics.rs",
+"flip",
+"assigned.insert(name.as_str(), member).is_some()",
+1
+],
+[
+"surface/generics.rs",
+"flip",
+"*other != name",
+1
+],
+[
+"surface/generics.rs",
+"drop",
+"map.insert(name.clone(), value.clone());",
+1
+],
+[
+"surface/generics.rs",
+"flip",
+"t.generics.iter().any(|g| g.bound.is_some())",
+1
+],
+[
+"surface/generics.rs",
+"drop",
+"made.of .insert(name.clone(), (template.name().to_string(), key.1.clone()));",
+1
+],
+[
+"surface/generics.rs",
+"drop",
+"*ty = Type::Named(self.need(id, arguments.clone()));",
+1
+],
+[
+"surface/generics.rs",
+"flip",
+"associated.is_some_and(|scope| !scope.names.has_contract(name))",
+1
+],
+[
+"surface/generics.rs",
+"drop",
+"replace_names(argument, replace)?;",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"matches!(Type::from_name(name), Some(Type::Int(_) | Type::Float(_)))",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"names.record(decl, Some(&d.core));",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"aliases.insert(core.clone(), name.clone());",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"select(declarations, &[Kind::Control]).is_none()",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"original != *name",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"index == entry",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"self.interface",
+2
+],
+[
+"surface/modules.rs",
+"drop",
+"self.values.insert(name.to_string());",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"self.view_parameters.push(generic.name.clone());",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"self.signature(control.public, &control.name);",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"name.contains('.')",
+2
+],
+[
+"surface/modules.rs",
+"flip",
+"super::written_components(value) .any(|ty| matches!(ty, Type::Named(own) if own == name))",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"self.callables.insert(parameter.name.clone());",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"self.argument_names.is_view(name)",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"self.rename(name, types, line)?;",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"*name = \"trim\".to_string();",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"*expr = match name.as_str() { \"len\" => Expr::Len(Box::new(value)), \"clone\" => Expr::Clone(Box::new(value)), _ => { let Expr::Name(set) = value else { return fai",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"this.callables.remove(name);",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"imported(head, method)",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"builtin_expression(name)",
+2
+],
+[
+"surface/modules.rs",
+"drop",
+"self.binding_value(value, *line)?;",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"self.variable(name, line)?;",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"self.operands(arguments, *line)?;",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"this.variable(name, *line)?;",
+1
+],
+[
+"resolve.rs",
+"flip",
+"matches!(name, \"old\" | \"box\" | \"tasks\")",
+1
+],
+[
+"resolve.rs",
+"flip",
+"!self.globals.function_ids.contains_key(name.as_str())",
+2
+],
+[
+"resolve.rs",
+"drop",
+"callable_signature(&control.name, &control.parameters, line)?;",
+1
+],
+[
+"text.rs",
+"flip",
+"args.len() == 1",
+3
+],
+[
+"text.rs",
+"drop",
+"calls.hide(name);",
+1
+],
+[
+"syntax.rs",
+"flip",
+"true",
+4
+],
+[
+"syntax.rs",
+"flip",
+"out.calls.clone",
+1
+],
+[
+"syntax.rs",
+"drop",
+"global.hide(&f.name);",
+1
+],
+[
+"surface.rs",
+"flip",
+"matches!(self.peek(), Tok::Name(_))",
+2
+],
+[
+"surface.rs",
+"drop",
+"self.close_groups(outer);",
+2
+],
+[
+"surface.rs",
+"flip",
+"self.at_decision()",
+1
+],
+[
+"surface.rs",
+"drop",
+"self.remember_captures(ty, file, line);",
+1
+],
+[
+"surface.rs",
+"drop",
+"contracts .entry(c.name.as_str()) .or_insert(c.contract.as_slice());",
+1
+],
+[
+"surface.rs",
+"flip",
+"!d.parameters.is_empty()",
+1
+],
+[
+"surface.rs",
+"no arm",
+"Type::Applied(name, arguments)",
+1
+],
+[
+"surface.rs",
+"drop",
+"pending.push((inner, scope));",
+1
+],
+[
+"surface.rs",
+"no arm",
+"Type::Named(name) | Type::Applied(name, _)",
+1
+],
+[
+"surface.rs",
+"no arm",
+"Expr::Struct(name, fields)",
+1
+],
+[
+"surface.rs",
+"give None",
+"let",
+1
+],
+[
+"surface.rs",
+"flip",
+"self .controls .contains_key(&generics::implementation_control(name, bound, method))",
+1
+],
+[
+"surface.rs",
+"flip",
+"Self::callable_parameter(operation, &ctx.scopes).is_some()",
+1
+],
+[
+"surface.rs",
+"no arm",
+"ValueSlot::Bind { mutable, name, ty }",
+1
+],
+[
+"surface.rs",
+"flip",
+"matches!(entries.as_slice(), [SurfaceContractEntry::Named(_, _)])",
+1
+],
+[
+"surface.rs",
+"drop",
+"instances .add_trait(declaration, &names) .map_err(|error| within_files(&files, index, error))?;",
+1
+],
+[
+"surface.rs",
+"drop",
+"top_decls.push(TopDecl::Control(control));",
+1
+],
+[
+"surface.rs",
+"drop",
+"trial.instances = Rc::clone(&instances);",
+1
+],
+[
+"surface.rs",
+"drop",
+"elaborator.method_bounds = trial.method_bounds;",
+1
+],
+[
+"surface.rs",
+"drop",
+"calls.hide(&c.name);",
+1
+],
+[
+"surface.rs",
+"drop",
+"out.push_str(name);",
+2
+],
+[
+"surface.rs",
+"no arm",
+"TopDecl::Import(import)",
+1
+],
+[
+"surface.rs",
+"drop",
+"format_with_parameters(&function.parameters, || { format_function(function, *public, generics, layout, &mut lines) });",
+1
+],
+[
+"surface.rs",
+"flip",
+"name == TRIM_METHOD",
+1
+],
+[
+"surface.rs",
+"flip",
+"matches!(method.as_str(), \"len\" | \"clone\")",
+1
+],
+[
+"surface/closed.rs",
+"drop",
+"self.record(name, &instance);",
+1
+],
+[
+"surface/generics.rs",
+"flip",
+"!is_data(&self.decl)",
+1
+],
+[
+"surface/generics.rs",
+"drop",
+"depth = depth.max(level + 1 + size.depth);",
+1
+],
+[
+"surface/generics.rs",
+"flip",
+"leaving",
+1
+],
+[
+"surface/generics.rs",
+"flip",
+"*name != member.name",
+1
+],
+[
+"surface/generics.rs",
+"no arm",
+"TopDecl::Variant(v)",
+1
+],
+[
+"surface/generics.rs",
+"flip",
+"self.data.contains(name)",
+1
+],
+[
+"surface/generics.rs",
+"flip",
+"self.is_view(name)",
+1
+],
+[
+"surface/generics.rs",
+"drop",
+"index_by_name.insert(name.to_string(), id);",
+1
+],
+[
+"surface/generics.rs",
+"flip",
+"names.is_view(name)",
+1
+],
+[
+"surface/generics.rs",
+"flip",
+"trait_name == ITERATOR",
+1
+],
+[
+"surface/generics.rs",
+"give Ok(())",
+"fn",
+1
+],
+[
+"surface/generics.rs",
+"flip",
+"template.callable()",
+1
+],
+[
+"surface/generics.rs",
+"flip",
+"types.contains(name)",
+1
+],
+[
+"surface/generics.rs",
+"no arm",
+"Type::Vector(inner) | Type::Ref(_, inner) | Type::Box(inner) | Type::Cell(inner) | Type::Promise(inner) | Type::Future(inner)",
+2
+],
+[
+"surface/generics.rs",
+"drop",
+"replace_names(ty, replace)?;",
+1
+],
+[
+"surface/generics.rs",
+"give Ok(())",
+"parameters",
+1
+],
+[
+"surface/modules.rs",
+"give None",
+"select",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"!builtin_expression(name)",
+2
+],
+[
+"surface/modules.rs",
+"flip",
+"matches!(p.ty, Type::Callable(_))",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"aliases.insert(core.clone(), old.clone());",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"name.contains('⟨')",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"matches!(kind, Kind::Struct | Kind::Variant)",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"BUILTIN_OPERATIONS.contains(&name.as_str())",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"declarations.push(Decl { kind, public, core });",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"self.callables.contains(name.as_str())",
+3
+],
+[
+"surface/modules.rs",
+"flip",
+"!self.values.contains(name.as_str())",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"single",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"this.binder(&field.name, *line)?;",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"callable_signature(&control.name, &control.parameters, control.line)?;",
+2
+],
+[
+"surface/modules.rs",
+"drop",
+"self.check_view_argument(name, line, argument)?;",
+2
+],
+[
+"surface/modules.rs",
+"flip",
+"!self.argument_names.has_data(name)",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"lookup(self.own, name, &[Kind::Function]).is_some()",
+2
+],
+[
+"surface/modules.rs",
+"flip",
+"name == \"bytes\"",
+2
+],
+[
+"surface/modules.rs",
+"flip",
+"!BUILTIN_OPERATIONS.contains(&name)",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"!(arguments.len() == 1 && Type::from_name(name).is_some())",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"self.call(call, *line)?;",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"*stmt = slot.statement(*line, Expr::Call(qualified, std::mem::take(arguments)));",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"self.expr(&mut parameter.initial, line)?;",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"alternative.is_some()",
+1
+],
+[
+"resolve.rs",
+"flip",
+"!self.globals.instances.generic_at(name, at)",
+1
+],
+[
+"resolve.rs",
+"flip",
+"!self.globals.instances.generic_at(name, TemplateUse::Call)",
+2
+],
+[
+"resolve.rs",
+"flip",
+"(name == \"trim\" && !self.globals.function_ids.contains_key(name.as_str()))",
+2
+],
+[
+"resolve.rs",
+"flip",
+"is_capture",
+1
+],
+[
+"text.rs",
+"flip",
+"member == \"trim\"",
+1
+],
+[
+"syntax.rs",
+"no arm",
+"\"clone\"",
+1
+],
+[
+"syntax.rs",
+"drop",
+"self.text.push(c);",
+1
+],
+[
+"syntax.rs",
+"flip",
+"name == TRIM_METHOD",
+1
+],
+[
+"surface.rs",
+"flip",
+"self.nesting <= MAX_BRACKETS",
+1
+],
+[
+"surface.rs",
+"drop",
+"self.nesting -= 1;",
+1
+],
+[
+"surface.rs",
+"give Ok(None)",
+"let",
+2
+],
+[
+"surface.rs",
+"no arm",
+"Type::Ref(_, inner) | Type::Cell(inner) | Type::Box(inner) | Type::Vector(inner) | Type::Promise(inner) | Type::Future(inner)",
+1
+],
+[
+"surface.rs",
+"drop",
+"self.captures.push((name.clone(), file, line));",
+1
+],
+[
+"surface.rs",
+"no arm",
+"Declaration::Control(c)",
+1
+],
+[
+"surface.rs",
+"drop",
+"parameters.push(name.clone());",
+1
+],
+[
+"surface.rs",
+"drop",
+"pending.extend(uses);",
+1
+],
+[
+"surface.rs",
+"flip",
+"scope.contains(name)",
+1
+],
+[
+"surface.rs",
+"no arm",
+"Expr::Field(base, name)",
+1
+],
+[
+"surface.rs",
+"flip",
+"self.resources.contains(name)",
+1
+],
+[
+"surface.rs",
+"no arm",
+"Expr::Field(base, field)",
+1
+],
+[
+"surface.rs",
+"flip",
+"bound == ty.deref_type()",
+1
+],
+[
+"surface.rs",
+"flip",
+"self.controls.contains_key(operation)",
+1
+],
+[
+"surface.rs",
+"flip",
+"if let Some(callable) = Self::callable_parameter(operation, scopes) { return matches!(callable.result, CallableResult::Control(_)); } if self.functions.contains",
+1
+],
+[
+"surface.rs",
+"drop",
+"self.elaborate_short_call( *line, ValueSlot::Assign(name.clone()), operation, arguments, selection, ctx, out, )?;",
+1
+],
+[
+"surface.rs",
+"no arm",
+"(\"trim\", [])",
+1
+],
+[
+"surface.rs",
+"no arm",
+"TopDecl::Outcome(outcome)",
+1
+],
+[
+"surface.rs",
+"flip",
+"!elaborator.instances.has_bounded_controls()",
+1
+],
+[
+"surface.rs",
+"drop",
+"trial .elaborate_top(decl) .map_err(|error| within(index, error))?;",
+1
+],
+[
+"surface.rs",
+"drop",
+"out.push_str(\"()\");",
+1
+],
+[
+"surface.rs",
+"drop",
+"cell.set(outer);",
+1
+],
+[
+"surface.rs",
+"drop",
+"format_with_parameters(&bnd.parameters, || format_boundary(bnd, &mut lines));",
+1
+],
+[
+"surface.rs",
+"flip",
+"(name == TRIM_METHOD || (name == \"trim\" && !LOCAL_CALLS.get().trim))",
+1
+],
+[
+"surface.rs",
+"flip",
+"arguments.is_empty()",
+2
+],
+[
+"surface/closed.rs",
+"flip",
+"resolve::Instances::generic_at(self.instances, name, at)",
+2
+],
+[
+"surface/generics.rs",
+"drop",
+"self.views.insert(name);",
+1
+],
+[
+"surface/generics.rs",
+"drop",
+"self.controls.insert(core.unwrap_or(&c.name));",
+1
+],
+[
+"surface/generics.rs",
+"flip",
+"!members.contains(name)",
+1
+],
+[
+"surface/generics.rs",
+"flip",
+"is_data(decl)",
+1
+],
+[
+"surface/generics.rs",
+"flip",
+"!matches!(&implementation.ty, Type::Named(name) | Type::Applied(name, _) if names.is_view(name))",
+1
+],
+[
+"surface/generics.rs",
+"flip",
+"self.implementations.len() >= MAX_IMPLEMENTATIONS",
+1
+],
+[
+"surface/generics.rs",
+"drop",
+"names.require_owned(&value, &others, trait_name == ITERATOR, member.line)?;",
+1
+],
+[
+"surface/generics.rs",
+"give None",
+"let",
+1
+],
+[
+"surface/generics.rs",
+"drop",
+"made.pending.push(key);",
+1
+],
+[
+"surface/generics.rs",
+"flip",
+"associated.is_some()",
+1
+],
+[
+"surface/generics.rs",
+"drop",
+"parameters(&mut control.parameters, control.line, visit)?;",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"d.kind == *kind",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"(!builtin_expression(name) && name != \"total_order\")",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"d.core.clone_from(&core);",
+2
+],
+[
+"surface/modules.rs",
+"drop",
+"record(&c.parameters);",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"!BUILTIN_OPERATIONS.contains(&old.as_str())",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"program .interface_names .insert(name.clone(), original.clone());",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"hosts.insert(name, (index, decl));",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"kind == Kind::Control",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"kind == Kind::Host",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"decl.kind != Kind::Host",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"self.callables = callables;",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"callable_signature(&function.name, &function.parameters, line)?;",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"own == name",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"self.binder(name, line)?;",
+2
+],
+[
+"surface/modules.rs",
+"flip",
+"self.view_parameters.contains(name)",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"self.component(parameter, line, argument)?;",
+1
+],
+[
+"surface/modules.rs",
+"no arm",
+"\"clone\"",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"self.operation(operation, &[Kind::Control], line)?;",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"self.has_control(name)",
+3
+],
+[
+"surface/modules.rs",
+"flip",
+"!matches!(name.as_str(), \"trim\" | \"is_scalar_boundary\")",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"self.operation(operation, &[Kind::Control], *line)?;",
+2
+],
+[
+"surface/modules.rs",
+"drop",
+"self.ty(&mut parameter.ty, line)?;",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"super::collect_loop_leaves(body, &mut leaves);",
+1
+],
+[
+"resolve.rs",
+"drop",
+"self.globals.instances.local(name);",
+2
+],
+[
+"resolve.rs",
+"flip",
+"name == syntax::TRIM_METHOD",
+2
+],
+[
+"resolve.rs",
+"flip",
+"!matches!(callable.result, CallableResult::Control(_))",
+1
+],
+[
+"text.rs",
+"drop",
+"self.calls = global;",
+1
+],
+[
+"text.rs",
+"flip",
+"name == \"clone\"",
+1
+],
+[
+"syntax.rs",
+"drop",
+"self.hide(&p.name);",
+1
+],
+[
+"syntax.rs",
+"drop",
+"out.push_str(\".clone()\");",
+1
+],
+[
+"syntax.rs",
+"no arm",
+"Declaration::Control(c)",
+1
+],
+[
+"surface.rs",
+"drop",
+"self.nesting += 1;",
+1
+],
+[
+"surface.rs",
+"flip",
+"self.eat(&Tok::RightParen)",
+1
+],
+[
+"surface.rs",
+"flip",
+"operation != TRIM_METHOD",
+1
+],
+[
+"surface.rs",
+"drop",
+"contracts.insert(o.name.as_str(), o.alternatives.as_slice());",
+1
+],
+[
+"surface.rs",
+"flip",
+"elaborator.is_borrow_or_view(&field.ty)",
+1
+],
+[
+"surface.rs",
+"no arm",
+"Type::Promise(_) | Type::Future(_)",
+1
+],
+[
+"surface.rs",
+"drop",
+"pending.push((&field.ty, &[]));",
+1
+],
+[
+"surface.rs",
+"drop",
+"self.instances .inferred_field(name, &mut field.ty, control.line)?;",
+1
+],
+[
+"surface.rs",
+"no arm",
+"Expr::Name(_) | Expr::Old(_)",
+1
+],
+[
+"surface.rs",
+"flip",
+"!generics::stands_for_parameter(name)",
+1
+],
+[
+"surface.rs",
+"flip",
+"self.unmarked.contains(&ctx.control_name)",
+1
+],
+[
+"surface.rs",
+"flip",
+"*mode != CallMode::Sync",
+1
+],
+[
+"surface.rs",
+"drop",
+"ctx.current_scope_mut() .var_origins .insert(name.to_string(), origins);",
+1
+],
+[
+"surface.rs",
+"no arm",
+"(\"count\", [])",
+1
+],
+[
+"surface.rs",
+"flip",
+"!self.is_place_expr(expr, &ctx.scopes)",
+1
+],
+[
+"surface.rs",
+"drop",
+"arm_vars.push(name);",
+1
+],
+[
+"surface.rs",
+"drop",
+"templates.push(false);",
+1
+],
+[
+"surface.rs",
+"flip",
+"inferred.peek().is_none()",
+1
+],
+[
+"surface.rs",
+"flip",
+"!trial.unmarked.contains(&c.name)",
+1
+],
+[
+"surface.rs",
+"drop",
+"write();",
+1
+],
+[
+"surface.rs",
+"flip",
+"args.len() == 1",
+1
+],
+[
+"surface/closed.rs",
+"drop",
+"self.record(name, name);",
+1
+],
+[
+"surface/generics.rs",
+"drop",
+"templates.push(instances.add(decl, index, surface_names));",
+1
+],
+[
+"surface/generics.rs",
+"flip",
+"bytes > BYTES",
+1
+],
+[
+"surface/generics.rs",
+"drop",
+"pending.push((member, true));",
+1
+],
+[
+"surface/generics.rs",
+"flip",
+"st.is_view",
+1
+],
+[
+"surface/generics.rs",
+"flip",
+"c.generics.is_empty()",
+1
+],
+[
+"surface/generics.rs",
+"no arm",
+"Type::Named(name)",
+1
+],
+[
+"surface/generics.rs",
+"flip",
+"self.controls.contains(name)",
+1
+],
+[
+"surface/generics.rs",
+"drop",
+"signature_types(control, &mut |ty, line| { self.walk_type(ty, line, Some(&scope)) })?;",
+1
+],
+[
+"surface/generics.rs",
+"flip",
+"!assigned.contains_key(name.as_str())",
+1
+],
+[
+"surface/generics.rs",
+"drop",
+"self.walk_type( &mut value, member.line, Some(&TraitScope { types: Some(&others), names, }), )?;",
+1
+],
+[
+"surface/generics.rs",
+"drop",
+"types.insert(name.clone(), value);",
+1
+],
+[
+"surface/generics.rs",
+"flip",
+"g.bound.is_some()",
+1
+],
+[
+"surface/generics.rs",
+"drop",
+"made.names.insert(key.clone(), name.clone());",
+1
+],
+[
+"surface/generics.rs",
+"flip",
+"associated .and_then(|scope| scope.types) .is_some_and(|types| name == \"self\" || types.contains(name))",
+1
+],
+[
+"surface/generics.rs",
+"flip",
+"!scope.names.has_contract(name)",
+1
+],
+[
+"surface/generics.rs",
+"drop",
+"signature_types(control, visit)?;",
+1
+],
+[
+"surface/modules.rs",
+"give None",
+"kinds",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"control.external",
+2
+],
+[
+"surface/modules.rs",
+"flip",
+"matches!(d.kind, Kind::Control | Kind::Function | Kind::Outcome)",
+1
+],
+[
+"surface/modules.rs",
+"no arm",
+"TopDecl::Control(c)",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"!parameters.contains(old)",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"aliases.is_empty()",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"program.interface_names.insert(name.clone(), original);",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"(kind == Kind::Control && BUILTIN_OPERATIONS.contains(&name.as_str()))",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"!builtin",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"decl.core == *name",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"self.values = outer;",
+1
+],
+[
+"surface/modules.rs",
+"no arm",
+"Some(decl)",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"self.rename(&mut control.name, &[Kind::Control], control.line)?;",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"self.nested(|this| { for field in &alternative.fields { this.callables.remove(&field.name); this.binder(&field.name, *line)?; } this.expr(condition, *line) })?;",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"matches!(ty, Type::Named(own) if own == name)",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"self.variable(&mut parameter.name, line)?;",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"self.component(key, line, argument)?;",
+1
+],
+[
+"surface/modules.rs",
+"no arm",
+"\"len\"",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"this.binder(name, line)?;",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"!self.callables.contains(operation.as_str())",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"(self.interface && !BUILTIN_OPERATIONS.contains(&name) && name != \"total_order\" && lookup(self.entry, name, &[Kind::Function]).is_some())",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"self.expr(value, *line)?;",
+1
+],
+[
+"resolve.rs",
+"give None",
+"let",
+1
+],
+[
+"resolve.rs",
+"no arm",
+"syntax::Expr::Name(name)",
+2
+],
+[
+"resolve.rs",
+"flip",
+"mode == syntax::CallMode::Sync",
+1
+],
+[
+"text.rs",
+"drop",
+"self.calls = global.with_parameters(&parameters);",
+1
+],
+[
+"text.rs",
+"flip",
+"!self.calls.len",
+1
+],
+[
+"syntax.rs",
+"no arm",
+"\"len\"",
+1
+],
+[
+"syntax.rs",
+"flip",
+"matches!(p.ty, Type::Callable(_))",
+1
+],
+[
+"syntax.rs",
+"drop",
+"print_expr(out, place, POSTFIX_LEVEL);",
+2
+],
+[
+"syntax.rs",
+"drop",
+"out.calls = match declaration { Declaration::Control(c) => global.with_parameters(&c.parameters), _ => global, };",
+1
+],
+[
+"codegen.rs",
+"no arm",
+"Type::Variant(vid, _)",
+1
+],
+[
+"surface.rs",
+"give Ok(None)",
+"if",
+1
+],
+[
+"surface.rs",
+"flip",
+"!matches!(call, Ok(Some(_)))",
+1
+],
+[
+"surface.rs",
+"flip",
+"self.nesting == outer",
+1
+],
+[
+"surface.rs",
+"flip",
+"matches!(self.peek_next(), Tok::Dot | Tok::LeftBracket)",
+1
+],
+[
+"surface.rs",
+"no arm",
+"Type::Applied(_, arguments)",
+1
+],
+[
+"surface.rs",
+"flip",
+"self.later.is_empty()",
+1
+],
+[
+"surface.rs",
+"no arm",
+"Type::Named(name)",
+1
+],
+[
+"surface.rs",
+"drop",
+"waiting .entry((name.as_str(), i)) .or_default() .push((owner, arg));",
+1
+],
+[
+"surface.rs",
+"no arm",
+"TopDecl::Variant(variant)",
+1
+],
+[
+"surface.rs",
+"drop",
+"pending.push((key, scope));",
+1
+],
+[
+"surface.rs",
+"flip",
+"*used",
+2
+],
+[
+"surface.rs",
+"no arm",
+"Expr::Vector(items)",
+1
+],
+[
+"surface.rs",
+"flip",
+"self.is_cell_form(field, \"contents\", scopes)",
+1
+],
+[
+"surface.rs",
+"drop",
+"given.push(self.inferred_value_type(field, scopes)?);",
+1
+],
+[
+"surface.rs",
+"flip",
+"matches!(field, \"min\" | \"max\")",
+1
+],
+[
+"surface.rs",
+"flip",
+"marks",
+1
+],
+[
+"surface.rs",
+"flip",
+"!origins.contains(&value)",
+1
+],
+[
+"surface.rs",
+"flip",
+"resolve::Instances::instance_of( &*self.instances, &name, struct_name, )",
+1
+],
+[
+"surface.rs",
+"drop",
+"self.bind_origins(ctx, &raw, field, core_operation, arguments);",
+1
+],
+[
+"surface.rs",
+"drop",
+"surface_names.insert(control.name.clone(), written);",
+1
+],
+[
+"surface.rs",
+"drop",
+"trait_types.finish(&program.declarations, &files, &elaborator)?;",
+1
+],
+[
+"surface.rs",
+"drop",
+"elaborator.contracts.insert(control.name.clone(), signature);",
+1
+],
+[
+"surface.rs",
+"drop",
+"elaborator.unmarked.insert(name.clone());",
+1
+],
+[
+"surface.rs",
+"flip",
+"FORMAT_IMPORTS.with_borrow(|names| names.contains(head))",
+1
+],
+[
+"surface.rs",
+"drop",
+"out.push(')');",
+1
+],
+[
+"surface.rs",
+"flip",
+"g.bound.is_some()",
+1
+],
+[
+"surface.rs",
+"flip",
+"matches!(args.as_slice(), [Expr::Name(_)])",
+1
+],
+[
+"surface.rs",
+"flip",
+"!LOCAL_CALLS.get().trim",
+1
+],
+[
+"surface.rs",
+"drop",
+"format_surface_expr_prec(&mut text, receiver, 7);",
+1
+],
+[
+"surface/closed.rs",
+"drop",
+"self.name(name, TemplateUse::Call)?;",
+1
+],
+[
+"surface/generics.rs",
+"flip",
+"first",
+1
+],
+[
+"surface/generics.rs",
+"drop",
+"inserted += size.bytes;",
+1
+],
+[
+"surface/generics.rs",
+"drop",
+"order.push(member);",
+1
+],
+[
+"surface/generics.rs",
+"drop",
+"names.record(decl, None);",
+1
+],
+[
+"surface/generics.rs",
+"drop",
+"self.data.insert(core.unwrap_or(&r.name));",
+1
+],
+[
+"surface/generics.rs",
+"no arm",
+"Type::Ref(..)",
+1
+],
+[
+"surface/generics.rs",
+"flip",
+"borrowed",
+1
+],
+[
+"surface/generics.rs",
+"drop",
+"self.add_trait(declaration, &TraitNames::default())?;",
+1
+],
+[
+"surface/generics.rs",
+"drop",
+"names.require_owned(&ty, &[], false, line)?;",
+1
+],
+[
+"surface/generics.rs",
+"flip",
+"self.templates.iter().any(|t| { matches!(t.decl, TopDecl::Control(_)) && t.generics.iter().any(|g| g.bound.is_some()) })",
+1
+],
+[
+"surface/generics.rs",
+"drop",
+"self.walk_type(argument, line, associated)?;",
+1
+],
+[
+"surface/generics.rs",
+"flip",
+"!scope.names.has_data(name)",
+1
+],
+[
+"surface/generics.rs",
+"flip",
+"map.contains_key(head)",
+1
+],
+[
+"surface/generics.rs",
+"flip",
+"self.data.contains_key(name)",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"matches!( name, \"cell\" | \"open\" | \"contents\" | \"is_scalar_boundary\" | \"bytes\" | \"trim\" | \"len\" | \"clone\" | \"count\" ) || matches!(Type::from_name(name), Some(Typ",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"d.core != *name",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"aliases.contains_key(old)",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"!taken.insert(core.clone())",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"original.push_str(aliases.get(id).map_or(id, String::as_str));",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"d.kind == kind",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"builtin_expression(&name)",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"*self.next_method += 1;",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"self.entry.contains_key(name)",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"self.parameters.retain(|parameter| parameter != name);",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"lookup(self.own, name, types).is_none()",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"!self.argument_names.has_contract(name)",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"arguments.len() != 1",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"!self.callables.contains(name.as_str())",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"matches!(self.hosts.get(name), Some((_, TopDecl::Control(_))))",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"matches!(Type::from_name(name), Some(Type::Int(_)))",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"!expression",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"*operand = SurfaceOperand::Expr(expr);",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"this.expr(&mut invariant.formula, invariant.line)?;",
+1
+],
+[
+"resolve.rs",
+"give Ok(())",
+"let",
+1
+],
+[
+"resolve.rs",
+"flip",
+"matches!(self.scope.find(head), Some((VarRef::Parameter(_), _)))",
+1
+],
+[
+"resolve.rs",
+"drop",
+"types.push(match argument { syntax::Expr::Lambda(..) => None, syntax::Expr::Name(name) if self.find(name).is_none() => { if self.globals.instances.generic_at(na",
+1
+],
+[
+"resolve.rs",
+"flip",
+"self .globals .instances .generic_at(struct_name, TemplateUse::Data(None))",
+1
+],
+[
+"text.rs",
+"drop",
+"left = Expr::Call(TRIM_METHOD.to_string(), vec![left]);",
+1
+],
+[
+"syntax.rs",
+"drop",
+"out.push_str(\".trim()\");",
+1
+],
+[
+"surface.rs",
+"drop",
+"modules::interface_names(&mut program, &self.interface_aliases);",
+1
+],
+[
+"surface.rs",
+"flip",
+"matches!( self.peek_next(), Tok::Dot | Tok::LeftBracket | Tok::RightParen )",
+1
+],
+[
+"surface.rs",
+"flip",
+"self.tokens[self.pos].first_on_line",
+1
+],
+[
+"surface.rs",
+"flip",
+"(matches!(self.peek(), Tok::Name(_)) && matches!(self.peek_next(), Tok::Dot | Tok::LeftBracket) || self.peek() == &Tok::LeftParen)",
+1
+],
+[
+"surface.rs",
+"drop",
+"pending.push(child(value.as_ref()));",
+1
+],
+[
+"surface.rs",
+"drop",
+"self.later.push(TraitUse { file, line, what, ty: ty.clone(), scope: scope.to_vec(), });",
+1
+],
+[
+"surface.rs",
+"no arm",
+"Declaration::Struct(s)",
+1
+],
+[
+"surface.rs",
+"drop",
+"stored.insert(name.clone(), vec![false; data.parameters.len()]);",
+1
+],
+[
+"surface.rs",
+"drop",
+"fields.get_mut(&name).expect(\"a template\").stored = slots;",
+1
+],
+[
+"surface.rs",
+"flip",
+"seen.insert(name)",
+1
+],
+[
+"surface.rs",
+"give Ok(None)",
+"Ok",
+1
+],
+[
+"surface.rs",
+"no arm",
+"Expr::Variant(name, member, fields)",
+1
+],
+[
+"surface.rs",
+"flip",
+"scopes.iter().any(|scope| scope.vars.contains_key(name))",
+1
+],
+[
+"surface.rs",
+"drop",
+"self.method_bounds.insert(*site, choice);",
+1
+],
+[
+"surface.rs",
+"flip",
+"p.name == parameter",
+1
+],
+[
+"surface.rs",
+"flip",
+"self.holds_obligation(&field.ty)",
+1
+],
+[
+"surface.rs",
+"drop",
+"self.elaborate_short_call( *line, ValueSlot::AssignPlace(target.clone()), operation, arguments, selection, ctx, out, )?;",
+1
+],
+[
+"surface.rs",
+"drop",
+"self.bind_origins(ctx, name, field, &operation, &checked_args);",
+1
+],
+[
+"surface.rs",
+"drop",
+"self.bind_origins(ctx, &pat.name, field, core_operation, arguments);",
+1
+],
+[
+"surface.rs",
+"drop",
+"trait_types .check(&held.ty, local, index, control.line, || { format!( \"the {what} `{}` of the control `{}` of the trait `{}` has the type\", held.name, control.",
+1
+],
+[
+"surface.rs",
+"drop",
+"infer_templates(&top_decls, &mut elaborator, &within)?;",
+1
+],
+[
+"surface.rs",
+"drop",
+"trial.declare(&decl)?;",
+1
+],
+[
+"surface.rs",
+"flip",
+"definition.callable()",
+1
+],
+[
+"surface.rs",
+"flip",
+"hidden",
+1
+],
+[
+"surface.rs",
+"drop",
+"out.push('(');",
+1
+],
+[
+"surface.rs",
+"drop",
+"aliases.insert(import.alias.clone());",
+1
+],
+[
+"surface.rs",
+"drop",
+"format_with_parameters(&control.parameters, || { if control.generics.iter().any(|g| g.bound.is_some()) { LOCAL_CALLS.set(LocalCalls { len: true, clone: true, tr",
+1
+],
+[
+"surface.rs",
+"flip",
+"name == \"count\"",
+1
+],
+[
+"surface.rs",
+"flip",
+"(name == \"trim\" && !LOCAL_CALLS.get().trim)",
+1
+],
+[
+"surface.rs",
+"drop",
+"format_value_method( &mut text, receiver, method, if method == \"len\" { local.len } else { local.clone }, );",
+1
+],
+[
+"surface/generics.rs",
+"flip",
+"!generics_of(decl).is_empty()",
+1
+],
+[
+"surface/generics.rs",
+"one",
+"1",
+1
+],
+[
+"surface/generics.rs",
+"drop",
+"pending.push((next, false));",
+1
+],
+[
+"surface/generics.rs",
+"drop",
+"self.data.insert(core.unwrap_or(&v.name));",
+1
+],
+[
+"surface/generics.rs",
+"flip",
+"self.views.contains(name)",
+1
+],
+[
+"surface/generics.rs",
+"no arm",
+"Type::Applied(name, _)",
+1
+],
+[
+"surface/generics.rs",
+"drop",
+"self.templates.push(Template { generics: generics.to_vec(), instance_base: None, written: surface_names.get(name).cloned(), decl: decl.clone(), index, });",
+1
+],
+[
+"surface/generics.rs",
+"drop",
+"self.walk_type(&mut ty, line, Some(&TraitScope { types: None, names }))?;",
+1
+],
+[
+"surface/generics.rs",
+"drop",
+"substitute(&mut value, &map, member.line)?;",
+1
+],
+[
+"surface/generics.rs",
+"give Ok(())",
+"replace_names",
+1
+],
+[
+"surface/generics.rs",
+"drop",
+"out.entry(template.name().to_string()) .or_default() .push(name.clone());",
+1
+],
+[
+"surface/generics.rs",
+"flip",
+"self.data.contains_key(name.as_str())",
+1
+],
+[
+"surface/generics.rs",
+"drop",
+"self.walk_type(key, line, associated)?;",
+1
+],
+[
+"surface/generics.rs",
+"flip",
+"match at { resolve::TemplateUse::Call => self.calls.contains_key(name), resolve::TemplateUse::Data(_) => self.data.contains_key(name), }",
+1
+],
+[
+"surface/generics.rs",
+"drop",
+"parameters(&mut alternative.fields, *line, visit)?;",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"name != \"total_order\"",
+2
+],
+[
+"surface/modules.rs",
+"drop",
+"names.insert(p.name.clone());",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"matches!(d.kind, Kind::Struct | Kind::Variant)",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"!c.is_ascii_alphanumeric()",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"Type::from_name(&name).is_some()",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"(kind == Kind::Function && builtin_expression(&name))",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"separate_controls( &files[entry], &mut tables[entry], &mut taken, &mut interface_aliases, );",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"!self.aliases.contains_key(name.as_str())",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"alternative.fields.is_empty()",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"lookup(self.own, name, &[Kind::Struct, Kind::Variant]).is_some()",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"self.signature(true, owner);",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"self.component(argument, line, true)?;",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"self.rename(name, &[Kind::Outcome, Kind::Control], line)?;",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"!self.values.contains(variant.as_str())",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"self.operation(name, &[Kind::Function, Kind::Control], line)?;",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"lookup(self.own, name, &[Kind::Control]).is_some() || matches!(self.hosts.get(name), Some((_, TopDecl::Control(_))))",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"self.nested(|this| { for parameter in parameters { this.variable(&mut parameter.name, line)?; } if let Some(invariant) = invariant { this.expr(&mut invariant.fo",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"self.binder(&output.name, line)?;",
+1
+],
+[
+"resolve.rs",
+"drop",
+"self.globals.instances.local(operation);",
+1
+],
+[
+"text.rs",
+"flip",
+"args.is_empty()",
+1
+],
+[
+"text.rs",
+"flip",
+"!self.calls.clone",
+1
+],
+[
+"syntax.rs",
+"drop",
+"self.text.push_str(s);",
+1
+],
+[
+"syntax.rs",
+"flip",
+"arguments.len() == 1",
+1
+],
+[
+"surface.rs",
+"drop",
+"base = Expr::Call(TRIM_METHOD.to_string(), vec![base]);",
+1
+],
+[
+"surface.rs",
+"drop",
+"pending.push(child(key.as_ref()));",
+1
+],
+[
+"surface.rs",
+"give Ok(())",
+"if",
+1
+],
+[
+"surface.rs",
+"drop",
+"self.data .entry(s.name.clone()) .or_insert_with(|| WrittenFields { fields: s.fields.iter().map(|f| f.ty.clone()).collect(), ..WrittenFields::default() });",
+1
+],
+[
+"surface.rs",
+"drop",
+"pending.extend(data.fields.iter().map(|ty| (name.as_str(), ty)));",
+1
+],
+[
+"surface.rs",
+"drop",
+"pending.push((owner, arg));",
+1
+],
+[
+"surface.rs",
+"no arm",
+"TopDecl::Struct(st, parameters, _)",
+1
+],
+[
+"surface.rs",
+"drop",
+"pending.push((field, &data.parameters));",
+1
+],
+[
+"surface.rs",
+"flip",
+"resolve::Instances::generic_at( &*self.instances, name, resolve::TemplateUse::Data(None), )",
+1
+],
+[
+"surface.rs",
+"flip",
+"!resolve::Instances::generic_at(&*self.instances, name, at)",
+1
+],
+[
+"surface.rs",
+"flip",
+"scope.vars.contains_key(name)",
+1
+],
+[
+"surface.rs",
+"flip",
+"ob",
+1
+],
+[
+"surface.rs",
+"flip",
+"matches!(parameter.ty, Type::Ref(BorrowMode::Exclusive, _))",
+1
+],
+[
+"surface.rs",
+"drop",
+"value = Expr::Move(Box::new(value));",
+1
+],
+[
+"surface.rs",
+"flip",
+"method == \"clone\"",
+1
+],
+[
+"surface.rs",
+"drop",
+"methods.push((index, made));",
+1
+],
+[
+"surface.rs",
+"drop",
+"trait_types.finish(&declarations, &files, &elaborator)?;",
+1
+],
+[
+"surface.rs",
+"drop",
+"trial.declare_contract(&decl)?;",
+1
+],
+[
+"surface.rs",
+"flip",
+"!generics::is_abstract(template, &arguments)",
+1
+],
+[
+"surface.rs",
+"flip",
+"matches!(receiver,Expr::Name(head) if FORMAT_IMPORTS.with_borrow(|names| names.contains(head)))",
+1
+],
+[
+"surface.rs",
+"drop",
+"format_surface_expr_prec(out, receiver, 0);",
+1
+],
+[
+"surface.rs",
+"no arm",
+"TopDecl::Function(f, ..)",
+1
+],
+[
+"surface.rs",
+"flip",
+"control.generics.iter().any(|g| g.bound.is_some())",
+1
+],
+[
+"surface.rs",
+"flip",
+"!LOCAL_CALLS.get().count",
+1
+],
+[
+"surface.rs",
+"flip",
+"name == \"trim\"",
+1
+],
+[
+"surface.rs",
+"flip",
+"method == \"len\"",
+1
+],
+[
+"surface/closed.rs",
+"drop",
+"self.name(name, TemplateUse::Data(None))?;",
+1
+],
+[
+"surface/generics.rs",
+"flip",
+"(first || generic)",
+1
+],
+[
+"surface/generics.rs",
+"drop",
+"replaced += name.len();",
+1
+],
+[
+"surface/generics.rs",
+"drop",
+"done.insert(&member.name);",
+1
+],
+[
+"surface/generics.rs",
+"no arm",
+"TopDecl::Resource(r, _)",
+1
+],
+[
+"surface/generics.rs",
+"give Ok(())",
+"for",
+1
+],
+[
+"surface/generics.rs",
+"drop",
+"self.templates[id.0].instance_base = Some(written.to_string());",
+1
+],
+[
+"surface/generics.rs",
+"flip",
+"trait_name != ITERATOR",
+1
+],
+[
+"surface/generics.rs",
+"drop",
+"no_cell( &format!(\"the associated type `{name}` of an implementation is\"), &value, member.line, )?;",
+1
+],
+[
+"surface/generics.rs",
+"drop",
+"self.need(id, arguments);",
+1
+],
+[
+"surface/generics.rs",
+"drop",
+"open(arg, made, prefix, line)?;",
+1
+],
+[
+"surface/generics.rs",
+"flip",
+"id != self.calls.get(&module.merge)?",
+1
+],
+[
+"surface/generics.rs",
+"flip",
+"associated.is_some_and(|scope| { !scope.names.has_data(name) && Type::from_name(name).is_none() })",
+1
+],
+[
+"surface/generics.rs",
+"drop",
+"self.walk_type(ty, line, associated)?;",
+1
+],
+[
+"surface/generics.rs",
+"no arm",
+"SurfaceStmt::MethodCall { line, gives: Some(ValueSlot::Bind { ty, .. }), .. } | SurfaceStmt::Bind { line, ty, .. } | SurfaceStmt::Capture { line, ty, .. }",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"select(declarations, &[Kind::Control]).is_none_or(|d| d.core != *name)",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"c != '_'",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"declarations.iter().any(|d| d.kind == kind)",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"kind == Kind::Function",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"parameters.contains(*name)",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"self.own.contains_key(name)",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"alternative.condition.is_none()",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"matches!(self.hosts.get(name), Some((_, TopDecl::Resource(..))))",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"name.clone_from(local);",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"self.rename(variant, &[Kind::Variant], line)?;",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"matches!(name.as_str(), \"len\" | \"clone\" | \"count\")",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"lookup(self.own, name, &[Kind::Control]).is_some()",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"lookup(self.entry, name, &[Kind::Function]).is_some()",
+1
+],
+[
+"surface/modules.rs",
+"flip",
+"Type::from_name(name).is_some()",
+1
+],
+[
+"surface/modules.rs",
+"drop",
+"this.variable(&mut parameter.name, line)?;",
+1
+],
+[
+"resolve.rs",
+"flip",
+"self.is_generic(name)",
+1
+],
+[
+"resolve.rs",
+"drop",
+"root = base;",
+1
+],
+[
+"resolve.rs",
+"flip",
+"self .globals .instances .generic_at(operation, TemplateUse::Call)",
+1
+],
+[
+"text.rs",
+"flip",
+"self.calls.trim",
+1
+],
+[
+"text.rs",
+"flip",
+"name == \"count\"",
+1
+],
+[
+"syntax.rs",
+"no arm",
+"\"count\"",
+1
+],
+[
+"syntax.rs",
+"flip",
+"out.calls.len",
+1
+],
+[
+"syntax.rs",
+"drop",
+"print_expr(out, &arguments[0], POSTFIX_LEVEL);",
+1
+]
+]
