@@ -217,6 +217,63 @@ pub control open<t>(b: bag<t>) ■ got {v: t}
     ]);
 }
 
+/// The resolver goes through the declarations of all files kind by kind, and
+/// says of each error which declaration it is about.
+#[test]
+fn an_error_in_any_kind_of_declaration_names_its_file_rs70() {
+    let with = |unit: &str| {
+        let own = "struct mine {k: u8}\nvariant yours: here │ there\n";
+        vec![
+            ("entry.rails", format!("{}\n{own}", entry("│ ■ answer {7}"))),
+            (
+                "lib/unit.rails",
+                format!("{unit}\npub control go() ■ done\n│ ■ done\n╵\n"),
+            ),
+        ]
+    };
+    let guard = "\
+boundary guard(tag: &string)
+│ terminate
+╵
+contingency(m: string)
+│ terminate
+╵
+";
+    let apply = "\
+pub control apply(value: &cell<u8>, probe: (&cell<u8>) ■ done) ■ done
+│ Δ probe(value): done
+│ ■ done
+╵
+
+control tell(x: &cell<u8>) ■ done
+│ ■ done
+╵
+
+pub control both(own: &cell<u8>) ■ done
+│ Δ apply(own, tell): done
+│ ■ done
+╵
+";
+    compare(&[
+        (
+            with("pub copy variant word\n├ letters {text: string}\n└ none\n"),
+            "line 1: in `lib/unit.rails`: `copy variant word` has a field whose type is not `copy` [T1]",
+        ),
+        (
+            with("pub variant word\n├ letters {text: string}\n└ letters {n: u8}\n"),
+            "line 1: in `lib/unit.rails`: variant `word` lists constructor `letters` twice [W7]",
+        ),
+        (
+            with(guard),
+            "line 1: in `lib/unit.rails`: boundary parameter `tag` has type `&string`, which contains a borrow or view [F6]",
+        ),
+        (
+            with(apply),
+            "line 11: in `lib/unit.rails`: `tell` is given for a parameter of control type, and is not pure [W14]",
+        ),
+    ]);
+}
+
 #[test]
 fn a_message_writes_a_name_that_shares_an_operation_as_declared_rs69() {
     let alone = |text: &str| vec![("entry.rails", text.to_string())];
