@@ -1903,3 +1903,8 @@ fn book_then_write_keeps_the_open_files_in_order_across_repeated_advances() {
 fn recovery_orders_file_numbers_once_and_keeps_hints_out_of_the_list() {
     check_replay("log_order", include_str!("beanstalkd/log_order.rails"), 85);
 }
+
+#[test]
+fn a_full_record_in_the_shared_replay_order_must_keep_its_first_tube_and_links() {
+    check_replay("log_jobs", include_str!("beanstalkd/log_jobs.rails"), 25);
+}

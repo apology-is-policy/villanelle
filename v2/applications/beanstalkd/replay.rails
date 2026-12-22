@@ -13,45 +13,68 @@ pub control begin(tube: usize) ■ made {state: pending}
 │ ■ made {pending {order, []}}
 ╵
 
-control replace(
-    p: &~pending, pool: &~store.pool, key: jobs.ticket, info: &data.change, body: &[u8], file: u32
-) ■ updated │ invalid │ inconsistent
-│ ? key.slot ≥ len(p.targets) → ■ inconsistent
-│ Δ jobs.edit(~pool.directory, key): found {j} │ missing → ■ inconsistent
-│ Δ data.apply(~j, info): applied │ invalid → ■ invalid
-│ j.data ← clone(body)
-│ j.file ← file
-│ p.targets[key.slot] ← info.queue
-│ ■ updated
+┄ Resolve an ID once. A repeated full record names the original
+┄ job even when it comes from a different segment.
+pub copy variant destination: fresh │ known {key: jobs.ticket}
+
+pub control locate(pool: &store.pool, id: u64) ■ found {place: destination} │ inconsistent
+│ Δ pool.directory.index.get(id): found {slot} │ missing → ■ found {destination.fresh}
+│ key := jobs.ticket {id, slot}
+│ Δ jobs.read(pool.directory, key)
+│ ├ found   → ■ found {destination.known {key}}
+│ └ missing → ■ inconsistent
 ╵
 
-┄ Only a full record moves the payload to a new file.
-pub control full(p: &~pending, pool: &~store.pool, r: &log.record, body: &[u8], file: u32)
-    ■ added {key: jobs.ticket} │ updated │ invalid │ inconsistent
-│ Δ data.read(r, p.order.tube): live {info} │ invalid → ■ invalid
+┄ The links hold one global order until the queues are built.
+┄ The supplied tube must agree with an existing job. Only a
+┄ full record moves the payload to a new file.
+pub control write(
+    pool: &~store.pool, targets: &~[data.target], head: usize, count: usize,
+    place: destination, tube: usize, r: &log.record, body: &[u8], file: u32
+)
+    ■ added {key: jobs.ticket, front: usize, length: usize}
+    ■ updated
+    ■ invalid
+    ■ inconsistent
+│ Δ data.read(r, tube): live {info} │ invalid → ■ invalid
 │ ? len(body) ≠ info.size → ■ invalid
-│ ? len(p.targets) ≠ len(pool.directory.rows) → ■ inconsistent
-│ Δ jobs.locate(pool.directory, r.id)
-│ ├ found {key} →
-│ │ ┆ Δ replace(~p, ~pool, key, info, body, file)
-│ │ ┆ ├ updated      → ■ updated
-│ │ ┆ ├ invalid      → ■ invalid
-│ │ ┆ └ inconsistent → ■ inconsistent
-│ └ missing
+│ ? len(targets) ≠ len(pool.directory.rows) ∨ count ≠ len(pool.directory.index) → ■ inconsistent
+│ Δ place
+│ ├ known {old} →
+│ │ ┆ ? old.slot ≥ len(targets) → ■ inconsistent
+│ │ ┆ Δ jobs.edit(~pool.directory, old): found {j} │ missing → ■ inconsistent
+│ │ ┆ Δ data.apply(~j, info): applied │ invalid → ■ invalid
+│ │ ┆ j.data ← clone(body)
+│ │ ┆ j.file ← file
+│ │ ┆ targets[old.slot] ← info.queue
+│ │ ┆ ■ updated
+│ └ fresh
 │ Δ store.restore(~pool, info.meta, clone(body))
 │ ├ stored {key}
 │ ├ invalid      → ■ invalid
 │ └ inconsistent → ■ inconsistent
-│ ? key.slot > len(p.targets) → ■ inconsistent
-│ ? key.slot < len(p.targets) → p.targets[key.slot] ← info.queue
-│ ? key.slot = len(p.targets) → p.targets.push(info.queue)
+│ ? key.slot > len(targets) → ■ inconsistent
+│ ? key.slot < len(targets) → targets[key.slot] ← info.queue
+│ ? key.slot = len(targets) → targets.push(info.queue)
 │ Δ jobs.edit(~pool.directory, key): found {j} │ missing → ■ inconsistent
 │ Δ data.apply(~j, info): applied │ invalid → ■ inconsistent
 │ j.file ← file
-│ Δ list.append(~p.order, ~pool.links, pool.directory, key)
-│ ├ added        → ■ added {key}
-│ ├ missing      → ■ inconsistent
+│ Δ list.append_slot(~pool.links, head, count, key.slot)
+│ ├ added {front, length} → ■ added {key, front, length}
+│ └ inconsistent          → ■ inconsistent
+╵
+
+pub control full(p: &~pending, pool: &~store.pool, r: &log.record, body: &[u8], file: u32)
+    ■ added {key: jobs.ticket} │ updated │ invalid │ inconsistent
+│ Δ locate(pool, r.id): found {place} │ inconsistent → ■ inconsistent
+│ Δ write(~pool, ~p.targets, p.order.head, p.order.count, place, p.order.tube, r, body, file)
+│ ├ added {key, front, length}
+│ ├ updated      → ■ updated
+│ ├ invalid      → ■ invalid
 │ └ inconsistent → ■ inconsistent
+│ p.order.head ← front
+│ p.order.count ← length
+│ ■ added {key}
 ╵
 
 ┄ A short record can outlive the file that supplied the full job.
