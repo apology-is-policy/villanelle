@@ -3,7 +3,7 @@ use crate::{
     observer::{Peer, field},
     process::Server,
 };
-use std::{fs, path::Path};
+use std::{fs, os::unix::fs::PermissionsExt, path::Path};
 
 const IDLE: &str = "stopped after 0 connections with 0 errors\n";
 const ONE: &str = "stopped after 1 connections with 0 errors\n";
@@ -86,6 +86,8 @@ fn unfinished(exe: &Path, root: &Path, record: &[u8], cut: Option<usize>) {
     let n = cut.unwrap_or(record.len());
     data[end..end + n].copy_from_slice(&record[..n]);
     data[end] = if cut.is_some() { 255 } else { 254 };
+    // The server creates its files with no permission to write.
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
     fs::write(&path, &data).unwrap();
 
     if cut.is_none() {
