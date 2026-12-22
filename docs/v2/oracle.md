@@ -92,42 +92,142 @@ steps, and `--erased` runs the program under the erased semantics.
 
 The oracle reads the notation of the core document: a body is a list of
 guarded statements, `selector ▷ command`. This is a form for tests and for
-reports. Programs are written in Rails, and the reader of Rails, which
-elaborates into this form, is a later checkpoint.
+reports. Programs are written in Rails, whose reader (section 9) elaborates into
+this form.
+
+The grammar has the four slices and phase 5 since 22 December 2026; before, it had
+slice 1 alone (review, RD3). It is what `text::parse` accepts. What of it is a
+program, `resolve` says (section 4).
 
 ```text
-Program    ::= Declaration*
-Declaration ::= function name ( Param,* ) [⊢ Formula] : Type := Expr
-              | [pub] control name ( Param,* ) Signature Statement*
-              | extern control name ( Param,* ) Signature
-Signature  ::= [⊢ Formula] ■ { Alt (│ Alt)* } [uses name,*]
-Alt        ::= name [{ Param,* }] [⇐ Formula]
-Param      ::= name : Type
-Type       ::= bool | u8 | u16 | u32 | u64 | i8 | i16 | i32 | i64 | usize
+Program     ::= Declaration*
+Declaration ::= [pub] function Closed Params [⊢ Expr] : Type := Expr
+              | [pub] [contingent] [extern] [async] control Operation Params
+                    [⊢ Expr] ■ Contract [faults] [uses Effect,⁺] [:=] Statement*
+              | extern resource name [on fault release]
+              | [pub] [copy | view] struct Closed { Field,* }
+              | [pub] [copy] variant Closed { name [{ Field,* }] (│ name [{ Field,* }])* }
+              | [pub] outcome name Contract
+              | [async] boundary name Params [retains name,⁺] { Statement* }
+                    contingency ( name [: string] ) { Statement* }
+Params      ::= ( Field,* )
+Field       ::= name : Type
+Contract    ::= { Alt (│ Alt)* }
+Alt         ::= name [{ (Field [∈ Origin,⁺]),* }] [⇐ Expr]
+Origin      ::= name | name . *
+Effect      ::= name (. name)*
+Closed      ::= name [⟨ Type,⁺ ⟩]
+Operation   ::= Closed [. name]
 
-Statement  ::= [number] Selector ▷ Command
-Selector   ::= ⊤ | name . name | ¬ Selector | Selector ∧ Selector
-             | Selector ∨ Selector | ( Selector )
-Command    ::= [~] name [: Type] := Expr
-             | name ← Expr
-             | ⊢ Formula
-             | name : ? Expr
-             | name : Δ name ( Expr,* ) [▸ Arm (│ Arm)*]
-             | name : ↻ name [( LoopParam,* )] { [⊢ Formula] Statement* }
-                   [▸ Arm (│ Arm)*]
-             | ↑ name ( Expr,* )
-             | □ name [{ Expr,* }]
-             | ■ name [{ Expr,* }]
-             | ⊥
-Arm        ::= name [{ name,* }]
-LoopParam  ::= [~] name : Type := Expr
+Type        ::= Base | Base ⇀ Base | & [~] Type | Callable
+Base        ::= Closed | [ Type ] | box⟨Type⟩ | cell⟨Type⟩ | promise⟨Type⟩ | future⟨Type⟩
+              | outcome⟨Operation⟩ | tasks⟨Operation⟩
+Callable    ::= ( Type,* ) → Type | ( Type,* ) ■ Contract
 
-Expr       ::= number | true | false | name | name ( Expr,* ) | ( Expr )
-             | ¬ Expr | - Expr | Expr op Expr
+Statement   ::= [number] Selector ▷ Command
+Selector    ::= ⊤ | name . name | ¬ Selector | Selector ∧ Selector
+              | Selector ∨ Selector | ( Selector )
+Command     ::= [~] name [: Type] := (Operand | capture Call)
+              | Closed { ([~] name),* } := Expr
+              | name Step* ← Expr
+              | ⊢ Expr
+              | name : ? Expr
+              | name : Δ Call [Arms]
+              | name : Δ await first { (name : FirstCall [Arms])* } [Arms]
+              | name : ↻ name [( LoopParam,* )] { [⊢ Expr] Statement* } [Arms]
+              | name : boundary { Statement* }
+                    contingency [[ name,* ]] [( name [: string] )] { Statement* }
+              | ↑ name [( Operand,* )]
+              | □ name [{ Expr,* }]
+              | ■ name [{ Expr,* }]
+              | ⊥
+              | fault Expr | assume ⊥ Expr
+              | supervise name ( Operand,* )
+              | terminate [Expr] | escalate | recover ↑ name
+              | spawn Operation ( Operand,* ) into name
+              | cancel name
+Call        ::= [await | run] Operation ( Operand,* ) | await next ( name )
+FirstCall   ::= Operation ( Operand,* ) | next ( name )
+Arms        ::= ▸ Arm (│ Arm)*
+Arm         ::= name [{ ([~] name),* }]
+LoopParam   ::= [~] name : Type := Expr
+Step        ::= . name | [ Expr ]
+
+Operand     ::= Expr | name ↦ Expr | ( name,* ) ↦ Expr
+Expr        ::= ? Expr → Expr │ Expr | ‽ Expr → Expr │ Expr
+              | Expr op Expr | ¬ Expr | - Expr | ▾ Expr | & [~] Expr | ~ Expr
+              | Expr . name | Expr [ Expr ] | Expr [ Expr .. Expr ]
+              | Expr . name ( Operand,* ) | Closed ( Operand,* )
+              | Closed { Expr,* } | Closed . name [{ Expr,* }]
+              | number | string | true | false | name | [ Expr,* ] | ∅
+              | tasks⟨Operation⟩() | ( Expr )
 ```
 
-The operators and their order are those of the [surface](surface.md), section
-4.3. A formula is an expression of type `bool`.
+`X,*` is a list with commas between, `X,⁺` one that is not empty, and brackets that
+are not of the program (`[pub]`) hold what may be left out. The operators and their
+order are those of the [surface](surface.md), section 4.3. A formula is an
+expression of type `bool`. The condition and the first branch of `?` and `‽` hold
+another only in parentheses.
+
+Each form stands once in this text, which reads, and whose print reads as the same
+program. It is no program: `resolve` refuses it.
+
+```text core-form
+pub function half⟨u8⟩(n: u8) ⊢ n ≥ 2 : u8 := n ÷ 2
+extern resource file on fault release
+copy struct pair {left: u8, right: i64}
+view struct window {items: &[u8]}
+pub variant tree {leaf │ node {left: box⟨tree⟩, right: box⟨tree⟩}}
+outcome answer {some {value: u8} │ none}
+async boundary guard(held: file) retains held {
+  ⊤ ▷ escalate
+} contingency (why: string) {
+  ⊤ ▷ terminate 1
+}
+extern async control fetch(url: &string) ■ {body {text: string} │ cancelled} faults uses net.read, log
+contingent control trial(xs: u8) ■ {ok}
+  ⊤ ▷ ■ ok
+pub control every⟨u8⟩(
+  xs: &~[u8], table: string ⇀ u32, turn: (u8) → bool, step: (&u8) ■ {on │ off {n: u8}},
+  slot: cell⟨u8⟩, gave: promise⟨u8⟩, later: future⟨u8⟩, last: outcome⟨answer⟩, pool: tasks⟨fetch⟩
+) ⊢ len(old(xs)) > 0 ■ {found {item: &u8 ∈ xs, all: &u8 ∈ xs.*} ⇐ true │ missing}
+  1 ⊤ ▷ ~total: u8 := 0
+  2 ⊤ ▷ same := capture last_of(xs)
+    ⊤ ▷ pair {a, ~b} := pair {1, -2}
+    ⊤ ▷ total ← a +% 1 +| 2 *% 3 *| 4 -% 5 -| 6
+    ⊤ ▷ xs[0] ← a
+    ⊤ ▷ ⊢ ¬(a = b) ∧ a ≠ 1 ∨ a < 2 ∧ a ≤ 3 ∧ a > 0
+    ⊤ ▷ t: ? a - 1 * 2 mod 3 + 4 ≥ 0
+    (t.true ∨ ¬t.false) ∧ ⊤ ▷ d: Δ split(▾xs, &a, &~b, x ↦ x + 1, (x, y) ↦ x) ▸ some {~v} │ none
+    ⊤ ▷ w: Δ await fetch("a{{\n") ▸ body {text} │ cancelled
+    ⊤ ▷ r: Δ run fetch(&"b")
+    ⊤ ▷ n: Δ await next(pool)
+    ⊤ ▷ f: Δ await first {
+      f1: fetch("c") ▸ body {one}
+      f2: next(pool) ▸ body {two}
+    } ▸ cancelled
+    ⊤ ▷ l: ↻ scan(~i: usize := 0) {
+      ⊢ i ≤ xs.len()
+      ⊤ ▷ s: ? i = 3
+      s.true ▷ □ out {i}
+      ⊤ ▷ ↑ scan(i + 1)
+    } ▸ out {at}
+    ⊤ ▷ g: boundary {
+      ⊤ ▷ fault "no"
+      ⊤ ▷ assume ⊥ "never"
+    } contingency [a] (why) {
+      ⊤ ▷ recover ↑ scan
+    }
+    ⊤ ▷ supervise guard(▾a)
+    ⊤ ▷ spawn fetch("d") into pool
+    ⊤ ▷ cancel pool
+    ⊤ ▷ made := t⟨u8⟩.of(tree.node {box(tree.leaf), clone(a)}, [1, 2], ∅, 1.5e3)
+    ⊤ ▷ many := tasks⟨fetch⟩()
+    ⊤ ▷ part := &xs[1..count(pool)]
+    ⊤ ▷ pick := ? turn(a) → pair.left │ ‽ false → 0 │ ~total
+    ⊤ ▷ ⊥
+    ⊤ ▷ ■ found {xs[0], xs[1]}
+```
 
 - The body of a control is the statements after its signature, up to the next
   declaration. The body of a loop is in braces, and a `⊢` line that opens it
@@ -135,9 +235,9 @@ The operators and their order are those of the [surface](surface.md), section
 - A statement may begin with a number, as the documents print them. The
   number means nothing.
 - A comment runs from `┄` or `//` to the end of the line.
-- The text has no layout, with one exception: a `(` that is the first token
-  on its line does not continue the expression before it. A statement may
-  therefore begin with a selector in parentheses.
+- The text has no layout, with one exception: a `(`, `[`, `{`, `.` or `⟨` that is
+  the first token on its line does not continue the expression before it. A statement
+  may therefore begin with a selector in parentheses.
 - `x<-1` is an assignment. A comparison with a negative number needs the
   space: `x < -1`.
 - A name of a struct, a variant, a function, a control or a type may be
@@ -148,6 +248,9 @@ The operators and their order are those of the [surface](surface.md), section
   implementation of the trait `t` for `τ` ([U25] of the surface). The
   reader writes the types as the printer does, so `pair⟨u8,bool⟩` reads as
   `pair⟨u8, bool⟩` (16.14).
+- The built-in types are the exception to that: `vector<τ>`, `map<κ, υ>`, `box<τ>`,
+  `cell<τ>`, `promise<τ>`, `future<τ>`, `tasks<f>` and `outcome<k>` read with `<`
+  and `>` too, and the first two are `[τ]` and `κ ⇀ υ`.
 
 Every glyph has a spelling in ASCII. They are those of the surface ([G8]),
 with three more that only the core form needs:
@@ -160,9 +263,14 @@ with three more that only the core form needs:
 | `⊢` | `where` | `⇐` | `when` | `⊥` | `impossible` |
 | `←` | `<-` | `~` | `mutable` | `│` | `\|` |
 | `≠ ≤ ≥` | `!= <= >=` | `∧ ∨ ¬` | `&& \|\| !` | `÷` | `/` |
+| `▾` | `move` | `&` | `ref` | `∈` | `in`, `from` |
+| `→` | `=>` | `↦` | `\|->` | `‽` | `!?` |
+| `⇀` | `\|=>` | `∅` | `map{}` | | |
 
 `=` may be written `==`. `vn2 print` gives a program in the glyph form, and
-reading the print gives the same program.
+reading the print gives the same program. Two operations have names that no program
+can write, `$text_join` and `$text_step`: the reader of Rails makes them of an
+interpolated text and of a walk over one.
 
 ## 4. What is refused, and what is stuck
 
@@ -24009,21 +24117,9 @@ cargo test --test backend_slice2 a_capacity_never_passes
 
 ## 19. What is open
 
-- **Requalification.** No slice meets its exit. The [review](review.md)
-  lists the defects and, in its section 3, what each slice owes: a generator
-  that is not one program (done for slice 1), a kernel that validates axiom
-  instances and a certificate text that
-  a reader validates (done), a decision procedure that is complete without bounds (done), the
-  fault-boundary rules of the oracle, the unsound cases of the
-  checker in slices 2 and 3, the double free in compiled code, a reader that
-  reads the corpus, and a formatter that keeps comments. The work follows
-  section 10 of the review, slice 1 first.
-- **This document.** Sections 3, 4 and 7 describe slice 1 only, and the list
-  of choices below was not extended for slices 2 to 4 (review, RO9, RD3).
-  Each is brought up to date when its slice is requalified.
-- **Operators that the surface does not have yet.** The wrapping and
-  saturating operators and the numeric conversions are named in the core and
-  the fact logic and have no spelling. They belong to phase 5.
+The [review](review.md) has a row for each finding in its section 9, and section 12.4
+has what the exit of phase 5 does not ask. Until 22 December 2026 this section kept a
+list of its own, which nobody had brought up to date since 23 November.
 
 Choices the oracle makes where the core leaves one:
 
