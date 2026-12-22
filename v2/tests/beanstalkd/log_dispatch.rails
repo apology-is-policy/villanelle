@@ -1,6 +1,7 @@
 import "log_journal.rails" as sample
 import "wake_kick.rails" as pair
 import "wake_pair.rails" as waiters
+import "../../applications/beanstalkd/dispatch.rails" as dispatch
 import "../../applications/beanstalkd/log_dispatch.rails" as offer
 import "../../applications/beanstalkd/log_journal.rails" as active
 import "../../applications/beanstalkd/log_stats.rails" as stats
@@ -55,6 +56,7 @@ async control observe(
 │   ┆ ? code ≠ tag ∨ retry ≠ tag ∨ extra ≠ 0 → ■ broken
 │   ┆ ? at ≠ number ∨ next ≠ number ∨ errors ≠ lost ∨ other ≠ lost → ■ broken
 │   ┆ problem ← tag
+│   ┆ Δ dispatch.assign(common, table, 9): idle │ inconsistent → ■ broken
 │ Δ pair.inspect(common): read {buried, kicks} │ broken → ■ broken
 │ Δ await waiters.finish(common, table, a, b)
 │ ├ result {counts, ids, times}
@@ -100,6 +102,7 @@ pub async control trial(
 │ Δ hall.close(common, ▾table): closed │ inconsistent → ■ broken
 ╞═ r.broken: ■ broken
 │ state := contents(common)
+│ ? state.halted ≠ (problem ≠ 0) → ■ broken
 │ ■ seen {
 │     code, n, at, errors, retry, problem, buried, kicks, counts, ids, times,
 │     state.files.current,

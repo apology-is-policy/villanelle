@@ -87,6 +87,7 @@ pub control finish(
 │ ├ too_large     → ■ too_large
 │ └ blocked {cause} →
 │   ┆ line.status ← state.blocked {cause}
+│   ┆ Δ session.halt(common): stopped
 │   ┆ ■ blocked {cause}
 ╵
 
@@ -126,6 +127,7 @@ pub control remove(
 │ ├ missing → ■ missing
 │ └ blocked {cause} →
 │   ┆ line.status ← state.blocked {cause}
+│   ┆ Δ session.halt(common): stopped
 │   ┆ ■ blocked {cause}
 ╵
 
@@ -174,5 +176,6 @@ pub control alter(
 │ ├ overflow       → ■ overflow
 │ └ blocked {cause} →
 │   ┆ line.status ← state.blocked {cause}
+│   ┆ Δ session.halt(common): stopped
 │   ┆ ■ blocked {cause}
 ╵
