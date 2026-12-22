@@ -69,7 +69,17 @@ static FILE *spawn_port(const char *exe, const char *address) {
         if (dup2(fds[1], STDOUT_FILENO) < 0)
             _exit(1);
         close(fds[1]);
-        if (address)
+        if (srv.wal.use) {
+            char bytes[32];
+            snprintf(bytes, sizeof bytes, "%d", srv.wal.filesize);
+            if (address || !srv.wal.dir || srv.wal.filesize < 4 ||
+                falloc == wrapfalloc) {
+                fputs("unsupported log test setup\n", stderr);
+                _exit(1);
+            }
+            execl(exe, exe, "-p", "0", "-z", limit, "-b", srv.wal.dir,
+                  "-s", bytes, (char *)NULL);
+        } else if (address)
             execl(exe, exe, "-l", address, "-z", limit, (char *)NULL);
         else
             execl(exe, exe, "-p", "0", "-z", limit, (char *)NULL);
