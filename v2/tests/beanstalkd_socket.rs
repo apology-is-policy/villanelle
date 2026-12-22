@@ -463,6 +463,6 @@ fn real_writers_cross_the_split_threshold_and_rebook_every_deletion() {
         "log_real_advance",
         &["directory", "append"],
         Some("tests/beanstalkd/log_real_advance.rails"),
-        "69 advances and 256 failed opens checked before and after the split threshold\n",
+        "69 advances, 256 open errors and 126 trim or close errors checked\n",
     );
 }

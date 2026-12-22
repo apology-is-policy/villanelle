@@ -13,7 +13,7 @@ enum { WIDTH = 69 };
 static char scratch[] = "/tmp/vn2-queue-advance-XXXXXXXX";
 static int fds[WIDTH];
 static unsigned charged, opened, closed, trims;
-static enum { NONE, OCCUPIED, HEADER } failure;
+static enum { NONE, OCCUPIED, HEADER, TRIM, CLOSE_ALL } failure;
 static unsigned stop, dismissed;
 static int partial;
 
@@ -51,6 +51,10 @@ static int shrink(int fd, off_t size) {
     CHECK(trims == closed && closed < opened && fd == fds[closed]);
     CHECK(size == (closed == charged ? 96 : 4));
     ++trims;
+    if (failure == TRIM && closed == stop) {
+        errno = EIO;
+        return -1;
+    }
     return ftruncate(fd, size);
 }
 
@@ -65,11 +69,16 @@ static int retire(int fd) {
      * be reused at the next open, so check it before returning. */
     CHECK(closed < opened && fd == fds[closed]);
     unsigned expected = closed < charged ? charged + 2 + closed : 2 * charged + 1;
-    if (failure != NONE && expected > stop)
-        expected = stop;
+    unsigned final = failure == TRIM || failure == CLOSE_ALL ? charged + stop + 2 : stop;
+    if (failure != NONE && expected > final)
+        expected = final;
     CHECK(opened == expected);
     CHECK(close(fd) == 0 && fcntl(fd, F_GETFD) == -1 && errno == EBADF);
     ++closed;
+    if (failure == CLOSE_ALL && closed > stop) {
+        errno = EIO;
+        return -1;
+    }
     return 0;
 }
 
@@ -100,7 +109,7 @@ static void contents(unsigned i) {
     int root = queue_directory_fd();
     int fd = openat(root, path, O_RDONLY);
     unsigned char want[4096] = {7}, got[4097];
-    size_t size = i < trims ? 4 : 4096;
+    size_t size = i < trims && !(failure == TRIM && i == stop) ? 4 : 4096;
     if (i == charged && failure == NONE)
         size += history_entry(want + 4, 0, 0);
     if (i == opened) {
@@ -134,26 +143,39 @@ static void trial(unsigned jobs) {
     CHECK(vn2_call_advance(jobs, &tag, &number, &errors, &file, &rows, &extra)
           == VN2_ADVANCE_RESULT);
     if (failure != NONE) {
-        CHECK(tag == (failure == OCCUPIED ? 3 : 4) && number == 8 + stop);
-        CHECK(!file && !errors && !extra && dismissed == (failure == HEADER));
-        unsigned moved = stop > charged ? stop - charged - 1 : 0;
-        CHECK(opened == stop && closed == stop && trims == moved);
-        if (stop < charged) {
-            CHECK(!rows.len);
+        CHECK(!file && closed == opened && dismissed == (failure == HEADER));
+        CHECK(number == 8 + stop);
+        unsigned start;
+        if (failure == TRIM || failure == CLOSE_ALL) {
+            /* The failed close consumes the writer. Errors inside a
+             * split and errors at shutdown count separately. */
+            CHECK(tag == 5 && opened == charged + stop + 2 && trims == stop + 1);
+            start = charged >= 32 ? charged : stop + 1;
+            CHECK(errors == (failure == TRIM ? 0 : start - stop - 1));
+            CHECK(extra == (failure == TRIM ? 0 : opened - start));
         } else {
+            CHECK(tag == (failure == OCCUPIED ? 3 : 4) && !errors && !extra);
+            unsigned moved = stop > charged ? stop - charged - 1 : 0;
+            CHECK(opened == stop && trims == moved);
             /* The split path abandons the unbooked prefix. The ordinary
              * path leaves it with the caller until the final close. */
-            unsigned start = charged >= 32 && stop > charged ? charged : moved;
+            start = charged >= 32 && stop > charged ? charged : moved;
+        }
+        if (opened < charged) {
+            CHECK(!rows.len);
+        } else {
             const uint32_t *v = rows.data;
-            CHECK(rows.len == 2 + 2 * (stop - start) && v[0] == 8 + start && v[1] == 180);
-            for (unsigned i = start; i < stop; ++i) {
+            CHECK(rows.len == 2 + 2 * (opened - start) && v[0] == 8 + start && v[1] == 180);
+            for (unsigned i = start; i < opened; ++i) {
                 unsigned at = 2 + 2 * (i - start);
                 CHECK(v[at] == 4 && v[at + 1] == (i == charged ? 176 : 168));
             }
         }
         free(vn2_vec_storage(&rows, sizeof(uint32_t)));
-        for (unsigned i = 0; i <= opened; ++i)
+        for (unsigned i = 0; i < opened; ++i)
             contents(i);
+        if (failure == HEADER || failure == OCCUPIED)
+            contents(opened);
         return;
     }
     CHECK(!tag && !number && !errors && !extra && file == 8 + charged);
@@ -176,6 +198,12 @@ int main(void) {
     for (unsigned jobs = 0; jobs <= 68; ++jobs)
         trial(jobs);
     for (unsigned n = 31; n <= 32; ++n) {
+        for (stop = 0; stop < n; ++stop) {
+            failure = TRIM;
+            trial(2 * n);
+            failure = CLOSE_ALL;
+            trial(2 * n);
+        }
         for (stop = 0; stop <= 2 * n; ++stop) {
             failure = OCCUPIED;
             trial(2 * n);
@@ -184,6 +212,6 @@ int main(void) {
         }
     }
     CHECK(queue_directory_close() == 0);
-    puts("69 advances and 256 failed opens checked before and after the split threshold");
+    puts("69 advances, 256 open errors and 126 trim or close errors checked");
     return 0;
 }
