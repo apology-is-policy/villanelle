@@ -15,7 +15,7 @@ static int fds[WIDTH];
 static unsigned charged, opened, closed, trims;
 static enum { NONE, OCCUPIED, HEADER, TRIM, CLOSE_ALL } failure;
 static unsigned stop, dismissed;
-static int partial;
+static int partial, fail_cleanup;
 
 static void name(char path[32], unsigned i) {
     CHECK(i < WIDTH);
@@ -75,7 +75,7 @@ static int retire(int fd) {
     CHECK(opened == expected);
     CHECK(close(fd) == 0 && fcntl(fd, F_GETFD) == -1 && errno == EBADF);
     ++closed;
-    if (failure == CLOSE_ALL && closed > stop) {
+    if ((failure == CLOSE_ALL && closed > stop) || (fail_cleanup && closed > trims)) {
         errno = EIO;
         return -1;
     }
@@ -154,12 +154,17 @@ static void trial(unsigned jobs) {
             CHECK(errors == (failure == TRIM ? 0 : start - stop - 1));
             CHECK(extra == (failure == TRIM ? 0 : opened - start));
         } else {
-            CHECK(tag == (failure == OCCUPIED ? 3 : 4) && !errors && !extra);
+            CHECK(tag == (failure == OCCUPIED ? 3 : 4));
             unsigned moved = stop > charged ? stop - charged - 1 : 0;
             CHECK(opened == stop && trims == moved);
             /* The split path abandons the unbooked prefix. The ordinary
              * path leaves it with the caller until the final close. */
             start = charged >= 32 && stop > charged ? charged : moved;
+            /* An earlier failure may have consumed the entire group
+             * during restore. Count each cleanup error exactly once. */
+            unsigned kept = opened < charged ? opened : start;
+            CHECK(errors == (fail_cleanup ? kept - moved : 0));
+            CHECK(extra == (fail_cleanup ? opened - kept : 0));
         }
         if (opened < charged) {
             CHECK(!rows.len);
@@ -210,8 +215,18 @@ int main(void) {
             failure = HEADER;
             trial(2 * n);
         }
+        unsigned stops[] = {1, n - 1, n, n + 1, n + 2, 2 * n};
+        fail_cleanup = 1;
+        for (size_t i = 0; i < sizeof stops / sizeof *stops; ++i) {
+            stop = stops[i];
+            failure = OCCUPIED;
+            trial(2 * n);
+            failure = HEADER;
+            trial(2 * n);
+        }
+        fail_cleanup = 0;
     }
     CHECK(queue_directory_close() == 0);
-    puts("69 advances, 256 open errors and 126 trim or close errors checked");
+    puts("475 advances including 24 open failures with errors throughout cleanup");
     return 0;
 }
