@@ -69,11 +69,11 @@ control mode(full: bool, target: tick.plan)
 ┄ A finite run drains the last clients. Cancellation and an admission
 ┄ error stop pending reads before the final drain.
 pub async control serve(
-    socket: &queue_listener, common: &cell<session.queue>, limit: u32, plan: budget
+    socket: &queue_listener, common: &cell<session.queue>, group: cell<journal.journal>,
+    limit: u32, plan: budget
 )
     ■ ended {why: stop, accepted: u64, errors: u64}
     uses clock.read, clock.sleep, net.accept, file.write, net.read, net.write, process.read
-│ Δ journal.memory(): made {group}
 │ Δ hall.create(): made {table}
 │ Δ pulse.create(): made {signal}
 │ ~active: tasks<worker> := tasks()
@@ -82,6 +82,9 @@ pub async control serve(
 │ ↻ more
 │ ║ ┄ End the previous race before any worker can run again.
 │ ║ Δ pulse.disarm(signal): withdrawn │ unarmed
+│ ║ ┄ A failed append ends its worker without another await.
+│ ║ ┄ Its completion withdraws the outstanding accept.
+│ ║ Δ session.accepting(common): running │ stopped → □ failure
 │ ║ full := Δ plan: continuous → false │ connections {total} → n ≥ total
 │ ║ ? active.count() = 0 →
 │ ║ ┆ ? full → □ exhausted
@@ -154,9 +157,13 @@ pub async control serve(
 │ ║ └ empty             → □
 │ ║ ↑ drain
 │ Δ hall.close(common, ▾table): closed │ inconsistent → errors ← errors +| 1
-│ Δ journal.close(▾group): closed │ failed {lost} → errors ← errors +| u64(lost)
 │ Δ pulse.close(▾signal): closed {remaining}
 │ ? remaining ≠ 0 → errors ← errors +| 1
+│ Δ journal.close(▾group)
+│ ├ closed
+│ └ failed {lost} → ■ ended {stop.failed, n, errors +| u64(lost)}
+│ ┄ A worker can report the failure during the last drain.
+│ Δ session.accepting(common): running │ stopped → ■ ended {stop.failed, n, errors}
 │
 ╞═ exhausted ∨ ending: ■ ended {stop.limit, n, errors}
 ╞═ failure ∨ stalled: ■ ended {stop.failed, n, errors}
