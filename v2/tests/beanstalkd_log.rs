@@ -2107,3 +2107,12 @@ fn startup_counts_whole_job_reservations_before_opening_any_writer() {
         219,
     );
 }
+
+#[test]
+fn restart_builds_a_private_queue_and_reserves_only_live_jobs() {
+    check_replay(
+        "log_resume",
+        include_str!("beanstalkd/log_resume.rails"),
+        116,
+    );
+}
