@@ -1064,6 +1064,17 @@ fn c_abi_llvm_ty(program: &Program, ty: &Type, usize_bits: u32) -> String {
     }
 }
 
+/// How a function of C finds a value narrower than 32 bits: widened by its
+/// caller (RB4). The convention of Apple silicon asks for it, and Clang and
+/// GCC rely on it on x86-64. LLVM widens only where the call says so.
+fn widened_for_c(ty: &Type) -> &'static str {
+    match ty {
+        Type::Bool | Type::Int(IntType::U8 | IntType::U16) => " zeroext",
+        Type::Int(IntType::I8 | IntType::I16) => " signext",
+        _ => "",
+    }
+}
+
 fn c_header_scalar_ty(ty: &Type, usize_bits: u32) -> &'static str {
     match ty {
         Type::Bool | Type::Int(IntType::U8) => "uint8_t",
@@ -7737,6 +7748,12 @@ fn emit_operation_call(
                     member_fault(em, scheduler, Some(&tag_reg), &|_| {});
                 }
             } else if is_extern {
+                for (arg, param) in call_args.iter_mut().zip(&callee.parameters) {
+                    let wish = widened_for_c(&param.ty);
+                    if let Some((ll, value)) = arg.split_once(' ').filter(|_| !wish.is_empty()) {
+                        *arg = format!("{ll}{wish} {value}");
+                    }
+                }
                 let _ = writeln!(
                     em.code,
                     "  {tag_reg} = call i32 @vn2_ext_{}({})",
@@ -9454,7 +9471,10 @@ pub fn emit_llvm(program: &Program, usize_bits: u32) -> Result<String, String> {
     // 1. Extern controls, fault-release callbacks, and emit builtin declarations.
     for control in &program.controls {
         if control.body.is_none() {
-            let sig = c_abi_signature_types(program, control, usize_bits);
+            let mut sig = c_abi_signature_types(program, control, usize_bits);
+            for (ll, param) in sig.iter_mut().zip(&control.parameters) {
+                ll.push_str(widened_for_c(&param.ty));
+            }
             let _ = writeln!(
                 decls_out,
                 "declare i32 @vn2_ext_{}({})",
@@ -9951,7 +9971,18 @@ fn emit_control_c_wrapper(
         let _ = writeln!(out, "  %bw_i_{idx} = zext i1 %bw_b_{idx} to i8");
         let _ = writeln!(out, "  store i8 %bw_i_{idx}, ptr %p{idx}");
     }
+    // The caller's place is written where the alternative was taken (RB5).
+    let mut taken = None;
     for (alt_idx, field_idx, tmp) in bool_outs {
+        if taken != Some(alt_idx) {
+            if let Some(last) = taken.replace(alt_idx) {
+                let _ = writeln!(out, "  br label %after_{last}\nafter_{last}:");
+            }
+            let _ = writeln!(
+                out,
+                "  %took_{alt_idx} = icmp eq i32 %tag, {alt_idx}\n  br i1 %took_{alt_idx}, label %gives_{alt_idx}, label %after_{alt_idx}\ngives_{alt_idx}:"
+            );
+        }
         let _ = writeln!(out, "  %bv_{alt_idx}_{field_idx} = load i1, ptr {tmp}");
         let _ = writeln!(
             out,
@@ -9961,6 +9992,9 @@ fn emit_control_c_wrapper(
             out,
             "  store i8 %bi_{alt_idx}_{field_idx}, ptr %c_out_{alt_idx}_{field_idx}"
         );
+    }
+    if let Some(last) = taken {
+        let _ = writeln!(out, "  br label %after_{last}\nafter_{last}:");
     }
 
     view_inputs.finish(out, control, Some("%tag"), |a, f| format!("%c_out_{a}_{f}"));

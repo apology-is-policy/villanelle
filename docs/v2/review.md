@@ -5990,9 +5990,26 @@ on. The controls `passes_on`, `keeps_message`, `faults_again`,
 
 **RB4.** Narrow integers reach C host functions without `signext` or
 `zeroext` (`codegen.rs:477-485`). An `i8` of -1 arrives as 255.
+Closed on 22 December 2026. This finding and RB5 had no row in section 9, and
+so stood open for a month without being missed. The convention of C on Apple
+silicon has the caller widen a value narrower than 32 bits, and Clang and GCC
+rely on the same on x86-64; LLVM widens only where the call or the declaration
+says so. A host compiled at `-O2` read the whole register: 200 +% 100, a `u8`,
+arrived as 300, and -3, an `i8`, as 253. At `-O0` the host reads the low byte
+again and nothing shows. The one test whose host in C takes such a value gives it
+a `bool`, which is 0 or 1 in any width, and the scripted host of the native
+harness is LLVM IR, where the width is that of the type. The declaration and the
+call carry the attribute now (`codegen::widened_for_c`). An awaited operation
+takes its arguments in a frame and was right. Of the applications the queue
+server gives its host one `bool` and one port number this way, neither of them
+the result of a wrapping operation.
 
 **RB5.** The C wrapper reads slots that were never written, for `bool`
 payloads of alternatives not taken (`codegen.rs:5576-5616`).
+Closed on 22 December 2026. It also wrote them: a C caller found a byte changed
+behind the place of a payload whose alternative was not taken, and could not
+give a null place for it, as it can for a payload of any other type. The
+wrapper writes a `bool` only where its alternative is taken.
 
 **RB6. The performance figures are not the measurement the plan asks for.**
 The ratios reproduce (0.99, 1.01 and 1.02). They belong to three synthetic
@@ -8854,6 +8871,8 @@ A finding is closed here with the date and the test that holds it.
 | RB1 | Closed 23 November 2026. `checked_core_programs_of_slice_two_run_natively_as_the_oracle_does` (`v2/tests/backend_slice2.rs`) compiles the files of `v2/tests/slice2/` that the checker accepts whole, `erased_nested_ownership.core` and `checked_faults_and_boundaries.core`, and compares the 36 runs of their directives with the oracle at `-O0` and `-O2`, end and trace; 19 of them differed before. `vn2 fuzz --slice 2 --native` gave no difference on 300 programs |
 | RB2 | Closed 23 November 2026 (with RO4). The controls `retries` and `collects` of `checked_faults_and_boundaries.core`, in the same test |
 | RB3 | Closed 23 November 2026. The controls `passes_on`, `keeps_message`, `faults_again`, `retries_with_text` and `supervises` of the same file, whose messages own memory, in the same test |
+| RB4 | Closed 22 December 2026. A value narrower than 32 bits is given to a C host widened by its sign. `a_c_host_is_given_narrow_values_widened_and_payloads_where_they_are_taken_rb4_rb5` (`v2/tests/c_narrow_values.rs`) runs a C host at `-O0` and `-O2`; with the attributes taken out of the module the host fails at `-O2` |
+| RB5 | Closed 22 December 2026. The place of a `bool` payload is written where its alternative is taken and nowhere else. The same test; with the branch taken out the C caller fails at both levels |
 | RB10 | Closed 23 November 2026. `vn2 fuzz --slice 2 --native`: the programs of seeds 6, 11, 61, 116, 141, 201 and 259 did not compile |
 | RB11 | Closed 23 November 2026. What a boundary has in its care ends with the scope of its work, and the native harness counts allocations, so a leak is a difference from the oracle in every compiled run. Tests: `checked_core_programs_of_slice_two_run_natively_as_the_oracle_does` (run 10 of `cares` had one allocation live without the repair) and `a_run_of_compiled_code_that_leaves_an_allocation_live_is_seen` in `v2/tests/backend_slice2.rs`; `vn2 fuzz --native` |
 | RB12 | Closed 23 November 2026. After a boundary or a loop that did not run, a name of the bodies around it is as it was before. Tests: `v2/tests/slice2/checked_skipped_bodies.core` in the oracle, the erased semantics (2 of 10 runs differed) and compiled code (`checked_core_programs_of_slice_two_run_natively_as_the_oracle_does`, 5 of 10); seed 107 of `vn2 fuzz --slice 2 --native` |
