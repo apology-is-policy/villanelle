@@ -1,6 +1,7 @@
 import "clock.rails" as clock
 import "log_journal.rails" as journal
 import "log_ready.rails" as restart
+import "log_sync.rails" as sync
 import "session.rails" as session
 
 function job_limit(bytes: u64): u32 := ? bytes > 1073741824 → 1073741824 │ u32(bytes)
@@ -20,11 +21,18 @@ pub control configure(max_job_bytes: u64, disk: bool, file_size: u32)
     ■ ready {common: cell<session.queue>, group: cell<journal.journal>, limit: u32}
     ■ failed {cause: restart.problem}
     uses clock.read, file.read, file.write
+│ forward with_timer(max_job_bytes, disk, file_size, sync.standard())
+╵
+
+pub control with_timer(max_job_bytes: u64, disk: bool, file_size: u32, timer: sync.schedule)
+    ■ ready {common: cell<session.queue>, group: cell<journal.journal>, limit: u32}
+    ■ failed {cause: restart.problem}
+    uses clock.read, file.read, file.write
 │ ? ¬disk → forward memory(max_job_bytes, file_size)
 │ limit := job_limit(max_job_bytes)
 │ Δ restart.restore(limit, 2147483647, file_size, clock.source.live)
 │ ├ ready {value, writers}
 │ └ failed {cause} → ■ failed {cause}
-│ Δ journal.attach(▾writers): made {line}
+│ Δ journal.timed(▾writers, timer): made {line}
 │ ■ ready {cell(value), ▾line, limit}
 ╵

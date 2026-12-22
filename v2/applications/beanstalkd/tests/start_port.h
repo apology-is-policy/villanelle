@@ -70,15 +70,20 @@ static FILE *spawn_port(const char *exe, const char *address) {
             _exit(1);
         close(fds[1]);
         if (srv.wal.use) {
-            char bytes[32];
+            char bytes[32], sync[32] = "-F";
             snprintf(bytes, sizeof bytes, "%d", srv.wal.filesize);
+            if (srv.wal.wantsync) {
+                if (srv.wal.syncrate < 0 || srv.wal.syncrate % 1000000)
+                    _exit(1);
+                snprintf(sync, sizeof sync, "-f%lld", (long long)(srv.wal.syncrate / 1000000));
+            }
             if (address || !srv.wal.dir || srv.wal.filesize < 4 ||
                 falloc == wrapfalloc) {
                 fputs("unsupported log test setup\n", stderr);
                 _exit(1);
             }
             execl(exe, exe, "-p", "0", "-z", limit, "-b", srv.wal.dir,
-                  "-s", bytes, (char *)NULL);
+                  "-s", bytes, sync, (char *)NULL);
         } else if (address)
             execl(exe, exe, "-l", address, "-z", limit, (char *)NULL);
         else
