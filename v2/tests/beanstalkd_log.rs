@@ -2153,3 +2153,12 @@ fn restarting_from_live_records_preserves_the_body_source_and_drops_the_lease() 
 fn a_full_record_replaces_all_live_bytes_previously_charged_to_its_job() {
     check_replay("log_usage", include_str!("beanstalkd/log_usage.rails"), 144);
 }
+
+#[test]
+fn count_only_files_that_exist_and_keep_the_current_writer() {
+    check_replay(
+        "log_retained",
+        include_str!("beanstalkd/log_retained.rails"),
+        228,
+    );
+}
