@@ -244,7 +244,10 @@ impl Solver {
     /// asked for, and says how many there were. The premises are the
     /// definitions of the names and no other fact of the body: what this
     /// module stated of a component is left out. A reading that is proved
-    /// is a fact for those that rest on it. For the tests.
+    /// is a fact for those that rest on it. It holds on the histories on
+    /// which its term is current: those of the definitions of a name, and
+    /// for a field or a write to an element those of the term it is made
+    /// of. For the tests.
     pub(crate) fn prove_readings(&self) -> Result<usize, String> {
         let mut solver = self.clone();
         solver.facts.clear();
@@ -254,31 +257,37 @@ impl Solver {
             }
         }
         let readings: Vec<Reading> = self.reads.settled.borrow().keys().cloned().collect();
-        let (mut met, mut proved) = (HashSet::new(), 0);
+        let (mut met, mut proved) = (HashMap::new(), 0);
         for reading in readings {
             solver.prove_reading(reading, &mut met, &mut proved)?;
         }
         Ok(proved)
     }
 
+    /// The histories on which the reading is proved.
     fn prove_reading(
         &mut self,
         reading: Reading,
-        met: &mut HashSet<Reading>,
+        met: &mut HashMap<Reading, Formula>,
         proved: &mut usize,
-    ) -> Result<(), String> {
+    ) -> Result<Formula, String> {
+        if let Some(histories) = met.get(&reading) {
+            return Ok(*histories);
+        }
         let (id, path, length) = reading.clone();
         let Some(found) = self.reads.settled.borrow().get(&reading).cloned() else {
-            return Ok(());
+            return Ok(bdd::TRUE);
         };
         let here = Component {
             base: LinearTerm::var(id),
             path: path.clone(),
         };
-        if found == here || !met.insert(reading) {
-            return Ok(());
+        if found == here {
+            return Ok(bdd::TRUE);
         }
-        let mut histories = bdd::TRUE;
+        // Those of the definitions, for a name. Each of its values has to
+        // have the reading on all the histories on which it is the value.
+        let mut defined = None;
         let mut parts = Vec::new();
         match (&self.terms[id], path.as_slice()) {
             (
@@ -300,18 +309,21 @@ impl Solver {
             (AtomTerm::Update { base, .. }, []) => parts.push((base.clone(), Vec::new())),
             _ => {
                 let values = self.reads.values.get(&id).cloned().unwrap_or_default();
-                histories = bdd::FALSE;
+                let mut histories = bdd::FALSE;
                 for (there, value) in values {
                     histories = self.bdd.or(histories, there);
                     parts.push((value, path.clone()));
                 }
+                defined = Some(histories);
             }
         }
+        let mut current = bdd::TRUE;
         for (part, path) in parts {
             if let Some(part) = part.as_var() {
-                self.prove_reading((part, path, length), met, proved)?;
+                current = self.prove_reading((part, path, length), met, proved)?;
             }
         }
+        let histories = defined.unwrap_or(current);
         let own = self.component_term(here);
         let own = self.measured(own, length);
         let term = self.component_term(found);
@@ -323,10 +335,14 @@ impl Solver {
             Decision::Proved(certificate) => {
                 Kernel::new().validate(&self.query(goal), &certificate)?;
             }
+            Decision::Limit { steps } => {
+                return Err(format!("{own:?} as {term:?} takes more than {steps} steps"));
+            }
             _ => return Err(format!("{own:?} is not {term:?}")),
         }
         self.add_fact(histories, equal);
+        met.insert(reading, histories);
         *proved += 1;
-        Ok(())
+        Ok(histories)
     }
 }
