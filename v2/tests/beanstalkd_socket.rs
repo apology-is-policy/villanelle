@@ -526,3 +526,13 @@ fn a_held_job_keeps_its_claim_when_an_update_cannot_be_booked() {
         "148 changes of a held job with booking and append failures\n",
     );
 }
+
+#[test]
+fn a_kick_has_a_record_before_a_waiter_receives_the_job() {
+    fixture(
+        "log_dispatch",
+        &["directory", "writer"],
+        Some("tests/beanstalkd/log_dispatch.rails"),
+        "400 kicks with two waiting clients and a guard on each record\n",
+    );
+}
