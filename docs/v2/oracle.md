@@ -21846,6 +21846,35 @@ Of 45 breaks of the changed lines 43 fail a case. The other two change the size
 of a log file that a server without a log reports. The tests of the program read
 it over TCP and over a Unix socket. Drafted by Astra.
 
+### 16.634 The server keeps its jobs in a directory, 22 December 2026
+
+`queue -b DIRECTORY` keeps the jobs in a log, and `-s BYTES` sets the size of a
+file. The directory must exist, and one server at a time may use it.
+
+- *Killed at any byte.* `journal.rs` kills the server and leaves 1, 5, 48, 91 or
+  all 96 bytes of its last put, or 1, 5, 12, 83 or all 84 of its last deletion,
+  behind the guard byte. Then it starts the server twice, with a new put in
+  between. The unfinished put or deletion
+  is gone and everything before it is there. Other damage refuses the start.
+- *Sizes.* The largest body that fits into a file of a given size is accepted,
+  and one byte more is `OUT_OF_MEMORY`.
+- *The original's tests.* `upstream.sh --binlog` runs six of the nine cases of
+  `testserv.c` that concern the log, on both servers, and `both.sh` runs them
+  too: 60 of 63.
+- *Each other's files.* `log_interop.rs` and `log_pair.rs` start each server on
+  the files of the other. The original loses an accepted job whose size is its
+  limit or one byte less, since it counts the CR LF when it reads and not when
+  it stores. The port finds such a job.
+- *Damage* that is no unfinished record refuses the start, with the file and
+  the byte. The original warns, skips the rest of that file and starts. The port
+  does not lose jobs without a word.
+
+`log_entry_test.c` checks 80 starts of the program with failures of the close, the
+lock and the signal handlers.
+
+Of 25 breaks of `main.c` 24 fail a test. One changes no run: it leaves the text
+of a cause to the end of the program, which follows. Drafted by Astra.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

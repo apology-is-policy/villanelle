@@ -136,5 +136,24 @@ pub fn exercise(exe: &Path) {
     tcp.expect(0, "", "stopped after 0 connections with 0 errors\n");
     assert_eq!(fs::read(&path).unwrap(), b"replacement");
     fs::remove_file(&path).unwrap();
+
+    // A log works the same way behind a file socket. A server that is told no
+    // size takes the original's.
+    let log = directory.0.join("log");
+    fs::create_dir(&log).unwrap();
+    let args = ["-l", &address, "-b", log.to_str().unwrap(), "-s4096"];
+    let turn = |args: &[&str], size: u32, request: &[u8], reply: &[u8]| {
+        let mut server = Server::spawn(exe, args);
+        assert_eq!(server.announcement(), "unix\n");
+        let mut peer = connect(&path);
+        exchange(&mut peer, request, reply);
+        assert!(report(&peer).contains(&format!("\nbinlog-max-size: {size}\n")));
+        server.signal("-TERM");
+        server.expect(0, "", "stopped after 1 connections with 0 errors\n");
+        absent(&path);
+    };
+    turn(&args, 4096, b"put 0 0 60 1\r\ny\r\n", b"INSERTED 1\r\n");
+    turn(&args[..4], 10485760, b"peek 1\r\n", b"FOUND 1 1\r\ny\r\n");
+    fs::remove_dir_all(&log).unwrap();
     assert!(fs::read_dir(&directory.0).unwrap().next().is_none());
 }
