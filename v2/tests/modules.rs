@@ -2432,3 +2432,71 @@ fn self_inside_a_box_still_obeys_the_borrow_rule_rs33() {
         );
     }
 }
+
+fn assigned_rs33(first: &str, second: &str) -> String {
+    format!(
+        "trait watcher
+│ type bag
+│ type seed
+│ control peek(with: &self) ■ good
+╵
+
+struct eye {{n:u32}}
+
+struct tag<t> {{v:u32}}
+
+implement watcher for eye
+│ type bag := {first}
+│ type seed := {second}
+│ control peek(with: &self) ■ good
+│ │ ■ good
+│ ╵
+╵
+
+{}",
+        library_rs29("│ ■ answer {7}")
+    )
+}
+
+#[test]
+fn an_associated_name_is_local_even_when_the_caller_has_that_type_rs33() {
+    for declaration in ["", "struct bag {n:u32}\n\nstruct seed {n:u32}"] {
+        let entry = caller_rs29(declaration);
+        done_and_accepted_rs29(&entry, &assigned_rs33("u32", "[bag]"));
+        for ty in ["bag", "[bag]", "u32 ⇀ bag", "tag<bag>"] {
+            let library = assigned_rs33(ty, "u32");
+            refused_rs29(
+                &entry,
+                &library,
+                "U25",
+                "the associated type `bag` depends on itself",
+            );
+        }
+    }
+}
+
+#[test]
+fn cycles_are_refused_even_when_no_control_names_the_type_rs33() {
+    let entry = caller_rs29("");
+    for good in [
+        assigned_rs33("seed ⇀ seed", "u32"),
+        assigned_rs33("u32", "bag ⇀ bag"),
+    ] {
+        done_and_accepted_rs29(&entry, &good);
+    }
+    for bad in [
+        assigned_rs33("u32", "seed"),
+        assigned_rs33("seed", "bag"),
+        assigned_rs33("[seed]", "box<bag>"),
+        assigned_rs33("tag<seed>", "bag"),
+    ] {
+        refused_rs29(&entry, &bad, "U25", "depends on itself");
+        let mut lines = bad.lines().collect::<Vec<_>>();
+        let pos = lines
+            .iter()
+            .position(|line| line.starts_with("│ type bag :="))
+            .unwrap();
+        lines.swap(pos, pos + 1);
+        refused_rs29(&entry, &lines.join("\n"), "U25", "depends on itself");
+    }
+}

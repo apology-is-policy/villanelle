@@ -208,6 +208,53 @@ pub(super) fn take_templates(
     Ok(templates)
 }
 
+/// [U25] Within an implementation a type assignment can name
+/// any other associated type, including one written later.
+/// Visit each definition after its dependencies. Use a stack
+/// of our own even for a long chain of aliases.
+fn associated_order<'a>(
+    names: &[String],
+    assigned: &HashMap<&str, &'a super::AssociatedType>,
+) -> Result<Vec<&'a super::AssociatedType>, Error> {
+    let mut order = Vec::new();
+    let mut active = HashSet::new();
+    let mut done = HashSet::new();
+    for root in names {
+        let mut pending = vec![(assigned[root.as_str()], false)];
+        while let Some((member, leaving)) = pending.pop() {
+            if leaving {
+                active.remove(&member.name);
+                done.insert(&member.name);
+                order.push(member);
+                continue;
+            }
+            if done.contains(&member.name) {
+                continue;
+            }
+            if !active.insert(&member.name) {
+                return fail(
+                    member.line,
+                    "U25",
+                    format!("the associated type `{}` depends on itself", member.name),
+                );
+            }
+            pending.push((member, true));
+            let ty = member
+                .value
+                .as_ref()
+                .expect("an implementation gives the type");
+            for component in super::written_components(ty) {
+                if let Type::Named(name) = component
+                    && let Some(&next) = assigned.get(name.as_str())
+                {
+                    pending.push((next, false));
+                }
+            }
+        }
+    }
+    Ok(order)
+}
+
 fn is_data(decl: &TopDecl) -> bool {
     matches!(decl, TopDecl::Struct(..) | TopDecl::Variant(_))
 }
@@ -436,31 +483,26 @@ impl Instances {
         // [U25] `self` names the implementing type in the assignments
         // of associated types as well as in the signatures and bodies.
         let mut map = HashMap::from([("self".to_string(), ty.clone())]);
-        let mut types: HashMap<String, Type> = HashMap::new();
+        let mut assigned = HashMap::new();
         let mut controls: Vec<&SurfaceControl> = Vec::new();
         for item in &implementation.items {
             match item {
                 TraitItem::Blank | TraitItem::Comment(_) => {}
-                TraitItem::Type(super::AssociatedType {
-                    name, value, line, ..
-                }) => {
+                TraitItem::Type(member) => {
+                    let name = &member.name;
                     if !declared.types.contains(name) {
                         return fail(
-                            *line,
+                            member.line,
                             "U25",
                             format!("the trait `{trait_name}` has no associated type `{name}`"),
                         );
                     }
-                    let mut value = value.clone().expect("an implementation gives the type");
-                    substitute(&mut value, &map, *line)?;
-                    no_cell(
-                        &format!("the associated type `{name}` of an implementation is"),
-                        &value,
-                        *line,
-                    )?;
-                    self.close_type(&mut value, *line)?;
-                    if types.insert(name.clone(), value).is_some() {
-                        return fail(*line, "U25", format!("the type `{name}` is given twice"));
+                    if assigned.insert(name.as_str(), member).is_some() {
+                        return fail(
+                            member.line,
+                            "U25",
+                            format!("the type `{name}` is given twice"),
+                        );
                     }
                 }
                 TraitItem::Control(control) => {
@@ -483,7 +525,7 @@ impl Instances {
             }
         }
         for name in &declared.types {
-            if !types.contains_key(name) {
+            if !assigned.contains_key(name.as_str()) {
                 return fail(
                     line,
                     "U25",
@@ -510,6 +552,22 @@ impl Instances {
                 "U25",
                 format!("`{trait_name}` is implemented for `{ty}` twice"),
             );
+        }
+        let mut types = HashMap::new();
+        for member in associated_order(&declared.types, &assigned)? {
+            let name = &member.name;
+            let mut value = member
+                .value
+                .clone()
+                .expect("an implementation gives the type");
+            substitute(&mut value, &map, member.line)?;
+            no_cell(
+                &format!("the associated type `{name}` of an implementation is"),
+                &value,
+                member.line,
+            )?;
+            self.close_type(&mut value, member.line)?;
+            types.insert(name.clone(), value);
         }
         map.extend(types.iter().map(|(name, ty)| (name.clone(), ty.clone())));
         let replace = |control: &SurfaceControl| -> Result<SurfaceControl, Error> {
