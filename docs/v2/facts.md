@@ -1538,20 +1538,20 @@ it.
     `cancelled` of the form has none. An operation that is awaited is not
     pure ([I10]), in the form as alone.
 
-44. **22 December 2026, section 8: components of a name.** The crate
+44. **22 December 2026, [M2]: names without a value.** A report listed every
+    name in scope, and gave one that has no value on the history of the
+    counterexample the number that the model happened to have for it
+    (finding RC59). Such a name is left out. So is a name of a boundary's or a
+    loop's body after it, which the checker had carried on to the end of the
+    control, with a new term at each join.
+
+45. **22 December 2026, section 8: components of a name.** The crate
     renames a value whole where histories meet, so a length or a field that
     no history changed had to be found equal again for every combination
     of them, which took the search to the limit of [J6] (finding RC58). It
     now reads the component that all values of a name have as the one term
     it is. No rule changes: the terms are equal on every history on which
     the name is current, and an answer other than the limit is what it was.
-
-45. **22 December 2026, [M2]: names without a value.** A report listed every
-    name in scope, and gave one that has no value on the history of the
-    counterexample the number that the model happened to have for it
-    (finding RC59). Such a name is left out. So is a name of a boundary's or a
-    loop's body after it, which the checker had carried on to the end of the
-    control, with a new term at each join.
 
 46. **22 December 2026, section 7: premises as rows.** The note on the
     search of the crate says what it does with a premise that leaves a

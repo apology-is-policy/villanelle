@@ -5222,7 +5222,7 @@ Closed on 22 December 2026. The limit had three causes, one behind the other:
    history. That its length is the length of both had to be proved again in
    every question, for each of the 2ⁿ histories of n writes. A formula is
    read now for the names that are current ([I1], fact logic section 8,
-   entry 44): a component on which every version agrees is one term, and
+   entry 45): a component on which every version agrees is one term, and
    where they differ the component has a definition of its own
    (`v2/src/reads.rs`).
 2. *Every failed premise joined the diagram.* A definition of a component is
