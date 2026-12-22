@@ -1,0 +1,66 @@
+[
+{
+"file": "session.rails",
+"line": 132,
+"control": "selected",
+"kind": "no call",
+"old": "│ Δ storage(q): valid │ inconsistent → ■ inconsistent",
+"new": null
+},
+{
+"file": "session.rails",
+"line": 145,
+"control": "begin_on",
+"kind": "no call",
+"old": "│ Δ selected(q, slot): valid │ inconsistent → ■ inconsistent",
+"new": null
+},
+{
+"file": "session.rails",
+"line": 212,
+"control": "head_on",
+"kind": "no call",
+"old": "│ Δ selected(q, slot): valid │ inconsistent → ■ inconsistent",
+"new": null
+},
+{
+"file": "session.rails",
+"line": 273,
+"control": "kick_on",
+"kind": "no call",
+"old": "│ Δ selected(q, slot): valid │ inconsistent → ■ inconsistent",
+"new": null
+},
+{
+"file": "wait_hall.rails",
+"line": 88,
+"control": "retire",
+"kind": "no call",
+"old": "│ Δ session.storage(q): valid │ inconsistent → ■ inconsistent",
+"new": null
+},
+{
+"file": "wait_hall.rails",
+"line": 90,
+"control": "retire",
+"kind": "no call",
+"old": "│ Δ activity.depart(~people, member): gone │ inconsistent → ■ inconsistent",
+"new": null
+},
+{
+"file": "wake.rails",
+"line": 32,
+"control": "kick",
+"kind": "no call",
+"old": "│ Δ session.selected(q, slot): valid │ inconsistent → ■ inconsistent",
+"new": null
+},
+{
+"file": "wake.rails",
+"line": 36,
+"control": "kick",
+"kind": "no call",
+"old": "│ ║ Δ session.selected(q, slot): valid │ inconsistent → ■ inconsistent",
+"new": null
+}
+]

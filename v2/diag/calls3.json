@@ -1,0 +1,42 @@
+[
+{
+"file": "audience.rails",
+"line": 10,
+"control": "check",
+"kind": "no call",
+"old": "│ Δ tubes.shape(d): valid │ inconsistent → ■ inconsistent",
+"new": null
+},
+{
+"file": "audience.rails",
+"line": 19,
+"control": "check",
+"kind": "no call",
+"old": "│ ║ Δ tubes.check(d, slot): live │ missing → ■ inconsistent │ inconsistent → ■ inconsistent",
+"new": null
+},
+{
+"file": "server_stats.rails",
+"line": 27,
+"control": "read",
+"kind": "no call",
+"old": "│ Δ audience.check(d, people, waiting): valid │ inconsistent → ■ inconsistent",
+"new": null
+},
+{
+"file": "tally.rails",
+"line": 33,
+"control": "read",
+"kind": "no call",
+"old": "│ Δ tubes.shape(d): valid │ inconsistent → ■ inconsistent",
+"new": null
+},
+{
+"file": "tally.rails",
+"line": 39,
+"control": "read",
+"kind": "no call",
+"old": "│ ║ Δ tubes.check(d, slot): live │ missing → ■ inconsistent │ inconsistent → ■ inconsistent",
+"new": null
+}
+]

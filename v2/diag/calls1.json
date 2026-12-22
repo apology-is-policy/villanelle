@@ -1,0 +1,42 @@
+[
+{
+"file": "tubes.rails",
+"line": 193,
+"control": "last_slot",
+"kind": "no call",
+"old": "│ Δ check(d, last): live │ missing → ■ inconsistent │ inconsistent → ■ inconsistent",
+"new": null
+},
+{
+"file": "tubes.rails",
+"line": 195,
+"control": "last_slot",
+"kind": "no call",
+"old": "│ Δ indexed(d, slot): valid │ inconsistent → ■ inconsistent",
+"new": null
+},
+{
+"file": "tubes.rails",
+"line": 196,
+"control": "last_slot",
+"kind": "no call",
+"old": "│ Δ indexed(d, last): valid │ inconsistent → ■ inconsistent",
+"new": null
+},
+{
+"file": "tubes.rails",
+"line": 205,
+"control": "before_delete",
+"kind": "no call",
+"old": "│ Δ shape(d): valid │ inconsistent → ■ inconsistent",
+"new": null
+},
+{
+"file": "tubes.rails",
+"line": 206,
+"control": "before_delete",
+"kind": "no call",
+"old": "│ Δ check(d, slot): live │ missing → ■ inconsistent │ inconsistent → ■ inconsistent",
+"new": null
+}
+]

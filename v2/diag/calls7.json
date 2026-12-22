@@ -1,0 +1,26 @@
+[
+{
+"file": "dispatch.rails",
+"line": 24,
+"control": "next_on",
+"kind": "no call",
+"old": "│ Δ session.selected(q, slot): valid │ inconsistent → ■ inconsistent",
+"new": null
+},
+{
+"file": "dispatch.rails",
+"line": 39,
+"control": "next_on",
+"kind": "no call",
+"old": "│ Δ reserve.front(~q.tubes.states[slot], now): item │ empty → ■ idle",
+"new": null
+},
+{
+"file": "dispatch.rails",
+"line": 47,
+"control": "next_on",
+"kind": "no call",
+"old": "│ │ ┆ Δ lines.delivered(~t.seats.lists, slot, client): removed │ invalid → ■ inconsistent",
+"new": null
+}
+]

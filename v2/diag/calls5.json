@@ -1,0 +1,66 @@
+[
+{
+"file": "pending.rails",
+"line": 107,
+"control": "withdraw_all",
+"kind": "no call",
+"old": "│ Δ counts.inspect(q, l, client, at): valid │ inconsistent → ■ inconsistent",
+"new": null
+},
+{
+"file": "pending.rails",
+"line": 123,
+"control": "for_offer",
+"kind": "no call",
+"old": "│ Δ lines.can_withdraw(l, client): valid │ invalid → ■ inconsistent",
+"new": null
+},
+{
+"file": "pending.rails",
+"line": 124,
+"control": "for_offer",
+"kind": "no call",
+"old": "│ Δ counts.inspect(q, l, client, counts.step.waiting): valid │ inconsistent → ■ inconsistent",
+"new": null
+},
+{
+"file": "pending.rails",
+"line": 126,
+"control": "for_offer",
+"kind": "no call",
+"old": "│ Δ reserve.front(~q.tubes.states[slot], now): item │ empty → ■ pending",
+"new": null
+},
+{
+"file": "pending.rails",
+"line": 127,
+"control": "for_offer",
+"kind": "no call",
+"old": "│ Δ subtract(~q, l, client, true): left │ inconsistent → ■ inconsistent",
+"new": null
+},
+{
+"file": "watch_counts.rails",
+"line": 32,
+"control": "inspect",
+"kind": "no call",
+"old": "│ Δ session.storage(q): valid │ inconsistent → ■ inconsistent",
+"new": null
+},
+{
+"file": "watch_counts.rails",
+"line": 40,
+"control": "inspect",
+"kind": "no call",
+"old": "│ ║ Δ tubes.check(q.tubes, i): live │ missing → ■ inconsistent │ inconsistent → ■ inconsistent",
+"new": null
+},
+{
+"file": "watch_counts.rails",
+"line": 48,
+"control": "inspect",
+"kind": "no call",
+"old": "│ ║ Δ position(l.lines[i], w, client, rank, n, at): valid │ inconsistent → ■ inconsistent",
+"new": null
+}
+]

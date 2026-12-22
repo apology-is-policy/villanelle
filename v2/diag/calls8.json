@@ -1,0 +1,90 @@
+[
+{
+"file": "tube_index.rails",
+"line": 9,
+"control": "grow",
+"kind": "no call",
+"old": "│ Δ ranked.grow(~q.ready, slots): ready │ inconsistent → ■ inconsistent",
+"new": null
+},
+{
+"file": "tube_index.rails",
+"line": 10,
+"control": "grow",
+"kind": "no call",
+"old": "│ Δ ranked.grow(~q.delay, slots): ready │ inconsistent → ■ inconsistent",
+"new": null
+},
+{
+"file": "tube_index.rails",
+"line": 15,
+"control": "refresh",
+"kind": "no call",
+"old": "│ Δ ranked.set(~q.ready, slot, v.ready): updated │ inconsistent → ■ inconsistent",
+"new": null
+},
+{
+"file": "tube_index.rails",
+"line": 16,
+"control": "refresh",
+"kind": "no call",
+"old": "│ Δ ranked.set(~q.delay, slot, v.delay): updated │ inconsistent → ■ inconsistent",
+"new": null
+},
+{
+"file": "tube_index.rails",
+"line": 26,
+"control": "changed",
+"kind": "wrong slot",
+"old": "│ │ ┆ ├ found {v}    → forward refresh(~q, slot, v)",
+"new": "│ │ ┆ ├ found {v}    → forward refresh(~q, 0, v)"
+},
+{
+"file": "tube_index.rails",
+"line": 30,
+"control": "changed",
+"kind": "wrong slot",
+"old": "│ │ ┆ forward refresh(~q, slot, empty)",
+"new": "│ │ ┆ forward refresh(~q, 0, empty)"
+},
+{
+"file": "tube_index.rails",
+"line": 35,
+"control": "create",
+"kind": "no call",
+"old": "│ Δ catalog.shape(d): valid │ inconsistent → ■ inconsistent",
+"new": null
+},
+{
+"file": "tube_index.rails",
+"line": 40,
+"control": "create",
+"kind": "no call",
+"old": "│ Δ grow(~q, len(d.states)): ready │ inconsistent → ■ inconsistent",
+"new": null
+},
+{
+"file": "tube_index.rails",
+"line": 46,
+"control": "create",
+"kind": "no call",
+"old": "│ ║ Δ changed(~q, d, slot): updated │ inconsistent → ■ inconsistent",
+"new": null
+},
+{
+"file": "tube_index.rails",
+"line": 66,
+"control": "resume",
+"kind": "no call",
+"old": "│ ║ Δ changed(~q, d, p.slot): updated │ inconsistent → ■ inconsistent",
+"new": null
+},
+{
+"file": "tube_minimum.rails",
+"line": 52,
+"control": "select",
+"kind": "no call",
+"old": "│ Δ catalog.shape(d): valid │ inconsistent → ■ inconsistent",
+"new": null
+}
+]

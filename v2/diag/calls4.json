@@ -1,0 +1,18 @@
+[
+{
+"file": "session.rails",
+"line": 300,
+"control": "pause_on",
+"kind": "no call",
+"old": "│ Δ selected(q, slot): valid │ inconsistent → ■ inconsistent",
+"new": null
+},
+{
+"file": "session.rails",
+"line": 352,
+"control": "tube_report_on",
+"kind": "no call",
+"old": "│ Δ selected(q, slot): valid │ inconsistent → ■ inconsistent",
+"new": null
+}
+]

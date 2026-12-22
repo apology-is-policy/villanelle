@@ -28,10 +28,12 @@ jobs:
           - {kind: fixtures, cp: 10, part: 3, parts: 4}
           - {kind: breaks, cp: 10, part: 0, parts: 2}
           - {kind: breaks, cp: 10, part: 1, parts: 2}
+          - {kind: sync, cp: 9, part: 0, parts: 1}
+          - {kind: calls, cp: 10, part: 0, parts: 1}
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 12
+          fetch-depth: 16
       - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
       - run: cargo build --locked --release --bin vn2
         working-directory: v2
@@ -42,6 +44,22 @@ jobs:
           VN: ${{ github.workspace }}/v2/target/release/vn2
       - if: matrix.kind == 'breaks'
         run: python3 v2/diag/linebreaks.py run "$RUNNER_TEMP/cp/v2" "$RUNNER_TEMP/breaks" v2/diag/lb${{ matrix.cp }}.json ${{ matrix.part }} ${{ matrix.parts }} v2/diag/new${{ matrix.cp }}
+        env:
+          VN: ${{ github.workspace }}/v2/target/release/vn2
+          JOBS: '4'
+      - if: matrix.kind == 'sync'
+        run: python3 v2/diag/linebreaks.py run "$RUNNER_TEMP/cp/v2" "$RUNNER_TEMP/breaks" v2/diag/sync9.json 0 1
+        env:
+          VN: ${{ github.workspace }}/v2/target/release/vn2
+          JOBS: '4'
+          ONLY: head_sync
+      - if: matrix.kind == 'calls'
+        run: |
+          for k in 1 2 3 4 5 7 8; do
+            git worktree add -q "$RUNNER_TEMP/c$k" "$(cat v2/diag/shac$k)"
+            echo "== checkpoint $k"
+            python3 v2/diag/linebreaks.py run "$RUNNER_TEMP/c$k/v2" "$RUNNER_TEMP/breaks" v2/diag/calls$k.json 0 1
+          done
         env:
           VN: ${{ github.workspace }}/v2/target/release/vn2
           JOBS: '4'
