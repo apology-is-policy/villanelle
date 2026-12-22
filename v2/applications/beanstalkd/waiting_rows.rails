@@ -87,11 +87,16 @@ pub control collect(t: &~table, key: room.ticket)
 ┄ The caller ends the memberships only on a finished offer.
 pub control offer(q: &~session.queue, t: &~table, key: room.ticket, now: i64)
     ■ waiting │ finished {why: waiter.finish} │ missing │ inconsistent
+│ forward offer_on(~q, ~t, key, 0, now)
+╵
+
+pub control offer_on(q: &~session.queue, t: &~table, key: room.ticket, tube: usize, now: i64)
+    ■ waiting │ finished {why: waiter.finish} │ missing │ inconsistent
 │ Δ extract(~t, key, action.offer)
 │ ├ taken {value}
 │ ├ missing      → ■ missing
 │ └ inconsistent → ■ inconsistent
-│ state: Δ waiter.offer(~q, ▾value, now)
+│ state: Δ waiter.offer_on(~q, ▾value, now, t.seats.lists, key.client, tube)
 │ ├ waiting {back}
 │ ├ finished {back}
 │ └ inactive {back}

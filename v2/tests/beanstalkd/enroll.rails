@@ -13,18 +13,23 @@ import "../../applications/beanstalkd/output.rails" as output
 import "../../applications/beanstalkd/post.rails" as post
 import "../../applications/beanstalkd/session.rails" as session
 import "../../applications/beanstalkd/wait.rails" as wait
+import "../../applications/beanstalkd/membership.rails" as membership
+import "../../applications/beanstalkd/watch_counts.rails" as counts
 
-pub control setup(t: &~rows.table, damage: u8) ■ ready {key: room.ticket} │ broken
+pub control setup(common: &cell<session.queue>, t: &~rows.table, damage: u8)
+    ■ ready {key: room.ticket}
+    ■ broken
 │ Δ room.join(~t.seats, ? damage = 3 → 2 │ 1)
 │ ├ joined {key}
 │ ├ stale        → ■ broken
 │ └ inconsistent → ■ broken
-│ Δ lines.add_tube(~t.seats.lists): added {extra}
-│ Δ lines.subscribe(~t.seats.lists, 0, extra)
-│ ├ added
-│ ├ known   → ■ broken
-│ ├ busy    → ■ broken
-│ └ invalid → ■ broken
+│ q: &~session.queue := ~open(common)
+│ Δ membership.watch(~q.tubes, ~t.seats, key, "blue")
+│ ├ watching {count} → ? count ≠ 2 → ■ broken
+│ ├ busy             → ■ broken
+│ ├ invalid          → ■ broken
+│ ├ full             → ■ broken
+│ └ inconsistent     → ■ broken
 │ ? len(t.seats.lists.lines) ≠ 2 ∨ len(t.seats.lists.watching) ≠ 1 → ■ broken
 │ ? len(t.seats.clients) ≠ 1 ∨ len(t.seats.lists.watching[0]) ≠ 2 → ■ broken
 │ t.seats.lists.lines[0].cursor ← 13
@@ -62,19 +67,23 @@ control attempt(
     ■ stopped {answer: future<output.pending>, code: u8, at: i64, warning: i64}
     ■ refused {code: u8}
     ■ broken
-│ Δ setup(~t, damage): ready {key} │ broken → ■ broken
+│ Δ setup(common, ~t, damage): ready {key} │ broken → ■ broken
 │ Δ held.park(~book): parked {saved} │ inconsistent → ■ broken
 │ q: &~session.queue := ~open(common)
 │ ? damage = 1 → q.issued ← 0
 │ op: Δ enroll.join(~q, ~t, key, saved, ~member, now, limit)
 │ ├ queued {answer, wake} →
 │ │ ┆ Δ home.read(q): found {primary} │ missing → ■ broken
-│ │ ┆ ? primary.waiting ≠ 1 → ■ broken
+│ │ ┆ ? primary.waiting ≠ 1 ∨ q.waiting ≠ 1 → ■ broken
+│ │ ┆ ? len(q.tubes.states) ≠ 2 ∨ q.tubes.states[1].waiting ≠ 1 → ■ broken
 │ │ ┆ Δ inspect(t, 0, true): valid │ broken → ■ broken
 │ │ ┆ Δ lines.withdraw(~t.seats.lists, 0): removed │ invalid → ■ broken
 │ │ ┆ Δ rows.remove(~t, key): taken {value} │ inconsistent → ■ broken │ missing → ■ broken
 │ │ ┆ Δ ▾value: waiting {item} │ finished → ■ broken
-│ │ ┆ Δ post.withdraw(~q, ▾item): withdrawn {back} │ inconsistent → ■ broken
+│ │ ┆ Δ post.withdraw_all(~q, ▾item, t.seats.lists, 0, counts.step.removed)
+│ │ ┆ ├ withdrawn {back}
+│ │ ┆ └ inconsistent → ■ broken
+│ │ ┆ ? q.waiting ≠ 0 ∨ len(q.tubes.states) ≠ 2 ∨ q.tubes.states[1].waiting ≠ 0 → ■ broken
 │ │ ┆ Δ held.reclaim(~book, 1, back): resumed │ refused → ■ broken
 │ │ ┆ Δ inspect(t, 0, false): valid │ broken → ■ broken
 │ │ ┆ Δ previous.read(wake): timer {code, at, warning}
@@ -83,6 +92,7 @@ control attempt(
 │ ├ overflow {saved_again}
 │ └ inconsistent {saved_again}
 │ Δ held.reclaim(~book, 1, saved_again): resumed │ refused → ■ broken
+│ ? q.waiting ≠ 0 ∨ len(q.tubes.states) ≠ 2 ∨ q.tubes.states[1].waiting ≠ 0 → ■ broken
 │ Δ inspect(t, damage, false): valid │ broken → ■ broken
 ╞═ op.deadline_soon: ■ refused {4}
 ╞═ op.overflow:      ■ refused {5}
