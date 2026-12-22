@@ -5,7 +5,7 @@ every kernel under `experiments/` takes at most 1.2 times as long as the same
 algorithm and representation in optimized Rust (the author's choice of
 3 December 2026). Until 22 December 2026 that was measured on one Apple M2 only. This
 directory has the measurement on Linux, what it found (finding RB38 of the
-[review](../../docs/v2/review.md)), and the two tools.
+[review](../../docs/v2/review.md)), the M2 measured again (RB39), and the two tools.
 
 - `exit.py` runs each kernel's own `measure.py` and tabulates the cases that the exit
   rests on. The program is linked once.
@@ -14,31 +14,56 @@ directory has the measurement on Linux, what it found (finding RB38 of the
 
 ## Result
 
-Run [51131233108](https://github.com/apology-is-policy/villanelle/actions/runs/51131233108)
-of 22 December 2026: twelve GitHub-hosted machines, Clang 18.1.3, Rust 1.97.1, seven
-rounds of each case. Each cell has the geometric mean of the ratios to Rust and the
-worst one. The number of machines stands under the processor.
+GitHub-hosted machines, 22 December 2026, Clang 18.1.3, Rust 1.97.1, seven rounds of
+each case, one link. Seven kernels were timed on 24 machines, in the runs
+[51131233108](https://github.com/apology-is-policy/villanelle/actions/runs/51131233108)
+and [51155615701](https://github.com/apology-is-policy/villanelle/actions/runs/51155615701).
+The compiler changed between the two, but not in the code of these seven. The sort was
+timed on 26 machines with the code that it has now (`51147823939`, `51154355135` and
+`51155615701`). Each cell has the geometric mean of the ratios to Rust, the worst one,
+and the number of machines.
 
-| Kernel | Cases | EPYC 7763 (5) | EPYC 9V74 (1) | Xeon 6975P-C (3) | Xeon 8370C (1) | Neoverse-N2 (2) |
-| --- | ---: | --- | --- | --- | --- | --- |
-| `ordered_bounds` | 75 | 0.80, 1.10 | 0.81, 1.13 | 0.87, 1.01 | 0.82, 1.02 | 0.67, 0.97 |
-| `first_match` | 16 | 0.65, 0.82 | 0.64, 0.81 | 0.87, 0.99 | 0.83, 1.18 | 0.91, 1.01 |
-| `owned_fold` | 10 | 1.00, 1.18 | 1.02, 1.18 | 1.02, **1.23** | 1.04, 1.16 | 1.02, 1.18 |
-| `partition` | 7 | 0.75, 0.97 | 0.72, 1.01 | 0.84, 1.16 | 0.73, 0.97 | 0.77, 1.01 |
-| `stable_ordering` | 9 | 0.99, **1.21** | 1.01, 1.15 | 0.97, 1.15 | 0.97, 1.09 | 0.93, 1.04 |
-| `sequence_storage` | 4 | 0.72, 1.05 | 0.71, 1.05 | 0.74, 1.06 | 0.77, 0.99 | 0.88, 1.12 |
-| `ordered_maps` | 36 | 0.67, 1.15 | 0.66, 1.19 | 0.69, 0.99 | 0.70, 1.16 | 0.69, 0.94 |
-| `coroutines` | 20 | 0.32, 0.87 | 0.33, 0.75 | 0.33, 0.77 | 0.33, 0.77 | 0.38, 1.00 |
+| Kernel | Cases | EPYC 7763 | EPYC 9V45 | EPYC 9V74 | Xeon 6975P-C |
+| --- | ---: | --- | --- | --- | --- |
+| `ordered_bounds` | 75 | 0.80, 1.10 (5) | 0.86, **1.32** (3) | 0.81, 1.13 (6) | 0.87, 1.02 (4) |
+| `first_match` | 16 | 0.65, 0.82 (5) | 0.69, 1.02 (3) | 0.63, 0.82 (6) | 0.87, 0.99 (4) |
+| `owned_fold` | 10 | 1.00, 1.18 (5) | 0.98, 1.08 (3) | 1.02, 1.18 (6) | 1.02, **1.23** (4) |
+| `partition` | 7 | 0.75, 0.97 (5) | 0.76, 1.12 (3) | 0.72, 1.01 (6) | 0.83, 1.16 (4) |
+| `sequence_storage` | 4 | 0.72, 1.05 (5) | 0.67, 1.05 (3) | 0.71, 1.06 (6) | 0.73, 1.06 (4) |
+| `ordered_maps` | 36 | 0.67, 1.15 (5) | 0.61, **1.21** (3) | 0.66, 1.19 (6) | 0.69, 0.99 (4) |
+| `coroutines` | 20 | 0.32, 0.87 (5) | 0.33, 0.78 (3) | 0.33, 0.75 (6) | 0.33, 0.78 (4) |
+| `stable_ordering` | 9 | 0.94, **1.21** (3) | 0.99, 1.15 (5) | 0.96, **1.25** (7) | 0.92, 1.06 (4) |
 
-Two of the 2,124 ratios are over 1.2, each on one machine of several of its kind:
+| Kernel | Xeon 6973P-C | Xeon 8370C | Xeon 8573C | Neoverse-N2 |
+| --- | --- | --- | --- | --- |
+| `ordered_bounds` | – | 0.82, 1.02 (1) | 0.86, 1.02 (1) | 0.67, 0.99 (4) |
+| `first_match` | – | 0.83, 1.18 (1) | 0.63, 0.76 (1) | 0.91, 1.01 (4) |
+| `owned_fold` | – | 1.04, 1.16 (1) | 1.03, **1.24** (1) | 1.03, **1.21** (4) |
+| `partition` | – | 0.73, 0.97 (1) | 0.84, 1.03 (1) | 0.77, 1.01 (4) |
+| `sequence_storage` | – | 0.77, 0.99 (1) | 0.80, 1.02 (1) | 0.87, 1.12 (4) |
+| `ordered_maps` | – | 0.70, 1.16 (1) | 0.67, 1.18 (1) | 0.69, 0.94 (4) |
+| `coroutines` | – | 0.33, 0.77 (1) | 0.33, 0.78 (1) | 0.38, 1.00 (4) |
+| `stable_ordering` | 0.93, 1.06 (2) | – | 0.94, 1.12 (1) | 0.89, 1.02 (4) |
 
-- `owned_fold`, `overflow-2/256`, 1.234 on one of three Xeon 6975P-C. It is a call
-  that ends at its second value and takes 2.2 nanoseconds.
-- `stable_ordering`, `same sorted/1024`, 1.209 on one of five EPYC 7763. It is one walk
-  over 1,024 records, and its time depends on the place of the code in both languages:
-  over the five machines our mean of four places is 0.97 to 1.17 times Rust's.
+12 of the 4,266 ratios are over 1.2:
 
-[Every case](exit.csv).
+- **A lookup in a map of 512 texts, open.** `ordered_maps`, `lookup 512 tree`, takes
+  1.20 to 1.21 on all three EPYC 9V45. It is not far below on the EPYC 9V74 and the
+  Xeon 8573C, 1.17 to 1.20 as the mean of four places, and on the EPYC 7763 and the Xeon
+  8370C, 1.15 to 1.16. On the Xeon 6975P-C it takes 0.98 and on the Neoverse-N2 0.87.
+  With keys of the type `u32` the same lookup takes 0.50 to 0.67.
+- **Sorted records.** `stable_ordering`, `same sorted/1024`, 1.21 to 1.25 on three
+  machines. It is one walk over 1,024 records, whose time depends on the place of the
+  code in both languages. The mean of four places is 0.94 to 1.11 on 30 machines.
+- **Calls of one to three nanoseconds.** `owned_fold`, `empty` at 1.21 and 1.24 and
+  `overflow-2/256` at 1.23, and three searches in an empty vector at 1.22 to 1.29 on two
+  EPYC 9V45. At four places the first is 1.06 to 1.18 on four machines and the second
+  0.97 to 1.09 on twelve. The searches take 0.69 to 0.82 on two other processors.
+- **One search in a million values**, `first_equal/1048576-random`, 1.32 on one EPYC
+  9V45, and 1.14 and 0.95 on the two others.
+
+[Every case](exit.csv), and [the cases at four places](hidden.csv), the last two runs in
+it, `51155615701` and `51157261169`.
 
 ## What had to be found first
 
@@ -91,43 +116,93 @@ A dash was not measured.
 [Every form, case, place and machine](take_forms.csv), from the runs `51126037320`,
 `51127594297` and `51128865022` on 27 machines.
 
-## The sort of reversed records, open
+## The sort of reversed records
 
-`stable_ordering` on 1,024 records in reverse order (`same reverse/1024`) took 1.31 to
-1.34 times Rust's time on three EPYC 9V45, one link each (`51068905224`,
-`51124800669`). None of the twelve machines above has that processor. One of the next
-ten had it, and there the mean of four places is 1.23. On the other AMD and Intel
-processors it is 1.01 to 1.18.
+`stable_ordering` on 1,024 records in reverse order (`same reverse/1024`) took 1.23 to
+1.27 times Rust's time on four EPYC 9V45, as the mean of four places, and up to 1.34
+with one link. On the other x86-64 processors it took 1.00 to 1.18.
 
-The cause is in our loops. A merge pass walks to the end of a run and then computes
+The cause was in our loops. A merge pass walks to the end of a run and then computes
 several addresses from that end. A pass of LLVM just before code generation (loop
-strength reduction) gives the walk a running value for each of those addresses. The
-loop has 15 instructions, where Rust's has 9. The loops that merge and insert have such
-values too.
+strength reduction) gave the walk a running value for each of those addresses. The loop
+had 15 instructions, where Rust's has 9. With the pass switched off for our module
+(`-Wl,-mllvm,-disable-lsr`) the case took 1.06 on the EPYC 9V45
+([every place and machine](sort.csv), run
+[51133238662](https://github.com/apology-is-policy/villanelle/actions/runs/51133238662)).
+A host compiles the module with its own flags, so the flag is no repair.
 
-With that pass switched off for our module alone (`-Wl,-mllvm,-disable-lsr`), means of
-four places over Rust's, Clang 18, run
-[51133238662](https://github.com/apology-is-policy/villanelle/actions/runs/51133238662):
+The compiler now puts the place where such a walk stops through an empty piece of
+assembly, which gives back what it was given. No instruction comes of it. LLVM no longer
+knows that the loop counted the value, and the walk has 6 instructions. The rule takes
+an integer of the width of an address if every round of the loop changes it by a
+constant and a control gives it as a result (oracle, section 16.649).
 
-| Processor (machines) | reverse | without the pass | mixed | without | random | without |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| EPYC 9V45 (1) | **1.23** | 1.06 | 1.06 | 0.89 | 1.06 | 0.97 |
-| EPYC 9V74 (2) | 1.17, 1.18 | 0.97, 0.98 | 1.01 | 0.88 | 0.98, 0.99 | 0.97, 0.98 |
-| EPYC 7763 (2) | 1.10 | 0.99 | 0.95, 0.96 | 0.89 | 1.00 | 0.94 |
-| Xeon 8573C (1) | 1.01 | 0.86 | 0.91 | 0.79 | 0.97 | 0.91 |
-| Xeon 6975P-C (4) | 1.01 | 0.85 | 0.92 | 0.78 | 0.91 | 0.85 |
+Means of four places over Rust's, before and after, with Clang 18:
 
-Clang 22 gives the same picture ([every place and machine](sort.csv)). A host compiles
-the module with its own flags, so the flag is no repair. The next experiment is to
-write the end of a loop so that the pass leaves the loop alone, and to time every
-kernel and the library's sort with it.
+| Processor | machines | reverse | after | mixed | after | random | after |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| EPYC 9V45 | 2 | 1.24 to 1.27 | 1.02 | 1.06 to 1.08 | 0.85 | 1.06 to 1.07 | 1.01 to 1.02 |
+| EPYC 9V74 | 2 | 1.17 to 1.18 | 0.98 | 1.01 | 0.86 | 0.99 | 0.94 |
+| EPYC 7763 | 3 | 1.10 to 1.12 | 0.93 to 0.95 | 0.95 to 0.96 | 0.81 to 0.82 | 1.00 | 0.94 |
+| Xeon 6975P-C | 3 | 1.01 to 1.02 | 0.90 | 0.92 | 0.80 | 0.91 | 0.87 |
+| Xeon 6973P-C | 2 | 1.00 to 1.01 | 0.90 | 0.92 | 0.80 | 0.91 | 0.87 |
+| Neoverse-N2 | 2 | 1.07 | 0.90 | 0.86 to 0.87 | 0.72 | 0.95 | 0.89 |
+
+Three more EPYC 9V45 and five more EPYC 9V74 were timed with the new code alone: 1.02 to
+1.03 and 0.98 to 0.99 on reversed records. The library's sort takes 0.98 to 1.04 of the
+time that it took on the 14 machines of the table (means by pattern and machine).
+
+Two wider rules were rejected:
+
+- **Every integer of that width that a path takes out of a loop.** The sort gained as
+  much (`51138176727`, ten machines). But `find` of `first_match`, which gives a reference
+  to the element it found, went from 0.99 to 1.32 on two Xeon 6975P-C, from 1.00 to 1.44
+  on two Neoverse-N2 and from 0.50 to 0.76 on four AMD machines. And the library's sort
+  took 9 to 20 % longer on AMD and a Xeon 8573C, on inputs that make it merge.
+- **Every integer that a control gives as a result**, whether the loop counts it or not
+  (`51146022307`, `51147823939`). A binary search stops at such a value too. Hiding it
+  made LLVM choose the next half by a branch, and `lower_bound/8-random` went from 0.78
+  to 1.95.
+
+## On an Apple M2
+
+The machine of the first measurement, 22 December 2026, Apple Clang 21, Rust 1.97.1,
+seven rounds of each case, one link, other programs running beside it
+([every case](m2.csv)). "Before" is the compiler without the rule for walks (`25fa4aef`).
+
+| Kernel | Cases | Mean | Worst | Mean before | Worst before |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `ordered_bounds` | 75 | 0.93 | 1.09 | 0.93 | 1.09 |
+| `first_match` | 16 | 0.94 | 1.02 | 0.95 | 1.02 |
+| `owned_fold` | 10 | 1.00 | 1.04 | 0.99 | 1.01 |
+| `partition` | 7 | 0.85 | 1.12 | 0.84 | 1.14 |
+| `stable_ordering` | 9 | 0.83 | 0.99 | 0.86 | 0.98 |
+| `sequence_storage` | 4 | 0.83 | 1.03 | 0.83 | 1.03 |
+| `ordered_maps` | 36 | 0.76 | **6.18** | 0.76 | **6.37** |
+| `coroutines` | 20 | 0.47 | 0.90 | 0.47 | 0.94 |
+
+One case is over 1.2, with both compilers: the scan of a map of 32,768 `u32` keys. A
+process scans at 1.5 or at 13 to 15 ns an entry and keeps its speed. In the 14 trials of
+the two compilers it was slow in 10, and Rust's scan took 2.0 to 2.4 ns in all of them.
+The same program has both speeds. Which one a process gets depends on the addresses that the
+heap gives it: another length of the program's path or another number of repetitions
+changes the count.
+
+The compiled loop reads the header of the map again for every entry, since nothing tells
+LLVM that the search for the next leaf leaves it alone. With `noalias readonly` written
+by hand on the borrowed map none of 48 processes was slow, against 21 of 48 without it,
+and the median of the fast ones went from 2.04 to 1.71 ns. With 16,384 entries 2 of 48
+were slow either way. So what the processor does is not explained, and the two words may
+only make it rarer. The compiler does not write them yet, since a shared borrow of a
+cell can be written through (finding RB39, open).
 
 ## Not measured
 
-- The Apple M2 since `take` changed. Its results in the kernels' own directories are of
-  2 to 9 December 2026. Of two hosted Apple machines one was cancelled. The other is
-  virtual, and its trials of one case lie up to three times apart in both languages, so
-  nothing is taken from them (`51132600731`).
+- An Apple machine other than that M2. Of two hosted ones one was cancelled. The other
+  is virtual, and its trials of one case lie up to three times apart in both languages,
+  so nothing is taken from them (`51132600731`).
+- The lookup in 512 texts and the searches in an empty vector at four places on an EPYC
+  9V45.
 - The Xeon 8370C and the EPYC 9V45 at four places for `partition` and the rotation with
   the weights.
 
