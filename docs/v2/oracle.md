@@ -21338,6 +21338,31 @@ Written in six steps. 12 tests fail on the source before their step, and all
 pass with it. Of 75 breaks 74 fail a test. The last is the open question of
 RS59. Drafted by Astra.
 
+### 16.613 Types that nothing uses, and `p ← f(x)`, 22 December 2026
+
+- *Kinds of arguments* (RS39). `tag<&u32>` is refused ([W6]) even where `tag`
+  stores nothing of its argument. So are a view and a task set ([W11]). A walk
+  may still infer the view of an `iterator`.
+- *Implementations* (RS44, RS45). `implement stored for missing` and
+  `implement stored for &row` were accepted where the trait has no control. The
+  receiver and the associated types are now checked by themselves ([C1], [W6]).
+- *The limit* (RS46). The 1,025th implementation of a program is refused
+  ([U25]).
+- *Assignment* (RS42). `x ← cell(7)` with a control `cell` of the file made a
+  cell. It calls the control now, as `x := cell(7)` does. The assignment works
+  for a name, a field and an indexed place, with an imported control, and with a
+  field that must be moved.
+- *Three names* (RS47). A function, control or callable parameter called `old`,
+  `box` or `tasks` is refused ([C1]), in the core text too. An older test in
+  `v2/tests/surface.rs` expected a control `tasks` to run. By the author's choice
+  it now expects the refusal, and runs the rest of the program with another name.
+
+13 new tests. The three new cases of a moved field get stuck in the oracle
+([X5], [X2]) where the checker refuses them ([O2], [O4], [O5]).
+
+Written in six steps. 14 tests fail on the source before their step, and all
+pass with it. All 60 breaks fail a test. Drafted by Astra.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
