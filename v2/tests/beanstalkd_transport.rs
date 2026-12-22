@@ -893,3 +893,12 @@ fn restart_opens_every_reserved_log_writer_before_publishing_the_queue() {
         146,
     );
 }
+
+#[test]
+fn restart_reads_the_clock_between_the_last_segment_and_the_first_writer() {
+    check_transport(
+        "tests/beanstalkd/log_ready.rails",
+        include_str!("beanstalkd/log_ready.rails"),
+        60,
+    );
+}
