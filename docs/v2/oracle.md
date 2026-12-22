@@ -22007,7 +22007,10 @@ of the run.
 steps for a vector behind an exclusive borrow and 192 for a copy, each as a control
 that exits with the vector on every history. The checker accepts each. For five
 vectors of 0 to 7 elements both semantics leave what `Vec::swap`, or `Vec::remove`
-and `Vec::insert`, leave, and what the generator knows of the length holds.
+and `Vec::insert`, leave, and what the generator knows of the length holds. Four
+faults each fail it: a length known one too long after a hit or one too short after
+a miss, a hit that the generator does not go on with, and an exchange in the place
+of the block move in the interpreter.
 `v2/tests/generated_moves.rs` counts the programs and runs the campaigns of seeds
 14 and 19 with their mutants and their compiled code. The two tests of
 `v2/tests/harness.rs` that ask for every construct ask for these too. Seed 59
@@ -22016,7 +22019,10 @@ move, and seed 315 does now.
 
 @CAMPAIGN
 
-@AUDIT
+**Audit.** The hundred explained mutants of slice 5 were drawn again
+(`v2/tests/audit/slice5.txt`). Two of the first forty programs changed, 14 and 19.
+Three mutants left the draw and three came in, two of them equivalent and one
+valid, and there is no gap of the checker among the hundred.
 
 The code asked no question of the specification.
 

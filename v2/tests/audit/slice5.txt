@@ -1,8 +1,8 @@
 ┄ Phase 5 audit of 100 accepted mutants. `vn2 audit --slice 5`
-┄ (seeds 1 to 40, draw 1): 141 draws. Resolution refused 21 and the checker
-┄ rejected 20. Each accepted mutant was compared with its original on
-┄ 1,152 to 3,472 runs. Across 222,240 comparisons, 3,040 observations differed
-┄ and no execution was stuck. Of the 100, 92 are ordinarily equivalent and 8 valid.
+┄ (seeds 1 to 40, draw 1): 143 draws. Resolution refused 21 and the checker
+┄ rejected 22. Each accepted mutant was compared with its original on
+┄ 1,152 to 3,472 runs. Across 220,736 comparisons, 3,344 observations differed
+┄ and no execution was stuck. Of the 100, 91 are ordinarily equivalent and 9 valid.
 ┄ An [E-Exhaust] sentence records a separate possible storage observation,
 ┄ including where a value or a call frame is made in only one execution.
 ┄ These are consequences of the core rule. The draw measures normal runs.
@@ -169,6 +169,18 @@
 ┄ mutant 489, a second `take` in `waits_first`. Its new site has no
 ┄ disposition on `abandoned` [K7]. This one more rejection takes the
 ┄ draw from 140 to 141. The same 100 mutants remain, in the same order.
+┄ Redrawn on 22 December 2026 after the generator began writing `swap` and
+┄ `slide` (oracle section 16.637). Among the first forty programs two
+┄ changed, 14 and 19. The mutants of a changed program are numbered anew, so
+┄ their three pairs left the draw, and three others of the same two programs
+┄ came in. No mutant of an unchanged program left or came. Two of the three
+┄ are equivalent. The third, seed 14, mutant 117, is valid: it exits left
+┄ where the program exits miss (304 runs differ). None of the three changes a
+┄ move. Sixteen of the 100 have an [E-Exhaust] sentence. Of the 220,736 runs
+┄ of the 100 mutants, 67,206 end `done` or `faulted` with a borrow among the
+┄ arguments of their entry; 192 of them leave another value behind one than
+┄ the program's run, and each of those ends otherwise or has other events as
+┄ well.
 
 seed 1, mutant 280, DropGuard in `c0`: equivalent. v4 holds the bytes C3 A9 ED 9F BF, the text of é and U+D7FF, and nothing writes it before d7. So as_text gives text on every run, and l50, which d7.invalid guards, never starts. The checker has no fact that excludes invalid and checks the obligation under ⊤ too. It holds there: p2 ≥ 10 and p3 ≥ 120 make both remainders at least 0, so their product is ≥ -7.
 
@@ -246,7 +258,9 @@ seed 13, mutant 655, RemoveStatement in `c3`: equivalent. c1 exits only by some,
 
 seed 13, mutant 736, ShiftLiteral in `c3`: valid. c1 at d20 is given p0 mod 8 in place of 0, and its t19 is false for 0 and 4 and true for 1, 2, 3, 5, 6 and 7 (for 1: 1 * 1 + 2 = 3 > 1 + 1), so c1 gives some {false, 1} for some {true, 0} and c3 exits right {1} for right {0}. The audit observed 272 different runs. [E-Exhaust] Where t19 is true only the mutant's c1 calls f0 for its exit payload, and a refusal of that frame stops it.
 
-seed 14, mutant 111, ShiftLiteral in `j0`: equivalent. 6 + 4 = 10 differs from both 4294967294 and 4294967293. j0 takes t1.true and returns some {p0} for every input.
+seed 14, mutant 117, DropGuard in `j1`: valid. j1 exits left {p1} where p0 is at most -2147483646 and miss {9 ÷ -8} elsewhere. Without the guard it exits left {p1} on every history, and the second exit is never reached. No other statement of j1 follows and its contract states no condition, so both are right by it: the audit observed 304 differences with the same entry arguments.
+
+seed 14, mutant 326, FlipComparison in `c1`: equivalent. v1 is 6 there, so 0 ≥ -6 and 0 > -6 are both true, and e0 is asked with the same arguments.
 
 seed 15, mutant 66, ShiftLiteral in `g0`: equivalent. The literal is the third argument of f0, which is ¬(a2 < 5) ∧ a2 mod 6 = 5. For 8 the remainder is 2 and for 7 it is 1, so f0 is false in both and x5 starts false. Both arguments meet a2 ≥ 0.
 
@@ -278,9 +292,7 @@ seed 18, mutant 267, SwapStatements in `w0`: equivalent. No statement of the pro
 
 seed 18, mutant 653, ShiftLiteral in `w1`: equivalent. v8.m2 is p2, and v8.m2 < 8 and v8.m2 < 9 differ only where p2 is 8. There p2 ÷ 5 is 1 and p2 ÷ 4 is 2, so the first arm of v11 is chosen and v11 is p1 in both. Nothing reads v11 either: b13 faults "key" next, and its contingency escalates.
 
-seed 19, mutant 99, ShiftLiteral in `g1`: equivalent. 4294967295 mod 3 is 0 and 4294967295 mod 2 is 1, both less than 5, so v1 is true in both. No statement reads v1.
-
-seed 19, mutant 191, ShiftLiteral in `g2`: equivalent. Every integer mod 1 is 0: (-4 + -6 * 5) mod 1 and (-4 + -5 * 5) mod 1 are both 0, so v8 is 0 and v11 holds the same struct.
+seed 19, mutant 35, DropGuard in `g0`: equivalent. -2 mod -5 mod -5 is -2, and i64.max + 2 is no i64, so d2 selects overflow on every run and the guard of the exit always holds.
 
 seed 20, mutant 222, ExtendBorrow in `c0`: equivalent. The extra shared reborrow of r5 is never read. It leaves its referent available to all the original statements. [E-Exhaust] The additional reference to r5 can be refused on a run where the original returns miss.
 
