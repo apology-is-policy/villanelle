@@ -971,7 +971,7 @@ fn a_delayed_release_or_burial_reserves_one_short_update() {
     check_transport(
         "tests/beanstalkd/log_claim_update.rails",
         include_str!("beanstalkd/log_claim_update.rails"),
-        113,
+        157,
     );
 }
 
