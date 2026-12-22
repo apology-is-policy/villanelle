@@ -1,6 +1,9 @@
 import "dispatch.rails" as dispatch
+import "held.rails" as held
 import "jobs.rails" as jobs
+import "log_dispatch.rails" as send
 import "log_journal.rails" as active
+import "ownership.rails" as ownership
 import "reply.rails" as reply
 import "session.rails" as session
 import "waiting_rows.rails" as rows
@@ -35,4 +38,47 @@ pub control publish(
 │ ├ overflow      → ■ failed
 │ ├ missing       → ■ failed
 │ └ blocked       → ■ failed
+╵
+
+pub control remove(
+    common: &cell<session.queue>, group: &cell<active.journal>, book: &~held.ledger, id: u64
+) ■ answer {value: reply.status} │ failed
+    uses file.write
+│ Δ active.remove(common, group, ~book, id)
+│ ├ deleted → ■ answer {reply.status.deleted}
+│ ├ missing → ■ answer {reply.status.not_found}
+│ └ blocked → ■ failed
+╵
+
+pub control alter(
+    common: &cell<session.queue>, table: &cell<rows.table>, group: &cell<active.journal>,
+    book: &~held.ledger, id: u64, op: ownership.change
+) ■ answer {value: reply.status} │ failed
+    uses file.write
+│ Δ active.alter(common, group, ~book, id, op)
+│ ├ touched  → ■ answer {reply.status.touched}
+│ ├ buried   → ■ answer {reply.status.buried}
+│ ├ released →
+│ │ ┆ Δ op
+│ │ ┆ ├ release {priority, delay, now} →
+│ │ ┆ │ ┆ forward offer(common, table, now, reply.status.released)
+│ │ ┆ ├ touch → ■ failed
+│ │ ┆ └ bury  → ■ failed
+│ ├ missing  → ■ answer {reply.status.not_found}
+│ ├ overflow → ■ failed
+│ └ blocked  → ■ failed
+╵
+
+pub control kick(
+    common: &cell<session.queue>, table: &cell<rows.table>, group: &cell<active.journal>,
+    which: send.request, now: i64
+) ■ answer {value: reply.status} │ failed
+    uses file.write
+│ Δ send.kick(common, table, group, which, now)
+│ ├ kicked {count} →
+│ │ ┆ Δ which
+│ │ ┆ ├ one   → ■ answer {reply.status.kicked}
+│ │ ┆ └ batch → ■ answer {reply.status.kick_count {count}}
+│ ├ missing → ■ answer {reply.status.not_found}
+│ └ blocked → ■ failed
 ╵
