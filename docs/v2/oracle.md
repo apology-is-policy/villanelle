@@ -21671,6 +21671,32 @@ the checker refuses one. Three change no run: the same plan was accepted before
 the files were read.
 Drafted by Astra.
 
+### 16.626 A put is in the log before its client is told, 22 December 2026
+
+- *A put* reserves its space when the whole body has arrived
+  (`log_upload.rails`). If there is none, the job is not stored and the ID is
+  spent, as in the original. `log_insert.rails` makes the job live, writes its
+  record and only then says `inserted`.
+- *One log for all tasks.* `log_journal.rails` keeps the open files and one
+  buffer for headers in a cell, or nothing for a server without a log. No task
+  waits between charging and writing, so two producers cannot mix their
+  records.
+- *After a failed write* the journal keeps the first cause and writes nothing
+  more, and the server stops. This differs from the original, which switches
+  its log off, warns and goes on: a client of the port is never told `INSERTED`
+  for a job that a restart loses.
+
+Fixtures: `log_insert` (120 cases), `log_journal` (69), `log_upload` (71) and
+`log_clients` (80, two producers in both orders). `log_insert_damage` (5) puts
+into a queue harmed in four ways. `log_real_put` writes, restarts and writes
+again, and `log_real_put.sh` lets the original read the result. The server itself
+does not open a log yet.
+
+Of 50 breaks 39 fail a case, the checker refuses one and four do not elaborate.
+Six change no run: five are answers that the reservation just made excludes, and
+one makes a contract say less.
+Drafted by Astra.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

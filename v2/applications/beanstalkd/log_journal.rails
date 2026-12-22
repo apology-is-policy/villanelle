@@ -1,0 +1,87 @@
+import "jobs.rails" as jobs
+import "log_insert.rails" as insert
+import "log_tail.rails" as tail
+import "log_writers.rails" as series
+import "session.rails" as session
+
+pub variant destination: memory │ disk {files: series.writers}
+
+pub copy variant problem
+├ inconsistent
+├ stopped {cause: tail.issue, errors: usize}
+├ no_space
+└ failed
+
+pub copy variant state: running │ blocked {cause: problem}
+
+pub struct journal {sink: destination, header: [u8], status: state}
+
+pub control memory() ■ made {group: cell<journal>}
+│ ■ made {cell(journal {destination.memory {}, [], state.running})}
+╵
+
+pub control attach(w: series.writers) ■ made {group: cell<journal>}
+│ ■ made {cell(journal {destination.disk {▾w}, [], state.running})}
+╵
+
+pub control inspect(group: &cell<journal>) ■ found {status: state}
+│ line: &~journal := ~open(group)
+│ ■ found {line.status}
+╵
+
+┄ All clients have left. A failed append can leave bytes after
+┄ the last complete record. Trim to the writer's confirmed length.
+pub control close(group: cell<journal>) ■ closed │ failed {count: usize}
+    uses file.write
+│ journal {sink, header, status} := contents(▾group)
+│ Δ ▾sink
+│ ├ memory   → ■ closed
+│ └ disk {w} → forward series.close(▾w, true)
+╵
+
+control save(
+    common: &cell<session.queue>, line: &~journal, key: jobs.ticket, now: i64, data: &[u8]
+)
+    ■ inserted {id: u64} │ missing │ overflow │ too_large │ blocked {cause: problem}
+    uses file.write
+│ Δ ~line.sink
+│ ├ memory →
+│ │ ┆ Δ session.finish(common, key, now, data)
+│ │ ┆ ├ inserted {id} → ■ inserted {id}
+│ │ ┆ ├ missing       → ■ missing
+│ │ ┆ ├ overflow      → ■ overflow
+│ │ ┆ └ inconsistent  → ■ blocked {problem.inconsistent}
+│ └ disk {w} →
+│   ┆ q: &~session.queue := ~open(common)
+│   ┆ Δ insert.finish(~q, ~w, key, now, data, ~line.header)
+│   ┆ ├ inserted {id}           → ■ inserted {id}
+│   ┆ ├ missing                 → ■ missing
+│   ┆ ├ too_large               → ■ too_large
+│   ┆ ├ overflow →
+│   ┆ │ ┆ Δ jobs.discard(~q.pool.directory, key)
+│   ┆ │ ┆ ├ discarded → ■ overflow
+│   ┆ │ ┆ └ missing   → ■ blocked {problem.inconsistent}
+│   ┆ ├ inconsistent            → ■ blocked {problem.inconsistent}
+│   ┆ ├ stopped {cause, errors} → ■ blocked {problem.stopped {cause, errors}}
+│   ┆ ├ no_space                → ■ blocked {problem.no_space}
+│   ┆ └ failed                  → ■ blocked {problem.failed}
+╵
+
+┄ Keep the first failure until shutdown. A second task must
+┄ not publish through a group that could be partly advanced.
+pub control finish(
+    common: &cell<session.queue>, group: &cell<journal>, key: jobs.ticket, now: i64, data: &[u8]
+)
+    ■ inserted {id: u64} │ missing │ overflow │ too_large │ blocked {cause: problem}
+    uses file.write
+│ line: &~journal := ~open(group)
+│ Δ line.status: running │ blocked {prior} → ■ blocked {prior}
+│ Δ save(common, ~line, key, now, data)
+│ ├ inserted {id} → ■ inserted {id}
+│ ├ missing       → ■ missing
+│ ├ overflow      → ■ overflow
+│ ├ too_large     → ■ too_large
+│ └ blocked {cause} →
+│   ┆ line.status ← state.blocked {cause}
+│   ┆ ■ blocked {cause}
+╵
