@@ -56,3 +56,15 @@ int32_t vn2_ext_queue_segment_sync(uint32_t number) {
         close(fd);
     return failed ? VN2_QUEUE_SEGMENT_SYNC_FAILED : VN2_QUEUE_SEGMENT_SYNC_SYNCED;
 }
+
+/* A new file is only safe with its name in the directory. */
+int32_t vn2_ext_queue_directory_sync(void) {
+    int root = queue_directory_fd();
+    if (root < 0)
+        return VN2_QUEUE_DIRECTORY_SYNC_FAILED;
+    if (sync_descriptor(root) < 0) {
+        perror("syncing the log directory");
+        return VN2_QUEUE_DIRECTORY_SYNC_FAILED;
+    }
+    return VN2_QUEUE_DIRECTORY_SYNC_SYNCED;
+}

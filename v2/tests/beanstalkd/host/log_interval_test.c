@@ -1,7 +1,8 @@
 /* Exercise the public options on a real listener. Move the test
  * clock only on completed writes. A touch and an immediate release
  * add no record. Quit after deleting the delayed job. Two records go
- * to each of the first two files and the deletion to the third. */
+ * to each of the first two files and the deletion to the third, which
+ * leaves the others without a job. */
 #include "expect.h"
 #include "module.h"
 #include "queue_clock.h"
@@ -177,9 +178,9 @@ static void run(int local, char *first, char *second, int expected, int left, in
     CHECK(fgetc(err) == EOF && feof(err));
     CHECK(!fclose(out) && !fclose(err));
 
-    for (int i = 1; i <= 3; i++) {
+    for (int i = 1; i <= 4; i++) {
         CHECK(snprintf(filename, sizeof filename, "%s/binlog.%d", root, i) > 0);
-        CHECK(!unlink(filename));
+        CHECK(i == 3 ? !unlink(filename) : access(filename, F_OK) < 0 && errno == ENOENT);
     }
     CHECK(snprintf(filename, sizeof filename, "%s/lock", root) > 0);
     CHECK(!unlink(filename) && !rmdir(root));

@@ -22516,7 +22516,7 @@ here: the file of the first job is the oldest one needed.
 
 The list belongs to the open writers (`log_writers.writers`). The replay fills it
 (`log_jobs`), and each record of the server changes it (`log_insert`, `log_change`,
-`log_delete`). Nothing reads it yet.
+`log_delete`). The running server reads it (section 16.653).
 
 **Tests.** `log_living` has 184 cases, among them 60 sequences of up to 24 steps against a
 model in Python and orders damaged by hand. `log_usage` has 144. Two tests are in the suites of the
@@ -22575,6 +22575,43 @@ syncs a pipe without an error.
 
 The fixture `log_sync` has 82 cases, 18 of them new. `log_sync_test.c` has a closed
 file, one that is gone, a link or a pipe in its place and a call that fails.
+
+The code asked no question of the specification.
+
+### 16.653 The running server removes old files and copies jobs, 22 December 2026
+
+`log_upkeep.tidy` runs after each record of a client, before the answer.
+
+1. The record is synced if that is due (section 16.652).
+2. The oldest files are removed up to the one with the first job of the list of section
+   16.650, or up to the current file if there is no job.
+3. The allowance is taken once, from what is left. For each copy that it allows, the
+   first job of the list is written again, and step 2 follows.
+
+The counts are the original's after every record. Two things differ on purpose:
+
+- *The order.* The original takes the job off its old file, which removes the file, and
+  then writes the copy. A crash between the two loses a job that a client was told is
+  stored. The port writes the copy first.
+- *The sync.* Before a file is removed, the copies made since the last sync, and the
+  directory with the names of their files, are synced. If that fails, no file is removed
+  until the next start, since a job may be whole only in the file it came from
+  (`copied.doubtful`). With `-F` nothing is synced and no such promise is made.
+
+A copy that fails for lack of space on the disk stops the server, like any other write.
+One for which no space can be reserved is left out, as in the original.
+
+**Tests.** `log_upkeep` has 51 cases. A model of walg.c and file.c in Python that follows
+their reservations wrote 43 of them. In twelve of those the first copy fails, in three
+ways after each of four kinds of request. The other eight clean up behind jobs that were
+damaged by hand. 1,400 more sequences from the model agreed, 600 with such a copy
+and the others with calls of sync, removal and create that fail among them. They are not
+in the repository.
+
+In 116 older cases of ten fixtures the calls of the server have the removals now. Their
+new lines were worked out from the records in each trace, 114 from the bytes that each
+one frees and two, which have a copy, by the model. The model also gives the calls that
+the two had before.
 
 The code asked no question of the specification.
 

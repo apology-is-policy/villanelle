@@ -1,6 +1,7 @@
 import "dispatch.rails" as dispatch
 import "log_journal.rails" as active
 import "log_kick.rails" as move_job
+import "log_retained.rails" as retained
 import "log_sync.rails" as sync
 import "log_writers.rails" as series
 import "session.rails" as session
@@ -32,7 +33,7 @@ control memory(
 ┄ Append the ready job before offering it to a waiter.
 ┄ Finish the handoff before moving the next job in the command.
 control disk(
-    q: &~session.queue, t: &~rows.table, w: &~series.writers,
+    q: &~session.queue, t: &~rows.table, w: &~series.writers, history: &~retained.history,
     which: request, now: i64, header: &~[u8], timer: &~sync.schedule
 )
     ■ kicked {count: u32} │ missing │ blocked {cause: active.problem}
@@ -49,9 +50,9 @@ control disk(
 │ │ ┆ │ ┆ └ stopped → ■ blocked {active.problem.stopped {cause, errors}}
 │ │ ┆ ├ no_space     → ■ blocked {active.problem.no_space}
 │ │ ┆ └ failed       → ■ blocked {active.problem.failed}
-│ │ ┆ Δ active.flush(~timer, w, q.files.oldest)
+│ │ ┆ Δ active.maintain(~q, ~w, ~history, ~timer, ~header)
 │ │ ┆ ├ done
-│ │ ┆ └ inconsistent → ■ blocked {active.problem.inconsistent}
+│ │ ┆ └ blocked {trouble} → ■ blocked {trouble}
 │ │ ┆ Δ dispatch.drain(~q, ~t, now)
 │ │ ┆ ├ idle         → ■ kicked {1}
 │ │ ┆ └ inconsistent → ■ blocked {active.problem.inconsistent}
@@ -69,9 +70,9 @@ control disk(
 │ ║ │ ┆ └ stopped → ■ blocked {active.problem.stopped {why, lost}}
 │ ║ ├ no_space     → ■ blocked {active.problem.no_space}
 │ ║ └ failed       → ■ blocked {active.problem.failed}
-│ ║ Δ active.flush(~timer, w, q.files.oldest)
+│ ║ Δ active.maintain(~q, ~w, ~history, ~timer, ~header)
 │ ║ ├ done
-│ ║ └ inconsistent → ■ blocked {active.problem.inconsistent}
+│ ║ └ blocked {ended} → ■ blocked {ended}
 │ ║ Δ dispatch.drain(~q, ~t, now)
 │ ║ ├ idle         → ↑ more
 │ ║ └ inconsistent → ■ blocked {active.problem.inconsistent}
@@ -88,7 +89,7 @@ control serve(
 │ └ disk {w, history}
 │ q: &~session.queue := ~open(common)
 │ t: &~rows.table := ~open(table)
-│ forward disk(~q, ~t, ~w, which, now, ~line.header, ~line.timer)
+│ forward disk(~q, ~t, ~w, ~history, which, now, ~line.header, ~line.timer)
 ╵
 
 pub control kick(

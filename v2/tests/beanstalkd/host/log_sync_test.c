@@ -32,7 +32,7 @@ static unsigned closed_calls, closed_warnings;
 static int sync_closed(int fd) {
     struct stat status;
     CHECK(fstat(fd, &status) == 0 && status.st_ino == inode);
-    CHECK((fcntl(fd, F_GETFL) & O_ACCMODE) == O_RDONLY);
+    CHECK(S_ISDIR(status.st_mode) || (fcntl(fd, F_GETFL) & O_ACCMODE) == O_RDONLY);
     CHECK(fcntl(fd, F_GETFD) & FD_CLOEXEC);
     if (closed_calls++ < interrupts) {
         errno = EINTR;
@@ -106,6 +106,16 @@ static void pair(int64_t ms, int64_t previous, int64_t a, int64_t b,
     CHECK(warnings == reports);
 }
 
+static void directory(int synced, unsigned expected) {
+    closed = "syncing the log directory";
+    closed_calls = closed_warnings = 0;
+    CHECK(vn2_ext_queue_directory_sync() ==
+          (synced ? VN2_QUEUE_DIRECTORY_SYNC_SYNCED : VN2_QUEUE_DIRECTORY_SYNC_FAILED));
+    CHECK(closed_calls == expected);
+    CHECK(closed_warnings == (expected && !synced ? 1u : 0u));
+    closed = NULL;
+}
+
 /* The number names the file, and the calls leave no descriptor open. */
 static void segment(uint32_t number, const char *text, int synced, unsigned expected) {
     int next = dup(0);
@@ -126,6 +136,7 @@ static void segments(void) {
     char root[] = "/tmp/vn2-queue-closed-XXXXXXXX", path[64];
     interrupts = failures = 0;
     segment(7, "", 0, 0);  /* no log is open */
+    directory(0, 0);
     CHECK(mkdtemp(root) && queue_directory_open(root) == 0);
     int log = queue_directory_fd();
     int fd = openat(log, "binlog.7", O_WRONLY | O_CREAT | O_EXCL, 0400);
@@ -137,6 +148,11 @@ static void segments(void) {
     for (interrupts = 0; interrupts <= 2; interrupts++)
         for (failures = 0; failures < 2; failures++)
             segment(7, "syncing binlog.7", !failures, interrupts + 1);
+    CHECK(fstat(log, &status) == 0);
+    inode = status.st_ino;
+    for (interrupts = 0; interrupts <= 2; interrupts++)
+        for (failures = 0; failures < 2; failures++)
+            directory(!failures, interrupts + 1);
     interrupts = failures = 0;
     segment(6, "syncing binlog.6", 0, 0);
     segment(8, "syncing binlog.8", 0, 0);
