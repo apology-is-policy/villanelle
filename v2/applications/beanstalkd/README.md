@@ -1988,6 +1988,12 @@ and takes a new one:
 - `log_alter.sh` writes a burial or a delayed release of a held job.
 - `log_rotation.sh` writes jobs whose records and deletions end in another file.
 
+`log_upkeep.sh` compares the two servers while they run. Both get the same 160 random
+requests, and after each one the answers, the names and sizes of the files and four
+counters have to agree. In every second run all jobs are deleted at the end. Then each
+server starts on the log of the other, and the two have to report the same jobs and
+give the same ID to a new one. A third argument sets the number of runs, 24 without it.
+
 `log_retirement.sh` takes the compiler alone. It builds the server a second time with a
 removal that fails for one file, starts it on a log of four files, and starts the
 ordinary server on what is left.
