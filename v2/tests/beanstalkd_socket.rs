@@ -406,3 +406,13 @@ fn spent_bytes_follow_the_last_complete_record_at_every_interruption() {
         "one put and deletion, 183 interrupted writes and every last complete prefix\n",
     );
 }
+
+#[test]
+fn the_writer_close_loop_keeps_going_after_real_descriptor_errors() {
+    fixture(
+        "log_shutdown",
+        &["directory"],
+        Some("tests/beanstalkd/log_shutdown.rails"),
+        "78 shutdowns with every writer closed, counted and checked on disk\n",
+    );
+}
