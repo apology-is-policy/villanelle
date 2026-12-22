@@ -2780,3 +2780,70 @@ fn a_task_set_and_a_call_are_separate_uses_in_the_core_rs34() {
         "is not a task set",
     );
 }
+
+#[test]
+fn the_type_name_is_checked_before_import_or_instantiation_rs37() {
+    let entry = "pub control sample() ■ answer {n:u32}\n│ ■ answer {7}\n╵";
+    let extra = "pub struct spare {x:u32}";
+    for template in [
+        "pub struct T {n:u32}",
+        "pub variant T: piece {n:u32}",
+        "pub view struct T {n:&u32}",
+        "pub struct T<a> {n:a}",
+        "pub variant T<a>: piece {n:a}",
+        "pub view struct T<a> {n:&a}",
+    ] {
+        let good = template.replace('T', "number");
+        done_and_accepted_rs29(entry, &good);
+        done_and_accepted_rs29(&format!("{good}\n\n{entry}"), extra);
+        let bad = template.replace('T', "u32");
+        refused_rs29(entry, &bad, "C1", "type `u32` is declared twice");
+        refused_rs29(
+            &format!("{bad}\n\n{entry}"),
+            extra,
+            "C1",
+            "type `u32` is declared twice",
+        );
+    }
+
+    let use_type = "pub control sample() ■ answer {n:u32}
+│ value: unit.number<u32> := unit.number {7}
+│ ■ answer {value.n}
+╵";
+    let data = "pub struct number<t> {n:t}";
+    done_and_accepted_rs29(use_type, data);
+    refused_rs29(
+        &use_type.replace("number", "u32"),
+        &data.replace("number", "u32"),
+        "C1",
+        "declared twice",
+    );
+}
+
+#[test]
+fn the_type_namespace_includes_associated_types_but_not_operations_rs37() {
+    let entry = "pub control sample() ■ answer {n:u32}\n│ ■ answer {7}\n╵";
+    let member = "trait source\n│ type T\n│ control read(value:&self) ■ done\n╵";
+    done_and_accepted_rs29(entry, &member.replace('T', "number"));
+    for name in [
+        "bool", "string", "u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64", "usize", "f32",
+        "f64",
+    ] {
+        refused_rs29(
+            entry,
+            &member.replace('T', name),
+            "G11",
+            "cannot be an associated type",
+        );
+        refused_rs29(
+            entry,
+            &format!("struct {name} {{n:u32}}"),
+            "C1",
+            "declared twice",
+        );
+        let control = format!("pub control {name}(x:u32) ■ good {{n:u32}}\n│ ■ good {{x}}\n╵");
+        done_and_accepted_rs29(entry, &control);
+        let function = format!("pub function {name}(x:u32):u32 := x");
+        done_and_accepted_rs29(entry, &function);
+    }
+}

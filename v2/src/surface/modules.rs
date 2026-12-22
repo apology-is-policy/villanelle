@@ -427,6 +427,16 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
                 }
                 .within(label(index).as_deref()));
             }
+            // Check the written type name before an import or a
+            // generic instance gives it a new spelling [C1].
+            if matches!(kind, Kind::Struct | Kind::Variant) && Type::from_name(&name).is_some() {
+                return Err(Error {
+                    line: line_of(decl),
+                    clause: "C1",
+                    message: format!("type `{name}` is declared twice"),
+                }
+                .within(label(index).as_deref()));
+            }
             let declarations = table.entry(name.clone()).or_default();
             if declarations.iter().any(|d| d.kind == kind) {
                 continue;

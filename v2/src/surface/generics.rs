@@ -420,6 +420,13 @@ impl Instances {
                             "`self` is the implementing type, and no associated type",
                         );
                     }
+                    if Type::from_name(name).is_some() {
+                        return fail(
+                            *line,
+                            "G11",
+                            format!("the built-in type `{name}` cannot be an associated type"),
+                        );
+                    }
                     if types.contains(name) {
                         return fail(
                             *line,
