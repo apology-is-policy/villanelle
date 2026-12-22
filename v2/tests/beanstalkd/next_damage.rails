@@ -1,0 +1,67 @@
+import "../../applications/beanstalkd/dispatch.rails" as dispatch
+import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/tube_heads.rails" as heads
+import "../../applications/beanstalkd/tube_index.rails" as index
+import "../../applications/beanstalkd/tube_minimum.rails" as scan
+import "../../applications/beanstalkd/tube_rank.rails" as ranked
+import "../../applications/beanstalkd/waiting_rows.rails" as rows
+import "waiting_rows.rails" as storage
+
+┄ The index says that the default tube has job 1 to give.
+control promise_job(q: &~session.queue) ■ set │ broken
+│ Δ index.create(q.tubes): made {~t} │ inconsistent → ■ broken
+│ Δ ranked.set(~t.ready, 0, scan.choice.item {scan.head {5, 1, 0}})
+│ ├ updated
+│ └ inconsistent → ■ broken
+│ q.scheduler.mode ← heads.selection.ordered {t}
+│ ■ set
+╵
+
+control attempt(
+    common: &cell<session.queue>, t: &~rows.table, waiting: u32, workers: u32, indexed: bool
+)
+    ■ idle │ sent │ stopped │ inconsistent │ broken
+│ q: &~session.queue := ~open(common)
+│ q.waiting ← waiting
+│ q.people.workers ← workers
+│ ? indexed → Δ promise_job(~q): set │ broken → ■ broken
+│ Δ dispatch.next(~q, ~t, 0)
+│ ├ idle         → ■ idle
+│ ├ sent         → ■ sent
+│ ├ stopped      → ■ stopped
+│ └ inconsistent → ■ inconsistent
+╵
+
+┄ Nobody waits on the default tube. With `stored` it has job 1,
+┄ so an index that offers this job is wrong about the waiters.
+┄ Without it the index is wrong about the job.
+pub control trial(waiting: u32, workers: u32, stored: bool, indexed: bool)
+    ■ seen {code: u8} │ broken
+│ Δ session.create(): made {common}
+│ Δ rows.create(): made {~t}
+│ body: [u8] := [7]
+│ op: Δ session.put(common, 5, ? stored → 0 │ 90, 10, 0, body)
+│ ├ inserted
+│ ├ overflow
+│ ├ no_ids
+│ └ inconsistent
+│ code: u8 := Δ attempt(common, ~t, waiting, workers, indexed)
+│ ├ idle         → 1
+│ ├ sent         → 2
+│ ├ stopped      → 3
+│ ├ inconsistent → 4
+│ └ broken       → 0
+│ Δ storage.close(▾t): closed
+╞═ op.overflow:     ■ broken
+╞═ op.no_ids:       ■ broken
+╞═ op.inconsistent: ■ broken
+│ ? code = 0 → ■ broken
+│ ■ seen {code}
+╵
+
+//! run trial(0, 0, true, false) => done seen {1}
+//! run trial(0, 0, false, false) => done seen {1}
+//! run trial(1, 1, true, false) => done seen {1}
+//! run trial(1, 0, true, false) => done seen {4}
+//! run trial(0, 0, false, true) => done seen {4}
+//! run trial(0, 0, true, true) => done seen {4}

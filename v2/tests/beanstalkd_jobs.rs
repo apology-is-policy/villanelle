@@ -1193,6 +1193,15 @@ fn a_tube_checks_the_turn_and_other_lines_before_spending_the_wait() {
 }
 
 #[test]
+fn a_damaged_ledger_leaves_a_new_request_out_of_every_count() {
+    check_client(
+        "ledger_damage",
+        include_str!("beanstalkd/ledger_damage.rails"),
+        2,
+    );
+}
+
+#[test]
 fn a_retry_can_deliver_on_either_watch_and_returns_the_actual_tube() {
     check_client(
         "group_delivery",
@@ -1457,4 +1466,22 @@ fn a_waiter_can_take_the_first_job_due_before_a_higher_priority_job_is_ready() {
 #[test]
 fn the_kept_heads_equal_a_new_scan_after_every_operation_of_forty_scripts() {
     check_client("head_sync", include_str!("beanstalkd/head_sync.rails"), 40);
+}
+
+#[test]
+fn an_operation_reports_a_head_that_the_tracker_refuses() {
+    check_client(
+        "heads_damage",
+        include_str!("beanstalkd/heads_damage.rails"),
+        22,
+    );
+}
+
+#[test]
+fn a_wrong_index_is_not_an_idle_queue() {
+    check_client(
+        "next_damage",
+        include_str!("beanstalkd/next_damage.rails"),
+        6,
+    );
 }

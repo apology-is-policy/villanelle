@@ -66,23 +66,23 @@ pub control still(rank: i64) ■ order {slots: [usize]} │ broken
 │ ■ order {order}
 ╵
 
-//! run grow(0, 4) => done ready
-//! run grow(0, 5) => done ready
-//! run grow(0, 3) => done inconsistent
-//! run grow(1, 4) => done inconsistent
-//! run changed(0, 2) => done updated
-//! run changed(0, 4) => done inconsistent
-//! run changed(2, 2) => done inconsistent
-//! run changed(3, 2) => done inconsistent
-//! run changed(4, 3) => done inconsistent
-//! run changed(5, 3) => done inconsistent
-//! run resume(0, 9) => done found
-//! run resume(0, 10) => done found
-//! run resume(6, 9) => done found
-//! run resume(6, 10) => done inconsistent
-//! run resume(7, 10) => done inconsistent
-//! run resume(8, 10) => done inconsistent
-//! run resume(9, 9) => done found
-//! run resume(9, 10) => done inconsistent
+//! run grow(0, 4) => done ready {}
+//! run grow(0, 5) => done ready {}
+//! run grow(0, 3) => done inconsistent {}
+//! run grow(1, 4) => done inconsistent {}
+//! run changed(0, 2) => done updated {}
+//! run changed(0, 4) => done inconsistent {}
+//! run changed(2, 2) => done inconsistent {}
+//! run changed(3, 2) => done inconsistent {}
+//! run changed(4, 3) => done inconsistent {}
+//! run changed(5, 3) => done inconsistent {}
+//! run resume(0, 9) => done found {}
+//! run resume(0, 10) => done found {}
+//! run resume(6, 9) => done found {}
+//! run resume(6, 10) => done inconsistent {}
+//! run resume(7, 10) => done inconsistent {}
+//! run resume(8, 10) => done inconsistent {}
+//! run resume(9, 9) => done found {}
+//! run resume(9, 10) => done inconsistent {}
 //! run still(1) => done order {[0, 1, 2]}
 //! run still(4) => done order {[1, 2, 0]}
