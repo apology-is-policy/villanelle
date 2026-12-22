@@ -929,3 +929,12 @@ fn remember_the_first_writer_failure_across_a_second_upload_attempt() {
         69,
     );
 }
+
+#[test]
+fn two_producers_share_one_header_and_the_first_failed_append() {
+    check_transport(
+        "tests/beanstalkd/log_clients.rails",
+        include_str!("beanstalkd/log_clients.rails"),
+        80,
+    );
+}
