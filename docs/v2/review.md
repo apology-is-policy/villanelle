@@ -5237,17 +5237,19 @@ Closed on 22 December 2026. The limit had three causes, one behind the other:
    they had to join the diagram. A model has these values right from the
    start now (`v2/src/facts/completion.rs`).
 
-`write` takes @WRITE nodes now. With a sixth arm that empties the vector it
-is refused by [P5], as its stuck run asks, with @EMPTIED. Forty such writes
-check, and so do ten conditional writes to a count and to a vector of the
-same struct. The twelve tests of `v2/tests/reads.rs` hold it. Each program
-there runs in both semantics and is decided within 200,000 nodes, and every
-reading of one that is accepted is proved by the solver and the kernel from
-the definitions of the names; the last five prove the readings of the library, of the suites and of
+`write` takes 2,491 nodes now. With a sixth arm that empties the vector it is
+refused by [P5], as its stuck run asks, with 1,889. Forty such writes check, and
+so do ten conditional writes to a count and to a vector of the same struct. The
+twelve tests of `v2/tests/reads.rs` hold it. Each program there runs in both
+semantics and is decided within 200,000 nodes, and every reading of one that is
+accepted is proved by the solver and the kernel from the definitions of the
+names; the last five prove the readings of the library, of the suites and of
 generated programs in the same way. Unit tests of `facts/search.rs` and
-`facts/completion.rs` hold the other two parts. Every program of the
-repository (@PROGRAMS) has the verdict that it had, and the search makes
-@NODES. @CAMPAIGNS
+`facts/completion.rs` hold the other two parts. Every program of the repository
+(1,098 files, 757 accepted) has the verdict that it had, with as many
+certificates, and the search makes 668 million nodes for them where it made
+3,236 million. Three programs of the port cost more than before, the dearest 3.8
+million where it was 0.9. @CAMPAIGNS
 
 Open beside it: ten conditional additions to two counts that are added to
 each other afterwards still reach the limit. The cause was not measured. It

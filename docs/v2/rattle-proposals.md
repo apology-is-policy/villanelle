@@ -238,7 +238,7 @@ stuck in the oracle. The node counts cover **all** queries. The limit
 of 2,000,000 steps is per query. [J6] reports an undecided obligation,
 whereas [P5] gives a history on which the bound can fail.
 
-*Since 22 December 2026* the three versions take @WRITE, @GUARDED and @EMPTIED
+*Since 22 December 2026* the three versions take 2,491, 4,542 and 1,889
 nodes, and the first is accepted. The [review](review.md) has the three
 causes (section 5, RC58): a name has its length across a join because the
 checker reads it once for all versions that agree, a premise that leaves a
