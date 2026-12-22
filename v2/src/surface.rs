@@ -13565,14 +13565,6 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
                 .map_err(|error| within_files(&files, index, error))?;
         }
     }
-    let views: HashSet<String> = top_decls
-        .iter()
-        .filter_map(|decl| match decl {
-            TopDecl::Struct(st, ..) if st.is_view => Some(st.name.clone()),
-            _ => None,
-        })
-        .collect();
-    let is_view = |name: &str| views.contains(name);
     // [W16]: and no signature of a control of a trait holds a cell, in a
     // parameter or in a payload, a payload of an outcome it names
     // included: generic code takes such a control for a function of the
@@ -13623,22 +13615,28 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
             }
         }
     }
-    let mut conformance = Vec::new();
-    for index in 0..top_decls.len() {
-        if let TopDecl::Implement(implementation) = &top_decls[index] {
+    // Check implementations against the declarations in their
+    // files before appending any generated method to the program.
+    let mut methods = Vec::new();
+    for (index, decl) in top_decls.iter().enumerate() {
+        if let TopDecl::Implement(implementation) = decl {
             let made = instances
-                .add_implementation(implementation, &is_view, |what, ty, line| {
+                .add_implementation(implementation, &names, |what, ty, line| {
                     trait_types.check(ty, &[], index, line, || what.to_string())
                 })
                 .map_err(|error| within_files(&files, index, error))?;
-            for (signature, control) in made {
-                let written = signature.name.clone();
-                surface_names.insert(control.name.clone(), written);
-                conformance.push((top_decls.len(), signature, control.clone()));
-                files.push(files[index].clone());
-                templates.push(false);
-                top_decls.push(TopDecl::Control(control));
-            }
+            methods.push((index, made));
+        }
+    }
+    let mut conformance = Vec::new();
+    for (index, made) in methods {
+        for (signature, control) in made {
+            let written = signature.name.clone();
+            surface_names.insert(control.name.clone(), written);
+            conformance.push((top_decls.len(), signature, control.clone()));
+            files.push(files[index].clone());
+            templates.push(false);
+            top_decls.push(TopDecl::Control(control));
         }
     }
     let within = |index: usize, error: Error| error.within(files[index].as_deref());

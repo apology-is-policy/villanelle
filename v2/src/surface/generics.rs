@@ -368,7 +368,8 @@ impl<'a> TraitNames<'a> {
 }
 
 struct TraitScope<'a> {
-    types: &'a [String],
+    // A receiver being declared has neither self nor associated names.
+    types: Option<&'a [String]>,
     names: &'a TraitNames<'a>,
 }
 
@@ -490,7 +491,7 @@ impl Instances {
             }
         }
         let scope = TraitScope {
-            types: &types,
+            types: Some(&types),
             names,
         };
         for control in &mut controls {
@@ -518,8 +519,8 @@ impl Instances {
     /// and the associated types replaced, beside the signature of the
     /// trait's control under the same replacement.
     /// Only a view struct, or an instance of a generic one, implements the
-    /// trait `iterator` of the prelude: `is_view` says whether the struct of
-    /// a name is one. No trait is implemented for a type that holds a cell,
+    /// trait `iterator` of the prelude. Check even the types no control
+    /// uses. No trait is implemented for a type that holds a cell,
     /// and no associated type of an implementation holds one (core,
     /// [W16]): generic code holds a control of a trait to be a function of
     /// what it is given, and gives it borrows while it may hold an
@@ -528,7 +529,7 @@ impl Instances {
     pub(super) fn add_implementation(
         &mut self,
         implementation: &ImplementDecl,
-        is_view: &dyn Fn(&str) -> bool,
+        names: &TraitNames<'_>,
         mut no_cell: impl FnMut(&str, &Type, u32) -> Result<(), Error>,
     ) -> Result<Vec<(SurfaceControl, SurfaceControl)>, Error> {
         let line = implementation.line;
@@ -542,7 +543,7 @@ impl Instances {
             line,
         )?;
         if trait_name == ITERATOR
-            && !matches!(&implementation.ty, Type::Named(name) | Type::Applied(name, _) if is_view(name))
+            && !matches!(&implementation.ty, Type::Named(name) | Type::Applied(name, _) if names.is_view(name))
         {
             return fail(
                 line,
@@ -554,6 +555,7 @@ impl Instances {
             );
         }
         let mut ty = implementation.ty.clone();
+        self.walk_type(&mut ty, line, Some(&TraitScope { types: None, names }))?;
         self.close_type(&mut ty, line)?;
         // [U25] `self` names the implementing type in the assignments
         // of associated types as well as in the signatures and bodies.
@@ -646,6 +648,16 @@ impl Instances {
                 );
             }
             let size = associated_size(&value, &sizes, member.line)?;
+            // Names in an assignment are checked before substitution.
+            // The assignment may be absent from every signature.
+            self.walk_type(
+                &mut value,
+                member.line,
+                Some(&TraitScope {
+                    types: Some(&declared.types),
+                    names,
+                }),
+            )?;
             substitute(&mut value, &map, member.line)?;
             no_cell(
                 &format!("the associated type `{name}` of an implementation is"),
@@ -962,7 +974,9 @@ impl Instances {
                 Ok(())
             }
             Type::Named(name)
-                if associated.is_some_and(|scope| name == "self" || scope.types.contains(name)) =>
+                if associated
+                    .and_then(|scope| scope.types)
+                    .is_some_and(|types| name == "self" || types.contains(name)) =>
             {
                 Ok(())
             }

@@ -3924,3 +3924,105 @@ pub control bound() ■ answer {n:u32}
         "iterator state",
     );
 }
+
+#[test]
+fn an_implementation_needs_a_declared_receiver_even_without_methods_rs44() {
+    let entry = caller_rs29("");
+    let lib = "trait watcher
+│ type bag
+╵
+
+struct row {id:u32}
+
+struct tag<t> {v:u32}
+
+async control work() ■ ready
+│ ■ ready
+╵
+
+implement watcher for row
+│ type bag := u32
+╵
+
+pub control bound() ■ answer {n:u32}
+│ ■ answer {7}
+╵";
+    let receiver = |ty: &str| lib.replace("for row", &format!("for {ty}"));
+    for ty in ["row", "u32", "tag<row>"] {
+        done_and_accepted_rs29(&entry, &receiver(ty));
+    }
+    for ty in ["missing", "missing.item", "self", "bag"] {
+        refused_rs29(&entry, &receiver(ty), "C1", "is not a declared type");
+    }
+    refused_rs29(
+        &entry,
+        &receiver("tasks<work>"),
+        "W11",
+        "only allowed as the type of a mutable local",
+    );
+}
+
+#[test]
+fn an_associated_name_is_checked_before_its_value_can_disappear_rs44() {
+    let entry = caller_rs29("");
+    let lib = "trait watcher
+│ type bag
+│ type peer
+│ control peek(with: &self) ■ good
+╵
+
+struct row {id:u32}
+
+struct tag<t> {v:u32}
+
+async control work() ■ ready
+│ ■ ready
+╵
+
+implement watcher for row
+│ type bag := peer
+│ type peer := u32
+│ control peek(with: &self) ■ good
+│ │ ■ good
+│ ╵
+╵
+
+pub control bound() ■ answer {n:u32}
+│ ■ answer {7}
+╵";
+    for code in [
+        lib.to_owned(),
+        lib.replace(
+            "type bag := peer\n│ type peer := u32",
+            "type peer := u32\n│ type bag := peer",
+        ),
+    ] {
+        let value = |ty: &str| code.replace("peer := u32", &format!("peer := {ty}"));
+        for ty in [
+            "u32",
+            "row",
+            "self",
+            "u32 ⇀ self",
+            "tag<self>",
+            "box<[row]>",
+        ] {
+            done_and_accepted_rs29(&entry, &value(ty));
+        }
+        for ty in [
+            "missing",
+            "[missing]",
+            "box<missing>",
+            "u32 ⇀ missing",
+            "missing ⇀ u32",
+            "missing.item",
+        ] {
+            refused_rs29(&entry, &value(ty), "C1", "is not a declared type");
+        }
+        refused_rs29(
+            &entry,
+            &value("[tasks<work>]"),
+            "W11",
+            "only allowed as the type of a mutable local",
+        );
+    }
+}
