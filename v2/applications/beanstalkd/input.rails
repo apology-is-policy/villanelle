@@ -39,7 +39,7 @@ pub control received(w: &~window, chunk: [u8], available: usize)
 │ ┆ w.start ← 0
 │ ┆ ■ added
 │ ? w.start > 0 →
-│ ┆ Δ w.data.split_off(w.start): split {tail} │ out_of_bounds → ■ inconsistent
+│ ┆ Δ w.data.split_off(w.start): split {tail} │ out_of_bounds → ⊥
 │ ┆ w.data ← tail
 │ ┆ w.start ← 0
 │ w.data.append(chunk)
