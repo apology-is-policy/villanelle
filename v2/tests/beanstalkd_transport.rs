@@ -1021,6 +1021,24 @@ fn a_worker_checks_for_a_journal_failure_before_using_the_socket_again() {
 }
 
 #[test]
+fn the_producer_offers_a_job_only_after_the_record_is_written() {
+    check_transport(
+        "tests/beanstalkd/log_offer.rails",
+        include_str!("beanstalkd/log_offer.rails"),
+        94,
+    );
+}
+
+#[test]
+fn the_worker_answers_a_change_after_offering_ready_jobs() {
+    check_transport(
+        "tests/beanstalkd/log_answers.rails",
+        include_str!("beanstalkd/log_answers.rails"),
+        132,
+    );
+}
+
+#[test]
 fn a_deletion_from_a_damaged_queue_writes_nothing() {
     check_transport(
         "tests/beanstalkd/log_delete_damage.rails",
