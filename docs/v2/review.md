@@ -9381,3 +9381,32 @@ job had. The parts took 6.5, 9.6, 10.0 and 12.0 minutes on hosted Linux machines
 and the single job 91. One thing differs: the parts build the tests with light
 optimisation, with overflow checks and debug assertions still on. A `cargo test`
 by hand and the macOS gate build them without.
+
+### 11.8 Batch 560: the evidence for named tubes
+
+*22 December 2026.* Ten checkpoints give the server of the port its named
+tubes (oracle sections 16.597 to 16.606). Astra drafted them. They were read,
+repaired and tested again before they were committed. Each has a strict run of
+its own on hosted Linux machines, with formatting, lints, every test, the
+conformance suite, the certificates and the port beside the original. The ten
+runs passed 1,279, 1,282, 1,287, 1,290, 1,296, 1,301, 1,310, 1,322, 1,334 and
+1,339 tests with 0 failures. The server's certificates grew from 16,734 to
+21,220.
+
+On the last tree 52 of the original's 63 cases and eight clients pass on both
+servers. `v2/src` is as batch 550 left it, so the twenty campaigns had nothing
+new to try. They were run all the same, and each report is byte-identical to
+batch 550's. The gate on macOS ran on hosted machines in parts (`50956612959`):
+172 + 362 + 216 + 281 + 305 = 1,336 tests, the lints, the conformance suite and
+the bridge crate, with 0 failures.
+
+Each changed line was also broken by itself, 735 breaks in all. A case fails for
+647 of them, the checker refuses 33 and 19 do not elaborate. The other 36 are
+explained in the section of their checkpoint. Most of them are in a check that
+repeats another one of the same turn. Six new fixtures came out of this list,
+each on damaged state that no sequence of commands produces.
+
+Three things are not shown. The time of `stats`, which walks every tube, is not
+measured. On Linux four clients run against the port alone, since the original
+can lose the timer that they wait for (the port's README has the bug). And the
+measurements of the study of heads (16.604) are Astra's, not repeated.
