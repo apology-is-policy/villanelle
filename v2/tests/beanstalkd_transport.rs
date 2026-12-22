@@ -974,3 +974,12 @@ fn a_delayed_release_or_burial_reserves_one_short_update() {
         113,
     );
 }
+
+#[test]
+fn a_failed_change_stops_later_touches_and_deletions() {
+    check_transport(
+        "tests/beanstalkd/log_alter.rails",
+        include_str!("beanstalkd/log_alter.rails"),
+        85,
+    );
+}

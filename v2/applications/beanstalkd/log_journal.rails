@@ -1,5 +1,6 @@
 import "held.rails" as held
 import "jobs.rails" as jobs
+import "log_change.rails" as change
 import "log_delete.rails" as deletion
 import "log_insert.rails" as insert
 import "log_tail.rails" as tail
@@ -123,6 +124,54 @@ pub control remove(
 │ Δ erase(common, ~line, ~book, id)
 │ ├ deleted → ■ deleted
 │ ├ missing → ■ missing
+│ └ blocked {cause} →
+│   ┆ line.status ← state.blocked {cause}
+│   ┆ ■ blocked {cause}
+╵
+
+control modify(
+    common: &cell<session.queue>, line: &~journal, book: &~held.ledger, id: u64,
+    op: ownership.change
+)
+    ■ touched {until: i64} │ buried │ released │ missing │ overflow │ blocked {cause: problem}
+    uses file.write
+│ Δ ~line.sink
+│ ├ memory →
+│ │ ┆ Δ ownership.alter(common, ~book, id, op)
+│ │ ┆ ├ touched {time} → ■ touched {time}
+│ │ ┆ ├ buried         → ■ buried
+│ │ ┆ ├ released       → ■ released
+│ │ ┆ ├ missing        → ■ missing
+│ │ ┆ ├ overflow       → ■ overflow
+│ │ ┆ └ inconsistent   → ■ blocked {problem.inconsistent}
+│ └ disk {w} →
+│   ┆ q: &~session.queue := ~open(common)
+│   ┆ Δ change.alter(~q, ~w, ~book, id, op, ~line.header)
+│   ┆ ├ touched {time}          → ■ touched {time}
+│   ┆ ├ buried                  → ■ buried
+│   ┆ ├ released                → ■ released
+│   ┆ ├ missing                 → ■ missing
+│   ┆ ├ overflow                → ■ overflow
+│   ┆ ├ inconsistent            → ■ blocked {problem.inconsistent}
+│   ┆ ├ stopped {cause, errors} → ■ blocked {problem.stopped {cause, errors}}
+│   ┆ ├ no_space                → ■ blocked {problem.no_space}
+│   ┆ └ failed                  → ■ blocked {problem.failed}
+╵
+
+pub control alter(
+    common: &cell<session.queue>, group: &cell<journal>, book: &~held.ledger,
+    id: u64, op: ownership.change
+)
+    ■ touched {until: i64} │ buried │ released │ missing │ overflow │ blocked {cause: problem}
+    uses file.write
+│ line: &~journal := ~open(group)
+│ Δ line.status: running │ blocked {prior} → ■ blocked {prior}
+│ Δ modify(common, ~line, ~book, id, op)
+│ ├ touched {time} → ■ touched {time}
+│ ├ buried         → ■ buried
+│ ├ released       → ■ released
+│ ├ missing        → ■ missing
+│ ├ overflow       → ■ overflow
 │ └ blocked {cause} →
 │   ┆ line.status ← state.blocked {cause}
 │   ┆ ■ blocked {cause}
