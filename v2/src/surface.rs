@@ -9928,15 +9928,13 @@ impl Elaborator {
             || operation == "total_order"
     }
 
-    /// `x := ω(ā)` binds the one field of the one alternative of `ω`
-    /// ([U6]): the decision `Δ ω(ā′) ▸ a {x}`.
+    /// [U6] A control supplying the whole value has one alternative with
+    /// one field. Bind the field directly or assign it under that arm.
     #[allow(clippy::too_many_arguments)]
-    fn elaborate_short_bind(
+    fn elaborate_short_call(
         &mut self,
         line: u32,
-        mutable: bool,
-        name: &str,
-        ty: Option<&Type>,
+        slot: ValueSlot,
         operation: &str,
         arguments: &[Expr],
         selection: &Selector,
@@ -9964,40 +9962,65 @@ impl Elaborator {
         } else {
             return fail(line, "C1", format!("`{operation}` is not a control"));
         };
+        let description = || match &slot {
+            ValueSlot::Bind { name, .. } => format!("`{name} := {operation}(…)` binds"),
+            ValueSlot::Assign(name) => format!("`{name} ← {operation}(…)` assigns"),
+            ValueSlot::AssignPlace(place) => {
+                format!("`{} ← {operation}(…)` assigns", format_place_inline(place))
+            }
+        };
         let [alternative] = contract.alternatives.as_slice() else {
             return fail(
                 line,
                 "U6",
                 format!(
-                    "`{name} := {operation}(…)` binds the one field of the one alternative of an operation that has exactly that, and `{operation}` has {} alternatives; decide it with `Δ`",
+                    "{} the one field of the one alternative of an operation that has exactly that, and `{operation}` has {} alternatives; decide it with `Δ`",
+                    description(),
                     contract.alternatives.len()
                 ),
             );
         };
-        if alternative.fields.len() != 1 {
+        let [field] = alternative.fields.as_slice() else {
             return fail(
                 line,
                 "U6",
                 format!(
-                    "`{name} := {operation}(…)` binds the one field of the one alternative of an operation that has exactly that, and `{}` of `{operation}` has {} fields; decide it with `Δ`",
+                    "{} the one field of the one alternative of an operation that has exactly that, and `{}` of `{operation}` has {} fields; decide it with `Δ`",
+                    description(),
                     alternative.name,
                     alternative.fields.len()
                 ),
             );
-        }
+        };
+        let (pattern, body) = match slot {
+            ValueSlot::Bind { mutable, name, ty } => (Pattern { mutable, name, ty }, Vec::new()),
+            slot => {
+                // The caller supplies no name for this field. Transfer it
+                // once, using the same assignment checks as in [U26].
+                let name = ctx.fresh_hidden_var();
+                let mut value = Expr::Name(name.clone());
+                if self.holds_obligation(&field.ty) {
+                    value = Expr::Move(Box::new(value));
+                }
+                (
+                    Pattern {
+                        mutable: false,
+                        name,
+                        ty: None,
+                    },
+                    vec![slot.statement(line, value)],
+                )
+            }
+        };
         let arm = SurfaceArm {
             line,
             written_head: None,
             written: None,
             is_group: false,
             name: alternative.name.clone(),
-            patterns: Some(vec![Pattern {
-                mutable,
-                name: name.to_string(),
-                ty: ty.cloned(),
-            }]),
+            patterns: Some(vec![pattern]),
             // No path name: the history goes on, as after a call statement.
-            target: ArmTarget::Block(Vec::new()),
+            target: ArmTarget::Block(body),
         };
         let core_operation = core_operation.as_str();
         self.elaborate_resolved_decision(
@@ -10129,11 +10152,43 @@ impl Elaborator {
                 ty,
                 value: Expr::Call(operation, arguments),
             } if self.is_operation(operation, arguments, &ctx.scopes) => {
-                self.elaborate_short_bind(
+                self.elaborate_short_call(
                     *line,
-                    *mutable,
-                    name,
-                    ty.as_ref(),
+                    ValueSlot::Bind {
+                        mutable: *mutable,
+                        name: name.clone(),
+                        ty: ty.clone(),
+                    },
+                    operation,
+                    arguments,
+                    selection,
+                    ctx,
+                    out,
+                )?;
+            }
+            SurfaceStmt::Assign {
+                line,
+                name,
+                value: Expr::Call(operation, arguments),
+            } if self.is_operation(operation, arguments, &ctx.scopes) => {
+                self.elaborate_short_call(
+                    *line,
+                    ValueSlot::Assign(name.clone()),
+                    operation,
+                    arguments,
+                    selection,
+                    ctx,
+                    out,
+                )?;
+            }
+            SurfaceStmt::AssignPlace {
+                line,
+                target,
+                value: Expr::Call(operation, arguments),
+            } if self.is_operation(operation, arguments, &ctx.scopes) => {
+                self.elaborate_short_call(
+                    *line,
+                    ValueSlot::AssignPlace(target.clone()),
                     operation,
                     arguments,
                     selection,

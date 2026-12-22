@@ -4155,3 +4155,143 @@ fn the_implementation_limit_is_shared_by_the_files_of_the_program_rs46() {
         "at most 1024 concrete trait implementations",
     );
 }
+
+// The result of the short call goes through one fresh binder. In the
+// unqualified case calling the cell constructor would give 5 instead.
+#[test]
+fn the_assignment_calls_the_same_control_as_the_binding_rs42() {
+    for name in ["choose", "cell"] {
+        let control = format!(
+            "pub control {name}(x:u32) ■ chosen {{k:cell<u32>}}
+│ ■ chosen {{cell(x +% 2)}}
+╵"
+        );
+        for callee in [name.to_owned(), format!("unit.{name}")] {
+            for (prepare, place, finish) in [
+                ("~current:cell<u32> := cell(u32(0))", "current", ""),
+                (
+                    "~row := holder {cell(u32(0))}",
+                    "row.k",
+                    "│ holder {current} := row\n",
+                ),
+            ] {
+                let entry = format!(
+                    "struct holder {{k:cell<u32>}}
+
+pub control sample() ■ answer {{n:u32}}
+│ _v0:u32 := 5
+│ {prepare}
+│ next := {callee}(_v0)
+│ ? contents(next) ≠ 7 → ■ answer {{98}}
+│ {place} ← {callee}(_v0)
+{finish}│ ■ answer {{contents(current)}}
+╵"
+                );
+                if callee == name {
+                    done_and_accepted_rs29(
+                        &format!("{control}\n\n{entry}"),
+                        "pub struct item {x:u32}",
+                    );
+                } else {
+                    done_and_accepted_rs29(&entry, &control);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn one_field_of_one_alternative_can_supply_an_indexed_place_rs42() {
+    let entry = "struct row {items:[u32]}
+
+pub control sample() ■ answer {n:u32}
+│ ~r := row {[0, 3]}
+│ r.items[0] ← unit.choose(r.items[1])
+│ ■ answer {r.items[0]}
+╵";
+    let library = "pub control choose(x:u32) ■ found {v:u32}
+│ ■ found {x +% 4}
+╵";
+    done_and_accepted_rs29(entry, library);
+    for (contract, value, reason) in [
+        ("found {v:u32} │ other", "found {x}", "has 2 alternatives"),
+        ("found {v:u32, w:u32}", "found {x, x}", "has 2 fields"),
+        ("found", "found", "has 0 fields"),
+    ] {
+        let library = format!("pub control choose(x:u32) ■ {contract}\n│ ■ {value}\n╵");
+        refused_rs29(entry, &library, "U6", reason);
+        let plain = "pub control sample() ■ answer {n:u32}
+│ ~y:u32 := 0
+│ y ← unit.choose(3)
+│ ■ answer {y}
+╵";
+        refused_rs29(plain, &library, "U6", reason);
+    }
+}
+
+#[test]
+fn the_single_result_is_moved_once_after_the_call_rs42() {
+    fn done_and_accepted(source: &str) {
+        let run = script::check_surface(source);
+        assert!(run.failures.is_empty(), "{:?}", run.failures);
+        assert_eq!((run.runs, run.compared), (1, 1));
+        let program = villanelle_v2::load_surface(source).unwrap();
+        check::check(&program).unwrap().revalidate().unwrap();
+    }
+    fn stuck_and_rejected(source: &str, state: &str, clause: &str) {
+        let run = script::check_surface(source);
+        assert!(run.failures.is_empty(), "{:?}", run.failures);
+        assert_eq!(run.runs, 1);
+        assert_eq!(
+            run.stuck.iter().map(String::as_str).collect::<Vec<_>>(),
+            [state]
+        );
+        let program = villanelle_v2::load_surface(source).unwrap();
+        let err = check::check(&program).expect_err("lost ticket");
+        assert_eq!(err.clause, clause, "{err}");
+    }
+    let source = "extern resource ticket
+extern control close(t:ticket) ■ closed
+
+control pass<t>(v:t) ■ result {k:t}
+│ ■ result {v}
+╵
+
+control replace(previous:ticket, v:ticket) ■ result {k:ticket}
+│ close(▾previous)
+│ ■ result {▾v}
+╵
+
+pub control sample(first:ticket, other:ticket) ■ answer {n:u32}
+│ ~current:ticket := ▾first
+│ current ← replace(▾current, ▾other)
+│ close(▾current)
+│ ■ answer {7}
+╵";
+    let success = "//! run sample(ticket#1, ticket#2) with [close -> closed; close -> closed] => done answer {7} trace [close(ticket#1) -> closed; close(ticket#2) -> closed]";
+    done_and_accepted(&format!("{source}\n{success}\n"));
+    let pass = source.replace("replace(▾current, ▾other)", "pass(▾other)");
+    let moved = pass.replace("│ current ←", "│ close(▾current)\n│ current ←");
+    done_and_accepted(&format!("{moved}\n{success}\n"));
+    stuck_and_rejected(
+        &format!("{pass}\n//! run sample(ticket#1, ticket#2) => stuck X5 E-Assign\n"),
+        "X5 E-Assign",
+        "O4",
+    );
+    let twice = source.replace("│ ■ answer", "│ close(▾current)\n│ ■ answer");
+    stuck_and_rejected(
+        &format!(
+            "{twice}\n//! run sample(ticket#1, ticket#2) with [close -> closed; close -> closed] => stuck X2 E-Var\n"
+        ),
+        "X2 E-Var",
+        "O2",
+    );
+    let leak = source.replace("│ close(▾current)\n", "");
+    stuck_and_rejected(
+        &format!(
+            "{leak}\n//! run sample(ticket#1, ticket#2) with [close -> closed] => stuck X5 E-Scope\n"
+        ),
+        "X5 E-Scope",
+        "O5",
+    );
+}

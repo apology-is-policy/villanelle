@@ -1766,7 +1766,7 @@ impl Renamer<'_> {
         Ok(())
     }
 
-    /// [U6] A call supplying the whole value of a binding can
+    /// [U6] A call supplying the whole value of a binding or assignment can
     /// be a control, even if an expression of that name remains
     /// available inside another expression (surface section 4.3).
     fn binding_value(&mut self, value: &mut Expr, line: u32) -> Done {
@@ -1827,7 +1827,7 @@ impl Renamer<'_> {
             }
             SurfaceStmt::Assign { line, name, value } => {
                 self.variable(name, *line)?;
-                self.expr(value, *line)
+                self.binding_value(value, *line)
             }
             SurfaceStmt::AssignPlace {
                 line,
@@ -1835,7 +1835,7 @@ impl Renamer<'_> {
                 value,
             } => {
                 self.place(target, *line)?;
-                self.expr(value, *line)
+                self.binding_value(value, *line)
             }
             SurfaceStmt::Oblige { line, formula } => self.expr(formula, *line),
             SurfaceStmt::Test {
