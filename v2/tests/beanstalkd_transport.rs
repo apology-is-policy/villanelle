@@ -1001,3 +1001,12 @@ fn each_kick_is_written_before_either_waiter_gets_the_job() {
         144,
     );
 }
+
+#[test]
+fn a_stopped_queue_returns_claims_without_offering_another_job() {
+    check_transport(
+        "tests/beanstalkd/log_halt.rails",
+        include_str!("beanstalkd/log_halt.rails"),
+        60,
+    );
+}

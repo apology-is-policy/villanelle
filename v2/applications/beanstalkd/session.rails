@@ -19,7 +19,7 @@ import "tubes.rails" as catalog
 pub struct queue {
     pool: store.pool, tubes: catalog.directory, scheduler: heads.tracker,
     people: activity.population,
-    commands: activity.requests, files: journal.sample, issued: u64, waiting: u32
+    commands: activity.requests, files: journal.sample, issued: u64, waiting: u32, halted: bool
 }
 
 pub control create() ■ made {common: cell<queue>}
@@ -29,7 +29,22 @@ pub control create() ■ made {common: cell<queue>}
 │ Δ activity.create(): made {people}
 │ Δ activity.empty(): made {commands}
 │ Δ journal.memory(): made {files}
-│ ■ made {cell(queue {pool, tubes, scheduler, people, commands, files, 0, 0})}
+│ ■ made {cell(queue {pool, tubes, scheduler, people, commands, files, 0, 0, false})}
+╵
+
+┄ A writer can fail after a job has changed in memory. Until
+┄ the last worker leaves, callers may collect replies and
+┄ return reservations. They may not offer another job.
+pub control halt(common: &cell<queue>) ■ stopped
+│ q: &~queue := ~open(common)
+│ q.halted ← true
+│ ■ stopped
+╵
+
+pub control accepting(common: &cell<queue>) ■ running │ stopped
+│ q: &~queue := ~open(common)
+│ ? q.halted → ■ stopped
+│ ■ running
 ╵
 
 pub control record(common: &cell<queue>, op: activity.operation) ■ counted

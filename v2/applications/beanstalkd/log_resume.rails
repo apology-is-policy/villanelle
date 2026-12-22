@@ -28,6 +28,6 @@ pub control prepare(state: records.book, now: i64, writer: u32, limit: u32)
 │ Δ activity.create(): made {people}
 │ Δ activity.empty(): made {commands}
 │ files := journal.sample {oldest, writer, 0, 0, limit}
-│ queue := session.queue {pool, tubes, scheduler, people, commands, files, 0, 0}
+│ queue := session.queue {pool, tubes, scheduler, people, commands, files, 0, 0, false}
 │ ■ ready {queue, reservation {last, capacity, tail}}
 ╵
