@@ -1,0 +1,57 @@
+import "log_capture.rails" as sample
+import "inspect.rails" as change_job
+import "log_commit.rails" as save
+import "log_publish.rails" as view
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/log_writers.rails" as series
+
+┄ Hold the same job, directory and header buffer across writes.
+┄ Modes 3 and 4 spend the deletion left by a migration or an update.
+control history(w: &~series.writers, action: u8, mode: u8)
+    ■ seen {tag: u8, file: u32} │ broken
+    uses file.write
+│ Δ sample.setup(0): made {~pool, ~d} │ failed → ■ broken
+│ ~header: [u8] := []
+│ key := jobs.ticket {2, 1}
+│ Δ save.record(~w, ~pool, d, key, 0, ~header): seen {first, point, errors}
+│ ? first ≠ 0 →
+│ ┆ Δ view.source(pool, key): seen {file}
+│ ┆ ■ seen {first, file}
+│ ? len(d.states) ≤ 2 ∨ mode > 4 → ■ broken
+│ Δ change_job.step(~pool, ~d.states[2], key, action): changed │ failed → ■ broken
+│ edit: u8 := ? mode > 2 → mode - 2 │ mode + 1
+│ Δ save.record(~w, ~pool, d, key, edit, ~header): seen {tag, last, secondary}
+│ ? tag ≠ 0 ∨ mode < 3 →
+│ ┆ Δ view.source(pool, key): seen {file}
+│ ┆ ■ seen {tag, file}
+│ Δ save.record(~w, ~pool, d, key, 3, ~header): seen {final_tag, point3, errors3}
+│ Δ view.source(pool, key): seen {file}
+│ ■ seen {final_tag, file}
+╵
+
+pub control pair(action: u8, mode: u8, limit: u32)
+    ■ seen {tag: u8, file: u32, first: u32, current: u32, future: u32}
+    ■ broken
+    uses file.write
+│ Δ series.restore(8, limit, 0)
+│ ├ opened {~w}
+│ ├ unsupported  → ■ broken
+│ ├ too_small    → ■ broken
+│ ├ exhausted    → ■ broken
+│ ├ inconsistent → ■ broken
+│ ├ exists       → ■ broken
+│ └ failed       → ■ broken
+│ Δ history(~w, action, mode)
+│ ├ seen {tag, file}
+│ └ broken →
+│   ┆ Δ series.close(▾w, true): closed │ failed → ■ broken
+│   ┆ ■ broken
+│ ? len(w.files) = 0 ∨ len(w.files) > 2 →
+│ ┆ Δ series.close(▾w, true): closed │ failed → ■ broken
+│ ┆ ■ broken
+│ first := w.first
+│ current := w.files[0].reserved
+│ future: u32 := ? len(w.files) = 2 → w.files[1].reserved │ 0
+│ Δ series.close(▾w, true): closed │ failed → ■ broken
+│ ■ seen {tag, file, first, current, future}
+╵

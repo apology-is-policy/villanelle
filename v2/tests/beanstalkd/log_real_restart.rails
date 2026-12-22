@@ -1,0 +1,16 @@
+import "log_real_rotate.rails" as sample
+import "log_session.rails" as startup
+
+pub control write_pair(action: u8, mode: u8, limit: u32)
+    ■ seen {tag: u8, file: u32, first: u32, current: u32, future: u32}
+    ■ broken
+    uses file.write
+│ forward sample.pair(action, mode, limit)
+╵
+
+pub control after_restart(now: i64)
+    ■ seen {values: [u64], name: string, data: [u8]}
+    ■ refused │ unsupported │ too_small │ exhausted │ inconsistent
+    uses file.read
+│ forward startup.inspect(601, now, 2)
+╵
