@@ -8104,8 +8104,8 @@ wrong reading, and no comparison between them can show it. The other 36 are
 stated as Astra recorded them. On the same day the tests that come with the
 repairs were run on the published source: 122 of 124 fail there, among them at
 least one for each of the 38 faults that have a repair.
-Three of the 41 have no repair, since each asks the author a question about
-the language: whether `x := u32(n)` calls the file's own control `u32` (RS59),
+Three of the 41 had no repair then, since each asked the author a question about
+the language (answered on 22 December 2026, below): whether `x := u32(n)` calls the file's own control `u32` (RS59),
 whether a capture may write its type (RS63), and what type a capture has where
 an outcome and a control of one name have different contracts (RS64).
 
@@ -8176,8 +8176,15 @@ one type keep their own. [`rs58.rails`](review-names/rs58.rails) gives 22.
 
 RS60 to RS62 and RS65 to RS67 were closed on 22 December 2026 (oracle 16.616).
 They are corrections: inferred contracts and inferred instances have the types
-and origins that written ones have. RS59, RS63 and RS64 stay open until the
-author has decided them.
+and origins that written ones have. RS59, RS63 and RS64 were closed on
+22 December 2026, when the author had decided them (oracle 16.642): a control of the
+file comes before every built-in expression of its name in a bind, a capture may
+write its type, and an outcome and a control of one name have one contract. The old
+expectations of four tests in `v2/tests/modules.rs` were wrong by these answers, and
+were changed with the reason in place: `a_trait_cannot_capture_a_control_that_lends_a_result_rs31`,
+`an_inferred_result_is_checked_once_the_contract_is_known_rs30`,
+`the_control_and_its_matching_outcome_keep_one_spelling_rs29` and
+`the_formatter_keeps_a_call_that_a_bound_or_a_control_names_u20`.
 
 **RS68. A trait accepts a control with a callable parameter.** *Closed.* Found on
 22 December 2026 while breaking the repairs above line by line. [W14] of the core
@@ -9698,8 +9705,9 @@ measurements of the study of heads (16.604) are Astra's, not repeated.
 the reader gives names their meaning (oracle sections 16.607 to 16.616), and
 RS68, which came out of the breaks below. Astra found the 41 and drafted most of
 the repairs. They were read, corrected and tested again before they were
-committed. RS59, RS63 and RS64 need a decision about the language and stay open,
-as does RS69, the names that a message shows.
+committed. RS59, RS63 and RS64 needed a decision about the language and stayed open
+then, as did RS69, the names that a message shows. All four are closed since
+(section 8).
 
 Each commit has a strict run of its own on hosted Linux machines, with
 formatting, lints, every test, the conformance suite, the certificates and the

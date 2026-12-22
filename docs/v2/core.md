@@ -1894,7 +1894,12 @@ are floats of one type. An operand is given by value, as `&p` or as `&~p`, as th
   use, each once, and all `□ a` of one loop agree on the payload types of `a`.
 - **[C4]** `x := capture ω(ō)` gives `x` the type `outcome⟨K⟩` for the contract
   `K` of `ω`. The type is written so for a declared outcome too. `K` alone in
-  the place of a type is a struct or a variant.
+  the place of a type is a struct or a variant. An outcome and a control may have
+  one name only where they have the same alternatives in the same order with
+  payloads of the same types, so that `outcome⟨K⟩` has one meaning. The result of a
+  built-in operation has a type for each instance, and that of a callable
+  parameter one of its own. No other outcome is taken for having the same
+  alternatives.
 
 ### 7.4 Ownership
 
@@ -3077,3 +3082,4 @@ and what asked for it:
 | 22 December 2026 | [C1] reserves `old`, `box` and `tasks` among the callables. | The author's choice of 20 December (RS47, oracle 16.613). |
 | 22 December 2026 | Section 3 says what the bare call and the method form of `len`, `clone`, `count` and `trim` mean where the program declares the name. | A printed program could read back with another meaning (RS56, oracle 16.615). |
 | 22 December 2026 | Section 6.6 says that the conditions of the contracts of checked arithmetic state both alternatives, and the prelude writes them. | The contracts said nothing of `overflow`, nor of what a product and a quotient are, so no program could prove an overflow away (RC62, oracle 16.640). |
+| 22 December 2026 | [C4] refuses an outcome and a control of one name with different contracts, and says that a captured result never has the type of another outcome with the same alternatives. | The author's choice of that day (RS64, oracle 16.642). |

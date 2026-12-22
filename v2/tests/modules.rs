@@ -1738,7 +1738,7 @@ pub control unpack(inbox: outcome<signal>) ■ answer {n: u32}
     let caller = entry.replace("capture unit.signal(", "capture unit.different(");
     refused_rs29(&caller, &renamed, "C1", "has the type outcome");
     let changed = library.replace("■ signal\n│ ■ answer", "■ ready {n: u32}\n│ ■ ready");
-    refused_rs29(entry, &changed, "C1", "has the type outcome");
+    refused_rs29(entry, &changed, "C4", "would name two contracts");
 }
 
 #[test]
@@ -2004,8 +2004,9 @@ control source() ■ auto
             bad = bad.replace("zero {a}", "zero {▾a}");
         }
         refused_rs29(&entry, &bad, clause, "the parameter `ticket`");
-        // A declared outcome of that name takes precedence over the control.
-        done_and_accepted_rs29(&entry, &format!("{bad}\n\noutcome seen: success"));
+        // An outcome of that name with another contract is refused (RS64).
+        let pair = format!("{bad}\n\noutcome seen: success");
+        refused_rs29(&entry, &pair, "C4", "would name two contracts");
         let actual = format!("outcome seen: ok {{k: {ty}<u32>}}\n\n{library}");
         refused_rs29(&entry, &actual, clause, "the parameter `ticket`");
     }
@@ -2200,9 +2201,10 @@ trait watcher
         ] {
             let bad = format!("{library}\n\n{declaration}");
             refused_rs29(&entry, &bad, "T6", "holds a borrow or a view");
-            // With a declared outcome of that name the type captures
-            // the outcome, even when the control has a borrowed result.
-            done_and_accepted_rs29(&entry, &format!("{bad}\n\noutcome present: yes {{v: u32}}"));
+            // An outcome of that name cannot stand in for the control's
+            // contract, which lends (RS64).
+            let pair = format!("{bad}\n\noutcome present: yes {{v: u32}}");
+            refused_rs29(&entry, &pair, "C4", "would name two contracts");
         }
     }
 }
@@ -4997,15 +4999,21 @@ fn the_contents_of_a_boolean_cell_can_be_a_decision_rs53() {
 
 #[test]
 fn a_host_control_of_another_file_can_supply_the_whole_value_rs54() {
-    for name in ["len", "clone", "count", "contents", "is_scalar_boundary"] {
+    for name in [
+        "len",
+        "clone",
+        "count",
+        "contents",
+        "is_scalar_boundary",
+        "trim",
+        "u32",
+        "f64",
+    ] {
         let host = format!("extern control {name}(x:u32) ■ chosen {{n:u32}} uses io");
         let script = format!(
             "//! run sample() with [{name} -> chosen {{7}}] => done answer {{7}} trace [{name}(3) -> chosen {{7}}]"
         );
         for form in ["decide", "bind", "assign"] {
-            if name == "is_scalar_boundary" && form != "decide" {
-                continue;
-            }
             let action = match form {
                 "decide" => format!("Δ {name}(x): chosen {{n}}"),
                 "bind" => format!("n:u32 := {name}(x)"),
@@ -7529,12 +7537,17 @@ fn the_formatter_keeps_a_call_that_a_bound_or_a_control_names_u20() {
 
 pub control sample() ■ answer {n: u32}
 │ s := " a "
-│ n := trim(s)
+│ n := s.trim()
+│ xs: [u32] := [1]
+│ m := trim(xs)
+│ ? n ≠ "a" ∨ m ≠ 0 → ■ answer {99}
 │ ■ answer {7}
 ╵"#,
         SPARE,
     );
-    assert!(written.contains("s.trim()"), "{written}");
+    // The bare call is the file's own (RS59), and the method the built-in one.
+    assert!(written.contains("n := s.trim()"), "{written}");
+    assert!(written.contains("m := trim(xs)"), "{written}");
     let written = formatted_calls(
         "trait sized
 │ control trim(with: &self) ■ got {n: u32}
@@ -7695,4 +7708,172 @@ pub control look(m: &u32 ⇀ outcome<len>) ■ got {n: u32}
     );
     assert!(header.contains("map_u32_len"), "{header}");
     assert!(!header.contains("entry__len"), "{header}");
+}
+
+// The author's choice of 22 December 2026: in a bind or an assignment a control
+// of the file comes before the built-in expression of its name, whichever that
+// is. Inside a larger expression, and in another file, the built-in is meant.
+#[test]
+fn a_bind_calls_the_control_of_a_built_in_expression_s_name_rs59() {
+    let entry = r#"control u32(n: u64) ■ made {n: u32}
+│ ■ made {1}
+╵
+
+control f32(n: u64) ■ made {n: u32}
+│ ■ made {2}
+╵
+
+control trim(t: &string) ■ made {n: u32}
+│ ■ made {4}
+╵
+
+control is_scalar_boundary(t: &string, at: usize) ■ made {n: u32}
+│ ■ made {8}
+╵
+
+pub control sample() ■ answer {n: u32}
+│ big: u64 := 300
+│ s := "  é "
+│ a := u32(big)
+│ b := f32(big)
+│ c := trim(s)
+│ d := is_scalar_boundary(s, 3)
+│ ? a +% b +% c +% d ≠ 15 → ■ answer {90}
+│ ~e: u32 := 0
+│ e ← u32(big)
+│ ? e ≠ 1 → ■ answer {91}
+│ ? s.trim() ≠ "é" ∨ is_scalar_boundary(s, 3) → ■ answer {92}
+│ ? e +% u32(big) ≠ 301 → ■ answer {93}
+│ Δ unit.own(200): made {f}
+│ ? f ≠ 200 → ■ answer {94}
+│ ■ answer {7}
+╵"#;
+    let library = "pub control own(n: u8) ■ made {n: u32}
+│ x := u32(n)
+│ ■ made {x}
+╵";
+    let written = formatted_calls(entry, library);
+    for line in ["c := trim(s)", "s.trim() ≠", "a := u32(big)"] {
+        assert!(written.contains(line), "{written}");
+    }
+    // Without the controls each name is the built-in one again.
+    let plain = "pub control sample() ■ answer {n: u32}
+│ big: u64 := 300
+│ s := \"  é \"
+│ a := u32(big)
+│ c := trim(s)
+│ d := is_scalar_boundary(s, 3)
+│ ? a ≠ 300 ∨ c ≠ \"é\" ∨ d → ■ answer {90}
+│ ■ answer {7}
+╵";
+    done_and_accepted_rs29(plain, "pub struct spare {x:u32}");
+}
+
+#[test]
+fn a_capture_writes_the_type_of_its_result_rs63() {
+    let entry = "outcome shared: go {n: u32} │ stop
+
+control signal(n: u32) ■ go {n: u32} │ stop
+│ ? n > 3 → ■ go {n}
+│ ■ stop
+╵
+
+control named(n: u32) ■ shared
+│ ? n > 3 → ■ go {n}
+│ ■ stop
+╵
+
+pub control sample() ■ answer {n: u32}
+│ x: outcome<signal> := capture signal(4)
+│ ~y: outcome<named> := capture named(3)
+│ z: outcome<unit.far> := capture unit.far(3)
+│ ~got: u32 := 0
+│ y ← ▾x
+│ Δ ▾y
+│ ├ go {n} → got ← n
+│ └ stop
+│ Δ ▾z: hit {m}
+│ ■ answer {got +% m}
+╵";
+    let library = "pub control far(n: u32) ■ hit {n: u32}
+│ ■ hit {n}
+╵";
+    // `signal` and `named` have contracts of the same alternatives, and each
+    // is a type of its own.
+    refused_rs29(entry, library, "C1", "outcome⟨signal⟩");
+    let entry = entry.replace("│ y ← ▾x\n", "│ Δ ▾x\n│ ├ go {k} → got ← k\n│ └ stop\n");
+    let entry = entry.replace("named(3)", "named(4)");
+    let written = formatted_calls(&entry, library);
+    for line in [
+        "x: outcome<signal> := capture signal(4)",
+        "~y: outcome<named> := capture named(4)",
+        "z: outcome<unit.far> := capture unit.far(3)",
+    ] {
+        assert!(written.contains(line), "{written}");
+    }
+    for (from, to, part) in [
+        ("x: outcome<signal>", "x: outcome<named>", "outcome⟨signal⟩"),
+        (
+            "x: outcome<signal>",
+            "x: outcome<shared>",
+            "outcome⟨signal⟩",
+        ),
+        ("x: outcome<signal>", "x: u32", "outcome⟨signal⟩"),
+    ] {
+        refused_rs29(&entry.replace(from, to), library, "C4", part);
+    }
+}
+
+#[test]
+fn an_outcome_and_a_control_of_one_name_have_one_contract_rs64() {
+    let program = |outcome: &str, control: &str| {
+        format!(
+            "outcome other: go {{n: u32}} │ stop
+outcome signal: {outcome}
+
+control signal(n: u32) ■ {control}
+│ ? n > 3 → ■ go {{n}}
+│ ■ stop
+╵
+
+control relay(x: outcome<signal>) ■ got {{n: u32}}
+│ Δ ▾x
+│ ├ go {{n}} → ■ got {{n}}
+│ └ stop → ■ got {{99}}
+╵
+
+pub control sample() ■ answer {{n: u32}}
+│ x := capture signal(7)
+│ Δ relay(▾x): got {{n}}
+│ ■ answer {{n}}
+╵"
+        )
+    };
+    let library = "pub struct spare {x:u32}";
+    let same = "go {n: u32} │ stop";
+    done_and_accepted_rs29(&program(same, same), library);
+    done_and_accepted_rs29(&program(same, "signal"), library);
+    done_and_accepted_rs29(&program("go {other: u32} │ stop", same), library);
+    for outcome in [
+        "go {n: u8} │ stop",
+        "go {n: u32}",
+        "go {n: u32, m: u32} │ stop",
+        "stop │ go {n: u32}",
+        "gone {n: u32} │ stop",
+    ] {
+        // Without `relay`, whose arms the reader would refuse first.
+        let text = program(outcome, same);
+        let relay = text.find("control relay").unwrap();
+        let sample = text.find("pub control sample").unwrap();
+        let text = format!("{}{}", &text[..relay], &text[sample..]).replace(
+            "│ Δ relay(▾x): got {n}\n│ ■ answer {n}",
+            "│ Δ ▾x\n│ ├ go {n} → ■ answer {n}\n│ └ stop → ■ answer {99}",
+        );
+        refused_rs29(&text, library, "C4", "two contracts");
+    }
+    // Two files are two names.
+    done_and_accepted_rs29(
+        &program(same, same),
+        "pub outcome signal: go {n: u8}\n\npub struct spare {x: u32}",
+    );
 }
