@@ -404,6 +404,9 @@ even if the operating system already released the descriptor.
 The fault release entry frees the same resources. Neither retries
 the close.
 
+`queue_admit` does the same for a socket that `accept` has just given.
+It does not ask for the peer, which can have left by then.
+
 ## Pending reads
 
 The read host lends a poll interest until completion or withdrawal.
@@ -464,6 +467,12 @@ indication without a connection. A peer that the host cannot adopt
 is closed, and the accept waits for the next. Withdrawing the wait
 accepts nothing. On `accepted` the caller owns the connection.
 
+A peer can send a job and close before its connection is accepted.
+The connection is taken all the same and the job is kept, as in the
+original. Darwin sets no option on a Unix socket whose peer has
+closed, so the listener declines SIGPIPE and its connections have
+that from it.
+
 Where the process has no descriptor or memory for the pending peer
 (`EMFILE`, `ENFILE`, `ENOBUFS`, `ENOMEM`), the peer stays in the
 backlog and the listener rests for a tenth of a second before it
@@ -485,7 +494,9 @@ line for each; it was not tried on Linux.
 From `v2`, run `cargo test --test beanstalkd_server`. Its cases
 `resets` and `idle` (`tests/admission.rs`) reset forty peers before
 their accept and hold ninety idle peers against a table of 64
-descriptors.
+descriptors. `resets` and `tests/endpoints.rs` also have a peer that
+sends a job and closes before the accept, over TCP and over a Unix
+socket.
 
 ## Sharing the tube directory
 

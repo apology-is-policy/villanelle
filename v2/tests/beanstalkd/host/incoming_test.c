@@ -9,7 +9,9 @@
 #include <fcntl.h>
 #include <netinet/in.h>
 #include <poll.h>
+#include <string.h>
 #include <sys/socket.h>
+#include <sys/un.h>
 #include <unistd.h>
 
 static int accepts, error, refuse, spares, full_table;
@@ -39,7 +41,7 @@ static void *adopt(int fd) {
         CHECK(close(fd) == 0);
         return NULL;
     }
-    return queue_adopt(fd);
+    return queue_admit(fd);
 }
 
 /* The descriptor that the host asks for before each accept. */
@@ -54,9 +56,9 @@ static int spare(int fd) {
 
 #define accept admit_peer
 #define dup spare
-#define queue_adopt adopt
+#define queue_admit adopt
 #include "incoming.c"
-#undef queue_adopt
+#undef queue_admit
 #undef dup
 #undef accept
 
@@ -75,6 +77,53 @@ static void eof(int fd) {
     char c;
     CHECK(read(fd, &c, 1) == 0);
     CHECK(close(fd) == 0);
+}
+
+/* The bytes of a peer, its end or its reset, once the system has it. */
+static ssize_t receive(int fd, char *data, size_t length) {
+    struct pollfd interest = {fd, POLLIN, 0};
+    CHECK(poll(&interest, 1, 2000) == 1);
+    return read(fd, data, length);
+}
+
+/* The peer sends three bytes and leaves before its connection is
+ * taken. They are still read, also where the peer reset it. */
+static void leave(const void *listener, int peer, int reset) {
+    CHECK(write(peer, "job", 3) == 3);
+    struct linger abort = {reset, 0};
+    CHECK(setsockopt(peer, SOL_SOCKET, SO_LINGER, &abort, sizeof abort) == 0);
+    CHECK(close(peer) == 0);
+    void *client = NULL;
+    struct vn2_wait_queue_accept request = {NULL, &listener, &client};
+    vn2_start_queue_accept(&request);
+    CHECK(vn2_pick_waiting(&request.host_state, 1) == 0);
+    CHECK(vn2_complete_queue_accept(&request) == VN2_QUEUE_ACCEPT_ACCEPTED && client);
+    int fd = queue_fd(client);
+#ifdef SO_NOSIGPIPE
+    int on = 0;
+    socklen_t len = sizeof on;
+    CHECK(getsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, &len) == 0 && on);
+#endif
+    char data[4];
+    CHECK(receive(fd, data, sizeof data) == 3 && !memcmp(data, "job", 3));
+    ssize_t end = receive(fd, data, 1);
+    CHECK(end == 0 || (reset && end < 0 && errno == ECONNRESET));
+    CHECK(vn2_ext_queue_close(client) == VN2_QUEUE_CLOSE_CLOSED);
+}
+
+static void leave_local(void) {
+    char directory[] = "/tmp/vn2-leaver-XXXXXX";
+    CHECK(mkdtemp(directory));
+    struct sockaddr_un addr = {.sun_family = AF_UNIX};
+    int length = snprintf(addr.sun_path, sizeof addr.sun_path, "%s/queue", directory);
+    vn2_slice name = {addr.sun_path, length};
+    void *listener;
+    CHECK(vn2_ext_queue_local(&name, &listener) == VN2_QUEUE_LOCAL_LISTENING);
+    int peer = socket(AF_UNIX, SOCK_STREAM, 0);
+    CHECK(peer >= 0 && connect(peer, (struct sockaddr *)&addr, sizeof addr) == 0);
+    leave(listener, peer, 0);
+    CHECK(vn2_ext_queue_unlisten(listener) == VN2_QUEUE_UNLISTEN_CLOSED);
+    CHECK(rmdir(directory) == 0);
 }
 
 int main(void) {
@@ -191,7 +240,10 @@ int main(void) {
     error = EINTR;
     CHECK(vn2_call_admit(&socket) == VN2_ADMIT_CLOSED && accepts == tried + 2);
     eof(peer);
+    leave(listener, connect_peer(port), 0);
+    leave(listener, connect_peer(port), 1);
     CHECK(vn2_ext_queue_unlisten(listener) == VN2_QUEUE_UNLISTEN_CLOSED);
-    puts("three peers, withdrawal, cancellation, six rests, retries and refusals");
+    leave_local();
+    puts("three peers, three leavers, withdrawal, cancellation, six rests, retries and refusals");
     return 0;
 }

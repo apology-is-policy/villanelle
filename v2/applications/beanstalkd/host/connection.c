@@ -16,22 +16,20 @@ static int prepare(int fd) {
     socklen_t len = sizeof kind;
     if (getsockopt(fd, SOL_SOCKET, SO_TYPE, &kind, &len) < 0 || kind != SOCK_STREAM)
         return -1;
-    struct sockaddr_storage peer;
-    len = sizeof peer;
-    if (getpeername(fd, (struct sockaddr *)&peer, &len) < 0)
-        return -1;
-
-    if (queue_prepare_fd(fd) < 0)
-        return -1;
-#ifdef SO_NOSIGPIPE
-    int on = 1;
-    if (setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof on) < 0)
-        return -1;
-#endif
-    return 0;
+    return queue_prepare_fd(fd) < 0 || queue_decline_sigpipe(fd) < 0 ? -1 : 0;
 }
 
 void *queue_adopt(int fd) {
+    struct sockaddr_storage peer;
+    socklen_t len = sizeof peer;
+    if (fd >= 0 && getpeername(fd, (struct sockaddr *)&peer, &len) < 0) {
+        close(fd);
+        return NULL;
+    }
+    return queue_admit(fd);
+}
+
+void *queue_admit(int fd) {
     if (fd < 0)
         return NULL;
     if (prepare(fd) == 0) {

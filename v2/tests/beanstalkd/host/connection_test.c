@@ -114,6 +114,30 @@ int main(void) {
     CHECK(!queue_adopt(pair[0]));
     gone(pair[0]);
     eof(pair[1]);
-    puts("four retirements and eight refusals");
+    refuse = 0;
+
+    /* The peer of an accepted socket can have left. Darwin takes no
+     * option for that socket, so it needs the one of its listener. */
+    for (int quiet = 0; quiet < 2; quiet++) {
+        CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, pair) == 0);
+#ifdef SO_NOSIGPIPE
+        if (quiet)
+            CHECK(setsockopt(pair[0], SOL_SOCKET, SO_NOSIGPIPE, &quiet, sizeof quiet) == 0);
+#endif
+        CHECK(close(pair[1]) == 0);
+        void *link = queue_admit(pair[0]);
+#ifdef SO_NOSIGPIPE
+        if (!quiet) {
+            CHECK(!link);
+            gone(pair[0]);
+            continue;
+        }
+#endif
+        CHECK(link && queue_fd(link) == pair[0]);
+        CHECK(vn2_ext_queue_close(link) == VN2_QUEUE_CLOSE_CLOSED);
+        gone(pair[0]);
+    }
+    CHECK(!queue_admit(-1) && !closes);
+    puts("four retirements, eight refusals and two departed peers");
     return 0;
 }

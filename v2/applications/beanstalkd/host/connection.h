@@ -6,6 +6,10 @@
  * Pass it to Rails by value or release it through the generated interface. */
 void *queue_adopt(int fd);
 
+/* The same for a socket that accept(2) has just given. Its peer can have
+ * left since, and what it sent before is still to be read. */
+void *queue_admit(int fd);
+
 /* Borrow the descriptor only while the resource is live. */
 int queue_fd(const void *connection);
 

@@ -21467,6 +21467,17 @@ Of two breaks of the changed lines one fails a case. The other takes the limit
 itself where the limit is equal, which is the same number. Drafted by Astra.
 Taking an abandoned name was added in the review: the draft refused it.
 
+The gate on macOS then found RA6. After an accept the host asked for the peer's
+name and set an option on the socket. Darwin refuses both on a Unix socket whose
+peer has closed, so the host dropped the connection. A client that sent a job
+and closed before its connection was accepted lost that job. On both systems the
+same happened to a TCP peer that reset the connection. `queue_admit` takes such
+a connection, and the job is kept. `total-connections` counts it, as the
+original does. The listener now declines SIGPIPE, which its connections have
+from it. Four tests hold this: `incoming_test.c` with three peers that leave
+early, `connection_test.c`, `endpoints.rs` and the case `resets` of
+`admission.rs`.
+
 ### 16.618 A log with several tubes is read into one order, 22 December 2026
 
 Reading the log at a start so far gave every job to the first tube. A full

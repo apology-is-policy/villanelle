@@ -64,7 +64,11 @@ fn fixture(name: &str, sources: &[&str], link: Option<&str>, expected: &str) {
 
 #[test]
 fn the_connection_closes_once_on_return_unwind_or_refusal() {
-    host_test("connection", &[], "four retirements and eight refusals\n");
+    host_test(
+        "connection",
+        &[],
+        "four retirements, eight refusals and two departed peers\n",
+    );
 }
 
 #[test]
@@ -120,7 +124,7 @@ fn the_listener_binds_only_loopback_and_releases_a_failed_setup() {
         "listener",
         &[],
         Some("applications/beanstalkd/listener.rails"),
-        "loopback bind, collision, reuse, eight injected errors and four rests\n",
+        "loopback bind, collision, reuse, an error of each call and four rests\n",
     );
 }
 
@@ -130,7 +134,7 @@ fn the_listener_keeps_a_ready_peer_when_a_wait_is_withdrawn() {
         "incoming",
         &["connection", "read", "write", "wait", "listener"],
         Some("tests/beanstalkd/incoming.rails"),
-        "three peers, withdrawal, cancellation, six rests, retries and refusals\n",
+        "three peers, three leavers, withdrawal, cancellation, six rests, retries and refusals\n",
     );
 }
 
