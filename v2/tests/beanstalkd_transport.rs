@@ -728,3 +728,39 @@ fn first_client_can_read_bodies_and_counts_across_both_log_versions() {
         88,
     );
 }
+
+#[test]
+fn each_initial_log_writer_must_fall_in_the_range_before_creation() {
+    check_transport(
+        "tests/beanstalkd/log_open.rails",
+        include_str!("beanstalkd/log_open.rails"),
+        182,
+    );
+}
+
+#[test]
+fn each_log_writer_slot_keeps_its_position_through_reservations() {
+    check_transport(
+        "tests/beanstalkd/log_slot.rails",
+        include_str!("beanstalkd/log_slot.rails"),
+        113,
+    );
+}
+
+#[test]
+fn the_log_slot_spends_only_after_a_whole_write() {
+    check_transport(
+        "tests/beanstalkd/log_spend.rails",
+        include_str!("beanstalkd/log_spend.rails"),
+        117,
+    );
+}
+
+#[test]
+fn a_failed_close_does_not_stop_later_writers_from_closing() {
+    check_transport(
+        "tests/beanstalkd/log_shutdown.rails",
+        include_str!("beanstalkd/log_shutdown.rails"),
+        94,
+    );
+}
