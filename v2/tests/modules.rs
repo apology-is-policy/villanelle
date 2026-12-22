@@ -83,6 +83,7 @@ const RUNS: &[(&str, usize)] = &[
     ("fieldless.rails", 8),
     ("shadow.rails", 20),
     ("scoped_events.rails", 3),
+    ("two_names.rails", 5),
     ("parent.rails", 2),
 ];
 
@@ -2093,5 +2094,341 @@ control seen() ■ ok
         ("…batch", "…seen", "G2", "is not a declared outcome"),
     ] {
         refused_rs29(&entry, &library.replace(before, after), clause, message);
+    }
+}
+
+#[test]
+fn the_core_cannot_see_a_duplicate_that_is_generic_rs32() {
+    let entry = "pub control sample() ■ answer {n: u32}\n│ ■ answer {7}\n╵";
+    let data = [
+        "pub struct mark<t> {v:t}",
+        "pub variant mark<t>: one {v:t}",
+        "pub copy struct mark {value: u32}",
+        "pub copy variant mark: first",
+    ];
+    let calls = [
+        "pub function mark<t>(x:&t): u32 := 7",
+        "pub control mark<t>(x:&t) ■ answer {n:u32}\n│ ■ answer {7}\n╵",
+        "pub control mark(x:u32) ■ answer {n:u32}\n│ ■ answer {x}\n╵",
+        "pub function mark(x:u32): u32 := x",
+    ];
+    for first in data.into_iter().chain(calls) {
+        for second in data.into_iter().chain(calls) {
+            let library = format!("{first}\n\n{second}");
+            if data.contains(&first) == data.contains(&second) {
+                refused_rs29(entry, &library, "C1", "is declared twice");
+            } else {
+                done_and_accepted_rs29(entry, &library);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_later_template_must_not_erase_a_faulty_body_rs32() {
+    let entry = "pub control sample() ■ answer {n: u32}
+│ x := 5
+│ ■ answer {unit.mark(x)}
+╵";
+    let valid = "pub function mark<t>(x:&t): u32 := 7";
+    let invalid = valid.replace(":= 7", ":= false");
+    done_and_accepted_rs29(entry, valid);
+    refused_rs29(entry, &invalid, "C1", "a bool stands where u32 is expected");
+    for pair in [
+        format!("{invalid}\n\n{valid}"),
+        format!("{valid}\n\n{invalid}"),
+    ] {
+        refused_rs29(entry, &pair, "C1", "is declared twice");
+    }
+}
+
+#[test]
+fn a_trait_cannot_capture_a_control_that_lends_a_result_rs31() {
+    let entry = caller_rs29("");
+    for signature in [
+        "control peek(with: &self, ticket: &outcome<present>) ■ good",
+        "control peek(with: &self, ticket: &tag<outcome<present>>) ■ good",
+        "control peek(with: &self) ■ good {x: [outcome<present>]}",
+    ] {
+        let library = format!(
+            "struct tag<t> {{v: u32}}
+
+trait watcher
+│ {signature}
+╵
+
+{}",
+            library_rs29("│ ■ answer {7}")
+        );
+        let plain = "control present(n: u32) ■ yes {v: u32}\n│ ■ yes {n}\n╵";
+        done_and_accepted_rs29(&entry, &format!("{library}\n\n{plain}"));
+        for declaration in [
+            "control present(n: &u32) ■ yes {v: &u32 ∈ n}\n│ ■ yes {n}\n╵",
+            "control present(n: &~u32) ■ yes {v: &~u32 ∈ n}\n│ ■ yes {~n}\n╵",
+            "view struct window<t> {a: &t}\n\ncontrol present(n: &u32) ■ yes {v: window<u32> ∈ n}\n│ ■ yes {window {n}}\n╵",
+            "control present(n: &u32) ■ yes {v:u32} │ other {v: &u32 ∈ n}\n│ ■ yes {8}\n╵",
+        ] {
+            let bad = format!("{library}\n\n{declaration}");
+            refused_rs29(&entry, &bad, "T6", "holds a borrow or a view");
+            // With a declared outcome of that name the type captures
+            // the outcome, even when the control has a borrowed result.
+            done_and_accepted_rs29(&entry, &format!("{bad}\n\noutcome present: yes {{v: u32}}"));
+        }
+    }
+}
+
+#[test]
+fn a_captured_associated_type_has_to_exist_without_uses_rs31() {
+    let entry = caller_rs29("");
+    let library = format!(
+        "struct eye {{x: u32}}
+
+struct tag<t> {{v: u32}}
+
+trait watcher
+│ type bag
+│ control peek(with: &self) ■ good
+╵
+
+implement watcher for eye
+│ type bag := tag<outcome<present>>
+│ control peek(with: &self) ■ good
+│ │ ■ good
+│ ╵
+╵
+
+{}",
+        library_rs29("│ ■ answer {7}")
+    );
+    for ty in ["outcome<present>", "tag<outcome<present>>"] {
+        let base = library.replace("tag<outcome<present>>", ty);
+        let valid = format!("{base}\n\ncontrol present(n: u32) ■ yes {{v: u32}}\n│ ■ yes {{n}}\n╵");
+        done_and_accepted_rs29(&entry, &valid);
+        let bad =
+            format!("{base}\n\ncontrol present(n: &u32) ■ yes {{v: &u32 ∈ n}}\n│ ■ yes {{n}}\n╵");
+        refused_rs29(&entry, &bad, "T6", "holds a borrow or a view");
+        refused_rs29(&entry, &base, "C1", "is not a declared outcome or control");
+    }
+}
+
+fn mixed_names_rs32(data: &str, callable: &str, data_type: &str, build: &str, call: &str) {
+    for library in [
+        format!("{data}\n\n{callable}"),
+        format!("{callable}\n\n{data}"),
+    ] {
+        let entry = format!(
+            "pub control sample() ■ answer {{n: u32}}
+│ x := 5
+│ y: unit.{data_type} := unit.{build}
+│ {call}
+╵"
+        );
+        done_and_accepted_rs29(&entry, &library);
+        let wrong = entry.replace("{x}", "{false}");
+        assert_ne!(entry, wrong);
+        refused_rs29(
+            &wrong,
+            &library,
+            "C1",
+            "a bool stands where u32 is expected",
+        );
+    }
+}
+
+#[test]
+fn a_constructor_and_a_call_are_separate_uses_of_a_name_rs32() {
+    for (data, op, ty) in [
+        (
+            "pub struct mark<t> {v:t}",
+            "pub function mark(x: &u32): u32 := 7",
+            "mark<u32>",
+        ),
+        (
+            "pub struct mark {v:u32}",
+            "pub function mark<t>(x: &t): u32 := 7",
+            "mark",
+        ),
+    ] {
+        mixed_names_rs32(data, op, ty, "mark {x}", "■ answer {unit.mark(y.v)}");
+    }
+}
+
+#[test]
+fn a_variant_and_a_control_are_separate_uses_of_a_name_rs32() {
+    for (data, op, ty) in [
+        (
+            "pub variant mark<t>: one {v:t} │ empty",
+            "pub control mark(x: &u32) ■ answer {n:u32}",
+            "mark<u32>",
+        ),
+        (
+            "pub variant mark: one {v:u32} │ empty",
+            "pub control mark<t>(x: &t) ■ answer {n:u32}",
+            "mark",
+        ),
+    ] {
+        let operation = format!("{op}\n│ ■ answer {{7}}\n╵");
+        mixed_names_rs32(data, &operation, ty, "mark.one {x}", "forward unit.mark(x)");
+        let library = format!("{data}\n\n{operation}");
+        let entry = format!(
+            "pub control sample() ■ answer {{n:u32}}
+│ x := 5
+│ y: unit.{ty} := unit.mark.empty
+│ forward unit.mark(x)
+╵"
+        );
+        done_and_accepted_rs29(&entry, &library);
+    }
+}
+
+#[test]
+fn the_same_arguments_can_name_two_instances_rs32() {
+    mixed_names_rs32(
+        "pub struct mark<t> {v:t}",
+        "pub function mark<t>(x: &t): u32 := 7",
+        "mark<u32>",
+        "mark {x}",
+        "■ answer {unit.mark(y.v)}",
+    );
+    let variant = "pub variant mark<t>: one {v:t} │ empty";
+    let operation = "pub control mark<t>(x: &t) ■ answer {n:u32}\n│ ■ answer {7}\n╵";
+    mixed_names_rs32(
+        variant,
+        operation,
+        "mark<u32>",
+        "mark.one {x}",
+        "forward unit.mark(x)",
+    );
+    let entry = "pub control sample() ■ answer {n:u32}
+│ x: u32 := 5
+│ y: unit.mark<u32> := unit.mark.empty
+│ forward unit.mark(x)
+╵";
+    for library in [
+        format!("{variant}\n\n{operation}"),
+        format!("{operation}\n\n{variant}"),
+    ] {
+        done_and_accepted_rs29(entry, &library);
+        let files = module_pair_rs29(entry, &library, "");
+        let elab =
+            surface::elaborate_with_files("entry.rails", &mut read_from_send(&files)).unwrap();
+        let program = elab.resolve().unwrap();
+        let name = "unit__mark⟨u32⟩";
+        assert!(program.variants.iter().any(|v| v.name == name));
+        assert!(program.controls.iter().any(|c| c.name == name));
+        let bad = library.replace("■ answer {7}", "■ answer {false}");
+        refused_rs29(entry, &bad, "C1", "a bool stands where u32 is expected");
+    }
+}
+
+#[test]
+fn a_data_instance_keeps_its_arguments_when_a_call_has_its_name_rs32() {
+    let entry = "pub control sample() ■ answer {n:u32}
+│ x: u32 := 5
+│ a := unit.mark(x)
+│ y: unit.mark<u32> := unit.mark {a}
+│ ■ answer {unit.read(y)}
+╵";
+    let data = "pub struct mark<t> {v:t}";
+    let function = "pub function mark<t>(x: &t): u32 := 7";
+    for declarations in [
+        format!("{data}\n\n{function}"),
+        format!("{function}\n\n{data}"),
+    ] {
+        let library = format!("{declarations}\n\npub function read<t>(x: &mark<t>): u32 := 7");
+        done_and_accepted_rs29(entry, &library);
+        let bad = library.replace("read<t>", "read<t, other>");
+        refused_rs29(
+            entry,
+            &bad,
+            "U20",
+            "is not given by the types of its arguments",
+        );
+    }
+    // The limit counts declarations, even when two closed
+    // names are alike. Of these 256 instances two are abstract,
+    // 252 hold different records and two use u32.
+    let mut pins = String::new();
+    for i in 0..252 {
+        pins.push_str(&format!(
+            "struct pin{i} {{n:u32}}\nstruct keep{i} {{v: unit.mark<pin{i}>}}\n\n"
+        ));
+    }
+    let library = format!("{data}\n\n{function}");
+    let sample = "pub control sample() ■ answer {n:u32}
+│ x: u32 := 5
+│ y: unit.mark<u32> := unit.mark {x}
+│ ■ answer {unit.mark(y.v)}
+╵";
+    done_and_accepted_rs29(&format!("{pins}{sample}"), &library);
+    pins.push_str("struct extra {slot: unit.mark<u64>}\n");
+    refused_rs29(
+        &format!("{pins}{sample}"),
+        &library,
+        "U24",
+        "more than 256 instances",
+    );
+}
+
+fn associated_self_rs33(data: &str, target: &str, given: &str, actual: &str) -> String {
+    format!(
+        "trait watcher
+│ type bag
+│ control peek(with: &self, ticket: &bag) ■ good
+╵
+
+struct tag<t> {{v:t}}
+
+{data}
+
+implement watcher for {target}
+│ type bag := {given}
+│ control peek(with: &self, ticket: &{actual}) ■ good
+│ │ ■ good
+│ ╵
+╵
+
+{}",
+        library_rs29("│ ■ answer {7}")
+    )
+}
+
+#[test]
+fn self_names_the_target_in_an_associated_type_rs33() {
+    let entry = caller_rs29("");
+    for (definition, target) in [
+        ("struct eye {x:u32}", "eye"),
+        ("struct eye<t> {x:t}", "eye<u32>"),
+        ("variant eye: vacant │ got {x:u32}", "eye"),
+        ("", "u32"),
+    ] {
+        for given in ["self", "[self]", "tag<self>", "tag<[self]>", "u32 ⇀ self"] {
+            let use_type = |name: &str| associated_self_rs33(definition, target, given, name);
+            done_and_accepted_rs29(&entry, &use_type("bag"));
+            done_and_accepted_rs29(&entry, &use_type(&given.replace("self", target)));
+            refused_rs29(
+                &entry,
+                &use_type("bool"),
+                "U25",
+                "the parameters of `peek` have the types",
+            );
+        }
+    }
+}
+
+#[test]
+fn self_inside_a_box_still_obeys_the_borrow_rule_rs33() {
+    let entry = caller_rs29("");
+    for ty in ["eye", "self"] {
+        let good = format!("[box<{ty}>]");
+        let bad = format!("box<{ty}>");
+        let use_type = |name: &str| associated_self_rs33("struct eye {x:u32}", "eye", name, "bag");
+        done_and_accepted_rs29(&entry, &use_type(&good));
+        refused_rs29(
+            &entry,
+            &use_type(&bad),
+            "W13",
+            "a borrow may not refer to a box",
+        );
     }
 }
