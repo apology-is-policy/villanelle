@@ -880,7 +880,9 @@ name its value. Where histories meet, [N5] gives a name a new logical name,
 which equals on each of them the one that was current there, and [I9] gives it
 one for a change to a place. A field that no change touched is then the same
 term on all those histories, and so is the length of a vector of which only
-elements were replaced ([A6]). The crate writes that term for the component of
+elements were replaced ([A6]). An exchange or a block move that hits gives its
+vector a new name too, and its contract keeps the length (core, section 6.6), so
+the length of that name is the length of the vector before it. The crate writes that term for the component of
 the new name. Where the values of a name differ in a component, the crate states
 it for each history, as the definitions entail it. A name is current on the
 histories of its definitions and on no others ([I1]), so the terms are equal
@@ -889,7 +891,14 @@ A component to which [A1] gives a range is not replaced by a term without one.
 Without this the search establishes the equality again for each combination of
 the histories that met, and seven conditional writes to one vector reached the
 limit of [J6] (finding RC58). `v2/tests/reads.rs` proves every such reading of
-its programs from the definitions alone, with a certificate for each.
+its programs from the definitions, the axioms and what those two contracts say,
+with a certificate for each.
+
+The symbols of [I10] are written for a built-in operation only where a body
+decides it at more than one site, and never for `swap` and `slide`. A symbol at one
+site stands in no other fact. The two moves give no payload, and which alternative
+they select follows from the indices and the length, which their contracts state.
+Leaving these out changes no answer.
 
 The text of [V5] is described in section 10 of the
 [oracle document](oracle.md). It holds the tables of a body (history atoms,
@@ -1574,3 +1583,12 @@ it.
     no program could prove that alternative away (finding RC62). [I5] says how
     a product with a number among its operands is read in them. More programs
     are accepted, and none that was is refused.
+
+48. **22 December 2026, section 8: the length behind a move.** The crate
+    knew that an exchange and a block move keep the length of their vector
+    only on the history on which each hits, so every question about the vector
+    after a chain of moves had to establish it for each combination of hits and
+    misses, and some twelve moves reached the limit of [J6] (finding RC63). The
+    length is read now as that of the vector before the move. The two operations
+    have no symbols of [I10], which said nothing new. No rule changes, and an
+    answer other than the limit is what it was.

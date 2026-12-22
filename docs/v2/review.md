@@ -5306,6 +5306,22 @@ since 3 December. They state both alternatives now, at each integer type. Held b
 `v2/tests/checked_conditions.rs` at nine types, and by the test that proves each
 contract of the prelude (`v2/tests/corpus.rs`).
 
+**RC63. A chain of exchanges and block moves exhausted [J6].** Found and closed on
+22 December 2026 (oracle section 16.647), and older than the campaign that found it.
+Generated programs have `swap` and `slide` since that day, and the checker did not
+decide eight of the 10,000 programs of slice 5: three reached the limit of [J6] and
+five the campaign's ten seconds. Each has 17 to 36 moves. The checker was sound and
+not complete, as in RC58. A move that hits gave the vector a new name, and that its
+length is the old one was known on the history of the hit alone, so each further
+move doubled the work. With twelve exchanges on one vector the published checker made
+1,574,351 nodes of diagrams, and 10,720 now. The repair of RC61 had added to it: it
+gave the two moves symbols that say nothing beyond their contracts. All eight programs
+are accepted. Held by `a_chain_of_moves_keeps_the_length_of_a_vector_rc63`
+(`v2/tests/reads.rs`), which has chains of up to 24 moves within 200,000 nodes and
+refuses one from which an element was taken, and by
+`a_move_in_a_copy_of_a_vector_answers_as_the_first_did_rc63`
+(`v2/tests/pure_operations.rs`).
+
 ## 6. Oracle and erased interpreter, slices 2 to 4
 
 Each probe states what the core requires as a run directive. 21 of 56 fail.
@@ -8926,6 +8942,7 @@ A finding is closed here with the date and the test that holds it.
 | RC60 | Open; found 22 December 2026. The queue fixture `wait_room.rails` checks, and with every call written out by `vn2 expand` it is refused at [J6], after 62 million nodes and with 8.3 GB of memory (section 5). |
 | RC61 | Found and closed 22 December 2026. [I10] calls a built-in operation without effects pure, and the checker treated none as pure, so it refused programs that decide one twice on equal operands (section 5). Tests: `v2/tests/pure_operations.rs`. |
 | RC62 | Found and closed 22 December 2026. The contracts of checked arithmetic said nothing of `overflow`, of a product or of a quotient, so no program could prove an overflow away (section 5). Tests: `v2/tests/checked_conditions.rs`, `v2/tests/corpus.rs`. |
+| RC63 | Found and closed 22 December 2026. Each `swap` or `slide` on one vector doubled the work of the checker, and eight of 10,000 generated programs were not decided (section 5). Tests: `a_chain_of_moves_keeps_the_length_of_a_vector_rc63` (`v2/tests/reads.rs`), `a_move_in_a_copy_of_a_vector_answers_as_the_first_did_rc63` (`v2/tests/pure_operations.rs`). |
 | RC36 | Closed on 1 December 2026 (found on 30 November by the mutants of slice 4). The checker accepted a write to a lent place in the work of a boundary that faults when the contingency restarts the loop around (`recover ↑ ℓ`) and the borrow is used after the loop; a run was stuck (X4 B1). What is live at the start of a contingency is live throughout its work now: `what_a_contingency_that_restarts_a_loop_uses_is_live_in_the_work_rc36` (`v2/tests/checker_slice3.rs`, section 5) |
 | RC37 | Closed on 1 December 2026 (found the same day). The checker refused by [L3] four programs of seeds 1 to 10,000 that the generator writes as valid and that are not stuck (slice 3: 3879, 7458, 9156; slice 4: 7326). In each, `↑ ℓ` or `recover ↑ ℓ` in a loop within the body of `ℓ` ends the scope of a borrow that the inner loop mentions, and [L2a] kept it live. A restart keeps alive only the names that outlive it now, and [L2a] says so: `a_restart_of_a_loop_ends_the_borrows_bound_in_its_body_rc37` (`v2/tests/checker_slice3.rs`, with the two reductions). A fifth refusal, seed 4088, was RG13 (section 4) |
 | RC26 | Closed 1 December 2026 by the author's choice: [J1] and [J3] of the [fact logic](facts.md) say what the checker does. That a variant value has one of its constructors comes from a decision ([I11]), and `t = S {t.x₁, …, t.xₙ}` is an instance for two values whose fields are terms (facts.md section 14, entry 17). The three statements stay refused, and the table `LEFT_OUT` of `v2/tests/checker_slice2.rs` holds them |

@@ -225,3 +225,67 @@ fn an_operation_at_another_type_is_another_operation_rc61() {
     let wider = program("checked_mul(u16(x), u16(y))", "stuck X6 E-Impossible");
     refused("P6", "X6 E-Impossible", &wider);
 }
+
+/// An exchange and a block move have no symbol: which alternative one selects
+/// follows from the indices and the length (RC63). So the same move in a copy
+/// of a vector hits where it hit in the first, and in another vector it can
+/// miss.
+#[test]
+fn a_move_in_a_copy_of_a_vector_answers_as_the_first_did_rc63() {
+    for (operation, hit) in [("swap", "swapped"), ("slide", "moved")] {
+        let program = |second: &str, end: &str| {
+            format!(
+                "control twice(x : [u32], y : [u32], i : usize, j : usize) ■ {{ done {{}} │ other {{}} }}\n\
+                 ⊤ ▷ ~o : [u32] := clone(x)\n\
+                 ⊤ ▷ ~u : [u32] := {second}\n\
+                 ⊤ ▷ a : Δ {operation}(&~o, i, j) ▸ {hit} {{}} │ out_of_bounds {{}}\n\
+                 a.out_of_bounds ▷ ■ other {{}}\n\
+                 ⊤ ▷ b : Δ {operation}(&~u, i, j) ▸ {hit} {{}} │ out_of_bounds {{}}\n\
+                 b.out_of_bounds ▷ ⊥\n\
+                 ⊤ ▷ ■ done {{}}\n\
+                 //! run twice([7, 8], [7], 0, 1) => {end}\n"
+            )
+        };
+        let source = program("x", "done done {}");
+        let report = script::check(&source);
+        assert_eq!(report.failures, [""; 0], "{source}");
+        assert_eq!(report.compared, 1, "{source}");
+        let checked = check::check(&load(&source).unwrap())
+            .unwrap_or_else(|error| panic!("{error}\n{source}"));
+        let text = checked.certificate_text().unwrap();
+        assert!(!text.contains("operation-alt"), "{text}");
+        certificate::validate(&text).unwrap_or_else(|error| panic!("{error}\n{text}"));
+
+        let state = "X6 E-Impossible";
+        refused("P6", state, &program("y", &format!("stuck {state}")));
+    }
+}
+
+/// A symbol says something only where a second site applies it, and only of an
+/// operation that can answer in two ways. No other one is written.
+#[test]
+fn an_operation_that_is_not_asked_again_has_no_symbol_rc61() {
+    let program = |body: &str| {
+        format!(
+            "control asks(x : u8, v : [u8]) ■ {{ done {{}} }}\n⊤ ▷ ~w : [u8] := v\n{body}⊤ ▷ ■ done {{}}\n"
+        )
+    };
+    let product = |site: &str| {
+        format!("⊤ ▷ {site} : Δ checked_mul(x, x) ▸ product {{{site}v}} │ overflow {{}}\n")
+    };
+    let sum = "⊤ ▷ s : Δ checked_add(x, x) ▸ sum {sv} │ overflow {}\n";
+    let push = |site: &str| format!("⊤ ▷ {site} : Δ push(&~w, x) ▸ done {{}}\n");
+    let symbols = |body: String| {
+        let source = program(&body);
+        let program = load(&source).unwrap_or_else(|error| panic!("{error}\n{source}"));
+        let checked = check::check(&program).unwrap_or_else(|error| panic!("{error}\n{source}"));
+        checked
+            .certificate_text()
+            .unwrap()
+            .matches("operation-alt")
+            .count()
+    };
+    assert_eq!(symbols(product("a") + sum), 0);
+    assert_eq!(symbols(push("a") + &push("b")), 0);
+    assert!(symbols(product("a") + &product("b")) > 0);
+}

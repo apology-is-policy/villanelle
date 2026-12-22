@@ -129,6 +129,76 @@ fn conditional_writes_to_a_vector_keep_its_length_rc58() {
     ));
 }
 
+/// `n` moves of the elements of a vector of three, each of which may miss.
+/// `extra` stands before the last one, and the vector is read behind it.
+fn moves(n: usize, extra: &str, runs: &str) -> String {
+    let kinds = [
+        "s.swap(0, k): swapped",
+        "s.slide(k, len(s) - 1): moved",
+        "s.swap(len(s) ÷ 2, k): swapped",
+    ];
+    let body: String = (1..=n)
+        .map(|i| {
+            let before = if i == n { extra } else { "" };
+            format!("{before}│ Δ {} │ out_of_bounds\n", kinds[i % kinds.len()])
+        })
+        .collect();
+    format!(
+        "pub control trial(v: [u8], k: usize) ■ result {{state: [u8]}} │ refused
+│ ~s := v
+│ ? len(s) ≠ 3 → ■ refused
+{body}│ s[2] ← s[2] +% 100
+│ ■ result {{s}}
+╵
+
+{runs}"
+    )
+}
+
+/// RC63: an exchange and a block move keep the length, and the vector that
+/// one leaves is read for its length as the vector before it.
+#[test]
+fn a_chain_of_moves_keeps_the_length_of_a_vector_rc63() {
+    // What each move leaves, by the operations of the standard library.
+    let left = |n: usize, k: usize| {
+        let mut state = vec![1, 2, 3];
+        for i in 1..=n {
+            match i % 3 {
+                0 if k < 3 => state.swap(0, k),
+                1 if k < 3 => {
+                    let moved = state.remove(k);
+                    state.insert(2, moved);
+                }
+                2 if k < 3 => state.swap(1, k),
+                _ => {}
+            }
+        }
+        state[2] += 100;
+        state
+    };
+    for n in [1, 3, 8, 24] {
+        let runs: String = [0, 1, 2, 3, 9]
+            .map(|k| {
+                let left = left(n, k);
+                format!("//! run trial([1, 2, 3], {k}) => done result {{{left:?}}}\n")
+            })
+            .concat();
+        done_and_accepted(&moves(n, "", &runs));
+    }
+    // One element is taken out between two of them.
+    for n in [2, 8, 24] {
+        stuck_and_rejected(
+            &moves(
+                n,
+                "│ Δ s.pop(): item {x} │ empty\n",
+                "//! run trial([1, 2, 3], 0) => stuck X7 E-Index\n",
+            ),
+            "X7 E-Index",
+            u32::try_from(n + 5).unwrap(),
+        );
+    }
+}
+
 const ROW: &str = "\
 struct row {payload: [u8], count: u32}
 

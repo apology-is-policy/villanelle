@@ -16,7 +16,9 @@ use villanelle_v2::int::Int;
 use villanelle_v2::kernel::Kernel;
 use villanelle_v2::oracle::Value;
 use villanelle_v2::rng::Rng;
-use villanelle_v2::terms::{AtomTerm, Instance, LinearTerm, SortTag, TermId};
+use villanelle_v2::terms::{
+    AtomTerm, Instance, LinearTerm, OperationSymbol, ParameterSymbol, SortTag, TermId,
+};
 use villanelle_v2::typed::IntType;
 
 fn int(value: i128) -> Int {
@@ -306,6 +308,42 @@ fn forms() -> Forms {
         update,
         other_element,
         x,
+    }
+}
+
+/// [S5], [I10]: a symbol has one answer for equal operands. Two operands with
+/// one answer need not be equal, and the kernel grants nothing that says so.
+#[test]
+fn a_symbol_with_one_answer_can_have_two_operands() {
+    let operation = |symbol| move |of| AtomTerm::Operation(symbol, vec![of]);
+    let name = || "i64(f64)".to_string();
+    let symbols: Vec<Box<dyn Fn(LinearTerm) -> AtomTerm>> = vec![
+        Box::new(move |of| operation(OperationSymbol::Alternative(name()))(of)),
+        Box::new(move |of| operation(OperationSymbol::Payload(name(), 0, 0))(of)),
+        Box::new(|of| AtomTerm::PureAlt(3, vec![of])),
+        Box::new(|of| AtomTerm::PurePay(3, 0, 0, vec![of])),
+        Box::new(|of| AtomTerm::Parameter(ParameterSymbol::Call(0), vec![of])),
+        Box::new(|of| AtomTerm::Parameter(ParameterSymbol::Alternative(0), vec![of])),
+        Box::new(AtomTerm::Trim),
+    ];
+    for symbol in symbols {
+        let mut solver = Solver::new(Vec::new());
+        let [x, y] = ["x", "y"].map(|name| solver.fresh_var(name.to_string(), None, true));
+        let [of_x, of_y] = [x, y].map(|of| solver.intern_term(symbol(var(of))));
+        solver.instantiate_all();
+        let query = solver.query(bdd::TRUE);
+        let holds = |operands: [i128; 2], answers: [i128; 2]| {
+            let mut values: BTreeMap<_, _> = (0..solver.terms.len()).map(|t| (t, int(0))).collect();
+            values.extend([x, y].into_iter().zip(operands.map(int)));
+            values.extend([of_x, of_y].into_iter().zip(answers.map(int)));
+            let instance = Instance::Pair(of_x, of_y);
+            Kernel::new().instance_holds(&query, &instance, &values)
+        };
+        let shown = &solver.terms[of_x];
+        assert_eq!(holds([3, 3], [1, 1]), Ok(true), "{shown:?}");
+        assert_eq!(holds([3, 3], [1, 2]), Ok(false), "{shown:?}");
+        assert_eq!(holds([3, 4], [1, 1]), Ok(true), "{shown:?}");
+        assert_eq!(holds([3, 4], [1, 2]), Ok(true), "{shown:?}");
     }
 }
 
