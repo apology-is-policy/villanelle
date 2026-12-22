@@ -755,3 +755,12 @@ fn the_log_slot_spends_only_after_a_whole_write() {
         117,
     );
 }
+
+#[test]
+fn a_failed_close_does_not_stop_later_writers_from_closing() {
+    check_transport(
+        "tests/beanstalkd/log_shutdown.rails",
+        include_str!("beanstalkd/log_shutdown.rails"),
+        94,
+    );
+}
