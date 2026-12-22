@@ -1,0 +1,351 @@
+┄ What the checker knows of the forms of phase 5 (`docs/v2/analysis.md`).
+┄ Each control has an arm that no run reaches, and proves it with `⊥`: an
+┄ analysis of the histories of the control leaves that arm out. The controls
+┄ of `lost.rails` have such an arm that the checker cannot leave out.
+
+struct pair {x: u32, y: u32}
+
+variant tree
+├ leaf {n: u32}
+└ node {l: box<tree>, r: box<tree>}
+
+extern async control recv()
+    ■ got {n: u32} ⇐ n ≤ 9
+    ■ closed
+    ■ cancelled uses io
+extern async control timer(ms: u32) ⊢ ms > 0 ■ fired │ cancelled uses io
+
+┄ Numbers
+
+control limited(x: u32) ■ done
+│ ? x > u32.max → ⊥
+│ ■ done
+╵
+
+control widened(x: u32) ■ done
+│ n: u64 := u64(x)
+│ ? n > 4294967295 → ⊥
+│ ■ done
+╵
+
+control saturated(x: u32) ■ done
+│ ? x +| 1 < x → ⊥
+│ ■ done
+╵
+
+control wrapped(x: u32) ■ done
+│ ? x +% 1 = x → ⊥
+│ ■ done
+╵
+
+control summed(x: u32, y: u32) ■ done │ over
+│ Δ checked_add(x, y): sum {value} │ overflow → ■ over
+│ ? value < x → ⊥
+│ ■ done
+╵
+
+control cannot_pass_the_type(x: u32, y: u32) ■ done
+│ ? x > 100 ∨ y > 100 → ■ done
+│ Δ checked_add(x, y): sum {value} │ overflow → ⊥
+│ Δ checked_mul(value, 10): product {tenfold} │ overflow → ⊥
+│ ? tenfold > 2000 → ⊥
+│ ■ done
+╵
+
+control compared_twice(a: f64, b: f64) ■ less │ other
+│ ? ¬(a < b) → ■ other
+│ ? ¬(a < b) → ⊥
+│ ■ less
+╵
+
+control truncated_twice(x: f64) ■ done │ outside
+│ Δ i64(x): truncated {value} │ outside → ■ outside
+│ Δ i64(x): truncated {second} │ outside → ⊥
+│ ? value ≠ second → ⊥
+│ ■ done
+╵
+
+┄ Functions
+
+function half(x: u32): u32 := x ÷ 2
+
+control halved(x: u32) ■ done
+│ ? half(x) > x → ⊥
+│ ■ done
+╵
+
+┄ Loops
+
+control leaves_at(limit: u32) ■ done
+│ ↻ count(i: u32 := 0)
+│ ║ ? i ≥ limit → □ out {i}
+│ ║ ↑ count(i + 1)
+╞═ out
+│ ┆ ? i < limit → ⊥
+│ ┆ ■ done
+╵
+
+control finds(v: &[u32], x: u32) ■ found │ absent
+│ ↻ scan(i: usize := 0)
+│ ║ ? i ≥ len(v) → □ absent
+│ ║ ? v[i] = x → □ found {i}
+│ ║ ↑ scan(i + 1)
+╞═ absent: ■ absent
+╞═ found
+│ ┆ ? v[i] ≠ x → ⊥
+│ ┆ ■ found
+╵
+
+control adds_with_an_invariant() ■ done
+│ ↻ sum(i: u32 := 0, s: u32 := 0)
+│ ║ ⊢ s = 2 * i ∧ i ≤ 3
+│ ║ ? i ≥ 3 → □ out {s}
+│ ║ ↑ sum(i + 1, s + 2)
+╞═ out
+│ ┆ ? s ≠ 6 → ⊥
+│ ┆ ■ done
+╵
+
+┄ Recursion
+
+control counts_down(n: u32) ■ done {r: u32} ⇐ r = n
+│ ? n = 0 → ■ done {0}
+│ Δ counts_down(n - 1): done {r}
+│ ■ done {r + 1}
+╵
+
+control calls_with_a_condition(n: u32) ■ done
+│ Δ counts_down(n): done {r}
+│ ? r ≠ n → ⊥
+│ ■ done
+╵
+
+┄ Closures
+
+control applied(f: u32 → u32, x: u32) ■ result {value: u32} ⇐ value = f(x)
+│ ■ result {f(x)}
+╵
+
+control reads_a_lambda(x: u32, k: u32) ■ done
+│ v := applied(y ↦ y +| k, x)
+│ ? v < k → ⊥
+│ ■ done
+╵
+
+control asks_twice(test: (u32) ■ small │ large, x: u32) ■ small │ large
+│ Δ test(x): small │ large → ■ large
+│ Δ test(x): small │ large → ⊥
+│ ■ small
+╵
+
+control under_ten(x: u32) ■ small │ large
+│ ? x < 10 → ■ small
+│ ■ large
+╵
+
+control asks_twice_of(x: u32) ■ small │ large
+│ forward asks_twice(under_ten, x)
+╵
+
+┄ Boxes
+
+control boxed(x: u32) ■ done
+│ t := tree.leaf {x}
+│ b := box(t)
+│ Δ b
+│ ├ leaf {n}
+│ └ node {l, r} → ⊥
+│ ? n ≠ x → ⊥
+│ ■ done
+╵
+
+control same_shape(t: &tree) ■ leaf │ node
+│ Δ t
+│ ├ leaf {n}
+│ └ node {l, r} → ■ node
+│ Δ t
+│ ├ leaf {m}
+│ └ node {l, r} → ⊥
+│ ? n ≠ m → ⊥
+│ ■ leaf
+╵
+
+┄ Views and iteration
+
+control slice_length(v: &[u32]) ⊢ len(v) ≥ 4 ■ done
+│ s: &[u32] := &v[1..3]
+│ ? len(s) ≠ 2 → ⊥
+│ ■ done
+╵
+
+control walks(v: &[u32]) ■ done
+│ ∀ i, x ∈ v
+│ ║ ? i ≥ len(v) → ⊥
+│ ║ ? v[i] ≠ x → ⊥
+│ ■ done
+╵
+
+control walks_a_range() ■ done
+│ ∀ i ∈ 2..5
+│ ║ ? i < 2 ∨ i ≥ 5 → ⊥
+│ ■ done
+╵
+
+┄ Decisions that give a value
+
+control chooses_the_least(a: u32, b: u32) ■ done
+│ m := ? a < b → a │ b
+│ ? m > a ∨ m > b → ⊥
+│ n := ‽ a < b → a │ b
+│ ? n ≠ m → ⊥
+│ ■ done
+╵
+
+control bound_by_an_arm(x: u32) ■ done
+│ m := Δ checked_sub(x, 1)
+│ ├ difference {value} → value
+│ └ overflow           → 0
+│ ? m > x → ⊥
+│ ■ done
+╵
+
+┄ Equality of data
+
+control equal_pairs(p: pair, q: pair) ■ equal │ other
+│ ? p ≠ q → ■ other
+│ ? p.x ≠ q.x → ⊥
+│ ■ equal
+╵
+
+control equal_parts(p: pair, q: pair) ■ equal │ other
+│ ? p.x ≠ q.x ∨ p.y ≠ q.y → ■ other
+│ ? p ≠ q → ⊥
+│ ■ equal
+╵
+
+┄ Collections
+
+control writes_an_element(source: [u32], x: u32) ⊢ len(source) ≥ 2 ■ done
+│ ~v := source
+│ a := v[1]
+│ v[0] ← x
+│ ? v[0] ≠ x ∨ v[1] ≠ a → ⊥
+│ ■ done
+╵
+
+control slides(source: [u32]) ⊢ len(source) ≥ 2 ■ done
+│ n := len(source)
+│ ~v := source
+│ Δ v.slide(1, 0): moved │ out_of_bounds → ⊥
+│ ? len(v) ≠ n → ⊥
+│ ■ done
+╵
+
+control looks_twice(m: &u32 ⇀ u32, k: u32) ■ found │ missing
+│ Δ m.get(k): found {value} │ missing → ■ missing
+│ Δ m.get(k): found {second} │ missing → ⊥
+│ ? value ≠ second → ⊥
+│ ■ found
+╵
+
+┄ Text
+
+control literal() ■ done
+│ t := "añb"
+│ ? len(t) ≠ 4 → ⊥
+│ ? is_scalar_boundary(t, 2) → ⊥
+│ ■ done
+╵
+
+control bytes_of(t: &string) ■ done
+│ b: &[u8] := &bytes(t)
+│ ? len(b) ≠ len(t) → ⊥
+│ ■ done
+╵
+
+┄ Cells
+
+control one_opening(c: &cell<u32>) ■ done
+│ o: &~u32 := ~open(c)
+│ o ← 3
+│ ? o ≠ 3 → ⊥
+│ ■ done
+╵
+
+control one_opening_of_its_own(x: u32) ■ done
+│ c: cell<u32> := cell(x)
+│ forward one_opening(&c)
+╵
+
+┄ Waits
+
+async control waits_for_the_first() ■ got │ closed │ late │ stopped uses io
+│ Δ await first
+│ ├ recv():     got {n} │ closed → ■ closed
+│ ├ timer(100): fired → ■ late
+│ └ cancelled → ■ stopped
+│ ? n > 9 → ⊥
+│ ■ got
+╵
+
+┄ Generic code
+
+control routes<t>(x: t, n: u32)
+    ■ low {x: t} ⇐ n < 10
+    ■ high {x: t} ⇐ n ≥ 10
+│ ? n < 10 → ■ low {x}
+│ ■ high {x}
+╵
+
+control instance(x: u32) ■ done
+│ Δ routes(x, 3): low {y} │ high {y} → ⊥
+│ ■ done
+╵
+
+//! check
+//! run limited(4294967295) => done done trace []
+//! run widened(4294967295) => done done
+//! run saturated(4294967295) => done done
+//! run wrapped(4294967295) => done done
+//! run summed(4294967295, 0) => done done
+//! run summed(4294967295, 1) => done over
+//! run cannot_pass_the_type(100, 100) => done done
+//! run compared_twice(1.0, 2.0) => done less
+//! run compared_twice(2.0, 1.0) => done other
+//! run truncated_twice(2.5) => done done
+//! run truncated_twice(1e300) => done outside
+//! run halved(7) => done done
+//! run leaves_at(0) => done done
+//! run leaves_at(3) => done done
+//! run finds([4, 5], 5) => done found
+//! run finds([4, 5], 6) => done absent
+//! run adds_with_an_invariant() => done done
+//! run calls_with_a_condition(5) => done done
+//! run reads_a_lambda(3, 4) => done done
+//! run asks_twice_of(9) => done small
+//! run asks_twice_of(10) => done large
+//! run boxed(3) => done done
+//! run same_shape(tree.leaf {3}) => done leaf
+//! run same_shape(tree.node {tree.leaf {3}, tree.leaf {4}}) => done node
+//! run slice_length([1, 2, 3, 4]) => done done
+//! run walks([1, 2, 3]) => done done
+//! run walks_a_range() => done done
+//! run chooses_the_least(3, 4) => done done
+//! run chooses_the_least(4, 3) => done done
+//! run bound_by_an_arm(0) => done done
+//! run bound_by_an_arm(8) => done done
+//! run equal_pairs(pair {1, 2}, pair {1, 2}) => done equal
+//! run equal_pairs(pair {1, 2}, pair {1, 3}) => done other
+//! run equal_parts(pair {1, 2}, pair {1, 2}) => done equal
+//! run equal_parts(pair {1, 2}, pair {2, 2}) => done other
+//! run writes_an_element([1, 2], 7) => done done
+//! run slides([1, 2, 3]) => done done
+//! run looks_twice({1 ↦ 2}, 1) => done found
+//! run looks_twice({1 ↦ 2}, 2) => done missing
+//! run literal() => done done
+//! run bytes_of("añb") => done done
+//! run waits_for_the_first() with [recv -> got {9}] => done got trace [recv() -> got {9}]
+//! run waits_for_the_first() with [timer -> fired] => done late trace [timer(100) -> fired]
+//! run waits_for_the_first() cancel_at 1 => done stopped trace []
+//! run instance(3) => done done
+//! run one_opening_of_its_own(1) => done done
