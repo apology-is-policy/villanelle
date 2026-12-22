@@ -361,11 +361,11 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
     }
 
     // [U23]: the host's declarations belong to the program.
-    let mut hosts: HashMap<String, usize> = HashMap::new();
+    let mut hosts: HashMap<String, (usize, &TopDecl)> = HashMap::new();
     for (index, file) in files.iter().enumerate() {
         for decl in &file.decls {
             if let Some((name, Kind::Host, _)) = declared(decl)
-                && let Some(&other) = hosts.get(&name)
+                && let Some(&(other, _)) = hosts.get(&name)
                 && other != index
             {
                 return Err(Error {
@@ -382,7 +382,7 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
                 .within(label(index).as_deref()));
             }
             if let Some((name, Kind::Host, _)) = declared(decl) {
-                hosts.insert(name, index);
+                hosts.insert(name, (index, decl));
             }
         }
     }
@@ -402,7 +402,7 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
                 continue;
             };
             if kind != Kind::Host
-                && let Some(&host) = hosts.get(&name)
+                && let Some(&(host, _)) = hosts.get(&name)
             {
                 return Err(Error {
                     line: line_of(decl),
@@ -490,6 +490,7 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
             entry: &tables[entry],
             aliases: &file.imports,
             tables: &tables,
+            hosts: &hosts,
             interface: imported.contains(&index),
             public: None,
             exposing: None,
@@ -573,6 +574,7 @@ struct Renamer<'a> {
     entry: &'a Table,
     aliases: &'a HashMap<String, usize>,
     tables: &'a [Table],
+    hosts: &'a HashMap<String, (usize, &'a TopDecl)>,
     /// Whether another file imports this one, so that its `pub`
     /// declarations are an interface ([U22]).
     interface: bool,
@@ -1040,6 +1042,23 @@ impl Renamer<'_> {
                     name, value, line, ..
                 }) => {
                     if let Some(value) = value {
+                        // [U25] A type cannot be given by itself. Its own
+                        // name is the type of this file, where it has one,
+                        // or a resource of the host. A caller's type does
+                        // not count, so decide it before the files merge.
+                        if lookup(self.own, name, &[Kind::Struct, Kind::Variant]).is_some()
+                            || matches!(self.hosts.get(name), Some((_, TopDecl::Resource(..))))
+                        {
+                            self.parameters.retain(|parameter| parameter != name);
+                        } else if super::written_components(value)
+                            .any(|ty| matches!(ty, Type::Named(own) if own == name))
+                        {
+                            return fail(
+                                *line,
+                                "U25",
+                                format!("the associated type `{name}` depends on itself"),
+                            );
+                        }
                         self.exposing = exposed.map(|exposed| format!("{exposed} `{name}`"));
                         let renamed = self.ty(value, *line);
                         self.exposing = None;

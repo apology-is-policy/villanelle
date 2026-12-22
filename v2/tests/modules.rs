@@ -2432,3 +2432,555 @@ fn self_inside_a_box_still_obeys_the_borrow_rule_rs33() {
         );
     }
 }
+
+fn assigned_rs33(first: &str, second: &str) -> String {
+    format!(
+        "trait watcher
+│ type bag
+│ type seed
+│ control peek(with: &self) ■ good
+╵
+
+struct eye {{n:u32}}
+
+struct tag<t> {{v:u32}}
+
+implement watcher for eye
+│ type bag := {first}
+│ type seed := {second}
+│ control peek(with: &self) ■ good
+│ │ ■ good
+│ ╵
+╵
+
+{}",
+        library_rs29("│ ■ answer {7}")
+    )
+}
+
+#[test]
+fn an_associated_name_is_local_even_when_the_caller_has_that_type_rs33() {
+    for declaration in ["", "struct bag {n:u32}\n\nstruct seed {n:u32}"] {
+        let entry = caller_rs29(declaration);
+        done_and_accepted_rs29(&entry, &assigned_rs33("u32", "[bag]"));
+        for ty in ["bag", "[bag]", "u32 ⇀ bag", "tag<bag>"] {
+            let library = assigned_rs33(ty, "u32");
+            refused_rs29(
+                &entry,
+                &library,
+                "U25",
+                "the associated type `bag` depends on itself",
+            );
+        }
+    }
+}
+
+#[test]
+fn cycles_are_refused_even_when_no_control_names_the_type_rs33() {
+    let entry = caller_rs29("");
+    for good in [
+        assigned_rs33("seed ⇀ seed", "u32"),
+        assigned_rs33("u32", "bag ⇀ bag"),
+    ] {
+        done_and_accepted_rs29(&entry, &good);
+    }
+    for bad in [
+        assigned_rs33("u32", "seed"),
+        assigned_rs33("seed", "bag"),
+        assigned_rs33("[seed]", "box<bag>"),
+        assigned_rs33("tag<seed>", "bag"),
+    ] {
+        refused_rs29(&entry, &bad, "U25", "depends on itself");
+        let mut lines = bad.lines().collect::<Vec<_>>();
+        let pos = lines
+            .iter()
+            .position(|line| line.starts_with("│ type bag :="))
+            .unwrap();
+        lines.swap(pos, pos + 1);
+        refused_rs29(&entry, &lines.join("\n"), "U25", "depends on itself");
+    }
+}
+
+#[test]
+fn an_associated_name_means_the_same_in_either_order_rs33() {
+    for local in ["", "struct seed {n:u32}\n\nstruct bag {n:u32}"] {
+        let entry = caller_rs29(local);
+        for (given, actual) in [
+            ("[seed]", "[eye]"),
+            ("tag<seed>", "tag<eye>"),
+            ("u32 ⇀ seed", "u32 ⇀ eye"),
+        ] {
+            let library = assigned_rs33(given, "self");
+            let lines = format!("│ type bag := {given}\n│ type seed := self");
+            let other = library.replace(
+                &lines,
+                &format!("│ type seed := self\n│ type bag := {given}"),
+            );
+            assert_ne!(library, other);
+            for source in [library, other] {
+                let template = source.replacen("with: &self", "with: &self, ticket: &bag", 1);
+                let use_type = |name: &str| {
+                    template.replace("with: &self)", &format!("with: &self, ticket: &{name})"))
+                };
+                done_and_accepted_rs29(&entry, &use_type(actual));
+                done_and_accepted_rs29(&entry, &use_type("bag"));
+                refused_rs29(
+                    &entry,
+                    &use_type("bool"),
+                    "U25",
+                    "the parameters of `peek` have the types",
+                );
+            }
+        }
+    }
+}
+
+fn own_rs33(declarations: &str, bag: &str, seed: &str, row: &str) -> String {
+    format!(
+        "trait watcher
+│ type bag
+│ type seed
+│ control peek(with: &self, row: &bag, rest: &seed) ■ good {{n:u32}}
+╵
+
+struct eye {{n:u32}}
+
+{declarations}
+
+implement watcher for eye
+│ type bag := {bag}
+│ type seed := {seed}
+│ control peek(with: &self, row: &bag, rest: &seed) ■ good {{n:u32}}
+│ │ ■ good {{7}}
+│ ╵
+╵
+
+control ask<p: watcher>(by: &p, row: &p.bag, rest: &p.seed) ■ answer {{n:u32}}
+│ Δ by.peek(row, rest)
+│ └ good {{n}} → ■ answer {{n}}
+╵
+
+pub control bound() ■ answer {{n:u32}}
+│ by := eye {{3}}
+{row}
+│ forward ask(by, row, rest)
+╵
+"
+    )
+}
+
+// The same program as the only file, and as a library whose
+// caller has another type of each of its names.
+fn own_name_rs33(library: &str) {
+    let alone = library.replace("pub control bound", "pub control sample");
+    done_and_accepted_rs29(&alone, "pub struct spare {x:u32}");
+    for caller in ["", "struct bag {other:bool}\n\nstruct seed {other:bool}"] {
+        done_and_accepted_rs29(&caller_rs29(caller), library);
+    }
+}
+
+#[test]
+fn an_associated_type_is_given_by_the_files_type_of_its_name_rs33() {
+    let data = "struct bag {n:u32}\n\nstruct tag<t> {v:u32}";
+    let one = "│ row := bag {7}";
+    for (bag, row) in [
+        ("bag", one),
+        ("[bag]", "│ row: [bag] := [bag {7}]"),
+        ("tag<bag>", "│ row: tag<bag> := tag {7}"),
+        ("u32 ⇀ bag", "│ row: u32 ⇀ bag := ∅"),
+    ] {
+        // A name beside it is still the type given, in either order.
+        for (seed, rest) in [
+            ("u32", "│ rest: u32 := 1"),
+            ("[bag]", "│ rest: [REST] := []"),
+        ] {
+            let rest = rest.replace("REST", bag);
+            let library = own_rs33(data, bag, seed, &format!("{row}\n{rest}"));
+            own_name_rs33(&library);
+            let given = format!("│ type bag := {bag}\n│ type seed := {seed}\n");
+            let swapped = format!("│ type seed := {seed}\n│ type bag := {bag}\n");
+            assert!(library.contains(&given));
+            own_name_rs33(&library.replace(&given, &swapped));
+        }
+    }
+    // The body reads the field, so the type is the one of this file.
+    let read = own_rs33(data, "bag", "u32", &format!("{one}\n│ rest: u32 := 1"))
+        .replace("■ good {7}", "other := bag {row.n}\n│ │ ■ good {other.n}");
+    own_name_rs33(&read);
+    own_name_rs33(&own_rs33(
+        "variant bag: vacant │ one {n:u32}",
+        "bag",
+        "u32",
+        "│ row: bag := bag.vacant\n│ rest: u32 := 1",
+    ));
+    // Every file can name a resource, whichever declares it.
+    let tag = "struct tag<t> {v:u32}";
+    let host = "extern resource bag";
+    let rows = "│ row: tag<bag> := tag {7}\n│ rest: u32 := 1";
+    let declared = own_rs33(&format!("{host}\n\n{tag}"), "tag<bag>", "u32", rows);
+    done_and_accepted_rs29(&caller_rs29(""), &declared);
+    let named = own_rs33(tag, "tag<bag>", "u32", rows);
+    done_and_accepted_rs29(&caller_rs29(host), &named);
+}
+
+#[test]
+fn an_associated_type_given_by_its_own_name_keeps_the_rules_of_that_type_rs33() {
+    let entry = caller_rs29("struct bag {n:u32}");
+    let row = "│ row: u32 := 7\n│ rest: u32 := 1";
+    for (declarations, bag, seed, clause, part) in [
+        (
+            "",
+            "bag",
+            "u32",
+            "U25",
+            "the associated type `bag` depends on itself",
+        ),
+        (
+            "",
+            "[bag]",
+            "u32",
+            "U25",
+            "the associated type `bag` depends on itself",
+        ),
+        (
+            "outcome bag: one {n:u32} │ two",
+            "bag",
+            "u32",
+            "U25",
+            "depends on itself",
+        ),
+        // Through another associated type it is a cycle even here.
+        (
+            "struct bag {n:u32}",
+            "seed",
+            "bag",
+            "U25",
+            "depends on itself",
+        ),
+        (
+            "struct bag {n:u32}",
+            "[bag]",
+            "tag<seed>",
+            "U25",
+            "`seed` depends on itself",
+        ),
+        (
+            "struct bag<t> {n:t}",
+            "bag",
+            "u32",
+            "U24",
+            "is generic, and a type names it with its types",
+        ),
+        (
+            "view struct bag {n:&u32}",
+            "bag",
+            "u32",
+            "W6",
+            "may not occur inside another type or borrow",
+        ),
+        ("struct bag {n:cell<u32>}", "bag", "u32", "W16", "cell"),
+    ] {
+        let library = own_rs33(
+            &format!("{declarations}\n\nstruct tag<t> {{v:u32}}"),
+            bag,
+            seed,
+            row,
+        );
+        refused_rs29(&entry, &library, clause, part);
+    }
+    // A type that callers can see names only what they can see.
+    let shown = own_rs33(
+        "struct bag {n:u32}",
+        "bag",
+        "u32",
+        "│ row := bag {7}\n│ rest: u32 := 1",
+    )
+    .replace("trait watcher", "pub trait watcher")
+    .replace("struct eye", "pub struct eye");
+    refused_rs29(&entry, &shown, "U25", "names `bag`, which is not `pub`");
+    done_and_accepted_rs29(&entry, &shown.replace("struct bag", "pub struct bag"));
+}
+
+#[test]
+fn an_iterator_gives_the_files_type_item_as_its_item_rs33() {
+    let library = "struct item {n:u32}
+
+view struct cursor {rows:&[item], at:usize}
+
+implement iterator for cursor
+│ type item := item
+│ control next(it: &~cursor) ■ found {value: &item ∈ it.*} │ finished
+│ │ ? it.at ≥ len(it.rows) → ■ finished
+│ │ value: &item := it.rows[it.at]
+│ │ it.at ← it.at + 1
+│ │ ■ found {value}
+│ ╵
+╵
+
+control scan<p: iterator>(source: p) ■ answer {n:u32}
+│ ∀ x ∈ source
+│ ║ ■ answer {7}
+│ ■ answer {0}
+╵
+
+pub control bound() ■ answer {n:u32}
+│ rows := [item {5}]
+│ forward scan(cursor {rows, 0})
+╵
+";
+    own_name_rs33(library);
+    refused_rs29(
+        &caller_rs29("struct item {n:u32}"),
+        &library
+            .replace("struct item", "struct entry")
+            .replace("[item", "[entry"),
+        "U25",
+        "the associated type `item` depends on itself",
+    );
+}
+
+fn chain_rs33(definitions: &[(String, String)], extra: &str) -> String {
+    let names = definitions
+        .iter()
+        .map(|(name, _)| format!("│ type {name}\n"))
+        .collect::<String>();
+    let given = definitions
+        .iter()
+        .rev()
+        .map(|(name, value)| format!("│ type {name} := {value}\n"))
+        .collect::<String>();
+    let mut source = assigned_rs33("u32", "u32");
+    source = source.replace("│ type bag\n│ type seed\n", &names);
+    source = source.replace("│ type bag := u32\n│ type seed := u32\n", &given);
+    format!("{extra}\n\n{source}")
+}
+
+#[test]
+fn expanding_an_associated_type_has_a_depth_and_size_budget_rs33() {
+    let entry = caller_rs29("");
+    let mut defs = vec![("v0".to_string(), "u32".to_string())];
+    for i in 1..=64 {
+        defs.push((format!("v{i}"), format!("v{}", i - 1)));
+    }
+    done_and_accepted_rs29(&entry, &chain_rs33(&defs, ""));
+    defs.push(("past".to_string(), "v64".to_string()));
+    refused_rs29(&entry, &chain_rs33(&defs, ""), "U25", "more than 64 levels");
+
+    // In the core box⟨[bool]⟩ takes 15 bytes. Each level
+    // doubles its argument and adds 17 for unit__duo⟨, ⟩.
+    // After nine levels adding 17 gives exactly 16,384.
+    let mut tree = vec![("v0".to_string(), "box<[bool]>".to_string())];
+    for i in 1..=9 {
+        let prev = i - 1;
+        tree.push((format!("v{i}"), format!("duo<v{prev},v{prev}>")));
+    }
+    let size = |name: &str| {
+        let mut values = tree.clone();
+        values.push(("result".to_string(), format!("{name}<v9>")));
+        chain_rs33(
+            &values,
+            &format!("struct duo<a,b> {{n:u32}}\n\nstruct {name}<a> {{v:u32}}"),
+        )
+    };
+    done_and_accepted_rs29(&entry, &size("group"));
+    refused_rs29(&entry, &size("groups"), "U25", "more than 16384 bytes");
+}
+
+#[test]
+fn the_printed_core_keeps_a_field_of_a_local_value_rs34() {
+    for data in [
+        "variant mark<t>: vacant │ one {n:t}",
+        "struct mark<t> {v:t}",
+    ] {
+        let entry = format!(
+            "{data}
+
+struct row {{vacant:u32}}
+
+pub control sample() ■ answer {{n:u32}}
+│ mark := row {{7}}
+│ value := mark.vacant
+│ ■ answer {{value}}
+╵"
+        );
+        let dependency = "pub struct spare {x:u32}";
+        done_and_accepted_rs29(&entry, dependency);
+        refused_rs29(
+            &entry.replace("mark.vacant", "mark.missing"),
+            dependency,
+            "C1",
+            "struct `row` has no field `missing`",
+        );
+    }
+}
+
+#[test]
+fn the_constructor_and_a_parameter_keep_different_names_in_the_core_rs34() {
+    let entry = "variant mark<t>: vacant │ one {n:t}
+
+struct row {vacant:u32}
+
+control read(mark: &row) ■ answer {n:u32}
+│ ■ answer {mark.vacant}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ tag: mark<u32> := mark.vacant
+│ x := row {7}
+│ forward read(x)
+╵";
+    let library = "pub struct spare {x:u32}";
+    done_and_accepted_rs29(entry, library);
+    let files = module_pair_rs29(entry, library, "");
+    let elab = surface::elaborate_with_files("entry.rails", &mut read_from_send(&files)).unwrap();
+    let core = elab.closed_program().unwrap().print();
+    assert!(core.contains("mark⟨u32⟩.vacant"), "{core}");
+    assert!(core.contains("mark.vacant"), "{core}");
+    refused_rs29(
+        &entry.replacen("mark.vacant", "mark.missing", 1),
+        library,
+        "C1",
+        "struct `row` has no field `missing`",
+    );
+}
+
+#[test]
+fn the_caller_supplies_the_operation_even_beside_a_generic_control_rs35() {
+    let dependency = "pub struct spare {x:u32}";
+    for call in [
+        "value := f(n)\n│ ■ answer {value}",
+        "Δ f(n): answer {value}\n│ ■ answer {value}",
+        "forward f(n)",
+    ] {
+        let source = format!(
+            "control f<t>(x: t) ■ answer {{n:t}}
+│ ■ answer {{x}}
+╵
+
+control indirect(f: (u32) ■ answer {{n:u32}}) ■ answer {{n:u32}}
+│ n := 19
+│ {call}
+╵
+
+control seven(x: u32) ■ answer {{n:u32}}
+│ ■ answer {{7}}
+╵
+
+pub control sample() ■ answer {{n:u32}}
+│ forward indirect(seven)
+╵"
+        );
+        done_and_accepted_rs29(&source, dependency);
+        done_and_accepted_rs29(&source.replace("f(n)", "f(19)"), dependency);
+        refused_rs29(
+            &source.replace("f(n)", "f(true)"),
+            dependency,
+            "C1",
+            "a bool stands where u32 is expected",
+        );
+        let captured = source.replace(call, "result := capture f(n)\n│ ■ answer {7}");
+        refused_rs29(&captured, dependency, "W14", "decided and not captured");
+    }
+}
+
+#[test]
+fn the_printer_keeps_a_function_supplied_by_the_caller_rs35() {
+    let dependency = "pub struct spare {x:u32}";
+    for declaration in [
+        "function f<t>(x: &t):u32 := 19",
+        "control f<t>(x: &t) ■ answer {n:u32}\n│ ■ answer {19}\n╵",
+    ] {
+        let source = format!(
+            "{declaration}
+
+control indirect(f: u32 → u32) ■ answer {{n:u32}}
+│ n := 7
+│ value := f(n)
+│ ■ answer {{value}}
+╵
+
+pub control sample() ■ answer {{n:u32}}
+│ forward indirect(x ↦ x)
+╵"
+        );
+        done_and_accepted_rs29(&source, dependency);
+        let print = module_pair_rs29(&source, dependency, "");
+        let elab =
+            surface::elaborate_with_files("entry.rails", &mut read_from_send(&print)).unwrap();
+        let core = elab.closed_program().unwrap().print();
+        assert!(core.contains("f(n)"), "{core}");
+        refused_rs29(
+            &source.replace("f(n)", "f(true)"),
+            dependency,
+            "C1",
+            "a bool stands where u32 is expected",
+        );
+    }
+}
+
+fn next_set_rs34(declaration: &str) -> String {
+    let body = "async control voice(x:u32) ■ done {v: u32}
+│ ■ done {x}
+╵
+
+async control chorus() ■ answer {n:u32}
+│ ~pool: tasks<voice> := tasks()
+│ spawn voice(7) into pool
+│ ~total: u32 := 0
+│ ↻ drain
+│ ║ Δ await next pool: done {v} → total ← total +% v │ empty → □
+│ ║ ↑ drain
+│ ■ answer {total}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ forward run chorus()
+╵";
+    format!("{declaration}\n\n{body}")
+}
+
+#[test]
+fn await_next_names_a_task_set_even_beside_a_template_rs34() {
+    let extra = "pub struct spare {x:u32}";
+    for declaration in [
+        "function pool<t>(x: &t):u32 := 19",
+        "control pool<t>(x:t) ■ answer {n:t}\n│ ■ answer {x}\n╵",
+    ] {
+        let source = next_set_rs34(declaration);
+        done_and_accepted_rs29(&source, extra);
+        let twice = source.replace(
+            "spawn voice(7) into pool",
+            "spawn voice(3) into pool\n│ spawn voice(4) into pool",
+        );
+        done_and_accepted_rs29(&twice, extra);
+        for bad in ["total", "ghost"] {
+            refused_rs29(
+                &source.replace("next pool", &format!("next {bad}")),
+                extra,
+                "U19",
+                "is not a task set",
+            );
+        }
+    }
+}
+
+#[test]
+fn a_task_set_and_a_call_are_separate_uses_in_the_core_rs34() {
+    let extra = "pub struct spare {x:u32}";
+    let source = next_set_rs34("function pool<t>(x: &t):u32 := 19").replace(
+        "│ forward run chorus()",
+        "│ n: u32 := 7\n│ extra := pool(n)\n│ ? extra ≠ 19 → ■ answer {99}\n│ forward run chorus()",
+    );
+    done_and_accepted_rs29(&source, extra);
+    let files = module_pair_rs29(&source, extra, "");
+    let elab = surface::elaborate_with_files("entry.rails", &mut read_from_send(&files)).unwrap();
+    let core = elab.closed_program().unwrap().print();
+    assert!(core.contains("pool⟨u32⟩(n)"), "{core}");
+    assert!(core.contains("await next(pool)"), "{core}");
+    refused_rs29(
+        &source.replace("next pool", "next ghost"),
+        extra,
+        "U19",
+        "is not a task set",
+    );
+}
