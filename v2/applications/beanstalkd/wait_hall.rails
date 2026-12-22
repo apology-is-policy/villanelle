@@ -168,12 +168,13 @@ pub control close_failed(
 control waiting(common: &cell<session.queue>) ■ active │ none │ inconsistent
 │ q: &~session.queue := ~open(common)
 │ Δ session.storage(q): valid │ inconsistent → ■ inconsistent
-│ ? q.tubes.states[0].waiting = 0 → ■ none
+│ ? q.tubes.states[0].waiting > q.waiting → ■ inconsistent
+│ ? q.waiting = 0 → ■ none
 │ ■ active
 ╵
 
-┄ A new reservation needs a deadline. Read the clock only when
-┄ another worker could receive one of the departing peer's jobs.
+┄ A new reservation needs a deadline. A worker can watch only
+┄ named tubes, so check the server count before reading the clock.
 ┄ If delivery stalls, release the remaining claims and report it
 ┄ separately so the service can stop the pending waits.
 pub control disconnect(

@@ -1,0 +1,215 @@
+import "turns.rails" as sample
+import "waiting_rows.rails" as storage
+import "../../applications/beanstalkd/activity.rails" as activity
+import "../../applications/beanstalkd/dispatch.rails" as dispatch
+import "../../applications/beanstalkd/membership.rails" as membership
+import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/wait_room.rails" as room
+import "../../applications/beanstalkd/waiting_rows.rails" as rows
+
+control watch(common: &cell<session.queue>, t: &~rows.table, side: u8)
+    ■ ready │ missing │ broken
+│ ? side = 0 → ■ missing
+│ q: &~session.queue := ~open(common)
+│ key := room.ticket {usize(side) - 1, u64(side)}
+│ Δ membership.watch(~q.tubes, ~t.seats, key, "side")
+│ ├ watching {count} → ? count ≠ 2 → ■ broken
+│ ├ busy             → ■ broken
+│ ├ full             → ■ broken
+│ ├ invalid          → ■ broken
+│ └ inconsistent     → ■ missing
+│ ■ ready
+╵
+
+control select(
+    common: &cell<session.queue>, t: &~rows.table, old: usize, name: &string, slot: usize
+)
+    ■ using │ broken
+│ q: &~session.queue := ~open(common)
+│ Δ membership.select(q.pool, ~q.tubes, ~t.seats, old, name)
+│ ├ using {next_slot} → ? next_slot ≠ slot → ■ broken
+│ ├ full              → ■ broken
+│ ├ invalid           → ■ broken
+│ └ inconsistent      → ■ broken
+│ ■ using
+╵
+
+┄ The side delivery removes a worker from the default line
+┄ without advancing that line's turn.
+control deliver(common: &cell<session.queue>, t: &~rows.table, who: u8, id: u64, n: usize)
+    ■ sent │ broken
+│ Δ select(common, ~t, 0, "side", 1): using │ broken → ■ broken
+│ Δ session.begin_on(common, 1, 7, 0, 120, 0)
+│ ├ issued {job} → ? job.id ≠ id → ■ broken
+│ ├ no_ids       → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ session.finish(common, job, 0, [120])
+│ ├ inserted {actual} → ? actual ≠ id → ■ broken
+│ ├ missing           → ■ broken
+│ ├ overflow          → ■ broken
+│ └ inconsistent      → ■ broken
+│ q: &~session.queue := ~open(common)
+│ ? n = 0 ∨ len(q.tubes.states) ≠ 2 ∨ len(t.seats.lists.lines) ≠ 2 → ■ broken
+│ ? usize(q.waiting) ≠ n ∨ usize(q.tubes.states[0].waiting) ≠ n → ■ broken
+│ ? q.tubes.states[1].waiting ≠ 1 → ■ broken
+│ turn := t.seats.lists.lines[0].cursor
+│ Δ dispatch.next_on(~q, ~t, 1, 9)
+│ ├ sent {key, time}
+│ ├ idle         → ■ broken
+│ ├ stopped      → ■ broken
+│ └ inconsistent → ■ broken
+│ ? key.owner ≠ u64(who) ∨ time ≠ 120000000009 → ■ broken
+│ ? len(q.tubes.states) ≠ 2 ∨ len(t.seats.lists.lines) ≠ 2 → ■ broken
+│ ? usize(q.waiting) ≠ n - 1 ∨ usize(q.tubes.states[0].waiting) ≠ n - 1 → ■ broken
+│ ? q.tubes.states[1].waiting ≠ 0 ∨ t.seats.lists.lines[0].cursor ≠ turn → ■ broken
+│ Δ select(common, ~t, 1, "default", 0): using → ■ sent │ broken → ■ broken
+╵
+
+async control run_three(common: &cell<session.queue>, t: &~rows.table, n: u8, who: u8, single: bool)
+    ■ assigned {order: [u64], primary: usize, side: usize} │ missing │ broken
+│ Δ sample.admit(common, ~t, usize(n)): ready {~members} │ broken → ■ broken
+│ Δ session.join(common): joined {~producer, id} │ full → ■ broken │ inconsistent → ■ broken
+│ ? id ≠ u64(n) + 1 → ■ broken
+│ Δ session.identify(common, ~producer, activity.kind.producer)
+│ ├ marked
+│ ├ known        → ■ broken
+│ └ inconsistent → ■ broken
+│ ~order: [u64] := []
+│ Δ await sample.round(common, ~t, ~members, ~order, single): done │ broken → ■ broken
+│ Δ await sample.round(common, ~t, ~members, ~order, single): done │ broken → ■ broken
+│ Δ watch(common, ~t, who): ready │ missing → ■ missing │ broken → ■ broken
+│ ? n = 0 → ■ broken
+│ Δ sample.line(common, ~t, ~members): ready {answers} │ broken → ■ broken
+│ first: u64 := 2 * u64(n) + 1
+│ Δ deliver(common, ~t, who, first, usize(n)): sent │ broken → ■ broken
+│ Δ sample.send(common, ~t, usize(n) - 1, first + 1, single, usize(n)): ready │ broken → ■ broken
+│ Δ await sample.receive(common, ~t, members, ~order, answers, first): done │ broken → ■ broken
+│ ? len(t.seats.lists.lines) ≠ 2 ∨ len(t.rows) ≠ 0 → ■ broken
+│ ■ assigned {order, t.seats.lists.lines[0].cursor, t.seats.lists.lines[1].cursor}
+╵
+
+pub async control trial(n: u8, who: u8, single: bool)
+    ■ assigned {order: [u64], primary: usize, side: usize} │ missing │ broken
+│ Δ session.create(): made {common}
+│ Δ rows.create(): made {~t}
+│ op: Δ await run_three(common, ~t, n, who, single)
+│ ├ assigned {order, primary, side}
+│ ├ missing
+│ └ broken
+│ Δ storage.close(▾t): closed {rest}
+│ ? len(rest) ≠ 0 → ■ broken
+╞═ op.broken:  ■ broken
+╞═ op.missing: ■ missing
+│ ■ assigned {order, primary, side}
+╵
+
+//! run trial(0, 0, true) => done missing {}
+//! run trial(0, 0, false) => done missing {}
+//! run trial(0, 1, true) => done missing {}
+//! run trial(0, 1, false) => done missing {}
+//! run trial(0, 2, true) => done missing {}
+//! run trial(0, 2, false) => done missing {}
+//! run trial(0, 3, true) => done missing {}
+//! run trial(0, 3, false) => done missing {}
+//! run trial(1, 0, true) => done missing {}
+//! run trial(1, 0, false) => done missing {}
+//! run trial(1, 1, true) => done assigned {[1, 1, 1], 1, 1}
+//! run trial(1, 1, false) => done assigned {[1, 1, 1], 1, 1}
+//! run trial(1, 2, true) => done missing {}
+//! run trial(1, 2, false) => done missing {}
+//! run trial(1, 3, true) => done missing {}
+//! run trial(1, 3, false) => done missing {}
+//! run trial(2, 0, true) => done missing {}
+//! run trial(2, 0, false) => done missing {}
+//! run trial(2, 1, true) => done assigned {[1, 2, 2, 1, 1, 2], 1, 1}
+//! run trial(2, 1, false) => done assigned {[1, 2, 2, 1, 1, 2], 1, 1}
+//! run trial(2, 2, true) => done assigned {[1, 2, 2, 1, 2, 1], 1, 1}
+//! run trial(2, 2, false) => done assigned {[1, 2, 2, 1, 2, 1], 1, 1}
+//! run trial(2, 3, true) => done missing {}
+//! run trial(2, 3, false) => done missing {}
+//! run trial(3, 0, true) => done missing {}
+//! run trial(3, 0, false) => done missing {}
+//! run trial(3, 1, true) => done assigned {[1, 2, 3, 2, 1, 3, 1, 2, 3], 1, 1}
+//! run trial(3, 1, false) => done assigned {[1, 2, 3, 2, 1, 3, 1, 2, 3], 1, 1}
+//! run trial(3, 2, true) => done assigned {[1, 2, 3, 2, 1, 3, 2, 3, 1], 1, 1}
+//! run trial(3, 2, false) => done assigned {[1, 2, 3, 2, 1, 3, 2, 3, 1], 1, 1}
+//! run trial(3, 3, true) => done assigned {[1, 2, 3, 2, 1, 3, 3, 2, 1], 1, 1}
+//! run trial(3, 3, false) => done assigned {[1, 2, 3, 2, 1, 3, 3, 2, 1], 1, 1}
+//! run trial(3, 4, true) => done missing {}
+//! run trial(3, 4, false) => done missing {}
+//! run trial(4, 0, true) => done missing {}
+//! run trial(4, 0, false) => done missing {}
+//! run trial(4, 1, true) => done assigned {[1, 2, 4, 3, 2, 3, 4, 1, 1, 2, 4, 3], 1, 1}
+//! run trial(4, 1, false) => done assigned {[1, 2, 4, 3, 2, 3, 4, 1, 1, 2, 4, 3], 1, 1}
+//! run trial(4, 2, true) => done assigned {[1, 2, 4, 3, 2, 3, 4, 1, 2, 4, 1, 3], 1, 1}
+//! run trial(4, 2, false) => done assigned {[1, 2, 4, 3, 2, 3, 4, 1, 2, 4, 1, 3], 1, 1}
+//! run trial(4, 3, true) => done assigned {[1, 2, 4, 3, 2, 3, 4, 1, 3, 2, 1, 4], 1, 1}
+//! run trial(4, 3, false) => done assigned {[1, 2, 4, 3, 2, 3, 4, 1, 3, 2, 1, 4], 1, 1}
+//! run trial(4, 4, true) => done assigned {[1, 2, 4, 3, 2, 3, 4, 1, 4, 2, 1, 3], 1, 1}
+//! run trial(4, 4, false) => done assigned {[1, 2, 4, 3, 2, 3, 4, 1, 4, 2, 1, 3], 1, 1}
+//! run trial(4, 5, true) => done missing {}
+//! run trial(4, 5, false) => done missing {}
+//! run trial(5, 0, true) => done missing {}
+//! run trial(5, 0, false) => done missing {}
+//! run trial(5, 1, true) => done assigned {[1, 2, 3, 4, 5, 2, 3, 1, 5, 4, 1, 2, 3, 4, 5], 1, 1}
+//! run trial(5, 1, false) => done assigned {[1, 2, 3, 4, 5, 2, 3, 1, 5, 4, 1, 2, 3, 4, 5], 1, 1}
+//! run trial(5, 2, true) => done assigned {[1, 2, 3, 4, 5, 2, 3, 1, 5, 4, 2, 5, 3, 4, 1], 1, 1}
+//! run trial(5, 2, false) => done assigned {[1, 2, 3, 4, 5, 2, 3, 1, 5, 4, 2, 5, 3, 4, 1], 1, 1}
+//! run trial(5, 3, true) => done assigned {[1, 2, 3, 4, 5, 2, 3, 1, 5, 4, 3, 2, 5, 4, 1], 1, 1}
+//! run trial(5, 3, false) => done assigned {[1, 2, 3, 4, 5, 2, 3, 1, 5, 4, 3, 2, 5, 4, 1], 1, 1}
+//! run trial(5, 5, true) => done assigned {[1, 2, 3, 4, 5, 2, 3, 1, 5, 4, 5, 2, 3, 4, 1], 1, 1}
+//! run trial(5, 5, false) => done assigned {[1, 2, 3, 4, 5, 2, 3, 1, 5, 4, 5, 2, 3, 4, 1], 1, 1}
+//! run trial(5, 6, true) => done missing {}
+//! run trial(5, 6, false) => done missing {}
+//! run trial(6, 0, true) => done missing {}
+//! run trial(6, 0, false) => done missing {}
+//! run trial(6, 1, true) => done assigned {[1, 2, 3, 6, 5, 4, 2, 3, 4, 6, 1, 5, 1, 2, 3, 6, 5, 4], 1, 1}
+//! run trial(6, 1, false) => done assigned {[1, 2, 3, 6, 5, 4, 2, 3, 4, 6, 1, 5, 1, 2, 3, 6, 5, 4], 1, 1}
+//! run trial(6, 2, true) => done assigned {[1, 2, 3, 6, 5, 4, 2, 3, 4, 6, 1, 5, 2, 6, 3, 1, 5, 4], 1, 1}
+//! run trial(6, 2, false) => done assigned {[1, 2, 3, 6, 5, 4, 2, 3, 4, 6, 1, 5, 2, 6, 3, 1, 5, 4], 1, 1}
+//! run trial(6, 3, true) => done assigned {[1, 2, 3, 6, 5, 4, 2, 3, 4, 6, 1, 5, 3, 2, 6, 1, 5, 4], 1, 1}
+//! run trial(6, 3, false) => done assigned {[1, 2, 3, 6, 5, 4, 2, 3, 4, 6, 1, 5, 3, 2, 6, 1, 5, 4], 1, 1}
+//! run trial(6, 6, true) => done assigned {[1, 2, 3, 6, 5, 4, 2, 3, 4, 6, 1, 5, 6, 2, 3, 1, 5, 4], 1, 1}
+//! run trial(6, 6, false) => done assigned {[1, 2, 3, 6, 5, 4, 2, 3, 4, 6, 1, 5, 6, 2, 3, 1, 5, 4], 1, 1}
+//! run trial(6, 7, true) => done missing {}
+//! run trial(6, 7, false) => done missing {}
+//! run trial(6, 4, true) => done assigned {[1, 2, 3, 6, 5, 4, 2, 3, 4, 6, 1, 5, 4, 2, 3, 1, 5, 6], 1, 1}
+//! run trial(6, 4, false) => done assigned {[1, 2, 3, 6, 5, 4, 2, 3, 4, 6, 1, 5, 4, 2, 3, 1, 5, 6], 1, 1}
+//! run trial(6, 5, true) => done assigned {[1, 2, 3, 6, 5, 4, 2, 3, 4, 6, 1, 5, 5, 2, 3, 1, 6, 4], 1, 1}
+//! run trial(6, 5, false) => done assigned {[1, 2, 3, 6, 5, 4, 2, 3, 4, 6, 1, 5, 5, 2, 3, 1, 6, 4], 1, 1}
+//! run trial(7, 0, true) => done missing {}
+//! run trial(7, 0, false) => done missing {}
+//! run trial(7, 1, true) => done assigned {[1, 2, 3, 4, 6, 7, 5, 2, 3, 4, 1, 7, 5, 6, 1, 2, 3, 4, 6, 7, 5], 1, 1}
+//! run trial(7, 1, false) => done assigned {[1, 2, 3, 4, 6, 7, 5, 2, 3, 4, 1, 7, 5, 6, 1, 2, 3, 4, 6, 7, 5], 1, 1}
+//! run trial(7, 2, true) => done assigned {[1, 2, 3, 4, 6, 7, 5, 2, 3, 4, 1, 7, 5, 6, 2, 7, 3, 4, 6, 1, 5], 1, 1}
+//! run trial(7, 2, false) => done assigned {[1, 2, 3, 4, 6, 7, 5, 2, 3, 4, 1, 7, 5, 6, 2, 7, 3, 4, 6, 1, 5], 1, 1}
+//! run trial(7, 3, true) => done assigned {[1, 2, 3, 4, 6, 7, 5, 2, 3, 4, 1, 7, 5, 6, 3, 2, 7, 4, 6, 1, 5], 1, 1}
+//! run trial(7, 3, false) => done assigned {[1, 2, 3, 4, 6, 7, 5, 2, 3, 4, 1, 7, 5, 6, 3, 2, 7, 4, 6, 1, 5], 1, 1}
+//! run trial(7, 7, true) => done assigned {[1, 2, 3, 4, 6, 7, 5, 2, 3, 4, 1, 7, 5, 6, 7, 2, 3, 4, 6, 1, 5], 1, 1}
+//! run trial(7, 7, false) => done assigned {[1, 2, 3, 4, 6, 7, 5, 2, 3, 4, 1, 7, 5, 6, 7, 2, 3, 4, 6, 1, 5], 1, 1}
+//! run trial(7, 8, true) => done missing {}
+//! run trial(7, 8, false) => done missing {}
+//! run trial(9, 0, true) => done missing {}
+//! run trial(9, 0, false) => done missing {}
+//! run trial(9, 1, true) => done assigned {[1, 2, 3, 4, 5, 8, 7, 6, 9, 2, 3, 4, 5, 1, 9, 8, 7, 6, 1, 2, 3, 4, 5, 8, 7, 6, 9], 1, 1}
+//! run trial(9, 1, false) => done assigned {[1, 2, 3, 4, 5, 8, 7, 6, 9, 2, 3, 4, 5, 1, 9, 8, 7, 6, 1, 2, 3, 4, 5, 8, 7, 6, 9], 1, 1}
+//! run trial(9, 2, true) => done assigned {[1, 2, 3, 4, 5, 8, 7, 6, 9, 2, 3, 4, 5, 1, 9, 8, 7, 6, 2, 9, 3, 4, 5, 8, 7, 6, 1], 1, 1}
+//! run trial(9, 2, false) => done assigned {[1, 2, 3, 4, 5, 8, 7, 6, 9, 2, 3, 4, 5, 1, 9, 8, 7, 6, 2, 9, 3, 4, 5, 8, 7, 6, 1], 1, 1}
+//! run trial(9, 3, true) => done assigned {[1, 2, 3, 4, 5, 8, 7, 6, 9, 2, 3, 4, 5, 1, 9, 8, 7, 6, 3, 2, 9, 4, 5, 8, 7, 6, 1], 1, 1}
+//! run trial(9, 3, false) => done assigned {[1, 2, 3, 4, 5, 8, 7, 6, 9, 2, 3, 4, 5, 1, 9, 8, 7, 6, 3, 2, 9, 4, 5, 8, 7, 6, 1], 1, 1}
+//! run trial(9, 9, true) => done assigned {[1, 2, 3, 4, 5, 8, 7, 6, 9, 2, 3, 4, 5, 1, 9, 8, 7, 6, 9, 2, 3, 4, 5, 8, 7, 6, 1], 1, 1}
+//! run trial(9, 9, false) => done assigned {[1, 2, 3, 4, 5, 8, 7, 6, 9, 2, 3, 4, 5, 1, 9, 8, 7, 6, 9, 2, 3, 4, 5, 8, 7, 6, 1], 1, 1}
+//! run trial(9, 10, true) => done missing {}
+//! run trial(9, 10, false) => done missing {}
+//! run trial(16, 0, true) => done missing {}
+//! run trial(16, 0, false) => done missing {}
+//! run trial(16, 1, true) => done assigned {[1, 2, 3, 4, 5, 6, 7, 8, 16, 15, 14, 13, 9, 10, 12, 11, 2, 3, 4, 5, 6, 7, 8, 9, 16, 15, 14, 13, 10, 11, 12, 1, 1, 2, 3, 4, 5, 6, 7, 8, 16, 15, 14, 13, 9, 10, 12, 11], 1, 1}
+//! run trial(16, 1, false) => done assigned {[1, 2, 3, 4, 5, 6, 7, 8, 16, 15, 14, 13, 9, 10, 12, 11, 2, 3, 4, 5, 6, 7, 8, 9, 16, 15, 14, 13, 10, 11, 12, 1, 1, 2, 3, 4, 5, 6, 7, 8, 16, 15, 14, 13, 9, 10, 12, 11], 1, 1}
+//! run trial(16, 2, true) => done assigned {[1, 2, 3, 4, 5, 6, 7, 8, 16, 15, 14, 13, 9, 10, 12, 11, 2, 3, 4, 5, 6, 7, 8, 9, 16, 15, 14, 13, 10, 11, 12, 1, 2, 16, 3, 4, 5, 6, 7, 8, 1, 15, 14, 13, 9, 10, 12, 11], 1, 1}
+//! run trial(16, 2, false) => done assigned {[1, 2, 3, 4, 5, 6, 7, 8, 16, 15, 14, 13, 9, 10, 12, 11, 2, 3, 4, 5, 6, 7, 8, 9, 16, 15, 14, 13, 10, 11, 12, 1, 2, 16, 3, 4, 5, 6, 7, 8, 1, 15, 14, 13, 9, 10, 12, 11], 1, 1}
+//! run trial(16, 3, true) => done assigned {[1, 2, 3, 4, 5, 6, 7, 8, 16, 15, 14, 13, 9, 10, 12, 11, 2, 3, 4, 5, 6, 7, 8, 9, 16, 15, 14, 13, 10, 11, 12, 1, 3, 2, 16, 4, 5, 6, 7, 8, 1, 15, 14, 13, 9, 10, 12, 11], 1, 1}
+//! run trial(16, 3, false) => done assigned {[1, 2, 3, 4, 5, 6, 7, 8, 16, 15, 14, 13, 9, 10, 12, 11, 2, 3, 4, 5, 6, 7, 8, 9, 16, 15, 14, 13, 10, 11, 12, 1, 3, 2, 16, 4, 5, 6, 7, 8, 1, 15, 14, 13, 9, 10, 12, 11], 1, 1}
+//! run trial(16, 16, true) => done assigned {[1, 2, 3, 4, 5, 6, 7, 8, 16, 15, 14, 13, 9, 10, 12, 11, 2, 3, 4, 5, 6, 7, 8, 9, 16, 15, 14, 13, 10, 11, 12, 1, 16, 2, 3, 4, 5, 6, 7, 8, 1, 15, 14, 13, 9, 10, 12, 11], 1, 1}
+//! run trial(16, 16, false) => done assigned {[1, 2, 3, 4, 5, 6, 7, 8, 16, 15, 14, 13, 9, 10, 12, 11, 2, 3, 4, 5, 6, 7, 8, 9, 16, 15, 14, 13, 10, 11, 12, 1, 16, 2, 3, 4, 5, 6, 7, 8, 1, 15, 14, 13, 9, 10, 12, 11], 1, 1}
+//! run trial(16, 17, true) => done missing {}
+//! run trial(16, 17, false) => done missing {}

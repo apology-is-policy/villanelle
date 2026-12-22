@@ -1,0 +1,43 @@
+import "../../applications/beanstalkd/dispatch.rails" as dispatch
+import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/waiting_rows.rails" as rows
+import "waiting_rows.rails" as storage
+
+┄ No client is in the line, so no later step reads the counts.
+┄ A count that names a client who is not there must not pass
+┄ for an idle tube.
+control attempt(
+    common: &cell<session.queue>, t: &~rows.table, on_tube: u32, on_queue: u32, workers: u32
+)
+    ■ idle │ sent │ stopped │ inconsistent │ broken
+│ q: &~session.queue := ~open(common)
+│ ? len(q.tubes.states) = 0 → ■ broken
+│ q.tubes.states[0].watchers ← on_tube
+│ q.tubes.states[0].waiting ← on_tube
+│ q.waiting ← on_queue
+│ q.people.workers ← workers
+│ Δ dispatch.next_on(~q, ~t, 0, 0)
+│ ├ idle         → ■ idle
+│ ├ sent         → ■ sent
+│ ├ stopped      → ■ stopped
+│ └ inconsistent → ■ inconsistent
+╵
+
+pub control trial(on_tube: u32, on_queue: u32, workers: u32) ■ seen {code: u8} │ broken
+│ Δ session.create(): made {common}
+│ Δ rows.create(): made {~t}
+│ code: u8 := Δ attempt(common, ~t, on_tube, on_queue, workers)
+│ ├ idle         → 1
+│ ├ sent         → 2
+│ ├ stopped      → 3
+│ ├ inconsistent → 4
+│ └ broken       → 0
+│ Δ storage.close(▾t): closed
+│ ? code = 0 → ■ broken
+│ ■ seen {code}
+╵
+
+//! run trial(0, 0, 0) => done seen {1}
+//! run trial(0, 1, 1) => done seen {1}
+//! run trial(0, 1, 0) => done seen {4}
+//! run trial(1, 1, 1) => done seen {4}

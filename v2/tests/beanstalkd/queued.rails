@@ -41,7 +41,6 @@ pub async control probe(link: queue_connection, first: u64)
 │ ├ failed        → 2
 │ ├ cancelled     → 3
 │ ├ invalid_count → 4
-│ ├ unsupported   → 5
 │ └ broken        → 6
 │ Δ solo.close(common, ▾table, ▾who): closed │ failed → ■ failed
 │ q := contents(common)

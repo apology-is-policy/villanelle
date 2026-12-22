@@ -59,7 +59,6 @@ pub async control probe(link: queue_connection, id: u64)
 │ ├ failed        → 2
 │ ├ cancelled     → 3
 │ ├ invalid_count → 4
-│ ├ unsupported   → 5
 │ └ broken        → 6
 │ worker := who.member.worker
 │ held := len(who.book.due.items)

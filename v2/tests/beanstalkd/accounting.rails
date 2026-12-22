@@ -29,7 +29,6 @@ pub async control probe(link: queue_connection)
 │ ├ failed        → 2
 │ ├ cancelled     → 3
 │ ├ invalid_count → 4
-│ ├ unsupported   → 5
 │ └ broken        → 6
 │ Δ sample(common, who)
 │ ├ before {p, producers, workers}

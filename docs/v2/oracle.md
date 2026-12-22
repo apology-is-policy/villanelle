@@ -21021,6 +21021,42 @@ counts of both and of the server.
 
 Of 14 breaks twelve fail a case and two do not elaborate. Drafted by Astra.
 
+### 16.603 The commands take named tubes, 22 December 2026
+
+`use`, `watch` and `ignore` change the tubes of a connection, and the first
+two create a tube that is not there. `pause-tube` and `stats-tube` act on the
+tube that they name, and the three listings show what the server and the
+connection have. A name that does not exist gives `NOT_FOUND` without reading
+the clock. The outcome `unsupported` of the client is gone: the server closes
+no connection for a command that it knows.
+
+The dispatcher takes the slot of a tube, checks the line, the counts and every
+other line of the worker, and only then looks at the queue. `drain` still asks
+only the first tube, so **an ordinary `reserve` gets no job from another tube
+yet**. The original's test `multi_tube` would time out here. Sections 16.605
+and 16.606 close this in the same batch.
+
+A connection that leaves reads the clock when some worker waits anywhere on
+the server. It used to ask only the first tube, and a worker that had ignored
+`default` did not count.
+
+Nine new fixtures: group_select (224 cases), group_turns (110, up to sixteen
+workers over three rounds), group_wake (207), group_work (168), group_sample
+(114), group_wire (150), group_pick (156), group_error (198) and
+dispatch_damage (4, a count with no client in the line), all under
+`v2/tests/beanstalkd/`. `group_work` drives a whole connection and tells the
+number of the delivering tube from the constant 1, which section 16.600 could
+not. One case each of `exchange`, `peers` and `service` asked for another tube
+and expected the connection to close. They expect its replies now, and so do
+two of the C hosts.
+
+Of 38 breaks 31 fail a case, two of them only in `dispatch_damage`, two do not
+elaborate and the checker refuses one. Four are left, all in checks that
+another check of the same turn repeats: two of the counts in `next_on`, which
+`watch_counts.inspect` compares again, the line that `can_withdraw` has just
+read, and the demand of `drain` that each attempt ends exactly one waiting
+request. Drafted by Astra.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

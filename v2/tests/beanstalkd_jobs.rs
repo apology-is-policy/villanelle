@@ -755,6 +755,15 @@ fn drain_can_skip_a_failed_receiver_and_give_the_same_job_to_the_next_worker() {
 }
 
 #[test]
+fn a_count_without_a_waiting_client_is_not_an_idle_tube() {
+    check_client(
+        "dispatch_damage",
+        include_str!("beanstalkd/dispatch_damage.rails"),
+        4,
+    );
+}
+
+#[test]
 fn two_rounds_assign_the_same_jobs_whether_puts_arrive_together_or_singly() {
     check_client("turns", include_str!("beanstalkd/turns.rails"), 32);
 }
@@ -1234,5 +1243,23 @@ fn pickup_and_shutdown_remove_every_membership_and_return_uncollected_claims() {
         "group_return",
         include_str!("beanstalkd/group_return.rails"),
         119,
+    );
+}
+
+#[test]
+fn only_the_selected_tube_spends_a_turn_when_the_worker_watches_several() {
+    check_client(
+        "group_select",
+        include_str!("beanstalkd/group_select.rails"),
+        224,
+    );
+}
+
+#[test]
+fn a_side_tube_withdrawal_preserves_the_next_turn_on_the_default_line() {
+    check_client(
+        "group_turns",
+        include_str!("beanstalkd/group_turns.rails"),
+        110,
     );
 }

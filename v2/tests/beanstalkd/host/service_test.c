@@ -8,7 +8,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-static int accepted, closed, fail_at;
+static int accepted, closed, fail_at, fail_close;
 static uint64_t cancellation;
 
 uint8_t vn2_should_cancel_root(uint64_t turn) {
@@ -36,6 +36,12 @@ static int retire_peer(int fd) {
     CHECK(closed < accepted);
     CHECK(close(fd) == 0);
     closed++;
+    /* Report the error after releasing the descriptor. Retrying
+     * could close a different peer that reused its number. */
+    if (fail_close && closed == fail_close) {
+        errno = EIO;
+        return -1;
+    }
     return 0;
 }
 
@@ -83,8 +89,8 @@ static void *drive(void *arg) {
     SEND(producer, "put 8 0 2 3\r\nx\x00\xff\r\nquit\r\n");
     REPLY(producer, "INSERTED 1\r\n");
     int other = connect_peer(peers->port);
-    SEND(other, "use other\r\n");
-    REPLY(other, "");
+    SEND(other, "use other\r\nlist-tube-used\r\nquit\r\n");
+    REPLY(other, "USING other\r\nUSING other\r\n");
     SEND(peers->first, "eek-ready\r\ndelete 1\r\nput 8 0 1 1\r\ny\r\nquit\r\n");
     REPLY(peers->first, "FOUND 1 3\r\nx\x00\xff\r\nDELETED\r\nINSERTED 2\r\n");
     int last = connect_peer(peers->port);
@@ -115,7 +121,9 @@ int main(void) {
     serve(owner, 0, 0, 0, 0, 0);
     pthread_t thread;
     CHECK(pthread_create(&thread, NULL, drive, &peers) == 0);
+    fail_close = 2;
     serve(owner, 4, 0, 4, 1, 1);
+    fail_close = 0;
     CHECK(pthread_join(thread, NULL) == 0);
 
     int one = connect_peer(port), two = connect_peer(port);
