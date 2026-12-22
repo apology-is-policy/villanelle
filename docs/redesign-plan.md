@@ -807,7 +807,8 @@ a part of the server.
   policies do not drown in impossible paths. The
   [queue examples](v2/rattle-proposals.md) give two proposals for the
   author's decision on preserving facts across calls (1A and 1B).
-  They also isolate the cost of joining paths after writes (RC58).
+  They also isolate the cost of joining paths after writes (RC58, closed on
+  22 December 2026).
   Measure this before trying controlled unfolding and reuse of
   certificates between edits. See sections 2 and 3 of the comparison.
 - **Explanations as histories.** `explain` returns ordered alternatives derived

@@ -35,7 +35,7 @@ can be read on its own. Nothing in it is built for speed.
 | `syntax`, `text` | The core text form (section 3): its tree, printer and reader |
 | `surface` | The Rails surface syntax ([surface](surface.md)): layout ([Y1] to [Y10]), grammar ([G1] to [G10]), elaboration ([U1] to [U15]) into `syntax::Program` and surface warnings ([U5], [U17], [U18]) (section 9) |
 | `typed`, `resolve` | The typed core, and what is checked on the way to it (section 4) |
-| `bdd`, `facts`, `kernel` | The ROBDD engine; the `Th_Z` fact logic with its search, the models of its candidates (`facts/completion.rs`) and its counterexamples ([M1] to [M6]); and the certificate kernel, which is given the query by the checker, makes the formula of every instance from its name with its own matcher for the axiom list, checks the proof of every lemma (a tree of the steps of [V3], with Split) and recomputes the Boolean step in a diagram of its own ([V1] to [V4]) (section 10) |
+| `bdd`, `facts`, `kernel` | The ROBDD engine; the `Th_Z` fact logic with its search (`facts/search.rs`), the models of its candidates (`facts/completion.rs`) and its counterexamples ([M1] to [M6]); and the certificate kernel, which is given the query by the checker, makes the formula of every instance from its name with its own matcher for the axiom list, checks the proof of every lemma (a tree of the steps of [V3], with Split) and recomputes the Boolean step in a diagram of its own ([V1] to [V4]) (section 10) |
 | `certificate` | The text of certificates ([V5]): the writer, and a reader that makes the tables, the goals and the premises from a text alone and gives them to the kernel (section 10) |
 | `counts` | The work of the search as counts for each thread, which `vn2 check --counts` prints; nothing reads them to decide anything (section 10) |
 | `terms`, `lia`, `rational` | The terms, rows, proofs, names of instances and certificates that the search and the kernel both read; the theory check for the rows of a candidate, which answers with a model, a proof or the counted limit of [J6], and whose last part, the Omega test (`lia/omega.rs`), decides rows without bounds (section 7 of the [fact logic](facts.md) has a note on the method); and the rationals of its simplex method |
@@ -1116,9 +1116,14 @@ of slice 1:
   term, a vector literal and a string literal are the number of their
   content, one number for one content; the terms that the candidate only
   says are equal, or in an order, get the numbers of their contents in
-  that order; and a field, a length and a tag are those of the constructor
-  term that has the number. Every premise and every instance that
-  this model fails is conjoined before the next candidate is taken: a model
+  that order; a field, a length and a tag are those of the constructor
+  term that has the number; a struct of which every field is a term has
+  the number of those fields; and a vector that a write made has the length
+  and the elements of the vector before it, but for the one written. A premise or an instance that this model fails
+  is asked from then on what it says of a candidate. Where it leaves no
+  choice it gives rows to the theory check, and the diagram gets it only
+  when a refutation rests on it (review finding RC58). The failed ones that
+  leave a choice are conjoined together: a model
   that fails one fails several, and each would cost a candidate. A model
   that had one number for two contents failed an instance for every two
   constructor terms (review finding RC22). A node that the diagram grows

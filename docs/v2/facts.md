@@ -696,24 +696,34 @@ rounded sums, and during the final search with turns, the search starts
 at the other end of the same term order. This can refute a narrow quotient
 before trying many fractional values of an input.
 
-**The search of the crate** (`facts.rs`) takes the premises as it needs
-them. It begins with the goal and `Ω`. A candidate that has a model is
-completed to a model of every term of the body. The search adds the facts
-and instances this model fails. Adding them together usually takes fewer
-candidates. When the diagram has grown by one sixteenth of the question's
-step allowance, the search can retry from the goal and `Ω`, with the steps
-still available. On the retry it chooses a satisfying path with the fewest
-true history atoms and, among those, the fewest tested variables. Equal
-lengths prefer the low edge ([M6]). A short path can leave an unrelated
-choice or arithmetic row out of a candidate. The diagram records the two
-counts for each new node from the counts of its children. The retry adds
-the first failed fact or instance and asks for another candidate. Both
-attempts can use already proved lemmas.
-The retry can prove the goal with a small subset of the premises. A
-counterexample must satisfy them all ([M1]). Each new node of a search
-conjunction costs a step of [J6], including the nodes of an unfinished
-conjunction. Only completed subdiagrams enter the cache. Before the rows of a candidate
-are checked, the instance of every term that they mention is conjoined:
+**The search of the crate** (`facts/search.rs`) takes the premises as it
+needs them. It begins with the goal and `Ω`. The rows of a candidate are
+those on its path in the diagram, and those that the premises give it. A
+candidate that has a model is completed to a model of every term of the
+body, and the search looks at each fact and each instance that this model
+fails. From then on it asks the premise what it says of a candidate, whose
+history and rows decide a part of it:
+
+- A premise can leave the candidate no choice: an equation of its history,
+  the range of a name, an instance of [S5] whose premise the rows give. The
+  rows that it says are then rows of the theory check, each with its reason:
+  the premise, and the rows of other premises that it needed. More rows can
+  leave another premise no choice, so this is repeated until none has more
+  to say.
+- A premise can fail. It joins the diagram, with the premises behind the
+  rows that it needed.
+- A premise can leave a choice. It joins the diagram where a model fails it.
+
+When the theory check refutes the rows, the lemma joins the diagram, and
+with it the premises behind the rows of the lemma, and no others. The
+diagram has then what excludes the candidate. A premise that no refutation
+rests on stays out, and so does its size: the diagram of ten definitions
+of a count and ten of a length has every combination of their histories,
+and a question often needs the few of one history (finding RC58 of the
+review). The certificate names what the diagram has, as before.
+
+Before the rows of a candidate are checked, the instance of every term that
+they mention is asked, and joins the diagram if it leaves a choice:
 the range of a name, the band of a quotient ([A7]), the planes of a product
 ([A9]). Without them a candidate can name a quotient or a product with
 nothing that bounds it, and the theory check looks among unbounded rows
@@ -721,6 +731,21 @@ for an integer point that the instance would have bounded or excluded at
 once: a candidate of 189 rows was decided neither by the Omega test nor by
 the splits in 40 million steps (finding RC35 of the review). An instance
 is true, so this changes no answer, only the candidates.
+
+The failed premises that leave a choice are added together, which usually
+takes fewer candidates. When the diagram has grown by one sixteenth of the
+question's step allowance, the search can retry from the goal and `Ω`, with
+the steps still available. On the retry it chooses a satisfying path with
+the fewest true history atoms and, among those, the fewest tested
+variables. Equal lengths prefer the low edge ([M6]). A short path can leave
+an unrelated choice or arithmetic row out of a candidate. The diagram
+records the two counts for each new node from the counts of its children.
+The retry adds the first failed premise that leaves a choice and asks for
+another candidate. Both attempts can use already proved lemmas. The retry
+can prove the goal with a small subset of the premises. A counterexample
+must satisfy them all ([M1]). Each new node of a search conjunction costs a
+step of [J6], including the nodes of an unfinished conjunction. Only
+completed subdiagrams enter the cache.
 
 What the search adds depends on the model, so the completion
 (`facts/completion.rs`) makes the model as values are. A quotient, a
@@ -734,6 +759,17 @@ contents instead: a constructor term, a vector literal and a string
 literal have one number for one content and another for every other
 content, in an order that the rows of the candidate hold in, and a field,
 a length and a tag are those of the constructor term that has the number.
+A struct of which every field is a term of the body has the number of those
+fields too, whether it is a name, one of several that the rows make equal,
+or a struct within a struct: with another number for it a model fails the
+extensionality of [A4] for every two of one content. A vector that a write
+made is the vector before it but for one element ([A6]). It has a number of
+its own for each vector, position and element, and its length and its other
+elements are those of the vector before it, whichever of the two a row speaks
+of. With one number for all such vectors a model fails the instance of every
+write and the congruence of the elements of every two, and each of these
+leaves a choice: sixteen conditional writes to one vector reached the limit of
+[J6] (finding RC58).
 With one number for two contents a model fails, for every two constructor
 terms with different arguments, the instance that says equal terms have
 equal arguments ([A4], [A5]). A search that added all of those for a body
@@ -836,6 +872,22 @@ A literal is a term of its type. `[]` at two types is two terms, and so is
 `∅`; `[1, 0]` is another term than `[true, false]`. Every term so has one
 sort, and a value of one type is never the same number as a value of
 another.
+
+The crate reads a component of a name through the definitions that give the
+name its value. Where histories meet, [N5] gives a name a new logical name,
+which equals on each of them the one that was current there, and [I9] gives it
+one for a change to a place. A field that no change touched is then the same
+term on all those histories, and so is the length of a vector of which only
+elements were replaced ([A6]). The crate writes that term for the component of
+the new name. Where the values of a name differ in a component, the crate states
+it for each history, as the definitions entail it. A name is current on the
+histories of its definitions and on no others ([I1]), so the terms are equal
+wherever a formula of the query speaks of them, and the answer is that of [J4].
+A component to which [A1] gives a range is not replaced by a term without one.
+Without this the search establishes the equality again for each combination of
+the histories that met, and seven conditional writes to one vector reached the
+limit of [J6] (finding RC58). `v2/tests/reads.rs` proves every such reading of
+its programs from the definitions alone, with a certificate for each.
 
 The text of [V5] is described in section 10 of the
 [oracle document](oracle.md). It holds the tables of a body (history atoms,
@@ -1492,3 +1544,21 @@ it.
     (finding RC59). Such a name is left out. So is a name of a boundary's or a
     loop's body after it, which the checker had carried on to the end of the
     control, with a new term at each join.
+
+45. **22 December 2026, section 8: components of a name.** The crate
+    renames a value whole where histories meet, so a length or a field that
+    no history changed had to be found equal again for every combination
+    of them, which took the search to the limit of [J6] (finding RC58). It
+    now reads the component that all values of a name have as the one term
+    it is. No rule changes: the terms are equal on every history on which
+    the name is current, and an answer other than the limit is what it was.
+
+46. **22 December 2026, section 7: premises as rows.** The note on the
+    search of the crate says what it does with a premise that leaves a
+    candidate no choice. Every premise that a model failed joined the
+    diagram before, also where the next candidate needed only the equation
+    that the premise gives on its history, and a diagram of many conditional
+    definitions reached the limit of [J6] (finding RC58). The completion
+    gives a struct of known fields the number of its content wherever the
+    struct stands, and a written vector the elements and the length of the
+    vector before it. No rule changes and no certificate has a new part.
