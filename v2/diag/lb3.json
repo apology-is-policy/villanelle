@@ -1,0 +1,474 @@
+[
+{
+"file": "log_dispatch.rails",
+"line": 52,
+"control": "disk",
+"kind": "no call",
+"old": "│ Δ session.selected(q, slot): valid │ inconsistent → ■ blocked {active.problem.inconsistent}",
+"new": null
+},
+{
+"file": "log_dispatch.rails",
+"line": 53,
+"control": "disk",
+"kind": "first slot",
+"old": "│ Δ store.begin_kicks(q.tubes.states[slot], bound): started {~plan}",
+"new": "│ Δ store.begin_kicks(q.tubes.states[0], bound): started {~plan}"
+},
+{
+"file": "log_dispatch.rails",
+"line": 93,
+"control": "kick",
+"kind": "no assignment",
+"old": "│   ┆ line.status ← active.state.blocked {cause}",
+"new": null
+},
+{
+"file": "log_kick.rails",
+"line": 17,
+"control": "promote",
+"kind": "inconsistent->kicked",
+"old": "│ ? w.first ≠ q.files.current ∨ w.limit ≠ q.files.size → ■ inconsistent",
+"new": "│ ? w.first ≠ q.files.current ∨ w.limit ≠ q.files.size → ■ kicked"
+},
+{
+"file": "log_kick.rails",
+"line": 17,
+"control": "promote",
+"kind": "no guard",
+"old": "│ ? w.first ≠ q.files.current ∨ w.limit ≠ q.files.size → ■ inconsistent",
+"new": null
+},
+{
+"file": "log_kick.rails",
+"line": 17,
+"control": "promote",
+"kind": "≠ -> =",
+"old": "│ ? w.first ≠ q.files.current ∨ w.limit ≠ q.files.size → ■ inconsistent",
+"new": "│ ? w.first = q.files.current ∨ w.limit ≠ q.files.size → ■ inconsistent"
+},
+{
+"file": "log_kick.rails",
+"line": 17,
+"control": "promote",
+"kind": "≠ -> =",
+"old": "│ ? w.first ≠ q.files.current ∨ w.limit ≠ q.files.size → ■ inconsistent",
+"new": "│ ? w.first ≠ q.files.current ∨ w.limit = q.files.size → ■ inconsistent"
+},
+{
+"file": "log_kick.rails",
+"line": 17,
+"control": "promote",
+"kind": "∨ -> ∧",
+"old": "│ ? w.first ≠ q.files.current ∨ w.limit ≠ q.files.size → ■ inconsistent",
+"new": "│ ? w.first ≠ q.files.current ∧ w.limit ≠ q.files.size → ■ inconsistent"
+},
+{
+"file": "log_kick.rails",
+"line": 18,
+"control": "promote",
+"kind": "inconsistent->kicked",
+"old": "│ Δ session.selected(q, slot): valid │ inconsistent → ■ inconsistent",
+"new": "│ Δ session.selected(q, slot): valid │ inconsistent → ■ kicked"
+},
+{
+"file": "log_kick.rails",
+"line": 18,
+"control": "promote",
+"kind": "no call",
+"old": "│ Δ session.selected(q, slot): valid │ inconsistent → ■ inconsistent",
+"new": null
+},
+{
+"file": "log_kick.rails",
+"line": 21,
+"control": "promote",
+"kind": "inconsistent->kicked",
+"old": "│ ├ inconsistent            → ■ inconsistent",
+"new": "│ ├ inconsistent            → ■ kicked"
+},
+{
+"file": "log_kick.rails",
+"line": 23,
+"control": "promote",
+"kind": "first slot",
+"old": "│ Δ store.kick(~q.pool, ~q.tubes.states[slot], key)",
+"new": "│ Δ store.kick(~q.pool, ~q.tubes.states[0], key)"
+},
+{
+"file": "log_kick.rails",
+"line": 25,
+"control": "promote",
+"kind": "inconsistent->kicked",
+"old": "│ ├ missing      → ■ inconsistent",
+"new": "│ ├ missing      → ■ kicked"
+},
+{
+"file": "log_kick.rails",
+"line": 26,
+"control": "promote",
+"kind": "inconsistent->kicked",
+"old": "│ └ inconsistent → ■ inconsistent",
+"new": "│ └ inconsistent → ■ kicked"
+},
+{
+"file": "log_kick.rails",
+"line": 27,
+"control": "promote",
+"kind": "inconsistent->kicked",
+"old": "│ Δ session.refresh(~q, slot): updated │ inconsistent → ■ inconsistent",
+"new": "│ Δ session.refresh(~q, slot): updated │ inconsistent → ■ kicked"
+},
+{
+"file": "log_kick.rails",
+"line": 27,
+"control": "promote",
+"kind": "no call",
+"old": "│ Δ session.refresh(~q, slot): updated │ inconsistent → ■ inconsistent",
+"new": null
+},
+{
+"file": "log_kick.rails",
+"line": 27,
+"control": "promote",
+"kind": "wrong slot",
+"old": "│ Δ session.refresh(~q, slot): updated │ inconsistent → ■ inconsistent",
+"new": "│ Δ session.refresh(~q, 0): updated │ inconsistent → ■ inconsistent"
+},
+{
+"file": "log_kick.rails",
+"line": 29,
+"control": "promote",
+"kind": "kicked->inconsistent",
+"old": "│ ├ written      → ■ kicked",
+"new": "│ ├ written      → ■ inconsistent"
+},
+{
+"file": "log_kick.rails",
+"line": 30,
+"control": "promote",
+"kind": "inconsistent->kicked",
+"old": "│ ├ inconsistent → ■ inconsistent",
+"new": "│ ├ inconsistent → ■ kicked"
+},
+{
+"file": "log_kick.rails",
+"line": 31,
+"control": "promote",
+"kind": "no_space->kicked",
+"old": "│ ├ no_space     → ■ no_space",
+"new": "│ ├ no_space     → ■ kicked"
+},
+{
+"file": "log_kick.rails",
+"line": 32,
+"control": "promote",
+"kind": "failed->kicked",
+"old": "│ └ failed       → ■ failed",
+"new": "│ └ failed       → ■ kicked"
+},
+{
+"file": "log_kick.rails",
+"line": 41,
+"control": "kick_job",
+"kind": "missing->kicked",
+"old": "│ ├ missing      → ■ missing",
+"new": "│ ├ missing      → ■ kicked"
+},
+{
+"file": "log_kick.rails",
+"line": 42,
+"control": "kick_job",
+"kind": "inconsistent->kicked",
+"old": "│ └ inconsistent → ■ inconsistent",
+"new": "│ └ inconsistent → ■ kicked"
+},
+{
+"file": "log_kick.rails",
+"line": 43,
+"control": "kick_job",
+"kind": "first slot",
+"old": "│ Δ inspect.read_ticket(q.pool, q.tubes.states[slot], key)",
+"new": "│ Δ inspect.read_ticket(q.pool, q.tubes.states[0], key)"
+},
+{
+"file": "log_kick.rails",
+"line": 45,
+"control": "kick_job",
+"kind": "inconsistent->kicked",
+"old": "│ ├ missing      → ■ inconsistent",
+"new": "│ ├ missing      → ■ kicked"
+},
+{
+"file": "log_kick.rails",
+"line": 46,
+"control": "kick_job",
+"kind": "inconsistent->kicked",
+"old": "│ └ inconsistent → ■ inconsistent",
+"new": "│ └ inconsistent → ■ kicked"
+},
+{
+"file": "log_kick.rails",
+"line": 48,
+"control": "kick_job",
+"kind": "missing->kicked",
+"old": "│ ├ ready    → ■ missing",
+"new": "│ ├ ready    → ■ kicked"
+},
+{
+"file": "log_kick.rails",
+"line": 49,
+"control": "kick_job",
+"kind": "missing->kicked",
+"old": "│ ├ reserved → ■ missing",
+"new": "│ ├ reserved → ■ kicked"
+},
+{
+"file": "log_kick.rails",
+"line": 53,
+"control": "kick_job",
+"kind": "kicked->missing",
+"old": "│ ├ kicked                  → ■ kicked",
+"new": "│ ├ kicked                  → ■ missing"
+},
+{
+"file": "log_kick.rails",
+"line": 54,
+"control": "kick_job",
+"kind": "inconsistent->kicked",
+"old": "│ ├ inconsistent            → ■ inconsistent",
+"new": "│ ├ inconsistent            → ■ kicked"
+},
+{
+"file": "log_kick.rails",
+"line": 56,
+"control": "kick_job",
+"kind": "no_space->kicked",
+"old": "│ ├ no_space                → ■ no_space",
+"new": "│ ├ no_space                → ■ kicked"
+},
+{
+"file": "log_kick.rails",
+"line": 57,
+"control": "kick_job",
+"kind": "failed->kicked",
+"old": "│ └ failed                  → ■ failed",
+"new": "│ └ failed                  → ■ kicked"
+},
+{
+"file": "log_kick.rails",
+"line": 70,
+"control": "next_kick",
+"kind": "inconsistent->no_space",
+"old": "│ ? w.first ≠ q.files.current ∨ w.limit ≠ q.files.size → ■ inconsistent",
+"new": "│ ? w.first ≠ q.files.current ∨ w.limit ≠ q.files.size → ■ no_space"
+},
+{
+"file": "log_kick.rails",
+"line": 70,
+"control": "next_kick",
+"kind": "no guard",
+"old": "│ ? w.first ≠ q.files.current ∨ w.limit ≠ q.files.size → ■ inconsistent",
+"new": null
+},
+{
+"file": "log_kick.rails",
+"line": 70,
+"control": "next_kick",
+"kind": "≠ -> =",
+"old": "│ ? w.first ≠ q.files.current ∨ w.limit ≠ q.files.size → ■ inconsistent",
+"new": "│ ? w.first = q.files.current ∨ w.limit ≠ q.files.size → ■ inconsistent"
+},
+{
+"file": "log_kick.rails",
+"line": 70,
+"control": "next_kick",
+"kind": "≠ -> =",
+"old": "│ ? w.first ≠ q.files.current ∨ w.limit ≠ q.files.size → ■ inconsistent",
+"new": "│ ? w.first ≠ q.files.current ∨ w.limit = q.files.size → ■ inconsistent"
+},
+{
+"file": "log_kick.rails",
+"line": 70,
+"control": "next_kick",
+"kind": "∨ -> ∧",
+"old": "│ ? w.first ≠ q.files.current ∨ w.limit ≠ q.files.size → ■ inconsistent",
+"new": "│ ? w.first ≠ q.files.current ∧ w.limit ≠ q.files.size → ■ inconsistent"
+},
+{
+"file": "log_kick.rails",
+"line": 71,
+"control": "next_kick",
+"kind": "inconsistent->no_space",
+"old": "│ Δ session.selected(q, slot): valid │ inconsistent → ■ inconsistent",
+"new": "│ Δ session.selected(q, slot): valid │ inconsistent → ■ no_space"
+},
+{
+"file": "log_kick.rails",
+"line": 71,
+"control": "next_kick",
+"kind": "no call",
+"old": "│ Δ session.selected(q, slot): valid │ inconsistent → ■ inconsistent",
+"new": null
+},
+{
+"file": "log_kick.rails",
+"line": 72,
+"control": "next_kick",
+"kind": "first slot",
+"old": "│ t: &~schedule.tube := ~q.tubes.states[slot]",
+"new": "│ t: &~schedule.tube := ~q.tubes.states[0]"
+},
+{
+"file": "log_kick.rails",
+"line": 73,
+"control": "next_kick",
+"kind": "inconsistent->no_space",
+"old": "│ ? t.number ≠ batch.tube → ■ inconsistent",
+"new": "│ ? t.number ≠ batch.tube → ■ no_space"
+},
+{
+"file": "log_kick.rails",
+"line": 73,
+"control": "next_kick",
+"kind": "no guard",
+"old": "│ ? t.number ≠ batch.tube → ■ inconsistent",
+"new": null
+},
+{
+"file": "log_kick.rails",
+"line": 73,
+"control": "next_kick",
+"kind": "≠ -> =",
+"old": "│ ? t.number ≠ batch.tube → ■ inconsistent",
+"new": "│ ? t.number = batch.tube → ■ inconsistent"
+},
+{
+"file": "log_kick.rails",
+"line": 74,
+"control": "next_kick",
+"kind": "= -> ≠",
+"old": "│ empty := ? batch.from_buried → t.buried_jobs.count = 0 │ len(t.delayed) = 0",
+"new": "│ empty := ? batch.from_buried → t.buried_jobs.count ≠ 0 │ len(t.delayed) = 0"
+},
+{
+"file": "log_kick.rails",
+"line": 74,
+"control": "next_kick",
+"kind": "= -> ≠",
+"old": "│ empty := ? batch.from_buried → t.buried_jobs.count = 0 │ len(t.delayed) = 0",
+"new": "│ empty := ? batch.from_buried → t.buried_jobs.count = 0 │ len(t.delayed) ≠ 0"
+},
+{
+"file": "log_kick.rails",
+"line": 75,
+"control": "next_kick",
+"kind": "< -> ≤",
+"old": "│ charge := ¬empty ∧ batch.count < batch.bound",
+"new": "│ charge := ¬empty ∧ batch.count ≤ batch.bound"
+},
+{
+"file": "log_kick.rails",
+"line": 75,
+"control": "next_kick",
+"kind": "∧ -> ∨",
+"old": "│ charge := ¬empty ∧ batch.count < batch.bound",
+"new": "│ charge := ¬empty ∨ batch.count < batch.bound"
+},
+{
+"file": "log_kick.rails",
+"line": 79,
+"control": "next_kick",
+"kind": "inconsistent->no_space",
+"old": "│ ┆ ├ inconsistent            → ■ inconsistent",
+"new": "│ ┆ ├ inconsistent            → ■ no_space"
+},
+{
+"file": "log_kick.rails",
+"line": 84,
+"control": "next_kick",
+"kind": "inconsistent->no_space",
+"old": "│ │ ┆ ? charge → ■ inconsistent",
+"new": "│ │ ┆ ? charge → ■ no_space"
+},
+{
+"file": "log_kick.rails",
+"line": 84,
+"control": "next_kick",
+"kind": "no guard",
+"old": "│ │ ┆ ? charge → ■ inconsistent",
+"new": null
+},
+{
+"file": "log_kick.rails",
+"line": 86,
+"control": "next_kick",
+"kind": "inconsistent->no_space",
+"old": "│ └ inconsistent → ■ inconsistent",
+"new": "│ └ inconsistent → ■ no_space"
+},
+{
+"file": "log_kick.rails",
+"line": 87,
+"control": "next_kick",
+"kind": "inconsistent->no_space",
+"old": "│ ? ¬charge → ■ inconsistent",
+"new": "│ ? ¬charge → ■ no_space"
+},
+{
+"file": "log_kick.rails",
+"line": 87,
+"control": "next_kick",
+"kind": "no guard",
+"old": "│ ? ¬charge → ■ inconsistent",
+"new": null
+},
+{
+"file": "log_kick.rails",
+"line": 88,
+"control": "next_kick",
+"kind": "inconsistent->no_space",
+"old": "│ Δ session.refresh(~q, slot): updated │ inconsistent → ■ inconsistent",
+"new": "│ Δ session.refresh(~q, slot): updated │ inconsistent → ■ no_space"
+},
+{
+"file": "log_kick.rails",
+"line": 88,
+"control": "next_kick",
+"kind": "no call",
+"old": "│ Δ session.refresh(~q, slot): updated │ inconsistent → ■ inconsistent",
+"new": null
+},
+{
+"file": "log_kick.rails",
+"line": 88,
+"control": "next_kick",
+"kind": "wrong slot",
+"old": "│ Δ session.refresh(~q, slot): updated │ inconsistent → ■ inconsistent",
+"new": "│ Δ session.refresh(~q, 0): updated │ inconsistent → ■ inconsistent"
+},
+{
+"file": "log_kick.rails",
+"line": 91,
+"control": "next_kick",
+"kind": "inconsistent->no_space",
+"old": "│ ├ inconsistent → ■ inconsistent",
+"new": "│ ├ inconsistent → ■ no_space"
+},
+{
+"file": "log_kick.rails",
+"line": 92,
+"control": "next_kick",
+"kind": "no_space->inconsistent",
+"old": "│ ├ no_space     → ■ no_space",
+"new": "│ ├ no_space     → ■ inconsistent"
+},
+{
+"file": "log_kick.rails",
+"line": 93,
+"control": "next_kick",
+"kind": "failed->inconsistent",
+"old": "│ └ failed       → ■ failed",
+"new": "│ └ failed       → ■ inconsistent"
+}
+]

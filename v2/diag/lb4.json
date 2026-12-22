@@ -1,0 +1,154 @@
+[
+{
+"file": "dispatch.rails",
+"line": 17,
+"control": "next",
+"kind": "idle->inconsistent",
+"old": "│ ? q.halted → ■ idle",
+"new": "│ ? q.halted → ■ inconsistent"
+},
+{
+"file": "dispatch.rails",
+"line": 17,
+"control": "next",
+"kind": "no guard",
+"old": "│ ? q.halted → ■ idle",
+"new": null
+},
+{
+"file": "dispatch.rails",
+"line": 45,
+"control": "next_on",
+"kind": "idle->inconsistent",
+"old": "│ ? q.halted → ■ idle",
+"new": "│ ? q.halted → ■ inconsistent"
+},
+{
+"file": "dispatch.rails",
+"line": 45,
+"control": "next_on",
+"kind": "no guard",
+"old": "│ ? q.halted → ■ idle",
+"new": null
+},
+{
+"file": "frames.rails",
+"line": 66,
+"control": "read",
+"kind": "failed->invalid_limit",
+"old": "│ ║ Δ session.accepting(common): running │ stopped → ■ failed",
+"new": "│ ║ Δ session.accepting(common): running │ stopped → ■ invalid_limit"
+},
+{
+"file": "frames.rails",
+"line": 66,
+"control": "read",
+"kind": "no call",
+"old": "│ ║ Δ session.accepting(common): running │ stopped → ■ failed",
+"new": null
+},
+{
+"file": "frames.rails",
+"line": 213,
+"control": "payload",
+"kind": "failed->disconnected",
+"old": "│ ║ Δ session.accepting(common): running │ stopped → ■ failed",
+"new": "│ ║ Δ session.accepting(common): running │ stopped → ■ disconnected"
+},
+{
+"file": "frames.rails",
+"line": 213,
+"control": "payload",
+"kind": "no call",
+"old": "│ ║ Δ session.accepting(common): running │ stopped → ■ failed",
+"new": null
+},
+{
+"file": "leases.rails",
+"line": 43,
+"control": "receive",
+"kind": "failed->read",
+"old": "│ ║ Δ session.accepting(common): running │ stopped → ■ failed",
+"new": "│ ║ Δ session.accepting(common): running │ stopped → ■ read"
+},
+{
+"file": "leases.rails",
+"line": 43,
+"control": "receive",
+"kind": "no call",
+"old": "│ ║ Δ session.accepting(common): running │ stopped → ■ failed",
+"new": null
+},
+{
+"file": "leases.rails",
+"line": 86,
+"control": "send",
+"kind": "failed->sent",
+"old": "│ ║ Δ session.accepting(common): running │ stopped → ■ failed",
+"new": "│ ║ Δ session.accepting(common): running │ stopped → ■ sent"
+},
+{
+"file": "leases.rails",
+"line": 86,
+"control": "send",
+"kind": "no call",
+"old": "│ ║ Δ session.accepting(common): running │ stopped → ■ failed",
+"new": null
+},
+{
+"file": "log_resume.rails",
+"line": 31,
+"control": "prepare",
+"kind": "false -> true",
+"old": "│ queue := session.queue {pool, tubes, scheduler, people, commands, files, 0, 0, false}",
+"new": "│ queue := session.queue {pool, tubes, scheduler, people, commands, files, 0, 0, true}"
+},
+{
+"file": "session.rails",
+"line": 32,
+"control": "create",
+"kind": "false -> true",
+"old": "│ ■ made {cell(queue {pool, tubes, scheduler, people, commands, files, 0, 0, false})}",
+"new": "│ ■ made {cell(queue {pool, tubes, scheduler, people, commands, files, 0, 0, true})}"
+},
+{
+"file": "session.rails",
+"line": 40,
+"control": "halt",
+"kind": "no assignment",
+"old": "│ q.halted ← true",
+"new": null
+},
+{
+"file": "session.rails",
+"line": 40,
+"control": "halt",
+"kind": "true -> false",
+"old": "│ q.halted ← true",
+"new": "│ q.halted ← false"
+},
+{
+"file": "session.rails",
+"line": 46,
+"control": "accepting",
+"kind": "stopped->running",
+"old": "│ ? q.halted → ■ stopped",
+"new": "│ ? q.halted → ■ running"
+},
+{
+"file": "session.rails",
+"line": 46,
+"control": "accepting",
+"kind": "no guard",
+"old": "│ ? q.halted → ■ stopped",
+"new": null
+},
+{
+"file": "session.rails",
+"line": 47,
+"control": "accepting",
+"kind": "end running->stopped",
+"old": "│ ■ running",
+"new": "│ ■ stopped"
+}
+]

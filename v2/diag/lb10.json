@@ -1,0 +1,42 @@
+[
+{
+"file": "log_journal.rails",
+"line": 93,
+"control": "save",
+"kind": "missing->overflow",
+"old": "│   ┆ ├ missing      → ■ missing",
+"new": "│   ┆ ├ missing      → ■ overflow"
+},
+{
+"file": "log_journal.rails",
+"line": 94,
+"control": "save",
+"kind": "too_large->missing",
+"old": "│   ┆ ├ too_large    → ■ too_large",
+"new": "│   ┆ ├ too_large    → ■ missing"
+},
+{
+"file": "log_journal.rails",
+"line": 200,
+"control": "modify",
+"kind": "missing->buried",
+"old": "│   ┆ ├ missing        → ■ missing",
+"new": "│   ┆ ├ missing        → ■ buried"
+},
+{
+"file": "log_journal.rails",
+"line": 201,
+"control": "modify",
+"kind": "overflow->buried",
+"old": "│   ┆ ├ overflow       → ■ overflow",
+"new": "│   ┆ ├ overflow       → ■ buried"
+},
+{
+"file": "log_open.rails",
+"line": 22,
+"control": "restore",
+"kind": "failed->unsupported",
+"old": "│ ├ no_space       → ■ failed",
+"new": "│ ├ no_space       → ■ unsupported"
+}
+]

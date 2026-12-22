@@ -1,0 +1,10 @@
+[
+{
+"file": "log_replies.rails",
+"line": 34,
+"control": "publish",
+"kind": "no guard",
+"old": "│ ? draining → forward decline(common, key, reply.status.draining)",
+"new": null
+}
+]

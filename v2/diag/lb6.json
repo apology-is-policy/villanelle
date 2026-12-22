@@ -1,0 +1,10 @@
+[
+{
+"file": "service.rails",
+"line": 166,
+"control": "serve",
+"kind": "no call",
+"old": "│ Δ session.accepting(common): running │ stopped → ■ ended {stop.failed, n, errors}",
+"new": null
+}
+]

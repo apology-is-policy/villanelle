@@ -1,0 +1,338 @@
+[
+{
+"file": "log_dispatch.rails",
+"line": 49,
+"control": "disk",
+"kind": "no call",
+"old": "│ │ ┆ Δ active.flush(~timer, w): done │ inconsistent → ■ blocked {active.problem.inconsistent}",
+"new": null
+},
+{
+"file": "log_dispatch.rails",
+"line": 64,
+"control": "disk",
+"kind": "no call",
+"old": "│ ║ Δ active.flush(~timer, w): done │ inconsistent → ■ blocked {active.problem.inconsistent}",
+"new": null
+},
+{
+"file": "log_journal.rails",
+"line": 42,
+"control": "flush",
+"kind": "inconsistent->done",
+"old": "│ ? len(w.files) = 0 → ■ inconsistent",
+"new": "│ ? len(w.files) = 0 → ■ done"
+},
+{
+"file": "log_journal.rails",
+"line": 42,
+"control": "flush",
+"kind": "no guard",
+"old": "│ ? len(w.files) = 0 → ■ inconsistent",
+"new": null
+},
+{
+"file": "log_journal.rails",
+"line": 42,
+"control": "flush",
+"kind": "= -> ≠",
+"old": "│ ? len(w.files) = 0 → ■ inconsistent",
+"new": "│ ? len(w.files) ≠ 0 → ■ inconsistent"
+},
+{
+"file": "log_journal.rails",
+"line": 44,
+"control": "flush",
+"kind": "end done->inconsistent",
+"old": "│ ■ done",
+"new": "│ ■ inconsistent"
+},
+{
+"file": "log_journal.rails",
+"line": 78,
+"control": "save",
+"kind": "no call",
+"old": "│   ┆ │ ┆ Δ flush(~line.timer, w): done │ inconsistent → ■ blocked {problem.inconsistent}",
+"new": null
+},
+{
+"file": "log_journal.rails",
+"line": 127,
+"control": "erase",
+"kind": "no call",
+"old": "│   ┆ │ ┆ Δ flush(~line.timer, w): done │ inconsistent → ■ blocked {problem.inconsistent}",
+"new": null
+},
+{
+"file": "log_journal.rails",
+"line": 128,
+"control": "erase",
+"kind": "end deleted->missing",
+"old": "│   ┆ │ ┆ ■ deleted",
+"new": "│   ┆ │ ┆ ■ missing"
+},
+{
+"file": "log_journal.rails",
+"line": 175,
+"control": "modify",
+"kind": "no call",
+"old": "│   ┆ │ ┆ Δ flush(~line.timer, w): done │ inconsistent → ■ blocked {problem.inconsistent}",
+"new": null
+},
+{
+"file": "log_journal.rails",
+"line": 176,
+"control": "modify",
+"kind": "end buried->released",
+"old": "│   ┆ │ ┆ ■ buried",
+"new": "│   ┆ │ ┆ ■ released"
+},
+{
+"file": "log_journal.rails",
+"line": 178,
+"control": "modify",
+"kind": "released->buried",
+"old": "│   ┆ │ ┆ ? q.files.written = before → ■ released",
+"new": "│   ┆ │ ┆ ? q.files.written = before → ■ buried"
+},
+{
+"file": "log_journal.rails",
+"line": 178,
+"control": "modify",
+"kind": "no guard",
+"old": "│   ┆ │ ┆ ? q.files.written = before → ■ released",
+"new": null
+},
+{
+"file": "log_journal.rails",
+"line": 178,
+"control": "modify",
+"kind": "= -> ≠",
+"old": "│   ┆ │ ┆ ? q.files.written = before → ■ released",
+"new": "│   ┆ │ ┆ ? q.files.written ≠ before → ■ released"
+},
+{
+"file": "log_journal.rails",
+"line": 179,
+"control": "modify",
+"kind": "no call",
+"old": "│   ┆ │ ┆ Δ flush(~line.timer, w): done │ inconsistent → ■ blocked {problem.inconsistent}",
+"new": null
+},
+{
+"file": "log_journal.rails",
+"line": 180,
+"control": "modify",
+"kind": "end released->buried",
+"old": "│   ┆ │ ┆ ■ released",
+"new": "│   ┆ │ ┆ ■ buried"
+},
+{
+"file": "log_sync.rails",
+"line": 15,
+"control": "configure",
+"kind": "no guard",
+"old": "│ ? ms = -1 → ■ ready {disabled()}",
+"new": null
+},
+{
+"file": "log_sync.rails",
+"line": 15,
+"control": "configure",
+"kind": "= -> ≠",
+"old": "│ ? ms = -1 → ■ ready {disabled()}",
+"new": "│ ? ms ≠ -1 → ■ ready {disabled()}"
+},
+{
+"file": "log_sync.rails",
+"line": 16,
+"control": "configure",
+"kind": "no guard",
+"old": "│ ? ms < 0 ∨ ms > 9223372036854 → ■ invalid",
+"new": null
+},
+{
+"file": "log_sync.rails",
+"line": 16,
+"control": "configure",
+"kind": "< -> ≤",
+"old": "│ ? ms < 0 ∨ ms > 9223372036854 → ■ invalid",
+"new": "│ ? ms ≤ 0 ∨ ms > 9223372036854 → ■ invalid"
+},
+{
+"file": "log_sync.rails",
+"line": 16,
+"control": "configure",
+"kind": "> -> ≥",
+"old": "│ ? ms < 0 ∨ ms > 9223372036854 → ■ invalid",
+"new": "│ ? ms < 0 ∨ ms ≥ 9223372036854 → ■ invalid"
+},
+{
+"file": "log_sync.rails",
+"line": 16,
+"control": "configure",
+"kind": "∨ -> ∧",
+"old": "│ ? ms < 0 ∨ ms > 9223372036854 → ■ invalid",
+"new": "│ ? ms < 0 ∧ ms > 9223372036854 → ■ invalid"
+},
+{
+"file": "log_sync.rails",
+"line": 26,
+"control": "after_write",
+"kind": "skipped->synced",
+"old": "│ ? s.interval < 0 → ■ skipped",
+"new": "│ ? s.interval < 0 → ■ synced"
+},
+{
+"file": "log_sync.rails",
+"line": 26,
+"control": "after_write",
+"kind": "no guard",
+"old": "│ ? s.interval < 0 → ■ skipped",
+"new": null
+},
+{
+"file": "log_sync.rails",
+"line": 26,
+"control": "after_write",
+"kind": "< -> ≤",
+"old": "│ ? s.interval < 0 → ■ skipped",
+"new": "│ ? s.interval ≤ 0 → ■ skipped"
+},
+{
+"file": "log_sync.rails",
+"line": 29,
+"control": "after_write",
+"kind": "≥ -> >",
+"old": "│ │ ┆ ? now ≥ 0 ∧ s.last ≥ 0 →",
+"new": "│ │ ┆ ? now > 0 ∧ s.last ≥ 0 →"
+},
+{
+"file": "log_sync.rails",
+"line": 29,
+"control": "after_write",
+"kind": "≥ -> >",
+"old": "│ │ ┆ ? now ≥ 0 ∧ s.last ≥ 0 →",
+"new": "│ │ ┆ ? now ≥ 0 ∧ s.last > 0 →"
+},
+{
+"file": "log_sync.rails",
+"line": 29,
+"control": "after_write",
+"kind": "∧ -> ∨",
+"old": "│ │ ┆ ? now ≥ 0 ∧ s.last ≥ 0 →",
+"new": "│ │ ┆ ? now ≥ 0 ∨ s.last ≥ 0 →"
+},
+{
+"file": "log_sync.rails",
+"line": 30,
+"control": "after_write",
+"kind": "skipped->synced",
+"old": "│ │ ┆ ┆ ? now < s.last ∨ now - s.last < s.interval → ■ skipped",
+"new": "│ │ ┆ ┆ ? now < s.last ∨ now - s.last < s.interval → ■ synced"
+},
+{
+"file": "log_sync.rails",
+"line": 30,
+"control": "after_write",
+"kind": "no guard",
+"old": "│ │ ┆ ┆ ? now < s.last ∨ now - s.last < s.interval → ■ skipped",
+"new": null
+},
+{
+"file": "log_sync.rails",
+"line": 30,
+"control": "after_write",
+"kind": "< -> ≤",
+"old": "│ │ ┆ ┆ ? now < s.last ∨ now - s.last < s.interval → ■ skipped",
+"new": "│ │ ┆ ┆ ? now ≤ s.last ∨ now - s.last < s.interval → ■ skipped"
+},
+{
+"file": "log_sync.rails",
+"line": 30,
+"control": "after_write",
+"kind": "< -> ≤",
+"old": "│ │ ┆ ┆ ? now < s.last ∨ now - s.last < s.interval → ■ skipped",
+"new": "│ │ ┆ ┆ ? now < s.last ∨ now - s.last ≤ s.interval → ■ skipped"
+},
+{
+"file": "log_sync.rails",
+"line": 30,
+"control": "after_write",
+"kind": "∨ -> ∧",
+"old": "│ │ ┆ ┆ ? now < s.last ∨ now - s.last < s.interval → ■ skipped",
+"new": "│ │ ┆ ┆ ? now < s.last ∧ now - s.last < s.interval → ■ skipped"
+},
+{
+"file": "log_sync.rails",
+"line": 31,
+"control": "after_write",
+"kind": "no assignment",
+"old": "│ │ ┆ ┆ s.last ← now",
+"new": null
+},
+{
+"file": "log_sync.rails",
+"line": 34,
+"control": "after_write",
+"kind": "synced->skipped",
+"old": "│ ├ synced → ■ synced",
+"new": "│ ├ synced → ■ skipped"
+},
+{
+"file": "log_sync.rails",
+"line": 35,
+"control": "after_write",
+"kind": "failed->skipped",
+"old": "│ └ failed → ■ failed",
+"new": "│ └ failed → ■ skipped"
+},
+{
+"file": "server.rails",
+"line": 67,
+"control": "start_timed",
+"kind": "end invalid_interval->listen_failed",
+"old": "    ■ invalid_interval",
+"new": "    ■ listen_failed"
+},
+{
+"file": "server.rails",
+"line": 70,
+"control": "start_timed",
+"kind": "invalid_interval->listen_failed",
+"old": "│ Δ sync.configure(sync_ms): ready {timer} │ invalid → ■ invalid_interval",
+"new": "│ Δ sync.configure(sync_ms): ready {timer} │ invalid → ■ listen_failed"
+},
+{
+"file": "server.rails",
+"line": 71,
+"control": "start_timed",
+"kind": "listen_failed->service_failed",
+"old": "│ Δ listener.listen(port): listening {socket, bound} │ failed → ■ listen_failed",
+"new": "│ Δ listener.listen(port): listening {socket, bound} │ failed → ■ service_failed"
+},
+{
+"file": "server.rails",
+"line": 81,
+"control": "start_local_timed",
+"kind": "end invalid_interval->listen_failed",
+"old": "    ■ invalid_interval",
+"new": "    ■ listen_failed"
+},
+{
+"file": "server.rails",
+"line": 84,
+"control": "start_local_timed",
+"kind": "invalid_interval->listen_failed",
+"old": "│ Δ sync.configure(sync_ms): ready {timer} │ invalid → ■ invalid_interval",
+"new": "│ Δ sync.configure(sync_ms): ready {timer} │ invalid → ■ listen_failed"
+},
+{
+"file": "server.rails",
+"line": 85,
+"control": "start_local_timed",
+"kind": "listen_failed->service_failed",
+"old": "│ Δ listener.local(path): listening {socket} │ failed → ■ listen_failed",
+"new": "│ Δ listener.local(path): listening {socket} │ failed → ■ service_failed"
+}
+]

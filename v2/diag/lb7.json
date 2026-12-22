@@ -1,0 +1,90 @@
+[
+{
+"file": "log_live.rails",
+"line": 12,
+"control": "memory",
+"kind": "no assignment",
+"old": "│ q.files.size ← file_size",
+"new": null
+},
+{
+"file": "log_live.rails",
+"line": 23,
+"control": "configure",
+"kind": "no guard",
+"old": "│ ? ¬disk → forward memory(max_job_bytes, file_size)",
+"new": null
+},
+{
+"file": "server.rails",
+"line": 42,
+"control": "start_configured",
+"kind": "listen_failed->service_failed",
+"old": "│ Δ listener.listen(port): listening {socket, bound} │ failed → ■ listen_failed",
+"new": "│ Δ listener.listen(port): listening {socket, bound} │ failed → ■ service_failed"
+},
+{
+"file": "server.rails",
+"line": 54,
+"control": "start_local_configured",
+"kind": "listen_failed->service_failed",
+"old": "│ Δ listener.local(path): listening {socket} │ failed → ■ listen_failed",
+"new": "│ Δ listener.local(path): listening {socket} │ failed → ■ service_failed"
+},
+{
+"file": "server.rails",
+"line": 70,
+"control": "run_configured",
+"kind": "true -> false",
+"old": "│   ┆ ├ closed → ■ recovery_failed {cause, true}",
+"new": "│   ┆ ├ closed → ■ recovery_failed {cause, false}"
+},
+{
+"file": "server.rails",
+"line": 71,
+"control": "run_configured",
+"kind": "false -> true",
+"old": "│   ┆ └ failed → ■ recovery_failed {cause, false}",
+"new": "│   ┆ └ failed → ■ recovery_failed {cause, true}"
+},
+{
+"file": "server.rails",
+"line": 110,
+"control": "explain",
+"kind": "= -> ≠",
+"old": "│ ├ inconsistent {errors}     → ■ message {\"inconsistent log state (failed closes = {errors})\"}",
+"new": "│ ├ inconsistent {errors}     → ■ message {\"inconsistent log state (failed closes ≠ {errors})\"}"
+},
+{
+"file": "server.rails",
+"line": 114,
+"control": "explain",
+"kind": "= -> ≠",
+"old": "│ ├ exists {n, errors}        → ■ message {\"binlog.{n} already exists (failed closes = {errors})\"}",
+"new": "│ ├ exists {n, errors}        → ■ message {\"binlog.{n} already exists (failed closes ≠ {errors})\"}"
+},
+{
+"file": "server.rails",
+"line": 115,
+"control": "explain",
+"kind": "= -> ≠",
+"old": "│ └ create_failed {n, errors} → ■ message {\"could not create binlog.{n} (failed closes = {errors})\"}",
+"new": "│ └ create_failed {n, errors} → ■ message {\"could not create binlog.{n} (failed closes ≠ {errors})\"}"
+},
+{
+"file": "wait_hall.rails",
+"line": 31,
+"control": "for_queue",
+"kind": "no guard",
+"old": "│ ║ ? len(t.seats.lists.lines) ≥ len(q.tubes.labels) → □",
+"new": null
+},
+{
+"file": "wait_hall.rails",
+"line": 31,
+"control": "for_queue",
+"kind": "≥ -> >",
+"old": "│ ║ ? len(t.seats.lists.lines) ≥ len(q.tubes.labels) → □",
+"new": "│ ║ ? len(t.seats.lists.lines) > len(q.tubes.labels) → □"
+}
+]
