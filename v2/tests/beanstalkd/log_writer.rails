@@ -7,6 +7,7 @@ pub control start(number: u32, limit: u32, trim: bool)
 │ ├ created {file}
 │ ├ exists      → ■ exists
 │ ├ unsupported → ■ unsupported
+│ ├ no_space    → ■ create_failed
 │ └ failed      → ■ create_failed
 │ Δ writer.close(▾file, trim): closed │ failed → ■ close_failed
 │ ■ ready
@@ -32,3 +33,4 @@ pub control start(number: u32, limit: u32, trim: bool)
 //! run start(7, 4097, false) with [queue_writer_create -> created {queue_writer#18}; queue_writer_close -> failed] => done close_failed {} trace [queue_writer_create(7, 4097, [7, 0, 0, 0]) -> created {queue_writer#18}; queue_writer_close(queue_writer#18, false) -> failed]
 //! run start(8, 4096, true) with [queue_writer_create -> created {queue_writer#19}; queue_writer_close -> failed] => done close_failed {} trace [queue_writer_create(8, 4096, [7, 0, 0, 0]) -> created {queue_writer#19}; queue_writer_close(queue_writer#19, true) -> failed]
 //! run start(9, 8193, false) with [queue_writer_create -> created {queue_writer#20}; queue_writer_close -> closed] => done ready {} trace [queue_writer_create(9, 8193, [7, 0, 0, 0]) -> created {queue_writer#20}; queue_writer_close(queue_writer#20, false) -> closed]
+//! run start(6, 4096, true) with [queue_writer_create -> no_space] => done create_failed {} trace [queue_writer_create(6, 4096, [7, 0, 0, 0]) -> no_space]

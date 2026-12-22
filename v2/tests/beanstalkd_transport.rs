@@ -329,7 +329,7 @@ fn a_writer_checks_its_physical_limit_and_closes_on_both_paths() {
     check_transport(
         "tests/beanstalkd/log_writer.rails",
         include_str!("beanstalkd/log_writer.rails"),
-        20,
+        21,
     );
 }
 
@@ -338,7 +338,7 @@ fn a_short_update_writes_neither_body_nor_trailer() {
     check_transport(
         "tests/beanstalkd/log_append.rails",
         include_str!("beanstalkd/log_append.rails"),
-        26,
+        27,
     );
 }
 
@@ -734,7 +734,7 @@ fn each_initial_log_writer_must_fall_in_the_range_before_creation() {
     check_transport(
         "tests/beanstalkd/log_open.rails",
         include_str!("beanstalkd/log_open.rails"),
-        182,
+        210,
     );
 }
 
@@ -815,7 +815,7 @@ fn book_the_whole_charge_at_the_tail_or_open_one_writer() {
     check_transport(
         "tests/beanstalkd/log_tail.rails",
         include_str!("beanstalkd/log_tail.rails"),
-        92,
+        110,
     );
 }
 
@@ -872,7 +872,7 @@ fn reserve_a_change_across_log_files_and_use_the_next_deletion_charge() {
     check_transport(
         "tests/beanstalkd/log_settle.rails",
         include_str!("beanstalkd/log_settle.rails"),
-        115,
+        161,
     );
 }
 
@@ -926,7 +926,7 @@ fn remember_the_first_writer_failure_across_a_second_upload_attempt() {
     check_transport(
         "tests/beanstalkd/log_journal.rails",
         include_str!("beanstalkd/log_journal.rails"),
-        69,
+        113,
     );
 }
 
@@ -980,7 +980,7 @@ fn a_failed_change_stops_later_touches_and_deletions() {
     check_transport(
         "tests/beanstalkd/log_alter.rails",
         include_str!("beanstalkd/log_alter.rails"),
-        85,
+        133,
     );
 }
 
@@ -998,7 +998,7 @@ fn each_kick_is_written_before_either_waiter_gets_the_job() {
     check_transport(
         "tests/beanstalkd/log_dispatch.rails",
         include_str!("beanstalkd/log_dispatch.rails"),
-        172,
+        252,
     );
 }
 
@@ -1025,7 +1025,7 @@ fn the_producer_offers_a_job_only_after_the_record_is_written() {
     check_transport(
         "tests/beanstalkd/log_offer.rails",
         include_str!("beanstalkd/log_offer.rails"),
-        94,
+        130,
     );
 }
 
@@ -1043,7 +1043,7 @@ fn the_client_replies_only_after_the_logged_change_and_closes_on_writer_failure(
     check_transport(
         "tests/beanstalkd/log_client.rails",
         include_str!("beanstalkd/log_client.rails"),
-        137,
+        243,
     );
 }
 

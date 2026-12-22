@@ -8,10 +8,11 @@ pub control code(cause: tail.issue) ■ seen {tag: u8, number: u32}
 │ ├ exhausted              → ■ seen {2, 0}
 │ ├ exists {number}        → ■ seen {3, number}
 │ ├ create_failed {number} → ■ seen {4, number}
-│ └ close_failed {number}  → ■ seen {5, number}
+│ ├ close_failed {number}  → ■ seen {5, number}
+│ └ unavailable {number}   → ■ seen {12, number}
 ╵
 
-control try_one(w: &~series.writers, bytes: u32, damage: u8)
+control try_one(w: &~series.writers, bytes: u32, damage: u8, can_retry: bool)
     ■ result {tag: u8, number: u32, position: usize}
     uses file.write
 │ ? damage = 1 → w.first ← 0
@@ -21,6 +22,13 @@ control try_one(w: &~series.writers, bytes: u32, damage: u8)
 │ ? damage = 5 ∧ len(w.files) > 1 → w.files[1].reserved ← u32.max
 │ ? damage = 6 ∧ len(w.files) = 1 → w.files[0].used ← 8
 │ ? damage = 7 → w.first ← 2147483648
+│ ? can_retry →
+│ ┆ Δ tail.try_book(~w, bytes)
+│ ┆ ├ booked {at}   → ■ result {0, 0, at}
+│ ┆ ├ full {number} → ■ result {12, number, 0}
+│ ┆ └ failed {cause} →
+│ ┆   ┆ Δ code(cause): seen {tag, number}
+│ ┆   ┆ ■ result {tag, number, 0}
 │ Δ tail.book(~w, bytes)
 │ ├ booked {at} → ■ result {0, 0, at}
 │ └ failed {cause} →
@@ -32,6 +40,20 @@ pub control reserve(first: u32, limit: u32, jobs: u64, bytes: u32, damage: u8)
     ■ result {tag: u8, number: u32, position: usize, rows: [u32], errors: usize}
     ■ broken
     uses file.write
+│ forward exercise(first, limit, jobs, bytes, damage, false)
+╵
+
+pub control try_first(first: u32, limit: u32, jobs: u64, bytes: u32)
+    ■ result {tag: u8, number: u32, position: usize, rows: [u32], errors: usize}
+    ■ broken
+    uses file.write
+│ forward exercise(first, limit, jobs, bytes, 0, true)
+╵
+
+control exercise(first: u32, limit: u32, jobs: u64, bytes: u32, damage: u8, can_retry: bool)
+    ■ result {tag: u8, number: u32, position: usize, rows: [u32], errors: usize}
+    ■ broken
+    uses file.write
 │ Δ series.restore(first, limit, jobs)
 │ ├ opened {~w}
 │ ├ unsupported  → ■ broken
@@ -40,7 +62,7 @@ pub control reserve(first: u32, limit: u32, jobs: u64, bytes: u32, damage: u8)
 │ ├ inconsistent → ■ broken
 │ ├ exists       → ■ broken
 │ └ failed       → ■ broken
-│ Δ try_one(~w, bytes, damage): result {tag, number, at}
+│ Δ try_one(~w, bytes, damage, can_retry): result {tag, number, at}
 │ Δ start.snapshot(w): seen {rows}
 │ Δ series.close(▾w, false)
 │ ├ closed          → ■ result {tag, number, at, rows, 0}
@@ -50,7 +72,7 @@ pub control reserve(first: u32, limit: u32, jobs: u64, bytes: u32, damage: u8)
 pub control empty() ■ refused │ broken
     uses file.write
 │ ~w := series.writers {1, 88, []}
-│ Δ try_one(~w, 84, 0): result {tag, number, at}
+│ Δ try_one(~w, 84, 0, false): result {tag, number, at}
 │ Δ series.close(▾w, false): closed │ failed → ■ broken
 │ ? tag = 1 → ■ refused
 │ ■ broken
@@ -148,3 +170,21 @@ pub control empty() ■ refused │ broken
 //! run reserve(2147483644, 88, 4, 0, 0) with [queue_writer_create -> created {queue_writer#8113}; queue_writer_create -> created {queue_writer#8096}; queue_writer_create -> created {queue_writer#8079}; queue_writer_create -> created {queue_writer#8062}; queue_writer_close -> closed; queue_writer_close -> closed; queue_writer_close -> closed; queue_writer_close -> closed] => done result {0, 0, 3, [2147483644, 88, 4, 84, 4, 84, 4, 84, 4, 84], 0} trace [queue_writer_create(2147483644, 88, [7, 0, 0, 0]) -> created {queue_writer#8113}; queue_writer_create(2147483645, 88, [7, 0, 0, 0]) -> created {queue_writer#8096}; queue_writer_create(2147483646, 88, [7, 0, 0, 0]) -> created {queue_writer#8079}; queue_writer_create(2147483647, 88, [7, 0, 0, 0]) -> created {queue_writer#8062}; queue_writer_close(queue_writer#8113, false) -> closed; queue_writer_close(queue_writer#8096, false) -> closed; queue_writer_close(queue_writer#8079, false) -> closed; queue_writer_close(queue_writer#8062, false) -> closed]
 //! run reserve(2147483646, 88, 1, 84, 0) with [queue_writer_create -> created {queue_writer#8113}; queue_writer_create -> created {queue_writer#8096}; queue_writer_close -> closed; queue_writer_close -> failed] => done result {0, 0, 1, [2147483646, 88, 4, 84, 4, 84], 1} trace [queue_writer_create(2147483646, 88, [7, 0, 0, 0]) -> created {queue_writer#8113}; queue_writer_create(2147483647, 88, [7, 0, 0, 0]) -> created {queue_writer#8096}; queue_writer_close(queue_writer#8113, false) -> closed; queue_writer_close(queue_writer#8096, false) -> failed]
 //! run empty() => done refused {} trace []
+//! run try_first(7, 88, 0, 1) with [queue_writer_create -> created {queue_writer#8113}; queue_writer_close -> closed] => done result {0, 0, 0, [7, 88, 4, 1], 0} trace [queue_writer_create(7, 88, [7, 0, 0, 0]) -> created {queue_writer#8113}; queue_writer_close(queue_writer#8113, false) -> closed]
+//! run try_first(7, 88, 1, 1) with [queue_writer_create -> created {queue_writer#8113}; queue_writer_create -> created {queue_writer#8096}; queue_writer_close -> closed; queue_writer_close -> closed] => done result {0, 0, 1, [7, 88, 4, 84, 4, 1], 0} trace [queue_writer_create(7, 88, [7, 0, 0, 0]) -> created {queue_writer#8113}; queue_writer_create(8, 88, [7, 0, 0, 0]) -> created {queue_writer#8096}; queue_writer_close(queue_writer#8113, false) -> closed; queue_writer_close(queue_writer#8096, false) -> closed]
+//! run try_first(31, 88, 1, 84) with [queue_writer_create -> created {queue_writer#8113}; queue_writer_create -> exists; queue_writer_close -> failed] => done result {3, 32, 0, [31, 88, 4, 84], 1} trace [queue_writer_create(31, 88, [7, 0, 0, 0]) -> created {queue_writer#8113}; queue_writer_create(32, 88, [7, 0, 0, 0]) -> exists; queue_writer_close(queue_writer#8113, false) -> failed]
+//! run try_first(31, 88, 1, 84) with [queue_writer_create -> created {queue_writer#8113}; queue_writer_create -> failed; queue_writer_close -> failed] => done result {4, 32, 0, [31, 88, 4, 84], 1} trace [queue_writer_create(31, 88, [7, 0, 0, 0]) -> created {queue_writer#8113}; queue_writer_create(32, 88, [7, 0, 0, 0]) -> failed; queue_writer_close(queue_writer#8113, false) -> failed]
+//! run reserve(31, 88, 1, 84, 0) with [queue_writer_create -> created {queue_writer#8113}; queue_writer_create -> no_space; queue_writer_close -> failed] => done result {4, 32, 0, [31, 88, 4, 84], 1} trace [queue_writer_create(31, 88, [7, 0, 0, 0]) -> created {queue_writer#8113}; queue_writer_create(32, 88, [7, 0, 0, 0]) -> no_space; queue_writer_close(queue_writer#8113, false) -> failed]
+//! run try_first(31, 88, 1, 84) with [queue_writer_create -> created {queue_writer#8113}; queue_writer_create -> no_space; queue_writer_close -> failed] => done result {12, 32, 0, [31, 88, 4, 84], 1} trace [queue_writer_create(31, 88, [7, 0, 0, 0]) -> created {queue_writer#8113}; queue_writer_create(32, 88, [7, 0, 0, 0]) -> no_space; queue_writer_close(queue_writer#8113, false) -> failed]
+//! run try_first(31, 88, 2, 84) with [queue_writer_create -> created {queue_writer#8113}; queue_writer_create -> created {queue_writer#8096}; queue_writer_create -> exists; queue_writer_close -> failed; queue_writer_close -> failed] => done result {3, 33, 0, [31, 88, 4, 84, 4, 84], 2} trace [queue_writer_create(31, 88, [7, 0, 0, 0]) -> created {queue_writer#8113}; queue_writer_create(32, 88, [7, 0, 0, 0]) -> created {queue_writer#8096}; queue_writer_create(33, 88, [7, 0, 0, 0]) -> exists; queue_writer_close(queue_writer#8113, false) -> failed; queue_writer_close(queue_writer#8096, false) -> failed]
+//! run try_first(31, 88, 2, 84) with [queue_writer_create -> created {queue_writer#8113}; queue_writer_create -> created {queue_writer#8096}; queue_writer_create -> failed; queue_writer_close -> failed; queue_writer_close -> failed] => done result {4, 33, 0, [31, 88, 4, 84, 4, 84], 2} trace [queue_writer_create(31, 88, [7, 0, 0, 0]) -> created {queue_writer#8113}; queue_writer_create(32, 88, [7, 0, 0, 0]) -> created {queue_writer#8096}; queue_writer_create(33, 88, [7, 0, 0, 0]) -> failed; queue_writer_close(queue_writer#8113, false) -> failed; queue_writer_close(queue_writer#8096, false) -> failed]
+//! run reserve(31, 88, 2, 84, 0) with [queue_writer_create -> created {queue_writer#8113}; queue_writer_create -> created {queue_writer#8096}; queue_writer_create -> no_space; queue_writer_close -> failed; queue_writer_close -> failed] => done result {4, 33, 0, [31, 88, 4, 84, 4, 84], 2} trace [queue_writer_create(31, 88, [7, 0, 0, 0]) -> created {queue_writer#8113}; queue_writer_create(32, 88, [7, 0, 0, 0]) -> created {queue_writer#8096}; queue_writer_create(33, 88, [7, 0, 0, 0]) -> no_space; queue_writer_close(queue_writer#8113, false) -> failed; queue_writer_close(queue_writer#8096, false) -> failed]
+//! run try_first(31, 88, 2, 84) with [queue_writer_create -> created {queue_writer#8113}; queue_writer_create -> created {queue_writer#8096}; queue_writer_create -> no_space; queue_writer_close -> failed; queue_writer_close -> failed] => done result {12, 33, 0, [31, 88, 4, 84, 4, 84], 2} trace [queue_writer_create(31, 88, [7, 0, 0, 0]) -> created {queue_writer#8113}; queue_writer_create(32, 88, [7, 0, 0, 0]) -> created {queue_writer#8096}; queue_writer_create(33, 88, [7, 0, 0, 0]) -> no_space; queue_writer_close(queue_writer#8113, false) -> failed; queue_writer_close(queue_writer#8096, false) -> failed]
+//! run try_first(31, 88, 3, 84) with [queue_writer_create -> created {queue_writer#8113}; queue_writer_create -> created {queue_writer#8096}; queue_writer_create -> created {queue_writer#8079}; queue_writer_create -> exists; queue_writer_close -> failed; queue_writer_close -> closed; queue_writer_close -> failed] => done result {3, 34, 0, [31, 88, 4, 84, 4, 84, 4, 84], 2} trace [queue_writer_create(31, 88, [7, 0, 0, 0]) -> created {queue_writer#8113}; queue_writer_create(32, 88, [7, 0, 0, 0]) -> created {queue_writer#8096}; queue_writer_create(33, 88, [7, 0, 0, 0]) -> created {queue_writer#8079}; queue_writer_create(34, 88, [7, 0, 0, 0]) -> exists; queue_writer_close(queue_writer#8113, false) -> failed; queue_writer_close(queue_writer#8096, false) -> closed; queue_writer_close(queue_writer#8079, false) -> failed]
+//! run try_first(31, 88, 3, 84) with [queue_writer_create -> created {queue_writer#8113}; queue_writer_create -> created {queue_writer#8096}; queue_writer_create -> created {queue_writer#8079}; queue_writer_create -> failed; queue_writer_close -> failed; queue_writer_close -> closed; queue_writer_close -> failed] => done result {4, 34, 0, [31, 88, 4, 84, 4, 84, 4, 84], 2} trace [queue_writer_create(31, 88, [7, 0, 0, 0]) -> created {queue_writer#8113}; queue_writer_create(32, 88, [7, 0, 0, 0]) -> created {queue_writer#8096}; queue_writer_create(33, 88, [7, 0, 0, 0]) -> created {queue_writer#8079}; queue_writer_create(34, 88, [7, 0, 0, 0]) -> failed; queue_writer_close(queue_writer#8113, false) -> failed; queue_writer_close(queue_writer#8096, false) -> closed; queue_writer_close(queue_writer#8079, false) -> failed]
+//! run reserve(31, 88, 3, 84, 0) with [queue_writer_create -> created {queue_writer#8113}; queue_writer_create -> created {queue_writer#8096}; queue_writer_create -> created {queue_writer#8079}; queue_writer_create -> no_space; queue_writer_close -> failed; queue_writer_close -> closed; queue_writer_close -> failed] => done result {4, 34, 0, [31, 88, 4, 84, 4, 84, 4, 84], 2} trace [queue_writer_create(31, 88, [7, 0, 0, 0]) -> created {queue_writer#8113}; queue_writer_create(32, 88, [7, 0, 0, 0]) -> created {queue_writer#8096}; queue_writer_create(33, 88, [7, 0, 0, 0]) -> created {queue_writer#8079}; queue_writer_create(34, 88, [7, 0, 0, 0]) -> no_space; queue_writer_close(queue_writer#8113, false) -> failed; queue_writer_close(queue_writer#8096, false) -> closed; queue_writer_close(queue_writer#8079, false) -> failed]
+//! run try_first(31, 88, 3, 84) with [queue_writer_create -> created {queue_writer#8113}; queue_writer_create -> created {queue_writer#8096}; queue_writer_create -> created {queue_writer#8079}; queue_writer_create -> no_space; queue_writer_close -> failed; queue_writer_close -> closed; queue_writer_close -> failed] => done result {12, 34, 0, [31, 88, 4, 84, 4, 84, 4, 84], 2} trace [queue_writer_create(31, 88, [7, 0, 0, 0]) -> created {queue_writer#8113}; queue_writer_create(32, 88, [7, 0, 0, 0]) -> created {queue_writer#8096}; queue_writer_create(33, 88, [7, 0, 0, 0]) -> created {queue_writer#8079}; queue_writer_create(34, 88, [7, 0, 0, 0]) -> no_space; queue_writer_close(queue_writer#8113, false) -> failed; queue_writer_close(queue_writer#8096, false) -> closed; queue_writer_close(queue_writer#8079, false) -> failed]
+//! run try_first(31, 88, 4, 84) with [queue_writer_create -> created {queue_writer#8113}; queue_writer_create -> created {queue_writer#8096}; queue_writer_create -> created {queue_writer#8079}; queue_writer_create -> created {queue_writer#8062}; queue_writer_create -> exists; queue_writer_close -> failed; queue_writer_close -> closed; queue_writer_close -> closed; queue_writer_close -> failed] => done result {3, 35, 0, [31, 88, 4, 84, 4, 84, 4, 84, 4, 84], 2} trace [queue_writer_create(31, 88, [7, 0, 0, 0]) -> created {queue_writer#8113}; queue_writer_create(32, 88, [7, 0, 0, 0]) -> created {queue_writer#8096}; queue_writer_create(33, 88, [7, 0, 0, 0]) -> created {queue_writer#8079}; queue_writer_create(34, 88, [7, 0, 0, 0]) -> created {queue_writer#8062}; queue_writer_create(35, 88, [7, 0, 0, 0]) -> exists; queue_writer_close(queue_writer#8113, false) -> failed; queue_writer_close(queue_writer#8096, false) -> closed; queue_writer_close(queue_writer#8079, false) -> closed; queue_writer_close(queue_writer#8062, false) -> failed]
+//! run try_first(31, 88, 4, 84) with [queue_writer_create -> created {queue_writer#8113}; queue_writer_create -> created {queue_writer#8096}; queue_writer_create -> created {queue_writer#8079}; queue_writer_create -> created {queue_writer#8062}; queue_writer_create -> failed; queue_writer_close -> failed; queue_writer_close -> closed; queue_writer_close -> closed; queue_writer_close -> failed] => done result {4, 35, 0, [31, 88, 4, 84, 4, 84, 4, 84, 4, 84], 2} trace [queue_writer_create(31, 88, [7, 0, 0, 0]) -> created {queue_writer#8113}; queue_writer_create(32, 88, [7, 0, 0, 0]) -> created {queue_writer#8096}; queue_writer_create(33, 88, [7, 0, 0, 0]) -> created {queue_writer#8079}; queue_writer_create(34, 88, [7, 0, 0, 0]) -> created {queue_writer#8062}; queue_writer_create(35, 88, [7, 0, 0, 0]) -> failed; queue_writer_close(queue_writer#8113, false) -> failed; queue_writer_close(queue_writer#8096, false) -> closed; queue_writer_close(queue_writer#8079, false) -> closed; queue_writer_close(queue_writer#8062, false) -> failed]
+//! run reserve(31, 88, 4, 84, 0) with [queue_writer_create -> created {queue_writer#8113}; queue_writer_create -> created {queue_writer#8096}; queue_writer_create -> created {queue_writer#8079}; queue_writer_create -> created {queue_writer#8062}; queue_writer_create -> no_space; queue_writer_close -> failed; queue_writer_close -> closed; queue_writer_close -> closed; queue_writer_close -> failed] => done result {4, 35, 0, [31, 88, 4, 84, 4, 84, 4, 84, 4, 84], 2} trace [queue_writer_create(31, 88, [7, 0, 0, 0]) -> created {queue_writer#8113}; queue_writer_create(32, 88, [7, 0, 0, 0]) -> created {queue_writer#8096}; queue_writer_create(33, 88, [7, 0, 0, 0]) -> created {queue_writer#8079}; queue_writer_create(34, 88, [7, 0, 0, 0]) -> created {queue_writer#8062}; queue_writer_create(35, 88, [7, 0, 0, 0]) -> no_space; queue_writer_close(queue_writer#8113, false) -> failed; queue_writer_close(queue_writer#8096, false) -> closed; queue_writer_close(queue_writer#8079, false) -> closed; queue_writer_close(queue_writer#8062, false) -> failed]
+//! run try_first(31, 88, 4, 84) with [queue_writer_create -> created {queue_writer#8113}; queue_writer_create -> created {queue_writer#8096}; queue_writer_create -> created {queue_writer#8079}; queue_writer_create -> created {queue_writer#8062}; queue_writer_create -> no_space; queue_writer_close -> failed; queue_writer_close -> closed; queue_writer_close -> closed; queue_writer_close -> failed] => done result {12, 35, 0, [31, 88, 4, 84, 4, 84, 4, 84, 4, 84], 2} trace [queue_writer_create(31, 88, [7, 0, 0, 0]) -> created {queue_writer#8113}; queue_writer_create(32, 88, [7, 0, 0, 0]) -> created {queue_writer#8096}; queue_writer_create(33, 88, [7, 0, 0, 0]) -> created {queue_writer#8079}; queue_writer_create(34, 88, [7, 0, 0, 0]) -> created {queue_writer#8062}; queue_writer_create(35, 88, [7, 0, 0, 0]) -> no_space; queue_writer_close(queue_writer#8113, false) -> failed; queue_writer_close(queue_writer#8096, false) -> closed; queue_writer_close(queue_writer#8079, false) -> closed; queue_writer_close(queue_writer#8062, false) -> failed]

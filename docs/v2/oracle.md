@@ -21868,6 +21868,28 @@ the calls on real files with a clock of their own.
 
 BREAKS-B590-CP9 Drafted by Astra.
 
+### 16.636 A full disk refuses one command and not the server, 22 December 2026
+
+- *Before anything has moved.* If the first reservation of a command cannot
+  create a file for want of space, the log is as it was. The command is refused
+  and the server goes on: `OUT_OF_MEMORY` for a put and a delayed release,
+  `INTERNAL_ERROR` for a burial, `NOT_FOUND` for the kick of one job, and for a
+  batch the number of jobs moved so far. A later command tries again.
+- *After that* reservations have moved to other files, and a failure stops the
+  server as before.
+- *Against the original.* `log_full.sh` runs the last two of its tests on a full
+  disk, and six requests under three patterns of failures on both servers.
+  Two answers differ on purpose. After a refused burial or delayed release the
+  original keeps the job reserved but lets nobody touch, delete or release it;
+  the port leaves the reservation as it was. And the original counts a refused
+  kick, where the protocol asks for the number of jobs moved.
+
+408 new cases in ten fixtures, among them `log_settle` (46), `log_dispatch`
+(80) and `log_client` (106). With these `testserv.c` passes 62 of its 63 cases. The
+last one is for the version 5 log of the first servers.
+
+BREAKS-B590-CP10 Drafted by Astra.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

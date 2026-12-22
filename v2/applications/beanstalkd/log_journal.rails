@@ -59,10 +59,23 @@ pub control close(group: cell<journal>) ■ closed │ failed {count: usize}
 │ └ disk {w} → forward series.close(▾w, true)
 ╵
 
+┄ Only the first booking can fail this way. An append or
+┄ rebooking failure can leave a partly changed journal.
+pub control refusal(cause: tail.issue) ■ full {number: u32} │ stopped
+│ Δ cause
+│ ├ unavailable {number} → ■ full {number}
+│ ├ inconsistent         → ■ stopped
+│ ├ exhausted            → ■ stopped
+│ ├ exists               → ■ stopped
+│ ├ create_failed        → ■ stopped
+│ └ close_failed         → ■ stopped
+╵
+
 control save(
     common: &cell<session.queue>, line: &~journal, key: jobs.ticket, now: i64, data: &[u8]
 )
-    ■ inserted {id: u64} │ missing │ overflow │ too_large │ blocked {cause: problem}
+    ■ inserted {id: u64} │ missing │ overflow │ too_large │ full {number: u32}
+    │ blocked {cause: problem}
     uses clock.read, file.write
 │ Δ ~line.sink
 │ ├ memory →
@@ -77,16 +90,19 @@ control save(
 │   ┆ ├ inserted {id} →
 │   ┆ │ ┆ Δ flush(~line.timer, w): done │ inconsistent → ■ blocked {problem.inconsistent}
 │   ┆ │ ┆ ■ inserted {id}
-│   ┆ ├ missing                 → ■ missing
-│   ┆ ├ too_large               → ■ too_large
+│   ┆ ├ missing      → ■ missing
+│   ┆ ├ too_large    → ■ too_large
 │   ┆ ├ overflow →
 │   ┆ │ ┆ Δ jobs.discard(~q.pool.directory, key)
 │   ┆ │ ┆ ├ discarded → ■ overflow
 │   ┆ │ ┆ └ missing   → ■ blocked {problem.inconsistent}
-│   ┆ ├ inconsistent            → ■ blocked {problem.inconsistent}
-│   ┆ ├ stopped {cause, errors} → ■ blocked {problem.stopped {cause, errors}}
-│   ┆ ├ no_space                → ■ blocked {problem.no_space}
-│   ┆ └ failed                  → ■ blocked {problem.failed}
+│   ┆ ├ inconsistent → ■ blocked {problem.inconsistent}
+│   ┆ ├ stopped {cause, errors} →
+│   ┆ │ ┆ Δ refusal(cause)
+│   ┆ │ ┆ ├ full {number} → ■ full {number}
+│   ┆ │ ┆ └ stopped       → ■ blocked {problem.stopped {cause, errors}}
+│   ┆ ├ no_space     → ■ blocked {problem.no_space}
+│   ┆ └ failed       → ■ blocked {problem.failed}
 ╵
 
 ┄ Keep the first failure until shutdown. A second task must
@@ -94,7 +110,8 @@ control save(
 pub control finish(
     common: &cell<session.queue>, group: &cell<journal>, key: jobs.ticket, now: i64, data: &[u8]
 )
-    ■ inserted {id: u64} │ missing │ overflow │ too_large │ blocked {cause: problem}
+    ■ inserted {id: u64} │ missing │ overflow │ too_large │ full {number: u32}
+    │ blocked {cause: problem}
     uses clock.read, file.write
 │ line: &~journal := ~open(group)
 │ Δ line.status: running │ blocked {prior} → ■ blocked {prior}
@@ -103,6 +120,7 @@ pub control finish(
 │ ├ missing       → ■ missing
 │ ├ overflow      → ■ overflow
 │ ├ too_large     → ■ too_large
+│ ├ full {number} → ■ full {number}
 │ └ blocked {cause} →
 │   ┆ line.status ← state.blocked {cause}
 │   ┆ Δ session.halt(common): stopped
@@ -155,7 +173,8 @@ control modify(
     common: &cell<session.queue>, line: &~journal, book: &~held.ledger, id: u64,
     op: ownership.change
 )
-    ■ touched {until: i64} │ buried │ released │ missing │ overflow │ blocked {cause: problem}
+    ■ touched {until: i64} │ buried │ released │ missing │ overflow │ full {number: u32}
+    │ blocked {cause: problem}
     uses clock.read, file.write
 │ Δ ~line.sink
 │ ├ memory →
@@ -170,7 +189,7 @@ control modify(
 │   ┆ q: &~session.queue := ~open(common)
 │   ┆ before := q.files.written
 │   ┆ Δ change.alter(~q, ~w, ~book, id, op, ~line.header)
-│   ┆ ├ touched {time}          → ■ touched {time}
+│   ┆ ├ touched {time} → ■ touched {time}
 │   ┆ ├ buried →
 │   ┆ │ ┆ Δ flush(~line.timer, w): done │ inconsistent → ■ blocked {problem.inconsistent}
 │   ┆ │ ┆ ■ buried
@@ -178,19 +197,23 @@ control modify(
 │   ┆ │ ┆ ? q.files.written = before → ■ released
 │   ┆ │ ┆ Δ flush(~line.timer, w): done │ inconsistent → ■ blocked {problem.inconsistent}
 │   ┆ │ ┆ ■ released
-│   ┆ ├ missing                 → ■ missing
-│   ┆ ├ overflow                → ■ overflow
-│   ┆ ├ inconsistent            → ■ blocked {problem.inconsistent}
-│   ┆ ├ stopped {cause, errors} → ■ blocked {problem.stopped {cause, errors}}
-│   ┆ ├ no_space                → ■ blocked {problem.no_space}
-│   ┆ └ failed                  → ■ blocked {problem.failed}
+│   ┆ ├ missing        → ■ missing
+│   ┆ ├ overflow       → ■ overflow
+│   ┆ ├ inconsistent   → ■ blocked {problem.inconsistent}
+│   ┆ ├ stopped {cause, errors} →
+│   ┆ │ ┆ Δ refusal(cause)
+│   ┆ │ ┆ ├ full {number} → ■ full {number}
+│   ┆ │ ┆ └ stopped       → ■ blocked {problem.stopped {cause, errors}}
+│   ┆ ├ no_space       → ■ blocked {problem.no_space}
+│   ┆ └ failed         → ■ blocked {problem.failed}
 ╵
 
 pub control alter(
     common: &cell<session.queue>, group: &cell<journal>, book: &~held.ledger,
     id: u64, op: ownership.change
 )
-    ■ touched {until: i64} │ buried │ released │ missing │ overflow │ blocked {cause: problem}
+    ■ touched {until: i64} │ buried │ released │ missing │ overflow │ full {number: u32}
+    │ blocked {cause: problem}
     uses clock.read, file.write
 │ line: &~journal := ~open(group)
 │ Δ line.status: running │ blocked {prior} → ■ blocked {prior}
@@ -200,6 +223,7 @@ pub control alter(
 │ ├ released       → ■ released
 │ ├ missing        → ■ missing
 │ ├ overflow       → ■ overflow
+│ ├ full {number}  → ■ full {number}
 │ └ blocked {cause} →
 │   ┆ line.status ← state.blocked {cause}
 │   ┆ Δ session.halt(common): stopped
