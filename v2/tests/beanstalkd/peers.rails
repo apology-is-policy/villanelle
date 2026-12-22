@@ -12,7 +12,7 @@ async control worker(
     admitted: client.peer, common: &cell<session.queue>, table: &cell<rows.table>, peer: u8
 )
     ■ finished {number: u8, reason: u8}
-    uses clock.read, clock.sleep, net.read, net.write, process.read
+    uses clock.read, clock.sleep, file.write, net.read, net.write, process.read
 │ ~who := ▾admitted
 │ Δ pulse.create(): made {signal}
 │ Δ await client.talk(~who, common, table, 4, clock.source.fixed {0}, signal): stop {why}
@@ -35,7 +35,7 @@ async control worker(
 pub async control pair(socket: &queue_listener)
     ■ ended {admission: u8, order: [u8], results: [u8], jobs: usize}
     ■ unbalanced
-    uses clock.read, clock.sleep, net.accept, net.read, net.write, process.read
+    uses clock.read, clock.sleep, net.accept, file.write, net.read, net.write, process.read
 │ Δ session.create(): made {common}
 │ Δ hall.create(): made {table}
 │ ~active: tasks<worker> := tasks()

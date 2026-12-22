@@ -5,7 +5,7 @@ import "tube_commands.rails" as connection
 pub async control probe(link: queue_connection)
     ■ closed {reason: u8, next_id: u64, slots: usize, freed: usize, jobs: u64, puts: u64}
     ■ failed │ broken
-    uses clock.read, clock.sleep, net.read, net.write, process.read
+    uses clock.read, clock.sleep, file.write, net.read, net.write, process.read
 │ Δ session.create(): made {common}
 │ Δ await connection.serve(▾link, "", common): closed {why} │ failed → ■ failed
 │ q := contents(common)

@@ -41,7 +41,7 @@ control sample(common: &cell<session.queue>, who: &client.peer, id: u64)
 pub async control probe(link: queue_connection, id: u64)
     ■ closed {code: u8, worker: bool, held: usize, state: u8, until: i64, detail: [u32]}
     ■ failed
-    uses clock.read, clock.sleep, net.read, net.write, process.read
+    uses clock.read, clock.sleep, file.write, net.read, net.write, process.read
 │ Δ session.create(): made {common}
 │ Δ solo.join(common, ▾link)
 │ ├ joined {~who, table}
