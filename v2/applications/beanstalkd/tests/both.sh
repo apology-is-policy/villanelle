@@ -1,5 +1,5 @@
 #!/bin/sh
-# Run the 54 upstream cases and twelve clients on both servers.
+# Run 60 upstream cases and twelve clients on both servers.
 #
 # On Linux stall.rs, cross_lease.rs, copy_lifetime.rs and reader.rs are
 # left out: each waits for the deadline of a quiet connection. The
@@ -30,6 +30,8 @@ compare() {
 }
 echo "== testserv.c"
 "$here/upstream.sh" "$1" "$2" || failed=" testserv.c"
+echo "== testserv.c, the log"
+"$here/upstream.sh" "$1" "$2" --binlog || failed="$failed the-log"
 large=
 for name in client observe holds wake_order hangup \
     tube_lifetime cross_tube cross_watch; do
@@ -49,4 +51,4 @@ if [ -n "$failed" ]; then
     echo "failed:$failed" >&2
     exit 1
 fi
-echo "54 cases and $passed clients on both servers"
+echo "60 cases and $passed clients on both servers"

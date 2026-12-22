@@ -1,13 +1,15 @@
 // Measure what survives a restart. In particular the first burial
 // and the first full record are deliberately in a different order.
+mod log_pair;
 mod log_server;
 mod observer;
+mod process;
 
 use log_server::{expect, run};
 use observer::{Peer, field, value};
 use std::{env, fs, net::TcpStream, path::Path};
 
-fn check(p: &mut TcpStream, restarted: bool) {
+fn check(p: &mut TcpStream, restarted: bool, current: u64) {
     let first = if restarted { 1 } else { 2 };
     expect(
         p,
@@ -40,10 +42,19 @@ fn check(p: &mut TcpStream, restarted: bool) {
     field(&tube, "current-jobs-ready", 2);
     field(&tube, "current-jobs-buried", 2);
     field(&tube, "total-jobs", if restarted { 0 } else { 5 });
+    let stats = observer.document(b"stats\r\n");
+    field(&stats, "binlog-oldest-index", 1);
+    field(&stats, "binlog-current-index", current);
+    field(&stats, "binlog-records-migrated", 0);
+    field(
+        &stats,
+        "binlog-records-written",
+        if restarted { 0 } else { 9 },
+    );
     observer.quit();
 }
 
-fn write(p: &mut TcpStream) {
+fn write(p: &mut TcpStream, current: u64) {
     for id in 1..=5 {
         let delay = if id == 4 { 3600 } else { 0 };
         let request = format!("put {} {delay} 45 1\r\n{id}\r\n", id + 10);
@@ -68,18 +79,26 @@ fn write(p: &mut TcpStream) {
     expect(p, b"release 3 2 0\r\n", b"RELEASED\r\n");
     expect(p, b"kick-job 4\r\n", b"KICKED\r\n");
     expect(p, b"delete 5\r\n", b"DELETED\r\n");
-    check(p, false);
+    check(p, false, current);
 }
 
 fn main() {
     let args: Vec<_> = env::args_os().collect();
-    assert_eq!(args.len(), 2, "usage: log_recovery UPSTREAM");
+    assert!(
+        matches!(args.len(), 2 | 3),
+        "usage: log_recovery UPSTREAM [QUEUE]"
+    );
     let server = Path::new(&args[1]);
     let dir = env::temp_dir().join(format!("vn2_replay_{}", std::process::id()));
     fs::create_dir(&dir).unwrap();
-    run(server, &dir, write);
+    if let Some(port) = args.get(2) {
+        log_pair::compare(server, Path::new(port), &dir);
+        fs::remove_dir_all(dir).unwrap();
+        return;
+    }
+    run(server, &dir, |p| write(p, 1));
     run(server, &dir, |p| {
-        check(p, true);
+        check(p, true, 2);
         expect(p, b"put 11 0 30 1\r\nx\r\n", b"INSERTED 6\r\n");
     });
     fs::remove_dir_all(dir).unwrap();
