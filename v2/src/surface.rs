@@ -3337,16 +3337,6 @@ impl Parser {
                     self.advance();
                     self.advance();
                     Expr::EmptyMap
-                } else if name == "len" && next.tok == Tok::LeftParen && !next.first_on_line {
-                    self.advance();
-                    let arg = self.expr()?;
-                    self.expect(Tok::RightParen, "G8", "`)`")?;
-                    Expr::Len(Box::new(arg))
-                } else if name == "clone" && next.tok == Tok::LeftParen && !next.first_on_line {
-                    self.advance();
-                    let arg = self.expr()?;
-                    self.expect(Tok::RightParen, "G8", "`)`")?;
-                    Expr::Clone(Box::new(arg))
                 } else if name == "box" && next.tok == Tok::LeftParen && !next.first_on_line {
                     self.advance();
                     let arg = self.expr()?;
@@ -3361,11 +3351,6 @@ impl Parser {
                     self.advance();
                     self.expect(Tok::RightParen, "G8", "`)`")?;
                     Expr::TasksEmpty(String::new())
-                } else if name == "count" && next.tok == Tok::LeftParen && !next.first_on_line {
-                    self.advance();
-                    let var = self.name("U19", "a task set name")?;
-                    self.expect(Tok::RightParen, "G8", "`)`")?;
-                    Expr::Count(var)
                 } else if next.tok == Tok::LeftParen && !next.first_on_line {
                     Expr::Call(name, self.arguments()?)
                 } else if self.allow_brace_literal
@@ -3662,7 +3647,8 @@ impl Parser {
         match expr? {
             Expr::Call(operation, arguments)
                 if operation != interpolation::TEXT_JOIN
-                    && operation != interpolation::WRITTEN_INTERPOLATION =>
+                    && operation != interpolation::WRITTEN_INTERPOLATION
+                    && operation != TRIM_METHOD =>
             {
                 Ok(SurfaceOperand::Call(SurfaceCall::Direct {
                     mode: CallMode::Sync,
@@ -11017,6 +11003,33 @@ impl Elaborator {
                             ctx,
                             out,
                         )?;
+                    } else if let SurfaceCall::Method {
+                        receiver,
+                        method,
+                        arguments,
+                    } = call
+                        && method == "clone"
+                        && arguments.is_empty()
+                    {
+                        // [U12] A trait call, if any, has already been
+                        // resolved. This is the same expression as in
+                        // `Δ (flag.clone())`, including for a local clone.
+                        if *adapter {
+                            return fail(
+                                *line,
+                                "U13",
+                                "`■ Δ` requires a control or operation call as its operand",
+                            );
+                        }
+                        self.elaborate_bool_decision(
+                            *line,
+                            site.as_deref(),
+                            &Expr::Clone(Box::new(receiver.clone())),
+                            arms,
+                            selection,
+                            ctx,
+                            out,
+                        )?;
                     } else if let Some((op_name, core_args, contract)) =
                         self.resolve_builtin_call(call, selection, ctx, out, *line)?
                     {
@@ -13589,7 +13602,8 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
     // [U24]: a generic declaration is a template, which only its instances
     // elaborate; a written type `S<τ̄>` of any other names an instance.
     let mut instances = generics::Instances::default();
-    let mut templates = generics::take_templates(&mut instances, &top_decls, &files)?;
+    let mut templates =
+        generics::take_templates(&mut instances, &top_decls, &files, &surface_names)?;
     // Before indexed exchange joined the prelude, an entry template named
     // swap already emitted swap⟨τ⟩. Its internal template must now be
     // qualified for method lookup, but its closed names stay distinct.
@@ -14494,7 +14508,7 @@ pub fn format(source: &str) -> Result<String, Error> {
     // surface text. The formatter runs on a stack of its own, as the reader
     // does ([G13]).
     let _ = elaborate(source)?;
-    on_stack(|| format_checked(source))
+    on_stack(|| format_checked(source, LocalCalls::default()))
 }
 
 /// [`format`] for the entry file of a program at `path`, which may import
@@ -14508,8 +14522,8 @@ pub fn format_file(path: &str) -> Result<String, Error> {
 /// Formats a file whose entry text the caller already has. Its imports
 /// are read relative to `path`, as for [`format_file`].
 pub fn format_file_source(path: &str, source: &str) -> Result<String, Error> {
-    elaborate_file_source(path, source)?;
-    on_stack(|| format_checked(source))
+    let hosts = LocalCalls::hosts(&elaborate_file_source(path, source)?.program);
+    on_stack(|| format_checked(source, hosts))
 }
 
 /// Formats the entry of a program with files supplied by its caller. The
@@ -14527,7 +14541,7 @@ fn format_at(
     read: &mut (dyn FnMut(&str) -> Result<String, String> + Send),
 ) -> Result<String, Error> {
     let mut entry_source = None;
-    elaborate_at(directory, entry, &mut |path| {
+    let elaborated = elaborate_at(directory, entry, &mut |path| {
         let text = read(path)?;
         if path == entry {
             entry_source = Some(text.clone());
@@ -14535,7 +14549,9 @@ fn format_at(
         Ok(text)
     })?;
     let source = entry_source.expect("the module reader read the entry");
-    on_stack(|| format_checked(&source))
+    let hosts = LocalCalls::hosts(&elaborated.program);
+    drop(elaborated);
+    on_stack(|| format_checked(&source, hosts))
 }
 
 #[derive(Default)]
@@ -14545,8 +14561,8 @@ struct FormatSource {
 }
 
 thread_local! {
-    /// A bare call here would change its meaning if written as a method.
-    static KEEP_TRIM_CALL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static LOCAL_CALLS: std::cell::Cell<LocalCalls> = std::cell::Cell::default();
+    static FORMAT_IMPORTS: std::cell::RefCell<HashSet<String>> = std::cell::RefCell::default();
     static FORMAT_SOURCE: std::cell::RefCell<Option<FormatSource>> = const { std::cell::RefCell::new(None) };
     /// The text to write for a string's value, where its author wrote it
     /// otherwise than [`syntax::escape_string`] would, and wrote it so each
@@ -14577,21 +14593,77 @@ fn string_literal(value: &str) -> String {
 /// name resolution [U12]. The leading dot cannot start a name.
 const TRIM_METHOD: &str = ".trim";
 
-/// [U27] A callable parameter hides the bare spelling in its own
+/// Keep method syntax when the bare spelling is hidden in this
+/// scope, or when the receiver names an imported file [U12, U22].
+#[derive(Clone, Copy, Default)]
+struct LocalCalls {
+    len: bool,
+    clone: bool,
+    count: bool,
+    trim: bool,
+}
+
+impl LocalCalls {
+    /// [U23] A host control in a different file hides a bare
+    /// spelling throughout the program. Use the same declarations
+    /// as the reader, without reopening an import.
+    fn hosts(program: &Program) -> Self {
+        let mut calls = Self::default();
+        for decl in &program.declarations {
+            if let Declaration::Control(c) = decl
+                && c.external
+            {
+                calls.hide(&c.name);
+            }
+        }
+        calls
+    }
+
+    fn hide(&mut self, name: &str) {
+        match name {
+            "len" => self.len = true,
+            "clone" => self.clone = true,
+            "count" => self.count = true,
+            "trim" => self.trim = true,
+            _ => {}
+        }
+    }
+}
+
+fn format_value_method(out: &mut String, receiver: &Expr, name: &str, hidden: bool) {
+    if hidden
+        || matches!(receiver,Expr::Name(head) if FORMAT_IMPORTS.with_borrow(|names| names.contains(head)))
+    {
+        format_surface_expr_prec(out, receiver, 7);
+        out.push('.');
+        out.push_str(name);
+        out.push_str("()");
+    } else {
+        out.push_str(name);
+        out.push('(');
+        format_surface_expr_prec(out, receiver, 0);
+        out.push(')');
+    }
+}
+
+/// [U27] A callable parameter hides a bare spelling in its own
 /// declaration only, including the body of an implementation item.
 fn format_with_parameters(parameters: &[Parameter], write: impl FnOnce()) {
-    let hidden = parameters
-        .iter()
-        .any(|p| p.name == "trim" && matches!(p.ty, Type::Callable(_)));
-    KEEP_TRIM_CALL.with(|keep| {
-        let outer = keep.get();
-        keep.set(outer || hidden);
+    LOCAL_CALLS.with(|cell| {
+        let outer = cell.get();
+        let mut local = outer;
+        for parameter in parameters {
+            if matches!(parameter.ty, Type::Callable(_)) {
+                local.hide(&parameter.name);
+            }
+        }
+        cell.set(local);
         write();
-        keep.set(outer);
+        cell.set(outer);
     });
 }
 
-fn format_checked(source: &str) -> Result<String, Error> {
+fn format_checked(source: &str, mut local: LocalCalls) -> Result<String, Error> {
     FORMAT_SOURCE.with(|source| *source.borrow_mut() = Some(FormatSource::default()));
     let parsed = parse_surface_file(source);
     let written = FORMAT_SOURCE.with(|source| {
@@ -14609,12 +14681,22 @@ fn format_checked(source: &str) -> Result<String, Error> {
         }
     }
     KEEP_STRINGS.with(|strings| *strings.borrow_mut() = keep);
-    let function = parsed
-        .iter()
-        .any(|decl| matches!(decl, TopDecl::Function(f,..) if f.name=="trim"));
-    let outer = KEEP_TRIM_CALL.with(|keep| keep.replace(function));
+    let mut aliases = HashSet::new();
+    for decl in &parsed {
+        match decl {
+            TopDecl::Import(import) => {
+                aliases.insert(import.alias.clone());
+            }
+            TopDecl::Function(f, ..) => local.hide(&f.name),
+            TopDecl::Control(c) if c.external || c.name != "trim" => local.hide(&c.name),
+            _ => {}
+        }
+    }
+    let imports = FORMAT_IMPORTS.replace(aliases);
+    let outer = LOCAL_CALLS.replace(local);
     let formatted = format_parsed(source, parsed);
-    KEEP_TRIM_CALL.with(|keep| keep.set(outer));
+    LOCAL_CALLS.set(outer);
+    FORMAT_IMPORTS.set(imports);
     KEEP_STRINGS.with(|strings| strings.borrow_mut().clear());
     formatted
 }
@@ -16449,11 +16531,19 @@ fn format_surface_expr_prec(out: &mut String, expr: &Expr, minimum: u8) {
             out.push_str(written);
             out.push('"');
         }
-        // Keep a bare call that names a local function or parameter.
+        // A bare call can name a function or parameter. A control
+        // can also supply the whole value of a binding or assignment.
+        Expr::Call(name, args)
+            if name == "count"
+                && !LOCAL_CALLS.get().count
+                && matches!(args.as_slice(), [Expr::Name(_)]) =>
+        {
+            format_surface_expr_prec(out, &args[0], 7);
+            out.push_str(".count()");
+        }
         Expr::Call(name, args)
             if args.len() == 1
-                && (name == TRIM_METHOD
-                    || (name == "trim" && !KEEP_TRIM_CALL.with(|keep| keep.get()))) =>
+                && (name == TRIM_METHOD || (name == "trim" && !LOCAL_CALLS.get().trim)) =>
         {
             format_surface_expr_prec(out, &args[0], 7);
             out.push_str(".trim()");
@@ -16469,16 +16559,8 @@ fn format_surface_expr_prec(out: &mut String, expr: &Expr, minimum: u8) {
             }
             out.push(')');
         }
-        Expr::Len(inner) => {
-            out.push_str("len(");
-            format_surface_expr_prec(out, inner, 0);
-            out.push(')');
-        }
-        Expr::Clone(inner) => {
-            out.push_str("clone(");
-            format_surface_expr_prec(out, inner, 0);
-            out.push(')');
-        }
+        Expr::Len(inner) => format_value_method(out, inner, "len", LOCAL_CALLS.get().len),
+        Expr::Clone(inner) => format_value_method(out, inner, "clone", LOCAL_CALLS.get().clone),
         Expr::Box(inner) => {
             out.push_str("box(");
             format_surface_expr_prec(out, inner, 0);
