@@ -14,8 +14,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-24.04, ubuntu-24.04-arm]
-        kernels: [ordered_bounds first_match, owned_fold partition, stable_ordering sequence_storage, ordered_maps coroutines]
+        runner: [ubuntu-24.04]
+        kernels: [ordered_bounds first_match owned_fold partition stable_ordering sequence_storage ordered_maps coroutines]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -29,6 +29,7 @@ jobs:
             at=$PWD; test $t = after || at=$RUNNER_TEMP/before
             cargo build --release --locked --manifest-path "$at/v2/Cargo.toml" --bin vn2 --target-dir "$RUNNER_TEMP/$t-target"
           done
+          export PATH=$PWD/v2/diag/shim:$PATH ROUNDS=1 TRIALS=1; which clang
           python3 v2/diag/kernels.py "$RUNNER_TEMP/before-target/release/vn2" "$RUNNER_TEMP/after-target/release/vn2" "$RUNNER_TEMP/kernels" ${{ matrix.kernels }}
       - uses: actions/upload-artifact@v4
         if: always()

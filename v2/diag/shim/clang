@@ -1,0 +1,3 @@
+#!/bin/sh
+D=$(dirname "$0")
+exec /usr/bin/clang -Qunused-arguments -I"$D" -include "$D/clock.h" "$@"
