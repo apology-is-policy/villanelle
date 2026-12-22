@@ -1109,3 +1109,12 @@ fn the_diagnostic_keeps_the_file_and_offset_of_the_first_failure() {
         41,
     );
 }
+
+#[test]
+fn the_sync_clock_is_checked_only_after_a_write() {
+    check_transport(
+        "tests/beanstalkd/log_sync.rails",
+        include_str!("beanstalkd/log_sync.rails"),
+        64,
+    );
+}

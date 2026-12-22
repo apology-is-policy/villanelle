@@ -1,0 +1,34 @@
+import "clock.rails" as clock
+import "log_writer.rails" as writer
+
+extern control queue_writer_sync(file: &queue_writer) ■ synced │ failed uses file.write
+
+┄ One schedule follows the group across changes of writer.
+┄ The initial time and the first comparison follow walsync.
+pub copy struct schedule {interval: i64, last: i64}
+
+pub function disabled(): schedule := schedule {-1, 0}
+
+pub control configure(ms: i64) ■ ready {value: schedule} │ invalid
+│ ? ms = -1 → ■ ready {disabled()}
+│ ? ms < 0 ∨ ms > 9223372036854 → ■ invalid
+│ ■ ready {schedule {ms * 1000000, 0}}
+╵
+
+┄ Keep the time of the attempt even on a failed sync. Compare
+┄ elapsed time without adding the interval to an epoch time.
+┄ When the wall clock is unavailable, flush without advancing.
+pub control after_write(s: &~schedule, file: &queue_writer)
+    ■ skipped │ synced │ failed
+    uses clock.read, file.write
+│ ? s.interval < 0 → ■ skipped
+│ Δ clock.read(clock.source.live)
+│ ├ at {now} →
+│ │ ┆ ? now ≥ 0 ∧ s.last ≥ 0 →
+│ │ ┆ ┆ ? now < s.last ∨ now - s.last < s.interval → ■ skipped
+│ │ ┆ ┆ s.last ← now
+│ └ failed
+│ Δ queue_writer_sync(file)
+│ ├ synced → ■ synced
+│ └ failed → ■ failed
+╵
