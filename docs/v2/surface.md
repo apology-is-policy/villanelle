@@ -341,6 +341,10 @@ struct, a view struct or a variant of such a name, generic or not ([C1]), and
 no trait an associated type ([G11]). A function or a control may have one (the
 author's choice of 20 December 2026).
 
+`old`, `box` and `tasks` have a meaning of their own before `(` or `<`, so no
+function, control or callable parameter has one of these names ([C1]; the
+author's choice of 20 December 2026). A value may.
+
 ### 4.1 Declarations
 
 ```text
@@ -732,8 +736,13 @@ block around it, because `d.a` implies that `d` ran ([K4]).
   | `Δ ▾x arms`, `x` a captured outcome | `σ ▷ d : Δ outcome(x) ▸ …` |
   | `ω(ā)` | `σ ▷ d : Δ ω(ā′) ▸ a {}`; the operation must have exactly one alternative, and its payload, if any, is dropped |
   | `[~] x [: τ] := ω(ā)`, `ω` an operation | `σ ▷ d : Δ ω(ā′) ▸ a {x}`; the operation must have exactly one alternative, with exactly one field, which binds `x` as the pattern `[~] x [: τ]` would ([U8]) |
+  | `p ← ω(ā)`, `ω` an operation | As the bind, with a fresh name `v`; then `p ← v` under `d.a`, or `p ← ▾v` where the field is moved |
   | `x := Δ … arms` and `p ← Δ … arms` | [U26] |
   | A loop | `σ ▷ ℓ : ↻ ℓ(…) ⊢ φ {body under ⊤} ▸ …` ([U9]) |
+
+  The bind and the assignment look `ω` up in the same way, and both forms need
+  the call to be the whole right side. The call runs once. The assignment is
+  checked under its arm, so the old value of `p` must be gone by then ([O4]).
 
 - **[U7] Acknowledgement.** The arms of a decision name every alternative of
   the operation's contract exactly once: by an arm of its own, or by one group
@@ -1152,8 +1161,10 @@ the C interface it keeps the written one.
   built-in type, and a host declaration has none. `S<τ̄>` is a type where `S`
   is a generic struct or variant with as many parameters as the types given;
   a generic struct or variant is never named without them. Each name in a type
-  argument must be declared in the file, also where no field stores the
-  argument. Every other use
+  argument must be declared in the file, and the argument must be a type that a
+  field could have: no borrow, no view ([W6]) and no task set ([W11]), also
+  where no field stores it. The state of a parameter bound by `iterator` is a
+  view ([U25]). Every other use
   of a generic declaration names an instance, whose types are inferred as
   [U20] says: a call (in a decision, a capture, `forward`, a call statement,
   `await`, `run`, or an expression) by the types of its arguments; a
@@ -1204,6 +1215,10 @@ the C interface it keeps the written one.
   (`docs/traits.md`), such a type is expanded to a depth of 64 at most, and its
   core spelling has at most 16,384 bytes of UTF-8. The depth is 0 at the type
   given and grows by one at each part of a type and at each name followed.
+  τ and the types given are declared and owned: they hold no borrow and no
+  view, except that τ is a view for `iterator`. This is checked even where the
+  trait has no control. A program has at most 1,024 implementations, over all
+  its files; the abstract instances of [U24] do not count.
   Each control of the implementation has the signature of the trait's once
   `self` is replaced by τ and each associated type by the type given for it.
   That is, the types of its parameters, in their order; the alternatives of
@@ -1689,3 +1704,6 @@ and what asked for it:
 | 22 December 2026 | [U23] separates a variant, a callable parameter and an operation of one name. | The author's choice of 20 December for a variant and a control. A decision on the variant called the control and gave its answer (RS36, oracle 16.611). |
 | 22 December 2026 | Section 4.3 writes the type of a captured result `outcome<signal>` in every case, and [U24] asks that each name in a type argument be declared. | The author's choice of 20 December. A bare `signal` could take a private outcome of the caller, and an argument that no field stores was never looked up (RS38, oracle 16.612). |
 | 22 December 2026 | [U23] limits a function or control with the name of a built-in expression to its file; section 3 tells `t.trim()` from `trim(t)`. | The author's choices of 20 December. A function `u32` of the entry file changed what a library computed (RS40, RS41, oracle 16.612). |
+| 22 December 2026 | [U6] assigns the single result of an operation to a place, as a bind does. | The author's choice of 20 December. `x ← cell(7)` made a cell where the file has a control `cell` (RS42, oracle 16.613). |
+| 22 December 2026 | Section 4 reserves `old`, `box` and `tasks` among the callables. | The author's choice of 20 December. A function `tasks` could be declared, and `tasks()` still made a task set (RS47, oracle 16.613). |
+| 22 December 2026 | [U24] and [U25] say which types may be an argument, a receiver and an associated type, and give the limit of 1,024 implementations. | Where no field and no control used the type, nothing checked it, and nothing counted the implementations (RS39, RS44 to RS46, oracle 16.613). |

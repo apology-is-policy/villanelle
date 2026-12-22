@@ -60,6 +60,10 @@ const ABSTRACT_FIELDS: [(&str, BorrowMode); 2] = [
 /// calls itself at a larger type would otherwise make instances without end.
 pub(super) const MAX_INSTANCES: usize = 256;
 
+/// The [U25] limit of the concrete trait profile (docs/traits.md).
+/// Abstract witnesses are built after the concrete implementations.
+const MAX_IMPLEMENTATIONS: usize = 1024;
+
 #[derive(Clone, Debug)]
 pub(super) struct Template {
     generics: Vec<Generic>,
@@ -315,6 +319,7 @@ fn is_data(decl: &TopDecl) -> bool {
 #[derive(Default)]
 pub(super) struct TraitNames<'a> {
     data: HashSet<&'a str>,
+    views: HashSet<&'a str>,
     outcomes: HashSet<&'a str>,
     controls: HashSet<&'a str>,
 }
@@ -331,7 +336,11 @@ impl<'a> TraitNames<'a> {
     pub(super) fn record(&mut self, decl: &'a TopDecl, core: Option<&'a str>) {
         match decl {
             TopDecl::Struct(st, ..) => {
-                self.data.insert(core.unwrap_or(&st.name));
+                let name = core.unwrap_or(&st.name);
+                self.data.insert(name);
+                if st.is_view {
+                    self.views.insert(name);
+                }
             }
             TopDecl::Variant(v) => {
                 self.data.insert(core.unwrap_or(&v.name));
@@ -353,13 +362,50 @@ impl<'a> TraitNames<'a> {
         self.data.contains(name)
     }
 
+    pub(super) fn is_view(&self, name: &str) -> bool {
+        self.views.contains(name)
+    }
+
+    // [U25, W6] Concrete implementations have owned types.
+    // The state of an iterator is the one view allowed as a
+    // target. Its item must still be owned. Check each definition
+    // in the scope that gives a name its meaning.
+    fn require_owned(
+        &self,
+        ty: &Type,
+        members: &[String],
+        iterator_self: bool,
+        line: u32,
+    ) -> Result<(), Error> {
+        for component in super::written_components(ty) {
+            let borrowed = match component {
+                Type::Ref(..) => true,
+                Type::Named(name) if name == "self" => iterator_self,
+                Type::Named(name) => !members.contains(name) && self.is_view(name),
+                Type::Applied(name, _) => self.is_view(name),
+                _ => false,
+            };
+            if borrowed {
+                return fail(
+                    line,
+                    "W6",
+                    format!(
+                        "the type `{component}` is a borrow or view where the implementation needs an owned type"
+                    ),
+                );
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn has_contract(&self, name: &str) -> bool {
         self.outcomes.contains(name) || self.controls.contains(name)
     }
 }
 
 struct TraitScope<'a> {
-    types: &'a [String],
+    // A receiver being declared has neither self nor associated names.
+    types: Option<&'a [String]>,
     names: &'a TraitNames<'a>,
 }
 
@@ -481,7 +527,7 @@ impl Instances {
             }
         }
         let scope = TraitScope {
-            types: &types,
+            types: Some(&types),
             names,
         };
         for control in &mut controls {
@@ -509,8 +555,8 @@ impl Instances {
     /// and the associated types replaced, beside the signature of the
     /// trait's control under the same replacement.
     /// Only a view struct, or an instance of a generic one, implements the
-    /// trait `iterator` of the prelude: `is_view` says whether the struct of
-    /// a name is one. No trait is implemented for a type that holds a cell,
+    /// trait `iterator` of the prelude. Check even the types no control
+    /// uses. No trait is implemented for a type that holds a cell,
     /// and no associated type of an implementation holds one (core,
     /// [W16]): generic code holds a control of a trait to be a function of
     /// what it is given, and gives it borrows while it may hold an
@@ -519,7 +565,7 @@ impl Instances {
     pub(super) fn add_implementation(
         &mut self,
         implementation: &ImplementDecl,
-        is_view: &dyn Fn(&str) -> bool,
+        names: &TraitNames<'_>,
         mut no_cell: impl FnMut(&str, &Type, u32) -> Result<(), Error>,
     ) -> Result<Vec<(SurfaceControl, SurfaceControl)>, Error> {
         let line = implementation.line;
@@ -533,7 +579,7 @@ impl Instances {
             line,
         )?;
         if trait_name == ITERATOR
-            && !matches!(&implementation.ty, Type::Named(name) | Type::Applied(name, _) if is_view(name))
+            && !matches!(&implementation.ty, Type::Named(name) | Type::Applied(name, _) if names.is_view(name))
         {
             return fail(
                 line,
@@ -545,6 +591,10 @@ impl Instances {
             );
         }
         let mut ty = implementation.ty.clone();
+        self.walk_type(&mut ty, line, Some(&TraitScope { types: None, names }))?;
+        if trait_name != ITERATOR {
+            names.require_owned(&ty, &[], false, line)?;
+        }
         self.close_type(&mut ty, line)?;
         // [U25] `self` names the implementing type in the assignments
         // of associated types as well as in the signatures and bodies.
@@ -619,6 +669,15 @@ impl Instances {
                 format!("`{trait_name}` is implemented for `{ty}` twice"),
             );
         }
+        if self.implementations.len() >= MAX_IMPLEMENTATIONS {
+            return fail(
+                line,
+                "U25",
+                format!(
+                    "a program has at most {MAX_IMPLEMENTATIONS} concrete trait implementations"
+                ),
+            );
+        }
         let mut sizes = HashMap::new();
         let mut types = HashMap::new();
         for member in associated_order(&declared.types, &assigned)? {
@@ -637,6 +696,17 @@ impl Instances {
                 );
             }
             let size = associated_size(&value, &sizes, member.line)?;
+            // Names in an assignment are checked before substitution.
+            // The assignment may be absent from every signature.
+            self.walk_type(
+                &mut value,
+                member.line,
+                Some(&TraitScope {
+                    types: Some(&declared.types),
+                    names,
+                }),
+            )?;
+            names.require_owned(&value, &declared.types, trait_name == ITERATOR, member.line)?;
             substitute(&mut value, &map, member.line)?;
             no_cell(
                 &format!("the associated type `{name}` of an implementation is"),
@@ -953,7 +1023,9 @@ impl Instances {
                 Ok(())
             }
             Type::Named(name)
-                if associated.is_some_and(|scope| name == "self" || scope.types.contains(name)) =>
+                if associated
+                    .and_then(|scope| scope.types)
+                    .is_some_and(|types| name == "self" || types.contains(name)) =>
             {
                 Ok(())
             }
