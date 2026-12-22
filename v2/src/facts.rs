@@ -244,7 +244,7 @@ pub struct Solver {
     /// The terms that are no constructor terms and have a field term for
     /// every field of their struct, with those field terms: the sides of
     /// the instances of extensionality, which model completion reads too.
-    whole: Vec<(TermId, StructId, Vec<TermId>)>,
+    whole: BTreeMap<TermId, (StructId, Vec<TermId>)>,
     instantiated_update_frames: HashSet<(TermId, LinearTerm)>,
     /// Theory lemmas learned across queries of this body.
     pub lemmas: Vec<TheoryLemma>,
@@ -294,7 +294,7 @@ impl Solver {
             paired: 0,
             pair_steps: 0,
             instantiated_ext: HashSet::new(),
-            whole: Vec::new(),
+            whole: BTreeMap::new(),
             instantiated_update_frames: HashSet::new(),
             lemmas: Vec::new(),
             step_limit: STEP_LIMIT_HERE.with(std::cell::Cell::get),
@@ -1351,7 +1351,7 @@ impl Solver {
         for ((base_id, sid), slots) in fields_by_base_struct {
             if slots.iter().all(Option::is_some) {
                 let named: Vec<TermId> = slots.into_iter().flatten().collect();
-                self.whole.push((base_id, sid, named.clone()));
+                self.whole.insert(base_id, (sid, named.clone()));
                 let fields = named.iter().map(|id| LinearTerm::var(*id)).collect();
                 by_struct
                     .entry(sid)
@@ -1987,6 +1987,41 @@ impl Solver {
                             || self.holds_in(self.premise(at), &mut truth)
                         {
                             continue;
+                        }
+                        if std::env::var("VN2_PROFILE").as_deref() == Ok("2")
+                            && let Some(instance) = at.checked_sub(self.facts.len())
+                            && let Instance::Extension {
+                                left,
+                                right,
+                                left_fields,
+                                right_fields,
+                                ..
+                            } = &self.instances[instance].name
+                        {
+                            let named = |id: &TermId| match &self.terms[*id] {
+                                AtomTerm::Var { name, .. } => format!("t{id}:{name}"),
+                                AtomTerm::Field {
+                                    base, field_idx, ..
+                                } => format!("t{id}={:?}.{field_idx}", base.as_var()),
+                                other => format!("t{id}:{other:?}").chars().take(160).collect(),
+                            };
+                            let in_rows =
+                                |id: &TermId| rows.iter().any(|row| row.coeffs.contains_key(id));
+                            let value = |id: &TermId| {
+                                format!(
+                                    "{}={}{}",
+                                    named(id),
+                                    int_model.get(id).cloned().unwrap_or_default(),
+                                    if in_rows(id) { "*" } else { "" }
+                                )
+                            };
+                            eprintln!(
+                                "EXT {} | {} || {} | {}",
+                                value(left),
+                                left_fields.iter().map(value).collect::<Vec<_>>().join(" "),
+                                value(right),
+                                right_fields.iter().map(value).collect::<Vec<_>>().join(" ")
+                            );
                         }
                         let as_rows = mode > 1 || mode == 1 && at < self.facts.len();
                         let says = self.says(self.premise(at), &assignment, &chosen);
