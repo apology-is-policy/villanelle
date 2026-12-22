@@ -3,36 +3,36 @@
 //! out_of_bounds` (section 6.6 of the core).
 //!
 //! The step takes a vector that may be written, a name, a field or what is
-//! behind an exclusive borrow, or binds a copy of one that may only be read,
-//! `~c := clone(p)`, and moves its elements one to three times. A vector
-//! that a run was given may be longer than one that the program built, so
-//! one that is not known to hold fewer than two elements is taken where
-//! there is one.
+//! behind an exclusive borrow, and moves its elements one to three times. At
+//! times, where every vector may only be read, it binds a copy of one, `~w :=
+//! clone(p)`, and moves those of the copy. A vector that a run was given may
+//! be longer than one that the program built, so one that is not known to
+//! hold fewer than two elements is taken where there is one.
 //!
-//! An index is a small literal, a part of the length, `len(v) / 2` or
-//! `len(v) - n` where that is proved to be a position, or an integer drawn
-//! as any other, which seldom lies within the vector. The two are drawn
-//! alone, so they are equal at times, where the operation hits and changes
-//! nothing. On a hit both indices are below the length, on a miss one is
-//! not, and the length is as it was on both.
+//! An index is a small literal, half of the length, the length less one to
+//! three or a name modulo the length where that is proved to be a position,
+//! or a name of the type `usize`, which seldom lies within the vector. The
+//! two are drawn alone, so they are equal at times, where the operation hits
+//! and changes nothing. Both arms go on. After a hit the element at one of
+//! the indices is read at times, which only the hit says is there.
 //!
 //! What the moves leave shows where the vector is behind a parameter of the
 //! entry, whose place the harness reads after the run (section 6.11 of the
-//! core), and where it reaches an exit or a host. The step gives a copy to an
-//! extern control with an effect that takes a borrow of its type, where there
-//! is one (`Generator::show`).
+//! core), and where it, or what a later statement reads of it, reaches an
+//! exit or a host. What is left in a copy never shows.
 //!
-//! The step is written in one program of slice 5 in four (`Generator.moves`),
-//! before two of three statements of phase 5 there, so that no other form is
-//! written less for it. Every choice of it but the integers drawn as any
-//! other comes from a random source of its own, `Generator.turns`, so a
-//! program in which it is not written is the program it was before the step
-//! was written.
+//! One program of slice 5 in four may have moves (`Generator.moves`), each
+//! before another statement. Nothing else of the program knows of them.
+//! Every choice comes from a source of its own, `Generator.turns`, and every
+//! name, `w1` and on, from a count of its own. The elements of a vector are
+//! known by their type alone, its length stays as it is, and the step takes
+//! no vector whose write would end what is known of another name. So a
+//! program without its moves is the program that was written before there
+//! were any, which a test below holds.
 
 use super::data::{Kind, Spot, arm};
 use super::{
-    Binary, Command, Expr, Generator, IntType, Know, MAX_HISTORIES, POS, Range, Selector, Type,
-    below, bin, int,
+    Binary, Command, Expr, Generator, IntType, Range, Selector, Type, and_selector, bin, int,
 };
 use crate::typed::BorrowMode;
 
@@ -41,141 +41,162 @@ use crate::typed::BorrowMode;
 const INDICES: [i128; 8] = [0, 0, 1, 1, 2, 2, 3, 5];
 
 impl Generator<'_> {
-    /// One to three exchanges or block moves in one vector; `false`, with
-    /// nothing written, where no vector is in scope.
-    pub(super) fn move_elements(&mut self, selector: &Selector, running: &[usize]) -> bool {
-        let ctx = self.ctx(running);
-        let written = self.vectors(&ctx.env);
-        let read: Vec<Spot> = self
-            .places(&ctx.env, &|ty| matches!(ty, Type::Vector(_)))
-            .into_iter()
-            .filter(|spot| self.types.kind(&spot.ty) != Kind::Must)
-            .collect();
-        let copies = !read.is_empty() && (written.is_empty() || self.turns.chance(1, 3));
-        let spots = if copies { read } else { written };
+    /// A name of a move.
+    fn move_name(&mut self) -> String {
+        self.move_names += 1;
+        format!("w{}", self.move_names)
+    }
+
+    /// One to three exchanges or block moves in one vector, before one
+    /// statement in three where one may be written and before one in twelve
+    /// where one may only be read.
+    pub(super) fn move_elements(&mut self, selector: &Selector, running: &[usize]) {
+        let env = self.ctx(running).env;
+        // What an exclusive borrow lends is known by its type alone after a
+        // write through it ([I9]).
+        let written: Vec<Spot> =
+            self.vectors(&env)
+                .into_iter()
+                .filter(|spot| {
+                    !env[&spot.root].loans.iter().any(|loan| {
+                        loan.mode == BorrowMode::Exclusive && env.contains_key(&loan.root)
+                    })
+                })
+                .collect();
+        // No run shows what is left in a copy, so few are written.
+        let copies = written.is_empty();
+        let often = if copies { 12 } else { 3 };
+        if !self.turns.chance(1, often) {
+            return;
+        }
+        let spots = if copies {
+            self.places(&env, &|ty| matches!(ty, Type::Vector(_)))
+                .into_iter()
+                .filter(|spot| self.types.kind(&spot.ty) != Kind::Must)
+                .collect()
+        } else {
+            written
+        };
         if spots.is_empty() {
-            return false;
+            return;
         }
         let long: Vec<Spot> = spots
             .iter()
-            .filter(|spot| spot.length(&ctx.env).hi > 1)
+            .filter(|spot| spot.length(&env).hi > 1)
             .cloned()
             .collect();
         let source = self
             .turns
             .pick(if long.is_empty() { &spots } else { &long })
             .clone();
-        let target = if copies {
-            self.copy_of(selector, running, &source)
+        let length = source.length(&env);
+        let moved = if copies {
+            let copy = self.move_name();
+            self.push(
+                selector,
+                Command::Bind {
+                    mutable: true,
+                    name: copy.clone(),
+                    ty: Some(source.ty.clone()),
+                    value: Expr::Clone(Box::new(source.expr.clone())),
+                },
+            );
+            Expr::Name(copy)
         } else {
-            source
+            source.expr.clone()
         };
+        let sizes: Vec<Expr> = self
+            .places(&env, &|ty| *ty == Type::Int(IntType::Usize))
+            .into_iter()
+            .map(|spot| spot.expr)
+            .collect();
         for _ in 0..1 + self.turns.below(3) {
-            let running = self.running(selector);
-            let live = self.scope().live.len();
-            if running.is_empty() || live >= MAX_HISTORIES && running.len() > 2 {
-                break;
-            }
-            self.move_op(selector, &running, &target);
+            self.move_op(selector, &moved, &source.ty, length, &sizes);
         }
-        if let (true, Expr::Name(copy)) = (copies, &target.expr) {
-            self.show(selector, copy, &target.ty);
-        }
-        true
     }
 
-    /// `~c := clone(p)` of the place `p`.
-    fn copy_of(&mut self, selector: &Selector, running: &[usize], source: &Spot) -> Spot {
-        let env = self.ctx(running).env;
-        let know = self
-            .lib()
-            .place(&source.expr, &env, false)
-            .map_or_else(|| self.types.top(&source.ty), |(_, know)| know);
-        let copy = self.fresh("v");
-        self.push(
-            selector,
-            Command::Bind {
-                mutable: true,
-                name: copy.clone(),
-                ty: Some(source.ty.clone()),
-                value: Expr::Clone(Box::new(source.expr.clone())),
-            },
-        );
-        let slot = self.slot(&source.ty, true, know);
-        self.bind_name(running, &copy, &slot);
-        Spot::name(&copy, &source.ty, true)
-    }
-
-    /// `Δ swap(&~v, i, j)` or `Δ slide(&~v, i, j)`.
-    fn move_op(&mut self, selector: &Selector, running: &[usize], spot: &Spot) {
-        let ctx = self.ctx(running);
-        let (first, from) = self.index_in(&ctx.env, spot);
-        let (second, to) = self.index_in(&ctx.env, spot);
+    /// `Δ swap(&~v, i, j)` or `Δ slide(&~v, i, j)`, and at times what is at
+    /// `i` or `j` after a hit.
+    fn move_op(
+        &mut self,
+        selector: &Selector,
+        moved: &Expr,
+        ty: &Type,
+        length: Range,
+        sizes: &[Expr],
+    ) {
+        let first = self.index_in(moved, length, sizes);
+        let second = self.index_in(moved, length, sizes);
         let (operation, hit) = if self.turns.chance(1, 2) {
             ("swap", "swapped")
         } else {
             ("slide", "moved")
         };
-        let lent = Expr::Borrow(BorrowMode::Exclusive, Box::new(spot.expr.clone()));
-        let arms = vec![arm(hit, &[]), arm("out_of_bounds", &[])];
-        let site = self.operation(selector, operation, vec![lent, first, second], arms);
-        self.written_through(running, &spot.root);
-        let (least, most) = (from.lo.max(to.lo), from.hi.max(to.hi));
-        let outcomes = running
-            .iter()
-            .map(|&index| {
-                let env = &self.scope().live[index].env;
-                let length = spot.length(env);
-                // `i < len(v) ∧ j < len(v)`.
-                let hit_env = (least < length.hi).then(|| {
-                    let mut env = env.clone();
-                    let holds = Range::new(length.lo.max(least + 1), length.hi);
-                    spot.set(&mut env, Know::Sized(holds));
-                    env
-                });
-                // `len(v) ≤ i ∨ len(v) ≤ j`.
-                let miss_env = (length.lo <= most).then(|| {
-                    let mut env = env.clone();
-                    let holds = Range::new(length.lo, length.hi.min(most));
-                    spot.set(&mut env, Know::Sized(holds));
-                    env
-                });
-                vec![hit_env, miss_env]
-            })
-            .collect();
-        self.split(selector, running, &site, &[hit, "out_of_bounds"], outcomes);
+        let lent = Expr::Borrow(BorrowMode::Exclusive, Box::new(moved.clone()));
+        let site = self.move_name();
+        self.push(
+            selector,
+            Command::Decide {
+                site: site.clone(),
+                mode: super::CallMode::Sync,
+                operation: operation.to_string(),
+                arguments: vec![lent, first.clone(), second.clone()],
+                arms: vec![arm(hit, &[]), arm("out_of_bounds", &[])],
+            },
+        );
+        let Type::Vector(item) = ty else {
+            return;
+        };
+        let kind = self.types.kind(item);
+        if kind == Kind::Must || !self.turns.chance(1, 3) {
+            return;
+        }
+        let at = if self.turns.chance(1, 2) {
+            first
+        } else {
+            second
+        };
+        let there = Expr::Index(Box::new(moved.clone()), Box::new(at));
+        let name = self.move_name();
+        self.push(
+            &and_selector(selector, Selector::Atom(site, hit.to_string())),
+            Command::Bind {
+                mutable: false,
+                name,
+                ty: Some((**item).clone()),
+                value: match kind {
+                    Kind::Copy => there,
+                    _ => Expr::Clone(Box::new(there)),
+                },
+            },
+        );
     }
 
-    /// An index for the vector `spot`, with the interval of its value.
-    fn index_in(&mut self, env: &super::Env, spot: &Spot) -> (Expr, Range) {
-        let any = Range::new(0, POS);
-        let length = spot.length(env);
-        let len = || Expr::Len(Box::new(spot.expr.clone()));
+    /// An index for the vector `moved` with a length of `length`.
+    fn index_in(&mut self, moved: &Expr, length: Range, sizes: &[Expr]) -> Expr {
+        let len = || Expr::Len(Box::new(moved.clone()));
+        let some = length.lo >= 1;
         match self.turns.below(8) {
-            0 => (bin(Binary::Divide, len(), int(2)), any),
-            1 | 2 if length.lo >= 1 => {
+            0 => bin(Binary::Divide, len(), int(2)),
+            1 if some => {
                 let back = 1 + self.turns.below(length.lo.min(3) as u64) as i128;
-                let last = below(length.hi);
-                (bin(Binary::Subtract, len(), int(back)), Range::new(0, last))
+                bin(Binary::Subtract, len(), int(back))
             }
-            3 => {
-                let (expr, val) = self.gen_int(env, IntType::Usize, 1);
-                (expr, val.flow.meet(any))
+            2 if some && !sizes.is_empty() => {
+                bin(Binary::Remainder, self.turns.pick(sizes).clone(), len())
             }
-            _ => {
-                let at = *self.turns.pick(&INDICES);
-                (int(at), Range::point(at))
-            }
+            3 if !sizes.is_empty() => self.turns.pick(sizes).clone(),
+            _ => int(*self.turns.pick(&INDICES)),
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Env, Path, Scope, and_selector, data_generator, name};
+    use super::super::{Env, Know, POS, Path, Scope, data_generator, name, written};
     use super::*;
-    use crate::syntax::{Alternative, Control, Declaration, Parameter, Program, Statement};
-    use crate::{check, rng::Rng, script};
+    use crate::syntax::{Alternative, Control, Declaration, Parameter, Statement};
+    use crate::{check, rng::Rng, script, syntax::Program};
     use std::collections::BTreeMap;
 
     const VECTORS: [&[i128]; 5] = [&[], &[7], &[7, 8], &[4, 5, 6], &[1, 2, 3, 4, 5, 6, 7]];
@@ -184,43 +205,34 @@ mod tests {
         Type::Vector(Box::new(Type::Int(IntType::U16)))
     }
 
-    /// The value of an index of a step where the vectors are `held`, on a
-    /// 64-bit target.
-    fn value(expr: &Expr, held: &BTreeMap<String, Vec<i128>>) -> i128 {
+    /// The value of an index of a step where the vectors are `held` and `n`
+    /// is `size`.
+    fn value(expr: &Expr, held: &BTreeMap<String, Vec<i128>>, size: i128) -> i128 {
         match expr {
             Expr::Integer(value) => value.to_i128().unwrap(),
             Expr::Len(place) => held[&place.to_string()].len() as i128,
-            Expr::Field(ty, end) if ty.to_string() == "usize" => match end.as_str() {
-                "min" => 0,
-                _ => u64::MAX.into(),
-            },
+            Expr::Name(name) if name == "n" => size,
             Expr::Binary(operator, left, right) => {
-                let (left, right) = (value(left, held), value(right, held));
+                let (left, right) = (value(left, held, size), value(right, held, size));
                 match operator {
-                    Binary::Add => left + right,
                     Binary::Subtract => left - right,
-                    Binary::Multiply => left * right,
                     Binary::Divide => left / right,
                     Binary::Remainder => left % right,
-                    other => panic!("no index of this test is written with {other:?}"),
+                    other => panic!("no index is written with {other:?}"),
                 }
             }
-            other => panic!("no index of this test is {other}"),
+            other => panic!("no index is {other}"),
         }
     }
 
-    /// A step for a borrow `xs` of a vector as a control `sample`, whose
-    /// every history exits with an alternative of its own and the vector
-    /// that was moved, and its runs with the ends that the vectors of the
-    /// Rust library give; and what the runs did.
+    /// A step for a borrow `xs` of a vector as a control `sample`, which
+    /// gives the vector that was moved, and its runs with what the vectors of
+    /// the Rust library hold after the same moves; and how many they are.
     fn sampled(seed: u64, mode: BorrowMode, seen: &mut BTreeMap<String, usize>) -> (String, usize) {
         let ty = Type::Ref(mode, Box::new(numbers()));
+        let least = [0, 2][(seed % 2) as usize];
         let mut rng = Rng::new(seed);
         let mut generator = data_generator(&mut rng, true, true, true);
-        // Of the forms of phase 5 an index drawn as any other has none.
-        generator.numbers = false;
-        generator.conditionals = false;
-        generator.selects = false;
         generator.scopes.push(Scope {
             sites: Vec::new(),
             live: vec![Path {
@@ -232,12 +244,16 @@ mod tests {
             work: None,
             outer_atoms: Vec::new(),
         });
-        let slot = generator.slot(&ty, false, Know::Sized(Range::new(0, POS)));
+        let slot = generator.slot(&ty, false, Know::Sized(Range::new(least, POS)));
         generator.bind_name(&[0], "xs", &slot);
-        assert!(generator.move_elements(&Selector::Top, &[0]));
+        let usize = Type::Int(IntType::Usize);
+        let slot = generator.slot(&usize, false, generator.types.top(&usize));
+        generator.bind_name(&[0], "n", &slot);
+        while generator.scope().statements.is_empty() {
+            generator.move_elements(&Selector::Top, &[0]);
+        }
 
-        let scope = generator.scope();
-        let steps = &scope.statements;
+        let steps = generator.scope().statements.clone();
         let copy = match &steps[0].command {
             Command::Bind {
                 name: copy, value, ..
@@ -250,33 +266,19 @@ mod tests {
         let moved = copy.clone().unwrap_or("xs".to_string());
         *seen.entry(format!("copy {}", copy.is_some())).or_default() += 1;
         let mut body = steps.clone();
-        let mut contract = Vec::new();
-        for (which, path) in scope.live.iter().enumerate() {
-            let mut selector = Selector::Top;
-            for &(site, alternative) in &path.atoms {
-                let info = &scope.sites[site];
-                let atom =
-                    Selector::Atom(info.name.clone(), info.alternatives[alternative].clone());
-                selector = and_selector(&selector, atom);
-            }
-            contract.push(Alternative {
-                name: format!("e{which}"),
-                fields: vec![Parameter {
-                    name: "left".to_string(),
-                    ty: numbers(),
-                    origins: Vec::new(),
-                }],
-                condition: None,
-            });
-            body.push(Statement {
-                selector,
-                command: Command::Exit {
-                    alternative: format!("e{which}"),
-                    payload: vec![Expr::Clone(Box::new(name(&moved)))],
-                },
-                line: 1,
-            });
-        }
+        body.push(Statement {
+            selector: Selector::Top,
+            command: Command::Exit {
+                alternative: "done".to_string(),
+                payload: vec![Expr::Clone(Box::new(name(&moved)))],
+            },
+            line: 1,
+        });
+        let parameter = |name: &str, ty: Type| Parameter {
+            name: name.to_string(),
+            ty,
+            origins: Vec::new(),
+        };
         let control = Control {
             name: "sample".to_string(),
             public: false,
@@ -284,13 +286,16 @@ mod tests {
             is_async: false,
             contingent: false,
             faults: false,
-            parameters: vec![Parameter {
-                name: "xs".to_string(),
-                ty: ty.clone(),
-                origins: Vec::new(),
+            parameters: vec![parameter("xs", ty), parameter("n", usize)],
+            precondition: (least > 0).then(|| {
+                let length = Expr::Len(Box::new(name("xs")));
+                bin(Binary::GreaterEqual, length, int(least))
+            }),
+            contract: vec![Alternative {
+                name: "done".to_string(),
+                fields: vec![parameter("left", numbers())],
+                condition: None,
             }],
-            precondition: None,
-            contract,
             uses: Vec::new(),
             body,
             line: 1,
@@ -299,28 +304,36 @@ mod tests {
             declarations: vec![Declaration::Control(control)],
         }
         .print();
-        for given in VECTORS {
+        let given = VECTORS.iter().filter(|row| row.len() as i128 >= least);
+        let mut runs = 0;
+        for (given, size) in given.zip([0, 5, 2, 4, 9]) {
             let mut held = BTreeMap::from([("xs".to_string(), given.to_vec())]);
             if let Some(copy) = &copy {
                 held.insert(copy.clone(), given.to_vec());
             }
-            let mut taken: BTreeMap<&str, &str> = BTreeMap::new();
-            for step in steps {
-                let Command::Decide {
-                    site,
-                    operation,
-                    arguments,
-                    arms,
-                    ..
-                } = &step.command
-                else {
-                    continue;
+            let mut hits = BTreeMap::new();
+            for step in &steps {
+                let (site, operation, arguments) = match &step.command {
+                    Command::Decide {
+                        site,
+                        operation,
+                        arguments,
+                        ..
+                    } => (site, operation, arguments),
+                    Command::Bind { name, value, .. } if Some(name) != copy.as_ref() => {
+                        let Selector::Atom(site, _) = &step.selector else {
+                            panic!("{value} is read whatever the operation did")
+                        };
+                        *seen.entry(format!("read {}", hits[site])).or_default() += 1;
+                        continue;
+                    }
+                    _ => continue,
                 };
                 let [lent, from, to] = arguments.as_slice() else {
                     panic!("{operation} takes three operands")
                 };
                 assert_eq!(lent.to_string(), format!("&~{moved}"));
-                let (from, to) = (value(from, &held), value(to, &held));
+                let (from, to) = (value(from, &held, size), value(to, &held, size));
                 let row = held.get_mut(&moved).unwrap();
                 let hit = from.max(to) < row.len() as i128;
                 if hit {
@@ -339,41 +352,25 @@ mod tests {
                     (true, order) => ["up", "stay", "down"][(order as i8 + 1) as usize],
                 };
                 *seen.entry(format!("{operation} {place}")).or_default() += 1;
-                taken.insert(site, &arms[usize::from(!hit)].alternative);
+                hits.insert(site.clone(), hit);
             }
-            let mut ends = scope.live.iter().enumerate().filter(|(_, path)| {
-                path.atoms.iter().all(|&(site, alternative)| {
-                    let info = &scope.sites[site];
-                    taken[info.name.as_str()] == info.alternatives[alternative]
-                })
-            });
-            let (which, path) = ends.next().expect("a history for the run");
-            assert!(ends.next().is_none(), "two histories for one run");
-            let known = Spot::name(&moved, &numbers(), true).length(&path.env);
-            let length = given.len() as i128;
-            assert!(
-                known.lo <= length && length <= known.hi,
-                "{length} is not in {}..={}\n{source}",
-                known.lo,
-                known.hi
-            );
             source.push_str(&format!(
-                "//! run sample({given:?}) => done e{which} {{{:?}}}{}\n",
+                "//! run sample({given:?}, {size}) => done done {{{:?}}}{}\n",
                 held[&moved],
                 match mode {
                     BorrowMode::Exclusive => format!(" leaves ({:?})", held["xs"]),
                     BorrowMode::Shared => String::new(),
                 }
             ));
+            runs += 1;
         }
-        (source, VECTORS.len())
+        (source, runs)
     }
 
     /// Each drawn step, on a vector behind an exclusive borrow and on a copy
     /// of one behind a shared borrow, is accepted by the checker, and its
     /// runs in both semantics leave what the vectors of the Rust library
-    /// have after the same moves. What the generator knows of the length
-    /// holds on the history of each run.
+    /// have after the same moves.
     #[test]
     fn moves_leave_what_the_rust_library_leaves() {
         let mut seen = BTreeMap::new();
@@ -403,11 +400,39 @@ mod tests {
             "slide stay",
             "slide down",
             "slide miss",
+            "read true",
+            "read false",
         ] {
             assert!(
                 seen.get(reached).is_some_and(|&n| n > 10),
                 "{reached}: {seen:?}"
             );
         }
+    }
+
+    /// A program without the lines of its moves is the program that is
+    /// written where there are none.
+    #[test]
+    fn a_program_without_its_moves_is_the_one_before_them() {
+        let program = |seed: u64, moves: bool| {
+            let mut rng = Rng::new(seed);
+            let mut generator = data_generator(&mut rng, true, true, true);
+            generator.moves &= moves;
+            written(generator).print()
+        };
+        let of_a_move = |line: &&str| {
+            let command = line.split_once(" ▷ ").map_or("", |(_, command)| command);
+            let name = command.trim_start_matches('~');
+            name.strip_prefix('w')
+                .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()))
+        };
+        let mut with_moves = 0;
+        for seed in 1..=600 {
+            let (with, without) = (program(seed, true), program(seed, false));
+            let rest: Vec<&str> = with.lines().filter(|line| !of_a_move(line)).collect();
+            with_moves += usize::from(rest.len() < with.lines().count());
+            assert_eq!(rest, without.lines().collect::<Vec<_>>(), "seed {seed}");
+        }
+        assert!(with_moves > 60, "{with_moves}");
     }
 }
