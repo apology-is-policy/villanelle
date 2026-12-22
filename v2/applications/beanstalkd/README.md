@@ -735,6 +735,12 @@ gets `OUT_OF_MEMORY`.
 - *A failed write* stops the server: the client gets no answer, and the other
   connections are closed. The original warns, goes on without its log and
   answers `INSERTED` for jobs that a restart loses.
+- *A full disk.* If a command cannot reserve its space, it alone is refused:
+  `OUT_OF_MEMORY` for a put and a delayed release, `INTERNAL_ERROR` for a burial,
+  `NOT_FOUND` for the kick of one job. A batch of kicks reports the jobs it has
+  moved. A worker keeps the reservation of the job it could not bury or release.
+  In the original nobody can use that job any more until a restart, and a
+  refused kick is counted.
 - *Power failures.* The server calls `fsync` after a record if the last call is at
   least 50 milliseconds old. `-f MS` sets another interval, `-f 0` calls it for
   every record and `-F` never. What was written after the last call can be lost
@@ -800,8 +806,18 @@ its socket when it stops, so the case passes without the
 `binlog_basic`, `binlog_size_limit`, `binlog_allocation` and `binlog_read`. They
 start a server twice on one directory.
 
-The two selections cover 60 of the 63 cases in `testserv.c`. The other three
-concern a full disk and the log of the first versions.
+The two cases on a full disk need a server whose files cannot grow. From `v2`
+
+```sh
+applications/beanstalkd/tests/log_full.sh target/release/vn2 "$clone"
+```
+
+builds both servers with a pattern of failures, runs `binlog_disk_full` and
+`binlog_disk_full_delete` and then compares six more requests under three
+patterns.
+
+The three selections cover 62 of the 63 cases in `testserv.c`. The last one reads
+the log of version 1.4.6 and earlier.
 
 `tests/both.sh "$clone" /tmp/queue` runs both selections and then the
 twelve clients of the sections below that end by themselves. The job
