@@ -14,6 +14,7 @@ pub control next(q: &~session.queue, t: &~rows.table, now: i64)
     ■ sent {key: room.ticket, until: i64}
     ■ stopped {key: room.ticket, why: waiter.finish}
     ■ inconsistent
+│ ? q.halted → ■ idle
 │ Δ session.binding(q): valid │ inconsistent → ■ inconsistent
 │ ? len(t.seats.lists.lines) ≠ len(q.tubes.states) → ■ inconsistent
 │ ? u64(q.tubes.states[0].waiting) ≠ u64(len(t.seats.lists.lines[0].entries)) → ■ inconsistent
@@ -41,6 +42,7 @@ pub control next_on(q: &~session.queue, t: &~rows.table, slot: usize, now: i64)
     ■ sent {key: room.ticket, until: i64}
     ■ stopped {key: room.ticket, why: waiter.finish}
     ■ inconsistent
+│ ? q.halted → ■ idle
 │ Δ session.selected(q, slot): valid │ inconsistent → ■ inconsistent
 │ ? slot ≥ len(t.seats.lists.lines) → ■ inconsistent
 │ ? u64(q.tubes.states[slot].waiting) ≠ u64(len(t.seats.lists.lines[slot].entries)) → ■ inconsistent

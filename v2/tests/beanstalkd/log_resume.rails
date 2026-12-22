@@ -35,7 +35,7 @@ pub control delete_first(s: &~replay.book) ■ deleted │ broken
 
 control inspect(q: session.queue, plan: start.reservation)
     ■ seen {values: [u64]} │ broken
-│ ? q.issued ≠ 0 → ■ broken
+│ ? q.issued ≠ 0 ∨ q.halted → ■ broken
 │ next := q.pool.directory.next_id
 │ shared := cell(q)
 │ Δ session.server_report(shared, 65535)
