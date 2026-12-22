@@ -21229,8 +21229,11 @@ import, and the reader has refused that before ([U23]). Drafted by Astra.
   each other. `outcome<seen>` is followed to the payload of `seen`, once
   inferred contracts are known.
 
-13 new tests. An argument that no field stores is still accepted there, as the
-rule wants.
+- *A callable parameter* (RS68). A trait whose control takes one was accepted
+  until a bound used the trait. It is refused where it is written ([W14]).
+
+13 new tests, and one for RS68 that was written with checkpoint 10. An argument
+that no field stores is still accepted there, as the rule wants.
 
 Written in five steps. 13 tests fail on the source before their step, and all
 pass with it. All 82 breaks of the changed lines fail a test. Drafted by Astra.
@@ -21434,6 +21437,14 @@ Written in six steps. 16 tests fail on the source before their step, and all
 pass with it. Of 58 breaks 56 fail a test. Two change nothing: each keeps an
 inferred contract, which is otherwise inferred again and equal. Drafted by
 Astra.
+
+The changed lines of the ten sections were broken one at a time, 744 breaks in
+all. The first run left 89 of them without a failing test. An eleventh commit
+adds 21 tests for the rules that nothing held, 20 in `v2/tests/modules.rs` and
+one in `v2/tests/backend.rs`, and drops code that no program reaches. RS68 came
+out of the same list. The numbers above are those of the last tree: 717 breaks
+fail a test, 15 stood in dropped code and 12 change nothing that a program can
+show.
 
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
