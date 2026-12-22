@@ -21,6 +21,15 @@ use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 
+/// The same name can stand for both a type and an operation.
+/// `Data` names a struct or variant, with its constructor
+/// where argument types determine a variant's instance [U24].
+#[derive(Clone, Copy)]
+pub enum TemplateUse<'a> {
+    Call,
+    Data(Option<&'a str>),
+}
+
 /// The instances of the generic declarations of a surface program ([U24] of
 /// the surface). A use of a generic declaration names one of its closed
 /// instances, which this gives; the core program has closed declarations
@@ -28,6 +37,26 @@ use std::fmt;
 pub trait Instances {
     /// Whether `name` is a generic declaration.
     fn is_generic(&self, name: &str) -> bool;
+    /// Whether this use needs an instance. A resolver with one
+    /// namespace may use the answer for the name alone.
+    fn generic_at(&self, name: &str, _at: TemplateUse<'_>) -> bool {
+        self.is_generic(name)
+    }
+
+    /// The instance for a call or a constructor. When both can
+    /// have the same name they can have different type arguments.
+    fn instance_for(
+        &self,
+        name: &str,
+        at: TemplateUse<'_>,
+        arguments: &[Option<Type>],
+    ) -> Result<String, (&'static str, String)> {
+        let member = match at {
+            TemplateUse::Call => None,
+            TemplateUse::Data(member) => member,
+        };
+        self.instance(name, member, arguments)
+    }
     /// The name of the instance of the generic declaration `name` whose
     /// parameters, or the fields of its struct or of the constructor
     /// `member`, take values of the types of `arguments` (`None` for one
@@ -992,28 +1021,28 @@ impl Typer<'_> {
     fn instance<'n>(
         &self,
         name: &'n str,
-        member: Option<&str>,
+        at: TemplateUse<'_>,
         arguments: &[syntax::Expr],
     ) -> Result<Cow<'n, str>, Error> {
-        if !self.globals.instances.is_generic(name) {
+        if !self.globals.instances.generic_at(name, at) {
             return Ok(Cow::Borrowed(name));
         }
         let mut types = Vec::with_capacity(arguments.len());
         for argument in arguments {
             types.push(self.kind(argument)?);
         }
-        self.instance_at(name, member, &types).map(Cow::Owned)
+        self.instance_at(name, at, &types).map(Cow::Owned)
     }
 
     /// The instance of the generic declaration `name` whose parameters, or
-    /// the fields of the constructor `member`, take values of `types`.
+    /// the fields of the constructor, take values of `types`.
     fn instance_at(
         &self,
         name: &str,
-        member: Option<&str>,
+        at: TemplateUse<'_>,
         types: &[Option<Type>],
     ) -> Result<String, Error> {
-        match self.globals.instances.instance(name, member, types) {
+        match self.globals.instances.instance_for(name, at, types) {
             Ok(instance) => Ok(instance),
             Err((clause, message)) => fail(self.line, clause, message),
         }
@@ -1034,7 +1063,7 @@ impl Typer<'_> {
         {
             return Ok(Cow::Owned(instance.clone()));
         }
-        self.instance(name, member, fields)
+        self.instance(name, TemplateUse::Data(member), fields)
     }
 
     /// A parameter of control type called in an expression: it is an
@@ -1144,7 +1173,11 @@ impl Typer<'_> {
                     if let Some(&vid) = self.globals.variant_ids.get(vname.as_str()) {
                         return Ok(Some(Type::Variant(vid, vname.clone())));
                     }
-                    if self.globals.instances.is_generic(vname) {
+                    if self
+                        .globals
+                        .instances
+                        .generic_at(vname, TemplateUse::Data(None))
+                    {
                         // `V.c` of a generic variant: its place gives the
                         // instance ([U24]).
                         return Ok(None);
@@ -1175,14 +1208,14 @@ impl Typer<'_> {
                 Some((**elem_ty).clone())
             }
             syntax::Expr::Struct(name, fields) => {
-                let name = self.instance(name, None, fields)?;
+                let name = self.instance(name, TemplateUse::Data(None), fields)?;
                 let Some(&id) = self.globals.struct_ids.get(&*name) else {
                     return self.error(format!("`{name}` is not a struct type"));
                 };
                 Some(Type::Struct(id, name.into_owned()))
             }
             syntax::Expr::Variant(vname, cname, fields) => {
-                let vname = self.instance(vname, Some(cname), fields)?;
+                let vname = self.instance(vname, TemplateUse::Data(Some(cname)), fields)?;
                 let Some(&id) = self.globals.variant_ids.get(&*vname) else {
                     return self.error(format!("`{vname}` is not a variant type"));
                 };
@@ -1281,7 +1314,7 @@ impl Typer<'_> {
                 if let Some(target) = self.float_conversion(name) {
                     return Ok(Some(Type::Float(target)));
                 }
-                let name = self.instance(name, None, arguments)?;
+                let name = self.instance(name, TemplateUse::Call, arguments)?;
                 Some(self.globals.function_types[self.function(&name)?].1.clone())
             }
             syntax::Expr::TasksEmpty(_) => {
@@ -1468,7 +1501,7 @@ impl Typer<'_> {
     fn is_cell_form(&self, name: &str, form: &str) -> bool {
         name == form
             && !self.globals.function_ids.contains_key(name)
-            && !self.globals.instances.is_generic(name)
+            && !self.globals.instances.generic_at(name, TemplateUse::Call)
             && !matches!(self.scope.find(name), Some((_, Type::Callable(_))))
     }
 
@@ -1580,7 +1613,7 @@ impl Typer<'_> {
     fn is_byte_view(&self, name: &str) -> bool {
         name == "bytes"
             && !self.globals.function_ids.contains_key(name)
-            && !self.globals.instances.is_generic(name)
+            && !self.globals.instances.generic_at(name, TemplateUse::Call)
             && !matches!(self.scope.find(name), Some((_, Type::Callable(_))))
     }
 
@@ -2210,7 +2243,10 @@ impl Typer<'_> {
                 if let syntax::Expr::Name(vname) = &**base
                     && self.scope.find(vname).is_none()
                     && (self.globals.variant_ids.contains_key(vname.as_str())
-                        || self.globals.instances.is_generic(vname))
+                        || self
+                            .globals
+                            .instances
+                            .generic_at(vname, TemplateUse::Data(None)))
                 {
                     return self.build_variant(vname, field, &[], expected);
                 }
@@ -2431,7 +2467,7 @@ impl Typer<'_> {
                 if let Some(target) = self.float_conversion(name) {
                     return self.to_float(target, arguments, expected);
                 }
-                let name = &*self.instance(name, None, arguments)?;
+                let name = &*self.instance(name, TemplateUse::Call, arguments)?;
                 let id = self.function(name)?;
                 let (parameters, result) = &self.globals.function_types[id];
                 if result != expected {
@@ -3095,7 +3131,7 @@ impl<'g, 'a> Builder<'g, 'a> {
             types.push(match argument {
                 syntax::Expr::Lambda(..) => None,
                 syntax::Expr::Name(name) if self.find(name).is_none() => {
-                    if self.globals.instances.is_generic(name) {
+                    if self.globals.instances.generic_at(name, TemplateUse::Call) {
                         None
                     } else if let Some(&function) = self.globals.function_ids.get(name.as_str()) {
                         let (parameters, result) = &self.globals.function_types[function];
@@ -3173,11 +3209,11 @@ impl<'g, 'a> Builder<'g, 'a> {
         // that the parameter types of the callable type give, as a call's
         // arguments give one ([U24], [U27]).
         let instance;
-        let name = if self.globals.instances.is_generic(name) {
+        let name = if self.globals.instances.generic_at(name, TemplateUse::Call) {
             let types: Vec<Option<Type>> = callable.parameters.iter().cloned().map(Some).collect();
-            instance = self
-                .typer(Mode::Expression, line)
-                .instance_at(name, None, &types)?;
+            instance =
+                self.typer(Mode::Expression, line)
+                    .instance_at(name, TemplateUse::Call, &types)?;
             &instance
         } else {
             name
@@ -3429,12 +3465,17 @@ impl<'g, 'a> Builder<'g, 'a> {
         // give ([U20], [U24]).
         let instance;
         let operation = if mode != syntax::CallMode::AwaitNext
-            && self.globals.instances.is_generic(operation)
+            && self
+                .globals
+                .instances
+                .generic_at(operation, TemplateUse::Call)
         {
             let types = self.operand_types(arguments, line)?;
-            instance = self
-                .typer(Mode::Expression, line)
-                .instance_at(operation, None, &types)?;
+            instance = self.typer(Mode::Expression, line).instance_at(
+                operation,
+                TemplateUse::Call,
+                &types,
+            )?;
             instance.as_str()
         } else {
             operation
@@ -4916,7 +4957,11 @@ impl<'g, 'a> Builder<'g, 'a> {
             } => {
                 // A generic struct is taken apart as the instance that the
                 // value is ([U24]).
-                let struct_name = &*if self.globals.instances.is_generic(struct_name) {
+                let struct_name = &*if self
+                    .globals
+                    .instances
+                    .generic_at(struct_name, TemplateUse::Data(None))
+                {
                     match self.typer(Mode::Expression, line).kind(value)? {
                         Some(Type::Struct(_, instance))
                             if self.globals.instances.instance_of(&instance, struct_name) =>

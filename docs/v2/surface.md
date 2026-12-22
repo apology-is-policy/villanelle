@@ -1132,7 +1132,10 @@ names the host answers to.
   no argument gives is an error. The instance of `f` at the types τ̄ is the
   core declaration `f⟨τ̄⟩` (section 3 of the core), with each parameter
   replaced by its type, and each use names it so in the core program, which
-  holds no generic declaration; the program holds the instances that its
+  holds no generic declaration. A file may have a generic type and a generic
+  function or control of one name, and a constructor or a type means the first,
+  a call the second; two types, or two callables, of one name are an error
+  ([C1]), generic or not; the program holds the instances that its
   declarations use, directly or through other instances, and at most 256 of
   them, so that a control that calls itself at a larger type is an error. A
   closed outcome binder has the type of its instantiated payload field,
@@ -1162,7 +1165,8 @@ names the host answers to.
   `&~self`, and writes its contract, with a precondition and conditions where
   it likes, as any control. `implement t for τ` gives every
   associated type and every control of `t` exactly once: a type or a control
-  that `t` does not declare, one given twice and one left out are errors.
+  that `t` does not declare, one given twice and one left out are errors. In
+  the type given for an associated type, `self` is τ.
   Each control of the implementation has the signature of the trait's once
   `self` is replaced by τ and each associated type by the type given for it.
   That is, the types of its parameters, in their order; the alternatives of
@@ -1642,3 +1646,4 @@ and what asked for it:
 | 18 December 2026 | [U21] includes the entry in the one-read rule and distinguishes the disk working directory from paths supplied by a caller. | Two spellings of a module through the parent directory produced two nominal types on disk. A cycle through the same parent could reread an unsaved entry from disk (oracle 16.551). |
 | 22 December 2026 | Section 4.2 says where a constructor without braces is a value and that a name bound in scope hides its type; [U22] says that a bare name is never looked up in another file. | The reader asked for a move mark on such a constructor, read a field of a library's parameter as a constructor, and let a library use what the entry file declares (RS27 to RS29, oracle 16.607). |
 | 22 December 2026 | [U22] says which declaration `a.m` means where a file uses one name for several kinds; [U25] says that the types in a trait's signatures are checked at the trait. | `unit.mark` could need the wrong one of three declarations to be `pub`, and a trait that nothing implements could hold a cell or name a type that does not exist (RS29 to RS31, oracle 16.608). |
+| 22 December 2026 | [U24] separates a generic type from a generic callable of the same name and refuses two of one kind; [U25] says that `self` is the implementing type in the type given for an associated type. | The later of two generic declarations replaced the earlier one without a word, a call could ask for an instance of a struct, and `type bag := tag<[self]>` was not the type that a method wrote (RS32, RS33, oracle 16.609). |
