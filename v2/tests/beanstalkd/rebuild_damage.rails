@@ -1,0 +1,65 @@
+import "../../applications/beanstalkd/buried.rails" as list
+import "../../applications/beanstalkd/log_jobs.rails" as records
+import "../../applications/beanstalkd/log_record.rails" as log
+import "../../applications/beanstalkd/log_tubes.rails" as build
+import "../../applications/beanstalkd/replay_data.rails" as data
+import "../../applications/beanstalkd/tubes.rails" as catalog
+
+┄ The listing names slot 1 again after its tube has gone.
+control relist(s: &~records.book) ■ done │ broken
+│ Δ catalog.add(~s.tubes, "gone")
+│ ├ created {slot}
+│ ├ known        → ■ broken
+│ ├ invalid      → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ catalog.remove(s.pool, ~s.tubes, slot)
+│ ├ removed
+│ ├ kept         → ■ broken
+│ ├ missing      → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ s.tubes.free.pop(): item │ empty → ■ broken
+│ s.tubes.order.push(slot)
+│ ■ done
+╵
+
+┄ Each kind harms one part which nothing else in the rebuilt
+┄ queue depends on.
+control harm(s: &~records.book, kind: u8) ■ done │ broken
+│ ? kind = 1 → forward relist(~s)
+│ ? kind = 2 → s.pool.links.push(list.link {0, 0})
+│ ? kind = 3 → s.pool.places.push(0)
+│ ? kind = 4 → s.targets.push(data.target.ready)
+│ ? kind = 7 → s.tubes.free.push(0)
+│ ? len(s.tubes.states) = 0 → ■ broken
+│ ? kind = 5 → s.tubes.states[0].number ← 2
+│ ? kind = 6 →
+│ ┆ s.tubes.states[0].recovered ← 1
+│ ┆ s.tubes.states[0].total_deletes ← 1
+│ ■ done
+╵
+
+┄ With `stored` the log had one ready job on the default tube.
+pub control rebuild(stored: bool, kind: u8) ■ ready {jobs: usize} │ inconsistent │ broken
+│ Δ records.begin(): made {~s}
+│ ? stored →
+│ ┆ r := log.record {1, 5, 0, 45000000000, 4, 0, 100, 0, 0, 0, 0, 0, 1}
+│ ┆ Δ records.full(~s, "default", r, [0, 1], 1)
+│ ┆ ├ added
+│ ┆ ├ updated      → ■ broken
+│ ┆ ├ invalid      → ■ broken
+│ ┆ └ inconsistent → ■ broken
+│ Δ harm(~s, kind): done │ broken → ■ broken
+│ Δ build.finish(s, 50)
+│ ├ ready {pool, tubes} → ■ ready {len(pool.directory.index)}
+│ └ inconsistent        → ■ inconsistent
+╵
+
+//! run rebuild(false, 0) => done ready {0}
+//! run rebuild(false, 1) => done inconsistent {}
+//! run rebuild(false, 2) => done inconsistent {}
+//! run rebuild(false, 3) => done inconsistent {}
+//! run rebuild(false, 4) => done inconsistent {}
+//! run rebuild(false, 5) => done inconsistent {}
+//! run rebuild(false, 6) => done inconsistent {}
+//! run rebuild(false, 7) => done inconsistent {}
+//! run rebuild(true, 0) => done ready {1}

@@ -737,6 +737,15 @@ fn stored_state_and_counters_replace_the_metadata_only_for_the_same_job() {
 }
 
 #[test]
+fn a_full_record_refuses_a_broken_order_and_an_index_that_names_another_job() {
+    check_replay(
+        "replay_damage",
+        include_str!("beanstalkd/replay_damage.rails"),
+        4,
+    );
+}
+
+#[test]
 fn repeated_full_records_keep_the_first_position_and_replace_the_owned_body() {
     check_replay("replay", include_str!("beanstalkd/replay.rails"), 33);
 }
@@ -1902,4 +1911,46 @@ fn book_then_write_keeps_the_open_files_in_order_across_repeated_advances() {
 #[test]
 fn recovery_orders_file_numbers_once_and_keeps_hints_out_of_the_list() {
     check_replay("log_order", include_str!("beanstalkd/log_order.rails"), 85);
+}
+
+#[test]
+fn a_full_record_in_the_shared_replay_order_must_keep_its_first_tube_and_links() {
+    check_replay("log_jobs", include_str!("beanstalkd/log_jobs.rails"), 25);
+}
+
+#[test]
+fn short_records_keep_the_global_order_or_release_exactly_one_job_slot() {
+    check_replay("log_walk", include_str!("beanstalkd/log_walk.rails"), 35);
+}
+
+#[test]
+fn a_new_log_job_chooses_a_tube_but_a_live_job_keeps_its_first_name() {
+    check_replay("log_names", include_str!("beanstalkd/log_names.rails"), 88);
+}
+
+#[test]
+fn a_short_record_follows_the_job_and_only_its_last_deletion_releases_a_name() {
+    check_replay(
+        "log_change",
+        include_str!("beanstalkd/log_change.rails"),
+        47,
+    );
+}
+
+#[test]
+fn every_live_job_enters_its_own_queue_once_before_recovered_tubes_are_published() {
+    check_replay(
+        "log_finish",
+        include_str!("beanstalkd/log_finish.rails"),
+        32,
+    );
+}
+
+#[test]
+fn a_damaged_book_gives_no_queue_even_where_nothing_else_reads_the_part() {
+    check_replay(
+        "rebuild_damage",
+        include_str!("beanstalkd/rebuild_damage.rails"),
+        9,
+    );
 }

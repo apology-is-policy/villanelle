@@ -1,0 +1,210 @@
+import "../../applications/beanstalkd/buried.rails" as list
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/log_jobs.rails" as replay
+import "../../applications/beanstalkd/log_record.rails" as log
+import "../../applications/beanstalkd/tubes.rails" as catalog
+
+control add(s: &~replay.book, name: &string, id: u64, byte: u8) ■ added │ broken
+│ r := log.record {id, 5, 0, 1000000000, 3, 0, 45, 1, 0, 0, 0, 0, 1}
+│ Δ replay.full(~s, name, r, [byte], 1)
+│ ├ added {key} →
+│ │ ┆ ? key.id ≠ id → ■ broken
+│ │ ┆ ■ added
+│ ├ updated      → ■ broken
+│ ├ invalid      → ■ broken
+│ └ inconsistent → ■ broken
+╵
+
+control listing(s: &replay.book, name: &string) ■ listed {values: [usize]} │ broken
+│ ? s.count ≠ len(s.targets) ∨ s.count ≠ len(s.pool.directory.index) ∨ s.head ≠ 0 → ■ broken
+│ ? s.pool.total_jobs ≠ 0 ∨ s.pool.total_deletes ≠ 0 → ■ broken
+│ ~counts: [usize] := []
+│ ∀ slot ∈ s.tubes.order
+│ ║ ? slot ≠ len(counts) ∨ slot ≥ len(s.tubes.states) ∨ slot ≥ len(s.tubes.labels) → ■ broken
+│ ║ t: &string := s.tubes.labels[slot].name
+│ ║ ? slot = 0 ∧ t ≠ "default" ∨ slot = 1 ∧ t ≠ "red" ∨ slot = 2 ∧ t ≠ "blue" → ■ broken
+│ ║ ? slot > 2 ∧ t ≠ name → ■ broken
+│ ║ Δ catalog.find(s.tubes, t): found {at} │ missing → ■ broken │ inconsistent → ■ broken
+│ ║ ? at ≠ slot → ■ broken
+│ ║ counts.push(s.tubes.states[slot].recovered)
+│ ■ listed {counts}
+╵
+
+control verify(s: &replay.book, i: usize, id: u64, state: u8, body: &[u8])
+    ■ found {slot: usize} │ broken
+│ ? i ≥ len(s.pool.directory.rows) ∨ i ≥ len(s.targets) → ■ broken
+│ Δ s.pool.directory.rows[i]: live {j} │ receiving → ■ broken │ vacant → ■ broken
+│ ? i = 0 ∧ j.id ≠ 1 ∨ i = 1 ∧ j.id ≠ 2 ∨ i = 2 ∧ j.id ≠ id → ■ broken
+│ Δ replay.owner(s, jobs.ticket {j.id, i}): found {owner} │ inconsistent → ■ broken
+│ ? len(j.data) ≠ 1 → ■ broken
+│ ? j.id = id →
+│ ┆ ? j.priority ≠ 2 ∨ j.file ≠ 9 ∨ len(body) ≠ 1 ∨ j.data[0] ≠ body[0] → ■ broken
+│ ┆ Δ s.targets[i]
+│ ┆ ├ ready           → ? state ≠ 1 ∧ state ≠ 2 → ■ broken
+│ ┆ ├ buried          → ? state ≠ 3 → ■ broken
+│ ┆ └ delayed {until} → ? state ≠ 4 ∨ until ≠ 45 → ■ broken
+│ ? j.id ≠ id →
+│ ┆ ? j.priority ≠ 5 ∨ j.file ≠ 1 → ■ broken
+│ ┆ ? j.id = 1 ∧ j.data[0] ≠ 65 ∨ j.id = 2 ∧ j.data[0] ≠ 66 → ■ broken
+│ ■ found {owner}
+╵
+
+control order(s: &replay.book, id: u64, state: u8, body: &[u8]) ■ listed {values: [usize]} │ broken
+│ ~owners: [usize] := []
+│ ~i := s.head
+│ ↻ walk
+│ ║ ? len(owners) = s.count →
+│ ║ ┆ ? i ≠ s.head → ■ broken
+│ ║ ┆ ■ listed {owners}
+│ ║ ? i ≠ len(owners) → ■ broken
+│ ║ Δ verify(s, i, id, state, body): found {owner} │ broken → ■ broken
+│ ║ owners.push(owner)
+│ ║ Δ list.neighbors(s.pool.links, s.head, s.count, i)
+│ ║ ├ linked {before, after}
+│ ║ ├ missing      → ■ broken
+│ ║ └ inconsistent → ■ broken
+│ ║ i ← after
+│ ║ ↑ walk
+╵
+
+control alter(s: &~replay.book, damage: u8) ■ ready │ stale │ broken
+│ ? len(s.tubes.states) ≠ 3 → ■ broken
+│ ? damage = 1 →
+│ ┆ s.tubes.states[1].recovered ← 0
+│ ┆ ■ ready
+│ ? damage = 2 →
+│ ┆ s.tubes.states[1].recovered ← 3
+│ ┆ ■ ready
+│ ? damage = 3 →
+│ ┆ s.tubes.states[1].number ← 0
+│ ┆ ■ ready
+│ ? damage = 4 →
+│ ┆ s.tubes.order ← []
+│ ┆ ■ ready
+│ ? damage = 5 →
+│ ┆ s.count ← 1
+│ ┆ ■ ready
+│ ? damage = 6 →
+│ ┆ s.targets ← []
+│ ┆ ■ ready
+│ ? damage = 7 →
+│ ┆ Δ s.pool.directory.index.insert(25, 0): inserted → ■ ready │ replaced → ■ broken
+│ ? damage = 8 →
+│ ┆ s.tubes.states[1].recovered ← usize.max
+│ ┆ ■ ready
+│ ? damage = 9 →
+│ ┆ Δ replay.owner(s, jobs.ticket {1, 1}): found → ■ broken │ inconsistent → ■ stale
+│ ■ ready
+╵
+
+pub control record(id: u64, name: &string, state: u8, body: &[u8], damage: u8)
+    ■ seen {created: bool, owners: [usize], counts: [usize], next: u64}
+    ■ invalid │ stale │ broken
+│ Δ replay.begin(): made {~s}
+│ ? s.count ≠ 0 ∨ s.head ≠ usize.max ∨ len(s.tubes.order) ≠ 1 → ■ broken
+│ Δ add(~s, "red", 1, 65): added │ broken → ■ broken
+│ Δ add(~s, "blue", 2, 66): added │ broken → ■ broken
+│ ? s.count ≠ 2 ∨ s.head ≠ 0 → ■ broken
+│ Δ alter(~s, damage): ready │ stale → ■ stale │ broken → ■ broken
+│ r := log.record {id, 2, 0, 1000000000, 3, 0, 45, 2, 1, 0, 3, 0, state}
+│ ~created := false
+│ Δ replay.full(~s, name, r, body, 9)
+│ ├ added {key} →
+│ │ ┆ ? key.id ≠ id ∨ key.slot ≠ 2 → ■ broken
+│ │ ┆ created ← true
+│ ├ updated
+│ ├ invalid      → ■ invalid
+│ └ inconsistent → ■ stale
+│ Δ listing(s, name): listed {counts} │ broken → ■ broken
+│ Δ order(s, id, state, body): listed {owners} │ broken → ■ broken
+│ ■ seen {created, owners, counts, s.pool.directory.next_id}
+╵
+
+//! run record(1, "default", 1, [67], 0) => done seen {false, [1, 2], [0, 1, 1], 3}
+//! run record(1, "default", 2, [2], 0) => done seen {false, [1, 2], [0, 1, 1], 3}
+//! run record(1, "default", 3, [3], 0) => done seen {false, [1, 2], [0, 1, 1], 3}
+//! run record(1, "default", 4, [4], 0) => done seen {false, [1, 2], [0, 1, 1], 3}
+//! run record(1, "red", 1, [67], 0) => done seen {false, [1, 2], [0, 1, 1], 3}
+//! run record(1, "red", 2, [2], 0) => done seen {false, [1, 2], [0, 1, 1], 3}
+//! run record(1, "red", 3, [3], 0) => done seen {false, [1, 2], [0, 1, 1], 3}
+//! run record(1, "red", 4, [4], 0) => done seen {false, [1, 2], [0, 1, 1], 3}
+//! run record(1, "blue", 1, [67], 0) => done seen {false, [1, 2], [0, 1, 1], 3}
+//! run record(1, "blue", 2, [2], 0) => done seen {false, [1, 2], [0, 1, 1], 3}
+//! run record(1, "blue", 3, [3], 0) => done seen {false, [1, 2], [0, 1, 1], 3}
+//! run record(1, "blue", 4, [4], 0) => done seen {false, [1, 2], [0, 1, 1], 3}
+//! run record(1, "green", 1, [67], 0) => done seen {false, [1, 2], [0, 1, 1], 3}
+//! run record(1, "green", 2, [2], 0) => done seen {false, [1, 2], [0, 1, 1], 3}
+//! run record(1, "green", 3, [3], 0) => done seen {false, [1, 2], [0, 1, 1], 3}
+//! run record(1, "green", 4, [4], 0) => done seen {false, [1, 2], [0, 1, 1], 3}
+//! run record(2, "default", 1, [67], 0) => done seen {false, [1, 2], [0, 1, 1], 3}
+//! run record(2, "default", 2, [2], 0) => done seen {false, [1, 2], [0, 1, 1], 3}
+//! run record(2, "default", 3, [3], 0) => done seen {false, [1, 2], [0, 1, 1], 3}
+//! run record(2, "default", 4, [4], 0) => done seen {false, [1, 2], [0, 1, 1], 3}
+//! run record(2, "red", 1, [67], 0) => done seen {false, [1, 2], [0, 1, 1], 3}
+//! run record(2, "red", 2, [2], 0) => done seen {false, [1, 2], [0, 1, 1], 3}
+//! run record(2, "red", 3, [3], 0) => done seen {false, [1, 2], [0, 1, 1], 3}
+//! run record(2, "red", 4, [4], 0) => done seen {false, [1, 2], [0, 1, 1], 3}
+//! run record(2, "blue", 1, [67], 0) => done seen {false, [1, 2], [0, 1, 1], 3}
+//! run record(2, "blue", 2, [2], 0) => done seen {false, [1, 2], [0, 1, 1], 3}
+//! run record(2, "blue", 3, [3], 0) => done seen {false, [1, 2], [0, 1, 1], 3}
+//! run record(2, "blue", 4, [4], 0) => done seen {false, [1, 2], [0, 1, 1], 3}
+//! run record(2, "green", 1, [67], 0) => done seen {false, [1, 2], [0, 1, 1], 3}
+//! run record(2, "green", 2, [2], 0) => done seen {false, [1, 2], [0, 1, 1], 3}
+//! run record(2, "green", 3, [3], 0) => done seen {false, [1, 2], [0, 1, 1], 3}
+//! run record(2, "green", 4, [4], 0) => done seen {false, [1, 2], [0, 1, 1], 3}
+//! run record(3, "default", 1, [67], 0) => done seen {true, [1, 2, 0], [1, 1, 1], 4}
+//! run record(3, "default", 2, [2], 0) => done seen {true, [1, 2, 0], [1, 1, 1], 4}
+//! run record(3, "default", 3, [3], 0) => done seen {true, [1, 2, 0], [1, 1, 1], 4}
+//! run record(3, "default", 4, [4], 0) => done seen {true, [1, 2, 0], [1, 1, 1], 4}
+//! run record(3, "red", 1, [67], 0) => done seen {true, [1, 2, 1], [0, 2, 1], 4}
+//! run record(3, "red", 2, [2], 0) => done seen {true, [1, 2, 1], [0, 2, 1], 4}
+//! run record(3, "red", 3, [3], 0) => done seen {true, [1, 2, 1], [0, 2, 1], 4}
+//! run record(3, "red", 4, [4], 0) => done seen {true, [1, 2, 1], [0, 2, 1], 4}
+//! run record(3, "blue", 1, [67], 0) => done seen {true, [1, 2, 2], [0, 1, 2], 4}
+//! run record(3, "blue", 2, [2], 0) => done seen {true, [1, 2, 2], [0, 1, 2], 4}
+//! run record(3, "blue", 3, [3], 0) => done seen {true, [1, 2, 2], [0, 1, 2], 4}
+//! run record(3, "blue", 4, [4], 0) => done seen {true, [1, 2, 2], [0, 1, 2], 4}
+//! run record(3, "green", 1, [67], 0) => done seen {true, [1, 2, 3], [0, 1, 1, 1], 4}
+//! run record(3, "green", 2, [2], 0) => done seen {true, [1, 2, 3], [0, 1, 1, 1], 4}
+//! run record(3, "green", 3, [3], 0) => done seen {true, [1, 2, 3], [0, 1, 1, 1], 4}
+//! run record(3, "green", 4, [4], 0) => done seen {true, [1, 2, 3], [0, 1, 1, 1], 4}
+//! run record(1024, "default", 1, [67], 0) => done seen {true, [1, 2, 0], [1, 1, 1], 1025}
+//! run record(1024, "default", 2, [2], 0) => done seen {true, [1, 2, 0], [1, 1, 1], 1025}
+//! run record(1024, "default", 3, [3], 0) => done seen {true, [1, 2, 0], [1, 1, 1], 1025}
+//! run record(1024, "default", 4, [4], 0) => done seen {true, [1, 2, 0], [1, 1, 1], 1025}
+//! run record(1024, "red", 1, [67], 0) => done seen {true, [1, 2, 1], [0, 2, 1], 1025}
+//! run record(1024, "red", 2, [2], 0) => done seen {true, [1, 2, 1], [0, 2, 1], 1025}
+//! run record(1024, "red", 3, [3], 0) => done seen {true, [1, 2, 1], [0, 2, 1], 1025}
+//! run record(1024, "red", 4, [4], 0) => done seen {true, [1, 2, 1], [0, 2, 1], 1025}
+//! run record(1024, "blue", 1, [67], 0) => done seen {true, [1, 2, 2], [0, 1, 2], 1025}
+//! run record(1024, "blue", 2, [2], 0) => done seen {true, [1, 2, 2], [0, 1, 2], 1025}
+//! run record(1024, "blue", 3, [3], 0) => done seen {true, [1, 2, 2], [0, 1, 2], 1025}
+//! run record(1024, "blue", 4, [4], 0) => done seen {true, [1, 2, 2], [0, 1, 2], 1025}
+//! run record(1024, "green", 1, [67], 0) => done seen {true, [1, 2, 3], [0, 1, 1, 1], 1025}
+//! run record(1024, "green", 2, [2], 0) => done seen {true, [1, 2, 3], [0, 1, 1, 1], 1025}
+//! run record(1024, "green", 3, [3], 0) => done seen {true, [1, 2, 3], [0, 1, 1, 1], 1025}
+//! run record(1024, "green", 4, [4], 0) => done seen {true, [1, 2, 3], [0, 1, 1, 1], 1025}
+//! run record(1, "", 1, [4], 0) => done invalid {}
+//! run record(1, "-name", 1, [7], 0) => done invalid {}
+//! run record(1, "two names", 1, [0], 0) => done invalid {}
+//! run record(1, "red", 0, [7], 0) => done invalid {}
+//! run record(1, "gold", 5, [7], 0) => done invalid {}
+//! run record(1, "red", 3, [], 0) => done invalid {}
+//! run record(1, "red", 4, [1, 2], 0) => done invalid {}
+//! run record(3, "", 1, [4], 0) => done invalid {}
+//! run record(3, "-name", 1, [7], 0) => done invalid {}
+//! run record(3, "two names", 1, [0], 0) => done invalid {}
+//! run record(3, "red", 0, [7], 0) => done invalid {}
+//! run record(3, "gold", 5, [7], 0) => done invalid {}
+//! run record(3, "red", 3, [], 0) => done invalid {}
+//! run record(3, "red", 4, [1, 2], 0) => done invalid {}
+//! run record(1, "red", 3, [0], 1) => done stale {}
+//! run record(1, "red", 3, [0], 2) => done stale {}
+//! run record(1, "red", 3, [0], 3) => done stale {}
+//! run record(3, "red", 3, [0], 4) => done stale {}
+//! run record(1, "red", 3, [0], 5) => done stale {}
+//! run record(1, "red", 3, [0], 6) => done stale {}
+//! run record(25, "red", 3, [0], 7) => done stale {}
+//! run record(3, "red", 3, [0], 8) => done stale {}
+//! run record(1, "red", 3, [0], 9) => done stale {}
+//! run record(3, "red", 3, [0], 2) => done stale {}

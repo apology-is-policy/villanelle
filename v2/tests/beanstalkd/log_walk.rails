@@ -1,0 +1,132 @@
+import "../../applications/beanstalkd/buried.rails" as list
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/log_record.rails" as log
+import "../../applications/beanstalkd/replay.rails" as replay
+import "../../applications/beanstalkd/replay_data.rails" as data
+import "../../applications/beanstalkd/store.rails" as store
+
+copy struct entry {id: u64, tube: usize}
+
+pub control change(id: u64, state: u8, size: u32, tube: usize, damage: u8)
+    ■ kept {ids: [u64], kinds: [u8]} │ missing │ invalid │ stale │ broken
+│ Δ store.create(): made {~pool}
+│ ~targets: [data.target] := []
+│ ~head := usize.max
+│ ~count: usize := 0
+│ items: [entry] := [entry {3, 2}, entry {20, 3}, entry {7, 2}]
+│ ∀ row ∈ items
+│ ║ full := log.record {row.id, 6, 0, 1000000000, 3, 1, 21, 0, 0, 2, 4, 1, 3}
+│ ║ Δ replay.write(~pool, ~targets, head, count, replay.destination.fresh, row.tube, full, [0], 17)
+│ ║ ├ added {key, front, length}
+│ ║ ├ updated      → ■ broken
+│ ║ ├ invalid      → ■ broken
+│ ║ └ inconsistent → ■ broken
+│ ║ head ← front
+│ ║ count ← length
+│ ? count ≠ 3 ∨ head ≠ 0 → ■ broken
+│ ~r := log.record {id, 14, 0, 2000000000, size, 1, 65, 1, 2, 3, 5, 6, state}
+│ ? damage = 1 →
+│ ┆ Δ pool.directory.index.insert(25, 0): inserted │ replaced → ■ broken
+│ Δ replay.lookup(pool, r)
+│ ├ live {~ticket}
+│ ├ skipped →
+│ │ ┆ ? pool.directory.next_id ≠ 21 ∨ len(pool.directory.index) ≠ 3 → ■ broken
+│ │ ┆ ■ missing
+│ ├ invalid      → ■ invalid
+│ └ inconsistent → ■ stale
+│ ? damage = 2 →
+│ ┆ Δ jobs.edit(~pool.directory, ticket): found {held} │ missing → ■ broken
+│ ┆ held.lease ← jobs.reservation.held {8, 92}
+│ ? damage = 3 → r.id ← 99
+│ ? damage = 4 → count ← 2
+│ ? damage = 5 → targets ← []
+│ ? damage = 6 →
+│ ┆ ? ticket.slot ≥ len(pool.links) → ■ broken
+│ ┆ pool.links[ticket.slot] ← list.link {usize.max, usize.max}
+│ ? damage = 7 → ticket.slot ← 0
+│ ? damage = 8 → pool.links ← []
+│ ? damage = 9 → r.ttr ← 0
+│ Δ replay.revise(~pool, ~targets, head, count, ticket, tube, r)
+│ ├ updated →
+│ │ ┆ ? state = 0 ∨ len(pool.directory.free) ≠ 0 → ■ broken
+│ ├ removed {next, remaining} →
+│ │ ┆ ? state ≠ 0 ∨ remaining ≠ 2 ∨ len(pool.directory.free) ≠ 1 → ■ broken
+│ │ ┆ ? pool.directory.free[0] ≠ ticket.slot → ■ broken
+│ │ ┆ Δ store.unlinked(pool, ticket.slot): clear │ inconsistent → ■ broken
+│ │ ┆ Δ pool.directory.index.get(id): missing │ found → ■ broken
+│ │ ┆ head ← next
+│ │ ┆ count ← remaining
+│ ├ invalid → ■ invalid
+│ └ inconsistent →
+│   ┆ ? len(pool.directory.index) ≠ 3 ∨ len(pool.directory.free) ≠ 0 → ■ broken
+│   ┆ ? damage ≠ 6 ∧ damage ≠ 8 →
+│   ┆ ┆ Δ list.neighbors(pool.links, 0, 3, 1)
+│   ┆ ┆ ├ linked {prev, successor} →
+│   ┆ ┆ │ ┆ ? prev ≠ 0 ∨ successor ≠ 2 → ■ broken
+│   ┆ ┆ ├ missing      → ■ broken
+│   ┆ ┆ └ inconsistent → ■ broken
+│   ┆ ■ stale
+│ ? len(pool.directory.index) ≠ count ∨ pool.directory.next_id ≠ 21 → ■ broken
+│ ~ids: [u64] := []
+│ ~kinds: [u8] := []
+│ ~current := head
+│ ↻ walk
+│ ║ ? len(ids) = count →
+│ ║ ┆ ? current ≠ head → ■ broken
+│ ║ ┆ ■ kept {ids, kinds}
+│ ║ ? current ≥ len(targets) ∨ current ≥ len(items) → ■ broken
+│ ║ Δ list.neighbors(pool.links, head, count, current)
+│ ║ ├ linked {before, after}
+│ ║ ├ missing      → ■ broken
+│ ║ └ inconsistent → ■ broken
+│ ║ item := items[current]
+│ ║ Δ jobs.read(pool.directory, jobs.ticket {item.id, current}): found {job} │ missing → ■ broken
+│ ║ ? job.tube ≠ item.tube ∨ job.file ≠ 17 ∨ len(job.data) ≠ 1 ∨ job.data[0] ≠ 0 → ■ broken
+│ ║ ? job.id = id ∧ (job.priority ≠ 14 ∨ job.buries ≠ 5) → ■ broken
+│ ║ ? job.id ≠ id ∧ (job.priority ≠ 6 ∨ job.buries ≠ 4) → ■ broken
+│ ║ ids.push(job.id)
+│ ║ Δ targets[current]
+│ ║ ├ ready  → kinds.push(1)
+│ ║ ├ buried → kinds.push(3)
+│ ║ └ delayed {until} →
+│ ║   ┆ ? until ≠ 65 → ■ broken
+│ ║   ┆ kinds.push(4)
+│ ║ current ← after
+│ ║ ↑ walk
+╵
+
+//! run change(3, 0, 3, 2, 0) => done kept {[20, 7], [3, 3]}
+//! run change(3, 1, 3, 2, 0) => done kept {[3, 20, 7], [1, 3, 3]}
+//! run change(3, 2, 3, 2, 0) => done kept {[3, 20, 7], [1, 3, 3]}
+//! run change(3, 3, 3, 2, 0) => done kept {[3, 20, 7], [3, 3, 3]}
+//! run change(3, 4, 3, 2, 0) => done kept {[3, 20, 7], [4, 3, 3]}
+//! run change(20, 0, 3, 3, 0) => done kept {[3, 7], [3, 3]}
+//! run change(20, 1, 3, 3, 0) => done kept {[3, 20, 7], [3, 1, 3]}
+//! run change(20, 2, 3, 3, 0) => done kept {[3, 20, 7], [3, 1, 3]}
+//! run change(20, 3, 3, 3, 0) => done kept {[3, 20, 7], [3, 3, 3]}
+//! run change(20, 4, 3, 3, 0) => done kept {[3, 20, 7], [3, 4, 3]}
+//! run change(7, 0, 3, 2, 0) => done kept {[3, 20], [3, 3]}
+//! run change(7, 1, 3, 2, 0) => done kept {[3, 20, 7], [3, 3, 1]}
+//! run change(7, 2, 3, 2, 0) => done kept {[3, 20, 7], [3, 3, 1]}
+//! run change(7, 3, 3, 2, 0) => done kept {[3, 20, 7], [3, 3, 3]}
+//! run change(7, 4, 3, 2, 0) => done kept {[3, 20, 7], [3, 3, 4]}
+//! run change(26, 0, 3, 2, 0) => done missing {}
+//! run change(18446744073709551615, 4, 3, 2, 0) => done missing {}
+//! run change(0, 0, 3, 2, 0) => done invalid {}
+//! run change(20, 0, 1, 3, 0) => done invalid {}
+//! run change(20, 4, 4, 3, 0) => done invalid {}
+//! run change(20, 5, 3, 3, 0) => done invalid {}
+//! run change(20, 1, 3, 2, 0) => done invalid {}
+//! run change(20, 0, 3, 2, 0) => done stale {}
+//! run change(20, 1, 3, 3, 2) => done invalid {}
+//! run change(20, 1, 3, 3, 7) => done stale {}
+//! run change(25, 0, 3, 3, 1) => done stale {}
+//! run change(20, 0, 3, 3, 2) => done stale {}
+//! run change(20, 0, 3, 3, 3) => done stale {}
+//! run change(20, 0, 3, 3, 4) => done stale {}
+//! run change(20, 0, 3, 3, 5) => done stale {}
+//! run change(20, 0, 3, 3, 6) => done stale {}
+//! run change(20, 0, 3, 3, 7) => done stale {}
+//! run change(20, 0, 3, 3, 8) => done stale {}
+//! run change(20, 1, 3, 3, 4) => done stale {}
+//! run change(20, 1, 3, 3, 9) => done invalid {}

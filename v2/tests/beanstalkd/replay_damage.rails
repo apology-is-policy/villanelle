@@ -1,0 +1,39 @@
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/log_record.rails" as log
+import "../../applications/beanstalkd/replay.rails" as replay
+import "../../applications/beanstalkd/store.rails" as store
+
+control add(p: &~replay.pending, pool: &~store.pool, id: u64)
+    ■ added │ updated │ inconsistent │ invalid
+│ r := log.record {id, 19, 0, 1000000000, 4, -7, 17, 1, 2, 3, 4, 5, 1}
+│ Δ replay.full(~p, ~pool, r, [2, 3], 11)
+│ ├ added        → ■ added
+│ ├ updated      → ■ updated
+│ ├ invalid      → ■ invalid
+│ └ inconsistent → ■ inconsistent
+╵
+
+┄ The first job is whole. Harm one part, then read a full record of
+┄ the job `id`.
+pub control read(kind: u8, id: u64) ■ added │ updated │ inconsistent │ broken
+│ Δ store.create(): made {~pool}
+│ Δ replay.begin(6): made {~p}
+│ Δ add(~p, ~pool, 17): added │ updated → ■ broken │ inconsistent → ■ broken │ invalid → ■ broken
+│ ? kind = 1 → p.order.head ← usize.max
+│ ? kind = 2 →
+│ ┆ ? len(pool.directory.rows) = 0 → ■ broken
+│ ┆ Δ ~pool.directory.rows[0]
+│ ┆ ├ live {j}  → j.id ← 5
+│ ┆ ├ receiving → ■ broken
+│ ┆ └ vacant    → ■ broken
+│ Δ add(~p, ~pool, id)
+│ ├ added        → ■ added
+│ ├ updated      → ■ updated
+│ ├ invalid      → ■ broken
+│ └ inconsistent → ■ inconsistent
+╵
+
+//! run read(0, 9) => done added {}
+//! run read(0, 17) => done updated {}
+//! run read(1, 9) => done inconsistent {}
+//! run read(2, 17) => done inconsistent {}
