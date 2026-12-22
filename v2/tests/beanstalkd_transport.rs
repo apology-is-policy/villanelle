@@ -857,3 +857,12 @@ fn finish_the_split_prefix_after_a_transfer_or_close_error() {
         37,
     );
 }
+
+#[test]
+fn repair_the_current_and_charged_files_with_a_header_only_tail() {
+    check_transport(
+        "tests/beanstalkd/log_repair.rails",
+        include_str!("beanstalkd/log_repair.rails"),
+        105,
+    );
+}

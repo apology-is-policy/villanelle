@@ -1,0 +1,60 @@
+import "log_align.rails" as balance
+import "log_slot.rails" as entry
+import "log_space.rails" as space
+import "log_tail.rails" as tail
+import "log_writers.rails" as series
+
+control read(w: &series.writers, at: usize)
+    ■ found {area: space.segment} │ inconsistent
+│ ? at ≥ len(w.files) → ■ inconsistent
+│ ? at > 0 ∧ w.files[at].used ≠ 4 → ■ inconsistent
+│ forward entry.read(w.files[at], w.limit)
+╵
+
+control store(w: &~series.writers, at: usize, area: space.segment)
+    ■ stored │ inconsistent
+│ ? at ≥ len(w.files) → ■ inconsistent
+│ forward entry.adjust(~w.files[at], w.limit, area)
+╵
+
+control repair(w: &~series.writers, at: usize, due: u32)
+    ■ aligned │ failed {cause: tail.issue}
+    uses file.write
+│ Δ read(w, at): found {~area} │ inconsistent → ■ failed {tail.issue.inconsistent}
+│ Δ space.excess(area, due)
+│ ├ aligned      → ■ aligned
+│ ├ partial
+│ └ inconsistent → ■ failed {tail.issue.inconsistent}
+│ Δ tail.last(w): found {end, number} │ inconsistent → ■ failed {tail.issue.inconsistent}
+│ ? at ≥ end → ■ failed {tail.issue.inconsistent}
+│ Δ read(w, end): found {~last} │ inconsistent → ■ failed {tail.issue.inconsistent}
+│ Δ balance.align(~area, ~last, due)
+│ ├ aligned →
+│ │ ┆ Δ store(~w, end, last): stored │ inconsistent → ■ failed {tail.issue.inconsistent}
+│ ├ need_file {bytes} →
+│ │ ┆ ? at ≠ 0 → ■ failed {tail.issue.inconsistent}
+│ │ ┆ Δ tail.book(~w, bytes): booked │ failed {cause} → ■ failed {cause}
+│ │ ┆ Δ space.release(~area, bytes): released │ inconsistent → ■ failed {tail.issue.inconsistent}
+│ └ inconsistent → ■ failed {tail.issue.inconsistent}
+│ Δ store(~w, at, area): stored │ inconsistent → ■ failed {tail.issue.inconsistent}
+│ ■ aligned
+╵
+
+┄ Each future writer held just a header and whole records before
+┄ the charge. The first repair can open a new last file. Only
+┄ the charged writer can still owe a transfer to or from it.
+pub control align(w: &~series.writers, due: u32, charged: usize)
+    ■ aligned │ failed {cause: tail.issue}
+    uses file.write
+│ ? w.limit < 88 ∨ due = 0 ∨ charged ≥ len(w.files) → ■ failed {tail.issue.inconsistent}
+│ Δ repair(~w, 0, due): aligned │ failed {cause} → ■ failed {cause}
+│ ? charged = 0 ∨ due mod 84 = 0 → ■ aligned
+│ Δ tail.last(w): found {end, number} │ inconsistent → ■ failed {tail.issue.inconsistent}
+│ ? charged < end →
+│ ┆ Δ repair(~w, charged, 0): aligned │ failed {cause} → ■ failed {cause}
+│ Δ read(w, end): found {last} │ inconsistent → ■ failed {tail.issue.inconsistent}
+│ Δ space.excess(last, 0)
+│ ├ aligned      → ■ aligned
+│ ├ partial      → ■ failed {tail.issue.inconsistent}
+│ └ inconsistent → ■ failed {tail.issue.inconsistent}
+╵
