@@ -63,17 +63,22 @@ fn public_source() -> String {
     format!("import \"../library/ordering.rails\" as ordering\n{PARCELS}")
 }
 
-#[test]
-fn the_public_sort_returns_every_owner_in_stable_order_at_both_widths() {
-    let mut source = public_source();
-    let elaborated = surface::elaborate_with_files(CONSUMER, &mut |path| {
+/// Reads `source` as a file beside this one, with the library that it imports.
+fn elaborate_consumer(source: &str) -> surface::Elaborated {
+    surface::elaborate_with_files(CONSUMER, &mut |path| {
         if path == CONSUMER {
-            Ok(source.clone())
+            Ok(source.to_string())
         } else {
             std::fs::read_to_string(path).map_err(|error| error.to_string())
         }
     })
-    .unwrap();
+    .unwrap()
+}
+
+#[test]
+fn the_public_sort_returns_every_owner_in_stable_order_at_both_widths() {
+    let mut source = public_source();
+    let elaborated = elaborate_consumer(&source);
     let imported = elaborated.resolve().unwrap();
     let mut core = elaborated.closed_program().unwrap().print();
     let proof = check::check(&villanelle_v2::load(&core).unwrap()).unwrap();
@@ -252,7 +257,7 @@ fn repair_sorts_stably_and_its_use_on_a_normal_schedule_is_observable() {
 #[test]
 fn a_merge_reads_its_rule_once_rb36() {
     let source = |kind: &str, field: &str, value: &str| {
-        PARCELS
+        public_source()
             .replace(
                 "struct by_rank {descending: bool}",
                 &format!("{kind}by_rank {{{field}descending: bool}}"),
@@ -265,7 +270,7 @@ fn a_merge_reads_its_rule_once_rb36() {
         ("struct ", "name: string, ", "\"rule\", ", 32),
     ] {
         let source = source(kind, field, value);
-        let typed = ordering::elaborate(&source).unwrap().resolve().unwrap();
+        let typed = elaborate_consumer(&source).resolve().unwrap();
         check::check(&typed).unwrap().revalidate().unwrap();
         let ir = codegen::emit_llvm(&typed, 64).unwrap();
         let merge = ir
