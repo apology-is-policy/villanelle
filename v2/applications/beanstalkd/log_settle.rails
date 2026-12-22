@@ -1,0 +1,41 @@
+import "log_repair.rails" as repair
+import "log_rotate.rails" as rotate
+import "log_slot.rails" as entry
+import "log_space.rails" as space
+import "log_split.rails" as batch
+import "log_tail.rails" as tail
+import "log_writers.rails" as series
+
+┄ A deletion asks for no new space. If the current writer is
+┄ empty, the very next writer must already cover the deletion.
+control deletion(w: &~series.writers)
+    ■ ready │ failed {cause: tail.issue, errors: usize}
+    uses file.write
+│ ? len(w.files) < 2 → ■ failed {tail.issue.inconsistent, 0}
+│ Δ entry.read(w.files[1], w.limit)
+│ ├ found {area}
+│ └ inconsistent → ■ failed {tail.issue.inconsistent, 0}
+│ Δ space.excess(area, 84)
+│ ├ aligned
+│ ├ partial      → ■ failed {tail.issue.inconsistent, 0}
+│ └ inconsistent → ■ failed {tail.issue.inconsistent, 0}
+│ Δ rotate.advance(~w, true)
+│ ├ advanced       → ■ ready
+│ └ failed {cause} → ■ failed {cause, 0}
+╵
+
+┄ Continue a booking only after the current writer has refused
+┄ the charge or asked to advance for a deletion. No record has
+┄ been written yet. On failure close the remaining writers.
+pub control later(w: &~series.writers, bytes: u32)
+    ■ ready │ failed {cause: tail.issue, errors: usize}
+    uses file.write
+│ ? bytes = 0 → forward deletion(~w)
+│ Δ tail.book(~w, bytes): booked {at} │ failed {cause} → ■ failed {cause, 0}
+│ Δ batch.advance(~w, bytes, at)
+│ ├ reached {position}
+│ └ failed {cause, errors} → ■ failed {cause, errors}
+│ Δ repair.align(~w, bytes, position)
+│ ├ aligned        → ■ ready
+│ └ failed {cause} → ■ failed {cause, 0}
+╵
