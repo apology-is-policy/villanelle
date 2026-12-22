@@ -1,0 +1,16 @@
+import "log_history.rails" as sample
+import "log_session.rails" as startup
+
+┄ The test host releases and reacquires the lock between calls.
+pub control write_pair(action: u8, mode: u8)
+    ■ saved {source: u32, size: u32, left: u32} │ broken │ first_failed │ failed
+    uses file.write
+│ forward sample.pair(action, mode)
+╵
+
+pub control after_restart(now: i64)
+    ■ seen {values: [u64], name: string, data: [u8]}
+    ■ refused │ unsupported │ too_small │ exhausted │ inconsistent
+    uses file.read
+│ forward startup.inspect(601, now, 2)
+╵
