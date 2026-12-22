@@ -16,9 +16,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 70
+          fetch-depth: 40
       - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
-      - run: python3 v2/diag/breaks.py build 5cf8e6d8 626e6a4f /home/runner/work/_temp/breaks.tar
+      - run: python3 v2/diag/breaks.py build b88255d2ac5581216ca065ebeda3e139427f158b 40fc1bd0fad64355fa14fceef766175d373eee5c /home/runner/work/_temp/breaks.tar
       - uses: actions/upload-artifact@v4
         with:
           name: breaks
