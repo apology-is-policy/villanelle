@@ -296,7 +296,8 @@ fn a_message_writes_a_name_that_shares_an_operation_as_declared_rs69() {
 #[test]
 fn a_run_ends_with_the_names_of_the_files_and_its_own_strings_rs69() {
     let unit = format!(
-        "{UNIT}\npub control name() ■ got {{s: string}}\n│ ■ got {{\"\\\" unit__half\"}}\n╵\n"
+        "{UNIT}\npub control name() ■ got {{s: string, p: pack}}\n\
+         │ ■ got {{\"\\\" unit__half\", pack {{8}}}}\n╵\n"
     );
     let files = |entry: String| vec![("entry.rails", entry), ("lib/unit.rails", unit.clone())];
     let zero = entry("│ Δ unit.half(unit.pack {7}, 0): got {v} → ■ answer {v}");
@@ -311,16 +312,106 @@ fn a_run_ends_with_the_names_of_the_files_and_its_own_strings_rs69() {
     let text = "\
 import \"lib/unit.rails\" as unit
 
-pub control sample() ■ answer {s: string}
-│ Δ unit.name(): got {s} → ■ answer {s}
+pub control sample() ■ answer {s: string, p: unit.pack}
+│ Δ unit.name(): got {s, p} → ■ answer {s, p}
 ╵
 ";
     assert_eq!(
         failures(&files(format!(
-            "{text}\n//! run sample() => done answer {{\"unit.half\"}}\n"
+            "{text}\n//! run sample() => done answer {{\"unit.half\", unit.pack {{8}}}}\n"
         ))),
         [
-            "line 7: run sample: expected done answer {\"unit.half\"}, got: done answer {\"\\\" unit__half\"}"
+            "line 7: run sample: expected done answer {\"unit.half\", unit.pack {8}}, \
+             got: done answer {\"\\\" unit__half\", unit.pack {8}}"
+        ]
+    );
+}
+
+/// What is wrong in an imported file is said with the names of that file,
+/// by the reader and of the control of an implementation too.
+#[test]
+fn a_message_about_an_imported_file_has_the_names_of_that_file_rs69() {
+    let short = "\
+pub control half(n: u32) ■ got {v: u32}
+│ ■ got {n ÷ 2}
+╵
+
+pub control both() ■ got {v: u32}
+│ Δ half(): got {v} → ■ got {v}
+╵
+";
+    let rule = "\
+pub trait measure
+│ type item
+│ control size(rule: &self, value: &item) ■ small │ large {excess: u8}
+╵
+
+pub struct up_to {limit: u8}
+
+pub control floor(x: u8) ⊢ x ≥ 1 ■ got {v: u8}
+│ ■ got {x - 1}
+╵
+
+implement measure for up_to
+│ type item := u8
+│ control size(rule: &self, value: &u8) ■ small │ large {excess: u8}
+│ │ ? value ≤ rule.limit → ■ small
+│ │ Δ floor(value - value): got {v} → ■ large {v}
+│ ╵
+╵
+";
+    let files = |unit: &str| {
+        vec![
+            ("entry.rails", entry("│ ■ answer {1}")),
+            ("lib/unit.rails", unit.to_string()),
+        ]
+    };
+    compare(&[
+        (
+            files(short),
+            "line 6: in `lib/unit.rails`: `half` takes 1 values, and 0 are given [C1]",
+        ),
+        (
+            files(rule),
+            "unit.measure⟨unit.up_to⟩.size:16: precondition of `floor` may not hold [P3] \
+             — on the entry history with value = 1",
+        ),
+    ]);
+}
+
+/// A warning names the control as the entry file does, and what it is about
+/// as the file of the control does.
+#[test]
+fn a_warning_has_the_names_of_its_file_rs69() {
+    let unit = "\
+pub control one(x: u32)
+    ■ low
+    ■ high ⇐ x ≥ 5
+│ ? x ≥ 5 → ■ high
+│ ■ low
+╵
+
+pub control pick() ■ got {v: u32}
+│ Δ one(3)
+│ ├ low  → ■ got {1}
+│ └ high → ■ got {2}
+╵
+";
+    let files = [
+        ("entry.rails", entry("│ ■ answer {1}")),
+        ("lib/unit.rails", unit.to_string()),
+    ];
+    let elaborated = surface::elaborate_with_files("entry.rails", &mut read_from(&files));
+    let program = elaborated.unwrap().resolve().unwrap();
+    let warnings = check::check(&program).unwrap().warnings;
+    let said: Vec<String> = warnings
+        .iter()
+        .map(|w| format!("{}:{}: {} [{}]", w.control, w.line, w.message, w.clause))
+        .collect();
+    assert_eq!(
+        said,
+        [
+            "unit.pick:9: the alternative `high` of `one` cannot happen here; mark its arm `→ ⊥` [U16]"
         ]
     );
 }

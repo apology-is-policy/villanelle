@@ -328,6 +328,86 @@ pub control trial(v: [u8], a: bool) ■ result {n: u8} │ refused
     );
 }
 
+/// `n` rows, each with a copy of the payload of the one before it whatever
+/// the condition says. `first` is what the first condition gives.
+fn copies(n: usize, first: &str, directive: &str) -> String {
+    let rows: String = (1..=n)
+        .map(|i| {
+            let copy = format!("clone(x{}.payload)", i - 1);
+            let chosen = if i == 1 { first } else { &copy };
+            format!(
+                "│ x{i} := ? b{i} → row {{{chosen}, {i}}} │ row {{{copy}, x{}.count}}\n",
+                i - 1
+            )
+        })
+        .collect();
+    format!(
+        "struct row {{payload: [u8], count: u32}}
+
+pub control trial(v: [u8]{flags}) ■ result {{n: u8}} │ refused
+│ ? len(v) ≠ 2 → ■ refused
+│ x0 := row {{v, 0}}
+{rows}│ ■ result {{x{n}.payload[1]}}
+╵
+
+//! run trial([77, 88]{given}) {directive}
+",
+        flags = flags(n),
+        given = ", true".repeat(n),
+    )
+}
+
+#[test]
+fn a_chain_of_conditional_values_has_the_payload_of_the_first_rc58() {
+    for n in [1, 16] {
+        done_and_accepted(&copies(n, "clone(x0.payload)", "=> done result {88}"));
+        let line = u32::try_from(n + 6).unwrap();
+        let odd = copies(n, "[4]", "=> stuck X7 E-Index");
+        stuck_and_rejected(&odd, "X7 E-Index", line);
+    }
+}
+
+/// The report of a refusal says the length of a name, which is that of a
+/// field of a name with two values.
+#[test]
+fn a_refusal_says_the_length_of_a_field_rc58() {
+    let source = "\
+struct row {payload: [u8], count: u32}
+
+pub control trial(r: row, b: bool) ■ result {n: u8}
+│ ~x := r
+│ ? b → x.count ← 1
+│ y: &[u8] := &x.payload
+│ ■ result {y[0]}
+╵
+";
+    let refused = check::check(&program(source)).expect_err("a refusal");
+    assert_eq!(
+        refused.to_string(),
+        "trial:7: vector index may be out of bounds [P5] — on the entry history with b = false, len(y) = 0"
+    );
+}
+
+/// The write to the last element speaks of the length that the vector had
+/// before it, which a condition stands before.
+#[test]
+fn an_element_is_read_back_after_a_conditional_write_rc58() {
+    let source = "\
+pub control trial(v: [u8], b: bool) ■ result {n: u8} │ refused
+│ ~x := v
+│ ? len(x) ≠ 2 → ■ refused
+│ ? b → x[0] ← 1
+│ x[1] ← 9
+│ ⊢ x[1] = 9
+│ ■ result {x[1]}
+╵
+
+//! run trial([77, 88], true) => done result {9}
+//! run trial([77, 88], false) => done result {9}
+";
+    done_and_accepted(source);
+}
+
 #[test]
 fn a_loop_that_leaves_with_a_vector_tells_its_length_rc58() {
     let source = "\

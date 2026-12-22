@@ -8,8 +8,9 @@
 //! instance for no reason of the program costs a premise, its rows and the
 //! lemmas about them, so the completion makes the model as real values are:
 //! a quotient is the quotient of its operands, a constructor term is its
-//! content, and two constructor terms are one value exactly where their
-//! contents are. Nothing here decides an answer: a model is what the
+//! content, two constructor terms are one value exactly where their contents
+//! are, and a vector with one element written is the vector before the write
+//! but for that element. Nothing here decides an answer: a model is what the
 //! premises and the instances hold in, and they are all evaluated after it.
 
 use super::{DefRhs, Solver, Truth};
@@ -29,6 +30,23 @@ enum Content {
     Text(String),
     /// The types of the keys and of the values.
     EmptyMap(String, String),
+    Written(Write),
+}
+
+/// What a write makes of a vector: the vector before it, the position, and
+/// the element there after it.
+#[derive(Clone, PartialEq, Eq, Hash)]
+struct Write {
+    vector: Int,
+    index: Int,
+    value: Int,
+}
+
+/// A part of a vector or a map that a term can name.
+#[derive(Clone, PartialEq, Eq, Hash)]
+enum Slot {
+    Len,
+    Element(Int),
 }
 
 /// The numbers of the contents that no row of the candidate speaks of. A
@@ -62,16 +80,57 @@ struct Symbolic {
 
 /// What the terms of the candidate's rows fix of the symbols: the number of
 /// a content, the constructor term or the variant constructor behind a
-/// number, and the field, the length and the tag of a number. The first
-/// term in the order of the terms speaks for the others.
+/// number, and the field, the length, the elements and the tag of a number.
+/// The first term in the order of the terms speaks for the others.
 #[derive(Default)]
 struct Fixed {
     known: HashMap<Content, Int>,
     structs: HashMap<(StructId, Int), TermId>,
     ctors: HashMap<(VariantId, Int), usize>,
     fields: HashMap<(StructId, usize, Int), Int>,
-    lens: HashMap<Int, Int>,
+    slots: HashMap<(Int, Slot), Int>,
+    /// The write that made the vector of a number.
+    writes: HashMap<Int, Write>,
     tags: HashMap<(VariantId, Int), Int>,
+}
+
+impl Fixed {
+    /// The vector whose slot is that of `vector`, where a write made
+    /// `vector` and left the slot as it was.
+    fn before(&self, vector: &Int, slot: &Slot) -> Option<Int> {
+        let write = self.writes.get(vector)?;
+        let is_written = matches!(slot, Slot::Element(index) if *index == write.index);
+        (!is_written).then(|| write.vector.clone())
+    }
+
+    /// Notes the value of a slot of a vector, and of every vector before it
+    /// that has the same slot. A row that makes a vector a write of itself
+    /// has no first one, so the steps are counted.
+    fn say(&mut self, mut vector: Int, slot: &Slot, value: &Int) {
+        for _ in 0..=self.writes.len() {
+            let key = (vector.clone(), slot.clone());
+            self.slots.entry(key).or_insert_with(|| value.clone());
+            match self.before(&vector, slot) {
+                Some(earlier) => vector = earlier,
+                None => break,
+            }
+        }
+    }
+
+    /// The value of a slot of a vector, as it is said of the vector, of one
+    /// before it that has the same slot, or by the write between them.
+    fn slot(&self, mut vector: Int, slot: &Slot) -> Option<Int> {
+        for _ in 0..=self.writes.len() {
+            if let Some(value) = self.slots.get(&(vector.clone(), slot.clone())) {
+                return Some(value.clone());
+            }
+            match self.before(&vector, slot) {
+                Some(earlier) => vector = earlier,
+                None => return Some(self.writes.get(&vector)?.value.clone()),
+            }
+        }
+        None
+    }
 }
 
 fn eval_all(terms: &[LinearTerm], model: &BTreeMap<TermId, Int>) -> Vec<Int> {
@@ -106,6 +165,11 @@ impl Solver {
             }
             AtomTerm::EmptyMap(key, value) => Some(Content::EmptyMap(key.clone(), value.clone())),
             AtomTerm::StrLit(text) => Some(Content::Text(text.clone())),
+            AtomTerm::Update { base, index, value } => Some(Content::Written(Write {
+                vector: base.eval(model),
+                index: index.eval(model),
+                value: value.eval(model),
+            })),
             // A struct of which every field is a term is made of them, as
             // [A4] says.
             _ => {
@@ -328,6 +392,16 @@ impl Solver {
 
     fn fixed(&self, constrained: &HashSet<TermId>, model: &BTreeMap<TermId, Int>) -> Fixed {
         let mut fixed = Fixed::default();
+        // Every write that has a number, also from the round before: what
+        // the rows say of a vector they say of those before it.
+        for id in 0..self.terms.len() {
+            if let Some(number) = model.get(&id)
+                && let AtomTerm::Update { .. } = self.terms[id]
+                && let Some(Content::Written(write)) = self.content_of(id, model)
+            {
+                fixed.writes.entry(number.clone()).or_insert(write);
+            }
+        }
         for (id, term) in self.terms.iter().enumerate() {
             if !constrained.contains(&id) {
                 continue;
@@ -348,14 +422,9 @@ impl Solver {
                     fixed.ctors.entry((*variant_id, value)).or_insert(*ctor_idx);
                 }
                 AtomTerm::VecLit(_, items) => {
-                    fixed
-                        .lens
-                        .entry(value)
-                        .or_insert_with(|| Int::from_u64(items.len() as u64));
+                    fixed.say(value, &Slot::Len, &Int::from_u64(items.len() as u64));
                 }
-                AtomTerm::EmptyMap(_, _) => {
-                    fixed.lens.entry(value).or_insert_with(Int::zero);
-                }
+                AtomTerm::EmptyMap(_, _) => fixed.say(value, &Slot::Len, &Int::zero()),
                 AtomTerm::Field {
                     base,
                     struct_id,
@@ -367,8 +436,10 @@ impl Solver {
                         .entry((*struct_id, *field_idx, base.eval(model)))
                         .or_insert(value);
                 }
-                AtomTerm::Len(base) => {
-                    fixed.lens.entry(base.eval(model)).or_insert(value);
+                AtomTerm::Len(base) => fixed.say(base.eval(model), &Slot::Len, &value),
+                AtomTerm::Index { base, index, .. } => {
+                    let slot = Slot::Element(index.eval(model));
+                    fixed.say(base.eval(model), &slot, &value);
                 }
                 AtomTerm::VariantTag {
                     base, variant_id, ..
@@ -476,7 +547,7 @@ impl Solver {
                             AtomTerm::EmptyMap(_, _) => Some(Int::zero()),
                             _ => None,
                         })
-                        .or_else(|| fixed.lens.get(&base.eval(int_model)).cloned()),
+                        .or_else(|| fixed.slot(base.eval(int_model), &Slot::Len)),
                     AtomTerm::VariantTag {
                         base, variant_id, ..
                     } => base
@@ -518,16 +589,34 @@ impl Solver {
                     }
                     AtomTerm::VecLit(_, items) => {
                         let value = self.number_of(id, &mut contents, &fixed, int_model);
-                        fixed
-                            .lens
-                            .entry(value.clone())
-                            .or_insert_with(|| Int::from_u64(items.len() as u64));
+                        let len = Int::from_u64(items.len() as u64);
+                        fixed.say(value.clone(), &Slot::Len, &len);
                         Some(value)
                     }
                     AtomTerm::EmptyMap(_, _) => {
                         let value = self.number_of(id, &mut contents, &fixed, int_model);
-                        fixed.lens.entry(value.clone()).or_insert_with(Int::zero);
+                        fixed.say(value.clone(), &Slot::Len, &zero);
                         Some(value)
+                    }
+                    AtomTerm::Update { .. } => {
+                        let value = self.number_of(id, &mut contents, &fixed, int_model);
+                        if let Some(Content::Written(write)) = self.content_of(id, int_model) {
+                            fixed.writes.entry(value.clone()).or_insert(write);
+                        }
+                        Some(value)
+                    }
+                    // An element is what the vector of that number has at
+                    // that position, and of a vector of which nothing says
+                    // it, what the first term that names it is.
+                    AtomTerm::Index { base, index, .. } => {
+                        let vector = base.eval(int_model);
+                        let slot = Slot::Element(index.eval(int_model));
+                        let known = fixed.slot(vector.clone(), &slot);
+                        Some(known.unwrap_or_else(|| {
+                            let own = self.own_value(id, &mut contents, &fixed, int_model);
+                            fixed.say(vector, &slot, &own);
+                            own
+                        }))
                     }
                     AtomTerm::StrLit(_) => {
                         Some(self.number_of(id, &mut contents, &fixed, int_model))
@@ -551,13 +640,7 @@ impl Solver {
                             })
                             .map(|argument| argument.eval(int_model));
                         Some(argument.unwrap_or_else(|| {
-                            // A struct within a struct is the number of its
-                            // content, as a name of one is below.
-                            let own = if self.whole.contains_key(&id) {
-                                self.number_of(id, &mut contents, &fixed, int_model)
-                            } else {
-                                zero.clone()
-                            };
+                            let own = self.own_value(id, &mut contents, &fixed, int_model);
                             fixed
                                 .fields
                                 .entry((*struct_id, *field_idx, value_of_base))
@@ -568,8 +651,6 @@ impl Solver {
                     AtomTerm::Var { .. }
                     | AtomTerm::PureAlt(_, _)
                     | AtomTerm::PurePay(_, _, _, _)
-                    | AtomTerm::Index { .. }
-                    | AtomTerm::Update { .. }
                     | AtomTerm::ScalarBoundary(_, _)
                     | AtomTerm::Trim(_)
                     | AtomTerm::Decimal(_)
@@ -642,6 +723,23 @@ impl Solver {
         match self.content_of(id, model) {
             Some(content) => contents.number(&fixed.known, content),
             None => model.get(&id).cloned().unwrap_or_default(),
+        }
+    }
+
+    /// The value of a field or an element that nothing speaks of. A struct
+    /// within a struct or a vector is the number of its content, as a name of
+    /// one is.
+    fn own_value(
+        &self,
+        id: TermId,
+        contents: &mut Contents,
+        fixed: &Fixed,
+        model: &BTreeMap<TermId, Int>,
+    ) -> Int {
+        if self.whole.contains_key(&id) {
+            self.number_of(id, contents, fixed, model)
+        } else {
+            Int::zero()
         }
     }
 }
@@ -728,5 +826,132 @@ mod tests {
         }
         assert_ne!(model[&other], model[&made]);
         assert!(rows.iter().all(|row| row.holds(&model)));
+    }
+
+    /// The instances that the completed model of some rows fails.
+    fn failed_instances(solver: &mut Solver, rows: &[Row]) -> Vec<String> {
+        solver.instantiate_all();
+        let crate::lia::Outcome::Sat(mut model) = crate::lia::solve(rows, &mut 1000) else {
+            panic!("the rows have a model");
+        };
+        let assignment = BTreeMap::new();
+        solver.complete_int_model(rows, &assignment, &mut model);
+        assert!(rows.iter().all(|row| row.holds(&model)));
+        let mut truth = Truth::new(&assignment, &model, solver.theory_atoms.len());
+        let fails = |instance: &&crate::facts::AxiomInstance| {
+            !solver.holds_in(instance.formula, &mut truth)
+        };
+        let failed = solver.instances.iter().filter(fails);
+        failed
+            .map(|instance| format!("{:?}", instance.name))
+            .collect()
+    }
+
+    /// The name `x` of a vector of bytes, and the vectors that `count` writes
+    /// make of it one after the other: at 1, 0, 1, and so on, the elements 5,
+    /// 6, 7, and so on.
+    fn written(solver: &mut Solver, count: i128) -> Vec<LinearTerm> {
+        let bytes = SortTag::Vector("u8".to_string());
+        let x = solver.fresh_var("x".to_string(), None, true);
+        solver.term_sorts.insert(x, bytes.clone());
+        let mut vectors = vec![LinearTerm::var(x)];
+        for at in 0..count {
+            let made = solver.intern_term(AtomTerm::Update {
+                base: vectors[vectors.len() - 1].clone(),
+                index: LinearTerm::from_i128((at + 1) % 2),
+                value: LinearTerm::from_i128(at + 5),
+            });
+            solver.term_sorts.insert(made, bytes.clone());
+            vectors.push(LinearTerm::var(made));
+        }
+        vectors
+    }
+
+    fn len(solver: &mut Solver, vector: &LinearTerm) -> LinearTerm {
+        LinearTerm::var(solver.intern_term(AtomTerm::Len(vector.clone())))
+    }
+
+    /// RC58: a vector that a write made is the vector before it but for one
+    /// element, also where no row speaks of either. With one number for all
+    /// of them a model failed what [A6] says of each write, and the
+    /// congruence of their elements for every two.
+    #[test]
+    fn a_written_vector_differs_in_one_element_rc58() {
+        let mut solver = Solver::new(Vec::new());
+        let vectors = written(&mut solver, 4);
+        let len = len(&mut solver, &vectors[0]);
+        let rows = equal(&mut solver, &len, &LinearTerm::from_i128(2));
+        assert_eq!(failed_instances(&mut solver, &rows), [""; 0]);
+    }
+
+    /// What the rows say of the last of the vectors, its length and an
+    /// element that no write changed, they say of the first.
+    #[test]
+    fn a_row_of_a_written_vector_speaks_of_those_before_it_rc58() {
+        let mut solver = Solver::new(Vec::new());
+        let vectors = written(&mut solver, 3);
+        let last = solver.fresh_var("last".to_string(), None, true);
+        let sort = SortTag::Vector("u8".to_string());
+        solver.term_sorts.insert(last, sort);
+        let last = LinearTerm::var(last);
+        let element = LinearTerm::var(solver.intern_term(AtomTerm::Index {
+            base: last.clone(),
+            index: LinearTerm::from_i128(2),
+            int_ty: None,
+            is_bool: false,
+            is_value_term: true,
+        }));
+        let len = len(&mut solver, &last);
+        let mut rows = equal(&mut solver, &last, &vectors[3]);
+        rows.extend(equal(&mut solver, &len, &LinearTerm::from_i128(3)));
+        rows.extend(equal(&mut solver, &element, &LinearTerm::from_i128(9)));
+        assert_eq!(failed_instances(&mut solver, &rows), [""; 0]);
+    }
+
+    /// A write to a vector literal leaves the length that its items give it.
+    #[test]
+    fn a_written_literal_keeps_its_length_rc58() {
+        let mut solver = Solver::new(Vec::new());
+        let items = [3, 4].map(LinearTerm::from_i128).to_vec();
+        let literal = solver.intern_term(AtomTerm::VecLit("u8".to_string(), items));
+        let sort = SortTag::Vector("u8".to_string());
+        solver.term_sorts.insert(literal, sort.clone());
+        let made = solver.intern_term(AtomTerm::Update {
+            base: LinearTerm::var(literal),
+            index: LinearTerm::from_i128(1),
+            value: LinearTerm::from_i128(8),
+        });
+        solver.term_sorts.insert(made, sort);
+        assert_eq!(failed_instances(&mut solver, &[]), [""; 0]);
+    }
+
+    /// Two element reads at one position are one struct, though the rows
+    /// speak of a field of only one of them.
+    #[test]
+    fn elements_at_one_position_are_one_struct_rc58() {
+        let mut solver = Solver::new(Vec::new());
+        solver.register_struct_arity(INNER, 2);
+        let x = solver.fresh_var("x".to_string(), None, true);
+        let sort = SortTag::Vector("inner".to_string());
+        solver.term_sorts.insert(x, sort);
+        let mut rows = Vec::new();
+        let mut counts = Vec::new();
+        for name in ["i", "j"] {
+            let index = solver.fresh_var(name.to_string(), None, true);
+            let index = LinearTerm::var(index);
+            rows.extend(equal(&mut solver, &index, &LinearTerm::from_i128(1)));
+            let element = solver.intern_term(AtomTerm::Index {
+                base: LinearTerm::var(x),
+                index,
+                int_ty: None,
+                is_bool: false,
+                is_value_term: true,
+            });
+            solver.term_sorts.insert(element, SortTag::Struct(INNER));
+            field(&mut solver, element, INNER, 0);
+            counts.push(LinearTerm::var(field(&mut solver, element, INNER, 1)));
+        }
+        rows.extend(equal(&mut solver, &counts[0], &LinearTerm::from_i128(3)));
+        assert_eq!(failed_instances(&mut solver, &rows), [""; 0]);
     }
 }
