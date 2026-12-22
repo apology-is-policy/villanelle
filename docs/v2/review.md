@@ -7939,6 +7939,10 @@ RS28, RS36, RS40, RS42 and RS58 ([programs](review-names/README.md)). The
 interpreters and the checker read the same core text, so they agree on the
 wrong reading, and no comparison between them can show it. The other 36 are
 stated as Astra recorded them and were not run again.
+Three of the 41 have no repair, since each asks the author a question about
+the language: whether `x := u32(n)` calls the file's own control `u32` (RS59),
+whether a capture may write its type (RS63), and what type a capture has where
+an outcome and a control of one name have different contracts (RS64).
 
 - *Another declaration is used than the text names, or a type is taken from
   the wrong place:* RS28 (a library reads a constructor and not the field of
