@@ -1,5 +1,7 @@
 import "log_journal.rails" as journal
+import "log_retained.rails" as retained
 import "log_retire.rails" as retire
+import "log_sync.rails" as sync
 import "session.rails" as session
 
 ┄ Call once on the pair just returned by recovery, with the
@@ -21,5 +23,11 @@ pub control clean(common: &cell<session.queue>, group: &cell<journal.journal>)
 │ ? w.first ≠ q.files.current ∨ w.limit ≠ q.files.size → ■ inconsistent
 │ ? history.base ≠ w.first ∨ history.offset ≠ 0 → ■ inconsistent
 │ keep := q.files.oldest
-│ forward retire.report(~history, ~q.files, keep)
+│ Δ sync.recovered(~line.timer, history.numbers, keep)
+│ ├ confirmed → forward retire.report(~history, ~q.files, keep)
+│ └ doubtful
+│ Δ retained.read(history, w.first): head {number, sealed} │ inconsistent → ■ inconsistent
+│ ? number = keep → ■ cleared {0}
+│ q.files.oldest ← number
+│ ■ deferred {number, 0}
 ╵
