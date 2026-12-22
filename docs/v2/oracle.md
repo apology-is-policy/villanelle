@@ -22190,6 +22190,37 @@ whole vector and a static one, and
 `the_path_of_take_for_a_tail_is_marked_as_the_common_one_rb38` holds the weights: it
 fails without either pair of them.
 
+### 16.645 Generated generic code, 22 December 2026
+
+The checker reads a generic declaration once, at abstract types ([T1a], [U24]), and
+what it accepts there is used at any type. No generated program had a generic
+declaration, so only the library and the hand-written tests held the two together.
+
+One seed in eight of slice 5 has a generic program beside its other one now
+(`v2/src/fuzz/generics.rs`). A generic control goes through three to seven steps on two
+vectors of items that it knows nothing of but a trait bound: it moves an item, passes
+one through a generic variant or struct, exchanges and slides items, cuts, turns and
+sifts a vector, asks the bound's control about an item, and repeats steps. It is used at
+five types: a number, a text, bytes, a struct of two boxes and a struct with a resource
+of the host. A value of each type stands for a number, and a model on plain numbers says
+what every run must give, so the five answers are compared with something that is not
+Villanelle.
+
+A mutant changes one line of the generic code. One that the checker accepts at the
+abstract types has to be accepted at each of the five, no run of it may be stuck, and
+all five must give the same answer. The third condition is a theorem about code that
+knows nothing of its type, and it needs no expected output.
+
+`v2/tests/generated_generics.rs` counts the programs (105 of the first 900 seeds, with
+every step in 26 to 51 of them), runs six of them in both interpreters and in compiled
+code (240 and 480 runs), and tries their 45 mutants: 15 are not read, 12 are refused
+with a stuck run in 11, and 18 are accepted, of which 5 give another answer than the
+program and the same one at every type.
+
+These programs say nothing of the kind that the checker gives an abstract type
+([T1a]): with a type parameter taken to be `drop` or `copy`, their counts stay as
+they are. `v2/tests/generics.rs` holds that rule by hand, and fails under both.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

@@ -40,7 +40,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+mod generics;
 mod rails_walks;
+pub use generics::{
+    Counts as GenericCounts, campaign as generic_campaign, source as generic_source,
+};
 pub use rails_walks::{Counts as RailsWalkCounts, source as rails_walk_source};
 
 #[derive(Clone, Debug)]
@@ -117,6 +121,7 @@ pub struct KindCount {
 #[derive(Clone, Debug, Default)]
 pub struct Report {
     pub rails_walks: RailsWalkCounts,
+    pub generics: GenericCounts,
     pub programs: u64,
     pub runs: u64,
     /// The runs that ended in a fault that left the entry, and those that
@@ -379,6 +384,7 @@ pub fn one(seed: u64, options: &Options, report: &mut Report) {
     one_of(seed, program_in(seed, options.slice), options, report);
     if options.slice == 5 {
         rails_walks::try_seed(seed, options, report);
+        generics::try_seed(seed, options, report);
     }
 }
 
@@ -992,6 +998,20 @@ impl Report {
             "{} programs, {} runs, {} accepted by the checker\n",
             self.programs, self.runs, self.accepted
         );
+        let generics = &self.generics;
+        if generics.programs > 0 {
+            out.push_str(&format!(
+                "{} generic programs, {} runs at five types as the model has them, {} compiled runs\n",
+                generics.programs, generics.runs, generics.native_runs
+            ));
+        }
+        if generics.mutants > 0 {
+            out.push_str(&format!(
+                "{} mutants of generic code, {} not read, {} rejected at abstract types ({} of them with a stuck run), {} accepted there and at every use ({} with another answer), {} without a verdict\n",
+                generics.mutants, generics.unread, generics.rejected, generics.rejected_stuck,
+                generics.accepted, generics.accepted_differ, generics.limited
+            ));
+        }
         let walks = &self.rails_walks;
         if walks.programs > 0 {
             out.push_str(&format!(
