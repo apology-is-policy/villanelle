@@ -424,36 +424,16 @@ fn separate_controls(
 
 /// [U27] A callable parameter can take a call that was meant
 /// as a decision on a variant, even without any named control.
+/// Only a defined control has such a parameter ([W14]).
 fn parameter_operations(files: &[File]) -> HashSet<String> {
     let mut names = HashSet::new();
-    let mut record = |parameters: &[Parameter]| {
-        for p in parameters {
+    for decl in files.iter().flat_map(|file| &file.decls) {
+        let TopDecl::Control(control) = decl else {
+            continue;
+        };
+        for p in &control.parameters {
             if matches!(p.ty, Type::Callable(_)) {
                 names.insert(p.name.clone());
-            }
-        }
-    };
-    for decl in files.iter().flat_map(|file| &file.decls) {
-        let items = match decl {
-            TopDecl::Function(f, ..) => {
-                record(&f.parameters);
-                continue;
-            }
-            TopDecl::Boundary(b) => {
-                record(&b.parameters);
-                continue;
-            }
-            TopDecl::Control(c) => {
-                record(&c.parameters);
-                continue;
-            }
-            TopDecl::Trait(t) => &t.items,
-            TopDecl::Implement(i) => &i.items,
-            _ => continue,
-        };
-        for item in items {
-            if let super::TraitItem::Control(control) = item {
-                record(&control.parameters);
             }
         }
     }
@@ -1351,7 +1331,6 @@ impl Renamer<'_> {
     }
 
     fn parameters(&mut self, parameters: &mut [Parameter], line: u32) -> Done {
-        self.callables.clear();
         for parameter in parameters.iter() {
             if matches!(parameter.ty, Type::Callable(_)) {
                 self.callables.insert(parameter.name.clone());
@@ -2028,18 +2007,6 @@ impl Renamer<'_> {
                     Some(ValueSlot::Bind { ty: Some(ty), .. }) => self.ty(ty, line)?,
                     Some(ValueSlot::Assign(name)) => self.variable(name, line)?,
                     Some(ValueSlot::AssignPlace(target)) => self.place(target, line)?,
-                }
-                // Parentheses can give the reader an expression
-                // for `unit.clone()`. It still names the same
-                // declaration as the unparenthesized call [U22].
-                if let SurfaceOperand::Expr(expr) = operand
-                    && let Some(operation) = self.imported_method(expr)
-                {
-                    *operand = SurfaceOperand::Call(SurfaceCall::Direct {
-                        mode: CallMode::Sync,
-                        operation,
-                        arguments: Vec::new(),
-                    });
                 }
                 if let SurfaceOperand::Call(call) = operand
                     && let Some(expr) = self.boolean_call(call)
