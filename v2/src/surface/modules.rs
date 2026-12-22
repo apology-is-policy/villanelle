@@ -14,7 +14,7 @@ use super::{
     SurfaceContractEntry, SurfaceControl, SurfaceItem, SurfaceOperand, SurfaceStmt, TopDecl,
     ValueSlot, fail, parse_surface_file, source_identifiers,
 };
-use crate::syntax::{CallMode, Expr, LoopParameter, Parameter, Place, PlaceStep};
+use crate::syntax::{CallMode, Expr, Parameter, Place, PlaceStep};
 use crate::typed::{CallableResult, Type};
 use std::collections::{HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
@@ -265,53 +265,24 @@ struct Decl {
     public: bool,
     /// The name of the declaration in the core program.
     core: String,
-    /// The constructors of a variant.
-    constructors: Vec<String>,
 }
 
-fn declared(decl: &TopDecl) -> Option<(String, Kind, bool, Vec<String>)> {
+fn declared(decl: &TopDecl) -> Option<(String, Kind, bool)> {
     Some(match decl {
         TopDecl::Blank
         | TopDecl::Comment(_)
         | TopDecl::Import(_)
         | TopDecl::Implement(_)
         | TopDecl::AssociatedType(..) => return None,
-        TopDecl::Trait(declaration) => (
-            declaration.name.clone(),
-            Kind::Trait,
-            declaration.public,
-            Vec::new(),
-        ),
-        TopDecl::Struct(st, ..) => (st.name.clone(), Kind::Struct, st.public, Vec::new()),
-        TopDecl::Variant(var) => (
-            var.name.clone(),
-            Kind::Variant,
-            var.public,
-            var.constructors
-                .iter()
-                .map(|c| c.ctor.name.clone())
-                .collect(),
-        ),
-        TopDecl::Resource(res, _) => (res.name.clone(), Kind::Host, true, Vec::new()),
-        TopDecl::Boundary(bnd) => (bnd.name.clone(), Kind::Boundary, false, Vec::new()),
-        TopDecl::Outcome(outcome) => (
-            outcome.name.clone(),
-            Kind::Outcome,
-            outcome.public,
-            Vec::new(),
-        ),
-        TopDecl::Function(function, public, ..) => {
-            (function.name.clone(), Kind::Function, *public, Vec::new())
-        }
-        TopDecl::Control(control) if control.external => {
-            (control.name.clone(), Kind::Host, true, Vec::new())
-        }
-        TopDecl::Control(control) => (
-            control.name.clone(),
-            Kind::Control,
-            control.public,
-            Vec::new(),
-        ),
+        TopDecl::Trait(declaration) => (declaration.name.clone(), Kind::Trait, declaration.public),
+        TopDecl::Struct(st, ..) => (st.name.clone(), Kind::Struct, st.public),
+        TopDecl::Variant(var) => (var.name.clone(), Kind::Variant, var.public),
+        TopDecl::Resource(res, _) => (res.name.clone(), Kind::Host, true),
+        TopDecl::Boundary(bnd) => (bnd.name.clone(), Kind::Boundary, false),
+        TopDecl::Outcome(outcome) => (outcome.name.clone(), Kind::Outcome, outcome.public),
+        TopDecl::Function(function, public, ..) => (function.name.clone(), Kind::Function, *public),
+        TopDecl::Control(control) if control.external => (control.name.clone(), Kind::Host, true),
+        TopDecl::Control(control) => (control.name.clone(), Kind::Control, control.public),
     })
 }
 
@@ -379,7 +350,7 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
     let mut hosts: HashMap<String, usize> = HashMap::new();
     for (index, file) in files.iter().enumerate() {
         for decl in &file.decls {
-            if let Some((name, Kind::Host, _, _)) = declared(decl)
+            if let Some((name, Kind::Host, _)) = declared(decl)
                 && let Some(&other) = hosts.get(&name)
                 && other != index
             {
@@ -396,7 +367,7 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
                 }
                 .within(label(index).as_deref()));
             }
-            if let Some((name, Kind::Host, _, _)) = declared(decl) {
+            if let Some((name, Kind::Host, _)) = declared(decl) {
                 hosts.insert(name, index);
             }
         }
@@ -413,7 +384,7 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
             stem(&file.path)
         };
         for decl in &file.decls {
-            let Some((name, kind, public, constructors)) = declared(decl) else {
+            let Some((name, kind, public)) = declared(decl) else {
                 continue;
             };
             if kind != Kind::Host
@@ -460,15 +431,7 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
                 taken.insert(core.clone());
                 core
             };
-            table.insert(
-                name,
-                Decl {
-                    kind,
-                    public,
-                    core,
-                    constructors,
-                },
-            );
+            table.insert(name, Decl { kind, public, core });
         }
         tables.push(table);
     }
@@ -498,6 +461,7 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
         }
         let mut renamer = Renamer {
             own: &tables[index],
+            entry: &tables[entry],
             aliases: &file.imports,
             tables: &tables,
             interface: imported.contains(&index),
@@ -505,6 +469,7 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
             exposing: None,
             parameters: Vec::new(),
             values: HashSet::new(),
+            callables: HashSet::new(),
         };
         for decl in &file.decls {
             let mut decl = decl.clone();
@@ -569,6 +534,9 @@ fn is_standard_ordering(source: &str) -> bool {
 /// Gives every name of one file's declarations its name in the core program.
 struct Renamer<'a> {
     own: &'a HashMap<String, Decl>,
+    /// Entry declarations keep their source names in the core program.
+    /// An unresolved name in another file must never pick one up.
+    entry: &'a HashMap<String, Decl>,
     aliases: &'a HashMap<String, usize>,
     tables: &'a [HashMap<String, Decl>],
     /// Whether another file imports this one, so that its `pub`
@@ -584,10 +552,13 @@ struct Renamer<'a> {
     /// The type parameters of the declaration being read ([U24]): a type
     /// `item` or `order.item` that names one is no declaration of a file.
     parameters: Vec<String>,
-    /// The names that the declaration being read has bound so far, its
-    /// parameters among them: such a name written as an operand is that
-    /// value, and no function or control of the file ([U27]).
+    /// Names in scope that can hide declarations of this file. A value
+    /// hides a callable operand ([U27]) or the head of a constructor
+    /// written without its braces (surface section 4).
     values: HashSet<String>,
+    /// Only callable parameters can stand in for the operation of a
+    /// call. An ordinary value with its name does not do so.
+    callables: HashSet<String>,
 }
 
 type Done = Result<(), Error>;
@@ -685,8 +656,31 @@ impl Renamer<'_> {
             *name = core;
         } else if let Some(core) = self.own_name(name, kinds, line)? {
             *name = core;
+        } else if self.interface
+            && let Some(decl) = self.entry.get(name.as_str())
+            && decl.core == *name
+            && decl.kind != Kind::Host
+            && kinds.contains(&decl.kind)
+        {
+            return fail(
+                line,
+                "U22",
+                format!(
+                    "`{name}` names {} in the entry file, outside this file",
+                    decl.kind.describe()
+                ),
+            );
         }
         Ok(())
+    }
+
+    /// [U27] A parameter of callable type can have the same name as
+    /// a declaration. It keeps its local spelling at the call.
+    fn operation(&self, name: &mut String, kinds: &[Kind], line: u32) -> Done {
+        if self.callables.contains(name.as_str()) {
+            return Ok(());
+        }
+        self.rename(name, kinds, line)
     }
 
     /// A name that a statement binds: never the name of an import ([U21]).
@@ -698,8 +692,20 @@ impl Renamer<'_> {
                 format!("`{name}` names an import and cannot name a value"),
             );
         }
-        self.values.insert(name.to_string());
+        if self.own.contains_key(name) || self.entry.contains_key(name) {
+            self.values.insert(name.to_string());
+        }
         Ok(())
+    }
+
+    /// A loop sees the enclosing values, and only its named leaves
+    /// bind names outside ([W4], [U9]). Lambdas and conditions can
+    /// also add names for one expression.
+    fn nested(&mut self, visit: impl FnOnce(&mut Self) -> Done) -> Done {
+        let outer = self.values.clone();
+        let result = visit(self);
+        self.values = outer;
+        result
     }
 
     /// The operands of a call of a control. A name of a function or a
@@ -732,6 +738,7 @@ impl Renamer<'_> {
 
     fn decl(&mut self, decl: &mut TopDecl) -> Done {
         self.values.clear();
+        self.callables.clear();
         let names = |generics: &[super::Generic]| -> Vec<String> {
             generics
                 .iter()
@@ -893,9 +900,20 @@ impl Renamer<'_> {
                 self.parameters(&mut bnd.parameters, line)?;
                 self.ty(&mut bnd.message.ty, bnd.contingency_line)?;
                 self.items(&mut bnd.body)?;
+                self.values.clear();
+                for name in &bnd.retains {
+                    self.binder(name, line)?;
+                }
+                self.binder(&bnd.message.name, bnd.contingency_line)?;
                 self.items(&mut bnd.contingency)
             }
-            TopDecl::Control(control) => self.control(control),
+            TopDecl::Control(control) => {
+                if !control.external {
+                    self.signature(control.public, &control.name);
+                    self.rename(&mut control.name, &[Kind::Control], control.line)?;
+                }
+                self.control(control)
+            }
         }
     }
 
@@ -907,17 +925,16 @@ impl Renamer<'_> {
     }
 
     fn control(&mut self, control: &mut SurfaceControl) -> Done {
+        // Each control of a trait or implementation starts a fresh body too.
+        self.values.clear();
         let line = control.line;
-        if !control.external {
-            self.signature(control.public, &control.name);
-            self.rename(&mut control.name, &[Kind::Control], line)?;
-        }
         self.parameters(&mut control.parameters, line)?;
         if let SurfaceContract::Entries(entries) = &mut control.contract {
             let single = entries.len() == 1;
             for entry in entries {
                 match entry {
-                    SurfaceContractEntry::Group(group, line) => {
+                    SurfaceContractEntry::Group(group, line)
+                    | SurfaceContractEntry::Named(group, line) => {
                         if self.qualified(group, &[Kind::Outcome], *line)?.is_none()
                             && group.contains('.')
                         {
@@ -926,29 +943,40 @@ impl Renamer<'_> {
                         self.rename(group, &[Kind::Outcome], *line)?;
                     }
                     SurfaceContractEntry::Alt(alternative, line) => {
-                        if alternative.name.contains('.') {
-                            // [G2]: a contract that is one name of an outcome.
-                            match self.qualified(&alternative.name, &[Kind::Outcome], *line)? {
-                                Some(core) if single && alternative.fields.is_empty() => {
-                                    alternative.name = core;
-                                }
-                                _ => {
-                                    return fail(
-                                        *line,
-                                        "G1",
-                                        format!(
-                                            "`{}` is not an alternative, nor the one outcome of a contract",
-                                            alternative.name
-                                        ),
-                                    );
-                                }
+                        // [G2] Only this file can tell whether a bare
+                        // name denotes a group or a single alternative.
+                        let name = &alternative.name;
+                        if single
+                            && alternative.fields.is_empty()
+                            && alternative.condition.is_none()
+                        {
+                            let core = if name.contains('.') {
+                                self.qualified(name, &[Kind::Outcome], *line)?
+                            } else {
+                                self.own_name(name, &[Kind::Outcome], *line)?
+                            };
+                            if let Some(core) = core {
+                                *entry = SurfaceContractEntry::Named(core, *line);
+                                continue;
                             }
-                        } else if single && alternative.fields.is_empty() {
-                            self.rename(&mut alternative.name, &[Kind::Outcome], *line)?;
+                        }
+                        if name.contains('.') {
+                            return fail(
+                                *line,
+                                "G1",
+                                format!(
+                                    "`{name}` is not an alternative, nor the one outcome of a contract"
+                                ),
+                            );
                         }
                         self.fields(&mut alternative.fields, *line)?;
                         if let Some(condition) = &mut alternative.condition {
-                            self.expr(condition, *line)?;
+                            self.nested(|this| {
+                                for field in &alternative.fields {
+                                    this.binder(&field.name, *line)?;
+                                }
+                                this.expr(condition, *line)
+                            })?;
                         }
                     }
                 }
@@ -996,14 +1024,12 @@ impl Renamer<'_> {
                     }
                 }
                 super::TraitItem::Control(control) => {
-                    // A signature of a `pub` trait is the trait's, which an
-                    // error names.
-                    let (name, written) = (control.name.clone(), control.public);
+                    // A trait names its controls. Only the types and
+                    // the body look up declarations of this file.
                     if let Some(owner) = public {
-                        (control.name, control.public) = (owner.to_string(), true);
+                        self.signature(true, owner);
                     }
                     self.control(control)?;
-                    (control.name, control.public) = (name, written);
                 }
             }
         }
@@ -1012,7 +1038,11 @@ impl Renamer<'_> {
     }
 
     fn parameters(&mut self, parameters: &mut [Parameter], line: u32) -> Done {
+        self.callables.clear();
         for parameter in parameters {
+            if matches!(parameter.ty, Type::Callable(_)) {
+                self.callables.insert(parameter.name.clone());
+            }
             self.binder(&parameter.name, line)?;
             self.ty(&mut parameter.ty, line)?;
         }
@@ -1045,16 +1075,7 @@ impl Renamer<'_> {
                 }
                 Ok(())
             }
-            Type::Named(name) => {
-                if let Some(core) = self.qualified(name, &[Kind::Struct, Kind::Variant], line)? {
-                    *name = core;
-                } else if let Some(core) =
-                    self.own_name(name, &[Kind::Struct, Kind::Variant], line)?
-                {
-                    *name = core;
-                }
-                Ok(())
-            }
+            Type::Named(name) => self.rename(name, &[Kind::Struct, Kind::Variant], line),
             Type::OutcomeNamed(name) => self.rename(name, &[Kind::Control, Kind::Outcome], line),
             Type::TasksNamed(name) => self.rename(name, &[Kind::Control], line),
             Type::Vector(element)
@@ -1120,13 +1141,10 @@ impl Renamer<'_> {
                     if self.aliases.contains_key(variant.as_str()) {
                         return fail(line, "U22", format!("`{variant}.{member}` is not a value"));
                     }
-                    if let Some(decl) = self.own.get(variant.as_str())
-                        && decl.kind == Kind::Variant
-                        && decl.constructors.iter().any(|c| c == member)
-                    {
-                        *variant = self
-                            .own_name(variant, &[Kind::Variant], line)?
-                            .expect("a variant of this file");
+                    // Bind the type before checking its constructor. Even an
+                    // unknown member belongs to the variant of this file.
+                    if !self.values.contains(variant.as_str()) {
+                        self.rename(variant, &[Kind::Variant], line)?;
                     }
                     return Ok(());
                 }
@@ -1157,7 +1175,16 @@ impl Renamer<'_> {
                 }
                 // A function, or the control of a bind `x := ω(ā)` ([U6]):
                 // the elaborator tells them apart (RS18).
-                self.rename(name, &[Kind::Function, Kind::Control], line)?;
+                // The built-in expressions still reach the core as calls.
+                // Keep their spelling if this file has no declaration.
+                let builtin =
+                    matches!(
+                        name.as_str(),
+                        "cell" | "open" | "contents" | "is_scalar_boundary" | "bytes" | "trim"
+                    ) || matches!(Type::from_name(name), Some(Type::Int(_) | Type::Float(_)));
+                if !builtin || self.own.contains_key(name.as_str()) {
+                    self.operation(name, &[Kind::Function, Kind::Control], line)?;
+                }
                 self.operands(arguments, line)
             }
             Expr::Struct(name, fields) => {
@@ -1208,7 +1235,12 @@ impl Renamer<'_> {
                 self.expr(chosen, line)?;
                 self.expr(other, line)
             }
-            Expr::Lambda(_, body) => self.expr(body, line),
+            Expr::Lambda(names, body) => self.nested(|this| {
+                for name in names {
+                    this.binder(name, line)?;
+                }
+                this.expr(body, line)
+            }),
             Expr::Vector(items) => {
                 for item in items {
                     self.expr(item, line)?;
@@ -1282,7 +1314,7 @@ impl Renamer<'_> {
                 {
                     return fail(line, "U22", format!("`{operation}` names no control"));
                 }
-                self.rename(operation, &[Kind::Control], line)?;
+                self.operation(operation, &[Kind::Control], line)?;
                 self.operands(arguments, line)
             }
             SurfaceCall::Method {
@@ -1379,11 +1411,11 @@ impl Renamer<'_> {
                 value,
                 ..
             } => {
-                self.binder(name, *line)?;
                 if let Some(ty) = ty {
                     self.ty(ty, *line)?;
                 }
-                self.expr(value, *line)
+                self.expr(value, *line)?;
+                self.binder(name, *line)
             }
             SurfaceStmt::Unpack {
                 line,
@@ -1392,10 +1424,11 @@ impl Renamer<'_> {
                 value,
             } => {
                 self.rename(struct_name, &[Kind::Struct], *line)?;
+                self.expr(value, *line)?;
                 for name in names.iter() {
                     self.binder(name, *line)?;
                 }
-                self.expr(value, *line)
+                Ok(())
             }
             SurfaceStmt::Capture {
                 line,
@@ -1404,11 +1437,11 @@ impl Renamer<'_> {
                 call,
                 ..
             } => {
-                self.binder(name, *line)?;
                 if let Some(ty) = ty {
                     self.ty(ty, *line)?;
                 }
-                self.call(call, *line)
+                self.call(call, *line)?;
+                self.binder(name, *line)
             }
             SurfaceStmt::Assign { line, name, value } => {
                 self.binder(name, *line)?;
@@ -1441,13 +1474,8 @@ impl Renamer<'_> {
             } => {
                 let line = *line;
                 match gives {
-                    None => {}
-                    Some(ValueSlot::Bind { name, ty, .. }) => {
-                        self.binder(name, line)?;
-                        if let Some(ty) = ty {
-                            self.ty(ty, line)?;
-                        }
-                    }
+                    None | Some(ValueSlot::Bind { ty: None, .. }) => {}
+                    Some(ValueSlot::Bind { ty: Some(ty), .. }) => self.ty(ty, line)?,
                     Some(ValueSlot::Assign(name)) => self.binder(name, line)?,
                     Some(ValueSlot::AssignPlace(target)) => self.place(target, line)?,
                 }
@@ -1457,15 +1485,22 @@ impl Renamer<'_> {
                     SurfaceOperand::Expr(expr) => self.expr(expr, line)?,
                     // The operands of `await first` and their arms ([U28]).
                     SurfaceOperand::First(lines) => {
-                        for first in lines {
+                        // Every operand precedes every binder ([U28]).
+                        for first in lines.iter_mut() {
                             if let SurfaceOperand::Call(call) = &mut first.operand {
                                 self.call(call, first.line)?;
                             }
+                        }
+                        for first in lines {
                             self.arms(&mut first.arms)?;
                         }
                     }
                 }
-                self.arms(arms)
+                self.arms(arms)?;
+                if let Some(ValueSlot::Bind { name, .. }) = gives {
+                    self.binder(name, line)?;
+                }
+                Ok(())
             }
             SurfaceStmt::Forward { line, call } => self.call(call, *line),
             SurfaceStmt::Call {
@@ -1481,7 +1516,7 @@ impl Renamer<'_> {
                 {
                     return fail(*line, "U22", format!("`{operation}` names no control"));
                 }
-                self.rename(operation, &[Kind::Control], *line)?;
+                self.operation(operation, &[Kind::Control], *line)?;
                 self.operands(arguments, *line)
             }
             SurfaceStmt::Spawn {
@@ -1497,7 +1532,7 @@ impl Renamer<'_> {
                 {
                     return fail(*line, "U22", format!("`{operation}` names no control"));
                 }
-                self.rename(operation, &[Kind::Control], *line)?;
+                self.operation(operation, &[Kind::Control], *line)?;
                 self.exprs(arguments, *line)
             }
             SurfaceStmt::Cancel { .. } => Ok(()),
@@ -1535,11 +1570,20 @@ impl Renamer<'_> {
                 ..
             } => {
                 let line = *line;
-                self.loop_parameters(parameters, line)?;
-                if let Some(invariant) = invariant {
-                    self.expr(&mut invariant.formula, invariant.line)?;
+                for parameter in parameters.iter_mut() {
+                    self.ty(&mut parameter.ty, line)?;
+                    self.expr(&mut parameter.initial, line)?;
                 }
-                self.items(body)
+                self.nested(|this| {
+                    for parameter in parameters {
+                        this.binder(&parameter.name, line)?;
+                    }
+                    if let Some(invariant) = invariant {
+                        this.expr(&mut invariant.formula, invariant.line)?;
+                    }
+                    this.items(body)
+                })?;
+                self.loop_exports(body)
             }
             SurfaceStmt::ForAll {
                 line,
@@ -1548,14 +1592,17 @@ impl Renamer<'_> {
                 until,
                 body,
             } => {
-                for name in names {
-                    self.binder(name, *line)?;
-                }
                 self.expr(collection, *line)?;
                 if let Some(until) = until {
                     self.expr(until, *line)?;
                 }
-                self.items(body)
+                self.nested(|this| {
+                    for name in names {
+                        this.binder(name, *line)?;
+                    }
+                    this.items(body)
+                })?;
+                self.loop_exports(body)
             }
             SurfaceStmt::Supervise {
                 line,
@@ -1587,11 +1634,15 @@ impl Renamer<'_> {
         }
     }
 
-    fn loop_parameters(&mut self, parameters: &mut [LoopParameter], line: u32) -> Done {
-        for parameter in parameters {
-            self.binder(&parameter.name, line)?;
-            self.ty(&mut parameter.ty, line)?;
-            self.expr(&mut parameter.initial, line)?;
+    fn loop_exports(&mut self, body: &[SurfaceItem]) -> Done {
+        let mut leaves = Vec::new();
+        super::collect_loop_leaves(body, &mut leaves);
+        for (line, alternative, outputs) in leaves {
+            if alternative.is_some() {
+                for output in outputs {
+                    self.binder(&output.name, line)?;
+                }
+            }
         }
         Ok(())
     }
