@@ -1,0 +1,170 @@
+[
+{
+"file": "log_replies.rails",
+"line": 16,
+"control": "offer",
+"kind": "answer->failed",
+"old": "│ ├ idle         → ■ answer {status}",
+"new": "│ ├ idle         → ■ failed"
+},
+{
+"file": "log_replies.rails",
+"line": 23,
+"control": "decline",
+"kind": "answer->failed",
+"old": "│ ├ discarded → ■ answer {status}",
+"new": "│ ├ discarded → ■ failed"
+},
+{
+"file": "log_replies.rails",
+"line": 34,
+"control": "publish",
+"kind": "no guard",
+"old": "│ ? draining → forward decline(common, key, reply.status.draining)",
+"new": null
+},
+{
+"file": "log_replies.rails",
+"line": 34,
+"control": "publish",
+"kind": "reply draining->buried",
+"old": "│ ? draining → forward decline(common, key, reply.status.draining)",
+"new": "│ ? draining → forward decline(common, key, reply.status.buried)"
+},
+{
+"file": "log_replies.rails",
+"line": 37,
+"control": "publish",
+"kind": "reply out_of_memory->buried",
+"old": "│ ├ too_large     → forward decline(common, key, reply.status.out_of_memory)",
+"new": "│ ├ too_large     → forward decline(common, key, reply.status.buried)"
+},
+{
+"file": "log_replies.rails",
+"line": 48,
+"control": "remove",
+"kind": "answer->failed",
+"old": "│ ├ deleted → ■ answer {reply.status.deleted}",
+"new": "│ ├ deleted → ■ failed"
+},
+{
+"file": "log_replies.rails",
+"line": 48,
+"control": "remove",
+"kind": "reply deleted->buried",
+"old": "│ ├ deleted → ■ answer {reply.status.deleted}",
+"new": "│ ├ deleted → ■ answer {reply.status.buried}"
+},
+{
+"file": "log_replies.rails",
+"line": 49,
+"control": "remove",
+"kind": "answer->failed",
+"old": "│ ├ missing → ■ answer {reply.status.not_found}",
+"new": "│ ├ missing → ■ failed"
+},
+{
+"file": "log_replies.rails",
+"line": 49,
+"control": "remove",
+"kind": "reply not_found->buried",
+"old": "│ ├ missing → ■ answer {reply.status.not_found}",
+"new": "│ ├ missing → ■ answer {reply.status.buried}"
+},
+{
+"file": "log_replies.rails",
+"line": 59,
+"control": "alter",
+"kind": "answer->failed",
+"old": "│ ├ touched  → ■ answer {reply.status.touched}",
+"new": "│ ├ touched  → ■ failed"
+},
+{
+"file": "log_replies.rails",
+"line": 59,
+"control": "alter",
+"kind": "reply touched->buried",
+"old": "│ ├ touched  → ■ answer {reply.status.touched}",
+"new": "│ ├ touched  → ■ answer {reply.status.buried}"
+},
+{
+"file": "log_replies.rails",
+"line": 60,
+"control": "alter",
+"kind": "answer->failed",
+"old": "│ ├ buried   → ■ answer {reply.status.buried}",
+"new": "│ ├ buried   → ■ failed"
+},
+{
+"file": "log_replies.rails",
+"line": 60,
+"control": "alter",
+"kind": "reply buried->touched",
+"old": "│ ├ buried   → ■ answer {reply.status.buried}",
+"new": "│ ├ buried   → ■ answer {reply.status.touched}"
+},
+{
+"file": "log_replies.rails",
+"line": 64,
+"control": "alter",
+"kind": "reply released->buried",
+"old": "│ │ ┆ │ ┆ forward offer(common, table, now, reply.status.released)",
+"new": "│ │ ┆ │ ┆ forward offer(common, table, now, reply.status.buried)"
+},
+{
+"file": "log_replies.rails",
+"line": 67,
+"control": "alter",
+"kind": "answer->failed",
+"old": "│ ├ missing  → ■ answer {reply.status.not_found}",
+"new": "│ ├ missing  → ■ failed"
+},
+{
+"file": "log_replies.rails",
+"line": 67,
+"control": "alter",
+"kind": "reply not_found->buried",
+"old": "│ ├ missing  → ■ answer {reply.status.not_found}",
+"new": "│ ├ missing  → ■ answer {reply.status.buried}"
+},
+{
+"file": "log_replies.rails",
+"line": 80,
+"control": "kick",
+"kind": "answer->failed",
+"old": "│ │ ┆ ├ one   → ■ answer {reply.status.kicked}",
+"new": "│ │ ┆ ├ one   → ■ failed"
+},
+{
+"file": "log_replies.rails",
+"line": 80,
+"control": "kick",
+"kind": "reply kicked->buried",
+"old": "│ │ ┆ ├ one   → ■ answer {reply.status.kicked}",
+"new": "│ │ ┆ ├ one   → ■ answer {reply.status.buried}"
+},
+{
+"file": "log_replies.rails",
+"line": 81,
+"control": "kick",
+"kind": "answer->failed",
+"old": "│ │ ┆ └ batch → ■ answer {reply.status.kick_count {count}}",
+"new": "│ │ ┆ └ batch → ■ failed"
+},
+{
+"file": "log_replies.rails",
+"line": 82,
+"control": "kick",
+"kind": "answer->failed",
+"old": "│ ├ missing → ■ answer {reply.status.not_found}",
+"new": "│ ├ missing → ■ failed"
+},
+{
+"file": "log_replies.rails",
+"line": 82,
+"control": "kick",
+"kind": "reply not_found->buried",
+"old": "│ ├ missing → ■ answer {reply.status.not_found}",
+"new": "│ ├ missing → ■ answer {reply.status.buried}"
+}
+]

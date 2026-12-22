@@ -1,0 +1,8 @@
+delete_ticket
+log_delete
+log_delete_clients
+log_delete_damage
+log_journal
+log_real_delete
+log_sequence
+ownership

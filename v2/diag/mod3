@@ -1,0 +1,6 @@
+log_batch
+log_claim_update
+log_dispatch
+log_kick
+log_kick_damage
+wake_kick

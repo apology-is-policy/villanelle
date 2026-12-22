@@ -1,0 +1,8 @@
+delete_ticket
+log_delete_clients_test.c
+log_real_delete_test.c
+log_delete
+log_delete_clients
+log_delete_damage
+log_real_delete
+log_sequence

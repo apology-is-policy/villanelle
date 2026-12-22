@@ -1,0 +1,306 @@
+[
+{
+"file": "log_dispatch.rails",
+"line": 45,
+"control": "disk",
+"kind": "blocked->missing",
+"old": "│ │ ┆ ├ inconsistent → ■ blocked {active.problem.inconsistent}",
+"new": "│ │ ┆ ├ inconsistent → ■ missing"
+},
+{
+"file": "log_dispatch.rails",
+"line": 49,
+"control": "disk",
+"kind": "blocked->missing",
+"old": "│ │ ┆ │ ┆ └ stopped → ■ blocked {active.problem.stopped {cause, errors}}",
+"new": "│ │ ┆ │ ┆ └ stopped → ■ missing"
+},
+{
+"file": "log_dispatch.rails",
+"line": 50,
+"control": "disk",
+"kind": "blocked->missing",
+"old": "│ │ ┆ ├ no_space     → ■ blocked {active.problem.no_space}",
+"new": "│ │ ┆ ├ no_space     → ■ missing"
+},
+{
+"file": "log_dispatch.rails",
+"line": 51,
+"control": "disk",
+"kind": "blocked->missing",
+"old": "│ │ ┆ └ failed       → ■ blocked {active.problem.failed}",
+"new": "│ │ ┆ └ failed       → ■ missing"
+},
+{
+"file": "log_dispatch.rails",
+"line": 62,
+"control": "disk",
+"kind": "kicked->missing",
+"old": "│ ║ ├ finished {n} → ■ kicked {n}",
+"new": "│ ║ ├ finished {n} → ■ missing"
+},
+{
+"file": "log_dispatch.rails",
+"line": 63,
+"control": "disk",
+"kind": "blocked->missing",
+"old": "│ ║ ├ inconsistent → ■ blocked {active.problem.inconsistent}",
+"new": "│ ║ ├ inconsistent → ■ missing"
+},
+{
+"file": "log_dispatch.rails",
+"line": 66,
+"control": "disk",
+"kind": "kicked->missing",
+"old": "│ ║ │ ┆ ├ full    → ■ kicked {plan.count}",
+"new": "│ ║ │ ┆ ├ full    → ■ missing"
+},
+{
+"file": "log_dispatch.rails",
+"line": 67,
+"control": "disk",
+"kind": "blocked->missing",
+"old": "│ ║ │ ┆ └ stopped → ■ blocked {active.problem.stopped {why, lost}}",
+"new": "│ ║ │ ┆ └ stopped → ■ missing"
+},
+{
+"file": "log_dispatch.rails",
+"line": 68,
+"control": "disk",
+"kind": "blocked->missing",
+"old": "│ ║ ├ no_space     → ■ blocked {active.problem.no_space}",
+"new": "│ ║ ├ no_space     → ■ missing"
+},
+{
+"file": "log_dispatch.rails",
+"line": 69,
+"control": "disk",
+"kind": "blocked->missing",
+"old": "│ ║ └ failed       → ■ blocked {active.problem.failed}",
+"new": "│ ║ └ failed       → ■ missing"
+},
+{
+"file": "log_journal.rails",
+"line": 66,
+"control": "refusal",
+"kind": "full->stopped",
+"old": "│ ├ unavailable {number} → ■ full {number}",
+"new": "│ ├ unavailable {number} → ■ stopped"
+},
+{
+"file": "log_journal.rails",
+"line": 93,
+"control": "save",
+"kind": "missing->overflow",
+"old": "│   ┆ ├ missing      → ■ missing",
+"new": "│   ┆ ├ missing      → ■ overflow"
+},
+{
+"file": "log_journal.rails",
+"line": 94,
+"control": "save",
+"kind": "too_large->missing",
+"old": "│   ┆ ├ too_large    → ■ too_large",
+"new": "│   ┆ ├ too_large    → ■ missing"
+},
+{
+"file": "log_journal.rails",
+"line": 99,
+"control": "save",
+"kind": "blocked->missing",
+"old": "│   ┆ ├ inconsistent → ■ blocked {problem.inconsistent}",
+"new": "│   ┆ ├ inconsistent → ■ missing"
+},
+{
+"file": "log_journal.rails",
+"line": 102,
+"control": "save",
+"kind": "full->missing",
+"old": "│   ┆ │ ┆ ├ full {number} → ■ full {number}",
+"new": "│   ┆ │ ┆ ├ full {number} → ■ missing"
+},
+{
+"file": "log_journal.rails",
+"line": 103,
+"control": "save",
+"kind": "blocked->missing",
+"old": "│   ┆ │ ┆ └ stopped       → ■ blocked {problem.stopped {cause, errors}}",
+"new": "│   ┆ │ ┆ └ stopped       → ■ missing"
+},
+{
+"file": "log_journal.rails",
+"line": 104,
+"control": "save",
+"kind": "blocked->missing",
+"old": "│   ┆ ├ no_space     → ■ blocked {problem.no_space}",
+"new": "│   ┆ ├ no_space     → ■ missing"
+},
+{
+"file": "log_journal.rails",
+"line": 105,
+"control": "save",
+"kind": "blocked->missing",
+"old": "│   ┆ └ failed       → ■ blocked {problem.failed}",
+"new": "│   ┆ └ failed       → ■ missing"
+},
+{
+"file": "log_journal.rails",
+"line": 123,
+"control": "finish",
+"kind": "full->missing",
+"old": "│ ├ full {number} → ■ full {number}",
+"new": "│ ├ full {number} → ■ missing"
+},
+{
+"file": "log_journal.rails",
+"line": 192,
+"control": "modify",
+"kind": "touched->buried",
+"old": "│   ┆ ├ touched {time} → ■ touched {time}",
+"new": "│   ┆ ├ touched {time} → ■ buried"
+},
+{
+"file": "log_journal.rails",
+"line": 200,
+"control": "modify",
+"kind": "missing->buried",
+"old": "│   ┆ ├ missing        → ■ missing",
+"new": "│   ┆ ├ missing        → ■ buried"
+},
+{
+"file": "log_journal.rails",
+"line": 201,
+"control": "modify",
+"kind": "overflow->buried",
+"old": "│   ┆ ├ overflow       → ■ overflow",
+"new": "│   ┆ ├ overflow       → ■ buried"
+},
+{
+"file": "log_journal.rails",
+"line": 202,
+"control": "modify",
+"kind": "blocked->buried",
+"old": "│   ┆ ├ inconsistent   → ■ blocked {problem.inconsistent}",
+"new": "│   ┆ ├ inconsistent   → ■ buried"
+},
+{
+"file": "log_journal.rails",
+"line": 205,
+"control": "modify",
+"kind": "full->buried",
+"old": "│   ┆ │ ┆ ├ full {number} → ■ full {number}",
+"new": "│   ┆ │ ┆ ├ full {number} → ■ buried"
+},
+{
+"file": "log_journal.rails",
+"line": 206,
+"control": "modify",
+"kind": "blocked->buried",
+"old": "│   ┆ │ ┆ └ stopped       → ■ blocked {problem.stopped {cause, errors}}",
+"new": "│   ┆ │ ┆ └ stopped       → ■ buried"
+},
+{
+"file": "log_journal.rails",
+"line": 207,
+"control": "modify",
+"kind": "blocked->buried",
+"old": "│   ┆ ├ no_space       → ■ blocked {problem.no_space}",
+"new": "│   ┆ ├ no_space       → ■ buried"
+},
+{
+"file": "log_journal.rails",
+"line": 208,
+"control": "modify",
+"kind": "blocked->buried",
+"old": "│   ┆ └ failed         → ■ blocked {problem.failed}",
+"new": "│   ┆ └ failed         → ■ buried"
+},
+{
+"file": "log_journal.rails",
+"line": 226,
+"control": "alter",
+"kind": "full->buried",
+"old": "│ ├ full {number}  → ■ full {number}",
+"new": "│ ├ full {number}  → ■ buried"
+},
+{
+"file": "log_open.rails",
+"line": 22,
+"control": "restore",
+"kind": "failed->unsupported",
+"old": "│ ├ no_space       → ■ failed",
+"new": "│ ├ no_space       → ■ unsupported"
+},
+{
+"file": "log_replies.rails",
+"line": 38,
+"control": "publish",
+"kind": "reply out_of_memory->buried",
+"old": "│ ├ full          → forward decline(common, key, reply.status.out_of_memory)",
+"new": "│ ├ full          → forward decline(common, key, reply.status.buried)"
+},
+{
+"file": "log_replies.rails",
+"line": 70,
+"control": "alter",
+"kind": "answer->failed",
+"old": "│ │ ┆ ├ bury    → ■ answer {reply.status.internal_error}",
+"new": "│ │ ┆ ├ bury    → ■ failed"
+},
+{
+"file": "log_replies.rails",
+"line": 70,
+"control": "alter",
+"kind": "reply internal_error->buried",
+"old": "│ │ ┆ ├ bury    → ■ answer {reply.status.internal_error}",
+"new": "│ │ ┆ ├ bury    → ■ answer {reply.status.buried}"
+},
+{
+"file": "log_replies.rails",
+"line": 71,
+"control": "alter",
+"kind": "answer->failed",
+"old": "│ │ ┆ ├ release → ■ answer {reply.status.out_of_memory}",
+"new": "│ │ ┆ ├ release → ■ failed"
+},
+{
+"file": "log_replies.rails",
+"line": 71,
+"control": "alter",
+"kind": "reply out_of_memory->buried",
+"old": "│ │ ┆ ├ release → ■ answer {reply.status.out_of_memory}",
+"new": "│ │ ┆ ├ release → ■ answer {reply.status.buried}"
+},
+{
+"file": "log_settle.rails",
+"line": 39,
+"control": "later",
+"kind": "failed->ready",
+"old": "│ ├ full {number}  → ■ failed {tail.issue.unavailable {number}, 0}",
+"new": "│ ├ full {number}  → ■ ready"
+},
+{
+"file": "log_settle.rails",
+"line": 39,
+"control": "later",
+"kind": "0->1",
+"old": "│ ├ full {number}  → ■ failed {tail.issue.unavailable {number}, 0}",
+"new": "│ ├ full {number}  → ■ failed {tail.issue.unavailable {number}, 1}"
+},
+{
+"file": "log_settle.rails",
+"line": 40,
+"control": "later",
+"kind": "failed->ready",
+"old": "│ └ failed {cause} → ■ failed {cause, 0}",
+"new": "│ └ failed {cause} → ■ ready"
+},
+{
+"file": "log_settle.rails",
+"line": 40,
+"control": "later",
+"kind": "0->1",
+"old": "│ └ failed {cause} → ■ failed {cause, 0}",
+"new": "│ └ failed {cause} → ■ failed {cause, 1}"
+}
+]

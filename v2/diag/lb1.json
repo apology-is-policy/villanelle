@@ -1,0 +1,362 @@
+[
+{
+"file": "log_delete.rails",
+"line": 23,
+"control": "remove",
+"kind": "inconsistent->deleted",
+"old": "│ ? w.first ≠ q.files.current ∨ w.limit ≠ q.files.size → ■ inconsistent",
+"new": "│ ? w.first ≠ q.files.current ∨ w.limit ≠ q.files.size → ■ deleted"
+},
+{
+"file": "log_delete.rails",
+"line": 23,
+"control": "remove",
+"kind": "no guard",
+"old": "│ ? w.first ≠ q.files.current ∨ w.limit ≠ q.files.size → ■ inconsistent",
+"new": null
+},
+{
+"file": "log_delete.rails",
+"line": 23,
+"control": "remove",
+"kind": "≠ -> =",
+"old": "│ ? w.first ≠ q.files.current ∨ w.limit ≠ q.files.size → ■ inconsistent",
+"new": "│ ? w.first = q.files.current ∨ w.limit ≠ q.files.size → ■ inconsistent"
+},
+{
+"file": "log_delete.rails",
+"line": 23,
+"control": "remove",
+"kind": "≠ -> =",
+"old": "│ ? w.first ≠ q.files.current ∨ w.limit ≠ q.files.size → ■ inconsistent",
+"new": "│ ? w.first ≠ q.files.current ∨ w.limit = q.files.size → ■ inconsistent"
+},
+{
+"file": "log_delete.rails",
+"line": 23,
+"control": "remove",
+"kind": "∨ -> ∧",
+"old": "│ ? w.first ≠ q.files.current ∨ w.limit ≠ q.files.size → ■ inconsistent",
+"new": "│ ? w.first ≠ q.files.current ∧ w.limit ≠ q.files.size → ■ inconsistent"
+},
+{
+"file": "log_delete.rails",
+"line": 26,
+"control": "remove",
+"kind": "missing->deleted",
+"old": "│ ├ missing      → ■ missing",
+"new": "│ ├ missing      → ■ deleted"
+},
+{
+"file": "log_delete.rails",
+"line": 27,
+"control": "remove",
+"kind": "inconsistent->deleted",
+"old": "│ └ inconsistent → ■ inconsistent",
+"new": "│ └ inconsistent → ■ deleted"
+},
+{
+"file": "log_delete.rails",
+"line": 28,
+"control": "remove",
+"kind": "inconsistent->deleted",
+"old": "│ Δ jobs.read(q.pool.directory, key): found {j} │ missing → ■ inconsistent",
+"new": "│ Δ jobs.read(q.pool.directory, key): found {j} │ missing → ■ deleted"
+},
+{
+"file": "log_delete.rails",
+"line": 30,
+"control": "remove",
+"kind": "missing->deleted",
+"old": "│ ├ held {owner, until} → ? owner ≠ book.owner → ■ missing",
+"new": "│ ├ held {owner, until} → ? owner ≠ book.owner → ■ deleted"
+},
+{
+"file": "log_delete.rails",
+"line": 30,
+"control": "remove",
+"kind": "≠ -> =",
+"old": "│ ├ held {owner, until} → ? owner ≠ book.owner → ■ missing",
+"new": "│ ├ held {owner, until} → ? owner = book.owner → ■ missing"
+},
+{
+"file": "log_delete.rails",
+"line": 32,
+"control": "remove",
+"kind": "true -> false",
+"old": "│ Δ snapshot.read(q.pool, q.tubes, key, true)",
+"new": "│ Δ snapshot.read(q.pool, q.tubes, key, false)"
+},
+{
+"file": "log_delete.rails",
+"line": 34,
+"control": "remove",
+"kind": "inconsistent->deleted",
+"old": "│ ├ missing      → ■ inconsistent",
+"new": "│ ├ missing      → ■ deleted"
+},
+{
+"file": "log_delete.rails",
+"line": 35,
+"control": "remove",
+"kind": "inconsistent->deleted",
+"old": "│ └ inconsistent → ■ inconsistent",
+"new": "│ └ inconsistent → ■ deleted"
+},
+{
+"file": "log_delete.rails",
+"line": 38,
+"control": "remove",
+"kind": "inconsistent->deleted",
+"old": "│ ├ invalid_name            → ■ inconsistent",
+"new": "│ ├ invalid_name            → ■ deleted"
+},
+{
+"file": "log_delete.rails",
+"line": 39,
+"control": "remove",
+"kind": "inconsistent->deleted",
+"old": "│ ├ too_large               → ■ inconsistent",
+"new": "│ ├ too_large               → ■ deleted"
+},
+{
+"file": "log_delete.rails",
+"line": 40,
+"control": "remove",
+"kind": "inconsistent->deleted",
+"old": "│ ├ inconsistent            → ■ inconsistent",
+"new": "│ ├ inconsistent            → ■ deleted"
+},
+{
+"file": "log_delete.rails",
+"line": 41,
+"control": "remove",
+"kind": "stopped->deleted",
+"old": "│ └ stopped {cause, errors} → ■ stopped {cause, errors}",
+"new": "│ └ stopped {cause, errors} → ■ deleted"
+},
+{
+"file": "log_delete.rails",
+"line": 42,
+"control": "remove",
+"kind": "inconsistent->deleted",
+"old": "│ ? len(w.files) = 0 → ■ inconsistent",
+"new": "│ ? len(w.files) = 0 → ■ deleted"
+},
+{
+"file": "log_delete.rails",
+"line": 42,
+"control": "remove",
+"kind": "no guard",
+"old": "│ ? len(w.files) = 0 → ■ inconsistent",
+"new": null
+},
+{
+"file": "log_delete.rails",
+"line": 42,
+"control": "remove",
+"kind": "= -> ≠",
+"old": "│ ? len(w.files) = 0 → ■ inconsistent",
+"new": "│ ? len(w.files) ≠ 0 → ■ inconsistent"
+},
+{
+"file": "log_delete.rails",
+"line": 42,
+"control": "remove",
+"kind": "0->1",
+"old": "│ ? len(w.files) = 0 → ■ inconsistent",
+"new": "│ ? len(w.files) = 1 → ■ inconsistent"
+},
+{
+"file": "log_delete.rails",
+"line": 45,
+"control": "remove",
+"kind": "inconsistent->deleted",
+"old": "│ ├ missing      → ■ inconsistent",
+"new": "│ ├ missing      → ■ deleted"
+},
+{
+"file": "log_delete.rails",
+"line": 46,
+"control": "remove",
+"kind": "inconsistent->deleted",
+"old": "│ └ inconsistent → ■ inconsistent",
+"new": "│ └ inconsistent → ■ deleted"
+},
+{
+"file": "log_delete.rails",
+"line": 47,
+"control": "remove",
+"kind": "0->1",
+"old": "│ Δ spend.update(~w.files[0], w.limit, r, ~header)",
+"new": "│ Δ spend.update(~w.files[1], w.limit, r, ~header)"
+},
+{
+"file": "log_delete.rails",
+"line": 49,
+"control": "remove",
+"kind": "inconsistent->deleted",
+"old": "│ ├ invalid      → ■ inconsistent",
+"new": "│ ├ invalid      → ■ deleted"
+},
+{
+"file": "log_delete.rails",
+"line": 50,
+"control": "remove",
+"kind": "inconsistent->deleted",
+"old": "│ ├ inconsistent → ■ inconsistent",
+"new": "│ ├ inconsistent → ■ deleted"
+},
+{
+"file": "log_delete.rails",
+"line": 51,
+"control": "remove",
+"kind": "no_space->deleted",
+"old": "│ ├ no_space     → ■ no_space",
+"new": "│ ├ no_space     → ■ deleted"
+},
+{
+"file": "log_delete.rails",
+"line": 52,
+"control": "remove",
+"kind": "failed->deleted",
+"old": "│ └ failed       → ■ failed",
+"new": "│ └ failed       → ■ deleted"
+},
+{
+"file": "log_delete.rails",
+"line": 53,
+"control": "remove",
+"kind": "no assignment",
+"old": "│ q.files.current ← w.first",
+"new": null
+},
+{
+"file": "log_delete.rails",
+"line": 54,
+"control": "remove",
+"kind": "no assignment",
+"old": "│ q.files.written ← q.files.written +% 1",
+"new": null
+},
+{
+"file": "log_delete.rails",
+"line": 54,
+"control": "remove",
+"kind": "1->2",
+"old": "│ q.files.written ← q.files.written +% 1",
+"new": "│ q.files.written ← q.files.written +% 2"
+},
+{
+"file": "log_delete.rails",
+"line": 55,
+"control": "remove",
+"kind": "end deleted->missing",
+"old": "│ ■ deleted",
+"new": "│ ■ missing"
+},
+{
+"file": "log_journal.rails",
+"line": 100,
+"control": "erase",
+"kind": "deleted->missing",
+"old": "│ │ ┆ ├ deleted      → ■ deleted",
+"new": "│ │ ┆ ├ deleted      → ■ missing"
+},
+{
+"file": "log_journal.rails",
+"line": 101,
+"control": "erase",
+"kind": "missing->deleted",
+"old": "│ │ ┆ ├ missing      → ■ missing",
+"new": "│ │ ┆ ├ missing      → ■ deleted"
+},
+{
+"file": "log_journal.rails",
+"line": 102,
+"control": "erase",
+"kind": "blocked->deleted",
+"old": "│ │ ┆ └ inconsistent → ■ blocked {problem.inconsistent}",
+"new": "│ │ ┆ └ inconsistent → ■ deleted"
+},
+{
+"file": "log_journal.rails",
+"line": 106,
+"control": "erase",
+"kind": "deleted->missing",
+"old": "│   ┆ ├ deleted                 → ■ deleted",
+"new": "│   ┆ ├ deleted                 → ■ missing"
+},
+{
+"file": "log_journal.rails",
+"line": 107,
+"control": "erase",
+"kind": "missing->deleted",
+"old": "│   ┆ ├ missing                 → ■ missing",
+"new": "│   ┆ ├ missing                 → ■ deleted"
+},
+{
+"file": "log_journal.rails",
+"line": 108,
+"control": "erase",
+"kind": "blocked->deleted",
+"old": "│   ┆ ├ inconsistent            → ■ blocked {problem.inconsistent}",
+"new": "│   ┆ ├ inconsistent            → ■ deleted"
+},
+{
+"file": "log_journal.rails",
+"line": 109,
+"control": "erase",
+"kind": "blocked->deleted",
+"old": "│   ┆ ├ stopped {cause, errors} → ■ blocked {problem.stopped {cause, errors}}",
+"new": "│   ┆ ├ stopped {cause, errors} → ■ deleted"
+},
+{
+"file": "log_journal.rails",
+"line": 110,
+"control": "erase",
+"kind": "blocked->deleted",
+"old": "│   ┆ ├ no_space                → ■ blocked {problem.no_space}",
+"new": "│   ┆ ├ no_space                → ■ deleted"
+},
+{
+"file": "log_journal.rails",
+"line": 111,
+"control": "erase",
+"kind": "blocked->deleted",
+"old": "│   ┆ └ failed                  → ■ blocked {problem.failed}",
+"new": "│   ┆ └ failed                  → ■ deleted"
+},
+{
+"file": "log_journal.rails",
+"line": 122,
+"control": "remove",
+"kind": "blocked->deleted",
+"old": "│ Δ line.status: running │ blocked {prior} → ■ blocked {prior}",
+"new": "│ Δ line.status: running │ blocked {prior} → ■ deleted"
+},
+{
+"file": "log_journal.rails",
+"line": 124,
+"control": "remove",
+"kind": "deleted->missing",
+"old": "│ ├ deleted → ■ deleted",
+"new": "│ ├ deleted → ■ missing"
+},
+{
+"file": "log_journal.rails",
+"line": 125,
+"control": "remove",
+"kind": "missing->deleted",
+"old": "│ ├ missing → ■ missing",
+"new": "│ ├ missing → ■ deleted"
+},
+{
+"file": "log_journal.rails",
+"line": 127,
+"control": "remove",
+"kind": "no assignment",
+"old": "│   ┆ line.status ← state.blocked {cause}",
+"new": null
+}
+]

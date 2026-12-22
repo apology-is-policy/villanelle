@@ -1,0 +1,690 @@
+[
+{
+"file": "log_change.rails",
+"line": 19,
+"control": "reserve",
+"kind": "reserved->inconsistent",
+"old": "│ ├ reserved                → ■ reserved",
+"new": "│ ├ reserved                → ■ inconsistent"
+},
+{
+"file": "log_change.rails",
+"line": 20,
+"control": "reserve",
+"kind": "inconsistent->reserved",
+"old": "│ ├ invalid_name            → ■ inconsistent",
+"new": "│ ├ invalid_name            → ■ reserved"
+},
+{
+"file": "log_change.rails",
+"line": 21,
+"control": "reserve",
+"kind": "inconsistent->reserved",
+"old": "│ ├ too_large               → ■ inconsistent",
+"new": "│ ├ too_large               → ■ reserved"
+},
+{
+"file": "log_change.rails",
+"line": 22,
+"control": "reserve",
+"kind": "inconsistent->reserved",
+"old": "│ ├ inconsistent            → ■ inconsistent",
+"new": "│ ├ inconsistent            → ■ reserved"
+},
+{
+"file": "log_change.rails",
+"line": 23,
+"control": "reserve",
+"kind": "stopped->reserved",
+"old": "│ └ stopped {cause, errors} → ■ stopped {cause, errors}",
+"new": "│ └ stopped {cause, errors} → ■ reserved"
+},
+{
+"file": "log_change.rails",
+"line": 29,
+"control": "publish",
+"kind": "inconsistent->written",
+"old": "│ ? len(w.files) = 0 → ■ inconsistent",
+"new": "│ ? len(w.files) = 0 → ■ written"
+},
+{
+"file": "log_change.rails",
+"line": 29,
+"control": "publish",
+"kind": "no guard",
+"old": "│ ? len(w.files) = 0 → ■ inconsistent",
+"new": null
+},
+{
+"file": "log_change.rails",
+"line": 29,
+"control": "publish",
+"kind": "= -> ≠",
+"old": "│ ? len(w.files) = 0 → ■ inconsistent",
+"new": "│ ? len(w.files) ≠ 0 → ■ inconsistent"
+},
+{
+"file": "log_change.rails",
+"line": 29,
+"control": "publish",
+"kind": "0->1",
+"old": "│ ? len(w.files) = 0 → ■ inconsistent",
+"new": "│ ? len(w.files) = 1 → ■ inconsistent"
+},
+{
+"file": "log_change.rails",
+"line": 30,
+"control": "publish",
+"kind": "false -> true",
+"old": "│ Δ snapshot.read(q.pool, q.tubes, key, false)",
+"new": "│ Δ snapshot.read(q.pool, q.tubes, key, true)"
+},
+{
+"file": "log_change.rails",
+"line": 32,
+"control": "publish",
+"kind": "inconsistent->written",
+"old": "│ ├ missing      → ■ inconsistent",
+"new": "│ ├ missing      → ■ written"
+},
+{
+"file": "log_change.rails",
+"line": 33,
+"control": "publish",
+"kind": "inconsistent->written",
+"old": "│ └ inconsistent → ■ inconsistent",
+"new": "│ └ inconsistent → ■ written"
+},
+{
+"file": "log_change.rails",
+"line": 34,
+"control": "publish",
+"kind": "0->1",
+"old": "│ Δ spend.update(~w.files[0], w.limit, r, ~header)",
+"new": "│ Δ spend.update(~w.files[1], w.limit, r, ~header)"
+},
+{
+"file": "log_change.rails",
+"line": 36,
+"control": "publish",
+"kind": "inconsistent->written",
+"old": "│ ├ invalid      → ■ inconsistent",
+"new": "│ ├ invalid      → ■ written"
+},
+{
+"file": "log_change.rails",
+"line": 37,
+"control": "publish",
+"kind": "inconsistent->written",
+"old": "│ ├ inconsistent → ■ inconsistent",
+"new": "│ ├ inconsistent → ■ written"
+},
+{
+"file": "log_change.rails",
+"line": 38,
+"control": "publish",
+"kind": "no_space->written",
+"old": "│ ├ no_space     → ■ no_space",
+"new": "│ ├ no_space     → ■ written"
+},
+{
+"file": "log_change.rails",
+"line": 39,
+"control": "publish",
+"kind": "failed->written",
+"old": "│ └ failed       → ■ failed",
+"new": "│ └ failed       → ■ written"
+},
+{
+"file": "log_change.rails",
+"line": 40,
+"control": "publish",
+"kind": "no assignment",
+"old": "│ q.files.current ← w.first",
+"new": null
+},
+{
+"file": "log_change.rails",
+"line": 41,
+"control": "publish",
+"kind": "no assignment",
+"old": "│ q.files.written ← q.files.written +% 1",
+"new": null
+},
+{
+"file": "log_change.rails",
+"line": 41,
+"control": "publish",
+"kind": "1->2",
+"old": "│ q.files.written ← q.files.written +% 1",
+"new": "│ q.files.written ← q.files.written +% 2"
+},
+{
+"file": "log_change.rails",
+"line": 42,
+"control": "publish",
+"kind": "end written->inconsistent",
+"old": "│ ■ written",
+"new": "│ ■ inconsistent"
+},
+{
+"file": "log_change.rails",
+"line": 56,
+"control": "alter",
+"kind": "inconsistent->buried",
+"old": "│ ? w.first ≠ q.files.current ∨ w.limit ≠ q.files.size → ■ inconsistent",
+"new": "│ ? w.first ≠ q.files.current ∨ w.limit ≠ q.files.size → ■ buried"
+},
+{
+"file": "log_change.rails",
+"line": 56,
+"control": "alter",
+"kind": "no guard",
+"old": "│ ? w.first ≠ q.files.current ∨ w.limit ≠ q.files.size → ■ inconsistent",
+"new": null
+},
+{
+"file": "log_change.rails",
+"line": 56,
+"control": "alter",
+"kind": "≠ -> =",
+"old": "│ ? w.first ≠ q.files.current ∨ w.limit ≠ q.files.size → ■ inconsistent",
+"new": "│ ? w.first = q.files.current ∨ w.limit ≠ q.files.size → ■ inconsistent"
+},
+{
+"file": "log_change.rails",
+"line": 56,
+"control": "alter",
+"kind": "≠ -> =",
+"old": "│ ? w.first ≠ q.files.current ∨ w.limit ≠ q.files.size → ■ inconsistent",
+"new": "│ ? w.first ≠ q.files.current ∨ w.limit = q.files.size → ■ inconsistent"
+},
+{
+"file": "log_change.rails",
+"line": 56,
+"control": "alter",
+"kind": "∨ -> ∧",
+"old": "│ ? w.first ≠ q.files.current ∨ w.limit ≠ q.files.size → ■ inconsistent",
+"new": "│ ? w.first ≠ q.files.current ∧ w.limit ≠ q.files.size → ■ inconsistent"
+},
+{
+"file": "log_change.rails",
+"line": 59,
+"control": "alter",
+"kind": "missing->buried",
+"old": "│ ├ missing      → ■ missing",
+"new": "│ ├ missing      → ■ buried"
+},
+{
+"file": "log_change.rails",
+"line": 60,
+"control": "alter",
+"kind": "inconsistent->buried",
+"old": "│ └ inconsistent → ■ inconsistent",
+"new": "│ └ inconsistent → ■ buried"
+},
+{
+"file": "log_change.rails",
+"line": 61,
+"control": "alter",
+"kind": "≠ -> =",
+"old": "│ log: bool := Δ op: touch → false │ bury → true │ release {p, d, t} → d ≠ 0",
+"new": "│ log: bool := Δ op: touch → false │ bury → true │ release {p, d, t} → d = 0"
+},
+{
+"file": "log_change.rails",
+"line": 61,
+"control": "alter",
+"kind": "true -> false",
+"old": "│ log: bool := Δ op: touch → false │ bury → true │ release {p, d, t} → d ≠ 0",
+"new": "│ log: bool := Δ op: touch → false │ bury → false │ release {p, d, t} → d ≠ 0"
+},
+{
+"file": "log_change.rails",
+"line": 61,
+"control": "alter",
+"kind": "false -> true",
+"old": "│ log: bool := Δ op: touch → false │ bury → true │ release {p, d, t} → d ≠ 0",
+"new": "│ log: bool := Δ op: touch → true │ bury → true │ release {p, d, t} → d ≠ 0"
+},
+{
+"file": "log_change.rails",
+"line": 61,
+"control": "alter",
+"kind": "0->1",
+"old": "│ log: bool := Δ op: touch → false │ bury → true │ release {p, d, t} → d ≠ 0",
+"new": "│ log: bool := Δ op: touch → false │ bury → true │ release {p, d, t} → d ≠ 1"
+},
+{
+"file": "log_change.rails",
+"line": 63,
+"control": "alter",
+"kind": "first slot",
+"old": "│ ┆ Δ held.owned(q.pool, q.tubes.states[slot], book, key)",
+"new": "│ ┆ Δ held.owned(q.pool, q.tubes.states[0], book, key)"
+},
+{
+"file": "log_change.rails",
+"line": 65,
+"control": "alter",
+"kind": "missing->buried",
+"old": "│ ┆ ├ missing      → ■ missing",
+"new": "│ ┆ ├ missing      → ■ buried"
+},
+{
+"file": "log_change.rails",
+"line": 66,
+"control": "alter",
+"kind": "inconsistent->buried",
+"old": "│ ┆ └ inconsistent → ■ inconsistent",
+"new": "│ ┆ └ inconsistent → ■ buried"
+},
+{
+"file": "log_change.rails",
+"line": 69,
+"control": "alter",
+"kind": "overflow->buried",
+"old": "│ ┆ │ ┆ Δ schedule.deadline(now, delay): at │ overflow → ■ overflow",
+"new": "│ ┆ │ ┆ Δ schedule.deadline(now, delay): at │ overflow → ■ buried"
+},
+{
+"file": "log_change.rails",
+"line": 69,
+"control": "alter",
+"kind": "no call",
+"old": "│ ┆ │ ┆ Δ schedule.deadline(now, delay): at │ overflow → ■ overflow",
+"new": null
+},
+{
+"file": "log_change.rails",
+"line": 71,
+"control": "alter",
+"kind": "inconsistent->buried",
+"old": "│ ┆ └ touch → ■ inconsistent",
+"new": "│ ┆ └ touch → ■ buried"
+},
+{
+"file": "log_change.rails",
+"line": 74,
+"control": "alter",
+"kind": "inconsistent->buried",
+"old": "│ ┆ ├ inconsistent            → ■ inconsistent",
+"new": "│ ┆ ├ inconsistent            → ■ buried"
+},
+{
+"file": "log_change.rails",
+"line": 75,
+"control": "alter",
+"kind": "stopped->buried",
+"old": "│ ┆ └ stopped {cause, errors} → ■ stopped {cause, errors}",
+"new": "│ ┆ └ stopped {cause, errors} → ■ buried"
+},
+{
+"file": "log_change.rails",
+"line": 77,
+"control": "alter",
+"kind": "touched->buried",
+"old": "│ ├ touched {time} → ■ touched {time}",
+"new": "│ ├ touched {time} → ■ buried"
+},
+{
+"file": "log_change.rails",
+"line": 81,
+"control": "alter",
+"kind": "inconsistent->buried",
+"old": "│ │ ┆ ? log → ■ inconsistent",
+"new": "│ │ ┆ ? log → ■ buried"
+},
+{
+"file": "log_change.rails",
+"line": 81,
+"control": "alter",
+"kind": "no guard",
+"old": "│ │ ┆ ? log → ■ inconsistent",
+"new": null
+},
+{
+"file": "log_change.rails",
+"line": 82,
+"control": "alter",
+"kind": "end missing->buried",
+"old": "│ │ ┆ ■ missing",
+"new": "│ │ ┆ ■ buried"
+},
+{
+"file": "log_change.rails",
+"line": 84,
+"control": "alter",
+"kind": "inconsistent->buried",
+"old": "│ │ ┆ ? log → ■ inconsistent",
+"new": "│ │ ┆ ? log → ■ buried"
+},
+{
+"file": "log_change.rails",
+"line": 84,
+"control": "alter",
+"kind": "no guard",
+"old": "│ │ ┆ ? log → ■ inconsistent",
+"new": null
+},
+{
+"file": "log_change.rails",
+"line": 85,
+"control": "alter",
+"kind": "end overflow->buried",
+"old": "│ │ ┆ ■ overflow",
+"new": "│ │ ┆ ■ buried"
+},
+{
+"file": "log_change.rails",
+"line": 86,
+"control": "alter",
+"kind": "inconsistent->buried",
+"old": "│ └ inconsistent   → ■ inconsistent",
+"new": "│ └ inconsistent   → ■ buried"
+},
+{
+"file": "log_change.rails",
+"line": 87,
+"control": "alter",
+"kind": "released->buried",
+"old": "│ ? ¬log → ■ released",
+"new": "│ ? ¬log → ■ buried"
+},
+{
+"file": "log_change.rails",
+"line": 87,
+"control": "alter",
+"kind": "no guard",
+"old": "│ ? ¬log → ■ released",
+"new": null
+},
+{
+"file": "log_change.rails",
+"line": 90,
+"control": "alter",
+"kind": "inconsistent->buried",
+"old": "│ ├ inconsistent → ■ inconsistent",
+"new": "│ ├ inconsistent → ■ buried"
+},
+{
+"file": "log_change.rails",
+"line": 91,
+"control": "alter",
+"kind": "no_space->buried",
+"old": "│ ├ no_space     → ■ no_space",
+"new": "│ ├ no_space     → ■ buried"
+},
+{
+"file": "log_change.rails",
+"line": 92,
+"control": "alter",
+"kind": "failed->buried",
+"old": "│ └ failed       → ■ failed",
+"new": "│ └ failed       → ■ buried"
+},
+{
+"file": "log_change.rails",
+"line": 93,
+"control": "alter",
+"kind": "buried->released",
+"old": "│ Δ op: bury → ■ buried │ release → ■ released │ touch → ■ inconsistent",
+"new": "│ Δ op: bury → ■ released │ release → ■ released │ touch → ■ inconsistent"
+},
+{
+"file": "log_change.rails",
+"line": 93,
+"control": "alter",
+"kind": "released->buried",
+"old": "│ Δ op: bury → ■ buried │ release → ■ released │ touch → ■ inconsistent",
+"new": "│ Δ op: bury → ■ buried │ release → ■ buried │ touch → ■ inconsistent"
+},
+{
+"file": "log_change.rails",
+"line": 93,
+"control": "alter",
+"kind": "inconsistent->buried",
+"old": "│ Δ op: bury → ■ buried │ release → ■ released │ touch → ■ inconsistent",
+"new": "│ Δ op: bury → ■ buried │ release → ■ released │ touch → ■ buried"
+},
+{
+"file": "log_journal.rails",
+"line": 141,
+"control": "modify",
+"kind": "touched->buried",
+"old": "│ │ ┆ ├ touched {time} → ■ touched {time}",
+"new": "│ │ ┆ ├ touched {time} → ■ buried"
+},
+{
+"file": "log_journal.rails",
+"line": 142,
+"control": "modify",
+"kind": "buried->released",
+"old": "│ │ ┆ ├ buried         → ■ buried",
+"new": "│ │ ┆ ├ buried         → ■ released"
+},
+{
+"file": "log_journal.rails",
+"line": 143,
+"control": "modify",
+"kind": "released->buried",
+"old": "│ │ ┆ ├ released       → ■ released",
+"new": "│ │ ┆ ├ released       → ■ buried"
+},
+{
+"file": "log_journal.rails",
+"line": 144,
+"control": "modify",
+"kind": "missing->buried",
+"old": "│ │ ┆ ├ missing        → ■ missing",
+"new": "│ │ ┆ ├ missing        → ■ buried"
+},
+{
+"file": "log_journal.rails",
+"line": 145,
+"control": "modify",
+"kind": "overflow->buried",
+"old": "│ │ ┆ ├ overflow       → ■ overflow",
+"new": "│ │ ┆ ├ overflow       → ■ buried"
+},
+{
+"file": "log_journal.rails",
+"line": 146,
+"control": "modify",
+"kind": "blocked->buried",
+"old": "│ │ ┆ └ inconsistent   → ■ blocked {problem.inconsistent}",
+"new": "│ │ ┆ └ inconsistent   → ■ buried"
+},
+{
+"file": "log_journal.rails",
+"line": 150,
+"control": "modify",
+"kind": "touched->buried",
+"old": "│   ┆ ├ touched {time}          → ■ touched {time}",
+"new": "│   ┆ ├ touched {time}          → ■ buried"
+},
+{
+"file": "log_journal.rails",
+"line": 151,
+"control": "modify",
+"kind": "buried->released",
+"old": "│   ┆ ├ buried                  → ■ buried",
+"new": "│   ┆ ├ buried                  → ■ released"
+},
+{
+"file": "log_journal.rails",
+"line": 152,
+"control": "modify",
+"kind": "released->buried",
+"old": "│   ┆ ├ released                → ■ released",
+"new": "│   ┆ ├ released                → ■ buried"
+},
+{
+"file": "log_journal.rails",
+"line": 153,
+"control": "modify",
+"kind": "missing->buried",
+"old": "│   ┆ ├ missing                 → ■ missing",
+"new": "│   ┆ ├ missing                 → ■ buried"
+},
+{
+"file": "log_journal.rails",
+"line": 154,
+"control": "modify",
+"kind": "overflow->buried",
+"old": "│   ┆ ├ overflow                → ■ overflow",
+"new": "│   ┆ ├ overflow                → ■ buried"
+},
+{
+"file": "log_journal.rails",
+"line": 155,
+"control": "modify",
+"kind": "blocked->buried",
+"old": "│   ┆ ├ inconsistent            → ■ blocked {problem.inconsistent}",
+"new": "│   ┆ ├ inconsistent            → ■ buried"
+},
+{
+"file": "log_journal.rails",
+"line": 156,
+"control": "modify",
+"kind": "blocked->buried",
+"old": "│   ┆ ├ stopped {cause, errors} → ■ blocked {problem.stopped {cause, errors}}",
+"new": "│   ┆ ├ stopped {cause, errors} → ■ buried"
+},
+{
+"file": "log_journal.rails",
+"line": 157,
+"control": "modify",
+"kind": "blocked->buried",
+"old": "│   ┆ ├ no_space                → ■ blocked {problem.no_space}",
+"new": "│   ┆ ├ no_space                → ■ buried"
+},
+{
+"file": "log_journal.rails",
+"line": 158,
+"control": "modify",
+"kind": "blocked->buried",
+"old": "│   ┆ └ failed                  → ■ blocked {problem.failed}",
+"new": "│   ┆ └ failed                  → ■ buried"
+},
+{
+"file": "log_journal.rails",
+"line": 168,
+"control": "alter",
+"kind": "blocked->buried",
+"old": "│ Δ line.status: running │ blocked {prior} → ■ blocked {prior}",
+"new": "│ Δ line.status: running │ blocked {prior} → ■ buried"
+},
+{
+"file": "log_journal.rails",
+"line": 170,
+"control": "alter",
+"kind": "touched->buried",
+"old": "│ ├ touched {time} → ■ touched {time}",
+"new": "│ ├ touched {time} → ■ buried"
+},
+{
+"file": "log_journal.rails",
+"line": 171,
+"control": "alter",
+"kind": "buried->released",
+"old": "│ ├ buried         → ■ buried",
+"new": "│ ├ buried         → ■ released"
+},
+{
+"file": "log_journal.rails",
+"line": 172,
+"control": "alter",
+"kind": "released->buried",
+"old": "│ ├ released       → ■ released",
+"new": "│ ├ released       → ■ buried"
+},
+{
+"file": "log_journal.rails",
+"line": 173,
+"control": "alter",
+"kind": "missing->buried",
+"old": "│ ├ missing        → ■ missing",
+"new": "│ ├ missing        → ■ buried"
+},
+{
+"file": "log_journal.rails",
+"line": 174,
+"control": "alter",
+"kind": "overflow->buried",
+"old": "│ ├ overflow       → ■ overflow",
+"new": "│ ├ overflow       → ■ buried"
+},
+{
+"file": "log_journal.rails",
+"line": 176,
+"control": "alter",
+"kind": "no assignment",
+"old": "│   ┆ line.status ← state.blocked {cause}",
+"new": null
+},
+{
+"file": "ownership.rails",
+"line": 133,
+"control": "alter_ticket",
+"kind": "inconsistent->buried",
+"old": "│ ? slot ≥ len(q.tubes.states) → ■ inconsistent",
+"new": "│ ? slot ≥ len(q.tubes.states) → ■ buried"
+},
+{
+"file": "ownership.rails",
+"line": 133,
+"control": "alter_ticket",
+"kind": "no guard",
+"old": "│ ? slot ≥ len(q.tubes.states) → ■ inconsistent",
+"new": null
+},
+{
+"file": "ownership.rails",
+"line": 133,
+"control": "alter_ticket",
+"kind": "≥ -> >",
+"old": "│ ? slot ≥ len(q.tubes.states) → ■ inconsistent",
+"new": "│ ? slot > len(q.tubes.states) → ■ inconsistent"
+},
+{
+"file": "ownership.rails",
+"line": 136,
+"control": "alter_ticket",
+"kind": "missing->buried",
+"old": "│ │ ┆ Δ jobs.read(q.pool.directory, key): found {j} │ missing → ■ missing",
+"new": "│ │ ┆ Δ jobs.read(q.pool.directory, key): found {j} │ missing → ■ buried"
+},
+{
+"file": "ownership.rails",
+"line": 137,
+"control": "alter_ticket",
+"kind": "missing->buried",
+"old": "│ │ ┆ ? j.tube ≠ q.tubes.states[slot].number → ■ missing",
+"new": "│ │ ┆ ? j.tube ≠ q.tubes.states[slot].number → ■ buried"
+},
+{
+"file": "ownership.rails",
+"line": 137,
+"control": "alter_ticket",
+"kind": "no guard",
+"old": "│ │ ┆ ? j.tube ≠ q.tubes.states[slot].number → ■ missing",
+"new": null
+},
+{
+"file": "ownership.rails",
+"line": 137,
+"control": "alter_ticket",
+"kind": "≠ -> =",
+"old": "│ │ ┆ ? j.tube ≠ q.tubes.states[slot].number → ■ missing",
+"new": "│ │ ┆ ? j.tube = q.tubes.states[slot].number → ■ missing"
+},
+{
+"file": "ownership.rails",
+"line": 137,
+"control": "alter_ticket",
+"kind": "first slot",
+"old": "│ │ ┆ ? j.tube ≠ q.tubes.states[slot].number → ■ missing",
+"new": "│ │ ┆ ? j.tube ≠ q.tubes.states[0].number → ■ missing"
+}
+]
