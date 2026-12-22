@@ -355,6 +355,45 @@ d.ok ▷ ■ got {pair⟨u32⟩ {v, id}, choice⟨u8⟩.some {7}}
     }
 }
 
+/// The same for the types of a program. The outcome type of a captured
+/// control has the name of the control.
+#[test]
+fn two_types_with_one_symbol_name_are_refused() {
+    use villanelle_v2::codegen::check_symbol_names;
+    let use_of_none = "control f(a : u32) ■ { value {v : u32} }\n⊤ ▷ ■ value {a}\n";
+    let captured = "outcome pair_27e8_u32_27e9_ {on {} │ off {}}
+
+control pair⟨u32⟩(a : u32) ■ { value {v : u32} }
+    ⊤ ▷ ■ value {a}
+
+control f(a : u32) ■ { value {v : u32} }
+    ⊤ ▷ r := capture pair⟨u32⟩(a)
+    ⊤ ▷ d : Δ outcome(r) ▸ value {v}
+    d.value ▷ ■ value {v}
+";
+    for (kind, source) in [
+        (
+            "structs",
+            format!(
+                "struct pair⟨u32⟩ {{v : u32}}\nstruct pair_27e8_u32_27e9_ {{v : u32}}\n{use_of_none}"
+            ),
+        ),
+        (
+            "variants",
+            format!(
+                "variant pair⟨u32⟩ {{ on | off }}\nvariant pair_27e8_u32_27e9_ {{ on | off }}\n{use_of_none}"
+            ),
+        ),
+        ("outcome types", captured.to_owned()),
+    ] {
+        let program = villanelle_v2::load(&source).unwrap_or_else(|error| panic!("{error}"));
+        let error = check_symbol_names(&program).expect_err("one symbol name");
+        assert!(error.starts_with(&format!("the {kind} `")), "{error}");
+        assert!(error.contains("have one symbol name"), "{error}");
+        assert_eq!(emit_llvm(&program, 64), Err(error));
+    }
+}
+
 /// Review finding RB16: a field or a parameter named by a word of C, by a
 /// name that begins with `_`, or in capitals is written in the C interface
 /// by `codegen::c_name`, and a C host reads the fields by those names; two

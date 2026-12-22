@@ -70,17 +70,6 @@ impl resolve::Instances for Recorder<'_> {
         Ok(instance)
     }
 
-    fn instance(
-        &self,
-        name: &str,
-        member: Option<&str>,
-        arguments: &[Option<Type>],
-    ) -> Result<String, (&'static str, String)> {
-        let instance = resolve::Instances::instance(self.instances, name, member, arguments)?;
-        self.record(name, &instance);
-        Ok(instance)
-    }
-
     fn instance_of(&self, instance: &str, name: &str) -> bool {
         let is = resolve::Instances::instance_of(self.instances, instance, name);
         if is {
