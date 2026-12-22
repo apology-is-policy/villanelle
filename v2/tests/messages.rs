@@ -324,3 +324,76 @@ pub control sample() ■ answer {s: string}
         ]
     );
 }
+
+/// A counterexample is a run, and a name that the run never gave a value has
+/// none in it ([M2]). A report said `k = 0` and `v = 0` of such names.
+#[test]
+fn a_counterexample_shows_the_names_that_have_a_value_rc59() {
+    let refusal = |source: &str| {
+        let program = villanelle_v2::load(source).expect("a program");
+        check::check(&program).err().expect("a refusal").to_string()
+    };
+    let decided = "\
+extern control e() ■ { ok {v : u8} │ no {} } uses io
+control c(x : u8, z : u8) ■ { some {n : u8} } uses io
+⊤ ▷ t : ? x ≥ 1
+t.true ▷ k : u8 := z
+¬t.true ▷ g : u8 := z
+⊤ ▷ d : Δ e() ▸ ok {v} │ no {}
+⊤ ▷ ■ some {200 ÷ z}
+";
+    assert_eq!(
+        refusal(decided),
+        "c:7: divisor may be zero [P5] — on history [t.false, d.no] with g = 0, x = 0, z = 0"
+    );
+    assert_eq!(
+        refusal(&decided.replace("⊤ ▷ ■ some {200 ÷ z}", "t.true ∧ d.ok ▷ ■ some {200 ÷ z}")),
+        "c:7: divisor may be zero [P5] — on history [t.true, d.ok] with k = 0, v = 0, x = 1, z = 0"
+    );
+    // A name of a boundary or of a loop's body is gone after it.
+    let boundary = "\
+control c(n : u8) ■ { some {k : u8} } uses io
+⊤ ▷ b : boundary {
+    ⊤ ▷ v : u8 := n
+} contingency (m : string) {
+    ⊤ ▷ ⊥
+}
+⊤ ▷ ■ some {10 ÷ n}
+";
+    assert_eq!(
+        refusal(boundary),
+        "c:7: divisor may be zero [P5] — on history [b.done] with n = 0"
+    );
+    let in_a_loop = "\
+control c(n : u8) ■ { some {k : u8} } uses io
+⊤ ▷ ~w : u8 := 1
+⊤ ▷ l : ↻ turn(i : u8 := 0) {
+    ⊤ ▷ b : boundary {
+        ⊤ ▷ ~v : u8 := n
+        ⊤ ▷ v ← 3
+        ⊤ ▷ w ← 2
+    } contingency (m : string) {
+        ⊤ ▷ ⊥
+    }
+    ⊤ ▷ □ stop {}
+} ▸ stop {}
+⊤ ▷ ■ some {10 ÷ n}
+";
+    assert_eq!(
+        refusal(in_a_loop),
+        "c:13: divisor may be zero [P5] — on history [l.stop, b.done] with n = 0, w = 2"
+    );
+    // The same for the length of a name ([M7]), and no remark compares it.
+    let vector = "\
+control c(x : u8, y : [i16]) ⊢ len(y) = 3 ■ { some {n : usize} }
+⊤ ▷ t : ? x ≥ 1
+t.true ▷ ~m : [i16] := y
+t.true ▷ ⊢ len(m) = 3
+⊤ ▷ m[1] ← 4
+⊤ ▷ ■ some {0}
+";
+    assert_eq!(
+        refusal(vector),
+        "c:5: `m` may not be bound on this history [O2] — on history [t.false] with len(y) = 3, x = 0"
+    );
+}
