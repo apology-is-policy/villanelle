@@ -63,17 +63,22 @@ fn public_source() -> String {
     format!("import \"../library/ordering.rails\" as ordering\n{PARCELS}")
 }
 
-#[test]
-fn the_public_sort_returns_every_owner_in_stable_order_at_both_widths() {
-    let mut source = public_source();
-    let elaborated = surface::elaborate_with_files(CONSUMER, &mut |path| {
+/// Reads `source` as a file beside this one, with the library that it imports.
+fn elaborate_consumer(source: &str) -> surface::Elaborated {
+    surface::elaborate_with_files(CONSUMER, &mut |path| {
         if path == CONSUMER {
-            Ok(source.clone())
+            Ok(source.to_string())
         } else {
             std::fs::read_to_string(path).map_err(|error| error.to_string())
         }
     })
-    .unwrap();
+    .unwrap()
+}
+
+#[test]
+fn the_public_sort_returns_every_owner_in_stable_order_at_both_widths() {
+    let mut source = public_source();
+    let elaborated = elaborate_consumer(&source);
     let imported = elaborated.resolve().unwrap();
     let mut core = elaborated.closed_program().unwrap().print();
     let proof = check::check(&villanelle_v2::load(&core).unwrap()).unwrap();
@@ -244,4 +249,37 @@ fn repair_sorts_stably_and_its_use_on_a_normal_schedule_is_observable() {
     let report = script::check_surface_entry(ordering::ENTRY, &direct);
     assert_eq!((report.runs, report.compared), (2, 2));
     assert!(report.failures.is_empty(), "{:?}", report.failures);
+}
+
+/// RB36: the merge says that nothing changes its rule, of whatever kind the
+/// type of the rule is. Only for a `copy struct` it did, and for any other
+/// the loop of the merge read the rule for every element.
+#[test]
+fn a_merge_reads_its_rule_once_rb36() {
+    let source = |kind: &str, field: &str, value: &str| {
+        public_source()
+            .replace(
+                "struct by_rank {descending: bool}",
+                &format!("{kind}by_rank {{{field}descending: bool}}"),
+            )
+            .replace("by_rank {down}", &format!("by_rank {{{value}down}}"))
+    };
+    for (kind, field, value, size) in [
+        ("copy struct ", "", "", 1),
+        ("struct ", "", "", 1),
+        ("struct ", "name: string, ", "\"rule\", ", 32),
+    ] {
+        let source = source(kind, field, value);
+        let typed = elaborate_consumer(&source).resolve().unwrap();
+        check::check(&typed).unwrap().revalidate().unwrap();
+        let ir = codegen::emit_llvm(&typed, 64).unwrap();
+        let merge = ir
+            .split("\ndefine ")
+            .find(|function| function.contains("\nfront.loop:"))
+            .expect("the merge of the library");
+        let signature = merge.lines().next().unwrap();
+        let align = if size == 1 { 1 } else { 8 };
+        let rule = format!("ptr noalias readonly align {align} dereferenceable({size}) %rule");
+        assert!(signature.contains(&rule), "{signature}");
+    }
 }

@@ -73,7 +73,8 @@ worst is 1.252. Two workloads are over 1.2 in both link orders of a
 machine: random ranks at 4,096 rows on the two EPYC 9V74 machines, at
 1.205 and 1.208 ascending on one and 1.217 and 1.221 descending on the
 other. The other six are over in one link order and at 0.79 to 1.20 in the
-other. That gap is open. On the two EPYC machines the inserting patterns
+other. That gap was open here and is closed since 22 December 2026
+([`../merge_rule`](../merge_rule/README.md)). On the two EPYC machines the inserting patterns
 average 0.93 to 1.07 by size up to 65 rows, where most of the work is the
 insertion, and 1.03 to 1.21 from 257 rows, where most of it is merging:
 what is left belongs to the sizes that merge.
