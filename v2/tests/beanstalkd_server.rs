@@ -120,6 +120,37 @@ fn exercise(exe: &Path) {
     chosen.expect(0, "", "stopped after 1 connections with 0 errors\n");
 }
 
+/// The two clients that `both.sh` leaves out on Linux and no module above holds.
+fn lease_clients(exe: &Path, dir: &Path) {
+    for (name, connections) in [("cross_lease", 3), ("copy_lifetime", 3)] {
+        let client = dir.join(name);
+        let build = Command::new("rustc")
+            .args(["--edition", "2024", "-o"])
+            .arg(&client)
+            .arg(format!("applications/beanstalkd/tests/{name}.rs"))
+            .output()
+            .unwrap();
+        assert!(
+            build.status.success(),
+            "{}",
+            String::from_utf8_lossy(&build.stderr)
+        );
+        let mut server = Server::spawn(exe, &["-p0", "-z", "8388608"]);
+        let run = Command::new(&client)
+            .arg(server.address().to_string())
+            .output()
+            .unwrap();
+        assert!(
+            run.status.success(),
+            "{name}: {}",
+            String::from_utf8_lossy(&run.stderr)
+        );
+        server.signal("-TERM");
+        let end = format!("stopped after {connections} connections with 0 errors\n");
+        server.expect(0, "", &end);
+    }
+}
+
 #[test]
 fn the_queue_process_checks_options_and_stops_with_an_unfinished_request() {
     let dir = std::env::temp_dir().join(format!("vn2_server_{}", std::process::id()));
@@ -137,6 +168,7 @@ fn the_queue_process_checks_options_and_stops_with_an_unfinished_request() {
         String::from_utf8_lossy(&build.stderr)
     );
     exercise(&exe);
+    lease_clients(&exe, &dir);
     fs::remove_dir_all(dir).unwrap();
 }
 

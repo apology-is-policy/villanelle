@@ -1,5 +1,6 @@
 import "queues.rails" as queues
 import "schedule.rails" as schedule
+import "tube_minimum.rails" as scan
 
 pub copy variant plan: idle │ at {time: i64}
 
@@ -15,6 +16,19 @@ pub control read(t: &schedule.tube) ■ found {wake: plan}
 │ Δ t.service
 │ ├ active                   → ■ found {plan.at {head.rank}}
 │ └ paused {duration, pause} → ■ found {plan.at {? head.rank < pause → head.rank │ pause}}
+╵
+
+┄ Across tubes each clock reads the earliest delay or pause.
+pub control first(v: &scan.heads) ■ found {wake: plan}
+│ Δ v.delay
+│ ├ item {job}
+│ └ none →
+│   ┆ Δ v.pause
+│   ┆ ├ none     → ■ found {plan.idle}
+│   ┆ └ item {p} → ■ found {plan.at {p.rank}}
+│ Δ v.pause
+│ ├ none     → ■ found {plan.at {job.rank}}
+│ └ item {p} → ■ found {plan.at {? job.rank < p.rank → job.rank │ p.rank}}
 ╵
 
 ┄ A cancelled or delayed deadline can leave the old alarm in place.

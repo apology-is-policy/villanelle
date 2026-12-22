@@ -79,10 +79,12 @@ control resume(q: &~table, d: &~catalog.directory, now: i64) ■ ready │ incon
 pub control select(q: &~table, d: &~catalog.directory, how: scan.query)
     ■ found {value: scan.heads} │ inconsistent
 │ Δ how
+│ ├ timers
 │ ├ look
-│ └ resume {now} → Δ resume(~q, ~d, now): ready │ inconsistent → ■ inconsistent
+│ ├ resume {now} → Δ resume(~q, ~d, now): ready │ inconsistent → ■ inconsistent
+│ └ offer {now}  → Δ resume(~q, ~d, now): ready │ inconsistent → ■ inconsistent
 │ Δ ranked.least(q.ready): found {r} │ inconsistent → ■ inconsistent
 │ Δ ranked.least(q.delay): found {t} │ inconsistent → ■ inconsistent
 │ Δ ranked.least(q.pause): found {p} │ inconsistent → ■ inconsistent
-│ ■ found {scan.heads {r, t, p}}
+│ forward scan.report(scan.heads {r, t, p}, how)
 ╵

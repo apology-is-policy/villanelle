@@ -1,13 +1,12 @@
 #!/bin/sh
-# Run the 44 upstream cases and seven clients on both servers.
-# tube_lifetime.rs and copy_lifetime.rs are not among them: they need
-# named tubes, which the port's server does not have yet.
+# Run the 52 upstream cases and twelve clients on both servers.
 #
-# On Linux stall.rs and reader.rs are left out. The original loses the
-# timer of a quiet connection there: conn_timeout reads the clock again,
+# On Linux stall.rs, cross_lease.rs, copy_lifetime.rs and reader.rs are
+# left out: each waits for the deadline of a quiet connection. The
+# original loses such a timer there: conn_timeout reads the clock again,
 # and where it reads the deadline itself it returns without scheduling
 # the connection again. See the README, "Running upstream tests". The
-# port runs both exercises in tests/beanstalkd_server.rs.
+# port runs the four exercises in tests/beanstalkd_server.rs.
 set -eu
 if [ "$#" -ne 2 ] || [ ! -x "$2" ]; then
     echo "usage: $0 BEANSTALKD_GIT_DIR QUEUE_EXECUTABLE" >&2
@@ -32,17 +31,22 @@ compare() {
 echo "== testserv.c"
 "$here/upstream.sh" "$1" "$2" || failed=" testserv.c"
 large=
-for name in client observe holds wake_order hangup; do
+for name in client observe holds wake_order hangup \
+    tube_lifetime cross_tube cross_watch; do
     compare "$name" "$1" "$2"
 done
 if [ "$(uname)" != Linux ]; then
-    compare stall "$1" "$2"
-    # This one raises the job size limit of both servers.
+    for name in stall cross_lease; do
+        compare "$name" "$1" "$2"
+    done
+    # These two raise the job size limit of both servers.
     large=--large
-    compare reader "$1" "$2"
+    for name in copy_lifetime reader; do
+        compare "$name" "$1" "$2"
+    done
 fi
 if [ -n "$failed" ]; then
     echo "failed:$failed" >&2
     exit 1
 fi
-echo "44 cases and $passed clients on both servers"
+echo "52 cases and $passed clients on both servers"

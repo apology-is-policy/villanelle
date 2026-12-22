@@ -4,11 +4,10 @@ The target is the job queue at upstream revision
 [`25085c5f`](https://github.com/beanstalkd/beanstalkd/tree/25085c5f).
 The loopback [server](#starting-the-server) keeps its jobs in memory, in
 any number of named tubes. It handles all the commands of the protocol
-across several TCP connections, and protocol errors. An ordinary
-`reserve` still takes jobs only from the tube `default`, also for a
-worker that watches others. See the [upstream
-tests](#running-upstream-tests) run against both servers. Persistence
-in the server remains ahead.
+across several TCP connections, and protocol errors. A worker that
+watches several tubes gets the most urgent job of them all. See the
+[upstream tests](#running-upstream-tests) run against both servers.
+Persistence in the server remains ahead.
 
 ## Reading one request
 
@@ -710,7 +709,7 @@ MACOSX_DEPLOYMENT_TARGET=15.0 CC=clang TEST_CC=gcc-15 \
     applications/beanstalkd/tests/upstream.sh "$clone" /tmp/queue
 ```
 
-Both runs printed 44 dots and `PASS`. The selection covers unknown
+Both runs printed 52 dots and `PASS`. The selection covers unknown
 commands, recovery after a long header, job size, priority and
 delay, peeking, deleting a ready job, kicking a delayed job by
 ID, job reports, tube reports and malformed requests. In
@@ -734,17 +733,23 @@ a job on close or quit. The maximum size test transmits
 of loopback traffic when running the selection. The two servers
 return `JOB_TOO_BIG` after the oversized body and its trailer.
 
-The selection covers 44 of 63 cases in `testserv.c`. Eight more
-need named tubes, two use Unix sockets and nine concern the log.
+Eight cases use named tubes: `multi_tube`, `underscore`, `2cmdpacket`,
+`stats_tube`, `reserve_with_timeout_2conns`, `list_tube`,
+`use_tube_long` and `longest_command`. To run only these, give
+`--named` after the executable.
+
+The selection covers 52 of 63 cases in `testserv.c`. Two more use
+Unix sockets and nine concern the log.
 
 `tests/both.sh "$clone" /tmp/queue` runs this selection and then the
-seven clients of the sections below that work with one tube. The job
+twelve clients of the sections below that end by themselves. The job
 `queue` of the workflow `.github/workflows/v2.yml` does the same on
 Linux for every push to `main` that changes `v2`. The programs that
 compare log files are still run by hand.
 
-On Linux the script leaves out two clients, `stall` and `reader`,
-because the original server loses timers there. `conn_timeout` (`prot.c:1861`)
+On Linux the script leaves out four clients, `stall`, `cross_lease`,
+`copy_lifetime` and `reader`. Each waits for the deadline of a quiet
+connection, and the original server loses such timers there. `conn_timeout` (`prot.c:1861`)
 takes a connection whose time has come, reads the clock again and
 stops at `deadline_at >= nanoseconds()`. The clock counts
 microseconds. Where the second reading is the deadline itself, the
@@ -754,9 +759,13 @@ Linux is cut to whole milliseconds (`linux.c`), so the server polls
 through the last one and often meets that microsecond. Forty runs of
 `stall` against the original on a hosted Linux runner lost 66 timers
 in 37 runs, each with the clock equal to the deadline. With `>` in
-place of `>=` forty runs lost none. The port takes a deadline as due
-from the reading that reaches it, and runs both exercises on Linux
-in `cargo test --test beanstalkd_server`.
+place of `>=` forty runs lost none. Of 25 runs of each client against
+the original there, 24 of `stall` failed and all of `copy_lifetime`
+and `reader`. `cross_lease`, which waits for a single such deadline,
+failed in none and is left out for the same cause. All 100 against
+the port passed. The port takes a deadline as due
+from the reading that reaches it, and runs the four exercises on
+Linux in `cargo test --test beanstalkd_server`.
 
 ## Three clients
 
@@ -1235,7 +1244,7 @@ testserv.c:330: test: strstr(line, sub)
 
 The [test](https://github.com/beanstalkd/beanstalkd/blob/25085c5f/testserv.c#L1918-L1929)
 and [report writer](https://github.com/beanstalkd/beanstalkd/blob/25085c5f/prot.c#L211-L220)
-are unchanged. This test remains outside the 44 passing cases.
+are unchanged. This test remains outside the 52 passing cases.
 
 ## Comparing the current job reports
 
@@ -1619,7 +1628,7 @@ half-written put on the second.
 
 ### A slow reader
 
-For this client only, supply `--large` after the client path
+For this client, supply `--large` after the client path
 to set both job limits to 8 MiB. From the repository root
 
 ```sh
@@ -1645,8 +1654,11 @@ offers `INSERTED 2` to the producer.
 
 ### Waiting for the next job
 
-Send `reserve\r\n` to wait for the next job in the default tube,
-or `reserve-with-timeout 3\r\n` to wait up to three seconds. A
+Send `reserve\r\n` to wait for the next job in the watched tubes,
+or `reserve-with-timeout 3\r\n` to wait up to three seconds. Among
+the ready jobs of tubes that are not paused and have a waiting
+worker, the lowest priority number goes first, then the lowest job
+number. The tube then chooses among its waiting workers in turn. A
 timeout of zero still gives a ready job a chance. A worker gets
 `RESERVED` with the job number and byte count followed by the body,
 `TIMED_OUT` if its wait expires, or `DEADLINE_SOON` if it needs
@@ -1752,6 +1764,28 @@ With a slow reader, deleting the last job still leaves the tube
 listed while the server sends the copy. The original shows this
 for both a peek and an expired reservation, and so does the port
 (oracle 16.603).
+
+## Jobs from several tubes
+
+Three clients give work to a worker that waits on several tubes. They read
+the job before any other command is sent, since a command can move the queue
+too. With the variables of [Delivery inside one command](#delivery-inside-one-command)
+
+```sh
+for c in cross_tube cross_lease cross_watch; do
+    rustc --edition 2024 -D warnings "$a/tests/$c.rs" -o "$out/$c"
+    "$a/tests/upstream.sh" "$clone" "$out/queue" "$out/$c"
+done
+```
+
+- `cross_tube` puts an earlier job on a second tube, shortens a pause, kicks
+  one tube while a delayed job waits on the other, and lets two ready jobs of
+  equal priority compete.
+- `cross_lease` hands a job on after its owner's deadline, after a delayed
+  release and after the owner quits with two jobs.
+- `cross_watch` keeps a worker on 157 tubes while the directory passes 160
+  names and shrinks again. The tube `blue` moves in the listing while a delayed
+  job waits on it.
 
 ## Named tubes in the directory
 
