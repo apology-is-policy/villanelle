@@ -8,7 +8,7 @@ pub async control start(port: u16, max_job_bytes: u64)
     ■ stopped {accepted: u64, errors: u64}
     ■ listen_failed │ service_failed │ close_failed
     uses clock.read, clock.sleep, console.write, net.accept, net.listen, net.read, net.write,
-        process.read
+        file.write, process.read
 │ Δ listener.listen(port): listening {socket, bound} │ failed → ■ listen_failed
 │ forward await run_server(▾socket, max_job_bytes, "127.0.0.1:{bound}")
 ╵
@@ -19,7 +19,7 @@ pub async control start_local(path: &[u8], max_job_bytes: u64)
     ■ stopped {accepted: u64, errors: u64}
     ■ listen_failed │ service_failed │ close_failed
     uses clock.read, clock.sleep, console.write, net.accept, net.listen, net.read, net.write,
-        process.read
+        file.write, process.read
 │ Δ listener.local(path): listening {socket} │ failed → ■ listen_failed
 │ forward await run_server(▾socket, max_job_bytes, "unix")
 ╵
@@ -27,7 +27,8 @@ pub async control start_local(path: &[u8], max_job_bytes: u64)
 async control run_server(socket: queue_listener, max_job_bytes: u64, address: string)
     ■ stopped {accepted: u64, errors: u64}
     ■ service_failed │ close_failed
-    uses clock.read, clock.sleep, console.write, net.accept, net.read, net.write, process.read
+    uses clock.read, clock.sleep, console.write, net.accept, net.read, net.write, file.write,
+        process.read
 │ limit: u32 := ? max_job_bytes > 1073741824 → 1073741824 │ u32(max_job_bytes)
 │ Δ session.create(): made {common}
 │ emit(address)

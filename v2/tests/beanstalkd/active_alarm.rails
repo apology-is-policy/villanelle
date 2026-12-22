@@ -5,7 +5,7 @@ import "../../applications/beanstalkd/session.rails" as session
 pub async control probe(socket: &queue_listener, pause: u32, total: u64)
     ■ result {code: u8, accepted: u64, errors: u64, ready: usize, delayed: usize, pause: i64}
     ■ broken
-    uses clock.read, clock.sleep, net.accept, net.read, net.write, process.read
+    uses clock.read, clock.sleep, net.accept, file.write, net.read, net.write, process.read
 │ Δ session.create(): made {common}
 │ ? pause ≠ 0 →
 │ ┆ Δ session.pause(common, 7, pause): paused │ overflow → ■ broken │ inconsistent → ■ broken
