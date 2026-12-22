@@ -76,6 +76,9 @@ fn main() {
 
     let mut inputs: Vec<Vec<u32>> = (0..repetitions).map(|_| input()).collect();
     let mut results: Vec<Vec<u32>> = Vec::with_capacity(repetitions);
+    // Its pages are touched before the timer, as the driver's are.
+    // SAFETY: the bytes are within the capacity, and no element is read.
+    unsafe { results.as_mut_ptr().write_bytes(0xff, repetitions) };
     let start = Instant::now();
     for values in inputs.iter_mut() {
         let values = std::mem::take(values);

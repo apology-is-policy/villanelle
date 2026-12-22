@@ -16,12 +16,12 @@
  * 3 overflow) and total, and the sum over all folds of 4 * total +
  * alternative, wrapping.
  */
-#include <malloc/malloc.h>
+#include "host.h"
+
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
 
 #include "module.h"
 
@@ -127,13 +127,13 @@ int main(int argc, char **argv) {
     uint64_t counted_calls = calls, counted_peak = peak - base, counted_bytes = requested;
 
     uint64_t sum = 0;
-    uint64_t start = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+    uint64_t start = nanoseconds();
     for (uint64_t r = 0; r < repetitions; r++) {
         uint32_t total = 0;
         int32_t tag = fold(hidden, &weights, targets[r], &total);
         sum += 4 * (uint64_t)total + (uint64_t)tag;
     }
-    uint64_t elapsed = clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - start;
+    uint64_t elapsed = nanoseconds() - start;
     printf("%.3f,%llu,%llu,%llu,%d,%u,%llu\n", (double)elapsed / (double)repetitions,
            (unsigned long long)counted_calls, (unsigned long long)counted_peak,
            (unsigned long long)counted_bytes, first_tag, first_total, (unsigned long long)sum);
