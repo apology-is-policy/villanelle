@@ -81,7 +81,7 @@ pub control remove(state: u8, kind: u8)
 │ Δ ticket.seed(~q, ~book, ~foreign, key, state): ready │ broken → ■ broken
 │ Δ harm(~q, key, kind): set │ broken → ■ broken
 │ Δ group(256, kind ≠ 2): opened {~w} │ broken → ■ broken
-│ Δ known.enter(~w, q.pool.directory)
+│ Δ known.enter(~w, ~q.pool.directory)
 │ ├ entered
 │ └ broken →
 │   ┆ Δ series.close(▾w, false): closed → ■ broken │ failed → ■ broken
