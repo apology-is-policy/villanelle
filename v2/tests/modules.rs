@@ -4670,3 +4670,44 @@ fn a_qualified_boolean_call_can_be_the_entire_decision_rs51() {
         "alternative of `bool`",
     );
 }
+
+#[test]
+fn grouping_a_qualified_call_keeps_its_contract_rs52() {
+    for name in ["clone", "trim", "count", "len", "flip", "push"] {
+        let control = format!("pub control {name}() ■ hit {{v:u32}}\n│ ■ hit {{7}}\n╵");
+        let function = format!("pub function {name}():bool := true");
+        for call in [
+            format!("unit.{name}()"),
+            format!("(unit.{name}())"),
+            format!("((unit.{name}()))"),
+            format!("(unit).{name}()"),
+        ] {
+            let site = format!(
+                "pub control sample() ■ answer {{n:u32}}
+│ Δ {call}: hit {{got}}
+╞═ {name}.hit: ■ answer {{got}}
+╵"
+            );
+            formatted_calls(&site, &control);
+            refused_rs29(
+                &site,
+                control.strip_prefix("pub ").unwrap(),
+                "U22",
+                "is not `pub`",
+            );
+            let test = format!(
+                "pub control sample() ■ answer {{n:u32}}
+│ Δ {call}: true → selected │ false → ■ answer {{98}}
+╞═ selected: ■ answer {{7}}
+╵"
+            );
+            formatted_calls(&test, &function);
+            refused_rs29(
+                &test,
+                function.strip_prefix("pub ").unwrap(),
+                "U22",
+                "is not `pub`",
+            );
+        }
+    }
+}

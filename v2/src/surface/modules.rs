@@ -1485,11 +1485,11 @@ impl Renamer<'_> {
 
     /// [U12, U22] Only the method spelling can have a module
     /// as its receiver. A bare call has not been resolved yet.
-    fn imported_method(&self, expr: &Expr, line: u32) -> Result<Option<String>, Error> {
+    fn imported_method(&self, expr: &Expr) -> Option<String> {
         let (head, member) = match expr {
             Expr::Len(value) | Expr::Clone(value) => {
                 let Expr::Name(head) = value.as_ref() else {
-                    return Ok(None);
+                    return None;
                 };
                 (
                     head,
@@ -1503,26 +1503,20 @@ impl Renamer<'_> {
             Expr::Count(head) => (head, "count"),
             Expr::Call(name, args) if name == super::TRIM_METHOD => {
                 let [Expr::Name(head)] = args.as_slice() else {
-                    return Ok(None);
+                    return None;
                 };
                 (head, "trim")
             }
-            _ => return Ok(None),
+            _ => return None,
         };
-        if !self.aliases.contains_key(head) {
-            return Ok(None);
-        }
-        self.qualified(
-            &format!("{head}.{member}"),
-            &[Kind::Function, Kind::Control],
-            line,
-        )
+        self.aliases
+            .contains_key(head)
+            .then(|| format!("{head}.{member}"))
     }
 
     fn expr(&mut self, expr: &mut Expr, line: u32) -> Done {
-        if let Some(name) = self.imported_method(expr, line)? {
+        if let Some(name) = self.imported_method(expr) {
             *expr = Expr::Call(name, Vec::new());
-            return Ok(());
         }
         match expr {
             Expr::Integer(_)
@@ -1965,6 +1959,18 @@ impl Renamer<'_> {
                     Some(ValueSlot::Bind { ty: Some(ty), .. }) => self.ty(ty, line)?,
                     Some(ValueSlot::Assign(name)) => self.variable(name, line)?,
                     Some(ValueSlot::AssignPlace(target)) => self.place(target, line)?,
+                }
+                // Parentheses can give the reader an expression
+                // for `unit.clone()`. It still names the same
+                // declaration as the unparenthesized call [U22].
+                if let SurfaceOperand::Expr(expr) = operand
+                    && let Some(operation) = self.imported_method(expr)
+                {
+                    *operand = SurfaceOperand::Call(SurfaceCall::Direct {
+                        mode: CallMode::Sync,
+                        operation,
+                        arguments: Vec::new(),
+                    });
                 }
                 if let SurfaceOperand::Call(call) = operand
                     && let Some(expr) = self.boolean_call(call)

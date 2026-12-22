@@ -3647,7 +3647,8 @@ impl Parser {
         match expr? {
             Expr::Call(operation, arguments)
                 if operation != interpolation::TEXT_JOIN
-                    && operation != interpolation::WRITTEN_INTERPOLATION =>
+                    && operation != interpolation::WRITTEN_INTERPOLATION
+                    && operation != TRIM_METHOD =>
             {
                 Ok(SurfaceOperand::Call(SurfaceCall::Direct {
                     mode: CallMode::Sync,
