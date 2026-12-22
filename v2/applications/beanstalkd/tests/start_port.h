@@ -77,10 +77,18 @@ static FILE *spawn_port(const char *exe, const char *address) {
                     _exit(1);
                 snprintf(sync, sizeof sync, "-f%lld", (long long)(srv.wal.syncrate / 1000000));
             }
-            if (address || !srv.wal.dir || srv.wal.filesize < 4 ||
-                falloc == wrapfalloc) {
+            if (address || !srv.wal.dir || srv.wal.filesize < 4) {
                 fputs("unsupported log test setup\n", stderr);
                 _exit(1);
+            }
+            if (falloc == wrapfalloc) {
+                /* The reference child inherits this array on fork. Send
+                 * the same three attempts to the instrumented build. */
+                char pattern[sizeof fallocpat + 1] = {0};
+                for (size_t i = 0; i < sizeof fallocpat; i++)
+                    pattern[i] = fallocpat[i] ? '1' : '0';
+                if (setenv("QUEUE_TEST_ALLOCATIONS", pattern, 1) < 0)
+                    _exit(1);
             }
             execl(exe, exe, "-p", "0", "-z", limit, "-b", srv.wal.dir,
                   "-s", bytes, sync, (char *)NULL);
