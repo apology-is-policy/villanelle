@@ -113,7 +113,7 @@ fn the_listener_reports_the_bound_port_and_consumes_only_a_live_socket() {
     check_transport(
         "tests/beanstalkd/listener.rails",
         include_str!("beanstalkd/listener.rails"),
-        3,
+        12,
     );
 }
 
@@ -672,5 +672,14 @@ fn population_windows_cover_creation_or_retirement_and_preserve_the_remaining_tu
         "../experiments/collections_review/tube_heads/population.rails",
         include_str!("../../experiments/collections_review/tube_heads/population.rails"),
         189,
+    );
+}
+
+#[test]
+fn the_file_listener_announces_readiness_and_closes_after_the_workers() {
+    check_transport(
+        "tests/beanstalkd/local.rails",
+        include_str!("beanstalkd/local.rails"),
+        24,
     );
 }

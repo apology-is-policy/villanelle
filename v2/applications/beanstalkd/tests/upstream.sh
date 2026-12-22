@@ -2,15 +2,16 @@
 # Run selected testserv.c functions on both servers. Work only in a
 # temporary export. Do not fetch, build in or edit the supplied clone.
 set -eu
-named=false
-if [ "$#" -eq 3 ] && [ "$3" = --named ]; then
-    named=true
-    set -- "$1" "$2"
+group=default
+if [ "$#" -eq 3 ]; then
+    case $3 in
+        --named|--unix) group=$3; set -- "$1" "$2" ;;
+    esac
 fi
 if [ "$#" -lt 2 ] || [ "$#" -gt 4 ] || [ ! -x "$2" ] || \
     { [ "$#" -ge 3 ] && [ ! -x "$3" ]; } || \
     { [ "$#" -eq 4 ] && [ "$4" != --large ]; }; then
-    echo "usage: $0 BEANSTALKD_GIT_DIR QUEUE_EXECUTABLE [--named | CLIENT [--large]]" >&2
+    echo "usage: $0 BEANSTALKD_GIT_DIR QUEUE_EXECUTABLE [--named | --unix | CLIENT [--large]]" >&2
     exit 2
 fi
 revision=25085c5f090031fd7110613a77fd6f816681d801
@@ -34,13 +35,16 @@ git -C "$1" archive "$revision" > "$work/source.tar"
 cd "$work"
 tar -xf source.tar
 cp "$here/start_port.h" .
-# Select the server at the SERVER macro. The included adapter also
+# Select the server at the two startup macros. The adapter also
 # records a call to enter_drain_mode before startup. Keep the tests,
 # response comparisons, timeouts and reference server unchanged.
 grep -Fxq '#define SERVER() (progname=__func__, mustforksrv())' testserv.c
+grep -Fxq '#define SERVER_UNIX() (progname=__func__, mustforksrv_unix())' testserv.c
 sed '/^#define SERVER()/c\
 #include "start_port.h"\
 #define SERVER() (progname=__func__, getenv("QUEUE_UNDER_TEST") ? start_port(getenv("QUEUE_UNDER_TEST")) : mustforksrv())
+/^#define SERVER_UNIX()/c\
+#define SERVER_UNIX() (progname=__func__, getenv("QUEUE_UNDER_TEST") ? start_local(getenv("QUEUE_UNDER_TEST")) : mustforksrv_unix())
 ' testserv.c > selected.c
 if [ -n "${QUEUE_TEST_CLIENT:-}" ]; then
     cp "$here/client.h" .
@@ -50,8 +54,10 @@ if [ -n "${QUEUE_TEST_CLIENT:-}" ]; then
     printf '\n#include "client.h"\n' >> selected.c
     set -- local_client
     echo "local client"
+elif [ "$group" = --unix ]; then
+    set -- peek_ok_unix unix_auto_removal
 else
-    if [ "$named" = true ]; then
+    if [ "$group" = --named ]; then
         set --
     else
         set -- unknown_command too_long_commandline peek_ok peek_not_found \
@@ -65,7 +71,7 @@ else
             reserve_job_ready reserve_job_delayed reserve_job_buried \
             peek_buried_kick kickjob_buried delete_reserved_by_other \
             pause unpause_tube reserve_ttr_deadline_soon reserve_job_ttr_deadline_soon \
-            close_releases_job quit_releases_job
+            close_releases_job quit_releases_job peek_ok_unix unix_auto_removal
     fi
     set -- "$@" multi_tube underscore 2cmdpacket stats_tube reserve_with_timeout_2conns \
         list_tube use_tube_long longest_command

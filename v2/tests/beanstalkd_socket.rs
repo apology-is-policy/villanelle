@@ -376,3 +376,13 @@ fn the_alarm_is_replaced_once_and_quiet_peers_have_no_timer() {
         "two listener runs, six timers, two withdrawals, four expiries\n",
     );
 }
+
+#[test]
+fn the_local_listener_keeps_its_name_and_releases_only_its_own_socket() {
+    fixture(
+        "local",
+        &[],
+        Some("applications/beanstalkd/listener.rails"),
+        "local listener, name limits, collisions, replacement, abandoned names and seventeen fault cases\n",
+    );
+}

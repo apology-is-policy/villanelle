@@ -1,8 +1,12 @@
-/* Included in the temporary copy of testserv.c at the SERVER macro.
+/* Included in the temporary copy of testserv.c at the SERVER macros.
  * Keep the original child for the reference run. For the port, read
  * the bound address instead of inheriting a socket across fork. */
 static void stop_port(void) {
     int status;
+    /* The restart test stops its first child itself. Never signal
+     * the process group from a second exit callback. */
+    if (srvpid <= 0)
+        return;
     alarm(10);
     if (kill(srvpid, SIGTERM) < 0 || waitpid(srvpid, &status, 0) != srvpid ||
         !WIFEXITED(status) || WEXITSTATUS(status) != 0) {
@@ -52,7 +56,7 @@ static void drain_port(int port) {
     exit(1);
 }
 
-static int start_port(const char *exe) {
+static FILE *spawn_port(const char *exe, const char *address) {
     int fds[2];
     char limit[32];
     snprintf(limit, sizeof limit, "%zu", job_data_size_limit);
@@ -65,7 +69,10 @@ static int start_port(const char *exe) {
         if (dup2(fds[1], STDOUT_FILENO) < 0)
             _exit(1);
         close(fds[1]);
-        execl(exe, exe, "-p", "0", "-z", limit, (char *)NULL);
+        if (address)
+            execl(exe, exe, "-l", address, "-z", limit, (char *)NULL);
+        else
+            execl(exe, exe, "-p", "0", "-z", limit, (char *)NULL);
         perror("running queue");
         _exit(1);
     }
@@ -75,7 +82,31 @@ static int start_port(const char *exe) {
         exit(1);
     }
     alarm(10);
-    FILE *stream = fdopen(fds[0], "r");
+    return fdopen(fds[0], "r");
+}
+
+static char *start_local(const char *exe) {
+    static char path[90];
+    char address[95], line[64];
+    int n = snprintf(path, sizeof path, "%s/socket", ctdir());
+    if (n < 0 || (size_t)n >= sizeof path) {
+        fputs("local test path too long\n", stderr);
+        exit(1);
+    }
+    snprintf(address, sizeof address, "unix:%s", path);
+    FILE *stream = spawn_port(exe, address);
+    if (!stream || !fgets(line, sizeof line, stream) ||
+        strcmp(line, "unix\n") || !exist(path)) {
+        fputs("no local listener\n", stderr);
+        exit(1);
+    }
+    fclose(stream);
+    alarm(0);
+    return path;
+}
+
+static int start_port(const char *exe) {
+    FILE *stream = spawn_port(exe, NULL);
     char line[64], end;
     unsigned port;
     if (!stream || !fgets(line, sizeof line, stream) ||

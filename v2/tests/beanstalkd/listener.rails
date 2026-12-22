@@ -11,6 +11,22 @@ pub control bind(port: u16)
 │ └ failed → ■ close_failed
 ╵
 
+pub control bind_local(path: [u8])
+    ■ closed │ failed │ close_failed
+    uses net.listen
+│ Δ listener.local(path): listening {socket} │ failed → ■ failed
+│ Δ listener.close(▾socket): closed → ■ closed │ failed → ■ close_failed
+╵
+
 //! run bind(0) with [queue_listen -> listening {queue_listener#1, 35291}; queue_unlisten -> closed] => done closed {35291} trace [queue_listen(0) -> listening {queue_listener#1, 35291}; queue_unlisten(queue_listener#1) -> closed]
 //! run bind(11300) with [queue_listen -> failed] => done failed {} trace [queue_listen(11300) -> failed]
 //! run bind(65535) with [queue_listen -> listening {queue_listener#2, 65535}; queue_unlisten -> failed] => done close_failed {} trace [queue_listen(65535) -> listening {queue_listener#2, 65535}; queue_unlisten(queue_listener#2) -> failed]
+//! run bind_local([]) with [queue_local -> failed] => done failed {} trace [queue_local([]) -> failed]
+//! run bind_local([0]) with [queue_local -> failed] => done failed {} trace [queue_local([0]) -> failed]
+//! run bind_local([97, 0, 98]) with [queue_local -> failed] => done failed {} trace [queue_local([97, 0, 98]) -> failed]
+//! run bind_local([113]) with [queue_local -> listening {queue_listener#1}; queue_unlisten -> closed] => done closed {} trace [queue_local([113]) -> listening {queue_listener#1}; queue_unlisten(queue_listener#1) -> closed]
+//! run bind_local([106, 111, 98, 206, 187]) with [queue_local -> listening {queue_listener#2}; queue_unlisten -> closed] => done closed {} trace [queue_local([106, 111, 98, 206, 187]) -> listening {queue_listener#2}; queue_unlisten(queue_listener#2) -> closed]
+//! run bind_local([114, 97, 119, 255]) with [queue_local -> failed] => done failed {} trace [queue_local([114, 97, 119, 255]) -> failed]
+//! run bind_local([114, 97, 119, 255]) with [queue_local -> listening {queue_listener#3}; queue_unlisten -> closed] => done closed {} trace [queue_local([114, 97, 119, 255]) -> listening {queue_listener#3}; queue_unlisten(queue_listener#3) -> closed]
+//! run bind_local([113]) with [queue_local -> listening {queue_listener#4}; queue_unlisten -> failed] => done close_failed {} trace [queue_local([113]) -> listening {queue_listener#4}; queue_unlisten(queue_listener#4) -> failed]
+//! run bind_local([106, 111, 98, 206, 187]) with [queue_local -> listening {queue_listener#5}; queue_unlisten -> failed] => done close_failed {} trace [queue_local([106, 111, 98, 206, 187]) -> listening {queue_listener#5}; queue_unlisten(queue_listener#5) -> failed]
