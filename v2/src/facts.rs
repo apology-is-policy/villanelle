@@ -1881,6 +1881,19 @@ impl Solver {
                     break;
                 }
             }
+            // An instance that leaves a choice for a term of the rows is
+            // not waited for: nothing would bound the term (RC35).
+            open.retain(|at| {
+                at.checked_sub(self.facts.len())
+                    .is_some_and(|at| matches!(self.instances[at].name, Instance::Term(_)))
+            });
+            if !open.is_empty() {
+                let Some(both) = join(self, working, open, (&mut added, &mut parts), budget) else {
+                    return limit;
+                };
+                working = both;
+                continue 'search;
+            }
 
             for (idx, seen) in added_lemmas.iter_mut().enumerate() {
                 if *seen {

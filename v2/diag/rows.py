@@ -1,6 +1,6 @@
 """rows.py VN2 PROGRAMS : the search under each setting (components defined, premises without a choice as rows)"""
 import os,re,subprocess,sys,glob,concurrent.futures as cf
-vn,root=sys.argv[1:3]; M=["00","02","10","11","12","13"]
+vn,root=sys.argv[1:3]; M=["00","02","10","12"]
 port="tube_stats retime waiting_lines buried_pool kick log_settle reserve replay issuing log_repair timeouts buried_kick park schedule store bury group_join wait_heads offer_heads tube_totals enroll global_clock local worker_counts people_totals log_change log_kick".split()
 files=[f"{root}/tests/beanstalkd/{p}.rails" for p in port]; files=[f for f in files if os.path.exists(f)]+sorted(glob.glob("v2/diag/order/*.rails"))
 def go(j):
