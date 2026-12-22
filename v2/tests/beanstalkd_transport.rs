@@ -329,7 +329,7 @@ fn a_writer_checks_its_physical_limit_and_closes_on_both_paths() {
     check_transport(
         "tests/beanstalkd/log_writer.rails",
         include_str!("beanstalkd/log_writer.rails"),
-        20,
+        21,
     );
 }
 
@@ -338,7 +338,7 @@ fn a_short_update_writes_neither_body_nor_trailer() {
     check_transport(
         "tests/beanstalkd/log_append.rails",
         include_str!("beanstalkd/log_append.rails"),
-        26,
+        27,
     );
 }
 
@@ -734,7 +734,7 @@ fn each_initial_log_writer_must_fall_in_the_range_before_creation() {
     check_transport(
         "tests/beanstalkd/log_open.rails",
         include_str!("beanstalkd/log_open.rails"),
-        182,
+        210,
     );
 }
 
@@ -815,7 +815,7 @@ fn book_the_whole_charge_at_the_tail_or_open_one_writer() {
     check_transport(
         "tests/beanstalkd/log_tail.rails",
         include_str!("beanstalkd/log_tail.rails"),
-        92,
+        110,
     );
 }
 

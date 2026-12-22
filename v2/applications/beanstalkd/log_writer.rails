@@ -3,7 +3,7 @@ import "log_frame.rails" as frame
 
 extern resource queue_writer on fault release
 extern control queue_writer_create(number: u32, limit: u32, header: &[u8])
-    ■ created {file: queue_writer} │ exists │ failed
+    ■ created {file: queue_writer} │ exists │ failed │ no_space
     uses file.write
 extern control queue_writer_close(file: queue_writer, trim: bool) ■ closed │ failed
     uses file.write
@@ -11,7 +11,7 @@ extern control queue_writer_close(file: queue_writer, trim: bool) ■ closed │
 ┄ File zero may be recovered, but new numbering begins at one.
 ┄ The last full block must still fit a signed 32-bit read limit.
 pub control create(number: u32, limit: u32)
-    ■ created {file: queue_writer} │ exists │ unsupported │ failed
+    ■ created {file: queue_writer} │ exists │ unsupported │ failed │ no_space
     uses file.write
 │ ? number = 0 ∨ number > 2147483647 → ■ unsupported
 │ Δ space.start(limit): opened │ unsupported → ■ unsupported
