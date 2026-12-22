@@ -48,6 +48,16 @@ pub(super) const BUILTIN_OPERATIONS: [&str; 21] = [
     "checked_div",
 ];
 
+/// [U22] An unqualified built-in expression belongs to its
+/// own file. A function of the same name elsewhere cannot supply
+/// its meaning, even when that function is in the entry file.
+fn builtin_expression(name: &str) -> bool {
+    matches!(
+        name,
+        "cell" | "open" | "contents" | "is_scalar_boundary" | "bytes" | "trim"
+    ) || matches!(Type::from_name(name), Some(Type::Int(_) | Type::Float(_)))
+}
+
 /// [U21]: the most files and the most text of one program.
 const MAX_FILES: usize = 256;
 const MAX_BYTES: usize = 8 << 20;
@@ -351,6 +361,59 @@ fn stem(path: &str) -> String {
     out
 }
 
+/// Check type arguments against these names after qualification,
+/// while the argument still exists. A template may have no field
+/// of the type it was given [U24].
+fn argument_names<'a>(files: &'a [File], tables: &'a [Table]) -> super::generics::TraitNames<'a> {
+    let mut names = super::generics::TraitNames::default();
+    for (file, table) in files.iter().zip(tables) {
+        for decl in &file.decls {
+            if let Some((name, kind, _)) = declared(decl) {
+                let d = lookup(table, &name, &[kind]).expect("the declaration of the file");
+                names.record(decl, Some(&d.core));
+            }
+        }
+    }
+    names
+}
+
+/// A control can share its name with a built-in expression [U6].
+/// Keep the declared outcome with the control for captures [C4].
+/// Allocate these names after naming the other files, and keep the
+/// earlier entry points in C.
+fn separate_controls(
+    file: &File,
+    table: &mut Table,
+    taken: &mut HashSet<String>,
+    aliases: &mut HashMap<String, String>,
+) {
+    for decl in &file.decls {
+        let TopDecl::Control(control) = decl else {
+            continue;
+        };
+        let name = &control.name;
+        if control.external || (!builtin_expression(name) && name != "total_order") {
+            continue;
+        }
+        let declarations = table.get_mut(name).expect("a control");
+        if select(declarations, &[Kind::Control]).is_none_or(|d| d.core != *name) {
+            continue;
+        }
+        let prefix = if file.path.is_empty() {
+            "program".to_string()
+        } else {
+            stem(&file.path)
+        };
+        let core = fresh(taken, format!("{prefix}__{name}"));
+        aliases.insert(core.clone(), name.clone());
+        for d in declarations {
+            if matches!(d.kind, Kind::Control | Kind::Function | Kind::Outcome) {
+                d.core.clone_from(&core);
+            }
+        }
+    }
+}
+
 /// [U27] A callable parameter can take a call that was meant
 /// as a decision on a variant, even without any named control.
 fn parameter_operations(files: &[File]) -> HashSet<String> {
@@ -576,7 +639,8 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
             } else {
                 None
             };
-            let builtin = kind == Kind::Control && BUILTIN_OPERATIONS.contains(&name.as_str());
+            let builtin = (kind == Kind::Control && BUILTIN_OPERATIONS.contains(&name.as_str()))
+                || (kind == Kind::Function && builtin_expression(&name));
             let core = if let Some(previous) = shared {
                 previous.core.clone()
             } else if (index == entry && !builtin) || kind == Kind::Host {
@@ -589,13 +653,20 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
         tables.push(table);
     }
     let parameters = parameter_operations(&files);
-    let interface_aliases = separate_operations(&files, &parameters, &mut tables, &mut taken);
+    let mut interface_aliases = separate_operations(&files, &parameters, &mut tables, &mut taken);
+    separate_controls(
+        &files[entry],
+        &mut tables[entry],
+        &mut taken,
+        &mut interface_aliases,
+    );
     // Each built-in has a single spelling in the core. Give a
     // callable parameter of that name a spelling which cannot
     // occur in the sources. The same choice works in every
     // control because the parameters are local [U27].
     let parameter_names: HashMap<_, _> = BUILTIN_OPERATIONS
         .into_iter()
+        .chain(["trim"])
         .filter(|name| parameters.contains(*name))
         .map(|name| {
             (
@@ -606,6 +677,7 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
         .collect();
     source_names.extend(taken);
 
+    let argument_names = argument_names(&files, &tables);
     let imported: HashSet<usize> = files
         .iter()
         .flat_map(|file| file.imports.values().copied())
@@ -640,6 +712,7 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
             values: HashSet::new(),
             callables: HashSet::new(),
             parameter_names: &parameter_names,
+            argument_names: &argument_names,
         };
         for decl in &file.decls {
             let mut decl = decl.clone();
@@ -744,6 +817,7 @@ struct Renamer<'a> {
     /// call. An ordinary value with its name does not do so.
     callables: HashSet<String>,
     parameter_names: &'a HashMap<String, String>,
+    argument_names: &'a super::generics::TraitNames<'a>,
 }
 
 type Done = Result<(), Error>;
@@ -855,6 +929,13 @@ impl Renamer<'_> {
             );
         }
         Ok(())
+    }
+
+    /// [U23] Both a local control and a host control can supply
+    /// the entire value of a binding or an assignment.
+    fn has_control(&self, name: &str) -> bool {
+        lookup(self.own, name, &[Kind::Control]).is_some()
+            || matches!(self.hosts.get(name), Some((_, TopDecl::Control(_))))
     }
 
     /// [U27] A parameter of callable type can have the same name as
@@ -1275,6 +1356,10 @@ impl Renamer<'_> {
     }
 
     fn ty(&mut self, ty: &mut Type, line: u32) -> Done {
+        self.component(ty, line, false)
+    }
+
+    fn component(&mut self, ty: &mut Type, line: u32, argument: bool) -> Done {
         match ty {
             Type::Named(name)
                 if self
@@ -1287,33 +1372,61 @@ impl Renamer<'_> {
             Type::Applied(name, arguments) => {
                 self.rename(name, &[Kind::Struct, Kind::Variant], line)?;
                 for argument in arguments {
-                    self.ty(argument, line)?;
+                    self.component(argument, line, true)?;
                 }
                 Ok(())
             }
-            Type::Named(name) => self.rename(name, &[Kind::Struct, Kind::Variant], line),
-            Type::OutcomeNamed(name) => self.rename(name, &[Kind::Outcome, Kind::Control], line),
+            Type::Named(name) => {
+                let types = &[Kind::Struct, Kind::Variant];
+                if lookup(self.own, name, types).is_none()
+                    && lookup(self.own, name, &[Kind::Outcome, Kind::Control]).is_some()
+                {
+                    return fail(
+                        line,
+                        "C1",
+                        format!(
+                            "`{name}` is not a declared type. Write `outcome<{name}>` for a captured value"
+                        ),
+                    );
+                }
+                self.rename(name, types, line)?;
+                if argument && !self.argument_names.has_data(name) {
+                    return fail(line, "C1", format!("`{name}` is not a declared type"));
+                }
+                Ok(())
+            }
+            Type::OutcomeNamed(name) => {
+                self.rename(name, &[Kind::Outcome, Kind::Control], line)?;
+                if argument && !self.argument_names.has_contract(name) {
+                    return fail(
+                        line,
+                        "C1",
+                        format!("`{name}` is not a declared outcome or control"),
+                    );
+                }
+                Ok(())
+            }
             Type::TasksNamed(name) => self.rename(name, &[Kind::Control], line),
             Type::Vector(element)
             | Type::Box(element)
             | Type::Cell(element)
             | Type::Promise(element)
-            | Type::Future(element) => self.ty(element, line),
+            | Type::Future(element) => self.component(element, line, argument),
             Type::Map(key, value) => {
-                self.ty(key, line)?;
-                self.ty(value, line)
+                self.component(key, line, argument)?;
+                self.component(value, line, argument)
             }
-            Type::Ref(_, inner) => self.ty(inner, line),
+            Type::Ref(_, inner) => self.component(inner, line, argument),
             Type::Callable(callable) => {
                 for parameter in &mut callable.parameters {
-                    self.ty(parameter, line)?;
+                    self.component(parameter, line, argument)?;
                 }
                 match &mut callable.result {
-                    CallableResult::Function(result) => self.ty(result, line),
+                    CallableResult::Function(result) => self.component(result, line, argument),
                     CallableResult::Control(alternatives) => {
                         for (_, fields) in alternatives {
                             for (_, ty) in fields {
-                                self.ty(ty, line)?;
+                                self.component(ty, line, argument)?;
                             }
                         }
                         Ok(())
@@ -1384,6 +1497,23 @@ impl Renamer<'_> {
                 }
                 self.expr(base, line)
             }
+            Expr::Call(name, arguments) if name == super::TRIM_METHOD => {
+                // In `unit.trim()` the receiver can be an import.
+                // Such a call has no arguments and obeys [U22].
+                if let [Expr::Name(head)] = arguments.as_slice()
+                    && let Some(core) = self.qualified(
+                        &format!("{head}.trim"),
+                        &[Kind::Function, Kind::Control],
+                        line,
+                    )?
+                {
+                    *name = core;
+                    arguments.clear();
+                    return Ok(());
+                }
+                *name = "trim".to_string();
+                self.operands(arguments, line)
+            }
             Expr::Call(name, arguments) => {
                 if let Some((head, member)) = name.split_once('.')
                     && !self.aliases.contains_key(head)
@@ -1396,17 +1526,22 @@ impl Renamer<'_> {
                         format!("`{member}` is not a built-in method callable in an expression"),
                     );
                 }
-                // A function, or the control of a bind `x := ω(ā)` ([U6]):
-                // the elaborator tells them apart (RS18).
-                // The built-in expressions still reach the core as calls.
-                // Keep their spelling if this file has no declaration.
-                let builtin =
-                    matches!(
-                        name.as_str(),
-                        "cell" | "open" | "contents" | "is_scalar_boundary" | "bytes" | "trim"
-                    ) || matches!(Type::from_name(name), Some(Type::Int(_) | Type::Float(_)));
-                if !builtin || lookup(self.own, name, &[Kind::Function, Kind::Control]).is_some() {
+                // A built-in expression in an operand can still be
+                // hidden by a function or a parameter of this file.
+                if !builtin_expression(name)
+                    || self.callables.contains(name.as_str())
+                    || lookup(self.own, name, &[Kind::Function]).is_some()
+                {
                     self.operation(name, &[Kind::Function, Kind::Control], line)?;
+                } else if name == "bytes" && self.has_control(name) {
+                    // A control is not called here, and the call must
+                    // not turn into the view (surface section 4.3).
+                    return fail(
+                        line,
+                        "C1",
+                        "the bytes of a text stand only in a byte view `&bytes(p)` \
+                         where `bytes` is a control",
+                    );
                 }
                 self.operands(arguments, line)
             }
@@ -1439,8 +1574,17 @@ impl Renamer<'_> {
                 }
                 Ok(())
             }
+            Expr::Borrow(_, inner) => {
+                if let Expr::Call(name, arguments) = inner.as_mut()
+                    && name == "bytes"
+                    && !self.callables.contains(name.as_str())
+                    && lookup(self.own, name, &[Kind::Function]).is_none()
+                {
+                    return self.operands(arguments, line);
+                }
+                self.expr(inner, line)
+            }
             Expr::Move(inner)
-            | Expr::Borrow(_, inner)
             | Expr::Len(inner)
             | Expr::Clone(inner)
             | Expr::Box(inner)
@@ -1624,6 +1768,22 @@ impl Renamer<'_> {
         Ok(())
     }
 
+    /// [U6] A call supplying the whole value of a binding can
+    /// be a control, even if an expression of that name remains
+    /// available inside another expression (surface section 4.3).
+    fn binding_value(&mut self, value: &mut Expr, line: u32) -> Done {
+        if let Expr::Call(name, arguments) = value
+            && builtin_expression(name)
+            && !matches!(name.as_str(), "trim" | "is_scalar_boundary")
+            && !(arguments.len() == 1 && Type::from_name(name).is_some())
+            && lookup(self.own, name, &[Kind::Control]).is_some()
+        {
+            self.operation(name, &[Kind::Control], line)?;
+            return self.operands(arguments, line);
+        }
+        self.expr(value, line)
+    }
+
     fn stmt(&mut self, stmt: &mut SurfaceStmt) -> Done {
         match stmt {
             SurfaceStmt::Written { stmt, .. } => self.stmt(stmt),
@@ -1638,7 +1798,7 @@ impl Renamer<'_> {
                 if let Some(ty) = ty {
                     self.ty(ty, *line)?;
                 }
-                self.expr(value, *line)?;
+                self.binding_value(value, *line)?;
                 self.variable(name, *line)
             }
             SurfaceStmt::Unpack {

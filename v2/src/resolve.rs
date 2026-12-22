@@ -696,9 +696,7 @@ impl Globals<'_> {
                 if let Some(&id) = self.resource_ids.get(name.as_str()) {
                     return Ok(Type::Resource(id, name.clone()));
                 }
-                if let Some(&id) = self.outcome_ids.get(name.as_str()) {
-                    return Ok(Type::Outcome(id, self.outcomes[id].name.clone()));
-                }
+                // [C4] An outcome is a value type only as outcome⟨K⟩.
                 fail(line, "C1", format!("`{name}` is not a declared type"))
             }
             Type::Struct(id, name) => {
@@ -1857,6 +1855,19 @@ impl Typer<'_> {
             return self.error(format!(
                 "the argument of `{function}` for a borrow parameter is a place, read where it is: no borrow is written"
             ));
+        }
+        // [W5a] The argument can be rooted in a parameter of
+        // a function or lambda. These names denote values in the
+        // signature environment, without local slots to lend.
+        // Require a place before reading it, just as for a local.
+        let mut root = argument;
+        while let syntax::Expr::Field(base, _) | syntax::Expr::Index(base, _) = root {
+            root = base;
+        }
+        if let syntax::Expr::Name(head) = root
+            && matches!(self.scope.find(head), Some((VarRef::Parameter(_), _)))
+        {
+            return self.read_in_place(argument, ty);
         }
         let Ok((place, _)) = self.lent_place(argument) else {
             return self.error(format!(

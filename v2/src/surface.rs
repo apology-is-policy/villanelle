@@ -3407,7 +3407,7 @@ impl Parser {
                     } else if field == "clone" && args.is_empty() {
                         base = Expr::Clone(Box::new(base));
                     } else if field == "trim" && args.is_empty() {
-                        base = Expr::Call("trim".to_string(), vec![base]);
+                        base = Expr::Call(TRIM_METHOD.to_string(), vec![base]);
                     } else if field == "count" && args.is_empty() {
                         let Expr::Name(var) = base else {
                             return fail(line, "U19", "`count()` applies to a task set variable");
@@ -7171,9 +7171,7 @@ impl Elaborator {
                 Type::Vector(elem) | Type::Box(elem) | Type::Cell(elem) => inner(elab, elem, seen),
                 Type::Map(k, v) => inner(elab, k, seen) || inner(elab, v, seen),
                 Type::Named(name) => {
-                    if (elab.resources.contains(name) && !generics::stands_for_parameter(name))
-                        || elab.outcomes.contains_key(name)
-                    {
+                    if elab.resources.contains(name) && !generics::stands_for_parameter(name) {
                         return true;
                     }
                     if !seen.insert(name.clone()) {
@@ -7220,8 +7218,7 @@ impl Elaborator {
             Type::Named(name) => {
                 !(self.structs.contains_key(name)
                     || self.variants.contains_key(name)
-                    || self.resources.contains(name)
-                    || self.outcomes.contains_key(name))
+                    || self.resources.contains(name))
             }
             Type::Applied(..) => true,
             Type::Ref(_, inner)
@@ -7629,11 +7626,6 @@ impl Elaborator {
                     own_alternatives: Vec::new(),
                 })
                 .or_else(|| self.contracts.get(o).cloned()),
-            Type::Named(o) => self.outcomes.get(o).map(|alts| ResolvedContract {
-                alternatives: alts.clone(),
-                groups: vec![o.clone()],
-                own_alternatives: Vec::new(),
-            }),
             _ => None,
         }
     }
@@ -14500,6 +14492,8 @@ struct FormatSource {
 }
 
 thread_local! {
+    /// A bare call here would change its meaning if written as a method.
+    static KEEP_TRIM_CALL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static FORMAT_SOURCE: std::cell::RefCell<Option<FormatSource>> = const { std::cell::RefCell::new(None) };
     /// The text to write for a string's value, where its author wrote it
     /// otherwise than [`syntax::escape_string`] would, and wrote it so each
@@ -14525,6 +14519,25 @@ fn string_literal(value: &str) -> String {
     })
 }
 
+/// The parser has yet to see which declarations or callable
+/// parameters hide a bare `trim`. Keep the method distinct until
+/// name resolution [U12]. The leading dot cannot start a name.
+const TRIM_METHOD: &str = ".trim";
+
+/// [U27] A callable parameter hides the bare spelling in its own
+/// declaration only, including the body of an implementation item.
+fn format_with_parameters(parameters: &[Parameter], write: impl FnOnce()) {
+    let hidden = parameters
+        .iter()
+        .any(|p| p.name == "trim" && matches!(p.ty, Type::Callable(_)));
+    KEEP_TRIM_CALL.with(|keep| {
+        let outer = keep.get();
+        keep.set(outer || hidden);
+        write();
+        keep.set(outer);
+    });
+}
+
 fn format_checked(source: &str) -> Result<String, Error> {
     FORMAT_SOURCE.with(|source| *source.borrow_mut() = Some(FormatSource::default()));
     let parsed = parse_surface_file(source);
@@ -14543,7 +14556,12 @@ fn format_checked(source: &str) -> Result<String, Error> {
         }
     }
     KEEP_STRINGS.with(|strings| *strings.borrow_mut() = keep);
+    let function = parsed
+        .iter()
+        .any(|decl| matches!(decl, TopDecl::Function(f,..) if f.name=="trim"));
+    let outer = KEEP_TRIM_CALL.with(|keep| keep.replace(function));
     let formatted = format_parsed(source, parsed);
+    KEEP_TRIM_CALL.with(|keep| keep.set(outer));
     KEEP_STRINGS.with(|strings| strings.borrow_mut().clear());
     formatted
 }
@@ -14576,7 +14594,7 @@ fn format_parsed(source: &str, top_decls: Vec<TopDecl>) -> Result<String, Error>
                 format_resource(res, layout, &mut lines);
             }
             TopDecl::Boundary(bnd) => {
-                format_boundary(bnd, &mut lines);
+                format_with_parameters(&bnd.parameters, || format_boundary(bnd, &mut lines));
             }
             TopDecl::Outcome(outcome) => {
                 format_outcome(outcome, &mut lines);
@@ -14590,10 +14608,12 @@ fn format_parsed(source: &str, top_decls: Vec<TopDecl>) -> Result<String, Error>
                 head.finish();
             }
             TopDecl::Function(function, public, generics, layout) => {
-                format_function(function, *public, generics, layout, &mut lines);
+                format_with_parameters(&function.parameters, || {
+                    format_function(function, *public, generics, layout, &mut lines)
+                });
             }
             TopDecl::Control(control) => {
-                format_control(control, &mut lines);
+                format_with_parameters(&control.parameters, || format_control(control, &mut lines));
             }
             TopDecl::Trait(declaration) => {
                 lines.mark(declaration.line);
@@ -15705,7 +15725,9 @@ fn format_trait_items(items: &[TraitItem], bodies: bool, lines: &mut FormatLines
             }
             TraitItem::Control(control) => {
                 let width = inner.width();
-                format_control_as(control, bodies, width, &mut inner)
+                format_with_parameters(&control.parameters, || {
+                    format_control_as(control, bodies, width, &mut inner)
+                })
             }
         }
     }
@@ -16374,10 +16396,12 @@ fn format_surface_expr_prec(out: &mut String, expr: &Expr, minimum: u8) {
             out.push_str(written);
             out.push('"');
         }
-        // `trim` is a function of the prelude on its receiver, written in
-        // the method form as `count` is ([U12], section 3); both forms read
-        // as the same call.
-        Expr::Call(name, args) if name == "trim" && args.len() == 1 => {
+        // Keep a bare call that names a local function or parameter.
+        Expr::Call(name, args)
+            if args.len() == 1
+                && (name == TRIM_METHOD
+                    || (name == "trim" && !KEEP_TRIM_CALL.with(|keep| keep.get()))) =>
+        {
             format_surface_expr_prec(out, &args[0], 7);
             out.push_str(".trim()");
         }
