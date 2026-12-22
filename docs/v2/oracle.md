@@ -21452,6 +21452,27 @@ original.
 
 BREAKS-B580-CP4 Drafted by Astra.
 
+### 16.621 A writer keeps its handle and its counts together, 22 December 2026
+
+- *A slot.* `log_slot.rails` holds an open file with the bytes that are
+  written and those that are reserved. Reserving does not move the place of
+  the next write.
+- *A write.* `log_spend.rails` computes the new counts on a copy and stores
+  them only when the file took the whole record. After a refusal the slot is
+  as it was. After a failed write nothing more is written to that file, and it
+  is cut back to the last whole record when it closes.
+- *Opening and closing.* `log_open.rails` opens one file of the range that a
+  start needs, after checking the range. `log_shutdown.rails` closes them all
+  and counts the errors on the way, so one failure leaves no other file open.
+
+Fixtures: `log_initial` (506 cases), `log_open` (182), `log_slot` (113),
+`log_spend` (117) and `log_shutdown` (94). Three programs in C fail the system
+calls under them: `range_test.c` in each of four files, `spend_test.c` after
+each byte of two records and `log_shutdown_test.c` with up to 33 files.
+`log_account.sh` measures the original's bookkeeping over 14,552 operations.
+
+BREAKS-B580-CP5 Drafted by Astra.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

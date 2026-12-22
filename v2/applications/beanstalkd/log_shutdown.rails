@@ -1,0 +1,15 @@
+import "log_slot.rails" as entry
+
+┄ A close consumes its writer even when trimming or closing fails.
+┄ Always reach the last one. Count every error along the way.
+pub control close(files: [entry.slot], trim: bool)
+    ■ closed │ failed {count: usize}
+    uses file.write
+│ ~errors: usize := 0
+│ ↻ more(rest: [entry.slot] := ▾files)
+│ ║ Δ take(▾rest): item {head, tail} │ empty → □
+│ ║ Δ entry.close(▾head, trim): closed │ failed → errors ← errors +| 1
+│ ║ ↑ more(▾tail)
+│ ? errors > 0 → ■ failed {errors}
+│ ■ closed
+╵

@@ -2146,3 +2146,12 @@ fn restart_builds_a_private_queue_and_reserves_only_live_jobs() {
         116,
     );
 }
+
+#[test]
+fn startup_reserves_only_whole_short_records_within_the_planned_range() {
+    check_replay(
+        "log_initial",
+        include_str!("beanstalkd/log_initial.rails"),
+        506,
+    );
+}
