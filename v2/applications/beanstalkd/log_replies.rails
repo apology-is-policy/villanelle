@@ -30,7 +30,7 @@ pub control publish(
     common: &cell<session.queue>, table: &cell<rows.table>, group: &cell<active.journal>,
     key: jobs.ticket, now: i64, data: &[u8], draining: bool
 ) ■ answer {value: reply.status} │ failed
-    uses file.write
+    uses clock.read, file.write
 │ ? draining → forward decline(common, key, reply.status.draining)
 │ Δ active.finish(common, group, key, now, data)
 │ ├ inserted {id} → forward offer(common, table, now, reply.status.inserted {id})
@@ -43,7 +43,7 @@ pub control publish(
 pub control remove(
     common: &cell<session.queue>, group: &cell<active.journal>, book: &~held.ledger, id: u64
 ) ■ answer {value: reply.status} │ failed
-    uses file.write
+    uses clock.read, file.write
 │ Δ active.remove(common, group, ~book, id)
 │ ├ deleted → ■ answer {reply.status.deleted}
 │ ├ missing → ■ answer {reply.status.not_found}
@@ -54,7 +54,7 @@ pub control alter(
     common: &cell<session.queue>, table: &cell<rows.table>, group: &cell<active.journal>,
     book: &~held.ledger, id: u64, op: ownership.change
 ) ■ answer {value: reply.status} │ failed
-    uses file.write
+    uses clock.read, file.write
 │ Δ active.alter(common, group, ~book, id, op)
 │ ├ touched  → ■ answer {reply.status.touched}
 │ ├ buried   → ■ answer {reply.status.buried}
@@ -73,7 +73,7 @@ pub control kick(
     common: &cell<session.queue>, table: &cell<rows.table>, group: &cell<active.journal>,
     which: send.request, now: i64
 ) ■ answer {value: reply.status} │ failed
-    uses file.write
+    uses clock.read, file.write
 │ Δ send.kick(common, table, group, which, now)
 │ ├ kicked {count} →
 │ │ ┆ Δ which

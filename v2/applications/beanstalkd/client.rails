@@ -190,7 +190,7 @@ control alter(
     book: &~held.ledger, id: u64, op: ownership.change, used: usize
 )
     ■ answer {message: output.pending, count: usize} │ stop {why: finish}
-    uses file.write
+    uses clock.read, file.write
 │ Δ replies.alter(common, table, group, ~book, id, op)
 │ ├ answer {status} → forward word(status, used)
 │ └ failed          → ■ stop {finish.broken}
@@ -201,7 +201,7 @@ control kick(
     request: kicks.request, now: i64, used: usize
 )
     ■ answer {message: output.pending, count: usize} │ stop {why: finish}
-    uses file.write
+    uses clock.read, file.write
 │ Δ replies.kick(common, table, group, request, now)
 │ ├ answer {status} → forward word(status, used)
 │ └ failed          → ■ stop {finish.broken}
@@ -278,7 +278,7 @@ control publish(
     common: &cell<session.queue>, table: &cell<rows.table>, group: &cell<active.journal>,
     key: jobs.ticket, now: i64, data: &[u8], used: usize
 ) ■ answer {message: output.pending, count: usize} │ stop {why: finish}
-    uses file.write, process.read
+    uses clock.read, file.write, process.read
 │ Δ drain.read(): current {flag}
 │ Δ replies.publish(common, table, group, key, now, data, flag)
 │ ├ answer {status} → forward word(status, used)
