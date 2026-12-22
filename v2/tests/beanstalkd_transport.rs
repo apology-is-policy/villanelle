@@ -1100,3 +1100,12 @@ fn the_listener_waits_for_the_journal_before_announcing_the_address() {
         118,
     );
 }
+
+#[test]
+fn the_diagnostic_keeps_the_file_and_offset_of_the_first_failure() {
+    check_transport(
+        "tests/beanstalkd/log_diagnostic.rails",
+        include_str!("beanstalkd/log_diagnostic.rails"),
+        41,
+    );
+}

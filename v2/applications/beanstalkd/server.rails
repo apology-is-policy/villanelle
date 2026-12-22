@@ -89,3 +89,28 @@ async control run_server(
 │ ├ failed    → ■ service_failed
 │ └ limit     → ■ service_failed
 ╵
+
+┄ Explain the original failure even if closing the listener also failed.
+pub control explain(cause: restart.problem) ■ message {text: string}
+│ Δ cause
+│ ├ open_failed               → ■ message {"could not open the log directory for scanning"}
+│ ├ scan_failed               → ■ message {"could not scan the log directory"}
+│ ├ unsupported_name          → ■ message {"unsupported log file name"}
+│ ├ close_failed              → ■ message {"could not close the directory scan"}
+│ ├ exhausted                 → ■ message {"no log file numbers left"}
+│ ├ missing {n}               → ■ message {"missing binlog.{n}"}
+│ ├ file_too_large {n}        → ■ message {"binlog.{n} exceeds the file size limit"}
+│ ├ unsupported_request {n}   → ■ message {"unsupported read of binlog.{n}"}
+│ ├ read_failed {n}           → ■ message {"could not read binlog.{n}"}
+│ ├ unsupported {n, version}  → ■ message {"binlog.{n} has unsupported version {version}"}
+│ ├ incomplete {n, at}        → ■ message {"incomplete record in binlog.{n} at byte {at}"}
+│ ├ invalid {n, at}           → ■ message {"invalid record in binlog.{n} at byte {at}"}
+│ ├ too_big {n, at} →
+│ │ ┆ ■ message {"job in binlog.{n} at byte {at} exceeds the job size limit"}
+│ ├ inconsistent {errors}     → ■ message {"inconsistent log state (failed closes = {errors})"}
+│ ├ clock_failed              → ■ message {"could not read the clock"}
+│ ├ unsupported_limit         → ■ message {"unsupported log file size"}
+│ ├ too_small                 → ■ message {"log file size too small for recovery"}
+│ ├ exists {n, errors}        → ■ message {"binlog.{n} already exists (failed closes = {errors})"}
+│ └ create_failed {n, errors} → ■ message {"could not create binlog.{n} (failed closes = {errors})"}
+╵
