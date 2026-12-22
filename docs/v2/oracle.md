@@ -22456,6 +22456,45 @@ that stays, its clients find files gone that must be there.
 
 Drafted by Astra. The code asked no question of the specification.
 
+### 16.649 The place where a scan stopped, without its count, 22 December 2026
+
+The sort of reversed records was the last kernel of phase 4 with a known cause for its
+time on Linux (finding RB38): 1.23 to 1.27 times Rust's on an EPYC 9V45. A merge pass
+calls `ascending_end`, which counts up to the end of a run, and computes addresses from
+the result. LLVM inlines the control. Its loop strength reduction then gives the scan a
+running value for each of the addresses.
+
+`codegen::loops::hidden` is the last step on a module. An integer goes through an empty
+piece of assembly, `asm "", "=r,0"`, where all of this holds:
+
+- it has the width of an address;
+- every branch that closes the loop adds a constant to it or takes one away, and that
+  branch's block writes it in no other way;
+- a block that only the loop leads to gives it as a result, through an `%out_` parameter.
+
+LLVM keeps the value, writes no instruction for it, and does not know any more that the
+loop counted it. The assembly has no side effect and reads no memory, so a call of it
+whose result is not used goes away. The native harness has the same step, so the
+campaigns with compiled code run it.
+
+Two wider rules were tried first and rejected, since other loops lost more than the sort
+gained. [The report](../../experiments/phase_four/README.md) has the figures of all
+three. The reversed records take 1.01 to 1.03 times Rust's time on five EPYC 9V45 now
+and 0.90 to 0.99 elsewhere, and the sort of mixed ones 0.72 to 0.87. The code of the seven
+other kernels is what it was, byte for byte.
+
+**Tests.** Two in the module have a loop for each condition, and a loop that fails it.
+`only_a_scan_gives_the_place_where_it_stopped_without_its_count_rb38`
+(`v2/tests/loop_alignment_native.rs`) counts the places in three kernels at both widths.
+
+The step was broken at 25 places (`51159413142`). The tests saw 20. Two of the other five
+were in code that did the same thing twice, and it is simpler now: one place says which
+slot a value was loaded from, and the walk over the blocks does not mark the entry, which
+no block leads to. For the other three the second unit test has a case each: a round that
+counts another slot's value, and a place given in a round or in the entry.
+
+The code asked no question of the specification.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

@@ -275,6 +275,11 @@ often than the others' was not explained. As placed, the tree's scan of
 32,768 entries takes about 60 µs, 3.8 times the array's and 0.75 times
 `BTreeMap`'s, as the scans of strings do.
 
+*Corrected on 22 December 2026.* The slow trials are not explained by the efficiency
+cores. A process has one of two speeds, 1.5 or 13 ns an entry, and which one depends on
+the addresses that the heap gives it (finding RB39 of the
+[review](../../docs/v2/review.md), section 7).
+
 ## Reproducing the experiment
 
 Run from the repository root with Rust, Python 3 and a native Villanelle 0.286 compiler.
