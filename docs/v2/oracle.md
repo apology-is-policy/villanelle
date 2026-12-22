@@ -20932,6 +20932,35 @@ request. It now clears both.
 All 94 line breaks fail a case. One of them fails only the cases of the document
 that the test writes itself, a report that counts no tube. Drafted by Astra.
 
+### 16.600 A pause, a choice of tube and the source of a delivery, 22 December 2026
+
+Three operations that the commands on named tubes will use:
+
+- `session.lookup` finds the slot of a name, and `pause_on` and
+  `tube_report_on` act on a slot after checking that it is still listed. The
+  caller uses the slot in the same turn, since a removed tube gives its slot to
+  the next name.
+- `tube_choice.rails` changes the tube that a connection uses and the ones
+  that it watches, and prepares the reply in the same turn. A connection that
+  waits for a job cannot choose. Ignoring the only watch gives `NOT_IGNORED`,
+  and ignoring a name that is not watched keeps the count.
+- A delivery returns the number of the tube that the job came from, together
+  with the deadline. The worker's finished request keeps both, and its reply
+  charges that tube. The connection's own selection and its earlier
+  reservations can name other tubes.
+
+No command reaches the first two yet. The dispatcher still delivers only from
+the first tube, so no run of a whole connection tells the number of a delivery
+from the constant 1. [offer_tube](../../v2/tests/beanstalkd/offer_tube.rails)
+(160 cases) tells them apart at the offer, with each pair of four tubes. The
+other new fixtures are
+[named_pause](../../v2/tests/beanstalkd/named_pause.rails) (223), which reuses
+a slot under another name, and
+[tube_choice](../../v2/tests/beanstalkd/tube_choice.rails) (152).
+
+Of seven line breaks six fail a case, and the checker refuses the seventh.
+Drafted by Astra.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

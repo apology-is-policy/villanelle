@@ -16,7 +16,7 @@ pub async control reserve(
     link: &queue_connection, common: &cell<session.queue>, table: &cell<rows.table>,
     key: room.ticket, member: &~activity.roles, book: &~held.ledger, now: i64, limit: wait.patience
 )
-    ■ reserved {send: output.pending, until: i64}
+    ■ reserved {send: output.pending, until: i64, number: usize}
     ■ timed_out │ deadline_soon │ failed │ cancelled │ inconsistent
     uses net.read, clock.sleep
 │ Δ hall.start(common, table, key, ~member, ~book, now, limit)
@@ -41,13 +41,13 @@ pub async control reserve(
 ╞═ r.cancelled: ■ cancelled
 ╞═ r.failed:    ■ failed
 │ state: Δ why
-│ ├ sent {until}
+│ ├ sent {until, number}
 │ ├ withdrawn
 │ ├ gone         → ■ inconsistent
 │ ├ overflow     → ■ inconsistent
 │ ├ exhausted    → ■ inconsistent
 │ └ inconsistent → ■ inconsistent
-╞═ state.sent ∧ r.reserved: ■ reserved {message, until}
+╞═ state.sent ∧ r.reserved: ■ reserved {message, until, number}
 ╞═ state.withdrawn ∧ (r.hung_up ∨ r.timed_out): ■ timed_out
 ╞═ state.withdrawn ∧ r.deadline_soon: ■ deadline_soon
 │ ■ inconsistent

@@ -7,7 +7,7 @@ import "../../applications/beanstalkd/waiting_rows.rails" as rows
 
 control make(who: u64, sent: bool) ■ made {value: waiter.entry}
 │ Δ held.create(who): made {book}
-│ ? sent → ■ made {waiter.entry.finished {book, waiter.finish.sent {123}}}
+│ ? sent → ■ made {waiter.entry.finished {book, waiter.finish.sent {123, 1}}}
 │ Δ promise(): made {g: promise<output.pending>, f}
 │ ■ made {waiter.entry.waiting {post.request {book, ▾g}}}
 ╵

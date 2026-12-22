@@ -1,0 +1,270 @@
+import "../../applications/beanstalkd/held.rails" as held
+import "../../applications/beanstalkd/output.rails" as output
+import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/tube_choice.rails" as choice
+import "../../applications/beanstalkd/tube_list.rails" as listing
+import "../../applications/beanstalkd/wait_hall.rails" as hall
+import "../../applications/beanstalkd/wait_room.rails" as room
+import "../../applications/beanstalkd/waiting_rows.rails" as rows
+
+control command(
+    common: &cell<session.queue>, table: &cell<rows.table>, key: room.ticket,
+    current: usize, op: u8, name: &string
+) ■ answered {slot: usize, send: output.pending} │ refused
+│ ? op = 0 →
+│ ┆ Δ choice.use_tube(common, table, key, current, name)
+│ ┆ ├ using {slot, send} → ■ answered {slot, send}
+│ ┆ └ inconsistent       → ■ refused
+│ ? op = 1 →
+│ ┆ Δ choice.watch(common, table, key, name)
+│ ┆ ├ made {send}  → ■ answered {current, send}
+│ ┆ └ inconsistent → ■ refused
+│ Δ choice.ignore(common, table, key, name)
+│ ├ made {send}  → ■ answered {current, send}
+│ └ inconsistent → ■ refused
+╵
+
+control busy(table: &cell<rows.table>, at: usize) ■ set │ broken
+│ t: &~rows.table := ~open(table)
+│ ? len(t.seats.clients) ≠ 1 → ■ broken
+│ t.seats.clients[0].position ← at
+│ ■ set
+╵
+
+┄ Prior setup watches green and uses blue. Fill only the
+┄ other counter, then verify the command left it alone.
+control pressure(common: &cell<session.queue>, mode: u8, add: bool) ■ set │ broken
+│ q: &~session.queue := ~open(common)
+│ ? len(q.tubes.states) ≠ 3 → ■ broken
+│ old: u32 := ? add → 0 │ u32.max
+│ next: u32 := ? add → u32.max │ 0
+│ ? mode = 4 →
+│ ┆ ? q.tubes.states[1].users ≠ old → ■ broken
+│ ┆ q.tubes.states[1].users ← next
+│ ┆ ■ set
+│ ? q.tubes.states[2].watchers ≠ old → ■ broken
+│ q.tubes.states[2].watchers ← next
+│ ■ set
+╵
+
+control inspect(
+    common: &cell<session.queue>, table: &cell<rows.table>, key: room.ticket,
+    current: usize
+) ■ seen {used: string, watched: string} │ broken
+│ q: &~session.queue := ~open(common)
+│ t: &~rows.table := ~open(table)
+│ Δ listing.used(q.tubes, current): made {a} │ inconsistent → ■ broken
+│ Δ listing.watched(q.tubes, t.seats, key)
+│ ├ made {b}
+│ ├ too_large    → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ as_text(b.data): text {body} │ invalid → ■ broken
+│ output.pending {header, data, start, middle, end} := a
+│ ■ seen {header, clone(body)}
+╵
+
+control exercise(
+    common: &cell<session.queue>, table: &cell<rows.table>,
+    prior: bool, mode: u8, op: u8, name: &string
+) ■ seen {line: string, used: string, watched: string, count: usize} │ broken
+│ Δ hall.join(common, table): joined {member, key} │ full → ■ broken │ inconsistent → ■ broken
+│ Δ held.create(key.owner): made {~book}
+│ ~current: usize := 0
+│ ? prior →
+│ ┆ Δ choice.watch(common, table, key, "green"): made │ inconsistent → ■ broken
+│ ┆ Δ choice.use_tube(common, table, key, 0, "blue")
+│ ┆ ├ using {first, initial} → current ← first
+│ ┆ └ inconsistent           → ■ broken
+│ ~which := key
+│ ? mode = 1 → which.owner ← 99
+│ ? mode = 2 → which.client ← 99
+│ ? mode = 3 → Δ busy(table, 0): set │ broken → ■ broken
+│ ? mode ≥ 4 → Δ pressure(common, mode, true): set │ broken → ■ broken
+│ ~line := ""
+│ Δ command(common, table, which, current, op, name)
+│ ├ answered {slot, reply} →
+│ │ ┆ Δ output.offer(reply)
+│ │ ┆ ├ buffers {head, body, tail} →
+│ │ ┆ │ ┆ ? len(body) ≠ 0 ∨ len(tail) ≠ 0 ∨ len(head) ≠ len(reply.header) → ■ broken
+│ │ ┆ ├ finished     → ■ broken
+│ │ ┆ └ inconsistent → ■ broken
+│ │ ┆ output.pending {header, data, start, middle, end} := reply
+│ │ ┆ line ← header
+│ │ ┆ current ← slot
+│ └ refused
+│ ? mode = 3 → Δ busy(table, usize.max): set │ broken → ■ broken
+│ ? mode ≥ 4 → Δ pressure(common, mode, false): set │ broken → ■ broken
+│ Δ inspect(common, table, key, current): seen {used, watched} │ broken → ■ broken
+│ Δ session.server_report(common, 1): found {before} │ inconsistent → ■ broken
+│ Δ hall.depart_from(common, table, member, key, current, ~book)
+│ ├ left
+│ └ inconsistent → ■ broken
+│ Δ session.server_report(common, 1): found {after} │ inconsistent → ■ broken
+│ ? after.tubes ≠ 1 ∨ after.people.current ≠ 0 → ■ broken
+│ ■ seen {line, used, watched, before.tubes}
+╵
+
+pub control trial(prior: bool, mode: u8, op: u8, name: string)
+    ■ seen {line: string, used: string, watched: string, count: usize} │ broken
+│ Δ session.create(): made {common}
+│ Δ hall.create(): made {table}
+│ r: Δ exercise(common, table, prior, mode, op, name)
+│ ├ seen {line, used, watched, count}
+│ └ broken
+│ Δ hall.close(common, ▾table): closed │ inconsistent → ■ broken
+╞═ r.broken: ■ broken
+│ ■ seen {line, used, watched, count}
+╵
+
+//! run trial(false, 0, 0, "default") => done seen {"USING default\r\n", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 0, 0, "green") => done seen {"USING green\r\n", "USING green\r\n", "---\n- default\n", 2}
+//! run trial(false, 0, 0, "blue") => done seen {"USING blue\r\n", "USING blue\r\n", "---\n- default\n", 2}
+//! run trial(false, 0, 0, "other") => done seen {"USING other\r\n", "USING other\r\n", "---\n- default\n", 2}
+//! run trial(false, 0, 0, "Green") => done seen {"USING Green\r\n", "USING Green\r\n", "---\n- default\n", 2}
+//! run trial(false, 0, 0, "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx") => done seen {"USING xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\r\n", "USING xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\r\n", "---\n- default\n", 2}
+//! run trial(false, 0, 0, "") => done seen {"", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 0, 0, "-bad") => done seen {"", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 0, 0, "bad name") => done seen {"", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 0, 0, "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww") => done seen {"", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 0, 1, "default") => done seen {"WATCHING 1\r\n", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 0, 1, "green") => done seen {"WATCHING 2\r\n", "USING default\r\n", "---\n- default\n- green\n", 2}
+//! run trial(false, 0, 1, "blue") => done seen {"WATCHING 2\r\n", "USING default\r\n", "---\n- default\n- blue\n", 2}
+//! run trial(false, 0, 1, "other") => done seen {"WATCHING 2\r\n", "USING default\r\n", "---\n- default\n- other\n", 2}
+//! run trial(false, 0, 1, "Green") => done seen {"WATCHING 2\r\n", "USING default\r\n", "---\n- default\n- Green\n", 2}
+//! run trial(false, 0, 1, "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx") => done seen {"WATCHING 2\r\n", "USING default\r\n", "---\n- default\n- xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n", 2}
+//! run trial(false, 0, 1, "") => done seen {"", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 0, 1, "-bad") => done seen {"", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 0, 1, "bad name") => done seen {"", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 0, 1, "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww") => done seen {"", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 0, 2, "default") => done seen {"NOT_IGNORED\r\n", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 0, 2, "green") => done seen {"WATCHING 1\r\n", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 0, 2, "blue") => done seen {"WATCHING 1\r\n", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 0, 2, "other") => done seen {"WATCHING 1\r\n", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 0, 2, "Green") => done seen {"WATCHING 1\r\n", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 0, 2, "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx") => done seen {"WATCHING 1\r\n", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 0, 2, "") => done seen {"", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 0, 2, "-bad") => done seen {"", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 0, 2, "bad name") => done seen {"", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 0, 2, "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww") => done seen {"", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 1, 0, "default") => done seen {"", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 1, 0, "green") => done seen {"", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 1, 0, "blue") => done seen {"", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 1, 0, "other") => done seen {"", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 1, 0, "Green") => done seen {"", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 1, 1, "default") => done seen {"", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 1, 1, "green") => done seen {"", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 1, 1, "blue") => done seen {"", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 1, 1, "other") => done seen {"", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 1, 1, "Green") => done seen {"", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 1, 2, "default") => done seen {"", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 1, 2, "green") => done seen {"", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 1, 2, "blue") => done seen {"", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 1, 2, "other") => done seen {"", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 1, 2, "Green") => done seen {"", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 2, 0, "default") => done seen {"", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 2, 0, "green") => done seen {"", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 2, 0, "blue") => done seen {"", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 2, 0, "other") => done seen {"", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 2, 0, "Green") => done seen {"", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 2, 1, "default") => done seen {"", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 2, 1, "green") => done seen {"", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 2, 1, "blue") => done seen {"", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 2, 1, "other") => done seen {"", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 2, 1, "Green") => done seen {"", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 2, 2, "default") => done seen {"", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 2, 2, "green") => done seen {"", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 2, 2, "blue") => done seen {"", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 2, 2, "other") => done seen {"", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 2, 2, "Green") => done seen {"", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 3, 0, "default") => done seen {"", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 3, 0, "green") => done seen {"", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 3, 0, "blue") => done seen {"", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 3, 0, "other") => done seen {"", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 3, 0, "Green") => done seen {"", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 3, 1, "default") => done seen {"", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 3, 1, "green") => done seen {"", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 3, 1, "blue") => done seen {"", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 3, 1, "other") => done seen {"", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 3, 1, "Green") => done seen {"", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 3, 2, "default") => done seen {"", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 3, 2, "green") => done seen {"", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 3, 2, "blue") => done seen {"", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 3, 2, "other") => done seen {"", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(false, 3, 2, "Green") => done seen {"", "USING default\r\n", "---\n- default\n", 1}
+//! run trial(true, 0, 0, "default") => done seen {"USING default\r\n", "USING default\r\n", "---\n- default\n- green\n", 2}
+//! run trial(true, 0, 0, "green") => done seen {"USING green\r\n", "USING green\r\n", "---\n- default\n- green\n", 2}
+//! run trial(true, 0, 0, "blue") => done seen {"USING blue\r\n", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 0, 0, "other") => done seen {"USING other\r\n", "USING other\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 0, 0, "Green") => done seen {"USING Green\r\n", "USING Green\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 0, 0, "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx") => done seen {"USING xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\r\n", "USING xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 0, 0, "") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 0, 0, "-bad") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 0, 0, "bad name") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 0, 0, "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 0, 1, "default") => done seen {"WATCHING 2\r\n", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 0, 1, "green") => done seen {"WATCHING 2\r\n", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 0, 1, "blue") => done seen {"WATCHING 3\r\n", "USING blue\r\n", "---\n- default\n- green\n- blue\n", 3}
+//! run trial(true, 0, 1, "other") => done seen {"WATCHING 3\r\n", "USING blue\r\n", "---\n- default\n- green\n- other\n", 4}
+//! run trial(true, 0, 1, "Green") => done seen {"WATCHING 3\r\n", "USING blue\r\n", "---\n- default\n- green\n- Green\n", 4}
+//! run trial(true, 0, 1, "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx") => done seen {"WATCHING 3\r\n", "USING blue\r\n", "---\n- default\n- green\n- xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n", 4}
+//! run trial(true, 0, 1, "") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 0, 1, "-bad") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 0, 1, "bad name") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 0, 1, "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 0, 2, "default") => done seen {"WATCHING 1\r\n", "USING blue\r\n", "---\n- green\n", 3}
+//! run trial(true, 0, 2, "green") => done seen {"WATCHING 1\r\n", "USING blue\r\n", "---\n- default\n", 2}
+//! run trial(true, 0, 2, "blue") => done seen {"WATCHING 2\r\n", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 0, 2, "other") => done seen {"WATCHING 2\r\n", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 0, 2, "Green") => done seen {"WATCHING 2\r\n", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 0, 2, "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx") => done seen {"WATCHING 2\r\n", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 0, 2, "") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 0, 2, "-bad") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 0, 2, "bad name") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 0, 2, "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 1, 0, "default") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 1, 0, "green") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 1, 0, "blue") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 1, 0, "other") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 1, 0, "Green") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 1, 1, "default") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 1, 1, "green") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 1, 1, "blue") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 1, 1, "other") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 1, 1, "Green") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 1, 2, "default") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 1, 2, "green") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 1, 2, "blue") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 1, 2, "other") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 1, 2, "Green") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 2, 0, "default") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 2, 0, "green") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 2, 0, "blue") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 2, 0, "other") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 2, 0, "Green") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 2, 1, "default") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 2, 1, "green") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 2, 1, "blue") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 2, 1, "other") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 2, 1, "Green") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 2, 2, "default") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 2, 2, "green") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 2, 2, "blue") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 2, 2, "other") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 2, 2, "Green") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 3, 0, "default") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 3, 0, "green") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 3, 0, "blue") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 3, 0, "other") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 3, 0, "Green") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 3, 1, "default") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 3, 1, "green") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 3, 1, "blue") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 3, 1, "other") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 3, 1, "Green") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 3, 2, "default") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 3, 2, "green") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 3, 2, "blue") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 3, 2, "other") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 3, 2, "Green") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 4, 0, "green") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}
+//! run trial(true, 5, 1, "blue") => done seen {"", "USING blue\r\n", "---\n- default\n- green\n", 3}

@@ -60,7 +60,7 @@ pub control next(s: &~store.pool, t: &~schedule.tube, q: &~held.ledger, now: i64
 pub control offer(
     s: &~store.pool, t: &~schedule.tube, q: &~held.ledger, now: i64, g: promise<output.pending>
 )
-    ■ sent {until: i64} │ gone │ pending {sender: promise<output.pending>}
+    ■ sent {until: i64, number: usize} │ gone │ pending {sender: promise<output.pending>}
     ■ overflow │ exhausted │ inconsistent
 │ Δ next(~s, ~t, ~q, now)
 │ ├ reserved {message, time, key}
@@ -74,7 +74,7 @@ pub control offer(
 │ └ inconsistent →
 │   ┆ abandon(▾g)
 │   ┆ ■ inconsistent
-│ Δ give(▾g, message): given → ■ sent {time} │ gone
+│ Δ give(▾g, message): given → ■ sent {time, t.number} │ gone
 │ Δ held.requeue(~s, ~t, ~q, key, schedule.event.disconnected)
 │ ├ ready        → ■ gone
 │ ├ waiting      → ■ inconsistent

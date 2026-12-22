@@ -47,7 +47,7 @@ async control exchange(
 │ ~pool: tasks<produce> := tasks()
 │ spawn produce(common, table, delay, now) into pool
 │ r: Δ await next.reserve(link, common, table, key, ~member, ~book, now, limit)
-│ ├ reserved {message, until}
+│ ├ reserved {message, until, number}
 │ ├ timed_out
 │ ├ deadline_soon
 │ ├ cancelled
@@ -59,6 +59,7 @@ async control exchange(
 │ ~code: u8 := 0
 │ ~time: i64 := 0
 ╞═ r.reserved
+│ ┆ ? number ≠ 1 → ■ broken
 │ ┆ ? len(message.data) ≠ 3 ∨ message.data[0] ≠ 17 ∨ message.data[1] ≠ 0
 │ ┆   ∨ message.data[2] ≠ 255 → ■ broken
 │ ┆ time ← until
