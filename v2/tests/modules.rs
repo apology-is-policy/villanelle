@@ -80,6 +80,9 @@ const RUNS: &[(&str, usize)] = &[
     ("builtin_names.rails", 4),
     ("field_named_as_parameter.rails", 1),
     ("unpack.rails", 4),
+    ("fieldless.rails", 8),
+    ("shadow.rails", 20),
+    ("scoped_events.rails", 3),
     ("parent.rails", 2),
 ];
 
@@ -993,4 +996,176 @@ fn the_virtual_entry_keeps_its_spelling_and_has_one_read_u21() {
         "the imports form a cycle: scripts/./try.rails → scripts/try.rails"
     );
     assert_eq!(reads, ["scripts/./try.rails"]);
+}
+
+#[test]
+fn fieldless_constructors_and_limits_are_values_rs27() {
+    fn done_and_accepted(entry: &str) -> String {
+        let files = [
+            ("entry.rails", entry.to_owned()),
+            (
+                "lib/post.rails",
+                include_str!("modules/lib/post.rails").to_owned(),
+            ),
+        ];
+        let report =
+            script::check_surface_with_files("entry.rails", entry, &mut read_from_send(&files));
+        assert!(report.failures.is_empty(), "{:?}", report.failures);
+        assert_eq!((report.runs, report.compared), (8, 8));
+        let elaborated =
+            surface::elaborate_with_files("entry.rails", &mut read_from_send(&files)).unwrap();
+        let program = elaborated.resolve().unwrap();
+        check::check(&program).unwrap().revalidate().unwrap();
+        surface::format_with_files("entry.rails", &mut read_from_send(&files)).unwrap()
+    }
+
+    let text = include_str!("modules/fieldless.rails");
+    let printed = done_and_accepted(text);
+    assert_eq!(printed, text);
+    let explicit = text
+        .replace("slot.empty", "slot.empty {}")
+        .replace("mail.side.left", "mail.side.left {}")
+        .replace("mail.side.right", "mail.side.right {}")
+        .replace("Δ flag.on\n", "Δ flag.on {}\n");
+    let second = done_and_accepted(&explicit);
+    assert_eq!(done_and_accepted(&second), second);
+
+    for (from, to, detail) in [
+        ("slot.empty", "slot.full", "has 1 fields, and 0 are given"),
+        (
+            "mail.side.left",
+            "mail.side.missing",
+            "has no constructor `missing`",
+        ),
+    ] {
+        let entry = format!(
+            "//! reject C1\n{}",
+            text.split("//! run").next().unwrap().replacen(from, to, 1)
+        );
+        let files = [
+            ("entry.rails", entry.clone()),
+            (
+                "lib/post.rails",
+                include_str!("modules/lib/post.rails").to_owned(),
+            ),
+        ];
+        let report =
+            script::check_surface_with_files("entry.rails", &entry, &mut read_from_send(&files));
+        assert!(report.failures.is_empty(), "{:?}", report.failures);
+        assert_eq!(report.rejected.as_deref(), Some("C1"));
+        let elaborated =
+            surface::elaborate_with_files("entry.rails", &mut read_from_send(&files)).unwrap();
+        let error = elaborated.resolve().expect_err("bad constructor accepted");
+        assert!(error.to_string().contains(detail), "{error}");
+    }
+}
+
+#[test]
+fn a_value_hiding_the_variant_name_still_has_fields_rs27() {
+    fn stuck_and_rejected(source: &str, state: &str, clause: &str) {
+        let report = script::check_surface(source);
+        assert!(report.failures.is_empty(), "{:?}", report.failures);
+        assert_eq!(report.runs, 1);
+        assert_eq!(
+            report.stuck.iter().map(String::as_str).collect::<Vec<_>>(),
+            [state]
+        );
+        let program = villanelle_v2::load_surface(source).unwrap();
+        let error = check::check(&program).expect_err("broken ownership accepted");
+        assert_eq!(error.clause, clause, "{error}");
+    }
+
+    let partial = "variant slot: empty │ waiting {send: promise<u64>}
+
+struct holder {empty: slot}
+
+control relay(slot: holder) ■ made {item: slot}
+│ ■ made {▾slot.empty}
+╵
+
+pub control trial() ■ done │ wrong
+│ Δ relay(holder {slot.empty}): made {item}
+│ Δ ▾item: empty → ■ done │ waiting {send}
+│ abandon(▾send)
+│ ■ wrong
+╵
+
+//! run trial() => stuck X2 E-Field
+";
+    let unmarked = partial.replace("▾slot.empty", "slot.empty");
+    let error = villanelle_v2::load_surface(&unmarked).expect_err("unmarked field move");
+    assert!(error.contains("[U11]"), "{error}");
+    stuck_and_rejected(partial, "X2 E-Field", "O3");
+
+    let twice = "variant slot: empty │ waiting {send: promise<u64>}
+
+control make() ■ made {item: slot}
+│ ■ made {slot.empty}
+╵
+
+pub control trial() ■ done │ wrong
+│ Δ make(): made {item}
+│ Δ ▾item: empty │ waiting {g} → abandon(▾g)
+│ Δ ▾item: empty → ■ done │ waiting {send}
+│ abandon(▾send)
+│ ■ wrong
+╵
+
+//! run trial() => stuck X2 E-Var
+";
+    stuck_and_rejected(twice, "X2 E-Var", "O2");
+}
+
+#[test]
+fn the_same_field_survives_an_import_rs28() {
+    let source = include_str!("modules/lib/lamps.rails");
+    let entry = include_str!("modules/shadow.rails");
+    let local = format!(
+        "{source}\n{}",
+        entry.split_once('\n').unwrap().1.replace("mail.", "")
+    );
+    for text in [local.as_str(), entry] {
+        let files = [
+            ("entry.rails", text.to_owned()),
+            ("lib/lamps.rails", source.to_owned()),
+        ];
+        let report =
+            script::check_surface_with_files("entry.rails", text, &mut read_from_send(&files));
+        assert!(report.failures.is_empty(), "{:?}", report.failures);
+        assert_eq!((report.runs, report.compared), (20, 20));
+        let elaborated =
+            surface::elaborate_with_files("entry.rails", &mut read_from_send(&files)).unwrap();
+        let program = elaborated.resolve().unwrap();
+        check::check(&program).unwrap().revalidate().unwrap();
+    }
+}
+
+#[test]
+fn a_missing_field_cannot_turn_into_a_constructor_rs28() {
+    let entry = "//! reject C1\nimport \"lib/lamps.rails\" as mail\n";
+    let library = "copy variant lamp: on │ off
+
+copy struct bits {lit: lamp}
+
+control read(lamp: bits) ■ on │ off
+│ value: lamp := lamp.on
+│ Δ value: on → ■ on │ off → ■ off
+╵
+
+pub control bound(set: bool) ■ on │ off
+│ forward read(bits {? set → lamp.on │ lamp.off})
+╵
+";
+    let files = [
+        ("entry.rails", entry.to_owned()),
+        ("lib/lamps.rails", library.to_owned()),
+    ];
+    let report =
+        script::check_surface_with_files("entry.rails", entry, &mut read_from_send(&files));
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    assert_eq!(report.rejected.as_deref(), Some("C1"));
+    let elaborated =
+        surface::elaborate_with_files("entry.rails", &mut read_from_send(&files)).unwrap();
+    let error = elaborated.resolve().expect_err("unbound field accepted");
+    assert!(error.to_string().contains("has no field `on`"), "{error}");
 }

@@ -6917,8 +6917,31 @@ impl Elaborator {
         }
     }
 
-    fn is_place_expr(expr: &Expr) -> bool {
-        matches!(expr, Expr::Name(_) | Expr::Field(_, _) | Expr::Index(_, _))
+    /// A fieldless constructor (surface section 4) and an integer limit ([E-Limit])
+    /// have the syntax of a field. A value in scope hides the type name.
+    fn member_value_type(&self, base: &Expr, field: &str, scopes: &[BodyScope]) -> Option<Type> {
+        let Expr::Name(name) = base else {
+            return None;
+        };
+        if scopes.iter().any(|scope| scope.vars.contains_key(name)) {
+            return None;
+        }
+        if matches!(field, "min" | "max")
+            && let Some(ty) = IntType::from_name(name)
+        {
+            return Some(Type::Int(ty));
+        }
+        self.variants
+            .contains_key(name)
+            .then(|| Type::Named(name.clone()))
+    }
+
+    fn is_place_expr(&self, expr: &Expr, scopes: &[BodyScope]) -> bool {
+        match expr {
+            Expr::Name(_) | Expr::Index(_, _) => true,
+            Expr::Field(base, field) => self.member_value_type(base, field, scopes).is_none(),
+            _ => false,
+        }
     }
 
     /// Whether `expr` is the byte view `bytes(p)` of the core ([E-Bytes],
@@ -7069,7 +7092,7 @@ impl Elaborator {
                 // A range is lent as a slice ([E-Slice] of the core), and
                 // the bytes of a text as a byte view ([E-Bytes]).
                 other
-                    if Self::is_place_expr(other)
+                    if self.is_place_expr(other, &ctx.scopes)
                         || matches!(other, Expr::Slice(..))
                         || self.is_byte_view(other, &ctx.scopes) =>
                 {
@@ -7191,7 +7214,7 @@ impl Elaborator {
                         Ok(Expr::Call(func.clone(), vec![operand]))
                     }
                     other => {
-                        if ob && marks && Self::is_place_expr(other) {
+                        if ob && marks && self.is_place_expr(other, &ctx.scopes) {
                             return fail(
                                 line,
                                 "U11",
@@ -7363,11 +7386,8 @@ impl Elaborator {
                 .find_map(|i| self.expr_type(i, scopes))
                 .map(|t| Type::Vector(Box::new(t))),
             Expr::Field(base, field) => {
-                if let Expr::Name(vname) = &**base
-                    && scopes.iter().all(|s| !s.vars.contains_key(vname))
-                    && self.variants.contains_key(vname)
-                {
-                    return Some(Type::Named(vname.clone()));
+                if let Some(ty) = self.member_value_type(base, field, scopes) {
+                    return Some(ty);
                 }
                 let base_ty = self.expr_type(base, scopes)?.deref_type().clone();
                 let Type::Named(sname) = base_ty else {
@@ -10719,12 +10739,16 @@ impl Elaborator {
                         && let Some(ctors) = self.variants.get(&vname).cloned()
                     {
                         // Variant decision (`Δ p` shared, `Δ ~p` exclusive, `Δ ▾p` by value [U6]).
-                        let default_site =
-                            Self::place_last_name(expr).unwrap_or_else(|| vname.clone());
+                        let default_site = match expr {
+                            Expr::Field(_, _) if !self.is_place_expr(expr, &ctx.scopes) => {
+                                vname.clone()
+                            }
+                            _ => Self::place_last_name(expr).unwrap_or_else(|| vname.clone()),
+                        };
                         let (core_arg, borrow_mode) = match expr {
                             Expr::Move(_) => (expr.clone(), None),
                             Expr::Borrow(mode, _) => (expr.clone(), Some(*mode)),
-                            other if Self::is_place_expr(other) => {
+                            other if self.is_place_expr(other, &ctx.scopes) => {
                                 if matches!(
                                     self.expr_type(other, &ctx.scopes),
                                     Some(Type::Ref(BorrowMode::Shared, _))

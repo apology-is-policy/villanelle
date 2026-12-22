@@ -1,0 +1,78 @@
+copy variant lamp: on │ off
+
+copy struct bits {on: lamp}
+
+control show(value: lamp) ■ on │ off
+│ Δ value: on → ■ on │ off → ■ off
+╵
+
+control read(lamp: bits) ■ on │ off
+│ Δ lamp.on: on → ■ on │ off → ■ off
+╵
+
+control indirect(lamp: bits) ■ on │ off
+│ value := lamp.on
+│ forward show(value)
+╵
+
+pub control parameter(direct: bool, set: bool) ■ on │ off
+│ data := bits {? set → lamp.on │ lamp.off}
+│ ? direct → forward read(data)
+│ forward indirect(data)
+╵
+
+pub control local(set: bool) ■ on │ off
+│ lamp := bits {? set → lamp.on │ lamp.off}
+│ forward show(lamp.on)
+╵
+
+control apply(data: bits, f: bits → lamp) ■ got {value: lamp}
+│ ■ got {f(data)}
+╵
+
+pub control nested(set: bool) ■ on │ off
+│ Δ apply(bits {? set → lamp.on │ lamp.off}, lamp ↦ lamp.on): got {value}
+│ ? set → forward show(lamp.on)
+│ forward show(value)
+╵
+
+pub control looped(set: bool) ■ on │ off
+│ ↻ step(lamp: bits := bits {? set → lamp.on │ lamp.off})
+│ ║ □ took {value: lamp.on}
+│ ? set → forward show(lamp.on)
+│ forward show(value)
+╵
+
+pub control exported(set: bool) ■ on │ off
+│ ↻ step
+│ ║ □ took {lamp: bits {? set → lamp.on │ lamp.off}}
+│ forward show(lamp.on)
+╵
+
+control pick(set: bool) ■ data {lamp: bits} ⇐ (lamp.on = lamp.on {}) = set
+│ ■ data {bits {? set → lamp.on │ lamp.off}}
+╵
+
+pub control sensed(set: bool) ■ on │ off
+│ Δ pick(set): data {lamp}
+│ forward show(lamp.on)
+╵
+
+pub control decision(set: bool) ■ on │ off
+│ lamp := Δ apply(bits {? set → lamp.on │ lamp.off}, x ↦ x.on): got {value} → bits {value}
+│ forward show(lamp.on)
+╵
+
+copy struct box_of_bits {data: bits}
+
+pub control unpack(set: bool) ■ on │ off
+│ box_of_bits {lamp} := box_of_bits {bits {? set → lamp.on │ lamp.off}}
+│ forward show(lamp.on)
+╵
+
+pub control walk(set: bool) ■ on │ off
+│ rows := [bits {? set → lamp.on │ lamp.off}]
+│ ∀ lamp ∈ rows
+│ ║ forward show(lamp.on)
+│ forward show(lamp.off)
+╵

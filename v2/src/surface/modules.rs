@@ -14,7 +14,7 @@ use super::{
     SurfaceContractEntry, SurfaceControl, SurfaceItem, SurfaceOperand, SurfaceStmt, TopDecl,
     ValueSlot, fail, parse_surface_file, source_identifiers,
 };
-use crate::syntax::{CallMode, Expr, LoopParameter, Parameter, Place, PlaceStep};
+use crate::syntax::{CallMode, Expr, Parameter, Place, PlaceStep};
 use crate::typed::{CallableResult, Type};
 use std::collections::{HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
@@ -584,9 +584,9 @@ struct Renamer<'a> {
     /// The type parameters of the declaration being read ([U24]): a type
     /// `item` or `order.item` that names one is no declaration of a file.
     parameters: Vec<String>,
-    /// The names that the declaration being read has bound so far, its
-    /// parameters among them: such a name written as an operand is that
-    /// value, and no function or control of the file ([U27]).
+    /// Names in scope that can hide declarations of this file. A value
+    /// hides a callable operand ([U27]) or the head of a constructor
+    /// written without its braces (surface section 4).
     values: HashSet<String>,
 }
 
@@ -698,8 +698,20 @@ impl Renamer<'_> {
                 format!("`{name}` names an import and cannot name a value"),
             );
         }
-        self.values.insert(name.to_string());
+        if self.own.contains_key(name) {
+            self.values.insert(name.to_string());
+        }
         Ok(())
+    }
+
+    /// A loop sees the enclosing values, and only its named leaves
+    /// bind names outside ([W4], [U9]). Lambdas and conditions can
+    /// also add names for one expression.
+    fn nested(&mut self, visit: impl FnOnce(&mut Self) -> Done) -> Done {
+        let outer = self.values.clone();
+        let result = visit(self);
+        self.values = outer;
+        result
     }
 
     /// The operands of a call of a control. A name of a function or a
@@ -893,6 +905,11 @@ impl Renamer<'_> {
                 self.parameters(&mut bnd.parameters, line)?;
                 self.ty(&mut bnd.message.ty, bnd.contingency_line)?;
                 self.items(&mut bnd.body)?;
+                self.values.clear();
+                for name in &bnd.retains {
+                    self.binder(name, line)?;
+                }
+                self.binder(&bnd.message.name, bnd.contingency_line)?;
                 self.items(&mut bnd.contingency)
             }
             TopDecl::Control(control) => self.control(control),
@@ -907,6 +924,8 @@ impl Renamer<'_> {
     }
 
     fn control(&mut self, control: &mut SurfaceControl) -> Done {
+        // Each control of a trait or implementation starts a fresh body too.
+        self.values.clear();
         let line = control.line;
         if !control.external {
             self.signature(control.public, &control.name);
@@ -948,7 +967,12 @@ impl Renamer<'_> {
                         }
                         self.fields(&mut alternative.fields, *line)?;
                         if let Some(condition) = &mut alternative.condition {
-                            self.expr(condition, *line)?;
+                            self.nested(|this| {
+                                for field in &alternative.fields {
+                                    this.binder(&field.name, *line)?;
+                                }
+                                this.expr(condition, *line)
+                            })?;
                         }
                     }
                 }
@@ -1120,7 +1144,8 @@ impl Renamer<'_> {
                     if self.aliases.contains_key(variant.as_str()) {
                         return fail(line, "U22", format!("`{variant}.{member}` is not a value"));
                     }
-                    if let Some(decl) = self.own.get(variant.as_str())
+                    if !self.values.contains(variant.as_str())
+                        && let Some(decl) = self.own.get(variant.as_str())
                         && decl.kind == Kind::Variant
                         && decl.constructors.iter().any(|c| c == member)
                     {
@@ -1208,7 +1233,12 @@ impl Renamer<'_> {
                 self.expr(chosen, line)?;
                 self.expr(other, line)
             }
-            Expr::Lambda(_, body) => self.expr(body, line),
+            Expr::Lambda(names, body) => self.nested(|this| {
+                for name in names {
+                    this.binder(name, line)?;
+                }
+                this.expr(body, line)
+            }),
             Expr::Vector(items) => {
                 for item in items {
                     self.expr(item, line)?;
@@ -1379,11 +1409,11 @@ impl Renamer<'_> {
                 value,
                 ..
             } => {
-                self.binder(name, *line)?;
                 if let Some(ty) = ty {
                     self.ty(ty, *line)?;
                 }
-                self.expr(value, *line)
+                self.expr(value, *line)?;
+                self.binder(name, *line)
             }
             SurfaceStmt::Unpack {
                 line,
@@ -1392,10 +1422,11 @@ impl Renamer<'_> {
                 value,
             } => {
                 self.rename(struct_name, &[Kind::Struct], *line)?;
+                self.expr(value, *line)?;
                 for name in names.iter() {
                     self.binder(name, *line)?;
                 }
-                self.expr(value, *line)
+                Ok(())
             }
             SurfaceStmt::Capture {
                 line,
@@ -1404,11 +1435,11 @@ impl Renamer<'_> {
                 call,
                 ..
             } => {
-                self.binder(name, *line)?;
                 if let Some(ty) = ty {
                     self.ty(ty, *line)?;
                 }
-                self.call(call, *line)
+                self.call(call, *line)?;
+                self.binder(name, *line)
             }
             SurfaceStmt::Assign { line, name, value } => {
                 self.binder(name, *line)?;
@@ -1441,13 +1472,8 @@ impl Renamer<'_> {
             } => {
                 let line = *line;
                 match gives {
-                    None => {}
-                    Some(ValueSlot::Bind { name, ty, .. }) => {
-                        self.binder(name, line)?;
-                        if let Some(ty) = ty {
-                            self.ty(ty, line)?;
-                        }
-                    }
+                    None | Some(ValueSlot::Bind { ty: None, .. }) => {}
+                    Some(ValueSlot::Bind { ty: Some(ty), .. }) => self.ty(ty, line)?,
                     Some(ValueSlot::Assign(name)) => self.binder(name, line)?,
                     Some(ValueSlot::AssignPlace(target)) => self.place(target, line)?,
                 }
@@ -1457,15 +1483,22 @@ impl Renamer<'_> {
                     SurfaceOperand::Expr(expr) => self.expr(expr, line)?,
                     // The operands of `await first` and their arms ([U28]).
                     SurfaceOperand::First(lines) => {
-                        for first in lines {
+                        // Every operand precedes every binder ([U28]).
+                        for first in lines.iter_mut() {
                             if let SurfaceOperand::Call(call) = &mut first.operand {
                                 self.call(call, first.line)?;
                             }
+                        }
+                        for first in lines {
                             self.arms(&mut first.arms)?;
                         }
                     }
                 }
-                self.arms(arms)
+                self.arms(arms)?;
+                if let Some(ValueSlot::Bind { name, .. }) = gives {
+                    self.binder(name, line)?;
+                }
+                Ok(())
             }
             SurfaceStmt::Forward { line, call } => self.call(call, *line),
             SurfaceStmt::Call {
@@ -1535,11 +1568,20 @@ impl Renamer<'_> {
                 ..
             } => {
                 let line = *line;
-                self.loop_parameters(parameters, line)?;
-                if let Some(invariant) = invariant {
-                    self.expr(&mut invariant.formula, invariant.line)?;
+                for parameter in parameters.iter_mut() {
+                    self.ty(&mut parameter.ty, line)?;
+                    self.expr(&mut parameter.initial, line)?;
                 }
-                self.items(body)
+                self.nested(|this| {
+                    for parameter in parameters {
+                        this.binder(&parameter.name, line)?;
+                    }
+                    if let Some(invariant) = invariant {
+                        this.expr(&mut invariant.formula, invariant.line)?;
+                    }
+                    this.items(body)
+                })?;
+                self.loop_exports(body)
             }
             SurfaceStmt::ForAll {
                 line,
@@ -1548,14 +1590,17 @@ impl Renamer<'_> {
                 until,
                 body,
             } => {
-                for name in names {
-                    self.binder(name, *line)?;
-                }
                 self.expr(collection, *line)?;
                 if let Some(until) = until {
                     self.expr(until, *line)?;
                 }
-                self.items(body)
+                self.nested(|this| {
+                    for name in names {
+                        this.binder(name, *line)?;
+                    }
+                    this.items(body)
+                })?;
+                self.loop_exports(body)
             }
             SurfaceStmt::Supervise {
                 line,
@@ -1587,11 +1632,15 @@ impl Renamer<'_> {
         }
     }
 
-    fn loop_parameters(&mut self, parameters: &mut [LoopParameter], line: u32) -> Done {
-        for parameter in parameters {
-            self.binder(&parameter.name, line)?;
-            self.ty(&mut parameter.ty, line)?;
-            self.expr(&mut parameter.initial, line)?;
+    fn loop_exports(&mut self, body: &[SurfaceItem]) -> Done {
+        let mut leaves = Vec::new();
+        super::collect_loop_leaves(body, &mut leaves);
+        for (line, alternative, outputs) in leaves {
+            if alternative.is_some() {
+                for output in outputs {
+                    self.binder(&output.name, line)?;
+                }
+            }
         }
         Ok(())
     }
