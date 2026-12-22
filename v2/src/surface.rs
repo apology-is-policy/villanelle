@@ -6,6 +6,7 @@
 //! `[G9]`) or elaboration (`[U1]` to `[U15]`).
 
 use crate::int::Int;
+use crate::origins::Origins;
 use crate::resolve;
 use crate::syntax::{
     Alternative, Arm, Binary, BoundaryDecl, CallMode, Command, Control, Declaration, Expr,
@@ -17,6 +18,7 @@ use crate::typed::{BorrowMode, Callable, CallableResult, FloatType, IntType, Typ
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
 use std::rc::Rc;
+use std::sync::Arc;
 
 mod closed;
 mod generics;
@@ -77,13 +79,39 @@ pub struct Elaborated {
     instances: generics::Instances,
     guarded_merges: crate::typed::guarded_merge::GuardedMerges,
     process_statuses: crate::typed::ProcessStatuses,
+    /// How the files of the program write its names.
+    pub(crate) origins: Arc<Origins>,
 }
 
 impl Elaborated {
+    fn resolved(
+        &self,
+        program: &Program,
+        instances: &dyn resolve::Instances,
+    ) -> Result<crate::typed::Program, resolve::Error> {
+        let at = std::cell::Cell::new("");
+        match resolve::resolve_noting(program, instances, &at) {
+            Ok(mut resolved) => {
+                resolved.origins = Arc::clone(&self.origins);
+                Ok(resolved)
+            }
+            Err(error) => {
+                let message = self.origins.shown_about(&error.message, at.get());
+                Err(resolve::Error {
+                    message: match self.origins.imported_from(at.get()) {
+                        Some(path) => format!("in `{path}`: {message}"),
+                        None => message,
+                    },
+                    ..error
+                })
+            }
+        }
+    }
+
     /// The program resolved to the typed core, each use of a generic
     /// declaration naming its instance ([U24]).
     pub fn resolve(&self) -> Result<crate::typed::Program, resolve::Error> {
-        let mut program = resolve::resolve_with(&self.program, &self.instances)?;
+        let mut program = self.resolved(&self.program, &self.instances)?;
         modules::interface_names(&mut program, &self.interface_aliases);
         program.guarded_merges = self.guarded_merges.clone();
         program.process_statuses = self.process_statuses.clone();
@@ -100,7 +128,7 @@ impl Elaborated {
             return Ok(program);
         }
         let recorder = closed::Recorder::new(&self.instances);
-        resolve::resolve_with(&program, &recorder)?;
+        self.resolved(&program, &recorder)?;
         closed::rename(&mut program, recorder).map_err(|unnamed| resolve::Error {
             line: unnamed.line,
             clause: "U24",
@@ -117,7 +145,7 @@ impl Elaborated {
     pub fn resolve_templates(&self) -> Option<Result<crate::typed::Program, resolve::Error>> {
         self.templates
             .as_ref()
-            .map(|templates| resolve::resolve_with(templates, &self.instances))
+            .map(|templates| self.resolved(templates, &self.instances))
     }
 }
 
@@ -13932,7 +13960,11 @@ fn elaborate_at(
     on_stack(|| {
         let files = modules::load(directory, entry, read)?;
         let merged = modules::merge(files)?;
-        elaborate_decls(merged)
+        let origins = merged.origins.clone();
+        elaborate_decls(merged).map_err(|error| Error {
+            message: origins.shown_message(&error.message),
+            ..error
+        })
     })
 }
 
@@ -13944,6 +13976,7 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
         renamed,
         interface_aliases,
         surface_names,
+        mut origins,
     } = merged;
     let (mut files, mut top_decls): (Vec<Option<String>>, Vec<TopDecl>) =
         placed.into_iter().unzip();
@@ -14071,6 +14104,7 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
     for (index, made) in methods {
         for (signature, control) in made {
             let written = signature.name.clone();
+            origins.implemented_in(&control.name, files[index].as_deref());
             surface_names.insert(control.name.clone(), written);
             conformance.push((top_decls.len(), signature, control.clone()));
             files.push(files[index].clone());
@@ -14167,6 +14201,7 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
             renamed,
             interface_aliases,
             instances: sole(instances),
+            origins: Arc::new(origins),
         });
     }
 
@@ -14213,6 +14248,7 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
         renamed,
         interface_aliases,
         instances: sole(instances),
+        origins: Arc::new(origins),
     })
 }
 

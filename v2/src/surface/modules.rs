@@ -14,6 +14,7 @@ use super::{
     SurfaceContractEntry, SurfaceControl, SurfaceItem, SurfaceOperand, SurfaceStmt, TopDecl,
     ValueSlot, fail, parse_surface_file, source_identifiers,
 };
+use crate::origins::{Origins, Written};
 use crate::syntax::{CallMode, Expr, Parameter, Place, PlaceStep};
 use crate::typed::{CallableResult, Type};
 use std::collections::{HashMap, HashSet};
@@ -96,6 +97,7 @@ pub(super) struct Merged {
     /// program is another, by that name.
     pub surface_names: HashMap<String, String>,
     pub interface_aliases: HashMap<String, String>,
+    pub origins: Origins,
 }
 
 pub(super) struct OrderingModule {
@@ -720,6 +722,29 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
         .filter(|(name, decl)| **name != decl.core)
         .map(|(name, decl)| (name.clone(), decl.core.clone()))
         .collect();
+    let origins = Origins {
+        files: files
+            .iter()
+            .enumerate()
+            .map(|(index, file)| Written {
+                path: label(index),
+                stem: stem(&file.path),
+                imports: imported_names(file),
+            })
+            .collect(),
+        declarations: tables
+            .iter()
+            .enumerate()
+            .flat_map(|(index, table)| table.iter().map(move |(name, decls)| (index, name, decls)))
+            .flat_map(|(index, name, decls)| decls.iter().map(move |d| (index, name, d)))
+            .filter(|(_, name, decl)| **name != decl.core)
+            .map(|(index, name, decl)| (decl.core.clone(), (index, name.clone())))
+            .collect(),
+        parameters: parameter_names
+            .iter()
+            .map(|(written, core)| (core.clone(), written.clone()))
+            .collect(),
+    };
     let surface_names = tables
         .iter()
         .flat_map(|table| table.iter())
@@ -759,7 +784,20 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
         renamed,
         surface_names,
         interface_aliases,
+        origins,
     })
+}
+
+/// The name under which the file imports each other one, the first in the
+/// order of the names where it has several.
+fn imported_names(file: &File) -> HashMap<usize, String> {
+    let mut names: Vec<_> = file.imports.iter().collect();
+    names.sort_unstable();
+    names.reverse();
+    names
+        .into_iter()
+        .map(|(name, index)| (*index, name.clone()))
+        .collect()
 }
 
 /// An input has to match every byte. Pin the embedded text as well, so a change

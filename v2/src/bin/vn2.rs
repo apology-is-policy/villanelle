@@ -154,14 +154,14 @@ fn run_one(arguments: &[String]) -> Result<bool, String> {
         for event in &outcome.trace {
             println!("{event}");
         }
-        println!("{}", outcome.end);
+        println!("{}", program.origins.shown(&outcome.end.to_string()));
         return Ok(matches!(outcome.end, erased::End::Done { .. }));
     }
     let outcome = run(&program, entry, values, host, &config);
     for event in &outcome.trace {
         println!("{event}");
     }
-    println!("{}", outcome.end);
+    println!("{}", program.origins.shown(&outcome.end.to_string()));
     Ok(matches!(outcome.end, End::Done { .. }))
 }
 

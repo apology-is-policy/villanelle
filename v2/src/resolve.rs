@@ -6432,11 +6432,12 @@ fn calls(expr: &Expr, out: &mut Vec<FunctionId>) {
 }
 
 /// Checks that no struct or variant contains itself by value ([T1]).
-fn check_type_cycles(
+fn check_type_cycles<'a>(
     globals: &Globals<'_>,
-    source_structs: &[&syntax::StructDecl],
-    source_variants: &[&syntax::VariantDecl],
-    outcome_lines: &[u32],
+    source_structs: &[&'a syntax::StructDecl],
+    source_variants: &[&'a syntax::VariantDecl],
+    source_contracts: &[(&'a str, u32)],
+    at: &Cell<&'a str>,
 ) -> Result<(), Error> {
     #[derive(Clone, Copy, PartialEq, Eq, Hash)]
     enum Node {
@@ -6503,15 +6504,17 @@ fn check_type_cycles(
         let mut seen = HashSet::new();
         while let Some(next) = pending.pop() {
             if next == start {
-                let (line, name) = match start {
-                    Node::Struct(id) => (source_structs[id].line, globals.structs[id].name.clone()),
+                let (declared, line) = match start {
+                    Node::Struct(id) => (source_structs[id].name.as_str(), source_structs[id].line),
                     Node::Variant(id) => {
-                        (source_variants[id].line, globals.variants[id].name.clone())
+                        (source_variants[id].name.as_str(), source_variants[id].line)
                     }
-                    Node::Outcome(id) => (
-                        outcome_lines[id],
-                        format!("outcome⟨{}⟩", globals.outcomes[id].name),
-                    ),
+                    Node::Outcome(id) => source_contracts[id],
+                };
+                at.set(declared);
+                let name = match start {
+                    Node::Outcome(_) => format!("outcome⟨{declared}⟩"),
+                    _ => declared.to_string(),
                 };
                 return fail(
                     line,
@@ -6575,10 +6578,11 @@ fn must_promised<T>(line: u32, found: &Type) -> Result<T, Error> {
     )
 }
 
-fn compute_type_properties(
+fn compute_type_properties<'a>(
     globals: &mut Globals<'_>,
-    source_structs: &[&syntax::StructDecl],
-    source_variants: &[&syntax::VariantDecl],
+    source_structs: &[&'a syntax::StructDecl],
+    source_variants: &[&'a syntax::VariantDecl],
+    at: &Cell<&'a str>,
 ) -> Result<(), Error> {
     let rounds = globals.structs.len() + globals.variants.len() + globals.outcomes.len() + 2;
     for _ in 0..rounds {
@@ -6652,6 +6656,7 @@ fn compute_type_properties(
     // promised, whose kind is known now.
     globals.kinds_known = true;
     for (sid, st) in globals.structs.iter().enumerate() {
+        at.set(&source_structs[sid].name);
         for field in &st.fields {
             if let Some(key) = globals.float_key_in(&field.ty) {
                 return float_key(source_structs[sid].line, &key);
@@ -6668,6 +6673,7 @@ fn compute_type_properties(
         }
     }
     for (vid, var) in globals.variants.iter().enumerate() {
+        at.set(&source_variants[vid].name);
         for field in var.constructors.iter().flat_map(|c| c.fields.iter()) {
             if let Some(key) = globals.float_key_in(&field.ty) {
                 return float_key(source_variants[vid].line, &key);
@@ -6687,6 +6693,7 @@ fn compute_type_properties(
     // [T1], [G4b]: a `copy` struct or variant must have only `copy` components.
     // [W6]: a `view struct` may contain only borrows, other views, or `copy` types.
     for (sid, st) in globals.structs.iter().enumerate() {
+        at.set(&source_structs[sid].name);
         if st.is_copy && st.kind != Kind::Copy {
             return fail(
                 source_structs[sid].line,
@@ -6716,6 +6723,7 @@ fn compute_type_properties(
         }
     }
     for (vid, var) in globals.variants.iter().enumerate() {
+        at.set(&source_variants[vid].name);
         if var.is_copy && var.kind != Kind::Copy {
             return fail(
                 source_variants[vid].line,
@@ -6761,6 +6769,16 @@ pub fn resolve_with(
     program: &syntax::Program,
     instances: &dyn Instances,
 ) -> Result<Program, Error> {
+    resolve_noting(program, instances, &Cell::new(""))
+}
+
+/// [`resolve_with`], which leaves the name of the declaration it has come to
+/// in `at`: an error is about that one.
+pub(crate) fn resolve_noting<'a>(
+    program: &'a syntax::Program,
+    instances: &dyn Instances,
+    at: &Cell<&'a str>,
+) -> Result<Program, Error> {
     let mut source_structs = Vec::new();
     let mut source_variants = Vec::new();
     let mut source_outcomes = Vec::new();
@@ -6803,6 +6821,7 @@ pub fn resolve_with(
 
     let mut type_names: HashSet<&str> = HashSet::new();
     for s in &source_structs {
+        at.set(&s.name);
         if Type::from_name(&s.name).is_some() || !type_names.insert(&s.name) {
             return fail(s.line, "C1", format!("type `{}` is declared twice", s.name));
         }
@@ -6826,6 +6845,7 @@ pub fn resolve_with(
         });
     }
     for v in &source_variants {
+        at.set(&v.name);
         if Type::from_name(&v.name).is_some() || !type_names.insert(&v.name) {
             return fail(v.line, "C1", format!("type `{}` is declared twice", v.name));
         }
@@ -6844,6 +6864,7 @@ pub fn resolve_with(
         });
     }
     for r in &source_resources {
+        at.set(&r.name);
         if Type::from_name(&r.name).is_some() || !type_names.insert(&r.name) {
             return fail(r.line, "C1", format!("type `{}` is declared twice", r.name));
         }
@@ -6855,6 +6876,7 @@ pub fn resolve_with(
         });
     }
     for o in &source_outcomes {
+        at.set(&o.name);
         if globals.outcome_ids.contains_key(&o.name) {
             return fail(
                 o.line,
@@ -6871,13 +6893,17 @@ pub fn resolve_with(
             alternatives: Vec::new(),
         });
     }
-    let mut outcome_lines: Vec<u32> = source_outcomes.iter().map(|o| o.line).collect();
+    let mut source_contracts: Vec<(&str, u32)> = source_outcomes
+        .iter()
+        .map(|o| (o.name.as_str(), o.line))
+        .collect();
     // [T6], RO13: the contract of a control is the type `outcome⟨f⟩` unless a
     // payload holds a borrow or a view, or an outcome has the control's name.
     // Every such type is known before any field, parameter or payload is
     // resolved, so that each of them may name a control written anywhere.
     let mut control_outcomes: Vec<Option<OutcomeId>> = Vec::with_capacity(source_controls.len());
     for control in &source_controls {
+        at.set(&control.name);
         let borrows = control.contract.iter().any(|alternative| {
             alternative
                 .fields
@@ -6899,16 +6925,18 @@ pub fn resolve_with(
             fault_releasable: true,
             alternatives: Vec::new(),
         });
-        outcome_lines.push(control.line);
+        source_contracts.push((&control.name, control.line));
         control_outcomes.push(Some(id));
     }
 
     // Resolve fields of structs, variants and outcomes.
     for (id, s) in source_structs.iter().enumerate() {
+        at.set(&s.name);
         globals.structs[id].fields =
             resolve_parameters(&globals, &s.fields, s.is_view, false, s.line, "the field")?;
     }
     for (id, v) in source_variants.iter().enumerate() {
+        at.set(&v.name);
         let mut ctors: Vec<VariantConstructor> = Vec::new();
         for c in &v.constructors {
             if ctors.iter().any(|earlier| earlier.name == c.name) {
@@ -6928,6 +6956,7 @@ pub fn resolve_with(
         globals.variants[id].constructors = ctors;
     }
     for (id, o) in source_outcomes.iter().enumerate() {
+        at.set(&o.name);
         let mut alts: Vec<Alternative> = Vec::new();
         for alt in &o.alternatives {
             if alts.iter().any(|earlier| earlier.name == alt.name) {
@@ -6967,6 +6996,7 @@ pub fn resolve_with(
     // reported where the control's signature is, below, in the order of the
     // text; here its type is left without alternatives.
     for (index, control) in source_controls.iter().enumerate() {
+        at.set(&control.name);
         let Some(id) = control_outcomes[index] else {
             continue;
         };
@@ -6992,32 +7022,40 @@ pub fn resolve_with(
         globals.outcomes[id].alternatives = alternatives;
     }
 
-    check_type_cycles(&globals, &source_structs, &source_variants, &outcome_lines)?;
-    compute_type_properties(&mut globals, &source_structs, &source_variants)?;
+    check_type_cycles(
+        &globals,
+        &source_structs,
+        &source_variants,
+        &source_contracts,
+        at,
+    )?;
+    compute_type_properties(&mut globals, &source_structs, &source_variants, at)?;
     // The payloads of the outcomes are asked as the fields were. [W17]:
     // they were resolved before the kinds were known. [C1], [W16], [W17]:
     // a key of a map in one may hold a float, a cell, a promise or a
     // future through an outcome whose payloads were resolved after it
     // (RO25).
     for (id, outcome) in globals.outcomes.iter().enumerate() {
+        at.set(source_contracts[id].0);
         for field in outcome.alternatives.iter().flat_map(|a| a.fields.iter()) {
             if let Some(key) = globals.float_key_in(&field.ty) {
-                return float_key(outcome_lines[id], &key);
+                return float_key(source_contracts[id].1, &key);
             }
             if let Some(key) = globals.cell_key_in(&field.ty) {
-                return cell_key(outcome_lines[id], &key);
+                return cell_key(source_contracts[id].1, &key);
             }
             if let Some(key) = globals.link_key_in(&field.ty) {
-                return link_key(outcome_lines[id], &key);
+                return link_key(source_contracts[id].1, &key);
             }
             if let Some(found) = globals.must_promised_in(&field.ty) {
-                return must_promised(outcome_lines[id], &found);
+                return must_promised(source_contracts[id].1, &found);
             }
         }
     }
 
     let mut functions: Vec<Function> = Vec::new();
     for function in &source_functions {
+        at.set(&function.name);
         callable_signature(&function.name, &function.parameters, function.line)?;
         if globals
             .function_ids
@@ -7082,6 +7120,7 @@ pub fn resolve_with(
 
     let mut controls: Vec<Control> = Vec::new();
     for (index, control) in source_controls.iter().enumerate() {
+        at.set(&control.name);
         let line = control.line;
         callable_signature(&control.name, &control.parameters, line)?;
         if globals.function_ids.contains_key(control.name.as_str())
@@ -7299,6 +7338,7 @@ pub fn resolve_with(
 
     let mut boundary_headers = Vec::new();
     for b in &source_boundaries {
+        at.set(&b.name);
         if globals
             .boundary_ids
             .insert(&b.name, boundary_headers.len())
@@ -7358,6 +7398,7 @@ pub fn resolve_with(
 
     // Formulas of signatures, and the bodies of functions.
     for (id, function) in source_functions.iter().enumerate() {
+        at.set(&function.name);
         let scope = SignatureScope {
             parameters: &functions[id].parameters,
             fields: &[],
@@ -7377,6 +7418,7 @@ pub fn resolve_with(
         functions[id].body = body;
     }
     for (id, control) in source_controls.iter().enumerate() {
+        at.set(&control.name);
         let line = control.line;
         let formula = |formula: &syntax::Expr, fields: &[Parameter], mode: Mode| {
             let scope = SignatureScope {
@@ -7427,6 +7469,7 @@ pub fn resolve_with(
         let mut seen = HashSet::new();
         while let Some(next) = pending.pop() {
             if next == start {
+                at.set(&source_functions[start].name);
                 return fail(
                     source_functions[start].line,
                     "W5",
@@ -7448,6 +7491,7 @@ pub fn resolve_with(
     // Resolve named boundaries first so `supervise` knows their effects and fault behavior.
     let mut boundaries: Vec<BoundaryDef> = Vec::with_capacity(source_boundaries.len());
     for (bid, b) in source_boundaries.iter().enumerate() {
+        at.set(&b.name);
         let header = &boundary_headers[bid];
         let params = &header.parameters;
         let retains_idx = &header.retains;
@@ -7628,6 +7672,7 @@ pub fn resolve_with(
     // Bodies of controls.
     let mut bodies = Vec::new();
     for (id, control) in source_controls.iter().enumerate() {
+        at.set(&control.name);
         if control.external {
             bodies.push(None);
             continue;
@@ -7676,17 +7721,23 @@ pub fn resolve_with(
         functions,
         controls,
         interface_names: Default::default(),
+        origins: Default::default(),
         process_statuses: Default::default(),
         guarded_merges: Default::default(),
     };
-    check_control_operands(&program)?;
+    check_control_operands(&program, &source_controls, at)?;
     Ok(program)
 }
 
 /// [W14]: a control given for a callable parameter is pure ([I10]), which
 /// only the whole program says.
-fn check_control_operands(program: &Program) -> Result<(), Error> {
-    for control in &program.controls {
+fn check_control_operands<'a>(
+    program: &Program,
+    source_controls: &[&'a syntax::Control],
+    at: &Cell<&'a str>,
+) -> Result<(), Error> {
+    for (control, source) in program.controls.iter().zip(source_controls) {
+        at.set(&source.name);
         let Some(body) = &control.body else {
             continue;
         };
