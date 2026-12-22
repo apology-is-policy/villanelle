@@ -64,7 +64,7 @@ pub async control probe(link: queue_connection, mode: u8, copies: u32)
           returned: usize
       }
     ■ failed
-    uses clock.read, clock.sleep, net.read, net.write, process.read
+    uses clock.read, clock.sleep, file.write, net.read, net.write, process.read
 │ Δ session.create(): made {common}
 │ Δ solo.join(common, ▾link)
 │ ├ joined {~who, table}
