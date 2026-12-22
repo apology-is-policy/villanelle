@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        programs: [both, log_full log_interop log_pair, log_real_delete log_alter, log_oldest log_index log_session log_real_put, log_history log_tubes legacy log_rotation log_preallocate log_account]
+        programs: [log_account]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4

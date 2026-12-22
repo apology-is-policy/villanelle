@@ -17,7 +17,7 @@ for name in "$@"; do
             v2/applications/beanstalkd/host/build.sh "$vn2" "$out/queue" &&
             rustc --edition 2024 -D warnings -O "$t/$source.rs" -o "$out/$name" &&
             if [ $name = log_pair ]; then "$out/$name" "$upstream" "$out/queue"; else "$out/$name" "$out/queue" "$upstream"; fi ;;
-        log_account) "$t/log_account.sh" "$repo/original" "$vn2" ;;
+        log_account) CC=clang "$t/log_account.sh" "$repo/original" "$vn2" ;;
         legacy)
             sudo apt-get update -qq && sudo apt-get install -y -qq libevent-dev > /dev/null &&
             git clone --quiet --depth 1 --branch v1.4.6 https://github.com/beanstalkd/beanstalkd.git "$out/old" &&
