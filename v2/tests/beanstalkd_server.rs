@@ -21,6 +21,8 @@ mod offer_order;
 mod process;
 #[path = "../applications/beanstalkd/tests/reservations.rs"]
 mod reservations;
+#[path = "../applications/beanstalkd/tests/retirement.rs"]
+mod retirement;
 #[path = "../applications/beanstalkd/tests/slow.rs"]
 mod slow;
 #[path = "../applications/beanstalkd/tests/stated.rs"]
@@ -82,6 +84,7 @@ fn exercise(exe: &Path) {
 
     endpoints::exercise(exe);
     journal::exercise(exe);
+    retirement::exercise(exe);
 
     // Give the server a read-only stdout. A lost announcement must
     // terminate even if no connection or signal ever arrives.
