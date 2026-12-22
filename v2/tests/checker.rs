@@ -1372,7 +1372,9 @@ fn trees_for_repetition() -> Vec<(String, syntax::Program)> {
         paths.sort();
         for path in paths {
             let source = std::fs::read_to_string(&path).expect("a readable program");
-            let tree = surface::elaborate(&source)
+            let tree = surface::elaborate_with_warnings(&source)
+                .unwrap_or_else(|error| panic!("{}: {error}", path.display()))
+                .closed_program()
                 .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
             trees.push((path.display().to_string(), tree));
         }
