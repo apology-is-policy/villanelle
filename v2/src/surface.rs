@@ -2217,6 +2217,9 @@ enum SurfaceStmt {
     },
     MethodCall {
         line: u32,
+        /// The slot takes the single result when this is a whole
+        /// binding or assignment [U6, U20].
+        gives: Option<ValueSlot>,
         receiver: Expr,
         method: String,
         arguments: Vec<Expr>,
@@ -3458,6 +3461,47 @@ impl Parser {
     }
 
     fn try_parse_method_call(&mut self) -> Result<Option<SurfaceCall>, Error> {
+        self.method_from(self.nesting)
+    }
+
+    /// Keep a whole call as a method even with parentheses around
+    /// the receiver or the call. A suffix such as in `(v.len()) + 1`
+    /// sends the entire expression back to the expression reader.
+    fn whole_method(&mut self) -> Result<Option<SurfaceCall>, Error> {
+        if self.peek() != &Tok::LeftParen {
+            return self.try_parse_method_call();
+        }
+        let saved = self.pos;
+        let outer = self.nesting;
+        while self.eat(&Tok::LeftParen) {
+            self.nesting += 1;
+        }
+        // Leave deeper trees to the ordinary [G13] check. A name
+        // followed by `(` may be a special form such as `old`.
+        let call = if self.nesting <= MAX_BRACKETS
+            && matches!(self.peek(), Tok::Name(_))
+            && matches!(
+                self.peek_next(),
+                Tok::Dot | Tok::LeftBracket | Tok::RightParen
+            ) {
+            self.method_from(outer)
+        } else {
+            Ok(None)
+        };
+        self.nesting = outer;
+        if !matches!(call, Ok(Some(_))) {
+            self.pos = saved;
+        }
+        call
+    }
+
+    fn close_groups(&mut self, outer: usize) {
+        while self.nesting > outer && self.eat(&Tok::RightParen) {
+            self.nesting -= 1;
+        }
+    }
+
+    fn method_from(&mut self, outer: usize) -> Result<Option<SurfaceCall>, Error> {
         let saved = self.pos;
         if !matches!(self.peek(), Tok::Name(_)) {
             return Ok(None);
@@ -3476,7 +3520,11 @@ impl Parser {
             }
             base = Expr::Call(first, args);
         }
-        while !self.tokens[self.pos].first_on_line {
+        loop {
+            self.close_groups(outer);
+            if self.tokens[self.pos].first_on_line {
+                break;
+            }
             if self.eat(&Tok::Dot) {
                 let Ok(member) = self.name("G8", "a field or method name") else {
                     self.pos = saved;
@@ -3484,16 +3532,19 @@ impl Parser {
                 };
                 if self.peek() == &Tok::LeftParen && !self.tokens[self.pos].first_on_line {
                     let args = self.arguments()?;
-                    if matches!(
-                        self.peek(),
-                        Tok::Colon
-                            | Tok::LeftBrace
-                            | Tok::Semi
-                            | Tok::RightBrace
-                            | Tok::End
-                            | Tok::Bar
-                            | Tok::Comma
-                    ) {
+                    self.close_groups(outer);
+                    if self.nesting == outer
+                        && matches!(
+                            self.peek(),
+                            Tok::Colon
+                                | Tok::LeftBrace
+                                | Tok::Semi
+                                | Tok::RightBrace
+                                | Tok::End
+                                | Tok::Bar
+                                | Tok::Comma
+                        )
+                    {
                         return Ok(Some(SurfaceCall::Method {
                             site: 0,
                             receiver: base,
@@ -3640,7 +3691,7 @@ impl Parser {
                 arguments,
             }));
         }
-        if let Some(method_call) = self.try_parse_method_call()? {
+        if let Some(method_call) = self.whole_method()? {
             return Ok(SurfaceOperand::Call(method_call));
         }
         let prev = self.allow_brace_literal;
@@ -4162,6 +4213,39 @@ impl Parser {
         }
     }
 
+    /// [U6, U20, U26] Keep a whole method call until we know the
+    /// receiver's type. A method inside a larger expression still
+    /// follows the expression rules.
+    fn giving_statement(&mut self, line: u32) -> Result<Option<SurfaceStmt>, Error> {
+        let saved = self.pos;
+        if let Ok(Some(slot)) = self.slot_prefix() {
+            if self.at_decision() {
+                return self.value_decision(line, slot).map(Some);
+            }
+            if (matches!(self.peek(), Tok::Name(_))
+                && matches!(self.peek_next(), Tok::Dot | Tok::LeftBracket)
+                || self.peek() == &Tok::LeftParen)
+                && let Ok(Some(SurfaceCall::Method {
+                    receiver,
+                    site,
+                    method,
+                    arguments,
+                })) = self.whole_method()
+            {
+                return Ok(Some(SurfaceStmt::MethodCall {
+                    line,
+                    receiver,
+                    site,
+                    method,
+                    arguments,
+                    gives: Some(slot),
+                }));
+            }
+        }
+        self.pos = saved;
+        Ok(None)
+    }
+
     fn slot_prefix(&mut self) -> Result<Option<ValueSlot>, Error> {
         let mutable = self.eat(&Tok::Tilde);
         let Tok::Name(name) = self.peek().clone() else {
@@ -4246,9 +4330,9 @@ impl Parser {
         let _nest = Nest::enter(self.line())?;
         let line = self.line();
         if matches!(self.peek(), Tok::Name(_) | Tok::Tilde)
-            && let Some(slot) = self.value_slot()
+            && let Some(stmt) = self.giving_statement(line)?
         {
-            return self.value_decision(line, slot);
+            return Ok(stmt);
         }
         match self.peek().clone() {
             Tok::Oblige => {
@@ -4485,6 +4569,7 @@ impl Parser {
                 {
                     return Ok(SurfaceStmt::MethodCall {
                         line,
+                        gives: None,
                         site,
                         receiver,
                         method,
@@ -10740,6 +10825,7 @@ impl Elaborator {
             }
             SurfaceStmt::MethodCall {
                 line,
+                gives,
                 receiver,
                 site,
                 method,
@@ -10757,6 +10843,17 @@ impl Elaborator {
                     arguments,
                 }) = self.trait_call(&call, ctx, *line)?
                 {
+                    if let Some(slot) = gives {
+                        return self.elaborate_short_call(
+                            *line,
+                            slot.clone(),
+                            &operation,
+                            &arguments,
+                            selection,
+                            ctx,
+                            out,
+                        );
+                    }
                     let direct = SurfaceStmt::Call {
                         line: *line,
                         mode,
@@ -10764,6 +10861,37 @@ impl Elaborator {
                         arguments,
                     };
                     return self.elaborate_stmt(&direct, selection, ctx, out);
+                }
+                if let Some(slot) = gives {
+                    // Without a trait method the built-in expressions
+                    // retain their ordinary meaning and arity [U12].
+                    let value = match (method.as_str(), arguments.as_slice()) {
+                        ("len", []) => Expr::Len(Box::new(receiver.clone())),
+                        ("clone", []) => Expr::Clone(Box::new(receiver.clone())),
+                        ("count", []) => {
+                            let Expr::Name(name) = receiver else {
+                                return fail(
+                                    *line,
+                                    "U19",
+                                    "`count()` applies to a task set variable",
+                                );
+                            };
+                            Expr::Count(name.clone())
+                        }
+                        // The module pass has already separated user calls
+                        // and callable parameters from this built-in.
+                        ("trim", []) => Expr::Call("trim".into(), vec![receiver.clone()]),
+                        _ => {
+                            return fail(
+                                *line,
+                                "U12",
+                                format!(
+                                    "`{method}` is not a built-in method callable in an expression"
+                                ),
+                            );
+                        }
+                    };
+                    return self.elaborate_stmt(&slot.statement(*line, value), selection, ctx, out);
                 }
                 let (op_name, core_args, contract) = self
                     .resolve_builtin_call(&call, selection, ctx, out, *line)?
@@ -14816,7 +14944,20 @@ fn format_parsed(source: &str, top_decls: Vec<TopDecl>) -> Result<String, Error>
                 });
             }
             TopDecl::Control(control) => {
-                format_with_parameters(&control.parameters, || format_control(control, &mut lines));
+                // A method can be a control of an imported bound [U20].
+                // Keep its spelling even when the file declares no function
+                // of that name.
+                format_with_parameters(&control.parameters, || {
+                    if control.generics.iter().any(|g| g.bound.is_some()) {
+                        LOCAL_CALLS.set(LocalCalls {
+                            len: true,
+                            clone: true,
+                            trim: true,
+                            count: true,
+                        });
+                    }
+                    format_control(control, &mut lines)
+                });
             }
             TopDecl::Trait(declaration) => {
                 lines.mark(declaration.line);
@@ -17103,11 +17244,32 @@ fn format_simple_stmt_inline(stmt: &SurfaceStmt) -> String {
         ),
         SurfaceStmt::Cancel { set, .. } => format!("cancel {set}"),
         SurfaceStmt::MethodCall {
+            gives,
             receiver,
             method,
             arguments,
             ..
-        } => format!("{receiver}.{method}({})", format_expr_list(arguments)),
+        } => {
+            let mut text = gives.as_ref().map(format_value_slot).unwrap_or_default();
+            if gives.is_some() && arguments.is_empty() && matches!(method.as_str(), "len" | "clone")
+            {
+                let local = LOCAL_CALLS.get();
+                format_value_method(
+                    &mut text,
+                    receiver,
+                    method,
+                    if method == "len" {
+                        local.len
+                    } else {
+                        local.clone
+                    },
+                );
+            } else {
+                format_surface_expr_prec(&mut text, receiver, 7);
+                text.push_str(&format!(".{method}({})", format_expr_list(arguments)));
+            }
+            text
+        }
         SurfaceStmt::Supervise {
             boundary,
             arguments,

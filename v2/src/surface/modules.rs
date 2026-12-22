@@ -2070,6 +2070,7 @@ impl Renamer<'_> {
             SurfaceStmt::Cancel { .. } => Ok(()),
             SurfaceStmt::MethodCall {
                 line,
+                gives,
                 receiver,
                 site,
                 method,
@@ -2079,6 +2080,13 @@ impl Renamer<'_> {
                     && self.aliases.contains_key(head.as_str())
                 {
                     let qualified = format!("{head}.{method}");
+                    if let Some(slot) = gives {
+                        // The right side names an imported declaration, which
+                        // may be a function as well as a control [U22].
+                        *stmt =
+                            slot.statement(*line, Expr::Call(qualified, std::mem::take(arguments)));
+                        return self.stmt(stmt);
+                    }
                     let operation = self
                         .qualified(&qualified, &[Kind::Control], *line)?
                         .expect("an import");
@@ -2092,9 +2100,19 @@ impl Renamer<'_> {
                     };
                     return Ok(());
                 }
+                match gives {
+                    Some(ValueSlot::Bind { ty: Some(ty), .. }) => self.ty(ty, *line)?,
+                    Some(ValueSlot::Assign(name)) => self.variable(name, *line)?,
+                    Some(ValueSlot::AssignPlace(target)) => self.place(target, *line)?,
+                    _ => {}
+                }
                 self.expr(receiver, *line)?;
                 self.method_site(site);
-                self.operands(arguments, *line)
+                self.operands(arguments, *line)?;
+                if let Some(ValueSlot::Bind { name, .. }) = gives {
+                    self.variable(name, *line)?;
+                }
+                Ok(())
             }
             SurfaceStmt::Loop {
                 line,

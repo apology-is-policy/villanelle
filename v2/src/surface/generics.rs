@@ -1582,7 +1582,13 @@ fn statements(stmts: &mut [SurfaceStmt], visit: &mut Visit<'_>) -> Result<(), Er
 fn statement(stmt: &mut SurfaceStmt, visit: &mut Visit<'_>) -> Result<(), Error> {
     match stmt {
         SurfaceStmt::Written { stmt, .. } => statement(stmt, visit),
-        SurfaceStmt::Bind { line, ty, .. } | SurfaceStmt::Capture { line, ty, .. } => match ty {
+        SurfaceStmt::MethodCall {
+            line,
+            gives: Some(ValueSlot::Bind { ty, .. }),
+            ..
+        }
+        | SurfaceStmt::Bind { line, ty, .. }
+        | SurfaceStmt::Capture { line, ty, .. } => match ty {
             Some(ty) => visit(ty, *line),
             None => Ok(()),
         },
