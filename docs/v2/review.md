@@ -3307,8 +3307,9 @@ acts on the selected tube (oracle section 16.598). The server's report counts
 the jobs, tubes and connections over all tubes (oracle section 16.599).
 A pause, a report and a choice of tube by name are written, and no command
 reaches them yet. A delivery says which tube its job came from (oracle section
-16.600). One request can wait on several tubes (oracle section 16.601), and no
-connection does so yet: ordinary reservations still look only at `default`.
+16.600). A connection waits with one request on all the tubes that it watches
+(oracle sections 16.601 and 16.602). The dispatcher still offers jobs only from
+`default`, the one tube that a command can watch.
 
 The shared text work replaces one former [C1] refusal in
 `v2/tests/slices.rs`. It used an immutable range of a string to

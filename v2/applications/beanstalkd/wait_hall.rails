@@ -14,19 +14,20 @@ import "waiter.rails" as waiter
 import "waiting_lines.rails" as lines
 import "waiting_rows.rails" as rows
 import "wake.rails" as handoff
+import "watch_counts.rails" as counts
 
 pub control create() ■ made {hall: cell<rows.table>}
 │ Δ rows.create(): made {t}
 │ ■ made {cell(▾t)}
 ╵
 
-control release(common: &cell<session.queue>, value: waiter.entry)
+control release(common: &cell<session.queue>, value: waiter.entry, l: &lines.lists, client: usize)
     ■ released {book: held.ledger, counted: bool}
 │ Δ ▾value
 │ ├ finished {book, why} → ■ released {book, true}
 │ └ waiting {item}
 │ q: &~session.queue := ~open(common)
-│ Δ post.withdraw(~q, ▾item)
+│ Δ post.withdraw_all(~q, ▾item, l, client, counts.step.removed)
 │ ├ withdrawn {book}    → ■ released {book, true}
 │ └ inconsistent {book} → ■ released {book, false}
 ╵
@@ -36,16 +37,22 @@ control release(common: &cell<session.queue>, value: waiter.entry)
 ┄ hold, even when an earlier request could not be recovered.
 pub control close(common: &cell<session.queue>, hall: cell<rows.table>)
     ■ closed │ inconsistent {recovered: usize, failed: usize}
-│ rows.table {seats, slots} := contents(▾hall)
+│ rows.table {saved_seats, slots} := contents(▾hall)
+│ ~seats := saved_seats
 │ ~recovered: usize := 0
 │ ~failed: usize := 0
 │ ↻ more(rest: [rows.row] := ▾slots)
 │ ║ Δ take(▾rest): item {saved, tail} │ empty → □
 │ ║ rows.row {client, value} := ▾saved
-│ ║ Δ release(common, ▾value): released {~book, counted}
+│ ║ ~removed := true
+│ ║ Δ waiter.owner(value)
+│ ║ ├ finished
+│ ║ └ waiting →
+│ ║   ┆ Δ lines.withdraw(~seats.lists, client): removed │ invalid → removed ← false
+│ ║ Δ release(common, ▾value, seats.lists, client): released {~book, counted}
 │ ║ Δ ownership.drain(common, ~book, schedule.event.disconnected)
 │ ║ ├ empty →
-│ ║ │ ┆ ? counted →
+│ ║ │ ┆ ? counted ∧ removed →
 │ ║ │ ┆ ┆ recovered ← recovered +% 1
 │ ║ │ ┆ ┆ ↑ more(▾tail)
 │ ║ ├ waiting
@@ -55,8 +62,12 @@ pub control close(common: &cell<session.queue>, hall: cell<rows.table>)
 │ q: &~session.queue := ~open(common)
 │ Δ session.storage(q): valid │ inconsistent → ■ inconsistent {recovered, failed}
 │ ? recovered ≠ 0 ∨ failed ≠ 0 ∨ len(seats.free) ≠ len(seats.clients)
-│   ∨ q.waiting ≠ 0 ∨ q.tubes.states[0].waiting ≠ 0 →
+│   ∨ q.waiting ≠ 0 →
 │ ┆ ■ inconsistent {recovered, failed}
+│ ∀ t ∈ q.tubes.states
+│ ║ ? t.waiting ≠ 0 → ■ inconsistent {recovered, failed}
+│ ∀ line ∈ seats.lists.lines
+│ ║ ? len(line.entries) ≠ 0 → ■ inconsistent {recovered, failed}
 │ ■ closed
 ╵
 
@@ -223,10 +234,10 @@ pub control retrieve(
 │ t: &~rows.table := ~open(hall)
 │ Δ rows.collect(~t, key): taken {value} │ missing → ■ inconsistent │ inconsistent → ■ inconsistent
 │ q: &~session.queue := ~open(common)
-│ Δ waiter.collect(~q, key.owner, ▾value)
+│ Δ waiter.collect_all(~q, key.owner, ▾value, t.seats.lists, key.client)
 │ ├ returned {saved, why}
 │ └ refused {other} →
-│   ┆ Δ release(common, ▾other): released {~lost, counted}
+│   ┆ Δ release(common, ▾other, t.seats.lists, key.client): released {~lost, counted}
 │   ┆ Δ ownership.drain(common, ~lost, schedule.event.disconnected): empty │ waiting │ inconsistent
 │   ┆ ■ inconsistent
 │ Δ held.reclaim(~book, key.owner, saved)
