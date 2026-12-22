@@ -920,3 +920,12 @@ fn publish_after_charging_the_log_and_report_success_only_after_the_append() {
         120,
     );
 }
+
+#[test]
+fn remember_the_first_writer_failure_across_a_second_upload_attempt() {
+    check_transport(
+        "tests/beanstalkd/log_journal.rails",
+        include_str!("beanstalkd/log_journal.rails"),
+        69,
+    );
+}
