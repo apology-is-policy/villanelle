@@ -2313,9 +2313,13 @@ fn the_same_arguments_can_name_two_instances_rs32() {
         let elab =
             surface::elaborate_with_files("entry.rails", &mut read_from_send(&files)).unwrap();
         let program = elab.resolve().unwrap();
-        let name = "unit__mark⟨u32⟩";
-        assert!(program.variants.iter().any(|v| v.name == name));
-        assert!(program.controls.iter().any(|c| c.name == name));
+        assert!(
+            program
+                .variants
+                .iter()
+                .any(|v| v.name == "unit__mark_variant⟨u32⟩")
+        );
+        assert!(program.controls.iter().any(|c| c.name == "unit__mark⟨u32⟩"));
         let bad = library.replace("■ answer {7}", "■ answer {false}");
         refused_rs29(entry, &bad, "C1", "a bool stands where u32 is expected");
     }
@@ -2845,5 +2849,90 @@ fn the_type_namespace_includes_associated_types_but_not_operations_rs37() {
         done_and_accepted_rs29(entry, &control);
         let function = format!("pub function {name}(x:u32):u32 := x");
         done_and_accepted_rs29(entry, &function);
+    }
+}
+
+#[test]
+fn the_variant_decision_and_the_control_take_different_paths_rs36() {
+    let extra = "pub struct spare {x:u32}";
+    let source = "pub variant route: one {v: u32} │ empty
+
+pub control route(x: &route) ■ one {v: u32} │ empty
+│ ■ empty
+╵
+
+struct route_variant {x:u32}
+
+pub struct wrap<t> {v:t}
+
+pub control accept(x: &wrap<route>, table: &u32 ⇀ route) ■ ok
+│ ■ ok
+╵
+
+pub control sample() ■ answer {n:u32}
+│ n: u32 := 7
+│ event: route := route.one {n}
+│ Δ route(event)
+│ ├ one {unused} → ■ answer {98}
+│ └ empty
+│ Δ event
+│ ├ one {v} → ■ answer {v}
+│ └ empty → ■ answer {19}
+╵";
+    done_and_accepted_rs29(source, extra);
+    refused_rs29(
+        &source.replace("one {n}", "one {false}"),
+        extra,
+        "C1",
+        "a bool stands where u32 is expected",
+    );
+    let files = module_pair_rs29(source, extra, "");
+    let elab = surface::elaborate_with_files("entry.rails", &mut read_from_send(&files)).unwrap();
+    let core = elab.closed_program().unwrap().print();
+    assert!(core.contains("Δ route(&event)"), "{core}");
+    assert!(core.contains("Δ route_variant_2(&event)"), "{core}");
+    let program = elab.resolve().unwrap();
+    let header = villanelle_v2::codegen::emit_c_header(&program, 64);
+    for text in [
+        "vn2_call_route(const struct vn2_variant_route * x",
+        "#define VN2_ROUTE_EMPTY 1",
+        "vn2_struct_wrap_27e8_route_27e9_",
+        "vn2_map_u32_route_entry_at(",
+    ] {
+        assert!(header.contains(text), "{text} missing in {header}");
+    }
+    assert!(!header.contains("vn2_variant_route_variant_2"));
+}
+
+#[test]
+fn the_order_of_a_variant_and_a_control_does_not_change_dispatch_rs36() {
+    let variant = "pub variant route<t>: one {v: t} │ empty";
+    let operation = "pub control route<t>(x: &route<t>) ■ one {v: t} │ empty
+│ ■ empty
+╵";
+    let entry = "pub control sample() ■ answer {n:u32}
+│ n: u32 := 7
+│ event: unit.route<u32> := unit.route.one {n}
+│ Δ unit.route(event)
+│ ├ one {unused} → ■ answer {98}
+│ └ empty
+│ Δ event
+│ ├ one {v} → ■ answer {v}
+│ └ empty → ■ answer {19}
+╵";
+    for library in [
+        format!("{variant}\n\n{operation}"),
+        format!("{operation}\n\n{variant}"),
+    ] {
+        done_and_accepted_rs29(entry, &library);
+        let two = library.replace(") ■", ", n:u32) ■");
+        done_and_accepted_rs29(
+            &entry.replace("unit.route(event)", "unit.route(event, n)"),
+            &two,
+        );
+        let duplicate = format!("{library}\n\npub struct route {{n:u32}}");
+        refused_rs29(entry, &duplicate, "C1", "is declared twice");
+        let private = library.replace("pub control", "control");
+        refused_rs29(entry, &private, "U22", "is not `pub`");
     }
 }

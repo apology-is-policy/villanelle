@@ -77,6 +77,7 @@ pub(super) struct Merged {
     /// The name in its file of each declaration whose name in the core
     /// program is another, by that name.
     pub surface_names: HashMap<String, String>,
+    pub interface_aliases: HashMap<String, String>,
 }
 
 pub(super) struct OrderingModule {
@@ -350,6 +351,89 @@ fn stem(path: &str) -> String {
     out
 }
 
+/// The core spells a decision on a variant like a call. Give
+/// the variant a separate spelling when a control would take the
+/// decision. Allocate these names last so a previously chosen name
+/// of another file does not change. Keep the original C spelling.
+fn separate_operations(
+    files: &[File],
+    tables: &mut [Table],
+    taken: &mut HashSet<String>,
+) -> HashMap<String, String> {
+    let mut aliases = HashMap::new();
+    for (file, table) in files.iter().zip(tables) {
+        for decl in &file.decls {
+            let TopDecl::Variant(v) = decl else { continue };
+            let declarations = table.get_mut(&v.name).expect("a variant");
+            if select(declarations, &[Kind::Control]).is_none() {
+                continue;
+            }
+            let old = &select(declarations, &[Kind::Variant])
+                .expect("the variant")
+                .core;
+            if aliases.contains_key(old) {
+                continue;
+            }
+            let core = fresh(taken, format!("{old}_variant"));
+            aliases.insert(core.clone(), old.clone());
+            // [C1] must still see a struct and a variant with the same name.
+            for d in declarations {
+                if matches!(d.kind, Kind::Struct | Kind::Variant) {
+                    d.core.clone_from(&core);
+                }
+            }
+        }
+    }
+    aliases
+}
+
+fn fresh(taken: &mut HashSet<String>, base: String) -> String {
+    let mut core = base.clone();
+    let mut n = 2;
+    while !taken.insert(core.clone()) {
+        core = format!("{base}_{n}");
+        n += 1;
+    }
+    core
+}
+
+/// A name chosen for a variant can occur in an instance of a
+/// struct or a control too. Replace whole identifiers in the
+/// type arguments and leave unrelated names alone.
+pub(super) fn interface_names(
+    program: &mut crate::typed::Program,
+    aliases: &HashMap<String, String>,
+) {
+    if aliases.is_empty() {
+        return;
+    }
+    let names = program
+        .controls
+        .iter()
+        .map(|c| &c.name)
+        .chain(program.structs.iter().map(|s| &s.name))
+        .chain(program.variants.iter().map(|v| &v.name))
+        .chain(program.outcomes.iter().map(|o| &o.name));
+    for name in names {
+        if let Some(original) = aliases.get(name) {
+            program
+                .interface_names
+                .insert(name.clone(), original.clone());
+        } else if name.contains('⟨') {
+            let separator = |c: char| !c.is_ascii_alphanumeric() && c != '_';
+            let mut original = String::new();
+            for part in name.split_inclusive(separator) {
+                let id = part.trim_end_matches(separator);
+                original.push_str(aliases.get(id).map_or(id, String::as_str));
+                original.push_str(&part[id.len()..]);
+            }
+            if original != *name {
+                program.interface_names.insert(name.clone(), original);
+            }
+        }
+    }
+}
+
 /// One list of the declarations of every file, with the names of the core
 /// program ([U21] to [U23]).
 pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
@@ -458,19 +542,13 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
             } else if (index == entry && !builtin) || kind == Kind::Host {
                 name.clone()
             } else {
-                let mut core = format!("{prefix}__{name}");
-                let mut n = 2;
-                while taken.contains(&core) {
-                    core = format!("{prefix}__{name}_{n}");
-                    n += 1;
-                }
-                taken.insert(core.clone());
-                core
+                fresh(&mut taken, format!("{prefix}__{name}"))
             };
             declarations.push(Decl { kind, public, core });
         }
         tables.push(table);
     }
+    let interface_aliases = separate_operations(&files, &mut tables, &mut taken);
     source_names.extend(taken);
 
     let imported: HashSet<usize> = files
@@ -554,6 +632,7 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
         source_names,
         renamed,
         surface_names,
+        interface_aliases,
     })
 }
 
