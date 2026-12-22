@@ -5225,6 +5225,16 @@ bounds it spares. A repair owes the original control accepted, the version
 that empties the vector still refused with its stuck run, and campaigns
 compared with the last full gate.
 
+**RC59. A counterexample gives values to names that have none.** *Closed.* Found on
+22 December 2026 with the repair of RC58, and older than it. A refusal of
+`200 ÷ z` on the history `[t.false, d.no]` said `k = 0, v = 0`, where `k` is bound
+on `t.true` alone and `v` by the arm `ok`. The verdicts were right. Only what the
+report said of the run was not: the model has some number for every name. A name is
+listed since the same day only where the history binds it. A name declared in the
+work of a boundary or in a loop's body was listed after its scope too, and the
+checker gave it another term at each join that followed. It has none now (fact logic
+[M2], change 45; `a_counterexample_shows_the_names_that_have_a_value_rc59`).
+
 ## 6. Oracle and erased interpreter, slices 2 to 4
 
 Each probe states what the core requires as a run directive. 21 of 56 fail.
@@ -8716,6 +8726,7 @@ A finding is closed here with the date and the test that holds it.
 | RC56 | Found and closed 16 December 2026, by the campaign of slice 5 that validated the generator of promises (seed 4955; older than the promise). The term of a conditional that is not a formula was a fresh name at each translation ([I14]), and a function is unfolded where it is called, so an obligation that repeated a bind of nested calls of a function with a conditional had two names for each and was decided only through the arithmetic above them: the limit of [J6]. The solver names a conditional once for its condition and branches (`Solver::conditional`; fact logic [I14], change 42). Tests `a_conditional_written_twice_is_one_name_rc56` and `conditionals_that_differ_are_two_names_rc56` in `v2/tests/checker.rs` (section 5, oracle section 16.232). |
 | RC57 | Found and closed 17 December 2026. A feasibility query unused at the root exceeded [J6] for two link updates. Tested by `updating_slot_links_does_not_query_a_restart_of_the_root_rc57` in `v2/tests/checker.rs`. |
 | RC58 | Open; recorded here on 21 December 2026 (RD4). Seven conditional writes to one index of a borrowed vector are refused at [J6] though the program is valid, and five fixtures of the port were split because their check reached the limit or was stopped by hand (section 5; `rattle-proposals.md`, section 3). |
+| RC59 | A counterexample listed names that have no value on its history, `k = 0` for a name that another arm binds (section 5). Found and closed 22 December 2026 with `a_counterexample_shows_the_names_that_have_a_value_rc59` (`v2/tests/messages.rs`). |
 | RC36 | Closed on 1 December 2026 (found on 30 November by the mutants of slice 4). The checker accepted a write to a lent place in the work of a boundary that faults when the contingency restarts the loop around (`recover ↑ ℓ`) and the borrow is used after the loop; a run was stuck (X4 B1). What is live at the start of a contingency is live throughout its work now: `what_a_contingency_that_restarts_a_loop_uses_is_live_in_the_work_rc36` (`v2/tests/checker_slice3.rs`, section 5) |
 | RC37 | Closed on 1 December 2026 (found the same day). The checker refused by [L3] four programs of seeds 1 to 10,000 that the generator writes as valid and that are not stuck (slice 3: 3879, 7458, 9156; slice 4: 7326). In each, `↑ ℓ` or `recover ↑ ℓ` in a loop within the body of `ℓ` ends the scope of a borrow that the inner loop mentions, and [L2a] kept it live. A restart keeps alive only the names that outlive it now, and [L2a] says so: `a_restart_of_a_loop_ends_the_borrows_bound_in_its_body_rc37` (`v2/tests/checker_slice3.rs`, with the two reductions). A fifth refusal, seed 4088, was RG13 (section 4) |
 | RC26 | Closed 1 December 2026 by the author's choice: [J1] and [J3] of the [fact logic](facts.md) say what the checker does. That a variant value has one of its constructors comes from a decision ([I11]), and `t = S {t.x₁, …, t.xₙ}` is an instance for two values whose fields are terms (facts.md section 14, entry 17). The three statements stay refused, and the table `LEFT_OUT` of `v2/tests/checker_slice2.rs` holds them |
