@@ -53,6 +53,7 @@ mod data;
 mod faults;
 mod firsts;
 mod floats;
+mod moves;
 mod numbers;
 mod promises;
 mod recursion;
@@ -1173,6 +1174,13 @@ struct Generator<'r> {
     /// slice 5 without it are those they were.
     changes: bool,
     edits: Rng,
+    /// Whether the program exchanges and moves the elements of its vectors
+    /// (`moves.rs`), and a source of its own for every choice of it, so that
+    /// the programs of slice 5 without it are those they were.
+    moves: bool,
+    turns: Rng,
+    /// The count of the names of its moves.
+    move_names: usize,
     /// Whether the program has the conditional expression of phase 5
     /// (`conditionals.rs`), and a source of its own for every choice of
     /// one, so that the programs of slice 5 without it are those they were.
@@ -2092,6 +2100,9 @@ impl Generator<'_> {
         // A borrow that is not mentioned again ends here ([L2]).
         if self.borrows && self.rng.chance(1, 3) {
             self.retire(running);
+        }
+        if self.moves {
+            self.move_elements(selector, running);
         }
         let live = self.scope().live.len();
         let room = live < MAX_HISTORIES || running.len() <= 2;
@@ -3994,6 +4005,9 @@ pub fn valid(rng: &mut Rng) -> Program {
         float_fields: false,
         changes: false,
         edits: Rng::new(0),
+        moves: false,
+        turns: Rng::new(0),
+        move_names: 0,
         conditionals: false,
         choices: Rng::new(0),
         float_conditionals: false,
@@ -4071,7 +4085,8 @@ pub fn valid_tasks(rng: &mut Rng) -> Program {
 /// boxed trees; in one program in four the conversions and the wrapping and
 /// saturating operators of phase 5 Numbers (`numbers.rs`), and in half of
 /// those floats (`floats.rs`); in one in two changes to a copy of a map that
-/// the run may be given long (`changes.rs`, RG17); and in one in four
+/// the run may be given long (`changes.rs`, RG17); in one in four exchanges
+/// and block moves in a vector (`moves.rs`); and in one in four
 /// conditional expressions (`conditionals.rs`), in half of those some
 /// written as selects; and in one in four
 /// closures: callable parameters, lambdas and the functions and controls
@@ -4101,6 +4116,9 @@ fn data_generator(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> G
     // One in two changes copies of its maps.
     let mut edits = Rng::new(mix(&[rng.clone().word(), 0x63686e67]));
     let changes = breadth && edits.chance(1, 2);
+    // One in four moves the elements of its vectors.
+    let mut turns = Rng::new(mix(&[rng.clone().word(), 0x6d6f7665]));
+    let moves = breadth && turns.chance(1, 4);
     // One in four has conditional expressions.
     let mut choices = Rng::new(mix(&[rng.clone().word(), 0x636f6e64]));
     let conditionals = breadth && choices.chance(1, 4);
@@ -4195,6 +4213,9 @@ fn data_generator(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> G
         float_fields,
         changes,
         edits,
+        moves,
+        turns,
+        move_names: 0,
         conditionals,
         choices,
         float_conditionals,
@@ -4232,7 +4253,12 @@ fn data_generator(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> G
 }
 
 fn with_data(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> Program {
-    let mut generator = data_generator(rng, borrows, tasks, breadth);
+    written(data_generator(rng, borrows, tasks, breadth))
+}
+
+/// The program of a generator that has written nothing yet.
+fn written(mut generator: Generator<'_>) -> Program {
+    let (tasks, breadth) = (generator.tasks, generator.breadth);
     let mut declarations = generator.declare_types();
     if breadth && generator.wide.chance(2, 3) {
         generator.declare_tree(&mut declarations);
@@ -4283,18 +4309,18 @@ fn with_data(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> Progra
     }
     // A named boundary stands before the controls that supervise it.
     let mut boundaries = 0;
-    let mut written = 0;
+    let mut controls = 0;
     for index in 0..1 + generator.rng.index(3) {
         if generator.rng.chance(1, 3) {
             declarations.push(Declaration::Boundary(generator.boundary(boundaries)));
             boundaries += 1;
         }
         declarations.push(Declaration::Control(generator.control(index)));
-        written = index + 1;
+        controls = index + 1;
     }
     // A control with a callable parameter has a caller after it.
     if generator.closures && generator.callables.iter().any(closures::takes_callable) {
-        declarations.push(Declaration::Control(generator.caller(written)));
+        declarations.push(Declaration::Control(generator.caller(controls)));
     }
     if let Some(view) = generator.view.filter(|_| generator.view_used) {
         declarations.insert(0, view.declaration());

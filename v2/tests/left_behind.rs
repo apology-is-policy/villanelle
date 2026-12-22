@@ -291,10 +291,13 @@ fn what_two_runs_leave_is_compared_place_by_place() {
 /// were 2,536 and 1,036 until 17 December 2026, when the programs in which
 /// an episode of `await first` began changed (oracle section 16.239): of
 /// the first forty, those of seeds 5, 12, 17, 23, 25, 28, 32 and 37, whose
-/// controls are written otherwise from the episode on.
+/// controls are written otherwise from the episode on. The second count was
+/// 1,035 until 22 December 2026, when `swap` and `slide` were written (oracle
+/// section 16.637): eight of the forty have such moves, and those of seed 40
+/// change the order of a vector behind a borrow in six more runs.
 #[test]
 fn generated_runs_leave_borrowed_arguments_changed_and_the_semantics_agree() {
-    for (slice, lent, changed) in [(3, 792, 55), (5, 2478, 1035)] {
+    for (slice, lent, changed) in [(3, 792, 55), (5, 2478, 1041)] {
         let options = fuzz::Options {
             checker: false,
             slice,

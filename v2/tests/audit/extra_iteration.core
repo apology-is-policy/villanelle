@@ -1,0 +1,142 @@
+// The program that `vn2 fuzz --slice 5 --seed 14` gave until 22 December
+// 2026, kept as it was printed. Its mutant 285 (one more round of a loop of
+// `c0`, with one more call of the function given) was in the audit of slice 5
+// until 16 December 2026, and the generator gave the seed another program
+// when it began writing `swap` and `slide` (oracle section 16.637).
+// `tests/audit.rs` shows on it that a mutant equivalent on ordinary runs can
+// ask the host for another frame.
+
+extern resource rs0 on fault release
+
+contingent extern control k0(p0 : rs0) ■ { done {} }
+
+struct st0 {m0 : i32, m1 : string, m2 : string}
+
+variant vt0 { stop {} │ none {} }
+
+variant vt1 { done {} │ right {m0 : rs0} }
+
+function f0(a0 : i32, a1 : i64) ⊢ a0 ≤ 56 ∧ -9223372036854775801 ≥ a1 : i32 := -8 - a0 mod 8
+
+function f1(a0 : i64) ⊢ 1 ≥ a0 ∧ ¬(a0 < 0) : i32 := (2147483647 - 2 - -2147483648 mod 1) mod (3 - (6 - 6))
+
+extern control e0(p0 : bool, p1 : i64, p2 : &[string]) ⊢ len(p2) ≥ 2 ■ { miss {r0 : outcome⟨k0⟩, r1 : &[string] ∈ p2} ⇐ p1 < -9223372036854775804 │ left {r0 : i32, r1 : bool, r2 : &[string] ∈ p2} ⇐ p1 ≥ -9223372036854775804 │ stop {r0 : &string ∈ p2} } uses net
+
+extern control e1(p0 : u64, p1 : &i64 ⇀ st0) ■ { more {r0 : i64, r1 : i64, r2 : &i64 ⇀ st0 ∈ p1} ⇐ 0 ≤ r0 ∧ r0 ≤ 6 │ none {r0 : rs0, r1 : string} │ ok {r0 : string, r1 : string, r2 : &st0 ∈ p1} } uses io
+
+contingent extern control e2(p0 : i32, p1 : i64, p2 : i64) ⊢ ¬(p0 < 2147483644) ∧ ¬(p1 < 0) ∧ 0 ≥ p1 ∧ p2 < -9223372036854775802 ■ { right {} } uses io
+
+extern async control q0(p0 : i32) ■ { stop {r0 : bool} ⇐ -2147483648 ≥ p0 │ left {r0 : i32, r1 : i16} ⇐ ¬(p0 < -2147483647) ∧ 90 ≥ r0 } uses log
+
+extern async control q1() ■ { ok {r0 : i64, r1 : string} │ miss {r0 : bool, r1 : string} │ stop {r0 : i64} }
+
+async control g0(p0 : i64, p1 : &string, p2 : bool, p3 : &i32 ⇀ i64) ⊢ p0 ≤ -9223372036854775806 ■ { left {} │ stop {r0 : i64, r1 : i64, r2 : &string ∈ p1} │ hit {r0 : &i32 ⇀ i64 ∈ p3} }
+⊤ ▷ ~v1 := p0
+⊤ ▷ ⊢ v1 = p0
+⊤ ▷ b6 : boundary {
+    ⊤ ▷ ~v2 : string := $text_join(usize(2))
+    ⊤ ▷ st0 {v3, v4, v5} := st0 {-9 * 5, "a", "a"}
+} contingency (m7 : string) {
+    ⊤ ▷ ⊥
+}
+⊤ ▷ r8 : &string := p1
+⊤ ▷ ■ left {}
+
+async control g1() ■ { none {} │ some {r0 : st0} } faults
+⊤ ▷ b10 : boundary {
+    ⊤ ▷ v1 : i64 := 5
+    ⊤ ▷ ~u2 : tasks⟨g0⟩ := tasks⟨g0⟩()
+    ⊤ ▷ s3 : ↻ l4() {
+        ⊤ ▷ d5 : Δ await next(u2) ▸ left {} │ stop {v6, v7, v8} │ hit {v9} │ empty {}
+        d5.empty ▷ □ drained {}
+        ⊤ ▷ ↑ l4()
+    } ▸ drained {}
+    ⊤ ▷ ■ none {}
+} contingency {
+    ⊤ ▷ ⊥
+}
+
+async control g2() ■ { right {} │ stop {r0 : i64, r1 : vt0} } faults
+⊤ ▷ v1 : i32 := 3
+⊤ ▷ d3 : Δ checked_add(7, f0(-v1 mod 6, -9223372036854775802) mod 4) ▸ sum {v2} │ overflow {}
+d3.sum ▷ ~u4 : tasks⟨g0⟩ := tasks⟨g0⟩()
+d3.overflow ▷ t5 : ? ¬(v1 ≤ 3)
+d3.sum ∨ d3.overflow ∧ t5.false ▷ v6 : vt0 := vt0.none {}
+d3.sum ∨ d3.overflow ▷ ~v7 : [i32] := [v1 + v1, -v1, -7 mod 6 * (v1 mod 5)]
+d3.sum ▷ d8 : Δ await next(u4) ▸ left {} │ stop {v9, v10, v11} │ hit {v12} │ empty {}
+d3.sum ∧ d8.stop ▷ ⊥
+⊤ ▷ ■ right {}
+
+pub control j0(p0 : i32) ■ { some {r0 : i32} │ left {r0 : i32} }
+⊤ ▷ t1 : ? 6 + 4 ≠ 4294967294
+t1.true ▷ ■ some {p0}
+⊤ ▷ ■ left {f1(1)}
+
+control j1(p0 : i32, p1 : i64) ■ { left {r0 : i64} │ miss {r0 : i64} }
+⊤ ▷ t1 : ? ¬¬(-2147483646 ≥ p0)
+t1.true ▷ ■ left {p1}
+⊤ ▷ ■ miss {9 ÷ -8}
+
+boundary w0(p0 : i64, p1 : i64, p2 : bool) retains p0, p2 {
+    ⊤ ▷ t1 : ? p0 ≥ -9223372036854775807
+    ⊤ ▷ v2 : outcome⟨e2⟩ := capture e2(2147483644, p1 mod 1 mod -6, -9223372036854775807)
+    ⊤ ▷ v3 : outcome⟨j0⟩ := capture j0(f1((p1 mod 7 - p0 mod 9) mod 1))
+    ⊤ ▷ st0 {v4, v5, v6} := st0 {7 + -2147483648, $text_join(p0, p1, p0, i64(-11), p0), ""}
+    ⊤ ▷ ⊢ -2 - -2147483648 ≥ -(0 * v4)
+    t1.false ▷ d7 : Δ outcome(v2) ▸ right {}
+    t1.false ▷ d10 : Δ outcome(v3) ▸ some {v8} │ left {v9}
+    t1.false ▷ terminate
+    ⊤ ▷ d11 : Δ outcome(v2) ▸ right {}
+    ⊤ ▷ d14 : Δ outcome(v3) ▸ some {v12} │ left {v13}
+    ⊤ ▷ terminate
+} contingency(m15 : string) {
+    ⊤ ▷ ⊥
+}
+
+control c0(p0 : i64, p1 : i32, p2 : &[bool], p3 : (i64) → i64) ■ { low {} │ hit {r0 : &[bool] ∈ p2} } uses io, net
+⊤ ▷ v1 := p3(i64.max mod 9 * (p0 mod 6) mod 8)
+⊤ ▷ h1 : string := $text_join("key", "→", i16.min)
+⊤ ▷ h2 : i32 ⇀ i64 := ∅
+⊤ ▷ d2 : Δ run g0(-9223372036854775806, &h1, p0 > p0 mod 5, &h2) ▸ left {} │ stop {v3, v4, v5} │ hit {v6}
+⊤ ▷ s7 : ↻ l8(~i9 : usize := 0, x10 : i32 := p1 mod 4) {
+    ⊤ ▷ t11 : ? 3 > i9
+    ⊤ ▷ v12 := p3(9223372036854775807)
+    t11.true ▷ i9 ← i9 + 1
+    t11.true ▷ b15 : boundary {
+        ⊤ ▷ d14 : Δ checked_add(p0, -3 * 3 + p0 ÷ 1000 * 0) ▸ sum {v13} │ overflow {}
+        ⊤ ▷ fault ""
+    } contingency [p1, v1] (m16 : string) {
+        ⊤ ▷ v17 : i64 := (v1 mod 7 - v1 mod 7) * 2
+        ⊤ ▷ recover ↑ l8
+    }
+    t11.true ∧ b15.done ▷ ⊥
+    ⊤ ▷ v18 : i64 := p3(v12)
+    ⊤ ▷ ~v19 : u64 := 1
+    ⊤ ▷ d21 : Δ checked_div(p1, -2147483648) ▸ quotient {v20} │ overflow {}
+    ⊤ ▷ h3 : i64 ⇀ st0 := ∅
+    ⊤ ▷ d22 : Δ e1(v19 - v19, &h3) ▸ more {v23, v24, v25} │ none {v26, v27} │ ok {v28, v29, v30}
+    d21.overflow ∧ d22.none ▷ d31 : Δ k0(v26) ▸ done {}
+    d21.overflow ▷ □ stop {}
+    d22.none ▷ d32 : Δ k0(▾v26) ▸ done {}
+    ⊤ ▷ □ stop {}
+} ▸ stop {}
+d2.left ▷ h4 : string := "key"
+d2.left ▷ h5 : i32 ⇀ i64 := ∅
+d2.left ▷ d33 : Δ run g0(-9223372036854775806, &h4, 7 > 9 ÷ 9, &h5) ▸ left {} │ stop {v34, v35, v36} │ hit {v37}
+d2.left ▷ t38 : ? ¬(p1 < p1) ∧ (8 + 8 ≤ 2 + 6 ∨ 8 ÷ 7 < 3 ÷ 7)
+d2.left ∧ t38.true ▷ ⊥
+d2.left ▷ d40 : Δ checked_div(-((v1 ÷ 100 + 7) mod 4), -2) ▸ quotient {v39} │ overflow {}
+s7.stop ▷ ■ hit {&p2}
+
+pub control c1(p0 : i64, depth8 : i32) ⊢ depth8 ≥ 0 ∧ 4 ≥ depth8 ■ { hit {r0 : outcome⟨k0⟩, r1 : rs0} │ some {r0 : i64, r1 : i64} │ high {} } faults
+⊤ ▷ descend9 : ? depth8 ≥ 2
+descend9.true ▷ rec10 : Δ c1(p0, depth8 - 2) ▸ hit {result11, result12} │ some {result13, result14} │ high {}
+rec10.hit ▷ ■ hit {result11, result12}
+rec10.some ▷ ■ some {result13, result14}
+rec10.high ▷ ■ high {}
+⊤ ▷ t1 : ? p0 ≠ p0
+t1.true ∨ t1.false ▷ h6 : string := "hello"
+t1.true ∨ t1.false ▷ h7 : i32 ⇀ i64 := ∅
+t1.true ∨ t1.false ▷ d2 : Δ run g0(-9223372036854775807, &h6, p0 ÷ 3 ≤ -5 mod 5, &h7) ▸ left {} │ stop {v3, v4, v5} │ hit {v6}
+t1.false ∨ d2.hit ∧ t1.true ▷ v7 := capture j1(-3, p0 mod -6)
+⊤ ▷ fault "b"
