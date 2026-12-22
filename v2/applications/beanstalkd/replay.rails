@@ -79,26 +79,56 @@ pub control full(p: &~pending, pool: &~store.pool, r: &log.record, body: &[u8], 
 
 ┄ A short record can outlive the file that supplied the full job.
 ┄ Without that job it does not allocate a slot or spend an ID.
-pub control short(p: &~pending, pool: &~store.pool, r: &log.record)
-    ■ updated │ removed │ skipped │ invalid │ inconsistent
+pub control lookup(pool: &store.pool, r: &log.record)
+    ■ live {key: jobs.ticket} │ skipped │ invalid │ inconsistent
 │ Δ log.validate(r): valid │ invalid → ■ invalid
-│ Δ jobs.locate(pool.directory, r.id)
-│ ├ found {key}
-│ └ missing →
-│   ┆ Δ pool.directory.index.get(r.id): found → ■ inconsistent │ missing → ■ skipped
-│ ? key.slot ≥ len(p.targets) → ■ inconsistent
+│ Δ locate(pool, r.id): found {place} │ inconsistent → ■ inconsistent
+│ Δ place: fresh → ■ skipped │ known {key} → ■ live {key}
+╵
+
+┄ Update a checked ticket in the shared order. Deletion frees only
+┄ the job slot. Its destination is overwritten on the next full record.
+pub control revise(
+    pool: &~store.pool, targets: &~[data.target], head: usize, count: usize,
+    key: jobs.ticket, tube: usize, r: &log.record
+)
+    ■ updated
+    ■ removed {front: usize, length: usize}
+    ■ invalid
+    ■ inconsistent
+│ ? key.slot ≥ len(targets) ∨ key.id ≠ r.id ∨ count ≠ len(pool.directory.index) → ■ inconsistent
 │ ? r.state = 0 →
-│ ┆ Δ list.remove(~p.order, ~pool.links, pool.directory, key)
-│ ┆ ├ removed
+│ ┆ Δ jobs.read(pool.directory, key): found {job} │ missing → ■ inconsistent
+│ ┆ ? job.tube ≠ tube → ■ inconsistent
+│ ┆ Δ job.lease: free │ held → ■ inconsistent
+│ ┆ Δ list.remove_slot(~pool.links, head, count, key.slot)
+│ ┆ ├ removed {front, length}
 │ ┆ ├ missing      → ■ inconsistent
 │ ┆ └ inconsistent → ■ inconsistent
 │ ┆ Δ jobs.delete(~pool.directory, key)
-│ ┆ ├ deleted      → ■ removed
+│ ┆ ├ deleted      → ■ removed {front, length}
 │ ┆ ├ missing      → ■ inconsistent
 │ ┆ └ inconsistent → ■ inconsistent
-│ Δ data.read(r, p.order.tube): live {info} │ invalid → ■ invalid
+│ Δ data.read(r, tube): live {info} │ invalid → ■ invalid
 │ Δ jobs.edit(~pool.directory, key): found {j} │ missing → ■ inconsistent
 │ Δ data.apply(~j, info): applied │ invalid → ■ invalid
-│ p.targets[key.slot] ← info.queue
+│ targets[key.slot] ← info.queue
 │ ■ updated
+╵
+
+pub control short(p: &~pending, pool: &~store.pool, r: &log.record)
+    ■ updated │ removed │ skipped │ invalid │ inconsistent
+│ Δ lookup(pool, r)
+│ ├ live {key}
+│ ├ skipped      → ■ skipped
+│ ├ invalid      → ■ invalid
+│ └ inconsistent → ■ inconsistent
+│ Δ revise(~pool, ~p.targets, p.order.head, p.order.count, key, p.order.tube, r)
+│ ├ updated      → ■ updated
+│ ├ removed {front, length}
+│ ├ invalid      → ■ invalid
+│ └ inconsistent → ■ inconsistent
+│ p.order.head ← front
+│ p.order.count ← length
+│ ■ removed
 ╵

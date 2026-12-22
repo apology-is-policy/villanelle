@@ -1908,3 +1908,8 @@ fn recovery_orders_file_numbers_once_and_keeps_hints_out_of_the_list() {
 fn a_full_record_in_the_shared_replay_order_must_keep_its_first_tube_and_links() {
     check_replay("log_jobs", include_str!("beanstalkd/log_jobs.rails"), 25);
 }
+
+#[test]
+fn short_records_keep_the_global_order_or_release_exactly_one_job_slot() {
+    check_replay("log_walk", include_str!("beanstalkd/log_walk.rails"), 35);
+}
