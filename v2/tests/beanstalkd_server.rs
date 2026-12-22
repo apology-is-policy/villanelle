@@ -11,6 +11,8 @@ mod draining;
 mod endpoints;
 #[path = "../applications/beanstalkd/tests/half_close.rs"]
 mod half_close;
+#[path = "../applications/beanstalkd/tests/held.rs"]
+mod held;
 #[path = "../applications/beanstalkd/tests/observer.rs"]
 mod observer;
 #[path = "../applications/beanstalkd/tests/offer_order.rs"]
@@ -245,4 +247,69 @@ fn the_sender_reoffers_the_same_suffix_after_timeout_and_deletion() {
         );
     }
     fs::remove_dir_all(dir).unwrap();
+}
+
+/// The programs beside this suite, which start servers and compare them with
+/// the original, are compiled by hand or by a script. Each compiles without a
+/// warning, as the README compiles them. A function that one of them does not
+/// use, in a file that several include, is a warning.
+#[test]
+fn the_programs_beside_the_suite_compile_without_a_warning() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let out = std::env::temp_dir().join(format!("vn2_programs_{}", std::process::id()));
+    fs::create_dir(&out).unwrap();
+    // Some use the crate. Its interface is all that a check of them needs.
+    let interface = out.join("libvillanelle_v2.rmeta");
+    let library = Command::new("rustc")
+        .args(["--edition", "2024", "--crate-type", "lib"])
+        .args(["--crate-name", "villanelle_v2", "--emit", "metadata", "-o"])
+        .arg(&interface)
+        .arg(root.join("src/lib.rs"))
+        .output()
+        .unwrap();
+    assert!(
+        library.status.success(),
+        "{}",
+        String::from_utf8_lossy(&library.stderr)
+    );
+    let mut programs = Vec::new();
+    for entry in fs::read_dir(root.join("applications/beanstalkd/tests")).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_some_and(|extension| extension == "rs")
+            && fs::read_to_string(&path).unwrap().contains("fn main(")
+        {
+            programs.push(path);
+        }
+    }
+    programs.sort();
+    assert!(programs.len() >= 35, "{programs:?}");
+    let compiled = |path: &std::path::PathBuf| {
+        let name = path.file_stem().unwrap();
+        let result = Command::new("rustc")
+            .args(["--edition", "2024", "-D", "warnings", "--emit", "metadata"])
+            .arg("--extern")
+            .arg(format!("villanelle_v2={}", interface.display()))
+            .arg("-o")
+            .arg(out.join(name))
+            .arg(path)
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&result.stderr).into_owned();
+        (!result.status.success()).then(|| format!("{}\n{said}", path.display()))
+    };
+    let refused: Vec<String> = std::thread::scope(|scope| {
+        let part = |programs| {
+            scope.spawn(move || Vec::from_iter(<[_]>::iter(programs).filter_map(compiled)))
+        };
+        let parts: Vec<_> = programs
+            .chunks(programs.len().div_ceil(4))
+            .map(part)
+            .collect();
+        parts
+            .into_iter()
+            .flat_map(|part| part.join().unwrap())
+            .collect()
+    });
+    fs::remove_dir_all(&out).unwrap();
+    assert!(refused.is_empty(), "{}", refused.join("\n"));
 }
