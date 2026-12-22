@@ -5899,3 +5899,246 @@ pub control sample() ■ answer {n:u32}
         "requires the move mark",
     );
 }
+
+#[test]
+fn the_fields_of_an_inferred_packet_still_need_the_move_mark_rs65() {
+    let source = "control signal(n:u32) ■ answer {n:u32}
+│ ■ answer {n}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ r := capture signal(7)
+│ p := unit.packet {▾r}
+│ unit.packet {v} := ▾p
+│ Δ ▾v: answer {n}
+│ ■ answer {n}
+╵";
+    let library = "pub struct packet<t> {v:t}";
+    formatted_calls(source, library);
+    let literal = source.replace(
+        "p := unit.packet {▾r}\n│ unit.packet {v} := ▾p",
+        "unit.packet {v} := unit.packet {▾r}",
+    );
+    formatted_calls(&literal, library);
+    refused_rs29(
+        &source.replace(":= ▾p", ":= p"),
+        library,
+        "U11",
+        "requires the move mark",
+    );
+    refused_rs29(
+        &source.replace("▾r", "r"),
+        library,
+        "U11",
+        "requires the move mark",
+    );
+}
+
+#[test]
+fn the_inferred_packet_and_the_generic_callee_use_the_marks_at_their_own_sites_rs65() {
+    let source = "struct packet<t> {v:t}
+
+control signal(n:u32) ■ answer {n:u32}
+│ ■ answer {n}
+╵
+
+control decode(v:outcome<signal>) ■ answer {n:u32}
+│ Δ ▾v: answer {n}
+│ ■ answer {n}
+╵
+
+control unpack<t>(p:packet<t>) ■ result {v:t}
+│ packet {v} := p
+│ ■ result {v}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ r := capture signal(7)
+│ p := packet {▾r}
+│ packet {v} := ▾p
+│ q := packet {▾v}
+│ Δ unpack(▾q): result {w}
+│ forward decode(▾w)
+╵";
+    let spare = "pub struct ignored {n:u32}";
+    formatted_calls(source, spare);
+    refused_rs29(
+        &source.replace(":= ▾p", ":= p"),
+        spare,
+        "U11",
+        "requires the move mark",
+    );
+    refused_rs29(
+        &source.replace("unpack(▾q)", "unpack(q)"),
+        spare,
+        "U11",
+        "requires the move mark",
+    );
+}
+
+#[test]
+fn nested_packet_literals_carry_the_inner_result_type_rs65() {
+    let source = "control signal(n:u32) ■ answer {n:u32}
+│ ■ answer {n}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ r := capture signal(7)
+│ p := unit.parcel {unit.packet {▾r}}
+│ unit.parcel {q} := ▾p
+│ unit.packet {v} := ▾q
+│ Δ ▾v: answer {n}
+│ ■ answer {n}
+╵";
+    let library = "pub struct packet<t> {v:t}
+
+pub struct parcel<t> {v:t}";
+    formatted_calls(source, library);
+    let literal = source.replace(
+        "p := unit.parcel {unit.packet {▾r}}\n│ unit.parcel {q} := ▾p",
+        "unit.parcel {q} := unit.parcel {unit.packet {▾r}}",
+    );
+    formatted_calls(&literal, library);
+    for name in ["p", "q"] {
+        refused_rs29(
+            &source.replace(&format!(":= ▾{name}"), &format!(":= {name}")),
+            library,
+            "U11",
+            "requires the move mark",
+        );
+    }
+}
+
+#[test]
+fn an_inferred_field_from_a_loan_has_the_type_borrowed_rs65() {
+    let source = "view struct reader {n:&u32}
+
+control unpack(input:&u32) ■ answer {n:u32}
+│ p := unit.packet {input}
+│ unit.packet {n} := p
+│ ■ answer {n}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ ~x:u32 := 7
+│ forward unpack(x)
+╵";
+    let library = "pub struct packet<t> {v:t}";
+    let write = source
+        .replace("input:&u32", "input:&~u32")
+        .replace("unpack(x)", "unpack(~x)");
+    let view = source
+        .replace("input:&u32", "input:reader")
+        .replace("{input}", "{input.n}")
+        .replace("unpack(x)", "unpack(reader {x})");
+    for entry in [source, &write, &view] {
+        formatted_calls(entry, library);
+        refused_rs29(
+            &entry.replace(":= p\n", ":= ▾p\n"),
+            library,
+            "U11",
+            "only written when moving",
+        );
+    }
+}
+
+#[test]
+fn the_inferred_packet_uses_the_element_type_inside_containers_rs65() {
+    let source = "control read(x:&u32) ■ answer {n:u32}
+│ ■ answer {x}
+╵
+
+control unwrap(input:&u32) ■ answer {n:u32}
+│ p := unit.packet {[input]}
+│ unit.packet {v} := p
+│ ? len(v) ≠ 1 → ■ answer {0}
+│ forward read(v[0])
+╵
+
+pub control sample() ■ answer {n:u32}
+│ ~x:u32 := 7
+│ forward unwrap(x)
+╵";
+    let library = "pub struct packet<t> {v:t}
+
+pub struct holder<t> {item:t}";
+    let single = source.replace("│ ? len(v) ≠ 1 → ■ answer {0}\n", "");
+    let vector = source
+        .replace("[input]", "[unit.holder {input}]")
+        .replace("v[0]", "v[0].item");
+    let boxed = single
+        .replace("[input]", "box(unit.holder {input})")
+        .replace("v[0]", "v.item");
+    let cell = single
+        .replace("[input]", "cell(unit.holder {input})")
+        .replace(
+            "forward read(v[0])",
+            "m := contents(v)\n│ forward read(m.item)",
+        );
+    for entry in [source, &vector, &boxed, &cell] {
+        let write = entry
+            .replace("input:&u32", "input:&~u32")
+            .replace("unwrap(x)", "unwrap(~x)");
+        for text in [entry, &write] {
+            let temporary = text.replace("p := unit.packet {", "s := ").replace(
+                "}\n│ unit.packet {v}",
+                "\n│ p := unit.packet {s}\n│ unit.packet {v}",
+            );
+            for form in [text, &temporary] {
+                formatted_calls(form, library);
+                refused_rs29(
+                    &form.replace(":= p\n", ":= ▾p\n"),
+                    library,
+                    "U11",
+                    "only written when moving",
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn vector_elements_read_borrowed_integers_in_value_position_rs67() {
+    let source = "control take_input(input:&~u32) ■ answer {n:u32}
+│ v := [input]
+│ ? len(v) ≠ 1 → ■ answer {0}
+│ ■ answer {v[0]}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ ~n:u32 := 7
+│ forward take_input(~n)
+╵";
+    let library = "pub struct ignored {n:u32}";
+    let second = source
+        .replace("[input]", "[0, input]")
+        .replace("≠ 1", "≠ 2")
+        .replace("v[0]", "v[1]");
+    let nested = source.replace("[input]", "[[input]]").replace(
+        "■ answer {v[0]}",
+        "? len(v[0]) ≠ 1 → ■ answer {0}\n│ ■ answer {v[0][0]}",
+    );
+    let branch = source.replace("[input]", "[? input = 0 → input │ input]");
+    for (entry, ty) in [
+        (source, "[u32]"),
+        (&second, "[u32]"),
+        (&nested, "[[u32]]"),
+        (&branch, "[u32]"),
+    ] {
+        let read = entry
+            .replace("&~u32", "&u32")
+            .replace("take_input(~n)", "take_input(n)");
+        for text in [entry, &read] {
+            formatted_calls(text, library);
+            formatted_calls(&text.replace("v :=", &format!("v:{ty} :=")), library);
+        }
+    }
+    let loan = source.replace("[input]", "[~input]");
+    refused_rs29(&loan, library, "W6", "a vector holds no borrow");
+    refused_rs29(
+        &loan.replace("v :=", "v:[u32] :="),
+        library,
+        "U11",
+        "only written for",
+    );
+}
