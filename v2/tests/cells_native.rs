@@ -192,7 +192,7 @@ fn a_borrow_of_a_cell_is_an_address_that_may_be_written_through() {
         let ir = codegen::emit_llvm(&compiled, usize_bits).unwrap();
         assert!(
             parameters(&compiled, &ir, "given").starts_with(&format!(
-                "%vn2.string %p0, ptr align 8 dereferenceable({vector}) %p1, i1 %p2, ptr noalias readonly align 1 dereferenceable(1) %p3"
+                "%vn2.string %p0, ptr align 8 dereferenceable({vector}) %p1, i1 %p2, ptr align 1 dereferenceable(1) %p3"
             )),
             "{}",
             parameters(&compiled, &ir, "given")
