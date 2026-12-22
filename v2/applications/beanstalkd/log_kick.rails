@@ -1,0 +1,57 @@
+import "inspect.rails" as inspect
+import "jobs.rails" as jobs
+import "log_change.rails" as change
+import "log_tail.rails" as tail
+import "log_writers.rails" as series
+import "session.rails" as session
+import "store.rails" as store
+
+┄ A targeted kick checks its source before charging.
+┄ Publish the ready job before offering it to a waiter.
+control promote(
+    q: &~session.queue, w: &~series.writers, slot: usize, key: jobs.ticket, header: &~[u8]
+)
+    ■ kicked │ inconsistent │ stopped {cause: tail.issue, errors: usize} │ no_space │ failed
+    uses file.write
+│ ? w.first ≠ q.files.current ∨ w.limit ≠ q.files.size → ■ inconsistent
+│ Δ session.selected(q, slot): valid │ inconsistent → ■ inconsistent
+│ Δ change.reserve(~w)
+│ ├ reserved
+│ ├ inconsistent            → ■ inconsistent
+│ └ stopped {cause, errors} → ■ stopped {cause, errors}
+│ Δ store.kick(~q.pool, ~q.tubes.states[slot], key)
+│ ├ kicked
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+│ Δ session.refresh(~q, slot): updated │ inconsistent → ■ inconsistent
+│ Δ change.publish(~q, ~w, key, ~header)
+│ ├ written      → ■ kicked
+│ ├ inconsistent → ■ inconsistent
+│ ├ no_space     → ■ no_space
+│ └ failed       → ■ failed
+╵
+
+pub control kick_job(q: &~session.queue, w: &~series.writers, id: u64, header: &~[u8])
+    ■ kicked │ missing │ inconsistent
+    ■ stopped {cause: tail.issue, errors: usize} │ no_space │ failed
+    uses file.write
+│ Δ session.locate(q, id)
+│ ├ found {key, slot}
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+│ Δ inspect.read_ticket(q.pool, q.tubes.states[slot], key)
+│ ├ found {j}
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+│ Δ j.status
+│ ├ ready    → ■ missing
+│ ├ reserved → ■ missing
+│ ├ delayed
+│ └ buried
+│ Δ promote(~q, ~w, slot, key, ~header)
+│ ├ kicked                  → ■ kicked
+│ ├ inconsistent            → ■ inconsistent
+│ ├ stopped {cause, errors} → ■ stopped {cause, errors}
+│ ├ no_space                → ■ no_space
+│ └ failed                  → ■ failed
+╵
