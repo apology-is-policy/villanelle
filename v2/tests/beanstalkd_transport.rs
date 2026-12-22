@@ -902,3 +902,39 @@ fn restart_reads_the_clock_between_the_last_segment_and_the_first_writer() {
         60,
     );
 }
+
+#[test]
+fn reserve_the_pending_upload_before_making_its_ticket_live() {
+    check_transport(
+        "tests/beanstalkd/log_upload.rails",
+        include_str!("beanstalkd/log_upload.rails"),
+        70,
+    );
+}
+
+#[test]
+fn publish_after_charging_the_log_and_report_success_only_after_the_append() {
+    check_transport(
+        "tests/beanstalkd/log_insert.rails",
+        include_str!("beanstalkd/log_insert.rails"),
+        120,
+    );
+}
+
+#[test]
+fn remember_the_first_writer_failure_across_a_second_upload_attempt() {
+    check_transport(
+        "tests/beanstalkd/log_journal.rails",
+        include_str!("beanstalkd/log_journal.rails"),
+        69,
+    );
+}
+
+#[test]
+fn two_producers_share_one_header_and_the_first_failed_append() {
+    check_transport(
+        "tests/beanstalkd/log_clients.rails",
+        include_str!("beanstalkd/log_clients.rails"),
+        80,
+    );
+}

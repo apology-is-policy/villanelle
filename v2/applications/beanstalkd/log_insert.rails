@@ -1,0 +1,46 @@
+import "jobs.rails" as jobs
+import "log_publish.rails" as publish
+import "log_tail.rails" as tail
+import "log_upload.rails" as upload
+import "log_writers.rails" as series
+import "session.rails" as session
+import "store.rails" as store
+
+┄ Hold both owners from booking through append. Only inserted can
+┄ offer a job to a waiting worker. Missing, overflow and too_large
+┄ leave the queue alone. On any other failure stop serving and
+┄ close the group. The insertion may already be visible in memory.
+pub control finish(
+    q: &~session.queue, w: &~series.writers, key: jobs.ticket, now: i64,
+    data: &[u8], header: &~[u8]
+)
+    ■ inserted {id: u64}
+    ■ missing │ overflow │ too_large │ inconsistent
+    ■ stopped {cause: tail.issue, errors: usize}
+    ■ no_space │ failed
+    uses file.write
+│ Δ upload.reserve(q, ~w, key, now, len(data))
+│ ├ booked {slot}
+│ ├ missing                 → ■ missing
+│ ├ overflow                → ■ overflow
+│ ├ too_large               → ■ too_large
+│ ├ inconsistent            → ■ inconsistent
+│ └ stopped {cause, errors} → ■ stopped {cause, errors}
+│ ? len(w.files) = 0 → ■ inconsistent
+│ Δ store.finish(~q.pool, ~q.tubes.states[slot], key, now, clone(data))
+│ ├ inserted
+│ ├ missing      → ■ inconsistent
+│ ├ overflow     → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+│ Δ session.refresh(~q, slot): updated │ inconsistent → ■ inconsistent
+│ Δ publish.full(~w.files[0], w.limit, w.first, ~q.pool, q.tubes, key, ~header)
+│ ├ written
+│ ├ missing      → ■ inconsistent
+│ ├ inconsistent → ■ inconsistent
+│ ├ invalid      → ■ inconsistent
+│ ├ no_space     → ■ no_space
+│ └ failed       → ■ failed
+│ q.files.current ← w.first
+│ q.files.written ← q.files.written +% 1
+│ ■ inserted {key.id}
+╵
