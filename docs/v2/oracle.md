@@ -21406,6 +21406,30 @@ Five fixtures: `log_jobs` (25 cases), `log_walk` (35), `log_names` (88),
 
 BREAKS-B580-CP2 Drafted by Astra.
 
+### 16.619 Named tubes from several log files, and a record cut short, 22 December 2026
+
+- *Files.* `log_segments.rails` reads one file and `log_loader.rails` all of
+  them in the order of their numbers. The first error ends the reading and
+  names the file and the byte. `log_restart.rails` puts the directory's
+  listing in front.
+- *A record cut short.* The port's writer keeps 255 in the first byte of a
+  record until the rest is in the file (section 16.409). A server that was
+  killed in between left a file that its next start refused as damaged. Such a
+  record ends its file now, as it does in the original, which warns and reads
+  the next file. No client had a reply for that record, and the port writes no
+  record behind it. Every other fault still refuses the start.
+- *Against the original.* `log_tubes.sh` writes nine jobs in five tubes with
+  the original, some of them with an old version whose layout differs, and
+  compares the port's reading with a restart of the original.
+  `log_index.sh` does so for listings of 158 to 163 tubes, where the index of
+  names begins.
+
+Fixtures: `log_segments` (102 cases), `log_loader` (63), `log_restart` (60)
+and `log_index` (37). `replay_segment` cuts a burial and a put at each of
+their bytes. The rule for a record cut short was added in the review.
+
+BREAKS-B580-CP3 Drafted by Astra.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

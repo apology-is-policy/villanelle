@@ -58,14 +58,10 @@ fn main() {
             _ => "read {185, 1, 2, 91, [97, 0, 255, 98]}",
         };
         writeln!(cases, "//! run play({plain:?}, 65535) => done {result}").unwrap();
-        let held = if cut == 0 {
-            "loaded {101}"
-        } else {
-            "retained {101, 11, [97, 0, 255, 98]}"
-        };
+        // With it, a start reads the file up to the unfinished record.
         writeln!(
             cases,
-            "//! run after_error({:?}) => done {held}",
+            "//! run play({:?}, 65535) => done read {{101, 1, 2, 11, [97, 0, 255, 98]}}",
             &bytes[..185]
         )
         .unwrap();
