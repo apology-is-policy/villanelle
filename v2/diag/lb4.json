@@ -1,0 +1,474 @@
+[
+{
+"file": "log_preallocate.rails",
+"line": 9,
+"control": "plan",
+"kind": "= -> ≠",
+"old": "    writer ≤ last ∧ last ≤ 2147483647 ∧ tail ≤ capacity ∧ (jobs = 0 ∨ 0 < tail) ∧ (jobs > 0 ∨ last",
+"new": "    writer ≤ last ∧ last ≤ 2147483647 ∧ tail ≤ capacity ∧ (jobs ≠ 0 ∨ 0 < tail) ∧ (jobs > 0 ∨ last"
+},
+{
+"file": "log_preallocate.rails",
+"line": 9,
+"control": "plan",
+"kind": "< -> ≤",
+"old": "    writer ≤ last ∧ last ≤ 2147483647 ∧ tail ≤ capacity ∧ (jobs = 0 ∨ 0 < tail) ∧ (jobs > 0 ∨ last",
+"new": "    writer ≤ last ∧ last ≤ 2147483647 ∧ tail ≤ capacity ∧ (jobs = 0 ∨ 0 ≤ tail) ∧ (jobs > 0 ∨ last"
+},
+{
+"file": "log_preallocate.rails",
+"line": 9,
+"control": "plan",
+"kind": "≤ -> <",
+"old": "    writer ≤ last ∧ last ≤ 2147483647 ∧ tail ≤ capacity ∧ (jobs = 0 ∨ 0 < tail) ∧ (jobs > 0 ∨ last",
+"new": "    writer < last ∧ last ≤ 2147483647 ∧ tail ≤ capacity ∧ (jobs = 0 ∨ 0 < tail) ∧ (jobs > 0 ∨ last"
+},
+{
+"file": "log_preallocate.rails",
+"line": 9,
+"control": "plan",
+"kind": "≤ -> <",
+"old": "    writer ≤ last ∧ last ≤ 2147483647 ∧ tail ≤ capacity ∧ (jobs = 0 ∨ 0 < tail) ∧ (jobs > 0 ∨ last",
+"new": "    writer ≤ last ∧ last < 2147483647 ∧ tail ≤ capacity ∧ (jobs = 0 ∨ 0 < tail) ∧ (jobs > 0 ∨ last"
+},
+{
+"file": "log_preallocate.rails",
+"line": 9,
+"control": "plan",
+"kind": "≤ -> <",
+"old": "    writer ≤ last ∧ last ≤ 2147483647 ∧ tail ≤ capacity ∧ (jobs = 0 ∨ 0 < tail) ∧ (jobs > 0 ∨ last",
+"new": "    writer ≤ last ∧ last ≤ 2147483647 ∧ tail < capacity ∧ (jobs = 0 ∨ 0 < tail) ∧ (jobs > 0 ∨ last"
+},
+{
+"file": "log_preallocate.rails",
+"line": 9,
+"control": "plan",
+"kind": "> -> ≥",
+"old": "    writer ≤ last ∧ last ≤ 2147483647 ∧ tail ≤ capacity ∧ (jobs = 0 ∨ 0 < tail) ∧ (jobs > 0 ∨ last",
+"new": "    writer ≤ last ∧ last ≤ 2147483647 ∧ tail ≤ capacity ∧ (jobs = 0 ∨ 0 < tail) ∧ (jobs ≥ 0 ∨ last"
+},
+{
+"file": "log_preallocate.rails",
+"line": 9,
+"control": "plan",
+"kind": "∧ -> ∨",
+"old": "    writer ≤ last ∧ last ≤ 2147483647 ∧ tail ≤ capacity ∧ (jobs = 0 ∨ 0 < tail) ∧ (jobs > 0 ∨ last",
+"new": "    writer ≤ last ∨ last ≤ 2147483647 ∧ tail ≤ capacity ∧ (jobs = 0 ∨ 0 < tail) ∧ (jobs > 0 ∨ last"
+},
+{
+"file": "log_preallocate.rails",
+"line": 9,
+"control": "plan",
+"kind": "∧ -> ∨",
+"old": "    writer ≤ last ∧ last ≤ 2147483647 ∧ tail ≤ capacity ∧ (jobs = 0 ∨ 0 < tail) ∧ (jobs > 0 ∨ last",
+"new": "    writer ≤ last ∧ last ≤ 2147483647 ∨ tail ≤ capacity ∧ (jobs = 0 ∨ 0 < tail) ∧ (jobs > 0 ∨ last"
+},
+{
+"file": "log_preallocate.rails",
+"line": 9,
+"control": "plan",
+"kind": "∧ -> ∨",
+"old": "    writer ≤ last ∧ last ≤ 2147483647 ∧ tail ≤ capacity ∧ (jobs = 0 ∨ 0 < tail) ∧ (jobs > 0 ∨ last",
+"new": "    writer ≤ last ∧ last ≤ 2147483647 ∧ tail ≤ capacity ∨ (jobs = 0 ∨ 0 < tail) ∧ (jobs > 0 ∨ last"
+},
+{
+"file": "log_preallocate.rails",
+"line": 9,
+"control": "plan",
+"kind": "∧ -> ∨",
+"old": "    writer ≤ last ∧ last ≤ 2147483647 ∧ tail ≤ capacity ∧ (jobs = 0 ∨ 0 < tail) ∧ (jobs > 0 ∨ last",
+"new": "    writer ≤ last ∧ last ≤ 2147483647 ∧ tail ≤ capacity ∧ (jobs = 0 ∨ 0 < tail) ∨ (jobs > 0 ∨ last"
+},
+{
+"file": "log_preallocate.rails",
+"line": 9,
+"control": "plan",
+"kind": "∨ -> ∧",
+"old": "    writer ≤ last ∧ last ≤ 2147483647 ∧ tail ≤ capacity ∧ (jobs = 0 ∨ 0 < tail) ∧ (jobs > 0 ∨ last",
+"new": "    writer ≤ last ∧ last ≤ 2147483647 ∧ tail ≤ capacity ∧ (jobs = 0 ∧ 0 < tail) ∧ (jobs > 0 ∨ last"
+},
+{
+"file": "log_preallocate.rails",
+"line": 9,
+"control": "plan",
+"kind": "∨ -> ∧",
+"old": "    writer ≤ last ∧ last ≤ 2147483647 ∧ tail ≤ capacity ∧ (jobs = 0 ∨ 0 < tail) ∧ (jobs > 0 ∨ last",
+"new": "    writer ≤ last ∧ last ≤ 2147483647 ∧ tail ≤ capacity ∧ (jobs = 0 ∨ 0 < tail) ∧ (jobs > 0 ∧ last"
+},
+{
+"file": "log_preallocate.rails",
+"line": 10,
+"control": "plan",
+"kind": "= -> ≠",
+"old": "        = writer ∧ tail = 0)",
+"new": "        ≠ writer ∧ tail = 0)"
+},
+{
+"file": "log_preallocate.rails",
+"line": 10,
+"control": "plan",
+"kind": "= -> ≠",
+"old": "        = writer ∧ tail = 0)",
+"new": "        = writer ∧ tail ≠ 0)"
+},
+{
+"file": "log_preallocate.rails",
+"line": 10,
+"control": "plan",
+"kind": "∧ -> ∨",
+"old": "        = writer ∧ tail = 0)",
+"new": "        = writer ∨ tail = 0)"
+},
+{
+"file": "log_preallocate.rails",
+"line": 11,
+"control": "plan",
+"kind": "end unsupported->too_small",
+"old": "    ■ unsupported",
+"new": "    ■ too_small"
+},
+{
+"file": "log_preallocate.rails",
+"line": 12,
+"control": "plan",
+"kind": "end too_small->unsupported",
+"old": "    ■ too_small",
+"new": "    ■ unsupported"
+},
+{
+"file": "log_preallocate.rails",
+"line": 13,
+"control": "plan",
+"kind": "end exhausted->unsupported",
+"old": "    ■ exhausted",
+"new": "    ■ unsupported"
+},
+{
+"file": "log_preallocate.rails",
+"line": 14,
+"control": "plan",
+"kind": "unsupported->too_small",
+"old": "│ ? writer = 0 ∨ writer > 2147483647 → ■ unsupported",
+"new": "│ ? writer = 0 ∨ writer > 2147483647 → ■ too_small"
+},
+{
+"file": "log_preallocate.rails",
+"line": 14,
+"control": "plan",
+"kind": "no guard",
+"old": "│ ? writer = 0 ∨ writer > 2147483647 → ■ unsupported",
+"new": null
+},
+{
+"file": "log_preallocate.rails",
+"line": 14,
+"control": "plan",
+"kind": "= -> ≠",
+"old": "│ ? writer = 0 ∨ writer > 2147483647 → ■ unsupported",
+"new": "│ ? writer ≠ 0 ∨ writer > 2147483647 → ■ unsupported"
+},
+{
+"file": "log_preallocate.rails",
+"line": 14,
+"control": "plan",
+"kind": "> -> ≥",
+"old": "│ ? writer = 0 ∨ writer > 2147483647 → ■ unsupported",
+"new": "│ ? writer = 0 ∨ writer ≥ 2147483647 → ■ unsupported"
+},
+{
+"file": "log_preallocate.rails",
+"line": 14,
+"control": "plan",
+"kind": "∨ -> ∧",
+"old": "│ ? writer = 0 ∨ writer > 2147483647 → ■ unsupported",
+"new": "│ ? writer = 0 ∧ writer > 2147483647 → ■ unsupported"
+},
+{
+"file": "log_preallocate.rails",
+"line": 15,
+"control": "plan",
+"kind": "unsupported->too_small",
+"old": "│ Δ space.start(limit): opened {file} │ unsupported → ■ unsupported",
+"new": "│ Δ space.start(limit): opened {file} │ unsupported → ■ too_small"
+},
+{
+"file": "log_preallocate.rails",
+"line": 16,
+"control": "plan",
+"kind": "unsupported->too_small",
+"old": "│ Δ space.free(file): room {bytes} │ inconsistent → ■ unsupported",
+"new": "│ Δ space.free(file): room {bytes} │ inconsistent → ■ too_small"
+},
+{
+"file": "log_preallocate.rails",
+"line": 18,
+"control": "plan",
+"kind": "no guard",
+"old": "│ ? jobs = 0 → ■ planned {writer, capacity, 0}",
+"new": null
+},
+{
+"file": "log_preallocate.rails",
+"line": 18,
+"control": "plan",
+"kind": "= -> ≠",
+"old": "│ ? jobs = 0 → ■ planned {writer, capacity, 0}",
+"new": "│ ? jobs ≠ 0 → ■ planned {writer, capacity, 0}"
+},
+{
+"file": "log_preallocate.rails",
+"line": 19,
+"control": "plan",
+"kind": "too_small->unsupported",
+"old": "│ ? capacity = 0 → ■ too_small",
+"new": "│ ? capacity = 0 → ■ unsupported"
+},
+{
+"file": "log_preallocate.rails",
+"line": 19,
+"control": "plan",
+"kind": "no guard",
+"old": "│ ? capacity = 0 → ■ too_small",
+"new": null
+},
+{
+"file": "log_preallocate.rails",
+"line": 19,
+"control": "plan",
+"kind": "= -> ≠",
+"old": "│ ? capacity = 0 → ■ too_small",
+"new": "│ ? capacity ≠ 0 → ■ too_small"
+},
+{
+"file": "log_preallocate.rails",
+"line": 20,
+"control": "plan",
+"kind": "- 1 -> none",
+"old": "│ before := (jobs - 1) ÷ u64(capacity)",
+"new": "│ before := (jobs) ÷ u64(capacity)"
+},
+{
+"file": "log_preallocate.rails",
+"line": 21,
+"control": "plan",
+"kind": "exhausted->unsupported",
+"old": "│ ? before > u64(2147483647 - writer) → ■ exhausted",
+"new": "│ ? before > u64(2147483647 - writer) → ■ unsupported"
+},
+{
+"file": "log_preallocate.rails",
+"line": 21,
+"control": "plan",
+"kind": "no guard",
+"old": "│ ? before > u64(2147483647 - writer) → ■ exhausted",
+"new": null
+},
+{
+"file": "log_preallocate.rails",
+"line": 21,
+"control": "plan",
+"kind": "> -> ≥",
+"old": "│ ? before > u64(2147483647 - writer) → ■ exhausted",
+"new": "│ ? before ≥ u64(2147483647 - writer) → ■ exhausted"
+},
+{
+"file": "log_preallocate.rails",
+"line": 22,
+"control": "plan",
+"kind": "- 1 -> none",
+"old": "│ offset := (jobs - 1) mod u64(capacity)",
+"new": "│ offset := (jobs) mod u64(capacity)"
+},
+{
+"file": "log_preallocate.rails",
+"line": 23,
+"control": "plan",
+"kind": "+ 1 -> none",
+"old": "│ ■ planned {writer + u32(before), capacity, u32(offset) + 1}",
+"new": "│ ■ planned {writer + u32(before), capacity, u32(offset)}"
+},
+{
+"file": "log_resume.rails",
+"line": 20,
+"control": "prepare",
+"kind": "unsupported->too_small",
+"old": "│ ├ unsupported  → ■ unsupported",
+"new": "│ ├ unsupported  → ■ too_small"
+},
+{
+"file": "log_resume.rails",
+"line": 21,
+"control": "prepare",
+"kind": "inconsistent->unsupported",
+"old": "│ └ inconsistent → ■ inconsistent",
+"new": "│ └ inconsistent → ■ unsupported"
+},
+{
+"file": "log_resume.rails",
+"line": 24,
+"control": "prepare",
+"kind": "unsupported->too_small",
+"old": "│ ├ unsupported → ■ unsupported",
+"new": "│ ├ unsupported → ■ too_small"
+},
+{
+"file": "log_resume.rails",
+"line": 25,
+"control": "prepare",
+"kind": "too_small->unsupported",
+"old": "│ ├ too_small   → ■ too_small",
+"new": "│ ├ too_small   → ■ unsupported"
+},
+{
+"file": "log_resume.rails",
+"line": 26,
+"control": "prepare",
+"kind": "exhausted->unsupported",
+"old": "│ └ exhausted   → ■ exhausted",
+"new": "│ └ exhausted   → ■ unsupported"
+},
+{
+"file": "log_resume.rails",
+"line": 27,
+"control": "prepare",
+"kind": "inconsistent->unsupported",
+"old": "│ Δ heads.create(tubes): made {scheduler} │ inconsistent → ■ inconsistent",
+"new": "│ Δ heads.create(tubes): made {scheduler} │ inconsistent → ■ unsupported"
+},
+{
+"file": "log_tubes.rails",
+"line": 44,
+"control": "rebuild",
+"kind": "≤ -> <",
+"old": "    ■ ready {pool: store.pool, tubes: catalog.directory, oldest: u32} ⇐ oldest ≤ last",
+"new": "    ■ ready {pool: store.pool, tubes: catalog.directory, oldest: u32} ⇐ oldest < last"
+},
+{
+"file": "log_tubes.rails",
+"line": 56,
+"control": "rebuild",
+"kind": "≤ -> <",
+"old": "│ ║ ⊢ oldest ≤ last",
+"new": "│ ║ ⊢ oldest < last"
+},
+{
+"file": "log_tubes.rails",
+"line": 65,
+"control": "rebuild",
+"kind": "no guard",
+"old": "│ ║ ? source > last → ■ inconsistent",
+"new": null
+},
+{
+"file": "log_tubes.rails",
+"line": 65,
+"control": "rebuild",
+"kind": "> -> ≥",
+"old": "│ ║ ? source > last → ■ inconsistent",
+"new": "│ ║ ? source ≥ last → ■ inconsistent"
+},
+{
+"file": "log_tubes.rails",
+"line": 66,
+"control": "rebuild",
+"kind": "< -> ≤",
+"old": "│ ║ ? source < oldest → oldest ← source",
+"new": "│ ║ ? source ≤ oldest → oldest ← source"
+},
+{
+"file": "log_tubes.rails",
+"line": 83,
+"control": "resume",
+"kind": "≤ -> <",
+"old": "    ■ ready {pool: store.pool, tubes: catalog.directory, oldest: u32} ⇐ oldest ≤ writer",
+"new": "    ■ ready {pool: store.pool, tubes: catalog.directory, oldest: u32} ⇐ oldest < writer"
+},
+{
+"file": "log_tubes.rails",
+"line": 84,
+"control": "resume",
+"kind": "end unsupported->inconsistent",
+"old": "    ■ unsupported",
+"new": "    ■ inconsistent"
+},
+{
+"file": "log_tubes.rails",
+"line": 85,
+"control": "resume",
+"kind": "end inconsistent->unsupported",
+"old": "    ■ inconsistent",
+"new": "    ■ unsupported"
+},
+{
+"file": "log_tubes.rails",
+"line": 86,
+"control": "resume",
+"kind": "unsupported->inconsistent",
+"old": "│ ? writer = 0 ∨ writer > 2147483647 → ■ unsupported",
+"new": "│ ? writer = 0 ∨ writer > 2147483647 → ■ inconsistent"
+},
+{
+"file": "log_tubes.rails",
+"line": 86,
+"control": "resume",
+"kind": "no guard",
+"old": "│ ? writer = 0 ∨ writer > 2147483647 → ■ unsupported",
+"new": null
+},
+{
+"file": "log_tubes.rails",
+"line": 86,
+"control": "resume",
+"kind": "= -> ≠",
+"old": "│ ? writer = 0 ∨ writer > 2147483647 → ■ unsupported",
+"new": "│ ? writer ≠ 0 ∨ writer > 2147483647 → ■ unsupported"
+},
+{
+"file": "log_tubes.rails",
+"line": 86,
+"control": "resume",
+"kind": "> -> ≥",
+"old": "│ ? writer = 0 ∨ writer > 2147483647 → ■ unsupported",
+"new": "│ ? writer = 0 ∨ writer ≥ 2147483647 → ■ unsupported"
+},
+{
+"file": "log_tubes.rails",
+"line": 86,
+"control": "resume",
+"kind": "∨ -> ∧",
+"old": "│ ? writer = 0 ∨ writer > 2147483647 → ■ unsupported",
+"new": "│ ? writer = 0 ∧ writer > 2147483647 → ■ unsupported"
+},
+{
+"file": "log_tubes.rails",
+"line": 87,
+"control": "resume",
+"kind": "- 1 -> none",
+"old": "│ Δ rebuild(state, now, writer - 1)",
+"new": "│ Δ rebuild(state, now, writer)"
+},
+{
+"file": "log_tubes.rails",
+"line": 89,
+"control": "resume",
+"kind": "inconsistent->unsupported",
+"old": "│ └ inconsistent → ■ inconsistent",
+"new": "│ └ inconsistent → ■ unsupported"
+},
+{
+"file": "log_tubes.rails",
+"line": 90,
+"control": "resume",
+"kind": "no guard",
+"old": "│ ? len(pool.directory.index) = 0 → ■ ready {pool, tubes, writer}",
+"new": null
+},
+{
+"file": "log_tubes.rails",
+"line": 90,
+"control": "resume",
+"kind": "= -> ≠",
+"old": "│ ? len(pool.directory.index) = 0 → ■ ready {pool, tubes, writer}",
+"new": "│ ? len(pool.directory.index) ≠ 0 → ■ ready {pool, tubes, writer}"
+}
+]

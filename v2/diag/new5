@@ -1,0 +1,8 @@
+log_shutdown_test.c
+range_test.c
+spend_test.c
+log_initial
+log_open
+log_shutdown
+log_slot
+log_spend

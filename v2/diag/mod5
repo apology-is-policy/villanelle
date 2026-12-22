@@ -1,0 +1,6 @@
+log_initial
+log_open
+log_preallocate
+log_shutdown
+log_slot
+log_spend

@@ -1,0 +1,18 @@
+[
+{
+"file": "server.rails",
+"line": 23,
+"control": "start_local",
+"kind": "listen_failed->service_failed",
+"old": "│ Δ listener.local(path): listening {socket} │ failed → ■ listen_failed",
+"new": "│ Δ listener.local(path): listening {socket} │ failed → ■ service_failed"
+},
+{
+"file": "server.rails",
+"line": 31,
+"control": "run_server",
+"kind": "> -> ≥",
+"old": "│ limit: u32 := ? max_job_bytes > 1073741824 → 1073741824 │ u32(max_job_bytes)",
+"new": "│ limit: u32 := ? max_job_bytes ≥ 1073741824 → 1073741824 │ u32(max_job_bytes)"
+}
+]

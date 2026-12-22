@@ -1,0 +1,1330 @@
+[
+{
+"file": "log_jobs.rails",
+"line": 21,
+"control": "owner",
+"kind": "< -> ≤",
+"old": "    ■ found {slot: usize} ⇐ slot < len(s.tubes.states) ∧ s.tubes.states[slot].recovered > 0",
+"new": "    ■ found {slot: usize} ⇐ slot ≤ len(s.tubes.states) ∧ s.tubes.states[slot].recovered > 0"
+},
+{
+"file": "log_jobs.rails",
+"line": 21,
+"control": "owner",
+"kind": "> -> ≥",
+"old": "    ■ found {slot: usize} ⇐ slot < len(s.tubes.states) ∧ s.tubes.states[slot].recovered > 0",
+"new": "    ■ found {slot: usize} ⇐ slot < len(s.tubes.states) ∧ s.tubes.states[slot].recovered ≥ 0"
+},
+{
+"file": "log_jobs.rails",
+"line": 21,
+"control": "owner",
+"kind": "∧ -> ∨",
+"old": "    ■ found {slot: usize} ⇐ slot < len(s.tubes.states) ∧ s.tubes.states[slot].recovered > 0",
+"new": "    ■ found {slot: usize} ⇐ slot < len(s.tubes.states) ∨ s.tubes.states[slot].recovered > 0"
+},
+{
+"file": "log_jobs.rails",
+"line": 21,
+"control": "owner",
+"kind": "first slot",
+"old": "    ■ found {slot: usize} ⇐ slot < len(s.tubes.states) ∧ s.tubes.states[slot].recovered > 0",
+"new": "    ■ found {slot: usize} ⇐ slot < len(s.tubes.states) ∧ s.tubes.states[0].recovered > 0"
+},
+{
+"file": "log_jobs.rails",
+"line": 27,
+"control": "owner",
+"kind": "first slot",
+"old": "│ n := s.tubes.states[slot].recovered",
+"new": "│ n := s.tubes.states[0].recovered"
+},
+{
+"file": "log_jobs.rails",
+"line": 28,
+"control": "owner",
+"kind": "no guard",
+"old": "│ ? n = 0 ∨ n > s.count → ■ inconsistent",
+"new": null
+},
+{
+"file": "log_jobs.rails",
+"line": 28,
+"control": "owner",
+"kind": "= -> ≠",
+"old": "│ ? n = 0 ∨ n > s.count → ■ inconsistent",
+"new": "│ ? n ≠ 0 ∨ n > s.count → ■ inconsistent"
+},
+{
+"file": "log_jobs.rails",
+"line": 28,
+"control": "owner",
+"kind": "> -> ≥",
+"old": "│ ? n = 0 ∨ n > s.count → ■ inconsistent",
+"new": "│ ? n = 0 ∨ n ≥ s.count → ■ inconsistent"
+},
+{
+"file": "log_jobs.rails",
+"line": 28,
+"control": "owner",
+"kind": "∨ -> ∧",
+"old": "│ ? n = 0 ∨ n > s.count → ■ inconsistent",
+"new": "│ ? n = 0 ∧ n > s.count → ■ inconsistent"
+},
+{
+"file": "log_jobs.rails",
+"line": 38,
+"control": "destination",
+"kind": "invalid->inconsistent",
+"old": "│ │ ┆ Δ catalog.validate(name): valid │ invalid → ■ invalid",
+"new": "│ │ ┆ Δ catalog.validate(name): valid │ invalid → ■ inconsistent"
+},
+{
+"file": "log_jobs.rails",
+"line": 38,
+"control": "destination",
+"kind": "no call",
+"old": "│ │ ┆ Δ catalog.validate(name): valid │ invalid → ■ invalid",
+"new": null
+},
+{
+"file": "log_jobs.rails",
+"line": 39,
+"control": "destination",
+"kind": "inconsistent->invalid",
+"old": "│ │ ┆ Δ owner(s, key): found {slot} → ■ found {slot} │ inconsistent → ■ inconsistent",
+"new": "│ │ ┆ Δ owner(s, key): found {slot} → ■ found {slot} │ inconsistent → ■ invalid"
+},
+{
+"file": "log_jobs.rails",
+"line": 44,
+"control": "destination",
+"kind": "invalid->inconsistent",
+"old": "│ ├ invalid            → ■ invalid",
+"new": "│ ├ invalid            → ■ inconsistent"
+},
+{
+"file": "log_jobs.rails",
+"line": 45,
+"control": "destination",
+"kind": "inconsistent->invalid",
+"old": "│ └ inconsistent       → ■ inconsistent",
+"new": "│ └ inconsistent       → ■ invalid"
+},
+{
+"file": "log_jobs.rails",
+"line": 50,
+"control": "full",
+"kind": "inconsistent->updated",
+"old": "│ Δ replay.locate(s.pool, r.id): found {place} │ inconsistent → ■ inconsistent",
+"new": "│ Δ replay.locate(s.pool, r.id): found {place} │ inconsistent → ■ updated"
+},
+{
+"file": "log_jobs.rails",
+"line": 53,
+"control": "full",
+"kind": "invalid->updated",
+"old": "│ ├ invalid      → ■ invalid",
+"new": "│ ├ invalid      → ■ updated"
+},
+{
+"file": "log_jobs.rails",
+"line": 54,
+"control": "full",
+"kind": "inconsistent->updated",
+"old": "│ └ inconsistent → ■ inconsistent",
+"new": "│ └ inconsistent → ■ updated"
+},
+{
+"file": "log_jobs.rails",
+"line": 55,
+"control": "full",
+"kind": "inconsistent->updated",
+"old": "│ ? slot ≥ len(s.tubes.states) → ■ inconsistent",
+"new": "│ ? slot ≥ len(s.tubes.states) → ■ updated"
+},
+{
+"file": "log_jobs.rails",
+"line": 55,
+"control": "full",
+"kind": "no guard",
+"old": "│ ? slot ≥ len(s.tubes.states) → ■ inconsistent",
+"new": null
+},
+{
+"file": "log_jobs.rails",
+"line": 55,
+"control": "full",
+"kind": "≥ -> >",
+"old": "│ ? slot ≥ len(s.tubes.states) → ■ inconsistent",
+"new": "│ ? slot > len(s.tubes.states) → ■ inconsistent"
+},
+{
+"file": "log_jobs.rails",
+"line": 56,
+"control": "full",
+"kind": "first slot",
+"old": "│ number := s.tubes.states[slot].number",
+"new": "│ number := s.tubes.states[0].number"
+},
+{
+"file": "log_jobs.rails",
+"line": 57,
+"control": "full",
+"kind": "first slot",
+"old": "│ before := s.tubes.states[slot].recovered",
+"new": "│ before := s.tubes.states[0].recovered"
+},
+{
+"file": "log_jobs.rails",
+"line": 58,
+"control": "full",
+"kind": "inconsistent->updated",
+"old": "│ ? before > s.count ∨ before = usize.max → ■ inconsistent",
+"new": "│ ? before > s.count ∨ before = usize.max → ■ updated"
+},
+{
+"file": "log_jobs.rails",
+"line": 58,
+"control": "full",
+"kind": "no guard",
+"old": "│ ? before > s.count ∨ before = usize.max → ■ inconsistent",
+"new": null
+},
+{
+"file": "log_jobs.rails",
+"line": 58,
+"control": "full",
+"kind": "= -> ≠",
+"old": "│ ? before > s.count ∨ before = usize.max → ■ inconsistent",
+"new": "│ ? before > s.count ∨ before ≠ usize.max → ■ inconsistent"
+},
+{
+"file": "log_jobs.rails",
+"line": 58,
+"control": "full",
+"kind": "> -> ≥",
+"old": "│ ? before > s.count ∨ before = usize.max → ■ inconsistent",
+"new": "│ ? before ≥ s.count ∨ before = usize.max → ■ inconsistent"
+},
+{
+"file": "log_jobs.rails",
+"line": 58,
+"control": "full",
+"kind": "∨ -> ∧",
+"old": "│ ? before > s.count ∨ before = usize.max → ■ inconsistent",
+"new": "│ ? before > s.count ∧ before = usize.max → ■ inconsistent"
+},
+{
+"file": "log_jobs.rails",
+"line": 61,
+"control": "full",
+"kind": "updated->invalid",
+"old": "│ ├ updated      → ■ updated",
+"new": "│ ├ updated      → ■ invalid"
+},
+{
+"file": "log_jobs.rails",
+"line": 62,
+"control": "full",
+"kind": "invalid->updated",
+"old": "│ ├ invalid      → ■ invalid",
+"new": "│ ├ invalid      → ■ updated"
+},
+{
+"file": "log_jobs.rails",
+"line": 63,
+"control": "full",
+"kind": "inconsistent->updated",
+"old": "│ └ inconsistent → ■ inconsistent",
+"new": "│ └ inconsistent → ■ updated"
+},
+{
+"file": "log_jobs.rails",
+"line": 64,
+"control": "full",
+"kind": "no assignment",
+"old": "│ s.tubes.states[slot].recovered ← before + 1",
+"new": null
+},
+{
+"file": "log_jobs.rails",
+"line": 64,
+"control": "full",
+"kind": "+ 1 -> none",
+"old": "│ s.tubes.states[slot].recovered ← before + 1",
+"new": "│ s.tubes.states[slot].recovered ← before"
+},
+{
+"file": "log_jobs.rails",
+"line": 64,
+"control": "full",
+"kind": "first slot",
+"old": "│ s.tubes.states[slot].recovered ← before + 1",
+"new": "│ s.tubes.states[0].recovered ← before + 1"
+},
+{
+"file": "log_jobs.rails",
+"line": 65,
+"control": "full",
+"kind": "no assignment",
+"old": "│ s.head ← front",
+"new": null
+},
+{
+"file": "log_jobs.rails",
+"line": 66,
+"control": "full",
+"kind": "no assignment",
+"old": "│ s.count ← length",
+"new": null
+},
+{
+"file": "log_jobs.rails",
+"line": 77,
+"control": "short",
+"kind": "skipped->updated",
+"old": "│ ├ skipped      → ■ skipped",
+"new": "│ ├ skipped      → ■ updated"
+},
+{
+"file": "log_jobs.rails",
+"line": 78,
+"control": "short",
+"kind": "invalid->updated",
+"old": "│ ├ invalid      → ■ invalid",
+"new": "│ ├ invalid      → ■ updated"
+},
+{
+"file": "log_jobs.rails",
+"line": 79,
+"control": "short",
+"kind": "inconsistent->updated",
+"old": "│ └ inconsistent → ■ inconsistent",
+"new": "│ └ inconsistent → ■ updated"
+},
+{
+"file": "log_jobs.rails",
+"line": 80,
+"control": "short",
+"kind": "inconsistent->updated",
+"old": "│ Δ owner(s, key): found {slot} │ inconsistent → ■ inconsistent",
+"new": "│ Δ owner(s, key): found {slot} │ inconsistent → ■ updated"
+},
+{
+"file": "log_jobs.rails",
+"line": 81,
+"control": "short",
+"kind": "first slot",
+"old": "│ number := s.tubes.states[slot].number",
+"new": "│ number := s.tubes.states[0].number"
+},
+{
+"file": "log_jobs.rails",
+"line": 82,
+"control": "short",
+"kind": "first slot",
+"old": "│ before := s.tubes.states[slot].recovered",
+"new": "│ before := s.tubes.states[0].recovered"
+},
+{
+"file": "log_jobs.rails",
+"line": 84,
+"control": "short",
+"kind": "updated->removed",
+"old": "│ ├ updated      → ■ updated",
+"new": "│ ├ updated      → ■ removed"
+},
+{
+"file": "log_jobs.rails",
+"line": 86,
+"control": "short",
+"kind": "invalid->updated",
+"old": "│ ├ invalid      → ■ invalid",
+"new": "│ ├ invalid      → ■ updated"
+},
+{
+"file": "log_jobs.rails",
+"line": 87,
+"control": "short",
+"kind": "inconsistent->updated",
+"old": "│ └ inconsistent → ■ inconsistent",
+"new": "│ └ inconsistent → ■ updated"
+},
+{
+"file": "log_jobs.rails",
+"line": 88,
+"control": "short",
+"kind": "no assignment",
+"old": "│ s.head ← front",
+"new": null
+},
+{
+"file": "log_jobs.rails",
+"line": 89,
+"control": "short",
+"kind": "no assignment",
+"old": "│ s.count ← length",
+"new": null
+},
+{
+"file": "log_jobs.rails",
+"line": 90,
+"control": "short",
+"kind": "no assignment",
+"old": "│ s.tubes.states[slot].recovered ← before - 1",
+"new": null
+},
+{
+"file": "log_jobs.rails",
+"line": 90,
+"control": "short",
+"kind": "- 1 -> none",
+"old": "│ s.tubes.states[slot].recovered ← before - 1",
+"new": "│ s.tubes.states[slot].recovered ← before"
+},
+{
+"file": "log_jobs.rails",
+"line": 90,
+"control": "short",
+"kind": "first slot",
+"old": "│ s.tubes.states[slot].recovered ← before - 1",
+"new": "│ s.tubes.states[0].recovered ← before - 1"
+},
+{
+"file": "log_jobs.rails",
+"line": 91,
+"control": "short",
+"kind": "removed->updated",
+"old": "│ ? before > 1 ∨ slot = 0 → ■ removed",
+"new": "│ ? before > 1 ∨ slot = 0 → ■ updated"
+},
+{
+"file": "log_jobs.rails",
+"line": 91,
+"control": "short",
+"kind": "no guard",
+"old": "│ ? before > 1 ∨ slot = 0 → ■ removed",
+"new": null
+},
+{
+"file": "log_jobs.rails",
+"line": 91,
+"control": "short",
+"kind": "= -> ≠",
+"old": "│ ? before > 1 ∨ slot = 0 → ■ removed",
+"new": "│ ? before > 1 ∨ slot ≠ 0 → ■ removed"
+},
+{
+"file": "log_jobs.rails",
+"line": 91,
+"control": "short",
+"kind": "> -> ≥",
+"old": "│ ? before > 1 ∨ slot = 0 → ■ removed",
+"new": "│ ? before ≥ 1 ∨ slot = 0 → ■ removed"
+},
+{
+"file": "log_jobs.rails",
+"line": 91,
+"control": "short",
+"kind": "∨ -> ∧",
+"old": "│ ? before > 1 ∨ slot = 0 → ■ removed",
+"new": "│ ? before > 1 ∧ slot = 0 → ■ removed"
+},
+{
+"file": "log_jobs.rails",
+"line": 93,
+"control": "short",
+"kind": "removed->updated",
+"old": "│ ├ removed      → ■ removed",
+"new": "│ ├ removed      → ■ updated"
+},
+{
+"file": "log_jobs.rails",
+"line": 94,
+"control": "short",
+"kind": "inconsistent->updated",
+"old": "│ ├ kept         → ■ inconsistent",
+"new": "│ ├ kept         → ■ updated"
+},
+{
+"file": "log_jobs.rails",
+"line": 95,
+"control": "short",
+"kind": "inconsistent->updated",
+"old": "│ ├ missing      → ■ inconsistent",
+"new": "│ ├ missing      → ■ updated"
+},
+{
+"file": "log_jobs.rails",
+"line": 96,
+"control": "short",
+"kind": "inconsistent->updated",
+"old": "│ └ inconsistent → ■ inconsistent",
+"new": "│ └ inconsistent → ■ updated"
+},
+{
+"file": "log_tubes.rails",
+"line": 11,
+"control": "verify",
+"kind": "inconsistent->valid",
+"old": "│ Δ catalog.shape(s.tubes): valid │ inconsistent → ■ inconsistent",
+"new": "│ Δ catalog.shape(s.tubes): valid │ inconsistent → ■ valid"
+},
+{
+"file": "log_tubes.rails",
+"line": 11,
+"control": "verify",
+"kind": "no call",
+"old": "│ Δ catalog.shape(s.tubes): valid │ inconsistent → ■ inconsistent",
+"new": null
+},
+{
+"file": "log_tubes.rails",
+"line": 13,
+"control": "verify",
+"kind": "inconsistent->valid",
+"old": "│ ║ Δ catalog.check(s.tubes, slot): live │ missing → ■ inconsistent │ inconsistent → ■ inconsistent",
+"new": "│ ║ Δ catalog.check(s.tubes, slot): live │ missing → ■ valid │ inconsistent → ■ inconsistent"
+},
+{
+"file": "log_tubes.rails",
+"line": 13,
+"control": "verify",
+"kind": "inconsistent->valid",
+"old": "│ ║ Δ catalog.check(s.tubes, slot): live │ missing → ■ inconsistent │ inconsistent → ■ inconsistent",
+"new": "│ ║ Δ catalog.check(s.tubes, slot): live │ missing → ■ inconsistent │ inconsistent → ■ valid"
+},
+{
+"file": "log_tubes.rails",
+"line": 13,
+"control": "verify",
+"kind": "no call",
+"old": "│ ║ Δ catalog.check(s.tubes, slot): live │ missing → ■ inconsistent │ inconsistent → ■ inconsistent",
+"new": null
+},
+{
+"file": "log_tubes.rails",
+"line": 14,
+"control": "verify",
+"kind": "inconsistent->valid",
+"old": "│ ║ ? slot ≠ 0 ∧ s.tubes.states[slot].recovered = 0 → ■ inconsistent",
+"new": "│ ║ ? slot ≠ 0 ∧ s.tubes.states[slot].recovered = 0 → ■ valid"
+},
+{
+"file": "log_tubes.rails",
+"line": 14,
+"control": "verify",
+"kind": "no guard",
+"old": "│ ║ ? slot ≠ 0 ∧ s.tubes.states[slot].recovered = 0 → ■ inconsistent",
+"new": null
+},
+{
+"file": "log_tubes.rails",
+"line": 14,
+"control": "verify",
+"kind": "≠ -> =",
+"old": "│ ║ ? slot ≠ 0 ∧ s.tubes.states[slot].recovered = 0 → ■ inconsistent",
+"new": "│ ║ ? slot = 0 ∧ s.tubes.states[slot].recovered = 0 → ■ inconsistent"
+},
+{
+"file": "log_tubes.rails",
+"line": 14,
+"control": "verify",
+"kind": "= -> ≠",
+"old": "│ ║ ? slot ≠ 0 ∧ s.tubes.states[slot].recovered = 0 → ■ inconsistent",
+"new": "│ ║ ? slot ≠ 0 ∧ s.tubes.states[slot].recovered ≠ 0 → ■ inconsistent"
+},
+{
+"file": "log_tubes.rails",
+"line": 14,
+"control": "verify",
+"kind": "∧ -> ∨",
+"old": "│ ║ ? slot ≠ 0 ∧ s.tubes.states[slot].recovered = 0 → ■ inconsistent",
+"new": "│ ║ ? slot ≠ 0 ∨ s.tubes.states[slot].recovered = 0 → ■ inconsistent"
+},
+{
+"file": "log_tubes.rails",
+"line": 14,
+"control": "verify",
+"kind": "first slot",
+"old": "│ ║ ? slot ≠ 0 ∧ s.tubes.states[slot].recovered = 0 → ■ inconsistent",
+"new": "│ ║ ? slot ≠ 0 ∧ s.tubes.states[0].recovered = 0 → ■ inconsistent"
+},
+{
+"file": "log_tubes.rails",
+"line": 15,
+"control": "verify",
+"kind": "first slot",
+"old": "│ ║ Δ stats.job_counts(s.pool, s.tubes.states[slot])",
+"new": "│ ║ Δ stats.job_counts(s.pool, s.tubes.states[0])"
+},
+{
+"file": "log_tubes.rails",
+"line": 17,
+"control": "verify",
+"kind": "inconsistent->valid",
+"old": "│ ║ └ inconsistent → ■ inconsistent",
+"new": "│ ║ └ inconsistent → ■ valid"
+},
+{
+"file": "log_tubes.rails",
+"line": 18,
+"control": "verify",
+"kind": "inconsistent->valid",
+"old": "│ ║ ? counts.total ≠ 0 ∨ counts.deletes ≠ 0 ∨ counts.reserved ≠ 0 → ■ inconsistent",
+"new": "│ ║ ? counts.total ≠ 0 ∨ counts.deletes ≠ 0 ∨ counts.reserved ≠ 0 → ■ valid"
+},
+{
+"file": "log_tubes.rails",
+"line": 18,
+"control": "verify",
+"kind": "no guard",
+"old": "│ ║ ? counts.total ≠ 0 ∨ counts.deletes ≠ 0 ∨ counts.reserved ≠ 0 → ■ inconsistent",
+"new": null
+},
+{
+"file": "log_tubes.rails",
+"line": 18,
+"control": "verify",
+"kind": "≠ -> =",
+"old": "│ ║ ? counts.total ≠ 0 ∨ counts.deletes ≠ 0 ∨ counts.reserved ≠ 0 → ■ inconsistent",
+"new": "│ ║ ? counts.total = 0 ∨ counts.deletes ≠ 0 ∨ counts.reserved ≠ 0 → ■ inconsistent"
+},
+{
+"file": "log_tubes.rails",
+"line": 18,
+"control": "verify",
+"kind": "≠ -> =",
+"old": "│ ║ ? counts.total ≠ 0 ∨ counts.deletes ≠ 0 ∨ counts.reserved ≠ 0 → ■ inconsistent",
+"new": "│ ║ ? counts.total ≠ 0 ∨ counts.deletes = 0 ∨ counts.reserved ≠ 0 → ■ inconsistent"
+},
+{
+"file": "log_tubes.rails",
+"line": 18,
+"control": "verify",
+"kind": "≠ -> =",
+"old": "│ ║ ? counts.total ≠ 0 ∨ counts.deletes ≠ 0 ∨ counts.reserved ≠ 0 → ■ inconsistent",
+"new": "│ ║ ? counts.total ≠ 0 ∨ counts.deletes ≠ 0 ∨ counts.reserved = 0 → ■ inconsistent"
+},
+{
+"file": "log_tubes.rails",
+"line": 18,
+"control": "verify",
+"kind": "∨ -> ∧",
+"old": "│ ║ ? counts.total ≠ 0 ∨ counts.deletes ≠ 0 ∨ counts.reserved ≠ 0 → ■ inconsistent",
+"new": "│ ║ ? counts.total ≠ 0 ∧ counts.deletes ≠ 0 ∨ counts.reserved ≠ 0 → ■ inconsistent"
+},
+{
+"file": "log_tubes.rails",
+"line": 18,
+"control": "verify",
+"kind": "∨ -> ∧",
+"old": "│ ║ ? counts.total ≠ 0 ∨ counts.deletes ≠ 0 ∨ counts.reserved ≠ 0 → ■ inconsistent",
+"new": "│ ║ ? counts.total ≠ 0 ∨ counts.deletes ≠ 0 ∧ counts.reserved ≠ 0 → ■ inconsistent"
+},
+{
+"file": "log_tubes.rails",
+"line": 19,
+"control": "verify",
+"kind": "end valid->inconsistent",
+"old": "│ ■ valid",
+"new": "│ ■ inconsistent"
+},
+{
+"file": "log_tubes.rails",
+"line": 26,
+"control": "install",
+"kind": "no guard",
+"old": "│ ? head ≥ len(s.targets) ∨ head ≥ len(s.pool.directory.rows) → ■ inconsistent",
+"new": null
+},
+{
+"file": "log_tubes.rails",
+"line": 26,
+"control": "install",
+"kind": "≥ -> >",
+"old": "│ ? head ≥ len(s.targets) ∨ head ≥ len(s.pool.directory.rows) → ■ inconsistent",
+"new": "│ ? head > len(s.targets) ∨ head ≥ len(s.pool.directory.rows) → ■ inconsistent"
+},
+{
+"file": "log_tubes.rails",
+"line": 26,
+"control": "install",
+"kind": "≥ -> >",
+"old": "│ ? head ≥ len(s.targets) ∨ head ≥ len(s.pool.directory.rows) → ■ inconsistent",
+"new": "│ ? head ≥ len(s.targets) ∨ head > len(s.pool.directory.rows) → ■ inconsistent"
+},
+{
+"file": "log_tubes.rails",
+"line": 26,
+"control": "install",
+"kind": "∨ -> ∧",
+"old": "│ ? head ≥ len(s.targets) ∨ head ≥ len(s.pool.directory.rows) → ■ inconsistent",
+"new": "│ ? head ≥ len(s.targets) ∧ head ≥ len(s.pool.directory.rows) → ■ inconsistent"
+},
+{
+"file": "log_tubes.rails",
+"line": 29,
+"control": "install",
+"kind": "no guard",
+"old": "│ ? key.slot ≠ head → ■ inconsistent",
+"new": null
+},
+{
+"file": "log_tubes.rails",
+"line": 29,
+"control": "install",
+"kind": "≠ -> =",
+"old": "│ ? key.slot ≠ head → ■ inconsistent",
+"new": "│ ? key.slot = head → ■ inconsistent"
+},
+{
+"file": "log_tubes.rails",
+"line": 35,
+"control": "install",
+"kind": "first slot",
+"old": "│ Δ queues.place(~s.pool, ~s.tubes.states[slot], key, s.targets[head], now)",
+"new": "│ Δ queues.place(~s.pool, ~s.tubes.states[0], key, s.targets[head], now)"
+},
+{
+"file": "log_tubes.rails",
+"line": 46,
+"control": "finish",
+"kind": "no guard",
+"old": "│ ? n ≠ len(s.pool.links) ∨ n ≠ len(s.pool.places) ∨ n ≠ len(s.targets) → ■ inconsistent",
+"new": null
+},
+{
+"file": "log_tubes.rails",
+"line": 46,
+"control": "finish",
+"kind": "≠ -> =",
+"old": "│ ? n ≠ len(s.pool.links) ∨ n ≠ len(s.pool.places) ∨ n ≠ len(s.targets) → ■ inconsistent",
+"new": "│ ? n = len(s.pool.links) ∨ n ≠ len(s.pool.places) ∨ n ≠ len(s.targets) → ■ inconsistent"
+},
+{
+"file": "log_tubes.rails",
+"line": 46,
+"control": "finish",
+"kind": "≠ -> =",
+"old": "│ ? n ≠ len(s.pool.links) ∨ n ≠ len(s.pool.places) ∨ n ≠ len(s.targets) → ■ inconsistent",
+"new": "│ ? n ≠ len(s.pool.links) ∨ n = len(s.pool.places) ∨ n ≠ len(s.targets) → ■ inconsistent"
+},
+{
+"file": "log_tubes.rails",
+"line": 46,
+"control": "finish",
+"kind": "≠ -> =",
+"old": "│ ? n ≠ len(s.pool.links) ∨ n ≠ len(s.pool.places) ∨ n ≠ len(s.targets) → ■ inconsistent",
+"new": "│ ? n ≠ len(s.pool.links) ∨ n ≠ len(s.pool.places) ∨ n = len(s.targets) → ■ inconsistent"
+},
+{
+"file": "log_tubes.rails",
+"line": 46,
+"control": "finish",
+"kind": "∨ -> ∧",
+"old": "│ ? n ≠ len(s.pool.links) ∨ n ≠ len(s.pool.places) ∨ n ≠ len(s.targets) → ■ inconsistent",
+"new": "│ ? n ≠ len(s.pool.links) ∧ n ≠ len(s.pool.places) ∨ n ≠ len(s.targets) → ■ inconsistent"
+},
+{
+"file": "log_tubes.rails",
+"line": 46,
+"control": "finish",
+"kind": "∨ -> ∧",
+"old": "│ ? n ≠ len(s.pool.links) ∨ n ≠ len(s.pool.places) ∨ n ≠ len(s.targets) → ■ inconsistent",
+"new": "│ ? n ≠ len(s.pool.links) ∨ n ≠ len(s.pool.places) ∧ n ≠ len(s.targets) → ■ inconsistent"
+},
+{
+"file": "log_tubes.rails",
+"line": 47,
+"control": "finish",
+"kind": "no guard",
+"old": "│ ? s.count ≠ len(s.pool.directory.index) ∨ s.count > n → ■ inconsistent",
+"new": null
+},
+{
+"file": "log_tubes.rails",
+"line": 47,
+"control": "finish",
+"kind": "≠ -> =",
+"old": "│ ? s.count ≠ len(s.pool.directory.index) ∨ s.count > n → ■ inconsistent",
+"new": "│ ? s.count = len(s.pool.directory.index) ∨ s.count > n → ■ inconsistent"
+},
+{
+"file": "log_tubes.rails",
+"line": 47,
+"control": "finish",
+"kind": "> -> ≥",
+"old": "│ ? s.count ≠ len(s.pool.directory.index) ∨ s.count > n → ■ inconsistent",
+"new": "│ ? s.count ≠ len(s.pool.directory.index) ∨ s.count ≥ n → ■ inconsistent"
+},
+{
+"file": "log_tubes.rails",
+"line": 47,
+"control": "finish",
+"kind": "∨ -> ∧",
+"old": "│ ? s.count ≠ len(s.pool.directory.index) ∨ s.count > n → ■ inconsistent",
+"new": "│ ? s.count ≠ len(s.pool.directory.index) ∧ s.count > n → ■ inconsistent"
+},
+{
+"file": "log_tubes.rails",
+"line": 48,
+"control": "finish",
+"kind": "no guard",
+"old": "│ ? len(s.pool.directory.free) ≠ n - s.count → ■ inconsistent",
+"new": null
+},
+{
+"file": "log_tubes.rails",
+"line": 48,
+"control": "finish",
+"kind": "≠ -> =",
+"old": "│ ? len(s.pool.directory.free) ≠ n - s.count → ■ inconsistent",
+"new": "│ ? len(s.pool.directory.free) = n - s.count → ■ inconsistent"
+},
+{
+"file": "log_tubes.rails",
+"line": 49,
+"control": "finish",
+"kind": "no guard",
+"old": "│ ? s.pool.total_jobs ≠ 0 ∨ s.pool.total_deletes ≠ 0 → ■ inconsistent",
+"new": null
+},
+{
+"file": "log_tubes.rails",
+"line": 49,
+"control": "finish",
+"kind": "≠ -> =",
+"old": "│ ? s.pool.total_jobs ≠ 0 ∨ s.pool.total_deletes ≠ 0 → ■ inconsistent",
+"new": "│ ? s.pool.total_jobs = 0 ∨ s.pool.total_deletes ≠ 0 → ■ inconsistent"
+},
+{
+"file": "log_tubes.rails",
+"line": 49,
+"control": "finish",
+"kind": "≠ -> =",
+"old": "│ ? s.pool.total_jobs ≠ 0 ∨ s.pool.total_deletes ≠ 0 → ■ inconsistent",
+"new": "│ ? s.pool.total_jobs ≠ 0 ∨ s.pool.total_deletes = 0 → ■ inconsistent"
+},
+{
+"file": "log_tubes.rails",
+"line": 49,
+"control": "finish",
+"kind": "∨ -> ∧",
+"old": "│ ? s.pool.total_jobs ≠ 0 ∨ s.pool.total_deletes ≠ 0 → ■ inconsistent",
+"new": "│ ? s.pool.total_jobs ≠ 0 ∧ s.pool.total_deletes ≠ 0 → ■ inconsistent"
+},
+{
+"file": "log_tubes.rails",
+"line": 53,
+"control": "finish",
+"kind": "= -> ≠",
+"old": "│ ║ ? left = 0 →",
+"new": "│ ║ ? left ≠ 0 →"
+},
+{
+"file": "log_tubes.rails",
+"line": 54,
+"control": "finish",
+"kind": "no guard",
+"old": "│ ║ ┆ ? head ≠ usize.max → ■ inconsistent",
+"new": null
+},
+{
+"file": "log_tubes.rails",
+"line": 54,
+"control": "finish",
+"kind": "≠ -> =",
+"old": "│ ║ ┆ ? head ≠ usize.max → ■ inconsistent",
+"new": "│ ║ ┆ ? head = usize.max → ■ inconsistent"
+},
+{
+"file": "log_tubes.rails",
+"line": 55,
+"control": "finish",
+"kind": "no call",
+"old": "│ ║ ┆ Δ verify(s): valid │ inconsistent → ■ inconsistent",
+"new": null
+},
+{
+"file": "log_tubes.rails",
+"line": 61,
+"control": "finish",
+"kind": "no assignment",
+"old": "│ ║ head ← next",
+"new": null
+},
+{
+"file": "log_tubes.rails",
+"line": 62,
+"control": "finish",
+"kind": "no assignment",
+"old": "│ ║ left ← remaining",
+"new": null
+},
+{
+"file": "replay.rails",
+"line": 36,
+"control": "write",
+"kind": "end updated->invalid",
+"old": "    ■ updated",
+"new": "    ■ invalid"
+},
+{
+"file": "replay.rails",
+"line": 37,
+"control": "write",
+"kind": "end invalid->updated",
+"old": "    ■ invalid",
+"new": "    ■ updated"
+},
+{
+"file": "replay.rails",
+"line": 38,
+"control": "write",
+"kind": "end inconsistent->updated",
+"old": "    ■ inconsistent",
+"new": "    ■ updated"
+},
+{
+"file": "replay.rails",
+"line": 39,
+"control": "write",
+"kind": "invalid->updated",
+"old": "│ Δ data.read(r, tube): live {info} │ invalid → ■ invalid",
+"new": "│ Δ data.read(r, tube): live {info} │ invalid → ■ updated"
+},
+{
+"file": "replay.rails",
+"line": 41,
+"control": "write",
+"kind": "inconsistent->updated",
+"old": "│ ? len(targets) ≠ len(pool.directory.rows) ∨ count ≠ len(pool.directory.index) → ■ inconsistent",
+"new": "│ ? len(targets) ≠ len(pool.directory.rows) ∨ count ≠ len(pool.directory.index) → ■ updated"
+},
+{
+"file": "replay.rails",
+"line": 41,
+"control": "write",
+"kind": "no guard",
+"old": "│ ? len(targets) ≠ len(pool.directory.rows) ∨ count ≠ len(pool.directory.index) → ■ inconsistent",
+"new": null
+},
+{
+"file": "replay.rails",
+"line": 41,
+"control": "write",
+"kind": "≠ -> =",
+"old": "│ ? len(targets) ≠ len(pool.directory.rows) ∨ count ≠ len(pool.directory.index) → ■ inconsistent",
+"new": "│ ? len(targets) = len(pool.directory.rows) ∨ count ≠ len(pool.directory.index) → ■ inconsistent"
+},
+{
+"file": "replay.rails",
+"line": 41,
+"control": "write",
+"kind": "≠ -> =",
+"old": "│ ? len(targets) ≠ len(pool.directory.rows) ∨ count ≠ len(pool.directory.index) → ■ inconsistent",
+"new": "│ ? len(targets) ≠ len(pool.directory.rows) ∨ count = len(pool.directory.index) → ■ inconsistent"
+},
+{
+"file": "replay.rails",
+"line": 41,
+"control": "write",
+"kind": "∨ -> ∧",
+"old": "│ ? len(targets) ≠ len(pool.directory.rows) ∨ count ≠ len(pool.directory.index) → ■ inconsistent",
+"new": "│ ? len(targets) ≠ len(pool.directory.rows) ∧ count ≠ len(pool.directory.index) → ■ inconsistent"
+},
+{
+"file": "replay.rails",
+"line": 44,
+"control": "write",
+"kind": "inconsistent->updated",
+"old": "│ │ ┆ ? old.slot ≥ len(targets) → ■ inconsistent",
+"new": "│ │ ┆ ? old.slot ≥ len(targets) → ■ updated"
+},
+{
+"file": "replay.rails",
+"line": 44,
+"control": "write",
+"kind": "no guard",
+"old": "│ │ ┆ ? old.slot ≥ len(targets) → ■ inconsistent",
+"new": null
+},
+{
+"file": "replay.rails",
+"line": 44,
+"control": "write",
+"kind": "≥ -> >",
+"old": "│ │ ┆ ? old.slot ≥ len(targets) → ■ inconsistent",
+"new": "│ │ ┆ ? old.slot > len(targets) → ■ inconsistent"
+},
+{
+"file": "replay.rails",
+"line": 45,
+"control": "write",
+"kind": "inconsistent->updated",
+"old": "│ │ ┆ Δ jobs.edit(~pool.directory, old): found {j} │ missing → ■ inconsistent",
+"new": "│ │ ┆ Δ jobs.edit(~pool.directory, old): found {j} │ missing → ■ updated"
+},
+{
+"file": "replay.rails",
+"line": 46,
+"control": "write",
+"kind": "invalid->updated",
+"old": "│ │ ┆ Δ data.apply(~j, info): applied │ invalid → ■ invalid",
+"new": "│ │ ┆ Δ data.apply(~j, info): applied │ invalid → ■ updated"
+},
+{
+"file": "replay.rails",
+"line": 46,
+"control": "write",
+"kind": "no call",
+"old": "│ │ ┆ Δ data.apply(~j, info): applied │ invalid → ■ invalid",
+"new": null
+},
+{
+"file": "replay.rails",
+"line": 47,
+"control": "write",
+"kind": "no assignment",
+"old": "│ │ ┆ j.data ← clone(body)",
+"new": null
+},
+{
+"file": "replay.rails",
+"line": 48,
+"control": "write",
+"kind": "no assignment",
+"old": "│ │ ┆ j.file ← file",
+"new": null
+},
+{
+"file": "replay.rails",
+"line": 49,
+"control": "write",
+"kind": "no assignment",
+"old": "│ │ ┆ targets[old.slot] ← info.queue",
+"new": null
+},
+{
+"file": "replay.rails",
+"line": 50,
+"control": "write",
+"kind": "end updated->invalid",
+"old": "│ │ ┆ ■ updated",
+"new": "│ │ ┆ ■ invalid"
+},
+{
+"file": "replay.rails",
+"line": 56,
+"control": "write",
+"kind": "inconsistent->updated",
+"old": "│ ? key.slot > len(targets) → ■ inconsistent",
+"new": "│ ? key.slot > len(targets) → ■ updated"
+},
+{
+"file": "replay.rails",
+"line": 56,
+"control": "write",
+"kind": "no guard",
+"old": "│ ? key.slot > len(targets) → ■ inconsistent",
+"new": null
+},
+{
+"file": "replay.rails",
+"line": 56,
+"control": "write",
+"kind": "> -> ≥",
+"old": "│ ? key.slot > len(targets) → ■ inconsistent",
+"new": "│ ? key.slot ≥ len(targets) → ■ inconsistent"
+},
+{
+"file": "replay.rails",
+"line": 57,
+"control": "write",
+"kind": "< -> ≤",
+"old": "│ ? key.slot < len(targets) → targets[key.slot] ← info.queue",
+"new": "│ ? key.slot ≤ len(targets) → targets[key.slot] ← info.queue"
+},
+{
+"file": "replay.rails",
+"line": 58,
+"control": "write",
+"kind": "= -> ≠",
+"old": "│ ? key.slot = len(targets) → targets.push(info.queue)",
+"new": "│ ? key.slot ≠ len(targets) → targets.push(info.queue)"
+},
+{
+"file": "replay.rails",
+"line": 64,
+"control": "write",
+"kind": "inconsistent->updated",
+"old": "│ └ inconsistent          → ■ inconsistent",
+"new": "│ └ inconsistent          → ■ updated"
+},
+{
+"file": "replay.rails",
+"line": 69,
+"control": "full",
+"kind": "inconsistent->updated",
+"old": "│ Δ locate(pool, r.id): found {place} │ inconsistent → ■ inconsistent",
+"new": "│ Δ locate(pool, r.id): found {place} │ inconsistent → ■ updated"
+},
+{
+"file": "replay.rails",
+"line": 72,
+"control": "full",
+"kind": "updated->invalid",
+"old": "│ ├ updated      → ■ updated",
+"new": "│ ├ updated      → ■ invalid"
+},
+{
+"file": "replay.rails",
+"line": 73,
+"control": "full",
+"kind": "invalid->updated",
+"old": "│ ├ invalid      → ■ invalid",
+"new": "│ ├ invalid      → ■ updated"
+},
+{
+"file": "replay.rails",
+"line": 75,
+"control": "full",
+"kind": "no assignment",
+"old": "│ p.order.head ← front",
+"new": null
+},
+{
+"file": "replay.rails",
+"line": 76,
+"control": "full",
+"kind": "no assignment",
+"old": "│ p.order.count ← length",
+"new": null
+},
+{
+"file": "replay.rails",
+"line": 85,
+"control": "lookup",
+"kind": "inconsistent->skipped",
+"old": "│ Δ locate(pool, r.id): found {place} │ inconsistent → ■ inconsistent",
+"new": "│ Δ locate(pool, r.id): found {place} │ inconsistent → ■ skipped"
+},
+{
+"file": "replay.rails",
+"line": 86,
+"control": "lookup",
+"kind": "skipped->invalid",
+"old": "│ Δ place: fresh → ■ skipped │ known {key} → ■ live {key}",
+"new": "│ Δ place: fresh → ■ invalid │ known {key} → ■ live {key}"
+},
+{
+"file": "replay.rails",
+"line": 95,
+"control": "revise",
+"kind": "end updated->invalid",
+"old": "    ■ updated",
+"new": "    ■ invalid"
+},
+{
+"file": "replay.rails",
+"line": 97,
+"control": "revise",
+"kind": "end invalid->updated",
+"old": "    ■ invalid",
+"new": "    ■ updated"
+},
+{
+"file": "replay.rails",
+"line": 98,
+"control": "revise",
+"kind": "end inconsistent->updated",
+"old": "    ■ inconsistent",
+"new": "    ■ updated"
+},
+{
+"file": "replay.rails",
+"line": 99,
+"control": "revise",
+"kind": "inconsistent->updated",
+"old": "│ ? key.slot ≥ len(targets) ∨ key.id ≠ r.id ∨ count ≠ len(pool.directory.index) → ■ inconsistent",
+"new": "│ ? key.slot ≥ len(targets) ∨ key.id ≠ r.id ∨ count ≠ len(pool.directory.index) → ■ updated"
+},
+{
+"file": "replay.rails",
+"line": 99,
+"control": "revise",
+"kind": "no guard",
+"old": "│ ? key.slot ≥ len(targets) ∨ key.id ≠ r.id ∨ count ≠ len(pool.directory.index) → ■ inconsistent",
+"new": null
+},
+{
+"file": "replay.rails",
+"line": 99,
+"control": "revise",
+"kind": "≠ -> =",
+"old": "│ ? key.slot ≥ len(targets) ∨ key.id ≠ r.id ∨ count ≠ len(pool.directory.index) → ■ inconsistent",
+"new": "│ ? key.slot ≥ len(targets) ∨ key.id = r.id ∨ count ≠ len(pool.directory.index) → ■ inconsistent"
+},
+{
+"file": "replay.rails",
+"line": 99,
+"control": "revise",
+"kind": "≠ -> =",
+"old": "│ ? key.slot ≥ len(targets) ∨ key.id ≠ r.id ∨ count ≠ len(pool.directory.index) → ■ inconsistent",
+"new": "│ ? key.slot ≥ len(targets) ∨ key.id ≠ r.id ∨ count = len(pool.directory.index) → ■ inconsistent"
+},
+{
+"file": "replay.rails",
+"line": 99,
+"control": "revise",
+"kind": "≥ -> >",
+"old": "│ ? key.slot ≥ len(targets) ∨ key.id ≠ r.id ∨ count ≠ len(pool.directory.index) → ■ inconsistent",
+"new": "│ ? key.slot > len(targets) ∨ key.id ≠ r.id ∨ count ≠ len(pool.directory.index) → ■ inconsistent"
+},
+{
+"file": "replay.rails",
+"line": 99,
+"control": "revise",
+"kind": "∨ -> ∧",
+"old": "│ ? key.slot ≥ len(targets) ∨ key.id ≠ r.id ∨ count ≠ len(pool.directory.index) → ■ inconsistent",
+"new": "│ ? key.slot ≥ len(targets) ∧ key.id ≠ r.id ∨ count ≠ len(pool.directory.index) → ■ inconsistent"
+},
+{
+"file": "replay.rails",
+"line": 99,
+"control": "revise",
+"kind": "∨ -> ∧",
+"old": "│ ? key.slot ≥ len(targets) ∨ key.id ≠ r.id ∨ count ≠ len(pool.directory.index) → ■ inconsistent",
+"new": "│ ? key.slot ≥ len(targets) ∨ key.id ≠ r.id ∧ count ≠ len(pool.directory.index) → ■ inconsistent"
+},
+{
+"file": "replay.rails",
+"line": 101,
+"control": "revise",
+"kind": "inconsistent->updated",
+"old": "│ ┆ Δ jobs.read(pool.directory, key): found {job} │ missing → ■ inconsistent",
+"new": "│ ┆ Δ jobs.read(pool.directory, key): found {job} │ missing → ■ updated"
+},
+{
+"file": "replay.rails",
+"line": 102,
+"control": "revise",
+"kind": "inconsistent->updated",
+"old": "│ ┆ ? job.tube ≠ tube → ■ inconsistent",
+"new": "│ ┆ ? job.tube ≠ tube → ■ updated"
+},
+{
+"file": "replay.rails",
+"line": 102,
+"control": "revise",
+"kind": "no guard",
+"old": "│ ┆ ? job.tube ≠ tube → ■ inconsistent",
+"new": null
+},
+{
+"file": "replay.rails",
+"line": 102,
+"control": "revise",
+"kind": "≠ -> =",
+"old": "│ ┆ ? job.tube ≠ tube → ■ inconsistent",
+"new": "│ ┆ ? job.tube = tube → ■ inconsistent"
+},
+{
+"file": "replay.rails",
+"line": 103,
+"control": "revise",
+"kind": "inconsistent->updated",
+"old": "│ ┆ Δ job.lease: free │ held → ■ inconsistent",
+"new": "│ ┆ Δ job.lease: free │ held → ■ updated"
+},
+{
+"file": "replay.rails",
+"line": 112,
+"control": "revise",
+"kind": "invalid->updated",
+"old": "│ Δ data.read(r, tube): live {info} │ invalid → ■ invalid",
+"new": "│ Δ data.read(r, tube): live {info} │ invalid → ■ updated"
+},
+{
+"file": "replay.rails",
+"line": 115,
+"control": "revise",
+"kind": "no assignment",
+"old": "│ targets[key.slot] ← info.queue",
+"new": null
+},
+{
+"file": "replay.rails",
+"line": 123,
+"control": "short",
+"kind": "skipped->updated",
+"old": "│ ├ skipped      → ■ skipped",
+"new": "│ ├ skipped      → ■ updated"
+},
+{
+"file": "replay.rails",
+"line": 124,
+"control": "short",
+"kind": "invalid->updated",
+"old": "│ ├ invalid      → ■ invalid",
+"new": "│ ├ invalid      → ■ updated"
+},
+{
+"file": "replay.rails",
+"line": 125,
+"control": "short",
+"kind": "inconsistent->updated",
+"old": "│ └ inconsistent → ■ inconsistent",
+"new": "│ └ inconsistent → ■ updated"
+},
+{
+"file": "replay.rails",
+"line": 127,
+"control": "short",
+"kind": "updated->removed",
+"old": "│ ├ updated      → ■ updated",
+"new": "│ ├ updated      → ■ removed"
+},
+{
+"file": "replay.rails",
+"line": 129,
+"control": "short",
+"kind": "invalid->updated",
+"old": "│ ├ invalid      → ■ invalid",
+"new": "│ ├ invalid      → ■ updated"
+},
+{
+"file": "replay.rails",
+"line": 130,
+"control": "short",
+"kind": "inconsistent->updated",
+"old": "│ └ inconsistent → ■ inconsistent",
+"new": "│ └ inconsistent → ■ updated"
+},
+{
+"file": "replay.rails",
+"line": 131,
+"control": "short",
+"kind": "no assignment",
+"old": "│ p.order.head ← front",
+"new": null
+},
+{
+"file": "replay.rails",
+"line": 132,
+"control": "short",
+"kind": "no assignment",
+"old": "│ p.order.count ← length",
+"new": null
+},
+{
+"file": "replay.rails",
+"line": 133,
+"control": "short",
+"kind": "end removed->updated",
+"old": "│ ■ removed",
+"new": "│ ■ updated"
+}
+]

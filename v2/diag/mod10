@@ -1,0 +1,5 @@
+log_clients
+log_insert
+log_journal
+log_real_put
+log_upload

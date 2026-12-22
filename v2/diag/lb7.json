@@ -1,0 +1,1298 @@
+[
+{
+"file": "log_booking.rails",
+"line": 11,
+"control": "begin",
+"kind": "inconsistent->advance",
+"old": "│ Δ entry.read(s, limit): found {~area} │ inconsistent → ■ inconsistent",
+"new": "│ Δ entry.read(s, limit): found {~area} │ inconsistent → ■ advance"
+},
+{
+"file": "log_booking.rails",
+"line": 15,
+"control": "begin",
+"kind": "advance->invalid_name",
+"old": "│ ├ advance        → ■ advance",
+"new": "│ ├ advance        → ■ invalid_name"
+},
+{
+"file": "log_booking.rails",
+"line": 16,
+"control": "begin",
+"kind": "invalid_name->advance",
+"old": "│ ├ invalid_name   → ■ invalid_name",
+"new": "│ ├ invalid_name   → ■ advance"
+},
+{
+"file": "log_booking.rails",
+"line": 17,
+"control": "begin",
+"kind": "too_large->advance",
+"old": "│ ├ too_large      → ■ too_large",
+"new": "│ ├ too_large      → ■ advance"
+},
+{
+"file": "log_booking.rails",
+"line": 18,
+"control": "begin",
+"kind": "inconsistent->advance",
+"old": "│ └ inconsistent   → ■ inconsistent",
+"new": "│ └ inconsistent   → ■ advance"
+},
+{
+"file": "log_booking.rails",
+"line": 19,
+"control": "begin",
+"kind": "no assignment",
+"old": "│ s.reserved ← area.reserved",
+"new": null
+},
+{
+"file": "log_booking.rails",
+"line": 29,
+"control": "last",
+"kind": "inconsistent->booked",
+"old": "│ ? successor ∧ s.used ≠ 4 ∨ limit < 4 ∨ bytes > limit - 4 → ■ inconsistent",
+"new": "│ ? successor ∧ s.used ≠ 4 ∨ limit < 4 ∨ bytes > limit - 4 → ■ booked"
+},
+{
+"file": "log_booking.rails",
+"line": 29,
+"control": "last",
+"kind": "no guard",
+"old": "│ ? successor ∧ s.used ≠ 4 ∨ limit < 4 ∨ bytes > limit - 4 → ■ inconsistent",
+"new": null
+},
+{
+"file": "log_booking.rails",
+"line": 29,
+"control": "last",
+"kind": "≠ -> =",
+"old": "│ ? successor ∧ s.used ≠ 4 ∨ limit < 4 ∨ bytes > limit - 4 → ■ inconsistent",
+"new": "│ ? successor ∧ s.used = 4 ∨ limit < 4 ∨ bytes > limit - 4 → ■ inconsistent"
+},
+{
+"file": "log_booking.rails",
+"line": 29,
+"control": "last",
+"kind": "< -> ≤",
+"old": "│ ? successor ∧ s.used ≠ 4 ∨ limit < 4 ∨ bytes > limit - 4 → ■ inconsistent",
+"new": "│ ? successor ∧ s.used ≠ 4 ∨ limit ≤ 4 ∨ bytes > limit - 4 → ■ inconsistent"
+},
+{
+"file": "log_booking.rails",
+"line": 29,
+"control": "last",
+"kind": "> -> ≥",
+"old": "│ ? successor ∧ s.used ≠ 4 ∨ limit < 4 ∨ bytes > limit - 4 → ■ inconsistent",
+"new": "│ ? successor ∧ s.used ≠ 4 ∨ limit < 4 ∨ bytes ≥ limit - 4 → ■ inconsistent"
+},
+{
+"file": "log_booking.rails",
+"line": 29,
+"control": "last",
+"kind": "∧ -> ∨",
+"old": "│ ? successor ∧ s.used ≠ 4 ∨ limit < 4 ∨ bytes > limit - 4 → ■ inconsistent",
+"new": "│ ? successor ∨ s.used ≠ 4 ∨ limit < 4 ∨ bytes > limit - 4 → ■ inconsistent"
+},
+{
+"file": "log_booking.rails",
+"line": 29,
+"control": "last",
+"kind": "∨ -> ∧",
+"old": "│ ? successor ∧ s.used ≠ 4 ∨ limit < 4 ∨ bytes > limit - 4 → ■ inconsistent",
+"new": "│ ? successor ∧ s.used ≠ 4 ∧ limit < 4 ∨ bytes > limit - 4 → ■ inconsistent"
+},
+{
+"file": "log_booking.rails",
+"line": 29,
+"control": "last",
+"kind": "∨ -> ∧",
+"old": "│ ? successor ∧ s.used ≠ 4 ∨ limit < 4 ∨ bytes > limit - 4 → ■ inconsistent",
+"new": "│ ? successor ∧ s.used ≠ 4 ∨ limit < 4 ∧ bytes > limit - 4 → ■ inconsistent"
+},
+{
+"file": "log_booking.rails",
+"line": 30,
+"control": "last",
+"kind": "inconsistent->booked",
+"old": "│ Δ entry.read(s, limit): found {~area} │ inconsistent → ■ inconsistent",
+"new": "│ Δ entry.read(s, limit): found {~area} │ inconsistent → ■ booked"
+},
+{
+"file": "log_booking.rails",
+"line": 33,
+"control": "last",
+"kind": "need_file->booked",
+"old": "│ ├ no_space     → ■ need_file",
+"new": "│ ├ no_space     → ■ booked"
+},
+{
+"file": "log_booking.rails",
+"line": 34,
+"control": "last",
+"kind": "inconsistent->booked",
+"old": "│ └ inconsistent → ■ inconsistent",
+"new": "│ └ inconsistent → ■ booked"
+},
+{
+"file": "log_booking.rails",
+"line": 35,
+"control": "last",
+"kind": "no assignment",
+"old": "│ s.reserved ← area.reserved",
+"new": null
+},
+{
+"file": "log_booking.rails",
+"line": 36,
+"control": "last",
+"kind": "end booked->need_file",
+"old": "│ ■ booked",
+"new": "│ ■ need_file"
+},
+{
+"file": "log_prefix.rails",
+"line": 9,
+"control": "plan",
+"kind": "end ordinary->ready",
+"old": "    ■ ordinary",
+"new": "    ■ ready"
+},
+{
+"file": "log_prefix.rails",
+"line": 10,
+"control": "plan",
+"kind": "end ready->ordinary",
+"old": "    ■ ready",
+"new": "    ■ ordinary"
+},
+{
+"file": "log_prefix.rails",
+"line": 11,
+"control": "plan",
+"kind": "≤ -> <",
+"old": "    ■ split {count: usize} ⇐ 2 ≤ count ∧ count ≤ charged",
+"new": "    ■ split {count: usize} ⇐ 2 < count ∧ count ≤ charged"
+},
+{
+"file": "log_prefix.rails",
+"line": 11,
+"control": "plan",
+"kind": "≤ -> <",
+"old": "    ■ split {count: usize} ⇐ 2 ≤ count ∧ count ≤ charged",
+"new": "    ■ split {count: usize} ⇐ 2 ≤ count ∧ count < charged"
+},
+{
+"file": "log_prefix.rails",
+"line": 11,
+"control": "plan",
+"kind": "∧ -> ∨",
+"old": "    ■ split {count: usize} ⇐ 2 ≤ count ∧ count ≤ charged",
+"new": "    ■ split {count: usize} ⇐ 2 ≤ count ∨ count ≤ charged"
+},
+{
+"file": "log_prefix.rails",
+"line": 12,
+"control": "plan",
+"kind": "end inconsistent->ordinary",
+"old": "    ■ inconsistent",
+"new": "    ■ ordinary"
+},
+{
+"file": "log_prefix.rails",
+"line": 13,
+"control": "plan",
+"kind": "inconsistent->ordinary",
+"old": "│ Δ reach.check(w, due, charged): valid │ inconsistent → ■ inconsistent",
+"new": "│ Δ reach.check(w, due, charged): valid │ inconsistent → ■ ordinary"
+},
+{
+"file": "log_prefix.rails",
+"line": 13,
+"control": "plan",
+"kind": "no call",
+"old": "│ Δ reach.check(w, due, charged): valid │ inconsistent → ■ inconsistent",
+"new": null
+},
+{
+"file": "log_prefix.rails",
+"line": 14,
+"control": "plan",
+"kind": "ordinary->ready",
+"old": "│ ? charged < 32 → ■ ordinary",
+"new": "│ ? charged < 32 → ■ ready"
+},
+{
+"file": "log_prefix.rails",
+"line": 14,
+"control": "plan",
+"kind": "no guard",
+"old": "│ ? charged < 32 → ■ ordinary",
+"new": null
+},
+{
+"file": "log_prefix.rails",
+"line": 14,
+"control": "plan",
+"kind": "< -> ≤",
+"old": "│ ? charged < 32 → ■ ordinary",
+"new": "│ ? charged ≤ 32 → ■ ordinary"
+},
+{
+"file": "log_prefix.rails",
+"line": 16,
+"control": "plan",
+"kind": "inconsistent->ordinary",
+"old": "│ ║ ? at ≥ len(w.files) ∨ at > charged → ■ inconsistent",
+"new": "│ ║ ? at ≥ len(w.files) ∨ at > charged → ■ ordinary"
+},
+{
+"file": "log_prefix.rails",
+"line": 16,
+"control": "plan",
+"kind": "no guard",
+"old": "│ ║ ? at ≥ len(w.files) ∨ at > charged → ■ inconsistent",
+"new": null
+},
+{
+"file": "log_prefix.rails",
+"line": 16,
+"control": "plan",
+"kind": "> -> ≥",
+"old": "│ ║ ? at ≥ len(w.files) ∨ at > charged → ■ inconsistent",
+"new": "│ ║ ? at ≥ len(w.files) ∨ at ≥ charged → ■ inconsistent"
+},
+{
+"file": "log_prefix.rails",
+"line": 16,
+"control": "plan",
+"kind": "≥ -> >",
+"old": "│ ║ ? at ≥ len(w.files) ∨ at > charged → ■ inconsistent",
+"new": "│ ║ ? at > len(w.files) ∨ at > charged → ■ inconsistent"
+},
+{
+"file": "log_prefix.rails",
+"line": 16,
+"control": "plan",
+"kind": "∨ -> ∧",
+"old": "│ ║ ? at ≥ len(w.files) ∨ at > charged → ■ inconsistent",
+"new": "│ ║ ? at ≥ len(w.files) ∧ at > charged → ■ inconsistent"
+},
+{
+"file": "log_prefix.rails",
+"line": 17,
+"control": "plan",
+"kind": "inconsistent->ordinary",
+"old": "│ ║ Δ entry.read(w.files[at], w.limit): found {area} │ inconsistent → ■ inconsistent",
+"new": "│ ║ Δ entry.read(w.files[at], w.limit): found {area} │ inconsistent → ■ ordinary"
+},
+{
+"file": "log_prefix.rails",
+"line": 18,
+"control": "plan",
+"kind": "inconsistent->ordinary",
+"old": "│ ║ ? at > 0 ∧ area.used ≠ 4 → ■ inconsistent",
+"new": "│ ║ ? at > 0 ∧ area.used ≠ 4 → ■ ordinary"
+},
+{
+"file": "log_prefix.rails",
+"line": 18,
+"control": "plan",
+"kind": "no guard",
+"old": "│ ║ ? at > 0 ∧ area.used ≠ 4 → ■ inconsistent",
+"new": null
+},
+{
+"file": "log_prefix.rails",
+"line": 18,
+"control": "plan",
+"kind": "≠ -> =",
+"old": "│ ║ ? at > 0 ∧ area.used ≠ 4 → ■ inconsistent",
+"new": "│ ║ ? at > 0 ∧ area.used = 4 → ■ inconsistent"
+},
+{
+"file": "log_prefix.rails",
+"line": 18,
+"control": "plan",
+"kind": "> -> ≥",
+"old": "│ ║ ? at > 0 ∧ area.used ≠ 4 → ■ inconsistent",
+"new": "│ ║ ? at ≥ 0 ∧ area.used ≠ 4 → ■ inconsistent"
+},
+{
+"file": "log_prefix.rails",
+"line": 18,
+"control": "plan",
+"kind": "∧ -> ∨",
+"old": "│ ║ ? at > 0 ∧ area.used ≠ 4 → ■ inconsistent",
+"new": "│ ║ ? at > 0 ∨ area.used ≠ 4 → ■ inconsistent"
+},
+{
+"file": "log_prefix.rails",
+"line": 19,
+"control": "plan",
+"kind": "≥ -> >",
+"old": "│ ║ ? area.reserved ≥ due →",
+"new": "│ ║ ? area.reserved > due →"
+},
+{
+"file": "log_prefix.rails",
+"line": 20,
+"control": "plan",
+"kind": "ready->ordinary",
+"old": "│ ║ ┆ ? at = 0 → ■ ready",
+"new": "│ ║ ┆ ? at = 0 → ■ ordinary"
+},
+{
+"file": "log_prefix.rails",
+"line": 20,
+"control": "plan",
+"kind": "no guard",
+"old": "│ ║ ┆ ? at = 0 → ■ ready",
+"new": null
+},
+{
+"file": "log_prefix.rails",
+"line": 20,
+"control": "plan",
+"kind": "= -> ≠",
+"old": "│ ║ ┆ ? at = 0 → ■ ready",
+"new": "│ ║ ┆ ? at ≠ 0 → ■ ready"
+},
+{
+"file": "log_prefix.rails",
+"line": 21,
+"control": "plan",
+"kind": "ordinary->ready",
+"old": "│ ║ ┆ ? at = 1 → ■ ordinary",
+"new": "│ ║ ┆ ? at = 1 → ■ ready"
+},
+{
+"file": "log_prefix.rails",
+"line": 21,
+"control": "plan",
+"kind": "no guard",
+"old": "│ ║ ┆ ? at = 1 → ■ ordinary",
+"new": null
+},
+{
+"file": "log_prefix.rails",
+"line": 21,
+"control": "plan",
+"kind": "= -> ≠",
+"old": "│ ║ ┆ ? at = 1 → ■ ordinary",
+"new": "│ ║ ┆ ? at ≠ 1 → ■ ordinary"
+},
+{
+"file": "log_prefix.rails",
+"line": 23,
+"control": "plan",
+"kind": "+ 1 -> none",
+"old": "│ ║ ↑ more(at + 1)",
+"new": "│ ║ ↑ more(at)"
+},
+{
+"file": "log_publish.rails",
+"line": 43,
+"control": "full",
+"kind": "true -> false",
+"old": "│ Δ append(~s, limit, number, ~pool, key, r, name, true, ~header)",
+"new": "│ Δ append(~s, limit, number, ~pool, key, r, name, false, ~header)"
+},
+{
+"file": "log_publish.rails",
+"line": 44,
+"control": "full",
+"kind": "written->missing",
+"old": "│ ├ written      → ■ written",
+"new": "│ ├ written      → ■ missing"
+},
+{
+"file": "log_publish.rails",
+"line": 45,
+"control": "full",
+"kind": "inconsistent->written",
+"old": "│ ├ inconsistent → ■ inconsistent",
+"new": "│ ├ inconsistent → ■ written"
+},
+{
+"file": "log_publish.rails",
+"line": 46,
+"control": "full",
+"kind": "no_space->written",
+"old": "│ ├ no_space     → ■ no_space",
+"new": "│ ├ no_space     → ■ written"
+},
+{
+"file": "log_publish.rails",
+"line": 47,
+"control": "full",
+"kind": "invalid->written",
+"old": "│ ├ invalid      → ■ invalid",
+"new": "│ ├ invalid      → ■ written"
+},
+{
+"file": "log_publish.rails",
+"line": 48,
+"control": "full",
+"kind": "failed->written",
+"old": "│ └ failed       → ■ failed",
+"new": "│ └ failed       → ■ written"
+},
+{
+"file": "log_publish.rails",
+"line": 56,
+"control": "append",
+"kind": "no guard",
+"old": "│ ? ¬with_body → forward spend.update(~s, limit, r, ~header)",
+"new": null
+},
+{
+"file": "log_publish.rails",
+"line": 76,
+"control": "describe",
+"kind": "true -> false",
+"old": "│ ├ put     → ■ flags {true, false}",
+"new": "│ ├ put     → ■ flags {false, false}"
+},
+{
+"file": "log_publish.rails",
+"line": 76,
+"control": "describe",
+"kind": "false -> true",
+"old": "│ ├ put     → ■ flags {true, false}",
+"new": "│ ├ put     → ■ flags {true, true}"
+},
+{
+"file": "log_publish.rails",
+"line": 77,
+"control": "describe",
+"kind": "true -> false",
+"old": "│ ├ migrate → ■ flags {true, false}",
+"new": "│ ├ migrate → ■ flags {false, false}"
+},
+{
+"file": "log_publish.rails",
+"line": 77,
+"control": "describe",
+"kind": "false -> true",
+"old": "│ ├ migrate → ■ flags {true, false}",
+"new": "│ ├ migrate → ■ flags {true, true}"
+},
+{
+"file": "log_publish.rails",
+"line": 78,
+"control": "describe",
+"kind": "false -> true",
+"old": "│ ├ update  → ■ flags {false, false}",
+"new": "│ ├ update  → ■ flags {true, false}"
+},
+{
+"file": "log_publish.rails",
+"line": 78,
+"control": "describe",
+"kind": "false -> true",
+"old": "│ ├ update  → ■ flags {false, false}",
+"new": "│ ├ update  → ■ flags {false, true}"
+},
+{
+"file": "log_publish.rails",
+"line": 79,
+"control": "describe",
+"kind": "true -> false",
+"old": "│ └ delete  → ■ flags {false, true}",
+"new": "│ └ delete  → ■ flags {false, false}"
+},
+{
+"file": "log_publish.rails",
+"line": 79,
+"control": "describe",
+"kind": "false -> true",
+"old": "│ └ delete  → ■ flags {false, true}",
+"new": "│ └ delete  → ■ flags {true, true}"
+},
+{
+"file": "log_publish.rails",
+"line": 91,
+"control": "current",
+"kind": "inconsistent->written",
+"old": "│ ? number = 0 ∨ number > 2147483647 → ■ inconsistent",
+"new": "│ ? number = 0 ∨ number > 2147483647 → ■ written"
+},
+{
+"file": "log_publish.rails",
+"line": 91,
+"control": "current",
+"kind": "no guard",
+"old": "│ ? number = 0 ∨ number > 2147483647 → ■ inconsistent",
+"new": null
+},
+{
+"file": "log_publish.rails",
+"line": 91,
+"control": "current",
+"kind": "= -> ≠",
+"old": "│ ? number = 0 ∨ number > 2147483647 → ■ inconsistent",
+"new": "│ ? number ≠ 0 ∨ number > 2147483647 → ■ inconsistent"
+},
+{
+"file": "log_publish.rails",
+"line": 91,
+"control": "current",
+"kind": "> -> ≥",
+"old": "│ ? number = 0 ∨ number > 2147483647 → ■ inconsistent",
+"new": "│ ? number = 0 ∨ number ≥ 2147483647 → ■ inconsistent"
+},
+{
+"file": "log_publish.rails",
+"line": 91,
+"control": "current",
+"kind": "∨ -> ∧",
+"old": "│ ? number = 0 ∨ number > 2147483647 → ■ inconsistent",
+"new": "│ ? number = 0 ∧ number > 2147483647 → ■ inconsistent"
+},
+{
+"file": "log_publish.rails",
+"line": 95,
+"control": "current",
+"kind": "missing->written",
+"old": "│ ├ missing      → ■ missing",
+"new": "│ ├ missing      → ■ written"
+},
+{
+"file": "log_publish.rails",
+"line": 96,
+"control": "current",
+"kind": "inconsistent->written",
+"old": "│ └ inconsistent → ■ inconsistent",
+"new": "│ └ inconsistent → ■ written"
+},
+{
+"file": "log_publish.rails",
+"line": 106,
+"control": "current",
+"kind": "advance->written",
+"old": "│ ├ advance        → ■ advance",
+"new": "│ ├ advance        → ■ written"
+},
+{
+"file": "log_publish.rails",
+"line": 107,
+"control": "current",
+"kind": "invalid->written",
+"old": "│ ├ invalid_name   → ■ invalid",
+"new": "│ ├ invalid_name   → ■ written"
+},
+{
+"file": "log_publish.rails",
+"line": 108,
+"control": "current",
+"kind": "too_large->written",
+"old": "│ ├ too_large      → ■ too_large",
+"new": "│ ├ too_large      → ■ written"
+},
+{
+"file": "log_publish.rails",
+"line": 109,
+"control": "current",
+"kind": "inconsistent->written",
+"old": "│ └ inconsistent   → ■ inconsistent",
+"new": "│ └ inconsistent   → ■ written"
+},
+{
+"file": "log_publish.rails",
+"line": 114,
+"control": "current",
+"kind": "written->advance",
+"old": "│ ├ written → ■ written",
+"new": "│ ├ written → ■ advance"
+},
+{
+"file": "log_publish.rails",
+"line": 116,
+"control": "current",
+"kind": "no assignment",
+"old": "│ │ ┆ s.reserved ← held",
+"new": null
+},
+{
+"file": "log_publish.rails",
+"line": 117,
+"control": "current",
+"kind": "end inconsistent->written",
+"old": "│ │ ┆ ■ inconsistent",
+"new": "│ │ ┆ ■ written"
+},
+{
+"file": "log_publish.rails",
+"line": 119,
+"control": "current",
+"kind": "no assignment",
+"old": "│ │ ┆ s.reserved ← held",
+"new": null
+},
+{
+"file": "log_publish.rails",
+"line": 120,
+"control": "current",
+"kind": "end no_space->written",
+"old": "│ │ ┆ ■ no_space",
+"new": "│ │ ┆ ■ written"
+},
+{
+"file": "log_publish.rails",
+"line": 122,
+"control": "current",
+"kind": "no assignment",
+"old": "│ │ ┆ s.reserved ← held",
+"new": null
+},
+{
+"file": "log_publish.rails",
+"line": 123,
+"control": "current",
+"kind": "end invalid->written",
+"old": "│ │ ┆ ■ invalid",
+"new": "│ │ ┆ ■ written"
+},
+{
+"file": "log_publish.rails",
+"line": 125,
+"control": "current",
+"kind": "no assignment",
+"old": "│   ┆ s.reserved ← held",
+"new": null
+},
+{
+"file": "log_publish.rails",
+"line": 126,
+"control": "current",
+"kind": "end failed->written",
+"old": "│   ┆ ■ failed",
+"new": "│   ┆ ■ written"
+},
+{
+"file": "log_reach.rails",
+"line": 10,
+"control": "check",
+"kind": "inconsistent->valid",
+"old": "│ Δ tail.last(w): found {at, number} │ inconsistent → ■ inconsistent",
+"new": "│ Δ tail.last(w): found {at, number} │ inconsistent → ■ valid"
+},
+{
+"file": "log_reach.rails",
+"line": 11,
+"control": "check",
+"kind": "inconsistent->valid",
+"old": "│ ? at ≠ charged ∨ at = 0 ∨ due = 0 → ■ inconsistent",
+"new": "│ ? at ≠ charged ∨ at = 0 ∨ due = 0 → ■ valid"
+},
+{
+"file": "log_reach.rails",
+"line": 11,
+"control": "check",
+"kind": "no guard",
+"old": "│ ? at ≠ charged ∨ at = 0 ∨ due = 0 → ■ inconsistent",
+"new": null
+},
+{
+"file": "log_reach.rails",
+"line": 11,
+"control": "check",
+"kind": "≠ -> =",
+"old": "│ ? at ≠ charged ∨ at = 0 ∨ due = 0 → ■ inconsistent",
+"new": "│ ? at = charged ∨ at = 0 ∨ due = 0 → ■ inconsistent"
+},
+{
+"file": "log_reach.rails",
+"line": 11,
+"control": "check",
+"kind": "= -> ≠",
+"old": "│ ? at ≠ charged ∨ at = 0 ∨ due = 0 → ■ inconsistent",
+"new": "│ ? at ≠ charged ∨ at ≠ 0 ∨ due = 0 → ■ inconsistent"
+},
+{
+"file": "log_reach.rails",
+"line": 11,
+"control": "check",
+"kind": "= -> ≠",
+"old": "│ ? at ≠ charged ∨ at = 0 ∨ due = 0 → ■ inconsistent",
+"new": "│ ? at ≠ charged ∨ at = 0 ∨ due ≠ 0 → ■ inconsistent"
+},
+{
+"file": "log_reach.rails",
+"line": 11,
+"control": "check",
+"kind": "∨ -> ∧",
+"old": "│ ? at ≠ charged ∨ at = 0 ∨ due = 0 → ■ inconsistent",
+"new": "│ ? at ≠ charged ∧ at = 0 ∨ due = 0 → ■ inconsistent"
+},
+{
+"file": "log_reach.rails",
+"line": 11,
+"control": "check",
+"kind": "∨ -> ∧",
+"old": "│ ? at ≠ charged ∨ at = 0 ∨ due = 0 → ■ inconsistent",
+"new": "│ ? at ≠ charged ∨ at = 0 ∧ due = 0 → ■ inconsistent"
+},
+{
+"file": "log_reach.rails",
+"line": 12,
+"control": "check",
+"kind": "inconsistent->valid",
+"old": "│ Δ entry.read(w.files[at], w.limit): found {area} │ inconsistent → ■ inconsistent",
+"new": "│ Δ entry.read(w.files[at], w.limit): found {area} │ inconsistent → ■ valid"
+},
+{
+"file": "log_reach.rails",
+"line": 13,
+"control": "check",
+"kind": "inconsistent->valid",
+"old": "│ ? area.used ≠ 4 ∨ area.reserved < due → ■ inconsistent",
+"new": "│ ? area.used ≠ 4 ∨ area.reserved < due → ■ valid"
+},
+{
+"file": "log_reach.rails",
+"line": 13,
+"control": "check",
+"kind": "no guard",
+"old": "│ ? area.used ≠ 4 ∨ area.reserved < due → ■ inconsistent",
+"new": null
+},
+{
+"file": "log_reach.rails",
+"line": 13,
+"control": "check",
+"kind": "≠ -> =",
+"old": "│ ? area.used ≠ 4 ∨ area.reserved < due → ■ inconsistent",
+"new": "│ ? area.used = 4 ∨ area.reserved < due → ■ inconsistent"
+},
+{
+"file": "log_reach.rails",
+"line": 13,
+"control": "check",
+"kind": "< -> ≤",
+"old": "│ ? area.used ≠ 4 ∨ area.reserved < due → ■ inconsistent",
+"new": "│ ? area.used ≠ 4 ∨ area.reserved ≤ due → ■ inconsistent"
+},
+{
+"file": "log_reach.rails",
+"line": 13,
+"control": "check",
+"kind": "∨ -> ∧",
+"old": "│ ? area.used ≠ 4 ∨ area.reserved < due → ■ inconsistent",
+"new": "│ ? area.used ≠ 4 ∧ area.reserved < due → ■ inconsistent"
+},
+{
+"file": "log_reach.rails",
+"line": 14,
+"control": "check",
+"kind": "end valid->inconsistent",
+"old": "│ ■ valid",
+"new": "│ ■ inconsistent"
+},
+{
+"file": "log_reach.rails",
+"line": 23,
+"control": "packed",
+"kind": "no call",
+"old": "│ Δ check(w, due, charged): valid │ inconsistent → ■ failed {tail.issue.inconsistent}",
+"new": null
+},
+{
+"file": "log_reach.rails",
+"line": 25,
+"control": "packed",
+"kind": "no guard",
+"old": "│ ║ ? len(w.files) = 0 → ■ failed {tail.issue.inconsistent}",
+"new": null
+},
+{
+"file": "log_reach.rails",
+"line": 25,
+"control": "packed",
+"kind": "= -> ≠",
+"old": "│ ║ ? len(w.files) = 0 → ■ failed {tail.issue.inconsistent}",
+"new": "│ ║ ? len(w.files) ≠ 0 → ■ failed {tail.issue.inconsistent}"
+},
+{
+"file": "log_reach.rails",
+"line": 29,
+"control": "packed",
+"kind": "no guard",
+"old": "│ ║ ? area.reserved ≥ due → ■ reached {pos}",
+"new": null
+},
+{
+"file": "log_reach.rails",
+"line": 29,
+"control": "packed",
+"kind": "≥ -> >",
+"old": "│ ║ ? area.reserved ≥ due → ■ reached {pos}",
+"new": "│ ║ ? area.reserved > due → ■ reached {pos}"
+},
+{
+"file": "log_reach.rails",
+"line": 30,
+"control": "packed",
+"kind": "no guard",
+"old": "│ ║ ? pos = 0 → ■ failed {tail.issue.inconsistent}",
+"new": null
+},
+{
+"file": "log_reach.rails",
+"line": 30,
+"control": "packed",
+"kind": "= -> ≠",
+"old": "│ ║ ? pos = 0 → ■ failed {tail.issue.inconsistent}",
+"new": "│ ║ ? pos ≠ 0 → ■ failed {tail.issue.inconsistent}"
+},
+{
+"file": "log_reach.rails",
+"line": 31,
+"control": "packed",
+"kind": "no call",
+"old": "│ ║ Δ tail.book(~w, area.reserved): booked │ failed {cause} → ■ failed {cause}",
+"new": null
+},
+{
+"file": "log_reach.rails",
+"line": 32,
+"control": "packed",
+"kind": "no guard",
+"old": "│ ║ ? len(w.files) = 0 → ■ failed {tail.issue.inconsistent}",
+"new": null
+},
+{
+"file": "log_reach.rails",
+"line": 32,
+"control": "packed",
+"kind": "= -> ≠",
+"old": "│ ║ ? len(w.files) = 0 → ■ failed {tail.issue.inconsistent}",
+"new": "│ ║ ? len(w.files) ≠ 0 → ■ failed {tail.issue.inconsistent}"
+},
+{
+"file": "log_reach.rails",
+"line": 33,
+"control": "packed",
+"kind": "no assignment",
+"old": "│ ║ w.files[0].reserved ← 0",
+"new": null
+},
+{
+"file": "log_reach.rails",
+"line": 34,
+"control": "packed",
+"kind": "no call",
+"old": "│ ║ Δ rotate.advance(~w, false): advanced │ failed {cause} → ■ failed {cause}",
+"new": null
+},
+{
+"file": "log_reach.rails",
+"line": 34,
+"control": "packed",
+"kind": "false -> true",
+"old": "│ ║ Δ rotate.advance(~w, false): advanced │ failed {cause} → ■ failed {cause}",
+"new": "│ ║ Δ rotate.advance(~w, true): advanced │ failed {cause} → ■ failed {cause}"
+},
+{
+"file": "log_reach.rails",
+"line": 35,
+"control": "packed",
+"kind": "- 1 -> none",
+"old": "│ ║ ↑ more(pos - 1)",
+"new": "│ ║ ↑ more(pos)"
+},
+{
+"file": "log_rotate.rails",
+"line": 11,
+"control": "remove",
+"kind": "no guard",
+"old": "│ ? n < 2 → ■ inconsistent",
+"new": null
+},
+{
+"file": "log_rotate.rails",
+"line": 11,
+"control": "remove",
+"kind": "< -> ≤",
+"old": "│ ? n < 2 → ■ inconsistent",
+"new": "│ ? n ≤ 2 → ■ inconsistent"
+},
+{
+"file": "log_rotate.rails",
+"line": 17,
+"control": "remove",
+"kind": "- 1 -> none",
+"old": "│ Δ w.files.slide(0, n - 1): moved │ out_of_bounds → ⊥",
+"new": "│ Δ w.files.slide(0, n): moved │ out_of_bounds → ⊥"
+},
+{
+"file": "log_rotate.rails",
+"line": 27,
+"control": "advance",
+"kind": "no call",
+"old": "│ Δ tail.last(w): found │ inconsistent → ■ failed {tail.issue.inconsistent}",
+"new": null
+},
+{
+"file": "log_rotate.rails",
+"line": 28,
+"control": "advance",
+"kind": "no guard",
+"old": "│ ? len(w.files) < 2 ∨ w.first ≥ 2147483647 → ■ failed {tail.issue.inconsistent}",
+"new": null
+},
+{
+"file": "log_rotate.rails",
+"line": 28,
+"control": "advance",
+"kind": "< -> ≤",
+"old": "│ ? len(w.files) < 2 ∨ w.first ≥ 2147483647 → ■ failed {tail.issue.inconsistent}",
+"new": "│ ? len(w.files) ≤ 2 ∨ w.first ≥ 2147483647 → ■ failed {tail.issue.inconsistent}"
+},
+{
+"file": "log_rotate.rails",
+"line": 28,
+"control": "advance",
+"kind": "≥ -> >",
+"old": "│ ? len(w.files) < 2 ∨ w.first ≥ 2147483647 → ■ failed {tail.issue.inconsistent}",
+"new": "│ ? len(w.files) < 2 ∨ w.first > 2147483647 → ■ failed {tail.issue.inconsistent}"
+},
+{
+"file": "log_rotate.rails",
+"line": 28,
+"control": "advance",
+"kind": "∨ -> ∧",
+"old": "│ ? len(w.files) < 2 ∨ w.first ≥ 2147483647 → ■ failed {tail.issue.inconsistent}",
+"new": "│ ? len(w.files) < 2 ∧ w.first ≥ 2147483647 → ■ failed {tail.issue.inconsistent}"
+},
+{
+"file": "log_rotate.rails",
+"line": 29,
+"control": "advance",
+"kind": "no guard",
+"old": "│ ? w.files[0].reserved ≠ 0 ∨ w.files[1].used ≠ 4 → ■ failed {tail.issue.inconsistent}",
+"new": null
+},
+{
+"file": "log_rotate.rails",
+"line": 29,
+"control": "advance",
+"kind": "≠ -> =",
+"old": "│ ? w.files[0].reserved ≠ 0 ∨ w.files[1].used ≠ 4 → ■ failed {tail.issue.inconsistent}",
+"new": "│ ? w.files[0].reserved = 0 ∨ w.files[1].used ≠ 4 → ■ failed {tail.issue.inconsistent}"
+},
+{
+"file": "log_rotate.rails",
+"line": 29,
+"control": "advance",
+"kind": "≠ -> =",
+"old": "│ ? w.files[0].reserved ≠ 0 ∨ w.files[1].used ≠ 4 → ■ failed {tail.issue.inconsistent}",
+"new": "│ ? w.files[0].reserved ≠ 0 ∨ w.files[1].used = 4 → ■ failed {tail.issue.inconsistent}"
+},
+{
+"file": "log_rotate.rails",
+"line": 29,
+"control": "advance",
+"kind": "∨ -> ∧",
+"old": "│ ? w.files[0].reserved ≠ 0 ∨ w.files[1].used ≠ 4 → ■ failed {tail.issue.inconsistent}",
+"new": "│ ? w.files[0].reserved ≠ 0 ∧ w.files[1].used ≠ 4 → ■ failed {tail.issue.inconsistent}"
+},
+{
+"file": "log_rotate.rails",
+"line": 30,
+"control": "advance",
+"kind": "no call",
+"old": "│ Δ entry.read(w.files[0], w.limit): found │ inconsistent → ■ failed {tail.issue.inconsistent}",
+"new": null
+},
+{
+"file": "log_rotate.rails",
+"line": 31,
+"control": "advance",
+"kind": "no call",
+"old": "│ Δ entry.read(w.files[1], w.limit): found │ inconsistent → ■ failed {tail.issue.inconsistent}",
+"new": null
+},
+{
+"file": "log_rotate.rails",
+"line": 34,
+"control": "advance",
+"kind": "no assignment",
+"old": "│ w.first ← number + 1",
+"new": null
+},
+{
+"file": "log_rotate.rails",
+"line": 34,
+"control": "advance",
+"kind": "+ 1 -> none",
+"old": "│ w.first ← number + 1",
+"new": "│ w.first ← number"
+},
+{
+"file": "log_rotate.rails",
+"line": 35,
+"control": "advance",
+"kind": "true -> false",
+"old": "│ Δ entry.close(▾old, true)",
+"new": "│ Δ entry.close(▾old, false)"
+},
+{
+"file": "log_tail.rails",
+"line": 14,
+"control": "last",
+"kind": "< -> ≤",
+"old": "    ■ found {at: usize, number: u32} ⇐ at < len(w.files) ∧ number ≤ 2147483647",
+"new": "    ■ found {at: usize, number: u32} ⇐ at ≤ len(w.files) ∧ number ≤ 2147483647"
+},
+{
+"file": "log_tail.rails",
+"line": 14,
+"control": "last",
+"kind": "≤ -> <",
+"old": "    ■ found {at: usize, number: u32} ⇐ at < len(w.files) ∧ number ≤ 2147483647",
+"new": "    ■ found {at: usize, number: u32} ⇐ at < len(w.files) ∧ number < 2147483647"
+},
+{
+"file": "log_tail.rails",
+"line": 14,
+"control": "last",
+"kind": "∧ -> ∨",
+"old": "    ■ found {at: usize, number: u32} ⇐ at < len(w.files) ∧ number ≤ 2147483647",
+"new": "    ■ found {at: usize, number: u32} ⇐ at < len(w.files) ∨ number ≤ 2147483647"
+},
+{
+"file": "log_tail.rails",
+"line": 16,
+"control": "last",
+"kind": "no guard",
+"old": "│ ? w.first = 0 ∨ w.first > 2147483647 ∨ len(w.files) = 0 → ■ inconsistent",
+"new": null
+},
+{
+"file": "log_tail.rails",
+"line": 16,
+"control": "last",
+"kind": "= -> ≠",
+"old": "│ ? w.first = 0 ∨ w.first > 2147483647 ∨ len(w.files) = 0 → ■ inconsistent",
+"new": "│ ? w.first ≠ 0 ∨ w.first > 2147483647 ∨ len(w.files) = 0 → ■ inconsistent"
+},
+{
+"file": "log_tail.rails",
+"line": 16,
+"control": "last",
+"kind": "= -> ≠",
+"old": "│ ? w.first = 0 ∨ w.first > 2147483647 ∨ len(w.files) = 0 → ■ inconsistent",
+"new": "│ ? w.first = 0 ∨ w.first > 2147483647 ∨ len(w.files) ≠ 0 → ■ inconsistent"
+},
+{
+"file": "log_tail.rails",
+"line": 16,
+"control": "last",
+"kind": "> -> ≥",
+"old": "│ ? w.first = 0 ∨ w.first > 2147483647 ∨ len(w.files) = 0 → ■ inconsistent",
+"new": "│ ? w.first = 0 ∨ w.first ≥ 2147483647 ∨ len(w.files) = 0 → ■ inconsistent"
+},
+{
+"file": "log_tail.rails",
+"line": 16,
+"control": "last",
+"kind": "∨ -> ∧",
+"old": "│ ? w.first = 0 ∨ w.first > 2147483647 ∨ len(w.files) = 0 → ■ inconsistent",
+"new": "│ ? w.first = 0 ∧ w.first > 2147483647 ∨ len(w.files) = 0 → ■ inconsistent"
+},
+{
+"file": "log_tail.rails",
+"line": 16,
+"control": "last",
+"kind": "∨ -> ∧",
+"old": "│ ? w.first = 0 ∨ w.first > 2147483647 ∨ len(w.files) = 0 → ■ inconsistent",
+"new": "│ ? w.first = 0 ∨ w.first > 2147483647 ∧ len(w.files) = 0 → ■ inconsistent"
+},
+{
+"file": "log_tail.rails",
+"line": 17,
+"control": "last",
+"kind": "- 1 -> none",
+"old": "│ at := len(w.files) - 1",
+"new": "│ at := len(w.files)"
+},
+{
+"file": "log_tail.rails",
+"line": 18,
+"control": "last",
+"kind": "no guard",
+"old": "│ ? at > usize(2147483647 - w.first) → ■ inconsistent",
+"new": null
+},
+{
+"file": "log_tail.rails",
+"line": 18,
+"control": "last",
+"kind": "> -> ≥",
+"old": "│ ? at > usize(2147483647 - w.first) → ■ inconsistent",
+"new": "│ ? at ≥ usize(2147483647 - w.first) → ■ inconsistent"
+},
+{
+"file": "log_tail.rails",
+"line": 28,
+"control": "book",
+"kind": "> -> ≥",
+"old": "│ Δ booking.last(~w.files[at], w.limit, bytes, at > 0)",
+"new": "│ Δ booking.last(~w.files[at], w.limit, bytes, at ≥ 0)"
+},
+{
+"file": "log_tail.rails",
+"line": 32,
+"control": "book",
+"kind": "no guard",
+"old": "│ ? number = 2147483647 → ■ failed {issue.exhausted}",
+"new": null
+},
+{
+"file": "log_tail.rails",
+"line": 32,
+"control": "book",
+"kind": "= -> ≠",
+"old": "│ ? number = 2147483647 → ■ failed {issue.exhausted}",
+"new": "│ ? number ≠ 2147483647 → ■ failed {issue.exhausted}"
+},
+{
+"file": "log_tail.rails",
+"line": 33,
+"control": "book",
+"kind": "+ 1 -> none",
+"old": "│ next := number + 1",
+"new": "│ next := number"
+},
+{
+"file": "log_tail.rails",
+"line": 40,
+"control": "book",
+"kind": "no push",
+"old": "│ w.files.push(entry.slot {▾file, 4, bytes})",
+"new": null
+},
+{
+"file": "log_writers.rails",
+"line": 17,
+"control": "abandon",
+"kind": "false -> true",
+"old": "│ Δ shutdown.close(▾files, false)",
+"new": "│ Δ shutdown.close(▾files, true)"
+},
+{
+"file": "log_writers.rails",
+"line": 27,
+"control": "next",
+"kind": "inconsistent->exists",
+"old": "│ ├ unsupported     → ■ inconsistent",
+"new": "│ ├ unsupported     → ■ exists"
+},
+{
+"file": "log_writers.rails",
+"line": 28,
+"control": "next",
+"kind": "inconsistent->exists",
+"old": "│ ├ too_small       → ■ inconsistent",
+"new": "│ ├ too_small       → ■ exists"
+},
+{
+"file": "log_writers.rails",
+"line": 29,
+"control": "next",
+"kind": "inconsistent->exists",
+"old": "│ ├ exhausted       → ■ inconsistent",
+"new": "│ ├ exhausted       → ■ exists"
+},
+{
+"file": "log_writers.rails",
+"line": 30,
+"control": "next",
+"kind": "inconsistent->exists",
+"old": "│ ├ outside         → ■ inconsistent",
+"new": "│ ├ outside         → ■ exists"
+},
+{
+"file": "log_writers.rails",
+"line": 31,
+"control": "next",
+"kind": "inconsistent->exists",
+"old": "│ ├ inconsistent    → ■ inconsistent",
+"new": "│ ├ inconsistent    → ■ exists"
+},
+{
+"file": "log_writers.rails",
+"line": 32,
+"control": "next",
+"kind": "exists->inconsistent",
+"old": "│ ├ exists          → ■ exists",
+"new": "│ ├ exists          → ■ inconsistent"
+},
+{
+"file": "log_writers.rails",
+"line": 33,
+"control": "next",
+"kind": "failed->inconsistent",
+"old": "│ └ failed          → ■ failed",
+"new": "│ └ failed          → ■ inconsistent"
+},
+{
+"file": "log_writers.rails",
+"line": 48,
+"control": "restore",
+"kind": "unsupported->too_small",
+"old": "│ ├ unsupported → ■ unsupported",
+"new": "│ ├ unsupported → ■ too_small"
+},
+{
+"file": "log_writers.rails",
+"line": 49,
+"control": "restore",
+"kind": "too_small->unsupported",
+"old": "│ ├ too_small   → ■ too_small",
+"new": "│ ├ too_small   → ■ unsupported"
+},
+{
+"file": "log_writers.rails",
+"line": 50,
+"control": "restore",
+"kind": "exhausted->unsupported",
+"old": "│ └ exhausted   → ■ exhausted",
+"new": "│ └ exhausted   → ■ unsupported"
+},
+{
+"file": "log_writers.rails",
+"line": 64,
+"control": "restore",
+"kind": "no push",
+"old": "│ ║ files.push(▾value)",
+"new": null
+},
+{
+"file": "log_writers.rails",
+"line": 65,
+"control": "restore",
+"kind": "no guard",
+"old": "│ ║ ? at ≥ last → □",
+"new": null
+},
+{
+"file": "log_writers.rails",
+"line": 65,
+"control": "restore",
+"kind": "≥ -> >",
+"old": "│ ║ ? at ≥ last → □",
+"new": "│ ║ ? at > last → □"
+},
+{
+"file": "log_writers.rails",
+"line": 66,
+"control": "restore",
+"kind": "+ 1 -> none",
+"old": "│ ║ ↑ more(at + 1)",
+"new": "│ ║ ↑ more(at)"
+}
+]

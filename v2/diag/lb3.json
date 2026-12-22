@@ -1,0 +1,378 @@
+[
+{
+"file": "log_loader.rails",
+"line": 21,
+"control": "load",
+"kind": "true -> false",
+"old": "│ ~first := true",
+"new": "│ ~first := false"
+},
+{
+"file": "log_loader.rails",
+"line": 25,
+"control": "load",
+"kind": "no guard",
+"old": "│ ║ ? ¬first ∧ n ≤ previous → ■ out_of_order {n}",
+"new": null
+},
+{
+"file": "log_loader.rails",
+"line": 25,
+"control": "load",
+"kind": "≤ -> <",
+"old": "│ ║ ? ¬first ∧ n ≤ previous → ■ out_of_order {n}",
+"new": "│ ║ ? ¬first ∧ n < previous → ■ out_of_order {n}"
+},
+{
+"file": "log_loader.rails",
+"line": 25,
+"control": "load",
+"kind": "∧ -> ∨",
+"old": "│ ║ ? ¬first ∧ n ≤ previous → ■ out_of_order {n}",
+"new": "│ ║ ? ¬first ∨ n ≤ previous → ■ out_of_order {n}"
+},
+{
+"file": "log_loader.rails",
+"line": 39,
+"control": "load",
+"kind": "no assignment",
+"old": "│ ║ first ← false",
+"new": null
+},
+{
+"file": "log_loader.rails",
+"line": 39,
+"control": "load",
+"kind": "false -> true",
+"old": "│ ║ first ← false",
+"new": "│ ║ first ← true"
+},
+{
+"file": "log_loader.rails",
+"line": 40,
+"control": "load",
+"kind": "no assignment",
+"old": "│ ║ previous ← n",
+"new": null
+},
+{
+"file": "log_restart.rails",
+"line": 18,
+"control": "read",
+"kind": "end inconsistent->open_failed",
+"old": "    ■ inconsistent",
+"new": "    ■ open_failed"
+},
+{
+"file": "log_restart.rails",
+"line": 22,
+"control": "read",
+"kind": "open_failed->scan_failed",
+"old": "│ ├ open_failed  → ■ open_failed",
+"new": "│ ├ open_failed  → ■ scan_failed"
+},
+{
+"file": "log_restart.rails",
+"line": 23,
+"control": "read",
+"kind": "scan_failed->open_failed",
+"old": "│ ├ read_failed  → ■ scan_failed",
+"new": "│ ├ read_failed  → ■ open_failed"
+},
+{
+"file": "log_restart.rails",
+"line": 24,
+"control": "read",
+"kind": "unsupported_name->open_failed",
+"old": "│ ├ unsupported  → ■ unsupported_name",
+"new": "│ ├ unsupported  → ■ open_failed"
+},
+{
+"file": "log_restart.rails",
+"line": 25,
+"control": "read",
+"kind": "close_failed->open_failed",
+"old": "│ ├ close_failed → ■ close_failed",
+"new": "│ ├ close_failed → ■ open_failed"
+},
+{
+"file": "log_restart.rails",
+"line": 26,
+"control": "read",
+"kind": "exhausted->open_failed",
+"old": "│ ├ exhausted    → ■ exhausted",
+"new": "│ ├ exhausted    → ■ open_failed"
+},
+{
+"file": "log_restart.rails",
+"line": 27,
+"control": "read",
+"kind": "inconsistent->open_failed",
+"old": "│ └ inconsistent → ■ inconsistent",
+"new": "│ └ inconsistent → ■ open_failed"
+},
+{
+"file": "log_restart.rails",
+"line": 30,
+"control": "read",
+"kind": "inconsistent->open_failed",
+"old": "│ ├ out_of_order             → ■ inconsistent",
+"new": "│ ├ out_of_order             → ■ open_failed"
+},
+{
+"file": "log_restart.rails",
+"line": 39,
+"control": "read",
+"kind": "inconsistent->open_failed",
+"old": "│ └ inconsistent             → ■ inconsistent",
+"new": "│ └ inconsistent             → ■ open_failed"
+},
+{
+"file": "log_segments.rails",
+"line": 6,
+"control": "read",
+"kind": "≤ -> <",
+"old": "    ■ loaded {used: usize} ⇐ used ≤ len(bytes)",
+"new": "    ■ loaded {used: usize} ⇐ used < len(bytes)"
+},
+{
+"file": "log_segments.rails",
+"line": 17,
+"control": "read",
+"kind": "no guard",
+"old": "│ ║ ? at > len(bytes) → ■ inconsistent",
+"new": null
+},
+{
+"file": "log_segments.rails",
+"line": 17,
+"control": "read",
+"kind": "> -> ≥",
+"old": "│ ║ ? at > len(bytes) → ■ inconsistent",
+"new": "│ ║ ? at ≥ len(bytes) → ■ inconsistent"
+},
+{
+"file": "log_segments.rails",
+"line": 18,
+"control": "read",
+"kind": "no guard",
+"old": "│ ║ ? at = len(bytes) → ■ loaded {at}",
+"new": null
+},
+{
+"file": "log_segments.rails",
+"line": 18,
+"control": "read",
+"kind": "= -> ≠",
+"old": "│ ║ ? at = len(bytes) → ■ loaded {at}",
+"new": "│ ║ ? at ≠ len(bytes) → ■ loaded {at}"
+},
+{
+"file": "log_segments.rails",
+"line": 31,
+"control": "read",
+"kind": "no guard",
+"old": "│ ║ ? len(body) > usize(limit) → ■ too_big {at}",
+"new": null
+},
+{
+"file": "log_segments.rails",
+"line": 31,
+"control": "read",
+"kind": "> -> ≥",
+"old": "│ ║ ? len(body) > usize(limit) → ■ too_big {at}",
+"new": "│ ║ ? len(body) ≥ usize(limit) → ■ too_big {at}"
+},
+{
+"file": "replay_segment.rails",
+"line": 18,
+"control": "encoding",
+"kind": "false -> true",
+"old": "│ ├ current    → ■ selected {false}",
+"new": "│ ├ current    → ■ selected {true}"
+},
+{
+"file": "replay_segment.rails",
+"line": 20,
+"control": "encoding",
+"kind": "no guard",
+"old": "│ │ ┆ ? number ≠ 5 → ■ unsupported {number}",
+"new": null
+},
+{
+"file": "replay_segment.rails",
+"line": 20,
+"control": "encoding",
+"kind": "≠ -> =",
+"old": "│ │ ┆ ? number ≠ 5 → ■ unsupported {number}",
+"new": "│ │ ┆ ? number = 5 → ■ unsupported {number}"
+},
+{
+"file": "replay_segment.rails",
+"line": 21,
+"control": "encoding",
+"kind": "true -> false",
+"old": "│ │ ┆ ■ selected {true}",
+"new": "│ │ ┆ ■ selected {false}"
+},
+{
+"file": "replay_segment.rails",
+"line": 30,
+"control": "next",
+"kind": "< -> ≤",
+"old": "    ■ changed {item: log.record, used: usize} ⇐ 0 < used ∧ used ≤ len(bytes)",
+"new": "    ■ changed {item: log.record, used: usize} ⇐ 0 ≤ used ∧ used ≤ len(bytes)"
+},
+{
+"file": "replay_segment.rails",
+"line": 30,
+"control": "next",
+"kind": "≤ -> <",
+"old": "    ■ changed {item: log.record, used: usize} ⇐ 0 < used ∧ used ≤ len(bytes)",
+"new": "    ■ changed {item: log.record, used: usize} ⇐ 0 < used ∧ used < len(bytes)"
+},
+{
+"file": "replay_segment.rails",
+"line": 30,
+"control": "next",
+"kind": "∧ -> ∨",
+"old": "    ■ changed {item: log.record, used: usize} ⇐ 0 < used ∧ used ≤ len(bytes)",
+"new": "    ■ changed {item: log.record, used: usize} ⇐ 0 < used ∨ used ≤ len(bytes)"
+},
+{
+"file": "replay_segment.rails",
+"line": 32,
+"control": "next",
+"kind": "< -> ≤",
+"old": "    ⇐ 0 < used ∧ used ≤ len(bytes)",
+"new": "    ⇐ 0 ≤ used ∧ used ≤ len(bytes)"
+},
+{
+"file": "replay_segment.rails",
+"line": 32,
+"control": "next",
+"kind": "≤ -> <",
+"old": "    ⇐ 0 < used ∧ used ≤ len(bytes)",
+"new": "    ⇐ 0 < used ∧ used < len(bytes)"
+},
+{
+"file": "replay_segment.rails",
+"line": 32,
+"control": "next",
+"kind": "∧ -> ∨",
+"old": "    ⇐ 0 < used ∧ used ≤ len(bytes)",
+"new": "    ⇐ 0 < used ∨ used ≤ len(bytes)"
+},
+{
+"file": "replay_segment.rails",
+"line": 33,
+"control": "next",
+"kind": "end end->incomplete",
+"old": "    ■ end",
+"new": "    ■ incomplete"
+},
+{
+"file": "replay_segment.rails",
+"line": 34,
+"control": "next",
+"kind": "end incomplete->end",
+"old": "    ■ incomplete",
+"new": "    ■ end"
+},
+{
+"file": "replay_segment.rails",
+"line": 35,
+"control": "next",
+"kind": "end invalid->end",
+"old": "    ■ invalid",
+"new": "    ■ end"
+},
+{
+"file": "replay_segment.rails",
+"line": 36,
+"control": "next",
+"kind": "end->incomplete",
+"old": "│ ? ¬legacy ∧ len(bytes) > 0 ∧ bytes[0] = 255 → ■ end",
+"new": "│ ? ¬legacy ∧ len(bytes) > 0 ∧ bytes[0] = 255 → ■ incomplete"
+},
+{
+"file": "replay_segment.rails",
+"line": 36,
+"control": "next",
+"kind": "no guard",
+"old": "│ ? ¬legacy ∧ len(bytes) > 0 ∧ bytes[0] = 255 → ■ end",
+"new": null
+},
+{
+"file": "replay_segment.rails",
+"line": 36,
+"control": "next",
+"kind": "= -> ≠",
+"old": "│ ? ¬legacy ∧ len(bytes) > 0 ∧ bytes[0] = 255 → ■ end",
+"new": "│ ? ¬legacy ∧ len(bytes) > 0 ∧ bytes[0] ≠ 255 → ■ end"
+},
+{
+"file": "replay_segment.rails",
+"line": 36,
+"control": "next",
+"kind": "> -> ≥",
+"old": "│ ? ¬legacy ∧ len(bytes) > 0 ∧ bytes[0] = 255 → ■ end",
+"new": "│ ? ¬legacy ∧ len(bytes) ≥ 0 ∧ bytes[0] = 255 → ■ end"
+},
+{
+"file": "replay_segment.rails",
+"line": 36,
+"control": "next",
+"kind": "∧ -> ∨",
+"old": "│ ? ¬legacy ∧ len(bytes) > 0 ∧ bytes[0] = 255 → ■ end",
+"new": "│ ? ¬legacy ∨ len(bytes) > 0 ∧ bytes[0] = 255 → ■ end"
+},
+{
+"file": "replay_segment.rails",
+"line": 36,
+"control": "next",
+"kind": "∧ -> ∨",
+"old": "│ ? ¬legacy ∧ len(bytes) > 0 ∧ bytes[0] = 255 → ■ end",
+"new": "│ ? ¬legacy ∧ len(bytes) > 0 ∨ bytes[0] = 255 → ■ end"
+},
+{
+"file": "replay_segment.rails",
+"line": 40,
+"control": "next",
+"kind": "end->incomplete",
+"old": "│ ├ end                            → ■ end",
+"new": "│ ├ end                            → ■ incomplete"
+},
+{
+"file": "replay_segment.rails",
+"line": 42,
+"control": "next",
+"kind": "invalid->end",
+"old": "│ └ invalid                        → ■ invalid",
+"new": "│ └ invalid                        → ■ end"
+},
+{
+"file": "replay_segment.rails",
+"line": 57,
+"control": "step",
+"kind": "end->incomplete",
+"old": "│ ├ end        → ■ end",
+"new": "│ ├ end        → ■ incomplete"
+},
+{
+"file": "replay_segment.rails",
+"line": 58,
+"control": "step",
+"kind": "incomplete->end",
+"old": "│ ├ incomplete → ■ incomplete",
+"new": "│ ├ incomplete → ■ end"
+},
+{
+"file": "replay_segment.rails",
+"line": 59,
+"control": "step",
+"kind": "invalid->end",
+"old": "│ ├ invalid    → ■ invalid",
+"new": "│ ├ invalid    → ■ end"
+}
+]

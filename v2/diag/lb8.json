@@ -1,0 +1,466 @@
+[
+{
+"file": "log_commit.rails",
+"line": 19,
+"control": "write",
+"kind": "inconsistent->written",
+"old": "│ ? len(w.files) = 0 → ■ inconsistent",
+"new": "│ ? len(w.files) = 0 → ■ written"
+},
+{
+"file": "log_commit.rails",
+"line": 19,
+"control": "write",
+"kind": "no guard",
+"old": "│ ? len(w.files) = 0 → ■ inconsistent",
+"new": null
+},
+{
+"file": "log_commit.rails",
+"line": 19,
+"control": "write",
+"kind": "= -> ≠",
+"old": "│ ? len(w.files) = 0 → ■ inconsistent",
+"new": "│ ? len(w.files) ≠ 0 → ■ inconsistent"
+},
+{
+"file": "log_commit.rails",
+"line": 21,
+"control": "write",
+"kind": "written->missing",
+"old": "│ ├ written        → ■ written",
+"new": "│ ├ written        → ■ missing"
+},
+{
+"file": "log_commit.rails",
+"line": 24,
+"control": "write",
+"kind": "missing->written",
+"old": "│ ├ missing        → ■ missing",
+"new": "│ ├ missing        → ■ written"
+},
+{
+"file": "log_commit.rails",
+"line": 25,
+"control": "write",
+"kind": "inconsistent->written",
+"old": "│ ├ inconsistent   → ■ inconsistent",
+"new": "│ ├ inconsistent   → ■ written"
+},
+{
+"file": "log_commit.rails",
+"line": 26,
+"control": "write",
+"kind": "too_large->written",
+"old": "│ ├ too_large      → ■ too_large",
+"new": "│ ├ too_large      → ■ written"
+},
+{
+"file": "log_commit.rails",
+"line": 27,
+"control": "write",
+"kind": "no_space->written",
+"old": "│ ├ no_space       → ■ no_space",
+"new": "│ ├ no_space       → ■ written"
+},
+{
+"file": "log_commit.rails",
+"line": 28,
+"control": "write",
+"kind": "invalid->written",
+"old": "│ ├ invalid        → ■ invalid",
+"new": "│ ├ invalid        → ■ written"
+},
+{
+"file": "log_commit.rails",
+"line": 29,
+"control": "write",
+"kind": "failed->written",
+"old": "│ └ failed         → ■ failed",
+"new": "│ └ failed         → ■ written"
+},
+{
+"file": "log_commit.rails",
+"line": 31,
+"control": "write",
+"kind": "no call",
+"old": "│ Δ settle.later(~w, bytes): ready │ failed {cause, errors} → ■ stopped {cause, errors}",
+"new": null
+},
+{
+"file": "log_commit.rails",
+"line": 32,
+"control": "write",
+"kind": "inconsistent->written",
+"old": "│ ? len(w.files) = 0 → ■ inconsistent",
+"new": "│ ? len(w.files) = 0 → ■ written"
+},
+{
+"file": "log_commit.rails",
+"line": 32,
+"control": "write",
+"kind": "no guard",
+"old": "│ ? len(w.files) = 0 → ■ inconsistent",
+"new": null
+},
+{
+"file": "log_commit.rails",
+"line": 32,
+"control": "write",
+"kind": "= -> ≠",
+"old": "│ ? len(w.files) = 0 → ■ inconsistent",
+"new": "│ ? len(w.files) ≠ 0 → ■ inconsistent"
+},
+{
+"file": "log_commit.rails",
+"line": 36,
+"control": "write",
+"kind": "false -> true",
+"old": "│ ├ update  → forward publish.update(~w.files[0], w.limit, pool, tubes, key, false, ~header)",
+"new": "│ ├ update  → forward publish.update(~w.files[0], w.limit, pool, tubes, key, true, ~header)"
+},
+{
+"file": "log_commit.rails",
+"line": 37,
+"control": "write",
+"kind": "true -> false",
+"old": "│ └ delete  → forward publish.update(~w.files[0], w.limit, pool, tubes, key, true, ~header)",
+"new": "│ └ delete  → forward publish.update(~w.files[0], w.limit, pool, tubes, key, false, ~header)"
+},
+{
+"file": "log_repair.rails",
+"line": 9,
+"control": "read",
+"kind": "no guard",
+"old": "│ ? at ≥ len(w.files) → ■ inconsistent",
+"new": null
+},
+{
+"file": "log_repair.rails",
+"line": 9,
+"control": "read",
+"kind": "≥ -> >",
+"old": "│ ? at ≥ len(w.files) → ■ inconsistent",
+"new": "│ ? at > len(w.files) → ■ inconsistent"
+},
+{
+"file": "log_repair.rails",
+"line": 10,
+"control": "read",
+"kind": "no guard",
+"old": "│ ? at > 0 ∧ w.files[at].used ≠ 4 → ■ inconsistent",
+"new": null
+},
+{
+"file": "log_repair.rails",
+"line": 10,
+"control": "read",
+"kind": "≠ -> =",
+"old": "│ ? at > 0 ∧ w.files[at].used ≠ 4 → ■ inconsistent",
+"new": "│ ? at > 0 ∧ w.files[at].used = 4 → ■ inconsistent"
+},
+{
+"file": "log_repair.rails",
+"line": 10,
+"control": "read",
+"kind": "> -> ≥",
+"old": "│ ? at > 0 ∧ w.files[at].used ≠ 4 → ■ inconsistent",
+"new": "│ ? at ≥ 0 ∧ w.files[at].used ≠ 4 → ■ inconsistent"
+},
+{
+"file": "log_repair.rails",
+"line": 10,
+"control": "read",
+"kind": "∧ -> ∨",
+"old": "│ ? at > 0 ∧ w.files[at].used ≠ 4 → ■ inconsistent",
+"new": "│ ? at > 0 ∨ w.files[at].used ≠ 4 → ■ inconsistent"
+},
+{
+"file": "log_repair.rails",
+"line": 16,
+"control": "store",
+"kind": "inconsistent->stored",
+"old": "│ ? at ≥ len(w.files) → ■ inconsistent",
+"new": "│ ? at ≥ len(w.files) → ■ stored"
+},
+{
+"file": "log_repair.rails",
+"line": 16,
+"control": "store",
+"kind": "no guard",
+"old": "│ ? at ≥ len(w.files) → ■ inconsistent",
+"new": null
+},
+{
+"file": "log_repair.rails",
+"line": 16,
+"control": "store",
+"kind": "≥ -> >",
+"old": "│ ? at ≥ len(w.files) → ■ inconsistent",
+"new": "│ ? at > len(w.files) → ■ inconsistent"
+},
+{
+"file": "log_repair.rails",
+"line": 29,
+"control": "repair",
+"kind": "no guard",
+"old": "│ ? at ≥ end → ■ failed {tail.issue.inconsistent}",
+"new": null
+},
+{
+"file": "log_repair.rails",
+"line": 29,
+"control": "repair",
+"kind": "≥ -> >",
+"old": "│ ? at ≥ end → ■ failed {tail.issue.inconsistent}",
+"new": "│ ? at > end → ■ failed {tail.issue.inconsistent}"
+},
+{
+"file": "log_repair.rails",
+"line": 33,
+"control": "repair",
+"kind": "no call",
+"old": "│ │ ┆ Δ store(~w, end, last): stored │ inconsistent → ■ failed {tail.issue.inconsistent}",
+"new": null
+},
+{
+"file": "log_repair.rails",
+"line": 35,
+"control": "repair",
+"kind": "no guard",
+"old": "│ │ ┆ ? at ≠ 0 → ■ failed {tail.issue.inconsistent}",
+"new": null
+},
+{
+"file": "log_repair.rails",
+"line": 35,
+"control": "repair",
+"kind": "≠ -> =",
+"old": "│ │ ┆ ? at ≠ 0 → ■ failed {tail.issue.inconsistent}",
+"new": "│ │ ┆ ? at = 0 → ■ failed {tail.issue.inconsistent}"
+},
+{
+"file": "log_repair.rails",
+"line": 36,
+"control": "repair",
+"kind": "no call",
+"old": "│ │ ┆ Δ tail.book(~w, bytes): booked │ failed {cause} → ■ failed {cause}",
+"new": null
+},
+{
+"file": "log_repair.rails",
+"line": 37,
+"control": "repair",
+"kind": "no call",
+"old": "│ │ ┆ Δ space.release(~area, bytes): released │ inconsistent → ■ failed {tail.issue.inconsistent}",
+"new": null
+},
+{
+"file": "log_repair.rails",
+"line": 39,
+"control": "repair",
+"kind": "no call",
+"old": "│ Δ store(~w, at, area): stored │ inconsistent → ■ failed {tail.issue.inconsistent}",
+"new": null
+},
+{
+"file": "log_repair.rails",
+"line": 49,
+"control": "align",
+"kind": "no guard",
+"old": "│ ? w.limit < 88 ∨ due = 0 ∨ charged ≥ len(w.files) → ■ failed {tail.issue.inconsistent}",
+"new": null
+},
+{
+"file": "log_repair.rails",
+"line": 49,
+"control": "align",
+"kind": "= -> ≠",
+"old": "│ ? w.limit < 88 ∨ due = 0 ∨ charged ≥ len(w.files) → ■ failed {tail.issue.inconsistent}",
+"new": "│ ? w.limit < 88 ∨ due ≠ 0 ∨ charged ≥ len(w.files) → ■ failed {tail.issue.inconsistent}"
+},
+{
+"file": "log_repair.rails",
+"line": 49,
+"control": "align",
+"kind": "< -> ≤",
+"old": "│ ? w.limit < 88 ∨ due = 0 ∨ charged ≥ len(w.files) → ■ failed {tail.issue.inconsistent}",
+"new": "│ ? w.limit ≤ 88 ∨ due = 0 ∨ charged ≥ len(w.files) → ■ failed {tail.issue.inconsistent}"
+},
+{
+"file": "log_repair.rails",
+"line": 49,
+"control": "align",
+"kind": "≥ -> >",
+"old": "│ ? w.limit < 88 ∨ due = 0 ∨ charged ≥ len(w.files) → ■ failed {tail.issue.inconsistent}",
+"new": "│ ? w.limit < 88 ∨ due = 0 ∨ charged > len(w.files) → ■ failed {tail.issue.inconsistent}"
+},
+{
+"file": "log_repair.rails",
+"line": 49,
+"control": "align",
+"kind": "∨ -> ∧",
+"old": "│ ? w.limit < 88 ∨ due = 0 ∨ charged ≥ len(w.files) → ■ failed {tail.issue.inconsistent}",
+"new": "│ ? w.limit < 88 ∧ due = 0 ∨ charged ≥ len(w.files) → ■ failed {tail.issue.inconsistent}"
+},
+{
+"file": "log_repair.rails",
+"line": 49,
+"control": "align",
+"kind": "∨ -> ∧",
+"old": "│ ? w.limit < 88 ∨ due = 0 ∨ charged ≥ len(w.files) → ■ failed {tail.issue.inconsistent}",
+"new": "│ ? w.limit < 88 ∨ due = 0 ∧ charged ≥ len(w.files) → ■ failed {tail.issue.inconsistent}"
+},
+{
+"file": "log_repair.rails",
+"line": 50,
+"control": "align",
+"kind": "no call",
+"old": "│ Δ repair(~w, 0, due): aligned │ failed {cause} → ■ failed {cause}",
+"new": null
+},
+{
+"file": "log_repair.rails",
+"line": 51,
+"control": "align",
+"kind": "no guard",
+"old": "│ ? charged = 0 ∨ due mod 84 = 0 → ■ aligned",
+"new": null
+},
+{
+"file": "log_repair.rails",
+"line": 51,
+"control": "align",
+"kind": "= -> ≠",
+"old": "│ ? charged = 0 ∨ due mod 84 = 0 → ■ aligned",
+"new": "│ ? charged ≠ 0 ∨ due mod 84 = 0 → ■ aligned"
+},
+{
+"file": "log_repair.rails",
+"line": 51,
+"control": "align",
+"kind": "= -> ≠",
+"old": "│ ? charged = 0 ∨ due mod 84 = 0 → ■ aligned",
+"new": "│ ? charged = 0 ∨ due mod 84 ≠ 0 → ■ aligned"
+},
+{
+"file": "log_repair.rails",
+"line": 51,
+"control": "align",
+"kind": "∨ -> ∧",
+"old": "│ ? charged = 0 ∨ due mod 84 = 0 → ■ aligned",
+"new": "│ ? charged = 0 ∧ due mod 84 = 0 → ■ aligned"
+},
+{
+"file": "log_repair.rails",
+"line": 53,
+"control": "align",
+"kind": "< -> ≤",
+"old": "│ ? charged < end →",
+"new": "│ ? charged ≤ end →"
+},
+{
+"file": "log_repair.rails",
+"line": 54,
+"control": "align",
+"kind": "no call",
+"old": "│ ┆ Δ repair(~w, charged, 0): aligned │ failed {cause} → ■ failed {cause}",
+"new": null
+},
+{
+"file": "log_settle.rails",
+"line": 14,
+"control": "deletion",
+"kind": "no guard",
+"old": "│ ? len(w.files) < 2 → ■ failed {tail.issue.inconsistent, 0}",
+"new": null
+},
+{
+"file": "log_settle.rails",
+"line": 14,
+"control": "deletion",
+"kind": "< -> ≤",
+"old": "│ ? len(w.files) < 2 → ■ failed {tail.issue.inconsistent, 0}",
+"new": "│ ? len(w.files) ≤ 2 → ■ failed {tail.issue.inconsistent, 0}"
+},
+{
+"file": "log_settle.rails",
+"line": 22,
+"control": "deletion",
+"kind": "true -> false",
+"old": "│ Δ rotate.advance(~w, true)",
+"new": "│ Δ rotate.advance(~w, false)"
+},
+{
+"file": "log_settle.rails",
+"line": 33,
+"control": "later",
+"kind": "no guard",
+"old": "│ ? bytes = 0 → forward deletion(~w)",
+"new": null
+},
+{
+"file": "log_settle.rails",
+"line": 33,
+"control": "later",
+"kind": "= -> ≠",
+"old": "│ ? bytes = 0 → forward deletion(~w)",
+"new": "│ ? bytes ≠ 0 → forward deletion(~w)"
+},
+{
+"file": "log_split.rails",
+"line": 19,
+"control": "retire",
+"kind": "false -> true",
+"old": "│ ║   ┆ Δ entry.close(▾head, false): closed │ failed → extra ← 1",
+"new": "│ ║   ┆ Δ entry.close(▾head, true): closed │ failed → extra ← 1"
+},
+{
+"file": "log_split.rails",
+"line": 22,
+"control": "retire",
+"kind": "true -> false",
+"old": "│ ║ Δ entry.close(▾head, true)",
+"new": "│ ║ Δ entry.close(▾head, false)"
+},
+{
+"file": "log_split.rails",
+"line": 44,
+"control": "advance",
+"kind": "no guard",
+"old": "│ ? first > 2147483647 ∨ count > usize(2147483647 - first) → ■ failed {tail.issue.inconsistent, 0}",
+"new": null
+},
+{
+"file": "log_split.rails",
+"line": 44,
+"control": "advance",
+"kind": "> -> ≥",
+"old": "│ ? first > 2147483647 ∨ count > usize(2147483647 - first) → ■ failed {tail.issue.inconsistent, 0}",
+"new": "│ ? first ≥ 2147483647 ∨ count > usize(2147483647 - first) → ■ failed {tail.issue.inconsistent, 0}"
+},
+{
+"file": "log_split.rails",
+"line": 44,
+"control": "advance",
+"kind": "> -> ≥",
+"old": "│ ? first > 2147483647 ∨ count > usize(2147483647 - first) → ■ failed {tail.issue.inconsistent, 0}",
+"new": "│ ? first > 2147483647 ∨ count ≥ usize(2147483647 - first) → ■ failed {tail.issue.inconsistent, 0}"
+},
+{
+"file": "log_split.rails",
+"line": 44,
+"control": "advance",
+"kind": "∨ -> ∧",
+"old": "│ ? first > 2147483647 ∨ count > usize(2147483647 - first) → ■ failed {tail.issue.inconsistent, 0}",
+"new": "│ ? first > 2147483647 ∧ count > usize(2147483647 - first) → ■ failed {tail.issue.inconsistent, 0}"
+},
+{
+"file": "log_split.rails",
+"line": 48,
+"control": "advance",
+"kind": "no assignment",
+"old": "│ w.first ← first + u32(count)",
+"new": null
+}
+]

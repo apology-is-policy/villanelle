@@ -1,0 +1,114 @@
+[
+{
+"file": "log_activate.rails",
+"line": 17,
+"control": "activate",
+"kind": "unsupported->too_small",
+"old": "│ ├ unsupported  → ■ unsupported",
+"new": "│ ├ unsupported  → ■ too_small"
+},
+{
+"file": "log_activate.rails",
+"line": 18,
+"control": "activate",
+"kind": "too_small->unsupported",
+"old": "│ ├ too_small    → ■ too_small",
+"new": "│ ├ too_small    → ■ unsupported"
+},
+{
+"file": "log_activate.rails",
+"line": 19,
+"control": "activate",
+"kind": "exhausted->unsupported",
+"old": "│ ├ exhausted    → ■ exhausted",
+"new": "│ ├ exhausted    → ■ unsupported"
+},
+{
+"file": "log_activate.rails",
+"line": 23,
+"control": "activate",
+"kind": "unsupported->too_small",
+"old": "│ ├ unsupported           → ■ unsupported",
+"new": "│ ├ unsupported           → ■ too_small"
+},
+{
+"file": "log_activate.rails",
+"line": 24,
+"control": "activate",
+"kind": "too_small->unsupported",
+"old": "│ ├ too_small             → ■ too_small",
+"new": "│ ├ too_small             → ■ unsupported"
+},
+{
+"file": "log_activate.rails",
+"line": 25,
+"control": "activate",
+"kind": "exhausted->unsupported",
+"old": "│ ├ exhausted             → ■ exhausted",
+"new": "│ ├ exhausted             → ■ unsupported"
+},
+{
+"file": "log_settle.rails",
+"line": 51,
+"control": "reserve",
+"kind": "inconsistent->reserved",
+"old": "│ ? len(w.files) = 0 → ■ inconsistent",
+"new": "│ ? len(w.files) = 0 → ■ reserved"
+},
+{
+"file": "log_settle.rails",
+"line": 51,
+"control": "reserve",
+"kind": "no guard",
+"old": "│ ? len(w.files) = 0 → ■ inconsistent",
+"new": null
+},
+{
+"file": "log_settle.rails",
+"line": 51,
+"control": "reserve",
+"kind": "= -> ≠",
+"old": "│ ? len(w.files) = 0 → ■ inconsistent",
+"new": "│ ? len(w.files) ≠ 0 → ■ inconsistent"
+},
+{
+"file": "log_settle.rails",
+"line": 53,
+"control": "reserve",
+"kind": "reserved->invalid_name",
+"old": "│ ├ here           → ■ reserved",
+"new": "│ ├ here           → ■ invalid_name"
+},
+{
+"file": "log_settle.rails",
+"line": 56,
+"control": "reserve",
+"kind": "invalid_name->reserved",
+"old": "│ ├ invalid_name   → ■ invalid_name",
+"new": "│ ├ invalid_name   → ■ reserved"
+},
+{
+"file": "log_settle.rails",
+"line": 57,
+"control": "reserve",
+"kind": "too_large->reserved",
+"old": "│ ├ too_large      → ■ too_large",
+"new": "│ ├ too_large      → ■ reserved"
+},
+{
+"file": "log_settle.rails",
+"line": 58,
+"control": "reserve",
+"kind": "inconsistent->reserved",
+"old": "│ └ inconsistent   → ■ inconsistent",
+"new": "│ └ inconsistent   → ■ reserved"
+},
+{
+"file": "log_settle.rails",
+"line": 60,
+"control": "reserve",
+"kind": "reserved->invalid_name",
+"old": "│ ├ ready                  → ■ reserved",
+"new": "│ ├ ready                  → ■ invalid_name"
+}
+]

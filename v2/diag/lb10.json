@@ -1,0 +1,402 @@
+[
+{
+"file": "log_insert.rails",
+"line": 24,
+"control": "finish",
+"kind": "missing->overflow",
+"old": "│ ├ missing                 → ■ missing",
+"new": "│ ├ missing                 → ■ overflow"
+},
+{
+"file": "log_insert.rails",
+"line": 25,
+"control": "finish",
+"kind": "overflow->missing",
+"old": "│ ├ overflow                → ■ overflow",
+"new": "│ ├ overflow                → ■ missing"
+},
+{
+"file": "log_insert.rails",
+"line": 26,
+"control": "finish",
+"kind": "too_large->missing",
+"old": "│ ├ too_large               → ■ too_large",
+"new": "│ ├ too_large               → ■ missing"
+},
+{
+"file": "log_insert.rails",
+"line": 27,
+"control": "finish",
+"kind": "inconsistent->missing",
+"old": "│ ├ inconsistent            → ■ inconsistent",
+"new": "│ ├ inconsistent            → ■ missing"
+},
+{
+"file": "log_insert.rails",
+"line": 29,
+"control": "finish",
+"kind": "inconsistent->missing",
+"old": "│ ? len(w.files) = 0 → ■ inconsistent",
+"new": "│ ? len(w.files) = 0 → ■ missing"
+},
+{
+"file": "log_insert.rails",
+"line": 29,
+"control": "finish",
+"kind": "no guard",
+"old": "│ ? len(w.files) = 0 → ■ inconsistent",
+"new": null
+},
+{
+"file": "log_insert.rails",
+"line": 29,
+"control": "finish",
+"kind": "= -> ≠",
+"old": "│ ? len(w.files) = 0 → ■ inconsistent",
+"new": "│ ? len(w.files) ≠ 0 → ■ inconsistent"
+},
+{
+"file": "log_insert.rails",
+"line": 30,
+"control": "finish",
+"kind": "first slot",
+"old": "│ Δ store.finish(~q.pool, ~q.tubes.states[slot], key, now, clone(data))",
+"new": "│ Δ store.finish(~q.pool, ~q.tubes.states[0], key, now, clone(data))"
+},
+{
+"file": "log_insert.rails",
+"line": 32,
+"control": "finish",
+"kind": "inconsistent->missing",
+"old": "│ ├ missing      → ■ inconsistent",
+"new": "│ ├ missing      → ■ missing"
+},
+{
+"file": "log_insert.rails",
+"line": 33,
+"control": "finish",
+"kind": "inconsistent->missing",
+"old": "│ ├ overflow     → ■ inconsistent",
+"new": "│ ├ overflow     → ■ missing"
+},
+{
+"file": "log_insert.rails",
+"line": 34,
+"control": "finish",
+"kind": "inconsistent->missing",
+"old": "│ └ inconsistent → ■ inconsistent",
+"new": "│ └ inconsistent → ■ missing"
+},
+{
+"file": "log_insert.rails",
+"line": 35,
+"control": "finish",
+"kind": "inconsistent->missing",
+"old": "│ Δ session.refresh(~q, slot): updated │ inconsistent → ■ inconsistent",
+"new": "│ Δ session.refresh(~q, slot): updated │ inconsistent → ■ missing"
+},
+{
+"file": "log_insert.rails",
+"line": 35,
+"control": "finish",
+"kind": "no call",
+"old": "│ Δ session.refresh(~q, slot): updated │ inconsistent → ■ inconsistent",
+"new": null
+},
+{
+"file": "log_insert.rails",
+"line": 35,
+"control": "finish",
+"kind": "wrong slot",
+"old": "│ Δ session.refresh(~q, slot): updated │ inconsistent → ■ inconsistent",
+"new": "│ Δ session.refresh(~q, 0): updated │ inconsistent → ■ inconsistent"
+},
+{
+"file": "log_insert.rails",
+"line": 38,
+"control": "finish",
+"kind": "inconsistent->missing",
+"old": "│ ├ missing      → ■ inconsistent",
+"new": "│ ├ missing      → ■ missing"
+},
+{
+"file": "log_insert.rails",
+"line": 39,
+"control": "finish",
+"kind": "inconsistent->missing",
+"old": "│ ├ inconsistent → ■ inconsistent",
+"new": "│ ├ inconsistent → ■ missing"
+},
+{
+"file": "log_insert.rails",
+"line": 40,
+"control": "finish",
+"kind": "inconsistent->missing",
+"old": "│ ├ invalid      → ■ inconsistent",
+"new": "│ ├ invalid      → ■ missing"
+},
+{
+"file": "log_insert.rails",
+"line": 41,
+"control": "finish",
+"kind": "no_space->missing",
+"old": "│ ├ no_space     → ■ no_space",
+"new": "│ ├ no_space     → ■ missing"
+},
+{
+"file": "log_insert.rails",
+"line": 42,
+"control": "finish",
+"kind": "failed->missing",
+"old": "│ └ failed       → ■ failed",
+"new": "│ └ failed       → ■ missing"
+},
+{
+"file": "log_insert.rails",
+"line": 43,
+"control": "finish",
+"kind": "no assignment",
+"old": "│ q.files.current ← w.first",
+"new": null
+},
+{
+"file": "log_insert.rails",
+"line": 44,
+"control": "finish",
+"kind": "no assignment",
+"old": "│ q.files.written ← q.files.written +% 1",
+"new": null
+},
+{
+"file": "log_journal.rails",
+"line": 39,
+"control": "close",
+"kind": "true -> false",
+"old": "│ └ disk {w} → forward series.close(▾w, true)",
+"new": "│ └ disk {w} → forward series.close(▾w, false)"
+},
+{
+"file": "log_journal.rails",
+"line": 51,
+"control": "save",
+"kind": "missing->overflow",
+"old": "│ │ ┆ ├ missing       → ■ missing",
+"new": "│ │ ┆ ├ missing       → ■ overflow"
+},
+{
+"file": "log_journal.rails",
+"line": 52,
+"control": "save",
+"kind": "overflow->missing",
+"old": "│ │ ┆ ├ overflow      → ■ overflow",
+"new": "│ │ ┆ ├ overflow      → ■ missing"
+},
+{
+"file": "log_journal.rails",
+"line": 58,
+"control": "save",
+"kind": "missing->overflow",
+"old": "│   ┆ ├ missing                 → ■ missing",
+"new": "│   ┆ ├ missing                 → ■ overflow"
+},
+{
+"file": "log_journal.rails",
+"line": 59,
+"control": "save",
+"kind": "too_large->missing",
+"old": "│   ┆ ├ too_large               → ■ too_large",
+"new": "│   ┆ ├ too_large               → ■ missing"
+},
+{
+"file": "log_journal.rails",
+"line": 62,
+"control": "save",
+"kind": "overflow->missing",
+"old": "│   ┆ │ ┆ ├ discarded → ■ overflow",
+"new": "│   ┆ │ ┆ ├ discarded → ■ missing"
+},
+{
+"file": "log_journal.rails",
+"line": 81,
+"control": "finish",
+"kind": "missing->overflow",
+"old": "│ ├ missing       → ■ missing",
+"new": "│ ├ missing       → ■ overflow"
+},
+{
+"file": "log_journal.rails",
+"line": 82,
+"control": "finish",
+"kind": "overflow->missing",
+"old": "│ ├ overflow      → ■ overflow",
+"new": "│ ├ overflow      → ■ missing"
+},
+{
+"file": "log_journal.rails",
+"line": 83,
+"control": "finish",
+"kind": "too_large->missing",
+"old": "│ ├ too_large     → ■ too_large",
+"new": "│ ├ too_large     → ■ missing"
+},
+{
+"file": "log_journal.rails",
+"line": 85,
+"control": "finish",
+"kind": "no assignment",
+"old": "│   ┆ line.status ← state.blocked {cause}",
+"new": null
+},
+{
+"file": "log_upload.rails",
+"line": 15,
+"control": "reserve",
+"kind": "< -> ≤",
+"old": "    ■ booked {slot: usize} ⇐ slot < len(q.tubes.states)",
+"new": "    ■ booked {slot: usize} ⇐ slot ≤ len(q.tubes.states)"
+},
+{
+"file": "log_upload.rails",
+"line": 16,
+"control": "reserve",
+"kind": "end missing->overflow",
+"old": "    ■ missing",
+"new": "    ■ overflow"
+},
+{
+"file": "log_upload.rails",
+"line": 17,
+"control": "reserve",
+"kind": "end overflow->missing",
+"old": "    ■ overflow",
+"new": "    ■ missing"
+},
+{
+"file": "log_upload.rails",
+"line": 18,
+"control": "reserve",
+"kind": "end too_large->missing",
+"old": "    ■ too_large",
+"new": "    ■ missing"
+},
+{
+"file": "log_upload.rails",
+"line": 19,
+"control": "reserve",
+"kind": "end inconsistent->missing",
+"old": "    ■ inconsistent",
+"new": "    ■ missing"
+},
+{
+"file": "log_upload.rails",
+"line": 22,
+"control": "reserve",
+"kind": "inconsistent->missing",
+"old": "│ ? w.first ≠ q.files.current ∨ w.limit ≠ q.files.size → ■ inconsistent",
+"new": "│ ? w.first ≠ q.files.current ∨ w.limit ≠ q.files.size → ■ missing"
+},
+{
+"file": "log_upload.rails",
+"line": 22,
+"control": "reserve",
+"kind": "no guard",
+"old": "│ ? w.first ≠ q.files.current ∨ w.limit ≠ q.files.size → ■ inconsistent",
+"new": null
+},
+{
+"file": "log_upload.rails",
+"line": 22,
+"control": "reserve",
+"kind": "≠ -> =",
+"old": "│ ? w.first ≠ q.files.current ∨ w.limit ≠ q.files.size → ■ inconsistent",
+"new": "│ ? w.first = q.files.current ∨ w.limit ≠ q.files.size → ■ inconsistent"
+},
+{
+"file": "log_upload.rails",
+"line": 22,
+"control": "reserve",
+"kind": "≠ -> =",
+"old": "│ ? w.first ≠ q.files.current ∨ w.limit ≠ q.files.size → ■ inconsistent",
+"new": "│ ? w.first ≠ q.files.current ∨ w.limit = q.files.size → ■ inconsistent"
+},
+{
+"file": "log_upload.rails",
+"line": 22,
+"control": "reserve",
+"kind": "∨ -> ∧",
+"old": "│ ? w.first ≠ q.files.current ∨ w.limit ≠ q.files.size → ■ inconsistent",
+"new": "│ ? w.first ≠ q.files.current ∧ w.limit ≠ q.files.size → ■ inconsistent"
+},
+{
+"file": "log_upload.rails",
+"line": 23,
+"control": "reserve",
+"kind": "missing->overflow",
+"old": "│ Δ jobs.pending(q.pool.directory, key): found {h} │ missing → ■ missing",
+"new": "│ Δ jobs.pending(q.pool.directory, key): found {h} │ missing → ■ overflow"
+},
+{
+"file": "log_upload.rails",
+"line": 26,
+"control": "reserve",
+"kind": "inconsistent->missing",
+"old": "│ ├ missing      → ■ inconsistent",
+"new": "│ ├ missing      → ■ missing"
+},
+{
+"file": "log_upload.rails",
+"line": 27,
+"control": "reserve",
+"kind": "inconsistent->missing",
+"old": "│ └ inconsistent → ■ inconsistent",
+"new": "│ └ inconsistent → ■ missing"
+},
+{
+"file": "log_upload.rails",
+"line": 28,
+"control": "reserve",
+"kind": "overflow->missing",
+"old": "│ Δ schedule.deadline(now, h.delay): at │ overflow → ■ overflow",
+"new": "│ Δ schedule.deadline(now, h.delay): at │ overflow → ■ missing"
+},
+{
+"file": "log_upload.rails",
+"line": 28,
+"control": "reserve",
+"kind": "no call",
+"old": "│ Δ schedule.deadline(now, h.delay): at │ overflow → ■ overflow",
+"new": null
+},
+{
+"file": "log_upload.rails",
+"line": 29,
+"control": "reserve",
+"kind": "first slot",
+"old": "│ op := space.operation.put {len(q.tubes.labels[slot].name), size}",
+"new": "│ op := space.operation.put {len(q.tubes.labels[0].name), size}"
+},
+{
+"file": "log_upload.rails",
+"line": 32,
+"control": "reserve",
+"kind": "inconsistent->missing",
+"old": "│ ├ invalid_name            → ■ inconsistent",
+"new": "│ ├ invalid_name            → ■ missing"
+},
+{
+"file": "log_upload.rails",
+"line": 33,
+"control": "reserve",
+"kind": "too_large->missing",
+"old": "│ ├ too_large               → ■ too_large",
+"new": "│ ├ too_large               → ■ missing"
+},
+{
+"file": "log_upload.rails",
+"line": 34,
+"control": "reserve",
+"kind": "inconsistent->missing",
+"old": "│ ├ inconsistent            → ■ inconsistent",
+"new": "│ ├ inconsistent            → ■ missing"
+}
+]

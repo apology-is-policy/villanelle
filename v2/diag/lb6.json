@@ -1,0 +1,306 @@
+[
+{
+"file": "log_capture.rails",
+"line": 14,
+"control": "read",
+"kind": "missing->inconsistent",
+"old": "│ Δ jobs.read(pool.directory, key): found {j} │ missing → ■ missing",
+"new": "│ Δ jobs.read(pool.directory, key): found {j} │ missing → ■ inconsistent"
+},
+{
+"file": "log_capture.rails",
+"line": 17,
+"control": "read",
+"kind": "inconsistent->missing",
+"old": "│ ├ missing      → ■ inconsistent",
+"new": "│ ├ missing      → ■ missing"
+},
+{
+"file": "log_capture.rails",
+"line": 18,
+"control": "read",
+"kind": "inconsistent->missing",
+"old": "│ └ inconsistent → ■ inconsistent",
+"new": "│ └ inconsistent → ■ missing"
+},
+{
+"file": "log_capture.rails",
+"line": 19,
+"control": "read",
+"kind": "first slot",
+"old": "│ Δ inspect.read_ticket(pool, tubes.states[slot], key)",
+"new": "│ Δ inspect.read_ticket(pool, tubes.states[0], key)"
+},
+{
+"file": "log_capture.rails",
+"line": 21,
+"control": "read",
+"kind": "inconsistent->missing",
+"old": "│ ├ missing      → ■ inconsistent",
+"new": "│ ├ missing      → ■ missing"
+},
+{
+"file": "log_capture.rails",
+"line": 22,
+"control": "read",
+"kind": "inconsistent->missing",
+"old": "│ └ inconsistent → ■ inconsistent",
+"new": "│ └ inconsistent → ■ missing"
+},
+{
+"file": "log_capture.rails",
+"line": 23,
+"control": "read",
+"kind": "inconsistent->missing",
+"old": "│ Δ convert.encode(value, len(j.data), removed): encoded {r} │ invalid → ■ inconsistent",
+"new": "│ Δ convert.encode(value, len(j.data), removed): encoded {r} │ invalid → ■ missing"
+},
+{
+"file": "log_capture.rails",
+"line": 24,
+"control": "read",
+"kind": "first slot",
+"old": "│ ■ found {r, tubes.labels[slot].name, j.data}",
+"new": "│ ■ found {r, tubes.labels[0].name, j.data}"
+},
+{
+"file": "log_job.rails",
+"line": 19,
+"control": "encode",
+"kind": "no guard",
+"old": "│ ? j.id = 0 ∨ j.ttr = 0 ∨ length > 2147483645 → ■ invalid",
+"new": null
+},
+{
+"file": "log_job.rails",
+"line": 19,
+"control": "encode",
+"kind": "= -> ≠",
+"old": "│ ? j.id = 0 ∨ j.ttr = 0 ∨ length > 2147483645 → ■ invalid",
+"new": "│ ? j.id ≠ 0 ∨ j.ttr = 0 ∨ length > 2147483645 → ■ invalid"
+},
+{
+"file": "log_job.rails",
+"line": 19,
+"control": "encode",
+"kind": "= -> ≠",
+"old": "│ ? j.id = 0 ∨ j.ttr = 0 ∨ length > 2147483645 → ■ invalid",
+"new": "│ ? j.id = 0 ∨ j.ttr ≠ 0 ∨ length > 2147483645 → ■ invalid"
+},
+{
+"file": "log_job.rails",
+"line": 19,
+"control": "encode",
+"kind": "> -> ≥",
+"old": "│ ? j.id = 0 ∨ j.ttr = 0 ∨ length > 2147483645 → ■ invalid",
+"new": "│ ? j.id = 0 ∨ j.ttr = 0 ∨ length ≥ 2147483645 → ■ invalid"
+},
+{
+"file": "log_job.rails",
+"line": 19,
+"control": "encode",
+"kind": "∨ -> ∧",
+"old": "│ ? j.id = 0 ∨ j.ttr = 0 ∨ length > 2147483645 → ■ invalid",
+"new": "│ ? j.id = 0 ∧ j.ttr = 0 ∨ length > 2147483645 → ■ invalid"
+},
+{
+"file": "log_job.rails",
+"line": 19,
+"control": "encode",
+"kind": "∨ -> ∧",
+"old": "│ ? j.id = 0 ∨ j.ttr = 0 ∨ length > 2147483645 → ■ invalid",
+"new": "│ ? j.id = 0 ∨ j.ttr = 0 ∧ length > 2147483645 → ■ invalid"
+},
+{
+"file": "log_job.rails",
+"line": 22,
+"control": "encode",
+"kind": "no assignment",
+"old": "│ ┆ state ← 0",
+"new": null
+},
+{
+"file": "log_job.rails",
+"line": 23,
+"control": "encode",
+"kind": "no assignment",
+"old": "│ ┆ deadline ← 0",
+"new": null
+},
+{
+"file": "log_publish.rails",
+"line": 17,
+"control": "update",
+"kind": "missing->written",
+"old": "│ ├ missing      → ■ missing",
+"new": "│ ├ missing      → ■ written"
+},
+{
+"file": "log_publish.rails",
+"line": 18,
+"control": "update",
+"kind": "inconsistent->written",
+"old": "│ └ inconsistent → ■ inconsistent",
+"new": "│ └ inconsistent → ■ written"
+},
+{
+"file": "log_publish.rails",
+"line": 20,
+"control": "update",
+"kind": "written->missing",
+"old": "│ ├ written      → ■ written",
+"new": "│ ├ written      → ■ missing"
+},
+{
+"file": "log_publish.rails",
+"line": 21,
+"control": "update",
+"kind": "inconsistent->written",
+"old": "│ ├ inconsistent → ■ inconsistent",
+"new": "│ ├ inconsistent → ■ written"
+},
+{
+"file": "log_publish.rails",
+"line": 22,
+"control": "update",
+"kind": "no_space->written",
+"old": "│ ├ no_space     → ■ no_space",
+"new": "│ ├ no_space     → ■ written"
+},
+{
+"file": "log_publish.rails",
+"line": 23,
+"control": "update",
+"kind": "invalid->written",
+"old": "│ ├ invalid      → ■ invalid",
+"new": "│ ├ invalid      → ■ written"
+},
+{
+"file": "log_publish.rails",
+"line": 24,
+"control": "update",
+"kind": "failed->written",
+"old": "│ └ failed       → ■ failed",
+"new": "│ └ failed       → ■ written"
+},
+{
+"file": "log_publish.rails",
+"line": 35,
+"control": "full",
+"kind": "inconsistent->written",
+"old": "│ ? number = 0 ∨ number > 2147483647 → ■ inconsistent",
+"new": "│ ? number = 0 ∨ number > 2147483647 → ■ written"
+},
+{
+"file": "log_publish.rails",
+"line": 35,
+"control": "full",
+"kind": "no guard",
+"old": "│ ? number = 0 ∨ number > 2147483647 → ■ inconsistent",
+"new": null
+},
+{
+"file": "log_publish.rails",
+"line": 35,
+"control": "full",
+"kind": "= -> ≠",
+"old": "│ ? number = 0 ∨ number > 2147483647 → ■ inconsistent",
+"new": "│ ? number ≠ 0 ∨ number > 2147483647 → ■ inconsistent"
+},
+{
+"file": "log_publish.rails",
+"line": 35,
+"control": "full",
+"kind": "> -> ≥",
+"old": "│ ? number = 0 ∨ number > 2147483647 → ■ inconsistent",
+"new": "│ ? number = 0 ∨ number ≥ 2147483647 → ■ inconsistent"
+},
+{
+"file": "log_publish.rails",
+"line": 35,
+"control": "full",
+"kind": "∨ -> ∧",
+"old": "│ ? number = 0 ∨ number > 2147483647 → ■ inconsistent",
+"new": "│ ? number = 0 ∧ number > 2147483647 → ■ inconsistent"
+},
+{
+"file": "log_publish.rails",
+"line": 36,
+"control": "full",
+"kind": "false -> true",
+"old": "│ Δ snapshot.read(pool, tubes, key, false)",
+"new": "│ Δ snapshot.read(pool, tubes, key, true)"
+},
+{
+"file": "log_publish.rails",
+"line": 38,
+"control": "full",
+"kind": "missing->written",
+"old": "│ ├ missing      → ■ missing",
+"new": "│ ├ missing      → ■ written"
+},
+{
+"file": "log_publish.rails",
+"line": 39,
+"control": "full",
+"kind": "inconsistent->written",
+"old": "│ └ inconsistent → ■ inconsistent",
+"new": "│ └ inconsistent → ■ written"
+},
+{
+"file": "log_publish.rails",
+"line": 40,
+"control": "full",
+"kind": "inconsistent->written",
+"old": "│ Δ jobs.edit(~pool.directory, key): found {j} │ missing → ■ inconsistent",
+"new": "│ Δ jobs.edit(~pool.directory, key): found {j} │ missing → ■ written"
+},
+{
+"file": "log_publish.rails",
+"line": 43,
+"control": "full",
+"kind": "inconsistent->written",
+"old": "│ ├ inconsistent → ■ inconsistent",
+"new": "│ ├ inconsistent → ■ written"
+},
+{
+"file": "log_publish.rails",
+"line": 44,
+"control": "full",
+"kind": "no_space->written",
+"old": "│ ├ no_space     → ■ no_space",
+"new": "│ ├ no_space     → ■ written"
+},
+{
+"file": "log_publish.rails",
+"line": 45,
+"control": "full",
+"kind": "invalid->written",
+"old": "│ ├ invalid      → ■ invalid",
+"new": "│ ├ invalid      → ■ written"
+},
+{
+"file": "log_publish.rails",
+"line": 46,
+"control": "full",
+"kind": "failed->written",
+"old": "│ └ failed       → ■ failed",
+"new": "│ └ failed       → ■ written"
+},
+{
+"file": "log_publish.rails",
+"line": 47,
+"control": "full",
+"kind": "no assignment",
+"old": "│ j.file ← number",
+"new": null
+},
+{
+"file": "log_publish.rails",
+"line": 48,
+"control": "full",
+"kind": "end written->missing",
+"old": "│ ■ written",
+"new": "│ ■ missing"
+}
+]
