@@ -9943,6 +9943,62 @@ that a linker can give it, the sort is over 1.2 times Rust in 4 of 864 ratios, o
 EPYC 7763. And the machine code of a small loop was looked at on x86-64 and AArch64 with
 Clang, not with another compiler of the module.
 
+### 11.13 Batch 610: the evidence for the exit of phase 5 and the kernels on Linux
+
+*22 December 2026.* The batch closes RB7, RC61, RC62, RC63, RD9, RS59, RS63 and RS64,
+and records what is left of RB38. The generator of slice 5 writes exchanges, block moves
+and generic code. Section 12 takes the exit of phase 5 apart. The section of each
+finding says what was wrong and which tests hold it.
+
+Each of the ten commits before this record was tested by itself on hosted Linux
+machines. They passed 1,629, 1,630, 1,637, 1,639, 1,642, 1,643, 1,644, 1,647, 1,652 and
+1,662 tests with 0 failures, the first nine in `51136074328` and the tenth in
+`51144828118`.
+
+The gate on macOS ran in ten parts on the last tree of the crate, with 1,659 tests and 0
+failures. GitHub had no Arm Mac free, so all of it ran on Intel Macs: parts 5 to 9 in
+`51144840808`, and parts 0 to 4, the lints, the conformance suite and the bridge crate in
+`51153218011`. The jobs of the first run that asked for an Arm Mac were cancelled without
+one, so no test of this tree has run on an Arm Mac.
+
+The twenty campaigns ran twice. The first run (`51130992331`) was of the ninth commit's
+code, and its campaign of 10,000 programs of slice 5 failed: the checker did not decide
+eight of them. That is RC63 (section 5). The published checker does not decide them
+either, and no campaign before this batch had such programs. The tenth commit repairs
+it. The second run (`51144834530`) is of that code and is compared with batch 600's
+(`51046506438`). None of its twenty reports has a finding. What differs has three
+causes:
+
+- *The generator.* Programs of slice 5 with exchanges and block moves are other programs
+  than before. The checker accepts all 10,000 of the wide campaign, with 1,999,230 runs,
+  and 1,259 generic programs beside them, with 50,360 runs. The mutants of forty
+  programs are 21,188, where they were 20,744, and every mutant with a stuck run is
+  refused. Six of the forty seeds have a generic program beside theirs. Its 240 runs
+  give what the model says, and of its 45 mutants none that is accepted at the abstract
+  types is refused or stuck at a type.
+- *The checker* (RC61, RC62, RC63). In slices 1 to 4 every verdict, run and count of a
+  program is as before, and so is the number of questions. The search tries up to 0.3 %
+  more candidates in slices 2 to 4, by the axioms for equal operations. In slice 5 four
+  more mutants that leave out an arm are accepted (104 of 671, where it was 100): the
+  checker proves now that the arm cannot be reached.
+- *The harness* (RB7). The compiled runs of slices 2, 3 and 4 make 40,710, 47,112 and
+  154,248 allocations, where they made 28,680, 32,506 and 108,342. The same code without
+  the storage of given texts makes the old numbers exactly (`51135232033`).
+
+The new lines of the checker and the readers were broken one at a time, 61 breaks
+(`51136756856`). Tests saw 49. The other twelve are settled in the tenth commit, eleven
+by new tests or by removing the line and one by a reason (oracle, section 16.647).
+
+The kernels of phase 4 were timed on twelve Linux machines, and three forms of `take` on
+27 (`experiments/phase_four`). The library's sort was timed with one LLVM on both sides
+(`51047519075`, `experiments/collections_review/powersort_native/same_llvm`).
+
+Four things are not shown. The sort of reversed records takes 1.23 times Rust's time on
+an EPYC 9V45 (RB38, open). The kernels have not been timed on an Apple M2 since `take`
+changed. A fixture of the port with every call written out is still refused at [J6]
+(RC60). And generic code is generated for the operations of vectors alone, with no maps,
+tasks or cells in it.
+
 ## 12. The exit of phase 5
 
 *22 December 2026.* The [plan](../redesign-plan.md) ends phase 5 with one sentence:

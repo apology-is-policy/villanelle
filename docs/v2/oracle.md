@@ -22128,7 +22128,12 @@ leave what `Vec::swap`, or `Vec::remove` and `Vec::insert`, leave.
 `v2/tests/generated_moves.rs` counts the programs and runs the campaigns of seeds 14
 and 19 with their mutants and their compiled code.
 
-@CAMPAIGN
+**Campaigns.** The wide campaign of slice 5 ran with the moves for the first time and did
+not decide eight of its 10,000 programs, each with a chain of moves on one vector
+(`51130992331`). That was finding RC63 (section 16.647). With its repair the checker
+accepts all 10,000, and their 1,999,230 runs agree in the two semantics (`51144834530`).
+Forty programs have 21,188 mutants, where they had 20,744. The checker rejects each of
+the 2,414 for which a run is stuck.
 
 **Audit.** The hundred explained mutants of slice 5 were drawn again
 (`v2/tests/audit/slice5.txt`). Eight of the first forty programs changed. Twenty
