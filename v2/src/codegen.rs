@@ -1019,14 +1019,16 @@ fn is_c_scalar_by_val(program: &Program, ty: &Type) -> bool {
 }
 
 /// The attributes of a parameter of a control that holds a borrow (`&τ` or
-/// `&~τ`) of a scalar, a string, a vector, a map or a struct: `align` and
-/// `dereferenceable` of the borrowed value. The value it borrows is a place
+/// `&~τ`) of a scalar, a string, a vector, a map or a value of data: `align`
+/// and `dereferenceable` of the borrowed value. The value it borrows is a place
 /// that outlives the call, and no statement of the call frees it, since what
 /// the callee may do to it goes through the borrow ([B1]): a write or a push
 /// changes it in place. LLVM may then load from it ahead of a test, as it
 /// hoists the data and the length of a borrowed vector out of a loop whose
 /// body is not sure to run (review RB6), and a field of a borrowed struct
-/// out of a loop that reads it behind a test (oracle section 16.211). Sizes
+/// out of a loop that reads it behind a test (oracle section 16.211). A
+/// variant and an outcome have room for the payload of each alternative,
+/// whichever they hold, so the whole of one may be read (16.638). Sizes
 /// are those of the layout of the crate (`type_size_align`), which takes a
 /// pointer for eight bytes.
 fn borrow_attributes(program: &Program, ty: &Type, usize_bits: u32) -> String {
@@ -1046,7 +1048,9 @@ fn borrow_attributes(program: &Program, ty: &Type, usize_bits: u32) -> String {
         | Type::String
         | Type::Vector(_)
         | Type::Map(..)
-        | Type::Struct(..) => {
+        | Type::Struct(..)
+        | Type::Variant(..)
+        | Type::Outcome(..) => {
             let (size, align) = type_size_align(program, inner, usize_bits);
             format!("align {align} dereferenceable({size}) ")
         }

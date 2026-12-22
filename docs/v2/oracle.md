@@ -3496,7 +3496,7 @@ call, and nothing that the call does frees it, since the callee reaches it
 only through the borrow ([B1]), and a write or a push changes it in place.
 Both loads of the vector then leave the loop. A borrow of a struct, a variant
 or an outcome carries none yet (a struct does since 14 December, section
-16.211).
+16.211, and the others since 22 December, section 16.638).
 `a_borrowed_parameter_is_aligned_and_dereferenceable_for_the_call_rb6`
 asks for the attributes of seven
 parameters at both widths, in the control and its entry; four breaks each
@@ -8824,7 +8824,7 @@ its C entry, as one that borrows a scalar, a string, a vector or a map
 does since section 16.34 (`borrow_attributes`). The reason is the one
 given there: what it borrows is a place that outlives the call, and
 nothing that the call does frees it. A borrow of a variant or of an
-outcome carries none yet.
+outcome carries them since 22 December (section 16.638).
 
 The attribute promises LLVM that so many bytes may be read, so a size
 greater than the struct's would be a wrong promise.
@@ -22025,6 +22025,24 @@ mutants left the draw and twenty came in, 17 of them equivalent and three valid.
 mutant of the hundred shows a gap of the checker.
 
 The code asked no question of the specification.
+
+### 16.638 A borrowed variant or outcome is dereferenceable, 22 December 2026
+
+A parameter of a control that borrows a variant or an outcome carries the `align` and
+the `dereferenceable` of its whole size, as one that borrows a struct does since
+section 16.211 (`borrow_attributes`). Such a value has room for the payload of each
+alternative, whichever it holds, so all of it may be read. One without a payload in
+any alternative is an `i32`.
+
+`a_borrowed_variant_or_outcome_is_dereferenceable_for_its_size`
+(`v2/tests/borrowed_variant_attributes.rs`) asks three things to agree for three
+variants and two outcomes at both widths, as the test of section 16.211 does: the
+size and the alignment of the type in C, the size that LLVM gives it, and the
+attributes. A C host calls a control on each at `-O0` and `-O2`, and one of them
+reads the last field of the largest payload. An exclusive borrow has the attributes
+beside its `noalias`. Five faults each fail it: no attribute, the size plus one, the
+alignment of a pointer for each, the size of the tag, and the size of the smaller
+payload. No time was measured.
 
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
