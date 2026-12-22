@@ -60,6 +60,10 @@ const ABSTRACT_FIELDS: [(&str, BorrowMode); 2] = [
 /// calls itself at a larger type would otherwise make instances without end.
 pub(super) const MAX_INSTANCES: usize = 256;
 
+/// The [U25] limit of the concrete trait profile (docs/traits.md).
+/// Abstract witnesses are built after the concrete implementations.
+const MAX_IMPLEMENTATIONS: usize = 1024;
+
 #[derive(Clone, Debug)]
 pub(super) struct Template {
     generics: Vec<Generic>,
@@ -663,6 +667,15 @@ impl Instances {
                 line,
                 "U25",
                 format!("`{trait_name}` is implemented for `{ty}` twice"),
+            );
+        }
+        if self.implementations.len() >= MAX_IMPLEMENTATIONS {
+            return fail(
+                line,
+                "U25",
+                format!(
+                    "a program has at most {MAX_IMPLEMENTATIONS} concrete trait implementations"
+                ),
             );
         }
         let mut sizes = HashMap::new();

@@ -4111,3 +4111,47 @@ pub control bound() ■ answer {n:u32}
         refused_rs29(&entry, &wrong, "W6", "implementation needs an owned type");
     }
 }
+
+fn concrete_rows_rs46(from: usize, to: usize, trait_name: &str) -> String {
+    let mut defs = String::new();
+    for i in from..to {
+        defs.push_str(&format!("struct row{i} {{v:u32}}\n\nimplement {trait_name} for row{i}\n│ type item := u32\n╵\n\n"));
+    }
+    defs
+}
+
+#[test]
+fn the_implementation_limit_counts_concrete_targets_but_not_abstract_witnesses_rs46() {
+    let entry = caller_rs29("");
+    let lib = format!(
+        "pub trait key\n│ type item\n╵\n\n{}control unused<p: iterator>(source: p) ■ done\n│ ■ done\n╵\n\n{}",
+        concrete_rows_rs46(0, 1024, "key"),
+        library_rs29("│ ■ answer {7}")
+    );
+    done_and_accepted_rs29(&entry, &lib);
+    let next = concrete_rows_rs46(1024, 1025, "key");
+    refused_rs29(
+        &entry,
+        &format!("{lib}\n{next}"),
+        "U25",
+        "at most 1024 concrete trait implementations",
+    );
+}
+
+#[test]
+fn the_implementation_limit_is_shared_by_the_files_of_the_program_rs46() {
+    let lib = format!(
+        "pub trait key\n│ type item\n╵\n\n{}{}",
+        concrete_rows_rs46(0, 512, "key"),
+        library_rs29("│ ■ answer {7}")
+    );
+    let entry = caller_rs29(&concrete_rows_rs46(512, 1024, "unit.key"));
+    done_and_accepted_rs29(&entry, &lib);
+    let last = "trait extra\n│ type n\n╵\n\nimplement extra for row512\n│ type n := u32\n╵";
+    refused_rs29(
+        &format!("{entry}\n\n{last}"),
+        &lib,
+        "U25",
+        "at most 1024 concrete trait implementations",
+    );
+}
