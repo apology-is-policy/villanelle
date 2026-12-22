@@ -13,6 +13,8 @@ static int write_all(int fd, const unsigned char *data, size_t count) {
         ssize_t n = write(fd, data, count);
         if (n < 0 && errno == EINTR)
             continue;
+        if (!n)
+            errno = EIO;
         if (n <= 0)
             return -1;
         data += n;
@@ -45,14 +47,20 @@ int32_t vn2_ext_queue_writer_create(uint32_t number, uint32_t limit, const vn2_s
         return VN2_QUEUE_WRITER_CREATE_FAILED;
     int fd = openat(root, path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0400);
     if (fd < 0) {
-        int exists = errno == EEXIST;
+        int error = errno;
         free(file);
-        return exists ? VN2_QUEUE_WRITER_CREATE_EXISTS : VN2_QUEUE_WRITER_CREATE_FAILED;
+        if (error == ENOSPC)
+            return VN2_QUEUE_WRITER_CREATE_NO_SPACE;
+        return error == EEXIST ? VN2_QUEUE_WRITER_CREATE_EXISTS : VN2_QUEUE_WRITER_CREATE_FAILED;
     }
     if (prepare(fd, limit, header) < 0) {
-        close(fd);
-        unlinkat(root, path, 0);
+        /* A retry needs both the descriptor and the file gone. */
+        int full = errno == ENOSPC;
+        int closed = close(fd) == 0;
+        int removed = unlinkat(root, path, 0) == 0;
         free(file);
+        if (full && closed && removed)
+            return VN2_QUEUE_WRITER_CREATE_NO_SPACE;
         return VN2_QUEUE_WRITER_CREATE_FAILED;
     }
     *file = (struct writer){.fd = fd, .limit = limit, .used = 4};

@@ -15,7 +15,7 @@ static const unsigned char version[] = {7, 0, 0, 0};
 
 enum {
     OK, ALLOCATE, OPEN, NO_SPACE, ZERO, SEEK, NO_HEADER, PARTIAL_HEADER,
-    INTERRUPT, SHORT, TRIM, CLOSE, CLEANUP
+    INTERRUPT, SHORT, TRIM, CLOSE, CLEANUP, FULL_OPEN, FULL_CLOSE, WRITE_ERROR, STALE
 };
 
 static void *allocate(size_t size) {
@@ -38,8 +38,8 @@ static int acquire(int dir, const char *name, int flags, mode_t mode) {
     CHECK(dir >= 0 && dir == queue_directory_fd() && descriptor < 0);
     CHECK((flags & O_ACCMODE) == O_WRONLY && (flags & O_CREAT) && (flags & O_EXCL));
     CHECK((flags & O_CLOEXEC) && (flags & O_NOFOLLOW) && mode == 0400);
-    if (fault == OPEN) {
-        errno = EACCES;
+    if (fault == OPEN || fault == FULL_OPEN) {
+        errno = fault == OPEN ? EACCES : ENOSPC;
         return -1;
     }
     descriptor = openat(dir, name, flags, mode);
@@ -50,7 +50,7 @@ static int retire(int fd) {
     CHECK(fd >= 0 && fd == descriptor && close(fd) == 0);
     descriptor = -1;
     errno = EIO;
-    return fault == CLOSE ? -1 : 0;
+    return fault == CLOSE || fault == FULL_CLOSE ? -1 : 0;
 }
 
 static int discard(int dir, const char *name, int flags) {
@@ -80,9 +80,16 @@ static ssize_t transfer(int fd, const void *data, size_t count) {
         errno = EINTR;
         return -1;
     }
-    if (!header && fault == ZERO)
+    if (!header && (fault == ZERO || fault == STALE)) {
+        if (fault == STALE)
+            errno = ENOSPC;
         return 0;
-    if ((fault == NO_SPACE && calls == 2) || fault == CLEANUP ||
+    }
+    if (fault == WRITE_ERROR) {
+        errno = EIO;
+        return -1;
+    }
+    if ((fault == NO_SPACE && calls == 2) || fault == CLEANUP || fault == FULL_CLOSE ||
         (header && (fault == NO_HEADER || (fault == PARTIAL_HEADER && count < 4)))) {
         errno = ENOSPC;
         return -1;
@@ -164,6 +171,23 @@ static void reject(uint32_t number, uint32_t limit, size_t size) {
     CHECK(!file && !allocations && descriptor < 0);
 }
 
+/* Reporting no space allows another request to try this number.
+ * Require that the first attempt left no file or writer behind. */
+static void refusal(int error, int32_t expected) {
+    vn2_slice data = {version, 4};
+    void *file = NULL;
+    snprintf(path, sizeof path, "%s/binlog.9", scratch);
+    fault = error;
+    header = calls = removes = trims = 0;
+    CHECK(vn2_ext_queue_writer_create(9, 4097, &data, &file) == expected);
+    CHECK(!file && !allocations && descriptor < 0 && !trims);
+    CHECK(removes == (error != FULL_OPEN && error != OPEN));
+    if (error == CLEANUP)
+        CHECK(unlink(path) == 0);
+    CHECK(access(path, F_OK) < 0 && errno == ENOENT);
+    fault = OK;
+}
+
 int main(void) {
     alarm(10);
     CHECK(mkdtemp(scratch));
@@ -193,6 +217,15 @@ int main(void) {
     }
     start(9, 4097, 0, CLEANUP, VN2_START_CREATE_FAILED);
     CHECK(removes == 1 && unlink(path) == 0);
+    refusal(FULL_OPEN, VN2_QUEUE_WRITER_CREATE_NO_SPACE);
+    refusal(NO_SPACE, VN2_QUEUE_WRITER_CREATE_NO_SPACE);
+    refusal(NO_HEADER, VN2_QUEUE_WRITER_CREATE_NO_SPACE);
+    refusal(PARTIAL_HEADER, VN2_QUEUE_WRITER_CREATE_NO_SPACE);
+    refusal(OPEN, VN2_QUEUE_WRITER_CREATE_FAILED);
+    refusal(STALE, VN2_QUEUE_WRITER_CREATE_FAILED);
+    refusal(WRITE_ERROR, VN2_QUEUE_WRITER_CREATE_FAILED);
+    refusal(FULL_CLOSE, VN2_QUEUE_WRITER_CREATE_FAILED);
+    refusal(CLEANUP, VN2_QUEUE_WRITER_CREATE_FAILED);
     start(9, 4097, 0, INTERRUPT, VN2_START_READY);
     CHECK(calls == 6);
     contents(8192);
