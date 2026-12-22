@@ -1091,3 +1091,12 @@ fn the_first_client_finds_every_recovered_tube_and_vacant_slot() {
         132,
     );
 }
+
+#[test]
+fn the_listener_waits_for_the_journal_before_announcing_the_address() {
+    check_transport(
+        "tests/beanstalkd/log_listener.rails",
+        include_str!("beanstalkd/log_listener.rails"),
+        118,
+    );
+}
