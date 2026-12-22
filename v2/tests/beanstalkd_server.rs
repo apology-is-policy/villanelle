@@ -11,6 +11,8 @@ mod draining;
 mod endpoints;
 #[path = "../applications/beanstalkd/tests/half_close.rs"]
 mod half_close;
+#[path = "../applications/beanstalkd/tests/held.rs"]
+mod held;
 #[path = "../applications/beanstalkd/tests/observer.rs"]
 mod observer;
 #[path = "../applications/beanstalkd/tests/offer_order.rs"]
@@ -245,4 +247,55 @@ fn the_sender_reoffers_the_same_suffix_after_timeout_and_deletion() {
         );
     }
     fs::remove_dir_all(dir).unwrap();
+}
+
+/// The programs beside this suite, which start servers and compare them with
+/// the original, are compiled by hand or by a script. Each compiles without a
+/// warning, as the README compiles them. A function that one of them does not
+/// use, in a file that several include, is a warning.
+#[test]
+fn the_programs_beside_the_suite_compile_without_a_warning() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("applications/beanstalkd/tests");
+    let out = std::env::temp_dir().join(format!("vn2_programs_{}", std::process::id()));
+    fs::create_dir(&out).unwrap();
+    let mut programs = Vec::new();
+    for entry in fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_some_and(|extension| extension == "rs") {
+            let text = fs::read_to_string(&path).unwrap();
+            // Some use the crate, whose library a suite cannot name.
+            if text.contains("fn main(") && !text.contains("villanelle_v2") {
+                programs.push(path);
+            }
+        }
+    }
+    programs.sort();
+    assert!(programs.len() >= 30, "{programs:?}");
+    let compiled = |path: &std::path::PathBuf| {
+        let name = path.file_stem().unwrap();
+        let result = Command::new("rustc")
+            .args(["--edition", "2024", "-D", "warnings", "--emit", "metadata"])
+            .arg("-o")
+            .arg(out.join(name))
+            .arg(path)
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&result.stderr).into_owned();
+        (!result.status.success()).then(|| format!("{}\n{said}", path.display()))
+    };
+    let refused: Vec<String> = std::thread::scope(|scope| {
+        let part = |programs| {
+            scope.spawn(move || Vec::from_iter(<[_]>::iter(programs).filter_map(compiled)))
+        };
+        let parts: Vec<_> = programs
+            .chunks(programs.len().div_ceil(4))
+            .map(part)
+            .collect();
+        parts
+            .into_iter()
+            .flat_map(|part| part.join().unwrap())
+            .collect()
+    });
+    fs::remove_dir_all(&out).unwrap();
+    assert!(refused.is_empty(), "{}", refused.join("\n"));
 }
