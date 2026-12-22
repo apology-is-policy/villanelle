@@ -737,3 +737,12 @@ fn each_initial_log_writer_must_fall_in_the_range_before_creation() {
         182,
     );
 }
+
+#[test]
+fn each_log_writer_slot_keeps_its_position_through_reservations() {
+    check_transport(
+        "tests/beanstalkd/log_slot.rails",
+        include_str!("beanstalkd/log_slot.rails"),
+        113,
+    );
+}
