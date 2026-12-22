@@ -42,7 +42,9 @@ use std::time::{Duration, Instant};
 
 mod generics;
 mod rails_walks;
-pub use generics::{Counts as GenericCounts, source as generic_source};
+pub use generics::{
+    Counts as GenericCounts, campaign as generic_campaign, source as generic_source,
+};
 pub use rails_walks::{Counts as RailsWalkCounts, source as rails_walk_source};
 
 #[derive(Clone, Debug)]
