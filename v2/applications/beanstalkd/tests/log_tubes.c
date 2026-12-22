@@ -13,10 +13,11 @@ typedef __typeof__(((vn2_vec *)0)->len) Index;
 #include "segment.c"
 #undef vn2_ext_queue_segment
 
-static unsigned requests;
+static unsigned requests, expected_reads = 1;
+static int mixed;
 
 int32_t vn2_ext_queue_segment(uint32_t number, uint32_t limit, vn2_vec *out) {
-    CHECK(requests == 0 && number == 1 && limit == 4096);
+    CHECK(requests < expected_reads && number == requests + 1 && limit == 4096);
     requests++;
     return original_segment(number, limit, out);
 }
@@ -34,7 +35,7 @@ static const uint64_t expected[][9] = {
 static const char *names[] = {"default", "red", "green", "blue", "gold", "gone"};
 
 static void summary(size_t at, uint32_t writer, uint64_t next, vn2_vec *v) {
-    CHECK(writer == 2 && next == 10);
+    CHECK(writer == (mixed ? 3u : 2u) && next == 10);
     CHECK(at < sizeof expected / sizeof *expected);
     CHECK(v->len == 9 && !memcmp(v->data, expected[at], sizeof expected[at]));
     free(vn2_vec_storage(v, sizeof(uint64_t)));
@@ -55,11 +56,11 @@ static void inspect(size_t at, uint64_t id, int32_t want) {
     if (tag != want)
         fprintf(stderr, "%s job %llu expected %d got %d\n", names[at], (unsigned long long)id,
                 want, tag);
-    CHECK(tag == want && requests == 1);
+    CHECK(tag == want && requests == expected_reads);
     if (tag == VN2_INSPECT_SEEN) {
         summary(at, writer, next, &counts);
         int buried = id == 3 || id == 4 || id == 7;
-        CHECK(source == 1 && priority == id + (buried ? 20 : 100));
+        CHECK(source == (mixed && id >= 7 ? 2u : 1u) && priority == id + (buried ? 20 : 100));
         CHECK(count == (buried ? 2u : 0u));
         unsigned char body[] = {0, (unsigned char)('0' + id)};
         CHECK(data.len == sizeof body && !memcmp(data.data, body, sizeof body));
@@ -67,7 +68,8 @@ static void inspect(size_t at, uint64_t id, int32_t want) {
     } else if (tag == VN2_INSPECT_ABSENT) {
         summary(at, absent_writer, absent_next, &absent_counts);
     } else if (tag == VN2_INSPECT_INVALID) {
-        CHECK(invalid == 1 && bad_at == 187);
+        CHECK(invalid == expected_reads);
+        CHECK(bad_at == (expected_reads == 2 ? 362u : mixed ? 189u : 187u));
     } else {
         CHECK(tag == VN2_INSPECT_NO_TUBE || tag == VN2_INSPECT_ELSEWHERE);
     }
@@ -75,11 +77,19 @@ static void inspect(size_t at, uint64_t id, int32_t want) {
 
 int main(int argc, char **argv) {
     CHECK(argc == 3 && queue_directory_open(argv[1]) == 0);
-    if (!strcmp(argv[2], "bad")) {
+    mixed = !strcmp(argv[2], "mixed") || !strcmp(argv[2], "early") || !strcmp(argv[2], "late");
+    if (mixed && strcmp(argv[2], "early")) expected_reads = 2;
+    if (!strcmp(argv[2], "early")) {
+        inspect(1, 1, VN2_INSPECT_INVALID);
+        puts("Rejected file 1 at offset 189.");
+    } else if (!strcmp(argv[2], "late")) {
+        inspect(1, 1, VN2_INSPECT_INVALID);
+        puts("Rejected file 2 at offset 362.");
+    } else if (!strcmp(argv[2], "bad")) {
         inspect(1, 1, VN2_INSPECT_INVALID);
         puts("Rejected file 1 at offset 187.");
     } else {
-        CHECK(!strcmp(argv[2], "good"));
+        CHECK(!strcmp(argv[2], "good") || !strcmp(argv[2], "mixed"));
         inspect(0, 6, VN2_INSPECT_SEEN);
         inspect(1, 1, VN2_INSPECT_SEEN);
         inspect(1, 4, VN2_INSPECT_SEEN);
@@ -91,7 +101,7 @@ int main(int argc, char **argv) {
         inspect(1, 9, VN2_INSPECT_ABSENT);
         inspect(5, 2, VN2_INSPECT_NO_TUBE);
         inspect(3, 7, VN2_INSPECT_ELSEWHERE);
-        puts("Five tubes, seven jobs, next ID 10, next writer 2.");
+        printf("Five tubes, seven jobs, next ID 10, next writer %u.\n", mixed ? 3u : 2u);
     }
     CHECK(queue_directory_close() == 0);
 }

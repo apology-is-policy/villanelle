@@ -184,44 +184,86 @@ fn records(data: &[u8], version: u32, range: std::ops::Range<usize>, end: usize)
     assert!(data[at..].iter().all(|&b| b == 0));
 }
 
-fn compare(readers: &[OsString], dir: &Path, mut data: Vec<u8>) {
+fn run_readers(readers: &[OsString], root: &Path, mode: &str, line: &str) {
+    for reader in readers {
+        let out = Command::new(reader).arg(root).arg(mode).output().unwrap();
+        assert!(
+            out.status.success(),
+            "{reader:?} {mode}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert_eq!(out.stdout, line.as_bytes());
+        assert!(out.stderr.is_empty());
+    }
+}
+
+fn compare(readers: &[OsString], dir: &Path, first: &[u8], second: Option<&[u8]>) {
     if readers.is_empty() {
         return;
     }
     let damaged = dir.join("damaged");
     fs::create_dir(&damaged).unwrap();
-    // The full record for job 3 begins at 187. Its state byte follows
-    // the length, the name "blue" and 76 bytes of metadata.
-    let state = 187 + 4 + 4 + 76;
-    assert_eq!(data[state], 1);
-    data[state] = 255;
-    fs::write(damaged.join("binlog.1"), data).unwrap();
-    for reader in readers {
-        for (root, mode, line) in [
-            (
-                dir,
-                "good",
-                "Five tubes, seven jobs, next ID 10, next writer 2.\n",
-            ),
-            (damaged.as_path(), "bad", "Rejected file 1 at offset 187.\n"),
-        ] {
-            let out = Command::new(reader).arg(root).arg(mode).output().unwrap();
-            assert!(
-                out.status.success(),
-                "{reader:?} {mode}: {}",
-                String::from_utf8_lossy(&out.stderr)
-            );
-            assert_eq!(out.stdout, line.as_bytes());
-        }
+    // In both layouts corrupt the third full record, for job 3 in blue.
+    // In the mixed log also corrupt the later burial of that same ID.
+    let mut bad = first.to_vec();
+    let state = if second.is_some() {
+        189 + 8 + 4 + 76
+    } else {
+        187 + 4 + 4 + 76
+    };
+    assert_eq!(bad[state], 1);
+    bad[state] = 255;
+    fs::write(damaged.join("binlog.1"), bad).unwrap();
+    if let Some(data) = second {
+        run_readers(
+            readers,
+            dir,
+            "mixed",
+            "Five tubes, seven jobs, next ID 10, next writer 3.\n",
+        );
+        fs::write(damaged.join("binlog.2"), data).unwrap();
+        run_readers(
+            readers,
+            &damaged,
+            "early",
+            "Rejected file 1 at offset 189.\n",
+        );
+        fs::write(damaged.join("binlog.1"), first).unwrap();
+        let mut later = data.to_vec();
+        let update = 362 + 4 + 76;
+        assert_eq!(later[update], 3);
+        later[update] = 255;
+        fs::write(damaged.join("binlog.2"), later).unwrap();
+        run_readers(
+            readers,
+            &damaged,
+            "late",
+            "Rejected file 2 at offset 362.\n",
+        );
+        assert_eq!(fs::read(dir.join("binlog.2")).unwrap(), data);
+    } else {
+        run_readers(
+            readers,
+            dir,
+            "good",
+            "Five tubes, seven jobs, next ID 10, next writer 2.\n",
+        );
+        run_readers(readers, &damaged, "bad", "Rejected file 1 at offset 187.\n");
     }
+    assert_eq!(fs::read(dir.join("binlog.1")).unwrap(), first);
     fs::remove_dir_all(&damaged).unwrap();
     println!(
-        "{} {} checked the snapshot and rejected the damaged copy.",
+        "{} {} checked the snapshot and rejected {}.",
         readers.len(),
         if readers.len() == 1 {
             "reader"
         } else {
             "readers"
+        },
+        if second.is_some() {
+            "both damaged copies"
+        } else {
+            "the damaged copy"
         }
     );
 }
@@ -230,8 +272,8 @@ fn main() {
     let args: Vec<_> = env::args_os().collect();
     let mixed = args.get(2).is_some_and(|s| s == "--legacy");
     assert!(
-        args.len() >= 2 && (!mixed || args.len() == 4),
-        "usage: log_tubes UPSTREAM [READER ... | --legacy V1.4.6]"
+        args.len() >= 2 && (!mixed || args.len() >= 4),
+        "usage: log_tubes UPSTREAM [--legacy V1.4.6] [READER ...]"
     );
     let server = Path::new(&args[1]);
     let dir = env::temp_dir().join(format!("vn2_tubes_{}", std::process::id()));
@@ -245,9 +287,10 @@ fn main() {
         records(&data, 5, 0..7, 649);
         let current = fs::read(dir.join("binlog.2")).unwrap();
         records(&current, 7, 7..14, 614);
+        compare(&args[4..], &dir, &data, Some(&current));
     } else {
         records(&data, 7, 0..14, 1252);
-        compare(&args[2..], &dir, data);
+        compare(&args[2..], &dir, &data, None);
     }
     run(server, &dir, |p| {
         inspect(p, true, mixed);
