@@ -496,3 +496,13 @@ fn write_two_uploads_under_both_scheduler_choices_and_both_spawn_orders() {
         "132 two-client histories with both task choices and both spawn orders\n",
     );
 }
+
+#[test]
+fn stop_removing_files_at_the_first_failed_unlink() {
+    fixture(
+        "log_retire",
+        &["directory"],
+        Some("tests/beanstalkd/log_retire.rails"),
+        "22 file histories, 15 retries, one gap and rejected names\n",
+    );
+}
