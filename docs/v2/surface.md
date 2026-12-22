@@ -263,10 +263,12 @@ a continuation at the alternative's indentation. An outcome status follows
 the closing brace.
 `len(e)`, `clone(e)` and `old(x)` are written as calls, and `count` and
 `trim` in the method form, `s.count()` and `t.trim()` ([U12], [U19]), as
-the corpus writes them; both forms of each read as the same expression.
-`t.trim()` always means the built-in one. In a file with a function `trim`, or
-where a callable parameter has the name, `trim(t)` calls that one and is not
-rewritten (the author's choice of 20 December 2026). A
+the corpus writes them; both forms of each read as the same expression
+where nothing else has the name. The method form of `len`, `clone`, `count` and
+`trim` always means the built-in one. In a file with a function or control of
+the name, or where a callable parameter has it, the bare call `trim(t)` calls
+that one, and the formatter rewrites neither form into the other (the author's
+choice of 20 December 2026). A
 test whose condition is a chain of `∨`, or of `∧` where no `∨` stands
 outside brackets, breaks before an operator of the chain where its author
 broke it and where a line would pass the width; each line that goes on
@@ -740,6 +742,14 @@ block around it, because `d.a` implies that `d` ran ([K4]).
   | `x := Δ … arms` and `p ← Δ … arms` | [U26] |
   | A loop | `σ ▷ ℓ : ↻ ℓ(…) ⊢ φ {body under ⊤} ▸ …` ([U9]) |
 
+  `Δ f(ā) arms`, where `f` is a function with the result `bool`, is the decision
+  on a `bool` above, and `f` is looked up in the file of the decision, as in
+  `? f(ā)`. So is `Δ e arms` where `e` is a method, such as `flag.clone()`, or
+  `contents(c)` of a `cell<bool>`. Where `f` is an operation, its contract gives
+  the arms. A conversion of a float to an integer type is an operation, not a
+  test. Brackets around the call, or around the name of the import, change
+  nothing.
+
   The bind and the assignment look `ω` up in the same way, and both forms need
   the call to be the whole right side. The call runs once. The assignment is
   checked under its arm, so the old value of `p` must be gone by then ([O4]).
@@ -1096,7 +1106,8 @@ no `pub` of their own, and the host's declarations are written in source
   relative path. Diagnostics keep the path used to read the file. An empty
   path, a file that cannot be read, imports that form a cycle, two imports
   with one name, an import with the name of a declaration of its file, and a
-  name of an import used as a value or bound as one are errors, and so is a
+  name of an import used as a value (as an argument too, `trim(a)`) or bound as
+  one are errors, and so is a
   program of more than 256 files or 8 MiB of text. Every file of a program is
   read and checked, whether or not anything of it is called. The directives
   of a test are those of the entry file.
@@ -1129,7 +1140,9 @@ no `pub` of their own, and the host's declarations are written in source
   import, and `a.m` is an error for one. A host declaration is in one file of
   the program, and no other declaration of any file has its name. One with the
   name of a built-in operation (core, section 6.6) takes its place, as in a
-  core program.
+  core program. One with the name of a built-in expression, `clone` say, is
+  called by the bare call `clone(x)` in every file, where the call is a whole
+  statement, bind, assignment or decision; `x.clone()` stays the built-in one.
 
 One program of several files elaborates to one core program. The declarations
 of the entry file keep their names; a declaration of another file, and a
@@ -1707,3 +1720,5 @@ and what asked for it:
 | 22 December 2026 | [U6] assigns the single result of an operation to a place, as a bind does. | The author's choice of 20 December. `x ← cell(7)` made a cell where the file has a control `cell` (RS42, oracle 16.613). |
 | 22 December 2026 | Section 4 reserves `old`, `box` and `tasks` among the callables. | The author's choice of 20 December. A function `tasks` could be declared, and `tasks()` still made a task set (RS47, oracle 16.613). |
 | 22 December 2026 | [U24] and [U25] say which types may be an argument, a receiver and an associated type, and give the limit of 1,024 implementations. | Where no field and no control used the type, nothing checked it, and nothing counted the implementations (RS39, RS44 to RS46, oracle 16.613). |
+| 22 December 2026 | Section 3 has one rule for `len`, `clone`, `count` and `trim`: the method form is the built-in, a bare call the file's own. | The author's choice of 20 December (RS48, oracle 16.614). |
+| 22 December 2026 | [U6] says how a decision on a `bool` finds its function; [U21] refuses an import as an argument; [U23] covers a host control with the name of a built-in expression. | A decision in a library called the entry file's function, brackets changed which contract a call had, and formatting turned an error into a call (RS49 to RS54, oracle 16.614). |
