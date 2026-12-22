@@ -1,0 +1,74 @@
+import "log_tail.rails" as note
+import "log_upload.rails" as upload
+import "log_writers.rails" as view
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/log_insert.rails" as insert
+import "../../applications/beanstalkd/log_writers.rails" as series
+import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/tube_heads.rails" as heads
+import "../../applications/beanstalkd/tube_index.rails" as index
+
+┄ 1: the tracker has every head but no place for a ready one, so
+┄ it refuses a change only after it was made. 2: the job has no
+┄ time to run, which no record can say. 3: the name of the tube is
+┄ longer than a name can be.
+control harm(q: &~session.queue, key: jobs.ticket, kind: u8) ■ set │ broken
+│ ? kind = 1 →
+│ ┆ Δ index.create(q.tubes): made {~t} │ inconsistent → ■ broken
+│ ┆ t.ready.places ← []
+│ ┆ q.scheduler.mode ← heads.selection.ordered {t}
+│ ? kind = 2 →
+│ ┆ ? key.slot ≥ len(q.pool.directory.rows) → ■ broken
+│ ┆ Δ ~q.pool.directory.rows[key.slot]: receiving {meta} │ live → ■ broken │ vacant → ■ broken
+│ ┆ meta.ttr ← 0
+│ ? kind = 3 →
+│ ┆ ? len(q.tubes.labels) < 2 → ■ broken
+│ ┆ q.tubes.labels[1].name ← "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+│ ■ set
+╵
+
+control store(q: &~session.queue, w: &~series.writers, key: jobs.ticket) ■ code {tag: u8}
+    uses file.write
+│ ~header: [u8] := []
+│ body: [u8] := [0, 255]
+│ Δ insert.finish(~q, ~w, key, 7, body, ~header)
+│ ├ inserted     → ■ code {0}
+│ ├ missing      → ■ code {6}
+│ ├ overflow     → ■ code {7}
+│ ├ too_large    → ■ code {8}
+│ ├ inconsistent → ■ code {1}
+│ ├ stopped {cause, errors} →
+│ │ ┆ Δ note.code(cause): seen {tag, number}
+│ │ ┆ ■ code {tag}
+│ ├ no_space     → ■ code {9}
+│ └ failed       → ■ code {10}
+╵
+
+┄ With kind 4 the file has reserved more than it can hold.
+pub control finish(kind: u8)
+    ■ seen {code: u8, live: bool, writes: u64, rows: [u32], extra: usize} │ broken
+    uses file.write
+│ Δ upload.setup("blue", 0, 601): made {~q, key} │ broken → ■ broken
+│ Δ harm(~q, key, kind): set │ broken → ■ broken
+│ Δ series.restore(8, 601, 0)
+│ ├ opened {~w}
+│ ├ unsupported  → ■ broken
+│ ├ too_small    → ■ broken
+│ ├ exhausted    → ■ broken
+│ ├ inconsistent → ■ broken
+│ ├ exists       → ■ broken
+│ └ failed       → ■ broken
+│ ? kind = 4 ∧ len(w.files) > 0 → w.files[0].reserved ← 598
+│ Δ store(~q, ~w, key): code {tag}
+│ Δ view.snapshot(w): seen {rows}
+│ ~extra: usize := 0
+│ Δ series.close(▾w, true): closed │ failed {n} → extra ← n
+│ live := Δ jobs.read(q.pool.directory, key): found → true │ missing → false
+│ ■ seen {tag, live, q.files.written, rows, extra}
+╵
+
+//! run finish(0) with [queue_writer_create -> created {queue_writer#8113}; queue_writer_append -> written; queue_writer_close -> closed] => done seen {0, true, 1, [8, 601, 96, 84], 0} trace [queue_writer_create(8, 601, [7, 0, 0, 0]) -> created {queue_writer#8113}; queue_writer_append(queue_writer#8113, [4, 0, 0, 0, 98, 108, 117, 101, 1, 0, 0, 0, 0, 0, 0, 0, 15, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 94, 208, 178, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0], [0, 255], [13, 10]) -> written {}; queue_writer_close(queue_writer#8113, true) -> closed {}]
+//! run finish(1) with [queue_writer_create -> created {queue_writer#8113}; queue_writer_close -> closed] => done seen {1, true, 0, [8, 601, 4, 176], 0} trace [queue_writer_create(8, 601, [7, 0, 0, 0]) -> created {queue_writer#8113}; queue_writer_close(queue_writer#8113, true) -> closed {}]
+//! run finish(2) with [queue_writer_create -> created {queue_writer#8113}; queue_writer_close -> closed] => done seen {1, true, 0, [8, 601, 4, 176], 0} trace [queue_writer_create(8, 601, [7, 0, 0, 0]) -> created {queue_writer#8113}; queue_writer_close(queue_writer#8113, true) -> closed {}]
+//! run finish(3) with [queue_writer_create -> created {queue_writer#8113}; queue_writer_close -> closed] => done seen {1, false, 0, [8, 601, 4, 0], 0} trace [queue_writer_create(8, 601, [7, 0, 0, 0]) -> created {queue_writer#8113}; queue_writer_close(queue_writer#8113, true) -> closed {}]
+//! run finish(4) with [queue_writer_create -> created {queue_writer#8113}; queue_writer_close -> closed] => done seen {1, false, 0, [8, 601, 4, 598], 0} trace [queue_writer_create(8, 601, [7, 0, 0, 0]) -> created {queue_writer#8113}; queue_writer_close(queue_writer#8113, true) -> closed {}]

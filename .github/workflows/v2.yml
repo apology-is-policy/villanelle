@@ -113,3 +113,13 @@ jobs:
           CC: clang
           TEST_CC: gcc
         run: v2/applications/beanstalkd/tests/both.sh original "$RUNNER_TEMP/queue"
+      - name: Let each server read the log of the other
+        env:
+          CC: clang
+        run: |
+          make -s -C original beanstalkd
+          for t in oldest index history tubes real_put rotation preallocate session; do
+            echo "== log_$t"
+            "v2/applications/beanstalkd/tests/log_$t.sh" "$PWD/v2/target/release/vn2" "$PWD/original/beanstalkd"
+          done
+          v2/applications/beanstalkd/tests/log_account.sh original "$PWD/v2/target/release/vn2"
