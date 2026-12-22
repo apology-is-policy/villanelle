@@ -33,7 +33,9 @@
 
 use crate::bdd::{self, Bdd, Formula};
 use crate::certificate::{self, Asked};
-use crate::facts::{AtomTerm, Certificate, Counterexample, Decision, LinearTerm, Solver, TermId};
+use crate::facts::{
+    AtomTerm, Certificate, Counterexample, Decision, LinearTerm, Shown, Solver, TermId,
+};
 use crate::int::Int;
 use crate::kernel::Kernel;
 use crate::terms::{FloatOp, ParameterSymbol};
@@ -1684,7 +1686,7 @@ fn require_entailment(
     line: u32,
     clause: &'static str,
     message: impl Into<String>,
-    visible_vars: &[(String, TermId, bool)],
+    visible_vars: &[Shown],
     in_loop: bool,
     certificates: &mut Proofs,
 ) -> Result<(), Error> {
@@ -1732,7 +1734,7 @@ fn require_formula(
     line: u32,
     clause: &'static str,
     message: impl Into<String>,
-    visible_vars: &[(String, TermId, bool)],
+    visible_vars: &[Shown],
     in_loop: bool,
     certificates: &mut Proofs,
 ) -> Result<(), Error> {
@@ -1783,7 +1785,7 @@ fn check_index_bounds(
     guard: Formula,
     control: &str,
     line: u32,
-    visible_vars: &[(String, TermId, bool)],
+    visible_vars: &[Shown],
     in_loop: bool,
     certificates: &mut Proofs,
 ) -> Result<(), Error> {
@@ -1818,7 +1820,7 @@ fn check_place_obligations(
     env: &Env,
     control: &str,
     line: u32,
-    visible_vars: &[(String, TermId, bool)],
+    visible_vars: &[Shown],
     in_loop: bool,
     certificates: &mut Proofs,
 ) -> Result<(), Error> {
@@ -1913,7 +1915,7 @@ fn check_expr_obligations(
     env: &Env,
     control: &str,
     line: u32,
-    visible_vars: &[(String, TermId, bool)],
+    visible_vars: &[Shown],
     in_loop: bool,
     certificates: &mut Proofs,
 ) -> Result<(), Error> {
@@ -1961,11 +1963,12 @@ fn check_expr_obligations(
             for parameter in &lambda.parameters[..own] {
                 let id = alloc_type_term_in(solver, parameter.name.clone(), &parameter.ty);
                 parameters.push(LinearTerm::var(id));
-                visible.push((
-                    parameter.name.clone(),
-                    id,
-                    *parameter.ty.deref_type() == Type::Bool,
-                ));
+                visible.push(Shown {
+                    name: parameter.name.clone(),
+                    term: id,
+                    is_bool: *parameter.ty.deref_type() == Type::Bool,
+                    on: bdd::TRUE,
+                });
             }
             for capture in captures {
                 parameters.push(translate_term(program, solver, capture, env));
@@ -2731,11 +2734,12 @@ fn check_function(
     for param in &function.parameters {
         let term_id = alloc_type_term_in(&mut solver, param.name.clone(), &param.ty);
         param_terms.push(LinearTerm::var(term_id));
-        visible_vars.push((
-            param.name.clone(),
-            term_id,
-            *param.ty.deref_type() == Type::Bool,
-        ));
+        visible_vars.push(Shown {
+            name: param.name.clone(),
+            term: term_id,
+            is_bool: *param.ty.deref_type() == Type::Bool,
+            on: bdd::TRUE,
+        });
     }
 
     let env = Env {
@@ -3151,7 +3155,7 @@ struct FrozenPlace {
     steps: Vec<FrozenStep>,
 }
 
-type VisibleVars = Vec<(String, TermId, bool)>;
+type VisibleVars = Vec<Shown>;
 
 /// `D(x)`, `M(x)` and the terms of every name at one point of a body.
 #[derive(Clone)]
@@ -3371,7 +3375,7 @@ impl<'a> BodyChecker<'a> {
     fn has_no_model(
         &mut self,
         negated: Formula,
-        visible_vars: &[(String, TermId, bool)],
+        visible_vars: &[Shown],
         in_loop: bool,
         clause: &'static str,
         about: &str,
@@ -3460,12 +3464,7 @@ impl<'a> BodyChecker<'a> {
         self.solver.bdd.and(self.defined[var], not_moved)
     }
 
-    fn is_feasible(
-        &mut self,
-        guard: Formula,
-        visible_vars: &[(String, TermId, bool)],
-        in_loop: bool,
-    ) -> bool {
+    fn is_feasible(&mut self, guard: Formula, visible_vars: &[Shown], in_loop: bool) -> bool {
         if guard == bdd::FALSE {
             return false;
         }
@@ -3498,7 +3497,7 @@ impl<'a> BodyChecker<'a> {
     /// Builds an [`Env`] that maps each currently defined variable to its
     /// logical term (introducing a multiplexer variable when a variable has
     /// more than one version across histories, [I1]).
-    fn current_env(&mut self) -> (Env, Vec<(String, TermId, bool)>) {
+    fn current_env(&mut self) -> (Env, VisibleVars) {
         let mut locals = BTreeMap::new();
         let mut visible = Vec::new();
         for var in 0..self.body.vars.len() {
@@ -3511,11 +3510,13 @@ impl<'a> BodyChecker<'a> {
             if matches!(self.body.vars[var].ty, Type::Callable(_)) {
                 continue;
             }
-            visible.push((
-                self.body.vars[var].name.clone(),
-                term_id,
-                *self.body.vars[var].ty.deref_type() == Type::Bool,
-            ));
+            // [`BodyChecker::current_version`] left one version.
+            visible.push(Shown {
+                name: self.body.vars[var].name.clone(),
+                term: term_id,
+                is_bool: *self.body.vars[var].ty.deref_type() == Type::Bool,
+                on: self.versions[var][0].0,
+            });
         }
         (
             Env {
@@ -3535,7 +3536,7 @@ impl<'a> BodyChecker<'a> {
         var: VarId,
         r_i: Formula,
         line: u32,
-        visible_vars: &[(String, TermId, bool)],
+        visible_vars: &[Shown],
         in_loop: bool,
     ) -> Result<(), Error> {
         let avail_var = self.avail(var);
@@ -3570,7 +3571,7 @@ impl<'a> BodyChecker<'a> {
         expr: &Expr,
         r_i: Formula,
         line: u32,
-        visible_vars: &[(String, TermId, bool)],
+        visible_vars: &[Shown],
         in_loop: bool,
     ) -> Result<(), Error> {
         match expr {
@@ -3676,7 +3677,7 @@ impl<'a> BodyChecker<'a> {
         expr: &Expr,
         r_i: Formula,
         line: u32,
-        visible_vars: &[(String, TermId, bool)],
+        visible_vars: &[Shown],
         in_loop: bool,
     ) -> Result<(), Error> {
         match expr {
@@ -3825,7 +3826,7 @@ impl<'a> BodyChecker<'a> {
         expr: &Expr,
         r_i: Formula,
         line: u32,
-        visible_vars: &[(String, TermId, bool)],
+        visible_vars: &[Shown],
         in_loop: bool,
     ) -> Result<(), Error> {
         let mut vars = Vec::new();
@@ -3844,7 +3845,7 @@ impl<'a> BodyChecker<'a> {
         r_i: Formula,
         env: &Env,
         line: u32,
-        visible_vars: &[(String, TermId, bool)],
+        visible_vars: &[Shown],
         in_loop: bool,
     ) -> Result<(), Error> {
         // [O0] Pass 1: non-lending operands (`!arg.lends()`, matching [E-Operands]) left to right.
@@ -3892,7 +3893,7 @@ impl<'a> BodyChecker<'a> {
         scope_bodies: &[BodyId],
         r_i: Formula,
         line: u32,
-        visible_vars: &[(String, TermId, bool)],
+        visible_vars: &[Shown],
         in_loop: bool,
     ) -> Result<(), Error> {
         if r_i == bdd::FALSE {
@@ -3987,7 +3988,7 @@ impl<'a> BodyChecker<'a> {
         callee: &str,
         r_i: Formula,
         line: u32,
-        visible_vars: &[(String, TermId, bool)],
+        visible_vars: &[Shown],
         in_loop: bool,
     ) -> Result<(), Error> {
         if !self.named_contingency {
@@ -4012,7 +4013,7 @@ impl<'a> BodyChecker<'a> {
         &mut self,
         r_i: Formula,
         line: u32,
-        visible_vars: &[(String, TermId, bool)],
+        visible_vars: &[Shown],
         in_loop: bool,
     ) -> Result<(), Error> {
         // [F1]: Control or enclosing boundary permits faults.
@@ -4122,7 +4123,7 @@ impl<'a> BodyChecker<'a> {
         op_name: &str,
         r_i: Formula,
         line: u32,
-        visible_vars: &[(String, TermId, bool)],
+        visible_vars: &[Shown],
         in_loop: bool,
     ) -> Result<(), Error> {
         let mut checked_feasible = None;
@@ -4969,7 +4970,7 @@ impl<'a> BodyChecker<'a> {
         is_pure: bool,
         always_check: bool,
         r_i: Formula,
-        visible_vars: &[(String, TermId, bool)],
+        visible_vars: &[Shown],
         in_loop: bool,
     ) {
         let mut checked_r_i_feasible: Option<bool> = None;
@@ -5023,7 +5024,7 @@ impl<'a> BodyChecker<'a> {
         r_i: Formula,
         line: u32,
         label: &str,
-        visible_vars: &[(String, TermId, bool)],
+        visible_vars: &[Shown],
         in_loop: bool,
     ) -> Result<(), Error> {
         let Some(pos) = self.active_scopes.iter().position(|&b| b == target_body) else {
@@ -5622,10 +5623,22 @@ impl<'a> BodyChecker<'a> {
         self.versions = names.versions;
     }
 
+    /// Whether the statement at hand is in the scope of the name.
+    fn is_in_scope(&self, var: VarId) -> bool {
+        self.active_scopes.contains(&self.body.vars[var].body)
+    }
+
     /// The names where two sets of histories meet: as `left` has them on
-    /// `on_left`, and as `right` has them on `on_right`.
+    /// `on_left`, and as `right` has them on `on_right`. A name of a scope
+    /// that has ended has no value.
     fn join_names(&mut self, left: &Names, on_left: Formula, right: &Names, on_right: Formula) {
         for v in 0..self.body.vars.len() {
+            if !self.is_in_scope(v) {
+                self.defined[v] = bdd::FALSE;
+                self.moved[v] = bdd::FALSE;
+                self.versions[v].clear();
+                continue;
+            }
             let left_d = self.solver.bdd.and(left.defined[v], on_left);
             let right_d = self.solver.bdd.and(right.defined[v], on_right);
             self.defined[v] = self.solver.bdd.or(left_d, right_d);
@@ -6881,7 +6894,7 @@ impl<'a> BodyChecker<'a> {
         self.restore(around);
 
         let (arm_atoms, any_arm) = self.loop_alternatives(at, site, arms.len(), &leaves);
-        self.join_leaves(loop_body, &modified_outer, &leaves);
+        self.join_leaves(&modified_outer, &leaves);
         self.check_leaves_agree(at, &arm_atoms, &leaves)?;
         self.bind_loop_payloads(at, loop_body, arms, &arm_atoms, &leaves)?;
         Ok(Flow::Decided(any_arm))
@@ -6974,25 +6987,22 @@ impl<'a> BodyChecker<'a> {
     }
 
     /// After a loop, a name around it that the body can change is what the
-    /// leave that was taken found ([K8]).
-    fn join_leaves(
-        &mut self,
-        loop_body: BodyId,
-        modified_outer: &BTreeSet<VarId>,
-        leaves: &[Leave],
-    ) {
+    /// leave that was taken found ([K8]), where it had a value there.
+    fn join_leaves(&mut self, modified_outer: &BTreeSet<VarId>, leaves: &[Leave]) {
         for leave in leaves {
             for &var in modified_outer {
-                if self.body.vars[var].body != loop_body {
+                if self.is_in_scope(var) {
                     let mux = self.alloc_var_term(var);
+                    let mut has_value = bdd::FALSE;
                     for &(h, tid) in &leave.names.versions[var] {
                         let on_leave = self.solver.bdd.and(leave.reach, h);
                         if on_leave != bdd::FALSE {
+                            has_value = self.solver.bdd.or(has_value, on_leave);
                             self.solver
                                 .add_def_linear(on_leave, mux, LinearTerm::var(tid));
                         }
                     }
-                    self.set_version(var, leave.reach, mux);
+                    self.set_version(var, has_value, mux);
                 }
             }
         }
@@ -8111,7 +8121,7 @@ struct EvalCtx<'c> {
     after_live: &'c BTreeMap<VarId, Formula>,
     later_in_stmt: &'c BTreeSet<VarId>,
     in_loop: bool,
-    visible: &'c [(String, TermId, bool)],
+    visible: &'c [Shown],
 }
 
 impl<'c> EvalCtx<'c> {
@@ -10398,7 +10408,7 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
         active_temps: &[Holder],
         line: u32,
         in_loop: bool,
-        visible: &[(String, TermId, bool)],
+        visible: &[Shown],
     ) -> Result<(), Error> {
         let empty = BTreeSet::new();
         let ctx = EvalCtx {

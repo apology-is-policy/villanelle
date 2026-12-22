@@ -90,6 +90,16 @@ impl fmt::Display for Counterexample {
     }
 }
 
+/// A name of the program that a counterexample can show ([M2]).
+#[derive(Clone, Debug)]
+pub struct Shown {
+    pub name: String,
+    pub term: TermId,
+    pub is_bool: bool,
+    /// The histories on which the name has a value.
+    pub on: Formula,
+}
+
 /// The answer to a query. Only the first two are verdicts ([J5], [J6]).
 pub enum Decision {
     Proved(Certificate),
@@ -1496,7 +1506,7 @@ impl Solver {
     pub fn decide(
         &mut self,
         negated_goal: Formula,
-        visible_vars: &[(String, TermId, bool)],
+        visible_vars: &[Shown],
         in_loop: bool,
     ) -> Decision {
         let decision = self.search(negated_goal, visible_vars, in_loop);
@@ -1516,12 +1526,7 @@ impl Solver {
         self.bdd.and_with_budget(working, formula, budget)
     }
 
-    fn search(
-        &mut self,
-        negated_goal: Formula,
-        visible_vars: &[(String, TermId, bool)],
-        in_loop: bool,
-    ) -> Decision {
+    fn search(&mut self, negated_goal: Formula, visible_vars: &[Shown], in_loop: bool) -> Decision {
         self.instantiate_all();
         counts::count(|counts| counts.queries += 1);
         let mut budget = self.step_limit;
@@ -1546,7 +1551,7 @@ impl Solver {
     fn search_premises(
         &mut self,
         negated_goal: Formula,
-        visible_vars: &[(String, TermId, bool)],
+        visible_vars: &[Shown],
         in_loop: bool,
         budget: &mut u64,
         node_end: Option<usize>,
@@ -1779,7 +1784,7 @@ impl Solver {
         &self,
         bool_model: BTreeMap<usize, bool>,
         int_model: BTreeMap<TermId, Int>,
-        visible_vars: &[(String, TermId, bool)],
+        visible_vars: &[Shown],
         in_loop: bool,
     ) -> Result<Counterexample, String> {
         for (&bdd_var, &polarity) in &bool_model {
@@ -1801,11 +1806,20 @@ impl Solver {
             }
         }
 
+        // A name has no value on a history that gave it none.
+        let shown = visible_vars.iter().filter(|shown| {
+            let holds = |var| bool_model.get(&var).copied().unwrap_or(false);
+            !shown.name.starts_with('_') && self.bdd.evaluate_with(shown.on, holds)
+        });
+        let shown: Vec<&Shown> = shown.collect();
         let mut values = BTreeMap::new();
-        for (name, term_id, is_bool) in visible_vars {
-            if name.starts_with('_') {
-                continue;
-            }
+        for Shown {
+            name,
+            term: term_id,
+            is_bool,
+            ..
+        } in shown.iter().copied()
+        {
             // [M2], [M7]: a name of a data type has no number to show, and
             // the report prints no contents that the model does not have.
             // What the model says of such a name is its length, where the
@@ -1935,11 +1949,8 @@ impl Solver {
                 ));
             }
         }
-        'm7: for i in 0..visible_vars.len() {
-            let (ref name1, tid1, _) = visible_vars[i];
-            if name1.starts_with('_') {
-                continue;
-            }
+        'm7: for (i, first) in shown.iter().enumerate() {
+            let (name1, tid1) = (&first.name, first.term);
             let Some(sort1) = self.term_sorts.get(&tid1) else {
                 continue;
             };
@@ -1947,8 +1958,9 @@ impl Solver {
                 continue;
             }
             let val1 = int_model.get(&tid1).cloned().unwrap_or_default();
-            for (name2, tid2, _) in visible_vars.iter().skip(i + 1) {
-                if name2.starts_with('_') || tid1 == *tid2 {
+            for second in &shown[i + 1..] {
+                let (name2, tid2) = (&second.name, &second.term);
+                if tid1 == *tid2 {
                     continue;
                 }
                 if self.term_sorts.get(tid2) != Some(sort1) {
