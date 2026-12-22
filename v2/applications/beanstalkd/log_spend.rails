@@ -1,0 +1,58 @@
+import "log_slot.rails" as entry
+import "log_space.rails" as space
+import "log_record.rails" as log
+import "log_append.rails" as append
+
+┄ Work on a copy until the file accepts the whole record. The
+┄ reservation must leave room for a whole number of deletions.
+control prepare(s: &entry.slot, limit: u32, change: space.operation)
+    ■ ready {next: space.segment} │ invalid │ inconsistent
+│ Δ space.size(change)
+│ ├ sized {cost}
+│ ├ invalid_name → ■ invalid
+│ └ too_large    → ■ invalid
+│ Δ entry.read(s, limit): found {~area} │ inconsistent → ■ inconsistent
+│ Δ space.spend(~area, cost.write): spent │ inconsistent → ■ inconsistent
+│ Δ space.excess(area, 0)
+│ ├ aligned      → ■ ready {area}
+│ ├ partial      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+╵
+
+pub control update(s: &~entry.slot, limit: u32, r: &log.record, header: &~[u8])
+    ■ written │ no_space │ invalid │ inconsistent │ failed
+    uses file.write
+│ Δ prepare(s, limit, space.operation.update)
+│ ├ ready {next}
+│ ├ invalid      → ■ invalid
+│ └ inconsistent → ■ inconsistent
+│ Δ append.update_using(s.file, r, ~header)
+│ ├ written
+│ ├ no_space → ■ no_space
+│ ├ invalid  → ■ invalid
+│ └ failed   → ■ failed
+│ s.used ← next.used
+│ s.reserved ← next.reserved
+│ ■ written
+╵
+
+┄ A new put and a migration write the same bytes. Any reservation
+┄ for a later deletion stays with the journal.
+pub control full(
+    s: &~entry.slot, limit: u32, r: &log.record, name: &string, body: &[u8], header: &~[u8]
+) ■ written │ no_space │ invalid │ inconsistent │ failed
+    uses file.write
+│ cost := space.operation.migrate {len(name), len(body)}
+│ Δ prepare(s, limit, cost)
+│ ├ ready {next}
+│ ├ invalid      → ■ invalid
+│ └ inconsistent → ■ inconsistent
+│ Δ append.full_using(s.file, r, name, body, ~header)
+│ ├ written
+│ ├ no_space → ■ no_space
+│ ├ invalid  → ■ invalid
+│ └ failed   → ■ failed
+│ s.used ← next.used
+│ s.reserved ← next.reserved
+│ ■ written
+╵

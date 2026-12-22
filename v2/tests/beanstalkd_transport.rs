@@ -746,3 +746,12 @@ fn each_log_writer_slot_keeps_its_position_through_reservations() {
         113,
     );
 }
+
+#[test]
+fn the_log_slot_spends_only_after_a_whole_write() {
+    check_transport(
+        "tests/beanstalkd/log_spend.rails",
+        include_str!("beanstalkd/log_spend.rails"),
+        117,
+    );
+}
