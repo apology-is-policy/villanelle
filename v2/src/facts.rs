@@ -916,6 +916,7 @@ impl Solver {
             | AtomTerm::Index { .. }
             | AtomTerm::PureAlt(_, _)
             | AtomTerm::PurePay(_, _, _, _)
+            | AtomTerm::Operation(_, _)
             | AtomTerm::Trim(_)
             | AtomTerm::Decimal(_)
             | AtomTerm::TextJoin(_)
@@ -1082,6 +1083,13 @@ impl Solver {
             (AtomTerm::PurePay(c1, alt1, f1, a1), AtomTerm::PurePay(c2, alt2, f2, a2))
                 if c1 == c2 && alt1 == alt2 && f1 == f2 =>
             {
+                Some(PairRule::Congruence {
+                    args1: a1.clone(),
+                    args2: a2.clone(),
+                    iff: false,
+                })
+            }
+            (AtomTerm::Operation(s1, a1), AtomTerm::Operation(s2, a2)) if s1 == s2 => {
                 Some(PairRule::Congruence {
                     args1: a1.clone(),
                     args2: a2.clone(),

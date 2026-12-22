@@ -38,7 +38,7 @@ use crate::facts::{
 };
 use crate::int::Int;
 use crate::kernel::Kernel;
-use crate::terms::{FloatOp, ParameterSymbol};
+use crate::terms::{FloatOp, OperationSymbol, ParameterSymbol};
 use crate::typed::{
     Alternative, Arithmetic, Arm, BodyId, BorrowMode, BoundaryDef, BoundaryId, BuiltinOp, Callee,
     Choice, Command, Comparison, Control, ControlBody, ControlId, Expr, FIRST_ALTERNATIVES,
@@ -3242,32 +3242,63 @@ struct Deciding<'d> {
 
 /// Whose symbols the alternative and the payload of a pure operation are
 /// ([I10]).
-#[derive(Clone, Copy)]
 enum Pure {
     /// A control's, by its id.
     Control(ControlId),
+    /// A built-in operation's, by its name at the types of its operands.
+    Builtin(String),
     /// A control parameter's of the control being checked, by its index.
     Parameter(usize),
 }
 
 impl Pure {
-    fn alternative(self, args: Vec<LinearTerm>) -> AtomTerm {
+    fn alternative(&self, args: Vec<LinearTerm>) -> AtomTerm {
         match self {
-            Pure::Control(control) => AtomTerm::PureAlt(control, args),
+            Pure::Control(control) => AtomTerm::PureAlt(*control, args),
+            Pure::Builtin(name) => {
+                AtomTerm::Operation(OperationSymbol::Alternative(name.clone()), args)
+            }
             Pure::Parameter(index) => {
-                AtomTerm::Parameter(ParameterSymbol::Alternative(index), args)
+                AtomTerm::Parameter(ParameterSymbol::Alternative(*index), args)
             }
         }
     }
 
-    fn payload(self, alternative: usize, field: usize, args: Vec<LinearTerm>) -> AtomTerm {
+    fn payload(&self, alternative: usize, field: usize, args: Vec<LinearTerm>) -> AtomTerm {
         match self {
-            Pure::Control(control) => AtomTerm::PurePay(control, alternative, field, args),
+            Pure::Control(control) => AtomTerm::PurePay(*control, alternative, field, args),
+            Pure::Builtin(name) => AtomTerm::Operation(
+                OperationSymbol::Payload(name.clone(), alternative, field),
+                args,
+            ),
             Pure::Parameter(index) => {
-                AtomTerm::Parameter(ParameterSymbol::Payload(index, alternative, field), args)
+                AtomTerm::Parameter(ParameterSymbol::Payload(*index, alternative, field), args)
             }
         }
     }
+}
+
+/// The pure built-in operations that `body` decides at more than one site,
+/// each at the types of its operands. A symbol that one site applies stands
+/// in no other fact, so it could not change an answer: its facts can be true
+/// whatever the others say.
+fn asked_again(program: &Program, body: &ControlBody) -> BTreeSet<String> {
+    let mut asked = BTreeSet::new();
+    let mut again = BTreeSet::new();
+    for statement in body.bodies.iter().flat_map(|body| &body.statements) {
+        if let Command::Decide {
+            op_kind: Operation::Builtin { op, contract, .. },
+            arguments,
+            ..
+        } = &statement.command
+            && (contract.len() > 1 || contract.iter().any(|a| !a.fields.is_empty()))
+            && let Some(name) = program.pure_builtin(*op, contract, arguments)
+            && !asked.insert(name.clone())
+        {
+            again.insert(name);
+        }
+    }
+    again
 }
 
 /// The ownership of every name where a statement of the `B₁` of a lexical
@@ -3288,6 +3319,8 @@ struct BodyChecker<'a> {
     param_types: Vec<Type>,
     body: &'a ControlBody,
     boundary_may_fault: &'a [bool],
+    /// The pure built-in operations whose symbols are written ([I10]).
+    asked_again: BTreeSet<String>,
     solver: Solver,
     /// BDD variable index for each `(SiteId, alternative_position)`.
     site_atoms: Vec<Vec<usize>>,
@@ -6143,6 +6176,11 @@ impl<'a> BodyChecker<'a> {
             Operation::Parameter { var, .. } => {
                 Some((Pure::Parameter(*var), old_arg_terms.clone()))
             }
+            Operation::Builtin { op, contract, .. } => self
+                .program
+                .pure_builtin(*op, contract, arguments)
+                .filter(|name| self.asked_again.contains(name))
+                .map(|name| (Pure::Builtin(name), old_arg_terms.clone())),
             _ => None,
         };
         let is_pure = pure.is_some();
@@ -7797,6 +7835,7 @@ fn check_boundary(
         param_types: boundary.parameters.iter().map(|p| p.ty.clone()).collect(),
         body: &boundary.body,
         boundary_may_fault,
+        asked_again: asked_again(program, &boundary.body),
         solver: solver1,
         site_atoms: site_atoms1,
         defined: vec![bdd::FALSE; var_count1],
@@ -7862,6 +7901,7 @@ fn check_boundary(
             .collect(),
         body: &boundary.contingency,
         boundary_may_fault,
+        asked_again: asked_again(program, &boundary.contingency),
         solver: solver2,
         site_atoms: site_atoms2,
         defined: vec![bdd::FALSE; var_count2],
@@ -7938,6 +7978,7 @@ fn check_control(
         param_types: control.parameters.iter().map(|p| p.ty.clone()).collect(),
         body,
         boundary_may_fault,
+        asked_again: asked_again(program, body),
         solver,
         site_atoms,
         defined: vec![bdd::FALSE; var_count],

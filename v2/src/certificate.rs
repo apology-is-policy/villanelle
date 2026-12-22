@@ -20,8 +20,8 @@ use crate::bdd::{self, Bdd, Formula};
 use crate::int::Int;
 use crate::kernel::{Kernel, Query};
 use crate::terms::{
-    AtomTerm, Certificate, End, FloatOp, Instance, LinearTerm, ParameterSymbol, Part, Proof, Row,
-    Step, TermId, TheoryLemma,
+    AtomTerm, Certificate, End, FloatOp, Instance, LinearTerm, OperationSymbol, ParameterSymbol,
+    Part, Proof, Row, Step, TermId, TheoryLemma,
 };
 use crate::typed::{Arithmetic, Comparison, Float, FloatType, IntType, Overflow, StructId};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -139,6 +139,20 @@ fn term_text(term: &AtomTerm) -> String {
             "pure-pay {control} {alternative} {field} {}",
             list_text(arguments)
         ),
+        AtomTerm::Operation(symbol, arguments) => match symbol {
+            OperationSymbol::Alternative(operation) => {
+                format!(
+                    "operation-alt {} {}",
+                    quote(operation),
+                    list_text(arguments)
+                )
+            }
+            OperationSymbol::Payload(operation, alternative, field) => format!(
+                "operation-pay {} {alternative} {field} {}",
+                quote(operation),
+                list_text(arguments)
+            ),
+        },
         AtomTerm::Len(t) => format!("len {}", linear_text(t)),
         AtomTerm::StrLit(text) => format!("str {}", quote(text)),
         AtomTerm::EmptyMap(key, value) => format!("empty-map {} {}", quote(key), quote(value)),
@@ -777,6 +791,13 @@ impl<'a> Cursor<'a> {
             "pure-pay" => {
                 AtomTerm::PurePay(self.count()?, self.count()?, self.count()?, self.linears()?)
             }
+            "operation-alt" => {
+                AtomTerm::Operation(OperationSymbol::Alternative(self.text()?), self.linears()?)
+            }
+            "operation-pay" => AtomTerm::Operation(
+                OperationSymbol::Payload(self.text()?, self.count()?, self.count()?),
+                self.linears()?,
+            ),
             "parameter-call" => {
                 AtomTerm::Parameter(ParameterSymbol::Call(self.count()?), self.linears()?)
             }
