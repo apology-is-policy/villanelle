@@ -122,6 +122,15 @@ the module with its own flags, so the flag is no repair. The next experiment is 
 write the end of a loop so that the pass leaves the loop alone, and to time every
 kernel and the library's sort with it.
 
+## Not measured
+
+- The Apple M2 since `take` changed. Its results in the kernels' own directories are of
+  2 to 9 December 2026. Of two hosted Apple machines one was cancelled. The other is
+  virtual, and its trials of one case lie up to three times apart in both languages, so
+  nothing is taken from them (`51132600731`).
+- The Xeon 8370C and the EPYC 9V45 at four places for `partition` and the rotation with
+  the weights.
+
 ## Reproducing
 
 ```sh
