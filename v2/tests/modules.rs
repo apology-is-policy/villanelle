@@ -1425,6 +1425,36 @@ pub control bound() ■ answer {n: u32}
 }
 
 #[test]
+fn the_result_of_a_callable_parameter_names_a_type_of_its_own_file_rs29() {
+    let library = "copy struct row {n: u32}
+
+control ask(make: (u32) ■ made {v: row} │ none) ■ answer {n: u32}
+│ Δ make(7): made {v} │ none → ■ answer {0}
+│ ■ answer {v.n}
+╵
+
+control build(n: u32) ■ made {v: row} │ none
+│ ? n = 0 → ■ none
+│ ■ made {row {n}}
+╵
+
+pub control bound() ■ answer {n: u32}
+│ forward ask(build)
+╵";
+    for other in [
+        "",
+        "copy struct row {b: bool}",
+        "copy variant row: up │ down",
+    ] {
+        done_and_accepted_rs29(&caller_rs29(other), library);
+    }
+    let missing = library.replace("made {v: row} │ none) ■", "made {v: line} │ none) ■");
+    refused_rs29(&caller_rs29(""), &missing, "C1", "is not a declared type");
+    let other = caller_rs29("copy struct line {n: u32}");
+    refused_rs29(&other, &missing, "U22", "outside this file");
+}
+
+#[test]
 fn the_trait_names_its_controls_even_when_the_entry_has_one_rs29() {
     let entry = caller_rs29("control peek() ■ ok\n│ ■ ok\n╵");
     for visibility in ["", "pub "] {

@@ -424,6 +424,7 @@ fn separate_controls(
 
 /// [U27] A callable parameter can take a call that was meant
 /// as a decision on a variant, even without any named control.
+/// A trait has only signatures, and nothing is called in one.
 fn parameter_operations(files: &[File]) -> HashSet<String> {
     let mut names = HashSet::new();
     let mut record = |parameters: &[Parameter]| {
@@ -447,7 +448,6 @@ fn parameter_operations(files: &[File]) -> HashSet<String> {
                 record(&c.parameters);
                 continue;
             }
-            TopDecl::Trait(t) => &t.items,
             TopDecl::Implement(i) => &i.items,
             _ => continue,
         };
