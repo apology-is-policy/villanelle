@@ -12,7 +12,7 @@ pub control close(w: writers, trim: bool)
 │ forward shutdown.close(▾files, trim)
 ╵
 
-control abandon(files: [entry.slot]) ■ released {errors: usize}
+pub control abandon(files: [entry.slot]) ■ released {errors: usize}
     uses file.write
 │ Δ shutdown.close(▾files, false)
 │ ├ closed     → ■ released {0}

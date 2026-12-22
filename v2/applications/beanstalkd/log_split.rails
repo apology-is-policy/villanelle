@@ -1,0 +1,52 @@
+import "log_prefix.rails" as prefix
+import "log_reach.rails" as reach
+import "log_slot.rails" as entry
+import "log_tail.rails" as tail
+import "log_writers.rails" as series
+
+┄ The remaining files belong to the caller. Consume every handle
+┄ split from them even if a transfer or a close fails. Keep any
+┄ further close errors separate from the first failure.
+control retire(w: &~series.writers, first: u32, files: [entry.slot])
+    ■ moved │ failed {cause: tail.issue, errors: usize}
+    uses file.write
+│ ↻ more(rest: [entry.slot] := ▾files, number: u32 := first)
+│ ║ Δ take(▾rest): item {head, after} │ empty → ■ moved
+│ ║ Δ tail.book(~w, head.reserved)
+│ ║ ├ booked
+│ ║ └ failed {cause} →
+│ ║   ┆ ~extra: usize := 0
+│ ║   ┆ Δ entry.close(▾head, false): closed │ failed → extra ← 1
+│ ║   ┆ Δ series.abandon(▾after): released {errors}
+│ ║   ┆ ■ failed {cause, errors +| extra}
+│ ║ Δ entry.close(▾head, true)
+│ ║ ├ closed
+│ ║ └ failed →
+│ ║   ┆ Δ series.abandon(▾after): released {errors}
+│ ║   ┆ ■ failed {tail.issue.close_failed {number}, errors}
+│ ║ ↑ more(▾after, number +| 1)
+╵
+
+┄ The tail keeps its number. Until the first error, booking and
+┄ trimming follow the same order as in the one-at-a-time path.
+pub control advance(w: &~series.writers, due: u32, charged: usize)
+    ■ reached {position: usize} │ failed {cause: tail.issue, errors: usize}
+    uses file.write
+│ Δ prefix.plan(w, due, charged)
+│ ├ ready        → ■ reached {charged}
+│ ├ ordinary →
+│ │ ┆ Δ reach.packed(~w, due, charged)
+│ │ ┆ ├ reached {pos}  → ■ reached {pos}
+│ │ ┆ └ failed {cause} → ■ failed {cause, 0}
+│ ├ split {count}
+│ └ inconsistent → ■ failed {tail.issue.inconsistent, 0}
+│ first := w.first
+│ ? first > 2147483647 ∨ count > usize(2147483647 - first) → ■ failed {tail.issue.inconsistent, 0}
+│ Δ w.files.split_off(count): split {kept} │ out_of_bounds → ■ failed {tail.issue.inconsistent, 0}
+│ Δ w.files.split_off(0): split {old} │ out_of_bounds → ⊥
+│ w.files.append(▾kept)
+│ w.first ← first + u32(count)
+│ Δ retire(~w, first, ▾old)
+│ ├ moved                  → ■ reached {charged - count}
+│ └ failed {cause, errors} → ■ failed {cause, errors}
+╵

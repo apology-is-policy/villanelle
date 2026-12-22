@@ -848,3 +848,12 @@ fn choose_a_split_only_for_two_or_more_moves_on_a_long_range() {
         30,
     );
 }
+
+#[test]
+fn finish_the_split_prefix_after_a_transfer_or_close_error() {
+    check_transport(
+        "tests/beanstalkd/log_split.rails",
+        &log_prefix::transfers(),
+        37,
+    );
+}
