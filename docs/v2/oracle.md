@@ -21756,6 +21756,25 @@ and a deadline that was computed just before, two are for a touch, which never
 comes to the log, one is for the name of a tube, which an update does not carry,
 and one is for a record that was just encoded. Drafted by Astra.
 
+### 16.629 A kick is in the log before its job is delivered, 22 December 2026
+
+- *One job.* `log_kick.rails` reserves a record only for a delayed or buried
+  job, makes it ready and writes its state and its count of kicks.
+- *A batch* takes the buried queue, or the delayed one if nothing is buried,
+  and stays with it. It reserves before each step, so it needs no more space
+  than jobs it moves.
+- *Delivery.* `log_dispatch.rails` offers work to waiting clients after each
+  record. When a record fails, its job is ready in memory but is not offered.
+
+Fixtures: `log_claim_update` (now 157 cases), `log_batch` (81) and `log_dispatch`
+(144, two waiting clients). `log_dispatch_test.c` fails the last byte of every
+record in 400 cases. `log_kick_damage` (68) kicks one job or a batch, buried or
+delayed, with a log and without, in a queue harmed in nine ways.
+
+Of 87 breaks of the changed lines 78 fail a case and the checker refuses two.
+Seven change no run: three look for a job that was found just before, and four
+stand behind the test that ends a kick. Drafted by Astra.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
