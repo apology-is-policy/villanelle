@@ -1638,6 +1638,15 @@ impl Renamer<'_> {
                         }
                     };
                     return Ok(());
+                } else if name == "bytes" && self.has_control(name) {
+                    // A control is not called here, and the call must
+                    // not turn into the view (surface section 4.3).
+                    return fail(
+                        line,
+                        "C1",
+                        "the bytes of a text stand only in a byte view `&bytes(p)` \
+                         where `bytes` is a control",
+                    );
                 }
                 self.operands(arguments, line)
             }
@@ -1670,8 +1679,17 @@ impl Renamer<'_> {
                 }
                 Ok(())
             }
+            Expr::Borrow(_, inner) => {
+                if let Expr::Call(name, arguments) = inner.as_mut()
+                    && name == "bytes"
+                    && !self.callables.contains(name.as_str())
+                    && lookup(self.own, name, &[Kind::Function]).is_none()
+                {
+                    return self.operands(arguments, line);
+                }
+                self.expr(inner, line)
+            }
             Expr::Move(inner)
-            | Expr::Borrow(_, inner)
             | Expr::Len(inner)
             | Expr::Clone(inner)
             | Expr::Box(inner)
