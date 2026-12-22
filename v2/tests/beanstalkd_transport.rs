@@ -967,11 +967,38 @@ fn two_clients_share_one_journal_while_a_body_or_reservation_changes_hands() {
 }
 
 #[test]
+fn a_delayed_release_or_burial_reserves_one_short_update() {
+    check_transport(
+        "tests/beanstalkd/log_claim_update.rails",
+        include_str!("beanstalkd/log_claim_update.rails"),
+        113,
+    );
+}
+
+#[test]
+fn a_failed_change_stops_later_touches_and_deletions() {
+    check_transport(
+        "tests/beanstalkd/log_alter.rails",
+        include_str!("beanstalkd/log_alter.rails"),
+        85,
+    );
+}
+
+#[test]
 fn a_deletion_from_a_damaged_queue_writes_nothing() {
     check_transport(
         "tests/beanstalkd/log_delete_damage.rails",
         include_str!("beanstalkd/log_delete_damage.rails"),
         8,
+    );
+}
+
+#[test]
+fn a_burial_or_a_delay_in_a_damaged_queue_is_inconsistent() {
+    check_transport(
+        "tests/beanstalkd/log_change_damage.rails",
+        include_str!("beanstalkd/log_change_damage.rails"),
+        17,
     );
 }
 
