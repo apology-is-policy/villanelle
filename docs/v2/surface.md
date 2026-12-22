@@ -534,7 +534,9 @@ of a vector of `u8` is expected, and lends the bytes of the text `p` as
 is refused, and so is a view bound with no written type, since an untyped
 bind expects a value. `bytes` is no reserved word: a program that declares
 a function or a control of that name calls it, a parameter of callable
-type of that name is called, and a local may have the name.
+type of that name is called, and a local may have the name. Where a control
+has the name, `bytes(p)` without `&` is refused in a place where no control is
+called ([C1]), and `&bytes(p)` is the view.
 
 The type of a captured result is written `outcome<signal>`, whether `signal`
 is a declared outcome or a control (the author's choice of 20 December 2026;
@@ -1741,7 +1743,7 @@ and what asked for it:
 | 22 December 2026 | Section 4 keeps the names of the built-in types for the built-in types, in every file. | The author's choice of 20 December. An imported file could declare a struct `u32` (RS37, oracle 16.611). |
 | 22 December 2026 | [U23] separates a variant, a callable parameter and an operation of one name. | The author's choice of 20 December for a variant and a control. A decision on the variant called the control and gave its answer (RS36, oracle 16.611). |
 | 22 December 2026 | Section 4.3 writes the type of a captured result `outcome<signal>` in every case, and [U24] asks that each name in a type argument be declared. | The author's choice of 20 December. A bare `signal` could take a private outcome of the caller, and an argument that no field stores was never looked up (RS38, oracle 16.612). |
-| 22 December 2026 | [U23] limits a function or control with the name of a built-in expression to its file; section 3 tells `t.trim()` from `trim(t)`. | The author's choices of 20 December. A function `u32` of the entry file changed what a library computed (RS40, RS41, oracle 16.612). |
+| 22 December 2026 | [U23] limits a function or control with the name of a built-in expression to its file; section 3 tells `t.trim()` from `trim(t)`. Section 4.3 says where a control `bytes` hides the view. | The author's choices of 20 December. A function `u32` of the entry file changed what a library computed (RS40, RS41, oracle 16.612). |
 | 22 December 2026 | [U6] assigns the single result of an operation to a place, as a bind does. | The author's choice of 20 December. `x ← cell(7)` made a cell where the file has a control `cell` (RS42, oracle 16.613). |
 | 22 December 2026 | Section 4 reserves `old`, `box` and `tasks` among the callables. | The author's choice of 20 December. A function `tasks` could be declared, and `tasks()` still made a task set (RS47, oracle 16.613). |
 | 22 December 2026 | [U24] and [U25] say which types may be an argument, a receiver and an associated type, and give the limit of 1,024 implementations. | Where no field and no control used the type, nothing checked it, and nothing counted the implementations (RS39, RS44 to RS46, oracle 16.613). |
