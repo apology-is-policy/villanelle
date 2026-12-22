@@ -22689,7 +22689,18 @@ neither word (`Program::cell_occurs`, [W16]).
 - The part of an asynchronous control that is resumed has its parameters in its frame.
   They have no attributes, as before.
 
-@TESTS
+**Tests.** `a_borrow_of_a_cell_is_an_address_that_may_be_written_through`
+(`v2/tests/cells_native.rs`) goes through each parameter of three modules. An address has
+the two words exactly where no cell is in the type. With the cell looked for only at the
+top of the type, that test and the one with a C caller fail, and three more by compiled
+runs that end otherwise than in the oracle. The tests of borrowed scalars, structs,
+variants and outcomes state the words too.
+
+**Time.** Eight Linux machines, both compilers on each, seven rounds of a case
+(`51186369077`). Of the kernels of phase 4 the change reaches the code of three: both of
+`ordered_maps` and one of `coroutines`. A scan of 512 to 32,768 entries takes 0.79 to 0.83
+of the time it took, and one of eight entries, some ten nanoseconds, 1.06 to 1.07. The
+means of the others lie between 1.00 and 1.01. @M2
 
 The code asked no question of the specification.
 
