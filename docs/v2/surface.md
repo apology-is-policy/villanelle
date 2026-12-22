@@ -1088,7 +1088,9 @@ no `pub` of their own, and the host's declarations are written in source
   expression (a function), `await a.f(ā)`, `run a.f(ā)`, `spawn a.f(ā) into x`
   and `tasks<a.f>`, a contract `■ a.o`, and an outcome group `…a.g` in a
   contract or an arm. `a.m` is an error where `m` is a declaration of another
-  kind than the form names. A boundary is never `pub`. A `pub` declaration of
+  kind than the form names. Where the file declares `m` several times, as a
+  struct, an outcome and a control, say, each form means the declaration of its
+  own kind, and that one must be `pub`. A boundary is never `pub`. A `pub` declaration of
   a file that another file imports names no declaration of its own file that
   is not `pub`: not in a parameter, a field or a result, nor in its contract.
   The fields of a `pub` struct are visible wherever the struct is.
@@ -1176,7 +1178,12 @@ names the host answers to.
   each of its instances calls a control with the same ones. Equality is the
   author's choice of 1 December 2026: a rule by which an implementation may
   ask less and promise more, proved at each implementation, would accept
-  every program that this one accepts. A trait has at most one
+  every program that this one accepts. The types in a trait's signatures are
+  checked where the trait is declared, whether or not anything implements it:
+  each name must be declared, each generic type must have its arguments
+  ([U24]), and none may hold a cell, a promise or a future ([W16], [W17]). A
+  type argument counts as held only where a field stores it, directly or
+  through other generic types. A trait has at most one
   implementation for a type in a program. The prelude declares one trait,
   `iterator`, with the associated type `item` and the control
   `next(it: &~self) ■ found {value: &item ∈ it.*} │ finished` (the
@@ -1634,3 +1641,4 @@ and what asked for it:
 | 18 December 2026 | Qualified unpacking in section 4.2 and [U22] takes apart a public struct of an imported file. | The author chose to allow the same qualified name in construction and unpacking. The queue can transfer an owned sender together with its reservation ledger. |
 | 18 December 2026 | [U21] includes the entry in the one-read rule and distinguishes the disk working directory from paths supplied by a caller. | Two spellings of a module through the parent directory produced two nominal types on disk. A cycle through the same parent could reread an unsaved entry from disk (oracle 16.551). |
 | 22 December 2026 | Section 4.2 says where a constructor without braces is a value and that a name bound in scope hides its type; [U22] says that a bare name is never looked up in another file. | The reader asked for a move mark on such a constructor, read a field of a library's parameter as a constructor, and let a library use what the entry file declares (RS27 to RS29, oracle 16.607). |
+| 22 December 2026 | [U22] says which declaration `a.m` means where a file uses one name for several kinds; [U25] says that the types in a trait's signatures are checked at the trait. | `unit.mark` could need the wrong one of three declarations to be `pub`, and a trait that nothing implements could hold a cell or name a type that does not exist (RS29 to RS31, oracle 16.608). |

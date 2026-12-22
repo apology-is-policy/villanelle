@@ -21208,6 +21208,29 @@ runs), hidden names in one file and in an import (20 runs), and an awaited pair
 
 STEPS-CP1 BREAKS-CP1 Drafted by Astra.
 
+### 16.608 What the types of a trait name and hold, 22 December 2026
+
+- *One name for several kinds* (RS29). A file may declare a struct, an outcome
+  and a control `mark`. `unit.mark {7}`, `■ unit.mark` and
+  `forward unit.mark(7)` each mean their own one, and only that one must be
+  `pub`.
+- *Type arguments in a trait* (RS31). `&sack`, `sack<u32, u32>` and
+  `missing<u32>` were accepted in a trait that nothing implements. They are
+  refused where the trait is written ([U24]). So are a type, an outcome group
+  or a task set that does not exist or may not stand there ([C1], [G2], [W11]).
+- *What a type holds* (RS30). No signature of a trait may hold a cell, a
+  promise or a future ([W16], [W17]). For a generic type this depends on the
+  arguments that reach a field: with `struct pair<a, b> {v: tag<b, a>}` and a
+  `tag` that stores only its first argument, only `b` counts. The reader
+  follows the arguments through the fields, also through types that refer to
+  each other. `outcome<seen>` is followed to the payload of `seen`, once
+  inferred contracts are known.
+
+13 new tests. An argument that no field stores is still accepted there, as the
+rule wants.
+
+STEPS-CP2 BREAKS-CP2 Drafted by Astra.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
