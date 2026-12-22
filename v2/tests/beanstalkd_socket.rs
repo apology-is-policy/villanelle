@@ -443,6 +443,6 @@ fn job_writes_rotate_real_files_and_trim_to_the_last_complete_record() {
         "log_real_rotate",
         &["directory", "writer"],
         Some("tests/beanstalkd/log_real_rotate.rails"),
-        "567 histories checked on disk across rotation, transfer and either failed write\n",
+        "1071 histories checked on disk with rotation, transfer and deletion after either\n",
     );
 }

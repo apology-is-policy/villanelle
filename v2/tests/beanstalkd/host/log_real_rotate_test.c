@@ -1,4 +1,4 @@
-/* Let the booking decide when to open a second file. Compare the full
+/* Let the booking decide when to open and then spend a second file. Compare the full
  * records, real file lengths and remaining deletion reservations. */
 #include "expect.h"
 #include "history_bytes.h"
@@ -10,10 +10,10 @@
 #include <unistd.h>
 
 static int stop, attempts;
-static off_t second;
+static off_t second, third;
 
 static ssize_t replace_guard(int fd, const void *buf, size_t count, off_t at) {
-    CHECK(count == 1 && at == (attempts ? second : 4));
+    CHECK(count == 1 && at == (attempts == 0 ? 4 : attempts == 1 ? second : third));
     if (++attempts == stop) {
         errno = EIO;
         return -1;
@@ -41,18 +41,20 @@ static void contents(int index, const unsigned char *want, size_t size) {
         CHECK(fd == -1 && errno == ENOENT);
         return;
     }
-    unsigned char got[189];
+    unsigned char got[273];
     CHECK(fd >= 0 && read(fd, got, sizeof got) == (ssize_t)size && close(fd) == 0);
     CHECK(!memcmp(got, want, size));
     CHECK(unlink(path[index]) == 0);
 }
 
 static void trial(int action, int mode, uint32_t limit, int fail) {
-    unsigned char want[2][188] = {{7}, {7}};
+    unsigned char want[2][272] = {{7}, {7}};
     size_t size[] = {4, 0};
     uint32_t source = 0, first = 8, held = 0, later = 0;
     int expected = 0, writes = 0;
+    int edit = mode < 3 ? mode : mode - 3;
     second = 96;
+    third = -1;
     if (limit < 180) {
         expected = 8;
     } else if (fail == 1) {
@@ -68,8 +70,8 @@ static void trial(int action, int mode, uint32_t limit, int fail) {
             source = 0;
         } else {
             writes = 2;
-            int rotate = mode == 0 && limit < 272;
-            int transfer = mode == 1 && limit < 264;
+            int rotate = edit == 0 && limit < 272;
+            int transfer = edit == 1 && limit < 264;
             if (rotate || transfer)
                 size[1] = 4;
             if (rotate) {
@@ -84,10 +86,28 @@ static void trial(int action, int mode, uint32_t limit, int fail) {
             if (fail == 2) {
                 expected = 11;
             } else {
-                size[rotate] += history_entry(want[rotate] + size[rotate], action, mode);
-                held = transfer || mode == 2 ? 0 : 84;
+                size[rotate] += history_entry(want[rotate] + size[rotate], action, edit);
+                held = transfer || edit == 2 ? 0 : 84;
                 if (rotate)
                     source = 9;
+                if (mode >= 3) {
+                    int next = rotate || transfer;
+                    writes = 3;
+                    third = (off_t)size[next];
+                    if (transfer) {
+                        /* The update used up file 8. Spending moves to 9.
+                         * The only body is still in file 8. */
+                        first = 9;
+                        held = later;
+                        later = 0;
+                    }
+                    if (fail == 3) {
+                        expected = 11;
+                    } else {
+                        size[next] += history_entry(want[next] + size[next], action, 2);
+                        held = 0;
+                    }
+                }
             }
         }
     }
@@ -113,13 +133,13 @@ int main(void) {
     const uint32_t limits[] = {179, 180, 263, 264, 271, 272, 601};
     int trials = 0;
     for (int action = 0; action <= 8; ++action)
-        for (int mode = 0; mode <= 2; ++mode)
+        for (int mode = 0; mode <= 4; ++mode)
             for (size_t i = 0; i < sizeof limits / sizeof *limits; ++i)
-                for (int fail = 0; fail <= 2; ++fail) {
+                for (int fail = 0; fail <= (mode < 3 ? 2 : 3); ++fail) {
                     trial(action, mode, limits[i], fail);
                     trials++;
                 }
-    CHECK(queue_directory_close() == 0 && trials == 567);
-    puts("567 histories checked on disk across rotation, transfer and either failed write");
+    CHECK(queue_directory_close() == 0 && trials == 1071);
+    puts("1071 histories checked on disk with rotation, transfer and deletion after either");
     return 0;
 }
