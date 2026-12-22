@@ -10131,25 +10131,34 @@ fn emit_harness_value_into(
                 llvm_float_constant(*value)
             );
         }
+        // Storage of its own, as a vector has, which the host does not refuse:
+        // a string that is destroyed twice or never is seen (review, RB7).
         (Value::String(s), Type::String) => {
-            let g = reg.intern_bytes(s.as_bytes());
-            let n = s.len();
-            let id = next_tmp(tmp_id);
-            let _ = writeln!(
-                ir,
-                "  %hp0_{id} = getelementptr %vn2.string, ptr {dst_ptr}, i32 0, i32 0"
-            );
-            let _ = writeln!(
-                ir,
-                "  %hp1_{id} = getelementptr %vn2.string, ptr {dst_ptr}, i32 0, i32 1"
-            );
-            let _ = writeln!(
-                ir,
-                "  %hp2_{id} = getelementptr %vn2.string, ptr {dst_ptr}, i32 0, i32 2"
-            );
-            let _ = writeln!(ir, "  store ptr {g}, ptr %hp0_{id}");
-            let _ = writeln!(ir, "  store {u} {n}, ptr %hp1_{id}");
-            let _ = writeln!(ir, "  store {u} 0, ptr %hp2_{id}");
+            if s.is_empty() {
+                let _ = writeln!(ir, "  store %vn2.string zeroinitializer, ptr {dst_ptr}");
+            } else {
+                reg.needed_libc = true;
+                let g = reg.intern_bytes(s.as_bytes());
+                let n = s.len();
+                let id = next_tmp(tmp_id);
+                let _ = writeln!(
+                    ir,
+                    "  %hbuf_{id} = call ptr @vn2_h_host_malloc(i64 {n})\n  %hs_{id} = load [{n} x i8], ptr {g}\n  store [{n} x i8] %hs_{id}, ptr %hbuf_{id}"
+                );
+                for (at, held) in [
+                    format!("ptr %hbuf_{id}"),
+                    format!("{u} {n}"),
+                    format!("{u} {n}"),
+                ]
+                .iter()
+                .enumerate()
+                {
+                    let _ = writeln!(
+                        ir,
+                        "  %hp{at}_{id} = getelementptr %vn2.string, ptr {dst_ptr}, i32 0, i32 {at}\n  store {held}, ptr %hp{at}_{id}"
+                    );
+                }
+            }
         }
         (Value::Resource { id, .. }, Type::Resource(_, _)) => {
             let idn = next_tmp(tmp_id);
