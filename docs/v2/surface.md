@@ -407,7 +407,12 @@ Type      ::= bool | uN | iN | usize | string | name [< Type,* >] | name . name
   view, `∈` lists the parameters it is derived from at those exits. Contracts
   are inferred callee first: a control with `■ auto` that reaches itself
   through `forward` or adapters of other `■ auto` controls needs a written
-  contract.
+  contract. The contract of a generic control is inferred in the generic
+  declaration, with its type parameters, their bounds and associated types, and
+  a call puts its own types in. A field passed on without a name, by `forward`,
+  by an adapter arm ([U13]) or by an arm that ends in `■` alone ([U8]), is
+  derived from the arguments of the call that stand for the parameters in the
+  callee's `∈`; for `it.*` that is the argument for `it` ([T4]).
 - **[G4]** `↦ number` on an alternative of a named outcome declaration
   gives its default process status, a decimal integer from 0 to 255. An
   entry takes these defaults from the outcome groups named by its final
@@ -535,7 +540,8 @@ The type of a captured result is written `outcome<signal>`, whether `signal`
 is a declared outcome or a control (the author's choice of 20 December 2026;
 core, [C4]). `signal` alone is a type only where a struct or a variant has the
 name, and then its own fields say whether it is moved. A contract is still
-written `■ signal` ([G2]).
+written `■ signal` ([G2]). For a declaration of an import the type is
+`outcome<unit.signal>` ([U22]).
 
 A cell is written as in the core: `cell<t>` is its type, `cell(e)` makes
 one, and `contents(e)` consumes one for what it holds (core, [E-Cell]). An
@@ -1191,7 +1197,12 @@ the C interface it keeps the written one.
   [U20] says: a call (in a decision, a capture, `forward`, a call statement,
   `await`, `run`, or an expression) by the types of its arguments; a
   constructor by the type that its place asks for, and otherwise by the
-  types of its fields; and a struct taken apart by the type of the value. A
+  types of its fields; and a struct taken apart by the type of the value, whose
+  instance also says whether the value is moved ([U11]) and what types the names
+  get. The value of a field may itself be such a constructor, in a vector, a box
+  or a cell too. A place read through a borrow gives the type behind the borrow,
+  since the field gets a copy. A variant's constructor gives the types of its own
+  fields, and a decision on the value has that instance. A
   parameter is given by the first argument whose type has it in place, and
   an argument that is a borrow gives the type it borrows. A parameter that
   no argument gives is an error. The instance of `f` at the types τ̄ is the
@@ -1732,3 +1743,4 @@ and what asked for it:
 | 22 December 2026 | Section 3 has one rule for `len`, `clone`, `count` and `trim`: the method form is the built-in, a bare call the file's own. | The author's choice of 20 December (RS48, oracle 16.614). |
 | 22 December 2026 | [U6] says how a decision on a `bool` finds its function; [U21] refuses an import as an argument; [U23] covers a host control with the name of a built-in expression. | A decision in a library called the entry file's function, brackets changed which contract a call had, and formatting turned an error into a call (RS49 to RS54, oracle 16.614). |
 | 22 December 2026 | [U20] says which bound a method belongs to, and allows it as the right side of a bind or assignment; [U27] gives a callable parameter its name before a conversion. | With two parameters at one type the method of the first bound was called for both (RS55, RS57, RS58, oracle 16.615). |
+| 22 December 2026 | [G3] says how the contract of a generic control is inferred and from which arguments an unnamed field is derived; [U24] says how nested constructors give an instance and what the instance decides; section 4.3 has `outcome<unit.signal>`. | Valid programs were refused, and a field passed on by `forward` could get another parameter as its origin (RS60 to RS62, RS65 to RS67, oracle 16.616). |

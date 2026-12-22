@@ -5387,3 +5387,813 @@ pub control sample() ■ answer {n:u32}
         assert_eq!(surface::elaborate(input).unwrap().print(), baseline);
     }
 }
+
+// The missing binder is still a loan on the actual argument. A
+// deliberately reversed call distinguishes the two origins.
+#[test]
+fn forwarding_a_loan_uses_the_arguments_of_the_call_rs61() {
+    let extra = "pub struct spare {}";
+    let entry = "struct key {x:u32}
+
+control lend(a:&key,b:&key) ■ answer {value:&key ∈ a}
+│ ■ answer {a}
+╵
+
+control observe(left:&key,right:&key) ■ auto
+│ forward lend(right,left)
+╵
+
+pub control sample() ■ answer {n:u32}
+│ left:=key {13}
+│ right:=key {7}
+│ Δ observe(left,right): answer {v}
+│ ■ answer {v.x}
+╵";
+    for body in [
+        "forward lend(right,left)",
+        "■ Δ lend(right,left): answer",
+        "Δ lend(right,left): answer → ■",
+        "Δ lend(right,left): answer {v} → ■",
+        "■ Δ lend(right,left): answer {v} → answer {v}",
+        "v:=lend(right,left)\n│ ■ answer {v}",
+    ] {
+        let source = entry.replace("forward lend(right,left)", body);
+        formatted_calls(&source, extra);
+        let explicit = source.replace("■ auto", "■ answer {value:&key}");
+        refused_rs29(&explicit, extra, "W9", "origin");
+    }
+    let hidden = entry
+        .replace(
+            "forward lend(right,left)",
+            "v:=capture lend(right,left)\n│ ■ ▾v",
+        )
+        .replace("■ auto", "■ answer {value:&key ∈ right}");
+    refused_rs29(&hidden, extra, "T6", "borrow");
+}
+
+#[test]
+fn a_parameter_named_like_the_hidden_variant_receiver_keeps_its_position_rs61() {
+    let spare = "pub struct spare {}";
+    let entry = "struct key {x:u32}
+
+control lend(a:&key,_self:&key) ■ answer {value:&key ∈ _self}
+│ ■ answer {_self}
+╵
+
+control observe(left:&key,right:&key) ■ auto
+│ Δ lend(right,left): answer {value}
+│ ■ answer {value}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ left:=key {7}
+│ right:=key {13}
+│ Δ observe(left,right): answer {v}
+│ ■ answer {v.x}
+╵";
+    formatted_calls(entry, spare);
+    let pass = entry.replace(
+        "Δ lend(right,left): answer {value}\n│ ■ answer {value}",
+        "forward lend(right,left)",
+    );
+    formatted_calls(&pass, spare);
+    refused_rs29(
+        &pass.replace("∈ _self", "∈ missing"),
+        spare,
+        "T4",
+        "missing",
+    );
+}
+
+#[test]
+fn auto_gives_the_view_parameter_itself_as_the_origin_of_an_item_rs61() {
+    let spare = "pub struct spare {}";
+    let entry = "view struct cursor {values:&[u32], at:usize}
+
+control next(step:&~cursor) ■ found {value:&u32 ∈ step.*} │ finished
+│ ? step.at ≥ len(step.values) → ■ finished
+│ value:&u32 := step.values[step.at]
+│ step.at ← step.at + 1
+│ ■ found {value}
+╵
+
+control visit(it:&~cursor) ■ auto
+│ forward next(~it)
+╵
+
+pub control sample() ■ answer {n:u32}
+│ v:[u32]:=[7,12]
+│ ~c:=cursor {&v,0}
+│ Δ visit(~c): found {x} │ finished → ■ answer {93}
+│ ■ answer {x}
+╵";
+    for body in [
+        "Δ next(~it): found {x} → ■ found {x} │ finished → ■ finished",
+        "forward next(~it)",
+        "■ Δ next(~it): found │ finished",
+        "Δ next(~it): found → ■ │ finished → ■",
+    ] {
+        let source = entry.replace("forward next(~it)", body);
+        formatted_calls(&source, spare);
+        let files = module_pair_rs29(&source, spare, "");
+        let core = surface::elaborate_with_files("entry.rails", &mut read_from_send(&files))
+            .unwrap()
+            .closed_program()
+            .unwrap()
+            .print();
+        let visit = core
+            .lines()
+            .find(|line| line.starts_with("control visit("))
+            .unwrap();
+        assert!(visit.contains("∈ it") && !visit.contains("it.*"), "{visit}");
+        refused_rs29(&source.replace("step.*", "absent.*"), spare, "T4", "absent");
+    }
+}
+
+#[test]
+fn the_unchanged_arm_keeps_the_loan_of_a_mutable_view_binder_rs61() {
+    let spare = "pub struct spare {}";
+    let entry = "view struct lens {item:&key}
+
+struct key {x:u32}
+
+control lend(a:&key,b:&key) ■ answer {value:lens ∈ a}
+│ ■ answer {lens {a}}
+╵
+
+control observe(left:&key,right:&key) ■ auto
+│ Δ lend(right,left): answer {~v} → ■
+╵
+
+pub control sample() ■ answer {n:u32}
+│ left:=key {13}
+│ right:=key {7}
+│ Δ observe(left,right): answer {v}
+│ ■ answer {v.item.x}
+╵";
+    formatted_calls(entry, spare);
+    let loan = entry
+        .replace("value:lens", "value:&key")
+        .replace("lens {a}", "a")
+        .replace("v.item.x", "v.x");
+    refused_rs29(&loan, spare, "W8", "cannot be declared mutable");
+}
+
+#[test]
+fn infer_the_forwarded_method_against_each_bound_before_specializing_rs60() {
+    let extra = "pub struct spare {}";
+    let entry = "trait type_a
+│ control read(s:&self) ■ answer {n:u32}
+╵
+
+trait type_b
+│ control read(s:&self) ■ answer {n:u32}
+╵
+
+struct key {x:u32}
+
+implement type_a for key
+│ control read(s:&self) ■ answer {n:u32}
+│ │ ■ answer {11}
+│ ╵
+╵
+
+implement type_b for key
+│ control read(s:&self) ■ answer {n:u32}
+│ │ ■ answer {7}
+│ ╵
+╵
+
+control alpha<a:type_a,b:type_b>(k:&a,z:&b) ■ auto
+│ forward watch(k,z)
+╵
+
+control watch<t:type_a,u:type_b>(k:&t,z:&u) ■ auto
+│ forward z.read()
+╵
+
+pub control sample() ■ answer {n:u32}
+│ k:= key {7}
+│ z:= key {4}
+│ forward alpha(k,z)
+╵";
+    let cycle = entry.replace("forward z.read()", "forward alpha(k,z)");
+    refused_rs29(&cycle, extra, "G3", "reaches itself");
+    for order in ["t:type_a,u:type_b", "u:type_b,t:type_a"] {
+        let source = entry.replace("t:type_a,u:type_b", order);
+        for body in [
+            "forward z.read()",
+            "Δ z.read(): answer {v}\n│ ■ answer {v}",
+            "v := z.read()\n│ ■ answer {v}",
+        ] {
+            let program = source.replace("forward z.read()", body);
+            formatted_calls(&program, extra);
+            refused_rs29(
+                &program.replace("z.read()", "z.missing()"),
+                extra,
+                "U12",
+                "missing",
+            );
+        }
+    }
+}
+
+#[test]
+fn an_inferred_field_reopens_each_data_instance_around_an_associated_type_rs60() {
+    let extra = "pub struct spare {}";
+    let entry = "struct wrap<t> {item:t}
+
+trait access
+│ type item
+│ control read(s:&self) ■ answer {n:wrap<wrap<item>>}
+╵
+
+struct key {x:u32}
+
+implement access for key
+│ type item := u32
+│ control read(s:&key) ■ answer {n:wrap<wrap<u32>>}
+│ │ value: wrap<wrap<u32>> := wrap {wrap {s.x}}
+│ │ ■ answer {value}
+│ ╵
+╵
+
+control alpha<t:access>(k:&t) ■ answer {n:wrap<wrap<t.item>>}
+│ forward k.read()
+╵
+
+control omega<u:access>(v:&u) ■ auto
+│ forward alpha(v)
+╵
+
+pub control sample() ■ answer {n:u32}
+│ k:= key {7}
+│ Δ omega(k): answer {v}
+│ ■ answer {v.item.item}
+╵";
+    for contract in ["answer {n:wrap<wrap<t.item>>}", "auto"] {
+        let program = entry.replace("answer {n:wrap<wrap<t.item>>}", contract);
+        formatted_calls(&program, extra);
+        // Keep both instances when the caller uses the same names
+        // for its trait, records and controls. The local value is
+        // eleven and the one in the library is seven.
+        let library = program.replace("read(", "clone(");
+        let caller = library.replace("key {7}", "key {11}").replace(
+            "■ answer {v.item.item}",
+            "? v.item.item ≠ 11 → ■ answer {98}\n│ forward unit.sample()",
+        );
+        done_and_accepted_rs29(&caller, &library);
+        formatted_calls(&caller, &library);
+        refused_rs29(
+            &caller,
+            &library.replace("k.clone()", "k.absent()"),
+            "U12",
+            "absent",
+        );
+        refused_rs29(
+            &program.replace("type item := u32", "type missing := u32"),
+            extra,
+            "U25",
+            "missing",
+        );
+        refused_rs29(
+            &program.replace("│ type item := u32\n", ""),
+            extra,
+            "U25",
+            "item",
+        );
+    }
+}
+
+#[test]
+fn generic_inference_keeps_the_forwarded_receiver_as_an_origin_rs60() {
+    let extra = "pub struct spare {}";
+    let entry = "trait access
+│ type item
+│ control read(s:&self) ■ answer {n:&self ∈ s}
+╵
+
+struct key {x:u32}
+
+implement access for key
+│ type item := u32
+│ control read(s:&key) ■ answer {n:&key ∈ s}
+│ │ ■ answer {s}
+│ ╵
+╵
+
+control alpha<t:access>(k:&t) ■ auto
+│ forward k.read()
+╵
+
+control omega<u:access>(v:&u) ■ auto
+│ forward alpha(v)
+╵
+
+pub control sample() ■ answer {n:u32}
+│ k:= key {7}
+│ Δ omega(k): answer {v}
+│ ■ answer {v.x}
+╵";
+    formatted_calls(entry, extra);
+    let explicit = entry.replace(
+        "■ auto\n│ forward alpha(v)",
+        "■ answer {n:&u ∈ v}\n│ forward alpha(v)",
+    );
+    formatted_calls(&explicit, extra);
+    refused_rs29(&explicit.replace("∈ v", "∈ wrong"), extra, "T4", "wrong");
+}
+
+#[test]
+fn the_type_of_a_capture_can_name_the_imported_control_rs62() {
+    let entry = "control unpack(x: outcome<unit.signal>) ■ answer {n:u32}
+│ Δ ▾x: answer {n}
+│ ■ answer {n}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ x := capture unit.signal(7)
+│ forward unpack(▾x)
+╵";
+    let library = "pub control signal(n:u32) ■ answer {n:u32}
+│ ■ answer {n}
+╵";
+    assert!(formatted_calls(entry, library).contains("outcome<unit.signal>"));
+    let same = format!("pub outcome signal: answer {{n:u32}}\n\n{library}");
+    done_and_accepted_rs29(entry, &same);
+    let renamed = library.replace("control signal(", "control different(");
+    let different = format!("pub outcome signal: answer {{n:u32}}\n\n{renamed}");
+    let other = entry.replace("capture unit.signal(", "capture unit.different(");
+    refused_rs29(&other, &different, "C1", "has the type outcome");
+}
+
+#[test]
+fn the_import_of_a_captured_type_checks_kind_and_visibility_rs62() {
+    let entry = "struct packet {inbox: outcome<unit.signal>}
+
+pub control sample() ■ answer {n:u32}
+│ ■ answer {7}
+╵";
+    for library in [
+        "pub outcome signal: answer {n:u32}",
+        "pub control signal(n:u32) ■ answer {n:u32}\n│ ■ answer {n}\n╵",
+    ] {
+        done_and_accepted_rs29(entry, library);
+        refused_rs29(
+            entry,
+            library.trim_start_matches("pub "),
+            "U22",
+            "is not `pub`",
+        );
+    }
+    refused_rs29(
+        entry,
+        "pub struct signal {n:u32}",
+        "U22",
+        "where an outcome or a control is expected",
+    );
+    refused_rs29(
+        entry,
+        "pub outcome other: answer",
+        "U22",
+        "has no declaration `signal`",
+    );
+    let unbound = entry.replace("unit.signal", "absent.signal");
+    refused_rs29(
+        &unbound,
+        "pub outcome signal: answer",
+        "C1",
+        "is not a declared outcome or control",
+    );
+    let extra = entry.replace("unit.signal", "unit.part.signal");
+    refused_rs29(
+        &extra,
+        "pub outcome signal: answer",
+        "U22",
+        "names no declaration",
+    );
+}
+
+#[test]
+fn the_type_of_an_imported_capture_survives_a_variant_and_an_erased_argument_rs62() {
+    let caller = "variant slot: waiting {x:outcome < unit . signal >} │ empty
+
+struct tag<t> {v:u32}
+
+struct packet {inbox:tag<outcome<unit.signal>>}
+
+pub control sample() ■ answer {n:u32}
+│ r := capture unit.signal(7)
+│ s := slot.waiting {▾r}
+│ Δ ▾s: waiting {v} │ empty → ■ answer {0}
+│ Δ ▾v: answer {n}
+│ ■ answer {n}
+╵";
+    let library = "pub struct signal {n:u32}
+
+pub control signal(n:u32) ■ answer {n:u32}
+│ ■ answer {n}
+╵";
+    let printed = formatted_calls(caller, library);
+    assert_eq!(
+        printed.matches("outcome<unit.signal>").count(),
+        2,
+        "{printed}"
+    );
+    let missing = caller.replace("tag<outcome<unit.signal>>", "tag<outcome<unit.absent>>");
+    refused_rs29(&missing, library, "U22", "has no declaration `absent`");
+    let library = library.replace("pub control", "control");
+    refused_rs29(caller, &library, "U22", "is not `pub`");
+}
+
+#[test]
+fn the_unpacked_fields_of_a_given_instance_have_their_declared_types_rs65() {
+    let source = "control signal(n:u32) ■ answer {n:u32}
+│ ■ answer {n}
+╵
+
+struct packet<t> {v:t}
+
+pub control sample() ■ answer {n:u32}
+│ r := capture signal(7)
+│ p:packet<outcome<signal>> := packet {▾r}
+│ packet {v} := ▾p
+│ Δ ▾v: answer {n}
+│ ■ answer {n}
+╵";
+    let blank = "pub struct other {v:u32}";
+    formatted_calls(source, blank);
+    refused_rs29(
+        &source.replace(":= ▾p", ":= p"),
+        blank,
+        "U11",
+        "requires the move mark",
+    );
+    let caller = source
+        .replace("struct packet<t> {v:t}\n\n", "")
+        .replace("packet", "unit.packet");
+    let library = "pub struct packet<t> {v:t}";
+    formatted_calls(&caller, library);
+    refused_rs29(
+        &caller.replace(":= ▾p", ":= p"),
+        library,
+        "U11",
+        "requires the move mark",
+    );
+}
+
+#[test]
+fn unpacking_before_a_forward_requires_the_mark_even_without_a_decision_rs65() {
+    let entry = "control signal(n:u32) ■ answer {n:u32}
+│ ■ answer {n}
+╵
+
+control decode(v:outcome<signal>) ■ answer {n:u32}
+│ Δ ▾v: answer {n}
+│ ■ answer {n}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ r := capture signal(7)
+│ p:unit.packet<outcome<signal>> := unit.packet {▾r}
+│ unit.packet {v} := p
+│ forward decode(▾v)
+╵";
+    let lib = "pub struct packet<t> {v:t}";
+    refused_rs29(entry, lib, "U11", "requires the move mark");
+    done_and_accepted_rs29(&entry.replace(":= p\n", ":= ▾p\n"), lib);
+}
+
+#[test]
+fn a_generic_packet_unpacks_at_the_kind_of_its_argument_rs65() {
+    let entry = "control signal(n:u32) ■ answer {n:u32}
+│ ■ answer {n}
+╵
+
+struct packet<t> {v:t}
+
+struct wrapper {v:packet<outcome<signal>>}
+
+pub control sample() ■ answer {n:u32}
+│ a:packet<u32> := packet {u32(7)}
+│ packet {n} := a
+│ r := capture signal(n)
+│ b := wrapper {packet {▾r}}
+│ wrapper {c} := ▾b
+│ packet {v} := ▾c
+│ Δ ▾v: answer {x}
+│ ■ answer {x}
+╵";
+    let blank = "pub struct other {v:u32}";
+    formatted_calls(entry, blank);
+    refused_rs29(
+        &entry.replace(":= a\n", ":= ▾a\n"),
+        blank,
+        "U11",
+        "only written when moving",
+    );
+    refused_rs29(
+        &entry.replace(":= ▾c", ":= c"),
+        blank,
+        "U11",
+        "requires the move mark",
+    );
+}
+
+#[test]
+fn the_fields_of_an_inferred_packet_still_need_the_move_mark_rs65() {
+    let source = "control signal(n:u32) ■ answer {n:u32}
+│ ■ answer {n}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ r := capture signal(7)
+│ p := unit.packet {▾r}
+│ unit.packet {v} := ▾p
+│ Δ ▾v: answer {n}
+│ ■ answer {n}
+╵";
+    let library = "pub struct packet<t> {v:t}";
+    formatted_calls(source, library);
+    let literal = source.replace(
+        "p := unit.packet {▾r}\n│ unit.packet {v} := ▾p",
+        "unit.packet {v} := unit.packet {▾r}",
+    );
+    formatted_calls(&literal, library);
+    refused_rs29(
+        &source.replace(":= ▾p", ":= p"),
+        library,
+        "U11",
+        "requires the move mark",
+    );
+    refused_rs29(
+        &source.replace("▾r", "r"),
+        library,
+        "U11",
+        "requires the move mark",
+    );
+}
+
+#[test]
+fn the_inferred_packet_and_the_generic_callee_use_the_marks_at_their_own_sites_rs65() {
+    let source = "struct packet<t> {v:t}
+
+control signal(n:u32) ■ answer {n:u32}
+│ ■ answer {n}
+╵
+
+control decode(v:outcome<signal>) ■ answer {n:u32}
+│ Δ ▾v: answer {n}
+│ ■ answer {n}
+╵
+
+control unpack<t>(p:packet<t>) ■ result {v:t}
+│ packet {v} := p
+│ ■ result {v}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ r := capture signal(7)
+│ p := packet {▾r}
+│ packet {v} := ▾p
+│ q := packet {▾v}
+│ Δ unpack(▾q): result {w}
+│ forward decode(▾w)
+╵";
+    let spare = "pub struct ignored {n:u32}";
+    formatted_calls(source, spare);
+    refused_rs29(
+        &source.replace(":= ▾p", ":= p"),
+        spare,
+        "U11",
+        "requires the move mark",
+    );
+    refused_rs29(
+        &source.replace("unpack(▾q)", "unpack(q)"),
+        spare,
+        "U11",
+        "requires the move mark",
+    );
+}
+
+#[test]
+fn nested_packet_literals_carry_the_inner_result_type_rs65() {
+    let source = "control signal(n:u32) ■ answer {n:u32}
+│ ■ answer {n}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ r := capture signal(7)
+│ p := unit.parcel {unit.packet {▾r}}
+│ unit.parcel {q} := ▾p
+│ unit.packet {v} := ▾q
+│ Δ ▾v: answer {n}
+│ ■ answer {n}
+╵";
+    let library = "pub struct packet<t> {v:t}
+
+pub struct parcel<t> {v:t}";
+    formatted_calls(source, library);
+    let literal = source.replace(
+        "p := unit.parcel {unit.packet {▾r}}\n│ unit.parcel {q} := ▾p",
+        "unit.parcel {q} := unit.parcel {unit.packet {▾r}}",
+    );
+    formatted_calls(&literal, library);
+    for name in ["p", "q"] {
+        refused_rs29(
+            &source.replace(&format!(":= ▾{name}"), &format!(":= {name}")),
+            library,
+            "U11",
+            "requires the move mark",
+        );
+    }
+}
+
+#[test]
+fn an_inferred_field_from_a_loan_has_the_type_borrowed_rs65() {
+    let source = "view struct reader {n:&u32}
+
+control unpack(input:&u32) ■ answer {n:u32}
+│ p := unit.packet {input}
+│ unit.packet {n} := p
+│ ■ answer {n}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ ~x:u32 := 7
+│ forward unpack(x)
+╵";
+    let library = "pub struct packet<t> {v:t}";
+    let write = source
+        .replace("input:&u32", "input:&~u32")
+        .replace("unpack(x)", "unpack(~x)");
+    let view = source
+        .replace("input:&u32", "input:reader")
+        .replace("{input}", "{input.n}")
+        .replace("unpack(x)", "unpack(reader {x})");
+    for entry in [source, &write, &view] {
+        formatted_calls(entry, library);
+        refused_rs29(
+            &entry.replace(":= p\n", ":= ▾p\n"),
+            library,
+            "U11",
+            "only written when moving",
+        );
+    }
+}
+
+#[test]
+fn the_inferred_packet_uses_the_element_type_inside_containers_rs65() {
+    let source = "control read(x:&u32) ■ answer {n:u32}
+│ ■ answer {x}
+╵
+
+control unwrap(input:&u32) ■ answer {n:u32}
+│ p := unit.packet {[input]}
+│ unit.packet {v} := p
+│ ? len(v) ≠ 1 → ■ answer {0}
+│ forward read(v[0])
+╵
+
+pub control sample() ■ answer {n:u32}
+│ ~x:u32 := 7
+│ forward unwrap(x)
+╵";
+    let library = "pub struct packet<t> {v:t}
+
+pub struct holder<t> {item:t}";
+    let single = source.replace("│ ? len(v) ≠ 1 → ■ answer {0}\n", "");
+    let vector = source
+        .replace("[input]", "[unit.holder {input}]")
+        .replace("v[0]", "v[0].item");
+    let boxed = single
+        .replace("[input]", "box(unit.holder {input})")
+        .replace("v[0]", "v.item");
+    let cell = single
+        .replace("[input]", "cell(unit.holder {input})")
+        .replace(
+            "forward read(v[0])",
+            "m := contents(v)\n│ forward read(m.item)",
+        );
+    for entry in [source, &vector, &boxed, &cell] {
+        let write = entry
+            .replace("input:&u32", "input:&~u32")
+            .replace("unwrap(x)", "unwrap(~x)");
+        for text in [entry, &write] {
+            let temporary = text.replace("p := unit.packet {", "s := ").replace(
+                "}\n│ unit.packet {v}",
+                "\n│ p := unit.packet {s}\n│ unit.packet {v}",
+            );
+            for form in [text, &temporary] {
+                formatted_calls(form, library);
+                refused_rs29(
+                    &form.replace(":= p\n", ":= ▾p\n"),
+                    library,
+                    "U11",
+                    "only written when moving",
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn vector_elements_read_borrowed_integers_in_value_position_rs67() {
+    let source = "control take_input(input:&~u32) ■ answer {n:u32}
+│ v := [input]
+│ ? len(v) ≠ 1 → ■ answer {0}
+│ ■ answer {v[0]}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ ~n:u32 := 7
+│ forward take_input(~n)
+╵";
+    let library = "pub struct ignored {n:u32}";
+    let second = source
+        .replace("[input]", "[0, input]")
+        .replace("≠ 1", "≠ 2")
+        .replace("v[0]", "v[1]");
+    let nested = source.replace("[input]", "[[input]]").replace(
+        "■ answer {v[0]}",
+        "? len(v[0]) ≠ 1 → ■ answer {0}\n│ ■ answer {v[0][0]}",
+    );
+    let branch = source.replace("[input]", "[? input = 0 → input │ input]");
+    for (entry, ty) in [
+        (source, "[u32]"),
+        (&second, "[u32]"),
+        (&nested, "[[u32]]"),
+        (&branch, "[u32]"),
+    ] {
+        let read = entry
+            .replace("&~u32", "&u32")
+            .replace("take_input(~n)", "take_input(n)");
+        for text in [entry, &read] {
+            formatted_calls(text, library);
+            formatted_calls(&text.replace("v :=", &format!("v:{ty} :=")), library);
+        }
+    }
+    let loan = source.replace("[input]", "[~input]");
+    refused_rs29(&loan, library, "W6", "a vector holds no borrow");
+    refused_rs29(
+        &loan.replace("v :=", "v:[u32] :="),
+        library,
+        "U11",
+        "only written for",
+    );
+}
+
+#[test]
+fn the_generic_variant_constructor_gives_the_decision_its_payload_type_rs66() {
+    fn stuck_and_rejected(entry: &str, library: &str) {
+        let files = module_pair_rs29(entry, library, "//! run sample() => stuck X2 E-Var");
+        let run = script::check_surface_with_files(
+            "entry.rails",
+            &files[0].1,
+            &mut read_from_send(&files),
+        );
+        assert!(run.failures.is_empty(), "{:?}", run.failures);
+        assert_eq!(run.runs, 1);
+        assert_eq!(
+            run.stuck.iter().map(String::as_str).collect::<Vec<_>>(),
+            ["X2 E-Var"]
+        );
+        let program = surface::elaborate_with_files("entry.rails", &mut read_from_send(&files))
+            .unwrap()
+            .resolve()
+            .unwrap();
+        let error = check::check(&program).expect_err("moved a captured result out of a borrow");
+        assert_eq!(error.clause, "O3", "{error}");
+    }
+    let entry = "control signal(n:u32) ■ answer {n:u32}
+│ ■ answer {n}
+╵
+
+control decode(v:outcome<signal>) ■ answer {n:u32}
+│ Δ ▾v: answer {n}
+│ ■ answer {n}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ r := capture signal(7)
+│ q := unit.packet.full {▾r}
+│ Δ ▾q: full {v} │ empty → ■ answer {0}
+│ forward decode(▾v)
+╵";
+    let library = "pub variant packet<t>: full {v:t} │ empty";
+    for source in [
+        entry.to_owned(),
+        entry.replace("q :=", "q:unit.packet<outcome<signal>> :="),
+    ] {
+        formatted_calls(&source, library);
+        let decide = source.replace("forward decode(▾v)", "Δ ▾v: answer {n}\n│ ■ answer {n}");
+        formatted_calls(&decide, library);
+        stuck_and_rejected(&source.replace("Δ ▾q:", "Δ q:"), library);
+        refused_rs29(
+            &source.replace("{▾r}", "{r}"),
+            library,
+            "U11",
+            "requires the move mark",
+        );
+    }
+}
