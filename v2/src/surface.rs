@@ -14189,7 +14189,7 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
         // [F3]: The effect of a private defined control is inferred as the
         // union of the effects of the operations it calls.
         infer_private_effects(&mut declarations, &HashMap::new());
-        let warnings = std::mem::take(&mut elaborator.warnings);
+        let warnings = shown_warnings(&mut elaborator, &origins);
         let process_statuses = std::mem::take(&mut elaborator.process_statuses);
         drop(elaborator);
         return Ok(Elaborated {
@@ -14236,7 +14236,7 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
         base.extend(elaborator.elaborate_top(decl)?);
     }
     let (templates, _) = make_instances(&mut elaborator, &instances, base, &within)?;
-    let warnings = std::mem::take(&mut elaborator.warnings);
+    let warnings = shown_warnings(&mut elaborator, &origins);
     let process_statuses = std::mem::take(&mut elaborator.process_statuses);
     drop(elaborator);
     Ok(Elaborated {
@@ -14250,6 +14250,25 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
         instances: sole(instances),
         origins: Arc::new(origins),
     })
+}
+
+/// The warnings of the reader, each once and about the control as the entry
+/// file names it. A generic control is read once for each of its instances
+/// ([U24]) and gives its warnings each time.
+fn shown_warnings(elaborator: &mut Elaborator, origins: &Origins) -> Vec<Warning> {
+    let mut shown: Vec<Warning> = Vec::new();
+    for mut warning in std::mem::take(&mut elaborator.warnings) {
+        let name = &warning.control;
+        let template = match name.ends_with('⟩') {
+            true => name.split('⟨').next().unwrap_or(name),
+            false => name,
+        };
+        warning.control = origins.shown(template);
+        if !shown.contains(&warning) {
+            shown.push(warning);
+        }
+    }
+    shown
 }
 
 /// Bind the receiver of each method before two parameters can become
