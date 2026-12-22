@@ -5,7 +5,7 @@ import "../../applications/beanstalkd/log_writers.rails" as series
 ┄ At 88 bytes each deletion credit needs a separate writer.
 ┄ The handles remain live until the last observation. File
 ┄ numbers and the limit are inputs to the arithmetic alone.
-control handles(count: u64)
+pub control handles(count: u64)
     ■ opened {value: series.writers} │ broken
     uses file.write
 │ ? count = 0 → ■ opened {series.writers {1, 88, []}}

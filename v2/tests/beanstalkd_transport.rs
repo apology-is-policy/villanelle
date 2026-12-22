@@ -1190,3 +1190,12 @@ fn report_the_oldest_file_still_present_and_retry_only_the_suffix() {
         83,
     );
 }
+
+#[test]
+fn compute_one_copy_limit_only_after_retiring_the_obsolete_prefix() {
+    check_transport(
+        "tests/beanstalkd/log_schedule.rails",
+        include_str!("beanstalkd/log_schedule.rails"),
+        148,
+    );
+}
