@@ -9354,5 +9354,9 @@ changes the crate: formatting, lints, every test, the conformance suite and the
 certificates. The last one, on the tenth, passed 1,274 tests with 0 failures,
 and the original's 44 cases and five clients pass on both servers there. The
 twenty campaigns on the last code report no finding, and each report is
-byte-identical to batch 540's. The gate on macOS had not run when this was
-written; the batch goes to `main` only after it.
+byte-identical to batch 540's. The gate on macOS ran on hosted machines too, in
+parts that ran at the same time (`50937389351`): the lints, the conformance suite,
+the certificates and the bridge crate in one job, and the tests of the crate in
+five, 157 + 349 + 203 + 269 + 293 = 1,271 with 0 failures. One of the five first
+found no machine and ran later. The same split on Linux gives the same 1,271;
+the strict run counts three more, the tests of the settings adapter's crate.
