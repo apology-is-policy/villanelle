@@ -106,7 +106,7 @@ pub control trial(bound: u32, slot: usize, buried: bool, damage: bool, notify: b
 
 pub async control probe(link: queue_connection, side: bool, buried: bool)
     ■ seen {kicked: i64, states: [u8], counters: [u32]} │ broken
-    uses clock.read, clock.sleep, net.read, net.write, process.read
+    uses clock.read, clock.sleep, file.write, net.read, net.write, process.read
 │ Δ session.create(): made {common}
 │ Δ solo.join(common, ▾link)
 │ ├ joined {~who, table}
