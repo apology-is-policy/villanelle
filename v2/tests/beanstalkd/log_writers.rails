@@ -1,6 +1,6 @@
 import "../../applications/beanstalkd/log_writers.rails" as series
 
-control snapshot(w: &series.writers) ■ seen {rows: [u32]}
+pub control snapshot(w: &series.writers) ■ seen {rows: [u32]}
 │ ~rows: [u32] := [w.first, w.limit]
 │ ↻ more(at: usize := 0)
 │ ║ ? at ≥ len(w.files) → ■ seen {rows}

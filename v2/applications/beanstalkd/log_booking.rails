@@ -24,9 +24,9 @@ pub control begin(s: &~entry.slot, limit: u32, change: space.operation)
 ┄ balancing it can receive part of a deletion record. The whole
 ┄ transfer must fit in one file. Ask for a new file only when
 ┄ it could take the transfer.
-pub control future(s: &~entry.slot, limit: u32, bytes: u32)
+pub control last(s: &~entry.slot, limit: u32, bytes: u32, successor: bool)
     ■ booked │ need_file │ inconsistent
-│ ? s.used ≠ 4 ∨ limit < 4 ∨ bytes > limit - 4 → ■ inconsistent
+│ ? successor ∧ s.used ≠ 4 ∨ limit < 4 ∨ bytes > limit - 4 → ■ inconsistent
 │ Δ entry.read(s, limit): found {~area} │ inconsistent → ■ inconsistent
 │ Δ space.reserve(~area, bytes)
 │ ├ reserved

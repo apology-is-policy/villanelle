@@ -809,3 +809,12 @@ fn restore_all_open_log_writers_and_close_the_prefix_on_failure() {
         97,
     );
 }
+
+#[test]
+fn book_the_whole_charge_at_the_tail_or_open_one_writer() {
+    check_transport(
+        "tests/beanstalkd/log_tail.rails",
+        include_str!("beanstalkd/log_tail.rails"),
+        92,
+    );
+}

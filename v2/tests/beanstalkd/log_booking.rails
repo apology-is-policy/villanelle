@@ -5,7 +5,7 @@ import "../../applications/beanstalkd/log_slot.rails" as entry
 control try_charge(s: &~entry.slot, limit: u32, kind: u8, name: usize, payload: usize, bytes: u32)
     ■ seen {status: u8, request: u32, write: u32}
 │ ? kind = 0 →
-│ ┆ Δ booking.future(~s, limit, bytes)
+│ ┆ Δ booking.last(~s, limit, bytes, true)
 │ ┆ ├ booked       → ■ seen {6, bytes, 0}
 │ ┆ ├ need_file    → ■ seen {7, 0, 0}
 │ ┆ └ inconsistent → ■ seen {8, 0, 0}
