@@ -436,3 +436,13 @@ fn one_log_file_books_both_writes_and_keeps_the_last_complete_record() {
         "567 histories checked at seven file limits with either final byte refused\n",
     );
 }
+
+#[test]
+fn job_writes_rotate_real_files_and_trim_to_the_last_complete_record() {
+    fixture(
+        "log_real_rotate",
+        &["directory", "writer"],
+        Some("tests/beanstalkd/log_real_rotate.rails"),
+        "567 histories checked on disk across rotation, transfer and either failed write\n",
+    );
+}
