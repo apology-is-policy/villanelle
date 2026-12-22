@@ -21,7 +21,7 @@ for width in 32 64; do
         fi
         "${CLANG:-clang}" -std=gnu11 -Wall -Wextra -Werror -Wno-override-module $flags \
             -I"$work" -I"$host" -I"$fixture/host" "$src/log_alter.c" "$work/module.ll" \
-            "$host/directory.c" "$host/writer.c" "$host/clock.c" "$host/sync.c" \
+            "$host/directory.c" "$host/writer.c" "$host/clock.c" "$host/sync.c" "$host/retire.c" \
             -o "$work/write-$width-$level"
     done
 done

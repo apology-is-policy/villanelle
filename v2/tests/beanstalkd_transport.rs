@@ -1237,3 +1237,12 @@ fn count_the_surviving_prefix_and_each_writer_once_before_copying() {
         192,
     );
 }
+
+#[test]
+fn a_running_server_keeps_only_the_files_that_its_jobs_need() {
+    check_transport(
+        "tests/beanstalkd/log_upkeep.rails",
+        include_str!("beanstalkd/log_upkeep.rails"),
+        30,
+    );
+}
