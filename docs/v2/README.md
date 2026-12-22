@@ -55,6 +55,8 @@ Three things were open at acceptance, and the author accepted with them named:
   the [corpus](corpus.md) (section 6.2) are workarounds until phase 5:
   consuming a vector element by element (O1), receiving a single result
   through a decision (O2) and disposing of an empty vector (O5).
+  Phase 5 has a form for each since 22 December 2026 ([review](review.md),
+  section 12.3).
 - **The reading test.** It showed no difference between the versions in either
   direction, with agents only. People have not taken it.
 
