@@ -762,7 +762,14 @@ a length and a tag are those of the constructor term that has the number.
 A struct of which every field is a term of the body has the number of those
 fields too, whether it is a name, one of several that the rows make equal,
 or a struct within a struct: with another number for it a model fails the
-extensionality of [A4] for every two of one content.
+extensionality of [A4] for every two of one content. A vector that a write
+made is the vector before it but for one element ([A6]). It has a number of
+its own for each vector, position and element, and its length and its other
+elements are those of the vector before it, whichever of the two a row speaks
+of. With one number for all such vectors a model fails the instance of every
+write and the congruence of the elements of every two, and each of these
+leaves a choice: sixteen conditional writes to one vector reached the limit of
+[J6] (finding RC58).
 With one number for two contents a model fails, for every two constructor
 terms with different arguments, the instance that says equal terms have
 equal arguments ([A4], [A5]). A search that added all of those for a body
@@ -1553,4 +1560,5 @@ it.
     that the premise gives on its history, and a diagram of many conditional
     definitions reached the limit of [J6] (finding RC58). The completion
     gives a struct of known fields the number of its content wherever the
-    struct stands. No rule changes and no certificate has a new part.
+    struct stands, and a written vector the elements and the length of the
+    vector before it. No rule changes and no certificate has a new part.

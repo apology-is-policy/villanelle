@@ -353,6 +353,10 @@ impl ReadingProof {
                 for (there, value) in values {
                     parts.push((there, value, path.clone()));
                 }
+                // Otherwise there would be nothing to prove.
+                if parts.is_empty() {
+                    return Err(format!("{:?} has no value to read", self.solver.terms[id]));
+                }
             }
         }
         let is_name = matches!(self.solver.terms[id], AtomTerm::Var { .. })
@@ -422,5 +426,116 @@ fn prove_without_model(solver: &mut Solver, goal: Formula) -> Result<(), String>
         Decision::Limit { steps } => Err(format!("past {steps} steps")),
         Decision::Refuted(_) => Err("is not so".to_string()),
         Decision::Fault(fault) => Err(fault),
+    }
+}
+
+/// The proof of the readings has to fail for a reading that is not so.
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const COUNT: FieldAt = (0, 0);
+
+    /// A body with the rows `a` and `b`, of which nothing is known.
+    fn body() -> (Solver, LinearTerm, LinearTerm) {
+        let mut solver = Solver::new(Vec::new());
+        let (a, b) = (row(&mut solver, "a"), row(&mut solver, "b"));
+        for row in [&a, &b] {
+            solver.read_field(row, COUNT, &Type::Int(IntType::U8));
+        }
+        (solver, a, b)
+    }
+
+    fn row(solver: &mut Solver, name: &str) -> LinearTerm {
+        let id = solver.fresh_var(name.to_string(), None, false);
+        solver.register_sort(id, &Type::Struct(0, "row".to_string()));
+        LinearTerm::var(id)
+    }
+
+    /// The name `x` with a value on each of some histories.
+    fn name(solver: &mut Solver, values: &[(Formula, &LinearTerm)]) -> LinearTerm {
+        let x = row(solver, "x");
+        for (histories, value) in values {
+            solver.add_def_linear(*histories, x.as_var().unwrap(), (*value).clone());
+        }
+        x
+    }
+
+    /// Says that the count of `x` was read as that of `of`.
+    fn claim(solver: &Solver, x: &LinearTerm, of: &LinearTerm) {
+        let found = Component {
+            base: of.clone(),
+            path: vec![COUNT],
+        };
+        let reading = (x.as_var().unwrap(), vec![COUNT], false);
+        solver.reads.settled.borrow_mut().insert(reading, found);
+    }
+
+    fn refused(solver: &Solver, because: &str) {
+        let error = solver.prove_readings().expect_err("a false reading");
+        assert!(error.contains(because), "{error}");
+    }
+
+    #[test]
+    fn a_reading_that_one_value_does_not_have_is_not_proved_rc58() {
+        let (mut solver, a, b) = body();
+        let left = solver.bdd.variable(0);
+        let right = solver.bdd.not(left);
+        let x = name(&mut solver, &[(left, &a), (right, &b)]);
+        claim(&solver, &x, &a);
+        refused(&solver, "is not so");
+
+        // With `b := a` it is so, but nothing says that `b` was read.
+        solver.add_def_linear(bdd::TRUE, b.as_var().unwrap(), a.clone());
+        refused(&solver, "is not so");
+        claim(&solver, &b, &a);
+        assert_eq!(solver.prove_readings(), Ok(2));
+    }
+
+    #[test]
+    fn a_reading_of_a_name_without_a_value_is_not_proved_rc58() {
+        let (mut solver, a, _) = body();
+        let x = row(&mut solver, "x");
+        claim(&solver, &x, &a);
+        refused(&solver, "has no value to read");
+
+        // `x` has a value on some histories, and `y` is `x` on all of them.
+        let there = solver.bdd.variable(0);
+        solver.add_def_linear(there, x.as_var().unwrap(), a.clone());
+        let y = name(&mut solver, &[(bdd::TRUE, &x)]);
+        claim(&solver, &y, &a);
+        refused(&solver, "is read where it may not be");
+
+        // What this module stated is no reason: here it says that a name has
+        // two counts at once.
+        let z = row(&mut solver, "z");
+        let counts = [1, 2].map(|count| {
+            let one = AtomTerm::StructCtor(0, vec![LinearTerm::from_i128(count)]);
+            (bdd::TRUE, LinearTerm::var(solver.intern_term(one)))
+        });
+        solver.name_stands_for(z.as_var().unwrap(), counts.to_vec());
+        solver.read_field(&z, COUNT, &Type::Int(IntType::U8));
+        refused(&solver, "is read where it may not be");
+
+        // A fact of the body is one.
+        solver.add_fact(bdd::TRUE, there);
+        assert_eq!(solver.prove_readings(), Ok(4));
+    }
+
+    #[test]
+    fn a_definition_of_the_body_excludes_histories_of_a_reading_rc58() {
+        let (mut solver, a, _) = body();
+        let n = solver.fresh_var("n".to_string(), None, false);
+        let there = solver.le(&LinearTerm::var(n), &LinearTerm::from_i128(3));
+        let x = name(&mut solver, &[(there, &a)]);
+        let y = name(&mut solver, &[(bdd::TRUE, &x)]);
+        claim(&solver, &x, &a);
+        claim(&solver, &y, &a);
+        refused(&solver, "is read where it may not be");
+
+        // The proof for `x` rests on the definitions of `x` alone, and the next
+        // question takes those of the body again.
+        solver.add_def_linear(bdd::TRUE, n, LinearTerm::from_i128(3));
+        assert_eq!(solver.prove_readings(), Ok(2));
     }
 }

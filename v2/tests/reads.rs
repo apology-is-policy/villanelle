@@ -328,6 +328,139 @@ pub control trial(v: [u8], a: bool) ■ result {n: u8} │ refused
     );
 }
 
+/// `n` rows, each with a copy of the payload of the one before it whatever
+/// the condition says. `first` is what the first condition gives.
+fn copies(n: usize, first: &str, directive: &str) -> String {
+    let rows: String = (1..=n)
+        .map(|i| {
+            let copy = format!("clone(x{}.payload)", i - 1);
+            let chosen = if i == 1 { first } else { &copy };
+            format!(
+                "│ x{i} := ? b{i} → row {{{chosen}, {i}}} │ row {{{copy}, x{}.count}}\n",
+                i - 1
+            )
+        })
+        .collect();
+    format!(
+        "struct row {{payload: [u8], count: u32}}
+
+pub control trial(v: [u8]{flags}) ■ result {{n: u8}} │ refused
+│ ? len(v) ≠ 2 → ■ refused
+│ x0 := row {{v, 0}}
+{rows}│ ■ result {{x{n}.payload[1]}}
+╵
+
+//! run trial([77, 88]{given}) {directive}
+",
+        flags = flags(n),
+        given = ", true".repeat(n),
+    )
+}
+
+#[test]
+fn a_chain_of_conditional_values_has_the_payload_of_the_first_rc58() {
+    for n in [1, 16] {
+        done_and_accepted(&copies(n, "clone(x0.payload)", "=> done result {88}"));
+        let line = u32::try_from(n + 6).unwrap();
+        let odd = copies(n, "[4]", "=> stuck X7 E-Index");
+        stuck_and_rejected(&odd, "X7 E-Index", line);
+    }
+}
+
+/// The report of a refusal says the length of a name, which is that of a
+/// field of a name with two values.
+#[test]
+fn a_refusal_says_the_length_of_a_field_rc58() {
+    let source = "\
+struct row {payload: [u8], count: u32}
+
+pub control trial(r: row, b: bool) ■ result {n: u8}
+│ ~x := r
+│ ? b → x.count ← 1
+│ y: &[u8] := &x.payload
+│ ■ result {y[0]}
+╵
+";
+    let refused = check::check(&program(source)).expect_err("a refusal");
+    assert_eq!(
+        refused.to_string(),
+        "trial:7: vector index may be out of bounds [P5] — on the entry history with b = false, len(y) = 0"
+    );
+}
+
+/// The write to the last element speaks of the length that the vector had
+/// before it, which a condition stands before.
+#[test]
+fn an_element_is_read_back_after_a_conditional_write_rc58() {
+    let source = "\
+pub control trial(v: [u8], b: bool) ■ result {n: u8} │ refused
+│ ~x := v
+│ ? len(x) ≠ 2 → ■ refused
+│ ? b → x[0] ← 1
+│ x[1] ← 9
+│ ⊢ x[1] = 9
+│ ■ result {x[1]}
+╵
+
+//! run trial([77, 88], true) => done result {9}
+//! run trial([77, 88], false) => done result {9}
+";
+    done_and_accepted(source);
+}
+
+/// The write after a join speaks of the length that the vector had. Without
+/// that length as every version of the vector has it, the first program takes
+/// 2,000,000 nodes and the second 1,276,000.
+#[test]
+fn an_element_is_read_back_after_twelve_conditional_writes_rc58() {
+    let trial = |last: &str| {
+        let writes: String = (0..12)
+            .map(|i| format!("│ ? f[{i}] → x[{}] ← {i}\n", i % 3))
+            .collect();
+        format!(
+            "\
+pub control trial(v: [u8], f: [bool]) ■ done {{n: u8}} │ refused
+│ ~x := v
+│ ? len(x) < 3 ∨ len(f) < 12 → ■ refused
+{writes}{last}│ ⊢ x[1] = 9
+│ ■ done {{x[1]}}
+╵
+
+//! run trial([1, 2, 3], [{}]) => done done {{9}}
+",
+            ["true"; 12].join(", ")
+        )
+    };
+    done_and_accepted(&trial("│ x[1] ← 9\n"));
+    done_and_accepted(&trial("│ e: &~u8 := ~x[1]\n│ e ← 9\n"));
+}
+
+/// A field that both branches of each conditional value keep is one term
+/// through all of them. Without that the checker takes more than 200,000
+/// nodes.
+#[test]
+fn a_field_is_read_through_forty_conditional_values_rc58() {
+    let values: String = (0..40)
+        .map(|i| format!("│ y{} := ? f[{i}] → mark {{{i}, y{i}.n}} │ y{i}\n", i + 1))
+        .collect();
+    let source = format!(
+        "\
+pub copy struct mark {{k: u8, n: u8}}
+
+pub control trial(p: mark, f: [bool]) ■ done {{n: u8}} │ refused
+│ ? p.n > 9 ∨ len(f) < 40 → ■ refused
+│ y0 := p
+{values}│ ⊢ y40.n ≤ 9
+│ ■ done {{y40.n}}
+╵
+
+//! run trial(mark {{1, 7}}, [{}]) => done done {{7}}
+",
+        ["true"; 40].join(", ")
+    );
+    done_and_accepted(&source);
+}
+
 #[test]
 fn a_loop_that_leaves_with_a_vector_tells_its_length_rc58() {
     let source = "\
