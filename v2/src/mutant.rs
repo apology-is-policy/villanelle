@@ -21,4 +21,4 @@ fn on(n: usize) -> bool {
 pub fn flip(n: usize, b: bool) -> bool { b != on(n) }
 pub fn keep(n: usize) -> bool { !on(n) }
 pub fn off(n: usize) -> bool { on(n) }
-pub fn one<T: From<u8>>(n: usize) -> T { T::from(u8::from(!on(n))) }
+pub fn one<T: Default>(n: usize, v: T) -> T { if on(n) { T::default() } else { v } }
