@@ -35,16 +35,18 @@ def build(base, head, out):
         m = json.loads(l)
         if m.get("executable"): exe["lib" if "lib" in m["target"]["kind"] else m["target"]["name"]] = m["executable"]
     assert r.returncode == 0; every = json.load(open("v2/diag/breaks.json")); reach = {}
+    assert every and len(skip) * 4 < len(every) + len(skip), ("most breaks are left out", len(every), len(skip))
     for s in SUITES:
         log = f"/tmp/seen-{s}"; t = time.time()
         r = subprocess.run([exe[s]], cwd="v2", capture_output=True, text=True, env=dict(os.environ, VN2_MUT_SEEN=log))
         reach[s] = sorted({int(x) for x in open(log)}) if os.path.exists(log) else []
         print(s, "exit", r.returncode, f"{time.time() - t:.1f}s reaches", len(reach[s]), flush=True)
         if r.returncode: print(r.stdout[-3000:]); sys.exit(1)
+    assert any(reach.values()), "no suite reaches a break"
     json.dump(dict(breaks=every, reach=reach, exe=exe, left_out=sorted(skip)), open("v2/diag/run.json", "w"), ensure_ascii=False)
     subprocess.run(["tar", "cf", out, "-P", *(os.path.abspath(p) for p in exe.values()), os.path.abspath("v2/diag/run.json")], check=True)
 def run(listing, part, parts):
-    d = json.load(open(listing)); todo = [b for i, b in enumerate(d["breaks"]) if i % parts == part]; reach = {s: set(v) for s, v in d["reach"].items()}
+    d = json.load(open(listing)); todo = [b for i, b in enumerate(d["breaks"]) if i % parts == part]; reach = {s: set(v) for s, v in d["reach"].items()}; assert todo, "nothing to do"
     def one(b):
         n, tried = b["n"], []
         for s in SUITES:

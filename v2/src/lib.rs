@@ -45,6 +45,7 @@ pub mod host;
 pub mod int;
 pub mod kernel;
 pub mod lia;
+pub mod mutant;
 pub mod mutate;
 pub mod oracle;
 pub mod origins;
