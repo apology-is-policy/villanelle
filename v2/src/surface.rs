@@ -14508,7 +14508,7 @@ pub fn format(source: &str) -> Result<String, Error> {
     // surface text. The formatter runs on a stack of its own, as the reader
     // does ([G13]).
     let _ = elaborate(source)?;
-    on_stack(|| format_checked(source))
+    on_stack(|| format_checked(source, LocalCalls::default()))
 }
 
 /// [`format`] for the entry file of a program at `path`, which may import
@@ -14522,8 +14522,8 @@ pub fn format_file(path: &str) -> Result<String, Error> {
 /// Formats a file whose entry text the caller already has. Its imports
 /// are read relative to `path`, as for [`format_file`].
 pub fn format_file_source(path: &str, source: &str) -> Result<String, Error> {
-    elaborate_file_source(path, source)?;
-    on_stack(|| format_checked(source))
+    let hosts = LocalCalls::hosts(&elaborate_file_source(path, source)?.program);
+    on_stack(|| format_checked(source, hosts))
 }
 
 /// Formats the entry of a program with files supplied by its caller. The
@@ -14541,7 +14541,7 @@ fn format_at(
     read: &mut (dyn FnMut(&str) -> Result<String, String> + Send),
 ) -> Result<String, Error> {
     let mut entry_source = None;
-    elaborate_at(directory, entry, &mut |path| {
+    let elaborated = elaborate_at(directory, entry, &mut |path| {
         let text = read(path)?;
         if path == entry {
             entry_source = Some(text.clone());
@@ -14549,7 +14549,9 @@ fn format_at(
         Ok(text)
     })?;
     let source = entry_source.expect("the module reader read the entry");
-    on_stack(|| format_checked(&source))
+    let hosts = LocalCalls::hosts(&elaborated.program);
+    drop(elaborated);
+    on_stack(|| format_checked(&source, hosts))
 }
 
 #[derive(Default)]
@@ -14602,6 +14604,21 @@ struct LocalCalls {
 }
 
 impl LocalCalls {
+    /// [U23] A host control in a different file hides a bare
+    /// spelling throughout the program. Use the same declarations
+    /// as the reader, without reopening an import.
+    fn hosts(program: &Program) -> Self {
+        let mut calls = Self::default();
+        for decl in &program.declarations {
+            if let Declaration::Control(c) = decl
+                && c.external
+            {
+                calls.hide(&c.name);
+            }
+        }
+        calls
+    }
+
     fn hide(&mut self, name: &str) {
         match name {
             "len" => self.len = true,
@@ -14646,7 +14663,7 @@ fn format_with_parameters(parameters: &[Parameter], write: impl FnOnce()) {
     });
 }
 
-fn format_checked(source: &str) -> Result<String, Error> {
+fn format_checked(source: &str, mut local: LocalCalls) -> Result<String, Error> {
     FORMAT_SOURCE.with(|source| *source.borrow_mut() = Some(FormatSource::default()));
     let parsed = parse_surface_file(source);
     let written = FORMAT_SOURCE.with(|source| {
@@ -14664,7 +14681,6 @@ fn format_checked(source: &str) -> Result<String, Error> {
         }
     }
     KEEP_STRINGS.with(|strings| *strings.borrow_mut() = keep);
-    let mut local = LocalCalls::default();
     let mut aliases = HashSet::new();
     for decl in &parsed {
         match decl {
@@ -14672,7 +14688,7 @@ fn format_checked(source: &str) -> Result<String, Error> {
                 aliases.insert(import.alias.clone());
             }
             TopDecl::Function(f, ..) => local.hide(&f.name),
-            TopDecl::Control(c) if c.name != "trim" => local.hide(&c.name),
+            TopDecl::Control(c) if c.external || c.name != "trim" => local.hide(&c.name),
             _ => {}
         }
     }

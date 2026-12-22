@@ -556,11 +556,11 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
     }
 
     // [U23]: the host's declarations belong to the program.
-    let mut hosts: HashMap<String, usize> = HashMap::new();
+    let mut hosts: HashMap<String, (usize, &TopDecl)> = HashMap::new();
     for (index, file) in files.iter().enumerate() {
         for decl in &file.decls {
             if let Some((name, Kind::Host, _)) = declared(decl)
-                && let Some(&other) = hosts.get(&name)
+                && let Some(&(other, _)) = hosts.get(&name)
                 && other != index
             {
                 return Err(Error {
@@ -577,7 +577,7 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
                 .within(label(index).as_deref()));
             }
             if let Some((name, Kind::Host, _)) = declared(decl) {
-                hosts.insert(name, index);
+                hosts.insert(name, (index, decl));
             }
         }
     }
@@ -597,7 +597,7 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
                 continue;
             };
             if kind != Kind::Host
-                && let Some(&host) = hosts.get(&name)
+                && let Some(&(host, _)) = hosts.get(&name)
             {
                 return Err(Error {
                     line: line_of(decl),
@@ -713,6 +713,7 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
             entry: &tables[entry],
             aliases: &file.imports,
             tables: &tables,
+            hosts: &hosts,
             interface: imported.contains(&index),
             public: None,
             exposing: None,
@@ -805,6 +806,7 @@ struct Renamer<'a> {
     entry: &'a Table,
     aliases: &'a HashMap<String, usize>,
     tables: &'a [Table],
+    hosts: &'a HashMap<String, (usize, &'a TopDecl)>,
     /// Whether another file imports this one, so that its `pub`
     /// declarations are an interface ([U22]).
     interface: bool,
@@ -1769,43 +1771,61 @@ impl Renamer<'_> {
         Ok(())
     }
 
-    /// [U6, U22] A Boolean decision can start with the same spelling
-    /// as a control call. Read a function in its own file, including
-    /// when the call is the entire expression. Leave awaited calls
-    /// and receivers of trait controls for the ordinary call rules.
+    /// [U23] Both a local control and a host control can supply
+    /// the entire value of a binding or an assignment.
+    fn has_control(&self, name: &str) -> bool {
+        lookup(self.own, name, &[Kind::Control]).is_some()
+            || matches!(self.hosts.get(name), Some((_, TopDecl::Control(_))))
+    }
+
+    /// [U6, U22] A Boolean decision can start with the spelling
+    /// of a control call. Read a function in its own file. Leave
+    /// awaited calls and trait receivers to the usual call rules.
     fn boolean_call(&self, call: &mut SurfaceCall) -> Option<Expr> {
+        let imported = |head: &str, member: &str| {
+            self.aliases.get(head).is_some_and(|&module| {
+                lookup(&self.tables[module], member, &[Kind::Function]).is_some()
+            })
+        };
         let (name, args) = match call {
             SurfaceCall::Method {
                 receiver: Expr::Name(head),
                 method,
                 arguments,
-            } if self.aliases.contains_key(head) => (format!("{head}.{method}"), arguments),
+            } if imported(head, method) => (format!("{head}.{method}"), arguments),
             SurfaceCall::Direct {
                 operation,
                 arguments,
                 mode: CallMode::Sync,
-            } if !self.callables.contains(operation.as_str()) => (operation.clone(), arguments),
+            } if !self.callables.contains(operation.as_str()) => {
+                let name = operation.as_str();
+                let expression = if let Some((head, member)) = name.split_once('.') {
+                    imported(head, member)
+                } else if self.has_control(name) {
+                    false
+                } else if lookup(self.own, name, &[Kind::Function]).is_some() {
+                    true
+                } else if matches!(Type::from_name(name), Some(Type::Int(_))) {
+                    // A float-to-integer decision has truncated and
+                    // outside arms. A function in the entry file
+                    // cannot take that decision from another file.
+                    false
+                } else {
+                    // Reject a function visible only in the entry file.
+                    builtin_expression(name)
+                        || (self.interface
+                            && !BUILTIN_OPERATIONS.contains(&name)
+                            && name != "total_order"
+                            && lookup(self.entry, name, &[Kind::Function]).is_some())
+                };
+                if !expression {
+                    return None;
+                }
+                (std::mem::take(operation), arguments)
+            }
             _ => return None,
         };
-        let function = if let Some((head, member)) = name.split_once('.') {
-            let module = *self.aliases.get(head)?;
-            lookup(&self.tables[module], member, &[Kind::Function]).is_some()
-        } else {
-            // An unqualified function of the entry file cannot
-            // supply a missing declaration in an imported file.
-            lookup(self.own, &name, &[Kind::Control]).is_none()
-                && (lookup(self.own, &name, &[Kind::Function]).is_some()
-                    || matches!(
-                        name.as_str(),
-                        "clone" | "len" | "count" | "is_scalar_boundary"
-                    )
-                    || (self.interface
-                        && !BUILTIN_OPERATIONS.contains(&name.as_str())
-                        && name != "total_order"
-                        && !builtin_expression(&name)
-                        && lookup(self.entry, &name, &[Kind::Function]).is_some()))
-        };
-        function.then(|| Expr::Call(name, std::mem::take(args)))
+        Some(Expr::Call(name, std::mem::take(args)))
     }
 
     /// The arms of a decision: the outcome groups they name, their
@@ -1873,7 +1893,7 @@ impl Renamer<'_> {
             && builtin_expression(name)
             && !matches!(name.as_str(), "trim" | "is_scalar_boundary")
             && !(arguments.len() == 1 && Type::from_name(name).is_some())
-            && lookup(self.own, name, &[Kind::Control]).is_some()
+            && self.has_control(name)
         {
             self.operation(name, &[Kind::Control], line)?;
             return self.operands(arguments, line);

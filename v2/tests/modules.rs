@@ -4711,3 +4711,153 @@ fn grouping_a_qualified_call_keeps_its_contract_rs52() {
         }
     }
 }
+
+#[test]
+fn the_contents_of_a_boolean_cell_can_be_a_decision_rs53() {
+    for call in ["contents(c)", "(contents(c))", "contents(▾c)"] {
+        let source = format!(
+            "pub control sample() ■ answer {{n:u32}}
+│ c: cell<bool> := cell(true)
+│ Δ {call}: true → ■ answer {{7}} │ false → ■ answer {{99}}
+╵"
+        );
+        let spare = "pub struct spare {x:u32}";
+        formatted_calls(&source, spare);
+        refused_rs29(
+            &source.replace("true →", "wrong →"),
+            spare,
+            "U7",
+            "alternative of `bool`",
+        );
+    }
+}
+
+#[test]
+fn a_host_control_of_another_file_can_supply_the_whole_value_rs54() {
+    for name in ["len", "clone", "count", "contents", "is_scalar_boundary"] {
+        let host = format!("extern control {name}(x:u32) ■ chosen {{n:u32}} uses io");
+        let script = format!(
+            "//! run sample() with [{name} -> chosen {{7}}] => done answer {{7}} trace [{name}(3) -> chosen {{7}}]"
+        );
+        for form in ["decide", "bind", "assign"] {
+            if name == "is_scalar_boundary" && form != "decide" {
+                continue;
+            }
+            let action = match form {
+                "decide" => format!("Δ {name}(x): chosen {{n}}"),
+                "bind" => format!("n:u32 := {name}(x)"),
+                _ => format!("~n:u32 := 0\n│ n ← {name}(x)"),
+            };
+            let entry = format!(
+                "pub control sample() ■ answer {{n:u32}} uses io
+│ x:u32 := 3
+│ {action}
+│ ■ answer {{n}}
+╵"
+            );
+            for local in [false, true] {
+                let (site, unit) = if local {
+                    (format!("{host}\n\n{entry}"), "pub struct spare {x:u32}")
+                } else {
+                    (entry.clone(), host.as_str())
+                };
+                let mut files = module_pair_rs29(&site, unit, &script);
+                let mut written = None;
+                for _ in 0..2 {
+                    let result = script::check_surface_with_files(
+                        "entry.rails",
+                        &files[0].1,
+                        &mut read_from_send(&files),
+                    );
+                    assert!(result.failures.is_empty(), "{site}: {:?}", result.failures);
+                    assert_eq!((result.runs, result.compared), (1, 1));
+                    let elab =
+                        surface::elaborate_with_files("entry.rails", &mut read_from_send(&files))
+                            .unwrap();
+                    let program = elab.resolve().unwrap();
+                    check::check(&program).unwrap().revalidate().unwrap();
+                    let text =
+                        surface::format_with_files("entry.rails", &mut read_from_send(&files))
+                            .unwrap();
+                    if let Some(ref first) = written {
+                        assert_eq!(first, &text);
+                    }
+                    files[0].1 = text.clone();
+                    written = Some(text);
+                }
+            }
+            refused_rs29(
+                &entry.replace(&format!("{name}(x)"), &format!("unit.{name}(x)")),
+                &host,
+                "U23",
+                "host declaration",
+            );
+        }
+    }
+}
+
+#[test]
+fn imported_hosts_do_not_capture_methods_when_formatting_rs54() {
+    let source = r#"pub control sample() ■ answer {n:u32}
+│ a:u32 := 7
+│ n := a.clone()
+│ s := "abc"
+│ width := s.len()
+│ ? width ≠ 3 → ■ answer {98}
+│ ■ answer {n}
+╵"#;
+    let host = "extern control clone(x:u32) ■ chosen {v:u32} uses io
+extern control len(t:&string) ■ chosen {v:usize} uses io";
+    let text = formatted_calls(source, host);
+    assert!(
+        text.contains("a.clone()") && text.contains("s.len()"),
+        "{text}"
+    );
+    refused_rs29(
+        &source.replace("a.clone()", "unit.clone(a)"),
+        host,
+        "U23",
+        "host declaration",
+    );
+}
+
+#[test]
+fn float_conversion_still_has_two_arms_beside_a_boolean_function_rs53() {
+    for name in [
+        "i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "usize",
+    ] {
+        let library = format!(
+            "pub control whole(x:f64) ■ truncated {{value:{name}}} │ outside
+│ ■ Δ {name}(x): truncated {{value}} → truncated {{value}} │ outside → outside
+╵
+
+pub control bound() ■ answer {{n:u32}}
+│ Δ whole(7.5)
+│ ├ truncated {{v}}
+│ └ outside → ■ answer {{98}}
+│ ? v ≠ 7 → ■ answer {{97}}
+│ Δ {name}(1.0e200): truncated {{v2}} → ■ answer {{96}} │ outside → ■ answer {{7}}
+╵"
+        );
+        let entry = format!(
+            "function {name}(flag:bool):bool := ¬flag
+
+pub control sample() ■ answer {{n:u32}}
+│ Δ {name}(false): true → selected │ false → ■ answer {{99}}
+╞═ selected: forward unit.bound()
+╵"
+        );
+        formatted_calls(&entry, &library);
+        let missing = entry
+            .replace("true → selected │", "true │")
+            .replace("╞═ selected: forward", "│ forward");
+        refused_rs29(&missing, &library, "U6", "needs a target");
+        let invalid = library.replace(": truncated {value}", ": wrong {value}");
+        refused_rs29(
+            &entry,
+            &invalid,
+            "U7",
+            &format!("not an alternative of `{name}`"),
+        );
+    }
+}
