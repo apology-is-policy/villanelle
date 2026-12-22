@@ -1,0 +1,94 @@
+import "held.rails" as held
+import "jobs.rails" as jobs
+import "log_capture.rails" as snapshot
+import "log_settle.rails" as settle
+import "log_space.rails" as space
+import "log_spend.rails" as spend
+import "log_tail.rails" as tail
+import "log_writers.rails" as series
+import "ownership.rails" as ownership
+import "schedule.rails" as schedule
+import "session.rails" as session
+
+┄ Leave the existing deletion charge in place. The caller must
+┄ spend the new 84 bytes on this ticket or close the journal.
+pub control reserve(w: &~series.writers)
+    ■ reserved │ inconsistent │ stopped {cause: tail.issue, errors: usize}
+    uses file.write
+│ Δ settle.reserve(~w, space.operation.update)
+│ ├ reserved                → ■ reserved
+│ ├ invalid_name            → ■ inconsistent
+│ ├ too_large               → ■ inconsistent
+│ ├ inconsistent            → ■ inconsistent
+│ └ stopped {cause, errors} → ■ stopped {cause, errors}
+╵
+
+pub control publish(q: &~session.queue, w: &~series.writers, key: jobs.ticket, header: &~[u8])
+    ■ written │ inconsistent │ no_space │ failed
+    uses file.write
+│ ? len(w.files) = 0 → ■ inconsistent
+│ Δ snapshot.read(q.pool, q.tubes, key, false)
+│ ├ found {r, name, data}
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+│ Δ spend.update(~w.files[0], w.limit, r, ~header)
+│ ├ written
+│ ├ invalid      → ■ inconsistent
+│ ├ inconsistent → ■ inconsistent
+│ ├ no_space     → ■ no_space
+│ └ failed       → ■ failed
+│ q.files.current ← w.first
+│ q.files.written ← q.files.written +% 1
+│ ■ written
+╵
+
+┄ Only a burial or a release with a delay needs an update.
+┄ Refuse a missing claim or an impossible deadline before
+┄ opening another file. No worker sees the job between the
+┄ change and the append.
+pub control alter(
+    q: &~session.queue, w: &~series.writers, book: &~held.ledger,
+    id: u64, op: ownership.change, header: &~[u8]
+)
+    ■ touched {until: i64} │ buried │ released │ missing │ overflow │ inconsistent
+    ■ stopped {cause: tail.issue, errors: usize} │ no_space │ failed
+    uses file.write
+│ ? w.first ≠ q.files.current ∨ w.limit ≠ q.files.size → ■ inconsistent
+│ Δ session.locate(q, id)
+│ ├ found {key, slot}
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+│ log: bool := Δ op: touch → false │ bury → true │ release {p, d, t} → d ≠ 0
+│ ? log →
+│ ┆ Δ held.owned(q.pool, q.tubes.states[slot], book, key)
+│ ┆ ├ held
+│ ┆ ├ missing      → ■ missing
+│ ┆ └ inconsistent → ■ inconsistent
+│ ┆ Δ op
+│ ┆ ├ release {priority, delay, now} →
+│ ┆ │ ┆ Δ schedule.deadline(now, delay): at │ overflow → ■ overflow
+│ ┆ ├ bury
+│ ┆ └ touch → ■ inconsistent
+│ ┆ Δ reserve(~w)
+│ ┆ ├ reserved
+│ ┆ ├ inconsistent            → ■ inconsistent
+│ ┆ └ stopped {cause, errors} → ■ stopped {cause, errors}
+│ Δ ownership.alter_ticket(~q, ~book, slot, key, op)
+│ ├ touched {time} → ■ touched {time}
+│ ├ buried
+│ ├ released
+│ ├ missing →
+│ │ ┆ ? log → ■ inconsistent
+│ │ ┆ ■ missing
+│ ├ overflow →
+│ │ ┆ ? log → ■ inconsistent
+│ │ ┆ ■ overflow
+│ └ inconsistent   → ■ inconsistent
+│ ? ¬log → ■ released
+│ Δ publish(~q, ~w, key, ~header)
+│ ├ written
+│ ├ inconsistent → ■ inconsistent
+│ ├ no_space     → ■ no_space
+│ └ failed       → ■ failed
+│ Δ op: bury → ■ buried │ release → ■ released │ touch → ■ inconsistent
+╵
