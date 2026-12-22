@@ -1,0 +1,85 @@
+extern resource rs0 on fault release
+contingent extern control k0(p0 : rs0) ■ { done {} }
+extern resource rs1
+contingent extern control k1(p0 : rs1) ■ { done {} }
+struct st0 {m0 : rs0, m1 : bool}
+variant vt0 { more {m0 : rs0, m1 : u64} │ stop {} │ left {m0 : bool, m1 : string} }
+extern control e0(p0 : vt0, p1 : i16) ⊢ p1 ≥ 32765 ■ { none {r0 : rs1, r1 : u64} ⇐ r1 ≤ 6 } uses io
+extern control e1(p0 : rs1, p1 : &[string], p2 : rs0) ■ { right {r0 : string, r1 : i16} ⇐ -32761 ≥ r1 │ high {r0 : u32} │ low {r0 : st0} } uses log
+extern control e2() ■ { ok {r0 : outcome⟨e1⟩, r1 : st0} }
+boundary w0(p0 : bool, p1 : vt0) retains p0 {
+    ⊤ ▷ d1 : Δ e2() ▸ ok {v2, v3}
+    ⊤ ▷ v4 : bool := 1 mod 4294967295 ≠ 9
+    d1.ok ▷ v5 : bool := v4 ∧ 0 ≠ 1
+    d1.ok ▷ s6 : ↻ l7(~i8 : u32 := 0, x9 : outcome⟨e1⟩ := ▾v2, x10 : i16 := 33) {
+        ⊤ ▷ t11 : ? i8 ≥ 1
+        ⊤ ▷ s12 : ↻ l13(~i14 : i16 := 0) {
+            ⊤ ▷ t15 : ? 4 > i14
+            t15.true ▷ b18 : boundary {
+                ⊤ ▷ t16 : ? x10 ÷ 2 ≠ (0 + x10) ÷ 2
+            } contingency (m19 : string) {
+            }
+            ¬t15.true ∧ d1.ok ▷ v22 : string := "ok"
+            t15.true ▷ b30 : boundary {
+                b18.done ▷ ~v24 : i16 ⇀ string := ∅
+                ⊤ ▷ r25 : &~i16 ⇀ string := &~v24
+                ⊤ ▷ d26 : Δ e0(vt0.stop {}, 32766) ▸ none {v27, v28}
+                ⊤ ▷ d29 : Δ k1(v27) ▸ done {}
+            } contingency [i8] (m31 : string) {
+            }
+            ⊤ ▷ □ right {i8 ÷ 3 * 2 ÷ 5}
+        } ▸ right {v34}
+        s12.right ∧ t11.false ▷ b37 : boundary {
+        } contingency [v4, v5] (m38 : string) {
+        }
+        ⊤ ▷ v41 : u16 := 65535
+        ⊤ ▷ d46 : Δ outcome(x9) ▸ right {v42, v43} │ high {v44} │ low {v45}
+        d46.low ▷ st0 {v47, v48} := v45
+        d46.low ▷ d49 : Δ k0(▾v47) ▸ done {}
+        ⊤ ▷ □ stop {v41}
+    } ▸ stop {v50}
+    s6.stop ▷ ~v51 : u64 := 0
+    d1.ok ∨ d1.ok ▷ h1 : string := "a"
+    ⊤ ▷ d59 : Δ vt0(p1) ▸ more {v55, v56} │ stop {} │ left {v57, v58}
+    ⊤ ▷ st0 {v60, v61} := ▾v3
+    d59.more ▷ d62 : Δ k0(v55) ▸ done {}
+    ⊤ ▷ d63 : Δ k0(▾v60) ▸ done {}
+    ⊤ ▷ terminate
+} contingency(m64 : string) {
+    ⊤ ▷ v65 : i64 := --5 mod 2
+    ⊤ ▷ t66 : ? -(v65 - v65) < v65 * -2 - v65
+}
+control c0(p0 : &string, p1 : u64, p2 : u16, p3 : u8) ⊢ p2 ≤ 99 ∧ p3 < 82 ■ { some {r1 : i16} } uses net
+⊤ ▷ v1 := capture e2()
+⊤ ▷ v3 : [i8] := []
+⊤ ▷ d7 : Δ outcome(v1) ▸ ok {v5, v6}
+⊤ ▷ d12 : Δ outcome(▾v5) ▸ right {v8, v9} │ high {v10} │ low {v11}
+⊤ ▷ st0 {v13, v14} := v6
+⊤ ▷ d15 : Δ k0(▾v13) ▸ done {}
+d12.low ▷ st0 {v16, v17} := ▾v11
+d12.low ▷ d18 : Δ k0(v16) ▸ done {}
+⊤ ▷ ■ some {-8 ÷ (32766 mod 5)}
+control c1(p0 : bool) ■ { some {r0 : st0} │ right {r0 : u16} ⇐ 1 ≤ r0 ∧ 1 ≥ r0 │ miss {} } uses net
+⊤ ▷ ~v1 : u64 := 2
+⊤ ▷ ~v3 : u16 := 3
+⊤ ▷ h2 : string := "key"
+⊤ ▷ d5 : Δ c0(&h2, v1 - v1 + v1, v3 + 2, 1) ▸ some {v6}
+d5.some ∨ d5.some ▷ v7 : i16 := v6 mod 4 * (v6 mod 3) - v6 mod 3
+d5.some ∨ d5.some ▷ ~v8 := v1 ≤ v1 mod 6 ∧ (v7 > v6 ∨ -12 ≤ v6)
+d5.some ∨ d5.some ▷ v8 ← 0 * (v6 mod 2) + -v7 ≠ -7
+⊤ ▷ ■ right {1}
+control c2(p0 : i16, p1 : &string, p2 : u16, p3 : bool) ⊢ -32762 ≥ p0 ∧ 20 ≤ p2 ∧ p2 ≤ 40 ■ { left {r0 : u64, r1 : u16} ⇐ r1 ≥ 20 ∧ 40 ≥ r1 │ ok {r0 : bool, r1 : string ⇀ i16} │ more {r0 : u16} ⇐ r0 ≥ 65534 ∧ 65536 ≥ r0 } uses console.write, io, net
+⊤ ▷ ⊢ true
+⊤ ▷ supervise w0(p2 - 0 ≤ 21, vt0.stop {})
+⊤ ▷ v1 : i32 := 2
+⊤ ▷ t2 : ? 0 mod 2 * (3 * 4 mod 2) ≤ 0
+t2.false ▷ ⊥
+t2.true ▷ d3 : Δ c1(9 * 3 ≠ 4294967295 mod 9 * (1 mod 7) ∧ p2 ≤ 21) ▸ some {v4} │ right {v5} │ miss {}
+t2.true ▷ v6 := p2
+t2.true ▷ r7 : &u16 := &v6
+t2.true ▷ v8 := 1 ≤ p0 ÷ 3 mod 5 * (3 ÷ 4 mod 8)
+t2.true ▷ ~v9 : [u64] := [4, 2]
+t2.true ∧ d3.some ▷ st0 {v10, v11} := v4
+t2.true ∧ d3.some ▷ d12 : Δ k0(▾v10) ▸ done {}
+t2.true ∧ d3.some ▷ ■ left {v9[1], p2}
+⊤ ▷ ■ more {65534}

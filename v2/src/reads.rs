@@ -382,7 +382,20 @@ impl ReadingProof {
                 if is_name {
                     let never = self.solver.bdd.minus(there, holds);
                     self.exclude(never).map_err(|error| {
-                        format!("a value of {:?}: {error}", self.solver.terms[id])
+                        let mut text = format!("a value of t{id} {:?}: {error}", self.solver.terms[id]);
+                        for (id, _) in self.definitions.iter().filter(|(other, _)| {
+                            matches!((&self.solver.terms[**other], &self.solver.terms[id]), (AtomTerm::Var { name: a, .. }, AtomTerm::Var { name: b, .. }) if a.split('#').next() == b.split('#').next())
+                        }) {
+                            for (guard, value) in &self.definitions[id] {
+                                text += &format!("\n  t{id} {:?} is {value:?} on {}", self.solver.terms[*id], self.paths(*guard));
+                            }
+                        }
+                        for (guard, _) in self.solver.reads.values.get(&id).into_iter().flatten() {
+                            text += &format!("\n  read on {}", self.paths(*guard));
+                        }
+                        text += &format!("\n  holds on {}; never {}", self.paths(holds), self.paths(never));
+                        text += &format!("\n  structure {}", self.solver.structure.iter().map(|f| self.paths(*f)).collect::<Vec<_>>().join(" AND "));
+                        text
                     })?;
                     premises.push((never, bdd::FALSE));
                 } else {
@@ -418,6 +431,38 @@ impl ReadingProof {
         Ok((histories, equal))
     }
 
+    /// DIAGNOSTIC: the first paths of a formula of histories.
+    fn paths(&self, formula: Formula) -> String {
+        fn walk(
+            proof: &ReadingProof,
+            formula: Formula,
+            path: &mut Vec<String>,
+            out: &mut Vec<String>,
+        ) {
+            if formula == bdd::FALSE || out.len() > 8 {
+                return;
+            }
+            if formula == bdd::TRUE {
+                out.push(path.join("·"));
+                return;
+            }
+            let node = proof.solver.bdd.node(formula);
+            let name = match proof.solver.history_names.get(node.var) {
+                Some((site, alt)) => format!("{site}.{alt}"),
+                None => format!("a{}", node.var),
+            };
+            path.push(format!("¬{name}"));
+            walk(proof, node.low, path, out);
+            path.pop();
+            path.push(name);
+            walk(proof, node.high, path, out);
+            path.pop();
+        }
+        let mut out = Vec::new();
+        walk(self, formula, &mut Vec::new(), &mut out);
+        format!("({})", out.join(" ∨ "))
+    }
+
     /// Proves from the facts of the body that a run has none of `histories`.
     fn exclude(&mut self, histories: Formula) -> Result<(), String> {
         if histories == bdd::FALSE {
@@ -437,7 +482,14 @@ fn prove_without_model(solver: &mut Solver, goal: Formula) -> Result<(), String>
     match solver.decide(goal, &[], false) {
         Decision::Proved(certificate) => Kernel::new().validate(&solver.query(goal), &certificate),
         Decision::Limit { steps } => Err(format!("past {steps} steps")),
-        Decision::Refuted(_) => Err("is not so".to_string()),
+        Decision::Refuted(model) => {
+            let history: Vec<_> = model
+                .history
+                .iter()
+                .map(|(s, a)| format!("{s}.{a}"))
+                .collect();
+            Err(format!("is not so on history [{}]", history.join(", ")))
+        }
         Decision::Fault(fault) => Err(fault),
     }
 }

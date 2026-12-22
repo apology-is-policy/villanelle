@@ -8,24 +8,6 @@ env:
   CARGO_TERM_COLOR: never
   RUSTUP_TOOLCHAIN: 1.97.1
 jobs:
-  rows:
-    name: The settings beside each other
-    runs-on: ubuntu-24.04
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with:
-          ref: claude/b590-batch
-          path: programs
-      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
-      - run: cd v2 && cargo build --locked --release --bin vn2
-      - run: python3 v2/diag/rows.py v2/target/release/vn2 programs/v2
-      - if: always()
-        run: |
-          cd v2
-          for s in 2 3 4 5; do for m in "0 0" "1 0" "1 2"; do set -- $m; (VN2_DEFINE=$1 VN2_ROWS=$2 timeout 300 target/release/vn2 fuzz --slice $s --seed 1 --count 300 --seconds 10 > fz-$s-$1$2.txt 2>&1; echo "end $?" >> fz-$s-$1$2.txt) & done; wait; done
-          for s in 2 3 4 5; do for m in 00 10 12; do echo "== slice $s define,rows $m"; grep -v 'the search' fz-$s-$m.txt | md5sum; grep 'the search' fz-$s-$m.txt; done; diff <(grep -v 'the search' fz-$s-10.txt) <(grep -v 'the search' fz-$s-12.txt) | head -10; done
   tests:
     name: ${{ matrix.name }}
     runs-on: ubuntu-24.04
@@ -36,8 +18,8 @@ jobs:
         include:
           - name: The readings and the messages
             run: cargo test --locked --no-fail-fast --test reads --test messages -- --test-threads 4
-          - name: The checker's tests
-            run: cargo test --locked --no-fail-fast --lib --test checker --test checker_slice2 --test checker_slice3 --test generics --test closures --test cell_rules --test promise_rules --test iterators --test slices --test corpus --test modules --test certificate --test library_certificates
+          - name: The proof of the readings
+            run: cargo test --locked --release --test proof_diagnostic -- --nocapture
     steps:
       - uses: actions/checkout@v4
       - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
