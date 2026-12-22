@@ -9000,7 +9000,7 @@ A finding is closed here with the date and the test that holds it.
 | RA1 to RA5 | Found and closed 21 December 2026: the queue's C host and two replies (sections 11.2 and 11.3 name the test of each). |
 | RA6 | The server drops a client that sends a job and leaves before its connection is accepted, and the job with it: on macOS over a Unix socket, on both systems where the client reset a TCP connection. Found on macOS by the gate of batch 580 and closed on 22 December 2026 (oracle 16.617) with `the_listener_keeps_a_ready_peer_when_a_wait_is_withdrawn` and the clients `endpoints` and `admission` of `beanstalkd_server.rs`. |
 | RD4 to RD8 | Found and closed 21 December 2026 (section 11.5). RC58, which RD4 brought here, was closed the day after. |
-| All others | Open |
+| RD9 | Found and closed 22 December 2026: [analysis.md](analysis.md) says for each form of phase 5 what phase 6 can know of it (section 11.5; `v2/tests/analysis_precision.rs`). |
 
 ## 10. The course
 
@@ -9556,6 +9556,12 @@ entries. No entry calls the port or a part of it complete, done, verified or
 green, and what stays open is said where it is (`tests/tube_lifetime.rs`
 fails on the port at `use alpha`; the case of 16.563). What is wrong or
 missing, each item run again by the reviewer:
+
+**RD9. No form of phase 5 had its statement on phase 6.** Found and closed on
+22 December 2026. The plan asks for one with each feature, and only the sharing
+proposal had some. [analysis.md](analysis.md) has them, with a program for each thing
+said of facts (`v2/tests/analysis_precision.rs`, oracle section 16.641). What it says
+of traces is an argument, since no code of phase 6 exists.
 
 **RD4. RC58 is open and this document does not have it.** `git grep RC58`
 finds it in `docs/redesign-plan.md` and in
