@@ -4048,3 +4048,540 @@ pub control sample() ■ answer {n:u32}
         refused_rs29(&bad, extra, "C1", "is a place");
     }
 }
+
+#[test]
+fn a_view_a_borrow_and_a_task_set_cannot_hide_in_an_unused_argument_rs39() {
+    let entry = "pub control sample() ■ answer {n:u32}\n│ ■ answer {7}\n╵";
+    let blank = "pub struct spare {x:u32}";
+    let heads = "pub struct row {n:u32}
+
+pub view struct partial {n:&u32}
+
+pub view struct piece<t> {n:&t}
+
+pub async control work() ■ ready
+│ ■ ready
+╵";
+    for template in [
+        "pub struct tag<t> {v:u32}",
+        "pub struct tag<t> {v:t}",
+        "pub variant tag<t>: none │ yes {v:u32}",
+    ] {
+        let good = format!("{heads}\n\n{template}\n\npub struct packet {{slot:tag<row>}}");
+        done_and_accepted_rs29(entry, &good);
+        done_and_accepted_rs29(&format!("{good}\n\n{entry}"), blank);
+        for ty in [
+            "&u32",
+            "&~row",
+            "partial",
+            "piece<u32>",
+            "[partial]",
+            "u32 ⇀ piece<u32>",
+            "box<partial>",
+            "cell<partial>",
+            "promise<partial>",
+            "future<piece<u32>>",
+            "tag<partial>",
+            "tasks<work>",
+            "[tasks<work>]",
+            "tag<tasks<work>>",
+        ] {
+            let code = good.replace("slot:tag<row>", &format!("slot:tag<{ty}>"));
+            let (clause, part) = if ty.contains("tasks") {
+                ("W11", "only allowed as the type of a mutable local")
+            } else {
+                ("W6", "inside a type argument")
+            };
+            refused_rs29(entry, &code, clause, part);
+            refused_rs29(&format!("{code}\n\n{entry}"), blank, clause, part);
+        }
+    }
+    let lib = "pub view struct part {row:&u32}\n\npub struct tag<t> {v:u32}";
+    let code = format!("struct key {{v:unit.tag<unit.part>}}\n\n{entry}");
+    refused_rs29(&code, lib, "W6", "inside a type argument");
+    done_and_accepted_rs29(&code.replace("unit.part", "u32"), lib);
+    let shadow =
+        format!("{lib}\n\nstruct read<part> {{k:tag<part>}}\n\nstruct packet {{m:read<u32>}}");
+    done_and_accepted_rs29(entry, &shadow);
+}
+
+#[test]
+fn a_walk_infers_its_view_and_only_its_item_can_be_stored_rs39() {
+    let entry = caller_rs29("");
+    let lib = "view struct cursor {values: &[u32], at: usize}
+
+implement iterator for cursor
+│ type item := u32
+│ control next(it: &~cursor) ■ found {value: &u32 ∈ it.*} │ finished
+│ │ ? it.at ≥ len(it.values) → ■ finished
+│ │ value: &u32 := it.values[it.at]
+│ │ it.at ← it.at + 1
+│ │ ■ found {value}
+│ ╵
+╵
+
+struct tag<t> {v:u32}
+
+control scan<p: iterator>(source: p) ■ answer {n:u32}
+│ ∀ x ∈ source
+│ ║ ■ answer {7}
+│ ■ answer {19}
+╵
+
+pub control bound() ■ answer {n:u32}
+│ values: [u32] := [4,5]
+│ c := cursor {&values, 0}
+│ forward scan(c)
+╵";
+    done_and_accepted_rs29(&entry, lib);
+    for decl in [
+        "struct read<p: iterator> {mark:tag<p.item>}",
+        "struct read<p: iterator> {mark:tag<u32>}",
+    ] {
+        let code = format!("{lib}\n\n{decl}");
+        done_and_accepted_rs29(&entry, &code);
+        for bad in ["p", "[p]"] {
+            let wrong = code.replace(
+                decl,
+                &format!("struct read<p: iterator> {{mark:tag<{bad}>}}"),
+            );
+            refused_rs29(&entry, &wrong, "W6", "iterator state");
+        }
+    }
+    let item = lib.replace("│ ∀", "│ phantom: tag<p.item> := tag {7}\n│ ∀");
+    done_and_accepted_rs29(&entry, &item);
+    refused_rs29(
+        &entry,
+        &item.replace("tag<p.item>", "tag<p>"),
+        "W6",
+        "iterator state",
+    );
+}
+
+#[test]
+fn an_implementation_needs_a_declared_receiver_even_without_methods_rs44() {
+    let entry = caller_rs29("");
+    let lib = "trait watcher
+│ type bag
+╵
+
+struct row {id:u32}
+
+struct tag<t> {v:u32}
+
+async control work() ■ ready
+│ ■ ready
+╵
+
+implement watcher for row
+│ type bag := u32
+╵
+
+pub control bound() ■ answer {n:u32}
+│ ■ answer {7}
+╵";
+    let receiver = |ty: &str| lib.replace("for row", &format!("for {ty}"));
+    for ty in ["row", "u32", "tag<row>"] {
+        done_and_accepted_rs29(&entry, &receiver(ty));
+    }
+    for ty in ["missing", "missing.item", "self", "bag"] {
+        refused_rs29(&entry, &receiver(ty), "C1", "is not a declared type");
+    }
+    refused_rs29(
+        &entry,
+        &receiver("tasks<work>"),
+        "W11",
+        "only allowed as the type of a mutable local",
+    );
+}
+
+#[test]
+fn an_associated_name_is_checked_before_its_value_can_disappear_rs44() {
+    let entry = caller_rs29("");
+    let lib = "trait watcher
+│ type bag
+│ type peer
+│ control peek(with: &self) ■ good
+╵
+
+struct row {id:u32}
+
+struct tag<t> {v:u32}
+
+async control work() ■ ready
+│ ■ ready
+╵
+
+implement watcher for row
+│ type bag := peer
+│ type peer := u32
+│ control peek(with: &self) ■ good
+│ │ ■ good
+│ ╵
+╵
+
+pub control bound() ■ answer {n:u32}
+│ ■ answer {7}
+╵";
+    for code in [
+        lib.to_owned(),
+        lib.replace(
+            "type bag := peer\n│ type peer := u32",
+            "type peer := u32\n│ type bag := peer",
+        ),
+    ] {
+        let value = |ty: &str| code.replace("peer := u32", &format!("peer := {ty}"));
+        for ty in [
+            "u32",
+            "row",
+            "self",
+            "u32 ⇀ self",
+            "tag<self>",
+            "box<[row]>",
+        ] {
+            done_and_accepted_rs29(&entry, &value(ty));
+        }
+        for ty in [
+            "missing",
+            "[missing]",
+            "box<missing>",
+            "u32 ⇀ missing",
+            "missing ⇀ u32",
+            "missing.item",
+        ] {
+            refused_rs29(&entry, &value(ty), "C1", "is not a declared type");
+        }
+        refused_rs29(
+            &entry,
+            &value("[tasks<work>]"),
+            "W11",
+            "only allowed as the type of a mutable local",
+        );
+    }
+}
+
+#[test]
+fn an_implementation_requires_owned_types_even_when_its_trait_has_no_method_rs45() {
+    let entry = caller_rs29("");
+    let lib = "trait stored
+│ type item
+│ type peer
+╵
+
+struct row {id:u32}
+
+view struct lens {n:&u32}
+
+view struct part<t> {v:&t}
+
+implement stored for row
+│ type item := peer
+│ type peer := u32
+╵
+
+pub control bound() ■ answer {n:u32}
+│ ■ answer {7}
+╵";
+    for ty in ["row", "u32", "box<row>", "[row]"] {
+        done_and_accepted_rs29(&entry, &lib.replace("for row", &format!("for {ty}")));
+        done_and_accepted_rs29(
+            &entry,
+            &lib.replace("peer := u32", &format!("peer := {ty}")),
+        );
+    }
+    for ty in [
+        "&u32",
+        "&~row",
+        "lens",
+        "part<u32>",
+        "[lens]",
+        "box<part<u32>>",
+        "lens ⇀ u32",
+        "u32 ⇀ part<u32>",
+    ] {
+        for code in [
+            lib.replace("for row", &format!("for {ty}")),
+            lib.replace("peer := u32", &format!("peer := {ty}")),
+        ] {
+            refused_rs29(&entry, &code, "W6", "implementation needs an owned type");
+        }
+    }
+    // A type of this trait can have the name of a view in its file.
+    done_and_accepted_rs29(&entry, &lib.replace("lens", "item"));
+}
+
+#[test]
+fn the_iterator_can_be_a_view_while_its_item_is_owned_rs45() {
+    let entry = caller_rs29("");
+    let lib = "view struct cursor<t> {values: &[t], at: usize}
+
+implement iterator for cursor<u32>
+│ type item := u32
+│ control next(it: &~cursor<u32>) ■ found {value: &u32 ∈ it.*} │ finished
+│ │ ? it.at ≥ len(it.values) → ■ finished
+│ │ value: &u32 := it.values[it.at]
+│ │ it.at ← it.at + 1
+│ │ ■ found {value}
+│ ╵
+╵
+
+struct tag<t> {v:u32}
+
+control scan<p: iterator>(source: p) ■ answer {n:u32}
+│ ∀ x ∈ source
+│ ║ ■ answer {7}
+│ ■ answer {19}
+╵
+
+pub control bound() ■ answer {n:u32}
+│ values: [u32] := [4,5]
+│ c: cursor<u32> := cursor {&values, 0}
+│ forward scan(c)
+╵";
+    done_and_accepted_rs29(&entry, lib);
+    for ty in ["self", "cursor<u32>", "&u32", "[cursor<u32>]"] {
+        let wrong = lib.replace("type item := u32", &format!("type item := {ty}"));
+        refused_rs29(&entry, &wrong, "W6", "implementation needs an owned type");
+    }
+}
+
+fn concrete_rows_rs46(from: usize, to: usize, trait_name: &str) -> String {
+    let mut defs = String::new();
+    for i in from..to {
+        defs.push_str(&format!("struct row{i} {{v:u32}}\n\nimplement {trait_name} for row{i}\n│ type item := u32\n╵\n\n"));
+    }
+    defs
+}
+
+#[test]
+fn the_implementation_limit_counts_concrete_targets_but_not_abstract_witnesses_rs46() {
+    let entry = caller_rs29("");
+    let lib = format!(
+        "pub trait key\n│ type item\n╵\n\n{}control unused<p: iterator>(source: p) ■ done\n│ ■ done\n╵\n\n{}",
+        concrete_rows_rs46(0, 1024, "key"),
+        library_rs29("│ ■ answer {7}")
+    );
+    done_and_accepted_rs29(&entry, &lib);
+    let next = concrete_rows_rs46(1024, 1025, "key");
+    refused_rs29(
+        &entry,
+        &format!("{lib}\n{next}"),
+        "U25",
+        "at most 1024 concrete trait implementations",
+    );
+}
+
+#[test]
+fn the_implementation_limit_is_shared_by_the_files_of_the_program_rs46() {
+    let lib = format!(
+        "pub trait key\n│ type item\n╵\n\n{}{}",
+        concrete_rows_rs46(0, 512, "key"),
+        library_rs29("│ ■ answer {7}")
+    );
+    let entry = caller_rs29(&concrete_rows_rs46(512, 1024, "unit.key"));
+    done_and_accepted_rs29(&entry, &lib);
+    let last = "trait extra\n│ type n\n╵\n\nimplement extra for row512\n│ type n := u32\n╵";
+    refused_rs29(
+        &format!("{entry}\n\n{last}"),
+        &lib,
+        "U25",
+        "at most 1024 concrete trait implementations",
+    );
+}
+
+// The result of the short call goes through one fresh binder. In the
+// unqualified case calling the cell constructor would give 5 instead.
+#[test]
+fn the_assignment_calls_the_same_control_as_the_binding_rs42() {
+    for name in ["choose", "cell"] {
+        let control = format!(
+            "pub control {name}(x:u32) ■ chosen {{k:cell<u32>}}
+│ ■ chosen {{cell(x +% 2)}}
+╵"
+        );
+        for callee in [name.to_owned(), format!("unit.{name}")] {
+            for (prepare, place, finish) in [
+                ("~current:cell<u32> := cell(u32(0))", "current", ""),
+                (
+                    "~row := holder {cell(u32(0))}",
+                    "row.k",
+                    "│ holder {current} := row\n",
+                ),
+            ] {
+                let entry = format!(
+                    "struct holder {{k:cell<u32>}}
+
+pub control sample() ■ answer {{n:u32}}
+│ _v0:u32 := 5
+│ {prepare}
+│ next := {callee}(_v0)
+│ ? contents(next) ≠ 7 → ■ answer {{98}}
+│ {place} ← {callee}(_v0)
+{finish}│ ■ answer {{contents(current)}}
+╵"
+                );
+                if callee == name {
+                    done_and_accepted_rs29(
+                        &format!("{control}\n\n{entry}"),
+                        "pub struct item {x:u32}",
+                    );
+                } else {
+                    done_and_accepted_rs29(&entry, &control);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn one_field_of_one_alternative_can_supply_an_indexed_place_rs42() {
+    let entry = "struct row {items:[u32]}
+
+pub control sample() ■ answer {n:u32}
+│ ~r := row {[0, 3]}
+│ r.items[0] ← unit.choose(r.items[1])
+│ ■ answer {r.items[0]}
+╵";
+    let library = "pub control choose(x:u32) ■ found {v:u32}
+│ ■ found {x +% 4}
+╵";
+    done_and_accepted_rs29(entry, library);
+    for (contract, value, reason) in [
+        ("found {v:u32} │ other", "found {x}", "has 2 alternatives"),
+        ("found {v:u32, w:u32}", "found {x, x}", "has 2 fields"),
+        ("found", "found", "has 0 fields"),
+    ] {
+        let library = format!("pub control choose(x:u32) ■ {contract}\n│ ■ {value}\n╵");
+        refused_rs29(entry, &library, "U6", reason);
+        let plain = "pub control sample() ■ answer {n:u32}
+│ ~y:u32 := 0
+│ y ← unit.choose(3)
+│ ■ answer {y}
+╵";
+        refused_rs29(plain, &library, "U6", reason);
+    }
+}
+
+#[test]
+fn the_single_result_is_moved_once_after_the_call_rs42() {
+    fn done_and_accepted(source: &str) {
+        let run = script::check_surface(source);
+        assert!(run.failures.is_empty(), "{:?}", run.failures);
+        assert_eq!((run.runs, run.compared), (1, 1));
+        let program = villanelle_v2::load_surface(source).unwrap();
+        check::check(&program).unwrap().revalidate().unwrap();
+    }
+    fn stuck_and_rejected(source: &str, state: &str, clause: &str) {
+        let run = script::check_surface(source);
+        assert!(run.failures.is_empty(), "{:?}", run.failures);
+        assert_eq!(run.runs, 1);
+        assert_eq!(
+            run.stuck.iter().map(String::as_str).collect::<Vec<_>>(),
+            [state]
+        );
+        let program = villanelle_v2::load_surface(source).unwrap();
+        let err = check::check(&program).expect_err("lost ticket");
+        assert_eq!(err.clause, clause, "{err}");
+    }
+    let source = "extern resource ticket
+extern control close(t:ticket) ■ closed
+
+control pass<t>(v:t) ■ result {k:t}
+│ ■ result {v}
+╵
+
+control replace(previous:ticket, v:ticket) ■ result {k:ticket}
+│ close(▾previous)
+│ ■ result {▾v}
+╵
+
+pub control sample(first:ticket, other:ticket) ■ answer {n:u32}
+│ ~current:ticket := ▾first
+│ current ← replace(▾current, ▾other)
+│ close(▾current)
+│ ■ answer {7}
+╵";
+    let success = "//! run sample(ticket#1, ticket#2) with [close -> closed; close -> closed] => done answer {7} trace [close(ticket#1) -> closed; close(ticket#2) -> closed]";
+    done_and_accepted(&format!("{source}\n{success}\n"));
+    let pass = source.replace("replace(▾current, ▾other)", "pass(▾other)");
+    let moved = pass.replace("│ current ←", "│ close(▾current)\n│ current ←");
+    done_and_accepted(&format!("{moved}\n{success}\n"));
+    stuck_and_rejected(
+        &format!("{pass}\n//! run sample(ticket#1, ticket#2) => stuck X5 E-Assign\n"),
+        "X5 E-Assign",
+        "O4",
+    );
+    let twice = source.replace("│ ■ answer", "│ close(▾current)\n│ ■ answer");
+    stuck_and_rejected(
+        &format!(
+            "{twice}\n//! run sample(ticket#1, ticket#2) with [close -> closed; close -> closed] => stuck X2 E-Var\n"
+        ),
+        "X2 E-Var",
+        "O2",
+    );
+    let leak = source.replace("│ close(▾current)\n", "");
+    stuck_and_rejected(
+        &format!(
+            "{leak}\n//! run sample(ticket#1, ticket#2) with [close -> closed] => stuck X5 E-Scope\n"
+        ),
+        "X5 E-Scope",
+        "O5",
+    );
+}
+
+// The imported and generic names have already changed by the time
+// the core sees them. Refuse the declaration even if no one calls it.
+#[test]
+fn the_three_special_forms_are_reserved_in_callable_signatures_rs47() {
+    let entry = "pub control sample() ■ answer {n:u32}\n│ ■ answer {7}\n╵";
+    let spare = "pub struct item {x:u32}";
+    for name in ["old", "box", "tasks"] {
+        let diagnostic = format!("`{name}` is reserved");
+        for declaration in [
+            format!("pub function {name}(x:u32):u32 := x"),
+            format!("pub function {name}<a>(x:a):u32 := 1"),
+            format!("pub control {name}() ■ done\n│ ■ done\n╵"),
+            format!("extern control {name}() ■ done uses io"),
+            format!("pub control relay({name}:u32 → u32) ■ done\n│ ■ done\n╵"),
+            format!("trait read\n│ control {name}(with:&self) ■ done\n╵"),
+        ] {
+            refused_rs29(
+                &format!("{declaration}\n\n{entry}"),
+                spare,
+                "C1",
+                &diagnostic,
+            );
+            refused_rs29(entry, &declaration, "C1", &diagnostic);
+        }
+        let source = format!(
+            "control pass({name}:u32) ■ ok {{n:u32}}\n│ ■ ok {{{name}}}\n╵\n\npub control sample() ■ answer {{n:u32}}\n│ {name}:u32 := 7\n│ k := pass({name})\n│ ■ answer {{k}}\n╵"
+        );
+        done_and_accepted_rs29(&source, spare);
+    }
+}
+
+#[test]
+fn a_direct_core_input_keeps_the_callable_name_rule_rs47() {
+    let spare = "pub struct item {x:u32}";
+    let entry = "pub control sample() ■ answer {n:u32}\n│ ■ answer {7}\n╵";
+    for declaration in [
+        "function keeper(x:u32):u32 := x",
+        "control keeper() ■ done\n│ ■ done\n╵",
+        "control read(keeper:u32 → u32) ■ done\n│ ■ done\n╵",
+    ] {
+        let source = format!("{declaration}\n\n{entry}");
+        done_and_accepted_rs29(&source, spare);
+        let text = surface::elaborate(&source).unwrap().print();
+        for name in ["old", "box", "tasks"] {
+            let conflict = text.replace("keeper", name);
+            assert_ne!(conflict, text);
+            let result = script::check(&format!("{conflict}\n//! reject C1\n"));
+            assert!(
+                result.failures.is_empty(),
+                "{conflict}: {:?}",
+                result.failures
+            );
+            assert_eq!(result.rejected.as_deref(), Some("C1"));
+        }
+    }
+}
