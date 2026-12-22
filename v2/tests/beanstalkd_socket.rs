@@ -520,3 +520,13 @@ fn the_last_client_can_delete_first_without_moving_another_owners_ledger() {
         "160 deletion races with both task choices and both spawn orders\n",
     );
 }
+
+#[test]
+fn a_held_job_keeps_its_claim_when_an_update_cannot_be_booked() {
+    fixture(
+        "log_alter",
+        &["directory", "writer"],
+        Some("tests/beanstalkd/log_alter.rails"),
+        "148 changes of a held job with booking and append failures\n",
+    );
+}

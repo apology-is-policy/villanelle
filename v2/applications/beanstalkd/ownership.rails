@@ -123,8 +123,18 @@ pub control alter(
 │ ├ found {key, slot}
 │ ├ missing      → ■ missing
 │ └ inconsistent → ■ inconsistent
+│ forward alter_ticket(~q, ~book, slot, key, op)
+╵
+
+pub control alter_ticket(
+    q: &~session.queue, book: &~held.ledger, slot: usize, key: jobs.ticket, op: change
+)
+    ■ touched {until: i64} │ buried │ released │ missing │ overflow │ inconsistent
+│ ? slot ≥ len(q.tubes.states) → ■ inconsistent
 │ Δ op
 │ ├ touch {now} →
+│ │ ┆ Δ jobs.read(q.pool.directory, key): found {j} │ missing → ■ missing
+│ │ ┆ ? j.tube ≠ q.tubes.states[slot].number → ■ missing
 │ │ ┆ Δ held.touch(~q.pool, ~book, key, now)
 │ │ ┆ ├ touched {time} → ■ touched {time}
 │ │ ┆ ├ missing        → ■ missing
