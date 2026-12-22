@@ -396,3 +396,13 @@ fn a_restart_can_hold_four_writers_and_clean_up_every_prefix() {
         "six writer ranges and twelve failures with every descriptor closed\n",
     );
 }
+
+#[test]
+fn spent_bytes_follow_the_last_complete_record_at_every_interruption() {
+    fixture(
+        "spend",
+        &["directory", "writer"],
+        Some("tests/beanstalkd/log_spend.rails"),
+        "one put and deletion, 183 interrupted writes and every last complete prefix\n",
+    );
+}
