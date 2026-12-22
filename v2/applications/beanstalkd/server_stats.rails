@@ -1,8 +1,10 @@
 import "activity.rails" as activity
+import "audience.rails" as audience
 import "log_stats.rails" as journal
-import "schedule.rails" as schedule
 import "store.rails" as store
+import "tally.rails" as tally
 import "tube_stats.rails" as tubes
+import "tubes.rails" as catalog
 
 pub copy struct record {
     jobs: tubes.counts,
@@ -11,21 +13,21 @@ pub copy struct record {
     limit: u32,
     people: activity.population,
     waiting: u32,
-    files: journal.sample
+    files: journal.sample,
+    tubes: usize
 }
 
-┄ The server has one tube. Every admitted peer uses and watches it.
-┄ The two roles overlap, so compare each with the population.
+┄ Copy the counts together. A waiting worker appears on every
+┄ tube it watches but adds only one to the server's total.
 pub control read(
-    pool: &store.pool, t: &schedule.tube, commands: &activity.requests,
-    people: &activity.population, limit: u32, files: journal.sample
+    pool: &store.pool, d: &catalog.directory, commands: &activity.requests,
+    people: &activity.population, waiting: u32, limit: u32, files: journal.sample
 ) ■ found {value: record} │ inconsistent
 │ ? limit > 1073741824 → ■ inconsistent
-│ ? t.users ≠ people.current ∨ t.watchers ≠ people.current → ■ inconsistent
-│ ? people.producers > people.current ∨ people.workers > people.current → ■ inconsistent
-│ ? t.waiting > people.workers → ■ inconsistent
-│ Δ tubes.job_counts(pool, t): counted {jobs} │ inconsistent → ■ inconsistent
-│ ■ found {record {jobs, commands, pool.directory.timeouts, limit, people, t.waiting, files}}
+│ Δ audience.check(d, people, waiting): valid │ inconsistent → ■ inconsistent
+│ Δ tally.read(pool, d): counted {jobs} │ inconsistent → ■ inconsistent
+│ ■ found {record {
+│     jobs, commands, pool.directory.timeouts, limit, people, waiting, files, len(d.order)}}
 ╵
 
 ┄ Follow the order of the server report. The three peek queues

@@ -9,6 +9,7 @@ import "server_stats.rails" as server
 ┄ A queue running in memory still reports a configured segment size.
 pub control write(r: &server.record, host: &process.sample, now: i64, draining: bool)
     ■ made {send: output.pending} │ invalid
+│ ? r.tubes = 0 → ■ invalid
 │ Δ identity.instance(host.instance): encoded {id} │ invalid → ■ invalid
 │ Δ identity.quote(host.hostname): encoded {name} │ invalid → ■ invalid
 │ Δ identity.quote(host.os): encoded {os} │ invalid → ■ invalid
@@ -23,7 +24,7 @@ pub control write(r: &server.record, host: &process.sample, now: i64, draining: 
 │ queues := "current-jobs-reserved: {j.reserved}\ncurrent-jobs-delayed: {j.delayed}\n"
 │ buried := "current-jobs-buried: {j.buried}\n"
 │ counts := "job-timeouts: {r.timeouts}\ntotal-jobs: {j.total}\nmax-job-size: {r.limit}\n"
-│ live := "current-tubes: 1\ncurrent-connections: {p.current}\n"
+│ live := "current-tubes: {r.tubes}\ncurrent-connections: {p.current}\n"
 │ roles := "current-producers: {p.producers}\ncurrent-workers: {p.workers}\n"
 │ totals := "current-waiting: {r.waiting}\ntotal-connections: {p.total}\n"
 │ program := "pid: {host.pid}\nversion: \"villanelle-v2 0.1.0\"\n"

@@ -52,6 +52,7 @@ pub control offer(q: &~session.queue, item: request, now: i64)
 │ └ inconsistent →
 │   ┆ abandon(▾sender)
 │   ┆ ■ inconsistent {book}
+│ total := q.waiting
 │ count := q.tubes.states[0].waiting
 │ Δ pending.withdraw(~q)
 │ ├ left
@@ -66,6 +67,7 @@ pub control offer(q: &~session.queue, item: request, now: i64)
 │ Δ delivery.offer(~q.pool, ~q.tubes.states[0], ~book, now, ▾sender)
 │ ├ sent {until} → ■ sent {book, until}
 │ ├ pending {retry} →
+│ │ ┆ q.waiting ← total
 │ │ ┆ q.tubes.states[0].waiting ← count
 │ │ ┆ ■ pending {request {book, ▾retry}}
 │ ├ gone         → ■ gone {book}

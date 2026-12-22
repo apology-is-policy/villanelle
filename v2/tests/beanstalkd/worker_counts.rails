@@ -1,0 +1,294 @@
+import "home.rails" as home
+import "post_offer.rails" as sample
+import "../../applications/beanstalkd/activity.rails" as activity
+import "../../applications/beanstalkd/held.rails" as held
+import "../../applications/beanstalkd/pending.rails" as pending
+import "../../applications/beanstalkd/post.rails" as post
+import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/wait.rails" as wait
+import "../../applications/beanstalkd/wait_hall.rails" as hall
+
+pub control trial(
+    enter: bool, all: u32, workers: u32, active: bool,
+    watching: u32, local: u32, total: u32
+)
+    ■ seen {ok: bool, workers: u32, member: bool, here: u32, waiting: u32}
+    ■ broken
+│ Δ session.create(): made {common}
+│ Δ held.create(3): made {book}
+│ ~q := contents(common)
+│ ? q.waiting ≠ 0 → ■ broken
+│ q.issued ← 3
+│ q.people ← activity.population {all, all, 0, workers}
+│ q.waiting ← total
+│ ~who := activity.roles {false, active}
+│ Δ home.edit(~q): found {backing, primary} │ missing → ■ broken
+│ primary.watchers ← watching
+│ primary.waiting ← local
+│ ~ok := false
+│ ? enter →
+│ ┆ Δ pending.begin(~q, book, ~who, 0, wait.patience.forever)
+│ ┆ ├ queued        → ok ← true
+│ ┆ ├ deadline_soon → ■ broken
+│ ┆ ├ overflow      → ■ broken
+│ ┆ └ inconsistent
+│ ? ¬enter → Δ pending.withdraw(~q): left → ok ← true │ inconsistent
+│ Δ home.read(q): found {end} │ missing → ■ broken
+│ ■ seen {ok, q.people.workers, who.worker, end.waiting, q.waiting}
+╵
+
+┄ A paused tube cannot send. The same offer must be retryable
+┄ without changing either count, even if other workers wait
+┄ somewhere else. Finally withdraw this request once.
+pub control retry(total: u32, attempts: u8)
+    ■ seen {local: u32, waiting: u32} │ broken
+│ Δ session.create(): made {common}
+│ Δ sample.prepare(common, false, 0): waiting {item, answer} │ broken → ■ broken
+│ ~q := contents(common)
+│ q.people.current ← total
+│ q.people.workers ← total
+│ q.waiting ← total
+│ ↻ offer(saved: post.request := ▾item, left: u8 := attempts)
+│ ║ ? left = 0 →
+│ ║ ┆ Δ post.withdraw(~q, ▾saved): withdrawn │ inconsistent → ■ broken
+│ ║ ┆ Δ home.read(q): found {end} │ missing → ■ broken
+│ ║ ┆ ■ seen {end.waiting, q.waiting}
+│ ║ Δ post.offer(~q, ▾saved, 0)
+│ ║ ├ pending {back}
+│ ║ ├ sent         → ■ broken
+│ ║ ├ gone         → ■ broken
+│ ║ ├ overflow     → ■ broken
+│ ║ ├ exhausted    → ■ broken
+│ ║ └ inconsistent → ■ broken
+│ ║ ? q.waiting ≠ total →
+│ ║ ┆ Δ post.withdraw(~q, ▾back): withdrawn │ inconsistent
+│ ║ ┆ ■ broken
+│ ║ ↑ offer(▾back, left - 1)
+╵
+
+pub control shutdown(total: u32, local: u32) ■ closed │ flagged │ broken
+│ Δ session.create(): made {common}
+│ q: &~session.queue := ~open(common)
+│ q.waiting ← total
+│ Δ home.edit(~q): found {backing, primary} │ missing → ■ broken
+│ primary.waiting ← local
+│ Δ hall.create(): made {table}
+│ Δ hall.close(common, ▾table): closed → ■ closed │ inconsistent {a, b}
+│ ? a ≠ 0 ∨ b ≠ 0 → ■ broken
+│ ■ flagged
+╵
+
+//! run trial(true, 1, 1, true, 1, 0, 0) => done seen {true, 1, true, 1, 1}
+//! run trial(true, 1, 0, false, 1, 0, 0) => done seen {true, 1, true, 1, 1}
+//! run trial(false, 1, 1, true, 1, 0, 0) => done seen {false, 1, true, 0, 0}
+//! run trial(true, 1, 1, true, 1, 0, 1) => done seen {false, 1, true, 0, 1}
+//! run trial(true, 1, 0, false, 1, 0, 1) => done seen {false, 0, false, 0, 1}
+//! run trial(false, 1, 1, true, 1, 0, 1) => done seen {false, 1, true, 0, 1}
+//! run trial(true, 1, 1, true, 1, 1, 0) => done seen {false, 1, true, 1, 0}
+//! run trial(true, 1, 0, false, 1, 1, 0) => done seen {false, 0, false, 1, 0}
+//! run trial(false, 1, 1, true, 1, 1, 0) => done seen {false, 1, true, 1, 0}
+//! run trial(true, 1, 1, true, 1, 1, 1) => done seen {false, 1, true, 1, 1}
+//! run trial(true, 1, 0, false, 1, 1, 1) => done seen {false, 0, false, 1, 1}
+//! run trial(false, 1, 1, true, 1, 1, 1) => done seen {true, 1, true, 0, 0}
+//! run trial(false, 1, 0, true, 1, 1, 1) => done seen {false, 0, true, 1, 1}
+//! run trial(false, 1, 1, true, 0, 1, 1) => done seen {false, 1, true, 1, 1}
+//! run trial(false, 1, 1, false, 1, 0, 0) => done seen {false, 1, false, 0, 0}
+//! run trial(true, 1, 0, true, 1, 1, 1) => done seen {false, 0, true, 1, 1}
+//! run trial(true, 1, 1, true, 0, 1, 1) => done seen {false, 1, true, 1, 1}
+//! run trial(true, 1, 1, false, 1, 0, 0) => done seen {false, 1, false, 0, 0}
+//! run retry(1, 0) => done seen {0, 0}
+//! run retry(1, 1) => done seen {0, 0}
+//! run retry(1, 2) => done seen {0, 0}
+//! run retry(1, 4) => done seen {0, 0}
+//! run retry(1, 8) => done seen {0, 0}
+//! run trial(true, 2, 2, true, 2, 0, 0) => done seen {true, 2, true, 1, 1}
+//! run trial(true, 2, 1, false, 2, 0, 0) => done seen {true, 2, true, 1, 1}
+//! run trial(false, 2, 2, true, 2, 0, 0) => done seen {false, 2, true, 0, 0}
+//! run trial(true, 2, 2, true, 2, 0, 1) => done seen {true, 2, true, 1, 2}
+//! run trial(true, 2, 1, false, 2, 0, 1) => done seen {true, 2, true, 1, 2}
+//! run trial(false, 2, 2, true, 2, 0, 1) => done seen {false, 2, true, 0, 1}
+//! run trial(true, 2, 2, true, 2, 0, 2) => done seen {false, 2, true, 0, 2}
+//! run trial(true, 2, 1, false, 2, 0, 2) => done seen {false, 1, false, 0, 2}
+//! run trial(false, 2, 2, true, 2, 0, 2) => done seen {false, 2, true, 0, 2}
+//! run trial(true, 2, 2, true, 2, 1, 0) => done seen {false, 2, true, 1, 0}
+//! run trial(true, 2, 1, false, 2, 1, 0) => done seen {false, 1, false, 1, 0}
+//! run trial(false, 2, 2, true, 2, 1, 0) => done seen {false, 2, true, 1, 0}
+//! run trial(true, 2, 2, true, 2, 1, 1) => done seen {true, 2, true, 2, 2}
+//! run trial(true, 2, 1, false, 2, 1, 1) => done seen {true, 2, true, 2, 2}
+//! run trial(false, 2, 2, true, 2, 1, 1) => done seen {true, 2, true, 0, 0}
+//! run trial(true, 2, 2, true, 2, 1, 2) => done seen {false, 2, true, 1, 2}
+//! run trial(true, 2, 1, false, 2, 1, 2) => done seen {false, 1, false, 1, 2}
+//! run trial(false, 2, 2, true, 2, 1, 2) => done seen {true, 2, true, 0, 1}
+//! run trial(true, 2, 2, true, 2, 2, 0) => done seen {false, 2, true, 2, 0}
+//! run trial(true, 2, 1, false, 2, 2, 0) => done seen {false, 1, false, 2, 0}
+//! run trial(false, 2, 2, true, 2, 2, 0) => done seen {false, 2, true, 2, 0}
+//! run trial(true, 2, 2, true, 2, 2, 1) => done seen {false, 2, true, 2, 1}
+//! run trial(true, 2, 1, false, 2, 2, 1) => done seen {false, 1, false, 2, 1}
+//! run trial(false, 2, 2, true, 2, 2, 1) => done seen {false, 2, true, 2, 1}
+//! run trial(true, 2, 2, true, 2, 2, 2) => done seen {false, 2, true, 2, 2}
+//! run trial(true, 2, 1, false, 2, 2, 2) => done seen {false, 1, false, 2, 2}
+//! run trial(false, 2, 2, true, 2, 2, 2) => done seen {true, 2, true, 1, 1}
+//! run trial(false, 2, 1, true, 2, 1, 2) => done seen {false, 1, true, 1, 2}
+//! run trial(false, 2, 2, true, 0, 1, 1) => done seen {false, 2, true, 1, 1}
+//! run trial(false, 2, 2, false, 2, 0, 0) => done seen {false, 2, false, 0, 0}
+//! run trial(true, 2, 1, true, 2, 1, 2) => done seen {false, 1, true, 1, 2}
+//! run trial(true, 2, 2, true, 0, 1, 1) => done seen {false, 2, true, 1, 1}
+//! run trial(true, 2, 2, false, 2, 0, 0) => done seen {false, 2, false, 0, 0}
+//! run retry(2, 0) => done seen {0, 1}
+//! run retry(2, 1) => done seen {0, 1}
+//! run retry(2, 2) => done seen {0, 1}
+//! run retry(2, 4) => done seen {0, 1}
+//! run retry(2, 8) => done seen {0, 1}
+//! run trial(true, 7, 7, true, 7, 0, 0) => done seen {true, 7, true, 1, 1}
+//! run trial(true, 7, 6, false, 7, 0, 0) => done seen {true, 7, true, 1, 1}
+//! run trial(false, 7, 7, true, 7, 0, 0) => done seen {false, 7, true, 0, 0}
+//! run trial(true, 7, 7, true, 7, 0, 6) => done seen {true, 7, true, 1, 7}
+//! run trial(true, 7, 6, false, 7, 0, 6) => done seen {true, 7, true, 1, 7}
+//! run trial(false, 7, 7, true, 7, 0, 6) => done seen {false, 7, true, 0, 6}
+//! run trial(true, 7, 7, true, 7, 0, 7) => done seen {false, 7, true, 0, 7}
+//! run trial(true, 7, 6, false, 7, 0, 7) => done seen {false, 6, false, 0, 7}
+//! run trial(false, 7, 7, true, 7, 0, 7) => done seen {false, 7, true, 0, 7}
+//! run trial(true, 7, 7, true, 7, 1, 0) => done seen {false, 7, true, 1, 0}
+//! run trial(true, 7, 6, false, 7, 1, 0) => done seen {false, 6, false, 1, 0}
+//! run trial(false, 7, 7, true, 7, 1, 0) => done seen {false, 7, true, 1, 0}
+//! run trial(true, 7, 7, true, 7, 1, 6) => done seen {true, 7, true, 2, 7}
+//! run trial(true, 7, 6, false, 7, 1, 6) => done seen {true, 7, true, 2, 7}
+//! run trial(false, 7, 7, true, 7, 1, 6) => done seen {true, 7, true, 0, 5}
+//! run trial(true, 7, 7, true, 7, 1, 7) => done seen {false, 7, true, 1, 7}
+//! run trial(true, 7, 6, false, 7, 1, 7) => done seen {false, 6, false, 1, 7}
+//! run trial(false, 7, 7, true, 7, 1, 7) => done seen {true, 7, true, 0, 6}
+//! run trial(true, 7, 7, true, 7, 6, 0) => done seen {false, 7, true, 6, 0}
+//! run trial(true, 7, 6, false, 7, 6, 0) => done seen {false, 6, false, 6, 0}
+//! run trial(false, 7, 7, true, 7, 6, 0) => done seen {false, 7, true, 6, 0}
+//! run trial(true, 7, 7, true, 7, 6, 6) => done seen {true, 7, true, 7, 7}
+//! run trial(true, 7, 6, false, 7, 6, 6) => done seen {true, 7, true, 7, 7}
+//! run trial(false, 7, 7, true, 7, 6, 6) => done seen {true, 7, true, 5, 5}
+//! run trial(true, 7, 7, true, 7, 6, 7) => done seen {false, 7, true, 6, 7}
+//! run trial(true, 7, 6, false, 7, 6, 7) => done seen {false, 6, false, 6, 7}
+//! run trial(false, 7, 7, true, 7, 6, 7) => done seen {true, 7, true, 5, 6}
+//! run trial(true, 7, 7, true, 7, 7, 0) => done seen {false, 7, true, 7, 0}
+//! run trial(true, 7, 6, false, 7, 7, 0) => done seen {false, 6, false, 7, 0}
+//! run trial(false, 7, 7, true, 7, 7, 0) => done seen {false, 7, true, 7, 0}
+//! run trial(true, 7, 7, true, 7, 7, 6) => done seen {false, 7, true, 7, 6}
+//! run trial(true, 7, 6, false, 7, 7, 6) => done seen {false, 6, false, 7, 6}
+//! run trial(false, 7, 7, true, 7, 7, 6) => done seen {false, 7, true, 7, 6}
+//! run trial(true, 7, 7, true, 7, 7, 7) => done seen {false, 7, true, 7, 7}
+//! run trial(true, 7, 6, false, 7, 7, 7) => done seen {false, 6, false, 7, 7}
+//! run trial(false, 7, 7, true, 7, 7, 7) => done seen {true, 7, true, 6, 6}
+//! run trial(false, 7, 6, true, 7, 1, 7) => done seen {false, 6, true, 1, 7}
+//! run trial(false, 7, 7, true, 0, 1, 1) => done seen {false, 7, true, 1, 1}
+//! run trial(false, 7, 7, false, 7, 0, 0) => done seen {false, 7, false, 0, 0}
+//! run trial(true, 7, 6, true, 7, 1, 7) => done seen {false, 6, true, 1, 7}
+//! run trial(true, 7, 7, true, 0, 1, 1) => done seen {false, 7, true, 1, 1}
+//! run trial(true, 7, 7, false, 7, 0, 0) => done seen {false, 7, false, 0, 0}
+//! run retry(7, 0) => done seen {0, 6}
+//! run retry(7, 1) => done seen {0, 6}
+//! run retry(7, 2) => done seen {0, 6}
+//! run retry(7, 4) => done seen {0, 6}
+//! run retry(7, 8) => done seen {0, 6}
+//! run trial(true, 128, 128, true, 128, 0, 0) => done seen {true, 128, true, 1, 1}
+//! run trial(true, 128, 127, false, 128, 0, 0) => done seen {true, 128, true, 1, 1}
+//! run trial(false, 128, 128, true, 128, 0, 0) => done seen {false, 128, true, 0, 0}
+//! run trial(true, 128, 128, true, 128, 0, 127) => done seen {true, 128, true, 1, 128}
+//! run trial(true, 128, 127, false, 128, 0, 127) => done seen {true, 128, true, 1, 128}
+//! run trial(false, 128, 128, true, 128, 0, 127) => done seen {false, 128, true, 0, 127}
+//! run trial(true, 128, 128, true, 128, 0, 128) => done seen {false, 128, true, 0, 128}
+//! run trial(true, 128, 127, false, 128, 0, 128) => done seen {false, 127, false, 0, 128}
+//! run trial(false, 128, 128, true, 128, 0, 128) => done seen {false, 128, true, 0, 128}
+//! run trial(true, 128, 128, true, 128, 1, 0) => done seen {false, 128, true, 1, 0}
+//! run trial(true, 128, 127, false, 128, 1, 0) => done seen {false, 127, false, 1, 0}
+//! run trial(false, 128, 128, true, 128, 1, 0) => done seen {false, 128, true, 1, 0}
+//! run trial(true, 128, 128, true, 128, 1, 127) => done seen {true, 128, true, 2, 128}
+//! run trial(true, 128, 127, false, 128, 1, 127) => done seen {true, 128, true, 2, 128}
+//! run trial(false, 128, 128, true, 128, 1, 127) => done seen {true, 128, true, 0, 126}
+//! run trial(true, 128, 128, true, 128, 1, 128) => done seen {false, 128, true, 1, 128}
+//! run trial(true, 128, 127, false, 128, 1, 128) => done seen {false, 127, false, 1, 128}
+//! run trial(false, 128, 128, true, 128, 1, 128) => done seen {true, 128, true, 0, 127}
+//! run trial(true, 128, 128, true, 128, 127, 0) => done seen {false, 128, true, 127, 0}
+//! run trial(true, 128, 127, false, 128, 127, 0) => done seen {false, 127, false, 127, 0}
+//! run trial(false, 128, 128, true, 128, 127, 0) => done seen {false, 128, true, 127, 0}
+//! run trial(true, 128, 128, true, 128, 127, 127) => done seen {true, 128, true, 128, 128}
+//! run trial(true, 128, 127, false, 128, 127, 127) => done seen {true, 128, true, 128, 128}
+//! run trial(false, 128, 128, true, 128, 127, 127) => done seen {true, 128, true, 126, 126}
+//! run trial(true, 128, 128, true, 128, 127, 128) => done seen {false, 128, true, 127, 128}
+//! run trial(true, 128, 127, false, 128, 127, 128) => done seen {false, 127, false, 127, 128}
+//! run trial(false, 128, 128, true, 128, 127, 128) => done seen {true, 128, true, 126, 127}
+//! run trial(true, 128, 128, true, 128, 128, 0) => done seen {false, 128, true, 128, 0}
+//! run trial(true, 128, 127, false, 128, 128, 0) => done seen {false, 127, false, 128, 0}
+//! run trial(false, 128, 128, true, 128, 128, 0) => done seen {false, 128, true, 128, 0}
+//! run trial(true, 128, 128, true, 128, 128, 127) => done seen {false, 128, true, 128, 127}
+//! run trial(true, 128, 127, false, 128, 128, 127) => done seen {false, 127, false, 128, 127}
+//! run trial(false, 128, 128, true, 128, 128, 127) => done seen {false, 128, true, 128, 127}
+//! run trial(true, 128, 128, true, 128, 128, 128) => done seen {false, 128, true, 128, 128}
+//! run trial(true, 128, 127, false, 128, 128, 128) => done seen {false, 127, false, 128, 128}
+//! run trial(false, 128, 128, true, 128, 128, 128) => done seen {true, 128, true, 127, 127}
+//! run trial(false, 128, 127, true, 128, 1, 128) => done seen {false, 127, true, 1, 128}
+//! run trial(false, 128, 128, true, 0, 1, 1) => done seen {false, 128, true, 1, 1}
+//! run trial(false, 128, 128, false, 128, 0, 0) => done seen {false, 128, false, 0, 0}
+//! run trial(true, 128, 127, true, 128, 1, 128) => done seen {false, 127, true, 1, 128}
+//! run trial(true, 128, 128, true, 0, 1, 1) => done seen {false, 128, true, 1, 1}
+//! run trial(true, 128, 128, false, 128, 0, 0) => done seen {false, 128, false, 0, 0}
+//! run retry(128, 0) => done seen {0, 127}
+//! run retry(128, 1) => done seen {0, 127}
+//! run retry(128, 2) => done seen {0, 127}
+//! run retry(128, 4) => done seen {0, 127}
+//! run retry(128, 8) => done seen {0, 127}
+//! run trial(true, 4294967295, 4294967295, true, 4294967295, 0, 0) => done seen {true, 4294967295, true, 1, 1}
+//! run trial(true, 4294967295, 4294967294, false, 4294967295, 0, 0) => done seen {true, 4294967295, true, 1, 1}
+//! run trial(false, 4294967295, 4294967295, true, 4294967295, 0, 0) => done seen {false, 4294967295, true, 0, 0}
+//! run trial(true, 4294967295, 4294967295, true, 4294967295, 0, 4294967294) => done seen {true, 4294967295, true, 1, 4294967295}
+//! run trial(true, 4294967295, 4294967294, false, 4294967295, 0, 4294967294) => done seen {true, 4294967295, true, 1, 4294967295}
+//! run trial(false, 4294967295, 4294967295, true, 4294967295, 0, 4294967294) => done seen {false, 4294967295, true, 0, 4294967294}
+//! run trial(true, 4294967295, 4294967295, true, 4294967295, 0, 4294967295) => done seen {false, 4294967295, true, 0, 4294967295}
+//! run trial(true, 4294967295, 4294967294, false, 4294967295, 0, 4294967295) => done seen {false, 4294967294, false, 0, 4294967295}
+//! run trial(false, 4294967295, 4294967295, true, 4294967295, 0, 4294967295) => done seen {false, 4294967295, true, 0, 4294967295}
+//! run trial(true, 4294967295, 4294967295, true, 4294967295, 1, 0) => done seen {false, 4294967295, true, 1, 0}
+//! run trial(true, 4294967295, 4294967294, false, 4294967295, 1, 0) => done seen {false, 4294967294, false, 1, 0}
+//! run trial(false, 4294967295, 4294967295, true, 4294967295, 1, 0) => done seen {false, 4294967295, true, 1, 0}
+//! run trial(true, 4294967295, 4294967295, true, 4294967295, 1, 4294967294) => done seen {true, 4294967295, true, 2, 4294967295}
+//! run trial(true, 4294967295, 4294967294, false, 4294967295, 1, 4294967294) => done seen {true, 4294967295, true, 2, 4294967295}
+//! run trial(false, 4294967295, 4294967295, true, 4294967295, 1, 4294967294) => done seen {true, 4294967295, true, 0, 4294967293}
+//! run trial(true, 4294967295, 4294967295, true, 4294967295, 1, 4294967295) => done seen {false, 4294967295, true, 1, 4294967295}
+//! run trial(true, 4294967295, 4294967294, false, 4294967295, 1, 4294967295) => done seen {false, 4294967294, false, 1, 4294967295}
+//! run trial(false, 4294967295, 4294967295, true, 4294967295, 1, 4294967295) => done seen {true, 4294967295, true, 0, 4294967294}
+//! run trial(true, 4294967295, 4294967295, true, 4294967295, 4294967294, 0) => done seen {false, 4294967295, true, 4294967294, 0}
+//! run trial(true, 4294967295, 4294967294, false, 4294967295, 4294967294, 0) => done seen {false, 4294967294, false, 4294967294, 0}
+//! run trial(false, 4294967295, 4294967295, true, 4294967295, 4294967294, 0) => done seen {false, 4294967295, true, 4294967294, 0}
+//! run trial(true, 4294967295, 4294967295, true, 4294967295, 4294967294, 4294967294) => done seen {true, 4294967295, true, 4294967295, 4294967295}
+//! run trial(true, 4294967295, 4294967294, false, 4294967295, 4294967294, 4294967294) => done seen {true, 4294967295, true, 4294967295, 4294967295}
+//! run trial(false, 4294967295, 4294967295, true, 4294967295, 4294967294, 4294967294) => done seen {true, 4294967295, true, 4294967293, 4294967293}
+//! run trial(true, 4294967295, 4294967295, true, 4294967295, 4294967294, 4294967295) => done seen {false, 4294967295, true, 4294967294, 4294967295}
+//! run trial(true, 4294967295, 4294967294, false, 4294967295, 4294967294, 4294967295) => done seen {false, 4294967294, false, 4294967294, 4294967295}
+//! run trial(false, 4294967295, 4294967295, true, 4294967295, 4294967294, 4294967295) => done seen {true, 4294967295, true, 4294967293, 4294967294}
+//! run trial(true, 4294967295, 4294967295, true, 4294967295, 4294967295, 0) => done seen {false, 4294967295, true, 4294967295, 0}
+//! run trial(true, 4294967295, 4294967294, false, 4294967295, 4294967295, 0) => done seen {false, 4294967294, false, 4294967295, 0}
+//! run trial(false, 4294967295, 4294967295, true, 4294967295, 4294967295, 0) => done seen {false, 4294967295, true, 4294967295, 0}
+//! run trial(true, 4294967295, 4294967295, true, 4294967295, 4294967295, 4294967294) => done seen {false, 4294967295, true, 4294967295, 4294967294}
+//! run trial(true, 4294967295, 4294967294, false, 4294967295, 4294967295, 4294967294) => done seen {false, 4294967294, false, 4294967295, 4294967294}
+//! run trial(false, 4294967295, 4294967295, true, 4294967295, 4294967295, 4294967294) => done seen {false, 4294967295, true, 4294967295, 4294967294}
+//! run trial(true, 4294967295, 4294967295, true, 4294967295, 4294967295, 4294967295) => done seen {false, 4294967295, true, 4294967295, 4294967295}
+//! run trial(true, 4294967295, 4294967294, false, 4294967295, 4294967295, 4294967295) => done seen {false, 4294967294, false, 4294967295, 4294967295}
+//! run trial(false, 4294967295, 4294967295, true, 4294967295, 4294967295, 4294967295) => done seen {true, 4294967295, true, 4294967294, 4294967294}
+//! run trial(false, 4294967295, 4294967294, true, 4294967295, 1, 4294967295) => done seen {false, 4294967294, true, 1, 4294967295}
+//! run trial(false, 4294967295, 4294967295, true, 0, 1, 1) => done seen {false, 4294967295, true, 1, 1}
+//! run trial(false, 4294967295, 4294967295, false, 4294967295, 0, 0) => done seen {false, 4294967295, false, 0, 0}
+//! run trial(true, 4294967295, 4294967294, true, 4294967295, 1, 4294967295) => done seen {false, 4294967294, true, 1, 4294967295}
+//! run trial(true, 4294967295, 4294967295, true, 0, 1, 1) => done seen {false, 4294967295, true, 1, 1}
+//! run trial(true, 4294967295, 4294967295, false, 4294967295, 0, 0) => done seen {false, 4294967295, false, 0, 0}
+//! run retry(4294967295, 0) => done seen {0, 4294967294}
+//! run retry(4294967295, 1) => done seen {0, 4294967294}
+//! run retry(4294967295, 2) => done seen {0, 4294967294}
+//! run retry(4294967295, 4) => done seen {0, 4294967294}
+//! run retry(4294967295, 8) => done seen {0, 4294967294}
+//! run shutdown(0, 0) => done closed {}
+//! run shutdown(0, 1) => done flagged {}
+//! run shutdown(0, 4294967295) => done flagged {}
+//! run shutdown(1, 0) => done flagged {}
+//! run shutdown(1, 1) => done flagged {}
+//! run shutdown(1, 4294967295) => done flagged {}
+//! run shutdown(2, 0) => done flagged {}
+//! run shutdown(2, 1) => done flagged {}
+//! run shutdown(2, 4294967295) => done flagged {}
+//! run shutdown(4294967295, 0) => done flagged {}
+//! run shutdown(4294967295, 1) => done flagged {}
+//! run shutdown(4294967295, 4294967295) => done flagged {}

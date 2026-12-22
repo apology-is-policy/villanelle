@@ -62,6 +62,7 @@ pub control population(
 │ Δ home.edit(~q): found {backing, primary} │ missing → ■ broken
 │ primary.watchers ← watchers
 │ primary.waiting ← waiting
+│ q.waiting ← waiting
 │ Δ request(~q, book, ~member, 1, wait.patience.forever): result {code, at, warning}
 │ ? ¬member.producer → ■ broken
 │ Δ home.read(q): found {after} │ missing → ■ broken
@@ -76,6 +77,7 @@ pub control finish(workers: u32, watchers: u32, waiting: u32)
 │ Δ home.edit(~q): found {backing, primary} │ missing → ■ broken
 │ primary.watchers ← watchers
 │ primary.waiting ← waiting
+│ q.waiting ← waiting
 │ ok: bool := Δ pending.withdraw(~q): left → true │ inconsistent → false
 │ Δ home.read(q): found {after} │ missing → ■ broken
 │ ■ result {ok, after.waiting}

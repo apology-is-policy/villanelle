@@ -20900,6 +20900,38 @@ kick, where the checker needs the bound. Of 25 line breaks 23 fail a case and
 one does not elaborate. The last lets `session.selected` promise less about the
 labels than it has checked, which no caller here asks for. Drafted by Astra.
 
+### 16.599 The server's counts cover every tube, 22 December 2026
+
+`stats` reported the first tube as if it were the server. It now adds the
+current jobs of every listed tube (`tally.rails`) and compares the sum with
+the number of live job numbers, which an unfinished upload does not have yet.
+A listing that names a tube twice or skips one is refused. The numbers of jobs
+ever put and deleted belong to the pool, since a tube takes its own numbers
+with it when it goes. `current-tubes` is the length of the listing.
+
+A waiting connection counts once in `current-waiting` and once on each tube
+that it watches, as in the original (`prot.c`, lines 395 to 425), so the queue
+keeps its own count beside those of the tubes. A paused tube that gives the
+request back restores both. `audience.rails` checks the connections before a
+report: each uses exactly one tube, and the watches of the waiting ones and of
+the others cover both groups.
+
+A report therefore takes one step for each tube, where the original reads
+running totals. The time is not measured.
+
+Five new fixtures:
+[job_totals](../../v2/tests/beanstalkd/job_totals.rails) (126 cases),
+[tube_totals](../../v2/tests/beanstalkd/tube_totals.rails) (174),
+[people_totals](../../v2/tests/beanstalkd/people_totals.rails) (189),
+[worker_counts](../../v2/tests/beanstalkd/worker_counts.rails) (214) and
+[server_totals](../../v2/tests/beanstalkd/server_totals.rails) (192). The test
+of the document runs 194 cases instead of 42, with six counts of tubes and the
+refusal of none. A case of `retrieve` cleared the only waiting count to lose a
+request. It now clears both.
+
+All 94 line breaks fail a case. One of them fails only the cases of the document
+that the test writes itself, a report that counts no tube. Drafted by Astra.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

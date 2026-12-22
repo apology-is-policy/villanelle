@@ -3,11 +3,16 @@ import "jobs.rails" as jobs
 import "queues.rails" as queues
 import "schedule.rails" as schedule
 
-pub struct pool {directory: jobs.directory, places: [usize], links: [buried.link]}
+┄ Server totals live past the last job in a tube. A partial upload
+┄ and a record restored at startup do not count as new puts.
+pub struct pool {
+    directory: jobs.directory, places: [usize], links: [buried.link],
+    total_jobs: u64, total_deletes: u64
+}
 
 pub control create() ■ made {value: pool}
 │ Δ jobs.create(): made {directory}
-│ ■ made {pool {directory, [], []}}
+│ ■ made {pool {directory, [], [], 0, 0}}
 ╵
 
 pub control unlinked(state: &pool, slot: usize) ■ clear │ inconsistent
@@ -81,6 +86,7 @@ pub control finish(
 │ ├ overflow     → ■ inconsistent
 │ └ inconsistent → ■ inconsistent
 │ t.total_jobs ← t.total_jobs +% 1
+│ state.total_jobs ← state.total_jobs +% 1
 │ ■ inserted {key}
 ╵
 
@@ -141,6 +147,7 @@ pub control delete_ticket(state: &~pool, t: &~schedule.tube, key: jobs.ticket)
 │ ├ missing      → ■ inconsistent
 │ └ inconsistent → ■ inconsistent
 │ t.total_deletes ← t.total_deletes +% 1
+│ state.total_deletes ← state.total_deletes +% 1
 │ ■ deleted
 ╵
 
