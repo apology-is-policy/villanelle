@@ -2162,3 +2162,12 @@ fn count_only_files_that_exist_and_keep_the_current_writer() {
         228,
     );
 }
+
+#[test]
+fn a_later_full_record_keeps_its_job_in_replay_order_after_restart() {
+    check_replay(
+        "log_restart_order",
+        include_str!("beanstalkd/log_restart_order.rails"),
+        32,
+    );
+}
