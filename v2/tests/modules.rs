@@ -1444,3 +1444,74 @@ implement watcher for eye
         );
     }
 }
+
+// [U6] uses the contract of a control parameter at a short binding.
+// [U26] needs the same lookup to exclude operations from a value arm.
+fn indirect_rs29(callable: &str, value: &str, argument: &str) -> String {
+    format!(
+        "control indirect(f: {callable}) ■ answer {{n: u32}}
+│ x := {value}
+│ ■ answer {{x}}
+╵
+
+control echo(k: u32) ■ answer {{n: u32}}
+│ ■ answer {{k}}
+╵
+
+pub control bound() ■ answer {{n: u32}}
+│ forward indirect({argument})
+╵
+"
+    )
+}
+
+#[test]
+fn the_parameter_decides_the_kind_of_a_short_binding_rs29() {
+    for decl in [
+        "",
+        "function f(x: u32): u32 := 19",
+        "control f(n: u32) ■ answer {x: u32}\n│ ■ answer {19}\n╵",
+    ] {
+        let entry = caller_rs29(decl);
+        for (ty, arg) in [("u32 → u32", "x ↦ x"), ("(u32) ■ answer {n: u32}", "echo")] {
+            let library = indirect_rs29(ty, "f(7)", arg);
+            done_and_accepted_rs29(&entry, &library);
+            done_and_accepted_rs29(&entry, &format!("{decl}\n\n{library}"));
+        }
+    }
+
+    for (contract, reason) in [
+        ("answer {n: u32} │ absent", "has 2 alternatives"),
+        ("answer {n: u32, other: u32}", "has 2 fields"),
+        ("answer", "has 0 fields"),
+    ] {
+        let library = format!(
+            "control indirect(f: (u32) ■ {contract}) ■ answer {{n: u32}}
+│ x := f(7)
+│ ■ answer {{x}}
+╵
+
+pub control bound() ■ answer {{n: u32}}
+│ ■ answer {{7}}
+╵
+"
+        );
+        refused_rs29(&caller_rs29(""), &library, "U6", reason);
+    }
+}
+
+#[test]
+fn a_value_arm_accepts_only_the_function_parameter_rs29() {
+    let arm = "Δ true: true → f(7) │ false → 0";
+    let function = indirect_rs29("u32 → u32", arm, "x ↦ x");
+    let operation = indirect_rs29("(u32) ■ answer {n: u32}", arm, "echo");
+    for decl in [
+        "control f(n: u32) ■ answer {x: u32}\n│ ■ answer {19}\n╵",
+        "function f(x: u32): u32 := 19",
+        "",
+    ] {
+        let entry = caller_rs29(decl);
+        done_and_accepted_rs29(&entry, &function);
+        refused_rs29(&entry, &operation, "U26", "`f(…)` is an operation");
+    }
+}

@@ -9592,7 +9592,12 @@ impl Elaborator {
 
     /// Whether `ω(ā)` in `x := ω(ā)` is an operation, which the bind
     /// decides, and not an expression ([U6]).
-    fn is_operation(&self, operation: &str, arguments: &[Expr]) -> bool {
+    fn is_operation(&self, operation: &str, arguments: &[Expr], scopes: &[BodyScope]) -> bool {
+        // [U27] The same parameter that gives defined_signature its
+        // contract decides whether this is an operation at all.
+        if let Some(callable) = Self::callable_parameter(operation, scopes) {
+            return matches!(callable.result, CallableResult::Control(_));
+        }
         if self.functions.contains_key(operation)
             || matches!(operation, "trim" | "is_scalar_boundary")
         {
@@ -9811,7 +9816,7 @@ impl Elaborator {
                 name,
                 ty,
                 value: Expr::Call(operation, arguments),
-            } if self.is_operation(operation, arguments) => {
+            } if self.is_operation(operation, arguments, &ctx.scopes) => {
                 self.elaborate_short_bind(
                     *line,
                     *mutable,
@@ -9841,7 +9846,7 @@ impl Elaborator {
                         // [U26]: the value of an arm is one expression, and
                         // the call of an operation is none.
                         if let Expr::Call(operation, arguments) = value
-                            && self.is_operation(operation, arguments)
+                            && self.is_operation(operation, arguments, &ctx.scopes)
                         {
                             return fail(
                                 arm.line,
