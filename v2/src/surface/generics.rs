@@ -433,7 +433,9 @@ impl Instances {
         }
         let mut ty = implementation.ty.clone();
         self.close_type(&mut ty, line)?;
-        let mut map: HashMap<String, Type> = HashMap::new();
+        // [U25] `self` names the implementing type in the assignments
+        // of associated types as well as in the signatures and bodies.
+        let mut map = HashMap::from([("self".to_string(), ty.clone())]);
         let mut types: HashMap<String, Type> = HashMap::new();
         let mut controls: Vec<&SurfaceControl> = Vec::new();
         for item in &implementation.items {
@@ -450,6 +452,7 @@ impl Instances {
                         );
                     }
                     let mut value = value.clone().expect("an implementation gives the type");
+                    substitute(&mut value, &map, *line)?;
                     no_cell(
                         &format!("the associated type `{name}` of an implementation is"),
                         &value,
@@ -509,7 +512,6 @@ impl Instances {
             );
         }
         map.extend(types.iter().map(|(name, ty)| (name.clone(), ty.clone())));
-        map.insert("self".to_string(), ty.clone());
         let replace = |control: &SurfaceControl| -> Result<SurfaceControl, Error> {
             let mut decl = TopDecl::Control(control.clone());
             each_type(&mut decl, &mut |ty, line| {

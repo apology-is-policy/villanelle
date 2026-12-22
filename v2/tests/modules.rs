@@ -2369,3 +2369,66 @@ fn a_data_instance_keeps_its_arguments_when_a_call_has_its_name_rs32() {
         "more than 256 instances",
     );
 }
+
+fn associated_self_rs33(data: &str, target: &str, given: &str, actual: &str) -> String {
+    format!(
+        "trait watcher
+│ type bag
+│ control peek(with: &self, ticket: &bag) ■ good
+╵
+
+struct tag<t> {{v:t}}
+
+{data}
+
+implement watcher for {target}
+│ type bag := {given}
+│ control peek(with: &self, ticket: &{actual}) ■ good
+│ │ ■ good
+│ ╵
+╵
+
+{}",
+        library_rs29("│ ■ answer {7}")
+    )
+}
+
+#[test]
+fn self_names_the_target_in_an_associated_type_rs33() {
+    let entry = caller_rs29("");
+    for (definition, target) in [
+        ("struct eye {x:u32}", "eye"),
+        ("struct eye<t> {x:t}", "eye<u32>"),
+        ("variant eye: vacant │ got {x:u32}", "eye"),
+        ("", "u32"),
+    ] {
+        for given in ["self", "[self]", "tag<self>", "tag<[self]>", "u32 ⇀ self"] {
+            let use_type = |name: &str| associated_self_rs33(definition, target, given, name);
+            done_and_accepted_rs29(&entry, &use_type("bag"));
+            done_and_accepted_rs29(&entry, &use_type(&given.replace("self", target)));
+            refused_rs29(
+                &entry,
+                &use_type("bool"),
+                "U25",
+                "the parameters of `peek` have the types",
+            );
+        }
+    }
+}
+
+#[test]
+fn self_inside_a_box_still_obeys_the_borrow_rule_rs33() {
+    let entry = caller_rs29("");
+    for ty in ["eye", "self"] {
+        let good = format!("[box<{ty}>]");
+        let bad = format!("box<{ty}>");
+        let use_type = |name: &str| associated_self_rs33("struct eye {x:u32}", "eye", name, "bag");
+        done_and_accepted_rs29(&entry, &use_type(&good));
+        refused_rs29(
+            &entry,
+            &use_type(&bad),
+            "W13",
+            "a borrow may not refer to a box",
+        );
+    }
+}
