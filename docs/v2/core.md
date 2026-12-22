@@ -1772,7 +1772,8 @@ causes an error, and every reported error comes with a feasible history.
 
 ### 7.3 Typing
 
-- **[C1]** Expressions, operands, payloads and assignments are typed in the
+- **[C1]** No function, control or callable parameter is named `old`, `box` or
+  `tasks`. Expressions, operands, payloads and assignments are typed in the
   ordinary way. An integer literal has the integer type that its place
   expects, and `u32` where nothing expects one. It must be a value of that
   type, and for `usize` a value on every target (fact logic, [A2]). The
@@ -3066,3 +3067,4 @@ and what asked for it:
 | 17 December 2026 | [E-Cell] records which value a surviving cell holds after a fault. A later opening needs no recovery of the cell. | The author's answer on a turn that faults ([proposal](sharing-proposal.md), section 8). A member can write through a shared borrow before its owner recovers. |
 | 17 December 2026 | Section 11 records the author's choice of names for the promise, the future, their operations, `await first` and the end at rest. |
 | 22 December 2026 | [C4] writes the type of a captured result `outcome⟨K⟩` for a declared outcome as well as for a control. | The author's choice of 20 December (surface section 4.3; RS38, oracle 16.612). |
+| 22 December 2026 | [C1] reserves `old`, `box` and `tasks` among the callables. | The author's choice of 20 December (RS47, oracle 16.613). |

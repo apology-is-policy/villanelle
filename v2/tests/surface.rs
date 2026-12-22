@@ -1541,9 +1541,9 @@ fn g10_writes_a_string_literal_as_its_author_wrote_it_rs3() {
 }
 
 /// Section 4 of the surface, as the author decided on 1 December 2026
-/// (review finding RS12): a word that stands only where a name cannot is a
-/// name everywhere else, so each of them may be a field, a parameter, a
-/// payload field, a local and a control, and the program runs. The words
+/// (review finding RS12). A contextual word can be a field, a parameter,
+/// a result field and a local. Test it as a control too, including the
+/// three refusals of 20 December 2026 ([C1], RS47). The words
 /// of the word form are keywords and name nothing. An `async control` is
 /// not named `next`, since `await next` takes the next member of a task set
 /// ([G7b]); a control that is not `async` may be.
@@ -1572,22 +1572,34 @@ fn contextual_words_are_names_and_next_names_no_async_control_g7b() {
         "u8",
         "i64",
     ];
-    let program = |word: &str| {
+    let program = |word: &str, callee: &str| {
         format!(
             "struct holder {{{word}: u32}}\n\n\
              control takes({word}: u32) ■ got {{{word}: u32}}\n│ ■ got {{{word}}}\n╵\n\n\
-             control {word}() ■ done\n│ ■ done\n╵\n\n\
+             control {callee}() ■ done\n│ ■ done\n╵\n\n\
              control main() ■ ok {{value: u32}}\n\
              │ {word} := 3\n\
              │ h := holder {{{word}}}\n\
              │ Δ takes(h.{word}): got {{other}}\n\
-             │ {word}()\n\
+             │ {callee}()\n\
              │ ■ ok {{other}}\n╵\n\n\
              //! run main() => done ok {{3}}\n"
         )
     };
-    for word in CONTEXTUAL {
-        let report = script::check_surface(&program(word));
+    for word in CONTEXTUAL.into_iter().chain(["old", "box"]) {
+        let callee = if matches!(word, "old" | "box" | "tasks") {
+            let conflict = script::check_surface(&program(word, word));
+            let message = format!("`{word}` is reserved and cannot name a callable [C1]");
+            assert!(
+                conflict.failures.iter().any(|f| f.contains(&message)),
+                "{word}: {:?}",
+                conflict.failures
+            );
+            "finish"
+        } else {
+            word
+        };
+        let report = script::check_surface(&program(word, callee));
         assert!(
             report.failures.is_empty() && report.runs == 1,
             "{word}: {:?}",
@@ -1597,7 +1609,7 @@ fn contextual_words_are_names_and_next_names_no_async_control_g7b() {
     for word in [
         "in", "for", "ref", "move", "delta", "loop", "auto", "uses", "run",
     ] {
-        let report = script::check_surface(&program(word));
+        let report = script::check_surface(&program(word, word));
         assert!(
             report
                 .failures
