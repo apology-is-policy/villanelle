@@ -26,15 +26,15 @@ pub control tick(common: &cell<session.queue>, table: &cell<rows.table>, now: i6
 ┄ The first job may be in a worker's ledger before the second
 ┄ job joins the ready heap.
 pub control kick(
-    common: &cell<session.queue>, table: &cell<rows.table>, bound: u32, now: i64
+    common: &cell<session.queue>, table: &cell<rows.table>, slot: usize, bound: u32, now: i64
 ) ■ kicked {count: u32} │ inconsistent
 │ q: &~session.queue := ~open(common)
-│ Δ session.storage(q): valid │ inconsistent → ■ inconsistent
+│ Δ session.selected(q, slot): valid │ inconsistent → ■ inconsistent
 │ t: &~rows.table := ~open(table)
-│ Δ store.begin_kicks(q.tubes.states[0], bound): started {~plan}
+│ Δ store.begin_kicks(q.tubes.states[slot], bound): started {~plan}
 │ ↻ batch
-│ ║ Δ session.storage(q): valid │ inconsistent → ■ inconsistent
-│ ║ Δ store.next_kick(~plan, ~q.pool, ~q.tubes.states[0])
+│ ║ Δ session.selected(q, slot): valid │ inconsistent → ■ inconsistent
+│ ║ Δ store.next_kick(~plan, ~q.pool, ~q.tubes.states[slot])
 │ ║ ├ kicked
 │ ║ ├ finished {n} → ■ kicked {n}
 │ ║ └ inconsistent → ■ inconsistent

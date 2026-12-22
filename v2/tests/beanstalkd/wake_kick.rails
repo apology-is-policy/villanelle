@@ -63,7 +63,7 @@ async control observe(
 │ Δ sample.join(common, table): waiting {a} │ broken → ■ broken
 │ Δ sample.join(common, table): waiting {b} │ broken → ■ broken
 │ Δ damage(common, mode, false): set │ broken → ■ broken
-│ number: i64 := Δ wake.kick(common, table, bound, 7)
+│ number: i64 := Δ wake.kick(common, table, 0, bound, 7)
 │ ├ kicked {n}   → i64(n)
 │ └ inconsistent → -1
 │ Δ damage(common, mode, true): set │ broken → ■ broken

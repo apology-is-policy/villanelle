@@ -53,13 +53,18 @@ pub control close(common: &cell<session.queue>, table: &cell<rows.table>, who: p
 │ ~r := receipt
 │ ok: bool := Δ finish_write(common, ~r): clear → true │ inconsistent → false
 │ ~book := held_jobs
-│ end: Δ hall.disconnect(common, table, member, key, ~book, clock.source.live)
+│ end: Δ hall.disconnect(common, table, member, key, selected, ~book, clock.source.live)
 │ ├ left →
 │ │ ┆ Δ transport.close(▾link): closed │ failed → ■ failed
 │ │ ┆ ? ok → ■ closed
 │ │ ┆ ■ failed
 │ ├ stalled
-│ └ inconsistent
+│ └ inconsistent →
+│   ┆ Δ hall.close_failed(common, table, key, ~book)
+│   ┆ ├ released
+│   ┆ └ stalled →
+│   ┆   ┆ Δ transport.close(▾link): closed │ failed
+│   ┆   ┆ ■ stalled
 │ Δ transport.close(▾link): closed │ failed
 ╞═ end.stalled: ■ stalled
 │ ■ failed
@@ -413,7 +418,7 @@ async control step(
 │ │ ┆ forward alter(common, table, ~who.book, id, ownership.change.touch {now}, used)
 │ ├ kick {bound, used} →
 │ │ ┆ Δ current(common, table, ~who.book, from): at {now} │ stop {why} → ■ stop {why}
-│ │ ┆ Δ handoff.kick(common, table, bound, now)
+│ │ ┆ Δ handoff.kick(common, table, who.selected, bound, now)
 │ │ ┆ ├ kicked {n}   → forward word(reply.status.kick_count {n}, used)
 │ │ ┆ └ inconsistent → ■ stop {finish.broken}
 │ ├ kick_job {id, used} →

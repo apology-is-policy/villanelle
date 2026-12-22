@@ -41,8 +41,12 @@ pub control join(common: &cell<session.queue>, table: &cell<rows.table>)
 ╵
 
 pub control cursor(table: &cell<rows.table>, first: usize) ■ set │ broken
+│ forward cursor_in(table, first, 1)
+╵
+
+pub control cursor_in(table: &cell<rows.table>, first: usize, total: usize) ■ set │ broken
 │ t: &~rows.table := ~open(table)
-│ ? len(t.seats.lists.lines) ≠ 1 → ■ broken
+│ ? total = 0 ∨ len(t.seats.lists.lines) ≠ total → ■ broken
 │ t.seats.lists.lines[0].cursor ← first
 │ ■ set
 ╵
@@ -85,11 +89,11 @@ async control collect(common: &cell<session.queue>, table: &cell<rows.table>, pe
 │ ■ done {0, 0}
 ╵
 
-control snapshot(common: &cell<session.queue>, table: &cell<rows.table>)
+control snapshot(common: &cell<session.queue>, table: &cell<rows.table>, total: usize)
     ■ read {counts: [usize]} │ broken
 │ q: &~session.queue := ~open(common)
 │ t: &~rows.table := ~open(table)
-│ ? len(t.seats.lists.lines) ≠ 1 → ■ broken
+│ ? total = 0 ∨ len(t.seats.lists.lines) ≠ total → ■ broken
 │ Δ home.read(q): found {primary} │ missing → ■ broken
 │ ■ read {[
 │     usize(primary.waiting), len(primary.ready), len(primary.delayed),
@@ -100,7 +104,14 @@ pub async control finish(
     common: &cell<session.queue>, table: &cell<rows.table>, a: worker, b: worker
 )
     ■ result {state: [usize], ids: [u64], times: [i64]} │ broken
-│ Δ snapshot(common, table): read {counts} │ broken → ■ broken
+│ forward await finish_in(common, table, a, b, 1)
+╵
+
+pub async control finish_in(
+    common: &cell<session.queue>, table: &cell<rows.table>, a: worker, b: worker, total: usize
+)
+    ■ result {state: [usize], ids: [u64], times: [i64]} │ broken
+│ Δ snapshot(common, table, total): read {counts} │ broken → ■ broken
 │ Δ await collect(common, table, a): done {ia, ta} │ broken → ■ broken
 │ Δ await collect(common, table, b): done {ib, tb} │ broken → ■ broken
 │ ■ result {counts, [ia, ib], [ta, tb]}
