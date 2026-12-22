@@ -3279,9 +3279,12 @@ impl Pure {
 }
 
 /// The pure built-in operations that `body` decides at more than one site,
-/// each at the types of its operands. A symbol that one site applies stands
+/// each at the types of its operands. The built-in operations of one
+/// alternative give no payload that a symbol could speak of. A symbol that one site applies stands
 /// in no other fact, so it could not change an answer: its facts can be true
-/// whatever the others say.
+/// whatever the others say. Nor could one of `swap` or `slide`. Neither gives
+/// a payload, and which alternative it selects follows from the indices and
+/// the length, as the facts of its contract say.
 fn asked_again(program: &Program, body: &ControlBody) -> BTreeSet<String> {
     let mut asked = BTreeSet::new();
     let mut again = BTreeSet::new();
@@ -3291,7 +3294,8 @@ fn asked_again(program: &Program, body: &ControlBody) -> BTreeSet<String> {
             arguments,
             ..
         } = &statement.command
-            && (contract.len() > 1 || contract.iter().any(|a| !a.fields.is_empty()))
+            && contract.len() > 1
+            && !matches!(op, BuiltinOp::Swap | BuiltinOp::Slide)
             && let Some(name) = program.pure_builtin(*op, contract, arguments)
             && !asked.insert(name.clone())
         {
@@ -4847,7 +4851,11 @@ impl<'a> BodyChecker<'a> {
                 if let Some(place) = target {
                     let old = translate_place(self.program, &mut self.solver, place, env);
                     if changes_collection(op, alt_pos) {
-                        let new = LinearTerm::var(self.alloc_shape_term(&place.ty));
+                        let id = self.alloc_shape_term(&place.ty);
+                        if matches!(op, BuiltinOp::Swap | BuiltinOp::Slide) {
+                            self.solver.length_is_kept(id, atom, &old);
+                        }
+                        let new = LinearTerm::var(id);
                         self.shape_facts(op, &old, &new, arg_terms, field_terms, alt_pos, atom);
                         self.apply_place_write(place, atom, new, env);
                     } else {

@@ -4819,9 +4819,9 @@ impl<'g, 'a> Builder<'g, 'a> {
     /// [C4] The type of the captured result of the operation `name`, whose
     /// contract is `contract`. A control has the type that was registered with
     /// its signature. A built-in operation has a type for each contract that it
-    /// has in the program, the second with the types in its name (RO20), and a
-    /// callable parameter one of its own. No outcome of another name is ever
-    /// taken because its fields are the same (RS64).
+    /// has in the program, the second with the types in its name (RO20). No
+    /// outcome of another name is ever taken because its fields are the same
+    /// (RS64).
     fn intern_outcome_for_contract(&mut self, name: &str, contract: &[Alternative]) -> OutcomeId {
         let outcomes = &self.globals.outcomes;
         let same = |id: &OutcomeId| same_contract(&outcomes[*id].alternatives, contract);
@@ -4837,13 +4837,7 @@ impl<'g, 'a> Builder<'g, 'a> {
         if !earlier.is_empty() || self.globals.outcome_ids.contains_key(name) {
             let fields = contract.iter().flat_map(|alternative| &alternative.fields);
             let types: Vec<String> = fields.map(|field| field.ty.to_string()).collect();
-            let stem = format!("{name}⟨{}⟩", types.join(", "));
-            shown.clone_from(&stem);
-            let mut n = 2;
-            while earlier.iter().any(|id| outcomes[*id].name == shown) {
-                shown = format!("{stem}{n}");
-                n += 1;
-            }
+            shown = format!("{name}⟨{}⟩", types.join(", "));
         }
         let id = outcomes.len();
         earlier.push(id);

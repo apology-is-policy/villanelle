@@ -22351,6 +22351,61 @@ Two things were missing when the table was written, and are there now:
   and `llc` on both sides none of 2,592 ratios on six machines is over 1.2, the worst
   being 1.162 (`experiments/collections_review/powersort_native/same_llvm`).
 
+### 16.647 A chain of moves costs the checker what its moves cost, 22 December 2026
+
+The campaign of 10,000 programs of slice 5 was the first with exchanges and block
+moves (section 16.637), and the checker did not decide eight of them (finding RC63).
+Each move doubled the work, for two reasons:
+
+- *The length.* A move that hits changes elements, so the vector gets a new name. That
+  the name has the old length was a fact of the history of the hit. After a chain of
+  moves, each question about the vector had to establish its length for every
+  combination of hits and misses. `Reads` has the vector before the move beside the
+  new name now (`length_is_kept`), and the length is read from there, as behind a
+  write to an element. The histories meet with one term for the length.
+- *The symbols.* Since section 16.639 a built-in operation that a body decides twice has
+  the symbols of [I10]. For the two moves they compared every pair of sites by the
+  equality of whole vectors. A move has no payload, and its alternative follows from
+  the indices and the length, so the two have no symbols now.
+
+Nodes of diagrams for a chain of `swap(&~p, 1, 2)`:
+
+| Exchanges | Published | With the length alone | With both |
+| ---: | ---: | ---: | ---: |
+| 4 | 3,288 | 1,112 | 716 |
+| 8 | 81,098 | 18,416 | 3,606 |
+| 12 | 1,574,351 | 338,475 | 10,720 |
+
+The eight programs are accepted, the dearest with 1.6 million nodes. The search is the
+same, count for count, on 300 programs each of slices 2 and 4, which have no moves. On
+the library it makes 231,236 nodes where it made 256,495.
+
+The tests are `a_chain_of_moves_keeps_the_length_of_a_vector_rc63`,
+`a_move_in_a_copy_of_a_vector_answers_as_the_first_did_rc63` and
+`an_operation_that_is_not_asked_again_has_no_symbol_rc61`. The proof of every reading
+(`v2/tests/reads.rs`) takes what the contracts of the two moves say as given.
+
+**What no test saw.** The new lines of the checker and the readers of this batch were
+broken one at a time, 61 breaks, and 49 failed a test (`51136756856`). Of the
+others:
+
+- One made the kernel's rule for the symbols of a built-in operation one-to-one, so
+  that equal answers would make the operands equal.
+  `a_symbol_with_one_answer_can_have_two_operands` (`v2/tests/kernel.rs`) holds it for
+  every symbol.
+- Seven were in the type that a captured result gets (section 16.642).
+  `v2/tests/captured_outcomes.rs` has a type for each contract, a declared outcome with
+  the name of an operation, and a captured resource at a fault. The loop that numbered
+  a third type of one name ran in no test, since no program can reach it: a parameter
+  of control type is not captured ([W14]). It is gone.
+- Three chose the operations that get symbols. One of them compared a case that no
+  operation has, and is gone. The test named above holds the others.
+- One removed an assertion of the code about itself, and no test can fail for that.
+
+Thirteen breaks of the lines as they are now each fail one of these tests.
+
+The code asked no question of the specification.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

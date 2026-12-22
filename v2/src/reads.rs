@@ -48,6 +48,9 @@ pub(crate) struct Reads {
     /// histories that its definitions tell apart. The name is current on
     /// those histories alone.
     values: HashMap<TermId, Vec<(Formula, LinearTerm)>>,
+    /// The names that an operation gave a vector whose length it keeps: the
+    /// histories on which the name is current, and the vector as it was.
+    kept: HashMap<TermId, (Formula, LinearTerm)>,
     kinds: HashMap<FieldAt, FieldKind>,
     /// What [`Solver::settle`] gave. The terms and the values of a name
     /// never change, so neither does the answer.
@@ -67,6 +70,12 @@ impl Solver {
     /// current on no others.
     pub(crate) fn name_stands_for(&mut self, id: TermId, values: Vec<(Formula, LinearTerm)>) {
         self.reads.values.insert(id, values);
+    }
+
+    /// The name `id` is a vector as an operation left it that keeps the
+    /// length of `before`. It is current on `histories` alone.
+    pub(crate) fn length_is_kept(&mut self, id: TermId, histories: Formula, before: &LinearTerm) {
+        self.reads.kept.insert(id, (histories, before.clone()));
     }
 
     /// The term of the field `at` of `base`, with the type `ty`.
@@ -230,6 +239,10 @@ impl Solver {
             // [A6]: a write to an element keeps the length.
             (AtomTerm::Update { base: before, .. }, []) if length => self.settle(before, &[], true),
             (_, []) if !length => here(),
+            // [B5]: so does an exchange or a block move that hits.
+            (_, []) if self.reads.kept.contains_key(&id) => {
+                self.settle(&self.reads.kept[&id].1, &[], true)
+            }
             _ => self.agreed(id, path, length).unwrap_or_else(here),
         };
         self.reads.settled.borrow_mut().insert(key, found.clone());
@@ -328,6 +341,8 @@ impl ReadingProof {
             return Ok((bdd::TRUE, bdd::TRUE));
         };
         let mut parts = Vec::new();
+        // What the contract of the operation says of its vector.
+        let mut kept = None;
         match (&self.solver.terms[id], path.as_slice()) {
             (
                 AtomTerm::Field {
@@ -348,6 +363,14 @@ impl ReadingProof {
             (AtomTerm::Update { base, .. }, []) => {
                 parts.push((bdd::TRUE, base.clone(), Vec::new()));
             }
+            _ if length && path.is_empty() && self.solver.reads.kept.contains_key(&id) => {
+                let (there, before) = self.solver.reads.kept[&id].clone();
+                let raw = |solver: &mut Solver, of: &LinearTerm| solver.measured(of.clone(), true);
+                let own = raw(&mut self.solver, &here.base);
+                let was = raw(&mut self.solver, &before);
+                kept = Some((there, self.solver.eq(&own, &was)));
+                parts.push((there, before, Vec::new()));
+            }
             _ => {
                 let values = self.definitions.get(&id).cloned().unwrap_or_default();
                 for (there, value) in values {
@@ -362,7 +385,7 @@ impl ReadingProof {
         let is_name = matches!(self.solver.terms[id], AtomTerm::Var { .. })
             && !self.conditionals.contains(&id);
         let mut histories = bdd::FALSE;
-        let mut premises = Vec::new();
+        let mut premises = Vec::from_iter(kept);
         for (there, part, path) in parts {
             let mut current = there;
             if let Some(part) = part.as_var() {
