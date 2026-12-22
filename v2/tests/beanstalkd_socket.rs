@@ -466,3 +466,13 @@ fn real_writers_cross_the_split_threshold_and_rebook_every_deletion() {
         "475 advances including 24 open failures with errors throughout cleanup\n",
     );
 }
+
+#[test]
+fn the_first_writer_is_opened_only_after_a_locked_replay_and_one_clock_sample() {
+    fixture(
+        "log_real_start",
+        &["directory", "writer", "segment", "scan"],
+        Some("tests/beanstalkd/log_ready.rails"),
+        "168 locked starts with replay, deadlines, reservations and open failures\n",
+    );
+}
