@@ -154,7 +154,9 @@ static void trial(unsigned jobs) {
             CHECK(errors == (failure == TRIM ? 0 : start - stop - 1));
             CHECK(extra == (failure == TRIM ? 0 : opened - start));
         } else {
-            CHECK(tag == (failure == OCCUPIED ? 3 : 4));
+            /* A full disk can be tried again only at the first booking.
+             * Before it the restart fails, and after it the advance. */
+            CHECK(tag == (failure == OCCUPIED ? 3 : stop == charged ? 12 : 4));
             unsigned moved = stop > charged ? stop - charged - 1 : 0;
             CHECK(opened == stop && trims == moved);
             /* The split path abandons the unbooked prefix. The ordinary

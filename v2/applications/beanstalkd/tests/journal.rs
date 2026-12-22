@@ -3,7 +3,7 @@ use crate::{
     observer::{Peer, field},
     process::Server,
 };
-use std::{fs, path::Path};
+use std::{fs, os::unix::fs::PermissionsExt, path::Path};
 
 const IDLE: &str = "stopped after 0 connections with 0 errors\n";
 const ONE: &str = "stopped after 1 connections with 0 errors\n";
@@ -63,6 +63,67 @@ fn just_fits(exe: &Path, root: &Path, name: &str, body: &str) {
     client.quit();
     next.signal("-TERM");
     next.expect(0, "", ONE);
+    fs::remove_dir_all(root).unwrap();
+}
+
+/// Two jobs of a killed server, and behind them a record of which only the
+/// first `cut` bytes were written. `None` stands for a record that is damaged.
+fn unfinished(exe: &Path, root: &Path, record: &[u8], cut: Option<usize>) {
+    fs::create_dir(root).unwrap();
+    let args = ["-p0", "-b", root.to_str().unwrap(), "-s4096"];
+    let mut first = Server::spawn(exe, &args);
+    let mut client = Peer::new(first.address());
+    client.exchange(b"put 7 0 99 3\r\none\r\n", "INSERTED 1");
+    client.exchange(b"put 8 0 99 3\r\ntwo\r\n", "INSERTED 2");
+    first.signal("-KILL");
+    drop(client);
+    drop(first);
+    let path = root.join("binlog.1");
+    let mut data = fs::read(&path).unwrap();
+    let end = 4 + 2 * (84 + 7 + 3 + 2);
+    assert_eq!(data.len(), 4096);
+    assert!(data[end - 5..end] == *b"two\r\n" && data[end..].iter().all(|&b| b == 0));
+    let n = cut.unwrap_or(record.len());
+    data[end..end + n].copy_from_slice(&record[..n]);
+    data[end] = if cut.is_some() { 255 } else { 254 };
+    // The server creates its files with no permission to write.
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+    fs::write(&path, &data).unwrap();
+
+    if cut.is_none() {
+        Server::spawn(exe, &args).expect(
+            1,
+            "",
+            &format!("log recovery failed: invalid record in binlog.1 at byte {end}\n"),
+        );
+        assert_eq!(fs::read(&path).unwrap(), data);
+        fs::remove_dir_all(root).unwrap();
+        return;
+    }
+    // The second start finds a later file behind the unfinished record.
+    for last in 2..=3 {
+        let mut next = Server::spawn(exe, &args);
+        let mut client = Peer::new(next.address());
+        for (id, body) in [(1, "one"), (2, "two"), (3, "new")] {
+            let command = format!("peek {id}\r\n");
+            if id > last {
+                client.exchange(command.as_bytes(), "NOT_FOUND");
+            } else {
+                client.exchange(command.as_bytes(), &format!("FOUND {id} 3"));
+                assert_eq!(client.line(), body);
+            }
+        }
+        let text = client.document(b"stats\r\n");
+        field(&text, "current-jobs-ready", last);
+        field(&text, "binlog-current-index", last);
+        if last == 2 {
+            client.exchange(b"put 9 0 99 3\r\nnew\r\n", "INSERTED 3");
+        }
+        client.quit();
+        next.signal("-TERM");
+        next.expect(0, "", ONE);
+        assert_eq!(fs::read(&path).unwrap(), data);
+    }
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -128,6 +189,30 @@ pub fn exercise(exe: &Path) {
     assert_eq!(fs::read(&third).unwrap(), 1234u32.to_le_bytes());
     assert!(!root.join("binlog.4").exists());
     fs::remove_dir_all(&root).unwrap();
+
+    // The third record would store job 3, or delete job 1.
+    let source = root.with_extension("records");
+    fs::create_dir(&source).unwrap();
+    let mut server = Server::spawn(exe, &["-p0", "-b", source.to_str().unwrap(), "-s4096"]);
+    let mut client = Peer::new(server.address());
+    for id in 1..=3 {
+        client.exchange(b"put 7 0 99 3\r\nxyz\r\n", &format!("INSERTED {id}"));
+    }
+    client.exchange(b"delete 1\r\n", "DELETED");
+    server.signal("-KILL");
+    drop(client);
+    drop(server);
+    let bytes = fs::read(source.join("binlog.1")).unwrap();
+    fs::remove_dir_all(&source).unwrap();
+    let third = 4 + 2 * 96;
+    let (put, delete) = (&bytes[third..third + 96], &bytes[third + 96..third + 180]);
+    assert_eq!((put[0], delete[0], &put[91..]), (7, 0, &b"xyz\r\n"[..]));
+    for (record, cuts) in [(put, [1, 5, 48, 91, 96]), (delete, [1, 5, 12, 83, 84])] {
+        for cut in cuts {
+            unfinished(exe, &root, record, Some(cut));
+        }
+        unfinished(exe, &root, record, None);
+    }
     just_fits(exe, &root, "x", "");
     just_fits(exe, &root, "default", "abc");
     just_fits(exe, &root, &"t".repeat(200), &"q".repeat(200));
