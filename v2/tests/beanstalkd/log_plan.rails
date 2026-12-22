@@ -1,7 +1,7 @@
 import "../../applications/beanstalkd/log_space.rails" as space
 import "../../applications/beanstalkd/log_plan.rails" as plan
 
-control operation(kind: u8, name: usize, payload: usize) ■ chosen {op: space.operation}
+pub control operation(kind: u8, name: usize, payload: usize) ■ chosen {op: space.operation}
 │ ? kind = 1 → ■ chosen {space.operation.put {name, payload}}
 │ ? kind = 2 → ■ chosen {space.operation.migrate {name, payload}}
 │ ? kind = 3 → ■ chosen {space.operation.update}

@@ -782,3 +782,12 @@ fn a_second_log_writer_uses_the_same_job_and_keeps_the_first_body_for_updates() 
         47,
     );
 }
+
+#[test]
+fn only_the_current_log_writer_can_have_data_when_booking_space() {
+    check_transport(
+        "tests/beanstalkd/log_booking.rails",
+        include_str!("beanstalkd/log_booking.rails"),
+        95,
+    );
+}

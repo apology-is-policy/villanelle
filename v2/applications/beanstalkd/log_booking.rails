@@ -1,0 +1,37 @@
+import "log_plan.rails" as plan
+import "log_slot.rails" as entry
+import "log_space.rails" as space
+
+┄ The caller has sized the change for this job. An operation that
+┄ fits here charges just this writer. A deletion can spend an
+┄ earlier reservation or need the next writer without a new charge.
+pub control begin(s: &~entry.slot, limit: u32, change: space.operation)
+    ■ here {cost: space.charge} │ at_tail {cost: space.charge}
+    ■ advance │ invalid_name │ too_large │ inconsistent
+│ Δ entry.read(s, limit): found {~area} │ inconsistent → ■ inconsistent
+│ Δ plan.begin(~area, change)
+│ ├ here {cost}
+│ ├ at_tail {cost} → ■ at_tail {cost}
+│ ├ advance        → ■ advance
+│ ├ invalid_name   → ■ invalid_name
+│ ├ too_large      → ■ too_large
+│ └ inconsistent   → ■ inconsistent
+│ s.reserved ← area.reserved
+│ ■ here {cost}
+╵
+
+┄ A successor holds only its version and reservations. While
+┄ balancing it can receive part of a deletion record. The whole
+┄ transfer must fit in one file. Ask for a new file only when
+┄ it could take the transfer.
+pub control future(s: &~entry.slot, limit: u32, bytes: u32)
+    ■ booked │ need_file │ inconsistent
+│ ? s.used ≠ 4 ∨ limit < 4 ∨ bytes > limit - 4 → ■ inconsistent
+│ Δ entry.read(s, limit): found {~area} │ inconsistent → ■ inconsistent
+│ Δ space.reserve(~area, bytes)
+│ ├ reserved
+│ ├ no_space     → ■ need_file
+│ └ inconsistent → ■ inconsistent
+│ s.reserved ← area.reserved
+│ ■ booked
+╵
