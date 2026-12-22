@@ -213,7 +213,7 @@ pub struct Solver {
     counted_nodes: usize,
     /// The name of each conditional term that the checker wrote, by its
     /// condition and its branches ([`Solver::conditional`]).
-    conditionals: HashMap<(Formula, LinearTerm, LinearTerm), TermId>,
+    pub(crate) conditionals: HashMap<(Formula, LinearTerm, LinearTerm), TermId>,
     /// What a component of a name is ([`crate::reads`]).
     pub(crate) reads: Reads,
 }
