@@ -1440,3 +1440,12 @@ fn a_delete_under_one_borrow_cannot_reuse_a_stale_ticket() {
         60,
     );
 }
+
+#[test]
+fn a_reservation_change_checks_the_ticket_and_the_scheduled_tube() {
+    check_client(
+        "alter_ticket",
+        include_str!("beanstalkd/alter_ticket.rails"),
+        70,
+    );
+}
