@@ -4,16 +4,22 @@ import "log_prefix.rails" as before
 import "log_tail.rails" as note
 import "log_writers.rails" as start
 
-control step(w: &~series.writers, short: usize, damage: bool)
+control advanced(w: &~series.writers, index: usize)
     ■ result {tag: u8, number: u32, pos: usize, errors: usize}
     uses file.write
-│ Δ before.prepare(~w, short): charged {at} │ broken → ■ result {9, 0, 0, 0}
-│ index := ? damage → usize.max │ at
 │ Δ batch.advance(~w, 168, index)
 │ ├ reached {pos} → ■ result {0, 0, pos, 0}
 │ └ failed {cause, errors} →
 │   ┆ Δ note.code(cause): seen {tag, number}
 │   ┆ ■ result {tag, number, 0, errors}
+╵
+
+control step(w: &~series.writers, short: usize, damage: bool)
+    ■ result {tag: u8, number: u32, pos: usize, errors: usize}
+    uses file.write
+│ Δ before.prepare(~w, short): charged {at} │ broken → ■ result {9, 0, 0, 0}
+│ index := ? damage → usize.max │ at
+│ forward advanced(~w, index)
 ╵
 
 pub control advance(n: u32, short: usize, damage: bool)
@@ -33,4 +39,35 @@ pub control advance(n: u32, short: usize, damage: bool)
 │ Δ series.close(▾w, false)
 │ ├ closed         → ■ result {tag, number, pos, errors, rows, 0}
 │ └ failed {extra} → ■ result {tag, number, pos, errors, rows, extra}
+╵
+
+┄ The files before the last owe nothing, so that no further file
+┄ is needed.
+control drained(w: &~series.writers, n: usize)
+    ■ result {tag: u8, number: u32, pos: usize, errors: usize}
+    uses file.write
+│ Δ before.prepare(~w, n): charged {at} │ broken → ■ result {9, 0, 0, 0}
+│ ∀ i ∈ 0..at
+│ ║ ? i ≥ len(w.files) → ■ result {9, 0, 0, 0}
+│ ║ w.files[i].reserved ← 0
+│ forward advanced(~w, at)
+╵
+
+┄ The last file has the highest number of all.
+pub control finish(n: u32)
+    ■ result {tag: u8, number: u32, pos: usize, errors: usize, rows: [u32]} │ broken
+    uses file.write
+│ ? n = 0 ∨ n > 1024 → ■ broken
+│ Δ series.restore(2147483647 - n, 256, u64(n) * 3)
+│ ├ opened {~w}
+│ ├ unsupported  → ■ broken
+│ ├ too_small    → ■ broken
+│ ├ exhausted    → ■ broken
+│ ├ inconsistent → ■ broken
+│ ├ exists       → ■ broken
+│ └ failed       → ■ broken
+│ Δ drained(~w, usize(n)): result {tag, number, pos, errors}
+│ Δ start.snapshot(w): seen {rows}
+│ Δ series.close(▾w, false): closed │ failed → ■ broken
+│ ■ result {tag, number, pos, errors, rows}
 ╵

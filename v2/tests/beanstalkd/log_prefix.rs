@@ -1,8 +1,8 @@
 //! Describe the long handle traces without pasting them into the fixture.
 use std::fmt::Write;
 
-#[derive(Default)]
 struct Trace {
+    first: usize,
     replies: Vec<String>,
     events: Vec<String>,
 }
@@ -12,6 +12,14 @@ fn handle(i: usize) -> String {
 }
 
 impl Trace {
+    fn new(first: usize) -> Trace {
+        Trace {
+            first,
+            replies: Vec::new(),
+            events: Vec::new(),
+        }
+    }
+
     fn create(&mut self, i: usize, failure: Option<&str>) {
         let reply = match failure {
             Some(reason) => reason.to_owned(),
@@ -20,7 +28,7 @@ impl Trace {
         self.replies.push(format!("queue_writer_create -> {reply}"));
         self.events.push(format!(
             "queue_writer_create({}, 256, [7, 0, 0, 0]) -> {reply}",
-            61 + i
+            self.first + i
         ));
     }
 
@@ -47,7 +55,7 @@ impl Trace {
 pub fn plans() -> String {
     let mut cases = String::new();
     let mut plan = |n, short, damage, tag, count| {
-        let mut trace = Trace::default();
+        let mut trace = Trace::new(61);
         for i in 0..=n {
             trace.create(i, None);
         }
@@ -92,7 +100,7 @@ fn transfer(
     refuse: Option<(usize, &str)>,
     bad: &[usize],
 ) {
-    let mut trace = Trace::default();
+    let mut trace = Trace::new(61);
     for i in 0..=n {
         trace.create(i, None);
     }
@@ -153,6 +161,23 @@ fn transfer(
     );
 }
 
+// The last file has the highest number a file can have.
+fn finish(out: &mut String, n: usize) {
+    let last = 2147483647;
+    let mut trace = Trace::new(last - n);
+    for i in 0..=n {
+        trace.create(i, None);
+    }
+    for i in 0..=n {
+        trace.close(i, i < n, false);
+    }
+    trace.line(
+        out,
+        &format!("finish({n})"),
+        &format!("result {{0, 0, 0, 0, [{last}, 256, 4, 168]}}"),
+    );
+}
+
 pub fn transfers() -> String {
     let mut cases = String::new();
     for n in [31, 32, 33] {
@@ -178,5 +203,6 @@ pub fn transfers() -> String {
             }
         }
     }
+    finish(&mut cases, 32);
     cases
 }

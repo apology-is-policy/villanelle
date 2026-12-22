@@ -21533,8 +21533,8 @@ BREAKS-B580-CP7 Drafted by Astra.
 - *The split* of a long range is `log_split.rails`. It moves and closes in the
   same order as single steps.
 
-Fixtures: `log_repair` (105 cases), `log_settle` (115), `log_commit` (72) and
-`log_split` (37). `log_real_rotate` runs 1,071 sequences on real files, and
+Fixtures: `log_repair` (106 cases), `log_settle` (115), `log_commit` (72) and
+`log_split` (38). `log_real_rotate` runs 1,071 sequences on real files, and
 `log_rotation.sh` starts the original on what they leave.
 
 BREAKS-B580-CP8 Drafted by Astra.
