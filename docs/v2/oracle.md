@@ -21849,6 +21849,25 @@ lock and the signal handlers.
 
 BREAKS-B590-CP8 Drafted by Astra.
 
+### 16.635 When the log is forced to the disk, 22 December 2026
+
+- *The interval.* After a record the server calls `fsync` if the last call is
+  at least 50 milliseconds old. `-f MS` sets another interval, `-f 0` calls it
+  after every record and `-F` never. These are the options of the original.
+- *Before the reply.* The check comes after the write and before the client is
+  told. For a batch of kicks it comes after each record.
+- *A failure* is reported on the error stream, and the record and the reply
+  stay. The original does the same.
+
+A server that is killed loses nothing it has answered for, with any setting. If
+the machine stops, the answers since the last `fsync` can be lost.
+
+Fixtures: `log_sync` (64 cases), `log_interval` (142), and 49 and 28 new cases in
+`log_client` and `log_dispatch`. `log_sync_test.c` and `log_interval_test.c` count
+the calls on real files with a clock of their own.
+
+BREAKS-B590-CP9 Drafted by Astra.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
