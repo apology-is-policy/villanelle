@@ -1473,7 +1473,7 @@ fn an_operation_reports_a_head_that_the_tracker_refuses() {
     check_client(
         "heads_damage",
         include_str!("beanstalkd/heads_damage.rails"),
-        22,
+        58,
     );
 }
 
