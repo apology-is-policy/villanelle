@@ -911,3 +911,12 @@ fn reserve_the_pending_upload_before_making_its_ticket_live() {
         70,
     );
 }
+
+#[test]
+fn publish_after_charging_the_log_and_report_success_only_after_the_append() {
+    check_transport(
+        "tests/beanstalkd/log_insert.rails",
+        include_str!("beanstalkd/log_insert.rails"),
+        120,
+    );
+}
