@@ -1,5 +1,6 @@
 //! A loop starts at a multiple of 32 bytes in the machine code, wherever a
-//! linker puts its function (review finding RB37).
+//! linker puts its function (review finding RB37). This asks for a Clang that
+//! reads the wish of a module, as 18 does and 15 does not.
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::process::Command;
 

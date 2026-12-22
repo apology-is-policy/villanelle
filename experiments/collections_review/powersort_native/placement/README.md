@@ -99,7 +99,44 @@ quotients and the widest:
 Since 22 December 2026 the compiler writes the wish into its LLVM IR: the
 branches that close a loop name a node with `llvm.loop.align` 32
 (`v2/src/codegen/loops.rs`). It covers the loops of the source and those that the
-backend writes itself, the merge of the sort among them. @NODES
+backend writes itself, the merge of the sort among them.
+
+The study was run again with that module (`loops 32`), beside the same module
+without its nodes (`plain`) and beside that one under `-falign-loops=32`
+(`flag 32`), in run
+[51026496993](https://github.com/apology-is-policy/villanelle/actions/runs/51026496993)
+of the same day (`tables.py nodes`, data in `nodes/`). The machines of
+`ubuntu-22.04` have Clang 15.0.7, the others Clang 18.1.3. The slowest of the
+four places:
+
+| Host | plain | over 1.2 | worst | loops 32 | over 1.2 | worst | flag 32 | over 1.2 | worst | rust | over 1.2 | worst |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| ubuntu-22.04-1 | 0.995 | 1 | 1.225 | 0.979 | 0 | 1.189 | 0.948 | 5 | 1.293 | 1.038 | 0 | 1.139 |
+| ubuntu-22.04-2 | 1.046 | 4 | 1.259 | 1.047 | 4 | 1.212 | 0.997 | 1 | 1.217 | 1.058 | 1 | 1.276 |
+| ubuntu-22.04-3 | 0.954 | 2 | 1.335 | 0.996 | 4 | 1.297 | 0.928 | 2 | 1.326 | 1.037 | 3 | 1.331 |
+| ubuntu-24.04-1 | 0.957 | 2 | 1.259 | 0.852 | 0 | 1.099 | 0.852 | 0 | 1.076 | 1.036 | 0 | 1.129 |
+| ubuntu-24.04-2 | 0.951 | 1 | 1.275 | 0.861 | 0 | 1.091 | 0.858 | 0 | 1.124 | 1.042 | 0 | 1.127 |
+| ubuntu-24.04-3 | 0.943 | 0 | 1.192 | 0.872 | 1 | 1.201 | 0.873 | 0 | 1.193 | 1.038 | 2 | 1.317 |
+| ubuntu-24.04-arm-1 | 0.925 | 0 | 1.142 | 0.933 | 0 | 1.149 | 0.925 | 0 | 1.138 | 1.028 | 0 | 1.162 |
+| ubuntu-24.04-arm-2 | 0.925 | 0 | 1.152 | 0.935 | 0 | 1.147 | 0.928 | 0 | 1.143 | 1.027 | 0 | 1.159 |
+| ubuntu-24.04-arm-3 | 0.920 | 0 | 1.137 | 0.929 | 0 | 1.126 | 0.923 | 0 | 1.133 | 1.031 | 0 | 1.151 |
+| All ubuntu-22.04 | 0.998 | 7 | 1.335 | 1.007 | 8 | 1.297 | 0.957 | 8 | 1.326 | 1.044 | 4 | 1.331 |
+| All ubuntu-24.04 | 0.950 | 3 | 1.275 | 0.861 | 1 | 1.201 | 0.861 | 0 | 1.193 | 1.039 | 2 | 1.317 |
+| All ubuntu-24.04-arm | 0.924 | 0 | 1.152 | 0.932 | 0 | 1.149 | 0.926 | 0 | 1.143 | 1.029 | 0 | 1.162 |
+
+- Clang 18 reads the nodes. On the three x86-64 machines with it (two EPYC 9V74
+  and an EPYC 9V45) the nodes are worth what the flag is: 0.950 of Rust's time
+  goes to 0.861.
+- Clang 15 passes over them: its machine code is the same with and without. To
+  have the loops aligned there, give it `-falign-loops=32`, which takes the mean
+  from 0.998 to 0.957. The number of ratios over 1.2 does not fall with it (7 and
+  8 of 324). Clang 16 and 17 were not tried.
+- So on the machines with Clang 15 `plain` and `loops 32` are one code, timed
+  twice in one program. Their means differ by 4 % on one of the three and by less
+  than 2 % on the others, and single workloads by more. A difference of that size
+  in these tables says nothing.
+- On three Neoverse-N2 the nodes cost 1 %, and the flag nothing. The two do not
+  give the same object. Which loops differ was not looked at.
 
 ## Arm
 

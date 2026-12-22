@@ -5,7 +5,8 @@
 //! in the next. For a loop of a few instructions that is up to 1.6 times the
 //! time. Every loop of a module asks for a multiple of 32: LLVM reads the
 //! wish from a node that the branches back to the loop's head name, one node
-//! for all of them and none shared with another loop.
+//! for all of them and none shared with another loop. Clang 18 reads it.
+//! Clang 15 does not, and takes the flag `-falign-loops=32` instead.
 
 use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write;

@@ -7891,7 +7891,9 @@ by a search of its own, by
 (`v2/tests/loop_alignment_native.rs`) and by a unit test of the pass. At the
 slowest of four places on eight x86-64 machines the sort goes from 0.945 to 0.897
 of Rust's time, and 4 of 864 ratios are over 1.2 where 12 were. A multiple of 64
-gives the same times and a larger object (17 % against 6 %). What stays open is in
+gives the same times and a larger object (17 % against 6 %). Those times are of
+Clang's flag; Clang 18 gives the same with the nodes, and Clang 15 does not read
+them, so with it the wish has no effect without `-falign-loops=32`. What stays open is in
 the report (`experiments/collections_review/powersort_native/placement`): three
 workloads at 1.20 to 1.21 on one EPYC 7763 and one at 1.271 on another, and why
 the same crossing costs 10 to 19 % on one Xeon 8573C and 25 to 36 % on another.

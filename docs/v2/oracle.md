@@ -8971,7 +8971,10 @@ and 1.271). Rust's own sort is over 1.2 times its mean at 40. With 64 bytes the
 times are those of 32, and the object grows by 17 % where 32 costs 6 %. On three
 Neoverse-N2 the slowest place is 2 to 4 % behind the fastest, the alignment changes
 no time (0.933 of Rust's with and without it) and none of 324 ratios is over 1.2.
-@SAME
+Those figures are of Clang's own flag. With the nodes that the compiler writes,
+Clang 18 gives 0.861 where the module without them gives 0.950 (three AMD
+machines), as with the flag. Clang 15 does not read the nodes and makes the same
+machine code with and without them. There a program needs `-falign-loops=32`.
 
 ### 16.213 The length and the boundaries of a string literal, 14 December 2026
 
