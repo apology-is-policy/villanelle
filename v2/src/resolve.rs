@@ -1339,7 +1339,9 @@ impl Typer<'_> {
                         });
                     }
                 }
-                if !self.globals.function_ids.contains_key(name.as_str()) && name == "trim" {
+                if name == syntax::TRIM_METHOD
+                    || (name == "trim" && !self.globals.function_ids.contains_key(name.as_str()))
+                {
                     return Ok(Some(Type::String));
                 }
                 if let Some(target) = self.conversion(name) {
@@ -2495,7 +2497,9 @@ impl Typer<'_> {
                         Box::new(self.build(index, &Type::Int(IntType::Usize))?),
                     ));
                 }
-                if !self.globals.function_ids.contains_key(name.as_str()) && name == "trim" {
+                if name == syntax::TRIM_METHOD
+                    || (name == "trim" && !self.globals.function_ids.contains_key(name.as_str()))
+                {
                     if *expected != Type::String {
                         return self
                             .error(format!("`trim` yields string, and {expected} is expected"));

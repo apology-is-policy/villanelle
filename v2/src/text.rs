@@ -8,8 +8,9 @@
 use crate::int::Int;
 use crate::syntax::{
     Alternative, Arm, Binary, BoundaryDecl, CallMode, Command, Control, Declaration, Expr,
-    FirstOperand, Function, LoopParameter, OutcomeDecl, Parameter, Place, PlaceStep, Program,
-    ResourceDecl, Selector, Statement, StructDecl, Unary, VariantConstructor, VariantDecl,
+    FirstOperand, Function, LocalCalls, LoopParameter, OutcomeDecl, Parameter, Place, PlaceStep,
+    Program, ResourceDecl, Selector, Statement, StructDecl, TRIM_METHOD, Unary, VariantConstructor,
+    VariantDecl,
 };
 use crate::typed::{BorrowMode, Callable, CallableResult, Choice, Type};
 use std::fmt;
@@ -422,6 +423,7 @@ fn lex(source: &str) -> Result<Vec<Token>, ParseError> {
 struct Parser {
     tokens: Vec<Token>,
     position: usize,
+    calls: LocalCalls,
 }
 
 type Parsed<T> = Result<T, ParseError>;
@@ -1047,6 +1049,8 @@ impl Parser {
         self.expect(Tok::Control, "`control`")?;
         let name = self.operation_name("a control name")?;
         let parameters = self.parameters()?;
+        let global = self.calls;
+        self.calls = global.with_parameters(&parameters);
         let precondition = if self.eat(&Tok::Oblige) {
             Some(self.expr()?)
         } else {
@@ -1070,6 +1074,7 @@ impl Parser {
         } else {
             self.statements(false)?
         };
+        self.calls = global;
         Ok(Control {
             name,
             public,
@@ -1730,6 +1735,8 @@ impl Parser {
                         left = Expr::Len(Box::new(left));
                     } else if member == "clone" && args.is_empty() {
                         left = Expr::Clone(Box::new(left));
+                    } else if member == "trim" && args.is_empty() && self.calls.trim {
+                        left = Expr::Call(TRIM_METHOD.to_string(), vec![left]);
                     } else if member == "count" && args.is_empty() {
                         if let Expr::Name(set) = left {
                             left = Expr::Count(set);
@@ -1832,16 +1839,16 @@ impl Parser {
                 let name = self.instance_suffix(name)?;
                 if !self.first_on_line() && self.peek() == &Tok::LeftParen {
                     let mut args = self.arguments()?;
-                    if name == "len" && args.len() == 1 {
+                    if name == "len" && args.len() == 1 && !self.calls.len {
                         return Ok(Expr::Len(Box::new(args.remove(0))));
                     }
-                    if name == "clone" && args.len() == 1 {
+                    if name == "clone" && args.len() == 1 && !self.calls.clone {
                         return Ok(Expr::Clone(Box::new(args.remove(0))));
                     }
                     if name == "box" && args.len() == 1 {
                         return Ok(Expr::Box(Box::new(args.remove(0))));
                     }
-                    if name == "count" && args.len() == 1 {
+                    if name == "count" && args.len() == 1 && !self.calls.count {
                         if let Expr::Name(set) = args.remove(0) {
                             return Ok(Expr::Count(set));
                         }
@@ -1886,6 +1893,7 @@ pub(crate) fn parse_type(source: &str) -> Result<Type, ParseError> {
     let mut parser = Parser {
         tokens: lex(source)?,
         position: 0,
+        calls: LocalCalls::default(),
     };
     let ty = parser.ty()?;
     if parser.peek() != &Tok::End {
@@ -1899,9 +1907,22 @@ pub(crate) fn parse_type(source: &str) -> Result<Type, ParseError> {
 
 /// Reads a program in the core text form.
 pub fn parse(source: &str) -> Result<Program, ParseError> {
-    let mut parser = Parser {
-        tokens: lex(source)?,
+    let tokens = lex(source)?;
+    let mut calls = LocalCalls::default();
+    // A function can follow its callers. Only a declaration
+    // starts with this keyword. A name with type arguments
+    // (an instance) does not hide a bare name.
+    for head in tokens.windows(3) {
+        if let (Tok::Function, Tok::Name(name), Tok::LeftParen) =
+            (&head[0].tok, &head[1].tok, &head[2].tok)
+        {
+            calls.hide(name);
+        }
+    }
+    Parser {
+        tokens,
         position: 0,
-    };
-    parser.program()
+        calls,
+    }
+    .program()
 }

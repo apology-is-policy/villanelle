@@ -4907,3 +4907,99 @@ pub control sample() ■ answer {n:u32}
         );
     }
 }
+
+// The core reader also accepts declarations written without the
+// surface renamer. Check the original spelling, then print and reread it.
+fn read_methods_rs56(source: &str, method: &str, wrong: &str) {
+    use villanelle_v2::text;
+    let printed = text::parse(source).unwrap().print();
+    assert!(printed.contains(method), "{printed}");
+    assert_eq!(printed, text::parse(&printed).unwrap().print());
+    for program in [source, &printed] {
+        let report = script::check(&format!(
+            "{program}\n//! check\n//! run sample() => done answer {{7}}\n"
+        ));
+        assert!(
+            report.failures.is_empty(),
+            "{program}: {:?}",
+            report.failures
+        );
+        assert_eq!((report.runs, report.compared), (1, 1));
+    }
+    assert_ne!(source, wrong);
+    let refused = script::check(&format!("{wrong}\n//! reject C1\n"));
+    assert!(
+        refused.failures.is_empty(),
+        "{wrong}: {:?}",
+        refused.failures
+    );
+    assert_eq!(refused.rejected.as_deref(), Some("C1"));
+}
+
+#[test]
+fn the_core_keeps_the_method_beside_a_declared_function_rs56() {
+    for (name, test) in [
+        ("clone", "flag.clone()"),
+        ("len", "text.len() = 3"),
+        ("trim", r#"text.trim() = "x""#),
+    ] {
+        let function = format!("function {name}(v : bool) : bool := ¬v");
+        let sample = format!(
+            "pub control sample() ■ {{ answer {{n : u32}} }}
+⊤ ▷ flag := true
+⊤ ▷ text := \" x \"
+⊤ ▷ good : ? {test} ∧ ¬{name}(flag)
+good.true ▷ ■ answer {{7}}
+good.false ▷ ■ answer {{93}}"
+        );
+        for program in [
+            format!("{function}\n{sample}"),
+            format!("{sample}\n{function}"),
+        ] {
+            let wrong = program.replace(&format!("{name}(flag)"), &format!("{name}(flag, flag)"));
+            read_methods_rs56(&program, &format!(".{name}()"), &wrong);
+        }
+    }
+}
+
+#[test]
+fn the_core_keeps_the_method_in_the_scope_of_a_callable_parameter_rs56() {
+    for (name, test) in [
+        ("clone", "flag.clone()"),
+        ("len", "text.len() = 3"),
+        ("trim", r#"text.trim() = "x""#),
+    ] {
+        let program = format!(
+            "function inv(v : bool) : bool := ¬v
+control apply({name} : (bool) → bool) ■ {{ answer {{n : u32}} }}
+⊤ ▷ flag := true
+⊤ ▷ text := \" x \"
+⊤ ▷ good : ? {test} ∧ ¬{name}(flag)
+good.true ▷ ■ answer {{7}}
+good.false ▷ ■ answer {{93}}
+pub control sample() ■ {{ answer {{n : u32}} }}
+⊤ ▷ ok : ? clone(true) ∧ len(trim(\" x \")) = 1
+ok.false ▷ ■ answer {{99}}
+ok.true ▷ run_it : Δ apply(inv) ▸ answer {{n}}
+run_it.answer ▷ ■ answer {{n}}"
+        );
+        let wrong = program.replace(&format!("{name}(flag)"), &format!("{name}(flag, flag)"));
+        read_methods_rs56(&program, &format!(".{name}()"), &wrong);
+    }
+}
+
+#[test]
+fn a_direct_core_input_can_count_tasks_beside_a_function_named_count_rs56() {
+    let source = next_set_rs34("function item_count(v:u32):u32 := v")
+        .replace("voice(7)", "voice(item_count(7))")
+        .replace(
+            "~total: u32 := 0",
+            "~total: u32 := 0\n│ ? pool.count() ≠ 1 → ⊥",
+        );
+    let core = surface::elaborate(&source).unwrap().print();
+    let both = core
+        .replace("count(pool)", "pool.count()")
+        .replace("item_count", "count");
+    let wrong = both.replace("count(7)", "count(7, 7)");
+    read_methods_rs56(&both, ".count()", &wrong);
+}

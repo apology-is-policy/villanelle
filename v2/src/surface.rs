@@ -9,9 +9,9 @@ use crate::int::Int;
 use crate::resolve;
 use crate::syntax::{
     Alternative, Arm, Binary, BoundaryDecl, CallMode, Command, Control, Declaration, Expr,
-    FirstOperand, Function, LoopParameter, OutcomeDecl as CoreOutcomeDecl, Parameter, Place,
-    PlaceStep, Program, ResourceDecl, Selector, Statement, StructDecl, Unary, VariantConstructor,
-    VariantDecl,
+    FirstOperand, Function, LocalCalls, LoopParameter, OutcomeDecl as CoreOutcomeDecl, Parameter,
+    Place, PlaceStep, Program, ResourceDecl, Selector, Statement, StructDecl, TRIM_METHOD, Unary,
+    VariantConstructor, VariantDecl,
 };
 use crate::typed::{BorrowMode, Callable, CallableResult, FloatType, IntType, Type};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -14594,21 +14594,6 @@ fn string_literal(value: &str) -> String {
     })
 }
 
-/// The parser has yet to see which declarations or callable
-/// parameters hide a bare `trim`. Keep the method distinct until
-/// name resolution [U12]. The leading dot cannot start a name.
-const TRIM_METHOD: &str = ".trim";
-
-/// Keep method syntax when the bare spelling is hidden in this
-/// scope, or when the receiver names an imported file [U12, U22].
-#[derive(Clone, Copy, Default)]
-struct LocalCalls {
-    len: bool,
-    clone: bool,
-    count: bool,
-    trim: bool,
-}
-
 impl LocalCalls {
     /// [U23] A host control in a different file hides a bare
     /// spelling throughout the program. Use the same declarations
@@ -14623,16 +14608,6 @@ impl LocalCalls {
             }
         }
         calls
-    }
-
-    fn hide(&mut self, name: &str) {
-        match name {
-            "len" => self.len = true,
-            "clone" => self.clone = true,
-            "count" => self.count = true,
-            "trim" => self.trim = true,
-            _ => {}
-        }
     }
 }
 
@@ -14657,13 +14632,7 @@ fn format_value_method(out: &mut String, receiver: &Expr, name: &str, hidden: bo
 fn format_with_parameters(parameters: &[Parameter], write: impl FnOnce()) {
     LOCAL_CALLS.with(|cell| {
         let outer = cell.get();
-        let mut local = outer;
-        for parameter in parameters {
-            if matches!(parameter.ty, Type::Callable(_)) {
-                local.hide(&parameter.name);
-            }
-        }
-        cell.set(local);
+        cell.set(outer.with_parameters(parameters));
         write();
         cell.set(outer);
     });
