@@ -5640,10 +5640,22 @@ impl<'a> BodyChecker<'a> {
         self.versions = names.versions;
     }
 
+    /// Whether the statement at hand is in the scope of the name.
+    fn is_in_scope(&self, var: VarId) -> bool {
+        self.active_scopes.contains(&self.body.vars[var].body)
+    }
+
     /// The names where two sets of histories meet: as `left` has them on
-    /// `on_left`, and as `right` has them on `on_right`.
+    /// `on_left`, and as `right` has them on `on_right`. A name of a scope
+    /// that has ended has no value.
     fn join_names(&mut self, left: &Names, on_left: Formula, right: &Names, on_right: Formula) {
         for v in 0..self.body.vars.len() {
+            if !self.is_in_scope(v) {
+                self.defined[v] = bdd::FALSE;
+                self.moved[v] = bdd::FALSE;
+                self.versions[v].clear();
+                continue;
+            }
             let left_d = self.solver.bdd.and(left.defined[v], on_left);
             let right_d = self.solver.bdd.and(right.defined[v], on_right);
             self.defined[v] = self.solver.bdd.or(left_d, right_d);
@@ -6899,7 +6911,7 @@ impl<'a> BodyChecker<'a> {
         self.restore(around);
 
         let (arm_atoms, any_arm) = self.loop_alternatives(at, site, arms.len(), &leaves);
-        self.join_leaves(loop_body, &modified_outer, &leaves);
+        self.join_leaves(&modified_outer, &leaves);
         self.check_leaves_agree(at, &arm_atoms, &leaves)?;
         self.bind_loop_payloads(at, loop_body, arms, &arm_atoms, &leaves)?;
         Ok(Flow::Decided(any_arm))
@@ -6992,28 +7004,25 @@ impl<'a> BodyChecker<'a> {
     }
 
     /// After a loop, a name around it that the body can change is what the
-    /// leave that was taken found ([K8]).
-    fn join_leaves(
-        &mut self,
-        loop_body: BodyId,
-        modified_outer: &BTreeSet<VarId>,
-        leaves: &[Leave],
-    ) {
+    /// leave that was taken found ([K8]), where it had a value there.
+    fn join_leaves(&mut self, modified_outer: &BTreeSet<VarId>, leaves: &[Leave]) {
         for leave in leaves {
             for &var in modified_outer {
-                if self.body.vars[var].body != loop_body {
+                if self.is_in_scope(var) {
                     let mux = self.alloc_var_term(var);
                     let mut values = Vec::new();
+                    let mut has_value = bdd::FALSE;
                     for &(h, tid) in &leave.names.versions[var] {
                         let on_leave = self.solver.bdd.and(leave.reach, h);
                         if on_leave != bdd::FALSE {
+                            has_value = self.solver.bdd.or(has_value, on_leave);
                             values.push((on_leave, LinearTerm::var(tid)));
                             self.solver
                                 .add_def_linear(on_leave, mux, LinearTerm::var(tid));
                         }
                     }
                     self.solver.name_stands_for(mux, values);
-                    self.set_version(var, leave.reach, mux);
+                    self.set_version(var, has_value, mux);
                 }
             }
         }

@@ -293,6 +293,39 @@ t.true ▷ k : u8 := z
         refusal(&decided.replace("⊤ ▷ ■ some {200 ÷ z}", "t.true ∧ d.ok ▷ ■ some {200 ÷ z}")),
         "c:7: divisor may be zero [P5] — on history [t.true, d.ok] with k = 0, v = 0, x = 1, z = 0"
     );
+    // A name of a boundary or of a loop's body is gone after it.
+    let boundary = "\
+control c(n : u8) ■ { some {k : u8} } uses io
+⊤ ▷ b : boundary {
+    ⊤ ▷ v : u8 := n
+} contingency (m : string) {
+    ⊤ ▷ ⊥
+}
+⊤ ▷ ■ some {10 ÷ n}
+";
+    assert_eq!(
+        refusal(boundary),
+        "c:7: divisor may be zero [P5] — on history [b.done] with n = 0"
+    );
+    let in_a_loop = "\
+control c(n : u8) ■ { some {k : u8} } uses io
+⊤ ▷ ~w : u8 := 1
+⊤ ▷ l : ↻ turn(i : u8 := 0) {
+    ⊤ ▷ b : boundary {
+        ⊤ ▷ ~v : u8 := n
+        ⊤ ▷ v ← 3
+        ⊤ ▷ w ← 2
+    } contingency (m : string) {
+        ⊤ ▷ ⊥
+    }
+    ⊤ ▷ □ stop {}
+} ▸ stop {}
+⊤ ▷ ■ some {10 ÷ n}
+";
+    assert_eq!(
+        refusal(in_a_loop),
+        "c:13: divisor may be zero [P5] — on history [l.stop, b.done] with n = 0, w = 2"
+    );
     // The same for the length of a name ([M7]), and no remark compares it.
     let vector = "\
 control c(x : u8, y : [i16]) ⊢ len(y) = 3 ■ { some {n : usize} }
