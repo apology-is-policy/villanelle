@@ -288,28 +288,17 @@ impl Instances {
     /// [W16]): generic code holds a control of a trait to be a function of
     /// what it is given, and gives it borrows while it may hold an
     /// opening. Nor for a type that holds a promise or a future ([W17]).
-    /// `refused` says of a type which of the two clauses refuses it, and
-    /// why.
+    /// `no_cell` checks both clauses at the written type.
     pub(super) fn add_implementation(
         &mut self,
         implementation: &ImplementDecl,
         is_view: &dyn Fn(&str) -> bool,
-        refused: &dyn Fn(&Type) -> Option<(&'static str, &'static str)>,
+        mut no_cell: impl FnMut(&str, &Type, u32) -> Result<(), Error>,
     ) -> Result<Vec<(SurfaceControl, SurfaceControl)>, Error> {
         let line = implementation.line;
         let trait_name = &implementation.trait_name;
         let Some(declared) = self.traits.get(trait_name).cloned() else {
             return fail(line, "U25", format!("`{trait_name}` is no trait"));
-        };
-        let no_cell = |what: &str, ty: &Type, line: u32| {
-            if let Some((clause, why)) = refused(ty) {
-                return fail(
-                    line,
-                    clause,
-                    format!("{what} `{}`, {why}", super::format_surface_type(ty)),
-                );
-            }
-            Ok(())
         };
         no_cell(
             &format!("`{trait_name}` is implemented for"),

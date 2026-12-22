@@ -1903,3 +1903,114 @@ trait watcher
         }
     }
 }
+
+#[test]
+fn the_trait_reads_an_outcomes_fields_through_a_capture_rs30() {
+    let entry = caller_rs29("");
+    for declaration in [
+        "outcome seen: zero {k: [elem]} │ other",
+        "control seen() ■ zero {k: [elem]} │ other\n│ ■ other\n╵",
+        "outcome seen: zero {k: [outcome<seen>]} │ other {v: elem}",
+        "struct seen {v: elem}\n\noutcome seen: zero {k: seen}",
+        "struct sack<t> {v:t}\n\noutcome seen: zero {k: sack<elem>}",
+        "control reply() ■ named {v: elem} │ absent\n│ ■ absent\n╵\n\nstruct wrapper {v: outcome<reply>}\n\noutcome seen: zero {k: wrapper}",
+    ] {
+        for (signature, message) in [
+            (
+                "control peek(with: &self, ticket: &outcome<seen>) ■ ok",
+                "the parameter `ticket`",
+            ),
+            (
+                "control peek(with: &self) ■ ok {v: outcome<seen>}",
+                "the payload field `v`",
+            ),
+        ] {
+            let library = format!(
+                "{declaration}\n\ntrait watcher\n│ {signature}\n╵\n\n{}",
+                library_rs29("│ ■ answer {7}")
+            );
+            done_and_accepted_rs29(&entry, &library.replace("elem", "u32"));
+            for (ty, clause) in [("cell", "W16"), ("future", "W17"), ("promise", "W17")] {
+                let bad = library.replace("elem", &format!("{ty}<u32>"));
+                refused_rs29(&entry, &bad, clause, message);
+            }
+        }
+    }
+}
+
+#[test]
+fn an_inferred_result_is_checked_once_the_contract_is_known_rs30() {
+    let entry = caller_rs29("");
+    let signature = "trait watcher
+│ control peek(with: &self, ticket: &outcome<seen>) ■ good
+╵";
+    let library = format!(
+        "{signature}
+
+control seen() ■ auto
+│ forward source()
+╵
+
+control source() ■ auto
+│ a: [u32] := []
+│ ■ zero {{a}}
+╵
+
+{}",
+        library_rs29("│ ■ answer {7}")
+    );
+    done_and_accepted_rs29(&entry, &library);
+    let unknown = library.replace("outcome<seen>", "outcome<unknown>");
+    refused_rs29(
+        &entry,
+        &unknown,
+        "C1",
+        "is not a declared outcome or control",
+    );
+    for (ty, clause) in [("cell", "W16"), ("future", "W17"), ("promise", "W17")] {
+        let mut bad = library.replace("[u32]", &format!("[{ty}<u32>]"));
+        if ty == "promise" {
+            bad = bad.replace("zero {a}", "zero {▾a}");
+        }
+        refused_rs29(&entry, &bad, clause, "the parameter `ticket`");
+        // A declared outcome of that name takes precedence over the control.
+        done_and_accepted_rs29(&entry, &format!("{bad}\n\noutcome seen: success"));
+        let actual = format!("outcome seen: ok {{k: {ty}<u32>}}\n\n{library}");
+        refused_rs29(&entry, &actual, clause, "the parameter `ticket`");
+    }
+}
+
+#[test]
+fn a_capture_is_checked_on_both_sides_of_an_implementation_rs30() {
+    let entry = caller_rs29("");
+    for (field, item, message) in [
+        ("outcome<seen>", "u32", "is implemented for"),
+        ("u32", "outcome<seen>", "the associated type `item`"),
+    ] {
+        let library = format!(
+            "outcome seen: zero {{v: elem}}
+
+struct eye {{v: {field}}}
+
+trait watcher
+│ type item
+│ control peek(with: &self) ■ good
+╵
+
+implement watcher for eye
+│ type item := {item}
+│ control peek(with: &self) ■ good
+│ │ ■ good
+│ ╵
+╵
+
+{}",
+            library_rs29("│ ■ answer {7}")
+        );
+        done_and_accepted_rs29(&entry, &library.replace("elem", "u32"));
+        for (ty, clause) in [("cell", "W16"), ("future", "W17"), ("promise", "W17")] {
+            let bad = library.replace("elem", &format!("{ty}<u32>"));
+            refused_rs29(&entry, &bad, clause, message);
+        }
+    }
+}

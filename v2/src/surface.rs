@@ -5298,10 +5298,134 @@ struct ImplementDecl {
 
 /// What a written type is asked for where a trait takes none that holds
 /// it: a cell (core, [W16]), or a promise or a future ([W17]).
-#[derive(Clone, Copy, PartialEq, Eq)]
 enum Held {
     Cell,
     Link,
+    Contract(String),
+}
+
+/// A captured type asks for the final payloads of its control.
+/// They include inferred contracts (and their closed instances).
+struct TraitUse {
+    file: usize,
+    line: u32,
+    what: String,
+    ty: Type,
+    scope: Vec<String>,
+}
+
+struct TraitTypes {
+    data: HashMap<String, WrittenFields>,
+    later: Vec<TraitUse>,
+}
+
+impl Held {
+    fn error(self, line: u32, what: &str) -> Error {
+        let (clause, why) = match self {
+            Self::Cell => ("W16", OPENS_NO_CELL),
+            Self::Link => ("W17", GIVES_NO_PROMISE),
+            Self::Contract(name) => {
+                return Error {
+                    line,
+                    clause: "C1",
+                    message: format!("`{name}` is not a declared outcome or control"),
+                };
+            }
+        };
+        Error {
+            line,
+            clause,
+            message: format!("{what}, {why}"),
+        }
+    }
+}
+
+impl TraitTypes {
+    /// Preserve the original type, location and scope where a
+    /// signature reaches a contract that has yet to be elaborated.
+    fn check(
+        &mut self,
+        ty: &Type,
+        scope: &[String],
+        file: usize,
+        line: u32,
+        what: impl FnOnce() -> String,
+    ) -> Result<(), Error> {
+        let Some(held) = written_type_holds(ty, &self.data, scope, None) else {
+            return Ok(());
+        };
+        let what = format!("{} `{}`", what(), format_surface_type(ty));
+        if let Held::Contract(_) = held {
+            self.later.push(TraitUse {
+                file,
+                line,
+                what,
+                ty: ty.clone(),
+                scope: scope.to_vec(),
+            });
+            Ok(())
+        } else {
+            Err(held.error(line, &what))
+        }
+    }
+
+    /// [W16], [W17] A declared outcome takes precedence over
+    /// a control of that name, just as in `resolve`. A payload
+    /// can now name a concrete instance of a struct or variant.
+    fn finish(
+        mut self,
+        declarations: &[Declaration],
+        files: &[Option<String>],
+    ) -> Result<(), Error> {
+        if self.later.is_empty() {
+            return Ok(());
+        }
+        let mut contracts = HashMap::new();
+        for decl in declarations {
+            match decl {
+                Declaration::Outcome(o) => {
+                    contracts.insert(o.name.as_str(), o.alternatives.as_slice());
+                }
+                Declaration::Control(c) => {
+                    contracts
+                        .entry(c.name.as_str())
+                        .or_insert(c.contract.as_slice());
+                }
+                Declaration::Struct(s) => {
+                    self.data
+                        .entry(s.name.clone())
+                        .or_insert_with(|| WrittenFields {
+                            fields: s.fields.iter().map(|f| f.ty.clone()).collect(),
+                            ..WrittenFields::default()
+                        });
+                }
+                Declaration::Variant(v) => {
+                    self.data
+                        .entry(v.name.clone())
+                        .or_insert_with(|| WrittenFields {
+                            fields: v
+                                .constructors
+                                .iter()
+                                .flat_map(|c| &c.fields)
+                                .map(|f| f.ty.clone())
+                                .collect(),
+                            ..WrittenFields::default()
+                        });
+                }
+                _ => {}
+            }
+        }
+        for item in self.later {
+            if let Some(held) =
+                written_type_holds(&item.ty, &self.data, &item.scope, Some(&contracts))
+            {
+                return Err(held
+                    .error(item.line, &item.what)
+                    .within(files[item.file].as_deref()));
+            }
+        }
+        Ok(())
+    }
 }
 
 /// A name in a type parameter list is local to the declaration.
@@ -5316,6 +5440,7 @@ fn trait_parameters(items: &[TraitItem]) -> Vec<String> {
     parameters
 }
 
+#[derive(Default)]
 struct WrittenFields {
     parameters: Vec<String>,
     fields: Vec<Type>,
@@ -5419,7 +5544,9 @@ fn written_type_holds(
     ty: &Type,
     fields_of: &HashMap<String, WrittenFields>,
     parameters: &[String],
+    contracts: Option<&HashMap<&str, &[Alternative]>>,
 ) -> Option<Held> {
+    let mut seen_outcomes = HashSet::new();
     let mut pending = vec![(ty, parameters)];
     let mut seen = HashSet::new();
     while let Some((ty, scope)) = pending.pop() {
@@ -5432,6 +5559,21 @@ fn written_type_holds(
             Type::Map(key, value) => {
                 pending.push((value, scope));
                 pending.push((key, scope));
+            }
+            Type::OutcomeNamed(name) => {
+                if seen_outcomes.insert(name) {
+                    let Some(contract) = contracts.and_then(|known| known.get(name.as_str()))
+                    else {
+                        return Some(Held::Contract(name.clone()));
+                    };
+                    for field in contract
+                        .iter()
+                        .rev()
+                        .flat_map(|alt| alt.fields.iter().rev())
+                    {
+                        pending.push((&field.ty, &[]));
+                    }
+                }
             }
             Type::Named(name) if scope.contains(name) => {}
             Type::Named(name) | Type::Applied(name, _) => {
@@ -13301,7 +13443,10 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
     let (mut files, mut top_decls): (Vec<Option<String>>, Vec<TopDecl>) =
         placed.into_iter().unzip();
     let mut surface_names = surface_names;
-    let fields_of = written_fields(&top_decls);
+    let mut trait_types = TraitTypes {
+        data: written_fields(&top_decls),
+        later: Vec::new(),
+    };
     let payloads_of: HashMap<String, Vec<Parameter>> = top_decls
         .iter()
         .filter_map(|decl| match decl {
@@ -13363,14 +13508,6 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
         })
         .collect();
     let is_view = |name: &str| views.contains(name);
-    // [W16], [W17] A trait admits no type that holds a cell or a link.
-    let refused_for_a_trait =
-        |ty: &Type, parameters: &[String]| -> Option<(&'static str, &'static str)> {
-            written_type_holds(ty, &fields_of, parameters).map(|held| match held {
-                Held::Cell => ("W16", OPENS_NO_CELL),
-                Held::Link => ("W17", GIVES_NO_PROMISE),
-            })
-        };
     // [W16]: and no signature of a control of a trait holds a cell, in a
     // parameter or in a payload, a payload of an outcome it names
     // included: generic code takes such a control for a function of the
@@ -13409,26 +13546,15 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
                     }
                 }
             }
-            if let Some((what, held, (clause, why))) =
-                signature.iter().find_map(|(what, held, local)| {
-                    refused_for_a_trait(&held.ty, local).map(|refused| (what, held, refused))
-                })
-            {
-                return Err(within_files(
-                    &files,
-                    index,
-                    Error {
-                        line: control.line,
-                        clause,
-                        message: format!(
-                            "the {what} `{}` of the control `{}` of the trait `{}` has the type `{}`, {why}",
-                            held.name,
-                            control.name,
-                            declaration.name,
-                            format_surface_type(&held.ty)
-                        ),
-                    },
-                ));
+            for (what, held, local) in signature {
+                trait_types
+                    .check(&held.ty, local, index, control.line, || {
+                        format!(
+                            "the {what} `{}` of the control `{}` of the trait `{}` has the type",
+                            held.name, control.name, declaration.name,
+                        )
+                    })
+                    .map_err(|error| within_files(&files, index, error))?;
             }
         }
     }
@@ -13436,7 +13562,9 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
     for index in 0..top_decls.len() {
         if let TopDecl::Implement(implementation) = &top_decls[index] {
             let made = instances
-                .add_implementation(implementation, &is_view, &|ty| refused_for_a_trait(ty, &[]))
+                .add_implementation(implementation, &is_view, |what, ty, line| {
+                    trait_types.check(ty, &[], index, line, || what.to_string())
+                })
                 .map_err(|error| within_files(&files, index, error))?;
             for (signature, control) in made {
                 let written = signature.name.clone();
@@ -13519,6 +13647,7 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
     }
 
     if instances.is_empty() {
+        trait_types.finish(&declarations, &files)?;
         // [F3]: The effect of a private defined control is inferred as the
         // union of the effects of the operations it calls.
         infer_private_effects(&mut declarations, &HashMap::new());
@@ -13538,6 +13667,7 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
 
     // The instances that the uses of the generic declarations name ([U24]).
     let (program, resolved) = make_instances(&mut elaborator, &instances, declarations, &within)?;
+    trait_types.finish(&program.declarations, &files)?;
     // Capture the closed controls before either the surface tree or a typed
     // copy is exposed. make_instances already resolves this exact program.
     let guarded_merges = resolved
