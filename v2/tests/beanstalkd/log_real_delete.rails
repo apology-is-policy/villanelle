@@ -1,0 +1,45 @@
+import "log_session.rails" as startup
+import "../../applications/beanstalkd/clock.rails" as clock
+import "../../applications/beanstalkd/held.rails" as held
+import "../../applications/beanstalkd/log_delete.rails" as deletion
+import "../../applications/beanstalkd/log_ready.rails" as restart
+import "../../applications/beanstalkd/log_writers.rails" as series
+import "../../applications/beanstalkd/session.rails" as session
+
+control remove(q: &~session.queue, w: &~series.writers, id: u64)
+    ■ seen {values: [u64]} │ broken
+    uses file.write
+│ Δ held.create(29): made {~book}
+│ ~header: [u8] := []
+│ ~tag: u64 := 0
+│ Δ deletion.remove(~q, ~w, ~book, id, ~header)
+│ ├ deleted
+│ ├ missing      → tag ← 1
+│ ├ inconsistent → ■ broken
+│ ├ stopped      → ■ broken
+│ ├ no_space     → ■ broken
+│ └ failed       → tag ← 2
+│ ■ seen {[
+│     tag, u64(q.files.current), q.files.written, q.pool.total_deletes,
+│     u64(len(q.pool.directory.index)), q.pool.directory.next_id,
+│     u64(len(q.tubes.order))]}
+╵
+
+pub control first(limit: u32, id: u64) ■ seen {values: [u64]} │ broken
+    uses clock.read, file.read, file.write
+│ Δ restart.restore(65535, 65536, limit, clock.source.fixed {2})
+│ ├ ready {~q, ~w}
+│ └ failed → ■ broken
+│ Δ remove(~q, ~w, id)
+│ ├ seen {values} →
+│ │ ┆ Δ series.close(▾w, true): closed → ■ seen {values} │ failed → ■ broken
+│ └ broken →
+│   ┆ Δ series.close(▾w, false): closed → ■ broken │ failed → ■ broken
+╵
+
+pub control after(now: i64, id: u64)
+    ■ seen {values: [u64], name: string, data: [u8]}
+    ■ refused │ unsupported │ too_small │ exhausted │ inconsistent
+    uses file.read
+│ forward startup.inspect(601, now, id)
+╵
