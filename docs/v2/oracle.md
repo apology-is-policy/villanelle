@@ -21614,6 +21614,22 @@ of the last byte, and `log_alter.sh` lets the original read 136 of the logs.
 
 BREAKS-B590-CP2 Drafted by Astra.
 
+### 16.629 A kick is in the log before its job is delivered, 22 December 2026
+
+- *One job.* `log_kick.rails` reserves a record only for a delayed or buried
+  job, makes it ready and writes its state and its count of kicks.
+- *A batch* takes the buried queue, or the delayed one if nothing is buried,
+  and stays with it. It reserves before each step, so it needs no more space
+  than jobs it moves.
+- *Delivery.* `log_dispatch.rails` offers work to waiting clients after each
+  record. When a record fails, its job is ready in memory but is not offered.
+
+Fixtures: `log_claim_update` (now 157 cases), `log_batch` (81) and `log_dispatch`
+(144, two waiting clients). `log_dispatch_test.c` fails the last byte of every
+record in 400 cases.
+
+BREAKS-B590-CP3 Drafted by Astra.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
