@@ -35,7 +35,7 @@ for spec in rest[cut + 1:]:
     for r in range(ROUNDS + 1):
         jobs = [(k, c) for k in binaries for c in cases]; random.Random(r).shuffle(jobs)
         for k, c in jobs:
-            a = (theirs if k[0] == "rust" else ours)(c, repetitions); fields = sh(binaries[k], *a).split()
+            a = (theirs if k[0] == "rust" else ours)(c, repetitions); fields = sh(binaries[k], *a).split(",")
             if r: times.setdefault((c, *k), []).append(float(fields[0]))
     for c in cases:
         t = {n: [st.median(times[c, n, s]) for s in SHIFTS] for n in (*clangs, "rust")}; table[f"{kernel} {c}"] = t
