@@ -20,7 +20,9 @@ import "reply.rails" as reply
 import "reserve_next.rails" as next
 import "wait.rails" as wait
 import "report.rails" as summary
-import "dispatch.rails" as dispatch
+import "log_dispatch.rails" as kicks
+import "log_journal.rails" as active
+import "log_replies.rails" as replies
 import "wake.rails" as handoff
 import "session.rails" as session
 import "transport.rails" as transport
@@ -183,34 +185,26 @@ control claim(
 │ └ inconsistent                      → ■ stop {finish.broken}
 ╵
 
-┄ Give the waiting worker its own reply before this peer can
-┄ block on the acknowledgement of a put, release or kick.
-control offer(
-    common: &cell<session.queue>, table: &cell<rows.table>, now: i64,
-    status: reply.status, used: usize
-) ■ answer {message: output.pending, count: usize} │ stop {why: finish}
-│ Δ dispatch.assign(common, table, now)
-│ ├ idle         → forward word(status, used)
-│ └ inconsistent → ■ stop {finish.broken}
-╵
-
 control alter(
-    common: &cell<session.queue>, table: &cell<rows.table>, book: &~held.ledger, id: u64,
-    op: ownership.change, used: usize
+    common: &cell<session.queue>, table: &cell<rows.table>, group: &cell<active.journal>,
+    book: &~held.ledger, id: u64, op: ownership.change, used: usize
 )
     ■ answer {message: output.pending, count: usize} │ stop {why: finish}
-│ Δ ownership.alter(common, ~book, id, op)
-│ ├ touched      → forward word(reply.status.touched, used)
-│ ├ buried       → forward word(reply.status.buried, used)
-│ ├ released →
-│ │ ┆ Δ op
-│ │ ┆ ├ release {priority, delay, now} →
-│ │ ┆ │ ┆ forward offer(common, table, now, reply.status.released, used)
-│ │ ┆ ├ touch → ■ stop {finish.broken}
-│ │ ┆ └ bury  → ■ stop {finish.broken}
-│ ├ missing      → forward word(reply.status.not_found, used)
-│ ├ overflow     → ■ stop {finish.broken}
-│ └ inconsistent → ■ stop {finish.broken}
+    uses file.write
+│ Δ replies.alter(common, table, group, ~book, id, op)
+│ ├ answer {status} → forward word(status, used)
+│ └ failed          → ■ stop {finish.broken}
+╵
+
+control kick(
+    common: &cell<session.queue>, table: &cell<rows.table>, group: &cell<active.journal>,
+    request: kicks.request, now: i64, used: usize
+)
+    ■ answer {message: output.pending, count: usize} │ stop {why: finish}
+    uses file.write
+│ Δ replies.kick(common, table, group, request, now)
+│ ├ answer {status} → forward word(status, used)
+│ └ failed          → ■ stop {finish.broken}
 ╵
 
 control first(
@@ -281,20 +275,14 @@ control server_report(
 ╵
 
 control publish(
-    common: &cell<session.queue>, table: &cell<rows.table>, key: jobs.ticket, now: i64, data: &[u8],
-    used: usize
+    common: &cell<session.queue>, table: &cell<rows.table>, group: &cell<active.journal>,
+    key: jobs.ticket, now: i64, data: &[u8], used: usize
 ) ■ answer {message: output.pending, count: usize} │ stop {why: finish}
-    uses process.read
+    uses file.write, process.read
 │ Δ drain.read(): current {flag}
-│ ? flag →
-│ ┆ Δ session.discard(common, key)
-│ ┆ ├ discarded → forward word(reply.status.draining, used)
-│ ┆ └ missing   → ■ stop {finish.broken}
-│ Δ session.finish(common, key, now, data)
-│ ├ inserted {id} → forward offer(common, table, now, reply.status.inserted {id}, used)
-│ ├ overflow      → ■ stop {finish.broken}
-│ ├ missing       → ■ stop {finish.broken}
-│ └ inconsistent  → ■ stop {finish.broken}
+│ Δ replies.publish(common, table, group, key, now, data, flag)
+│ ├ answer {status} → forward word(status, used)
+│ └ failed          → ■ stop {finish.broken}
 ╵
 
 control drop_body(common: &cell<session.queue>, key: jobs.ticket, why: finish)
@@ -314,11 +302,11 @@ control bad_body(common: &cell<session.queue>, key: jobs.ticket, reason: reply.s
 ┄ The caller advances only after the last use of a field in the window.
 async control step(
     who: &~peer, w: &~input.window, common: &cell<session.queue>, table: &cell<rows.table>,
-    limit: u32,
+    group: &cell<active.journal>, limit: u32,
     from: clock.source
 )
     ■ answer {message: output.pending, count: usize} │ stop {why: finish}
-    uses clock.read, clock.sleep, net.read, process.read
+    uses clock.read, clock.sleep, file.write, net.read, process.read
 │ Δ await frames.read(who.link, ~w, limit, common, table, ~who.book)
 │ ├ put {pri, delay, ttr, size, header} →
 │ │ ┆ Δ session.identify(common, ~who.member, activity.kind.producer)
@@ -332,7 +320,7 @@ async control step(
 │ │ ┆ └ inconsistent → ■ stop {finish.broken}
 │ │ ┆ Δ frames.buffered(~w, limit, size, header)
 │ │ ┆ ├ body {bytes, byte_count} →
-│ │ ┆ │ ┆ forward publish(common, table, ticket, created, bytes, byte_count)
+│ │ ┆ │ ┆ forward publish(common, table, group, ticket, created, bytes, byte_count)
 │ │ ┆ ├ rejected {bad} → forward bad_body(common, ticket, bad)
 │ │ ┆ ├ inconsistent   → forward drop_body(common, ticket, finish.broken)
 │ │ ┆ └ incomplete
@@ -347,7 +335,7 @@ async control step(
 │ │ ┆ Δ current(common, table, ~who.book, from)
 │ │ ┆ ├ at {now}
 │ │ ┆ └ stop {end} → forward drop_body(common, ticket, end)
-│ │ ┆ forward publish(common, table, ticket, now, bytes_in, used)
+│ │ ┆ forward publish(common, table, group, ticket, now, bytes_in, used)
 │ ├ peek {id, used} →
 │ │ ┆ Δ session.by_id(common, id)
 │ │ ┆ ├ found {data, number} → forward found(common, ~who.writing, number, id, data, used)
@@ -397,31 +385,25 @@ async control step(
 │ │ ┆ forward await reserve(~who, common, table, from, wait.patience.seconds {timeout}, used)
 │ ├ reserve_job {id, used}    → forward claim(~who, common, table, from, id, used)
 │ ├ delete {id, used} →
-│ │ ┆ Δ ownership.delete(common, ~who.book, id)
-│ │ ┆ ├ deleted      → forward word(reply.status.deleted, used)
-│ │ ┆ ├ missing      → forward word(reply.status.not_found, used)
-│ │ ┆ └ inconsistent → ■ stop {finish.broken}
+│ │ ┆ Δ replies.remove(common, group, ~who.book, id)
+│ │ ┆ ├ answer {status} → forward word(status, used)
+│ │ ┆ └ failed          → ■ stop {finish.broken}
 │ ├ release {id, priority, delay, used} →
 │ │ ┆ Δ current(common, table, ~who.book, from): at {now} │ stop {why} → ■ stop {why}
 │ │ ┆ op := ownership.change.release {priority, delay, now}
-│ │ ┆ forward alter(common, table, ~who.book, id, op, used)
+│ │ ┆ forward alter(common, table, group, ~who.book, id, op, used)
 │ ├ bury {id, priority, used} →
 │ │ ┆ Δ current(common, table, ~who.book, from): at │ stop {why} → ■ stop {why}
-│ │ ┆ forward alter(common, table, ~who.book, id, ownership.change.bury {priority}, used)
+│ │ ┆ forward alter(common, table, group, ~who.book, id, ownership.change.bury {priority}, used)
 │ ├ touch {id, used} →
 │ │ ┆ Δ current(common, table, ~who.book, from): at {now} │ stop {why} → ■ stop {why}
-│ │ ┆ forward alter(common, table, ~who.book, id, ownership.change.touch {now}, used)
+│ │ ┆ forward alter(common, table, group, ~who.book, id, ownership.change.touch {now}, used)
 │ ├ kick {bound, used} →
 │ │ ┆ Δ current(common, table, ~who.book, from): at {now} │ stop {why} → ■ stop {why}
-│ │ ┆ Δ handoff.kick(common, table, who.selected, bound, now)
-│ │ ┆ ├ kicked {n}   → forward word(reply.status.kick_count {n}, used)
-│ │ ┆ └ inconsistent → ■ stop {finish.broken}
+│ │ ┆ forward kick(common, table, group, kicks.request.batch {who.selected, bound}, now, used)
 │ ├ kick_job {id, used} →
 │ │ ┆ Δ current(common, table, ~who.book, from): at {now} │ stop {why} → ■ stop {why}
-│ │ ┆ Δ session.kick_job(common, id)
-│ │ ┆ ├ kicked       → forward offer(common, table, now, reply.status.kicked, used)
-│ │ ┆ ├ missing      → forward word(reply.status.not_found, used)
-│ │ ┆ └ inconsistent → ■ stop {finish.broken}
+│ │ ┆ forward kick(common, table, group, kicks.request.one {id}, now, used)
 │ ├ stats {used}              → forward server_report(common, table, ~who.book, from, limit, used)
 │ ├ stats_job {id, used}      → forward report(common, table, ~who.book, from, id, used)
 │ ├ stats_tube {tube, used}   → forward tube_report(common, table, ~who.book, from, tube, used)
@@ -442,10 +424,24 @@ pub async control talk(
     signal: &cell<pulse.line>
 )
     ■ stop {why: finish}
-    uses clock.read, clock.sleep, net.read, net.write, process.read
+    uses clock.read, clock.sleep, file.write, net.read, net.write, process.read
+│ Δ active.memory(): made {group}
+│ Δ await talk_with_log(~who, common, table, group, limit, from, signal): stop {why}
+│ Δ active.close(▾group): closed → ■ stop {why} │ failed → ■ stop {finish.broken}
+╵
+
+┄ The service keeps the group until its last worker leaves.
+pub async control talk_with_log(
+    who: &~peer, common: &cell<session.queue>, table: &cell<rows.table>,
+    group: &cell<active.journal>, limit: u32,
+    from: clock.source,
+    signal: &cell<pulse.line>
+)
+    ■ stop {why: finish}
+    uses clock.read, clock.sleep, file.write, net.read, net.write, process.read
 │ Δ input.create(): made {~w}
 │ ↻ exchange
-│ ║ Δ await step(~who, ~w, common, table, limit, from)
+│ ║ Δ await step(~who, ~w, common, table, group, limit, from)
 │ ║ ├ answer {message, count}
 │ ║ └ stop {why} → ■ stop {why}
 │ ║ ┄ A slow reader must not hold up the queue's next deadline.

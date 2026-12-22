@@ -21807,6 +21807,23 @@ clients and one more offer after a failure.
 
 Each of the 21 breaks of the changed lines fails a case. Drafted by Astra.
 
+### 16.632 The clients of the service share one log, 22 December 2026
+
+- *One journal.* The service owns the journal and lends it to every client. A
+  server without a directory has an empty one, and then no command makes a call
+  to a file. The controls that serve a client have the effect `file.write` now,
+  which the fixtures of clients and services state.
+- *The end.* A client that stops because of the log wakes the listener. The
+  service looks at the journal before it accepts again and once more after the
+  last client has gone, since a write can fail while the server drains.
+
+Fixtures: `log_client` (88 cases) and `log_service` (80). `log_service_test.c` runs
+a worker and a producer over real sockets and compares the file.
+
+Of 10 breaks of the changed lines 9 fail a case. The tenth is for a group that
+cannot be closed, in the control that serves one client without a log. It has no
+file to close. Drafted by Astra.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

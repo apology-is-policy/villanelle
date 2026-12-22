@@ -36,7 +36,7 @@ control copy_count(common: &cell<session.queue>) ■ read {copies: u32} │ brok
 
 pub async control probe(link: queue_connection, mode: u8, copies: u32)
     ■ closed {code: u8, receipt: usize, before: u32, after: u32, pending: usize} │ failed
-    uses clock.read, clock.sleep, net.read, net.write, process.read
+    uses clock.read, clock.sleep, file.write, net.read, net.write, process.read
 │ Δ session.create(): made {common}
 │ Δ solo.join(common, ▾link)
 │ ├ joined {~who, table}

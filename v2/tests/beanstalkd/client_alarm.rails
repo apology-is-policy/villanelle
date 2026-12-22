@@ -27,7 +27,7 @@ async control talk(
     signal: &cell<pulse.line>, lost: bool
 )
     ■ observed {code: u8, wake: i64, current: i64} │ failed
-    uses clock.read, clock.sleep, net.read, net.write, process.read
+    uses clock.read, clock.sleep, file.write, net.read, net.write, process.read
 │ Δ bell.watch(common, signal): armed {before, ~link} │ busy → ■ failed │ inconsistent → ■ failed
 │ ? lost →
 │ ┆ Δ discard(link): dropped
@@ -55,7 +55,7 @@ async control talk(
 
 pub async control probe(link: queue_connection, delay: u32, lost: bool)
     ■ closed {code: u8, wake: i64, current: i64} │ failed
-    uses clock.read, clock.sleep, net.read, net.write, process.read
+    uses clock.read, clock.sleep, file.write, net.read, net.write, process.read
 │ Δ session.create(): made {common}
 │ Δ solo.join(common, ▾link)
 │ ├ joined {~who, table}
