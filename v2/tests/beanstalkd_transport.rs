@@ -875,3 +875,12 @@ fn reserve_a_change_across_log_files_and_use_the_next_deletion_charge() {
         75,
     );
 }
+
+#[test]
+fn write_one_job_after_rebooking_and_repairing_open_log_files() {
+    check_transport(
+        "tests/beanstalkd/log_commit.rails",
+        include_str!("beanstalkd/log_commit.rails"),
+        72,
+    );
+}
