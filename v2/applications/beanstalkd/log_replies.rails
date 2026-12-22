@@ -1,0 +1,84 @@
+import "dispatch.rails" as dispatch
+import "held.rails" as held
+import "jobs.rails" as jobs
+import "log_dispatch.rails" as send
+import "log_journal.rails" as active
+import "ownership.rails" as ownership
+import "reply.rails" as reply
+import "session.rails" as session
+import "waiting_rows.rails" as rows
+
+┄ Offer the job before the producer can block on its reply.
+control offer(
+    common: &cell<session.queue>, table: &cell<rows.table>, now: i64, status: reply.status
+) ■ answer {value: reply.status} │ failed
+│ Δ dispatch.assign(common, table, now)
+│ ├ idle         → ■ answer {status}
+│ └ inconsistent → ■ failed
+╵
+
+control decline(common: &cell<session.queue>, key: jobs.ticket, status: reply.status)
+    ■ answer {value: reply.status} │ failed
+│ Δ session.discard(common, key)
+│ ├ discarded → ■ answer {status}
+│ └ missing   → ■ failed
+╵
+
+┄ Drain is sampled after the body arrives. Failure to fit a job
+┄ and its deletion in one segment also releases the pending slot.
+pub control publish(
+    common: &cell<session.queue>, table: &cell<rows.table>, group: &cell<active.journal>,
+    key: jobs.ticket, now: i64, data: &[u8], draining: bool
+) ■ answer {value: reply.status} │ failed
+    uses file.write
+│ ? draining → forward decline(common, key, reply.status.draining)
+│ Δ active.finish(common, group, key, now, data)
+│ ├ inserted {id} → forward offer(common, table, now, reply.status.inserted {id})
+│ ├ too_large     → forward decline(common, key, reply.status.out_of_memory)
+│ ├ overflow      → ■ failed
+│ ├ missing       → ■ failed
+│ └ blocked       → ■ failed
+╵
+
+pub control remove(
+    common: &cell<session.queue>, group: &cell<active.journal>, book: &~held.ledger, id: u64
+) ■ answer {value: reply.status} │ failed
+    uses file.write
+│ Δ active.remove(common, group, ~book, id)
+│ ├ deleted → ■ answer {reply.status.deleted}
+│ ├ missing → ■ answer {reply.status.not_found}
+│ └ blocked → ■ failed
+╵
+
+pub control alter(
+    common: &cell<session.queue>, table: &cell<rows.table>, group: &cell<active.journal>,
+    book: &~held.ledger, id: u64, op: ownership.change
+) ■ answer {value: reply.status} │ failed
+    uses file.write
+│ Δ active.alter(common, group, ~book, id, op)
+│ ├ touched  → ■ answer {reply.status.touched}
+│ ├ buried   → ■ answer {reply.status.buried}
+│ ├ released →
+│ │ ┆ Δ op
+│ │ ┆ ├ release {priority, delay, now} →
+│ │ ┆ │ ┆ forward offer(common, table, now, reply.status.released)
+│ │ ┆ ├ touch → ■ failed
+│ │ ┆ └ bury  → ■ failed
+│ ├ missing  → ■ answer {reply.status.not_found}
+│ ├ overflow → ■ failed
+│ └ blocked  → ■ failed
+╵
+
+pub control kick(
+    common: &cell<session.queue>, table: &cell<rows.table>, group: &cell<active.journal>,
+    which: send.request, now: i64
+) ■ answer {value: reply.status} │ failed
+    uses file.write
+│ Δ send.kick(common, table, group, which, now)
+│ ├ kicked {count} →
+│ │ ┆ Δ which
+│ │ ┆ ├ one   → ■ answer {reply.status.kicked}
+│ │ ┆ └ batch → ■ answer {reply.status.kick_count {count}}
+│ ├ missing → ■ answer {reply.status.not_found}
+│ └ blocked → ■ failed
+╵
