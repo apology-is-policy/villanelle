@@ -7647,6 +7647,7 @@ pub fn resolve_with(
         boundaries,
         functions,
         controls,
+        interface_names: Default::default(),
         process_statuses: Default::default(),
         guarded_merges: Default::default(),
     };
