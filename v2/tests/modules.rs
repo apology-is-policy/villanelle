@@ -5538,3 +5538,168 @@ pub control sample() ■ answer {n:u32}
         .replace("v.item.x", "v.x");
     refused_rs29(&loan, spare, "W8", "cannot be declared mutable");
 }
+
+#[test]
+fn infer_the_forwarded_method_against_each_bound_before_specializing_rs60() {
+    let extra = "pub struct spare {}";
+    let entry = "trait type_a
+│ control read(s:&self) ■ answer {n:u32}
+╵
+
+trait type_b
+│ control read(s:&self) ■ answer {n:u32}
+╵
+
+struct key {x:u32}
+
+implement type_a for key
+│ control read(s:&self) ■ answer {n:u32}
+│ │ ■ answer {11}
+│ ╵
+╵
+
+implement type_b for key
+│ control read(s:&self) ■ answer {n:u32}
+│ │ ■ answer {7}
+│ ╵
+╵
+
+control alpha<a:type_a,b:type_b>(k:&a,z:&b) ■ auto
+│ forward watch(k,z)
+╵
+
+control watch<t:type_a,u:type_b>(k:&t,z:&u) ■ auto
+│ forward z.read()
+╵
+
+pub control sample() ■ answer {n:u32}
+│ k:= key {7}
+│ z:= key {4}
+│ forward alpha(k,z)
+╵";
+    let cycle = entry.replace("forward z.read()", "forward alpha(k,z)");
+    refused_rs29(&cycle, extra, "G3", "reaches itself");
+    for order in ["t:type_a,u:type_b", "u:type_b,t:type_a"] {
+        let source = entry.replace("t:type_a,u:type_b", order);
+        for body in [
+            "forward z.read()",
+            "Δ z.read(): answer {v}\n│ ■ answer {v}",
+            "v := z.read()\n│ ■ answer {v}",
+        ] {
+            let program = source.replace("forward z.read()", body);
+            formatted_calls(&program, extra);
+            refused_rs29(
+                &program.replace("z.read()", "z.missing()"),
+                extra,
+                "U12",
+                "missing",
+            );
+        }
+    }
+}
+
+#[test]
+fn an_inferred_field_reopens_each_data_instance_around_an_associated_type_rs60() {
+    let extra = "pub struct spare {}";
+    let entry = "struct wrap<t> {item:t}
+
+trait access
+│ type item
+│ control read(s:&self) ■ answer {n:wrap<wrap<item>>}
+╵
+
+struct key {x:u32}
+
+implement access for key
+│ type item := u32
+│ control read(s:&key) ■ answer {n:wrap<wrap<u32>>}
+│ │ value: wrap<wrap<u32>> := wrap {wrap {s.x}}
+│ │ ■ answer {value}
+│ ╵
+╵
+
+control alpha<t:access>(k:&t) ■ answer {n:wrap<wrap<t.item>>}
+│ forward k.read()
+╵
+
+control omega<u:access>(v:&u) ■ auto
+│ forward alpha(v)
+╵
+
+pub control sample() ■ answer {n:u32}
+│ k:= key {7}
+│ Δ omega(k): answer {v}
+│ ■ answer {v.item.item}
+╵";
+    for contract in ["answer {n:wrap<wrap<t.item>>}", "auto"] {
+        let program = entry.replace("answer {n:wrap<wrap<t.item>>}", contract);
+        formatted_calls(&program, extra);
+        // Keep both instances when the caller uses the same names
+        // for its trait, records and controls. The local value is
+        // eleven and the one in the library is seven.
+        let library = program.replace("read(", "clone(");
+        let caller = library.replace("key {7}", "key {11}").replace(
+            "■ answer {v.item.item}",
+            "? v.item.item ≠ 11 → ■ answer {98}\n│ forward unit.sample()",
+        );
+        done_and_accepted_rs29(&caller, &library);
+        formatted_calls(&caller, &library);
+        refused_rs29(
+            &caller,
+            &library.replace("k.clone()", "k.absent()"),
+            "U12",
+            "absent",
+        );
+        refused_rs29(
+            &program.replace("type item := u32", "type missing := u32"),
+            extra,
+            "U25",
+            "missing",
+        );
+        refused_rs29(
+            &program.replace("│ type item := u32\n", ""),
+            extra,
+            "U25",
+            "item",
+        );
+    }
+}
+
+#[test]
+fn generic_inference_keeps_the_forwarded_receiver_as_an_origin_rs60() {
+    let extra = "pub struct spare {}";
+    let entry = "trait access
+│ type item
+│ control read(s:&self) ■ answer {n:&self ∈ s}
+╵
+
+struct key {x:u32}
+
+implement access for key
+│ type item := u32
+│ control read(s:&key) ■ answer {n:&key ∈ s}
+│ │ ■ answer {s}
+│ ╵
+╵
+
+control alpha<t:access>(k:&t) ■ auto
+│ forward k.read()
+╵
+
+control omega<u:access>(v:&u) ■ auto
+│ forward alpha(v)
+╵
+
+pub control sample() ■ answer {n:u32}
+│ k:= key {7}
+│ Δ omega(k): answer {v}
+│ ■ answer {v.x}
+╵";
+    formatted_calls(entry, extra);
+    let explicit = entry.replace(
+        "■ auto\n│ forward alpha(v)",
+        "■ answer {n:&u ∈ v}\n│ forward alpha(v)",
+    );
+    formatted_calls(&explicit, extra);
+    refused_rs29(&explicit.replace("∈ v", "∈ wrong"), extra, "T4", "wrong");
+}

@@ -890,6 +890,53 @@ impl Instances {
         })
     }
 
+    /// The instance for checking a control with its own distinct type
+    /// parameters. It has already been requested by abstract_instances.
+    pub(super) fn inferred_instance(&self, control: &SurfaceControl) -> Option<String> {
+        let id = self.calls.get(&control.name)?;
+        let arguments = control
+            .generics
+            .iter()
+            .map(|g| Type::Named(format!("‹{}.{}›", control.name, g.name)))
+            .collect();
+        self.made.borrow().names.get(&(*id, arguments)).cloned()
+    }
+
+    /// [G3] Recover the type a written contract would have given. Turn
+    /// each data instance back into an application, including the ones
+    /// inside it. Only this trial may know those names, even a concrete one.
+    pub(super) fn inferred_field(
+        &self,
+        control: &str,
+        ty: &mut Type,
+        line: u32,
+    ) -> Result<(), Error> {
+        fn open(ty: &mut Type, made: &Made, prefix: &str, line: u32) -> Result<(), Error> {
+            replace_names(ty, &|name| {
+                if let Some((data, arguments)) = made.of.get(name) {
+                    let mut arguments = arguments.clone();
+                    for arg in &mut arguments {
+                        open(arg, made, prefix, line)?;
+                    }
+                    return Ok(Some(Type::Applied(data.clone(), arguments)));
+                }
+                if let Some(parameter) = name.strip_prefix(prefix).and_then(|s| s.strip_suffix('›'))
+                {
+                    return Ok(Some(Type::Named(parameter.to_owned())));
+                }
+                if stands_for_parameter(name) {
+                    return fail(
+                        line,
+                        "G3",
+                        format!("cannot infer an origin for the type `{name}` in this contract"),
+                    );
+                }
+                Ok(None)
+            })
+        }
+        open(ty, &self.made.borrow(), &format!("‹{control}."), line)
+    }
+
     /// Whether the program has no generic declaration.
     pub(super) fn is_empty(&self) -> bool {
         self.templates.is_empty()
@@ -1225,24 +1272,39 @@ fn bind_members(
 /// Replaces each type parameter in `ty` by its type, and each associated
 /// type `p.x` by the type of the implementation ([U20]).
 fn substitute(ty: &mut Type, map: &HashMap<String, Type>, line: u32) -> Result<(), Error> {
+    replace_names(ty, &|name| {
+        if let Some(replacement) = map.get(name) {
+            return Ok(Some(replacement.clone()));
+        }
+        if let Some((head, member)) = name.split_once('.')
+            && map.contains_key(head)
+        {
+            return fail(
+                line,
+                "U20",
+                format!("no trait that bounds `{head}` declares a type `{member}`"),
+            );
+        }
+        Ok(None)
+    })
+}
+
+/// The same type positions are visited in both directions. A substituted
+/// name belongs to the new context, so leave it alone on this walk.
+fn replace_names(
+    ty: &mut Type,
+    replace: &impl Fn(&str) -> Result<Option<Type>, Error>,
+) -> Result<(), Error> {
     match ty {
         Type::Named(name) => {
-            if let Some(replacement) = map.get(name.as_str()) {
-                *ty = replacement.clone();
-            } else if let Some((head, member)) = name.split_once('.')
-                && map.contains_key(head)
-            {
-                return fail(
-                    line,
-                    "U20",
-                    format!("no trait that bounds `{head}` declares a type `{member}`"),
-                );
+            if let Some(replacement) = replace(name)? {
+                *ty = replacement;
             }
             Ok(())
         }
         Type::Applied(_, arguments) => {
             for argument in arguments {
-                substitute(argument, map, line)?;
+                replace_names(argument, replace)?;
             }
             Ok(())
         }
@@ -1251,14 +1313,14 @@ fn substitute(ty: &mut Type, map: &HashMap<String, Type>, line: u32) -> Result<(
         | Type::Box(inner)
         | Type::Cell(inner)
         | Type::Promise(inner)
-        | Type::Future(inner) => substitute(inner, map, line),
+        | Type::Future(inner) => replace_names(inner, replace),
         Type::Map(key, value) => {
-            substitute(key, map, line)?;
-            substitute(value, map, line)
+            replace_names(key, replace)?;
+            replace_names(value, replace)
         }
         Type::Callable(callable) => {
             for ty in callable.types_mut() {
-                substitute(ty, map, line)?;
+                replace_names(ty, replace)?;
             }
             Ok(())
         }

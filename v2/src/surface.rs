@@ -7224,6 +7224,30 @@ impl Elaborator {
                 ),
             );
         }
+        if !control.generics.is_empty() {
+            // [G3] Infer on the abstract instance, where trait methods
+            // and associated types are available. Callers need an open
+            // signature just as for a written contract ([U24], RS60).
+            let Some(instance) = self.instances.inferred_instance(&control) else {
+                return fail(
+                    control.line,
+                    "G3",
+                    format!("no abstract instance for `{name}`"),
+                );
+            };
+            let mut contract = self.ensure_contract(&instance, call_line)?;
+            for field in contract
+                .alternatives
+                .iter_mut()
+                .flat_map(|alt| &mut alt.fields)
+            {
+                self.instances
+                    .inferred_field(name, &mut field.ty, control.line)?;
+            }
+            self.resolving_auto.remove(name);
+            self.contracts.insert(name.to_owned(), contract.clone());
+            return Ok(contract);
+        }
         let elaborated = self.elaborate_control(&control)?;
         self.resolving_auto.remove(name);
         self.elaborated_controls
@@ -13964,7 +13988,7 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
     // declared before any body is elaborated, so that a body reads a value
     // of one as the struct or variant it is (RS21).
     let named = declare_pending(&mut elaborator, &instances, &[], &within)?;
-    bind_methods(&mut elaborator, &within)?;
+    infer_templates(&top_decls, &mut elaborator, &within)?;
 
     let mut declarations = Vec::new();
     let bodies = top_decls
@@ -14057,13 +14081,26 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
 
 /// Bind the receiver of each method before two parameters can become
 /// the same type ([U20], RS58). Use the same abstract bodies and witnesses
-/// as [T1a]. Only the choices escape. In particular, types named by a
-/// template need not occur in the program that runs.
-fn bind_methods(
+/// as [T1a]. Carry out the method choices and the inferred signatures
+/// in terms of the declared parameters. Keep the instances private.
+fn infer_templates(
+    declarations: &[TopDecl],
     elaborator: &mut Elaborator,
     within: &dyn Fn(usize, Error) -> Error,
 ) -> Result<(), Error> {
-    if !elaborator.instances.has_bounded_controls() {
+    let mut inferred = declarations
+        .iter()
+        .enumerate()
+        .filter_map(|(index, decl)| match decl {
+            TopDecl::Control(c)
+                if !c.generics.is_empty() && matches!(c.contract, SurfaceContract::Auto) =>
+            {
+                Some((index, c))
+            }
+            _ => None,
+        })
+        .peekable();
+    if inferred.peek().is_none() && !elaborator.instances.has_bounded_controls() {
         return Ok(());
     }
     let mut trial = elaborator.clone();
@@ -14078,8 +14115,16 @@ fn bind_methods(
         trial.declare(&decl)?;
         trial.declare_contract(&decl)?;
     }
-    for (index, decl) in declare_pending(&mut trial, &instances, &[], within)? {
+    let pending = declare_pending(&mut trial, &instances, &[], within)?;
+    for (index, control) in inferred {
+        let signature = trial
+            .ensure_contract(&control.name, control.line)
+            .map_err(|error| within(index, error))?;
+        elaborator.contracts.insert(control.name.clone(), signature);
+    }
+    for (index, decl) in pending {
         if let TopDecl::Control(c) = &decl
+            && !matches!(c.contract, SurfaceContract::Auto)
             && trial.bounds.contains_key(&c.name)
             && !trial.unmarked.contains(&c.name)
         {
