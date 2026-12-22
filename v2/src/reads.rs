@@ -60,6 +60,19 @@ pub(crate) struct Reads {
     /// The facts and the definitions that this module stated, by their
     /// positions. The proof of the readings leaves them out.
     stated: HashSet<(usize, usize)>,
+    /// EXPERIMENT: the facts of [`Solver::define_component`].
+    pub(crate) defined_facts: HashSet<usize>,
+}
+
+/// EXPERIMENT. 0: every failed premise at once; 1: the definitions of
+/// components first; 2: they last; 3: none; 4: last in the first attempt,
+/// first in the second; 5: first in the first, last in the second.
+pub(crate) fn order() -> u8 {
+    static ORDER: std::sync::OnceLock<u8> = std::sync::OnceLock::new();
+    *ORDER.get_or_init(|| {
+        let order = std::env::var("VN2_ORDER").ok();
+        order.and_then(|o| o.parse().ok()).unwrap_or(0)
+    })
 }
 
 impl Solver {
@@ -139,6 +152,10 @@ impl Solver {
             let term = self.component_term(there.clone());
             let term = self.measured(term, length);
             self.define_component(&there, length);
+            if order() == 3 {
+                continue;
+            }
+            self.reads.defined_facts.insert(self.facts.len());
             self.state(histories, own, term);
         }
     }

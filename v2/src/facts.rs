@@ -1727,24 +1727,59 @@ impl Solver {
                     // before adding a fact that the next model may satisfy.
                     let before = parts.len();
                     let mut failed = Vec::new();
-                    for (idx, &f) in self.facts.iter().enumerate() {
-                        if !added_facts[idx] && !self.holds_in(f, &mut truth) {
-                            added_facts[idx] = true;
-                            failed.push(f);
-                            parts.push(Part::Fact(idx));
-                            if one_at_a_time {
-                                break;
+                    let order = match (crate::reads::order(), one_at_a_time) {
+                        (4, false) | (5, true) => 2,
+                        (4, true) | (5, false) => 1,
+                        (order, _) => order,
+                    };
+                    // `None`: every fact; else whether to take the definitions.
+                    let passes: &[Option<bool>] = match order {
+                        1 => &[Some(true), Some(false)],
+                        2 => &[Some(false)],
+                        _ => &[None],
+                    };
+                    for pass in passes {
+                        if !failed.is_empty() {
+                            break;
+                        }
+                        for (idx, &f) in self.facts.iter().enumerate() {
+                            if pass.is_some_and(|p| p != self.reads.defined_facts.contains(&idx)) {
+                                continue;
+                            }
+                            if !added_facts[idx] && !self.holds_in(f, &mut truth) {
+                                added_facts[idx] = true;
+                                failed.push(f);
+                                parts.push(Part::Fact(idx));
+                                if one_at_a_time {
+                                    break;
+                                }
                             }
                         }
                     }
+                    let skip = order == 1
+                        && parts.last().is_some_and(|part| {
+                            matches!(part, Part::Fact(idx) if !failed.is_empty() && self.reads.defined_facts.contains(idx))
+                        });
                     for (idx, added) in added_instances.iter_mut().enumerate() {
-                        if one_at_a_time && !failed.is_empty() {
+                        if one_at_a_time && !failed.is_empty() || skip {
                             break;
                         }
                         if !*added && !self.holds_in(self.instances[idx].formula, &mut truth) {
                             *added = true;
                             failed.push(self.instances[idx].formula);
                             parts.push(Part::Instance(self.instances[idx].name.clone()));
+                        }
+                    }
+                    if order == 2 && failed.is_empty() {
+                        for (idx, &f) in self.facts.iter().enumerate() {
+                            if !added_facts[idx] && !self.holds_in(f, &mut truth) {
+                                added_facts[idx] = true;
+                                failed.push(f);
+                                parts.push(Part::Fact(idx));
+                                if one_at_a_time {
+                                    break;
+                                }
+                            }
                         }
                     }
                     for formula in failed {

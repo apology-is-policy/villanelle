@@ -1,0 +1,30 @@
+struct row {payload: [u8], spare: [u8]}
+struct envelope {slot: row, stamp: u32}
+
+control write(x: &~envelope, b1: bool, b2: bool, b3: bool) ■ written │ invalid
+│ ? len(x.slot.payload) ≠ 2 → ■ invalid
+│ ? ¬b1 → x.slot.payload[1] ← 1
+│ ? ¬b2 → x.slot ← row {[], [1]}
+│ ? ¬b3 → x.slot.payload[1] ← 3
+│ ■ written
+╵
+
+pub control trial(v: [u8], b1: bool, b2: bool, b3: bool)
+    ■ result {state: [u8], other: [u8]}
+    ■ refused
+│ ~s := envelope {row {v, [91, 92, 93]}, 19}
+│ Δ write(~s, b1, b2, b3): written │ invalid → ■ refused
+│ envelope {unwrapped, stamp} := s
+│ ? stamp ≠ 19 → ■ refused
+│ row {now, other} := unwrapped
+│ ■ result {now, other}
+╵
+
+//! run trial([77, 88], true, true, true) => done result {[77, 88], [91, 92, 93]}
+//! run trial([77, 88], false, true, true) => done result {[77, 1], [91, 92, 93]}
+//! run trial([77, 88], true, false, true) => done result {[], [1]}
+//! run trial([77, 88], false, false, true) => done result {[], [1]}
+//! run trial([77, 88], true, true, false) => done result {[77, 3], [91, 92, 93]}
+//! run trial([77, 88], false, true, false) => done result {[77, 3], [91, 92, 93]}
+//! run trial([77, 88], true, false, false) => stuck X7 E-Index
+//! run trial([77, 88], false, false, false) => stuck X7 E-Index
