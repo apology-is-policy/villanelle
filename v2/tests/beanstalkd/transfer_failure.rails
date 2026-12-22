@@ -23,7 +23,7 @@ control prepare(common: &cell<session.queue>, unmatched: bool, paused: bool)
 
 pub async control start(socket: &queue_listener, count: u64, unmatched: bool, paused: bool)
     ■ result {why: u8, admitted: u64, failures: u64, jobs: usize} │ broken
-    uses clock.read, clock.sleep, net.accept, net.read, net.write, process.read
+    uses clock.read, clock.sleep, net.accept, file.write, net.read, net.write, process.read
 │ Δ session.create(): made {common}
 │ Δ prepare(common, unmatched, paused): ready │ broken → ■ broken
 │ Δ await service.serve(socket, common, 4, service.budget.connections {count})

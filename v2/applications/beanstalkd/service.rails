@@ -3,6 +3,7 @@ import "client.rails" as client
 import "clock.rails" as clock
 import "clock_wake.rails" as pulse
 import "incoming.rails" as incoming
+import "log_journal.rails" as journal
 import "next_tick.rails" as tick
 import "service_alarm.rails" as bell
 import "session.rails" as session
@@ -35,12 +36,13 @@ pub copy variant stop: limit │ cancelled │ failed
 
 async control worker(
     admitted: client.peer, common: &cell<session.queue>, table: &cell<rows.table>, limit: u32,
-    signal: &cell<pulse.line>
+    signal: &cell<pulse.line>, group: &cell<journal.journal>
 )
     ■ finished {issues: u64} │ stalled
-    uses clock.read, clock.sleep, net.read, net.write, process.read
+    uses clock.read, clock.sleep, file.write, net.read, net.write, process.read
 │ ~who := ▾admitted
-│ Δ await client.talk(~who, common, table, limit, clock.source.live, signal): stop {why}
+│ Δ await client.talk_with_log(~who, common, table, group, limit, clock.source.live, signal)
+│ └ stop {why}
 │ Δ client.close(common, table, ▾who): closed │ failed → ■ finished {1} │ stalled → ■ stalled
 │ Δ why
 │ ├ quit          → ■ finished {0}
@@ -70,7 +72,8 @@ pub async control serve(
     socket: &queue_listener, common: &cell<session.queue>, limit: u32, plan: budget
 )
     ■ ended {why: stop, accepted: u64, errors: u64}
-    uses clock.read, clock.sleep, net.accept, net.read, net.write, process.read
+    uses clock.read, clock.sleep, net.accept, file.write, net.read, net.write, process.read
+│ Δ journal.memory(): made {group}
 │ Δ hall.create(): made {table}
 │ Δ pulse.create(): made {signal}
 │ ~active: tasks<worker> := tasks()
@@ -91,7 +94,7 @@ pub async control serve(
 │ ║ ┆ ├ joined {first}
 │ ║ ┆ ├ full   → □ failure
 │ ║ ┆ └ failed → □ failure
-│ ║ ┆ spawn worker(▾first, common, table, limit, signal) into active
+│ ║ ┆ spawn worker(▾first, common, table, limit, signal, group) into active
 │ ║ ┆ ↑ more
 │ ║ Δ bell.watch(common, signal)
 │ ║ ├ armed {target, ~wake}
@@ -138,7 +141,7 @@ pub async control serve(
 │ ║ ┆ ├ joined {next_peer}
 │ ║ ┆ ├ full   → □ failure
 │ ║ ┆ └ failed → □ failure
-│ ║ ┆ spawn worker(▾next_peer, common, table, limit, signal) into active
+│ ║ ┆ spawn worker(▾next_peer, common, table, limit, signal, group) into active
 │ ║ ↑ more
 │
 │ Δ pulse.disarm(signal): withdrawn │ unarmed
@@ -151,6 +154,7 @@ pub async control serve(
 │ ║ └ empty             → □
 │ ║ ↑ drain
 │ Δ hall.close(common, ▾table): closed │ inconsistent → errors ← errors +| 1
+│ Δ journal.close(▾group): closed │ failed {lost} → errors ← errors +| u64(lost)
 │ Δ pulse.close(▾signal): closed {remaining}
 │ ? remaining ≠ 0 → errors ← errors +| 1
 │

@@ -14,7 +14,7 @@ control seed(common: &cell<session.queue>, waiting: u32, watchers: u32) ■ set 
 
 pub async control shutdown(socket: &queue_listener, count: u64, waiting: u32, watchers: u32)
     ■ result {why: u8, admitted: u64, issues: u64, left: u32, clients: u32} │ broken
-    uses clock.read, clock.sleep, net.accept, net.read, net.write, process.read
+    uses clock.read, clock.sleep, net.accept, file.write, net.read, net.write, process.read
 │ Δ session.create(): made {common}
 │ Δ seed(common, waiting, watchers): set │ broken → ■ broken
 │ Δ await service.serve(socket, common, 4, service.budget.connections {count})

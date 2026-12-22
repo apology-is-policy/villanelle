@@ -28,7 +28,7 @@ control choose(
 
 pub async control probe(link: queue_connection, name: string)
     ■ closed {reason: u8} │ failed
-    uses clock.read, clock.sleep, net.read, net.write, process.read
+    uses clock.read, clock.sleep, file.write, net.read, net.write, process.read
 │ ? len(name) = 0 → forward await connection.probe(▾link, name)
 │ Δ session.create(): made {common}
 │ Δ solo.join(common, ▾link)
@@ -68,7 +68,7 @@ control prepare(common: &cell<session.queue>, incomplete: bool) ■ prepared │
 
 pub async control seeded(link: queue_connection, incomplete: bool)
     ■ closed {reason: u8} │ failed
-    uses clock.read, clock.sleep, net.read, net.write, process.read
+    uses clock.read, clock.sleep, file.write, net.read, net.write, process.read
 │ Δ session.create(): made {common}
 │ Δ prepare(common, incomplete)
 │ ├ prepared → forward await connection.serve(▾link, "", common)
