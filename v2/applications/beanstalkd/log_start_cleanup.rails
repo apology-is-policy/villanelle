@@ -1,0 +1,31 @@
+import "log_journal.rails" as journal
+import "log_retire.rails" as retire
+import "session.rails" as session
+
+┄ Call once on the pair just returned by recovery, with the
+┄ directory still locked. The replay has put the file of the
+┄ oldest live body in the sample. With no bodies it put the
+┄ new writer there. Do this before admitting any client.
+pub control clean(common: &cell<session.queue>, group: &cell<journal.journal>)
+    ■ cleared {removed: u32} │ deferred {number: u32, removed: u32}
+    ■ inconsistent
+    uses file.write
+│ line: &~journal.journal := ~open(group)
+│ Δ line.status: running │ blocked → ■ inconsistent
+│ q: &~session.queue := ~open(common)
+│ Δ ~line.sink
+│ ├ memory →
+│ │ ┆ ? q.files.current ≠ 0 ∨ q.files.oldest ≠ 0 → ■ inconsistent
+│ │ ┆ ■ cleared {0}
+│ └ disk {w, history}
+│ ? w.first ≠ q.files.current ∨ w.limit ≠ q.files.size → ■ inconsistent
+│ ? history.base ≠ w.first ∨ history.offset ≠ 0 → ■ inconsistent
+│ Δ retire.retire(~history, w.first, q.files.oldest)
+│ ├ retired {removed, left} → ■ cleared {removed}
+│ ├ failed {number, removed} →
+│ │ ┆ ┄ Report the oldest file still present. A later restart
+│ │ ┆ ┄ computes the live minimum again from the surviving files.
+│ │ ┆ q.files.oldest ← number
+│ │ ┆ ■ deferred {number, removed}
+│ └ inconsistent            → ■ inconsistent
+╵

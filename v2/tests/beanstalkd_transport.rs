@@ -1154,3 +1154,12 @@ fn keep_the_startup_history_in_the_same_cell_as_the_open_log() {
         16,
     );
 }
+
+#[test]
+fn keep_the_first_failed_file_and_every_later_file_before_serving() {
+    check_transport(
+        "tests/beanstalkd/log_start_cleanup.rails",
+        include_str!("beanstalkd/log_start_cleanup.rails"),
+        26,
+    );
+}
