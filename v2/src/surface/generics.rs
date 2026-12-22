@@ -280,13 +280,12 @@ fn associated_order<'a>(
     assigned: &HashMap<&str, &'a super::AssociatedType>,
 ) -> Result<Vec<&'a super::AssociatedType>, Error> {
     let mut order = Vec::new();
-    let mut active = HashSet::new();
+    let mut entered = HashSet::new();
     let mut done = HashSet::new();
     for root in names {
         let mut pending = vec![(assigned[root.as_str()], false)];
         while let Some((member, leaving)) = pending.pop() {
             if leaving {
-                active.remove(&member.name);
                 done.insert(&member.name);
                 order.push(member);
                 continue;
@@ -294,7 +293,8 @@ fn associated_order<'a>(
             if done.contains(&member.name) {
                 continue;
             }
-            if !active.insert(&member.name) {
+            // Entered and not done: its own definition leads back to it.
+            if !entered.insert(&member.name) {
                 return fail(
                     member.line,
                     "U25",
@@ -1474,20 +1474,6 @@ impl resolve::Instances for Instances {
 
     fn is_generic(&self, name: &str) -> bool {
         self.calls.contains_key(name) || self.data.contains_key(name)
-    }
-
-    fn instance(
-        &self,
-        name: &str,
-        member: Option<&str>,
-        arguments: &[Option<Type>],
-    ) -> Result<String, (&'static str, String)> {
-        let at = if member.is_none() && self.calls.contains_key(name) {
-            resolve::TemplateUse::Call
-        } else {
-            resolve::TemplateUse::Data(member)
-        };
-        self.instance_for(name, at, arguments)
     }
 
     fn instance_for(

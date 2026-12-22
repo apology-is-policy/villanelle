@@ -1725,10 +1725,6 @@ fn type_word(program: &Program, ty: &Type) -> String {
             interface_symbol(program, &program.outcomes[*oid].name).into_owned()
         }
         Type::Resource(rid, _) => symbol_name(&program.resources[*rid].name).into_owned(),
-        Type::Tasks(id, _) => format!(
-            "tasks_{}",
-            interface_symbol(program, &program.controls[*id].name)
-        ),
         other => symbol_name(&other.to_string()).into_owned(),
     }
 }
