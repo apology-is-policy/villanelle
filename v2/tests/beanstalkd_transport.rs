@@ -791,3 +791,12 @@ fn only_the_current_log_writer_can_have_data_when_booking_space() {
         95,
     );
 }
+
+#[test]
+fn an_append_in_the_current_file_commits_the_booking_only_after_success() {
+    check_transport(
+        "tests/beanstalkd/log_current.rails",
+        include_str!("beanstalkd/log_current.rails"),
+        104,
+    );
+}

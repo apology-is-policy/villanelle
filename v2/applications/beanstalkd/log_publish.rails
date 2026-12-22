@@ -1,4 +1,7 @@
 import "jobs.rails" as jobs
+import "log_booking.rails" as booking
+import "log_record.rails" as log
+import "log_space.rails" as space
 import "log_capture.rails" as snapshot
 import "log_slot.rails" as entry
 import "log_spend.rails" as spend
@@ -37,6 +40,20 @@ pub control full(
 │ ├ found {r, name, body}
 │ ├ missing      → ■ missing
 │ └ inconsistent → ■ inconsistent
+│ Δ append(~s, limit, number, ~pool, key, r, name, true, ~header)
+│ ├ written      → ■ written
+│ ├ inconsistent → ■ inconsistent
+│ ├ no_space     → ■ no_space
+│ ├ invalid      → ■ invalid
+│ └ failed       → ■ failed
+╵
+
+control append(
+    s: &~entry.slot, limit: u32, number: u32, pool: &~store.pool, key: jobs.ticket,
+    r: &log.record, name: &string, with_body: bool, header: &~[u8]
+) ■ written │ inconsistent │ no_space │ invalid │ failed
+    uses file.write
+│ ? ¬with_body → forward spend.update(~s, limit, r, ~header)
 │ Δ jobs.edit(~pool.directory, key): found {j} │ missing → ■ inconsistent
 │ Δ spend.full(~s, limit, r, name, j.data, ~header)
 │ ├ written
@@ -46,4 +63,65 @@ pub control full(
 │ └ failed       → ■ failed
 │ j.file ← number
 │ ■ written
+╵
+
+pub copy variant change
+├ put
+├ migrate
+├ update
+└ delete
+
+control describe(kind: change) ■ flags {with_body: bool, removed: bool}
+│ Δ kind
+│ ├ put     → ■ flags {true, false}
+│ ├ migrate → ■ flags {true, false}
+│ ├ update  → ■ flags {false, false}
+│ └ delete  → ■ flags {false, true}
+╵
+
+┄ Capture once. If this file cannot take the whole charge,
+┄ report the work that remains without attempting an append.
+pub control current(
+    s: &~entry.slot, limit: u32, number: u32, pool: &~store.pool, tubes: &catalog.directory,
+    key: jobs.ticket, kind: change, header: &~[u8]
+)
+    ■ written │ at_tail {cost: space.charge} │ advance
+    ■ missing │ inconsistent │ too_large │ no_space │ invalid │ failed
+    uses file.write
+│ ? number = 0 ∨ number > 2147483647 → ■ inconsistent
+│ Δ describe(kind): flags {with_body, removed}
+│ Δ snapshot.read(pool, tubes, key, removed)
+│ ├ found {r, name, body}
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+│ op: space.operation := Δ kind
+│ ├ put     → space.operation.put {len(name), len(body)}
+│ ├ migrate → space.operation.migrate {len(name), len(body)}
+│ ├ update  → space.operation.update
+│ └ delete  → space.operation.delete
+│ held := s.reserved
+│ Δ booking.begin(~s, limit, op)
+│ ├ here
+│ ├ at_tail {cost} → ■ at_tail {cost}
+│ ├ advance        → ■ advance
+│ ├ invalid_name   → ■ invalid
+│ ├ too_large      → ■ too_large
+│ └ inconsistent   → ■ inconsistent
+│
+│ ┄ A failed host write can still require closing this writer.
+│ ┄ Undo the booking without changing the last good position.
+│ Δ append(~s, limit, number, ~pool, key, r, name, with_body, ~header)
+│ ├ written → ■ written
+│ ├ inconsistent →
+│ │ ┆ s.reserved ← held
+│ │ ┆ ■ inconsistent
+│ ├ no_space →
+│ │ ┆ s.reserved ← held
+│ │ ┆ ■ no_space
+│ ├ invalid →
+│ │ ┆ s.reserved ← held
+│ │ ┆ ■ invalid
+│ └ failed →
+│   ┆ s.reserved ← held
+│   ┆ ■ failed
 ╵
