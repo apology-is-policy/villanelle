@@ -5448,17 +5448,6 @@ fn written_depths(ty: &Type) -> impl Iterator<Item = (usize, &Type)> {
                 pending.push(child(key.as_ref()));
             }
             Type::Applied(_, arguments) => pending.extend(arguments.iter().rev().map(child)),
-            Type::Callable(callable) => {
-                match &callable.result {
-                    CallableResult::Function(value) => pending.push(child(value)),
-                    CallableResult::Control(choices) => {
-                        for (_, fields) in choices.iter().rev() {
-                            pending.extend(fields.iter().rev().map(|(_, ty)| child(ty)));
-                        }
-                    }
-                }
-                pending.extend(callable.parameters.iter().rev().map(child));
-            }
             _ => {}
         }
         Some((level, ty))
@@ -5487,6 +5476,12 @@ impl TraitTypes {
         line: u32,
         what: impl FnOnce() -> String,
     ) -> Result<(), Error> {
+        // [W14] A trait has only signatures, and a bound calls the
+        // control it finds there: no defined control takes the operand.
+        if written_components(ty).any(|part| matches!(part, Type::Callable(_))) {
+            let what = format!("{} `{}`", what(), format_surface_type(ty));
+            return fail(line, "W14", format!("{what}, {TAKES_NO_CALLABLE}"));
+        }
         self.remember_captures(ty, file, line);
         let Some(held) = written_type_holds(ty, &self.data, scope, None) else {
             return Ok(());
@@ -5755,6 +5750,8 @@ fn written_type_holds(
 
 /// Why no trait takes a type that holds a cell, and why none takes one
 /// that holds a promise or a future (core, [W16], [W17]).
+const TAKES_NO_CALLABLE: &str =
+    "which is callable: only a defined control takes a callable parameter";
 const OPENS_NO_CELL: &str = "which holds a cell: a control of a trait opens no cell";
 const GIVES_NO_PROMISE: &str = "which holds a promise or a future: what `give` selects is no function of what a control of a trait is given";
 
