@@ -1037,3 +1037,12 @@ fn a_worker_checks_for_a_journal_failure_before_using_the_socket_again() {
         52,
     );
 }
+
+#[test]
+fn the_producer_offers_a_job_only_after_the_record_is_written() {
+    check_transport(
+        "tests/beanstalkd/log_offer.rails",
+        include_str!("beanstalkd/log_offer.rails"),
+        94,
+    );
+}
