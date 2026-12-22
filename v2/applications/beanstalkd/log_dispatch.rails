@@ -1,0 +1,95 @@
+import "dispatch.rails" as dispatch
+import "log_journal.rails" as active
+import "log_kick.rails" as move_job
+import "log_writers.rails" as series
+import "session.rails" as session
+import "store.rails" as store
+import "waiting_rows.rails" as rows
+import "wake.rails" as wake
+
+pub copy variant request: one {id: u64} │ batch {slot: usize, bound: u32}
+
+control memory(
+    common: &cell<session.queue>, table: &cell<rows.table>, which: request, now: i64
+)
+    ■ kicked {count: u32} │ missing │ blocked {cause: active.problem}
+│ Δ which
+│ ├ one {id} →
+│ │ ┆ Δ session.kick_job(common, id)
+│ │ ┆ ├ kicked
+│ │ ┆ ├ missing      → ■ missing
+│ │ ┆ └ inconsistent → ■ blocked {active.problem.inconsistent}
+│ │ ┆ Δ dispatch.assign(common, table, now)
+│ │ ┆ ├ idle         → ■ kicked {1}
+│ │ ┆ └ inconsistent → ■ blocked {active.problem.inconsistent}
+│ └ batch {slot, bound} →
+│   ┆ Δ wake.kick(common, table, slot, bound, now)
+│   ┆ ├ kicked {n}   → ■ kicked {n}
+│   ┆ └ inconsistent → ■ blocked {active.problem.inconsistent}
+╵
+
+┄ Append the ready job before offering it to a waiter.
+┄ Finish the handoff before moving the next job in the command.
+control disk(
+    q: &~session.queue, t: &~rows.table, w: &~series.writers,
+    which: request, now: i64, header: &~[u8]
+)
+    ■ kicked {count: u32} │ missing │ blocked {cause: active.problem}
+    uses file.write
+│ Δ which
+│ ├ one {id} →
+│ │ ┆ Δ move_job.kick_job(~q, ~w, id, ~header)
+│ │ ┆ ├ kicked
+│ │ ┆ ├ missing                 → ■ missing
+│ │ ┆ ├ inconsistent            → ■ blocked {active.problem.inconsistent}
+│ │ ┆ ├ stopped {cause, errors} → ■ blocked {active.problem.stopped {cause, errors}}
+│ │ ┆ ├ no_space                → ■ blocked {active.problem.no_space}
+│ │ ┆ └ failed                  → ■ blocked {active.problem.failed}
+│ │ ┆ Δ dispatch.drain(~q, ~t, now)
+│ │ ┆ ├ idle         → ■ kicked {1}
+│ │ ┆ └ inconsistent → ■ blocked {active.problem.inconsistent}
+│ └ batch {slot, bound}
+│ Δ session.selected(q, slot): valid │ inconsistent → ■ blocked {active.problem.inconsistent}
+│ Δ store.begin_kicks(q.tubes.states[slot], bound): started {~plan}
+│ ↻ more
+│ ║ Δ move_job.next_kick(~q, ~w, slot, ~plan, ~header)
+│ ║ ├ kicked
+│ ║ ├ finished {n}        → ■ kicked {n}
+│ ║ ├ inconsistent        → ■ blocked {active.problem.inconsistent}
+│ ║ ├ stopped {why, lost} → ■ blocked {active.problem.stopped {why, lost}}
+│ ║ ├ no_space            → ■ blocked {active.problem.no_space}
+│ ║ └ failed              → ■ blocked {active.problem.failed}
+│ ║ Δ dispatch.drain(~q, ~t, now)
+│ ║ ├ idle         → ↑ more
+│ ║ └ inconsistent → ■ blocked {active.problem.inconsistent}
+╵
+
+control serve(
+    common: &cell<session.queue>, table: &cell<rows.table>, line: &~active.journal,
+    which: request, now: i64
+)
+    ■ kicked {count: u32} │ missing │ blocked {cause: active.problem}
+    uses file.write
+│ Δ ~line.sink
+│ ├ memory → forward memory(common, table, which, now)
+│ └ disk {w}
+│ q: &~session.queue := ~open(common)
+│ t: &~rows.table := ~open(table)
+│ forward disk(~q, ~t, ~w, which, now, ~line.header)
+╵
+
+pub control kick(
+    common: &cell<session.queue>, table: &cell<rows.table>, group: &cell<active.journal>,
+    which: request, now: i64
+)
+    ■ kicked {count: u32} │ missing │ blocked {cause: active.problem}
+    uses file.write
+│ line: &~active.journal := ~open(group)
+│ Δ line.status: running │ blocked {prior} → ■ blocked {prior}
+│ Δ serve(common, table, ~line, which, now)
+│ ├ kicked {n} → ■ kicked {n}
+│ ├ missing    → ■ missing
+│ └ blocked {cause} →
+│   ┆ line.status ← active.state.blocked {cause}
+│   ┆ ■ blocked {cause}
+╵

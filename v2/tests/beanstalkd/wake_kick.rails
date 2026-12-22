@@ -21,7 +21,7 @@ control bury(q: &~session.queue, id: u64, pri: u32) ■ saved │ broken
 │ └ inconsistent → ■ broken
 ╵
 
-control setup(common: &cell<session.queue>, mode: u8) ■ saved │ broken
+pub control setup(common: &cell<session.queue>, mode: u8) ■ saved │ broken
 │ Δ sample.put(common, 9, 12, 1): stored │ broken → ■ broken
 │ Δ sample.put(common, 1, 24, 2): stored │ broken → ■ broken
 │ ? mode ≠ 1 ∧ mode ≠ 2 → ■ saved
@@ -39,7 +39,7 @@ control damage(common: &cell<session.queue>, mode: u8, restore: bool) ■ set �
 │ ■ set
 ╵
 
-control inspect(common: &cell<session.queue>)
+pub control inspect(common: &cell<session.queue>)
     ■ read {buried: usize, kicks: [u32]} │ broken
 │ q: &~session.queue := ~open(common)
 │ Δ jobs.locate(q.pool.directory, 1): found {one} │ missing → ■ broken
