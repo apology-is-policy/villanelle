@@ -3,14 +3,25 @@
 //! agree is one term, so a write that leaves the length alone costs the
 //! search nothing, however many conditions stand before it.
 
-use villanelle_v2::{check, facts, script, surface};
+use villanelle_v2::check::{self, CheckedProgram};
+use villanelle_v2::typed::Program;
+use villanelle_v2::{counts, script, surface};
 
-/// The steps that one question of an accepted program may take here, a
-/// hundredth of the limit ([J6]). Reading each combination of histories by
-/// itself takes more from seven conditional writes on.
-const STEPS: u64 = 20_000;
+/// The nodes of diagrams that the checker may make for a program here, a
+/// tenth of the steps that one question may take ([J6]). Reading each
+/// combination of histories by itself takes more from seven conditional
+/// writes on.
+const NODES: u64 = 200_000;
 
-fn program(source: &str) -> villanelle_v2::typed::Program {
+fn check_within_bound(source: &str, program: &Program) -> Result<CheckedProgram, check::Error> {
+    let before = counts::now();
+    let result = check::check(program);
+    let made = counts::now().since(&before).nodes;
+    assert!(made <= NODES, "{source}\n{made} nodes");
+    result
+}
+
+fn program(source: &str) -> Program {
     surface::elaborate_with_warnings(source)
         .unwrap_or_else(|error| panic!("{source}\n{error}"))
         .resolve()
@@ -18,20 +29,20 @@ fn program(source: &str) -> villanelle_v2::typed::Program {
 }
 
 /// The program runs as its directives say, the checker accepts it within
-/// [`STEPS`], and each reading follows from the definitions of the names.
+/// [`NODES`], and each reading follows from the definitions of the names.
 fn done_and_accepted(source: &str) {
     accepted(source, &script::check_surface(source), &program(source));
 }
 
-fn accepted(source: &str, report: &script::Report, program: &villanelle_v2::typed::Program) {
+fn accepted(source: &str, report: &script::Report, program: &Program) {
     assert!(
         report.failures.is_empty() && report.runs > 0 && report.stuck.is_empty(),
         "{source}\n{:?}",
         report.failures
     );
     assert_eq!(report.compared, report.runs);
-    let checked = facts::with_step_limit(STEPS, || check::check(program))
-        .unwrap_or_else(|error| panic!("{source}\n{error}"));
+    let checked =
+        check_within_bound(source, program).unwrap_or_else(|error| panic!("{source}\n{error}"));
     checked.revalidate().unwrap();
     let proved = checked
         .prove_readings()
@@ -40,7 +51,7 @@ fn accepted(source: &str, report: &script::Report, program: &villanelle_v2::type
 }
 
 /// A run of the program gets stuck, and the checker refuses it for that and
-/// not at its limit.
+/// not at its limit, within [`NODES`].
 fn stuck_and_rejected(source: &str, rule: &str, line: u32) {
     let report = script::check_surface(source);
     let stuck: Vec<&str> = report.stuck.iter().map(String::as_str).collect();
@@ -50,7 +61,7 @@ fn stuck_and_rejected(source: &str, rule: &str, line: u32) {
         report.failures
     );
     let program = program(source);
-    match facts::with_step_limit(STEPS, || check::check(&program)) {
+    match check_within_bound(source, &program) {
         Ok(_) => panic!("{source}\nis accepted"),
         Err(error) => assert_eq!(
             (error.clause, error.line),
@@ -176,6 +187,69 @@ pub control trial(v: [u8]{flags}) ■ result {{state: [u8], count: u32}} │ ref
         "X7 E-Arith",
         11,
     );
+}
+
+/// `n` changes to a row, each under a condition of its own: `odd` and
+/// `even` in turn, where `@` is the position. `last` is under none.
+fn changes(n: usize, odd: &str, even: &str, last: &str, directive: &str) -> String {
+    let body: String = (1..=n)
+        .map(|i| {
+            let change = if i % 2 == 1 { odd } else { even };
+            format!("│ ? b{i} → {}\n", change.replace('@', &i.to_string()))
+        })
+        .collect();
+    format!(
+        "struct row {{payload: [u8], count: u32, other: u32}}
+
+control work(x: &~row{flags}) ■ done │ invalid
+│ ? len(x.payload) ≠ 2 ∨ x.count > 1000 ∨ x.other > 1000 → ■ invalid
+{body}│ {last}
+│ ■ done
+╵
+
+pub control trial(v: [u8]{flags}) ■ result {{state: [u8], count: u32}} │ refused
+│ ~s := row {{v, 3, 7}}
+│ Δ work(~s{arguments}): done │ invalid → ■ refused
+│ row {{payload, count, other}} := s
+│ ? other ≠ 7 → ■ refused
+│ ■ result {{payload, count}}
+╵
+
+//! run trial([77, 88]{given}) {directive}
+",
+        flags = flags(n),
+        arguments = arguments(n),
+        given = ", true".repeat(n),
+    )
+}
+
+/// The values of a name do not agree on a component that some of the
+/// changes write. What it is on each history is stated for the component
+/// itself, so the bounds of a count are found without an equality of rows.
+#[test]
+fn a_component_that_changes_is_followed_by_itself_rc58() {
+    const WRITE: &str = "x.payload[1] ← @";
+    const MORE: &str = "x.count ← x.count + 1";
+    const LESS: &str = "x.count ← ? x.count > 0 → x.count - 1 │ 0";
+    const TOO_MANY: &str = "x.count ← x.count + 4294967295";
+    for (n, odd, even, excess, end) in [
+        (10, "x.count ← @", WRITE, TOO_MANY, "[77, 10], 10"),
+        (10, "x.count ← x.other", WRITE, TOO_MANY, "[77, 10], 8"),
+        (10, MORE, WRITE, TOO_MANY, "[77, 10], 9"),
+        (6, MORE, MORE, TOO_MANY, "[77, 88], 10"),
+        (8, LESS, WRITE, "x.count ← x.count - 1", "[77, 8], 1"),
+    ] {
+        let done = format!("=> done result {{{end}}}");
+        done_and_accepted(&changes(n, odd, even, MORE, &done));
+        let source = changes(n, odd, even, excess, "=> stuck X7 E-Arith");
+        stuck_and_rejected(&source, "X7 E-Arith", u32::try_from(n + 5).unwrap());
+    }
+    // A vector that grows, and its length with it.
+    let push = "x.payload.push(@)";
+    let done = "=> done result {[77, 5, 1, 3, 5, 7, 9], 8}";
+    done_and_accepted(&changes(10, push, MORE, "x.payload[1] ← 5", done));
+    let source = changes(10, push, MORE, "x.payload[7] ← 5", "=> stuck X7 E-Index");
+    stuck_and_rejected(&source, "X7 E-Index", 15);
 }
 
 const NESTED: &str = "\
@@ -312,7 +386,7 @@ t.true ▷ ~m : [i16] := y
 }
 
 /// The readings of a program that the checker accepts, each proved.
-fn proved(name: &str, program: &villanelle_v2::typed::Program) -> usize {
+fn proved(name: &str, program: &Program) -> usize {
     let checked = check::check(program).unwrap_or_else(|error| panic!("{name}: {error}"));
     checked
         .prove_readings()
