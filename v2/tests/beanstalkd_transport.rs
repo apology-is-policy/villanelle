@@ -1127,3 +1127,12 @@ fn sync_intervals_include_the_exact_deadline_and_can_be_disabled() {
         142,
     );
 }
+
+#[test]
+fn the_restart_inventory_keeps_every_canonical_file_in_replay_order() {
+    check_transport(
+        "tests/beanstalkd/log_inventory.rails",
+        include_str!("beanstalkd/log_inventory.rails"),
+        29,
+    );
+}
