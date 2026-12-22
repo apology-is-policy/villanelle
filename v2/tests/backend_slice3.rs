@@ -1391,7 +1391,7 @@ pub control head(values: &[u32]) ■ found {value: &u32 ∈ values} │ missing
 #include "head.h"
 int main(void) {
     uint32_t xs[2] = {7, 8};
-    vn2_vec v = {xs, 2, 0}, none = {NULL, 0, 0};
+    vn2_slice v = {xs, 2}, none = {NULL, 0};
     const uint32_t *value = NULL;
     int32_t tag = vn2_call_head(&v, &value);
     printf("%d %u %d\n", tag, *value, value == &xs[0]);
