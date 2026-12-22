@@ -22106,6 +22106,32 @@ holds the lists of the page to the files. With the arm in question disposed, eac
 control of `lost.rails` is accepted, so nothing else in it is in doubt. What the page
 says of traces is an argument from the core. No code of phase 6 exists.
 
+### 16.642 Three questions about names, answered on 22 December 2026
+
+The author answered the three findings of names that needed a decision, each time with
+the recommendation (review section 8).
+
+- *A control with the name of a built-in expression* (RS59). `x := u32(n)`,
+  `x := trim(t)` and `x := is_scalar_boundary(t, i)` call the control that the file
+  declares under that name, as `x := cell(n)` did. Inside a larger expression the
+  built-in is meant, as before for `cell`. The formatter keeps `trim(t)` apart from
+  `t.trim()` in such a file.
+- *The type of a capture* (RS63). `x: outcome<signal> := capture signal(7)` is in the
+  grammar, and the formatter writes the type as it is read.
+- *An outcome and a control of one name* (RS64). With different contracts the pair is
+  refused ([C4]). Before, a capture had the type of the first outcome whose
+  alternatives were the same, whatever its name.
+
+The result of a built-in operation or of a callable parameter is now a type of that
+operation alone. Two controls whose contracts are equal had two types already, and a
+built-in took the type of the first of them.
+
+`v2/tests/modules.rs` has a test for each, whose name ends in the number. The old
+compiler fails all three. Four older tests stated the opposite of the author's
+answers and were changed: three accepted an outcome beside a control with another
+contract, and one read `trim(s)` as the text operation in a file with a control
+`trim`.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

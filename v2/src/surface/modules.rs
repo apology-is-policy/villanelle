@@ -1945,8 +1945,6 @@ impl Renamer<'_> {
     fn binding_value(&mut self, value: &mut Expr, line: u32) -> Done {
         if let Expr::Call(name, arguments) = value
             && builtin_expression(name)
-            && !matches!(name.as_str(), "trim" | "is_scalar_boundary")
-            && !(arguments.len() == 1 && Type::from_name(name).is_some())
             && self.has_control(name)
         {
             self.operation(name, &[Kind::Control], line)?;

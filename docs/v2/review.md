@@ -8057,8 +8057,8 @@ wrong reading, and no comparison between them can show it. The other 36 are
 stated as Astra recorded them. On the same day the tests that come with the
 repairs were run on the published source: 122 of 124 fail there, among them at
 least one for each of the 38 faults that have a repair.
-Three of the 41 have no repair, since each asks the author a question about
-the language: whether `x := u32(n)` calls the file's own control `u32` (RS59),
+Three of the 41 had no repair then, since each asked the author a question about
+the language (answered on 22 December 2026, below): whether `x := u32(n)` calls the file's own control `u32` (RS59),
 whether a capture may write its type (RS63), and what type a capture has where
 an outcome and a control of one name have different contracts (RS64).
 
@@ -8129,8 +8129,15 @@ one type keep their own. [`rs58.rails`](review-names/rs58.rails) gives 22.
 
 RS60 to RS62 and RS65 to RS67 were closed on 22 December 2026 (oracle 16.616).
 They are corrections: inferred contracts and inferred instances have the types
-and origins that written ones have. RS59, RS63 and RS64 stay open until the
-author has decided them.
+and origins that written ones have. RS59, RS63 and RS64 were closed on
+22 December 2026, when the author had decided them (oracle 16.642): a control of the
+file comes before every built-in expression of its name in a bind, a capture may
+write its type, and an outcome and a control of one name have one contract. The old
+expectations of four tests in `v2/tests/modules.rs` were wrong by these answers, and
+were changed with the reason in place: `a_trait_cannot_capture_a_control_that_lends_a_result_rs31`,
+`an_inferred_result_is_checked_once_the_contract_is_known_rs30`,
+`the_control_and_its_matching_outcome_keep_one_spelling_rs29` and
+`the_formatter_keeps_a_call_that_a_bound_or_a_control_names_u20`.
 
 **RS68. A trait accepts a control with a callable parameter.** *Closed.* Found on
 22 December 2026 while breaking the repairs above line by line. [W14] of the core
@@ -8929,7 +8936,7 @@ A finding is closed here with the date and the test that holds it.
 | RS24 | Closed 11 December 2026. `offset` and `prefix` in `walk_expressions.rails` exercise conditionals and slices in a constructor, and `stuck/walks.rails` retains [P5] for a bad bound (section 8). |
 | RS25 | Closed 11 December 2026. The concrete associated type reaches an outcome binder used as the input of an owning walk. The string and resource callers and the duplicate-move refusal are held in `generic_associated_payloads.rs` (section 8). |
 | RS26 | Found and closed 15 December 2026. A trait whose control has a cell in its signature was refused only where a generic declaration was bound by the trait, and then in the words of [W16] for an extern control and a host, since the abstract instance holds the controls of a bound as signatures. [W16] keeps a cell out of the signature of a control of a capability since (core, section 12), and the reader refuses the trait where it is declared, a payload of an outcome that the control names included. Test `no_trait_is_implemented_for_a_type_that_holds_a_cell_w16` in `v2/tests/cells.rs` (oracle section 16.221). |
-| RS27 to RS67 | 41 faults in the meaning of names, found by Astra on 20 and 21 December 2026. Closed with tests in `v2/tests/modules.rs`, whose names end in the number of the finding (section 8): RS27, RS28, RS29, RS30, RS31, RS32, RS33, RS34, RS35, RS36, RS37, RS38, RS40, RS41, RS43, RS39, RS42, RS44, RS45, RS46, RS47, RS48, RS49, RS50, RS51, RS52, RS53, RS54, RS55, RS56, RS57, RS58, RS60, RS61, RS62, RS65, RS66, RS67. Open: RS59, RS63, RS64. |
+| RS27 to RS67 | 41 faults in the meaning of names, found by Astra on 20 and 21 December 2026. All closed with tests in `v2/tests/modules.rs`, whose names end in the number of the finding (section 8): RS27, RS28, RS29, RS30, RS31, RS32, RS33, RS34, RS35, RS36, RS37, RS38, RS40, RS41, RS43, RS39, RS42, RS44, RS45, RS46, RS47, RS48, RS49, RS50, RS51, RS52, RS53, RS54, RS55, RS56, RS57, RS58, RS59, RS60, RS61, RS62, RS63, RS64, RS65, RS66, RS67. RS59, RS63 and RS64 waited for the author, who answered on 22 December 2026. |
 | RS68 | A trait accepts a control with a callable parameter (section 8). Found and closed on 22 December 2026 with `a_control_of_a_trait_takes_no_callable_rs68`. |
 | RS69 | Messages showed names that the reader chose: `lib2__pack`, `trim_parameter` (section 8). Closed 22 December 2026 with three tests of `v2/tests/messages.rs`. |
 | RS70 | An error that the resolver found in an imported file was reported with the entry file's name (section 8). Found and closed 22 December 2026 with `an_error_of_an_imported_file_names_the_file_with_its_line_rs70`. |
@@ -9642,8 +9649,9 @@ measurements of the study of heads (16.604) are Astra's, not repeated.
 the reader gives names their meaning (oracle sections 16.607 to 16.616), and
 RS68, which came out of the breaks below. Astra found the 41 and drafted most of
 the repairs. They were read, corrected and tested again before they were
-committed. RS59, RS63 and RS64 need a decision about the language and stay open,
-as does RS69, the names that a message shows.
+committed. RS59, RS63 and RS64 needed a decision about the language and stayed open
+then, as did RS69, the names that a message shows. All four are closed since
+(section 8).
 
 Each commit has a strict run of its own on hosted Linux machines, with
 formatting, lints, every test, the conformance suite, the certificates and the
@@ -9783,5 +9791,6 @@ workarounds until phase 5.
 - **RS1.** A type parameter takes no bound on its kind. Generic code therefore moves an
   item where code for one `copy` type would copy it, and the heap of the library takes
   up to 1.64 times the time of a heap for one type (oracle, section 16.219).
-- **Questions with the author:** RS59, RS63 and RS64 (section 8), and proposals 1A and
-  1B of [the comparison](rattle-proposals.md).
+- **Questions for the author:** proposals 1A and 1B of
+  [the comparison](rattle-proposals.md), which are to be asked when the work on them is
+  scheduled.

@@ -10244,6 +10244,11 @@ impl Elaborator {
         if let Some(callable) = Self::callable_parameter(operation, scopes) {
             return matches!(callable.result, CallableResult::Control(_));
         }
+        // A control of the file or of the host comes before a built-in
+        // expression of its name, whichever that is.
+        if self.controls.contains_key(operation) {
+            return true;
+        }
         if self.functions.contains_key(operation)
             || matches!(operation, "trim" | "is_scalar_boundary")
         {
@@ -10257,9 +10262,7 @@ impl Elaborator {
         {
             return false;
         }
-        self.controls.contains_key(operation)
-            || modules::BUILTIN_OPERATIONS.contains(&operation)
-            || operation == "total_order"
+        modules::BUILTIN_OPERATIONS.contains(&operation) || operation == "total_order"
     }
 
     /// [U6] A control supplying the whole value has one alternative with
@@ -15142,7 +15145,7 @@ fn format_checked(source: &str, mut local: LocalCalls) -> Result<String, Error> 
                 aliases.insert(import.alias.clone());
             }
             TopDecl::Function(f, ..) => local.hide(&f.name),
-            TopDecl::Control(c) if c.external || c.name != "trim" => local.hide(&c.name),
+            TopDecl::Control(c) => local.hide(&c.name),
             _ => {}
         }
     }
@@ -17460,7 +17463,7 @@ fn format_simple_stmt_inline(stmt: &SurfaceStmt) -> String {
             }
             s.push_str(name);
             if let Some(ty) = ty {
-                s.push_str(&format!(": {ty}"));
+                s.push_str(&format!(": {}", format_surface_type(ty)));
             }
             s.push_str(&format!(" := capture {}", format_surface_call(call)));
             s
