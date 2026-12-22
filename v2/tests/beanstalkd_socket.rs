@@ -586,3 +586,29 @@ fn the_listener_shares_one_journal_across_a_producer_and_a_waiting_worker() {
         "16 runs with two clients and a shared journal, 32 sockets closed\n",
     );
 }
+
+#[test]
+fn a_failed_restart_reports_the_cause_and_every_cleanup_error() {
+    fixture(
+        "log_entry",
+        &[
+            "connection",
+            "read",
+            "write",
+            "wait",
+            "incoming",
+            "clock",
+            "alarm",
+            "process",
+            "drain",
+            "hangup",
+            "directory",
+            "writer",
+            "append",
+            "scan",
+            "segment",
+        ],
+        Some("applications/beanstalkd/server.rails"),
+        "80 queue entries kept the launch and cleanup results in order\n",
+    );
+}
