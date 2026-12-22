@@ -683,3 +683,12 @@ fn the_file_listener_announces_readiness_and_closes_after_the_workers() {
         24,
     );
 }
+
+#[test]
+fn read_named_jobs_from_ordered_files_and_stop_at_the_first_bad_frame() {
+    check_transport(
+        "tests/beanstalkd/log_loader.rails",
+        include_str!("beanstalkd/log_loader.rails"),
+        63,
+    );
+}
