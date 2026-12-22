@@ -1,0 +1,37 @@
+┄ Values narrower than 32 bits given to a C host, and `bool` payloads given
+┄ back to a C caller (review, RB4 and RB5).
+
+extern control widen(a: i8, b: u8, c: i16, d: u16, e: bool, f: i8)
+    ■ widened {a: i64, b: i64, c: i64, d: i64, e: i64, f: i64}
+    uses io
+
+┄ Each sum passes its type and is a value of it again.
+pub control passes(a: i8, b: u8, c: i16, d: u16)
+    ■ passed {a: i64, b: i64, c: i64, d: i64, e: i64, f: i64}
+    uses io
+│ ■ Δ widen(a +% a, b +% b, c +% c, d +% d, b +% b < b, a -% a)
+│ └ widened {a1, b1, c1, d1, e1, f1} → passed {a1, b1, c1, d1, e1, f1}
+╵
+
+┄ And a value that comes from memory.
+pub control lends(values: &[i8], lengths: &[u16])
+    ■ passed {a: i64, d: i64} │ empty
+    uses io
+│ ? len(values) = 0 ∨ len(lengths) = 0 → ■ empty
+│ Δ widen(values[0], 0, 0, lengths[0], true, values[0]): widened {a, b, c, d, e, f}
+│ ■ passed {a, d}
+╵
+
+pub control answers(n: u32) ■ low {even: bool, small: bool} │ high {even: bool} │ none
+│ ? n = 0 → ■ none
+│ ? n < 100 → ■ low {n mod 2 = 0, n < 10}
+│ ■ high {n mod 2 = 0}
+╵
+
+//! check
+//! run passes(100, 200, 30000, 60000) with [widen -> widened {-56, 144, -5536, 54464, 1, 0}] => done passed {-56, 144, -5536, 54464, 1, 0} trace [widen(-56, 144, -5536, 54464, true, 0) -> widened {-56, 144, -5536, 54464, 1, 0}]
+//! run lends([-3], [65535]) with [widen -> widened {-3, 0, 0, 65535, 1, -3}] => done passed {-3, 65535} trace [widen(-3, 0, 0, 65535, true, -3) -> widened {-3, 0, 0, 65535, 1, -3}]
+//! run lends([], []) => done empty
+//! run answers(4) => done low {true, true}
+//! run answers(101) => done high {false}
+//! run answers(0) => done none
