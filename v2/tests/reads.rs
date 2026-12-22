@@ -20,15 +20,17 @@ fn program(source: &str) -> villanelle_v2::typed::Program {
 /// The program runs as its directives say, the checker accepts it within
 /// [`STEPS`], and each reading follows from the definitions of the names.
 fn done_and_accepted(source: &str) {
-    let report = script::check_surface(source);
+    accepted(source, &script::check_surface(source), &program(source));
+}
+
+fn accepted(source: &str, report: &script::Report, program: &villanelle_v2::typed::Program) {
     assert!(
         report.failures.is_empty() && report.runs > 0 && report.stuck.is_empty(),
         "{source}\n{:?}",
         report.failures
     );
     assert_eq!(report.compared, report.runs);
-    let program = program(source);
-    let checked = facts::with_step_limit(STEPS, || check::check(&program))
+    let checked = facts::with_step_limit(STEPS, || check::check(program))
         .unwrap_or_else(|error| panic!("{source}\n{error}"));
     checked.revalidate().unwrap();
     let proved = checked
@@ -278,6 +280,35 @@ pub control trial(v: [u8], n: u32) ■ result {n: u8} │ refused
         "X7 E-Index",
         12,
     );
+}
+
+/// `t.true` is the only answer that a run can give, so `m` is there after it.
+/// Its length is read on every history, and the proof of that needs the
+/// contract.
+#[test]
+fn a_name_is_read_where_the_checker_proved_that_it_is_there_rc58() {
+    let source = "\
+control c(x : u8, y : [i16]) ⊢ x ≥ 1 ∧ len(y) = 3 ■ { some {n : usize} }
+⊤ ▷ t : ? x ≥ 1
+t.true ▷ ~m : [i16] := y
+⊤ ▷ m[1] ← 4
+⊤ ▷ ⊢ len(m) = 3
+⊤ ▷ ■ some {len(m)}
+
+//! run c(1, [1, 2, 3]) => done some {3}
+";
+    let load = |source: &str| villanelle_v2::load(source).expect("a program");
+    accepted(source, &script::check(source), &load(source));
+    // Without the contract there is a run without `m`.
+    let source = source.replace("x ≥ 1 ∧ len(y)", "len(y)").replace(
+        "c(1, [1, 2, 3]) => done some {3}",
+        "c(0, [1, 2, 3]) => stuck X2 E-Var",
+    );
+    let report = script::check(&source);
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    assert_eq!(report.stuck.len(), 1);
+    let refused = check::check(&load(&source)).err().expect("a refusal");
+    assert_eq!((refused.clause, refused.line), ("O2", 4), "{refused}");
 }
 
 /// The readings of a program that the checker accepts, each proved.

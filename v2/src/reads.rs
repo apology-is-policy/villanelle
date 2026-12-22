@@ -57,6 +57,9 @@ pub(crate) struct Reads {
     defined: HashSet<Reading>,
     /// The lengths that [`Solver::tie_length`] has tied.
     tied: HashSet<TermId>,
+    /// The facts and the definitions that this module stated, by their
+    /// positions. The proof of the readings leaves them out.
+    stated: HashSet<(usize, usize)>,
 }
 
 impl Solver {
@@ -103,7 +106,7 @@ impl Solver {
         let read = self.read_length(before);
         let own = self.intern_term(AtomTerm::Len(before.clone()));
         if own != read && self.reads.tied.insert(own) {
-            self.add_def_linear(bdd::TRUE, own, LinearTerm::var(read));
+            self.state(bdd::TRUE, own, LinearTerm::var(read));
         }
     }
 
@@ -136,8 +139,15 @@ impl Solver {
             let term = self.component_term(there.clone());
             let term = self.measured(term, length);
             self.define_component(&there, length);
-            self.add_def_linear(histories, own, term);
+            self.state(histories, own, term);
         }
+    }
+
+    /// States on `histories` what a component or a length is.
+    fn state(&mut self, histories: Formula, of: TermId, is: LinearTerm) {
+        let at = (self.facts.len(), self.definitions.len());
+        self.reads.stated.insert(at);
+        self.add_def_linear(histories, of, is);
     }
 
     fn measured(&mut self, term: LinearTerm, length: bool) -> LinearTerm {
@@ -241,55 +251,84 @@ impl Solver {
     }
 
     /// Proves each reading that gave another term than the one that was
-    /// asked for, and says how many there were. The premises are the
-    /// definitions of the names and no other fact of the body: what this
-    /// module stated of a component is left out. A reading that is proved
-    /// is a fact for those that rest on it. It holds on the histories on
-    /// which its term is current: those of the definitions of a name, and
-    /// for a field or a write to an element those of the term it is made
-    /// of. For the tests.
+    /// asked for, and says how many there were ([`ReadingProof`]).
     pub(crate) fn prove_readings(&self) -> Result<usize, String> {
-        let mut solver = self.clone();
-        solver.facts.clear();
-        for (guard, id, value) in std::mem::take(&mut solver.definitions) {
-            if let (AtomTerm::Var { .. }, DefRhs::Linear(value)) = (&self.terms[id], value) {
-                solver.add_def_linear(guard, id, value);
+        let (facts, given): (HashSet<_>, HashSet<_>) = self.reads.stated.iter().copied().unzip();
+        let without = |stated: &HashSet<usize>, all: usize| {
+            let kept = (0..all).filter(|at| !stated.contains(at));
+            kept.collect::<Vec<_>>()
+        };
+        let facts = without(&facts, self.facts.len());
+        let given = without(&given, self.definitions.len());
+        let given: Vec<_> = given
+            .iter()
+            .map(|&at| self.definitions[at].clone())
+            .collect();
+        let mut definitions: HashMap<TermId, Vec<(Formula, LinearTerm)>> = HashMap::new();
+        for (guard, id, value) in &given {
+            if let (AtomTerm::Var { .. }, DefRhs::Linear(value)) = (&self.terms[*id], value) {
+                let values = definitions.entry(*id).or_default();
+                values.push((*guard, value.clone()));
             }
         }
+        let mut proof = ReadingProof {
+            solver: self.clone(),
+            facts: facts.iter().map(|&at| self.facts[at]).collect(),
+            given,
+            definitions,
+            conditionals: self.conditionals.values().copied().collect(),
+            proved: HashMap::new(),
+        };
         let readings: Vec<Reading> = self.reads.settled.borrow().keys().cloned().collect();
-        let (mut met, mut proved) = (HashMap::new(), 0);
         for reading in readings {
-            solver.prove_reading(reading, &mut met, &mut proved)?;
+            proof.prove(reading)?;
         }
-        Ok(proved)
+        Ok(proof.proved.len())
     }
+}
 
-    /// The histories on which the reading is proved.
-    fn prove_reading(
-        &mut self,
-        reading: Reading,
-        met: &mut HashMap<Reading, Formula>,
-        proved: &mut usize,
-    ) -> Result<Formula, String> {
-        if let Some(histories) = met.get(&reading) {
-            return Ok(*histories);
+/// The proof of the readings of a body, for the tests. The premises of a
+/// reading are the definitions of its name, or what was proved of the term
+/// that it is made of. No fact that this module stated is among them.
+struct ReadingProof {
+    solver: Solver,
+    /// The facts of the body and its definitions, without those that this
+    /// module stated.
+    facts: Vec<Formula>,
+    given: Vec<(Formula, TermId, DefRhs)>,
+    /// What each name was defined as.
+    definitions: HashMap<TermId, Vec<(Formula, LinearTerm)>>,
+    /// The names of conditional terms.
+    conditionals: HashSet<TermId>,
+    /// The readings that are proved: the histories on which each holds,
+    /// and what it says there.
+    proved: HashMap<Reading, (Formula, Formula)>,
+}
+
+impl ReadingProof {
+    /// A reading holds on the histories on which its term is current. For
+    /// a name these are the histories of its definitions, and each value of
+    /// the name has to have the reading on all the histories on which it is
+    /// the value, but for those that the facts of the body exclude: a value
+    /// is read where the checker has proved that it is there ([N2]). For a
+    /// field, a constructor term or a write to an element they are those of
+    /// the term it is made of, and for a conditional those of the branch
+    /// that is taken.
+    fn prove(&mut self, reading: Reading) -> Result<(Formula, Formula), String> {
+        if let Some(known) = self.proved.get(&reading) {
+            return Ok(*known);
         }
         let (id, path, length) = reading.clone();
-        let Some(found) = self.reads.settled.borrow().get(&reading).cloned() else {
-            return Ok(bdd::TRUE);
-        };
         let here = Component {
             base: LinearTerm::var(id),
             path: path.clone(),
         };
-        if found == here {
-            return Ok(bdd::TRUE);
-        }
-        // Those of the definitions, for a name. Each of its values has to
-        // have the reading on all the histories on which it is the value.
-        let mut defined = None;
+        let found = self.solver.reads.settled.borrow().get(&reading).cloned();
+        let Some(found) = found.filter(|found| *found != here) else {
+            return Ok((bdd::TRUE, bdd::TRUE));
+        };
         let mut parts = Vec::new();
-        match (&self.terms[id], path.as_slice()) {
+        match (&self.solver.terms[id], path.as_slice()) {
             (
                 AtomTerm::Field {
                     base,
@@ -301,48 +340,87 @@ impl Solver {
             ) => {
                 let mut whole = vec![(*struct_id, *field_idx)];
                 whole.extend(&path);
-                parts.push((base.clone(), whole));
+                parts.push((bdd::TRUE, base.clone(), whole));
             }
             (AtomTerm::StructCtor(_, fields), [first, rest @ ..]) => {
-                parts.push((fields[first.1].clone(), rest.to_vec()));
+                parts.push((bdd::TRUE, fields[first.1].clone(), rest.to_vec()));
             }
-            (AtomTerm::Update { base, .. }, []) => parts.push((base.clone(), Vec::new())),
+            (AtomTerm::Update { base, .. }, []) => {
+                parts.push((bdd::TRUE, base.clone(), Vec::new()));
+            }
             _ => {
-                let values = self.reads.values.get(&id).cloned().unwrap_or_default();
-                let mut histories = bdd::FALSE;
+                let values = self.definitions.get(&id).cloned().unwrap_or_default();
                 for (there, value) in values {
-                    histories = self.bdd.or(histories, there);
-                    parts.push((value, path.clone()));
+                    parts.push((there, value, path.clone()));
                 }
-                defined = Some(histories);
             }
         }
-        let mut current = bdd::TRUE;
-        for (part, path) in parts {
+        let is_name = matches!(self.solver.terms[id], AtomTerm::Var { .. })
+            && !self.conditionals.contains(&id);
+        let mut histories = bdd::FALSE;
+        let mut premises = Vec::new();
+        for (there, part, path) in parts {
+            let mut current = there;
             if let Some(part) = part.as_var() {
-                current = self.prove_reading((part, path, length), met, proved)?;
+                let (holds, says) = self.prove((part, path, length))?;
+                premises.push((holds, says));
+                if is_name {
+                    let never = self.solver.bdd.minus(there, holds);
+                    self.exclude(never).map_err(|error| {
+                        format!("a value of {:?}: {error}", self.solver.terms[id])
+                    })?;
+                    premises.push((never, bdd::FALSE));
+                } else {
+                    current = self.solver.bdd.and(there, holds);
+                }
             }
+            histories = self.solver.bdd.or(histories, current);
         }
-        let histories = defined.unwrap_or(current);
-        let own = self.component_term(here);
-        let own = self.measured(own, length);
-        let term = self.component_term(found);
-        let term = self.measured(term, length);
-        let equal = self.eq(&own, &term);
-        let differs = self.bdd.not(equal);
-        let goal = self.bdd.and(histories, differs);
-        match self.decide(goal, &[], false) {
-            Decision::Proved(certificate) => {
-                Kernel::new().validate(&self.query(goal), &certificate)?;
-            }
-            Decision::Limit { steps } => {
-                return Err(format!("{own:?} as {term:?} takes more than {steps} steps"));
-            }
-            _ => return Err(format!("{own:?} is not {term:?}")),
+        let solver = &mut self.solver;
+        solver.facts.clear();
+        solver.definitions.clear();
+        for (holds, says) in premises {
+            solver.add_fact(holds, says);
         }
-        self.add_fact(histories, equal);
-        met.insert(reading, histories);
-        *proved += 1;
-        Ok(histories)
+        for (guard, value) in self.definitions.get(&id).cloned().unwrap_or_default() {
+            solver.add_def_linear(guard, id, value);
+        }
+        let own = solver.component_term(here);
+        let own = solver.measured(own, length);
+        let term = solver.component_term(found);
+        let term = solver.measured(term, length);
+        let equal = solver.eq(&own, &term);
+        let differs = solver.bdd.not(equal);
+        let goal = solver.bdd.and(histories, differs);
+        let shown = |of: &LinearTerm| match of.as_var() {
+            Some(id) => format!("{id} = {:?}", solver.terms[id]),
+            None => format!("{of:?}"),
+        };
+        let what = format!("{} read as {}", shown(&own), shown(&term));
+        prove_without_model(solver, goal).map_err(|error| format!("{what}: {error}"))?;
+        self.proved.insert(reading, (histories, equal));
+        Ok((histories, equal))
+    }
+
+    /// Proves from the facts of the body that a run has none of `histories`.
+    fn exclude(&mut self, histories: Formula) -> Result<(), String> {
+        if histories == bdd::FALSE {
+            return Ok(());
+        }
+        self.solver.facts.clone_from(&self.facts);
+        self.solver.definitions.clone_from(&self.given);
+        prove_without_model(&mut self.solver, histories)
+            .map_err(|error| format!("is read where it may not be: {error}"))
+    }
+}
+
+/// Proves with the solver, and validates in the kernel, that `goal` has no
+/// model.
+fn prove_without_model(solver: &mut Solver, goal: Formula) -> Result<(), String> {
+    match solver.decide(goal, &[], false) {
+        Decision::Proved(certificate) => Kernel::new().validate(&solver.query(goal), &certificate),
+        Decision::Limit { steps } => Err(format!("past {steps} steps")),
+        Decision::Refuted(_) => Err("is not so".to_string()),
+        Decision::Fault(fault) => Err(fault),
     }
 }
