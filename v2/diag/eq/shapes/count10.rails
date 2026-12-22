@@ -1,0 +1,16 @@
+struct row {payload: [u8], count: u32}
+
+control work(x: &~row, b1: bool, b2: bool, b3: bool, b4: bool, b5: bool, b6: bool, b7: bool, b8: bool, b9: bool, b10: bool) ■ done │ invalid
+│ ? len(x.payload) ≠ 2 ∨ x.count > 1000 → ■ invalid
+│ ? b1 → x.count ← x.count + 1
+│ ? b2 → x.count ← x.count + 1
+│ ? b3 → x.count ← x.count + 1
+│ ? b4 → x.count ← x.count + 1
+│ ? b5 → x.count ← x.count + 1
+│ ? b6 → x.count ← x.count + 1
+│ ? b7 → x.count ← x.count + 1
+│ ? b8 → x.count ← x.count + 1
+│ ? b9 → x.count ← x.count + 1
+│ ? b10 → x.count ← x.count + 1
+│ ■ done
+╵
