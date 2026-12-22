@@ -1,4 +1,5 @@
 import "log_retained.rails" as files
+import "log_stats.rails" as stats
 
 extern control queue_retire(number: u32, keep: u32) ■ removed │ failed
     uses file.write
@@ -25,4 +26,20 @@ pub control retire(state: &~files.history, current: u32, keep: u32)
 │ ║ └ failed → ■ failed {number, count}
 │ ║ Δ files.advance(~state, current, number): removed │ inconsistent → ■ inconsistent
 │ ║ ↑ clean(count + 1)
+╵
+
+┄ The stopping point comes from the live jobs. Keep the oldest
+┄ file still on disk in the sample, including after a refusal.
+pub control report(state: &~files.history, sample: &~stats.sample, keep: u32)
+    ■ cleared {removed: u32} │ deferred {number: u32, removed: u32}
+    ■ inconsistent
+    uses file.write
+│ Δ retire(~state, sample.current, keep)
+│ ├ retired {removed, left} →
+│ │ ┆ sample.oldest ← keep
+│ │ ┆ ■ cleared {removed}
+│ ├ failed {number, removed} →
+│ │ ┆ sample.oldest ← number
+│ │ ┆ ■ deferred {number, removed}
+│ └ inconsistent → ■ inconsistent
 ╵

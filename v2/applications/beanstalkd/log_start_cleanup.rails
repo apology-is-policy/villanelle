@@ -20,12 +20,6 @@ pub control clean(common: &cell<session.queue>, group: &cell<journal.journal>)
 │ └ disk {w, history}
 │ ? w.first ≠ q.files.current ∨ w.limit ≠ q.files.size → ■ inconsistent
 │ ? history.base ≠ w.first ∨ history.offset ≠ 0 → ■ inconsistent
-│ Δ retire.retire(~history, w.first, q.files.oldest)
-│ ├ retired {removed, left} → ■ cleared {removed}
-│ ├ failed {number, removed} →
-│ │ ┆ ┄ Report the oldest file still present. A later restart
-│ │ ┆ ┄ computes the live minimum again from the surviving files.
-│ │ ┆ q.files.oldest ← number
-│ │ ┆ ■ deferred {number, removed}
-│ └ inconsistent            → ■ inconsistent
+│ keep := q.files.oldest
+│ forward retire.report(~history, ~q.files, keep)
 ╵

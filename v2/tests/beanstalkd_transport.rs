@@ -1181,3 +1181,12 @@ fn count_the_surviving_prefix_and_each_writer_once_before_copying() {
         192,
     );
 }
+
+#[test]
+fn report_the_oldest_file_still_present_and_retry_only_the_suffix() {
+    check_transport(
+        "tests/beanstalkd/log_retire_report.rails",
+        include_str!("beanstalkd/log_retire_report.rails"),
+        83,
+    );
+}
