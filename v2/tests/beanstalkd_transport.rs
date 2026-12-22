@@ -984,6 +984,17 @@ fn a_failed_change_stops_later_touches_and_deletions() {
     );
 }
 
+/// Two jobs, a change of one, a deletion and a third job in the free slot. The
+/// sizes in the file are worked out by hand.
+#[test]
+fn each_record_of_a_server_is_charged_to_its_job_or_ends_the_charge() {
+    check_transport(
+        "tests/beanstalkd/log_listed.rails",
+        include_str!("beanstalkd/log_listed.rails"),
+        16,
+    );
+}
+
 #[test]
 fn a_batch_writes_only_the_kicks_from_its_selected_queue() {
     check_transport(

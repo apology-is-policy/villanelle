@@ -731,6 +731,9 @@ gets `OUT_OF_MEMORY`.
   more: the oldest ones, up to the first that holds the body of a job. If a file
   cannot be removed, it and all later ones stay and the server starts all the same.
   Nothing is removed while the server runs, as the original does.
+- *Deadlines in the log.* A record has a deadline if the job is delayed, and 0
+  otherwise. The original leaves the last deadline that the job had. Neither server
+  reads the field of a job that is not delayed.
 - *A killed server.* A record that was not finished is ignored at the next
   start. No client had an answer for it.
 - *Damaged files.* Any other fault stops the start with the name of the file and
