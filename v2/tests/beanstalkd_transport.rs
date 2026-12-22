@@ -908,7 +908,7 @@ fn reserve_the_pending_upload_before_making_its_ticket_live() {
     check_transport(
         "tests/beanstalkd/log_upload.rails",
         include_str!("beanstalkd/log_upload.rails"),
-        70,
+        71,
     );
 }
 

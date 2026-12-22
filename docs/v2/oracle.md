@@ -21572,7 +21572,7 @@ BREAKS-B580-CP9 Drafted by Astra.
   its log off, warns and goes on: a client of the port is never told `INSERTED`
   for a job that a restart loses.
 
-Fixtures: `log_insert` (120 cases), `log_journal` (69), `log_upload` (70) and
+Fixtures: `log_insert` (120 cases), `log_journal` (69), `log_upload` (71) and
 `log_clients` (80, two producers in both orders). `log_real_put` writes,
 restarts and writes again, and `log_real_put.sh` lets the original read the
 result. The server itself does not open a log yet.

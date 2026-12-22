@@ -25,6 +25,22 @@ pub control setup(name: &string, delay: u32, limit: u32)
 │ └ inconsistent → ■ broken
 ╵
 
+┄ Kind 6 removes the tube and leaves its job.
+control harm(q: &~session.queue, damage: u8) ■ done │ broken
+│ ? damage = 1 → q.files.current ← 7
+│ ? damage = 2 → q.files.size ← 1
+│ ? damage = 3 → q.tubes.states ← []
+│ ? damage = 4 →
+│ ┆ ? len(q.tubes.labels) < 2 → ■ broken
+│ ┆ q.tubes.labels[1].name ← ""
+│ ? damage = 6 →
+│ ┆ ? len(q.tubes.labels) < 2 ∨ len(q.tubes.states) < 2 → ■ broken
+│ ┆ q.tubes.labels[1].at ← usize.max
+│ ┆ q.tubes.labels[1].name ← ""
+│ ┆ q.tubes.states[1].number ← 0
+│ ■ done
+╵
+
 pub control book(
     name: &string, delay: u32, now: i64, bytes: usize, limit: u32, prior: u64, damage: u8
 )
@@ -32,12 +48,7 @@ pub control book(
     ■ broken
     uses file.write
 │ Δ setup(name, delay, limit): made {~q, ticket} │ broken → ■ broken
-│ ? damage = 1 → q.files.current ← 7
-│ ? damage = 2 → q.files.size ← 1
-│ ? damage = 3 → q.tubes.states ← []
-│ ? damage = 4 →
-│ ┆ ? len(q.tubes.labels) < 2 → ■ broken
-│ ┆ q.tubes.labels[1].name ← ""
+│ Δ harm(~q, damage): done │ broken → ■ broken
 │ key := ? damage = 5 → jobs.ticket {2, ticket.slot} │ ticket
 │ Δ series.restore(8, limit, prior)
 │ ├ opened {~w}
@@ -123,6 +134,7 @@ pub control book(
 //! run book("blue", 5, 7, 2, 180, 4, 3) with [queue_writer_create -> created {queue_writer#8113}; queue_writer_create -> created {queue_writer#8096}; queue_writer_close -> closed; queue_writer_close -> closed] => done seen {1, 99, 0, 0, [8, 180, 4, 168, 4, 168], 0} trace [queue_writer_create(8, 180, [7, 0, 0, 0]) -> created {queue_writer#8113}; queue_writer_create(9, 180, [7, 0, 0, 0]) -> created {queue_writer#8096}; queue_writer_close(queue_writer#8113, false) -> closed; queue_writer_close(queue_writer#8096, false) -> closed]
 //! run book("blue", 5, 7, 2, 180, 4, 4) with [queue_writer_create -> created {queue_writer#8113}; queue_writer_create -> created {queue_writer#8096}; queue_writer_close -> closed; queue_writer_close -> closed] => done seen {1, 99, 0, 0, [8, 180, 4, 168, 4, 168], 0} trace [queue_writer_create(8, 180, [7, 0, 0, 0]) -> created {queue_writer#8113}; queue_writer_create(9, 180, [7, 0, 0, 0]) -> created {queue_writer#8096}; queue_writer_close(queue_writer#8113, false) -> closed; queue_writer_close(queue_writer#8096, false) -> closed]
 //! run book("blue", 5, 7, 2, 180, 4, 5) with [queue_writer_create -> created {queue_writer#8113}; queue_writer_create -> created {queue_writer#8096}; queue_writer_close -> closed; queue_writer_close -> closed] => done seen {6, 99, 0, 0, [8, 180, 4, 168, 4, 168], 0} trace [queue_writer_create(8, 180, [7, 0, 0, 0]) -> created {queue_writer#8113}; queue_writer_create(9, 180, [7, 0, 0, 0]) -> created {queue_writer#8096}; queue_writer_close(queue_writer#8113, false) -> closed; queue_writer_close(queue_writer#8096, false) -> closed]
+//! run book("blue", 5, 7, 2, 180, 4, 6) with [queue_writer_create -> created {queue_writer#8113}; queue_writer_create -> created {queue_writer#8096}; queue_writer_close -> closed; queue_writer_close -> closed] => done seen {1, 99, 0, 0, [8, 180, 4, 168, 4, 168], 0} trace [queue_writer_create(8, 180, [7, 0, 0, 0]) -> created {queue_writer#8113}; queue_writer_create(9, 180, [7, 0, 0, 0]) -> created {queue_writer#8096}; queue_writer_close(queue_writer#8113, false) -> closed; queue_writer_close(queue_writer#8096, false) -> closed]
 //! run book("blue", 0, 9223372036854775807, 2, 180, 3, 0) with [queue_writer_create -> created {queue_writer#8113}; queue_writer_create -> created {queue_writer#8096}; queue_writer_create -> created {queue_writer#8079}; queue_writer_create -> created {queue_writer#8062}; queue_writer_close -> closed; queue_writer_create -> created {queue_writer#8045}; queue_writer_close -> closed; queue_writer_close -> closed; queue_writer_close -> closed; queue_writer_close -> closed] => done seen {0, 1, 0, 0, [10, 180, 4, 176, 4, 168, 4, 84], 0} trace [queue_writer_create(8, 180, [7, 0, 0, 0]) -> created {queue_writer#8113}; queue_writer_create(9, 180, [7, 0, 0, 0]) -> created {queue_writer#8096}; queue_writer_create(10, 180, [7, 0, 0, 0]) -> created {queue_writer#8079}; queue_writer_create(11, 180, [7, 0, 0, 0]) -> created {queue_writer#8062}; queue_writer_close(queue_writer#8113, true) -> closed; queue_writer_create(12, 180, [7, 0, 0, 0]) -> created {queue_writer#8045}; queue_writer_close(queue_writer#8096, true) -> closed; queue_writer_close(queue_writer#8079, false) -> closed; queue_writer_close(queue_writer#8062, false) -> closed; queue_writer_close(queue_writer#8045, false) -> closed]
 //! run book("blue", 1, 9223372035854775807, 2, 180, 3, 0) with [queue_writer_create -> created {queue_writer#8113}; queue_writer_create -> created {queue_writer#8096}; queue_writer_create -> created {queue_writer#8079}; queue_writer_create -> created {queue_writer#8062}; queue_writer_close -> closed; queue_writer_create -> created {queue_writer#8045}; queue_writer_close -> closed; queue_writer_close -> closed; queue_writer_close -> closed; queue_writer_close -> closed] => done seen {0, 1, 0, 0, [10, 180, 4, 176, 4, 168, 4, 84], 0} trace [queue_writer_create(8, 180, [7, 0, 0, 0]) -> created {queue_writer#8113}; queue_writer_create(9, 180, [7, 0, 0, 0]) -> created {queue_writer#8096}; queue_writer_create(10, 180, [7, 0, 0, 0]) -> created {queue_writer#8079}; queue_writer_create(11, 180, [7, 0, 0, 0]) -> created {queue_writer#8062}; queue_writer_close(queue_writer#8113, true) -> closed; queue_writer_create(12, 180, [7, 0, 0, 0]) -> created {queue_writer#8045}; queue_writer_close(queue_writer#8096, true) -> closed; queue_writer_close(queue_writer#8079, false) -> closed; queue_writer_close(queue_writer#8062, false) -> closed; queue_writer_close(queue_writer#8045, false) -> closed]
 //! run book("blue", 1, 9223372036854775807, 2, 180, 3, 0) with [queue_writer_create -> created {queue_writer#8113}; queue_writer_create -> created {queue_writer#8096}; queue_writer_close -> closed; queue_writer_close -> closed] => done seen {7, 99, 0, 0, [8, 180, 4, 168, 4, 84], 0} trace [queue_writer_create(8, 180, [7, 0, 0, 0]) -> created {queue_writer#8113}; queue_writer_create(9, 180, [7, 0, 0, 0]) -> created {queue_writer#8096}; queue_writer_close(queue_writer#8113, false) -> closed; queue_writer_close(queue_writer#8096, false) -> closed]
