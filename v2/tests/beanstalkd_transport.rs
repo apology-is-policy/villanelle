@@ -1108,7 +1108,7 @@ fn the_sync_clock_is_checked_only_after_a_write() {
     check_transport(
         "tests/beanstalkd/log_sync.rails",
         include_str!("beanstalkd/log_sync.rails"),
-        82,
+        87,
     );
 }
 
@@ -1198,7 +1198,7 @@ fn keep_the_first_failed_file_and_every_later_file_before_serving() {
     check_transport(
         "tests/beanstalkd/log_start_cleanup.rails",
         include_str!("beanstalkd/log_start_cleanup.rails"),
-        26,
+        34,
     );
 }
 
