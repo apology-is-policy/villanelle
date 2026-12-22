@@ -2673,7 +2673,7 @@ fn an_associated_type_given_by_its_own_name_keeps_the_rules_of_that_type_rs33() 
             "bag",
             "u32",
             "U24",
-            "`bag` is generic",
+            "is generic, and a type names it with its types",
         ),
         (
             "view struct bag {n:&u32}",
