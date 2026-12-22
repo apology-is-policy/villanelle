@@ -21380,6 +21380,32 @@ sockets. The other nine concern the log. BOTH-B580-CP1
 BREAKS-B580-CP1 Drafted by Astra. Taking an abandoned name was added in the
 review: the draft refused it.
 
+### 16.618 A log with several tubes is read into one order, 22 December 2026
+
+Reading the log at a start so far gave every job to the first tube. A full
+record names its tube, and this is the first of nine steps that let a restart
+bring back named tubes and open the files for writing again. The server does
+not use the log yet.
+
+- *One order.* `replay.rails` keeps the jobs of all files in the order of
+  their first full records, over the links that the buried lists use later.
+  An ID is looked up once, and a mapping that the pool does not confirm stops
+  the reading.
+- *Names.* `log_jobs.rails` gives a job the tube of its first full record. A
+  later full record with another name changes the job and not its tube. After a
+  deletion the next full record chooses again, and a tube goes with its last
+  job. `log_name_change.rs` runs eight such files on the original, which does
+  the same. No server writes them: a job keeps its tube for life.
+- *Queues.* `log_tubes.rails` takes the jobs out of that order and puts each
+  into the ready, delayed or buried queue of its tube, with one reading of the
+  clock for all. Nothing is given to a caller unless every job was placed and
+  the counters of every tube agree.
+
+Five fixtures: `log_jobs` (25 cases), `log_walk` (35), `log_names` (88),
+`log_change` (47) and `log_finish` (32).
+
+BREAKS-B580-CP2 Drafted by Astra.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
