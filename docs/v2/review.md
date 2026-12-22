@@ -8153,6 +8153,8 @@ lines that note the declaration showed the same day that the errors of a
 declaration of the host still named no file, since such a declaration keeps its name
 in the core. They do now, and `an_error_in_any_kind_of_declaration_names_its_file_rs70`
 has a program for each kind of declaration and each pass that can refuse one.
+An implementation is of its own file, also where its trait is of another
+(`a_message_about_an_implementation_is_about_its_own_file_rs70`).
 
 **RS71. A directive cannot write some types as its file does.** *Closed.* Found
 on 22 December 2026 with RS69. A value of an imported type had to be written by

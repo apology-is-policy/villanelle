@@ -217,6 +217,40 @@ pub control open<t>(b: bag<t>) ■ got {v: t}
     ]);
 }
 
+/// A message of the reader about an imported file writes the names of that file
+/// as the file does, and not as the entry file would (`unit.half`).
+#[test]
+fn a_message_of_the_reader_writes_names_as_the_file_it_is_about_rs69() {
+    let with = |line: &str| {
+        let more = format!(
+            "\npub control twice(p: pack) ■ low {{v: u32}} │ none\n│ {line}\n│ ■ none\n╵\n\n\
+             control sides(p: pack) ■ low {{v: u32}} │ high\n│ ■ high\n╵\n"
+        );
+        vec![
+            ("entry.rails", entry("│ ■ answer {7}")),
+            ("lib/unit.rails", format!("{UNIT}{more}")),
+        ]
+    };
+    compare(&[
+        (
+            with("v := sides(p)"),
+            "line 14: in `lib/unit.rails`: `v := sides(…)` binds the one field of the one alternative of an operation that has exactly that, and `sides` has 2 alternatives; decide it with `Δ` [U6]",
+        ),
+        (
+            with("Δ sides(p): low {v} │ high → ■ high"),
+            "line 14: in `lib/unit.rails`: `high` is not an alternative of `twice` [U15]",
+        ),
+        (
+            with("forward sides(p)"),
+            "line 14: in `lib/unit.rails`: `forward sides` requires `high` to be an own entry of `twice` [U14]",
+        ),
+        (
+            with("v: bag<u8, u8> := 1"),
+            "line 14: in `lib/unit.rails`: `bag` takes 1 types, and 2 are given [U24]",
+        ),
+    ]);
+}
+
 /// The resolver goes through the declarations of all files kind by kind, and
 /// says of each error which declaration it is about.
 #[test]
@@ -457,6 +491,55 @@ implement measure for up_to
         (
             files(rule),
             "unit.measure⟨unit.up_to⟩.size:16: precondition of `floor` may not hold [P3] \
+             — on the entry history with value = 1",
+        ),
+    ]);
+}
+
+/// The control of an implementation has a name that begins with its trait's, and
+/// a message about it is about the file of the implementation, not the trait's.
+#[test]
+fn a_message_about_an_implementation_is_about_its_own_file_rs70() {
+    let with = |line: &str| {
+        let rule = format!(
+            "\
+import \"unit.rails\" as unit
+
+pub struct up_to {{limit: u8}}
+
+pub control floor(x: u8) ⊢ x ≥ 1 ■ got {{v: u8}}
+│ ■ got {{x - 1}}
+╵
+
+implement unit.measure for up_to
+│ control size(rule: &self, value: u8) ■ small │ large {{excess: u8}}
+│ │ ? value ≤ rule.limit → ■ small
+│ │ {line}
+│ ╵
+╵
+"
+        );
+        let measure = "\
+pub trait measure
+│ control size(rule: &self, value: u8) ■ small │ large {excess: u8}
+╵
+";
+        let entry = entry("│ ■ answer {1}").replace("lib/unit.rails", "lib/rule.rails");
+        vec![
+            ("entry.rails", entry),
+            ("lib/rule.rails", rule),
+            ("lib/unit.rails", measure.to_string()),
+        ]
+    };
+    compare(&[
+        (with("■ large {value - rule.limit}"), "accepted"),
+        (
+            with("■ large {value - rule.top}"),
+            "line 12: in `lib/rule.rails`: struct `up_to` has no field `top` [C1]",
+        ),
+        (
+            with("Δ floor(value - value): got {v} → ■ large {v}"),
+            "unit.measure⟨unit.up_to⟩.size:12: precondition of `floor` may not hold [P3] \
              — on the entry history with value = 1",
         ),
     ]);
