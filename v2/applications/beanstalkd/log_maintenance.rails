@@ -1,0 +1,50 @@
+import "log_budget.rails" as budget
+import "log_retained.rails" as retained
+import "log_retire.rails" as retire
+import "log_stats.rails" as stats
+import "log_tail.rails" as tail
+import "log_writers.rails" as series
+
+┄ Take the allowance once before the first copy. Each open
+┄ successor contributes its capacity. Sealed files count even
+┄ when an earlier failed removal kept them in the directory.
+pub control allowance(w: &series.writers, state: &retained.history, alive: u64, jobs: u64)
+    ■ steps {attempts: u64} │ inconsistent
+│ Δ tail.last(w): found {at, last} │ inconsistent → ■ inconsistent
+│ ? last < w.first → ■ inconsistent
+│ Δ retained.read(state, w.first)
+│ ├ head {number, sealed}
+│ └ inconsistent → ■ inconsistent
+│ forward budget.allowance(sealed, last - w.first + 1, w.limit, alive, jobs)
+╵
+
+┄ The caller knows the number of the oldest live full record.
+┄ Without jobs it supplies the current writer. Check the counts
+┄ before removing a file. If the head advances, the available
+┄ capacity falls. No copy may pass a failed removal.
+pub control prepare(
+    w: &series.writers,
+    state: &~retained.history,
+    sample: &~stats.sample,
+    keep: u32,
+    alive: u64,
+    jobs: u64
+)
+    ■ ready {removed: u32, attempts: u64}
+    ■ deferred {number: u32, removed: u32}
+    ■ inconsistent
+    uses file.write
+│ ? sample.current ≠ w.first ∨ sample.size ≠ w.limit → ■ inconsistent
+│ ? jobs = 0 ∧ keep ≠ w.first → ■ inconsistent
+│ Δ allowance(w, state, alive, jobs)
+│ ├ steps {initial}
+│ └ inconsistent → ■ inconsistent
+│ Δ retire.report(~state, ~sample, keep)
+│ ├ cleared {removed}
+│ ├ deferred {number, n} → ■ deferred {number, n}
+│ └ inconsistent         → ■ inconsistent
+│ ? removed = 0 → ■ ready {0, initial}
+│ Δ allowance(w, state, alive, jobs)
+│ ├ steps {attempts} → ■ ready {removed, attempts}
+│ └ inconsistent     → ■ inconsistent
+╵

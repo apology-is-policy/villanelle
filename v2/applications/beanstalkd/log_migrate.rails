@@ -1,0 +1,55 @@
+import "jobs.rails" as jobs
+import "log_commit.rails" as commit
+import "log_publish.rails" as publish
+import "log_retained.rails" as retained
+import "log_space.rails" as space
+import "log_tail.rails" as tail
+import "log_writers.rails" as series
+import "store.rails" as store
+import "tubes.rails" as catalog
+
+┄ The caller supplies the first live job in full-record order.
+┄ Empty files after its file still count, gaps in the names do not.
+┄ A move writes a new full record using the existing deletion credit.
+pub control one(
+    w: &~series.writers, files: &retained.history, pool: &~store.pool, tubes: &catalog.directory,
+    key: jobs.ticket, header: &~[u8]
+)
+    ■ moved {previous: u32, number: u32, bytes: u32}
+    ■ recent │ missing │ inconsistent │ too_large │ no_space │ invalid │ failed
+    ■ full {number: u32} │ stopped {cause: tail.issue, errors: usize}
+    uses file.write
+│ Δ tail.last(w): found {at, last} │ inconsistent → ■ inconsistent
+│ Δ retained.read(files, w.first): head {oldest, sealed} │ inconsistent → ■ inconsistent
+│ Δ jobs.read(pool.directory, key): found {j} │ missing → ■ missing
+│ ? j.file ≠ oldest → ■ inconsistent
+│ ? sealed < 2 → ■ recent
+│ Δ catalog.by_number(tubes, j.tube)
+│ ├ found {slot}
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+│ op := space.operation.migrate {len(tubes.labels[slot].name), len(j.data)}
+│ Δ space.size(op)
+│ ├ sized {cost}
+│ ├ invalid_name → ■ invalid
+│ └ too_large    → ■ too_large
+│
+│ Δ commit.write(~w, ~pool, tubes, key, publish.change.migrate, ~header)
+│ ├ written      → ■ moved {oldest, w.first, cost.write}
+│ ├ missing      → ■ missing
+│ ├ inconsistent → ■ inconsistent
+│ ├ too_large    → ■ too_large
+│ ├ no_space     → ■ no_space
+│ ├ invalid      → ■ invalid
+│ ├ failed       → ■ failed
+│ └ stopped {cause, errors}
+│
+│ ? errors ≠ 0 → ■ stopped {cause, errors}
+│ Δ cause
+│ ├ unavailable {number} → ■ full {number}
+│ ├ inconsistent         → ■ stopped {cause, errors}
+│ ├ exhausted            → ■ stopped {cause, errors}
+│ ├ exists               → ■ stopped {cause, errors}
+│ ├ create_failed        → ■ stopped {cause, errors}
+│ └ close_failed         → ■ stopped {cause, errors}
+╵
