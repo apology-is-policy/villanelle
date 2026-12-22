@@ -1,0 +1,11 @@
+pub copy variant lamp: on │ off
+pub copy struct bits {on: lamp}
+
+pub control read(lamp: bits) ■ answer {n: u32}
+│ value := lamp.on
+│ Δ value: on → ■ answer {1} │ off → ■ answer {0}
+╵
+
+pub control off() ■ answer {n: u32}
+│ forward read(bits {lamp.off})
+╵

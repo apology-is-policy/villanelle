@@ -1,0 +1,15 @@
+pub variant route: one {v: u32} │ empty
+
+pub control route(x: &route) ■ one {v: u32} │ empty
+│ ■ empty
+╵
+
+pub control sample() ■ answer {n: u32}
+│ n: u32 := 7
+│ event: route := route.one {n}
+│ Δ event
+│ ├ one {v} → ■ answer {v}
+│ └ empty → ■ answer {19}
+╵
+
+//! run sample() => done answer {7}

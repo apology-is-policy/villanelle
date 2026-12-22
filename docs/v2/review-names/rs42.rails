@@ -1,0 +1,12 @@
+pub control cell(x: u32) ■ chosen {k: cell<u32>}
+│ ■ chosen {cell(u32(99))}
+╵
+
+pub control sample() ■ answer {n: u32}
+│ n: u32 := 7
+│ ~current: cell<u32> := cell(u32(1))
+│ current ← cell(n)
+│ ■ answer {contents(current)}
+╵
+
+//! run sample() => done answer {99}

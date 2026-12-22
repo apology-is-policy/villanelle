@@ -1,0 +1,7 @@
+import "lib/lamp.rails" as light
+
+pub control sample() ■ answer {n: u32}
+│ forward light.off()
+╵
+
+//! run sample() => done answer {0}

@@ -1,0 +1,31 @@
+trait type_a
+│ control read(s: &self) ■ got {n: u32}
+╵
+
+trait type_b
+│ control read(s: &self) ■ got {n: u32}
+╵
+
+copy struct key {v: u32}
+
+implement type_a for key
+│ control read(s: &self) ■ got {n: u32}
+│ │ ■ got {11}
+│ ╵
+╵
+
+implement type_b for key
+│ control read(s: &self) ■ got {n: u32}
+│ │ ■ got {22}
+│ ╵
+╵
+
+control choose<t: type_a, u: type_b>(k: &t, z: &u) ■ got {n: u32}
+│ forward z.read()
+╵
+
+pub control sample() ■ got {n: u32}
+│ forward choose(key {1}, key {2})
+╵
+
+//! run sample() => done got {22}
