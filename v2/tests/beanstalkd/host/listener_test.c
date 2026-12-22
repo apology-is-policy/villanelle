@@ -15,7 +15,7 @@
 
 /* Force setup errors after each successful step. Count descriptors
  * separately from the listener records that hold them. */
-enum { OK, SOCKET, FLAGS, REUSE, BIND, LISTEN, ADDRESS, ALLOCATE, CLOSE };
+enum { OK, SOCKET, FLAGS, SIGNAL, REUSE, BIND, LISTEN, ADDRESS, ALLOCATE, CLOSE };
 static int fault, sockets, records;
 
 static int open_stream(int family, int type, int protocol) {
@@ -74,11 +74,18 @@ static int report(FILE *stream, const char *format, const char *reason) {
     return 0;
 }
 
+/* Each option of the socket fails by itself. */
+static int declines(int fd, int level, int name, const int *on, socklen_t len) {
+    CHECK(fd >= 0 && level == SOL_SOCKET && *on == 1 && len == sizeof *on);
+    errno = ENOMEM;
+    return fault == (name == SO_REUSEADDR ? REUSE : SIGNAL);
+}
+
 #define gettimeofday sample
 #define fprintf report
 #define socket open_stream
 #define fcntl(...) (fault == FLAGS ? -1 : fcntl(__VA_ARGS__))
-#define setsockopt(...) (fault == REUSE ? -1 : setsockopt(__VA_ARGS__))
+#define setsockopt(...) (declines(__VA_ARGS__) ? -1 : setsockopt(__VA_ARGS__))
 #define bind bind_local
 #define listen(...) (fault == LISTEN ? -1 : listen(__VA_ARGS__))
 #define getsockname(...) (fault == ADDRESS ? -1 : getsockname(__VA_ARGS__))
@@ -119,6 +126,11 @@ static void verify(const void *link, uint16_t port) {
     CHECK(accepted >= 0 && close(peer) == 0);
     struct pollfd end = {accepted, POLLIN, 0};
     CHECK(poll(&end, 1, 2000) == 1);
+#ifdef SO_NOSIGPIPE
+    int quiet = 0;
+    len = sizeof quiet;
+    CHECK(getsockopt(accepted, SOL_SOCKET, SO_NOSIGPIPE, &quiet, &len) == 0 && quiet);
+#endif
     char byte;
     CHECK(read(accepted, &byte, 1) == 0 && close(accepted) == 0);
     CHECK((fcntl(state->fd, F_GETFL) & O_NONBLOCK) != 0);
@@ -184,6 +196,10 @@ int main(void) {
     vn2_release_queue_listener(link);
     CHECK(!sockets && !records);
     for (fault = SOCKET; fault <= ALLOCATE; fault++) {
+#ifndef SO_NOSIGPIPE
+        if (fault == SIGNAL)
+            continue;
+#endif
         CHECK(vn2_call_listen(0, &link, &bound) == VN2_LISTEN_FAILED);
         CHECK(!sockets && !records);
     }
@@ -192,6 +208,6 @@ int main(void) {
     verify(link, bound);
     CHECK(vn2_call_close(link) == VN2_CLOSE_FAILED);
     CHECK(!sockets && !records);
-    puts("loopback bind, collision, reuse, eight injected errors and four rests");
+    puts("loopback bind, collision, reuse, an error of each call and four rests");
     return 0;
 }

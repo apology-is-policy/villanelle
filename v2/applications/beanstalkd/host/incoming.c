@@ -76,7 +76,7 @@ int32_t vn2_complete_queue_accept(struct vn2_wait_queue_accept *r) {
             return queue_rest(listener, error) ? VN2_QUEUE_ACCEPT_RETRY : VN2_QUEUE_ACCEPT_FAILED;
         return passing(error) ? VN2_QUEUE_ACCEPT_RETRY : VN2_QUEUE_ACCEPT_FAILED;
     }
-    void *connection = queue_adopt(fd);
+    void *connection = queue_admit(fd);
     if (!connection)
         return VN2_QUEUE_ACCEPT_RETRY;
     *r->out_0_accepted_0 = connection;

@@ -83,6 +83,24 @@ pub fn exercise(exe: &Path) {
     }
     absent(&path);
 
+    // A client can send its job and leave before its connection is taken.
+    let mut held = Server::spawn(exe, &["-l", &address]);
+    assert_eq!(held.announcement(), "unix\n");
+    held.pause();
+    let mut leaver = connect(&path);
+    leaver.write_all(b"put 0 0 60 1\r\ny\r\n").unwrap();
+    drop(leaver);
+    held.resume();
+    let mut worker = connect(&path);
+    exchange(
+        &mut worker,
+        b"reserve-with-timeout 4\r\n",
+        b"RESERVED 1 1\r\ny\r\n",
+    );
+    held.signal("-TERM");
+    held.expect(0, "", "stopped after 2 connections with 0 errors\n");
+    absent(&path);
+
     // A killed server leaves its socket behind. The next one takes the name.
     let mut killed = Server::spawn(exe, &["-l", &address]);
     assert_eq!(killed.announcement(), "unix\n");

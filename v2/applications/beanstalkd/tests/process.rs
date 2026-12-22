@@ -89,6 +89,29 @@ impl Server {
         );
     }
 
+    /// Hold the process still. What its peers do until `resume` comes
+    /// before its next system call.
+    pub fn pause(&self) {
+        self.signal("-STOP");
+        let start = Instant::now();
+        while !self.is_paused() {
+            assert!(start.elapsed() < LIMIT, "the server did not pause");
+        }
+    }
+
+    pub fn resume(&self) {
+        self.signal("-CONT");
+    }
+
+    fn is_paused(&self) -> bool {
+        let state = Command::new("ps")
+            .args(["-o", "stat=", "-p", &self.id().to_string()])
+            .output()
+            .unwrap();
+        assert!(state.status.success());
+        state.stdout.first() == Some(&b'T')
+    }
+
     pub fn expect(self, code: i32, stdout: &str, stderr: &str) {
         assert_eq!(self.stopped(code, stdout), stderr);
     }

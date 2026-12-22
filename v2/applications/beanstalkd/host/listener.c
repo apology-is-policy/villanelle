@@ -47,7 +47,7 @@ int32_t vn2_ext_queue_listen(uint16_t port, void **out, uint16_t *bound) {
     addr.sin_port = htons(port);
     socklen_t len = sizeof addr;
     int reuse = 1;
-    if (queue_prepare_fd(fd) < 0 ||
+    if (queue_prepare_fd(fd) < 0 || queue_decline_sigpipe(fd) < 0 ||
         setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof reuse) < 0 ||
         bind(fd, (struct sockaddr *)&addr, sizeof addr) < 0 ||
         listen(fd, SOMAXCONN) < 0 ||
@@ -120,7 +120,7 @@ int32_t vn2_ext_queue_local(const vn2_slice *path, void **out) {
         goto failed;
     memcpy(link->path, addr.sun_path, path->len + 1);
     struct stat created;
-    if (queue_prepare_fd(fd) < 0 ||
+    if (queue_prepare_fd(fd) < 0 || queue_decline_sigpipe(fd) < 0 ||
         bind_name(fd, &addr) < 0 ||
         lstat(link->path, &created) < 0 || !S_ISSOCK(created.st_mode))
         goto discard;

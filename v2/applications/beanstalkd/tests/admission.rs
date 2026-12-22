@@ -8,10 +8,9 @@ use std::io::{ErrorKind, Read, Write};
 use std::net::{Shutdown, TcpStream};
 use std::os::fd::AsRawFd;
 use std::path::Path;
-use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 const LIMIT: Duration = Duration::from_secs(10);
 
@@ -31,28 +30,16 @@ const LINGER: (i32, i32) = (1, 13);
 #[cfg(not(target_os = "linux"))]
 const LINGER: (i32, i32) = (0xffff, 0x80);
 
-fn stopped(server: &Server) -> bool {
-    let state = Command::new("ps")
-        .args(["-o", "stat=", "-p", &server.id().to_string()])
-        .output()
-        .unwrap();
-    assert!(state.status.success());
-    state.stdout.first() == Some(&b'T')
-}
-
 /// Forty peers connect and reset while the process is stopped, so every
 /// reset precedes its accept. The job put before them is still there
-/// and a later peer is served.
+/// and a later peer is served. One more peer sends a job and closes,
+/// which is no reset, and that job is kept as well.
 fn resets(exe: &Path) {
     let mut server = Server::spawn(exe, &["-p0"]);
     let address = server.address();
     let mut first = Peer::new(address);
     first.exchange(b"put 0 0 60 1\r\nx\r\n", "INSERTED 1");
-    server.signal("-STOP");
-    let start = Instant::now();
-    while !stopped(&server) {
-        assert!(start.elapsed() < LIMIT, "the server did not stop");
-    }
+    server.pause();
     for _ in 0..40 {
         let peer = TcpStream::connect_timeout(&address, LIMIT).unwrap();
         let abort = Linger { on: 1, seconds: 0 };
@@ -60,15 +47,23 @@ fn resets(exe: &Path) {
         let set = unsafe { setsockopt(peer.as_raw_fd(), LINGER.0, LINGER.1, &abort, size) };
         assert_eq!(set, 0);
     }
-    server.signal("-CONT");
+    let mut leaver = TcpStream::connect_timeout(&address, LIMIT).unwrap();
+    leaver.write_all(b"put 1 0 60 1\r\ny\r\n").unwrap();
+    drop(leaver);
+    server.resume();
     let job = first.document(b"stats-job 1\r\n");
     assert_eq!(value(&job, "state"), "ready");
     let mut late = Peer::new(address);
     late.exchange(b"list-tube-used\r\n", "USING default");
+    late.exchange(b"reserve\r\n", "RESERVED 1 1");
+    assert_eq!(late.line(), "x");
+    late.exchange(b"reserve-with-timeout 4\r\n", "RESERVED 2 1");
+    assert_eq!(late.line(), "y");
     late.quit();
     first.quit();
     server.signal("-TERM");
-    server.expect(0, "", "stopped after 2 connections with 0 errors\n");
+    // As in the original, a peer counts once its connection is taken.
+    server.expect(0, "", "stopped after 43 connections with 0 errors\n");
 }
 
 fn processor_seconds(peer: &mut Peer) -> f64 {
