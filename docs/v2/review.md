@@ -9894,3 +9894,81 @@ at [J6], after 62 million nodes and with 8.3 GB of memory (RC60). At the slowest
 that a linker can give it, the sort is over 1.2 times Rust in 4 of 864 ratios, on two
 EPYC 7763. And the machine code of a small loop was looked at on x86-64 and AArch64 with
 Clang, not with another compiler of the module.
+
+## 12. The exit of phase 5
+
+*22 December 2026.* The [plan](../redesign-plan.md) ends phase 5 with one sentence:
+"the collection library is rewritten idiomatically, its stable sort within 1.2× of
+the same algorithm written in Rust, with the gap to Rust's own sort recorded; the
+phase 8 application compiles". It also asks that each feature land "with its core
+rule, oracle semantics, and a statement of how precisely phase 6 can analyze it".
+This section takes the two sentences apart.
+
+### 12.1 The conditions
+
+| Condition | State | Evidence |
+| --- | --- | --- |
+| The library is rewritten idiomatically | Met | The eight modules of the paper corpus are public in `v2/library`. They walk with `∀`, take values from decisions, lend slices, and move elements by `swap` and `slide`. No arm is a filler. Three loops remain that a walk could not write: `partition` gives back the elements that it has not reached, and the ordered search and the sort do not go one element at a time. The six original clients run against the modules in both semantics and in compiled code (`corpus::the_eight_standard_collections_run_the_original_six_clients`). |
+| Its sort is within 1.2× of the same algorithm in Rust | @SORT | |
+| The gap to Rust's own sort is recorded | Met | [`merge_rule`](../../experiments/collections_review/powersort_native/merge_rule/README.md) has the time against `slice::sort_by` by pattern and machine. |
+| The phase 8 application compiles | Met | The port of `beanstalkd` runs as a server with its log on disk and passes 62 of the original's 63 cases (section 11.11). |
+| Each feature has its core rule, its semantics in the oracle and its statement for phase 6 | Met | Section 12.2, and [what phase 6 can know](analysis.md). |
+| The three workarounds that phase 1 was accepted with "until phase 5" are gone ([README](README.md), Acceptance) | Met | Section 12.3. |
+
+### 12.2 The features
+
+One row for each form of [the page for phase 6](analysis.md). A test in the third
+column runs the form in the oracle and in the erased semantics. One in the fourth
+holds that the checker refuses a misuse of it, and one in the fifth compares compiled
+code with the oracle. The last column has constructs that the campaigns of slice 5
+must reach. `v2/tests/phase_five_exit.rs` reads this table: each test stands in the
+suite named before it, each clause in the specification, each construct in the
+generator's lists, and the forms are those of the page.
+
+| Form | Rules | Runs | Refused | Compiled | Generated |
+| --- | --- | --- | --- | --- | --- |
+| Numbers | [E-Limit], [E-Convert], [E-Arith], [E-Float] | `conformance::slice_one_conforms` | `checker::a_conversion_fits_its_target_type_unless_every_value_does_e_convert_p5_i6`, `checker::a_float_is_opaque_and_its_comparisons_are_symbols_e_float_i6`, `checked_conditions::both_alternatives_say_what_the_result_is_rc62` | `backend::conversions_run_in_compiled_code_as_in_the_oracle_e_convert`, `backend::total_operators_run_in_compiled_code_as_in_the_oracle_e_arith`, `backend::floats_run_in_compiled_code_as_in_the_oracle_e_float` | `limit-min`, `convert-narrowing`, `wrap-mul`, `sat-mul`, `float-arith` |
+| Functions | [E-Fn] | `surface::surface_files_run_and_agree_with_erased_semantics` | `surface::every_surface_clause_of_slice_one_accepts_and_rejects` | `backend::native_backend_agrees_with_oracle_and_erased_on_rails_and_core_programs` | `function`, `function-where`, `expr-call` |
+| Loops | [E-Loop], [E-Leave], [E-Again] | `conformance::slice_one_conforms` | `checker::every_stuck_mutation_and_dropped_invariant_is_rejected_by_the_checker` | `backend::native_backend_agrees_with_oracle_and_erased_on_rails_and_core_programs` | `loop`, `loop-invariant`, `leave-payload` |
+| Calls and recursion | [E-Call] | `conformance::a_deep_recursion_runs_in_time_linear_in_its_depth` | `checker::a_recursive_call_is_checked_against_the_contract_of_its_callee_e_call_p3_p4` | `backend::recursion_runs_in_compiled_code_as_in_the_oracle_e_call` | `recursive-call` |
+| Closures | [W14], [W15], [U27] | `closures::callable_parameters_run_as_their_closed_instances_w14_w15` | `closures::each_obligation_of_a_callable_parameter_is_refused_where_a_run_is_stuck` | `closures::callable_parameters_run_in_compiled_code_as_the_oracle_runs_them_w14_w15` | `lambda-capture`, `function-operand`, `control-operand` |
+| Boxes | [E-Box] | `slice2::slice_two_core_conforms_and_matches_erased` | `checker_slice2::a_box_is_the_value_it_holds_for_the_facts_and_the_loans_e_box` | `backend_slice2::boxes_run_in_compiled_code_as_the_oracle_runs_them_e_box` | `box-build`, `boxed-self-field` |
+| Views and iteration | [E-Slice], [T4], [U10], [U25] | `slices::a_slice_is_a_borrow_of_a_range_of_the_vector_e_slice`, `slices::each_form_of_for_each_reads_checks_and_runs_as_the_core_u10`, `iterators::a_walk_of_an_iterator_lends_a_hidden_copy_of_it_to_next_each_round_u10` | `slices::the_checker_refuses_a_slice_exactly_where_a_run_is_stuck_p5_l3`, `slices::the_checker_refuses_a_form_of_for_each_exactly_where_a_run_is_stuck_u10`, `iterators::the_checker_refuses_a_walk_of_an_iterator_exactly_where_a_run_is_stuck_o2_l3` | `slices::compiled_code_runs_a_slice_as_its_data_and_length_rb23`, `slices::the_forms_of_for_each_run_in_compiled_code_as_in_the_oracle_u10`, `iterators::walks_of_iterators_run_in_compiled_code_as_in_the_oracle_u10` | `slice`, `view-construction`, `view-field-read` |
+| Decisions that give a value, conditionals, selects | [E-Cond], [E-Select], [U6], [U26] | `slice2::slice_two_surface_files_run_format_and_match_erased` | `checker::a_conditional_owes_each_branch_only_under_its_condition_e_cond_p5_i14`, `checker::a_select_owes_both_branches_wherever_it_is_evaluated_e_select_p7` | `backend::conditionals_run_in_compiled_code_as_in_the_oracle_e_cond`, `backend::selects_run_in_compiled_code_as_in_the_oracle_e_select`, `backend_slice2::decisions_that_give_a_value_run_in_compiled_code_as_the_oracle_runs_them_u26` | `conditional`, `select` |
+| Equality of data | [E-Compare] | `slice2::slice_two_core_conforms_and_matches_erased` | `checker_slice2::a_test_of_equality_on_structs_and_variants_gives_its_facts_e_compare_a4_a5` | `backend_slice2::slice_two_surface_programs_agree_across_oracle_erased_expanded_and_native` | `compare-string`, `compare-struct`, `compare-variant` |
+| `swap`, `slide` and the other collection operations | [E-Call] | `collection_swap::the_two_swap_outcomes_preserve_length_and_observe_the_owned_elements`, `collection_slide::the_two_slide_outcomes_preserve_length_and_move_the_owned_elements` | `collection_swap::using_an_old_element_loan_after_swap_is_stuck_and_rejected`, `collection_slide::an_impossible_alternative_needs_the_bounds_proved` | `collection_swap_native::a_fault_releases_each_swapped_resource_once_in_its_new_position`, `collection_slide_native::a_fault_releases_each_moved_resource_once_in_its_new_position` | `swap`, `slide`, `split-off`, `append` |
+| Text | [E-Text], [E-Bytes], [E-AsText], [A3] | `byte_views::a_byte_view_reads_the_bytes_of_a_text_e_bytes`, `as_text::bytes_are_read_as_text_where_they_are_well_formed_e_as_text`, `iterators::text_walks_yield_scalar_values_and_their_byte_positions_u10` | `byte_views::the_checker_refuses_a_byte_view_exactly_where_a_run_is_stuck_p5_l3`, `as_text::the_checker_refuses_as_text_exactly_where_a_run_is_stuck_p5_l3_p1`, `string_literal_facts::a_text_range_of_a_literal_at_numerals_is_proved_a3_p5` | `byte_views::compiled_code_reads_the_bytes_of_a_text_where_they_are`, `as_text::compiled_code_reads_bytes_as_text_where_they_lie`, `iterators::text_walks_agree_in_native_code_at_both_widths_u10` | `text-join`, `byte-view`, `as-text`, `first-scalar` |
+| Cells | [E-Cell], [E-Open], [B6], [W16] | `cells::an_opening_borrows_the_contents_of_a_cell_e_cell_e_open_b6` | `cell_rules::the_clause_file_is_refused_exactly_where_a_run_is_stuck` | `cells_native::the_runs_of_the_clause_file_that_end_agree_in_compiled_code` | `cell-made`, `cell-opened`, `spawn-borrowed-cell` |
+| Promises and futures | [E-Promise], [E-Give], [E-Abandon], [E-Take], [E-Rest], [TK8] | `promises::a_link_has_two_ends_e_promise_e_give_e_abandon_e_take_e_rest` | `promise_rules::the_clause_file_is_refused_exactly_where_a_run_is_stuck` | `promises_native::the_runs_of_the_clause_file_that_end_agree_in_compiled_code` | `promise-made`, `promise-given`, `promise-abandoned`, `promise-taken` |
+| `await first` | [E-First], [W18], [TK9], [U28] | `first::the_first_of_several_awaits_completes_e_first` | `first_rules::the_clause_file_is_refused_exactly_where_a_run_is_stuck` | `first_native::the_runs_of_the_clause_file_agree` | `first-host`, `first-take`, `first-next` |
+| Generic code | [T1a], [U24] | `generics::generic_declarations_run_as_their_instances_u24` | `generics::each_generic_declaration_is_checked_once_as_its_abstract_instance_t1a` | `corpus::the_library_runs_natively_as_the_oracle_does_phase_4` | None (section 12.4) |
+
+### 12.3 The three workarounds
+
+Phase 1 was accepted with three limits of the [corpus](corpus.md) (section 6.2) left as
+workarounds until phase 5.
+
+- **O1**, a vector consumed one element at a time: `∀ x ∈ ▾v` ([U10], 10 December).
+- **O2**, the one result of an operation with one alternative: `all := join(a, b)`
+  ([U6], 9 December).
+- **O5**, an empty vector whose elements may hold obligations: it was thought to need
+  an operation of its own. `Δ take(▾v): item → ⊥ │ empty` disposes of it. The
+  contract of `take` says `len(v) = 0` on `empty` and more on `item`, so the first arm
+  is proved away where the program knows that `v` is empty, and `empty` binds nothing.
+  `v2/tests/slice2_surface/empty_vectors.rails` has it for a resource and in generic
+  code. Without the precondition the checker refuses the arm and a run is stuck; with
+  the `take` left out it refuses the end of the scope
+  (`phase_five_exit::an_empty_vector_of_obligations_is_consumed_by_take_o5`).
+
+### 12.4 What the exit does not ask, and is open
+
+- **No generator writes a generic declaration.** The checker reads one once, with an
+  abstract type in place of each parameter ([T1a]). The library and the tests above
+  hold that against instances, and no random program does.
+- **RC60.** A program of the port with every call written out reaches the limit of
+  the checker ([J6]). The port itself is checked with its calls as calls.
+- **RS1.** A type parameter takes no bound on its kind. Generic code therefore moves an
+  item where code for one `copy` type would copy it, and the heap of the library takes
+  up to 1.64 times the time of a heap for one type (oracle, section 16.219).
+- **Questions with the author:** RS59, RS63 and RS64 (section 8), and proposals 1A and
+  1B of [the comparison](rattle-proposals.md).
