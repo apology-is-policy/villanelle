@@ -14,27 +14,12 @@
  * requested bytes, the first query's index and value (-1 when there is
  * none), and the sum over all queries of index + value + 1, wrapping.
  */
+#include "host.h"
+
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
-
-/* The usable size of an allocation and a monotonic clock, on macOS and on
- * Linux (the x86-64 measurement of oracle section 16.203). */
-#ifdef __APPLE__
-#include <malloc/malloc.h>
-#define usable_size malloc_size
-static uint64_t now(void) { return clock_gettime_nsec_np(CLOCK_UPTIME_RAW); }
-#else
-#include <malloc.h>
-#define usable_size malloc_usable_size
-static uint64_t now(void) {
-    struct timespec t;
-    clock_gettime(CLOCK_MONOTONIC, &t);
-    return (uint64_t)t.tv_sec * 1000000000u + (uint64_t)t.tv_nsec;
-}
-#endif
 
 #include "module.h"
 
@@ -46,7 +31,7 @@ static void allocated(void *p, uint64_t n) {
     }
     calls += 1;
     requested += n;
-    live += usable_size(p);
+    live += malloc_size(p);
     if (live > peak) {
         peak = live;
     }
@@ -59,7 +44,7 @@ void *vn2_m_malloc(uint64_t n) {
 }
 
 void *vn2_m_realloc(void *old, uint64_t n) {
-    uint64_t before = old == NULL ? 0 : usable_size(old);
+    uint64_t before = old == NULL ? 0 : malloc_size(old);
     void *p = realloc(old, n);
     if (p != NULL) {
         live -= before;
@@ -70,7 +55,7 @@ void *vn2_m_realloc(void *old, uint64_t n) {
 
 void vn2_m_free(void *p) {
     if (p != NULL) {
-        live -= usable_size(p);
+        live -= malloc_size(p);
     }
     free(p);
 }
@@ -159,7 +144,7 @@ int main(int argc, char **argv) {
     position_query volatile hidden_position = position;
     equal_query volatile hidden_equal = equal;
     uint64_t sum = 0;
-    uint64_t start = now();
+    uint64_t start = nanoseconds();
     if (position != NULL) {
         for (uint64_t r = 0; r < repetitions; r++) {
             uint64_t i = 0;
@@ -180,7 +165,7 @@ int main(int argc, char **argv) {
             }
         }
     }
-    uint64_t elapsed = now() - start;
+    uint64_t elapsed = nanoseconds() - start;
     printf("%.3f,%llu,%llu,%llu,%llu,%lld,%llu\n", (double)elapsed / (double)repetitions,
            (unsigned long long)counted_calls, (unsigned long long)counted_peak,
            (unsigned long long)counted_bytes, (unsigned long long)index, (long long)value,

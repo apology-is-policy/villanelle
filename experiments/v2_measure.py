@@ -12,8 +12,8 @@ kernel:
   where the module uses an aggregate type it does not declare (review finding
   RB14), the three declarations are added, which changes no code, and
   `environment.json` says so; the module and the driver are compiled together
-  by clang at `-O3 -flto`, one unit for the optimizer, as the Rust crate is
-  one unit, and a second time with the module's `malloc`, `realloc` and
+  by clang at `-O3 -flto=thin`, so that a call from one into the other can be
+  inlined, as within the Rust crate, and a second time with the module's `malloc`, `realloc` and
   `free` renamed to the counting functions `vn2_m_malloc`, `vn2_m_realloc`
   and `vn2_m_free`, which the driver defines (before the partition kernel,
   the timed binary was the counting one too, which made no difference to the
@@ -27,6 +27,13 @@ kernel:
   discarded, and the medians of the rest are reported;
 - `summary.csv`, `trials.csv` and `environment.json` are written to the
   results directory.
+
+Until 22 December 2026 the link was `-flto`. Its last passes over a loop
+differ from those of an ordinary compilation: they leave a copy of the index
+where a loop ends that the pass before code generation cannot look through,
+and the loop then keeps an index where rustc's code, and clang's without the
+flag, step a pointer (review, RB38). With `-flto=thin` the module gets the
+passes of an ordinary compilation at the link.
 
 Each binary prints one line for a run: nanoseconds per call, allocations,
 peak extra bytes and requested bytes of the counted call, and then fields of
@@ -124,8 +131,9 @@ def build(vn2, here, kernel, driver, rust, into):
     # On Linux the system linker takes no LLVM bitcode; lld does.
     linker = ["-fuse-ld=lld"] if platform.system() == "Linux" else []
     for name, ir in (("villanelle", "module.ll"), ("villanelle-counted", "module-counted.ll")):
-        run("clang", "-O3", "-flto", "-Wall", "-Wextra", "-Werror", "-Wno-override-module",
-            *linker, ir, "driver.c", "-o", name, cwd=into)
+        run("clang", "-O3", "-flto=thin", "-I", str(Path(__file__).resolve().parent), "-Wall",
+            "-Wextra", "-Werror", "-Wno-override-module", *linker, ir, "driver.c", "-o",
+            name, cwd=into)
     for name, extra in (("rust", []), ("rust-counted", ["--cfg", "allocation_counts"])):
         run("rustc", "--edition", "2021", "-C", "opt-level=3", *extra,
             str(here / rust), "-o", str(into / name))
@@ -186,10 +194,13 @@ def main(description, here, kernel, driver, rust, cases, arguments, check, repet
         writer = csv.writer(out, lineterminator="\n")
         writer.writerow(("trial", "case", "language", "nanoseconds_per_call"))
         writer.writerows(trials)
-    summary = []
+    summary, ratios = [], []
     for case in cases:
         v = statistics.median(times[(case, "villanelle")])
         r = statistics.median(times[(case, "rust")])
+        # The mean takes the ratios as they are: one that rounds to 0.000 has no logarithm.
+        if r > 0:
+            ratios.append(v / r)
         ratio = f"{v / r:.3f}" if r > 0 else "nan"
         summary.append((case, f"{v:.3f}", f"{r:.3f}", ratio, *allocations[case]))
     with (results / "summary.csv").open("w") as out:
@@ -209,6 +220,5 @@ def main(description, here, kernel, driver, rust, cases, arguments, check, repet
     print("| --- | ---: | ---: | ---: | ---: |")
     for row in summary:
         print(f"| {row[0]} | {row[1]} | {row[2]} | {row[3]} | {row[4]} / {row[7]} |")
-    ratios = [float(row[3]) for row in summary if row[3] != "nan"]
     print(f"worst ratio {max(ratios):.3f}, geometric mean "
           f"{statistics.geometric_mean(ratios):.3f}, load {before['load']} -> {after['load']}")
