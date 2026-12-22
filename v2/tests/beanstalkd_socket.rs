@@ -386,3 +386,13 @@ fn the_local_listener_keeps_its_name_and_releases_only_its_own_socket() {
         "local listener, name limits, collisions, replacement, abandoned names and seventeen fault cases\n",
     );
 }
+
+#[test]
+fn a_restart_can_hold_four_writers_and_clean_up_every_prefix() {
+    fixture(
+        "range",
+        &["directory"],
+        Some("tests/beanstalkd/log_open.rails"),
+        "six writer ranges and twelve failures with every descriptor closed\n",
+    );
+}
