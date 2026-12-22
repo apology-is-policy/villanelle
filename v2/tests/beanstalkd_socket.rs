@@ -436,3 +436,23 @@ fn one_log_file_books_both_writes_and_keeps_the_last_complete_record() {
         "567 histories checked at seven file limits with either final byte refused\n",
     );
 }
+
+#[test]
+fn job_writes_rotate_real_files_and_trim_to_the_last_complete_record() {
+    fixture(
+        "log_real_rotate",
+        &["directory", "writer"],
+        Some("tests/beanstalkd/log_real_rotate.rails"),
+        "1071 histories checked on disk with rotation, transfer and deletion after either\n",
+    );
+}
+
+#[test]
+fn rotating_log_recovers_the_last_published_job_after_either_transfer() {
+    fixture(
+        "log_real_restart",
+        &["directory", "writer", "scan", "segment"],
+        Some("tests/beanstalkd/log_real_restart.rails"),
+        "765 restarts after real bookings, 2295 clients under a fresh lock\n",
+    );
+}

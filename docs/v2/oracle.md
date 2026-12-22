@@ -21517,6 +21517,28 @@ Fixtures: `log_booking` (95 cases), `log_current` (104), `log_writers` (97),
 
 BREAKS-B580-CP7 Drafted by Astra.
 
+### 16.624 A write that ends in another file, 22 December 2026
+
+- *Repair.* After a charge at most two files hold a reservation that is no
+  whole number of deletions: the current one and the charged one.
+  `log_repair.rails` repairs those two. The author confirmed that bound on
+  19 December, with the condition that the files behind the current one hold
+  nothing but their header.
+- *Settling.* `log_settle.rails` moves to the file that can take the record
+  before anything is written. A deletion asks for no new space and may use a
+  reservation in the next file.
+- *One write.* `log_commit.rails` does all of it for one job: charge, advance,
+  repair, append. If a file cannot be opened, cut or closed on the way, every
+  file is closed and the first cause is reported.
+- *The split* of a long range is `log_split.rails`. It moves and closes in the
+  same order as single steps.
+
+Fixtures: `log_repair` (105 cases), `log_settle` (115), `log_commit` (72) and
+`log_split` (37). `log_real_rotate` runs 1,071 sequences on real files, and
+`log_rotation.sh` starts the original on what they leave.
+
+BREAKS-B580-CP8 Drafted by Astra.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

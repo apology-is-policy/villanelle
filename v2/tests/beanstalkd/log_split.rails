@@ -1,0 +1,36 @@
+import "../../applications/beanstalkd/log_split.rails" as batch
+import "../../applications/beanstalkd/log_writers.rails" as series
+import "log_prefix.rails" as before
+import "log_tail.rails" as note
+import "log_writers.rails" as start
+
+control step(w: &~series.writers, short: usize, damage: bool)
+    ■ result {tag: u8, number: u32, pos: usize, errors: usize}
+    uses file.write
+│ Δ before.prepare(~w, short): charged {at} │ broken → ■ result {9, 0, 0, 0}
+│ index := ? damage → usize.max │ at
+│ Δ batch.advance(~w, 168, index)
+│ ├ reached {pos} → ■ result {0, 0, pos, 0}
+│ └ failed {cause, errors} →
+│   ┆ Δ note.code(cause): seen {tag, number}
+│   ┆ ■ result {tag, number, 0, errors}
+╵
+
+pub control advance(n: u32, short: usize, damage: bool)
+    ■ result {tag: u8, number: u32, pos: usize, errors: usize, rows: [u32], extra: usize}
+    ■ broken
+    uses file.write
+│ Δ series.restore(61, 256, u64(n) * 3)
+│ ├ opened {~w}
+│ ├ unsupported  → ■ broken
+│ ├ too_small    → ■ broken
+│ ├ exhausted    → ■ broken
+│ ├ inconsistent → ■ broken
+│ ├ exists       → ■ broken
+│ └ failed       → ■ broken
+│ Δ step(~w, short, damage): result {tag, number, pos, errors}
+│ Δ start.snapshot(w): seen {rows}
+│ Δ series.close(▾w, false)
+│ ├ closed         → ■ result {tag, number, pos, errors, rows, 0}
+│ └ failed {extra} → ■ result {tag, number, pos, errors, rows, extra}
+╵

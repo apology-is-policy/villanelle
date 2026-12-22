@@ -848,3 +848,39 @@ fn choose_a_split_only_for_two_or_more_moves_on_a_long_range() {
         30,
     );
 }
+
+#[test]
+fn finish_the_split_prefix_after_a_transfer_or_close_error() {
+    check_transport(
+        "tests/beanstalkd/log_split.rails",
+        &log_prefix::transfers(),
+        37,
+    );
+}
+
+#[test]
+fn repair_the_current_and_charged_files_with_a_header_only_tail() {
+    check_transport(
+        "tests/beanstalkd/log_repair.rails",
+        include_str!("beanstalkd/log_repair.rails"),
+        105,
+    );
+}
+
+#[test]
+fn reserve_a_change_across_log_files_and_use_the_next_deletion_charge() {
+    check_transport(
+        "tests/beanstalkd/log_settle.rails",
+        include_str!("beanstalkd/log_settle.rails"),
+        75,
+    );
+}
+
+#[test]
+fn write_one_job_after_rebooking_and_repairing_open_log_files() {
+    check_transport(
+        "tests/beanstalkd/log_commit.rails",
+        include_str!("beanstalkd/log_commit.rails"),
+        72,
+    );
+}
