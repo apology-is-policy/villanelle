@@ -21057,6 +21057,36 @@ another check of the same turn repeats: two of the counts in `next_on`, which
 read, and the demand of `drain` that each attempt ends exactly one waiting
 request. Drafted by Astra.
 
+### 16.604 Which tube goes next: the study and its modules, 22 December 2026
+
+The original walks all its tubes to find the next job, the next delayed job
+and the next end of a pause. The [study](../../experiments/collections_review/tube_heads/README.md)
+compares that scan with saved winners and with three indexed heaps, on the
+port's directory and queues. The author chose on 19 December to scan one or
+two live tubes, to build the heaps when the third appears and to keep them
+until the directory empties.
+
+The parts that the server will use are modules of the port:
+`tube_minimum.rails` (the scan and the order of two heads), `tube_rank.rails`
+(one heap with a position for each slot, on the library's `heap.rails`) and
+`tube_index.rails` (the three heaps). Equal deadlines go to the tube listed
+first. So the tube that fills a gap in the listing gets a new key.
+
+Nine fixtures with 1,592 cases hold the modules and the study's selectors
+(`head_order`, `head_cache`, `head_rank`, `head_index`, `head_policy`,
+`head_work`, `head_events`, `head_switch` and `index_damage`, which damages one
+part of an index or of the directory in each case), and the three measured programs
+run their 124, 183 and 189 cases as tests. The measurements were made by Astra
+on one Apple M2 and are not repeated here. `report.py` and `swing_summary.py`,
+run again, derive the report's figures from the retained tables. The server
+does not use the modules yet.
+
+Of 101 breaks 90 fail a case, 13 of them only in `index_damage`, two do not
+elaborate and the checker refuses four. Five are left, all in `tube_index`: a
+bound that the directory's check reports as well, a damaged root of the pauses
+that `select` reads again, and three forms of the demand that a pause which
+has ended leaves its heap. Drafted by Astra.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

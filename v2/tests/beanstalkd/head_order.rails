@@ -1,0 +1,330 @@
+import "../../applications/beanstalkd/tube_minimum.rails" as scan
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/queues.rails" as queues
+import "../../applications/beanstalkd/schedule.rails" as schedule
+import "../../applications/beanstalkd/store.rails" as store
+import "../../applications/beanstalkd/tubes.rails" as tubes
+
+control push(h: &~[queues.entry], positions: &~[usize], id: u64, rank: i64) ■ added │ broken
+│ slot := len(positions)
+│ positions.push(usize.max)
+│ Δ queues.enqueue(~h, ~positions, jobs.ticket {id, slot}, rank)
+│ ├ queued       → ■ added
+│ ├ occupied     → ■ broken
+│ └ unknown_slot → ■ broken
+╵
+
+control seed(d: &~tubes.directory, positions: &~[usize], step: u8) ■ set │ broken
+│ ? len(d.states) ≠ 4 → ■ broken
+│ ? step > 0 →
+│ ┆ Δ push(~d.states[0].ready, ~positions, 1, 1): added │ broken → ■ broken
+│ ┆ Δ push(~d.states[2].ready, ~positions, 12, 4): added │ broken → ■ broken
+│ ┆ Δ push(~d.states[3].ready, ~positions, 6, 4): added │ broken → ■ broken
+│ ? step ≥ 2 ∧ step < 13 →
+│ ┆ d.states[2].watchers ← 1
+│ ┆ d.states[2].waiting ← 1
+│ ? step ≥ 3 ∧ step < 13 →
+│ ┆ d.states[3].watchers ← 1
+│ ┆ d.states[3].waiting ← 1
+│ ? step = 4 → Δ push(~d.states[2].ready, ~positions, 15, 3): added │ broken → ■ broken
+│ ■ set
+╵
+
+control delays(d: &~tubes.directory, positions: &~[usize], step: u8) ■ set │ broken
+│ ? len(d.states) ≠ 4 → ■ broken
+│ ? step ≥ 5 ∧ step ≤ 9 → d.states[3].service ← schedule.suspension.paused {10, 10}
+│ ? step ≥ 6 → Δ push(~d.states[3].delayed, ~positions, 9, 20): added │ broken → ■ broken
+│ ? step ≥ 7 → Δ push(~d.states[3].delayed, ~positions, 7, 20): added │ broken → ■ broken
+│ ? step ≥ 8 → Δ push(~d.states[2].delayed, ~positions, 101, 20): added │ broken → ■ broken
+│ ? step = 9 →
+│ ┆ d.states[0].service ← schedule.suspension.paused {9, 9}
+│ ┆ d.states[1].service ← schedule.suspension.paused {10, 10}
+│ ■ set
+╵
+
+control corrupt(d: &~tubes.directory, damage: u8) ■ set │ broken
+│ ? len(d.states) ≠ 4 → ■ broken
+│ ? len(d.order) < 3 ∨ len(d.labels) ≠ 4 → ■ broken
+│ ? damage = 1 →
+│ ┆ d.order[1] ← 9
+│ ┆ ■ set
+│ ? damage = 2 →
+│ ┆ d.labels[2].at ← 1
+│ ┆ ■ set
+│ ? damage = 3 →
+│ ┆ d.states[2].waiting ← 2
+│ ┆ ■ set
+│ ? damage = 4 →
+│ ┆ d.states[3].buried_jobs.tube ← 0
+│ ┆ ■ set
+│ ? damage = 5 →
+│ ┆ d.order[1] ← 2
+│ ┆ ■ set
+│ ? damage = 6 →
+│ ┆ d.free.push(1)
+│ ┆ ■ set
+│ ? damage = 7 →
+│ ┆ d.order[0] ← 1
+│ ┆ ■ set
+│ ■ set
+╵
+
+┄ Reconstruct the states in observe.c. Steps 10 to 13 have a
+┄ gap at slot one but a full three-element listing.
+pub control setup(step: u8, damage: u8) ■ made {d: tubes.directory} │ broken
+│ ? step > 13 → ■ broken
+│ Δ tubes.create(): made {~d}
+│ names: [string] := ["gap", "left", "right"]
+│ ∀ name ∈ names
+│ ║ Δ tubes.add(~d, name)
+│ ║ ├ created
+│ ║ ├ known        → ■ broken
+│ ║ ├ invalid      → ■ broken
+│ ║ └ inconsistent → ■ broken
+│ ? len(d.states) ≠ 4 → ■ broken
+│ ~positions: [usize] := []
+│ Δ seed(~d, ~positions, step): set │ broken → ■ broken
+│ Δ delays(~d, ~positions, step): set │ broken → ■ broken
+│ ? step ≥ 10 →
+│ ┆ Δ store.create(): made {pool}
+│ ┆ Δ tubes.remove(pool, ~d, 1)
+│ ┆ ├ removed
+│ ┆ ├ kept         → ■ broken
+│ ┆ ├ missing      → ■ broken
+│ ┆ └ inconsistent → ■ broken
+│ ? len(d.states) ≠ 4 → ■ broken
+│ ? step = 11 → Δ push(~d.states[2].delayed, ~positions, 109, 19): added │ broken → ■ broken
+│ ? step = 13 →
+│ ┆ d.states[2].service ← schedule.suspension.paused {1, 11}
+│ ┆ d.states[3].service ← schedule.suspension.paused {1, 11}
+│ Δ corrupt(~d, damage): set │ broken → ■ broken
+│ ■ made {d}
+╵
+
+pub control show(d: &tubes.directory, v: scan.heads)
+    ■ seen {ready: u64, delay: u64, pause: usize, blocked: [usize]} │ broken
+│ ~ready: u64 := 0
+│ ~delay: u64 := 0
+│ ~pause: usize := 0
+│ Δ v.ready
+│ ├ none
+│ └ item {r} →
+│   ┆ ? r.slot ≥ len(d.states) → ■ broken
+│   ┆ Δ queues.first(d.states[r.slot].ready): item {front} │ empty → ■ broken
+│   ┆ ? r.tie ≠ front.key.id ∨ r.rank ≠ front.rank → ■ broken
+│   ┆ ready ← front.key.id
+│ Δ v.delay
+│ ├ none
+│ └ item {t} →
+│   ┆ ? t.slot ≥ len(d.states) ∨ t.slot ≥ len(d.labels) → ■ broken
+│   ┆ Δ queues.first(d.states[t.slot].delayed): item {due} │ empty → ■ broken
+│   ┆ ? t.tie ≠ u64(d.labels[t.slot].at) ∨ t.rank ≠ due.rank → ■ broken
+│   ┆ delay ← due.key.id
+│ Δ v.pause
+│ ├ none
+│ └ item {p} →
+│   ┆ ? p.slot ≥ len(d.states) ∨ p.slot ≥ len(d.labels) → ■ broken
+│   ┆ Δ d.states[p.slot].service
+│   ┆ ├ active → ■ broken
+│   ┆ └ paused {duration, until} →
+│   ┆   ┆ ? p.tie ≠ u64(d.labels[p.slot].at) ∨ p.rank ≠ until → ■ broken
+│   ┆   ┆ pause ← p.slot + 1
+│ ~blocked: [usize] := []
+│ ∀ s ∈ d.order
+│ ║ ? s ≥ len(d.states) → ■ broken
+│ ║ Δ d.states[s].service: active │ paused → blocked.push(s)
+│ ■ seen {ready, delay, pause, blocked}
+╵
+
+pub control trial(step: u8, damage: u8, expire: bool, now: i64)
+    ■ seen {ready: u64, delay: u64, pause: usize, blocked: [usize]} │ inconsistent │ broken
+│ Δ setup(step, damage): made {~d} │ broken → ■ broken
+│ how := ? expire → scan.query.resume {now} │ scan.query.look
+│ Δ scan.select(~d, how)
+│ ├ found {v}    → forward show(d, v)
+│ └ inconsistent → ■ inconsistent
+╵
+
+//! run trial(0, 0, false, 12) => done seen {0, 0, 0, []}
+//! run trial(0, 0, true, 0) => done seen {0, 0, 0, []}
+//! run trial(0, 0, true, 9) => done seen {0, 0, 0, []}
+//! run trial(0, 0, true, 10) => done seen {0, 0, 0, []}
+//! run trial(0, 0, true, 11) => done seen {0, 0, 0, []}
+//! run trial(0, 0, true, 12) => done seen {0, 0, 0, []}
+//! run trial(0, 1, true, 10) => done inconsistent {}
+//! run trial(0, 2, true, 10) => done inconsistent {}
+//! run trial(0, 3, true, 10) => done inconsistent {}
+//! run trial(0, 4, true, 10) => done inconsistent {}
+//! run trial(0, 5, true, 10) => done inconsistent {}
+//! run trial(0, 6, true, 10) => done inconsistent {}
+//! run trial(0, 7, true, 10) => done inconsistent {}
+//! run trial(1, 0, false, 12) => done seen {0, 0, 0, []}
+//! run trial(1, 0, true, 0) => done seen {0, 0, 0, []}
+//! run trial(1, 0, true, 9) => done seen {0, 0, 0, []}
+//! run trial(1, 0, true, 10) => done seen {0, 0, 0, []}
+//! run trial(1, 0, true, 11) => done seen {0, 0, 0, []}
+//! run trial(1, 0, true, 12) => done seen {0, 0, 0, []}
+//! run trial(1, 1, true, 10) => done inconsistent {}
+//! run trial(1, 2, true, 10) => done inconsistent {}
+//! run trial(1, 3, true, 10) => done inconsistent {}
+//! run trial(1, 4, true, 10) => done inconsistent {}
+//! run trial(1, 5, true, 10) => done inconsistent {}
+//! run trial(1, 6, true, 10) => done inconsistent {}
+//! run trial(1, 7, true, 10) => done inconsistent {}
+//! run trial(2, 0, false, 12) => done seen {12, 0, 0, []}
+//! run trial(2, 0, true, 0) => done seen {12, 0, 0, []}
+//! run trial(2, 0, true, 9) => done seen {12, 0, 0, []}
+//! run trial(2, 0, true, 10) => done seen {12, 0, 0, []}
+//! run trial(2, 0, true, 11) => done seen {12, 0, 0, []}
+//! run trial(2, 0, true, 12) => done seen {12, 0, 0, []}
+//! run trial(2, 1, true, 10) => done inconsistent {}
+//! run trial(2, 2, true, 10) => done inconsistent {}
+//! run trial(2, 3, true, 10) => done inconsistent {}
+//! run trial(2, 4, true, 10) => done inconsistent {}
+//! run trial(2, 5, true, 10) => done inconsistent {}
+//! run trial(2, 6, true, 10) => done inconsistent {}
+//! run trial(2, 7, true, 10) => done inconsistent {}
+//! run trial(3, 0, false, 12) => done seen {6, 0, 0, []}
+//! run trial(3, 0, true, 0) => done seen {6, 0, 0, []}
+//! run trial(3, 0, true, 9) => done seen {6, 0, 0, []}
+//! run trial(3, 0, true, 10) => done seen {6, 0, 0, []}
+//! run trial(3, 0, true, 11) => done seen {6, 0, 0, []}
+//! run trial(3, 0, true, 12) => done seen {6, 0, 0, []}
+//! run trial(3, 1, true, 10) => done inconsistent {}
+//! run trial(3, 2, true, 10) => done inconsistent {}
+//! run trial(3, 3, true, 10) => done inconsistent {}
+//! run trial(3, 4, true, 10) => done inconsistent {}
+//! run trial(3, 5, true, 10) => done inconsistent {}
+//! run trial(3, 6, true, 10) => done inconsistent {}
+//! run trial(3, 7, true, 10) => done inconsistent {}
+//! run trial(4, 0, false, 12) => done seen {15, 0, 0, []}
+//! run trial(4, 0, true, 0) => done seen {15, 0, 0, []}
+//! run trial(4, 0, true, 9) => done seen {15, 0, 0, []}
+//! run trial(4, 0, true, 10) => done seen {15, 0, 0, []}
+//! run trial(4, 0, true, 11) => done seen {15, 0, 0, []}
+//! run trial(4, 0, true, 12) => done seen {15, 0, 0, []}
+//! run trial(4, 1, true, 10) => done inconsistent {}
+//! run trial(4, 2, true, 10) => done inconsistent {}
+//! run trial(4, 3, true, 10) => done inconsistent {}
+//! run trial(4, 4, true, 10) => done inconsistent {}
+//! run trial(4, 5, true, 10) => done inconsistent {}
+//! run trial(4, 6, true, 10) => done inconsistent {}
+//! run trial(4, 7, true, 10) => done inconsistent {}
+//! run trial(5, 0, false, 12) => done seen {12, 0, 4, [3]}
+//! run trial(5, 0, true, 0) => done seen {12, 0, 4, [3]}
+//! run trial(5, 0, true, 9) => done seen {12, 0, 4, [3]}
+//! run trial(5, 0, true, 10) => done seen {6, 0, 0, []}
+//! run trial(5, 0, true, 11) => done seen {6, 0, 0, []}
+//! run trial(5, 0, true, 12) => done seen {6, 0, 0, []}
+//! run trial(5, 1, true, 10) => done inconsistent {}
+//! run trial(5, 2, true, 10) => done inconsistent {}
+//! run trial(5, 3, true, 10) => done inconsistent {}
+//! run trial(5, 4, true, 10) => done inconsistent {}
+//! run trial(5, 5, true, 10) => done inconsistent {}
+//! run trial(5, 6, true, 10) => done inconsistent {}
+//! run trial(5, 7, true, 10) => done inconsistent {}
+//! run trial(6, 0, false, 12) => done seen {12, 9, 4, [3]}
+//! run trial(6, 0, true, 0) => done seen {12, 9, 4, [3]}
+//! run trial(6, 0, true, 9) => done seen {12, 9, 4, [3]}
+//! run trial(6, 0, true, 10) => done seen {6, 9, 0, []}
+//! run trial(6, 0, true, 11) => done seen {6, 9, 0, []}
+//! run trial(6, 0, true, 12) => done seen {6, 9, 0, []}
+//! run trial(6, 1, true, 10) => done inconsistent {}
+//! run trial(6, 2, true, 10) => done inconsistent {}
+//! run trial(6, 3, true, 10) => done inconsistent {}
+//! run trial(6, 4, true, 10) => done inconsistent {}
+//! run trial(6, 5, true, 10) => done inconsistent {}
+//! run trial(6, 6, true, 10) => done inconsistent {}
+//! run trial(6, 7, true, 10) => done inconsistent {}
+//! run trial(7, 0, false, 12) => done seen {12, 7, 4, [3]}
+//! run trial(7, 0, true, 0) => done seen {12, 7, 4, [3]}
+//! run trial(7, 0, true, 9) => done seen {12, 7, 4, [3]}
+//! run trial(7, 0, true, 10) => done seen {6, 7, 0, []}
+//! run trial(7, 0, true, 11) => done seen {6, 7, 0, []}
+//! run trial(7, 0, true, 12) => done seen {6, 7, 0, []}
+//! run trial(7, 1, true, 10) => done inconsistent {}
+//! run trial(7, 2, true, 10) => done inconsistent {}
+//! run trial(7, 3, true, 10) => done inconsistent {}
+//! run trial(7, 4, true, 10) => done inconsistent {}
+//! run trial(7, 5, true, 10) => done inconsistent {}
+//! run trial(7, 6, true, 10) => done inconsistent {}
+//! run trial(7, 7, true, 10) => done inconsistent {}
+//! run trial(8, 0, false, 12) => done seen {12, 101, 4, [3]}
+//! run trial(8, 0, true, 0) => done seen {12, 101, 4, [3]}
+//! run trial(8, 0, true, 9) => done seen {12, 101, 4, [3]}
+//! run trial(8, 0, true, 10) => done seen {6, 101, 0, []}
+//! run trial(8, 0, true, 11) => done seen {6, 101, 0, []}
+//! run trial(8, 0, true, 12) => done seen {6, 101, 0, []}
+//! run trial(8, 1, true, 10) => done inconsistent {}
+//! run trial(8, 2, true, 10) => done inconsistent {}
+//! run trial(8, 3, true, 10) => done inconsistent {}
+//! run trial(8, 4, true, 10) => done inconsistent {}
+//! run trial(8, 5, true, 10) => done inconsistent {}
+//! run trial(8, 6, true, 10) => done inconsistent {}
+//! run trial(8, 7, true, 10) => done inconsistent {}
+//! run trial(9, 0, false, 12) => done seen {12, 101, 1, [0, 1, 3]}
+//! run trial(9, 0, true, 0) => done seen {12, 101, 1, [0, 1, 3]}
+//! run trial(9, 0, true, 9) => done seen {12, 101, 2, [1, 3]}
+//! run trial(9, 0, true, 10) => done seen {6, 101, 0, []}
+//! run trial(9, 0, true, 11) => done seen {6, 101, 0, []}
+//! run trial(9, 0, true, 12) => done seen {6, 101, 0, []}
+//! run trial(9, 1, true, 10) => done inconsistent {}
+//! run trial(9, 2, true, 10) => done inconsistent {}
+//! run trial(9, 3, true, 10) => done inconsistent {}
+//! run trial(9, 4, true, 10) => done inconsistent {}
+//! run trial(9, 5, true, 10) => done inconsistent {}
+//! run trial(9, 6, true, 10) => done inconsistent {}
+//! run trial(9, 7, true, 10) => done inconsistent {}
+//! run trial(10, 0, false, 12) => done seen {6, 7, 0, []}
+//! run trial(10, 0, true, 0) => done seen {6, 7, 0, []}
+//! run trial(10, 0, true, 9) => done seen {6, 7, 0, []}
+//! run trial(10, 0, true, 10) => done seen {6, 7, 0, []}
+//! run trial(10, 0, true, 11) => done seen {6, 7, 0, []}
+//! run trial(10, 0, true, 12) => done seen {6, 7, 0, []}
+//! run trial(10, 1, true, 10) => done inconsistent {}
+//! run trial(10, 2, true, 10) => done inconsistent {}
+//! run trial(10, 3, true, 10) => done inconsistent {}
+//! run trial(10, 4, true, 10) => done inconsistent {}
+//! run trial(10, 5, true, 10) => done inconsistent {}
+//! run trial(10, 6, true, 10) => done inconsistent {}
+//! run trial(10, 7, true, 10) => done inconsistent {}
+//! run trial(11, 0, false, 12) => done seen {6, 109, 0, []}
+//! run trial(11, 0, true, 0) => done seen {6, 109, 0, []}
+//! run trial(11, 0, true, 9) => done seen {6, 109, 0, []}
+//! run trial(11, 0, true, 10) => done seen {6, 109, 0, []}
+//! run trial(11, 0, true, 11) => done seen {6, 109, 0, []}
+//! run trial(11, 0, true, 12) => done seen {6, 109, 0, []}
+//! run trial(11, 1, true, 10) => done inconsistent {}
+//! run trial(11, 2, true, 10) => done inconsistent {}
+//! run trial(11, 3, true, 10) => done inconsistent {}
+//! run trial(11, 4, true, 10) => done inconsistent {}
+//! run trial(11, 5, true, 10) => done inconsistent {}
+//! run trial(11, 6, true, 10) => done inconsistent {}
+//! run trial(11, 7, true, 10) => done inconsistent {}
+//! run trial(12, 0, false, 12) => done seen {6, 7, 0, []}
+//! run trial(12, 0, true, 0) => done seen {6, 7, 0, []}
+//! run trial(12, 0, true, 9) => done seen {6, 7, 0, []}
+//! run trial(12, 0, true, 10) => done seen {6, 7, 0, []}
+//! run trial(12, 0, true, 11) => done seen {6, 7, 0, []}
+//! run trial(12, 0, true, 12) => done seen {6, 7, 0, []}
+//! run trial(12, 1, true, 10) => done inconsistent {}
+//! run trial(12, 2, true, 10) => done inconsistent {}
+//! run trial(12, 3, true, 10) => done inconsistent {}
+//! run trial(12, 4, true, 10) => done inconsistent {}
+//! run trial(12, 5, true, 10) => done inconsistent {}
+//! run trial(12, 6, true, 10) => done inconsistent {}
+//! run trial(12, 7, true, 10) => done inconsistent {}
+//! run trial(13, 0, false, 12) => done seen {0, 7, 4, [3, 2]}
+//! run trial(13, 0, true, 0) => done seen {0, 7, 4, [3, 2]}
+//! run trial(13, 0, true, 9) => done seen {0, 7, 4, [3, 2]}
+//! run trial(13, 0, true, 10) => done seen {0, 7, 4, [3, 2]}
+//! run trial(13, 0, true, 11) => done seen {0, 7, 0, []}
+//! run trial(13, 0, true, 12) => done seen {0, 7, 0, []}
+//! run trial(13, 1, true, 10) => done inconsistent {}
+//! run trial(13, 2, true, 10) => done inconsistent {}
+//! run trial(13, 3, true, 10) => done inconsistent {}
+//! run trial(13, 4, true, 10) => done inconsistent {}
+//! run trial(13, 5, true, 10) => done inconsistent {}
+//! run trial(13, 6, true, 10) => done inconsistent {}
+//! run trial(13, 7, true, 10) => done inconsistent {}
+//! run trial(14, 0, true, 12) => done broken {}

@@ -1,0 +1,75 @@
+import "../../library/heap.rails" as heap
+import "tube_minimum.rails" as scan
+
+┄ One position per slot for a single kind of head. A tube can
+┄ have two jobs at its heads and a pause at the same time.
+pub struct queue {items: [scan.head], places: [usize]}
+
+struct first {}
+
+implement heap.placed for first
+│ type item := scan.head
+│ control compare(rule: &self, left: &scan.head, right: &scan.head) ■ before │ equal │ after
+│ │ ? left.rank < right.rank → ■ before
+│ │ ? left.rank > right.rank → ■ after
+│ │ ? left.tie < right.tie → ■ before
+│ │ ? left.tie > right.tie → ■ after
+│ │ ■ equal
+│ ╵
+│ control slot(rule: &self, value: &scan.head) ■ at {index: usize}
+│ │ ■ at {value.slot}
+│ ╵
+╵
+
+pub control create() ■ made {value: queue}
+│ ■ made {queue {[], []}}
+╵
+
+pub control grow(q: &~queue, slots: usize) ■ ready │ inconsistent
+│ ? slots < len(q.places) → ■ inconsistent
+│ ↻ extend
+│ ║ ? len(q.places) = slots → ■ ready
+│ ║ q.places.push(usize.max)
+│ ║ ↑ extend
+╵
+
+pub control check(q: &queue, slot: usize)
+    ■ present {at: usize} ⇐ at < len(q.items)
+    ■ vacant
+    ■ inconsistent
+│ ? slot ≥ len(q.places) → ■ inconsistent
+│ at := q.places[slot]
+│ ? at = usize.max → ■ vacant
+│ ? at ≥ len(q.items) ∨ q.items[at].slot ≠ slot → ■ inconsistent
+│ ■ present {at}
+╵
+
+┄ An unchanged head costs one position lookup and no heap moves.
+control replace(q: &~queue, slot: usize, v: scan.head) ■ updated │ inconsistent
+│ ? v.slot ≠ slot → ■ inconsistent
+│ Δ check(q, slot)
+│ ├ present {at} →
+│ │ ┆ old := q.items[at]
+│ │ ┆ ? old.rank = v.rank ∧ old.tie = v.tie → ■ updated
+│ │ ┆ Δ heap.remove_at(~q.items, ~q.places, first {}, at): removed
+│ ├ vacant
+│ └ inconsistent → ■ inconsistent
+│ Δ heap.insert(~q.items, ~q.places, first {}, v): inserted
+│ ■ updated
+╵
+
+pub control set(q: &~queue, slot: usize, value: scan.choice) ■ updated │ inconsistent
+│ Δ value: item {v} → forward replace(~q, slot, v) │ none
+│ Δ check(q, slot)
+│ ├ present {at} → Δ heap.remove_at(~q.items, ~q.places, first {}, at): removed
+│ ├ vacant
+│ └ inconsistent → ■ inconsistent
+│ ■ updated
+╵
+
+pub control least(q: &queue) ■ found {value: scan.choice} │ inconsistent
+│ ? len(q.items) = 0 → ■ found {scan.choice.none}
+│ best := q.items[0]
+│ ? best.slot ≥ len(q.places) ∨ q.places[best.slot] ≠ 0 → ■ inconsistent
+│ ■ found {scan.choice.item {best}}
+╵

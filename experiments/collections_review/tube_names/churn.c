@@ -42,9 +42,13 @@ void vn2_m_free(void *p) {
     }
 }
 
+#ifndef TUBE_CLOCK
+#define TUBE_CLOCK CLOCK_MONOTONIC
+#endif
+
 static uint64_t now(void) {
     struct timespec t;
-    if (clock_gettime(CLOCK_MONOTONIC, &t)) abort();
+    if (clock_gettime(TUBE_CLOCK, &t)) abort();
     return (uint64_t)t.tv_sec * 1000000000 + (uint64_t)t.tv_nsec;
 }
 
