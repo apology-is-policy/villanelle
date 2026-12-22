@@ -691,6 +691,7 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
         .flat_map(|file| file.imports.values().copied())
         .collect();
     let mut decls = Vec::new();
+    let mut next_method = 0;
     for (index, file) in files.iter().enumerate() {
         // An import's name is not the name of a declaration of its file.
         for decl in &file.decls {
@@ -709,6 +710,7 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
             }
         }
         let mut renamer = Renamer {
+            next_method: &mut next_method,
             own: &tables[index],
             entry: &tables[entry],
             aliases: &file.imports,
@@ -800,6 +802,9 @@ fn is_standard_ordering(source: &str) -> bool {
 
 /// Gives every name of one file's declarations its name in the core program.
 struct Renamer<'a> {
+    /// Method calls keep their identity across all instances, including
+    /// calls on the same line and in different files ([U20], RS58).
+    next_method: &'a mut usize,
     own: &'a Table,
     /// Entry declarations keep their source names in the core program.
     /// An unresolved name in another file must never pick one up.
@@ -844,6 +849,11 @@ fn callable_signature(name: &str, parameters: &[Parameter], line: u32) -> Done {
 }
 
 impl Renamer<'_> {
+    fn method_site(&mut self, site: &mut usize) {
+        *self.next_method += 1;
+        *site = *self.next_method;
+    }
+
     /// The core name of a declaration of this file of one of `kinds`.
     fn own_name(&self, name: &str, kinds: &[Kind], line: u32) -> Result<Option<String>, Error> {
         let Some(decl) = lookup(self.own, name, kinds) else {
@@ -1753,6 +1763,7 @@ impl Renamer<'_> {
             receiver: Expr::Name(head),
             method,
             arguments,
+            ..
         } = call
             && self.aliases.contains_key(head.as_str())
         {
@@ -1783,9 +1794,11 @@ impl Renamer<'_> {
             SurfaceCall::Method {
                 receiver,
                 arguments,
+                site,
                 ..
             } => {
                 self.expr(receiver, line)?;
+                self.method_site(site);
                 self.operands(arguments, line)
             }
             SurfaceCall::AwaitMethod(awaited) => {
@@ -1827,6 +1840,7 @@ impl Renamer<'_> {
                 receiver: Expr::Name(head),
                 method,
                 arguments,
+                ..
             } if imported(head, method) => (format!("{head}.{method}"), arguments),
             SurfaceCall::Direct {
                 operation,
@@ -2091,7 +2105,9 @@ impl Renamer<'_> {
             SurfaceStmt::Cancel { .. } => Ok(()),
             SurfaceStmt::MethodCall {
                 line,
+                gives,
                 receiver,
+                site,
                 method,
                 arguments,
             } => {
@@ -2099,6 +2115,13 @@ impl Renamer<'_> {
                     && self.aliases.contains_key(head.as_str())
                 {
                     let qualified = format!("{head}.{method}");
+                    if let Some(slot) = gives {
+                        // The right side names an imported declaration, which
+                        // may be a function as well as a control [U22].
+                        *stmt =
+                            slot.statement(*line, Expr::Call(qualified, std::mem::take(arguments)));
+                        return self.stmt(stmt);
+                    }
                     let operation = self
                         .qualified(&qualified, &[Kind::Control], *line)?
                         .expect("an import");
@@ -2112,8 +2135,19 @@ impl Renamer<'_> {
                     };
                     return Ok(());
                 }
+                match gives {
+                    Some(ValueSlot::Bind { ty: Some(ty), .. }) => self.ty(ty, *line)?,
+                    Some(ValueSlot::Assign(name)) => self.variable(name, *line)?,
+                    Some(ValueSlot::AssignPlace(target)) => self.place(target, *line)?,
+                    _ => {}
+                }
                 self.expr(receiver, *line)?;
-                self.operands(arguments, *line)
+                self.method_site(site);
+                self.operands(arguments, *line)?;
+                if let Some(ValueSlot::Bind { name, .. }) = gives {
+                    self.variable(name, *line)?;
+                }
+                Ok(())
             }
             SurfaceStmt::Loop {
                 line,
