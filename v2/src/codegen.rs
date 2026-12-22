@@ -1900,6 +1900,9 @@ struct RuntimeRegistry<'a> {
     usize_bits: u32,
     usize_ty: &'static str,
     next_str_id: usize,
+    /// The loops written so far. Each has a node of its own, numbered from
+    /// one ([`emit_loop_nodes`]).
+    loops: usize,
     str_literals: Vec<(String, Vec<u8>)>,
     str_literal_map: HashMap<Vec<u8>, String>,
     registered_types: Vec<Type>,
@@ -1973,6 +1976,7 @@ impl<'a> RuntimeRegistry<'a> {
             usize_bits,
             usize_ty: if usize_bits <= 32 { "i32" } else { "i64" },
             next_str_id: 0,
+            loops: 0,
             str_literals: Vec::new(),
             str_literal_map: HashMap::new(),
             registered_types: Vec::new(),
@@ -2422,6 +2426,25 @@ fn format_llvm_cbytes(bytes: &[u8]) -> String {
 
 /// The type declarations of a module; `include_slice2` declares the
 /// aggregates whatever the registry holds.
+/// What a loop of the source starts at a multiple of, in bytes. A linker puts
+/// a function at a multiple of 16, and a loop of a few instructions that lies
+/// across the end of a line of the instruction cache, or of a block that the
+/// processor decodes at once, takes up to 1.6 times its time (review finding
+/// RB37). A loop aligned to 32 costs the same wherever its function lies.
+const LOOP_ALIGNMENT: u32 = 32;
+
+/// The nodes that the back edges of the loops name (`IrEmitter::go_back`).
+fn emit_loop_nodes(out: &mut String, loops: usize) {
+    if loops == 0 {
+        return;
+    }
+    let _ = writeln!(out, "!0 = !{{!\"llvm.loop.align\", i32 {LOOP_ALIGNMENT}}}");
+    for node in 1..=loops {
+        let _ = writeln!(out, "!{node} = distinct !{{!{node}, !0}}");
+    }
+    out.push('\n');
+}
+
 fn emit_type_decls(out: &mut String, reg: &RuntimeRegistry<'_>, include_slice2: bool) {
     let program = reg.program;
     let u = reg.usize_ty;
@@ -4745,6 +4768,17 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
         }
     }
 
+    /// The back edge of the loop `target`. All the back edges of one loop
+    /// name one node, and no two loops share one: LLVM reads the wishes of a
+    /// loop only where they agree.
+    fn go_back(&mut self, nodes: &mut HashMap<BodyId, usize>, target: BodyId) {
+        let node = *nodes.entry(target).or_insert_with(|| {
+            self.reg.loops += 1;
+            self.reg.loops
+        });
+        let _ = writeln!(self.code, "  br label %b{target}_entry, !llvm.loop !{node}");
+    }
+
     /// A name of [`decided_flags`] as selects on its decision's tag, stored in
     /// `%sitetag_<site>` where the decision is made.
     fn decided_condition(&mut self, flag: &DecidedFlag) -> String {
@@ -6630,6 +6664,8 @@ fn emit_body_unit<'a>(
     // body, which the entry of the body does not dominate.
     let mut at_entry: HashMap<(BodyId, usize, usize), String> = HashMap::new();
     let hoists = emitter.resume_points.is_none();
+    // The node of each loop that this unit has gone back to.
+    let mut loop_nodes: HashMap<BodyId, usize> = HashMap::new();
     // Emit each body `0..body.bodies.len()`.
     for (b_id, b) in body.bodies.iter().enumerate() {
         let _ = writeln!(emitter.code, "b{b_id}_entry:");
@@ -7137,7 +7173,7 @@ fn emit_body_unit<'a>(
                         let _ =
                             writeln!(emitter.code, "  store {ll_ty} {val}, ptr %slot_{param_var}");
                     }
-                    let _ = writeln!(emitter.code, "  br label %b{target}_entry");
+                    emitter.go_back(&mut loop_nodes, *target);
                 }
                 Command::Leave {
                     alternative,
@@ -7250,7 +7286,7 @@ fn emit_body_unit<'a>(
                         .map(|head| head.parameters.clone())
                         .unwrap_or_default();
                     end_scopes(&mut emitter, b_id, s_idx, Some(*target_loop), &parameters);
-                    let _ = writeln!(emitter.code, "  br label %b{target_loop}_entry");
+                    emitter.go_back(&mut loop_nodes, *target_loop);
                 }
                 Command::Impossible => {
                     // [R2]: `⊥` has no behavior and emits `unreachable`.
@@ -9514,6 +9550,7 @@ pub fn emit_llvm(program: &Program, usize_bits: u32) -> Result<String, String> {
             || text.contains("%vn2.slice")
     });
     emit_type_decls(&mut type_out, &reg, names_aggregate);
+    emit_loop_nodes(&mut type_out, reg.loops);
 
     let mut out = String::new();
     out.push_str(&type_out);
@@ -12001,6 +12038,7 @@ scripted:
     // The harness counts allocations, so the allocator is always declared.
     reg.needed_libc = true;
     emit_type_decls(&mut out, &reg, true);
+    emit_loop_nodes(&mut out, reg.loops);
 
     let mut helpers = String::new();
     emit_runtime_helpers(&mut helpers, &reg);
