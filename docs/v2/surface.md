@@ -454,7 +454,7 @@ Path     ::= name | name . name
 Stmt     ::= [~] name [: Type] := Arg                       bind
            | [~] name [: Type] := [name :] Δ Operand Arms   bind the value of a decision ([U26])
            | Place ← [name :] Δ Operand Arms                assign the value of a decision ([U26])
-           | [~] name := capture [await | run] Call         capture a completed outcome
+           | [~] name [: Type] := capture [await | run] Call   capture a completed outcome
            | [name .] name { name,* } := (Expr | ▾ Place)  take a struct apart
            | Place ← (Expr | ▾ Place)                       assign
            | ⊢ Formula                                      obligation
@@ -543,7 +543,17 @@ is a declared outcome or a control (the author's choice of 20 December 2026;
 core, [C4]). `signal` alone is a type only where a struct or a variant has the
 name, and then its own fields say whether it is moved. A contract is still
 written `■ signal` ([G2]). For a declaration of an import the type is
-`outcome<unit.signal>` ([U22]).
+`outcome<unit.signal>` ([U22]). A capture may write it,
+`x: outcome<signal> := capture signal(7)`, as any bind may write its type (the
+author's choice of 22 December 2026). The type is then the one that the core
+gives the result ([C4]), and another is refused. The result of a built-in
+operation and that of a callable parameter have no written type.
+
+An outcome and a control of one file may have one name where their contracts
+are the same: the same alternatives in the same order, with payloads of the same
+types. `outcome<signal>` then means that contract, whichever of the two it is
+read from. With different contracts the pair is refused ([C4], the author's
+choice of 22 December 2026).
 
 A cell is written as in the core: `cell<t>` is its type, `cell(e)` makes
 one, and `contents(e)` consumes one for what it holds (core, [E-Cell]). An
@@ -758,8 +768,13 @@ block around it, because `d.a` implies that `d` ran ([K4]).
   test. Brackets around the call, or around the name of the import, change
   nothing.
 
-  The bind and the assignment look `ω` up in the same way, and both forms need
-  the call to be the whole right side. The call runs once. The assignment is
+  The bind and the assignment look `ω` up in the same way: a control of the
+  file or of the host comes before every built-in expression of its name, a
+  conversion such as `u32(x)`, `trim(t)` and `is_scalar_boundary(t, i)`
+  included (the author's choice of 22 December 2026). Both forms need
+  the call to be the whole right side. Inside a larger expression no control is
+  called, and the name is the built-in expression: with a control `u32` in the
+  file, `x := u32(n)` calls it and `x := 1 +% u32(n)` converts. The call runs once. The assignment is
   checked under its arm, so the old value of `p` must be gone by then ([O4]).
 
 - **[U7] Acknowledgement.** The arms of a decision name every alternative of
@@ -1762,3 +1777,6 @@ and what asked for it:
 | 22 December 2026 | [G3] says how the contract of a generic control is inferred and from which arguments an unnamed field is derived; [U24] says how nested constructors give an instance and what the instance decides; section 4.3 has `outcome<unit.signal>`. | Valid programs were refused, and a field passed on by `forward` could get another parameter as its origin (RS60 to RS62, RS65 to RS67, oracle 16.616). |
 | 22 December 2026 | [U21] says which names a message gives the declarations and which file it names. | A message wrote the reader's own names, `lib2__pack`, and the resolver's errors in an imported file named the entry (RS69, RS70). |
 | 22 December 2026 | Section 8 says where the warnings are printed and that an instance of a generic control gets none of [U16]. | `vn2 check` dropped them, and the workbench showed those of instances and gave others twice (RS72). |
+| 22 December 2026 | [U6] says that a control comes before every built-in expression of its name in a bind and an assignment. | The author's choice of that day. For `cell`, `len`, `clone` and `count` it did, and for the conversions, `trim` and `is_scalar_boundary` it did not (RS59, oracle 16.642). |
+| 22 December 2026 | Section 4.1 lets a capture write its type. | The author's choice of that day. The reader took it, the grammar did not list it, and the formatter wrote what no reader takes (RS63, oracle 16.642). |
+| 22 December 2026 | Section 4.3 refuses an outcome and a control of one name with different contracts. | The author's choice of that day. A capture took the first outcome with the same fields, whatever its name (RS64, oracle 16.642). |
