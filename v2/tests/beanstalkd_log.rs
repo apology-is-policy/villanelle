@@ -2139,3 +2139,12 @@ fn log_capture_tracks_the_live_ticket_and_its_tube_through_reuse() {
         64,
     );
 }
+
+#[test]
+fn restarting_from_live_records_preserves_the_body_source_and_drops_the_lease() {
+    check_replay(
+        "log_roundtrip",
+        include_str!("beanstalkd/log_roundtrip.rails"),
+        73,
+    );
+}
