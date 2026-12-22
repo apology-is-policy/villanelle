@@ -239,6 +239,12 @@ bytes of a text stand wherever a shared borrow of a vector of bytes does.
 `bytes(p)` is read so only where no function `bytes` is declared and no
 callable parameter has the name; there it is a call.
 
+A program may declare a function `len`, `clone`, `count` or `trim`, or have a
+callable parameter of that name. The bare call then means that one, in the
+whole program or in the parameter's control. The method form, `e.len()`,
+`e.clone()`, `s.count()` and `t.trim()`, always means the built-in one, and the
+printer writes it where the bare call would mean another.
+
 A **cell** `cell⟨τ⟩` holds one value of `τ`, its **contents**, and is how
 the tasks of a run share one place (the author's choice of 14 December
 2026, section 11). `cell(e)` makes a cell of the value of `e`, and
@@ -3068,3 +3074,4 @@ and what asked for it:
 | 17 December 2026 | Section 11 records the author's choice of names for the promise, the future, their operations, `await first` and the end at rest. |
 | 22 December 2026 | [C4] writes the type of a captured result `outcome⟨K⟩` for a declared outcome as well as for a control. | The author's choice of 20 December (surface section 4.3; RS38, oracle 16.612). |
 | 22 December 2026 | [C1] reserves `old`, `box` and `tasks` among the callables. | The author's choice of 20 December (RS47, oracle 16.613). |
+| 22 December 2026 | Section 3 says what the bare call and the method form of `len`, `clone`, `count` and `trim` mean where the program declares the name. | A printed program could read back with another meaning (RS56, oracle 16.615). |

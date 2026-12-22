@@ -1082,13 +1082,22 @@ block around it, because `d.a` implies that `d` ran ([K4]).
   name of a file does ([U22]), such a name, `f` or `a.f` of an import,
   names the declaration of that file, unless the declaration that holds the
   call binds a value of that name before it, a parameter or a local: then
-  it is that value, as in the core.
+  it is that value, as in the core. A callable parameter with the name of a
+  number type, or `total_order`, is called where it is in scope, in a decision
+  too.
 - **[U20] Traits.** In a control with `name: t` among its generics, `name.item`
   is the core type `α.item` and `p.m(ā)`, for `p` of type `name` or a borrow
   of it, is the capability call `α.m(p, ā)`. An instance replaces both by the
   types and controls of the `implement` that the type argument selects, and
   type arguments are never written at a call: they are inferred from the
-  arguments.
+  arguments. Which bound a method belongs to is decided in the generic
+  declaration, by the type of the receiver there. In
+  `choose<t: first, u: second>(k: &t, z: &u)`, `k.read()` is the control of
+  `first` and `z.read()` that of `second`, also in an instance where `t` and `u`
+  are one type. A method of a value of another type is found by [U12], also
+  where that type is the one given for `t`. `p.m(ā)` can be the whole right side
+  of a bind or an assignment, as a call of a control can ([U6]), and brackets
+  around the call or the receiver change nothing.
 
 The three rules below are those of v1's file modules (`docs/modules.md`),
 carried over on 1 December 2026, with what the v2 grammar changes: fields have
@@ -1729,3 +1738,4 @@ and what asked for it:
 | 22 December 2026 | [U24] and [U25] say which types may be an argument, a receiver and an associated type, and give the limit of 1,024 implementations. | Where no field and no control used the type, nothing checked it, and nothing counted the implementations (RS39, RS44 to RS46, oracle 16.613). |
 | 22 December 2026 | Section 3 has one rule for `len`, `clone`, `count` and `trim`: the method form is the built-in, a bare call the file's own. | The author's choice of 20 December (RS48, oracle 16.614). |
 | 22 December 2026 | [U6] says how a decision on a `bool` finds its function; [U21] refuses an import as an argument; [U23] covers a host control with the name of a built-in expression. | A decision in a library called the entry file's function, brackets changed which contract a call had, and formatting turned an error into a call (RS49 to RS54, oracle 16.614). |
+| 22 December 2026 | [U20] says which bound a method belongs to, and allows it as the right side of a bind or assignment; [U27] gives a callable parameter its name before a conversion. | With two parameters at one type the method of the first bound was called for both (RS55, RS57, RS58, oracle 16.615). |
