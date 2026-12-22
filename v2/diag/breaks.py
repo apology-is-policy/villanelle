@@ -3,7 +3,7 @@
 import json, os, re, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
 FILES = "surface.rs surface/closed.rs surface/generics.rs surface/modules.rs resolve.rs text.rs syntax.rs typed.rs codegen.rs".split()
-SUITES = "modules map_keys promises promises_rails generics closures iterators slices corpus conformance library_ordering library_reduction library_partition settings_domain generated_rails_walks surface".split()
+SUITES = "modules byte_views map_keys promises promises_rails generics closures iterators slices corpus conformance library_ordering library_reduction library_partition settings_domain generated_rails_walks surface".split()
 CAP = {"modules": 180, "surface": 300}
 def build(base, head, out):
     skip = set()
