@@ -3534,7 +3534,7 @@ pub control sample() ■ answer {n:u32}
     assert!(!header.contains("vn2_call_entry__cell"));
 }
 
-fn formatted_trim_rs41(entry: &str, library: &str) -> String {
+fn formatted_calls(entry: &str, library: &str) -> String {
     done_and_accepted_rs29(entry, library);
     let mut files = module_pair_rs29(entry, library, "//! run sample() => done answer {7}");
     let once = surface::format_with_files("entry.rails", &mut read_from_send(&files)).unwrap();
@@ -3566,7 +3566,7 @@ pub control sample() ■ answer {n:u32}
 │ ■ answer {7}
 ╵"#;
     let library = "pub struct spare {x:u32}";
-    let written = formatted_trim_rs41(source, library);
+    let written = formatted_calls(source, library);
     assert!(written.contains("named := trim(s)"), "{written}");
     assert!(written.contains("method := s.trim()"), "{written}");
     refused_rs29(
@@ -3587,7 +3587,7 @@ pub control sample() ■ answer {n:u32}
 │ ■ chosen {"theirs"}
 ╵"#,
     ] {
-        let written = formatted_trim_rs41(other, public);
+        let written = formatted_calls(other, public);
         assert!(written.contains("unit.trim()"), "{written}");
         refused_rs29(
             other,
@@ -3614,7 +3614,7 @@ pub control sample() ■ answer {n:u32}
 │ ■ answer {7}
 ╵"#;
     let spare = "pub struct spare {x:u32}";
-    let written = formatted_trim_rs41(entry, spare);
+    let written = formatted_calls(entry, spare);
     assert_eq!(written.matches("s.trim()").count(), 2, "{written}");
     assert_eq!(written.matches("trim(s)").count(), 1, "{written}");
     refused_rs29(
@@ -3637,7 +3637,7 @@ control alternative(t:&string) ■ chosen {v:string}
 pub control sample() ■ answer {n:u32}
 │ forward probe(alternative)
 ╵"#;
-    let written = formatted_trim_rs41(control, spare);
+    let written = formatted_calls(control, spare);
     assert!(written.contains("s.trim()"), "{written}");
 }
 
@@ -4351,4 +4351,175 @@ fn a_direct_core_input_keeps_the_callable_name_rule_rs47() {
             assert_eq!(result.rejected.as_deref(), Some("C1"));
         }
     }
+}
+
+#[test]
+fn the_bare_call_and_the_value_method_can_share_a_name_rs48() {
+    let extra = "pub struct spare {x:u32}";
+    for (name, ty, value) in [("len", "&string", r#""abc""#), ("clone", "u32", "u32(3)")] {
+        let source = format!(
+            "function {name}(n:{ty}):u32 := 7
+
+pub control sample() ■ answer {{n:u32}}
+│ t := {value}
+│ named := {name}(t)
+│ actual := t.{name}()
+│ ? actual ≠ 3 → ■ answer {{99}}
+│ ■ answer {{named}}
+╵"
+        );
+        let written = formatted_calls(&source, extra);
+        assert!(
+            written.contains(&format!("actual := t.{name}()")),
+            "{written}"
+        );
+        assert!(
+            written.contains(&format!("named := {name}(t)")),
+            "{written}"
+        );
+        refused_rs29(
+            &source.replace(&format!("{name}(t)"), &format!("{name}()")),
+            extra,
+            "C1",
+            "argument",
+        );
+    }
+    let source = next_set_rs34("function count(x:u32):u32 := 7")
+        .replace("voice(7)", "voice(count(u32(3)))")
+        .replace(
+            "~total: u32 := 0",
+            "~total: u32 := 0\n│ ? pool.count() ≠ 1 → ⊥",
+        );
+    let written = formatted_calls(&source, extra);
+    assert!(written.contains("pool.count()"), "{written}");
+    assert!(written.contains("count(u32(3))"), "{written}");
+    let other = next_set_rs34("function size(x:u32):u32 := 7").replace(
+        "~total: u32 := 0",
+        "~total: u32 := 0\n│ ? count(pool) ≠ 1 → ⊥",
+    );
+    let written = formatted_calls(&other, "pub function count(x:u32):u32 := 99");
+    assert!(written.contains("pool.count()"), "{written}");
+    refused_rs29(
+        &other.replace("count(pool)", "count(u32(3))"),
+        extra,
+        "U19",
+        "task set name",
+    );
+}
+
+#[test]
+fn an_import_can_qualify_a_zero_argument_value_call_rs48() {
+    for name in ["len", "count", "clone"] {
+        let source = format!(
+            "pub control sample() ■ answer {{n:u32}}
+│ value := unit.{name}()
+│ ■ answer {{value}}
+╵"
+        );
+        for public in [
+            format!("pub function {name}():u32 := 7"),
+            format!("pub control {name}() ■ hit {{n:u32}}\n│ ■ hit {{7}}\n╵"),
+        ] {
+            let written = formatted_calls(&source, &public);
+            assert!(written.contains(&format!("unit.{name}()")), "{written}");
+            refused_rs29(
+                &source,
+                public.strip_prefix("pub ").unwrap(),
+                "U22",
+                "is not `pub`",
+            );
+            refused_rs29(
+                &source.replace(&format!("unit.{name}()"), &format!("{name}(unit)")),
+                &public,
+                "U21",
+                "names an import",
+            );
+        }
+    }
+}
+
+#[test]
+fn a_control_or_callable_parameter_supplies_the_bare_value_rs48() {
+    let spare = "pub struct spare {x:u32}";
+    for name in ["len", "clone", "count"] {
+        let source = format!(
+            "control {name}(x:u32) ■ chosen {{n:u32}}
+│ ■ chosen {{x +% 2}}
+╵
+
+pub control sample() ■ answer {{n:u32}}
+│ ~a := {name}(u32(1))
+│ a ← {name}(a)
+│ Δ {name}(a): chosen {{last}}
+│ ■ answer {{last}}
+╵"
+        );
+        formatted_calls(&source, spare);
+        let template = format!("control {name}<t>(x:&t) ■ answer {{n:u32}}\n│ ■ answer {{7}}\n╵");
+        let body = format!(
+            "pub control sample() ■ answer {{n:u32}}\n│ k:u32 := 3\n│ forward {name}(&k)\n╵"
+        );
+        let local = format!("{template}\n\n{body}");
+        let library = format!("pub {template}");
+        let qualified = body.replace("forward ", "forward unit.");
+        for (entry, library) in [
+            (local.as_str(), spare),
+            (qualified.as_str(), library.as_str()),
+        ] {
+            formatted_calls(entry, library);
+            refused_rs29(
+                &entry.replace("(&k)", "()"),
+                library,
+                "U20",
+                &format!("`{name}` takes 1"),
+            );
+            refused_rs29(
+                &entry.replace("<t>", "<t,u>"),
+                &library.replace("<t>", "<t,u>"),
+                "U20",
+                &format!("the type parameter `u` of `{name}` is not given"),
+            );
+        }
+    }
+    let source = r#"control relay(len:&string → u32, clone:u32 → u32, count:u32 → u32) ■ answer {n:u32}
+│ text := "abc"
+│ x:u32 := 2
+│ ? text.len() ≠ 3 ∨ x.clone() ≠ 2 → ■ answer {99}
+│ ■ answer {len(text) +% clone(x) +% count(x)}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ text := "abc"
+│ x:u32 := 2
+│ ? text.len() ≠ 3 ∨ x.clone() ≠ 2 → ■ answer {98}
+│ forward relay(t ↦ u32(2), n ↦ n, n ↦ n +% 1)
+╵"#;
+    let written = formatted_calls(source, spare);
+    let (relay, sample) = written
+        .split_once("pub control sample()")
+        .expect("both controls");
+    for form in [
+        "text.len()",
+        "x.clone()",
+        "len(text)",
+        "clone(x)",
+        "count(x)",
+    ] {
+        assert_eq!(relay.matches(form).count(), 1, "{form} in {relay}");
+    }
+    assert!(relay.contains("text.len() ≠ 3 ∨ x.clone() ≠ 2"), "{relay}");
+    assert!(
+        relay.contains("len(text) +% clone(x) +% count(x)"),
+        "{relay}"
+    );
+    for (form, n) in [
+        ("text.len()", 0),
+        ("x.clone()", 0),
+        ("len(text)", 1),
+        ("clone(x)", 1),
+        ("count(x)", 0),
+    ] {
+        assert_eq!(sample.matches(form).count(), n, "{form} in {sample}");
+    }
+    assert!(sample.contains("len(text) ≠ 3 ∨ clone(x) ≠ 2"), "{sample}");
 }

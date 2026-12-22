@@ -54,7 +54,15 @@ pub(super) const BUILTIN_OPERATIONS: [&str; 21] = [
 fn builtin_expression(name: &str) -> bool {
     matches!(
         name,
-        "cell" | "open" | "contents" | "is_scalar_boundary" | "bytes" | "trim"
+        "cell"
+            | "open"
+            | "contents"
+            | "is_scalar_boundary"
+            | "bytes"
+            | "trim"
+            | "len"
+            | "clone"
+            | "count"
     ) || matches!(Type::from_name(name), Some(Type::Int(_) | Type::Float(_)))
 }
 
@@ -666,7 +674,7 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
     // control because the parameters are local [U27].
     let parameter_names: HashMap<_, _> = BUILTIN_OPERATIONS
         .into_iter()
-        .chain(["trim"])
+        .chain(["trim", "len", "clone", "count"])
         .filter(|name| parameters.contains(*name))
         .map(|name| {
             (
@@ -1472,7 +1480,47 @@ impl Renamer<'_> {
         }
     }
 
+    /// [U12, U22] Only the method spelling can have a module
+    /// as its receiver. A bare call has not been resolved yet.
+    fn imported_method(&self, expr: &Expr, line: u32) -> Result<Option<String>, Error> {
+        let (head, member) = match expr {
+            Expr::Len(value) | Expr::Clone(value) => {
+                let Expr::Name(head) = value.as_ref() else {
+                    return Ok(None);
+                };
+                (
+                    head,
+                    if matches!(expr, Expr::Len(_)) {
+                        "len"
+                    } else {
+                        "clone"
+                    },
+                )
+            }
+            Expr::Count(head) => (head, "count"),
+            Expr::Call(name, args) if name == super::TRIM_METHOD => {
+                let [Expr::Name(head)] = args.as_slice() else {
+                    return Ok(None);
+                };
+                (head, "trim")
+            }
+            _ => return Ok(None),
+        };
+        if !self.aliases.contains_key(head) {
+            return Ok(None);
+        }
+        self.qualified(
+            &format!("{head}.{member}"),
+            &[Kind::Function, Kind::Control],
+            line,
+        )
+    }
+
     fn expr(&mut self, expr: &mut Expr, line: u32) -> Done {
+        if let Some(name) = self.imported_method(expr, line)? {
+            *expr = Expr::Call(name, Vec::new());
+            return Ok(());
+        }
         match expr {
             Expr::Integer(_)
             | Expr::Float(_)
@@ -1525,19 +1573,6 @@ impl Renamer<'_> {
                 self.expr(base, line)
             }
             Expr::Call(name, arguments) if name == super::TRIM_METHOD => {
-                // In `unit.trim()` the receiver can be an import.
-                // Such a call has no arguments and obeys [U22].
-                if let [Expr::Name(head)] = arguments.as_slice()
-                    && let Some(core) = self.qualified(
-                        &format!("{head}.trim"),
-                        &[Kind::Function, Kind::Control],
-                        line,
-                    )?
-                {
-                    *name = core;
-                    arguments.clear();
-                    return Ok(());
-                }
                 *name = "trim".to_string();
                 self.operands(arguments, line)
             }
@@ -1560,6 +1595,23 @@ impl Renamer<'_> {
                     || lookup(self.own, name, &[Kind::Function]).is_some()
                 {
                     self.operation(name, &[Kind::Function, Kind::Control], line)?;
+                } else if matches!(name.as_str(), "len" | "clone" | "count") {
+                    if arguments.len() != 1 {
+                        return fail(line, "G8", format!("`{name}` takes one argument"));
+                    }
+                    let mut value = arguments.pop().expect("one argument");
+                    self.expr(&mut value, line)?;
+                    *expr = match name.as_str() {
+                        "len" => Expr::Len(Box::new(value)),
+                        "clone" => Expr::Clone(Box::new(value)),
+                        _ => {
+                            let Expr::Name(set) = value else {
+                                return fail(line, "U19", "`count` takes a task set name");
+                            };
+                            Expr::Count(set)
+                        }
+                    };
+                    return Ok(());
                 }
                 self.operands(arguments, line)
             }
@@ -1871,6 +1923,23 @@ impl Renamer<'_> {
                     Some(ValueSlot::Bind { ty: Some(ty), .. }) => self.ty(ty, line)?,
                     Some(ValueSlot::Assign(name)) => self.variable(name, line)?,
                     Some(ValueSlot::AssignPlace(target)) => self.place(target, line)?,
+                }
+                // The bare name in a decision can be a control.
+                // Otherwise keep the expression reading of e.g.
+                // `Δ clone(flag)`, including a file-local function.
+                if let SurfaceOperand::Call(SurfaceCall::Direct {
+                    operation,
+                    arguments,
+                    mode: CallMode::Sync,
+                }) = operand
+                    && matches!(operation.as_str(), "len" | "clone" | "count")
+                    && !self.callables.contains(operation.as_str())
+                    && lookup(self.own, operation, &[Kind::Control]).is_none()
+                {
+                    *operand = SurfaceOperand::Expr(Expr::Call(
+                        std::mem::take(operation),
+                        std::mem::take(arguments),
+                    ));
                 }
                 match operand {
                     SurfaceOperand::Call(call) => self.call(call, line)?,

@@ -68,6 +68,8 @@ const MAX_IMPLEMENTATIONS: usize = 1024;
 pub(super) struct Template {
     generics: Vec<Generic>,
     instance_base: Option<String>,
+    /// A file qualifier disambiguates lookup. Diagnostics use the declaration.
+    written: Option<String>,
     decl: TopDecl,
     /// The index of the declaration among those of the program, for the file
     /// that an error names.
@@ -77,6 +79,10 @@ pub(super) struct Template {
 impl Template {
     pub(super) fn name(&self) -> &str {
         name_of(&self.decl).expect("a template has a name")
+    }
+
+    fn written_name(&self) -> &str {
+        self.written.as_deref().unwrap_or_else(|| self.name())
     }
 
     pub(super) fn callable(&self) -> bool {
@@ -188,6 +194,7 @@ pub(super) fn take_templates(
     instances: &mut Instances,
     decls: &[TopDecl],
     files: &[Option<String>],
+    surface_names: &HashMap<String, String>,
 ) -> Result<Vec<bool>, Error> {
     let mut seen = HashMap::new();
     let mut templates = Vec::with_capacity(decls.len());
@@ -207,7 +214,7 @@ pub(super) fn take_templates(
                 .within(files[index].as_deref()));
             }
         }
-        templates.push(instances.add(decl, index));
+        templates.push(instances.add(decl, index, surface_names));
     }
     Ok(templates)
 }
@@ -411,7 +418,12 @@ struct TraitScope<'a> {
 
 impl Instances {
     /// Takes `decl` as a template if it is generic, and says whether it is.
-    fn add(&mut self, decl: &TopDecl, index: usize) -> bool {
+    fn add(
+        &mut self,
+        decl: &TopDecl,
+        index: usize,
+        surface_names: &HashMap<String, String>,
+    ) -> bool {
         let generics = generics_of(decl);
         let Some(name) = name_of(decl) else {
             return false;
@@ -429,6 +441,7 @@ impl Instances {
         self.templates.push(Template {
             generics: generics.to_vec(),
             instance_base: None,
+            written: surface_names.get(name).cloned(),
             decl: decl.clone(),
             index,
         });
@@ -1150,7 +1163,7 @@ impl Instances {
         template: &Template,
         arguments: &[Type],
     ) -> Result<(TopDecl, Bounds), Error> {
-        let template_name = template.name();
+        let template_name = template.written_name();
         let mut decl = template.decl.clone();
         if let Err(message) = self.check_bounds(template_name, &template.generics, arguments) {
             return fail(super::modules::line_of(&decl), "U25", message);
@@ -1415,6 +1428,7 @@ impl resolve::Instances for Instances {
             return Err(("U20", format!("`{name}` is no generic declaration here")));
         };
         let template = &self.templates[id.0];
+        let name = template.written_name();
         let fields = |fields: &'_ [Parameter]| fields.iter().map(|p| p.ty.clone()).collect();
         let refuse = |message: String| Err(("U20", message));
         let patterns: Vec<Type> = match (&template.decl, member) {
