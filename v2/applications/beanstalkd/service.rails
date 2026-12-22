@@ -74,7 +74,7 @@ pub async control serve(
 )
     ■ ended {why: stop, accepted: u64, errors: u64}
     uses clock.read, clock.sleep, net.accept, file.write, net.read, net.write, process.read
-│ Δ hall.create(): made {table}
+│ Δ hall.for_queue(common): made {table}
 │ Δ pulse.create(): made {signal}
 │ ~active: tasks<worker> := tasks()
 │ ~n: u64 := 0

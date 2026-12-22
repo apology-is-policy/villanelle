@@ -1082,3 +1082,12 @@ fn the_service_gets_its_writers_and_queue_only_after_recovery() {
         83,
     );
 }
+
+#[test]
+fn the_first_client_finds_every_recovered_tube_and_vacant_slot() {
+    check_transport(
+        "tests/beanstalkd/log_restored_client.rails",
+        include_str!("beanstalkd/log_restored_client.rails"),
+        132,
+    );
+}
