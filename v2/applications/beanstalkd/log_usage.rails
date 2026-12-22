@@ -1,0 +1,31 @@
+┄ Bytes needed for replay. A full record replaces the entire previous
+┄ charge of one job, including any intervening short updates. Neither
+┄ the four-byte file header nor the reservation for deletion is live data.
+pub copy variant entry: full {size: u64} │ update {size: u64} │ erase
+
+┄ The reader or writer has already checked the frame. The shortest full
+┄ record has an 84-byte prefix, one byte of tube name and the trailer.
+┄ The older encoding has one extra byte in the prefix. At most 200
+┄ name bytes and a signed 32-bit size including CR LF can follow.
+pub control adjust(alive: u64, previous: u64, change: entry)
+    ■ counted {total: u64, owned: u64} ⇐ owned ≤ total
+    ■ skipped
+    ■ inconsistent
+    ■ overflow
+│ ? previous > alive ∨ previous ≠ 0 ∧ previous < 87 → ■ inconsistent
+│ others := alive - previous
+│ ? others ≠ 0 ∧ others < 87 → ■ inconsistent
+│ Δ change
+│ ├ full {size} →
+│ │ ┆ ? size < 87 ∨ size > 2147483932 → ■ inconsistent
+│ │ ┆ ? size > u64.max - others → ■ overflow
+│ │ ┆ ■ counted {others + size, size}
+│ ├ update {size} →
+│ │ ┆ ? size ≠ 84 ∧ size ≠ 85 → ■ inconsistent
+│ │ ┆ ? previous = 0 → ■ skipped
+│ │ ┆ ? size > u64.max - alive → ■ overflow
+│ │ ┆ ■ counted {alive + size, previous + size}
+│ └ erase
+│ ? previous = 0 → ■ skipped
+│ ■ counted {others, 0}
+╵
