@@ -5346,38 +5346,40 @@ impl Held {
 /// All the components of a written type, including its arguments.
 /// This visits syntax only. A declaration has its own scope.
 fn written_components(ty: &Type) -> impl Iterator<Item = &Type> {
-    let mut pending = vec![ty];
+    written_depths(ty).map(|(_, part)| part)
+}
+
+fn written_depths(ty: &Type) -> impl Iterator<Item = (usize, &Type)> {
+    let mut pending = vec![(0, ty)];
     std::iter::from_fn(move || {
-        let ty = pending.pop()?;
+        let (level, ty) = pending.pop()?;
+        let child = |ty| (level + 1, ty);
         match ty {
             Type::Ref(_, inner)
             | Type::Cell(inner)
             | Type::Box(inner)
             | Type::Vector(inner)
             | Type::Promise(inner)
-            | Type::Future(inner) => {
-                pending.push(inner);
-            }
+            | Type::Future(inner) => pending.push(child(inner.as_ref())),
             Type::Map(key, value) => {
-                pending.push(value);
-                pending.push(key);
+                pending.push(child(value.as_ref()));
+                pending.push(child(key.as_ref()));
             }
-            Type::Applied(_, arguments) => pending.extend(arguments.iter().rev()),
+            Type::Applied(_, arguments) => pending.extend(arguments.iter().rev().map(child)),
             Type::Callable(callable) => {
                 match &callable.result {
-                    CallableResult::Function(value) => pending.push(value),
+                    CallableResult::Function(value) => pending.push(child(value)),
                     CallableResult::Control(choices) => {
                         for (_, fields) in choices.iter().rev() {
-                            pending.extend(fields.iter().rev().map(|(_, ty)| ty));
+                            pending.extend(fields.iter().rev().map(|(_, ty)| child(ty)));
                         }
                     }
                 }
-                pending.extend(callable.parameters.iter().rev());
+                pending.extend(callable.parameters.iter().rev().map(child));
             }
             _ => {}
         }
-
-        Some(ty)
+        Some((level, ty))
     })
 }
 

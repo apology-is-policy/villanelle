@@ -2500,3 +2500,84 @@ fn cycles_are_refused_even_when_no_control_names_the_type_rs33() {
         refused_rs29(&entry, &lines.join("\n"), "U25", "depends on itself");
     }
 }
+
+#[test]
+fn an_associated_name_means_the_same_in_either_order_rs33() {
+    for local in ["", "struct seed {n:u32}\n\nstruct bag {n:u32}"] {
+        let entry = caller_rs29(local);
+        for (given, actual) in [
+            ("[seed]", "[eye]"),
+            ("tag<seed>", "tag<eye>"),
+            ("u32 ⇀ seed", "u32 ⇀ eye"),
+        ] {
+            let library = assigned_rs33(given, "self");
+            let lines = format!("│ type bag := {given}\n│ type seed := self");
+            let other = library.replace(
+                &lines,
+                &format!("│ type seed := self\n│ type bag := {given}"),
+            );
+            assert_ne!(library, other);
+            for source in [library, other] {
+                let template = source.replacen("with: &self", "with: &self, ticket: &bag", 1);
+                let use_type = |name: &str| {
+                    template.replace("with: &self)", &format!("with: &self, ticket: &{name})"))
+                };
+                done_and_accepted_rs29(&entry, &use_type(actual));
+                done_and_accepted_rs29(&entry, &use_type("bag"));
+                refused_rs29(
+                    &entry,
+                    &use_type("bool"),
+                    "U25",
+                    "the parameters of `peek` have the types",
+                );
+            }
+        }
+    }
+}
+
+fn chain_rs33(definitions: &[(String, String)], extra: &str) -> String {
+    let names = definitions
+        .iter()
+        .map(|(name, _)| format!("│ type {name}\n"))
+        .collect::<String>();
+    let given = definitions
+        .iter()
+        .rev()
+        .map(|(name, value)| format!("│ type {name} := {value}\n"))
+        .collect::<String>();
+    let mut source = assigned_rs33("u32", "u32");
+    source = source.replace("│ type bag\n│ type seed\n", &names);
+    source = source.replace("│ type bag := u32\n│ type seed := u32\n", &given);
+    format!("{extra}\n\n{source}")
+}
+
+#[test]
+fn expanding_an_associated_type_has_a_depth_and_size_budget_rs33() {
+    let entry = caller_rs29("");
+    let mut defs = vec![("v0".to_string(), "u32".to_string())];
+    for i in 1..=64 {
+        defs.push((format!("v{i}"), format!("v{}", i - 1)));
+    }
+    done_and_accepted_rs29(&entry, &chain_rs33(&defs, ""));
+    defs.push(("past".to_string(), "v64".to_string()));
+    refused_rs29(&entry, &chain_rs33(&defs, ""), "U25", "more than 64 levels");
+
+    // In the core box⟨[bool]⟩ takes 15 bytes. Each level
+    // doubles its argument and adds 17 for unit__duo⟨, ⟩.
+    // After nine levels adding 17 gives exactly 16,384.
+    let mut tree = vec![("v0".to_string(), "box<[bool]>".to_string())];
+    for i in 1..=9 {
+        let prev = i - 1;
+        tree.push((format!("v{i}"), format!("duo<v{prev},v{prev}>")));
+    }
+    let size = |name: &str| {
+        let mut values = tree.clone();
+        values.push(("result".to_string(), format!("{name}<v9>")));
+        chain_rs33(
+            &values,
+            &format!("struct duo<a,b> {{n:u32}}\n\nstruct {name}<a> {{v:u32}}"),
+        )
+    };
+    done_and_accepted_rs29(&entry, &size("group"));
+    refused_rs29(&entry, &size("groups"), "U25", "more than 16384 bytes");
+}

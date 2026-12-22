@@ -208,6 +208,57 @@ pub(super) fn take_templates(
     Ok(templates)
 }
 
+/// [U25] The budgets of the trait profile apply before a generic
+/// instance turns a type tree into a single name. Remember the depth
+/// and the byte length of each spelling in the core.
+struct TypeSize {
+    depth: usize,
+    bytes: usize,
+}
+
+fn associated_size(
+    ty: &Type,
+    sizes: &HashMap<String, TypeSize>,
+    line: u32,
+) -> Result<TypeSize, Error> {
+    const DEPTH: usize = 64;
+    const BYTES: usize = 16_384;
+    let mut depth = 0;
+    let mut replaced = 0;
+    let mut inserted = 0;
+    for (level, component) in super::written_depths(ty) {
+        depth = depth.max(level);
+        if let Type::Named(name) = component
+            && let Some(size) = sizes.get(name)
+        {
+            depth = depth.max(level + 1 + size.depth);
+            replaced += name.len();
+            inserted += size.bytes;
+        }
+        if depth > DEPTH {
+            return fail(line, "U25", "an associated type needs more than 64 levels");
+        }
+        if inserted > BYTES {
+            return fail(
+                line,
+                "U25",
+                "an associated type needs more than 16384 bytes",
+            );
+        }
+    }
+    // Count each use of a name before substituting. In particular,
+    // a pair of aliases can double its predecessor at every level.
+    let bytes = ty.to_string().len() - replaced + inserted;
+    if bytes > BYTES {
+        return fail(
+            line,
+            "U25",
+            "an associated type needs more than 16384 bytes",
+        );
+    }
+    Ok(TypeSize { depth, bytes })
+}
+
 /// [U25] Within an implementation a type assignment can name
 /// any other associated type, including one written later.
 /// Visit each definition after its dependencies. Use a stack
@@ -553,6 +604,7 @@ impl Instances {
                 format!("`{trait_name}` is implemented for `{ty}` twice"),
             );
         }
+        let mut sizes = HashMap::new();
         let mut types = HashMap::new();
         for member in associated_order(&declared.types, &assigned)? {
             let name = &member.name;
@@ -560,6 +612,16 @@ impl Instances {
                 .value
                 .clone()
                 .expect("an implementation gives the type");
+            if !sizes.contains_key("self")
+                && super::written_components(&value)
+                    .any(|ty| matches!(ty, Type::Named(name) if name == "self"))
+            {
+                sizes.insert(
+                    "self".to_string(),
+                    associated_size(&implementation.ty, &HashMap::new(), line)?,
+                );
+            }
+            let size = associated_size(&value, &sizes, member.line)?;
             substitute(&mut value, &map, member.line)?;
             no_cell(
                 &format!("the associated type `{name}` of an implementation is"),
@@ -567,9 +629,10 @@ impl Instances {
                 member.line,
             )?;
             self.close_type(&mut value, member.line)?;
+            sizes.insert(name.clone(), size);
+            map.insert(name.clone(), value.clone());
             types.insert(name.clone(), value);
         }
-        map.extend(types.iter().map(|(name, ty)| (name.clone(), ty.clone())));
         let replace = |control: &SurfaceControl| -> Result<SurfaceControl, Error> {
             let mut decl = TopDecl::Control(control.clone());
             each_type(&mut decl, &mut |ty, line| {
