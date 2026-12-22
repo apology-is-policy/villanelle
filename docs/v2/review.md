@@ -7982,18 +7982,21 @@ the tools. What was found, all on 22 December:
   partition went from 1.31 to 1.12 on the processor where it was slowest, the rotation
   from 1.24 to 0.99 there.
 
-On twelve hosted machines of five processors 2 of 2,124 ratios are over 1.2 since, each
-on one machine of several of its kind: a call of 2.2 nanoseconds at 1.23, and a walk over
-1,024 records at 1.21 whose time depends on the place of the code in both languages.
+- *A walk to the end of a run.* LLVM gave the walk a running value for every address
+  that is computed from its end, 15 instructions a round where Rust has 9. The sort of
+  reversed records took 1.23 to 1.27 times Rust's time on an EPYC 9V45. The place where a
+  walk stops is given without its count now (oracle section 16.649; held by
+  `only_a_scan_gives_the_place_where_it_stopped_without_its_count_rb38`). The case takes
+  1.01 to 1.03 there.
 
-*Left open:* `stable_ordering` on 1,024 records in reverse order takes 1.23 times Rust's
-time on an EPYC 9V45 (the mean of four places; 1.31 to 1.34 with one link on three such
-machines), and 1.01 to 1.18 on the other x86-64 processors. The cause is known. LLVM's
-strength reduction gives a loop a running value for every address that is computed from
-the loop's end, and the walk of a merge pass has 15 instructions where Rust's has 9.
-With that pass switched off for our module the case takes 1.06 there, and the sort is
-faster on every input and machine but the walk over sorted records, which stays as it
-is. Our code has to be written so that the pass leaves such a loop alone.
+Seven kernels were timed on 24 hosted machines and the sort on 26, of eight processors.
+12 of 4,266 ratios are over 1.2.
+
+*Left open:* `ordered_maps`, a lookup in a map of 512 texts, takes 1.20 to 1.21 on three
+EPYC 9V45, 1.17 to 1.20 on the EPYC 9V74 and the Xeon 8573C, and 0.87 to 1.16 on the other
+processors. The cause was not looked for. The other ratios over 1.2 are walks over sorted
+records, whose mean at four places of the code is 0.94 to 1.11, calls of one to three
+nanoseconds, and one search on one of three machines.
 
 **Promises in compiled code, and the header's stand-in** (16 December
 2026, oracle section 16.230). Compiled code has the link of a promise,
@@ -9001,7 +9004,7 @@ A finding is closed here with the date and the test that holds it.
 | RB35 | Found and closed 16 December 2026. Compiled code wrote the type of a member's frame just before the member's code, in the order of declaration, and the frame of a member that spawns a leaf member once holds that member's frame inline: where the owner was declared first, clang refused the module (an unsized type). Found by compiled runs of the programs with promises (nine of the first 900 of slice 5, all of their runs findings); older than the promise. Each member is emitted after the members of its own sets (`tasks::children_first`). `a_member_that_spawns_a_member_declared_after_it_compiles_rb35` (`v2/tests/backend_slice4.rs`; oracle section 16.232) |
 | RB36 | Found and closed 22 December 2026. The merge of the stable sort told LLVM only of a comparator of a `copy struct` that nothing changes it, and read any other again for every element (section 7): the gap of the sort on the EPYC 9V74. `a_merge_reads_its_rule_once_rb36` (`v2/tests/library_stable_sort.rs`); timed on six machines, none of 1,296 ratios over 1.2 where 7 were. |
 | RB37 | Found and closed 22 December 2026. The time of a small loop depends on the place that the linker gives it, and compiled code asked for none (section 7): the sort was over 1.2 times Rust in 30 of 216 ratios on a Xeon 8573C by its place alone. `every_loop_of_a_module_asks_for_its_alignment_rb37` and `the_machine_code_of_a_small_loop_starts_at_a_multiple_of_32_rb37` (`v2/tests/loop_alignment_native.rs`). Since the same day for x86-64 alone: `a_module_asks_for_the_place_of_its_loops_on_x86_64_alone_rb37`. |
-| RB38 | Open, for one case on one processor. Found 22 December 2026. The exit of phase 4 was measured on one Apple M2 only. On Linux several kernels took up to 1.41 times the same algorithm in Rust. Three causes were in the measurement and one in the branches of `take`, and since then 2 of 2,124 ratios on twelve machines are over 1.2, both on single machines. The sort of reversed records still takes 1.23 times Rust's time on an EPYC 9V45, by a pass of LLVM that is known (section 7, `experiments/phase_four`). |
+| RB38 | Open, for one case on one processor. Found 22 December 2026. The exit of phase 4 was measured on one Apple M2 only. On Linux several kernels took up to 1.41 times the same algorithm in Rust. Three causes were in the measurement, one in the branches of `take` and one in the code of a walk whose end is a result. Since then 12 of 4,266 ratios on up to 26 machines are over 1.2. One case is over it on every machine of a processor: a lookup in a map of 512 texts, 1.20 to 1.21 on an EPYC 9V45 (section 7, `experiments/phase_four`). |
 | RB22 | Found and closed 9 December 2026. Expansion took a decision on a callable parameter for a call of the control of its name, and could put in place a callee that decides on that control, where the parameter takes the decision. `expansion_puts_in_place_no_control_that_a_callable_parameter_hides_w14` (`v2/tests/closures.rs`); three mutants each fail it |
 | RB21 | Found and closed 5 December 2026. `fresh_names_follow_declaration_order_rb21` and the signature-width matrix compare exact expansions. |
 | RB8 | Closed 2 December 2026. The names that an expansion makes meet no name of the program, a decision on a recursive control is kept and the program is not unrolled in every round, each kept decision is named with its reason (a control that reaches itself, an exit inside a boundary, `run` into an `async` control), and an operand that moves an `&~` parameter of the callee is a reborrow in the body put in place (section 7). `v2/tests/expansion.rs` |
