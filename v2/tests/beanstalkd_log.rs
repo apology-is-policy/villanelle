@@ -1722,18 +1722,33 @@ fn an_interrupted_burial_keeps_the_job_until_the_first_byte_is_replaced() {
         },
         b"",
     );
-    assert_eq!((prefix.len(), change.len()), (101, 84));
-    for n in [1, 4, 5, 36, 37, 80, 81, 84] {
+    let later = Record { id: 2, ..job };
+    let next = frame(b"default", later, b"cdef");
+    assert_eq!((prefix.len(), change.len(), next.len()), (101, 84, 97));
+    // The writer replaces 255 in the first byte last. A start after any cut
+    // before that ends this file at the last whole record.
+    let kept = "done read {101, 1, 2, 11, [97, 0, 255, 98]}";
+    for record in [&change, &next] {
+        for n in 1..=record.len() {
+            let mut bytes = prefix.clone();
+            bytes.extend(&record[..n]);
+            bytes.resize(101 + record.len() + 9, 0);
+            bytes[101] = 255;
+            writeln!(cases, "//! run play({bytes:?}, 4) => {kept}").unwrap();
+        }
+    }
+    // Any other length over 200 is damage, and so is 255 in version 5.
+    for first in [201, 254] {
         let mut bytes = prefix.clone();
-        bytes.extend(&change[..n]);
-        bytes.resize(185, 0);
-        bytes[101] = 255;
+        bytes.extend(&change);
+        bytes[101] = first;
         writeln!(
             cases,
             "//! run after_error({bytes:?}) => done retained {{101, 11, [97, 0, 255, 98]}}"
         )
         .unwrap();
     }
+    cases.push_str("//! run play([5, 0, 0, 0, 255, 0, 0, 0, 0, 0, 0, 0], 4) => done invalid {4}\n");
     writeln!(
         cases,
         "//! run after_error({prefix:?}) => done loaded {{101}}"
@@ -1750,9 +1765,15 @@ fn an_interrupted_burial_keeps_the_job_until_the_first_byte_is_replaced() {
         "//! run play({prefix:?}, 4) => done read {{185, 1, 2, 91, [97, 0, 255, 98]}}"
     )
     .unwrap();
-    // A bad first record has no preceding job to retain.
-    cases.push_str("//! run after_error([7, 0, 0, 0, 255, 0, 0, 0]) => done broken {}\n");
-    beanstalkd::check_cases("tests/beanstalkd/replay_segment.rails", &cases, 12);
+    // The first record of a file can be the unfinished one.
+    for bytes in [&[7, 0, 0, 0, 255][..], &[7, 0, 0, 0, 255, 0, 0, 0, 9]] {
+        writeln!(
+            cases,
+            "//! run play({bytes:?}, 4) => done read {{4, 0, 1, 0, []}}"
+        )
+        .unwrap();
+    }
+    beanstalkd::check_cases("tests/beanstalkd/replay_segment.rails", &cases, 189);
 }
 
 #[test]
@@ -1935,4 +1956,175 @@ fn every_live_job_enters_its_own_queue_once_before_recovered_tubes_are_published
         include_str!("beanstalkd/log_finish.rails"),
         32,
     );
+}
+
+#[test]
+fn named_segments_keep_the_first_tube_and_report_the_first_unread_frame() {
+    let mut cases = String::new();
+    let mut test = |bytes: &[u8], limit: u32, damage: u8, end: &str| {
+        writeln!(
+            cases,
+            "//! run play({bytes:?}, {limit}, {damage}) => done {end}"
+        )
+        .unwrap();
+    };
+    let expected = |used: usize, next: u64, names: &[u8], jobs: &[u64], bodies: &[u8]| {
+        format!("read {{{used}, {next}, {names:?}, {jobs:?}, {bodies:?}}}")
+    };
+    let empty = expected(4, 1, b"default\0", &[], &[]);
+    for n in 0..4 {
+        test(&[7, 0, 0][..n], 2, 0, "incomplete {0}");
+    }
+    for n in [0_u32, 4, 6, 8, 0x10005, u32::MAX] {
+        test(&n.to_le_bytes(), 2, 0, &format!("unsupported {{{n}}}"));
+    }
+    for version in [5_u32, 7] {
+        let v = version.to_le_bytes().to_vec();
+        let encode = if version == 5 { legacy_frame } else { frame };
+        let record = Record {
+            id: 1,
+            priority: 19,
+            size: 4,
+            created: 0,
+            delay: 0,
+            ttr: if version == 5 {
+                13_000_000
+            } else {
+                13_000_000_000
+            },
+            deadline: if version == 5 { 99 } else { 99_000 },
+            ..SAMPLE
+        };
+        let red = encode(b"red", record, b"A\0");
+        let later = Record {
+            id: 7,
+            priority: 17,
+            state: 2,
+            ..record
+        };
+        let blue = encode(b"blue", later, &[0, 255]);
+        let short = |r| encode(b"", r, b"");
+        let mut bytes = v.clone();
+        for n in [0, 1, 3, 7, 12, 83, 84, 85, 124] {
+            let mut padded = v.clone();
+            padded.resize(4 + n, 0);
+            test(&padded, 2, 0, &empty);
+            if matches!(n, 1 | 3 | 12 | 83) {
+                padded[3 + n] = 1;
+                test(&padded, 2, 0, "incomplete {4}");
+            }
+        }
+        let mut gap = v.clone();
+        gap.extend(short(later));
+        test(&gap, 2, 0, &expected(gap.len(), 1, b"default\0", &[], &[]));
+        let mut stale = v.clone();
+        stale.extend(short(record));
+        test(&stale, 2, 2, "stale {}");
+        bytes.extend(&red);
+        let one = expected(bytes.len(), 2, b"default\0red\0", &[1, 2, 19, 1], b"A\0");
+        test(&bytes, 2, 0, &one);
+        test(&bytes, 1, 0, "too_big {4}");
+        test(&bytes, 2, 1, "stale {}");
+        for n in [1, red.len() - 4, red.len() - 2, red.len() - 1] {
+            test(&bytes[..4 + n], 2, 0, "incomplete {4}");
+        }
+        let start = bytes.len();
+        for n in [1, blue.len() - 4, blue.len() - 2, blue.len() - 1] {
+            let mut data = bytes.clone();
+            data.extend(&blue[..n]);
+            test(&data, 2, 0, &format!("incomplete {{{start}}}"));
+        }
+        let mut bad = blue.clone();
+        *bad.last_mut().unwrap() = 0;
+        for tail in [
+            bad,
+            encode(b"-bad", later, b"\0B"),
+            encode(b"blue", Record { state: 5, ..later }, b"\0B"),
+            encode(b"blue", Record { ttr: 0, ..later }, b"\0B"),
+            encode(b"other", Record { size: 3, ..record }, b"F"),
+            short(Record { size: 3, ..record }),
+            short(Record { ttr: 0, ..record }),
+        ] {
+            let mut data = bytes.clone();
+            data.extend(tail);
+            test(&data, 2, 0, &format!("invalid {{{start}}}"));
+        }
+        let mut big = bytes.clone();
+        big.extend(encode(b"blue", Record { size: 5, ..later }, b"BIG"));
+        test(&big, 2, 0, &format!("too_big {{{start}}}"));
+        // An unfinished record ends a file that the port wrote.
+        let mut torn = bytes.clone();
+        torn.extend(&blue);
+        torn[start] = 255;
+        if version == 7 {
+            test(&torn, 2, 0, &one);
+        } else {
+            test(&torn, 2, 0, &format!("invalid {{{start}}}"));
+        }
+        bytes.extend(blue);
+        let names = b"default\0red\0blue\0";
+        test(
+            &bytes,
+            2,
+            0,
+            &expected(
+                bytes.len(),
+                8,
+                names,
+                &[1, 2, 19, 1, 7, 3, 17, 1],
+                &[65, 0, 0, 255],
+            ),
+        );
+        bytes.extend(encode(
+            b"green",
+            Record {
+                priority: 3,
+                state: 3,
+                ..record
+            },
+            b"C\0",
+        ));
+        bytes.extend(short(Record { state: 4, ..later }));
+        let pair = expected(
+            bytes.len(),
+            8,
+            names,
+            &[1, 2, 3, 3, 7, 3, 17, 4],
+            &[67, 0, 0, 255],
+        );
+        test(&bytes, 2, 0, &pair);
+        for n in [1, 12, 83, 84, 85, 86, 120] {
+            let mut padded = bytes.clone();
+            padded.resize(bytes.len() + n, 0);
+            test(&padded, 2, 0, &pair);
+        }
+        bytes.extend(short(Record { state: 0, ..record }));
+        test(
+            &bytes,
+            2,
+            0,
+            &expected(
+                bytes.len(),
+                8,
+                b"default\0blue\0",
+                &[7, 3, 17, 4],
+                &[0, 255],
+            ),
+        );
+        bytes.extend(short(Record { state: 0, ..record }));
+        bytes.extend(encode(b"gold", Record { id: 9, ..record }, b"\0D"));
+        test(
+            &bytes,
+            2,
+            0,
+            &expected(
+                bytes.len(),
+                10,
+                b"default\0blue\0gold\0",
+                &[7, 3, 17, 4, 9, 2, 19, 1],
+                &[0, 255, 0, 68],
+            ),
+        );
+    }
+    beanstalkd::check_cases("tests/beanstalkd/log_segments.rails", &cases, 102);
 }
