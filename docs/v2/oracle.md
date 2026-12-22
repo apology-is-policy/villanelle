@@ -21387,6 +21387,28 @@ Three change nothing that a program can show: one frees memory earlier, and two
 restore what the next file would find, while each file is formatted on a thread
 of its own. Drafted by Astra.
 
+### 16.615 Methods of a bound, 22 December 2026
+
+- *Two bounds at one type* (RS58). In an instance of
+  `choose<t: first, u: second>` with `t` and `u` both `key`, `z.read()` called
+  the control of `first`. The reader forgot which parameter the receiver had and
+  looked only at its type. It now chooses the bound once for each call, in the
+  generic declaration, and every instance keeps that choice. Two calls on one
+  line are told apart.
+- *The short form* (RS57). `n := k.read()` and `p ← k.read()` work for a method
+  of a bound as for a control. The first needed a decision before.
+- *Numeric names* (RS55). In a decision, a parameter `u32` of function type is
+  called. It was read as a conversion.
+- *The printed core* (RS56). A core program can declare a function `len`. The
+  printer writes the built-in as `e.len()` there, so that the text reads back as
+  the same program.
+
+12 new tests. One runs compiled code at both widths of `usize`.
+
+Written in four steps. 12 tests fail on the source before their step, and all
+pass with it. Of 128 breaks 127 fail a test, and the code of one was dropped.
+Drafted by Astra.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
