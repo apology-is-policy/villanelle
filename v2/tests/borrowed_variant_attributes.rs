@@ -96,7 +96,7 @@ int main(void) {
 fn sized(program: &Program, control: &str) -> String {
     use villanelle_v2::typed::Type;
     let found = &program.controls[program.control(control).unwrap()];
-    let Type::Ref(_, lent) = &found.params[0].ty else {
+    let Type::Ref(_, lent) = &found.parameters[0].ty else {
         panic!("`{control}` lends nothing")
     };
     let ty = match &**lent {
@@ -118,7 +118,7 @@ fn sized(program: &Program, control: &str) -> String {
 fn first<'a>(ir: &'a str, head: &str) -> &'a str {
     let line = ir.lines().find(|line| line.starts_with(head));
     let rest = &line.unwrap_or_else(|| panic!("{head}"))[head.len()..];
-    rest.split([',', ')'].as_slice()).next().unwrap()
+    &rest[..rest.find("%p0").unwrap() + 3]
 }
 
 #[test]
