@@ -8911,19 +8911,39 @@ fn emit_take(
     let _ = writeln!(em.code, "  br label %{done_lbl}");
 
     let _ = writeln!(em.code, "{item_lbl}:");
-    // A static vector (capacity 0, which only a host gives) is copied into a
-    // buffer of its own first, once, so that the capacity of what `take`
-    // leaves is one select on a value that a loop carries (oracle section
-    // 16.21). The copy has the capacity 0 of the static vector in this
-    // step, which makes it a tail one element from its storage below as a
-    // vector of its own is made.
+    // The rest that `take` leaves is a tail of the source's buffer. A source
+    // that is a tail already (a negative capacity, which every step after the
+    // first gives) is the hot case of a loop: its storage is its own, and the
+    // new tail steps one element on with a capacity one closer to zero, so
+    // this path has no further work. A whole vector takes the other branch,
+    // where a static one (capacity 0, which only a host gives) is copied into
+    // a buffer of its own first (oracle section 16.21); its tail then starts
+    // one element from the buffer with the capacity of a first tail. Keeping
+    // the tail case off the whole-vector path leaves the loop a pointer step
+    // with no select (review, RB38).
+    let rest_lbl = em.fresh_label("take_rest");
+    let whole_lbl = em.fresh_label("take_whole");
     let own_lbl = em.fresh_label("take_own");
+    let first_lbl = em.fresh_label("take_first");
     let go_lbl = em.fresh_label("take_go");
+    let is_tail = em.fresh_reg();
+    let _ = writeln!(em.code, "  {is_tail} = icmp slt {u} {cap_in}, 0");
+    let _ = writeln!(
+        em.code,
+        "  br i1 {is_tail}, label %{rest_lbl}, label %{whole_lbl}"
+    );
+    // A tail: its data is its own and the next capacity is one closer to zero.
+    let _ = writeln!(em.code, "{rest_lbl}:");
+    let further = em.fresh_reg();
+    let _ = writeln!(em.code, "  {further} = add {u} {cap_in}, 1");
+    let _ = writeln!(em.code, "  br label %{go_lbl}");
+    // A whole vector: copy a static one, then leave a first tail.
+    let _ = writeln!(em.code, "{whole_lbl}:");
     let is_static = em.fresh_reg();
     let _ = writeln!(em.code, "  {is_static} = icmp eq {u} {cap_in}, 0");
     let _ = writeln!(
         em.code,
-        "  br i1 {is_static}, label %{own_lbl}, label %{go_lbl}"
+        "  br i1 {is_static}, label %{own_lbl}, label %{first_lbl}"
     );
     let _ = writeln!(em.code, "{own_lbl}:");
     let copy = em.fresh_reg();
@@ -8931,11 +8951,23 @@ fn emit_take(
         em.code,
         "  {copy} = call preserve_mostcc ptr @vn2_vec_own(ptr {data_in}, {u} {len}, i64 {stride})"
     );
+    let _ = writeln!(em.code, "  br label %{first_lbl}");
+    let _ = writeln!(em.code, "{first_lbl}:");
+    let whole_data = em.fresh_reg();
+    let _ = writeln!(
+        em.code,
+        "  {whole_data} = phi ptr [ {data_in}, %{whole_lbl} ], [ {copy}, %{own_lbl} ]"
+    );
     let _ = writeln!(em.code, "  br label %{go_lbl}");
     let _ = writeln!(em.code, "{go_lbl}:");
     let _ = writeln!(
         em.code,
-        "  {data} = phi ptr [ {data_in}, %{item_lbl} ], [ {copy}, %{own_lbl} ]"
+        "  {data} = phi ptr [ {data_in}, %{rest_lbl} ], [ {whole_data}, %{first_lbl} ]"
+    );
+    let ncap = em.fresh_reg();
+    let _ = writeln!(
+        em.code,
+        "  {ncap} = phi {u} [ {further}, %{rest_lbl} ], [ {first_tail}, %{first_lbl} ]"
     );
     let head = em.fresh_reg();
     let _ = writeln!(em.code, "  {head} = load {e_ll}, ptr {data}");
@@ -8944,18 +8976,6 @@ fn emit_take(
     let _ = writeln!(em.code, "  store {e_ll} {head}, ptr {head_out}");
     let rem = em.fresh_reg();
     let _ = writeln!(em.code, "  {rem} = sub {u} {len}, 1");
-    // The rest of the buffer is the tail, of no element where the head was
-    // the last: its storage goes when it is dropped or taken again. A vector
-    // of its own becomes a tail one element from its storage.
-    let is_tail = em.fresh_reg();
-    let further = em.fresh_reg();
-    let ncap = em.fresh_reg();
-    let _ = writeln!(em.code, "  {is_tail} = icmp slt {u} {cap_in}, 0");
-    let _ = writeln!(em.code, "  {further} = add {u} {cap_in}, 1");
-    let _ = writeln!(
-        em.code,
-        "  {ncap} = select i1 {is_tail}, {u} {further}, {u} {first_tail}"
-    );
     let next = em.fresh_reg();
     let _ = writeln!(
         em.code,
