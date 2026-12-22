@@ -8124,7 +8124,10 @@ showed them. It also showed those of [U16] in instances of generic controls, whe
 Q5 of the core wants silence, and gave a warning twice in a program with a generic
 declaration. The command prints each once on standard error now, and an
 instance gives none of [U16]. Three tests of `v2/tests/warnings.rs` hold it, whose
-names end in `rs72`.
+names end in `rs72`. The library and the suites had no such arm. The port of
+`beanstalkd` had ten, which are marked `→ ⊥` since, and
+`the_whole_server_checks_and_has_no_arm_that_cannot_run`
+(`v2/tests/beanstalkd_server.rs`) holds that its server has none.
 
 **RS1. 1 of the 17 corpus files reads** **(reproduced)**, and that one prints
 its interpolated text literally. The reader has no `import`, no qualified
