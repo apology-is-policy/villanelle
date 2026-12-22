@@ -25,6 +25,8 @@ for number in 0 3 7 12 99; do
         "$root/queue" "$root/interrupt" "$root/log-$number" "$number" &
     started="$started $!"
 done
+failed=0
 for client in $started; do
-    wait "$client"
+    wait "$client" || failed=1
 done
+exit "$failed"

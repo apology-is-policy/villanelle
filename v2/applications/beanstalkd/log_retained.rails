@@ -5,13 +5,9 @@ pub struct history {numbers: [u32], offset: usize, base: u32}
 pub control begin(numbers: [u32], writer: u32)
     ■ made {state: history} │ inconsistent
 │ ? writer = 0 ∨ writer > 2147483647 → ■ inconsistent
-│ ~first := true
-│ ~prev: u32 := 0
-│ ∀ n ∈ numbers
-│ ║ ? n ≥ writer → ■ inconsistent
-│ ║ ? ¬first ∧ n ≤ prev → ■ inconsistent
-│ ║ first ← false
-│ ║ prev ← u32(n)
+│ ∀ i ∈ 0..len(numbers)
+│ ║ ? numbers[i] ≥ writer → ■ inconsistent
+│ ║ ? i > 0 ∧ numbers[i] ≤ numbers[i - 1] → ■ inconsistent
 │ ■ made {history {numbers, 0, writer}}
 ╵
 
@@ -19,16 +15,13 @@ pub control begin(numbers: [u32], writer: u32)
 ┄ own behind a file that still holds a live body. The writer
 ┄ and its open successors do not belong to this count.
 pub control read(state: &history, current: u32)
-    ■ head {number: u32, sealed: u32} ⇐ number ≤ current ∧ sealed ≤ current
-    ■ inconsistent
+    ■ head {number: u32, sealed: u32} │ inconsistent
 │ ? state.base = 0 ∨ state.base > current ∨ current > 2147483647 → ■ inconsistent
 │ ? state.offset > len(state.numbers) → ■ inconsistent
 │ n := len(state.numbers) - state.offset
 │ ? n > usize(state.base) → ■ inconsistent
 │ ? state.offset = len(state.numbers) → ■ head {state.base, current - state.base}
-│ number := state.numbers[state.offset]
-│ ? number ≥ state.base → ■ inconsistent
-│ ■ head {number, current - state.base + u32(n)}
+│ ■ head {state.numbers[state.offset], current - state.base + u32(n)}
 ╵
 
 ┄ Verify the stopping point before removing even the first
@@ -45,7 +38,6 @@ pub control plan(state: &history, current: u32, keep: u32)
 │ ║ ? i ≥ len(state.numbers) ∨ remove ≥ sealed → ■ inconsistent
 │ ║ n := state.numbers[i]
 │ ║ ? n = keep → ■ ready {remove, sealed - remove}
-│ ║ ? n > keep → ■ inconsistent
 │ ║ ↑ find(i + 1, remove + 1)
 ╵
 

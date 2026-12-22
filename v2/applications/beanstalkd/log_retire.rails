@@ -20,7 +20,6 @@ pub control retire(state: &~files.history, current: u32, keep: u32)
 │ ↻ clean(count: u32 := 0)
 │ ║ ? count ≥ remove → ■ retired {count, left}
 │ ║ Δ files.read(state, current): head {number, sealed} │ inconsistent → ■ inconsistent
-│ ║ ? number ≥ keep → ■ inconsistent
 │ ║ Δ queue_retire(number, keep)
 │ ║ ├ removed
 │ ║ └ failed → ■ failed {number, count}

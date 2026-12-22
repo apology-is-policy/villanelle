@@ -208,6 +208,23 @@ fn the_queue_process_checks_options_and_stops_with_an_unfinished_request() {
     fs::remove_dir_all(dir).unwrap();
 }
 
+/// A server whose removal of one file is refused, and an ordinary one started on
+/// what is left.
+#[test]
+fn a_start_removes_no_file_behind_one_that_stays() {
+    let run = Command::new("sh")
+        .arg("applications/beanstalkd/tests/log_retirement.sh")
+        .arg(env!("CARGO_BIN_EXE_vn2"))
+        .output()
+        .unwrap();
+    assert!(
+        run.status.success(),
+        "{}\n{}",
+        String::from_utf8_lossy(&run.stdout),
+        String::from_utf8_lossy(&run.stderr)
+    );
+}
+
 #[test]
 fn the_whole_server_checks_and_has_no_arm_that_cannot_run() {
     use villanelle_v2::{check, surface};
@@ -251,6 +268,7 @@ fn the_sender_reoffers_the_same_suffix_after_timeout_and_deletion() {
             "sync",
             "scan",
             "segment",
+            "retire",
         ];
         let build = Command::new("clang")
             .args([

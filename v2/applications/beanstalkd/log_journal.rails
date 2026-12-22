@@ -26,17 +26,7 @@ pub control memory() ■ made {group: cell<journal>}
 │ ■ made {cell(journal {destination.memory {}, [], state.running, sync.disabled()})}
 ╵
 
-pub control attach(w: series.writers) ■ made {group: cell<journal>}
-│ forward timed(▾w, sync.disabled())
-╵
-
-pub control timed(w: series.writers, timer: sync.schedule) ■ made {group: cell<journal>}
-│ base := w.first
-│ forward remember(▾w, timer, retained.history {[], 0, base})
-╵
-
-┄ A freshly attached writer has no closed predecessors.
-┄ Recovery supplies the numbers read under the directory lock.
+┄ The start supplies the numbers read under the directory lock.
 pub control remember(w: series.writers, timer: sync.schedule, history: retained.history)
     ■ made {group: cell<journal>}
 │ ■ made {cell(journal {destination.disk {▾w, history}, [], state.running, timer})}

@@ -35,6 +35,28 @@ pub control progress(numbers: [u32], writer: u32, current: u32, keep: u32, limit
 │ ║ ↑ step(i + 1)
 ╵
 
+┄ A history that no start makes. Each operation asks for itself.
+pub control damaged(numbers: [u32], offset: usize, base: u32, current: u32, keep: u32)
+    ■ seen {read: bool, planned: bool, advanced: bool, offset: usize, base: u32}
+│ ~state := files.history {numbers, offset, base}
+│ ~read := false
+│ ~planned := false
+│ ~advanced := false
+│ ~next := keep
+│ Δ files.read(state, current)
+│ ├ head {n, sealed} →
+│ │ ┆ read ← true
+│ │ ┆ next ← n
+│ └ inconsistent
+│ Δ files.plan(state, current, keep)
+│ ├ ready {remove, left} → planned ← true
+│ └ inconsistent
+│ Δ files.advance(~state, current, next)
+│ ├ removed → advanced ← true
+│ └ inconsistent
+│ ■ seen {read, planned, advanced, state.offset, state.base}
+╵
+
 //! run progress([2, 4, 8], 9, 9, 4, 3) => done seen {2, 3, 1, 2, [2], 4, 2, 0, 3}
 //! run progress([2, 4, 8], 9, 10, 10, 3) => done seen {2, 4, 4, 0, [2, 4, 8], 9, 1, 1, 0}
 //! run progress([2, 4, 8], 9, 10, 10, 4) => done seen {2, 4, 4, 0, [2, 4, 8, 9], 10, 0, 0, 0}
@@ -263,3 +285,13 @@ pub control progress(numbers: [u32], writer: u32, current: u32, keep: u32, limit
 //! run progress([2147483643, 2147483644], 2147483645, 2147483647, 2147483646, 3) => done seen {2147483643, 4, 3, 1, [2147483643, 2147483644, 2147483645], 2147483646, 1, 0, 0}
 //! run progress([2147483643, 2147483644], 2147483645, 2147483647, 2147483646, 4) => done seen {2147483643, 4, 3, 1, [2147483643, 2147483644, 2147483645], 2147483646, 1, 0, 0}
 //! run progress([2147483643, 2147483644], 2147483645, 2147483647, 2147483646, 5) => done seen {2147483643, 4, 3, 1, [2147483643, 2147483644, 2147483645], 2147483646, 1, 0, 0}
+//! run damaged([2, 4], 0, 9, 9, 4) => done seen {true, true, true, 1, 9}
+//! run damaged([2, 4], 0, 0, 9, 2) => done seen {false, false, false, 0, 0}
+//! run damaged([], 0, 0, 9, 0) => done seen {false, false, false, 0, 0}
+//! run damaged([2, 4], 0, 9, 8, 2) => done seen {false, false, false, 0, 9}
+//! run damaged([], 0, 9, 8, 9) => done seen {false, false, false, 0, 9}
+//! run damaged([2, 4], 3, 9, 9, 2) => done seen {false, false, false, 3, 9}
+//! run damaged([2, 4], 3, 9, 9, 9) => done seen {false, false, false, 3, 9}
+//! run damaged([0, 1, 2], 0, 2, 9, 2) => done seen {false, false, false, 0, 2}
+//! run damaged([0, 1], 0, 2, 2, 1) => done seen {true, true, true, 1, 2}
+//! run damaged([], 0, 2147483648, 2147483648, 2147483648) => done seen {false, false, false, 0, 2147483648}
