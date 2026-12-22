@@ -1336,3 +1336,107 @@ fn tube_selection_keeps_the_right_winners_across_size_changes() {
         167,
     );
 }
+
+#[test]
+fn tube_scheduling_indexes_the_third_live_tube_and_retains_all_three_heaps() {
+    check_client(
+        "tube_heads",
+        include_str!("beanstalkd/tube_heads.rails"),
+        160,
+    );
+}
+
+#[test]
+fn a_gap_in_the_listing_changes_the_delay_tie_even_when_a_reply_kept_the_tube_alive() {
+    check_client(
+        "tube_changes",
+        include_str!("beanstalkd/tube_changes.rails"),
+        211,
+    );
+}
+
+#[test]
+fn membership_refreshes_pause_positions_on_use_ignore_and_departure() {
+    check_client(
+        "member_heads",
+        include_str!("beanstalkd/member_heads.rails"),
+        198,
+    );
+}
+
+#[test]
+fn removing_a_job_refreshes_its_head_even_when_a_copy_holds_the_tube() {
+    check_client(
+        "delete_heads",
+        include_str!("beanstalkd/delete_heads.rails"),
+        60,
+    );
+}
+
+#[test]
+fn new_jobs_and_kicks_refresh_the_ready_and_delayed_heads_before_the_next_operation() {
+    check_client(
+        "posted_heads",
+        include_str!("beanstalkd/posted_heads.rails"),
+        135,
+    );
+}
+
+#[test]
+fn pause_replacement_and_an_expiring_default_job_refresh_the_scheduled_heads() {
+    check_client(
+        "timed_heads",
+        include_str!("beanstalkd/timed_heads.rails"),
+        156,
+    );
+}
+
+#[test]
+fn claims_displace_tube_heads_and_release_or_expiry_restores_the_original_tube() {
+    check_client(
+        "reserved_heads",
+        include_str!("beanstalkd/reserved_heads.rails"),
+        171,
+    );
+}
+
+#[test]
+fn a_tube_joins_the_ready_heads_on_its_first_waiter_and_leaves_on_its_last() {
+    check_client(
+        "wait_heads",
+        include_str!("beanstalkd/wait_heads.rails"),
+        78,
+    );
+}
+
+#[test]
+fn a_waiter_that_finds_no_job_retires_only_the_pause_it_polled() {
+    check_client(
+        "retry_heads",
+        include_str!("beanstalkd/retry_heads.rails"),
+        138,
+    );
+}
+
+#[test]
+fn an_offer_refreshes_the_actual_tube_after_claim_retry_or_a_lost_reply() {
+    check_client(
+        "offer_heads",
+        include_str!("beanstalkd/offer_heads.rails"),
+        168,
+    );
+}
+
+#[test]
+fn the_kept_heads_equal_a_new_scan_after_every_operation_of_forty_scripts() {
+    check_client("head_sync", include_str!("beanstalkd/head_sync.rails"), 40);
+}
+
+#[test]
+fn an_operation_reports_a_head_that_the_tracker_refuses() {
+    check_client(
+        "heads_damage",
+        include_str!("beanstalkd/heads_damage.rails"),
+        66,
+    );
+}

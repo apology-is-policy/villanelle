@@ -1,22 +1,26 @@
+import "../../applications/beanstalkd/tube_heads.rails" as heads
+import "../../applications/beanstalkd/tube_changes.rails" as changes
 import "../../applications/beanstalkd/membership.rails" as member
 import "../../applications/beanstalkd/tubes.rails" as tubes
 import "../../applications/beanstalkd/store.rails" as store
 import "../../applications/beanstalkd/wait_room.rails" as room
 import "../../applications/beanstalkd/waiting_lines.rails" as lines
 
-control setup(d: &~tubes.directory, r: &~room.directory, retired: [usize])
+control setup(
+    scheduler: &~heads.tracker, d: &~tubes.directory, r: &~room.directory, retired: [usize]
+)
     ■ set │ broken
 │ Δ store.create(): made {pool}
 │ names: [string] := ["red", "blue", "green"]
 │ ∀ name ∈ names
-│ ║ Δ member.ensure(~d, ~r, name): found │ invalid → ■ broken │ inconsistent → ■ broken
+│ ║ Δ member.ensure(~scheduler, ~d, ~r, name): found │ invalid → ■ broken │ inconsistent → ■ broken
 │ ? len(r.lists.lines) ≠ 4 → ■ broken
 │ r.lists.lines[0].cursor ← 10
 │ r.lists.lines[1].cursor ← 11
 │ r.lists.lines[2].cursor ← 12
 │ r.lists.lines[3].cursor ← 13
 │ ∀ i ∈ retired
-│ ║ Δ tubes.remove(pool, ~d, i)
+│ ║ Δ changes.remove(~scheduler, pool, ~d, i)
 │ ║ ├ removed
 │ ║ ├ kept         → ■ broken
 │ ║ ├ missing      → ■ broken
@@ -44,12 +48,13 @@ pub control probe(retired: [usize], mode: u8, names: [string])
     ■ seen {events: [usize], order: [usize], free: [usize], cursors: [usize], counts: [usize]}
     ■ broken
 │ Δ tubes.create(): made {~d}
+│ Δ heads.empty(): made {~scheduler}
 │ Δ room.create(): made {~r}
-│ Δ setup(~d, ~r, retired): set │ broken → ■ broken
+│ Δ setup(~scheduler, ~d, ~r, retired): set │ broken → ■ broken
 │ Δ prepare(~d, ~r, mode): set │ broken → ■ broken
 │ ~events: [usize] := []
 │ ∀ name ∈ names
-│ ║ Δ member.ensure(~d, ~r, name)
+│ ║ Δ member.ensure(~scheduler, ~d, ~r, name)
 │ ║ ├ found {slot} → events.push(slot +| 1)
 │ ║ ├ invalid      → events.push(0)
 │ ║ └ inconsistent → events.push(99)

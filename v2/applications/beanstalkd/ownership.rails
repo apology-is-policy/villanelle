@@ -22,7 +22,7 @@ pub control return_one(q: &~session.queue, book: &~held.ledger, cause: schedule.
 │ ├ missing      → ■ inconsistent
 │ └ inconsistent → ■ inconsistent
 │ Δ held.requeue(~q.pool, ~q.tubes.states[slot], ~book, key, cause)
-│ ├ ready        → ■ ready
+│ ├ ready        → Δ session.refresh(~q, slot): updated → ■ ready │ inconsistent → ■ inconsistent
 │ ├ waiting      → ■ inconsistent
 │ ├ missing      → ■ inconsistent
 │ └ inconsistent → ■ inconsistent
@@ -73,9 +73,11 @@ pub control claim(
 │ ├ overflow     → ■ overflow
 │ ├ exhausted    → ■ exhausted
 │ └ inconsistent → ■ inconsistent
+│ number := q.tubes.states[slot].number
+│ Δ session.refresh(~q, slot): updated │ inconsistent → ■ inconsistent
 │ q.people ← people
 │ member.worker ← who.worker
-│ ■ reserved {message, time, q.tubes.states[slot].number}
+│ ■ reserved {message, time, number}
 ╵
 
 ┄ A free job can be deleted by anyone. A reservation must be
@@ -129,7 +131,8 @@ pub control alter(
 │ │ ┆ └ inconsistent → ■ inconsistent
 │ └ release {priority, delay, now} →
 │   ┆ Δ held.release(~q.pool, ~q.tubes.states[slot], ~book, key, priority, delay, now)
-│   ┆ ├ released     → ■ released
+│   ┆ ├ released →
+│   ┆ │ ┆ Δ session.refresh(~q, slot): updated → ■ released │ inconsistent → ■ inconsistent
 │   ┆ ├ missing      → ■ missing
 │   ┆ ├ overflow     → ■ overflow
 │   ┆ └ inconsistent → ■ inconsistent

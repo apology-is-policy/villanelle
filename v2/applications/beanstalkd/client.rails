@@ -122,7 +122,7 @@ control writing(
 control finish_write(common: &cell<session.queue>, r: &~life.receipt) ■ clear │ inconsistent
 │ ? r.number = 0 → ■ clear
 │ q: &~session.queue := ~open(common)
-│ Δ catalog.unpin(q.pool, ~q.tubes, ~r): released → ■ clear │ inconsistent → ■ inconsistent
+│ Δ session.release_reply(~q, ~r): released → ■ clear │ inconsistent → ■ inconsistent
 ╵
 
 control found(

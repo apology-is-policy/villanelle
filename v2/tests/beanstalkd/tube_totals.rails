@@ -4,14 +4,14 @@ import "../../applications/beanstalkd/session.rails" as session
 import "../../applications/beanstalkd/store.rails" as store
 import "../../applications/beanstalkd/tally.rails" as tally
 import "../../applications/beanstalkd/tube_stats.rails" as stats
-import "../../applications/beanstalkd/tubes.rails" as tubes
+import "../../applications/beanstalkd/tube_changes.rails" as changes
 
 control place(q: &~session.queue, book: &~held.ledger, slot: usize, kind: u8)
     ■ set │ broken
 │ ? slot ≥ len(q.tubes.states) → ■ broken
 │ ? kind = 0 → ■ set
 │ ? kind = 7 →
-│ ┆ Δ tubes.remove(q.pool, ~q.tubes, slot)
+│ ┆ Δ changes.remove(~q.scheduler, q.pool, ~q.tubes, slot)
 │ ┆ ├ removed      → ■ set
 │ ┆ ├ kept         → ■ broken
 │ ┆ ├ missing      → ■ broken

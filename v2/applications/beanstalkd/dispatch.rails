@@ -1,4 +1,3 @@
-import "reserve.rails" as reserve
 import "session.rails" as session
 import "wait_room.rails" as room
 import "waiter.rails" as waiter
@@ -36,7 +35,10 @@ pub control next_on(q: &~session.queue, t: &~rows.table, slot: usize, now: i64)
 │ Δ counts.inspect(q, t.seats.lists, client, counts.step.waiting)
 │ ├ valid
 │ └ inconsistent → ■ inconsistent
-│ Δ reserve.front(~q.tubes.states[slot], now): item │ empty → ■ idle
+│ Δ session.offerable(~q, slot, now)
+│ ├ ready
+│ ├ empty        → ■ idle
+│ └ inconsistent → ■ inconsistent
 │ Δ rows.offer_on(~q, ~t, key, slot, now)
 │ ├ finished {why}
 │ ├ waiting      → ■ inconsistent

@@ -1,0 +1,267 @@
+import "head_order.rails" as sample
+import "../../applications/beanstalkd/schedule.rails" as schedule
+import "../../applications/beanstalkd/store.rails" as store
+import "../../applications/beanstalkd/tube_heads.rails" as heads
+import "../../applications/beanstalkd/tube_minimum.rails" as scan
+import "../../applications/beanstalkd/tubes.rails" as catalog
+
+pub control choose(step: u8, damage: u8, expire: bool, now: i64, start: u8)
+    ■ seen {ready: u64, delay: u64, pause: usize, blocked: [usize]} │ inconsistent │ broken
+│ Δ sample.setup(step, damage): made {~d} │ broken → ■ broken
+│ Δ heads.empty(): made {~t}
+│ ? start = 0 →
+│ ┆ Δ heads.create(d): made {built} │ inconsistent → ■ inconsistent
+│ ┆ t ← built
+│ ? start = 1 →
+│ ┆ Δ heads.added(~t, d, 2): updated │ inconsistent → ■ inconsistent
+│ ? start = 2 →
+│ ┆ Δ heads.changed(~t, d, 2): updated │ inconsistent → ■ inconsistent
+│ how := ? expire → scan.query.resume {now} │ scan.query.look
+│ Δ heads.select(~t, ~d, how)
+│ ├ found {v}    → forward sample.show(d, v)
+│ └ inconsistent → ■ inconsistent
+╵
+
+control event(t: &~heads.tracker, d: &~catalog.directory, pool: &store.pool, op: u8)
+    ■ updated │ inconsistent
+│ n := len(d.order)
+│ ? op = 0 →
+│ ┆ ? n < 2 → ■ inconsistent
+│ ┆ Δ catalog.remove(pool, ~d, n - 1)
+│ ┆ ├ removed
+│ ┆ ├ kept         → ■ inconsistent
+│ ┆ ├ missing      → ■ inconsistent
+│ ┆ └ inconsistent → ■ inconsistent
+│ ┆ forward heads.changed(~t, d, n - 1)
+│ ? op = 1 →
+│ ┆ names: [string] := ["default", "A", "B", "C", "D"]
+│ ┆ ? n ≥ len(names) → ■ inconsistent
+│ ┆ Δ catalog.add(~d, names[n])
+│ ┆ ├ created {slot}
+│ ┆ ├ known        → ■ inconsistent
+│ ┆ ├ invalid      → ■ inconsistent
+│ ┆ └ inconsistent → ■ inconsistent
+│ ┆ ? slot ≠ n ∨ slot ≥ len(d.states) → ■ inconsistent
+│ ┆ d.states[slot].service ← schedule.suspension.paused {1, 9}
+│ ┆ forward heads.added(~t, d, slot)
+│ ? op = 2 →
+│ ┆ ? len(d.states) = 0 → ■ inconsistent
+│ ┆ d.states[0].service ← schedule.suspension.paused {1, 5}
+│ ┆ forward heads.changed(~t, d, 0)
+│ ? op = 3 →
+│ ┆ Δ heads.select(~t, ~d, scan.query.resume {5}): found → ■ updated │ inconsistent → ■ inconsistent
+│ ? op = 4 → forward heads.added(~t, d, len(d.states))
+│ ? op = 5 → forward heads.changed(~t, d, len(d.states))
+│ ? op = 6 →
+│ ┆ Δ heads.select(~t, ~d, scan.query.resume {9}): found → ■ updated │ inconsistent → ■ inconsistent
+│ ? op = 7 →
+│ ┆ Δ heads.create(d): made {new} │ inconsistent → ■ inconsistent
+│ ┆ heads.tracker {mode} := new
+│ ┆ t.mode ← mode
+│ ┆ ■ updated
+│ ■ inconsistent
+╵
+
+control observe(t: &~heads.tracker, d: &~catalog.directory)
+    ■ seen {slots: usize, first: usize} │ inconsistent
+│ ~n: usize := 0
+│ Δ t.mode
+│ ├ walk
+│ └ ordered {q} →
+│   ┆ n ← len(q.ready.places)
+│   ┆ ? n ≠ len(d.states) ∨ n ≠ len(q.delay.places) ∨ n ≠ len(q.pause.places) → ■ inconsistent
+│ Δ heads.select(~t, ~d, scan.query.look): found {v} │ inconsistent → ■ inconsistent
+│ Δ v.pause: none → ■ seen {n, 0} │ item {p}
+│ ? p.slot ≥ len(d.states) → ■ inconsistent
+│ ■ seen {n, p.slot + 1}
+╵
+
+┄ Record the number of indexed slots and the first pause before any
+┄ event and after each change. Retire only the last tube.
+pub control crossing(ops: [u8]) ■ seen {history: [usize]} │ inconsistent
+│ Δ catalog.create(): made {~d}
+│ Δ store.create(): made {pool}
+│ Δ heads.create(d): made {~t} │ inconsistent → ■ inconsistent
+│ Δ observe(~t, ~d): seen {slots, first} │ inconsistent → ■ inconsistent
+│ ~history := [slots, first]
+│ ∀ op ∈ ops
+│ ║ Δ event(~t, ~d, pool, op): updated │ inconsistent → ■ inconsistent
+│ ║ Δ observe(~t, ~d): seen {n, picked} │ inconsistent → ■ inconsistent
+│ ║ history.push(n)
+│ ║ history.push(picked)
+│ ■ seen {history}
+╵
+
+┄ Isolate notification from selection. Both reject a missed promotion.
+pub control notify(names: [string]) ■ updated │ inconsistent │ broken
+│ Δ catalog.create(): made {~d}
+│ ∀ name ∈ names
+│ ║ Δ catalog.add(~d, name)
+│ ║ ├ created
+│ ║ ├ known        → ■ broken
+│ ║ ├ invalid      → ■ broken
+│ ║ └ inconsistent → ■ broken
+│ Δ heads.empty(): made {~t}
+│ forward heads.changed(~t, d, 0)
+╵
+
+//! run choose(0, 0, false, 12, 0) => done seen {0, 0, 0, []}
+//! run choose(0, 0, false, 12, 1) => done seen {0, 0, 0, []}
+//! run choose(0, 0, true, 10, 0) => done seen {0, 0, 0, []}
+//! run choose(0, 0, true, 10, 1) => done seen {0, 0, 0, []}
+//! run choose(0, 0, true, 11, 0) => done seen {0, 0, 0, []}
+//! run choose(0, 0, true, 11, 1) => done seen {0, 0, 0, []}
+//! run choose(0, 1, true, 10, 0) => done inconsistent {}
+//! run choose(0, 1, true, 10, 1) => done inconsistent {}
+//! run choose(0, 2, true, 10, 0) => done inconsistent {}
+//! run choose(0, 2, true, 10, 1) => done inconsistent {}
+//! run choose(0, 3, true, 10, 0) => done inconsistent {}
+//! run choose(0, 3, true, 10, 1) => done inconsistent {}
+//! run choose(0, 4, true, 10, 0) => done inconsistent {}
+//! run choose(0, 4, true, 10, 1) => done inconsistent {}
+//! run choose(0, 5, true, 10, 0) => done inconsistent {}
+//! run choose(0, 5, true, 10, 1) => done inconsistent {}
+//! run choose(0, 6, true, 10, 0) => done inconsistent {}
+//! run choose(0, 6, true, 10, 1) => done inconsistent {}
+//! run choose(0, 7, true, 10, 0) => done inconsistent {}
+//! run choose(0, 7, true, 10, 1) => done inconsistent {}
+//! run choose(1, 0, false, 12, 0) => done seen {0, 0, 0, []}
+//! run choose(1, 0, false, 12, 1) => done seen {0, 0, 0, []}
+//! run choose(1, 0, true, 10, 0) => done seen {0, 0, 0, []}
+//! run choose(1, 0, true, 10, 1) => done seen {0, 0, 0, []}
+//! run choose(1, 0, true, 11, 0) => done seen {0, 0, 0, []}
+//! run choose(1, 0, true, 11, 1) => done seen {0, 0, 0, []}
+//! run choose(2, 0, false, 12, 0) => done seen {12, 0, 0, []}
+//! run choose(2, 0, false, 12, 1) => done seen {12, 0, 0, []}
+//! run choose(2, 0, true, 10, 0) => done seen {12, 0, 0, []}
+//! run choose(2, 0, true, 10, 1) => done seen {12, 0, 0, []}
+//! run choose(2, 0, true, 11, 0) => done seen {12, 0, 0, []}
+//! run choose(2, 0, true, 11, 1) => done seen {12, 0, 0, []}
+//! run choose(3, 0, false, 12, 0) => done seen {6, 0, 0, []}
+//! run choose(3, 0, false, 12, 1) => done seen {6, 0, 0, []}
+//! run choose(3, 0, true, 10, 0) => done seen {6, 0, 0, []}
+//! run choose(3, 0, true, 10, 1) => done seen {6, 0, 0, []}
+//! run choose(3, 0, true, 11, 0) => done seen {6, 0, 0, []}
+//! run choose(3, 0, true, 11, 1) => done seen {6, 0, 0, []}
+//! run choose(4, 0, false, 12, 0) => done seen {15, 0, 0, []}
+//! run choose(4, 0, false, 12, 1) => done seen {15, 0, 0, []}
+//! run choose(4, 0, true, 10, 0) => done seen {15, 0, 0, []}
+//! run choose(4, 0, true, 10, 1) => done seen {15, 0, 0, []}
+//! run choose(4, 0, true, 11, 0) => done seen {15, 0, 0, []}
+//! run choose(4, 0, true, 11, 1) => done seen {15, 0, 0, []}
+//! run choose(5, 0, false, 12, 0) => done seen {12, 0, 4, [3]}
+//! run choose(5, 0, false, 12, 1) => done seen {12, 0, 4, [3]}
+//! run choose(5, 0, true, 10, 0) => done seen {6, 0, 0, []}
+//! run choose(5, 0, true, 10, 1) => done seen {6, 0, 0, []}
+//! run choose(5, 0, true, 11, 0) => done seen {6, 0, 0, []}
+//! run choose(5, 0, true, 11, 1) => done seen {6, 0, 0, []}
+//! run choose(6, 0, false, 12, 0) => done seen {12, 9, 4, [3]}
+//! run choose(6, 0, false, 12, 1) => done seen {12, 9, 4, [3]}
+//! run choose(6, 0, true, 10, 0) => done seen {6, 9, 0, []}
+//! run choose(6, 0, true, 10, 1) => done seen {6, 9, 0, []}
+//! run choose(6, 0, true, 11, 0) => done seen {6, 9, 0, []}
+//! run choose(6, 0, true, 11, 1) => done seen {6, 9, 0, []}
+//! run choose(7, 0, false, 12, 0) => done seen {12, 7, 4, [3]}
+//! run choose(7, 0, false, 12, 1) => done seen {12, 7, 4, [3]}
+//! run choose(7, 0, true, 10, 0) => done seen {6, 7, 0, []}
+//! run choose(7, 0, true, 10, 1) => done seen {6, 7, 0, []}
+//! run choose(7, 0, true, 11, 0) => done seen {6, 7, 0, []}
+//! run choose(7, 0, true, 11, 1) => done seen {6, 7, 0, []}
+//! run choose(8, 0, false, 12, 0) => done seen {12, 101, 4, [3]}
+//! run choose(8, 0, false, 12, 1) => done seen {12, 101, 4, [3]}
+//! run choose(8, 0, true, 10, 0) => done seen {6, 101, 0, []}
+//! run choose(8, 0, true, 10, 1) => done seen {6, 101, 0, []}
+//! run choose(8, 0, true, 11, 0) => done seen {6, 101, 0, []}
+//! run choose(8, 0, true, 11, 1) => done seen {6, 101, 0, []}
+//! run choose(9, 0, false, 12, 0) => done seen {12, 101, 1, [0, 1, 3]}
+//! run choose(9, 0, false, 12, 1) => done seen {12, 101, 1, [0, 1, 3]}
+//! run choose(9, 0, true, 10, 0) => done seen {6, 101, 0, []}
+//! run choose(9, 0, true, 10, 1) => done seen {6, 101, 0, []}
+//! run choose(9, 0, true, 11, 0) => done seen {6, 101, 0, []}
+//! run choose(9, 0, true, 11, 1) => done seen {6, 101, 0, []}
+//! run choose(10, 0, false, 12, 0) => done seen {6, 7, 0, []}
+//! run choose(10, 0, false, 12, 1) => done seen {6, 7, 0, []}
+//! run choose(10, 0, true, 10, 0) => done seen {6, 7, 0, []}
+//! run choose(10, 0, true, 10, 1) => done seen {6, 7, 0, []}
+//! run choose(10, 0, true, 11, 0) => done seen {6, 7, 0, []}
+//! run choose(10, 0, true, 11, 1) => done seen {6, 7, 0, []}
+//! run choose(11, 0, false, 12, 0) => done seen {6, 109, 0, []}
+//! run choose(11, 0, false, 12, 1) => done seen {6, 109, 0, []}
+//! run choose(11, 0, true, 10, 0) => done seen {6, 109, 0, []}
+//! run choose(11, 0, true, 10, 1) => done seen {6, 109, 0, []}
+//! run choose(11, 0, true, 11, 0) => done seen {6, 109, 0, []}
+//! run choose(11, 0, true, 11, 1) => done seen {6, 109, 0, []}
+//! run choose(12, 0, false, 12, 0) => done seen {6, 7, 0, []}
+//! run choose(12, 0, false, 12, 1) => done seen {6, 7, 0, []}
+//! run choose(12, 0, true, 10, 0) => done seen {6, 7, 0, []}
+//! run choose(12, 0, true, 10, 1) => done seen {6, 7, 0, []}
+//! run choose(12, 0, true, 11, 0) => done seen {6, 7, 0, []}
+//! run choose(12, 0, true, 11, 1) => done seen {6, 7, 0, []}
+//! run choose(12, 1, true, 10, 0) => done inconsistent {}
+//! run choose(12, 1, true, 10, 1) => done inconsistent {}
+//! run choose(12, 2, true, 10, 0) => done inconsistent {}
+//! run choose(12, 2, true, 10, 1) => done inconsistent {}
+//! run choose(12, 3, true, 10, 0) => done inconsistent {}
+//! run choose(12, 3, true, 10, 1) => done inconsistent {}
+//! run choose(12, 4, true, 10, 0) => done inconsistent {}
+//! run choose(12, 4, true, 10, 1) => done inconsistent {}
+//! run choose(12, 5, true, 10, 0) => done inconsistent {}
+//! run choose(12, 5, true, 10, 1) => done inconsistent {}
+//! run choose(12, 6, true, 10, 0) => done inconsistent {}
+//! run choose(12, 6, true, 10, 1) => done inconsistent {}
+//! run choose(12, 7, true, 10, 0) => done inconsistent {}
+//! run choose(12, 7, true, 10, 1) => done inconsistent {}
+//! run choose(13, 0, false, 12, 0) => done seen {0, 7, 4, [3, 2]}
+//! run choose(13, 0, false, 12, 1) => done seen {0, 7, 4, [3, 2]}
+//! run choose(13, 0, true, 10, 0) => done seen {0, 7, 4, [3, 2]}
+//! run choose(13, 0, true, 10, 1) => done seen {0, 7, 4, [3, 2]}
+//! run choose(13, 0, true, 11, 0) => done seen {0, 7, 0, []}
+//! run choose(13, 0, true, 11, 1) => done seen {0, 7, 0, []}
+//! run choose(0, 0, true, 11, 2) => done inconsistent {}
+//! run choose(10, 0, true, 11, 2) => done inconsistent {}
+//! run choose(13, 0, true, 11, 2) => done inconsistent {}
+//! run choose(0, 0, true, 11, 3) => done inconsistent {}
+//! run choose(10, 0, true, 11, 3) => done inconsistent {}
+//! run choose(13, 0, true, 11, 3) => done inconsistent {}
+//! run crossing([]) => done seen {[0, 0]}
+//! run crossing([0]) => done inconsistent {}
+//! run crossing([1]) => done seen {[0, 0, 0, 2]}
+//! run crossing([1, 0]) => done seen {[0, 0, 0, 2, 0, 0]}
+//! run crossing([1, 1]) => done seen {[0, 0, 0, 2, 3, 2]}
+//! run crossing([1, 1, 0, 0]) => done seen {[0, 0, 0, 2, 3, 2, 3, 2, 3, 0]}
+//! run crossing([1, 1, 0, 0, 1, 1]) => done seen {[0, 0, 0, 2, 3, 2, 3, 2, 3, 0, 3, 2, 3, 2]}
+//! run crossing([1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1]) => done seen {[0, 0, 0, 2, 3, 2, 4, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 0, 5, 2, 5, 2, 5, 2, 5, 2]}
+//! run crossing([1, 1, 1, 1, 0, 0, 0, 0]) => done seen {[0, 0, 0, 2, 3, 2, 4, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 0]}
+//! run crossing([1, 1, 1, 0, 0, 7, 1, 1]) => done seen {[0, 0, 0, 2, 3, 2, 4, 2, 4, 2, 4, 2, 0, 2, 4, 2, 4, 2]}
+//! run crossing([1, 1, 1, 0, 0, 7, 2, 1, 1]) => done seen {[0, 0, 0, 2, 3, 2, 4, 2, 4, 2, 4, 2, 0, 2, 0, 1, 4, 1, 4, 1]}
+//! run crossing([1, 1, 1, 1, 1]) => done inconsistent {}
+//! run crossing([4]) => done inconsistent {}
+//! run crossing([5]) => done inconsistent {}
+//! run crossing([1, 4]) => done inconsistent {}
+//! run crossing([1, 5]) => done inconsistent {}
+//! run crossing([1, 1, 4]) => done inconsistent {}
+//! run crossing([1, 1, 5]) => done inconsistent {}
+//! run crossing([2]) => done seen {[0, 0, 0, 1]}
+//! run crossing([2, 3]) => done seen {[0, 0, 0, 1, 0, 0]}
+//! run crossing([2, 1]) => done seen {[0, 0, 0, 1, 0, 1]}
+//! run crossing([1, 2, 3]) => done seen {[0, 0, 0, 2, 0, 1, 0, 2]}
+//! run crossing([2, 1, 1, 3]) => done seen {[0, 0, 0, 1, 0, 1, 3, 1, 3, 2]}
+//! run crossing([1, 1, 2, 3, 6]) => done seen {[0, 0, 0, 2, 3, 2, 3, 1, 3, 2, 3, 0]}
+//! run crossing([1, 1, 1, 1, 2, 2, 3, 6, 0, 0, 0, 1, 1, 2]) => done seen {[0, 0, 0, 2, 3, 2, 4, 2, 5, 2, 5, 1, 5, 1, 5, 2, 5, 0, 5, 0, 5, 0, 5, 0, 5, 3, 5, 3, 5, 1]}
+//! run crossing([1, 1, 2, 3, 2, 1, 0, 0]) => done seen {[0, 0, 0, 2, 3, 2, 3, 1, 3, 2, 3, 1, 4, 1, 4, 1, 4, 1]}
+//! run crossing([1, 1, 0, 6, 3, 1, 0]) => done seen {[0, 0, 0, 2, 3, 2, 3, 2, 3, 0, 3, 0, 3, 3, 3, 0]}
+//! run crossing([1, 1, 1, 0, 0, 6, 1, 1]) => done seen {[0, 0, 0, 2, 3, 2, 4, 2, 4, 2, 4, 2, 4, 0, 4, 3, 4, 3]}
+//! run crossing([1, 1, 1, 0, 0, 0, 7, 2, 1]) => done seen {[0, 0, 0, 2, 3, 2, 4, 2, 4, 2, 4, 2, 4, 0, 0, 0, 0, 1, 0, 1]}
+//! run crossing([1, 1, 1, 0, 0, 7]) => done seen {[0, 0, 0, 2, 3, 2, 4, 2, 4, 2, 4, 2, 0, 2]}
+//! run crossing([1, 1, 0, 7, 0, 7]) => done seen {[0, 0, 0, 2, 3, 2, 3, 2, 0, 2, 0, 0, 0, 0]}
+//! run crossing([1, 1, 0, 7, 1, 1]) => done seen {[0, 0, 0, 2, 3, 2, 3, 2, 0, 2, 3, 2, 4, 2]}
+//! run crossing([1, 1, 1, 0, 0, 0, 7, 1, 1, 1, 1]) => done seen {[0, 0, 0, 2, 3, 2, 4, 2, 4, 2, 4, 2, 4, 0, 0, 0, 0, 2, 4, 2, 4, 2, 5, 2]}
+//! run crossing([1, 1, 1, 1, 0, 1, 0, 1, 2, 3]) => done seen {[0, 0, 0, 2, 3, 2, 4, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 2, 5, 1, 5, 2]}
+//! run crossing([1, 1, 1, 7, 6, 3]) => done seen {[0, 0, 0, 2, 3, 2, 4, 2, 4, 2, 4, 0, 4, 0]}
+//! run crossing([1, 1, 1, 2, 7, 7, 0, 3]) => done seen {[0, 0, 0, 2, 3, 2, 4, 2, 4, 1, 4, 1, 4, 1, 4, 1, 4, 2]}
+//! run crossing([1, 1, 1, 1, 2, 3, 6, 0, 0, 0, 0, 7]) => done seen {[0, 0, 0, 2, 3, 2, 4, 2, 5, 2, 5, 1, 5, 2, 5, 0, 5, 0, 5, 0, 5, 0, 5, 0, 0, 0]}
+//! run crossing([8]) => done inconsistent {}
+//! run notify([]) => done updated {}
+//! run notify(["A"]) => done updated {}
+//! run notify(["A", "B"]) => done inconsistent {}
+//! run notify(["A", "B", "C"]) => done inconsistent {}

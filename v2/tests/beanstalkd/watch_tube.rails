@@ -1,13 +1,14 @@
+import "../../applications/beanstalkd/tube_heads.rails" as heads
 import "tube_client.rails" as sample
 import "../../applications/beanstalkd/membership.rails" as member
 import "../../applications/beanstalkd/tubes.rails" as tubes
 import "../../applications/beanstalkd/wait_room.rails" as room
 import "../../applications/beanstalkd/waiting_lines.rails" as lines
 
-control setup(d: &~tubes.directory, r: &~room.directory, mode: u8)
+control setup(scheduler: &~heads.tracker, d: &~tubes.directory, r: &~room.directory, mode: u8)
     ■ set {key: room.ticket} │ broken
 │ Δ sample.join(~d, ~r, 11): joined {key} │ broken → ■ broken
-│ Δ member.ensure(~d, ~r, "red"): found │ invalid → ■ broken │ inconsistent → ■ broken
+│ Δ member.ensure(~scheduler, ~d, ~r, "red"): found │ invalid → ■ broken │ inconsistent → ■ broken
 │ ? len(d.states) ≠ 2 ∨ len(r.clients) = 0 ∨ len(r.lists.watching) = 0 → ■ broken
 │ d.states[1].users ← 1
 │ ? mode = 1 →
@@ -45,11 +46,12 @@ pub control probe(mode: u8, names: [string])
     ■ seen {events: [usize], watches: [usize], labels: [string], counts: [u32]}
     ■ broken
 │ Δ tubes.create(): made {~d}
+│ Δ heads.empty(): made {~scheduler}
 │ Δ room.create(): made {~r}
-│ Δ setup(~d, ~r, mode): set {key} │ broken → ■ broken
+│ Δ setup(~scheduler, ~d, ~r, mode): set {key} │ broken → ■ broken
 │ ~events: [usize] := []
 │ ∀ name ∈ names
-│ ║ Δ member.watch(~d, ~r, key, name)
+│ ║ Δ member.watch(~scheduler, ~d, ~r, key, name)
 │ ║ ├ watching {n} → events.push(n)
 │ ║ ├ invalid      → events.push(0)
 │ ║ ├ busy         → events.push(97)

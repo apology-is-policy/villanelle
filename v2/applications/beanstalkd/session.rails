@@ -6,23 +6,28 @@ import "peek.rails" as peek
 import "schedule.rails" as schedule
 import "server_stats.rails" as server
 import "store.rails" as store
+import "tube_changes.rails" as changes
+import "tube_heads.rails" as heads
+import "tube_lifetime.rails" as life
 import "tube_stats.rails" as stats
 import "tubes.rails" as catalog
 
 ┄ Connections share one job pool and tube directory. Each opening ends
 ┄ before the task can wait for its peer or for another task.
 pub struct queue {
-    pool: store.pool, tubes: catalog.directory, people: activity.population,
+    pool: store.pool, tubes: catalog.directory, scheduler: heads.tracker,
+    people: activity.population,
     commands: activity.requests, files: journal.sample, issued: u64, waiting: u32
 }
 
 pub control create() ■ made {common: cell<queue>}
 │ Δ store.create(): made {pool}
 │ Δ catalog.create(): made {tubes}
+│ Δ heads.empty(): made {scheduler}
 │ Δ activity.create(): made {people}
 │ Δ activity.empty(): made {commands}
 │ Δ journal.memory(): made {files}
-│ ■ made {cell(queue {pool, tubes, people, commands, files, 0, 0})}
+│ ■ made {cell(queue {pool, tubes, scheduler, people, commands, files, 0, 0})}
 ╵
 
 pub control record(common: &cell<queue>, op: activity.operation) ■ counted
@@ -116,16 +121,23 @@ pub control find_tube(common: &cell<queue>, wanted: &string) ■ present │ abs
 │ ■ absent
 ╵
 
+┄ Restore the head entries before another operation can
+┄ choose a job or inspect a timer.
+pub control refresh(q: &~queue, slot: usize) ■ updated │ inconsistent
+│ forward heads.changed(~q.scheduler, q.tubes, slot)
+╵
+
 pub control put(
     common: &cell<queue>, pri: u32, delay: u32, ttr: u32, now: i64, data: &[u8]
 ) ■ inserted {id: u64} │ overflow │ no_ids │ inconsistent
 │ q: &~queue := ~open(common)
 │ Δ binding(q): valid │ inconsistent → ■ inconsistent
 │ Δ store.put(~q.pool, ~q.tubes.states[0], pri, delay, ttr, now, clone(data))
-│ ├ inserted {key} → ■ inserted {key.id}
-│ ├ overflow       → ■ overflow
-│ ├ no_ids         → ■ no_ids
-│ └ inconsistent   → ■ inconsistent
+│ ├ inserted {key} →
+│ │ ┆ Δ refresh(~q, 0): updated → ■ inserted {key.id} │ inconsistent → ■ inconsistent
+│ ├ overflow     → ■ overflow
+│ ├ no_ids       → ■ no_ids
+│ └ inconsistent → ■ inconsistent
 ╵
 
 pub control begin(
@@ -164,10 +176,11 @@ pub control finish(
 │ ├ missing      → ■ missing
 │ └ inconsistent → ■ inconsistent
 │ Δ store.finish(~q.pool, ~q.tubes.states[slot], key, now, clone(data))
-│ ├ inserted {stored} → ■ inserted {stored.id}
-│ ├ overflow          → ■ overflow
-│ ├ missing           → ■ missing
-│ └ inconsistent      → ■ inconsistent
+│ ├ inserted {stored} →
+│ │ ┆ Δ refresh(~q, slot): updated → ■ inserted {stored.id} │ inconsistent → ■ inconsistent
+│ ├ overflow     → ■ overflow
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
 ╵
 
 pub control discard(common: &cell<queue>, key: jobs.ticket) ■ discarded │ missing
@@ -245,12 +258,20 @@ pub control delete_ticket(q: &~queue, slot: usize, key: jobs.ticket)
 
 ┄ Only after a successful deletion may the slot become vacant.
 pub control after_delete(q: &~queue, slot: usize, release: bool) ■ deleted │ inconsistent
-│ ? ¬release → ■ deleted
-│ Δ catalog.remove(q.pool, ~q.tubes, slot)
+│ ? ¬release →
+│ ┆ Δ refresh(~q, slot)
+│ ┆ ├ updated      → ■ deleted
+│ ┆ └ inconsistent → ■ inconsistent
+│ Δ changes.remove(~q.scheduler, q.pool, ~q.tubes, slot)
 │ ├ removed      → ■ deleted
 │ ├ kept         → ■ inconsistent
 │ ├ missing      → ■ inconsistent
 │ └ inconsistent → ■ inconsistent
+╵
+
+┄ A writer's receipt can keep an otherwise unused tube alive.
+pub control release_reply(q: &~queue, r: &~life.receipt) ■ released │ inconsistent
+│ forward changes.unpin(~q.scheduler, q.pool, ~q.tubes, ~r)
 ╵
 
 ┄ Promote one due job. A waiter can receive it before the next promotion.
@@ -259,7 +280,8 @@ pub control promote(common: &cell<queue>, now: i64)
 │ q: &~queue := ~open(common)
 │ Δ storage(q): valid │ inconsistent → ■ inconsistent
 │ Δ schedule.promote(~q.tubes.states[0], ~q.pool.places, q.pool.directory, now)
-│ ├ ready {key}     → ■ ready {key.id}
+│ ├ ready {key} →
+│ │ ┆ Δ refresh(~q, 0): updated → ■ ready {key.id} │ inconsistent → ■ inconsistent
 │ ├ waiting {until} → ■ waiting {until}
 │ ├ empty           → ■ empty
 │ └ inconsistent    → ■ inconsistent
@@ -268,7 +290,10 @@ pub control promote(common: &cell<queue>, now: i64)
 pub control kick_job(common: &cell<queue>, id: u64) ■ kicked │ missing │ inconsistent
 │ q: &~queue := ~open(common)
 │ Δ locate(q, id): found {key, slot} │ missing → ■ missing │ inconsistent → ■ inconsistent
-│ forward store.kick(~q.pool, ~q.tubes.states[slot], key)
+│ Δ store.kick(~q.pool, ~q.tubes.states[slot], key)
+│ ├ kicked       → Δ refresh(~q, slot): updated → ■ kicked │ inconsistent → ■ inconsistent
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
 ╵
 
 pub control kick(common: &cell<queue>, bound: u32) ■ kicked {count: u32} │ inconsistent
@@ -284,27 +309,49 @@ pub control kick_on(common: &cell<queue>, slot: usize, bound: u32)
 │ ↻ batch
 │ ║ Δ store.next_kick(~plan, ~q.pool, ~t)
 │ ║ ├ kicked       → ↑ batch
-│ ║ ├ finished {n} → ■ kicked {n}
+│ ║ ├ finished {n} →
+│ ║ │ ┆ ? n = 0 → ■ kicked {0}
+│ ║ │ ┆ Δ refresh(~q, slot): updated → ■ kicked {n} │ inconsistent → ■ inconsistent
 │ ║ └ inconsistent → ■ inconsistent
 ╵
 
 pub control pause(common: &cell<queue>, now: i64, delay: u32) ■ paused │ overflow │ inconsistent
 │ q: &~queue := ~open(common)
 │ Δ named(q): valid │ inconsistent → ■ inconsistent
-│ forward set_pause(~q.tubes.states[0], now, delay)
+│ forward set_pause(~q, 0, now, delay)
 ╵
 
 pub control pause_on(common: &cell<queue>, slot: usize, now: i64, delay: u32)
     ■ paused │ overflow │ inconsistent
 │ q: &~queue := ~open(common)
 │ Δ selected(q, slot): valid │ inconsistent → ■ inconsistent
-│ forward set_pause(~q.tubes.states[slot], now, delay)
+│ forward set_pause(~q, slot, now, delay)
 ╵
 
-control set_pause(t: &~schedule.tube, now: i64, delay: u32) ■ paused │ overflow
-│ Δ schedule.pause(~t, now, delay)
-│ ├ paused   → ■ paused
+control set_pause(q: &~queue, slot: usize, now: i64, delay: u32)
+    ■ paused │ overflow │ inconsistent
+│ ? slot ≥ len(q.tubes.states) → ■ inconsistent
+│ Δ schedule.pause(~q.tubes.states[slot], now, delay)
+│ ├ paused {until} →
+│ │ ┆ Δ heads.paused(~q.scheduler, q.tubes, slot, until)
+│ │ ┆ ├ updated      → ■ paused
+│ │ ┆ └ inconsistent → ■ inconsistent
 │ └ overflow → ■ overflow
+╵
+
+┄ Even an empty queue can resume. Retire its pause before
+┄ the caller decides whether to keep the request waiting.
+pub control offerable(q: &~queue, slot: usize, now: i64)
+    ■ ready │ empty │ inconsistent
+│ ? slot ≥ len(q.tubes.states) → ■ inconsistent
+│ Δ schedule.poll_pause(~q.tubes.states[slot], now)
+│ ├ waiting → ■ empty
+│ ├ active
+│ └ resumed →
+│   ┆ Δ refresh(~q, slot): updated │ inconsistent → ■ inconsistent
+│ ? slot ≥ len(q.tubes.states) → ■ inconsistent
+│ ? len(q.tubes.states[slot].ready) = 0 → ■ empty
+│ ■ ready
 ╵
 
 ┄ Return after each promotion so that a worker can take the
@@ -314,16 +361,16 @@ pub control advance(q: &~queue, now: i64)
     ■ changed │ idle │ waiting {until: i64} │ inconsistent
 │ Δ storage(q): valid │ inconsistent → ■ inconsistent
 │ Δ schedule.promote(~q.tubes.states[0], ~q.pool.places, q.pool.directory, now)
-│ ├ ready        → ■ changed
+│ ├ ready        → Δ refresh(~q, 0): updated → ■ changed │ inconsistent → ■ inconsistent
 │ ├ empty →
 │ │ ┆ Δ schedule.poll_pause(~q.tubes.states[0], now)
 │ │ ┆ ├ active          → ■ idle
-│ │ ┆ ├ resumed         → ■ changed
+│ │ ┆ ├ resumed         → Δ refresh(~q, 0): updated → ■ changed │ inconsistent → ■ inconsistent
 │ │ ┆ └ waiting {until} → ■ waiting {until}
 │ ├ waiting {due} →
 │ │ ┆ Δ schedule.poll_pause(~q.tubes.states[0], now)
 │ │ ┆ ├ active          → ■ waiting {due}
-│ │ ┆ ├ resumed         → ■ changed
+│ │ ┆ ├ resumed         → Δ refresh(~q, 0): updated → ■ changed │ inconsistent → ■ inconsistent
 │ │ ┆ └ waiting {pause} → ■ waiting {? due < pause → due │ pause}
 │ └ inconsistent → ■ inconsistent
 ╵

@@ -12,7 +12,7 @@ control watch(common: &cell<session.queue>, t: &~rows.table, side: u8)
 │ ? side = 0 → ■ missing
 │ q: &~session.queue := ~open(common)
 │ key := room.ticket {usize(side) - 1, u64(side)}
-│ Δ membership.watch(~q.tubes, ~t.seats, key, "side")
+│ Δ membership.watch(~q.scheduler, ~q.tubes, ~t.seats, key, "side")
 │ ├ watching {count} → ? count ≠ 2 → ■ broken
 │ ├ busy             → ■ broken
 │ ├ full             → ■ broken
@@ -26,7 +26,7 @@ control select(
 )
     ■ using │ broken
 │ q: &~session.queue := ~open(common)
-│ Δ membership.select(q.pool, ~q.tubes, ~t.seats, old, name)
+│ Δ membership.select(~q.scheduler, q.pool, ~q.tubes, ~t.seats, old, name)
 │ ├ using {next_slot} → ? next_slot ≠ slot → ■ broken
 │ ├ full              → ■ broken
 │ ├ invalid           → ■ broken

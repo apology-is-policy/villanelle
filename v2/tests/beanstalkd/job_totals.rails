@@ -5,7 +5,7 @@ import "../../applications/beanstalkd/ownership.rails" as ownership
 import "../../applications/beanstalkd/schedule.rails" as schedule
 import "../../applications/beanstalkd/session.rails" as session
 import "../../applications/beanstalkd/store.rails" as store
-import "../../applications/beanstalkd/tubes.rails" as tubes
+import "../../applications/beanstalkd/tube_changes.rails" as changes
 
 control place(
     common: &cell<session.queue>, book: &~held.ledger, slot: usize,
@@ -23,7 +23,7 @@ control place(
 
 control fresh(q: &~session.queue, slot: usize) ■ checked │ broken
 │ ? slot = 0 → ■ checked
-│ Δ tubes.add(~q.tubes, "fresh")
+│ Δ changes.add(~q.scheduler, ~q.tubes, "fresh")
 │ ├ created {i}
 │ ├ known        → ■ broken
 │ ├ invalid      → ■ broken

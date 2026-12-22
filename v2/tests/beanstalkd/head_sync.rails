@@ -1,0 +1,268 @@
+import "../../applications/beanstalkd/activity.rails" as activity
+import "../../applications/beanstalkd/dispatch.rails" as dispatch
+import "../../applications/beanstalkd/held.rails" as held
+import "../../applications/beanstalkd/output.rails" as output
+import "../../applications/beanstalkd/ownership.rails" as ownership
+import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/tube_choice.rails" as choice
+import "../../applications/beanstalkd/tube_heads.rails" as heads
+import "../../applications/beanstalkd/tube_minimum.rails" as scan
+import "../../applications/beanstalkd/tube_rank.rails" as ranked
+import "../../applications/beanstalkd/tubes.rails" as catalog
+import "../../applications/beanstalkd/wait.rails" as wait
+import "../../applications/beanstalkd/wait_hall.rails" as hall
+import "../../applications/beanstalkd/wait_room.rails" as room
+import "../../applications/beanstalkd/waiting_rows.rails" as rows
+import "../../applications/beanstalkd/wake.rails" as turns
+
+variant ear: none │ open {answer: future<output.pending>}
+
+struct peer {who: activity.roles, key: room.ticket, book: held.ledger, current: usize}
+
+control name(n: u8) ■ named {text: string}
+│ ? n = 0 → ■ named {"default"}
+│ ? n = 1 → ■ named {"a"}
+│ ? n = 2 → ■ named {"b"}
+│ ■ named {"c"}
+╵
+
+control entry(q: &ranked.queue, slot: usize, wanted: scan.choice) ■ same │ differs
+│ Δ ranked.check(q, slot)
+│ ├ present {at} → Δ wanted: item {v} → ? q.items[at] = v → ■ same │ none
+│ ├ vacant       → ? wanted = scan.choice.none → ■ same
+│ └ inconsistent
+│ ■ differs
+╵
+
+┄ Every slot, and not only the three winners: a stale entry
+┄ further down the heap would come up some operations later.
+control agree(q: &~session.queue) ■ same │ differs │ broken
+│ Δ scan.select(~q.tubes, scan.query.look): found {a} │ inconsistent → ■ broken
+│ Δ heads.select(~q.scheduler, ~q.tubes, scan.query.look): found {b} │ inconsistent → ■ broken
+│ ? a ≠ b → ■ differs
+│ Δ q.scheduler.mode: walk → ■ same │ ordered {table}
+│ ↻ each(slot: usize := 0)
+│ ║ ? slot ≥ len(q.tubes.states) ∨ slot ≥ len(q.tubes.labels) → ■ same
+│ ║ Δ scan.empty(): made {~v}
+│ ║ Δ catalog.check(q.tubes, slot)
+│ ║ ├ live →
+│ ║ │ ┆ Δ scan.read(q.tubes.states[slot], slot, q.tubes.labels[slot].at)
+│ ║ │ ┆ ├ found {now}  → v ← now
+│ ║ │ ┆ └ inconsistent → ■ broken
+│ ║ ├ missing
+│ ║ └ inconsistent → ■ broken
+│ ║ Δ entry(table.ready, slot, v.ready): same │ differs → ■ differs
+│ ║ Δ entry(table.delay, slot, v.delay): same │ differs → ■ differs
+│ ║ Δ entry(table.pause, slot, v.pause): same │ differs → ■ differs
+│ ║ ↑ each(slot + 1)
+╵
+
+┄ As the server does, offer jobs after each operation.
+control settle(common: &cell<session.queue>, table: &cell<rows.table>, now: i64)
+    ■ same │ differs │ broken
+│ q: &~session.queue := ~open(common)
+│ Δ agree(~q): same │ differs → ■ differs │ broken → ■ broken
+│ t: &~rows.table := ~open(table)
+│ Δ dispatch.drain(~q, ~t, now): idle │ inconsistent → ■ broken
+│ forward agree(~q)
+╵
+
+control enter(common: &cell<session.queue>, table: &cell<rows.table>) ■ entered {p: peer} │ broken
+│ Δ hall.join(common, table): joined {who, key} │ full → ■ broken │ inconsistent → ■ broken
+│ Δ held.create(key.owner): made {book}
+│ ■ entered {peer {who, key, book, 0}}
+╵
+
+control put(common: &cell<session.queue>, slot: usize, pri: u32, delay: u32, now: i64)
+    ■ done │ broken
+│ Δ session.begin_on(common, slot, pri, delay, 2, now)
+│ ├ issued {key}
+│ ├ no_ids       → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ session.finish(common, key, now, [97])
+│ ├ inserted     → ■ done
+│ ├ overflow     → ■ broken
+│ ├ missing      → ■ broken
+│ └ inconsistent → ■ broken
+╵
+
+┄ 0 to 59 name a tube with the last digit. A tube that is
+┄ not there leaves the operation out.
+control on_tube(
+    common: &cell<session.queue>, table: &cell<rows.table>, kind: u8, n: u8, now: i64
+) ■ done │ broken
+│ Δ name(n): named {text}
+│ Δ session.lookup(common, text)
+│ ├ found {slot}
+│ ├ missing      → ■ done
+│ └ inconsistent → ■ broken
+│ ? kind = 0 → forward put(common, slot, 5, 0, now)
+│ ? kind = 1 → forward put(common, slot, 3, 0, now)
+│ ? kind = 2 → forward put(common, slot, 5, 1, now)
+│ ? kind = 3 → forward put(common, slot, 4, 2, now)
+│ ? kind = 4 →
+│ ┆ Δ session.pause_on(common, slot, now, 1)
+│ ┆ ├ paused       → ■ done
+│ ┆ ├ overflow     → ■ broken
+│ ┆ └ inconsistent → ■ broken
+│ Δ turns.kick(common, table, slot, 2, now): kicked → ■ done │ inconsistent → ■ broken
+╵
+
+control change(
+    common: &cell<session.queue>, p: &~peer, id: u64, op: ownership.change
+) ■ done │ broken
+│ Δ ownership.alter(common, ~p.book, id, op)
+│ ├ touched      → ■ done
+│ ├ buried       → ■ done
+│ ├ released     → ■ done
+│ ├ missing      → ■ done
+│ ├ overflow     → ■ broken
+│ └ inconsistent → ■ broken
+╵
+
+┄ 60 to 119 name a job. The worker may not hold it.
+control on_job(common: &cell<session.queue>, p: &~peer, kind: u8, id: u64, now: i64)
+    ■ done │ broken
+│ ? kind = 6 →
+│ ┆ Δ ownership.claim(common, ~p.book, ~p.who, id, now)
+│ ┆ ├ reserved     → ■ done
+│ ┆ ├ missing      → ■ done
+│ ┆ ├ overflow     → ■ broken
+│ ┆ ├ exhausted    → ■ broken
+│ ┆ └ inconsistent → ■ broken
+│ ? kind = 7 → forward change(common, ~p, id, ownership.change.release {4, 0, now})
+│ ? kind = 8 → forward change(common, ~p, id, ownership.change.release {4, 1, now})
+│ ? kind = 9 → forward change(common, ~p, id, ownership.change.bury {6})
+│ ? kind = 10 →
+│ ┆ Δ ownership.delete(common, ~p.book, id)
+│ ┆ ├ deleted      → ■ done
+│ ┆ ├ missing      → ■ done
+│ ┆ └ inconsistent → ■ broken
+│ Δ session.kick_job(common, id): kicked → ■ done │ missing → ■ done │ inconsistent → ■ broken
+╵
+
+┄ 120 to 149 change the tubes of a client.
+control choose(
+    common: &cell<session.queue>, table: &cell<rows.table>, p: &~peer, kind: u8, n: u8
+) ■ done │ broken
+│ Δ name(n): named {text}
+│ ? kind = 12 →
+│ ┆ Δ choice.watch(common, table, p.key, text): made → ■ done │ inconsistent → ■ broken
+│ ? kind = 13 →
+│ ┆ Δ choice.ignore(common, table, p.key, text): made → ■ done │ inconsistent → ■ broken
+│ Δ choice.use_tube(common, table, p.key, p.current, text)
+│ ├ using {slot, send} → p.current ← slot
+│ └ inconsistent       → ■ broken
+│ ■ done
+╵
+
+control collect(common: &cell<session.queue>, table: &cell<rows.table>, p: &~peer) ■ done │ broken
+│ Δ hall.retrieve(common, table, p.key, ~p.book): returned → ■ done │ inconsistent → ■ broken
+╵
+
+control part(common: &cell<session.queue>, table: &cell<rows.table>, p: peer)
+    ■ same │ differs │ broken
+│ peer {who, key, saved, current} := p
+│ ~book := saved
+│ Δ hall.depart_from(common, table, who, key, current, ~book): left │ inconsistent → ■ broken
+│ q: &~session.queue := ~open(common)
+│ forward agree(~q)
+╵
+
+control play(common: &cell<session.queue>, table: &cell<rows.table>, script: [u8])
+    ■ agreed │ differs {at: usize} │ broken {at: usize}
+│ Δ enter(common, table): entered {~a} │ broken → ■ broken {0}
+│ Δ enter(common, table): entered {~b} │ broken → ■ broken {0}
+│ ~waits := false
+│ ~kept := ear.none
+│ ~now: i64 := 0
+│ ~at: usize := 0
+│ ∀ op ∈ script
+│ ║ at ← at +| 1
+│ ║ kind := op ÷ 10
+│ ║ n := op mod 10
+│ ║ ? kind < 6 → Δ on_tube(common, table, kind, n, now): done │ broken → ■ broken {at}
+│ ║ ? kind ≥ 6 ∧ kind < 12 →
+│ ║ ┆ Δ on_job(common, ~a, kind, u64(n) + 1, now): done │ broken → ■ broken {at}
+│ ║ ? kind ≥ 12 ∧ kind < 15 →
+│ ║ ┆ Δ choose(common, table, ~a, kind, n): done │ broken → ■ broken {at}
+│ ║ ? ¬waits ∧ (kind = 15 ∨ kind = 16) →
+│ ║ ┆ Δ choose(common, table, ~b, kind - 3, n): done │ broken → ■ broken {at}
+│ ║ ? ¬waits ∧ (op = 170 ∨ op = 171) →
+│ ║ ┆ Δ hall.start(common, table, b.key, ~b.who, ~b.book, now, wait.patience.forever)
+│ ║ ┆ ├ queued {answer, wake} →
+│ ║ ┆ │ ┆ waits ← true
+│ ║ ┆ │ ┆ ? op = 170 → kept ← ear.open {answer}
+│ ║ ┆ ├ deadline_soon
+│ ║ ┆ ├ overflow     → ■ broken {at}
+│ ║ ┆ └ inconsistent → ■ broken {at}
+│ ║ ? waits ∧ op = 172 →
+│ ║ ┆ Δ collect(common, table, ~b): done │ broken → ■ broken {at}
+│ ║ ┆ waits ← false
+│ ║ ? op = 173 →
+│ ║ ┆ Δ turns.tick(common, table, now): idle │ waiting │ inconsistent → ■ broken {at}
+│ ║ ? op = 174 → now ← now +| 1000000000
+│ ║ ? op = 175 →
+│ ║ ┆ Δ turns.expire(common, table, ~a.book, now): empty │ waiting │ inconsistent → ■ broken {at}
+│ ║ ? op = 176 →
+│ ║ ┆ Δ turns.disconnect(common, table, ~a.book, now): empty │ inconsistent → ■ broken {at}
+│ ║ ? ¬waits ∧ op = 177 →
+│ ║ ┆ Δ turns.disconnect(common, table, ~b.book, now): empty │ inconsistent → ■ broken {at}
+│ ║ Δ settle(common, table, now): same │ differs → ■ differs {at} │ broken → ■ broken {at}
+│ ? waits → Δ collect(common, table, ~b): done │ broken → ■ broken {at}
+│ Δ part(common, table, a): same │ differs → ■ differs {at} │ broken → ■ broken {at}
+│ Δ part(common, table, b): same │ differs → ■ differs {at} │ broken → ■ broken {at}
+│ ■ agreed
+╵
+
+┄ Compare the kept heads with a new scan after every step.
+pub control trial(script: [u8]) ■ agreed │ differs {at: usize} │ broken {at: usize}
+│ Δ session.create(): made {common}
+│ Δ hall.create(): made {table}
+│ r: Δ play(common, table, script): agreed │ differs {at} │ broken {at}
+│ Δ hall.close(common, ▾table): closed │ inconsistent
+╞═ r.agreed:  ■ agreed
+╞═ r.differs: ■ differs {at}
+╞═ r.broken:  ■ broken {at}
+╵
+
+//! run trial([103, 101, 170, 130, 82, 77, 174, 51, 97, 96, 33, 172, 173, 174, 62, 11, 141, 160, 60, 100, 41, 131, 31, 177, 174, 152, 30, 106, 64, 143, 64, 170, 31, 43, 170, 177, 141, 173, 172, 141]) => done agreed {}
+//! run trial([174, 101, 65, 31, 23, 13, 89, 151, 176, 104, 21, 33, 1, 172, 22, 173, 173, 11, 21, 152, 43, 173, 174, 162, 67, 50, 176, 121, 140, 20, 177, 80, 172, 143, 98, 70, 176, 1, 63, 131]) => done agreed {}
+//! run trial([99, 175, 22, 74, 174, 12, 130, 176, 163, 174, 174, 174, 67, 0, 21, 174, 170, 170, 170, 43, 176, 177, 172, 2, 176, 103, 172, 153, 104, 114, 3, 20, 120, 175, 174, 171, 170, 80, 43, 171]) => done agreed {}
+//! run trial([174, 20, 174, 85, 172, 40, 173, 63, 79, 72, 152, 133, 122, 68, 170, 151, 176, 161, 141, 170, 106, 103, 66, 171, 170, 22, 131, 20, 40, 63, 121, 174, 152, 76, 13, 22, 51, 153, 65, 175]) => done agreed {}
+//! run trial([121, 152, 143, 42, 13, 141, 172, 123, 141, 3, 42, 0, 173, 123, 63, 51, 32, 21, 32, 73, 33, 173, 0, 173, 119, 152, 174, 173, 175, 173, 78, 171, 53, 161, 170, 42, 174, 32, 90, 177]) => done agreed {}
+//! run trial([121, 80, 0, 172, 92, 0, 172, 20, 31, 1, 170, 64, 78, 151, 174, 33, 50, 172, 173, 174, 171, 109, 3, 172, 1, 108, 68, 71, 175, 175, 171, 51, 174, 153, 12, 172, 170, 173, 121, 153]) => done agreed {}
+//! run trial([121, 152, 143, 171, 150, 21, 10, 117, 20, 160, 172, 175, 30, 152, 77, 99, 22, 99, 82, 109, 171, 31, 21, 40, 121, 162, 51, 84, 68, 69, 163, 40, 177, 173, 12, 1, 102, 175, 173, 174]) => done agreed {}
+//! run trial([121, 152, 143, 13, 174, 89, 177, 121, 143, 177, 170, 119, 107, 174, 65, 3, 175, 170, 11, 88, 2, 171, 172, 50, 2, 60, 66, 67, 172, 174, 173, 12, 106, 1, 174, 108, 83, 43, 87, 142]) => done agreed {}
+//! run trial([160, 174, 173, 73, 171, 21, 120, 175, 0, 174, 52, 20, 22, 140, 175, 10, 12, 88, 77, 68, 86, 173, 22, 170, 173, 117, 2, 160, 113, 174, 10, 171, 171, 75, 173, 177, 3, 40, 1, 170]) => done agreed {}
+//! run trial([121, 152, 143, 23, 98, 175, 172, 174, 173, 122, 170, 170, 174, 91, 177, 173, 173, 172, 170, 22, 71, 100, 162, 176, 174, 40, 174, 114, 172, 103, 174, 53, 0, 133, 70, 170, 32, 30, 115, 41]) => done agreed {}
+//! run trial([98, 170, 53, 173, 12, 42, 174, 150, 175, 175, 170, 162, 67, 177, 121, 117, 11, 70, 176, 170, 11, 64, 174, 162, 73, 173, 174, 107, 41, 113, 173, 51, 123, 174, 174, 176, 150, 130, 177, 43]) => done agreed {}
+//! run trial([173, 173, 95, 118, 141, 133, 174, 131, 79, 172, 41, 175, 43, 40, 123, 1, 143, 31, 173, 50, 98, 150, 42, 175, 170, 174, 22, 108, 64, 21, 151, 153, 176, 170, 1, 3, 21, 103, 172, 2]) => done agreed {}
+//! run trial([121, 152, 174, 176, 152, 153, 172, 22, 53, 11, 174, 41, 62, 176, 62, 1, 174, 94, 151, 74, 173, 176, 120, 66, 153, 75, 97, 172, 141, 174, 22, 114, 122, 176, 171, 51, 0, 174, 170, 177]) => done agreed {}
+//! run trial([121, 42, 74, 150, 97, 170, 96, 174, 140, 172, 170, 23, 13, 82, 22, 92, 20, 21, 171, 174, 176, 41, 68, 65, 163, 170, 92, 142, 160, 21, 79, 177, 174, 69, 142, 98, 72, 30, 122, 140]) => done agreed {}
+//! run trial([121, 152, 143, 173, 2, 173, 175, 172, 79, 174, 85, 107, 52, 31, 64, 20, 173, 41, 69, 60, 65, 23, 174, 2, 118, 92, 99, 78, 42, 42, 69, 75, 173, 3, 160, 175, 175, 40, 52, 0]) => done agreed {}
+//! run trial([121, 152, 143, 66, 68, 176, 133, 140, 100, 60, 176, 2, 152, 99, 170, 143, 86, 173, 43, 13, 174, 133, 50, 11, 153, 173, 93, 174, 177, 177, 111, 174, 112, 173, 20, 174, 31, 121, 115, 120]) => done agreed {}
+//! run trial([13, 171, 21, 43, 160, 42, 53, 171, 174, 172, 150, 173, 63, 12, 175, 105, 88, 123, 76, 177, 70, 43, 43, 10, 43, 10, 105, 2, 62, 171, 41, 172, 130, 172, 176, 2, 172, 62, 177, 51]) => done agreed {}
+//! run trial([104, 92, 96, 79, 22, 69, 101, 43, 160, 2, 152, 10, 175, 171, 66, 130, 2, 130, 41, 42, 101, 132, 177, 150, 87, 117, 63, 62, 172, 87, 174, 119, 176, 162, 42, 174, 175, 173, 172, 161]) => done agreed {}
+//! run trial([97, 87, 64, 100, 170, 62, 11, 61, 123, 177, 163, 173, 141, 173, 12, 101, 82, 140, 42, 120, 87, 175, 12, 99, 92, 177, 160, 174, 170, 108, 173, 101, 3, 177, 1, 172, 63, 174, 74, 43]) => done agreed {}
+//! run trial([121, 152, 143, 170, 175, 90, 176, 120, 177, 141, 141, 116, 22, 50, 31, 174, 172, 170, 3, 123, 42, 104, 174, 51, 174, 174, 130, 170, 171, 93, 99, 175, 40, 3, 172, 177, 172, 84, 68, 177]) => done agreed {}
+//! run trial([121, 152, 50, 170, 13, 10, 60, 75, 170, 131, 174, 80, 73, 53, 177, 170, 151, 177, 30, 61, 12, 130, 50, 13, 10, 2, 105, 85, 133, 173, 82, 131, 67, 53, 31, 123, 103, 174, 88, 115]) => done agreed {}
+//! run trial([121, 152, 62, 22, 160, 79, 22, 173, 95, 123, 113, 0, 96, 21, 174, 3, 174, 42, 22, 174, 86, 170, 51, 118, 102, 1, 104, 95, 173, 173, 73, 172, 177, 43, 77, 2, 75, 176, 108, 172]) => done agreed {}
+//! run trial([121, 152, 143, 82, 2, 66, 173, 131, 22, 94, 123, 62, 142, 13, 43, 22, 85, 143, 174, 122, 3, 143, 175, 170, 153, 174, 174, 172, 43, 132, 12, 132, 74, 172, 172, 174, 130, 72, 116, 174]) => done agreed {}
+//! run trial([121, 152, 53, 151, 130, 172, 12, 3, 174, 177, 98, 161, 173, 172, 84, 171, 77, 172, 95, 75, 172, 67, 131, 42, 11, 13, 173, 66, 150, 13, 79, 116, 120, 0, 118, 177, 32, 12, 173, 76]) => done agreed {}
+//! run trial([121, 152, 143, 174, 163, 3, 151, 176, 161, 176, 50, 1, 10, 120, 177, 121, 172, 75, 141, 0, 100, 170, 1, 1, 30, 67, 62, 173, 22, 177, 173, 142, 12, 52, 151, 41, 73, 172, 175, 173]) => done agreed {}
+//! run trial([121, 174, 103, 172, 177, 1, 73, 177, 82, 170, 1, 131, 112, 13, 121, 102, 170, 171, 143, 50, 173, 63, 70, 30, 68, 74, 160, 172, 161, 73, 174, 172, 85, 170, 170, 81, 170, 99, 72, 171]) => done agreed {}
+//! run trial([172, 172, 118, 173, 42, 175, 175, 170, 42, 176, 52, 74, 94, 173, 170, 163, 171, 142, 12, 174, 123, 116, 150, 172, 174, 65, 33, 102, 174, 170, 152, 105, 173, 141, 105, 111, 176, 175, 172, 132]) => done agreed {}
+//! run trial([121, 52, 109, 174, 22, 176, 11, 114, 33, 109, 162, 10, 109, 11, 32, 150, 84, 94, 106, 173, 173, 52, 111, 98, 123, 150, 107, 21, 68, 173, 153, 62, 173, 10, 95, 61, 173, 123, 175, 1]) => done agreed {}
+//! run trial([121, 152, 170, 21, 122, 51, 41, 1, 170, 170, 74, 11, 92, 106, 103, 150, 116, 103, 30, 74, 110, 174, 71, 161, 172, 43, 67, 52, 175, 103, 10, 40, 177, 123, 106, 2, 111, 174, 0, 175]) => done agreed {}
+//! run trial([121, 120, 97, 12, 170, 172, 172, 175, 120, 119, 52, 170, 170, 177, 1, 43, 51, 123, 177, 174, 170, 71, 10, 175, 173, 133, 20, 115, 173, 173, 170, 114, 32, 64, 175, 105, 117, 173, 172, 109]) => done agreed {}
+//! run trial([121, 174, 71, 141, 20, 43, 177, 43, 68, 53, 174, 33, 53, 22, 176, 51, 174, 99, 162, 119, 106, 51, 173, 79, 23, 173, 21, 74, 103, 67, 109, 76, 163, 21, 0, 85, 42, 130, 131, 175]) => done agreed {}
+//! run trial([121, 152, 143, 161, 174, 2, 160, 0, 106, 21, 11, 78, 133, 3, 174, 175, 32, 77, 151, 114, 20, 1, 172, 171, 41, 151, 174, 177, 171, 116, 171, 122, 173, 94, 174, 160, 0, 170, 174, 172]) => done agreed {}
+//! run trial([121, 152, 43, 170, 12, 51, 143, 172, 140, 141, 68, 2, 175, 174, 174, 174, 173, 172, 82, 173, 2, 174, 61, 173, 172, 170, 174, 143, 174, 172, 173, 174, 85, 21, 173, 42, 2, 2, 65, 11]) => done agreed {}
+//! run trial([13, 130, 175, 161, 176, 177, 122, 173, 74, 170, 173, 33, 64, 170, 66, 153, 176, 172, 91, 112, 52, 171, 171, 85, 43, 153, 100, 133, 109, 174, 95, 50, 43, 53, 140, 51, 142, 173, 110, 173]) => done agreed {}
+//! run trial([162, 170, 70, 31, 123, 61, 172, 31, 1, 133, 115, 170, 0, 162, 50, 123, 53, 121, 172, 114, 100, 173, 0, 172, 130, 173, 170, 173, 174, 172, 63, 172, 170, 118, 171, 174, 174, 69, 0, 21]) => done agreed {}
+//! run trial([121, 152, 143, 52, 173, 104, 2, 120, 43, 50, 3, 40, 33, 177, 177, 133, 152, 104, 23, 74, 171, 170, 173, 31, 174, 3, 177, 120, 176, 70, 1, 104, 73, 119, 62, 150, 50, 108, 20, 76]) => done agreed {}
+//! run trial([151, 106, 64, 64, 111, 76, 53, 122, 69, 121, 104, 83, 132, 151, 68, 131, 71, 20, 70, 10, 152, 40, 67, 101, 111, 22, 79, 132, 76, 176, 0, 12, 10, 174, 173, 67, 100, 170, 140, 176]) => done agreed {}
+//! run trial([121, 107, 174, 174, 151, 32, 173, 174, 177, 163, 153, 51, 172, 41, 10, 10, 3, 177, 20, 102, 171, 142, 94, 67, 10, 143, 174, 40, 177, 61, 53, 111, 72, 69, 1, 174, 31, 13, 172, 67]) => done agreed {}
+//! run trial([11, 171, 173, 99, 100, 160, 117, 66, 41, 21, 22, 173, 172, 43, 61, 176, 51, 173, 108, 177, 102, 172, 151, 172, 2, 150, 171, 176, 170, 123, 140, 153, 31, 1, 89, 85, 102, 173, 1, 174]) => done agreed {}
+//! run trial([121, 60, 105, 170, 51, 132, 131, 141, 151, 172, 174, 109, 79, 174, 171, 66, 170, 71, 3, 0, 132, 33, 170, 40, 175, 172, 22, 177, 170, 0, 175, 132, 173, 3, 23, 173, 175, 143, 177, 172]) => done agreed {}

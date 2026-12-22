@@ -14,7 +14,7 @@ control choose(
 │ q: &~session.queue := ~open(common)
 │ t: &~rows.table := ~open(table)
 │ target := ? name = "bad name" → "red" │ clone(name)
-│ Δ membership.select(q.pool, ~q.tubes, ~t.seats, who.selected, target)
+│ Δ membership.select(~q.scheduler, q.pool, ~q.tubes, ~t.seats, who.selected, target)
 │ ├ using {slot}
 │ ├ invalid      → ■ failed
 │ ├ full         → ■ failed

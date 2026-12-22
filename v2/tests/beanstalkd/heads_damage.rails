@@ -1,0 +1,604 @@
+import "../../applications/beanstalkd/dispatch.rails" as dispatch
+import "../../applications/beanstalkd/held.rails" as held
+import "../../applications/beanstalkd/membership.rails" as membership
+import "../../applications/beanstalkd/ownership.rails" as ownership
+import "../../applications/beanstalkd/pending.rails" as pending
+import "../../applications/beanstalkd/schedule.rails" as schedule
+import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/tube_changes.rails" as changes
+import "../../applications/beanstalkd/tube_heads.rails" as heads
+import "../../applications/beanstalkd/tube_index.rails" as index
+import "../../applications/beanstalkd/tube_lifetime.rails" as life
+import "../../applications/beanstalkd/tubes.rails" as catalog
+import "../../applications/beanstalkd/wait.rails" as wait
+import "../../applications/beanstalkd/wait_room.rails" as room
+import "../../applications/beanstalkd/waiting_lines.rails" as lines
+import "../../applications/beanstalkd/waiting_rows.rails" as rows
+import "../../applications/beanstalkd/watch_counts.rails" as counts
+import "waiting_rows.rails" as storage
+
+┄ Four tubes are too many for a tracker that still walks. The
+┄ queue itself is sound, so an operation meets the damage only
+┄ when it reports the new head, after its own change.
+control crowd(q: &~session.queue, harm: bool) ■ set │ broken
+│ ? ¬harm → ■ set
+│ names: [string] := ["a", "b", "c"]
+│ ∀ name ∈ names
+│ ║ Δ catalog.add(~q.tubes, name)
+│ ║ ├ created
+│ ║ ├ known        → ■ broken
+│ ║ ├ invalid      → ■ broken
+│ ║ └ inconsistent → ■ broken
+│ ■ set
+╵
+
+control fill(common: &cell<session.queue>, harm: bool) ■ set │ broken
+│ q: &~session.queue := ~open(common)
+│ forward crowd(~q, harm)
+╵
+
+control stored(common: &cell<session.queue>, harm: bool) ■ put {id: u64} │ broken
+│ body: [u8] := [7]
+│ Δ session.put(common, 1, 0, 10, 0, body)
+│ ├ inserted {id}
+│ ├ overflow     → ■ broken
+│ ├ no_ids       → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ fill(common, harm): set │ broken → ■ broken
+│ ■ put {id}
+╵
+
+pub control claim(harm: bool)
+    ■ reserved │ missing │ overflow │ exhausted │ inconsistent │ broken
+│ Δ session.create(): made {common}
+│ Δ session.join(common): joined {~member, owner} │ full → ■ broken │ inconsistent → ■ broken
+│ Δ stored(common, harm): put {id} │ broken → ■ broken
+│ Δ held.create(owner): made {~book}
+│ Δ ownership.claim(common, ~book, ~member, id, 0)
+│ ├ reserved     → ■ reserved
+│ ├ missing      → ■ missing
+│ ├ overflow     → ■ overflow
+│ ├ exhausted    → ■ exhausted
+│ └ inconsistent → ■ inconsistent
+╵
+
+pub control delete(harm: bool) ■ deleted │ missing │ inconsistent │ broken
+│ Δ session.create(): made {common}
+│ Δ stored(common, harm): put {id} │ broken → ■ broken
+│ Δ session.delete_free(common, id)
+│ ├ deleted      → ■ deleted
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+╵
+
+pub control finish(harm: bool) ■ inserted │ overflow │ missing │ inconsistent │ broken
+│ Δ session.create(): made {common}
+│ Δ session.begin(common, 1, 0, 10, 0): issued {key} │ no_ids → ■ broken │ inconsistent → ■ broken
+│ Δ fill(common, harm): set │ broken → ■ broken
+│ body: [u8] := [7]
+│ Δ session.finish(common, key, 0, body)
+│ ├ inserted     → ■ inserted
+│ ├ overflow     → ■ overflow
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+╵
+
+pub control withdraw(harm: bool) ■ left │ inconsistent │ broken
+│ Δ session.create(): made {common}
+│ q: &~session.queue := ~open(common)
+│ Δ crowd(~q, harm): set │ broken → ■ broken
+│ ? len(q.tubes.states) = 0 → ■ broken
+│ q.tubes.states[0].watchers ← 1
+│ q.tubes.states[0].waiting ← 1
+│ q.waiting ← 1
+│ q.people.workers ← 1
+│ Δ pending.withdraw(~q): left → ■ left │ inconsistent → ■ inconsistent
+╵
+
+control level(l: &~lines.lists, count: usize) ■ done
+│ ↻ more
+│ ║ ? len(l.lines) ≥ count → ■ done
+│ ║ Δ lines.add_tube(~l): added
+│ ║ ↑ more
+╵
+
+┄ The pause has ended and a client waits, but no job is ready.
+control turn(common: &cell<session.queue>, t: &~rows.table, harm: bool)
+    ■ idle │ sent │ stopped │ inconsistent │ broken
+│ q: &~session.queue := ~open(common)
+│ Δ crowd(~q, harm): set │ broken → ■ broken
+│ Δ level(~t.seats.lists, len(q.tubes.states)): done
+│ Δ room.join(~t.seats, 1): joined │ stale → ■ broken │ inconsistent → ■ broken
+│ Δ lines.enter(~t.seats.lists, 0): queued │ busy → ■ broken │ invalid → ■ broken
+│ ? len(q.tubes.states) = 0 → ■ broken
+│ q.tubes.states[0].watchers ← 1
+│ q.tubes.states[0].waiting ← 1
+│ q.tubes.states[0].service ← schedule.suspension.paused {10, 10}
+│ q.waiting ← 1
+│ q.people.workers ← 1
+│ Δ dispatch.next_on(~q, ~t, 0, 10)
+│ ├ idle         → ■ idle
+│ ├ sent         → ■ sent
+│ ├ stopped      → ■ stopped
+│ └ inconsistent → ■ inconsistent
+╵
+
+pub control resume(harm: bool) ■ seen {code: u8} │ broken
+│ Δ session.create(): made {common}
+│ Δ rows.create(): made {~t}
+│ code: u8 := Δ turn(common, ~t, harm)
+│ ├ idle         → 1
+│ ├ sent         → 2
+│ ├ stopped      → 3
+│ ├ inconsistent → 4
+│ └ broken       → 0
+│ Δ storage.close(▾t): closed
+│ ? code = 0 → ■ broken
+│ ■ seen {code}
+╵
+
+┄ An index with more slots than the directory refuses a tube
+┄ that the directory has already taken.
+pub control add(harm: bool) ■ created │ known │ invalid │ inconsistent │ broken
+│ Δ session.create(): made {common}
+│ q: &~session.queue := ~open(common)
+│ Δ crowd(~q, true): set │ broken → ■ broken
+│ Δ index.create(q.tubes): made {~t} │ inconsistent → ■ broken
+│ slots: usize := ? harm → 9 │ 4
+│ Δ index.grow(~t, slots): ready │ inconsistent → ■ broken
+│ q.scheduler.mode ← heads.selection.ordered {t}
+│ Δ changes.add(~q.scheduler, ~q.tubes, "d")
+│ ├ created      → ■ created
+│ ├ known        → ■ known
+│ ├ invalid      → ■ invalid
+│ └ inconsistent → ■ inconsistent
+╵
+
+┄ The last reply leaves tube 4, so its slot becomes vacant. The
+┄ default tube stays in the listing whatever is released.
+pub control unpin(harm: bool) ■ released │ inconsistent │ broken
+│ Δ session.create(): made {common}
+│ q: &~session.queue := ~open(common)
+│ Δ crowd(~q, harm): set │ broken → ■ broken
+│ ~receipt := life.receipt {0}
+│ number: usize := ? harm → 4 │ 1
+│ Δ catalog.pin(~q.tubes, number, ~receipt)
+│ ├ held
+│ ├ full         → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ changes.unpin(~q.scheduler, q.pool, ~q.tubes, ~receipt)
+│ ├ released     → ■ released
+│ └ inconsistent → ■ inconsistent
+╵
+
+pub control create(harm: bool) ■ made │ inconsistent │ broken
+│ Δ catalog.create(): made {~d}
+│ ? harm → Δ d.states.pop(): item │ empty → ■ broken
+│ Δ heads.create(d): made → ■ made │ inconsistent → ■ inconsistent
+╵
+
+pub control added(slot: usize, harm: bool) ■ updated │ inconsistent │ broken
+│ Δ catalog.create(): made {~d}
+│ Δ heads.empty(): made {~t}
+│ ? len(d.labels) = 0 → ■ broken
+│ ? harm → d.labels[0].name ← "other"
+│ Δ heads.added(~t, d, slot): updated → ■ updated │ inconsistent → ■ inconsistent
+╵
+
+pub control paused(slot: usize, harm: bool) ■ updated │ inconsistent │ broken
+│ Δ session.create(): made {common}
+│ q: &~session.queue := ~open(common)
+│ Δ crowd(~q, harm): set │ broken → ■ broken
+│ Δ heads.paused(~q.scheduler, q.tubes, slot, 5)
+│ ├ updated      → ■ updated
+│ └ inconsistent → ■ inconsistent
+╵
+
+┄ This index has every head but no place for a ready one. A
+┄ search still finds the delays and the pauses.
+control blind(q: &~session.queue, harm: bool) ■ set │ broken
+│ ? ¬harm → ■ set
+│ Δ index.create(q.tubes): made {~t} │ inconsistent → ■ broken
+│ t.ready.places ← []
+│ q.scheduler.mode ← heads.selection.ordered {t}
+│ ■ set
+╵
+
+control blinded(common: &cell<session.queue>, harm: bool) ■ set │ broken
+│ q: &~session.queue := ~open(common)
+│ forward blind(~q, harm)
+╵
+
+pub control put(harm: bool) ■ inserted │ overflow │ no_ids │ inconsistent │ broken
+│ Δ session.create(): made {common}
+│ Δ blinded(common, harm): set │ broken → ■ broken
+│ body: [u8] := [7]
+│ Δ session.put(common, 1, 0, 10, 0, body)
+│ ├ inserted     → ■ inserted
+│ ├ overflow     → ■ overflow
+│ ├ no_ids       → ■ no_ids
+│ └ inconsistent → ■ inconsistent
+╵
+
+control later(common: &cell<session.queue>, harm: bool) ■ put {id: u64} │ broken
+│ body: [u8] := [7]
+│ Δ session.put(common, 1, 1, 10, 0, body)
+│ ├ inserted {id}
+│ ├ overflow     → ■ broken
+│ ├ no_ids       → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ blinded(common, harm): set │ broken → ■ broken
+│ ■ put {id}
+╵
+
+pub control kick(harm: bool) ■ kicked │ missing │ inconsistent │ broken
+│ Δ session.create(): made {common}
+│ Δ later(common, harm): put {id} │ broken → ■ broken
+│ Δ session.kick_job(common, id)
+│ ├ kicked       → ■ kicked
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+╵
+
+pub control pause(harm: bool) ■ paused │ overflow │ inconsistent │ broken
+│ Δ session.create(): made {common}
+│ Δ blinded(common, harm): set │ broken → ■ broken
+│ Δ session.pause(common, 0, 5)
+│ ├ paused       → ■ paused
+│ ├ overflow     → ■ overflow
+│ └ inconsistent → ■ inconsistent
+╵
+
+┄ A pause of one second ends, a delay of one second ends, or a
+┄ pause of one second ends before a delay of a minute.
+pub control tick(paused: bool, delay: u32, harm: bool) ■ idle │ waiting │ inconsistent │ broken
+│ Δ session.create(): made {common}
+│ ? delay > 0 →
+│ ┆ body: [u8] := [7]
+│ ┆ Δ session.put(common, 1, delay, 10, 0, body)
+│ ┆ ├ inserted
+│ ┆ ├ overflow     → ■ broken
+│ ┆ ├ no_ids       → ■ broken
+│ ┆ └ inconsistent → ■ broken
+│ ? paused →
+│ ┆ Δ session.pause(common, 0, 1): paused │ overflow → ■ broken │ inconsistent → ■ broken
+│ Δ blinded(common, harm): set │ broken → ■ broken
+│ Δ session.tick(common, 2000000000)
+│ ├ idle         → ■ idle
+│ ├ waiting      → ■ waiting
+│ └ inconsistent → ■ inconsistent
+╵
+
+pub control returned(harm: bool) ■ empty │ waiting │ inconsistent │ broken
+│ Δ session.create(): made {common}
+│ Δ session.join(common): joined {~member, owner} │ full → ■ broken │ inconsistent → ■ broken
+│ Δ stored(common, false): put {id} │ broken → ■ broken
+│ Δ held.create(owner): made {~book}
+│ Δ ownership.claim(common, ~book, ~member, id, 0)
+│ ├ reserved
+│ ├ missing      → ■ broken
+│ ├ overflow     → ■ broken
+│ ├ exhausted    → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ blinded(common, harm): set │ broken → ■ broken
+│ Δ ownership.drain(common, ~book, schedule.event.disconnected)
+│ ├ empty        → ■ empty
+│ ├ waiting      → ■ waiting
+│ └ inconsistent → ■ inconsistent
+╵
+
+pub control begin(harm: bool) ■ queued │ deadline_soon │ overflow │ inconsistent │ broken
+│ Δ session.create(): made {common}
+│ Δ session.join(common): joined {~member, owner} │ full → ■ broken │ inconsistent → ■ broken
+│ Δ held.create(owner): made {book}
+│ q: &~session.queue := ~open(common)
+│ Δ blind(~q, harm): set │ broken → ■ broken
+│ Δ pending.begin(~q, book, ~member, 0, wait.patience.forever)
+│ ├ queued        → ■ queued
+│ ├ deadline_soon → ■ deadline_soon
+│ ├ overflow      → ■ overflow
+│ └ inconsistent  → ■ inconsistent
+╵
+
+control line() ■ made {value: lines.lists} │ broken
+│ Δ lines.create(): made {~l}
+│ Δ lines.add_tube(~l): added {tube}
+│ Δ lines.add_client(~l): added {client}
+│ Δ lines.subscribe(~l, client, tube)
+│ ├ added
+│ ├ known   → ■ broken
+│ ├ busy    → ■ broken
+│ └ invalid → ■ broken
+│ Δ lines.enter(~l, client): queued │ busy → ■ broken │ invalid → ■ broken
+│ ■ made {l}
+╵
+
+pub control begin_all(harm: bool)
+    ■ queued │ deadline_soon │ overflow │ inconsistent │ broken
+│ Δ session.create(): made {common}
+│ Δ session.join(common): joined {~member, owner} │ full → ■ broken │ inconsistent → ■ broken
+│ Δ held.create(owner): made {book}
+│ Δ line(): made {l} │ broken → ■ broken
+│ q: &~session.queue := ~open(common)
+│ Δ blind(~q, harm): set │ broken → ■ broken
+│ Δ pending.begin_all(~q, book, ~member, 0, wait.patience.forever, l, 0)
+│ ├ queued        → ■ queued
+│ ├ deadline_soon → ■ deadline_soon
+│ ├ overflow      → ■ overflow
+│ └ inconsistent  → ■ inconsistent
+╵
+
+pub control withdraw_all(harm: bool) ■ left │ inconsistent │ broken
+│ Δ session.create(): made {common}
+│ Δ line(): made {l} │ broken → ■ broken
+│ q: &~session.queue := ~open(common)
+│ Δ blind(~q, harm): set │ broken → ■ broken
+│ ? len(q.tubes.states) = 0 → ■ broken
+│ q.tubes.states[0].watchers ← 1
+│ q.tubes.states[0].waiting ← 1
+│ q.waiting ← 1
+│ q.people.workers ← 1
+│ Δ pending.withdraw_all(~q, l, 0, counts.step.waiting)
+│ ├ left         → ■ left
+│ └ inconsistent → ■ inconsistent
+╵
+
+┄ The producer was the last user of tube `a`, so its slot
+┄ becomes vacant when it goes to another. The new tube has no
+┄ other user either, so giving it back can fail as well.
+pub control use(name: string, harm: bool)
+    ■ using │ invalid │ full │ inconsistent │ broken
+│ Δ session.create(): made {common}
+│ Δ room.create(): made {~r}
+│ q: &~session.queue := ~open(common)
+│ Δ catalog.add(~q.tubes, "a")
+│ ├ created {slot}
+│ ├ known        → ■ broken
+│ ├ invalid      → ■ broken
+│ └ inconsistent → ■ broken
+│ ? name ≠ "default" →
+│ ┆ Δ catalog.add(~q.tubes, name)
+│ ┆ ├ created
+│ ┆ ├ known        → ■ broken
+│ ┆ ├ invalid      → ■ broken
+│ ┆ └ inconsistent → ■ broken
+│ Δ lines.add_tube(~r.lists): added
+│ ? slot ≥ len(q.tubes.states) → ■ broken
+│ q.tubes.states[slot].users ← 1
+│ Δ blind(~q, harm): set │ broken → ■ broken
+│ Δ membership.select(~q.scheduler, q.pool, ~q.tubes, ~r, slot, name)
+│ ├ using        → ■ using
+│ ├ invalid      → ■ invalid
+│ ├ full         → ■ full
+│ └ inconsistent → ■ inconsistent
+╵
+
+┄ The end of the pause itself, without a client in the line.
+pub control poll(harm: bool) ■ ready │ empty │ inconsistent │ broken
+│ Δ session.create(): made {common}
+│ q: &~session.queue := ~open(common)
+│ ? len(q.tubes.states) = 0 → ■ broken
+│ q.tubes.states[0].service ← schedule.suspension.paused {10, 10}
+│ Δ blind(~q, harm): set │ broken → ■ broken
+│ Δ session.offerable(~q, 0, 10)
+│ ├ ready        → ■ ready
+│ ├ empty        → ■ empty
+│ └ inconsistent → ■ inconsistent
+╵
+
+control displace(common: &cell<session.queue>) ■ set
+│ q: &~session.queue := ~open(common)
+│ q.pool.places ← []
+│ ■ set
+╵
+
+┄ The pool has lost the places of its jobs before the body of
+┄ the first one arrives.
+pub control upload() ■ inserted │ overflow │ missing │ inconsistent │ broken
+│ Δ session.create(): made {common}
+│ Δ session.begin(common, 1, 0, 10, 0): issued {key} │ no_ids → ■ broken │ inconsistent → ■ broken
+│ Δ displace(common): set
+│ body: [u8] := [7]
+│ Δ session.finish(common, key, 0, body)
+│ ├ inserted     → ■ inserted
+│ ├ overflow     → ■ overflow
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+╵
+
+┄ The directory has one label, and it can have no state or two.
+control lopsided(states: usize) ■ made {value: catalog.directory} │ broken
+│ Δ catalog.create(): made {~d}
+│ ? states = 0 → Δ d.states.pop(): item │ empty → ■ broken
+│ ? states = 2 →
+│ ┆ Δ catalog.create(): made {~other}
+│ ┆ Δ other.states.pop(): item {t} │ empty → ■ broken
+│ ┆ d.states.push(t)
+│ ■ made {d}
+╵
+
+pub control changed(slot: usize, states: usize) ■ updated │ inconsistent │ broken
+│ Δ lopsided(states): made {d} │ broken → ■ broken
+│ Δ heads.empty(): made {~t}
+│ Δ heads.changed(~t, d, slot): updated → ■ updated │ inconsistent → ■ inconsistent
+╵
+
+pub control add_to(states: usize) ■ created │ known │ invalid │ inconsistent │ broken
+│ Δ lopsided(states): made {~d} │ broken → ■ broken
+│ Δ heads.empty(): made {~t}
+│ Δ changes.add(~t, ~d, "a")
+│ ├ created      → ■ created
+│ ├ known        → ■ known
+│ ├ invalid      → ■ invalid
+│ └ inconsistent → ■ inconsistent
+╵
+
+pub control unpin_from(renamed: bool) ■ released │ inconsistent │ broken
+│ Δ session.create(): made {common}
+│ q: &~session.queue := ~open(common)
+│ ~receipt := life.receipt {0}
+│ Δ catalog.pin(~q.tubes, 1, ~receipt)
+│ ├ held
+│ ├ full         → ■ broken
+│ └ inconsistent → ■ broken
+│ ? len(q.tubes.labels) = 0 → ■ broken
+│ ? renamed → q.tubes.labels[0].name ← "other"
+│ Δ changes.unpin(~q.scheduler, q.pool, ~q.tubes, ~receipt)
+│ ├ released     → ■ released
+│ └ inconsistent → ■ inconsistent
+╵
+
+┄ The third tube is the first that needs the heaps.
+pub control pause_third(third: bool) ■ updated │ inconsistent │ broken
+│ Δ catalog.create(): made {~d}
+│ Δ heads.empty(): made {~t}
+│ Δ catalog.add(~d, "a")
+│ ├ created
+│ ├ known        → ■ broken
+│ ├ invalid      → ■ broken
+│ └ inconsistent → ■ broken
+│ ? third →
+│ ┆ Δ catalog.add(~d, "b")
+│ ┆ ├ created
+│ ┆ ├ known        → ■ broken
+│ ┆ ├ invalid      → ■ broken
+│ ┆ └ inconsistent → ■ broken
+│ Δ heads.paused(~t, d, 0, 5): updated → ■ updated │ inconsistent → ■ inconsistent
+╵
+
+┄ With `harm` the index has more places than the tracker will
+┄ give it, so a new tube is the change that it refuses.
+control swollen(q: &~session.queue, harm: bool) ■ set │ broken
+│ Δ index.create(q.tubes): made {~t} │ inconsistent → ■ broken
+│ slots: usize := ? harm → 9 │ 1
+│ Δ index.grow(~t, slots): ready │ inconsistent → ■ broken
+│ q.scheduler.mode ← heads.selection.ordered {t}
+│ ■ set
+╵
+
+pub control watch(harm: bool) ■ watching │ invalid │ full │ busy │ inconsistent │ broken
+│ Δ session.create(): made {common}
+│ Δ room.create(): made {~r}
+│ Δ room.join(~r, 1): joined {key} │ stale → ■ broken │ inconsistent → ■ broken
+│ q: &~session.queue := ~open(common)
+│ ? len(q.tubes.states) = 0 → ■ broken
+│ q.tubes.states[0].watchers ← 1
+│ Δ swollen(~q, harm): set │ broken → ■ broken
+│ Δ membership.watch(~q.scheduler, ~q.tubes, ~r, key, "a")
+│ ├ watching     → ■ watching
+│ ├ invalid      → ■ invalid
+│ ├ full         → ■ full
+│ ├ busy         → ■ busy
+│ └ inconsistent → ■ inconsistent
+╵
+
+pub control release(harm: bool)
+    ■ touched │ buried │ released │ missing │ overflow │ inconsistent │ broken
+│ Δ session.create(): made {common}
+│ Δ session.join(common): joined {~member, owner} │ full → ■ broken │ inconsistent → ■ broken
+│ Δ stored(common, false): put {id} │ broken → ■ broken
+│ Δ held.create(owner): made {~book}
+│ Δ ownership.claim(common, ~book, ~member, id, 0)
+│ ├ reserved
+│ ├ missing      → ■ broken
+│ ├ overflow     → ■ broken
+│ ├ exhausted    → ■ broken
+│ └ inconsistent → ■ broken
+│ Δ blinded(common, harm): set │ broken → ■ broken
+│ Δ ownership.alter(common, ~book, id, ownership.change.release {1, 0, 0})
+│ ├ touched      → ■ touched
+│ ├ buried       → ■ buried
+│ ├ released     → ■ released
+│ ├ missing      → ■ missing
+│ ├ overflow     → ■ overflow
+│ └ inconsistent → ■ inconsistent
+╵
+
+pub control promote(harm: bool) ■ ready │ waiting │ empty │ inconsistent │ broken
+│ Δ session.create(): made {common}
+│ Δ later(common, harm): put │ broken → ■ broken
+│ Δ session.promote(common, 2000000000)
+│ ├ ready        → ■ ready
+│ ├ waiting      → ■ waiting
+│ ├ empty        → ■ empty
+│ └ inconsistent → ■ inconsistent
+╵
+
+┄ The heaps are built when the third tube comes. The new tube
+┄ is sound, and the label of the second has a wrong position.
+pub control build(harm: bool) ■ updated │ inconsistent │ broken
+│ Δ session.create(): made {common}
+│ q: &~session.queue := ~open(common)
+│ Δ crowd(~q, true): set │ broken → ■ broken
+│ ? len(q.tubes.labels) < 2 → ■ broken
+│ ? harm → q.tubes.labels[1].at ← 2
+│ Δ heads.empty(): made {~t}
+│ Δ heads.added(~t, q.tubes, 3): updated → ■ updated │ inconsistent → ■ inconsistent
+╵
+
+//! run claim(false) => done reserved {}
+//! run claim(true) => done inconsistent {}
+//! run delete(false) => done deleted {}
+//! run delete(true) => done inconsistent {}
+//! run finish(false) => done inserted {}
+//! run finish(true) => done inconsistent {}
+//! run withdraw(false) => done left {}
+//! run withdraw(true) => done inconsistent {}
+//! run resume(false) => done seen {1}
+//! run resume(true) => done seen {4}
+//! run add(false) => done created {}
+//! run add(true) => done inconsistent {}
+//! run unpin(false) => done released {}
+//! run unpin(true) => done inconsistent {}
+//! run create(false) => done made {}
+//! run create(true) => done inconsistent {}
+//! run added(0, false) => done updated {}
+//! run added(5, false) => done inconsistent {}
+//! run added(0, true) => done inconsistent {}
+//! run paused(0, false) => done updated {}
+//! run paused(5, false) => done inconsistent {}
+//! run paused(0, true) => done inconsistent {}
+//! run put(false) => done inserted {}
+//! run put(true) => done inconsistent {}
+//! run kick(false) => done kicked {}
+//! run kick(true) => done inconsistent {}
+//! run pause(false) => done paused {}
+//! run pause(true) => done inconsistent {}
+//! run tick(true, 0, false) => done idle {}
+//! run tick(true, 0, true) => done inconsistent {}
+//! run tick(false, 1, false) => done idle {}
+//! run tick(false, 1, true) => done inconsistent {}
+//! run tick(true, 60, false) => done waiting {}
+//! run tick(true, 60, true) => done inconsistent {}
+//! run returned(false) => done empty {}
+//! run returned(true) => done inconsistent {}
+//! run begin(false) => done queued {}
+//! run begin(true) => done inconsistent {}
+//! run begin_all(false) => done queued {}
+//! run begin_all(true) => done inconsistent {}
+//! run withdraw_all(false) => done left {}
+//! run withdraw_all(true) => done inconsistent {}
+//! run use("default", false) => done using {}
+//! run use("default", true) => done inconsistent {}
+//! run use("b", true) => done inconsistent {}
+//! run poll(false) => done empty {}
+//! run poll(true) => done inconsistent {}
+//! run upload() => done inconsistent {}
+//! run changed(0, 1) => done updated {}
+//! run changed(1, 1) => done inconsistent {}
+//! run changed(0, 0) => done inconsistent {}
+//! run changed(1, 2) => done inconsistent {}
+//! run add_to(1) => done created {}
+//! run add_to(0) => done inconsistent {}
+//! run unpin_from(false) => done released {}
+//! run unpin_from(true) => done inconsistent {}
+//! run pause_third(false) => done updated {}
+//! run pause_third(true) => done inconsistent {}
+//! run watch(false) => done watching {}
+//! run watch(true) => done inconsistent {}
+//! run release(false) => done released {}
+//! run release(true) => done inconsistent {}
+//! run promote(false) => done ready {}
+//! run promote(true) => done inconsistent {}
+//! run build(false) => done updated {}
+//! run build(true) => done inconsistent {}

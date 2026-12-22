@@ -38,6 +38,7 @@ pub control kick(
 │ ║ ├ kicked
 │ ║ ├ finished {n} → ■ kicked {n}
 │ ║ └ inconsistent → ■ inconsistent
+│ ║ Δ session.refresh(~q, slot): updated │ inconsistent → ■ inconsistent
 │ ║ Δ dispatch.drain(~q, ~t, now): idle │ inconsistent → ■ inconsistent
 │ ║ ↑ batch
 ╵

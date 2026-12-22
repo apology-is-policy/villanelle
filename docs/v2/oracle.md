@@ -21087,6 +21087,48 @@ bound that the directory's check reports as well, a damaged root of the pauses
 that `select` reads again, and three forms of the demand that a pause which
 has ended leaves its heap. Drafted by Astra.
 
+### 16.605 The server keeps the next job and timer of every tube, 22 December 2026
+
+The shared queue has a `scheduler` now (`tube_heads.rails`): nothing but a
+mark while one or two tubes live, and the three heaps of section 16.604 from
+the third tube on. The heaps stay when tubes go. A tube's entries follow four
+things: its first ready job if some worker waits and the tube is not paused,
+its first delayed job, the end of its pause, and its position in the listing.
+
+Each operation that changes one of them refreshes the tube before the shared
+queue is closed: a finished upload, a deletion, a kick, a promotion, a pause
+and its end, a claim, a release, a returned job, the first and the last
+worker that waits, and a delivery, also one whose worker has gone.
+`tube_changes.rails` adds and removes tubes. When a removal moves the last
+name of the listing into the gap, that tube is refreshed too, since equal
+deadlines go by position. A reply that was the last user of a tube does the
+same when its final byte is out.
+
+Ten new fixtures run 1,475 cases of single operations: tube_heads (160),
+tube_changes (211), member_heads (198), delete_heads (60), posted_heads (135),
+timed_heads (156), reserved_heads (171), wait_heads (78), retry_heads (138)
+and offer_heads (168). An eleventh, `head_sync`, asks the general question. It
+plays 40 random scripts of 40 operations with a worker and a waiting
+connection on up to four tubes. After each operation it compares the three
+entries of every tube with a new reading of the tube, and the three winners
+with a new scan. 300 other scripts, 12,000 operations, agreed as well; they
+are not in the suite. The 18 changed fixtures pass the scheduler along and
+keep their results.
+
+Nothing reads the entries yet: a job still goes out only from `default`.
+
+A twelfth, `heads_damage` (66 cases), runs each operation on a tracker that is
+damaged where only the refresh meets it. The operation must then report
+`inconsistent`, although its own change was made.
+
+Of 185 breaks 164 fail a case, seven do not elaborate and the checker refuses
+five. Nine are left. Two write the place of the first tube, and only a request
+on the first tube comes to those lines. Four concern an answer that the
+caller or the line before has ruled out, or a second failure on the way back
+from a first. Three concern a refresh that changes nothing: of a new tube without a
+job, after a kick that moved none and after a release that removed no tube.
+Drafted by Astra; `head_sync` and `heads_damage` were written in the review.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

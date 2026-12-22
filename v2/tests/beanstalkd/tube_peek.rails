@@ -12,7 +12,7 @@ pub control choose(
 ) ■ selected │ broken
 │ q: &~session.queue := ~open(common)
 │ t: &~rows.table := ~open(table)
-│ Δ membership.select(q.pool, ~q.tubes, ~t.seats, who.selected, name)
+│ Δ membership.select(~q.scheduler, q.pool, ~q.tubes, ~t.seats, who.selected, name)
 │ ├ using {slot} →
 │ │ ┆ who.selected ← slot
 │ │ ┆ ■ selected

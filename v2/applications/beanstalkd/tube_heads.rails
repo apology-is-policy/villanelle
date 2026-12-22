@@ -1,0 +1,66 @@
+import "tube_index.rails" as index
+import "tube_minimum.rails" as scan
+import "tubes.rails" as catalog
+
+pub variant selection: walk │ ordered {q: index.table}
+pub struct tracker {mode: selection}
+
+┄ The default tube is enough to start serving. Replay can
+┄ start with a whole directory before the first client joins.
+pub control empty() ■ made {value: tracker}
+│ ■ made {tracker {selection.walk}}
+╵
+
+pub control create(d: &catalog.directory) ■ made {value: tracker} │ inconsistent
+│ Δ catalog.shape(d): valid │ inconsistent → ■ inconsistent
+│ ? len(d.order) < 3 →
+│ ┆ Δ empty(): made {initial}
+│ ┆ ■ made {initial}
+│ Δ index.create(d)
+│ ├ made {q}     → ■ made {tracker {selection.ordered {q}}}
+│ └ inconsistent → ■ inconsistent
+╵
+
+┄ Notify even when a slot is reused. On the first crossing all
+┄ prior heads must be present. Keep the index on contraction.
+pub control added(t: &~tracker, d: &catalog.directory, slot: usize)
+    ■ updated │ inconsistent
+│ Δ catalog.check(d, slot): live │ missing → ■ inconsistent │ inconsistent → ■ inconsistent
+│ Δ ~t.mode
+│ ├ walk →
+│ │ ┆ ? len(d.order) < 3 → ■ updated
+│ └ ordered {q} →
+│   ┆ Δ index.grow(~q, len(d.states)): ready │ inconsistent → ■ inconsistent
+│   ┆ forward index.changed(~q, d, slot)
+│ Δ index.create(d): made {table} │ inconsistent → ■ inconsistent
+│ t.mode ← selection.ordered {table}
+│ ■ updated
+╵
+
+pub control changed(t: &~tracker, d: &catalog.directory, slot: usize)
+    ■ updated │ inconsistent
+│ Δ ~t.mode
+│ ├ walk →
+│ │ ┆ ? len(d.order) ≥ 3 ∨ slot ≥ len(d.states) ∨ slot ≥ len(d.labels) → ■ inconsistent
+│ │ ┆ ■ updated
+│ └ ordered {q} → forward index.changed(~q, d, slot)
+╵
+
+pub control paused(t: &~tracker, d: &catalog.directory, slot: usize, until: i64)
+    ■ updated │ inconsistent
+│ ? slot ≥ len(d.labels) → ■ inconsistent
+│ Δ ~t.mode
+│ ├ walk →
+│ │ ┆ ? len(d.order) ≥ 3 → ■ inconsistent
+│ │ ┆ ■ updated
+│ └ ordered {q} → forward index.paused(~q, slot, d.labels[slot].at, until)
+╵
+
+pub control select(t: &~tracker, d: &~catalog.directory, how: scan.query)
+    ■ found {value: scan.heads} │ inconsistent
+│ Δ ~t.mode
+│ ├ walk →
+│ │ ┆ ? len(d.order) ≥ 3 → ■ inconsistent
+│ │ ┆ forward scan.select(~d, how)
+│ └ ordered {q} → forward index.select(~q, ~d, how)
+╵

@@ -1,11 +1,15 @@
 import "store.rails" as store
+import "tube_changes.rails" as changes
+import "tube_heads.rails" as heads
 import "tubes.rails" as tubes
 import "wait_room.rails" as room
 import "waiting_lines.rails" as lines
 
 ┄ Each tube has one waiting line. An empty line remembers its
 ┄ turn until the name goes away. A new name starts at turn zero.
-pub control ensure(d: &~tubes.directory, r: &~room.directory, name: &string)
+pub control ensure(
+    scheduler: &~heads.tracker, d: &~tubes.directory, r: &~room.directory, name: &string
+)
     ■ found {slot: usize} │ invalid │ inconsistent
 │ n := len(r.lists.lines)
 │ ? n ≠ len(d.labels) → ■ inconsistent
@@ -13,7 +17,7 @@ pub control ensure(d: &~tubes.directory, r: &~room.directory, name: &string)
 │ ┆ next := d.free[len(d.free) - 1]
 │ ┆ ? next ≥ n → ■ inconsistent
 │ ┆ ? len(r.lists.lines[next].entries) ≠ 0 → ■ inconsistent
-│ Δ tubes.add(~d, name)
+│ Δ changes.add(~scheduler, ~d, name)
 │ ├ known {old}  → ■ found {old}
 │ ├ invalid      → ■ invalid
 │ ├ inconsistent → ■ inconsistent
@@ -26,19 +30,21 @@ pub control ensure(d: &~tubes.directory, r: &~room.directory, name: &string)
 │ ■ found {slot}
 ╵
 
-pub control drop_user(pool: &store.pool, d: &~tubes.directory, slot: usize)
+pub control drop_user(
+    scheduler: &~heads.tracker, pool: &store.pool, d: &~tubes.directory, slot: usize
+)
     ■ dropped │ inconsistent
 │ Δ tubes.check(d, slot): live │ missing → ■ inconsistent │ inconsistent → ■ inconsistent
 │ count := d.states[slot].users
 │ ? count = 0 → ■ inconsistent
 │ d.states[slot].users ← count - 1
 │ ? count > 1 → ■ dropped
-│ Δ tubes.remove(pool, ~d, slot)
+│ Δ changes.remove(~scheduler, pool, ~d, slot)
 │ ├ kept    → ■ dropped
 │ ├ removed → ■ dropped
 │ ├ missing
 │ └ inconsistent
-│ ? slot ≥ len(d.states) → ■ inconsistent
+│ ? slot ≥ len(d.states) ∨ d.states[slot].number = 0 → ■ inconsistent
 │ d.states[slot].users ← count
 │ ■ inconsistent
 ╵
@@ -46,12 +52,13 @@ pub control drop_user(pool: &store.pool, d: &~tubes.directory, slot: usize)
 ┄ As in use, take the new reference before giving up the old
 ┄ one. The new name can then fill the gap in the listing.
 pub control select(
-    pool: &store.pool, d: &~tubes.directory, r: &~room.directory, current: usize, name: &string
+    scheduler: &~heads.tracker, pool: &store.pool, d: &~tubes.directory, r: &~room.directory,
+    current: usize, name: &string
 )
     ■ using {slot: usize} │ invalid │ full │ inconsistent
 │ Δ tubes.check(d, current): live │ missing → ■ inconsistent │ inconsistent → ■ inconsistent
 │ ? d.states[current].users = 0 → ■ inconsistent
-│ Δ ensure(~d, ~r, name)
+│ Δ ensure(~scheduler, ~d, ~r, name)
 │ ├ found {slot}
 │ ├ invalid      → ■ invalid
 │ └ inconsistent → ■ inconsistent
@@ -60,10 +67,10 @@ pub control select(
 │ n := d.states[slot].users
 │ ? n = u32.max → ■ full
 │ d.states[slot].users ← n + 1
-│ Δ drop_user(pool, ~d, current)
+│ Δ drop_user(~scheduler, pool, ~d, current)
 │ ├ dropped → ■ using {slot}
 │ └ inconsistent
-│ Δ drop_user(pool, ~d, slot): dropped → ■ inconsistent │ inconsistent → ■ inconsistent
+│ Δ drop_user(~scheduler, pool, ~d, slot): dropped → ■ inconsistent │ inconsistent → ■ inconsistent
 ╵
 
 ┄ A peer may change watches only outside a wait. Check the
@@ -86,10 +93,16 @@ control idle(d: &tubes.directory, r: &room.directory, key: room.ticket)
 │ ■ ready {n}
 ╵
 
-pub control watch(d: &~tubes.directory, r: &~room.directory, key: room.ticket, name: &string)
+pub control watch(
+    scheduler: &~heads.tracker, d: &~tubes.directory, r: &~room.directory, key: room.ticket,
+    name: &string
+)
     ■ watching {count: usize} │ invalid │ full │ busy │ inconsistent
 │ Δ idle(d, r, key): ready {n} │ busy → ■ busy │ inconsistent → ■ inconsistent
-│ Δ ensure(~d, ~r, name): found {slot} │ invalid → ■ invalid │ inconsistent → ■ inconsistent
+│ Δ ensure(~scheduler, ~d, ~r, name)
+│ ├ found {slot}
+│ ├ invalid      → ■ invalid
+│ └ inconsistent → ■ inconsistent
 │ client := key.client
 │ ? slot ≥ len(d.states) ∨ client ≥ len(r.lists.watching) → ■ inconsistent
 │ old := d.states[slot].watchers
@@ -107,25 +120,28 @@ pub control watch(d: &~tubes.directory, r: &~room.directory, key: room.ticket, n
 │ ■ watching {len(r.lists.watching[client])}
 ╵
 
-control drop_watcher(pool: &store.pool, d: &~tubes.directory, slot: usize)
+control drop_watcher(
+    scheduler: &~heads.tracker, pool: &store.pool, d: &~tubes.directory, slot: usize
+)
     ■ dropped │ inconsistent
 │ Δ tubes.check(d, slot): live │ missing → ■ inconsistent │ inconsistent → ■ inconsistent
 │ count := d.states[slot].watchers
 │ ? count ≤ d.states[slot].waiting → ■ inconsistent
 │ d.states[slot].watchers ← count - 1
 │ ? count > 1 → ■ dropped
-│ Δ tubes.remove(pool, ~d, slot)
+│ Δ changes.remove(~scheduler, pool, ~d, slot)
 │ ├ kept    → ■ dropped
 │ ├ removed → ■ dropped
 │ ├ missing
 │ └ inconsistent
-│ ? slot ≥ len(d.states) → ■ inconsistent
+│ ? slot ≥ len(d.states) ∨ d.states[slot].number = 0 → ■ inconsistent
 │ d.states[slot].watchers ← count
 │ ■ inconsistent
 ╵
 
 pub control ignore(
-    pool: &store.pool, d: &~tubes.directory, r: &~room.directory, key: room.ticket, name: &string
+    scheduler: &~heads.tracker, pool: &store.pool, d: &~tubes.directory, r: &~room.directory,
+    key: room.ticket, name: &string
 )
     ■ watching {count: usize} │ last │ invalid │ busy │ inconsistent
 │ Δ idle(d, r, key): ready {n} │ busy → ■ busy │ inconsistent → ■ inconsistent
@@ -141,7 +157,7 @@ pub control ignore(
 │ ├ last    → ■ last
 │ ├ busy    → ■ busy
 │ └ invalid → ■ inconsistent
-│ Δ drop_watcher(pool, ~d, slot): dropped │ inconsistent → ■ inconsistent
+│ Δ drop_watcher(~scheduler, pool, ~d, slot): dropped │ inconsistent → ■ inconsistent
 │ Δ lines.ignore(~r.lists, client, slot)
 │ ├ removed
 │ ├ absent  → ■ inconsistent
@@ -168,7 +184,10 @@ pub control retire(d: &tubes.directory, r: &~room.directory, key: room.ticket, c
 
 ┄ Upstream drops watch zero repeatedly and the selected tube
 ┄ last. Keep cleaning up other names if a count is broken.
-pub control finish(pool: &store.pool, d: &~tubes.directory, current: usize, watches: [lines.watch])
+pub control finish(
+    scheduler: &~heads.tracker, pool: &store.pool, d: &~tubes.directory, current: usize,
+    watches: [lines.watch]
+)
     ■ left │ inconsistent
 │ ~bad := len(watches) = 0
 │ ~rest := watches
@@ -176,13 +195,13 @@ pub control finish(pool: &store.pool, d: &~tubes.directory, current: usize, watc
 │ ║ Δ lines.release(~rest)
 │ ║ ├ empty → □
 │ ║ ├ dropped {tube} →
-│ ║ │ ┆ Δ drop_watcher(pool, ~d, tube): dropped │ inconsistent → bad ← true
+│ ║ │ ┆ Δ drop_watcher(~scheduler, pool, ~d, tube): dropped │ inconsistent → bad ← true
 │ ║ │ ┆ ↑ more
 │ ║ ├ busy
 │ ║ └ invalid
 │ ║ bad ← true
 │ ║ □
-│ Δ drop_user(pool, ~d, current): dropped │ inconsistent → ■ inconsistent
+│ Δ drop_user(~scheduler, pool, ~d, current): dropped │ inconsistent → ■ inconsistent
 │ ? bad → ■ inconsistent
 │ ■ left
 ╵
