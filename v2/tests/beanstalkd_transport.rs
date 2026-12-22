@@ -956,3 +956,12 @@ fn copy_the_oldest_live_body_using_its_deletion_credit() {
         242,
     );
 }
+
+#[test]
+fn a_deletion_spends_one_reservation_and_writes_the_removed_record() {
+    check_transport(
+        "tests/beanstalkd/log_delete.rails",
+        include_str!("beanstalkd/log_delete.rails"),
+        77,
+    );
+}
