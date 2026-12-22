@@ -601,7 +601,10 @@ brackets.
 
 A constructor without fields may leave out its braces: `op.add`. It is told
 from the field of a value by its first name, which is a variant type and not
-a value. In `{ Field,* }`, a name after `∈` that is followed by `:` begins
+a value. It is a value wherever one may stand: as an argument, in a payload
+and as what a decision reads. A name bound in scope hides the type, in every
+file: `op.add` is then a field of that value. The limits `t.min` and `t.max`
+([E-Limit]) are told from a field in the same way. In `{ Field,* }`, a name after `∈` that is followed by `:` begins
 the next field, and any other name there is one more origin. The origin
 `it.*` is the shared borrows of the view behind a parameter `it : &~V`, and
 not the view (core [T4]); a contract written `■ auto` infers the origin
@@ -1076,7 +1079,9 @@ no `pub` of their own, and the host's declarations are written in source
   of a test are those of the entry file.
 - **[U22] Qualified names and visibility.** A file names its own declarations
   by their names, and a declaration `m` of the file imported as `a` by `a.m`,
-  which is an error unless `m` is declared `pub` there. The qualified forms
+  which is an error unless `m` is declared `pub` there. A bare name that the
+  file does not declare is an error in it (but for the host's declarations,
+  [U23]), whatever the entry file or another file declares. The qualified forms
   are a type `a.t`, a constructor `a.S {ē}`, `a.V.c {ē}` and `a.V.c`,
   an unpacking `a.S {x̄} := e`, a call
   `a.f(ā)` in a decision, a capture, `forward`, a call statement and an
@@ -1628,3 +1633,4 @@ and what asked for it:
 | 16 December 2026 | [U28] says that a line that continues the arms of an operand begins with the `│` before its next arm, that `next` names a `cancelled` of its producer, that the last line may open a block, that the arguments are evaluated before any operand binds a name, that `first`, `next` and `cancelled` are no reserved words, and how the plain form writes the form; its example is drawn as the formatter writes it. The grammar has `next(x)`, and section 3 the layout of the form. | Rails for `await first` (oracle, section 16.234). The example drew a line that went on under the rail `│` of the arms, which [Y7] does not have (an arm goes on on the rail of the body), and began it with the arm, which the reader cannot tell from the end of the arm before it; [U28] said that an operand names every alternative but `cancelled`, where the core's [W18] lists the `cancelled` of a producer for `next`; and [G9] gave the form no spelling. |
 | 18 December 2026 | Qualified unpacking in section 4.2 and [U22] takes apart a public struct of an imported file. | The author chose to allow the same qualified name in construction and unpacking. The queue can transfer an owned sender together with its reservation ledger. |
 | 18 December 2026 | [U21] includes the entry in the one-read rule and distinguishes the disk working directory from paths supplied by a caller. | Two spellings of a module through the parent directory produced two nominal types on disk. A cycle through the same parent could reread an unsaved entry from disk (oracle 16.551). |
+| 22 December 2026 | Section 4.2 says where a constructor without braces is a value and that a name bound in scope hides its type; [U22] says that a bare name is never looked up in another file. | The reader asked for a move mark on such a constructor, read a field of a library's parameter as a constructor, and let a library use what the entry file declares (RS27 to RS29, oracle 16.607). |

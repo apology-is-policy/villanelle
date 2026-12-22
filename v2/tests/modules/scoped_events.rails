@@ -1,0 +1,16 @@
+import "lib/events.rails" as mail
+
+┄ A retained parameter hides lamp in the first contingency.
+┄ In the second one only the constructor remains.
+pub control fault_path() ■ done uses console.write
+│ forward mail.report()
+╵
+
+┄ The first arm binds lamp after both operands have been read.
+pub async control sample() ■ early {n: u32} │ late │ stopped uses io
+│ forward await mail.bound()
+╵
+
+//! run sample() with [wait_level -> fired] => done late trace [wait_level(7) -> fired]
+//! run sample() with [read_level -> got {19}] => done early {19} trace [read_level() -> got {19}]
+//! run fault_path() => done done trace [emit("dark") -> done; emit("dark") -> done; emit("lit") -> done]

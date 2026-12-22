@@ -1645,6 +1645,10 @@ struct OutcomeDecl {
 enum SurfaceContractEntry {
     Alt(Alternative, u32),
     Group(String, u32),
+    /// [G2] A sole name resolved to an outcome in the file that
+    /// uses it. Unlike an explicit group it can receive an own
+    /// alternative of a forwarded control ([U14]).
+    Named(String, u32),
 }
 
 #[derive(Clone, Debug)]
@@ -6644,27 +6648,14 @@ impl Elaborator {
         entries: &[SurfaceContractEntry],
         line: u32,
     ) -> Result<ResolvedContract, Error> {
-        // [G2]: A contract that is one name declared as an outcome is that
-        // declaration's contract.
-        if let [SurfaceContractEntry::Alt(single, _)] = entries
-            && single.fields.is_empty()
-            && single.condition.is_none()
-            && let Some(group_alts) = self.outcomes.get(&single.name)
-        {
-            return Ok(ResolvedContract {
-                alternatives: group_alts.clone(),
-                groups: vec![single.name.clone()],
-                own_alternatives: Vec::new(),
-            });
-        }
-
         let mut alternatives: Vec<Alternative> = Vec::new();
         let mut groups = Vec::new();
         let mut own_alternatives = Vec::new();
 
         for entry in entries {
             match entry {
-                SurfaceContractEntry::Group(group, entry_line) => {
+                SurfaceContractEntry::Group(group, entry_line)
+                | SurfaceContractEntry::Named(group, entry_line) => {
                     let Some(group_alts) = self.outcomes.get(group) else {
                         return fail(
                             *entry_line,
@@ -6917,8 +6908,31 @@ impl Elaborator {
         }
     }
 
-    fn is_place_expr(expr: &Expr) -> bool {
-        matches!(expr, Expr::Name(_) | Expr::Field(_, _) | Expr::Index(_, _))
+    /// A fieldless constructor (surface section 4) and an integer limit ([E-Limit])
+    /// have the syntax of a field. A value in scope hides the type name.
+    fn member_value_type(&self, base: &Expr, field: &str, scopes: &[BodyScope]) -> Option<Type> {
+        let Expr::Name(name) = base else {
+            return None;
+        };
+        if scopes.iter().any(|scope| scope.vars.contains_key(name)) {
+            return None;
+        }
+        if matches!(field, "min" | "max")
+            && let Some(ty) = IntType::from_name(name)
+        {
+            return Some(Type::Int(ty));
+        }
+        self.variants
+            .contains_key(name)
+            .then(|| Type::Named(name.clone()))
+    }
+
+    fn is_place_expr(&self, expr: &Expr, scopes: &[BodyScope]) -> bool {
+        match expr {
+            Expr::Name(_) | Expr::Index(_, _) => true,
+            Expr::Field(base, field) => self.member_value_type(base, field, scopes).is_none(),
+            _ => false,
+        }
     }
 
     /// Whether `expr` is the byte view `bytes(p)` of the core ([E-Bytes],
@@ -7069,7 +7083,7 @@ impl Elaborator {
                 // A range is lent as a slice ([E-Slice] of the core), and
                 // the bytes of a text as a byte view ([E-Bytes]).
                 other
-                    if Self::is_place_expr(other)
+                    if self.is_place_expr(other, &ctx.scopes)
                         || matches!(other, Expr::Slice(..))
                         || self.is_byte_view(other, &ctx.scopes) =>
                 {
@@ -7191,7 +7205,7 @@ impl Elaborator {
                         Ok(Expr::Call(func.clone(), vec![operand]))
                     }
                     other => {
-                        if ob && marks && Self::is_place_expr(other) {
+                        if ob && marks && self.is_place_expr(other, &ctx.scopes) {
                             return fail(
                                 line,
                                 "U11",
@@ -7363,11 +7377,8 @@ impl Elaborator {
                 .find_map(|i| self.expr_type(i, scopes))
                 .map(|t| Type::Vector(Box::new(t))),
             Expr::Field(base, field) => {
-                if let Expr::Name(vname) = &**base
-                    && scopes.iter().all(|s| !s.vars.contains_key(vname))
-                    && self.variants.contains_key(vname)
-                {
-                    return Some(Type::Named(vname.clone()));
+                if let Some(ty) = self.member_value_type(base, field, scopes) {
+                    return Some(ty);
                 }
                 let base_ty = self.expr_type(base, scopes)?.deref_type().clone();
                 let Type::Named(sname) = base_ty else {
@@ -9572,7 +9583,12 @@ impl Elaborator {
 
     /// Whether `ω(ā)` in `x := ω(ā)` is an operation, which the bind
     /// decides, and not an expression ([U6]).
-    fn is_operation(&self, operation: &str, arguments: &[Expr]) -> bool {
+    fn is_operation(&self, operation: &str, arguments: &[Expr], scopes: &[BodyScope]) -> bool {
+        // [U27] The same parameter that gives defined_signature its
+        // contract decides whether this is an operation at all.
+        if let Some(callable) = Self::callable_parameter(operation, scopes) {
+            return matches!(callable.result, CallableResult::Control(_));
+        }
         if self.functions.contains_key(operation)
             || matches!(operation, "trim" | "is_scalar_boundary")
         {
@@ -9791,7 +9807,7 @@ impl Elaborator {
                 name,
                 ty,
                 value: Expr::Call(operation, arguments),
-            } if self.is_operation(operation, arguments) => {
+            } if self.is_operation(operation, arguments, &ctx.scopes) => {
                 self.elaborate_short_bind(
                     *line,
                     *mutable,
@@ -9821,7 +9837,7 @@ impl Elaborator {
                         // [U26]: the value of an arm is one expression, and
                         // the call of an operation is none.
                         if let Expr::Call(operation, arguments) = value
-                            && self.is_operation(operation, arguments)
+                            && self.is_operation(operation, arguments, &ctx.scopes)
                         {
                             return fail(
                                 arm.line,
@@ -10719,12 +10735,16 @@ impl Elaborator {
                         && let Some(ctors) = self.variants.get(&vname).cloned()
                     {
                         // Variant decision (`Δ p` shared, `Δ ~p` exclusive, `Δ ▾p` by value [U6]).
-                        let default_site =
-                            Self::place_last_name(expr).unwrap_or_else(|| vname.clone());
+                        let default_site = match expr {
+                            Expr::Field(_, _) if !self.is_place_expr(expr, &ctx.scopes) => {
+                                vname.clone()
+                            }
+                            _ => Self::place_last_name(expr).unwrap_or_else(|| vname.clone()),
+                        };
                         let (core_arg, borrow_mode) = match expr {
                             Expr::Move(_) => (expr.clone(), None),
                             Expr::Borrow(mode, _) => (expr.clone(), Some(*mode)),
-                            other if Self::is_place_expr(other) => {
+                            other if self.is_place_expr(other, &ctx.scopes) => {
                                 if matches!(
                                     self.expr_type(other, &ctx.scopes),
                                     Some(Type::Ref(BorrowMode::Shared, _))
@@ -10989,7 +11009,7 @@ impl Elaborator {
         }
         let named_contract = matches!(&self.controls[&ctx.control_name].contract,
             SurfaceContract::Entries(entries) if matches!(entries.as_slice(),
-                [SurfaceContractEntry::Alt(alt, _)] if caller.groups.contains(&alt.name)));
+                [SurfaceContractEntry::Named(_, _)]));
         for own in &callee.own_alternatives {
             if !named_contract && !caller.own_alternatives.contains(own) {
                 return fail(
@@ -13281,7 +13301,8 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
                                 .iter()
                                 .map(|field| ("payload field", field)),
                         ),
-                        SurfaceContractEntry::Group(group, _) => signature.extend(
+                        SurfaceContractEntry::Group(group, _)
+                        | SurfaceContractEntry::Named(group, _) => signature.extend(
                             payloads_of
                                 .get(group.as_str())
                                 .into_iter()
@@ -15279,6 +15300,7 @@ fn format_function(
 fn format_contract_entry(entry: &SurfaceContractEntry) -> String {
     match entry {
         SurfaceContractEntry::Group(group, _) => format!("…{group}"),
+        SurfaceContractEntry::Named(group, _) => group.clone(),
         SurfaceContractEntry::Alt(alt, _) => {
             let mut s = format!("{}{}", alt.name, format_fields(&alt.fields));
             if let Some(cond) = &alt.condition {
@@ -15563,8 +15585,9 @@ fn format_control_as(control: &SurfaceControl, body: bool, width: usize, lines: 
                     } else {
                         (true, true)
                     };
-                    let (SurfaceContractEntry::Alt(_, line) | SurfaceContractEntry::Group(_, line)) =
-                        entry;
+                    let (SurfaceContractEntry::Alt(_, line)
+                    | SurfaceContractEntry::Group(_, line)
+                    | SurfaceContractEntry::Named(_, line)) = entry;
                     out.entry(if exit { "■" } else { "│" }, entry, breaks, *line, written);
                     out.lines.mark(written.end_line);
                 }
