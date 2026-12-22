@@ -1046,3 +1046,12 @@ fn the_producer_offers_a_job_only_after_the_record_is_written() {
         94,
     );
 }
+
+#[test]
+fn the_worker_answers_a_change_after_offering_ready_jobs() {
+    check_transport(
+        "tests/beanstalkd/log_answers.rails",
+        include_str!("beanstalkd/log_answers.rails"),
+        132,
+    );
+}
