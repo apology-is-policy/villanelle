@@ -1,0 +1,144 @@
+import "wake_pair.rails" as waiters
+import "../../applications/beanstalkd/dispatch.rails" as dispatch
+import "../../applications/beanstalkd/held.rails" as held
+import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/wait_hall.rails" as hall
+import "../../applications/beanstalkd/waiting_rows.rails" as rows
+import "../../applications/beanstalkd/wake.rails" as wake
+
+control claim(common: &cell<session.queue>, book: &~held.ledger, id: u64) ■ ok │ broken
+│ q: &~session.queue := ~open(common)
+│ Δ session.locate(q, id): found {key, slot} │ missing → ■ broken │ inconsistent → ■ broken
+│ Δ held.claim(~q.pool, ~q.tubes.states[slot], ~book, key, 0)
+│ ├ reserved     → Δ session.refresh(~q, slot): updated → ■ ok │ inconsistent → ■ broken
+│ ├ missing      → ■ broken
+│ ├ overflow     → ■ broken
+│ ├ exhausted    → ■ broken
+│ └ inconsistent → ■ broken
+╵
+
+control send(
+    common: &cell<session.queue>, table: &cell<rows.table>, book: &~held.ledger, route: u8, now: i64
+) ■ ok │ broken
+│ ? route = 3 →
+│ ┆ Δ wake.disconnect(common, table, ~book, now): empty → ■ ok │ inconsistent → ■ broken
+│ ? route = 4 →
+│ ┆ Δ wake.expire(common, table, ~book, now)
+│ ┆ ├ empty        → ■ ok
+│ ┆ ├ waiting      → ■ broken
+│ ┆ └ inconsistent → ■ broken
+│ ? route = 0 →
+│ ┆ Δ dispatch.assign(common, table, now): idle → ■ ok │ inconsistent → ■ broken
+│ ? route = 1 →
+│ ┆ Δ wake.tick(common, table, now): idle → ■ ok │ waiting → ■ broken │ inconsistent → ■ broken
+│ q: &~session.queue := ~open(common)
+│ t: &~rows.table := ~open(table)
+│ Δ dispatch.next_on(~q, ~t, 0, now)
+│ ├ idle         → ■ ok
+│ ├ sent         → ■ ok
+│ ├ stopped      → ■ broken
+│ └ inconsistent → ■ broken
+╵
+
+async control observe(
+    common: &cell<session.queue>, table: &cell<rows.table>, first: usize,
+    prior: bool, pause: u8, route: u8
+)
+    ■ result {state: [usize], ids: [u64], times: [i64]} │ broken
+│ Δ session.accepting(common): running │ stopped → ■ broken
+│ Δ waiters.cursor(table, first): set │ broken → ■ broken
+│ Δ waiters.join(common, table): waiting {a} │ broken → ■ broken
+│ Δ waiters.join(common, table): waiting {b} │ broken → ■ broken
+│ ? prior →
+│ ┆ Δ waiters.put(common, 5, 0, 1): stored │ broken → ■ broken
+│ ┆ Δ dispatch.assign(common, table, 7): idle │ inconsistent → ■ broken
+│ delay: u32 := ? route = 1 → 1 │ 0
+│ id: u8 := ? prior → 2 │ 1
+│ Δ waiters.put(common, 6, delay, id): stored │ broken → ■ broken
+│ Δ held.create(3): made {~book}
+│ ? route ≥ 3 → Δ claim(common, ~book, u64(id)): ok │ broken → ■ broken
+│ ? pause ≠ 0 →
+│ ┆ Δ session.halt(common): stopped
+│ ┆ ? pause = 2 → Δ session.halt(common): stopped
+│ Δ session.accepting(common)
+│ ├ running → ? pause ≠ 0 → ■ broken
+│ └ stopped → ? pause = 0 → ■ broken
+│ now: i64 := ? route = 4 → 5000000003 │ 1000000003
+│ Δ send(common, table, ~book, route, now): ok │ broken → ■ broken
+│ ? len(book.due.items) ≠ 0 → ■ broken
+│ forward await waiters.finish(common, table, a, b)
+╵
+
+pub async control trial(first: usize, prior: bool, pause: u8, route: u8)
+    ■ seen {state: [usize], ids: [u64], times: [i64], halted: bool} │ broken
+│ Δ session.create(): made {common}
+│ Δ hall.create(): made {table}
+│ r: Δ await observe(common, table, first, prior, pause, route)
+│ ├ result {counts, ids, times}
+│ └ broken
+│ Δ hall.close(common, ▾table): closed │ inconsistent → ■ broken
+╞═ r.broken: ■ broken
+│ q := contents(common)
+│ ■ seen {counts, ids, times, q.halted}
+╵
+
+//! run trial(0, false, 0, 0) => done seen {[1, 0, 0, 1], [1, 0], [6000000003, 0], false} trace []
+//! run trial(1, false, 0, 0) => done seen {[1, 0, 0, 2], [0, 1], [0, 6000000003], false} trace []
+//! run trial(0, true, 0, 0) => done seen {[0, 0, 0, 1], [1, 2], [5000000007, 6000000003], false} trace []
+//! run trial(1, true, 0, 0) => done seen {[0, 0, 0, 1], [2, 1], [6000000003, 5000000007], false} trace []
+//! run trial(0, false, 1, 0) => done seen {[2, 1, 0, 0], [0, 0], [0, 0], true} trace []
+//! run trial(1, false, 1, 0) => done seen {[2, 1, 0, 1], [0, 0], [0, 0], true} trace []
+//! run trial(0, true, 1, 0) => done seen {[1, 1, 0, 1], [1, 0], [5000000007, 0], true} trace []
+//! run trial(1, true, 1, 0) => done seen {[1, 1, 0, 2], [0, 1], [0, 5000000007], true} trace []
+//! run trial(0, false, 2, 0) => done seen {[2, 1, 0, 0], [0, 0], [0, 0], true} trace []
+//! run trial(1, false, 2, 0) => done seen {[2, 1, 0, 1], [0, 0], [0, 0], true} trace []
+//! run trial(0, true, 2, 0) => done seen {[1, 1, 0, 1], [1, 0], [5000000007, 0], true} trace []
+//! run trial(1, true, 2, 0) => done seen {[1, 1, 0, 2], [0, 1], [0, 5000000007], true} trace []
+//! run trial(0, false, 0, 1) => done seen {[1, 0, 0, 1], [1, 0], [6000000003, 0], false} trace []
+//! run trial(1, false, 0, 1) => done seen {[1, 0, 0, 2], [0, 1], [0, 6000000003], false} trace []
+//! run trial(0, true, 0, 1) => done seen {[0, 0, 0, 1], [1, 2], [5000000007, 6000000003], false} trace []
+//! run trial(1, true, 0, 1) => done seen {[0, 0, 0, 1], [2, 1], [6000000003, 5000000007], false} trace []
+//! run trial(0, false, 1, 1) => done seen {[2, 1, 0, 0], [0, 0], [0, 0], true} trace []
+//! run trial(1, false, 1, 1) => done seen {[2, 1, 0, 1], [0, 0], [0, 0], true} trace []
+//! run trial(0, true, 1, 1) => done seen {[1, 1, 0, 1], [1, 0], [5000000007, 0], true} trace []
+//! run trial(1, true, 1, 1) => done seen {[1, 1, 0, 2], [0, 1], [0, 5000000007], true} trace []
+//! run trial(0, false, 2, 1) => done seen {[2, 1, 0, 0], [0, 0], [0, 0], true} trace []
+//! run trial(1, false, 2, 1) => done seen {[2, 1, 0, 1], [0, 0], [0, 0], true} trace []
+//! run trial(0, true, 2, 1) => done seen {[1, 1, 0, 1], [1, 0], [5000000007, 0], true} trace []
+//! run trial(1, true, 2, 1) => done seen {[1, 1, 0, 2], [0, 1], [0, 5000000007], true} trace []
+//! run trial(0, false, 0, 2) => done seen {[1, 0, 0, 1], [1, 0], [6000000003, 0], false} trace []
+//! run trial(1, false, 0, 2) => done seen {[1, 0, 0, 2], [0, 1], [0, 6000000003], false} trace []
+//! run trial(0, true, 0, 2) => done seen {[0, 0, 0, 1], [1, 2], [5000000007, 6000000003], false} trace []
+//! run trial(1, true, 0, 2) => done seen {[0, 0, 0, 1], [2, 1], [6000000003, 5000000007], false} trace []
+//! run trial(0, false, 1, 2) => done seen {[2, 1, 0, 0], [0, 0], [0, 0], true} trace []
+//! run trial(1, false, 1, 2) => done seen {[2, 1, 0, 1], [0, 0], [0, 0], true} trace []
+//! run trial(0, true, 1, 2) => done seen {[1, 1, 0, 1], [1, 0], [5000000007, 0], true} trace []
+//! run trial(1, true, 1, 2) => done seen {[1, 1, 0, 2], [0, 1], [0, 5000000007], true} trace []
+//! run trial(0, false, 2, 2) => done seen {[2, 1, 0, 0], [0, 0], [0, 0], true} trace []
+//! run trial(1, false, 2, 2) => done seen {[2, 1, 0, 1], [0, 0], [0, 0], true} trace []
+//! run trial(0, true, 2, 2) => done seen {[1, 1, 0, 1], [1, 0], [5000000007, 0], true} trace []
+//! run trial(1, true, 2, 2) => done seen {[1, 1, 0, 2], [0, 1], [0, 5000000007], true} trace []
+//! run trial(0, false, 0, 3) => done seen {[1, 0, 0, 1], [1, 0], [6000000003, 0], false} trace []
+//! run trial(1, false, 0, 3) => done seen {[1, 0, 0, 2], [0, 1], [0, 6000000003], false} trace []
+//! run trial(0, true, 0, 3) => done seen {[0, 0, 0, 1], [1, 2], [5000000007, 6000000003], false} trace []
+//! run trial(1, true, 0, 3) => done seen {[0, 0, 0, 1], [2, 1], [6000000003, 5000000007], false} trace []
+//! run trial(0, false, 1, 3) => done seen {[2, 1, 0, 0], [0, 0], [0, 0], true} trace []
+//! run trial(1, false, 1, 3) => done seen {[2, 1, 0, 1], [0, 0], [0, 0], true} trace []
+//! run trial(0, true, 1, 3) => done seen {[1, 1, 0, 1], [1, 0], [5000000007, 0], true} trace []
+//! run trial(1, true, 1, 3) => done seen {[1, 1, 0, 2], [0, 1], [0, 5000000007], true} trace []
+//! run trial(0, false, 2, 3) => done seen {[2, 1, 0, 0], [0, 0], [0, 0], true} trace []
+//! run trial(1, false, 2, 3) => done seen {[2, 1, 0, 1], [0, 0], [0, 0], true} trace []
+//! run trial(0, true, 2, 3) => done seen {[1, 1, 0, 1], [1, 0], [5000000007, 0], true} trace []
+//! run trial(1, true, 2, 3) => done seen {[1, 1, 0, 2], [0, 1], [0, 5000000007], true} trace []
+//! run trial(0, false, 0, 4) => done seen {[1, 0, 0, 1], [1, 0], [10000000003, 0], false} trace []
+//! run trial(1, false, 0, 4) => done seen {[1, 0, 0, 2], [0, 1], [0, 10000000003], false} trace []
+//! run trial(0, true, 0, 4) => done seen {[0, 0, 0, 1], [1, 2], [5000000007, 10000000003], false} trace []
+//! run trial(1, true, 0, 4) => done seen {[0, 0, 0, 1], [2, 1], [10000000003, 5000000007], false} trace []
+//! run trial(0, false, 1, 4) => done seen {[2, 1, 0, 0], [0, 0], [0, 0], true} trace []
+//! run trial(1, false, 1, 4) => done seen {[2, 1, 0, 1], [0, 0], [0, 0], true} trace []
+//! run trial(0, true, 1, 4) => done seen {[1, 1, 0, 1], [1, 0], [5000000007, 0], true} trace []
+//! run trial(1, true, 1, 4) => done seen {[1, 1, 0, 2], [0, 1], [0, 5000000007], true} trace []
+//! run trial(0, false, 2, 4) => done seen {[2, 1, 0, 0], [0, 0], [0, 0], true} trace []
+//! run trial(1, false, 2, 4) => done seen {[2, 1, 0, 1], [0, 0], [0, 0], true} trace []
+//! run trial(0, true, 2, 4) => done seen {[1, 1, 0, 1], [1, 0], [5000000007, 0], true} trace []
+//! run trial(1, true, 2, 4) => done seen {[1, 1, 0, 2], [0, 1], [0, 5000000007], true} trace []
