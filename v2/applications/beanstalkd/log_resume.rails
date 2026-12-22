@@ -1,0 +1,33 @@
+import "activity.rails" as activity
+import "log_jobs.rails" as records
+import "log_preallocate.rails" as space
+import "log_stats.rails" as journal
+import "log_tubes.rails" as queues
+import "session.rails" as session
+import "tube_heads.rails" as heads
+
+┄ Each writer before the last holds capacity short records.
+┄ The last holds tail, which can equal capacity or be zero on an empty restart.
+pub copy struct reservation {last: u32, capacity: u32, tail: u32}
+
+┄ The caller has read every file and sampled time once. Keep the queue
+┄ private until all the new writers have opened under the directory lock.
+pub control prepare(state: records.book, now: i64, writer: u32, limit: u32)
+    ■ ready {value: session.queue, held: reservation}
+    ■ unsupported │ too_small │ exhausted │ inconsistent
+│ Δ queues.resume(state, now, writer)
+│ ├ ready {pool, tubes, oldest}
+│ ├ unsupported  → ■ unsupported
+│ └ inconsistent → ■ inconsistent
+│ Δ space.plan(writer, limit, u64(len(pool.directory.index)))
+│ ├ planned {last, capacity, tail}
+│ ├ unsupported → ■ unsupported
+│ ├ too_small   → ■ too_small
+│ └ exhausted   → ■ exhausted
+│ Δ heads.create(tubes): made {scheduler} │ inconsistent → ■ inconsistent
+│ Δ activity.create(): made {people}
+│ Δ activity.empty(): made {commands}
+│ files := journal.sample {oldest, writer, 0, 0, limit}
+│ queue := session.queue {pool, tubes, scheduler, people, commands, files, 0, 0}
+│ ■ ready {queue, reservation {last, capacity, tail}}
+╵
