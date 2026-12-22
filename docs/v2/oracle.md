@@ -21309,6 +21309,35 @@ pass with it. Of 68 breaks 59 fail a test, and the code of eight was dropped.
 One changes nothing: a resource has the same name in C as in the program.
 Drafted by Astra.
 
+### 16.612 Captured types, and built-in expressions in a library, 22 December 2026
+
+- *`outcome<signal>`* (RS38). The bare name `signal` is no longer the type of a
+  captured result. It could name a private outcome of another file, and it hid a
+  struct of that name. Two older tests wrote the bare name in map keys and
+  promises. They now write `outcome⟨later⟩` and expect the same diagnostics as
+  before.
+- *Arguments that no field stores* (RS38). `tag<missing>` is refused ([C1])
+  where `tag` keeps nothing of its argument.
+- *Built-in expressions* (RS40). With a function `u32` in the entry file,
+  `u32(7)` in a library called that function. It is the conversion again. The
+  same holds for the cell and text expressions, and for a control `cell` or
+  `total_order`. The declaration gets a core name of its own. Its C entry point,
+  constants and types keep the written name.
+  A control `bytes` still hides the bare view in its own file: `f(bytes(p))` is
+  refused there ([C1]), as before, and `f(&bytes(p))` is the view.
+- *`trim`* (RS41). `t.trim()` is the text operation and `trim(t)` the file's
+  function, before and after formatting. `unit.trim()` calls the public function
+  of an import.
+- *A parameter passed on* (RS43). `function relay(s: &string): string := act(s)`
+  is accepted: a function passes its borrowed parameter to a function that
+  borrows, as a control does ([W5a]). It was refused in functions and lambdas.
+
+13 new tests. One of them reads the C header.
+
+Written in six steps. 12 tests fail on the source before their step, and all
+pass with it. Of 75 breaks 74 fail a test. The last is the open question of
+RS59. Drafted by Astra.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
