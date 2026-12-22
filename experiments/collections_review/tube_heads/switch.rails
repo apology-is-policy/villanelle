@@ -1,0 +1,60 @@
+import "commands.rails" as commands
+import "policy.rails" as policy
+import "../../../v2/applications/beanstalkd/tube_minimum.rails" as scan
+import "work.rails" as work
+
+┄ Policies 0 to 2 stay fixed. Policy 3 gives up its heaps at
+┄ two tubes and policy 4 at one. Both rebuild at three.
+control retire(t: &~work.table, kind: u8, slot: usize) ■ removed │ invalid
+│ ? len(t.d.order) = 0 ∨ slot ≠ len(t.d.order) - 1 → ■ invalid
+│ Δ work.retire(~t, slot): removed │ invalid → ■ invalid
+│ ? kind = 3 ∧ slot = 2 ∨ kind = 4 ∧ slot = 1 → t.p ← policy.policy.walk
+│ ■ removed
+╵
+
+pub control seed(kind: u8, peak: usize, high: usize, names: &[string], mode: u32)
+    ■ made {value: work.table} │ invalid
+│ ? kind > 4 ∨ high = 0 ∨ high > peak → ■ invalid
+│ initial: u8 := ? kind < 3 → kind │ ? peak < 3 → 0 │ 2
+│ Δ work.seed(initial, peak, 1, names, mode)
+│ ├ made {~t, first}
+│ └ invalid → ■ invalid
+│ ↻ shrink(n: usize := peak)
+│ ║ ⊢ n ≥ high
+│ ║ ? n = high → □ ready
+│ ║ Δ retire(~t, kind, n - 1): removed │ invalid → ■ invalid
+│ ║ ↑ shrink(n - 1)
+╞═ ready
+│ ┆ Δ policy.select(~t.p, ~t.d, scan.query.look)
+│ ┆ ├ found        → ■ made {t}
+│ ┆ └ inconsistent → ■ invalid
+╵
+
+control restore(t: &~work.table, names: &[string], kind: u8, slot: usize)
+    ■ created │ invalid
+│ ? slot ≠ len(t.d.order) ∨ slot ≥ len(names) ∨ slot ≥ len(t.d.states) → ■ invalid
+│ Δ policy.add(~t.p, ~t.d, names[slot])
+│ ├ created {at} → ? at ≠ slot → ■ invalid
+│ ├ known        → ■ invalid
+│ ├ invalid      → ■ invalid
+│ └ inconsistent → ■ invalid
+│ ? kind ≥ 3 ∧ slot = 2 →
+│ ┆ Δ ~t.p: walk │ saved → ■ invalid │ ordered → ■ created
+│ ┆ Δ policy.create(t.d, 2): made {value} │ invalid → ■ invalid
+│ ┆ t.p ← value
+│ ■ created
+╵
+
+┄ Only remove and restore the last slot. Each step reports the
+┄ new winners, including the instant between removal and reuse.
+pub control step(t: &~work.table, names: &[string], kind: u8, op: u32, slot: usize, arg: u32)
+    ■ seen {v: scan.heads} │ invalid
+│ ? op < 9 → forward commands.step(~t, names, op, slot, arg)
+│ ? arg ≠ 0 → ■ invalid
+│ ? op ≠ 10 ∧ op ≠ 11 → ■ invalid
+│ ? op = 10 → Δ retire(~t, kind, slot): removed │ invalid → ■ invalid
+│ ? op = 11 → Δ restore(~t, names, kind, slot): created │ invalid → ■ invalid
+│ Δ policy.select(~t.p, ~t.d, scan.query.look)
+│ ├ found {v}    → ■ seen {v}
+│ └ inconsistent → ■ invalid
+╵

@@ -1,0 +1,235 @@
+import "heads.rails" as folding
+import "policy.rails" as policy
+import "../../../v2/applications/beanstalkd/tube_minimum.rails" as scan
+import "work.rails" as work
+
+control shrink(t: &~work.table, high: usize)
+    ■ found {heads: scan.heads} │ invalid
+│ ↻ trim(n: usize := len(t.d.order))
+│ ║ ? n < high → ■ invalid
+│ ║ ? n = high → □ ready
+│ ║ Δ work.retire(~t, n - 1): removed │ invalid → ■ invalid
+│ ║ ↑ trim(n - 1)
+╞═ ready
+│ ┆ Δ policy.select(~t.p, ~t.d, scan.query.look)
+│ ┆ ├ found {v}    → ■ found {v}
+│ ┆ └ inconsistent → ■ invalid
+╵
+
+┄ The first word selects the initial jobs. The second selects
+┄ the clock window, zero for creation and one for retirement.
+┄ The three fixed policies cover the initial fall to three.
+pub control run_table(
+    layout: u8, n: usize, high: usize, names: &[string], words: &[u32], measure: bool
+) ■ done {digest: u64, final: u64} │ invalid uses clock.read
+│ ? len(words) ≠ 2 → ■ invalid
+│ ? high = 0 ∨ high > n ∨ words[1] > 1 → ■ invalid
+│ build := measure ∧ words[1] = 0
+│ retire := measure ∧ words[1] = 1
+│ ? build → Δ tube_meter(0): noted
+│ made: Δ work.seed(layout, n, 1, names, words[0])
+│ ├ made {~t, first}
+│ └ invalid
+│ ? build → Δ tube_meter(1): noted
+╞═ made.invalid: ■ invalid
+│ ? len(t.d.order) ≠ n → ■ invalid
+│ ? retire → Δ tube_meter(0): noted
+│ reduced: Δ shrink(~t, high): found {v} │ invalid
+│ ? retire → Δ tube_meter(1): noted
+╞═ reduced.invalid: ■ invalid
+│ Δ folding.record(0, v.ready): noted {r} │ invalid → ■ invalid
+│ Δ folding.record(r, v.delay): noted {d} │ invalid → ■ invalid
+│ Δ folding.record(d, v.pause): noted {digest} │ invalid → ■ invalid
+│ Δ folding.finish(t.d, names): done {final} │ invalid → ■ invalid
+│ ■ done {digest, final}
+╵
+
+//! run run_table(0, 1, 1, ["default", "A", "B", "C", "D"], [0, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done done {0, 4362470401} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(0, 1, 1, ["default", "A", "B", "C", "D"], [1, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done done {4379577092, 4379577092} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(0, 1, 1, ["default", "A", "B", "C", "D"], [2, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done done {16974593, 4362470658} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(0, 1, 1, ["default", "A", "B", "C", "D"], [3, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done done {289266704324101, 4379577349} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(0, 1, 1, ["default", "A", "B", "C", "D"], [4, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done done {1121154959363, 4379577351} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(0, 1, 1, ["default", "A", "B", "C", "D"], [5, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done done {0, 4362602499} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(0, 5, 3, ["default", "A", "B", "C", "D"], [0, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done done {0, 13577177404651416582} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(0, 5, 3, ["default", "A", "B", "C", "D"], [1, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done done {4379577092, 13372463026086181138} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(0, 5, 3, ["default", "A", "B", "C", "D"], [2, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done done {16974593, 593822397086975243} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(0, 5, 3, ["default", "A", "B", "C", "D"], [3, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done done {289266704324101, 389108018521739799} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(0, 5, 3, ["default", "A", "B", "C", "D"], [4, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done done {1121154959363, 17801709403086697760} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(0, 5, 3, ["default", "A", "B", "C", "D"], [5, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done done {0, 17780007039854731535} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(0, 4, 1, ["default", "A", "B", "C", "D"], [0, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done done {0, 4362470401} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(0, 4, 1, ["default", "A", "B", "C", "D"], [1, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done done {4379577092, 4379577092} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(0, 4, 1, ["default", "A", "B", "C", "D"], [2, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done done {16974593, 4362470658} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(0, 4, 1, ["default", "A", "B", "C", "D"], [3, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done done {289266704324101, 4379577349} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(0, 4, 1, ["default", "A", "B", "C", "D"], [4, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done done {1121154959363, 4379577351} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(0, 4, 1, ["default", "A", "B", "C", "D"], [5, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done done {0, 4362602499} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(0, 3, 2, ["default", "A", "B", "C", "D"], [3, 0], false) => done done {289266704324101, 3350650754955950093} trace []
+//! run run_table(0, 3, 3, ["default", "A", "B", "C", "D"], [3, 0], false) => done done {289266704324101, 389108018521739799} trace []
+//! run run_table(0, 2, 2, ["A", "B"], [0, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done invalid {} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(0, 2, 2, ["default", "default"], [0, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done invalid {} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(0, 2, 2, ["default", "x y"], [0, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done invalid {} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(0, 2, 2, ["default"], [0, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done invalid {} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(0, 2, 0, ["default", "A", "B", "C", "D"], [0, 0], true) => done invalid {} trace []
+//! run run_table(0, 2, 3, ["default", "A", "B", "C", "D"], [4, 0], true) => done invalid {} trace []
+//! run run_table(0, 0, 0, ["default", "A", "B", "C", "D"], [1, 0], true) => done invalid {} trace []
+//! run run_table(0, 3, 2, ["default", "A", "B", "C", "D"], [6, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done invalid {} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(0, 3, 2, ["default", "A", "B", "C", "D"], [1, 2], true) => done invalid {} trace []
+//! run run_table(0, 3, 2, ["default", "A", "B", "C", "D"], [0], true) => done invalid {} trace []
+//! run run_table(0, 3, 2, ["default", "A", "B", "C", "D"], [], true) => done invalid {} trace []
+//! run run_table(0, 3, 2, ["default", "A", "B", "C", "D"], [1, 0, 0], true) => done invalid {} trace []
+//! run run_table(3, 3, 2, ["default", "A", "B", "C", "D"], [0, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done invalid {} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(0, 1, 1, ["default", "A", "B", "C", "D"], [0, 1], true) with [tube_meter -> noted; tube_meter -> noted] => done done {0, 4362470401} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(0, 1, 1, ["default", "A", "B", "C", "D"], [1, 1], true) with [tube_meter -> noted; tube_meter -> noted] => done done {4379577092, 4379577092} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(0, 1, 1, ["default", "A", "B", "C", "D"], [2, 1], true) with [tube_meter -> noted; tube_meter -> noted] => done done {16974593, 4362470658} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(0, 1, 1, ["default", "A", "B", "C", "D"], [3, 1], true) with [tube_meter -> noted; tube_meter -> noted] => done done {289266704324101, 4379577349} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(0, 1, 1, ["default", "A", "B", "C", "D"], [4, 1], true) with [tube_meter -> noted; tube_meter -> noted] => done done {1121154959363, 4379577351} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(0, 1, 1, ["default", "A", "B", "C", "D"], [5, 1], true) with [tube_meter -> noted; tube_meter -> noted] => done done {0, 4362602499} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(0, 5, 3, ["default", "A", "B", "C", "D"], [0, 1], true) with [tube_meter -> noted; tube_meter -> noted] => done done {0, 13577177404651416582} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(0, 5, 3, ["default", "A", "B", "C", "D"], [1, 1], true) with [tube_meter -> noted; tube_meter -> noted] => done done {4379577092, 13372463026086181138} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(0, 5, 3, ["default", "A", "B", "C", "D"], [2, 1], true) with [tube_meter -> noted; tube_meter -> noted] => done done {16974593, 593822397086975243} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(0, 5, 3, ["default", "A", "B", "C", "D"], [3, 1], true) with [tube_meter -> noted; tube_meter -> noted] => done done {289266704324101, 389108018521739799} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(0, 5, 3, ["default", "A", "B", "C", "D"], [4, 1], true) with [tube_meter -> noted; tube_meter -> noted] => done done {1121154959363, 17801709403086697760} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(0, 5, 3, ["default", "A", "B", "C", "D"], [5, 1], true) with [tube_meter -> noted; tube_meter -> noted] => done done {0, 17780007039854731535} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(0, 4, 1, ["default", "A", "B", "C", "D"], [0, 1], true) with [tube_meter -> noted; tube_meter -> noted] => done done {0, 4362470401} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(0, 4, 1, ["default", "A", "B", "C", "D"], [1, 1], true) with [tube_meter -> noted; tube_meter -> noted] => done done {4379577092, 4379577092} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(0, 4, 1, ["default", "A", "B", "C", "D"], [2, 1], true) with [tube_meter -> noted; tube_meter -> noted] => done done {16974593, 4362470658} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(0, 4, 1, ["default", "A", "B", "C", "D"], [3, 1], true) with [tube_meter -> noted; tube_meter -> noted] => done done {289266704324101, 4379577349} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(0, 4, 1, ["default", "A", "B", "C", "D"], [4, 1], true) with [tube_meter -> noted; tube_meter -> noted] => done done {1121154959363, 4379577351} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(0, 4, 1, ["default", "A", "B", "C", "D"], [5, 1], true) with [tube_meter -> noted; tube_meter -> noted] => done done {0, 4362602499} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(0, 3, 2, ["default", "A", "B", "C", "D"], [3, 1], false) => done done {289266704324101, 3350650754955950093} trace []
+//! run run_table(0, 3, 3, ["default", "A", "B", "C", "D"], [3, 1], false) => done done {289266704324101, 389108018521739799} trace []
+//! run run_table(0, 2, 2, ["A", "B"], [0, 1], true) => done invalid {} trace []
+//! run run_table(0, 2, 2, ["default", "default"], [0, 1], true) => done invalid {} trace []
+//! run run_table(0, 2, 2, ["default", "x y"], [0, 1], true) => done invalid {} trace []
+//! run run_table(0, 2, 2, ["default"], [0, 1], true) => done invalid {} trace []
+//! run run_table(0, 2, 0, ["default", "A", "B", "C", "D"], [0, 1], true) => done invalid {} trace []
+//! run run_table(0, 2, 3, ["default", "A", "B", "C", "D"], [4, 1], true) => done invalid {} trace []
+//! run run_table(0, 0, 0, ["default", "A", "B", "C", "D"], [1, 1], true) => done invalid {} trace []
+//! run run_table(0, 3, 2, ["default", "A", "B", "C", "D"], [6, 1], true) => done invalid {} trace []
+//! run run_table(0, 3, 2, ["default", "A", "B", "C", "D"], [1, 1, 0], true) => done invalid {} trace []
+//! run run_table(3, 3, 2, ["default", "A", "B", "C", "D"], [0, 1], true) => done invalid {} trace []
+//! run run_table(1, 1, 1, ["default", "A", "B", "C", "D"], [0, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done done {0, 4362470401} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(1, 1, 1, ["default", "A", "B", "C", "D"], [1, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done done {4379577092, 4379577092} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(1, 1, 1, ["default", "A", "B", "C", "D"], [2, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done done {16974593, 4362470658} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(1, 1, 1, ["default", "A", "B", "C", "D"], [3, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done done {289266704324101, 4379577349} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(1, 1, 1, ["default", "A", "B", "C", "D"], [4, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done done {1121154959363, 4379577351} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(1, 1, 1, ["default", "A", "B", "C", "D"], [5, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done done {0, 4362602499} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(1, 5, 3, ["default", "A", "B", "C", "D"], [0, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done done {0, 13577177404651416582} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(1, 5, 3, ["default", "A", "B", "C", "D"], [1, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done done {4379577092, 13372463026086181138} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(1, 5, 3, ["default", "A", "B", "C", "D"], [2, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done done {16974593, 593822397086975243} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(1, 5, 3, ["default", "A", "B", "C", "D"], [3, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done done {289266704324101, 389108018521739799} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(1, 5, 3, ["default", "A", "B", "C", "D"], [4, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done done {1121154959363, 17801709403086697760} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(1, 5, 3, ["default", "A", "B", "C", "D"], [5, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done done {0, 17780007039854731535} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(1, 4, 1, ["default", "A", "B", "C", "D"], [0, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done done {0, 4362470401} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(1, 4, 1, ["default", "A", "B", "C", "D"], [1, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done done {4379577092, 4379577092} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(1, 4, 1, ["default", "A", "B", "C", "D"], [2, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done done {16974593, 4362470658} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(1, 4, 1, ["default", "A", "B", "C", "D"], [3, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done done {289266704324101, 4379577349} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(1, 4, 1, ["default", "A", "B", "C", "D"], [4, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done done {1121154959363, 4379577351} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(1, 4, 1, ["default", "A", "B", "C", "D"], [5, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done done {0, 4362602499} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(1, 3, 2, ["default", "A", "B", "C", "D"], [3, 0], false) => done done {289266704324101, 3350650754955950093} trace []
+//! run run_table(1, 3, 3, ["default", "A", "B", "C", "D"], [3, 0], false) => done done {289266704324101, 389108018521739799} trace []
+//! run run_table(1, 2, 2, ["A", "B"], [0, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done invalid {} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(1, 2, 2, ["default", "default"], [0, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done invalid {} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(1, 2, 2, ["default", "x y"], [0, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done invalid {} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(1, 2, 2, ["default"], [0, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done invalid {} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(1, 2, 0, ["default", "A", "B", "C", "D"], [0, 0], true) => done invalid {} trace []
+//! run run_table(1, 2, 3, ["default", "A", "B", "C", "D"], [4, 0], true) => done invalid {} trace []
+//! run run_table(1, 0, 0, ["default", "A", "B", "C", "D"], [1, 0], true) => done invalid {} trace []
+//! run run_table(1, 3, 2, ["default", "A", "B", "C", "D"], [6, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done invalid {} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(1, 3, 2, ["default", "A", "B", "C", "D"], [1, 2], true) => done invalid {} trace []
+//! run run_table(1, 3, 2, ["default", "A", "B", "C", "D"], [0], true) => done invalid {} trace []
+//! run run_table(1, 3, 2, ["default", "A", "B", "C", "D"], [], true) => done invalid {} trace []
+//! run run_table(1, 3, 2, ["default", "A", "B", "C", "D"], [1, 0, 0], true) => done invalid {} trace []
+//! run run_table(3, 3, 2, ["default", "A", "B", "C", "D"], [1, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done invalid {} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(1, 1, 1, ["default", "A", "B", "C", "D"], [0, 1], true) with [tube_meter -> noted; tube_meter -> noted] => done done {0, 4362470401} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(1, 1, 1, ["default", "A", "B", "C", "D"], [1, 1], true) with [tube_meter -> noted; tube_meter -> noted] => done done {4379577092, 4379577092} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(1, 1, 1, ["default", "A", "B", "C", "D"], [2, 1], true) with [tube_meter -> noted; tube_meter -> noted] => done done {16974593, 4362470658} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(1, 1, 1, ["default", "A", "B", "C", "D"], [3, 1], true) with [tube_meter -> noted; tube_meter -> noted] => done done {289266704324101, 4379577349} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(1, 1, 1, ["default", "A", "B", "C", "D"], [4, 1], true) with [tube_meter -> noted; tube_meter -> noted] => done done {1121154959363, 4379577351} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(1, 1, 1, ["default", "A", "B", "C", "D"], [5, 1], true) with [tube_meter -> noted; tube_meter -> noted] => done done {0, 4362602499} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(1, 5, 3, ["default", "A", "B", "C", "D"], [0, 1], true) with [tube_meter -> noted; tube_meter -> noted] => done done {0, 13577177404651416582} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(1, 5, 3, ["default", "A", "B", "C", "D"], [1, 1], true) with [tube_meter -> noted; tube_meter -> noted] => done done {4379577092, 13372463026086181138} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(1, 5, 3, ["default", "A", "B", "C", "D"], [2, 1], true) with [tube_meter -> noted; tube_meter -> noted] => done done {16974593, 593822397086975243} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(1, 5, 3, ["default", "A", "B", "C", "D"], [3, 1], true) with [tube_meter -> noted; tube_meter -> noted] => done done {289266704324101, 389108018521739799} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(1, 5, 3, ["default", "A", "B", "C", "D"], [4, 1], true) with [tube_meter -> noted; tube_meter -> noted] => done done {1121154959363, 17801709403086697760} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(1, 5, 3, ["default", "A", "B", "C", "D"], [5, 1], true) with [tube_meter -> noted; tube_meter -> noted] => done done {0, 17780007039854731535} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(1, 4, 1, ["default", "A", "B", "C", "D"], [0, 1], true) with [tube_meter -> noted; tube_meter -> noted] => done done {0, 4362470401} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(1, 4, 1, ["default", "A", "B", "C", "D"], [1, 1], true) with [tube_meter -> noted; tube_meter -> noted] => done done {4379577092, 4379577092} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(1, 4, 1, ["default", "A", "B", "C", "D"], [2, 1], true) with [tube_meter -> noted; tube_meter -> noted] => done done {16974593, 4362470658} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(1, 4, 1, ["default", "A", "B", "C", "D"], [3, 1], true) with [tube_meter -> noted; tube_meter -> noted] => done done {289266704324101, 4379577349} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(1, 4, 1, ["default", "A", "B", "C", "D"], [4, 1], true) with [tube_meter -> noted; tube_meter -> noted] => done done {1121154959363, 4379577351} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(1, 4, 1, ["default", "A", "B", "C", "D"], [5, 1], true) with [tube_meter -> noted; tube_meter -> noted] => done done {0, 4362602499} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(1, 3, 2, ["default", "A", "B", "C", "D"], [3, 1], false) => done done {289266704324101, 3350650754955950093} trace []
+//! run run_table(1, 3, 3, ["default", "A", "B", "C", "D"], [3, 1], false) => done done {289266704324101, 389108018521739799} trace []
+//! run run_table(1, 2, 2, ["A", "B"], [0, 1], true) => done invalid {} trace []
+//! run run_table(1, 2, 2, ["default", "default"], [0, 1], true) => done invalid {} trace []
+//! run run_table(1, 2, 2, ["default", "x y"], [0, 1], true) => done invalid {} trace []
+//! run run_table(1, 2, 2, ["default"], [0, 1], true) => done invalid {} trace []
+//! run run_table(1, 2, 0, ["default", "A", "B", "C", "D"], [0, 1], true) => done invalid {} trace []
+//! run run_table(1, 2, 3, ["default", "A", "B", "C", "D"], [4, 1], true) => done invalid {} trace []
+//! run run_table(1, 0, 0, ["default", "A", "B", "C", "D"], [1, 1], true) => done invalid {} trace []
+//! run run_table(1, 3, 2, ["default", "A", "B", "C", "D"], [6, 1], true) => done invalid {} trace []
+//! run run_table(1, 3, 2, ["default", "A", "B", "C", "D"], [1, 1, 0], true) => done invalid {} trace []
+//! run run_table(3, 3, 2, ["default", "A", "B", "C", "D"], [1, 1], true) => done invalid {} trace []
+//! run run_table(2, 1, 1, ["default", "A", "B", "C", "D"], [0, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done done {0, 4362470401} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(2, 1, 1, ["default", "A", "B", "C", "D"], [1, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done done {4379577092, 4379577092} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(2, 1, 1, ["default", "A", "B", "C", "D"], [2, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done done {16974593, 4362470658} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(2, 1, 1, ["default", "A", "B", "C", "D"], [3, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done done {289266704324101, 4379577349} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(2, 1, 1, ["default", "A", "B", "C", "D"], [4, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done done {1121154959363, 4379577351} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(2, 1, 1, ["default", "A", "B", "C", "D"], [5, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done done {0, 4362602499} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(2, 5, 3, ["default", "A", "B", "C", "D"], [0, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done done {0, 13577177404651416582} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(2, 5, 3, ["default", "A", "B", "C", "D"], [1, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done done {4379577092, 13372463026086181138} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(2, 5, 3, ["default", "A", "B", "C", "D"], [2, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done done {16974593, 593822397086975243} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(2, 5, 3, ["default", "A", "B", "C", "D"], [3, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done done {289266704324101, 389108018521739799} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(2, 5, 3, ["default", "A", "B", "C", "D"], [4, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done done {1121154959363, 17801709403086697760} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(2, 5, 3, ["default", "A", "B", "C", "D"], [5, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done done {0, 17780007039854731535} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(2, 4, 1, ["default", "A", "B", "C", "D"], [0, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done done {0, 4362470401} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(2, 4, 1, ["default", "A", "B", "C", "D"], [1, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done done {4379577092, 4379577092} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(2, 4, 1, ["default", "A", "B", "C", "D"], [2, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done done {16974593, 4362470658} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(2, 4, 1, ["default", "A", "B", "C", "D"], [3, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done done {289266704324101, 4379577349} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(2, 4, 1, ["default", "A", "B", "C", "D"], [4, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done done {1121154959363, 4379577351} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(2, 4, 1, ["default", "A", "B", "C", "D"], [5, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done done {0, 4362602499} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(2, 3, 2, ["default", "A", "B", "C", "D"], [3, 0], false) => done done {289266704324101, 3350650754955950093} trace []
+//! run run_table(2, 3, 3, ["default", "A", "B", "C", "D"], [3, 0], false) => done done {289266704324101, 389108018521739799} trace []
+//! run run_table(2, 2, 2, ["A", "B"], [0, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done invalid {} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(2, 2, 2, ["default", "default"], [0, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done invalid {} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(2, 2, 2, ["default", "x y"], [0, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done invalid {} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(2, 2, 2, ["default"], [0, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done invalid {} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(2, 2, 0, ["default", "A", "B", "C", "D"], [0, 0], true) => done invalid {} trace []
+//! run run_table(2, 2, 3, ["default", "A", "B", "C", "D"], [4, 0], true) => done invalid {} trace []
+//! run run_table(2, 0, 0, ["default", "A", "B", "C", "D"], [1, 0], true) => done invalid {} trace []
+//! run run_table(2, 3, 2, ["default", "A", "B", "C", "D"], [6, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done invalid {} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(2, 3, 2, ["default", "A", "B", "C", "D"], [1, 2], true) => done invalid {} trace []
+//! run run_table(2, 3, 2, ["default", "A", "B", "C", "D"], [0], true) => done invalid {} trace []
+//! run run_table(2, 3, 2, ["default", "A", "B", "C", "D"], [], true) => done invalid {} trace []
+//! run run_table(2, 3, 2, ["default", "A", "B", "C", "D"], [1, 0, 0], true) => done invalid {} trace []
+//! run run_table(3, 3, 2, ["default", "A", "B", "C", "D"], [2, 0], true) with [tube_meter -> noted; tube_meter -> noted] => done invalid {} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(2, 1, 1, ["default", "A", "B", "C", "D"], [0, 1], true) with [tube_meter -> noted; tube_meter -> noted] => done done {0, 4362470401} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(2, 1, 1, ["default", "A", "B", "C", "D"], [1, 1], true) with [tube_meter -> noted; tube_meter -> noted] => done done {4379577092, 4379577092} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(2, 1, 1, ["default", "A", "B", "C", "D"], [2, 1], true) with [tube_meter -> noted; tube_meter -> noted] => done done {16974593, 4362470658} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(2, 1, 1, ["default", "A", "B", "C", "D"], [3, 1], true) with [tube_meter -> noted; tube_meter -> noted] => done done {289266704324101, 4379577349} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(2, 1, 1, ["default", "A", "B", "C", "D"], [4, 1], true) with [tube_meter -> noted; tube_meter -> noted] => done done {1121154959363, 4379577351} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(2, 1, 1, ["default", "A", "B", "C", "D"], [5, 1], true) with [tube_meter -> noted; tube_meter -> noted] => done done {0, 4362602499} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(2, 5, 3, ["default", "A", "B", "C", "D"], [0, 1], true) with [tube_meter -> noted; tube_meter -> noted] => done done {0, 13577177404651416582} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(2, 5, 3, ["default", "A", "B", "C", "D"], [1, 1], true) with [tube_meter -> noted; tube_meter -> noted] => done done {4379577092, 13372463026086181138} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(2, 5, 3, ["default", "A", "B", "C", "D"], [2, 1], true) with [tube_meter -> noted; tube_meter -> noted] => done done {16974593, 593822397086975243} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(2, 5, 3, ["default", "A", "B", "C", "D"], [3, 1], true) with [tube_meter -> noted; tube_meter -> noted] => done done {289266704324101, 389108018521739799} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(2, 5, 3, ["default", "A", "B", "C", "D"], [4, 1], true) with [tube_meter -> noted; tube_meter -> noted] => done done {1121154959363, 17801709403086697760} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(2, 5, 3, ["default", "A", "B", "C", "D"], [5, 1], true) with [tube_meter -> noted; tube_meter -> noted] => done done {0, 17780007039854731535} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(2, 4, 1, ["default", "A", "B", "C", "D"], [0, 1], true) with [tube_meter -> noted; tube_meter -> noted] => done done {0, 4362470401} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(2, 4, 1, ["default", "A", "B", "C", "D"], [1, 1], true) with [tube_meter -> noted; tube_meter -> noted] => done done {4379577092, 4379577092} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(2, 4, 1, ["default", "A", "B", "C", "D"], [2, 1], true) with [tube_meter -> noted; tube_meter -> noted] => done done {16974593, 4362470658} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(2, 4, 1, ["default", "A", "B", "C", "D"], [3, 1], true) with [tube_meter -> noted; tube_meter -> noted] => done done {289266704324101, 4379577349} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(2, 4, 1, ["default", "A", "B", "C", "D"], [4, 1], true) with [tube_meter -> noted; tube_meter -> noted] => done done {1121154959363, 4379577351} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(2, 4, 1, ["default", "A", "B", "C", "D"], [5, 1], true) with [tube_meter -> noted; tube_meter -> noted] => done done {0, 4362602499} trace [tube_meter(0) -> noted; tube_meter(1) -> noted]
+//! run run_table(2, 3, 2, ["default", "A", "B", "C", "D"], [3, 1], false) => done done {289266704324101, 3350650754955950093} trace []
+//! run run_table(2, 3, 3, ["default", "A", "B", "C", "D"], [3, 1], false) => done done {289266704324101, 389108018521739799} trace []
+//! run run_table(2, 2, 2, ["A", "B"], [0, 1], true) => done invalid {} trace []
+//! run run_table(2, 2, 2, ["default", "default"], [0, 1], true) => done invalid {} trace []
+//! run run_table(2, 2, 2, ["default", "x y"], [0, 1], true) => done invalid {} trace []
+//! run run_table(2, 2, 2, ["default"], [0, 1], true) => done invalid {} trace []
+//! run run_table(2, 2, 0, ["default", "A", "B", "C", "D"], [0, 1], true) => done invalid {} trace []
+//! run run_table(2, 2, 3, ["default", "A", "B", "C", "D"], [4, 1], true) => done invalid {} trace []
+//! run run_table(2, 0, 0, ["default", "A", "B", "C", "D"], [1, 1], true) => done invalid {} trace []
+//! run run_table(2, 3, 2, ["default", "A", "B", "C", "D"], [6, 1], true) => done invalid {} trace []
+//! run run_table(2, 3, 2, ["default", "A", "B", "C", "D"], [1, 1, 0], true) => done invalid {} trace []
+//! run run_table(3, 3, 2, ["default", "A", "B", "C", "D"], [2, 1], true) => done invalid {} trace []

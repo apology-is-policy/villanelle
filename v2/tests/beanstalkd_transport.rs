@@ -647,3 +647,30 @@ fn a_command_can_create_a_tube_and_retire_it_even_after_a_failed_reply() {
         198,
     );
 }
+
+#[test]
+fn scheduling_work_and_final_digest_use_the_same_events_with_or_without_the_meter() {
+    check_transport(
+        "../experiments/collections_review/tube_heads/heads.rails",
+        include_str!("../../experiments/collections_review/tube_heads/heads.rails"),
+        124,
+    );
+}
+
+#[test]
+fn crossing_the_threshold_preserves_both_observations_and_the_timing_window() {
+    check_transport(
+        "../experiments/collections_review/tube_heads/swing.rails",
+        include_str!("../../experiments/collections_review/tube_heads/swing.rails"),
+        183,
+    );
+}
+
+#[test]
+fn population_windows_cover_creation_or_retirement_and_preserve_the_remaining_tubes() {
+    check_transport(
+        "../experiments/collections_review/tube_heads/population.rails",
+        include_str!("../../experiments/collections_review/tube_heads/population.rails"),
+        189,
+    );
+}

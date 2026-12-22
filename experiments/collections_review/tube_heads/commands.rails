@@ -1,0 +1,61 @@
+import "../../../v2/applications/beanstalkd/schedule.rails" as schedule
+import "../../../v2/applications/beanstalkd/tubes.rails" as catalog
+import "policy.rails" as policy
+import "../../../v2/applications/beanstalkd/tube_minimum.rails" as scan
+import "work.rails" as work
+
+┄ Each event is a triple of operation, slot and argument.
+┄ Only operations 1 to 7 alter individual queue heads or
+┄ waiting counts. No query consumes the winning job.
+control update(t: &~schedule.tube, op: u32, arg: u32) ■ stored │ invalid
+│ ? op = 1 →
+│ ┆ Δ work.put(~t.ready, t.number, false, i64(arg)): stored │ invalid → ■ invalid
+│ ┆ t.watchers ← 1
+│ ┆ t.waiting ← 1
+│ ┆ ■ stored
+│ ? op = 2 →
+│ ┆ Δ t.ready.pop(): item │ empty
+│ ┆ ■ stored
+│ ? op = 3 → forward work.put(~t.delayed, t.number, true, i64(arg))
+│ ? op = 4 →
+│ ┆ Δ t.delayed.pop(): item │ empty
+│ ┆ ■ stored
+│ ? op = 5 →
+│ ┆ t.service ← schedule.suspension.paused {1, i64(arg)}
+│ ┆ ■ stored
+│ ? op = 6 →
+│ ┆ ? arg > 1 → ■ invalid
+│ ┆ t.watchers ← 1
+│ ┆ t.waiting ← arg
+│ ┆ ■ stored
+│ ? op = 7 →
+│ ┆ t.service ← schedule.suspension.active
+│ ┆ ■ stored
+│ ■ invalid
+╵
+
+control act(t: &~work.table, names: &[string], op: u32, slot: usize, arg: u32)
+    ■ changed │ invalid
+│ ? op = 9 →
+│ ┆ ? slot ≥ len(names) → ■ invalid
+│ ┆ Δ work.retire(~t, slot): removed │ invalid → ■ invalid
+│ ┆ Δ policy.add(~t.p, ~t.d, names[slot])
+│ ┆ ├ created {at} →
+│ ┆ │ ┆ ? at ≠ slot → ■ invalid
+│ ┆ │ ┆ ■ changed
+│ ┆ ├ known        → ■ invalid
+│ ┆ ├ invalid      → ■ invalid
+│ ┆ └ inconsistent → ■ invalid
+│ Δ catalog.check(t.d, slot): live │ missing → ■ invalid │ inconsistent → ■ invalid
+│ Δ update(~t.d.states[slot], op, arg): stored │ invalid → ■ invalid
+│ Δ policy.changed(~t.p, t.d, slot): updated → ■ changed │ inconsistent → ■ invalid
+╵
+
+pub control step(t: &~work.table, names: &[string], op: u32, slot: usize, arg: u32)
+    ■ seen {v: scan.heads} │ invalid
+│ ? op ≠ 0 ∧ op ≠ 8 → Δ act(~t, names, op, slot, arg): changed │ invalid → ■ invalid
+│ how := ? op = 8 → scan.query.resume {i64(arg)} │ scan.query.look
+│ Δ policy.select(~t.p, ~t.d, how)
+│ ├ found {v}    → ■ seen {v}
+│ └ inconsistent → ■ invalid
+╵
