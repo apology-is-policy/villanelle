@@ -2209,3 +2209,73 @@ implement watcher for eye
         refused_rs29(&entry, &base, "C1", "is not a declared outcome or control");
     }
 }
+
+fn mixed_names_rs32(data: &str, callable: &str, data_type: &str, build: &str, call: &str) {
+    for library in [
+        format!("{data}\n\n{callable}"),
+        format!("{callable}\n\n{data}"),
+    ] {
+        let entry = format!(
+            "pub control sample() ■ answer {{n: u32}}
+│ x := 5
+│ y: unit.{data_type} := unit.{build}
+│ {call}
+╵"
+        );
+        done_and_accepted_rs29(&entry, &library);
+        let wrong = entry.replace("{x}", "{false}");
+        assert_ne!(entry, wrong);
+        refused_rs29(
+            &wrong,
+            &library,
+            "C1",
+            "a bool stands where u32 is expected",
+        );
+    }
+}
+
+#[test]
+fn a_constructor_and_a_call_are_separate_uses_of_a_name_rs32() {
+    for (data, op, ty) in [
+        (
+            "pub struct mark<t> {v:t}",
+            "pub function mark(x: &u32): u32 := 7",
+            "mark<u32>",
+        ),
+        (
+            "pub struct mark {v:u32}",
+            "pub function mark<t>(x: &t): u32 := 7",
+            "mark",
+        ),
+    ] {
+        mixed_names_rs32(data, op, ty, "mark {x}", "■ answer {unit.mark(y.v)}");
+    }
+}
+
+#[test]
+fn a_variant_and_a_control_are_separate_uses_of_a_name_rs32() {
+    for (data, op, ty) in [
+        (
+            "pub variant mark<t>: one {v:t} │ empty",
+            "pub control mark(x: &u32) ■ answer {n:u32}",
+            "mark<u32>",
+        ),
+        (
+            "pub variant mark: one {v:u32} │ empty",
+            "pub control mark<t>(x: &t) ■ answer {n:u32}",
+            "mark",
+        ),
+    ] {
+        let operation = format!("{op}\n│ ■ answer {{7}}\n╵");
+        mixed_names_rs32(data, &operation, ty, "mark.one {x}", "forward unit.mark(x)");
+        let library = format!("{data}\n\n{operation}");
+        let entry = format!(
+            "pub control sample() ■ answer {{n:u32}}
+│ x := 5
+│ y: unit.{ty} := unit.mark.empty
+│ forward unit.mark(x)
+╵"
+        );
+        done_and_accepted_rs29(&entry, &library);
+    }
+}

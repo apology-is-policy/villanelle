@@ -1139,6 +1139,12 @@ fn unify(
 }
 
 impl resolve::Instances for Instances {
+    fn generic_at(&self, name: &str, at: resolve::TemplateUse<'_>) -> bool {
+        self.templates.get(name).is_some_and(|template| {
+            is_data(&template.decl) == matches!(at, resolve::TemplateUse::Data(_))
+        })
+    }
+
     fn is_generic(&self, name: &str) -> bool {
         self.templates.contains_key(name)
     }
