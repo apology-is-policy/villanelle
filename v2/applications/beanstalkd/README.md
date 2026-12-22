@@ -759,7 +759,11 @@ Linux is cut to whole milliseconds (`linux.c`), so the server polls
 through the last one and often meets that microsecond. Forty runs of
 `stall` against the original on a hosted Linux runner lost 66 timers
 in 37 runs, each with the clock equal to the deadline. With `>` in
-place of `>=` forty runs lost none. The port takes a deadline as due
+place of `>=` forty runs lost none. Of 25 runs of each client against
+the original there, 24 of `stall` failed and all of `copy_lifetime`
+and `reader`. `cross_lease`, which waits for a single such deadline,
+failed in none and is left out for the same cause. All 100 against
+the port passed. The port takes a deadline as due
 from the reading that reaches it, and runs the four exercises on
 Linux in `cargo test --test beanstalkd_server`.
 
