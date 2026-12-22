@@ -267,6 +267,20 @@ struct Decl {
     core: String,
 }
 
+/// [U22] Declarations can share a spelling. A type, an outcome
+/// and a control can each be public or private independently.
+type Table = HashMap<String, Vec<Decl>>;
+
+fn select<'a>(declarations: &'a [Decl], kinds: &[Kind]) -> Option<&'a Decl> {
+    kinds
+        .iter()
+        .find_map(|kind| declarations.iter().find(|d| d.kind == *kind))
+}
+
+fn lookup<'a>(table: &'a Table, name: &str, kinds: &[Kind]) -> Option<&'a Decl> {
+    select(table.get(name)?, kinds)
+}
+
 fn declared(decl: &TopDecl) -> Option<(String, Kind, bool)> {
     Some(match decl {
         TopDecl::Blank
@@ -375,9 +389,9 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
 
     // The names of each file's declarations in the core program.
     let mut taken: HashSet<String> = source_names.clone();
-    let mut tables: Vec<HashMap<String, Decl>> = Vec::new();
+    let mut tables: Vec<Table> = Vec::new();
     for (index, file) in files.iter().enumerate() {
-        let mut table = HashMap::new();
+        let mut table = Table::new();
         let prefix = if file.path.is_empty() {
             "program".to_string()
         } else {
@@ -413,13 +427,25 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
                 }
                 .within(label(index).as_deref()));
             }
-            if table.contains_key(&name) {
-                // A second declaration of one name is the elaborator's or the
-                // resolver's to refuse, as in a program of one file.
+            let declarations = table.entry(name.clone()).or_default();
+            if declarations.iter().any(|d| d.kind == kind) {
                 continue;
             }
+            // Each spelling of an imported file gets a fresh core
+            // spelling. Keep it across kinds. A capture of a control
+            // uses a matching declared outcome of that name [C4],
+            // and [C1] must still see conflicting declarations.
+            let shared = if index != entry {
+                declarations.first()
+            } else if matches!(kind, Kind::Function | Kind::Control) {
+                select(declarations, &[Kind::Function, Kind::Control])
+            } else {
+                None
+            };
             let builtin = kind == Kind::Control && BUILTIN_OPERATIONS.contains(&name.as_str());
-            let core = if (index == entry && !builtin) || kind == Kind::Host {
+            let core = if let Some(previous) = shared {
+                previous.core.clone()
+            } else if (index == entry && !builtin) || kind == Kind::Host {
                 name.clone()
             } else {
                 let mut core = format!("{prefix}__{name}");
@@ -431,7 +457,7 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
                 taken.insert(core.clone());
                 core
             };
-            table.insert(name, Decl { kind, public, core });
+            declarations.push(Decl { kind, public, core });
         }
         tables.push(table);
     }
@@ -481,12 +507,14 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
     }
     let renamed = tables[entry]
         .iter()
+        .filter_map(|(name, decls)| select(decls, &[Kind::Control]).map(|d| (name, d)))
         .filter(|(name, decl)| **name != decl.core)
         .map(|(name, decl)| (name.clone(), decl.core.clone()))
         .collect();
     let surface_names = tables
         .iter()
         .flat_map(|table| table.iter())
+        .flat_map(|(name, decls)| decls.iter().map(move |d| (name, d)))
         .filter(|(name, decl)| **name != decl.core)
         .map(|(name, decl)| (decl.core.clone(), name.clone()))
         .collect();
@@ -498,9 +526,15 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
                 return None;
             }
             Some(OrderingModule {
-                merge: declarations.get("merge_adjacent")?.core.clone(),
-                slide: declarations.get("slide_owner")?.core.clone(),
-                comparator: declarations.get("comparator")?.core.clone(),
+                merge: lookup(declarations, "merge_adjacent", &[Kind::Control])?
+                    .core
+                    .clone(),
+                slide: lookup(declarations, "slide_owner", &[Kind::Control])?
+                    .core
+                    .clone(),
+                comparator: lookup(declarations, "comparator", &[Kind::Trait])?
+                    .core
+                    .clone(),
             })
         })
         .collect();
@@ -533,12 +567,12 @@ fn is_standard_ordering(source: &str) -> bool {
 
 /// Gives every name of one file's declarations its name in the core program.
 struct Renamer<'a> {
-    own: &'a HashMap<String, Decl>,
+    own: &'a Table,
     /// Entry declarations keep their source names in the core program.
     /// An unresolved name in another file must never pick one up.
-    entry: &'a HashMap<String, Decl>,
+    entry: &'a Table,
     aliases: &'a HashMap<String, usize>,
-    tables: &'a [HashMap<String, Decl>],
+    tables: &'a [Table],
     /// Whether another file imports this one, so that its `pub`
     /// declarations are an interface ([U22]).
     interface: bool,
@@ -566,12 +600,9 @@ type Done = Result<(), Error>;
 impl Renamer<'_> {
     /// The core name of a declaration of this file of one of `kinds`.
     fn own_name(&self, name: &str, kinds: &[Kind], line: u32) -> Result<Option<String>, Error> {
-        let Some(decl) = self.own.get(name) else {
+        let Some(decl) = lookup(self.own, name, kinds) else {
             return Ok(None);
         };
-        if !kinds.contains(&decl.kind) {
-            return Ok(None);
-        }
         if let Some(public) = &self.public
             && !decl.public
             && decl.kind != Kind::Host
@@ -609,13 +640,15 @@ impl Renamer<'_> {
         if member.contains('.') {
             return fail(line, "U22", format!("`{name}` names no declaration"));
         }
-        let Some(decl) = self.tables[module].get(member) else {
+        let Some(decls) = self.tables[module].get(member) else {
             return fail(
                 line,
                 "U22",
                 format!("the file imported as `{head}` has no declaration `{member}`"),
             );
         };
+        // Without a match, report the first declaration as before.
+        let decl = select(decls, kinds).unwrap_or(&decls[0]);
         if decl.kind == Kind::Host {
             return fail(
                 line,
@@ -657,10 +690,9 @@ impl Renamer<'_> {
         } else if let Some(core) = self.own_name(name, kinds, line)? {
             *name = core;
         } else if self.interface
-            && let Some(decl) = self.entry.get(name.as_str())
+            && let Some(decl) = lookup(self.entry, name, kinds)
             && decl.core == *name
             && decl.kind != Kind::Host
-            && kinds.contains(&decl.kind)
         {
             return fail(
                 line,
@@ -799,11 +831,7 @@ impl Renamer<'_> {
                 let line = implementation.line;
                 // [U25]: the file of an implementation declares its trait or
                 // its type.
-                let owned = |name: &str, kinds: &[Kind]| {
-                    self.own
-                        .get(name)
-                        .is_some_and(|decl| kinds.contains(&decl.kind))
-                };
+                let owned = |name: &str, kinds: &[Kind]| lookup(self.own, name, kinds).is_some();
                 let type_name = match &implementation.ty {
                     Type::Named(name) | Type::Applied(name, _) => Some(name.as_str()),
                     _ => None,
@@ -835,8 +863,8 @@ impl Renamer<'_> {
                 // its trait and its type are; its associated types then name
                 // only `pub` declarations of the file. A qualified name and
                 // a built-in type are visible.
-                let visible = |name: &str, kinds: &[Kind]| match self.own.get(name) {
-                    Some(decl) if kinds.contains(&decl.kind) => decl.public,
+                let visible = |name: &str, kinds: &[Kind]| match lookup(self.own, name, kinds) {
+                    Some(decl) => decl.public,
                     _ => true,
                 };
                 let exposed = (self.interface
@@ -1076,7 +1104,7 @@ impl Renamer<'_> {
                 Ok(())
             }
             Type::Named(name) => self.rename(name, &[Kind::Struct, Kind::Variant], line),
-            Type::OutcomeNamed(name) => self.rename(name, &[Kind::Control, Kind::Outcome], line),
+            Type::OutcomeNamed(name) => self.rename(name, &[Kind::Outcome, Kind::Control], line),
             Type::TasksNamed(name) => self.rename(name, &[Kind::Control], line),
             Type::Vector(element)
             | Type::Box(element)
@@ -1182,7 +1210,7 @@ impl Renamer<'_> {
                         name.as_str(),
                         "cell" | "open" | "contents" | "is_scalar_boundary" | "bytes" | "trim"
                     ) || matches!(Type::from_name(name), Some(Type::Int(_) | Type::Float(_)));
-                if !builtin || self.own.contains_key(name.as_str()) {
+                if !builtin || lookup(self.own, name, &[Kind::Function, Kind::Control]).is_some() {
                     self.operation(name, &[Kind::Function, Kind::Control], line)?;
                 }
                 self.operands(arguments, line)

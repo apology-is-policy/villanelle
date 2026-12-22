@@ -1200,6 +1200,15 @@ fn done_and_accepted_rs29(entry: &str, library: &str) {
         surface::elaborate_with_files("entry.rails", &mut read_from_send(&files)).unwrap();
     let program = elaborated.resolve().unwrap();
     check::check(&program).unwrap().revalidate().unwrap();
+
+    // A name shared by a declared outcome and a control must
+    // survive both the merge and the reading of its printed core.
+    let core = elaborated.closed_program().unwrap().print();
+    let replay = script::check(&format!(
+        "{core}\n//! check\n//! run sample() => done answer {{7}}\n"
+    ));
+    assert!(replay.failures.is_empty(), "{core}: {:?}", replay.failures);
+    assert_eq!((replay.runs, replay.compared), (1, 1));
 }
 
 fn refused_rs29(entry: &str, library: &str, clause: &str, part: &str) {
@@ -1606,4 +1615,97 @@ trait watcher
             refused_rs29(&entry, &bad, clause, "the payload field `k`");
         }
     }
+}
+
+#[test]
+fn the_use_selects_the_declaration_with_that_spelling_rs29() {
+    let data = "pub copy struct mark {value: u32}";
+    let group = "pub outcome mark: answer {n: u32}";
+    let operation = "pub control mark(n: u32) ■ answer {n: u32}\n│ ■ answer {n}\n╵";
+    let entry = "pub control sample() ■ unit.mark
+│ row := unit.mark {7}
+│ forward unit.mark(row.value)
+╵";
+    for declarations in [
+        [data, group, operation],
+        [data, operation, group],
+        [group, data, operation],
+        [group, operation, data],
+        [operation, data, group],
+        [operation, group, data],
+    ] {
+        let library = declarations.join("\n\n");
+        done_and_accepted_rs29(entry, &library);
+        for private in [data, group, operation] {
+            let hidden = library.replace(private, &private[4..]);
+            refused_rs29(entry, &hidden, "U22", "`mark` is not `pub`");
+        }
+    }
+
+    let function = "pub function mark(x: u32): u32 := x";
+    let call = "pub control sample() ■ answer {n: u32}
+│ row := unit.mark {7}
+│ ■ answer {unit.mark(row.value)}
+╵";
+    for declarations in [[data, function], [function, data]] {
+        done_and_accepted_rs29(call, &declarations.join("\n\n"));
+    }
+}
+
+#[test]
+fn the_second_declaration_keeps_its_module_name_rs29() {
+    let entry = "pub control sample() ■ answer {n: u32}\n│ ■ answer {7}\n╵";
+    let data = "pub copy struct mark {value: u32}";
+    let operation = "pub control mark(n: u32) ■ answer {n: u32}\n│ ■ answer {n}\n╵";
+    let library = format!("{data}\n\n{operation}");
+    refused_rs29(
+        &entry.replace("■ answer {7}", "forward mark(7)"),
+        &library,
+        "C1",
+        "`mark` is not a control",
+    );
+    refused_rs29(
+        &entry.replace("■ answer {7}", "a := mark {7}\n│ ■ answer {a.value}"),
+        &format!("{operation}\n\n{data}"),
+        "C1",
+        "`mark` is not a struct type",
+    );
+    let application = format!(
+        "{library}\n\n{}",
+        library_rs29("│ row := mark {7}\n│ forward mark(row.value)")
+    );
+    done_and_accepted_rs29(
+        &caller_rs29(&operation.replace("■ answer {n}", "■ answer {19}")),
+        &application,
+    );
+    for invalid in [
+        format!("pub function mark(x: u32): u32 := x\n\n{operation}"),
+        format!("{data}\n\npub copy variant mark: first"),
+    ] {
+        refused_rs29(entry, &invalid, "C1", "is declared twice");
+    }
+}
+
+#[test]
+fn the_control_and_its_matching_outcome_keep_one_spelling_rs29() {
+    let entry = "pub control sample() ■ answer {n: u32}
+│ x := capture unit.signal(7)
+│ forward unit.unpack(▾x)
+╵";
+    let library = "pub outcome signal: answer {n: u32}
+
+pub control signal(n: u32) ■ signal
+│ ■ answer {n}
+╵
+
+pub control unpack(inbox: outcome<signal>) ■ answer {n: u32}
+│ Δ ▾inbox: answer {n}
+│ ■ answer {n}
+╵";
+    done_and_accepted_rs29(entry, library);
+    let renamed = library.replace("control signal(", "control different(");
+    let caller = entry.replace("capture unit.signal(", "capture unit.different(");
+    refused_rs29(&caller, &renamed, "C1", "has the type outcome");
+    let changed = library.replace("■ signal\n│ ■ answer", "■ ready {n: u32}\n│ ■ ready");
+    refused_rs29(entry, &changed, "C1", "has the type outcome");
 }
