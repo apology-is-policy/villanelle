@@ -719,3 +719,12 @@ fn the_oldest_live_body_can_be_in_file_zero_and_must_precede_the_writer() {
         79,
     );
 }
+
+#[test]
+fn first_client_can_read_bodies_and_counts_across_both_log_versions() {
+    check_transport(
+        "tests/beanstalkd/log_session.rails",
+        include_str!("beanstalkd/log_session.rails"),
+        88,
+    );
+}
