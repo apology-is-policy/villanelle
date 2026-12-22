@@ -3033,3 +3033,151 @@ pub control sample() ■ answer {{n:u32}}
         );
     }
 }
+
+#[test]
+fn the_method_and_the_callable_parameter_both_keep_their_meaning_rs36() {
+    let extra = "pub struct unused {v:u32}";
+    let source = "control indirect(push: (u32) ■ answer {n:u32}) ■ answer {n:u32}
+│ ~q: [u32] := []
+│ q.push(7)
+│ ? len(q) ≠ 1 → ■ answer {98}
+│ forward through(push)
+╵
+
+control through(push: (u32) ■ answer {n:u32}) ■ answer {n:u32}
+│ n := 19
+│ forward push(n)
+╵
+
+control echo(x:u32) ■ answer {n:u32}
+│ ■ answer {7}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ forward indirect(echo)
+╵";
+    done_and_accepted_rs29(source, extra);
+    refused_rs29(
+        &source.replace("through(push)", "through(7)"),
+        extra,
+        "W14",
+        "the operand for a parameter",
+    );
+    refused_rs29(
+        &source
+            .replace("indirect(push:", "indirect(push:u32, push:")
+            .replace("indirect(echo)", "indirect(7, echo)"),
+        extra,
+        "W4",
+        "is named twice",
+    );
+
+    let named = "control indirect(push: (u32) ■ answer {n:u32}) ■ answer {n:u32}
+│ ~q: [u32] := []
+│ q.push(7)
+│ ? len(q) ≠ 1 → ■ answer {98}
+│ n := 19
+│ Δ push(n)
+│ └ answer {value}
+╞═ push.answer: ■ answer {value}
+╵
+
+control echo(x:u32) ■ answer {n:u32}
+│ ■ answer {7}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ forward indirect(echo)
+╵";
+    done_and_accepted_rs29(named, extra);
+    refused_rs29(
+        &named.replace("push.answer", "other.answer"),
+        extra,
+        "U3",
+        "no site",
+    );
+
+    // A parameter local to the lambda may have the same spelling.
+    let nested = "control invoke(g:u32 → u32) ■ result {number:u32}
+│ ■ result {g(7)}
+╵
+
+control indirect(push: (u32) ■ answer {n:u32}) ■ answer {n:u32}
+│ ~q: [u32] := []
+│ q.push(7)
+│ ? len(q) ≠ 1 → ■ answer {98}
+│ b := invoke(push ↦ push)
+│ ? b ≠ 7 → ■ answer {99}
+│ n := 19
+│ value := push(n)
+│ ■ answer {value}
+╵
+
+control echo(x:u32) ■ answer {n:u32}
+│ ■ answer {7}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ forward indirect(echo)
+╵";
+    done_and_accepted_rs29(nested, extra);
+    refused_rs29(
+        &nested.replace("push(n)", "push(true)"),
+        extra,
+        "C1",
+        "a bool stands where u32 is expected",
+    );
+}
+
+#[test]
+fn a_method_also_works_beside_a_parameter_of_function_type_rs36() {
+    let extra = "pub struct unused {v:u32}";
+    let source = "control indirect(pop: u32 → u32) ■ answer {n:u32}
+│ ~q: [u32] := []
+│ Δ q.pop(): item {got} → ■ answer {98} │ empty
+│ ? len(q) ≠ 0 → ■ answer {98}
+│ n := 7
+│ value := pop(n)
+│ ■ answer {value}
+╵
+
+control echo(x:u32) ■ answer {n:u32}
+│ ■ answer {x}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ forward indirect(x ↦ x)
+╵";
+    done_and_accepted_rs29(source, extra);
+    refused_rs29(
+        &source.replace("pop(n)", "pop(true)"),
+        extra,
+        "C1",
+        "a bool stands where u32 is expected",
+    );
+
+    let decision = "control indirect(checked_add: (u32) ■ answer {n:u32}) ■ answer {n:u32}
+│ ~q: [u32] := []
+│ base: u32 := 7
+│ Δ base.checked_add(0): sum {got} │ overflow → ■ answer {98}
+│ ? len(q) ≠ 0 → ■ answer {98}
+│ n := 19
+│ Δ checked_add(n): answer {value}
+│ ■ answer {value}
+╵
+
+control echo(x:u32) ■ answer {n:u32}
+│ ■ answer {7}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ forward indirect(echo)
+╵";
+    done_and_accepted_rs29(decision, extra);
+    refused_rs29(
+        &decision.replace("checked_add(n)", "checked_add(true)"),
+        extra,
+        "C1",
+        "a bool stands where u32 is expected",
+    );
+}
