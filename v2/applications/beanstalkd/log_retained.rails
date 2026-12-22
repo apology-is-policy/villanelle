@@ -21,7 +21,9 @@ pub control read(state: &history, current: u32)
 │ n := len(state.numbers) - state.offset
 │ ? n > usize(state.base) → ■ inconsistent
 │ ? state.offset = len(state.numbers) → ■ head {state.base, current - state.base}
-│ ■ head {state.numbers[state.offset], current - state.base + u32(n)}
+│ number := state.numbers[state.offset]
+│ ? number ≥ state.base → ■ inconsistent
+│ ■ head {number, current - state.base + u32(n)}
 ╵
 
 ┄ Verify the stopping point before removing even the first
