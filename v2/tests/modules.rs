@@ -2639,3 +2639,77 @@ pub control sample() ■ answer {n:u32}
         "struct `row` has no field `missing`",
     );
 }
+
+#[test]
+fn the_caller_supplies_the_operation_even_beside_a_generic_control_rs35() {
+    let dependency = "pub struct spare {x:u32}";
+    for call in [
+        "value := f(n)\n│ ■ answer {value}",
+        "Δ f(n): answer {value}\n│ ■ answer {value}",
+        "forward f(n)",
+    ] {
+        let source = format!(
+            "control f<t>(x: t) ■ answer {{n:t}}
+│ ■ answer {{x}}
+╵
+
+control indirect(f: (u32) ■ answer {{n:u32}}) ■ answer {{n:u32}}
+│ n := 19
+│ {call}
+╵
+
+control seven(x: u32) ■ answer {{n:u32}}
+│ ■ answer {{7}}
+╵
+
+pub control sample() ■ answer {{n:u32}}
+│ forward indirect(seven)
+╵"
+        );
+        done_and_accepted_rs29(&source, dependency);
+        done_and_accepted_rs29(&source.replace("f(n)", "f(19)"), dependency);
+        refused_rs29(
+            &source.replace("f(n)", "f(true)"),
+            dependency,
+            "C1",
+            "a bool stands where u32 is expected",
+        );
+        let captured = source.replace(call, "result := capture f(n)\n│ ■ answer {7}");
+        refused_rs29(&captured, dependency, "W14", "decided and not captured");
+    }
+}
+
+#[test]
+fn the_printer_keeps_a_function_supplied_by_the_caller_rs35() {
+    let dependency = "pub struct spare {x:u32}";
+    for declaration in [
+        "function f<t>(x: &t):u32 := 19",
+        "control f<t>(x: &t) ■ answer {n:u32}\n│ ■ answer {19}\n╵",
+    ] {
+        let source = format!(
+            "{declaration}
+
+control indirect(f: u32 → u32) ■ answer {{n:u32}}
+│ n := 7
+│ value := f(n)
+│ ■ answer {{value}}
+╵
+
+pub control sample() ■ answer {{n:u32}}
+│ forward indirect(x ↦ x)
+╵"
+        );
+        done_and_accepted_rs29(&source, dependency);
+        let print = module_pair_rs29(&source, dependency, "");
+        let elab =
+            surface::elaborate_with_files("entry.rails", &mut read_from_send(&print)).unwrap();
+        let core = elab.closed_program().unwrap().print();
+        assert!(core.contains("f(n)"), "{core}");
+        refused_rs29(
+            &source.replace("f(n)", "f(true)"),
+            dependency,
+            "C1",
+            "a bool stands where u32 is expected",
+        );
+    }
+}

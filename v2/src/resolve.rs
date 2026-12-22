@@ -2429,6 +2429,7 @@ impl Typer<'_> {
             }
             syntax::Expr::Call(name, arguments) => {
                 if let Some((var, Type::Callable(callable))) = self.scope.find(name) {
+                    self.globals.instances.local(name);
                     return self.apply(name, var, &callable, arguments, expected);
                 }
                 if self.is_byte_view(name) {
@@ -3473,6 +3474,49 @@ impl<'g, 'a> Builder<'g, 'a> {
         arguments: &[syntax::Expr],
         line: u32,
     ) -> Result<(ControlId, Operation, Vec<Expr>, Vec<Alternative>), Error> {
+        // [W14] An operation supplied by the caller is already
+        // typed. Its name can also be the name of a template.
+        if mode == syntax::CallMode::Sync
+            && let Some((VarRef::Local(var), Type::Callable(callable))) = self.find(operation)
+        {
+            if !matches!(callable.result, CallableResult::Control(_)) {
+                return fail(
+                    line,
+                    "W14",
+                    format!(
+                        "`{operation}` is a parameter of function type, called as `{operation}(ē)`"
+                    ),
+                );
+            }
+            if is_capture {
+                return fail(
+                    line,
+                    "W14",
+                    format!(
+                        "`{operation}` is a parameter of control type, decided and not captured"
+                    ),
+                );
+            }
+            self.globals.instances.local(operation);
+            let built_args = self.arguments(
+                &format!("`{operation}`"),
+                arguments,
+                &callable.parameters,
+                "C1",
+                line,
+            )?;
+            let contract = callable.contract();
+            return Ok((
+                0,
+                Operation::Parameter {
+                    var,
+                    contract: contract.clone(),
+                },
+                built_args,
+                contract,
+            ));
+        }
+
         // A call of a generic control calls the instance that its arguments
         // give ([U20], [U24]).
         let instance;
@@ -3623,44 +3667,6 @@ impl<'g, 'a> Builder<'g, 'a> {
                 return Ok((callee, Operation::RunControl(callee), built_args, contract));
             }
             syntax::CallMode::Sync => {}
-        }
-
-        if let Some((VarRef::Local(var), Type::Callable(callable))) = self.find(operation) {
-            if !matches!(callable.result, CallableResult::Control(_)) {
-                return fail(
-                    line,
-                    "W14",
-                    format!(
-                        "`{operation}` is a parameter of function type, called as `{operation}(ē)`"
-                    ),
-                );
-            }
-            if is_capture {
-                return fail(
-                    line,
-                    "W14",
-                    format!(
-                        "`{operation}` is a parameter of control type, decided and not captured"
-                    ),
-                );
-            }
-            let built_args = self.arguments(
-                &format!("`{operation}`"),
-                arguments,
-                &callable.parameters,
-                "C1",
-                line,
-            )?;
-            let contract = callable.contract();
-            return Ok((
-                0,
-                Operation::Parameter {
-                    var,
-                    contract: contract.clone(),
-                },
-                built_args,
-                contract,
-            ));
         }
 
         if let Some(callee) = self.globals.control_ids.get(operation).copied() {
