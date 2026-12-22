@@ -208,8 +208,24 @@ fn track(jobs: &mut BTreeMap<u64, State>, request: &[u8], reply: &str) {
     }
 }
 
-/// Returns the copies and the files removed.
-fn compare(port: &Path, upstream: &Path, root: &Path, seed: u64) -> [u64; 2] {
+/// Both servers answer alike and leave the same counters and files.
+fn same(
+    a: &mut Server,
+    b: &mut Server,
+    dirs: &[PathBuf; 2],
+    request: &[u8],
+    place: &str,
+) -> String {
+    let line = String::from_utf8_lossy(&request[..request.len().min(40)]);
+    let (one, two) = (a.ask(request), b.ask(request));
+    assert_eq!(one, two, "{place}: {line}");
+    assert_eq!(a.counters(), b.counters(), "{place}: {line}");
+    assert_eq!(files(&dirs[0]), files(&dirs[1]), "{place}: {line}");
+    one.0
+}
+
+/// Returns the copies, the files removed and whether an ID came again.
+fn compare(port: &Path, upstream: &Path, root: &Path, seed: u64) -> [u64; 3] {
     let dirs: [PathBuf; 2] = ["port", "upstream"].map(|n| root.join(format!("{n}-{seed}")));
     dirs.iter().for_each(|d| fs::create_dir(d).unwrap());
     let mut a = Server::start(port, &dirs[0]);
@@ -217,7 +233,6 @@ fn compare(port: &Path, upstream: &Path, root: &Path, seed: u64) -> [u64; 2] {
     let mut r = Random(seed);
     let mut jobs = BTreeMap::new();
     let mut made = 0;
-    let mut last = [0; 4];
     for tube in ["default", "a", "mail.outgoing"]
         .iter()
         .cycle()
@@ -227,19 +242,22 @@ fn compare(port: &Path, upstream: &Path, root: &Path, seed: u64) -> [u64; 2] {
         assert_eq!(a.ask(using.as_bytes()), b.ask(using.as_bytes()));
         for step in 0..40 {
             let request = next(&mut r, &jobs, made + 1, step);
-            let what = || {
-                let line = String::from_utf8_lossy(&request[..request.len().min(40)]).into_owned();
-                format!("seed {seed}, request {step} in {tube}: {line}")
-            };
-            let (one, two) = (a.ask(&request), b.ask(&request));
-            assert_eq!(one, two, "{}", what());
-            track(&mut jobs, &request, &one.0);
-            made += u64::from(one.0.starts_with("INSERTED"));
-            last = a.counters();
-            assert_eq!(last, b.counters(), "{}", what());
-            assert_eq!(files(&dirs[0]), files(&dirs[1]), "{}", what());
+            let place = format!("seed {seed}, request {step} in {tube}");
+            let reply = same(&mut a, &mut b, &dirs, &request, &place);
+            track(&mut jobs, &request, &reply);
+            made += u64::from(reply.starts_with("INSERTED"));
         }
     }
+    // Without a job the last file alone stays, perhaps with no full record.
+    if seed.is_multiple_of(2) {
+        while let Some((id, _)) = jobs.pop_first() {
+            let request = format!("delete {id}\r\n").into_bytes();
+            let reply = same(&mut a, &mut b, &dirs, &request, &format!("seed {seed}"));
+            assert_eq!(reply, "DELETED\r\n");
+        }
+        assert_eq!(files(&dirs[0]).len(), 1, "seed {seed}");
+    }
+    let last = a.counters();
     a.stop();
     b.stop();
     let mut a = Server::start(port, &dirs[1]);
@@ -255,9 +273,14 @@ fn compare(port: &Path, upstream: &Path, root: &Path, seed: u64) -> [u64; 2] {
         kept(&dirs[1]),
         "seed {seed}: after a restart"
     );
+    // A restart counts on from the last full record that is left.
+    let put = b"put 1 0 60 1\r\nx\r\n";
+    let (one, two) = (a.ask(put), b.ask(put));
+    assert_eq!(one, two, "seed {seed}: a put after a restart");
+    let again = one.0 != format!("INSERTED {}\r\n", made + 1);
     a.stop();
     b.stop();
-    [last[2], last[0] - 1]
+    [last[2], last[0] - 1, u64::from(again)]
 }
 
 fn main() {
@@ -268,30 +291,31 @@ fn main() {
     let runs = rest
         .first()
         .map_or(24, |n| n.to_str().unwrap().parse().unwrap());
-    let mut total = [0; 2];
+    let mut total = [0; 3];
     thread::scope(|s| {
         let lanes: Vec<_> = (0..4)
             .map(|lane| {
                 s.spawn(move || {
                     let seeds = (1..=runs).filter(|n| n % 4 == lane);
-                    seeds.fold([0; 2], |[x, y], seed| {
-                        let [m, n] = compare(port, upstream, root, seed);
-                        [x + m, y + n]
+                    seeds.fold([0; 3], |sum, seed| {
+                        let one = compare(port, upstream, root, seed);
+                        std::array::from_fn(|i| sum[i] + one[i])
                     })
                 })
             })
             .collect();
         for lane in lanes {
-            let [m, n] = lane.join().unwrap();
-            total = [total[0] + m, total[1] + n];
+            let lane = lane.join().unwrap();
+            total = std::array::from_fn(|i| total[i] + lane[i]);
         }
     });
     assert!(
-        total.iter().all(|&n| n >= runs),
+        total[..2].iter().all(|&n| n >= runs),
         "too few events: {total:?}"
     );
     println!(
-        "{runs} runs of {REQUESTS} requests agree after each: {} copies, {} files removed",
-        total[0], total[1]
+        "{runs} runs of {REQUESTS} requests agree after each: {} copies, {} files removed, \
+         {} restarts that give an ID again",
+        total[0], total[1], total[2]
     );
 }

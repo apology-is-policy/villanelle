@@ -6,7 +6,9 @@ use log_server::{configured, expect, run};
 use observer::{Peer, field, value};
 use std::{env, ffi::OsString, fs, net::TcpStream, path::Path, process::Command};
 
-fn write(writer: &OsString, path: &Path, limit: u64, action: u64, failure: u64) -> Vec<Vec<u8>> {
+type Files = Vec<(u64, Vec<u8>)>;
+
+fn write(writer: &OsString, path: &Path, limit: u64, action: u64, failure: u64) -> Files {
     fs::create_dir(path).unwrap();
     let out = Command::new(writer)
         .arg(path)
@@ -19,13 +21,20 @@ fn write(writer: &OsString, path: &Path, limit: u64, action: u64, failure: u64) 
         String::from_utf8_lossy(&out.stderr)
     );
     assert!(out.stdout.is_empty() && out.stderr.is_empty());
-    let count = fs::read_dir(path).unwrap().count() - 1;
-    (8..8 + count)
-        .map(|n| fs::read(path.join(format!("binlog.{n}"))).unwrap())
-        .collect()
+    let names = fs::read_dir(path).unwrap().map(|e| e.unwrap().file_name());
+    let mut files: Files = names
+        .filter(|name| name != "lock")
+        .map(|name| {
+            let number = name.to_str().unwrap().strip_prefix("binlog.").unwrap();
+            let bytes = fs::read(path.join(&name)).unwrap();
+            (number.parse().unwrap(), bytes)
+        })
+        .collect();
+    files.sort();
+    files
 }
 
-fn check(p: &mut TcpStream, action: u64, failure: u64, next: u64, limit: u64) {
+fn check(p: &mut TcpStream, action: u64, failure: u64, [first, next]: [u64; 2], limit: u64) {
     // When the second guard failed, only a full record survived.
     // The third guard can only follow a published change.
     let live = u64::from(failure != 0);
@@ -77,7 +86,10 @@ fn check(p: &mut TcpStream, action: u64, failure: u64, next: u64, limit: u64) {
     }
     peer.exchange(b"stats-job 2\r\n", "NOT_FOUND");
     peer.quit();
-    expect(p, b"put 4 0 1 1\r\nx\r\n", b"INSERTED 2\r\n");
+    // The full record is in file 8. A restart learns of no ID without it.
+    let id = if first == 8 { 2 } else { 1 };
+    let reply = format!("INSERTED {id}\r\n");
+    expect(p, b"put 4 0 1 1\r\nx\r\n", reply.as_bytes());
 }
 
 fn main() {
@@ -104,12 +116,15 @@ fn main() {
                     assert!(same, "writer {i} on {limit} {action} {failure}");
                 }
                 let next = if logged && limit < 265 { 10 } else { 9 };
-                assert_eq!(files.len() as u64, next - 8);
+                // Once the job is deleted, only the last file has to stay.
+                let first = if failure == 0 { next - 1 } else { 8 };
+                let left = files.iter().map(|(number, _)| *number);
+                assert!(left.eq(first..next), "{limit} {action} {failure}");
                 configured(server, &path, 65535, 601, |p| {
-                    check(p, action, failure, next, 601)
+                    check(p, action, failure, [first, next], 601)
                 });
                 run(server, &path.with_extension("1"), |p| {
-                    check(p, action, failure, next, 4096)
+                    check(p, action, failure, [first, next], 4096)
                 });
                 trials += 1;
             }
