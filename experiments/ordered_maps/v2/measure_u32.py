@@ -1,6 +1,6 @@
 """An ordered map from u32 keys to u32 values, compiled Villanelle v2 kernel
-versus Rust's sorted vector with binary search and Rust's `BTreeMap`, on arm64
-macOS: the workloads of `measure.py` over keys held in the entry.
+versus Rust's sorted vector with binary search, Rust's `BTreeMap` and the
+language's own tree written in Rust (`tree.rs`): the workloads of `measure.py` over keys held in the entry.
 
 The kernel is `maps_u32.rails`, the driver `driver_u32.c` and the Rust
 baselines `maps_u32.rs`. The keys are i times 2654435769, wrapping, for i below
@@ -26,7 +26,7 @@ SPREAD = 2654435769
 WEIGHTS = {"insert": 1, "lookup": 4, "scan": 64, "drain": 1}
 CASES = {f"{operation} {n} {baseline}": (operation, n, baseline)
          for operation in WEIGHTS for n in (64, 512, 4096, 32768)
-         for baseline in ("flat", "btree")}
+         for baseline in ("flat", "btree", "tree")}
 
 
 def scaled(operation, n, repetitions):

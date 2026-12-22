@@ -1,0 +1,433 @@
+machine,keys,workload,entries,baseline,link,villanelle_ns,ratio_to_rust
+AMD EPYC 9V74,string,insert,8,flat,full,461.381,0.745
+AMD EPYC 9V74,string,insert,8,flat,thin,458.212,0.735
+AMD EPYC 9V74,string,insert,8,btree,full,463.637,0.713
+AMD EPYC 9V74,string,insert,8,btree,thin,470.978,0.709
+AMD EPYC 9V74,string,insert,8,tree,full,458.966,0.7185
+AMD EPYC 9V74,string,insert,8,tree,thin,467.621,0.733
+AMD EPYC 9V74,string,insert,64,flat,full,4930.022,0.663
+AMD EPYC 9V74,string,insert,64,flat,thin,4977.449,0.6675
+AMD EPYC 9V74,string,insert,64,btree,full,4926.912,0.7495
+AMD EPYC 9V74,string,insert,64,btree,thin,4918.76,0.7485
+AMD EPYC 9V74,string,insert,64,tree,full,4899.432,0.645
+AMD EPYC 9V74,string,insert,64,tree,thin,4858.368,0.639
+AMD EPYC 9V74,string,insert,512,flat,full,78656.424,0.868
+AMD EPYC 9V74,string,insert,512,flat,thin,78860.303,0.8705
+AMD EPYC 9V74,string,insert,512,btree,full,77857.426,1.314
+AMD EPYC 9V74,string,insert,512,btree,thin,78468.881,1.327
+AMD EPYC 9V74,string,insert,512,tree,full,78188.109,1.0335
+AMD EPYC 9V74,string,insert,512,tree,thin,78716.203,1.042
+AMD EPYC 9V74,string,insert,4096,flat,full,918090.751,0.442
+AMD EPYC 9V74,string,insert,4096,flat,thin,916789.625,0.4415
+AMD EPYC 9V74,string,insert,4096,btree,full,912658.797,1.1815
+AMD EPYC 9V74,string,insert,4096,btree,thin,913972.454,1.19
+AMD EPYC 9V74,string,insert,4096,tree,full,919567.36,1.0365
+AMD EPYC 9V74,string,insert,4096,tree,thin,912892.438,1.027
+AMD EPYC 9V74,string,insert,32768,flat,full,9751315.0,0.096
+AMD EPYC 9V74,string,insert,32768,flat,thin,10718364.875,0.1055
+AMD EPYC 9V74,string,insert,32768,btree,full,9256933.25,1.0545
+AMD EPYC 9V74,string,insert,32768,btree,thin,10021832.25,1.147
+AMD EPYC 9V74,string,insert,32768,tree,full,9605346.75,0.8675
+AMD EPYC 9V74,string,insert,32768,tree,thin,9751462.875,0.8835
+AMD EPYC 9V74,string,lookup,8,flat,full,107.23,0.8095
+AMD EPYC 9V74,string,lookup,8,flat,thin,105.357,0.7975
+AMD EPYC 9V74,string,lookup,8,btree,full,106.984,0.7995
+AMD EPYC 9V74,string,lookup,8,btree,thin,105.175,0.7875
+AMD EPYC 9V74,string,lookup,8,tree,full,106.642,0.706
+AMD EPYC 9V74,string,lookup,8,tree,thin,105.909,0.7
+AMD EPYC 9V74,string,lookup,64,flat,full,1746.68,0.8355
+AMD EPYC 9V74,string,lookup,64,flat,thin,1738.043,0.8405
+AMD EPYC 9V74,string,lookup,64,btree,full,1738.094,0.9145
+AMD EPYC 9V74,string,lookup,64,btree,thin,1730.764,0.911
+AMD EPYC 9V74,string,lookup,64,tree,full,1735.47,0.7385
+AMD EPYC 9V74,string,lookup,64,tree,thin,1736.868,0.7555
+AMD EPYC 9V74,string,lookup,512,flat,full,58506.166,1.9215
+AMD EPYC 9V74,string,lookup,512,flat,thin,58534.084,1.931
+AMD EPYC 9V74,string,lookup,512,btree,full,58795.102,2.5235
+AMD EPYC 9V74,string,lookup,512,btree,thin,58658.765,2.5215
+AMD EPYC 9V74,string,lookup,512,tree,full,57704.153,1.1715
+AMD EPYC 9V74,string,lookup,512,tree,thin,58436.757,1.1045
+AMD EPYC 9V74,string,lookup,4096,flat,full,679652.672,1.399
+AMD EPYC 9V74,string,lookup,4096,flat,thin,683284.672,1.425
+AMD EPYC 9V74,string,lookup,4096,btree,full,679764.597,1.6355
+AMD EPYC 9V74,string,lookup,4096,btree,thin,679156.07,1.633
+AMD EPYC 9V74,string,lookup,4096,tree,full,679819.562,1.1235
+AMD EPYC 9V74,string,lookup,4096,tree,thin,679323.508,1.0465
+AMD EPYC 9V74,string,lookup,32768,flat,full,7933274.281,1.009
+AMD EPYC 9V74,string,lookup,32768,flat,thin,7777252.719,0.966
+AMD EPYC 9V74,string,lookup,32768,btree,full,7814039.375,1.3815
+AMD EPYC 9V74,string,lookup,32768,btree,thin,7798566.968,1.3895
+AMD EPYC 9V74,string,lookup,32768,tree,full,7737576.5,0.971
+AMD EPYC 9V74,string,lookup,32768,tree,thin,7688301.375,0.966
+AMD EPYC 9V74,string,scan,8,flat,full,6.129,0.311
+AMD EPYC 9V74,string,scan,8,flat,thin,6.088,0.3105
+AMD EPYC 9V74,string,scan,8,btree,full,6.104,0.2585
+AMD EPYC 9V74,string,scan,8,btree,thin,6.078,0.2585
+AMD EPYC 9V74,string,scan,8,tree,full,6.087,0.2155
+AMD EPYC 9V74,string,scan,8,tree,thin,6.082,0.218
+AMD EPYC 9V74,string,scan,64,flat,full,38.841,0.8025
+AMD EPYC 9V74,string,scan,64,flat,thin,39.044,0.782
+AMD EPYC 9V74,string,scan,64,btree,full,38.877,0.413
+AMD EPYC 9V74,string,scan,64,btree,thin,38.763,0.432
+AMD EPYC 9V74,string,scan,64,tree,full,38.822,0.2825
+AMD EPYC 9V74,string,scan,64,tree,thin,39.035,0.282
+AMD EPYC 9V74,string,scan,512,flat,full,617.103,2.0595
+AMD EPYC 9V74,string,scan,512,flat,thin,624.823,2.077
+AMD EPYC 9V74,string,scan,512,btree,full,617.46,0.9645
+AMD EPYC 9V74,string,scan,512,btree,thin,615.237,0.963
+AMD EPYC 9V74,string,scan,512,tree,full,616.708,0.5965
+AMD EPYC 9V74,string,scan,512,tree,thin,615.984,0.5955
+AMD EPYC 9V74,string,scan,4096,flat,full,5773.525,2.543
+AMD EPYC 9V74,string,scan,4096,flat,thin,5721.812,2.514
+AMD EPYC 9V74,string,scan,4096,btree,full,5747.713,0.95
+AMD EPYC 9V74,string,scan,4096,btree,thin,5761.047,0.95
+AMD EPYC 9V74,string,scan,4096,tree,full,5733.303,0.6815
+AMD EPYC 9V74,string,scan,4096,tree,thin,5802.643,0.6885
+AMD EPYC 9V74,string,scan,32768,flat,full,60526.33,3.1965
+AMD EPYC 9V74,string,scan,32768,flat,thin,61101.932,3.2135
+AMD EPYC 9V74,string,scan,32768,btree,full,60378.236,0.6245
+AMD EPYC 9V74,string,scan,32768,btree,thin,60545.498,0.6125
+AMD EPYC 9V74,string,scan,32768,tree,full,60638.918,0.8465
+AMD EPYC 9V74,string,scan,32768,tree,thin,60982.047,0.8525
+AMD EPYC 9V74,string,drain,8,flat,full,65.165,0.66
+AMD EPYC 9V74,string,drain,8,flat,thin,64.521,0.656
+AMD EPYC 9V74,string,drain,8,btree,full,65.174,0.3005
+AMD EPYC 9V74,string,drain,8,btree,thin,65.55,0.3015
+AMD EPYC 9V74,string,drain,8,tree,full,65.487,0.6735
+AMD EPYC 9V74,string,drain,8,tree,thin,63.741,0.656
+AMD EPYC 9V74,string,drain,64,flat,full,867.707,0.5485
+AMD EPYC 9V74,string,drain,64,flat,thin,1004.764,0.629
+AMD EPYC 9V74,string,drain,64,btree,full,1036.303,0.412
+AMD EPYC 9V74,string,drain,64,btree,thin,809.952,0.311
+AMD EPYC 9V74,string,drain,64,tree,full,783.336,0.6295
+AMD EPYC 9V74,string,drain,64,tree,thin,1308.573,1.1785
+AMD EPYC 9V74,string,drain,512,flat,full,15162.947,0.3045
+AMD EPYC 9V74,string,drain,512,flat,thin,16877.703,0.342
+AMD EPYC 9V74,string,drain,512,btree,full,14248.522,0.4545
+AMD EPYC 9V74,string,drain,512,btree,thin,16418.723,0.5085
+AMD EPYC 9V74,string,drain,512,tree,full,14615.646,0.697
+AMD EPYC 9V74,string,drain,512,tree,thin,17337.314,0.9135
+AMD EPYC 9V74,string,drain,4096,flat,full,181219.735,0.067
+AMD EPYC 9V74,string,drain,4096,flat,thin,196848.906,0.0725
+AMD EPYC 9V74,string,drain,4096,btree,full,180897.078,0.635
+AMD EPYC 9V74,string,drain,4096,btree,thin,199942.906,0.685
+AMD EPYC 9V74,string,drain,4096,tree,full,189499.25,0.8315
+AMD EPYC 9V74,string,drain,4096,tree,thin,205806.812,1.1155
+AMD EPYC 9V74,string,drain,32768,flat,full,1138890.5,0.0065
+AMD EPYC 9V74,string,drain,32768,flat,thin,820766.125,0.005
+AMD EPYC 9V74,string,drain,32768,btree,full,1070304.875,0.562
+AMD EPYC 9V74,string,drain,32768,btree,thin,998480.25,0.423
+AMD EPYC 9V74,string,drain,32768,tree,full,1147450.75,0.8715
+AMD EPYC 9V74,string,drain,32768,tree,thin,1129453.875,0.9025
+AMD EPYC 9V74,u32,insert,64,flat,full,785.735,0.504
+AMD EPYC 9V74,u32,insert,64,flat,thin,772.568,0.4985
+AMD EPYC 9V74,u32,insert,64,btree,full,772.548,0.348
+AMD EPYC 9V74,u32,insert,64,btree,thin,750.469,0.342
+AMD EPYC 9V74,u32,insert,64,tree,full,782.326,0.5005
+AMD EPYC 9V74,u32,insert,64,tree,thin,758.724,0.484
+AMD EPYC 9V74,u32,insert,512,flat,full,11435.525,0.612
+AMD EPYC 9V74,u32,insert,512,flat,thin,11672.267,0.625
+AMD EPYC 9V74,u32,insert,512,btree,full,11591.503,0.62
+AMD EPYC 9V74,u32,insert,512,btree,thin,11714.673,0.629
+AMD EPYC 9V74,u32,insert,512,tree,full,11652.979,0.6965
+AMD EPYC 9V74,u32,insert,512,tree,thin,11694.701,0.699
+AMD EPYC 9V74,u32,insert,4096,flat,full,168897.047,0.3815
+AMD EPYC 9V74,u32,insert,4096,flat,thin,167714.985,0.3785
+AMD EPYC 9V74,u32,insert,4096,btree,full,170431.766,0.746
+AMD EPYC 9V74,u32,insert,4096,btree,thin,166891.578,0.732
+AMD EPYC 9V74,u32,insert,4096,tree,full,171801.203,0.714
+AMD EPYC 9V74,u32,insert,4096,tree,thin,166904.531,0.695
+AMD EPYC 9V74,u32,insert,32768,flat,full,1720994.0,0.067
+AMD EPYC 9V74,u32,insert,32768,flat,thin,1725691.125,0.067
+AMD EPYC 9V74,u32,insert,32768,btree,full,1702035.75,0.6005
+AMD EPYC 9V74,u32,insert,32768,btree,thin,1710538.375,0.608
+AMD EPYC 9V74,u32,insert,32768,tree,full,1720891.125,0.724
+AMD EPYC 9V74,u32,insert,32768,tree,thin,1704756.75,0.7165
+AMD EPYC 9V74,u32,lookup,64,flat,full,230.006,0.861
+AMD EPYC 9V74,u32,lookup,64,flat,thin,232.606,0.8695
+AMD EPYC 9V74,u32,lookup,64,btree,full,224.976,0.537
+AMD EPYC 9V74,u32,lookup,64,btree,thin,233.995,0.559
+AMD EPYC 9V74,u32,lookup,64,tree,full,226.63,0.6585
+AMD EPYC 9V74,u32,lookup,64,tree,thin,230.963,0.677
+AMD EPYC 9V74,u32,lookup,512,flat,full,6439.702,1.9105
+AMD EPYC 9V74,u32,lookup,512,flat,thin,6525.409,1.923
+AMD EPYC 9V74,u32,lookup,512,btree,full,6419.95,1.3335
+AMD EPYC 9V74,u32,lookup,512,btree,thin,6594.053,1.3725
+AMD EPYC 9V74,u32,lookup,512,tree,full,6519.586,0.6545
+AMD EPYC 9V74,u32,lookup,512,tree,thin,6541.617,0.656
+AMD EPYC 9V74,u32,lookup,4096,flat,full,114757.668,2.887
+AMD EPYC 9V74,u32,lookup,4096,flat,thin,114417.863,2.8795
+AMD EPYC 9V74,u32,lookup,4096,btree,full,115437.269,1.564
+AMD EPYC 9V74,u32,lookup,4096,btree,thin,114765.493,1.5665
+AMD EPYC 9V74,u32,lookup,4096,tree,full,115474.359,0.6985
+AMD EPYC 9V74,u32,lookup,4096,tree,thin,115133.192,0.6995
+AMD EPYC 9V74,u32,lookup,32768,flat,full,1489935.812,1.9535
+AMD EPYC 9V74,u32,lookup,32768,flat,thin,1497050.812,1.9675
+AMD EPYC 9V74,u32,lookup,32768,btree,full,1490717.312,0.6865
+AMD EPYC 9V74,u32,lookup,32768,btree,thin,1493157.843,0.688
+AMD EPYC 9V74,u32,lookup,32768,tree,full,1484594.437,0.764
+AMD EPYC 9V74,u32,lookup,32768,tree,thin,1497056.781,0.7665
+AMD EPYC 9V74,u32,scan,64,flat,full,23.809,0.476
+AMD EPYC 9V74,u32,scan,64,flat,thin,22.91,0.464
+AMD EPYC 9V74,u32,scan,64,btree,full,24.416,0.274
+AMD EPYC 9V74,u32,scan,64,btree,thin,22.585,0.254
+AMD EPYC 9V74,u32,scan,64,tree,full,23.36,0.166
+AMD EPYC 9V74,u32,scan,64,tree,thin,23.02,0.165
+AMD EPYC 9V74,u32,scan,512,flat,full,522.974,1.7405
+AMD EPYC 9V74,u32,scan,512,flat,thin,524.228,1.744
+AMD EPYC 9V74,u32,scan,512,btree,full,527.032,0.8545
+AMD EPYC 9V74,u32,scan,512,btree,thin,519.628,0.84
+AMD EPYC 9V74,u32,scan,512,tree,full,522.245,0.504
+AMD EPYC 9V74,u32,scan,512,tree,thin,504.701,0.488
+AMD EPYC 9V74,u32,scan,4096,flat,full,4640.71,2.036
+AMD EPYC 9V74,u32,scan,4096,flat,thin,4638.798,2.0425
+AMD EPYC 9V74,u32,scan,4096,btree,full,4614.837,0.945
+AMD EPYC 9V74,u32,scan,4096,btree,thin,4624.922,0.9495
+AMD EPYC 9V74,u32,scan,4096,tree,full,4620.47,0.5475
+AMD EPYC 9V74,u32,scan,4096,tree,thin,4637.082,0.5515
+AMD EPYC 9V74,u32,scan,32768,flat,full,42216.846,2.3545
+AMD EPYC 9V74,u32,scan,32768,flat,thin,41651.553,2.324
+AMD EPYC 9V74,u32,scan,32768,btree,full,41798.664,0.943
+AMD EPYC 9V74,u32,scan,32768,btree,thin,41984.349,0.9485
+AMD EPYC 9V74,u32,scan,32768,tree,full,41729.58,0.5975
+AMD EPYC 9V74,u32,scan,32768,tree,thin,41899.322,0.6
+AMD EPYC 9V74,u32,drain,64,flat,full,101.873,0.1405
+AMD EPYC 9V74,u32,drain,64,flat,thin,102.014,0.1415
+AMD EPYC 9V74,u32,drain,64,btree,full,100.971,0.084
+AMD EPYC 9V74,u32,drain,64,btree,thin,101.469,0.084
+AMD EPYC 9V74,u32,drain,64,tree,full,100.882,0.5535
+AMD EPYC 9V74,u32,drain,64,tree,thin,101.491,0.575
+AMD EPYC 9V74,u32,drain,512,flat,full,2334.722,0.1645
+AMD EPYC 9V74,u32,drain,512,flat,thin,2362.208,0.1675
+AMD EPYC 9V74,u32,drain,512,btree,full,2368.369,0.224
+AMD EPYC 9V74,u32,drain,512,btree,thin,2441.369,0.2325
+AMD EPYC 9V74,u32,drain,512,tree,full,2341.489,0.642
+AMD EPYC 9V74,u32,drain,512,tree,thin,2380.846,0.642
+AMD EPYC 9V74,u32,drain,4096,flat,full,28717.094,0.0455
+AMD EPYC 9V74,u32,drain,4096,flat,thin,29216.578,0.046
+AMD EPYC 9V74,u32,drain,4096,btree,full,31820.938,0.348
+AMD EPYC 9V74,u32,drain,4096,btree,thin,30698.157,0.3435
+AMD EPYC 9V74,u32,drain,4096,tree,full,29109.703,0.6255
+AMD EPYC 9V74,u32,drain,4096,tree,thin,28916.781,0.66
+AMD EPYC 9V74,u32,drain,32768,flat,full,260955.625,0.005
+AMD EPYC 9V74,u32,drain,32768,flat,thin,263603.5,0.005
+AMD EPYC 9V74,u32,drain,32768,btree,full,261640.5,0.3345
+AMD EPYC 9V74,u32,drain,32768,btree,thin,254076.75,0.3265
+AMD EPYC 9V74,u32,drain,32768,tree,full,263488.125,0.671
+AMD EPYC 9V74,u32,drain,32768,tree,thin,261529.0,0.648
+Neoverse-N2,string,insert,8,flat,full,413.37,0.9365
+Neoverse-N2,string,insert,8,flat,thin,395.348,0.8975
+Neoverse-N2,string,insert,8,btree,full,409.691,0.8145
+Neoverse-N2,string,insert,8,btree,thin,402.722,0.8025
+Neoverse-N2,string,insert,8,tree,full,402.676,0.82
+Neoverse-N2,string,insert,8,tree,thin,402.826,0.8135
+Neoverse-N2,string,insert,64,flat,full,4801.256,0.9095
+Neoverse-N2,string,insert,64,flat,thin,4740.98,0.901
+Neoverse-N2,string,insert,64,btree,full,4702.344,0.715
+Neoverse-N2,string,insert,64,btree,thin,4740.309,0.724
+Neoverse-N2,string,insert,64,tree,full,4769.875,0.8465
+Neoverse-N2,string,insert,64,tree,thin,4683.293,0.831
+Neoverse-N2,string,insert,512,flat,full,77396.109,0.9325
+Neoverse-N2,string,insert,512,flat,thin,76423.859,0.9265
+Neoverse-N2,string,insert,512,btree,full,76763.046,1.1565
+Neoverse-N2,string,insert,512,btree,thin,76708.125,1.1625
+Neoverse-N2,string,insert,512,tree,full,77436.109,0.866
+Neoverse-N2,string,insert,512,tree,thin,76938.094,0.872
+Neoverse-N2,string,insert,4096,flat,full,881512.25,0.297
+Neoverse-N2,string,insert,4096,flat,thin,879893.5,0.297
+Neoverse-N2,string,insert,4096,btree,full,885732.375,1.215
+Neoverse-N2,string,insert,4096,btree,thin,874395.625,1.198
+Neoverse-N2,string,insert,4096,tree,full,886070.125,0.8695
+Neoverse-N2,string,insert,4096,tree,thin,880999.875,0.864
+Neoverse-N2,string,insert,32768,flat,full,14035370.0,0.065
+Neoverse-N2,string,insert,32768,flat,thin,13805599.0,0.064
+Neoverse-N2,string,insert,32768,btree,full,13987262.0,1.309
+Neoverse-N2,string,insert,32768,btree,thin,13921261.0,1.288
+Neoverse-N2,string,insert,32768,tree,full,14074499.0,0.8845
+Neoverse-N2,string,insert,32768,tree,thin,14091409.0,0.899
+Neoverse-N2,string,lookup,8,flat,full,89.43,0.8705
+Neoverse-N2,string,lookup,8,flat,thin,91.303,0.893
+Neoverse-N2,string,lookup,8,btree,full,90.438,0.685
+Neoverse-N2,string,lookup,8,btree,thin,90.446,0.6905
+Neoverse-N2,string,lookup,8,tree,full,89.724,0.7735
+Neoverse-N2,string,lookup,8,tree,thin,91.471,0.794
+Neoverse-N2,string,lookup,64,flat,full,1369.984,0.806
+Neoverse-N2,string,lookup,64,flat,thin,1367.612,0.8165
+Neoverse-N2,string,lookup,64,btree,full,1363.721,0.6235
+Neoverse-N2,string,lookup,64,btree,thin,1368.945,0.634
+Neoverse-N2,string,lookup,64,tree,full,1371.302,0.726
+Neoverse-N2,string,lookup,64,tree,thin,1377.39,0.7325
+Neoverse-N2,string,lookup,512,flat,full,52909.89,1.6145
+Neoverse-N2,string,lookup,512,flat,thin,52959.879,1.617
+Neoverse-N2,string,lookup,512,btree,full,52850.808,1.599
+Neoverse-N2,string,lookup,512,btree,thin,52991.649,1.6045
+Neoverse-N2,string,lookup,512,tree,full,52915.527,0.881
+Neoverse-N2,string,lookup,512,tree,thin,52916.234,0.881
+Neoverse-N2,string,lookup,4096,flat,full,631320.406,1.372
+Neoverse-N2,string,lookup,4096,flat,thin,632135.75,1.3835
+Neoverse-N2,string,lookup,4096,btree,full,636056.281,1.492
+Neoverse-N2,string,lookup,4096,btree,thin,633368.25,1.485
+Neoverse-N2,string,lookup,4096,tree,full,631611.843,0.8985
+Neoverse-N2,string,lookup,4096,tree,thin,634048.218,0.9
+Neoverse-N2,string,lookup,32768,flat,full,13114154.25,1.568
+Neoverse-N2,string,lookup,32768,flat,thin,13127406.25,1.573
+Neoverse-N2,string,lookup,32768,btree,full,12959726.5,1.619
+Neoverse-N2,string,lookup,32768,btree,thin,12793437.75,1.579
+Neoverse-N2,string,lookup,32768,tree,full,12696457.25,0.846
+Neoverse-N2,string,lookup,32768,tree,thin,13205974.5,0.883
+Neoverse-N2,string,scan,8,flat,full,8.254,0.438
+Neoverse-N2,string,scan,8,flat,thin,8.096,0.422
+Neoverse-N2,string,scan,8,btree,full,8.239,0.3445
+Neoverse-N2,string,scan,8,btree,thin,8.127,0.3465
+Neoverse-N2,string,scan,8,tree,full,8.197,0.288
+Neoverse-N2,string,scan,8,tree,thin,8.116,0.285
+Neoverse-N2,string,scan,64,flat,full,48.18,0.878
+Neoverse-N2,string,scan,64,flat,thin,48.41,0.8705
+Neoverse-N2,string,scan,64,btree,full,48.177,0.393
+Neoverse-N2,string,scan,64,btree,thin,48.246,0.395
+Neoverse-N2,string,scan,64,tree,full,48.283,0.3625
+Neoverse-N2,string,scan,64,tree,thin,48.119,0.3635
+Neoverse-N2,string,scan,512,flat,full,849.343,2.392
+Neoverse-N2,string,scan,512,flat,thin,845.21,2.384
+Neoverse-N2,string,scan,512,btree,full,848.788,0.8645
+Neoverse-N2,string,scan,512,btree,thin,848.859,0.868
+Neoverse-N2,string,scan,512,tree,full,850.556,0.7735
+Neoverse-N2,string,scan,512,tree,thin,848.525,0.7715
+Neoverse-N2,string,scan,4096,flat,full,8580.007,3.0055
+Neoverse-N2,string,scan,4096,flat,thin,8671.676,3.0425
+Neoverse-N2,string,scan,4096,btree,full,8612.939,0.8715
+Neoverse-N2,string,scan,4096,btree,thin,8622.948,0.8725
+Neoverse-N2,string,scan,4096,tree,full,8555.484,0.8345
+Neoverse-N2,string,scan,4096,tree,thin,8611.336,0.8395
+Neoverse-N2,string,scan,32768,flat,full,108296.328,3.712
+Neoverse-N2,string,scan,32768,flat,thin,106795.031,3.6225
+Neoverse-N2,string,scan,32768,btree,full,108708.891,0.5135
+Neoverse-N2,string,scan,32768,btree,thin,108491.938,0.508
+Neoverse-N2,string,scan,32768,tree,full,109139.719,0.9305
+Neoverse-N2,string,scan,32768,tree,thin,110024.25,0.9295
+Neoverse-N2,string,drain,8,flat,full,91.763,0.7975
+Neoverse-N2,string,drain,8,flat,thin,91.275,0.7875
+Neoverse-N2,string,drain,8,btree,full,92.367,0.425
+Neoverse-N2,string,drain,8,btree,thin,92.266,0.4275
+Neoverse-N2,string,drain,8,tree,full,92.189,0.7085
+Neoverse-N2,string,drain,8,tree,thin,91.907,0.7085
+Neoverse-N2,string,drain,64,flat,full,724.095,0.45
+Neoverse-N2,string,drain,64,flat,thin,698.129,0.4395
+Neoverse-N2,string,drain,64,btree,full,719.621,0.322
+Neoverse-N2,string,drain,64,btree,thin,694.754,0.3165
+Neoverse-N2,string,drain,64,tree,full,722.703,0.7935
+Neoverse-N2,string,drain,64,tree,thin,716.775,0.7805
+Neoverse-N2,string,drain,512,flat,full,9172.375,0.1525
+Neoverse-N2,string,drain,512,flat,thin,9314.968,0.155
+Neoverse-N2,string,drain,512,btree,full,9516.25,0.454
+Neoverse-N2,string,drain,512,btree,thin,9164.875,0.444
+Neoverse-N2,string,drain,512,tree,full,9276.844,0.783
+Neoverse-N2,string,drain,512,tree,thin,9269.562,0.787
+Neoverse-N2,string,drain,4096,flat,full,121097.125,0.0215
+Neoverse-N2,string,drain,4096,flat,thin,119111.625,0.0215
+Neoverse-N2,string,drain,4096,btree,full,125602.75,0.569
+Neoverse-N2,string,drain,4096,btree,thin,118515.125,0.5425
+Neoverse-N2,string,drain,4096,tree,full,139678.125,0.8155
+Neoverse-N2,string,drain,4096,tree,thin,114944.5,0.7575
+Neoverse-N2,string,drain,32768,flat,full,1653215.0,0.004
+Neoverse-N2,string,drain,32768,flat,thin,1529667.0,0.004
+Neoverse-N2,string,drain,32768,btree,full,1553434.0,0.666
+Neoverse-N2,string,drain,32768,btree,thin,1534882.0,0.673
+Neoverse-N2,string,drain,32768,tree,full,1504681.0,0.7865
+Neoverse-N2,string,drain,32768,tree,thin,1608772.0,0.897
+Neoverse-N2,u32,insert,64,flat,full,734.322,0.5085
+Neoverse-N2,u32,insert,64,flat,thin,739.314,0.5115
+Neoverse-N2,u32,insert,64,btree,full,727.582,0.496
+Neoverse-N2,u32,insert,64,btree,thin,738.543,0.501
+Neoverse-N2,u32,insert,64,tree,full,724.66,0.478
+Neoverse-N2,u32,insert,64,tree,thin,728.818,0.4785
+Neoverse-N2,u32,insert,512,flat,full,10769.0,0.5395
+Neoverse-N2,u32,insert,512,flat,thin,10800.813,0.5405
+Neoverse-N2,u32,insert,512,btree,full,10769.406,0.73
+Neoverse-N2,u32,insert,512,btree,thin,10827.438,0.7365
+Neoverse-N2,u32,insert,512,tree,full,10888.734,0.6235
+Neoverse-N2,u32,insert,512,tree,thin,10934.657,0.624
+Neoverse-N2,u32,insert,4096,flat,full,175183.125,0.2935
+Neoverse-N2,u32,insert,4096,flat,thin,174849.75,0.2925
+Neoverse-N2,u32,insert,4096,btree,full,177155.0,0.759
+Neoverse-N2,u32,insert,4096,btree,thin,173930.375,0.7485
+Neoverse-N2,u32,insert,4096,tree,full,176065.0,0.7565
+Neoverse-N2,u32,insert,4096,tree,thin,173304.625,0.746
+Neoverse-N2,u32,insert,32768,flat,full,1633936.0,0.036
+Neoverse-N2,u32,insert,32768,flat,thin,1630769.0,0.036
+Neoverse-N2,u32,insert,32768,btree,full,1635658.0,0.689
+Neoverse-N2,u32,insert,32768,btree,thin,1626237.0,0.685
+Neoverse-N2,u32,insert,32768,tree,full,1640790.0,0.729
+Neoverse-N2,u32,insert,32768,tree,thin,1621042.0,0.72
+Neoverse-N2,u32,lookup,64,flat,full,316.312,0.7935
+Neoverse-N2,u32,lookup,64,flat,thin,317.491,0.7955
+Neoverse-N2,u32,lookup,64,btree,full,317.014,0.681
+Neoverse-N2,u32,lookup,64,btree,thin,317.272,0.6755
+Neoverse-N2,u32,lookup,64,tree,full,315.997,0.606
+Neoverse-N2,u32,lookup,64,tree,thin,316.326,0.6065
+Neoverse-N2,u32,lookup,512,flat,full,6111.512,1.187
+Neoverse-N2,u32,lookup,512,flat,thin,6253.39,1.2155
+Neoverse-N2,u32,lookup,512,btree,full,6121.555,1.1005
+Neoverse-N2,u32,lookup,512,btree,thin,6267.524,1.133
+Neoverse-N2,u32,lookup,512,tree,full,6060.216,0.566
+Neoverse-N2,u32,lookup,512,tree,thin,6282.96,0.588
+Neoverse-N2,u32,lookup,4096,flat,full,133934.438,2.382
+Neoverse-N2,u32,lookup,4096,flat,thin,127912.562,2.2775
+Neoverse-N2,u32,lookup,4096,btree,full,130703.188,0.8115
+Neoverse-N2,u32,lookup,4096,btree,thin,125726.094,0.7825
+Neoverse-N2,u32,lookup,4096,tree,full,130147.344,0.783
+Neoverse-N2,u32,lookup,4096,tree,thin,125453.219,0.7705
+Neoverse-N2,u32,lookup,32768,flat,full,1437504.0,1.46
+Neoverse-N2,u32,lookup,32768,flat,thin,1446063.5,1.47
+Neoverse-N2,u32,lookup,32768,btree,full,1443134.5,0.77
+Neoverse-N2,u32,lookup,32768,btree,thin,1442403.5,0.765
+Neoverse-N2,u32,lookup,32768,tree,full,1450655.5,0.8025
+Neoverse-N2,u32,lookup,32768,tree,thin,1457918.5,0.801
+Neoverse-N2,u32,scan,64,flat,full,43.866,0.9035
+Neoverse-N2,u32,scan,64,flat,thin,43.665,0.9
+Neoverse-N2,u32,scan,64,btree,full,43.655,0.45
+Neoverse-N2,u32,scan,64,btree,thin,43.588,0.4505
+Neoverse-N2,u32,scan,64,tree,full,43.584,0.3425
+Neoverse-N2,u32,scan,64,tree,thin,43.595,0.3425
+Neoverse-N2,u32,scan,512,flat,full,760.216,2.536
+Neoverse-N2,u32,scan,512,flat,thin,761.507,2.546
+Neoverse-N2,u32,scan,512,btree,full,759.945,0.892
+Neoverse-N2,u32,scan,512,btree,thin,762.904,0.8995
+Neoverse-N2,u32,scan,512,tree,full,758.529,0.716
+Neoverse-N2,u32,scan,512,tree,thin,767.422,0.726
+Neoverse-N2,u32,scan,4096,flat,full,6943.693,3.0685
+Neoverse-N2,u32,scan,4096,flat,thin,6945.111,3.0615
+Neoverse-N2,u32,scan,4096,btree,full,6998.969,0.905
+Neoverse-N2,u32,scan,4096,btree,thin,6994.764,0.9045
+Neoverse-N2,u32,scan,4096,tree,full,6913.125,0.7525
+Neoverse-N2,u32,scan,4096,tree,thin,6913.816,0.752
+Neoverse-N2,u32,scan,32768,flat,full,65866.031,3.5935
+Neoverse-N2,u32,scan,32768,flat,thin,66015.062,3.599
+Neoverse-N2,u32,scan,32768,btree,full,65683.219,0.899
+Neoverse-N2,u32,scan,32768,btree,thin,65703.828,0.8935
+Neoverse-N2,u32,scan,32768,tree,full,65309.031,0.8255
+Neoverse-N2,u32,scan,32768,tree,thin,65341.906,0.8285
+Neoverse-N2,u32,drain,64,flat,full,111.154,0.2765
+Neoverse-N2,u32,drain,64,flat,thin,109.944,0.274
+Neoverse-N2,u32,drain,64,btree,full,110.898,0.09
+Neoverse-N2,u32,drain,64,btree,thin,109.613,0.0885
+Neoverse-N2,u32,drain,64,tree,full,116.776,0.451
+Neoverse-N2,u32,drain,64,tree,thin,111.288,0.424
+Neoverse-N2,u32,drain,512,flat,full,2885.438,0.2
+Neoverse-N2,u32,drain,512,flat,thin,2796.938,0.194
+Neoverse-N2,u32,drain,512,btree,full,2787.516,0.258
+Neoverse-N2,u32,drain,512,btree,thin,2864.423,0.2655
+Neoverse-N2,u32,drain,512,tree,full,2826.672,0.634
+Neoverse-N2,u32,drain,512,tree,thin,2736.688,0.615
+Neoverse-N2,u32,drain,4096,flat,full,33035.75,0.037
+Neoverse-N2,u32,drain,4096,flat,thin,33196.25,0.037
+Neoverse-N2,u32,drain,4096,btree,full,33317.25,0.3545
+Neoverse-N2,u32,drain,4096,btree,thin,33671.5,0.3585
+Neoverse-N2,u32,drain,4096,tree,full,33277.125,0.6565
+Neoverse-N2,u32,drain,4096,tree,thin,33509.0,0.6585
+Neoverse-N2,u32,drain,32768,flat,full,294689.0,0.003
+Neoverse-N2,u32,drain,32768,flat,thin,296074.0,0.003
+Neoverse-N2,u32,drain,32768,btree,full,296971.0,0.3725
+Neoverse-N2,u32,drain,32768,btree,thin,295685.0,0.369
+Neoverse-N2,u32,drain,32768,tree,full,296410.0,0.659
+Neoverse-N2,u32,drain,32768,tree,thin,293087.0,0.642

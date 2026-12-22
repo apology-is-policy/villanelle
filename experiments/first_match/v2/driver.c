@@ -16,12 +16,12 @@
  * sum of the codes of all searches, wrapping. A code is the value + 1 for a
  * hit, 0 for a miss, and 1,000,000 + the length of the reason for a failure.
  */
-#include <malloc/malloc.h>
+#include "host.h"
+
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
 
 #include "module.h"
 
@@ -131,7 +131,7 @@ int main(int argc, char **argv) {
     }
 
     uint64_t sum = 0;
-    uint64_t start = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+    uint64_t start = nanoseconds();
     if (valid) {
         for (uint64_t r = 0; r < repetitions; r++) {
             const uint32_t *hit = NULL;
@@ -158,7 +158,7 @@ int main(int argc, char **argv) {
             }
         }
     }
-    uint64_t elapsed = clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - start;
+    uint64_t elapsed = nanoseconds() - start;
     printf("%.3f,%llu,%llu,%llu,%llu,%s,%llu\n", (double)elapsed / (double)repetitions,
            (unsigned long long)counted_calls, (unsigned long long)counted_peak,
            (unsigned long long)counted_bytes, (unsigned long long)first_code, first_reason,
