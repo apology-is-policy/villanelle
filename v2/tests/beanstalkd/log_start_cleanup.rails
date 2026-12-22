@@ -4,7 +4,7 @@ import "../../applications/beanstalkd/log_live.rails" as live
 import "../../applications/beanstalkd/log_start_cleanup.rails" as cleanup
 import "../../applications/beanstalkd/session.rails" as session
 
-control change(common: &cell<session.queue>, group: &cell<journal.journal>, damage: u8)
+pub control change(common: &cell<session.queue>, group: &cell<journal.journal>, damage: u8)
     ■ changed
 │ q: &~session.queue := ~open(common)
 │ ? damage = 1 → q.files.current ← 99

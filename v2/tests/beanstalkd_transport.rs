@@ -1163,3 +1163,12 @@ fn keep_the_first_failed_file_and_every_later_file_before_serving() {
         26,
     );
 }
+
+#[test]
+fn publish_a_deferred_cleanup_but_close_the_writers_on_inconsistency() {
+    check_transport(
+        "tests/beanstalkd/log_admit.rails",
+        include_str!("beanstalkd/log_admit.rails"),
+        39,
+    );
+}
