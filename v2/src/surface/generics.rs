@@ -161,6 +161,38 @@ fn name_of(decl: &TopDecl) -> Option<&str> {
     }
 }
 
+/// [U24] A template does not appear in the core. Reject a
+/// duplicate that involves one here, before replacing the
+/// template or losing a declaration from the check of its body.
+/// The core checks the other duplicates [C1].
+pub(super) fn take_templates(
+    instances: &mut Instances,
+    decls: &[TopDecl],
+    files: &[Option<String>],
+) -> Result<Vec<bool>, Error> {
+    let mut seen = HashMap::new();
+    let mut templates = Vec::with_capacity(decls.len());
+    for (index, decl) in decls.iter().enumerate() {
+        if let Some(name) = name_of(decl) {
+            let data = is_data(decl);
+            let generic = !generics_of(decl).is_empty();
+            if let Some(first) = seen.insert((data, name), generic)
+                && (first || generic)
+            {
+                let what = if data { "type " } else { "" };
+                return Err(Error {
+                    line: super::modules::line_of(decl),
+                    clause: "C1",
+                    message: format!("{what}`{name}` is declared twice"),
+                }
+                .within(files[index].as_deref()));
+            }
+        }
+        templates.push(instances.add(decl, index));
+    }
+    Ok(templates)
+}
+
 fn is_data(decl: &TopDecl) -> bool {
     matches!(decl, TopDecl::Struct(..) | TopDecl::Variant(_))
 }
@@ -212,7 +244,7 @@ struct TraitScope<'a> {
 
 impl Instances {
     /// Takes `decl` as a template if it is generic, and says whether it is.
-    pub(super) fn add(&mut self, decl: &TopDecl, index: usize) -> bool {
+    fn add(&mut self, decl: &TopDecl, index: usize) -> bool {
         let generics = generics_of(decl);
         let Some(name) = name_of(decl) else {
             return false;

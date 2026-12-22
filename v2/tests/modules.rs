@@ -2095,3 +2095,48 @@ control seen() ■ ok
         refused_rs29(&entry, &library.replace(before, after), clause, message);
     }
 }
+
+#[test]
+fn the_core_cannot_see_a_duplicate_that_is_generic_rs32() {
+    let entry = "pub control sample() ■ answer {n: u32}\n│ ■ answer {7}\n╵";
+    let data = [
+        "pub struct mark<t> {v:t}",
+        "pub variant mark<t>: one {v:t}",
+        "pub copy struct mark {value: u32}",
+        "pub copy variant mark: first",
+    ];
+    let calls = [
+        "pub function mark<t>(x:&t): u32 := 7",
+        "pub control mark<t>(x:&t) ■ answer {n:u32}\n│ ■ answer {7}\n╵",
+        "pub control mark(x:u32) ■ answer {n:u32}\n│ ■ answer {x}\n╵",
+        "pub function mark(x:u32): u32 := x",
+    ];
+    for first in data.into_iter().chain(calls) {
+        for second in data.into_iter().chain(calls) {
+            let library = format!("{first}\n\n{second}");
+            if data.contains(&first) == data.contains(&second) {
+                refused_rs29(entry, &library, "C1", "is declared twice");
+            } else {
+                done_and_accepted_rs29(entry, &library);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_later_template_must_not_erase_a_faulty_body_rs32() {
+    let entry = "pub control sample() ■ answer {n: u32}
+│ x := 5
+│ ■ answer {unit.mark(x)}
+╵";
+    let valid = "pub function mark<t>(x:&t): u32 := 7";
+    let invalid = valid.replace(":= 7", ":= false");
+    done_and_accepted_rs29(entry, valid);
+    refused_rs29(entry, &invalid, "C1", "a bool stands where u32 is expected");
+    for pair in [
+        format!("{invalid}\n\n{valid}"),
+        format!("{valid}\n\n{invalid}"),
+    ] {
+        refused_rs29(entry, &pair, "C1", "is declared twice");
+    }
+}
