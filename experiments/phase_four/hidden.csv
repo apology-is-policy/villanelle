@@ -1,0 +1,555 @@
+run,machine,processor,case,hidden,at_0,at_16,at_32,at_48
+51138176727,ubuntu-24.04-1,INTEL(R) XEON(R) PLATINUM 8573C,stable_ordering same reverse/1024,none,13837.262,13667.141,13617.0,13798.891
+51138176727,ubuntu-24.04-1,INTEL(R) XEON(R) PLATINUM 8573C,stable_ordering same reverse/1024,every stop,12047.504,12527.875,12616.516,11992.434
+51138176727,ubuntu-24.04-1,INTEL(R) XEON(R) PLATINUM 8573C,stable_ordering same reverse/1024,Rust,13482.062,13481.262,13485.82,13540.996
+51138176727,ubuntu-24.04-1,INTEL(R) XEON(R) PLATINUM 8573C,stable_ordering same random/1024,none,45731.73,46739.562,46945.059,45939.383
+51138176727,ubuntu-24.04-1,INTEL(R) XEON(R) PLATINUM 8573C,stable_ordering same random/1024,every stop,44129.984,43849.25,43925.871,44146.227
+51138176727,ubuntu-24.04-1,INTEL(R) XEON(R) PLATINUM 8573C,stable_ordering same random/1024,Rust,47939.145,47865.367,47953.797,47940.574
+51138176727,ubuntu-24.04-1,INTEL(R) XEON(R) PLATINUM 8573C,stable_ordering same mixed/1024,none,13121.27,13610.824,13640.121,13135.629
+51138176727,ubuntu-24.04-1,INTEL(R) XEON(R) PLATINUM 8573C,stable_ordering same mixed/1024,every stop,12131.598,11676.477,11680.016,11979.297
+51138176727,ubuntu-24.04-1,INTEL(R) XEON(R) PLATINUM 8573C,stable_ordering same mixed/1024,Rust,14548.371,14549.371,14426.492,14564.145
+51138176727,ubuntu-24.04-1,INTEL(R) XEON(R) PLATINUM 8573C,stable_ordering same sorted/1024,none,399.949,410.051,401.309,403.719
+51138176727,ubuntu-24.04-1,INTEL(R) XEON(R) PLATINUM 8573C,stable_ordering same sorted/1024,every stop,398.68,396.93,410.738,402.215
+51138176727,ubuntu-24.04-1,INTEL(R) XEON(R) PLATINUM 8573C,stable_ordering same sorted/1024,Rust,406.406,393.066,401.496,402.348
+51138176727,ubuntu-24.04-1,INTEL(R) XEON(R) PLATINUM 8573C,partition kept full/4096,none,4028.926,4049.785,5112.531,4103.172
+51138176727,ubuntu-24.04-1,INTEL(R) XEON(R) PLATINUM 8573C,partition kept full/4096,every stop,4172.738,4076.801,5078.965,3992.129
+51138176727,ubuntu-24.04-1,INTEL(R) XEON(R) PLATINUM 8573C,partition kept full/4096,Rust,4241.492,4300.898,4234.641,4220.195
+51138176727,ubuntu-24.04-1,INTEL(R) XEON(R) PLATINUM 8573C,first_match find/4096-last,none,1358.075,1354.567,1353.908,1356.556
+51138176727,ubuntu-24.04-1,INTEL(R) XEON(R) PLATINUM 8573C,first_match find/4096-last,every stop,1794.466,1792.832,1795.961,1796.814
+51138176727,ubuntu-24.04-1,INTEL(R) XEON(R) PLATINUM 8573C,first_match find/4096-last,Rust,2669.438,2670.207,2668.77,2670.662
+51138176727,ubuntu-24.04-1,INTEL(R) XEON(R) PLATINUM 8573C,first_match find_valid/4096-last,none,64.438,66.268,64.557,65.036
+51138176727,ubuntu-24.04-1,INTEL(R) XEON(R) PLATINUM 8573C,first_match find_valid/4096-last,every stop,64.741,64.532,64.795,64.672
+51138176727,ubuntu-24.04-1,INTEL(R) XEON(R) PLATINUM 8573C,first_match find_valid/4096-last,Rust,97.045,97.001,97.009,97.387
+51138176727,ubuntu-24.04-2,AMD EPYC 9V74 80-Core Processor,stable_ordering same reverse/1024,none,11830.98,12459.098,12388.254,11808.293
+51138176727,ubuntu-24.04-2,AMD EPYC 9V74 80-Core Processor,stable_ordering same reverse/1024,every stop,10029.242,10329.727,10378.824,9892.238
+51138176727,ubuntu-24.04-2,AMD EPYC 9V74 80-Core Processor,stable_ordering same reverse/1024,Rust,10297.461,10393.816,10332.125,10391.43
+51138176727,ubuntu-24.04-2,AMD EPYC 9V74 80-Core Processor,stable_ordering same random/1024,none,35972.051,37304.07,37249.379,36073.605
+51138176727,ubuntu-24.04-2,AMD EPYC 9V74 80-Core Processor,stable_ordering same random/1024,every stop,35146.016,34450.848,34450.652,34455.383
+51138176727,ubuntu-24.04-2,AMD EPYC 9V74 80-Core Processor,stable_ordering same random/1024,Rust,36992.934,36927.977,36919.762,36881.227
+51138176727,ubuntu-24.04-2,AMD EPYC 9V74 80-Core Processor,stable_ordering same mixed/1024,none,10505.613,11212.328,11239.984,10506.121
+51138176727,ubuntu-24.04-2,AMD EPYC 9V74 80-Core Processor,stable_ordering same mixed/1024,every stop,9401.277,9175.238,9165.887,9188.93
+51138176727,ubuntu-24.04-2,AMD EPYC 9V74 80-Core Processor,stable_ordering same mixed/1024,Rust,10732.324,10645.555,10644.617,10709.441
+51138176727,ubuntu-24.04-2,AMD EPYC 9V74 80-Core Processor,stable_ordering same sorted/1024,none,390.266,422.465,514.203,356.543
+51138176727,ubuntu-24.04-2,AMD EPYC 9V74 80-Core Processor,stable_ordering same sorted/1024,every stop,359.164,368.441,411.938,379.078
+51138176727,ubuntu-24.04-2,AMD EPYC 9V74 80-Core Processor,stable_ordering same sorted/1024,Rust,392.496,419.297,409.828,457.008
+51138176727,ubuntu-24.04-2,AMD EPYC 9V74 80-Core Processor,partition kept full/4096,none,3517.613,3603.051,4373.414,3500.707
+51138176727,ubuntu-24.04-2,AMD EPYC 9V74 80-Core Processor,partition kept full/4096,every stop,3494.645,3643.266,4405.57,3559.703
+51138176727,ubuntu-24.04-2,AMD EPYC 9V74 80-Core Processor,partition kept full/4096,Rust,3802.121,3752.598,3776.812,3746.688
+51138176727,ubuntu-24.04-2,AMD EPYC 9V74 80-Core Processor,first_match find/4096-last,none,1130.055,1131.745,1132.801,1128.548
+51138176727,ubuntu-24.04-2,AMD EPYC 9V74 80-Core Processor,first_match find/4096-last,every stop,1708.06,1691.268,1691.139,1709.283
+51138176727,ubuntu-24.04-2,AMD EPYC 9V74 80-Core Processor,first_match find/4096-last,Rust,2244.025,2243.957,2249.511,2246.071
+51138176727,ubuntu-24.04-2,AMD EPYC 9V74 80-Core Processor,first_match find_valid/4096-last,none,55.624,54.539,55.772,54.75
+51138176727,ubuntu-24.04-2,AMD EPYC 9V74 80-Core Processor,first_match find_valid/4096-last,every stop,55.107,54.606,54.497,55.612
+51138176727,ubuntu-24.04-2,AMD EPYC 9V74 80-Core Processor,first_match find_valid/4096-last,Rust,74.64,73.081,73.502,75.443
+51138176727,ubuntu-24.04-3,AMD EPYC 7763 64-Core Processor,stable_ordering same reverse/1024,none,14585.711,15448.336,15372.18,14601.211
+51138176727,ubuntu-24.04-3,AMD EPYC 7763 64-Core Processor,stable_ordering same reverse/1024,every stop,12562.871,12875.84,12870.637,12419.672
+51138176727,ubuntu-24.04-3,AMD EPYC 7763 64-Core Processor,stable_ordering same reverse/1024,Rust,13534.355,13552.863,13555.879,13555.957
+51138176727,ubuntu-24.04-3,AMD EPYC 7763 64-Core Processor,stable_ordering same random/1024,none,41631.215,43283.793,43348.051,41693.438
+51138176727,ubuntu-24.04-3,AMD EPYC 7763 64-Core Processor,stable_ordering same random/1024,every stop,40053.934,39981.531,40059.137,40006.891
+51138176727,ubuntu-24.04-3,AMD EPYC 7763 64-Core Processor,stable_ordering same random/1024,Rust,42535.566,42520.656,42578.93,42476.941
+51138176727,ubuntu-24.04-3,AMD EPYC 7763 64-Core Processor,stable_ordering same mixed/1024,none,14507.285,15146.406,15316.137,14157.258
+51138176727,ubuntu-24.04-3,AMD EPYC 7763 64-Core Processor,stable_ordering same mixed/1024,every stop,12995.438,12471.375,12370.363,12944.445
+51138176727,ubuntu-24.04-3,AMD EPYC 7763 64-Core Processor,stable_ordering same mixed/1024,Rust,15425.301,15351.879,15410.777,15404.32
+51138176727,ubuntu-24.04-3,AMD EPYC 7763 64-Core Processor,stable_ordering same sorted/1024,none,412.801,441.723,406.188,405.367
+51138176727,ubuntu-24.04-3,AMD EPYC 7763 64-Core Processor,stable_ordering same sorted/1024,every stop,348.227,413.855,371.32,453.582
+51138176727,ubuntu-24.04-3,AMD EPYC 7763 64-Core Processor,stable_ordering same sorted/1024,Rust,349.91,355.191,375.855,361.223
+51138176727,ubuntu-24.04-3,AMD EPYC 7763 64-Core Processor,partition kept full/4096,none,4204.492,4059.453,5142.77,4114.715
+51138176727,ubuntu-24.04-3,AMD EPYC 7763 64-Core Processor,partition kept full/4096,every stop,4168.328,4158.664,5164.133,4205.508
+51138176727,ubuntu-24.04-3,AMD EPYC 7763 64-Core Processor,partition kept full/4096,Rust,4537.121,4508.711,4540.449,4551.793
+51138176727,ubuntu-24.04-3,AMD EPYC 7763 64-Core Processor,first_match find/4096-last,none,1292.318,1288.43,1289.552,1286.488
+51138176727,ubuntu-24.04-3,AMD EPYC 7763 64-Core Processor,first_match find/4096-last,every stop,1924.043,1978.323,1974.763,1925.323
+51138176727,ubuntu-24.04-3,AMD EPYC 7763 64-Core Processor,first_match find/4096-last,Rust,2562.991,2564.559,2569.961,2558.476
+51138176727,ubuntu-24.04-3,AMD EPYC 7763 64-Core Processor,first_match find_valid/4096-last,none,70.267,70.691,71.389,69.454
+51138176727,ubuntu-24.04-3,AMD EPYC 7763 64-Core Processor,first_match find_valid/4096-last,every stop,71.169,69.658,71.39,71.328
+51138176727,ubuntu-24.04-3,AMD EPYC 7763 64-Core Processor,first_match find_valid/4096-last,Rust,88.909,88.906,88.923,88.78
+51138176727,ubuntu-24.04-4,AMD EPYC 9V74 80-Core Processor,stable_ordering same reverse/1024,none,11864.039,12573.141,12463.875,11840.688
+51138176727,ubuntu-24.04-4,AMD EPYC 9V74 80-Core Processor,stable_ordering same reverse/1024,every stop,10043.723,10376.133,10446.547,9929.219
+51138176727,ubuntu-24.04-4,AMD EPYC 9V74 80-Core Processor,stable_ordering same reverse/1024,Rust,10302.117,10420.223,10375.547,10381.961
+51138176727,ubuntu-24.04-4,AMD EPYC 9V74 80-Core Processor,stable_ordering same random/1024,none,36016.895,37385.723,37408.645,36153.074
+51138176727,ubuntu-24.04-4,AMD EPYC 9V74 80-Core Processor,stable_ordering same random/1024,every stop,35157.887,34517.055,34522.18,34510.52
+51138176727,ubuntu-24.04-4,AMD EPYC 9V74 80-Core Processor,stable_ordering same random/1024,Rust,36962.52,37007.785,36979.77,37015.691
+51138176727,ubuntu-24.04-4,AMD EPYC 9V74 80-Core Processor,stable_ordering same mixed/1024,none,10497.445,11198.25,11268.391,10591.332
+51138176727,ubuntu-24.04-4,AMD EPYC 9V74 80-Core Processor,stable_ordering same mixed/1024,every stop,9425.895,9247.621,9248.129,9130.453
+51138176727,ubuntu-24.04-4,AMD EPYC 9V74 80-Core Processor,stable_ordering same mixed/1024,Rust,10686.914,10689.258,10730.223,10738.402
+51138176727,ubuntu-24.04-4,AMD EPYC 9V74 80-Core Processor,stable_ordering same sorted/1024,none,374.66,435.176,377.902,373.68
+51138176727,ubuntu-24.04-4,AMD EPYC 9V74 80-Core Processor,stable_ordering same sorted/1024,every stop,389.211,343.398,361.434,406.188
+51138176727,ubuntu-24.04-4,AMD EPYC 9V74 80-Core Processor,stable_ordering same sorted/1024,Rust,293.297,370.793,422.398,386.754
+51138176727,ubuntu-24.04-4,AMD EPYC 9V74 80-Core Processor,partition kept full/4096,none,3474.762,3606.051,4427.113,3539.234
+51138176727,ubuntu-24.04-4,AMD EPYC 9V74 80-Core Processor,partition kept full/4096,every stop,3560.438,3598.852,4412.406,3561.57
+51138176727,ubuntu-24.04-4,AMD EPYC 9V74 80-Core Processor,partition kept full/4096,Rust,3793.578,3802.926,3775.625,3811.77
+51138176727,ubuntu-24.04-4,AMD EPYC 9V74 80-Core Processor,first_match find/4096-last,none,1128.022,1134.898,1133.702,1127.816
+51138176727,ubuntu-24.04-4,AMD EPYC 9V74 80-Core Processor,first_match find/4096-last,every stop,1709.644,1696.797,1691.644,1710.925
+51138176727,ubuntu-24.04-4,AMD EPYC 9V74 80-Core Processor,first_match find/4096-last,Rust,2246.645,2245.948,2245.337,2244.958
+51138176727,ubuntu-24.04-4,AMD EPYC 9V74 80-Core Processor,first_match find_valid/4096-last,none,54.724,54.511,55.783,54.81
+51138176727,ubuntu-24.04-4,AMD EPYC 9V74 80-Core Processor,first_match find_valid/4096-last,every stop,54.586,55.038,55.055,55.912
+51138176727,ubuntu-24.04-4,AMD EPYC 9V74 80-Core Processor,first_match find_valid/4096-last,Rust,72.364,73.957,77.003,73.249
+51138176727,ubuntu-24.04-5,AMD EPYC 9V45 96-Core Processor,stable_ordering same reverse/1024,none,9580.906,8656.512,8626.777,8880.207
+51138176727,ubuntu-24.04-5,AMD EPYC 9V45 96-Core Processor,stable_ordering same reverse/1024,every stop,7133.406,7406.312,7325.918,7294.699
+51138176727,ubuntu-24.04-5,AMD EPYC 9V45 96-Core Processor,stable_ordering same reverse/1024,Rust,7056.855,7094.922,7051.926,7219.875
+51138176727,ubuntu-24.04-5,AMD EPYC 9V45 96-Core Processor,stable_ordering same random/1024,none,34815.703,34876.109,34953.215,33064.621
+51138176727,ubuntu-24.04-5,AMD EPYC 9V45 96-Core Processor,stable_ordering same random/1024,every stop,32880.258,32269.613,32538.258,34657.613
+51138176727,ubuntu-24.04-5,AMD EPYC 9V45 96-Core Processor,stable_ordering same random/1024,Rust,32244.594,32462.652,32433.0,33026.031
+51138176727,ubuntu-24.04-5,AMD EPYC 9V45 96-Core Processor,stable_ordering same mixed/1024,none,8775.559,8260.055,8153.023,8609.879
+51138176727,ubuntu-24.04-5,AMD EPYC 9V45 96-Core Processor,stable_ordering same mixed/1024,every stop,6752.48,6504.258,6575.848,6828.727
+51138176727,ubuntu-24.04-5,AMD EPYC 9V45 96-Core Processor,stable_ordering same mixed/1024,Rust,7794.402,7811.148,7830.98,7944.43
+51138176727,ubuntu-24.04-5,AMD EPYC 9V45 96-Core Processor,stable_ordering same sorted/1024,none,262.465,261.605,271.23,261.172
+51138176727,ubuntu-24.04-5,AMD EPYC 9V45 96-Core Processor,stable_ordering same sorted/1024,every stop,260.82,265.477,266.961,270.484
+51138176727,ubuntu-24.04-5,AMD EPYC 9V45 96-Core Processor,stable_ordering same sorted/1024,Rust,257.102,257.18,256.473,256.867
+51138176727,ubuntu-24.04-5,AMD EPYC 9V45 96-Core Processor,partition kept full/4096,none,2321.453,2385.844,2898.648,2868.328
+51138176727,ubuntu-24.04-5,AMD EPYC 9V45 96-Core Processor,partition kept full/4096,every stop,2276.738,2557.004,2885.543,2890.352
+51138176727,ubuntu-24.04-5,AMD EPYC 9V45 96-Core Processor,partition kept full/4096,Rust,2236.148,2244.836,2246.203,2225.707
+51138176727,ubuntu-24.04-5,AMD EPYC 9V45 96-Core Processor,first_match find/4096-last,none,931.963,932.84,927.416,931.271
+51138176727,ubuntu-24.04-5,AMD EPYC 9V45 96-Core Processor,first_match find/4096-last,every stop,998.755,1008.888,995.66,992.524
+51138176727,ubuntu-24.04-5,AMD EPYC 9V45 96-Core Processor,first_match find/4096-last,Rust,1205.0,1014.458,1026.927,1012.1
+51138176727,ubuntu-24.04-5,AMD EPYC 9V45 96-Core Processor,first_match find_valid/4096-last,none,33.071,32.343,32.016,32.032
+51138176727,ubuntu-24.04-5,AMD EPYC 9V45 96-Core Processor,first_match find_valid/4096-last,every stop,31.706,31.887,31.785,31.793
+51138176727,ubuntu-24.04-5,AMD EPYC 9V45 96-Core Processor,first_match find_valid/4096-last,Rust,32.318,32.125,31.856,31.622
+51138176727,ubuntu-24.04-6,AMD EPYC 7763 64-Core Processor,stable_ordering same reverse/1024,none,14608.137,15282.168,15347.992,14724.328
+51138176727,ubuntu-24.04-6,AMD EPYC 7763 64-Core Processor,stable_ordering same reverse/1024,every stop,12604.359,12935.875,12784.07,12325.168
+51138176727,ubuntu-24.04-6,AMD EPYC 7763 64-Core Processor,stable_ordering same reverse/1024,Rust,13538.211,13567.035,13537.621,13567.793
+51138176727,ubuntu-24.04-6,AMD EPYC 7763 64-Core Processor,stable_ordering same random/1024,none,41574.473,43380.297,43277.02,41645.66
+51138176727,ubuntu-24.04-6,AMD EPYC 7763 64-Core Processor,stable_ordering same random/1024,every stop,39999.816,40025.484,39960.055,40027.953
+51138176727,ubuntu-24.04-6,AMD EPYC 7763 64-Core Processor,stable_ordering same random/1024,Rust,42446.352,42571.242,42509.059,42578.906
+51138176727,ubuntu-24.04-6,AMD EPYC 7763 64-Core Processor,stable_ordering same mixed/1024,none,14416.684,15280.328,15245.145,14129.43
+51138176727,ubuntu-24.04-6,AMD EPYC 7763 64-Core Processor,stable_ordering same mixed/1024,every stop,12932.902,12341.488,12401.285,12956.148
+51138176727,ubuntu-24.04-6,AMD EPYC 7763 64-Core Processor,stable_ordering same mixed/1024,Rust,15456.305,15415.5,15372.645,15425.195
+51138176727,ubuntu-24.04-6,AMD EPYC 7763 64-Core Processor,stable_ordering same sorted/1024,none,422.738,542.418,487.863,377.5
+51138176727,ubuntu-24.04-6,AMD EPYC 7763 64-Core Processor,stable_ordering same sorted/1024,every stop,342.789,431.82,353.16,353.199
+51138176727,ubuntu-24.04-6,AMD EPYC 7763 64-Core Processor,stable_ordering same sorted/1024,Rust,367.875,339.816,335.469,375.078
+51138176727,ubuntu-24.04-6,AMD EPYC 7763 64-Core Processor,partition kept full/4096,none,4120.023,4043.988,5151.633,4118.887
+51138176727,ubuntu-24.04-6,AMD EPYC 7763 64-Core Processor,partition kept full/4096,every stop,4163.738,4049.23,5187.602,4176.695
+51138176727,ubuntu-24.04-6,AMD EPYC 7763 64-Core Processor,partition kept full/4096,Rust,4541.758,4523.875,4569.234,4523.523
+51138176727,ubuntu-24.04-6,AMD EPYC 7763 64-Core Processor,first_match find/4096-last,none,1287.608,1287.474,1289.986,1285.918
+51138176727,ubuntu-24.04-6,AMD EPYC 7763 64-Core Processor,first_match find/4096-last,every stop,1922.626,1976.169,1975.925,1927.522
+51138176727,ubuntu-24.04-6,AMD EPYC 7763 64-Core Processor,first_match find/4096-last,Rust,2560.016,2563.265,2561.976,2562.073
+51138176727,ubuntu-24.04-6,AMD EPYC 7763 64-Core Processor,first_match find_valid/4096-last,none,71.688,71.753,72.563,71.71
+51138176727,ubuntu-24.04-6,AMD EPYC 7763 64-Core Processor,first_match find_valid/4096-last,every stop,73.166,70.766,70.887,71.34
+51138176727,ubuntu-24.04-6,AMD EPYC 7763 64-Core Processor,first_match find_valid/4096-last,Rust,88.59,88.68,88.934,88.744
+51138176727,ubuntu-24.04-7,Intel(R) Xeon(R) 6975P-C,stable_ordering same reverse/1024,none,11100.355,11187.738,11034.262,11169.004
+51138176727,ubuntu-24.04-7,Intel(R) Xeon(R) 6975P-C,stable_ordering same reverse/1024,every stop,9815.344,9948.906,9920.621,9851.891
+51138176727,ubuntu-24.04-7,Intel(R) Xeon(R) 6975P-C,stable_ordering same reverse/1024,Rust,10986.594,10959.457,10978.078,10952.633
+51138176727,ubuntu-24.04-7,Intel(R) Xeon(R) 6975P-C,stable_ordering same random/1024,none,35928.23,36910.414,37079.098,35968.836
+51138176727,ubuntu-24.04-7,Intel(R) Xeon(R) 6975P-C,stable_ordering same random/1024,every stop,34870.711,34519.672,34504.871,34857.398
+51138176727,ubuntu-24.04-7,Intel(R) Xeon(R) 6975P-C,stable_ordering same random/1024,Rust,40052.457,40005.434,40089.727,39994.539
+51138176727,ubuntu-24.04-7,Intel(R) Xeon(R) 6975P-C,stable_ordering same mixed/1024,none,10915.336,11693.836,11743.703,11033.859
+51138176727,ubuntu-24.04-7,Intel(R) Xeon(R) 6975P-C,stable_ordering same mixed/1024,every stop,10256.457,9725.84,9770.105,9999.473
+51138176727,ubuntu-24.04-7,Intel(R) Xeon(R) 6975P-C,stable_ordering same mixed/1024,Rust,12374.281,12291.016,12429.18,12333.918
+51138176727,ubuntu-24.04-7,Intel(R) Xeon(R) 6975P-C,stable_ordering same sorted/1024,none,340.754,335.93,335.797,338.758
+51138176727,ubuntu-24.04-7,Intel(R) Xeon(R) 6975P-C,stable_ordering same sorted/1024,every stop,341.688,343.734,335.262,336.199
+51138176727,ubuntu-24.04-7,Intel(R) Xeon(R) 6975P-C,stable_ordering same sorted/1024,Rust,326.008,326.113,323.941,326.125
+51138176727,ubuntu-24.04-7,Intel(R) Xeon(R) 6975P-C,partition kept full/4096,none,3172.461,3236.332,3269.188,3169.691
+51138176727,ubuntu-24.04-7,Intel(R) Xeon(R) 6975P-C,partition kept full/4096,every stop,3172.984,3192.984,3233.746,3223.996
+51138176727,ubuntu-24.04-7,Intel(R) Xeon(R) 6975P-C,partition kept full/4096,Rust,2887.086,2886.859,2849.402,2860.988
+51138176727,ubuntu-24.04-7,Intel(R) Xeon(R) 6975P-C,first_match find/4096-last,none,1079.747,1077.895,1077.859,1079.034
+51138176727,ubuntu-24.04-7,Intel(R) Xeon(R) 6975P-C,first_match find/4096-last,every stop,1434.263,1434.546,1434.33,1434.919
+51138176727,ubuntu-24.04-7,Intel(R) Xeon(R) 6975P-C,first_match find/4096-last,Rust,1088.184,1087.645,1088.838,1088.062
+51138176727,ubuntu-24.04-7,Intel(R) Xeon(R) 6975P-C,first_match find_valid/4096-last,none,64.108,61.554,61.465,63.701
+51138176727,ubuntu-24.04-7,Intel(R) Xeon(R) 6975P-C,first_match find_valid/4096-last,every stop,62.286,63.302,63.524,62.184
+51138176727,ubuntu-24.04-7,Intel(R) Xeon(R) 6975P-C,first_match find_valid/4096-last,Rust,63.185,63.331,63.125,63.173
+51138176727,ubuntu-24.04-8,Intel(R) Xeon(R) 6975P-C,stable_ordering same reverse/1024,none,11059.816,11264.48,11197.078,11050.375
+51138176727,ubuntu-24.04-8,Intel(R) Xeon(R) 6975P-C,stable_ordering same reverse/1024,every stop,9783.559,9962.07,9926.113,9813.469
+51138176727,ubuntu-24.04-8,Intel(R) Xeon(R) 6975P-C,stable_ordering same reverse/1024,Rust,10895.496,10987.785,10922.797,10876.633
+51138176727,ubuntu-24.04-8,Intel(R) Xeon(R) 6975P-C,stable_ordering same random/1024,none,35746.492,36878.504,36764.402,35891.445
+51138176727,ubuntu-24.04-8,Intel(R) Xeon(R) 6975P-C,stable_ordering same random/1024,every stop,34711.23,34420.078,34382.863,34718.895
+51138176727,ubuntu-24.04-8,Intel(R) Xeon(R) 6975P-C,stable_ordering same random/1024,Rust,39813.562,39753.93,39841.84,39782.262
+51138176727,ubuntu-24.04-8,Intel(R) Xeon(R) 6975P-C,stable_ordering same mixed/1024,none,10880.852,11767.656,11684.121,11103.395
+51138176727,ubuntu-24.04-8,Intel(R) Xeon(R) 6975P-C,stable_ordering same mixed/1024,every stop,10254.965,9705.117,9682.625,9959.352
+51138176727,ubuntu-24.04-8,Intel(R) Xeon(R) 6975P-C,stable_ordering same mixed/1024,Rust,12355.074,12374.328,12336.059,12381.051
+51138176727,ubuntu-24.04-8,Intel(R) Xeon(R) 6975P-C,stable_ordering same sorted/1024,none,334.355,333.996,333.59,337.316
+51138176727,ubuntu-24.04-8,Intel(R) Xeon(R) 6975P-C,stable_ordering same sorted/1024,every stop,336.523,333.973,332.199,336.066
+51138176727,ubuntu-24.04-8,Intel(R) Xeon(R) 6975P-C,stable_ordering same sorted/1024,Rust,324.809,329.461,324.992,332.457
+51138176727,ubuntu-24.04-8,Intel(R) Xeon(R) 6975P-C,partition kept full/4096,none,3165.324,3216.641,3222.824,3165.109
+51138176727,ubuntu-24.04-8,Intel(R) Xeon(R) 6975P-C,partition kept full/4096,every stop,3187.02,3187.34,3190.57,3176.242
+51138176727,ubuntu-24.04-8,Intel(R) Xeon(R) 6975P-C,partition kept full/4096,Rust,2866.746,2888.906,2877.488,2837.086
+51138176727,ubuntu-24.04-8,Intel(R) Xeon(R) 6975P-C,first_match find/4096-last,none,1073.973,1073.338,1072.531,1074.102
+51138176727,ubuntu-24.04-8,Intel(R) Xeon(R) 6975P-C,first_match find/4096-last,every stop,1428.506,1426.425,1427.055,1427.417
+51138176727,ubuntu-24.04-8,Intel(R) Xeon(R) 6975P-C,first_match find/4096-last,Rust,1084.155,1083.284,1082.26,1082.774
+51138176727,ubuntu-24.04-8,Intel(R) Xeon(R) 6975P-C,first_match find_valid/4096-last,none,63.387,61.124,61.13,63.528
+51138176727,ubuntu-24.04-8,Intel(R) Xeon(R) 6975P-C,first_match find_valid/4096-last,every stop,61.899,63.152,63.049,61.919
+51138176727,ubuntu-24.04-8,Intel(R) Xeon(R) 6975P-C,first_match find_valid/4096-last,Rust,62.895,62.907,62.824,62.921
+51138176727,ubuntu-24.04-arm-1,Neoverse-N2,stable_ordering same reverse/1024,none,13648.469,14014.281,13450.062,14020.625
+51138176727,ubuntu-24.04-arm-1,Neoverse-N2,stable_ordering same reverse/1024,every stop,11532.219,11723.875,11570.75,11806.438
+51138176727,ubuntu-24.04-arm-1,Neoverse-N2,stable_ordering same reverse/1024,Rust,12985.746,13023.867,12892.785,12980.152
+51138176727,ubuntu-24.04-arm-1,Neoverse-N2,stable_ordering same random/1024,none,31214.969,31477.469,31141.875,31296.062
+51138176727,ubuntu-24.04-arm-1,Neoverse-N2,stable_ordering same random/1024,every stop,29348.406,29374.438,29161.5,29172.0
+51138176727,ubuntu-24.04-arm-1,Neoverse-N2,stable_ordering same random/1024,Rust,32774.816,32792.281,32706.91,32841.938
+51138176727,ubuntu-24.04-arm-1,Neoverse-N2,stable_ordering same mixed/1024,none,12841.656,13345.719,12636.969,13267.938
+51138176727,ubuntu-24.04-arm-1,Neoverse-N2,stable_ordering same mixed/1024,every stop,10612.812,11002.75,10751.188,11009.594
+51138176727,ubuntu-24.04-arm-1,Neoverse-N2,stable_ordering same mixed/1024,Rust,15046.578,15112.289,15087.324,15011.359
+51138176727,ubuntu-24.04-arm-1,Neoverse-N2,stable_ordering same sorted/1024,none,494.688,496.844,494.281,495.656
+51138176727,ubuntu-24.04-arm-1,Neoverse-N2,stable_ordering same sorted/1024,every stop,494.75,507.312,503.656,517.094
+51138176727,ubuntu-24.04-arm-1,Neoverse-N2,stable_ordering same sorted/1024,Rust,493.871,495.75,495.746,496.34
+51138176727,ubuntu-24.04-arm-1,Neoverse-N2,partition kept full/4096,none,4214.781,4055.688,4084.812,4076.594
+51138176727,ubuntu-24.04-arm-1,Neoverse-N2,partition kept full/4096,every stop,4018.344,4050.438,4071.719,4023.25
+51138176727,ubuntu-24.04-arm-1,Neoverse-N2,partition kept full/4096,Rust,6305.23,6292.855,6298.855,6293.887
+51138176727,ubuntu-24.04-arm-1,Neoverse-N2,first_match find/4096-last,none,1218.656,1219.693,1218.794,1219.735
+51138176727,ubuntu-24.04-arm-1,Neoverse-N2,first_match find/4096-last,every stop,1698.781,1820.58,1699.374,1820.662
+51138176727,ubuntu-24.04-arm-1,Neoverse-N2,first_match find/4096-last,Rust,1220.177,1220.378,1220.168,1220.081
+51138176727,ubuntu-24.04-arm-1,Neoverse-N2,first_match find_valid/4096-last,none,62.815,62.893,62.859,62.675
+51138176727,ubuntu-24.04-arm-1,Neoverse-N2,first_match find_valid/4096-last,every stop,60.138,60.14,60.155,60.071
+51138176727,ubuntu-24.04-arm-1,Neoverse-N2,first_match find_valid/4096-last,Rust,64.015,64.045,64.077,64.028
+51138176727,ubuntu-24.04-arm-2,Neoverse-N2,stable_ordering same reverse/1024,none,13647.125,14002.781,13396.375,14010.25
+51138176727,ubuntu-24.04-arm-2,Neoverse-N2,stable_ordering same reverse/1024,every stop,11476.875,11741.438,11537.625,11737.594
+51138176727,ubuntu-24.04-arm-2,Neoverse-N2,stable_ordering same reverse/1024,Rust,12940.586,12936.215,12917.398,12851.75
+51138176727,ubuntu-24.04-arm-2,Neoverse-N2,stable_ordering same random/1024,none,30980.938,31278.0,30954.125,31209.781
+51138176727,ubuntu-24.04-arm-2,Neoverse-N2,stable_ordering same random/1024,every stop,29145.531,29152.125,29093.938,29031.531
+51138176727,ubuntu-24.04-arm-2,Neoverse-N2,stable_ordering same random/1024,Rust,32740.617,32558.316,32623.219,32577.031
+51138176727,ubuntu-24.04-arm-2,Neoverse-N2,stable_ordering same mixed/1024,none,12767.156,13285.312,12637.938,13288.781
+51138176727,ubuntu-24.04-arm-2,Neoverse-N2,stable_ordering same mixed/1024,every stop,10497.312,10870.438,10785.688,10993.781
+51138176727,ubuntu-24.04-arm-2,Neoverse-N2,stable_ordering same mixed/1024,Rust,14984.594,15001.469,15047.09,15019.652
+51138176727,ubuntu-24.04-arm-2,Neoverse-N2,stable_ordering same sorted/1024,none,509.031,504.594,512.688,522.125
+51138176727,ubuntu-24.04-arm-2,Neoverse-N2,stable_ordering same sorted/1024,every stop,504.469,506.344,514.781,511.344
+51138176727,ubuntu-24.04-arm-2,Neoverse-N2,stable_ordering same sorted/1024,Rust,507.25,509.938,497.973,515.375
+51138176727,ubuntu-24.04-arm-2,Neoverse-N2,partition kept full/4096,none,4163.594,4041.156,4013.5,3915.844
+51138176727,ubuntu-24.04-arm-2,Neoverse-N2,partition kept full/4096,every stop,3961.969,3830.938,4094.844,4051.781
+51138176727,ubuntu-24.04-arm-2,Neoverse-N2,partition kept full/4096,Rust,6269.008,6255.262,6321.941,6277.637
+51138176727,ubuntu-24.04-arm-2,Neoverse-N2,first_match find/4096-last,none,1217.382,1218.46,1217.468,1218.42
+51138176727,ubuntu-24.04-arm-2,Neoverse-N2,first_match find/4096-last,every stop,1696.916,1818.655,1697.167,1818.967
+51138176727,ubuntu-24.04-arm-2,Neoverse-N2,first_match find/4096-last,Rust,1218.943,1218.962,1218.81,1218.754
+51138176727,ubuntu-24.04-arm-2,Neoverse-N2,first_match find_valid/4096-last,none,62.597,62.513,62.754,62.565
+51138176727,ubuntu-24.04-arm-2,Neoverse-N2,first_match find_valid/4096-last,every stop,59.86,59.89,59.889,59.912
+51138176727,ubuntu-24.04-arm-2,Neoverse-N2,first_match find_valid/4096-last,Rust,63.72,63.72,63.792,63.778
+51147823939,ubuntu-24.04-1,Intel(R) Xeon(R) 6975P-C,stable_ordering same reverse/1024,none,11126.758,11263.477,11206.789,11098.953
+51147823939,ubuntu-24.04-1,Intel(R) Xeon(R) 6975P-C,stable_ordering same reverse/1024,counted and given,9845.629,9976.109,9970.352,9884.664
+51147823939,ubuntu-24.04-1,Intel(R) Xeon(R) 6975P-C,stable_ordering same reverse/1024,Rust,10972.691,10992.371,10945.699,11019.199
+51147823939,ubuntu-24.04-1,Intel(R) Xeon(R) 6975P-C,stable_ordering same random/1024,none,35970.348,37046.062,37026.621,36058.027
+51147823939,ubuntu-24.04-1,Intel(R) Xeon(R) 6975P-C,stable_ordering same random/1024,counted and given,34818.941,34531.43,34551.02,34886.836
+51147823939,ubuntu-24.04-1,Intel(R) Xeon(R) 6975P-C,stable_ordering same random/1024,Rust,39985.23,39998.344,39954.719,39962.52
+51147823939,ubuntu-24.04-1,Intel(R) Xeon(R) 6975P-C,stable_ordering same mixed/1024,none,11005.219,11755.27,11690.191,11123.945
+51147823939,ubuntu-24.04-1,Intel(R) Xeon(R) 6975P-C,stable_ordering same mixed/1024,counted and given,10264.82,9802.734,9718.207,10052.027
+51147823939,ubuntu-24.04-1,Intel(R) Xeon(R) 6975P-C,stable_ordering same mixed/1024,Rust,12388.445,12329.848,12344.59,12498.043
+51147823939,ubuntu-24.04-1,Intel(R) Xeon(R) 6975P-C,stable_ordering same sorted/1024,none,332.664,331.961,330.684,333.43
+51147823939,ubuntu-24.04-1,Intel(R) Xeon(R) 6975P-C,stable_ordering same sorted/1024,counted and given,331.574,329.707,334.902,331.414
+51147823939,ubuntu-24.04-1,Intel(R) Xeon(R) 6975P-C,stable_ordering same sorted/1024,Rust,320.961,323.309,320.762,322.559
+51147823939,ubuntu-24.04-2,AMD EPYC 7763 64-Core Processor,stable_ordering same reverse/1024,none,15172.812,15487.582,15643.535,14871.742
+51147823939,ubuntu-24.04-2,AMD EPYC 7763 64-Core Processor,stable_ordering same reverse/1024,counted and given,12513.512,13492.371,13072.836,12754.785
+51147823939,ubuntu-24.04-2,AMD EPYC 7763 64-Core Processor,stable_ordering same reverse/1024,Rust,13779.648,13600.09,13633.789,13640.793
+51147823939,ubuntu-24.04-2,AMD EPYC 7763 64-Core Processor,stable_ordering same random/1024,none,41702.254,43286.777,43331.547,41790.074
+51147823939,ubuntu-24.04-2,AMD EPYC 7763 64-Core Processor,stable_ordering same random/1024,counted and given,40044.898,40074.918,40005.023,40112.41
+51147823939,ubuntu-24.04-2,AMD EPYC 7763 64-Core Processor,stable_ordering same random/1024,Rust,42617.66,42641.91,42595.512,42497.551
+51147823939,ubuntu-24.04-2,AMD EPYC 7763 64-Core Processor,stable_ordering same mixed/1024,none,14965.395,15262.238,15233.707,14327.289
+51147823939,ubuntu-24.04-2,AMD EPYC 7763 64-Core Processor,stable_ordering same mixed/1024,counted and given,13104.422,12463.969,12691.309,13194.082
+51147823939,ubuntu-24.04-2,AMD EPYC 7763 64-Core Processor,stable_ordering same mixed/1024,Rust,15727.102,15704.805,15725.664,16081.371
+51147823939,ubuntu-24.04-2,AMD EPYC 7763 64-Core Processor,stable_ordering same sorted/1024,none,478.004,460.352,421.137,464.305
+51147823939,ubuntu-24.04-2,AMD EPYC 7763 64-Core Processor,stable_ordering same sorted/1024,counted and given,380.789,508.527,500.309,455.5
+51147823939,ubuntu-24.04-2,AMD EPYC 7763 64-Core Processor,stable_ordering same sorted/1024,Rust,482.934,446.301,414.02,486.648
+51147823939,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,stable_ordering same reverse/1024,none,11067.258,11292.016,11141.367,11140.859
+51147823939,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,stable_ordering same reverse/1024,counted and given,9830.469,9970.625,9976.414,9810.473
+51147823939,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,stable_ordering same reverse/1024,Rust,10945.125,11039.773,10964.754,11024.758
+51147823939,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,stable_ordering same random/1024,none,35701.504,36891.195,36881.594,35960.547
+51147823939,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,stable_ordering same random/1024,counted and given,34676.988,34328.633,34438.52,34680.992
+51147823939,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,stable_ordering same random/1024,Rust,39769.426,39771.734,39938.305,39771.559
+51147823939,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,stable_ordering same mixed/1024,none,10979.914,11692.062,11727.469,11064.75
+51147823939,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,stable_ordering same mixed/1024,counted and given,10238.215,9718.387,9734.977,9946.25
+51147823939,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,stable_ordering same mixed/1024,Rust,12419.371,12307.141,12319.875,12475.543
+51147823939,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,stable_ordering same sorted/1024,none,344.555,338.93,341.898,343.742
+51147823939,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,stable_ordering same sorted/1024,counted and given,344.828,340.645,343.363,344.469
+51147823939,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,stable_ordering same sorted/1024,Rust,331.496,330.973,330.93,329.938
+51147823939,ubuntu-24.04-4,Intel(R) Xeon(R) 6975P-C,stable_ordering same reverse/1024,none,11114.508,11152.637,11171.086,11032.949
+51147823939,ubuntu-24.04-4,Intel(R) Xeon(R) 6975P-C,stable_ordering same reverse/1024,counted and given,9799.906,9837.391,9924.523,9876.469
+51147823939,ubuntu-24.04-4,Intel(R) Xeon(R) 6975P-C,stable_ordering same reverse/1024,Rust,10975.008,10995.68,10949.312,10952.324
+51147823939,ubuntu-24.04-4,Intel(R) Xeon(R) 6975P-C,stable_ordering same random/1024,none,35763.953,36877.426,36874.918,36002.215
+51147823939,ubuntu-24.04-4,Intel(R) Xeon(R) 6975P-C,stable_ordering same random/1024,counted and given,34655.582,34458.824,34330.066,34761.137
+51147823939,ubuntu-24.04-4,Intel(R) Xeon(R) 6975P-C,stable_ordering same random/1024,Rust,39804.242,39748.355,39804.426,39786.363
+51147823939,ubuntu-24.04-4,Intel(R) Xeon(R) 6975P-C,stable_ordering same mixed/1024,none,10932.504,11686.426,11724.402,11022.324
+51147823939,ubuntu-24.04-4,Intel(R) Xeon(R) 6975P-C,stable_ordering same mixed/1024,counted and given,10199.012,9696.969,9670.449,9969.02
+51147823939,ubuntu-24.04-4,Intel(R) Xeon(R) 6975P-C,stable_ordering same mixed/1024,Rust,12353.203,12258.898,12329.836,12320.301
+51147823939,ubuntu-24.04-4,Intel(R) Xeon(R) 6975P-C,stable_ordering same sorted/1024,none,347.289,340.539,342.191,347.699
+51147823939,ubuntu-24.04-4,Intel(R) Xeon(R) 6975P-C,stable_ordering same sorted/1024,counted and given,345.52,346.91,345.023,355.953
+51147823939,ubuntu-24.04-4,Intel(R) Xeon(R) 6975P-C,stable_ordering same sorted/1024,Rust,339.879,334.422,347.633,340.137
+51147823939,ubuntu-24.04-5,Intel(R) Xeon(R) 6973P-C,stable_ordering same reverse/1024,none,11976.301,11961.77,11910.613,12040.777
+51147823939,ubuntu-24.04-5,Intel(R) Xeon(R) 6973P-C,stable_ordering same reverse/1024,counted and given,10634.273,10763.102,10784.562,10614.375
+51147823939,ubuntu-24.04-5,Intel(R) Xeon(R) 6973P-C,stable_ordering same reverse/1024,Rust,11872.133,11927.012,11915.18,11982.445
+51147823939,ubuntu-24.04-5,Intel(R) Xeon(R) 6973P-C,stable_ordering same random/1024,none,38797.191,40220.496,40079.996,39082.105
+51147823939,ubuntu-24.04-5,Intel(R) Xeon(R) 6973P-C,stable_ordering same random/1024,counted and given,37679.258,37428.414,37298.184,37690.312
+51147823939,ubuntu-24.04-5,Intel(R) Xeon(R) 6973P-C,stable_ordering same random/1024,Rust,43188.199,43225.887,43265.758,43293.504
+51147823939,ubuntu-24.04-5,Intel(R) Xeon(R) 6973P-C,stable_ordering same mixed/1024,none,11756.457,12743.074,12621.965,11990.875
+51147823939,ubuntu-24.04-5,Intel(R) Xeon(R) 6973P-C,stable_ordering same mixed/1024,counted and given,11080.551,10463.727,10508.941,10774.488
+51147823939,ubuntu-24.04-5,Intel(R) Xeon(R) 6973P-C,stable_ordering same mixed/1024,Rust,13495.012,13280.605,13325.805,13382.012
+51147823939,ubuntu-24.04-5,Intel(R) Xeon(R) 6973P-C,stable_ordering same sorted/1024,none,362.164,357.312,362.359,363.859
+51147823939,ubuntu-24.04-5,Intel(R) Xeon(R) 6973P-C,stable_ordering same sorted/1024,counted and given,363.543,360.152,359.926,368.008
+51147823939,ubuntu-24.04-5,Intel(R) Xeon(R) 6973P-C,stable_ordering same sorted/1024,Rust,357.359,354.453,359.918,356.926
+51147823939,ubuntu-24.04-6,AMD EPYC 7763 64-Core Processor,stable_ordering same reverse/1024,none,14478.09,15344.355,15266.277,14648.25
+51147823939,ubuntu-24.04-6,AMD EPYC 7763 64-Core Processor,stable_ordering same reverse/1024,counted and given,12456.426,12701.648,12845.785,12481.785
+51147823939,ubuntu-24.04-6,AMD EPYC 7763 64-Core Processor,stable_ordering same reverse/1024,Rust,13527.75,13543.285,13611.73,13495.465
+51147823939,ubuntu-24.04-6,AMD EPYC 7763 64-Core Processor,stable_ordering same random/1024,none,41563.039,43184.777,43254.203,41588.633
+51147823939,ubuntu-24.04-6,AMD EPYC 7763 64-Core Processor,stable_ordering same random/1024,counted and given,39899.07,39957.227,39877.434,39983.996
+51147823939,ubuntu-24.04-6,AMD EPYC 7763 64-Core Processor,stable_ordering same random/1024,Rust,42668.699,42378.672,42511.41,42525.773
+51147823939,ubuntu-24.04-6,AMD EPYC 7763 64-Core Processor,stable_ordering same mixed/1024,none,14442.789,15236.656,15402.473,14230.91
+51147823939,ubuntu-24.04-6,AMD EPYC 7763 64-Core Processor,stable_ordering same mixed/1024,counted and given,12917.793,12441.906,12367.859,12863.16
+51147823939,ubuntu-24.04-6,AMD EPYC 7763 64-Core Processor,stable_ordering same mixed/1024,Rust,15351.496,15666.105,15560.73,15351.391
+51147823939,ubuntu-24.04-6,AMD EPYC 7763 64-Core Processor,stable_ordering same sorted/1024,none,361.887,506.883,345.488,349.246
+51147823939,ubuntu-24.04-6,AMD EPYC 7763 64-Core Processor,stable_ordering same sorted/1024,counted and given,346.703,420.945,495.262,365.211
+51147823939,ubuntu-24.04-6,AMD EPYC 7763 64-Core Processor,stable_ordering same sorted/1024,Rust,339.504,381.18,340.457,400.809
+51147823939,ubuntu-24.04-7,AMD EPYC 7763 64-Core Processor,stable_ordering same reverse/1024,none,14761.941,15636.973,15522.188,14595.969
+51147823939,ubuntu-24.04-7,AMD EPYC 7763 64-Core Processor,stable_ordering same reverse/1024,counted and given,12354.121,13394.031,12740.43,12650.457
+51147823939,ubuntu-24.04-7,AMD EPYC 7763 64-Core Processor,stable_ordering same reverse/1024,Rust,13780.719,13535.996,13558.734,13581.676
+51147823939,ubuntu-24.04-7,AMD EPYC 7763 64-Core Processor,stable_ordering same random/1024,none,41521.047,43185.25,43321.008,41652.738
+51147823939,ubuntu-24.04-7,AMD EPYC 7763 64-Core Processor,stable_ordering same random/1024,counted and given,40005.68,39972.527,40006.578,40070.484
+51147823939,ubuntu-24.04-7,AMD EPYC 7763 64-Core Processor,stable_ordering same random/1024,Rust,42605.91,42569.512,42524.27,42523.527
+51147823939,ubuntu-24.04-7,AMD EPYC 7763 64-Core Processor,stable_ordering same mixed/1024,none,14655.098,15562.613,15173.801,14198.938
+51147823939,ubuntu-24.04-7,AMD EPYC 7763 64-Core Processor,stable_ordering same mixed/1024,counted and given,12964.363,12617.977,12579.309,12964.836
+51147823939,ubuntu-24.04-7,AMD EPYC 7763 64-Core Processor,stable_ordering same mixed/1024,Rust,15542.723,15679.934,15445.121,15461.285
+51147823939,ubuntu-24.04-7,AMD EPYC 7763 64-Core Processor,stable_ordering same sorted/1024,none,406.031,445.207,533.613,463.832
+51147823939,ubuntu-24.04-7,AMD EPYC 7763 64-Core Processor,stable_ordering same sorted/1024,counted and given,368.109,483.793,449.98,348.031
+51147823939,ubuntu-24.04-7,AMD EPYC 7763 64-Core Processor,stable_ordering same sorted/1024,Rust,391.242,393.391,448.34,443.566
+51147823939,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,stable_ordering same reverse/1024,none,11986.996,12124.418,12016.918,11988.762
+51147823939,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,stable_ordering same reverse/1024,counted and given,10605.539,10839.707,10809.645,10621.223
+51147823939,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,stable_ordering same reverse/1024,Rust,11825.715,11963.207,11895.582,11931.371
+51147823939,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,stable_ordering same random/1024,none,38899.008,40251.836,40139.457,39086.449
+51147823939,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,stable_ordering same random/1024,counted and given,37718.617,37430.215,37387.625,37753.148
+51147823939,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,stable_ordering same random/1024,Rust,43299.781,43336.113,43353.273,43213.129
+51147823939,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,stable_ordering same mixed/1024,none,11861.285,12719.812,12758.938,11910.621
+51147823939,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,stable_ordering same mixed/1024,counted and given,11101.156,10556.676,10595.324,10763.082
+51147823939,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,stable_ordering same mixed/1024,Rust,13381.988,13442.711,13372.145,13363.059
+51147823939,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,stable_ordering same sorted/1024,none,355.98,353.145,351.379,358.988
+51147823939,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,stable_ordering same sorted/1024,counted and given,361.695,354.996,357.473,355.27
+51147823939,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,stable_ordering same sorted/1024,Rust,350.324,347.906,349.004,348.988
+51147823939,ubuntu-24.04-arm-1,Neoverse-N2,stable_ordering same reverse/1024,none,13638.969,14125.062,13504.688,14074.594
+51147823939,ubuntu-24.04-arm-1,Neoverse-N2,stable_ordering same reverse/1024,counted and given,11607.781,11704.094,11692.406,11834.562
+51147823939,ubuntu-24.04-arm-1,Neoverse-N2,stable_ordering same reverse/1024,Rust,12922.441,12979.562,12997.031,12983.844
+51147823939,ubuntu-24.04-arm-1,Neoverse-N2,stable_ordering same random/1024,none,31241.625,31401.875,31208.906,31291.25
+51147823939,ubuntu-24.04-arm-1,Neoverse-N2,stable_ordering same random/1024,counted and given,29153.062,29513.156,29200.438,29425.625
+51147823939,ubuntu-24.04-arm-1,Neoverse-N2,stable_ordering same random/1024,Rust,32763.266,32809.355,32769.98,32790.355
+51147823939,ubuntu-24.04-arm-1,Neoverse-N2,stable_ordering same mixed/1024,none,12775.531,13433.312,12684.0,13307.562
+51147823939,ubuntu-24.04-arm-1,Neoverse-N2,stable_ordering same mixed/1024,counted and given,10734.25,10953.625,10902.625,11022.031
+51147823939,ubuntu-24.04-arm-1,Neoverse-N2,stable_ordering same mixed/1024,Rust,15123.773,15113.023,15186.801,15136.551
+51147823939,ubuntu-24.04-arm-1,Neoverse-N2,stable_ordering same sorted/1024,none,522.688,505.812,511.25,522.688
+51147823939,ubuntu-24.04-arm-1,Neoverse-N2,stable_ordering same sorted/1024,counted and given,512.094,525.312,523.875,522.125
+51147823939,ubuntu-24.04-arm-1,Neoverse-N2,stable_ordering same sorted/1024,Rust,513.125,516.531,511.156,523.562
+51147823939,ubuntu-24.04-arm-2,Neoverse-N2,stable_ordering same reverse/1024,none,13626.75,14077.719,13443.125,14012.969
+51147823939,ubuntu-24.04-arm-2,Neoverse-N2,stable_ordering same reverse/1024,counted and given,11468.625,11677.656,11586.156,11675.125
+51147823939,ubuntu-24.04-arm-2,Neoverse-N2,stable_ordering same reverse/1024,Rust,12908.512,12931.195,12953.727,12910.477
+51147823939,ubuntu-24.04-arm-2,Neoverse-N2,stable_ordering same random/1024,none,31075.312,31242.281,30957.5,31141.75
+51147823939,ubuntu-24.04-arm-2,Neoverse-N2,stable_ordering same random/1024,counted and given,29036.281,29199.719,29047.125,29387.031
+51147823939,ubuntu-24.04-arm-2,Neoverse-N2,stable_ordering same random/1024,Rust,32730.203,32610.332,32716.297,32583.93
+51147823939,ubuntu-24.04-arm-2,Neoverse-N2,stable_ordering same mixed/1024,none,12796.781,13344.0,12737.125,13231.5
+51147823939,ubuntu-24.04-arm-2,Neoverse-N2,stable_ordering same mixed/1024,counted and given,10688.281,10797.5,10984.406,10945.844
+51147823939,ubuntu-24.04-arm-2,Neoverse-N2,stable_ordering same mixed/1024,Rust,15083.941,14927.984,15042.227,15023.227
+51147823939,ubuntu-24.04-arm-2,Neoverse-N2,stable_ordering same sorted/1024,none,512.188,497.0,495.344,509.875
+51147823939,ubuntu-24.04-arm-2,Neoverse-N2,stable_ordering same sorted/1024,counted and given,493.812,508.594,504.844,508.438
+51147823939,ubuntu-24.04-arm-2,Neoverse-N2,stable_ordering same sorted/1024,Rust,494.973,501.0,497.598,495.723
+51154355135,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,stable_ordering same reverse/1024,none,9305.473,8682.668,8565.305,9281.375
+51154355135,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,stable_ordering same reverse/1024,counted and given,6963.113,7314.77,7278.035,7094.094
+51154355135,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,stable_ordering same reverse/1024,Rust,7010.684,7032.785,7056.805,7042.176
+51154355135,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,stable_ordering same random/1024,none,34515.477,34910.965,34826.68,32469.066
+51154355135,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,stable_ordering same random/1024,counted and given,31967.262,32291.379,32199.875,34755.715
+51154355135,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,stable_ordering same random/1024,Rust,32103.195,32036.926,32037.043,32018.348
+51154355135,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,stable_ordering same mixed/1024,none,8612.449,8126.332,8188.965,8434.332
+51154355135,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,stable_ordering same mixed/1024,counted and given,6635.711,6517.02,6386.16,6635.398
+51154355135,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,stable_ordering same mixed/1024,Rust,7648.32,7752.496,7674.137,7673.395
+51154355135,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,stable_ordering same sorted/1024,none,259.996,260.312,260.621,260.43
+51154355135,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,stable_ordering same sorted/1024,counted and given,260.625,263.051,262.188,259.41
+51154355135,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,stable_ordering same sorted/1024,Rust,255.504,255.969,256.324,256.438
+51154355135,ubuntu-24.04-3,AMD EPYC 9V74 80-Core Processor,stable_ordering same reverse/1024,none,11941.875,12464.922,12494.809,11960.852
+51154355135,ubuntu-24.04-3,AMD EPYC 9V74 80-Core Processor,stable_ordering same reverse/1024,counted and given,9993.496,10357.414,10398.219,10010.57
+51154355135,ubuntu-24.04-3,AMD EPYC 9V74 80-Core Processor,stable_ordering same reverse/1024,Rust,10357.676,10382.32,10360.531,10345.664
+51154355135,ubuntu-24.04-3,AMD EPYC 9V74 80-Core Processor,stable_ordering same random/1024,none,36012.512,37505.473,37381.812,36217.23
+51154355135,ubuntu-24.04-3,AMD EPYC 9V74 80-Core Processor,stable_ordering same random/1024,counted and given,35190.586,34546.352,34475.777,34587.391
+51154355135,ubuntu-24.04-3,AMD EPYC 9V74 80-Core Processor,stable_ordering same random/1024,Rust,37012.246,36982.672,37039.434,37072.293
+51154355135,ubuntu-24.04-3,AMD EPYC 9V74 80-Core Processor,stable_ordering same mixed/1024,none,10523.793,11221.43,11283.754,10443.988
+51154355135,ubuntu-24.04-3,AMD EPYC 9V74 80-Core Processor,stable_ordering same mixed/1024,counted and given,9368.992,9198.035,9188.098,9154.18
+51154355135,ubuntu-24.04-3,AMD EPYC 9V74 80-Core Processor,stable_ordering same mixed/1024,Rust,10648.457,10694.5,10765.383,10716.918
+51154355135,ubuntu-24.04-3,AMD EPYC 9V74 80-Core Processor,stable_ordering same sorted/1024,none,343.32,442.297,441.594,410.336
+51154355135,ubuntu-24.04-3,AMD EPYC 9V74 80-Core Processor,stable_ordering same sorted/1024,counted and given,361.164,386.512,412.605,415.812
+51154355135,ubuntu-24.04-3,AMD EPYC 9V74 80-Core Processor,stable_ordering same sorted/1024,Rust,380.949,391.59,384.043,397.109
+51154355135,ubuntu-24.04-4,AMD EPYC 9V74 80-Core Processor,stable_ordering same reverse/1024,none,11871.27,12491.18,12467.238,11892.672
+51154355135,ubuntu-24.04-4,AMD EPYC 9V74 80-Core Processor,stable_ordering same reverse/1024,counted and given,9903.145,10391.02,10395.832,9974.266
+51154355135,ubuntu-24.04-4,AMD EPYC 9V74 80-Core Processor,stable_ordering same reverse/1024,Rust,10315.973,10359.359,10389.363,10417.996
+51154355135,ubuntu-24.04-4,AMD EPYC 9V74 80-Core Processor,stable_ordering same random/1024,none,36114.914,37385.988,37270.539,36180.207
+51154355135,ubuntu-24.04-4,AMD EPYC 9V74 80-Core Processor,stable_ordering same random/1024,counted and given,35162.203,34477.277,34426.852,34532.637
+51154355135,ubuntu-24.04-4,AMD EPYC 9V74 80-Core Processor,stable_ordering same random/1024,Rust,36972.695,36996.91,37029.223,36965.184
+51154355135,ubuntu-24.04-4,AMD EPYC 9V74 80-Core Processor,stable_ordering same mixed/1024,none,10514.094,11199.527,11215.062,10551.379
+51154355135,ubuntu-24.04-4,AMD EPYC 9V74 80-Core Processor,stable_ordering same mixed/1024,counted and given,9415.977,9208.477,9248.266,9119.949
+51154355135,ubuntu-24.04-4,AMD EPYC 9V74 80-Core Processor,stable_ordering same mixed/1024,Rust,10746.883,10725.055,10713.355,10714.336
+51154355135,ubuntu-24.04-4,AMD EPYC 9V74 80-Core Processor,stable_ordering same sorted/1024,none,409.359,399.617,395.664,386.672
+51154355135,ubuntu-24.04-4,AMD EPYC 9V74 80-Core Processor,stable_ordering same sorted/1024,counted and given,360.613,410.531,343.871,386.906
+51154355135,ubuntu-24.04-4,AMD EPYC 9V74 80-Core Processor,stable_ordering same sorted/1024,Rust,394.488,368.629,355.68,406.539
+51154355135,ubuntu-24.04-5,AMD EPYC 9V45 96-Core Processor,stable_ordering same reverse/1024,none,9542.68,8944.242,8863.34,8985.828
+51154355135,ubuntu-24.04-5,AMD EPYC 9V45 96-Core Processor,stable_ordering same reverse/1024,counted and given,7216.492,7565.887,7657.352,7319.148
+51154355135,ubuntu-24.04-5,AMD EPYC 9V45 96-Core Processor,stable_ordering same reverse/1024,Rust,7219.777,7391.91,7326.266,7382.48
+51154355135,ubuntu-24.04-5,AMD EPYC 9V45 96-Core Processor,stable_ordering same random/1024,none,35215.035,35843.051,36276.004,34026.496
+51154355135,ubuntu-24.04-5,AMD EPYC 9V45 96-Core Processor,stable_ordering same random/1024,counted and given,32860.41,33433.77,33717.125,35671.23
+51154355135,ubuntu-24.04-5,AMD EPYC 9V45 96-Core Processor,stable_ordering same random/1024,Rust,33513.527,33274.578,33636.684,33276.34
+51154355135,ubuntu-24.04-5,AMD EPYC 9V45 96-Core Processor,stable_ordering same mixed/1024,none,8728.332,8376.242,8421.035,8551.586
+51154355135,ubuntu-24.04-5,AMD EPYC 9V45 96-Core Processor,stable_ordering same mixed/1024,counted and given,6925.668,6704.004,6689.18,6997.258
+51154355135,ubuntu-24.04-5,AMD EPYC 9V45 96-Core Processor,stable_ordering same mixed/1024,Rust,8014.055,8173.945,7877.641,8012.176
+51154355135,ubuntu-24.04-5,AMD EPYC 9V45 96-Core Processor,stable_ordering same sorted/1024,none,271.07,275.258,270.367,269.27
+51154355135,ubuntu-24.04-5,AMD EPYC 9V45 96-Core Processor,stable_ordering same sorted/1024,counted and given,271.539,267.238,271.891,263.445
+51154355135,ubuntu-24.04-5,AMD EPYC 9V45 96-Core Processor,stable_ordering same sorted/1024,Rust,264.34,262.074,264.652,265.594
+51155615701,ubuntu-24.04-1,AMD EPYC 9V45 96-Core Processor,stable_ordering same reverse/1024,counted and given,7494.426,7689.285,7806.102,7620.199
+51155615701,ubuntu-24.04-1,AMD EPYC 9V45 96-Core Processor,stable_ordering same reverse/1024,Rust,7424.258,7590.68,7564.703,7450.859
+51155615701,ubuntu-24.04-1,AMD EPYC 9V45 96-Core Processor,stable_ordering same mixed/1024,counted and given,6889.93,6808.633,6814.543,7086.117
+51155615701,ubuntu-24.04-1,AMD EPYC 9V45 96-Core Processor,stable_ordering same mixed/1024,Rust,8310.676,8280.941,8175.977,8332.777
+51155615701,ubuntu-24.04-1,AMD EPYC 9V45 96-Core Processor,stable_ordering same sorted/1024,counted and given,288.125,286.445,285.973,276.898
+51155615701,ubuntu-24.04-1,AMD EPYC 9V45 96-Core Processor,stable_ordering same sorted/1024,Rust,274.906,276.234,292.863,277.684
+51155615701,ubuntu-24.04-1,AMD EPYC 9V45 96-Core Processor,stable_ordering same equal/1024,counted and given,279.051,282.336,285.582,281.824
+51155615701,ubuntu-24.04-1,AMD EPYC 9V45 96-Core Processor,stable_ordering same equal/1024,Rust,276.355,280.113,287.426,279.484
+51155615701,ubuntu-24.04-1,AMD EPYC 9V45 96-Core Processor,owned_fold overflow-2/256,counted and given,1.32,1.449,1.431,1.339
+51155615701,ubuntu-24.04-1,AMD EPYC 9V45 96-Core Processor,owned_fold overflow-2/256,Rust,1.385,1.366,1.403,1.343
+51155615701,ubuntu-24.04-10,INTEL(R) XEON(R) PLATINUM 8573C,stable_ordering same reverse/1024,counted and given,12429.176,12788.945,12886.055,12344.133
+51155615701,ubuntu-24.04-10,INTEL(R) XEON(R) PLATINUM 8573C,stable_ordering same reverse/1024,Rust,13975.086,13887.801,13773.328,13814.484
+51155615701,ubuntu-24.04-10,INTEL(R) XEON(R) PLATINUM 8573C,stable_ordering same mixed/1024,counted and given,12547.297,11926.375,11975.82,12271.109
+51155615701,ubuntu-24.04-10,INTEL(R) XEON(R) PLATINUM 8573C,stable_ordering same mixed/1024,Rust,14924.484,14944.637,15074.27,14828.492
+51155615701,ubuntu-24.04-10,INTEL(R) XEON(R) PLATINUM 8573C,stable_ordering same sorted/1024,counted and given,405.23,410.809,403.586,404.801
+51155615701,ubuntu-24.04-10,INTEL(R) XEON(R) PLATINUM 8573C,stable_ordering same sorted/1024,Rust,401.09,402.84,409.91,398.105
+51155615701,ubuntu-24.04-10,INTEL(R) XEON(R) PLATINUM 8573C,stable_ordering same equal/1024,counted and given,408.52,402.527,406.309,399.0
+51155615701,ubuntu-24.04-10,INTEL(R) XEON(R) PLATINUM 8573C,stable_ordering same equal/1024,Rust,410.98,398.199,399.023,399.18
+51155615701,ubuntu-24.04-10,INTEL(R) XEON(R) PLATINUM 8573C,owned_fold overflow-2/256,counted and given,2.442,2.722,2.896,2.708
+51155615701,ubuntu-24.04-10,INTEL(R) XEON(R) PLATINUM 8573C,owned_fold overflow-2/256,Rust,2.622,2.402,2.61,2.388
+51155615701,ubuntu-24.04-2,AMD EPYC 9V74 80-Core Processor,stable_ordering same reverse/1024,counted and given,12865.555,13416.605,13437.535,13045.469
+51155615701,ubuntu-24.04-2,AMD EPYC 9V74 80-Core Processor,stable_ordering same reverse/1024,Rust,13379.281,13354.211,13391.371,13432.684
+51155615701,ubuntu-24.04-2,AMD EPYC 9V74 80-Core Processor,stable_ordering same mixed/1024,counted and given,11951.582,11890.473,12021.41,11747.215
+51155615701,ubuntu-24.04-2,AMD EPYC 9V74 80-Core Processor,stable_ordering same mixed/1024,Rust,13832.414,13802.762,13825.449,13748.344
+51155615701,ubuntu-24.04-2,AMD EPYC 9V74 80-Core Processor,stable_ordering same sorted/1024,counted and given,483.297,463.348,628.004,506.965
+51155615701,ubuntu-24.04-2,AMD EPYC 9V74 80-Core Processor,stable_ordering same sorted/1024,Rust,535.281,448.199,470.617,498.121
+51155615701,ubuntu-24.04-2,AMD EPYC 9V74 80-Core Processor,stable_ordering same equal/1024,counted and given,497.812,492.098,527.934,464.281
+51155615701,ubuntu-24.04-2,AMD EPYC 9V74 80-Core Processor,stable_ordering same equal/1024,Rust,378.605,502.305,513.336,534.188
+51155615701,ubuntu-24.04-2,AMD EPYC 9V74 80-Core Processor,owned_fold overflow-2/256,counted and given,2.482,2.589,2.517,2.441
+51155615701,ubuntu-24.04-2,AMD EPYC 9V74 80-Core Processor,owned_fold overflow-2/256,Rust,2.445,2.442,2.511,2.44
+51155615701,ubuntu-24.04-3,AMD EPYC 9V74 80-Core Processor,stable_ordering same reverse/1024,counted and given,9960.969,10401.855,10394.227,10019.961
+51155615701,ubuntu-24.04-3,AMD EPYC 9V74 80-Core Processor,stable_ordering same reverse/1024,Rust,10372.473,10368.637,10355.535,10318.723
+51155615701,ubuntu-24.04-3,AMD EPYC 9V74 80-Core Processor,stable_ordering same mixed/1024,counted and given,9355.699,9202.617,9193.191,9151.293
+51155615701,ubuntu-24.04-3,AMD EPYC 9V74 80-Core Processor,stable_ordering same mixed/1024,Rust,10728.941,10649.801,10718.652,10767.398
+51155615701,ubuntu-24.04-3,AMD EPYC 9V74 80-Core Processor,stable_ordering same sorted/1024,counted and given,427.195,410.57,417.77,411.625
+51155615701,ubuntu-24.04-3,AMD EPYC 9V74 80-Core Processor,stable_ordering same sorted/1024,Rust,367.461,396.059,385.379,406.426
+51155615701,ubuntu-24.04-3,AMD EPYC 9V74 80-Core Processor,stable_ordering same equal/1024,counted and given,358.266,429.777,423.871,385.023
+51155615701,ubuntu-24.04-3,AMD EPYC 9V74 80-Core Processor,stable_ordering same equal/1024,Rust,301.977,368.91,381.855,353.922
+51155615701,ubuntu-24.04-3,AMD EPYC 9V74 80-Core Processor,owned_fold overflow-2/256,counted and given,1.899,1.897,1.963,1.897
+51155615701,ubuntu-24.04-3,AMD EPYC 9V74 80-Core Processor,owned_fold overflow-2/256,Rust,1.971,1.898,1.96,1.897
+51155615701,ubuntu-24.04-4,AMD EPYC 9V74 80-Core Processor,stable_ordering same reverse/1024,counted and given,9960.781,10438.25,10406.559,10013.555
+51155615701,ubuntu-24.04-4,AMD EPYC 9V74 80-Core Processor,stable_ordering same reverse/1024,Rust,10392.695,10411.508,10366.172,10359.832
+51155615701,ubuntu-24.04-4,AMD EPYC 9V74 80-Core Processor,stable_ordering same mixed/1024,counted and given,9310.207,9227.82,9202.234,9203.254
+51155615701,ubuntu-24.04-4,AMD EPYC 9V74 80-Core Processor,stable_ordering same mixed/1024,Rust,10679.129,10743.402,10716.293,10725.445
+51155615701,ubuntu-24.04-4,AMD EPYC 9V74 80-Core Processor,stable_ordering same sorted/1024,counted and given,389.328,425.629,445.703,374.344
+51155615701,ubuntu-24.04-4,AMD EPYC 9V74 80-Core Processor,stable_ordering same sorted/1024,Rust,385.645,431.145,444.016,387.723
+51155615701,ubuntu-24.04-4,AMD EPYC 9V74 80-Core Processor,stable_ordering same equal/1024,counted and given,357.949,391.086,454.656,392.73
+51155615701,ubuntu-24.04-4,AMD EPYC 9V74 80-Core Processor,stable_ordering same equal/1024,Rust,349.496,376.219,399.066,364.719
+51155615701,ubuntu-24.04-4,AMD EPYC 9V74 80-Core Processor,owned_fold overflow-2/256,counted and given,1.91,1.896,1.899,1.896
+51155615701,ubuntu-24.04-4,AMD EPYC 9V74 80-Core Processor,owned_fold overflow-2/256,Rust,1.897,1.899,1.911,1.954
+51155615701,ubuntu-24.04-5,AMD EPYC 9V74 80-Core Processor,stable_ordering same reverse/1024,counted and given,9958.254,10457.902,10355.719,10041.266
+51155615701,ubuntu-24.04-5,AMD EPYC 9V74 80-Core Processor,stable_ordering same reverse/1024,Rust,10332.723,10369.926,10405.883,10358.621
+51155615701,ubuntu-24.04-5,AMD EPYC 9V74 80-Core Processor,stable_ordering same mixed/1024,counted and given,9428.402,9237.023,9237.727,9189.453
+51155615701,ubuntu-24.04-5,AMD EPYC 9V74 80-Core Processor,stable_ordering same mixed/1024,Rust,10700.379,10817.27,10713.641,10654.762
+51155615701,ubuntu-24.04-5,AMD EPYC 9V74 80-Core Processor,stable_ordering same sorted/1024,counted and given,394.727,397.23,378.062,355.84
+51155615701,ubuntu-24.04-5,AMD EPYC 9V74 80-Core Processor,stable_ordering same sorted/1024,Rust,304.316,401.371,374.887,386.898
+51155615701,ubuntu-24.04-5,AMD EPYC 9V74 80-Core Processor,stable_ordering same equal/1024,counted and given,388.117,377.828,383.188,361.867
+51155615701,ubuntu-24.04-5,AMD EPYC 9V74 80-Core Processor,stable_ordering same equal/1024,Rust,458.332,369.922,333.617,410.488
+51155615701,ubuntu-24.04-5,AMD EPYC 9V74 80-Core Processor,owned_fold overflow-2/256,counted and given,1.896,1.961,1.965,1.912
+51155615701,ubuntu-24.04-5,AMD EPYC 9V74 80-Core Processor,owned_fold overflow-2/256,Rust,1.896,1.904,1.897,1.9
+51155615701,ubuntu-24.04-6,AMD EPYC 9V74 80-Core Processor,stable_ordering same reverse/1024,counted and given,9989.434,10447.965,10440.531,9941.746
+51155615701,ubuntu-24.04-6,AMD EPYC 9V74 80-Core Processor,stable_ordering same reverse/1024,Rust,10387.66,10432.883,10362.742,10369.551
+51155615701,ubuntu-24.04-6,AMD EPYC 9V74 80-Core Processor,stable_ordering same mixed/1024,counted and given,9294.461,9258.352,9234.762,9191.297
+51155615701,ubuntu-24.04-6,AMD EPYC 9V74 80-Core Processor,stable_ordering same mixed/1024,Rust,10752.297,10755.82,10778.199,10740.371
+51155615701,ubuntu-24.04-6,AMD EPYC 9V74 80-Core Processor,stable_ordering same sorted/1024,counted and given,393.629,411.117,411.547,361.316
+51155615701,ubuntu-24.04-6,AMD EPYC 9V74 80-Core Processor,stable_ordering same sorted/1024,Rust,535.793,401.766,414.363,351.105
+51155615701,ubuntu-24.04-6,AMD EPYC 9V74 80-Core Processor,stable_ordering same equal/1024,counted and given,358.027,459.391,359.203,356.973
+51155615701,ubuntu-24.04-6,AMD EPYC 9V74 80-Core Processor,stable_ordering same equal/1024,Rust,425.004,403.484,369.059,384.395
+51155615701,ubuntu-24.04-6,AMD EPYC 9V74 80-Core Processor,owned_fold overflow-2/256,counted and given,1.897,1.897,2.017,1.898
+51155615701,ubuntu-24.04-6,AMD EPYC 9V74 80-Core Processor,owned_fold overflow-2/256,Rust,1.901,1.896,2.007,1.897
+51155615701,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,stable_ordering same reverse/1024,counted and given,7624.531,7823.227,7854.953,7659.547
+51155615701,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,stable_ordering same reverse/1024,Rust,7582.516,7527.98,7548.953,7658.766
+51155615701,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,stable_ordering same mixed/1024,counted and given,7193.734,6879.555,6891.801,7302.297
+51155615701,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,stable_ordering same mixed/1024,Rust,8363.078,8218.484,8441.789,8328.727
+51155615701,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,stable_ordering same sorted/1024,counted and given,279.324,280.852,281.473,281.438
+51155615701,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,stable_ordering same sorted/1024,Rust,275.496,273.461,270.805,274.359
+51155615701,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,stable_ordering same equal/1024,counted and given,276.352,283.625,279.164,278.973
+51155615701,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,stable_ordering same equal/1024,Rust,275.184,271.664,274.598,273.738
+51155615701,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,owned_fold overflow-2/256,counted and given,1.411,1.421,1.473,1.377
+51155615701,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,owned_fold overflow-2/256,Rust,1.451,1.446,1.508,1.475
+51155615701,ubuntu-24.04-8,AMD EPYC 9V45 96-Core Processor,stable_ordering same reverse/1024,counted and given,7452.203,7795.648,7796.277,7654.309
+51155615701,ubuntu-24.04-8,AMD EPYC 9V45 96-Core Processor,stable_ordering same reverse/1024,Rust,7496.848,7398.301,7522.59,7510.074
+51155615701,ubuntu-24.04-8,AMD EPYC 9V45 96-Core Processor,stable_ordering same mixed/1024,counted and given,6958.027,6912.527,6816.172,6976.488
+51155615701,ubuntu-24.04-8,AMD EPYC 9V45 96-Core Processor,stable_ordering same mixed/1024,Rust,8144.816,8234.953,8306.391,8263.785
+51155615701,ubuntu-24.04-8,AMD EPYC 9V45 96-Core Processor,stable_ordering same sorted/1024,counted and given,274.824,276.234,278.465,274.551
+51155615701,ubuntu-24.04-8,AMD EPYC 9V45 96-Core Processor,stable_ordering same sorted/1024,Rust,270.328,270.918,269.625,269.156
+51155615701,ubuntu-24.04-8,AMD EPYC 9V45 96-Core Processor,stable_ordering same equal/1024,counted and given,274.043,277.41,277.254,272.48
+51155615701,ubuntu-24.04-8,AMD EPYC 9V45 96-Core Processor,stable_ordering same equal/1024,Rust,271.504,270.527,271.465,270.527
+51155615701,ubuntu-24.04-8,AMD EPYC 9V45 96-Core Processor,owned_fold overflow-2/256,counted and given,1.336,1.409,1.513,1.405
+51155615701,ubuntu-24.04-8,AMD EPYC 9V45 96-Core Processor,owned_fold overflow-2/256,Rust,1.438,1.45,1.431,1.44
+51155615701,ubuntu-24.04-9,Intel(R) Xeon(R) 6975P-C,stable_ordering same reverse/1024,counted and given,9825.984,9967.191,9919.473,9840.297
+51155615701,ubuntu-24.04-9,Intel(R) Xeon(R) 6975P-C,stable_ordering same reverse/1024,Rust,10996.863,11082.91,11053.695,10993.281
+51155615701,ubuntu-24.04-9,Intel(R) Xeon(R) 6975P-C,stable_ordering same mixed/1024,counted and given,10308.184,9798.387,9738.879,10009.238
+51155615701,ubuntu-24.04-9,Intel(R) Xeon(R) 6975P-C,stable_ordering same mixed/1024,Rust,12394.766,12421.555,12537.234,12419.809
+51155615701,ubuntu-24.04-9,Intel(R) Xeon(R) 6975P-C,stable_ordering same sorted/1024,counted and given,335.438,335.73,335.457,337.426
+51155615701,ubuntu-24.04-9,Intel(R) Xeon(R) 6975P-C,stable_ordering same sorted/1024,Rust,326.773,325.645,324.262,325.094
+51155615701,ubuntu-24.04-9,Intel(R) Xeon(R) 6975P-C,stable_ordering same equal/1024,counted and given,336.215,334.773,332.539,333.941
+51155615701,ubuntu-24.04-9,Intel(R) Xeon(R) 6975P-C,stable_ordering same equal/1024,Rust,325.191,329.0,331.199,323.613
+51155615701,ubuntu-24.04-9,Intel(R) Xeon(R) 6975P-C,owned_fold overflow-2/256,counted and given,2.002,2.057,2.029,1.956
+51155615701,ubuntu-24.04-9,Intel(R) Xeon(R) 6975P-C,owned_fold overflow-2/256,Rust,1.897,1.889,1.843,1.923
+51155615701,ubuntu-24.04-arm-1,Neoverse-N2,stable_ordering same reverse/1024,counted and given,11398.156,11641.094,11575.875,11667.5
+51155615701,ubuntu-24.04-arm-1,Neoverse-N2,stable_ordering same reverse/1024,Rust,12936.363,12915.707,12897.832,12885.461
+51155615701,ubuntu-24.04-arm-1,Neoverse-N2,stable_ordering same mixed/1024,counted and given,10733.906,10901.438,11007.094,10922.062
+51155615701,ubuntu-24.04-arm-1,Neoverse-N2,stable_ordering same mixed/1024,Rust,15074.961,15073.43,15030.523,15070.742
+51155615701,ubuntu-24.04-arm-1,Neoverse-N2,stable_ordering same sorted/1024,counted and given,507.75,510.875,498.875,508.75
+51155615701,ubuntu-24.04-arm-1,Neoverse-N2,stable_ordering same sorted/1024,Rust,508.734,505.172,503.859,515.734
+51155615701,ubuntu-24.04-arm-1,Neoverse-N2,stable_ordering same equal/1024,counted and given,534.5,512.688,503.281,513.344
+51155615701,ubuntu-24.04-arm-1,Neoverse-N2,stable_ordering same equal/1024,Rust,521.859,508.734,510.891,501.172
+51155615701,ubuntu-24.04-arm-1,Neoverse-N2,owned_fold overflow-2/256,counted and given,1.926,2.019,2.053,2.013
+51155615701,ubuntu-24.04-arm-1,Neoverse-N2,owned_fold overflow-2/256,Rust,1.792,1.813,1.822,1.919
+51155615701,ubuntu-24.04-arm-2,Neoverse-N2,stable_ordering same reverse/1024,counted and given,11524.656,11729.688,11669.562,11724.156
+51155615701,ubuntu-24.04-arm-2,Neoverse-N2,stable_ordering same reverse/1024,Rust,12955.969,12912.191,12996.938,12979.09
+51155615701,ubuntu-24.04-arm-2,Neoverse-N2,stable_ordering same mixed/1024,counted and given,10821.656,10864.875,10979.656,11015.156
+51155615701,ubuntu-24.04-arm-2,Neoverse-N2,stable_ordering same mixed/1024,Rust,15045.434,15051.523,15054.027,15088.992
+51155615701,ubuntu-24.04-arm-2,Neoverse-N2,stable_ordering same sorted/1024,counted and given,526.844,549.594,531.281,534.156
+51155615701,ubuntu-24.04-arm-2,Neoverse-N2,stable_ordering same sorted/1024,Rust,514.277,516.309,526.25,523.59
+51155615701,ubuntu-24.04-arm-2,Neoverse-N2,stable_ordering same equal/1024,counted and given,538.719,543.375,513.562,533.719
+51155615701,ubuntu-24.04-arm-2,Neoverse-N2,stable_ordering same equal/1024,Rust,525.059,530.246,519.719,524.688
+51155615701,ubuntu-24.04-arm-2,Neoverse-N2,owned_fold overflow-2/256,counted and given,1.916,1.931,1.914,1.926
+51155615701,ubuntu-24.04-arm-2,Neoverse-N2,owned_fold overflow-2/256,Rust,1.976,1.826,1.888,1.808
+51157261169,ubuntu-24.04-3,AMD EPYC 9V74 80-Core Processor,ordered_maps lookup 512 tree,counted and given,58671.453,58508.223,58528.486,58686.867
+51157261169,ubuntu-24.04-3,AMD EPYC 9V74 80-Core Processor,ordered_maps lookup 512 tree,Rust,49233.852,49317.062,49322.932,49218.789
+51157261169,ubuntu-24.04-3,AMD EPYC 9V74 80-Core Processor,ordered_bounds upper_bound/0-missing,counted and given,1.418,1.364,1.466,1.355
+51157261169,ubuntu-24.04-3,AMD EPYC 9V74 80-Core Processor,ordered_bounds upper_bound/0-missing,Rust,1.931,1.948,1.948,1.956
+51157261169,ubuntu-24.04-3,AMD EPYC 9V74 80-Core Processor,ordered_bounds upper_bound/0-random,counted and given,1.374,1.383,1.355,1.356
+51157261169,ubuntu-24.04-3,AMD EPYC 9V74 80-Core Processor,ordered_bounds upper_bound/0-random,Rust,1.948,1.987,1.934,1.944
+51157261169,ubuntu-24.04-3,AMD EPYC 9V74 80-Core Processor,ordered_bounds lower_bound/0-random,counted and given,1.356,1.432,1.356,1.356
+51157261169,ubuntu-24.04-3,AMD EPYC 9V74 80-Core Processor,ordered_bounds lower_bound/0-random,Rust,1.934,1.936,1.988,1.931
+51157261169,ubuntu-24.04-3,AMD EPYC 9V74 80-Core Processor,ordered_bounds first_equal/1048576-random,counted and given,84.709,84.83,81.86,85.823
+51157261169,ubuntu-24.04-3,AMD EPYC 9V74 80-Core Processor,ordered_bounds first_equal/1048576-random,Rust,90.651,90.347,90.767,90.677
+51157261169,ubuntu-24.04-3,AMD EPYC 9V74 80-Core Processor,owned_fold empty,counted and given,1.355,1.74,1.627,1.362
+51157261169,ubuntu-24.04-3,AMD EPYC 9V74 80-Core Processor,owned_fold empty,Rust,1.383,1.383,1.383,1.383
+51157261169,ubuntu-24.04-3,AMD EPYC 9V74 80-Core Processor,stable_ordering same sorted/1024,counted and given,398.406,374.895,371.805,359.832
+51157261169,ubuntu-24.04-3,AMD EPYC 9V74 80-Core Processor,stable_ordering same sorted/1024,Rust,365.512,361.641,422.512,408.586
+51157261169,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,ordered_maps lookup 512 tree,counted and given,72913.471,73421.064,73452.088,72753.254
+51157261169,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,ordered_maps lookup 512 tree,Rust,62648.895,62541.367,62452.703,62275.447
+51157261169,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,ordered_bounds upper_bound/0-missing,counted and given,2.004,1.671,1.671,2.005
+51157261169,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,ordered_bounds upper_bound/0-missing,Rust,2.186,2.34,2.094,2.337
+51157261169,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,ordered_bounds upper_bound/0-random,counted and given,2.004,1.674,1.675,2.004
+51157261169,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,ordered_bounds upper_bound/0-random,Rust,2.351,2.417,2.354,2.111
+51157261169,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,ordered_bounds lower_bound/0-random,counted and given,2.012,1.671,1.67,2.012
+51157261169,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,ordered_bounds lower_bound/0-random,Rust,2.159,2.222,2.244,2.269
+51157261169,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,ordered_bounds first_equal/1048576-random,counted and given,126.472,125.777,127.444,125.848
+51157261169,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,ordered_bounds first_equal/1048576-random,Rust,126.293,128.023,125.183,126.187
+51157261169,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,owned_fold empty,counted and given,2.337,2.671,2.723,2.337
+51157261169,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,owned_fold empty,Rust,2.177,2.246,2.085,2.004
+51157261169,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,stable_ordering same sorted/1024,counted and given,406.574,404.305,408.594,406.805
+51157261169,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,stable_ordering same sorted/1024,Rust,401.68,401.758,401.285,400.734
+51157261169,ubuntu-24.04-5,AMD EPYC 9V74 80-Core Processor,ordered_maps lookup 512 tree,counted and given,61412.834,61020.689,60966.0,61541.871
+51157261169,ubuntu-24.04-5,AMD EPYC 9V74 80-Core Processor,ordered_maps lookup 512 tree,Rust,51637.969,50801.385,51337.607,51161.111
+51157261169,ubuntu-24.04-5,AMD EPYC 9V74 80-Core Processor,ordered_bounds upper_bound/0-missing,counted and given,1.459,1.463,1.443,1.479
+51157261169,ubuntu-24.04-5,AMD EPYC 9V74 80-Core Processor,ordered_bounds upper_bound/0-missing,Rust,2.087,2.048,2.056,2.103
+51157261169,ubuntu-24.04-5,AMD EPYC 9V74 80-Core Processor,ordered_bounds upper_bound/0-random,counted and given,1.443,1.442,1.432,1.433
+51157261169,ubuntu-24.04-5,AMD EPYC 9V74 80-Core Processor,ordered_bounds upper_bound/0-random,Rust,2.109,2.083,2.062,2.052
+51157261169,ubuntu-24.04-5,AMD EPYC 9V74 80-Core Processor,ordered_bounds lower_bound/0-random,counted and given,1.412,1.432,1.435,1.474
+51157261169,ubuntu-24.04-5,AMD EPYC 9V74 80-Core Processor,ordered_bounds lower_bound/0-random,Rust,2.084,2.027,2.081,2.073
+51157261169,ubuntu-24.04-5,AMD EPYC 9V74 80-Core Processor,ordered_bounds first_equal/1048576-random,counted and given,83.12,83.956,83.75,84.001
+51157261169,ubuntu-24.04-5,AMD EPYC 9V74 80-Core Processor,ordered_bounds first_equal/1048576-random,Rust,89.341,88.913,89.351,90.264
+51157261169,ubuntu-24.04-5,AMD EPYC 9V74 80-Core Processor,owned_fold empty,counted and given,1.403,1.659,1.659,1.393
+51157261169,ubuntu-24.04-5,AMD EPYC 9V74 80-Core Processor,owned_fold empty,Rust,1.412,1.458,1.454,1.402
+51157261169,ubuntu-24.04-5,AMD EPYC 9V74 80-Core Processor,stable_ordering same sorted/1024,counted and given,390.148,394.02,428.172,433.77
+51157261169,ubuntu-24.04-5,AMD EPYC 9V74 80-Core Processor,stable_ordering same sorted/1024,Rust,412.09,384.98,408.766,351.496
+51157261169,ubuntu-24.04-9,AMD EPYC 9V74 80-Core Processor,ordered_maps lookup 512 tree,counted and given,58730.373,58471.416,58392.844,58740.057
+51157261169,ubuntu-24.04-9,AMD EPYC 9V74 80-Core Processor,ordered_maps lookup 512 tree,Rust,49272.229,49209.342,49259.213,49363.922
+51157261169,ubuntu-24.04-9,AMD EPYC 9V74 80-Core Processor,ordered_bounds upper_bound/0-missing,counted and given,1.355,1.358,1.428,1.356
+51157261169,ubuntu-24.04-9,AMD EPYC 9V74 80-Core Processor,ordered_bounds upper_bound/0-missing,Rust,1.935,1.953,1.932,1.932
+51157261169,ubuntu-24.04-9,AMD EPYC 9V74 80-Core Processor,ordered_bounds upper_bound/0-random,counted and given,1.362,1.357,1.405,1.407
+51157261169,ubuntu-24.04-9,AMD EPYC 9V74 80-Core Processor,ordered_bounds upper_bound/0-random,Rust,1.992,1.935,1.932,1.934
+51157261169,ubuntu-24.04-9,AMD EPYC 9V74 80-Core Processor,ordered_bounds lower_bound/0-random,counted and given,1.377,1.356,1.356,1.356
+51157261169,ubuntu-24.04-9,AMD EPYC 9V74 80-Core Processor,ordered_bounds lower_bound/0-random,Rust,1.932,1.994,1.931,1.932
+51157261169,ubuntu-24.04-9,AMD EPYC 9V74 80-Core Processor,ordered_bounds first_equal/1048576-random,counted and given,100.45,117.422,106.145,116.647
+51157261169,ubuntu-24.04-9,AMD EPYC 9V74 80-Core Processor,ordered_bounds first_equal/1048576-random,Rust,138.918,112.717,125.269,107.362
+51157261169,ubuntu-24.04-9,AMD EPYC 9V74 80-Core Processor,owned_fold empty,counted and given,1.357,1.626,1.626,1.356
+51157261169,ubuntu-24.04-9,AMD EPYC 9V74 80-Core Processor,owned_fold empty,Rust,1.383,1.383,1.383,1.383
+51157261169,ubuntu-24.04-9,AMD EPYC 9V74 80-Core Processor,stable_ordering same sorted/1024,counted and given,359.168,480.984,397.113,354.395
+51157261169,ubuntu-24.04-9,AMD EPYC 9V74 80-Core Processor,stable_ordering same sorted/1024,Rust,383.98,407.801,420.828,363.828

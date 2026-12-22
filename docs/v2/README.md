@@ -98,7 +98,7 @@ Three things were open at acceptance, and the author accepted with them named:
     clause, the independent second review of the task rules
     ([task-review.md](task-review.md)), and the reader extended until the corpus
     ran (done: phase 3 on 2 December 2026, phase 2 on 4 December).
-11. The kernels of phase 4, measured one by one (review, RB6 and RB38).
+11. The kernels of phase 4, measured one by one (review, RB6, RB38 and RB39).
 12. Phase 5, form by form through every part of the crate, with the library and the
     port of `beanstalkd` (its conditions met on 22 December 2026; review,
     section 12).
