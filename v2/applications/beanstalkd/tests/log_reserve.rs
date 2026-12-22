@@ -4,7 +4,16 @@ mod observer;
 
 use log_server::{configured, expect, run};
 use observer::{Peer, field, value};
-use std::{env, fs, net::TcpStream, path::Path};
+use std::{
+    env,
+    ffi::OsStr,
+    fmt::Write,
+    fs,
+    io::Write as _,
+    net::TcpStream,
+    path::Path,
+    process::{Command, Stdio},
+};
 
 const JOBS: usize = 145;
 
@@ -103,9 +112,30 @@ fn trial(server: &Path, dir: &Path, data: &[u8], limit: u32, jobs: usize) -> usi
     files
 }
 
+fn compare(reader: &OsStr, input: &str, expected: &str) {
+    let mut child = Command::new(reader)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(input.as_bytes())
+        .unwrap();
+    let result = child.wait_with_output().unwrap();
+    assert!(result.status.success(), "{reader:?} failed");
+    let actual = String::from_utf8(result.stdout).unwrap();
+    assert_eq!(actual, expected, "{reader:?}");
+}
+
 fn main() {
     let args: Vec<_> = env::args_os().collect();
-    assert_eq!(args.len(), 2, "usage: log_reserve UPSTREAM");
+    assert!(args.len() >= 2, "usage: log_reserve UPSTREAM [PLANNER ...]");
+    let planners = &args[2..];
+    let mut input = String::new();
+    let mut expected = String::new();
     let server = Path::new(&args[1]);
     let root = env::temp_dir().join(format!("vn2_space_{}", std::process::id()));
     fs::create_dir(&root).unwrap();
@@ -132,17 +162,33 @@ fn main() {
         counts.dedup();
         let mut files = Vec::new();
         for &jobs in &counts {
-            files.push(trial(
+            let observed = trial(
                 server,
                 &root.join(format!("run-{total}")),
                 &data,
                 limit,
                 jobs,
-            ));
+            );
+            files.push(observed);
+            // Writer 2 starts the range. Every writer before the last is full.
+            let last = 2 + observed - 1;
+            let tail = jobs - (observed - 1) * capacity;
+            writeln!(input, "2 {limit} {jobs}").unwrap();
+            writeln!(expected, "{last} {capacity} {tail}").unwrap();
             total += 1;
         }
         println!("Limit {limit}, jobs {counts:?}, files {files:?}");
     }
     fs::remove_dir_all(&root).unwrap();
+    assert_eq!(total, 92);
     println!("{total} restarts. The active writer stayed at 2.");
+    for reader in planners {
+        compare(reader, &input, &expected);
+    }
+    if !planners.is_empty() {
+        println!(
+            "{} plans checked against the original directories.",
+            total * planners.len()
+        );
+    }
 }
