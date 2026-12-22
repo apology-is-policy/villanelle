@@ -4975,6 +4975,10 @@ impl<'a> BodyChecker<'a> {
         Ok(())
     }
 
+    /// [U16]: an arm of an alternative that cannot happen. An instance of a
+    /// generic control gets no warning, since the alternative may happen in
+    /// another one (Q5 of the core); its name ends with its arguments
+    /// ([U24]), which that of an implementation's control does not.
     #[allow(clippy::too_many_arguments)]
     fn warn_unreachable_arms(
         &mut self,
@@ -4990,6 +4994,9 @@ impl<'a> BodyChecker<'a> {
         visible_vars: &[Shown],
         in_loop: bool,
     ) {
+        if self.owner_name.ends_with('⟩') {
+            return;
+        }
         let mut checked_r_i_feasible: Option<bool> = None;
         for (pos, arm) in arms.iter().enumerate() {
             let atom = arm_atoms[pos];

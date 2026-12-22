@@ -20,7 +20,7 @@ control scan(data: &[u8], state: mode)
 │ │ ┆ ├ bad_format {count} → ■ bad_format {count}
 │ │ ┆ ├ discard {count}    → ■ more {count, state}
 │ │ ┆ ├ incomplete         → ■ need_input
-│ │ ┆ └ line               → ■ inconsistent
+│ │ ┆ └ line               → ⊥
 │ └ oversized {left}
 │ ? left = 0 → ■ inconsistent
 │ ? len(data) = 0 → ■ need_input

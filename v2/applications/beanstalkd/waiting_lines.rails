@@ -121,7 +121,7 @@ pub control delivered(q: &~lists, tube: usize, client: usize) ■ removed │ in
 ┄ watch moves to the vacated rank, just as in list-tubes-watched.
 control drop_watch(watches: &~[watch], rank: usize) ■ removed │ invalid
 │ ? rank ≥ len(watches) → ■ invalid
-│ Δ watches.pop(): item {tail} │ empty → ■ invalid
+│ Δ watches.pop(): item {tail} │ empty → ⊥
 │ ? rank < len(watches) → watches[rank] ← tail
 │ ■ removed
 ╵

@@ -89,7 +89,16 @@ pub fn load_surface_with_templates(source: &str) -> Result<Programs, String> {
 /// [`load_surface_file`], with the program of the abstract instances, as
 /// [`load_surface_with_templates`] gives it.
 pub fn load_surface_file_with_templates(path: &str) -> Result<Programs, String> {
-    resolve_elaborated(&surface::elaborate_file(path).map_err(|error| error.to_string())?)
+    Ok(load_surface_file_with_warnings(path)?.0)
+}
+
+/// [`load_surface_file_with_templates`], with the warnings of the reader
+/// (section 8 of the surface). The checker has those of [U16].
+pub fn load_surface_file_with_warnings(
+    path: &str,
+) -> Result<(Programs, Vec<surface::Warning>), String> {
+    let elaborated = surface::elaborate_file(path).map_err(|error| error.to_string())?;
+    Ok((resolve_elaborated(&elaborated)?, elaborated.warnings))
 }
 
 /// A program that runs, and the program of the abstract instances of its
@@ -106,14 +115,19 @@ fn resolve_elaborated(elaborated: &surface::Elaborated) -> Result<Programs, Stri
 }
 
 /// Checks a program, and then the program of the abstract instances of its
-/// generic declarations where it has one (section 4 of the core).
+/// generic declarations where it has one (section 4 of the core). Both hold
+/// the controls that are not generic, whose warnings are given once.
 pub fn check_with_templates(
     program: &typed::Program,
     templates: Option<&typed::Program>,
 ) -> Result<Vec<check::CheckedProgram>, check::Error> {
     let mut checked = vec![check::check(program)?];
     if let Some(templates) = templates {
-        checked.push(check::check(templates)?);
+        let mut abstract_ones = check::check(templates)?;
+        abstract_ones
+            .warnings
+            .retain(|warning| !checked[0].warnings.contains(warning));
+        checked.push(abstract_ones);
     }
     Ok(checked)
 }

@@ -58,8 +58,8 @@ control extract(t: &~table, key: room.ticket, op: action)
 │ │ ┆ ? pending →
 │ │ ┆ ┆ Δ lines.withdraw(~t.seats.lists, key.client): removed │ invalid → ■ inconsistent
 │ └ offer → ? ¬pending → ■ inconsistent
-│ Δ t.rows.swap(at, last): swapped │ out_of_bounds → ■ inconsistent
-│ Δ t.rows.pop(): item {saved} │ empty → ■ inconsistent
+│ Δ t.rows.swap(at, last): swapped │ out_of_bounds → ⊥
+│ Δ t.rows.pop(): item {saved} │ empty → ⊥
 │ t.seats.clients[moved].position ← at
 │ t.seats.clients[key.client].position ← Δ op
 │ ├ offer    → last
