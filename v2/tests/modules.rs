@@ -1169,3 +1169,141 @@ pub control bound(set: bool) ■ on │ off
     let error = elaborated.resolve().expect_err("unbound field accepted");
     assert!(error.to_string().contains("has no field `on`"), "{error}");
 }
+
+// The file containing the script imports the library. Only the library
+// imports the third file. No name goes backwards across either edge.
+fn module_pair_rs29(entry: &str, library: &str, directive: &str) -> [(&'static str, String); 3] {
+    [
+        (
+            "entry.rails",
+            format!("import \"lib/unit.rails\" as unit\n\n{entry}\n\n{directive}\n"),
+        ),
+        ("lib/unit.rails", library.to_owned()),
+        (
+            "lib/rows.rails",
+            "pub copy struct details {value: u32}\n".to_owned(),
+        ),
+    ]
+}
+
+fn done_and_accepted_rs29(entry: &str, library: &str) {
+    let files = module_pair_rs29(entry, library, "//! run sample() => done answer {7}");
+    let report =
+        script::check_surface_with_files("entry.rails", &files[0].1, &mut read_from_send(&files));
+    assert!(
+        report.failures.is_empty(),
+        "{library}: {:?}",
+        report.failures
+    );
+    assert_eq!((report.runs, report.compared), (1, 1));
+    let elaborated =
+        surface::elaborate_with_files("entry.rails", &mut read_from_send(&files)).unwrap();
+    let program = elaborated.resolve().unwrap();
+    check::check(&program).unwrap().revalidate().unwrap();
+}
+
+fn refused_rs29(entry: &str, library: &str, clause: &str, part: &str) {
+    let files = module_pair_rs29(entry, library, &format!("//! reject {clause}"));
+    let report =
+        script::check_surface_with_files("entry.rails", &files[0].1, &mut read_from_send(&files));
+    assert!(
+        report.failures.is_empty(),
+        "{library}: {:?}",
+        report.failures
+    );
+    assert_eq!(report.rejected.as_deref(), Some(clause));
+    let message = surface::elaborate_with_files("entry.rails", &mut read_from_send(&files))
+        .map_err(|error| error.to_string())
+        .and_then(|elab| elab.resolve().map_err(|error| error.to_string()))
+        .expect_err("used a declaration of the caller");
+    assert!(message.contains(part), "{library}: {message}");
+}
+
+fn caller_rs29(decl: &str) -> String {
+    format!("{decl}\n\npub control sample() ■ answer {{n: u32}}\n│ forward unit.bound()\n╵")
+}
+
+fn library_rs29(body: &str) -> String {
+    format!("pub control bound() ■ answer {{n: u32}}\n{body}\n╵\n")
+}
+
+#[test]
+fn constructors_and_types_are_local_to_their_module_rs29() {
+    let lamp = caller_rs29("copy variant lamp: green │ blue");
+    let bare = library_rs29("│ value := lamp.green\n│ ■ answer {7}");
+    for entry in [&lamp, &lamp.replace("copy variant", "pub copy variant")] {
+        for library in [&bare, &bare.replace("lamp.green", "lamp.green {}")] {
+            refused_rs29(
+                entry,
+                library,
+                "U22",
+                "`lamp` names a variant in the entry file",
+            );
+        }
+    }
+    let different = format!("copy variant lamp: on │ off\n\n{bare}");
+    refused_rs29(&lamp, &different, "C1", "has no constructor `green`");
+    let other_kind = format!("copy struct lamp {{value: u32}}\n\n{bare}");
+    refused_rs29(
+        &lamp,
+        &other_kind,
+        "U22",
+        "`lamp` names a variant in the entry file",
+    );
+
+    let details = caller_rs29("copy struct details {value: u32}");
+    let construction = library_rs29("│ row := details {7}\n│ ■ answer {row.value}");
+    for library in [
+        construction.as_str(),
+        &library_rs29("│ ~rows: [details] := []\n│ ■ answer {7}"),
+        &library_rs29("│ details {n} := details {7}\n│ ■ answer {n}"),
+    ] {
+        refused_rs29(
+            &details,
+            library,
+            "U22",
+            "`details` names a struct in the entry file",
+        );
+    }
+    refused_rs29(
+        &caller_rs29("struct details<t> {value: t}"),
+        &library_rs29("│ ~rows: [details<u32>] := []\n│ ■ answer {7}"),
+        "U22",
+        "`details` names a struct in the entry file",
+    );
+
+    done_and_accepted_rs29(
+        &details,
+        &format!("copy struct details {{value: u32}}\n\n{construction}"),
+    );
+    done_and_accepted_rs29(
+        &details,
+        &format!(
+            "import \"rows.rails\" as rows\n\n{}",
+            construction.replace("details", "rows.details")
+        ),
+    );
+    done_and_accepted_rs29(
+        &lamp,
+        "copy struct bits {green: u32}
+
+control read(lamp: bits) ■ answer {n: u32}
+│ ■ answer {lamp.green}
+╵
+
+pub control bound() ■ answer {n: u32}
+│ forward read(bits {7})
+╵
+",
+    );
+    done_and_accepted_rs29(
+        &lamp,
+        "copy variant lamp: on │ off
+
+pub control bound() ■ answer {n: u32}
+│ f := lamp.off
+│ Δ f: off → ■ answer {7} │ on → ■ answer {8}
+╵
+",
+    );
+}

@@ -265,53 +265,24 @@ struct Decl {
     public: bool,
     /// The name of the declaration in the core program.
     core: String,
-    /// The constructors of a variant.
-    constructors: Vec<String>,
 }
 
-fn declared(decl: &TopDecl) -> Option<(String, Kind, bool, Vec<String>)> {
+fn declared(decl: &TopDecl) -> Option<(String, Kind, bool)> {
     Some(match decl {
         TopDecl::Blank
         | TopDecl::Comment(_)
         | TopDecl::Import(_)
         | TopDecl::Implement(_)
         | TopDecl::AssociatedType(..) => return None,
-        TopDecl::Trait(declaration) => (
-            declaration.name.clone(),
-            Kind::Trait,
-            declaration.public,
-            Vec::new(),
-        ),
-        TopDecl::Struct(st, ..) => (st.name.clone(), Kind::Struct, st.public, Vec::new()),
-        TopDecl::Variant(var) => (
-            var.name.clone(),
-            Kind::Variant,
-            var.public,
-            var.constructors
-                .iter()
-                .map(|c| c.ctor.name.clone())
-                .collect(),
-        ),
-        TopDecl::Resource(res, _) => (res.name.clone(), Kind::Host, true, Vec::new()),
-        TopDecl::Boundary(bnd) => (bnd.name.clone(), Kind::Boundary, false, Vec::new()),
-        TopDecl::Outcome(outcome) => (
-            outcome.name.clone(),
-            Kind::Outcome,
-            outcome.public,
-            Vec::new(),
-        ),
-        TopDecl::Function(function, public, ..) => {
-            (function.name.clone(), Kind::Function, *public, Vec::new())
-        }
-        TopDecl::Control(control) if control.external => {
-            (control.name.clone(), Kind::Host, true, Vec::new())
-        }
-        TopDecl::Control(control) => (
-            control.name.clone(),
-            Kind::Control,
-            control.public,
-            Vec::new(),
-        ),
+        TopDecl::Trait(declaration) => (declaration.name.clone(), Kind::Trait, declaration.public),
+        TopDecl::Struct(st, ..) => (st.name.clone(), Kind::Struct, st.public),
+        TopDecl::Variant(var) => (var.name.clone(), Kind::Variant, var.public),
+        TopDecl::Resource(res, _) => (res.name.clone(), Kind::Host, true),
+        TopDecl::Boundary(bnd) => (bnd.name.clone(), Kind::Boundary, false),
+        TopDecl::Outcome(outcome) => (outcome.name.clone(), Kind::Outcome, outcome.public),
+        TopDecl::Function(function, public, ..) => (function.name.clone(), Kind::Function, *public),
+        TopDecl::Control(control) if control.external => (control.name.clone(), Kind::Host, true),
+        TopDecl::Control(control) => (control.name.clone(), Kind::Control, control.public),
     })
 }
 
@@ -379,7 +350,7 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
     let mut hosts: HashMap<String, usize> = HashMap::new();
     for (index, file) in files.iter().enumerate() {
         for decl in &file.decls {
-            if let Some((name, Kind::Host, _, _)) = declared(decl)
+            if let Some((name, Kind::Host, _)) = declared(decl)
                 && let Some(&other) = hosts.get(&name)
                 && other != index
             {
@@ -396,7 +367,7 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
                 }
                 .within(label(index).as_deref()));
             }
-            if let Some((name, Kind::Host, _, _)) = declared(decl) {
+            if let Some((name, Kind::Host, _)) = declared(decl) {
                 hosts.insert(name, index);
             }
         }
@@ -413,7 +384,7 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
             stem(&file.path)
         };
         for decl in &file.decls {
-            let Some((name, kind, public, constructors)) = declared(decl) else {
+            let Some((name, kind, public)) = declared(decl) else {
                 continue;
             };
             if kind != Kind::Host
@@ -460,15 +431,7 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
                 taken.insert(core.clone());
                 core
             };
-            table.insert(
-                name,
-                Decl {
-                    kind,
-                    public,
-                    core,
-                    constructors,
-                },
-            );
+            table.insert(name, Decl { kind, public, core });
         }
         tables.push(table);
     }
@@ -498,6 +461,7 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
         }
         let mut renamer = Renamer {
             own: &tables[index],
+            entry: &tables[entry],
             aliases: &file.imports,
             tables: &tables,
             interface: imported.contains(&index),
@@ -569,6 +533,9 @@ fn is_standard_ordering(source: &str) -> bool {
 /// Gives every name of one file's declarations its name in the core program.
 struct Renamer<'a> {
     own: &'a HashMap<String, Decl>,
+    /// Entry declarations keep their source names in the core program.
+    /// An unresolved name in another file must never pick one up.
+    entry: &'a HashMap<String, Decl>,
     aliases: &'a HashMap<String, usize>,
     tables: &'a [HashMap<String, Decl>],
     /// Whether another file imports this one, so that its `pub`
@@ -685,6 +652,19 @@ impl Renamer<'_> {
             *name = core;
         } else if let Some(core) = self.own_name(name, kinds, line)? {
             *name = core;
+        } else if self.interface
+            && let Some(decl) = self.entry.get(name.as_str())
+            && matches!(decl.kind, Kind::Struct | Kind::Variant)
+            && kinds.contains(&decl.kind)
+        {
+            return fail(
+                line,
+                "U22",
+                format!(
+                    "`{name}` names {} in the entry file, outside this file",
+                    decl.kind.describe()
+                ),
+            );
         }
         Ok(())
     }
@@ -698,7 +678,7 @@ impl Renamer<'_> {
                 format!("`{name}` names an import and cannot name a value"),
             );
         }
-        if self.own.contains_key(name) {
+        if self.own.contains_key(name) || self.entry.contains_key(name) {
             self.values.insert(name.to_string());
         }
         Ok(())
@@ -1069,16 +1049,7 @@ impl Renamer<'_> {
                 }
                 Ok(())
             }
-            Type::Named(name) => {
-                if let Some(core) = self.qualified(name, &[Kind::Struct, Kind::Variant], line)? {
-                    *name = core;
-                } else if let Some(core) =
-                    self.own_name(name, &[Kind::Struct, Kind::Variant], line)?
-                {
-                    *name = core;
-                }
-                Ok(())
-            }
+            Type::Named(name) => self.rename(name, &[Kind::Struct, Kind::Variant], line),
             Type::OutcomeNamed(name) => self.rename(name, &[Kind::Control, Kind::Outcome], line),
             Type::TasksNamed(name) => self.rename(name, &[Kind::Control], line),
             Type::Vector(element)
@@ -1144,14 +1115,10 @@ impl Renamer<'_> {
                     if self.aliases.contains_key(variant.as_str()) {
                         return fail(line, "U22", format!("`{variant}.{member}` is not a value"));
                     }
-                    if !self.values.contains(variant.as_str())
-                        && let Some(decl) = self.own.get(variant.as_str())
-                        && decl.kind == Kind::Variant
-                        && decl.constructors.iter().any(|c| c == member)
-                    {
-                        *variant = self
-                            .own_name(variant, &[Kind::Variant], line)?
-                            .expect("a variant of this file");
+                    // Bind the type before checking its constructor. Even an
+                    // unknown member belongs to the variant of this file.
+                    if !self.values.contains(variant.as_str()) {
+                        self.rename(variant, &[Kind::Variant], line)?;
                     }
                     return Ok(());
                 }
