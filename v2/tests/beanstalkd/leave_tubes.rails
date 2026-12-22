@@ -1,3 +1,4 @@
+import "../../applications/beanstalkd/tube_heads.rails" as heads
 import "tube_client.rails" as sample
 import "../../applications/beanstalkd/membership.rails" as member
 import "../../applications/beanstalkd/tubes.rails" as tubes
@@ -5,9 +6,12 @@ import "../../applications/beanstalkd/store.rails" as store
 import "../../applications/beanstalkd/wait_room.rails" as room
 import "../../applications/beanstalkd/waiting_lines.rails" as lines
 
-control subscribe(d: &~tubes.directory, r: &~room.directory, key: room.ticket, name: &string)
+control subscribe(
+    scheduler: &~heads.tracker, d: &~tubes.directory, r: &~room.directory, key: room.ticket,
+    name: &string
+)
     ■ set │ broken
-│ Δ member.watch(~d, ~r, key, name)
+│ Δ member.watch(~scheduler, ~d, ~r, key, name)
 │ ├ watching     → ■ set
 │ ├ full         → ■ broken
 │ ├ invalid      → ■ broken
@@ -16,37 +20,39 @@ control subscribe(d: &~tubes.directory, r: &~room.directory, key: room.ticket, n
 ╵
 
 control setup(
-    s: &store.pool, d: &~tubes.directory, r: &~room.directory, first: &[string], second: &[string]
+    scheduler: &~heads.tracker, s: &store.pool, d: &~tubes.directory, r: &~room.directory,
+    first: &[string], second: &[string]
 )
     ■ ready {key: room.ticket, other: room.ticket, current: usize} │ broken
 │ Δ sample.join(~d, ~r, 1): joined {p} │ broken → ■ broken
 │ Δ sample.join(~d, ~r, 2): joined {x} │ broken → ■ broken
-│ Δ arrange(s, ~d, ~r, x, p, first, second): chosen {current} │ broken → ■ broken
+│ Δ arrange(~scheduler, s, ~d, ~r, x, p, first, second): chosen {current} │ broken → ■ broken
 │ ■ ready {x, p, current}
 ╵
 
 pub control arrange(
-    s: &store.pool, d: &~tubes.directory, r: &~room.directory, x: room.ticket,
+    scheduler: &~heads.tracker, s: &store.pool, d: &~tubes.directory, r: &~room.directory,
+    x: room.ticket,
     p: room.ticket, first: &[string], second: &[string]
 ) ■ chosen {slot: usize} │ broken
-│ Δ member.select(s, ~d, ~r, 0, "own")
+│ Δ member.select(~scheduler, s, ~d, ~r, 0, "own")
 │ ├ using {current}
 │ ├ full         → ■ broken
 │ ├ invalid      → ■ broken
 │ └ inconsistent → ■ broken
 │ ~drop := true
 │ ∀ name ∈ first
-│ ║ Δ subscribe(~d, ~r, x, name): set │ broken → ■ broken
+│ ║ Δ subscribe(~scheduler, ~d, ~r, x, name): set │ broken → ■ broken
 │ ║ ? drop →
 │ ║ ┆ drop ← false
-│ ║ ┆ Δ member.ignore(s, ~d, ~r, x, "default")
+│ ║ ┆ Δ member.ignore(~scheduler, s, ~d, ~r, x, "default")
 │ ║ ┆ ├ watching
 │ ║ ┆ ├ last         → ■ broken
 │ ║ ┆ ├ invalid      → ■ broken
 │ ║ ┆ ├ busy         → ■ broken
 │ ║ ┆ └ inconsistent → ■ broken
 │ ∀ label ∈ second
-│ ║ Δ subscribe(~d, ~r, p, label): set │ broken → ■ broken
+│ ║ Δ subscribe(~scheduler, ~d, ~r, p, label): set │ broken → ■ broken
 │ ■ chosen {current}
 ╵
 
@@ -69,7 +75,8 @@ control retire(
 ╵
 
 control release(
-    s: &store.pool, d: &~tubes.directory, current: usize, watches: [lines.watch], mode: u8
+    scheduler: &~heads.tracker, s: &store.pool, d: &~tubes.directory, current: usize,
+    watches: [lines.watch], mode: u8
 )
     ■ left │ inconsistent │ broken
 │ ? len(watches) = 0 → ■ broken
@@ -78,8 +85,8 @@ control release(
 │ ? mode = 4 → d.states[at].watchers ← 0
 │ ? mode = 5 → d.states[at].total_deletes ← 1
 │ ? mode = 6 →
-│ ┆ Δ member.finish(s, ~d, current, []): inconsistent → ■ inconsistent │ left → ■ broken
-│ Δ member.finish(s, ~d, current, watches)
+│ ┆ Δ member.finish(~scheduler, s, ~d, current, []): inconsistent → ■ inconsistent │ left → ■ broken
+│ Δ member.finish(~scheduler, s, ~d, current, watches)
 │ ├ left         → ■ left
 │ └ inconsistent → ■ inconsistent
 ╵
@@ -95,9 +102,10 @@ pub control probe(first: [string], second: [string], mode: u8)
       }
     ■ broken
 │ Δ tubes.create(): made {~d}
+│ Δ heads.empty(): made {~scheduler}
 │ Δ room.create(): made {~r}
 │ Δ store.create(): made {pool}
-│ Δ setup(pool, ~d, ~r, first, second): ready {key, peer, current} │ broken → ■ broken
+│ Δ setup(~scheduler, pool, ~d, ~r, first, second): ready {key, peer, current} │ broken → ■ broken
 │ ~code: u8 := 0
 │ Δ retire(~d, ~r, key, current, mode)
 │ ├ busy         → code ← 1
@@ -105,7 +113,7 @@ pub control probe(first: [string], second: [string], mode: u8)
 │ ├ broken       → ■ broken
 │ └ retired {watches} →
 │   ┆ Δ room.find(r, key): missing │ active → ■ broken
-│   ┆ Δ release(pool, ~d, current, watches, mode)
+│   ┆ Δ release(~scheduler, pool, ~d, current, watches, mode)
 │   ┆ ├ left
 │   ┆ ├ inconsistent → code ← 3
 │   ┆ └ broken       → ■ broken

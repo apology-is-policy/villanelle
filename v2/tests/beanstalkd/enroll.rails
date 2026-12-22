@@ -24,7 +24,7 @@ pub control setup(common: &cell<session.queue>, t: &~rows.table, damage: u8)
 │ ├ stale        → ■ broken
 │ └ inconsistent → ■ broken
 │ q: &~session.queue := ~open(common)
-│ Δ membership.watch(~q.tubes, ~t.seats, key, "blue")
+│ Δ membership.watch(~q.scheduler, ~q.tubes, ~t.seats, key, "blue")
 │ ├ watching {count} → ? count ≠ 2 → ■ broken
 │ ├ busy             → ■ broken
 │ ├ invalid          → ■ broken

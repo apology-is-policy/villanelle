@@ -1,0 +1,54 @@
+import "store.rails" as store
+import "tube_heads.rails" as heads
+import "tube_lifetime.rails" as life
+import "tubes.rails" as catalog
+
+pub control add(t: &~heads.tracker, d: &~catalog.directory, name: &string)
+    ■ created {slot: usize} │ known {slot: usize} │ invalid │ inconsistent
+│ Δ catalog.add(~d, name)
+│ ├ created {slot}
+│ ├ known {old}  → ■ known {old}
+│ ├ invalid      → ■ invalid
+│ └ inconsistent → ■ inconsistent
+│ Δ heads.added(~t, d, slot): updated │ inconsistent → ■ inconsistent
+│ ■ created {slot}
+╵
+
+┄ Removing the final listing entry moves nothing. Otherwise the
+┄ tube that filled the gap has a new key for delays and pauses.
+control vacated(t: &~heads.tracker, d: &catalog.directory, slot: usize, at: usize)
+    ■ updated │ inconsistent
+│ ? at < len(d.order) →
+│ ┆ Δ heads.changed(~t, d, d.order[at]): updated │ inconsistent → ■ inconsistent
+│ forward heads.changed(~t, d, slot)
+╵
+
+pub control remove(t: &~heads.tracker, pool: &store.pool, d: &~catalog.directory, slot: usize)
+    ■ removed │ kept │ missing │ inconsistent
+│ at := ? slot < len(d.labels) → d.labels[slot].at │ usize.max
+│ Δ catalog.remove(pool, ~d, slot)
+│ ├ removed
+│ ├ kept         → ■ kept
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+│ Δ vacated(~t, d, slot, at): updated │ inconsistent → ■ inconsistent
+│ ■ removed
+╵
+
+┄ An outstanding reply can be the last reference. Capture the old
+┄ position before releasing the receipt and possibly its tube.
+pub control unpin(
+    t: &~heads.tracker, pool: &store.pool, d: &~catalog.directory, receipt: &~life.receipt
+)
+    ■ released │ inconsistent
+│ Δ catalog.by_number(d, receipt.number)
+│ ├ found {slot}
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+│ at := d.labels[slot].at
+│ n := len(d.order)
+│ Δ catalog.unpin(pool, ~d, ~receipt): released │ inconsistent → ■ inconsistent
+│ ? len(d.order) = n → ■ released
+│ Δ vacated(~t, d, slot, at): updated │ inconsistent → ■ inconsistent
+│ ■ released
+╵

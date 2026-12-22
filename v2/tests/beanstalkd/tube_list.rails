@@ -1,3 +1,4 @@
+import "../../applications/beanstalkd/tube_heads.rails" as heads
 import "tube_client.rails" as sample
 import "../../applications/beanstalkd/membership.rails" as member
 import "../../applications/beanstalkd/output.rails" as output
@@ -7,24 +8,25 @@ import "../../applications/beanstalkd/tubes.rails" as tubes
 import "../../applications/beanstalkd/wait_room.rails" as room
 
 control setup(
-    pool: &store.pool, d: &~tubes.directory, r: &~room.directory, used: &string, names: &[string],
+    scheduler: &~heads.tracker, pool: &store.pool, d: &~tubes.directory, r: &~room.directory,
+    used: &string, names: &[string],
     ignore: &string
 )
     ■ set {key: room.ticket, selected: usize} │ broken
 │ Δ sample.join(~d, ~r, 1): joined {key} │ broken → ■ broken
-│ Δ member.select(pool, ~d, ~r, 0, used)
+│ Δ member.select(~scheduler, pool, ~d, ~r, 0, used)
 │ ├ using {current}
 │ ├ invalid      → ■ broken
 │ ├ full         → ■ broken
 │ └ inconsistent → ■ broken
 │ ∀ name ∈ names
-│ ║ Δ member.watch(~d, ~r, key, name)
+│ ║ Δ member.watch(~scheduler, ~d, ~r, key, name)
 │ ║ ├ watching
 │ ║ ├ full         → ■ broken
 │ ║ ├ invalid      → ■ broken
 │ ║ ├ busy         → ■ broken
 │ ║ └ inconsistent → ■ broken
-│ Δ member.ignore(pool, ~d, ~r, key, ignore)
+│ Δ member.ignore(~scheduler, pool, ~d, ~r, key, ignore)
 │ ├ watching
 │ ├ last
 │ ├ invalid      → ■ broken
@@ -73,9 +75,10 @@ control read(d: &tubes.directory, r: &room.directory, key: room.ticket, slot: us
 pub control probe(used: &string, names: [string], ignore: &string, mode: u8, op: u8)
     ■ sent {head: string, text: string, tail: string} │ rejected │ broken
 │ Δ tubes.create(): made {~d}
+│ Δ heads.empty(): made {~scheduler}
 │ Δ room.create(): made {~r}
 │ Δ store.create(): made {pool}
-│ Δ setup(pool, ~d, ~r, used, names, ignore): set {key, slot} │ broken → ■ broken
+│ Δ setup(~scheduler, pool, ~d, ~r, used, names, ignore): set {key, slot} │ broken → ■ broken
 │ Δ damage(~d, ~r, mode): set │ broken → ■ broken
 │ Δ read(d, r, key, slot, op)
 │ ├ made {send}

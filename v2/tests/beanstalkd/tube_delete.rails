@@ -1,3 +1,4 @@
+import "../../applications/beanstalkd/tube_heads.rails" as heads
 import "create_tube.rails" as sample
 import "tube_lifetime.rails" as fixture
 import "../../applications/beanstalkd/held.rails" as held
@@ -63,6 +64,8 @@ control prepare(
 │ Δ fill(~q, ~book, slot, state): set │ broken → ■ broken
 │ ? mode = 1 ∨ mode = 11 →
 │ ┆ Δ fill(~q, ~book, ? mode = 1 → slot │ 3, 0): set │ broken → ■ broken
+│ Δ heads.create(q.tubes): made {scheduler} │ inconsistent → ■ broken
+│ q.scheduler ← scheduler
 │ forward arrange(~q.tubes, slot, mode, ~receipt)
 ╵
 
@@ -113,7 +116,7 @@ pub control probe(slot: usize, state: u8, route: u8, mode: u8)
 │ q: &~session.queue := ~open(common)
 │ before := len(q.tubes.order)
 │ ? mode = 3 →
-│ ┆ Δ tubes.unpin(q.pool, ~q.tubes, ~receipt): released │ inconsistent → ■ broken
+│ ┆ Δ session.release_reply(~q, ~receipt): released │ inconsistent → ■ broken
 │ Δ observe(q, slot): value {status} │ broken → ■ broken
 │ ? slot ≥ len(q.tubes.states) → ■ broken
 │ ■ seen {

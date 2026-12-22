@@ -1,3 +1,4 @@
+import "../../applications/beanstalkd/tube_heads.rails" as heads
 import "../../applications/beanstalkd/membership.rails" as member
 import "../../applications/beanstalkd/tubes.rails" as tubes
 import "../../applications/beanstalkd/store.rails" as store
@@ -5,10 +6,12 @@ import "../../applications/beanstalkd/wait_room.rails" as room
 
 ┄ Initially red has the selected user. Blue has a watcher.
 ┄ The other pins describe why a name can stay after a change.
-control setup(d: &~tubes.directory, r: &~room.directory, users: u32, mode: u8)
+control setup(
+    scheduler: &~heads.tracker, d: &~tubes.directory, r: &~room.directory, users: u32, mode: u8
+)
     ■ set │ broken
-│ Δ member.ensure(~d, ~r, "red"): found │ invalid → ■ broken │ inconsistent → ■ broken
-│ Δ member.ensure(~d, ~r, "blue"): found │ invalid → ■ broken │ inconsistent → ■ broken
+│ Δ member.ensure(~scheduler, ~d, ~r, "red"): found │ invalid → ■ broken │ inconsistent → ■ broken
+│ Δ member.ensure(~scheduler, ~d, ~r, "blue"): found │ invalid → ■ broken │ inconsistent → ■ broken
 │ ? len(d.states) ≠ 3 → ■ broken
 │ d.states[1].users ← users
 │ d.states[2].watchers ← 1
@@ -25,12 +28,13 @@ pub control probe(users: u32, mode: u8, names: [string], close: bool)
     ■ broken
 │ Δ store.create(): made {pool}
 │ Δ tubes.create(): made {~d}
+│ Δ heads.empty(): made {~scheduler}
 │ Δ room.create(): made {~r}
-│ Δ setup(~d, ~r, users, mode): set │ broken → ■ broken
+│ Δ setup(~scheduler, ~d, ~r, users, mode): set │ broken → ■ broken
 │ ~current: usize := ? mode = 6 → 6 │ 1
 │ ~events: [usize] := []
 │ ∀ name ∈ names
-│ ║ Δ member.select(pool, ~d, ~r, current, name)
+│ ║ Δ member.select(~scheduler, pool, ~d, ~r, current, name)
 │ ║ ├ using {slot} →
 │ ║ │ ┆ current ← slot
 │ ║ │ ┆ events.push(slot +| 1)
@@ -38,7 +42,7 @@ pub control probe(users: u32, mode: u8, names: [string], close: bool)
 │ ║ ├ invalid      → events.push(0)
 │ ║ └ inconsistent → events.push(99)
 │ ? close →
-│ ┆ Δ member.drop_user(pool, ~d, current)
+│ ┆ Δ member.drop_user(~scheduler, pool, ~d, current)
 │ ┆ ├ dropped      → events.push(97)
 │ ┆ └ inconsistent → events.push(99)
 │ ~visible: [string] := []

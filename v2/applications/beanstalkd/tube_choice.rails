@@ -16,7 +16,7 @@ pub control use_tube(
 │ Δ room.find(t.seats, key): active {position} │ missing → ■ inconsistent
 │ ? position ≠ usize.max → ■ inconsistent
 │ Δ output.using_tube(name): made {send} │ invalid → ■ inconsistent
-│ Δ membership.select(q.pool, ~q.tubes, ~t.seats, current, name)
+│ Δ membership.select(~q.scheduler, q.pool, ~q.tubes, ~t.seats, current, name)
 │ ├ using {slot} → ■ using {slot, send}
 │ ├ invalid      → ■ inconsistent
 │ ├ full         → ■ inconsistent
@@ -28,7 +28,7 @@ pub control watch(
 ) ■ made {send: output.pending} │ inconsistent
 │ q: &~session.queue := ~open(common)
 │ t: &~rows.table := ~open(table)
-│ Δ membership.watch(~q.tubes, ~t.seats, key, name)
+│ Δ membership.watch(~q.scheduler, ~q.tubes, ~t.seats, key, name)
 │ ├ watching {count} → forward output.word(reply.status.watching {count})
 │ ├ invalid          → ■ inconsistent
 │ ├ full             → ■ inconsistent
@@ -41,7 +41,7 @@ pub control ignore(
 ) ■ made {send: output.pending} │ inconsistent
 │ q: &~session.queue := ~open(common)
 │ t: &~rows.table := ~open(table)
-│ Δ membership.ignore(q.pool, ~q.tubes, ~t.seats, key, name)
+│ Δ membership.ignore(~q.scheduler, q.pool, ~q.tubes, ~t.seats, key, name)
 │ ├ watching {count} → forward output.word(reply.status.watching {count})
 │ ├ last             → forward output.word(reply.status.not_ignored)
 │ ├ invalid          → ■ inconsistent
