@@ -965,3 +965,12 @@ fn a_deletion_spends_one_reservation_and_writes_the_removed_record() {
         77,
     );
 }
+
+#[test]
+fn puts_and_deletions_keep_the_cause_of_the_first_journal_failure() {
+    check_transport(
+        "tests/beanstalkd/log_sequence.rails",
+        include_str!("beanstalkd/log_sequence.rails"),
+        56,
+    );
+}
