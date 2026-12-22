@@ -1,0 +1,8 @@
+extern control jump(x: u32) ■ a │ b
+
+pub control gone(x: u32) ■ done
+│ Δ jump(x)
+│ ├ a → there
+│ └ b → ■ done
+│ ■ done
+╵

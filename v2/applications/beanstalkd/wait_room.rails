@@ -31,7 +31,7 @@ pub control join(d: &~directory, owner: u64)
 │ ┆ ? at ≥ len(d.clients) ∨ at ≥ len(d.lists.watching) → ■ inconsistent
 │ ┆ ? d.clients[at].owner ≠ 0 ∨ d.clients[at].position ≠ usize.max → ■ inconsistent
 │ ┆ ? len(d.lists.watching[at]) ≠ 0 → ■ inconsistent
-│ ┆ Δ d.free.pop(): item │ empty → ■ inconsistent
+│ ┆ Δ d.free.pop(): item │ empty → ⊥
 │ ┆ d.clients[at] ← seat {owner, usize.max}
 │ ? at = len(d.clients) →
 │ ┆ Δ lines.add_client(~d.lists): added
@@ -59,7 +59,7 @@ pub control retire(d: &~directory, key: ticket)
 │ ║ ? w.tube ≥ len(d.lists.lines) → ■ inconsistent
 │ Δ d.lists.watching[at].split_off(0)
 │ ├ split {all}
-│ └ out_of_bounds → ■ inconsistent
+│ └ out_of_bounds → ⊥
 │ d.clients[at] ← seat {0, usize.max}
 │ d.free.push(at)
 │ ■ retired {all}
