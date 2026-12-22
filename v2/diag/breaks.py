@@ -45,17 +45,30 @@ def build(base, head, out):
     assert any(reach.values()), "no suite reaches a break"
     json.dump(dict(breaks=every, reach=reach, exe=exe, left_out=sorted(skip)), open("v2/diag/run.json", "w"), ensure_ascii=False)
     subprocess.run(["tar", "cf", out, "-P", *(os.path.abspath(p) for p in exe.values()), os.path.abspath("v2/diag/run.json")], check=True)
+def watched(exe, cap, n):
+    """The exit code, the output and why it was stopped. A broken search can take all the memory of the machine."""
+    out = f"/tmp/break-{n}"; t = time.time()
+    with open(out, "w") as f:
+        p = subprocess.Popen([exe], cwd="v2", stdout=f, stderr=subprocess.STDOUT, env=dict(os.environ, VN2_MUT=str(n)))
+        why = ""
+        while p.poll() is None:
+            time.sleep(0.2)
+            try: size = int(re.search(r"VmRSS:\s+(\d+)", open(f"/proc/{p.pid}/status").read())[1])
+            except (OSError, TypeError): size = 0
+            why = "time" if time.time() - t > cap else "memory" if size > 4_000_000 else ""
+            if why: p.kill(); p.wait(); break
+    text = open(out, errors="replace").read(); os.remove(out); return p.returncode, text, why
 def run(listing, part, parts):
-    d = json.load(open(listing)); todo = [b for i, b in enumerate(d["breaks"]) if i % parts == part]; reach = {s: set(v) for s, v in d["reach"].items()}; assert todo, "nothing to do"
+    d = json.load(open(listing)); skip = {int(x) for x in os.environ.get("SKIP", "").split()}; todo = [b for b in d["breaks"] if b["n"] not in skip][part::parts]; reach = {s: set(v) for s, v in d["reach"].items()}; assert todo, "nothing to do"
     def one(b):
         n, tried = b["n"], []
         for s in SUITES:
             if n not in reach[s]: continue
             tried.append(s)
-            try: r = subprocess.run([d["exe"][s]], cwd="v2", capture_output=True, text=True, timeout=CAP.get(s, 240), env=dict(os.environ, VN2_MUT=str(n)))
-            except subprocess.TimeoutExpired: return b, f"killed {s} (time)"
-            if r.returncode:
-                f = re.findall(r"^test (\S+) \.\.\. FAILED", r.stdout, re.M); return b, f"killed {s} {len(f)} {f[0] if f else r.stderr.strip()[-80:]!r}"
+            code, text, why = watched(d["exe"][s], CAP.get(s, 240), n)
+            if why: return b, f"killed {s} ({why})"
+            if code:
+                f = re.findall(r"^test (\S+) \.\.\. FAILED", text, re.M); return b, f"killed {s} {len(f)} {f[0] if f else text.strip()[-80:]!r}"
         return b, "SURVIVES " + ",".join(tried) if tried else "UNREACHED"
     with ThreadPoolExecutor(int(os.environ.get("JOBS", "3"))) as pool:
         for b, v in pool.map(one, todo): print(f"{b['n']} {b['file'][7:]}:{b['line']} {b['kind']} | {v} | {b['code']}", flush=True)
