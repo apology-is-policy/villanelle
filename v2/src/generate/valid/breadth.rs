@@ -37,8 +37,8 @@
 //!   vector is bound to a name (`slices.rs`).
 
 use super::{
-    CallMode, Command, Env, Expr, Generator, IntType, Know, MAX_HISTORIES, POS, Range, Selector,
-    Type, Val, add, fit_range, name, subtract, value_range,
+    CallMode, Command, Env, Expr, Generator, IntType, Know, POS, Range, Selector, Type, Val, add,
+    fit_range, name, subtract, value_range,
 };
 use crate::syntax::Binary;
 
@@ -90,21 +90,8 @@ impl Generator<'_> {
         Expr::Field(Box::new(name(ty.name())), field.to_string())
     }
 
-    /// A statement of phase 5, or `false` where none could be written. The
-    /// elements of a vector may be moved before it (`moves.rs`).
+    /// A statement of phase 5, or `false` where none could be written.
     pub(super) fn breadth_step(&mut self, selector: &Selector, running: &[usize]) -> bool {
-        if self.moves && self.turns.chance(2, 3) && self.move_elements(selector, running) {
-            let running = self.running(selector);
-            if !running.is_empty() && self.scope().live.len() < MAX_HISTORIES {
-                self.breadth_form(selector, &running);
-            }
-            return true;
-        }
-        self.breadth_form(selector, running)
-    }
-
-    /// One of the forms of phase 5, or `false` where none could be written.
-    fn breadth_form(&mut self, selector: &Selector, running: &[usize]) -> bool {
         if self.float_slices
             && self.float_cuts.chance(1, 4)
             && self.bind_float_slice(selector, running)
