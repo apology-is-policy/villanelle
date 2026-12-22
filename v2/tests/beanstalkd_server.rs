@@ -206,13 +206,22 @@ fn the_queue_process_checks_options_and_stops_with_an_unfinished_request() {
 }
 
 #[test]
+fn the_whole_server_checks_and_has_no_arm_that_cannot_run() {
+    use villanelle_v2::{check, surface};
+    let module = surface::elaborate_file("applications/beanstalkd/server.rails").unwrap();
+    assert_eq!(module.warnings, []);
+    let checked = check::check(&module.resolve().unwrap()).unwrap();
+    checked.revalidate().unwrap();
+    assert_eq!(checked.warnings, []);
+}
+
+#[test]
 fn the_sender_reoffers_the_same_suffix_after_timeout_and_deletion() {
-    use villanelle_v2::{check, codegen, surface};
+    use villanelle_v2::{codegen, surface};
     let program = surface::elaborate_file("applications/beanstalkd/server.rails")
         .unwrap()
         .resolve()
         .unwrap();
-    check::check(&program).unwrap().revalidate().unwrap();
     let dir = std::env::temp_dir().join(format!("vn2_slow_writer_{}", std::process::id()));
     fs::create_dir(&dir).unwrap();
     let exe = dir.join("queue");

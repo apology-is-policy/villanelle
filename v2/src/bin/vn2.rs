@@ -196,12 +196,20 @@ fn check_files(arguments: &[String]) -> Result<bool, String> {
         // A program with generic declarations is checked with the program
         // of their abstract instances (section 4 of the core).
         let programs = if is_core_file(path) {
-            load(&source).map(|program| (program, None))
+            load(&source).map(|program| ((program, None), Vec::new()))
         } else {
-            villanelle_v2::load_surface_file_with_templates(path)
+            villanelle_v2::load_surface_file_with_warnings(path)
+        };
+        // A warning goes beside the output, which may be a certificate text,
+        // and changes neither the verdict nor the exit (surface, section 8).
+        let warn = |warnings: &[surface::Warning]| {
+            for warning in warnings {
+                eprintln!("{path}: {warning}");
+            }
         };
         let report = programs
-            .and_then(|(program, templates)| {
+            .and_then(|((program, templates), warnings)| {
+                warn(&warnings);
                 villanelle_v2::check_with_templates(&program, templates.as_ref())
                     .map_err(|error| error.to_string())
             })
@@ -209,6 +217,7 @@ fn check_files(arguments: &[String]) -> Result<bool, String> {
                 let mut text = String::new();
                 let mut certificates = 0;
                 for report in &reports {
+                    warn(&report.warnings);
                     if show_certificates {
                         report.write_certificates(&mut text)?;
                     }
