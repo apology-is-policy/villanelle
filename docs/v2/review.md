@@ -5230,8 +5230,10 @@ compared with the last full gate.
 `200 ÷ z` on the history `[t.false, d.no]` said `k = 0, v = 0`, where `k` is bound
 on `t.true` alone and `v` by the arm `ok`. The verdicts were right. Only what the
 report said of the run was not: the model has some number for every name. A name is
-listed since the same day only where the history binds it (fact logic [M2], change
-45; `a_counterexample_shows_the_names_that_have_a_value_rc59`).
+listed since the same day only where the history binds it. A name declared in the
+work of a boundary or in a loop's body was listed after its scope too, and the
+checker gave it another term at each join that followed. It has none now (fact logic
+[M2], change 45; `a_counterexample_shows_the_names_that_have_a_value_rc59`).
 
 ## 6. Oracle and erased interpreter, slices 2 to 4
 

@@ -882,7 +882,7 @@ together, and the model is a model with the range as well.
 - **[M2]** The report gives the obligation and where it arises; the history, as
   the alternatives taken at the sites reached, in program order; and the values
   of the program names the obligation depends on. A name that has no value on
-  that history is left out. A name of a data type has no value that the model
+  that history is left out, and so is one whose scope has ended. A name of a data type has no value that the model
   holds ([M7]): the report gives its length, where the model has one, and
   nothing else of it.
 - **[M3] Assumed values.** A value the model chose for a symbol application is
@@ -1513,4 +1513,6 @@ it.
 45. **22 December 2026, [M2]: names without a value.** A report listed every
     name in scope, and gave one that has no value on the history of the
     counterexample the number that the model happened to have for it
-    (finding RC59). Such a name is left out.
+    (finding RC59). Such a name is left out. So is a name of a boundary's or a
+    loop's body after it, which the checker had carried on to the end of the
+    control, with a new term at each join.
