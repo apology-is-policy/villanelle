@@ -2205,3 +2205,12 @@ fn restarting_from_live_records_preserves_the_body_source_and_drops_the_lease() 
         73,
     );
 }
+
+#[test]
+fn count_only_files_that_exist_and_keep_the_current_writer() {
+    check_replay(
+        "log_retained",
+        include_str!("beanstalkd/log_retained.rails"),
+        228,
+    );
+}

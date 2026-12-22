@@ -1,0 +1,45 @@
+import "log_retained.rails" as files
+import "log_stats.rails" as stats
+
+extern control queue_retire(number: u32, keep: u32) ■ removed │ failed
+    uses file.write
+
+┄ Only after a successful replay and a successful replacement write,
+┄ if any. The caller holds the lock and supplies the earliest full
+┄ record that is still live, or the current writer if none remain.
+┄ Stop at the first failure. A later file can hold the deletion
+┄ of a job whose body is still in the failed file.
+pub control retire(state: &~files.history, current: u32, keep: u32)
+    ■ retired {removed: u32, left: u32}
+    ■ failed {number: u32, removed: u32}
+    ■ inconsistent
+    uses file.write
+│ Δ files.plan(state, current, keep)
+│ ├ ready {remove, left}
+│ └ inconsistent → ■ inconsistent
+│ ↻ clean(count: u32 := 0)
+│ ║ ? count ≥ remove → ■ retired {count, left}
+│ ║ Δ files.read(state, current): head {number, sealed} │ inconsistent → ■ inconsistent
+│ ║ ? number ≥ keep → ■ inconsistent
+│ ║ Δ queue_retire(number, keep)
+│ ║ ├ removed
+│ ║ └ failed → ■ failed {number, count}
+│ ║ Δ files.advance(~state, current, number): removed │ inconsistent → ■ inconsistent
+│ ║ ↑ clean(count + 1)
+╵
+
+┄ The stopping point comes from the live jobs. Keep the oldest
+┄ file still on disk in the sample, including after a refusal.
+pub control report(state: &~files.history, sample: &~stats.sample, keep: u32)
+    ■ cleared {removed: u32} │ deferred {number: u32, removed: u32}
+    ■ inconsistent
+    uses file.write
+│ Δ retire(~state, sample.current, keep)
+│ ├ retired {removed, left} →
+│ │ ┆ sample.oldest ← keep
+│ │ ┆ ■ cleared {removed}
+│ ├ failed {number, removed} →
+│ │ ┆ sample.oldest ← number
+│ │ ┆ ■ deferred {number, removed}
+│ └ inconsistent → ■ inconsistent
+╵

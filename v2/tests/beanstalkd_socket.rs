@@ -307,6 +307,7 @@ fn the_queue_entry_restores_both_handlers_even_when_one_call_fails() {
             "sync",
             "scan",
             "segment",
+            "retire",
         ],
         Some("applications/beanstalkd/server.rails"),
         "seven failed entries and a clean start and stop\n",
@@ -615,6 +616,7 @@ fn a_failed_restart_reports_the_cause_and_every_cleanup_error() {
             "sync",
             "scan",
             "segment",
+            "retire",
         ],
         Some("applications/beanstalkd/server.rails"),
         "80 queue entries kept the launch and cleanup results in order\n",
@@ -648,8 +650,19 @@ fn the_listener_syncs_after_the_selected_interval_on_both_sockets() {
             "writer",
             "scan",
             "segment",
+            "retire",
         ],
         Some("applications/beanstalkd/server.rails"),
         "32 listener runs checked the sync calls after five writes\n",
+    );
+}
+
+#[test]
+fn stop_removing_files_at_the_first_failed_unlink() {
+    fixture(
+        "log_retire",
+        &["directory"],
+        Some("tests/beanstalkd/log_retire.rails"),
+        "22 file histories, 15 retries, one gap and rejected names\n",
     );
 }

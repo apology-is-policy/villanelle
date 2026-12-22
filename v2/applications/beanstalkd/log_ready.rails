@@ -1,6 +1,7 @@
 import "clock.rails" as clock
 import "log_activate.rails" as activation
 import "log_restart.rails" as restart
+import "log_retained.rails" as retained
 import "log_writers.rails" as series
 import "session.rails" as session
 
@@ -27,12 +28,12 @@ pub copy variant problem
 
 ┄ Keep the directory locked. Use one sample of the clock after
 ┄ the last read and before the first reservation is made.
-pub control restore(job_limit: u32, byte_limit: u32, file_limit: u32, from: clock.source)
-    ■ ready {value: session.queue, files: series.writers}
+pub control with_history(job_limit: u32, byte_limit: u32, file_limit: u32, from: clock.source)
+    ■ ready {value: session.queue, files: series.writers, history: retained.history}
     ■ failed {cause: problem}
     uses clock.read, file.read, file.write
-│ Δ restart.read(job_limit, byte_limit)
-│ ├ loaded {state, writer}
+│ Δ restart.inventory(job_limit, byte_limit)
+│ ├ loaded {state, writer, numbers}
 │ ├ open_failed              → ■ failed {problem.open_failed}
 │ ├ scan_failed              → ■ failed {problem.scan_failed}
 │ ├ unsupported_name         → ■ failed {problem.unsupported_name}
@@ -47,13 +48,25 @@ pub control restore(job_limit: u32, byte_limit: u32, file_limit: u32, from: cloc
 │ ├ invalid {n, at}          → ■ failed {problem.invalid {n, at}}
 │ ├ too_big {n, at}          → ■ failed {problem.too_big {n, at}}
 │ └ inconsistent             → ■ failed {problem.inconsistent {0}}
+│ Δ retained.begin(numbers, writer)
+│ ├ made {history}
+│ └ inconsistent → ■ failed {problem.inconsistent {0}}
 │ Δ clock.read(from): at {now} │ failed → ■ failed {problem.clock_failed}
 │ Δ activation.activate(state, now, writer, file_limit)
-│ ├ ready {q, w}            → ■ ready {q, ▾w}
+│ ├ ready {q, w}            → ■ ready {q, ▾w, history}
 │ ├ unsupported             → ■ failed {problem.unsupported_limit}
 │ ├ too_small               → ■ failed {problem.too_small}
 │ ├ exhausted               → ■ failed {problem.exhausted}
 │ ├ inconsistent {errors}   → ■ failed {problem.inconsistent {errors}}
 │ ├ exists {number, errors} → ■ failed {problem.exists {number, errors}}
 │ └ failed {number, errors} → ■ failed {problem.create_failed {number, errors}}
+╵
+
+pub control restore(job_limit: u32, byte_limit: u32, file_limit: u32, from: clock.source)
+    ■ ready {value: session.queue, files: series.writers}
+    ■ failed {cause: problem}
+    uses clock.read, file.read, file.write
+│ Δ with_history(job_limit, byte_limit, file_limit, from)
+│ ├ ready {q, w, history} → ■ ready {q, ▾w}
+│ └ failed {p}            → ■ failed {p}
 ╵
