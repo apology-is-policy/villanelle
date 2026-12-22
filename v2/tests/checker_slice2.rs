@@ -772,8 +772,8 @@ fn slice_two_surface_files_and_core_stuck_controls_conform() {
             surface_count += 1;
         }
     }
-    // Thirteen since `slide.rails` ([U12]).
-    assert_eq!(surface_count, 13);
+    // Fourteen since `empty_vectors.rails` (the corpus, O5).
+    assert_eq!(surface_count, 14);
     assert!(total_certs >= 100);
 
     // Check individual stuck controls extracted from `tests/slice2/*.core` against

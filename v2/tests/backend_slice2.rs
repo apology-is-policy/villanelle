@@ -207,12 +207,17 @@ fn ans(alt: &str, payload: Vec<Value>) -> Answer {
 
 #[test]
 fn slice_two_theorem_4_expansion_preserves_checking_and_semantics() {
-    // 1. All 4 Slice 2 `.rails` files expand, re-parse, check with kernel-validated
-    //    certificates, and pass every `//! run` directive identically.
+    // 1. Every `.rails` file of slice 2 expands, re-parses, checks with
+    //    kernel-validated certificates, and passes every `//! run` directive
+    //    identically. A use of a generic declaration names its instance first,
+    //    as `vn2 expand` has it (`empty_vectors.rails`).
     //    A decision on a control that reaches itself is kept (RB8), and only
     //    `boxes.rails` has one: its recursive control stays a call.
     for (name, source) in slice2_surface_files() {
-        let tree = surface::elaborate(&source).unwrap();
+        let tree = surface::elaborate_with_warnings(&source)
+            .unwrap()
+            .closed_program()
+            .unwrap();
         let expansion = expand::expansion(&tree).unwrap();
         let mut kept: Vec<String> = expansion
             .kept
