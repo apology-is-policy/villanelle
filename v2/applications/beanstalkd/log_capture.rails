@@ -1,0 +1,25 @@
+import "inspect.rails" as inspect
+import "jobs.rails" as jobs
+import "log_job.rails" as convert
+import "log_record.rails" as log
+import "store.rails" as store
+import "tubes.rails" as catalog
+
+┄ Capture the state while the ticket is still live. The name
+┄ and body stay borrowed through the write. A pending upload
+┄ or a new occupant of the same slot cannot supply either.
+pub control read(pool: &store.pool, tubes: &catalog.directory, key: jobs.ticket, removed: bool)
+    ■ found {item: log.record, name: &string ∈ tubes, body: &[u8] ∈ pool}
+    ■ missing │ inconsistent
+│ Δ jobs.read(pool.directory, key): found {j} │ missing → ■ missing
+│ Δ catalog.by_number(tubes, j.tube)
+│ ├ found {slot}
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+│ Δ inspect.read_ticket(pool, tubes.states[slot], key)
+│ ├ found {value}
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+│ Δ convert.encode(value, len(j.data), removed): encoded {r} │ invalid → ■ inconsistent
+│ ■ found {r, tubes.labels[slot].name, j.data}
+╵

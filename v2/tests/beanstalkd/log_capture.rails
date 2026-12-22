@@ -1,0 +1,163 @@
+import "inspect.rails" as sample
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/log_capture.rails" as snapshot
+import "../../applications/beanstalkd/store.rails" as store
+import "../../applications/beanstalkd/tubes.rails" as catalog
+
+┄ Move the blue label to another listing position. Its slot
+┄ and the job's tube number must still identify the same tube.
+pub control setup(action: u8) ■ made {pool: store.pool, tubes: catalog.directory} │ failed
+│ Δ store.create(): made {~s}
+│ Δ catalog.create(): made {~d}
+│ Δ catalog.add(~d, "red")
+│ ├ created {red}
+│ ├ known        → ■ failed
+│ ├ invalid      → ■ failed
+│ └ inconsistent → ■ failed
+│ Δ catalog.add(~d, "blue")
+│ ├ created {blue}
+│ ├ known        → ■ failed
+│ ├ invalid      → ■ failed
+│ └ inconsistent → ■ failed
+│ Δ catalog.remove(s, ~d, red)
+│ ├ removed
+│ ├ kept         → ■ failed
+│ ├ missing      → ■ failed
+│ └ inconsistent → ■ failed
+│ ? blue ≥ len(d.states) ∨ len(d.states) = 0 → ■ failed
+│ Δ store.put(~s, ~d.states[0], 2, 0, 4, 1, [1])
+│ ├ inserted
+│ ├ overflow     → ■ failed
+│ ├ no_ids       → ■ failed
+│ └ inconsistent → ■ failed
+│ Δ store.begin(~s, d.states[blue], 15, 5, 3, 2)
+│ ├ issued {key}
+│ ├ no_ids       → ■ failed
+│ └ inconsistent → ■ failed
+│ Δ store.finish(~s, ~d.states[blue], key, 7, [0, 255])
+│ ├ inserted
+│ ├ missing      → ■ failed
+│ ├ overflow     → ■ failed
+│ └ inconsistent → ■ failed
+│ Δ store.begin(~s, d.states[0], 1, 0, 0, 8): issued │ no_ids → ■ failed │ inconsistent → ■ failed
+│ Δ sample.step(~s, ~d.states[blue], key, action): changed │ failed → ■ failed
+│ ■ made {s, d}
+╵
+
+control damage(pool: &~store.pool, d: &~catalog.directory, key: jobs.ticket, kind: u8)
+    ■ changed │ failed
+│ ? kind = 0 → ■ changed
+│ ? kind = 1 →
+│ ┆ pool.places ← []
+│ ┆ ■ changed
+│ ? kind = 2 →
+│ ┆ d.order ← []
+│ ┆ ■ changed
+│ ? kind = 3 →
+│ ┆ d.states ← []
+│ ┆ ■ changed
+│ Δ jobs.edit(~pool.directory, key): found {j} │ missing → ■ failed
+│ ? kind = 4 → j.ttr ← 0
+│ ? kind = 5 → j.tube ← 0
+│ ? kind = 6 → j.tube ← 2
+│ ? kind = 7 → j.tube ← 1
+│ ■ changed
+╵
+
+pub control report(action: u8, id: u64, slot: usize, removed: bool, damage_kind: u8)
+    ■ seen {
+          tube: string,
+          data: [u8],
+          number: u64,
+          size: u32,
+          state: u8,
+          deadline: i64,
+          priority: u32,
+          created: i64,
+          delay: i64,
+          ttr: i64,
+          reserves: u32,
+          timeouts: u32,
+          releases: u32,
+          buries: u32,
+          kicks: u32
+      }
+    ■ missing │ inconsistent │ failed
+│ Δ setup(action): made {~s, ~d} │ failed → ■ failed
+│ key := jobs.ticket {id, slot}
+│ Δ damage(~s, ~d, key, damage_kind): changed │ failed → ■ failed
+│ Δ snapshot.read(s, d, key, removed)
+│ ├ found {r, name, body}
+│ ├ missing      → ■ missing
+│ └ inconsistent → ■ inconsistent
+│ ■ seen {
+│     clone(name), clone(body), r.id, r.size, r.state, r.deadline,
+│     r.priority, r.created, r.delay,
+│     r.ttr,
+│     r.reserves, r.timeouts, r.releases, r.buries, r.kicks}
+╵
+
+//! run report(0, 2, 1, false, 0) => done seen {"blue", [0, 255], 2, 4, 4, 5000000007, 15, 2, 5000000000, 3000000000, 0, 0, 0, 0, 0}
+//! run report(0, 1, 0, false, 0) => done seen {"default", [1], 1, 3, 1, 0, 2, 1, 0, 4000000000, 0, 0, 0, 0, 0}
+//! run report(1, 2, 1, false, 0) => done seen {"blue", [0, 255], 2, 4, 1, 0, 15, 2, 5000000000, 3000000000, 0, 0, 0, 0, 1}
+//! run report(1, 1, 0, false, 0) => done seen {"default", [1], 1, 3, 1, 0, 2, 1, 0, 4000000000, 0, 0, 0, 0, 0}
+//! run report(2, 2, 1, false, 0) => done seen {"blue", [0, 255], 2, 4, 2, 3000000010, 15, 2, 5000000000, 3000000000, 1, 0, 0, 0, 0}
+//! run report(2, 1, 0, false, 0) => done seen {"default", [1], 1, 3, 1, 0, 2, 1, 0, 4000000000, 0, 0, 0, 0, 0}
+//! run report(3, 2, 1, false, 0) => done seen {"blue", [0, 255], 2, 4, 2, 3000000099, 15, 2, 5000000000, 3000000000, 1, 0, 0, 0, 0}
+//! run report(3, 1, 0, false, 0) => done seen {"default", [1], 1, 3, 1, 0, 2, 1, 0, 4000000000, 0, 0, 0, 0, 0}
+//! run report(4, 2, 1, false, 0) => done seen {"blue", [0, 255], 2, 4, 4, 4000000037, 72, 2, 4000000000, 3000000000, 1, 0, 1, 0, 0}
+//! run report(4, 1, 0, false, 0) => done seen {"default", [1], 1, 3, 1, 0, 2, 1, 0, 4000000000, 0, 0, 0, 0, 0}
+//! run report(5, 2, 1, false, 0) => done seen {"blue", [0, 255], 2, 4, 1, 0, 15, 2, 5000000000, 3000000000, 1, 1, 0, 0, 0}
+//! run report(5, 1, 0, false, 0) => done seen {"default", [1], 1, 3, 1, 0, 2, 1, 0, 4000000000, 0, 0, 0, 0, 0}
+//! run report(6, 2, 1, false, 0) => done missing {}
+//! run report(6, 4, 1, false, 0) => done seen {"blue", [], 4, 2, 1, 0, 9, 123, 0, 1000000000, 0, 0, 0, 0, 0}
+//! run report(6, 1, 0, false, 0) => done seen {"default", [1], 1, 3, 1, 0, 2, 1, 0, 4000000000, 0, 0, 0, 0, 0}
+//! run report(7, 2, 1, false, 0) => done seen {"blue", [0, 255], 2, 4, 3, 0, 88, 2, 5000000000, 3000000000, 1, 0, 0, 1, 0}
+//! run report(7, 1, 0, false, 0) => done seen {"default", [1], 1, 3, 1, 0, 2, 1, 0, 4000000000, 0, 0, 0, 0, 0}
+//! run report(8, 2, 1, false, 0) => done seen {"blue", [0, 255], 2, 4, 1, 0, 88, 2, 5000000000, 3000000000, 1, 0, 0, 1, 1}
+//! run report(8, 1, 0, false, 0) => done seen {"default", [1], 1, 3, 1, 0, 2, 1, 0, 4000000000, 0, 0, 0, 0, 0}
+//! run report(0, 2, 0, false, 0) => done missing {}
+//! run report(0, 1, 1, false, 0) => done missing {}
+//! run report(0, 9, 9, false, 0) => done missing {}
+//! run report(0, 3, 2, false, 0) => done missing {}
+//! run report(0, 4, 1, false, 0) => done missing {}
+//! run report(0, 0, 0, false, 0) => done missing {}
+//! run report(0, 2, 1, false, 1) => done inconsistent {}
+//! run report(0, 2, 1, false, 2) => done inconsistent {}
+//! run report(0, 2, 1, false, 3) => done inconsistent {}
+//! run report(0, 2, 1, false, 4) => done inconsistent {}
+//! run report(0, 2, 1, false, 5) => done inconsistent {}
+//! run report(0, 2, 1, false, 6) => done inconsistent {}
+//! run report(0, 2, 1, false, 7) => done inconsistent {}
+//! run report(0, 2, 1, true, 0) => done seen {"blue", [0, 255], 2, 4, 0, 0, 15, 2, 5000000000, 3000000000, 0, 0, 0, 0, 0}
+//! run report(0, 1, 0, true, 0) => done seen {"default", [1], 1, 3, 0, 0, 2, 1, 0, 4000000000, 0, 0, 0, 0, 0}
+//! run report(1, 2, 1, true, 0) => done seen {"blue", [0, 255], 2, 4, 0, 0, 15, 2, 5000000000, 3000000000, 0, 0, 0, 0, 1}
+//! run report(1, 1, 0, true, 0) => done seen {"default", [1], 1, 3, 0, 0, 2, 1, 0, 4000000000, 0, 0, 0, 0, 0}
+//! run report(2, 2, 1, true, 0) => done seen {"blue", [0, 255], 2, 4, 0, 0, 15, 2, 5000000000, 3000000000, 1, 0, 0, 0, 0}
+//! run report(2, 1, 0, true, 0) => done seen {"default", [1], 1, 3, 0, 0, 2, 1, 0, 4000000000, 0, 0, 0, 0, 0}
+//! run report(3, 2, 1, true, 0) => done seen {"blue", [0, 255], 2, 4, 0, 0, 15, 2, 5000000000, 3000000000, 1, 0, 0, 0, 0}
+//! run report(3, 1, 0, true, 0) => done seen {"default", [1], 1, 3, 0, 0, 2, 1, 0, 4000000000, 0, 0, 0, 0, 0}
+//! run report(4, 2, 1, true, 0) => done seen {"blue", [0, 255], 2, 4, 0, 0, 72, 2, 4000000000, 3000000000, 1, 0, 1, 0, 0}
+//! run report(4, 1, 0, true, 0) => done seen {"default", [1], 1, 3, 0, 0, 2, 1, 0, 4000000000, 0, 0, 0, 0, 0}
+//! run report(5, 2, 1, true, 0) => done seen {"blue", [0, 255], 2, 4, 0, 0, 15, 2, 5000000000, 3000000000, 1, 1, 0, 0, 0}
+//! run report(5, 1, 0, true, 0) => done seen {"default", [1], 1, 3, 0, 0, 2, 1, 0, 4000000000, 0, 0, 0, 0, 0}
+//! run report(6, 2, 1, true, 0) => done missing {}
+//! run report(6, 4, 1, true, 0) => done seen {"blue", [], 4, 2, 0, 0, 9, 123, 0, 1000000000, 0, 0, 0, 0, 0}
+//! run report(6, 1, 0, true, 0) => done seen {"default", [1], 1, 3, 0, 0, 2, 1, 0, 4000000000, 0, 0, 0, 0, 0}
+//! run report(7, 2, 1, true, 0) => done seen {"blue", [0, 255], 2, 4, 0, 0, 88, 2, 5000000000, 3000000000, 1, 0, 0, 1, 0}
+//! run report(7, 1, 0, true, 0) => done seen {"default", [1], 1, 3, 0, 0, 2, 1, 0, 4000000000, 0, 0, 0, 0, 0}
+//! run report(8, 2, 1, true, 0) => done seen {"blue", [0, 255], 2, 4, 0, 0, 88, 2, 5000000000, 3000000000, 1, 0, 0, 1, 1}
+//! run report(8, 1, 0, true, 0) => done seen {"default", [1], 1, 3, 0, 0, 2, 1, 0, 4000000000, 0, 0, 0, 0, 0}
+//! run report(0, 2, 0, true, 0) => done missing {}
+//! run report(0, 1, 1, true, 0) => done missing {}
+//! run report(0, 9, 9, true, 0) => done missing {}
+//! run report(0, 3, 2, true, 0) => done missing {}
+//! run report(0, 4, 1, true, 0) => done missing {}
+//! run report(0, 0, 0, true, 0) => done missing {}
+//! run report(0, 2, 1, true, 1) => done inconsistent {}
+//! run report(0, 2, 1, true, 2) => done inconsistent {}
+//! run report(0, 2, 1, true, 3) => done inconsistent {}
+//! run report(0, 2, 1, true, 4) => done inconsistent {}
+//! run report(0, 2, 1, true, 5) => done inconsistent {}
+//! run report(0, 2, 1, true, 6) => done inconsistent {}
+//! run report(0, 2, 1, true, 7) => done inconsistent {}
