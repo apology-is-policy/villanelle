@@ -948,6 +948,7 @@ impl Kernel {
             AtomTerm::Var { .. }
             | AtomTerm::PureAlt(_, _)
             | AtomTerm::PurePay(_, _, _, _)
+            | AtomTerm::Operation(_, _)
             | AtomTerm::StructCtor(_, _)
             | AtomTerm::Trim(_)
             | AtomTerm::Decimal(_)
@@ -1147,6 +1148,11 @@ impl Kernel {
                     one_to_one: false,
                 })
             }
+            (AtomTerm::Operation(f, a), AtomTerm::Operation(g, b)) if f == g => Some(Rule::Same {
+                left: a.clone(),
+                right: b.clone(),
+                one_to_one: false,
+            }),
             // [S5]: a symbol of a callable parameter ([I8], [I10]).
             (AtomTerm::Parameter(f, a), AtomTerm::Parameter(g, b)) if f == g => Some(Rule::Same {
                 left: a.clone(),

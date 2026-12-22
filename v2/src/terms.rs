@@ -98,6 +98,8 @@ pub enum AtomTerm {
     PureAlt(ControlId, Vec<LinearTerm>),
     /// Uninterpreted payload `pay_{f, alt, field}(args)` of a pure operation ([I10]).
     PurePay(ControlId, usize, usize, Vec<LinearTerm>),
+    /// The same two symbols of a built-in operation, which has no control.
+    Operation(OperationSymbol, Vec<LinearTerm>),
     /// `len(t)` for vectors, strings, and maps ([A3]).
     Len(LinearTerm),
     /// String literal ([A3]).
@@ -171,6 +173,17 @@ pub enum AtomTerm {
     /// applied to `args` ([I8], [I10], [S5]): the logic knows only that
     /// equal arguments give equal results.
     Parameter(ParameterSymbol, Vec<LinearTerm>),
+}
+
+/// The symbols of a pure built-in operation ([I10]). Each names the
+/// operation at the types of its operands, as `checked_add(u8, u8)`: at
+/// another type the same numbers can have another answer.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum OperationSymbol {
+    /// `alt_f(t̄)`.
+    Alternative(String),
+    /// `pay_{f, a, i}(t̄)`: field `i` of the payload of alternative `a`.
+    Payload(String, usize, usize),
 }
 
 /// The symbols of a callable parameter ([W14]) in the body and the
