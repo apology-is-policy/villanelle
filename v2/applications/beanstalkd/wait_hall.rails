@@ -55,7 +55,7 @@ pub control close(common: &cell<session.queue>, hall: cell<rows.table>)
 │ q: &~session.queue := ~open(common)
 │ Δ session.storage(q): valid │ inconsistent → ■ inconsistent {recovered, failed}
 │ ? recovered ≠ 0 ∨ failed ≠ 0 ∨ len(seats.free) ≠ len(seats.clients)
-│   ∨ q.tubes.states[0].waiting ≠ 0 →
+│   ∨ q.waiting ≠ 0 ∨ q.tubes.states[0].waiting ≠ 0 →
 │ ┆ ■ inconsistent {recovered, failed}
 │ ■ closed
 ╵

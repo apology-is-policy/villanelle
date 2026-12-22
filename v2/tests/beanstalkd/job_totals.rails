@@ -1,0 +1,223 @@
+import "tube_jobs.rails" as sample
+import "../../applications/beanstalkd/held.rails" as held
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/ownership.rails" as ownership
+import "../../applications/beanstalkd/schedule.rails" as schedule
+import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/store.rails" as store
+import "../../applications/beanstalkd/tubes.rails" as tubes
+
+control place(
+    common: &cell<session.queue>, book: &~held.ledger, slot: usize,
+    delay: u32, take_it: bool, puts: u64, deletes: u64
+)
+    ■ placed │ broken
+│ q: &~session.queue := ~open(common)
+│ ? q.pool.total_jobs ≠ 0 ∨ q.pool.total_deletes ≠ 0 → ■ broken
+│ q.pool.total_jobs ← puts
+│ q.pool.total_deletes ← deletes
+│ Δ sample.add(~q, slot, 1, delay, 5): issued {key} │ broken → ■ broken
+│ ? take_it → Δ sample.take(~q, ~book, slot, key): taken │ broken → ■ broken
+│ ■ placed
+╵
+
+control fresh(q: &~session.queue, slot: usize) ■ checked │ broken
+│ ? slot = 0 → ■ checked
+│ Δ tubes.add(~q.tubes, "fresh")
+│ ├ created {i}
+│ ├ known        → ■ broken
+│ ├ invalid      → ■ broken
+│ └ inconsistent → ■ broken
+│ ? i ≠ slot → ■ broken
+│ ■ checked
+╵
+
+┄ A nondefault tube loses its last reference on delete. Reuse its
+┄ number, put a second job there and try to delete the first again.
+pub control probe(slot: usize, delay: u32, take_it: bool, a: u64, b: u64)
+    ■ seen {puts: u64, deletes: u64, local_puts: u64, local_deletes: u64, live: usize}
+    ■ broken
+│ Δ session.create(): made {common}
+│ Δ sample.seed(common): ready │ broken → ■ broken
+│ Δ held.create(3): made {~book}
+│ Δ place(common, ~book, slot, delay, take_it, a, b): placed │ broken → ■ broken
+│ Δ ownership.delete(common, ~book, 8): deleted → ■ broken │ missing │ inconsistent → ■ broken
+│ ? take_it →
+│ ┆ Δ held.create(7): made {~other}
+│ ┆ Δ ownership.delete(common, ~other, 1): deleted → ■ broken │ missing │ inconsistent → ■ broken
+│ Δ ownership.delete(common, ~book, 1): deleted │ missing → ■ broken │ inconsistent → ■ broken
+│ ~q := contents(common)
+│ Δ fresh(~q, slot): checked │ broken → ■ broken
+│ Δ sample.add(~q, slot, 2, 0, 3): issued │ broken → ■ broken
+│ ? slot ≥ len(q.tubes.states) → ■ broken
+│ Δ store.delete(~q.pool, ~q.tubes.states[slot], 1)
+│ ├ deleted      → ■ broken
+│ ├ missing
+│ └ inconsistent → ■ broken
+│ t: &schedule.tube := q.tubes.states[slot]
+│ ■ seen {
+│     q.pool.total_jobs, q.pool.total_deletes, t.total_jobs, t.total_deletes,
+│     len(q.pool.directory.index)}
+╵
+
+control snapshot(s: &store.pool)
+    ■ seen {puts: u64, deletes: u64, live: usize, next: u64}
+│ ■ seen {s.total_jobs, s.total_deletes, len(s.directory.index), s.directory.next_id}
+╵
+
+pub control intake(mode: u8, a: u64, b: u64)
+    ■ seen {puts: u64, deletes: u64, live: usize, next: u64}
+    ■ broken
+│ Δ store.create(): made {~s}
+│ Δ schedule.create(1): made {~t}
+│ s.total_jobs ← a
+│ s.total_deletes ← b
+│ ? mode = 0 →
+│ ┆ Δ store.restore(~s, jobs.header {9, 1, 4, 0, 1, 1}, [9])
+│ ┆ ├ stored       → forward snapshot(s)
+│ ┆ ├ invalid      → ■ broken
+│ ┆ └ inconsistent → ■ broken
+│ Δ store.begin(~s, t, 3, 1, 1, 0)
+│ ├ issued {key}
+│ ├ no_ids       → ■ broken
+│ └ inconsistent → ■ broken
+│ ? mode = 1 → forward snapshot(s)
+│ ? mode = 2 →
+│ ┆ Δ jobs.discard(~s.directory, key): discarded → forward snapshot(s) │ missing → ■ broken
+│ now: i64 := ? mode = 3 → i64.max │ 0
+│ Δ store.finish(~s, ~t, key, now, [4])
+│ ├ inserted →
+│ │ ┆ ? mode ≠ 4 → ■ broken
+│ ├ overflow →
+│ │ ┆ ? mode ≠ 3 → ■ broken
+│ ├ missing      → ■ broken
+│ └ inconsistent → ■ broken
+│ forward snapshot(s)
+╵
+
+//! run probe(0, 0, false, 0, 0) => done seen {2, 1, 2, 1, 1}
+//! run probe(0, 0, true, 0, 0) => done seen {2, 1, 2, 1, 1}
+//! run probe(0, 7, false, 0, 0) => done seen {2, 1, 2, 1, 1}
+//! run probe(0, 7, true, 0, 0) => done seen {2, 1, 2, 1, 1}
+//! run probe(1, 0, false, 0, 0) => done seen {2, 1, 1, 0, 1}
+//! run probe(1, 0, true, 0, 0) => done seen {2, 1, 1, 0, 1}
+//! run probe(1, 7, false, 0, 0) => done seen {2, 1, 1, 0, 1}
+//! run probe(1, 7, true, 0, 0) => done seen {2, 1, 1, 0, 1}
+//! run probe(2, 0, false, 0, 0) => done seen {2, 1, 1, 0, 1}
+//! run probe(2, 0, true, 0, 0) => done seen {2, 1, 1, 0, 1}
+//! run probe(2, 7, false, 0, 0) => done seen {2, 1, 1, 0, 1}
+//! run probe(2, 7, true, 0, 0) => done seen {2, 1, 1, 0, 1}
+//! run probe(3, 0, false, 0, 0) => done seen {2, 1, 1, 0, 1}
+//! run probe(3, 0, true, 0, 0) => done seen {2, 1, 1, 0, 1}
+//! run probe(3, 7, false, 0, 0) => done seen {2, 1, 1, 0, 1}
+//! run probe(3, 7, true, 0, 0) => done seen {2, 1, 1, 0, 1}
+//! run intake(0, 0, 0) => done seen {0, 0, 1, 10}
+//! run intake(1, 0, 0) => done seen {0, 0, 0, 2}
+//! run intake(2, 0, 0) => done seen {0, 0, 0, 2}
+//! run intake(3, 0, 0) => done seen {0, 0, 0, 2}
+//! run intake(4, 0, 0) => done seen {1, 0, 1, 2}
+//! run probe(0, 0, false, 2, 0) => done seen {4, 1, 2, 1, 1}
+//! run probe(0, 0, true, 2, 0) => done seen {4, 1, 2, 1, 1}
+//! run probe(0, 7, false, 2, 0) => done seen {4, 1, 2, 1, 1}
+//! run probe(0, 7, true, 2, 0) => done seen {4, 1, 2, 1, 1}
+//! run probe(1, 0, false, 2, 0) => done seen {4, 1, 1, 0, 1}
+//! run probe(1, 0, true, 2, 0) => done seen {4, 1, 1, 0, 1}
+//! run probe(1, 7, false, 2, 0) => done seen {4, 1, 1, 0, 1}
+//! run probe(1, 7, true, 2, 0) => done seen {4, 1, 1, 0, 1}
+//! run probe(2, 0, false, 2, 0) => done seen {4, 1, 1, 0, 1}
+//! run probe(2, 0, true, 2, 0) => done seen {4, 1, 1, 0, 1}
+//! run probe(2, 7, false, 2, 0) => done seen {4, 1, 1, 0, 1}
+//! run probe(2, 7, true, 2, 0) => done seen {4, 1, 1, 0, 1}
+//! run probe(3, 0, false, 2, 0) => done seen {4, 1, 1, 0, 1}
+//! run probe(3, 0, true, 2, 0) => done seen {4, 1, 1, 0, 1}
+//! run probe(3, 7, false, 2, 0) => done seen {4, 1, 1, 0, 1}
+//! run probe(3, 7, true, 2, 0) => done seen {4, 1, 1, 0, 1}
+//! run intake(0, 2, 0) => done seen {2, 0, 1, 10}
+//! run intake(1, 2, 0) => done seen {2, 0, 0, 2}
+//! run intake(2, 2, 0) => done seen {2, 0, 0, 2}
+//! run intake(3, 2, 0) => done seen {2, 0, 0, 2}
+//! run intake(4, 2, 0) => done seen {3, 0, 1, 2}
+//! run probe(0, 0, false, 8, 13) => done seen {10, 14, 2, 1, 1}
+//! run probe(0, 0, true, 8, 13) => done seen {10, 14, 2, 1, 1}
+//! run probe(0, 7, false, 8, 13) => done seen {10, 14, 2, 1, 1}
+//! run probe(0, 7, true, 8, 13) => done seen {10, 14, 2, 1, 1}
+//! run probe(1, 0, false, 8, 13) => done seen {10, 14, 1, 0, 1}
+//! run probe(1, 0, true, 8, 13) => done seen {10, 14, 1, 0, 1}
+//! run probe(1, 7, false, 8, 13) => done seen {10, 14, 1, 0, 1}
+//! run probe(1, 7, true, 8, 13) => done seen {10, 14, 1, 0, 1}
+//! run probe(2, 0, false, 8, 13) => done seen {10, 14, 1, 0, 1}
+//! run probe(2, 0, true, 8, 13) => done seen {10, 14, 1, 0, 1}
+//! run probe(2, 7, false, 8, 13) => done seen {10, 14, 1, 0, 1}
+//! run probe(2, 7, true, 8, 13) => done seen {10, 14, 1, 0, 1}
+//! run probe(3, 0, false, 8, 13) => done seen {10, 14, 1, 0, 1}
+//! run probe(3, 0, true, 8, 13) => done seen {10, 14, 1, 0, 1}
+//! run probe(3, 7, false, 8, 13) => done seen {10, 14, 1, 0, 1}
+//! run probe(3, 7, true, 8, 13) => done seen {10, 14, 1, 0, 1}
+//! run intake(0, 8, 13) => done seen {8, 13, 1, 10}
+//! run intake(1, 8, 13) => done seen {8, 13, 0, 2}
+//! run intake(2, 8, 13) => done seen {8, 13, 0, 2}
+//! run intake(3, 8, 13) => done seen {8, 13, 0, 2}
+//! run intake(4, 8, 13) => done seen {9, 13, 1, 2}
+//! run probe(0, 0, false, 4294967296, 4294967307) => done seen {4294967298, 4294967308, 2, 1, 1}
+//! run probe(0, 0, true, 4294967296, 4294967307) => done seen {4294967298, 4294967308, 2, 1, 1}
+//! run probe(0, 7, false, 4294967296, 4294967307) => done seen {4294967298, 4294967308, 2, 1, 1}
+//! run probe(0, 7, true, 4294967296, 4294967307) => done seen {4294967298, 4294967308, 2, 1, 1}
+//! run probe(1, 0, false, 4294967296, 4294967307) => done seen {4294967298, 4294967308, 1, 0, 1}
+//! run probe(1, 0, true, 4294967296, 4294967307) => done seen {4294967298, 4294967308, 1, 0, 1}
+//! run probe(1, 7, false, 4294967296, 4294967307) => done seen {4294967298, 4294967308, 1, 0, 1}
+//! run probe(1, 7, true, 4294967296, 4294967307) => done seen {4294967298, 4294967308, 1, 0, 1}
+//! run probe(2, 0, false, 4294967296, 4294967307) => done seen {4294967298, 4294967308, 1, 0, 1}
+//! run probe(2, 0, true, 4294967296, 4294967307) => done seen {4294967298, 4294967308, 1, 0, 1}
+//! run probe(2, 7, false, 4294967296, 4294967307) => done seen {4294967298, 4294967308, 1, 0, 1}
+//! run probe(2, 7, true, 4294967296, 4294967307) => done seen {4294967298, 4294967308, 1, 0, 1}
+//! run probe(3, 0, false, 4294967296, 4294967307) => done seen {4294967298, 4294967308, 1, 0, 1}
+//! run probe(3, 0, true, 4294967296, 4294967307) => done seen {4294967298, 4294967308, 1, 0, 1}
+//! run probe(3, 7, false, 4294967296, 4294967307) => done seen {4294967298, 4294967308, 1, 0, 1}
+//! run probe(3, 7, true, 4294967296, 4294967307) => done seen {4294967298, 4294967308, 1, 0, 1}
+//! run intake(0, 4294967296, 4294967307) => done seen {4294967296, 4294967307, 1, 10}
+//! run intake(1, 4294967296, 4294967307) => done seen {4294967296, 4294967307, 0, 2}
+//! run intake(2, 4294967296, 4294967307) => done seen {4294967296, 4294967307, 0, 2}
+//! run intake(3, 4294967296, 4294967307) => done seen {4294967296, 4294967307, 0, 2}
+//! run intake(4, 4294967296, 4294967307) => done seen {4294967297, 4294967307, 1, 2}
+//! run probe(0, 0, false, 18446744073709551615, 18446744073709551615) => done seen {1, 0, 2, 1, 1}
+//! run probe(0, 0, true, 18446744073709551615, 18446744073709551615) => done seen {1, 0, 2, 1, 1}
+//! run probe(0, 7, false, 18446744073709551615, 18446744073709551615) => done seen {1, 0, 2, 1, 1}
+//! run probe(0, 7, true, 18446744073709551615, 18446744073709551615) => done seen {1, 0, 2, 1, 1}
+//! run probe(1, 0, false, 18446744073709551615, 18446744073709551615) => done seen {1, 0, 1, 0, 1}
+//! run probe(1, 0, true, 18446744073709551615, 18446744073709551615) => done seen {1, 0, 1, 0, 1}
+//! run probe(1, 7, false, 18446744073709551615, 18446744073709551615) => done seen {1, 0, 1, 0, 1}
+//! run probe(1, 7, true, 18446744073709551615, 18446744073709551615) => done seen {1, 0, 1, 0, 1}
+//! run probe(2, 0, false, 18446744073709551615, 18446744073709551615) => done seen {1, 0, 1, 0, 1}
+//! run probe(2, 0, true, 18446744073709551615, 18446744073709551615) => done seen {1, 0, 1, 0, 1}
+//! run probe(2, 7, false, 18446744073709551615, 18446744073709551615) => done seen {1, 0, 1, 0, 1}
+//! run probe(2, 7, true, 18446744073709551615, 18446744073709551615) => done seen {1, 0, 1, 0, 1}
+//! run probe(3, 0, false, 18446744073709551615, 18446744073709551615) => done seen {1, 0, 1, 0, 1}
+//! run probe(3, 0, true, 18446744073709551615, 18446744073709551615) => done seen {1, 0, 1, 0, 1}
+//! run probe(3, 7, false, 18446744073709551615, 18446744073709551615) => done seen {1, 0, 1, 0, 1}
+//! run probe(3, 7, true, 18446744073709551615, 18446744073709551615) => done seen {1, 0, 1, 0, 1}
+//! run intake(0, 18446744073709551615, 18446744073709551615) => done seen {18446744073709551615, 18446744073709551615, 1, 10}
+//! run intake(1, 18446744073709551615, 18446744073709551615) => done seen {18446744073709551615, 18446744073709551615, 0, 2}
+//! run intake(2, 18446744073709551615, 18446744073709551615) => done seen {18446744073709551615, 18446744073709551615, 0, 2}
+//! run intake(3, 18446744073709551615, 18446744073709551615) => done seen {18446744073709551615, 18446744073709551615, 0, 2}
+//! run intake(4, 18446744073709551615, 18446744073709551615) => done seen {0, 18446744073709551615, 1, 2}
+//! run probe(0, 0, false, 18446744073709551614, 18446744073709551610) => done seen {0, 18446744073709551611, 2, 1, 1}
+//! run probe(0, 0, true, 18446744073709551614, 18446744073709551610) => done seen {0, 18446744073709551611, 2, 1, 1}
+//! run probe(0, 7, false, 18446744073709551614, 18446744073709551610) => done seen {0, 18446744073709551611, 2, 1, 1}
+//! run probe(0, 7, true, 18446744073709551614, 18446744073709551610) => done seen {0, 18446744073709551611, 2, 1, 1}
+//! run probe(1, 0, false, 18446744073709551614, 18446744073709551610) => done seen {0, 18446744073709551611, 1, 0, 1}
+//! run probe(1, 0, true, 18446744073709551614, 18446744073709551610) => done seen {0, 18446744073709551611, 1, 0, 1}
+//! run probe(1, 7, false, 18446744073709551614, 18446744073709551610) => done seen {0, 18446744073709551611, 1, 0, 1}
+//! run probe(1, 7, true, 18446744073709551614, 18446744073709551610) => done seen {0, 18446744073709551611, 1, 0, 1}
+//! run probe(2, 0, false, 18446744073709551614, 18446744073709551610) => done seen {0, 18446744073709551611, 1, 0, 1}
+//! run probe(2, 0, true, 18446744073709551614, 18446744073709551610) => done seen {0, 18446744073709551611, 1, 0, 1}
+//! run probe(2, 7, false, 18446744073709551614, 18446744073709551610) => done seen {0, 18446744073709551611, 1, 0, 1}
+//! run probe(2, 7, true, 18446744073709551614, 18446744073709551610) => done seen {0, 18446744073709551611, 1, 0, 1}
+//! run probe(3, 0, false, 18446744073709551614, 18446744073709551610) => done seen {0, 18446744073709551611, 1, 0, 1}
+//! run probe(3, 0, true, 18446744073709551614, 18446744073709551610) => done seen {0, 18446744073709551611, 1, 0, 1}
+//! run probe(3, 7, false, 18446744073709551614, 18446744073709551610) => done seen {0, 18446744073709551611, 1, 0, 1}
+//! run probe(3, 7, true, 18446744073709551614, 18446744073709551610) => done seen {0, 18446744073709551611, 1, 0, 1}
+//! run intake(0, 18446744073709551614, 18446744073709551610) => done seen {18446744073709551614, 18446744073709551610, 1, 10}
+//! run intake(1, 18446744073709551614, 18446744073709551610) => done seen {18446744073709551614, 18446744073709551610, 0, 2}
+//! run intake(2, 18446744073709551614, 18446744073709551610) => done seen {18446744073709551614, 18446744073709551610, 0, 2}
+//! run intake(3, 18446744073709551614, 18446744073709551610) => done seen {18446744073709551614, 18446744073709551610, 0, 2}
+//! run intake(4, 18446744073709551614, 18446744073709551610) => done seen {18446744073709551615, 18446744073709551610, 1, 2}

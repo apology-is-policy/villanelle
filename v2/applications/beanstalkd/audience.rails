@@ -1,0 +1,26 @@
+import "activity.rails" as activity
+import "schedule.rails" as schedule
+import "tubes.rails" as tubes
+
+┄ Each live connection uses exactly one tube. It can watch more
+┄ than one. Every waiting connection is counted on every tube it
+┄ watches, so check the two groups of watchers separately.
+pub control check(d: &tubes.directory, p: activity.population, waiting: u32)
+    ■ valid │ inconsistent
+│ Δ tubes.shape(d): valid │ inconsistent → ■ inconsistent
+│ ? p.producers > p.current ∨ p.workers > p.current ∨ waiting > p.workers → ■ inconsistent
+│ other := p.current - waiting
+│ ↻ inspect(i: usize := 0, users: u32 := p.current, queued: u32 := waiting, outside: u32 := other)
+│ ║ ⊢ i ≤ len(d.order)
+│ ║ ? i = len(d.order) →
+│ ║ ┆ ? users ≠ 0 ∨ queued ≠ 0 ∨ outside ≠ 0 → ■ inconsistent
+│ ║ ┆ ■ valid
+│ ║ slot := d.order[i]
+│ ║ Δ tubes.check(d, slot): live │ missing → ■ inconsistent │ inconsistent → ■ inconsistent
+│ ║ ? d.labels[slot].at ≠ i → ■ inconsistent
+│ ║ t: &schedule.tube := d.states[slot]
+│ ║ ? t.users > users ∨ t.waiting > waiting ∨ t.waiting > t.watchers → ■ inconsistent
+│ ║ rest := t.watchers - t.waiting
+│ ║ ? rest > other → ■ inconsistent
+│ ║ ↑ inspect(i + 1, users - t.users, queued -| t.waiting, outside -| rest)
+╵

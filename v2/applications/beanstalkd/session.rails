@@ -13,7 +13,7 @@ import "tubes.rails" as catalog
 ┄ before the task can wait for its peer or for another task.
 pub struct queue {
     pool: store.pool, tubes: catalog.directory, people: activity.population,
-    commands: activity.requests, files: journal.sample, issued: u64
+    commands: activity.requests, files: journal.sample, issued: u64, waiting: u32
 }
 
 pub control create() ■ made {common: cell<queue>}
@@ -22,7 +22,7 @@ pub control create() ■ made {common: cell<queue>}
 │ Δ activity.create(): made {people}
 │ Δ activity.empty(): made {commands}
 │ Δ journal.memory(): made {files}
-│ ■ made {cell(queue {pool, tubes, people, commands, files, 0})}
+│ ■ made {cell(queue {pool, tubes, people, commands, files, 0, 0})}
 ╵
 
 pub control record(common: &cell<queue>, op: activity.operation) ■ counted
@@ -332,6 +332,5 @@ pub control tube_report(common: &cell<queue>, now: i64)
 pub control server_report(common: &cell<queue>, limit: u32)
     ■ found {value: server.record} │ inconsistent
 │ q: &~queue := ~open(common)
-│ Δ storage(q): valid │ inconsistent → ■ inconsistent
-│ forward server.read(q.pool, q.tubes.states[0], q.commands, q.people, limit, q.files)
+│ forward server.read(q.pool, q.tubes, q.commands, q.people, q.waiting, limit, q.files)
 ╵

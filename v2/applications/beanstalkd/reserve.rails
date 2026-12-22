@@ -61,6 +61,7 @@ pub control delete(state: &~store.pool, t: &~schedule.tube, key: jobs.ticket, ow
 │ ├ missing      → ■ inconsistent
 │ └ inconsistent → ■ inconsistent
 │ t.total_deletes ← t.total_deletes +% 1
+│ state.total_deletes ← state.total_deletes +% 1
 │ ■ deleted
 ╵
 
