@@ -6467,8 +6467,9 @@ const SPARE: &str = "pub struct spare {x: u32}";
 fn resolved(entry: &str) -> Result<(), String> {
     let files = module_pair_rs29(entry, SPARE, "");
     surface::elaborate_with_files("entry.rails", &mut read_from_send(&files))
-        .and_then(|elaborated| elaborated.resolve().map(|_| ()))
         .map_err(|error| error.to_string())
+        .and_then(|elaborated| elaborated.resolve().map_err(|error| error.to_string()))
+        .map(|_| ())
 }
 
 fn printed(entry: &str, library: &str) -> String {
