@@ -41,11 +41,14 @@ control disk(
 │ ├ one {id} →
 │ │ ┆ Δ move_job.kick_job(~q, ~w, id, ~header)
 │ │ ┆ ├ kicked
-│ │ ┆ ├ missing                 → ■ missing
-│ │ ┆ ├ inconsistent            → ■ blocked {active.problem.inconsistent}
-│ │ ┆ ├ stopped {cause, errors} → ■ blocked {active.problem.stopped {cause, errors}}
-│ │ ┆ ├ no_space                → ■ blocked {active.problem.no_space}
-│ │ ┆ └ failed                  → ■ blocked {active.problem.failed}
+│ │ ┆ ├ missing      → ■ missing
+│ │ ┆ ├ inconsistent → ■ blocked {active.problem.inconsistent}
+│ │ ┆ ├ stopped {cause, errors} →
+│ │ ┆ │ ┆ Δ active.refusal(cause)
+│ │ ┆ │ ┆ ├ full    → ■ missing
+│ │ ┆ │ ┆ └ stopped → ■ blocked {active.problem.stopped {cause, errors}}
+│ │ ┆ ├ no_space     → ■ blocked {active.problem.no_space}
+│ │ ┆ └ failed       → ■ blocked {active.problem.failed}
 │ │ ┆ Δ active.flush(~timer, w): done │ inconsistent → ■ blocked {active.problem.inconsistent}
 │ │ ┆ Δ dispatch.drain(~q, ~t, now)
 │ │ ┆ ├ idle         → ■ kicked {1}
@@ -56,11 +59,14 @@ control disk(
 │ ↻ more
 │ ║ Δ move_job.next_kick(~q, ~w, slot, ~plan, ~header)
 │ ║ ├ kicked
-│ ║ ├ finished {n}        → ■ kicked {n}
-│ ║ ├ inconsistent        → ■ blocked {active.problem.inconsistent}
-│ ║ ├ stopped {why, lost} → ■ blocked {active.problem.stopped {why, lost}}
-│ ║ ├ no_space            → ■ blocked {active.problem.no_space}
-│ ║ └ failed              → ■ blocked {active.problem.failed}
+│ ║ ├ finished {n} → ■ kicked {n}
+│ ║ ├ inconsistent → ■ blocked {active.problem.inconsistent}
+│ ║ ├ stopped {why, lost} →
+│ ║ │ ┆ Δ active.refusal(why)
+│ ║ │ ┆ ├ full    → ■ kicked {plan.count}
+│ ║ │ ┆ └ stopped → ■ blocked {active.problem.stopped {why, lost}}
+│ ║ ├ no_space     → ■ blocked {active.problem.no_space}
+│ ║ └ failed       → ■ blocked {active.problem.failed}
 │ ║ Δ active.flush(~timer, w): done │ inconsistent → ■ blocked {active.problem.inconsistent}
 │ ║ Δ dispatch.drain(~q, ~t, now)
 │ ║ ├ idle         → ↑ more

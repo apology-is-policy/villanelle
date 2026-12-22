@@ -96,3 +96,8 @@ jobs:
           CC: clang
           TEST_CC: gcc
         run: v2/applications/beanstalkd/tests/both.sh original "$RUNNER_TEMP/queue"
+      - name: Run both servers on a full disk
+        env:
+          CC: clang
+          TEST_CC: gcc
+        run: v2/applications/beanstalkd/tests/log_full.sh "$PWD/v2/target/release/vn2" original

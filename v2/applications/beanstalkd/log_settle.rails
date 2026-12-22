@@ -27,12 +27,17 @@ control deletion(w: &~series.writers)
 
 ┄ Continue a booking only after the current writer has refused
 ┄ the charge or asked to advance for a deletion. No record has
-┄ been written yet. On failure close the remaining writers.
+┄ been written yet. Only the first booking can report unavailable.
+┄ In that case the earlier reservations are intact and there is no
+┄ new file. On any other failure close the remaining writers.
 pub control later(w: &~series.writers, bytes: u32)
     ■ ready │ failed {cause: tail.issue, errors: usize}
     uses file.write
 │ ? bytes = 0 → forward deletion(~w)
-│ Δ tail.book(~w, bytes): booked {at} │ failed {cause} → ■ failed {cause, 0}
+│ Δ tail.try_book(~w, bytes)
+│ ├ booked {at}
+│ ├ full {number}  → ■ failed {tail.issue.unavailable {number}, 0}
+│ └ failed {cause} → ■ failed {cause, 0}
 │ Δ batch.advance(~w, bytes, at)
 │ ├ reached {position}
 │ └ failed {cause, errors} → ■ failed {cause, errors}

@@ -8,6 +8,7 @@ pub copy variant issue
 ├ exhausted
 ├ exists {number: u32}
 ├ create_failed {number: u32}
+├ unavailable {number: u32}
 └ close_failed {number: u32}
 
 pub control last(w: &series.writers)
@@ -21,8 +22,8 @@ pub control last(w: &series.writers)
 
 ┄ Try to put all the bytes together on the last writer.
 ┄ Only a single writer can also be the current one.
-pub control book(w: &~series.writers, bytes: u32)
-    ■ booked {at: usize} │ failed {cause: issue}
+pub control try_book(w: &~series.writers, bytes: u32)
+    ■ booked {at: usize} │ full {number: u32} │ failed {cause: issue}
     uses file.write
 │ Δ last(w): found {at, number} │ inconsistent → ■ failed {issue.inconsistent}
 │ Δ booking.last(~w.files[at], w.limit, bytes, at > 0)
@@ -34,9 +35,21 @@ pub control book(w: &~series.writers, bytes: u32)
 │ Δ writer.create(next, w.limit)
 │ ├ created {file}
 │ ├ exists      → ■ failed {issue.exists {next}}
+│ ├ no_space    → ■ full {next}
 │ ├ unsupported → ■ failed {issue.inconsistent}
 │ └ failed      → ■ failed {issue.create_failed {next}}
 │ dest := len(w.files)
 │ w.files.push(entry.slot {▾file, 4, bytes})
 │ ■ booked {dest}
+╵
+
+┄ During an advance or repair, earlier charges may have moved.
+┄ The journal must stop even if the host cleaned up the new file.
+pub control book(w: &~series.writers, bytes: u32)
+    ■ booked {at: usize} │ failed {cause: issue}
+    uses file.write
+│ Δ try_book(~w, bytes)
+│ ├ booked {at}    → ■ booked {at}
+│ ├ full {number}  → ■ failed {issue.create_failed {number}}
+│ └ failed {cause} → ■ failed {cause}
 ╵
