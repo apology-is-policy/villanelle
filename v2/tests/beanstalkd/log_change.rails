@@ -1,0 +1,173 @@
+import "../../applications/beanstalkd/buried.rails" as list
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/log_jobs.rails" as replay
+import "../../applications/beanstalkd/log_record.rails" as log
+import "../../applications/beanstalkd/tubes.rails" as catalog
+
+control put(s: &~replay.book, name: &string, id: u64) ■ stored │ broken
+│ r := log.record {id, 5, 0, 1000000000, 3, 0, 5, 1, 0, 0, 0, 0, 1}
+│ Δ replay.full(~s, name, r, [65], 1)
+│ ├ added        → ■ stored
+│ ├ updated      → ■ broken
+│ ├ invalid      → ■ broken
+│ └ inconsistent → ■ broken
+╵
+
+pub control reuse(name: &string, delete: bool)
+    ■ seen {order: [usize], owner: usize, first: u64, next: u64} │ broken
+│ Δ replay.begin(): made {~s}
+│ Δ put(~s, "red", 1): stored │ broken → ■ broken
+│ Δ put(~s, "blue", 2): stored │ broken → ■ broken
+│ ~r := log.record {1, 2, 0, 1000000000, 3, 0, 5, 0, 0, 0, 0, 0, 0}
+│ ? delete →
+│ ┆ Δ replay.short(~s, r)
+│ ┆ ├ removed
+│ ┆ ├ updated      → ■ broken
+│ ┆ ├ skipped      → ■ broken
+│ ┆ ├ invalid      → ■ broken
+│ ┆ └ inconsistent → ■ broken
+│ ┆ ? len(s.tubes.free) ≠ 1 ∨ s.tubes.free[0] ≠ 1 ∨ s.head ≠ 1 ∨ s.count ≠ 1 → ■ broken
+│ ┆ Δ catalog.find(s.tubes, "red"): missing │ found → ■ broken │ inconsistent → ■ broken
+│ r.state ← 1
+│ Δ replay.full(~s, name, r, [67], 1)
+│ ├ added {fresh} →
+│ │ ┆ ? ¬delete ∨ fresh.slot ≠ 0 → ■ broken
+│ ├ updated      → ? delete → ■ broken
+│ ├ invalid      → ■ broken
+│ └ inconsistent → ■ broken
+│ ? s.count ≠ 2 ∨ s.head ≥ len(s.pool.directory.rows) → ■ broken
+│ Δ s.pool.directory.rows[s.head]: live {front} │ vacant → ■ broken │ receiving → ■ broken
+│ Δ jobs.read(s.pool.directory, jobs.ticket {1, 0}): found {one} │ missing → ■ broken
+│ Δ jobs.read(s.pool.directory, jobs.ticket {2, 1}): found {two} │ missing → ■ broken
+│ ? two.priority ≠ 5 ∨ two.tube ≠ 3 ∨ one.priority ≠ 2 ∨ len(one.data) ≠ 1
+│   ∨ one.data[0] ≠ 67 → ■ broken
+│ Δ replay.owner(s, jobs.ticket {1, 0}): found {slot} │ inconsistent → ■ broken
+│ ? slot ≥ len(s.tubes.labels) → ■ broken
+│ ? delete ∧ s.tubes.labels[slot].name ≠ name → ■ broken
+│ ? ¬delete ∧ s.tubes.labels[slot].name ≠ "red" → ■ broken
+│ ■ seen {clone(s.tubes.order), slot, front.id, s.pool.directory.next_id}
+╵
+
+control setup(s: &~replay.book, damage: u8) ■ ready │ broken
+│ Δ put(~s, "red", 1): stored │ broken → ■ broken
+│ Δ put(~s, "blue", 2): stored │ broken → ■ broken
+│ Δ put(~s, "green", 3): stored │ broken → ■ broken
+│ Δ put(~s, "red", 4): stored │ broken → ■ broken
+│ Δ put(~s, "default", 5): stored │ broken → ■ broken
+│ ? len(s.tubes.states) ≠ 4 → ■ broken
+│ ? damage = 1 →
+│ ┆ s.tubes.states[2].recovered ← 0
+│ ┆ ■ ready
+│ ? damage = 2 →
+│ ┆ s.tubes.states[2].watchers ← 1
+│ ┆ ■ ready
+│ ? damage = 3 →
+│ ┆ s.pool.links ← []
+│ ┆ ■ ready
+│ ? damage = 4 →
+│ ┆ s.tubes.states[3].number ← 0
+│ ┆ ■ ready
+│ ? damage = 5 →
+│ ┆ Δ s.pool.directory.index.insert(25, 2): inserted → ■ ready │ replaced → ■ broken
+│ ? damage = 6 →
+│ ┆ s.tubes.states[2].recovered ← 6
+│ ┆ ■ ready
+│ ■ ready
+╵
+
+control scan(s: &replay.book, id: u64, state: u8) ■ checked {all: [u64]} │ broken
+│ ? len(s.pool.directory.index) ≠ s.count ∨ s.pool.directory.next_id ≠ 6 → ■ broken
+│ ? s.pool.total_jobs ≠ 0 ∨ s.pool.total_deletes ≠ 0 → ■ broken
+│ ~all: [u64] := []
+│ ~i := s.head
+│ ↻ walk
+│ ║ ? len(all) = s.count →
+│ ║ ┆ ? i ≠ s.head → ■ broken
+│ ║ ┆ ■ checked {all}
+│ ║ ? i ≥ len(s.pool.directory.rows) ∨ i ≥ len(s.targets) → ■ broken
+│ ║ Δ s.pool.directory.rows[i]: live {j} │ vacant → ■ broken │ receiving → ■ broken
+│ ║ Δ replay.owner(s, jobs.ticket {j.id, i}): found │ inconsistent → ■ broken
+│ ║ ? j.file ≠ 1 ∨ len(j.data) ≠ 1 ∨ j.data[0] ≠ 65 → ■ broken
+│ ║ ? j.id = id →
+│ ║ ┆ ? j.priority ≠ 9 ∨ j.buries ≠ 3 → ■ broken
+│ ║ ┆ Δ s.targets[i]
+│ ║ ┆ ├ ready           → ? state ≠ 1 ∧ state ≠ 2 → ■ broken
+│ ║ ┆ ├ buried          → ? state ≠ 3 → ■ broken
+│ ║ ┆ └ delayed {until} → ? until ≠ 37 ∨ state ≠ 4 → ■ broken
+│ ║ ? j.id ≠ id ∧ j.priority ≠ 5 → ■ broken
+│ ║ all.push(j.id)
+│ ║ Δ list.neighbors(s.pool.links, s.head, s.count, i)
+│ ║ ├ linked {before, after}
+│ ║ ├ missing      → ■ broken
+│ ║ └ inconsistent → ■ broken
+│ ║ i ← after
+│ ║ ↑ walk
+╵
+
+pub control change(id: u64, state: u8, damage: u8)
+    ■ seen {result: u8, order: [usize], counts: [usize], ids: [u64]} │ invalid │ stale │ broken
+│ Δ replay.begin(): made {~s}
+│ Δ setup(~s, damage): ready │ broken → ■ broken
+│ r := log.record {id, 9, 0, 1000000000, 3, 0, 37, 2, 0, 1, 3, 0, state}
+│ ~result: u8 := 0
+│ Δ replay.short(~s, r)
+│ ├ updated      → result ← 1
+│ ├ removed      → result ← 2
+│ ├ skipped      → result ← 3
+│ ├ invalid      → ■ invalid
+│ └ inconsistent → ■ stale
+│ Δ scan(s, id, state): checked {all} │ broken → ■ broken
+│ ~counts: [usize] := []
+│ ∀ slot ∈ s.tubes.order
+│ ║ Δ catalog.check(s.tubes, slot): live │ missing → ■ broken │ inconsistent → ■ broken
+│ ║ counts.push(s.tubes.states[slot].recovered)
+│ ■ seen {result, clone(s.tubes.order), counts, all}
+╵
+
+//! run reuse("red", false) => done seen {[0, 1, 2], 1, 1, 3}
+//! run reuse("red", true) => done seen {[0, 2, 1], 1, 2, 3}
+//! run reuse("blue", false) => done seen {[0, 1, 2], 1, 1, 3}
+//! run reuse("blue", true) => done seen {[0, 2], 2, 2, 3}
+//! run reuse("green", false) => done seen {[0, 1, 2], 1, 1, 3}
+//! run reuse("green", true) => done seen {[0, 2, 1], 1, 2, 3}
+//! run reuse("default", false) => done seen {[0, 1, 2], 1, 1, 3}
+//! run reuse("default", true) => done seen {[0, 2], 0, 2, 3}
+//! run change(1, 0, 0) => done seen {2, [0, 1, 2, 3], [1, 1, 1, 1], [2, 3, 4, 5]}
+//! run change(1, 1, 0) => done seen {1, [0, 1, 2, 3], [1, 2, 1, 1], [1, 2, 3, 4, 5]}
+//! run change(1, 2, 0) => done seen {1, [0, 1, 2, 3], [1, 2, 1, 1], [1, 2, 3, 4, 5]}
+//! run change(1, 3, 0) => done seen {1, [0, 1, 2, 3], [1, 2, 1, 1], [1, 2, 3, 4, 5]}
+//! run change(1, 4, 0) => done seen {1, [0, 1, 2, 3], [1, 2, 1, 1], [1, 2, 3, 4, 5]}
+//! run change(2, 0, 0) => done seen {2, [0, 1, 3], [1, 2, 1], [1, 3, 4, 5]}
+//! run change(2, 1, 0) => done seen {1, [0, 1, 2, 3], [1, 2, 1, 1], [1, 2, 3, 4, 5]}
+//! run change(2, 2, 0) => done seen {1, [0, 1, 2, 3], [1, 2, 1, 1], [1, 2, 3, 4, 5]}
+//! run change(2, 3, 0) => done seen {1, [0, 1, 2, 3], [1, 2, 1, 1], [1, 2, 3, 4, 5]}
+//! run change(2, 4, 0) => done seen {1, [0, 1, 2, 3], [1, 2, 1, 1], [1, 2, 3, 4, 5]}
+//! run change(3, 0, 0) => done seen {2, [0, 1, 2], [1, 2, 1], [1, 2, 4, 5]}
+//! run change(3, 1, 0) => done seen {1, [0, 1, 2, 3], [1, 2, 1, 1], [1, 2, 3, 4, 5]}
+//! run change(3, 2, 0) => done seen {1, [0, 1, 2, 3], [1, 2, 1, 1], [1, 2, 3, 4, 5]}
+//! run change(3, 3, 0) => done seen {1, [0, 1, 2, 3], [1, 2, 1, 1], [1, 2, 3, 4, 5]}
+//! run change(3, 4, 0) => done seen {1, [0, 1, 2, 3], [1, 2, 1, 1], [1, 2, 3, 4, 5]}
+//! run change(4, 0, 0) => done seen {2, [0, 1, 2, 3], [1, 1, 1, 1], [1, 2, 3, 5]}
+//! run change(4, 1, 0) => done seen {1, [0, 1, 2, 3], [1, 2, 1, 1], [1, 2, 3, 4, 5]}
+//! run change(4, 2, 0) => done seen {1, [0, 1, 2, 3], [1, 2, 1, 1], [1, 2, 3, 4, 5]}
+//! run change(4, 3, 0) => done seen {1, [0, 1, 2, 3], [1, 2, 1, 1], [1, 2, 3, 4, 5]}
+//! run change(4, 4, 0) => done seen {1, [0, 1, 2, 3], [1, 2, 1, 1], [1, 2, 3, 4, 5]}
+//! run change(5, 0, 0) => done seen {2, [0, 1, 2, 3], [0, 2, 1, 1], [1, 2, 3, 4]}
+//! run change(5, 1, 0) => done seen {1, [0, 1, 2, 3], [1, 2, 1, 1], [1, 2, 3, 4, 5]}
+//! run change(5, 2, 0) => done seen {1, [0, 1, 2, 3], [1, 2, 1, 1], [1, 2, 3, 4, 5]}
+//! run change(5, 3, 0) => done seen {1, [0, 1, 2, 3], [1, 2, 1, 1], [1, 2, 3, 4, 5]}
+//! run change(5, 4, 0) => done seen {1, [0, 1, 2, 3], [1, 2, 1, 1], [1, 2, 3, 4, 5]}
+//! run change(6, 0, 0) => done seen {3, [0, 1, 2, 3], [1, 2, 1, 1], [1, 2, 3, 4, 5]}
+//! run change(6, 1, 0) => done seen {3, [0, 1, 2, 3], [1, 2, 1, 1], [1, 2, 3, 4, 5]}
+//! run change(6, 2, 0) => done seen {3, [0, 1, 2, 3], [1, 2, 1, 1], [1, 2, 3, 4, 5]}
+//! run change(6, 3, 0) => done seen {3, [0, 1, 2, 3], [1, 2, 1, 1], [1, 2, 3, 4, 5]}
+//! run change(6, 4, 0) => done seen {3, [0, 1, 2, 3], [1, 2, 1, 1], [1, 2, 3, 4, 5]}
+//! run change(2, 0, 1) => done stale {}
+//! run change(2, 0, 2) => done stale {}
+//! run change(2, 0, 3) => done stale {}
+//! run change(2, 0, 4) => done stale {}
+//! run change(25, 0, 5) => done stale {}
+//! run change(2, 0, 6) => done stale {}
+//! run change(0, 0, 0) => done invalid {}
+//! run change(1, 5, 0) => done invalid {}
+//! run change(2, 4, 1) => done stale {}

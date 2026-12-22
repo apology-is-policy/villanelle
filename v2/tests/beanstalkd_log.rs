@@ -1918,3 +1918,12 @@ fn short_records_keep_the_global_order_or_release_exactly_one_job_slot() {
 fn a_new_log_job_chooses_a_tube_but_a_live_job_keeps_its_first_name() {
     check_replay("log_names", include_str!("beanstalkd/log_names.rails"), 88);
 }
+
+#[test]
+fn a_short_record_follows_the_job_and_only_its_last_deletion_releases_a_name() {
+    check_replay(
+        "log_change",
+        include_str!("beanstalkd/log_change.rails"),
+        47,
+    );
+}

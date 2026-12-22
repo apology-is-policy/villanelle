@@ -18,7 +18,7 @@ pub control begin() ■ made {value: book}
 ╵
 
 pub control owner(s: &book, key: jobs.ticket)
-    ■ found {slot: usize} ⇐ slot < len(s.tubes.states)
+    ■ found {slot: usize} ⇐ slot < len(s.tubes.states) ∧ s.tubes.states[slot].recovered > 0
     ■ inconsistent
 │ Δ catalog.for_job(s.tubes, s.pool.directory, key)
 │ ├ found {slot}
@@ -65,4 +65,33 @@ pub control full(s: &~book, name: &string, r: &log.record, body: &[u8], file: u3
 │ s.head ← front
 │ s.count ← length
 │ ■ added {key}
+╵
+
+┄ A short record has no name. The live job selects its tube.
+┄ The last deletion drops the name before a later full record
+┄ can reuse either the job slot or the tube slot.
+pub control short(s: &~book, r: &log.record)
+    ■ updated │ removed │ skipped │ invalid │ inconsistent
+│ Δ replay.lookup(s.pool, r)
+│ ├ live {key}
+│ ├ skipped      → ■ skipped
+│ ├ invalid      → ■ invalid
+│ └ inconsistent → ■ inconsistent
+│ Δ owner(s, key): found {slot} │ inconsistent → ■ inconsistent
+│ number := s.tubes.states[slot].number
+│ before := s.tubes.states[slot].recovered
+│ Δ replay.revise(~s.pool, ~s.targets, s.head, s.count, key, number, r)
+│ ├ updated      → ■ updated
+│ ├ removed {front, length}
+│ ├ invalid      → ■ invalid
+│ └ inconsistent → ■ inconsistent
+│ s.head ← front
+│ s.count ← length
+│ s.tubes.states[slot].recovered ← before - 1
+│ ? before > 1 ∨ slot = 0 → ■ removed
+│ Δ catalog.remove(s.pool, ~s.tubes, slot)
+│ ├ removed      → ■ removed
+│ ├ kept         → ■ inconsistent
+│ ├ missing      → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
 ╵
