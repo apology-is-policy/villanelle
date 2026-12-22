@@ -315,6 +315,7 @@ fn is_data(decl: &TopDecl) -> bool {
 #[derive(Default)]
 pub(super) struct TraitNames<'a> {
     data: HashSet<&'a str>,
+    views: HashSet<&'a str>,
     outcomes: HashSet<&'a str>,
     controls: HashSet<&'a str>,
 }
@@ -331,7 +332,11 @@ impl<'a> TraitNames<'a> {
     pub(super) fn record(&mut self, decl: &'a TopDecl, core: Option<&'a str>) {
         match decl {
             TopDecl::Struct(st, ..) => {
-                self.data.insert(core.unwrap_or(&st.name));
+                let name = core.unwrap_or(&st.name);
+                self.data.insert(name);
+                if st.is_view {
+                    self.views.insert(name);
+                }
             }
             TopDecl::Variant(v) => {
                 self.data.insert(core.unwrap_or(&v.name));
@@ -351,6 +356,10 @@ impl<'a> TraitNames<'a> {
 
     pub(super) fn has_data(&self, name: &str) -> bool {
         self.data.contains(name)
+    }
+
+    pub(super) fn is_view(&self, name: &str) -> bool {
+        self.views.contains(name)
     }
 
     pub(super) fn has_contract(&self, name: &str) -> bool {

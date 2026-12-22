@@ -709,6 +709,7 @@ pub(super) fn merge(files: Vec<File>) -> Result<Merged, Error> {
             public: None,
             exposing: None,
             parameters: Vec::new(),
+            view_parameters: Vec::new(),
             values: HashSet::new(),
             callables: HashSet::new(),
             parameter_names: &parameter_names,
@@ -809,6 +810,8 @@ struct Renamer<'a> {
     /// The type parameters of the declaration being read ([U24]): a type
     /// `item` or `order.item` that names one is no declaration of a file.
     parameters: Vec<String>,
+    // [U24] Parameters bound by iterator stand for views.
+    view_parameters: Vec<String>,
     /// Names in scope that can hide declarations of this file. A value
     /// hides a callable operand ([U27]) or the head of a constructor
     /// written without its braces (surface section 4).
@@ -1037,9 +1040,13 @@ impl Renamer<'_> {
             TopDecl::Control(control) => Some(&mut control.generics),
             _ => None,
         };
+        self.view_parameters.clear();
         for generic in generics.into_iter().flatten() {
             if let Some(bound) = &mut generic.bound {
                 self.rename(bound, &[Kind::Trait], line)?;
+                if bound == super::generics::ITERATOR {
+                    self.view_parameters.push(generic.name.clone());
+                }
             }
         }
         self.public = None;
@@ -1335,6 +1342,20 @@ impl Renamer<'_> {
         self.component(ty, line, false)
     }
 
+    // [W6] Check the written argument, even when no field uses
+    // the parameter. The iterator state in [U25] is inferred at a
+    // call and can still be a view.
+    fn check_view_argument(&self, name: &str, line: u32, argument: bool) -> Done {
+        if argument && self.argument_names.is_view(name) {
+            return fail(
+                line,
+                "W6",
+                format!("view type `{name}` may not occur inside a type argument"),
+            );
+        }
+        Ok(())
+    }
+
     fn component(&mut self, ty: &mut Type, line: u32, argument: bool) -> Done {
         match ty {
             Type::Named(name)
@@ -1343,10 +1364,18 @@ impl Renamer<'_> {
                     .iter()
                     .any(|parameter| name.split('.').next() == Some(parameter.as_str())) =>
             {
+                if argument && self.view_parameters.contains(name) {
+                    return fail(
+                        line,
+                        "W6",
+                        format!("iterator state `{name}` may not occur inside a type argument"),
+                    );
+                }
                 Ok(())
             }
             Type::Applied(name, arguments) => {
                 self.rename(name, &[Kind::Struct, Kind::Variant], line)?;
+                self.check_view_argument(name, line, argument)?;
                 for argument in arguments {
                     self.component(argument, line, true)?;
                 }
@@ -1366,6 +1395,7 @@ impl Renamer<'_> {
                     );
                 }
                 self.rename(name, types, line)?;
+                self.check_view_argument(name, line, argument)?;
                 if argument && !self.argument_names.has_data(name) {
                     return fail(line, "C1", format!("`{name}` is not a declared type"));
                 }
@@ -1382,6 +1412,16 @@ impl Renamer<'_> {
                 }
                 Ok(())
             }
+            Type::TasksNamed(_) if argument => fail(
+                line,
+                "W11",
+                "`tasks⟨f⟩` is only allowed as the type of a mutable local bound by `~x : tasks⟨f⟩ := tasks⟨f⟩()`",
+            ),
+            Type::Ref(_, _) if argument => fail(
+                line,
+                "W6",
+                "borrow types `&τ` and `&~τ` may not occur inside a type argument",
+            ),
             Type::TasksNamed(name) => self.rename(name, &[Kind::Control], line),
             Type::Vector(element)
             | Type::Box(element)

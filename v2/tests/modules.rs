@@ -3815,3 +3815,112 @@ pub control sample() ■ answer {n:u32}
         refused_rs29(&bad, extra, "C1", "is a place");
     }
 }
+
+#[test]
+fn a_view_a_borrow_and_a_task_set_cannot_hide_in_an_unused_argument_rs39() {
+    let entry = "pub control sample() ■ answer {n:u32}\n│ ■ answer {7}\n╵";
+    let blank = "pub struct spare {x:u32}";
+    let heads = "pub struct row {n:u32}
+
+pub view struct partial {n:&u32}
+
+pub view struct piece<t> {n:&t}
+
+pub async control work() ■ ready
+│ ■ ready
+╵";
+    for template in [
+        "pub struct tag<t> {v:u32}",
+        "pub struct tag<t> {v:t}",
+        "pub variant tag<t>: none │ yes {v:u32}",
+    ] {
+        let good = format!("{heads}\n\n{template}\n\npub struct packet {{slot:tag<row>}}");
+        done_and_accepted_rs29(entry, &good);
+        done_and_accepted_rs29(&format!("{good}\n\n{entry}"), blank);
+        for ty in [
+            "&u32",
+            "&~row",
+            "partial",
+            "piece<u32>",
+            "[partial]",
+            "u32 ⇀ piece<u32>",
+            "box<partial>",
+            "cell<partial>",
+            "promise<partial>",
+            "future<piece<u32>>",
+            "tag<partial>",
+            "tasks<work>",
+            "[tasks<work>]",
+            "tag<tasks<work>>",
+        ] {
+            let code = good.replace("slot:tag<row>", &format!("slot:tag<{ty}>"));
+            let (clause, part) = if ty.contains("tasks") {
+                ("W11", "only allowed as the type of a mutable local")
+            } else {
+                ("W6", "inside a type argument")
+            };
+            refused_rs29(entry, &code, clause, part);
+            refused_rs29(&format!("{code}\n\n{entry}"), blank, clause, part);
+        }
+    }
+    let lib = "pub view struct part {row:&u32}\n\npub struct tag<t> {v:u32}";
+    let code = format!("struct key {{v:unit.tag<unit.part>}}\n\n{entry}");
+    refused_rs29(&code, lib, "W6", "inside a type argument");
+    done_and_accepted_rs29(&code.replace("unit.part", "u32"), lib);
+    let shadow =
+        format!("{lib}\n\nstruct read<part> {{k:tag<part>}}\n\nstruct packet {{m:read<u32>}}");
+    done_and_accepted_rs29(entry, &shadow);
+}
+
+#[test]
+fn a_walk_infers_its_view_and_only_its_item_can_be_stored_rs39() {
+    let entry = caller_rs29("");
+    let lib = "view struct cursor {values: &[u32], at: usize}
+
+implement iterator for cursor
+│ type item := u32
+│ control next(it: &~cursor) ■ found {value: &u32 ∈ it.*} │ finished
+│ │ ? it.at ≥ len(it.values) → ■ finished
+│ │ value: &u32 := it.values[it.at]
+│ │ it.at ← it.at + 1
+│ │ ■ found {value}
+│ ╵
+╵
+
+struct tag<t> {v:u32}
+
+control scan<p: iterator>(source: p) ■ answer {n:u32}
+│ ∀ x ∈ source
+│ ║ ■ answer {7}
+│ ■ answer {19}
+╵
+
+pub control bound() ■ answer {n:u32}
+│ values: [u32] := [4,5]
+│ c := cursor {&values, 0}
+│ forward scan(c)
+╵";
+    done_and_accepted_rs29(&entry, lib);
+    for decl in [
+        "struct read<p: iterator> {mark:tag<p.item>}",
+        "struct read<p: iterator> {mark:tag<u32>}",
+    ] {
+        let code = format!("{lib}\n\n{decl}");
+        done_and_accepted_rs29(&entry, &code);
+        for bad in ["p", "[p]"] {
+            let wrong = code.replace(
+                decl,
+                &format!("struct read<p: iterator> {{mark:tag<{bad}>}}"),
+            );
+            refused_rs29(&entry, &wrong, "W6", "iterator state");
+        }
+    }
+    let item = lib.replace("│ ∀", "│ phantom: tag<p.item> := tag {7}\n│ ∀");
+    done_and_accepted_rs29(&entry, &item);
+    refused_rs29(
+        &entry,
+        &item.replace("tag<p.item>", "tag<p>"),
+        "W6",
+        "iterator state",
+    );
+}
