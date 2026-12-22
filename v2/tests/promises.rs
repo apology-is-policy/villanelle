@@ -1434,9 +1434,10 @@ fn the_c_header_of_a_program_with_a_promise_leaves_out_what_holds_a_link() {
     let directory = std::env::temp_dir().join(format!("vn2-promises-{}", std::process::id()));
     std::fs::create_dir_all(&directory).expect("a directory");
     std::fs::write(directory.join("promises.core"), CLAUSES).expect("written");
-    let vn2 = |command: &str| {
+    let vn2 = |command: &str, flags: &[&str]| {
         let ran = std::process::Command::new(env!("CARGO_BIN_EXE_vn2"))
             .args([command, "promises.core"])
+            .args(flags)
             .current_dir(&directory)
             .output()
             .expect("vn2 runs");
@@ -1446,11 +1447,11 @@ fn the_c_header_of_a_program_with_a_promise_leaves_out_what_holds_a_link() {
             String::from_utf8_lossy(&ran.stderr).into_owned(),
         )
     };
-    let (written, out, error) = vn2("emit-llvm");
+    let (written, out, error) = vn2("emit-llvm", &["--align-loops", "no"]);
     assert!(written, "emit-llvm: {error}");
     assert_eq!(out, codegen::emit_llvm(&clauses(), 64).expect("emitted"));
     assert!(out.contains("%vn2.link = type { i32, ptr, ptr }"));
-    let (written, out, error) = vn2("emit-c");
+    let (written, out, error) = vn2("emit-c", &[]);
     assert!(written, "emit-c: {error}");
     assert_eq!(out, codegen::emit_c_header(&clauses(), 64));
     std::fs::remove_dir_all(&directory).expect("removed");
