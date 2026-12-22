@@ -4523,3 +4523,45 @@ pub control sample() ■ answer {n:u32}
     }
     assert!(sample.contains("len(text) ≠ 3 ∨ clone(x) ≠ 2"), "{sample}");
 }
+
+#[test]
+fn an_import_used_as_an_argument_cannot_turn_into_a_call_rs49() {
+    for name in ["trim", "count", "len", "clone"] {
+        let library = format!("pub function {name}():u32 := 7");
+        let entry = format!(
+            "pub control sample() ■ answer {{n:u32}}
+│ n := unit.{name}()
+│ ■ answer {{n}}
+╵"
+        );
+        let good = formatted_calls(&entry, &library);
+        assert!(good.contains(&format!("unit.{name}()")), "{good}");
+        for arg in ["unit", "(unit)"] {
+            let bad = entry.replace(&format!("unit.{name}()"), &format!("{name}({arg})"));
+            refused_rs29(&bad, &library, "U21", "names an import");
+            let files = module_pair_rs29(&bad, &library, "//! reject U21");
+            let failure = surface::format_with_files("entry.rails", &mut read_from_send(&files))
+                .expect_err("invented a qualified call for an invalid argument");
+            assert_eq!(failure.clause, "U21");
+        }
+    }
+}
+
+#[test]
+fn only_a_member_of_an_import_can_be_a_callable_argument_rs49() {
+    let library = "pub function add(x:u32):u32 := x +% 2";
+    let good = "control pass(f:u32 → u32) ■ answer {n:u32}
+│ ■ answer {f(5)}
+╵
+
+pub control sample() ■ answer {n:u32}
+│ forward pass(unit.add)
+╵";
+    formatted_calls(good, library);
+    refused_rs29(
+        &good.replace("unit.add", "unit"),
+        library,
+        "U21",
+        "names an import",
+    );
+}

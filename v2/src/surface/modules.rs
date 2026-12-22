@@ -998,7 +998,10 @@ impl Renamer<'_> {
         const CALLABLE: [Kind; 2] = [Kind::Function, Kind::Control];
         for argument in arguments {
             match argument {
-                Expr::Name(name) if !self.values.contains(name.as_str()) => {
+                Expr::Name(name)
+                    if !self.values.contains(name.as_str())
+                        && !self.aliases.contains_key(name.as_str()) =>
+                {
                     self.rename(name, &CALLABLE, line)?;
                 }
                 Expr::Field(base, member) if matches!(base.as_ref(), Expr::Name(head) if self.aliases.contains_key(head.as_str())) =>
