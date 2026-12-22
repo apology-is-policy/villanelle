@@ -971,7 +971,7 @@ fn a_delayed_release_or_burial_reserves_one_short_update() {
     check_transport(
         "tests/beanstalkd/log_claim_update.rails",
         include_str!("beanstalkd/log_claim_update.rails"),
-        113,
+        157,
     );
 }
 
@@ -981,6 +981,24 @@ fn a_failed_change_stops_later_touches_and_deletions() {
         "tests/beanstalkd/log_alter.rails",
         include_str!("beanstalkd/log_alter.rails"),
         85,
+    );
+}
+
+#[test]
+fn a_batch_writes_only_the_kicks_from_its_selected_queue() {
+    check_transport(
+        "tests/beanstalkd/log_batch.rails",
+        include_str!("beanstalkd/log_batch.rails"),
+        81,
+    );
+}
+
+#[test]
+fn each_kick_is_written_before_either_waiter_gets_the_job() {
+    check_transport(
+        "tests/beanstalkd/log_dispatch.rails",
+        include_str!("beanstalkd/log_dispatch.rails"),
+        144,
     );
 }
 
@@ -999,6 +1017,15 @@ fn a_burial_or_a_delay_in_a_damaged_queue_is_inconsistent() {
         "tests/beanstalkd/log_change_damage.rails",
         include_str!("beanstalkd/log_change_damage.rails"),
         17,
+    );
+}
+
+#[test]
+fn a_kick_in_a_damaged_queue_blocks_the_journal() {
+    check_transport(
+        "tests/beanstalkd/log_kick_damage.rails",
+        include_str!("beanstalkd/log_kick_damage.rails"),
+        68,
     );
 }
 
