@@ -12,8 +12,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-22.04, ubuntu-24.04]
-        sample: [1, 2, 3, 4]
+        runner: [ubuntu-24.04-arm]
+        sample: [1, 2, 3]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     steps:

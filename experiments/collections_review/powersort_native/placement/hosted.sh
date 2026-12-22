@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Time the library's stable sort at the four places modulo 64 bytes that a
 # linker can give it: as it is, with loops aligned to 32 and to 64 bytes, and
-# the matched Rust sort. Linux on x86-64 only. Usage: hosted.sh OUT
+# the matched Rust sort. Linux only. Usage: hosted.sh OUT
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../../../.." && pwd)
@@ -17,7 +17,7 @@ vn2=$out/target/release/vn2
 python3 "$study/block.py" "$study/rust.rs" block.rs
 sha256sum module.ll
 clang --version | head -1
-grep -m1 'model name' /proc/cpuinfo
+lscpu | grep -m1 'Model name'
 build() { clang -O3 -march=native -Wno-override-module "$@"; }
 build -c module.ll -o plain.o
 build -falign-loops=32 -c module.ll -o loops32.o
