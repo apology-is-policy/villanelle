@@ -1,0 +1,97 @@
+import "delete_ticket.rails" as ticket
+import "log_tail.rails" as note
+import "log_upload.rails" as upload
+import "log_writers.rails" as view
+import "../../applications/beanstalkd/held.rails" as held
+import "../../applications/beanstalkd/jobs.rails" as jobs
+import "../../applications/beanstalkd/log_delete.rails" as deletion
+import "../../applications/beanstalkd/log_writers.rails" as series
+import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/tube_heads.rails" as heads
+import "../../applications/beanstalkd/tube_index.rails" as index
+
+┄ This index has every head but no place for a ready one, so a
+┄ change is refused only after it was made.
+control blind(q: &~session.queue) ■ set │ broken
+│ Δ index.create(q.tubes): made {~t} │ inconsistent → ■ broken
+│ t.ready.places ← []
+│ q.scheduler.mode ← heads.selection.ordered {t}
+│ ■ set
+╵
+
+┄ 1: the directory has a tube without a state. 2: no file is open.
+┄ 3: the tracker is blind. 4: the job has no time to run, which no
+┄ record can say. 5: the ready queue cannot count another urgent
+┄ job. 6: a file has no room for a record at all.
+pub control harm(q: &~session.queue, key: jobs.ticket, kind: u8) ■ set │ broken
+│ ? kind = 1 → Δ q.tubes.states.pop(): item │ empty → ■ broken
+│ ? kind = 3 → forward blind(~q)
+│ ? kind = 4 →
+│ ┆ Δ jobs.edit(~q.pool.directory, key): found {j} │ missing → ■ broken
+│ ┆ j.ttr ← 0
+│ ? kind = 5 →
+│ ┆ ? len(q.tubes.states) < 2 → ■ broken
+│ ┆ q.tubes.states[1].urgent ← usize.max
+│ ■ set
+╵
+
+pub control group(limit: u32, files: bool) ■ opened {value: series.writers} │ broken
+    uses file.write
+│ ? ¬files → ■ opened {series.writers {8, limit, []}}
+│ Δ series.restore(8, limit, 1)
+│ ├ opened {w}   → ■ opened {▾w}
+│ ├ unsupported  → ■ broken
+│ ├ too_small    → ■ broken
+│ ├ exhausted    → ■ broken
+│ ├ inconsistent → ■ broken
+│ ├ exists       → ■ broken
+│ └ failed       → ■ broken
+╵
+
+control erase(q: &~session.queue, w: &~series.writers, book: &~held.ledger, kind: u8)
+    ■ code {tag: u8}
+    uses file.write
+│ ? kind = 6 →
+│ ┆ q.files.size ← 80
+│ ┆ w.limit ← 80
+│ ┆ ? len(w.files) > 0 → w.files[0].reserved ← 0
+│ ~header: [u8] := []
+│ Δ deletion.remove(~q, ~w, ~book, 1, ~header)
+│ ├ deleted      → ■ code {0}
+│ ├ missing      → ■ code {6}
+│ ├ inconsistent → ■ code {1}
+│ ├ stopped {cause, errors} →
+│ │ ┆ Δ note.code(cause): seen {tag, number}
+│ │ ┆ ■ code {tag}
+│ ├ no_space     → ■ code {9}
+│ └ failed       → ■ code {10}
+╵
+
+┄ With kind 7 the claim is in another book of the same owner.
+pub control remove(state: u8, kind: u8)
+    ■ seen {code: u8, live: bool, due: usize, writes: u64, rows: [u32], extra: usize} │ broken
+    uses file.write
+│ delay: u32 := ? state = 1 → 5 │ 0
+│ Δ upload.setup("blue", delay, 256): made {~q, key} │ broken → ■ broken
+│ Δ held.create(29): made {~book}
+│ other: u64 := ? kind = 7 → 29 │ 31
+│ Δ held.create(other): made {~foreign}
+│ Δ ticket.seed(~q, ~book, ~foreign, key, state): ready │ broken → ■ broken
+│ Δ harm(~q, key, kind): set │ broken → ■ broken
+│ Δ group(256, kind ≠ 2): opened {~w} │ broken → ■ broken
+│ Δ erase(~q, ~w, ~book, kind): code {tag}
+│ Δ view.snapshot(w): seen {rows}
+│ ~extra: usize := 0
+│ Δ series.close(▾w, true): closed │ failed {n} → extra ← n
+│ live := Δ jobs.read(q.pool.directory, key): found → true │ missing → false
+│ ■ seen {tag, live, len(book.due.items) +| len(foreign.due.items), q.files.written, rows, extra}
+╵
+
+//! run remove(0, 0) with [queue_writer_create -> created {queue_writer#8113}; queue_writer_append -> written; queue_writer_close -> closed] => done seen {0, false, 0, 1, [8, 256, 88, 0], 0} trace [queue_writer_create(8, 256, [7, 0, 0, 0]) -> created {queue_writer#8113}; queue_writer_append(queue_writer#8113, [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 15, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 94, 208, 178, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [], []) -> written {}; queue_writer_close(queue_writer#8113, true) -> closed {}]
+//! run remove(0, 1) with [queue_writer_create -> created {queue_writer#8113}; queue_writer_close -> closed] => done seen {1, true, 0, 0, [8, 256, 4, 84], 0} trace [queue_writer_create(8, 256, [7, 0, 0, 0]) -> created {queue_writer#8113}; queue_writer_close(queue_writer#8113, true) -> closed {}]
+//! run remove(0, 2) => done seen {1, true, 0, 0, [8, 256], 0} trace []
+//! run remove(0, 3) with [queue_writer_create -> created {queue_writer#8113}; queue_writer_close -> closed] => done seen {1, false, 0, 0, [8, 256, 4, 84], 0} trace [queue_writer_create(8, 256, [7, 0, 0, 0]) -> created {queue_writer#8113}; queue_writer_close(queue_writer#8113, true) -> closed {}]
+//! run remove(2, 3) with [queue_writer_create -> created {queue_writer#8113}; queue_writer_close -> closed] => done seen {1, false, 0, 0, [8, 256, 4, 84], 0} trace [queue_writer_create(8, 256, [7, 0, 0, 0]) -> created {queue_writer#8113}; queue_writer_close(queue_writer#8113, true) -> closed {}]
+//! run remove(3, 7) with [queue_writer_create -> created {queue_writer#8113}; queue_writer_close -> closed] => done seen {1, true, 1, 0, [8, 256, 4, 84], 0} trace [queue_writer_create(8, 256, [7, 0, 0, 0]) -> created {queue_writer#8113}; queue_writer_close(queue_writer#8113, true) -> closed {}]
+//! run remove(0, 6) with [queue_writer_create -> created {queue_writer#8113}; queue_writer_close -> closed] => done seen {1, true, 0, 0, [8, 80, 4, 0], 0} trace [queue_writer_create(8, 256, [7, 0, 0, 0]) -> created {queue_writer#8113}; queue_writer_close(queue_writer#8113, true) -> closed {}]
+//! run remove(0, 4) with [queue_writer_create -> created {queue_writer#8113}; queue_writer_close -> closed] => done seen {1, true, 0, 0, [8, 256, 4, 84], 0} trace [queue_writer_create(8, 256, [7, 0, 0, 0]) -> created {queue_writer#8113}; queue_writer_close(queue_writer#8113, true) -> closed {}]
