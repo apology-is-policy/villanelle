@@ -1,21 +1,45 @@
 #include "module.h"
+#include "queue_directory.h"
 #include "queue_writer.h"
+#include "segment.h"
 
 #include <errno.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <unistd.h>
+
+static int sync_descriptor(int fd) {
+    int result;
+    do {
+        result = fsync(fd);
+    } while (result < 0 && errno == EINTR);
+    return result;
+}
 
 /* Keep the write and the sync separate. Like the original server,
  * report a sync error without claiming that the append failed. */
 int32_t vn2_ext_queue_writer_sync(const void **handle) {
     const struct writer *file = *handle;
-    int result;
-    do {
-        result = fsync(file->fd);
-    } while (result < 0 && errno == EINTR);
-    if (result < 0) {
+    if (sync_descriptor(file->fd) < 0) {
         perror("syncing the log");
         return VN2_QUEUE_WRITER_SYNC_FAILED;
     }
     return VN2_QUEUE_WRITER_SYNC_SYNCED;
+}
+
+/* A file that the writer has left. Its last records can still be in
+ * memory, and a sync of the next file does not cover them. */
+int32_t vn2_ext_queue_segment_sync(uint32_t number) {
+    int root = queue_directory_fd();
+    char path[QUEUE_SEGMENT_PATH], text[8 + QUEUE_SEGMENT_PATH];
+    if (root < 0 || queue_segment_name(path, number) < 0)
+        return VN2_QUEUE_SEGMENT_SYNC_FAILED;
+    snprintf(text, sizeof text, "syncing %s", path);
+    int fd = openat(root, path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+    int failed = fd < 0 || sync_descriptor(fd) < 0;
+    if (failed)
+        perror(text);
+    if (fd >= 0)
+        close(fd);
+    return failed ? VN2_QUEUE_SEGMENT_SYNC_FAILED : VN2_QUEUE_SEGMENT_SYNC_SYNCED;
 }
