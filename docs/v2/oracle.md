@@ -311,6 +311,15 @@ A name in a directive may be that of an instance with its types, as the core
 text writes it (section 3): `use⟨u8⟩(3)`, `probe⟨u8⟩ -> ok {5}`, `pair⟨u32⟩
 {5, 3}`, `choice⟨u8⟩.some {7}` (since 2 December 2026, section 16.19).
 
+A directive of a Rails program names a type as its file does (since
+22 December 2026, RS71): `syntax.expr.literal {3}` and `syntax.point {1, 2}`
+for the types of a file imported as `syntax`, and `signal.on {3}` for a type
+of the file that the core renames because a control is called `signal` too. A
+type of a file that the entry file does not import is named by the stem of
+that file, as a message names it (surface [U21]). The name that the core has
+for a type, `parser__expr`, is read as well, and it is the one to use where
+two files that are not imported share a stem.
+
 Every `run` that ends in `done`, `faulted`, `terminated`, `exhausted` or `fuel` is also carried out under the erased
 semantics with the host's answers replayed, and the two observations must agree
 (Theorem 3), in what the run leaves behind the borrows among its arguments
