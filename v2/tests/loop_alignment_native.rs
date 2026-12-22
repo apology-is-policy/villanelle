@@ -2,6 +2,9 @@
 //! linker puts its function, where the module is made for x86-64 (review
 //! finding RB37). This asks for a Clang that
 //! reads the wish of a module, as 18 does and 15 does not.
+//!
+//! And a control that counts up to a place gives that place without saying
+//! that a loop counted it (review finding RB38).
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::process::Command;
 
@@ -209,6 +212,50 @@ fn every_loop_of_a_module_asks_for_its_alignment_rb37() {
     let plain = &LOOPS[LOOPS.find("control plain").unwrap()..];
     let ir = module(&load_surface(plain).unwrap(), 64);
     assert!(!ir.contains("llvm.loop"), "{ir}");
+}
+
+/// The controls of a module that give a value through an empty piece of
+/// assembly, by their numbers, each as often as it does.
+fn giving(ir: &str) -> Vec<usize> {
+    let mut control = None;
+    let mut found = Vec::new();
+    for line in ir.lines() {
+        if line.starts_with("define ") {
+            let name = line.split_once("@vn2_ctrl_").map(|(_, name)| name);
+            control = name.and_then(|name| name[..name.find('(')?].parse().ok());
+        }
+        if line.contains(" asm ") {
+            found.push(control.expect("a control of the program"));
+        }
+    }
+    found
+}
+
+#[test]
+fn only_a_scan_gives_the_place_where_it_stopped_without_its_count_rb38() {
+    let program = load_surface(LOOPS).unwrap();
+    let find = giving(&codegen::emit_llvm(&program, 64).unwrap());
+    assert_eq!(find, [0]);
+    let harness = codegen::emit_native_harness_llvm(&program, &[], 64).unwrap();
+    assert_eq!(giving(&harness), find, "a test runs the code of a program");
+
+    // The two scans for the end of a run and the pass that counts the runs.
+    let sort = include_str!("../../experiments/stable_ordering/v2/sort.rails");
+    // A search for a bound halves its range, and `first_match` gives the
+    // element that it found, not its place.
+    let bounds = include_str!("../../experiments/ordered_bounds/v2/bounds.rails");
+    let first = include_str!("../../experiments/first_match/v2/search.rails");
+    for (source, expected) in [
+        (sort, vec![0, 0, 1, 1, 8]),
+        (bounds, vec![]),
+        (first, vec![]),
+    ] {
+        let program = load_surface(source).unwrap();
+        for bits in [64, 32] {
+            let ir = codegen::emit_llvm(&program, bits).unwrap();
+            assert_eq!(giving(&ir), expected, "{bits} bits");
+        }
+    }
 }
 
 #[test]
