@@ -21775,6 +21775,23 @@ Of 87 breaks of the changed lines 78 fail a case and the checker refuses two.
 Seven change no run: three look for a job that was found just before, and four
 stand behind the test that ends a kick. Drafted by Astra.
 
+### 16.630 After a failed write nobody is served, 22 December 2026
+
+A job can be ready in memory although its record is not in the file. Another
+task could then have delivered it: a repeated offer after a failed kick gave
+the job to a client in the test, and a restart would have delivered it again.
+
+- *The queue stops.* `session.rails` has a flag that the journal sets with its
+  first failure. No path offers a job after it. Reservations of clients that
+  leave still go back to their tubes.
+- *The clients stop.* `frames.rails` and `leases.rails` ask for the flag before
+  they read a header, take a body and send or receive anything.
+
+Fixtures: `log_halt` (60 cases) and `log_stop_io` (52). `log_sequence`, `log_alter`
+and `log_dispatch` check the flag too.
+
+Each of the 23 breaks of the changed lines fails a case. Drafted by Astra.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

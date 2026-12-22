@@ -1003,6 +1003,24 @@ fn each_kick_is_written_before_either_waiter_gets_the_job() {
 }
 
 #[test]
+fn a_stopped_queue_returns_claims_without_offering_another_job() {
+    check_transport(
+        "tests/beanstalkd/log_halt.rails",
+        include_str!("beanstalkd/log_halt.rails"),
+        60,
+    );
+}
+
+#[test]
+fn a_worker_checks_for_a_journal_failure_before_using_the_socket_again() {
+    check_transport(
+        "tests/beanstalkd/log_stop_io.rails",
+        include_str!("beanstalkd/log_stop_io.rails"),
+        52,
+    );
+}
+
+#[test]
 fn a_deletion_from_a_damaged_queue_writes_nothing() {
     check_transport(
         "tests/beanstalkd/log_delete_damage.rails",
