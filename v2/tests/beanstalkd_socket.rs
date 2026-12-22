@@ -386,3 +386,33 @@ fn the_local_listener_keeps_its_name_and_releases_only_its_own_socket() {
         "local listener, name limits, collisions, replacement, abandoned names and seventeen fault cases\n",
     );
 }
+
+#[test]
+fn a_restart_can_hold_four_writers_and_clean_up_every_prefix() {
+    fixture(
+        "range",
+        &["directory"],
+        Some("tests/beanstalkd/log_open.rails"),
+        "six writer ranges and twelve failures with every descriptor closed\n",
+    );
+}
+
+#[test]
+fn spent_bytes_follow_the_last_complete_record_at_every_interruption() {
+    fixture(
+        "spend",
+        &["directory", "writer"],
+        Some("tests/beanstalkd/log_spend.rails"),
+        "one put and deletion, 183 interrupted writes and every last complete prefix\n",
+    );
+}
+
+#[test]
+fn the_writer_close_loop_keeps_going_after_real_descriptor_errors() {
+    fixture(
+        "log_shutdown",
+        &["directory"],
+        Some("tests/beanstalkd/log_shutdown.rails"),
+        "78 shutdowns with every writer closed, counted and checked on disk\n",
+    );
+}

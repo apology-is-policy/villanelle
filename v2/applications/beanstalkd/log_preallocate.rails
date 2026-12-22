@@ -6,8 +6,8 @@ import "log_space.rails" as space
 pub control plan(writer: u32, limit: u32, jobs: u64)
     ■ planned {last: u32, capacity: u32, tail: u32}
     ⇐
-    writer ≤ last ∧ last ≤ 2147483647 ∧ tail ≤ capacity ∧ (jobs = 0 ∨ 0 < tail) ∧ (jobs > 0 ∨ last
-        = writer ∧ tail = 0)
+    writer ≤ last ∧ last ≤ 2147483647 ∧ tail ≤ capacity ∧ capacity ≤ u32.max ÷ 84 ∧ (jobs = 0 ∨ 0
+        < tail) ∧ (jobs > 0 ∨ last = writer ∧ tail = 0)
     ■ unsupported
     ■ too_small
     ■ exhausted
@@ -21,4 +21,23 @@ pub control plan(writer: u32, limit: u32, jobs: u64)
 │ ? before > u64(2147483647 - writer) → ■ exhausted
 │ offset := (jobs - 1) mod u64(capacity)
 │ ■ planned {writer + u32(before), capacity, u32(offset) + 1}
+╵
+
+┄ Restore each writer's deletion space before the first append.
+┄ The last file can itself be full. No rounded padding is available.
+pub control initial(writer: u32, limit: u32, jobs: u64, number: u32)
+    ■ assigned {area: space.segment}
+    ■ unsupported │ too_small │ exhausted │ outside │ inconsistent
+│ Δ plan(writer, limit, jobs)
+│ ├ planned {last, capacity, tail}
+│ ├ unsupported → ■ unsupported
+│ ├ too_small   → ■ too_small
+│ └ exhausted   → ■ exhausted
+│ ? number < writer ∨ number > last → ■ outside
+│ count := ? number = last → tail │ capacity
+│ Δ space.start(limit): opened {~area} │ unsupported → ■ inconsistent
+│ Δ space.reserve(~area, count * 84)
+│ ├ reserved     → ■ assigned {area}
+│ ├ no_space     → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
 ╵

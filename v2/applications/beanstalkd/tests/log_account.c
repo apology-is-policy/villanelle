@@ -9,7 +9,10 @@
 #include <unistd.h>
 
 #define CHECK(test) do { if (!(test)) { fprintf(stderr, "failed: %s\n", #test); exit(1); } } while (0)
-enum { MaxJobs = 128, MaxPayload = 4096 };
+#ifndef LOG_ACCOUNT_MAX_JOBS
+#define LOG_ACCOUNT_MAX_JOBS 128
+#endif
+enum { MaxJobs = LOG_ACCOUNT_MAX_JOBS, MaxPayload = 4096 };
 static Job jobs[MaxJobs + 1];
 static char payload[MaxJobs + 1][MaxPayload + 2];
 static Tube tube = {.name = "default"};

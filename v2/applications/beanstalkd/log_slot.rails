@@ -1,0 +1,43 @@
+import "log_open.rails" as startup
+import "log_space.rails" as space
+import "log_writer.rails" as writer
+
+┄ All open files have the same size limit. Keep the handle and
+┄ the counts that change with each file together.
+pub struct slot {file: queue_writer, used: u32, reserved: u32}
+
+pub control restore(first: u32, limit: u32, jobs: u64, number: u32)
+    ■ created {value: slot}
+    ■ unsupported │ too_small │ exhausted │ outside │ inconsistent │ exists │ failed
+    uses file.write
+│ Δ startup.restore(first, limit, jobs, number)
+│ ├ created {file, area} → ■ created {slot {▾file, area.used, area.reserved}}
+│ ├ unsupported          → ■ unsupported
+│ ├ too_small            → ■ too_small
+│ ├ exhausted            → ■ exhausted
+│ ├ outside              → ■ outside
+│ ├ inconsistent         → ■ inconsistent
+│ ├ exists               → ■ exists
+│ └ failed               → ■ failed
+╵
+
+pub control read(s: &slot, limit: u32) ■ found {area: space.segment} │ inconsistent
+│ area := space.segment {limit, s.used, s.reserved}
+│ Δ space.free(area): room │ inconsistent → ■ inconsistent
+│ ■ found {area}
+╵
+
+┄ Booking space cannot move the write position. Only a successful
+┄ append spends bytes and changes that position.
+pub control adjust(s: &~slot, limit: u32, area: space.segment) ■ stored │ inconsistent
+│ ? limit ≠ area.limit ∨ s.used ≠ area.used → ■ inconsistent
+│ Δ space.free(area): room │ inconsistent → ■ inconsistent
+│ s.reserved ← area.reserved
+│ ■ stored
+╵
+
+pub control close(s: slot, trim: bool) ■ closed │ failed
+    uses file.write
+│ slot {file, used, reserved} := ▾s
+│ forward writer.close(▾file, trim)
+╵
