@@ -246,10 +246,17 @@ allocations for 32,768 strings are the separators that a share copies, clones
 of keys. An insert of 32,768 u32 keys makes 779 allocations and needs
 410,296 bytes at its peak (the array 14 and 262,144, `BTreeMap` 4,368 and
 503,616); of 32,768 strings, 34,282 and 2,703,130 (the array 32,782 and
-2,162,688, `BTreeMap` 37,164 and 2,537,696). The same tree in Rust (the
-prototype of `experiments/collections_review`) was not measured in this
-harness, so the phase 4 criterion, the same algorithm and representation in
-Rust, is not measured for the tree.
+2,162,688, `BTreeMap` 37,164 and 2,537,696).
+
+**Against the same tree in Rust** (22 December 2026, on Linux). The baseline
+`tree` ([`v2/tree.rs`](v2/tree.rs)) is this tree written in Rust, the
+criterion of phase 4. It makes the same requests but two: 34,280 allocations
+for 32,768 strings against 34,282. On an AMD EPYC 9V74 and an Arm
+Neoverse-N2, with string and u32 keys, none of 144 ratios is over 1.2. The
+means are 0.66 and 0.70, and the worst is 1.18
+([every ratio](results/v2/own-tree/ratios.csv), run `51065132604`).
+Against the sorted array and `BTreeMap` the tree is another representation,
+and there the same table has 66 of 288 ratios over 1.2.
 
 **The scan of 32,768 u32 keys.** Its row is not a measure of the tree: in 9
 of the 20 trials of the two tree builds a call took 450 to 660 µs, in the

@@ -10,7 +10,10 @@ the baseline and this script draw alike, a new input for each partition.
 The limit is n / 2 + 1. Each input is partitioned by the three shapes of
 the kernel: `partition` consumes the source by `take`, as the corpus library
 does, `indexed` reads it by index and copies the rest after a stop one value
-at a time, and `bulk` reads it by index and takes the rest by `split_off`. Both binaries time REPETITIONS
+at a time, and `bulk` reads it by index and takes the rest by `split_off`.
+Rust collects the values after a stop into a vector of their own; the case
+`kept` times `partition` beside a loop in Rust that gives back the rest of its
+source, as `take` leaves it. Both binaries time REPETITIONS
 partitions (scaled up for short inputs), each a call through a function
 pointer the compiler cannot see through, consuming an input made before the
 timer starts; the results are read and freed after it. Every result of every
@@ -41,7 +44,7 @@ INPUTS = {
     "stop-last/4096": (4096, 4095, "ascending"),
     "random/4096": (4096, 4096, "random"),
 }
-OPERATIONS = ("partition", "indexed", "bulk")
+OPERATIONS = ("partition", "kept", "indexed", "bulk")
 CASES = {f"{operation} {name}": (operation, *shape)
          for operation in OPERATIONS for name, shape in INPUTS.items()}
 
@@ -110,7 +113,12 @@ def arguments(case, repetitions):
 
 
 def villanelle_arguments(case, repetitions):
-    return (CASES[case][0], *arguments(case, repetitions))
+    operation = CASES[case][0]
+    return ("partition" if operation == "kept" else operation, *arguments(case, repetitions))
+
+
+def rust_arguments(case, repetitions):
+    return ("kept" if CASES[case][0] == "kept" else "collected", *arguments(case, repetitions))
 
 
 def check(case, repetitions, fields):
@@ -122,4 +130,4 @@ def check(case, repetitions, fields):
 
 
 v2_measure.main(__doc__.split("\n\n")[0], HERE, "partition.rails", "driver.c", "partition.rs",
-                list(CASES), {"villanelle": villanelle_arguments, "rust": arguments}, check, 256)
+                list(CASES), {"villanelle": villanelle_arguments, "rust": rust_arguments}, check, 256)

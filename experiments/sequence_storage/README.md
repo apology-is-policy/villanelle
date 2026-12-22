@@ -338,6 +338,11 @@ expects a tail (`llvm.expect`) was measured too, in three pairs against
 `abfa676`, and changed nothing beyond the spread of the runs (2,806 to
 2,966 ns against 2,826 to 2,988); it was not kept.
 
+On 22 December 2026 `take` got another order of its branches, with weights
+([`../phase_four`](../phase_four/README.md)). Against the same algorithm in Rust the
+rotation by `take` of 4,096 values had taken 0.96 to 1.24 times as long on hosted
+machines, and takes 0.83 to 1.20. Not measured on an Apple M2 yet.
+
 ## Reproduce
 
 From the repository root:

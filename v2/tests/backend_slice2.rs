@@ -2150,6 +2150,29 @@ fn a_loop_that_pushes_keeps_its_vector_in_registers_and_grows_out_of_line_rb6() 
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+#[test]
+fn the_path_of_take_for_a_tail_is_marked_as_the_common_one_rb38() {
+    // Each step of a loop after the first takes from a tail. Without weights
+    // LLVM set that path apart: each element took three jumps, and on an EPYC
+    // 7763 the rotation of `experiments/sequence_storage` took 1.38 times
+    // Rust's time, with them 1.13 (`experiments/phase_four`).
+    let program = villanelle_v2::load_surface(JOIN).unwrap();
+    for bits in [64, 32] {
+        let ir = emit_llvm(&program, bits).unwrap();
+        let weights = |first: &str| {
+            let to = format!(", label %{first}_");
+            let branches = ir.lines().filter(|line| line.contains(&to));
+            branches
+                .map(|line| line.split_once("!prof ").map_or("", |(_, weights)| weights))
+                .collect::<Vec<_>>()
+        };
+        let [likely, rare] = [("1023", "1"), ("1", "1023")]
+            .map(|(yes, no)| format!("!{{!\"branch_weights\", i32 {yes}, i32 {no}}}"));
+        assert_eq!(weights("take_rest"), [likely], "{bits} bits: a tail");
+        assert_eq!(weights("take_own"), [rare], "{bits} bits: a static vector");
+    }
+}
+
 /// Checked arithmetic (section 6.6) runs in compiled code as the oracle and
 /// the erased semantics run it: each operation at each integer type, at the
 /// edges of the type, at 32 and at 64 bits, where `usize` differs, and one

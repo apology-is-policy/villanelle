@@ -23,11 +23,12 @@
  * remaining values and its current value, and the sum over all partitions of
  * their digests (see `digest`), wrapping.
  */
+#include "host.h"
+
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
 
 #include "module.h"
 
@@ -223,14 +224,16 @@ int main(int argc, char **argv) {
     state = 1;
     vn2_vec *inputs = malloc(repetitions * sizeof(vn2_vec));
     result *results = malloc(repetitions * sizeof(result));
+    /* Its pages are touched before the timer, as the baseline's are. */
+    memset(results, 0xff, repetitions * sizeof(result));
     for (uint64_t r = 0; r < repetitions; r++) {
         inputs[r] = input(n, stop, random, &state, plain);
     }
-    uint64_t start = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+    uint64_t start = nanoseconds();
     for (uint64_t r = 0; r < repetitions; r++) {
         partition(hidden, &inputs[r], limit, &results[r]);
     }
-    uint64_t elapsed = clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - start;
+    uint64_t elapsed = nanoseconds() - start;
     for (uint64_t r = 0; r < repetitions; r++) {
         normalize(&results[r]);
     }

@@ -10,11 +10,12 @@
  * field is the digest of the map, FNV-1a over the four bytes of each key,
  * least first, and then its value. The rest is as in driver.c.
  */
+#include "host.h"
+
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
 
 #include "module.h"
 
@@ -259,7 +260,7 @@ int main(int argc, char **argv) {
     for (uint64_t r = 0; r < repetitions; r++) {
         answers[r] = (answer){0, 0, 0, 0};
     }
-    uint64_t start = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+    uint64_t start = nanoseconds();
     switch (kind) {
     case 0:
         for (uint64_t r = 0; r < repetitions; r++) {
@@ -288,7 +289,7 @@ int main(int argc, char **argv) {
         }
         break;
     }
-    uint64_t elapsed = clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - start;
+    uint64_t elapsed = nanoseconds() - start;
 
     if (kind == 0) {
         for (uint64_t r = 0; r < repetitions; r++) {
