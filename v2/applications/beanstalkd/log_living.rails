@@ -24,7 +24,9 @@ pub control first(o: &order)
 │ ■ item {o.head}
 ╵
 
-control unlink(o: &~order, slot: usize) ■ unlinked │ inconsistent
+control unlink(o: &~order, slot: usize)
+    ■ unlinked ⇐ len(o.entries) = len(old(o).entries)
+    ■ inconsistent
 │ ? slot ≥ len(o.entries) ∨ o.head ≥ len(o.entries) → ■ inconsistent
 │ before := o.entries[slot].prev
 │ after := o.entries[slot].next
@@ -44,11 +46,14 @@ control unlink(o: &~order, slot: usize) ■ unlinked │ inconsistent
 ╵
 
 ┄ The last job comes before the first in the ring.
-control link(o: &~order, slot: usize) ■ linked │ inconsistent
+control link(o: &~order, slot: usize)
+    ■ linked ⇐ len(o.entries) = len(old(o).entries)
+    ■ inconsistent
 │ ? slot ≥ len(o.entries) ∨ o.count ≥ len(o.entries) → ■ inconsistent
 │ ? o.count = 0 →
 │ ┆ ? o.head ≠ usize.max → ■ inconsistent
-│ ┆ o.entries[slot] ← entry {slot, slot, o.entries[slot].bytes}
+│ ┆ o.entries[slot].prev ← slot
+│ ┆ o.entries[slot].next ← slot
 │ ┆ o.head ← slot
 │ ┆ o.count ← 1
 │ ┆ ■ linked
@@ -56,7 +61,8 @@ control link(o: &~order, slot: usize) ■ linked │ inconsistent
 │ last := o.entries[o.head].prev
 │ ? last ≥ len(o.entries) → ■ inconsistent
 │ ? o.entries[last].next ≠ o.head → ■ inconsistent
-│ o.entries[slot] ← entry {last, o.head, o.entries[slot].bytes}
+│ o.entries[slot].prev ← last
+│ o.entries[slot].next ← o.head
 │ o.entries[last].next ← slot
 │ o.entries[o.head].prev ← slot
 │ o.count ← o.count + 1
@@ -80,7 +86,6 @@ pub control full(o: &~order, slot: usize, size: u64) ■ charged │ inconsisten
 │ ? previous ≠ 0 →
 │ ┆ Δ unlink(~o, slot): unlinked │ inconsistent → ■ inconsistent
 │ Δ link(~o, slot): linked │ inconsistent → ■ inconsistent
-│ ? slot ≥ len(o.entries) → ■ inconsistent
 │ o.entries[slot].bytes ← owned
 │ o.bytes ← total
 │ ■ charged
@@ -109,7 +114,6 @@ pub control erase(o: &~order, slot: usize) ■ erased │ inconsistent
 │ ├ inconsistent → ■ inconsistent
 │ └ overflow     → ■ inconsistent
 │ Δ unlink(~o, slot): unlinked │ inconsistent → ■ inconsistent
-│ ? slot ≥ len(o.entries) → ■ inconsistent
 │ o.entries[slot] ← entry {usize.max, usize.max, 0}
 │ o.bytes ← total
 │ ■ erased

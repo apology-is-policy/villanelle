@@ -2225,7 +2225,7 @@ fn the_jobs_in_the_log_stand_in_the_order_of_their_last_full_record() {
     check_replay(
         "log_living",
         include_str!("beanstalkd/log_living.rails"),
-        181,
+        184,
     );
 }
 

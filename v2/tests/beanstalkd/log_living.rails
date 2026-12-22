@@ -81,6 +81,11 @@ pub control damaged(field: u8, at: usize, value: usize, op: u8) ■ done │ inc
 │ ? field = 5 → o.entries[at].bytes ← u64(value)
 │ ? field = 7 → o.count ← 1
 │ ? field = 8 → o.bytes ← u64.max
+│ ? field = 9 →
+│ ┆ o.entries[at].prev ← at
+│ ┆ o.entries[at].next ← at
+│ ┆ o.head ← at
+│ ┆ o.count ← value
 │ ? op = 3 →
 │ ┆ Δ living.first(o): item → ■ done │ empty → ■ broken │ inconsistent → ■ inconsistent
 │ ? op = 4 →
@@ -284,3 +289,6 @@ pub control outside(op: u8) ■ done │ inconsistent
 //! run outside(0) => done inconsistent {}
 //! run outside(1) => done inconsistent {}
 //! run outside(2) => done inconsistent {}
+//! run damaged(9, 1, 0, 2) => done inconsistent {}
+//! run damaged(9, 1, 0, 0) => done inconsistent {}
+//! run damaged(9, 1, 1, 2) => done done {}
