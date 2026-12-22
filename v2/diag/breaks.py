@@ -29,6 +29,7 @@ def build(base, head, out):
         if r.returncode == 0: break
         if not bad: print("\n".join(left[:5])); print(r.stderr[-3000:]); sys.exit(1)
         skip |= bad
+    if out == "-": return
     env = dict(os.environ, CARGO_PROFILE_TEST_DEBUG="0", CARGO_PROFILE_DEV_DEBUG="0"); exe = {}
     r = subprocess.run(["cargo", "test", "--locked", "--no-run", "--message-format=json", *(a for s in SUITES for a in ("--test", s))], cwd="v2", stdout=subprocess.PIPE, text=True, env=env)
     for l in r.stdout.splitlines():
