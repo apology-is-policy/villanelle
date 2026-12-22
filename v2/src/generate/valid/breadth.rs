@@ -31,6 +31,8 @@
 //! - In the programs that `Generator.changes` names, a copy of a map is bound
 //!   and changed: inserts, removals of keys that it holds, `pop_first` and
 //!   seeks by position (`changes.rs`).
+//! - In the programs that `Generator.moves` names, elements of a vector are
+//!   exchanged and moved, `swap` and `slide` (`moves.rs`).
 //! - In the programs that `Generator.slices` names, a slice `&p[a..b]` of a
 //!   vector is bound to a name (`slices.rs`).
 

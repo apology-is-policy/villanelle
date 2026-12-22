@@ -340,14 +340,20 @@ fn the_audit_separates_an_unused_vector_from_its_storage_request() {
     // `await first`: three left it (seed 17, mutant 143; seed 25, mutant
     // 285; seed 37, mutant 422) and five came in (seed 17, mutant 97; seed
     // 23, mutant 57; seed 25, mutant 226; seed 32, mutant 578; seed 37,
-    // mutant 260).
-    assert_eq!(apart, 11);
+    // mutant 260). Eleven until the draw of 22 December 2026, after it began
+    // writing `swap` and `slide`: two left it (seed 16, mutant 547; seed 37,
+    // mutant 260) and three came in (seed 16, mutant 550; seed 37, mutants
+    // 279 and 339).
+    assert_eq!(apart, 12);
 }
 
 /// Seed 14 calls the supplied pure function once more before the same exit.
 /// A storage refusal at its sixth call distinguishes the two executions.
 /// Its mutant 285 was in the sample until 16 December 2026, when it fell
-/// past the end of the draw (the program is unchanged).
+/// past the end of the draw. The program is kept in a file since the generator
+/// gives the seed another one.
+const EXTRA_ITERATION: &str = include_str!("audit/extra_iteration.core");
+
 #[test]
 fn the_audit_separates_an_extra_iteration_from_its_function_frame() {
     use villanelle_v2::differential::{Verdict, compare};
@@ -355,7 +361,7 @@ fn the_audit_separates_an_extra_iteration_from_its_function_frame() {
     use villanelle_v2::oracle::FrameRefusal;
     use villanelle_v2::{check, script};
 
-    let tree = fuzz::program_in(14, 5);
+    let tree = villanelle_v2::text::parse(EXTRA_ITERATION).unwrap();
     let mutant = mutate::mutate(&tree).swap_remove(285);
     let wrapper = "control probe() ■ {good {} │ miss {}} uses io, net
 ⊤ ▷ input : [bool] := [true]

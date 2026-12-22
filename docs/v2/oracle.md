@@ -21983,6 +21983,49 @@ last one is for the version 5 log of the first servers.
 
 Each of the 38 breaks of the changed lines fails a case. Drafted by Astra.
 
+### 16.637 Generated exchanges and block moves, 22 December 2026
+
+`vn2 fuzz --slice 5` writes `swap` and `slide` (`v2/src/generate/valid/moves.rs`).
+Until then no generated program had either, and no campaign could say anything of
+them. One program of slice 5 in four may have them (`Generator.moves`). Of the
+first 900 programs 131 do, with 346 exchanges and 370 block moves. 386 of the 716
+are in a vector that may be written, and what they leave can show: behind a
+parameter of the entry, in a later statement, at an exit. The other 330 are in 163
+copies of vectors that may only be read. Nothing shows what is left in a copy, so
+those runs say only that the checker, the two semantics and compiled code go
+through them.
+
+The step moves elements one to three times before another statement. An index is a
+small literal, `len(v) ÷ 2`, `len(v) - n` or `x mod len(v)` where the length is
+known to reach it, or a name of the type `usize`. The two are drawn alone, so they
+are equal at times. After a hit one of the two elements is read at times, which
+the checker must prove from the hit.
+
+Nothing else of a program knows of its moves. Their names, `w1` and on, have a count
+of their own, and every choice comes from a random source of its own. The step takes
+no vector whose write would end what is known of another name. So a program without
+the lines of its moves is, byte for byte, the program that was written before there
+were any. An earlier version of the step split the histories as another decision
+does. That took room and names from the statements after it, and forms that other
+tests count were written less.
+
+**Tests.** `a_program_without_its_moves_is_the_one_before_them`, in the module, takes
+the lines out of the programs of 600 seeds. `moves_leave_what_the_rust_library_leaves`
+writes 192 steps for a vector behind an exclusive borrow and 192 for a copy, each as
+a control that exits with the vector. The checker accepts each, and both semantics
+leave what `Vec::swap`, or `Vec::remove` and `Vec::insert`, leave.
+`v2/tests/generated_moves.rs` counts the programs and runs the campaigns of seeds 14
+and 19 with their mutants and their compiled code.
+
+@CAMPAIGN
+
+**Audit.** The hundred explained mutants of slice 5 were drawn again
+(`v2/tests/audit/slice5.txt`). Eight of the first forty programs changed. Twenty
+mutants left the draw and twenty came in, 17 of them equivalent and three valid. No
+mutant of the hundred shows a gap of the checker.
+
+The code asked no question of the specification.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

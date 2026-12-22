@@ -893,10 +893,12 @@ Known gaps, found while writing the batch and not closed by it:
   the error of the page faults. They were not repeated;
 - the generator writes no `slide`, as it writes no `swap`, so no campaign
   reaches either, and the fact logic says nothing of where the elements
-  are after a move;
+  are after a move. (The generator writes both since 22 December 2026:
+  oracle section 16.637);
 - a mutant of the checker passed the published tests of `swap`. The tests
   of the other built-in operations were not searched for the like;
-- a borrow of a variant or of an outcome carries no `dereferenceable` yet;
+- a borrow of a variant or of an outcome carried no `dereferenceable` (it does since
+  22 December 2026: oracle section 16.638);
 - a literal answers the predicate at numerals alone. A position that is no
   numeral has no answer from a literal, and the scalars of a literal are
   no terms (oracle section 16.213);
