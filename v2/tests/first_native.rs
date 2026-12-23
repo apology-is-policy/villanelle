@@ -346,7 +346,7 @@ fn the_runs_of_the_members_file_agree_in_compiled_code() {
 /// Many members at a time (`first/many.core`, checked whole). The scheduler
 /// keeps the operations that members wait for in the order in which it
 /// offers them, in the run's own storage where they are few, and the ready
-/// members in spawn order. So a seeded host completes any of up to 47
+/// members in spawn order. So a seeded host completes any of up to 44
 /// operations, among them those of forms and of a root with three, takes
 /// any ready member, and in some runs cancels the root at a turn when most
 /// of the members wait; an owner cancels one of two sets whose members were
@@ -416,10 +416,10 @@ fn members_that_wait_together_are_offered_in_spawn_order_in_compiled_code() {
         compiled_agrees("many.core", &program, &specs, &expected, usize_bits);
         reached.push((specs.len(), latest, cancelled, faulted));
     }
-    // In the oracle's runs the host chose as late as the 47th of the
-    // operations, cancelled 74 roots and saw 72 owners unwind: they reach
+    // In the oracle's runs the host chose as late as the 44th of the
+    // operations, cancelled 90 roots and saw 72 owners unwind: they reach
     // what the test is for.
-    assert_eq!(reached, [(216, 46, 74, 72); 2]);
+    assert_eq!(reached, [(264, 43, 90, 72); 2]);
 }
 
 /// A program with no operation of the host: its wait offers the host
