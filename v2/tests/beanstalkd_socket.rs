@@ -76,7 +76,7 @@ fn withdrawing_a_read_leaves_the_next_byte_for_a_later_request() {
     host_test(
         "read",
         &["connection"],
-        "withdrawal, two reads, EOF and seven refusals\n",
+        "withdrawal, ten reads, EOF and seven refusals\n",
     );
 }
 
