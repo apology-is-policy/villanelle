@@ -164,6 +164,37 @@ Two wider rules were rejected:
   made LLVM choose the next half by a branch, and `lower_bound/8-random` went from 0.78
   to 1.95.
 
+## The order of two texts
+
+A lookup in a map of 512 texts was the one case that stayed over 1.2 on every machine of a
+processor. Each comparison asked whether there are bytes to compare, called `memcmp`, and
+branched again on its answer. The loop of the search read the address of its key again for
+every text. Compiled code now calls `memcmp` for every pair and takes the order of the
+lengths, if it needs it, without a branch, as Rust does (oracle, section 16.657).
+
+Means of four places over Rust's, `lookup 512 tree`, with Clang 18:
+
+| Processor | machines | before | one path | weighted | guarded |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| EPYC 9V45 | 7 | 1.16 to 1.17 | 1.03 to 1.04 | 1.11 to 1.13 | 1.11 to 1.13 |
+| EPYC 9V74 | 8 | 1.16 to 1.19 | 1.04 to 1.06 | 1.08 to 1.11 | 1.13 to 1.15 |
+| EPYC 7763 | 4 | 1.15 | 1.04 | 1.08 | 1.12 |
+| Xeon 8573C | 3 | 1.17 | 1.04 | 1.04 | 1.04 |
+| Xeon 6975P-C | 5 | 0.98 to 0.99 | 0.94 to 0.95 | 0.88 | 0.94 |
+| Neoverse-N2 | 5 | 0.87 | 0.93 to 0.94 | 0.98 | 0.87 |
+| Neoverse-V3 | 1 | 0.89 | 0.91 | – | – |
+
+Both rejected forms branch after `memcmp`, with a weight. Without one LLVM makes the same
+code of it as of the select. "Guarded" also asks first whether there are bytes to compare.
+The highest mean of the seven cases that were timed is 1.07 with one path, 1.13 with the
+weighted form, 1.15 with the guarded one and 1.19 before.
+
+One path costs the Arm machines something. On the Neoverse-N2 `lookup 64` went from 0.73 to
+0.89 and `lookup 32768` from between 0.87 and 0.90 to between 0.96 and 0.98.
+
+[Every form, case, place and machine](texts.csv), from the runs `51190995215`, `51206585306` and
+`51207474519`.
+
 ## On an Apple M2
 
 The machine of the first measurement, 22 December 2026, Apple Clang 21, Rust 1.97.1,

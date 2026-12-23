@@ -2886,8 +2886,9 @@ fn emit_runtime_helpers(out: &mut String, reg: &RuntimeRegistry<'_>) {
         let _ = writeln!(out, "  %lb = extractvalue %vn2.string %vb, 1");
         let _ = writeln!(out, "  %a_lt = icmp ult {u} %la, %lb");
         let _ = writeln!(out, "  %minl = select i1 %a_lt, {u} %la, {u} %lb");
-        // One path for every pair, as in Rust: no bytes are equal bytes, and
-        // LLVM may take the test of the order out of the select (RB38).
+        // One path for every pair, as in Rust. A search then keeps its key in
+        // registers over the loop, and a comparison of no bytes gives 0
+        // whatever the pointers are, null ones too (RB38, oracle 16.657).
         let _ = writeln!(out, "  %pa = extractvalue %vn2.string %va, 0");
         let _ = writeln!(out, "  %pb = extractvalue %vn2.string %vb, 0");
         let mut m64 = "%m64".to_string();
