@@ -720,6 +720,8 @@ after a valid trailer, even if its header arrived before the signal.
 Format, size and trailer errors keep their own replies.
 
 Run `cargo test --test beanstalkd_server` to exercise the process.
+[Its time beside the original's](../../../experiments/queue_server/README.md)
+is measured under eleven loads.
 
 ## Keeping jobs on disk
 

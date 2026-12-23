@@ -9075,6 +9075,7 @@ A finding is closed here with the date and the test that holds it.
 | RS10 | Closed 2 December 2026. Measured on 23 November, a level of blocks cost the reader about 42 KiB of stack in a debug build and a level of an expression about 18 KiB; measured again on 2 December with `vn2` on the 8 MiB of a main thread, a debug build overflowed on an operator chain 256 deep and on 256 nested tests, in the stages after the reader too, and a release build at 4,096. [G13] of the surface (section 4.4) limits a statement to 64 blocks, an expression's tree to 256 levels and its nested brackets and prefix operators to 1,024. The reader counts the brackets and prefix operators as it reads (`Parser.nesting`), holds the depth of a chain of operators, fields or indexes to the limit as the chain grows, so that no deeper tree is built, checks the depth of each expression it finishes (`expr_depth`), refuses a statement within more than four times 64 statements as it reads (`Nest`, before its recursion goes further) and counts the blocks exactly on what it made (`check_block_depth`). The reader and the formatter run on a stack of their own (`surface::on_stack`, 64 MiB), and `vn2` runs each command on one. `g13_limits_the_depth_of_blocks_and_expressions_rs10` (`v2/tests/surface.rs`) reads, formats, runs and checks a program at each limit and refuses one past it and one far past it (an inline chain of 600,000 tests, an operator chain of 1,500,000 terms, a million fields, a million parentheses); nine mutants each fail it: without the depth at the end of an expression, the guard of brackets or the count of blocks the test fails, and without the check of a growing chain, of fields, of a receiver, the guard of an inline chain, or the stack of the reader or of the formatter the test overflows its stack. A program at all the limits at once (63 tests around a call 255 deep) runs, checks, formats and compiles in a debug build of `vn2`, by hand: `bash rs10/lim2.sh` of the session's scratchpad. Not tested: the depth of a label's block and of an arm's, which the code counts as a test's |
 | RA1 to RA5 | Found and closed 21 December 2026: the queue's C host and two replies (sections 11.2 and 11.3 name the test of each). |
 | RA6 | Closed 22 December 2026. The server dropped a client that sends a job and leaves before its connection is accepted, and the job with it: on macOS over a Unix socket, on both systems where the client reset a TCP connection. Found on macOS by the gate of batch 580 (oracle 16.617). Held by `the_listener_keeps_a_ready_peer_when_a_wait_is_withdrawn` and the clients `endpoints` and `admission` of `beanstalkd_server.rs`. |
+| RA7 | Open. Found 23 December 2026. The port of beanstalkd took up to 6.8 times the original's time where 100 connections are open, and 1.4 to 1.6 times for large jobs (section 11.2, `experiments/queue_server`). Repaired for busy clients and large jobs, 0.94 to 1.12 since. 100 waiting workers still take 1.9 to 2.5 times as long, and 500 watched tubes 1.3 to 1.4 times. |
 | RD4 to RD8 | Found and closed 21 December 2026 (section 11.5). RC58, which RD4 brought here, was closed the day after. |
 | RD9 | Found and closed 22 December 2026: [analysis.md](analysis.md) says for each form of phase 5 what phase 6 can know of it (section 11.5; `v2/tests/analysis_precision.rs`). |
 
@@ -9597,6 +9598,23 @@ Linux where the client reset a TCP connection. The host then dropped the connect
 
 *Closed 22 December 2026* (oracle 16.617). `queue_admit` takes such a connection. The
 gate of batch 580 found it on macOS.
+
+**RA7. The port is slower than the original where many connections are open.** Its speed was
+first measured on 23 December 2026 (`experiments/queue_server`). With up to a few connections it
+takes 0.85 to 1.2 times as long. The first measurement gave 4.6 to 6.8 times for 100 busy
+clients, 3.5 to 4.8 for 100 workers that wait, 1.4 to 1.6 for jobs of 60,000 bytes and 1.3 to
+1.75 for 500 watched tubes. No document said so, and none claimed a speed.
+
+*Open for two loads.* Three causes were repaired on 23 December: the host asked the system about
+every connection for each event, the compiled scheduler walked all tasks in every turn (oracle
+16.658), and a read took at most 16 KiB. 100 clients take 0.94 to 1.12 times as long now and
+large jobs 1.09 to 1.12. Waiting workers take 1.9 to 2.5 times: the host uses `poll`, where the
+original has `epoll`. 500 watched tubes take 1.3 to 1.4 times, and the cause is not looked at.
+Held by `the_host_selects_a_ready_socket_without_using_the_other_stream`,
+`the_queue_wakes_if_a_signal_arrives_just_before_poll`,
+`the_listener_keeps_a_ready_peer_when_a_wait_is_withdrawn` and
+`withdrawing_a_read_leaves_the_next_byte_for_a_later_request` for the host
+(`v2/tests/beanstalkd_socket.rs`), and for the scheduler by the test of oracle 16.658.
 
 ### 11.4 The suites against changes to the port
 
