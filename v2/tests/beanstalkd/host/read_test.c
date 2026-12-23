@@ -9,10 +9,12 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-static int live, refuse, error, calls;
+static int live, refuse, error, calls, filled;
+static size_t asked;
 
 static void *allocate(size_t size) {
-    CHECK(size > 0 && size <= 16384);
+    CHECK(size > 0 && size <= 262144);
+    asked = size;
     if (refuse)
         return NULL;
     void *p = malloc(size);
@@ -34,6 +36,11 @@ static ssize_t receive(int fd, void *data, size_t size, int flags) {
         error = 0;
         return -1;
     }
+    /* A peer with more to send than any window holds. */
+    if (filled) {
+        memset(data, 'x', size);
+        return (ssize_t)size;
+    }
     return recv(fd, data, size, flags);
 }
 
@@ -54,6 +61,15 @@ static void rejected(struct vn2_wait_queue_read *r, int32_t result, int attempts
     CHECK(!r->host_state && !live && calls == attempts);
     CHECK(!r->out_0_received_0->data);
     CHECK(r->out_0_received_0->len == 17 && r->out_0_received_0->cap == 18);
+}
+
+/* One read of `size` bytes that asks for a window of `room`. */
+static void window(struct vn2_wait_queue_read *r, size_t room, size_t size) {
+    vn2_vec *data = r->out_0_received_0;
+    vn2_start_queue_read(r);
+    CHECK(vn2_complete_queue_read(r) == VN2_QUEUE_READ_RECEIVED);
+    CHECK(asked == room && data->len == size && data->cap == room);
+    discard(data->data);
 }
 
 int main(void) {
@@ -92,6 +108,23 @@ int main(void) {
     error = ECONNRESET;
     rejected(&r, VN2_QUEUE_READ_DISCONNECTED, 1);
 
+    /* The window grows while the peer fills it, and only as far as the
+     * request allows. */
+    filled = 1;
+    window(&r, 3, 3);
+    r.in_available = 1073742050;
+    window(&r, 16384, 16384);
+    window(&r, 65536, 65536);
+    r.in_available = 100000;
+    window(&r, 100000, 100000);
+    r.in_available = 1073742050;
+    window(&r, 16384, 16384);
+    window(&r, 65536, 65536);
+    window(&r, 262144, 262144);
+    window(&r, 262144, 262144);
+    filled = 0;
+    r.in_available = 3;
+
     calls = 0;
     error = EINTR;
     vn2_start_queue_read(&r);
@@ -109,6 +142,6 @@ int main(void) {
     rejected(&r, VN2_QUEUE_READ_DISCONNECTED, 1);
     CHECK(vn2_ext_queue_close(handle) == VN2_QUEUE_CLOSE_CLOSED);
     CHECK(close(pair[1]) == 0);
-    puts("withdrawal, two reads, EOF and seven refusals");
+    puts("withdrawal, ten reads, EOF and seven refusals");
     return 0;
 }

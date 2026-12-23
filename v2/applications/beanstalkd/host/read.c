@@ -24,9 +24,11 @@ int32_t vn2_complete_queue_read(struct vn2_wait_queue_read *r) {
     if (!interest)
         return VN2_QUEUE_READ_FAILED;
 
-    /* The configured job limit can exceed a gigabyte. Grow the window
-     * only as the bytes arrive. */
-    size_t room = r->in_available < 16384 ? r->in_available : 16384;
+    /* The configured job limit can exceed a gigabyte. Make room only as
+     * the bytes arrive: four times as much after a read that filled the
+     * window, up to a quarter of a megabyte, and the least after any other. */
+    size_t *window = queue_window((void *)*r->in_connection);
+    size_t room = r->in_available < *window ? r->in_available : *window;
     void *data = malloc(room);
     if (!data)
         return VN2_QUEUE_READ_FAILED;
@@ -41,6 +43,10 @@ int32_t vn2_complete_queue_read(struct vn2_wait_queue_read *r) {
         }
     }
     if (n > 0) {
+        if ((size_t)n < *window)
+            *window = QUEUE_WINDOW;
+        else if (*window < 16 * QUEUE_WINDOW)
+            *window *= 4;
         *r->out_0_received_0 = (vn2_vec){data, n, room};
         return VN2_QUEUE_READ_RECEIVED;
     }
