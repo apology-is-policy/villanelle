@@ -143,7 +143,8 @@ static void rests(void *link) {
     enum { REST = 100000000 };
     const struct pollfd *socket = queue_incoming(link);
     wall = INT64_C(5000000000);
-    CHECK(queue_admission(link) == socket && !reports);
+    ((struct pollfd *)socket)->revents = POLLIN;
+    CHECK(queue_admission(link) == socket && !reports && !socket->revents);
     CHECK(queue_rest(link, EMFILE) && reports == 1);
     const struct queue_alarm *rest = (const void *)queue_admission(link);
     CHECK(&rest->interest != socket && rest->interest.fd == -1 && !rest->interest.events);

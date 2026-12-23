@@ -5,9 +5,10 @@
 struct pollfd;
 const struct pollfd *queue_incoming(const void *listener);
 
-/* What an accept waits for: the socket, or the end of a rest. The
- * second is a timer (alarm.h), so the wait does not see the socket. */
-const struct pollfd *queue_admission(void *listener);
+/* What an accept that starts now waits for: the socket, without the
+ * answer of an earlier poll, or the end of a rest. The second is a
+ * timer (alarm.h), so the wait does not see the socket. */
+struct pollfd *queue_admission(void *listener);
 
 /* The process has no descriptor or memory for the pending peer. The
  * peer stays in the backlog and keeps the socket readable, so rest

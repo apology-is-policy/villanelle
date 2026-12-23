@@ -10,7 +10,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-static int live, refuse, error, calls, allocations, timers;
+static int live, refuse, error, calls, allocations, timers, selections, polls;
 static nfds_t offered;
 static short notice;
 
@@ -60,15 +60,18 @@ static int choose(struct pollfd *fds, nfds_t n, int timeout) {
 #undef malloc
 #undef free
 
+/* `attempts` calls of poll select the entry `index`. Without one the
+ * answer comes from an earlier call, and nothing is allocated. */
 static void expect(void *const *states, uint64_t n, uint64_t index, int attempts) {
     calls = allocations = 0;
+    int wanted = n > 1 && (attempts || refuse);
     CHECK(vn2_pick_waiting(states, n) == index);
     CHECK(!live && calls == attempts);
-    CHECK(allocations == (n > 1));
-    for (uint64_t i = 0; i < n; i++) {
-        const struct pollfd *interest = states[i];
-        CHECK(!interest || !interest->revents);
-    }
+    selections++;
+    polls += calls;
+    CHECK(allocations == wanted);
+    const struct pollfd *interest = states[index];
+    CHECK(!interest || !interest->revents);
 }
 
 int main(void) {
@@ -93,6 +96,14 @@ int main(void) {
     expect(three, 3, 2, 1);
     CHECK(write(pair[1], "A", 1) == 1);
     expect(both, 2, 0, 1);
+    expect(both, 2, 1, 0);
+    /* The poll that selects the first read answers for the second too. A
+     * read that starts again does not take the answer of the one before. */
+    expect(both, 2, 0, 1);
+    CHECK(((struct pollfd *)both[1])->revents == POLLIN);
+    vn2_withdraw_queue_read(&s);
+    vn2_start_queue_read(&s);
+    expect(both + 1, 1, 0, 1);
     CHECK(vn2_complete_queue_read(&r) == VN2_QUEUE_READ_RECEIVED);
     CHECK(x.len == 1 && *(unsigned char *)x.data == 'A');
     free(x.data);
@@ -100,9 +111,9 @@ int main(void) {
     CHECK(y.len == 1 && *(unsigned char *)y.data == 'B');
     free(y.data);
 
-    void *empty[] = {(void *)queue_readable(a), NULL};
+    void *empty[] = {queue_readable(a), NULL};
     expect(empty, 2, 1, 0);
-    void *write_ready[] = {(void *)queue_readable(a), (void *)queue_writable(b)};
+    void *write_ready[] = {queue_readable(a), queue_writable(b)};
     expect(write_ready, 2, 1, 1);
     refuse = 1;
     expect(write_ready, 2, 0, 0);
@@ -121,7 +132,7 @@ int main(void) {
      * can hold more operations than the process may have descriptors:
      * here sixty timers and two sockets under a limit of sixteen. */
     struct queue_alarm far[2] = {{{-1, 0, 0}, INT64_MAX, -1}, {{-1, 0, 0}, INT64_MAX - 1, -1}};
-    void *mixed[] = {&far[0], (void *)queue_readable(a), &far[1], (void *)queue_writable(b)};
+    void *mixed[] = {&far[0], queue_readable(a), &far[1], queue_writable(b)};
     timers = 1;
     expect(mixed, 4, 3, 1);
     CHECK(offered == 2);
@@ -133,30 +144,51 @@ int main(void) {
     void *crowd[62];
     for (int i = 0; i < 60; i++)
         crowd[i] = &far[i % 2];
-    crowd[60] = (void *)queue_readable(a);
-    crowd[61] = (void *)queue_writable(b);
+    crowd[60] = queue_readable(a);
+    crowd[61] = queue_writable(b);
     expect(crowd, 62, 61, 1);
     CHECK(offered == 2 && far[0].observed == -1 && far[1].observed == -1);
     CHECK(setrlimit(RLIMIT_NOFILE, &all) == 0);
     timers = 0;
 
     /* Ready operations take turns. The search begins after the entry
-     * selected last and returns to the first one at the end. */
+     * selected last and returns to the first one at the end. One poll
+     * answers for all of them, and each answer is given out once. */
     struct pollfd third = {pair[1], POLLOUT, 0}, quiet = {pair[1], POLLIN, 0};
-    void *ready[] = {(void *)queue_writable(a), (void *)queue_writable(b), &third};
+    void *ready[] = {queue_writable(a), queue_writable(b), &third};
     expect(ready, 3, 0, 1);
-    expect(ready, 3, 1, 1);
-    expect(ready, 3, 2, 1);
+    expect(ready, 3, 1, 0);
+    expect(ready, 3, 2, 0);
     expect(ready, 3, 0, 1);
-    expect(ready, 2, 1, 1);
+    expect(ready, 2, 1, 0);
     expect(ready, 2, 0, 1);
+    expect(ready, 2, 1, 0);
+    void *late[] = {queue_writable(a), &quiet, queue_writable(b)};
+    expect(late, 3, 2, 1);
+    expect(late, 3, 0, 0);
+    expect(late, 3, 2, 1);
+    expect(late, 1, 0, 0);
+    expect(late, 1, 0, 1);
+
+    /* An answer is of the operation that waited when poll gave it. One
+     * that starts later on the same socket asks again. */
     expect(ready, 2, 1, 1);
-    void *late[] = {(void *)queue_writable(a), &quiet, (void *)queue_writable(b)};
-    expect(late, 3, 2, 1);
-    expect(late, 3, 0, 1);
-    expect(late, 3, 2, 1);
-    expect(late, 1, 0, 1);
-    expect(late, 1, 0, 1);
+    CHECK(((struct pollfd *)ready[0])->revents == POLLOUT);
+    ready[0] = queue_writable(a);
+    expect(ready, 1, 0, 1);
+
+    /* An operation that has failed and a timer that is due go before an
+     * answer that is left, and leave it. */
+    expect(ready, 2, 1, 1);
+    void *failed[] = {ready[0], NULL};
+    expect(failed, 2, 1, 0);
+    struct queue_alarm due = {{-1, 0, 0}, 0, -1};
+    void *timed[] = {ready[0], &due};
+    expect(timed, 2, 1, 0);
+    CHECK(due.observed > 0);
+    void *distant[] = {&far[0], ready[0]};
+    expect(distant, 2, 1, 0);
+    CHECK(far[0].observed == -1);
 
     CHECK(close(other[1]) == 0);
     vn2_start_queue_read(&r);
@@ -168,6 +200,6 @@ int main(void) {
     CHECK(vn2_ext_queue_close(a) == VN2_QUEUE_CLOSE_CLOSED);
     CHECK(vn2_ext_queue_close(b) == VN2_QUEUE_CLOSE_CLOSED);
     CHECK(close(pair[1]) == 0);
-    puts("twenty-six selections, sixty timers and two undisturbed streams");
+    printf("%d selections by %d polls, sixty timers and two undisturbed streams\n", selections, polls);
     return 0;
 }
