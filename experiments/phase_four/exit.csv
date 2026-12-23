@@ -4265,3 +4265,731 @@ run,machine,processor,clang,kernel,part,case,villanelle_ns,rust_ns,ratio
 51154355135,ubuntu-24.04-5,AMD EPYC 9V45 96-Core Processor,18,stable_ordering,measure,same equal/1024,262.092,258.531,1.014
 51154355135,ubuntu-24.04-5,AMD EPYC 9V45 96-Core Processor,18,stable_ordering,measure,same random/1024,32055.488,32130.900,0.998
 51154355135,ubuntu-24.04-5,AMD EPYC 9V45 96-Core Processor,18,stable_ordering,measure,same random/16384,762241.938,768528.219,0.992
+51208287689,ubuntu-24.04-1,AMD EPYC 7763 64-Core Processor,18,coroutines,measure/cancellation,primary answers,114.284,411.230,0.278
+51208287689,ubuntu-24.04-1,AMD EPYC 7763 64-Core Processor,18,coroutines,measure/cancellation,backup answers late,131.571,394.918,0.333
+51208287689,ubuntu-24.04-1,AMD EPYC 7763 64-Core Processor,18,coroutines,measure/cancellation,primary closed,124.269,400.389,0.310
+51208287689,ubuntu-24.04-1,AMD EPYC 7763 64-Core Processor,18,coroutines,measure/cancellation,neither answers,118.767,394.676,0.301
+51208287689,ubuntu-24.04-1,AMD EPYC 7763 64-Core Processor,18,coroutines,measure/cancellation,invalid text,113.986,409.737,0.278
+51208287689,ubuntu-24.04-1,AMD EPYC 7763 64-Core Processor,18,coroutines,measure/cancellation,first close fails,112.803,406.404,0.278
+51208287689,ubuntu-24.04-1,AMD EPYC 7763 64-Core Processor,18,coroutines,measure/cancellation,second close fails,113.615,407.721,0.279
+51208287689,ubuntu-24.04-1,AMD EPYC 7763 64-Core Processor,18,coroutines,measure/cancellation,both closes fail,113.076,407.826,0.277
+51208287689,ubuntu-24.04-1,AMD EPYC 7763 64-Core Processor,18,coroutines,measure/cancellation,backup missing,16.584,21.990,0.754
+51208287689,ubuntu-24.04-1,AMD EPYC 7763 64-Core Processor,18,coroutines,measure/cancellation,"backup denied, close fails",20.525,25.559,0.803
+51208287689,ubuntu-24.04-1,AMD EPYC 7763 64-Core Processor,18,coroutines,measure/cancellation,primary denied,9.022,13.120,0.688
+51208287689,ubuntu-24.04-1,AMD EPYC 7763 64-Core Processor,18,coroutines,measure/fault,tick first,99.694,369.208,0.270
+51208287689,ubuntu-24.04-1,AMD EPYC 7763 64-Core Processor,18,coroutines,measure/fault,pause first,70.992,300.911,0.236
+51208287689,ubuntu-24.04-1,AMD EPYC 7763 64-Core Processor,18,coroutines,measure/host_fault,pause first,47.097,184.163,0.256
+51208287689,ubuntu-24.04-1,AMD EPYC 7763 64-Core Processor,18,coroutines,measure/host_fault,tick first,63.049,210.750,0.299
+51208287689,ubuntu-24.04-1,AMD EPYC 7763 64-Core Processor,18,coroutines,measure/nested_fault,tick first,112.665,377.885,0.298
+51208287689,ubuntu-24.04-1,AMD EPYC 7763 64-Core Processor,18,coroutines,measure/nested_fault,pause first,85.032,319.727,0.266
+51208287689,ubuntu-24.04-1,AMD EPYC 7763 64-Core Processor,18,coroutines,measure/sets,a first,101.194,427.024,0.237
+51208287689,ubuntu-24.04-1,AMD EPYC 7763 64-Core Processor,18,coroutines,measure/sets,b first,102.346,434.678,0.235
+51208287689,ubuntu-24.04-1,AMD EPYC 7763 64-Core Processor,18,coroutines,measure/sets,c first,103.180,425.490,0.242
+51208287689,ubuntu-24.04-1,AMD EPYC 7763 64-Core Processor,18,ordered_maps,measure,insert 8 tree,538.550,683.739,0.788
+51208287689,ubuntu-24.04-1,AMD EPYC 7763 64-Core Processor,18,ordered_maps,measure,insert 64 tree,5681.805,8413.940,0.675
+51208287689,ubuntu-24.04-1,AMD EPYC 7763 64-Core Processor,18,ordered_maps,measure,insert 512 tree,97864.898,103441.519,0.946
+51208287689,ubuntu-24.04-1,AMD EPYC 7763 64-Core Processor,18,ordered_maps,measure,insert 4096 tree,1066653.281,1109583.469,0.961
+51208287689,ubuntu-24.04-1,AMD EPYC 7763 64-Core Processor,18,ordered_maps,measure,insert 32768 tree,10136028.750,11478831.750,0.883
+51208287689,ubuntu-24.04-1,AMD EPYC 7763 64-Core Processor,18,ordered_maps,measure,lookup 8 tree,120.900,182.632,0.662
+51208287689,ubuntu-24.04-1,AMD EPYC 7763 64-Core Processor,18,ordered_maps,measure,lookup 64 tree,1919.028,2878.419,0.667
+51208287689,ubuntu-24.04-1,AMD EPYC 7763 64-Core Processor,18,ordered_maps,measure,lookup 512 tree,68761.864,68548.001,1.003
+51208287689,ubuntu-24.04-1,AMD EPYC 7763 64-Core Processor,18,ordered_maps,measure,lookup 4096 tree,762511.883,757274.508,1.007
+51208287689,ubuntu-24.04-1,AMD EPYC 7763 64-Core Processor,18,ordered_maps,measure,lookup 32768 tree,8896091.938,9624256.125,0.924
+51208287689,ubuntu-24.04-1,AMD EPYC 7763 64-Core Processor,18,ordered_maps,measure,scan 8 tree,8.502,33.946,0.250
+51208287689,ubuntu-24.04-1,AMD EPYC 7763 64-Core Processor,18,ordered_maps,measure,scan 64 tree,49.085,163.585,0.300
+51208287689,ubuntu-24.04-1,AMD EPYC 7763 64-Core Processor,18,ordered_maps,measure,scan 512 tree,780.012,1263.623,0.617
+51208287689,ubuntu-24.04-1,AMD EPYC 7763 64-Core Processor,18,ordered_maps,measure,scan 4096 tree,7224.821,11061.899,0.653
+51208287689,ubuntu-24.04-1,AMD EPYC 7763 64-Core Processor,18,ordered_maps,measure,scan 32768 tree,72216.348,97035.277,0.744
+51208287689,ubuntu-24.04-1,AMD EPYC 7763 64-Core Processor,18,ordered_maps,measure,drain 8 tree,81.751,120.519,0.678
+51208287689,ubuntu-24.04-1,AMD EPYC 7763 64-Core Processor,18,ordered_maps,measure,drain 64 tree,679.594,888.914,0.765
+51208287689,ubuntu-24.04-1,AMD EPYC 7763 64-Core Processor,18,ordered_maps,measure,drain 512 tree,9892.879,18884.164,0.524
+51208287689,ubuntu-24.04-1,AMD EPYC 7763 64-Core Processor,18,ordered_maps,measure,drain 4096 tree,84402.250,133436.406,0.633
+51208287689,ubuntu-24.04-1,AMD EPYC 7763 64-Core Processor,18,ordered_maps,measure,drain 32768 tree,805092.750,1069610.500,0.753
+51208287689,ubuntu-24.04-1,AMD EPYC 7763 64-Core Processor,18,ordered_maps,measure_u32,insert 64 tree,857.074,1694.279,0.506
+51208287689,ubuntu-24.04-1,AMD EPYC 7763 64-Core Processor,18,ordered_maps,measure_u32,insert 512 tree,16374.516,23217.097,0.705
+51208287689,ubuntu-24.04-1,AMD EPYC 7763 64-Core Processor,18,ordered_maps,measure_u32,insert 4096 tree,220566.500,294334.000,0.749
+51208287689,ubuntu-24.04-1,AMD EPYC 7763 64-Core Processor,18,ordered_maps,measure_u32,insert 32768 tree,2017283.750,2748529.250,0.734
+51208287689,ubuntu-24.04-1,AMD EPYC 7763 64-Core Processor,18,ordered_maps,measure_u32,lookup 64 tree,319.385,441.139,0.724
+51208287689,ubuntu-24.04-1,AMD EPYC 7763 64-Core Processor,18,ordered_maps,measure_u32,lookup 512 tree,10530.040,16736.055,0.629
+51208287689,ubuntu-24.04-1,AMD EPYC 7763 64-Core Processor,18,ordered_maps,measure_u32,lookup 4096 tree,154841.812,216858.594,0.714
+51208287689,ubuntu-24.04-1,AMD EPYC 7763 64-Core Processor,18,ordered_maps,measure_u32,lookup 32768 tree,1733281.688,2271896.875,0.763
+51208287689,ubuntu-24.04-1,AMD EPYC 7763 64-Core Processor,18,ordered_maps,measure_u32,scan 64 tree,24.159,164.364,0.147
+51208287689,ubuntu-24.04-1,AMD EPYC 7763 64-Core Processor,18,ordered_maps,measure_u32,scan 512 tree,585.419,1269.567,0.461
+51208287689,ubuntu-24.04-1,AMD EPYC 7763 64-Core Processor,18,ordered_maps,measure_u32,scan 4096 tree,5888.709,11025.260,0.534
+51208287689,ubuntu-24.04-1,AMD EPYC 7763 64-Core Processor,18,ordered_maps,measure_u32,scan 32768 tree,54159.395,92044.598,0.588
+51208287689,ubuntu-24.04-1,AMD EPYC 7763 64-Core Processor,18,ordered_maps,measure_u32,drain 64 tree,119.637,225.878,0.530
+51208287689,ubuntu-24.04-1,AMD EPYC 7763 64-Core Processor,18,ordered_maps,measure_u32,drain 512 tree,3369.570,4521.105,0.745
+51208287689,ubuntu-24.04-1,AMD EPYC 7763 64-Core Processor,18,ordered_maps,measure_u32,drain 4096 tree,35875.406,57486.969,0.624
+51208287689,ubuntu-24.04-1,AMD EPYC 7763 64-Core Processor,18,ordered_maps,measure_u32,drain 32768 tree,322968.000,469741.750,0.688
+51208287689,ubuntu-24.04-2,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/cancellation,primary answers,64.179,207.327,0.310
+51208287689,ubuntu-24.04-2,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/cancellation,backup answers late,69.109,204.488,0.338
+51208287689,ubuntu-24.04-2,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/cancellation,primary closed,68.397,213.163,0.321
+51208287689,ubuntu-24.04-2,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/cancellation,neither answers,63.307,213.012,0.297
+51208287689,ubuntu-24.04-2,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/cancellation,invalid text,62.819,206.324,0.304
+51208287689,ubuntu-24.04-2,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/cancellation,first close fails,63.897,206.445,0.310
+51208287689,ubuntu-24.04-2,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/cancellation,second close fails,63.557,206.364,0.308
+51208287689,ubuntu-24.04-2,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/cancellation,both closes fail,64.327,211.519,0.304
+51208287689,ubuntu-24.04-2,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/cancellation,backup missing,8.741,13.415,0.652
+51208287689,ubuntu-24.04-2,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/cancellation,"backup denied, close fails",9.255,14.828,0.624
+51208287689,ubuntu-24.04-2,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/cancellation,primary denied,6.042,8.201,0.737
+51208287689,ubuntu-24.04-2,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/fault,tick first,57.510,200.036,0.287
+51208287689,ubuntu-24.04-2,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/fault,pause first,39.905,164.058,0.243
+51208287689,ubuntu-24.04-2,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/host_fault,pause first,23.414,105.446,0.222
+51208287689,ubuntu-24.04-2,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/host_fault,tick first,37.928,120.653,0.314
+51208287689,ubuntu-24.04-2,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/nested_fault,tick first,68.630,206.860,0.332
+51208287689,ubuntu-24.04-2,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/nested_fault,pause first,47.337,165.446,0.286
+51208287689,ubuntu-24.04-2,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/sets,a first,61.349,230.482,0.266
+51208287689,ubuntu-24.04-2,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/sets,b first,60.455,230.872,0.262
+51208287689,ubuntu-24.04-2,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/sets,c first,58.121,229.258,0.254
+51208287689,ubuntu-24.04-2,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,insert 8 tree,336.481,512.260,0.657
+51208287689,ubuntu-24.04-2,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,insert 64 tree,3410.244,6258.220,0.545
+51208287689,ubuntu-24.04-2,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,insert 512 tree,59900.774,65134.992,0.920
+51208287689,ubuntu-24.04-2,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,insert 4096 tree,621404.000,685997.500,0.906
+51208287689,ubuntu-24.04-2,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,insert 32768 tree,6158898.750,7394680.500,0.833
+51208287689,ubuntu-24.04-2,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,lookup 8 tree,55.297,120.385,0.459
+51208287689,ubuntu-24.04-2,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,lookup 64 tree,821.129,2017.689,0.407
+51208287689,ubuntu-24.04-2,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,lookup 512 tree,39352.471,38523.046,1.022
+51208287689,ubuntu-24.04-2,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,lookup 4096 tree,425285.680,440819.586,0.965
+51208287689,ubuntu-24.04-2,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,lookup 32768 tree,5223980.812,5796962.812,0.901
+51208287689,ubuntu-24.04-2,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,scan 8 tree,5.104,21.547,0.237
+51208287689,ubuntu-24.04-2,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,scan 64 tree,32.116,84.280,0.381
+51208287689,ubuntu-24.04-2,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,scan 512 tree,384.030,823.858,0.466
+51208287689,ubuntu-24.04-2,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,scan 4096 tree,3495.792,7143.376,0.489
+51208287689,ubuntu-24.04-2,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,scan 32768 tree,43617.692,60158.110,0.725
+51208287689,ubuntu-24.04-2,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,drain 8 tree,43.745,73.219,0.597
+51208287689,ubuntu-24.04-2,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,drain 64 tree,426.599,529.594,0.806
+51208287689,ubuntu-24.04-2,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,drain 512 tree,4799.773,6179.531,0.777
+51208287689,ubuntu-24.04-2,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,drain 4096 tree,46000.500,75739.656,0.607
+51208287689,ubuntu-24.04-2,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,drain 32768 tree,409964.000,526749.000,0.778
+51208287689,ubuntu-24.04-2,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,insert 64 tree,577.855,1246.121,0.464
+51208287689,ubuntu-24.04-2,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,insert 512 tree,7842.836,12023.020,0.652
+51208287689,ubuntu-24.04-2,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,insert 4096 tree,133062.281,181786.375,0.732
+51208287689,ubuntu-24.04-2,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,insert 32768 tree,1443123.000,1968876.500,0.733
+51208287689,ubuntu-24.04-2,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,lookup 64 tree,163.866,301.285,0.544
+51208287689,ubuntu-24.04-2,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,lookup 512 tree,4164.455,7744.524,0.538
+51208287689,ubuntu-24.04-2,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,lookup 4096 tree,88142.125,129077.750,0.683
+51208287689,ubuntu-24.04-2,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,lookup 32768 tree,1311960.500,1645496.312,0.797
+51208287689,ubuntu-24.04-2,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,scan 64 tree,16.517,82.905,0.199
+51208287689,ubuntu-24.04-2,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,scan 512 tree,325.341,806.659,0.403
+51208287689,ubuntu-24.04-2,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,scan 4096 tree,2718.443,7040.254,0.386
+51208287689,ubuntu-24.04-2,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,scan 32768 tree,25315.343,58644.507,0.432
+51208287689,ubuntu-24.04-2,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,drain 64 tree,83.200,166.322,0.500
+51208287689,ubuntu-24.04-2,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,drain 512 tree,1746.121,2739.226,0.637
+51208287689,ubuntu-24.04-2,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,drain 4096 tree,20223.281,31589.281,0.640
+51208287689,ubuntu-24.04-2,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,drain 32768 tree,174908.500,280054.750,0.625
+51208287689,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/cancellation,primary answers,70.319,249.166,0.282
+51208287689,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/cancellation,backup answers late,80.787,244.040,0.331
+51208287689,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/cancellation,primary closed,74.953,253.178,0.296
+51208287689,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/cancellation,neither answers,71.410,248.642,0.287
+51208287689,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/cancellation,invalid text,68.582,246.700,0.278
+51208287689,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/cancellation,first close fails,67.919,245.419,0.277
+51208287689,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/cancellation,second close fails,68.664,245.382,0.280
+51208287689,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/cancellation,both closes fail,68.957,246.435,0.280
+51208287689,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/cancellation,backup missing,10.062,14.313,0.703
+51208287689,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/cancellation,"backup denied, close fails",10.889,15.073,0.722
+51208287689,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/cancellation,primary denied,6.101,7.740,0.788
+51208287689,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/fault,tick first,67.838,222.969,0.304
+51208287689,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/fault,pause first,45.930,185.415,0.248
+51208287689,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/host_fault,pause first,28.764,109.438,0.263
+51208287689,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/host_fault,tick first,41.480,128.680,0.322
+51208287689,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/nested_fault,tick first,76.398,229.972,0.332
+51208287689,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/nested_fault,pause first,54.711,193.304,0.283
+51208287689,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/sets,a first,68.523,267.267,0.256
+51208287689,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/sets,b first,71.040,267.440,0.266
+51208287689,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/sets,c first,70.262,267.375,0.263
+51208287689,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,insert 8 tree,325.648,486.863,0.669
+51208287689,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,insert 64 tree,3346.177,6246.391,0.536
+51208287689,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,insert 512 tree,57620.442,64943.129,0.887
+51208287689,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,insert 4096 tree,663326.625,698702.000,0.949
+51208287689,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,insert 32768 tree,7313234.750,7872377.000,0.929
+51208287689,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,lookup 8 tree,69.106,111.993,0.617
+51208287689,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,lookup 64 tree,1107.583,2004.594,0.553
+51208287689,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,lookup 512 tree,38655.643,41845.466,0.924
+51208287689,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,lookup 4096 tree,453631.703,499674.062,0.908
+51208287689,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,lookup 32768 tree,6234021.812,6923983.750,0.900
+51208287689,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,scan 8 tree,6.038,22.768,0.265
+51208287689,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,scan 64 tree,39.502,110.481,0.358
+51208287689,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,scan 512 tree,528.003,765.659,0.690
+51208287689,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,scan 4096 tree,4713.255,6534.237,0.721
+51208287689,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,scan 32768 tree,51651.879,66362.742,0.778
+51208287689,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,drain 8 tree,69.633,85.092,0.818
+51208287689,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,drain 64 tree,545.921,730.448,0.747
+51208287689,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,drain 512 tree,7099.637,7942.680,0.894
+51208287689,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,drain 4096 tree,88969.719,97310.406,0.914
+51208287689,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,drain 32768 tree,738025.750,953913.750,0.774
+51208287689,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure_u32,insert 64 tree,606.783,1329.373,0.456
+51208287689,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure_u32,insert 512 tree,11063.653,16452.676,0.672
+51208287689,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure_u32,insert 4096 tree,198768.375,261791.688,0.759
+51208287689,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure_u32,insert 32768 tree,1966592.000,2610087.000,0.753
+51208287689,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure_u32,lookup 64 tree,269.788,346.899,0.778
+51208287689,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure_u32,lookup 512 tree,8466.789,15287.924,0.554
+51208287689,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure_u32,lookup 4096 tree,165870.586,214343.156,0.774
+51208287689,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure_u32,lookup 32768 tree,1930070.625,2251916.375,0.857
+51208287689,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure_u32,scan 64 tree,28.256,89.979,0.314
+51208287689,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure_u32,scan 512 tree,437.071,712.096,0.614
+51208287689,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure_u32,scan 4096 tree,4067.868,5912.360,0.688
+51208287689,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure_u32,scan 32768 tree,40075.793,50594.105,0.792
+51208287689,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure_u32,drain 64 tree,75.792,143.252,0.529
+51208287689,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure_u32,drain 512 tree,1711.872,2535.660,0.675
+51208287689,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure_u32,drain 4096 tree,19612.406,33178.375,0.591
+51208287689,ubuntu-24.04-3,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure_u32,drain 32768 tree,172213.500,303237.750,0.568
+51208287689,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,18,coroutines,measure/cancellation,primary answers,96.099,330.510,0.291
+51208287689,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,18,coroutines,measure/cancellation,backup answers late,104.414,324.699,0.322
+51208287689,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,18,coroutines,measure/cancellation,primary closed,100.486,336.409,0.299
+51208287689,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,18,coroutines,measure/cancellation,neither answers,97.478,330.343,0.295
+51208287689,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,18,coroutines,measure/cancellation,invalid text,94.212,329.018,0.286
+51208287689,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,18,coroutines,measure/cancellation,first close fails,93.046,325.888,0.286
+51208287689,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,18,coroutines,measure/cancellation,second close fails,93.325,325.382,0.287
+51208287689,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,18,coroutines,measure/cancellation,both closes fail,93.466,326.298,0.286
+51208287689,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,18,coroutines,measure/cancellation,backup missing,13.441,19.117,0.703
+51208287689,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,18,coroutines,measure/cancellation,"backup denied, close fails",14.338,19.493,0.736
+51208287689,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,18,coroutines,measure/cancellation,primary denied,7.769,10.005,0.777
+51208287689,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,18,coroutines,measure/fault,tick first,88.381,295.209,0.299
+51208287689,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,18,coroutines,measure/fault,pause first,60.101,248.602,0.242
+51208287689,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,18,coroutines,measure/host_fault,pause first,38.899,140.979,0.276
+51208287689,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,18,coroutines,measure/host_fault,tick first,54.470,165.794,0.329
+51208287689,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,18,coroutines,measure/nested_fault,tick first,98.014,302.236,0.324
+51208287689,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,18,coroutines,measure/nested_fault,pause first,71.262,255.148,0.279
+51208287689,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,18,coroutines,measure/sets,a first,95.772,346.141,0.277
+51208287689,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,18,coroutines,measure/sets,b first,97.917,342.690,0.286
+51208287689,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,18,coroutines,measure/sets,c first,98.069,344.255,0.285
+51208287689,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,18,ordered_maps,measure,insert 8 tree,483.322,666.972,0.725
+51208287689,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,18,ordered_maps,measure,insert 64 tree,5054.005,8615.010,0.587
+51208287689,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,18,ordered_maps,measure,insert 512 tree,89422.344,96603.887,0.926
+51208287689,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,18,ordered_maps,measure,insert 4096 tree,973928.906,1009387.812,0.965
+51208287689,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,18,ordered_maps,measure,insert 32768 tree,10870044.750,12767813.000,0.851
+51208287689,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,18,ordered_maps,measure,lookup 8 tree,108.289,151.719,0.714
+51208287689,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,18,ordered_maps,measure,lookup 64 tree,1675.284,2611.335,0.642
+51208287689,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,18,ordered_maps,measure,lookup 512 tree,64171.953,62371.290,1.029
+51208287689,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,18,ordered_maps,measure,lookup 4096 tree,706253.445,701634.796,1.007
+51208287689,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,18,ordered_maps,measure,lookup 32768 tree,8655215.062,8897440.750,0.973
+51208287689,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,18,ordered_maps,measure,scan 8 tree,12.361,31.665,0.390
+51208287689,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,18,ordered_maps,measure,scan 64 tree,46.074,134.702,0.342
+51208287689,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,18,ordered_maps,measure,scan 512 tree,624.508,1014.236,0.616
+51208287689,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,18,ordered_maps,measure,scan 4096 tree,5175.174,8700.839,0.595
+51208287689,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,18,ordered_maps,measure,scan 32768 tree,62831.410,87808.488,0.716
+51208287689,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,18,ordered_maps,measure,drain 8 tree,81.710,121.643,0.672
+51208287689,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,18,ordered_maps,measure,drain 64 tree,1035.477,1170.101,0.885
+51208287689,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,18,ordered_maps,measure,drain 512 tree,12586.308,14335.711,0.878
+51208287689,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,18,ordered_maps,measure,drain 4096 tree,126591.625,163867.312,0.773
+51208287689,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,18,ordered_maps,measure,drain 32768 tree,1129998.750,1542090.750,0.733
+51208287689,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,18,ordered_maps,measure_u32,insert 64 tree,831.253,1628.144,0.511
+51208287689,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,18,ordered_maps,measure_u32,insert 512 tree,13804.606,19756.211,0.699
+51208287689,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,18,ordered_maps,measure_u32,insert 4096 tree,261177.156,340175.563,0.768
+51208287689,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,18,ordered_maps,measure_u32,insert 32768 tree,2612449.750,3396524.750,0.769
+51208287689,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,18,ordered_maps,measure_u32,lookup 64 tree,366.351,467.332,0.784
+51208287689,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,18,ordered_maps,measure_u32,lookup 512 tree,7896.034,15713.626,0.502
+51208287689,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,18,ordered_maps,measure_u32,lookup 4096 tree,217111.617,272038.922,0.798
+51208287689,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,18,ordered_maps,measure_u32,lookup 32768 tree,2549478.875,2875751.625,0.887
+51208287689,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,18,ordered_maps,measure_u32,scan 64 tree,25.085,125.712,0.200
+51208287689,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,18,ordered_maps,measure_u32,scan 512 tree,465.447,981.256,0.474
+51208287689,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,18,ordered_maps,measure_u32,scan 4096 tree,4317.233,8305.352,0.520
+51208287689,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,18,ordered_maps,measure_u32,scan 32768 tree,47178.844,77351.875,0.610
+51208287689,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,18,ordered_maps,measure_u32,drain 64 tree,90.782,197.468,0.460
+51208287689,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,18,ordered_maps,measure_u32,drain 512 tree,2549.336,3417.597,0.746
+51208287689,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,18,ordered_maps,measure_u32,drain 4096 tree,31044.562,42533.750,0.730
+51208287689,ubuntu-24.04-4,INTEL(R) XEON(R) PLATINUM 8573C,18,ordered_maps,measure_u32,drain 32768 tree,282088.250,397012.500,0.711
+51208287689,ubuntu-24.04-5,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/cancellation,primary answers,72.761,246.250,0.295
+51208287689,ubuntu-24.04-5,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/cancellation,backup answers late,80.507,242.322,0.332
+51208287689,ubuntu-24.04-5,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/cancellation,primary closed,76.200,252.668,0.302
+51208287689,ubuntu-24.04-5,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/cancellation,neither answers,72.898,246.930,0.295
+51208287689,ubuntu-24.04-5,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/cancellation,invalid text,70.446,244.767,0.288
+51208287689,ubuntu-24.04-5,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/cancellation,first close fails,70.763,243.855,0.290
+51208287689,ubuntu-24.04-5,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/cancellation,second close fails,71.305,244.516,0.292
+51208287689,ubuntu-24.04-5,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/cancellation,both closes fail,70.732,245.007,0.289
+51208287689,ubuntu-24.04-5,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/cancellation,backup missing,10.338,14.277,0.724
+51208287689,ubuntu-24.04-5,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/cancellation,"backup denied, close fails",11.157,15.377,0.726
+51208287689,ubuntu-24.04-5,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/cancellation,primary denied,6.161,8.003,0.770
+51208287689,ubuntu-24.04-5,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/fault,tick first,67.966,222.786,0.305
+51208287689,ubuntu-24.04-5,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/fault,pause first,45.764,184.078,0.249
+51208287689,ubuntu-24.04-5,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/host_fault,pause first,29.670,109.566,0.271
+51208287689,ubuntu-24.04-5,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/host_fault,tick first,42.189,127.986,0.330
+51208287689,ubuntu-24.04-5,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/nested_fault,tick first,75.872,228.063,0.333
+51208287689,ubuntu-24.04-5,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/nested_fault,pause first,54.343,191.358,0.284
+51208287689,ubuntu-24.04-5,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/sets,a first,70.068,266.425,0.263
+51208287689,ubuntu-24.04-5,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/sets,b first,72.179,265.209,0.272
+51208287689,ubuntu-24.04-5,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/sets,c first,71.032,264.591,0.268
+51208287689,ubuntu-24.04-5,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,insert 8 tree,314.729,470.466,0.669
+51208287689,ubuntu-24.04-5,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,insert 64 tree,3201.822,6265.914,0.511
+51208287689,ubuntu-24.04-5,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,insert 512 tree,55876.902,62935.137,0.888
+51208287689,ubuntu-24.04-5,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,insert 4096 tree,637539.531,682414.375,0.934
+51208287689,ubuntu-24.04-5,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,insert 32768 tree,7362015.750,7764687.500,0.948
+51208287689,ubuntu-24.04-5,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,lookup 8 tree,69.404,110.781,0.626
+51208287689,ubuntu-24.04-5,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,lookup 64 tree,1105.523,1986.915,0.556
+51208287689,ubuntu-24.04-5,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,lookup 512 tree,38161.285,41716.537,0.915
+51208287689,ubuntu-24.04-5,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,lookup 4096 tree,447919.312,493708.367,0.907
+51208287689,ubuntu-24.04-5,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,lookup 32768 tree,6300636.125,7026054.250,0.897
+51208287689,ubuntu-24.04-5,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,scan 8 tree,6.042,21.125,0.286
+51208287689,ubuntu-24.04-5,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,scan 64 tree,39.368,109.110,0.361
+51208287689,ubuntu-24.04-5,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,scan 512 tree,523.683,758.927,0.690
+51208287689,ubuntu-24.04-5,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,scan 4096 tree,4676.801,6467.504,0.723
+51208287689,ubuntu-24.04-5,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,scan 32768 tree,50792.594,65613.433,0.774
+51208287689,ubuntu-24.04-5,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,drain 8 tree,65.614,83.205,0.789
+51208287689,ubuntu-24.04-5,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,drain 64 tree,525.885,634.562,0.829
+51208287689,ubuntu-24.04-5,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,drain 512 tree,5834.825,7298.023,0.800
+51208287689,ubuntu-24.04-5,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,drain 4096 tree,62828.219,78227.594,0.803
+51208287689,ubuntu-24.04-5,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,drain 32768 tree,633363.750,833311.250,0.760
+51208287689,ubuntu-24.04-5,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure_u32,insert 64 tree,592.070,1303.085,0.454
+51208287689,ubuntu-24.04-5,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure_u32,insert 512 tree,10936.445,16118.867,0.678
+51208287689,ubuntu-24.04-5,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure_u32,insert 4096 tree,198381.781,260620.656,0.761
+51208287689,ubuntu-24.04-5,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure_u32,insert 32768 tree,1960916.000,2594258.750,0.756
+51208287689,ubuntu-24.04-5,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure_u32,lookup 64 tree,272.543,343.260,0.794
+51208287689,ubuntu-24.04-5,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure_u32,lookup 512 tree,8473.129,15483.876,0.547
+51208287689,ubuntu-24.04-5,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure_u32,lookup 4096 tree,165128.008,213433.985,0.774
+51208287689,ubuntu-24.04-5,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure_u32,lookup 32768 tree,1925134.000,2245827.438,0.857
+51208287689,ubuntu-24.04-5,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure_u32,scan 64 tree,28.049,88.355,0.317
+51208287689,ubuntu-24.04-5,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure_u32,scan 512 tree,430.780,707.500,0.609
+51208287689,ubuntu-24.04-5,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure_u32,scan 4096 tree,3971.784,5893.619,0.674
+51208287689,ubuntu-24.04-5,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure_u32,scan 32768 tree,40679.289,50940.398,0.799
+51208287689,ubuntu-24.04-5,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure_u32,drain 64 tree,75.891,140.582,0.540
+51208287689,ubuntu-24.04-5,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure_u32,drain 512 tree,1635.254,2528.207,0.647
+51208287689,ubuntu-24.04-5,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure_u32,drain 4096 tree,18901.188,33363.125,0.567
+51208287689,ubuntu-24.04-5,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure_u32,drain 32768 tree,171518.500,299507.000,0.573
+51208287689,ubuntu-24.04-6,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/cancellation,primary answers,69.564,247.259,0.281
+51208287689,ubuntu-24.04-6,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/cancellation,backup answers late,80.428,243.291,0.331
+51208287689,ubuntu-24.04-6,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/cancellation,primary closed,74.665,252.329,0.296
+51208287689,ubuntu-24.04-6,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/cancellation,neither answers,71.238,247.312,0.288
+51208287689,ubuntu-24.04-6,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/cancellation,invalid text,68.290,245.076,0.279
+51208287689,ubuntu-24.04-6,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/cancellation,first close fails,68.076,244.011,0.279
+51208287689,ubuntu-24.04-6,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/cancellation,second close fails,67.500,244.625,0.276
+51208287689,ubuntu-24.04-6,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/cancellation,both closes fail,68.994,244.038,0.283
+51208287689,ubuntu-24.04-6,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/cancellation,backup missing,10.103,14.224,0.710
+51208287689,ubuntu-24.04-6,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/cancellation,"backup denied, close fails",10.834,14.999,0.722
+51208287689,ubuntu-24.04-6,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/cancellation,primary denied,6.043,7.759,0.779
+51208287689,ubuntu-24.04-6,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/fault,tick first,67.951,222.934,0.305
+51208287689,ubuntu-24.04-6,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/fault,pause first,45.817,186.185,0.246
+51208287689,ubuntu-24.04-6,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/host_fault,pause first,29.105,109.285,0.266
+51208287689,ubuntu-24.04-6,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/host_fault,tick first,42.599,128.834,0.331
+51208287689,ubuntu-24.04-6,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/nested_fault,tick first,76.047,229.544,0.331
+51208287689,ubuntu-24.04-6,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/nested_fault,pause first,54.173,192.177,0.282
+51208287689,ubuntu-24.04-6,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/sets,a first,68.499,267.597,0.256
+51208287689,ubuntu-24.04-6,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/sets,b first,70.961,267.168,0.266
+51208287689,ubuntu-24.04-6,Intel(R) Xeon(R) 6975P-C,18,coroutines,measure/sets,c first,70.344,266.554,0.264
+51208287689,ubuntu-24.04-6,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,insert 8 tree,329.243,478.054,0.689
+51208287689,ubuntu-24.04-6,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,insert 64 tree,3295.859,6250.593,0.527
+51208287689,ubuntu-24.04-6,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,insert 512 tree,56820.317,64470.519,0.881
+51208287689,ubuntu-24.04-6,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,insert 4096 tree,652078.688,699610.843,0.932
+51208287689,ubuntu-24.04-6,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,insert 32768 tree,7457872.000,7947362.750,0.938
+51208287689,ubuntu-24.04-6,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,lookup 8 tree,69.956,110.958,0.630
+51208287689,ubuntu-24.04-6,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,lookup 64 tree,1111.541,1991.039,0.558
+51208287689,ubuntu-24.04-6,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,lookup 512 tree,38469.786,41802.971,0.920
+51208287689,ubuntu-24.04-6,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,lookup 4096 tree,450907.985,497278.227,0.907
+51208287689,ubuntu-24.04-6,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,lookup 32768 tree,6336924.375,7134007.875,0.888
+51208287689,ubuntu-24.04-6,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,scan 8 tree,6.103,22.770,0.268
+51208287689,ubuntu-24.04-6,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,scan 64 tree,39.471,110.416,0.357
+51208287689,ubuntu-24.04-6,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,scan 512 tree,525.425,762.533,0.689
+51208287689,ubuntu-24.04-6,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,scan 4096 tree,4696.111,6490.209,0.724
+51208287689,ubuntu-24.04-6,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,scan 32768 tree,51368.140,67205.504,0.764
+51208287689,ubuntu-24.04-6,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,drain 8 tree,68.137,84.639,0.805
+51208287689,ubuntu-24.04-6,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,drain 64 tree,576.662,679.906,0.848
+51208287689,ubuntu-24.04-6,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,drain 512 tree,5953.578,7406.059,0.804
+51208287689,ubuntu-24.04-6,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,drain 4096 tree,71854.219,85026.156,0.845
+51208287689,ubuntu-24.04-6,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure,drain 32768 tree,757626.250,934463.500,0.811
+51208287689,ubuntu-24.04-6,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure_u32,insert 64 tree,599.675,1316.304,0.456
+51208287689,ubuntu-24.04-6,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure_u32,insert 512 tree,11101.422,16359.168,0.679
+51208287689,ubuntu-24.04-6,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure_u32,insert 4096 tree,198454.375,261789.031,0.758
+51208287689,ubuntu-24.04-6,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure_u32,insert 32768 tree,1978196.250,2622112.000,0.754
+51208287689,ubuntu-24.04-6,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure_u32,lookup 64 tree,273.562,342.066,0.800
+51208287689,ubuntu-24.04-6,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure_u32,lookup 512 tree,8509.499,15374.481,0.553
+51208287689,ubuntu-24.04-6,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure_u32,lookup 4096 tree,166073.203,214129.946,0.776
+51208287689,ubuntu-24.04-6,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure_u32,lookup 32768 tree,1914722.500,2256288.938,0.849
+51208287689,ubuntu-24.04-6,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure_u32,scan 64 tree,28.445,88.970,0.320
+51208287689,ubuntu-24.04-6,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure_u32,scan 512 tree,438.870,713.104,0.615
+51208287689,ubuntu-24.04-6,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure_u32,scan 4096 tree,3950.476,5902.851,0.669
+51208287689,ubuntu-24.04-6,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure_u32,scan 32768 tree,40019.164,50828.925,0.787
+51208287689,ubuntu-24.04-6,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure_u32,drain 64 tree,75.783,141.652,0.535
+51208287689,ubuntu-24.04-6,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure_u32,drain 512 tree,1705.793,2527.856,0.675
+51208287689,ubuntu-24.04-6,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure_u32,drain 4096 tree,18831.031,32295.000,0.583
+51208287689,ubuntu-24.04-6,Intel(R) Xeon(R) 6975P-C,18,ordered_maps,measure_u32,drain 32768 tree,171437.250,303424.250,0.565
+51208287689,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/cancellation,primary answers,62.918,200.200,0.314
+51208287689,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/cancellation,backup answers late,68.055,196.227,0.347
+51208287689,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/cancellation,primary closed,65.666,205.368,0.320
+51208287689,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/cancellation,neither answers,62.357,200.337,0.311
+51208287689,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/cancellation,invalid text,59.943,202.150,0.297
+51208287689,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/cancellation,first close fails,62.216,200.867,0.310
+51208287689,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/cancellation,second close fails,62.972,204.498,0.308
+51208287689,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/cancellation,both closes fail,63.394,207.185,0.306
+51208287689,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/cancellation,backup missing,8.648,12.529,0.690
+51208287689,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/cancellation,"backup denied, close fails",9.039,14.157,0.638
+51208287689,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/cancellation,primary denied,6.430,7.805,0.824
+51208287689,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/fault,tick first,57.438,197.245,0.291
+51208287689,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/fault,pause first,39.499,162.304,0.243
+51208287689,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/host_fault,pause first,22.607,100.980,0.224
+51208287689,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/host_fault,tick first,35.073,112.062,0.313
+51208287689,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/nested_fault,tick first,66.556,198.834,0.335
+51208287689,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/nested_fault,pause first,46.770,165.428,0.283
+51208287689,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/sets,a first,58.148,218.498,0.266
+51208287689,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/sets,b first,58.363,221.544,0.263
+51208287689,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/sets,c first,54.917,217.988,0.252
+51208287689,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,insert 8 tree,338.211,485.352,0.697
+51208287689,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,insert 64 tree,3453.831,6091.846,0.567
+51208287689,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,insert 512 tree,57888.102,62088.777,0.932
+51208287689,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,insert 4096 tree,590487.093,672317.437,0.878
+51208287689,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,insert 32768 tree,7768550.250,8733323.750,0.890
+51208287689,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,lookup 8 tree,53.498,117.764,0.454
+51208287689,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,lookup 64 tree,766.781,1919.095,0.400
+51208287689,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,lookup 512 tree,37349.407,36903.997,1.012
+51208287689,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,lookup 4096 tree,412741.382,432276.758,0.955
+51208287689,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,lookup 32768 tree,5115555.625,5616605.375,0.911
+51208287689,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,scan 8 tree,4.797,21.227,0.226
+51208287689,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,scan 64 tree,30.585,82.547,0.371
+51208287689,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,scan 512 tree,360.843,782.960,0.461
+51208287689,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,scan 4096 tree,3338.467,6700.258,0.498
+51208287689,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,scan 32768 tree,41960.742,58249.121,0.720
+51208287689,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,drain 8 tree,45.102,73.291,0.615
+51208287689,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,drain 64 tree,496.909,782.401,0.635
+51208287689,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,drain 512 tree,10165.793,13383.004,0.760
+51208287689,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,drain 4096 tree,133694.188,160570.875,0.833
+51208287689,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,drain 32768 tree,855879.500,1021860.250,0.838
+51208287689,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,insert 64 tree,550.192,1188.422,0.463
+51208287689,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,insert 512 tree,7920.957,11684.879,0.678
+51208287689,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,insert 4096 tree,127437.062,173015.000,0.737
+51208287689,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,insert 32768 tree,1394150.500,1859406.750,0.750
+51208287689,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,lookup 64 tree,160.418,288.241,0.557
+51208287689,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,lookup 512 tree,4010.203,7001.026,0.573
+51208287689,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,lookup 4096 tree,85080.242,123728.492,0.688
+51208287689,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,lookup 32768 tree,1261115.625,1590616.875,0.793
+51208287689,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,scan 64 tree,15.898,79.558,0.200
+51208287689,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,scan 512 tree,289.780,795.155,0.364
+51208287689,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,scan 4096 tree,2598.980,6769.592,0.384
+51208287689,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,scan 32768 tree,25526.805,55307.387,0.462
+51208287689,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,drain 64 tree,79.386,155.117,0.512
+51208287689,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,drain 512 tree,1715.215,2751.965,0.623
+51208287689,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,drain 4096 tree,20109.719,32251.219,0.624
+51208287689,ubuntu-24.04-7,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,drain 32768 tree,168701.750,277802.000,0.607
+51208287689,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,18,coroutines,measure/cancellation,primary answers,75.518,253.675,0.298
+51208287689,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,18,coroutines,measure/cancellation,backup answers late,82.683,248.929,0.332
+51208287689,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,18,coroutines,measure/cancellation,primary closed,78.494,256.373,0.306
+51208287689,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,18,coroutines,measure/cancellation,neither answers,74.141,254.185,0.292
+51208287689,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,18,coroutines,measure/cancellation,invalid text,74.343,251.399,0.296
+51208287689,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,18,coroutines,measure/cancellation,first close fails,73.355,248.418,0.295
+51208287689,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,18,coroutines,measure/cancellation,second close fails,73.092,250.311,0.292
+51208287689,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,18,coroutines,measure/cancellation,both closes fail,72.936,249.431,0.292
+51208287689,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,18,coroutines,measure/cancellation,backup missing,10.924,14.723,0.742
+51208287689,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,18,coroutines,measure/cancellation,"backup denied, close fails",11.800,16.191,0.729
+51208287689,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,18,coroutines,measure/cancellation,primary denied,6.521,8.375,0.779
+51208287689,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,18,coroutines,measure/fault,tick first,69.276,227.407,0.305
+51208287689,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,18,coroutines,measure/fault,pause first,46.834,187.698,0.250
+51208287689,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,18,coroutines,measure/host_fault,pause first,30.617,112.732,0.272
+51208287689,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,18,coroutines,measure/host_fault,tick first,43.135,130.605,0.330
+51208287689,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,18,coroutines,measure/nested_fault,tick first,77.563,233.603,0.332
+51208287689,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,18,coroutines,measure/nested_fault,pause first,56.195,195.363,0.288
+51208287689,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,18,coroutines,measure/sets,a first,72.209,271.677,0.266
+51208287689,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,18,coroutines,measure/sets,b first,73.877,272.792,0.271
+51208287689,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,18,coroutines,measure/sets,c first,75.055,271.086,0.277
+51208287689,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,18,ordered_maps,measure,insert 8 tree,338.504,494.368,0.685
+51208287689,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,18,ordered_maps,measure,insert 64 tree,3359.296,6324.390,0.531
+51208287689,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,18,ordered_maps,measure,insert 512 tree,58492.543,65213.879,0.897
+51208287689,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,18,ordered_maps,measure,insert 4096 tree,666230.875,711664.157,0.936
+51208287689,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,18,ordered_maps,measure,insert 32768 tree,7380609.750,7880679.000,0.937
+51208287689,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,18,ordered_maps,measure,lookup 8 tree,70.073,112.762,0.621
+51208287689,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,18,ordered_maps,measure,lookup 64 tree,1132.916,2031.349,0.558
+51208287689,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,18,ordered_maps,measure,lookup 512 tree,39026.507,42983.277,0.908
+51208287689,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,18,ordered_maps,measure,lookup 4096 tree,460596.281,509874.407,0.903
+51208287689,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,18,ordered_maps,measure,lookup 32768 tree,6317299.688,6964167.562,0.907
+51208287689,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,18,ordered_maps,measure,scan 8 tree,6.702,23.040,0.291
+51208287689,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,18,ordered_maps,measure,scan 64 tree,40.354,112.569,0.358
+51208287689,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,18,ordered_maps,measure,scan 512 tree,535.948,776.233,0.690
+51208287689,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,18,ordered_maps,measure,scan 4096 tree,4792.626,6408.963,0.748
+51208287689,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,18,ordered_maps,measure,scan 32768 tree,51840.254,66290.859,0.782
+51208287689,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,18,ordered_maps,measure,drain 8 tree,63.767,90.941,0.701
+51208287689,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,18,ordered_maps,measure,drain 64 tree,519.657,644.144,0.807
+51208287689,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,18,ordered_maps,measure,drain 512 tree,6291.051,7423.523,0.847
+51208287689,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,18,ordered_maps,measure,drain 4096 tree,78728.469,80852.969,0.974
+51208287689,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,18,ordered_maps,measure,drain 32768 tree,630592.750,927543.000,0.680
+51208287689,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,18,ordered_maps,measure_u32,insert 64 tree,618.469,1330.539,0.465
+51208287689,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,18,ordered_maps,measure_u32,insert 512 tree,11010.906,16215.090,0.679
+51208287689,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,18,ordered_maps,measure_u32,insert 4096 tree,204010.375,269195.750,0.758
+51208287689,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,18,ordered_maps,measure_u32,insert 32768 tree,1980431.750,2684533.000,0.738
+51208287689,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,18,ordered_maps,measure_u32,lookup 64 tree,278.498,357.519,0.779
+51208287689,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,18,ordered_maps,measure_u32,lookup 512 tree,8540.124,16026.138,0.533
+51208287689,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,18,ordered_maps,measure_u32,lookup 4096 tree,166463.351,220954.031,0.753
+51208287689,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,18,ordered_maps,measure_u32,lookup 32768 tree,1932935.688,2267812.625,0.852
+51208287689,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,18,ordered_maps,measure_u32,scan 64 tree,29.081,90.128,0.323
+51208287689,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,18,ordered_maps,measure_u32,scan 512 tree,433.895,716.757,0.605
+51208287689,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,18,ordered_maps,measure_u32,scan 4096 tree,4187.833,6060.198,0.691
+51208287689,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,18,ordered_maps,measure_u32,scan 32768 tree,41562.465,50684.582,0.820
+51208287689,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,18,ordered_maps,measure_u32,drain 64 tree,77.863,148.180,0.525
+51208287689,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,18,ordered_maps,measure_u32,drain 512 tree,1737.269,2621.226,0.663
+51208287689,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,18,ordered_maps,measure_u32,drain 4096 tree,19741.469,33374.031,0.592
+51208287689,ubuntu-24.04-8,Intel(R) Xeon(R) 6973P-C,18,ordered_maps,measure_u32,drain 32768 tree,177769.500,311766.500,0.570
+51208287689,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/cancellation,primary answers,64.317,198.321,0.324
+51208287689,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/cancellation,backup answers late,66.944,198.599,0.337
+51208287689,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/cancellation,primary closed,63.995,205.079,0.312
+51208287689,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/cancellation,neither answers,63.793,201.659,0.316
+51208287689,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/cancellation,invalid text,59.916,197.108,0.304
+51208287689,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/cancellation,first close fails,62.136,199.457,0.312
+51208287689,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/cancellation,second close fails,60.444,201.041,0.301
+51208287689,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/cancellation,both closes fail,61.930,205.255,0.302
+51208287689,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/cancellation,backup missing,8.227,12.447,0.661
+51208287689,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/cancellation,"backup denied, close fails",8.972,13.374,0.671
+51208287689,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/cancellation,primary denied,4.870,7.420,0.656
+51208287689,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/fault,tick first,56.627,192.606,0.294
+51208287689,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/fault,pause first,37.489,154.737,0.242
+51208287689,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/host_fault,pause first,22.267,98.407,0.226
+51208287689,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/host_fault,tick first,35.578,110.654,0.322
+51208287689,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/nested_fault,tick first,64.320,193.646,0.332
+51208287689,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/nested_fault,pause first,46.390,162.632,0.285
+51208287689,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/sets,a first,58.142,222.969,0.261
+51208287689,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/sets,b first,57.318,223.897,0.256
+51208287689,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/sets,c first,55.003,220.315,0.250
+51208287689,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,insert 8 tree,333.778,484.712,0.689
+51208287689,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,insert 64 tree,3355.384,5994.012,0.560
+51208287689,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,insert 512 tree,57790.328,61913.891,0.933
+51208287689,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,insert 4096 tree,613220.375,647778.532,0.947
+51208287689,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,insert 32768 tree,7341603.750,7972347.000,0.921
+51208287689,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,lookup 8 tree,53.200,114.163,0.466
+51208287689,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,lookup 64 tree,739.997,1880.542,0.394
+51208287689,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,lookup 512 tree,36884.610,37047.544,0.996
+51208287689,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,lookup 4096 tree,404157.438,416308.344,0.971
+51208287689,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,lookup 32768 tree,4989717.062,5551023.875,0.899
+51208287689,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,scan 8 tree,4.884,20.546,0.238
+51208287689,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,scan 64 tree,30.210,79.892,0.378
+51208287689,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,scan 512 tree,355.316,779.461,0.456
+51208287689,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,scan 4096 tree,3353.737,6716.811,0.499
+51208287689,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,scan 32768 tree,41490.571,56430.856,0.735
+51208287689,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,drain 8 tree,42.614,69.062,0.617
+51208287689,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,drain 64 tree,550.949,714.340,0.771
+51208287689,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,drain 512 tree,10718.109,13066.625,0.820
+51208287689,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,drain 4096 tree,134799.000,209257.438,0.644
+51208287689,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,drain 32768 tree,858166.000,995894.000,0.862
+51208287689,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,insert 64 tree,538.885,1211.430,0.445
+51208287689,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,insert 512 tree,7546.191,11408.711,0.661
+51208287689,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,insert 4096 tree,123246.813,172232.219,0.716
+51208287689,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,insert 32768 tree,1395703.750,1852819.250,0.753
+51208287689,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,lookup 64 tree,145.934,287.808,0.507
+51208287689,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,lookup 512 tree,4056.866,7005.127,0.579
+51208287689,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,lookup 4096 tree,85103.117,122134.383,0.697
+51208287689,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,lookup 32768 tree,1242251.875,1574632.875,0.789
+51208287689,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,scan 64 tree,15.899,79.277,0.201
+51208287689,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,scan 512 tree,299.078,776.217,0.385
+51208287689,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,scan 4096 tree,2634.244,6660.910,0.395
+51208287689,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,scan 32768 tree,24592.570,55366.758,0.444
+51208287689,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,drain 64 tree,79.866,157.605,0.507
+51208287689,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,drain 512 tree,1658.961,2670.812,0.621
+51208287689,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,drain 4096 tree,19572.000,31298.875,0.625
+51208287689,ubuntu-24.04-11,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,drain 32768 tree,168569.250,265276.250,0.635
+51208287689,ubuntu-24.04-15,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/cancellation,primary answers,64.465,212.774,0.303
+51208287689,ubuntu-24.04-15,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/cancellation,backup answers late,67.982,198.283,0.343
+51208287689,ubuntu-24.04-15,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/cancellation,primary closed,66.732,213.577,0.312
+51208287689,ubuntu-24.04-15,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/cancellation,neither answers,62.713,201.301,0.312
+51208287689,ubuntu-24.04-15,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/cancellation,invalid text,62.733,206.842,0.303
+51208287689,ubuntu-24.04-15,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/cancellation,first close fails,62.403,204.948,0.304
+51208287689,ubuntu-24.04-15,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/cancellation,second close fails,63.048,203.108,0.310
+51208287689,ubuntu-24.04-15,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/cancellation,both closes fail,65.132,206.392,0.316
+51208287689,ubuntu-24.04-15,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/cancellation,backup missing,8.410,13.091,0.642
+51208287689,ubuntu-24.04-15,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/cancellation,"backup denied, close fails",9.517,13.491,0.705
+51208287689,ubuntu-24.04-15,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/cancellation,primary denied,5.277,7.908,0.667
+51208287689,ubuntu-24.04-15,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/fault,tick first,59.040,202.185,0.292
+51208287689,ubuntu-24.04-15,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/fault,pause first,39.150,165.793,0.236
+51208287689,ubuntu-24.04-15,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/host_fault,pause first,22.390,100.900,0.222
+51208287689,ubuntu-24.04-15,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/host_fault,tick first,35.789,115.851,0.309
+51208287689,ubuntu-24.04-15,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/nested_fault,tick first,66.380,197.442,0.336
+51208287689,ubuntu-24.04-15,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/nested_fault,pause first,45.578,163.569,0.279
+51208287689,ubuntu-24.04-15,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/sets,a first,59.203,223.871,0.264
+51208287689,ubuntu-24.04-15,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/sets,b first,59.483,224.712,0.265
+51208287689,ubuntu-24.04-15,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/sets,c first,56.467,223.296,0.253
+51208287689,ubuntu-24.04-15,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,insert 8 tree,347.278,488.920,0.710
+51208287689,ubuntu-24.04-15,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,insert 64 tree,3419.123,6111.198,0.559
+51208287689,ubuntu-24.04-15,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,insert 512 tree,58685.496,63914.688,0.918
+51208287689,ubuntu-24.04-15,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,insert 4096 tree,609230.843,674042.281,0.904
+51208287689,ubuntu-24.04-15,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,insert 32768 tree,6698280.500,7593369.000,0.882
+51208287689,ubuntu-24.04-15,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,lookup 8 tree,54.474,119.567,0.456
+51208287689,ubuntu-24.04-15,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,lookup 64 tree,765.369,1949.247,0.393
+51208287689,ubuntu-24.04-15,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,lookup 512 tree,37752.225,36482.914,1.035
+51208287689,ubuntu-24.04-15,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,lookup 4096 tree,415117.421,422532.351,0.982
+51208287689,ubuntu-24.04-15,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,lookup 32768 tree,5150199.000,5716635.562,0.901
+51208287689,ubuntu-24.04-15,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,scan 8 tree,4.919,21.258,0.231
+51208287689,ubuntu-24.04-15,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,scan 64 tree,30.959,82.316,0.376
+51208287689,ubuntu-24.04-15,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,scan 512 tree,366.928,794.788,0.462
+51208287689,ubuntu-24.04-15,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,scan 4096 tree,3407.049,6900.010,0.494
+51208287689,ubuntu-24.04-15,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,scan 32768 tree,42217.535,57711.402,0.732
+51208287689,ubuntu-24.04-15,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,drain 8 tree,42.802,73.547,0.582
+51208287689,ubuntu-24.04-15,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,drain 64 tree,692.395,873.351,0.793
+51208287689,ubuntu-24.04-15,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,drain 512 tree,9970.140,11621.074,0.858
+51208287689,ubuntu-24.04-15,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,drain 4096 tree,129502.250,157254.344,0.824
+51208287689,ubuntu-24.04-15,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,drain 32768 tree,847952.250,1190196.500,0.712
+51208287689,ubuntu-24.04-15,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,insert 64 tree,581.395,1234.668,0.471
+51208287689,ubuntu-24.04-15,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,insert 512 tree,7966.609,11830.094,0.673
+51208287689,ubuntu-24.04-15,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,insert 4096 tree,128412.781,177619.469,0.723
+51208287689,ubuntu-24.04-15,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,insert 32768 tree,1416730.750,1937994.750,0.731
+51208287689,ubuntu-24.04-15,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,lookup 64 tree,160.109,297.616,0.538
+51208287689,ubuntu-24.04-15,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,lookup 512 tree,4117.137,7549.293,0.545
+51208287689,ubuntu-24.04-15,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,lookup 4096 tree,86732.492,124117.524,0.699
+51208287689,ubuntu-24.04-15,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,lookup 32768 tree,1264072.250,1604740.500,0.788
+51208287689,ubuntu-24.04-15,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,scan 64 tree,16.386,81.030,0.202
+51208287689,ubuntu-24.04-15,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,scan 512 tree,294.365,782.131,0.376
+51208287689,ubuntu-24.04-15,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,scan 4096 tree,2769.531,6932.819,0.399
+51208287689,ubuntu-24.04-15,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,scan 32768 tree,25575.957,57646.398,0.444
+51208287689,ubuntu-24.04-15,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,drain 64 tree,81.342,159.538,0.510
+51208287689,ubuntu-24.04-15,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,drain 512 tree,1692.996,2667.391,0.635
+51208287689,ubuntu-24.04-15,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,drain 4096 tree,19567.000,30223.125,0.647
+51208287689,ubuntu-24.04-15,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,drain 32768 tree,184680.500,278160.250,0.664
+51208287689,ubuntu-24.04-17,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/cancellation,primary answers,66.612,217.620,0.306
+51208287689,ubuntu-24.04-17,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/cancellation,backup answers late,72.606,211.810,0.343
+51208287689,ubuntu-24.04-17,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/cancellation,primary closed,69.645,217.300,0.321
+51208287689,ubuntu-24.04-17,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/cancellation,neither answers,67.699,213.817,0.317
+51208287689,ubuntu-24.04-17,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/cancellation,invalid text,64.537,217.756,0.296
+51208287689,ubuntu-24.04-17,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/cancellation,first close fails,66.042,217.231,0.304
+51208287689,ubuntu-24.04-17,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/cancellation,second close fails,68.279,215.714,0.317
+51208287689,ubuntu-24.04-17,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/cancellation,both closes fail,67.975,216.288,0.314
+51208287689,ubuntu-24.04-17,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/cancellation,backup missing,9.051,13.742,0.659
+51208287689,ubuntu-24.04-17,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/cancellation,"backup denied, close fails",9.562,14.293,0.669
+51208287689,ubuntu-24.04-17,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/cancellation,primary denied,6.353,8.598,0.739
+51208287689,ubuntu-24.04-17,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/fault,tick first,60.800,207.269,0.293
+51208287689,ubuntu-24.04-17,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/fault,pause first,41.126,169.004,0.243
+51208287689,ubuntu-24.04-17,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/host_fault,pause first,24.078,107.194,0.225
+51208287689,ubuntu-24.04-17,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/host_fault,tick first,39.516,122.310,0.323
+51208287689,ubuntu-24.04-17,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/nested_fault,tick first,69.453,211.358,0.329
+51208287689,ubuntu-24.04-17,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/nested_fault,pause first,48.210,172.715,0.279
+51208287689,ubuntu-24.04-17,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/sets,a first,62.615,238.652,0.262
+51208287689,ubuntu-24.04-17,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/sets,b first,61.734,238.317,0.259
+51208287689,ubuntu-24.04-17,AMD EPYC 9V45 96-Core Processor,18,coroutines,measure/sets,c first,58.894,234.236,0.251
+51208287689,ubuntu-24.04-17,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,insert 8 tree,349.563,514.622,0.679
+51208287689,ubuntu-24.04-17,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,insert 64 tree,3588.901,6339.577,0.566
+51208287689,ubuntu-24.04-17,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,insert 512 tree,60057.484,66812.067,0.899
+51208287689,ubuntu-24.04-17,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,insert 4096 tree,638197.906,690594.187,0.924
+51208287689,ubuntu-24.04-17,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,insert 32768 tree,9559442.500,11252109.500,0.850
+51208287689,ubuntu-24.04-17,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,lookup 8 tree,56.752,121.412,0.467
+51208287689,ubuntu-24.04-17,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,lookup 64 tree,796.147,2036.110,0.391
+51208287689,ubuntu-24.04-17,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,lookup 512 tree,39428.552,38298.460,1.030
+51208287689,ubuntu-24.04-17,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,lookup 4096 tree,423774.664,451428.774,0.939
+51208287689,ubuntu-24.04-17,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,lookup 32768 tree,5217917.062,5876144.375,0.888
+51208287689,ubuntu-24.04-17,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,scan 8 tree,5.127,22.069,0.232
+51208287689,ubuntu-24.04-17,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,scan 64 tree,32.020,85.971,0.372
+51208287689,ubuntu-24.04-17,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,scan 512 tree,378.197,829.343,0.456
+51208287689,ubuntu-24.04-17,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,scan 4096 tree,3550.391,7137.470,0.497
+51208287689,ubuntu-24.04-17,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,scan 32768 tree,43556.598,61040.973,0.714
+51208287689,ubuntu-24.04-17,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,drain 8 tree,45.141,76.977,0.586
+51208287689,ubuntu-24.04-17,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,drain 64 tree,837.117,928.746,0.901
+51208287689,ubuntu-24.04-17,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,drain 512 tree,17270.754,18666.965,0.925
+51208287689,ubuntu-24.04-17,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,drain 4096 tree,174179.094,215363.406,0.809
+51208287689,ubuntu-24.04-17,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure,drain 32768 tree,1250392.000,1484876.500,0.842
+51208287689,ubuntu-24.04-17,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,insert 64 tree,588.074,1288.397,0.456
+51208287689,ubuntu-24.04-17,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,insert 512 tree,8111.977,12218.257,0.664
+51208287689,ubuntu-24.04-17,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,insert 4096 tree,135820.656,185885.625,0.731
+51208287689,ubuntu-24.04-17,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,insert 32768 tree,1505895.500,2029059.500,0.742
+51208287689,ubuntu-24.04-17,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,lookup 64 tree,175.198,306.838,0.571
+51208287689,ubuntu-24.04-17,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,lookup 512 tree,4225.060,7568.999,0.558
+51208287689,ubuntu-24.04-17,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,lookup 4096 tree,92433.383,131697.046,0.702
+51208287689,ubuntu-24.04-17,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,lookup 32768 tree,1335059.500,1722816.062,0.775
+51208287689,ubuntu-24.04-17,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,scan 64 tree,17.227,86.346,0.200
+51208287689,ubuntu-24.04-17,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,scan 512 tree,307.956,829.021,0.371
+51208287689,ubuntu-24.04-17,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,scan 4096 tree,2752.449,7256.049,0.379
+51208287689,ubuntu-24.04-17,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,scan 32768 tree,26036.012,59965.497,0.434
+51208287689,ubuntu-24.04-17,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,drain 64 tree,86.345,168.938,0.511
+51208287689,ubuntu-24.04-17,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,drain 512 tree,1845.097,3018.742,0.611
+51208287689,ubuntu-24.04-17,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,drain 4096 tree,21899.250,35065.156,0.625
+51208287689,ubuntu-24.04-17,AMD EPYC 9V45 96-Core Processor,18,ordered_maps,measure_u32,drain 32768 tree,202977.750,316196.750,0.642
+51208287689,ubuntu-24.04-arm-1,Neoverse-N2,18,coroutines,measure/cancellation,primary answers,125.562,369.469,0.340
+51208287689,ubuntu-24.04-arm-1,Neoverse-N2,18,coroutines,measure/cancellation,backup answers late,140.964,364.451,0.387
+51208287689,ubuntu-24.04-arm-1,Neoverse-N2,18,coroutines,measure/cancellation,primary closed,131.909,368.264,0.358
+51208287689,ubuntu-24.04-arm-1,Neoverse-N2,18,coroutines,measure/cancellation,neither answers,125.906,364.447,0.345
+51208287689,ubuntu-24.04-arm-1,Neoverse-N2,18,coroutines,measure/cancellation,invalid text,122.880,364.536,0.337
+51208287689,ubuntu-24.04-arm-1,Neoverse-N2,18,coroutines,measure/cancellation,first close fails,122.221,364.910,0.335
+51208287689,ubuntu-24.04-arm-1,Neoverse-N2,18,coroutines,measure/cancellation,second close fails,123.027,365.026,0.337
+51208287689,ubuntu-24.04-arm-1,Neoverse-N2,18,coroutines,measure/cancellation,both closes fail,122.230,365.397,0.335
+51208287689,ubuntu-24.04-arm-1,Neoverse-N2,18,coroutines,measure/cancellation,backup missing,18.186,20.171,0.902
+51208287689,ubuntu-24.04-arm-1,Neoverse-N2,18,coroutines,measure/cancellation,"backup denied, close fails",22.373,22.169,1.009
+51208287689,ubuntu-24.04-arm-1,Neoverse-N2,18,coroutines,measure/cancellation,primary denied,11.748,12.196,0.963
+51208287689,ubuntu-24.04-arm-1,Neoverse-N2,18,coroutines,measure/fault,tick first,96.315,325.909,0.296
+51208287689,ubuntu-24.04-arm-1,Neoverse-N2,18,coroutines,measure/fault,pause first,70.938,269.454,0.263
+51208287689,ubuntu-24.04-arm-1,Neoverse-N2,18,coroutines,measure/host_fault,pause first,46.311,156.572,0.296
+51208287689,ubuntu-24.04-arm-1,Neoverse-N2,18,coroutines,measure/host_fault,tick first,59.873,183.964,0.325
+51208287689,ubuntu-24.04-arm-1,Neoverse-N2,18,coroutines,measure/nested_fault,tick first,111.488,330.301,0.338
+51208287689,ubuntu-24.04-arm-1,Neoverse-N2,18,coroutines,measure/nested_fault,pause first,85.700,275.383,0.311
+51208287689,ubuntu-24.04-arm-1,Neoverse-N2,18,coroutines,measure/sets,a first,115.152,368.755,0.312
+51208287689,ubuntu-24.04-arm-1,Neoverse-N2,18,coroutines,measure/sets,b first,115.273,372.413,0.310
+51208287689,ubuntu-24.04-arm-1,Neoverse-N2,18,coroutines,measure/sets,c first,116.170,369.668,0.314
+51208287689,ubuntu-24.04-arm-1,Neoverse-N2,18,ordered_maps,measure,insert 8 tree,415.933,501.268,0.830
+51208287689,ubuntu-24.04-arm-1,Neoverse-N2,18,ordered_maps,measure,insert 64 tree,5022.246,5672.355,0.885
+51208287689,ubuntu-24.04-arm-1,Neoverse-N2,18,ordered_maps,measure,insert 512 tree,81417.188,90358.929,0.901
+51208287689,ubuntu-24.04-arm-1,Neoverse-N2,18,ordered_maps,measure,insert 4096 tree,911705.000,1024578.719,0.890
+51208287689,ubuntu-24.04-arm-1,Neoverse-N2,18,ordered_maps,measure,insert 32768 tree,16938936.000,17748395.500,0.954
+51208287689,ubuntu-24.04-arm-1,Neoverse-N2,18,ordered_maps,measure,lookup 8 tree,86.454,116.891,0.740
+51208287689,ubuntu-24.04-arm-1,Neoverse-N2,18,ordered_maps,measure,lookup 64 tree,1678.546,1877.108,0.894
+51208287689,ubuntu-24.04-arm-1,Neoverse-N2,18,ordered_maps,measure,lookup 512 tree,56213.296,60055.149,0.936
+51208287689,ubuntu-24.04-arm-1,Neoverse-N2,18,ordered_maps,measure,lookup 4096 tree,670477.625,703218.758,0.953
+51208287689,ubuntu-24.04-arm-1,Neoverse-N2,18,ordered_maps,measure,lookup 32768 tree,14609994.000,13883573.125,1.052
+51208287689,ubuntu-24.04-arm-1,Neoverse-N2,18,ordered_maps,measure,scan 8 tree,8.470,28.927,0.293
+51208287689,ubuntu-24.04-arm-1,Neoverse-N2,18,ordered_maps,measure,scan 64 tree,44.753,133.798,0.334
+51208287689,ubuntu-24.04-arm-1,Neoverse-N2,18,ordered_maps,measure,scan 512 tree,722.709,1103.804,0.655
+51208287689,ubuntu-24.04-arm-1,Neoverse-N2,18,ordered_maps,measure,scan 4096 tree,7785.699,10255.417,0.759
+51208287689,ubuntu-24.04-arm-1,Neoverse-N2,18,ordered_maps,measure,scan 32768 tree,103941.125,119532.930,0.870
+51208287689,ubuntu-24.04-arm-1,Neoverse-N2,18,ordered_maps,measure,drain 8 tree,92.971,133.531,0.696
+51208287689,ubuntu-24.04-arm-1,Neoverse-N2,18,ordered_maps,measure,drain 64 tree,766.133,990.362,0.774
+51208287689,ubuntu-24.04-arm-1,Neoverse-N2,18,ordered_maps,measure,drain 512 tree,11744.657,14316.047,0.820
+51208287689,ubuntu-24.04-arm-1,Neoverse-N2,18,ordered_maps,measure,drain 4096 tree,178662.250,214501.594,0.833
+51208287689,ubuntu-24.04-arm-1,Neoverse-N2,18,ordered_maps,measure,drain 32768 tree,2338480.000,2723347.000,0.859
+51208287689,ubuntu-24.04-arm-1,Neoverse-N2,18,ordered_maps,measure_u32,insert 64 tree,734.215,1548.225,0.474
+51208287689,ubuntu-24.04-arm-1,Neoverse-N2,18,ordered_maps,measure_u32,insert 512 tree,11332.031,17913.336,0.633
+51208287689,ubuntu-24.04-arm-1,Neoverse-N2,18,ordered_maps,measure_u32,insert 4096 tree,178931.000,234440.531,0.763
+51208287689,ubuntu-24.04-arm-1,Neoverse-N2,18,ordered_maps,measure_u32,insert 32768 tree,1668888.000,2241220.250,0.745
+51208287689,ubuntu-24.04-arm-1,Neoverse-N2,18,ordered_maps,measure_u32,lookup 64 tree,333.832,522.659,0.639
+51208287689,ubuntu-24.04-arm-1,Neoverse-N2,18,ordered_maps,measure_u32,lookup 512 tree,6648.039,10727.650,0.620
+51208287689,ubuntu-24.04-arm-1,Neoverse-N2,18,ordered_maps,measure_u32,lookup 4096 tree,126575.062,163687.085,0.773
+51208287689,ubuntu-24.04-arm-1,Neoverse-N2,18,ordered_maps,measure_u32,lookup 32768 tree,1404497.500,1807350.750,0.777
+51208287689,ubuntu-24.04-arm-1,Neoverse-N2,18,ordered_maps,measure_u32,scan 64 tree,37.325,127.826,0.292
+51208287689,ubuntu-24.04-arm-1,Neoverse-N2,18,ordered_maps,measure_u32,scan 512 tree,532.630,1059.477,0.503
+51208287689,ubuntu-24.04-arm-1,Neoverse-N2,18,ordered_maps,measure_u32,scan 4096 tree,4771.102,9217.019,0.518
+51208287689,ubuntu-24.04-arm-1,Neoverse-N2,18,ordered_maps,measure_u32,scan 32768 tree,50403.875,79081.996,0.637
+51208287689,ubuntu-24.04-arm-1,Neoverse-N2,18,ordered_maps,measure_u32,drain 64 tree,112.246,271.773,0.413
+51208287689,ubuntu-24.04-arm-1,Neoverse-N2,18,ordered_maps,measure_u32,drain 512 tree,2920.312,4572.351,0.639
+51208287689,ubuntu-24.04-arm-1,Neoverse-N2,18,ordered_maps,measure_u32,drain 4096 tree,33799.000,52272.125,0.647
+51208287689,ubuntu-24.04-arm-1,Neoverse-N2,18,ordered_maps,measure_u32,drain 32768 tree,299550.000,456793.000,0.656
+51208287689,ubuntu-24.04-arm-2,Neoverse-N2,18,coroutines,measure/cancellation,primary answers,125.962,369.235,0.341
+51208287689,ubuntu-24.04-arm-2,Neoverse-N2,18,coroutines,measure/cancellation,backup answers late,141.120,360.875,0.391
+51208287689,ubuntu-24.04-arm-2,Neoverse-N2,18,coroutines,measure/cancellation,primary closed,131.721,369.050,0.357
+51208287689,ubuntu-24.04-arm-2,Neoverse-N2,18,coroutines,measure/cancellation,neither answers,126.278,364.507,0.346
+51208287689,ubuntu-24.04-arm-2,Neoverse-N2,18,coroutines,measure/cancellation,invalid text,123.142,364.344,0.338
+51208287689,ubuntu-24.04-arm-2,Neoverse-N2,18,coroutines,measure/cancellation,first close fails,121.719,364.827,0.334
+51208287689,ubuntu-24.04-arm-2,Neoverse-N2,18,coroutines,measure/cancellation,second close fails,122.536,365.276,0.335
+51208287689,ubuntu-24.04-arm-2,Neoverse-N2,18,coroutines,measure/cancellation,both closes fail,122.712,364.976,0.336
+51208287689,ubuntu-24.04-arm-2,Neoverse-N2,18,coroutines,measure/cancellation,backup missing,18.312,20.420,0.897
+51208287689,ubuntu-24.04-arm-2,Neoverse-N2,18,coroutines,measure/cancellation,"backup denied, close fails",22.303,22.529,0.990
+51208287689,ubuntu-24.04-arm-2,Neoverse-N2,18,coroutines,measure/cancellation,primary denied,11.694,12.118,0.965
+51208287689,ubuntu-24.04-arm-2,Neoverse-N2,18,coroutines,measure/fault,tick first,96.332,326.203,0.295
+51208287689,ubuntu-24.04-arm-2,Neoverse-N2,18,coroutines,measure/fault,pause first,71.980,270.395,0.266
+51208287689,ubuntu-24.04-arm-2,Neoverse-N2,18,coroutines,measure/host_fault,pause first,46.569,156.454,0.298
+51208287689,ubuntu-24.04-arm-2,Neoverse-N2,18,coroutines,measure/host_fault,tick first,59.825,183.714,0.326
+51208287689,ubuntu-24.04-arm-2,Neoverse-N2,18,coroutines,measure/nested_fault,tick first,110.334,331.125,0.333
+51208287689,ubuntu-24.04-arm-2,Neoverse-N2,18,coroutines,measure/nested_fault,pause first,85.513,274.514,0.312
+51208287689,ubuntu-24.04-arm-2,Neoverse-N2,18,coroutines,measure/sets,a first,114.906,368.394,0.312
+51208287689,ubuntu-24.04-arm-2,Neoverse-N2,18,coroutines,measure/sets,b first,115.248,367.406,0.314
+51208287689,ubuntu-24.04-arm-2,Neoverse-N2,18,coroutines,measure/sets,c first,115.728,370.866,0.312
+51208287689,ubuntu-24.04-arm-2,Neoverse-N2,18,ordered_maps,measure,insert 8 tree,406.440,488.371,0.832
+51208287689,ubuntu-24.04-arm-2,Neoverse-N2,18,ordered_maps,measure,insert 64 tree,5024.680,5659.447,0.888
+51208287689,ubuntu-24.04-arm-2,Neoverse-N2,18,ordered_maps,measure,insert 512 tree,80766.938,89901.602,0.898
+51208287689,ubuntu-24.04-arm-2,Neoverse-N2,18,ordered_maps,measure,insert 4096 tree,925166.000,1028946.532,0.899
+51208287689,ubuntu-24.04-arm-2,Neoverse-N2,18,ordered_maps,measure,insert 32768 tree,14597258.000,16234389.000,0.899
+51208287689,ubuntu-24.04-arm-2,Neoverse-N2,18,ordered_maps,measure,lookup 8 tree,86.119,115.407,0.746
+51208287689,ubuntu-24.04-arm-2,Neoverse-N2,18,ordered_maps,measure,lookup 64 tree,1686.110,1893.609,0.890
+51208287689,ubuntu-24.04-arm-2,Neoverse-N2,18,ordered_maps,measure,lookup 512 tree,56146.625,60116.192,0.934
+51208287689,ubuntu-24.04-arm-2,Neoverse-N2,18,ordered_maps,measure,lookup 4096 tree,670350.562,705370.539,0.950
+51208287689,ubuntu-24.04-arm-2,Neoverse-N2,18,ordered_maps,measure,lookup 32768 tree,14423247.000,15024894.938,0.960
+51208287689,ubuntu-24.04-arm-2,Neoverse-N2,18,ordered_maps,measure,scan 8 tree,7.993,28.919,0.276
+51208287689,ubuntu-24.04-arm-2,Neoverse-N2,18,ordered_maps,measure,scan 64 tree,44.654,132.734,0.336
+51208287689,ubuntu-24.04-arm-2,Neoverse-N2,18,ordered_maps,measure,scan 512 tree,723.428,1100.485,0.657
+51208287689,ubuntu-24.04-arm-2,Neoverse-N2,18,ordered_maps,measure,scan 4096 tree,7756.113,10253.360,0.756
+51208287689,ubuntu-24.04-arm-2,Neoverse-N2,18,ordered_maps,measure,scan 32768 tree,102885.813,118099.508,0.871
+51208287689,ubuntu-24.04-arm-2,Neoverse-N2,18,ordered_maps,measure,drain 8 tree,91.823,130.296,0.705
+51208287689,ubuntu-24.04-arm-2,Neoverse-N2,18,ordered_maps,measure,drain 64 tree,707.992,934.755,0.757
+51208287689,ubuntu-24.04-arm-2,Neoverse-N2,18,ordered_maps,measure,drain 512 tree,9541.500,12039.520,0.793
+51208287689,ubuntu-24.04-arm-2,Neoverse-N2,18,ordered_maps,measure,drain 4096 tree,135425.250,167204.094,0.810
+51208287689,ubuntu-24.04-arm-2,Neoverse-N2,18,ordered_maps,measure,drain 32768 tree,1630252.000,1988776.750,0.820
+51208287689,ubuntu-24.04-arm-2,Neoverse-N2,18,ordered_maps,measure_u32,insert 64 tree,710.699,1518.854,0.468
+51208287689,ubuntu-24.04-arm-2,Neoverse-N2,18,ordered_maps,measure_u32,insert 512 tree,10944.218,17639.953,0.620
+51208287689,ubuntu-24.04-arm-2,Neoverse-N2,18,ordered_maps,measure_u32,insert 4096 tree,176354.500,231101.656,0.763
+51208287689,ubuntu-24.04-arm-2,Neoverse-N2,18,ordered_maps,measure_u32,insert 32768 tree,1671586.000,2243953.500,0.745
+51208287689,ubuntu-24.04-arm-2,Neoverse-N2,18,ordered_maps,measure_u32,lookup 64 tree,331.602,521.547,0.636
+51208287689,ubuntu-24.04-arm-2,Neoverse-N2,18,ordered_maps,measure_u32,lookup 512 tree,6633.399,10705.546,0.620
+51208287689,ubuntu-24.04-arm-2,Neoverse-N2,18,ordered_maps,measure_u32,lookup 4096 tree,126161.688,163579.672,0.771
+51208287689,ubuntu-24.04-arm-2,Neoverse-N2,18,ordered_maps,measure_u32,lookup 32768 tree,1403299.500,1816968.188,0.772
+51208287689,ubuntu-24.04-arm-2,Neoverse-N2,18,ordered_maps,measure_u32,scan 64 tree,37.430,127.028,0.295
+51208287689,ubuntu-24.04-arm-2,Neoverse-N2,18,ordered_maps,measure_u32,scan 512 tree,532.350,1058.798,0.503
+51208287689,ubuntu-24.04-arm-2,Neoverse-N2,18,ordered_maps,measure_u32,scan 4096 tree,4768.465,9202.068,0.518
+51208287689,ubuntu-24.04-arm-2,Neoverse-N2,18,ordered_maps,measure_u32,scan 32768 tree,50223.969,78878.454,0.637
+51208287689,ubuntu-24.04-arm-2,Neoverse-N2,18,ordered_maps,measure_u32,drain 64 tree,116.429,260.406,0.447
+51208287689,ubuntu-24.04-arm-2,Neoverse-N2,18,ordered_maps,measure_u32,drain 512 tree,2899.532,4513.008,0.642
+51208287689,ubuntu-24.04-arm-2,Neoverse-N2,18,ordered_maps,measure_u32,drain 4096 tree,32373.000,51597.031,0.627
+51208287689,ubuntu-24.04-arm-2,Neoverse-N2,18,ordered_maps,measure_u32,drain 32768 tree,301122.000,462597.000,0.651

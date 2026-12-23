@@ -47,20 +47,25 @@ and the number of machines.
 
 12 of the 4,266 ratios are over 1.2:
 
-- **A lookup in a map of 512 texts, open.** `ordered_maps`, `lookup 512 tree`, takes
-  1.20 to 1.21 on all three EPYC 9V45. It is not far below on the EPYC 9V74 and the
-  Xeon 8573C, 1.17 to 1.20 as the mean of four places, and on the EPYC 7763 and the Xeon
-  8370C, 1.15 to 1.16. On the Xeon 6975P-C it takes 0.98 and on the Neoverse-N2 0.87.
-  With keys of the type `u32` the same lookup takes 0.50 to 0.67.
+- **A lookup in a map of 512 texts, repaired since.** `ordered_maps`, `lookup 512 tree`,
+  took 1.20 to 1.21 on all three EPYC 9V45, and as the mean of four places 1.17 to 1.20 on
+  the EPYC 9V74 and the Xeon 8573C. It takes 1.00 to 1.04 on the EPYC 9V45 now
+  ([the order of two texts](#the-order-of-two-texts)). With keys of the type `u32` the same
+  lookup took 0.50 to 0.67 already.
 - **Sorted records.** `stable_ordering`, `same sorted/1024`, 1.21 to 1.25 on three
   machines. It is one walk over 1,024 records, whose time depends on the place of the
   code in both languages. The mean of four places is 0.94 to 1.11 on 30 machines.
 - **Calls of one to three nanoseconds.** `owned_fold`, `empty` at 1.21 and 1.24 and
   `overflow-2/256` at 1.23, and three searches in an empty vector at 1.22 to 1.29 on two
   EPYC 9V45. At four places the first is 1.06 to 1.18 on four machines and the second
-  0.97 to 1.09 on twelve. The searches take 0.69 to 0.82 on two other processors.
+  0.97 to 1.09 on twelve. The searches take 0.69 to 0.82 on two other processors, and 1.01
+  to 1.09 on seven EPYC 9V45 ([every place](searches.csv)).
 - **One search in a million values**, `first_equal/1048576-random`, 1.32 on one EPYC
-  9V45, and 1.14 and 0.95 on the two others.
+  9V45, and 1.14 and 0.95 on the two others. At four places it takes 0.95 to 1.03 on seven.
+
+`ordered_maps` and `coroutines` were timed again on 23 December with the code that they have
+now, on 13 machines of six processors, five of them EPYC 9V45 (`51208287689`). None of the 728
+ratios is over 1.2, and the highest is 1.05.
 
 [Every case](exit.csv), and [the cases at four places](hidden.csv), the last two runs in
 it, `51155615701` and `51157261169`.
@@ -164,6 +169,37 @@ Two wider rules were rejected:
   made LLVM choose the next half by a branch, and `lower_bound/8-random` went from 0.78
   to 1.95.
 
+## The order of two texts
+
+A lookup in a map of 512 texts was the one case that stayed over 1.2 on every machine of a
+processor. Each comparison asked whether there are bytes to compare, called `memcmp`, and
+branched again on its answer. The loop of the search read the address of its key again for
+every text. Compiled code now calls `memcmp` for every pair and takes the order of the
+lengths, if it needs it, without a branch, as Rust does (oracle, section 16.657).
+
+Means of four places over Rust's, `lookup 512 tree`, with Clang 18:
+
+| Processor | machines | before | one path | weighted | guarded |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| EPYC 9V45 | 7 | 1.16 to 1.17 | 1.03 to 1.04 | 1.11 to 1.13 | 1.11 to 1.13 |
+| EPYC 9V74 | 8 | 1.16 to 1.19 | 1.04 to 1.06 | 1.08 to 1.11 | 1.13 to 1.15 |
+| EPYC 7763 | 4 | 1.15 | 1.04 | 1.08 | 1.12 |
+| Xeon 8573C | 3 | 1.17 | 1.04 | 1.04 | 1.04 |
+| Xeon 6975P-C | 5 | 0.98 to 0.99 | 0.94 to 0.95 | 0.88 | 0.94 |
+| Neoverse-N2 | 5 | 0.87 | 0.93 to 0.94 | 0.98 | 0.87 |
+| Neoverse-V3 | 1 | 0.89 | 0.91 | – | – |
+
+Both rejected forms branch after `memcmp`, with a weight. Without one LLVM makes the same
+code of it as of the select. "Guarded" also asks first whether there are bytes to compare.
+The highest mean of the seven cases that were timed is 1.07 with one path, 1.13 with the
+weighted form, 1.15 with the guarded one and 1.19 before.
+
+One path costs the Arm machines something. On the Neoverse-N2 `lookup 64` went from 0.73 to
+0.89 and `lookup 32768` from between 0.87 and 0.90 to between 0.96 and 0.98.
+
+[Every form, case, place and machine](texts.csv), from the runs `51190995215`, `51206585306` and
+`51207474519`.
+
 ## On an Apple M2
 
 The machine of the first measurement, 22 December 2026, Apple Clang 21, Rust 1.97.1,
@@ -201,8 +237,6 @@ cell can be written through (finding RB39, open).
 - An Apple machine other than that M2. Of two hosted ones one was cancelled. The other
   is virtual, and its trials of one case lie up to three times apart in both languages,
   so nothing is taken from them (`51132600731`).
-- The lookup in 512 texts and the searches in an empty vector at four places on an EPYC
-  9V45.
 - The Xeon 8370C and the EPYC 9V45 at four places for `partition` and the rotation with
   the weights.
 

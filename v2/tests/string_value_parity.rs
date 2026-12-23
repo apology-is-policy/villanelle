@@ -151,6 +151,17 @@ fn accepted_literal_spellings_round_trip_to_the_same_value() {
     }
 }
 
+fn samples() -> String {
+    let samples: Vec<_> = KEYS
+        .iter()
+        .map(|s| {
+            let escaped: String = s.bytes().map(|b| format!("\\x{b:02x}")).collect();
+            format!("{{\"{escaped}\", {}}}", s.len())
+        })
+        .collect();
+    samples.join(",\n")
+}
+
 const DRIVER: &str = r#"
 #include "strings.h"
 #include <assert.h>
@@ -198,16 +209,9 @@ int main(void) {
 #[test]
 fn native_abi_uses_original_bytes_for_owned_clones_equality_and_sorted_map_keys() {
     let typed = villanelle_v2::load_surface(&program()).unwrap();
-    let samples: Vec<_> = KEYS
-        .iter()
-        .map(|s| {
-            let escaped: String = s.bytes().map(|b| format!("\\x{b:02x}")).collect();
-            format!("{{\"{escaped}\", {}}}", s.len())
-        })
-        .collect();
     let updated = KEYS.iter().position(|k| *k == "a\0z").unwrap();
     let host = DRIVER
-        .replace("KEY_BYTES", &samples.join(",\n"))
+        .replace("KEY_BYTES", &samples())
         .replace("REPLACED_INDEX", &updated.to_string());
     let dir = std::env::temp_dir().join(format!("vn2_string_values_{}", std::process::id()));
     fs::create_dir_all(&dir).unwrap();
@@ -251,4 +255,71 @@ fn native_abi_uses_original_bytes_for_owned_clones_equality_and_sorted_map_keys(
         }
     }
     fs::remove_dir_all(dir).unwrap();
+}
+
+/// The order of two texts compares their bytes as far as the shorter one goes and
+/// takes the lengths after that. An empty text may have no address, and compiled
+/// code gives that to `memcmp` with a length of zero. Each text ends where its
+/// allocation ends, so the sanitizer sees a comparison that goes too far.
+#[test]
+fn a_map_orders_an_empty_text_without_an_address_and_reads_no_text_too_far_rb38() {
+    let typed =
+        villanelle_v2::load_surface(include_str!("string_value_parity/order.rails")).unwrap();
+    let host = include_str!("string_value_parity/order.c").replace("KEY_BYTES", &samples());
+    let dir = std::env::temp_dir().join(format!("vn2_string_order_{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("host.c"), host).unwrap();
+    for bits in [32, 64] {
+        // Clang's sanitizer needs this attribute on functions from an LLVM input.
+        let ir = codegen::emit_llvm(&typed, bits).unwrap();
+        let ir: String = ir
+            .lines()
+            .map(|line| match line.strip_suffix(" {") {
+                Some(head) if line.starts_with("define ") => {
+                    format!("{head} sanitize_address {{\n")
+                }
+                _ => format!("{line}\n"),
+            })
+            .collect();
+        fs::write(dir.join("strings.ll"), ir).unwrap();
+        fs::write(dir.join("strings.h"), codegen::emit_c_header(&typed, bits)).unwrap();
+        for level in ["-O0", "-O2"] {
+            let built = Command::new("clang")
+                .current_dir(&dir)
+                .args([level, "-std=c11", "-Wall", "-Wextra", "-Werror"])
+                .args(["-Wno-override-module", "-fsanitize=address"])
+                .args(["strings.ll", "host.c", "-o", "host"])
+                .output()
+                .unwrap();
+            assert!(
+                built.status.success(),
+                "usize {bits} {level}: {}",
+                String::from_utf8_lossy(&built.stderr)
+            );
+            let ran = Command::new(dir.join("host")).output().unwrap();
+            assert!(
+                ran.status.success(),
+                "usize {bits} {level}: {}",
+                String::from_utf8_lossy(&ran.stderr)
+            );
+        }
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+/// A branch around `memcmp` and another one after it made a lookup in a map of
+/// 512 texts 1.15 to 1.21 times as long as Rust's on four x86-64 processors
+/// (`experiments/phase_four`).
+#[test]
+fn the_order_of_two_texts_is_found_on_one_path_rb38() {
+    let typed =
+        villanelle_v2::load_surface(include_str!("string_value_parity/order.rails")).unwrap();
+    for bits in [32, 64] {
+        let ir = codegen::emit_llvm(&typed, bits).unwrap();
+        let (_, body) = ir.split_once("i32 @vn2_str_cmp(ptr %a, ptr %b)").unwrap();
+        let (body, _) = body.split_once("\n}").unwrap();
+        assert_eq!(body.matches("call i32 @memcmp(").count(), 1, "{bits} bits");
+        assert_eq!(body.matches("\n  ret ").count(), 1, "{bits} bits");
+        assert!(!body.contains("\n  br "), "{bits} bits:{body}");
+    }
 }

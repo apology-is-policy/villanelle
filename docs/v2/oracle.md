@@ -22705,6 +22705,56 @@ means of the others lie between 1.00 and 1.01. The M2 is not timed yet.
 
 The code asked no question of the specification.
 
+### 16.657 The order of two texts is found on one path, 23 December 2026
+
+A lookup in a map of 512 texts took 1.15 to 1.21 times as long as in Rust on four
+x86-64 processors (finding RB38). A search compares its key with one text after another.
+Each comparison asked first whether the shorter text has any bytes, then called `memcmp`,
+and then branched again on what that gave. The two branches kept the address of the key
+out of the registers: the loop read it again for every text.
+
+Compiled code now calls `memcmp` for every pair, over the length of the shorter text. If
+that gives 0, the order is that of the lengths, chosen without a branch. Rust does the same.
+
+With no bytes to compare, `memcmp` gives 0 and reads nothing. The addresses do not matter
+then, and an empty text from a host may have none. The C standard does not define the call for
+a null pointer. The documentation of Rust's `core` library says that Rust relies on it, with
+no bytes to compare, and so does this.
+
+**Tests.** `v2/tests/string_value_parity.rs`, at both widths and both levels:
+
+- `a_map_orders_an_empty_text_without_an_address_and_reads_no_text_too_far_rb38` puts every
+  pair of 20 keys into a map and looks each of the 20 up, 8,000 lookups. One key is
+  empty and has no address. Each other text ends where its allocation ends, under the
+  address sanitizer. Eight changes to the comparison, each made alone, fail it. Two of them
+  read past a text.
+- `the_order_of_two_texts_is_found_on_one_path_rb38` holds the form: one call, one return
+  and no branch.
+
+**Time.** Means of four places of the code over Rust's, `lookup 512`, on 33 machines with
+Clang 18 (`experiments/phase_four`, which has the other cases):
+
+| Processor | machines | before | one path | weighted | guarded |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| EPYC 9V45 | 7 | 1.16 to 1.17 | 1.03 to 1.04 | 1.11 to 1.13 | 1.11 to 1.13 |
+| EPYC 9V74 | 8 | 1.16 to 1.19 | 1.04 to 1.06 | 1.08 to 1.11 | 1.13 to 1.15 |
+| EPYC 7763 | 4 | 1.15 | 1.04 | 1.08 | 1.12 |
+| Xeon 8573C | 3 | 1.17 | 1.04 | 1.04 | 1.04 |
+| Xeon 6975P-C | 5 | 0.98 to 0.99 | 0.94 to 0.95 | 0.88 | 0.94 |
+| Neoverse-N2 | 5 | 0.87 | 0.93 to 0.94 | 0.98 | 0.87 |
+| Neoverse-V3 | 1 | 0.89 | 0.91 | – | – |
+
+"Weighted" and "guarded" are two other forms, timed on 21 of the machines and rejected. Both
+branch after `memcmp`, with a weight, since LLVM turns a branch without one into the
+select. "Guarded" also asks first whether there are bytes to compare.
+
+Over lookups in 8 to 32,768 texts and insertions of 512 and 4,096, the highest mean is 1.07
+with one path, 1.13 with the weighted form, 1.15 with the guarded one and 1.19 before. One
+path is not the fastest everywhere. On the Neoverse-N2 a lookup in 64 texts takes 1.22 times as
+long as before and one in 512 takes 1.07 times, which is 0.89 and 0.94 of Rust's time.
+
+The code asked no question of the specification.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
