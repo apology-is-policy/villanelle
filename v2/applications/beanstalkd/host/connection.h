@@ -13,10 +13,12 @@ void *queue_admit(int fd);
 /* Borrow the descriptor only while the resource is live. */
 int queue_fd(const void *connection);
 
-/* The host copies this interest before polling. The pointer remains
- * valid for the duration of a shared borrow of the connection. */
+/* What a read or a write that starts now waits for. The pointer remains
+ * valid for the duration of a shared borrow of the connection. The wait
+ * keeps the last answer of poll there (wait.c), and both functions forget
+ * the one that an earlier operation left. */
 struct pollfd;
-const struct pollfd *queue_readable(const void *connection);
-const struct pollfd *queue_writable(const void *connection);
+struct pollfd *queue_readable(void *connection);
+struct pollfd *queue_writable(void *connection);
 
 #endif

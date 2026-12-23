@@ -94,7 +94,7 @@ fn the_host_selects_a_ready_socket_without_using_the_other_stream() {
     host_test(
         "wait",
         &["connection", "read"],
-        "twenty-six selections, sixty timers and two undisturbed streams\n",
+        "33 selections by 22 polls, sixty timers and two undisturbed streams\n",
     );
 }
 

@@ -9,7 +9,7 @@
 #include <unistd.h>
 
 void vn2_start_queue_accept(struct vn2_wait_queue_accept *r) {
-    r->host_state = (void *)queue_admission((void *)*r->in_socket);
+    r->host_state = queue_admission((void *)*r->in_socket);
 }
 
 void vn2_withdraw_queue_accept(struct vn2_wait_queue_accept *r) {
