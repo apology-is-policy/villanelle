@@ -10,8 +10,13 @@
 ; that fault's message, the count of the members that wait for a link, the count of those that
 ; wait at `await first`, the count of the events (`@vn2_form_event`) when their forms were
 ; last looked at, the first and the last ready member (the last is read only where there is a
-; first), and the count of the members spawned.
-%vn2.scheduler = type { %vn2.queue, i64, i64, ptr, ptr, ptr, %vn2.string, i64, i64, i64, %vn2.queue, i64 }
+; first), the count of the members spawned, and the operations that members wait for: the addresses
+; of the states that their host has for them and of the members, both in the order in which they are
+; offered, how many fit, and how many fit in front of the first state (`task_host.ll`).
+%vn2.scheduler = type { %vn2.queue, i64, i64, ptr, ptr, ptr, %vn2.string, i64, i64, i64, %vn2.queue, i64, ptr, ptr, i64, i64 }
+; What the first owner of a run holds: the scheduler, and room for a few operations of the host, two
+; of the root and four of members, so that a small run asks for no storage for them.
+%vn2.run = type { %vn2.scheduler, [6 x ptr], [4 x ptr] }
 %vn2.pool = type { %vn2.queue, i64, ptr, ptr, ptr, ptr, %vn2.queue, ptr, ptr }
 ; Next link, resume index/result tag, heap flag, blocked flag, cancellation flag, originating set, host wait
 ; (a request, or a form of `await first`, which has null where a request has its own), the link of a
@@ -465,17 +470,15 @@ unpark:
 unpark_form:
   ; [E-First]: the owner waits at `await first`. Its code withdraws the
   ; operations of the form, which are all started.
-  call fastcc void @vn2_first_unpark(ptr %scheduler, ptr %wait)
-  store ptr null, ptr %wait_slot
-  br label %unblock
+  call fastcc void @vn2_first_unpark(ptr %scheduler)
+  br label %retract
 unpark_one:
   %result = getelementptr { ptr, ptr, i32, ptr }, ptr %wait, i32 0, i32 2
   store i32 -5, ptr %result
+  br label %retract
+retract:
   store ptr null, ptr %wait_slot
-  %waiting = getelementptr %vn2.scheduler, ptr %scheduler, i32 0, i32 2
-  %n = load i64, ptr %waiting
-  %fewer = sub i64 %n, 1
-  store i64 %fewer, ptr %waiting
+  call fastcc void @vn2_retract(ptr %scheduler)
   br label %unblock
 blocked:
   ; Blocked at `await next` of a set, or ready.
@@ -796,12 +799,11 @@ selected:
 ; Cancellation may wake a member between host completion and the owner's turn.
 ; Clear the originating set on each detached frame to distinguish an unfinished
 ; activation from a completed result. The order list still owns both. A member
-; parked at a host operation leaves the waiting count, one that waits for a
-; link the count of those, and its link forgets it ([E-Stop]: the link is as
-; it was), one that waits at `await first` the counts of its operations and
-; of the forms (its code withdraws them), and one blocked at `await next` of
-; its own set none. The ready ones among them then leave the ready ones, in
-; one pass over those.
+; that waits for a link leaves the count of those, and its link forgets it
+; ([E-Stop]: the link is as it was), and one that waits at `await first` the
+; count of the forms. The operations of the host that members of the set wait
+; for are then retracted (the code of each member withdraws its own), and the
+; ready ones among them leave the ready ones, in one pass over each.
 define internal fastcc void @vn2_detach_members(ptr %pool) {
 entry:
   %slot = getelementptr %vn2.pool, ptr %pool, i32 0, i32 7
@@ -809,7 +811,8 @@ entry:
   %first = load ptr, ptr %scheduler
   br label %scan
 scan:
-  %member = phi ptr [ %first, %entry ], [ %next, %inspect ], [ %next, %untake ], [ %next, %host ], [ %next, %unpark_one ], [ %next, %unpark_form ]
+  %member = phi ptr [ %first, %entry ], [ %next, %inspect ], [ %next, %untake ], [ %next, %host ], [ %next, %unpark ]
+  %asked = phi i1 [ false, %entry ], [ %asked, %inspect ], [ %asked, %untake ], [ %asked, %host ], [ true, %unpark ]
   %end = icmp eq ptr %member, null
   br i1 %end, label %others, label %inspect
 inspect:
@@ -836,24 +839,26 @@ host:
 kind:
   %request = load ptr, ptr %pending
   %form = icmp eq ptr %request, null
-  br i1 %form, label %unpark_form, label %unpark_one
+  br i1 %form, label %unpark_form, label %unpark
 unpark_form:
-  call fastcc void @vn2_first_unpark(ptr %scheduler, ptr %pending)
-  br label %scan
-unpark_one:
-  %waiting = getelementptr %vn2.scheduler, ptr %scheduler, i32 0, i32 2
-  %count = load i64, ptr %waiting
-  %less = sub i64 %count, 1
-  store i64 %less, ptr %waiting
+  call fastcc void @vn2_first_unpark(ptr %scheduler)
+  br label %unpark
+unpark:
+  store ptr null, ptr %wait_slot
   br label %scan
 others:
+  br i1 %asked, label %retract, label %ready_ones
+retract:
+  call fastcc void @vn2_retract(ptr %scheduler)
+  br label %ready_ones
+ready_ones:
   %head = getelementptr %vn2.scheduler, ptr %scheduler, i32 0, i32 10
   br label %filter
 filter:
   ; A detached member has no set.
-  %link = phi ptr [ %head, %others ], [ %link, %drop ], [ %current_next, %keep ]
-  %previous = phi ptr [ null, %others ], [ %previous, %drop ], [ %current, %keep ]
-  %left = phi i64 [ 0, %others ], [ %left, %drop ], [ %more, %keep ]
+  %link = phi ptr [ %head, %ready_ones ], [ %link, %drop ], [ %current_next, %keep ]
+  %previous = phi ptr [ null, %ready_ones ], [ %previous, %drop ], [ %current, %keep ]
+  %left = phi i64 [ 0, %ready_ones ], [ %left, %drop ], [ %more, %keep ]
   %current = load ptr, ptr %link
   %all = icmp eq ptr %current, null
   br i1 %all, label %done, label %sort

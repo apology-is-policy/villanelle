@@ -22755,6 +22755,66 @@ long as before and one in 512 takes 1.07 times, which is 0.89 and 0.94 of Rust's
 
 The code asked no question of the specification.
 
+### 16.658 A turn does not walk the members that wait, 23 December 2026
+
+The port of beanstalkd with 100 busy clients took 4.6 to 6.8 times as long as the original
+(finding RA7). Its host asked the system about every connection for each event, which the
+port's README describes. The rest was the compiled scheduler. Every turn walked all members
+of the run up to three times: to look for a complete form of `await first`, to find the
+member that the host chose, and to list the operations that members wait for. In a profile
+these walks took 41% of the server's processor time.
+
+What the host is offered has not changed: ready tasks in spawn order, and then operations in
+the order of section 16.237. The scheduler finds them in another way:
+
+1. **Forms** (`@vn2_poll_firsts`). A form that waits becomes complete only where a link is
+   given or abandoned, or a member is done or faults. It is cancelled only with its set or with
+   the root. All of these but the last are counted (`@vn2_form_event`), and the members are
+   looked at only where the count has changed or the root is cancelled. The count belongs to the
+   thread, since a run inside a member's turn has a scheduler of its own and may give what a
+   member of the outer run waits for.
+2. **Ready members** (`@vn2_make_ready`, `@vn2_take_ready`). They have a list of their own in
+   spawn order. Each member has a number, by which one that is ready again finds its place. A
+   member is not in that list during its turn. Its header has three words more: the number,
+   the next ready member, and the address of the pointer that names it, by which it leaves the
+   list of unfinished members without a walk.
+3. **Operations of the host** (`@vn2_offer`, `@vn2_retract`). Their states stay in one array,
+   in the order in which they are offered. An operation enters it when its member starts to
+   wait and leaves it when that wait ends. Those of the root are written in front. A run has
+   room for four operations of members and two of the root, and asks for storage only for
+   more. It gives that storage back when no member waits for the host.
+
+So the scheduler reads the `host_state` of a member's operation once, when the operation has
+started (section 18.18).
+
+**Tests.** `v2/tests/first/many.core` has some twenty members at a time, which wait at single
+awaits, at forms, for links and for members of their own. Their owner cancels one of two sets
+or unwinds, and some own members that fault.
+`members_that_wait_together_are_offered_in_spawn_order_in_compiled_code`
+(`v2/tests/first_native.rs`) runs it 264 times at each width and level, with the choices of a
+seeded host, and compares every event with the oracle's.
+
+Thirty-two changes to the lists and the counts, each made alone, fail a test. Four of them
+failed none at first, and the runs that show them were added: a root cancelled while a member
+waits for links alone, an owner that takes its member's fault while it waits for the host or
+is ready, and a set stopped while its members are the last ready ones.
+
+**Storage.** A choice among more than one operation asked for a list of them, and asks for
+nothing now. The tests that hold how much storage a run asks for have lower counts since
+(`v2/tests/backend_slice4.rs`, one in `promises_native.rs`), each by the number of such choices
+in the oracle's run. That was compared for all of them, at both widths and levels.
+
+**Time.** With the scheduler and larger reads (`experiments/queue_server`), the port takes 0.94
+to 1.12 times the original's time for 100 busy clients, where it took 1.55 to 2.17. For 100
+workers that wait it takes 1.89 to 2.49 times, where it took 2.52 to 3.11: much of the rest is in the
+host's `poll`. Six hosted machines, three for each figure.
+
+The lists cost something where few tasks run. The task kernels (`experiments/coroutines`), with one
+to three members, take 0.90 to 1.16 times as long as before on six hosted machines, at most 18 ns
+more in a run. Where members are spawned that is 0.20 to 0.42 of Rust's time.
+
+The code asked no question of the specification.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
@@ -23494,7 +23554,9 @@ For `await fetch(...)`, the generated C header declares
 (initially null), the typed inputs (`in_key`, for example) and result-slot
 pointers in alternative and field order. The request lives through completion
 and belongs to the caller. The host can keep its operation handle in
-`host_state`. By-value operands transfer to the host once. Borrowed operands
+`host_state`: it writes it in `vn2_start_fetch` and leaves it until the
+operation completes or is withdrawn, since a scheduler with members reads
+it once (section 16.658). By-value operands transfer to the host once. Borrowed operands
 remain valid for the operation and returned loans name their declared origins.
 
 1. `vn2_start_fetch(request)` starts the operation on the bound inputs.
