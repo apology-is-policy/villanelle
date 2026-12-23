@@ -10331,11 +10331,10 @@ cell, and the promise and `await first` are neither specified nor built.
   the storage is there for the call, and an opening writes it in place.
   `noalias` stays on exclusive borrows alone, where [L3] (b) holds it:
   no operand gives a shared way to a cell while an opening of one of its
-  type is live. No module says `readonly` of what a shared borrow refers
-  to. The one `readonly` of the backend, on the receiver of the guarded
-  merge (section 16.96, `codegen/guarded_merge.rs`), is given for a
-  receiver of the kind `copy`,
-  which a cell never is ([T1]); and the merge meets no cell at all, since
+  type is live. A shared borrow has `noalias readonly` only where no cell
+  is in its type (since 22 December, section 16.656). The guarded merge
+  (section 16.96, `codegen/guarded_merge.rs`) says it of its receiver,
+  and meets no cell at all, since
   no control of a trait has one in its signature ([W16], RS26).
 - **Values that the lowering keeps.** Two places compute early or read
   late what a name that is not `~` holds: the operands of an `↑` that
@@ -22668,6 +22667,45 @@ sockets now, whose names nothing else takes, and 30 loops of 200 runs passed.
 `log_alter.sh` now names the files that each of its histories leaves. Where the job was
 deleted only the last file stays. When that has no full record, the original counts its
 IDs from 1 again, and so does the port.
+
+The code asked no question of the specification.
+
+### 16.656 What a shared borrow refers to is not written, 22 December 2026
+
+The scan of a large map has two speeds on an Apple M2 (finding RB39), and its loop reads
+the header of the map again for every entry. Nothing told LLVM that the call which looks
+for the next leaf leaves the header alone.
+
+A defined control now says `noalias readonly` of each shared borrow that it is given by
+address, unless a cell occurs in the type. The rule for it is [L3]. While a loan by a
+shared borrow is live, no access that does not go through it writes the place, and none
+through it can. The loan of an argument is live until the call ends. The one write that a
+shared borrow allows is an opening of a cell, so a type with a cell at any depth has
+neither word (`Program::cell_occurs`, [W16]).
+
+- A shared borrow of a vector or a text is its data and its length, given as values.
+  There is no address to say anything of.
+- The C entry of a control says nothing new, since the promise would be the C caller's.
+  The control behind it has the words.
+- The part of an asynchronous control that is resumed has its parameters in its frame.
+  They have no attributes, as before.
+
+**Tests.** `a_borrow_of_a_cell_is_an_address_that_may_be_written_through`
+(`v2/tests/cells_native.rs`) goes through each parameter of three modules. An address has
+the two words exactly where no cell is in the type. With the cell looked for only at the
+top of the type, that test and the one with a C caller fail, and three more by compiled
+runs that end otherwise than in the oracle. The tests of borrowed scalars, structs,
+variants and outcomes state the words too.
+
+**Time.** Eight Linux machines, both compilers on each, seven rounds of a case
+(`51186369077`). Of the kernels of phase 4 the change reaches the code of three: both of
+`ordered_maps` and one of `coroutines`. A scan of 512 to 32,768 entries takes 0.79 to 0.83
+of the time it took, and one of eight entries, some ten nanoseconds, 1.06 to 1.07. The
+means of the others lie between 1.00 and 1.01.
+
+On the Apple M2 all 36 cases of `ordered_maps` are within 1.2 times Rust, the worst at 1.04. The
+scan of 32,768 entries takes 0.60 of Rust's time, where it took 6.2 times as long. The slow speed is
+rarer there, and it is not gone: RB39 stays open (`experiments/phase_four`).
 
 The code asked no question of the specification.
 

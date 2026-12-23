@@ -6354,10 +6354,16 @@ fn emit_body_unit<'a>(
             .iter()
             .map(|(n, ty)| {
                 if is_control && matches!(ty, Type::Ref(..)) && !is_slice(ty) {
+                    // Nothing writes what a shared borrow refers to while the
+                    // control runs, unless a cell is in it: an opening
+                    // writes there ([L3]). So LLVM may keep what it has read
+                    // (RB39).
                     let alias = if matches!(ty, Type::Ref(BorrowMode::Exclusive, _)) {
                         "noalias "
-                    } else {
+                    } else if program.cell_occurs(ty) {
                         ""
+                    } else {
+                        "noalias readonly "
                     };
                     let usize_bits = emitter.reg.usize_bits;
                     let attributes = borrow_attributes(program, ty, usize_bits);

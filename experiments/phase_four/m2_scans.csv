@@ -1,0 +1,168 @@
+run,beside it,program,entries,repetitions,path,processes,slow,median_ns_per_entry,worst
+rounds,quiet,before,512,8192,three,100,0,1.13,2.7
+rounds,quiet,now,512,8192,three,100,0,0.79,1.9
+rounds,quiet,rust,512,8192,three,100,0,1.91,4.2
+rounds,quiet,before,4096,1024,three,100,0,1.33,2.4
+rounds,quiet,now,4096,1024,three,100,0,1.02,2.0
+rounds,quiet,rust,4096,1024,three,100,0,2.07,4.6
+rounds,quiet,before,16384,256,three,100,0,1.49,2.4
+rounds,quiet,now,16384,256,three,100,0,1.22,2.6
+rounds,quiet,rust,16384,256,three,100,0,2.25,4.1
+rounds,quiet,before,32768,128,three,100,0,1.57,3.0
+rounds,quiet,now,32768,128,three,100,0,1.32,3.2
+rounds,quiet,rust,32768,128,three,100,0,2.17,4.3
+settings,quiet,before,16384,64,0,12,0,1.41,2.4
+settings,quiet,now,16384,64,0,12,0,1.14,1.9
+settings,quiet,rust,16384,64,0,12,0,2.17,3.8
+settings,quiet,before,16384,64,10,12,0,1.44,1.5
+settings,quiet,now,16384,64,10,12,0,1.16,1.2
+settings,quiet,rust,16384,64,10,12,0,2.07,2.1
+settings,quiet,before,16384,64,5,12,0,1.55,2.3
+settings,quiet,now,16384,64,5,12,0,1.20,1.7
+settings,quiet,rust,16384,64,5,12,0,2.02,4.0
+settings,quiet,before,16384,96,0,12,0,1.40,2.1
+settings,quiet,now,16384,96,0,12,0,1.14,2.2
+settings,quiet,rust,16384,96,0,12,0,2.03,3.1
+settings,quiet,before,16384,96,10,12,0,1.50,1.5
+settings,quiet,now,16384,96,10,12,0,1.18,1.2
+settings,quiet,rust,16384,96,10,12,0,2.15,2.2
+settings,quiet,before,16384,96,5,12,0,1.42,1.4
+settings,quiet,now,16384,96,5,12,0,1.13,1.2
+settings,quiet,rust,16384,96,5,12,0,2.03,2.1
+settings,quiet,before,16384,128,0,12,5,1.55,14.9
+settings,quiet,now,16384,128,0,12,0,1.12,1.4
+settings,quiet,rust,16384,128,0,12,0,2.01,2.7
+settings,quiet,before,16384,128,10,12,0,1.43,1.5
+settings,quiet,now,16384,128,10,12,0,1.14,1.2
+settings,quiet,rust,16384,128,10,12,0,2.04,2.3
+settings,quiet,before,16384,128,5,12,0,1.44,1.5
+settings,quiet,now,16384,128,5,12,0,1.15,1.5
+settings,quiet,rust,16384,128,5,12,0,2.11,2.9
+settings,quiet,before,16384,160,0,12,0,1.48,1.5
+settings,quiet,now,16384,160,0,12,0,1.18,1.2
+settings,quiet,rust,16384,160,0,12,0,2.11,2.2
+settings,quiet,before,16384,160,10,12,0,1.47,2.5
+settings,quiet,now,16384,160,10,12,0,1.17,1.2
+settings,quiet,rust,16384,160,10,12,0,2.11,2.2
+settings,quiet,before,16384,160,5,12,0,1.39,1.6
+settings,quiet,now,16384,160,5,12,0,1.16,1.4
+settings,quiet,rust,16384,160,5,12,0,2.00,2.5
+settings,quiet,before,16384,256,0,12,0,1.51,2.7
+settings,quiet,now,16384,256,0,12,0,1.19,1.7
+settings,quiet,rust,16384,256,0,12,0,2.13,2.2
+settings,quiet,before,16384,256,10,12,0,1.41,2.1
+settings,quiet,now,16384,256,10,12,0,1.12,1.5
+settings,quiet,rust,16384,256,10,12,0,2.01,2.3
+settings,quiet,before,16384,256,5,12,0,1.39,1.9
+settings,quiet,now,16384,256,5,12,0,1.20,1.7
+settings,quiet,rust,16384,256,5,12,0,2.00,2.9
+settings,quiet,before,32768,64,0,12,0,1.57,1.7
+settings,quiet,now,32768,64,0,12,0,1.31,1.3
+settings,quiet,rust,32768,64,0,12,0,2.16,2.2
+settings,quiet,before,32768,64,10,12,0,1.56,1.6
+settings,quiet,now,32768,64,10,12,0,1.30,1.6
+settings,quiet,rust,32768,64,10,12,0,2.14,3.1
+settings,quiet,before,32768,64,5,12,0,1.53,1.7
+settings,quiet,now,32768,64,5,12,0,1.28,1.7
+settings,quiet,rust,32768,64,5,12,0,2.10,2.5
+settings,quiet,before,32768,96,0,12,0,1.48,2.5
+settings,quiet,now,32768,96,0,12,0,1.24,2.1
+settings,quiet,rust,32768,96,0,12,0,2.05,2.8
+settings,quiet,before,32768,96,10,12,0,1.57,1.6
+settings,quiet,now,32768,96,10,12,0,1.31,1.3
+settings,quiet,rust,32768,96,10,12,0,2.17,2.2
+settings,quiet,before,32768,96,5,12,0,1.52,2.4
+settings,quiet,now,32768,96,5,12,0,1.24,1.8
+settings,quiet,rust,32768,96,5,12,0,2.06,3.3
+settings,quiet,before,32768,128,0,12,8,12.98,13.7
+settings,quiet,now,32768,128,0,12,0,1.23,1.3
+settings,quiet,rust,32768,128,0,12,0,2.05,2.1
+settings,quiet,before,32768,128,10,12,0,1.57,1.9
+settings,quiet,now,32768,128,10,12,0,1.31,1.5
+settings,quiet,rust,32768,128,10,12,0,2.17,2.2
+settings,quiet,before,32768,128,5,12,0,1.49,1.9
+settings,quiet,now,32768,128,5,12,0,1.24,1.5
+settings,quiet,rust,32768,128,5,12,0,2.10,2.8
+settings,quiet,before,32768,160,0,12,0,1.49,2.2
+settings,quiet,now,32768,160,0,12,0,1.24,1.4
+settings,quiet,rust,32768,160,0,12,0,2.06,3.2
+settings,quiet,before,32768,160,10,12,0,1.53,1.6
+settings,quiet,now,32768,160,10,12,0,1.27,1.3
+settings,quiet,rust,32768,160,10,12,0,2.11,2.2
+settings,quiet,before,32768,160,5,12,0,1.57,2.2
+settings,quiet,now,32768,160,5,12,0,1.31,1.3
+settings,quiet,rust,32768,160,5,12,0,2.17,2.3
+settings,quiet,before,32768,256,0,12,0,1.48,1.8
+settings,quiet,now,32768,256,0,12,0,1.24,1.8
+settings,quiet,rust,32768,256,0,12,0,2.05,3.3
+settings,quiet,before,32768,256,10,12,0,1.56,1.6
+settings,quiet,now,32768,256,10,12,0,1.30,1.6
+settings,quiet,rust,32768,256,10,12,0,2.14,2.2
+settings,quiet,before,32768,256,5,12,0,1.51,1.6
+settings,quiet,now,32768,256,5,12,0,1.27,1.3
+settings,quiet,rust,32768,256,5,12,0,2.06,2.1
+settings,quiet,before,65536,64,0,12,0,1.57,1.8
+settings,quiet,now,65536,64,0,12,0,1.32,1.4
+settings,quiet,rust,65536,64,0,12,0,2.12,2.8
+settings,quiet,before,65536,64,10,12,0,1.53,2.1
+settings,quiet,now,65536,64,10,12,0,1.38,1.5
+settings,quiet,rust,65536,64,10,12,0,2.11,2.9
+settings,quiet,before,65536,64,5,12,0,1.53,1.9
+settings,quiet,now,65536,64,5,12,0,1.31,1.7
+settings,quiet,rust,65536,64,5,12,0,2.12,2.4
+settings,quiet,before,65536,96,0,12,0,1.52,1.8
+settings,quiet,now,65536,96,0,12,0,1.31,1.7
+settings,quiet,rust,65536,96,0,12,0,2.09,2.7
+settings,quiet,before,65536,96,10,12,0,1.53,1.8
+settings,quiet,now,65536,96,10,12,0,1.33,1.5
+settings,quiet,rust,65536,96,10,12,0,2.10,2.3
+settings,quiet,before,65536,96,5,12,0,1.52,1.6
+settings,quiet,now,65536,96,5,12,0,1.31,1.5
+settings,quiet,rust,65536,96,5,12,0,2.10,2.6
+settings,quiet,before,65536,128,0,12,0,1.55,1.6
+settings,quiet,now,65536,128,0,12,1,1.34,12.8
+settings,quiet,rust,65536,128,0,12,0,2.16,2.2
+settings,quiet,before,65536,128,10,12,0,1.53,2.1
+settings,quiet,now,65536,128,10,12,0,1.31,1.4
+settings,quiet,rust,65536,128,10,12,0,2.10,2.2
+settings,quiet,before,65536,128,5,12,0,1.60,1.8
+settings,quiet,now,65536,128,5,12,0,1.38,1.4
+settings,quiet,rust,65536,128,5,12,0,2.20,2.2
+settings,quiet,before,65536,160,0,12,0,1.57,1.8
+settings,quiet,now,65536,160,0,12,0,1.35,1.4
+settings,quiet,rust,65536,160,0,12,0,2.16,2.6
+settings,quiet,before,65536,160,10,12,0,1.52,1.6
+settings,quiet,now,65536,160,10,12,0,1.34,1.4
+settings,quiet,rust,65536,160,10,12,0,2.13,2.2
+settings,quiet,before,65536,160,5,12,0,1.55,1.6
+settings,quiet,now,65536,160,5,12,0,1.32,1.4
+settings,quiet,rust,65536,160,5,12,0,2.15,2.2
+settings,quiet,before,65536,256,0,12,0,1.55,1.6
+settings,quiet,now,65536,256,0,12,0,1.34,1.4
+settings,quiet,rust,65536,256,0,12,0,2.15,2.2
+settings,quiet,before,65536,256,10,12,0,1.52,1.6
+settings,quiet,now,65536,256,10,12,0,1.32,1.4
+settings,quiet,rust,65536,256,10,12,0,2.09,2.3
+settings,quiet,before,65536,256,5,12,0,1.52,1.7
+settings,quiet,now,65536,256,5,12,0,1.32,1.4
+settings,quiet,rust,65536,256,5,12,0,2.09,2.4
+neighbours,a compile for half of it,before,16384,128,0,100,51,6.63,35.6
+neighbours,a compile for half of it,now,16384,128,0,100,0,2.98,4.1
+neighbours,a compile for half of it,before,32768,127,0,100,53,27.95,48.7
+neighbours,a compile for half of it,now,32768,127,0,100,0,3.45,4.0
+neighbours,a compile for half of it,before,32768,128,0,100,51,17.20,29.2
+neighbours,a compile for half of it,now,32768,128,0,100,0,2.46,3.5
+neighbours,a compile for half of it,before,32768,129,0,100,2,4.17,9.1
+neighbours,a compile for half of it,now,32768,129,0,100,1,3.47,6.0
+neighbours,a compile for half of it,before,65536,127,0,100,4,4.17,7.4
+neighbours,a compile for half of it,now,65536,127,0,100,6,3.59,29.1
+neighbours,a compile for half of it,before,65536,128,0,100,9,3.84,13.4
+neighbours,a compile for half of it,now,65536,128,0,100,10,3.44,185.0
+neighbours again,three programs,before,32768,128,0,60,22,3.01,30.6
+neighbours again,three programs,now,32768,128,0,60,0,2.46,3.1
+neighbours again,three programs,before,32768,129,0,60,0,2.94,3.6
+neighbours again,three programs,now,32768,129,0,60,0,2.45,2.5
+neighbours again,three programs,before,65536,127,0,60,0,3.02,3.2
+neighbours again,three programs,now,65536,127,0,60,3,2.59,24.8
+neighbours again,three programs,before,65536,128,0,60,0,3.04,3.7
+neighbours again,three programs,now,65536,128,0,60,2,2.62,25.4
