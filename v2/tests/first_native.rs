@@ -409,10 +409,10 @@ fn members_that_wait_together_are_offered_in_spawn_order_in_compiled_code() {
         compiled_agrees("many.core", &program, &specs, &expected, usize_bits);
         reached.push((specs.len(), latest, cancelled, faulted));
     }
-    // In the oracle's runs the host chose late among many operations,
-    // cancelled roots, and saw owners unwind: they reach what the test is
-    // for.
-    assert_eq!(reached, [(216, 0, 0, 0); 2]);
+    // In the oracle's runs the host chose as late as the 47th of the
+    // operations, cancelled 74 roots and saw 72 owners unwind: they reach
+    // what the test is for.
+    assert_eq!(reached, [(216, 46, 74, 72); 2]);
 }
 
 /// A program with no operation of the host: its wait offers the host
