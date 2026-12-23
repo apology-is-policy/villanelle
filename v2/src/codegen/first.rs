@@ -1075,38 +1075,47 @@ selected:
 /// names it where a single request of the host would be (`task_set.ll`).
 const MEMBERS: &str = "; [E-First] in a member task, which gives up its turn: the record of its
 ; form is named in its header, which the scheduler and its routines read,
-; the operations of the host that it started are counted with those that
-; members wait for, and the forms with those that the scheduler polls.
+; the operations of the host that it started are offered with those that
+; members wait for, and the form is counted with those that the scheduler
+; polls.
 define internal fastcc void @vn2_member_first(ptr %scheduler, ptr %member, ptr %record) {
 entry:
   %state = getelementptr %vn2.member_first, ptr %record, i32 0, i32 2
   store i32 -5, ptr %state
   %slot = getelementptr %vn2.member_header, ptr %member, i32 0, i32 6
   store ptr %record, ptr %slot
-  %k_slot = getelementptr %vn2.member_first, ptr %record, i32 0, i32 3
-  %k = load i64, ptr %k_slot
-  %waiting = getelementptr %vn2.scheduler, ptr %scheduler, i32 0, i32 2
-  %h = load i64, ptr %waiting
-  %more = add i64 %h, %k
-  store i64 %more, ptr %waiting
   %forms = getelementptr %vn2.scheduler, ptr %scheduler, i32 0, i32 8
   %f = load i64, ptr %forms
   %more_forms = add i64 %f, 1
   store i64 %more_forms, ptr %forms
   call fastcc void @vn2_block_member(ptr %member)
+  %k_slot = getelementptr %vn2.member_first, ptr %record, i32 0, i32 3
+  %k = load i64, ptr %k_slot
+  %none = icmp eq i64 %k, 0
+  br i1 %none, label %done, label %offer
+offer:
+  %states = call fastcc ptr @vn2_offer(ptr %scheduler, ptr %member, i64 %k)
+  %hosts_slot = getelementptr %vn2.member_first, ptr %record, i32 0, i32 1
+  %hosts = load ptr, ptr %hosts_slot
+  br label %write
+write:
+  %j = phi i64 [ 0, %offer ], [ %j_next, %write ]
+  %host = getelementptr %vn2.first_host, ptr %hosts, i64 %j
+  %request = load ptr, ptr %host
+  %host_state = load ptr, ptr %request
+  %state_slot = getelementptr ptr, ptr %states, i64 %j
+  store ptr %host_state, ptr %state_slot
+  %j_next = add i64 %j, 1
+  %end = icmp eq i64 %j_next, %k
+  br i1 %end, label %done, label %write
+done:
   ret void
 }
 
-; The member no longer waits at its form: its operations leave the count
-; of those that members wait for, and its form that of the forms.
-define internal fastcc void @vn2_first_unpark(ptr %scheduler, ptr %record) {
+; The member no longer waits at its form, which leaves the count of the
+; forms. Its operations are offered until the caller retracts them.
+define internal fastcc void @vn2_first_unpark(ptr %scheduler) {
 entry:
-  %k_slot = getelementptr %vn2.member_first, ptr %record, i32 0, i32 3
-  %k = load i64, ptr %k_slot
-  %waiting = getelementptr %vn2.scheduler, ptr %scheduler, i32 0, i32 2
-  %h = load i64, ptr %waiting
-  %fewer = sub i64 %h, %k
-  store i64 %fewer, ptr %waiting
   %forms = getelementptr %vn2.scheduler, ptr %scheduler, i32 0, i32 8
   %f = load i64, ptr %forms
   %fewer_forms = sub i64 %f, 1
@@ -1130,13 +1139,13 @@ entry:
   %slot = getelementptr %vn2.member_header, ptr %member, i32 0, i32 6
   store ptr null, ptr %slot
   call fastcc void @vn2_make_ready(ptr %scheduler, ptr %member)
-  call fastcc void @vn2_first_unpark(ptr %scheduler, ptr %record)
+  call fastcc void @vn2_first_unpark(ptr %scheduler)
   ret void
 }
 
 ; [E-First]: the host completes the operation at `%index` of the member's
-; form, and withdraws the others.
-define internal fastcc void @vn2_first_complete_member(ptr %scheduler, ptr %member, ptr %record, i64 %index) {
+; form, and withdraws the others. Returns the count of them all.
+define internal fastcc i64 @vn2_first_complete_member(ptr %scheduler, ptr %member, ptr %record, i64 %index) {
 entry:
   %hosts_slot = getelementptr %vn2.member_first, ptr %record, i32 0, i32 1
   %hosts = load ptr, ptr %hosts_slot
@@ -1147,37 +1156,10 @@ entry:
   %tag = call i32 %complete(ptr %request)
   %tag_slot = getelementptr %vn2.first_host, ptr %host, i32 0, i32 3
   store i32 %tag, ptr %tag_slot
-  call fastcc void @vn2_first_ready(ptr %scheduler, ptr %member, ptr %record, i64 %index)
-  ret void
-}
-
-; The operations of the member's form, offered to the host from `%i` on, in
-; written order: the states of their requests, each with the member.
-; Returns the index after them.
-define internal fastcc i64 @vn2_first_offer(ptr %record, ptr %states, ptr %frames, i64 %i, ptr %member) {
-entry:
-  %hosts_slot = getelementptr %vn2.member_first, ptr %record, i32 0, i32 1
-  %hosts = load ptr, ptr %hosts_slot
   %k_slot = getelementptr %vn2.member_first, ptr %record, i32 0, i32 3
   %k = load i64, ptr %k_slot
-  %none = icmp eq i64 %k, 0
-  br i1 %none, label %done, label %offer
-offer:
-  %j = phi i64 [ 0, %entry ], [ %j_next, %offer ]
-  %host = getelementptr %vn2.first_host, ptr %hosts, i64 %j
-  %request = load ptr, ptr %host
-  %state = load ptr, ptr %request
-  %at = add i64 %i, %j
-  %state_slot = getelementptr ptr, ptr %states, i64 %at
-  store ptr %state, ptr %state_slot
-  %frame_slot = getelementptr ptr, ptr %frames, i64 %at
-  store ptr %member, ptr %frame_slot
-  %j_next = add i64 %j, 1
-  %end = icmp eq i64 %j_next, %k
-  br i1 %end, label %done, label %offer
-done:
-  %after = add i64 %i, %k
-  ret i64 %after
+  call fastcc void @vn2_first_ready(ptr %scheduler, ptr %member, ptr %record, i64 %index)
+  ret i64 %k
 }
 
 ; What can make a form of a waiting member complete or cancelled, counted:
@@ -1222,9 +1204,10 @@ look:
   br label %scan
 scan:
   %link = phi ptr [ %scheduler, %look ], [ %member, %advance ]
+  %any = phi i1 [ false, %look ], [ %any_next, %advance ]
   %member = load ptr, ptr %link
   %end = icmp eq ptr %member, null
-  br i1 %end, label %done, label %inspect
+  br i1 %end, label %walked, label %inspect
 inspect:
   %wait_slot = getelementptr %vn2.member_header, ptr %member, i32 0, i32 6
   %wait = load ptr, ptr %wait_slot
@@ -1254,7 +1237,13 @@ ready:
   call fastcc void @vn2_first_ready(ptr %scheduler, ptr %member, ptr %wait, i64 -1)
   br label %advance
 advance:
+  %any_next = phi i1 [ %any, %inspect ], [ %any, %kind ], [ %any, %operands ], [ true, %ready ]
   br label %scan
+walked:
+  br i1 %any, label %retract, label %done
+retract:
+  call fastcc void @vn2_retract(ptr %scheduler)
+  br label %done
 done:
   ret void
 }
@@ -1271,16 +1260,13 @@ define internal fastcc void @vn2_form_event() alwaysinline nounwind {
 define internal fastcc void @vn2_poll_firsts(ptr %scheduler) alwaysinline nounwind {
   ret void
 }
-define internal fastcc void @vn2_first_unpark(ptr %scheduler, ptr %record) nounwind {
+define internal fastcc void @vn2_first_unpark(ptr %scheduler) nounwind {
   unreachable
 }
 define internal fastcc void @vn2_first_ready(ptr %scheduler, ptr %member, ptr %record, i64 %kept) nounwind {
   unreachable
 }
-define internal fastcc void @vn2_first_complete_member(ptr %scheduler, ptr %member, ptr %record, i64 %index) nounwind {
-  unreachable
-}
-define internal fastcc i64 @vn2_first_offer(ptr %record, ptr %states, ptr %frames, i64 %i, ptr %member) nounwind {
+define internal fastcc i64 @vn2_first_complete_member(ptr %scheduler, ptr %member, ptr %record, i64 %index) nounwind {
   unreachable
 }
 
