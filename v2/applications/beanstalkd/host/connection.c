@@ -49,13 +49,15 @@ int queue_fd(const void *connection) {
     return link->readable.fd;
 }
 
-const struct pollfd *queue_readable(const void *connection) {
-    const struct connection *link = connection;
+struct pollfd *queue_readable(void *connection) {
+    struct connection *link = connection;
+    link->readable.revents = 0;
     return &link->readable;
 }
 
-const struct pollfd *queue_writable(const void *connection) {
-    const struct connection *link = connection;
+struct pollfd *queue_writable(void *connection) {
+    struct connection *link = connection;
+    link->writable.revents = 0;
     return &link->writable;
 }
 

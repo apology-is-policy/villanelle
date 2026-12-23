@@ -427,13 +427,19 @@ the socket or send call. It leaves the process signal policy alone.
 
 `host/wait.c` supplies `vn2_pick_waiting` for pending queue operations.
 It copies poll interests so each remains valid for the duration of
-the borrow. It retries an interrupted poll. Of the entries with a
-readiness or error event it selects the first one after the entry
-that it selected last, and returns to the start of the array at its
-end. The scheduler offers the operations in the same order from one
+the borrow. It retries an interrupted poll. One poll answers for every
+socket that it is given. The answers stay in the interests, and each is
+given out once before the next poll. So a hundred clients that are
+ready together cost one poll. An operation that starts forgets the
+answer that an earlier one on its socket left.
+
+Of the entries with an answer the host selects the first one after the
+entry that it selected last, and returns to the start of the array at
+its end. The scheduler offers the operations in the same order from one
 wait to the next, so the ready operations take turns, and a peer
 that sends commands without pause cannot keep the others waiting
-(the case `flood` of `tests/admission.rs`). A null interest denotes an
+(the case `flood` of `tests/admission.rs`). A timer that is due and a
+stop come before the answers that are left. A null interest denotes an
 immediate error. If the poll array cannot be allocated, the host
 still selects a null interest first. Without one it falls back to
 the first entry for a nonblocking completion, as on poll failure.
@@ -601,7 +607,7 @@ socket and for a deadline. One pending operation for each
 descriptor keeps the entries within that limit. The case
 `holders` of `tests/admission.rs` has forty such clients against a
 table of 64 descriptors.
-The host checks the earliest deadline before polling. It rounds
+The host checks the earliest deadline before every selection. It rounds
 the remaining interval up to milliseconds and caps a single poll
 at one hour, following the cap in `prottick`. After a timeout or
 an interrupt it checks the clock again. The winning timer returns

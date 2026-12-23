@@ -10,7 +10,7 @@
 
 void vn2_start_queue_write(struct vn2_wait_queue_write *r) {
     int any = r->in_header->len || r->in_body->len || r->in_trailer->len;
-    r->host_state = any ? (void *)queue_writable(*r->in_connection) : NULL;
+    r->host_state = any ? queue_writable((void *)*r->in_connection) : NULL;
 }
 
 void vn2_withdraw_queue_write(struct vn2_wait_queue_write *r) {
