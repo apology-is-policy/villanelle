@@ -1185,17 +1185,46 @@ done:
   ret i64 %after
 }
 
+; What can make a form of a waiting member complete or cancelled, counted:
+; a link that is no longer open, a member that is done or has left its set,
+; a set that is cancelled. A run inside a turn of a member has a scheduler
+; of its own and can give what a member of the run around it waits for, so
+; the count is that of the thread, and each scheduler has the count at
+; which it last looked.
+@vn2_form_events = internal thread_local global i64 0
+define internal fastcc void @vn2_form_event() alwaysinline nounwind {
+  %n = load i64, ptr @vn2_form_events
+  %next = add i64 %n, 1
+  store i64 %next, ptr @vn2_form_events
+  ret void
+}
+
 ; [E-First] at the start of a turn, after the root: a member at the form is
 ; ready where it is cancelled or an operand of its form is complete, and
-; the host withdraws its operations then; members in spawn order.
+; the host withdraws its operations then; members in spawn order. A form
+; that waits was neither where the member entered it nor where it was last
+; looked at. So the members are looked at only after an event, or where the
+; root is cancelled: that makes every form ready, and none waits after it.
 define internal fastcc void @vn2_poll_firsts(ptr %scheduler) {
 entry:
   %forms_slot = getelementptr %vn2.scheduler, ptr %scheduler, i32 0, i32 8
   %forms = load i64, ptr %forms_slot
   %none = icmp eq i64 %forms, 0
-  br i1 %none, label %done, label %scan
+  br i1 %none, label %done, label %asked
+asked:
+  %events = load i64, ptr @vn2_form_events
+  %seen_slot = getelementptr %vn2.scheduler, ptr %scheduler, i32 0, i32 9
+  %seen = load i64, ptr %seen_slot
+  %same = icmp eq i64 %events, %seen
+  %root = load i1, ptr @vn2_root_cancelled
+  %calm = xor i1 %root, true
+  %unchanged = and i1 %same, %calm
+  br i1 %unchanged, label %done, label %look
+look:
+  store i64 %events, ptr %seen_slot
+  br label %scan
 scan:
-  %link = phi ptr [ %scheduler, %entry ], [ %member, %advance ]
+  %link = phi ptr [ %scheduler, %look ], [ %member, %advance ]
   %member = load ptr, ptr %link
   %end = icmp eq ptr %member, null
   br i1 %end, label %done, label %inspect
@@ -1211,7 +1240,6 @@ kind:
 check:
   %local_slot = getelementptr %vn2.member_header, ptr %member, i32 0, i32 4
   %local = load i1, ptr %local_slot
-  %root = load i1, ptr @vn2_root_cancelled
   %cancelled = or i1 %local, %root
   br i1 %cancelled, label %ready, label %operands
 operands:
@@ -1240,6 +1268,9 @@ done:
 /// the scheduler polls no form, and no header names one.
 const NO_FORM: &str = "; No task of this program waits at `await first`: the scheduler polls no
 ; form, and no header of a member names one.
+define internal fastcc void @vn2_form_event() alwaysinline nounwind {
+  ret void
+}
 define internal fastcc void @vn2_poll_firsts(ptr %scheduler) alwaysinline nounwind {
   ret void
 }
