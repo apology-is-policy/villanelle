@@ -104,6 +104,8 @@ fn given_texts(spec: &NativeRunSpec, trace: &[villanelle_v2::oracle::Event]) -> 
 
 /// Holds the runs of `source` to the oracle, and the storage that they ask
 /// for or are given to `allocations` and the texts among what they are given.
+/// A choice of the host asks for none since 23 December 2026: the counts were
+/// higher by one for each choice among more than one operation (oracle 16.658).
 fn compare_native_runs(source: &str, rules: &[&str], counts: &[u64], allocations: u64) {
     let (program, runs) = script::native_runs(source).unwrap();
     check::check(&program).unwrap().revalidate().unwrap();
@@ -201,7 +203,7 @@ fn member_cancel_resumes_the_bound_activation_on_a_ready_turn() {
         MEMBER_CANCEL,
         &["E-Spawn"],
         &[2, 2, 2, 2, 1, 1, 1, 1, 2],
-        18,
+        15,
     );
 }
 
@@ -338,7 +340,7 @@ fn set_cancel_matches_current_members_and_their_descendants() {
     // Waiting handles need one dynamic list in each split run, plus a second
     // list when one child finishes before the root request completes.
     // A spawned owner also offers its own wait alongside its three children.
-    compare_native_runs(SET_CANCEL, &["E-Cancel"], &[2; 6], 5);
+    compare_native_runs(SET_CANCEL, &["E-Cancel"], &[2; 6], 0);
 }
 
 #[test]
@@ -347,7 +349,7 @@ fn set_cancel_replays_the_checked_rule_file() {
         include_str!("slice4/e_cancel.core"),
         &["E-Cancel"],
         &[1, 1, 1, 0, 0],
-        1,
+        0,
     );
 }
 
@@ -363,7 +365,7 @@ fn set_cancel_runs_the_rails_lease_example() {
         .find(|line| line.starts_with("//! run"))
         .unwrap();
     let core = villanelle_v2::surface::elaborate(&source).unwrap().print();
-    compare_native_runs(&format!("{core}\n{directive}"), &["E-Cancel"], &[1], 1);
+    compare_native_runs(&format!("{core}\n{directive}"), &["E-Cancel"], &[1], 0);
 }
 
 #[test]
@@ -408,7 +410,7 @@ fn compare_cancellation_host(source: &str, name: &str, driver: &str) {
 fn owner_cancel_with_ready_and_waiting_members_matches_both_interpreters() {
     // One vector per invocation and a two-request waiting list in the two
     // schedules where the host chooses between hold and ping.
-    compare_native_runs(OWNER_CANCEL, &["E-Spawn"], &[1; 9], 11);
+    compare_native_runs(OWNER_CANCEL, &["E-Spawn"], &[1; 9], 9);
 }
 
 #[test]
@@ -959,13 +961,13 @@ fn waiting_choices_replay_all_turn_fixture_directives() {
         include_str!("slice4/e_turn.core"),
         &["E-AwaitHost"],
         &[2, 2, 0, 0, 1, 2, 2],
-        4,
+        0,
     );
 }
 
 #[test]
 fn waiting_choices_handle_three_candidates_and_reset_between_runs() {
-    compare_native_runs(WAITING_CHOICES, &["E-AwaitHost"], &[4; 4], 8);
+    compare_native_runs(WAITING_CHOICES, &["E-AwaitHost"], &[4; 4], 0);
 }
 
 #[test]
@@ -1114,7 +1116,7 @@ fn member_host_wait_delivers_to_the_parked_activation() {
         MEMBER_HOST_WAIT,
         &["E-AwaitHost"],
         &[2, 1, 1, 2, 2, 2, 1, 2, 3],
-        7,
+        3,
     );
 }
 
@@ -2287,7 +2289,7 @@ async control owner() ■ { ok {} }
         .replace("with [read -> ok]", "with [read -> ok; read -> ok]")
         .replace("trace [read() -> ok]", "trace [read() -> ok; read() -> ok]");
     compare_native_runs(&member_wait, &["E-AwaitHost"], &[1], 0);
-    compare_native_runs(&shared_wait, &["E-AwaitHost"], &[2], 2);
+    compare_native_runs(&shared_wait, &["E-AwaitHost"], &[2], 1);
     let cancellable_callee = callee_wait
         .replace("read() ■ { ok {} }", "read() ■ { ok {} │ cancelled {} }")
         .replace(
@@ -2352,7 +2354,7 @@ async control owner() ■ { ok {} }
                     "owner() ■ { ok {} } uses io",
                     "owner() ■ { ok {} } faults uses io",
                 );
-    compare_native_runs(&parked, &["E-AwaitHost"], &[2], 1);
+    compare_native_runs(&parked, &["E-AwaitHost"], &[2], 0);
     // A producer that permits `faults` was refused here until the backend
     // delivered a member's fault ([E-MemberFault]); this one never faults.
     let faulting_child = base
@@ -2409,7 +2411,7 @@ fn nested_members_finish_before_the_owners_host_fault() {
         .replace("extern control mark", "extern async control mark")
         .replace("Δ mark(id)", "Δ await mark(id)")
         + "//! run collect() with [fetch -> fault \"lost\"] => faulted \"lost\" trace [fetch() -> fault \"lost\"]\n";
-    compare_native_runs(&parked, &["E-Spawn"], &[2; 3], 8);
+    compare_native_runs(&parked, &["E-Spawn"], &[2; 3], 5);
 }
 
 #[test]
@@ -2512,7 +2514,7 @@ fn a_member_that_faults_is_removed_and_its_owner_takes_the_fault() {
         &[
             2, 2, 1, 1, 3, 3, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1,
         ],
-        17,
+        15,
     );
 
     // The member `parent` takes the fault of its own member in a boundary
@@ -2614,7 +2616,7 @@ fn a_member_task_that_owns_the_set_takes_the_fault_of_its_member() {
         include_str!("slice4/checked_member_owner_faults.core"),
         &["E-Spawn"],
         &[3, 3, 3, 3, 4, 3, 3, 2, 2, 2, 2, 2, 3, 3, 2, 2],
-        11,
+        10,
     );
 }
 
@@ -2655,7 +2657,7 @@ fn a_member_that_owns_a_set_is_stopped_with_the_members_left_in_it() {
         include_str!("slice4/checked_stop_owned_sets.core"),
         &["E-Spawn"],
         &[2, 2, 2, 1, 2, 2, 2, 2, 3, 3, 4, 4, 2, 2, 2],
-        12,
+        3,
     );
 }
 
@@ -2681,7 +2683,7 @@ fn a_member_fault_at_a_ready_owner_in_a_named_boundary_releases_before_the_state
         include_str!("slice4/checked_owner_ready_fault.core"),
         &["E-MemberFault"],
         &[1, 1],
-        2,
+        0,
     );
 }
 
@@ -2737,7 +2739,7 @@ fn a_reused_frame_rejoins_the_end_of_the_spawn_order() {
 fn an_owner_host_fault_withdraws_a_parked_member_and_stops_its_activation() {
     let source = include_str!("slice4/checked_stop_parked.core");
     // Each run has one vector and one joint host offer for hold and fetch.
-    compare_native_runs(source, &["E-Spawn"], &[2; 3], 6);
+    compare_native_runs(source, &["E-Spawn"], &[2; 3], 3);
 }
 
 #[test]
@@ -2747,7 +2749,7 @@ fn native_stop_releases_a_cancellable_request_or_its_woken_activation() {
         include_str!("slice4/checked_stop_cancel.core"),
         &["E-Spawn"],
         &[2; 5],
-        10,
+        5,
     );
 }
 
@@ -2759,7 +2761,7 @@ fn stopping_an_inner_set_preserves_the_outer_parked_request() {
         include_str!("slice4/checked_stop_isolation.core"),
         &["E-Spawn"],
         &[2; 2],
-        5,
+        2,
     );
 }
 
@@ -2770,7 +2772,7 @@ fn a_parked_stop_uses_the_live_scopes_at_the_selected_wait() {
         include_str!("slice4/checked_stop_scopes.core"),
         &["E-Spawn"],
         &[1; 2],
-        3,
+        0,
     );
 }
 
@@ -2804,7 +2806,7 @@ fn a_woken_member_can_reach_a_second_wait_before_its_owner_stops_it() {
         include_str!("slice4/checked_stop_cancel_reentry.core"),
         &["E-Spawn"],
         &[1; 4],
-        5,
+        0,
     );
 }
 
@@ -2816,7 +2818,7 @@ fn recovering_an_inner_owner_detaches_only_its_ready_and_parked_members() {
         include_str!("slice4/checked_stop_cancel_isolation.core"),
         &["E-Spawn"],
         &[3; 3],
-        11,
+        6,
     );
 }
 
@@ -2859,7 +2861,7 @@ fn native_stop_unwinds_the_leaf_frame_before_the_awaiting_member() {
         include_str!("slice4/checked_stop_nested.core"),
         &["E-Spawn"],
         &[1; 3],
-        7,
+        3,
     );
 }
 
@@ -2872,7 +2874,7 @@ fn stop_releases_the_bound_arguments_of_a_callee_before_its_first_turn() {
         include_str!("slice4/checked_stop_nested_bound.core"),
         &["E-Spawn"],
         &[1; 4],
-        10,
+        6,
     );
 }
 
@@ -2884,7 +2886,7 @@ fn recursive_stop_releases_each_invocations_resources_and_vector() {
         include_str!("slice4/checked_stop_nested_recursion.core"),
         &["E-Spawn"],
         &[1; 4],
-        20,
+        16,
     );
 }
 
@@ -2892,7 +2894,7 @@ fn recursive_stop_releases_each_invocations_resources_and_vector() {
 fn the_linked_host_withdraws_the_request_in_the_suspended_callee() {
     let source = include_str!("slice4/checked_stop_nested_cancel.core");
     // One activation, one vector and one joint host offer per run.
-    compare_native_runs(source, &["E-Spawn"], &[2; 5], 15);
+    compare_native_runs(source, &["E-Spawn"], &[2; 5], 10);
     compare_host_fault_abi(
         source,
         "stop_nested_cancel",
@@ -2927,7 +2929,7 @@ fn native_stop_releases_the_protected_work_and_its_capture() {
         include_str!("slice4/checked_stop_boundary.core"),
         &["E-Spawn"],
         &[1; 3],
-        6,
+        3,
     );
 }
 
@@ -2939,7 +2941,7 @@ fn stop_releases_each_nested_boundarys_care_as_its_work_ends() {
         include_str!("slice4/checked_stop_boundary_layers.core"),
         &["E-Spawn"],
         &[1; 3],
-        9,
+        6,
     );
 }
 
@@ -2950,7 +2952,7 @@ fn a_woken_callee_only_reaches_its_callers_contingency_on_a_ready_turn() {
         include_str!("slice4/checked_stop_boundary_wake.core"),
         &["E-Spawn"],
         &[1; 5],
-        15,
+        10,
     );
 }
 
@@ -2994,7 +2996,7 @@ fn native_stop_follows_both_written_capture_orders() {
     let swapped = swap_release_trace(&source.replace("[extra, captured]", "[captured, extra]"));
     for example in [source, &swapped] {
         // One saved callee, request vector and joint host offer per schedule.
-        compare_native_runs(example, &["E-Spawn"], &[1; 5], 15);
+        compare_native_runs(example, &["E-Spawn"], &[1; 5], 10);
     }
 }
 
@@ -3006,7 +3008,7 @@ fn stop_finishes_a_captured_record_before_the_next_capture() {
         include_str!("slice4/checked_stop_capture_pair.core"),
         &["E-Spawn"],
         &[1; 3],
-        6,
+        3,
     );
 }
 
@@ -3019,7 +3021,7 @@ fn stop_visits_only_the_capture_lists_of_entered_boundaries() {
         include_str!("slice4/checked_stop_capture_layers.core"),
         &["E-Spawn"],
         &[1; 4],
-        14,
+        7,
     );
 }
 
@@ -3103,7 +3105,7 @@ fn an_owner_whose_awaited_control_takes_a_host_fault_keeps_its_members() {
         include_str!("slice4/checked_owner_caught_faults.core"),
         &["E-Spawn"],
         &[1, 1, 1, 1, 1, 1],
-        6,
+        0,
     );
 }
 
@@ -3261,8 +3263,8 @@ fn a_refusal_of_storage_ends_a_run_exhausted_in_compiled_code_rb17() {
     // `take` and `pop_first` of a static vector or map, `split_off`,
     // `append`, the vectors and maps of a host's answers, the frames of
     // members on the heap, the activation of an awaited control in a member
-    // and the host's choice among pending operations, a box, a clone of
-    // one and the boxes of a host's answers.
+    // and the operations of the host that more members wait for than a run
+    // has room for, a box, a clone of one and the boxes of a host's answers.
     let files = [
         (
             "checked_refused_storage",
@@ -3291,6 +3293,7 @@ fn a_refusal_of_storage_ends_a_run_exhausted_in_compiled_code_rb17() {
             include_str!("slice4/checked_owner_caught_faults.core"),
         ),
         ("checked_box", include_str!("slice2/checked_box.core")),
+        ("many", include_str!("first/many.core")),
     ];
     for (bits, optimization) in [(64, 0), (32, 2)] {
         let counts: Vec<_> = files
@@ -3308,6 +3311,14 @@ fn a_refusal_of_storage_ends_a_run_exhausted_in_compiled_code_rb17() {
         // in `checked_box.core`, of one name in `first_name`, in `nested` and
         // in each run of `boxes_compare`, and of two in the chain that
         // `same_chain` clones. Before, that file asked for 49.
+        // Until 23 December 2026 each choice of the host among more than one
+        // operation asked for a list of them, six in
+        // `checked_owner_caught_faults.core`, which asks for nothing now. In
+        // `many.core` members wait for seven and four operations. Its first
+        // run asks for six frames, twice for room for the operations (seven of
+        // members, then three of the root) and once for its vector, the second
+        // for all but the vector, and the third for three links, six frames
+        // and its vector.
         assert_eq!(
             counts,
             [
@@ -3318,8 +3329,9 @@ fn a_refusal_of_storage_ends_a_run_exhausted_in_compiled_code_rb17() {
                 (26, 26),
                 (6, 29),
                 (8, 1),
-                (6, 6),
-                (30, 55)
+                (6, 0),
+                (30, 55),
+                (3, 27)
             ],
             "usize={bits} -O{optimization}"
         );
