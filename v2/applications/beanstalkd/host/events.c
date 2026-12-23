@@ -7,6 +7,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <stddef.h>
+#include <stdlib.h>
 #include <unistd.h>
 
 #ifdef __linux__
@@ -46,13 +47,56 @@ void queue_settle(struct queue_event *e) {
     e->waiting = 0;
 }
 
-void queue_socket_open(struct queue_socket *s, int fd) {
-    *s = (struct queue_socket){.fd = fd};
-    s->bytes.socket = s->end.socket = s->room.socket = s;
+static struct queue_alarm **heap;
+static size_t timers, slots;
+
+static void put(struct queue_alarm *timer, size_t slot) {
+    heap[slot] = timer;
+    timer->slot = slot;
+}
+
+/* Move a timer from a free slot up or down to its place. */
+static void sift(struct queue_alarm *timer, size_t slot) {
+    while (slot && timer->deadline < heap[(slot - 1) / 2]->deadline) {
+        put(heap[(slot - 1) / 2], slot);
+        slot = (slot - 1) / 2;
+    }
+    for (size_t child; (child = 2 * slot + 1) < timers; slot = child) {
+        if (child + 1 < timers && heap[child + 1]->deadline < heap[child]->deadline)
+            child++;
+        if (timer->deadline <= heap[child]->deadline)
+            break;
+        put(heap[child], slot);
+    }
+    put(timer, slot);
+}
+
+int queue_alarm_set(struct queue_alarm *timer) {
+    if (timers == slots) {
+        size_t next = slots ? 2 * slots : 16;
+        void *data = realloc(heap, next * sizeof *heap);
+        if (!data)
+            return -1;
+        heap = data;
+        slots = next;
+    }
+    timer->observed = -1;
+    sift(timer, timers++);
+    return 0;
+}
+
+void queue_alarm_drop(struct queue_alarm *timer) {
+    struct queue_alarm *last = heap[--timers];
+    if (last != timer)
+        sift(last, timer->slot);
+}
+
+struct queue_alarm *queue_alarm_first(void) {
+    return timers ? heap[0] : NULL;
 }
 
 /* The set of watched descriptors. A closed one leaves it by itself. */
-static int set = -1;
+static int watched = -1;
 
 #ifdef __linux__
 static int create(void) {
@@ -70,7 +114,7 @@ static int change(struct queue_socket *s, int input, int output) {
     if (output)
         e.events |= EPOLLOUT;
     int gone = !e.events && s->ended;
-    if (epoll_ctl(set, gone ? EPOLL_CTL_DEL : s->known ? EPOLL_CTL_MOD : EPOLL_CTL_ADD, s->fd, &e) < 0)
+    if (epoll_ctl(watched, gone ? EPOLL_CTL_DEL : s->known ? EPOLL_CTL_MOD : EPOLL_CTL_ADD, s->fd, &e) < 0)
         return -1;
     s->known = !gone;
     return 0;
@@ -78,7 +122,7 @@ static int change(struct queue_socket *s, int input, int output) {
 
 static int change_stop(int fd) {
     struct epoll_event e = {.events = EPOLLIN};
-    return epoll_ctl(set, EPOLL_CTL_ADD, fd, &e);
+    return epoll_ctl(watched, EPOLL_CTL_ADD, fd, &e);
 }
 #else
 static int create(void) {
@@ -107,7 +151,7 @@ static int change(struct queue_socket *s, int input, int output) {
     }
     if (output != s->output)
         EV_SET(&changes[n++], s->fd, EVFILT_WRITE, output ? EV_ADD : EV_DELETE, 0, 0, s);
-    if (kevent(set, changes, n, NULL, 0, NULL) == 0)
+    if (kevent(watched, changes, n, NULL, 0, NULL) == 0)
         return 0;
     if (input != s->input)
         s->input = QUEUE_NOTHING;
@@ -117,14 +161,14 @@ static int change(struct queue_socket *s, int input, int output) {
 static int change_stop(int fd) {
     struct kevent e;
     EV_SET(&e, fd, EVFILT_READ, EV_ADD, 0, 0, NULL);
-    return kevent(set, &e, 1, NULL, 0, NULL);
+    return kevent(watched, &e, 1, NULL, 0, NULL);
 }
 #endif
 
 static int watch(struct queue_socket *s, int input, int output) {
     if (s->input == input && s->output == output)
         return 0;
-    if ((set < 0 && (set = create()) < 0) || change(s, input, output) < 0)
+    if ((watched < 0 && (watched = create()) < 0) || change(s, input, output) < 0)
         return -1;
     s->input = input;
     s->output = output;
@@ -194,11 +238,11 @@ static int watch_stop(void) {
 enum { REPORTS = 64 };
 
 int queue_collect(int timeout) {
-    if ((set < 0 && (set = create()) < 0) || watch_stop() < 0)
+    if ((watched < 0 && (watched = create()) < 0) || watch_stop() < 0)
         return -1;
 #ifdef __linux__
     struct epoll_event found[REPORTS];
-    int n = epoll_wait(set, found, REPORTS, timeout);
+    int n = epoll_wait(watched, found, REPORTS, timeout);
     for (int i = 0; i < n; i++) {
         uint32_t e = found[i].events;
         int gone = (e & (EPOLLERR | EPOLLHUP)) != 0;
@@ -208,7 +252,7 @@ int queue_collect(int timeout) {
 #else
     struct kevent found[REPORTS];
     struct timespec limit = {timeout / 1000, timeout % 1000 * 1000000L};
-    int n = kevent(set, NULL, 0, found, REPORTS, timeout < 0 ? NULL : &limit);
+    int n = kevent(watched, NULL, 0, found, REPORTS, timeout < 0 ? NULL : &limit);
     for (int i = 0; i < n; i++) {
         int end = (found[i].flags & EV_EOF) != 0, room = found[i].filter == EVFILT_WRITE;
         if (found[i].udata)

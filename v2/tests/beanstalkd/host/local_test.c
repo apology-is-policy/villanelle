@@ -124,19 +124,18 @@ static void reject(const char *name, size_t length) {
 }
 
 static void verify(const void *link, const char *name) {
-    const struct pollfd *state = queue_incoming(link);
-    CHECK(state && state->events == POLLIN && !state->revents);
-    CHECK((fcntl(state->fd, F_GETFL) & O_NONBLOCK) != 0);
-    CHECK((fcntl(state->fd, F_GETFD) & FD_CLOEXEC) != 0);
+    int fd = queue_incoming(link);
+    CHECK((fcntl(fd, F_GETFL) & O_NONBLOCK) != 0);
+    CHECK((fcntl(fd, F_GETFD) & FD_CLOEXEC) != 0);
     struct sockaddr_un addr = {0};
     addr.sun_family = AF_UNIX;
     CHECK(strlen(name) < sizeof addr.sun_path);
     strcpy(addr.sun_path, name);
     int peer = socket(AF_UNIX, SOCK_STREAM, 0);
     CHECK(peer >= 0 && connect(peer, (struct sockaddr *)&addr, sizeof addr) == 0);
-    struct pollfd copy = *state;
+    struct pollfd copy = {fd, POLLIN, 0};
     CHECK(poll(&copy, 1, 2000) == 1 && (copy.revents & POLLIN));
-    int other = accept(state->fd, NULL, NULL);
+    int other = accept(fd, NULL, NULL);
     CHECK(other >= 0 && write(peer, "job", 3) == 3);
     char body[3];
     CHECK(recv(other, body, 3, MSG_WAITALL) == 3 && !memcmp(body, "job", 3));
@@ -146,7 +145,7 @@ static void verify(const void *link, const char *name) {
 /* The refused caller has asked for one connection and closed it. */
 static void probed(const void *link) {
     char byte;
-    int other = accept(queue_incoming(link)->fd, NULL, NULL);
+    int other = accept(queue_incoming(link), NULL, NULL);
     CHECK(other >= 0 && recv(other, &byte, 1, MSG_WAITALL) == 0 && close(other) == 0);
 }
 

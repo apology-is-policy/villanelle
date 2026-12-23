@@ -1,5 +1,4 @@
 #include "../../settings/host/loopback/signals.h"
-#include "alarm.h"
 #include "events.h"
 #include "module.h"
 #include "queue_clock.h"

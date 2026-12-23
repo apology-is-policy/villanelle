@@ -1,4 +1,3 @@
-#include "alarm.h"
 #include "connection.h"
 #include "expect.h"
 #include "listener.h"
@@ -61,6 +60,14 @@ static int spare(int fd) {
 #undef queue_admit
 #undef dup
 #undef accept
+
+/* The accept waits for the socket itself, and not for the end of a rest. */
+static int waits_for(const struct vn2_wait_queue_accept *request, const void *listener) {
+    const struct queue_event *event = request->host_state;
+    CHECK(event);
+    CHECK(!event->socket || (event->waiting && event->socket->fd == queue_incoming(listener)));
+    return event->socket != NULL;
+}
 
 static int connect_peer(uint16_t port) {
     struct sockaddr_in addr = {0};
@@ -138,7 +145,7 @@ int main(void) {
     /* The socket is empty. The next selection must wait for readiness
      * again, including after a peer leaves the pending queue. */
     vn2_start_queue_accept(&request);
-    CHECK(request.host_state == queue_incoming(listener));
+    CHECK(waits_for(&request, listener));
     CHECK(vn2_complete_queue_accept(&request) == VN2_QUEUE_ACCEPT_RETRY);
     CHECK(!request.host_state && !client && accepts == 1);
 
@@ -163,10 +170,10 @@ int main(void) {
         int64_t now = queue_wall_time();
         vn2_start_queue_accept(&request);
         const struct queue_alarm *rest = request.host_state;
-        CHECK(request.host_state != queue_incoming(listener) && rest->interest.fd < 0);
+        CHECK(!waits_for(&request, listener) && queue_alarm_first() == rest);
         CHECK(rest->deadline > now && rest->deadline - now <= 100000000);
         vn2_withdraw_queue_accept(&request);
-        CHECK(!request.host_state);
+        CHECK(!request.host_state && !queue_alarm_first());
     }
     /* With no descriptor to spare the host does not accept at all: on
      * Darwin that accept would close the pending peer. */
@@ -176,7 +183,7 @@ int main(void) {
     CHECK(vn2_complete_queue_accept(&request) == VN2_QUEUE_ACCEPT_RETRY);
     CHECK(!client && accepts == 5 && spares == 1);
     vn2_start_queue_accept(&request);
-    CHECK(request.host_state != queue_incoming(listener));
+    CHECK(!waits_for(&request, listener));
     vn2_withdraw_queue_accept(&request);
     full_table = EBADF;
     vn2_start_queue_accept(&request);
@@ -190,7 +197,7 @@ int main(void) {
     CHECK(client && accepts == 7 && spares == 4);
     CHECK(queue_wall_time() - before >= 100000000);
     vn2_start_queue_accept(&request);
-    CHECK(request.host_state == queue_incoming(listener));
+    CHECK(waits_for(&request, listener));
     vn2_withdraw_queue_accept(&request);
     int fd = queue_fd(client);
     CHECK((fcntl(fd, F_GETFL) & O_NONBLOCK) != 0);
@@ -224,7 +231,7 @@ int main(void) {
     for (size_t i = 0; i < sizeof passing / sizeof *passing; i++) {
         error = passing[i];
         vn2_start_queue_accept(&request);
-        CHECK(request.host_state == queue_incoming(listener));
+        CHECK(waits_for(&request, listener));
         CHECK(vn2_complete_queue_accept(&request) == VN2_QUEUE_ACCEPT_RETRY);
         CHECK(!request.host_state && !client && accepts == ++tried);
     }

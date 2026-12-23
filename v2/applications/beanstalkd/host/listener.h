@@ -5,7 +5,7 @@
 int queue_incoming(const void *listener);
 
 /* What an accept that starts now waits for: the socket, or the end of a
- * rest, which is a timer (alarm.h). Null if neither can be waited for.
+ * rest, which is a timer. Null if neither can be waited for.
  * Dismiss it when the accept is complete or withdrawn. */
 struct queue_event;
 struct queue_event *queue_admission(void *listener);

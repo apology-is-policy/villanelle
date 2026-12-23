@@ -34,6 +34,7 @@ fn fixture(name: &str, sources: &[&str], link: Option<&str>, expected: &str) {
                 .arg(&dir)
                 .args(["-I", "applications/beanstalkd/host"])
                 .arg("applications/settings/host/loopback/signals.c")
+                .arg("applications/beanstalkd/host/events.c")
                 .args(
                     sources
                         .iter()
@@ -76,7 +77,7 @@ fn withdrawing_a_read_leaves_the_next_byte_for_a_later_request() {
     host_test(
         "read",
         &["connection"],
-        "withdrawal, ten reads, EOF and seven refusals\n",
+        "withdrawal, ten reads, EOF and eight refusals\n",
     );
 }
 
@@ -85,7 +86,7 @@ fn the_socket_writes_a_prefix_of_the_three_views_only_on_completion() {
     host_test(
         "write",
         &["connection"],
-        "withdrawal, three writes and nine refusals\n",
+        "withdrawal, five writes, one wait for room and ten refusals\n",
     );
 }
 
@@ -93,8 +94,8 @@ fn the_socket_writes_a_prefix_of_the_three_views_only_on_completion() {
 fn the_host_selects_a_ready_socket_without_using_the_other_stream() {
     host_test(
         "wait",
-        &["connection", "read"],
-        "35 selections by 24 polls, sixty timers and two undisturbed streams\n",
+        &["connection", "read", "write"],
+        "reads, writes, precedence, nested runs and a thousand timers\n",
     );
 }
 
@@ -265,7 +266,7 @@ fn the_queue_wakes_if_a_signal_arrives_just_before_poll() {
             "alarm",
         ],
         Some("tests/beanstalkd/alarm.rails"),
-        "two stop signals at four poll boundaries with and without a timer, one with an answer left\n",
+        "two stop signals at four points of a wait with and without a timer, one with an answer left\n",
     );
 }
 
@@ -381,9 +382,9 @@ fn the_log_catalog_rescans_the_locked_directory_and_discards_partial_reads() {
 fn a_half_close_wakes_the_wait_and_leaves_every_input_byte() {
     fixture(
         "end_wait",
-        &["connection", "read", "write", "wait"],
+        &["connection", "read", "write", "wait", "hangup"],
         Some("tests/beanstalkd/hangup.rails"),
-        "two half closes, retained input and one complete close\n",
+        "six half closes, retained input, one refusal and one complete close\n",
     );
 }
 

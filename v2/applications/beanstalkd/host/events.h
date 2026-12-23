@@ -1,11 +1,12 @@
 #ifndef BEANSTALKD_EVENTS_H
 #define BEANSTALKD_EVENTS_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 /* One pending operation of the scheduler, which holds its address as the
  * host state (wait.c). The ready ones form a ring in the order in which
- * they became ready. A timer has no socket (alarm.h). */
+ * they became ready. A timer has no socket. */
 struct queue_socket;
 struct queue_event {
     struct queue_event *before, *after;
@@ -29,7 +30,10 @@ struct queue_socket {
     struct queue_event bytes, end, room;
 };
 
-void queue_socket_open(struct queue_socket *socket, int fd);
+static inline void queue_socket_open(struct queue_socket *s, int fd) {
+    *s = (struct queue_socket){.fd = fd};
+    s->bytes.socket = s->end.socket = s->room.socket = s;
+}
 
 /* Begin to wait: for a byte or the end of the input, for the end alone,
  * or for room to write. Null if the system refuses to watch the socket.
@@ -46,6 +50,21 @@ void queue_settle(struct queue_event *event);
 /* The first ready operation, and the one after another. Null at the end. */
 struct queue_event *queue_ready(const struct queue_event *after);
 void queue_unready(struct queue_event *event);
+
+/* A timer that an operation waits for. `observed` is the time that ended
+ * it, or negative. */
+struct queue_alarm {
+    struct queue_event event;
+    int64_t deadline;
+    int64_t observed;
+    size_t slot;
+};
+
+/* The set timers are in one heap, the first deadline on top. Setting one
+ * fails without memory. */
+int queue_alarm_set(struct queue_alarm *timer);
+void queue_alarm_drop(struct queue_alarm *timer);
+struct queue_alarm *queue_alarm_first(void);
 
 /* Wait for reports, no longer than the given time in milliseconds unless
  * it is negative. An interruption is not a failure. */
