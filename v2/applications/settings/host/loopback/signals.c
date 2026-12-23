@@ -7,6 +7,7 @@
 
 static volatile sig_atomic_t latched, wake_writer = -1;
 static int wake_reader = -1;
+static unsigned installs;
 static struct sigaction former_int, former_term;
 
 static void wake(int signum) {
@@ -57,6 +58,7 @@ int loopback_signals_install(void) {
             latched = 0;
             wake_reader = fds[0];
             wake_writer = fds[1];
+            installs++;
             return sigprocmask(SIG_SETMASK, &old, NULL);
         }
         sigprocmask(SIG_SETMASK, &old, NULL);
@@ -89,3 +91,4 @@ int loopback_signals_restore(void) {
 
 int loopback_signals_cancelled(void) { return latched != 0; }
 int loopback_signals_fd(void) { return wake_reader; }
+unsigned loopback_signals_installs(void) { return installs; }

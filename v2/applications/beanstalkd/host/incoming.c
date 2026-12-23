@@ -4,7 +4,6 @@
 #include "module.h"
 
 #include <errno.h>
-#include <poll.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
@@ -13,6 +12,8 @@ void vn2_start_queue_accept(struct vn2_wait_queue_accept *r) {
 }
 
 void vn2_withdraw_queue_accept(struct vn2_wait_queue_accept *r) {
+    if (r->host_state)
+        queue_dismiss(r->host_state);
     r->host_state = NULL;
 }
 
@@ -63,10 +64,13 @@ static int take_peer(int socket) {
  * cannot be adopted is closed, and the accept waits for the next. */
 int32_t vn2_complete_queue_accept(struct vn2_wait_queue_accept *r) {
     void *listener = (void *)*r->in_socket;
-    r->host_state = NULL;
+    int started = r->host_state != NULL;
+    vn2_withdraw_queue_accept(r);
     if (loopback_signals_cancelled())
         return VN2_QUEUE_ACCEPT_CANCELLED;
-    int fd = take_peer(queue_incoming(listener)->fd);
+    if (!started)
+        return VN2_QUEUE_ACCEPT_FAILED;
+    int fd = take_peer(queue_incoming(listener));
     int error = errno;
     queue_rouse(listener, fd >= 0);
     if (fd < 0) {

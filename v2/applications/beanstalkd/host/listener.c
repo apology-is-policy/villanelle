@@ -6,7 +6,6 @@
 
 #include <errno.h>
 #include <netinet/in.h>
-#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -20,7 +19,7 @@
 /* The deadline is zero unless the listener rests. The path is empty
  * unless the socket has a name in the file system. */
 struct listener {
-    struct pollfd incoming;
+    struct queue_socket incoming;
     struct queue_alarm rest;
     int reported;
     dev_t device;
@@ -31,7 +30,8 @@ struct listener {
 static struct listener *allocate_listener(int fd, size_t length) {
     struct listener *link = malloc(sizeof *link + length + 1);
     if (link) {
-        *link = (struct listener){.incoming = {fd, POLLIN, 0}, .rest = {{-1, 0, 0}, 0, -1}};
+        *link = (struct listener){0};
+        queue_socket_open(&link->incoming, fd);
         link->path[0] = 0;
     }
     return link;
@@ -139,22 +139,27 @@ failed:
     return VN2_QUEUE_LOCAL_FAILED;
 }
 
-const struct pollfd *queue_incoming(const void *listener) {
+int queue_incoming(const void *listener) {
     const struct listener *link = listener;
-    return &link->incoming;
+    return link->incoming.fd;
 }
 
-struct pollfd *queue_admission(void *listener) {
+struct queue_event *queue_admission(void *listener) {
     struct listener *link = listener;
-    if (!link->rest.deadline) {
-        link->incoming.revents = 0;
-        return &link->incoming;
-    }
+    if (!link->rest.deadline)
+        return queue_expect_bytes(&link->incoming);
     /* The wall clock can be set back. Never rest longer than intended. */
     int64_t now = queue_wall_time();
     if (now >= 0 && link->rest.deadline - now > QUEUE_REST)
         link->rest.deadline = now + QUEUE_REST;
-    return &link->rest.interest;
+    return queue_alarm_set(&link->rest) < 0 ? NULL : &link->rest.event;
+}
+
+void queue_dismiss(struct queue_event *admission) {
+    if (admission->socket)
+        queue_settle(admission);
+    else
+        queue_alarm_drop((struct queue_alarm *)admission);
 }
 
 int queue_rest(void *listener, int error) {
