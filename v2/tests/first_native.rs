@@ -350,14 +350,16 @@ fn the_runs_of_the_members_file_agree_in_compiled_code() {
 /// operations, among them those of forms and of a root with three, takes
 /// any ready member, and in some runs cancels the root at a turn when most
 /// of the members wait; an owner cancels one of two sets whose members were
-/// spawned in turn, or unwinds and stops all of them. Each run agrees with
-/// the oracle's by the events, whose arguments name the member.
+/// spawned in turn, or unwinds and stops all of them; members own sets whose
+/// members fault while the owner waits for the host or is ready, or are
+/// stopped while they are the last ready ones. Each run agrees with the
+/// oracle's by the events, whose arguments name the member. The scripted runs
+/// hold a member that waits for a link alone when the root is cancelled.
 #[test]
 fn members_that_wait_together_are_offered_in_spawn_order_in_compiled_code() {
-    let program = script::native_runs(MANY)
-        .unwrap_or_else(|error| panic!("{error}"))
-        .0;
+    let (program, scripted) = script::native_runs(MANY).unwrap_or_else(|error| panic!("{error}"));
     check::check(&program).unwrap_or_else(|error| panic!("many.core: {error}"));
+    assert_eq!(scripted.len(), 7);
     let number = |n| Value::Int(Int::from_u64(n));
     let mut runs = Vec::new();
     for members in [1, 3, 11] {
@@ -373,10 +375,15 @@ fn members_that_wait_together_are_offered_in_spawn_order_in_compiled_code() {
                 arguments.extend(end);
                 runs.push(("relays", arguments));
             }
+            for waits in [false, true] {
+                let arguments = vec![number(members), number(kind), Value::Bool(waits)];
+                runs.push(("wards", arguments));
+            }
         }
     }
     let mut reached = Vec::new();
     for usize_bits in [32, 64] {
+        agree("many.core", &program, &scripted, usize_bits);
         let config = Config::with_usize_bits(usize_bits);
         let (mut specs, mut expected) = (Vec::new(), Vec::new());
         let (mut latest, mut cancelled, mut faulted) = (0, 0, 0);

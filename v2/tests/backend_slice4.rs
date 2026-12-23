@@ -3317,8 +3317,8 @@ fn a_refusal_of_storage_ends_a_run_exhausted_in_compiled_code_rb17() {
         // `many.core` members wait for seven and four operations. Its first
         // run asks for six frames, twice for room for the operations (seven of
         // members, then three of the root) and once for its vector, the second
-        // for all but the vector, and the third for three links, six frames
-        // and its vector.
+        // for all but the vector, the third for three links, six frames and
+        // its vector, and each of the others for a link.
         assert_eq!(
             counts,
             [
@@ -3331,7 +3331,7 @@ fn a_refusal_of_storage_ends_a_run_exhausted_in_compiled_code_rb17() {
                 (8, 1),
                 (6, 0),
                 (30, 55),
-                (3, 27)
+                (7, 31)
             ],
             "usize={bits} -O{optimization}"
         );

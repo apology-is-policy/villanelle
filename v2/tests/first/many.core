@@ -145,6 +145,87 @@ async control relays(n : u32, kind : u32, cancels : bool, fails : bool) ⊢ n < 
     } ▸ drained_givers {}
     stop.false ▷ ■ ok {▾order}
 
+async control ticks() ■ { ok {} }
+    ⊤ ▷ ■ ok {}
+
+// It faults after the host completed its operation, or after a turn.
+async control breaks(id : u32, waits : bool) ■ { done {} } faults uses io
+    ⊤ ▷ w : ? waits
+    w.true ▷ a : Δ await read(id) ▸ got {n} │ cancelled {}
+    w.false ▷ t : Δ await ticks() ▸ ok {}
+    ⊤ ▷ fault "breaks"
+
+// The owner of two that fault takes the fault where it waits for the host,
+// at an await or at the form, or where it is ready; or it unwinds before
+// them, while they are the last of the ready members.
+async boundary guarded(id : u32, kind : u32, waits : bool) {
+    ⊤ ▷ ~own : tasks⟨breaks⟩ := tasks⟨breaks⟩()
+    ⊤ ▷ spawn breaks(id +% 400, waits) into own
+    ⊤ ▷ spawn breaks(id +% 500, true) into own
+    ⊤ ▷ one : ? kind = 0
+    one.true ▷ a : Δ await read(id +% 600) ▸ got {n} │ cancelled {}
+    one.false ▷ two : ? kind = 1
+    two.true ▷ b : Δ await first {
+            x : read(id +% 700) ▸ got {n}
+            y : read(id +% 800) ▸ got {n}
+        } ▸ cancelled {}
+    two.false ▷ three : ? kind = 2
+    three.true ▷ c : Δ await ticks() ▸ ok {}
+    three.true ▷ d : Δ await ticks() ▸ ok {}
+    three.true ▷ e : Δ await ticks() ▸ ok {}
+    ⊤ ▷ fault "unwinds"
+} contingency (m : string) {
+    ⊤ ▷ terminate
+}
+
+// It goes on after its boundary, while others wait.
+async control guards(id : u32, kind : u32, waits : bool) ■ { guarded_one {} } uses io
+    ⊤ ▷ supervise guarded(id, kind, waits)
+    ⊤ ▷ a : Δ await read(id) ▸ got {n} │ cancelled {}
+    ⊤ ▷ t : Δ await ticks() ▸ ok {}
+    ⊤ ▷ ■ guarded_one {}
+
+async control wards(n : u32, kind : u32, waits : bool) ■ { ok {} } uses io
+    ⊤ ▷ ~pool : tasks⟨guards⟩ := tasks⟨guards⟩()
+    ⊤ ▷ ~others : tasks⟨reads⟩ := tasks⟨reads⟩()
+    ⊤ ▷ fill : ↻ each(left : u32 := n, k : u32 := kind) {
+        ⊤ ▷ end : ? left = 0
+        end.true ▷ □ filled {}
+        ⊤ ▷ spawn reads(left +% 50) into others
+        ⊤ ▷ spawn guards(left, k, waits) into pool
+        ⊤ ▷ wrap : ? k = 3
+        wrap.true ▷ ↑ each(left - 1, 0)
+        wrap.false ▷ ↑ each(left - 1, k +% 1)
+    } ▸ filled {}
+    ⊤ ▷ lp : ↻ drain() {
+        ⊤ ▷ a : Δ await next(pool) ▸ guarded_one {} │ empty {}
+        a.empty ▷ □ drained {}
+        a.guarded_one ▷ ↑ drain()
+    } ▸ drained {}
+    ⊤ ▷ lq : ↻ drain_others() {
+        ⊤ ▷ b : Δ await next(others) ▸ read_one {} │ empty {}
+        b.empty ▷ □ drained_others {}
+        b.read_one ▷ ↑ drain_others()
+    } ▸ drained_others {}
+    ⊤ ▷ ■ ok {}
+
+// The root keeps the promise that a member waits for, and is cancelled
+// while it waits for the host: nothing but that wakes the member.
+async control keeps_a_promise(kind : u32) ■ { took {v : u32} │ other {} } uses io
+    ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, f}
+    ⊤ ▷ ~takers : tasks⟨taker⟩ := tasks⟨taker⟩()
+    ⊤ ▷ spawn taker(f, 1, kind) into takers
+    ⊤ ▷ s : Δ await steady(1) ▸ ok {}
+    ⊤ ▷ a : Δ await next(takers) ▸ took {v} │ other {} │ empty {}
+    ⊤ ▷ e : Δ give(g, 5) ▸ given {} │ gone {back}
+    ¬a.empty ▷ b : Δ await next(takers) ▸ took {w} │ other {} │ empty {}
+    a.took ▷ ■ took {v}
+    ¬a.took ▷ ■ other {}
+
 //! run crowd(2, 0, 1, false, false) with [note -> ok; read -> got {1}; read -> got {2}; read -> got {3}; read -> got {4}; steady -> ok; read -> got {5}; read -> got {6}] => done ok {[2, 1, 52, 51]} trace [note(51) -> ok; read(1001) -> got {1}; read(1004) -> got {2}; read(2) -> got {3}; read(152) -> got {4}; steady(1) -> ok; read(451) -> got {5}; read(551) -> got {6}]
 //! run crowd(2, 0, 1, false, true) with [note -> ok; read -> got {1}] => faulted "unwinds" trace [note(51) -> ok; read(1001) -> got {1}]
 //! run relays(3, 0, false, false) with [steady -> ok; steady -> ok; read -> got {7}; read -> got {8}; read -> got {9}] => done ok {[7, 8, 9]} trace [steady(1) -> ok; steady(2) -> ok; read(3) -> got {7}; read(2) -> got {8}; read(1) -> got {9}]
+//! run keeps_a_promise(1) with [steady -> ok] => deadlocked trace [steady(1) -> ok]
+//! run keeps_a_promise(1) with [steady -> ok] cancel_at 3 => done other trace [steady(1) -> ok]
+//! run keeps_a_promise(1) with [steady -> ok] cancel_at 4 => done other trace [steady(1) -> ok]
+//! run keeps_a_promise(0) with [steady -> ok] cancel_at 4 => done other trace [steady(1) -> ok]
