@@ -97,6 +97,13 @@ int main(void) {
     CHECK(write(pair[1], "A", 1) == 1);
     expect(both, 2, 0, 1);
     expect(both, 2, 1, 0);
+    /* The poll that selects the first read answers for the second too. A
+     * read that starts again does not take the answer of the one before. */
+    expect(both, 2, 0, 1);
+    CHECK(((struct pollfd *)both[1])->revents == POLLIN);
+    vn2_withdraw_queue_read(&s);
+    vn2_start_queue_read(&s);
+    expect(both + 1, 1, 0, 1);
     CHECK(vn2_complete_queue_read(&r) == VN2_QUEUE_READ_RECEIVED);
     CHECK(x.len == 1 && *(unsigned char *)x.data == 'A');
     free(x.data);

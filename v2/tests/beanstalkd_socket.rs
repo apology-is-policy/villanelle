@@ -94,7 +94,7 @@ fn the_host_selects_a_ready_socket_without_using_the_other_stream() {
     host_test(
         "wait",
         &["connection", "read"],
-        "33 selections by 22 polls, sixty timers and two undisturbed streams\n",
+        "35 selections by 24 polls, sixty timers and two undisturbed streams\n",
     );
 }
 
@@ -265,7 +265,7 @@ fn the_queue_wakes_if_a_signal_arrives_just_before_poll() {
             "alarm",
         ],
         Some("tests/beanstalkd/alarm.rails"),
-        "two stop signals at four poll boundaries with and without a timer\n",
+        "two stop signals at four poll boundaries with and without a timer, one with an answer left\n",
     );
 }
 
