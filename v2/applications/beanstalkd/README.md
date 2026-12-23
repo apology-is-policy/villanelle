@@ -411,9 +411,11 @@ It does not ask for the peer, which can have left by then.
 The read host lends a poll interest until completion or withdrawal.
 Withdrawal consumes no input. Completion makes one nonblocking
 receive, retrying an interruption. The returned chunk owns at most
-16,384 bytes of storage. The length may be smaller. EOF or a reset
-gives `disconnected`. A failed allocation, zero budget or a receive
-that would block after selection gives `failed`.
+16,384 bytes of storage, or more where the client fills it: after a
+read that filled the room, the next one gets four times as much, up to
+262,144 bytes, and after any other read 16,384 again. The length may be
+smaller. EOF or a reset gives `disconnected`. A failed allocation, zero
+budget or a receive that would block after selection gives `failed`.
 
 ## Pending writes
 
