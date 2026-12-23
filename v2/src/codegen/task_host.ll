@@ -37,7 +37,7 @@ park:
   store i64 %next, ptr %waiting
   %idle = getelementptr %vn2.scheduler, ptr %scheduler, i32 0, i32 3
   store ptr @vn2_select_host, ptr %idle
-  call fastcc void @vn2_block_member(ptr %scheduler, ptr %member)
+  call fastcc void @vn2_block_member(ptr %member)
   ret void
 }
 
@@ -46,12 +46,7 @@ define internal fastcc void @vn2_wake_host(ptr %scheduler, ptr %member, ptr %wai
   store i32 %tag, ptr %result
   %active_slot = getelementptr %vn2.member_header, ptr %member, i32 0, i32 6
   store ptr null, ptr %active_slot
-  %flag = getelementptr %vn2.member_header, ptr %member, i32 0, i32 3
-  store i1 false, ptr %flag
-  %ready = getelementptr %vn2.scheduler, ptr %scheduler, i32 0, i32 1
-  %r = load i64, ptr %ready
-  %nr = add i64 %r, 1
-  store i64 %nr, ptr %ready
+  call fastcc void @vn2_make_ready(ptr %scheduler, ptr %member)
   %waiting = getelementptr %vn2.scheduler, ptr %scheduler, i32 0, i32 2
   %n = load i64, ptr %waiting
   %nw = sub i64 %n, 1
@@ -59,8 +54,8 @@ define internal fastcc void @vn2_wake_host(ptr %scheduler, ptr %member, ptr %wai
   ret void
 }
 
-; Root withdrawal, if any, precedes this walk. Waking a member leaves it
-; in spawn order. Its activation resumes only after a ready choice.
+; Root withdrawal, if any, precedes this walk. The activation of a member
+; that is ready again resumes only after a ready choice.
 define internal fastcc void @vn2_withdraw_members(ptr %scheduler, i1 %all) {
 entry:
   br label %scan
