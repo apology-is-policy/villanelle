@@ -301,12 +301,29 @@ schedules, at 0.22 to 0.92 of its time.
 - **Frames.** The module keeps a member's frame in its owner's frame: each
   spawn site is a stack slot of a static layout (`%vn2.member.N`). A spawn
   that repeats takes a heap frame instead (`vn2_take_frame`), which no
-  specimen here does. The one allocation of a run is the array of host
-  handles that the module gives `vn2_pick_waiting` when more than one
-  operation is pending. In `nested-fault` a member awaits a defined control,
+  specimen here does. The one allocation of a run was the array of host
+  handles that the module gave `vn2_pick_waiting` when more than one
+  operation was pending. In `nested-fault` a member awaits a defined control,
   whose activation the module allocates (`vn2_activate_3`, 120 bytes): the
   second allocation of its runs. Rust keeps the awaited future inside the
   member's.
+- **Since 23 December 2026** the scheduler keeps those handles between the
+  host's choices (oracle section 16.658), and the first of the two
+  allocations is gone. The lists that let it pass over waiting members cost up
+  to 18 ns a run where there are few to pass over. Six hosted machines,
+  before and after on each, `experiments/phase_four/exit.py`:
+
+  | Specimen | Time, after over before | Over Rust's | Allocations (V / R) |
+  | --- | ---: | ---: | ---: |
+  | `sets` | 1.05 to 1.16 | 0.27 to 0.37 | 0 / 6 |
+  | `host_fault` | 0.90 to 1.07 | 0.20 to 0.36 | 0 / 3 |
+  | `cancellation`, both handles open | 1.03 to 1.14 | 0.31 to 0.42 | 0 / 8 |
+  | `cancellation`, an open fails | 0.87 to 1.11 | 0.63 to 1.01 | 0 / 0 |
+  | `fault` | 1.05 to 1.12 | 0.24 to 0.33 | 0 / 6 |
+  | `nested-fault` | 1.05 to 1.11 | 0.29 to 0.38 | 1 / 6 |
+
+  No task is spawned where an open fails, and the code of those runs is the
+  same but for the storage of the scheduler.
 - **The Rust baseline.** The executor boxes every spawned future. Each set is
   an `Rc<RefCell<…>>` with a vector of members and a queue of results. Every
   step reaches the executor and the host through thread-locals.

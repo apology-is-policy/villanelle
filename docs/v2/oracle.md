@@ -22769,8 +22769,8 @@ the order of section 16.237. The scheduler finds them in another way:
 
 1. **Forms** (`@vn2_poll_firsts`). A form that waits becomes complete only where a link is
    given or abandoned, or a member is done or faults. It is cancelled only with its set or with
-   the root. The first four are counted (`@vn2_form_event`), and the members are looked at
-   only where the count has changed or the root is cancelled. The count belongs to the
+   the root. All of these but the last are counted (`@vn2_form_event`), and the members are
+   looked at only where the count has changed or the root is cancelled. The count belongs to the
    thread, since a run inside a member's turn has a scheduler of its own and may give what a
    member of the outer run waits for.
 2. **Ready members** (`@vn2_make_ready`, `@vn2_take_ready`). They have a list of their own in
@@ -22794,11 +22794,18 @@ sets or unwinds. `members_that_wait_together_are_offered_in_spawn_order_in_compi
 seeded host, and compares every event with the oracle's. @BREAKS658
 
 **Storage.** A choice among more than one operation asked for a list of them, and asks for
-nothing now. 32 tests hold how much storage their runs ask for. Each count is lower by the
-number of such choices in the oracle's run, which a run of all of them compared at both
-widths and levels.
+nothing now. The tests that hold how much storage a run asks for have lower counts since
+(`v2/tests/backend_slice4.rs`, one in `promises_native.rs`), each by the number of such choices
+in the oracle's run. That was compared for all of them, at both widths and levels.
 
-**Time.** @TIME658
+**Time.** With the scheduler and larger reads (`experiments/queue_server`), the port takes 0.94
+to 1.12 times the original's time for 100 busy clients, where it took 1.55 to 2.17. For 100
+workers that wait it takes 1.89 to 2.49 times, where it took 2.52 to 3.11: much of the rest is in the
+host's `poll`. Six hosted machines, three for each figure.
+
+The lists cost something where few tasks run. The task kernels (`experiments/coroutines`), with one
+to three members, take 0.90 to 1.16 times as long as before on six hosted machines, at most 18 ns
+more in a run. Where members are spawned that is 0.20 to 0.42 of Rust's time.
 
 The code asked no question of the specification.
 
