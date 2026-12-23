@@ -218,7 +218,7 @@ seven rounds of each case, one link, other programs running beside it
 | `coroutines` | 20 | 0.47 | 0.90 | 0.47 | 0.94 |
 
 One case was over 1.2, with both compilers: the scan of a map of 32,768 `u32` keys. A
-process scanned at 1.5 or at 13 to 15 ns an entry and keeps its speed. In the 14 trials of
+process scanned at 1.5 or at 13 to 15 ns an entry and kept its speed. In the 14 trials of
 the two compilers it was slow in 10, and Rust's scan took 2.0 to 2.4 ns in all of them.
 The same program has both speeds. Which one a process gets depends on the addresses that the
 heap gives it: another length of the program's path or another number of repetitions
