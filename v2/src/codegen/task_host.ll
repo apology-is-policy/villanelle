@@ -165,20 +165,23 @@ probe:
   %next_high = select i1 %earlier, i64 %high, i64 %middle
   br label %halve
 place:
+  store i64 %total, ptr %waiting
+  %after = add i64 %low, %k
+  %state = getelementptr ptr, ptr %states, i64 %low
+  %last = icmp eq i64 %low, %n
+  br i1 %last, label %name, label %shift
+shift:
   %later = sub i64 %n, %low
   %width = ptrtoint ptr getelementptr (ptr, ptr null, i64 1) to i64
   %bytes = mul i64 %later, %width
-  %after = add i64 %low, %k
-  %state = getelementptr ptr, ptr %states, i64 %low
   %state_after = getelementptr ptr, ptr %states, i64 %after
   call ptr @memmove(ptr %state_after, ptr %state, i64 %bytes)
   %named = getelementptr ptr, ptr %members, i64 %low
   %named_after = getelementptr ptr, ptr %members, i64 %after
   call ptr @memmove(ptr %named_after, ptr %named, i64 %bytes)
-  store i64 %total, ptr %waiting
   br label %name
 name:
-  %i = phi i64 [ %low, %place ], [ %i_next, %name ]
+  %i = phi i64 [ %low, %place ], [ %low, %shift ], [ %i_next, %name ]
   %name_slot = getelementptr ptr, ptr %members, i64 %i
   store ptr %member, ptr %name_slot
   %i_next = add i64 %i, 1
@@ -196,9 +199,14 @@ entry:
   %left = sub i64 %n, %k
   store i64 %left, ptr %waiting
   %none = icmp eq i64 %left, 0
-  br i1 %none, label %empty, label %close
+  br i1 %none, label %empty, label %some
 empty:
   call fastcc void @vn2_offers_free(ptr %scheduler)
+  ret void
+some:
+  %last = icmp eq i64 %left, %at
+  br i1 %last, label %done, label %close
+done:
   ret void
 close:
   %later = sub i64 %left, %at
