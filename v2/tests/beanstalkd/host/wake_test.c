@@ -107,6 +107,35 @@ static void run(void) {
     CHECK(close(peer) == 0);
 }
 
+/* A stop completes the first wait, also when the last poll has left an
+ * answer for another one. */
+static void answer_left(void) {
+    int pair[2][2];
+    void *connections[2], *states[2];
+    const void *borrows[2];
+    vn2_vec input[2] = {{0}, {0}};
+    struct vn2_wait_queue_read reads[2];
+    for (int i = 0; i < 2; i++) {
+        CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, pair[i]) == 0);
+        borrows[i] = connections[i] = queue_adopt(pair[i][0]);
+        CHECK(connections[i]);
+        reads[i] = (struct vn2_wait_queue_read){NULL, &borrows[i], 1, &input[i]};
+        vn2_start_queue_read(&reads[i]);
+        states[i] = reads[i].host_state;
+    }
+    ((struct pollfd *)states[1])->revents = POLLIN;
+    CHECK(loopback_signals_install() == 0 && raise(SIGTERM) == 0);
+    calls = 0;
+    CHECK(vn2_pick_waiting(states, 2) == 0 && !calls);
+    CHECK(vn2_complete_queue_read(&reads[0]) == VN2_QUEUE_READ_CANCELLED);
+    vn2_withdraw_queue_read(&reads[1]);
+    CHECK(loopback_signals_restore() == 0 && !input[0].data && !input[1].data);
+    for (int i = 0; i < 2; i++) {
+        vn2_release_queue_connection(connections[i]);
+        CHECK(close(pair[i][1]) == 0);
+    }
+}
+
 int main(void) {
     alarm(10);
     int signals[] = {SIGINT, SIGTERM};
@@ -118,5 +147,6 @@ int main(void) {
                 run();
             }
     }
-    puts("two stop signals at four poll boundaries with and without a timer");
+    answer_left();
+    puts("two stop signals at four poll boundaries with and without a timer, one with an answer left");
 }

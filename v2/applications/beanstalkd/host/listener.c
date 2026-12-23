@@ -144,10 +144,12 @@ const struct pollfd *queue_incoming(const void *listener) {
     return &link->incoming;
 }
 
-const struct pollfd *queue_admission(void *listener) {
+struct pollfd *queue_admission(void *listener) {
     struct listener *link = listener;
-    if (!link->rest.deadline)
+    if (!link->rest.deadline) {
+        link->incoming.revents = 0;
         return &link->incoming;
+    }
     /* The wall clock can be set back. Never rest longer than intended. */
     int64_t now = queue_wall_time();
     if (now >= 0 && link->rest.deadline - now > QUEUE_REST)

@@ -9,7 +9,7 @@
 
 /* Register interest only. Even a ready read can lose an await first. */
 void vn2_start_queue_read(struct vn2_wait_queue_read *r) {
-    r->host_state = r->in_available ? (void *)queue_readable(*r->in_connection) : NULL;
+    r->host_state = r->in_available ? queue_readable((void *)*r->in_connection) : NULL;
 }
 
 void vn2_withdraw_queue_read(struct vn2_wait_queue_read *r) {
