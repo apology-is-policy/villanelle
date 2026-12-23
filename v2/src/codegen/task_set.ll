@@ -6,9 +6,10 @@
 %vn2.queue = type { ptr, ptr }
 ; Unfinished members, ready count, the count of the operations of the host that members wait for,
 ; idle callback, pending withdrawal callback, the set of a member whose fault is not yet delivered,
-; that fault's message, the count of the members that wait for a link, and the count of those that
-; wait at `await first`.
-%vn2.scheduler = type { %vn2.queue, i64, i64, ptr, ptr, ptr, %vn2.string, i64, i64 }
+; that fault's message, the count of the members that wait for a link, the count of those that
+; wait at `await first`, and the count of the events (`@vn2_form_event`) when their forms were
+; last looked at.
+%vn2.scheduler = type { %vn2.queue, i64, i64, ptr, ptr, ptr, %vn2.string, i64, i64, i64 }
 %vn2.pool = type { %vn2.queue, i64, ptr, ptr, ptr, ptr, %vn2.queue, ptr, ptr }
 ; Next link, resume index/result tag, heap flag, blocked flag, cancellation flag, originating set, host wait
 ; (a request, or a form of `await first`, which has null where a request has its own), and the link of a
@@ -278,7 +279,11 @@ entry:
   %slot = getelementptr %vn2.link, ptr %link, i32 0, i32 1
   %waiter = load ptr, ptr %slot
   %none = icmp eq ptr %waiter, null
-  br i1 %none, label %done, label %wake
+  br i1 %none, label %unnamed, label %wake
+unnamed:
+  ; A link does not name a task that waits for it at `await first`.
+  call fastcc void @vn2_form_event()
+  br label %done
 wake:
   %home = getelementptr %vn2.link, ptr %link, i32 0, i32 2
   %scheduler = load ptr, ptr %home
@@ -403,6 +408,8 @@ entry:
   %yielded = icmp eq i32 %tag, -3
   br i1 %yielded, label %done, label %ended
 ended:
+  ; The set of the member can be the operand of a form from now on.
+  call fastcc void @vn2_form_event()
   %faulted = icmp eq i32 %tag, -1
   br i1 %faulted, label %fault, label %finished
 fault:
@@ -495,6 +502,7 @@ visit:
   store i1 %cancelled, ptr %flag
   br label %scan
 pending:
+  call fastcc void @vn2_form_event()
   ; A cancelled member that waits for a link is ready ([E-Take]).
   %takers_slot = getelementptr %vn2.scheduler, ptr %scheduler, i32 0, i32 7
   %takers = load i64, ptr %takers_slot
