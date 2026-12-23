@@ -31,10 +31,11 @@ control best(q: &session.queue, l: &lines.lists, client: usize)
 │ ■ found {top}
 ╵
 
-┄ Take a job that is ready now, without joining any line. After a
-┄ tick no worker waits on a tube that can serve it. If one does,
-┄ this worker has to go behind it. The line spends its turn as it
-┄ does for a job that is sent to the only worker in it.
+┄ Take a job that is ready now, without joining any line. The
+┄ caller has run a tick with the same time, so no pause that has
+┄ ended is left and no worker waits on a tube that can serve it.
+┄ If one does, this worker has to go behind it. The line spends
+┄ its turn as it does for a job that is sent to its only worker.
 pub control take(
     common: &cell<session.queue>, table: &cell<rows.table>, key: room.ticket,
     member: &~activity.roles, book: &~held.ledger, now: i64

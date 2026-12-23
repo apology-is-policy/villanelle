@@ -610,6 +610,11 @@ fn only_an_explicit_claim_that_succeeds_counts_a_worker() {
 }
 
 #[test]
+fn a_ready_job_is_taken_by_its_order_and_behind_the_worker_of_its_tube() {
+    check_client("prompt", include_str!("beanstalkd/prompt.rails"), 238);
+}
+
+#[test]
 fn deletion_distinguishes_a_free_job_from_a_foreign_reservation() {
     check_client(
         "delete_owned",
