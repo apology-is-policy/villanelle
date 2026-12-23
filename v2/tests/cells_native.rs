@@ -12,7 +12,7 @@ use villanelle_v2::differential::{Verdict, compare};
 use villanelle_v2::host::{Scheduled, Script};
 use villanelle_v2::int::Int;
 use villanelle_v2::oracle::{Config, Value};
-use villanelle_v2::typed::{IntType, Program, Type};
+use villanelle_v2::typed::{BorrowMode, IntType, Program, Type};
 use villanelle_v2::{check, script, surface};
 
 #[path = "support/c_host.rs"]
@@ -138,11 +138,39 @@ fn parameters<'a>(program: &Program, ir: &'a str, name: &str) -> &'a str {
     &line[from..line.rfind(')').unwrap()]
 }
 
+/// Each control says `noalias readonly` of a parameter that it is given as
+/// the address of a shared borrow exactly where no cell is in the type
+/// (RB39). A cell can stand in a field, an element or a value of a map.
+fn kept_without_cells(program: &Program, ir: &str) {
+    let mut seen = [0, 0];
+    for control in &program.controls {
+        if !ir.contains(&format!(
+            "@vn2_ctrl_{}(",
+            program.control(&control.name).unwrap()
+        )) {
+            continue;
+        }
+        let given: Vec<_> = parameters(program, ir, &control.name).split(", ").collect();
+        for (at, parameter) in control.parameters.iter().enumerate() {
+            let given = given[at];
+            let address = given.starts_with("ptr ") && given.contains("dereferenceable");
+            if address && matches!(parameter.ty, Type::Ref(BorrowMode::Shared, _)) {
+                let cell = program.cell_occurs(&parameter.ty);
+                let kept = given.starts_with("ptr noalias readonly ");
+                assert_eq!(kept, !cell, "{}: {given}", control.name);
+                assert_eq!(given.contains("noalias"), kept, "{given}");
+                seen[usize::from(cell)] += 1;
+            }
+        }
+    }
+    assert!(seen[1] > 0, "no borrow of a cell: {seen:?}");
+}
+
 /// A borrow of a cell is the address of the value the cell holds: a
 /// parameter that has one says how far it may be read, as a borrow of that
 /// value does, and only an exclusive borrow says that nothing else reaches
-/// it. Nothing in a module says that what a shared borrow refers to is not
-/// written: an opening writes there.
+/// it. No parameter with a cell in what it borrows says that nothing writes
+/// there: an opening does.
 #[test]
 fn a_borrow_of_a_cell_is_an_address_that_may_be_written_through() {
     let program = villanelle_v2::load(CLAUSES).expect("resolves");
@@ -157,7 +185,7 @@ fn a_borrow_of_a_cell_is_an_address_that_may_be_written_through() {
             parameters(&program, &ir, "reset"),
             "ptr noalias align 4 dereferenceable(4) %p0"
         );
-        assert!(!ir.contains("readonly"), "{ir}");
+        kept_without_cells(&program, &ir);
         // A shared borrow of a cell of a vector is the address of the
         // vector, three words, and not its data and its length.
         let compiled = villanelle_v2::load(COMPILED).expect("resolves");
@@ -174,7 +202,7 @@ fn a_borrow_of_a_cell_is_an_address_that_may_be_written_through() {
             parameters(&compiled, &ir, "twice"),
             "ptr align 4 dereferenceable(4) %p0"
         );
-        assert!(!ir.contains("readonly"), "{ir}");
+        kept_without_cells(&compiled, &ir);
     }
 }
 
@@ -190,7 +218,7 @@ fn a_c_caller_lends_a_cell_and_reads_what_an_opening_wrote() {
         &rails_path("to_a_caller.rails"),
         include_str!("cells/caller.c"),
         "cells",
-        |_, _, header, ir| {
+        |program, _, header, ir| {
             for declared in [
                 "int32_t vn2_call_add(uint64_t * to, uint64_t amount);",
                 "int32_t vn2_call_record(struct vn2_struct_account * a, uint32_t amount, uint64_t *out_0_done_0);",
@@ -212,7 +240,7 @@ fn a_c_caller_lends_a_cell_and_reads_what_an_opening_wrote() {
                     .unwrap_or_else(|| panic!("{name}\n{header}"))
             };
             assert!(at("plain") < at("vault"), "{header}");
-            assert!(!ir.contains("readonly"), "{ir}");
+            kept_without_cells(program, ir);
         },
     );
 }
