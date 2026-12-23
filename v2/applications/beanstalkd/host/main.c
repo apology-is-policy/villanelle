@@ -2,6 +2,7 @@
 #include "module.h"
 #include "queue_directory.h"
 #include "queue_drain.h"
+#include "queue_heap.h"
 #include "queue_process.h"
 
 #include <errno.h>
@@ -164,6 +165,7 @@ int main(int argc, char **argv) {
         }
     }
 
+    queue_heap_start();
     if (queue_process_start() < 0) {
         fputs("could not initialize process statistics\n", stderr);
         return 1;
