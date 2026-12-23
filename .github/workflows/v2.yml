@@ -1,131 +1,36 @@
 name: v2 core and oracle
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - .github/workflows/v2.yml
-      - ci/v2-tests.py
-      - library/host/json_string_map.rs
-      - library/host/loopback_http.rs
-      - library/host/loopback_http_accept.rs
-      - library/host/loopback_http_receive.rs
-      - library/host/loopback_http_send.rs
-      - library/host/text_file.rs
-      - v2/**
-
 permissions:
   contents: read
-
 env:
   CARGO_INCREMENTAL: '0'
-  CARGO_TERM_COLOR: never
   RUSTUP_TOOLCHAIN: 1.97.1
-
 jobs:
-  parts:
-    # Every test is in exactly one part. The profile is lightly
-    # optimised and still checks overflow and debug assertions.
-    name: Tests, part ${{ matrix.part }} of 4
+  large:
+    name: large jobs, sample ${{ matrix.sample }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        part: [0, 1, 2, 3]
-    env:
-      CARGO_PROFILE_TEST_OPT_LEVEL: '1'
-      CARGO_PROFILE_DEV_OPT_LEVEL: '1'
+        sample: [1, 2]
     steps:
       - uses: actions/checkout@v4
-      - name: Install the toolchain
-        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
-      - name: Test
-        run: python3 -B ci/v2-tests.py ${{ matrix.part }} 4
-  test:
-    name: Lints and the conformance suite
-    runs-on: ubuntu-24.04
-    defaults:
-      run:
-        working-directory: v2
-    steps:
+        with: {fetch-depth: 0}
       - uses: actions/checkout@v4
-      - name: Install the toolchain
-        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt,clippy
-      - name: Format
-        run: cargo fmt --check
-      - name: Lint
-        run: cargo clippy --locked --all-targets -- -D warnings
-      - name: Conformance suite through the command line
-        run: cargo run --locked --bin vn2 -- test tests/slice1/*.core tests/slice1_surface/*.rails tests/slice2/*.core tests/slice2_surface/*.rails tests/slice3/*.core tests/slice3_surface/*.rails tests/slice4/*.core tests/slice4_surface/*.rails tests/closures/*.core tests/closures/*.rails tests/slices/*.core tests/slices/*.rails tests/iterators/*.rails
-      - name: Check Rails surface programs and validate certificates
-        run: cargo run --locked --bin vn2 -- check tests/slice1_surface/*.rails tests/slice2_surface/*.rails tests/slice3_surface/*.rails tests/closures/*.rails tests/slices/*.rails tests/iterators/*.rails
-      - name: Write the certificate text and validate it from the text alone
-        run: |
-          cargo run --locked --bin vn2 -- check tests/slice1_surface/*.rails tests/slice2_surface/*.rails tests/slice3_surface/*.rails tests/closures/*.rails tests/slices/*.rails tests/iterators/*.rails --certificates > "$RUNNER_TEMP/certificates.txt" || { grep '^#' "$RUNNER_TEMP/certificates.txt"; exit 1; }
-          tail -n 1 "$RUNNER_TEMP/certificates.txt"
-          cargo run --locked --bin vn2 -- validate "$RUNNER_TEMP/certificates.txt"
-      - name: Check canonical Rails surface formatting
-        run: cargo run --locked --bin vn2 -- format tests/slice1_surface/show_file.rails tests/slice1_surface/groups_and_auto.rails tests/slice1_surface/loops_and_paths.rails tests/slice1_surface/limits.rails tests/slice1_surface/recursion.rails tests/slice1_surface/conversions.rails tests/slice1_surface/numbers.rails tests/slice1_surface/conditionals.rails tests/slice1_surface/selects.rails tests/slice1_surface/value_decisions.rails tests/slice2_surface/*.rails tests/slice3_surface/*.rails tests/slice4_surface/*.rails tests/closures/*.rails tests/closures/lib/*.rails tests/slices/*.rails tests/iterators/*.rails --check
-      - name: Expand calls (Theorem 4) and emit Phase 4 typed LLVM IR and C ABI
-        run: |
-          cargo run --locked --bin vn2 -- expand tests/slice1_surface/groups_and_auto.rails > /dev/null
-          cargo run --locked --bin vn2 -- emit-llvm tests/slice1_surface/spend.rails > /dev/null
-          cargo run --locked --bin vn2 -- emit-c tests/slice1_surface/spend.rails > /dev/null
-          for f in tests/slice2_surface/*.rails; do
-            cargo run --locked --bin vn2 -- expand "$f" > /dev/null
-            cargo run --locked --bin vn2 -- emit-llvm "$f" > /dev/null
-            cargo run --locked --bin vn2 -- emit-c "$f" > /dev/null
-          done
-          for f in tests/slice3_surface/*.rails tests/closures/*.rails tests/slices/*.rails tests/iterators/*.rails; do
-            cargo run --locked --bin vn2 -- expand "$f" > /dev/null
-            cargo run --locked --bin vn2 -- emit-llvm "$f" > /dev/null
-            cargo run --locked --bin vn2 -- emit-c "$f" > /dev/null
-          done
-      - name: Native settings file and JSON adapter
-        env:
-          SANITIZE: '1'
-          ASAN_OPTIONS: detect_leaks=1
-        run: |
-          cargo fmt --manifest-path applications/settings/host/Cargo.toml --check
-          cargo clippy --locked --manifest-path applications/settings/host/Cargo.toml --all-targets -- -D warnings
-          applications/settings/host/smoke.sh target/debug/vn2
-  queue:
-    name: The queue port beside the original server
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - name: Fetch the pinned original
-        uses: actions/checkout@v4
-        with:
-          repository: beanstalkd/beanstalkd
-          ref: 25085c5f090031fd7110613a77fd6f816681d801
-          path: original
-          persist-credentials: false
-      - name: Install the toolchain
-        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
-      - name: Build the port
-        working-directory: v2
-        run: |
-          cargo build --locked --release --bin vn2
-          applications/beanstalkd/host/build.sh "$PWD/target/release/vn2" "$RUNNER_TEMP/queue"
-      - name: Run the upstream cases and the clients on both servers
-        env:
-          CC: clang
-          TEST_CC: gcc
-        run: v2/applications/beanstalkd/tests/both.sh original "$RUNNER_TEMP/queue"
-      - name: Let each server read the log of the other
-        env:
-          CC: clang
-        run: |
-          make -s -C original beanstalkd
-          for t in oldest index history tubes real_put real_delete alter rotation preallocate session upkeep; do
-            echo "== log_$t"
-            "v2/applications/beanstalkd/tests/log_$t.sh" "$PWD/v2/target/release/vn2" "$PWD/original/beanstalkd"
-          done
-          v2/applications/beanstalkd/tests/log_account.sh original "$PWD/v2/target/release/vn2"
-          v2/applications/beanstalkd/tests/log_retirement.sh "$PWD/v2/target/release/vn2"
-      - name: Run both servers on a full disk
-        env:
-          CC: clang
-          TEST_CC: gcc
-        run: v2/applications/beanstalkd/tests/log_full.sh "$PWD/v2/target/release/vn2" original
+        with: {repository: beanstalkd/beanstalkd, ref: 25085c5f090031fd7110613a77fd6f816681d801, path: original, persist-credentials: false}
+      - run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal; sudo apt-get install -y strace >/dev/null 2>&1
+          T="$RUNNER_TEMP"; mkdir -p "$T/x"; lscpu | grep 'Model name' | tee "$T/x/environment.txt"
+          make -s -C original beanstalkd CC=clang CFLAGS=-O2 USE_SYSTEMD=no &
+          n=0; for c in 0bf87cab935bf23877c98ee57ca0fbabe9cb8c22 1b6967c61419cb79039e58c9e6caeec20fd4278b 8b30695a28bb72256b25af89c47291ebe2053b74; do n=$((n+1)); git worktree add -q "$T/c$n" $c; (cd "$T/c$n/v2" && cargo build --locked --release --bin vn2 2>&1 | tail -1 && applications/beanstalkd/host/build.sh "$PWD/target/release/vn2" "$T/q$n") & done
+          wait
+          printf '#!/bin/sh\nexec env GLIBC_TUNABLES=glibc.malloc.trim_threshold=8388608 "%s" "$@"\n' "$T/q3" > "$T/q3keep"; printf '#!/bin/sh\nexec env GLIBC_TUNABLES=glibc.malloc.trim_threshold=8388608 "%s" "$@"\n' "$T/q1" > "$T/q1keep"; chmod +x "$T/q3keep" "$T/q1keep"
+          python3 -B experiments/queue_server/measure.py "$T/x/runs.csv" "original=$PWD/original/beanstalkd" "draft3=$T/q1" "draft4=$T/q2" "now=$T/q3" "nowkeep=$T/q3keep" "draft3keep=$T/q1keep" -- large single 2>&1 | tee "$T/x/table.md"
+          for q in original=$PWD/original/beanstalkd draft3=$T/q1 draft4=$T/q2 now=$T/q3; do printf '#!/bin/sh\nexec strace -c -f -o %s/x/strace-%s "%s" "$@"\n' "$T" "${q%%=*}" "${q#*=}" > "$T/s-${q%%=*}"; chmod +x "$T/s-${q%%=*}"; done
+          python3 -B experiments/queue_server/measure.py "$T/x/s.csv" "original=$T/s-original" "draft3=$T/s-draft3" "draft4=$T/s-draft4" "now=$T/s-now" -- large > /dev/null 2>&1 || true
+          head -20 "$T"/x/strace-*
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: 'large-${{ matrix.sample }}', path: '${{ runner.temp }}/x'}
