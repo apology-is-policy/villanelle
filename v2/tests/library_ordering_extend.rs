@@ -259,7 +259,7 @@ fn the_insertion_scans_and_then_moves_one_block() {
         // section 16.211).
         let signature = body.lines().next().unwrap();
         assert!(
-            signature.contains("ptr align 1 dereferenceable(1) %p3"),
+            signature.contains("ptr noalias readonly align 1 dereferenceable(1) %p3"),
             "{signature}"
         );
     }
