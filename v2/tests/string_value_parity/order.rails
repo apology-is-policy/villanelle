@@ -1,0 +1,12 @@
+pub control pair(first: string, second: string) ■ built {entries: string ⇀ u32}
+│ ~entries: string ⇀ u32 := ∅
+│ Δ entries.insert(first, 1): inserted │ replaced → ⊥
+│ Δ entries.insert(second, 2): inserted │ replaced {previous}
+│ ■ built {entries}
+╵
+
+pub control find(entries: &string ⇀ u32, key: &string) ■ found {value: u32} │ missing
+│ Δ entries.get(key)
+│ ├ found {value} → ■ found {value}
+│ └ missing → ■ missing
+╵
