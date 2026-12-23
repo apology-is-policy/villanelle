@@ -168,7 +168,7 @@ fn ordered_member(reg: &RuntimeRegistry<'_>, id: ControlId) -> bool {
 }
 
 fn first_input(reg: &RuntimeRegistry<'_>, id: ControlId) -> usize {
-    if ordered_member(reg, id) { 10 } else { 8 }
+    if ordered_member(reg, id) { 13 } else { 11 }
 }
 
 #[derive(Clone, Copy)]
@@ -468,6 +468,9 @@ pub(super) fn emit_member_entry(
         "ptr".into(),
         "ptr".into(),
         "ptr".into(),
+        "ptr".into(),
+        "ptr".into(),
+        "i64".into(),
     ];
     if ordered_member(reg, id) {
         fields.extend(["ptr".into(), "ptr".into()]);
@@ -875,7 +878,7 @@ pub(super) fn next(
         let _ = writeln!(em.code, "  store i32 {pc}, ptr %member_state");
         let _ = writeln!(
             em.code,
-            "  call fastcc void @vn2_wait_member(ptr %task_scheduler, ptr %task_member, ptr {awaited})\n  ret i32 -3\n{resume}:"
+            "  call fastcc void @vn2_wait_member(ptr %task_member, ptr {awaited})\n  ret i32 -3\n{resume}:"
         );
         em.on_member_stop(stop);
         after_wait(em);

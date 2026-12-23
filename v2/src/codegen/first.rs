@@ -1093,7 +1093,7 @@ entry:
   %f = load i64, ptr %forms
   %more_forms = add i64 %f, 1
   store i64 %more_forms, ptr %forms
-  call fastcc void @vn2_block_member(ptr %scheduler, ptr %member)
+  call fastcc void @vn2_block_member(ptr %member)
   ret void
 }
 
@@ -1129,12 +1129,7 @@ entry:
   store i32 %won, ptr %state
   %slot = getelementptr %vn2.member_header, ptr %member, i32 0, i32 6
   store ptr null, ptr %slot
-  %flag = getelementptr %vn2.member_header, ptr %member, i32 0, i32 3
-  store i1 false, ptr %flag
-  %ready = getelementptr %vn2.scheduler, ptr %scheduler, i32 0, i32 1
-  %r = load i64, ptr %ready
-  %nr = add i64 %r, 1
-  store i64 %nr, ptr %ready
+  call fastcc void @vn2_make_ready(ptr %scheduler, ptr %member)
   call fastcc void @vn2_first_unpark(ptr %scheduler, ptr %record)
   ret void
 }
