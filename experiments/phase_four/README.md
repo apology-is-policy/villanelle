@@ -47,20 +47,25 @@ and the number of machines.
 
 12 of the 4,266 ratios are over 1.2:
 
-- **A lookup in a map of 512 texts, open.** `ordered_maps`, `lookup 512 tree`, takes
-  1.20 to 1.21 on all three EPYC 9V45. It is not far below on the EPYC 9V74 and the
-  Xeon 8573C, 1.17 to 1.20 as the mean of four places, and on the EPYC 7763 and the Xeon
-  8370C, 1.15 to 1.16. On the Xeon 6975P-C it takes 0.98 and on the Neoverse-N2 0.87.
-  With keys of the type `u32` the same lookup takes 0.50 to 0.67.
+- **A lookup in a map of 512 texts, repaired since.** `ordered_maps`, `lookup 512 tree`,
+  took 1.20 to 1.21 on all three EPYC 9V45, and as the mean of four places 1.17 to 1.20 on
+  the EPYC 9V74 and the Xeon 8573C. It takes 1.00 to 1.04 on the EPYC 9V45 now
+  ([the order of two texts](#the-order-of-two-texts)). With keys of the type `u32` the same
+  lookup took 0.50 to 0.67 already.
 - **Sorted records.** `stable_ordering`, `same sorted/1024`, 1.21 to 1.25 on three
   machines. It is one walk over 1,024 records, whose time depends on the place of the
   code in both languages. The mean of four places is 0.94 to 1.11 on 30 machines.
 - **Calls of one to three nanoseconds.** `owned_fold`, `empty` at 1.21 and 1.24 and
   `overflow-2/256` at 1.23, and three searches in an empty vector at 1.22 to 1.29 on two
   EPYC 9V45. At four places the first is 1.06 to 1.18 on four machines and the second
-  0.97 to 1.09 on twelve. The searches take 0.69 to 0.82 on two other processors.
+  0.97 to 1.09 on twelve. The searches take 0.69 to 0.82 on two other processors, and 1.01
+  to 1.09 on seven EPYC 9V45 ([every place](searches.csv)).
 - **One search in a million values**, `first_equal/1048576-random`, 1.32 on one EPYC
-  9V45, and 1.14 and 0.95 on the two others.
+  9V45, and 1.14 and 0.95 on the two others. At four places it takes 0.95 to 1.03 on seven.
+
+`ordered_maps` and `coroutines` were timed again on 23 December with the code that they have
+now, on 13 machines of six processors, five of them EPYC 9V45 (`51208287689`). None of the 728
+ratios is over 1.2, and the highest is 1.05.
 
 [Every case](exit.csv), and [the cases at four places](hidden.csv), the last two runs in
 it, `51155615701` and `51157261169`.
@@ -232,8 +237,6 @@ cell can be written through (finding RB39, open).
 - An Apple machine other than that M2. Of two hosted ones one was cancelled. The other
   is virtual, and its trials of one case lie up to three times apart in both languages,
   so nothing is taken from them (`51132600731`).
-- The lookup in 512 texts and the searches in an empty vector at four places on an EPYC
-  9V45.
 - The Xeon 8370C and the EPYC 9V45 at four places for `partition` and the rotation with
   the weights.
 
