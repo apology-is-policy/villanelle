@@ -4822,27 +4822,27 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
     /// Its capacity equals the readable extent: a nonempty text borrow must
     /// take the copy path if cloned, even when it began at an immortal literal.
     fn slice_header(&mut self, slice: &str, text: bool) -> String {
-        let u = self.usize_ty();
         let ty = if text { "%vn2.string" } else { "%vn2.vec" };
-        let header = self.alloc_temp(ty);
-        let len = self.fresh_reg();
-        let at_cap = self.fresh_reg();
-        let _ = writeln!(
-            self.code,
-            "  store %vn2.slice {slice}, ptr {header}\n  {len} = extractvalue %vn2.slice {slice}, 1\n  {at_cap} = getelementptr {ty}, ptr {header}, i32 0, i32 2\n  store {u} {len}, ptr {at_cap}"
-        );
-        header
+        self.header_of(slice, None, ty)
     }
 
     /// The foreign argument is explicitly borrowed. Its temporary C header
     /// advertises no owned allocation, including when a host request suspends.
     fn host_text_header(&mut self, slice: &str) -> String {
-        let header = self.alloc_temp("%vn2.string");
-        let at_cap = self.fresh_reg();
+        self.header_of(slice, Some("0"), "%vn2.string")
+    }
+
+    /// A temporary of the type `ty` with the data and length of `slice` and
+    /// the capacity `capacity`, or its length where none is given. It is
+    /// written as one value.
+    fn header_of(&mut self, slice: &str, capacity: Option<&str>, ty: &str) -> String {
         let u = self.usize_ty();
+        let header = self.alloc_temp(ty);
+        let [data, len, first, second, third] = std::array::from_fn(|_| self.fresh_reg());
+        let capacity = capacity.unwrap_or(&len);
         let _ = writeln!(
             self.code,
-            "  store %vn2.slice {slice}, ptr {header}\n  {at_cap} = getelementptr %vn2.string, ptr {header}, i32 0, i32 2\n  store {u} 0, ptr {at_cap}"
+            "  {data} = extractvalue %vn2.slice {slice}, 0\n  {len} = extractvalue %vn2.slice {slice}, 1\n  {first} = insertvalue {ty} poison, ptr {data}, 0\n  {second} = insertvalue {ty} {first}, {u} {len}, 1\n  {third} = insertvalue {ty} {second}, {u} {capacity}, 2\n  store {ty} {third}, ptr {header}"
         );
         header
     }
@@ -5381,27 +5381,12 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
                 let g = self.reg.intern_bytes(bytes);
                 let len = bytes.len();
                 let u = self.usize_ty();
-                let t = self.alloc_temp("%vn2.string");
-                let p0 = self.fresh_reg();
-                let p1 = self.fresh_reg();
-                let p2 = self.fresh_reg();
-                let _ = writeln!(
-                    self.code,
-                    "  {p0} = getelementptr %vn2.string, ptr {t}, i32 0, i32 0"
-                );
-                let _ = writeln!(
-                    self.code,
-                    "  {p1} = getelementptr %vn2.string, ptr {t}, i32 0, i32 1"
-                );
-                let _ = writeln!(
-                    self.code,
-                    "  {p2} = getelementptr %vn2.string, ptr {t}, i32 0, i32 2"
-                );
-                let _ = writeln!(self.code, "  store ptr {g}, ptr {p0}");
-                let _ = writeln!(self.code, "  store {u} {len}, ptr {p1}");
-                let _ = writeln!(self.code, "  store {u} 0, ptr {p2}");
+                // Its capacity of zero says that nothing frees the bytes.
                 let res = self.fresh_reg();
-                let _ = writeln!(self.code, "  {res} = load %vn2.string, ptr {t}");
+                let _ = writeln!(
+                    self.code,
+                    "  {res} = insertvalue %vn2.string {{ ptr {g}, {u} {len}, {u} 0 }}, {u} 0, 2"
+                );
                 res
             }
             Expr::EmptyMap(_) => "zeroinitializer".to_string(),
@@ -5518,19 +5503,17 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
                     .zip(fields)
                     .map(|(val, f)| (val, f.ty()))
                     .collect();
-                let tmp = self.alloc_temp(&s_ll);
+                let mut made = "zeroinitializer".to_string();
                 for (fi, (val, fty)) in f_vals.into_iter().enumerate() {
                     let f_ll = self.llvm_ty(&fty);
-                    let gep = self.fresh_reg();
+                    let next = self.fresh_reg();
                     let _ = writeln!(
                         self.code,
-                        "  {gep} = getelementptr {s_ll}, ptr {tmp}, i32 0, i32 {fi}"
+                        "  {next} = insertvalue {s_ll} {made}, {f_ll} {val}, {fi}"
                     );
-                    let _ = writeln!(self.code, "  store {f_ll} {val}, ptr {gep}");
+                    made = next;
                 }
-                let r = self.fresh_reg();
-                let _ = writeln!(self.code, "  {r} = load {s_ll}, ptr {tmp}");
-                r
+                made
             }
             Expr::Variant(vid, cidx, fields, _) => {
                 if is_unit_variant(self.program, *vid) {
@@ -5603,28 +5586,12 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
                     );
                     let _ = writeln!(self.code, "  store {e_ll} {v}, ptr {ep}");
                 }
-                let tmp = self.alloc_temp("%vn2.vec");
-                let p0 = self.fresh_reg();
-                let p1 = self.fresh_reg();
-                let p2 = self.fresh_reg();
+                let [data, len, made] = std::array::from_fn(|_| self.fresh_reg());
                 let _ = writeln!(
                     self.code,
-                    "  {p0} = getelementptr %vn2.vec, ptr {tmp}, i32 0, i32 0"
+                    "  {data} = insertvalue %vn2.vec zeroinitializer, ptr {buf}, 0\n  {len} = insertvalue %vn2.vec {data}, {u} {n}, 1\n  {made} = insertvalue %vn2.vec {len}, {u} {n}, 2"
                 );
-                let _ = writeln!(
-                    self.code,
-                    "  {p1} = getelementptr %vn2.vec, ptr {tmp}, i32 0, i32 1"
-                );
-                let _ = writeln!(
-                    self.code,
-                    "  {p2} = getelementptr %vn2.vec, ptr {tmp}, i32 0, i32 2"
-                );
-                let _ = writeln!(self.code, "  store ptr {buf}, ptr {p0}");
-                let _ = writeln!(self.code, "  store {u} {n}, ptr {p1}");
-                let _ = writeln!(self.code, "  store {u} {n}, ptr {p2}");
-                let r = self.fresh_reg();
-                let _ = writeln!(self.code, "  {r} = load %vn2.vec, ptr {tmp}");
-                r
+                made
             }
             Expr::ScalarBoundary(text, position) => {
                 text_view::scalar_boundary(self, text, position, access)
