@@ -22701,7 +22701,7 @@ variants and outcomes state the words too.
 (`51186369077`). Of the kernels of phase 4 the change reaches the code of three: both of
 `ordered_maps` and one of `coroutines`. A scan of 512 to 32,768 entries takes 0.79 to 0.83
 of the time it took, and one of eight entries, some ten nanoseconds, 1.06 to 1.07. The
-means of the others lie between 1.00 and 1.01. @M2
+means of the others lie between 1.00 and 1.01. The M2 is not timed yet.
 
 The code asked no question of the specification.
 
@@ -22787,11 +22787,17 @@ the order of section 16.237. The scheduler finds them in another way:
 So the scheduler reads the `host_state` of a member's operation once, when the operation has
 started (section 18.18).
 
-**Tests.** `v2/tests/first/many.core` has up to 22 members at a time, which wait at single
-awaits, at forms, for links and for members of their own, and whose owner cancels one of two
-sets or unwinds. `members_that_wait_together_are_offered_in_spawn_order_in_compiled_code`
-(`v2/tests/first_native.rs`) runs it 216 times at each width and level, with the choices of a
-seeded host, and compares every event with the oracle's. @BREAKS658
+**Tests.** `v2/tests/first/many.core` has some twenty members at a time, which wait at single
+awaits, at forms, for links and for members of their own. Their owner cancels one of two sets
+or unwinds, and some own members that fault.
+`members_that_wait_together_are_offered_in_spawn_order_in_compiled_code`
+(`v2/tests/first_native.rs`) runs it 264 times at each width and level, with the choices of a
+seeded host, and compares every event with the oracle's.
+
+Thirty-two changes to the lists and the counts, each made alone, fail a test. Four of them
+failed none at first, and the runs that show them were added: a root cancelled while a member
+waits for links alone, an owner that takes its member's fault while it waits for the host or
+is ready, and a set stopped while its members are the last ready ones.
 
 **Storage.** A choice among more than one operation asked for a list of them, and asks for
 nothing now. The tests that hold how much storage a run asks for have lower counts since
