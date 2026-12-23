@@ -10112,6 +10112,66 @@ and nobody knows yet what the processor does (RB39, open). No run cuts the power
 sync covers is shown by the calls that the server makes, not by a disk that lost what was
 not synced. And no measurement compares the speed of the two servers.
 
+### 11.15 Batch 630: the evidence for the text order, the port under load and the scheduler
+
+*23 December 2026.* A lookup in a map of texts is within 1.2 times Rust on every Linux
+machine measured, which closes RB38. A shared borrow tells LLVM that nothing writes what
+it refers to (RB39), and on an Apple M2 the median of the scan of a large map is within
+that limit as well. The port of `beanstalkd` was timed beside the original for the first
+time (RA7), and three repairs came of it: its wait, its reads and the compiled
+scheduler.
+
+Each of the nine commits before this record was tested by itself on hosted Linux
+machines, the first five in `51216380577` and the last four in `51219518286`. They have
+1,680, 1,682, 1,682, 1,682, 1,682, 1,683, 1,683, 1,683 and 1,683 tests. All pass at the
+first seven, and all but one at the last two. That one holds the storage that the runs
+of a generated program ask for, 1,430 requests, which are 1,306 now. The 124 fewer are
+the choices of the host between two operations in those runs, counted by a run of its
+own (`51226320058`). With the count corrected, its file passes at both commits
+(`51226829378`). Nothing else of the crate has changed since. The documents have, and
+their tests pass at each of the nine commits in the same run.
+
+The gate on macOS ran in ten parts on Intel Macs (`51219522571`), 1,683 tests. The same
+one failed there, and its file passes with the count corrected (`51226829378`). The
+lints, the conformance suite and the bridge crate pass.
+
+The twenty campaigns ran on the compiler of this batch (`51218115669`) and are compared
+with batch 620's (`51183148246`). Nineteen reports are byte for byte the same. In the
+last, one line differs: the compiled runs of slice 4 made 149,204 allocations, where
+they made 154,248, since a choice of the host asks for no storage now (oracle, section
+16.658). There is no finding.
+
+What changed was broken on purpose, one change at a time, and every break fails a test:
+
+- *The order of two texts:* eight breaks, two of which read past a text (oracle, section
+  16.657).
+- *The port's wait and its reads:* eleven breaks of the wait and four of the reads.
+  Three of the wait were noticed by nothing at first and have tests now.
+- *The scheduler:* thirty-two (`51215760399`, `51218030319`). Four were noticed by
+  nothing at first and have programs now (oracle, section 16.658).
+
+The scheduler offers the host what it offered before. Besides the tests, 1,600 generated
+programs of slices 4 and 5 ran with the first form of its lists (`51213593327`), 517,692
+compiled runs that end as the oracle's do.
+
+Times, each in the README of its experiment: four forms of the text comparison on 33
+machines (`51190995215`, `51206585306`, `51207474519`), the exit of `ordered_maps` and
+`coroutines` on 13 (`51208287689`), map scans on eight (`51186369077`), the port beside
+the original (`51207307272`, `51209608130`, `51213600440`) and the task kernels before
+and after the scheduler (`51215114294`).
+
+On the Apple M2 the 36 cases of `ordered_maps` were timed with the compiler of the
+second commit, and a compile ran beside for a part of it. The slow speed of the scan was
+looked for in some 1,800 processes of each compiler (`experiments/phase_four`).
+
+Six things are not shown or stay open. A process in some hundreds still scans a large
+map slowly on the M2 (RB39). The task kernels are not timed there since the scheduler
+changed. 100 waiting workers take 1.9 to 2.5 times the original's time and 500 watched
+tubes 1.3 to 1.4 times (RA7). Its peak memory with 100 connections is 2.3 times the
+original's. Runs with one to three tasks take up to 1.16 times as long as before. And a
+lookup in 64 texts takes 1.22 times as long as before on a Neoverse-N2, which is 0.89 of
+Rust's time.
+
 ## 12. The exit of phase 5
 
 *22 December 2026.* The [plan](../redesign-plan.md) ends phase 5 with one sentence:
