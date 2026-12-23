@@ -10025,6 +10025,57 @@ changed. A fixture of the port with every call written out is still refused at [
 (RC60). And generic code is generated for the operations of vectors alone, with no maps,
 tasks or cells in it.
 
+### 11.14 Batch 620: the evidence for the port's log and the last kernel on Linux
+
+*22 December 2026.* The port of `beanstalkd` keeps its log small: it removes the files
+that no job needs, when it starts and while it runs, and copies jobs out of old ones when
+the original does. The sort of reversed records is within 1.2 times Rust on every Linux
+machine now, which leaves one case of RB38 open. RB39 is new and open.
+
+Each of the nine commits before this record was tested by itself on hosted Linux
+machines, the first five in `51183154165` and the last four in `51197927954`. They pass
+1,669, 1,672, 1,674, 1,676, 1,679, 1,679, 1,680, 1,680 and 1,680 tests with 0 failures.
+Three faults were found on the way:
+
+- Commits 1 to 4 expected 228 or 238 cases of a fixture that has 240, since that number
+  had been put into the fifth. The file with that test, the only thing that changed,
+  passed at the four commits in a run of its own (`51187790195`).
+- Commits 6 and 7 lacked tests that had been put into the commit after them
+  (`51186084894`).
+- On macOS a sync of a pipe reports no error (`51186090657`). If a closed file of the log
+  were replaced by one, the port would have taken the copies in it for stored, and
+  removed the file that a job came from. It syncs ordinary files alone now.
+
+The gate on macOS ran in ten parts on Intel Macs, with 1,680 tests and 0 failures. Three
+parts ran on the last tree of the crate (`51197932745`). The other seven, the lints, the
+conformance suite and the bridge crate ran before the last correction, which reaches no
+test of theirs (`51186090657`).
+
+The twenty campaigns ran on the compiler of this batch (`51183148246`) and are compared
+with batch 610's (`51144834530`). All twenty reports are byte for byte the same, without
+a finding.
+
+Beside the original, on Linux:
+
+- *Every request.* 200 runs of 160 requests to both servers agree in each answer, in the
+  names and sizes of the files and in four counters, with 2,269 copies and 6,129 files
+  removed. Each server then starts on the log of the other (oracle, section 16.655). A
+  hosted run has 24 of them.
+- *The scripts.* The hosted job runs four more of the port's scripts than before:
+  `log_real_delete.sh`, `log_alter.sh`, `log_upkeep.sh` and `log_retirement.sh`.
+
+The new lines were broken one at a time. Of 160 breaks of the cleanup at a start, 198 of
+the list of jobs and 25 of the rule for walks, those that no test saw are settled in
+oracle sections 16.648 to 16.650. Of 131 breaks of the cleanup while the server runs and
+of its syncs a case fails for 123, the checker refuses one, and seven cannot matter
+(section 16.654). 22 breaks of the C code that syncs (`host/sync.c`) each fail its test.
+
+Four things are not shown. A lookup in a map of 512 texts takes 1.20 to 1.21 times Rust's
+time on an EPYC 9V45 (RB38, open). The scan of a large map has two speeds on an Apple M2,
+and nobody knows yet what the processor does (RB39, open). No run cuts the power: what a
+sync covers is shown by the calls that the server makes, not by a disk that lost what was
+not synced. And no measurement compares the speed of the two servers.
+
 ## 12. The exit of phase 5
 
 *22 December 2026.* The [plan](../redesign-plan.md) ends phase 5 with one sentence:
