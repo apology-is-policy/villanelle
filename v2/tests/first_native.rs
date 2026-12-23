@@ -19,7 +19,9 @@
 use villanelle_v2::codegen::NativeRunSpec;
 use villanelle_v2::codegen::{self, run_native_batch};
 use villanelle_v2::differential::{Verdict, compare};
-use villanelle_v2::host::{Scheduled, Script};
+use villanelle_v2::host::{Arithmetic, Scheduled, Script, Seeded};
+use villanelle_v2::int::Int;
+use villanelle_v2::oracle::{Config, End, Event, Value};
 use villanelle_v2::typed::Program;
 use villanelle_v2::{check, script, surface};
 
@@ -31,6 +33,7 @@ const ALONE: &str = include_str!("first/alone.core");
 const NEXT: &str = include_str!("first/next.core");
 const MEMBERS: &str = include_str!("first/members.core");
 const MEMBER_LINKS: &str = include_str!("first/member_links.core");
+const MANY: &str = include_str!("first/many.core");
 
 #[path = "support/c_host.rs"]
 mod c_host;
@@ -67,6 +70,18 @@ fn agree(label: &str, program: &Program, specs: &[NativeRunSpec], usize_bits: u3
         let erased = comparison.erased.expect("a compared run");
         expected.push((erased.end.to_string(), erased.trace));
     }
+    compiled_agrees(label, program, specs, &expected, usize_bits);
+}
+
+/// Runs `specs` in compiled code, unoptimized and optimized, and asks that
+/// each ends and leaves the events that `expected` has for it.
+fn compiled_agrees(
+    label: &str,
+    program: &Program,
+    specs: &[NativeRunSpec],
+    expected: &[(String, Vec<Event>)],
+    usize_bits: u32,
+) {
     for level in [0, 2] {
         let native = run_native_batch(program, specs, usize_bits, level)
             .unwrap_or_else(|error| panic!("{label} (usize {usize_bits}, -O{level}):\n{error}"));
@@ -328,6 +343,78 @@ fn the_runs_of_the_members_file_agree_in_compiled_code() {
     assert_eq!(specs.len(), 27);
 }
 
+/// Many members at a time (`first/many.core`, checked whole). The scheduler
+/// keeps the operations that members wait for in the order in which it
+/// offers them, in the run's own storage where they are few, and the ready
+/// members in spawn order. So a seeded host completes any of up to 44
+/// operations, among them those of forms and of a root with three, takes
+/// any ready member, and in some runs cancels the root at a turn when most
+/// of the members wait; an owner cancels one of two sets whose members were
+/// spawned in turn, or unwinds and stops all of them. Each run agrees with
+/// the oracle's by the events, whose arguments name the member.
+#[test]
+fn members_that_wait_together_are_offered_in_spawn_order_in_compiled_code() {
+    let program = script::native_runs(MANY)
+        .unwrap_or_else(|error| panic!("{error}"))
+        .0;
+    check::check(&program).unwrap_or_else(|error| panic!("many.core: {error}"));
+    let number = |n| Value::Int(Int::from_u64(n));
+    let mut runs = Vec::new();
+    for members in [1, 3, 11] {
+        for kind in 0..4 {
+            for (cancels, fails) in [(false, false), (true, false), (false, true)] {
+                let end = [Value::Bool(cancels), Value::Bool(fails)];
+                for rounds in 1..=2 {
+                    let mut arguments = vec![number(members), number(kind), number(rounds)];
+                    arguments.extend(end.clone());
+                    runs.push(("crowd", arguments));
+                }
+                let mut arguments = vec![number(members), number(kind)];
+                arguments.extend(end);
+                runs.push(("relays", arguments));
+            }
+        }
+    }
+    let mut reached = Vec::new();
+    for usize_bits in [32, 64] {
+        let config = Config::with_usize_bits(usize_bits);
+        let (mut specs, mut expected) = (Vec::new(), Vec::new());
+        let (mut latest, mut cancelled, mut faulted) = (0, 0, 0);
+        for (index, (entry, arguments)) in runs.iter().enumerate() {
+            for cancel_at_turn in [None, Some(40 + index as u64 % 60)] {
+                let seed = 2 * index as u64 + u64::from(cancel_at_turn.is_some());
+                let mut host = Scheduled::new(Arithmetic(Seeded::new(&program, seed)));
+                host.cancel_at_turn = cancel_at_turn;
+                let outcome = compare(&program, entry, arguments.clone(), &mut host, &config);
+                assert_eq!(outcome.verdict, Verdict::Same, "{entry} {arguments:?}");
+                latest = latest.max(outcome.waiting.iter().copied().max().unwrap_or(0));
+                cancelled += u64::from(outcome.cancel_at_turn.is_some());
+                faulted += u64::from(matches!(outcome.oracle.end, End::Faulted(_)));
+                specs.push(NativeRunSpec {
+                    entry: entry.to_string(),
+                    arguments: arguments.clone(),
+                    arithmetic: false,
+                    turns: outcome.turns,
+                    waiting: outcome.waiting,
+                    cancel_at_turn: outcome.cancel_at_turn,
+                    capacity: None,
+                    refusal: None,
+                    answers: outcome.answers,
+                    leaves: None,
+                });
+                let erased = outcome.erased.expect("a compared run");
+                expected.push((erased.end.to_string(), erased.trace));
+            }
+        }
+        compiled_agrees("many.core", &program, &specs, &expected, usize_bits);
+        reached.push((specs.len(), latest, cancelled, faulted));
+    }
+    // In the oracle's runs the host chose late among many operations,
+    // cancelled roots, and saw owners unwind: they reach what the test is
+    // for.
+    assert_eq!(reached, [(216, 0, 0, 0); 2]);
+}
+
 /// A program with no operation of the host: its wait offers the host
 /// nothing, and a turn at which no task is ready is at rest. With a
 /// scheduler (`links.core`, `next.core`, whose forms wait for sets alone,
@@ -389,6 +476,7 @@ fn the_code_and_the_header_of_a_program_with_the_form_are_accepted_by_clang() {
         ("next.core", core(NEXT), false),
         ("members.core", core(MEMBERS), true),
         ("member_links.core", core(MEMBER_LINKS), true),
+        ("many.core", core(MANY), true),
     ] {
         for usize_bits in [32, 64] {
             let code = codegen::emit_llvm(&program, usize_bits)

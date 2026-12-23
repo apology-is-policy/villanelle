@@ -1,0 +1,150 @@
+// More members at a time than the run of a program keeps room for: each
+// waits for the host at an await that can be cancelled or at one that
+// cannot, at `await first` for three operations, for a link that another
+// gives, or for that and the host, or is ready, or blocked until members
+// of its own are done. Their owner has three operations of the host at a
+// form of its own, cancels one of two sets whose members were spawned in
+// turn with those of the other, or unwinds while they wait. The seeded
+// host of `first_native.rs` gives the answers, the turns and the choices.
+
+extern async control read(id : u32) ■ { got {n : u32} │ cancelled {} } uses io
+extern async control steady(id : u32) ■ { ok {} } uses io
+extern control note(id : u32) ■ { ok {} } uses io
+
+async control reads(id : u32) ■ { read_one {} } uses io
+    ⊤ ▷ a : Δ await read(id) ▸ got {n} │ cancelled {}
+    ⊤ ▷ ■ read_one {}
+
+// What it does in each round is `kind`.
+async control member(id : u32, kind : u32, rounds : u32) ⊢ id < 100 ■ { ended {who : u32} } uses io
+    ⊤ ▷ lp : ↻ each(left : u32 := rounds) {
+        ⊤ ▷ end : ? left = 0
+        end.true ▷ □ finished {}
+        end.false ▷ one : ? kind = 0
+        one.true ▷ a : Δ await read(id) ▸ got {n} │ cancelled {}
+        one.false ▷ two : ? kind = 1
+        two.true ▷ b : Δ await steady(id) ▸ ok {}
+        two.false ▷ three : ? kind = 2
+        three.true ▷ c : Δ await first {
+                x : read(id + 100) ▸ got {n}
+                y : read(id + 200) ▸ got {n}
+                z : read(id + 300) ▸ got {n}
+            } ▸ cancelled {}
+        three.false ▷ d : Δ note(id) ▸ ok {}
+        three.false ▷ ~own : tasks⟨reads⟩ := tasks⟨reads⟩()
+        three.false ▷ spawn reads(id + 400) into own
+        three.false ▷ spawn reads(id + 500) into own
+        three.false ▷ dr : ↻ drain() {
+            ⊤ ▷ e : Δ await next(own) ▸ read_one {} │ empty {}
+            e.empty ▷ □ drained {}
+            e.read_one ▷ ↑ drain()
+        } ▸ drained {}
+        end.false ▷ ↑ each(left - 1)
+    } ▸ finished {}
+    ⊤ ▷ ■ ended {id}
+
+// Two sets, whose members are spawned in turn.
+async control crowd(n : u32, kind : u32, rounds : u32, cancels : bool, fails : bool) ⊢ n < 50
+    ■ { ok {order : [u32]} } faults uses io
+    ⊤ ▷ ~pool : tasks⟨member⟩ := tasks⟨member⟩()
+    ⊤ ▷ ~other : tasks⟨member⟩ := tasks⟨member⟩()
+    ⊤ ▷ ~order : [u32] := []
+    ⊤ ▷ fill : ↻ each(left : u32 := n, k : u32 := kind) { ⊢ left < 50
+        ⊤ ▷ end : ? left = 0
+        end.true ▷ □ filled {}
+        end.false ▷ spawn member(left, k, rounds) into pool
+        end.false ▷ spawn member(left + 50, k +% 2, rounds) into other
+        end.false ▷ wrap : ? k = 3
+        wrap.true ▷ ↑ each(left - 1, 0)
+        wrap.false ▷ ↑ each(left - 1, k +% 1)
+    } ▸ filled {}
+    ⊤ ▷ w : Δ await first {
+            p : read(1001) ▸ got {n1}
+            q : read(1002) ▸ got {n2}
+            r : read(1003) ▸ got {n3}
+        } ▸ cancelled {}
+    ⊤ ▷ f : ? fails
+    f.true ▷ fault "unwinds"
+    f.false ▷ c : ? cancels
+    c.true ▷ cancel other
+    f.false ▷ s : Δ await read(1004) ▸ got {n4} │ cancelled {}
+    f.false ▷ lp : ↻ drain() {
+        ⊤ ▷ a : Δ await next(pool) ▸ ended {who} │ empty {}
+        a.ended ▷ d : Δ push(&~order, who) ▸ done {}
+        a.empty ▷ □ drained {}
+        a.ended ▷ ↑ drain()
+    } ▸ drained {}
+    f.false ▷ lq : ↻ drain_other() {
+        ⊤ ▷ b : Δ await next(other) ▸ ended {whom} │ empty {}
+        b.ended ▷ e : Δ push(&~order, whom) ▸ done {}
+        b.empty ▷ □ drained_other {}
+        b.ended ▷ ↑ drain_other()
+    } ▸ drained_other {}
+    f.false ▷ ■ ok {▾order}
+
+async control giver(g : promise⟨u32⟩, id : u32) ■ { gave {} } uses io
+    ⊤ ▷ a : Δ await read(id) ▸ got {n} │ cancelled {}
+    a.got ▷ b : Δ give(g, n) ▸ given {} │ gone {back}
+    a.cancelled ▷ c : Δ abandon(g) ▸ done {}
+    ⊤ ▷ ■ gave {}
+
+// It waits for the link alone, at an await or at the form, or for the link
+// and the host.
+async control taker(f : future⟨u32⟩, id : u32, kind : u32) ■ { took {v : u32} │ other {} } uses io
+    ⊤ ▷ ~mine : future⟨u32⟩ := f
+    ⊤ ▷ one : ? kind = 0
+    one.true ▷ a : Δ await take(&~mine) ▸ given {v} │ abandoned {} │ cancelled {}
+    a.given ▷ ■ took {v}
+    one.true ∧ ¬a.given ▷ ■ other {}
+    ⊤ ▷ two : ? kind = 1
+    two.true ▷ b : Δ await first {
+            t : take(&~mine) ▸ given {u} │ abandoned {}
+        } ▸ cancelled {}
+    t.given ▷ ■ took {u}
+    two.true ∧ ¬t.given ▷ ■ other {}
+    ⊤ ▷ c : Δ await first {
+            x : read(id) ▸ got {n}
+            y : take(&~mine) ▸ given {w} │ abandoned {}
+        } ▸ cancelled {}
+    y.given ▷ ■ took {w}
+    ¬y.given ▷ ■ other {}
+
+// Pairs of a member that gives and one that takes, the givers' set
+// cancelled while they wait or not.
+async control relays(n : u32, kind : u32, cancels : bool, fails : bool) ⊢ n < 50
+    ■ { ok {order : [u32]} } faults uses io
+    ⊤ ▷ ~givers : tasks⟨giver⟩ := tasks⟨giver⟩()
+    ⊤ ▷ ~takers : tasks⟨taker⟩ := tasks⟨taker⟩()
+    ⊤ ▷ ~order : [u32] := []
+    ⊤ ▷ fill : ↻ each(left : u32 := n, k : u32 := kind) { ⊢ left < 50
+        ⊤ ▷ end : ? left = 0
+        end.true ▷ □ filled {}
+        ⊤ ▷ p : Δ promise⟨u32⟩() ▸ made {g, f}
+        ⊤ ▷ spawn giver(g, left) into givers
+        ⊤ ▷ spawn taker(f, left + 50, k) into takers
+        ⊤ ▷ wrap : ? k = 2
+        wrap.true ▷ ↑ each(left - 1, 0)
+        wrap.false ▷ ↑ each(left - 1, k +% 1)
+    } ▸ filled {}
+    ⊤ ▷ s : Δ await steady(1) ▸ ok {}
+    ⊤ ▷ r : Δ await steady(2) ▸ ok {}
+    ⊤ ▷ stop : ? fails
+    stop.true ▷ fault "unwinds"
+    stop.false ▷ c : ? cancels
+    c.true ▷ cancel givers
+    stop.false ▷ lp : ↻ drain() {
+        ⊤ ▷ a : Δ await next(takers) ▸ took {v} │ other {} │ empty {}
+        a.took ▷ d : Δ push(&~order, v) ▸ done {}
+        a.empty ▷ □ drained {}
+        ¬a.empty ▷ ↑ drain()
+    } ▸ drained {}
+    stop.false ▷ lq : ↻ drain_givers() {
+        ⊤ ▷ b : Δ await next(givers) ▸ gave {} │ empty {}
+        b.empty ▷ □ drained_givers {}
+        b.gave ▷ ↑ drain_givers()
+    } ▸ drained_givers {}
+    stop.false ▷ ■ ok {▾order}
+
+//! run crowd(2, 0, 1, false, false) with [note -> ok; read -> got {1}; read -> got {2}; read -> got {3}; read -> got {4}; steady -> ok; read -> got {5}; read -> got {6}] => done ok {[2, 1, 52, 51]} trace [note(51) -> ok; read(1001) -> got {1}; read(1004) -> got {2}; read(2) -> got {3}; read(152) -> got {4}; steady(1) -> ok; read(451) -> got {5}; read(551) -> got {6}]
+//! run crowd(2, 0, 1, false, true) with [note -> ok; read -> got {1}] => faulted "unwinds" trace [note(51) -> ok; read(1001) -> got {1}]
+//! run relays(3, 0, false, false) with [steady -> ok; steady -> ok; read -> got {7}; read -> got {8}; read -> got {9}] => done ok {[7, 8, 9]} trace [steady(1) -> ok; steady(2) -> ok; read(3) -> got {7}; read(2) -> got {8}; read(1) -> got {9}]
