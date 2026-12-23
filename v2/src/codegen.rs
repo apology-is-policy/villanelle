@@ -50,7 +50,7 @@ use crate::typed::{
     ControlBody, ControlId, Expr, Float, FloatType, Function, FunctionId, IntType, Kind, Operation,
     Overflow, Parameter, Place, PlaceStep, Program, Selector, SiteId, Type, VarId, VarRef,
 };
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
 use std::process::Command as ProcessCommand;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -760,14 +760,7 @@ fn build_plan(program: &Program, body: &ControlBody, param_count: usize) -> Hist
         .iter()
         .map(|var| needs_runtime_cleanup(program, &var.ty))
         .collect();
-    let mut formulas = formulas::Formulas::of(
-        avail_at
-            .iter()
-            .flatten()
-            .flat_map(|snap| snap.iter().zip(&ended))
-            .filter(|(_, ended)| **ended)
-            .filter_map(|(formula, _)| formula.as_ref()),
-    );
+    let mut formulas = formulas::Formulas::default();
     for snap in avail_at.iter_mut().flatten() {
         for (formula, _) in snap.iter_mut().zip(&ended).filter(|(_, ended)| **ended) {
             *formula = formula

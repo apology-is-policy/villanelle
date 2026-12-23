@@ -7,18 +7,42 @@
 //! nothing: LLVM removes the test, but a frame of a task has kept its fields
 //! by then.
 
-use super::{BTreeMap, HashMap, Selector, SiteId};
+use super::{HashMap, Selector, SiteId};
 use crate::bdd::{Bdd, FALSE, Formula, TRUE};
 
-/// The nodes that the diagrams of one unit may take. The formulas of a unit
-/// are small, and one that is not stays as the layout wrote it.
-const NODES: usize = 1 << 18;
+/// The nodes that the diagram of one formula may have. The formulas of a unit
+/// are small. One that reaches the limit is shortened by its parts alone.
+const NODES: u64 = 1 << 14;
 
+/// The formulas of a unit that have been shortened, since the same one stands
+/// at many statements.
+#[derive(Default)]
 pub(super) struct Formulas {
-    diagrams: Bdd,
-    /// The variable of each atom, in the order of the sites.
-    atoms: BTreeMap<(SiteId, usize), usize>,
     known: HashMap<Selector, Option<Selector>>,
+}
+
+impl Formulas {
+    /// A formula that holds on the same histories as `formula` and names no
+    /// other atoms, or `None` where it holds on none. It is `⊤` where
+    /// `formula` holds on every history. Past the limit of a diagram a
+    /// formula of either kind may stay.
+    pub(super) fn shortened(&mut self, formula: &Selector) -> Option<Selector> {
+        if let Some(known) = self.known.get(formula) {
+            return known.clone();
+        }
+        let short = Diagram::default().shortened(formula).unwrap_or_else(|| {
+            let mut part = |part: &Selector| self.shortened(part).unwrap_or_else(bottom);
+            match formula {
+                Selector::Top | Selector::Atom(..) => formula.clone(),
+                Selector::Not(inner) => negated(part(inner)),
+                Selector::And(left, right) => both(part(left), part(right)),
+                Selector::Or(left, right) => either(part(left), part(right)),
+            }
+        });
+        let short = (short != bottom()).then_some(short);
+        self.known.insert(formula.clone(), short.clone());
+        short
+    }
 }
 
 fn bottom() -> Selector {
@@ -32,122 +56,166 @@ fn negated(formula: Selector) -> Selector {
     }
 }
 
-fn atoms_of(formula: &Selector, atoms: &mut BTreeMap<(SiteId, usize), usize>) {
-    match formula {
-        Selector::Top => {}
-        Selector::Atom(site, index) => {
-            atoms.insert((*site, *index), 0);
-        }
-        Selector::Not(inner) => atoms_of(inner, atoms),
-        Selector::And(left, right) | Selector::Or(left, right) => {
-            atoms_of(left, atoms);
-            atoms_of(right, atoms);
+fn both(left: Selector, right: Selector) -> Selector {
+    if left == Selector::Top || right == bottom() {
+        right
+    } else if right == Selector::Top || left == bottom() {
+        left
+    } else {
+        Selector::And(Box::new(left), Box::new(right))
+    }
+}
+
+fn either(left: Selector, right: Selector) -> Selector {
+    if left == bottom() || right == Selector::Top {
+        right
+    } else if right == bottom() || left == Selector::Top {
+        left
+    } else {
+        Selector::Or(Box::new(left), Box::new(right))
+    }
+}
+
+/// A formula with the meaning of each of its parts.
+struct Read<'a> {
+    formula: &'a Selector,
+    meaning: Formula,
+    parts: Vec<Read<'a>>,
+}
+
+/// The diagram of one formula. An operation gives `None` once the diagram has
+/// had [`NODES`] nodes.
+struct Diagram {
+    nodes: Bdd,
+    left: u64,
+    /// The variables, by the last atom that the formula names first. The
+    /// choice that a `□` belongs to then stands beside it: with all of the one
+    /// before all of the other, a diagram doubles with every pair. And what is
+    /// added to a chain, `(… ∨ c) ∨ d`, stands above it and leaves its nodes
+    /// as they are.
+    atoms: HashMap<(SiteId, usize), usize>,
+}
+
+impl Default for Diagram {
+    fn default() -> Self {
+        Self {
+            nodes: Bdd::new(),
+            left: NODES,
+            atoms: HashMap::new(),
         }
     }
 }
 
-impl Formulas {
-    /// For the formulas `all` of a unit.
-    pub(super) fn of<'a>(all: impl Iterator<Item = &'a Selector>) -> Self {
-        let mut atoms = BTreeMap::new();
-        for formula in all {
-            atoms_of(formula, &mut atoms);
-        }
-        for (variable, number) in atoms.values_mut().enumerate() {
-            *number = variable;
-        }
-        Self {
-            diagrams: Bdd::new(),
-            atoms,
-            known: HashMap::new(),
-        }
+impl Diagram {
+    fn shortened(&mut self, formula: &Selector) -> Option<Selector> {
+        self.name(formula);
+        let read = self.read(formula)?;
+        Some(self.within(&read, TRUE)?.0)
     }
 
-    /// A formula that holds on the same histories as `formula` and names no
-    /// other atoms, or `None` where it holds on none. It is `⊤` where
-    /// `formula` holds on every history.
-    pub(super) fn shortened(&mut self, formula: &Selector) -> Option<Selector> {
-        if let Some(known) = self.known.get(formula) {
-            return known.clone();
-        }
-        let short = if self.diagrams.nodes_made() < NODES {
-            let short = self.within(formula, TRUE);
-            (short != bottom()).then_some(short)
-        } else {
-            Some(formula.clone())
-        };
-        self.known.insert(formula.clone(), short.clone());
-        short
-    }
-
-    fn meaning(&mut self, formula: &Selector) -> Formula {
+    fn name(&mut self, formula: &Selector) {
         match formula {
-            Selector::Top => TRUE,
+            Selector::Top => {}
+            Selector::Atom(site, index) => {
+                let next = self.atoms.len();
+                self.atoms.entry((*site, *index)).or_insert(next);
+            }
+            Selector::Not(inner) => self.name(inner),
+            Selector::And(left, right) | Selector::Or(left, right) => {
+                self.name(right);
+                self.name(left);
+            }
+        }
+    }
+
+    fn and(&mut self, left: Formula, right: Formula) -> Option<Formula> {
+        self.nodes.and_with_budget(left, right, &mut self.left)
+    }
+
+    fn read<'a>(&mut self, formula: &'a Selector) -> Option<Read<'a>> {
+        let (meaning, parts) = match formula {
+            Selector::Top => (TRUE, Vec::new()),
             Selector::Atom(site, index) => {
                 let variable = self.atoms[&(*site, *index)];
-                self.diagrams.variable(variable)
+                (self.nodes.variable(variable), Vec::new())
             }
             Selector::Not(inner) => {
-                let inner = self.meaning(inner);
-                self.diagrams.not(inner)
+                let inner = self.read(inner)?;
+                (self.nodes.not(inner.meaning), vec![inner])
             }
             Selector::And(left, right) => {
-                let left = self.meaning(left);
-                let right = self.meaning(right);
-                self.diagrams.and(left, right)
+                let (left, right) = (self.read(left)?, self.read(right)?);
+                (self.and(left.meaning, right.meaning)?, vec![left, right])
             }
             Selector::Or(left, right) => {
-                let left = self.meaning(left);
-                let right = self.meaning(right);
-                self.diagrams.or(left, right)
+                let (left, right) = (self.read(left)?, self.read(right)?);
+                let off_left = self.nodes.not(left.meaning);
+                let off_right = self.nodes.not(right.meaning);
+                let off = self.and(off_left, off_right)?;
+                (self.nodes.not(off), vec![left, right])
             }
-        }
+        };
+        Some(Read {
+            formula,
+            meaning,
+            parts,
+        })
     }
 
-    /// A formula that agrees with `formula` on every history on which
-    /// `given` holds.
-    fn within(&mut self, formula: &Selector, given: Formula) -> Selector {
-        let meaning = self.meaning(formula);
-        let both = self.diagrams.and(given, meaning);
-        if both == FALSE {
-            return bottom();
+    /// A formula that agrees with that of `read` on every history on which
+    /// `given` holds, and its own meaning.
+    fn within(&mut self, read: &Read<'_>, given: Formula) -> Option<(Selector, Formula)> {
+        let holds = self.and(given, read.meaning)?;
+        if holds == FALSE {
+            return Some((bottom(), FALSE));
         }
-        if both == given {
-            return Selector::Top;
+        if holds == given {
+            return Some((Selector::Top, TRUE));
         }
-        match formula {
-            Selector::Top | Selector::Atom(..) => formula.clone(),
-            Selector::Not(inner) => negated(self.within(inner, given)),
-            // Each part is asked only where the other one holds.
-            Selector::And(left, right) => {
-                let left = self.within(left, given);
-                let on_left = self.meaning(&left);
-                let on_left = self.diagrams.and(given, on_left);
-                let right = self.within(right, on_left);
-                let on_right = self.meaning(&right);
-                let on_right = self.diagrams.and(given, on_right);
-                match (self.within(&left, on_right), right) {
-                    (Selector::Top, part) | (part, Selector::Top) => part,
-                    (left, right) => Selector::And(Box::new(left), Box::new(right)),
+        let [left, right] = read.parts.as_slice() else {
+            return match read.parts.as_slice() {
+                [inner] => {
+                    let (inner, meaning) = self.within(inner, given)?;
+                    Some((negated(inner), self.nodes.not(meaning)))
                 }
-            }
-            // And here only where the other one does not.
-            Selector::Or(left, right) => {
-                let left = self.within(left, given);
-                let off_left = self.meaning(&left);
-                let off_left = self.diagrams.minus(given, off_left);
-                let right = self.within(right, off_left);
-                let off_right = self.meaning(&right);
-                let off_right = self.diagrams.minus(given, off_right);
-                let left = self.within(&left, off_right);
-                if left == bottom() {
-                    right
-                } else if right == bottom() {
-                    left
-                } else {
-                    Selector::Or(Box::new(left), Box::new(right))
-                }
-            }
+                _ => Some((read.formula.clone(), read.meaning)),
+            };
+        };
+        // A part of a conjunction is asked only where the other one holds,
+        // and a part of a disjunction only where the other one does not.
+        let conjunction = matches!(read.formula, Selector::And(..));
+        let asked = |diagram: &mut Self, other: Formula| {
+            let at = if conjunction {
+                other
+            } else {
+                diagram.nodes.not(other)
+            };
+            diagram.and(given, at)
+        };
+        let (first, of_first) = self.within(left, given)?;
+        let on_left = asked(self, left.meaning)?;
+        let (second, of_second) = self.within(right, on_left)?;
+        // The first part was shortened without the second one, which may
+        // decide it. What decides is the second part as it is now: that one
+        // may be shorter because the first one is asked. The first part is
+        // not shortened again, which would double the work at each level of
+        // a chain.
+        let on_right = asked(self, of_second)?;
+        let decided = self.and(on_right, of_first)?;
+        let (first, of_first) = if decided == on_right {
+            (Selector::Top, TRUE)
+        } else if decided == FALSE {
+            (bottom(), FALSE)
+        } else {
+            (first, of_first)
+        };
+        if conjunction {
+            Some((both(first, second), self.and(of_first, of_second)?))
+        } else {
+            let off_first = self.nodes.not(of_first);
+            let off_second = self.nodes.not(of_second);
+            let off = self.and(off_first, off_second)?;
+            Some((either(first, second), self.nodes.not(off)))
         }
     }
 }
@@ -156,6 +224,21 @@ impl Formulas {
 mod tests {
     use super::*;
     use crate::rng::Rng;
+    use std::collections::BTreeSet;
+
+    fn atoms_of(formula: &Selector, atoms: &mut BTreeSet<(SiteId, usize)>) {
+        match formula {
+            Selector::Top => {}
+            Selector::Atom(site, index) => {
+                atoms.insert((*site, *index));
+            }
+            Selector::Not(inner) => atoms_of(inner, atoms),
+            Selector::And(left, right) | Selector::Or(left, right) => {
+                atoms_of(left, atoms);
+                atoms_of(right, atoms);
+            }
+        }
+    }
 
     fn atom(site: SiteId, index: usize) -> Selector {
         Selector::Atom(site, index)
@@ -202,7 +285,7 @@ mod tests {
     }
 
     fn shortened(formula: &Selector) -> Option<Selector> {
-        Formulas::of(std::iter::once(formula)).shortened(formula)
+        Formulas::default().shortened(formula)
     }
 
     #[test]
@@ -263,10 +346,10 @@ mod tests {
                         size(short) <= size(&formula),
                         "{formula:?} grew to {short:?}"
                     );
-                    let (mut before, mut after) = (BTreeMap::new(), BTreeMap::new());
+                    let (mut before, mut after) = (BTreeSet::new(), BTreeSet::new());
                     atoms_of(&formula, &mut before);
                     atoms_of(short, &mut after);
-                    assert!(after.keys().all(|atom| before.contains_key(atom)));
+                    assert!(after.is_subset(&before));
                     always += usize::from(*short == Selector::Top);
                     shorter += usize::from(size(short) < size(&formula));
                 }
@@ -277,5 +360,68 @@ mod tests {
             never > 100 && always > 100 && shorter > 1_000,
             "{never} {always} {shorter}"
         );
+    }
+
+    /// Whether two formulas agree on histories drawn at random.
+    fn agree(left: &Selector, right: &Selector, sites: usize) {
+        fn holds(formula: &Selector, history: &[bool]) -> bool {
+            match formula {
+                Selector::Top => true,
+                Selector::Atom(site, index) => history[2 * site + index],
+                Selector::Not(inner) => !holds(inner, history),
+                Selector::And(left, right) => holds(left, history) && holds(right, history),
+                Selector::Or(left, right) => holds(left, history) || holds(right, history),
+            }
+        }
+        let mut rng = Rng::new(30_208);
+        let (mut on, mut off) = (0, 0);
+        for round in 0..2_000_u64 {
+            // From one atom in two hundred to three in ten.
+            let history: Vec<bool> = (0..2 * sites)
+                .map(|_| rng.chance(1 + round % 60, 200))
+                .collect();
+            let expected = holds(left, &history);
+            assert_eq!(holds(right, &history), expected);
+            *(if expected { &mut on } else { &mut off }) += 1;
+        }
+        assert!(on > 20 && off > 20, "{on} histories on, {off} off");
+    }
+
+    /// The name was moved at one of the `□` that end a loop, each under a
+    /// choice of its own: `(□0 ∧ c0) ∨ (□1 ∧ c1) ∨ …`, a chain to the left.
+    fn moved_at_leaves(leaves: usize) -> Selector {
+        (0..leaves)
+            .map(|leave| and(atom(leave, 1), atom(leave, 0)))
+            .reduce(or)
+            .unwrap()
+    }
+
+    #[test]
+    fn a_long_chain_is_shortened_in_little_time() {
+        // One more level must not double the work, nor one more pair the
+        // diagram. A chain of 400 would need more time than there is.
+        let chain = moved_at_leaves(400);
+        let short = shortened(&chain).unwrap();
+        assert_eq!(short, chain);
+        agree(&chain, &short, 400);
+        assert_eq!(shortened(&and(chain.clone(), not(chain))), None);
+    }
+
+    #[test]
+    fn a_formula_past_the_limit_is_shortened_by_its_parts() {
+        // The last part names all atoms of one kind before any of the other,
+        // so the diagram doubles with each pair.
+        let pairs = 40;
+        let first = (0..pairs).map(|leave| atom(leave, 1)).reduce(or).unwrap();
+        let whole = and(moved_at_leaves(pairs), first);
+        assert!(Diagram::default().shortened(&whole).is_none());
+        let spare = atom(0, 0);
+        let formula = and(
+            or(whole.clone(), and(spare.clone(), not(spare))),
+            Selector::Top,
+        );
+        let short = shortened(&formula).unwrap();
+        assert_eq!(short, whole, "the parts that are decided have gone");
+        agree(&formula, &short, pairs);
     }
 }
