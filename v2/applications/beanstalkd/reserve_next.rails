@@ -2,6 +2,7 @@ import "activity.rails" as activity
 import "dispatch.rails" as dispatch
 import "held.rails" as held
 import "output.rails" as output
+import "prompt.rails" as prompt
 import "reply_wait.rails" as receiver
 import "session.rails" as session
 import "transport.rails" as transport
@@ -10,8 +11,9 @@ import "wait_hall.rails" as hall
 import "wait_room.rails" as room
 import "waiting_rows.rails" as rows
 
-┄ Enter the line before looking at the ready queue, even with
-┄ zero patience. Keep the receiver until the ledger is back.
+┄ Take a job that is ready. Otherwise enter the line before looking
+┄ at the ready queue again, even with zero patience. Keep the
+┄ receiver until the ledger is back.
 pub async control reserve(
     link: &queue_connection, common: &cell<session.queue>, table: &cell<rows.table>,
     key: room.ticket, member: &~activity.roles, book: &~held.ledger, now: i64, limit: wait.patience
@@ -19,6 +21,10 @@ pub async control reserve(
     ■ reserved {send: output.pending, until: i64, number: usize}
     ■ timed_out │ deadline_soon │ failed │ cancelled │ inconsistent
     uses net.read, clock.sleep
+│ Δ prompt.take(common, table, key, ~member, ~book, now)
+│ ├ reserved {ready, due, slot} → ■ reserved {ready, due, slot}
+│ ├ none
+│ └ inconsistent                → ■ inconsistent
 │ Δ hall.start(common, table, key, ~member, ~book, now, limit)
 │ ├ queued {~answer, wake}
 │ ├ deadline_soon → ■ deadline_soon

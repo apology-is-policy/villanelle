@@ -1,0 +1,67 @@
+import "activity.rails" as activity
+import "delivery.rails" as delivery
+import "held.rails" as held
+import "output.rails" as output
+import "queues.rails" as queues
+import "schedule.rails" as schedule
+import "session.rails" as session
+import "tube_minimum.rails" as scan
+import "wait_room.rails" as room
+import "waiting_lines.rails" as lines
+import "waiting_rows.rails" as rows
+
+┄ The first ready job of the watched tubes, by the order in which
+┄ a dispatch offers them. A paused tube has none to give.
+control best(q: &session.queue, l: &lines.lists, client: usize)
+    ■ found {top: scan.choice} │ inconsistent
+│ ? client ≥ len(l.watching) → ■ inconsistent
+│ ~top := scan.choice.none
+│ ∀ w ∈ l.watching[client]
+│ ║ ? w.tube ≥ len(q.tubes.states) → ■ inconsistent
+│ ║ t: &schedule.tube := q.tubes.states[w.tube]
+│ ║ Δ queues.first(t.ready)
+│ ║ ├ empty
+│ ║ └ item {job} →
+│ ║   ┆ Δ t.service
+│ ║   ┆ ├ paused
+│ ║   ┆ └ active →
+│ ║   ┆   ┆ next := scan.choice.item {scan.head {job.rank, job.key.id, w.tube}}
+│ ║   ┆   ┆ Δ scan.consider(top, next): compared {winner}
+│ ║   ┆   ┆ top ← winner
+│ ■ found {top}
+╵
+
+┄ Take a job that is ready now, without joining any line. After a
+┄ tick no worker waits on a tube that can serve it. If one does,
+┄ this worker has to go behind it. The line spends its turn as it
+┄ does for a job that is sent to the only worker in it.
+pub control take(
+    common: &cell<session.queue>, table: &cell<rows.table>, key: room.ticket,
+    member: &~activity.roles, book: &~held.ledger, now: i64
+)
+    ■ reserved {send: output.pending, until: i64, number: usize} │ none │ inconsistent
+│ t: &~rows.table := ~open(table)
+│ q: &~session.queue := ~open(common)
+│ ? q.halted → ■ none
+│ Δ room.find(t.seats, key): active {position} │ missing → ■ inconsistent
+│ ? position ≠ usize.max ∨ book.owner ≠ key.owner → ■ inconsistent
+│ Δ best(q, t.seats.lists, key.client): found {top} │ inconsistent → ■ inconsistent
+│ Δ top: none → ■ none │ item {job}
+│ slot := job.slot
+│ Δ session.selected(q, slot): valid │ inconsistent → ■ inconsistent
+│ ? slot ≥ len(t.seats.lists.lines) → ■ inconsistent
+│ ? len(t.seats.lists.lines[slot].entries) ≠ 0 → ■ none
+│ Δ activity.mark(~q.people, ~member, activity.kind.worker)
+│ ├ marked
+│ ├ known
+│ └ inconsistent → ■ inconsistent
+│ Δ delivery.next(~q.pool, ~q.tubes.states[slot], ~book, now)
+│ ├ reserved {message, until, ticket}
+│ ├ empty        → ■ inconsistent
+│ ├ overflow     → ■ inconsistent
+│ ├ exhausted    → ■ inconsistent
+│ └ inconsistent → ■ inconsistent
+│ t.seats.lists.lines[slot].cursor ← 1
+│ Δ session.refresh(~q, slot): updated │ inconsistent → ■ inconsistent
+│ ■ reserved {message, until, slot + 1}
+╵
