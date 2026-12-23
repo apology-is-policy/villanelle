@@ -443,7 +443,7 @@ fn emit_member<'a>(
         );
     }
 
-    let mut args = emit_member_entry(out, reg, id, &[], &[]);
+    let mut args = emit_member_entry(out, reg, id, &Locals::default(), &[]);
     if reg.stop.members.contains(&id) {
         // A member that never suspends is stopped only before its first turn.
         let mut em = IrEmitter::new(program, reg);
@@ -460,13 +460,36 @@ fn emit_member<'a>(
     Ok(())
 }
 
-// The common header precedes the inputs, result destinations and local slots. Every resume gets
-// fresh SSA addresses for the same slots in this invocation of the owner.
+/// The slots of a unit that suspends: those that its frame keeps, and those
+/// of one turn ([`frame::needs`]).
+#[derive(Default)]
+pub(super) struct Locals<'a> {
+    kept: Vec<&'a (String, String)>,
+    turn: Vec<&'a (String, String)>,
+}
+
+impl<'a> Locals<'a> {
+    pub(super) fn new(slots: &'a [(String, String)], needs: &frame::Needs) -> Self {
+        let mut locals = Self::default();
+        for (slot, kept) in slots.iter().zip(&needs.kept) {
+            if *kept {
+                locals.kept.push(slot);
+            } else {
+                locals.turn.push(slot);
+            }
+        }
+        frame::order(&mut locals.kept);
+        locals
+    }
+}
+
+// The common header precedes the inputs, result destinations and the local slots that outlive a
+// turn. Every resume gets fresh SSA addresses for the same slots in this invocation of the owner.
 pub(super) fn emit_member_entry(
     out: &mut String,
     reg: &RuntimeRegistry<'_>,
     id: ControlId,
-    slots: &[(String, String)],
+    locals: &Locals<'_>,
     resume_points: &[String],
 ) -> Vec<String> {
     let program = reg.program;
@@ -497,7 +520,7 @@ pub(super) fn emit_member_entry(
             .map(|f| llvm_ty(program, &f.ty, bits)),
     );
     let locals_start = fields.len();
-    fields.extend(slots.iter().map(|(_, ty)| ty.clone()));
+    fields.extend(locals.kept.iter().map(|(_, ty)| ty.clone()));
     let _ = writeln!(out, "{ty} = type {{ {} }}", fields.join(", "));
     let _ = writeln!(
         out,
@@ -529,13 +552,16 @@ pub(super) fn emit_member_entry(
         );
         args.push("ptr %out_fault".into());
     }
-    emit_local_addresses(out, &ty, "%task_member", locals_start, slots);
+    emit_locals(out, &ty, "%task_member", locals_start, locals, reg);
     if !resume_points.is_empty() {
         let _ = writeln!(
             out,
             "  %member_state = getelementptr {ty}, ptr %task_member, i32 0, i32 1"
         );
         emit_resume_switch(out, resume_points);
+    }
+    if reg.instrumented {
+        fill(out, &locals.kept);
     }
     for i in 0..member.parameters.len() {
         let index = first_input(reg, id) + i;
@@ -548,18 +574,36 @@ pub(super) fn emit_member_entry(
     args
 }
 
-fn emit_local_addresses(
+fn emit_locals(
     out: &mut String,
     ty: &str,
     base: &str,
     start: usize,
-    slots: &[(String, String)],
+    locals: &Locals<'_>,
+    reg: &RuntimeRegistry<'_>,
 ) {
-    for (i, (name, _)) in slots.iter().enumerate() {
+    for (i, (name, _)) in locals.kept.iter().enumerate() {
         let index = start + i;
         let _ = writeln!(
             out,
             "  {name} = getelementptr {ty}, ptr {base}, i32 0, i32 {index}"
+        );
+    }
+    for (name, ty) in &locals.turn {
+        let _ = writeln!(out, "  {name} = alloca {ty}");
+    }
+    if reg.instrumented {
+        fill(out, &locals.turn);
+    }
+}
+
+// In the harness each turn finds in the slots of the turn, and the first turn in those that are
+// kept, what no program wrote. So a run goes wrong that reads what should have been kept or zeroed.
+fn fill(out: &mut String, slots: &[&(String, String)]) {
+    for (name, ty) in slots {
+        let _ = writeln!(
+            out,
+            "  call void @llvm.memset.p0.i64(ptr {name}, i8 -91, i64 ptrtoint (ptr getelementptr ({ty}, ptr null, i32 1) to i64), i1 false)"
         );
     }
 }
@@ -574,14 +618,15 @@ fn emit_resume_switch(out: &mut String, points: &[String]) {
 
 pub(super) fn emit_nested_entry(
     out: &mut String,
+    reg: &RuntimeRegistry<'_>,
     id: impl std::fmt::Display + Copy,
     bound: &[(String, String)],
-    slots: &[(String, String)],
+    locals: &Locals<'_>,
     points: &[String],
 ) {
     let ty = format!("%vn2.activation.{id}");
     let mut fields = vec!["i32"];
-    fields.extend(slots.iter().map(|(_, ll)| ll.as_str()));
+    fields.extend(locals.kept.iter().map(|(_, ll)| ll.as_str()));
     let _ = writeln!(out, "{ty} = type {{ {} }}", fields.join(", "));
     let _ = writeln!(
         out,
@@ -595,8 +640,11 @@ pub(super) fn emit_nested_entry(
         "define internal fastcc i32 @vn2_nested_{id}(ptr %frame, ptr %member_state, ptr %task_member, ptr %task_scheduler) nounwind {{\nentry:"
     );
     load_await_fields(out, id, bound);
-    emit_local_addresses(out, &ty, "%member_state", 1, slots);
+    emit_locals(out, &ty, "%member_state", 1, locals, reg);
     emit_resume_switch(out, points);
+    if reg.instrumented {
+        fill(out, &locals.kept);
+    }
 }
 
 // Before its first turn the callee owns its bound parameters. They belong

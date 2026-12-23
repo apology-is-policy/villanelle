@@ -28,6 +28,7 @@ mod as_text;
 mod cycles;
 mod first;
 mod formulas;
+mod frame;
 mod guarded_merge;
 mod host_wait;
 mod links;
@@ -6389,6 +6390,7 @@ fn emit_body_unit<'a>(
         emitter.on_member_stop(|em| tasks::release_member_inputs(em, id));
     }
 
+    let first_writes = emitter.code.len();
     // Store entry parameters and zero remaining slots.
     for (idx, (pname, pty)) in params_sig.iter().enumerate() {
         let ll = emitter.llvm_ty(pty);
@@ -6406,6 +6408,7 @@ fn emit_body_unit<'a>(
     for bit_id in 0..plan.bits {
         let _ = writeln!(emitter.code, "  store i1 false, ptr %bit_{bit_id}");
     }
+    let first_writes = first_writes..emitter.code.len();
     if let Some(message) = unit_message {
         emitter
             .slots
@@ -7232,36 +7235,61 @@ fn emit_body_unit<'a>(
         }
     }
 
-    if let (
-        UnitKind::Control {
-            id,
-            frame: Some(frame),
-        },
-        Some(points),
-    ) = (unit, &emitter.resume_points)
-    {
-        match frame {
-            tasks::Frame::Member => {
-                tasks::emit_member_entry(out, emitter.reg, id, &emitter.slots, points);
+    if let Some(points) = &emitter.resume_points {
+        let results = |control: ControlId| {
+            let control = &program.controls[control];
+            let first = control.parameters.len();
+            let fields: usize = control.contract.iter().map(|alt| alt.fields.len()).sum();
+            first..first + fields + usize::from(control.faults)
+        };
+        let needs = frame::needs(&emitter.slots, &emitter.code, points, "b0_entry", &results);
+        let locals = tasks::Locals::new(&emitter.slots, &needs);
+        if emitter.reg.instrumented {
+            emitter
+                .reg
+                .needed_intrinsics
+                .insert("declare void @llvm.memset.p0.i64(ptr, i8, i64, i1 immarg)".into());
+        }
+        match unit {
+            UnitKind::Control {
+                id,
+                frame: Some(tasks::Frame::Member),
+            } => {
+                tasks::emit_member_entry(out, emitter.reg, id, &locals, points);
             }
-            tasks::Frame::Nested => {
+            UnitKind::Control { id, .. } => {
                 let fields =
                     await_fields(program, id, term_tys[id].is_some(), emitter.reg.usize_bits);
-                tasks::emit_nested_entry(out, id, &fields, &emitter.slots, points);
+                tasks::emit_nested_entry(out, emitter.reg, id, &fields, &locals, points);
             }
+            UnitKind::NamedBoundaryB1 { id, .. } => {
+                let name = format!("boundary_{id}");
+                let mut fields: Vec<_> = params_sig
+                    .iter()
+                    .map(|(n, t)| (emitter.llvm_ty(t), n.clone()))
+                    .collect();
+                if let Some(ptr) = unit_out_fault {
+                    fields.push(("ptr".into(), ptr));
+                }
+                tasks::emit_nested_entry(out, emitter.reg, name.as_str(), &fields, &locals, points);
+            }
+            UnitKind::NamedBoundaryB2 => unreachable!("a contingency does not suspend"),
         }
-    } else if let (UnitKind::NamedBoundaryB1 { id, nested: true }, Some(points)) =
-        (unit, &emitter.resume_points)
-    {
-        let name = format!("boundary_{id}");
-        let mut fields: Vec<_> = params_sig
-            .iter()
-            .map(|(n, t)| (emitter.llvm_ty(t), n.clone()))
+        // The zeroes that nothing reads before another write are left out.
+        let zeroed: String = emitter.code[first_writes.clone()]
+            .lines()
+            .filter(|line| {
+                line.rsplit_once("ptr ").is_none_or(|(_, name)| {
+                    emitter
+                        .slots
+                        .iter()
+                        .position(|(slot, _)| slot == name)
+                        .is_none_or(|slot| needs.begins[slot])
+                })
+            })
+            .flat_map(|line| [line, "\n"])
             .collect();
-        if let Some(ptr) = unit_out_fault {
-            fields.push(("ptr".into(), ptr));
-        }
-        tasks::emit_nested_entry(out, name.as_str(), &fields, &emitter.slots, points);
+        emitter.code.replace_range(first_writes, &zeroed);
     } else {
         let _ = writeln!(out, "entry:");
         emitter.emit_stack_slots(out);
