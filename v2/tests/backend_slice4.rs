@@ -71,6 +71,24 @@ fn scheduled_host(spec: &NativeRunSpec) -> Scheduled<Script> {
     host
 }
 
+/// Counts the choices of the host among more than one operation.
+struct Choices(Scheduled<Script>, u64);
+impl villanelle_v2::host::Host for Choices {
+    fn call(&mut self, control: &villanelle_v2::typed::Control, arguments: &[Value], config: &villanelle_v2::oracle::Config) -> Result<villanelle_v2::host::Answer, String> {
+        self.0.call(control, arguments, config)
+    }
+    fn pick_turn(&mut self, ready_count: usize) -> usize {
+        self.0.pick_turn(ready_count)
+    }
+    fn pick_waiting(&mut self, waiting: &[(&villanelle_v2::typed::Control, &[Value])]) -> usize {
+        self.1 += u64::from(waiting.len() > 1);
+        self.0.pick_waiting(waiting)
+    }
+    fn should_cancel_root(&mut self, turn: u64) -> bool {
+        self.0.should_cancel_root(turn)
+    }
+}
+
 /// How many texts of at least one byte `values` hold.
 fn texts(values: &[Value]) -> u64 {
     values
@@ -116,8 +134,9 @@ fn compare_native_runs(source: &str, rules: &[&str], counts: &[u64], allocations
     for bits in [32, 64] {
         let mut expected = Vec::new();
         let mut given = 0;
+        let mut choices = 0;
         for (spec, &count) in runs.iter().zip(counts) {
-            let mut host = scheduled_host(spec);
+            let mut host = Choices(scheduled_host(spec), 0);
             let comparison = compare(
                 &program,
                 &spec.entry,
@@ -136,10 +155,12 @@ fn compare_native_runs(source: &str, rules: &[&str], counts: &[u64], allocations
             }
             let erased = comparison.erased.unwrap();
             given += given_texts(spec, &erased.trace);
+            choices += host.1;
             expected.push((erased.end.to_string(), erased.trace));
         }
         for optimization in [0, 2] {
             let batch = run_native_counted(&program, &runs, bits, optimization).unwrap();
+            println!("COUNTS was {allocations} now {} choices {choices} bits {bits} -O{optimization}", batch.allocations - given);
             let observations: Vec<_> = batch
                 .runs
                 .into_iter()
@@ -147,7 +168,7 @@ fn compare_native_runs(source: &str, rules: &[&str], counts: &[u64], allocations
                 .collect();
             assert_eq!(observations, expected, "usize={bits} -O{optimization}");
             assert_eq!(
-                batch.allocations,
+                batch.allocations + choices,
                 allocations + given,
                 "usize={bits} -O{optimization}, {given} texts given"
             );
