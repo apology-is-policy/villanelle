@@ -1,6 +1,8 @@
 #ifndef BEANSTALKD_CONNECTION_H
 #define BEANSTALKD_CONNECTION_H
 
+#include <stddef.h>
+
 /* Take ownership even on failure. The caller supplies one connected stream
  * socket with no other owner. On success the result is a queue_connection.
  * Pass it to Rails by value or release it through the generated interface. */
@@ -20,5 +22,9 @@ int queue_fd(const void *connection);
 struct pollfd;
 struct pollfd *queue_readable(void *connection);
 struct pollfd *queue_writable(void *connection);
+
+/* How many bytes the next read makes room for (read.c). */
+enum { QUEUE_WINDOW = 16384 };
+size_t *queue_window(void *connection);
 
 #endif

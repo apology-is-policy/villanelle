@@ -9,6 +9,7 @@
 
 struct connection {
     struct pollfd readable, writable;
+    size_t window;
 };
 
 static int prepare(int fd) {
@@ -37,6 +38,7 @@ void *queue_admit(int fd) {
         if (link) {
             link->readable = (struct pollfd){fd, POLLIN, 0};
             link->writable = (struct pollfd){fd, POLLOUT, 0};
+            link->window = QUEUE_WINDOW;
             return link;
         }
     }
@@ -59,6 +61,11 @@ struct pollfd *queue_writable(void *connection) {
     struct connection *link = connection;
     link->writable.revents = 0;
     return &link->writable;
+}
+
+size_t *queue_window(void *connection) {
+    struct connection *link = connection;
+    return &link->window;
 }
 
 int32_t vn2_ext_queue_close(void *connection) {
