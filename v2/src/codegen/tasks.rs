@@ -209,6 +209,18 @@ fn children_first(
     order.push(id);
 }
 
+/// The operations of the host that members wait for, where the program
+/// awaits none: no member offers one, and so there is none to retract.
+const NO_HOST: &str =
+    "define internal fastcc ptr @vn2_offer(ptr %scheduler, ptr %member, i64 %k) nounwind {
+  unreachable
+}
+define internal fastcc void @vn2_retract(ptr %scheduler) alwaysinline nounwind {
+  ret void
+}
+
+";
+
 pub(super) fn emit_support<'a>(
     out: &mut String,
     program: &'a Program,
@@ -241,6 +253,8 @@ pub(super) fn emit_support<'a>(
     out.push_str(include_str!("task_set.ll"));
     if !host_wait::targets(program).is_empty() {
         out.push_str(include_str!("task_host.ll"));
+    } else {
+        out.push_str(NO_HOST);
     }
     let mut nested = BTreeSet::new();
     for &id in &members {
@@ -710,8 +724,7 @@ fn pool(em: &mut IrEmitter<'_, '_>, set: VarId) -> String {
 
 pub(super) fn init_owner(em: &mut IrEmitter<'_, '_>, body: &ControlBody) {
     if em.resume_points.is_none() && producers(body).next().is_some() {
-        em.slots
-            .push(("%root_scheduler".into(), "%vn2.scheduler".into()));
+        em.slots.push(("%root_scheduler".into(), "%vn2.run".into()));
         em.code
             .push_str("  %task_scheduler = call fastcc ptr @vn2_owner_scheduler(ptr %owner_scheduler, ptr %root_scheduler)\n");
     }

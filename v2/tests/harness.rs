@@ -1920,7 +1920,10 @@ fn mutations_of_the_loans_of_a_set_are_stuck_and_rejected() {
 /// other count is as it was. Since 22 December the harness gives each text
 /// in storage of its own (review, RB7), which makes them 1,430: 714 texts
 /// that the hosts give, and 14 copies that the program makes of them and
-/// that asked for nothing before. Needs `clang`.
+/// that asked for nothing before. Since 23 December the scheduler asks for
+/// no list of the operations at a choice of the host (oracle section
+/// 16.658), and the 124 choices between two of them in the compiled runs
+/// leave 1,306. Needs `clang`.
 #[test]
 fn compiled_runs_of_a_generated_program_with_tasks_replay_the_hosts_choices() {
     let options = fuzz::Options {
@@ -1934,7 +1937,7 @@ fn compiled_runs_of_a_generated_program_with_tasks_replay_the_hosts_choices() {
     assert_eq!(report.accepted, 1);
     assert!(report.cancelled_roots > 0, "the host cancelled no root");
     assert_eq!(report.native_runs, 288);
-    assert_eq!(report.native_allocations, 1430);
+    assert_eq!(report.native_allocations, 1306);
     assert_eq!(report.native_turn_dependent, 10);
     assert_eq!(report.native_waiting_dependent, 24);
     assert_eq!(report.native_exhausted, 12);
