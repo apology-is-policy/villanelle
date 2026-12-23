@@ -22701,7 +22701,11 @@ variants and outcomes state the words too.
 (`51186369077`). Of the kernels of phase 4 the change reaches the code of three: both of
 `ordered_maps` and one of `coroutines`. A scan of 512 to 32,768 entries takes 0.79 to 0.83
 of the time it took, and one of eight entries, some ten nanoseconds, 1.06 to 1.07. The
-means of the others lie between 1.00 and 1.01. The M2 is not timed yet.
+means of the others lie between 1.00 and 1.01.
+
+On the Apple M2 all 36 cases of `ordered_maps` are within 1.2 times Rust, the worst at 1.04. The
+scan of 32,768 entries takes 0.60 of Rust's time, where it took 6.2 times as long. The slow speed is
+rarer there, and it is not gone: RB39 stays open (`experiments/phase_four`).
 
 The code asked no question of the specification.
 

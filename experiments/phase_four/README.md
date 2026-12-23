@@ -217,20 +217,42 @@ seven rounds of each case, one link, other programs running beside it
 | `ordered_maps` | 36 | 0.76 | **6.18** | 0.76 | **6.37** |
 | `coroutines` | 20 | 0.47 | 0.90 | 0.47 | 0.94 |
 
-One case is over 1.2, with both compilers: the scan of a map of 32,768 `u32` keys. A
-process scans at 1.5 or at 13 to 15 ns an entry and keeps its speed. In the 14 trials of
+One case was over 1.2, with both compilers: the scan of a map of 32,768 `u32` keys. A
+process scanned at 1.5 or at 13 to 15 ns an entry and keeps its speed. In the 14 trials of
 the two compilers it was slow in 10, and Rust's scan took 2.0 to 2.4 ns in all of them.
 The same program has both speeds. Which one a process gets depends on the addresses that the
 heap gives it: another length of the program's path or another number of repetitions
 changes the count.
 
-The compiled loop reads the header of the map again for every entry, since nothing tells
+The compiled loop read the header of the map again for every entry, since nothing told
 LLVM that the search for the next leaf leaves it alone. With `noalias readonly` written
 by hand on the borrowed map none of 48 processes was slow, against 21 of 48 without it,
 and the median of the fast ones went from 2.04 to 1.71 ns. With 16,384 entries 2 of 48
-were slow either way. So what the processor does is not explained, and the two words may
-only make it rarer. The compiler does not write them yet, since a shared borrow of a
-cell can be written through (finding RB39, open).
+were slow either way. So what the processor does is not explained.
+
+**Since 23 December 2026** the compiler writes the two words, except where a cell can be written
+through the borrow (oracle, section 16.656). All 36 cases of `ordered_maps` are within 1.2 times
+Rust: the mean is 0.68, the worst 1.04, and the scan of 32,768 keys takes 0.60. The lines
+"batch 630" of [m2.csv](m2.csv) have them. Another program compiled beside a part of that run. The
+other kernels were not timed again. The change does not reach their code, but for `coroutines`,
+whose scheduler has changed too.
+
+The slow speed is rarer, and it is not gone (RB39, open). Processes over 5 ns an entry, out of
+those that ran, by `scans.py` and two like it ([every setting](m2_scans.csv)):
+
+| Entries | 45 settings, before | now | Around the slow one, before | now |
+| ---: | ---: | ---: | ---: | ---: |
+| 16,384 | 5 of 180 | 0 of 180 | 51 of 100 | 0 of 100 |
+| 32,768 | 8 of 180 | 0 of 180 | 128 of 420 | 1 of 420 |
+| 65,536 | 0 of 180 | 1 of 180 | 13 of 320 | 21 of 320 |
+
+A setting is a number of repetitions and a length of the program's path. The old code was slow
+with 127 or 128 repetitions and the shortest path. Other programs ran beside the last two columns
+and doubled every time, so some of their processes are over 5 ns without the slow speed. In
+the quieter half of them 5 of 120 processes of the new code were slow at 65,536 entries, at 22 to 25
+ns, and none of the old. Rust's scan was never slow in the 45 settings. In 100 rounds in which no
+process was slow, the median went from 1.57 to 1.32 ns an entry at 32,768 entries, where Rust takes
+2.17.
 
 ## Not measured
 
@@ -243,6 +265,7 @@ cell can be written through (finding RB39, open).
 ## Reproducing
 
 ```sh
+python3 -B experiments/phase_four/scans.py OUT.csv 12 before=PROGRAM now=PROGRAM rust=PROGRAM
 python3 -B experiments/phase_four/exit.py run PATH/TO/vn2 OUT
 python3 -B experiments/phase_four/exit.py table OUT
 python3 -B experiments/phase_four/places.py OUT new=PATH/TO/vn2,clang -- "partition:kept full/4096"
