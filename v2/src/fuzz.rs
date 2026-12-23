@@ -679,6 +679,7 @@ pub fn one_of(seed: u64, tree: crate::syntax::Program, options: &Options, report
                 let (results, lefts) = match run_native_counted(&program, &specs, bits, level) {
                     Ok(batch) => {
                         report.native_allocations += batch.allocations;
+                        println!("CHOICES {} most {} allocations {}", specs.iter().flat_map(|s| &s.waiting).filter(|w| **w >= 40_000).count(), specs.iter().flat_map(|s| &s.waiting).max().unwrap_or(&0) / 10_000, batch.allocations);
                         (batch.runs, batch.left)
                     }
                     Err(error) => {

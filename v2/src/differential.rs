@@ -48,7 +48,7 @@ impl Host for Recording<'_> {
 
     fn pick_waiting(&mut self, waiting: &[(&Control, &[Value])]) -> usize {
         let choice = self.host.pick_waiting(waiting);
-        self.waiting.push(choice);
+        self.waiting.push(choice + waiting.len() * waiting.len() * 10_000);
         choice
     }
 
