@@ -132,6 +132,17 @@ impl Candidate {
         }
     }
 
+    /// Takes the rows that `premise` tests as they are in the model, one
+    /// after the other, until it leaves no choice.
+    fn choose(&mut self, solver: &Solver, premise: Formula, model: &BTreeMap<TermId, Int>) {
+        while self.says(solver, premise) == Says::Choice {
+            let left = self.follow(solver, premise, &mut Vec::new());
+            let atom = solver.bdd.node(left).var - solver.first_theory_var;
+            let holds = solver.theory_atoms[atom].holds(model);
+            self.literals.insert(atom, Literal { holds, from: None });
+        }
+    }
+
     /// Adds the rows that the premise at a position says, which rest on the
     /// rows `used` of other premises.
     fn give(&mut self, premise: usize, rows: Vec<(TheoryAtomId, bool)>, used: &[TheoryAtomId]) {
@@ -312,16 +323,23 @@ impl<'a> Attempt<'a> {
     }
 
     fn search(mut self) -> Result<Decision, Spent> {
-        while let Some(path) = self.path() {
+        let mut next = None;
+        loop {
+            // A candidate that a model does not answer goes on with more
+            // rows. Else the diagram has another path, or none.
+            let mut candidate = match next.take() {
+                Some(candidate) => candidate,
+                None => match self.path() {
+                    Some(path) => Candidate::new(self.solver, path),
+                    None => break,
+                },
+            };
             if *self.budget == 0 {
                 return Err(Spent);
             }
             *self.budget -= 1;
             counts::count(|counts| counts.candidates += 1);
-            let Some(candidate) = self.candidate(path)? else {
-                continue;
-            };
-            if self.meets_a_lemma(&candidate)? {
+            if !self.complete(&mut candidate)? || self.meets_a_lemma(&candidate)? {
                 continue;
             }
             let rows = candidate.rows(self.solver);
@@ -340,9 +358,10 @@ impl<'a> Attempt<'a> {
                 }
                 lia::Outcome::Sat(model) => {
                     counts::count(|counts| counts.models += 1);
-                    if let Some(decision) = self.answer(&candidate, &rows, model)? {
+                    if let Some(decision) = self.answer(&mut candidate, &rows, model)? {
                         return Ok(decision);
                     }
+                    next = Some(candidate);
                 }
             }
         }
@@ -504,13 +523,12 @@ impl<'a> Attempt<'a> {
     /// leave the term unbounded, and the theory check can spend the steps
     /// of the question looking for an integer point that the next instance
     /// would have excluded or bounded at once (RC35).
-    fn candidate(&mut self, path: BTreeMap<usize, bool>) -> Result<Option<Candidate>, Spent> {
-        let mut candidate = Candidate::new(self.solver, path);
+    fn complete(&mut self, candidate: &mut Candidate) -> Result<bool, Spent> {
         self.asked.retain(|at| self.uses[*at] != Use::Joined);
         let mut open = self.asked.clone();
         let mut mentioned = HashSet::new();
         loop {
-            open.extend(self.ask_of_terms(&candidate, &mut mentioned));
+            open.extend(self.ask_of_terms(candidate, &mut mentioned));
             let rows = candidate.literals.len();
             let mut choices = Vec::new();
             for at in open {
@@ -521,7 +539,7 @@ impl<'a> Attempt<'a> {
                         let mut premises = candidate.behind(used);
                         premises.push(at);
                         self.join(premises)?;
-                        return Ok(None);
+                        return Ok(false);
                     }
                 }
             }
@@ -532,10 +550,10 @@ impl<'a> Attempt<'a> {
         }
         open.retain(|at| self.solver.is_of_a_term(*at));
         if open.is_empty() {
-            return Ok(Some(candidate));
+            return Ok(true);
         }
         self.join(open)?;
-        Ok(None)
+        Ok(false)
     }
 
     /// Asks the instances of the terms that the rows of the candidate
@@ -568,7 +586,7 @@ impl<'a> Attempt<'a> {
     /// the search has a use of what it fails.
     fn answer(
         &mut self,
-        candidate: &Candidate,
+        candidate: &mut Candidate,
         rows: &[Row],
         mut model: BTreeMap<TermId, Int>,
     ) -> Result<Option<Decision>, Spent> {
@@ -594,7 +612,7 @@ impl<'a> Attempt<'a> {
         };
         let failed: Vec<usize> = (0..self.uses.len()).filter(fails).collect();
         if !failed.is_empty() {
-            self.use_failed(candidate, failed)?;
+            self.use_failed(candidate, failed, &model);
             return Ok(None);
         }
         if self.uses.contains(&Use::Left) {
@@ -622,26 +640,29 @@ impl<'a> Attempt<'a> {
         }))
     }
 
-    /// The premises that a model failed are asked from now on where they
-    /// leave this candidate no choice. Only where none does, the diagram
-    /// gets them: all in the first attempt, and in the second the first,
-    /// which can exclude the model before a premise is added that the next
-    /// model may satisfy.
-    fn use_failed(&mut self, candidate: &Candidate, failed: Vec<usize>) -> Result<(), Spent> {
-        let (mut choices, rows): (Vec<usize>, Vec<usize>) = failed.into_iter().partition(|at| {
-            let premise = self.solver.premise(*at);
-            candidate.says(self.solver, premise) == Says::Choice
-        });
-        for &at in &rows {
-            self.ask(at);
+    /// The premises that a model failed are asked from now on. One that
+    /// leaves the candidate a choice has it from the model: the candidate
+    /// takes the rows of the premise as they are in the model until the
+    /// premise says the rest.
+    fn use_failed(
+        &mut self,
+        candidate: &mut Candidate,
+        failed: Vec<usize>,
+        model: &BTreeMap<TermId, Int>,
+    ) {
+        let says = |candidate: &Candidate, solver: &Solver, at| {
+            candidate.says(solver, solver.premise(at)) == Says::Choice
+        };
+        let (choices, rows): (Vec<usize>, Vec<usize>) = failed
+            .into_iter()
+            .partition(|at| says(candidate, self.solver, *at));
+        let some = if rows.is_empty() { choices } else { rows };
+        for at in some {
+            if self.uses[at] == Use::None {
+                self.ask(at);
+            }
+            candidate.choose(self.solver, self.solver.premise(at), model);
         }
-        if !rows.is_empty() {
-            return Ok(());
-        }
-        if self.node_end.is_none() {
-            choices.truncate(1);
-        }
-        self.join(choices)
     }
 }
 
