@@ -30,6 +30,7 @@
 
 pub mod audit;
 pub mod bdd;
+mod bounds;
 pub mod certificate;
 pub mod check;
 pub mod closing;

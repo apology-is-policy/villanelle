@@ -588,9 +588,14 @@ t.true ▷ ~m : [i16] := y
     assert_eq!((refused.clause, refused.line), ("O2", 4), "{refused}");
 }
 
-/// The readings of a program that the checker accepts, each proved.
+/// The readings of a program that the checker accepts, each proved. The
+/// bounds of its numbers (RC64) rest on them, and are proved too.
 fn proved(name: &str, program: &Program) -> usize {
     let checked = check::check(program).unwrap_or_else(|error| panic!("{name}: {error}"));
+    let bounds = checked
+        .prove_bounds()
+        .unwrap_or_else(|error| panic!("{name}: {error}"));
+    println!("{name}: {bounds} bounds");
     checked
         .prove_readings()
         .unwrap_or_else(|error| panic!("{name}: {error}"))
