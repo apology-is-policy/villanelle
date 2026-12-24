@@ -389,3 +389,59 @@ batch 630,ordered_maps,measure_u32,drain 64 tree,134.725,509.989,0.264
 batch 630,ordered_maps,measure_u32,drain 512 tree,4142.090,5695.149,0.727
 batch 630,ordered_maps,measure_u32,drain 4096 tree,44933.594,65886.719,0.682
 batch 630,ordered_maps,measure_u32,drain 32768 tree,429093.750,558406.250,0.768
+batch 640,ordered_maps,measure,insert 8 tree,248.451,292.519,0.849
+batch 640,ordered_maps,measure,insert 64 tree,4630.452,5706.422,0.811
+batch 640,ordered_maps,measure,insert 512 tree,55201.332,62113.281,0.889
+batch 640,ordered_maps,measure,insert 4096 tree,596446.594,660619.782,0.903
+batch 640,ordered_maps,measure,insert 32768 tree,6314604.250,7018937.500,0.900
+batch 640,ordered_maps,measure,lookup 8 tree,91.760,131.358,0.699
+batch 640,ordered_maps,measure,lookup 64 tree,2551.066,2832.545,0.901
+batch 640,ordered_maps,measure,lookup 512 tree,44244.710,46413.452,0.953
+batch 640,ordered_maps,measure,lookup 4096 tree,502221.671,534123.375,0.940
+batch 640,ordered_maps,measure,lookup 32768 tree,5643252.625,6089192.688,0.927
+batch 640,ordered_maps,measure,scan 8 tree,6.120,18.005,0.340
+batch 640,ordered_maps,measure,scan 64 tree,32.852,122.704,0.268
+batch 640,ordered_maps,measure,scan 512 tree,532.288,977.826,0.544
+batch 640,ordered_maps,measure,scan 4096 tree,5449.463,8951.070,0.609
+batch 640,ordered_maps,measure,scan 32768 tree,50842.125,75253.742,0.676
+batch 640,ordered_maps,measure,drain 8 tree,82.797,103.169,0.803
+batch 640,ordered_maps,measure,drain 64 tree,636.271,752.828,0.845
+batch 640,ordered_maps,measure,drain 512 tree,8357.586,8819.336,0.948
+batch 640,ordered_maps,measure,drain 4096 tree,79451.812,90296.875,0.880
+batch 640,ordered_maps,measure,drain 32768 tree,629854.250,725333.250,0.868
+batch 640,ordered_maps,measure_u32,insert 64 tree,1438.151,1517.396,0.948
+batch 640,ordered_maps,measure_u32,insert 512 tree,12020.348,15744.301,0.763
+batch 640,ordered_maps,measure_u32,insert 4096 tree,168787.781,211860.656,0.797
+batch 640,ordered_maps,measure_u32,insert 32768 tree,1664010.250,2099656.250,0.793
+batch 640,ordered_maps,measure_u32,lookup 64 tree,287.236,282.069,1.018
+batch 640,ordered_maps,measure_u32,lookup 512 tree,8874.553,12552.817,0.707
+batch 640,ordered_maps,measure_u32,lookup 4096 tree,133324.867,165253.250,0.807
+batch 640,ordered_maps,measure_u32,lookup 32768 tree,1449510.375,1766835.938,0.820
+batch 640,ordered_maps,measure_u32,scan 64 tree,27.038,105.355,0.257
+batch 640,ordered_maps,measure_u32,scan 512 tree,385.885,946.843,0.408
+batch 640,ordered_maps,measure_u32,scan 4096 tree,3765.218,8318.583,0.453
+batch 640,ordered_maps,measure_u32,scan 32768 tree,423120.277,70177.410,6.029
+batch 640,ordered_maps,measure_u32,drain 64 tree,71.960,245.524,0.293
+batch 640,ordered_maps,measure_u32,drain 512 tree,1887.696,2722.816,0.693
+batch 640,ordered_maps,measure_u32,drain 4096 tree,21541.656,30675.781,0.702
+batch 640,ordered_maps,measure_u32,drain 32768 tree,191468.750,263895.750,0.726
+batch 640,coroutines,measure/cancellation,primary answers,151.053,302.979,0.499
+batch 640,coroutines,measure/cancellation,backup answers late,149.245,294.412,0.507
+batch 640,coroutines,measure/cancellation,primary closed,157.530,309.363,0.509
+batch 640,coroutines,measure/cancellation,neither answers,152.048,311.166,0.489
+batch 640,coroutines,measure/cancellation,invalid text,150.183,299.787,0.501
+batch 640,coroutines,measure/cancellation,first close fails,149.625,301.418,0.496
+batch 640,coroutines,measure/cancellation,second close fails,147.200,301.402,0.488
+batch 640,coroutines,measure/cancellation,both closes fail,148.685,303.288,0.490
+batch 640,coroutines,measure/cancellation,backup missing,13.900,15.896,0.874
+batch 640,coroutines,measure/cancellation,backup denied, close fails,14.720,18.409,0.800
+batch 640,coroutines,measure/cancellation,primary denied,8.790,9.664,0.910
+batch 640,coroutines,measure/fault,tick first,62.742,243.961,0.257
+batch 640,coroutines,measure/fault,pause first,44.025,209.955,0.210
+batch 640,coroutines,measure/host_fault,pause first,26.093,113.925,0.229
+batch 640,coroutines,measure/host_fault,tick first,35.945,131.925,0.272
+batch 640,coroutines,measure/nested_fault,tick first,88.627,245.500,0.361
+batch 640,coroutines,measure/nested_fault,pause first,65.190,211.477,0.308
+batch 640,coroutines,measure/sets,a first,150.530,269.852,0.558
+batch 640,coroutines,measure/sets,b first,145.463,265.650,0.548
+batch 640,coroutines,measure/sets,c first,138.423,268.851,0.515

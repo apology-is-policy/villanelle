@@ -166,3 +166,148 @@ neighbours again,three programs,before,65536,127,0,60,0,3.02,3.2
 neighbours again,three programs,now,65536,127,0,60,3,2.59,24.8
 neighbours again,three programs,before,65536,128,0,60,0,3.04,3.7
 neighbours again,three programs,now,65536,128,0,60,2,2.62,25.4
+settings again,other programs,batch 640,16384,64,0,4,0,1.21,1.3
+settings again,other programs,batch 640,16384,64,5,4,0,1.18,1.2
+settings again,other programs,batch 640,16384,64,10,4,0,1.17,1.2
+settings again,other programs,batch 640,16384,96,0,4,0,1.21,2.6
+settings again,other programs,batch 640,16384,96,5,4,0,1.71,3.0
+settings again,other programs,batch 640,16384,96,10,4,0,1.16,1.2
+settings again,other programs,batch 640,16384,128,0,4,0,2.56,3.0
+settings again,other programs,batch 640,16384,128,5,4,0,1.48,1.6
+settings again,other programs,batch 640,16384,128,10,4,0,1.61,2.5
+settings again,other programs,batch 640,16384,160,0,4,0,1.19,1.2
+settings again,other programs,batch 640,16384,160,5,4,0,1.52,3.1
+settings again,other programs,batch 640,16384,160,10,4,1,1.17,7.4
+settings again,other programs,batch 640,16384,256,0,4,0,1.13,1.1
+settings again,other programs,batch 640,16384,256,5,4,0,1.53,2.0
+settings again,other programs,batch 640,16384,256,10,4,0,1.18,1.3
+settings again,other programs,batch 640,32768,64,0,4,0,1.45,1.6
+settings again,other programs,batch 640,32768,64,5,4,0,2.69,3.2
+settings again,other programs,batch 640,32768,64,10,4,0,1.32,1.3
+settings again,other programs,batch 640,32768,96,0,4,0,1.36,1.4
+settings again,other programs,batch 640,32768,96,5,4,0,1.31,1.4
+settings again,other programs,batch 640,32768,96,10,4,0,1.27,1.3
+settings again,other programs,batch 640,32768,128,0,4,0,1.31,1.7
+settings again,other programs,batch 640,32768,128,5,4,0,1.32,1.4
+settings again,other programs,batch 640,32768,128,10,4,0,1.32,2.1
+settings again,other programs,batch 640,32768,160,0,4,0,1.47,1.5
+settings again,other programs,batch 640,32768,160,5,4,0,1.28,1.3
+settings again,other programs,batch 640,32768,160,10,4,0,1.34,1.4
+settings again,other programs,batch 640,32768,256,0,4,0,1.33,1.3
+settings again,other programs,batch 640,32768,256,5,4,0,1.50,1.7
+settings again,other programs,batch 640,32768,256,10,4,0,1.29,1.3
+settings again,other programs,batch 640,65536,64,0,4,0,1.49,1.5
+settings again,other programs,batch 640,65536,64,5,4,0,1.74,1.9
+settings again,other programs,batch 640,65536,64,10,4,0,1.35,1.4
+settings again,other programs,batch 640,65536,96,0,4,0,1.40,1.4
+settings again,other programs,batch 640,65536,96,5,4,0,1.41,1.6
+settings again,other programs,batch 640,65536,96,10,4,0,1.39,1.4
+settings again,other programs,batch 640,65536,128,0,4,1,2.39,6.7
+settings again,other programs,batch 640,65536,128,5,4,0,1.38,1.4
+settings again,other programs,batch 640,65536,128,10,4,0,1.41,1.4
+settings again,other programs,batch 640,65536,160,0,4,1,2.35,40.2
+settings again,other programs,batch 640,65536,160,5,4,0,1.53,1.6
+settings again,other programs,batch 640,65536,160,10,4,0,1.42,1.5
+settings again,other programs,batch 640,65536,256,0,4,0,1.35,1.4
+settings again,other programs,batch 640,65536,256,5,4,0,1.43,1.7
+settings again,other programs,batch 640,65536,256,10,4,0,1.48,1.5
+settings again,other programs,batch 630,16384,64,0,4,0,1.20,1.2
+settings again,other programs,batch 630,16384,64,5,4,0,1.19,1.2
+settings again,other programs,batch 630,16384,64,10,4,0,1.21,1.2
+settings again,other programs,batch 630,16384,96,0,4,0,1.30,1.5
+settings again,other programs,batch 630,16384,96,5,4,0,2.43,3.4
+settings again,other programs,batch 630,16384,96,10,4,0,1.15,1.2
+settings again,other programs,batch 630,16384,128,0,4,0,2.46,2.6
+settings again,other programs,batch 630,16384,128,5,4,0,2.16,3.3
+settings again,other programs,batch 630,16384,128,10,4,0,1.58,3.3
+settings again,other programs,batch 630,16384,160,0,4,0,1.18,1.2
+settings again,other programs,batch 630,16384,160,5,4,0,1.23,1.7
+settings again,other programs,batch 630,16384,160,10,4,0,1.17,2.9
+settings again,other programs,batch 630,16384,256,0,4,0,1.16,1.2
+settings again,other programs,batch 630,16384,256,5,4,0,1.45,1.5
+settings again,other programs,batch 630,16384,256,10,4,0,1.18,1.2
+settings again,other programs,batch 630,32768,64,0,4,0,1.55,2.9
+settings again,other programs,batch 630,32768,64,5,4,1,2.14,6.3
+settings again,other programs,batch 630,32768,64,10,4,1,1.32,8.7
+settings again,other programs,batch 630,32768,96,0,4,0,1.42,3.1
+settings again,other programs,batch 630,32768,96,5,4,0,1.32,1.3
+settings again,other programs,batch 630,32768,96,10,4,0,1.30,1.3
+settings again,other programs,batch 630,32768,128,0,4,0,1.31,1.4
+settings again,other programs,batch 630,32768,128,5,4,0,1.34,1.3
+settings again,other programs,batch 630,32768,128,10,4,0,1.32,1.9
+settings again,other programs,batch 630,32768,160,0,4,0,1.47,1.5
+settings again,other programs,batch 630,32768,160,5,4,0,1.29,1.3
+settings again,other programs,batch 630,32768,160,10,4,0,1.69,2.7
+settings again,other programs,batch 630,32768,256,0,4,0,1.32,1.4
+settings again,other programs,batch 630,32768,256,5,4,0,1.57,2.4
+settings again,other programs,batch 630,32768,256,10,4,0,1.27,1.3
+settings again,other programs,batch 630,65536,64,0,4,0,1.49,1.5
+settings again,other programs,batch 630,65536,64,5,4,0,1.78,1.8
+settings again,other programs,batch 630,65536,64,10,4,0,1.34,1.3
+settings again,other programs,batch 630,65536,96,0,4,0,1.41,1.9
+settings again,other programs,batch 630,65536,96,5,4,0,1.39,1.7
+settings again,other programs,batch 630,65536,96,10,4,0,1.40,1.5
+settings again,other programs,batch 630,65536,128,0,4,1,3.13,13.8
+settings again,other programs,batch 630,65536,128,5,4,0,1.38,1.4
+settings again,other programs,batch 630,65536,128,10,4,0,1.39,1.4
+settings again,other programs,batch 630,65536,160,0,4,2,5.04,20.9
+settings again,other programs,batch 630,65536,160,5,4,0,1.66,1.9
+settings again,other programs,batch 630,65536,160,10,4,0,1.47,1.9
+settings again,other programs,batch 630,65536,256,0,4,0,1.34,1.4
+settings again,other programs,batch 630,65536,256,5,4,0,1.41,1.4
+settings again,other programs,batch 630,65536,256,10,4,0,1.45,1.6
+settings again,other programs,rust,16384,64,0,4,0,2.12,2.2
+settings again,other programs,rust,16384,64,5,4,0,2.12,2.1
+settings again,other programs,rust,16384,64,10,4,0,2.13,2.1
+settings again,other programs,rust,16384,96,0,4,0,2.27,2.4
+settings again,other programs,rust,16384,96,5,4,0,2.82,3.0
+settings again,other programs,rust,16384,96,10,4,0,2.04,2.1
+settings again,other programs,rust,16384,128,0,4,0,3.19,3.2
+settings again,other programs,rust,16384,128,5,4,0,3.31,4.7
+settings again,other programs,rust,16384,128,10,4,1,2.99,5.6
+settings again,other programs,rust,16384,160,0,4,0,2.13,2.1
+settings again,other programs,rust,16384,160,5,4,0,2.93,3.6
+settings again,other programs,rust,16384,160,10,4,1,2.23,7.4
+settings again,other programs,rust,16384,256,0,4,0,2.09,2.1
+settings again,other programs,rust,16384,256,5,4,0,2.64,2.6
+settings again,other programs,rust,16384,256,10,4,0,2.12,2.3
+settings again,other programs,rust,32768,64,0,4,0,2.18,2.9
+settings again,other programs,rust,32768,64,5,4,0,3.84,5.0
+settings again,other programs,rust,32768,64,10,4,1,2.19,5.4
+settings again,other programs,rust,32768,96,0,4,0,2.28,2.5
+settings again,other programs,rust,32768,96,5,4,0,2.18,2.2
+settings again,other programs,rust,32768,96,10,4,0,2.17,2.2
+settings again,other programs,rust,32768,128,0,4,0,2.17,2.2
+settings again,other programs,rust,32768,128,5,4,0,2.23,2.3
+settings again,other programs,rust,32768,128,10,4,2,4.45,5.2
+settings again,other programs,rust,32768,160,0,4,0,2.42,2.5
+settings again,other programs,rust,32768,160,5,4,0,2.18,2.2
+settings again,other programs,rust,32768,160,10,4,1,3.46,7.0
+settings again,other programs,rust,32768,256,0,4,0,2.18,2.2
+settings again,other programs,rust,32768,256,5,4,0,2.72,2.9
+settings again,other programs,rust,32768,256,10,4,0,2.16,2.2
+settings again,other programs,rust,65536,64,0,4,0,2.40,2.5
+settings again,other programs,rust,65536,64,5,4,0,2.86,3.4
+settings again,other programs,rust,65536,64,10,4,0,2.18,2.3
+settings again,other programs,rust,65536,96,0,4,0,2.22,2.4
+settings again,other programs,rust,65536,96,5,4,0,2.21,2.2
+settings again,other programs,rust,65536,96,10,4,0,2.23,2.3
+settings again,other programs,rust,65536,128,0,4,1,4.24,9.1
+settings again,other programs,rust,65536,128,5,4,0,2.21,2.7
+settings again,other programs,rust,65536,128,10,4,0,2.23,2.3
+settings again,other programs,rust,65536,160,0,4,3,14.41,49.8
+settings again,other programs,rust,65536,160,5,4,0,2.35,2.5
+settings again,other programs,rust,65536,160,10,4,0,2.28,2.7
+settings again,other programs,rust,65536,256,0,4,0,2.15,2.2
+settings again,other programs,rust,65536,256,5,4,0,2.33,2.4
+settings again,other programs,rust,65536,256,10,4,0,2.33,2.4
+five settings,other programs,batch 640,16384,256,0,25,0,3.01,4.3
+five settings,other programs,batch 640,32768,127,0,25,0,3.47,3.6
+five settings,other programs,batch 640,32768,128,0,25,0,3.49,3.9
+five settings,other programs,batch 640,32768,128,5,25,0,2.95,3.7
+five settings,other programs,batch 640,65536,64,0,25,17,34.07,144.7
+five settings,other programs,batch 630,16384,256,0,25,0,2.98,3.8
+five settings,other programs,batch 630,32768,127,0,25,0,3.50,3.7
+five settings,other programs,batch 630,32768,128,0,25,0,3.48,3.7
+five settings,other programs,batch 630,32768,128,5,25,0,2.99,3.8
+five settings,other programs,batch 630,65536,64,0,25,11,3.78,113.3

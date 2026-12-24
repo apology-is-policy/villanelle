@@ -231,13 +231,21 @@ and the median of the fast ones went from 2.04 to 1.71 ns. With 16,384 entries 2
 were slow either way. So what the processor does is not explained.
 
 **Since 23 December 2026** the compiler writes the two words, except where a cell can be written
-through the borrow (oracle, section 16.656). All 36 cases of `ordered_maps` are within 1.2 times
-Rust: the mean is 0.68, the worst 1.04, and the scan of 32,768 keys takes 0.60. The lines
-"batch 630" of [m2.csv](m2.csv) have them. Another program compiled beside a part of that run. The
-other kernels were not timed again. The change does not reach their code, but for `coroutines`,
-whose scheduler has changed too.
+through the borrow (oracle, section 16.656). `ordered_maps` was timed twice since, and
+`coroutines` once, whose scheduler and frames have changed too (oracle, sections 16.658 and 16.660). The
+lines "batch 630" and "batch 640" of [m2.csv](m2.csv) have every case:
 
-The slow speed is rarer, and it is not gone (RB39, open). Processes over 5 ns an entry, out of
+| Run | Kernel | Cases | Mean | Worst |
+| --- | --- | ---: | ---: | ---: |
+| 23 December, a compile beside a part of it | `ordered_maps` | 36 | 0.68 | 1.04 |
+| 24 December, a copy on another core beside a part of it | `ordered_maps` | 36 | 0.74 | **6.03** |
+| the same | `coroutines` | 20 | 0.45 | 0.91 |
+
+The worst case is the scan of 32,768 `u32` keys again. It took 0.60 of Rust's time on the 23rd. On the 24th
+all seven of its processes were slow, at 12.5 to 13.2 ns an entry. The compiler makes the same instructions for this
+program on both days. Between them the machine was started again. The other 35 cases are at 1.02 or less.
+
+So the slow speed is not gone (RB39, open). On the 23rd it was rare. Processes over 5 ns an entry, out of
 those that ran, by `scans.py` and two like it ([every setting](m2_scans.csv)):
 
 | Entries | 45 settings, before | now | Around the slow one, before | now |
@@ -253,6 +261,12 @@ the quieter half of them 5 of 120 processes of the new code were slow at 65,536 
 ns, and none of the old. Rust's scan was never slow in the 45 settings. In 100 rounds in which no
 process was slow, the median went from 1.57 to 1.32 ns an entry at 32,768 entries, where Rust takes
 2.17.
+
+On the 24th the 45 settings had 3 of 180 processes over 5 ns with the compiler of batch 640 and 5 of 180 with that
+of batch 630, and 10 of Rust's, while other programs ran. In one setting of five that were run 25 times, 65,536
+entries with 64 repetitions, 17 and 11 processes were slow, at up to 145 ns. In the other four, the scan of
+32,768 entries among them, none was. So how often it happens depends on the setting and on something that
+lasts from one process to the next. What that is has not been found.
 
 ## Not measured
 
