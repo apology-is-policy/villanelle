@@ -6,8 +6,9 @@
 ┄ `churn_heap` keeps a binary heap in a vector, as the original does, with
 ┄ the index of each job in a second vector so that a job is removed where
 ┄ it is; `churn_library` keeps the same in the heap of the library, which
-┄ is generic in its items and their order; `churn_map` keeps the built-in
-┄ ordered map from priority and id.
+┄ is generic in its items and their order; `churn_held` keeps it in the same
+┄ generic heap for items that are `copy`, which holds the moving item in a
+┄ name; `churn_map` keeps the built-in ordered map from priority and id.
 ┄ All do the same work: job `i` has the priority `pris[i]` and the id `i`.
 ┄ The first `steady` jobs are inserted. Every job after them is inserted
 ┄ and one job is removed: the least, or at every `every`-th job the job
@@ -15,6 +16,7 @@
 ┄ removed, wrapping.
 
 import "../../../v2/library/heap.rails" as library
+import "held_heap.rails" as held
 
 copy struct node {pri: u32, id: u64, slot: usize}
 
@@ -159,6 +161,42 @@ pub control churn_library(pris: &[u32], steady: usize, every: usize) ⊢ every >
 │ ║ ↑ each(i + 1, sum +% x.id)
 ╵
 
+struct by_key_held {}
+
+implement held.placed for by_key_held
+│ type item := node
+│ control compare(rule: &self, left: &node, right: &node) ■ before │ equal │ after
+│ │ ? left.pri < right.pri → ■ before
+│ │ ? left.pri > right.pri → ■ after
+│ │ ? left.id < right.id → ■ before
+│ │ ? left.id > right.id → ■ after
+│ │ ■ equal
+│ ╵
+│ control slot(rule: &self, value: &node) ■ at {slot: usize}
+│ │ ■ at {value.slot}
+│ ╵
+╵
+
+┄ The work of `churn_library` with the heap for `copy` items.
+pub control churn_held(pris: &[u32], steady: usize, every: usize) ⊢ every > 0
+    ■ done {sum: u64} │ broken
+│ ~queue: [node] := []
+│ ~places: [usize] := []
+│ rule := by_key_held {}
+│ ↻ each(i: usize := 0, sum: u64 := 0)
+│ ║ ⊢ i ≤ len(pris) ∧ len(places) = i
+│ ║ ? i = len(pris) → ■ done {sum}
+│ ║ places.push(usize.max)
+│ ║ Δ held.insert(~queue, ~places, rule, node {pris[i], u64(i), i}): inserted
+│ ║ ? i < steady → ↑ each(i + 1, sum)
+│ ║ ? i mod every = 0 ∧ i ≥ steady ÷ 2 →
+│ ║ ┆ Δ held.remove(~queue, ~places, rule, i - steady ÷ 2)
+│ ║ ┆ ├ removed {x} → ↑ each(i + 1, sum +% x.id)
+│ ║ ┆ └ absent
+│ ║ Δ held.pop_least(~queue, ~places, rule): item {x} │ empty → ⊥
+│ ║ ↑ each(i + 1, sum +% x.id)
+╵
+
 pub control churn_map(pris: &[u32], steady: usize, every: usize) ⊢ every > 0
     ■ done {sum: u64} │ broken
 │ ~ready: key ⇀ usize := ∅
@@ -177,4 +215,5 @@ pub control churn_map(pris: &[u32], steady: usize, every: usize) ⊢ every > 0
 //! check
 //! run churn_heap([5, 3, 9, 3, 1, 7], 2, 2) => done done {8}
 //! run churn_library([5, 3, 9, 3, 1, 7], 2, 2) => done done {8}
+//! run churn_held([5, 3, 9, 3, 1, 7], 2, 2) => done done {8}
 //! run churn_map([5, 3, 9, 3, 1, 7], 2, 2) => done done {8}

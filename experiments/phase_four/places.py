@@ -35,6 +35,8 @@ def output(*command):
 def described(kernel):
     """What the kernel's measure.py gives to `v2_measure.main`."""
     path = EXPERIMENTS / kernel / "v2" / "measure.py"
+    if not path.exists():  # a study, which has no v1 beside it
+        path = EXPERIMENTS / kernel / "measure.py"
     spec = importlib.util.spec_from_file_location(f"measure_{kernel}", path)
     module, given = importlib.util.module_from_spec(spec), []
     main, v2_measure.main = v2_measure.main, lambda *a, **k: given.append(a)

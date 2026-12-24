@@ -1,8 +1,8 @@
-/* Times the three ready queues of queue.rails, compiled.
+/* Times the four ready queues of queue.rails, compiled.
  *
  * Usage: driver STRUCTURE PATTERN STEADY REPETITIONS
- * STRUCTURE is `heap`, `library` or `map`. Job `i` has the id `i` and the priority
- * `pris[i]`: with the PATTERN `random`, the upper 32 bits of a 64-bit
+ * STRUCTURE is `heap`, `library`, `held` or `map`. Job `i` has the id `i` and the
+ * priority `pris[i]`: with the PATTERN `random`, the upper 32 bits of a 64-bit
  * linear congruential generator, and with `equal`, 1024 for every job.
  * STEADY jobs are inserted first, and CHURN more after them, each with one
  * removal; at every fourth of those the job `i - STEADY / 2` is removed
@@ -114,6 +114,8 @@ int main(int argc, char **argv) {
         hidden = vn2_call_churn_heap;
     } else if (strcmp(argv[1], "library") == 0) {
         hidden = vn2_call_churn_library;
+    } else if (strcmp(argv[1], "held") == 0) {
+        hidden = vn2_call_churn_held;
     } else if (strcmp(argv[1], "map") == 0) {
         hidden = vn2_call_churn_map;
     } else {

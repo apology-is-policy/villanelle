@@ -1,9 +1,9 @@
 """The ready queue of a work queue as a binary heap, as the heap of the
-library and as the built-in ordered map, compiled Villanelle v2 against
-the same three in Rust.
+library, as the same generic heap with the moving item held and as the
+built-in ordered map, compiled Villanelle v2 against the same four in Rust.
 
 The kernel is `queue.rails`, the driver `driver.c` and the Rust baselines
-`queue.rs`. A case is a structure (`heap`, `library`, `map`), a pattern
+`queue.rs`. A case is a structure (`heap`, `library`, `held`, `map`), a pattern
 of priorities (`random`, `equal`) and the number of jobs the queue holds
 while 65,536 more are each inserted with one removal. The building, the
 counting of allocations, the interleaved trials and the results are those
@@ -26,7 +26,7 @@ CHURN = 65536
 EVERY = 4
 CASES = {f"{structure} {pattern} {steady}": (structure, pattern, steady)
          for pattern in ("random", "equal") for steady in (16, 1024, 65536)
-         for structure in ("heap", "library", "map")}
+         for structure in ("heap", "library", "held", "map")}
 
 
 @functools.lru_cache(maxsize=None)

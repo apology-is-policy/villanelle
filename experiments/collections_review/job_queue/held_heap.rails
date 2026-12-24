@@ -1,0 +1,130 @@
+┄ The heap of the library (`v2/library/heap.rails`) for items that are
+┄ `copy`: the moving item is held in a name and written once at each step,
+┄ where the library exchanges two items. A study, no part of the library.
+
+pub trait placed
+│ type item: copy
+│ control compare(rule: &self, left: &item, right: &item) ■ before │ equal │ after
+│ control slot(rule: &self, value: &item) ■ at {slot: usize}
+╵
+
+┄ Writes down that the item `value` stands at `index`.
+control note<order: placed>(places: &~[usize], rule: &order, value: order.item, index: usize)
+    ■ noted ⇐ len(places) = len(old(places))
+│ Δ rule.slot(value): at {slot}
+│ ? slot < len(places) → places[slot] ← index
+│ ■ noted
+╵
+
+┄ Moves the item at `start` toward the first place while it is before its
+┄ parent.
+control rise<order: placed>(heap: &~[order.item], places: &~[usize], rule: &order, start: usize)
+    ⊢ start < len(heap)
+    ■ settled ⇐ len(heap) = len(old(heap)) ∧ len(places) = len(old(places))
+│ n: usize := len(heap)
+│ m: usize := len(places)
+│ x := heap[start]
+│ ↻ step(k: usize := start)
+│ ║ ⊢ k < n ∧ len(heap) = n ∧ len(places) = m
+│ ║ ? k = 0 →
+│ ║ ┆ Δ note(~places, rule, x, k): noted
+│ ║ ┆ ■ settled
+│ ║ p: usize := (k - 1) ÷ 2
+│ ║ parent := heap[p]
+│ ║ up := Δ rule.compare(x, parent)
+│ ║ ├ before → true
+│ ║ ├ equal  → false
+│ ║ └ after  → false
+│ ║ ? ¬up →
+│ ║ ┆ Δ note(~places, rule, x, k): noted
+│ ║ ┆ ■ settled
+│ ║ heap[k] ← parent
+│ ║ Δ note(~places, rule, parent, k): noted
+│ ║ heap[p] ← x
+│ ║ ↑ step(p)
+╵
+
+┄ Moves the item at `start` away from the first place while a child is
+┄ before it: it changes places with the child that is before the other.
+control sink<order: placed>(heap: &~[order.item], places: &~[usize], rule: &order, start: usize)
+    ⊢ start < len(heap)
+    ■ settled ⇐ len(heap) = len(old(heap)) ∧ len(places) = len(old(places))
+│ n: usize := len(heap)
+│ m: usize := len(places)
+│ x := heap[start]
+│ ↻ step(k: usize := start)
+│ ║ ⊢ k < n ∧ len(heap) = n ∧ len(places) = m
+│ ║ ? k ≥ n - 1 - k →
+│ ║ ┆ Δ note(~places, rule, x, k): noted
+│ ║ ┆ ■ settled
+│ ║ left: usize := k + k + 1
+│ ║ right: usize := left + 1
+│ ║ ~at: usize := left
+│ ║ ? right < n →
+│ ║ ┆ right_first := Δ rule.compare(heap[right], heap[left])
+│ ║ ┆ ├ before → true
+│ ║ ┆ ├ equal  → false
+│ ║ ┆ └ after  → false
+│ ║ ┆ ? right_first → at ← right
+│ ║ child := heap[at]
+│ ║ down := Δ rule.compare(child, x)
+│ ║ ├ before → true
+│ ║ ├ equal  → false
+│ ║ └ after  → false
+│ ║ ? ¬down →
+│ ║ ┆ Δ note(~places, rule, x, k): noted
+│ ║ ┆ ■ settled
+│ ║ heap[k] ← child
+│ ║ Δ note(~places, rule, child, k): noted
+│ ║ heap[at] ← x
+│ ║ ↑ step(at)
+╵
+
+pub control insert<order: placed>(
+    heap: &~[order.item], places: &~[usize], rule: &order, value: order.item
+) ■ inserted ⇐ len(heap) = len(old(heap)) + 1 ∧ len(places) = len(old(places))
+│ heap.push(value)
+│ Δ rise(~heap, ~places, rule, len(heap) - 1): settled
+│ ■ inserted
+╵
+
+┄ Removes the item at `index`: the last item takes its place and moves to
+┄ where it belongs.
+pub control remove_at<order: placed>(
+    heap: &~[order.item], places: &~[usize], rule: &order, index: usize
+) ⊢ index < len(heap)
+    ■ removed {value: order.item} ⇐ len(heap) + 1 = len(old(heap)) ∧ len(places) = len(old(places))
+│ value := heap[index]
+│ Δ rule.slot(value): at {slot}
+│ ? slot < len(places) → places[slot] ← usize.max
+│ Δ heap.pop(): item {last} │ empty → ⊥
+│ ? index = len(heap) → ■ removed {value}
+│ heap[index] ← last
+│ Δ rise(~heap, ~places, rule, index): settled
+│ Δ sink(~heap, ~places, rule, index): settled
+│ ■ removed {value}
+╵
+
+┄ Removes the item whose slot is `slot`, where the places say that it is
+┄ in this heap and the item at that index has the slot.
+pub control remove<order: placed>(
+    heap: &~[order.item], places: &~[usize], rule: &order, slot: usize
+)
+    ■ removed {value: order.item} ⇐ len(heap) + 1 = len(old(heap)) ∧ len(places) = len(old(places))
+    ■ absent ⇐ len(heap) = len(old(heap)) ∧ len(places) = len(old(places))
+│ ? slot ≥ len(places) → ■ absent
+│ index: usize := places[slot]
+│ ? index ≥ len(heap) → ■ absent
+│ Δ rule.slot(heap[index]): at {there}
+│ ? there ≠ slot → ■ absent
+│ Δ remove_at(~heap, ~places, rule, index): removed {value}
+│ ■ removed {value}
+╵
+
+pub control pop_least<order: placed>(heap: &~[order.item], places: &~[usize], rule: &order)
+    ■ item {value: order.item} ⇐ len(heap) + 1 = len(old(heap)) ∧ len(places) = len(old(places))
+    ■ empty ⇐ len(old(heap)) = 0 ∧ len(heap) = 0 ∧ len(places) = len(old(places))
+│ ? len(heap) = 0 → ■ empty
+│ Δ remove_at(~heap, ~places, rule, 0): removed {value}
+│ ■ item {value}
+╵
