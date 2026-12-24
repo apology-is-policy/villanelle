@@ -1044,17 +1044,46 @@ mod tests {
         assert!(matches!(decision, Decision::Refuted(_)), "b alone can hold");
     }
 
-    /// A lemma can refute a second candidate for another reason than the
-    /// first, and the search for a model excludes each reason by itself.
+    /// The first path has `a` and `5 ≤ x`. What excludes the two together
+    /// leaves `a` by itself.
     #[test]
-    fn a_search_for_a_model_uses_a_lemma_for_every_reason_rc60() {
+    fn a_search_for_a_model_excludes_no_more_than_a_refutation_does_rc60() {
         let (mut solver, [a, b], [x, _]) = body();
         let low = solver.le(&x, &number(3));
         let high = solver.le(&number(5), &x);
         solver.add_fact(a, low);
-        solver.add_fact(b, low);
-        let either = solver.bdd.or(a, b);
-        let goal = solver.bdd.and(either, high);
+        let high_or_b = solver.bdd.or(high, b);
+        let question = Question {
+            goal: solver.bdd.and(a, high_or_b),
+            reported: false,
+            ..ALL
+        };
+        solver.instantiate_all();
+        let before = counts::now();
+        let decision = solver.attempt(question, &mut 1000, Way::Model(None), None);
+        let Decision::Refuted(model) = decision else {
+            panic!("a and b can hold");
+        };
+        assert_eq!(counts::now().since(&before).refuted, 1);
+        assert_eq!([0, 1].map(|var| model.bool_model[&var]), [true, true]);
+    }
+
+    /// A lemma can refute each candidate for another reason, and the search
+    /// for a model excludes each reason by itself.
+    #[test]
+    fn a_search_for_a_model_uses_a_lemma_for_every_reason_rc60() {
+        let site = |name: &str| (name.to_string(), "yes".to_string());
+        let mut solver = Solver::new(["a", "b", "c"].map(site).to_vec());
+        let x = solver.fresh_var("x".to_string(), Some(IntType::I32), true);
+        let x = LinearTerm::var(x);
+        let low = solver.le(&x, &number(3));
+        let mut any = bdd::FALSE;
+        for of in [0, 1, 2].map(|var| solver.bdd.variable(var)) {
+            solver.add_fact(of, low);
+            any = solver.bdd.or(any, of);
+        }
+        let high = solver.le(&number(5), &x);
+        let goal = solver.bdd.and(any, high);
         solver.instantiate_all();
         let before = counts::now();
         let question = Question {
@@ -1065,7 +1094,7 @@ mod tests {
         let decision = solver.attempt(question, &mut 1000, Way::Model(None), None);
         assert!(matches!(decision, Decision::Proved(_)));
         let made = counts::now().since(&before);
-        assert_eq!((made.refuted, made.lemmas_reused), (1, 1));
+        assert_eq!((made.refuted, made.lemmas_reused), (1, 2));
     }
 
     /// The paths of a search for a model follow the last model that is on
@@ -1099,8 +1128,37 @@ mod tests {
         assert_eq!(found(&mut solver, goal), [true, false]);
     }
 
+    /// The last model has `a`, and beside it are rows without an integer
+    /// point, which no search ends on within the steps. The search near that
+    /// model has half of them, and the next one finds the model without `a`.
+    #[test]
+    fn a_search_for_a_model_takes_half_of_the_steps_rc60() {
+        let (mut solver, [a, b], [x, y]) = body();
+        assert!(solver.decide_unreported(a).is_none());
+        // `1 ≤ m·x - (m - 1)·y ≤ 3` and `4 ≤ y ≤ m`.
+        let many = Int::from_i128(1_000_000);
+        let fewer = Int::from_i128(-999_999);
+        let between = x.scale(&many).add(&y.scale(&fewer));
+        let wedge = [
+            solver.le(&number(1), &between),
+            solver.le(&between, &number(3)),
+            solver.le(&number(4), &y),
+            solver.le(&y, &number(1_000_000)),
+        ];
+        let not_a = solver.bdd.not(a);
+        let with_a = wedge
+            .into_iter()
+            .fold(a, |all, row| solver.bdd.and(all, row));
+        let without = solver.bdd.and(not_a, b);
+        let goal = solver.bdd.or(with_a, without);
+        solver.step_limit = 10_000;
+        let before = counts::now();
+        assert!(solver.decide_unreported(goal).is_none(), "b alone can hold");
+        assert_eq!(counts::now().since(&before).candidates, 2);
+    }
+
     /// Each of 2⁹ combinations fails the premise by itself. The search for a
-    /// model leaves half of the steps to the proof, which takes the premise
+    /// model ends at its count of nodes, and the proof takes the premise
     /// whole.
     #[test]
     fn a_search_for_a_model_leaves_steps_for_the_proof_rc60() {

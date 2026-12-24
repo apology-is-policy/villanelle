@@ -5268,23 +5268,25 @@ work of a boundary or in a loop's body was listed after its scope too, and the
 checker gave it another term at each join that followed. It has none now (fact logic
 [M2], change 45; `a_counterexample_shows_the_names_that_have_a_value_rc59`).
 
-**RC60. A fixture with every call written out reaches [J6].** *Closed 24 December
-2026.* Found on 22
-December 2026 while RC58 was repaired, and older than it. The fixture
-`v2/tests/beanstalkd/wait_room.rails` checks. `vn2 expand` writes every call of it
-out in its place, and the checker refused that program at [J6], although it means
-the same: after 62 million nodes and with 8.3 GB of memory. It was refused, and nothing false was accepted.
+**RC60. A fixture with every call written out reaches [J6].** *Closed 24
+December 2026.* Found on 22 December 2026 while RC58 was repaired, and older
+than it. The fixture `v2/tests/beanstalkd/wait_room.rails` checks. `vn2 expand`
+writes every call of it out in its place, and the checker refused that program
+at [J6], although it means the same: after 62 million nodes and with 8.3 GB of
+memory. It was refused, and nothing false was accepted.
 
-The question at which it stopped was whether a history can happen. A program that is
-written out asks that at most of its statements, and the answer is a model. On its way to one the search joined
-every premise that leaves a choice and that some model had failed: for every two reads of a vector, that
-equal positions have equal elements. Hundreds of them made one diagram of all their
-cases. The search takes such a choice from the model now, begins near an earlier model, keeps the models that it found, and
-excludes no more than what a refutation rests on while it looks for one (section 7 of the fact logic, change 50;
-oracle section 16.663). The fixture is accepted with 1,486,117 nodes and about
-1 GB. The @FILES programs of the repository have the verdicts that they had, for @LESS fewer
-nodes. Held by `v2/tests/written_out.rs`, by eight unit tests of the search, and by a step of the workflow that checks the whole
-fixture.
+The question at which it stopped was whether a history can happen. A program
+that is written out asks that at most of its statements, and the answer is a
+model. On its way to one the search joined every premise that leaves a choice
+and that some model had failed: for every two reads of a vector, that equal
+positions have equal elements. Hundreds of them made one diagram of all their
+cases. The search takes such a choice from the model now, begins near an earlier
+model, keeps the models that it found, and excludes no more than what a
+refutation rests on while it looks for one (section 7 of the fact logic, change
+50; oracle section 16.663). The fixture is accepted with 1,486,117 nodes and
+about 1 GB. The 1,137 programs of the repository have the verdicts that they
+had, for 54 % fewer nodes. Held by `v2/tests/written_out.rs`, by ten unit tests
+of the search, and by a step of the workflow that checks the whole fixture.
 
 **RC61. A built-in operation was not pure to the checker.** Found and closed on
 22 December 2026, when the statements on phase 6 were written (oracle section
