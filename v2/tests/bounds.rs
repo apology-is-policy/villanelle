@@ -116,7 +116,12 @@ fn conditional_subtractions_from_a_count_are_bounded_rc64() {
 fn the_sum_of_two_counts_is_bounded_rc64() {
     let from = |start: usize, end: &str| {
         let first = format!("│ ~x: u8 := {start}\n│ ~y: u8 := 0\n");
-        let line = |i: usize| format!("? b{i} → {0} ← {0} + 1", if i % 2 == 0 { "x" } else { "y" });
+        let line = |i: usize| {
+            format!(
+                "? b{i} → {0} ← {0} + 1",
+                if i.is_multiple_of(2) { "x" } else { "y" }
+            )
+        };
         chain(20, &first, line, "│ ■ sum {x + y}\n", end)
     };
     done_and_accepted(&from(235, "done sum {255}"));
