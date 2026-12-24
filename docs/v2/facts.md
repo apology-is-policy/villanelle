@@ -894,6 +894,21 @@ limit of [J6] (finding RC58). `v2/tests/reads.rs` proves every such reading of
 its programs from the definitions, the axioms and what those two contracts say,
 with a certificate for each.
 
+A number to which several histories give a value is bounded by what the values
+have in common. The crate writes each value as a sum of terms and a constant,
+going through the names whose own bounds it knows, the lengths of literals ([A3]) and what each operation says
+of the length that it leaves ([B5]). Where the sums agree but for the
+constant, the name is at least the sum with the least constant and at most the one with the
+greatest, on every history on which it is current. Where they do not agree, the
+types of their terms ([A1], [A3]) can still give constants. The crate states that as
+one more premise, unless the type of the name says as much, and the search asks
+it beside the range of the term (section 7). A count to which `n` conditions may each
+add one is so at most `n` more than it was. Without this a question about it had a case for
+each combination of the conditions, and twelve reached the limit of [J6]
+(finding RC64). A bound follows from the definitions, so the answer is that of [J4].
+`v2/tests/bounds.rs` proves every one in its programs from the other premises, with a
+certificate for each.
+
 The symbols of [I10] are written for a built-in operation only where a body
 decides it at more than one site, and never for `swap` and `slide`. A symbol at one
 site stands in no other fact. The two moves give no payload, and which alternative
@@ -1592,3 +1607,10 @@ it.
     length is read now as that of the vector before the move. The two operations
     have no symbols of [I10], which said nothing new. No rule changes, and an
     answer other than the limit is what it was.
+
+49. **24 December 2026, section 8: numbers that several histories give.** The
+    crate states between which sums such a number lies. A question about a
+    count to which conditions may add had to go through every combination
+    of them, and a control with twelve such additions was refused at the limit of
+    [J6] (finding RC64). No rule changes, and an answer other than the limit is
+    what it was.

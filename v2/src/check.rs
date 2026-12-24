@@ -4736,6 +4736,24 @@ impl<'a> BodyChecker<'a> {
         let len_old = LinearTerm::var(len_old_id);
         let len_new = LinearTerm::var(len_new_id);
         let one = LinearTerm::from_i128(1);
+        // Where histories meet, the lengths there are compared (RC64).
+        let length = match (op, alt_pos) {
+            (BuiltinOp::Push, 0) | (BuiltinOp::Insert, 0) => Some(len_old.add(&one)),
+            (BuiltinOp::Pop, 0) | (BuiltinOp::Remove, 0) | (BuiltinOp::PopFirst, 0) => {
+                Some(len_old.sub(&one))
+            }
+            (BuiltinOp::Insert, _) => Some(len_old.clone()),
+            (BuiltinOp::Append, _) => {
+                len_other_id.map(|other| len_old.add(&LinearTerm::var(other)))
+            }
+            (BuiltinOp::SplitOff, 0) => operands.get(1).cloned(),
+            _ => None,
+        };
+        if new != old
+            && let Some(length) = length
+        {
+            self.solver.bound(len_new_id, &[(atom, length)]);
+        }
         let fact = match (op, alt_pos) {
             (BuiltinOp::Push, 0) | (BuiltinOp::Insert, 0) => {
                 self.solver.eq(&len_new, &len_old.add(&one))

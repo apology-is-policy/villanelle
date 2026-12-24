@@ -173,8 +173,23 @@ impl Solver {
                 ..Near::constant(&Int::zero())
             };
             let known = self.bounds.near.get(id).cloned();
+            let known = known.or_else(|| Some(Near::constant(&self.length_of_literal(*id)?)));
             sum.plus(known.unwrap_or_else(itself), times)
         })
+    }
+
+    /// The length of a literal is a constant ([A3]).
+    fn length_of_literal(&self, id: TermId) -> Option<Int> {
+        let AtomTerm::Len(of) = &self.terms[id] else {
+            return None;
+        };
+        let length = match &self.terms[of.as_var()?] {
+            AtomTerm::VecLit(_, elements) => elements.len(),
+            AtomTerm::StrLit(text) => text.len(),
+            AtomTerm::EmptyMap(_, _) => 0,
+            _ => return None,
+        };
+        Some(Int::from_u64(length as u64))
     }
 
     /// The constants between which `near` is, by the types of what its base
@@ -219,5 +234,128 @@ impl Solver {
                 .map(|(_, high)| high)
                 .filter(|_| ty != Some(IntType::Usize)),
         }
+    }
+}
+
+/// The proof of the bounds has to fail for a bound that is not so.
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A body with one history atom and the name `a` of the type `u8`.
+    fn body() -> (Solver, Formula, LinearTerm) {
+        let mut solver = Solver::new(vec![("t".to_string(), "true".to_string())]);
+        let there = solver.bdd.variable(0);
+        let a = number(&mut solver, "a");
+        (solver, there, a)
+    }
+
+    fn number(solver: &mut Solver, name: &str) -> LinearTerm {
+        let id = solver.fresh_var(name.to_string(), Some(IntType::U8), true);
+        solver.term_sorts.insert(id, SortTag::Int);
+        LinearTerm::var(id)
+    }
+
+    /// The name `x` with its values, as the checker gives them.
+    fn name(solver: &mut Solver, values: &[(Formula, LinearTerm)]) -> TermId {
+        let x = number(solver, "x").as_var().unwrap();
+        solver.name_stands_for(x, values.to_vec());
+        for (histories, value) in values {
+            solver.add_def_linear(*histories, x, value.clone());
+        }
+        x
+    }
+
+    fn plus(term: &LinearTerm, more: i128) -> LinearTerm {
+        term.add(&LinearTerm::from_i128(more))
+    }
+
+    /// The fact that `x` is from `low` to `high`, on `histories`.
+    fn between(
+        solver: &mut Solver,
+        histories: Formula,
+        x: TermId,
+        ends: [&LinearTerm; 2],
+    ) -> Formula {
+        let x = LinearTerm::var(x);
+        let (low, high) = (solver.le(ends[0], &x), solver.le(&x, ends[1]));
+        let both = solver.bdd.and(low, high);
+        solver.bdd.implies(histories, both)
+    }
+
+    #[test]
+    fn a_name_lies_between_its_least_and_its_greatest_value_rc64() {
+        let (mut solver, there, a) = body();
+        let fails = solver.bdd.not(there);
+        let x = name(&mut solver, &[(there, plus(&a, 2)), (fails, plus(&a, -3))]);
+        let at = solver.bound_of(x).expect("a bound");
+        let says = between(&mut solver, bdd::TRUE, x, [&plus(&a, -3), &plus(&a, 2)]);
+        assert_eq!(solver.facts[at], says);
+        // The next name goes through this one.
+        let own = LinearTerm::var(x);
+        let y = name(&mut solver, &[(there, plus(&own, 1)), (fails, own)]);
+        let at = solver.bound_of(y).expect("a bound");
+        let says = between(&mut solver, bdd::TRUE, y, [&plus(&a, -3), &plus(&a, 3)]);
+        assert_eq!(solver.facts[at], says);
+        assert_eq!(solver.prove_bounds(), Ok(2));
+    }
+
+    #[test]
+    fn a_negative_factor_exchanges_the_ends_rc64() {
+        let (mut solver, there, a) = body();
+        let fails = solver.bdd.not(there);
+        let x = name(&mut solver, &[(there, plus(&a, 5)), (fails, a.clone())]);
+        let less = LinearTerm::from_i128(100).sub(&LinearTerm::var(x));
+        let y = name(
+            &mut solver,
+            &[(there, less.clone()), (fails, plus(&less, 1))],
+        );
+        let at = solver.bound_of(y).expect("a bound");
+        let from = |constant| LinearTerm::from_i128(constant).sub(&a);
+        let says = between(&mut solver, bdd::TRUE, y, [&from(95), &from(101)]);
+        assert_eq!(solver.facts[at], says);
+        assert_eq!(solver.prove_bounds(), Ok(2));
+    }
+
+    #[test]
+    fn a_bound_speaks_of_the_histories_of_the_name_and_of_more_than_its_type_rc64() {
+        let (mut solver, there, a) = body();
+        let fails = solver.bdd.not(there);
+        let b = number(&mut solver, "b");
+        // Two numbers of the type `u8` say no more than the type does.
+        let x = name(&mut solver, &[(there, a.clone()), (fails, b)]);
+        assert_eq!(solver.bound_of(x), None);
+        // Nor does a name with one value need a fact.
+        let y = name(&mut solver, &[(there, plus(&a, 1))]);
+        assert_eq!(solver.bound_of(y), None);
+        // With two constants the name is current where one of them is.
+        let and_small = solver.le(&a, &LinearTerm::from_i128(9));
+        let (one, two) = (
+            solver.bdd.and(there, and_small),
+            solver.bdd.minus(there, and_small),
+        );
+        let ends = [1, 2].map(LinearTerm::from_i128);
+        let z = name(
+            &mut solver,
+            &[(one, ends[0].clone()), (two, ends[1].clone())],
+        );
+        let at = solver.bound_of(z).expect("a bound");
+        let says = between(&mut solver, there, z, [&ends[0], &ends[1]]);
+        assert_eq!(solver.facts[at], says);
+        assert_eq!(solver.prove_bounds(), Ok(1));
+    }
+
+    #[test]
+    fn a_bound_that_one_value_does_not_have_is_not_proved_rc64() {
+        let (mut solver, there, a) = body();
+        let fails = solver.bdd.not(there);
+        let x = name(&mut solver, &[(there, plus(&a, 1)), (fails, a.clone())]);
+        let at = solver.bound_of(x).expect("a bound");
+        solver.facts[at] = between(&mut solver, bdd::TRUE, x, [&a, &a]);
+        let error = solver.prove_bounds().expect_err("a false bound");
+        assert!(error.contains("is not so"), "{error}");
+        // It holds on the histories of the other value.
+        solver.facts[at] = between(&mut solver, fails, x, [&a, &a]);
+        assert_eq!(solver.prove_bounds(), Ok(1));
     }
 }
