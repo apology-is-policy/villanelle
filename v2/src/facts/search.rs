@@ -14,8 +14,8 @@ use crate::bdd::{self, Formula};
 use crate::counts;
 use crate::int::Int;
 use crate::lia;
-use crate::terms::{Certificate, Instance, Part, Row, TermId, TheoryAtomId, TheoryLemma};
-use std::collections::{BTreeMap, HashSet};
+use crate::terms::{Certificate, Instance, Part, Proof, Row, TermId, TheoryAtomId, TheoryLemma};
+use std::collections::{BTreeMap, HashSet, VecDeque};
 
 /// What a query asks: whether `goal` has a model, and what a report of one
 /// shows.
@@ -293,14 +293,11 @@ impl<'a> Attempt<'a> {
                 continue;
             }
             let rows = candidate.rows(self.solver);
-            counts::count(|counts| {
-                counts.theory_checks += 1;
-                counts.rows += rows.len() as u64;
-            });
-            match lia::solve(&rows, self.budget) {
+            match self.check(&rows) {
                 lia::Outcome::Limit => return Err(Spent),
                 lia::Outcome::Unsat { proof, literals } => {
                     counts::count(|counts| counts.refuted += 1);
+                    let (proof, literals) = self.nearest(&candidate, &rows, proof, literals)?;
                     let of_rows: Vec<_> = candidate.literals.iter().collect();
                     let literal = |&at: &usize| (*of_rows[at].0, of_rows[at].1.holds);
                     let literals = literals.iter().map(literal).collect();
@@ -318,6 +315,91 @@ impl<'a> Attempt<'a> {
             }
         }
         Ok(Decision::Proved(Certificate { parts: self.parts }))
+    }
+
+    fn check(&mut self, rows: &[Row]) -> lia::Outcome {
+        counts::count(|counts| {
+            counts.theory_checks += 1;
+            counts.rows += rows.len() as u64;
+        });
+        lia::solve(rows, self.budget)
+    }
+
+    /// The refutation of a candidate that stays nearest to its path, with
+    /// the rows that it uses.
+    ///
+    /// Rows can be refuted in several ways. In a chain of definitions with a
+    /// bound of each name, every bound refutes them with the definitions up
+    /// to it. The lemma brings the definitions that it rests on into the
+    /// diagram, and one from the far end excludes a single combination of
+    /// their histories, where the nearest bound excludes them all (RC64).
+    fn nearest(
+        &mut self,
+        candidate: &Candidate,
+        rows: &[Row],
+        mut proof: Proof,
+        mut literals: Vec<usize>,
+    ) -> Result<(Proof, Vec<usize>), Spent> {
+        let distances = self.distances(candidate, rows);
+        let of = |literals: &[usize]| literals.iter().map(|&at| distances[at]).max();
+        let mut far = of(&literals).unwrap_or(0);
+        // The neighbours of the path are near enough.
+        if far < 2 || far == usize::MAX {
+            return Ok((proof, literals));
+        }
+        let mut near = 0;
+        while near < far {
+            let middle = near.midpoint(far);
+            let within = (0..rows.len()).filter(|&at| distances[at] <= middle);
+            let within: Vec<usize> = within.collect();
+            let some: Vec<Row> = within.iter().map(|&at| rows[at].clone()).collect();
+            match self.check(&some) {
+                lia::Outcome::Limit => return Err(Spent),
+                lia::Outcome::Sat(_) => near = middle + 1,
+                lia::Outcome::Unsat {
+                    proof: nearer,
+                    literals: used,
+                } => {
+                    proof = nearer;
+                    literals = used.into_iter().map(|at| within[at]).collect();
+                    far = middle;
+                }
+            }
+        }
+        Ok((proof, literals))
+    }
+
+    /// How far each row of a candidate is from the rows on its path, where
+    /// two rows that mention one term are neighbours. The range of every
+    /// `usize` mentions the greatest one, which makes no neighbours.
+    fn distances(&self, candidate: &Candidate, rows: &[Row]) -> Vec<usize> {
+        let mut mention: BTreeMap<TermId, Vec<usize>> = BTreeMap::new();
+        for (at, row) in rows.iter().enumerate() {
+            for &term in row.coeffs.keys() {
+                if term != self.solver.usize_max_term {
+                    mention.entry(term).or_default().push(at);
+                }
+            }
+        }
+        let mut distances = vec![usize::MAX; rows.len()];
+        let mut open = VecDeque::new();
+        for (at, literal) in candidate.literals.values().enumerate() {
+            if literal.from.is_none() {
+                distances[at] = 0;
+                open.push_back(at);
+            }
+        }
+        while let Some(at) = open.pop_front() {
+            for term in rows[at].coeffs.keys() {
+                for next in mention.remove(term).unwrap_or_default() {
+                    if distances[next] == usize::MAX {
+                        distances[next] = distances[at] + 1;
+                        open.push_back(next);
+                    }
+                }
+            }
+        }
+        distances
     }
 
     fn path(&self) -> Option<BTreeMap<usize, bool>> {
@@ -613,6 +695,54 @@ mod tests {
             (made.refuted, made.lemmas_reused)
         };
         assert_eq!([asked(), asked()], [(1, 0), (0, 1)]);
+    }
+
+    /// `z ≤ 0` is refuted by a bound of `z`, by one of `y`, which is at
+    /// most one more, and by one of `x`, which is at most one more again.
+    #[test]
+    fn a_candidate_is_refuted_as_near_to_its_path_as_can_be_rc64() {
+        let (mut solver, _, [x, y]) = body();
+        let ty = Some(IntType::I32);
+        let z = LinearTerm::var(solver.fresh_var("z".to_string(), ty, true));
+        let below = solver.le(&z, &number(0));
+        let steps = [(&y, &z), (&x, &y)];
+        let steps = steps.map(|(from, to)| solver.le(from, &to.add(&number(1))));
+        // `1 ≤ z` would be the row of the path itself, the other way round.
+        let bounds = [(2, &z), (2, &y), (3, &x)];
+        let bounds = bounds.map(|(least, of)| solver.le(&number(least), of));
+
+        // Refutes with `far` and says which of `given` the nearest rests on.
+        let mut rests_on = |given: &[Formula], far: &[Formula]| {
+            let (goal, holds) = row(&solver, below);
+            let mut candidate =
+                Candidate::new(&solver, [(solver.first_theory_var + goal, holds)].into());
+            for (premise, &formula) in given.iter().enumerate() {
+                candidate.give(premise, vec![row(&solver, formula)], &[]);
+            }
+            let rows = candidate.rows(&solver);
+            let atoms: Vec<TheoryAtomId> = candidate.literals.keys().copied().collect();
+            let far: Vec<TheoryAtomId> = far.iter().map(|&of| row(&solver, of).0).collect();
+            let chosen =
+                (0..rows.len()).filter(|&at| atoms[at] == goal || far.contains(&atoms[at]));
+            let chosen: Vec<usize> = chosen.collect();
+            let some: Vec<Row> = chosen.iter().map(|&at| rows[at].clone()).collect();
+            let mut steps_left = 1000;
+            let lia::Outcome::Unsat { proof, literals } = lia::solve(&some, &mut steps_left) else {
+                panic!("the far rows have no model");
+            };
+            let literals = literals.into_iter().map(|at| chosen[at]).collect();
+            let mut attempt = Attempt::new(&mut solver, ALL, &mut steps_left, None);
+            let Ok((_, literals)) = attempt.nearest(&candidate, &rows, proof, literals) else {
+                panic!("the steps suffice");
+            };
+            candidate.behind(literals.into_iter().map(|at| atoms[at]))
+        };
+        let [first, second] = steps;
+        let [of_z, of_y, of_x] = bounds;
+        let far = [first, second, of_x];
+        assert_eq!(rests_on(&[first, second, of_x, of_y, of_z], &far), [4]);
+        assert_eq!(rests_on(&[first, second, of_x, of_y], &far), [0, 3]);
+        assert_eq!(rests_on(&[first, second, of_x], &far), [0, 1, 2]);
     }
 
     #[test]

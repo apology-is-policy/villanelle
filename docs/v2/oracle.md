@@ -22957,12 +22957,20 @@ It holds for a field, for the length of a collection as each operation leaves it
 input, for subtractions, and for a sum of conditional values. It says nothing of a product of two
 names, or of a loop, whose names are new in each turn ([I9]).
 
+A program that has to be refused needed one thing more. Its counterexample has every condition true. With the
+bounds the checker found it at once for additions, 51,176 nodes for 24 of them, and reached its limit for 20
+subtractions. The rows of a candidate were refuted there through the whole chain, back to the value that the
+count began with, and such a lemma excludes one combination of the conditions. Which refutation the theory check
+finds depends on the signs in the rows. The search takes the one that stays nearest to the question now
+(`Attempt::nearest`), and 24 subtractions take 52,006 nodes.
+
 **Tests.** `v2/tests/bounds.rs` has eight tests, seven of them with chains of 14 to 24 conditions. Each shape is
 accepted within 200,000 nodes at the last start that fits its type, and refused by [P5], with a
 counterexample and within the same count, where a run of the oracle is stuck at one more. Every bound that is stated
 there, in the library, in two suites and in 80 generated programs is proved from the other premises, and the kernel
 validates the proof. Four tests of `bounds.rs` itself hold the ends, the histories and the sign of a factor, and
-that a bound which one value does not have is not proved.
+that a bound which one value does not have is not proved. One test of `facts/search.rs` holds which refutation
+is taken.
 
 **The programs of the repository.** @C64
 

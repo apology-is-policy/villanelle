@@ -91,7 +91,7 @@ fn conditional_additions_to_a_count_are_bounded_rc64() {
     };
     done_and_accepted(&from(0, "done sum {24}"));
     done_and_accepted(&from(231, "done sum {255}"));
-    stuck_and_rejected(&from(232, "stuck X4 E-Arith"), "P5");
+    stuck_and_rejected(&from(232, "stuck X7 E-Arith"), "P5");
 }
 
 #[test]
@@ -107,7 +107,7 @@ fn conditional_subtractions_from_a_count_are_bounded_rc64() {
         )
     };
     done_and_accepted(&from(24, "done sum {0}"));
-    stuck_and_rejected(&from(23, "stuck X4 E-Arith"), "P5");
+    stuck_and_rejected(&from(23, "stuck X7 E-Arith"), "P5");
 }
 
 /// Two counts have the combinations of both. Their sum is as far from its
@@ -120,7 +120,7 @@ fn the_sum_of_two_counts_is_bounded_rc64() {
         chain(20, &first, line, "│ ■ sum {x + y}\n", end)
     };
     done_and_accepted(&from(235, "done sum {255}"));
-    stuck_and_rejected(&from(236, "stuck X4 E-Arith"), "P5");
+    stuck_and_rejected(&from(236, "stuck X7 E-Arith"), "P5");
 }
 
 /// The start need not be a constant: the count is bounded by the number
@@ -133,7 +133,7 @@ fn a_count_is_bounded_by_the_input_it_began_as_rc64() {
         chain(24, &first, line, "│ ■ sum {x}\n", end).replace("tally(7", &format!("tally({given}"))
     };
     done_and_accepted(&from(231, "231", "done sum {255}"));
-    stuck_and_rejected(&from(232, "232", "stuck X4 E-Arith"), "P5");
+    stuck_and_rejected(&from(232, "232", "stuck X7 E-Arith"), "P5");
 
     // The greatest `usize` is no constant either.
     let far = |less: usize| {
@@ -163,7 +163,7 @@ fn a_field_and_a_length_are_bounded_rc64() {
         format!("struct seen {{x: u8, y: usize}}\n\n{source}")
     };
     done_and_accepted(&field(235, "done sum {255}"));
-    stuck_and_rejected(&field(236, "stuck X4 E-Arith"), "P5");
+    stuck_and_rejected(&field(236, "stuck X7 E-Arith"), "P5");
 
     let length = |most: usize, end: &str| {
         let line = |i: usize| format!("? b{i} → v.push({i})");
@@ -171,7 +171,7 @@ fn a_field_and_a_length_are_bounded_rc64() {
         chain(16, "│ ~v: [u8] := []\n", line, &last, end)
     };
     done_and_accepted(&length(16, "done sum {0}"));
-    stuck_and_rejected(&length(15, "stuck X4 E-Arith"), "P5");
+    stuck_and_rejected(&length(15, "stuck X7 E-Arith"), "P5");
 }
 
 /// Each operation says by how much it changes the length.
@@ -183,7 +183,7 @@ fn a_length_is_bounded_under_each_operation_rc64() {
         chain(16, "│ ~v: [u8] := []\n", line, &last, end)
     };
     done_and_accepted(&append(32, "done sum {0}"));
-    stuck_and_rejected(&append(31, "stuck X4 E-Arith"), "P5");
+    stuck_and_rejected(&append(31, "stuck X7 E-Arith"), "P5");
 
     // Sixteen elements are there, and each condition takes one of them away.
     let pop = |least: usize, end: &str| {
@@ -194,7 +194,7 @@ fn a_length_is_bounded_under_each_operation_rc64() {
         chain(14, &first, line, &last, end)
     };
     done_and_accepted(&pop(2, "done sum {0}"));
-    stuck_and_rejected(&pop(3, "stuck X4 E-Arith"), "P5");
+    stuck_and_rejected(&pop(3, "stuck X7 E-Arith"), "P5");
 }
 
 /// A conditional value lies between its two branches.
@@ -206,7 +206,7 @@ fn a_sum_of_conditional_values_is_bounded_rc64() {
         chain(16, &first, line, "│ ■ sum {x - 16}\n", end)
     };
     done_and_accepted(&from(207, "done sum {239}"));
-    stuck_and_rejected(&from(208, "stuck X4 E-Arith"), "P5");
+    stuck_and_rejected(&from(208, "stuck X7 E-Arith"), "P5");
 }
 
 /// Where the values are no one sum but for a constant, each is bounded by

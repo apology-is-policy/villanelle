@@ -716,6 +716,14 @@ history and rows decide a part of it:
   rows that it needed.
 - A premise can leave a choice. It joins the diagram where a model fails it.
 
+The rows of a candidate can be refuted in several ways. In a chain of
+definitions with a bound of each name, every bound refutes them together with
+the definitions up to it. The search takes the refutation that stays nearest to the rows on the
+path of the diagram, where two rows that mention one term are neighbours: it halves
+the distance and asks the theory check again. A lemma from the far end of the
+chain excludes one combination of its histories, and the nearest excludes them all
+(finding RC64).
+
 When the theory check refutes the rows, the lemma joins the diagram, and
 with it the premises behind the rows of the lemma, and no others. The
 diagram has then what excludes the candidate. A premise that no refutation
@@ -1612,5 +1620,5 @@ it.
     crate states between which sums such a number lies. A question about a
     count to which conditions may add had to go through every combination
     of them, and a control with twelve such additions was refused at the limit of
-    [J6] (finding RC64). No rule changes, and an answer other than the limit is
-    what it was.
+    [J6] (finding RC64). Section 7 says which of several refutations the search
+    takes. No rule changes, and an answer other than the limit is what it was.
