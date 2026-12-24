@@ -10320,6 +10320,35 @@ Three things are not shown or stay open. The other seven kernels of the exit wer
 compiler emits the same code for them as in batch 640. Of the loads of the port `single`, `window`, `clients` and `large` were timed. RC60 stays as it was, at 62
 million nodes.
 
+### 11.18 Batch 660: the evidence for programs with every call written out
+
+*24 December 2026.* One commit. The checker accepts a fixture of the port with every call written out in its place,
+which closes RC60 and leaves RS1 as the only open finding.
+
+The commit was tested on hosted Linux machines (`51645186845`): 1,732 tests, all passing, with the lints, the
+conformance suite and the comparison with the original server. That run also checks the fixture written out, in a
+release build. The gate on macOS ran in ten parts on Intel Macs (`51642444530`): the crate's 1,726 tests that there were
+then, all passing, and the lints, the conformance suite and the bridge crate. The compiler is the one of the commit.
+Three unit tests are newer and two were made stricter; they ran on Linux and on an arm64 Mac.
+
+The twenty campaigns ran on the same compiler (`51642444581`), with no finding. Against the reports of batch 650
+(`51608816523`) only the line that counts the search differs, in nineteen of the twenty: 44 % fewer nodes in all,
+between 27 and 62 % in each.
+
+The checkers before and after ran on all 1,137 programs of the repository (`51640802299`). Each verdict and each count
+of certificates is what it was, with 54 % fewer nodes. Two refusals name another number in their counterexample.
+
+What changed was broken on purpose, one change at a time: 26 faults (`51644149378`, `51645121991`), each noticed. Four
+were not by the first tests (`51640790726`) and one not by the second, and each has a test since. With one of the four a
+model answered for a term that it does not know. The others cost only work.
+
+An error of the first form was found before publication by a test of RC44, and is told in section 16.663 of the oracle.
+Reading the change once more found a solver of the tests whose facts are exchanged, where models could have been kept
+past them. No answer was wrong, and the models go with the facts now.
+
+Not shown: how much time the checker takes on a machine of its own. The machines were shared, so the work is given as
+counts.
+
 ## 12. The exit of phase 5
 
 *22 December 2026.* The [plan](../redesign-plan.md) ends phase 5 with one sentence:
