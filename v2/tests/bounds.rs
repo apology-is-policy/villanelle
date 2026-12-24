@@ -24,8 +24,8 @@ fn within_bound(source: &str) -> Result<check::CheckedProgram, check::Error> {
     result
 }
 
-/// The program runs as its directives say, and the checker accepts it.
-/// Each bound that it stated follows from what the names are.
+/// The program runs as its directives say, and the checker accepts it with
+/// a bound of some number, which the kernel has validated.
 fn done_and_accepted(source: &str) {
     let report = script::check_surface(source);
     assert!(
@@ -36,10 +36,11 @@ fn done_and_accepted(source: &str) {
     assert_eq!(report.compared, report.runs);
     let checked = within_bound(source).unwrap_or_else(|error| panic!("{source}\n{error}"));
     checked.revalidate().unwrap();
-    let proved = checked
-        .prove_bounds()
-        .unwrap_or_else(|error| panic!("{source}\n{error}"));
-    assert!(proved > 0, "{source}\nno number has a bound");
+    let is_bound = |proved: &check::Proved| proved.clause == "I1";
+    assert!(
+        checked.certificates.iter().any(is_bound),
+        "{source}\nno number has a bound"
+    );
 }
 
 /// A run of the program gets stuck, and the checker refuses it for that and
@@ -155,6 +156,73 @@ fn a_count_is_bounded_by_the_input_it_began_as_rc64() {
     let error = within_bound(&far(23)).expect_err("a sum past the greatest number");
     assert_eq!(error.clause, "P5", "{error}");
     assert!(error.counterexample.is_some(), "{error}");
+}
+
+/// Every range of a `usize` speaks of the greatest one, which brings no two
+/// counts nearer to each other.
+#[test]
+fn a_chain_of_usize_counts_is_refused_step_by_step_rc64() {
+    let from = |start: usize, end: &str| {
+        let first = format!("│ ~x: usize := {start}\n");
+        let line = |i: usize| format!("? b{i} → x ← x - 1");
+        chain(20, &first, line, "│ ■ sum {u8(x)}\n", end)
+    };
+    done_and_accepted(&from(20, "done sum {0}"));
+    stuck_and_rejected(&from(19, "stuck X7 E-Arith"), "P5");
+}
+
+/// The greatest `usize` is no constant: a number that may be one can be past
+/// every `u32`. Where a bound says otherwise the program would be accepted.
+#[test]
+fn a_usize_may_be_greater_than_a_constant_rc64() {
+    let source = |most: &str| {
+        format!(
+            "pub control narrow(a: usize, left: bool) ■ number {{value: u32}} │ large
+│ ? a > {most} → ■ large
+│ ~x := u64(a)
+│ ? left → x ← 5
+│ ■ number {{u32(x)}}
+╵
+
+//! run narrow(4294967295, false) => done number {{4294967295}}
+"
+        )
+    };
+    let limited = source("4294967295");
+    let report = script::check_surface(&limited);
+    assert!(report.failures.is_empty(), "{:?}", report.failures);
+    within_bound(&limited).unwrap_or_else(|error| panic!("{limited}\n{error}"));
+    let run = "narrow(4294967295, false) => done number {4294967295}";
+    let past = "narrow(4294967296, false) => stuck X7 E-Convert";
+    stuck_and_rejected(&source("usize.max - 1").replace(run, past), "P5");
+}
+
+/// A name has its value on the histories that reach it, and what follows
+/// from the value follows on those alone.
+#[test]
+fn a_bound_rests_on_names_where_they_are_current_rc64() {
+    let source = |last: usize| {
+        format!(
+            "pub control pick(a: u8, there: bool, left: bool) ■ number {{value: u8}} │ none
+│ ? a > {last} → ■ none
+│ ? there →
+│ ┆ x := a + 1
+│ ┆ y := ? left → x │ 0
+│ ┆ ■ number {{y + 5}}
+│ ■ none
+╵
+
+//! run pick({last}, true, true) => {end}
+",
+            end = if last < 250 {
+                "done number {255}"
+            } else {
+                "stuck X7 E-Arith"
+            },
+        )
+    };
+    done_and_accepted(&source(249));
+    stuck_and_rejected(&source(250), "P5");
 }
 
 /// A field has the bounds of what was written to it, and the length of a

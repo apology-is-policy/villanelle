@@ -449,7 +449,7 @@ impl ReadingProof {
 
 /// Proves with the solver, and validates in the kernel, that `goal` has no
 /// model.
-pub(crate) fn prove_without_model(solver: &mut Solver, goal: Formula) -> Result<(), String> {
+fn prove_without_model(solver: &mut Solver, goal: Formula) -> Result<(), String> {
     match solver.decide(goal, &[], false) {
         Decision::Proved(certificate) => Kernel::new().validate(&solver.query(goal), &certificate),
         Decision::Limit { steps } => Err(format!("past {steps} steps")),

@@ -40,7 +40,7 @@ can be read on its own. Nothing in it is built for speed.
 | `counts` | The work of the search as counts for each thread, which `vn2 check --counts` prints; nothing reads them to decide anything (section 10) |
 | `terms`, `lia`, `rational` | The terms, rows, proofs, names of instances and certificates that the search and the kernel both read; the theory check for the rows of a candidate, which answers with a model, a proof or the counted limit of [J6], and whose last part, the Omega test (`lia/omega.rs`), decides rows without bounds (section 7 of the [fact logic](facts.md) has a note on the method); and the rationals of its simplex method |
 | `check` | The phase 3 checker: coverage ([K1] to [K8]), conditional facts and SSA renaming ([N1] to [N5]), acknowledgement ([C2]), availability ([O1], [O2], [O4], [O6]), obligations ([P1] to [P8]), effects ([F3]) and impossible-arm warnings ([U16]) (section 10). `check_body_inner` goes through the statements of a body and keeps the histories that reach each ([K2], [K3]); a statement is checked by the method of its command (`check_bind`, `check_decide`, `check_loop`, `check_boundary` and the others) |
-| `reads`, `bounds` | What the search is told of a name to which several histories give a value: the component or the length that all its values share, and between which sums a number lies (section 8 of the [fact logic](facts.md)). The tests prove each from the definitions (section 16.662) |
+| `reads`, `bounds` | What the search is told of a name to which several histories give a value: the component or the length that all its values share, and between which sums a number lies (section 8 of the [fact logic](facts.md)). The tests prove each reading from the definitions, and the kernel validates each bound before it is used (section 16.662) |
 | `closing` | The closed program of section 4.3 of the core: each control with callable parameters as the instances that its operands give, which the oracle, the erased semantics and compiled code run (section 16.51) |
 | `expand` | Theorem 4 call expansion: in-place expansion of decisions on defined controls, lifting loop exits and preserving checking and observations (section 11) |
 | `codegen` | The phase 4 typed LLVM IR and C ABI backend under the erased semantics ([R1] to [R3]), with native `-O0`/`-O2`/`-O3` compilation and differential execution (section 11) |
@@ -22937,7 +22937,7 @@ old one on the others. Whether the next sum fits its type was asked for each com
 Ten lines took 1,816,984 nodes of diagrams, and two counts with five lines each were
 refused.
 
-The checker says now of such a name how far it can be from what its values have in common
+The checker proves now of such a name how far it can be from what its values have in common
 (`bounds.rs`; section 8 of the [fact logic](facts.md)). That is one more premise for each name with several
 values, and the search asks it with the range of the term. Candidates and questions then grow with the
 number of lines.
@@ -22964,13 +22964,20 @@ count began with, and such a lemma excludes one combination of the conditions. W
 finds depends on the signs in the rows. The search takes the one that stays nearest to the question now
 (`Attempt::nearest`), and 24 subtractions take 52,006 nodes.
 
-**Tests.** `v2/tests/bounds.rs` has eight tests, seven of them with chains of 14 to 24 conditions. Each shape is
+**A bound is proved before it is used.** The first form of the repair stated the bounds as facts, and the tests proved
+them afterwards from the other facts of the body. That proof was worth nothing in the case that matters. With the greatest
+`usize` taken for a constant on purpose, the checker accepted a conversion of a `usize` to `u32` that can
+fail, and the test still proved the false bound, since the accepted conversion was one of the facts by then.
+The same test showed a bound that did not follow: a number was bounded also on histories where a name in its
+value is not current. Now the checker asks for a proof of each bound before its next question, from what the
+body has stated by then, and the kernel validates it like any other certificate. A bound speaks only of the histories
+on which the names that it rests on are current.
+
+**Tests.** `v2/tests/bounds.rs` has eleven tests, eight of them with chains of 14 to 24 conditions. Each shape is
 accepted within 200,000 nodes at the last start that fits its type, and refused by [P5], with a
-counterexample and within the same count, where a run of the oracle is stuck at one more. Every bound that is stated
-there, in the library, in two suites and in 80 generated programs is proved from the other premises, and the kernel
-validates the proof. Four tests of `bounds.rs` itself hold the ends, the histories and the sign of a factor, and
-that a bound which one value does not have is not proved. One test of `facts/search.rs` holds which refutation
-is taken.
+counterexample and within the same count, where a run of the oracle is stuck at one more. In a build with debug assertions, as
+the suites are, a bound that does not follow ends the run. Four tests of `bounds.rs` itself hold the ends, the histories and the
+sign of a factor, and one of `facts/search.rs` holds which refutation is taken. @FAULTS64
 
 **The programs of the repository.** @C64
 

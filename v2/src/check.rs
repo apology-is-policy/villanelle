@@ -122,6 +122,36 @@ impl Proofs {
         Ok(())
     }
 
+    /// Has the bounds proved that the names of the body have by now
+    /// ([`Solver::next_bound`]), each from what was stated before it, and
+    /// states them. One that the search cannot decide is left out, and the
+    /// questions go on without it. The error has a clause and a message.
+    fn state_bounds(
+        &mut self,
+        solver: &mut Solver,
+        control: &str,
+        line: u32,
+    ) -> Result<(), (&'static str, String)> {
+        while let Some((id, premise)) = solver.next_bound() {
+            let goal = solver.bdd.not(premise);
+            match solver.decide(goal, &[], false) {
+                Decision::Proved(certificate) => {
+                    self.accept(solver, goal, control, line, "I1", certificate)
+                        .map_err(|error| ("V1", kernel_message(&error)))?;
+                    solver.state_bound(id, premise);
+                }
+                Decision::Limit { .. } => {}
+                Decision::Refuted(_) => {
+                    debug_assert!(false, "{control}:{line}: a bound that does not follow");
+                }
+                Decision::Fault(fault) => {
+                    return Err(("M1", fault_message(&fault, "the bound of a number")));
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// Ends the check of a body. Its solver is kept for the certificates
     /// that name its lists, and the next body gets a kernel of its own.
     fn close_body(&mut self, solver: Solver) {
@@ -162,12 +192,6 @@ impl CheckedProgram {
     /// that the kernel validates, and says how many there were.
     pub fn prove_readings(&self) -> Result<usize, String> {
         self.bodies.iter().map(Solver::prove_readings).sum()
-    }
-
-    /// Proves in the same way each bound that was stated of a number to
-    /// which several histories give a value.
-    pub fn prove_bounds(&self) -> Result<usize, String> {
-        self.bodies.iter().map(Solver::prove_bounds).sum()
     }
 
     /// Writes the certificates of every body in the text of [V5]
@@ -1691,6 +1715,10 @@ fn limit_message(steps: u64, about: &str) -> String {
     format!("the compiler's limit of {steps} steps was reached before this was decided: {about}")
 }
 
+fn kernel_message(error: &str) -> String {
+    format!("certificate rejected by the kernel: {error}")
+}
+
 /// What is reported when the decision procedure contradicts itself ([M1]).
 fn fault_message(fault: &str, about: &str) -> String {
     format!("a defect of the compiler: {fault}; it arose while deciding: {about}")
@@ -1711,6 +1739,15 @@ fn require_entailment(
     in_loop: bool,
     certificates: &mut Proofs,
 ) -> Result<(), Error> {
+    certificates
+        .state_bounds(solver, control, line)
+        .map_err(|(clause, message)| Error {
+            control: control.to_string(),
+            line,
+            clause,
+            message,
+            counterexample: None,
+        })?;
     match solver.decide(negated_goal, visible_vars, in_loop) {
         Decision::Proved(cert) => certificates
             .accept(solver, negated_goal, control, line, clause, cert)
@@ -1718,7 +1755,7 @@ fn require_entailment(
                 control: control.to_string(),
                 line,
                 clause: "V1",
-                message: format!("certificate rejected by the kernel: {kernel_err}"),
+                message: kernel_message(&kernel_err),
                 counterexample: None,
             }),
         Decision::Refuted(cex) => Err(Error {
@@ -3438,6 +3475,14 @@ impl<'a> BodyChecker<'a> {
         clause: &'static str,
         about: &str,
     ) -> bool {
+        let (control, line) = (&self.owner_name, self.at_line);
+        let bounds = self
+            .certificates
+            .state_bounds(&mut self.solver, control, line);
+        if let Err((clause, message)) = bounds {
+            self.note_trouble(clause, message);
+            return false;
+        }
         match self.solver.decide(negated, visible_vars, in_loop) {
             Decision::Proved(cert) => match self.certificates.accept(
                 &self.solver,
@@ -3449,10 +3494,7 @@ impl<'a> BodyChecker<'a> {
             ) {
                 Ok(()) => true,
                 Err(kernel_err) => {
-                    self.note_trouble(
-                        "V1",
-                        format!("certificate rejected by the kernel: {kernel_err}"),
-                    );
+                    self.note_trouble("V1", kernel_message(&kernel_err));
                     false
                 }
             },

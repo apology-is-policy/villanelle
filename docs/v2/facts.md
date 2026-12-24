@@ -907,15 +907,15 @@ have in common. The crate writes each value as a sum of terms and a constant,
 going through the names whose own bounds it knows, the lengths of literals ([A3]) and what each operation says
 of the length that it leaves ([B5]). Where the sums agree but for the
 constant, the name is at least the sum with the least constant and at most the one with the
-greatest, on every history on which it is current. Where they do not agree, the
-types of their terms ([A1], [A3]) can still give constants. The crate states that as
-one more premise, unless the type of the name says as much, and the search asks
-it beside the range of the term (section 7). A count to which `n` conditions may each
+greatest, on every history on which it is one of the values and the names in that value are
+current. Where they do not agree, the types of their terms ([A1], [A3]) can still give constants. Unless
+the type of the name says as much, the checker has this proved before its next question, from
+the premises that the body has by then, and the kernel validates the certificate ([V1]).
+Then it is one more premise, which the search asks beside the range of the term (section 7). An
+error in a bound can so cost an answer and cannot change one. A count to which `n` conditions may each
 add one is so at most `n` more than it was. Without this a question about it had a case for
 each combination of the conditions, and twelve reached the limit of [J6]
-(finding RC64). A bound follows from the definitions, so the answer is that of [J4].
-`v2/tests/bounds.rs` proves every one in its programs from the other premises, with a
-certificate for each.
+(finding RC64). A bound follows from the premises, so the answer is that of [J4].
 
 The symbols of [I10] are written for a built-in operation only where a body
 decides it at more than one site, and never for `swap` and `slide`. A symbol at one
@@ -1617,7 +1617,7 @@ it.
     answer other than the limit is what it was.
 
 49. **24 December 2026, section 8: numbers that several histories give.** The
-    crate states between which sums such a number lies. A question about a
+    crate says between which sums such a number lies, once the kernel has validated a proof of it. A question about a
     count to which conditions may add had to go through every combination
     of them, and a control with twelve such additions was refused at the limit of
     [J6] (finding RC64). Section 7 says which of several refutations the search

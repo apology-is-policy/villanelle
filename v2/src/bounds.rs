@@ -10,10 +10,9 @@
 use crate::bdd::{self, Formula};
 use crate::facts::Solver;
 use crate::int::Int;
-use crate::reads::prove_without_model;
 use crate::terms::{AtomTerm, LinearTerm, SortTag, TermId};
 use crate::typed::IntType;
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 
 /// A number is `base` and something between `low` and `high`, where there
 /// is such a constant. The constant of `base` is zero.
@@ -60,18 +59,24 @@ impl Near {
 /// What is known of the numbers of this body.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Bounds {
-    near: HashMap<TermId, Near>,
-    /// The fact that bounds a term with several values, by its position.
+    /// How near each number is to others, and the histories on which that
+    /// follows from its values.
+    near: HashMap<TermId, (Formula, Near)>,
+    /// The premises that say it of the numbers with several values. The
+    /// checker has them proved in this order before it states them.
+    waiting: VecDeque<(TermId, Formula)>,
+    /// The fact that bounds a number, by its position.
     stated: HashMap<TermId, usize>,
 }
 
 impl Solver {
-    /// The number `id` is each of `values` on the histories beside it, and
-    /// has several of them. States how far it can be from what the values
-    /// have in common, where its type does not say as much.
+    /// The number `id` is each of `values` on the histories beside it. Works
+    /// out how far it can be from what the values have in common, where its
+    /// type does not say as much.
     ///
     /// A term with one value is as near to other terms as the value is, and
-    /// the search needs no fact to find that.
+    /// the search needs no fact to find that. For one with several values the
+    /// checker states it, once it is proved ([`Solver::next_bound`]).
     pub(crate) fn bound(&mut self, id: TermId, values: &[(Formula, LinearTerm)]) {
         let is_length = matches!(self.terms[id], AtomTerm::Len(_));
         if !is_length && self.term_sorts.get(&id) != Some(&SortTag::Int) {
@@ -102,7 +107,8 @@ impl Solver {
         near.low = low.clone().or(of_type.low);
         near.high = high.clone().or(of_type.high);
         let base = near.base.clone();
-        self.bounds.near.insert(id, near);
+        let histories = self.follows_on(values);
+        self.bounds.near.insert(id, (histories, near));
         if values.len() < 2 {
             return;
         }
@@ -115,44 +121,43 @@ impl Solver {
             let below = self.le(&own, &base.add(&LinearTerm::constant(high)));
             says = self.bdd.and(says, below);
         }
+        let premise = self.bdd.implies(histories, says);
+        self.bounds.waiting.push_back((id, premise));
+    }
+
+    /// The histories on which a number is one of `values` and what is known
+    /// of the names in that value holds. A name says nothing of the
+    /// histories on which it is not current ([I1]).
+    fn follows_on(&mut self, values: &[(Formula, LinearTerm)]) -> Formula {
         let mut histories = bdd::FALSE;
-        for (there, _) in values {
-            histories = self.bdd.or(histories, *there);
+        for (there, value) in values {
+            let mut follows = *there;
+            for id in value.coeffs.keys() {
+                if let Some((on, _)) = self.bounds.near.get(id) {
+                    follows = self.bdd.and(follows, *on);
+                }
+            }
+            histories = self.bdd.or(histories, follows);
         }
+        histories
+    }
+
+    /// The next number with several values, and the premise that bounds it.
+    /// The checker asks for a proof of it, from what was stated before, and
+    /// states it with [`Solver::state_bound`] once the kernel has validated
+    /// the proof. So an error here can cost an answer and cannot change one.
+    pub(crate) fn next_bound(&mut self) -> Option<(TermId, Formula)> {
+        self.bounds.waiting.pop_front()
+    }
+
+    pub(crate) fn state_bound(&mut self, id: TermId, premise: Formula) {
         self.bounds.stated.insert(id, self.facts.len());
-        self.add_fact(histories, says);
+        self.add_fact(bdd::TRUE, premise);
     }
 
     /// The position of the fact that bounds a term.
     pub(crate) fn bound_of(&self, id: TermId) -> Option<usize> {
         self.bounds.stated.get(&id).copied()
-    }
-
-    /// Proves each bound that was stated from the other facts of the body and
-    /// the bounds before it, with a certificate that the kernel validates,
-    /// and says how many there were.
-    pub(crate) fn prove_bounds(&self) -> Result<usize, String> {
-        let mut stated: Vec<(usize, TermId)> = self
-            .bounds
-            .stated
-            .iter()
-            .map(|(&id, &at)| (at, id))
-            .collect();
-        stated.sort_unstable();
-        let mut solver = self.clone();
-        solver.bounds = Bounds::default();
-        solver.lemmas.clear();
-        for &(at, _) in &stated {
-            solver.facts[at] = bdd::TRUE;
-        }
-        for &(at, id) in &stated {
-            let fails = solver.bdd.not(self.facts[at]);
-            prove_without_model(&mut solver, fails)
-                .map_err(|error| format!("the bound of {id} = {:?} {error}", self.terms[id]))?;
-            solver.facts[at] = self.facts[at];
-            solver.bounds.stated.insert(id, at);
-        }
-        Ok(stated.len())
     }
 
     /// Without the bounds, for the proof of what must not rest on them.
@@ -172,7 +177,7 @@ impl Solver {
                 base: LinearTerm::var(*id),
                 ..Near::constant(&Int::zero())
             };
-            let known = self.bounds.near.get(id).cloned();
+            let known = self.bounds.near.get(id).map(|(_, near)| near.clone());
             let known = known.or_else(|| Some(Near::constant(&self.length_of_literal(*id)?)));
             sum.plus(known.unwrap_or_else(itself), times)
         })
@@ -237,10 +242,11 @@ impl Solver {
     }
 }
 
-/// The proof of the bounds has to fail for a bound that is not so.
+/// The premise of a bound has to follow from the values of its number.
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::facts::Decision;
 
     /// A body with one history atom and the name `a` of the type `u8`.
     fn body() -> (Solver, Formula, LinearTerm) {
@@ -257,11 +263,12 @@ mod tests {
     }
 
     /// The name `x` with its values, as the checker gives them.
-    fn name(solver: &mut Solver, values: &[(Formula, LinearTerm)]) -> TermId {
-        let x = number(solver, "x").as_var().unwrap();
-        solver.name_stands_for(x, values.to_vec());
+    fn name(solver: &mut Solver, values: &[(Formula, LinearTerm)]) -> LinearTerm {
+        let x = number(solver, "x");
+        let id = x.as_var().unwrap();
+        solver.name_stands_for(id, values.to_vec());
         for (histories, value) in values {
-            solver.add_def_linear(*histories, x, value.clone());
+            solver.add_def_linear(*histories, id, value.clone());
         }
         x
     }
@@ -270,17 +277,33 @@ mod tests {
         term.add(&LinearTerm::from_i128(more))
     }
 
-    /// The fact that `x` is from `low` to `high`, on `histories`.
+    /// `x` is from the first end to the second, on `histories`.
     fn between(
         solver: &mut Solver,
         histories: Formula,
-        x: TermId,
+        x: &LinearTerm,
         ends: [&LinearTerm; 2],
     ) -> Formula {
-        let x = LinearTerm::var(x);
-        let (low, high) = (solver.le(ends[0], &x), solver.le(&x, ends[1]));
+        let (low, high) = (solver.le(ends[0], x), solver.le(x, ends[1]));
         let both = solver.bdd.and(low, high);
         solver.bdd.implies(histories, both)
+    }
+
+    fn follows(solver: &mut Solver, premise: Formula) -> bool {
+        let goal = solver.bdd.not(premise);
+        matches!(solver.decide(goal, &[], false), Decision::Proved(_))
+    }
+
+    /// The bound that waits is `premise`, and it follows. It is stated.
+    fn bounded(solver: &mut Solver, x: &LinearTerm, premise: Formula) {
+        let (id, waiting) = solver.next_bound().expect("a bound");
+        assert_eq!((Some(id), waiting), (x.as_var(), premise));
+        assert!(solver.next_bound().is_none());
+        assert_eq!(solver.bound_of(id), None);
+        assert!(follows(solver, waiting));
+        solver.state_bound(id, waiting);
+        let at = solver.bound_of(id).expect("it is stated");
+        assert_eq!(solver.facts[at], waiting);
     }
 
     #[test]
@@ -288,16 +311,18 @@ mod tests {
         let (mut solver, there, a) = body();
         let fails = solver.bdd.not(there);
         let x = name(&mut solver, &[(there, plus(&a, 2)), (fails, plus(&a, -3))]);
-        let at = solver.bound_of(x).expect("a bound");
-        let says = between(&mut solver, bdd::TRUE, x, [&plus(&a, -3), &plus(&a, 2)]);
-        assert_eq!(solver.facts[at], says);
+        let says = between(&mut solver, bdd::TRUE, &x, [&plus(&a, -3), &plus(&a, 2)]);
+        bounded(&mut solver, &x, says);
+        // Nothing nearer follows.
+        for ends in [[-2, 2], [-3, 1]] {
+            let ends = ends.map(|end| plus(&a, end));
+            let nearer = between(&mut solver, bdd::TRUE, &x, [&ends[0], &ends[1]]);
+            assert!(!follows(&mut solver, nearer));
+        }
         // The next name goes through this one.
-        let own = LinearTerm::var(x);
-        let y = name(&mut solver, &[(there, plus(&own, 1)), (fails, own)]);
-        let at = solver.bound_of(y).expect("a bound");
-        let says = between(&mut solver, bdd::TRUE, y, [&plus(&a, -3), &plus(&a, 3)]);
-        assert_eq!(solver.facts[at], says);
-        assert_eq!(solver.prove_bounds(), Ok(2));
+        let y = name(&mut solver, &[(there, plus(&x, 1)), (fails, x)]);
+        let says = between(&mut solver, bdd::TRUE, &y, [&plus(&a, -3), &plus(&a, 3)]);
+        bounded(&mut solver, &y, says);
     }
 
     #[test]
@@ -305,57 +330,48 @@ mod tests {
         let (mut solver, there, a) = body();
         let fails = solver.bdd.not(there);
         let x = name(&mut solver, &[(there, plus(&a, 5)), (fails, a.clone())]);
-        let less = LinearTerm::from_i128(100).sub(&LinearTerm::var(x));
+        let says = between(&mut solver, bdd::TRUE, &x, [&a, &plus(&a, 5)]);
+        bounded(&mut solver, &x, says);
+        let less = LinearTerm::from_i128(100).sub(&x);
         let y = name(
             &mut solver,
             &[(there, less.clone()), (fails, plus(&less, 1))],
         );
-        let at = solver.bound_of(y).expect("a bound");
         let from = |constant| LinearTerm::from_i128(constant).sub(&a);
-        let says = between(&mut solver, bdd::TRUE, y, [&from(95), &from(101)]);
-        assert_eq!(solver.facts[at], says);
-        assert_eq!(solver.prove_bounds(), Ok(2));
+        let says = between(&mut solver, bdd::TRUE, &y, [&from(95), &from(101)]);
+        bounded(&mut solver, &y, says);
     }
 
     #[test]
-    fn a_bound_speaks_of_the_histories_of_the_name_and_of_more_than_its_type_rc64() {
+    fn a_type_that_says_as_much_and_a_single_value_need_no_fact_rc64() {
         let (mut solver, there, a) = body();
         let fails = solver.bdd.not(there);
         let b = number(&mut solver, "b");
-        // Two numbers of the type `u8` say no more than the type does.
-        let x = name(&mut solver, &[(there, a.clone()), (fails, b)]);
-        assert_eq!(solver.bound_of(x), None);
-        // Nor does a name with one value need a fact.
-        let y = name(&mut solver, &[(there, plus(&a, 1))]);
-        assert_eq!(solver.bound_of(y), None);
-        // With two constants the name is current where one of them is.
-        let and_small = solver.le(&a, &LinearTerm::from_i128(9));
-        let (one, two) = (
-            solver.bdd.and(there, and_small),
-            solver.bdd.minus(there, and_small),
-        );
-        let ends = [1, 2].map(LinearTerm::from_i128);
-        let z = name(
-            &mut solver,
-            &[(one, ends[0].clone()), (two, ends[1].clone())],
-        );
-        let at = solver.bound_of(z).expect("a bound");
-        let says = between(&mut solver, there, z, [&ends[0], &ends[1]]);
-        assert_eq!(solver.facts[at], says);
-        assert_eq!(solver.prove_bounds(), Ok(1));
+        name(&mut solver, &[(there, a.clone()), (fails, b)]);
+        name(&mut solver, &[(there, plus(&a, 1))]);
+        assert!(solver.next_bound().is_none());
     }
 
+    /// The name `x` has a value on `there` alone. A number that is `x` or 0 is
+    /// bounded where `x` is current, and could be anything elsewhere.
     #[test]
-    fn a_bound_that_one_value_does_not_have_is_not_proved_rc64() {
+    fn a_bound_speaks_of_the_histories_of_the_names_it_rests_on_rc64() {
         let (mut solver, there, a) = body();
-        let fails = solver.bdd.not(there);
-        let x = name(&mut solver, &[(there, plus(&a, 1)), (fails, a.clone())]);
-        let at = solver.bound_of(x).expect("a bound");
-        solver.facts[at] = between(&mut solver, bdd::TRUE, x, [&a, &a]);
-        let error = solver.prove_bounds().expect_err("a false bound");
-        assert!(error.contains("is not so"), "{error}");
-        // It holds on the histories of the other value.
-        solver.facts[at] = between(&mut solver, fails, x, [&a, &a]);
-        assert_eq!(solver.prove_bounds(), Ok(1));
+        let small = solver.le(&a, &LinearTerm::from_i128(9));
+        let large = solver.bdd.not(small);
+        let x = name(&mut solver, &[(there, LinearTerm::from_i128(7))]);
+        let y = name(
+            &mut solver,
+            &[(small, x), (large, LinearTerm::from_i128(0))],
+        );
+        let ends = [0, 7].map(LinearTerm::from_i128);
+        let where_x_is = solver.bdd.or(there, large);
+        let (id, waiting) = solver.next_bound().expect("a bound");
+        assert_eq!(Some(id), y.as_var());
+        let above = solver.le(&y, &ends[1]);
+        assert_eq!(waiting, solver.bdd.implies(where_x_is, above));
+        assert!(follows(&mut solver, waiting));
+        let everywhere = between(&mut solver, bdd::TRUE, &y, [&ends[0], &ends[1]]);
+        assert!(!follows(&mut solver, everywhere));
     }
 }
