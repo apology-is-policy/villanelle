@@ -1923,30 +1923,6 @@ impl Program {
         }
     }
 
-    /// Whether `ty` can be cloned by `clone(p)` ([E-Build]).
-    pub fn is_clonable(&self, ty: &Type) -> bool {
-        let base = ty.deref_type();
-        match base {
-            Type::Bool | Type::Int(_) | Type::Float(_) | Type::String => true,
-            Type::Struct(id, _) => self.structs[*id].clonable,
-            Type::Variant(id, _) => self.variants[*id].clonable,
-            // Every owned type of the kind `copy` has a clone, and so has
-            // the type that stands for one ([T1a]).
-            Type::Resource(id, _) => self.resources[*id].kind == Kind::Copy,
-            Type::Outcome(_, _)
-            | Type::OutcomeNamed(_)
-            | Type::Tasks(_, _)
-            | Type::TasksNamed(_) => false,
-            Type::Vector(elem) | Type::Box(elem) => self.is_clonable(elem),
-            Type::Map(k, v) => self.is_clonable(k) && self.is_clonable(v),
-            // The contents of a cell are read only through an opening
-            // ([B6]), so no cell is cloned ([E-Build]); and neither end of
-            // a link is, of which there is one ([C1]).
-            Type::Cell(_) | Type::Promise(_) | Type::Future(_) => false,
-            Type::Ref(_, _) | Type::Named(_) | Type::Applied(..) | Type::Callable(_) => false,
-        }
-    }
-
     /// Whether `ty` supports `=` and `≠` ([I6]). A box compares as what it
     /// holds ([C1]).
     pub fn is_comparable(&self, ty: &Type) -> bool {

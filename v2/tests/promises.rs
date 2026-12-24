@@ -163,27 +163,26 @@ fn a_promise_is_must_and_a_future_is_drop_tk8() {
     let (promise, future) = (&both.fields[0].ty, &both.fields[1].ty);
     assert!(matches!(promise, Type::Promise(_)), "{promise}");
     assert!(matches!(future, Type::Future(_)), "{future}");
-    // kind, holds an obligation, fault-releasable, cloned, compared
+    // kind, holds an obligation, fault-releasable, compared
     let properties = |ty: &Type| {
         (
             program.kind(ty),
             program.holds_obligation(ty),
             program.is_fault_releasable(ty),
-            program.is_clonable(ty),
             program.is_comparable(ty),
         )
     };
-    assert_eq!(properties(promise), (Kind::Must, true, true, false, false));
-    assert_eq!(properties(future), (Kind::Drop, false, true, false, false));
+    assert_eq!(properties(promise), (Kind::Must, true, true, false));
+    assert_eq!(properties(future), (Kind::Drop, false, true, false));
     // Inside a vector the kind and the obligation are the element's.
     let vector = |ty: &Type| Type::Vector(Box::new(ty.clone()));
     assert_eq!(
         properties(&vector(promise)),
-        (Kind::Must, true, true, false, false)
+        (Kind::Must, true, true, false)
     );
     assert_eq!(
         properties(&vector(future)),
-        (Kind::Drop, false, true, false, false)
+        (Kind::Drop, false, true, false)
     );
     // What the reader computed for each declaration.
     let declared: Vec<(&str, Kind, bool, bool, bool, bool)> = program
@@ -888,6 +887,26 @@ fn refused() -> Vec<(&'static str, String, String)> {
         ),
         (
             "C1",
+            own("type `[future⟨u32⟩]` cannot be cloned"),
+            vec![
+                SYNC,
+                MADE,
+                "⊤ ▷ a : [future⟨u32⟩] := [f]\n⊤ ▷ b : [future⟨u32⟩] := clone(a)\n",
+                OUT,
+            ],
+        ),
+        (
+            "C1",
+            own("type `[promise⟨u32⟩]` cannot be cloned"),
+            vec![
+                SYNC,
+                MADE,
+                "⊤ ▷ a : [promise⟨u32⟩] := [g]\n⊤ ▷ b : [promise⟨u32⟩] := clone(a)\n",
+                OUT,
+            ],
+        ),
+        (
+            "C1",
             own("`len(…)` applies to vectors, strings and maps, not future⟨u32⟩"),
             vec![
                 "control c() ■ { out {x : usize} }\n",
@@ -1064,7 +1083,7 @@ fn refused() -> Vec<(&'static str, String, String)> {
 fn each_misuse_of_a_promise_is_refused_where_the_program_is_read() {
     let mut failures = Vec::new();
     let cases = refused();
-    assert_eq!(cases.len(), 71);
+    assert_eq!(cases.len(), 73);
     for (clause, message, source) in &cases {
         match villanelle_v2::load(source) {
             Ok(_) => failures.push(format!(
