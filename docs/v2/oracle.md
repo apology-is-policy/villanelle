@@ -22990,6 +22990,57 @@ differ only in the line that counts the search. RC60 stays at its limit.
 
 The code asked no question of the specification.
 
+### 16.663 A question that has a model finds it near the last one, 24 December 2026
+
+The queue fixture `wait_room.rails` checks. With every call written out in its place by `vn2 expand` it means the
+same, and the checker refused it at its limit ([J6]) after 62,079,615 nodes of diagrams and with 8.3 GB of memory
+(finding RC60). It is accepted now, with @ALL nodes and about @GB GB.
+
+**The cause.** A program written out asks one kind of question again and again: can this history happen? Before every
+move out of a borrow, for every arm that nothing excludes, and for each name that a loop keeps alive. The answer
+is a model, and nobody sees it. The search found one by failing. It took a
+candidate, completed its model and looked at every premise that the model fails. Those that leave a choice joined the
+diagram. A body with a dozen reads of vectors has hundreds of them, an instance of [S5] for every two elements: equal
+vectors and equal positions have equal elements. Each has four to six nodes, and together they have every combination of
+which positions are equal. One departure and one join of the fixture, written out, took 6,132,605 nodes, and
+95 in 100 of them were for 77 questions of this kind that have a model.
+
+**The repair** is in the order of the search and in what it keeps (`facts/search.rs`, `facts.rs`; section 7 of the
+[fact logic](facts.md)). Each part is measured with the ones above it:
+
+| | Nodes for the departure and the join |
+| --- | ---: |
+| before | 6,132,605 |
+| the candidate has a choice from the model that failed the premise | 529,083 |
+| a model answers every question that it satisfies, until a premise is added | 353,023 |
+| `Ω` is one formula, conjoined with each goal | 149,929 |
+| the search begins near an earlier model | 144,134 |
+| it looks for a model alone first, and a refutation excludes only what it rests on | @R0 |
+
+The last two do little here and decide the whole fixture. Without them one question about the last statement stays
+at the limit: its history is on another branch than the last model.
+
+**What does not change.** A yes has a certificate that the kernel validates, made as before. The first search gives none: that
+it found no model is only a reason to look for the proof. A model is evaluated in every premise before it is an answer ([M1]),
+and a model at hand answers only while there is no new premise. No rule of the specification changed.
+
+**Two tests found a fault in the first form.** Keeping `Ω` as one formula made it from the start, and by itself it can be larger than together with
+a goal: a program of RC44 with one question took 3,018 nodes, where the test allows 1,200. The body makes it now with the
+nodes that its questions have made without it, and no more. The other test asks that a program use a reading of [I1], and one with a single
+conditional write uses none any more: the only one was made for a counterexample that no report shows.
+
+**Tests.** `v2/tests/written_out.rs` has a room of seats in which a seat is left and used again, with its calls written
+out. It is accepted within 200,000 nodes. The checker before stopped at more than 1.2 GB of memory. A variant with a
+stuck run is refused by [P5] at the place, with that run as its counterexample. Seven unit tests hold the
+parts. The workflow checks the whole fixture written out in a release build. Of @FAULTS faults
+planted one at a time in the search each is noticed (`@BREAKRUN`).
+
+**The programs of the repository.** The checkers before and after ran on all @FILES files (`@SEARCHRUN`). @OK are accepted, as before, with as many
+certificates. All questions together take @NODES nodes where they took @BEFORE. @TEXTS refusals name another number in their
+counterexample, which is as right as the one before.
+
+The code asked no question of the specification.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

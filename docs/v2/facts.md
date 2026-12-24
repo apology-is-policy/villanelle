@@ -714,7 +714,12 @@ history and rows decide a part of it:
   to say.
 - A premise can fail. It joins the diagram, with the premises behind the
   rows that it needed.
-- A premise can leave a choice. It joins the diagram where a model fails it.
+- A premise can leave a choice. Where a model fails it, the model has the
+  choice: the candidate takes the other rows of the premise as they are in the
+  model, one after the other, until the premise says the rest. The theory check
+  has the rows again then. An instance of [S5] for two elements says that they
+  are equal where the vectors and the positions are. If the model has both equal, the candidate
+  takes that, and the premise gives the equality of the elements.
 
 The rows of a candidate can be refuted in several ways. In a chain of
 definitions with a bound of each name, every bound refutes them together with
@@ -742,20 +747,48 @@ once: a candidate of 189 rows was decided neither by the Omega test nor by
 the splits in 40 million steps (finding RC35 of the review). An instance
 is true, so this changes no answer, only the candidates.
 
-The failed premises that leave a choice are added together, which usually
-takes fewer candidates. When the diagram has grown by one sixteenth of the
-question's step allowance, the search can retry from the goal and `Ω`, with
-the steps still available. On the retry it chooses a satisfying path with
-the fewest true history atoms and, among those, the fewest tested
-variables. Equal lengths prefer the low edge ([M6]). A short path can leave
-an unrelated choice or arithmetic row out of a candidate. The diagram
-records the two counts for each new node from the counts of its children.
-The retry adds the first failed premise that leaves a choice and asks for
-another candidate. Both attempts can use already proved lemmas. The retry
-can prove the goal with a small subset of the premises. A counterexample
-must satisfy them all ([M1]). Each new node of a search conjunction costs a
-step of [J6], including the nodes of an unfinished conjunction. Only
-completed subdiagrams enter the cache.
+No premise joins the diagram because a model failed it. The search did that
+with those that leave a choice until 24 December 2026, and a few hundred instances of [S5],
+each of four to six nodes, made one diagram of all their cases (finding RC60).
+
+When the diagram has grown by one sixteenth of the question's step allowance,
+the search can retry from the goal and `Ω`, with the steps still available. On
+the retry it chooses a satisfying path with the fewest true history atoms and,
+among those, the fewest tested variables. Equal lengths prefer the low edge
+([M6]). A short path can leave an unrelated choice or arithmetic row out of a
+candidate. The diagram records the two counts for each new node from the counts
+of its children. All attempts can use already proved lemmas. The retry can prove
+the goal with a small subset of the premises. A counterexample must satisfy them
+all ([M1]). Each new node of a search conjunction costs a step of [J6], including
+the nodes of an unfinished conjunction. Only completed subdiagrams enter the
+cache.
+
+**A question whose model no report shows.** Most questions of [N1] ask whether a
+history is feasible, and a yes is a model that nobody sees. Three things make them
+cheap (finding RC60):
+
+- A model that the search found with the premises of now answers every other
+  question that it satisfies. It was evaluated in all of them ([M1]), and the
+  question is evaluated in it. When a premise is added this ends for the models found
+  before it.
+- The search first looks for a model alone, with half of the steps and at most
+  one thirty-second of them as nodes. It begins at the last earlier model that
+  satisfies the goal, or else at the last one, and follows its alternatives and its
+  rows wherever the diagram leaves that open: a statement adds a few premises, and
+  the model of the statement before it holds in all others. [M6] asks for a short
+  history only of a counterexample that is reported.
+- In that search a refutation excludes what it rests on: the alternatives and the
+  rows that the path or a model chose, not all of these at once. The premises
+  and the theory say so. No premise joins, and the diagram stays small. If it
+  leaves no path there is no model, but the diagram does not name the premises, so
+  the search goes on as for any other question and makes the proof.
+
+**`Ω`** is part of every question. The body makes it one formula and conjoins that
+with the goal. Taken after the goal, formula by formula, each one makes the diagram
+above its site anew, for each question. The conjunction by itself can be the
+larger of the two, since a goal excludes histories, so the body makes it with as many
+nodes as the questions without it have made, and no more. A certificate names the formulas
+of `Ω` as before.
 
 What the search adds depends on the model, so the completion
 (`facts/completion.rs`) makes the model as values are. A quotient, a
@@ -1622,3 +1655,12 @@ it.
     of them, and a control with twelve such additions was refused at the limit of
     [J6] (finding RC64). Section 7 says which of several refutations the search
     takes. No rule changes, and an answer other than the limit is what it was.
+50. **24 December 2026, section 7: questions that have a model.** A premise that
+    leaves a choice has it from the model that fails it, and joins the diagram
+    only where a refutation rests on it. A question whose model no report
+    shows begins near an earlier model and excludes what a refutation rests on,
+    or is answered by a model at hand. `Ω` is one formula once the questions
+    of a body have paid for it. A program of the port with every call written out
+    was refused at the limit of [J6] (finding RC60). No rule changes, and an answer
+    other than the limit is what it was. A report can name another number of a
+    counterexample.
