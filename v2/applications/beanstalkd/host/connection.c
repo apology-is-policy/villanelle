@@ -2,15 +2,9 @@
 #include "descriptor.h"
 #include "module.h"
 
-#include <poll.h>
 #include <stdlib.h>
 #include <sys/socket.h>
 #include <unistd.h>
-
-struct connection {
-    struct pollfd readable, writable;
-    size_t window;
-};
 
 static int prepare(int fd) {
     int kind;
@@ -34,11 +28,10 @@ void *queue_admit(int fd) {
     if (fd < 0)
         return NULL;
     if (prepare(fd) == 0) {
-        struct connection *link = malloc(sizeof *link);
+        struct queue_connection *link = malloc(sizeof *link);
         if (link) {
-            link->readable = (struct pollfd){fd, POLLIN, 0};
-            link->writable = (struct pollfd){fd, POLLOUT, 0};
-            link->window = QUEUE_WINDOW;
+            *link = (struct queue_connection){.window = QUEUE_WINDOW};
+            queue_socket_open(&link->socket, fd);
             return link;
         }
     }
@@ -47,25 +40,8 @@ void *queue_admit(int fd) {
 }
 
 int queue_fd(const void *connection) {
-    const struct connection *link = connection;
-    return link->readable.fd;
-}
-
-struct pollfd *queue_readable(void *connection) {
-    struct connection *link = connection;
-    link->readable.revents = 0;
-    return &link->readable;
-}
-
-struct pollfd *queue_writable(void *connection) {
-    struct connection *link = connection;
-    link->writable.revents = 0;
-    return &link->writable;
-}
-
-size_t *queue_window(void *connection) {
-    struct connection *link = connection;
-    return &link->window;
+    const struct queue_connection *link = connection;
+    return link->socket.fd;
 }
 
 int32_t vn2_ext_queue_close(void *connection) {

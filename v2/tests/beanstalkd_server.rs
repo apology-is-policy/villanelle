@@ -256,6 +256,7 @@ fn the_sender_reoffers_the_same_suffix_after_timeout_and_deletion() {
             "listener",
             "incoming",
             "read",
+            "events",
             "wait",
             "clock",
             "process",

@@ -8,7 +8,7 @@
 #include <sys/time.h>
 #include <unistd.h>
 
-/* Use real loopback sockets. Advance time only when poll would
+/* Use real loopback sockets. Advance time only when the wait would
  * block, after reading the complete reply on the client. */
 static int stage, client, last_client, admissions;
 static int started, withdrawn, finished;
@@ -90,11 +90,10 @@ static void reply(const char *text) {
     CHECK(memcmp(text, got, n) == 0);
 }
 
-static int drive(struct pollfd *fds, nfds_t count, int timeout) {
-    int ready = poll(fds, count, 0);
-    CHECK(ready >= 0);
-    if (ready)
-        return ready;
+static int drive(int timeout) {
+    CHECK(queue_collect(0) == 0);
+    if (queue_ready(NULL))
+        return 0;
     if (stage == 0 && timeout == 4000) {
         reply("INSERTED 1\r\n");
         SEND(client, "put 1 1 2 1\r\nb\r\n");
@@ -118,14 +117,14 @@ static int drive(struct pollfd *fds, nfds_t count, int timeout) {
         }
         stage++;
     }
-    ready = poll(fds, count, 1000);
-    CHECK(ready > 0);
-    return ready;
+    for (int tries = 0; !queue_ready(NULL); tries++)
+        CHECK(tries < 10 && queue_collect(1000) == 0);
+    return 0;
 }
 
-#define poll drive
+#define queue_collect drive
 #include "wait.c"
-#undef poll
+#undef queue_collect
 
 static void expect_end(int fd) {
     char c;

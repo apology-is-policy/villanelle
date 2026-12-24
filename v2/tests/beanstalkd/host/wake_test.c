@@ -1,16 +1,15 @@
 #include "../../settings/host/loopback/signals.h"
-#include "alarm.h"
 #include "connection.h"
 #include "expect.h"
 #include "module.h"
 
-#include <errno.h>
 #include <signal.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
 static int signum, peer, timed, calls;
 static enum { LATCHED, BEFORE, INTERRUPTED, WITH_INPUT, ORDINARY } when;
+static struct queue_event *reader;
 
 uint8_t vn2_should_cancel_root(uint64_t turn) {
     (void)turn;
@@ -22,36 +21,28 @@ uint64_t vn2_pick_turn(uint64_t count) {
     return 0;
 }
 
-static int choose(struct pollfd *fds, nfds_t n, int delay) {
+/* The stop comes after the check of the latch. The real wait has the
+ * whole delay, so a lost wakeup ends in the alarm of this test. */
+static int choose(int delay) {
     CHECK(++calls == 1 && when != LATCHED);
-    int pipe_fd = loopback_signals_fd();
-    /* The timer is not an entry. It gives the delay. */
-    CHECK(n == (nfds_t)(1 + (pipe_fd >= 0)));
-    CHECK(fds[0].events == POLLIN && fds[0].fd >= 0);
     CHECK(delay == (timed ? 3600000 : -1));
     if (when != ORDINARY) {
-        CHECK(pipe_fd >= 0 && fds[n - 1].fd == pipe_fd);
-        CHECK(fds[n - 1].events == POLLIN && !fds[n - 1].revents);
+        CHECK(loopback_signals_fd() >= 0);
         CHECK(!loopback_signals_cancelled() && raise(signum) == 0);
-        if (when == INTERRUPTED) {
-            errno = EINTR;
-            return -1;
-        }
+        /* As if the signal had ended the wait: nothing is reported. */
+        if (when == INTERRUPTED)
+            return 0;
     }
     if (when == WITH_INPUT || when == ORDINARY)
         CHECK(write(peer, "s", 1) == 1);
-    /* Observe the readiness that a blocking poll would see without
-     * hanging a regression test if the wakeup is lost. */
-    int result = poll(fds, n, 0);
-    CHECK(result == (when == WITH_INPUT ? 2 : 1));
-    if (when != ORDINARY)
-        CHECK(fds[n - 1].revents & POLLIN);
-    return result;
+    CHECK(queue_collect(delay) == 0);
+    CHECK(queue_ready(NULL) == (when == WITH_INPUT || when == ORDINARY ? reader : NULL));
+    return 0;
 }
 
-#define poll choose
+#define queue_collect choose
 #include "wait.c"
-#undef poll
+#undef queue_collect
 
 static void run(void) {
     int pair[2];
@@ -68,6 +59,7 @@ static void run(void) {
     if (timed)
         vn2_start_queue_until(&timer);
     void *states[] = {timer.host_state, req.host_state};
+    reader = req.host_state;
     CHECK(loopback_signals_install() == 0);
     if (when == LATCHED)
         CHECK(raise(signum) == 0);
@@ -107,8 +99,8 @@ static void run(void) {
     CHECK(close(peer) == 0);
 }
 
-/* A stop completes the first wait, also when the last poll has left an
- * answer for another one. */
+/* A stop completes the first wait, also when an answer is left for
+ * another one. */
 static void answer_left(void) {
     int pair[2][2];
     void *connections[2], *states[2];
@@ -123,7 +115,8 @@ static void answer_left(void) {
         vn2_start_queue_read(&reads[i]);
         states[i] = reads[i].host_state;
     }
-    ((struct pollfd *)states[1])->revents = POLLIN;
+    CHECK(write(pair[1][1], "s", 1) == 1);
+    CHECK(queue_collect(1000) == 0 && queue_ready(NULL) == states[1]);
     CHECK(loopback_signals_install() == 0 && raise(SIGTERM) == 0);
     calls = 0;
     CHECK(vn2_pick_waiting(states, 2) == 0 && !calls);
@@ -148,5 +141,5 @@ int main(void) {
             }
     }
     answer_left();
-    puts("two stop signals at four poll boundaries with and without a timer, one with an answer left");
+    puts("two stop signals at four points of a wait with and without a timer, one with an answer left");
 }

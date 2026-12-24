@@ -91,12 +91,12 @@ void vn2_withdraw_queue_until(struct vn2_wait_queue_until *r) {
 
 uint64_t vn2_pick_waiting(void *const *states, uint64_t count) {
     CHECK(++picks == 1 && count == (deadline ? 2 : 1));
-    struct pollfd watch = *(struct pollfd *)states[0];
-    CHECK(watch.fd >= 0);
+    const struct queue_event *watch = states[0];
+    CHECK(watch->socket && watch->socket->fd == stream);
     if (deadline)
         CHECK(((struct queue_alarm *)states[1])->deadline == deadline);
     /* Unread input alone cannot complete the wait. */
-    CHECK(poll(&watch, 1, 0) == 0);
+    CHECK(queue_collect(0) == 0 && !queue_ready(NULL));
     if (signal_stop)
         CHECK(raise(SIGTERM) == 0);
     else if (!deadline || deadline == INT64_MAX)

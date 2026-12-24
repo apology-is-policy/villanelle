@@ -4,18 +4,9 @@
 
 #include <errno.h>
 #include <limits.h>
-#include <poll.h>
+#include <stddef.h>
 #include <sys/socket.h>
 #include <sys/uio.h>
-
-void vn2_start_queue_write(struct vn2_wait_queue_write *r) {
-    int any = r->in_header->len || r->in_body->len || r->in_trailer->len;
-    r->host_state = any ? queue_writable((void *)*r->in_connection) : NULL;
-}
-
-void vn2_withdraw_queue_write(struct vn2_wait_queue_write *r) {
-    r->host_state = NULL;
-}
 
 static int gather(const struct vn2_wait_queue_write *r, struct iovec vec[3], size_t room) {
     /* Take a prefix whose length fits the system call and either usize.
@@ -33,38 +24,79 @@ static int gather(const struct vn2_wait_queue_write *r, struct iovec vec[3], siz
     return count;
 }
 
-int32_t vn2_complete_queue_write(struct vn2_wait_queue_write *r) {
-    const struct pollfd *interest = r->host_state;
-    r->host_state = NULL;
-    if (loopback_signals_cancelled())
-        return VN2_QUEUE_WRITE_CANCELLED;
-    if (!interest)
-        return VN2_QUEUE_WRITE_FAILED;
-
+/* Give the system what it takes at once. */
+static void transfer(struct queue_connection *link) {
     struct iovec vec[3];
     struct msghdr msg = {0};
     msg.msg_iov = vec;
-    msg.msg_iovlen = gather(r, vec, INT_MAX);
+    msg.msg_iovlen = gather(link->writing, vec, INT_MAX);
     int flags = 0;
 #ifdef MSG_NOSIGNAL
     flags = MSG_NOSIGNAL;
 #elif !defined(SO_NOSIGPIPE)
 #error "Queue writes require MSG_NOSIGNAL or SO_NOSIGPIPE"
 #endif
-    ssize_t n;
-    for (;;) {
-        n = sendmsg(interest->fd, &msg, flags);
-        if (n >= 0 || errno != EINTR)
-            break;
-        if (loopback_signals_cancelled()) {
+    do {
+        link->sent = sendmsg(link->socket.fd, &msg, flags);
+    } while (link->sent < 0 && errno == EINTR && !loopback_signals_cancelled());
+    link->error = link->sent < 0 ? errno : 0;
+    link->tried = 1;
+}
+
+/* Most replies fit. Ask the system to watch for room only after it has
+ * refused one. Without that watch the refusal is the result. */
+static int attempt(struct queue_event *event) {
+    struct queue_connection *link =
+        (void *)((char *)event->socket - offsetof(struct queue_connection, socket));
+    transfer(link);
+    if ((link->error != EAGAIN && link->error != EWOULDBLOCK) || queue_await_room(&link->socket) < 0)
+        return 1;
+    link->tried = 0;
+    return 0;
+}
+
+/* The write is tried where the scheduler asks for a completed operation
+ * and has no other. So it can still lose an await first, unsent. */
+void vn2_start_queue_write(struct vn2_wait_queue_write *r) {
+    struct queue_connection *link = (void *)*r->in_connection;
+    int any = r->in_header->len || r->in_body->len || r->in_trailer->len;
+    link->writing = r;
+    link->tried = 0;
+    r->host_state = any ? queue_expect_room(&link->socket, attempt) : NULL;
+}
+
+void vn2_withdraw_queue_write(struct vn2_wait_queue_write *r) {
+    if (r->host_state)
+        queue_settle(r->host_state);
+    r->host_state = NULL;
+}
+
+int32_t vn2_complete_queue_write(struct vn2_wait_queue_write *r) {
+    struct queue_connection *link = (void *)*r->in_connection;
+    int started = r->host_state != NULL;
+    vn2_withdraw_queue_write(r);
+    /* The bytes of a write that was tried are gone, stop or not. */
+    if (!link->tried) {
+        if (loopback_signals_cancelled())
             return VN2_QUEUE_WRITE_CANCELLED;
-        }
+        if (!started)
+            return VN2_QUEUE_WRITE_FAILED;
+        transfer(link);
     }
-    if (n > 0) {
-        *r->out_0_wrote_0 = n;
+    link->writing = NULL;
+    if (link->sent > 0) {
+        *r->out_0_wrote_0 = link->sent;
         return VN2_QUEUE_WRITE_WROTE;
     }
-    if (!n || errno == EPIPE || errno == ECONNRESET || errno == ENOTCONN || errno == ECONNABORTED)
+    switch (link->error) {
+    case EINTR:
+        return VN2_QUEUE_WRITE_CANCELLED;
+    case 0:
+    case EPIPE:
+    case ECONNRESET:
+    case ENOTCONN:
+    case ECONNABORTED:
         return VN2_QUEUE_WRITE_DISCONNECTED;
+    }
     return VN2_QUEUE_WRITE_FAILED;
 }

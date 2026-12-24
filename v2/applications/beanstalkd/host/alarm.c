@@ -1,19 +1,27 @@
 #include "../../settings/host/loopback/signals.h"
-#include "alarm.h"
+#include "events.h"
 #include "module.h"
 
 #include <stdlib.h>
 
 void vn2_start_queue_until(struct vn2_wait_queue_until *r) {
     struct queue_alarm *timer = malloc(sizeof *timer);
-    if (timer)
-        *timer = (struct queue_alarm){{-1, 0, 0}, r->in_deadline, -1};
+    if (timer) {
+        *timer = (struct queue_alarm){.deadline = r->in_deadline};
+        if (queue_alarm_set(timer) < 0) {
+            free(timer);
+            timer = NULL;
+        }
+    }
     r->host_state = timer;
 }
 
 static void retire(struct vn2_wait_queue_until *r) {
-    free(r->host_state);
-    r->host_state = NULL;
+    if (r->host_state) {
+        queue_alarm_drop(r->host_state);
+        free(r->host_state);
+        r->host_state = NULL;
+    }
 }
 
 void vn2_withdraw_queue_until(struct vn2_wait_queue_until *r) {

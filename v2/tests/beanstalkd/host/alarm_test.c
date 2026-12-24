@@ -1,20 +1,20 @@
+#include "events.h"
 #include "expect.h"
 #include "module.h"
 
-#include <errno.h>
-#include <poll.h>
+#include <sys/socket.h>
 #include <sys/time.h>
 #include <unistd.h>
 
-/* Clock readings are in microseconds. The delays expected by poll
+/* Clock readings are in microseconds. The delays expected by a wait
  * are in milliseconds. -1 denotes a failed reading. */
 struct step {
     int64_t micros;
     int delay;
-    int error;
+    int fails;
 };
 static struct step script[8];
-static int samples, polls, live, refuse;
+static int samples, waits, live, refuse, socket_waits;
 static uint64_t cancellation;
 
 uint8_t vn2_should_cancel_root(uint64_t turn) {
@@ -36,20 +36,16 @@ static int sample(struct timeval *t, void *zone) {
     return 0;
 }
 
-/* No timer is among the entries. A wait for timers alone has none. */
-static int choose(struct pollfd *fds, nfds_t n, int delay) {
-    CHECK(polls < 8);
-    struct step step = script[polls++];
-    CHECK(samples == polls && delay == step.delay);
-    if (step.error) {
-        errno = step.error;
+/* A wait for timers alone ends without a report. */
+static int choose(int delay) {
+    CHECK(waits < 8);
+    struct step step = script[waits++];
+    CHECK(samples == waits && delay == step.delay);
+    if (step.fails)
         return -1;
-    }
-    for (nfds_t i = 0; i < n; i++) {
-        CHECK(!fds[i].revents && fds[i].fd == 42 && fds[i].events == POLLIN);
-        fds[i].revents = POLLIN;
-    }
-    return (int)n;
+    CHECK(queue_collect(socket_waits ? 1000 : 0) == 0);
+    CHECK(!!queue_ready(NULL) == socket_waits);
+    return 0;
 }
 
 static void *allocate(size_t bytes) {
@@ -70,14 +66,14 @@ static void discard(void *p) {
 }
 
 #define gettimeofday sample
-#define poll choose
+#define queue_collect choose
 #define malloc allocate
 #define free discard
 #include "alarm.c"
 #include "wait.c"
 #undef free
 #undef malloc
-#undef poll
+#undef queue_collect
 #undef gettimeofday
 
 static void begin(struct vn2_wait_queue_until *r, int64_t deadline, int64_t *out) {
@@ -85,7 +81,7 @@ static void begin(struct vn2_wait_queue_until *r, int64_t deadline, int64_t *out
     int before = live;
     vn2_start_queue_until(r);
     CHECK(live == before + !refuse && !!r->host_state == !refuse);
-    CHECK(!samples && !polls && *out == -5);
+    CHECK(!samples && !waits && *out == -5);
 }
 
 static void end(struct vn2_wait_queue_until *r, int64_t expected) {
@@ -100,19 +96,19 @@ static void drop(struct vn2_wait_queue_until *r) {
     CHECK(!r->host_state && *r->out_0_elapsed_0 == -5);
 }
 
-static void reset(int reads, int waits) {
-    CHECK(!live && samples == reads && polls == waits);
-    samples = polls = refuse = 0;
+static void reset(int reads, int waited) {
+    CHECK(!live && samples == reads && waits == waited && !queue_alarm_first());
+    samples = waits = refuse = 0;
 }
 
-static void single(int64_t at, int64_t expected, int reads, int waits) {
+static void single(int64_t at, int64_t expected, int reads, int waited) {
     int64_t out = -5;
     struct vn2_wait_queue_until r;
     begin(&r, at, &out);
     void *states[] = {r.host_state};
     CHECK(vn2_pick_waiting(states, 1) == 0);
     end(&r, expected);
-    reset(reads, waits);
+    reset(reads, waited);
 }
 
 int main(void) {
@@ -125,11 +121,12 @@ int main(void) {
     script[0] = (struct step){0, 3600000, 0};
     script[1] = (struct step){-1, 0, 0};
     single(INT64_MAX, -5, 2, 1);
-    script[0] = (struct step){0, 1, EINVAL};
+    script[0] = (struct step){0, 1, 1};
     single(1, -5, 1, 1);
 
-    /* A signal, an early return, then a clock adjustment backwards. */
-    script[0] = (struct step){1000, 2, EINTR};
+    /* Two early returns, as after a signal, then a clock adjustment
+     * backwards. */
+    script[0] = (struct step){1000, 2, 0};
     script[1] = (struct step){1001, 1, 0};
     script[2] = (struct step){2000, 1, 0};
     script[3] = (struct step){0, 3, 0};
@@ -151,39 +148,52 @@ int main(void) {
     drop(&a);
     reset(2, 1);
 
-    struct pollfd input = {42, POLLIN, 0};
+    int pair[2];
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, pair) == 0 && write(pair[1], "x", 1) == 1);
+    struct queue_socket input;
+    queue_socket_open(&input, pair[0]);
+    void *socket_state = queue_expect_bytes(&input);
+    CHECK(socket_state == &input.bytes);
+    socket_waits = 1;
     begin(&a, 9000000, &x);
-    void *both[] = {a.host_state, &input};
+    void *both[] = {a.host_state, socket_state};
     script[0] = (struct step){1, 9, 0};
-    CHECK(vn2_pick_waiting(both, 2) == 1 && !input.revents);
+    script[1] = (struct step){8999, 0, 0};
+    CHECK(vn2_pick_waiting(both, 2) == 1 && !queue_ready(NULL));
     drop(&a);
-    reset(1, 1);
+    reset(2, 1);
+    /* A timer that is due goes before a socket with an answer. */
+    CHECK(queue_collect(1000) == 0 && queue_ready(NULL) == socket_state);
     begin(&a, 3000000, &x);
-    void *again[] = {&input, a.host_state};
+    void *again[] = {socket_state, a.host_state};
     script[0] = (struct step){3000, 0, 0};
-    CHECK(vn2_pick_waiting(again, 2) == 1 && !input.revents);
+    CHECK(vn2_pick_waiting(again, 2) == 1 && queue_ready(NULL) == socket_state);
     end(&a, 3000000);
     reset(1, 0);
 
     refuse = 1;
     begin(&b, 10, &z);
-    void *nil[] = {&input, b.host_state};
+    void *nil[] = {socket_state, b.host_state};
     CHECK(vn2_pick_waiting(nil, 2) == 1);
     end(&b, -5);
     reset(0, 0);
     refuse = 1;
     begin(&b, 10, &z);
     refuse = 0;
-    void *failed[] = {&input, b.host_state};
+    void *failed[] = {socket_state, b.host_state};
     CHECK(vn2_pick_waiting(failed, 2) == 1);
     end(&b, -5);
     reset(0, 0);
+    /* A wait that the system fails completes the first operation. */
+    queue_settle(&input.bytes);
     begin(&c, 100, &z);
-    void *shortage[] = {c.host_state, &input};
-    refuse = 1;
+    void *shortage[] = {c.host_state, socket_state};
+    script[0] = (struct step){0, 1, 1};
     CHECK(vn2_pick_waiting(shortage, 2) == 0);
     end(&c, -5);
-    reset(0, 0);
+    reset(1, 1);
+    CHECK(close(pair[0]) == 0 && close(pair[1]) == 0);
+    socket_waits = 0;
 
     void *listener;
     uint16_t port;

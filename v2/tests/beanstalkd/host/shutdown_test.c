@@ -1,12 +1,10 @@
 #include "../../settings/host/loopback/signals.h"
-#include "alarm.h"
 #include "connection.h"
 #include "expect.h"
 #include "module.h"
 
 #include <errno.h>
 #include <netinet/in.h>
-#include <poll.h>
 #include <signal.h>
 #include <sys/socket.h>
 #include <unistd.h>

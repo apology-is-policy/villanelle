@@ -3,7 +3,6 @@
 #include "module.h"
 
 #include <errno.h>
-#include <poll.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
@@ -86,10 +85,11 @@ int main(void) {
     vn2_vec data = {0};
     struct vn2_wait_queue_read r = {NULL, &link, 3, &data};
     vn2_start_queue_read(&r);
-    const struct pollfd *interest = r.host_state;
-    CHECK(interest && interest->fd == pair[0] && interest->events == POLLIN);
+    const struct queue_event *event = r.host_state;
+    CHECK(event && event->socket->fd == pair[0] && event->waiting);
+    CHECK(event == &event->socket->bytes && event->socket->input == QUEUE_BYTES);
     vn2_withdraw_queue_read(&r);
-    CHECK(!r.host_state && !calls && !data.data && !live);
+    CHECK(!r.host_state && !event->waiting && !calls && !data.data && !live);
 
     r.in_available = 0;
     rejected(&r, VN2_QUEUE_READ_FAILED, 0);
@@ -140,8 +140,14 @@ int main(void) {
     CHECK(data.len == 2 && data.cap == 16384 && !memcmp(data.data, message + 3, 2));
     discard(data.data);
     rejected(&r, VN2_QUEUE_READ_DISCONNECTED, 1);
+    /* The system can refuse to watch a socket. */
+    struct queue_connection broken = {.window = QUEUE_WINDOW};
+    queue_socket_open(&broken.socket, -1);
+    link = &broken;
+    rejected(&r, VN2_QUEUE_READ_FAILED, 0);
+    CHECK(!broken.socket.bytes.waiting);
     CHECK(vn2_ext_queue_close(handle) == VN2_QUEUE_CLOSE_CLOSED);
     CHECK(close(pair[1]) == 0);
-    puts("withdrawal, ten reads, EOF and seven refusals");
+    puts("withdrawal, ten reads, EOF and eight refusals");
     return 0;
 }

@@ -1,14 +1,15 @@
 #ifndef BEANSTALKD_LISTENER_H
 #define BEANSTALKD_LISTENER_H
 
-/* Valid while the caller borrows the listener. */
-struct pollfd;
-const struct pollfd *queue_incoming(const void *listener);
+/* The descriptor, valid while the caller borrows the listener. */
+int queue_incoming(const void *listener);
 
-/* What an accept that starts now waits for: the socket, without the
- * answer of an earlier poll, or the end of a rest. The second is a
- * timer (alarm.h), so the wait does not see the socket. */
-struct pollfd *queue_admission(void *listener);
+/* What an accept that starts now waits for: the socket, or the end of a
+ * rest, which is a timer. Null if neither can be waited for.
+ * Dismiss it when the accept is complete or withdrawn. */
+struct queue_event;
+struct queue_event *queue_admission(void *listener);
+void queue_dismiss(struct queue_event *admission);
 
 /* The process has no descriptor or memory for the pending peer. The
  * peer stays in the backlog and keeps the socket readable, so rest

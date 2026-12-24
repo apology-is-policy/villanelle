@@ -3,38 +3,41 @@
 #include "module.h"
 
 #include <errno.h>
-#include <poll.h>
 #include <stdlib.h>
 #include <sys/socket.h>
 
 /* Register interest only. Even a ready read can lose an await first. */
 void vn2_start_queue_read(struct vn2_wait_queue_read *r) {
-    r->host_state = r->in_available ? queue_readable((void *)*r->in_connection) : NULL;
+    struct queue_connection *link = (void *)*r->in_connection;
+    r->host_state = r->in_available ? queue_expect_bytes(&link->socket) : NULL;
 }
 
 void vn2_withdraw_queue_read(struct vn2_wait_queue_read *r) {
+    if (r->host_state)
+        queue_settle(r->host_state);
     r->host_state = NULL;
 }
 
 int32_t vn2_complete_queue_read(struct vn2_wait_queue_read *r) {
-    const struct pollfd *interest = r->host_state;
-    r->host_state = NULL;
+    int started = r->host_state != NULL;
+    vn2_withdraw_queue_read(r);
     if (loopback_signals_cancelled())
         return VN2_QUEUE_READ_CANCELLED;
-    if (!interest)
+    if (!started)
         return VN2_QUEUE_READ_FAILED;
 
     /* The configured job limit can exceed a gigabyte. Make room only as
      * the bytes arrive: four times as much after a read that filled the
      * window, up to a quarter of a megabyte, and the least after any other. */
-    size_t *window = queue_window((void *)*r->in_connection);
+    struct queue_connection *link = (void *)*r->in_connection;
+    size_t *window = &link->window;
     size_t room = r->in_available < *window ? r->in_available : *window;
     void *data = malloc(room);
     if (!data)
         return VN2_QUEUE_READ_FAILED;
     ssize_t n;
     for (;;) {
-        n = recv(interest->fd, data, room, 0);
+        n = recv(link->socket.fd, data, room, 0);
         if (n >= 0 || errno != EINTR)
             break;
         if (loopback_signals_cancelled()) {
