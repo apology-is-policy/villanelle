@@ -410,8 +410,7 @@ impl ReadingProof {
             histories = self.solver.bdd.or(histories, current);
         }
         let solver = &mut self.solver;
-        solver.facts.clear();
-        solver.definitions.clear();
+        solver.forget_facts();
         for (holds, says) in premises {
             solver.add_fact(holds, says);
         }
@@ -440,6 +439,7 @@ impl ReadingProof {
         if histories == bdd::FALSE {
             return Ok(());
         }
+        self.solver.forget_facts();
         self.solver.facts.clone_from(&self.facts);
         self.solver.definitions.clone_from(&self.given);
         prove_without_model(&mut self.solver, histories)

@@ -1613,8 +1613,16 @@ impl Solver {
         (!matches!(decision, Decision::Refuted(_))).then_some(decision)
     }
 
-    /// Premises are only added, so their counts say whether there is a new
-    /// one. An earlier model may fail it.
+    /// Drops the facts and the definitions of the body, and the models, which
+    /// know the premises by their count.
+    pub fn forget_facts(&mut self) {
+        self.facts.clear();
+        self.definitions.clear();
+        self.models = Models::default();
+    }
+
+    /// Until [`Solver::forget_facts`] premises are only added, so their
+    /// counts say whether there is a new one. An earlier model may fail it.
     fn see_new_premises(&mut self) {
         let [structure, facts] = [&self.structure, &self.facts].map(Vec::len);
         let premises = [structure, facts, self.instances.len()];
@@ -1630,11 +1638,19 @@ impl Solver {
         self.models.found.push(model);
     }
 
-    /// The last model whose alternatives and numbers satisfy `goal`.
+    /// The value that a model gives a variable of the diagram.
+    fn value_in(&self, (alternatives, numbers): &Model, var: usize) -> bool {
+        match var.checked_sub(self.first_theory_var) {
+            None => alternatives.get(&var).copied().unwrap_or(false),
+            Some(atom) => self.theory_atoms[atom].holds(numbers),
+        }
+    }
+
+    /// The last model that satisfies `goal`.
     fn model_of(&self, goal: Formula) -> Option<usize> {
-        let satisfies = |(path, numbers): &Model| {
-            let mut truth = Truth::new(path, numbers, self.theory_atoms.len());
-            self.holds_in(goal, &mut truth)
+        let satisfies = |model: &Model| {
+            self.bdd
+                .evaluate_with(goal, |var| self.value_in(model, var))
         };
         self.models.found.iter().rposition(satisfies)
     }
@@ -1976,6 +1992,13 @@ mod tests {
         solver.add_fact(a, high);
         assert_eq!(asked(&mut solver, a), (false, true));
         assert_eq!(asked(&mut solver, b), (true, true));
+        assert_eq!(asked(&mut solver, b), (true, false));
+        // As many other facts, of which that model knows nothing.
+        let not_b = solver.bdd.not(b);
+        solver.forget_facts();
+        solver.add_fact(a, high);
+        solver.add_fact(bdd::TRUE, not_b);
+        assert_eq!(asked(&mut solver, b), (false, true));
     }
 
     /// The body makes `Ω` one formula with the nodes that its questions have

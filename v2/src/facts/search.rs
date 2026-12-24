@@ -531,11 +531,8 @@ impl<'a> Attempt<'a> {
         let solver = &*self.solver;
         match self.way {
             Way::Model(Some(at)) => {
-                let (alternatives, numbers) = &solver.models.found[at];
-                let as_before = |var: usize| match var.checked_sub(solver.first_theory_var) {
-                    None => alternatives.get(&var).copied().unwrap_or(false),
-                    Some(atom) => solver.theory_atoms[atom].holds(numbers),
-                };
+                let model = &solver.models.found[at];
+                let as_before = |var| solver.value_in(model, var);
                 solver.bdd.witness_like(self.working, as_before)
             }
             Way::Model(None) | Way::Proof => solver.bdd.witness(self.working),
