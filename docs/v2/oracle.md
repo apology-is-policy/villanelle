@@ -22838,6 +22838,9 @@ formula is shortened by its parts. The first form asked for the limit only betwe
 its work twice at each level of a chain. A generated program of slice 5 (seed 30,208) took all memory of the
 machine. The variables are numbered from the atom named last, since the layout adds to its chains at the end.
 
+String literals, structs and vector literals are made as values now. They were written to a temporary
+field by field and read back whole.
+
 **Tests.** The unit tests of the module compare 4,000 formulas with their shortened forms on all histories
 of six atoms, and hold a chain of 400 leaves and a formula past the limit. Four changes to it, each made
 alone, fail one of them. The first form of the
