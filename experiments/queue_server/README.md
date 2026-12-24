@@ -33,7 +33,19 @@ highest of three medians are given.
 | `window+log` | 0.82 to 0.95 | 0.63 to 0.70 | 0.73 to 0.88 |
 | `deep+log` | 0.93 to 1.16 | 0.75 to 0.93 | 1.15 to 1.54 |
 
-The machines are two EPYC 9V45, an EPYC 9V74, two Xeon 6975P-C and a Xeon 8370C. Peak memory
+`large` was timed again for batch 650, beside the port of batch 640 on four machines (two EPYC 9V45, an
+EPYC 7763 and a Xeon 8573C):
+
+| `large` | Port of batch 640 | Port of batch 650 |
+| --- | ---: | ---: |
+| Time that the client sees | 0.98 to 1.14 | 0.87 to 1.05 |
+| Time outside the kernel | 1.95 to 3.04 | 1.04 to 1.97 |
+| Peak memory | 1.12 to 1.13 | 1.10 to 1.11 |
+
+`single`, `window` and `clients` were run beside it. Each took 0.98 to 1.03 times as long as with the
+port of batch 640. The other loads were not timed again.
+
+The machines of the first table are two EPYC 9V45, an EPYC 9V74, two Xeon 6975P-C and a Xeon 8370C. Peak memory
 with 100 connections is 1.22 to 1.23 times the original's, where it was 2.27 to 2.34. In the other
 loads it is 0.99 to 1.17 times.
 
@@ -50,8 +62,8 @@ In batch 630:
    of the system served every connection that it spoke of from then on.
 2. **The scheduler.** Compiled code walked all tasks up to three times in every turn. It finds the
    ready task, the operations of the host and the complete forms without that (oracle section 16.658).
-3. **The reads.** A read took at most 16 KiB. The room grows to 256 KiB while a client fills it
-   (`host/read.c`).
+3. **The reads.** A read took at most 16 KiB. The room grew to 256 KiB while a client filled it
+   (item 8 replaced this).
 
 In batch 640:
 
@@ -68,12 +80,21 @@ In batch 640:
 7. **The heap.** With the shared read buffer `large` took 1.56 to 1.61 times the original's time: the
    C library gave the end of its heap back after each job. It keeps it now (`host/heap.c`).
 
+In batch 650:
+
+8. **Long bodies.** The port copied a body from each read to the request, and from there into the job.
+   A read takes at most 16 KiB into a shared buffer. If that is full, the host asks the system how much
+   more has come and reads it straight into the bytes that it gives, at most 256 KiB (`host/read.c`).
+   The job then keeps those bytes: the window gives them away where a body of 1,022 bytes or more and
+   its header are all that it holds, and a body that needs another read is collected in bytes of its
+   own (`frames.rails`). A shorter body, and one with another request behind it, is copied, so that a small job
+   does not hold a large chunk.
+
 ## What is left
 
-- **`large`.** The port copies a body three times: from the reads to the request, into the job and into
-  the reply. The original copies none. The next step to try is to read the rest of a long body into
-  the job itself. The copy for the reply stays, since a job can be deleted while another client's reply is
-  still being sent.
-- **Time outside the kernel** is 1.1 to 3.9 times the original's in the loads without a log, but
+- **`large`.** The first 16 KiB of a body are copied once, and the whole body is copied into the reply.
+  The original copies neither. The copy for the reply stays, since a job can be deleted while another
+  client's reply is still being sent.
+- **Time outside the kernel** is 1.0 to 2.9 times the original's in the loads without a log, but
   for `tubes`.
 - **Memory** with 100 connections, 1.22 times.
