@@ -9,7 +9,7 @@
 #include <unistd.h>
 
 static int live, refuse, error, calls, filled;
-static size_t asked;
+static size_t asked, offered;
 
 static void *allocate(size_t size) {
     CHECK(size > 0 && size <= 262144);
@@ -30,6 +30,7 @@ static void discard(void *p) {
 
 static ssize_t receive(int fd, void *data, size_t size, int flags) {
     calls++;
+    offered = size;
     if (error) {
         errno = error;
         error = 0;
@@ -62,12 +63,14 @@ static void rejected(struct vn2_wait_queue_read *r, int32_t result, int attempts
     CHECK(r->out_0_received_0->len == 17 && r->out_0_received_0->cap == 18);
 }
 
-/* One read of `size` bytes that asks for a window of `room`. */
+/* One read of `size` bytes that asks for a window of `room`. The least
+ * window is shared, and its chunk holds no more than the bytes. */
 static void window(struct vn2_wait_queue_read *r, size_t room, size_t size) {
     vn2_vec *data = r->out_0_received_0;
     vn2_start_queue_read(r);
     CHECK(vn2_complete_queue_read(r) == VN2_QUEUE_READ_RECEIVED);
-    CHECK(asked == room && data->len == size && data->cap == room);
+    CHECK(offered == room && data->len == size);
+    CHECK(asked == (room > QUEUE_WINDOW ? room : size) && data->cap == asked);
     discard(data->data);
 }
 
@@ -94,8 +97,13 @@ int main(void) {
     r.in_available = 0;
     rejected(&r, VN2_QUEUE_READ_FAILED, 0);
     r.in_available = 3;
+    /* A large window needs its storage before the bytes are taken. */
     refuse = 1;
+    ((struct queue_connection *)handle)->window = 4 * QUEUE_WINDOW;
+    r.in_available = 4 * QUEUE_WINDOW;
     rejected(&r, VN2_QUEUE_READ_FAILED, 0);
+    r.in_available = 3;
+    ((struct queue_connection *)handle)->window = QUEUE_WINDOW;
     refuse = 0;
     error = EIO;
     rejected(&r, VN2_QUEUE_READ_FAILED, 1);
@@ -112,6 +120,10 @@ int main(void) {
      * request allows. */
     filled = 1;
     window(&r, 3, 3);
+    /* Without storage for the bytes that have come the read has failed. */
+    refuse = 1;
+    rejected(&r, VN2_QUEUE_READ_FAILED, 1);
+    refuse = 0;
     r.in_available = 1073742050;
     window(&r, 16384, 16384);
     window(&r, 65536, 65536);
@@ -137,7 +149,7 @@ int main(void) {
     vn2_start_queue_read(&r);
     CHECK(vn2_complete_queue_read(&r) == VN2_QUEUE_READ_RECEIVED);
     CHECK(!r.host_state && calls == 3 && live == 1);
-    CHECK(data.len == 2 && data.cap == 16384 && !memcmp(data.data, message + 3, 2));
+    CHECK(data.len == 2 && data.cap == 2 && !memcmp(data.data, message + 3, 2));
     discard(data.data);
     rejected(&r, VN2_QUEUE_READ_DISCONNECTED, 1);
     /* The system can refuse to watch a socket. */
@@ -148,6 +160,6 @@ int main(void) {
     CHECK(!broken.socket.bytes.waiting);
     CHECK(vn2_ext_queue_close(handle) == VN2_QUEUE_CLOSE_CLOSED);
     CHECK(close(pair[1]) == 0);
-    puts("withdrawal, ten reads, EOF and eight refusals");
+    puts("withdrawal, ten reads, EOF and nine refusals");
     return 0;
 }

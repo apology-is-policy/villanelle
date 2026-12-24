@@ -408,14 +408,18 @@ It does not ask for the peer, which can have left by then.
 
 ## Pending reads
 
-The read host lends a poll interest until completion or withdrawal.
+The read host lends its interest until completion or withdrawal.
 Withdrawal consumes no input. Completion makes one nonblocking
-receive, retrying an interruption. The returned chunk owns at most
-16,384 bytes of storage, or more where the client fills it: after a
-read that filled the room, the next one gets four times as much, up to
-262,144 bytes, and after any other read 16,384 again. The length may be
-smaller. EOF or a reset gives `disconnected`. A failed allocation, zero
-budget or a receive that would block after selection gives `failed`.
+receive, retrying an interruption. It receives up to 16,384 bytes in
+a buffer that all connections share, and the returned chunk owns as
+many bytes as came. A connection keeps the chunk of its last command
+until the next one comes, so an idle one holds a few bytes and not the
+whole room. A client that fills the room gets more: after a read that
+filled it, the next one gets four times as much, up to 262,144 bytes,
+and after any other read 16,384 again. A chunk of more than 16,384 bytes
+has the size of that room. EOF or a reset gives `disconnected`. A failed
+allocation, zero budget or a receive that would block after selection
+gives `failed`.
 
 ## Pending writes
 
