@@ -23,13 +23,10 @@ int queue_fd(const void *connection);
 struct vn2_wait_queue_write;
 struct queue_connection {
     struct queue_socket socket;
-    /* How many bytes the next read makes room for (read.c). */
-    size_t window;
     /* The pending write, and what the system said to it (write.c). */
     const struct vn2_wait_queue_write *writing;
     int tried, error;
     ssize_t sent;
 };
-enum { QUEUE_WINDOW = 16384 };
 
 #endif

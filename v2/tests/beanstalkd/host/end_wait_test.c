@@ -113,7 +113,7 @@ static void watch(size_t queued, int read_first) {
 
 /* A socket that the system does not watch has no wait. */
 static void refused(void) {
-    struct queue_connection broken = {.window = QUEUE_WINDOW};
+    struct queue_connection broken = {0};
     queue_socket_open(&broken.socket, -1);
     const void *borrow = &broken;
     struct vn2_wait_queue_hangup r = {NULL, &borrow};

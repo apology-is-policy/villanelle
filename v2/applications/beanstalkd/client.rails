@@ -276,7 +276,7 @@ control server_report(
 
 control publish(
     common: &cell<session.queue>, table: &cell<rows.table>, group: &cell<active.journal>,
-    key: jobs.ticket, now: i64, data: &[u8], used: usize
+    key: jobs.ticket, now: i64, data: [u8], used: usize
 ) ■ answer {message: output.pending, count: usize} │ stop {why: finish}
     uses clock.read, file.write, process.read
 │ Δ drain.read(): current {flag}

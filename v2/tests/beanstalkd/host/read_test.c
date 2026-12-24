@@ -5,11 +5,12 @@
 #include <errno.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/ioctl.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
-static int live, refuse, error, calls, filled;
-static size_t asked, offered;
+static int live, refuse, error, calls, queries, scripted, answer, second;
+static size_t asked, sent, left;
 
 static void *allocate(size_t size) {
     CHECK(size > 0 && size <= 262144);
@@ -28,27 +29,48 @@ static void discard(void *p) {
     free(p);
 }
 
+static unsigned char sample(size_t at) { return (unsigned char)(at * 31 + at / 251); }
+
 static ssize_t receive(int fd, void *data, size_t size, int flags) {
     calls++;
-    offered = size;
+    if (scripted && calls == 2 && second) {
+        errno = second;
+        second = 0;
+        return -1;
+    }
     if (error) {
         errno = error;
         error = 0;
         return -1;
     }
-    /* A peer with more to send than any window holds. */
-    if (filled) {
-        memset(data, 'x', size);
-        return (ssize_t)size;
-    }
-    return recv(fd, data, size, flags);
+    if (!scripted)
+        return recv(fd, data, size, flags);
+    /* A peer that has `left` more bytes to give. */
+    size_t n = size < left ? size : left;
+    for (size_t i = 0; i < n; i++)
+        ((unsigned char *)data)[i] = sample(sent + i);
+    sent += n;
+    left -= n;
+    return (ssize_t)n;
+}
+
+static int query(int fd, unsigned long request, int *waiting) {
+    CHECK(request == FIONREAD);
+    queries++;
+    if (!scripted)
+        return ioctl(fd, request, waiting);
+    /* A refused question leaves a number that nobody may use. */
+    *waiting = answer < 0 ? 5000 : answer;
+    return answer < 0 ? -1 : 0;
 }
 
 #define recv receive
+#define ioctl query
 #define malloc allocate
 #define free discard
 #include "read.c"
 #undef recv
+#undef ioctl
 #undef malloc
 #undef free
 
@@ -63,15 +85,26 @@ static void rejected(struct vn2_wait_queue_read *r, int32_t result, int attempts
     CHECK(r->out_0_received_0->len == 17 && r->out_0_received_0->cap == 18);
 }
 
-/* One read of `size` bytes that asks for a window of `room`. The least
- * window is shared, and its chunk holds no more than the bytes. */
-static void window(struct vn2_wait_queue_read *r, size_t room, size_t size) {
+/* The peer has `has` bytes, and the system says after a full buffer that
+ * `waits` more have come. The chunk holds `size` bytes in storage for
+ * `room`, after `reads` reads. */
+static void chunk(struct vn2_wait_queue_read *r, size_t has, int waits, size_t size, size_t room,
+                  int reads) {
     vn2_vec *data = r->out_0_received_0;
+    scripted = 1;
+    left = has;
+    answer = waits;
+    sent = calls = queries = 0;
     vn2_start_queue_read(r);
     CHECK(vn2_complete_queue_read(r) == VN2_QUEUE_READ_RECEIVED);
-    CHECK(offered == room && data->len == size);
-    CHECK(asked == (room > QUEUE_WINDOW ? room : size) && data->cap == asked);
+    CHECK(data->len == size && data->cap == room && asked == room);
+    CHECK(calls == reads && live == 1 && sent == size);
+    /* Only a full buffer is worth the question. */
+    CHECK(queries == (size >= 16384 && r->in_available > 16384));
+    for (size_t i = 0; i < size; i++)
+        CHECK(((unsigned char *)data->data)[i] == sample(i));
     discard(data->data);
+    scripted = 0;
 }
 
 int main(void) {
@@ -97,14 +130,6 @@ int main(void) {
     r.in_available = 0;
     rejected(&r, VN2_QUEUE_READ_FAILED, 0);
     r.in_available = 3;
-    /* A large window needs its storage before the bytes are taken. */
-    refuse = 1;
-    ((struct queue_connection *)handle)->window = 4 * QUEUE_WINDOW;
-    r.in_available = 4 * QUEUE_WINDOW;
-    rejected(&r, VN2_QUEUE_READ_FAILED, 0);
-    r.in_available = 3;
-    ((struct queue_connection *)handle)->window = QUEUE_WINDOW;
-    refuse = 0;
     error = EIO;
     rejected(&r, VN2_QUEUE_READ_FAILED, 1);
     error = EAGAIN;
@@ -116,25 +141,35 @@ int main(void) {
     error = ECONNRESET;
     rejected(&r, VN2_QUEUE_READ_DISCONNECTED, 1);
 
-    /* The window grows while the peer fills it, and only as far as the
-     * request allows. */
-    filled = 1;
-    window(&r, 3, 3);
     /* Without storage for the bytes that have come the read has failed. */
-    refuse = 1;
+    scripted = refuse = 1;
+    left = 3;
     rejected(&r, VN2_QUEUE_READ_FAILED, 1);
-    refuse = 0;
+    scripted = refuse = 0;
+
+    /* A chunk is what has come, as far as the request allows, and at most a
+     * quarter of a megabyte. */
+    const int more = 60022 - 16384;
+    chunk(&r, 60022, more, 3, 3, 1);
+    r.in_available = 16384;
+    chunk(&r, 60022, more, 16384, 16384, 1);
     r.in_available = 1073742050;
-    window(&r, 16384, 16384);
-    window(&r, 65536, 65536);
-    r.in_available = 100000;
-    window(&r, 100000, 100000);
+    chunk(&r, 16383, 0, 16383, 16383, 1);
+    chunk(&r, 16384, 0, 16384, 16384, 1);
+    chunk(&r, 60022, more, 60022, 60022, 2);
+    chunk(&r, 60022, 100, 16484, 16484, 2);
+    chunk(&r, 1048576, 1048576 - 16384, 262144, 262144, 2);
+    r.in_available = 20000;
+    chunk(&r, 60022, more, 20000, 20000, 2);
     r.in_available = 1073742050;
-    window(&r, 16384, 16384);
-    window(&r, 65536, 65536);
-    window(&r, 262144, 262144);
-    window(&r, 262144, 262144);
-    filled = 0;
+    /* The system says nothing, or more than the second read then gives. */
+    chunk(&r, 60022, -1, 16384, 16384, 1);
+    chunk(&r, 17000, more, 17000, 60022, 2);
+    chunk(&r, 16384, more, 16384, 60022, 2);
+    second = EINTR;
+    chunk(&r, 60022, more, 60022, 60022, 3);
+    second = ECONNRESET;
+    chunk(&r, 60022, more, 16384, 60022, 2);
     r.in_available = 3;
 
     calls = 0;
@@ -153,13 +188,36 @@ int main(void) {
     discard(data.data);
     rejected(&r, VN2_QUEUE_READ_DISCONNECTED, 1);
     /* The system can refuse to watch a socket. */
-    struct queue_connection broken = {.window = QUEUE_WINDOW};
+    struct queue_connection broken = {0};
     queue_socket_open(&broken.socket, -1);
     link = &broken;
     rejected(&r, VN2_QUEUE_READ_FAILED, 0);
     CHECK(!broken.socket.bytes.waiting);
     CHECK(vn2_ext_queue_close(handle) == VN2_QUEUE_CLOSE_CLOSED);
     CHECK(close(pair[1]) == 0);
-    puts("withdrawal, ten reads, EOF and nine refusals");
+
+    /* The same with a socket: one chunk for all that has come. */
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, pair) == 0);
+    int most = 131072;
+    for (int i = 0; i < 2; i++) {
+        CHECK(setsockopt(pair[i], SOL_SOCKET, SO_SNDBUF, &most, sizeof most) == 0);
+        CHECK(setsockopt(pair[i], SOL_SOCKET, SO_RCVBUF, &most, sizeof most) == 0);
+    }
+    static unsigned char body[40000];
+    for (size_t i = 0; i < sizeof body; i++)
+        body[i] = sample(i);
+    CHECK(write(pair[1], body, sizeof body) == (ssize_t)sizeof body);
+    link = handle = queue_adopt(pair[0]);
+    CHECK(handle);
+    r.in_available = 1073742050;
+    calls = queries = 0;
+    vn2_start_queue_read(&r);
+    CHECK(vn2_complete_queue_read(&r) == VN2_QUEUE_READ_RECEIVED);
+    CHECK(calls == 2 && queries == 1 && data.len == sizeof body && data.cap == sizeof body);
+    CHECK(!memcmp(data.data, body, sizeof body));
+    discard(data.data);
+    CHECK(vn2_ext_queue_close(handle) == VN2_QUEUE_CLOSE_CLOSED);
+    CHECK(close(pair[1]) == 0 && !live);
+    puts("withdrawal, sixteen reads, EOF and eight refusals");
     return 0;
 }
