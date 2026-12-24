@@ -10362,6 +10362,49 @@ past them. No answer was wrong, and the models go with the facts now.
 Not shown: how much time the checker takes on a machine of its own. The machines were shared, so the work is given as
 counts.
 
+### 11.19 Batch 670: the evidence for bounds on a kind
+
+*24 December 2026.* Ten commits with this one. A type parameter and an associated type take the bound `copy` or `drop`,
+by the [proposal](kind-bounds-proposal.md) that the author accepted that day. That closes RS1, the last open finding.
+The batch also closes RS73 and records the author's acceptance of phase 5.
+
+Each commit that changes the crate was tested on its own on hosted Linux machines, with the lints, the conformance suite and
+the comparison with the original server. No test failed:
+
+| Commit | Run | Tests |
+| --- | --- | ---: |
+| The bounds | `51662645919` | 1,744 |
+| Names of imported generic declarations in messages (RS73) | `51663527223` | 1,745 |
+| Promises of a bounded parameter in generic code | `51663530991` | 1,748 |
+| The generator writes bounds | `51665697466` | 1,751 |
+| Three cases more in the tests of the bounds, and the heap study | `51673460888` | 1,751 |
+| A second copy of the clone rule removed | `51673815896` | 1,751 |
+
+Each number counts three tests of a helper crate. The gate on macOS ran in ten parts on Intel Macs at the fourth of these
+commits (`51665697615`): the crate's 1,748 tests, as many as on Linux, all passing, and the lints, the conformance suite and
+the bridge crate. What the tests gained after it ran on Linux and on an arm64 Mac. The page of the workbench builds
+(`51665697543`).
+
+The twenty campaigns ran on the same commit (`51665697500`), with no finding. Against the reports of batch 660
+(`51642444581`) eighteen are the same to the letter. The two others have generic programs, and differ in what is said of
+those alone: 626 of the 1,259 programs of 10,000 seeds name a kind in their bound now, and all 45,352 runs give what the
+model says. The commit after it that changes the compiler removes a function that no part of the compiler called.
+
+**Planted faults.** What was built was broken on purpose, one change at a time: 45 faults (`51665697529`). 41 were noticed.
+Three were not, for want of a test: a map that holds nothing, a `copy variant` taken for `drop`, and a kind read before a
+dot, where `drop` is the name of an import. Each has a test now, which was seen to notice it. The fourth was in a second copy
+of the clone rule that only a test asked. It is gone.
+
+The generated programs notice a wrong kind of the type that stands for a parameter now, in each of the seven ways
+that were tried. Section 16.645 of the oracle had to say that they did not.
+
+**The heap.** With the bound, the heap of the library can hold its moving item in a name. Written so it takes 0.37 to 0.99 of
+the time that it takes by exchanges, on eight hosted machines of four processors, but for one case on one machine (1.05;
+`51665960463`, [the study](../../experiments/collections_review/job_queue/README.md)). The library is unchanged. Whether its
+heap takes `copy` items alone is a question for the author.
+
+Not shown: the time was not measured on Apple's processors with this heap in Villanelle.
+
 ## 12. The exit of phase 5
 
 **The author accepted the exit on 24 December 2026.** The rest of this section was
