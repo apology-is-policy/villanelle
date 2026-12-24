@@ -166,7 +166,10 @@ static int change_stop(int fd) {
 #endif
 
 static int watch(struct queue_socket *s, int input, int output) {
-    if (s->input == input && s->output == output)
+    /* A peer can go after its socket has been watched for nothing. That
+     * changes no interest, and the socket has to leave the set. */
+    int leaves = s->known && s->ended && !input && !output;
+    if (s->input == input && s->output == output && !leaves)
         return 0;
     if ((watched < 0 && (watched = create()) < 0) || change(s, input, output) < 0)
         return -1;
