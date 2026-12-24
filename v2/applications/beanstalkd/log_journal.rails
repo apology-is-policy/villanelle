@@ -78,7 +78,7 @@ pub control refusal(cause: tail.issue) ■ full {number: u32} │ stopped
 ╵
 
 control save(
-    common: &cell<session.queue>, line: &~journal, key: jobs.ticket, now: i64, data: &[u8]
+    common: &cell<session.queue>, line: &~journal, key: jobs.ticket, now: i64, data: [u8]
 )
     ■ inserted {id: u64} │ missing │ overflow │ too_large │ full {number: u32}
     │ blocked {cause: problem}
@@ -116,7 +116,7 @@ control save(
 ┄ Keep the first failure until shutdown. A second task must
 ┄ not publish through a group that could be partly advanced.
 pub control finish(
-    common: &cell<session.queue>, group: &cell<journal>, key: jobs.ticket, now: i64, data: &[u8]
+    common: &cell<session.queue>, group: &cell<journal>, key: jobs.ticket, now: i64, data: [u8]
 )
     ■ inserted {id: u64} │ missing │ overflow │ too_large │ full {number: u32}
     │ blocked {cause: problem}

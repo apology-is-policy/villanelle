@@ -28,7 +28,7 @@ control decline(common: &cell<session.queue>, key: jobs.ticket, status: reply.st
 ┄ and its deletion in one segment also releases the pending slot.
 pub control publish(
     common: &cell<session.queue>, table: &cell<rows.table>, group: &cell<active.journal>,
-    key: jobs.ticket, now: i64, data: &[u8], draining: bool
+    key: jobs.ticket, now: i64, data: [u8], draining: bool
 ) ■ answer {value: reply.status} │ failed
     uses clock.read, file.write
 │ ? draining → forward decline(common, key, reply.status.draining)

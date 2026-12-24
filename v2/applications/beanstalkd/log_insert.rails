@@ -13,7 +13,7 @@ import "store.rails" as store
 ┄ close the group. The insertion may already be visible in memory.
 pub control finish(
     q: &~session.queue, w: &~series.writers, key: jobs.ticket, now: i64,
-    data: &[u8], header: &~[u8]
+    data: [u8], header: &~[u8]
 )
     ■ inserted {id: u64}
     ■ missing │ overflow │ too_large │ inconsistent
@@ -28,7 +28,7 @@ pub control finish(
 │ ├ inconsistent            → ■ inconsistent
 │ └ stopped {cause, errors} → ■ stopped {cause, errors}
 │ ? len(w.files) = 0 → ■ inconsistent
-│ Δ store.finish(~q.pool, ~q.tubes.states[slot], key, now, clone(data))
+│ Δ store.finish(~q.pool, ~q.tubes.states[slot], key, now, data)
 │ ├ inserted
 │ ├ missing      → ■ inconsistent
 │ ├ overflow     → ■ inconsistent
