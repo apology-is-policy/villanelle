@@ -387,7 +387,8 @@ bytes that the window still holds of the request. It is 0 where the body took
 the storage of the window with it: a body of 4,094 bytes or more does so
 when nothing but its header is in the window with it. Any other body in the window
 is copied. `frames.payload` reads what is missing of a body into the body's
-own bytes, and no byte of the next request with it.
+own bytes. What came after the body is all that is left in the window then,
+and `used` is 0.
 
 After the last use of the borrowed fields, call `input.consume` with
 `used`, unless it is 0. A `rejected` result has already consumed exactly one frame,
