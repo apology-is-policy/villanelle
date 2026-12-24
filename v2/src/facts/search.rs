@@ -425,7 +425,8 @@ impl<'a> Attempt<'a> {
     }
 
     /// Asks the instances of the terms that the rows of the candidate
-    /// mention, where the search has no use of them yet.
+    /// mention, and the facts that bound them, where the search has no use
+    /// of them yet.
     fn ask_of_terms(
         &mut self,
         candidate: &Candidate,
@@ -434,11 +435,11 @@ impl<'a> Attempt<'a> {
         let mut asked = Vec::new();
         for &atom in candidate.literals.keys() {
             for &term in self.solver.theory_atoms[atom].coeffs.keys() {
-                if mentioned.insert(term)
-                    && let Some(instance) = self.solver.term_instances.get(&term)
-                    && self.uses[self.solver.facts.len() + instance] == Use::None
-                {
-                    asked.push(self.solver.facts.len() + instance);
+                if mentioned.insert(term) {
+                    let instance = self.solver.term_instances.get(&term);
+                    let instance = instance.map(|at| self.solver.facts.len() + at);
+                    let of_term = self.solver.bound_of(term).into_iter().chain(instance);
+                    asked.extend(of_term.filter(|&at| self.uses[at] == Use::None));
                 }
             }
         }

@@ -69,6 +69,7 @@ impl Solver {
     /// The name `id` is each of `values` on the histories beside it, and is
     /// current on no others.
     pub(crate) fn name_stands_for(&mut self, id: TermId, values: Vec<(Formula, LinearTerm)>) {
+        self.bound(id, &values);
         self.reads.values.insert(id, values);
     }
 
@@ -143,13 +144,16 @@ impl Solver {
         let own = self.component_term(component.clone());
         let own = self.measured(own, length);
         let own = own.as_var().expect("a field or a length is a term");
+        let mut parts = Vec::new();
         for (histories, value) in values {
             let there = self.settle(&value, &component.path, length);
             let term = self.component_term(there.clone());
             let term = self.measured(term, length);
             self.define_component(&there, length);
-            self.state(histories, own, term);
+            self.state(histories, own, term.clone());
+            parts.push((histories, term));
         }
+        self.bound(own, &parts);
     }
 
     /// States on `histories` what a component or a length is.
@@ -284,9 +288,11 @@ impl Solver {
                 values.push((*guard, value.clone()));
             }
         }
+        // A bound rests on readings, so no reading may rest on a bound.
+        let body = self.unbounded();
         let mut proof = ReadingProof {
-            solver: self.clone(),
-            facts: facts.iter().map(|&at| self.facts[at]).collect(),
+            facts: facts.iter().map(|&at| body.facts[at]).collect(),
+            solver: body,
             given,
             definitions,
             conditionals: self.conditionals.values().copied().collect(),
@@ -443,7 +449,7 @@ impl ReadingProof {
 
 /// Proves with the solver, and validates in the kernel, that `goal` has no
 /// model.
-fn prove_without_model(solver: &mut Solver, goal: Formula) -> Result<(), String> {
+pub(crate) fn prove_without_model(solver: &mut Solver, goal: Formula) -> Result<(), String> {
     match solver.decide(goal, &[], false) {
         Decision::Proved(certificate) => Kernel::new().validate(&solver.query(goal), &certificate),
         Decision::Limit { steps } => Err(format!("past {steps} steps")),

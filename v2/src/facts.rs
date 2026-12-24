@@ -14,6 +14,7 @@ mod completion;
 mod search;
 
 use crate::bdd::{self, Bdd, Formula};
+use crate::bounds::Bounds;
 use crate::counts;
 use crate::int::Int;
 use crate::kernel::Query;
@@ -227,6 +228,8 @@ pub struct Solver {
     pub(crate) conditionals: HashMap<(Formula, LinearTerm, LinearTerm), TermId>,
     /// What a component of a name is ([`crate::reads`]).
     pub(crate) reads: Reads,
+    /// Between which constants a number is ([`crate::bounds`]).
+    pub(crate) bounds: Bounds,
 }
 
 impl Solver {
@@ -271,6 +274,7 @@ impl Solver {
             counted_nodes: 0,
             conditionals: HashMap::new(),
             reads: Reads::default(),
+            bounds: Bounds::default(),
         };
         solver.usize_max_term = solver.intern_term(AtomTerm::UsizeMax);
         solver

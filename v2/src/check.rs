@@ -164,6 +164,12 @@ impl CheckedProgram {
         self.bodies.iter().map(Solver::prove_readings).sum()
     }
 
+    /// Proves in the same way each bound that was stated of a number to
+    /// which several histories give a value.
+    pub fn prove_bounds(&self) -> Result<usize, String> {
+        self.bodies.iter().map(Solver::prove_bounds).sum()
+    }
+
     /// Writes the certificates of every body in the text of [V5]
     /// ([`crate::certificate`]), without the line that begins a text.
     pub fn write_certificates(&self, out: &mut String) -> Result<(), String> {
