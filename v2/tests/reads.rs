@@ -31,10 +31,12 @@ fn program(source: &str) -> Program {
 /// The program runs as its directives say, the checker accepts it within
 /// [`NODES`], and each reading follows from the definitions of the names.
 fn done_and_accepted(source: &str) {
-    accepted(source, &script::check_surface(source), &program(source));
+    let proved = accepted(source, &script::check_surface(source), &program(source));
+    assert!(proved > 0, "{source}\nno reading took another term");
 }
 
-fn accepted(source: &str, report: &script::Report, program: &Program) {
+/// Says how many readings took another term, each of them proved.
+fn accepted(source: &str, report: &script::Report, program: &Program) -> usize {
     assert!(
         report.failures.is_empty() && report.runs > 0 && report.stuck.is_empty(),
         "{source}\n{:?}",
@@ -44,10 +46,9 @@ fn accepted(source: &str, report: &script::Report, program: &Program) {
     let checked =
         check_within_bound(source, program).unwrap_or_else(|error| panic!("{source}\n{error}"));
     checked.revalidate().unwrap();
-    let proved = checked
+    checked
         .prove_readings()
-        .unwrap_or_else(|error| panic!("{source}\n{error}"));
-    assert!(proved > 0, "{source}\nno reading took another term");
+        .unwrap_or_else(|error| panic!("{source}\n{error}"))
 }
 
 /// A run of the program gets stuck, and the checker refuses it for that and
@@ -110,9 +111,13 @@ pub control trial(v: [u8]{flags}) ■ result {{state: [u8]}} │ refused
 
 #[test]
 fn conditional_writes_to_a_vector_keep_its_length_rc58() {
-    for n in [1, 7, 16, 40] {
+    for n in [2, 7, 16, 40] {
         done_and_accepted(&writes(n, "", &format!("=> done result {{[77, {n}]}}")));
     }
+    // After the only write no question reads the vector.
+    let one = writes(1, "", "=> done result {[77, 1]}");
+    let report = script::check_surface(&one);
+    assert_eq!(accepted(&one, &report, &program(&one)), 0);
     // One of them replaces the vector. The next write needs its length.
     for n in [2, 7, 16] {
         stuck_and_rejected(
@@ -575,7 +580,8 @@ t.true ▷ ~m : [i16] := y
 //! run c(1, [1, 2, 3]) => done some {3}
 ";
     let load = |source: &str| villanelle_v2::load(source).expect("a program");
-    accepted(source, &script::check(source), &load(source));
+    let proved = accepted(source, &script::check(source), &load(source));
+    assert!(proved > 0, "no reading took another term");
     // Without the contract there is a run without `m`.
     let source = source.replace("x ≥ 1 ∧ len(y)", "len(y)").replace(
         "c(1, [1, 2, 3]) => done some {3}",

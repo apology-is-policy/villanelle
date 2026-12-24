@@ -178,6 +178,29 @@ struct Models {
     current: usize,
 }
 
+/// The conjunction of the first formulas of `Ω`. A question that has it
+/// conjoins its goal with one diagram. One that has not takes the goal and
+/// then formula by formula, and each of them makes the diagram above its
+/// site anew. The conjunction by itself can be the larger diagram, since the
+/// goal excludes histories, so it gets the nodes that the questions without
+/// it have made, and no more.
+#[derive(Clone, Copy, Debug)]
+struct Omega {
+    conjunction: Formula,
+    formulas: usize,
+    credit: u64,
+}
+
+impl Default for Omega {
+    fn default() -> Omega {
+        Omega {
+            conjunction: bdd::TRUE,
+            formulas: 0,
+            credit: 0,
+        }
+    }
+}
+
 /// The solver state for one control body.
 #[derive(Clone, Debug)]
 pub struct Solver {
@@ -205,8 +228,8 @@ pub struct Solver {
     atom_ids: HashMap<Row, TheoryAtomId>,
     /// Structural formula `Ω` ([K4], [K5], [K8]).
     pub structure: Vec<Formula>,
-    /// The conjunction of the first formulas of `Ω`, and their number.
-    omega: (Formula, usize),
+    /// The conjunction of `Ω`, once the questions have paid for it.
+    omega: Omega,
     /// Conditional facts `G ⇒ φ` in `Ψ` ([N4]).
     pub facts: Vec<Formula>,
     /// Conditional definitions `G ⇒ u_id = rhs` for model completion.
@@ -275,7 +298,7 @@ impl Solver {
             theory_atoms: Vec::new(),
             atom_ids: HashMap::new(),
             structure: Vec::new(),
-            omega: (bdd::TRUE, 0),
+            omega: Omega::default(),
             facts: Vec::new(),
             definitions: Vec::new(),
             instances: Vec::new(),
@@ -1616,6 +1639,20 @@ impl Solver {
         self.models.found.iter().rposition(satisfies)
     }
 
+    /// The conjunction of `Ω`, if the body has the credit to make it whole.
+    fn whole_structure(&mut self, budget: &mut u64) -> Option<Formula> {
+        while let Some(&formula) = self.structure.get(self.omega.formulas) {
+            let given = self.omega.credit.min(*budget);
+            let mut left = given;
+            let both = self.conjoin(self.omega.conjunction, formula, &mut left);
+            self.omega.credit -= given - left;
+            *budget -= given - left;
+            self.omega.conjunction = both?;
+            self.omega.formulas += 1;
+        }
+        Some(self.omega.conjunction)
+    }
+
     /// Conjoins `formula` with the formula of the search so far. A node that
     /// the diagram grows by is a step of [J6]: a conjunction can be far
     /// larger than what it is made of, and a search that is bounded in its
@@ -1939,6 +1976,39 @@ mod tests {
         solver.add_fact(a, high);
         assert_eq!(asked(&mut solver, a), (false, true));
         assert_eq!(asked(&mut solver, b), (true, true));
+    }
+
+    /// The body makes `Ω` one formula with the nodes that its questions have
+    /// made without it, and keeps it up with what is added.
+    #[test]
+    fn the_structure_is_one_formula_once_the_questions_have_paid_for_it_rc60() {
+        let site = |n: usize| (format!("s{n}"), "yes".to_string());
+        let mut solver = Solver::new((0..8).map(site).collect());
+        let atoms: Vec<Formula> = (0..8).map(|var| solver.bdd.variable(var)).collect();
+        for pair in atoms.windows(2) {
+            let only_after = solver.bdd.implies(pair[1], pair[0]);
+            solver.add_structure(only_after);
+        }
+        assert_eq!(solver.whole_structure(&mut 1000), None, "nothing is paid");
+        let [first, last] = [atoms[0], atoms[7]];
+        let without_first = solver.bdd.not(first);
+        let goal = solver.bdd.and(last, without_first);
+        assert!(solver.decide_unreported(last).is_none());
+        assert!(solver.omega.credit > 0);
+        let mut whole = bdd::TRUE;
+        for at in 0..solver.structure.len() {
+            whole = solver.bdd.and(whole, solver.structure[at]);
+        }
+        assert_eq!(solver.whole_structure(&mut 1000), Some(whole));
+        // A question that has it names the same parts, for the kernel.
+        let Some(Decision::Proved(proof)) = solver.decide_unreported(goal) else {
+            panic!("the last comes after the first");
+        };
+        assert_eq!(proof.parts.len(), 7);
+        crate::kernel::validate(&solver.query(goal), &proof).expect("a proof");
+        solver.add_structure(without_first);
+        let none = solver.bdd.and(whole, without_first);
+        assert_eq!(solver.whole_structure(&mut 1000), Some(none));
     }
 
     /// RC52: the pairwise instances are made once for each pair of terms, and

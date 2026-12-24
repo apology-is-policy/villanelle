@@ -263,7 +263,7 @@ impl Solver {
             // A model that satisfies the goal is on its histories.
             let last = self.models.found.len().checked_sub(1);
             let near = Way::Model(self.model_of(question.goal).or(last));
-            let end = self.bdd.nodes_made().saturating_add(allowance);
+            let end = self.bdd.nodes_made().saturating_add(allowance / 2);
             let half = budget / 2;
             let mut left = half;
             let decision = self.attempt(question, &mut left, near, Some(end));
@@ -370,20 +370,20 @@ impl<'a> Attempt<'a> {
         self.search()
     }
 
-    /// Conjoins `Ω`. The body keeps its conjunction, to which a site adds a
-    /// few nodes. Taken formula by formula after the goal, each formula of
-    /// each question makes the diagram above its site anew.
+    /// Conjoins `Ω`, as one formula where the body has it.
     fn conjoin_structure(&mut self) -> Result<(), Spent> {
-        let goal = self.working;
-        let (omega, done) = self.solver.omega;
-        self.working = omega;
-        for at in done..self.solver.structure.len() {
-            self.conjoin(self.solver.structure[at])?;
-            self.solver.omega = (self.working, at + 1);
+        let formulas = self.solver.structure.len();
+        if let Some(omega) = self.solver.whole_structure(self.budget) {
+            self.conjoin(omega)?;
+        } else {
+            let before = self.solver.bdd.nodes_made();
+            for at in 0..formulas {
+                self.conjoin(self.solver.structure[at])?;
+            }
+            let made = self.solver.bdd.nodes_made() - before;
+            self.solver.omega.credit += made as u64;
         }
-        self.conjoin(goal)?;
-        let all = 0..self.solver.structure.len();
-        self.parts.extend(all.map(Part::Structure));
+        self.parts.extend((0..formulas).map(Part::Structure));
         Ok(())
     }
 
@@ -1045,6 +1045,84 @@ mod tests {
         crate::kernel::validate(&solver.query(both), &proof).expect("a proof");
         let decision = solver.search(question(b));
         assert!(matches!(decision, Decision::Refuted(_)), "b alone can hold");
+    }
+
+    /// A lemma can refute a second candidate for another reason than the
+    /// first, and the search for a model excludes each reason by itself.
+    #[test]
+    fn a_search_for_a_model_uses_a_lemma_for_every_reason_rc60() {
+        let (mut solver, [a, b], [x, _]) = body();
+        let low = solver.le(&x, &number(3));
+        let high = solver.le(&number(5), &x);
+        solver.add_fact(a, low);
+        solver.add_fact(b, low);
+        let either = solver.bdd.or(a, b);
+        let goal = solver.bdd.and(either, high);
+        solver.instantiate_all();
+        let before = counts::now();
+        let question = Question {
+            goal,
+            reported: false,
+            ..ALL
+        };
+        let decision = solver.attempt(question, &mut 1000, Way::Model(None), None);
+        assert!(matches!(decision, Decision::Proved(_)));
+        let made = counts::now().since(&before);
+        assert_eq!((made.refuted, made.lemmas_reused), (1, 1));
+    }
+
+    /// The paths of a search for a model follow the last model that is on
+    /// the histories of the goal. Without one they would select as little as
+    /// can be.
+    #[test]
+    fn a_search_for_a_model_begins_near_an_earlier_one_rc60() {
+        let site = |name: &str| (name.to_string(), "yes".to_string());
+        let mut solver = Solver::new(["a", "b", "c"].map(site).to_vec());
+        let [a, b, c] = [0, 1, 2].map(|var| solver.bdd.variable(var));
+        let [not_a, not_b] = [a, b].map(|of| solver.bdd.not(of));
+        let found = |solver: &mut Solver, goal| {
+            assert!(solver.decide_unreported(goal).is_none(), "it has a model");
+            // With a new premise no earlier model answers a question.
+            solver.add_fact(c, bdd::TRUE);
+            let (path, _) = solver.models.found.last().expect("the model");
+            [0, 1].map(|var| path.get(&var).copied().unwrap_or(false))
+        };
+        let only_a = solver.bdd.and(a, not_b);
+        let only_b = solver.bdd.and(not_a, b);
+        let one = solver.bdd.or(only_a, only_b);
+        assert_eq!(found(&mut solver, one), [false, true]);
+        assert_eq!(found(&mut solver, only_a), [true, false]);
+        assert_eq!(found(&mut solver, one), [true, false]);
+        // The last model does not have `a`, and one before it answers.
+        let a_and_c = solver.bdd.and(a, c);
+        assert_eq!(found(&mut solver, a_and_c), [true, false]);
+        assert_eq!(found(&mut solver, only_b), [false, true]);
+        let b_or_c = solver.bdd.or(b, c);
+        let goal = solver.bdd.and(a, b_or_c);
+        assert_eq!(found(&mut solver, goal), [true, false]);
+    }
+
+    /// Each of 2⁹ combinations fails the premise by itself. The search for a
+    /// model leaves half of the steps to the proof, which takes the premise
+    /// whole.
+    #[test]
+    fn a_search_for_a_model_leaves_steps_for_the_proof_rc60() {
+        let site = |n: usize| (format!("s{n}"), "yes".to_string());
+        let mut solver = Solver::new((0..10).map(site).collect());
+        let mut odd = bdd::FALSE;
+        for var in (0..10).rev() {
+            let atom = solver.bdd.variable(var);
+            let same = solver.bdd.iff(atom, odd);
+            odd = solver.bdd.not(same);
+        }
+        let even = solver.bdd.not(odd);
+        solver.add_fact(bdd::TRUE, odd);
+        solver.step_limit = 400;
+        let decision = solver.decide_unreported(even);
+        let Some(Decision::Proved(proof)) = decision else {
+            panic!("no number of alternatives is odd and even");
+        };
+        crate::kernel::validate(&solver.query(even), &proof).expect("a proof");
     }
 
     /// The premises that leave no choice are rows of the theory check. The
