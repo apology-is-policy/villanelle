@@ -356,6 +356,11 @@ A successful refill discards the consumed prefix. If the whole window
 was consumed, it takes the new vector directly. This bound applies to
 the unread bytes. It does not bound allocator capacity or peak memory.
 
+The host reads up to 16 KiB into a buffer that all connections share and
+gives a chunk of the size that came. Where that buffer was filled it asks
+the system how much more is waiting and reads it into the same chunk, up to
+256 KiB in all (`host/read.c`). So a long request that has arrived is one chunk.
+
 ## Resuming after a refused request
 
 For a `discard_line` from `request.read`, consume its reported prefix
@@ -376,11 +381,16 @@ bytes. The host can return a smaller chunk.
 For a put within the limit, `frames.read` returns the header
 length and declared size. Leave the header in the window. Try
 `frames.buffered` before awaiting `frames.payload` so a complete
-body does not introduce another scheduling point. Both return
-a view and a count for the whole request.
+body does not introduce another scheduling point. Both give the
+body as bytes of its own, for the job to keep, and `used`, the count of
+bytes that the window still holds of the request. It is 0 where the body took
+the storage of the window with it: a body of 4,094 bytes or more does so
+when nothing but its header is in the window with it. Any other body in the window
+is copied. `frames.payload` reads what is missing of a body into the body's
+own bytes, and no byte of the next request with it.
 
 After the last use of the borrowed fields, call `input.consume` with
-`used`. A `rejected` result has already consumed exactly one frame,
+`used`, unless it is 0. A `rejected` result has already consumed exactly one frame,
 including any oversized body. Send its status before reading the
 next request. Other errors end the connection.
 
