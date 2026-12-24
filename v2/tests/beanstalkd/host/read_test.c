@@ -59,7 +59,8 @@ static int query(int fd, unsigned long request, int *waiting) {
     queries++;
     if (!scripted)
         return ioctl(fd, request, waiting);
-    *waiting = answer;
+    /* A refused question leaves a number that nobody may use. */
+    *waiting = answer < 0 ? 5000 : answer;
     return answer < 0 ? -1 : 0;
 }
 
