@@ -10190,6 +10190,57 @@ original's. Runs with one to three tasks take up to 1.16 times as long as before
 lookup in 64 texts takes 1.22 times as long as before on a Neoverse-N2, which is 0.89 of
 Rust's time.
 
+### 11.16 Batch 640: the evidence for the port's sockets, the ready jobs and the frames of tasks
+
+*24 December 2026.* The port of `beanstalkd` takes at most 1.2 times the original's time in each of eleven
+loads and 1.22 times its peak memory with 100 connections, which closes RA7. Its host keeps one set
+of sockets with the system, a worker takes a ready job without entering a line, and a compiled task keeps
+between its turns only what a later turn needs.
+
+Each of the first eight commits was tested by itself on hosted Linux machines (`51561194150`,
+`51561199604`): 1,683, 1,684, 1,685, 1,685, 1,690, 1,690, 1,698 and 1,698 tests, all passing. The lints, the
+conformance suite and the comparison with the original server pass at each of them (`51563889194`;
+these jobs of the first two runs stopped at once, since a script of theirs was missing on the branch). The
+ninth commit changes documents and records of times alone.
+
+The gate on macOS ran in ten parts on Intel Macs at the eighth commit (`51561204940`): 1,698 tests, all
+passing, and the lints, the conformance suite and the bridge crate.
+
+The twenty campaigns ran on the compiler of this batch (`51560024738`). All twenty reports are byte for byte
+those of batch 630 (`51218115669`), with no finding.
+
+What changed was broken on purpose, one change at a time, and every break fails a test:
+
+- *The port's host:* twenty-nine of the sockets, the waits, the writes, the reads and the heap.
+- *A ready job:* eight.
+- *The formulas of a scope's end, the frames and the values:* twenty-two (oracle, sections 16.659 and 16.660).
+
+Eight were noticed by nothing at first and have tests now. One of these tests found an error in the new host: a socket
+whose peer went while it was watched for nothing stayed in the set. Linux reports such a socket at every
+wait, so the server would not have slept until that connection's next operation.
+
+Three other errors of this batch were found before publication. A formula could take all memory, which
+a generated program showed (oracle, section 16.659). The first repair of that was unsound, which its property test
+showed. And the first form of the frames left out the first write of a parameter, which the port's
+smoke test showed.
+
+1,600 generated programs of slices 4 and 5 ran in compiled code, with a pattern in every slot that a turn begins with
+(`51248426956`): 505,404 runs that end as the oracle's do.
+
+Times, each in the README of its experiment or in the section of the oracle: the port beside the original
+(`51238883744`, `51239288832`, `51245825838`, `51248431236`), its large jobs with and without the rule for the
+heap (`51246826095`) and the task kernels before and after (`51557526294`).
+
+On the Apple M2 the maps and the task kernels were timed with this compiler. The 20 cases of the tasks take 0.45
+of Rust's time in the mean and at most 0.91. Of the 36 cases of the maps 35 take at most 1.02. The scan
+of 32,768 `u32` keys took 6.03 times as long, with the instructions that took 0.60 in batch 630. What that
+batch said of RB39, that a process in some hundreds is slow, does not hold in general, and the documents
+are corrected.
+
+Four things are not shown or stay open. The cause of the two speeds of that scan is not known (RB39). Large jobs
+take up to 1.20 times the original's time, which is at the limit. The port's time outside the kernel is up to 3.9 times
+the original's. And the log was written to files in memory; a disk is not measured.
+
 ## 12. The exit of phase 5
 
 *22 December 2026.* The [plan](../redesign-plan.md) ends phase 5 with one sentence:
