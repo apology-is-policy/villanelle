@@ -278,7 +278,9 @@ often than the others' was not explained. As placed, the tree's scan of
 *Corrected on 22 December 2026.* The slow trials are not explained by the efficiency
 cores. A process has one of two speeds, 1.5 or 13 ns an entry, and which one depends on
 the addresses that the heap gives it (finding RB39 of the
-[review](../../docs/v2/review.md), section 7).
+[review](../../docs/v2/review.md), section 7). Since 24 December 2026 the cause is known and gone: with the
+root of the map 16 bytes before the end of a page, one load of the finger crossed the page for every entry
+([`experiments/phase_four`](../phase_four/README.md)).
 
 ## Reproducing the experiment
 

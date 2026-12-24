@@ -5,12 +5,14 @@ every kernel under `experiments/` takes at most 1.2 times as long as the same
 algorithm and representation in optimized Rust (the author's choice of
 3 December 2026). Until 22 December 2026 that was measured on one Apple M2 only. This
 directory has the measurement on Linux, what it found (finding RB38 of the
-[review](../../docs/v2/review.md)), the M2 measured again (RB39), and the two tools.
+[review](../../docs/v2/review.md)), the M2 measured again (RB39), and the tools.
 
 - `exit.py` runs each kernel's own `measure.py` and tabulates the cases that the exit
   rests on. The program is linked once.
 - `places.py` times chosen cases with the code at four places, 0, 16, 32 and 48 bytes
   modulo 64, since a loop's speed can depend on where a linker puts it (RB37).
+- `roots.py` scans one map with its root at every position in a page (RB39), and `scans.py` counts the slow
+  processes of a scan in many settings.
 
 ## Result
 
@@ -228,45 +230,72 @@ The compiled loop read the header of the map again for every entry, since nothin
 LLVM that the search for the next leaf leaves it alone. With `noalias readonly` written
 by hand on the borrowed map none of 48 processes was slow, against 21 of 48 without it,
 and the median of the fast ones went from 2.04 to 1.71 ns. With 16,384 entries 2 of 48
-were slow either way. So what the processor does is not explained.
+were slow either way, which that did not explain.
 
 **Since 23 December 2026** the compiler writes the two words, except where a cell can be written
-through the borrow (oracle, section 16.656). `ordered_maps` was timed twice since, and
+through the borrow (oracle, section 16.656). `ordered_maps` was timed three times since, and
 `coroutines` once, whose scheduler and frames have changed too (oracle, sections 16.658 and 16.660). The
-lines "batch 630" and "batch 640" of [m2.csv](m2.csv) have every case:
+lines "batch 630", "batch 640" and "batch 650" of [m2.csv](m2.csv) have every case:
 
 | Run | Kernel | Cases | Mean | Worst |
 | --- | --- | ---: | ---: | ---: |
 | 23 December, a compile beside a part of it | `ordered_maps` | 36 | 0.68 | 1.04 |
 | 24 December, a copy on another core beside a part of it | `ordered_maps` | 36 | 0.74 | **6.03** |
 | the same | `coroutines` | 20 | 0.45 | 0.91 |
+| 24 December, after the repair below, a small test beside it | `ordered_maps` | 36 | 0.69 | 1.00 |
 
-The worst case is the scan of 32,768 `u32` keys again. It took 0.60 of Rust's time on the 23rd. On the 24th
+The worst case of the second run is the scan of 32,768 `u32` keys again. It took 0.60 of Rust's time on the 23rd. On the 24th
 all seven of its processes were slow, at 12.5 to 13.2 ns an entry. The compiler makes the same instructions for this
-program on both days. Between them the machine was started again. The other 35 cases are at 1.02 or less.
+program on both days. Between them the machine was started again. The other 35 cases are at 1.02 or less. In the
+third run the scan takes 0.605 of Rust's time, and all seven of its processes 1.22 to 1.46 ns an entry.
 
-So the slow speed is not gone (RB39, open). On the 23rd it was rare. Processes over 5 ns an entry, out of
-those that ran, by `scans.py` and two like it ([every setting](m2_scans.csv)):
+### Where the slow speed came from
 
-| Entries | 45 settings, before | now | Around the slow one, before | now |
-| ---: | ---: | ---: | ---: | ---: |
-| 16,384 | 5 of 180 | 0 of 180 | 51 of 100 | 0 of 100 |
-| 32,768 | 8 of 180 | 0 of 180 | 128 of 420 | 1 of 420 |
-| 65,536 | 0 of 180 | 1 of 180 | 13 of 320 | 21 of 320 |
+Found and repaired on 24 December 2026 (oracle, section 16.661). `entry_at` keeps in the root of a map which leaf
+it reached last: the leaf's address, the position of its first entry and its number of entries. The
+last two are read for every entry, and they stood 8 and 16 bytes into the root. An Arm processor
+reads both with one instruction, `ldp x8, x9, [root, #8]`. An allocator gives multiples of 16, so with the
+root 16 bytes before the end of a page that read crosses the page, for every entry. All addresses of a
+process follow from the history of its heap, so a process has one speed throughout, and the length of the
+program's path or the number of repetitions can change it.
 
-A setting is a number of repetitions and a length of the program's path. The old code was slow
-with 127 or 128 repetitions and the shortest path. Other programs ran beside the last two columns
-and doubled every time, so some of their processes are over 5 ns without the slow speed. In
-the quieter half of them 5 of 120 processes of the new code were slow at 65,536 entries, at 22 to 25
-ns, and none of the old. Rust's scan was never slow in the 45 settings. In 100 rounds in which no
-process was slow, the median went from 1.57 to 1.32 ns an entry at 32,768 entries, where Rust takes
-2.17.
+`roots.py` copies the root of one map to every eighth byte of a page of 16 KiB, 2,048 positions:
 
-On the 24th the 45 settings had 3 of 180 processes over 5 ns with the compiler of batch 640 and 5 of 180 with that
-of batch 630, and 10 of Rust's, while other programs ran. In one setting of five that were run 25 times, 65,536
-entries with 64 repetitions, 17 and 11 processes were slow, at up to 145 ns. In the other four, the scan of
-32,768 entries among them, none was. So how often it happens depends on the setting and on something that
-lasts from one process to the next. What that is has not been found.
+| Compiler | Entries | Median, ns an entry | Slow positions | ns an entry there |
+| --- | ---: | ---: | --- | ---: |
+| before | 16,384 | 2.16 | `0x3ff0` | 24.8 |
+| before | 32,768 | 2.50 | `0x3ff0` | 21.0 |
+| before | 65,536 | 2.32 | `0x3ff0` | 19.5 |
+| now | 16,384 | 1.71 | `0x3ff8` | 18.9 |
+| now | 32,768 | 2.01 | `0x3ff8` | 21.1 |
+| now | 65,536 | 2.31 | `0x3ff8` | 19.1 |
+
+Other programs ran beside it, so read the times as the size of the difference and no more. The system
+also counts the cycles of a process, which other programs disturb less. By them a slow entry takes 42 to 45
+and the others 3.6 to 5.3 in the mean. The position and the length come first in the root now. The one slow
+position left is no multiple of 16, so no root stands there.
+
+On nine hosted Linux machines, two EPYC and two Xeon processors and the Neoverse-N2, no position is slow with either
+compiler, and none of the 32 cases of the maps with `u32` keys changed by more than 1 % in the mean of the machines
+(`51579660873`).
+
+In two of the settings where many processes had been slow, 32,768 entries with 127 and 128 repetitions and the
+shortest path, 36 of 40 were slow with the compiler before `noalias readonly`, 16 of 40 with the one after it
+and none of 40 now, by their cycles.
+
+That explains or corrects what this directory said before:
+
+- The instructions were the same on the fast and the slow day. The addresses were not.
+- `noalias readonly` did not remove the cause: the same position is slow with it. Why fewer processes
+  met the position in the settings that were tried was not looked for.
+- More than 5 ns an entry does not show the slow speed while other programs run. One process in this
+  search took 10.3 ns by the clock and no more cycles than the fast ones. So the counts in
+  [m2_scans.csv](m2_scans.csv) that were taken beside other programs may hold such processes, and Rust's ten are
+  among those.
+
+In the assembly of the 13 kernels no other loop reads such a pair through a pointer. Four loops of the
+maps read one from their own stack, where one position in 1,024 crosses a page too. The assembly of the Rust
+baselines has the same.
 
 ## Not measured
 
@@ -279,6 +308,7 @@ lasts from one process to the next. What that is has not been found.
 ## Reproducing
 
 ```sh
+python3 -B experiments/phase_four/roots.py before=PATH/TO/vn2 now=PATH/TO/vn2
 python3 -B experiments/phase_four/scans.py OUT.csv 12 before=PROGRAM now=PROGRAM rust=PROGRAM
 python3 -B experiments/phase_four/exit.py run PATH/TO/vn2 OUT
 python3 -B experiments/phase_four/exit.py table OUT

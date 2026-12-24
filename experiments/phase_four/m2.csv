@@ -445,3 +445,39 @@ batch 640,coroutines,measure/nested_fault,pause first,65.190,211.477,0.308
 batch 640,coroutines,measure/sets,a first,150.530,269.852,0.558
 batch 640,coroutines,measure/sets,b first,145.463,265.650,0.548
 batch 640,coroutines,measure/sets,c first,138.423,268.851,0.515
+batch 650,ordered_maps,measure,insert 8 tree,305.656,395.726,0.772
+batch 650,ordered_maps,measure,insert 64 tree,6738.790,7436.177,0.906
+batch 650,ordered_maps,measure,insert 512 tree,84166.832,84079.590,1.001
+batch 650,ordered_maps,measure,insert 4096 tree,771725.250,881562.500,0.875
+batch 650,ordered_maps,measure,insert 32768 tree,8132041.750,9583104.250,0.849
+batch 650,ordered_maps,measure,lookup 8 tree,169.964,172.221,0.987
+batch 650,ordered_maps,measure,lookup 64 tree,3217.403,3753.835,0.857
+batch 650,ordered_maps,measure,lookup 512 tree,60732.178,60555.705,1.003
+batch 650,ordered_maps,measure,lookup 4096 tree,641662.438,680464.515,0.943
+batch 650,ordered_maps,measure,lookup 32768 tree,7399341.188,8265700.500,0.895
+batch 650,ordered_maps,measure,scan 8 tree,7.749,22.643,0.342
+batch 650,ordered_maps,measure,scan 64 tree,42.493,175.901,0.242
+batch 650,ordered_maps,measure,scan 512 tree,677.106,1393.679,0.486
+batch 650,ordered_maps,measure,scan 4096 tree,6836.812,11450.765,0.597
+batch 650,ordered_maps,measure,scan 32768 tree,70621.094,99602.379,0.709
+batch 650,ordered_maps,measure,drain 8 tree,106.906,133.184,0.803
+batch 650,ordered_maps,measure,drain 64 tree,784.342,917.359,0.855
+batch 650,ordered_maps,measure,drain 512 tree,9660.973,10477.051,0.922
+batch 650,ordered_maps,measure,drain 4096 tree,83669.281,104244.781,0.803
+batch 650,ordered_maps,measure,drain 32768 tree,681979.000,897895.750,0.760
+batch 650,ordered_maps,measure_u32,insert 64 tree,1454.000,1492.310,0.974
+batch 650,ordered_maps,measure_u32,insert 512 tree,10874.672,15283.531,0.712
+batch 650,ordered_maps,measure_u32,insert 4096 tree,169130.219,207739.594,0.814
+batch 650,ordered_maps,measure_u32,insert 32768 tree,1590406.250,1999614.750,0.795
+batch 650,ordered_maps,measure_u32,lookup 64 tree,278.966,279.526,0.998
+batch 650,ordered_maps,measure_u32,lookup 512 tree,8535.074,12832.274,0.665
+batch 650,ordered_maps,measure_u32,lookup 4096 tree,127300.461,158149.415,0.805
+batch 650,ordered_maps,measure_u32,lookup 32768 tree,1408653.625,1693393.250,0.832
+batch 650,ordered_maps,measure_u32,scan 64 tree,25.767,99.232,0.260
+batch 650,ordered_maps,measure_u32,scan 512 tree,388.389,917.532,0.423
+batch 650,ordered_maps,measure_u32,scan 4096 tree,3867.736,7958.618,0.486
+batch 650,ordered_maps,measure_u32,scan 32768 tree,40641.273,67230.633,0.605
+batch 650,ordered_maps,measure_u32,drain 64 tree,68.928,245.178,0.281
+batch 650,ordered_maps,measure_u32,drain 512 tree,1857.097,2740.074,0.678
+batch 650,ordered_maps,measure_u32,drain 4096 tree,20649.750,29342.438,0.704
+batch 650,ordered_maps,measure_u32,drain 32768 tree,191395.750,256218.750,0.747
