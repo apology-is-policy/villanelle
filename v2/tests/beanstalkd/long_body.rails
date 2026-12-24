@@ -70,7 +70,7 @@ pub control take(before: usize, header: usize, size: u32, last: u8, after: usize
 //! run take(1, 25, 4100, 10, 0) => done body {4127, 1, 4128, 2}
 //! run take(0, 25, 4100, 11, 0) => done rejected {4127, 4127}
 //! run take(0, 25, 3, 10, 0) => done body {30, 0, 30, 2}
-//! run take(0, 0, 4100, 10, 0) => done inconsistent
+//! run take(0, 0, 4100, 10, 0) => done inconsistent {}
 
 ┄ The control that gives the storage away, by itself.
 pub control release(before: usize, skip: usize, size: usize)
@@ -84,6 +84,6 @@ pub control release(before: usize, skip: usize, size: usize)
 //! run release(0, 2, 3) => done bytes {[2, 13, 10], 0, 0}
 //! run release(1, 2, 3) => done bytes {[13, 10], 0, 0}
 //! run release(3, 2, 3) => done bytes {[], 0, 0}
-//! run release(3, 3, 3) => done inconsistent
-//! run release(6, 0, 3) => done inconsistent
-//! run release(5, 18446744073709551615, 3) => done inconsistent
+//! run release(3, 3, 3) => done inconsistent {}
+//! run release(6, 0, 3) => done inconsistent {}
+//! run release(5, 18446744073709551615, 3) => done inconsistent {}
