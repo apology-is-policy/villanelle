@@ -785,6 +785,7 @@ impl Generator<'_> {
             let name = format!("rs{index}");
             let releasable = self.rng.chance(1, 2);
             out.push(Declaration::Resource(ResourceDecl {
+                kind: crate::typed::Kind::Must,
                 name: name.clone(),
                 on_fault_release: releasable,
                 line: 1,

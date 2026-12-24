@@ -513,8 +513,11 @@ Every type has one of three usage kinds, ordered `copy < drop < must`.
   as a field does. A promise and a future are neither `copy`, and a struct,
   a variant or `outcome⟨K⟩` does not contain itself in one.
 - **[T1a]** A type parameter has kind `must` and is not fault-releasable, unless
-  its bounds say otherwise. Generic code may do with a value only what the
-  bounds of its type allow.
+  its bounds say otherwise. A bound may name the kind `copy` or `drop`
+  (surface, [U29]). The type parameter has that kind then and is
+  fault-releasable ([T3]), and one of the kind `copy` is clonable
+  ([E-Build]). Generic code may do with a value only what the bounds of its
+  type allow.
 - **[T2]** Destroying a `drop` value runs no program code and is not observable,
   with one exception: where a future is destroyed, the holder of its promise
   finds it gone ([E-Give]). An implementation may destroy a `drop` value at
@@ -3083,3 +3086,4 @@ and what asked for it:
 | 22 December 2026 | Section 3 says what the bare call and the method form of `len`, `clone`, `count` and `trim` mean where the program declares the name. | A printed program could read back with another meaning (RS56, oracle 16.615). |
 | 22 December 2026 | Section 6.6 says that the conditions of the contracts of checked arithmetic state both alternatives, and the prelude writes them. | The contracts said nothing of `overflow`, nor of what a product and a quotient are, so no program could prove an overflow away (RC62, oracle 16.640). |
 | 22 December 2026 | [C4] refuses an outcome and a control of one name with different contracts, and says that a captured result never has the type of another outcome with the same alternatives. | The author's choice of that day (RS64, oracle 16.642). |
+| 24 December 2026 | [T1a] says what a bound on a kind gives a type parameter: the kind, and with it release by a fault and, under `copy`, a clone. | The clause left the place for it since 20 November, and the surface has such a bound now ([U29]; RS1, oracle 16.664). |

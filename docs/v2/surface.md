@@ -367,7 +367,7 @@ Decl      ::= import "path" as name
 Sig       ::= [⊢ Formula] ■ Contract [faults] [uses QName,*]
 Contract  ::= auto | QName | Entry (│ Entry)*
 Entry     ::= name [{ Field,* }] [⇐ Formula] | …QName
-TraitItem ::= type name | control name ( Param,* ) Sig
+TraitItem ::= type name [: Kind] | control name ( Param,* ) Sig
 ImplItem  ::= type name := Type | control name ( Param,* ) Sig {Body}
 Alts      ::= : Alt (│ Alt)*   |   one line for each, marked ├ and └
 Alt       ::= name [{ Field,* }] [↦ number]
@@ -376,7 +376,9 @@ Origin    ::= name | name . *                    the second for name : &~V (core
 Param     ::= name : Type | name : Callable
 Callable  ::= Type → Type | ( Type,* ) → Type | ( Type,* ) ■ CAlt (│ CAlt)*
 CAlt      ::= name [{ name : Type,* }]
-Generics  ::= < (name [: QName]),* >
+Generics  ::= < (name [: Bound]),* >
+Bound     ::= Kind | [Kind +] QName
+Kind      ::= copy | drop
 QName     ::= name (. name)*
 Type      ::= bool | uN | iN | usize | string | name [< Type,* >] | name . name
             | [ Type ] | Type ⇀ Type | & Type | &~ Type | tasks < QName >
@@ -428,7 +430,7 @@ Type      ::= bool | uN | iN | usize | string | name [< Type,* >] | name . name
   from v1. It names associated types and the signatures of controls, in which
   `self` is the implementing type. `implement t for τ` gives each associated
   type and a body for each control. A type parameter is bound by a trait in
-  `Generics`. In the scope of `name: t`, an associated type is written
+  `Generics`, by a kind, or by both ([U29]). In the scope of `name: t`, an associated type is written
   `name.item` and a control of the trait is called in the method form
   ([U12], [U20]). A control of a trait declares its effects like any other,
   and an implementation may use no more ([F3]).
@@ -959,7 +961,8 @@ block around it, because `d.a` implies that `d` ran ([K4]).
   a promise, or a struct, a variant, a vector, a map, a box or a cell with a
   component that does. A
   type parameter and an associated type do not count: a value of such a type
-  moves unmarked, like a `drop` value, although its kind is `must` ([T1a]).
+  moves unmarked, like a `drop` value, although its kind is `must` ([T1a])
+  where no bound says otherwise ([U29]).
   The mark shows where something that is known to need completing changes
   hands; in generic code nothing is known, and the call that instantiates it
   carries the mark (corpus, question Q19). So a slot whose declared type
@@ -1246,7 +1249,7 @@ the C interface it keeps the written one.
   ([T1a]), each associated type of a bound is another, and each control of a
   bound is a signature that every implementation meets ([U25]). Generic code
   may therefore move and borrow a value of a parameter type, and neither
-  drop nor clone one. A type parameter that the trait `iterator` bounds is
+  drop nor clone one, unless a bound names its kind ([U29]). A type parameter that the trait `iterator` bounds is
   a view struct instead, of the kind `drop`, since only views implement
   that trait ([U25]): its fields, which no program can name, are a shared
   and an exclusive borrow of its item, so that lending it reads and writes
@@ -1319,8 +1322,43 @@ the C interface it keeps the written one.
   where its trait and its type are ([U22]: each is `pub` in a file that
   another imports, declared in another file, or built in), and then each
   type it gives for an associated type names only `pub` declarations of its
-  file, as in v1. One rule is not in this draft: a bound on an associated
-  type (v1's `type item: clone`).
+  file, as in v1. The bound of an associated type is a kind ([U29]); v1's
+  `type item: clone` is not in this draft.
+- **[U29] A bound on a kind.** A type parameter may be bound by a kind, `copy`
+  or `drop`, alone or before a trait: `t: copy`, `order: drop + placed`. A
+  trait may bound an associated type by one: `type item: copy`. A type meets
+  `copy` where its kind is `copy`, and `drop` where its kind is `copy` or
+  `drop` ([T1]). Without such a bound a type parameter and an associated type
+  have the kind `must` ([T1a]).
+
+  A generic declaration is checked at types that have the kind of the bound
+  ([U24]), which are fault-releasable, as every type of these kinds is
+  ([T3]). What generic code may do with a value of one follows from the rules
+  that there are. With either bound it forgets the value, overwrites it and
+  holds it where it awaits ([TK4]). With `copy` it also reads the value where
+  it stands and uses it again, gives it to a function ([W5a]) and declares a
+  `copy struct` with a field of the type ([T1]). A value of a `copy` type has
+  a clone where it is no view ([E-Build]), so generic code may clone one, and
+  a vector of them. A bound gives nothing else. In particular such values are
+  not compared, since a float is `copy` and has no `=` ([C1]). A value still
+  moves without the mark `▾` ([U11]).
+
+  A type given for a parameter meets its bound. That holds for a written
+  type, for an inferred one ([U20]) and where generic code passes a type
+  parameter of its own on, which has the kind that its own bound says. The
+  type that an implementation gives for an associated type meets the bound
+  that the trait writes, and in the signatures of the trait's controls an
+  associated type has the kind of its bound, and `self` the kind `must`. The
+  error stands where the type is given, and names the parameter or the
+  associated type, its bound, and the kind that the type has.
+
+  A parameter that `iterator` bounds is a view, whose kind is `copy` or
+  `drop`. So `drop` before `iterator` adds nothing. With `copy` before it the
+  view of [U24] holds its shared borrow alone, so generic code may copy it,
+  and only a view without an exclusive borrow meets the bound.
+
+  `copy` and `drop` are no reserved words. In a bound each is the kind unless
+  a dot follows it, and no trait has one of them as its name.
 
 The rule [U14] is what keeps `forward` from absorbing a new alternative
 silently. A new alternative in a callee's own list has no entry in the caller
@@ -1780,3 +1818,4 @@ and what asked for it:
 | 22 December 2026 | [U6] says that a control comes before every built-in expression of its name in a bind and an assignment. | The author's choice of that day. For `cell`, `len`, `clone` and `count` it did, and for the conversions, `trim` and `is_scalar_boundary` it did not (RS59, oracle 16.642). |
 | 22 December 2026 | Section 4.1 lets a capture write its type. | The author's choice of that day. The reader took it, the grammar did not list it, and the formatter wrote what no reader takes (RS63, oracle 16.642). |
 | 22 December 2026 | Section 4.3 refuses an outcome and a control of one name with different contracts. | The author's choice of that day. A capture took the first outcome with the same fields, whatever its name (RS64, oracle 16.642). |
+| 24 December 2026 | [U29] is new: a kind, `copy` or `drop`, bounds a type parameter, alone or before a trait, and a trait bounds an associated type by one. [G11], [U11], [U24], [U25] and the grammar of section 4.1 name it. | The author's choice of that day, by the [proposal](kind-bounds-proposal.md). Generic code was written for a type that cannot be copied or dropped, whatever it was used at (RS1). |

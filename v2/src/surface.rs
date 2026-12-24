@@ -14,7 +14,7 @@ use crate::syntax::{
     Place, PlaceStep, Program, ResourceDecl, Selector, Statement, StructDecl, TRIM_METHOD, Unary,
     VariantConstructor, VariantDecl,
 };
-use crate::typed::{BorrowMode, Callable, CallableResult, FloatType, IntType, Type};
+use crate::typed::{BorrowMode, Callable, CallableResult, FloatType, IntType, Kind, Type};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
 use std::rc::Rc;
@@ -1801,7 +1801,9 @@ struct NameLayout {
 
 impl NameLayout {
     fn first<'n>(&self, name: &'n str) -> &'n str {
-        self.breaks.first().map_or(name, |&(end, _)| &name[..end])
+        self.breaks
+            .first()
+            .map_or(name, |&(end, _)| name[..end].trim_end())
     }
 
     /// The caller placed the first fragment. Continue from each written dot
@@ -1812,7 +1814,7 @@ impl NameLayout {
             lines.mark(source);
             let end = self.breaks.get(index + 1).map_or(name.len(), |&(at, _)| at);
             head.push_str(&" ".repeat(indent));
-            head.push_str(&name[offset..end]);
+            head.push_str(name[offset..end].trim_end());
         }
     }
 }
@@ -2540,8 +2542,8 @@ impl Parser {
         Ok(Type::Named(name))
     }
 
-    /// `< (name [: QName]),* >` after the name of a declaration, or nothing
-    /// ([U24]).
+    /// `< (name [: Bound]),* >` after the name of a declaration, or nothing
+    /// ([U24], [U29]).
     fn generics(&mut self) -> Result<Vec<Generic>, Error> {
         let mut out: Vec<Generic> = Vec::new();
         let mut open_break = self.line_break();
@@ -2569,16 +2571,14 @@ impl Parser {
             let colon_break = (self.peek() == &Tok::Colon)
                 .then(|| self.line_break())
                 .flatten();
-            let (bound, bound_layout) = if self.eat(&Tok::Colon) {
-                let start = self.pos;
-                let name = self.qname("U24", "a trait")?;
-                let layout = self.name_layout(start, &name);
-                (Some(name), layout)
+            let (kind, bound, bound_layout) = if self.eat(&Tok::Colon) {
+                self.bound()?
             } else {
-                (None, NameLayout::default())
+                (None, None, NameLayout::default())
             };
             out.push(Generic {
                 name,
+                kind,
                 bound,
                 name_break,
                 open_break: open_break.take(),
@@ -2591,6 +2591,66 @@ impl Parser {
             }
             self.expect(Tok::Comma, "U24", "`,` or `>`")?;
         }
+    }
+
+    /// `Bound ::= Kind | [Kind +] QName` ([U29]), with the line of each part
+    /// that begins one.
+    fn bound(&mut self) -> Result<(Option<Kind>, Option<String>, NameLayout), Error> {
+        let start = self.pos;
+        let kind = self.kind_bound();
+        let bound = if kind.is_none() || self.eat(&Tok::Plus) {
+            if kind.is_some() && self.peek_kind().is_some() {
+                return fail(self.line(), "U29", "a bound names one kind");
+            }
+            Some(self.qname("U24", "a trait")?)
+        } else {
+            None
+        };
+        if self.peek() == &Tok::Plus {
+            return fail(
+                self.line(),
+                "U29",
+                "a bound is a kind, a trait, or a kind before one trait: `copy + t`",
+            );
+        }
+        let mut layout = NameLayout {
+            start: (self.tokens[start - 1].line != self.tokens[start].line)
+                .then_some(self.tokens[start].line),
+            breaks: Vec::new(),
+        };
+        // The parts as `written_bound` writes them: a space on both sides of
+        // the `+`, and none at a dot.
+        let mut at = 0;
+        for pair in self.tokens[start..self.pos].windows(2) {
+            at += match &pair[0].tok {
+                Tok::Name(name) => name.len(),
+                _ => 1,
+            };
+            if pair[0].tok == Tok::Plus || pair[1].tok == Tok::Plus {
+                at += 1;
+            }
+            if pair[0].line != pair[1].line {
+                layout.breaks.push((at, pair[1].line));
+            }
+        }
+        Ok((kind, bound, layout))
+    }
+
+    /// The kind that the next token names in a bound: `copy` or `drop`,
+    /// which are no reserved words, where no dot follows ([U29]).
+    fn peek_kind(&self) -> Option<Kind> {
+        match self.peek() {
+            Tok::Name(word) if self.peek_next() != &Tok::Dot => bound_kind(word),
+            _ => None,
+        }
+    }
+
+    fn kind_bound(&mut self) -> Option<Kind> {
+        let kind = self.peek_kind();
+        if kind.is_some() {
+            self.advance();
+        }
+        kind
     }
 
     /// `< Type,* >` after the name of a generic struct or variant ([U24]).
@@ -5371,9 +5431,13 @@ enum TraitItem {
 #[derive(Clone, Debug)]
 struct AssociatedType {
     name: String,
+    /// The kind that a trait bounds it by ([U29]).
+    kind: Option<Kind>,
     value: Option<Type>,
     line: u32,
     name_break: Option<u32>,
+    colon_break: Option<u32>,
+    kind_break: Option<u32>,
     bind_break: Option<u32>,
     value_layout: NameLayout,
 }
@@ -5792,8 +5856,15 @@ enum Block {
     Implement,
 }
 
-/// A type parameter of a generic declaration, and the trait that bounds it
-/// ([G11], [U24]).
+/// The kind that `word` names in a bound ([U29]).
+fn bound_kind(word: &str) -> Option<Kind> {
+    [Kind::Copy, Kind::Drop]
+        .into_iter()
+        .find(|kind| kind.name() == word)
+}
+
+/// A type parameter of a generic declaration, and the kind and the trait that
+/// bound it ([G11], [U24], [U29]).
 #[derive(Clone, Debug)]
 struct Generic {
     /// On the first parameter, a written break before the opening angle.
@@ -5805,7 +5876,19 @@ struct Generic {
     /// A comma or closing angle starting its own continuation.
     end_break: Option<u32>,
     name: String,
+    kind: Option<Kind>,
     bound: Option<String>,
+}
+
+impl Generic {
+    /// The bound as the formatter writes it.
+    fn written_bound(&self) -> Option<String> {
+        match (self.kind, &self.bound) {
+            (Some(kind), Some(bound)) => Some(format!("{} + {bound}", kind.name())),
+            (Some(kind), None) => Some(kind.name().to_string()),
+            (None, bound) => bound.clone(),
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -6138,6 +6221,13 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
             parser.advance();
             if is_trait {
                 let name = parser.name("G11", "the name of a trait")?;
+                if bound_kind(&name).is_some() {
+                    return fail(
+                        line_no,
+                        "U29",
+                        format!("`{name}` names a kind in a bound, and no trait has the name"),
+                    );
+                }
                 let head = parser.declaration_head();
                 if parser.peek() != &Tok::End {
                     return fail(
@@ -6196,6 +6286,32 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
             parser.advance();
             let name_break = parser.line_break();
             let name = parser.name("G11", "the name of an associated type")?;
+            let mut kind = None;
+            let (mut colon_break, mut kind_break) = (None, None);
+            if parser.peek() == &Tok::Colon {
+                if block == Block::Implement {
+                    return fail(
+                        line_no,
+                        "U29",
+                        format!(
+                            "the trait bounds the type `{name}`, and an implementation gives it"
+                        ),
+                    );
+                }
+                colon_break = parser.line_break();
+                parser.advance();
+                kind_break = parser.line_break();
+                kind = parser.kind_bound();
+                if kind.is_none() {
+                    return fail(
+                        line_no,
+                        "U29",
+                        format!(
+                            "the associated type `{name}` is bound by a kind, `copy` or `drop`"
+                        ),
+                    );
+                }
+            }
             let bind_break = parser.line_break();
             let (value, value_layout) = if block == Block::Implement {
                 parser.expect(Tok::Bind, "G11", "`:=` and the type")?;
@@ -6211,9 +6327,12 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
             }
             decls.push(TopDecl::AssociatedType(AssociatedType {
                 name,
+                kind,
                 value,
                 line: line_no,
                 name_break,
+                colon_break,
+                kind_break,
                 bind_break,
                 value_layout,
             }));
@@ -6728,6 +6847,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                 ResourceDecl {
                     name,
                     on_fault_release,
+                    kind: Kind::Must,
                     line: line_no,
                 },
                 layout,
@@ -14103,6 +14223,13 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
             methods.push((index, made));
         }
     }
+    for (index, decl) in top_decls.iter().enumerate() {
+        if let TopDecl::Implement(implementation) = decl {
+            instances
+                .check_associated_kinds(implementation)
+                .map_err(|error| within_files(&files, index, error))?;
+        }
+    }
     let mut conformance = Vec::new();
     for (index, made) in methods {
         for (signature, control) in made {
@@ -14374,6 +14501,10 @@ fn make_instances(
         let program = Program { declarations: all };
         let resolved = resolve::resolve_with(&program, instances);
         if !instances.has_pending() {
+            #[cfg(debug_assertions)]
+            if let Ok(resolved) = &resolved {
+                instances.assert_kinds(resolved);
+            }
             return Ok((program, resolved.ok()));
         }
     }
@@ -15714,10 +15845,10 @@ fn generic_head(
                 0
             }
         };
-        let first = parameter
-            .bound
+        let written = parameter.written_bound();
+        let first = written
             .as_deref()
-            .map(|name| parameter.bound_layout.first(name));
+            .map(|bound| parameter.bound_layout.first(bound));
         let split_bound = parameter.bound_layout.start.is_some()
             || first.is_some_and(|bound| {
                 4 + if parameter.colon_break.is_some() {
@@ -15763,7 +15894,7 @@ fn generic_head(
             lines.continue_head(&mut head, parameter.bound_layout.start);
             head.push_str(bound);
         }
-        if let Some(bound) = &parameter.bound {
+        if let Some(bound) = &written {
             parameter.bound_layout.finish(bound, &mut head, lines, 4);
         }
         if parameter.end_break.is_some() || head.chars().count() + 1 > lines.width() {
@@ -16321,7 +16452,17 @@ fn format_trait_items(items: &[TraitItem], bodies: bool, lines: &mut FormatLines
             TraitItem::Type(item) => {
                 inner.mark(item.line);
                 let mut head = SignatureLines::new(&mut inner, "type".to_owned());
-                head.part(&item.name, item.name_break);
+                match item.kind {
+                    Some(kind) if item.colon_break.is_none() => {
+                        head.part(&format!("{}:", item.name), item.name_break);
+                        head.part(kind.name(), item.kind_break);
+                    }
+                    Some(kind) => {
+                        head.part(&item.name, item.name_break);
+                        head.pair(":", kind.name(), item.colon_break, item.kind_break);
+                    }
+                    None => head.part(&item.name, item.name_break),
+                }
                 if let Some(ty) = &item.value {
                     head.part(":=", item.bind_break);
                     head.qualified(&format_surface_type(ty), &item.value_layout);

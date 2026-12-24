@@ -12,7 +12,7 @@ use crate::syntax::{
     Program, ResourceDecl, Selector, Statement, StructDecl, TRIM_METHOD, Unary, VariantConstructor,
     VariantDecl,
 };
-use crate::typed::{BorrowMode, Callable, CallableResult, Choice, Type};
+use crate::typed::{BorrowMode, Callable, CallableResult, Choice, Kind, Type};
 use std::fmt;
 
 #[derive(Clone, Debug)]
@@ -972,6 +972,7 @@ impl Parser {
         Ok(ResourceDecl {
             name,
             on_fault_release,
+            kind: Kind::Must,
             line,
         })
     }

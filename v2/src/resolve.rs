@@ -808,8 +808,8 @@ impl Globals<'_> {
             Type::Bool | Type::Int(_) | Type::Float(_) | Type::String => true,
             Type::Struct(id, _) => self.structs[*id].clonable,
             Type::Variant(id, _) => self.variants[*id].clonable,
-            Type::Resource(_, _)
-            | Type::Outcome(_, _)
+            Type::Resource(id, _) => self.resources[*id].kind == Kind::Copy,
+            Type::Outcome(_, _)
             | Type::OutcomeNamed(_)
             | Type::Tasks(_, _)
             | Type::TasksNamed(_) => false,
@@ -941,8 +941,8 @@ impl Globals<'_> {
             Type::String | Type::Ref(BorrowMode::Exclusive, _) => Kind::Drop,
             Type::Struct(id, _) => self.structs[*id].kind,
             Type::Variant(id, _) => self.variants[*id].kind,
-            Type::Resource(_, _)
-            | Type::Outcome(_, _)
+            Type::Resource(id, _) => self.resources[*id].kind,
+            Type::Outcome(_, _)
             | Type::OutcomeNamed(_)
             | Type::Tasks(_, _)
             | Type::TasksNamed(_)
@@ -971,7 +971,7 @@ impl Globals<'_> {
             | Type::Future(_) => true,
             Type::Struct(id, _) => self.structs[*id].fault_releasable,
             Type::Variant(id, _) => self.variants[*id].fault_releasable,
-            Type::Resource(id, _) => self.resources[*id].on_fault_release,
+            Type::Resource(id, _) => self.resources[*id].is_fault_releasable(),
             Type::Outcome(id, _) => self.outcomes[*id].fault_releasable,
             Type::Vector(elem) | Type::Box(elem) | Type::Cell(elem) => {
                 self.is_fault_releasable(elem)
@@ -6868,6 +6868,7 @@ pub(crate) fn resolve_noting<'a>(
         globals.resources.push(ResourceDef {
             name: r.name.clone(),
             on_fault_release: r.on_fault_release,
+            kind: r.kind,
         });
     }
     // The reader has refused a second outcome of one name ([G2]).

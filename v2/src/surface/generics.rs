@@ -23,6 +23,11 @@
 //! The prelude declares one trait, `iterator` ([`ITERATOR_TRAIT`]), which
 //! only view structs implement, so that a type parameter it bounds is an
 //! abstract view in the abstract instance ([U24], [U25]).
+//!
+//! A bound can name a kind ([U29]). The abstract instance then stands at a
+//! type of that kind, and the type given at each use has to have it. The kind
+//! of a written type is asked for before `resolve` knows any
+//! ([`Instances::kind`]), so that the error stands where the type is given.
 
 use super::{ArmTarget, Error, Generic, ImplementDecl, SurfaceContract, SurfaceContractEntry};
 use super::{
@@ -31,7 +36,7 @@ use super::{
 };
 use crate::resolve;
 use crate::syntax::{Parameter, ResourceDecl, StructDecl};
-use crate::typed::{BorrowMode, CallableResult, Type};
+use crate::typed::{BorrowMode, CallableResult, Kind, Type};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -105,10 +110,12 @@ struct Made {
     pending: Vec<(TemplateId, Vec<Type>)>,
 }
 
-/// A trait: its associated types and the signatures of its controls ([G11]).
+/// A trait: its associated types, the kinds that bound them ([U29]), and the
+/// signatures of its controls ([G11]).
 #[derive(Clone, Debug)]
 struct Trait {
     types: Vec<String>,
+    kinds: HashMap<String, Kind>,
     controls: Vec<SurfaceControl>,
 }
 
@@ -126,7 +133,20 @@ pub(super) struct Instances {
     /// The associated types of each implementation, by its trait and its
     /// type ([U25]).
     implementations: BTreeMap<(String, Type), HashMap<String, Type>>,
+    /// What [T1] makes the kind of a declared type of: the least kind it can
+    /// have, and the types of its fields. A resource has none, and neither
+    /// has the type that stands for a type parameter.
+    kinds: HashMap<String, (Kind, Vec<Type>)>,
     made: RefCell<Made>,
+}
+
+/// The kinds of the types that meet the bound `asked`, for a message.
+fn within(asked: Kind) -> &'static str {
+    match asked {
+        Kind::Copy => "`copy`",
+        Kind::Drop => "`copy` or `drop`",
+        Kind::Must => "`copy`, `drop` or `must`",
+    }
 }
 
 /// The name of the instance of `template` at `arguments`, as the core writes
@@ -214,6 +234,7 @@ pub(super) fn take_templates(
                 .within(files[index].as_deref()));
             }
         }
+        instances.take_kind(decl);
         templates.push(instances.add(decl, index, surface_names));
     }
     Ok(templates)
@@ -419,6 +440,227 @@ struct TraitScope<'a> {
 }
 
 impl Instances {
+    /// Records what the kind of the type that `decl` declares is made of.
+    fn take_kind(&mut self, decl: &TopDecl) {
+        let of = |fields: &[Parameter]| fields.iter().map(|f| f.ty.clone()).collect();
+        let (name, least, fields) = match decl {
+            TopDecl::Struct(st, ..) if st.is_copy || st.is_view => {
+                (&st.name, Kind::Copy, of(&st.fields))
+            }
+            TopDecl::Struct(st, ..) => (&st.name, Kind::Drop, of(&st.fields)),
+            TopDecl::Variant(var) => (
+                &var.name,
+                if var.is_copy { Kind::Copy } else { Kind::Drop },
+                var.constructors
+                    .iter()
+                    .flat_map(|constructor| &constructor.ctor.fields)
+                    .map(|field| field.ty.clone())
+                    .collect(),
+            ),
+            TopDecl::Resource(resource, _) => (&resource.name, resource.kind, Vec::new()),
+            _ => return,
+        };
+        self.kinds.insert(name.clone(), (least, fields));
+    }
+
+    /// The kind of `ty` ([T1]), of a type as it is written or closed. A name
+    /// that no declaration has, which is refused where it is resolved, adds
+    /// nothing to it. Neither does an associated type of an implementation
+    /// that is not taken yet, so a kind that a use depends on is asked for
+    /// again once they all are ([`Instances::instantiate`],
+    /// [`Instances::check_associated_kinds`]).
+    fn kind(&self, ty: &Type) -> Kind {
+        let made = self.made.borrow();
+        let mut kind = Kind::Copy;
+        let mut seen = HashSet::new();
+        let mut instances = 0;
+        let mut pending = vec![ty.clone()];
+        while let Some(ty) = pending.pop() {
+            let least = match ty {
+                Type::Bool
+                | Type::Int(_)
+                | Type::Float(_)
+                | Type::Ref(BorrowMode::Shared, _)
+                | Type::Callable(_) => Kind::Copy,
+                Type::String | Type::Ref(BorrowMode::Exclusive, _) | Type::Future(_) => Kind::Drop,
+                Type::Outcome(..)
+                | Type::OutcomeNamed(_)
+                | Type::Tasks(..)
+                | Type::TasksNamed(_)
+                | Type::Promise(_) => Kind::Must,
+                Type::Vector(inner) | Type::Box(inner) | Type::Cell(inner) => {
+                    pending.push(*inner);
+                    Kind::Drop
+                }
+                Type::Map(key, value) => {
+                    pending.extend([*key, *value]);
+                    Kind::Drop
+                }
+                Type::Struct(_, name)
+                | Type::Variant(_, name)
+                | Type::Resource(_, name)
+                | Type::Named(name) => {
+                    if !seen.insert(name.clone()) {
+                        continue;
+                    }
+                    if let Some((template, arguments)) = made.of.get(&name) {
+                        instances += 1;
+                        self.instance_fields(template, arguments, &mut pending)
+                    } else if let Some((least, fields)) = self.kinds.get(&name) {
+                        pending.extend(fields.iter().cloned());
+                        *least
+                    } else {
+                        Kind::Copy
+                    }
+                }
+                Type::Applied(template, arguments) => {
+                    if !seen.insert(instance_name(&template, &arguments)) {
+                        continue;
+                    }
+                    instances += 1;
+                    self.instance_fields(&template, &arguments, &mut pending)
+                }
+            };
+            kind = kind.max(least);
+            // A type that holds more instances than a program can have is
+            // refused where they are made ([U24]).
+            if kind == Kind::Must || instances > MAX_INSTANCES {
+                break;
+            }
+        }
+        kind
+    }
+
+    /// Adds the types of the fields that the instance of the generic struct
+    /// or variant `template` at `arguments` has, and gives the least kind it
+    /// can have.
+    fn instance_fields(&self, template: &str, arguments: &[Type], pending: &mut Vec<Type>) -> Kind {
+        let (Some(id), Some((least, fields))) = (self.data.get(template), self.kinds.get(template))
+        else {
+            return Kind::Copy;
+        };
+        let mut map = HashMap::new();
+        for (generic, ty) in self.templates[id.0].generics.iter().zip(arguments) {
+            map.insert(generic.name.clone(), ty.clone());
+            if let Some(bound) = &generic.bound
+                && let Some(members) = self.implementations.get(&(bound.clone(), ty.clone()))
+            {
+                bind_members(&generic.name, members, &mut map);
+            }
+        }
+        for field in fields {
+            let mut field = field.clone();
+            // An error is that of the instance, where it is made.
+            if substitute(&mut field, &map, 0).is_ok() {
+                pending.push(field);
+            }
+        }
+        *least
+    }
+
+    /// The type given for each type parameter of `name` that a kind bounds
+    /// has it ([U29]).
+    fn check_kinds(&self, name: &str, generics: &[Generic], types: &[Type]) -> Result<(), String> {
+        for (generic, ty) in generics.iter().zip(types) {
+            if let Some(asked) = generic.kind {
+                let found = self.kind(ty);
+                if found > asked {
+                    return Err(format!(
+                        "the type parameter `{}` of `{name}` takes a type of the kind {}, and `{ty}` has the kind `{}`",
+                        generic.name,
+                        within(asked),
+                        found.name()
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Each instance that the written type `ty` names meets the bounds on
+    /// the kinds of its type parameters ([U29]).
+    fn check_written(&self, ty: &Type, line: u32) -> Result<(), Error> {
+        match ty {
+            Type::Applied(name, arguments) => {
+                for argument in arguments {
+                    self.check_written(argument, line)?;
+                }
+                let Some(id) = self.data.get(name.as_str()) else {
+                    return Ok(());
+                };
+                let template = &self.templates[id.0];
+                self.check_kinds(template.name(), &template.generics, arguments)
+                    .or_else(|message| fail(line, "U29", message))
+            }
+            Type::Vector(inner)
+            | Type::Ref(_, inner)
+            | Type::Box(inner)
+            | Type::Cell(inner)
+            | Type::Promise(inner)
+            | Type::Future(inner) => self.check_written(inner, line),
+            Type::Map(key, value) => {
+                self.check_written(key, line)?;
+                self.check_written(value, line)
+            }
+            Type::Callable(callable) => {
+                let mut callable = callable.clone();
+                for ty in callable.types_mut() {
+                    self.check_written(ty, line)?;
+                }
+                Ok(())
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// The type that `implementation` gives for each associated type that a
+    /// kind bounds has it ([U29]). Asked once every implementation is taken:
+    /// the kind of one may depend on what another gives.
+    pub(super) fn check_associated_kinds(
+        &self,
+        implementation: &ImplementDecl,
+    ) -> Result<(), Error> {
+        let trait_name = &implementation.trait_name;
+        let declared = &self.traits[trait_name];
+        let mut ty = implementation.ty.clone();
+        self.close_type(&mut ty, implementation.line)?;
+        let given = &self.implementations[&(trait_name.clone(), ty)];
+        for item in &implementation.items {
+            let TraitItem::Type(member) = item else {
+                continue;
+            };
+            let name = &member.name;
+            if let Some(&asked) = declared.kinds.get(name) {
+                let found = self.kind(&given[name]);
+                if found > asked {
+                    return fail(
+                        member.line,
+                        "U29",
+                        format!(
+                            "the associated type `{name}` of `{trait_name}` has the kind {}, and `{}` has the kind `{}`",
+                            within(asked),
+                            given[name],
+                            found.name()
+                        ),
+                    );
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// The kinds of the declared types that [`Instances::kind`] gives are
+    /// those that `resolve` computed.
+    #[cfg(debug_assertions)]
+    pub(super) fn assert_kinds(&self, program: &crate::typed::Program) {
+        let structs = program.structs.iter().map(|st| (&st.name, st.kind));
+        let variants = program.variants.iter().map(|var| (&var.name, var.kind));
+        let resources = program.resources.iter().map(|r| (&r.name, r.kind));
+        for (name, kind) in structs.chain(variants).chain(resources) {
+            assert_eq!(self.kind(&Type::Named(name.clone())), kind, "{name}");
+        }
+    }
+
     /// Takes `decl` as a template if it is generic, and says whether it is.
     fn add(
         &mut self,
@@ -477,11 +719,14 @@ impl Instances {
     ) -> Result<(), Error> {
         let trait_name = &declaration.name;
         let mut types: Vec<String> = Vec::new();
+        let mut kinds: HashMap<String, Kind> = HashMap::new();
         let mut controls: Vec<SurfaceControl> = Vec::new();
         for item in &declaration.items {
             match item {
                 TraitItem::Blank | TraitItem::Comment(_) => {}
-                TraitItem::Type(super::AssociatedType { name, line, .. }) => {
+                TraitItem::Type(super::AssociatedType {
+                    name, kind, line, ..
+                }) => {
                     if name == "self" {
                         return fail(
                             *line,
@@ -504,6 +749,9 @@ impl Instances {
                         );
                     }
                     types.push(name.clone());
+                    if let Some(kind) = kind {
+                        kinds.insert(name.clone(), *kind);
+                    }
                 }
                 TraitItem::Control(control) => {
                     let line = control.line;
@@ -545,6 +793,20 @@ impl Instances {
             types: Some(&types),
             names,
         };
+        // [U29]: in a signature an associated type has the kind of its bound,
+        // and `self` the kind `must`. Types of these kinds stand for them,
+        // for as long as the signatures are checked.
+        let stands = |name: &String| format!("‹{trait_name}.{name}›");
+        let this = "self".to_string();
+        let map: HashMap<String, Type> = types
+            .iter()
+            .chain([&this])
+            .map(|name| (name.clone(), Type::Named(stands(name))))
+            .collect();
+        for name in map.keys() {
+            let kind = kinds.get(name).copied().unwrap_or(Kind::Must);
+            self.kinds.insert(stands(name), (kind, Vec::new()));
+        }
         for control in &mut controls {
             if let SurfaceContract::Entries(entries) = &control.contract {
                 for entry in entries {
@@ -557,11 +819,23 @@ impl Instances {
                 }
             }
             signature_types(control, &mut |ty, line| {
-                self.walk_type(ty, line, Some(&scope))
+                self.walk_type(ty, line, Some(&scope))?;
+                let mut written = ty.clone();
+                replace_names(&mut written, &|name| Ok(map.get(name).cloned()))?;
+                self.check_written(&written, line)
             })?;
         }
-        self.traits
-            .insert(trait_name.clone(), Trait { types, controls });
+        for name in map.keys() {
+            self.kinds.remove(&stands(name));
+        }
+        self.traits.insert(
+            trait_name.clone(),
+            Trait {
+                types,
+                kinds,
+                controls,
+            },
+        );
         Ok(())
     }
 
@@ -765,18 +1039,29 @@ impl Instances {
         Ok(out)
     }
 
-    /// The bound of each type parameter of `name` that a trait bounds is
-    /// implemented for the type given for it ([U25]).
-    fn check_bounds(&self, name: &str, generics: &[Generic], types: &[Type]) -> Result<(), String> {
+    /// The type given for each type parameter of `template` meets its bound:
+    /// it has the kind ([U29]) and an implementation of the trait ([U25]).
+    fn check_bounds(
+        &self,
+        template: &Template,
+        types: &[Type],
+    ) -> Result<(), (&'static str, String)> {
+        let generics = &template.generics;
+        self.check_kinds(template.name(), generics, types)
+            .map_err(|message| ("U29", message))?;
+        let name = template.written_name();
         for (generic, ty) in generics.iter().zip(types) {
             if let Some(bound) = &generic.bound
                 && !self
                     .implementations
                     .contains_key(&(bound.clone(), ty.clone()))
             {
-                return Err(format!(
-                    "`{ty}` has no implementation of `{bound}`, which bounds the type parameter `{}` of `{name}`",
-                    generic.name
+                return Err((
+                    "U25",
+                    format!(
+                        "`{ty}` has no implementation of `{bound}`, which bounds the type parameter `{}` of `{name}`",
+                        generic.name
+                    ),
                 ));
             }
         }
@@ -787,14 +1072,15 @@ impl Instances {
     /// is checked once, against its bounds (section 4 of the core), whether
     /// or not anything uses it. Each type parameter `p` of `f` is the host
     /// resource `‹f.p›`, which has the kind `must` and is not
-    /// fault-releasable ([T1a]); a bound `t` of `p` has an implementation for
+    /// fault-releasable, unless its bound names another kind ([T1a], [U29]);
+    /// a bound `t` of `p` has an implementation for
     /// it, whose associated types `x` are resources `‹f.p.x›` and whose
     /// controls are host signatures: the trait's, with `self` and the
     /// associated types replaced. A parameter that `iterator` bounds is the
     /// view struct `‹f.p›` instead, of the kind `drop`: a shared and an
     /// exclusive borrow of its item, in fields that no program names, so
     /// that lending it reads and writes behind borrows as an implementation
-    /// may ([U24]). Gives the declarations of those types and the controls;
+    /// may ([U24]); under `copy` the shared one alone. Gives the declarations of those types and the controls;
     /// the instances are made as any other.
     pub(super) fn abstract_instances(
         &mut self,
@@ -805,7 +1091,7 @@ impl Instances {
         let mut witnesses = Vec::new();
         for id in ids {
             let template = &self.templates[id.0];
-            let name = template.name();
+            let name = &template.name().to_string();
             // The stand-in resources of two templates cannot be
             // shared, even when both declare the same parameter.
             let prefix = if !template.callable() && self.calls.contains_key(name) {
@@ -814,21 +1100,26 @@ impl Instances {
                 name.to_string()
             };
             let line = super::modules::line_of(&template.decl);
-            let mut arguments = Vec::with_capacity(template.generics.len());
-            for generic in &template.generics {
+            let generics = template.generics.clone();
+            let mut arguments = Vec::with_capacity(generics.len());
+            for generic in &generics {
                 let ty = Type::Named(format!("‹{prefix}.{}›", generic.name));
-                let resource = |name: String| {
-                    TopDecl::Resource(
+                let mut stand = |ty: &Type, kind: Option<Kind>| {
+                    let name = ty.to_string();
+                    let kind = kind.unwrap_or(Kind::Must);
+                    self.kinds.insert(name.clone(), (kind, Vec::new()));
+                    types.push(TopDecl::Resource(
                         ResourceDecl {
                             name,
                             on_fault_release: false,
+                            kind,
                             line,
                         },
                         Default::default(),
-                    )
+                    ));
                 };
                 if generic.bound.as_deref() != Some(ITERATOR) {
-                    types.push(resource(ty.to_string()));
+                    stand(&ty, generic.kind);
                 }
                 if let Some(bound) = &generic.bound {
                     let Some(declared) = self.traits.get(bound).cloned() else {
@@ -845,13 +1136,16 @@ impl Instances {
                     for member in &declared.types {
                         let member_type =
                             Type::Named(format!("‹{prefix}.{}.{member}›", generic.name));
-                        types.push(resource(member_type.to_string()));
+                        stand(&member_type, declared.kinds.get(member).copied());
                         map.insert(member.clone(), member_type);
                     }
                     if bound == ITERATOR {
                         let item = Box::new(map["item"].clone());
-                        let fields = ABSTRACT_FIELDS
+                        let fields: Vec<Parameter> = ABSTRACT_FIELDS
                             .iter()
+                            .filter(|(_, mode)| {
+                                generic.kind != Some(Kind::Copy) || *mode == BorrowMode::Shared
+                            })
                             .map(|&(field, mode)| Parameter {
                                 name: field.to_string(),
                                 ty: Type::Ref(mode, item.clone()),
@@ -866,7 +1160,9 @@ impl Instances {
                             fields,
                             line,
                         };
-                        types.push(TopDecl::Struct(view, Vec::new(), StructLayout::default()));
+                        let view = TopDecl::Struct(view, Vec::new(), StructLayout::default());
+                        self.take_kind(&view);
+                        types.push(view);
                     }
                     self.implementations
                         .insert((bound.clone(), ty.clone()), map.clone());
@@ -1044,7 +1340,9 @@ impl Instances {
     }
 
     fn close_type(&self, ty: &mut Type, line: u32) -> Result<(), Error> {
-        self.walk_type(ty, line, None)
+        let written = ty.clone();
+        self.walk_type(ty, line, None)?;
+        self.check_written(&written, line)
     }
 
     /// [U24] Check type arguments in a trait too. Its parameters
@@ -1208,7 +1506,9 @@ impl Instances {
             if names_parameter(&instance, &parameters, false) {
                 continue;
             }
-            self.close_type(&mut instance, line)?;
+            // The kinds are the declaration's to answer for, not the call's:
+            // they are checked in its instance ([U29]).
+            self.walk_type(&mut instance, line, None)?;
             **ty = instance;
         }
         Ok(())
@@ -1224,10 +1524,9 @@ impl Instances {
         template: &Template,
         arguments: &[Type],
     ) -> Result<(TopDecl, Bounds), Error> {
-        let template_name = template.written_name();
         let mut decl = template.decl.clone();
-        if let Err(message) = self.check_bounds(template_name, &template.generics, arguments) {
-            return fail(super::modules::line_of(&decl), "U25", message);
+        if let Err((clause, message)) = self.check_bounds(template, arguments) {
+            return fail(super::modules::line_of(&decl), clause, message);
         }
         let mut map: HashMap<String, Type> = HashMap::new();
         let mut bounds = Vec::new();
@@ -1541,9 +1840,7 @@ impl resolve::Instances for Instances {
                 }
             }
         }
-        if let Err(message) = self.check_bounds(name, &template.generics, &types) {
-            return Err(("U25", message));
-        }
+        self.check_bounds(template, &types)?;
         Ok(self.need(id, types))
     }
 

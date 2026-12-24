@@ -6,7 +6,7 @@
 //! core.
 
 use crate::int::Int;
-use crate::typed::{BorrowMode, Choice, Type};
+use crate::typed::{BorrowMode, Choice, Kind, Type};
 use std::fmt::Write;
 
 #[derive(Clone, Debug, Default)]
@@ -71,6 +71,10 @@ pub struct OutcomeDecl {
 pub struct ResourceDecl {
     pub name: String,
     pub on_fault_release: bool,
+    /// `must`, but for the resource that stands for a type parameter whose
+    /// bound names a kind ([T1a]). No program writes one, and it is only
+    /// checked.
+    pub kind: Kind,
     pub line: u32,
 }
 

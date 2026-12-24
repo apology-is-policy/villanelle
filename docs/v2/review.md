@@ -10424,7 +10424,9 @@ workarounds until phase 5.
   item where code for one `copy` type would copy it, and the heap of the library takes
   up to 1.64 times the time of a heap for one type (oracle, section 16.219). On
   24 December 2026 the author accepted the [proposal](kind-bounds-proposal.md) of two
-  bounds, `copy` and `drop`. Neither is in the language yet.
+  bounds, `copy` and `drop`. The language has both since that day ([U29] of the
+  surface, oracle section 16.664). Generic code makes no promise under one yet, and
+  the heap is as it was.
 - **Questions for the author:** proposals 1A and 1B of
   [the comparison](rattle-proposals.md), which are to be asked when the work on them is
   scheduled.

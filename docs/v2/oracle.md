@@ -24944,3 +24944,39 @@ Writing the oracle asked four questions of the core, which section 12 of the
 [core](core.md) records with the answers: the order of `∧` and `∨`, a
 function call inside a formula, an assignment to a name without a slot, and
 the type of an integer literal.
+
+### 16.664 A bound on a kind, 24 December 2026
+
+A type parameter takes a bound on its kind now, `copy` or `drop`, alone or before a trait, and a trait may bound an
+associated type so ([U29] of the surface, by the [proposal](kind-bounds-proposal.md) that the author accepted that day).
+
+**The type that stands for a parameter.** A generic declaration is checked at a host resource for each of its type
+parameters (section 16.13). A resource has a kind in the typed core now (`ResourceDef::kind`). It is `must`, except where
+the resource stands for a parameter or an associated type under a bound. The rest follows from the rules: what the
+checker asks of the kind ([O2] to [O5]), of a release at an `await` or a fault ([T3], [TK4], [F2]), and what `resolve`
+asks (a `copy struct`, a parameter of a function, a clone). No program writes such a resource, and none is run. A struct
+was the other way to make one, and it would have had an equality and a clone that the bound does not give.
+
+A parameter under `copy + iterator` is an abstract view with its shared borrow alone, which makes the view `copy`. One
+under `drop + iterator` is the view that `iterator` alone gives.
+
+**The type that is given.** `resolve` knows the kinds of all types once the program is whole, and an instance is named
+before that. So the reader works out the kind of a written type itself (`Instances::kind`), from the fields of the
+declared types and the arguments of each instance. A use is refused on its own line, before anything else is said of the
+instance. In a debug build both computations are compared for every type of every program that is read
+(`Instances::assert_kinds`), so each test that reads a program compares them.
+
+One order mattered. The type that an implementation gives can hold an associated type of another implementation, which
+stands later in the file. The kinds of associated types are therefore asked for when all implementations are known.
+
+**What the bound does not do.** Neither equality nor a control comes with it. A control of a trait is no function of its
+receiver for the checker ([I10] of the [fact logic](facts.md)), and that stays so when the receiver is `copy`: an
+implementation may `run` tasks, whose turns decide the answer. `v2/tests/kind_bounds.rs` has such an implementation, with
+one run in which two calls answer alike and one in which they do not.
+
+**Tests.** `v2/tests/kind_bounds.rs`. Five things that a bound gives (to forget a value, to overwrite one, to hold one at
+an `await`, to use one twice, to read one where it stands) are each tried without a bound, under `drop` and under `copy`.
+Where the bound suffices, the runs end, the checker accepts and the kernel validates. Where it does not, the generic code
+is refused at the abstract type, and a use at a type of the larger kind is stuck, in the state that the clause is there
+for. The other tests hold the refusal at each place that gives a type, the associated types, `iterator`, the names of the
+kinds, a bound from another file, and the formatter.

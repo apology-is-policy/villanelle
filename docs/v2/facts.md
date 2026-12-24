@@ -347,7 +347,10 @@ piece of program text denotes at a statement.
 - **[I10] Pure operations.** An operation is **pure** when its set of effects
   is empty, whether declared or inferred ([F3]), it is not `async`, no `run`
   occurs in its body, in the body of a control it calls, or in a named boundary
-  it supervises, and no resource type occurs in its parameters or payloads,
+  it supervises, and no resource type occurs in its parameters or payloads
+  (a type parameter counts as one, whatever kind its bounds name: the
+  implementation that an instance calls may `run` a control, which the
+  signature in the capability does not tell),
   and no type there holds a cell (core, [W16]): what an operation does with a
   cell it is given depends on the contents, of which no term speaks ([S3]),
   and none holds a promise or a future (core, [W17]): what `give` selects
@@ -1668,3 +1671,8 @@ it.
     call written out was refused at the limit of [J6] (finding RC60). No rule
     changes, and an answer other than the limit is what it was. A report can
     name another number of a counterexample.
+51. **24 December 2026, [I10]: a type parameter counts as a resource type.** The
+    checker has taken it for one since generic code is checked at a resource,
+    and the clause did not say so. It matters now that a bound can make the
+    parameter `copy` ([U29] of the surface): an implementation may `run` a
+    control, so two calls with equal arguments can answer differently.
