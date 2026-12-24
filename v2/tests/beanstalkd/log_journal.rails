@@ -52,7 +52,7 @@ pub control send(
     key: jobs.ticket, now: i64, data: &[u8]
 ) ■ seen {tag: u8, id: u64, number: u32, errors: usize}
     uses clock.read, file.write
-│ Δ active.finish(common, group, key, now, data)
+│ Δ active.finish(common, group, key, now, clone(data))
 │ ├ inserted {id} → ■ seen {0, id, 0, 0}
 │ ├ missing       → ■ seen {6, 0, 0, 0}
 │ ├ overflow      → ■ seen {7, 0, 0, 0}

@@ -29,7 +29,7 @@ pub control later(delay: u32, at: i64)
 │ ├ missing               → ■ broken
 │ └ inconsistent          → ■ broken
 │ ~bytes: [u8] := [11]
-│ Δ session.finish(common, a, 43, bytes)
+│ Δ session.finish(common, a, 43, clone(bytes))
 │ ├ inserted {id} → ? id ≠ 1 → ■ broken
 │ ├ overflow      → ■ broken
 │ ├ missing       → ■ broken
@@ -70,7 +70,7 @@ pub control failed(overflow: bool)
 │ Δ session.begin(common, 3, 1, 6, 8): issued {a} │ no_ids → ■ broken │ inconsistent → ■ broken
 │ data: [u8] := [8]
 │ ? overflow →
-│ ┆ Δ session.finish(common, a, i64.max, data)
+│ ┆ Δ session.finish(common, a, i64.max, clone(data))
 │ ┆ ├ inserted     → ■ broken
 │ ┆ ├ overflow
 │ ┆ ├ missing      → ■ broken
@@ -79,7 +79,7 @@ pub control failed(overflow: bool)
 │ ┆ Δ session.discard(common, a): discarded │ missing → ■ broken
 │ Δ session.begin(common, 4, 2, 6, 8): issued {b} │ no_ids → ■ broken │ inconsistent → ■ broken
 │ Δ session.discard(common, a): discarded → ■ broken │ missing
-│ Δ session.finish(common, a, 11, data)
+│ Δ session.finish(common, a, 11, clone(data))
 │ ├ inserted     → ■ broken
 │ ├ overflow     → ■ broken
 │ ├ missing

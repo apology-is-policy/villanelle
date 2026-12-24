@@ -184,7 +184,7 @@ pub control begin_on(
 ╵
 
 pub control finish(
-    common: &cell<queue>, key: jobs.ticket, now: i64, data: &[u8]
+    common: &cell<queue>, key: jobs.ticket, now: i64, data: [u8]
 ) ■ inserted {id: u64} │ overflow │ missing │ inconsistent
 │ q: &~queue := ~open(common)
 │ Δ storage(q): valid │ inconsistent → ■ inconsistent
@@ -192,7 +192,7 @@ pub control finish(
 │ ├ found {slot}
 │ ├ missing      → ■ missing
 │ └ inconsistent → ■ inconsistent
-│ Δ store.finish(~q.pool, ~q.tubes.states[slot], key, now, clone(data))
+│ Δ store.finish(~q.pool, ~q.tubes.states[slot], key, now, data)
 │ ├ inserted {stored} →
 │ │ ┆ Δ refresh(~q, slot): updated → ■ inserted {stored.id} │ inconsistent → ■ inconsistent
 │ ├ overflow     → ■ overflow
