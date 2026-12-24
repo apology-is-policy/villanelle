@@ -2358,7 +2358,7 @@ fn a_map_past_one_leaf_is_a_counted_b_plus_tree_in_compiled_code_16_45() {
         let word = if bits == 32 { "i32" } else { "i64" };
         for (shape, present) in [
             (
-                format!("type {{ ptr, {word}, {word}, {word}, [32 x i32], [33 x ptr]"),
+                format!("type {{ {word}, {word}, ptr, {word}, [32 x i32], [33 x ptr]"),
                 true,
             ),
             (format!("%small = icmp ult {word} %len, 64"), true),
