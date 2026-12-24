@@ -1,0 +1,403 @@
+import "../../applications/beanstalkd/activity.rails" as activity
+import "../../applications/beanstalkd/held.rails" as held
+import "../../applications/beanstalkd/prompt.rails" as prompt
+import "../../applications/beanstalkd/session.rails" as session
+import "../../applications/beanstalkd/tube_choice.rails" as choice
+import "../../applications/beanstalkd/wait.rails" as wait
+import "../../applications/beanstalkd/wait_hall.rails" as hall
+import "../../applications/beanstalkd/wait_room.rails" as room
+import "../../applications/beanstalkd/waiting_rows.rails" as rows
+
+┄ Priority zero puts nothing. The body is the job's own number.
+control post(common: &cell<session.queue>, slot: usize, pri: u32, late: bool, now: i64)
+    ■ posted │ broken
+│ ? pri = 0 → ■ posted
+│ Δ session.begin_on(common, slot, pri, ? late → 60 │ 0, 4, now)
+│ ├ issued {job}
+│ ├ no_ids       → ■ broken
+│ └ inconsistent → ■ broken
+│ body: u8 := ? job.id < 10 → u8(job.id) │ 0
+│ Δ session.finish(common, job, now, [body])
+│ ├ inserted
+│ ├ missing      → ■ broken
+│ ├ overflow     → ■ broken
+│ └ inconsistent → ■ broken
+│ ■ posted
+╵
+
+control watch(common: &cell<session.queue>, table: &cell<rows.table>, key: room.ticket)
+    ■ ready │ broken
+│ Δ choice.watch(common, table, key, "red"): made │ inconsistent → ■ broken
+│ Δ choice.watch(common, table, key, "blue"): made │ inconsistent → ■ broken
+│ ■ ready
+╵
+
+control enter(
+    common: &cell<session.queue>, table: &cell<rows.table>, key: room.ticket,
+    member: &~activity.roles, book: &~held.ledger, now: i64
+) ■ waits │ broken
+│ Δ hall.start(common, table, key, ~member, ~book, now, wait.patience.forever)
+│ ├ queued        → ■ waits
+│ ├ deadline_soon → ■ broken
+│ ├ overflow      → ■ broken
+│ └ inconsistent  → ■ broken
+╵
+
+┄ Another worker stands in the line of one tube only.
+control stand(common: &cell<session.queue>, table: &cell<rows.table>, slot: usize, now: i64)
+    ■ waits {member: activity.roles, key: room.ticket, book: held.ledger} │ broken
+│ Δ hall.join(common, table): joined {~member, key} │ full → ■ broken │ inconsistent → ■ broken
+│ Δ watch(common, table, key): ready │ broken → ■ broken
+│ ? slot ≠ 0 → Δ choice.ignore(common, table, key, "default"): made │ inconsistent → ■ broken
+│ ? slot ≠ 1 → Δ choice.ignore(common, table, key, "red"): made │ inconsistent → ■ broken
+│ ? slot ≠ 2 → Δ choice.ignore(common, table, key, "blue"): made │ inconsistent → ■ broken
+│ Δ held.create(key.owner): made {~book}
+│ Δ enter(common, table, key, ~member, ~book, now): waits │ broken → ■ broken
+│ ■ waits {member, key, book}
+╵
+
+┄ A refused request changes nothing: the ledger of another
+┄ worker, a seat that nobody has, and a worker already in line.
+┄ That one has parked its ledger, so it brings an empty one.
+control refuse(
+    common: &cell<session.queue>, table: &cell<rows.table>, key: room.ticket,
+    member: &~activity.roles, book: &~held.ledger, mode: u8, now: i64
+) ■ refused │ broken
+│ ? mode = 1 →
+│ ┆ Δ held.create(key.owner +% 1): made {~strange}
+│ ┆ Δ prompt.take(common, table, key, ~member, ~strange, now)
+│ ┆ ├ reserved     → ■ broken
+│ ┆ ├ none         → ■ broken
+│ ┆ └ inconsistent → ■ refused
+│ ? mode = 2 →
+│ ┆ Δ prompt.take(common, table, room.ticket {key.client, 0}, ~member, ~book, now)
+│ ┆ ├ reserved     → ■ broken
+│ ┆ ├ none         → ■ broken
+│ ┆ └ inconsistent → ■ refused
+│ Δ enter(common, table, key, ~member, ~book, now): waits │ broken → ■ broken
+│ Δ held.create(key.owner): made {~another}
+│ t: Δ prompt.take(common, table, key, ~member, ~another, now)
+│ ├ reserved
+│ ├ none
+│ └ inconsistent
+│ Δ hall.retrieve(common, table, key, ~book): returned │ inconsistent → ■ broken
+╞═ t.inconsistent: ■ refused
+│ ■ broken
+╵
+
+control attempt(
+    common: &cell<session.queue>, table: &cell<rows.table>,
+    red: u32, blue: u32, own: u32, late: u8, paused: u8, lined: u8, halted: bool, mode: u8, now: i64
+)
+    ■ took {jobs: u64, tubes: usize, cursors: usize, worker: bool}
+    ■ broken
+│ Δ hall.join(common, table): joined {~member, key} │ full → ■ broken │ inconsistent → ■ broken
+│ Δ watch(common, table, key): ready │ broken → ■ broken
+│ Δ held.create(key.owner): made {~book}
+│ ~other_member := member
+│ ~other := key
+│ Δ held.create(key.owner): made {~other_book}
+│ ? lined ≠ 0 →
+│ ┆ Δ stand(common, table, usize(lined -| 1), now)
+│ ┆ ├ waits {m, k, b} →
+│ ┆ │ ┆ other_member ← m
+│ ┆ │ ┆ other ← k
+│ ┆ │ ┆ other_book ← b
+│ ┆ └ broken → ■ broken
+│ Δ post(common, 1, red, late = 2, now): posted │ broken → ■ broken
+│ Δ post(common, 2, blue, late = 3, now): posted │ broken → ■ broken
+│ Δ post(common, 0, own, late = 1, now): posted │ broken → ■ broken
+│ ~slot: usize := 0
+│ ↻ pausing
+│ ║ ? slot = 3 → □
+│ ║ ? paused = 4 ∨ usize(paused) = slot +% 1 →
+│ ║ ┆ Δ session.pause_on(common, slot, now, 60)
+│ ║ ┆ ├ paused
+│ ║ ┆ ├ overflow     → ■ broken
+│ ║ ┆ └ inconsistent → ■ broken
+│ ║ slot ← slot +% 1
+│ ║ ↑ pausing
+│ ? mode ≠ 0 →
+│ ┆ Δ refuse(common, table, key, ~member, ~book, mode, now): refused │ broken → ■ broken
+│ ? halted → Δ session.halt(common): stopped
+│ ~jobs: u64 := 0
+│ ~tubes: usize := 0
+│ ↻ more(left: u8 := 4)
+│ ║ ? left = 0 → ■ broken
+│ ║ Δ prompt.take(common, table, key, ~member, ~book, now)
+│ ║ ├ reserved {message, until, number}
+│ ║ ├ none         → □
+│ ║ └ inconsistent → ■ broken
+│ ║ ? until ≠ now +% 4000000000 ∨ len(message.data) ≠ 1 → ■ broken
+│ ║ id := u64(message.data[0])
+│ ║ ? message.header ≠ "RESERVED {id} 1\r\n" → ■ broken
+│ ║ jobs ← jobs *% 10 +% id
+│ ║ tubes ← tubes *% 10 +% number
+│ ║ ↑ more(left -| 1)
+│ ~cursors: usize := 0
+│ t: &~rows.table := ~open(table)
+│ ∀ line ∈ t.seats.lists.lines
+│ ║ cursors ← cursors *% 10 +% line.cursor
+│ worker := member.worker
+│ ? lined ≠ 0 →
+│ ┆ Δ hall.retrieve(common, table, other, ~other_book): returned │ inconsistent → ■ broken
+│ ┆ Δ hall.depart(common, table, other_member, other, ~other_book)
+│ ┆ ├ left
+│ ┆ └ inconsistent → ■ broken
+│ Δ hall.depart(common, table, member, key, ~book): left │ inconsistent → ■ broken
+│ ■ took {jobs, tubes, cursors, worker}
+╵
+
+pub control trial(
+    red: u32, blue: u32, own: u32, late: u8, paused: u8, lined: u8, halted: bool, mode: u8, now: i64
+)
+    ■ took {jobs: u64, tubes: usize, cursors: usize, worker: bool}
+    ■ broken
+│ Δ session.create(): made {common}
+│ Δ hall.create(): made {table}
+│ r: Δ attempt(common, table, red, blue, own, late, paused, lined, halted, mode, now)
+│ ├ took {jobs, tubes, cursors, worker}
+│ └ broken
+│ Δ hall.close(common, ▾table): closed │ inconsistent → ■ broken
+╞═ r.broken: ■ broken
+│ ■ took {jobs, tubes, cursors, worker}
+╵
+
+//! run trial(0, 0, 0, 0, 0, 0, false, 0, 1) => done took {0, 0, 0, false}
+//! run trial(0, 0, 0, 0, 1, 0, false, 0, 1) => done took {0, 0, 0, false}
+//! run trial(0, 0, 0, 0, 2, 0, false, 0, 1) => done took {0, 0, 0, false}
+//! run trial(0, 0, 0, 0, 3, 0, false, 0, 1) => done took {0, 0, 0, false}
+//! run trial(0, 0, 0, 0, 4, 0, false, 0, 1) => done took {0, 0, 0, false}
+//! run trial(0, 0, 0, 1, 0, 0, false, 0, 1) => done took {0, 0, 0, false}
+//! run trial(0, 0, 0, 1, 1, 0, false, 0, 1) => done took {0, 0, 0, false}
+//! run trial(0, 0, 0, 1, 3, 0, false, 0, 1) => done took {0, 0, 0, false}
+//! run trial(0, 0, 0, 2, 0, 0, false, 0, 1) => done took {0, 0, 0, false}
+//! run trial(0, 0, 0, 2, 2, 0, false, 0, 1) => done took {0, 0, 0, false}
+//! run trial(0, 0, 0, 2, 4, 0, false, 0, 1) => done took {0, 0, 0, false}
+//! run trial(0, 0, 0, 3, 0, 0, false, 0, 1) => done took {0, 0, 0, false}
+//! run trial(0, 0, 0, 3, 1, 0, false, 0, 1) => done took {0, 0, 0, false}
+//! run trial(0, 0, 0, 3, 3, 0, false, 0, 1) => done took {0, 0, 0, false}
+//! run trial(0, 0, 0, 0, 0, 1, false, 0, 2000000000) => done took {0, 0, 0, false}
+//! run trial(0, 0, 0, 0, 1, 1, false, 0, 2000000000) => done took {0, 0, 0, false}
+//! run trial(0, 0, 0, 0, 2, 1, false, 0, 2000000000) => done took {0, 0, 0, false}
+//! run trial(0, 0, 0, 0, 3, 1, false, 0, 2000000000) => done took {0, 0, 0, false}
+//! run trial(0, 0, 0, 0, 0, 2, false, 0, 2000000000) => done took {0, 0, 0, false}
+//! run trial(0, 0, 0, 0, 1, 2, false, 0, 2000000000) => done took {0, 0, 0, false}
+//! run trial(0, 0, 0, 0, 2, 2, false, 0, 2000000000) => done took {0, 0, 0, false}
+//! run trial(0, 0, 0, 0, 3, 2, false, 0, 2000000000) => done took {0, 0, 0, false}
+//! run trial(0, 0, 0, 0, 0, 3, false, 0, 2000000000) => done took {0, 0, 0, false}
+//! run trial(0, 0, 0, 0, 1, 3, false, 0, 2000000000) => done took {0, 0, 0, false}
+//! run trial(0, 0, 0, 0, 2, 3, false, 0, 2000000000) => done took {0, 0, 0, false}
+//! run trial(0, 0, 0, 0, 3, 3, false, 0, 2000000000) => done took {0, 0, 0, false}
+//! run trial(0, 0, 0, 0, 0, 0, true, 0, 1) => done took {0, 0, 0, false}
+//! run trial(0, 0, 0, 0, 0, 2, true, 0, 1) => done took {0, 0, 0, false}
+//! run trial(0, 0, 0, 0, 0, 0, false, 1, 1) => done took {0, 0, 0, false}
+//! run trial(0, 0, 0, 0, 2, 3, false, 1, 2000000000) => done took {0, 0, 0, false}
+//! run trial(0, 0, 0, 0, 0, 0, false, 2, 1) => done took {0, 0, 0, false}
+//! run trial(0, 0, 0, 0, 2, 3, false, 2, 2000000000) => done took {0, 0, 0, false}
+//! run trial(0, 0, 0, 0, 0, 0, false, 3, 1) => done took {0, 0, 0, true}
+//! run trial(0, 0, 0, 0, 2, 3, false, 3, 2000000000) => done took {0, 0, 0, true}
+//! run trial(5, 3, 0, 0, 0, 0, false, 0, 1) => done took {21, 32, 11, true}
+//! run trial(5, 3, 0, 0, 1, 0, false, 0, 1) => done took {21, 32, 11, true}
+//! run trial(5, 3, 0, 0, 2, 0, false, 0, 1) => done took {2, 3, 1, true}
+//! run trial(5, 3, 0, 0, 3, 0, false, 0, 1) => done took {1, 2, 10, true}
+//! run trial(5, 3, 0, 0, 4, 0, false, 0, 1) => done took {0, 0, 0, false}
+//! run trial(5, 3, 0, 1, 0, 0, false, 0, 1) => done took {21, 32, 11, true}
+//! run trial(5, 3, 0, 1, 1, 0, false, 0, 1) => done took {21, 32, 11, true}
+//! run trial(5, 3, 0, 1, 3, 0, false, 0, 1) => done took {1, 2, 10, true}
+//! run trial(5, 3, 0, 2, 0, 0, false, 0, 1) => done took {2, 3, 1, true}
+//! run trial(5, 3, 0, 2, 2, 0, false, 0, 1) => done took {2, 3, 1, true}
+//! run trial(5, 3, 0, 2, 4, 0, false, 0, 1) => done took {0, 0, 0, false}
+//! run trial(5, 3, 0, 3, 0, 0, false, 0, 1) => done took {1, 2, 10, true}
+//! run trial(5, 3, 0, 3, 1, 0, false, 0, 1) => done took {1, 2, 10, true}
+//! run trial(5, 3, 0, 3, 3, 0, false, 0, 1) => done took {1, 2, 10, true}
+//! run trial(5, 3, 0, 0, 0, 1, false, 0, 2000000000) => done took {21, 32, 11, true}
+//! run trial(5, 3, 0, 0, 1, 1, false, 0, 2000000000) => done took {21, 32, 11, true}
+//! run trial(5, 3, 0, 0, 2, 1, false, 0, 2000000000) => done took {2, 3, 1, true}
+//! run trial(5, 3, 0, 0, 3, 1, false, 0, 2000000000) => done took {1, 2, 10, true}
+//! run trial(5, 3, 0, 0, 0, 2, false, 0, 2000000000) => done took {2, 3, 1, true}
+//! run trial(5, 3, 0, 0, 1, 2, false, 0, 2000000000) => done took {2, 3, 1, true}
+//! run trial(5, 3, 0, 0, 2, 2, false, 0, 2000000000) => done took {2, 3, 1, true}
+//! run trial(5, 3, 0, 0, 3, 2, false, 0, 2000000000) => done took {0, 0, 0, false}
+//! run trial(5, 3, 0, 0, 0, 3, false, 0, 2000000000) => done took {0, 0, 0, false}
+//! run trial(5, 3, 0, 0, 1, 3, false, 0, 2000000000) => done took {0, 0, 0, false}
+//! run trial(5, 3, 0, 0, 2, 3, false, 0, 2000000000) => done took {0, 0, 0, false}
+//! run trial(5, 3, 0, 0, 3, 3, false, 0, 2000000000) => done took {1, 2, 10, true}
+//! run trial(5, 3, 0, 0, 0, 0, true, 0, 1) => done took {0, 0, 0, false}
+//! run trial(5, 3, 0, 0, 0, 2, true, 0, 1) => done took {0, 0, 0, false}
+//! run trial(5, 3, 0, 0, 0, 0, false, 1, 1) => done took {21, 32, 11, true}
+//! run trial(5, 3, 0, 0, 2, 3, false, 1, 2000000000) => done took {0, 0, 0, false}
+//! run trial(5, 3, 0, 0, 0, 0, false, 2, 1) => done took {21, 32, 11, true}
+//! run trial(5, 3, 0, 0, 2, 3, false, 2, 2000000000) => done took {0, 0, 0, false}
+//! run trial(5, 3, 0, 0, 0, 0, false, 3, 1) => done took {21, 32, 11, true}
+//! run trial(5, 3, 0, 0, 2, 3, false, 3, 2000000000) => done took {0, 0, 0, true}
+//! run trial(3, 3, 3, 0, 0, 0, false, 0, 1) => done took {123, 231, 111, true}
+//! run trial(3, 3, 3, 0, 1, 0, false, 0, 1) => done took {12, 23, 11, true}
+//! run trial(3, 3, 3, 0, 2, 0, false, 0, 1) => done took {23, 31, 101, true}
+//! run trial(3, 3, 3, 0, 3, 0, false, 0, 1) => done took {13, 21, 110, true}
+//! run trial(3, 3, 3, 0, 4, 0, false, 0, 1) => done took {0, 0, 0, false}
+//! run trial(3, 3, 3, 1, 0, 0, false, 0, 1) => done took {12, 23, 11, true}
+//! run trial(3, 3, 3, 1, 1, 0, false, 0, 1) => done took {12, 23, 11, true}
+//! run trial(3, 3, 3, 1, 3, 0, false, 0, 1) => done took {1, 2, 10, true}
+//! run trial(3, 3, 3, 2, 0, 0, false, 0, 1) => done took {23, 31, 101, true}
+//! run trial(3, 3, 3, 2, 2, 0, false, 0, 1) => done took {23, 31, 101, true}
+//! run trial(3, 3, 3, 2, 4, 0, false, 0, 1) => done took {0, 0, 0, false}
+//! run trial(3, 3, 3, 3, 0, 0, false, 0, 1) => done took {13, 21, 110, true}
+//! run trial(3, 3, 3, 3, 1, 0, false, 0, 1) => done took {1, 2, 10, true}
+//! run trial(3, 3, 3, 3, 3, 0, false, 0, 1) => done took {13, 21, 110, true}
+//! run trial(3, 3, 3, 0, 0, 1, false, 0, 2000000000) => done took {12, 23, 11, true}
+//! run trial(3, 3, 3, 0, 1, 1, false, 0, 2000000000) => done took {12, 23, 11, true}
+//! run trial(3, 3, 3, 0, 2, 1, false, 0, 2000000000) => done took {2, 3, 1, true}
+//! run trial(3, 3, 3, 0, 3, 1, false, 0, 2000000000) => done took {1, 2, 10, true}
+//! run trial(3, 3, 3, 0, 0, 2, false, 0, 2000000000) => done took {0, 0, 0, false}
+//! run trial(3, 3, 3, 0, 1, 2, false, 0, 2000000000) => done took {0, 0, 0, false}
+//! run trial(3, 3, 3, 0, 2, 2, false, 0, 2000000000) => done took {23, 31, 101, true}
+//! run trial(3, 3, 3, 0, 3, 2, false, 0, 2000000000) => done took {0, 0, 0, false}
+//! run trial(3, 3, 3, 0, 0, 3, false, 0, 2000000000) => done took {1, 2, 10, true}
+//! run trial(3, 3, 3, 0, 1, 3, false, 0, 2000000000) => done took {1, 2, 10, true}
+//! run trial(3, 3, 3, 0, 2, 3, false, 0, 2000000000) => done took {0, 0, 0, false}
+//! run trial(3, 3, 3, 0, 3, 3, false, 0, 2000000000) => done took {13, 21, 110, true}
+//! run trial(3, 3, 3, 0, 0, 0, true, 0, 1) => done took {0, 0, 0, false}
+//! run trial(3, 3, 3, 0, 0, 2, true, 0, 1) => done took {0, 0, 0, false}
+//! run trial(3, 3, 3, 0, 0, 0, false, 1, 1) => done took {123, 231, 111, true}
+//! run trial(3, 3, 3, 0, 2, 3, false, 1, 2000000000) => done took {0, 0, 0, false}
+//! run trial(3, 3, 3, 0, 0, 0, false, 2, 1) => done took {123, 231, 111, true}
+//! run trial(3, 3, 3, 0, 2, 3, false, 2, 2000000000) => done took {0, 0, 0, false}
+//! run trial(3, 3, 3, 0, 0, 0, false, 3, 1) => done took {123, 231, 111, true}
+//! run trial(3, 3, 3, 0, 2, 3, false, 3, 2000000000) => done took {0, 0, 0, true}
+//! run trial(3, 5, 3, 0, 0, 0, false, 0, 1) => done took {132, 213, 111, true}
+//! run trial(3, 5, 3, 0, 1, 0, false, 0, 1) => done took {12, 23, 11, true}
+//! run trial(3, 5, 3, 0, 2, 0, false, 0, 1) => done took {32, 13, 101, true}
+//! run trial(3, 5, 3, 0, 3, 0, false, 0, 1) => done took {13, 21, 110, true}
+//! run trial(3, 5, 3, 0, 4, 0, false, 0, 1) => done took {0, 0, 0, false}
+//! run trial(3, 5, 3, 1, 0, 0, false, 0, 1) => done took {12, 23, 11, true}
+//! run trial(3, 5, 3, 1, 1, 0, false, 0, 1) => done took {12, 23, 11, true}
+//! run trial(3, 5, 3, 1, 3, 0, false, 0, 1) => done took {1, 2, 10, true}
+//! run trial(3, 5, 3, 2, 0, 0, false, 0, 1) => done took {32, 13, 101, true}
+//! run trial(3, 5, 3, 2, 2, 0, false, 0, 1) => done took {32, 13, 101, true}
+//! run trial(3, 5, 3, 2, 4, 0, false, 0, 1) => done took {0, 0, 0, false}
+//! run trial(3, 5, 3, 3, 0, 0, false, 0, 1) => done took {13, 21, 110, true}
+//! run trial(3, 5, 3, 3, 1, 0, false, 0, 1) => done took {1, 2, 10, true}
+//! run trial(3, 5, 3, 3, 3, 0, false, 0, 1) => done took {13, 21, 110, true}
+//! run trial(3, 5, 3, 0, 0, 1, false, 0, 2000000000) => done took {1, 2, 10, true}
+//! run trial(3, 5, 3, 0, 1, 1, false, 0, 2000000000) => done took {12, 23, 11, true}
+//! run trial(3, 5, 3, 0, 2, 1, false, 0, 2000000000) => done took {0, 0, 0, false}
+//! run trial(3, 5, 3, 0, 3, 1, false, 0, 2000000000) => done took {1, 2, 10, true}
+//! run trial(3, 5, 3, 0, 0, 2, false, 0, 2000000000) => done took {0, 0, 0, false}
+//! run trial(3, 5, 3, 0, 1, 2, false, 0, 2000000000) => done took {0, 0, 0, false}
+//! run trial(3, 5, 3, 0, 2, 2, false, 0, 2000000000) => done took {32, 13, 101, true}
+//! run trial(3, 5, 3, 0, 3, 2, false, 0, 2000000000) => done took {0, 0, 0, false}
+//! run trial(3, 5, 3, 0, 0, 3, false, 0, 2000000000) => done took {13, 21, 110, true}
+//! run trial(3, 5, 3, 0, 1, 3, false, 0, 2000000000) => done took {1, 2, 10, true}
+//! run trial(3, 5, 3, 0, 2, 3, false, 0, 2000000000) => done took {3, 1, 100, true}
+//! run trial(3, 5, 3, 0, 3, 3, false, 0, 2000000000) => done took {13, 21, 110, true}
+//! run trial(3, 5, 3, 0, 0, 0, true, 0, 1) => done took {0, 0, 0, false}
+//! run trial(3, 5, 3, 0, 0, 2, true, 0, 1) => done took {0, 0, 0, false}
+//! run trial(3, 5, 3, 0, 0, 0, false, 1, 1) => done took {132, 213, 111, true}
+//! run trial(3, 5, 3, 0, 2, 3, false, 1, 2000000000) => done took {3, 1, 100, true}
+//! run trial(3, 5, 3, 0, 0, 0, false, 2, 1) => done took {132, 213, 111, true}
+//! run trial(3, 5, 3, 0, 2, 3, false, 2, 2000000000) => done took {3, 1, 100, true}
+//! run trial(3, 5, 3, 0, 0, 0, false, 3, 1) => done took {132, 213, 111, true}
+//! run trial(3, 5, 3, 0, 2, 3, false, 3, 2000000000) => done took {3, 1, 100, true}
+//! run trial(5, 3, 3, 0, 0, 0, false, 0, 1) => done took {231, 312, 111, true}
+//! run trial(5, 3, 3, 0, 1, 0, false, 0, 1) => done took {21, 32, 11, true}
+//! run trial(5, 3, 3, 0, 2, 0, false, 0, 1) => done took {23, 31, 101, true}
+//! run trial(5, 3, 3, 0, 3, 0, false, 0, 1) => done took {31, 12, 110, true}
+//! run trial(5, 3, 3, 0, 4, 0, false, 0, 1) => done took {0, 0, 0, false}
+//! run trial(5, 3, 3, 1, 0, 0, false, 0, 1) => done took {21, 32, 11, true}
+//! run trial(5, 3, 3, 1, 1, 0, false, 0, 1) => done took {21, 32, 11, true}
+//! run trial(5, 3, 3, 1, 3, 0, false, 0, 1) => done took {1, 2, 10, true}
+//! run trial(5, 3, 3, 2, 0, 0, false, 0, 1) => done took {23, 31, 101, true}
+//! run trial(5, 3, 3, 2, 2, 0, false, 0, 1) => done took {23, 31, 101, true}
+//! run trial(5, 3, 3, 2, 4, 0, false, 0, 1) => done took {0, 0, 0, false}
+//! run trial(5, 3, 3, 3, 0, 0, false, 0, 1) => done took {31, 12, 110, true}
+//! run trial(5, 3, 3, 3, 1, 0, false, 0, 1) => done took {1, 2, 10, true}
+//! run trial(5, 3, 3, 3, 3, 0, false, 0, 1) => done took {31, 12, 110, true}
+//! run trial(5, 3, 3, 0, 0, 1, false, 0, 2000000000) => done took {2, 3, 1, true}
+//! run trial(5, 3, 3, 0, 1, 1, false, 0, 2000000000) => done took {21, 32, 11, true}
+//! run trial(5, 3, 3, 0, 2, 1, false, 0, 2000000000) => done took {2, 3, 1, true}
+//! run trial(5, 3, 3, 0, 3, 1, false, 0, 2000000000) => done took {0, 0, 0, false}
+//! run trial(5, 3, 3, 0, 0, 2, false, 0, 2000000000) => done took {23, 31, 101, true}
+//! run trial(5, 3, 3, 0, 1, 2, false, 0, 2000000000) => done took {2, 3, 1, true}
+//! run trial(5, 3, 3, 0, 2, 2, false, 0, 2000000000) => done took {23, 31, 101, true}
+//! run trial(5, 3, 3, 0, 3, 2, false, 0, 2000000000) => done took {3, 1, 100, true}
+//! run trial(5, 3, 3, 0, 0, 3, false, 0, 2000000000) => done took {0, 0, 0, false}
+//! run trial(5, 3, 3, 0, 1, 3, false, 0, 2000000000) => done took {0, 0, 0, false}
+//! run trial(5, 3, 3, 0, 2, 3, false, 0, 2000000000) => done took {0, 0, 0, false}
+//! run trial(5, 3, 3, 0, 3, 3, false, 0, 2000000000) => done took {31, 12, 110, true}
+//! run trial(5, 3, 3, 0, 0, 0, true, 0, 1) => done took {0, 0, 0, false}
+//! run trial(5, 3, 3, 0, 0, 2, true, 0, 1) => done took {0, 0, 0, false}
+//! run trial(5, 3, 3, 0, 0, 0, false, 1, 1) => done took {231, 312, 111, true}
+//! run trial(5, 3, 3, 0, 2, 3, false, 1, 2000000000) => done took {0, 0, 0, false}
+//! run trial(5, 3, 3, 0, 0, 0, false, 2, 1) => done took {231, 312, 111, true}
+//! run trial(5, 3, 3, 0, 2, 3, false, 2, 2000000000) => done took {0, 0, 0, false}
+//! run trial(5, 3, 3, 0, 0, 0, false, 3, 1) => done took {231, 312, 111, true}
+//! run trial(5, 3, 3, 0, 2, 3, false, 3, 2000000000) => done took {0, 0, 0, true}
+//! run trial(4, 2, 1, 0, 0, 0, false, 0, 1) => done took {321, 132, 111, true}
+//! run trial(4, 2, 1, 0, 1, 0, false, 0, 1) => done took {21, 32, 11, true}
+//! run trial(4, 2, 1, 0, 2, 0, false, 0, 1) => done took {32, 13, 101, true}
+//! run trial(4, 2, 1, 0, 3, 0, false, 0, 1) => done took {31, 12, 110, true}
+//! run trial(4, 2, 1, 0, 4, 0, false, 0, 1) => done took {0, 0, 0, false}
+//! run trial(4, 2, 1, 1, 0, 0, false, 0, 1) => done took {21, 32, 11, true}
+//! run trial(4, 2, 1, 1, 1, 0, false, 0, 1) => done took {21, 32, 11, true}
+//! run trial(4, 2, 1, 1, 3, 0, false, 0, 1) => done took {1, 2, 10, true}
+//! run trial(4, 2, 1, 2, 0, 0, false, 0, 1) => done took {32, 13, 101, true}
+//! run trial(4, 2, 1, 2, 2, 0, false, 0, 1) => done took {32, 13, 101, true}
+//! run trial(4, 2, 1, 2, 4, 0, false, 0, 1) => done took {0, 0, 0, false}
+//! run trial(4, 2, 1, 3, 0, 0, false, 0, 1) => done took {31, 12, 110, true}
+//! run trial(4, 2, 1, 3, 1, 0, false, 0, 1) => done took {1, 2, 10, true}
+//! run trial(4, 2, 1, 3, 3, 0, false, 0, 1) => done took {31, 12, 110, true}
+//! run trial(4, 2, 1, 0, 0, 1, false, 0, 2000000000) => done took {0, 0, 0, false}
+//! run trial(4, 2, 1, 0, 1, 1, false, 0, 2000000000) => done took {21, 32, 11, true}
+//! run trial(4, 2, 1, 0, 2, 1, false, 0, 2000000000) => done took {0, 0, 0, false}
+//! run trial(4, 2, 1, 0, 3, 1, false, 0, 2000000000) => done took {0, 0, 0, false}
+//! run trial(4, 2, 1, 0, 0, 2, false, 0, 2000000000) => done took {32, 13, 101, true}
+//! run trial(4, 2, 1, 0, 1, 2, false, 0, 2000000000) => done took {2, 3, 1, true}
+//! run trial(4, 2, 1, 0, 2, 2, false, 0, 2000000000) => done took {32, 13, 101, true}
+//! run trial(4, 2, 1, 0, 3, 2, false, 0, 2000000000) => done took {3, 1, 100, true}
+//! run trial(4, 2, 1, 0, 0, 3, false, 0, 2000000000) => done took {3, 1, 100, true}
+//! run trial(4, 2, 1, 0, 1, 3, false, 0, 2000000000) => done took {0, 0, 0, false}
+//! run trial(4, 2, 1, 0, 2, 3, false, 0, 2000000000) => done took {3, 1, 100, true}
+//! run trial(4, 2, 1, 0, 3, 3, false, 0, 2000000000) => done took {31, 12, 110, true}
+//! run trial(4, 2, 1, 0, 0, 0, true, 0, 1) => done took {0, 0, 0, false}
+//! run trial(4, 2, 1, 0, 0, 2, true, 0, 1) => done took {0, 0, 0, false}
+//! run trial(4, 2, 1, 0, 0, 0, false, 1, 1) => done took {321, 132, 111, true}
+//! run trial(4, 2, 1, 0, 2, 3, false, 1, 2000000000) => done took {3, 1, 100, true}
+//! run trial(4, 2, 1, 0, 0, 0, false, 2, 1) => done took {321, 132, 111, true}
+//! run trial(4, 2, 1, 0, 2, 3, false, 2, 2000000000) => done took {3, 1, 100, true}
+//! run trial(4, 2, 1, 0, 0, 0, false, 3, 1) => done took {321, 132, 111, true}
+//! run trial(4, 2, 1, 0, 2, 3, false, 3, 2000000000) => done took {3, 1, 100, true}
+//! run trial(4294967295, 4294967295, 7, 0, 0, 0, false, 0, 1) => done took {312, 123, 111, true}
+//! run trial(4294967295, 4294967295, 7, 0, 1, 0, false, 0, 1) => done took {12, 23, 11, true}
+//! run trial(4294967295, 4294967295, 7, 0, 2, 0, false, 0, 1) => done took {32, 13, 101, true}
+//! run trial(4294967295, 4294967295, 7, 0, 3, 0, false, 0, 1) => done took {31, 12, 110, true}
+//! run trial(4294967295, 4294967295, 7, 0, 4, 0, false, 0, 1) => done took {0, 0, 0, false}
+//! run trial(4294967295, 4294967295, 7, 1, 0, 0, false, 0, 1) => done took {12, 23, 11, true}
+//! run trial(4294967295, 4294967295, 7, 1, 1, 0, false, 0, 1) => done took {12, 23, 11, true}
+//! run trial(4294967295, 4294967295, 7, 1, 3, 0, false, 0, 1) => done took {1, 2, 10, true}
+//! run trial(4294967295, 4294967295, 7, 2, 0, 0, false, 0, 1) => done took {32, 13, 101, true}
+//! run trial(4294967295, 4294967295, 7, 2, 2, 0, false, 0, 1) => done took {32, 13, 101, true}
+//! run trial(4294967295, 4294967295, 7, 2, 4, 0, false, 0, 1) => done took {0, 0, 0, false}
+//! run trial(4294967295, 4294967295, 7, 3, 0, 0, false, 0, 1) => done took {31, 12, 110, true}
+//! run trial(4294967295, 4294967295, 7, 3, 1, 0, false, 0, 1) => done took {1, 2, 10, true}
+//! run trial(4294967295, 4294967295, 7, 3, 3, 0, false, 0, 1) => done took {31, 12, 110, true}
+//! run trial(4294967295, 4294967295, 7, 0, 0, 1, false, 0, 2000000000) => done took {0, 0, 0, false}
+//! run trial(4294967295, 4294967295, 7, 0, 1, 1, false, 0, 2000000000) => done took {12, 23, 11, true}
+//! run trial(4294967295, 4294967295, 7, 0, 2, 1, false, 0, 2000000000) => done took {0, 0, 0, false}
+//! run trial(4294967295, 4294967295, 7, 0, 3, 1, false, 0, 2000000000) => done took {0, 0, 0, false}
+//! run trial(4294967295, 4294967295, 7, 0, 0, 2, false, 0, 2000000000) => done took {3, 1, 100, true}
+//! run trial(4294967295, 4294967295, 7, 0, 1, 2, false, 0, 2000000000) => done took {0, 0, 0, false}
+//! run trial(4294967295, 4294967295, 7, 0, 2, 2, false, 0, 2000000000) => done took {32, 13, 101, true}
+//! run trial(4294967295, 4294967295, 7, 0, 3, 2, false, 0, 2000000000) => done took {3, 1, 100, true}
+//! run trial(4294967295, 4294967295, 7, 0, 0, 3, false, 0, 2000000000) => done took {31, 12, 110, true}
+//! run trial(4294967295, 4294967295, 7, 0, 1, 3, false, 0, 2000000000) => done took {1, 2, 10, true}
+//! run trial(4294967295, 4294967295, 7, 0, 2, 3, false, 0, 2000000000) => done took {3, 1, 100, true}
+//! run trial(4294967295, 4294967295, 7, 0, 3, 3, false, 0, 2000000000) => done took {31, 12, 110, true}
+//! run trial(4294967295, 4294967295, 7, 0, 0, 0, true, 0, 1) => done took {0, 0, 0, false}
+//! run trial(4294967295, 4294967295, 7, 0, 0, 2, true, 0, 1) => done took {0, 0, 0, false}
+//! run trial(4294967295, 4294967295, 7, 0, 0, 0, false, 1, 1) => done took {312, 123, 111, true}
+//! run trial(4294967295, 4294967295, 7, 0, 2, 3, false, 1, 2000000000) => done took {3, 1, 100, true}
+//! run trial(4294967295, 4294967295, 7, 0, 0, 0, false, 2, 1) => done took {312, 123, 111, true}
+//! run trial(4294967295, 4294967295, 7, 0, 2, 3, false, 2, 2000000000) => done took {3, 1, 100, true}
+//! run trial(4294967295, 4294967295, 7, 0, 0, 0, false, 3, 1) => done took {312, 123, 111, true}
+//! run trial(4294967295, 4294967295, 7, 0, 2, 3, false, 3, 2000000000) => done took {3, 1, 100, true}

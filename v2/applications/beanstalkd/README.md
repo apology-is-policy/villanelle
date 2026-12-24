@@ -1804,7 +1804,17 @@ to attend to an earlier claim. A client that closes only its
 sending half while waiting can still read `TIMED_OUT` and the
 replies to commands already sent.
 
-The two tasks can take turns in either order. The worker keeps
+A worker that finds a ready job takes it at once
+([prompt.rails](prompt.rails)). It looks through its watched tubes once
+for the job that a dispatch would give out next, and enters no line.
+Three cases go the longer way: no tube has a job, the server
+has stopped handing them out, or a worker already waits in the line of the
+tube that has the job, and is then served first. The 238 runs of
+`v2/tests/beanstalkd/prompt.rails` compare the choice with a model of the
+rule: priority, then number, over ready, delayed and paused tubes.
+
+A worker that waits and the producer that wakes it are two tasks, which can
+take turns in either order. The worker keeps
 its receiver until it recovers its ledger, even on cancellation.
 
 From `v2` run
