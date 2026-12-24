@@ -174,6 +174,29 @@ fn a_field_and_a_length_are_bounded_rc64() {
     stuck_and_rejected(&length(15, "stuck X4 E-Arith"), "P5");
 }
 
+/// Each operation says by how much it changes the length.
+#[test]
+fn a_length_is_bounded_under_each_operation_rc64() {
+    let append = |most: usize, end: &str| {
+        let line = |i: usize| format!("? b{i} → v.append([1, 2])");
+        let last = format!("│ x: u8 := {most} - u8(len(v))\n│ ■ sum {{x}}\n");
+        chain(16, "│ ~v: [u8] := []\n", line, &last, end)
+    };
+    done_and_accepted(&append(32, "done sum {0}"));
+    stuck_and_rejected(&append(31, "stuck X4 E-Arith"), "P5");
+
+    // Sixteen elements are there, and each condition takes one of them away.
+    let pop = |least: usize, end: &str| {
+        let elements = ["1"; 16].join(", ");
+        let first = format!("│ ~v: [u8] := [{elements}]\n");
+        let line = |i: usize| format!("? b{i} →\n│ ┆ Δ v.pop(): item {{x{i}}} │ empty → ■ large");
+        let last = format!("│ x: u8 := u8(len(v)) - {least}\n│ ■ sum {{x}}\n");
+        chain(14, &first, line, &last, end)
+    };
+    done_and_accepted(&pop(2, "done sum {0}"));
+    stuck_and_rejected(&pop(3, "stuck X4 E-Arith"), "P5");
+}
+
 /// A conditional value lies between its two branches.
 #[test]
 fn a_sum_of_conditional_values_is_bounded_rc64() {
