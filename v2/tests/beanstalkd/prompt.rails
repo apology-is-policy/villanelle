@@ -58,6 +58,7 @@ control stand(common: &cell<session.queue>, table: &cell<rows.table>, slot: usiz
 
 ┄ A refused request changes nothing: the ledger of another
 ┄ worker, a seat that nobody has, and a worker already in line.
+┄ That one has parked its ledger, so it brings an empty one.
 control refuse(
     common: &cell<session.queue>, table: &cell<rows.table>, key: room.ticket,
     member: &~activity.roles, book: &~held.ledger, mode: u8, now: i64
@@ -74,7 +75,8 @@ control refuse(
 │ ┆ ├ none         → ■ broken
 │ ┆ └ inconsistent → ■ refused
 │ Δ enter(common, table, key, ~member, ~book, now): waits │ broken → ■ broken
-│ t: Δ prompt.take(common, table, key, ~member, ~book, now)
+│ Δ held.create(key.owner): made {~another}
+│ t: Δ prompt.take(common, table, key, ~member, ~another, now)
 │ ├ reserved
 │ ├ none
 │ └ inconsistent

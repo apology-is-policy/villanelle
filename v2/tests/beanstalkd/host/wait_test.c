@@ -8,6 +8,7 @@
 #include <string.h>
 #include <sys/resource.h>
 #include <sys/socket.h>
+#include <time.h>
 #include <unistd.h>
 
 static int fail, waits, selections, idle;
@@ -361,13 +362,98 @@ static void crowd(void) {
     close_peer(&a);
 }
 
+/* Nothing is reported any more. A report that nobody waits for may come
+ * once, but one that the system repeats would keep the server busy. */
+static void quiet(void) {
+    for (int i = 0; i < 3; i++)
+        CHECK(queue_collect(20) == 0);
+    struct timespec from, to;
+    CHECK(clock_gettime(CLOCK_MONOTONIC, &from) == 0);
+    CHECK(queue_collect(60) == 0);
+    CHECK(clock_gettime(CLOCK_MONOTONIC, &to) == 0);
+    CHECK((to.tv_sec - from.tv_sec) * 1000 + (to.tv_nsec - from.tv_nsec) / 1000000 >= 50);
+    CHECK(!queue_ready(NULL));
+}
+
+/* The socket stays watched for input after a read has been withdrawn. */
+static void watch_input(struct peer *p) {
+    start_read(p);
+    vn2_withdraw_queue_read(&p->read);
+}
+
+static void next_read_ends(struct peer *p) {
+    void *s[] = {start_read(p)};
+    CHECK(vn2_pick_waiting(s, 1) == 0);
+    selections++;
+    CHECK(vn2_complete_queue_read(&p->read) == VN2_QUEUE_READ_DISCONNECTED);
+}
+
+/* A peer leaves while no operation waits for it. */
+static void departures(void) {
+    struct peer a;
+    open_peer(&a);
+    watch_input(&a);
+    CHECK(close(a.other) == 0);
+    quiet();
+    next_read_ends(&a);
+    a.other = dup(STDOUT_FILENO);
+    close_peer(&a);
+
+    /* Or after a report of its bytes, since which the socket has been
+     * watched for nothing. They come before the end. */
+    open_peer(&a);
+    watch_input(&a);
+    say(&a, "x");
+    quiet();
+    const struct queue_connection *link = a.link;
+    CHECK(link->socket.input == QUEUE_NOTHING);
+    CHECK(close(a.other) == 0);
+    quiet();
+    void *s[] = {start_read(&a)};
+    CHECK(vn2_pick_waiting(s, 1) == 0);
+    received(&a, "x");
+    next_read_ends(&a);
+    a.other = dup(STDOUT_FILENO);
+    close_peer(&a);
+
+    /* One that only stops sending still takes replies, and a write that
+     * finds no room can wait for it. A report of that room does not take
+     * back the end of the input. */
+    static char bulk[1 << 20];
+    vn2_slice all = {bulk, sizeof bulk};
+    open_peer(&a);
+    link = a.link;
+    watch_input(&a);
+    CHECK(shutdown(a.other, SHUT_WR) == 0);
+    quiet();
+    a.write.in_body = &all;
+    struct queue_event *write;
+    for (;;) {
+        write = start_write(&a);
+        if (!write->attempt(write))
+            break;
+        CHECK(vn2_complete_queue_write(&a.write) == VN2_QUEUE_WRITE_WROTE);
+    }
+    queue_unready(write);
+    CHECK(link->socket.output);
+    while (recv(a.other, bulk, sizeof bulk, MSG_DONTWAIT) > 0) {}
+    s[0] = write;
+    expect(s, 1, 0, 1);
+    CHECK(vn2_complete_queue_write(&a.write) == VN2_QUEUE_WRITE_WROTE);
+    s[0] = start_read(&a);
+    expect(s, 1, 0, 0);
+    CHECK(vn2_complete_queue_read(&a.read) == VN2_QUEUE_READ_DISCONNECTED);
+    close_peer(&a);
+}
+
 int main(void) {
     alarm(20);
     reads();
     writes();
     precedence();
+    departures();
     crowd();
     CHECK(!queue_ready(NULL) && selections > 25);
-    puts("reads, writes, precedence, nested runs and a thousand timers");
+    puts("reads, writes, precedence, departures, nested runs and a thousand timers");
     return 0;
 }

@@ -456,13 +456,14 @@ mod tests {
             "  %p = call fastcc i32 @vn2_ctrl_7(ptr %a, ptr %b, ptr %c)\n",
             "  call void %x(ptr %a, ptr @given)\n",
             "  call void %x(ptr %a, ptr @given, i64 ptrtoint (ptr null to i64))\n",
+            "  call void %x(ptr @given, ptr %a, i64 ptrtoint (ptr null to i64))\n",
             "  call fastcc void @vn2_drop_3(ptr %x, ptr %a)\n",
         ] {
             assert_eq!(turns(hold, ""), ("a".into(), "a".into()), "{hold}");
         }
-        // An address within a slot, where the block that makes it is written
-        // after the one that holds it.
-        let code = "  br label %body\nbody:\n  br label %makes\nholds:\n  store ptr %p, ptr %x\n  ret i32 0\nmakes:\n  %p = getelementptr i64, ptr %a, i64 0\n  br label %holds\non_1:\n  ret i32 0\non_2:\n  ret i32 0\n";
+        // An address within a slot, and one within that, where the block that
+        // makes each is written after the one that uses it.
+        let code = "  br label %body\nbody:\n  br label %makes\nholds:\n  store ptr %q, ptr %x\n  ret i32 0\ninner:\n  %q = getelementptr i64, ptr %p, i64 0\n  br label %holds\nmakes:\n  %p = getelementptr i64, ptr %a, i64 0\n  br label %inner\non_1:\n  ret i32 0\non_2:\n  ret i32 0\n";
         assert_eq!(of(code).0, "a");
     }
 

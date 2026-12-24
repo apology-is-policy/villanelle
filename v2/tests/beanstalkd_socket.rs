@@ -95,7 +95,7 @@ fn the_host_selects_a_ready_socket_without_using_the_other_stream() {
     host_test(
         "wait",
         &["connection", "read", "write"],
-        "reads, writes, precedence, nested runs and a thousand timers\n",
+        "reads, writes, precedence, departures, nested runs and a thousand timers\n",
     );
 }
 
