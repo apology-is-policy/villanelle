@@ -22,6 +22,7 @@ v1, the language and compiler at 0.306, is described by the
 | [Second review of the task rules](task-review.md) | An independent reading of the task rules of the core and the fact logic against the semantics, with probes of the oracle of slice 4 | 23 November 2026. Four findings, RT1 to RT4, open for slice 4; the repairs of 22 November hold up. |
 | [Sharing between tasks: a proposal](sharing-proposal.md) | What the port of `beanstalkd` needed of tasks and the language lacked, a proposal in three parts (a cell opened between awaits, a promise, `await first`) and its alternatives | Written 14 December 2026 at the author's request, who accepted the recommendation of each part the same day. All three are in the core and in the crate from the readers to compiled code and the generator since 17 December (core, section 11, with the author's answers; oracle, sections 16.220 to 16.242). |
 | [Queue protocol](../../v2/applications/beanstalkd/README.md) | The port of `beanstalkd`. Its server on loopback or a Unix socket has named tubes and keeps its jobs in memory or in a log on disk; it passes 62 of the 63 cases of the original's `testserv.c` (oracle sections 16.243 to 16.655). It removes the old files of its log, and copies jobs out of them, when the original does. |
+| [A bound on the kind of a type parameter](kind-bounds-proposal.md) | What generic code cannot do with a value of a type parameter and what that costs, the bounds `copy` and `drop`, and the alternatives | Written and accepted by the author on 24 December 2026. Not in the core, the surface or the crate yet. |
 | [Comparison with Rattle](rattle-proposals.md) | Fifteen checker cases, two proposals for preserving facts, the cost of joining paths, trust reports and kernel proofs | Recorded 20 December 2026. Proposals 1A and 1B await the author. |
 | [Reading and repair test](reading-test.md) | v1 and v2 versions of the same programs, given to people and to agents | First run with agents done: 24 runs, 23 fully correct, so no difference between the versions is shown on reading. The repair needs 8 edits in v2 against 14. People have not taken it. |
 
@@ -100,7 +101,9 @@ Three things were open at acceptance, and the author accepted with them named:
     ran (done: phase 3 on 2 December 2026, phase 2 on 4 December).
 11. The kernels of phase 4, measured one by one (review, RB6, RB38 and RB39).
 12. Phase 5, form by form through every part of the crate, with the library and the
-    port of `beanstalkd` (its conditions met on 22 December 2026; review,
-    section 12).
-13. Phase 6, which begins with a proposal on paper for the author. Its ground is
+    port of `beanstalkd` (its conditions met on 22 December 2026, its exit accepted
+    by the author on 24 December; review, section 12).
+13. The bounds `copy` and `drop` on a type parameter ([proposal](kind-bounds-proposal.md),
+    accepted on 24 December 2026).
+14. Phase 6, which begins with a proposal on paper for the author. Its ground is
     [what phase 6 can know](analysis.md).

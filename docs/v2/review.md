@@ -10351,7 +10351,10 @@ counts.
 
 ## 12. The exit of phase 5
 
-*22 December 2026.* The [plan](../redesign-plan.md) ends phase 5 with one sentence:
+**The author accepted the exit on 24 December 2026.** The rest of this section was
+written on 22 December 2026, when every condition was met.
+
+The [plan](../redesign-plan.md) ends phase 5 with one sentence:
 "the collection library is rewritten idiomatically, its stable sort within 1.2× of
 the same algorithm written in Rust, with the gap to Rust's own sort recorded; the
 phase 8 application compiles". It also asks that each feature land "with its core
@@ -10419,7 +10422,9 @@ workarounds until phase 5.
 
 - **RS1.** A type parameter takes no bound on its kind. Generic code therefore moves an
   item where code for one `copy` type would copy it, and the heap of the library takes
-  up to 1.64 times the time of a heap for one type (oracle, section 16.219).
+  up to 1.64 times the time of a heap for one type (oracle, section 16.219). On
+  24 December 2026 the author accepted the [proposal](kind-bounds-proposal.md) of two
+  bounds, `copy` and `drop`. Neither is in the language yet.
 - **Questions for the author:** proposals 1A and 1B of
   [the comparison](rattle-proposals.md), which are to be asked when the work on them is
   scheduled.

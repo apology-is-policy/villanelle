@@ -268,7 +268,8 @@ precisely phase 6 can analyze it ([the statements](v2/analysis.md), since
 
 Exit: the collection library is rewritten idiomatically, its stable sort
 within 1.2× of the same algorithm written in Rust, with the gap to Rust's own
-sort recorded; the phase 8 application compiles.
+sort recorded; the phase 8 application compiles. The author accepted this exit
+on 24 December 2026 ([review](v2/review.md), section 12).
 
 On 3 December 2026 the author let this phase begin with the forms that the
 corpus programs of the parser and the interpreter use: recursion, `box<τ>`,
