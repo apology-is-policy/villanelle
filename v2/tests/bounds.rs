@@ -95,6 +95,24 @@ fn conditional_additions_to_a_count_are_bounded_rc64() {
     stuck_and_rejected(&from(232, "stuck X7 E-Arith"), "P5");
 }
 
+/// The search asks the bound of a number with the range of its type, before a
+/// model has to fail it.
+#[test]
+fn a_bound_is_asked_with_the_range_of_its_number_rc64() {
+    let line = |i: usize| format!("? b{i} → x ← x + 1");
+    let source = chain(
+        24,
+        "│ ~x: u8 := 0\n",
+        line,
+        "│ ■ sum {x}\n",
+        "done sum {24}",
+    );
+    let before = counts::now();
+    within_bound(&source).unwrap_or_else(|error| panic!("{source}\n{error}"));
+    let checks = counts::now().since(&before).theory_checks;
+    assert!(checks <= 200, "{checks} theory checks");
+}
+
 #[test]
 fn conditional_subtractions_from_a_count_are_bounded_rc64() {
     let from = |start: usize, end: &str| {

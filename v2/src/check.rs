@@ -124,30 +124,22 @@ impl Proofs {
 
     /// Has the bounds proved that the names of the body have by now
     /// ([`Solver::next_bound`]), each from what was stated before it, and
-    /// states them. One that the search cannot decide is left out, and the
-    /// questions go on without it. The error has a clause and a message.
+    /// states them. One without a proof is left out, and the questions go on
+    /// without it. The error is the kernel's.
     fn state_bounds(
         &mut self,
         solver: &mut Solver,
         control: &str,
         line: u32,
-    ) -> Result<(), (&'static str, String)> {
+    ) -> Result<(), String> {
         while let Some((id, premise)) = solver.next_bound() {
             let goal = solver.bdd.not(premise);
-            match solver.decide(goal, &[], false) {
-                Decision::Proved(certificate) => {
-                    self.accept(solver, goal, control, line, "I1", certificate)
-                        .map_err(|error| ("V1", kernel_message(&error)))?;
-                    solver.state_bound(id, premise);
-                }
-                Decision::Limit { .. } => {}
-                Decision::Refuted(_) => {
-                    debug_assert!(false, "{control}:{line}: a bound that does not follow");
-                }
-                Decision::Fault(fault) => {
-                    return Err(("M1", fault_message(&fault, "the bound of a number")));
-                }
-            }
+            let Some(certificate) = solver.prove_bound(id, goal) else {
+                debug_assert!(false, "{control}:{line}: a bound that is not proved");
+                continue;
+            };
+            self.accept(solver, goal, control, line, "I1", certificate)?;
+            solver.state_bound(id, premise);
         }
         Ok(())
     }
@@ -1741,11 +1733,11 @@ fn require_entailment(
 ) -> Result<(), Error> {
     certificates
         .state_bounds(solver, control, line)
-        .map_err(|(clause, message)| Error {
+        .map_err(|kernel_err| Error {
             control: control.to_string(),
             line,
-            clause,
-            message,
+            clause: "V1",
+            message: kernel_message(&kernel_err),
             counterexample: None,
         })?;
     match solver.decide(negated_goal, visible_vars, in_loop) {
@@ -3479,8 +3471,8 @@ impl<'a> BodyChecker<'a> {
         let bounds = self
             .certificates
             .state_bounds(&mut self.solver, control, line);
-        if let Err((clause, message)) = bounds {
-            self.note_trouble(clause, message);
+        if let Err(kernel_err) = bounds {
+            self.note_trouble("V1", kernel_message(&kernel_err));
             return false;
         }
         match self.solver.decide(negated, visible_vars, in_loop) {
@@ -4888,6 +4880,9 @@ impl<'a> BodyChecker<'a> {
                 return;
             }
         };
+        self.solver
+            .bounds
+            .given_by(len_new_id, self.solver.facts.len());
         self.solver.add_fact(atom, fact);
     }
 

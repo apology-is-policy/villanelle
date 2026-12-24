@@ -10,9 +10,9 @@
 use crate::bdd::{self, Formula};
 use crate::facts::Solver;
 use crate::int::Int;
-use crate::terms::{AtomTerm, LinearTerm, SortTag, TermId};
+use crate::terms::{AtomTerm, Certificate, LinearTerm, SortTag, TermId};
 use crate::typed::IntType;
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 /// A number is `base` and something between `low` and `high`, where there
 /// is such a constant. The constant of `base` is zero.
@@ -67,6 +67,36 @@ pub(crate) struct Bounds {
     waiting: VecDeque<(TermId, Formula)>,
     /// The fact that bounds a number, by its position.
     stated: HashMap<TermId, usize>,
+    /// The facts that say what the values of a term are, by their positions.
+    given: HashMap<TermId, Vec<usize>>,
+    /// The terms that the values of a number mention.
+    mentions: HashMap<TermId, Vec<TermId>>,
+}
+
+impl Bounds {
+    /// The fact at a position says what a value of `id` is.
+    pub(crate) fn given_by(&mut self, id: TermId, fact: usize) {
+        self.given.entry(id).or_default().push(fact);
+    }
+
+    /// The facts on which the bound of `id` rests: those that give its
+    /// values, and of each term in them the bound, or the facts that give
+    /// it where it has none.
+    fn premises_of(&self, id: TermId) -> Vec<usize> {
+        let mut open = vec![id];
+        let mut seen = HashSet::from([id]);
+        let mut premises = Vec::new();
+        while let Some(term) = open.pop() {
+            if let Some(stated) = self.stated.get(&term) {
+                premises.push(*stated);
+                continue;
+            }
+            premises.extend(self.given.get(&term).into_iter().flatten());
+            let mentioned = self.mentions.get(&term).into_iter().flatten();
+            open.extend(mentioned.filter(|term| seen.insert(**term)));
+        }
+        premises
+    }
 }
 
 impl Solver {
@@ -109,6 +139,8 @@ impl Solver {
         let base = near.base.clone();
         let histories = self.follows_on(values);
         self.bounds.near.insert(id, (histories, near));
+        let terms = values.iter().flat_map(|(_, value)| value.coeffs.keys());
+        self.bounds.mentions.insert(id, terms.copied().collect());
         if values.len() < 2 {
             return;
         }
@@ -143,11 +175,18 @@ impl Solver {
     }
 
     /// The next number with several values, and the premise that bounds it.
-    /// The checker asks for a proof of it, from what was stated before, and
-    /// states it with [`Solver::state_bound`] once the kernel has validated
-    /// the proof. So an error here can cost an answer and cannot change one.
     pub(crate) fn next_bound(&mut self) -> Option<(TermId, Formula)> {
         self.bounds.waiting.pop_front()
+    }
+
+    /// A proof that `goal`, which says that `premise` does not hold, has no
+    /// model. It uses the few facts that the bound rests on, since a body can
+    /// have many others. The checker states the premise with
+    /// [`Solver::state_bound`] once the kernel has validated the proof, so an
+    /// error here can cost an answer and cannot change one.
+    pub(crate) fn prove_bound(&mut self, id: TermId, goal: Formula) -> Option<Certificate> {
+        let premises = self.bounds.premises_of(id);
+        self.prove_from(goal, &premises)
     }
 
     pub(crate) fn state_bound(&mut self, id: TermId, premise: Formula) {
@@ -300,7 +339,9 @@ mod tests {
         assert_eq!((Some(id), waiting), (x.as_var(), premise));
         assert!(solver.next_bound().is_none());
         assert_eq!(solver.bound_of(id), None);
-        assert!(follows(solver, waiting));
+        let goal = solver.bdd.not(waiting);
+        let proof = solver.prove_bound(id, goal).expect("it follows");
+        crate::kernel::validate(&solver.query(goal), &proof).expect("a proof of the bound");
         solver.state_bound(id, waiting);
         let at = solver.bound_of(id).expect("it is stated");
         assert_eq!(solver.facts[at], waiting);
@@ -373,5 +414,10 @@ mod tests {
         assert!(follows(&mut solver, waiting));
         let everywhere = between(&mut solver, bdd::TRUE, &y, [&ends[0], &ends[1]]);
         assert!(!follows(&mut solver, everywhere));
+        // What does not follow gets no proof, so it is never stated.
+        for (premise, proved) in [(waiting, true), (everywhere, false)] {
+            let goal = solver.bdd.not(premise);
+            assert_eq!(solver.prove_bound(id, goal).is_some(), proved);
+        }
     }
 }

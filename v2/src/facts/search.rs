@@ -38,6 +38,8 @@ enum Use {
     Asked,
     /// The diagram has it.
     Joined,
+    /// The question is asked without it ([`Solver::prove_from`]).
+    Left,
 }
 
 /// What a premise says of a candidate. The atoms at the end of the first
@@ -233,6 +235,32 @@ impl Solver {
         attempt.run().unwrap_or(Decision::Limit { steps })
     }
 
+    /// A proof that `goal` has no model, from the facts at the positions
+    /// `from` and what the theory says of single terms. Where they do not
+    /// give one there is no answer, whatever the other premises say.
+    pub(crate) fn prove_from(&mut self, goal: Formula, from: &[usize]) -> Option<Certificate> {
+        self.instantiate_all();
+        counts::count(|counts| counts.queries += 1);
+        let mut budget = self.step_limit;
+        let question = Question {
+            goal,
+            shown: &[],
+            in_loop: false,
+        };
+        let count = self.facts.len() + self.instances.len();
+        let of_a_term: Vec<bool> = (0..count).map(|at| self.is_of_a_term(at)).collect();
+        let mut attempt = Attempt::new(self, question, &mut budget, Some(usize::MAX));
+        for (at, of_a_term) in of_a_term.into_iter().enumerate() {
+            if !of_a_term && !from.contains(&at) {
+                attempt.uses[at] = Use::Left;
+            }
+        }
+        match attempt.search() {
+            Ok(Decision::Proved(certificate)) => Some(certificate),
+            _ => None,
+        }
+    }
+
     /// The premise at a position: the facts come first, then the instances.
     fn premise(&self, at: usize) -> Formula {
         match at.checked_sub(self.facts.len()) {
@@ -280,6 +308,10 @@ impl<'a> Attempt<'a> {
             self.conjoin(self.solver.structure[at])?;
             self.parts.push(Part::Structure(at));
         }
+        self.search()
+    }
+
+    fn search(mut self) -> Result<Decision, Spent> {
         while let Some(path) = self.path() {
             if *self.budget == 0 {
                 return Err(Spent);
@@ -557,13 +589,16 @@ impl<'a> Attempt<'a> {
         }
         let mut truth = Truth::new(&candidate.path, &model, self.solver.theory_atoms.len());
         let fails = |at: &usize| {
-            self.uses[*at] != Use::Joined
+            !matches!(self.uses[*at], Use::Joined | Use::Left)
                 && !self.solver.holds_in(self.solver.premise(*at), &mut truth)
         };
         let failed: Vec<usize> = (0..self.uses.len()).filter(fails).collect();
         if !failed.is_empty() {
             self.use_failed(candidate, failed)?;
             return Ok(None);
+        }
+        if self.uses.contains(&Use::Left) {
+            return Err(Spent);
         }
 
         // [M1]: the query is evaluated in the model before it is shown: the

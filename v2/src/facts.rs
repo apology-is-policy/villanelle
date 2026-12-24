@@ -448,6 +448,7 @@ impl Solver {
 
     pub fn add_def_linear(&mut self, guard: Formula, var_id: TermId, rhs: LinearTerm) {
         let eq = self.eq(&LinearTerm::var(var_id), &rhs);
+        self.bounds.given_by(var_id, self.facts.len());
         self.add_fact(guard, eq);
         self.definitions.push((guard, var_id, DefRhs::Linear(rhs)));
     }

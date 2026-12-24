@@ -12,6 +12,14 @@ use villanelle_v2::differential::{Verdict, compare};
 use villanelle_v2::host::{Scheduled, Script};
 use villanelle_v2::{check, codegen, script, surface, text};
 
+/// The certificates of a program, and beside them those of the bounds of
+/// numbers that several histories give (RC64).
+fn apart_from_bounds(checked: &villanelle_v2::check::CheckedProgram) -> (usize, usize) {
+    let is_bound = |proved: &&villanelle_v2::check::Proved| proved.clause == "I1";
+    let bounds = checked.certificates.iter().filter(is_bound).count();
+    (checked.certificates.len() - bounds, bounds)
+}
+
 const CLAUSES: &str = include_str!("slices/e_slice.core");
 const RAILS: &str = include_str!("slices/slices.rails");
 const CHECKED: &str = include_str!("slices/checked_slices.core");
@@ -166,7 +174,7 @@ fn each_misuse_of_a_slice_is_refused_c1() {
 fn compiled_code_runs_a_slice_as_its_data_and_length_rb23() {
     let program = villanelle_v2::load(CHECKED).expect("resolves");
     let checked = check::check(&program).unwrap_or_else(|error| panic!("{error}"));
-    assert_eq!(checked.certificates.len(), 197);
+    assert_eq!(apart_from_bounds(&checked), (197, 2));
     for bits in [32, 64] {
         assert_eq!(verify_native("e_slice", CLAUSES, bits), 9);
         assert_eq!(verify_native("checked_slices", CHECKED, bits), 15);
@@ -352,7 +360,7 @@ fn each_form_of_for_each_reads_checks_and_runs_as_the_core_u10() {
     assert_eq!((report.runs, report.compared), (23, 23));
     let program = villanelle_v2::load_surface(FOR_EACH).unwrap_or_else(|error| panic!("{error}"));
     let checked = check::check(&program).unwrap_or_else(|error| panic!("{error}"));
-    assert_eq!(checked.certificates.len(), 313);
+    assert_eq!(apart_from_bounds(&checked), (313, 4));
     checked
         .revalidate()
         .unwrap_or_else(|error| panic!("{error}"));

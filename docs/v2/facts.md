@@ -910,7 +910,7 @@ constant, the name is at least the sum with the least constant and at most the o
 greatest, on every history on which it is one of the values and the names in that value are
 current. Where they do not agree, the types of their terms ([A1], [A3]) can still give constants. Unless
 the type of the name says as much, the checker has this proved before its next question, from
-the premises that the body has by then, and the kernel validates the certificate ([V1]).
+the facts that give the name its values and the bounds stated before, and the kernel validates the certificate ([V1]).
 Then it is one more premise, which the search asks beside the range of the term (section 7). An
 error in a bound can so cost an answer and cannot change one. A count to which `n` conditions may each
 add one is so at most `n` more than it was. Without this a question about it had a case for

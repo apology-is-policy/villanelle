@@ -22944,14 +22944,14 @@ number of lines.
 
 | Conditional additions | Nodes before | Now |
 | --- | ---: | ---: |
-| 4 to one count | 3,040 | 1,216 |
-| 10 to one count | 1,816,984 | 8,470 |
-| 12 to one count | refused | 13,112 |
-| 40 to one count | refused | 315,820 |
-| 4 to each of two counts | 461,621 | 5,675 |
-| 5 to each of two counts | refused | 9,293 |
-| 12 elements added to a vector by `push` | refused | 23,983 |
-| 12 elements taken by `pop` | refused | 85,226 |
+| 4 to one count | 3,040 | 777 |
+| 10 to one count | 1,816,984 | 4,584 |
+| 12 to one count | refused | 6,949 |
+| 40 to one count | refused | 158,079 |
+| 4 to each of two counts | 461,621 | 3,418 |
+| 5 to each of two counts | refused | 5,383 |
+| 12 elements added to a vector by `push` | refused | 6,526 |
+| 12 elements taken by `pop` | refused | 49,535 |
 
 It holds for a field, for the length of a collection as each operation leaves it, for a count that begins at an
 input, for subtractions, and for a sum of conditional values. It says nothing of a product of two
@@ -22962,19 +22962,21 @@ bounds alone the checker found it at once for 24 additions, and reached its limi
 subtractions. The rows of a candidate were refuted there through the whole chain, back to the value that the
 count began with, and such a lemma excludes one combination of the conditions. Which refutation the theory check
 finds depends on the signs in the rows. The search takes the one that stays nearest to the question now
-(`Attempt::nearest`), and 24 of either take some 92,800 nodes.
+(`Attempt::nearest`), and 24 of either take some 52,750 nodes.
 
 **A bound is proved before it is used.** The first form of the repair stated the bounds as facts, and the tests proved
 them afterwards from the other facts of the body. That proof was worth nothing in the case that matters. With the greatest
 `usize` taken for a constant on purpose, the checker accepted a conversion of a `usize` to `u32` that can
 fail, and the test still proved the false bound, since the accepted conversion was one of the facts by then.
 In a generated program it did find a bound that does not follow: a number was bounded also on histories where a name in its
-value is not current. Now the checker asks for a proof of each bound before its next question, from what the
-body has stated by then, and the kernel validates it like any other certificate. The server of the port has 112
-such bounds, which take 1.6 % more nodes in all. A bound speaks only of the histories
+value is not current. Now the checker asks for a proof of each bound before its next question, and the kernel
+validates it like any other certificate. The proof uses the facts that give the number its values and the bounds before it, and no
+others (`Solver::prove_from`): with every fact of the body, a chain of 16 conditional values took 1,468,533 nodes for
+18,716. The server of the port has 112 such bounds, and all its questions take 0.04 % more nodes with them. A test
+that counts the certificates of a program names those of its bounds beside the others. A bound speaks only of the histories
 on which the names that it rests on are current.
 
-**Tests.** `v2/tests/bounds.rs` has eleven tests, eight of them with chains of 14 to 24 conditions. Each shape is
+**Tests.** `v2/tests/bounds.rs` has twelve tests, nine of them with chains of 14 to 24 conditions. Each shape is
 accepted within 200,000 nodes at the last start that fits its type, and refused by [P5], with a
 counterexample and within the same count, where a run of the oracle is stuck at one more. In a build with debug assertions, as
 the suites are, a bound that does not follow ends the run. Four tests of `bounds.rs` itself hold the ends, the histories and the

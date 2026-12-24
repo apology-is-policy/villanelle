@@ -13,6 +13,14 @@ use villanelle_v2::differential::{Verdict, compare};
 use villanelle_v2::host::{Scheduled, Script};
 use villanelle_v2::{check, script, surface};
 
+/// The certificates of a program, and beside them those of the bounds of
+/// numbers that several histories give (RC64).
+fn apart_from_bounds(checked: &villanelle_v2::check::CheckedProgram) -> (usize, usize) {
+    let is_bound = |proved: &&villanelle_v2::check::Proved| proved.clause == "I1";
+    let bounds = checked.certificates.iter().filter(is_bound).count();
+    (checked.certificates.len() - bounds, bounds)
+}
+
 const MUTABLE: &str = include_str!("iterators/mutable_views.rails");
 const MUTABLE_STUCK: &str = include_str!("iterators/stuck/mutable_views.rails");
 const ITEMS: &str = include_str!("iterators/items.rails");
@@ -698,8 +706,8 @@ fn the_trait_of_the_prelude_is_implemented_by_views_and_walked_by_generic_code_u
     let templates = templates.expect("generic declarations");
     let checked = villanelle_v2::check_with_templates(&program, Some(&templates))
         .unwrap_or_else(|error| panic!("{error}"));
-    let certificates: Vec<usize> = checked.iter().map(|c| c.certificates.len()).collect();
-    assert_eq!(certificates, [142, 169]);
+    let certificates: Vec<_> = checked.iter().map(apart_from_bounds).collect();
+    assert_eq!(certificates, [(142, 2), (169, 2)]);
     for checked in &checked {
         checked
             .revalidate()
@@ -992,8 +1000,8 @@ fn a_walk_of_an_iterator_lends_a_hidden_copy_of_it_to_next_each_round_u10() {
     let templates = templates.expect("generic declarations");
     let checked = villanelle_v2::check_with_templates(&program, Some(&templates))
         .unwrap_or_else(|error| panic!("{error}"));
-    let certificates: Vec<usize> = checked.iter().map(|c| c.certificates.len()).collect();
-    assert_eq!(certificates, [289, 314]);
+    let certificates: Vec<_> = checked.iter().map(apart_from_bounds).collect();
+    assert_eq!(certificates, [(289, 2), (314, 2)]);
     for checked in &checked {
         checked
             .revalidate()

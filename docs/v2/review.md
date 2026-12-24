@@ -5326,11 +5326,11 @@ left a case of it behind, two counts that are added to each other, with its caus
 measured. One count is enough: a control that adds one to it under each of twelve conditions was refused, and two
 counts with five conditions each. The checker was sound and not complete. The sum of each combination of the
 conditions was a case of its own, since nothing said what all of them have in common. The checker says now
-between which sums such a number lies. Ten additions took 1,816,984 nodes and take 8,470.
+between which sums such a number lies. Ten additions took 1,816,984 nodes and take 4,584.
 To refuse such a program the search needed a second repair: it refuted a candidate through the whole chain of
 subtractions, and takes the nearest refutation now. Conditional pushes to a vector had the same limit. The kernel
 validates each bound before anything rests on it: in the first draft it did not, and one planted error made the
-checker accept a wrong program. Held by the eleven tests of
+checker accept a wrong program. Held by the twelve tests of
 `v2/tests/bounds.rs`, which refuse each program where it starts one too high.
 
 ## 6. Oracle and erased interpreter, slices 2 to 4
