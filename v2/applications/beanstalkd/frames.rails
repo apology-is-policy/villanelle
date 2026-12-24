@@ -175,9 +175,21 @@ pub async control read(
 │ ║ forward await drain(link, ~w, capacity, recovery.mode.oversized {left}, common, table, ~book)
 ╵
 
-┄ Do not yield to another task merely to inspect a buffered body.
+┄ The two bytes after a body end its request.
+control trimmed(all: [u8]) ■ body {data: [u8]} │ expected_crlf
+│ ~data := all
+│ Δ data.pop(): item {last} │ empty → ■ expected_crlf
+│ Δ data.pop(): item {before} │ empty → ■ expected_crlf
+│ ? before ≠ 13 ∨ last ≠ 10 → ■ expected_crlf
+│ ■ body {data}
+╵
+
+┄ Do not yield to another task merely to inspect a buffered body. The
+┄ job keeps the storage of the window where a long body and its header are
+┄ all that is in it, and a copy otherwise. The caller consumes `used`
+┄ more bytes.
 pub control buffered(w: &~input.window, limit: u32, size: u32, header: usize)
-    ■ body {data: &[u8] ∈ w, used: usize} ⇐ 0 < used
+    ■ body {data: [u8], used: usize}
     ■ rejected {status: reply.status}
     ■ incomplete
     ■ inconsistent
@@ -185,28 +197,29 @@ pub control buffered(w: &~input.window, limit: u32, size: u32, header: usize)
 │ Δ input.unread(w): bytes_left {buf} │ inconsistent → ■ inconsistent
 │ ? header > len(buf) → ■ inconsistent
 │ Δ bodies.job_body(buf[header..len(buf)], size, limit)
-│ ├ body {data, n}    → ■ body {data, header + n}
+│ ├ body {data, n}
 │ ├ expected_crlf {n} → forward reject(~w, header + n, reply.status.expected_crlf)
 │ ├ discard           → ■ inconsistent
 │ ├ job_too_big       → ■ inconsistent
 │ ├ invalid_limit     → ■ inconsistent
 │ └ incomplete        → ■ incomplete
+│ ? n < 4096 ∨ w.start > 0 ∨ header + n < len(buf) → ■ body {clone(data), header + n}
+│ Δ input.release(~w, header): bytes {all} │ inconsistent → ■ inconsistent
+│ Δ trimmed(all): body {long} │ expected_crlf → ■ inconsistent
+│ ■ body {long, 0}
 ╵
 
 ┄ The bytes that came after the part of a body in the window are the
 ┄ body and its two trailer bytes, and nothing of the next request.
 control whole(w: &~input.window, part: input.window, came: usize)
-    ■ body {data: [u8], used: usize, waited: bool} ⇐ 0 < used
+    ■ body {data: [u8], used: usize, waited: bool}
     ■ rejected {status: reply.status}
     ■ inconsistent
-│ ? came = 0 → ■ inconsistent
 │ input.window {data, start} := part
 │ ? start ≠ 0 → ■ inconsistent
-│ ~body := data
-│ Δ body.pop(): item {last} │ empty → ■ inconsistent
-│ Δ body.pop(): item {before} │ empty → ■ inconsistent
-│ ? before ≠ 13 ∨ last ≠ 10 → forward reject(~w, came, reply.status.expected_crlf)
-│ ■ body {body, came, true}
+│ Δ trimmed(data)
+│ ├ body {all}    → ■ body {all, came, true}
+│ └ expected_crlf → forward reject(~w, came, reply.status.expected_crlf)
 ╵
 
 ┄ Leave the header, and what came with it, in the window. Read the rest
@@ -217,7 +230,7 @@ pub async control payload(
     link: &queue_connection, w: &~input.window, limit: u32, size: u32, header: usize,
     common: &cell<session.queue>, table: &cell<rows.table>, book: &~held.ledger
 )
-    ■ body {data: [u8], used: usize, waited: bool} ⇐ 0 < used
+    ■ body {data: [u8], used: usize, waited: bool}
     ■ rejected {status: reply.status}
     ■ disconnected
     ■ failed
@@ -228,7 +241,7 @@ pub async control payload(
 │ ? limit > 1073741824 ∨ size > limit → ■ inconsistent
 │ Δ session.accepting(common): running │ stopped → ■ failed
 │ Δ buffered(~w, limit, size, header)
-│ ├ body {bytes, used} → ■ body {clone(bytes), used, false}
+│ ├ body {bytes, used} → ■ body {bytes, used, false}
 │ ├ rejected {reason}  → ■ rejected {reason}
 │ ├ inconsistent       → ■ inconsistent
 │ └ incomplete

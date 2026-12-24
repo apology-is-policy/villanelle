@@ -45,3 +45,17 @@ pub control received(w: &~window, chunk: [u8], available: usize)
 │ w.data.append(chunk)
 │ ■ added
 ╵
+
+┄ Give away the window's storage without a copy. What is left of it begins
+┄ after the bytes consumed so far and `skip` more. The window is empty then.
+pub control release(w: &~window, skip: usize) ■ bytes {data: [u8]} │ inconsistent
+│ ? w.start > len(w.data) → ■ inconsistent
+│ ? skip > len(w.data) - w.start → ■ inconsistent
+│ count := w.start + skip
+│ Δ w.data.split_off(0): split {tail} │ out_of_bounds → ⊥
+│ w.start ← 0
+│ ↻ drop(rest: [u8] := tail, left: usize := count)
+│ ║ ? left = 0 → ■ bytes {rest}
+│ ║ Δ take(rest): item {head, after} │ empty → ■ inconsistent
+│ ║ ↑ drop(after, left - 1)
+╵
