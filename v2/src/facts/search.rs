@@ -5,9 +5,14 @@
 //! to true is a candidate: some alternatives, and rows of integers. The
 //! theory check refutes the rows or gives a model of them, and a model is
 //! an answer once every premise holds in it. A premise that a model fails
-//! can leave a candidate no choice. It is then a few more rows of the
-//! theory check, and joins the diagram only when a refutation rests on it.
-//! Any other premise joins the diagram, which divides its cases.
+//! gives the candidate a few more rows of the theory check. Where it leaves
+//! the candidate a choice, the candidate takes the other rows of the premise
+//! as they are in the model. A premise joins the diagram, which divides its
+//! cases, only when a refutation rests on it.
+//!
+//! A question whose model no report shows is first a search for a model
+//! alone. It begins near a model of the body, and a refutation excludes the
+//! alternatives and the rows it rests on, and nothing else joins.
 
 use super::{Decision, Shown, Solver, Truth};
 use crate::bdd::{self, Formula};
@@ -29,7 +34,7 @@ pub(super) struct Question<'a> {
     pub reported: bool,
 }
 
-/// The steps of the question are spent, or those of its first attempt.
+/// The steps of the question are spent, or those of the attempt.
 struct Spent;
 
 /// What the search does with a premise.
@@ -232,7 +237,8 @@ struct Attempt<'a> {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Way {
     /// It looks for a model, near to one of an earlier question where there
-    /// is one. What refutes a candidate excludes it, and nothing is proved.
+    /// is one. What refutes a candidate excludes it. That the diagram has no
+    /// path left is then no proof, since it does not name what it rests on.
     Model(Option<usize>),
     /// It takes the first path and joins what the refutations rest on.
     Proof,
@@ -241,24 +247,30 @@ enum Way {
 }
 
 impl Solver {
-    /// Two attempts share the steps of the question. The first adds every
-    /// failed premise of a model. If its diagram grows large, the second
-    /// begins at the goal again, with the lemmas already proved, and adds
-    /// one failed premise at a time on paths with the fewest selected
-    /// outcomes, then the fewest variables. In either order a model must
-    /// satisfy all premises, and the kernel checks every part of a proof.
+    /// The attempts share the steps of the question. Where no report shows
+    /// a model, the first looks for one alone, with half of the steps. The
+    /// next proves that there is none, or finds one. If its diagram grows
+    /// large, the last begins at the goal again, with the lemmas already
+    /// proved, on paths with the fewest selected outcomes, then the fewest
+    /// variables. In any of them a model must satisfy all premises, and the
+    /// kernel checks every part of a proof.
     pub(super) fn search(&mut self, question: Question) -> Decision {
         self.instantiate_all();
         counts::count(|counts| counts.queries += 1);
         let mut budget = self.step_limit;
         let allowance = usize::try_from(budget / 16).unwrap_or(usize::MAX);
-        let end = self.bdd.nodes_made().saturating_add(allowance);
         if !question.reported {
-            let near = Way::Model(self.nearest_model(question.goal));
-            let decision = self.attempt(question, &mut budget, near, Some(end));
+            // A model that satisfies the goal is on its histories.
+            let last = self.models.found.len().checked_sub(1);
+            let near = Way::Model(self.model_of(question.goal).or(last));
+            let end = self.bdd.nodes_made().saturating_add(allowance);
+            let half = budget / 2;
+            let mut left = half;
+            let decision = self.attempt(question, &mut left, near, Some(end));
             if matches!(decision, Decision::Refuted(_) | Decision::Fault(_)) {
                 return decision;
             }
+            budget -= half - left;
         }
         let end = self.bdd.nodes_made().saturating_add(allowance);
         let decision = self.attempt(question, &mut budget, Way::Proof, Some(end));
@@ -512,15 +524,14 @@ impl<'a> Attempt<'a> {
         !matches!(self.way, Way::Model(_))
     }
 
-    /// The next path. The first attempt at a question whose model is not
-    /// reported stays as near to the last model as the diagram lets it: a
-    /// statement adds a few premises, and the model of the statement before
-    /// it holds in all others.
+    /// The next path. A search for a model stays as near to an earlier one
+    /// as the diagram lets it: a statement adds a few premises, and the
+    /// model of the statement before it holds in all others.
     fn path(&self) -> Option<BTreeMap<usize, bool>> {
         let solver = &*self.solver;
         match self.way {
             Way::Model(Some(at)) => {
-                let (alternatives, numbers) = &solver.past_models[at];
+                let (alternatives, numbers) = &solver.models.found[at];
                 let as_before = |var: usize| match var.checked_sub(solver.first_theory_var) {
                     None => alternatives.get(&var).copied().unwrap_or(false),
                     Some(atom) => solver.theory_atoms[atom].holds(numbers),
@@ -602,9 +613,9 @@ impl<'a> Attempt<'a> {
         self.asked.push(at);
     }
 
-    /// The candidate of a path, with the rows that the premises give it, or
-    /// nothing where the diagram has got a premise that divides or excludes
-    /// it.
+    /// Gives the candidate the rows that the premises say of it, and says
+    /// whether it stands. It does not where the diagram has got a premise
+    /// that divides it or something that excludes it.
     ///
     /// The instance of every term that a row mentions is asked, or joins
     /// the diagram, before the rows are checked: the range of the term, the
@@ -725,8 +736,7 @@ impl<'a> Attempt<'a> {
             )));
         }
         let found = (candidate.path.clone(), model.clone());
-        self.solver.at_hand().models.push(found.clone());
-        self.solver.past_models.push(found);
+        self.solver.keep_model(found);
         let solver = &*self.solver;
         let atoms = solver.complete_bool_model(&candidate.path, &model);
         let Question { shown, in_loop, .. } = self.question;

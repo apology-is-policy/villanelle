@@ -164,17 +164,19 @@ impl<'a> Truth<'a> {
     }
 }
 
-/// The models that the search found since the body last had a new premise.
-/// Each was evaluated in every premise that there is ([M1]).
-#[derive(Clone, Debug, Default)]
-struct AtHand {
-    /// How many formulas of `Ω`, facts and instances there were.
-    premises: [usize; 3],
-    models: Vec<Model>,
-}
-
 /// The alternatives and the numbers of a model.
 type Model = (BTreeMap<usize, bool>, BTreeMap<TermId, Int>);
+
+/// The models that the search found for a body. Each was evaluated in every
+/// premise that there was ([M1]).
+#[derive(Clone, Debug, Default)]
+struct Models {
+    found: Vec<Model>,
+    /// How many formulas of `Ω`, facts and instances there were at the last
+    /// question, and the position of the first model that knew them all.
+    premises: [usize; 3],
+    current: usize,
+}
 
 /// The solver state for one control body.
 #[derive(Clone, Debug)]
@@ -233,12 +235,8 @@ pub struct Solver {
     instantiated_update_frames: HashSet<(TermId, LinearTerm)>,
     /// Theory lemmas learned across queries of this body.
     pub lemmas: Vec<TheoryLemma>,
-    /// The models that answered the questions of this state of the body
-    /// ([`Solver::has_model_at_hand`]).
-    at_hand: AtHand,
-    /// The models that the search found in this body, whatever was added
-    /// since.
-    past_models: Vec<Model>,
+    /// The models of earlier questions ([`Solver::decide_unreported`]).
+    models: Models,
     /// The count of steps that one query may take ([J6]).
     pub step_limit: u64,
     /// The nodes of the diagram that the counts have ([`counts::Counts`]).
@@ -291,8 +289,7 @@ impl Solver {
             whole: BTreeMap::new(),
             instantiated_update_frames: HashSet::new(),
             lemmas: Vec::new(),
-            at_hand: AtHand::default(),
-            past_models: Vec::new(),
+            models: Models::default(),
             step_limit: STEP_LIMIT_HERE.with(std::cell::Cell::get),
             counted_nodes: 0,
             conditionals: HashMap::new(),
@@ -1573,26 +1570,15 @@ impl Solver {
         decision
     }
 
-    /// The models that answered a question with the premises of now.
-    /// Premises are only added, so their counts say whether there is a new
-    /// one, which a model of the others may fail.
-    fn at_hand(&mut self) -> &mut AtHand {
-        self.instantiate_all();
-        let premises = [&self.structure, &self.facts].map(Vec::len);
-        let premises = [premises[0], premises[1], self.instances.len()];
-        if self.at_hand.premises != premises {
-            let models = Vec::new();
-            self.at_hand = AtHand { premises, models };
-        }
-        &mut self.at_hand
-    }
-
     /// Decides whether `goal` has no model, for a caller that reports none.
     /// The answer is `None` where it has one. The histories of a body are
     /// asked for again and again at its end, and to evaluate a model takes
     /// much less than to find one (RC60).
     pub fn decide_unreported(&mut self, goal: Formula) -> Option<Decision> {
-        if self.has_model_at_hand(goal) {
+        self.instantiate_all();
+        self.see_new_premises();
+        let is_current = |at: usize| at >= self.models.current;
+        if self.model_of(goal).is_some_and(is_current) {
             return None;
         }
         let decision = self.decide_question(Question {
@@ -1604,29 +1590,30 @@ impl Solver {
         (!matches!(decision, Decision::Refuted(_))).then_some(decision)
     }
 
-    /// The last model of the body whose alternatives and numbers satisfy
-    /// `goal`, or the last one of all.
-    fn nearest_model(&self, goal: Formula) -> Option<usize> {
-        let atoms = self.theory_atoms.len();
-        let satisfies = |(path, model): &Model| {
-            let mut truth = Truth::new(path, model, atoms);
-            self.holds_in(goal, &mut truth)
-        };
-        let last = self.past_models.len().checked_sub(1);
-        self.past_models.iter().rposition(satisfies).or(last)
+    /// Premises are only added, so their counts say whether there is a new
+    /// one. An earlier model may fail it.
+    fn see_new_premises(&mut self) {
+        let [structure, facts] = [&self.structure, &self.facts].map(Vec::len);
+        let premises = [structure, facts, self.instances.len()];
+        if self.models.premises != premises {
+            self.models.premises = premises;
+            self.models.current = self.models.found.len();
+        }
     }
 
-    /// Whether a model that answered another question satisfies `goal`.
-    fn has_model_at_hand(&mut self, goal: Formula) -> bool {
-        let models = std::mem::take(&mut self.at_hand().models);
-        let atoms = self.theory_atoms.len();
-        let satisfies = |(path, model): &Model| {
-            let mut truth = Truth::new(path, model, atoms);
+    /// Keeps a model that holds in every premise.
+    fn keep_model(&mut self, model: Model) {
+        self.see_new_premises();
+        self.models.found.push(model);
+    }
+
+    /// The last model whose alternatives and numbers satisfy `goal`.
+    fn model_of(&self, goal: Formula) -> Option<usize> {
+        let satisfies = |(path, numbers): &Model| {
+            let mut truth = Truth::new(path, numbers, self.theory_atoms.len());
             self.holds_in(goal, &mut truth)
         };
-        let found = models.iter().any(satisfies);
-        self.at_hand.models = models;
-        found
+        self.models.found.iter().rposition(satisfies)
     }
 
     /// Conjoins `formula` with the formula of the search so far. A node that

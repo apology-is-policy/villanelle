@@ -8766,11 +8766,7 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
         s
     }
 
-    fn collect_body_mentions(
-        &mut self,
-        body_id: BodyId,
-        in_loop: bool,
-    ) -> BTreeMap<VarId, Formula> {
+    fn collect_body_mentions(&mut self, body_id: BodyId) -> BTreeMap<VarId, Formula> {
         let mut map = BTreeMap::new();
         let stmts = self.bc.body.bodies[body_id].statements.clone();
         for (stmt_idx, stmt) in stmts.iter().enumerate() {
@@ -8785,7 +8781,7 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
             }
             match &stmt.command {
                 Command::Loop { body: inner, .. } => {
-                    let inner_m = self.collect_body_mentions(*inner, true);
+                    let inner_m = self.collect_body_mentions(*inner);
                     for (v, g) in inner_m {
                         or_guard_map(&mut map, v, g, &mut self.bc.solver.bdd);
                     }
@@ -8795,11 +8791,11 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
                     contingency: b2,
                     ..
                 } => {
-                    let m1 = self.collect_body_mentions(*b1, in_loop);
+                    let m1 = self.collect_body_mentions(*b1);
                     for (v, g) in m1 {
                         or_guard_map(&mut map, v, g, &mut self.bc.solver.bdd);
                     }
-                    let m2 = self.collect_body_mentions(*b2, in_loop);
+                    let m2 = self.collect_body_mentions(*b2);
                     for (v, g) in m2 {
                         or_guard_map(&mut map, v, g, &mut self.bc.solver.bdd);
                     }
@@ -11168,7 +11164,7 @@ fn expr_structural_external_loans(
 impl<'a> BodyChecker<'a> {
     fn check_loans(&mut self) -> Result<(), Error> {
         let mut checker = LoanChecker::new(self);
-        checker.collect_body_mentions(0, false);
+        checker.collect_body_mentions(0);
         let empty = BTreeMap::new();
         checker.compute_body_liveness(0, &empty, &empty, &[], &[]);
         let _ = checker.check_body_loans(0, false)?;
