@@ -24,6 +24,9 @@ pub(super) struct Question<'a> {
     pub goal: Formula,
     pub shown: &'a [Shown],
     pub in_loop: bool,
+    /// Whether a report shows the model. One that nobody sees need not
+    /// have a short history ([M6]).
+    pub reported: bool,
 }
 
 /// The steps of the question are spent, or those of its first attempt.
@@ -42,14 +45,14 @@ enum Use {
     Left,
 }
 
-/// What a premise says of a candidate. The atoms at the end of the first
-/// two are rows that other premises gave, on which the answer rests.
+/// What a premise says of a candidate. The variables at the end of the first
+/// two are those that it tested, on which the answer rests.
 #[derive(Debug, PartialEq, Eq)]
 enum Says {
     /// Each of these rows holds. With no row the premise holds as it is.
-    Rows(Vec<(TheoryAtomId, bool)>, Vec<TheoryAtomId>),
+    Rows(Vec<(TheoryAtomId, bool)>, Vec<usize>),
     /// The premise fails.
-    Never(Vec<TheoryAtomId>),
+    Never(Vec<usize>),
     /// More than one way is left to satisfy it.
     Choice,
 }
@@ -57,9 +60,17 @@ enum Says {
 /// Whether a row of a candidate holds, and why.
 struct Literal {
     holds: bool,
-    /// The premise that says so, and the rows of other premises on which
-    /// that rests. The path of the candidate has a row without a premise.
-    from: Option<(usize, Vec<TheoryAtomId>)>,
+    /// The premise that says so, and the variables on which that rests. A
+    /// row of the path, or one chosen by a model, has no premise.
+    from: Option<(usize, Vec<usize>)>,
+}
+
+/// What a part of a candidate rests on: the premises that say it, and the
+/// alternatives and rows that no premise says.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Behind {
+    premises: Vec<usize>,
+    chosen: Vec<(usize, bool)>,
 }
 
 /// A path of the diagram, with the rows that the premises add to it.
@@ -81,28 +92,19 @@ impl Candidate {
 
     /// Follows `formula` through the variables that have a value here. A
     /// history atom that the path does not test is false, as it is in the
-    /// model of the candidate. Notes in `used` the rows of premises that
-    /// it went by.
-    fn follow(
-        &self,
-        solver: &Solver,
-        mut formula: Formula,
-        used: &mut Vec<TheoryAtomId>,
-    ) -> Formula {
+    /// model of the candidate. Notes in `tested` the variables that it went
+    /// by.
+    fn follow(&self, solver: &Solver, mut formula: Formula, tested: &mut Vec<usize>) -> Formula {
         while formula >= 2 {
             let node = solver.bdd.node(formula);
             let holds = match node.var.checked_sub(solver.first_theory_var) {
                 None => self.path.get(&node.var).copied().unwrap_or(false),
-                Some(atom) => {
-                    let Some(literal) = self.literals.get(&atom) else {
-                        break;
-                    };
-                    if literal.from.is_some() {
-                        used.push(atom);
-                    }
-                    literal.holds
-                }
+                Some(atom) => match self.literals.get(&atom) {
+                    Some(literal) => literal.holds,
+                    None => break,
+                },
             };
+            tested.push(node.var);
             formula = if holds { node.high } else { node.low };
         }
         formula
@@ -144,31 +146,44 @@ impl Candidate {
     }
 
     /// Adds the rows that the premise at a position says, which rest on the
-    /// rows `used` of other premises.
-    fn give(&mut self, premise: usize, rows: Vec<(TheoryAtomId, bool)>, used: &[TheoryAtomId]) {
+    /// variables `used`.
+    fn give(&mut self, premise: usize, rows: Vec<(TheoryAtomId, bool)>, used: &[usize]) {
         for (atom, holds) in rows {
             let from = Some((premise, used.to_vec()));
             self.literals.insert(atom, Literal { holds, from });
         }
     }
 
-    /// The premises on which the rows `atoms` rest.
-    fn behind(&self, atoms: impl IntoIterator<Item = TheoryAtomId>) -> Vec<usize> {
-        let mut open: Vec<TheoryAtomId> = atoms.into_iter().collect();
+    /// What the values of the variables `open` rest on.
+    fn behind(&self, solver: &Solver, mut open: Vec<usize>) -> Behind {
         let mut seen = HashSet::new();
-        let mut premises = Vec::new();
-        while let Some(atom) = open.pop() {
-            if seen.insert(atom)
-                && let Some(literal) = self.literals.get(&atom)
-                && let Some((premise, used)) = &literal.from
-            {
-                premises.push(*premise);
-                open.extend(used);
+        let mut behind = Behind::default();
+        while let Some(var) = open.pop() {
+            if !seen.insert(var) {
+                continue;
+            }
+            let atom = var.checked_sub(solver.first_theory_var);
+            match atom.map(|atom| self.literals.get(&atom)) {
+                None => {
+                    let holds = self.path.get(&var).copied().unwrap_or(false);
+                    behind.chosen.push((var, holds));
+                }
+                Some(Some(Literal { holds, from: None })) => behind.chosen.push((var, *holds)),
+                Some(Some(Literal {
+                    from: Some((premise, used)),
+                    ..
+                })) => {
+                    behind.premises.push(*premise);
+                    open.extend(used);
+                }
+                // What a premise tested has a value.
+                Some(None) => {}
             }
         }
-        premises.sort_unstable();
-        premises.dedup();
-        premises
+        behind.premises.sort_unstable();
+        behind.premises.dedup();
+        behind.chosen.sort_unstable();
+        behind
     }
 
     /// Whether the candidate has every row that the lemma excludes together.
@@ -198,8 +213,8 @@ struct Attempt<'a> {
     question: Question<'a>,
     /// The steps that the question has left ([J6]).
     budget: &'a mut u64,
-    /// The count of nodes at which the first attempt ends. The second has
-    /// none: it adds one failed premise at a time and prefers short paths.
+    way: Way,
+    /// The count of nodes at which the attempt ends, where it has one.
     node_end: Option<usize>,
     /// The diagram.
     working: Formula,
@@ -211,6 +226,18 @@ struct Attempt<'a> {
     learned: Vec<bool>,
     /// What the certificate of a yes names, in the order of the search.
     parts: Vec<Part>,
+}
+
+/// The way of an attempt.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Way {
+    /// It looks for a model, near to one of an earlier question where there
+    /// is one. What refutes a candidate excludes it, and nothing is proved.
+    Model(Option<usize>),
+    /// It takes the first path and joins what the refutations rest on.
+    Proof,
+    /// It does the same with the shortest paths.
+    Short,
 }
 
 impl Solver {
@@ -226,10 +253,18 @@ impl Solver {
         let mut budget = self.step_limit;
         let allowance = usize::try_from(budget / 16).unwrap_or(usize::MAX);
         let end = self.bdd.nodes_made().saturating_add(allowance);
-        let decision = self.attempt(question, &mut budget, Some(end));
+        if !question.reported {
+            let near = Way::Model(self.nearest_model(question.goal));
+            let decision = self.attempt(question, &mut budget, near, Some(end));
+            if matches!(decision, Decision::Refuted(_) | Decision::Fault(_)) {
+                return decision;
+            }
+        }
+        let end = self.bdd.nodes_made().saturating_add(allowance);
+        let decision = self.attempt(question, &mut budget, Way::Proof, Some(end));
         if matches!(decision, Decision::Limit { .. }) && budget > 0 && self.bdd.nodes_made() >= end
         {
-            self.attempt(question, &mut budget, None)
+            self.attempt(question, &mut budget, Way::Short, None)
         } else {
             decision
         }
@@ -239,10 +274,11 @@ impl Solver {
         &mut self,
         question: Question,
         budget: &mut u64,
+        way: Way,
         node_end: Option<usize>,
     ) -> Decision {
         let steps = self.step_limit;
-        let attempt = Attempt::new(self, question, budget, node_end);
+        let attempt = Attempt::new(self, question, budget, way, node_end);
         attempt.run().unwrap_or(Decision::Limit { steps })
     }
 
@@ -257,10 +293,11 @@ impl Solver {
             goal,
             shown: &[],
             in_loop: false,
+            reported: false,
         };
         let count = self.facts.len() + self.instances.len();
         let of_a_term: Vec<bool> = (0..count).map(|at| self.is_of_a_term(at)).collect();
-        let mut attempt = Attempt::new(self, question, &mut budget, Some(usize::MAX));
+        let mut attempt = Attempt::new(self, question, &mut budget, Way::Proof, None);
         for (at, of_a_term) in of_a_term.into_iter().enumerate() {
             if !of_a_term && !from.contains(&at) {
                 attempt.uses[at] = Use::Left;
@@ -299,11 +336,13 @@ impl<'a> Attempt<'a> {
         solver: &'a mut Solver,
         question: Question<'a>,
         budget: &'a mut u64,
+        way: Way,
         node_end: Option<usize>,
     ) -> Attempt<'a> {
         Attempt {
             question,
             budget,
+            way,
             node_end,
             working: question.goal,
             uses: vec![Use::None; solver.facts.len() + solver.instances.len()],
@@ -315,11 +354,25 @@ impl<'a> Attempt<'a> {
     }
 
     fn run(mut self) -> Result<Decision, Spent> {
-        for at in 0..self.solver.structure.len() {
-            self.conjoin(self.solver.structure[at])?;
-            self.parts.push(Part::Structure(at));
-        }
+        self.conjoin_structure()?;
         self.search()
+    }
+
+    /// Conjoins `Ω`. The body keeps its conjunction, to which a site adds a
+    /// few nodes. Taken formula by formula after the goal, each formula of
+    /// each question makes the diagram above its site anew.
+    fn conjoin_structure(&mut self) -> Result<(), Spent> {
+        let goal = self.working;
+        let (omega, done) = self.solver.omega;
+        self.working = omega;
+        for at in done..self.solver.structure.len() {
+            self.conjoin(self.solver.structure[at])?;
+            self.solver.omega = (self.working, at + 1);
+        }
+        self.conjoin(goal)?;
+        let all = 0..self.solver.structure.len();
+        self.parts.extend(all.map(Part::Structure));
+        Ok(())
     }
 
     fn search(mut self) -> Result<Decision, Spent> {
@@ -353,7 +406,7 @@ impl<'a> Attempt<'a> {
                     let literals = literals.iter().map(literal).collect();
                     let lemma = TheoryLemma { literals, proof };
                     self.solver.lemmas.push(lemma.clone());
-                    self.learned.push(true);
+                    self.learned.push(self.proves());
                     self.learn(lemma, &candidate)?;
                 }
                 lia::Outcome::Sat(model) => {
@@ -453,10 +506,29 @@ impl<'a> Attempt<'a> {
         distances
     }
 
+    /// Whether the diagram gets the lemmas and the premises that a proof
+    /// names.
+    fn proves(&self) -> bool {
+        !matches!(self.way, Way::Model(_))
+    }
+
+    /// The next path. The first attempt at a question whose model is not
+    /// reported stays as near to the last model as the diagram lets it: a
+    /// statement adds a few premises, and the model of the statement before
+    /// it holds in all others.
     fn path(&self) -> Option<BTreeMap<usize, bool>> {
-        match self.node_end {
-            Some(_) => self.solver.bdd.witness(self.working),
-            None => self.solver.bdd.shortest_witness(self.working),
+        let solver = &*self.solver;
+        match self.way {
+            Way::Model(Some(at)) => {
+                let (alternatives, numbers) = &solver.past_models[at];
+                let as_before = |var: usize| match var.checked_sub(solver.first_theory_var) {
+                    None => alternatives.get(&var).copied().unwrap_or(false),
+                    Some(atom) => solver.theory_atoms[atom].holds(numbers),
+                };
+                solver.bdd.witness_like(self.working, as_before)
+            }
+            Way::Model(None) | Way::Proof => solver.bdd.witness(self.working),
+            Way::Short => solver.bdd.shortest_witness(self.working),
         }
     }
 
@@ -488,11 +560,28 @@ impl<'a> Attempt<'a> {
     /// Conjoins a lemma that excludes the candidate, and the premises on
     /// which the rows of the lemma rest.
     fn learn(&mut self, lemma: TheoryLemma, candidate: &Candidate) -> Result<(), Spent> {
-        let premises = candidate.behind(lemma.literals.iter().map(|(atom, _)| *atom));
+        let var = |(atom, _): &(TheoryAtomId, bool)| self.solver.first_theory_var + atom;
+        let rows = lemma.literals.iter().map(var).collect();
+        let behind = candidate.behind(self.solver, rows);
+        if !self.proves() {
+            return self.exclude(behind);
+        }
         let formula = self.solver.lemma_formula(&lemma);
         self.parts.push(Part::Lemma(lemma));
         self.conjoin(formula)?;
-        self.join(premises)
+        self.join(behind.premises)
+    }
+
+    /// Conjoins that what a refutation rests on does not hold together. The
+    /// premises and the theory say so, and with it the diagram needs none
+    /// of them to exclude the candidate.
+    fn exclude(&mut self, behind: Behind) -> Result<(), Spent> {
+        let mut other = bdd::FALSE;
+        for (var, holds) in behind.chosen.into_iter().rev() {
+            let differs = self.solver.bdd.literal(var, !holds);
+            other = self.solver.bdd.or(differs, other);
+        }
+        self.conjoin(other)
     }
 
     /// Learns the first lemma of the body that excludes the candidate, and
@@ -502,7 +591,7 @@ impl<'a> Attempt<'a> {
         let Some(at) = (0..self.learned.len()).find(met) else {
             return Ok(false);
         };
-        self.learned[at] = true;
+        self.learned[at] = self.proves();
         counts::count(|counts| counts.lemmas_reused += 1);
         self.learn(self.solver.lemmas[at].clone(), candidate)?;
         Ok(true)
@@ -536,9 +625,13 @@ impl<'a> Attempt<'a> {
                     Says::Choice => choices.push(at),
                     Says::Rows(rows, used) => candidate.give(at, rows, &used),
                     Says::Never(used) => {
-                        let mut premises = candidate.behind(used);
-                        premises.push(at);
-                        self.join(premises)?;
+                        let mut behind = candidate.behind(self.solver, used);
+                        if self.proves() {
+                            behind.premises.push(at);
+                            self.join(behind.premises)?;
+                        } else {
+                            self.exclude(behind)?;
+                        }
                         return Ok(false);
                     }
                 }
@@ -631,6 +724,10 @@ impl<'a> Attempt<'a> {
                 "the model of a counterexample fails the query".to_string(),
             )));
         }
+        let found = (candidate.path.clone(), model.clone());
+        self.solver.at_hand().models.push(found.clone());
+        self.solver.past_models.push(found);
+        let solver = &*self.solver;
         let atoms = solver.complete_bool_model(&candidate.path, &model);
         let Question { shown, in_loop, .. } = self.question;
         let found = solver.build_counterexample(atoms, model, shown, in_loop);
@@ -676,6 +773,7 @@ mod tests {
         goal: bdd::TRUE,
         shown: &[],
         in_loop: false,
+        reported: true,
     };
 
     /// A body with the alternatives `yes` of the sites `a` and `b`, and the
@@ -709,7 +807,7 @@ mod tests {
         solver.add_fact(bdd::TRUE, a);
         solver.add_fact(bdd::TRUE, b);
         solver.instantiate_all();
-        let Decision::Refuted(model) = solver.attempt(ALL, &mut 1000, None) else {
+        let Decision::Refuted(model) = solver.attempt(ALL, &mut 1000, Way::Short, None) else {
             panic!("a model exists");
         };
         assert_eq!(model.bool_model.get(&0), Some(&true));
@@ -721,12 +819,12 @@ mod tests {
             goal: missing,
             ..ALL
         };
-        let Decision::Proved(proof) = solver.attempt(question, &mut 1000, None) else {
+        let Decision::Proved(proof) = solver.attempt(question, &mut 1000, Way::Short, None) else {
             panic!("both facts hold in every model");
         };
         crate::kernel::validate(&solver.query(missing), &proof).expect("a proof of both facts");
         assert!(matches!(
-            solver.attempt(question, &mut 1, None),
+            solver.attempt(question, &mut 1, Way::Short, None),
             Decision::Limit { .. }
         ));
     }
@@ -743,7 +841,8 @@ mod tests {
         let mut asked = || {
             let before = counts::now();
             let question = Question { goal, ..ALL };
-            let Decision::Proved(proof) = solver.attempt(question, &mut 1000, None) else {
+            let Decision::Proved(proof) = solver.attempt(question, &mut 1000, Way::Short, None)
+            else {
                 panic!("5 ≤ x gives 4 ≤ x");
             };
             crate::kernel::validate(&solver.query(goal), &proof).expect("a proof");
@@ -787,11 +886,14 @@ mod tests {
                 panic!("the far rows have no model");
             };
             let literals = literals.into_iter().map(|at| chosen[at]).collect();
-            let mut attempt = Attempt::new(&mut solver, ALL, &mut steps_left, None);
+            let mut attempt = Attempt::new(&mut solver, ALL, &mut steps_left, Way::Short, None);
             let Ok((_, literals)) = attempt.nearest(&candidate, &rows, proof, literals) else {
                 panic!("the steps suffice");
             };
-            candidate.behind(literals.into_iter().map(|at| atoms[at]))
+            let rows = literals
+                .into_iter()
+                .map(|at| solver.first_theory_var + atoms[at]);
+            candidate.behind(&solver, rows.collect()).premises
         };
         let [first, second] = steps;
         let [of_z, of_y, of_x] = bounds;
@@ -819,9 +921,12 @@ mod tests {
         let above_row = row(&solver, above);
         let below_row = row(&solver, below);
 
+        let var = |(atom, _): (TheoryAtomId, bool)| solver.first_theory_var + atom;
+        let of_a = 0;
+
         // Off its history a premise says nothing.
         let off = Candidate::new(&solver, BTreeMap::new());
-        assert_eq!(off.says(&solver, where_a), Says::Rows(vec![], vec![]));
+        assert_eq!(off.says(&solver, where_a), Says::Rows(vec![], vec![of_a]));
 
         // On it an equation is two rows, and a choice is none.
         let mut candidate = on_a(&[]);
@@ -831,26 +936,105 @@ mod tests {
         };
         rows.sort_unstable();
         both.sort_unstable();
-        assert_eq!((rows, used), (both, vec![]));
+        assert_eq!((rows, used), (both, vec![of_a]));
         assert_eq!(candidate.says(&solver, either), Says::Choice);
 
         // Where the path excludes one of two, the other is left, and it
-        // rests on no premise.
+        // rests on the path alone.
         let path = on_a(&[above_row]);
-        let left = Says::Rows(vec![below_row], vec![]);
+        let left = Says::Rows(vec![below_row], vec![var(above_row)]);
         assert_eq!(path.says(&solver, either), left);
-        assert_eq!(path.says(&solver, where_a), Says::Never(vec![]));
-        assert_eq!(path.behind([above_row.0]), [0usize; 0]);
+        let fails = Says::Never(vec![of_a, var(above_row)]);
+        assert_eq!(path.says(&solver, where_a), fails);
+        let above_holds = (var(above_row), above_row.1);
+        let of_the_path = Behind {
+            premises: vec![],
+            chosen: vec![(of_a, true), above_holds],
+        };
+        let behind = path.behind(&solver, vec![of_a, var(above_row)]);
+        assert_eq!(behind, of_the_path);
 
-        // Where another premise excludes it, that premise is behind it.
-        candidate.give(7, vec![above_row], &[]);
-        let left = Says::Rows(vec![below_row], vec![above_row.0]);
+        // Where another premise excludes it, that premise is behind it, and
+        // what that premise tested.
+        candidate.give(7, vec![above_row], &[of_a]);
         assert_eq!(candidate.says(&solver, either), left);
-        let fails = Says::Never(vec![above_row.0]);
+        let fails = Says::Never(vec![var(above_row)]);
         assert_eq!(candidate.says(&solver, up_to), fails);
-        candidate.give(9, vec![below_row], &[above_row.0]);
-        assert_eq!(candidate.behind([below_row.0]), [7, 9]);
-        assert_eq!(candidate.behind([above_row.0]), [7]);
+        candidate.give(9, vec![below_row], &[var(above_row)]);
+        let behind = |row, premises: &[usize]| {
+            let expected = Behind {
+                premises: premises.to_vec(),
+                chosen: vec![(of_a, true)],
+            };
+            assert_eq!(candidate.behind(&solver, vec![var(row)]), expected);
+        };
+        behind(below_row, &[7, 9]);
+        behind(above_row, &[7]);
+        // An alternative that the path does not have is false there.
+        let off_a = off.behind(&solver, vec![of_a]).chosen;
+        assert_eq!(off_a, [(of_a, false)]);
+    }
+
+    /// Equal positions have equal elements: the model says that the
+    /// positions are equal, and the premise says the rest (RC60).
+    #[test]
+    fn a_premise_that_leaves_a_choice_has_it_from_the_model_rc60() {
+        let (mut solver, _, [x, y]) = body();
+        let x_is_low = solver.le(&x, &number(3));
+        let y_is_low = solver.le(&y, &number(0));
+        let not_x = solver.bdd.not(x_is_low);
+        let premise = solver.bdd.or(not_x, y_is_low);
+        let [of_x, of_y] = [x_is_low, y_is_low].map(|formula| row(&solver, formula));
+        let model = |x_is: i128, y_is: i128| {
+            let value =
+                |term: &LinearTerm, is| (term.as_var().expect("a name"), Int::from_i128(is));
+            BTreeMap::from([value(&x, x_is), value(&y, y_is)])
+        };
+        let chosen = |model| {
+            let mut candidate = Candidate::new(&solver, BTreeMap::new());
+            assert_eq!(candidate.says(&solver, premise), Says::Choice);
+            candidate.choose(&solver, premise, &model);
+            let taken = candidate.literals.iter();
+            let taken = taken.map(|(atom, literal)| (*atom, literal.holds));
+            (taken.collect::<Vec<_>>(), candidate.says(&solver, premise))
+        };
+        let on_x = vec![solver.first_theory_var + of_x.0];
+        // The model has `x ≤ 3`, so the premise says `y ≤ 0`.
+        let says = Says::Rows(vec![of_y], on_x.clone());
+        assert_eq!(chosen(model(2, 5)), (vec![of_x], says));
+        // The model has `x > 3`, so the premise has nothing more to say.
+        let other = (of_x.0, !of_x.1);
+        let says = Says::Rows(vec![], on_x);
+        assert_eq!(chosen(model(4, 5)), (vec![other], says));
+    }
+
+    /// A question whose model nobody sees excludes what a refutation rests
+    /// on. Its yes names no part of a proof, and the proof is made after it.
+    #[test]
+    fn a_search_for_a_model_excludes_what_a_refutation_rests_on_rc60() {
+        let (mut solver, [a, b], [x, _]) = body();
+        let low = solver.le(&x, &number(3));
+        let high = solver.le(&number(5), &x);
+        solver.add_fact(a, low);
+        solver.add_fact(b, high);
+        let both = solver.bdd.and(a, b);
+        let question = |goal| Question {
+            goal,
+            reported: false,
+            ..ALL
+        };
+        solver.instantiate_all();
+        let way = Way::Model(None);
+        let Decision::Proved(empty) = solver.attempt(question(both), &mut 1000, way, None) else {
+            panic!("no x is at most 3 and at least 5");
+        };
+        assert!(empty.parts.is_empty(), "it is no proof");
+        let Decision::Proved(proof) = solver.search(question(both)) else {
+            panic!("the search proves what it found");
+        };
+        crate::kernel::validate(&solver.query(both), &proof).expect("a proof");
+        let decision = solver.search(question(b));
+        assert!(matches!(decision, Decision::Refuted(_)), "b alone can hold");
     }
 
     /// The premises that leave no choice are rows of the theory check. The
@@ -870,9 +1054,9 @@ mod tests {
         let off_b = solver.bdd.not(b);
         let goal = solver.bdd.and(on_a, off_b);
         solver.instantiate_all();
-        for node_end in [Some(usize::MAX), None] {
+        for way in [Way::Proof, Way::Short] {
             let question = Question { goal, ..ALL };
-            let Decision::Proved(proof) = solver.attempt(question, &mut 1000, node_end) else {
+            let Decision::Proved(proof) = solver.attempt(question, &mut 1000, way, None) else {
                 panic!("x is 3 where a holds");
             };
             let is_fact = |part: &&Part| matches!(part, Part::Fact(_));
@@ -898,10 +1082,11 @@ mod tests {
         let (of_quotient, of_x) = (instance(&quotient), instance(&x));
         let mut budget = 1000;
         let question = Question { goal, ..ALL };
-        let mut attempt = Attempt::new(&mut solver, question, &mut budget, None);
+        let mut attempt = Attempt::new(&mut solver, question, &mut budget, Way::Short, None);
         let path = attempt.path().expect("the row alone has a path");
-        let candidate = attempt.candidate(path);
-        assert!(matches!(candidate, Ok(None)), "the quotient is a choice");
+        let mut candidate = Candidate::new(attempt.solver, path);
+        let whole = attempt.complete(&mut candidate);
+        assert!(matches!(whole, Ok(false)), "the quotient is a choice");
         assert!(attempt.uses[of_quotient] == Use::Joined);
         assert!(attempt.uses[of_x] == Use::None, "no row has x yet");
     }

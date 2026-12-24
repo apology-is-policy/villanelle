@@ -287,6 +287,18 @@ impl Bdd {
         self.witness_by(formula, |node| node.low == FALSE)
     }
 
+    /// A satisfying path that takes the value `like` gives a variable
+    /// wherever both of its edges can reach TRUE.
+    pub(crate) fn witness_like(
+        &self,
+        formula: Formula,
+        like: impl Fn(usize) -> bool,
+    ) -> Option<BTreeMap<usize, bool>> {
+        self.witness_by(formula, |node| {
+            node.low == FALSE || node.high != FALSE && like(node.var)
+        })
+    }
+
     /// A satisfying path with the fewest selected history outcomes, then
     /// the fewest variables. Equal lengths retain the ordinary low edge.
     pub(crate) fn shortest_witness(&self, formula: Formula) -> Option<BTreeMap<usize, bool>> {

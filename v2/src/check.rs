@@ -3459,14 +3459,7 @@ impl<'a> BodyChecker<'a> {
     /// Whether `negated` has no model under what the body states. A yes is
     /// validated by the kernel and recorded, as every entailment is ([V1]).
     /// Without a verdict the answer is no, and the trouble is noted.
-    fn has_no_model(
-        &mut self,
-        negated: Formula,
-        visible_vars: &[Shown],
-        in_loop: bool,
-        clause: &'static str,
-        about: &str,
-    ) -> bool {
+    fn has_no_model(&mut self, negated: Formula, clause: &'static str, about: &str) -> bool {
         let (control, line) = (&self.owner_name, self.at_line);
         let bounds = self
             .certificates
@@ -3475,7 +3468,10 @@ impl<'a> BodyChecker<'a> {
             self.note_trouble("V1", kernel_message(&kernel_err));
             return false;
         }
-        match self.solver.decide(negated, visible_vars, in_loop) {
+        let Some(decision) = self.solver.decide_unreported(negated) else {
+            return false;
+        };
+        match decision {
             Decision::Proved(cert) => match self.certificates.accept(
                 &self.solver,
                 negated,
@@ -3556,17 +3552,11 @@ impl<'a> BodyChecker<'a> {
         self.solver.bdd.and(self.defined[var], not_moved)
     }
 
-    fn is_feasible(&mut self, guard: Formula, visible_vars: &[Shown], in_loop: bool) -> bool {
+    fn is_feasible(&mut self, guard: Formula) -> bool {
         if guard == bdd::FALSE {
             return false;
         }
-        !self.has_no_model(
-            guard,
-            visible_vars,
-            in_loop,
-            "N1",
-            "whether a history is feasible",
-        )
+        !self.has_no_model(guard, "N1", "whether a history is feasible")
     }
 
     /// Latest version of a defined name, joining its guarded versions as needed.
@@ -3675,9 +3665,7 @@ impl<'a> BodyChecker<'a> {
                 if matches!(var_ty, Type::Ref(_, _)) && !matches!(expr_ty, Type::Ref(_, _)) {
                     // Dereferencing a borrow in a consumed slot never moves the
                     // borrow itself; only `copy` values may leave behind a borrow ([O3]).
-                    if self.program.kind(expr_ty) != Kind::Copy
-                        && self.is_feasible(r_i, visible_vars, in_loop)
-                    {
+                    if self.program.kind(expr_ty) != Kind::Copy && self.is_feasible(r_i) {
                         return Err(Error {
                             control: self.owner_name.clone(),
                             line,
@@ -3699,9 +3687,7 @@ impl<'a> BodyChecker<'a> {
             }
             Expr::Field(base, _, _, fty) => {
                 self.check_read_expr(base, r_i, line, visible_vars, in_loop)?;
-                if self.program.kind(fty) != Kind::Copy
-                    && self.is_feasible(r_i, visible_vars, in_loop)
-                {
+                if self.program.kind(fty) != Kind::Copy && self.is_feasible(r_i) {
                     return Err(Error {
                         control: self.owner_name.clone(),
                         line,
@@ -3715,9 +3701,7 @@ impl<'a> BodyChecker<'a> {
             Expr::Index(base, idx, ety) => {
                 self.check_read_expr(base, r_i, line, visible_vars, in_loop)?;
                 self.check_read_expr(idx, r_i, line, visible_vars, in_loop)?;
-                if self.program.kind(ety) != Kind::Copy
-                    && self.is_feasible(r_i, visible_vars, in_loop)
-                {
+                if self.program.kind(ety) != Kind::Copy && self.is_feasible(r_i) {
                     return Err(Error {
                         control: self.owner_name.clone(),
                         line,
@@ -3778,9 +3762,7 @@ impl<'a> BodyChecker<'a> {
             // What `cell(e)` or `contents(e)` gives where it is only read
             // is a temporary value, as a box is ([E-Temp]).
             Expr::Cell(inner, ty) | Expr::Contents(inner, ty) => {
-                if self.program.kind(ty) == Kind::Must
-                    && self.is_feasible(r_i, visible_vars, in_loop)
-                {
+                if self.program.kind(ty) == Kind::Must && self.is_feasible(r_i) {
                     return Err(Error {
                         control: self.owner_name.clone(),
                         line,
@@ -3822,9 +3804,7 @@ impl<'a> BodyChecker<'a> {
                 Ok(())
             }
             Expr::Struct(sid, items, ty) => {
-                if self.program.kind(ty) == Kind::Must
-                    && self.is_feasible(r_i, visible_vars, in_loop)
-                {
+                if self.program.kind(ty) == Kind::Must && self.is_feasible(r_i) {
                     return Err(Error {
                         control: self.owner_name.clone(),
                         line,
@@ -3848,9 +3828,7 @@ impl<'a> BodyChecker<'a> {
                 Ok(())
             }
             Expr::Variant(_, _, items, ty) | Expr::Vector(items, ty) => {
-                if self.program.kind(ty) == Kind::Must
-                    && self.is_feasible(r_i, visible_vars, in_loop)
-                {
+                if self.program.kind(ty) == Kind::Must && self.is_feasible(r_i) {
                     return Err(Error {
                         control: self.owner_name.clone(),
                         line,
@@ -3865,9 +3843,7 @@ impl<'a> BodyChecker<'a> {
                 Ok(())
             }
             Expr::Box(inner, ty) => {
-                if self.program.kind(ty) == Kind::Must
-                    && self.is_feasible(r_i, visible_vars, in_loop)
-                {
+                if self.program.kind(ty) == Kind::Must && self.is_feasible(r_i) {
                     return Err(Error {
                         control: self.owner_name.clone(),
                         line,
@@ -4202,10 +4178,7 @@ impl<'a> BodyChecker<'a> {
                 }],
             };
             self.fault_frames[frame].extend(states);
-        } else if self.named_work
-            && !self.work_can_fault
-            && self.is_feasible(r_i, visible_vars, in_loop)
-        {
+        } else if self.named_work && !self.work_can_fault && self.is_feasible(r_i) {
             self.work_can_fault = true;
         }
         Ok(())
@@ -4217,14 +4190,11 @@ impl<'a> BodyChecker<'a> {
         op_name: &str,
         r_i: Formula,
         line: u32,
-        visible_vars: &[Shown],
-        in_loop: bool,
     ) -> Result<(), Error> {
         let mut checked_feasible = None;
         for effect in effects {
             if !self.allowed_uses.contains(effect) {
-                let feasible = *checked_feasible
-                    .get_or_insert_with(|| self.is_feasible(r_i, visible_vars, in_loop));
+                let feasible = *checked_feasible.get_or_insert_with(|| self.is_feasible(r_i));
                 if feasible {
                     return Err(Error {
                         control: self.owner_name.clone(),
@@ -5078,8 +5048,6 @@ impl<'a> BodyChecker<'a> {
         is_pure: bool,
         always_check: bool,
         r_i: Formula,
-        visible_vars: &[Shown],
-        in_loop: bool,
     ) {
         if self.owner_name.ends_with('⟩') {
             return;
@@ -5102,19 +5070,12 @@ impl<'a> BodyChecker<'a> {
             if has_impossible {
                 continue;
             }
-            let r_i_feasible = *checked_r_i_feasible
-                .get_or_insert_with(|| self.is_feasible(r_i, visible_vars, in_loop));
+            let r_i_feasible = *checked_r_i_feasible.get_or_insert_with(|| self.is_feasible(r_i));
             if !r_i_feasible {
                 break;
             }
             self.at_line = line;
-            if self.has_no_model(
-                atom,
-                visible_vars,
-                in_loop,
-                "U16",
-                "whether an alternative can happen",
-            ) {
+            if self.has_no_model(atom, "U16", "whether an alternative can happen") {
                 self.warnings.push(crate::surface::Warning {
                     control: self.owner_name.clone(),
                     line,
@@ -5388,7 +5349,7 @@ impl<'a> BodyChecker<'a> {
         clause: &'static str,
         message: String,
     ) -> Result<(), Error> {
-        if self.is_feasible(at.reach, &at.visible, at.in_loop) {
+        if self.is_feasible(at.reach) {
             return Err(Error {
                 control: self.owner_name.clone(),
                 line: at.line,
@@ -5573,14 +5534,7 @@ impl<'a> BodyChecker<'a> {
         self.check_held_operands(at, cid, "spawn")?;
         self.check_held_payloads(at, cid)?;
         let producer = &self.program.controls[cid];
-        self.check_effects(
-            &producer.uses,
-            &producer.name,
-            at.reach,
-            at.line,
-            &at.visible,
-            at.in_loop,
-        )?;
+        self.check_effects(&producer.uses, &producer.name, at.reach, at.line)?;
         if let Some(pre) = &producer.precondition {
             let name = producer.name.clone();
             let call_env = Env {
@@ -5916,9 +5870,7 @@ impl<'a> BodyChecker<'a> {
             at.in_loop,
             self.certificates,
         )?;
-        if self.program.kind(&target.ty) == Kind::Must
-            && self.is_feasible(at.reach, &at.visible, at.in_loop)
-        {
+        if self.program.kind(&target.ty) == Kind::Must && self.is_feasible(at.reach) {
             return Err(Error {
                 control: self.owner_name.clone(),
                 line: at.line,
@@ -5972,10 +5924,7 @@ impl<'a> BodyChecker<'a> {
     /// [F5]: a contingency calls contingent controls only.
     fn check_call_in_contingency(&mut self, at: &Point, cid: ControlId) -> Result<(), Error> {
         let callee = &self.program.controls[cid];
-        if self.in_contingency
-            && !callee.contingent
-            && self.is_feasible(at.reach, &at.visible, at.in_loop)
-        {
+        if self.in_contingency && !callee.contingent && self.is_feasible(at.reach) {
             return Err(Error {
                 control: self.owner_name.clone(),
                 line: at.line,
@@ -6005,14 +5954,7 @@ impl<'a> BodyChecker<'a> {
             self.check_call_enclosed(&callee.name, at.reach, at.line, &at.visible, at.in_loop)?;
             self.check_may_fault(at.reach, at.line, &at.visible, at.in_loop)?;
         }
-        self.check_effects(
-            &callee.uses,
-            &callee.name,
-            at.reach,
-            at.line,
-            &at.visible,
-            at.in_loop,
-        )?;
+        self.check_effects(&callee.uses, &callee.name, at.reach, at.line)?;
         if let Some(pre) = &callee.precondition {
             // [I8]: a call of a callable parameter in the precondition is
             // the body of its operand, with the names a lambda captures as
@@ -6127,7 +6069,7 @@ impl<'a> BodyChecker<'a> {
                 ..
             } => {
                 let uses = vec!["console.write".to_string()];
-                self.check_effects(&uses, "emit", at.reach, at.line, &at.visible, at.in_loop)?;
+                self.check_effects(&uses, "emit", at.reach, at.line)?;
             }
             Operation::Builtin { op, .. } if op.is_checked_arithmetic() => {
                 self.check_builtin_precondition(at, *op, &old_args)?;
@@ -6325,8 +6267,6 @@ impl<'a> BodyChecker<'a> {
             is_pure,
             always_check_u16,
             at.reach,
-            &at.visible,
-            at.in_loop,
         );
         Ok(Flow::Decided(any_arm))
     }
@@ -6515,8 +6455,6 @@ impl<'a> BodyChecker<'a> {
                 false,
                 false,
                 at.reach,
-                &at.visible,
-                at.in_loop,
             );
         }
         Ok(Flow::Decided(any))
@@ -6635,7 +6573,7 @@ impl<'a> BodyChecker<'a> {
                 )?;
                 if *op == BuiltinOp::Emit {
                     let uses = vec!["console.write".to_string()];
-                    self.check_effects(&uses, "emit", at.reach, at.line, &at.visible, at.in_loop)?;
+                    self.check_effects(&uses, "emit", at.reach, at.line)?;
                 }
                 self.check_builtin_precondition(at, *op, old)?;
             }
@@ -7220,14 +7158,14 @@ impl<'a> BodyChecker<'a> {
                     continue;
                 }
                 let about = "the ownership of a name after a loop";
-                if self.has_no_model(same_as_entry_bad, &at.visible, at.in_loop, "O6", about) {
+                if self.has_no_model(same_as_entry_bad, "O6", about) {
                     continue;
                 }
-                if self.has_no_model(moved_bad, &at.visible, at.in_loop, "O6", about) {
+                if self.has_no_model(moved_bad, "O6", about) {
                     self.moved[var] = self.solver.bdd.or(self.moved[var], atom);
                     continue;
                 }
-                if self.has_no_model(avail_bad, &at.visible, at.in_loop, "O6", about) {
+                if self.has_no_model(avail_bad, "O6", about) {
                     self.bound_on(var, atom);
                     continue;
                 }
@@ -7447,7 +7385,7 @@ impl<'a> BodyChecker<'a> {
     ) -> Result<Flow, Error> {
         let bdef = &self.program.boundaries[bid];
         let bname = bdef.name.clone();
-        if self.in_contingency && self.is_feasible(at.reach, &at.visible, at.in_loop) {
+        if self.in_contingency && self.is_feasible(at.reach) {
             return Err(Error {
                 control: self.owner_name.clone(),
                 line: at.line,
@@ -7472,7 +7410,7 @@ impl<'a> BodyChecker<'a> {
             self.check_await(at, self.boundary_may_fault[bid])?;
         }
         let uses = bdef.uses.clone();
-        self.check_effects(&uses, &bname, at.reach, at.line, &at.visible, at.in_loop)?;
+        self.check_effects(&uses, &bname, at.reach, at.line)?;
         if self.boundary_may_fault[bid] {
             self.check_may_fault(at.reach, at.line, &at.visible, at.in_loop)?;
         }
@@ -7635,7 +7573,7 @@ impl<'a> BodyChecker<'a> {
         self.obligations(at, message)?;
         self.check_consume_expr(message, at.reach, at.line, &at.visible, at.in_loop)?;
         self.check_may_fault(at.reach, at.line, &at.visible, at.in_loop)?;
-        if self.in_contingency && self.is_feasible(at.reach, &at.visible, at.in_loop) {
+        if self.in_contingency && self.is_feasible(at.reach) {
             self.boundary_can_fault = true;
         }
         Ok(Flow::Ended)
@@ -7644,7 +7582,7 @@ impl<'a> BodyChecker<'a> {
     /// A contingency passes its fault on ([F1], [F6]).
     fn check_escalate(&mut self, at: &Point) -> Result<Flow, Error> {
         self.check_may_fault(at.reach, at.line, &at.visible, at.in_loop)?;
-        if self.in_contingency && self.is_feasible(at.reach, &at.visible, at.in_loop) {
+        if self.in_contingency && self.is_feasible(at.reach) {
             self.boundary_can_fault = true;
         }
         Ok(Flow::Ended)
@@ -8881,7 +8819,7 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
                 .bc
                 .program
                 .contains_borrow_or_view(&self.bc.body.vars[v].ty)
-                && self.bc.is_feasible(g, &[], in_loop)
+                && self.bc.is_feasible(g)
             {
                 feasible.insert(v);
             }
@@ -9056,7 +8994,7 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
             let mut seeded = BTreeMap::new();
             for (&v, &g) in after_body_live {
                 let mut inner_g = self.bc.solver.bdd.and(g, leave_g);
-                if g != bdd::FALSE && self.bc.is_feasible(g, &[], true) {
+                if g != bdd::FALSE && self.bc.is_feasible(g) {
                     let repeat_g = self.restarts_outlived(v, &repeat_by_target);
                     inner_g = self.bc.solver.bdd.or(inner_g, repeat_g);
                 }
@@ -10284,7 +10222,7 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
             // The spawn may run on an earlier inner iteration than the one
             // that leaves or repeats the outer loop. Their inner decisions
             // can differ, but both require this inner loop to be entered.
-            if !self.bc.is_feasible(spawn, &[], true) {
+            if !self.bc.is_feasible(spawn) {
                 return false;
             }
             let parent = self.bc.body.bodies[inner].parent.expect("nested loop");
@@ -10298,7 +10236,7 @@ impl<'a, 'b> LoanChecker<'a, 'b> {
             spawn
         };
         let guard = self.bc.solver.bdd.and(entry, repeat);
-        self.bc.is_feasible(guard, &[], true)
+        self.bc.is_feasible(guard)
     }
 
     /// The loans that the payload names of the arms of one decision, or of

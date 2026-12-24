@@ -164,6 +164,18 @@ impl<'a> Truth<'a> {
     }
 }
 
+/// The models that the search found since the body last had a new premise.
+/// Each was evaluated in every premise that there is ([M1]).
+#[derive(Clone, Debug, Default)]
+struct AtHand {
+    /// How many formulas of `Ω`, facts and instances there were.
+    premises: [usize; 3],
+    models: Vec<Model>,
+}
+
+/// The alternatives and the numbers of a model.
+type Model = (BTreeMap<usize, bool>, BTreeMap<TermId, Int>);
+
 /// The solver state for one control body.
 #[derive(Clone, Debug)]
 pub struct Solver {
@@ -191,6 +203,8 @@ pub struct Solver {
     atom_ids: HashMap<Row, TheoryAtomId>,
     /// Structural formula `Ω` ([K4], [K5], [K8]).
     pub structure: Vec<Formula>,
+    /// The conjunction of the first formulas of `Ω`, and their number.
+    omega: (Formula, usize),
     /// Conditional facts `G ⇒ φ` in `Ψ` ([N4]).
     pub facts: Vec<Formula>,
     /// Conditional definitions `G ⇒ u_id = rhs` for model completion.
@@ -219,6 +233,12 @@ pub struct Solver {
     instantiated_update_frames: HashSet<(TermId, LinearTerm)>,
     /// Theory lemmas learned across queries of this body.
     pub lemmas: Vec<TheoryLemma>,
+    /// The models that answered the questions of this state of the body
+    /// ([`Solver::has_model_at_hand`]).
+    at_hand: AtHand,
+    /// The models that the search found in this body, whatever was added
+    /// since.
+    past_models: Vec<Model>,
     /// The count of steps that one query may take ([J6]).
     pub step_limit: u64,
     /// The nodes of the diagram that the counts have ([`counts::Counts`]).
@@ -257,6 +277,7 @@ impl Solver {
             theory_atoms: Vec::new(),
             atom_ids: HashMap::new(),
             structure: Vec::new(),
+            omega: (bdd::TRUE, 0),
             facts: Vec::new(),
             definitions: Vec::new(),
             instances: Vec::new(),
@@ -270,6 +291,8 @@ impl Solver {
             whole: BTreeMap::new(),
             instantiated_update_frames: HashSet::new(),
             lemmas: Vec::new(),
+            at_hand: AtHand::default(),
+            past_models: Vec::new(),
             step_limit: STEP_LIMIT_HERE.with(std::cell::Cell::get),
             counted_nodes: 0,
             conditionals: HashMap::new(),
@@ -1533,16 +1556,77 @@ impl Solver {
         visible_vars: &[Shown],
         in_loop: bool,
     ) -> Decision {
-        let decision = self.search(Question {
+        self.decide_question(Question {
             goal: negated_goal,
             shown: visible_vars,
             in_loop,
-        });
+            reported: true,
+        })
+    }
+
+    fn decide_question(&mut self, question: Question) -> Decision {
+        let decision = self.search(question);
         let nodes = self.bdd.nodes_made();
         let made = (nodes - self.counted_nodes) as u64;
         self.counted_nodes = nodes;
         counts::count(|counts| counts.nodes += made);
         decision
+    }
+
+    /// The models that answered a question with the premises of now.
+    /// Premises are only added, so their counts say whether there is a new
+    /// one, which a model of the others may fail.
+    fn at_hand(&mut self) -> &mut AtHand {
+        self.instantiate_all();
+        let premises = [&self.structure, &self.facts].map(Vec::len);
+        let premises = [premises[0], premises[1], self.instances.len()];
+        if self.at_hand.premises != premises {
+            let models = Vec::new();
+            self.at_hand = AtHand { premises, models };
+        }
+        &mut self.at_hand
+    }
+
+    /// Decides whether `goal` has no model, for a caller that reports none.
+    /// The answer is `None` where it has one. The histories of a body are
+    /// asked for again and again at its end, and to evaluate a model takes
+    /// much less than to find one (RC60).
+    pub fn decide_unreported(&mut self, goal: Formula) -> Option<Decision> {
+        if self.has_model_at_hand(goal) {
+            return None;
+        }
+        let decision = self.decide_question(Question {
+            goal,
+            shown: &[],
+            in_loop: false,
+            reported: false,
+        });
+        (!matches!(decision, Decision::Refuted(_))).then_some(decision)
+    }
+
+    /// The last model of the body whose alternatives and numbers satisfy
+    /// `goal`, or the last one of all.
+    fn nearest_model(&self, goal: Formula) -> Option<usize> {
+        let atoms = self.theory_atoms.len();
+        let satisfies = |(path, model): &Model| {
+            let mut truth = Truth::new(path, model, atoms);
+            self.holds_in(goal, &mut truth)
+        };
+        let last = self.past_models.len().checked_sub(1);
+        self.past_models.iter().rposition(satisfies).or(last)
+    }
+
+    /// Whether a model that answered another question satisfies `goal`.
+    fn has_model_at_hand(&mut self, goal: Formula) -> bool {
+        let models = std::mem::take(&mut self.at_hand().models);
+        let atoms = self.theory_atoms.len();
+        let satisfies = |(path, model): &Model| {
+            let mut truth = Truth::new(path, model, atoms);
+            self.holds_in(goal, &mut truth)
+        };
+        let found = models.iter().any(satisfies);
+        self.at_hand.models = models;
+        found
     }
 
     /// Conjoins `formula` with the formula of the search so far. A node that
@@ -1835,6 +1919,39 @@ mod tests {
         assert_eq!(solver.conjoin(even, odd, &mut cached), Some(both));
         assert_eq!(cached, 1);
         assert_eq!(solver.conjoin(even, odd, &mut 0), None);
+    }
+
+    /// A model answers each further question that it satisfies, until there is
+    /// a premise that it was not evaluated in.
+    #[test]
+    fn a_model_answers_other_questions_until_a_premise_is_added_rc60() {
+        let site = |name: &str| (name.to_string(), "yes".to_string());
+        let mut solver = Solver::new(vec![site("a"), site("b")]);
+        let [a, b] = [0, 1].map(|var| solver.bdd.variable(var));
+        let x = solver.fresh_var("x".to_string(), Some(IntType::I32), true);
+        let x = LinearTerm::var(x);
+        let [low, high] = [3, 5].map(LinearTerm::from_i128);
+        let low = solver.le(&x, &low);
+        solver.add_fact(a, low);
+        // Whether the question has a model, and how many candidates it took.
+        let asked = |solver: &mut Solver, goal| {
+            let before = counts::now();
+            let decision = solver.decide_unreported(goal);
+            let tried = counts::now().since(&before).candidates;
+            (decision.is_none(), tried > 0)
+        };
+        let either = solver.bdd.or(a, b);
+        assert_eq!(asked(&mut solver, a), (true, true));
+        assert_eq!(asked(&mut solver, a), (true, false));
+        assert_eq!(asked(&mut solver, either), (true, false));
+        // The model does not have `b`.
+        assert_eq!(asked(&mut solver, b), (true, true));
+        // With the new premise nothing has `a`, and the model of `b` says
+        // nothing of it before it is asked for.
+        let high = solver.le(&high, &x);
+        solver.add_fact(a, high);
+        assert_eq!(asked(&mut solver, a), (false, true));
+        assert_eq!(asked(&mut solver, b), (true, true));
     }
 
     /// RC52: the pairwise instances are made once for each pair of terms, and
