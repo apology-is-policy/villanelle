@@ -408,44 +408,61 @@ It does not ask for the peer, which can have left by then.
 
 ## Pending reads
 
-The read host lends a poll interest until completion or withdrawal.
+The read host lends its interest until completion or withdrawal.
 Withdrawal consumes no input. Completion makes one nonblocking
-receive, retrying an interruption. The returned chunk owns at most
-16,384 bytes of storage, or more where the client fills it: after a
-read that filled the room, the next one gets four times as much, up to
-262,144 bytes, and after any other read 16,384 again. The length may be
-smaller. EOF or a reset gives `disconnected`. A failed allocation, zero
-budget or a receive that would block after selection gives `failed`.
+receive, retrying an interruption. It receives up to 16,384 bytes in
+a buffer that all connections share, and the returned chunk owns as
+many bytes as came. A connection keeps the chunk of its last command
+until the next one comes, so an idle one holds a few bytes and not the
+whole room. A client that fills the room gets more: after a read that
+filled it, the next one gets four times as much, up to 262,144 bytes,
+and after any other read 16,384 again. A chunk of more than 16,384 bytes
+has the size of that room. EOF or a reset gives `disconnected`. A failed
+allocation, zero budget or a receive that would block after selection
+gives `failed`.
 
 ## Pending writes
 
-The host submits up to three borrowed views to `sendmsg` on
-completion. The operation offers at most `INT_MAX` bytes in all.
+The host submits up to three borrowed views to `sendmsg` in one call,
+at most `INT_MAX` bytes in all. It does so where the scheduler asks
+for an operation that is complete and has none that became so
+earlier. Most replies fit into the socket, so the system is asked to watch
+for room only after it has refused one. A write that is withdrawn before
+that has sent nothing. Once it was sent, its result stands: the
+completion reports it even after a stop.
+
 A short write returns the count actually sent. A zero return or a
 closed peer gives `disconnected`. The host suppresses SIGPIPE on
 the socket or send call. It leaves the process signal policy alone.
 
 ## Choosing a socket
 
-`host/wait.c` supplies `vn2_pick_waiting` for pending queue operations.
-It copies poll interests so each remains valid for the duration of
-the borrow. It retries an interrupted poll. One poll answers for every
-socket that it is given. The answers stay in the interests, and each is
-given out once before the next poll. So a hundred clients that are
-ready together cost one poll. An operation that starts forgets the
-answer that an earlier one on its socket left.
+`host/wait.c` supplies `vn2_pick_waiting` for pending queue operations,
+and `host/events.c` asks the system about the sockets. Like the original,
+the port has one set of them that the system keeps: `epoll` on Linux and
+`kqueue` elsewhere. A wait costs what has happened and not how many
+connections there are, so 100 workers that wait cost nothing while
+one is served.
 
-Of the entries with an answer the host selects the first one after the
-entry that it selected last, and returns to the start of the array at
-its end. The scheduler offers the operations in the same order from one
-wait to the next, so the ready operations take turns, and a peer
-that sends commands without pause cannot keep the others waiting
-(the case `flood` of `tests/admission.rs`). A timer that is due and a
-stop come before the answers that are left. A null interest denotes an
-immediate error. If the poll array cannot be allocated, the host
-still selects a null interest first. Without one it falls back to
-the first entry for a nonblocking completion, as on poll failure.
-With no data or space this can fail the connection.
+Three operations can wait for one socket: for bytes, for the end of the
+input alone, and for room to write. What the set reports of a socket is changed
+only where an operation needs more than before, or after a report that no operation
+waited for. So a client that sends command after command causes no
+change at all. The set reports a state and not a change, so nothing that
+arrived before an operation began is missed. The end of a peer's input
+is remembered, and completes every later read. Linux reports a socket whose peer has gone even if it is
+watched for nothing, so such a socket leaves the set until an operation
+needs it.
+
+Operations that are complete stand in a list in the order of the reports, and each
+is given out once. A peer that sends commands without pause goes behind
+the others after each of them (the case `flood` of
+`tests/admission.rs`). A null state denotes an immediate error and goes
+first. Then come a stop and a timer that is due. If the system cannot wait,
+the first entry gets a nonblocking completion. With no data or space
+this can fail the connection. A run that a control starts while others wait is
+offered its own operations. Those of the outer run keep their
+answers.
 
 ## Running the socket exchange
 
@@ -601,16 +618,15 @@ a failure or a cancellation. A timer that reports early fails.
 
 ## Timers and sockets
 
-A pending `queue_until` owns one timer record. Its negative file
-descriptor marks it as a timer. The host gives `poll` the
-descriptors alone: `poll` refuses more entries than the process
-may have descriptors, and a client that holds a job waits for its
-socket and for a deadline. One pending operation for each
-descriptor keeps the entries within that limit. The case
-`holders` of `tests/admission.rs` has forty such clients against a
-table of 64 descriptors.
+A pending `queue_until` owns one timer record and no descriptor. The timers
+stand in a heap with the earliest deadline on top, so a
+wait looks at one of them. The case `holders` of `tests/admission.rs` has
+forty clients that wait for their socket and for a deadline, against
+a table of 64 descriptors, and `wait_test.c` a thousand timers with
+sixteen.
+
 The host checks the earliest deadline before every selection. It rounds
-the remaining interval up to milliseconds and caps a single poll
+the remaining interval up to milliseconds and caps a single wait
 at one hour, following the cap in `prottick`. After a timeout or
 an interrupt it checks the clock again. The winning timer returns
 the reading that made it due. Withdrawal frees the record without
@@ -676,9 +692,15 @@ has been recorded, completing a pending read, write, accept or
 timer returns `cancelled` without doing I/O. If a system call
 already transferred data, its result stands.
 
-The port includes the signal pipe in every poll while the
-handlers are installed, even when there is only one operation.
-A stop can therefore wake an idle listener.
+The set of sockets includes the signal pipe while the handlers are
+installed. A stop can therefore wake an idle listener.
+
+Before anything else `host/heap.c` uses one block of a megabyte. The GNU C
+library then keeps up to two megabytes at the end of its heap, where it
+would keep 128 KiB. A job of 60,000 bytes passes through several blocks of
+its size. Without this the library gave them all back after each
+job and the next one had every page cleared again, which took half as long
+again. `heap_test.c` counts the page faults.
 
 Build with Clang and the V2 compiler. From `v2`, run
 
@@ -1792,7 +1814,17 @@ to attend to an earlier claim. A client that closes only its
 sending half while waiting can still read `TIMED_OUT` and the
 replies to commands already sent.
 
-The two tasks can take turns in either order. The worker keeps
+A worker that finds a ready job takes it at once
+([prompt.rails](prompt.rails)). It looks through its watched tubes once
+for the job that a dispatch would give out next, and enters no line.
+Three cases go the longer way: no tube has a job, the server
+has stopped handing them out, or a worker already waits in the line of the
+tube that has the job, and is then served first. The 238 runs of
+`v2/tests/beanstalkd/prompt.rails` compare the choice with a model of the
+rule: priority, then number, over ready, delayed and paused tubes.
+
+A worker that waits and the producer that wakes it are two tasks, which can
+take turns in either order. The worker keeps
 its receiver until it recovers its ledger, even on cancellation.
 
 From `v2` run

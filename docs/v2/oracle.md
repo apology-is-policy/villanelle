@@ -22819,6 +22819,73 @@ more in a run. Where members are spawned that is 0.20 to 0.42 of Rust's time.
 
 The code asked no question of the specification.
 
+### 16.659 A scope's end asks only what the history can answer, 23 December 2026
+
+A name ends where it is available, `D(x) ∧ ¬M(x)` ([R4], [R5]). The layout writes both parts as they
+arise. A value that one arm made and moved therefore had the formula `b ∧ ¬b` at every later
+statement. The compiler simplified formulas by their form alone, so it wrote a test, the bit that the
+test reads and a destruction for a history that does not exist. In the port's suspending units that was
+so for 1,214 of 1,256 guarded destructions.
+
+`v2/src/codegen/formulas.rs` shortens each formula by its meaning, with a decision diagram. The
+result holds on the same histories, names no other atoms, and is absent where the formula holds on none.
+A part of a conjunction is asked only where the other part holds, so `b ∧ ¬(c ∧ b)` becomes `b ∧ ¬c`.
+No property of histories is used, only the connectives. The code of the port's server is a sixth
+shorter before LLVM reads it.
+
+A diagram can grow without bound, so each formula has its own, with at most 16,384 nodes. Past that the
+formula is shortened by its parts. The first form asked for the limit only between two formulas and did
+its work twice at each level of a chain. A generated program of slice 5 (seed 30,208) took all memory of the
+machine. The variables are numbered from the atom named last, since the layout adds to its chains at the end.
+
+String literals, structs and vector literals are made as values now. They were written to a temporary
+field by field and read back whole.
+
+**Tests.** The unit tests of the module compare 4,000 formulas with their shortened forms on all histories
+of six atoms, and hold a chain of 400 leaves and a formula past the limit. The first form of the
+repair was unsound: it left out a part that the *original* other part implied, where that part had
+been shortened on the strength of it. The comparison found it.
+
+The code asked no question of the specification.
+
+### 16.660 A frame keeps what outlives a turn, 24 December 2026
+
+A unit that suspends returns at each await and comes back at a resume label (section 18.5). All its
+slots were fields of its frame: the variables, the bits and every temporary of its expressions. In the port
+one unit had 388 slots, 57 of them for the reply of 72 bytes that each command makes in an arm of its own.
+
+A slot stays in the frame now for one of two reasons (`v2/src/codegen/frame.rs`):
+
+- some path from a resume label reads it before it writes all of it, or
+- its address may be held after the instruction that names it: it is stored, merged or compared, or given to
+  a callee that is not known to use it during the call alone.
+
+Every other slot is an `alloca` of the turn. The pass reads the code that was written for the unit and not the
+core, since every read of a slot stands in that code: those of temporaries, of the ends of scopes and of a
+stop too. What it does not know holds the address. One statement of the calling convention is used: a
+callee writes all of a result where it returns the alternative that has it, and only the code of that alternative
+reads it. The zeroes with which a unit begins are left out where nothing reads them, and the
+fields are ordered by their alignment.
+
+| Unit of the port | Before, bytes | Now |
+| --- | ---: | ---: |
+| `client.step`, one command of a connection | 7,168 | 2,160 |
+| `frames.read`, the next request | 1,272 | 424 |
+| `client.reserve` | 936 | 328 |
+| `reserve_next.reserve` | 680 | 304 |
+| the twelve units with a frame, together | 13,760 | 6,072 |
+
+**Tests.** In the harness each turn first fills its own slots with a pattern, and the first turn those that are
+kept, so a run that reads what should have been kept or zeroed goes wrong. The pass once missed that a
+turn that ends goes on at a resume label. The port failed its first request, since the first write of
+a parameter had been left out. `a_first_write_counts_for_the_turns_after_it` holds that. 1,600
+generated programs of slices 4 and 5 ran with the pattern, 505,404 compiled runs that end as the oracle's
+do. @BREAKS660
+
+**Time.** @TIME660
+
+The code asked no question of the specification.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow
