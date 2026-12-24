@@ -10274,6 +10274,42 @@ Four things are not shown or stay open. The cause of the two speeds of that scan
 take up to 1.20 times the original's time, which is at the limit. The port's time outside the kernel is up to 3.9 times
 the original's. And the log was written to files in memory; a disk is not measured.
 
+### 11.17 Batch 650: the evidence for the map's finger, long bodies and bounded numbers
+
+*24 December 2026.* Three commits. The scan of a large map has one speed on an Apple M2, which closes RB39. The
+port of `beanstalkd` reads a long body once and its job keeps it. And the checker accepts a control that adds to a count under
+many conditions, which closes RC64.
+
+Each of the three was tested by itself on hosted Linux machines (`51595487524`, `51610440207`): 1,702, 1,703 and
+1,720 tests, all passing, with the lints, the conformance suite and the comparison with the original
+server. The gate on macOS ran in ten parts on Intel Macs at the third (`@MACRUN`): @TMAC tests, all passing, and the lints,
+the conformance suite and the bridge crate.
+
+The twenty campaigns ran on the compiler of this batch (`51608816523`), with no finding. Against
+the reports of batch 640 (`51560024738`) only the line that counts the search differs, in nineteen of the twenty: 0.14 % more
+nodes in all.
+
+The checkers before and after the third commit were run on every program of the repository (`51604841290`). Each of
+the 1,137 verdicts and messages is what it was, with 0.04 % more nodes and 22,955 certificates more, those of the bounds.
+
+What changed was broken on purpose, one change at a time:
+
+- *The long bodies:* forty faults (`51585568154`), each noticed. Two of them have their case since that run.
+- *The bounds, their proofs and the nearest refutation:* 33 faults (`51604837399`), each noticed. Three were not by
+  the first tests and have one since. One of these let the checker accept a wrong program (oracle, section 16.662).
+
+Four errors of this batch were found before publication, each by a test or a run made for the purpose. A case for the long bodies had
+a number that 32 bits do not have. A draft of the long bodies changed how much the host is asked for, which scripts of
+five programs showed. The bounds were facts without a proof (oracle, section 16.662). And seven of the first tests of the bounds
+expected the wrong name of a rule, so that a first run of planted faults (`51590265046`) showed nothing.
+
+Times: the exit's case on the M2 (`experiments/phase_four`), the maps on nine Linux machines (`51579660873`) and
+the port's large jobs beside the original (`51585006942`; `experiments/queue_server`).
+
+Three things are not shown or stay open. The other seven kernels of the exit were not timed again on the M2: the
+compiler emits the same code for them as in batch 640. Of the loads of the port `single`, `window`, `clients` and `large` were timed. RC60 stays as it was, at 62
+million nodes.
+
 ## 12. The exit of phase 5
 
 *22 December 2026.* The [plan](../redesign-plan.md) ends phase 5 with one sentence:
