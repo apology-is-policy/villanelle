@@ -122,6 +122,28 @@ impl Proofs {
         Ok(())
     }
 
+    /// Has the bounds proved that the names of the body have by now
+    /// ([`Solver::next_bound`]), each from what was stated before it, and
+    /// states them. One without a proof is left out, and the questions go on
+    /// without it. The error is the kernel's.
+    fn state_bounds(
+        &mut self,
+        solver: &mut Solver,
+        control: &str,
+        line: u32,
+    ) -> Result<(), String> {
+        while let Some((id, premise)) = solver.next_bound() {
+            let goal = solver.bdd.not(premise);
+            let Some(certificate) = solver.prove_bound(id, goal) else {
+                debug_assert!(false, "{control}:{line}: a bound that is not proved");
+                continue;
+            };
+            self.accept(solver, goal, control, line, "I1", certificate)?;
+            solver.state_bound(id, premise);
+        }
+        Ok(())
+    }
+
     /// Ends the check of a body. Its solver is kept for the certificates
     /// that name its lists, and the next body gets a kernel of its own.
     fn close_body(&mut self, solver: Solver) {
@@ -1685,6 +1707,10 @@ fn limit_message(steps: u64, about: &str) -> String {
     format!("the compiler's limit of {steps} steps was reached before this was decided: {about}")
 }
 
+fn kernel_message(error: &str) -> String {
+    format!("certificate rejected by the kernel: {error}")
+}
+
 /// What is reported when the decision procedure contradicts itself ([M1]).
 fn fault_message(fault: &str, about: &str) -> String {
     format!("a defect of the compiler: {fault}; it arose while deciding: {about}")
@@ -1705,6 +1731,15 @@ fn require_entailment(
     in_loop: bool,
     certificates: &mut Proofs,
 ) -> Result<(), Error> {
+    certificates
+        .state_bounds(solver, control, line)
+        .map_err(|kernel_err| Error {
+            control: control.to_string(),
+            line,
+            clause: "V1",
+            message: kernel_message(&kernel_err),
+            counterexample: None,
+        })?;
     match solver.decide(negated_goal, visible_vars, in_loop) {
         Decision::Proved(cert) => certificates
             .accept(solver, negated_goal, control, line, clause, cert)
@@ -1712,7 +1747,7 @@ fn require_entailment(
                 control: control.to_string(),
                 line,
                 clause: "V1",
-                message: format!("certificate rejected by the kernel: {kernel_err}"),
+                message: kernel_message(&kernel_err),
                 counterexample: None,
             }),
         Decision::Refuted(cex) => Err(Error {
@@ -3432,6 +3467,14 @@ impl<'a> BodyChecker<'a> {
         clause: &'static str,
         about: &str,
     ) -> bool {
+        let (control, line) = (&self.owner_name, self.at_line);
+        let bounds = self
+            .certificates
+            .state_bounds(&mut self.solver, control, line);
+        if let Err(kernel_err) = bounds {
+            self.note_trouble("V1", kernel_message(&kernel_err));
+            return false;
+        }
         match self.solver.decide(negated, visible_vars, in_loop) {
             Decision::Proved(cert) => match self.certificates.accept(
                 &self.solver,
@@ -3443,10 +3486,7 @@ impl<'a> BodyChecker<'a> {
             ) {
                 Ok(()) => true,
                 Err(kernel_err) => {
-                    self.note_trouble(
-                        "V1",
-                        format!("certificate rejected by the kernel: {kernel_err}"),
-                    );
+                    self.note_trouble("V1", kernel_message(&kernel_err));
                     false
                 }
             },
@@ -4730,6 +4770,24 @@ impl<'a> BodyChecker<'a> {
         let len_old = LinearTerm::var(len_old_id);
         let len_new = LinearTerm::var(len_new_id);
         let one = LinearTerm::from_i128(1);
+        // Where histories meet, the lengths there are compared (RC64).
+        let length = match (op, alt_pos) {
+            (BuiltinOp::Push, 0) | (BuiltinOp::Insert, 0) => Some(len_old.add(&one)),
+            (BuiltinOp::Pop, 0) | (BuiltinOp::Remove, 0) | (BuiltinOp::PopFirst, 0) => {
+                Some(len_old.sub(&one))
+            }
+            (BuiltinOp::Insert, _) => Some(len_old.clone()),
+            (BuiltinOp::Append, _) => {
+                len_other_id.map(|other| len_old.add(&LinearTerm::var(other)))
+            }
+            (BuiltinOp::SplitOff, 0) => operands.get(1).cloned(),
+            _ => None,
+        };
+        if new != old
+            && let Some(length) = length
+        {
+            self.solver.bound(len_new_id, &[(atom, length)]);
+        }
         let fact = match (op, alt_pos) {
             (BuiltinOp::Push, 0) | (BuiltinOp::Insert, 0) => {
                 self.solver.eq(&len_new, &len_old.add(&one))
@@ -4822,6 +4880,9 @@ impl<'a> BodyChecker<'a> {
                 return;
             }
         };
+        self.solver
+            .bounds
+            .given_by(len_new_id, self.solver.facts.len());
         self.solver.add_fact(atom, fact);
     }
 

@@ -5254,11 +5254,9 @@ certificates, and the search makes 668 million nodes for them where it made
 million where it was 0.9. The twenty campaigns give every verdict and every count of a
 program that they gave before (section 11.12).
 
-Open beside it: ten conditional additions to two counts that are added to
-each other afterwards still reach the limit. The cause was not measured. It
-may be that a refutation there speaks of the steps of both counts, so that each
-history has its own. No program of the port has that shape. The five fixtures that were split are not joined
-again. RC60 has the same limit with another cause.
+Left beside it on that day: ten conditional additions to two counts that are added to
+each other afterwards still reached the limit. That is RC64, closed on 24 December. The
+five fixtures that were split are not joined again. RC60 has the same limit with another cause.
 
 **RC59. A counterexample gives values to names that have none.** *Closed.* Found on
 22 December 2026 with the repair of RC58, and older than it. A refusal of
@@ -5321,6 +5319,19 @@ are accepted. Held by `a_chain_of_moves_keeps_the_length_of_a_vector_rc63`
 refuses one from which an element was taken, and by
 `a_move_in_a_copy_of_a_vector_answers_as_the_first_did_rc63`
 (`v2/tests/pure_operations.rs`).
+
+**RC64. Twelve conditional additions to one count exhausted [J6].** Found and closed on
+24 December 2026 (oracle section 16.662), and as old as the checker's search. The repair of RC58
+left a case of it behind, two counts that are added to each other, with its cause not
+measured. One count is enough: a control that adds one to it under each of twelve conditions was refused, and two
+counts with five conditions each. The checker was sound and not complete. The sum of each combination of the
+conditions was a case of its own, since nothing said what all of them have in common. The checker says now
+between which sums such a number lies. Ten additions took 1,816,984 nodes and take 4,584.
+To refuse such a program the search needed a second repair: it refuted a candidate through the whole chain of
+subtractions, and takes the nearest refutation now. Conditional pushes to a vector had the same limit. The kernel
+validates each bound before anything rests on it: in the first draft it did not, and one planted error made the
+checker accept a wrong program. Held by the twelve tests of
+`v2/tests/bounds.rs`, which refuse each program where it starts one too high.
 
 ## 6. Oracle and erased interpreter, slices 2 to 4
 
@@ -9000,6 +9011,7 @@ A finding is closed here with the date and the test that holds it.
 | RC61 | Found and closed 22 December 2026. [I10] calls a built-in operation without effects pure, and the checker treated none as pure, so it refused programs that decide one twice on equal operands (section 5). Tests: `v2/tests/pure_operations.rs`. |
 | RC62 | Found and closed 22 December 2026. The contracts of checked arithmetic said nothing of `overflow`, of a product or of a quotient, so no program could prove an overflow away (section 5). Tests: `v2/tests/checked_conditions.rs`, `v2/tests/corpus.rs`. |
 | RC63 | Found and closed 22 December 2026. Each `swap` or `slide` on one vector doubled the work of the checker, and eight of 10,000 generated programs were not decided (section 5). Tests: `a_chain_of_moves_keeps_the_length_of_a_vector_rc63` (`v2/tests/reads.rs`), `a_move_in_a_copy_of_a_vector_answers_as_the_first_did_rc63` (`v2/tests/pure_operations.rs`). |
+| RC64 | Found and closed 24 December 2026. A control that adds to a count under twelve conditions was refused at the checker's limit, since each combination of them was a case of its own (section 5). Tests: `v2/tests/bounds.rs`. |
 | RC36 | Closed on 1 December 2026 (found on 30 November by the mutants of slice 4). The checker accepted a write to a lent place in the work of a boundary that faults when the contingency restarts the loop around (`recover ↑ ℓ`) and the borrow is used after the loop; a run was stuck (X4 B1). What is live at the start of a contingency is live throughout its work now: `what_a_contingency_that_restarts_a_loop_uses_is_live_in_the_work_rc36` (`v2/tests/checker_slice3.rs`, section 5) |
 | RC37 | Closed on 1 December 2026 (found the same day). The checker refused by [L3] four programs of seeds 1 to 10,000 that the generator writes as valid and that are not stuck (slice 3: 3879, 7458, 9156; slice 4: 7326). In each, `↑ ℓ` or `recover ↑ ℓ` in a loop within the body of `ℓ` ends the scope of a borrow that the inner loop mentions, and [L2a] kept it live. A restart keeps alive only the names that outlive it now, and [L2a] says so: `a_restart_of_a_loop_ends_the_borrows_bound_in_its_body_rc37` (`v2/tests/checker_slice3.rs`, with the two reductions). A fifth refusal, seed 4088, was RG13 (section 4) |
 | RC26 | Closed 1 December 2026 by the author's choice: [J1] and [J3] of the [fact logic](facts.md) say what the checker does. That a variant value has one of its constructors comes from a decision ([I11]), and `t = S {t.x₁, …, t.xₙ}` is an instance for two values whose fields are terms (facts.md section 14, entry 17). The three statements stay refused, and the table `LEFT_OUT` of `v2/tests/checker_slice2.rs` holds them |

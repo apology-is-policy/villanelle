@@ -40,6 +40,7 @@ can be read on its own. Nothing in it is built for speed.
 | `counts` | The work of the search as counts for each thread, which `vn2 check --counts` prints; nothing reads them to decide anything (section 10) |
 | `terms`, `lia`, `rational` | The terms, rows, proofs, names of instances and certificates that the search and the kernel both read; the theory check for the rows of a candidate, which answers with a model, a proof or the counted limit of [J6], and whose last part, the Omega test (`lia/omega.rs`), decides rows without bounds (section 7 of the [fact logic](facts.md) has a note on the method); and the rationals of its simplex method |
 | `check` | The phase 3 checker: coverage ([K1] to [K8]), conditional facts and SSA renaming ([N1] to [N5]), acknowledgement ([C2]), availability ([O1], [O2], [O4], [O6]), obligations ([P1] to [P8]), effects ([F3]) and impossible-arm warnings ([U16]) (section 10). `check_body_inner` goes through the statements of a body and keeps the histories that reach each ([K2], [K3]); a statement is checked by the method of its command (`check_bind`, `check_decide`, `check_loop`, `check_boundary` and the others) |
+| `reads`, `bounds` | What the search is told of a name to which several histories give a value: the component or the length that all its values share, and between which sums a number lies (section 8 of the [fact logic](facts.md)). The tests prove each reading from the definitions, and the kernel validates each bound before it is used (section 16.662) |
 | `closing` | The closed program of section 4.3 of the core: each control with callable parameters as the instances that its operands give, which the oracle, the erased semantics and compiled code run (section 16.51) |
 | `expand` | Theorem 4 call expansion: in-place expansion of decisions on defined controls, lifting loop exits and preserving checking and observations (section 11) |
 | `codegen` | The phase 4 typed LLVM IR and C ABI backend under the erased semantics ([R1] to [R3]), with native `-O0`/`-O2`/`-O3` compilation and differential execution (section 11) |
@@ -22917,6 +22918,75 @@ order. Each of the 32 cases of the maps with `u32` keys takes 0.994 to 1.007 of 
 mean of the machines, and 0.98 to 1.04 on any one. On the Apple M2 the
 scan of 32,768 `u32` keys takes 0.605 of Rust's time, 1.22 to 1.46 ns an entry in all of seven processes, and none of the 36
 cases of the maps takes more than 1.003 times as long as in Rust.
+
+The code asked no question of the specification.
+
+### 16.662 A number to which conditions may add is bounded, 24 December 2026
+
+The checker refused this control at its limit ([J6]) once it had twelve such lines (finding
+RC64):
+
+```text
+│ ~errors: usize := 0
+│ ? b1 → errors ← errors + 1
+│ ? b2 → errors ← errors + 1
+```
+
+Each line gives `errors` a new name, which is the old one plus one on some histories and the
+old one on the others. Whether the next sum fits its type was asked for each combination of them.
+Ten lines took 1,816,984 nodes of diagrams, and two counts with five lines each were
+refused.
+
+The checker proves now of such a name how far it can be from what its values have in common
+(`bounds.rs`; section 8 of the [fact logic](facts.md)). That is one more premise for each name with several
+values, and the search asks it with the range of the term. Candidates and questions then grow with the
+number of lines.
+
+| Conditional additions | Nodes before | Now |
+| --- | ---: | ---: |
+| 4 to one count | 3,040 | 777 |
+| 10 to one count | 1,816,984 | 4,584 |
+| 12 to one count | refused | 6,949 |
+| 40 to one count | refused | 158,079 |
+| 4 to each of two counts | 461,621 | 3,418 |
+| 5 to each of two counts | refused | 5,383 |
+| 12 elements added to a vector by `push` | refused | 6,526 |
+| 12 elements taken by `pop` | refused | 49,535 |
+
+It holds for a field, for the length of a collection as each operation leaves it, for a count that begins at an
+input, for subtractions, and for a sum of conditional values. It says nothing of a product of two
+names, or of a loop, whose names are new in each turn ([I9]).
+
+A program that has to be refused needed one thing more. Its counterexample has every condition true. With the
+bounds alone the checker found it at once for 24 additions, and reached its limit for 20
+subtractions. The rows of a candidate were refuted there through the whole chain, back to the value that the
+count began with, and such a lemma excludes one combination of the conditions. Which refutation the theory check
+finds depends on the signs in the rows. The search takes the one that stays nearest to the question now
+(`Attempt::nearest`), and 24 of either take some 52,750 nodes.
+
+**A bound is proved before it is used.** The first form of the repair stated the bounds as facts, and the tests proved
+them afterwards from the other facts of the body. That proof was worth nothing in the case that matters. With the greatest
+`usize` taken for a constant on purpose, the checker accepted a conversion of a `usize` to `u32` that can
+fail, and the test still proved the false bound, since the accepted conversion was one of the facts by then.
+In a generated program it did find a bound that does not follow: a number was bounded also on histories where a name in its
+value is not current. Now the checker asks for a proof of each bound before its next question, and the kernel
+validates it like any other certificate. The proof uses the facts that give the number its values and the bounds before it, and no
+others (`Solver::prove_from`): with every fact of the body, a chain of 16 conditional values took 1,468,533 nodes for
+18,716. The server of the port has 112 such bounds, and all its questions take 0.04 % more nodes with them. A test
+that counts the certificates of a program names those of its bounds beside the others. A bound speaks only of the histories
+on which the names that it rests on are current.
+
+**Tests.** `v2/tests/bounds.rs` has twelve tests, nine of them with chains of 14 to 24 conditions. Each shape is
+accepted within 200,000 nodes at the last start that fits its type, and refused by [P5], with a
+counterexample and within the same count, where a run of the oracle is stuck at one more. In a build with debug assertions, as
+the suites are, a bound that does not follow ends the run. Four tests of `bounds.rs` itself hold the ends, the histories and the
+sign of a factor, and one of `facts/search.rs` holds which refutation is taken. Of 33 faults planted one at a
+time in the bounds, their proofs and the choice of a refutation each is noticed (`51604837399`).
+
+**The programs of the repository.** The checkers before and after ran on all 1,137 files (`51604841290`). 795 are accepted, as
+before, and each verdict and each message is what it was. The bounds have 22,955 certificates, and all questions together
+take 0.04 % more nodes. No file takes notably more. In ten short campaigns of generated programs and mutants the reports
+differ only in the line that counts the search. RC60 stays at its limit.
 
 The code asked no question of the specification.
 

@@ -716,6 +716,14 @@ history and rows decide a part of it:
   rows that it needed.
 - A premise can leave a choice. It joins the diagram where a model fails it.
 
+The rows of a candidate can be refuted in several ways. In a chain of
+definitions with a bound of each name, every bound refutes them together with
+the definitions up to it. The search takes the refutation that stays nearest to the rows on the
+path of the diagram, where two rows that mention one term are neighbours: it halves
+the distance and asks the theory check again. A lemma from the far end of the
+chain excludes one combination of its histories, and the nearest excludes them all
+(finding RC64).
+
 When the theory check refutes the rows, the lemma joins the diagram, and
 with it the premises behind the rows of the lemma, and no others. The
 diagram has then what excludes the candidate. A premise that no refutation
@@ -893,6 +901,21 @@ the histories that met, and seven conditional writes to one vector reached the
 limit of [J6] (finding RC58). `v2/tests/reads.rs` proves every such reading of
 its programs from the definitions, the axioms and what those two contracts say,
 with a certificate for each.
+
+A number to which several histories give a value is bounded by what the values
+have in common. The crate writes each value as a sum of terms and a constant,
+going through the names whose own bounds it knows, the lengths of literals ([A3]) and what each operation says
+of the length that it leaves ([B5]). Where the sums agree but for the
+constant, the name is at least the sum with the least constant and at most the one with the
+greatest, on every history on which it is one of the values and the names in that value are
+current. Where they do not agree, the types of their terms ([A1], [A3]) can still give constants. Unless
+the type of the name says as much, the checker has this proved before its next question, from
+the facts that give the name its values and the bounds stated before, and the kernel validates the certificate ([V1]).
+Then it is one more premise, which the search asks beside the range of the term (section 7). An
+error in a bound can so cost an answer and cannot change one. A count to which `n` conditions may each
+add one is so at most `n` more than it was. Without this a question about it had a case for
+each combination of the conditions, and twelve reached the limit of [J6]
+(finding RC64). A bound follows from the premises, so the answer is that of [J4].
 
 The symbols of [I10] are written for a built-in operation only where a body
 decides it at more than one site, and never for `swap` and `slide`. A symbol at one
@@ -1592,3 +1615,10 @@ it.
     length is read now as that of the vector before the move. The two operations
     have no symbols of [I10], which said nothing new. No rule changes, and an
     answer other than the limit is what it was.
+
+49. **24 December 2026, section 8: numbers that several histories give.** The
+    crate says between which sums such a number lies, once the kernel has validated a proof of it. A question about a
+    count to which conditions may add had to go through every combination
+    of them, and a control with twelve such additions was refused at the limit of
+    [J6] (finding RC64). Section 7 says which of several refutations the search
+    takes. No rule changes, and an answer other than the limit is what it was.
