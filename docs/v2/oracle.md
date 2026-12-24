@@ -22968,7 +22968,7 @@ finds depends on the signs in the rows. The search takes the one that stays near
 them afterwards from the other facts of the body. That proof was worth nothing in the case that matters. With the greatest
 `usize` taken for a constant on purpose, the checker accepted a conversion of a `usize` to `u32` that can
 fail, and the test still proved the false bound, since the accepted conversion was one of the facts by then.
-The same test showed a bound that did not follow: a number was bounded also on histories where a name in its
+In a generated program it did find a bound that does not follow: a number was bounded also on histories where a name in its
 value is not current. Now the checker asks for a proof of each bound before its next question, from what the
 body has stated by then, and the kernel validates it like any other certificate. The server of the port has 112
 such bounds, which take 1.6 % more nodes in all. A bound speaks only of the histories
