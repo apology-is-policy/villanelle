@@ -1173,10 +1173,13 @@ mod tests {
         let even = solver.bdd.not(odd);
         solver.add_fact(bdd::TRUE, odd);
         solver.step_limit = 400;
+        let before = counts::now();
         let decision = solver.decide_unreported(even);
         let Some(Decision::Proved(proof)) = decision else {
             panic!("no number of alternatives is odd and even");
         };
+        let tried = counts::now().since(&before).candidates;
+        assert!(tried < 8, "{tried} candidates");
         crate::kernel::validate(&solver.query(even), &proof).expect("a proof");
     }
 
