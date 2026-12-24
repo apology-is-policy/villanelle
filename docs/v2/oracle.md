@@ -22337,6 +22337,8 @@ program and the same one at every type.
 These programs say nothing of the kind that the checker gives an abstract type
 ([T1a]): with a type parameter taken to be `drop` or `copy`, their counts stay as
 they are. `v2/tests/generics.rs` holds that rule by hand, and fails under both.
+Since 24 December half of the programs name a kind in their bound, and the counts
+of the tests are those of section 16.665.
 
 ### 16.646 The exit of phase 5, item by item, 22 December 2026
 
@@ -24989,3 +24991,32 @@ is refused at the abstract type, and a use at a type of the larger kind is stuck
 for. The other tests hold the refusal at each place that gives a type, the associated types, `iterator`, the names of the
 kinds, a bound from another file, and the formatter. Generic code that passes values through a promise, and all the runs
 above that end, run in compiled code as in both interpreters, at both widths and both levels.
+
+### 16.665 Generated generic code under a bound on the kind, 24 December 2026
+
+The generic programs of a campaign (section 16.645) bound the item type of their trait by a kind now: a quarter of them by
+`drop`, a quarter by `copy`, and half of them by none. The kind is drawn from a source of its own, so a program without
+one is the program that its seed gave before (compared over 20,000 seeds, of which 1,247 have such a program).
+
+**What a bound adds.** One step in three does what only the bound allows. Under `drop` it lets go of the last item, puts it
+over an item of the other vector, clears a vector, or sends the item through a promise in a generic async control. Under
+`copy` it can also push a copy of the item at an index, fill a vector with its last item, clone a vector, and keep the
+last item that the rule says yes to while a loop walks the vector. The model on plain numbers has each of them.
+
+**The types.** A program is used at the types whose kind its bound takes: at a `u8`, a `copy struct` and a `u64` under
+`copy`; at that struct, a `u64`, a text, bytes and a struct of two boxes under `drop`; at the five of section 16.645 where
+the bound names no kind. With mutants it is also tried at each type of a larger kind, and [U29] has to refuse that.
+
+**The weaker bound.** With mutants the same code is tried under each weaker bound too: under `drop` for `copy`, and under
+none. A model says which steps need the bound. Where none does, the program has to be accepted, and it has to run as the
+model says at the types of the larger kind too. Where one does, it has to be refused: by the reader for a clone and a promise
+([C1], [W17]), otherwise by the checker, at the abstract types and at a use. The only exception is a step that no run
+gets to. The first draft of the test did not have it, and seed 26 showed why it is needed. That program ends where
+`len(b) > 3`, and its copy asks `3 < len(b)` after that. The checker accepts it, rightly, and it runs as the model says.
+
+**Counts.** `v2/tests/generated_generics.rs`: 105 of the first 900 seeds have a generic program, 53 without a kind, 31
+under `drop` and 21 under `copy`, and each step is in some program of each bound that allows it. Eleven programs run in
+both interpreters and in compiled code (408 and 816 runs). Of their 83 mutants 32 are not read, 24 are refused, with
+a stuck run in 20, and 27 are accepted, which run alike at every type. The 20 bounded programs of the first 400 seeds are
+tried under 27 weaker bounds: 4 are not read, 19 are refused, with a stuck run in 17, 3 need no bound, and in one
+no run gets to the step. Their 41 uses at a type of a larger kind are refused.

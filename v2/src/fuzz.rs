@@ -43,7 +43,8 @@ use std::time::{Duration, Instant};
 mod generics;
 mod rails_walks;
 pub use generics::{
-    Counts as GenericCounts, campaign as generic_campaign, source as generic_source,
+    Counts as GenericCounts, bounds as generic_bounds, campaign as generic_campaign,
+    source as generic_source,
 };
 pub use rails_walks::{Counts as RailsWalkCounts, source as rails_walk_source};
 
@@ -1001,8 +1002,15 @@ impl Report {
         let generics = &self.generics;
         if generics.programs > 0 {
             out.push_str(&format!(
-                "{} generic programs, {} runs at five types as the model has them, {} compiled runs\n",
-                generics.programs, generics.runs, generics.native_runs
+                "{} generic programs ({} with a bound on the kind), {} runs at their types as the model has them, {} compiled runs\n",
+                generics.programs, generics.bounded, generics.runs, generics.native_runs
+            ));
+        }
+        if generics.larger > 0 {
+            out.push_str(&format!(
+                "{} uses of bounded generic code at a type of a larger kind refused, {} programs under a weaker bound: {} not read and {} rejected ({} of them with a stuck run) where a step needs the bound, {} accepted where no run gets to it and {} where none does\n",
+                generics.larger, generics.weaker, generics.weaker_unread, generics.weaker_rejected,
+                generics.weaker_stuck, generics.weaker_unreached, generics.weaker_accepted
             ));
         }
         if generics.mutants > 0 {

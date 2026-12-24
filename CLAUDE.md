@@ -172,7 +172,9 @@ in four, section 16.217, and cells in one program in four, section
 since 16 December promises in one program in four, section
 16.232; since 17 December `await first` in the programs in which an
 episode begins, section 16.239; since 22 December `swap` and `slide` in
-one program in seven, section 16.637). With `--mutants` the harness also denies
+one program in seven, section 16.637, and beside one program in eight a
+generic one that is used at several types, section 16.645, half of them
+with a bound on the kind since 24 December, section 16.665). With `--mutants` the harness also denies
 the form's cancellation, takes the same future twice and counts a set
 after `empty` (16.240). With `--native` each compiled run is held to what the oracle's
 run leaves behind its borrowed arguments (section 16.225). `vn2 audit

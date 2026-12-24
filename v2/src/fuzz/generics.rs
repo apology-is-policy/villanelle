@@ -1,18 +1,24 @@
 //! Seeded generic Rails programs ([U24], [T1a]). A generic control `work`
 //! goes through some steps on two vectors of an item type that it knows
-//! nothing of but a bound. It is used at five types, each of whose values
+//! nothing of but a bound. It is used at several types, each of whose values
 //! stands for a number, and every use is given the same numbers. The steps
 //! have to give what a model of them on plain numbers gives, at every type.
 //!
+//! In half of the programs the bound names the kind of the item type too
+//! ([U29]), and some steps do what only that kind allows.
+//!
 //! The checker reads `work` once, at abstract types. What it accepts there
 //! has to be accepted, and never stuck, at every type: that is what the
-//! mutants ask, which change one line of the generic code.
+//! mutants ask, which change one line of the generic code. With a weaker
+//! bound the same code has to be refused where a step needs the bound, and
+//! has to run as before where none does.
 
 use super::{Checked, Finding, FindingLanguage, Options, Report, checker_with_site, configs};
 use crate::codegen::{NativeRunSpec, run_native_batch};
 use crate::differential::{Verdict, compare};
 use crate::host::Script;
 use crate::rng::{Rng, mix};
+use crate::typed::Kind;
 use crate::{oracle, script, surface};
 use std::fmt::Write;
 
@@ -64,8 +70,39 @@ enum Step {
     Peek(Side, usize),
     /// Ends early where the vector is longer than this.
     Stop(Side, usize),
+    /// The last item is let go of.
+    Lose(Side),
+    /// The last item goes over the one at an index of the other vector.
+    Over(Side, usize),
+    Clear(Side),
+    /// The last item goes to the other vector through a promise.
+    Post(Side),
+    /// The item at an index goes to the end of the other vector too.
+    Copy(Side, usize),
+    /// Every item becomes the last one.
+    Fill(Side),
+    /// The other vector becomes a clone of this one.
+    Clone(Side),
+    /// The last item that the rule says yes to goes to the other vector too.
+    Chosen(Side),
     /// Some steps, this often.
     Again(u64, Vec<Step>),
+}
+
+impl Step {
+    /// The largest kind of an item type at which the step can be done.
+    fn needs(&self) -> Kind {
+        match self {
+            Step::Lose(_) | Step::Over(..) | Step::Clear(_) | Step::Post(_) => Kind::Drop,
+            Step::Copy(..) | Step::Fill(_) | Step::Clone(_) | Step::Chosen(_) => Kind::Copy,
+            Step::Again(_, steps) => needs(steps),
+            _ => Kind::Must,
+        }
+    }
+}
+
+fn needs(steps: &[Step]) -> Kind {
+    steps.iter().map(Step::needs).min().unwrap_or(Kind::Must)
 }
 
 /// The state of the model: the numbers that the items stand for.
@@ -143,6 +180,38 @@ impl Model {
                         return true;
                     }
                 }
+                Step::Lose(on) => {
+                    self.side(*on).pop();
+                }
+                Step::Over(from, at) => {
+                    if let Some(item) = self.side(*from).pop()
+                        && let Some(place) = self.side(from.other()).get_mut(*at)
+                    {
+                        *place = item;
+                    }
+                }
+                Step::Clear(on) => self.side(*on).clear(),
+                Step::Post(from) => {
+                    if let Some(item) = self.side(*from).pop() {
+                        self.side(from.other()).push(item);
+                    }
+                }
+                Step::Copy(from, at) => {
+                    if let Some(item) = self.side(*from).get(*at).copied() {
+                        self.side(from.other()).push(item);
+                    }
+                }
+                Step::Fill(on) => {
+                    let items = self.side(*on);
+                    if let Some(last) = items.last().copied() {
+                        items.fill(last);
+                    }
+                }
+                Step::Clone(from) => *self.side(from.other()) = self.side(*from).clone(),
+                Step::Chosen(from) => {
+                    let chosen = self.side(*from).iter().rev().find(|n| yes(**n)).copied();
+                    self.side(from.other()).extend(chosen);
+                }
                 Step::Again(times, steps) => {
                     if (0..*times).any(|_| self.go(steps)) {
                         return true;
@@ -164,16 +233,31 @@ fn yes(number: u64) -> bool {
 const GREATEST: u64 = 7;
 
 struct Generic {
+    /// The kind that the bound names, `must` where it names none.
+    kind: Kind,
     steps: Vec<Step>,
     /// What the two vectors of a run stand for.
     inputs: Vec<(Vec<u64>, Vec<u64>)>,
 }
 
-fn draw_steps(rng: &mut Rng, count: usize, depth: usize) -> Vec<Step> {
+fn draw_steps(rng: &mut Rng, count: usize, depth: usize, kind: Kind) -> Vec<Step> {
     (0..count)
         .map(|_| {
             let side = *rng.pick(&[Side::A, Side::B]);
             let (i, j) = (rng.index(5), rng.index(5));
+            // One step in three does what the bound allows.
+            if kind < Kind::Must && rng.chance(1, 3) {
+                return match rng.index(if kind == Kind::Copy { 8 } else { 4 }) {
+                    0 => Step::Lose(side),
+                    1 => Step::Over(side, i),
+                    2 => Step::Clear(side),
+                    3 => Step::Post(side),
+                    4 => Step::Copy(side, i),
+                    5 => Step::Fill(side),
+                    6 => Step::Clone(side),
+                    _ => Step::Chosen(side),
+                };
+            }
             match rng.index(if depth < 2 { 13 } else { 12 }) {
                 0 => Step::Pass(side),
                 1 => Step::Held(side),
@@ -189,7 +273,7 @@ fn draw_steps(rng: &mut Rng, count: usize, depth: usize) -> Vec<Step> {
                 11 => Step::Stop(side, 3 + i),
                 _ => {
                     let inner = 1 + rng.index(3);
-                    Step::Again(1 + rng.below(3), draw_steps(rng, inner, depth + 1))
+                    Step::Again(1 + rng.below(3), draw_steps(rng, inner, depth + 1, kind))
                 }
             }
         })
@@ -203,8 +287,15 @@ impl Generic {
         if !rng.chance(1, 8) {
             return None;
         }
+        // From a source of its own: a program without a bound on the kind is
+        // the one that the seed gave before there were such bounds.
+        let kind = match Rng::new(mix(&[seed, 0x6b69_6e64])).below(4) {
+            0 | 1 => Kind::Must,
+            2 => Kind::Drop,
+            _ => Kind::Copy,
+        };
         let count = 3 + rng.index(5);
-        let steps = draw_steps(&mut rng, count, 0);
+        let steps = draw_steps(&mut rng, count, 0, kind);
         let mut numbers = |most: usize| -> Vec<u64> {
             (0..rng.index(most + 1))
                 .map(|_| rng.below(GREATEST + 1))
@@ -216,7 +307,11 @@ impl Generic {
             (numbers(6), numbers(6)),
             ((0..6).map(|n| (n * 3) % 8).collect(), vec![5, 4, 1]),
         ];
-        Some(Generic { steps, inputs })
+        Some(Generic {
+            kind,
+            steps,
+            inputs,
+        })
     }
 
     fn uses(&self, asked: fn(&Step) -> bool) -> bool {
@@ -229,8 +324,9 @@ impl Generic {
         any(&self.steps, asked)
     }
 
-    /// The generic declarations: what a mutant changes a line of.
-    fn generic_code(&self) -> String {
+    /// The generic declarations under a bound that names this kind: what a
+    /// mutant changes a line of.
+    fn generic_code(&self, kind: Kind) -> String {
         let mut out = String::from(
             "struct couple<t> {left: t, right: t}\n\nvariant maybe<t>\n├ some {value: t}\n└ none\n\n",
         );
@@ -249,6 +345,15 @@ impl Generic {
         if self.uses(|step| matches!(step, Step::Peek(_, _))) {
             out.push_str(PEEK);
         }
+        for (asked, text) in [
+            (self.uses(|step| matches!(step, Step::Post(_))), POST),
+            (self.uses(|step| matches!(step, Step::Fill(_))), FILL),
+            (self.uses(|step| matches!(step, Step::Chosen(_))), CHOSEN),
+        ] {
+            if asked {
+                out.push_str(&text.replace("{K}", bound(kind)));
+            }
+        }
         out.push_str(
             "control work<r: judge>(rule: &r, xs: [r.item], ys: [r.item])\n    ■ done {a: [r.item], b: [r.item], count: u64}\n│ ~a := xs\n│ ~b := ys\n│ ~count: u64 := 0\n",
         );
@@ -257,11 +362,18 @@ impl Generic {
         out
     }
 
-    fn directives(&self, fuel: u64) -> String {
+    /// The program under a bound that names this kind, with its uses at the
+    /// types that the bound takes.
+    fn program(&self, kind: Kind) -> String {
+        Generic::around(&self.generic_code(kind), kind, items(kind))
+    }
+
+    /// The runs of that program.
+    fn directives(&self, fuel: u64, kind: Kind) -> String {
         let mut out = String::new();
         for (xs, ys) in &self.inputs {
             let expected = self.expected(xs, ys);
-            for item in ITEMS {
+            for item in items(kind) {
                 write!(out, "//! run main_{}({xs:?}, {ys:?})", item.name).unwrap();
                 if item.host {
                     let count = xs.len() + ys.len();
@@ -289,12 +401,13 @@ impl Generic {
         format!("done done {{{a:?}, {b:?}, {count}}}")
     }
 
-    /// The program with this generic code: its uses at five types.
-    fn around(generic: &str) -> String {
-        let mut out = format!("{JUDGE}{generic}");
+    /// The program with this generic code under a bound that names this kind,
+    /// and its uses at some types.
+    fn around(generic: &str, kind: Kind, items: &[Item]) -> String {
+        let mut out = format!("{}{generic}", JUDGE.replace("{K}", bound(kind)));
         for Item {
             name, mark, uses, ..
-        } in ITEMS
+        } in items
         {
             out.push_str(uses);
             write!(
@@ -314,6 +427,15 @@ impl Generic {
             .expect("a string takes it");
         }
         out
+    }
+}
+
+/// How a bound names a kind.
+fn bound(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Copy => ": copy",
+        Kind::Drop => ": drop",
+        Kind::Must => "",
     }
 }
 
@@ -390,6 +512,45 @@ fn write_steps(out: &mut String, steps: &[Step], depth: usize, names: &mut usize
                 "{rail}? len({}) > {over} → ■ done {{a, b, count}}\n",
                 on.name()
             ),
+            Step::Lose(on) => format!("{rail}Δ {}.pop(): item {{x{k}}} │ empty\n", on.name()),
+            Step::Over(from, at) => {
+                let (of, to) = (from.name(), from.other().name());
+                format!(
+                    "{rail}Δ {of}.pop(): item {{x{k}}} → had{k} │ empty\n\
+                     {label}had{k}\n\
+                     {rail}┆ ? {at} < len({to}) → {to}[{at}] ← x{k}\n"
+                )
+            }
+            Step::Clear(on) => format!("{rail}{} ← []\n", on.name()),
+            Step::Post(from) => {
+                let (of, to) = (from.name(), from.other().name());
+                format!(
+                    "{rail}Δ {of}.pop(): item {{x{k}}} → had{k} │ empty\n\
+                     {label}had{k}\n\
+                     {rail}┆ Δ run post(x{k}): back {{y{k}}} → {to}.push(y{k}) │ lost\n"
+                )
+            }
+            Step::Copy(from, at) => {
+                let (of, to) = (from.name(), from.other().name());
+                format!("{rail}? {at} < len({of}) → {to}.push({of}[{at}])\n")
+            }
+            Step::Fill(on) => {
+                let of = on.name();
+                format!(
+                    "{rail}Δ {of}.pop(): item {{x{k}}} → had{k} │ empty\n\
+                     {label}had{k}\n\
+                     {rail}┆ {of}.push(x{k})\n\
+                     {rail}┆ Δ fill(~{of}, x{k}): done\n"
+                )
+            }
+            Step::Clone(from) => {
+                format!("{rail}{} ← clone({})\n", from.other().name(), from.name())
+            }
+            Step::Chosen(from) => format!(
+                "{rail}Δ chosen(rule, {}): found {{x{k}}} → had{k} │ none\n{label}had{k}: {}.push(x{k})\n",
+                from.name(),
+                from.other().name()
+            ),
             Step::Again(times, inner) => {
                 writeln!(
                     out,
@@ -406,7 +567,7 @@ fn write_steps(out: &mut String, steps: &[Step], depth: usize, names: &mut usize
 
 const JUDGE: &str = "\
 trait judge
-│ type item
+│ type item{K}
 │ control of(rule: &self, value: &item) ■ yes │ no
 ╵
 
@@ -487,6 +648,39 @@ control peek<r: judge>(rule: &r, v: &[r.item], at: usize) ■ yes │ no
 
 ";
 
+/// What is lost gives a wrong answer, and never does.
+const POST: &str = "\
+async control post<t{K}>(value: t) ■ back {value: t} │ lost
+│ Δ promise(): made {giver: promise<t>, ~taker}
+│ Δ give(▾giver, value): given │ gone → ■ lost
+│ Δ await take(~taker): given {back} → ■ back {back} │ abandoned │ cancelled
+│ ■ lost
+╵
+
+";
+
+const FILL: &str = "\
+control fill<t{K}>(v: &~[t], x: t) ■ done
+│ ↻ each(i: usize := 0)
+│ ║ ? i ≥ len(v) → ■ done
+│ ║ v[i] ← x
+│ ║ ↑ each(i + 1)
+╵
+
+";
+
+const CHOSEN: &str = "\
+control chosen<r: judge>(rule: &r, v: &[r.item]) ■ found {x: r.item} │ none
+│ ~kept: maybe<r.item> := maybe.none
+│ ∀ x ∈ v
+│ ║ Δ rule.of(x): yes → up │ no
+│ ╠═ up: kept ← maybe.some {x}
+│ Δ ▾kept: some {value} → ■ found {value} │ none
+│ ■ none
+╵
+
+";
+
 /// A type that the generic code is used at.
 struct Item {
     name: &'static str,
@@ -499,7 +693,95 @@ struct Item {
     uses: &'static str,
 }
 
-const ITEMS: [Item; 5] = [
+/// The types that a bound of this kind takes, of those that are written here.
+fn items(kind: Kind) -> &'static [Item] {
+    match kind {
+        Kind::Must => &ITEMS[2..],
+        Kind::Drop => &ITEMS[1..6],
+        Kind::Copy => &ITEMS[..3],
+    }
+}
+
+/// Those of a larger kind than the bound takes.
+fn larger(kind: Kind) -> &'static [Item] {
+    match kind {
+        Kind::Must => &[],
+        Kind::Drop => &ITEMS[6..],
+        Kind::Copy => &ITEMS[3..],
+    }
+}
+
+/// From the smallest kind to the largest.
+const ITEMS: [Item; 7] = [
+    Item {
+        name: "small",
+        mark: "",
+        host: false,
+        uses: "\
+struct even_small {by: u64}
+
+implement judge for even_small
+│ type item := u8
+│ control of(rule: &self, value: &u8) ■ yes │ no
+│ │ ? value mod 2 = 0 → ■ yes
+│ │ ■ no
+│ ╵
+╵
+
+control make_small(numbers: [u64]) ■ made {out: [u8]}
+│ ~out: [u8] := []
+│ ∀ n ∈ numbers
+│ ║ ~small: u8 := 0
+│ ║ ↻ up(i: u64 := 0)
+│ ║ ║ ? i ≥ n → □
+│ ║ ║ small ← small +| 1
+│ ║ ║ ↑ up(i + 1)
+│ ║ out.push(small)
+│ ■ made {out}
+╵
+
+control read_small(values: [u8]) ■ read {out: [u64]}
+│ ~out: [u64] := []
+│ ∀ value ∈ values
+│ ║ out.push(u64(value))
+│ ■ read {out}
+╵
+
+",
+    },
+    Item {
+        name: "tag",
+        mark: "",
+        host: false,
+        uses: "\
+copy struct tag {number: u64, even: bool}
+
+struct even_tag {by: u64}
+
+implement judge for even_tag
+│ type item := tag
+│ control of(rule: &self, value: &tag) ■ yes │ no
+│ │ ? value.even → ■ yes
+│ │ ■ no
+│ ╵
+╵
+
+control make_tag(numbers: [u64]) ■ made {out: [tag]}
+│ ~out: [tag] := []
+│ ∀ n ∈ numbers
+│ ║ out.push(tag {n, n mod 2 = 0})
+│ ■ made {out}
+╵
+
+control read_tag(values: [tag]) ■ read {out: [u64]}
+│ ~out: [u64] := []
+│ ∀ value ∈ values
+│ ║ out.push(value.number)
+│ ■ read {out}
+╵
+
+",
+    },
     Item {
         name: "number",
         mark: "",
@@ -700,8 +982,25 @@ pub struct Counts {
     pub rejected_stuck: u64,
     /// Accepted mutants that give another answer than the program.
     pub accepted_differ: u64,
-    /// Mutants on which the checker reached its limit.
+    /// Mutants, and programs under a weaker bound, on which the checker
+    /// reached its limit.
     pub limited: u64,
+    /// The programs whose bound names a kind.
+    pub bounded: u64,
+    /// Their uses at a type of a larger kind that the reader refuses.
+    pub larger: u64,
+    /// The same code under each weaker bound, and of it the programs that the
+    /// reader refuses and those that the checker refuses at the abstract
+    /// types, since a step needs the bound; the others run as before.
+    pub weaker: u64,
+    pub weaker_unread: u64,
+    pub weaker_rejected: u64,
+    /// No step needs the bound.
+    pub weaker_accepted: u64,
+    /// One does, and no run reaches it.
+    pub weaker_unreached: u64,
+    /// Those that the checker refuses of which a run is stuck at some type.
+    pub weaker_stuck: u64,
 }
 
 /// The source that a campaign of slice 5 tries for this seed, with the
@@ -710,8 +1009,8 @@ pub fn source(seed: u64, fuel: u64) -> Option<String> {
     let generic = Generic::draw(seed)?;
     Some(format!(
         "{}//! check\n{}",
-        Generic::around(&generic.generic_code()),
-        generic.directives(fuel)
+        generic.program(generic.kind),
+        generic.directives(fuel, generic.kind)
     ))
 }
 
@@ -748,34 +1047,67 @@ pub fn campaign(first: u64, count: u64, options: &Options) -> Report {
     report
 }
 
+/// The bounds alone of the generic programs of these seeds: their uses at a
+/// type of a larger kind and the same code under each weaker bound, which a
+/// campaign with mutants tries beside those.
+pub fn bounds(first: u64, count: u64, options: &Options) -> Report {
+    let mut report = Report::default();
+    let mut counts = Counts::default();
+    for seed in first..first + count {
+        let Some(generic) = Generic::draw(seed) else {
+            continue;
+        };
+        counts.programs += 1;
+        counts.bounded += u64::from(generic.kind < Kind::Must);
+        generic.try_bounds(options, &mut counts, &mut |kind, detail, program, runs| {
+            report
+                .findings
+                .push(finding(seed, kind, detail, program, runs));
+        });
+    }
+    report.generics = counts;
+    report
+}
+
+fn finding(seed: u64, kind: &'static str, detail: String, program: &str, runs: &str) -> Finding {
+    Finding {
+        seed,
+        kind,
+        detail,
+        program: format!("{program}//! check\n{runs}"),
+        reference_core: None,
+        language: FindingLanguage::Rails,
+    }
+}
+
 pub(super) fn try_seed(seed: u64, options: &Options, report: &mut Report) {
     let Some(generic) = Generic::draw(seed) else {
         return;
     };
+    let kind = generic.kind;
     report.generics.programs += 1;
-    let code = generic.generic_code();
-    let rails = Generic::around(&code);
-    let directives = generic.directives(options.fuel);
+    report.generics.bounded += u64::from(kind < Kind::Must);
+    let code = generic.generic_code(kind);
+    let rails = generic.program(kind);
+    let directives = generic.directives(options.fuel, kind);
     let mut counts = std::mem::take(&mut report.generics);
-    let mut find = |kind, detail, program: &str| {
-        report.findings.push(Finding {
-            seed,
-            kind,
-            detail,
-            program: format!("{program}//! check\n{directives}"),
-            reference_core: None,
-            language: FindingLanguage::Rails,
-        });
+    let mut find = |kind, detail, program: &str, runs: &str| {
+        report
+            .findings
+            .push(finding(seed, kind, detail, program, runs));
     };
     match generic.compare(&rails, &directives, options, &mut counts) {
-        Err(detail) => find("generic", detail, &rails),
+        Err(detail) => find("generic", detail, &rails, &directives),
         Ok(()) if options.mutants && options.checker => {
             for mutant in mutants(&code, &mut Rng::new(mix(&[seed, 0x6d75_7461_6e74]))) {
-                let changed = Generic::around(&mutant);
-                if let Err(detail) = try_mutant(&changed, &directives, options, &mut counts) {
-                    find("generic-mutant", detail, &changed);
+                let changed = Generic::around(&mutant, kind, items(kind));
+                let types = items(kind).len();
+                let tried = try_mutant(&changed, &directives, types, options, &mut counts);
+                if let Err(detail) = tried {
+                    find("generic-mutant", detail, &changed, &directives);
                 }
             }
+            generic.try_bounds(options, &mut counts, &mut find);
         }
         Ok(()) => {}
     }
@@ -794,7 +1126,7 @@ impl Generic {
         let expected: Vec<String> = self
             .inputs
             .iter()
-            .flat_map(|(xs, ys)| std::iter::repeat_n(self.expected(xs, ys), ITEMS.len()))
+            .flat_map(|(xs, ys)| std::iter::repeat_n(self.expected(xs, ys), items(self.kind).len()))
             .collect();
         if specs.len() != expected.len() {
             return Err(format!("{} runs for {}", specs.len(), expected.len()));
@@ -840,6 +1172,92 @@ impl Generic {
                     counts.native_runs += 1;
                 }
             }
+        }
+        Ok(())
+    }
+
+    /// The program at each type of a larger kind than its bound takes, and
+    /// under each weaker bound. What is wrong goes to `find`, with the program
+    /// and its runs.
+    fn try_bounds(
+        &self,
+        options: &Options,
+        counts: &mut Counts,
+        find: &mut impl FnMut(&'static str, String, &str, &str),
+    ) {
+        let kind = self.kind;
+        for item in larger(kind) {
+            let code = self.generic_code(kind);
+            let changed = Generic::around(&code, kind, std::slice::from_ref(item));
+            match surface::elaborate_with_warnings(&changed) {
+                Err(error) if error.to_string().ends_with("[U29]") => counts.larger += 1,
+                Err(error) => find("generic-bound", error.to_string(), &changed, ""),
+                Ok(_) => find("generic-bound", "it is read".to_string(), &changed, ""),
+            }
+        }
+        for weaker in [Kind::Drop, Kind::Must] {
+            if weaker > kind
+                && let Err(detail) = self.try_weaker(weaker, options, counts)
+            {
+                let directives = self.directives(options.mutant_fuel, weaker);
+                find("generic-bound", detail, &self.program(weaker), &directives);
+            }
+        }
+    }
+
+    /// The same code under a weaker bound. Where a step needs the bound, the
+    /// code is refused, by the reader or at the abstract types and at a type
+    /// of the larger kind, unless the checker knows that no run gets to the
+    /// step. Where none does, it is accepted. Accepted code gives the model's
+    /// answer at the types of the larger kind too.
+    fn try_weaker(
+        &self,
+        weaker: Kind,
+        options: &Options,
+        counts: &mut Counts,
+    ) -> Result<(), String> {
+        counts.weaker += 1;
+        let needed = needs(&self.steps) < weaker;
+        let rails = self.program(weaker);
+        let directives = self.directives(options.mutant_fuel, weaker);
+        let (program, specs) = match read(&rails, &directives) {
+            Ok(runs) => runs,
+            // A clone, and a promise.
+            Err(error) if needed && (error.ends_with("[C1]") || error.ends_with("[W17]")) => {
+                counts.weaker_unread += 1;
+                return Ok(());
+            }
+            Err(error) => return Err(error),
+        };
+        let (of_types, of_uses) = verdicts(&rails, options.seconds);
+        let accepted = match (&of_types, &of_uses) {
+            (Checked::Accepted, Checked::Accepted) => true,
+            (Checked::Rejected(_), Checked::Rejected(_)) if needed => false,
+            (Checked::Limited(_) | Checked::TimedOut, _)
+            | (_, Checked::Limited(_) | Checked::TimedOut) => {
+                counts.limited += 1;
+                return Ok(());
+            }
+            _ => {
+                return Err(format!(
+                    "a step needs the bound: {needed}; abstract types: {of_types:?}; uses: {of_uses:?}"
+                ));
+            }
+        };
+        let types = items(weaker).len();
+        let ran = run_by_type(&program, &specs, &directives, types, options);
+        if !accepted {
+            counts.weaker_rejected += 1;
+            counts.weaker_stuck += u64::from(ran.stuck.is_some());
+        } else if ran.stuck.is_some() || ran.differ || ran.uneven.is_some() {
+            return Err(format!(
+                "accepted: stuck {:?}, another answer {}, {:?}",
+                ran.stuck, ran.differ, ran.uneven
+            ));
+        } else if needed {
+            counts.weaker_unreached += 1;
+        } else {
+            counts.weaker_accepted += 1;
         }
         Ok(())
     }
@@ -890,11 +1308,60 @@ fn mutants(code: &str, rng: &mut Rng) -> Vec<String> {
         .collect()
 }
 
+/// What the runs of a changed program gave.
+struct Ran {
+    /// A run that is stuck.
+    stuck: Option<String>,
+    /// Whether a run at the first type gives another answer than the model.
+    differ: bool,
+    /// The ends of a run whose ends are not the same at every type.
+    uneven: Option<Vec<String>>,
+}
+
+/// Runs the program at each of its types, whose runs stand beside each other.
+fn run_by_type(
+    program: &crate::typed::Program,
+    specs: &[NativeRunSpec],
+    directives: &str,
+    types: usize,
+    options: &Options,
+) -> Ran {
+    let (_, config) = configs(options.mutant_fuel)
+        .into_iter()
+        .next()
+        .expect("one");
+    let mut ran = Ran {
+        stuck: None,
+        differ: false,
+        uneven: None,
+    };
+    for (specs, line) in specs.chunks(types).zip(directives.lines().step_by(types)) {
+        let mut ends = Vec::new();
+        for spec in specs {
+            let mut host = Script {
+                answers: spec.answers.iter().cloned().collect(),
+            };
+            let arguments = spec.arguments.clone();
+            let run = oracle::run(program, &spec.entry, arguments, &mut host, &config);
+            if let oracle::End::Stuck(state) = &run.end {
+                ran.stuck = Some(format!("{}({:?}): {state:?}", spec.entry, spec.arguments));
+            }
+            ends.push(run.end.to_string());
+        }
+        ran.differ |= !line.ends_with(&ends[0]);
+        if ends.iter().any(|end| *end != ends[0]) {
+            ran.uneven = Some(ends);
+        }
+    }
+    ran
+}
+
 /// A mutant that the checker accepts at the abstract types is accepted and
 /// ends at each type that it is used at, with one answer at all of them.
 fn try_mutant(
     rails: &str,
     directives: &str,
+    types: usize,
     options: &Options,
     counts: &mut Counts,
 ) -> Result<(), String> {
@@ -914,46 +1381,19 @@ fn try_mutant(
         }
         _ => return Err(format!("abstract types: {of_types:?}; uses: {of_uses:?}")),
     }
-    let accepted = matches!(of_types, Checked::Accepted);
-    let (_, config) = configs(options.mutant_fuel)
-        .into_iter()
-        .next()
-        .expect("one");
-    let mut stuck = None;
-    let mut differ = false;
-    for (specs, line) in specs
-        .chunks(ITEMS.len())
-        .zip(directives.lines().step_by(ITEMS.len()))
-    {
-        let mut ends = Vec::new();
-        for spec in specs {
-            let mut host = Script {
-                answers: spec.answers.iter().cloned().collect(),
-            };
-            let run = oracle::run(
-                &program,
-                &spec.entry,
-                spec.arguments.clone(),
-                &mut host,
-                &config,
-            );
-            if let oracle::End::Stuck(state) = &run.end {
-                stuck = Some(format!("{}({:?}): {state:?}", spec.entry, spec.arguments));
-            }
-            ends.push(run.end.to_string());
-        }
-        differ |= !line.ends_with(&ends[0]);
-        // A free theorem: code that knows nothing of the type does the same
-        // at every type.
-        if accepted && ends.iter().any(|end| *end != ends[0]) {
-            return Err(format!("the types give different answers: {ends:?}"));
-        }
+    let ran = run_by_type(&program, &specs, directives, types, options);
+    if !matches!(of_types, Checked::Accepted) {
+        counts.rejected_stuck += u64::from(ran.stuck.is_some());
+        return Ok(());
     }
-    match (accepted, stuck) {
-        (true, Some(stuck)) => return Err(format!("accepted and stuck: {stuck}")),
-        (false, Some(_)) => counts.rejected_stuck += 1,
-        (true, None) => counts.accepted_differ += u64::from(differ),
-        (false, None) => {}
+    // A free theorem: code that knows nothing of the type but its kind does
+    // the same at every type.
+    if let Some(ends) = ran.uneven {
+        return Err(format!("the types give different answers: {ends:?}"));
     }
+    if let Some(stuck) = ran.stuck {
+        return Err(format!("accepted and stuck: {stuck}"));
+    }
+    counts.accepted_differ += u64::from(ran.differ);
     Ok(())
 }
