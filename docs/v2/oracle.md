@@ -4112,9 +4112,9 @@ checker changes.
 A map value is `{data, len, cap}` as before, and `len` is the number of
 entries. A tree has `cap` equal to the tail bit alone, which no array has,
 since a tail is at least one entry on (section 16.18); then `data` is the
-root node. A node (`%vn2.map_node.<mid>`) holds the finger (the data of
-the leaf that `entry_at` reached last, the position of its first entry and
-its number of entries), its number of children, its separators, and each
+root node. A node (`%vn2.map_node.<mid>`) holds the finger (of the leaf that
+`entry_at` reached last, the position of its first entry, its number of
+entries and its data, in that order since section 16.661), its number of children, its separators, and each
 child's data, count and `cap`, as a map value: a child whose `cap` is the
 mark is a node, and any other a leaf, an array in storage for the most
 entries of a leaf, its own buffer or a tail. Separator `j - 1` is no more
@@ -22705,8 +22705,8 @@ means of the others lie between 1.00 and 1.01.
 
 On the Apple M2 all 36 cases of `ordered_maps` are within 1.2 times Rust, the worst at 1.04. The
 scan of 32,768 entries takes 0.60 of Rust's time, where it took 6.2 times as long. The slow speed is
-not gone there. On 24 December the same instructions took 6.03 times Rust's time in a second run: RB39
-stays open (`experiments/phase_four`).
+not gone there. On 24 December the same instructions took 6.03 times Rust's time in a second run. The cause was
+found that day: section 16.661.
 
 The code asked no question of the specification.
 
@@ -22890,6 +22890,31 @@ of their own now.
 before on six hosted machines. In the port the frames were timed together with the changes of section 16.659 and
 the shared read buffer: 64 commands under way take 0.71 of the original's time, where they took 0.84, and 100
 busy clients 1.02 to 1.03, where they took 1.11 to 1.12.
+
+The code asked no question of the specification.
+
+### 16.661 The finger of a map is read within sixteen bytes, 24 December 2026
+
+`entry_at` reads two words of the root for every entry of a walk: the position of the first entry of the leaf that
+it reached last, and that leaf's number of entries (section 16.45). They were the second and the third word of a
+node, after the leaf's address. An Arm processor reads both with one instruction, 16 bytes from 8
+bytes into the root. An allocator gives a node at a multiple of 16, so where a root stood 16 bytes before the end of
+a page that read crossed the page, once for every entry. On an Apple M2 an entry took 42 to 45 cycles there, and
+3.6 to 5.3 anywhere else. That was the slow speed of finding RB39.
+
+A node now begins with the position and the number of entries, and the address comes third. The read begins at
+the node, at a multiple of 16, and crosses nothing. The size of a node and what it holds are the same. No host
+sees the order, since a C host reads a map through the accessors of its type (section 16.46).
+
+**Tests.** `a_walk_reads_no_pair_of_words_that_could_cross_a_page_rb39` (`v2/tests/map_finger_native.rs`) compiles walks of two maps
+for Arm on any machine. It asks that the finger is read as a pair, and that no pair which is read
+through a pointer begins 8 bytes past a multiple of 16. It fails with the order as it was.
+`experiments/phase_four/roots.py` copies the root to every eighth byte of a page: of 2,048 positions one was slow,
+which an allocator gives, and the one that is slow now is none that it gives.
+
+**Time.** Nine hosted Linux machines, three of them Arm, with five kinds of processor in all (`51579660873`). None has a slow position with either
+order. Each of the 32 cases of the maps with `u32` keys takes 0.994 to 1.007 of its former time in the
+mean of the machines, and 0.98 to 1.04 on any one. @TIME661M2
 
 The code asked no question of the specification.
 

@@ -8009,7 +8009,7 @@ code is 0.94 to 1.11, calls of one to three nanoseconds, and one search on one o
 machines. At four places on seven EPYC 9V45 that search takes 0.95 to 1.03 and those in an
 empty vector 1.01 to 1.09.
 
-**RB39. The scan of a large map has two speeds on an Apple M2.** *Open, repaired in part.* Found on
+**RB39. The scan of a large map has two speeds on an Apple M2.** *Closed 24 December 2026.* Found on
 22 December 2026, when the kernels were timed on the M2 again for the first time since
 `take` changed. 176 of the 177 cases are within 1.2 times Rust. The scan of a map of
 32,768 `u32` keys takes 6.2 times as long, and 6.4 times with the compiler of batch 610.
@@ -8023,7 +8023,7 @@ On the 24 Linux machines it takes 0.60 to 0.91.
   speeds. The slow trials were put down to the efficiency cores of the processor, where
   the scan is slow too, but none was shown to have run there
   (`experiments/ordered_maps/README.md`, corrected).
-- *What is known of the cause.* The loop reads the header of the map again for every
+- *What was known of the cause at first.* The loop read the header of the map again for every
   entry. With `noalias readonly` written by hand on the borrowed map none of 48 processes
   was slow, against 21 of 48, and the fast ones gained 16 %. With 16,384 entries 2 of 48
   were slow either way, so what the processor does is not explained.
@@ -8041,6 +8041,15 @@ On the 24 Linux machines it takes 0.60 to 0.91.
   new start of the machine. All seven processes of the case were slow, 6.03 times Rust's
   time. The other 35 cases of the map are at 1.02 or less. So the slow speed is rare in most settings and usual in
   some, and that day the exit's own was one of these.
+- *The cause, found and removed on 24 December 2026* (oracle, section 16.661). `entry_at` reads two words of the
+  map's root for every entry. They stood 8 bytes into it, and an Arm processor reads both with one
+  instruction. With the root 16 bytes before the end of a page that read crosses the page, and an entry took
+  42 to 45 cycles for 4 to 5. The heap decides where the root stands, which is why
+  a process kept its speed and the settings mattered. Of 2,048 positions of the root in a page exactly one was slow, for
+  three sizes and with and without `noalias readonly` (`experiments/phase_four/roots.py`). The two words come first in
+  a node now, and an allocator gives multiples of 16. In two settings where 36 and 16 of 40 processes were slow with the two older
+  compilers none of 40 is. Held by `a_walk_reads_no_pair_of_words_that_could_cross_a_page_rb39`, which fails with the
+  old order. @M2EXIT
 
 **Promises in compiled code, and the header's stand-in** (16 December
 2026, oracle section 16.230). Compiled code has the link of a promise,
@@ -9048,7 +9057,7 @@ A finding is closed here with the date and the test that holds it.
 | RB35 | Found and closed 16 December 2026. Compiled code wrote the type of a member's frame just before the member's code, in the order of declaration, and the frame of a member that spawns a leaf member once holds that member's frame inline: where the owner was declared first, clang refused the module (an unsized type). Found by compiled runs of the programs with promises (nine of the first 900 of slice 5, all of their runs findings); older than the promise. Each member is emitted after the members of its own sets (`tasks::children_first`). `a_member_that_spawns_a_member_declared_after_it_compiles_rb35` (`v2/tests/backend_slice4.rs`; oracle section 16.232) |
 | RB36 | Found and closed 22 December 2026. The merge of the stable sort told LLVM only of a comparator of a `copy struct` that nothing changes it, and read any other again for every element (section 7): the gap of the sort on the EPYC 9V74. `a_merge_reads_its_rule_once_rb36` (`v2/tests/library_stable_sort.rs`); timed on six machines, none of 1,296 ratios over 1.2 where 7 were. |
 | RB37 | Found and closed 22 December 2026. The time of a small loop depends on the place that the linker gives it, and compiled code asked for none (section 7): the sort was over 1.2 times Rust in 30 of 216 ratios on a Xeon 8573C by its place alone. `every_loop_of_a_module_asks_for_its_alignment_rb37` and `the_machine_code_of_a_small_loop_starts_at_a_multiple_of_32_rb37` (`v2/tests/loop_alignment_native.rs`). Since the same day for x86-64 alone: `a_module_asks_for_the_place_of_its_loops_on_x86_64_alone_rb37`. |
-| RB39 | Open, repaired in part. Found 22 December 2026. On an Apple M2 the scan of a map of 32,768 `u32` keys had two speeds, 1.5 and 13 to 15 ns an entry, and its median was 6.2 times Rust's time. The loop read the map's header again for each entry. Since 23 December the compiler says `noalias readonly` of a shared borrow by address without a cell, and the median was 0.60 of Rust's time that day. On 24 December the same instructions took 6.03 times Rust's time: all seven processes were slow. In most settings the slow speed is rare, in some it is usual, and the cause is not explained (section 7, `experiments/phase_four`). |
+| RB39 | Closed 24 December 2026. Found 22 December. On an Apple M2 the scan of a large map had two speeds, 1.5 and 13 to 15 ns an entry, and the exit's case met the slow one in two of three measurements, at 6.2 and 6.0 times Rust's time. One load of the map's root crossed the end of a page for every entry where the root stood 16 bytes before it. The two words that it reads come first in a node now (section 7, oracle section 16.661, `experiments/phase_four`). @M2ROW |
 | RB38 | Closed 23 December 2026, found the day before. The exit of phase 4 was measured on one Apple M2 only. On Linux several kernels took up to 1.41 times the same algorithm in Rust. Three causes were in the measurement, one in the branches of `take` and one in the code of a walk whose end is a result. The last was in the comparison of two texts: a lookup in a map of 512 of them took 1.20 to 1.21 on an EPYC 9V45, and 1.00 to 1.04 since (`the_order_of_two_texts_is_found_on_one_path_rb38`). Each case that was over 1.2 anywhere is within it as the mean of four places of its code (section 7, `experiments/phase_four`). |
 | RB22 | Found and closed 9 December 2026. Expansion took a decision on a callable parameter for a call of the control of its name, and could put in place a callee that decides on that control, where the parameter takes the decision. `expansion_puts_in_place_no_control_that_a_callable_parameter_hides_w14` (`v2/tests/closures.rs`); three mutants each fail it |
 | RB21 | Found and closed 5 December 2026. `fresh_names_follow_declaration_order_rb21` and the signature-width matrix compare exact expansions. |
