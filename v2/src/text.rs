@@ -182,6 +182,12 @@ fn word(text: &str) -> Tok {
 }
 
 fn lex(source: &str) -> Result<Vec<Token>, ParseError> {
+    lex_with(source, false)
+}
+
+/// [`lex`], and with `stands` the name of a type that stands for a type
+/// parameter too (`‹f.p›`), which no program writes ([T1a]).
+fn lex_with(source: &str, stands: bool) -> Result<Vec<Token>, ParseError> {
     let characters: Vec<char> = source.chars().collect();
     let mut tokens = Vec::new();
     let mut index = 0;
@@ -291,6 +297,12 @@ fn lex(source: &str) -> Result<Vec<Token>, ParseError> {
                 index += 1;
             }
             word(&characters[start..index].iter().collect::<String>())
+        } else if stands && character == '‹' && characters[index..].contains(&'›') {
+            while characters[index] != '›' {
+                index += 1;
+            }
+            index += 1;
+            Tok::Name(characters[start..index].iter().collect())
         } else if character.is_ascii_digit() {
             let digits = |index: &mut usize| {
                 while *index < characters.len() && characters[*index].is_ascii_digit() {
@@ -1889,10 +1901,11 @@ fn describe(tok: &Tok) -> String {
 
 /// Reads one type in the core text form, and nothing after it: the type
 /// that the operation `promise⟨τ⟩` is written with, which the name of the
-/// operation keeps as it is printed ([E-Promise]).
+/// operation keeps as it is printed ([E-Promise]). In an abstract instance
+/// it can name the type that stands for a type parameter.
 pub(crate) fn parse_type(source: &str) -> Result<Type, ParseError> {
     let mut parser = Parser {
-        tokens: lex(source)?,
+        tokens: lex_with(source, true)?,
         position: 0,
         calls: LocalCalls::default(),
     };

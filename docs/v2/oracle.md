@@ -11416,7 +11416,9 @@ section 4.3 of the surface with an entry in its list of changes:
   parameter (`struct tagged<t> {n: u32}`); Rails refuses that one too,
   because the core operation keeps its type in its name and the resource
   that stands for a type parameter is not written in one. **This is
-  stricter than the core**, and is the author's to overrule.
+  stricter than the core**, and is the author's to overrule. (Since
+  24 December 2026 the operation can name that resource, and Rails asks
+  what the core asks: section 16.664.)
 
 **How the awaited method form came to be a call.** The first draft held
 it as a third variant of `SurfaceCall` with the three fields of the
@@ -24969,6 +24971,12 @@ instance. In a debug build both computations are compared for every type of ever
 One order mattered. The type that an implementation gives can hold an associated type of another implementation, which
 stands later in the file. The kinds of associated types are therefore asked for when all implementations are known.
 
+**Promises.** What is promised has the kind `copy` or `drop` ([W17]). Generic code can make a promise of its type parameter
+under a bound, so the reader does not refuse one any more, and [W17] asks the kind as of any other type. The core's
+operation keeps the type in its name (`promise⟨τ⟩`), so the name can hold a type that stands for a parameter. The reader
+of that name takes one, and the reader of a core program does not. An instance of a generic struct whose fields hold no
+value of the parameter's type was refused for its name alone. It is `drop` and is promised now.
+
 **What the bound does not do.** Neither equality nor a control comes with it. A control of a trait is no function of its
 receiver for the checker ([I10] of the [fact logic](facts.md)), and that stays so when the receiver is `copy`: an
 implementation may `run` tasks, whose turns decide the answer. `v2/tests/kind_bounds.rs` has such an implementation, with
@@ -24979,4 +24987,5 @@ an `await`, to use one twice, to read one where it stands) are each tried withou
 Where the bound suffices, the runs end, the checker accepts and the kernel validates. Where it does not, the generic code
 is refused at the abstract type, and a use at a type of the larger kind is stuck, in the state that the clause is there
 for. The other tests hold the refusal at each place that gives a type, the associated types, `iterator`, the names of the
-kinds, a bound from another file, and the formatter.
+kinds, a bound from another file, and the formatter. Generic code that passes values through a promise, and all the runs
+above that end, run in compiled code as in both interpreters, at both widths and both levels.

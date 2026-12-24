@@ -455,7 +455,7 @@ Well-formedness:
   kind `copy` or `drop` ([T1]): what was given and is not taken holds no
   obligation, and is destroyed with the future that would have taken it
   ([E-Take]). A type parameter has neither kind until a bound says so
-  ([T1a]), so generic code makes no promise of one. A type **holds a
+  ([T1a]), and generic code makes a promise of one there alone. A type **holds a
   promise**, or **a future**, when it is that type, or a borrow, a vector,
   a map, a box or a cell of a type that does, or a struct, a variant or
   `outcome⟨K⟩` with a field or a payload that does, at any depth. Three
@@ -3087,3 +3087,4 @@ and what asked for it:
 | 22 December 2026 | Section 6.6 says that the conditions of the contracts of checked arithmetic state both alternatives, and the prelude writes them. | The contracts said nothing of `overflow`, nor of what a product and a quotient are, so no program could prove an overflow away (RC62, oracle 16.640). |
 | 22 December 2026 | [C4] refuses an outcome and a control of one name with different contracts, and says that a captured result never has the type of another outcome with the same alternatives. | The author's choice of that day (RS64, oracle 16.642). |
 | 24 December 2026 | [T1a] says what a bound on a kind gives a type parameter: the kind, and with it release by a fault and, under `copy`, a clone. | The clause left the place for it since 20 November, and the surface has such a bound now ([U29]; RS1, oracle 16.664). |
+| 24 December 2026 | [W17] says that generic code makes a promise of a type parameter where a bound names its kind. | [T1a] has such bounds since that day (RS1, oracle 16.664). |

@@ -1204,7 +1204,8 @@ Known gaps, found while writing the batch and not closed by it:
   gives back what was given, which every run holds;
 - Rails is stricter than the core in one point and narrower in another:
   generic code makes no promise of an instance of a generic struct that
-  does not use its parameter (oracle section 16.228), and `capture
+  does not use its parameter (oracle section 16.228; it does since
+  24 December 2026, section 16.664), and `capture
   promise()` and `forward promise()` are refused, since nothing in them
   writes the type of what is promised (section 16.229). A promise that
   stands directly in a box is taken out by no form;
@@ -10437,8 +10438,7 @@ workarounds until phase 5.
   up to 1.64 times the time of a heap for one type (oracle, section 16.219). On
   24 December 2026 the author accepted the [proposal](kind-bounds-proposal.md) of two
   bounds, `copy` and `drop`. The language has both since that day ([U29] of the
-  surface, oracle section 16.664). Generic code makes no promise under one yet, and
-  the heap is as it was.
+  surface, oracle section 16.664). The heap is as it was.
 - **Questions for the author:** proposals 1A and 1B of
   [the comparison](rattle-proposals.md), which are to be asked when the work on them is
   scheduled.

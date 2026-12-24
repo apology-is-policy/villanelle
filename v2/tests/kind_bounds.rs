@@ -5,6 +5,9 @@
 
 use std::collections::BTreeMap;
 use villanelle_v2::check;
+use villanelle_v2::codegen::run_native_batch;
+use villanelle_v2::differential::{Verdict, compare};
+use villanelle_v2::host::Script;
 use villanelle_v2::script;
 use villanelle_v2::surface;
 use villanelle_v2::typed::{Kind, Program};
@@ -243,6 +246,199 @@ fn the_forms_that_take_a_copy_type_take_a_parameter_under_that_bound_u29() {
         not_read(clause, words, &form.replace("{B}", ""));
         not_read(clause, words, &form.replace("{B}", ": drop"));
     }
+}
+
+/// Generic code that makes a promise of its type parameter, of a type that an
+/// implementation gives, and of a generic struct, and takes what was given.
+const PROMISES: &str = "struct boxed<t> {value: t}
+
+struct link<t: drop> {giver: promise<t>, taker: future<t>}
+
+trait source
+│ type unit: copy
+│ control unit(from: &self) ■ got {value: unit}
+╵
+
+struct one {n: u32}
+
+implement source for one
+│ type unit := u32
+│ control unit(from: &one) ■ got {value: u32}
+│ │ ■ got {from.n}
+│ ╵
+╵
+
+async control through<t: drop>(value: t, taken: bool) ■ back {value: t} │ none
+│ Δ promise(): made {giver: promise<t>, ~taker}
+│ ? ¬taken →
+│ ┆ abandon(▾giver)
+│ ┆ ■ none
+│ Δ give(▾giver, value): given │ gone → ■ none
+│ Δ await take(~taker): given {back} → ■ back {back} │ abandoned │ cancelled
+│ ■ none
+╵
+
+control ends<t: copy>(value: &t) ■ made {held: link<[boxed<t>]>}
+│ Δ promise(): made {giver, taker: future<[boxed<t>]>}
+│ ■ made {link {▾giver, taker}}
+╵
+
+async control twice<s: source>(from: &s) ■ got {a: s.unit, b: s.unit} │ none
+│ Δ promise(): made {giver: promise<s.unit>, ~taker}
+│ Δ from.unit(): got {value}
+│ Δ give(▾giver, value): given │ gone → ■ none
+│ Δ await take(~taker): given {back} → ■ got {back, value} │ abandoned │ cancelled
+│ ■ none
+╵
+
+control number(n: u32, taken: bool) ■ back {value: u32} │ none
+│ ■ Δ run through(n, taken): back │ none
+╵
+
+control text(n: string) ■ back {value: string} │ none
+│ ■ Δ run through(n, true): back │ none
+╵
+
+control list(ns: [string]) ■ back {value: [string]} │ none
+│ ■ Δ run through(ns, true): back │ none
+╵
+
+control given(n: u32) ■ got {a: u32, b: u32} │ none
+│ from := one {n}
+│ ■ Δ run twice(from): got │ none
+╵
+
+control apart(n: u32) ■ lost {value: u32} │ kept
+│ Δ ends(n): made {held}
+│ link {giver, taker} := ▾held
+│ ? n > 5 →
+│ ┆ Δ give(▾giver, [boxed {n}]): given → ■ kept │ gone → ■ lost {1}
+│ Δ forget(taker): done
+│ Δ give(▾giver, [boxed {n}]): given → ■ kept │ gone {back} → left
+╞═ left
+│ ┆ ? len(back) = 1 → ■ lost {back[0].value}
+│ ■ lost {0}
+╵
+
+control forget<t: drop>(value: t) ■ done
+│ ■ done
+╵
+
+//! run number(4, true) => done back {4}
+//! run number(4, false) => done none
+//! run text(\"abc\") => done back {\"abc\"}
+//! run list([\"a\", \"b\"]) => done back {[\"a\", \"b\"]}
+//! run given(4) => done got {4, 4}
+//! run apart(4) => done lost {4}
+//! run apart(6) => done kept
+";
+
+/// [W17] asks what is promised for the kind `copy` or `drop`, and a type
+/// parameter has one of them where its bound says so. Without the bound the
+/// same code is not read, whatever type it is used at.
+#[test]
+fn generic_code_promises_a_value_of_a_bounded_parameter_w17() {
+    done_and_accepted("promises", PROMISES);
+    assert_eq!(surface::format(PROMISES).expect("formats"), PROMISES);
+    for (bound, weaker, of) in [
+        ("through<t: drop>", "through<t>", "promise⟨‹through.t›⟩"),
+        ("ends<t: copy>", "ends<t>", "promise⟨[boxed⟨‹ends.t›⟩]⟩"),
+        ("type unit: copy", "type unit", "promise⟨‹twice.s.unit›⟩"),
+    ] {
+        let mut source = PROMISES.replace(bound, weaker);
+        if weaker == "ends<t>" {
+            // The bound of `link` is held before the promise is read.
+            source = source.replace("link<t: drop>", "link<t>");
+            not_read("W17", "is of a type of the kind `must`", &source);
+            continue;
+        }
+        not_read(
+            "W17",
+            &format!("`{of}` is of a type of the kind `must`"),
+            &source,
+        );
+    }
+    not_read(
+        "U29",
+        "the type parameter `t` of `link` takes a type of the kind `copy` or `drop`, and `[boxed⟨‹ends.t›⟩]` has the kind `must`",
+        &PROMISES.replace("ends<t: copy>", "ends<t>"),
+    );
+    // An instance at an unbounded parameter that no field holds a value of
+    // has the kind `drop`.
+    done_and_accepted(
+        "tagged",
+        "struct tagged<t> {n: u32}\n\ncontrol make<t>(x: t) ■ out {x: t}\n│ Δ promise(): made {giver: promise<tagged<t>>, taker}\n│ abandon(▾giver)\n│ ■ out {x}\n╵\n\ncontrol c() ■ out {s: string}\n│ ■ Δ make(\"a\"): out\n╵\n\n//! run c() => done out {\"a\"}\n",
+    );
+}
+
+/// The core text has no name for a type that stands for a parameter: the
+/// type that `promise⟨τ⟩` is written with is read from the name of the
+/// operation, and nowhere else.
+#[test]
+fn no_core_program_writes_a_type_that_stands_for_a_parameter_t1a() {
+    for source in [
+        "extern resource ‹f.t›\n",
+        "control f(x: ‹f.t›) ■ done\n{\n  ■ done {}\n}\n",
+    ] {
+        let error = villanelle_v2::text::parse(source).expect_err("no core text");
+        assert!(
+            error
+                .message
+                .contains("the character `‹` is not part of the core text"),
+            "{}",
+            error.message
+        );
+    }
+}
+
+/// Every program of this file whose runs end, in compiled code at both
+/// widths and both levels: an instance under a bound is the closed control
+/// that it is without one.
+#[test]
+fn generic_code_under_a_bound_runs_in_compiled_code_as_in_the_oracle_u29() {
+    let mut programs = vec![PROMISES.to_string()];
+    for power in POWERS {
+        let generic = power.generic.replace("{B}", ": copy");
+        programs.push(format!("{HOST}{generic}\n{}", power.ends));
+    }
+    let mut runs = 0;
+    for source in &programs {
+        let elaborated = surface::elaborate_with_warnings(source)
+            .unwrap_or_else(|error| panic!("{error}\n{source}"));
+        let (program, specs) = script::native_surface_runs(&elaborated, source)
+            .unwrap_or_else(|error| panic!("{error}\n{source}"));
+        for bits in [32, 64] {
+            let mut expected = Vec::new();
+            for spec in &specs {
+                let mut host = Script {
+                    answers: spec.answers.iter().cloned().collect(),
+                };
+                let arguments = spec.arguments.clone();
+                let config = spec.config(bits);
+                let run = compare(&program, &spec.entry, arguments, &mut host, &config);
+                assert_eq!(
+                    run.verdict,
+                    Verdict::Same,
+                    "{}: {}",
+                    spec.entry,
+                    run.oracle.end
+                );
+                let run = run.erased.expect("a compared run");
+                expected.push((run.end.to_string(), run.trace));
+            }
+            for level in [0, 2] {
+                let native = run_native_batch(&program, &specs, bits, level)
+                    .unwrap_or_else(|error| panic!("{error}\n{source}"));
+                let native: Vec<_> = native
+                    .into_iter()
+                    .map(|(end, trace)| (end.to_string(), trace))
+                    .collect();
+                assert_eq!(native, expected, "usize {bits}, -O{level}:\n{source}");
+                runs += native.len();
+            }
+        }
+    }
+    assert_eq!(runs, 4 * (7 + 1 + 1 + 2 + 1 + 2));
 }
 
 /// A bound on a kind gives nothing but the kind: no values are compared, no

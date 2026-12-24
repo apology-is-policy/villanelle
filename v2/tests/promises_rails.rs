@@ -302,30 +302,22 @@ const REFUSED: &[(&str, &str, &str)] = &[
         "`take` takes 0 arguments",
         "async control c() ■ out\n│ Δ promise(): made {giver: promise<u32>, ~taker}\n│ abandon(▾giver)\n│ t := capture await taker.take(1)\n│ Δ ▾t: given {value} │ abandoned │ cancelled\n│ ■ out\n╵\n",
     ),
-    // [W17]: generic code makes no promise of a type that names one of its
-    // type parameters, by itself, in a vector or in an instance.
+    // [W17]: generic code makes no promise of a type parameter whose bound
+    // names no kind, by itself, in a vector or in an instance ([U29]).
     (
         "W17",
-        "`promise⟨‹make.t›⟩` promises a type that names a type parameter",
+        "`promise⟨‹make.t›⟩` is of a type of the kind `must`",
         "control make<t>(x: t) ■ out {x: t}\n│ Δ promise(): made {giver: promise<t>, taker}\n│ abandon(▾giver)\n│ ■ out {x}\n╵\ncontrol c() ■ out\n│ Δ make(\"a\"): out {x}\n│ ■ out\n╵\n",
     ),
     (
         "W17",
-        "`promise⟨[‹make.t›]⟩` promises a type that names a type parameter",
+        "`promise⟨[‹make.t›]⟩` is of a type of the kind `must`",
         "control make<t>(x: t) ■ out {x: t}\n│ Δ promise(): made {giver, taker: future<[t]>}\n│ abandon(▾giver)\n│ ■ out {x}\n╵\ncontrol c() ■ out\n│ Δ make(\"a\"): out {x}\n│ ■ out\n╵\n",
     ),
     (
         "W17",
-        "`promise⟨boxed⟨‹make.t›⟩⟩` promises a type that names a type parameter",
+        "`promise⟨boxed⟨‹make.t›⟩⟩` is of a type of the kind `must`",
         "struct boxed<t> {v: t}\ncontrol make<t>(x: t) ■ out {x: t}\n│ Δ promise(): made {giver: promise<boxed<t>>, taker}\n│ abandon(▾giver)\n│ ■ out {x}\n╵\ncontrol c() ■ out\n│ Δ make(\"a\"): out {x}\n│ ■ out\n╵\n",
-    ),
-    // The reader refuses by the written type: an instance at a type
-    // parameter, though no field of `tagged` has the parameter's type
-    // and the core would take it (surface, section 4.3).
-    (
-        "W17",
-        "`promise⟨tagged⟨‹make.t›⟩⟩` promises a type that names a type parameter",
-        "struct tagged<t> {n: u32}\ncontrol make<t>(x: t) ■ out {x: t}\n│ Δ promise(): made {giver: promise<tagged<t>>, taker}\n│ abandon(▾giver)\n│ ■ out {x}\n╵\ncontrol c() ■ out\n│ Δ make(\"a\"): out {x}\n│ ■ out\n╵\n",
     ),
     // [W17]: and a generic struct holds no end of a link of its parameter.
     (
@@ -447,7 +439,7 @@ const READ: &[&str] = &[
 #[test]
 fn each_misuse_of_a_promise_in_rails_is_refused_where_it_is_read() {
     let mut failures = Vec::new();
-    assert_eq!(REFUSED.len(), 51);
+    assert_eq!(REFUSED.len(), 50);
     for (clause, message, source) in REFUSED {
         match villanelle_v2::load_surface(source) {
             Ok(_) => failures.push(format!(

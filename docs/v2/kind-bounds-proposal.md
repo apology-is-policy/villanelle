@@ -1,9 +1,10 @@
 # A bound on the kind of a type parameter: a proposal
 
 **State: accepted by the author on 24 December 2026, as section 3 has it, and
-part of the language since that day: [U29] of the [surface](surface.md), [T1a] of
-the [core](core.md), and section 16.664 of the [oracle](oracle.md).** Generic
-code does not make a promise under a bound yet. It answers what is left of finding RS1 of the [review](review.md).
+part of the language since that day: [U29] of the [surface](surface.md), [T1a]
+of the [core](core.md), and section 16.664 of the [oracle](oracle.md).** It
+answers what is left of finding RS1 of the [review](review.md). The rest of this
+document is as it was accepted.
 
 ## 1. The question
 

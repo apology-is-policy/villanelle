@@ -8713,19 +8713,6 @@ impl Elaborator {
                 "`promise()` has the type of what is promised from a written type: `made {giver: promise<t>, taker}` or `made {giver, taker: future<t>}`",
             );
         };
-        // [W17]: a type parameter has neither the kind `copy` nor `drop`
-        // until a bound says so ([T1a]). A generic control is checked once,
-        // with a resource for each type parameter ([U24]), and its
-        // `promise()` names none of them in what it promises.
-        if generics::names_abstract_parameter(&promised) {
-            return fail(
-                line,
-                "W17",
-                format!(
-                    "`promise⟨{promised}⟩` promises a type that names a type parameter, which has neither the kind `copy` nor the kind `drop` until a bound says so: generic code makes no promise of one"
-                ),
-            );
-        }
         let end = |name: &str, ty: Type| Parameter {
             name: name.to_string(),
             ty,

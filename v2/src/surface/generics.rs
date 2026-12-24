@@ -157,13 +157,6 @@ pub(super) fn stands_for_parameter(name: &str) -> bool {
     resolve::stands_for_parameter(name)
 }
 
-/// Whether `ty` names a resource that stands for a type parameter or an
-/// associated type, by itself or in the name of an instance of a generic
-/// struct or variant: only those names have a `‹`.
-pub(super) fn names_abstract_parameter(ty: &Type) -> bool {
-    ty.to_string().contains('‹')
-}
-
 /// Whether the instance of `template` at `arguments` is its abstract
 /// instance, at the resources that stand for its own type parameters
 /// (`‹f.p›`, [U24]).

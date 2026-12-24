@@ -613,16 +613,13 @@ names is what a plain call of the name calls, as with every built-in
 operation ([U12]), and a local may have the name. No trait is implemented
 for a type that holds a promise or a future, no associated type of an
 implementation is one, and no type in the signature of a control of a
-trait is, as for a cell (core, [W17]). Generic code makes no promise of
-a type that names one of its type parameters: what is promised has the
-kind `copy` or `drop` ([W17]), and a type parameter has neither until a
-bound says so ([T1a], [U24]). `Δ promise()` is refused there by its
-written type, so the instance of a generic struct or variant at a type
-parameter is refused whether or not a field has the parameter's type:
-the core operation keeps its type in its name, and the resource that
-stands for a type parameter is not written in one. A generic declaration
-still holds and passes an end of a link of such a type, in a parameter,
-a payload or a field, where the instance has the kind `copy` or `drop`.
+trait is, as for a cell (core, [W17]). What is promised has the kind
+`copy` or `drop` ([W17]). So generic code makes a promise of a type
+parameter, and holds and passes the ends of its link, where the bound of
+the parameter names one of the two kinds ([U29]). Of a generic struct or
+variant at a type parameter without such a bound it makes one where the
+instance has one of the kinds all the same, since no field holds a value
+of the parameter's type.
 
 A callable type is written only for a parameter of a control ([U27]):
 `&item → bool` takes one parameter, `(&a, &b) → bool` several, `() → u32`
@@ -1334,8 +1331,8 @@ the C interface it keeps the written one.
   A generic declaration is checked at types that have the kind of the bound
   ([U24]), which are fault-releasable, as every type of these kinds is
   ([T3]). What generic code may do with a value of one follows from the rules
-  that there are. With either bound it forgets the value, overwrites it and
-  holds it where it awaits ([TK4]). With `copy` it also reads the value where
+  that there are. With either bound it forgets the value, overwrites it,
+  holds it where it awaits ([TK4]) and makes a promise of it ([W17]). With `copy` it also reads the value where
   it stands and uses it again, gives it to a function ([W5a]) and declares a
   `copy struct` with a field of the type ([T1]). A value of a `copy` type has
   a clone where it is no view ([E-Build]), so generic code may clone one, and
@@ -1819,3 +1816,4 @@ and what asked for it:
 | 22 December 2026 | Section 4.1 lets a capture write its type. | The author's choice of that day. The reader took it, the grammar did not list it, and the formatter wrote what no reader takes (RS63, oracle 16.642). |
 | 22 December 2026 | Section 4.3 refuses an outcome and a control of one name with different contracts. | The author's choice of that day. A capture took the first outcome with the same fields, whatever its name (RS64, oracle 16.642). |
 | 24 December 2026 | [U29] is new: a kind, `copy` or `drop`, bounds a type parameter, alone or before a trait, and a trait bounds an associated type by one. [G11], [U11], [U24], [U25] and the grammar of section 4.1 name it. | The author's choice of that day, by the [proposal](kind-bounds-proposal.md). Generic code was written for a type that cannot be copied or dropped, whatever it was used at (RS1). |
+| 24 December 2026 | Section 4.3 lets generic code make a promise of a type parameter whose bound names a kind, and of an instance that has the kind `copy` or `drop` although the parameter does not. | What is promised is `copy` or `drop` ([W17]), and [U29] gives a parameter one of the two. The second was refused only since the reader could not name the type (RS1, oracle 16.664). |
