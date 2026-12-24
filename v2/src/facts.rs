@@ -2001,6 +2001,23 @@ mod tests {
         assert_eq!(asked(&mut solver, b), (false, true));
     }
 
+    /// A term that a question is the first to name has an instance and no
+    /// fact. An earlier model has no number for it, and zero would do here.
+    #[test]
+    fn a_model_answers_no_question_about_a_new_term_rc60() {
+        let mut solver = Solver::new(Vec::new());
+        let x = solver.fresh_var("x".to_string(), Some(IntType::I32), true);
+        let x = LinearTerm::var(x);
+        let [one, five] = [1, 5].map(LinearTerm::from_i128);
+        let from_five = solver.le(&five, &x);
+        solver.add_fact(bdd::TRUE, from_five);
+        assert!(solver.decide_unreported(bdd::TRUE).is_none());
+        let half = solver.intern_term(AtomTerm::DivConst(x, Int::from_i128(2)));
+        let at_most_one = solver.le(&LinearTerm::var(half), &one);
+        let decision = solver.decide_unreported(at_most_one);
+        assert!(matches!(decision, Some(Decision::Proved(_))), "5 / 2 = 2");
+    }
+
     /// The body makes `Ω` one formula with the nodes that its questions have
     /// made without it, and keeps it up with what is added.
     #[test]

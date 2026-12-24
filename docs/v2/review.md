@@ -5281,9 +5281,9 @@ every premise that leaves a choice and that some model had failed: for every two
 equal positions have equal elements. Hundreds of them made one diagram of all their
 cases. The search takes such a choice from the model now, begins near an earlier model, keeps the models that it found, and
 excludes no more than what a refutation rests on while it looks for one (section 7 of the fact logic, change 50;
-oracle section 16.663). The fixture is accepted with @ALL nodes and about
-@GB GB. The @FILES programs of the repository have the verdicts that they had, for @LESS fewer
-nodes. Held by `v2/tests/written_out.rs`, by seven unit tests of the search, and by a step of the workflow that checks the whole
+oracle section 16.663). The fixture is accepted with 1,486,117 nodes and about
+1 GB. The @FILES programs of the repository have the verdicts that they had, for @LESS fewer
+nodes. Held by `v2/tests/written_out.rs`, by eight unit tests of the search, and by a step of the workflow that checks the whole
 fixture.
 
 **RC61. A built-in operation was not pure to the checker.** Found and closed on

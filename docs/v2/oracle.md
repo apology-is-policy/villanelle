@@ -22994,7 +22994,7 @@ The code asked no question of the specification.
 
 The queue fixture `wait_room.rails` checks. With every call written out in its place by `vn2 expand` it means the
 same, and the checker refused it at its limit ([J6]) after 62,079,615 nodes of diagrams and with 8.3 GB of memory
-(finding RC60). It is accepted now, with @ALL nodes and about @GB GB.
+(finding RC60). It is accepted now, with 1,486,117 nodes and about 1 GB.
 
 **The cause.** A program written out asks one kind of question again and again: can this history happen? Before every
 move out of a borrow, for every arm that nothing excludes, and for each name that a loop keeps alive. The answer
@@ -23015,10 +23015,12 @@ which positions are equal. One departure and one join of the fixture, written ou
 | a model answers every question that it satisfies, until a premise is added | 353,023 |
 | `Ω` is one formula, conjoined with each goal | 149,929 |
 | the search begins near an earlier model | 144,134 |
-| it looks for a model alone first, and a refutation excludes only what it rests on | @R0 |
+| it looks for a model alone first, and a refutation excludes only what it rests on | 138,838 |
+| the body makes `Ω` one formula only with the nodes that its questions have made without it | 156,192 |
 
-The last two do little here and decide the whole fixture. Without them one question about the last statement stays
-at the limit: its history is on another branch than the last model.
+The beginning near a model and the search for one alone do little here and decide the whole fixture. Without them one
+question about its last statement stays at the limit: the history is on another branch than the last model. The last row costs a
+little here, and the reason for it is below.
 
 **What does not change.** A yes has a certificate that the kernel validates, made as before. The first search gives none: that
 it found no model is only a reason to look for the proof. A model is evaluated in every premise before it is an answer ([M1]),
@@ -23031,7 +23033,7 @@ conditional write uses none any more: the only one was made for a counterexample
 
 **Tests.** `v2/tests/written_out.rs` has a room of seats in which a seat is left and used again, with its calls written
 out. It is accepted within 200,000 nodes. The checker before stopped at more than 1.2 GB of memory. A variant with a
-stuck run is refused by [P5] at the place, with that run as its counterexample. Seven unit tests hold the
+stuck run is refused by [P5] at the place, with that run as its counterexample. Eight unit tests hold the
 parts. The workflow checks the whole fixture written out in a release build. Of @FAULTS faults
 planted one at a time in the search each is noticed (`@BREAKRUN`).
 
