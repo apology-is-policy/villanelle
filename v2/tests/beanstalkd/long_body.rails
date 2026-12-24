@@ -86,4 +86,4 @@ pub control release(before: usize, skip: usize, size: usize)
 //! run release(3, 2, 3) => done bytes {[], 0, 0}
 //! run release(3, 3, 3) => done inconsistent {}
 //! run release(6, 0, 3) => done inconsistent {}
-//! run release(5, 18446744073709551615, 3) => done inconsistent {}
+//! run release(5, 4294967295, 3) => done inconsistent {}
