@@ -108,6 +108,11 @@ jobs:
         run: |
           cargo build --locked --release --bin vn2
           applications/beanstalkd/host/build.sh "$PWD/target/release/vn2" "$RUNNER_TEMP/queue"
+      - name: Check a fixture with every call written out
+        working-directory: v2
+        run: |
+          target/release/vn2 expand tests/beanstalkd/wait_room.rails > "$RUNNER_TEMP/wait_room.core"
+          target/release/vn2 check --counts "$RUNNER_TEMP/wait_room.core"
       - name: Run the upstream cases and the clients on both servers
         env:
           CC: clang

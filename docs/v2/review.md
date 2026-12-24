@@ -5256,7 +5256,7 @@ program that they gave before (section 11.12).
 
 Left beside it on that day: ten conditional additions to two counts that are added to
 each other afterwards still reached the limit. That is RC64, closed on 24 December. The
-five fixtures that were split are not joined again. RC60 has the same limit with another cause.
+five fixtures that were split are not joined again. RC60 had the same limit with another cause.
 
 **RC59. A counterexample gives values to names that have none.** *Closed.* Found on
 22 December 2026 with the repair of RC58, and older than it. A refusal of
@@ -5268,17 +5268,25 @@ work of a boundary or in a loop's body was listed after its scope too, and the
 checker gave it another term at each join that followed. It has none now (fact logic
 [M2], change 45; `a_counterexample_shows_the_names_that_have_a_value_rc59`).
 
-**RC60. A fixture with every call written out reaches [J6].** *Open.* Found on 22
-December 2026 while RC58 was repaired, and older than it. The fixture
-`v2/tests/beanstalkd/wait_room.rails` checks. `vn2 expand` writes every call of it
-out in its place, and the checker refuses that program at [J6], although it means
-the same. Before the repair of RC58 it stopped at line 246, after 18.6 million
-nodes. That question is answered now, and another one, whether a history in
-`disturb` can happen (line 1,043), reaches the limit after 62 million nodes and
-nearly four minutes, with 8.3 GB of memory. The questions are about writes to
-vectors inside vectors at positions that may or may not be equal, and each such
-pair is a choice. No program is written this way by hand. The program is refused
-and nothing false is accepted.
+**RC60. A fixture with every call written out reaches [J6].** *Closed 24
+December 2026.* Found on 22 December 2026 while RC58 was repaired, and older
+than it. The fixture `v2/tests/beanstalkd/wait_room.rails` checks. `vn2 expand`
+writes every call of it out in its place, and the checker refused that program
+at [J6], although it means the same: after 62 million nodes and with 8.3 GB of
+memory. It was refused, and nothing false was accepted.
+
+The question at which it stopped was whether a history can happen. A program
+that is written out asks that at most of its statements, and the answer is a
+model. On its way to one the search joined every premise that leaves a choice
+and that some model had failed: for every two reads of a vector, that equal
+positions have equal elements. Hundreds of them made one diagram of all their
+cases. The search takes such a choice from the model now, begins near an earlier
+model, keeps the models that it found, and excludes no more than what a
+refutation rests on while it looks for one (section 7 of the fact logic, change
+50; oracle section 16.663). The fixture is accepted with 1,486,117 nodes and
+about 1 GB. The 1,137 programs of the repository have the verdicts that they
+had, for 54 % fewer nodes. Held by `v2/tests/written_out.rs`, by ten unit tests
+of the search, and by a step of the workflow that checks the whole fixture.
 
 **RC61. A built-in operation was not pure to the checker.** Found and closed on
 22 December 2026, when the statements on phase 6 were written (oracle section
@@ -9007,7 +9015,7 @@ A finding is closed here with the date and the test that holds it.
 | RC57 | Found and closed 17 December 2026. A feasibility query unused at the root exceeded [J6] for two link updates. Tested by `updating_slot_links_does_not_query_a_restart_of_the_root_rc57` in `v2/tests/checker.rs`. |
 | RC58 | Closed 22 December 2026. Seven conditional writes to one index of a borrowed vector reached [J6] though the program is valid, and five fixtures of the port were split for it (section 5; `rattle-proposals.md`, section 3). Recorded here on 21 December 2026 (RD4), held by the twelve tests of `v2/tests/reads.rs` and the unit tests of `facts/search.rs` and `facts/completion.rs`. |
 | RC59 | Found and closed 22 December 2026. A counterexample listed names that have no value on its history, `k = 0` for a name that another arm binds (section 5). Held by `a_counterexample_shows_the_names_that_have_a_value_rc59` (`v2/tests/messages.rs`). |
-| RC60 | Open; found 22 December 2026. The queue fixture `wait_room.rails` checks, and with every call written out by `vn2 expand` it is refused at [J6], after 62 million nodes and with 8.3 GB of memory (section 5). |
+| RC60 | Closed 24 December 2026; found 22 December 2026. The queue fixture `wait_room.rails` checks, and with every call written out by `vn2 expand` it was refused at [J6], after 62 million nodes and with 8.3 GB of memory. The search for a model of a question joined every premise that leaves a choice (section 5; oracle section 16.663). Held by `v2/tests/written_out.rs`, unit tests of `facts.rs` and `facts/search.rs`, and a step of the workflow. |
 | RC61 | Found and closed 22 December 2026. [I10] calls a built-in operation without effects pure, and the checker treated none as pure, so it refused programs that decide one twice on equal operands (section 5). Tests: `v2/tests/pure_operations.rs`. |
 | RC62 | Found and closed 22 December 2026. The contracts of checked arithmetic said nothing of `overflow`, of a product or of a quotient, so no program could prove an overflow away (section 5). Tests: `v2/tests/checked_conditions.rs`, `v2/tests/corpus.rs`. |
 | RC63 | Found and closed 22 December 2026. Each `swap` or `slide` on one vector doubled the work of the checker, and eight of 10,000 generated programs were not decided (section 5). Tests: `a_chain_of_moves_keeps_the_length_of_a_vector_rc63` (`v2/tests/reads.rs`), `a_move_in_a_copy_of_a_vector_answers_as_the_first_did_rc63` (`v2/tests/pure_operations.rs`). |
@@ -10380,8 +10388,6 @@ workarounds until phase 5.
 
 ### 12.4 What the exit does not ask, and is open
 
-- **RC60.** A program of the port with every call written out reaches the limit of
-  the checker ([J6]). The port itself is checked with its calls as calls.
 - **RS1.** A type parameter takes no bound on its kind. Generic code therefore moves an
   item where code for one `copy` type would copy it, and the heap of the library takes
   up to 1.64 times the time of a heap for one type (oracle, section 16.219).
