@@ -233,19 +233,21 @@ and the median of the fast ones went from 2.04 to 1.71 ns. With 16,384 entries 2
 were slow either way, which that did not explain.
 
 **Since 23 December 2026** the compiler writes the two words, except where a cell can be written
-through the borrow (oracle, section 16.656). `ordered_maps` was timed twice since, and
+through the borrow (oracle, section 16.656). `ordered_maps` was timed three times since, and
 `coroutines` once, whose scheduler and frames have changed too (oracle, sections 16.658 and 16.660). The
-lines "batch 630" and "batch 640" of [m2.csv](m2.csv) have every case:
+lines "batch 630", "batch 640" and "batch 650" of [m2.csv](m2.csv) have every case:
 
 | Run | Kernel | Cases | Mean | Worst |
 | --- | --- | ---: | ---: | ---: |
 | 23 December, a compile beside a part of it | `ordered_maps` | 36 | 0.68 | 1.04 |
 | 24 December, a copy on another core beside a part of it | `ordered_maps` | 36 | 0.74 | **6.03** |
 | the same | `coroutines` | 20 | 0.45 | 0.91 |
+| 24 December, after the repair below, a small test beside it | `ordered_maps` | 36 | 0.69 | 1.00 |
 
-The worst case is the scan of 32,768 `u32` keys again. It took 0.60 of Rust's time on the 23rd. On the 24th
+The worst case of the second run is the scan of 32,768 `u32` keys again. It took 0.60 of Rust's time on the 23rd. On the 24th
 all seven of its processes were slow, at 12.5 to 13.2 ns an entry. The compiler makes the same instructions for this
-program on both days. Between them the machine was started again. The other 35 cases are at 1.02 or less.
+program on both days. Between them the machine was started again. The other 35 cases are at 1.02 or less. In the
+third run the scan takes 0.605 of Rust's time, and all seven of its processes 1.22 to 1.46 ns an entry.
 
 ### Where the slow speed came from
 

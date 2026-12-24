@@ -22914,7 +22914,9 @@ which an allocator gives, and the one that is slow now is none that it gives.
 
 **Time.** Nine hosted Linux machines, three of them Arm, with five kinds of processor in all (`51579660873`). None has a slow position with either
 order. Each of the 32 cases of the maps with `u32` keys takes 0.994 to 1.007 of its former time in the
-mean of the machines, and 0.98 to 1.04 on any one. @TIME661M2
+mean of the machines, and 0.98 to 1.04 on any one. On the Apple M2 the
+scan of 32,768 `u32` keys takes 0.605 of Rust's time, 1.22 to 1.46 ns an entry in all of seven processes, and none of the 36
+cases of the maps takes more than 1.003 times as long as in Rust.
 
 The code asked no question of the specification.
 
