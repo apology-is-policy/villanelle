@@ -22842,7 +22842,8 @@ String literals, structs and vector literals are made as values now. They were w
 field by field and read back whole.
 
 **Tests.** The unit tests of the module compare 4,000 formulas with their shortened forms on all histories
-of six atoms, and hold a chain of 400 leaves and a formula past the limit. The first form of the
+of six atoms, and hold a chain of 400 leaves and a formula past the limit. Four changes to it, each made
+alone, fail one of them. The first form of the
 repair was unsound: it left out a part that the *original* other part implied, where that part had
 been shortened on the strength of it. The comparison found it.
 
@@ -22880,9 +22881,14 @@ kept, so a run that reads what should have been kept or zeroed goes wrong. The p
 turn that ends goes on at a resume label. The port failed its first request, since the first write of
 a parameter had been left out. `a_first_write_counts_for_the_turns_after_it` holds that. 1,600
 generated programs of slices 4 and 5 ran with the pattern, 505,404 compiled runs that end as the oracle's
-do. @BREAKS660
+do. Seventeen changes to the pass, each made alone, fail a test. Two failed none at first, one that looked
+for addresses within addresses only once and one that misread a call through a register, and have cases
+of their own now.
 
-**Time.** @TIME660
+**Time.** The task kernels (`experiments/coroutines`), whose frames are small, take 0.93 to 1.04 times as long as
+before on six hosted machines. In the port the frames were timed together with the changes of section 16.659 and
+the shared read buffer: 64 commands under way take 0.71 of the original's time, where they took 0.84, and 100
+busy clients 1.02 to 1.03, where they took 1.11 to 1.12.
 
 The code asked no question of the specification.
 

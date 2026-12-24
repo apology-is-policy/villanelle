@@ -450,9 +450,10 @@ only where an operation needs more than before, or after a report that no operat
 waited for. So a client that sends command after command causes no
 change at all. The set reports a state and not a change, so nothing that
 arrived before an operation began is missed. The end of a peer's input
-is remembered, and completes every later read. Linux reports a socket whose peer has gone even if it is
-watched for nothing, so such a socket leaves the set until an operation
-needs it.
+is remembered, and completes every later read. Linux reports a socket
+whose peer has gone at every wait, even if it is watched for nothing, so
+such a socket leaves the set until an operation needs it. Otherwise the
+server would not sleep.
 
 Operations that are complete stand in a list in the order of the reports, and each
 is given out once. A peer that sends commands without pause goes behind
