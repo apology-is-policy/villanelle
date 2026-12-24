@@ -63,14 +63,14 @@ pub control take(before: usize, header: usize, size: u32, last: u8, after: usize
 │ Δ input.unread(w): bytes_left {left} │ inconsistent → ■ inconsistent
 │ ■ body {used, start, kept, len(left)}
 ╵
-//! run take(0, 25, 4093, 10, 0) => done body {4120, 0, 4120, 2}
-//! run take(0, 25, 4094, 10, 0) => done body {0, 0, 0, 2}
-//! run take(0, 224, 4100, 10, 0) => done body {0, 0, 0, 2}
-//! run take(0, 25, 4100, 10, 1) => done body {4127, 0, 4128, 3}
-//! run take(1, 25, 4100, 10, 0) => done body {4127, 1, 4128, 2}
-//! run take(0, 25, 4100, 11, 0) => done rejected {4127, 4127}
+//! run take(0, 25, 1021, 10, 0) => done body {1048, 0, 1048, 2}
+//! run take(0, 25, 1022, 10, 0) => done body {0, 0, 0, 2}
+//! run take(0, 224, 1030, 10, 0) => done body {0, 0, 0, 2}
+//! run take(0, 25, 1030, 10, 1) => done body {1057, 0, 1058, 3}
+//! run take(1, 25, 1030, 10, 0) => done body {1057, 1, 1058, 2}
+//! run take(0, 25, 1030, 11, 0) => done rejected {1057, 1057}
 //! run take(0, 25, 3, 10, 0) => done body {30, 0, 30, 2}
-//! run take(0, 0, 4100, 10, 0) => done inconsistent {}
+//! run take(0, 0, 1030, 10, 0) => done inconsistent {}
 
 ┄ The control that gives the storage away, by itself.
 pub control release(before: usize, skip: usize, size: usize)

@@ -384,7 +384,7 @@ length and declared size. Leave the header in the window. Try
 body does not introduce another scheduling point. Both give the
 body as bytes of its own, for the job to keep, and `used`, the count of
 bytes that the window still holds of the request. It is 0 where the body took
-the storage of the window with it: a body of 4,094 bytes or more does so
+the storage of the window with it: a body of 1,022 bytes or more does so
 when nothing but its header is in the window with it. Any other body in the window
 is copied. `frames.payload` reads what is missing of a body into the body's
 own bytes. What came after the body is all that is left in the window then,
