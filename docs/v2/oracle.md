@@ -22944,25 +22944,25 @@ number of lines.
 
 | Conditional additions | Nodes before | Now |
 | --- | ---: | ---: |
-| 4 to one count | 3,040 | 649 |
-| 10 to one count | 1,816,984 | 4,276 |
-| 12 to one count | refused | 6,581 |
-| 40 to one count | refused | 156,871 |
-| 4 to each of two counts | 461,621 | 3,162 |
-| 5 to each of two counts | refused | 5,067 |
-| 12 elements added to a vector by `push` | refused | 6,173 |
-| 12 elements taken by `pop` | refused | 48,673 |
+| 4 to one count | 3,040 | 1,216 |
+| 10 to one count | 1,816,984 | 8,470 |
+| 12 to one count | refused | 13,112 |
+| 40 to one count | refused | 315,820 |
+| 4 to each of two counts | 461,621 | 5,675 |
+| 5 to each of two counts | refused | 9,293 |
+| 12 elements added to a vector by `push` | refused | 23,983 |
+| 12 elements taken by `pop` | refused | 85,226 |
 
 It holds for a field, for the length of a collection as each operation leaves it, for a count that begins at an
 input, for subtractions, and for a sum of conditional values. It says nothing of a product of two
 names, or of a loop, whose names are new in each turn ([I9]).
 
 A program that has to be refused needed one thing more. Its counterexample has every condition true. With the
-bounds the checker found it at once for additions, 51,176 nodes for 24 of them, and reached its limit for 20
+bounds alone the checker found it at once for 24 additions, and reached its limit for 20
 subtractions. The rows of a candidate were refuted there through the whole chain, back to the value that the
 count began with, and such a lemma excludes one combination of the conditions. Which refutation the theory check
 finds depends on the signs in the rows. The search takes the one that stays nearest to the question now
-(`Attempt::nearest`), and 24 subtractions take 52,006 nodes.
+(`Attempt::nearest`), and 24 of either take some 92,800 nodes.
 
 **A bound is proved before it is used.** The first form of the repair stated the bounds as facts, and the tests proved
 them afterwards from the other facts of the body. That proof was worth nothing in the case that matters. With the greatest
@@ -22970,7 +22970,8 @@ them afterwards from the other facts of the body. That proof was worth nothing i
 fail, and the test still proved the false bound, since the accepted conversion was one of the facts by then.
 The same test showed a bound that did not follow: a number was bounded also on histories where a name in its
 value is not current. Now the checker asks for a proof of each bound before its next question, from what the
-body has stated by then, and the kernel validates it like any other certificate. A bound speaks only of the histories
+body has stated by then, and the kernel validates it like any other certificate. The server of the port has 112
+such bounds, which take 1.6 % more nodes in all. A bound speaks only of the histories
 on which the names that it rests on are current.
 
 **Tests.** `v2/tests/bounds.rs` has eleven tests, eight of them with chains of 14 to 24 conditions. Each shape is
