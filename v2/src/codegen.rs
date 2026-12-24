@@ -2477,7 +2477,7 @@ fn emit_type_decls(out: &mut String, reg: &RuntimeRegistry<'_>, include_slice2: 
             let (most, room) = (order.inner_max, order.inner_max + 1);
             let _ = writeln!(
                 out,
-                "%vn2.map_node.{mid} = type {{ ptr, {u}, {u}, {u}, [{most} x {k_ll}], [{room} x ptr], [{room} x {u}], [{room} x {u}] }}"
+                "%vn2.map_node.{mid} = type {{ {u}, {u}, ptr, {u}, [{most} x {k_ll}], [{room} x ptr], [{room} x {u}], [{room} x {u}] }}"
             );
             let _ = writeln!(
                 out,

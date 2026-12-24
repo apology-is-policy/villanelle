@@ -16,14 +16,19 @@
 ; as maps were before trees: cap > 0 a buffer of its own, 0 storage of the
 ; host, < 0 a tail (`vector_tail_bit`); no tail has the tail bit alone,
 ; since `pop_first` makes one an entry on. A node ($N) holds:
-;   0  the finger: the data of the leaf that entry_at reached last
-;   1  the position of that leaf's first entry in the map
-;   2  that leaf's number of entries; 0 for no finger
+;   0  the finger, for the leaf that entry_at reached last: the position of
+;      its first entry in the map
+;   1  its number of entries; 0 for no finger
+;   2  its data
 ;   3  its number of children, at least two
 ;   4  its separators: separator j - 1 is no more than any key under child j
 ;      and more than any key under child j - 1
 ;   5, 6, 7  each child's data, number of entries and cap, as a map value
 ; Only a root's finger is ever set, and every change of the map forgets it.
+; `entry_at` reads fields 0 and 1 for every entry, and an Arm processor reads
+; both with one instruction. They come first because a block is aligned to 16
+; bytes: at 8 bytes into it that read crosses a page in one block of 1,024,
+; and on an Apple M2 each such read costs some 40 cycles (RB39).
 ; A leaf of a tree has storage for at least $LMAX entries, all of them its
 ; own, and cap > 0 for a buffer that begins at data, or < 0 for a tail. The
 ; hooks @vn2_map_key_copy_$MID and @vn2_map_key_drop_$MID copy a key into a
@@ -145,11 +150,11 @@ none:
 ; position elsewhere descends by the counts and moves the finger there.
 define internal fastcc ptr @vn2_map_entry_at_$MID(ptr %root, $U %pos) nounwind {
 entry:
-  %fd = load ptr, ptr %root
-  %fbp = getelementptr $N, ptr %root, i32 0, i32 1
-  %fb = load $U, ptr %fbp
-  %flp = getelementptr $N, ptr %root, i32 0, i32 2
+  %fb = load $U, ptr %root
+  %flp = getelementptr $N, ptr %root, i32 0, i32 1
   %fl = load $U, ptr %flp
+  %fdp = getelementptr $N, ptr %root, i32 0, i32 2
+  %fd = load ptr, ptr %fdp
   %off = sub $U %pos, %fb
   %near = icmp ult $U %off, %fl
   br i1 %near, label %finger, label %seek
@@ -192,11 +197,11 @@ found:
 descend:
   br label %node
 leaf:
-  store ptr %cd, ptr %root
-  %fbp = getelementptr $N, ptr %root, i32 0, i32 1
-  store $U %b, ptr %fbp
-  %flp = getelementptr $N, ptr %root, i32 0, i32 2
+  store $U %b, ptr %root
+  %flp = getelementptr $N, ptr %root, i32 0, i32 1
   store $U %cnt, ptr %flp
+  %fdp = getelementptr $N, ptr %root, i32 0, i32 2
+  store ptr %cd, ptr %fdp
   %ep = getelementptr $E, ptr %cd, $U %j
   ret ptr %ep
 }
@@ -253,11 +258,11 @@ exhausted:
   call void @vn2_exhaust()
   unreachable
 given:
-  store ptr null, ptr %node
-  %fbp = getelementptr $N, ptr %node, i32 0, i32 1
-  store $U 0, ptr %fbp
-  %flp = getelementptr $N, ptr %node, i32 0, i32 2
+  store $U 0, ptr %node
+  %flp = getelementptr $N, ptr %node, i32 0, i32 1
   store $U 0, ptr %flp
+  %fdp = getelementptr $N, ptr %node, i32 0, i32 2
+  store ptr null, ptr %fdp
   %np = getelementptr $N, ptr %node, i32 0, i32 3
   store $U 0, ptr %np
   ret ptr %node
@@ -763,7 +768,7 @@ in_tree:
   br label %add
 add:
   %root = load ptr, ptr %m
-  %flp = getelementptr $N, ptr %root, i32 0, i32 2
+  %flp = getelementptr $N, ptr %root, i32 0, i32 1
   store $U 0, ptr %flp
   %r = call fastcc i32 @vn2_map_node_insert_$MID(ptr %root, ptr %k, ptr %v, ptr %prev, ptr %split)
   %replaced = icmp eq i32 %r, 1
@@ -1189,7 +1194,7 @@ flat:
   ret i32 %r0
 in_tree:
   %root = load ptr, ptr %m
-  %flp = getelementptr $N, ptr %root, i32 0, i32 2
+  %flp = getelementptr $N, ptr %root, i32 0, i32 1
   store $U 0, ptr %flp
   %r = call fastcc i32 @vn2_map_node_remove_$MID(ptr %root, ptr %k, ptr %prev)
   %missing = icmp eq i32 %r, 1
@@ -1250,7 +1255,7 @@ done:
 define internal fastcc void @vn2_map_pop_tree_$MID(ptr %m, ptr %kout, ptr %vout) nounwind {
 entry:
   %root = load ptr, ptr %m
-  %flp = getelementptr $N, ptr %root, i32 0, i32 2
+  %flp = getelementptr $N, ptr %root, i32 0, i32 1
   store $U 0, ptr %flp
   call fastcc void @vn2_map_node_pop_$MID(ptr %root, ptr %kout, ptr %vout)
   %lp = getelementptr %vn2.map, ptr %m, i32 0, i32 1
@@ -1418,7 +1423,7 @@ define internal fastcc i1 @vn2_map_valid_node_$MID(ptr %node, $U %count, i1 %roo
 entry:
   %np = getelementptr $N, ptr %node, i32 0, i32 3
   %n = load $U, ptr %np
-  %flp = getelementptr $N, ptr %node, i32 0, i32 2
+  %flp = getelementptr $N, ptr %node, i32 0, i32 1
   %fl = load $U, ptr %flp
   %fingerless = icmp eq $U %fl, 0
   %finger_ok = or i1 %root, %fingerless
