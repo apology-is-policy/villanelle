@@ -10292,7 +10292,8 @@ The checkers before and after the third commit were run on every program of the 
 What changed was broken on purpose, one change at a time:
 
 - *The long bodies:* forty faults (`51585568154`), each noticed. Two of them have their case since that run.
-- *The bounds and the nearest refutation:* @FAULTS64B
+- *The bounds, their proofs and the nearest refutation:* 33 faults (`51604837399`), each noticed. Five were not in earlier
+  forms of the code and have a test since. One of these let the checker accept a wrong program (oracle, section 16.662).
 
 Four errors of this batch were found before publication, each by a test or a run made for the purpose. A case for the long bodies had
 a number that 32 bits do not have. A draft of the long bodies changed how much the host is asked for, which scripts of

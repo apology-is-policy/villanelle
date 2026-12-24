@@ -22980,7 +22980,8 @@ on which the names that it rests on are current.
 accepted within 200,000 nodes at the last start that fits its type, and refused by [P5], with a
 counterexample and within the same count, where a run of the oracle is stuck at one more. In a build with debug assertions, as
 the suites are, a bound that does not follow ends the run. Four tests of `bounds.rs` itself hold the ends, the histories and the
-sign of a factor, and one of `facts/search.rs` holds which refutation is taken. @FAULTS64
+sign of a factor, and one of `facts/search.rs` holds which refutation is taken. Of 33 faults planted one at a
+time in the bounds, their proofs and the choice of a refutation each is noticed (`51604837399`).
 
 **The programs of the repository.** @C64
 
