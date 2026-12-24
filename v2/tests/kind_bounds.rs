@@ -507,6 +507,10 @@ fn a_type_that_does_not_meet_a_bound_is_refused_where_it_is_given_u29() {
             "line 16: the type parameter `t` of `keep` takes a type of the kind `copy` or `drop`, and `promise⟨u32⟩` has the kind `must`".to_string(),
             format!("{TWO}control keep<t: drop>(x: t) ■ done\n│ ■ done\n╵\n\ncontrol c(p: promise<u32>) ■ done\n│ ■ Δ keep(▾p): done\n╵\n"),
         ),
+        (
+            "line 18: the type parameter `t` of `keep` takes a type of the kind `copy` or `drop`, and `u32 ⇀ ticket` has the kind `must`".to_string(),
+            format!("{TWO}control keep<t: drop>(x: t) ■ done\n│ ■ done\n╵\n\nextern resource ticket\n\ncontrol c(m: u32 ⇀ ticket) ■ done\n│ ■ Δ keep(▾m): done\n╵\n"),
+        ),
         // Generic code passes a parameter on: it has the kind of its bound.
         (
             format!("line 11: {}", copy("‹c.u›", "must")),
@@ -546,7 +550,7 @@ fn a_type_that_does_not_meet_a_bound_is_refused_where_it_is_given_u29() {
     done_and_accepted(
         "met",
         &format!(
-            "{TWO}control keep<t: drop>(x: t) ■ done\n│ ■ done\n╵\n\ncontrol outer<u: copy>(x: u) ■ done\n│ p := two {{x, x}}\n│ Δ keep(p.a): done\n│ ■ Δ keep(p): done\n╵\n\ncontrol c() ■ done\n│ Δ outer(point {{4}}): done\n│ Δ outer(true): done\n│ Δ keep([\"a\"]): done\n│ leaf: tree := tree.leaf\n│ Δ keep(leaf): done\n│ real: f64 := 1.5\n│ ■ Δ outer(real): done\n╵\n\n//! run c() => done done\n"
+            "{TWO}copy variant side\n├ left\n└ right {{by: u32}}\n\ncontrol keep<t: drop>(x: t) ■ done\n│ ■ done\n╵\n\ncontrol outer<u: copy>(x: u) ■ done\n│ p := two {{x, x}}\n│ Δ keep(p.a): done\n│ ■ Δ keep(p): done\n╵\n\ncontrol c() ■ done\n│ Δ outer(point {{4}}): done\n│ Δ outer(true): done\n│ Δ outer(side.right {{4}}): done\n│ names: u32 ⇀ string := ∅\n│ Δ keep(names): done\n│ Δ keep([\"a\"]): done\n│ leaf: tree := tree.leaf\n│ Δ keep(leaf): done\n│ real: f64 := 1.5\n│ ■ Δ outer(real): done\n╵\n\n//! run c() => done done\n"
         ),
     );
 }
@@ -807,6 +811,17 @@ fn a_bound_of_an_imported_declaration_is_held_u29() {
         });
         report.failures.join("\n")
     };
+    // `drop` before a dot is the name of an import.
+    let named = "import \"lib.rails\" as drop\n\nstruct by {n: u32}\n\nimplement drop.placed for by\n│ type item := u32\n│ control first(rule: &by) ■ got {value: u32}\n│ │ ■ got {rule.n}\n│ ╵\n╵\n\ncontrol c<t: drop.placed, u: copy + drop.placed>(x: &t, y: &u) ■ done\n│ ■ done\n╵\n\ncontrol d(x: by) ■ got {a: by, b: by}\n│ ■ Δ drop.both(x, x): got\n╵\n";
+    let report = script::check_surface_with_files("main.rails", named, &mut |path| {
+        Ok(if path == "main.rails" { named } else { library }.to_string())
+    });
+    assert_eq!(
+        report.failures,
+        [
+            "the program is refused: line 17: the type parameter `t` of `drop.both` takes a type of the kind `copy`, and `by` has the kind `drop` [U29]"
+        ]
+    );
     let implement = |item: &str, value: &str| {
         format!(
             "implement lib.placed for by\n│ type item := {item}\n│ control first(rule: &by) ■ got {{value: {item}}}\n│ │ ■ got {{{value}}}\n│ ╵\n╵\n\n"
