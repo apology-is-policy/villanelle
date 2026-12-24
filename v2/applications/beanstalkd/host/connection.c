@@ -30,7 +30,7 @@ void *queue_admit(int fd) {
     if (prepare(fd) == 0) {
         struct queue_connection *link = malloc(sizeof *link);
         if (link) {
-            *link = (struct queue_connection){.window = QUEUE_WINDOW};
+            *link = (struct queue_connection){0};
             queue_socket_open(&link->socket, fd);
             return link;
         }

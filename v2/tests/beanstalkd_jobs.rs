@@ -615,6 +615,11 @@ fn a_ready_job_is_taken_by_its_order_and_behind_the_worker_of_its_tube() {
 }
 
 #[test]
+fn a_long_body_that_is_alone_in_the_window_keeps_its_storage() {
+    check_client("long_body", include_str!("beanstalkd/long_body.rails"), 15);
+}
+
+#[test]
 fn deletion_distinguishes_a_free_job_from_a_foreign_reservation() {
     check_client(
         "delete_owned",

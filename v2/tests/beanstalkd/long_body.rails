@@ -1,0 +1,89 @@
+import "../../applications/beanstalkd/frames.rails" as frames
+import "../../applications/beanstalkd/input.rails" as input
+import "../../applications/beanstalkd/reply.rails" as reply
+
+control sample(at: usize) ■ byte {value: u8}
+│ ■ byte {u8(at mod 251)}
+╵
+
+control repeat(data: &~[u8], value: u8, count: usize) ■ done
+│ ↻ fill(left: usize := count)
+│ ║ ? left = 0 → ■ done
+│ ║ data.push(value)
+│ ║ ↑ fill(left - 1)
+╵
+
+┄ Bytes consumed before the request, its header, the body with its two
+┄ trailer bytes, and bytes of the next request.
+control filled(before: usize, header: usize, size: usize, last: u8, after: usize)
+    ■ made {value: input.window}
+│ ~data: [u8] := []
+│ Δ repeat(~data, 255, before): done
+│ Δ repeat(~data, 253, header): done
+│ ↻ body(k: usize := 0)
+│ ║ ? k ≥ size → □
+│ ║ Δ sample(k): byte {b}
+│ ║ data.push(b)
+│ ║ ↑ body(k + 1)
+│ data.push(13)
+│ data.push(last)
+│ Δ repeat(~data, 254, after): done
+│ ■ made {input.window {data, before}}
+╵
+
+control right(data: &[u8], size: usize) ■ yes │ no
+│ ? len(data) ≠ size → ■ no
+│ ↻ look(k: usize := 0)
+│ ║ ? k ≥ len(data) → ■ yes
+│ ║ Δ sample(k): byte {b}
+│ ║ ? data[k] ≠ b → ■ no
+│ ║ ↑ look(k + 1)
+╵
+
+┄ `kept` counts the bytes that are still in the window. The window takes
+┄ another chunk afterwards.
+pub control take(before: usize, header: usize, size: u32, last: u8, after: usize)
+    ■ body {used: usize, start: usize, kept: usize, unread: usize}
+    ■ wrong
+    ■ rejected {start: usize, kept: usize}
+    ■ incomplete
+    ■ inconsistent
+│ Δ filled(before, header, usize(size), last, after): made {~w}
+│ Δ frames.buffered(~w, 100000, size, header)
+│ ├ body {data, used}
+│ ├ rejected     → ■ rejected {w.start, len(w.data)}
+│ ├ incomplete   → ■ incomplete
+│ └ inconsistent → ■ inconsistent
+│ Δ right(data, usize(size)): yes │ no → ■ wrong
+│ start := w.start
+│ kept := len(w.data)
+│ ? used > 0 →
+│ ┆ Δ input.consume(~w, used): advanced │ invalid → ■ inconsistent │ inconsistent → ■ inconsistent
+│ Δ input.received(~w, [1, 2], 2): added │ invalid → ■ inconsistent │ inconsistent → ■ inconsistent
+│ Δ input.unread(w): bytes_left {left} │ inconsistent → ■ inconsistent
+│ ■ body {used, start, kept, len(left)}
+╵
+//! run take(0, 25, 4093, 10, 0) => done body {4120, 0, 4120, 2}
+//! run take(0, 25, 4094, 10, 0) => done body {0, 0, 0, 2}
+//! run take(0, 224, 4100, 10, 0) => done body {0, 0, 0, 2}
+//! run take(0, 25, 4100, 10, 1) => done body {4127, 0, 4128, 3}
+//! run take(1, 25, 4100, 10, 0) => done body {4127, 1, 4128, 2}
+//! run take(0, 25, 4100, 11, 0) => done rejected {4127, 4127}
+//! run take(0, 25, 3, 10, 0) => done body {30, 0, 30, 2}
+//! run take(0, 0, 4100, 10, 0) => done inconsistent
+
+┄ The control that gives the storage away, by itself.
+pub control release(before: usize, skip: usize, size: usize)
+    ■ bytes {data: [u8], start: usize, kept: usize} │ inconsistent
+│ Δ filled(0, 0, size, 10, 0): made {~w}
+│ w.start ← before
+│ Δ input.release(~w, skip): bytes {data} │ inconsistent → ■ inconsistent
+│ ■ bytes {data, w.start, len(w.data)}
+╵
+//! run release(0, 0, 3) => done bytes {[0, 1, 2, 13, 10], 0, 0}
+//! run release(0, 2, 3) => done bytes {[2, 13, 10], 0, 0}
+//! run release(1, 2, 3) => done bytes {[13, 10], 0, 0}
+//! run release(3, 2, 3) => done bytes {[], 0, 0}
+//! run release(3, 3, 3) => done inconsistent
+//! run release(6, 0, 3) => done inconsistent
+//! run release(5, 18446744073709551615, 3) => done inconsistent

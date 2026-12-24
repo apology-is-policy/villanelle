@@ -320,7 +320,7 @@ async control step(
 │ │ ┆ └ inconsistent → ■ stop {finish.broken}
 │ │ ┆ Δ frames.buffered(~w, limit, size, header)
 │ │ ┆ ├ body {bytes, byte_count} →
-│ │ ┆ │ ┆ forward publish(common, table, group, ticket, created, clone(bytes), byte_count)
+│ │ ┆ │ ┆ forward publish(common, table, group, ticket, created, bytes, byte_count)
 │ │ ┆ ├ rejected {bad} → forward bad_body(common, ticket, bad)
 │ │ ┆ ├ inconsistent   → forward drop_body(common, ticket, finish.broken)
 │ │ ┆ └ incomplete
