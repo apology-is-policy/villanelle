@@ -13,7 +13,8 @@ as the key.
 ## What is measured
 
 `queue.rails` has both, doing the same work (and since 15 December a
-third control, for the heap of the library: see the last section). Job `i` has the id `i` and
+third control, for the heap of the library, and since 24 December a fourth: see the
+last two sections). Job `i` has the id `i` and
 the priority `pris[i]`. The first `steady` jobs are inserted; every job
 after them is inserted and one job is removed: the least, or at every
 fourth job the job `i - steady / 2`, by its id, where it is still in the
@@ -79,7 +80,8 @@ The module is `v2/library/heap.rails` since 15 December 2026 (oracle
 section 16.219). It is generic in its items and their order: a rule
 implements the trait `placed`, which compares two items and gives the slot
 of one, and the heap moves its items by the checked exchange `swap`, since
-generic code cannot ask that an item is `copy` (review, RS1). The places
+generic code could not ask that an item is `copy` when it was written
+(review, RS1). The places
 are a vector of the caller's, as `pos` is here.
 
 `churn_library` in `queue.rails` does the work of `churn_heap` with it,
@@ -143,11 +145,58 @@ takes by exchanges. It is then faster than the study's heap in five cases
 (0.62 to 0.97 of its time) and takes 1.11 times its time in one, equal
 priorities at depth 16, where it takes 1.31 times by exchanges. So in
 Rust the exchange is what the generic heap pays over the study's, and a
-module that could ask for `copy` items would not pay it. Villanelle has
-no such bound on a type parameter yet (RS1), and the same heap in
-Villanelle with the item held is not written or measured. Why the study's
+module that could ask for `copy` items would not pay it. Villanelle had
+no such bound on a type parameter then (RS1); it has one since 24 December
+2026, and the last section measures that heap. Why the study's
 heap is the slowest of the three with equal priorities at depth 1,024, in
 Rust and in Villanelle alike, was not looked into.
 
 One machine, under load, one compiler of each kind. No hosted runner
 measured it.
+
+## The generic heap with its item held, 24 December 2026
+
+An associated type takes a bound on its kind since that day (`type item: copy`,
+[U29] of the [surface](../../../docs/v2/surface.md)). `held_heap.rails` is the
+heap of the library with that bound: the moving item is read once, held in a
+name and written once at each step. It has the same operations and ensures the
+same lengths. `churn_held` in `queue.rails` does the work of `churn_library`
+with it, and `held` in `queue.rs` is the same heap in Rust.
+
+```sh
+python3 -B experiments/phase_four/places.py OUT now=VN2,clang -- \
+    "collections_review/job_queue:library random 16,held random 16,..."
+python3 -B experiments/collections_review/job_queue/ratios.py
+```
+
+Eight hosted machines, Clang 18.1.3, rustc 1.97.1, each program with its code
+at four places ([medians](results/hosted-held)): three EPYC 9V74 and one
+EPYC 9V45 (x86-64), three Neoverse-N2 and one Neoverse-V3 (arm64). The time
+with the item held, divided by the time by exchanges, both in Villanelle:
+
+| Priorities | Depth | EPYC 9V74 | EPYC 9V45 | Neoverse-N2 | Neoverse-V3 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| random | 16 | 0.41 | 0.37 | 0.84 | 0.76 |
+| random | 1,024 | 0.49 | 0.49 | 0.81 | 0.72 |
+| random | 65,536 | 0.89 | 0.91 | 0.91 | 0.86 |
+| equal | 16 | 0.52 | 0.53 | 0.85 | 0.67 |
+| equal | 1,024 | 0.90 | 1.05 | 0.87 | 0.84 |
+| equal | 65,536 | 0.90 | 0.99 | 0.90 | 0.86 |
+
+- **Holding the item takes 0.37 to 0.99 of the time**, but for one case on one
+  machine, where it takes 1.05 times. The gain is largest in a small heap on
+  x86-64, where the exchanges take 2.0 to 2.7 times as long with random
+  priorities. Rust gains as much or more there (0.31 to 0.34).
+- Against the same heap in Rust it takes 0.61 to 1.06 times the time, and it
+  allocates as often.
+- Against the study's heap, which is written for one type of item, it takes
+  0.96 to 1.20 times the time. By exchanges it is 0.98 to 2.71.
+- Why an exchange costs so much more on x86-64 was not looked into.
+
+What it gives up: a heap of texts, of vectors or of resources. Such items would
+stay in a vector of their own, with their index in the heap. The four rules for
+the heap in this repository (three in the port of `beanstalkd` and one in
+[reservations](../reservations/README.md)) all have a `copy struct` as item.
+
+**The library's heap is as it was.** Whether it asks for `copy` items is the
+author's choice, and is not made.

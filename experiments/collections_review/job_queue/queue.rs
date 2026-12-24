@@ -1,13 +1,13 @@
-// The Rust baselines of queue.rails: the same three ready queues doing the
+// The Rust baselines of queue.rails: the same four ready queues doing the
 // same work, timed as driver.c times the compiled Villanelle kernel.
 // `heap` is the binary heap of queue.rails, node for node, over a vector
 // with the index of each job in a second vector; `library` is the heap of
 // the Villanelle library (v2/library/heap.rails) written again, generic in
 // its items and their order, with the same comparisons, exchanges and
 // tests; `map` is a `BTreeMap` from priority and id.
-// `held` has no Villanelle counterpart: it is `library` with the moving
-// item held in a name and written once at each step, which asks that an
-// item is `Copy`. `held.py` times it beside the other two heaps.
+// `held` is held_heap.rails written again: `library` with the moving item
+// held in a name and written once at each step, which asks that an item is
+// `Copy`. `held.py` times it beside the other two heaps, in Rust alone.
 // Usage: queue STRUCTURE PATTERN STEADY REPETITIONS
 #[cfg(allocation_counts)]
 #[path = "../../ordered_maps/src/allocations.rs"]
