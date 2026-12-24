@@ -4727,22 +4727,23 @@ pub control sample() ■ answer {{n:u32}}
         let local = format!("{template}\n\n{body}");
         let library = format!("pub {template}");
         let qualified = body.replace("forward ", "forward unit.");
-        for (entry, library) in [
-            (local.as_str(), spare),
-            (qualified.as_str(), library.as_str()),
+        let imported = format!("unit.{name}");
+        for (entry, library, shown) in [
+            (local.as_str(), spare, name),
+            (qualified.as_str(), library.as_str(), imported.as_str()),
         ] {
             formatted_calls(entry, library);
             refused_rs29(
                 &entry.replace("(&k)", "()"),
                 library,
                 "U20",
-                &format!("`{name}` takes 1"),
+                &format!("`{shown}` takes 1"),
             );
             refused_rs29(
                 &entry.replace("<t>", "<t,u>"),
                 &library.replace("<t>", "<t,u>"),
                 "U20",
-                &format!("the type parameter `u` of `{name}` is not given"),
+                &format!("the type parameter `u` of `{shown}` is not given"),
             );
         }
     }

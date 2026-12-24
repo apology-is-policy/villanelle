@@ -14128,8 +14128,7 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
     // [U24]: a generic declaration is a template, which only its instances
     // elaborate; a written type `S<τ̄>` of any other names an instance.
     let mut instances = generics::Instances::default();
-    let mut templates =
-        generics::take_templates(&mut instances, &top_decls, &files, &surface_names)?;
+    let mut templates = generics::take_templates(&mut instances, &top_decls, &files)?;
     // Before indexed exchange joined the prelude, an entry template named
     // swap already emitted swap⟨τ⟩. Its internal template must now be
     // qualified for method lookup, but its closed names stay distinct.

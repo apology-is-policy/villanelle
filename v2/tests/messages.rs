@@ -179,6 +179,69 @@ pub control make() ■ made {p: inner.pack}
     ]);
 }
 
+/// What is said of the types given for the parameters of a generic declaration
+/// names it as anything else is named: through the import in the entry file,
+/// and bare in its own.
+#[test]
+fn a_message_about_a_use_of_a_generic_declaration_names_it_as_its_file_would_rs73() {
+    let more = "
+pub trait sized
+│ control size(it: &self) ■ got {n: u32}
+╵
+
+pub control each<t, u: sized>(x: t, y: u) ■ done
+│ ■ done
+╵
+
+pub control ask<t>(x: u32) ■ done
+│ ■ done
+╵
+
+pub copy struct two<t: copy> {a: t, b: t}
+";
+    let safe = UNIT.replace("÷ by", "+% by");
+    let uses = |body: &str| {
+        vec![
+            ("entry.rails", entry(&format!("{body}\n│ ■ answer {{7}}"))),
+            ("lib/unit.rails", format!("{safe}{more}")),
+        ]
+    };
+    let inside = |line: &str| {
+        let own = format!("\ncontrol own() ■ done\n│ {line}\n│ ■ done\n╵\n");
+        vec![
+            ("entry.rails", entry("│ ■ answer {7}")),
+            ("lib/unit.rails", format!("{safe}{own}{more}")),
+        ]
+    };
+    compare(&[
+        (uses("│ x: u32 := 1"), "accepted"),
+        (
+            uses("│ Δ unit.ask(7): done"),
+            "line 4: the type parameter `t` of `unit.ask` is not given by the types of its arguments [U20]",
+        ),
+        (
+            uses("│ Δ unit.each(u32(1)): done"),
+            "line 4: `unit.each` takes 2 arguments, and 1 are given [U20]",
+        ),
+        (
+            uses("│ Δ unit.each(u32(1), u32(2)): done"),
+            "line 4: `u32` has no implementation of `unit.sized`, which bounds the type parameter `u` of `unit.each` [U25]",
+        ),
+        (
+            uses("│ p := unit.two {\"a\", \"b\"}"),
+            "line 4: the type parameter `t` of `unit.two` takes a type of the kind `copy`, and `string` has the kind `drop` [U29]",
+        ),
+        (
+            inside("Δ ask(7): done"),
+            "line 14: in `lib/unit.rails`: the type parameter `t` of `ask` is not given by the types of its arguments [U20]",
+        ),
+        (
+            inside("Δ each(u32(1), u32(2)): done"),
+            "line 14: in `lib/unit.rails`: `u32` has no implementation of `sized`, which bounds the type parameter `u` of `each` [U25]",
+        ),
+    ]);
+}
+
 #[test]
 fn an_error_of_an_imported_file_names_the_file_with_its_line_rs70() {
     let with = |text: String| {
