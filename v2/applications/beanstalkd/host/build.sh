@@ -17,7 +17,7 @@ trap 'rm -rf "$build"' EXIT
 clang -std=gnu11 -Wall -Wextra -Werror -Wno-override-module -O2 -pthread \
     -I "$build" "$build/module.ll" "$host/../../settings/host/loopback/signals.c" \
     "$host/main.c" "$host/connection.c" "$host/listener.c" "$host/incoming.c" \
-    "$host/read.c" "$host/write.c" "$host/events.c" "$host/wait.c" "$host/clock.c" "$host/process.c" "$host/drain.c" "$host/alarm.c" "$host/hangup.c" \
+    "$host/read.c" "$host/write.c" "$host/events.c" "$host/wait.c" "$host/clock.c" "$host/process.c" "$host/drain.c" "$host/alarm.c" "$host/hangup.c" "$host/heap.c" \
     "$host/directory.c" "$host/writer.c" "$host/append.c" "$host/sync.c" \
     "$host/scan.c" "$host/segment.c" "$host/retire.c" \
     -o "$output"

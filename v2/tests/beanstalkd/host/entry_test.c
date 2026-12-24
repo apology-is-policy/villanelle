@@ -1,6 +1,7 @@
 #include "../../settings/host/loopback/signals.h"
 #include "expect.h"
 #include "queue_drain.h"
+#include "queue_heap.h"
 #include "queue_process.h"
 
 #include <errno.h>
@@ -10,7 +11,7 @@
 
 /* Fail selected calls before they touch the real handler state. All
  * other calls run normally, including the compiled listener. */
-static int failures, sequence;
+static int failures, sequence, heap_starts;
 
 static int attempt(int step, int (*run)(void)) {
     sequence = 10 * sequence + step;
@@ -30,6 +31,8 @@ static int stop_after_announcement(FILE *stream) {
 
 #define main entry
 #define fflush(stream) stop_after_announcement(stream)
+/* The heap is set up once, before anything can fail. */
+#define queue_heap_start() (void)(heap_starts += sequence == 0)
 #define queue_process_start() attempt(1, queue_process_start)
 #define loopback_signals_install() attempt(2, loopback_signals_install)
 #define queue_drain_install() attempt(3, queue_drain_install)
@@ -41,6 +44,7 @@ static int stop_after_announcement(FILE *stream) {
 #undef queue_drain_install
 #undef loopback_signals_install
 #undef queue_process_start
+#undef queue_heap_start
 #undef fflush
 #undef main
 
@@ -54,7 +58,7 @@ static void check_entry(int mask, int expected, const char *reason, const char *
 
     char *args[] = {"queue", "-p0", NULL};
     failures = mask;
-    sequence = 0;
+    sequence = heap_starts = 0;
     alarm(10);
     int status = entry(2, args);
     alarm(0);
@@ -64,6 +68,7 @@ static void check_entry(int mask, int expected, const char *reason, const char *
     CHECK(close(save_out) == 0 && close(save_err) == 0);
 
     CHECK(sequence == expected);
+    CHECK(heap_starts == 1);
     CHECK(status == (mask ? 1 : 0));
     rewind(out);
     rewind(err);

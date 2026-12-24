@@ -692,6 +692,13 @@ already transferred data, its result stands.
 The set of sockets includes the signal pipe while the handlers are
 installed. A stop can therefore wake an idle listener.
 
+Before anything else `host/heap.c` uses one block of a megabyte. The GNU C
+library then keeps up to two megabytes at the end of its heap, where it
+would keep 128 KiB. A job of 60,000 bytes passes through several blocks of
+its size. Without this the library gave them all back after each
+job and the next one had every page cleared again, which took half as long
+again. `heap_test.c` counts the page faults.
+
 Build with Clang and the V2 compiler. From `v2`, run
 
 ```sh

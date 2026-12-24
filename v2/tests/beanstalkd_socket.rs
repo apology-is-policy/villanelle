@@ -172,6 +172,15 @@ fn the_producer_can_finish_while_a_peer_is_idle_or_has_not_connected() {
 }
 
 #[test]
+fn the_heap_keeps_the_storage_of_a_large_job_for_the_next_one() {
+    host_test(
+        "heap",
+        &["heap"],
+        "the storage of a large job stays for the next one\n",
+    );
+}
+
+#[test]
 fn the_clock_keeps_the_epoch_and_rejects_an_unrepresentable_time() {
     fixture(
         "clock",
@@ -617,6 +626,7 @@ fn a_failed_restart_reports_the_cause_and_every_cleanup_error() {
             "process",
             "drain",
             "hangup",
+            "heap",
             "directory",
             "writer",
             "append",
@@ -653,6 +663,7 @@ fn the_listener_syncs_after_the_selected_interval_on_both_sockets() {
             "process",
             "drain",
             "hangup",
+            "heap",
             "directory",
             "writer",
             "scan",
