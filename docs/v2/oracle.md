@@ -22819,6 +22819,33 @@ more in a run. Where members are spawned that is 0.20 to 0.42 of Rust's time.
 
 The code asked no question of the specification.
 
+### 16.659 A scope's end asks only what the history can answer, 23 December 2026
+
+A name ends where it is available, `D(x) ∧ ¬M(x)` ([R4], [R5]). The layout writes both parts as they
+arise. A value that one arm made and moved therefore had the formula `b ∧ ¬b` at every later
+statement. The compiler simplified formulas by their form alone, so it wrote a test, the bit that the
+test reads and a destruction for a history that does not exist. In the port's suspending units that was
+so for 1,214 of 1,256 guarded destructions.
+
+`v2/src/codegen/formulas.rs` shortens each formula by its meaning, with a decision diagram. The
+result holds on the same histories, names no other atoms, and is absent where the formula holds on none.
+A part of a conjunction is asked only where the other part holds, so `b ∧ ¬(c ∧ b)` becomes `b ∧ ¬c`.
+No property of histories is used, only the connectives. The code of the port's server is a sixth
+shorter before LLVM reads it.
+
+A diagram can grow without bound, so each formula has its own, with at most 16,384 nodes. Past that the
+formula is shortened by its parts. The first form asked for the limit only between two formulas and did
+its work twice at each level of a chain. A generated program of slice 5 (seed 30,208) took all memory of the
+machine. The variables are numbered from the atom named last, since the layout adds to its chains at the end.
+
+**Tests.** The unit tests of the module compare 4,000 formulas with their shortened forms on all histories
+of six atoms, and hold a chain of 400 leaves and a formula past the limit. Four changes to it, each made
+alone, fail one of them. The first form of the
+repair was unsound: it left out a part that the *original* other part implied, where that part had
+been shortened on the strength of it. The comparison found it.
+
+The code asked no question of the specification.
+
 ## 17. Slice 3 Phase 4: Theorem 4 Expansion and Typed LLVM IR / C ABI Backend for Borrows and Views
 
 Slice 3 Phase 4 completes Theorem 4 call expansion (`expand.rs`), erased borrow

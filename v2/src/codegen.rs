@@ -27,6 +27,7 @@
 mod as_text;
 mod cycles;
 mod first;
+mod formulas;
 mod guarded_merge;
 mod host_wait;
 mod links;
@@ -653,56 +654,6 @@ fn mention(selector: &Selector, plan: &mut HistoryPlan) {
     }
 }
 
-fn simplify_selector(sel: Selector) -> Selector {
-    fn is_false(s: &Selector) -> bool {
-        matches!(s, Selector::Not(inner) if matches!(&**inner, Selector::Top))
-    }
-    match sel {
-        Selector::Top | Selector::Atom(_, _) => sel,
-        Selector::Not(inner) => match simplify_selector(*inner) {
-            Selector::Top => Selector::Not(Box::new(Selector::Top)),
-            Selector::Not(twice) => *twice,
-            other => Selector::Not(Box::new(other)),
-        },
-        Selector::And(l, r) => {
-            let sl = simplify_selector(*l);
-            let sr = simplify_selector(*r);
-            if is_false(&sl) || is_false(&sr) {
-                Selector::Not(Box::new(Selector::Top))
-            } else if matches!(sl, Selector::Top) {
-                sr
-            } else if matches!(sr, Selector::Top) {
-                sl
-            } else {
-                Selector::And(Box::new(sl), Box::new(sr))
-            }
-        }
-        Selector::Or(l, r) => {
-            let sl = simplify_selector(*l);
-            let sr = simplify_selector(*r);
-            if matches!(sl, Selector::Top) || matches!(sr, Selector::Top) {
-                Selector::Top
-            } else if is_false(&sl) {
-                sr
-            } else if is_false(&sr) {
-                sl
-            } else {
-                Selector::Or(Box::new(sl), Box::new(sr))
-            }
-        }
-    }
-}
-
-fn simplify_opt_selector(sel: Option<&Selector>) -> Option<Selector> {
-    let raw = sel?;
-    let simp = simplify_selector(raw.clone());
-    if matches!(&simp, Selector::Not(inner) if matches!(&**inner, Selector::Top)) {
-        None
-    } else {
-        Some(simp)
-    }
-}
-
 /// Whether `expr` is a name or a component of one: what it reads stays where
 /// it is. Any other value read is a temporary ([E-Temp]).
 fn rooted_in_name(expr: &Expr) -> bool {
@@ -797,11 +748,25 @@ fn needs_runtime_cleanup(program: &Program, ty: &Type) -> bool {
 
 fn build_plan(program: &Program, body: &ControlBody, param_count: usize) -> HistoryPlan {
     let erased::Layout {
-        avail_at,
+        mut avail_at,
         leaves,
         faults,
         ..
     } = erased::layout(program, body, param_count);
+    // The formulas that some scope end evaluates, each by its meaning.
+    let ended: Vec<bool> = body
+        .vars
+        .iter()
+        .map(|var| needs_runtime_cleanup(program, &var.ty))
+        .collect();
+    let mut formulas = formulas::Formulas::default();
+    for snap in avail_at.iter_mut().flatten() {
+        for (formula, _) in snap.iter_mut().zip(&ended).filter(|(_, ended)| **ended) {
+            *formula = formula
+                .as_ref()
+                .and_then(|formula| formulas.shortened(formula));
+        }
+    }
     let mut stmt_sel = Vec::with_capacity(body.bodies.len());
     let mut stmt_next = Vec::with_capacity(body.bodies.len());
     let mut skip_target = Vec::with_capacity(body.bodies.len());
@@ -864,27 +829,16 @@ fn build_plan(program: &Program, body: &ControlBody, param_count: usize) -> Hist
             mention(&eff_sel, &mut plan);
         }
     }
-    let cleanup_vars: Vec<bool> = body
-        .vars
+    let asked: Vec<Selector> = plan
+        .avail_at
         .iter()
-        .map(|v| needs_runtime_cleanup(program, &v.ty))
+        .flatten()
+        .flat_map(|snap| snap.iter().zip(&ended))
+        .filter(|(_, ended)| **ended)
+        .filter_map(|(formula, _)| formula.clone())
         .collect();
-    if cleanup_vars.iter().any(|&c| c) {
-        let mut avail_sels = Vec::new();
-        for body_snaps in &plan.avail_at {
-            for snap in body_snaps {
-                for (var_id, sel) in snap.iter().enumerate() {
-                    if cleanup_vars[var_id]
-                        && let Some(s) = simplify_opt_selector(sel.as_ref())
-                    {
-                        avail_sels.push(s);
-                    }
-                }
-            }
-        }
-        for s in &avail_sels {
-            mention(s, &mut plan);
-        }
+    for formula in &asked {
+        mention(formula, &mut plan);
     }
     // A `□` or a statement that faults sets a bit only where a formula
     // that some scope end evaluates names it.
@@ -6050,7 +6004,7 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
             if !applicable {
                 continue;
             }
-            let Some(sel) = simplify_opt_selector(snap[var_id].as_ref()) else {
+            let Some(sel) = &snap[var_id] else {
                 continue;
             };
             let var_ty = var.ty.clone();
@@ -6061,7 +6015,7 @@ impl<'a, 'r> IrEmitter<'a, 'r> {
                     self.emit_drop_ptr(&format!("%slot_{var_id}"), &var_ty);
                 }
             } else {
-                let cond = self.emit_selector(&sel, plan);
+                let cond = self.emit_selector(sel, plan);
                 let do_lbl = self.fresh_label("cln_do");
                 let after_lbl = self.fresh_label("cln_after");
                 let _ = writeln!(
@@ -6751,13 +6705,12 @@ fn emit_body_unit<'a>(
                         let _ = writeln!(emitter.code, "  store {ill} {val}, ptr {dst_ptr}");
                     } else {
                         if needs_drop(program, &vty)
-                            && let Some(sel) =
-                                simplify_opt_selector(plan.avail_at[b_id][s_idx][*var].as_ref())
+                            && let Some(sel) = &plan.avail_at[b_id][s_idx][*var]
                         {
                             if matches!(sel, Selector::Top) {
                                 emitter.emit_drop_ptr(&format!("%slot_{var}"), &vty);
                             } else {
-                                let cond = emitter.emit_selector(&sel, &plan);
+                                let cond = emitter.emit_selector(sel, &plan);
                                 let d_lbl = emitter.fresh_label("asgn_d");
                                 let a_lbl = emitter.fresh_label("asgn_a");
                                 let _ = writeln!(

@@ -1068,7 +1068,7 @@ pub struct Statement {
     pub line: u32,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Selector {
     Top,
     /// A site and the index of one of its alternatives.
