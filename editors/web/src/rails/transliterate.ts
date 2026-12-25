@@ -74,7 +74,7 @@ const DECL_NAME_PREDECESSORS = new Set([
   'variant',
   'resource',
   'trait',
-  'protocol',
+  'policy',
   'as',
   'into',
   'cancel',

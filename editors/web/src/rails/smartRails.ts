@@ -176,7 +176,7 @@ export function parseRailLine(line: string): ParsedRailLine {
 }
 
 const BODY_HEAD_RE =
-  /^(\s*)(?:pub\s+)?(?:async\s+)?(?:control|contingency|trait|implement)\b/;
+  /^(\s*)(?:pub\s+)?(?:async\s+)?(?:control|contingency|trait|implement|policy)\b/;
 const OUTCOME_HEAD_RE = /^(\s*)(?:pub\s+)?outcome\s+[A-Za-z_]\w*\s*$/;
 
 function extractDeltaCallee(content: string): string | null {

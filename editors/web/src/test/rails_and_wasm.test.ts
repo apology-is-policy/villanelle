@@ -45,6 +45,14 @@ describe('Smart Rails structural editing engine', () => {
     assert.equal(out.cursorCol, 3);
   });
 
+  it('draws the rail of a policy when Enter is pressed after its name', () => {
+    for (const src of ['policy quiet', 'pub policy quiet(c: link)']) {
+      const plan = computeEnterAction([src], 1, src.length + 1);
+      assert.ok(plan);
+      assert.equal(applySmartEditToText(src, plan).text, `${src}\n│ \n╵`);
+    }
+  });
+
   it('preserves rail continuity on repeated Enter and steps out explicitly via Shift+Tab / Shift+Backspace', () => {
     const s1 = 'control f(n: u32) ■ ok\n│ ↻ step(i: u32 := 0)\n╵';
     const p1 = computeEnterAction(s1.split('\n'), 2, s1.split('\n')[1].length + 1);

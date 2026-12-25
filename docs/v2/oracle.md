@@ -33,7 +33,7 @@ can be read on its own. Nothing in it is built for speed.
 | --- | --- |
 | `int` | Mathematical integers. A formula is evaluated over them ([E-Formula]), and a result fits its type when the mathematical result lies within the type's bounds ([E-Arith]). |
 | `syntax`, `text` | The core text form (section 3): its tree, printer and reader |
-| `surface` | The Rails surface syntax ([surface](surface.md)): layout ([Y1] to [Y10]), grammar ([G1] to [G10]), elaboration ([U1] to [U15]) into `syntax::Program` and surface warnings ([U5], [U17], [U18]) (section 9) |
+| `surface` | The Rails surface syntax ([surface](surface.md)): layout ([Y1] to [Y10]), grammar ([G1] to [G10]), elaboration ([U1] to [U15]) into `syntax::Program` and surface warnings ([U5], [U17], [U18]) (section 9). `surface/policies.rs` has the policies ([Y13], [U30] to [U32], section 16.668) |
 | `typed`, `resolve` | The typed core, and what is checked on the way to it (section 4). `resolve/policies.rs` reads the policies ([W19] to [W21], section 16.667) |
 | `bdd`, `facts`, `kernel` | The ROBDD engine; the `Th_Z` fact logic with its search (`facts/search.rs`), the models of its candidates (`facts/completion.rs`) and its counterexamples ([M1] to [M6]); and the certificate kernel, which is given the query by the checker, makes the formula of every instance from its name with its own matcher for the axiom list, checks the proof of every lemma (a tree of the steps of [V3], with Split) and recomputes the Boolean step in a diagram of its own ([V1] to [V4]) (section 10) |
 | `certificate` | The text of certificates ([V5]): the writer, and a reader that makes the tables, the goals and the premises from a text alone and gives them to the kernel (section 10) |
@@ -25090,3 +25090,28 @@ and such a program runs and is checked as before.
 **Tests.** `v2/tests/policies.rs`: every form of a line and of an event is read to the states that it says; the print reads
 as the same policies; and each condition of [W19] to [W21] has a program that is accepted and one that is refused for it
 alone. `v2/tests/documents.rs` now also asks that the grammar of section 3 has each word that is a name elsewhere.
+
+### 16.668 Policies in Rails, 25 December 2026
+
+`v2/src/surface/policies.rs` reads the rails of a policy and its plain form, `require` and `keeps`, writes them in the
+canonical form, and elaborates them into the declarations of section 16.667. `vn2 print` shows the result. Nothing holds a
+policy yet.
+
+- **When.** The policies are elaborated last, once every instance of a generic control is made ([U24]): a line and a
+  requirement for a generic control are written for each instance. An instance that no body names does not come into the
+  program by a policy. Its contract is read all the same, so a wrong alternative is refused in a program that never uses the
+  control. The program of the abstract instances (section 4 of the core) has no policy, since a policy is of the closed one.
+- **The contract** is the one that a decision is read against: groups written `…g` are replaced by their alternatives, and
+  an inferred contract (`■ auto`) is inferred for a policy too. The steps of the core stand in the order of the contract.
+- **Names.** A policy is a declaration of its file as a control is: `pub` or not, and named through the import elsewhere.
+  Its name can be that of a control, but not that of a declaration of the host ([U23]).
+- **The page of policies.** The seven of [policies.md](policies.md) are read from the page by a test, each beside the
+  operations that it names, and each stands there as the formatter writes it. The first one did not: it broke a line that
+  was too wide in a way that [Y13] does not have.
+
+**Tests.** `v2/tests/policies_rails.rs`: the core of every form of a line; subjects, instances and files; the formatter on
+the plain form, on words, on comments and at 100 columns; each rail that [Y13] refuses; each reason of [U30] and [U31]; the
+two warnings; and the page. The reader of the core text (section 16.667) was broken in 53 ways, each alone. The first run
+noticed 46. One break did not compile. The other six showed cases that no test had: a word of a policy at the start of a
+statement, a defined control with a forbidden effect, `emit` beside another effect, a fault that leads elsewhere, a
+subject of another resource, and a policy that only a resource puts in force.

@@ -24,6 +24,7 @@ mod closed;
 mod generics;
 mod interpolation;
 mod modules;
+mod policies;
 
 pub use generics::ITERATOR_TRAIT;
 
@@ -5397,6 +5398,10 @@ enum TopDecl {
     Import(ImportDecl),
     Variant(SurfaceVariantDecl),
     Resource(ResourceDecl, ResourceLayout),
+    /// `[pub] policy p` and its states ([U30], [Y13]).
+    Policy(policies::SurfacePolicy),
+    /// `require f satisfies p̄` ([U31]).
+    Require(policies::SurfaceRequire),
     Boundary(SurfaceBoundaryDecl),
     Outcome(OutcomeDecl),
     /// A struct or view struct and its type parameters ([U24]).
@@ -5454,6 +5459,9 @@ struct TraitDecl {
 #[derive(Clone, Debug, Default)]
 struct ResourceLayout {
     head: DeclarationHead,
+    /// Where `keeps` and the names after it began a line.
+    keeps: Option<u32>,
+    kept: Vec<NameLayout>,
     on: Option<u32>,
     fault: Option<u32>,
     release: Option<u32>,
@@ -5919,18 +5927,22 @@ fn starts_top_decl(trimmed: &str) -> bool {
         "trait ",
         "implement ",
         "type ",
+        "policy ",
+        "require ",
     ]
     .iter()
     .any(|prefix| trimmed == prefix.trim_end() || trimmed.starts_with(prefix))
 }
 
-/// The lines on the rail of a trait or of an implementation, without the
-/// rail `│ `, up to the `╵` in the first column that closes it ([Y11]).
+/// The lines on the rail of a trait, of an implementation or of a policy,
+/// without the rail `│ `, up to the `╵` in the first column that closes it
+/// ([Y11], [Y13]).
 fn rail_block<'s>(
     lines: &[(u32, &'s str)],
     index: &mut usize,
     owner: &str,
     owner_line: u32,
+    clause: &'static str,
 ) -> Result<Vec<(u32, &'s str)>, Error> {
     let mut out = Vec::new();
     while *index < lines.len() {
@@ -5938,7 +5950,7 @@ fn rail_block<'s>(
         *index += 1;
         if let Some(after) = raw.strip_prefix('╵') {
             if !strip_comment(after).trim().is_empty() {
-                return fail(line, "Y11", "`╵` must stand alone on its line");
+                return fail(line, clause, "`╵` must stand alone on its line");
             }
             return Ok(out);
         }
@@ -5958,7 +5970,7 @@ fn rail_block<'s>(
         }
         return fail(
             line,
-            "Y11",
+            clause,
             format!(
                 "the items of `{owner}` stand on its rail `│ `, which `╵` in the first column closes"
             ),
@@ -5966,7 +5978,7 @@ fn rail_block<'s>(
     }
     fail(
         owner_line,
-        "Y11",
+        clause,
         format!("the rail of `{owner}` is not closed with `╵`"),
     )
 }
@@ -6236,7 +6248,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                         "unexpected tokens after the name of a trait",
                     );
                 }
-                let sub = rail_block(lines, &mut index, &name, line_no)?;
+                let sub = rail_block(lines, &mut index, &name, line_no, "Y11")?;
                 let items = trait_items(parse_lines(&sub, Block::Trait)?, "a trait")?;
                 decls.push(TopDecl::Trait(TraitDecl {
                     public,
@@ -6264,7 +6276,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                         "unexpected tokens after the type of an implementation",
                     );
                 }
-                let sub = rail_block(lines, &mut index, &trait_name, line_no)?;
+                let sub = rail_block(lines, &mut index, &trait_name, line_no, "Y11")?;
                 let items = trait_items(parse_lines(&sub, Block::Implement)?, "an implementation")?;
                 decls.push(TopDecl::Implement(ImplementDecl {
                     trait_layout,
@@ -6276,6 +6288,29 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                     line: line_no,
                 }));
             }
+            continue;
+        }
+        // A name follows each of the two words, as in no other declaration.
+        if block == Block::File && matches!(parser.peek(), Tok::Name(word) if word == "policy") {
+            parser.advance();
+            decls.push(TopDecl::Policy(policies::read_policy(
+                &mut parser,
+                public,
+                lines,
+                &mut index,
+                line_no,
+            )?));
+            continue;
+        }
+        if block == Block::File && matches!(parser.peek(), Tok::Name(word) if word == "require") {
+            if public {
+                return fail(line_no, "U31", "a requirement is not `pub`");
+            }
+            parser.advance();
+            decls.push(TopDecl::Require(policies::read_require(
+                &mut parser,
+                line_no,
+            )?));
             continue;
         }
         if block != Block::File
@@ -6820,6 +6855,12 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                 head: parser.declaration_head(),
                 ..ResourceLayout::default()
             };
+            let mut keeps = Vec::new();
+            if matches!(parser.peek(), Tok::Name(word) if word == "keeps") {
+                layout.keeps = parser.line_break();
+                parser.advance();
+                (keeps, layout.kept) = policies::policy_names(&mut parser)?;
+            }
             let on_fault_release = if let Tok::Name(word) = parser.peek()
                 && word == "on"
             {
@@ -6848,7 +6889,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                     name,
                     on_fault_release,
                     kind: Kind::Must,
-                    keeps: Vec::new(),
+                    keeps,
                     line: line_no,
                 },
                 layout,
@@ -14278,6 +14319,7 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
     let named = declare_pending(&mut elaborator, &instances, &[], &within)?;
     infer_templates(&top_decls, &mut elaborator, &within)?;
 
+    let policies = policies::declared(&top_decls);
     let mut declarations = Vec::new();
     let bodies = top_decls
         .into_iter()
@@ -14306,12 +14348,14 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
         // [F3]: The effect of a private defined control is inferred as the
         // union of the effects of the operations it calls.
         infer_private_effects(&mut declarations, &HashMap::new());
+        let mut program = Program { declarations };
+        elaborator.elaborate_policies(policies, &mut program, &instances, &within)?;
         let warnings = shown_warnings(&mut elaborator, &origins);
         let process_statuses = std::mem::take(&mut elaborator.process_statuses);
         drop(elaborator);
         return Ok(Elaborated {
             process_statuses,
-            program: Program { declarations },
+            program,
             templates: None,
             guarded_merges: Default::default(),
             warnings,
@@ -14323,7 +14367,8 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
     }
 
     // The instances that the uses of the generic declarations name ([U24]).
-    let (program, resolved) = make_instances(&mut elaborator, &instances, declarations, &within)?;
+    let (mut program, resolved) =
+        make_instances(&mut elaborator, &instances, declarations, &within)?;
     trait_types.finish(&program.declarations, &files, &elaborator)?;
     // Capture the closed controls before either the surface tree or a typed
     // copy is exposed. make_instances already resolves this exact program.
@@ -14343,7 +14388,10 @@ fn elaborate_decls(merged: modules::Merged) -> Result<Elaborated, Error> {
     let (types, witnesses) = instances.abstract_instances()?;
     let instances = Rc::new(instances);
     elaborator.instances = Rc::clone(&instances);
+    // Policies are of the closed program (section 7.9), and have no part in
+    // that one.
     let mut base = program.declarations.clone();
+    elaborator.elaborate_policies(policies, &mut program, &instances, &within)?;
     for decl in types
         .into_iter()
         .chain(witnesses.into_iter().map(TopDecl::Control))
@@ -14599,7 +14647,9 @@ impl Elaborator {
             | TopDecl::Import(_)
             | TopDecl::Trait(_)
             | TopDecl::Implement(_)
-            | TopDecl::AssociatedType(..) => {}
+            | TopDecl::AssociatedType(..)
+            | TopDecl::Policy(_)
+            | TopDecl::Require(_) => {}
             TopDecl::Struct(st, ..) => {
                 self.structs.insert(st.name.clone(), st.clone());
             }
@@ -14697,7 +14747,11 @@ impl Elaborator {
             | TopDecl::Import(_)
             | TopDecl::Trait(_)
             | TopDecl::Implement(_)
-            | TopDecl::AssociatedType(..) => return Ok(None),
+            | TopDecl::AssociatedType(..)
+            // [`Elaborator::elaborate_policies`] reads them, and what a
+            // resource keeps, once every instance is made.
+            | TopDecl::Policy(_)
+            | TopDecl::Require(_) => return Ok(None),
             TopDecl::Struct(st, ..) => Declaration::Struct(st),
             TopDecl::Variant(var) => Declaration::Variant(VariantDecl {
                 name: var.name,
@@ -14706,7 +14760,10 @@ impl Elaborator {
                 constructors: var.constructors.into_iter().map(|c| c.ctor).collect(),
                 line: var.line,
             }),
-            TopDecl::Resource(res, _) => Declaration::Resource(res),
+            TopDecl::Resource(res, _) => Declaration::Resource(ResourceDecl {
+                keeps: Vec::new(),
+                ..res
+            }),
             TopDecl::Outcome(outcome) => Declaration::Outcome(CoreOutcomeDecl {
                 name: outcome.name,
                 public: outcome.public,
@@ -15303,6 +15360,8 @@ fn format_parsed(source: &str, top_decls: Vec<TopDecl>) -> Result<String, Error>
             TopDecl::Resource(res, layout) => {
                 format_resource(res, layout, &mut lines);
             }
+            TopDecl::Policy(policy) => policies::format_policy(policy, &mut lines),
+            TopDecl::Require(require) => policies::format_require(require, &mut lines),
             TopDecl::Boundary(bnd) => {
                 format_with_parameters(&bnd.parameters, || format_boundary(bnd, &mut lines));
             }
@@ -16044,6 +16103,9 @@ fn format_resource(res: &ResourceDecl, layout: &ResourceLayout, lines: &mut Form
         .head
         .format(format!("extern resource {}", res.name), lines);
     let mut head = SignatureLines::new(lines, named);
+    if !res.keeps.is_empty() {
+        head.names("keeps", &res.keeps, layout.keeps, &layout.kept);
+    }
     if res.on_fault_release {
         if layout.fault.is_some() || layout.release.is_some() {
             head.part("on", layout.on);

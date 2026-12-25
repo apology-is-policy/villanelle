@@ -13,12 +13,16 @@ extern control peek(from: &link) ■ {ready │ quiet} uses net.read
 extern control copy_all(from: &~link, to: &~link) ■ {done} uses net.read, net.write
 extern control hang_up(which: link) ■ {done} uses net.close
 extern control pause(turns: u8) ■ {done} uses clock
+extern control probe(at: &link) ■ {done} faults
 boundary guard(held: u8) {
   ⊤ ▷ same := held
 } contingency (why: string) {
   ⊤ ▷ escalate
 }
 control tick(turns: u8) ■ {ok │ late} uses clock
+  ⊤ ▷ p: Δ pause(turns) ▸ done
+  ⊤ ▷ ■ ok
+control nap(turns: u8) ■ {ok} uses clock
   ⊤ ▷ p: Δ pause(turns) ▸ done
   ⊤ ▷ ■ ok
 ";
@@ -41,7 +45,7 @@ pub policy polite {
     uses console.write → ⊥
     ■ → ⊥
   }
-  over {}
+  over { uses net.write → ⊥ uses nothing.has → ⊥ }
 }
 require tick satisfies polite
 ";
@@ -134,7 +138,7 @@ fn a_policy_is_read_line_by_line() {
             "copy_all: ⊥ by net.read",
         ]
     );
-    assert!(policy.states[2].lines.is_empty());
+    assert_eq!(lines(&program, policy, 2), ["copy_all: ⊥ by net.write"]);
     let exits: Vec<(bool, &[String])> = policy
         .states
         .iter()
@@ -223,6 +227,14 @@ extern control hum(w: &wire) ■ {{done}}
 require guarded satisfies quiet, polite
 control guarded(policy: u8, require: u8) ■ {{ok │ late}}
   ⊤ ▷ keeps := policy + require
+  ⊤ ▷ satisfies: ? keeps = 0
+  satisfies.true ▷ ■ late
+  ⊤ ▷ ■ ok
+control named(n: u8) ■ {{ok}}
+  ⊤ ▷ policy: ? n = 0
+  policy.true ▷ ■ ok
+  ⊤ ▷ require: ? n = 1
+  require.true ▷ ■ ok
   ⊤ ▷ ■ ok
 "
     );
@@ -437,6 +449,10 @@ fn w21_a_policy_with_a_subject_speaks_of_one_resource() {
             "`peek` leads to another state and has only a shared borrow",
             "peek(c) ▸ ready → on │ quiet → off",
         ),
+        (
+            "`probe` leads to another state and has only a shared borrow",
+            "probe(c) ▸ done → on │ fault → off",
+        ),
         ("`peek` is written without it", "peek → ⊥"),
         ("`d` is not the subject", "peek(d) → ⊥"),
         (
@@ -467,6 +483,10 @@ fn w21_a_policy_with_a_subject_speaks_of_one_resource() {
         ("which is no resource", "policy p(c: wire) { on {} }"),
         ("which is no resource", "policy p(c: string) { on {} }"),
         ("the policy `p` has none", "policy p { on { peek(c) → ⊥ } }"),
+        (
+            "`peek` has no parameter of the type `wire`",
+            "extern resource wire policy p(c: wire) { on { peek(c) → ⊥ } }",
+        ),
         (
             "`p` is no policy of the program",
             "extern resource wire keeps p",
@@ -551,6 +571,7 @@ fn a_policy_in_force_is_refused_by_name() {
         "policy p(w: wire) { on {} } extern resource wire keeps p",
     ] {
         let program = read(&format!("{HOST}{in_force}\n"));
+        assert!(program.has_policies_in_force(), "{in_force}");
         let error = check::check(&program).expect_err("no rule");
         assert_eq!((error.clause, error.message.as_str()), ("PL6", refusal));
         let error = check::check_each(&program).expect_err("no rule");

@@ -263,6 +263,7 @@ enum Kind {
     /// `extern control` or `extern resource` ([U23]).
     Host,
     Trait,
+    Policy,
 }
 
 impl Kind {
@@ -276,6 +277,7 @@ impl Kind {
             Kind::Boundary => "a boundary",
             Kind::Host => "a host declaration",
             Kind::Trait => "a trait",
+            Kind::Policy => "a policy",
         }
     }
 }
@@ -308,7 +310,9 @@ fn declared(decl: &TopDecl) -> Option<(String, Kind, bool)> {
         | TopDecl::Comment(_)
         | TopDecl::Import(_)
         | TopDecl::Implement(_)
+        | TopDecl::Require(_)
         | TopDecl::AssociatedType(..) => return None,
+        TopDecl::Policy(policy) => (policy.name.clone(), Kind::Policy, policy.public),
         TopDecl::Trait(declaration) => (declaration.name.clone(), Kind::Trait, declaration.public),
         TopDecl::Struct(st, ..) => (st.name.clone(), Kind::Struct, st.public),
         TopDecl::Variant(var) => (var.name.clone(), Kind::Variant, var.public),
@@ -331,6 +335,8 @@ pub(super) fn line_of(decl: &TopDecl) -> u32 {
         TopDecl::Struct(st, ..) => st.line,
         TopDecl::Variant(var) => var.line,
         TopDecl::Resource(res, _) => res.line,
+        TopDecl::Policy(policy) => policy.line,
+        TopDecl::Require(require) => require.line,
         TopDecl::Boundary(bnd) => bnd.line,
         TopDecl::Outcome(outcome) => outcome.line,
         TopDecl::Function(function, ..) => function.line,
@@ -1178,7 +1184,37 @@ impl Renamer<'_> {
                 self.public = None;
                 Ok(())
             }
-            TopDecl::Resource(..) => Ok(()),
+            TopDecl::Resource(resource, _) => self.policies(&mut resource.keeps, resource.line),
+            // What a policy speaks of is no part of a signature, so one that
+            // is `pub` may name what its file keeps to itself ([U22]).
+            TopDecl::Policy(policy) => {
+                let line = policy.line;
+                self.rename(&mut policy.name, &[Kind::Policy], line)?;
+                policy.each_name(&mut |name, is_group, line| {
+                    let (kinds, clause, what) = if is_group {
+                        ([Kind::Outcome], "U30", "names no outcome")
+                    } else {
+                        ([Kind::Control], "U22", "names no control")
+                    };
+                    if name.contains('.') && self.qualified(name, &kinds, line)?.is_none() {
+                        return fail(line, clause, format!("`{name}` {what}"));
+                    }
+                    self.rename(name, &kinds, line)
+                })
+            }
+            // [U31]: a control of this file.
+            TopDecl::Require(require) => {
+                let line = require.line;
+                let Some(control) = self.own_name(&require.control, &[Kind::Control], line)? else {
+                    return fail(
+                        line,
+                        "U31",
+                        format!("`{}` is no control that this file defines", require.control),
+                    );
+                };
+                require.control = control;
+                self.policies(&mut require.policies, line)
+            }
             TopDecl::Outcome(outcome) => {
                 let line = outcome.line;
                 self.signature(outcome.public, &outcome.name);
@@ -1307,6 +1343,22 @@ impl Renamer<'_> {
     /// is `pub`, or of an implementation, whose associated types name only
     /// `pub` declarations where it is visible outside its file (`exposed`
     /// begins the error).
+    /// The policies that a requirement or a resource names ([U31]).
+    fn policies(&self, names: &mut [String], line: u32) -> Done {
+        for name in names {
+            let of = self.qualified(name, &[Kind::Policy], line)?;
+            if of.is_none() && lookup(self.own, name, &[Kind::Policy]).is_none() {
+                return fail(
+                    line,
+                    "U31",
+                    format!("`{name}` is no policy of this file or of one it imports"),
+                );
+            }
+            self.rename(name, &[Kind::Policy], line)?;
+        }
+        Ok(())
+    }
+
     fn trait_items(
         &mut self,
         items: &mut [super::TraitItem],

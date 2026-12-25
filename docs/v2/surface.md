@@ -171,7 +171,12 @@ or indentation.
   the alternatives of its operation after a colon, separated by `│`, or one
   to a line below it. Then each alternative carries the rail of the lines
   above, `│ ` while more lines of the state follow and two spaces under the
-  last, and its own `├ ` or `└ `.
+  last, and its own `├ ` or `└ `. The formatter puts the alternatives below
+  their operation where the line is too wide or its author did, with the
+  arrows below each other. Of neighboring lines that forbid operations it
+  aligns the arrows, of neighbors that forbid effects and of neighbors that
+  forbid exits too, and of neighbors with alternatives on one line what
+  follows the colon. An empty line stays between two states and nowhere else.
 
 An effect list that is too wide on its own signature line continues between
 qualified names, four spaces further in, with each comma after its name.
@@ -1403,6 +1408,10 @@ the C interface it keeps the written one.
   but for those that have a line of their own in the state. `■ → ⊥` says that
   the control may not end here, and `■ a → ⊥` that it may not end with `a`.
 
+  The lines of a generic control are those of each of its instances in the
+  program ([U24]). What a policy says is no part of a signature, so one that is
+  `pub` may speak of a control that its file keeps to itself ([U22]).
+
   In `policy quiet(c: queue_connection)` the name `c` is the subject, and each
   operation is written with it, `queue_read(c)`. Where an operation has two
   parameters of the subject's type, the line names the one that is meant, as
@@ -1426,8 +1435,9 @@ include appears in both signatures by that one edit.
   Neither a generic control nor an instance of one gets it.
 - **[U17]** A route to a path name that no label mentions gets a warning.
 - **[U18]** The warning of [U5].
-- **[U32]** A policy that nothing requires or keeps gets a warning, and so
-  does a state to which no line leads and which is not the first.
+- **[U32]** A policy that is not `pub`, and that nothing requires or keeps,
+  gets a warning, and so does a state to which no line of another state leads
+  and which is not the first.
 
 Warnings never change the meaning of a program. `vn2 check` prints them on
 standard error, each once, as `FILE: CONTROL:LINE: warning: …`, with the name
@@ -1591,7 +1601,7 @@ their rules come with the core's draft 2 or with phase 5.
 | Promises | `Δ promise(): made {giver: promise<u64>, taker}`, `Δ give(▾giver, id) arms`, `abandon(▾giver)`, `Δ await take(~taker) arms` | Since 15 December 2026: section 4.3, the second part of the same choice (core, [E-Promise] to [E-Take]) |
 | The first of several awaits | `Δ await first` with a line for each operand and `└ cancelled` | Since 16 December 2026: [U28], the third part (core, [E-First]); read, written and given to the core by Rails since the same day (oracle, section 16.234); checked since 17 December (section 16.235); compiled since the same day, in a task that is not a member of a set (section 16.236) and in a member task (section 16.237) |
 | Callable parameters and function values | `accepts: &item → bool`, `value ↦ value ≥ limit`, `test: (&item) ■ matched │ skipped` | Since 9 December 2026: [U27], for closures that do not escape the call; escaping closures later in phase 5 |
-| Policies and resource protocols | `policy`, `require … satisfies`, `keeps` | Since 25 December 2026: [Y13], [U30], [U31], on paper; no reader has them. They take the place of `protocol a? ; (b │ c)`, which the reference programs show. |
+| Policies and resource protocols | `policy`, `require … satisfies`, `keeps` | Since 25 December 2026: [Y13], [U30], [U31]. The reader and the formatter have them, and neither the oracle nor the checker holds one yet (oracle, sections 16.667 and 16.668). They take the place of `protocol a? ; (b │ c)`, which the reference programs show. |
 | Modules and visibility | `import "…" as name`, `pub` | Since 1 December 2026: [U21] to [U23], section 7 |
 | Process entry and status | `outcome process_result: done ↦ 0 │ missing ↦ 3` | Draft 2 of this document |
 | Text interpolation | `emit("{value}")` | Core [E-Text]. Each unescaped brace pair encloses an integer or string expression. |
@@ -1877,3 +1887,4 @@ and what asked for it:
 | 24 December 2026 | [U29] is new: a kind, `copy` or `drop`, bounds a type parameter, alone or before a trait, and a trait bounds an associated type by one. [G11], [U11], [U24], [U25] and the grammar of section 4.1 name it. | The author's choice of that day, by the [proposal](kind-bounds-proposal.md). Generic code was written for a type that cannot be copied or dropped, whatever it was used at (RS1). |
 | 24 December 2026 | Section 4.3 lets generic code make a promise of a type parameter whose bound names a kind, and of an instance that has the kind `copy` or `drop` although the parameter does not. | What is promised is `copy` or `drop` ([W17]), and [U29] gives a parameter one of the two. The second was refused only since the reader could not name the type (RS1, oracle 16.664). |
 | 25 December 2026 | [Y13], [U30], [U31] and [U32] are new, and `policy`, `require … satisfies` and `keeps` are in the grammar of section 4.1. Section 11 takes `protocol` back. | The author accepted the form of phase 6 that day ([proposal](behavior-proposal.md)). On paper. |
+| 25 December 2026 | [Y13] says how the formatter draws a policy. [U30] says what a line for a generic control stands for and that a `pub` policy may speak of what is private to its file. [U32] leaves out a policy that is `pub`. | Questions of the reader (oracle 16.668). A library offers a policy that its own file requires of nothing. |

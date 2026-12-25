@@ -1845,6 +1845,8 @@ fn each_type(decl: &mut TopDecl, visit: &mut Visit<'_>) -> Result<(), Error> {
         | TopDecl::Resource(..)
         | TopDecl::Trait(_)
         | TopDecl::Implement(_)
+        | TopDecl::Policy(_)
+        | TopDecl::Require(_)
         | TopDecl::AssociatedType(..) => Ok(()),
         TopDecl::Struct(st, ..) => parameters(&mut st.fields, st.line, visit),
         TopDecl::Variant(var) => {
