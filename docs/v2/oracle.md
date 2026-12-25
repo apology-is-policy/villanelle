@@ -25246,7 +25246,7 @@ does. The obligations can be asked while the summaries grow, with the same verdi
 the hidden atoms of a capture that they hold only where it runs. No verdict needs that, since every formula with one of them
 has the histories of the capture beside it; it stays as the rule has it.
 
-What is not measured yet: how long the pass takes on a large program, and how often a policy that holds is refused.
+How the pass grows, and which policies that hold are refused, is in section 16.675.
 
 ### 16.671 The certificate of a policy, 25 December 2026
 
@@ -25330,7 +25330,7 @@ It tried 23,113 policies on 4,082 programs in 1,790,609 runs of the oracle:
 
 Two of the accepted ones have a task below their control. An earlier run of the campaign had thirteen findings, all of the campaign itself:
 it could not weaken a policy where the oracle named an instance of a control, or an operation that only a line `uses ε → ⊥` stands for.
-Why the other 1,885 policies are refused is not looked into yet: each may hold, or be broken by a run that was not tried.
+Why the other 1,885 policies are refused, a sample shows (section 16.675).
 
 The test on twelve programs of each slice notices 9 of 25 ways to break the skeletons and the policy that the kernel is given. The tests by
 hand notice each of the 25.
@@ -25361,3 +25361,49 @@ what is said of it waits until then. Only a program with a policy in force has h
 
 Two tests of `v2/tests/policy_rules.rs` accept and refuse: `pl1_a_capture_knows_the_condition_of_its_alternative`, with a condition of which one part names the
 payload, and `pl1_a_captured_condition_tells_the_old_value_from_the_new_one`, where a run leaves another value behind the operand.
+
+### 16.675 A control with 48 decisions, and the policies that are refused though they hold, 25 December 2026
+
+**The stress control.** The exit of phase 6 names a control with 48 independent decisions. The protocol queries of v1 list the histories, and stop
+at 14 decisions. `v2/tests/policy_stress.rs` has such controls in three shapes, each with 2⁴⁸ histories:
+
+- 48 calls of the host, each `ok` or `late`, and after the last of them an `undo` for each that was late. The policy tells an even
+  number of late answers from an odd one, so the state depends on every decision, and no exit is allowed in the odd state;
+- each `undo` right after its call, under a policy with one late answer at a time;
+- the same with a control of the program that asks the host. Its body is walked once, for the one state in which each call begins.
+
+Each is accepted, and its certificates validate in memory and as text. With one `undo` left out, the policy is refused with a history that has the
+late answer of that call, and a run of the oracle breaks it. The work, for the first control alone and with its policy:
+
+| Decisions | Questions, without and with | Nodes of diagrams, without and with |
+| ---: | ---: | ---: |
+| 12 | 1, 2 | 1,380, 5,567 |
+| 24 | 1, 2 | 5,352, 23,219 |
+| 48 | 1, 2 | 21,072, 94,811 |
+| 96 | 1, 2 | 83,616, 383,147 |
+
+The nodes grow with the square of the decisions with a policy as they do without one, since each formula has a node for each decision before
+it. With the states of the policy they grow by the square too. A test holds both.
+
+**A large program.** In the port of `beanstalkd` the control without tasks that has the most below it is `client.kick`, with 227 bodies and 2,599
+statements. A policy of two states over the seven operations of its log takes 577 questions more than the 19,505 that the check of
+the whole server asks (3 %), and 23,919 nodes more than 1,373,163 (1.7 %), counted on the printed core.
+
+**What is refused though it holds.** The seeds 1 to 60 of each slice gave 120 policies, on 38 programs, that were refused though none of the runs of
+section 16.672 broke them. From 1,440 to 4,032 runs more for each broke none. I read the first of each program:
+
+| Why no run breaks it | Programs |
+| --- | ---: |
+| A loop: the state goes with the round, and nothing ties it to the value of the loop's parameter ([PL3]) | 21 |
+| The body of a silent control never exits with an alternative that its contract has ([PL2]) | 7 |
+| The operands of a `supervise` exclude it, and a summary is made for all of them ([PL2]) | 2 |
+| It needs a product of two unknown numbers, which the fact logic does not know | 1 |
+| The condition of a captured alternative excludes it, which the checker did not ask (repaired, section 16.674) | 2 |
+| A fault of the host breaks it, and the host of the runs never faulted (repaired, section 16.672) | 3 |
+| A run breaks it, on arguments that are drawn too rarely | 2 |
+
+So the first three are those that section 7.9 of the core names, and one that it did not name was a gap in the checker. Most are loops that count: a state
+that only the first round or the last can have. The generator's loops all count, and its contracts have alternatives that nothing gives, so these
+shares say little of programs that people write. Of the three policies checked on real programs so far, one is refused though it
+holds, and it is a loop too ([policy 7](policies.md)). The two programs of the last row were run on such arguments, and the oracle says that
+the policy is broken.
