@@ -836,6 +836,24 @@ a part of the server.
   from the automaton, as the vision's section 8 shows, in place of an unordered
   set.
 
+**The form, 25 December 2026.** The author accepted the
+[proposal](v2/behavior-proposal.md) and chose each of its recommendations:
+
+- A policy is drawn in Rails as a small machine with named states. It is not
+  written as a regular expression over events.
+- It may name the completion of the program's own controls, and not of host
+  operations alone.
+- The protocol of a resource is a policy with a subject, kept at the
+  declaration of the resource. A type for each state can be written today.
+- A resource that was stored comes back in any state in which the program
+  stores one. A policy names no state for it.
+- The equivalence of two bodies comes last, after the exit.
+
+The order of work is section 9 of the proposal: the rules on paper, policies
+of controls without tasks, tasks, resources, contracts of behavior,
+explanations. Proposals 1A and 1B are asked when the policies of two programs
+show how many false reports there are.
+
 Exit: the asynchronous settings server is analyzed end to end; the 48-decision
 stress control is analyzed; three real policies are enforced in the application;
 the CI gate reports a behavioral change that a signature diff misses.
