@@ -16,6 +16,7 @@ extern control pause(turns: u8) ■ {done} uses clock
 extern control probe(at: &link) ■ {done} faults
 boundary guard(held: u8) {
   ⊤ ▷ same := held
+  ⊤ ▷ terminate
 } contingency (why: string) {
   ⊤ ▷ escalate
 }
@@ -560,29 +561,65 @@ fn an_expanded_program_has_no_policy() {
     assert!(read(&source).has_policies_in_force());
 }
 
-/// The checker has no rule for a policy yet, and refuses a program with one in
-/// force. The oracle holds it (`policy_runs.rs`). A policy that nothing
-/// requires or keeps asks nothing.
+/// The checker has no rule for the policy of a resource yet, nor for tasks
+/// under a policy, and refuses a program that needs one by its name. The oracle
+/// holds both (`policy_runs.rs`).
 #[test]
-fn a_policy_in_force_is_refused_by_name() {
-    let refusal = "the policy `p` is in force, and the checker has no rule for policies yet";
-    for in_force in [
-        "policy p { on {} } require tick satisfies p",
-        "policy p(w: wire) { on {} } extern resource wire keeps p",
+fn a_policy_without_a_rule_is_refused_by_name() {
+    let kept = "`wire` keeps the policy `p`, and the checker has no rule for the policies of resources yet";
+    let tasks = "the policy `p` of `f` is checked here, and the checker has no rule for tasks under a policy yet";
+    let in_task = |form: &str| {
+        format!(
+            "async control job() ■ {{ok}}
+  ⊤ ▷ ■ ok
+{form}
+policy p {{ on {{}} }}
+require f satisfies p"
+        )
+    };
+    for (clause, refusal, rest) in [
+        (
+            "PL7",
+            kept,
+            "policy p(w: wire) { on {} } extern resource wire keeps p".to_string(),
+        ),
+        (
+            "PL5",
+            tasks,
+            in_task("async control f() ■ {ok}\n  ⊤ ▷ d : Δ await job() ▸ ok\n  ⊤ ▷ ■ ok"),
+        ),
+        (
+            "PL5",
+            tasks,
+            in_task("control f() ■ {ok}\n  ⊤ ▷ d : Δ run job() ▸ ok\n  ⊤ ▷ ■ ok"),
+        ),
     ] {
-        let program = read(&format!("{HOST}{in_force}\n"));
-        assert!(program.has_policies_in_force(), "{in_force}");
+        let program = read(&format!("{HOST}{rest}\n"));
+        assert!(program.has_policies_in_force(), "{rest}");
         let error = check::check(&program).expect_err("no rule");
-        assert_eq!((error.clause, error.message.as_str()), ("PL6", refusal));
-        let error = check::check_each(&program).expect_err("no rule");
-        assert_eq!((error.clause, error.message.as_str()), ("PL6", refusal));
+        assert_eq!((error.clause, error.message.as_str()), (clause, refusal));
+        let error = match check::check_each(&program) {
+            Err(error) => error,
+            Ok(verdicts) => {
+                let refused = verdicts.into_iter().find(|(name, _)| name == "f");
+                refused.and_then(|(_, error)| error).expect("a verdict")
+            }
+        };
+        assert_eq!((error.clause, error.message.as_str()), (clause, refusal));
     }
+}
+
+/// A policy that nothing requires or keeps asks nothing.
+#[test]
+fn a_policy_that_is_not_in_force_asks_nothing() {
     let idle = "control main() ■ {ok}\n  ⊤ ▷ ■ ok\npolicy p { on { ■ → ⊥ } }\n";
     check::check(&read(idle)).expect("nothing requires the policy");
     let directive = "//! run main() => done ok\n";
     let report = script::check(&format!("{idle}{directive}"));
     assert_eq!(report.failures, Vec::<String>::new());
-    let stuck = "//! run main() => stuck X11 E-Settle\n";
-    let report = script::check(&format!("{idle}require main satisfies p\n{stuck}"));
+    let in_force = format!("{idle}require main satisfies p\n");
+    let error = check::check(&read(&in_force)).expect_err("a policy in force");
+    assert_eq!((error.clause, error.line), ("PL6", 2), "{error}");
+    let report = script::check(&format!("{in_force}//! run main() => stuck X11 E-Settle\n"));
     assert_eq!(report.failures, Vec::<String>::new());
 }

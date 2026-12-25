@@ -310,9 +310,9 @@ state. `require f satisfies p` puts `p` in force for each run of the control
 resource R keeps p` puts it in force for each `R` that the host makes.
 Policies stand in no expression and in no statement. Section 6.13 says what
 they mean and section 7.9 how they are checked. The crate reads them since
-25 December 2026 ([W19] to [W21]). No part of it has the two sections yet, and
-a program with a policy in force is refused by name
-([oracle](oracle.md), section 16.667).
+25 December 2026 ([W19] to [W21]), and its oracle has section 6.13. Its checker
+has [PL1] to [PL4] and [PL6], and refuses by name a program that needs [PL5] or
+[PL7] ([oracle](oracle.md), sections 16.667 to 16.670).
 
 The forms with `async`, `await`, `run`, `spawn`, `cancel`, `tasks` and `count`
 belong to tasks (sections 6.12 and 7.8). `await next` takes the name of a task
@@ -2536,8 +2536,8 @@ them.
   ```
 
   A capture is such a decision with a hidden atom for each alternative. A
-  decision on the captured outcome implies the atom of its alternative, and so
-  does an exit with it. The formulas of two states can both hold on one
+  decision on the captured outcome implies the atom of its alternative where
+  the capture is seen ([I12]). The formulas of two states can both hold on one
   history, since a call can end in either state with one alternative.
 - **[PL2] What an operation does** is a set `T(ω)` of triples `(q, a, q′)`. For an
   extern control, and for `emit`, these are the triples `(q, a, δ(q, ω, a))`
@@ -2554,6 +2554,14 @@ them.
   summaries are the least that the bodies give. There are finitely many
   triples, so adding them until none is new ends, for recursive controls
   too.
+
+  A control or a named boundary is **silent** for `p` where no operation in its
+  body has a line in `p`, nor one in a body that it calls, awaits, runs, spawns
+  or supervises. Nothing in it is a step of `p`, so its summary is read from
+  its signature: `(q, a, q)` for each alternative `a` of the contract, and
+  `(q, fault, q)` where it `faults`, or where the boundary may fault ([F6]). Its
+  body is not checked for `p`, and a change in it that leaves it silent and
+  keeps the signature moves no verdict on what calls it.
 - **[PL3] Loops.** For a loop at statement `i`, `H(q)` is a formula over the
   atoms of the bodies around it, and takes the place of `R_d` in [K6] for the
   state `q`. It is the least one with `Rᵢ(q) → H(q)`, and `(∃ Rⱼ(q)) → H(q)` for
@@ -2628,8 +2636,9 @@ them.
 7.2), and three things that would exclude one are not kept. Nothing ties the
 value of a loop parameter to the state from one iteration to the next
 ([PL3]). A summary does not say on which arguments or values an alternative
-and a state go together ([PL2]). And what others may do is taken in any
-number and any order ([PL5]). A policy can therefore be refused although
+and a state go together, and that of a silent control has each alternative of
+the contract, although the body may never exit with one ([PL2]). And what
+others may do is taken in any number and any order ([PL5]). A policy can therefore be refused although
 every run respects it. The other direction is the claim of section 8: no
 policy that is accepted is broken.
 
@@ -2879,10 +2888,11 @@ of the three parts of the sharing between tasks that the author chose on
 first` ([E-First], [W18], [TK9]) since 16 December 2026, the third.
 
 Phase 6 began on 25 December 2026 with policies ([W19] to [W21], sections 6.13
-and 7.9). The crate reads them and the oracle holds them (oracle, sections
-16.667 to 16.669). The checker does not have their rules yet, and refuses a
-program in which one is in force. The order in which they are built is that of the [proposal](behavior-proposal.md), section 9:
-policies of controls without tasks first, then [PL5], then [PL7].
+and 7.9). The crate reads them, the oracle holds them, and the checker has the
+rules for a policy of a control without tasks (oracle, sections 16.667 to
+16.670). The order in which they are built is that of the
+[proposal](behavior-proposal.md), section 9: these first, then [PL5], then
+[PL7].
 
 ## 11. Choices made in this draft
 
@@ -3364,3 +3374,4 @@ and what asked for it:
 | 25 December 2026 | [W19] to [W21], section 6.13 ([E-Watch], [E-Begin], [E-Step], [E-Settle]), section 7.9 ([PL1] to [PL7]) and X11 are new. Section 3 has `policy`, `require` and `keeps`; sections 6.11, 8 and 9 say what policies change there. | The author accepted the form of phase 6 that day ([proposal](behavior-proposal.md)). These are its rules, on paper. |
 | 25 December 2026 | [W19] says that a state has at most one line for each effect, for `■` and for each `■ a` too, and that `uses ε → ⊥` stands for nothing where no operation has the effect. | The first version spoke of events alone, and the reader had to decide both (oracle 16.667). |
 | 25 December 2026 | [E-Watch] says that the policy of a resource sees the completion that closes the resource, and the `cancelled` that comes with its release, and that a defined control in which it was closed ends after the policy. A resource among the arguments of the entry begins in the first state. | The oracle (16.669): the clause said that the state ends with the resource, and not whether the step that ends it is seen. [PL7] reads it so for a resource that the operation returns. |
+| 25 December 2026 | [PL2] reads the summary of a control in which nothing is a step of the policy from its signature, and says so of a named boundary. [PL1] says that a decision on a captured outcome implies the hidden atom where the capture is seen, and nothing of an exit with one: `forward` expands to such a decision. | The checker (oracle 16.670). The bodies of controls that a policy has nothing to do with would have been checked again for each state, and a change in one could have moved a verdict on its callers that no signature shows ([T5]). |

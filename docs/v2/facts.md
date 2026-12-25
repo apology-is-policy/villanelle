@@ -891,7 +891,8 @@ one growing set.
   least: one that holds more can only refuse more. Where a triple or a state
   is left out because a history cannot happen, and for each obligation of
   [PL6], the certificate has the entailment, by [V2]. This is on paper since
-  25 December 2026. The crate has no policies.
+  25 December 2026. The checker of the crate has a certificate for each of these
+  entailments, and writes no table yet.
 
 The kernel is integer arithmetic of unbounded size, a congruence check, a
 matcher for the axiom list, and the diagram. It needs no search and no

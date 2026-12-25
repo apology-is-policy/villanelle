@@ -2,11 +2,12 @@
 
 Status: written 22 December 2026 for the clause of the [plan](../redesign-plan.md)
 that asks each feature of phase 5 for "a statement of how precisely phase 6 can
-analyze it". **The checker has no rule of phase 6 yet.** What stands here of today's
-checker is held by programs (section 3). What stands here of traces follows from the
+analyze it". What stands here of the checker without policies is held by programs
+(section 3). What stands here of traces follows from the
 [core](core.md) and is an argument, not a measurement. Since 25 December 2026 the
 core has the rules of policies (sections 6.13 and 7.9), and the oracle runs those of
-section 6.13 ([oracle](oracle.md), section 16.669).
+section 6.13. The checker has those of section 7.9 for a policy of a control without
+tasks ([oracle](oracle.md), sections 16.669 and 16.670).
 
 [Index of the v2 design](README.md) · [Core calculus](core.md) ·
 [Fact logic](facts.md)

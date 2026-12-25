@@ -4,7 +4,7 @@
 //! queries (`docs/v2/facts.md`, section 7) are represented as interned nodes
 //! in a [`Bdd`]. `FALSE` is `0` and `TRUE` is `1`.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::hash::{BuildHasherDefault, Hasher};
 
 pub type Formula = usize;
@@ -280,6 +280,35 @@ impl Bdd {
         self.and(ab, ba)
     }
 
+    /// `∃ v̄. f` for the variables `gone`: what `f` says of the others.
+    pub(crate) fn exists(&mut self, formula: Formula, gone: &BTreeSet<usize>) -> Formula {
+        self.without(formula, gone, &mut HashMap::default())
+    }
+
+    fn without(
+        &mut self,
+        formula: Formula,
+        gone: &BTreeSet<usize>,
+        known: &mut HashMap<Formula, Formula, Words>,
+    ) -> Formula {
+        let node = self.node(formula);
+        if gone.last().is_none_or(|last| node.var > *last) {
+            return formula;
+        }
+        if let Some(known) = known.get(&formula) {
+            return *known;
+        }
+        let low = self.without(node.low, gone, known);
+        let high = self.without(node.high, gone, known);
+        let result = if gone.contains(&node.var) {
+            self.or(low, high)
+        } else {
+            self.make(node.var, low, high)
+        };
+        known.insert(formula, result);
+        result
+    }
+
     /// Returns a deterministic satisfying assignment for `formula`, preferring
     /// `false` on variables where the low branch can reach `TRUE` so that
     /// counterexample histories stay short ([M6]).
@@ -357,6 +386,35 @@ impl Bdd {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Held to the definition on every assignment, for each set of variables.
+    #[test]
+    fn exists_holds_where_some_value_of_the_variables_does() {
+        let mut diagram = Bdd::new();
+        let [a, b, c, d] = [0, 1, 2, 3].map(|var| diagram.variable(var));
+        let (left, right) = (diagram.iff(a, c), diagram.minus(b, d));
+        let mixed = diagram.or(left, right);
+        let narrow = diagram.and(left, right);
+        for formula in [mixed, narrow, a, d, TRUE, FALSE] {
+            for chosen in 0..16_usize {
+                let gone = (0..4).filter(|var| chosen >> var & 1 == 1).collect();
+                let result = diagram.exists(formula, &gone);
+                for values in 0..16_usize {
+                    let holds = |formula, bits: usize| {
+                        diagram.evaluate_with(formula, |var| bits >> var & 1 == 1)
+                    };
+                    let expected = (0..16)
+                        .filter(|other| (other ^ values) & !chosen == 0)
+                        .any(|other| holds(formula, other));
+                    assert_eq!(
+                        holds(result, values),
+                        expected,
+                        "{formula} {chosen} {values}"
+                    );
+                }
+            }
+        }
+    }
 
     #[test]
     fn a_retry_minimizes_history_outcomes_before_the_number_of_literals() {

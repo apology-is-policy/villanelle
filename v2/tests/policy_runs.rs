@@ -2,8 +2,12 @@
 //! `docs/v2/core.md`, section 6.13). Each program runs twice: with its policy
 //! in force, and without, where it ends. So a run that is stuck is stuck by
 //! the policy alone, and one that ends does so although the policy looks on.
+//!
+//! The checker accepts each program without its policy, and refuses it with a
+//! policy that some run breaks. `tests/policy_rules.rs` has its rules one by
+//! one.
 
-use villanelle_v2::script;
+use villanelle_v2::{check, load, script};
 
 /// What the host of these programs offers.
 const HOST: &str = "\
@@ -40,10 +44,37 @@ fn own(source: &str) -> String {
     lines.collect::<Vec<_>>().join("\n")
 }
 
+/// The run is [`stuck`] for `force` alone, and the checker refuses the program
+/// for it.
+#[track_caller]
+fn breaks(force: &str, code: &str, run: &str, end: &str, clause: &str, at: &str, why: &str) {
+    stuck(force, code, run, end, clause, at, why);
+    if let Err(error) = verdict("", code) {
+        panic!("refused without a policy: {error}\n{code}");
+    }
+    let error = verdict(force, code).expect_err("a run breaks the policy");
+    // Two rules are not written yet, and the refusal says so ([PL5], [PL7]).
+    let has_tasks = ["await ", "run ", "spawn "].iter();
+    let expected = if force.starts_with("keeps ") {
+        "PL7"
+    } else if error.clause == "PL5" && has_tasks.clone().any(|form| code.contains(form)) {
+        "PL5"
+    } else {
+        "PL6"
+    };
+    assert_eq!(error.clause, expected, "{error}\n{code}");
+}
+
+fn verdict(force: &str, code: &str) -> Result<check::CheckedProgram, check::Error> {
+    let source = with(force, code);
+    let program = load(&source).unwrap_or_else(|error| panic!("{error}\n{}", own(&source)));
+    check::check(&program)
+}
+
 /// Without `force` the run ends with `end`. With it the run is stuck by
 /// `clause` at a statement of the control `at`, and says `why`.
 #[track_caller]
-fn breaks(force: &str, code: &str, run: &str, end: &str, clause: &str, at: &str, why: &str) {
+fn stuck(force: &str, code: &str, run: &str, end: &str, clause: &str, at: &str, why: &str) {
     ends_so("", code, run, end);
     let source = format!("{}//! run {run} => stuck X11 {clause}\n", with(force, code));
     let report = script::check(&source);
@@ -607,7 +638,7 @@ fn a_policy_belongs_to_one_run_of_its_control() {
 control serve() ■ {{ok}} uses log
   ⊤ ▷ m : Δ mark(1) ▸ done
   ⊤ ▷ ■ ok
-async control job() ■ {{ok}} uses log, clock
+async control job() ■ {{ok}} faults uses log, clock
   ⊤ ▷ m : Δ mark(1) ▸ done
   ⊤ ▷ s : Δ await steady(1) ▸ ok
   ⊤ ▷ ■ ok
@@ -941,7 +972,7 @@ async control fails() ■ {ok} faults uses clock
 #[test]
 fn an_exit_is_asked_of_the_state() {
     let code = "\
-control g(n: u8) ■ {ok ⇐ n < 9 │ no} uses log
+control g(n: u8) ■ {ok ⇐ n > 0 │ no} uses log
   ⊤ ▷ t : ? n = 0
   t.true ▷ ■ no
   ⊤ ▷ u : ? n > 1
@@ -1004,7 +1035,10 @@ policy both { before { mark ▸ done → after ■ ok → ⊥ ■ → ⊥ } afte
     // Both the condition of `ok` and the policy are broken.
     let source = format!(
         "{}//! run g(1) => stuck X7 E-Exit\n",
-        with("require g satisfies all", &code.replace("n < 9", "n > 1"))
+        with(
+            "require g satisfies all",
+            &code.replace("⇐ n > 0", "⇐ n > 1")
+        )
     );
     let report = script::check(&source);
     assert_eq!(report.failures, Vec::<String>::new(), "{}", own(&source));
@@ -1153,6 +1187,9 @@ fn holds(head: &str, body: &str) -> String {
 
 const CLOSE: &str = "  ⊤ ▷ h : Δ hang_up(l) ▸ done\n  ⊤ ▷ ■ ok";
 
+/// A value that can have a link in it.
+const SLOT: &str = "variant slot {full {to: link} │ free {}}\n";
+
 /// One `read` for each link.
 const READ_ONCE: &str = "\
 policy p(l: link) {
@@ -1180,7 +1217,8 @@ async control job(from: link) ■ {ok} faults uses net.read, net.close
             "control",
             &format!(
                 "  ⊤ ▷ q : Δ dial(2) ▸ up {{next}} │ down
-  q.down ▷ ⊥
+  q.down ▷ x : Δ hang_up(l) ▸ done
+  q.down ▷ ■ no
   ⊤ ▷ ~k : link := next
   ⊤ ▷ a : Δ read(&~l) ▸ some │ closed
   ⊤ ▷ b : Δ read(&~{second}) ▸ some │ closed
@@ -1204,6 +1242,14 @@ async control job(from: link) ■ {ok} faults uses net.read, net.close
         why,
     );
 
+    let later = |taken: &str| {
+        format!(
+            "  ⊤ ▷ ~m := {taken}
+  ⊤ ▷ b : Δ read(&~m) ▸ some │ closed
+  ⊤ ▷ h : Δ hang_up(m) ▸ done
+  ⊤ ▷ ■ ok"
+        )
+    };
     let one = "dial -> up {link#1}; read -> some; read -> some; hang_up -> done";
     let one_closed = "dial -> up {link#1}; read -> closed; read -> some; hang_up -> done";
     let ways = [
@@ -1213,22 +1259,38 @@ async control job(from: link) ■ {ok} faults uses net.read, net.close
             "reads",
         ),
         (
-            "  ⊤ ▷ ~kept : [link] := [l]
-  ⊤ ▷ t : Δ pop(&~kept) ▸ item {later} │ empty
-  t.empty ▷ ⊥
-  ⊤ ▷ ~m : link := later
-  ⊤ ▷ b : Δ read(&~m) ▸ some │ closed
-  ⊤ ▷ h : Δ hang_up(m) ▸ done
-  ⊤ ▷ ■ ok"
-                .to_string(),
+            format!(
+                "  ⊤ ▷ kept : slot := slot.full {{l}}
+  ⊤ ▷ t : Δ slot(kept) ▸ full {{later}} │ free
+  t.free ▷ ⊥
+{}",
+                later("later")
+            ),
             "f",
+        ),
+        // Nothing ends a vector of a `must` type, so the checker refuses this
+        // one without its policy too.
+        (
+            format!(
+                "  ⊤ ▷ ~kept : [link] := [l]
+  ⊤ ▷ t : Δ pop(&~kept) ▸ item {{later}} │ empty
+  t.empty ▷ ⊥
+{}",
+                later("later")
+            ),
+            "",
         ),
     ];
     for (rest, at) in ways {
         let body = format!("  ⊤ ▷ a : Δ read(&~l) ▸ some │ closed\n{rest}");
-        let code = format!("{given}{}{READ_ONCE}", holds("control", &body));
+        let body = holds("control", &body);
+        let code = format!("{given}{SLOT}{body}{READ_ONCE}");
         let run = format!("f() with [{one}]");
-        breaks(force, &code, &run, "done ok", "E-Begin", at, why);
+        if at.is_empty() {
+            stuck(force, &code, &run, "done ok", "E-Begin", "f", why);
+        } else {
+            breaks(force, &code, &run, "done ok", "E-Begin", at, why);
+        }
         ends(force, &code, &format!("f() with [{one_closed}]"), "done ok");
     }
 
@@ -1247,7 +1309,8 @@ async control job(from: link) ■ {ok} faults uses net.read, net.close
 #[test]
 fn a_line_speaks_of_one_parameter() {
     let body = "  ⊤ ▷ q : Δ dial(2) ▸ up {next} │ down
-  q.down ▷ ⊥
+  q.down ▷ x : Δ hang_up(l) ▸ done
+  q.down ▷ ■ no
   ⊤ ▷ ~k : link := next
   ⊤ ▷ a : Δ splice(&~l, &~k) ▸ done
   ⊤ ▷ g : Δ hang_up(k) ▸ done

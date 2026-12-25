@@ -39,7 +39,7 @@ can be read on its own. Nothing in it is built for speed.
 | `certificate` | The text of certificates ([V5]): the writer, and a reader that makes the tables, the goals and the premises from a text alone and gives them to the kernel (section 10) |
 | `counts` | The work of the search as counts for each thread, which `vn2 check --counts` prints; nothing reads them to decide anything (section 10) |
 | `terms`, `lia`, `rational` | The terms, rows, proofs, names of instances and certificates that the search and the kernel both read; the theory check for the rows of a candidate, which answers with a model, a proof or the counted limit of [J6], and whose last part, the Omega test (`lia/omega.rs`), decides rows without bounds (section 7 of the [fact logic](facts.md) has a note on the method); and the rationals of its simplex method |
-| `check` | The phase 3 checker: coverage ([K1] to [K8]), conditional facts and SSA renaming ([N1] to [N5]), acknowledgement ([C2]), availability ([O1], [O2], [O4], [O6]), obligations ([P1] to [P8]), effects ([F3]) and impossible-arm warnings ([U16]) (section 10). `check_body_inner` goes through the statements of a body and keeps the histories that reach each ([K2], [K3]); a statement is checked by the method of its command (`check_bind`, `check_decide`, `check_loop`, `check_boundary` and the others) |
+| `check` | The phase 3 checker: coverage ([K1] to [K8]), conditional facts and SSA renaming ([N1] to [N5]), acknowledgement ([C2]), availability ([O1], [O2], [O4], [O6]), obligations ([P1] to [P8]), effects ([F3]) and impossible-arm warnings ([U16]) (section 10). `check_body_inner` goes through the statements of a body and keeps the histories that reach each ([K2], [K3]); a statement is checked by the method of its command (`check_bind`, `check_decide`, `check_loop`, `check_boundary` and the others). `check/policies.rs` checks the policies in force (core, section 7.9; section 16.670) |
 | `reads`, `bounds` | What the search is told of a name to which several histories give a value: the component or the length that all its values share, and between which sums a number lies (section 8 of the [fact logic](facts.md)). The tests prove each reading from the definitions, and the kernel validates each bound before it is used (section 16.662) |
 | `closing` | The closed program of section 4.3 of the core: each control with callable parameters as the instances that its operands give, which the oracle, the erased semantics and compiled code run (section 16.51) |
 | `expand` | Theorem 4 call expansion: in-place expansion of decisions on defined controls, lifting loop exits and preserving checking and observations (section 11) |
@@ -25122,7 +25122,7 @@ then broken in 50 ways, with those six and the repaired one again: all 57 are no
 ### 16.669 The oracle holds policies, 25 December 2026
 
 A run is stuck where it breaks a policy (X11), by the rules of section 6.13 of the core. The oracle takes every program that
-`resolve` reads, tasks and resources included. The checker still refuses a program with a policy in force.
+`resolve` reads, tasks and resources included.
 
 - **The state** (`v2/src/oracle/policies.rs`). An activation holds one for each policy that is required of its control. A
   task that is spawned or run holds those of the activations below it, and shares them: what it does moves the one state.
@@ -25152,3 +25152,46 @@ anew, each way in which a line can be misread. The first run noticed 66. Two of 
 had: an `await first` in which the second operation is not cancelled, and a control whose second policy forbids the exit.
 They have a test each and are noticed now. The third broke a value that nothing read, the states held by the root of a run
 of an extern control, and the value is gone.
+
+### 16.670 The checker's rules for policies without tasks, 25 December 2026
+
+[PL1] to [PL4] and [PL6] of section 7.9 of the core, for a policy that is required of a control. A body that is checked for
+one and has a statement of the tasks (an `await`, a `run`, a `spawn`, a `cancel`, `await first`, or the supervision of an
+async boundary) is refused by the name of [PL5], and a program in which a resource keeps a policy by that of [PL7].
+
+- **A pass of its own** (`v2/src/check/policies.rs`), after every body was checked by itself. [N1] speaks of all facts of a
+  body, and they are there only then. The pass over the loans does the same within a body. Here the solver of each body is
+  kept with its kernel, and asked again. A program without a policy in force has no such pass and no hidden atom, so nothing
+  about its check changes.
+- **The closed program** is what it walks. An instance of a control with callable parameters has the sites, the statements
+  and the facts of the one body that was checked, so the solver of that body serves each of them. Generic code is checked in
+  the instances that run. The program of the abstract instances has no policy.
+- **Hidden atoms.** A capture has one for each alternative, beside the atoms of the site that decides the outcome, as a rule:
+  far apart in the order, the two would make a diagram grow with each such pair (RC44). They stand in a counterexample under the
+  name of the captured outcome.
+- **Summaries.** A body is walked for each state in which a call of it can begin, first without asking anything of the policy,
+  and again when a summary that it read has grown. What was found last is walked first, so that a caller waits for what it
+  calls. When nothing grows any more each body is walked once more in each of these states, and the obligations are asked.
+- **Loops.** `H(q)` begins with the states before the loop and grows by what goes round, without the atoms of the body. `∃` is
+  an operation of the diagram, held to its definition on every assignment of four variables.
+- **What a refusal says.** ``g:2: `mark` may begin in the state `two` of the policy `p` of `f`, which forbids it (`f`:10 calls `g` in the
+  state `two` on history [a.ok]) [PL6]``, and a history of `g`. The way there names, for each body, the first statement found that
+  leads to it, with a history of its own.
+- **`check_each`** gives the verdict to the control that the policy is required of. Where a body under it is refused by itself, what
+  the body does is not known, and there is no verdict.
+- **Two questions for the specification.** [PL2] took every summary from a body. A control in which nothing is a step has the
+  one that its signature gives, without its body: it need not be walked, and a change in it moves no verdict on its callers.
+  [PL1] spoke of an exit with a captured outcome, which the core does not have.
+
+**Tests.** `v2/tests/policy_rules.rs` has a program that is accepted and one that is refused for each part of a rule. Each refusal is
+compared with the run of the oracle that breaks the policy: the two sentences are the same but for "may". The place and the
+history are compared too. Five programs respect their policy and are refused, each with what the rules do not see: the flag of a
+loop, the operands of a call, the exits of a silent control, an outcome whose capture is not seen, a contract that says less
+than the body. The programs of `policy_runs.rs` are given to the checker as well: it accepts each without its policy, and refuses each
+that some run breaks with it. The certificates of every accepted program are validated again, in memory and as text.
+
+Three of the [seven policies](policies.md) are checked with the programs that they are for. Policies 1 and 6 hold. With the change
+that the page names for each, both are refused at the statement that it names. Policy 7 is refused with the reason of the page, and
+accepted once its loop is split as the page says.
+
+What is not measured yet: how long the pass takes on a large program, and how often a policy that holds is refused.

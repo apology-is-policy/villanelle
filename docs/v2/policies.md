@@ -1,9 +1,11 @@
 # Seven policies by hand
 
-Status: written 25 December 2026, for step 1 of [phase 6](behavior-proposal.md). **No code checks a policy yet.** The
-programs are those of the repository. The derivations below were made by hand, by the rules of section 7.9 of the
-[core](core.md), and no tool has confirmed them. A test reads the seven from this page
-([oracle](oracle.md), section 16.668).
+Status: written 25 December 2026, for step 1 of [phase 6](behavior-proposal.md). The programs are those of the
+repository. The derivations below were made by hand, by the rules of section 7.9 of the [core](core.md), before any code
+had them. **The checker confirms 1, 6 and 7** since the same day: it takes the policy from this page and the program from the
+repository, accepts the first two, refuses the third, and gives the reasons that stand here ([oracle](oracle.md), section
+16.670). The other four need the rules for tasks ([PL5]) or for resources ([PL7]), which it does not have yet, and no tool
+has confirmed them.
 
 [Index of the v2 design](README.md) · [The proposal](behavior-proposal.md) · [Core calculus](core.md) ·
 [Surface](surface.md), [U30] and [U31]

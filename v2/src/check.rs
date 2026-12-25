@@ -48,6 +48,8 @@ use crate::typed::{
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+mod policies;
+
 #[derive(Clone, Debug)]
 pub struct Error {
     pub control: String,
@@ -96,9 +98,26 @@ pub struct Proofs {
     bodies: Vec<Solver>,
     /// The kernel for the body that is being checked.
     kernel: Kernel,
+    /// Whether policies are checked after the bodies (section 7.9). A body
+    /// then has a hidden history atom for each alternative of a capture
+    /// ([PL1]).
+    policed: bool,
+    /// What the check of the policies reads of each body, by the position of
+    /// its solver in `bodies`.
+    kept: BTreeMap<usize, policies::Kept>,
+    /// The position of a body whose check is over, while a question about it
+    /// is asked again for a policy.
+    asked: Option<usize>,
 }
 
 impl Proofs {
+    fn with_policies(policed: bool) -> Self {
+        Self {
+            policed,
+            ..Self::default()
+        }
+    }
+
     /// Has the kernel validate a certificate against the goal that the
     /// checker asked about, and records it.
     fn accept(
@@ -115,11 +134,42 @@ impl Proofs {
             control: control.to_string(),
             line,
             clause,
-            body: self.bodies.len(),
+            body: self.asked.unwrap_or(self.bodies.len()),
             goal,
             certificate,
         });
         Ok(())
+    }
+
+    /// Whether `negated` has no model under what the body states. A yes is
+    /// validated by the kernel and recorded, as every entailment is ([V1]).
+    /// The error says why there is no verdict.
+    fn has_no_model(
+        &mut self,
+        solver: &mut Solver,
+        negated: Formula,
+        (control, line): (&str, u32),
+        clause: &'static str,
+        about: &str,
+    ) -> Result<bool, Error> {
+        let trouble = |clause, message| Error {
+            control: control.to_string(),
+            line,
+            clause,
+            message,
+            counterexample: None,
+        };
+        self.state_bounds(solver, control, line)
+            .map_err(|error| trouble("V1", kernel_message(&error)))?;
+        match solver.decide_unreported(negated) {
+            None | Some(Decision::Refuted(_)) => Ok(false),
+            Some(Decision::Proved(certificate)) => self
+                .accept(solver, negated, control, line, clause, certificate)
+                .map(|()| true)
+                .map_err(|error| trouble("V1", kernel_message(&error))),
+            Some(Decision::Limit { steps }) => Err(trouble("J6", limit_message(steps, about))),
+            Some(Decision::Fault(fault)) => Err(trouble("M1", fault_message(&fault, about))),
+        }
     }
 
     /// Has the bounds proved that the names of the body have by now
@@ -148,6 +198,13 @@ impl Proofs {
     /// that name its lists, and the next body gets a kernel of its own.
     fn close_body(&mut self, solver: Solver) {
         self.bodies.push(solver);
+        self.kernel = Kernel::new();
+    }
+
+    /// Forgets the body that was being checked when it was refused.
+    fn drop_body(&mut self) {
+        let checked = self.bodies.len();
+        self.proved.retain(|proved| proved.body < checked);
         self.kernel = Kernel::new();
     }
 }
@@ -236,7 +293,8 @@ fn translate_opening(solver: &mut Solver, contents: &Type) -> LinearTerm {
     LinearTerm::var(id)
 }
 
-/// Checks every function, named boundary, and defined control of `program`.
+/// Checks every function, named boundary, and defined control of `program`,
+/// and then the policies in force (section 7.9).
 pub fn check(program: &Program) -> Result<CheckedProgram, Error> {
     let origins = &program.origins;
     let mut checked = check_named(program).map_err(|error| Error {
@@ -251,37 +309,12 @@ pub fn check(program: &Program) -> Result<CheckedProgram, Error> {
     Ok(checked)
 }
 
-/// The rules of section 7.9 are not written here yet, so a program with a
-/// policy in force is refused by the name of the first one.
-fn policies_not_checked(program: &Program) -> Result<(), Error> {
-    let required = program
-        .controls
-        .iter()
-        .find_map(|control| Some((&control.name, *control.satisfies.first()?)));
-    let kept = program
-        .resources
-        .iter()
-        .find_map(|resource| Some((&resource.name, *resource.keeps.first()?)));
-    let Some((of, policy)) = required.or(kept) else {
-        return Ok(());
-    };
-    Err(Error {
-        control: of.clone(),
-        line: 0,
-        clause: "PL6",
-        message: format!(
-            "the policy `{}` is in force, and the checker has no rule for policies yet",
-            program.policies[policy].name
-        ),
-        counterexample: None,
-    })
-}
-
 /// [`check`], with the names of the core in what it says.
 fn check_named(program: &Program) -> Result<CheckedProgram, Error> {
-    policies_not_checked(program)?;
-    let mut certificates = Proofs::default();
+    let policed = program.has_policies_in_force();
+    let mut certificates = Proofs::with_policies(policed);
     let mut warnings = Vec::new();
+    let mut bodies = policies::Bodies::of(program);
     for (id, function) in program.functions.iter().enumerate() {
         check_function(program, id, function, &mut certificates)?;
     }
@@ -296,8 +329,9 @@ fn check_named(program: &Program) -> Result<CheckedProgram, Error> {
             &mut warnings,
         )?;
         boundary_may_fault[bid] = may_fault;
+        bodies.boundary(&certificates);
     }
-    for control in &program.controls {
+    for (id, control) in program.controls.iter().enumerate() {
         if control.body.is_some() {
             check_control(
                 program,
@@ -306,6 +340,12 @@ fn check_named(program: &Program) -> Result<CheckedProgram, Error> {
                 &mut certificates,
                 &mut warnings,
             )?;
+            bodies.control(id, &certificates);
+        }
+    }
+    if policed {
+        for verdict in policies::check(program, &boundary_may_fault, &bodies, &mut certificates)? {
+            verdict.1?;
         }
     }
     Ok(CheckedProgram {
@@ -321,10 +361,14 @@ fn check_named(program: &Program) -> Result<CheckedProgram, Error> {
 /// ([T5]), so one that is refused does not hide the next. The functions and
 /// the named boundaries are checked first, as `check` does, and an error in
 /// one of them is the error of the whole.
+///
+/// The verdict on a policy is one on the control that it is required of. None
+/// is given where a body that the policy is checked in is refused by itself.
 pub fn check_each(program: &Program) -> Result<Vec<(String, Option<Error>)>, Error> {
-    policies_not_checked(program)?;
-    let mut certificates = Proofs::default();
+    let policed = program.has_policies_in_force();
+    let mut certificates = Proofs::with_policies(policed);
     let mut warnings = Vec::new();
+    let mut bodies = policies::Bodies::of(program);
     for (id, function) in program.functions.iter().enumerate() {
         check_function(program, id, function, &mut certificates)?;
     }
@@ -339,23 +383,45 @@ pub fn check_each(program: &Program) -> Result<Vec<(String, Option<Error>)>, Err
             &mut warnings,
         )?;
         boundary_may_fault[bid] = may_fault;
+        bodies.boundary(&certificates);
     }
-    let mut verdicts = Vec::new();
-    for control in &program.controls {
+    let mut verdicts: Vec<Option<Error>> = vec![None; program.controls.len()];
+    for (id, control) in program.controls.iter().enumerate() {
         if control.body.is_some() {
-            let mut certificates = Proofs::default();
+            if !policed {
+                // Nothing asks about the bodies before this one again.
+                certificates = Proofs::default();
+            }
             let verdict = check_control(
                 program,
                 control,
                 &boundary_may_fault,
                 &mut certificates,
                 &mut warnings,
-            )
-            .err();
-            verdicts.push((control.name.clone(), verdict));
+            );
+            match verdict {
+                Ok(()) => bodies.control(id, &certificates),
+                Err(error) => {
+                    certificates.drop_body();
+                    verdicts[id] = Some(error);
+                }
+            }
         }
     }
-    Ok(verdicts)
+    if policed {
+        for (id, verdict) in
+            policies::check(program, &boundary_may_fault, &bodies, &mut certificates)?
+        {
+            if let (None, Err(error)) = (&verdicts[id], verdict) {
+                verdicts[id] = Some(error);
+            }
+        }
+    }
+    let controls = program.controls.iter().zip(verdicts);
+    Ok(controls
+        .filter(|(control, _)| control.body.is_some())
+        .map(|(control, verdict)| (control.name.clone(), verdict))
+        .collect())
 }
 
 #[derive(Clone)]
@@ -3218,6 +3284,9 @@ struct CapturedInfo {
     /// What the callable parameters of the control captured stand for
     /// ([I8]).
     callables: Vec<Option<Given>>,
+    /// The hidden atom of each alternative, where policies are checked
+    /// ([PL1]).
+    atoms: Vec<Formula>,
 }
 
 #[derive(Clone)]
@@ -3256,8 +3325,12 @@ struct Leave {
     roots: Vec<Vec<(Formula, VarId)>>,
 }
 
+/// A statement by the body that it stands in and its position there.
+type StatementPlace = (BodyId, usize);
+
 /// A statement as the rules of a body read it.
 struct Point {
+    place: StatementPlace,
     line: u32,
     /// The selector `gᵢ` of the statement.
     guard: Formula,
@@ -3391,6 +3464,9 @@ struct BodyChecker<'a> {
     solver: Solver,
     /// BDD variable index for each `(SiteId, alternative_position)`.
     site_atoms: Vec<Vec<usize>>,
+    /// The same for each alternative of a capture, where policies are checked
+    /// ([PL1]).
+    capture_atoms: CaptureAtoms,
     /// `D(x)` for each `VarId` ([7.4]).
     defined: Vec<Formula>,
     /// `M(x)` for each `VarId` ([7.4]).
@@ -3464,18 +3540,6 @@ struct BodyChecker<'a> {
 }
 
 impl<'a> BodyChecker<'a> {
-    fn note_trouble(&mut self, clause: &'static str, message: String) {
-        if self.trouble.is_none() {
-            self.trouble = Some(Error {
-                control: self.owner_name.clone(),
-                line: self.at_line,
-                clause,
-                message,
-                counterexample: None,
-            });
-        }
-    }
-
     /// The result of checking the body, unless a question got no verdict.
     fn settle<T>(&mut self, result: Result<T, Error>) -> Result<T, Error> {
         match self.trouble.take() {
@@ -3484,46 +3548,17 @@ impl<'a> BodyChecker<'a> {
         }
     }
 
-    /// Whether `negated` has no model under what the body states. A yes is
-    /// validated by the kernel and recorded, as every entailment is ([V1]).
-    /// Without a verdict the answer is no, and the trouble is noted.
+    /// [`Proofs::has_no_model`] for the body being checked. Without a verdict
+    /// the answer is no, and the trouble is noted.
     fn has_no_model(&mut self, negated: Formula, clause: &'static str, about: &str) -> bool {
-        let (control, line) = (&self.owner_name, self.at_line);
-        let bounds = self
+        let at = (self.owner_name.as_str(), self.at_line);
+        let answer = self
             .certificates
-            .state_bounds(&mut self.solver, control, line);
-        if let Err(kernel_err) = bounds {
-            self.note_trouble("V1", kernel_message(&kernel_err));
-            return false;
-        }
-        let Some(decision) = self.solver.decide_unreported(negated) else {
-            return false;
-        };
-        match decision {
-            Decision::Proved(cert) => match self.certificates.accept(
-                &self.solver,
-                negated,
-                &self.owner_name,
-                self.at_line,
-                clause,
-                cert,
-            ) {
-                Ok(()) => true,
-                Err(kernel_err) => {
-                    self.note_trouble("V1", kernel_message(&kernel_err));
-                    false
-                }
-            },
-            Decision::Refuted(_) => false,
-            Decision::Limit { steps } => {
-                self.note_trouble("J6", limit_message(steps, about));
-                false
-            }
-            Decision::Fault(fault) => {
-                self.note_trouble("M1", fault_message(&fault, about));
-                false
-            }
-        }
+            .has_no_model(&mut self.solver, negated, at, clause, about);
+        answer.unwrap_or_else(|trouble| {
+            self.trouble.get_or_insert(trouble);
+            false
+        })
     }
 
     fn atom(&mut self, site: SiteId, alt_pos: usize) -> Formula {
@@ -3531,25 +3566,19 @@ impl<'a> BodyChecker<'a> {
         self.solver.bdd.variable(var)
     }
 
-    fn selector(&mut self, sel: &Selector) -> Formula {
-        match sel {
-            Selector::Top => bdd::TRUE,
-            Selector::Atom(site, alt_pos) => self.atom(*site, *alt_pos),
-            Selector::Not(inner) => {
-                let f = self.selector(inner);
-                self.solver.bdd.not(f)
-            }
-            Selector::And(l, r) => {
-                let fl = self.selector(l);
-                let fr = self.selector(r);
-                self.solver.bdd.and(fl, fr)
-            }
-            Selector::Or(l, r) => {
-                let fl = self.selector(l);
-                let fr = self.selector(r);
-                self.solver.bdd.or(fl, fr)
-            }
+    /// Ends the check of the body, and keeps what the later checks read of
+    /// it.
+    fn close(self) {
+        let certificates = self.certificates;
+        if certificates.policed {
+            let kept = policies::Kept {
+                site_atoms: self.site_atoms,
+                capture_atoms: self.capture_atoms,
+                visible: self.stmt_visible,
+            };
+            certificates.kept.insert(certificates.bodies.len(), kept);
         }
+        certificates.close_body(self.solver);
     }
 
     fn alloc_var_term(&mut self, var: VarId) -> TermId {
@@ -5089,7 +5118,7 @@ impl<'a> BodyChecker<'a> {
             }
             let has_impossible = statements.iter().any(|s| {
                 if matches!(s.command, Command::Impossible) {
-                    let sel = self.selector(&s.selector);
+                    let sel = selector(&mut self.solver, &self.site_atoms, &s.selector);
                     self.solver.bdd.implies(atom, sel) == bdd::TRUE
                 } else {
                     false
@@ -5230,7 +5259,7 @@ impl<'a> BodyChecker<'a> {
             .collect();
         for (stmt_idx, statement) in statements.iter().enumerate() {
             self.at_line = statement.line;
-            let guard = self.selector(&statement.selector);
+            let guard = selector(&mut self.solver, &self.site_atoms, &statement.selector);
             // [K2]: Rᵢ = Lᵢ ∧ gᵢ
             let reach = self.solver.bdd.and(live, guard);
             let (env, visible) = self.current_env();
@@ -5238,6 +5267,7 @@ impl<'a> BodyChecker<'a> {
             self.stmt_visible
                 .insert((body_id, stmt_idx), visible.clone());
             let at = Point {
+                place: (body_id, stmt_idx),
                 line: statement.line,
                 guard,
                 reach,
@@ -6131,6 +6161,18 @@ impl<'a> BodyChecker<'a> {
         let tid = self.alloc_var_term(var);
         self.set_version(var, at.reach, tid);
         self.bound_on(var, at.reach);
+        let atoms = self.capture_atoms.get(&at.place).cloned();
+        let atoms: Vec<Formula> = atoms
+            .into_iter()
+            .flatten()
+            .map(|var| self.solver.bdd.variable(var))
+            .collect();
+        // [PL1], [K4]: one alternative at most, and only where it runs.
+        for &atom in &atoms {
+            let runs = self.solver.bdd.implies(atom, at.reach);
+            self.solver.add_structure(runs);
+        }
+        self.exclude_each_other(&atoms);
         self.captured.entry(var).or_default().push((
             at.reach,
             CapturedInfo {
@@ -6138,6 +6180,7 @@ impl<'a> BodyChecker<'a> {
                 old_args,
                 post_args,
                 callables,
+                atoms,
             },
         ));
         Ok(Flow::On)
@@ -6811,6 +6854,10 @@ impl<'a> BodyChecker<'a> {
                 let g = self.solver.bdd.and(*cap_guard, atom);
                 if g == bdd::FALSE {
                     continue;
+                }
+                if let Some(&hidden) = info.atoms.get(arm.alternative) {
+                    let same = self.solver.bdd.implies(g, hidden);
+                    self.solver.add_structure(same);
                 }
                 match &info.operation {
                     Operation::Control(cid)
@@ -7871,20 +7918,103 @@ fn history_site_order(body: &ControlBody) -> Vec<SiteId> {
     order
 }
 
-fn solver_for_control_body(program: &Program, body: &ControlBody) -> (Solver, Vec<Vec<usize>>) {
+/// The captures of `body`, each with the next site of its block after it: the
+/// site that decides the outcome, as a rule. The hidden atoms of a capture stand
+/// before those of this site in the order of the history atoms, since what ties
+/// the two would make a diagram grow that has them far apart (RC44).
+fn captures_before(body: &ControlBody) -> (Vec<Vec<StatementPlace>>, Vec<StatementPlace>) {
+    let mut before = vec![Vec::new(); body.sites.len()];
+    let mut last = Vec::new();
+    for (id, block) in body.bodies.iter().enumerate() {
+        let mut open = Vec::new();
+        for (index, statement) in block.statements.iter().enumerate() {
+            match &statement.command {
+                Command::Capture { .. } => open.push((id, index)),
+                Command::Test { site, .. }
+                | Command::Decide { site, .. }
+                | Command::First { site, .. }
+                | Command::Loop { site, .. }
+                | Command::Boundary { site, .. } => before[*site].append(&mut open),
+                _ => {}
+            }
+        }
+        last.append(&mut open);
+    }
+    (before, last)
+}
+
+/// The history atoms of the alternatives of each capture of a body ([PL1]).
+type CaptureAtoms = BTreeMap<StatementPlace, Vec<usize>>;
+
+fn solver_for_control_body(
+    program: &Program,
+    body: &ControlBody,
+    policed: bool,
+) -> (Solver, Vec<Vec<usize>>, CaptureAtoms) {
     let mut history_names = Vec::new();
     let mut site_atoms = vec![Vec::new(); body.sites.len()];
+    let mut capture_atoms = CaptureAtoms::new();
+    let (before, last) = if policed {
+        captures_before(body)
+    } else {
+        (vec![Vec::new(); body.sites.len()], Vec::new())
+    };
+    let mut hide = |place: &StatementPlace, history_names: &mut Vec<(String, String)>| {
+        let Command::Capture { var, operation, .. } =
+            &body.bodies[place.0].statements[place.1].command
+        else {
+            unreachable!("the place of a capture");
+        };
+        let name = &body.vars[*var].name;
+        let contract = operation.contract(program);
+        let first = history_names.len();
+        history_names.extend(contract.into_iter().map(|alt| (name.clone(), alt.name)));
+        capture_atoms.insert(*place, (first..history_names.len()).collect());
+    };
     for id in history_site_order(body) {
+        for place in &before[id] {
+            hide(place, &mut history_names);
+        }
         let site = &body.sites[id];
         for alt in &site.alternatives {
             site_atoms[id].push(history_names.len());
             history_names.push((site.name.clone(), alt.clone()));
         }
     }
-    let report_order = site_atoms.iter().flatten().copied().collect();
+    for place in &last {
+        hide(place, &mut history_names);
+    }
+    let mut report_order: Vec<usize> = Vec::with_capacity(history_names.len());
+    for (captures, atoms) in before.iter().zip(&site_atoms) {
+        report_order.extend(captures.iter().flat_map(|place| &capture_atoms[place]));
+        report_order.extend(atoms);
+    }
+    report_order.extend(last.iter().flat_map(|place| &capture_atoms[place]));
     let mut solver = Solver::with_history_order(history_names, report_order);
     register_program_structs(program, &mut solver);
-    (solver, site_atoms)
+    (solver, site_atoms, capture_atoms)
+}
+
+/// The formula of a selector over the history atoms of the sites.
+fn selector(solver: &mut Solver, site_atoms: &[Vec<usize>], sel: &Selector) -> Formula {
+    match sel {
+        Selector::Top => bdd::TRUE,
+        Selector::Atom(site, alt_pos) => solver.bdd.variable(site_atoms[*site][*alt_pos]),
+        Selector::Not(inner) => {
+            let f = selector(solver, site_atoms, inner);
+            solver.bdd.not(f)
+        }
+        Selector::And(l, r) => {
+            let fl = selector(solver, site_atoms, l);
+            let fr = selector(solver, site_atoms, r);
+            solver.bdd.and(fl, fr)
+        }
+        Selector::Or(l, r) => {
+            let fl = selector(solver, site_atoms, l);
+            let fr = selector(solver, site_atoms, r);
+            solver.bdd.or(fl, fr)
+        }
+    }
 }
 
 fn check_boundary(
@@ -7895,7 +8025,8 @@ fn check_boundary(
     warnings: &mut Vec<crate::surface::Warning>,
 ) -> Result<bool, Error> {
     // 1. Check `B₁` (`boundary.body`) with `permits_faults = true` and `retains` checked ([F6]).
-    let (solver1, site_atoms1) = solver_for_control_body(program, &boundary.body);
+    let (solver1, site_atoms1, capture_atoms1) =
+        solver_for_control_body(program, &boundary.body, certificates.policed);
     let var_count1 = boundary.body.vars.len();
     let constants1 = find_constant_locals(program, &boundary.body, boundary.parameters.len());
     let mut checker1 = BodyChecker {
@@ -7909,6 +8040,7 @@ fn check_boundary(
         asked_again: asked_again(program, &boundary.body),
         solver: solver1,
         site_atoms: site_atoms1,
+        capture_atoms: capture_atoms1,
         defined: vec![bdd::FALSE; var_count1],
         moved: vec![bdd::FALSE; var_count1],
         versions: vec![Vec::new(); var_count1],
@@ -7951,12 +8083,12 @@ fn check_boundary(
         .and_then(|()| checker1.check_loans());
     checker1.settle(result)?;
     let work_can_fault = checker1.work_can_fault;
-    let solver1 = checker1.solver;
-    certificates.close_body(solver1);
+    checker1.close();
 
     // 2. Check `B₂` (`boundary.contingency`) with `retains` + `message` bound ([F6]).
     let cont_param_count = boundary.retains.len() + 1;
-    let (solver2, site_atoms2) = solver_for_control_body(program, &boundary.contingency);
+    let (solver2, site_atoms2, capture_atoms2) =
+        solver_for_control_body(program, &boundary.contingency, certificates.policed);
     let var_count2 = boundary.contingency.vars.len();
     let constants2 = find_constant_locals(program, &boundary.contingency, cont_param_count);
     let mut checker2 = BodyChecker {
@@ -7975,6 +8107,7 @@ fn check_boundary(
         asked_again: asked_again(program, &boundary.contingency),
         solver: solver2,
         site_atoms: site_atoms2,
+        capture_atoms: capture_atoms2,
         defined: vec![bdd::FALSE; var_count2],
         moved: vec![bdd::FALSE; var_count2],
         versions: vec![Vec::new(); var_count2],
@@ -8024,8 +8157,7 @@ fn check_boundary(
         .and_then(|()| checker2.check_loans());
     checker2.settle(result)?;
     let can_fault = checker2.boundary_can_fault;
-    let solver2 = checker2.solver;
-    certificates.close_body(solver2);
+    checker2.close();
     Ok(can_fault)
 }
 
@@ -8037,7 +8169,8 @@ fn check_control(
     warnings: &mut Vec<crate::surface::Warning>,
 ) -> Result<(), Error> {
     let body = control.body.as_ref().expect("a defined control");
-    let (solver, site_atoms) = solver_for_control_body(program, body);
+    let (solver, site_atoms, capture_atoms) =
+        solver_for_control_body(program, body, certificates.policed);
     let var_count = body.vars.len();
     let constants = find_constant_locals(program, body, control.parameters.len());
 
@@ -8052,6 +8185,7 @@ fn check_control(
         asked_again: asked_again(program, body),
         solver,
         site_atoms,
+        capture_atoms,
         defined: vec![bdd::FALSE; var_count],
         moved: vec![bdd::FALSE; var_count],
         versions: vec![Vec::new(); var_count],
@@ -8108,8 +8242,7 @@ fn check_control(
         .check_body(0, bdd::TRUE, false)
         .and_then(|()| checker.check_loans());
     checker.settle(result)?;
-    let solver = checker.solver;
-    certificates.close_body(solver);
+    checker.close();
     Ok(())
 }
 

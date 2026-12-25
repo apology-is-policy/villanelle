@@ -48,12 +48,24 @@ enum Given {
 /// by its closed instances (section 4.3 of the core); the program itself
 /// where none has one.
 pub fn closed(program: &Program) -> Cow<'_, Program> {
+    closed_with_templates(program).0
+}
+
+/// [`closed`], and for each control of the closed program the control of
+/// `program` that it is, or that it is an instance of. The two have the same
+/// sites and the same statements in the same places.
+pub(crate) fn closed_with_templates(program: &Program) -> (Cow<'_, Program>, Vec<ControlId>) {
+    let mut templates: Vec<ControlId> = (0..program.controls.len()).collect();
     if !program.controls.iter().any(Control::takes_callable) {
-        return Cow::Borrowed(program);
+        return (Cow::Borrowed(program), templates);
     }
     let mut closer = Closer::new(program);
     closer.close();
-    Cow::Owned(closer.out)
+    templates.resize(closer.out.controls.len(), 0);
+    for ((template, _), instance) in closer.instances {
+        templates[instance] = template;
+    }
+    (Cow::Owned(closer.out), templates)
 }
 
 /// What the callable parameters of the instance being written stand for.
