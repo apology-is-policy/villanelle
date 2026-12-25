@@ -3956,6 +3956,19 @@ tree as well, run a program and its mutant as their trees resolve, and
 check the text of the mutant; the programs of their seeds are among those
 50,000.
 
+**RG23. No run of a generated program had a fault of the host.** *Open; closed for
+policies.* Found on 25 December 2026 in a sample of refused policies: `e1 ▸ fault → ⊥`
+was never broken where `e1` is an operation of the host that `faults`. The generator
+declares such operations in a fifth to a third of the programs of slices 2 to 5, and the
+host that draws the answers (`host::Seeded`) completes every call. So no campaign has
+compared the oracle with the erased semantics or with compiled code on such a fault, nor
+held the checker to one. Tests by hand do (`checked_host_fault_run.core` and
+`checked_host_fault_await.core` in `v2/tests/slice4`, `v2/tests/backend_slice4.rs`), and `fault`
+statements are generated. `Seeded::faulting` faults at one call in four of such an operation, and the
+campaign of policies uses it (`a_fault_of_the_host_breaks_a_policy`,
+`v2/tests/generated_policies.rs`). Owed: the same in the other campaigns, whose
+reports all change with it.
+
 ## 5. Checker (`check.rs`, `facts.rs`, `kernel.rs`, `bdd.rs`)
 
 Each program below is accepted by `vn2 check` and stuck in the oracle.
@@ -9065,6 +9078,7 @@ A finding is closed here with the date and the test that holds it.
 | RG20 | Closed 15 December 2026. `host::ValueDraw::value` had no arm for a cell and gave every type without one the integer 0: a run of a control with a cell of a vector among its parameters was no execution (36 findings in each of the ten programs with cells among seeds 1 to 40 of slice 5), and a cell of a number always held 0. A cell is drawn as a value of what it holds, and the match names the types of its last arm. `a_run_is_given_cells_that_hold_values_of_their_types_rg20` (`v2/tests/generated_cells.rs`), which an arm that gives 0 fails (section 4) |
 | RG21 | Closed 15 December 2026, in three steps: the two interpreters and the directives (`Run.left`, `leaves (v̄)`, core sections 6.11 and 8, oracle section 16.224; `v2/tests/left_behind.rs`), compiled runs (the `LEFT` line of the native harness, `NativeRunSpec::leaves`, oracle section 16.225; `v2/tests/left_behind_native.rs`), and the audits, which count a run of a mutant as differing where it leaves another list than the program's run (oracle section 16.226; the module test of `audit.rs`, and `the_audit_says_what_the_runs_of_its_mutants_leave` and `the_command_prints_what_the_runs_of_its_mutants_leave` in `v2/tests/audit.rs`). As found: a run is compared by its end and its events, so what a control leaves behind a borrowed argument of the entry is seen by no run: two controls that differ only in a write through `&~τ` are the same to `vn2 test`, to the campaigns and to the audit, which drew a mutant without the push of `append_shared` that differed on none of 3,072 runs. The four controls that a program with cells declares give back what they wrote. The draws of the 300 explained mutants of slices 3 to 5, run again, are the same mutant by mutant, and no run of them differs from its program's in what it leaves alone. Not looked at: whether what a generated run leaves is what its program should leave (section 4) |
 | RG22 | Closed 16 December 2026. A campaign made the mutants of the generated tree, and resolved, ran and checked the tree that its text reads back to; a first draft of the generator wrote `await next(u)` in a form that prints as the reader's and does not resolve, and every mutant of such a program was counted as refused with no finding (all 334 of seed 3 of slice 5). The campaign asks that the generated tree have the shape of its reading, lines aside (`fuzz::shape`); a tree that has another is a finding of the kind `reader`. `a_generated_tree_that_is_not_the_tree_its_text_reads_back_to_is_a_finding_rg22` (`v2/src/fuzz.rs`; section 4) |
+| RG23 | Open since 25 December 2026, and closed for the campaign of policies. The host of the generated programs never faulted, so no other campaign has a run in which an operation of the host faults (section 4). |
 | RB1 | Closed 23 November 2026. `checked_core_programs_of_slice_two_run_natively_as_the_oracle_does` (`v2/tests/backend_slice2.rs`) compiles the files of `v2/tests/slice2/` that the checker accepts whole, `erased_nested_ownership.core` and `checked_faults_and_boundaries.core`, and compares the 36 runs of their directives with the oracle at `-O0` and `-O2`, end and trace; 19 of them differed before. `vn2 fuzz --slice 2 --native` gave no difference on 300 programs |
 | RB2 | Closed 23 November 2026 (with RO4). The controls `retries` and `collects` of `checked_faults_and_boundaries.core`, in the same test |
 | RB3 | Closed 23 November 2026. The controls `passes_on`, `keeps_message`, `faults_again`, `retries_with_text` and `supervises` of the same file, whose messages own memory, in the same test |

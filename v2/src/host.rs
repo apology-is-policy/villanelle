@@ -1003,6 +1003,8 @@ pub struct Seeded<'a> {
     /// Whether it leaves values of its own behind the arguments lent
     /// exclusively, now and then.
     writes: bool,
+    /// Whether it faults now and then where an operation may.
+    faults: bool,
     /// The turn from which it cancels the root of the innermost run, if it
     /// does ([E-Cancel]), and whether it has.
     cancel_at: Option<u64>,
@@ -1018,6 +1020,7 @@ impl<'a> Seeded<'a> {
             rng: Rng::new(seed),
             next_res: 0,
             writes: false,
+            faults: false,
             cancel_at: None,
             cancelled: false,
         }
@@ -1043,6 +1046,15 @@ impl<'a> Seeded<'a> {
         Seeded {
             cancel_at,
             ..Seeded::writing(program, seed)
+        }
+    }
+
+    /// The same host, which faults at one call in four of an operation that
+    /// may fault.
+    pub fn faulting(self) -> Seeded<'a> {
+        Seeded {
+            faults: true,
+            ..self
         }
     }
 
@@ -1302,6 +1314,12 @@ impl Host for Seeded<'_> {
         } else {
             self.rng.fork()
         };
+        if self.faults && control.faults && rng.chance(1, 4) {
+            return Ok(Answer {
+                completion: Completion::Fault("drawn".to_string()),
+                writes: Vec::new(),
+            });
+        }
         let count = control.contract.len();
         let start = rng.index(count);
         // A value drawn within the plain bounds of a condition most often

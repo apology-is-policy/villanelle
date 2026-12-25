@@ -25305,6 +25305,9 @@ made **stricter** at one place, four times. The checker is asked about the first
   (`policy-code`);
 - the program with the policy reads back to its own text (`reader`).
 
+Since the same evening the host of these runs faults at one call in four of an operation that may (`Seeded::faulting`). Before that it
+never did, here and in every other campaign (RG23 of the [review](review.md)), and `fault → ⊥` was never seen broken by the host.
+
 A policy that is refused though no run breaks it is counted and is no finding. It can hold and be refused, as section 7.9 of the core
 says, or be broken by a run that was not tried.
 

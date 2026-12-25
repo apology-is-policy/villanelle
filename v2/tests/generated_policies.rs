@@ -64,6 +64,19 @@ fn the_checker_refuses_each_policy_that_a_run_breaks() {
     }
 }
 
+/// The host of these runs faults now and then where an operation may, and a
+/// line `fault → ⊥` is broken by that alone in the first two programs.
+#[test]
+fn a_fault_of_the_host_breaks_a_policy() {
+    for (slice, seed) in [(3, 34), (4, 42), (2, 54)] {
+        let counts = campaign(slice, seed, 1);
+        assert!(counts.host_faults >= 10, "{counts:#?}");
+        let broken = counts.broken + counts.refused_broken;
+        assert!(broken >= 3, "{counts:#?}");
+        assert_eq!(counts.refused, counts.refused_broken, "{counts:#?}");
+    }
+}
+
 /// A policy of a program is a function of the seed.
 #[test]
 fn one_seed_gives_one_policy() {

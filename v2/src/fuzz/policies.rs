@@ -19,7 +19,7 @@
 use super::{Checked, Finding, FindingLanguage, Options, Report, checker_that, configs, host_of};
 use crate::check::CheckedProgram;
 use crate::generate::entry_runs;
-use crate::host::Arithmetic;
+use crate::host::{Arithmetic, Completion};
 use crate::oracle::{self, Config, End, Stuck, Value};
 use crate::rng::{Rng, mix};
 use crate::syntax::{
@@ -65,8 +65,10 @@ pub struct Counts {
     pub accepted_with_tasks: u64,
     /// The search gave no verdict.
     pub limited: u64,
-    /// The runs of the oracle under a policy.
+    /// The runs of the oracle under a policy, and those in which an operation
+    /// of the host faulted.
     pub runs: u64,
+    pub host_faults: u64,
     /// What the tables of the accepted policies have: beginnings after the
     /// first, silent bodies, loops, and boundaries whose work can fault.
     pub entered: u64,
@@ -221,7 +223,7 @@ struct Trial {
 
 impl Trial {
     fn run(&self, program: &Program, slice: u8) -> oracle::Run {
-        let mut host = Arithmetic(host_of(program, self.host, slice));
+        let mut host = Arithmetic(host_of(program, self.host, slice).faulting());
         oracle::run(
             program,
             &self.entry,
@@ -532,6 +534,9 @@ impl Subject<'_> {
         for trial in trials {
             counts.runs += 1;
             let run = trial.run(program, self.options.slice);
+            let mut trace = run.trace.iter();
+            let faults = |event: &oracle::Event| matches!(event.completion, Completion::Fault(_));
+            counts.host_faults += u64::from(trace.any(faults));
             if let End::Stuck(stuck) = &run.end
                 && stuck.state == 11
             {
@@ -727,13 +732,14 @@ pub(super) fn try_seed(seed: u64, options: &Options, report: &mut Report) {
 impl Counts {
     pub(super) fn summary(&self) -> String {
         format!(
-            "{} programs with a policy, {} without a control for one, {} runs under a policy\n\
+            "{} programs with a policy, {} without a control for one, {} runs under a policy ({} with a fault of the host)\n\
              {} policies: {} broken by a run and refused, {} accepted ({} of them forbid something, and a task runs under {}), {} refused that no first run breaks ({} of them broken by a further run), {} refused for a task, {} without a verdict\n\
              of the policies weakened until every first run keeps them, {} accepted and {} refused ({} of them broken by a further run)\n\
              the accepted ones enter {} bodies, {} silent ones, {} loops and {} lexical boundaries\n",
             self.programs,
             self.without,
             self.runs,
+            self.host_faults,
             self.policies,
             self.broken,
             self.accepted,
