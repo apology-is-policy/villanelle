@@ -2231,3 +2231,27 @@ fn a_map_draws_its_larger_part_from_a_source_of_its_own_rg17() {
     }
     assert_eq!((long, trees), (100, 59));
 }
+
+/// RG23: in one host of two of a generated program an operation that may fault
+/// does now and then, in the runs of the program, in those of its mutants and in
+/// the compiled ones. Without that no run of a campaign showed what follows
+/// a fault of the host: the boundary that takes it, the releases on the
+/// way, and the end of the run where nothing takes it. The other hosts
+/// answer as a host without faults does. Needs `clang`.
+#[test]
+fn an_operation_of_the_host_faults_in_the_campaigns_rg23() {
+    for slice in 2..=5 {
+        let options = fuzz::Options {
+            slice,
+            ..fuzz::Options::default()
+        };
+        let report = fuzz::campaign_without_checker(1, 60, &options);
+        assert!(report.findings.is_empty(), "{:#?}", report.findings);
+        assert!(
+            report.host_faults >= 20,
+            "slice {slice}: {}",
+            report.host_faults
+        );
+        assert!(report.host_faults < report.runs / 2, "slice {slice}");
+    }
+}

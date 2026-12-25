@@ -30,7 +30,7 @@ use crate::erased;
 use crate::generate::{
     Coverage, entry_runs, valid, valid_borrows, valid_breadth, valid_data, valid_tasks,
 };
-use crate::host::{Arithmetic, Completion, Seeded};
+use crate::host::{Answer, Arithmetic, Completion, Seeded};
 use crate::int::Int;
 use crate::mutate::{Kind, mutate};
 use crate::oracle::{self, Config, End, HOST_SCOPE, RuntimeStep, Value};
@@ -137,6 +137,9 @@ pub struct Report {
     pub terminated: u64,
     /// The runs in which the host cancelled the root of a run ([E-Cancel]).
     pub cancelled_roots: u64,
+    /// The runs in which an operation of the host faulted ([E-Extern],
+    /// [E-AwaitHost]; RG23).
+    pub host_faults: u64,
     /// The runs whose observation depends on the ready task that the host
     /// chose at a turn, and those whose observation depends on the waiting
     /// operation it chose to complete ([`depends_on_order`]).
@@ -179,6 +182,9 @@ pub struct Report {
     /// Of the compiled runs that end as the oracle's, those that end
     /// `deadlocked` ([E-Rest]).
     pub native_deadlocked: u64,
+    /// Of the compiled runs that end as the oracle's, those in which an
+    /// operation of the host faulted (RG23).
+    pub native_host_faults: u64,
     /// Of the compiled runs that end as the oracle's, those given a map of
     /// more than one leaf of the native harness by an entry argument or an
     /// answer of the host, and those given one that the harness holds as a
@@ -548,6 +554,7 @@ pub fn one_of(seed: u64, tree: crate::syntax::Program, options: &Options, report
                 if host.0.cancelled() {
                     report.cancelled_roots += 1;
                 }
+                report.host_faults += u64::from(host_faulted(&outcome.answers));
                 let order = depends_on_order(&program, &entry, &arguments, &outcome, &config);
                 report.turn_dependent += u64::from(order.turns);
                 report.waiting_dependent += u64::from(order.waiting);
@@ -768,6 +775,7 @@ pub fn one_of(seed: u64, tree: crate::syntax::Program, options: &Options, report
                             u64::from(matches!(native_end, erased::End::Exhausted));
                         report.native_deadlocked +=
                             u64::from(matches!(native_end, erased::End::Deadlocked));
+                        report.native_host_faults += u64::from(host_faulted(&spec.answers));
                         // A run that leaves another list than the oracle's
                         // does not end as the oracle's (`NativeRunSpec::leaves`).
                         if matches!(
@@ -922,15 +930,30 @@ impl Report {
 
 /// The host of the runs of a program of `slice`. From slice 3 on it writes
 /// behind the arguments lent exclusively too, and from slice 4 on it
-/// cancels the root of a run now and then.
+/// cancels the root of a run now and then. One host in two faults now and
+/// then where an operation may (RG23). Which one does is drawn apart from
+/// the answers, so the other half gives the runs that a host without faults
+/// gives, and they get as far as those do.
 pub fn host_of(program: &crate::typed::Program, seed: u64, slice: u8) -> Seeded<'_> {
-    if slice >= 4 {
+    let host = if slice >= 4 {
         Seeded::tasking(program, seed)
     } else if slice >= 3 {
         Seeded::writing(program, seed)
     } else {
         Seeded::new(program, seed)
+    };
+    if Rng::new(mix(&[seed, 0x6661756c74])).chance(1, 2) {
+        host.faulting()
+    } else {
+        host
     }
+}
+
+/// Whether one of the answers that a host gave is a fault.
+fn host_faulted(answers: &[(String, Answer)]) -> bool {
+    answers
+        .iter()
+        .any(|(_, answer)| matches!(answer.completion, Completion::Fault(_)))
 }
 
 /// Counts the places that a host lent in `value`, a payload value, by the
@@ -1128,6 +1151,12 @@ impl Report {
                 self.cancelled_roots
             ));
         }
+        if self.host_faults > 0 {
+            out.push_str(&format!(
+                "an operation of the host faulted in {} of the runs\n",
+                self.host_faults
+            ));
+        }
         if self.capacity_runs > 0 {
             out.push_str(&format!(
                 "{} of the runs have a capacity, and {} end `exhausted`\n",
@@ -1177,6 +1206,12 @@ impl Report {
                 out.push_str(&format!(
                     "{} of the compiled runs end `deadlocked`\n",
                     self.native_deadlocked
+                ));
+            }
+            if self.native_host_faults > 0 {
+                out.push_str(&format!(
+                    "an operation of the host faulted in {} of the compiled runs\n",
+                    self.native_host_faults
                 ));
             }
             if self.native_lent_runs > 0 {
