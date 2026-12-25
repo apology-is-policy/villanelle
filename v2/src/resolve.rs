@@ -21,6 +21,8 @@ use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 
+mod policies;
+
 /// The same name can stand for both a type and an operation.
 /// `Data` names a struct or variant, with its constructor
 /// where argument types determine a variant's instance [U24].
@@ -6790,6 +6792,8 @@ pub(crate) fn resolve_noting<'a>(
             syntax::Declaration::Boundary(b) => source_boundaries.push(b),
             syntax::Declaration::Function(f) => source_functions.push(f),
             syntax::Declaration::Control(c) => source_controls.push(c),
+            // They name controls, and are read once those are.
+            syntax::Declaration::Policy(_) | syntax::Declaration::Require(_) => {}
         }
     }
 
@@ -6869,6 +6873,7 @@ pub(crate) fn resolve_noting<'a>(
             name: r.name.clone(),
             on_fault_release: r.on_fault_release,
             kind: r.kind,
+            keeps: Vec::new(),
         });
     }
     // The reader has refused a second outcome of one name ([G2]).
@@ -7332,6 +7337,7 @@ pub(crate) fn resolve_noting<'a>(
             precondition: None,
             contract,
             uses: control.uses.clone(),
+            satisfies: Vec::new(),
             body: None,
         });
     }
@@ -7598,7 +7604,7 @@ pub(crate) fn resolve_noting<'a>(
                                 op: BuiltinOp::Emit,
                                 ..
                             } => {
-                                let effect = "console.write".to_owned();
+                                let effect = BuiltinOp::EMIT_EFFECT.to_owned();
                                 if !uses.contains(&effect) {
                                     uses.push(effect);
                                 }
@@ -7712,10 +7718,11 @@ pub(crate) fn resolve_noting<'a>(
     }
     // The lambdas follow the declared functions ([W15], section 4.3).
     functions.extend(globals.lambdas.take());
-    let program = Program {
+    let mut resolved = Program {
         structs: globals.structs,
         variants: globals.variants,
         resources: globals.resources,
+        policies: Vec::new(),
         outcomes: globals.outcomes,
         boundaries,
         functions,
@@ -7725,8 +7732,9 @@ pub(crate) fn resolve_noting<'a>(
         process_statuses: Default::default(),
         guarded_merges: Default::default(),
     };
-    check_control_operands(&program, &source_controls, at)?;
-    Ok(program)
+    check_control_operands(&resolved, &source_controls, at)?;
+    policies::read(&mut resolved, &program.declarations, at)?;
+    Ok(resolved)
 }
 
 /// [W14]: a control given for a callable parameter is pure ([I10]), which

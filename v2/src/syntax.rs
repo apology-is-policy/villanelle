@@ -23,6 +23,25 @@ pub enum Declaration {
     Boundary(BoundaryDecl),
     Function(Function),
     Control(Control),
+    Policy(PolicyDecl),
+    Require(RequireDecl),
+}
+
+impl Declaration {
+    /// The name that it declares, or the control that a requirement is of.
+    pub fn name(&self) -> &str {
+        match self {
+            Declaration::Struct(declared) => &declared.name,
+            Declaration::Variant(declared) => &declared.name,
+            Declaration::Outcome(declared) => &declared.name,
+            Declaration::Resource(declared) => &declared.name,
+            Declaration::Boundary(declared) => &declared.name,
+            Declaration::Function(declared) => &declared.name,
+            Declaration::Control(declared) => &declared.name,
+            Declaration::Policy(declared) => &declared.name,
+            Declaration::Require(require) => &require.control,
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -75,6 +94,75 @@ pub struct ResourceDecl {
     /// bound names a kind ([T1a]). No program writes one, and it is only
     /// checked.
     pub kind: Kind,
+    /// The policies that each resource of the type keeps ([W21]).
+    pub keeps: Vec<String>,
+    pub line: u32,
+}
+
+/// `policy p {…}`, or `policy p(x : R) {…}` with a subject ([W19], [W21]).
+#[derive(Clone, Debug)]
+pub struct PolicyDecl {
+    pub name: String,
+    pub public: bool,
+    /// The name of the subject and its resource type.
+    pub subject: Option<(String, String)>,
+    /// The states, the first one first.
+    pub states: Vec<PolicyState>,
+    pub line: u32,
+}
+
+#[derive(Clone, Debug)]
+pub struct PolicyState {
+    pub name: String,
+    pub lines: Vec<PolicyLine>,
+    pub line: u32,
+}
+
+#[derive(Clone, Debug)]
+pub struct PolicyLine {
+    pub rule: PolicyRule,
+    pub line: u32,
+}
+
+#[derive(Clone, Debug)]
+pub enum PolicyRule {
+    /// `v → ⊥`: the operation may neither begin nor complete.
+    Forbidden(PolicyEvent),
+    /// `v ▸ a → q │ …`: where each alternative leads.
+    Steps(PolicyEvent, Vec<PolicyStep>),
+    /// `uses ε → ⊥`.
+    Effect(String),
+    /// `■ → ⊥`, or `■ a → ⊥`.
+    Exit(Option<String>),
+}
+
+/// The operation of a line: `f`, or `f([y :] x)` in a policy with a subject.
+#[derive(Clone, Debug)]
+pub struct PolicyEvent {
+    pub operation: String,
+    pub subject: Option<PolicySubject>,
+}
+
+/// `(x)` or `(y : x)`: the subject, and the parameter that it is given in.
+#[derive(Clone, Debug)]
+pub struct PolicySubject {
+    pub parameter: Option<String>,
+    pub name: String,
+}
+
+#[derive(Clone, Debug)]
+pub struct PolicyStep {
+    /// An alternative of the operation, or `fault`, which is no name.
+    pub alternative: String,
+    /// The state that follows; `None` is `⊥`.
+    pub target: Option<String>,
+}
+
+/// `require f satisfies p̄` ([W20]).
+#[derive(Clone, Debug)]
+pub struct RequireDecl {
+    pub control: String,
+    pub policies: Vec<String>,
     pub line: u32,
 }
 
@@ -1042,6 +1130,67 @@ fn print_signature(out: &mut CoreText, control: &Control) {
     }
 }
 
+fn print_policy(out: &mut CoreText, policy: &PolicyDecl) {
+    if policy.public {
+        out.push_str("pub ");
+    }
+    let _ = write!(out, "policy {}", policy.name);
+    if let Some((name, resource)) = &policy.subject {
+        let _ = write!(out, "({name} : {resource})");
+    }
+    out.push_str(" {\n");
+    for state in &policy.states {
+        let _ = write!(out, "    {} {{", state.name);
+        if state.lines.is_empty() {
+            out.push_str("}\n");
+            continue;
+        }
+        out.push('\n');
+        for line in &state.lines {
+            out.push_str("        ");
+            match &line.rule {
+                PolicyRule::Forbidden(event) => {
+                    print_event(out, event);
+                    out.push_str(" → ⊥");
+                }
+                PolicyRule::Steps(event, steps) => {
+                    print_event(out, event);
+                    for (index, step) in steps.iter().enumerate() {
+                        let _ = write!(
+                            out,
+                            " {} {} → {}",
+                            if index == 0 { '▸' } else { '│' },
+                            step.alternative,
+                            step.target.as_deref().unwrap_or("⊥")
+                        );
+                    }
+                }
+                PolicyRule::Effect(effect) => {
+                    let _ = write!(out, "uses {effect} → ⊥");
+                }
+                PolicyRule::Exit(None) => out.push_str("■ → ⊥"),
+                PolicyRule::Exit(Some(alternative)) => {
+                    let _ = write!(out, "■ {alternative} → ⊥");
+                }
+            }
+            out.push('\n');
+        }
+        out.push_str("    }\n");
+    }
+    out.push_str("}\n");
+}
+
+fn print_event(out: &mut CoreText, event: &PolicyEvent) {
+    out.push_str(&event.operation);
+    if let Some(subject) = &event.subject {
+        out.push('(');
+        if let Some(parameter) = &subject.parameter {
+            let _ = write!(out, "{parameter}: ");
+        }
+        let _ = write!(out, "{})", subject.name);
+    }
+}
+
 impl Program {
     /// The program in the glyph form of the core text.
     pub fn print(&self) -> String {
@@ -1101,6 +1250,9 @@ impl Program {
                 }
                 Declaration::Resource(res) => {
                     let _ = write!(out, "extern resource {}", res.name);
+                    if !res.keeps.is_empty() {
+                        let _ = write!(out, " keeps {}", res.keeps.join(", "));
+                    }
                     if res.on_fault_release {
                         out.push_str(" on fault release");
                     }
@@ -1153,6 +1305,15 @@ impl Program {
                     print_signature(&mut out, control);
                     out.push('\n');
                     print_statements(&mut out, &control.body, 0);
+                }
+                Declaration::Policy(policy) => print_policy(&mut out, policy),
+                Declaration::Require(require) => {
+                    let _ = writeln!(
+                        out,
+                        "require {} satisfies {}",
+                        require.control,
+                        require.policies.join(", ")
+                    );
                 }
             }
         }

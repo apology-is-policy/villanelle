@@ -788,6 +788,7 @@ impl Generator<'_> {
                 kind: crate::typed::Kind::Must,
                 name: name.clone(),
                 on_fault_release: releasable,
+                keeps: Vec::new(),
                 line: 1,
             }));
             let sig = Sig {

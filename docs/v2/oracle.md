@@ -34,7 +34,7 @@ can be read on its own. Nothing in it is built for speed.
 | `int` | Mathematical integers. A formula is evaluated over them ([E-Formula]), and a result fits its type when the mathematical result lies within the type's bounds ([E-Arith]). |
 | `syntax`, `text` | The core text form (section 3): its tree, printer and reader |
 | `surface` | The Rails surface syntax ([surface](surface.md)): layout ([Y1] to [Y10]), grammar ([G1] to [G10]), elaboration ([U1] to [U15]) into `syntax::Program` and surface warnings ([U5], [U17], [U18]) (section 9) |
-| `typed`, `resolve` | The typed core, and what is checked on the way to it (section 4) |
+| `typed`, `resolve` | The typed core, and what is checked on the way to it (section 4). `resolve/policies.rs` reads the policies ([W19] to [W21], section 16.667) |
 | `bdd`, `facts`, `kernel` | The ROBDD engine; the `Th_Z` fact logic with its search (`facts/search.rs`), the models of its candidates (`facts/completion.rs`) and its counterexamples ([M1] to [M6]); and the certificate kernel, which is given the query by the checker, makes the formula of every instance from its name with its own matcher for the axiom list, checks the proof of every lemma (a tree of the steps of [V3], with Split) and recomputes the Boolean step in a diagram of its own ([V1] to [V4]) (section 10) |
 | `certificate` | The text of certificates ([V5]): the writer, and a reader that makes the tables, the goals and the premises from a text alone and gives them to the kernel (section 10) |
 | `counts` | The work of the search as counts for each thread, which `vn2 check --counts` prints; nothing reads them to decide anything (section 10) |
@@ -105,12 +105,18 @@ Program     ::= Declaration*
 Declaration ::= [pub] function Closed Params [⊢ Expr] : Type := Expr
               | [pub] [contingent] [extern] [async] control Operation Params
                     [⊢ Expr] ■ Contract [faults] [uses Effect,⁺] [:=] Statement*
-              | extern resource name [on fault release]
+              | extern resource name [keeps name,⁺] [on fault release]
+              | [pub] policy name [( name : name )] { State* }
+              | require Operation satisfies name,⁺
               | [pub] [copy | view] struct Closed { Field,* }
               | [pub] [copy] variant Closed { name [{ Field,* }] (│ name [{ Field,* }])* }
               | [pub] outcome name Contract
               | [async] boundary name Params [retains name,⁺] { Statement* }
                     contingency ( name [: string] ) { Statement* }
+State       ::= name { Rule* }
+Rule        ::= Event → ⊥ | Event ▸ Step (│ Step)* | uses Effect → ⊥ | ■ [name] → ⊥
+Event       ::= Operation [( [name :] name )]
+Step        ::= (name | fault) → (name | ⊥)
 Params      ::= ( Field,* )
 Field       ::= name : Type
 Contract    ::= { Alt (│ Alt)* }
@@ -177,7 +183,19 @@ program. It is no program: `resolve` refuses it.
 
 ```text core-form
 pub function half⟨u8⟩(n: u8) ⊢ n ≥ 2 : u8 := n ÷ 2
-extern resource file on fault release
+extern resource file keeps opened_once on fault release
+pub policy opened_once(f: file) {
+  shut {
+    open_file(f) ▸ opened → open │ refused → shut │ fault → ⊥
+    copy_file(to: f) → ⊥
+  }
+  open {}
+}
+policy calm {
+  quiet { t⟨u8⟩.of ▸ made → loud uses net.read → ⊥ }
+  loud { trial → ⊥ ■ → ⊥ ■ missing → ⊥ }
+}
+require every⟨u8⟩ satisfies calm, calm
 copy struct pair {left: u8, right: i64}
 view struct window {items: &[u8]}
 pub variant tree {leaf │ node {left: box⟨tree⟩, right: box⟨tree⟩}}
@@ -238,6 +256,8 @@ pub control every⟨u8⟩(
 - A statement may begin with a number, as the documents print them. The
   number means nothing.
 - A comment runs from `┄` or `//` to the end of the line.
+- `policy` and `require` begin a declaration where a name follows, which begins
+  no statement. They, `keeps` and `satisfies` are names everywhere else.
 - The text has no layout, with one exception: a `(`, `[`, `{`, `.` or `⟨` that is
   the first token on its line does not continue the expression before it. A statement
   may therefore begin with a selector in parentheses.
@@ -25047,3 +25067,26 @@ v2/library/heap.rails` validates 876 certificates. The module was broken in 79 w
 or answered otherwise, every item and place not written or written elsewhere, each test of `remove`, each length ensured
 left out, and the bound itself. Each break is noticed. The checker refuses 24 of them, 14 in the module and 10 in a
 caller, and 55 show only in a run.
+
+### 16.667 Policies are read, and not yet run or checked, 25 December 2026
+
+The first step of phase 6 in code ([proposal](behavior-proposal.md), section 9). The core text has `policy`, `require` and
+`keeps` (section 3), and `resolve` reads them into the typed core by [W19], [W20] and [W21]. **Nothing holds a policy
+yet.** The oracle does not run a program in which a policy is in force, and the checker refuses it by name
+(`policies_not_checked`), as both did with cells in section 16.220. A policy that nothing requires or keeps asks nothing,
+and such a program runs and is checked as before.
+
+- **The text.** `policy`, `require`, `keeps` and `satisfies` are names wherever they do not stand in their place. The first
+  two begin a declaration only where a name follows, and no statement begins with two names. A line of a state ends where
+  its last target does, so nothing separates two lines.
+- **The typed core.** `Program::policies` has the states with their lines. A line speaks of a control, of a control that is
+  given the subject in one parameter, or of `emit` (`PolicyEvent`), and says where each alternative leads, in the order of
+  the contract. A line `uses ε → ⊥` is there as one line for each operation that it stands for, with the effect, so that a
+  message can name the line that was written. `Control::satisfies` and `ResourceDef::keeps` say what is in force.
+- **Callable parameters.** A control with a callable parameter runs as its closed instances (section 16.51). A line for the
+  control becomes one for each instance, and what is required of it is required of each.
+- **Expansion.** The expanded program has no policies (Theorem 4).
+
+**Tests.** `v2/tests/policies.rs`: every form of a line and of an event is read to the states that it says; the print reads
+as the same policies; and each condition of [W19] to [W21] has a program that is accepted and one that is refused for it
+alone. `v2/tests/documents.rs` now also asks that the grammar of section 3 has each word that is a name elsewhere.

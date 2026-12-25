@@ -251,8 +251,35 @@ pub fn check(program: &Program) -> Result<CheckedProgram, Error> {
     Ok(checked)
 }
 
+/// The rules of section 7.9 are not written here yet, so a program with a
+/// policy in force is refused by the name of the first one.
+fn policies_not_checked(program: &Program) -> Result<(), Error> {
+    let required = program
+        .controls
+        .iter()
+        .find_map(|control| Some((&control.name, *control.satisfies.first()?)));
+    let kept = program
+        .resources
+        .iter()
+        .find_map(|resource| Some((&resource.name, *resource.keeps.first()?)));
+    let Some((of, policy)) = required.or(kept) else {
+        return Ok(());
+    };
+    Err(Error {
+        control: of.clone(),
+        line: 0,
+        clause: "PL6",
+        message: format!(
+            "the policy `{}` is in force, and the checker has no rule for policies yet",
+            program.policies[policy].name
+        ),
+        counterexample: None,
+    })
+}
+
 /// [`check`], with the names of the core in what it says.
 fn check_named(program: &Program) -> Result<CheckedProgram, Error> {
+    policies_not_checked(program)?;
     let mut certificates = Proofs::default();
     let mut warnings = Vec::new();
     for (id, function) in program.functions.iter().enumerate() {
@@ -295,6 +322,7 @@ fn check_named(program: &Program) -> Result<CheckedProgram, Error> {
 /// the named boundaries are checked first, as `check` does, and an error in
 /// one of them is the error of the whole.
 pub fn check_each(program: &Program) -> Result<Vec<(String, Option<Error>)>, Error> {
+    policies_not_checked(program)?;
     let mut certificates = Proofs::default();
     let mut warnings = Vec::new();
     for (id, function) in program.functions.iter().enumerate() {
@@ -6068,7 +6096,7 @@ impl<'a> BodyChecker<'a> {
                 op: BuiltinOp::Emit,
                 ..
             } => {
-                let uses = vec!["console.write".to_string()];
+                let uses = vec![BuiltinOp::EMIT_EFFECT.to_string()];
                 self.check_effects(&uses, "emit", at.reach, at.line)?;
             }
             Operation::Builtin { op, .. } if op.is_checked_arithmetic() => {
@@ -6572,7 +6600,7 @@ impl<'a> BodyChecker<'a> {
                     at.in_loop,
                 )?;
                 if *op == BuiltinOp::Emit {
-                    let uses = vec!["console.write".to_string()];
+                    let uses = vec![BuiltinOp::EMIT_EFFECT.to_string()];
                     self.check_effects(&uses, "emit", at.reach, at.line)?;
                 }
                 self.check_builtin_precondition(at, *op, old)?;

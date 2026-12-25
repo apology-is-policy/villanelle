@@ -30,8 +30,8 @@
 
 use crate::typed::{
     Body, BodyId, Callee, Command, Control, ControlBody, ControlId, Expr, FunctionId, Kind,
-    Operation, Parameter, Place, PlaceStep, Program, Selector, Statement, StructDef, StructId,
-    Type, VarRef,
+    Operation, Parameter, Place, PlaceStep, PolicyEvent, PolicyLine, Program, Selector, Statement,
+    StructDef, StructId, Type, VarRef,
 };
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -141,6 +141,43 @@ impl<'p> Closer<'p> {
         }
         while let Some((instance, template, key)) = self.pending.pop() {
             self.write_instance(instance, template, key);
+        }
+        self.name_instances_in_policies();
+    }
+
+    /// A line of a policy for a control with callable parameters is one for
+    /// each of its instances ([W19]).
+    fn name_instances_in_policies(&mut self) {
+        let mut instances: Vec<(ControlId, ControlId)> = self
+            .instances
+            .iter()
+            .map(|((template, _), instance)| (*template, *instance))
+            .collect();
+        instances.sort_unstable();
+        for state in self
+            .out
+            .policies
+            .iter_mut()
+            .flat_map(|policy| &mut policy.states)
+        {
+            for index in 0..state.lines.len() {
+                let line = state.lines[index].clone();
+                for &(template, instance) in &instances {
+                    let event = match line.event {
+                        PolicyEvent::Control(id) if id == template => {
+                            PolicyEvent::Control(instance)
+                        }
+                        PolicyEvent::Given(id, parameter) if id == template => {
+                            PolicyEvent::Given(instance, parameter)
+                        }
+                        _ => continue,
+                    };
+                    state.lines.push(PolicyLine {
+                        event,
+                        ..line.clone()
+                    });
+                }
+            }
         }
     }
 

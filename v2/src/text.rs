@@ -9,8 +9,9 @@ use crate::int::Int;
 use crate::syntax::{
     Alternative, Arm, Binary, BoundaryDecl, CallMode, Command, Control, Declaration, Expr,
     FirstOperand, Function, LocalCalls, LoopParameter, OutcomeDecl, Parameter, Place, PlaceStep,
-    Program, ResourceDecl, Selector, Statement, StructDecl, TRIM_METHOD, Unary, VariantConstructor,
-    VariantDecl,
+    PolicyDecl, PolicyEvent, PolicyLine, PolicyRule, PolicyState, PolicyStep, PolicySubject,
+    Program, RequireDecl, ResourceDecl, Selector, Statement, StructDecl, TRIM_METHOD, Unary,
+    VariantConstructor, VariantDecl,
 };
 use crate::typed::{BorrowMode, Callable, CallableResult, Choice, Kind, Type};
 use std::fmt;
@@ -807,6 +808,20 @@ impl Parser {
         matches!(self.peek(), Tok::Name(w) if w == "view") && self.peek_at(1) == &Tok::Struct
     }
 
+    /// Whether the next word is `word`, which is a name everywhere else, and
+    /// a name follows it: no statement begins with two names.
+    fn at_word_and_name(&self, word: &str) -> bool {
+        matches!(self.peek(), Tok::Name(w) if w == word) && matches!(self.peek_at(1), Tok::Name(_))
+    }
+
+    fn eat_word(&mut self, word: &str) -> bool {
+        let is = matches!(self.peek(), Tok::Name(w) if w == word);
+        if is {
+            self.advance();
+        }
+        is
+    }
+
     fn is_declaration_start(&self) -> bool {
         matches!(
             self.peek(),
@@ -822,6 +837,8 @@ impl Parser {
                 | Tok::Outcome
                 | Tok::Boundary
         ) || self.is_view_struct_start()
+            || self.at_word_and_name("policy")
+            || self.at_word_and_name("require")
             || (self.at_copy_word() && matches!(self.peek_at(1), Tok::Struct | Tok::Variant))
     }
 
@@ -851,8 +868,17 @@ impl Parser {
                     self.advance();
                     declarations.push(Declaration::Function(self.function(line)?));
                 }
+                _ if self.at_word_and_name("require") => {
+                    self.advance();
+                    declarations.push(Declaration::Require(self.require_decl(line)?));
+                }
                 _ if self.is_declaration_start() || self.at_copy_word() => {
                     let public = self.eat(&Tok::Pub);
+                    if self.at_word_and_name("policy") {
+                        self.advance();
+                        declarations.push(Declaration::Policy(self.policy_decl(public, line)?));
+                        continue;
+                    }
                     if self.eat(&Tok::Function) {
                         declarations.push(Declaration::Function(self.function(line)?));
                         continue;
@@ -970,6 +996,11 @@ impl Parser {
 
     fn resource_decl(&mut self, line: u32) -> Parsed<ResourceDecl> {
         let name = self.name("a resource name")?;
+        let keeps = if self.eat_word("keeps") {
+            self.policy_names()?
+        } else {
+            Vec::new()
+        };
         let on_fault_release = if matches!(self.peek(), Tok::Name(w) if w == "on") {
             self.advance();
             self.expect(Tok::Fault, "`fault` after `on`")?;
@@ -985,8 +1016,130 @@ impl Parser {
             name,
             on_fault_release,
             kind: Kind::Must,
+            keeps,
             line,
         })
+    }
+
+    fn policy_names(&mut self) -> Parsed<Vec<String>> {
+        let mut names = vec![self.name("a policy name")?];
+        while self.eat(&Tok::Comma) {
+            names.push(self.name("a policy name")?);
+        }
+        Ok(names)
+    }
+
+    /// `require f satisfies p̄` after its first word ([W20]).
+    fn require_decl(&mut self, line: u32) -> Parsed<RequireDecl> {
+        let control = self.operation_name("the name of a control")?;
+        if !self.eat_word("satisfies") {
+            return self.error(format!(
+                "expected `satisfies` and the names of policies, found {}",
+                describe(self.peek())
+            ));
+        }
+        Ok(RequireDecl {
+            control,
+            policies: self.policy_names()?,
+            line,
+        })
+    }
+
+    /// A policy after the word `policy` ([W19], [W21]).
+    fn policy_decl(&mut self, public: bool, line: u32) -> Parsed<PolicyDecl> {
+        let name = self.name("a policy name")?;
+        let subject = if self.eat(&Tok::LeftParen) {
+            let name = self.name("the subject of the policy")?;
+            self.expect(Tok::Colon, "`:` and the resource type of the subject")?;
+            let resource = self.name("a resource type")?;
+            self.expect(Tok::RightParen, "`)` after the subject")?;
+            Some((name, resource))
+        } else {
+            None
+        };
+        self.expect(Tok::LeftBrace, "`{` to open the policy")?;
+        let mut states = Vec::new();
+        while !self.eat(&Tok::RightBrace) {
+            let line = self.line();
+            let name = self.name("a state of the policy")?;
+            self.expect(Tok::LeftBrace, "`{` to open the lines of the state")?;
+            let mut lines = Vec::new();
+            while !self.eat(&Tok::RightBrace) {
+                lines.push(PolicyLine {
+                    line: self.line(),
+                    rule: self.policy_rule()?,
+                });
+            }
+            states.push(PolicyState { name, lines, line });
+        }
+        Ok(PolicyDecl {
+            name,
+            public,
+            subject,
+            states,
+            line,
+        })
+    }
+
+    fn policy_rule(&mut self) -> Parsed<PolicyRule> {
+        if self.eat(&Tok::Uses) {
+            let effect = self.effect_name()?;
+            self.forbidden()?;
+            return Ok(PolicyRule::Effect(effect));
+        }
+        if self.eat(&Tok::Exit) {
+            let alternative = if self.peek() == &Tok::Arrow {
+                None
+            } else {
+                Some(self.name("an alternative")?)
+            };
+            self.forbidden()?;
+            return Ok(PolicyRule::Exit(alternative));
+        }
+        let operation = self.operation_name("the name of an operation")?;
+        let subject = if self.eat(&Tok::LeftParen) {
+            let first = self.name("the subject of the policy")?;
+            let (parameter, name) = if self.eat(&Tok::Colon) {
+                (Some(first), self.name("the subject of the policy")?)
+            } else {
+                (None, first)
+            };
+            self.expect(Tok::RightParen, "`)` after the subject")?;
+            Some(PolicySubject { parameter, name })
+        } else {
+            None
+        };
+        let event = PolicyEvent { operation, subject };
+        if !self.eat(&Tok::Arms) {
+            self.forbidden()?;
+            return Ok(PolicyRule::Forbidden(event));
+        }
+        let mut steps = Vec::new();
+        loop {
+            let alternative = if self.eat(&Tok::Fault) {
+                "fault".to_string()
+            } else {
+                self.name("an alternative")?
+            };
+            self.expect(Tok::Arrow, "`→` and the state that follows")?;
+            let target = if self.eat(&Tok::Impossible) {
+                None
+            } else {
+                Some(self.name("a state of the policy or `⊥`")?)
+            };
+            steps.push(PolicyStep {
+                alternative,
+                target,
+            });
+            if !self.eat(&Tok::Bar) {
+                return Ok(PolicyRule::Steps(event, steps));
+            }
+        }
+    }
+
+    fn forbidden(&mut self) -> Parsed<()> {
+        self.expect(Tok::Arrow, "`→ ⊥`")?;
+        self.expect(Tok::Impossible, "`⊥` after `→`")
     }
 
     fn boundary_decl(&mut self, line: u32, is_async: bool) -> Parsed<BoundaryDecl> {

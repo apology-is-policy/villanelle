@@ -16,19 +16,7 @@ use villanelle_v2::syntax::Declaration;
 const DECLARED: [&str; 3] = ["gives_first", "exits_first", "waits_first"];
 
 fn names(program: &villanelle_v2::syntax::Program) -> Vec<&str> {
-    program
-        .declarations
-        .iter()
-        .map(|declaration| match declaration {
-            Declaration::Struct(declared) => declared.name.as_str(),
-            Declaration::Variant(declared) => declared.name.as_str(),
-            Declaration::Outcome(declared) => declared.name.as_str(),
-            Declaration::Resource(declared) => declared.name.as_str(),
-            Declaration::Boundary(declared) => declared.name.as_str(),
-            Declaration::Function(declared) => declared.name.as_str(),
-            Declaration::Control(declared) => declared.name.as_str(),
-        })
-        .collect()
+    program.declarations.iter().map(Declaration::name).collect()
 }
 
 /// One program of slice 5 in four may have the form, and declares the

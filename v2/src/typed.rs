@@ -916,6 +916,83 @@ pub struct ResourceDef {
     pub on_fault_release: bool,
     /// `must`, or the kind of the type parameter it stands for ([T1a]).
     pub kind: Kind,
+    /// The policies that each resource of the type keeps ([W21]).
+    pub keeps: Vec<PolicyId>,
+}
+
+pub type PolicyId = usize;
+
+/// A state of a policy, by its place in [`PolicyDef::states`]. The first
+/// one, 0, is the one that a policy begins in.
+pub type StateId = usize;
+
+/// A policy ([W19]): a machine with named states.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PolicyDef {
+    pub name: String,
+    pub public: bool,
+    /// The type of its subject ([W21]).
+    pub subject: Option<ResourceId>,
+    pub states: Vec<PolicyState>,
+}
+
+impl PolicyDef {
+    /// The line that `state` has for `event`. Without one the policy stays
+    /// where it is.
+    pub fn line(&self, state: StateId, event: PolicyEvent) -> Option<&PolicyLine> {
+        self.states[state]
+            .lines
+            .iter()
+            .find(|line| line.event == event)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PolicyState {
+    pub name: String,
+    /// One line for each event that matters here: the lines written, and
+    /// those that a line `uses ε → ⊥` stands for.
+    pub lines: Vec<PolicyLine>,
+    /// `■ → ⊥`: the control may not end here.
+    pub no_exit: bool,
+    /// `■ a → ⊥`: it may not end here with `a`.
+    pub no_exit_with: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PolicyLine {
+    pub event: PolicyEvent,
+    pub rule: PolicyRule,
+    /// The effect `ε` where a line `uses ε → ⊥` stands for this one.
+    pub effect: Option<String>,
+}
+
+/// What a line of a policy speaks of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum PolicyEvent {
+    Emit,
+    Control(ControlId),
+    /// The control, given the subject in the parameter of this index.
+    Given(ControlId, usize),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PolicyRule {
+    /// `v → ⊥`: neither beginning nor completing is allowed.
+    Forbidden,
+    Steps {
+        /// Where each alternative leads, in the order of the contract.
+        alternatives: Vec<PolicyTarget>,
+        /// Where a fault leads, for an operation that `faults`.
+        fault: Option<PolicyTarget>,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PolicyTarget {
+    State(StateId),
+    /// `⊥`: the operation may not complete this way here.
+    Forbidden,
 }
 
 #[derive(Clone, Debug)]
@@ -977,6 +1054,8 @@ pub struct Control {
     pub precondition: Option<Expr>,
     pub contract: Vec<Alternative>,
     pub uses: Vec<String>,
+    /// The policies in force for each run of the control ([W20]).
+    pub satisfies: Vec<PolicyId>,
     /// `None` for an extern control.
     pub body: Option<ControlBody>,
 }
@@ -1145,6 +1224,9 @@ pub enum BuiltinOp {
 }
 
 impl BuiltinOp {
+    /// The effect of `emit`, in its signature in the prelude.
+    pub const EMIT_EFFECT: &'static str = "console.write";
+
     /// Whether it is one of the operations of checked arithmetic.
     pub fn is_checked_arithmetic(self) -> bool {
         matches!(
@@ -1507,6 +1589,7 @@ pub struct Program {
     pub structs: Vec<StructDef>,
     pub variants: Vec<VariantDef>,
     pub resources: Vec<ResourceDef>,
+    pub policies: Vec<PolicyDef>,
     pub outcomes: Vec<OutcomeDef>,
     pub boundaries: Vec<BoundaryDef>,
     pub functions: Vec<Function>,
@@ -1520,6 +1603,18 @@ pub struct Program {
 }
 
 impl Program {
+    /// Whether a policy is in force somewhere: required of a control, or
+    /// kept by a resource (section 6.13).
+    pub fn has_policies_in_force(&self) -> bool {
+        self.controls
+            .iter()
+            .any(|control| !control.satisfies.is_empty())
+            || self
+                .resources
+                .iter()
+                .any(|resource| !resource.keeps.is_empty())
+    }
+
     pub fn control(&self, name: &str) -> Option<ControlId> {
         self.controls
             .iter()

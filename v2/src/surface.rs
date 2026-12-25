@@ -6848,6 +6848,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                     name,
                     on_fault_release,
                     kind: Kind::Must,
+                    keeps: Vec::new(),
                     line: line_no,
                 },
                 layout,
@@ -18293,7 +18294,10 @@ fn infer_private_effects(declarations: &mut [Declaration], aliases: &HashMap<Str
             }
         }
         if !declared_controls.contains("emit") {
-            known_uses.insert("emit".to_string(), vec!["console.write".to_string()]);
+            known_uses.insert(
+                "emit".to_string(),
+                vec![crate::typed::BuiltinOp::EMIT_EFFECT.to_string()],
+            );
         }
         for (template, instances) in aliases {
             let mut effects: Vec<String> = Vec::new();

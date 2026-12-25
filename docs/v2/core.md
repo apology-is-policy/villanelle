@@ -309,8 +309,10 @@ state. `require f satisfies p` puts `p` in force for each run of the control
 `f`. A policy `p(x : R)` speaks of one resource, its **subject**, and `extern
 resource R keeps p` puts it in force for each `R` that the host makes.
 Policies stand in no expression and in no statement. Section 6.13 says what
-they mean and section 7.9 how they are checked. Both are on paper since
-25 December 2026: no part of the crate has them.
+they mean and section 7.9 how they are checked. The crate reads them since
+25 December 2026 ([W19] to [W21]). No part of it has the two sections yet, and
+a program with a policy in force is refused by name
+([oracle](oracle.md), section 16.667).
 
 The forms with `async`, `await`, `run`, `spawn`, `cancel`, `tasks` and `count`
 belong to tasks (sections 6.12 and 7.8). `await next` takes the name of a task
@@ -509,12 +511,14 @@ Well-formedness:
   states have one name. An event `v` names an extern control, `emit`, or a
   defined control, and a generic control stands for each of its instances.
   It names no control of a capability, no named boundary and no other
-  built-in operation. A state has at most one line for each event. The line
+  built-in operation. A state has at most one line for each event, for each
+  effect, for `■` and for each `■ a`. The line of an event
   gives each alternative of the operation's contract exactly once, and
   `fault` exactly where the signature of the operation says `faults`. The
   line `uses ε → ⊥` stands for `v → ⊥` for each extern control, and for
   `emit`, whose signature has the effect `ε` and for which the state has no
-  line of its own. `■ → ⊥` and `■ a → ⊥` speak of the exits of the control
+  line of its own. Where no operation of the program has the effect it stands
+  for none, so a library can forbid what a program does not have. `■ → ⊥` and `■ a → ⊥` speak of the exits of the control
   that the policy is required of.
 - **[W20] Requirements.** `require f satisfies p̄` names a defined control `f`
   and policies without a subject, and no policy is required of `f` twice.
@@ -2870,8 +2874,8 @@ of the three parts of the sharing between tasks that the author chose on
 first` ([E-First], [W18], [TK9]) since 16 December 2026, the third.
 
 Phase 6 began on 25 December 2026 with policies ([W19] to [W21], sections 6.13
-and 7.9). They are on paper, and the crate has nothing of them. The order in
-which they are built is that of the [proposal](behavior-proposal.md), section 9:
+and 7.9). The crate reads them, and neither the oracle nor the checker has
+their rules yet (oracle, section 16.667). The order in which they are built is that of the [proposal](behavior-proposal.md), section 9:
 policies of controls without tasks first, then [PL5], then [PL7].
 
 ## 11. Choices made in this draft
@@ -3352,3 +3356,4 @@ and what asked for it:
 | 24 December 2026 | [T1a] says what a bound on a kind gives a type parameter: the kind, and with it release by a fault and, under `copy`, a clone. | The clause left the place for it since 20 November, and the surface has such a bound now ([U29]; RS1, oracle 16.664). |
 | 24 December 2026 | [W17] says that generic code makes a promise of a type parameter where a bound names its kind. | [T1a] has such bounds since that day (RS1, oracle 16.664). |
 | 25 December 2026 | [W19] to [W21], section 6.13 ([E-Watch], [E-Begin], [E-Step], [E-Settle]), section 7.9 ([PL1] to [PL7]) and X11 are new. Section 3 has `policy`, `require` and `keeps`; sections 6.11, 8 and 9 say what policies change there. | The author accepted the form of phase 6 that day ([proposal](behavior-proposal.md)). These are its rules, on paper. |
+| 25 December 2026 | [W19] says that a state has at most one line for each effect, for `■` and for each `■ a` too, and that `uses ε → ⊥` stands for nothing where no operation has the effect. | The first version spoke of events alone, and the reader had to decide both (oracle 16.667). |

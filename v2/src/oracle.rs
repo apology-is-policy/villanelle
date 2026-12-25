@@ -5126,7 +5126,7 @@ impl<'a> Machine<'a> {
                 ))
             }
             BuiltinOp::Emit => {
-                self.check_effects(&["console.write".to_string()], "emit")?;
+                self.check_effects(&[BuiltinOp::EMIT_EFFECT.to_string()], "emit")?;
                 let raw_text = vals.remove(0);
                 let text = self.deref_checked(&raw_text)?;
                 self.trace.push(Event {
@@ -7016,6 +7016,12 @@ pub fn run(
     let Some(id) = program.control(entry) else {
         return refuse(format!("`{entry}` is not a control"));
     };
+    // Section 6.13 is not written here yet.
+    if program.has_policies_in_force() {
+        return refuse(
+            "a policy is in force, and the oracle does not hold policies yet".to_string(),
+        );
+    }
     let control = &program.controls[id];
     if control.body.is_none() {
         return refuse(format!("`{entry}` is an extern control"));

@@ -435,19 +435,7 @@ fn one_program_in_four_has_promises_declared_after_every_other_declaration() {
     let (mut with_promises, mut with_an_episode) = (0, 0);
     for seed in 1..=900 {
         let program = fuzz::program_in(seed, 5);
-        let names: Vec<&str> = program
-            .declarations
-            .iter()
-            .map(|declaration| match declaration {
-                Declaration::Struct(declared) => declared.name.as_str(),
-                Declaration::Variant(declared) => declared.name.as_str(),
-                Declaration::Outcome(declared) => declared.name.as_str(),
-                Declaration::Resource(declared) => declared.name.as_str(),
-                Declaration::Boundary(declared) => declared.name.as_str(),
-                Declaration::Function(declared) => declared.name.as_str(),
-                Declaration::Control(declared) => declared.name.as_str(),
-            })
-            .collect();
+        let names: Vec<&str> = program.declarations.iter().map(Declaration::name).collect();
         let mut coverage = Coverage::new();
         coverage.observe(&program);
         let counted = |name: &str| coverage.counts.get(name).copied().unwrap_or(0);

@@ -1093,6 +1093,7 @@ impl Instances {
                             name,
                             on_fault_release: false,
                             kind,
+                            keeps: Vec::new(),
                             line,
                         },
                         Default::default(),

@@ -233,6 +233,14 @@ pub fn expansion(program: &Program) -> Result<Expansion, resolve::Error> {
                 }
                 declarations.push(Declaration::Boundary(nb));
             }
+            // The expanded program has no policies: they were checked before
+            // (Theorem 4).
+            Declaration::Policy(_) | Declaration::Require(_) => {}
+            Declaration::Resource(resource) => {
+                let mut resource = resource.clone();
+                resource.keeps.clear();
+                declarations.push(Declaration::Resource(resource));
+            }
             other => declarations.push(other.clone()),
         }
     }

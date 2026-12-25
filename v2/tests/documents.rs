@@ -60,6 +60,17 @@ fn the_text_form_names_every_word_and_glyph_of_its_reader() {
         count += 1;
     }
     assert_eq!(count, 43);
+    // The words that are names wherever they do not stand in their place.
+    let mut count = 0;
+    for asked in ["at_word_and_name(\"", "eat_word(\""] {
+        for (at, _) in READER.match_indices(asked) {
+            let word = quoted(&READER[at..]).next().expect("a word");
+            let mut words = grammar.split(|c: char| !c.is_alphanumeric());
+            assert!(words.any(|w| w == word), "no `{word}` in the grammar");
+            count += 1;
+        }
+    }
+    assert_eq!(count, 6);
     let glyphs = between(
         READER,
         "let (tok, length) = match character {",
