@@ -1609,6 +1609,42 @@ policy no_tock {{ one {{ tock → ⊥ }} }}",
     }
 }
 
+/// [PL2]: so it is where a body begins the task and faults before it takes a
+/// member out of the set. Nothing but the `spawn` names what runs there.
+#[test]
+fn pl2_a_task_that_nothing_waits_for_is_not_silent() {
+    let code = "\
+extern async control tick(n: u8) ■ {ok │ cancelled} uses net
+extern async control tock(n: u8) ■ {ok │ cancelled} uses net
+async control job() ■ {ok} uses net
+  ⊤ ▷ a : Δ await tick(1) ▸ ok │ cancelled
+  ⊤ ▷ ■ ok
+async control g() ■ {ok} faults uses net
+  ⊤ ▷ ~jobs : tasks⟨job⟩ := tasks⟨job⟩()
+  ⊤ ▷ spawn job() into jobs
+  ⊤ ▷ a : Δ await tock(1) ▸ ok │ cancelled
+  ⊤ ▷ fault \"stop\"
+control h() ■ {ok} faults uses net
+  ⊤ ▷ a : Δ run g() ▸ ok
+  ⊤ ▷ ■ ok
+control f() ■ {ok} faults uses net
+  ⊤ ▷ a : Δ h() ▸ ok
+  ⊤ ▷ ■ ok
+policy no_tick { one { tick → ⊥ } }
+policy no_ping { one { ping → ⊥ } }";
+    let ticks = "require f satisfies no_tick";
+    let said = runs(ticks, code, "f()", "stuck X11 E-Begin");
+    assert_eq!(
+        said,
+        ["`tick` begins in the state `one` of the policy `no_tick` of `f`, which forbids it"]
+    );
+    let Err(error) = verdict(ticks, code) else {
+        panic!("accepted though it must not be:\n{code}");
+    };
+    assert_eq!((error.clause, error.control.as_str()), ("PL5", "h"));
+    accepted("require f satisfies no_ping", code, &[]);
+}
+
 /// The way there goes through the work of a named boundary too.
 #[test]
 fn the_way_to_a_refusal_is_told() {

@@ -25310,4 +25310,22 @@ says, or be broken by a run that was not tried.
 accepted after they were weakened, with bodies that are entered, silent ones, loops and lexical boundaries. The first trial, on the
 seeds 1 to 20 of each slice, had 78 programs and 442 policies: 165 were broken by a run and refused, 222 accepted, 50 refused with
 no run that breaks them, and 5 refused for a task. Of the policies that had been weakened, 47 were accepted and 4 refused. It had no finding.
-No accepted policy had a task below it: `pl2_what_a_task_runs_is_not_silent` has those by hand.
+No accepted policy of that trial had a task below it: `pl2_what_a_task_runs_is_not_silent` has those by hand.
+
+The [campaign](https://github.com/apology-is-policy/villanelle/actions/runs/51819309757) on the seeds 1 to 1,000 of each slice had no finding.
+It tried 23,113 policies on 4,082 programs in 1,790,609 runs of the oracle:
+
+| Policies | All | Weakened until every first run keeps them |
+| --- | --- | --- |
+| Broken by a run, and refused | 9,435 | |
+| Accepted | 11,117 | 2,293 |
+| Refused, and no first run breaks them | 2,205 | 348 |
+| of these, broken by a further run | 320 | 65 |
+| Refused for a task | 356 | |
+
+Two of the accepted ones have a task below their control. An earlier run of the campaign had thirteen findings, all of the campaign itself:
+it could not weaken a policy where the oracle named an instance of a control, or an operation that only a line `uses ε → ⊥` stands for.
+Why the other 1,885 policies are refused is not looked into yet: each may hold, or be broken by a run that was not tried.
+
+The test on twelve programs of each slice notices 9 of 25 ways to break the skeletons and the policy that the kernel is given. The tests by
+hand notice each of the 25.
