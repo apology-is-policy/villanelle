@@ -883,6 +883,16 @@ one growing set.
 - **[V5]** Certificates are written out on request, in a documented text
   format, so that a second checker can read them.
 
+- **[V6]** The certificate of a policy (core, section 7.9) holds the tables that
+  the search found: the formulas `Lᵢ(q)` of each body, the formulas `H(q)` of
+  each loop, the summaries, the relation `J` of each thread, and the states of
+  each store. The kernel checks for each rule that what it adds is in the
+  table, which asks no search, and does not ask whether the table is the
+  least: one that holds more can only refuse more. Where a triple or a state
+  is left out because a history cannot happen, and for each obligation of
+  [PL6], the certificate has the entailment, by [V2]. This is on paper since
+  25 December 2026. The crate has no policies.
+
 The kernel is integer arithmetic of unbounded size, a congruence check, a
 matcher for the axiom list, and the diagram. It needs no search and no
 rationals, since multipliers are integers.
@@ -1198,6 +1208,11 @@ the fragment cannot prove:
   bounds of [A9]. Row-major indexing, `row * width + column`, is the usual
   case: its counterexample assigns the product a value that the real product
   could not have, and the report says so ([M3]).
+
+- Anything that ties a value to the state of a policy (core, section 7.9). No
+  term speaks of that state, so no invariant and no condition can say "`ok` is
+  true only while nothing has failed". The program can keep the two apart
+  instead, by a path of its own for each.
 
 When a proof fails, the program is changed in one of four ways, and the
 language offers nothing else:
@@ -1676,3 +1691,8 @@ it.
     and the clause did not say so. It matters now that a bound can make the
     parameter `copy` ([U29] of the surface): an implementation may `run` a
     control, so two calls with equal arguments can answer differently.
+52. **25 December 2026, [V6] and section 11: policies.** The certificate of a
+    policy (core, section 7.9) is a set of tables that the kernel holds to
+    the rules, with the entailments that they rest on. No term speaks of the
+    state of a policy, so no invariant can tie a value to one. On paper: the
+    crate has no policies.

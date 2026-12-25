@@ -4,7 +4,8 @@ Status: written 22 December 2026 for the clause of the [plan](../redesign-plan.m
 that asks each feature of phase 5 for "a statement of how precisely phase 6 can
 analyze it". **No code of phase 6 exists.** What stands here of today's checker is
 held by programs (section 3). What stands here of traces follows from the
-[core](core.md) and is an argument, not a measurement.
+[core](core.md) and is an argument, not a measurement. Since 25 December 2026 the
+core has the rules of policies (sections 6.13 and 7.9), on paper.
 
 [Index of the v2 design](README.md) · [Core calculus](core.md) ·
 [Fact logic](facts.md)
@@ -156,5 +157,7 @@ deciding there, with measurements:
    contract leaves open, and up to which size (proposals 1A and 1B of the
    [comparison with Rattle](rattle-proposals.md) are about the same question).
 2. Whether the state of a protocol belongs to the type of a cell, so that an
-   opening knows it.
+   opening knows it. (Decided on 25 December 2026: it does not. What a cell or
+   another store holds is in any state in which the program stores one: core,
+   [PL7].)
 3. Whether a program can state that a task set never comes to rest.

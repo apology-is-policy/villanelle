@@ -161,13 +161,19 @@ Declaration   D ::= struct S⟨ᾱ⟩ {x̄ : τ̄}
                   | variant V⟨ᾱ⟩ {c̄ {x̄ : τ̄}}
                   | view struct W⟨ᾱ⟩ {x̄ : τ̄}
                   | outcome O⟨ᾱ⟩ K
-                  | extern resource R [on fault release]
+                  | extern resource R [keeps p̄] [on fault release]
+                  | policy p[(x : R)] {q₁ {l̄₁} … qₙ {l̄ₙ}}          its states, the first one first ([W19])
+                  | require f satisfies p̄                           ([W20])
                   | function fn⟨ᾱ⟩(x̄ : τ̄) [⊢ φ] : τ := e
                   | [pub] [async] control f⟨ᾱ : C̄⟩(x̄ : π̄) Sig := B
                   | extern [async] control f(x̄ : τ̄) Sig
 Signature   Sig ::= [⊢ φ] ■ K [faults] [uses ε̄]
 Parameter type π ::= τ | (τ̄) → τ | (τ̄) ■ K      the last two callable ([W14])
 Contract      K ::= { a₁ {q̄₁} [⇐ φ₁] │ … │ aₙ {q̄ₙ} [⇐ φₙ] }
+Line          l ::= v → ⊥ | v ▸ a₁ → t₁ │ … │ aₙ → tₙ [│ fault → t] | uses ε → ⊥
+                  | ■ → ⊥ | ■ a → ⊥
+Event         v ::= f | f([y :] x)               the second in a policy with a subject ([W21])
+Target        t ::= q | ⊥                        q a state of the policy
 Payload field q ::= x : τ  |  x : τ ∈ ō          the second for a borrow or view type
 Origin        o ::= y  |  y.*                     the second for y : &~V ([T4])
 
@@ -293,6 +299,18 @@ parameters take their types from the callable type, and which may read the
 names around it. `x(ē)` calls a parameter `x` of function type, and a
 decision on the operation `x` calls a parameter of control type. Section 4.3
 says what a call of a control with callable parameters runs.
+
+A **policy** says in which order things may happen (the author's choice of
+25 December 2026, section 11). It is a machine with named states and begins
+in the first of them. A state has a line for each operation that matters in
+it. The line gives, for each alternative of the operation, the state that
+follows, or it is `v → ⊥`, and then the operation must not happen in this
+state. `require f satisfies p` puts `p` in force for each run of the control
+`f`. A policy `p(x : R)` speaks of one resource, its **subject**, and `extern
+resource R keeps p` puts it in force for each `R` that the host makes.
+Policies stand in no expression and in no statement. Section 6.13 says what
+they mean and section 7.9 how they are checked. Both are on paper since
+25 December 2026: no part of the crate has them.
 
 The forms with `async`, `await`, `run`, `spawn`, `cancel`, `tasks` and `count`
 belong to tasks (sections 6.12 and 7.8). `await next` takes the name of a task
@@ -487,6 +505,30 @@ Well-formedness:
   and no set is the operand of two `next`. The form is a decision and
   nothing else, as `await next(x)` is ([W11]), and it occurs only where
   an `await` does ([W10]).
+- **[W19] Policies.** A policy has at least one state, and no two of its
+  states have one name. An event `v` names an extern control, `emit`, or a
+  defined control, and a generic control stands for each of its instances.
+  It names no control of a capability, no named boundary and no other
+  built-in operation. A state has at most one line for each event. The line
+  gives each alternative of the operation's contract exactly once, and
+  `fault` exactly where the signature of the operation says `faults`. The
+  line `uses ε → ⊥` stands for `v → ⊥` for each extern control, and for
+  `emit`, whose signature has the effect `ε` and for which the state has no
+  line of its own. `■ → ⊥` and `■ a → ⊥` speak of the exits of the control
+  that the policy is required of.
+- **[W20] Requirements.** `require f satisfies p̄` names a defined control `f`
+  and policies without a subject, and no policy is required of `f` twice.
+  Where a line of one of them says `■ a`, the contract of `f` has the
+  alternative `a`.
+- **[W21] Policies with a subject.** In `p(x : R)` each event is `f(x)`, for
+  a control `f` with exactly one parameter whose type is `R`, `&R` or `&~R`,
+  or `f(y : x)`, which names such a parameter `y`. There `uses ε` stands for
+  the operations that are given an `R` in such a parameter. The policy has no
+  line with `■`. An operation that can lead the policy from one state to
+  another is given its subject by value or exclusively: that parameter has
+  the type `R` or `&~R`. So what many may do at once, through shared
+  borrows, changes no state. `extern resource R keeps p̄` names policies whose
+  subject has the type `R`, each once.
 
 A decision with one alternative and no payload is how the core writes a plain
 call such as `emit(e)`.
@@ -1410,6 +1452,7 @@ excludes.
 | **X8** | A fault occurs or arrives where it is not permitted, or a fault or a stop meets an obligation that is not fault-releasable | [E-Fault], [E-Unwind], [E-Stop] | Fault permission [F1], [F2], tasks [TK4], [TK5] |
 | **X9** | An effect occurs outside an allowance | [E-Effect] | Effects [F3] |
 | **X10** | A value has the wrong shape, or a decision meets an unlisted alternative | [E-Decide] and typing | Typing [C1], acknowledgement [C2] |
+| **X11** | A policy forbids what begins, what completes, or an exit | [E-Begin], [E-Step], [E-Settle] | Policies [PL6] |
 
 Running forever is not stuck. `host-violation` is not stuck, and neither is
 `exhausted` ([E-Exhaust]) nor `deadlocked` ([E-Rest]).
@@ -1422,7 +1465,7 @@ or divergence.
 Where it ends `done` or `faulted`, the observation holds also what stands in
 each place that the execution was given for a borrow among its arguments
 (section 8): a caller of the control would go on with those values. Scope
-identities, tags, slot states and histories are not observable. Given the
+identities, tags, slot states, histories and the states of policies are not observable. Given the
 host's choices, which include the order of turns ([E-Turn]), execution is
 deterministic.
 
@@ -1655,6 +1698,67 @@ the only places where [TK4] has something to require.
 
 For [E-Effect], the stack of a task continues below its first activation into
 the activation that spawned or ran it.
+
+### 6.13 Policies
+
+The state of a policy is bookkeeping, as tags and moved marks are. This
+semantics keeps it, and is stuck where a policy forbids what happens. The
+erased one has nothing of it ([R2]).
+
+- **[E-Watch] What a policy sees.** An activation of `f` holds a state of
+  each policy that is required of `f`. It is the first state when the
+  activation is pushed, and it ends with the activation. The policy **sees**
+  each operation of a statement of this activation and of the activations
+  above it on the stack, where the stack of a task continues below its first
+  activation as it does for [E-Effect]. So it sees what `f` does itself, what
+  the controls do that it calls, and what the members of their task sets do.
+  It does not see what another task does beside it, nor the completion of its
+  own activation, which is gone by then ([E-Step]).
+
+  The host's record of an open resource holds a state of each policy that
+  the type of the resource keeps. It is the first state when the host makes
+  the resource, and it ends when the resource is closed or released
+  ([E-Resource], [E-Unwind]). Such a policy sees each operation that is given
+  this resource in the parameter that its line names, by value or through a
+  borrow, whoever gives it.
+- **[E-Begin]** An operation **begins** where a decision, a capture, an
+  `await`, a `run` or a `spawn` names it, after its operands are evaluated
+  and its precondition is checked. The operations of an `await first` begin
+  together. An awaited operation begins although the task is cancelled and
+  the host is not asked. If a policy that sees the operation is in a state
+  with the line `v → ⊥` for it, the configuration is stuck.
+- **[E-Step]** An operation **completes** with an alternative:
+  - an extern control and `emit` where the host completes it, which for an
+    awaited one can be before its task has the turn ([E-AwaitHost]);
+  - a defined control at its exit, after its activation is popped ([E-Exit],
+    [E-Done]);
+  - an operation that is awaited or run and that a cancelled task gets
+    `cancelled` for, although the host was never asked or withdrew it;
+  - each operation of the host in an `await first` with `cancelled`, in
+    written order, where the form selects its own `cancelled` ([E-First]),
+    whether the task was cancelled or the host gave one of them this answer.
+
+  It completes with `fault` where the host completes it with a fault, and
+  where a fault pops the last scope of a defined control ([E-Unwind],
+  [E-MemberFault]). An operation of an `await first` that another one won
+  over, and whatever a stop ends ([E-Stop]), completes with nothing.
+
+  Every policy that sees the operation then takes a step. In a state with
+  the line `v → ⊥` the configuration is stuck: the operation may have begun
+  in another state, and what is under way ends in the state that has come
+  since. A line with alternatives leads to the target of this one, and the
+  configuration is stuck where the target is `⊥`. In a state without a line
+  for the operation the policy stays where it is.
+- **[E-Settle]** `■ a {ō}` in an activation of `f` is stuck where a policy
+  required of `f` is in a state with the line `■ → ⊥` or `■ a → ⊥`. This is
+  asked after the condition of the alternative ([E-Exit]). An activation that
+  ends otherwise asks nothing: by a fault, by a stop, with `terminate n`, or
+  because the execution ends `exhausted` or `deadlocked`. A policy says what
+  must not happen, and never that something will.
+
+The steps of policies are not the events of the trace (section 6.11). They
+have the completions of the program's own controls too, and every
+`cancelled` that a program is given, which is no completion of the host's.
 
 ## 7. Checking
 
@@ -2399,6 +2503,127 @@ is known of them where they are opened next. And a
 fault that leaves a member reaches the boundary around its set, never an
 alternative of `await next`.
 
+### 7.9 Policies
+
+Policies are checked on the closed program, in which each instance of a
+generic control, and of a control with callable parameters, is a control of
+its own (sections 4.2 and 4.3). An instance has the sites of the one body that
+sections 7.1 to 7.8 check, and the facts of that check hold in it. What
+follows is for one policy `p` with the set of states `Q`, required of one
+control `f`. `δ(q, v, a)` is where `v` leads from the state `q` when it
+completes with `a`: the target of its line, `⊥` where the line is `v → ⊥`, and
+`q` where `q` has no line for `v`. `A` is the set of alternatives, `fault` among
+them.
+
+- **[PL1] Histories by state.** For each statement `i` and each state `q` the
+  checker has a history formula `Lᵢ(q)`: the histories that are live before
+  the statement and on which the policy may be in `q`. `Rᵢ(q) = Lᵢ(q) ∧ gᵢ`. A
+  statement in which no operation completes leaves the state as it is, and
+  nothing is live after a terminator on the histories that ran it. After a
+  decision at site `d` on an operation `ω`:
+
+  ```text
+  Lᵢ₊₁(q′) = (Lᵢ(q′) ∧ ¬gᵢ) ∨ ⋁ { Rᵢ(q) ∧ d.a │ (q, a, q′) ∈ T(ω) }
+  ```
+
+  A capture is such a decision with a hidden atom for each alternative. A
+  decision on the captured outcome implies the atom of its alternative, and so
+  does an exit with it. The formulas of two states can both hold on one
+  history, since a call can end in either state with one alternative.
+- **[PL2] What an operation does** is a set `T(ω)` of triples `(q, a, q′)`. For an
+  extern control, and for `emit`, these are the triples `(q, a, δ(q, ω, a))`
+  whose third part is a state. Another built-in operation leaves the state
+  as it is. For a defined control `g` they are the triples
+  `(q, a, δ(q″, g, a))` with `(q, a, q″)` in the **summary** of `g`.
+
+  The summary has `(q, a, q″)` where a run of `g` that begins in `q` may exit
+  with `a` in `q″`. It comes from the body of `g`, checked once for each state
+  in which some call under `f` can begin, with `L₁(q) = ⊤` for that state and
+  `⊥` for the others. An exit `■ a` at statement `j` adds `(q, a, q″)` unless
+  `Θ ⊨ ¬Rⱼ(q″)`. A statement that may fault, with no boundary of `g` around it
+  ([F1]), adds the triples with `fault` for the states in which it does. The
+  summaries are the least that the bodies give. There are finitely many
+  triples, so adding them until none is new ends, for recursive controls
+  too.
+- **[PL3] Loops.** For a loop at statement `i`, `H(q)` is a formula over the
+  atoms of the bodies around it, and takes the place of `R_d` in [K6] for the
+  state `q`. It is the least one with `Rᵢ(q) → H(q)`, and `(∃ Rⱼ(q)) → H(q)` for
+  each `↑ ℓ` and `recover ↑ ℓ` at a statement `j` of the body where
+  `Θ ⊭ ¬Rⱼ(q)`. The quantifier takes the atoms of the body away. After the loop
+  the state goes with the `□` that left it, as the facts do ([K8]).
+- **[PL4] Boundaries.** The contingency of a boundary begins in the states in
+  which the statements of its `B₁` may fault. `supervise b` has a summary as a
+  call has, with `fault` and with one way to go on.
+- **[PL5] Tasks.** The **threads** under `f` in a run are the one that begins
+  there, and each control that is spawned by one of them. While a thread `t`
+  waits, others may have turns. `J(t)` is the least reflexive and transitive
+  relation on `Q` that has:
+  - `(q, q′)`, where an operation of the host that another thread awaits
+    completes and leads from `q` to `q′`;
+  - `(q, q′)`, where a turn of another thread begins in `q`, and ends in `q′`
+    at its next `await` or with the thread, in whichever way.
+
+  "Another" is every thread but `t`, and `t` too where it is spawned, since a
+  set can have several members of one control. An `await` that `t` reaches in
+  `q` completes in a state `q₁` with `(q, q₁) ∈ J(t)`, and `t` goes on in a state
+  `q₂` with `(δ(q₁, ω, a), q₂) ∈ J(t)`. A control that is awaited or spawned has
+  its first statement in a state that `J` allows from the one in which it was
+  named, and the fault of a member arrives at an `await` ([TK5]) in such a
+  state too. Where no task set is available, here or in a body that waits for
+  this one, `J` is the identity. That is the entailment of [TK5], asked of
+  every set.
+
+  The states in which turns begin depend on `J` and the summaries too, and all
+  of them together are the least family that these rules give. No order of
+  turns is listed.
+- **[PL6] Obligations.** Each is an entailment by [N1], in each body that
+  runs under `f`, for the states in which a call or a turn can begin it:
+  - where `v` begins at statement `i` and the state `q` has the line `v → ⊥`:
+    `Θ ⊨ ¬Rᵢ(q)`;
+  - where `v` begins at statement `i` in a state `q` and may complete with `a` in
+    a state `q₁` with `δ(q₁, v, a) = ⊥`: `Θ ⊨ ¬(Rᵢ(q) ∧ d.a)`. The two states
+    differ where `v` is a control that has steps of its own, and where others
+    have had turns;
+  - for `■ → ⊥` and `■ a → ⊥` in a state `q`: `Θ ⊨ ¬Rᵢ(q)` at each exit of `f`, or
+    at each exit with `a`.
+
+  A refusal names the policy, the state and the operation, and gives a
+  history for each body on the way there.
+- **[PL7] The policy of a resource.** A place is **followed** when it is a
+  name of the type `R`, or a path of struct fields that leads from a name to
+  a component of the type `R`, through a borrow or not. The checker has the
+  formulas of [PL1] for each followed place. A value that moves takes its
+  state along ([O3]). A borrow and the place that it borrows have one state,
+  as they have one value ([N5]). A summary has its triples for each followed
+  place of the parameters, and for each followed place of a payload the
+  states it can be in, by alternative. What an extern control returns is in
+  the first state, or, where the control was given an `R` by value, in the
+  one that this step led to. A control that is spawned begins with the states
+  of its arguments. What a member of a set was lent exclusively is, when the
+  set is drained, in any state in which the member can leave it.
+
+  Every other place that holds an `R` is a **store**: an element of a vector or
+  a map, the payload of a variant or of a captured outcome, the inside of a
+  box, the contents of a cell. The program has one set of states for all
+  stores of `R`. It has each state in which a resource is put into one, and
+  each in which an operation through a borrow leaves one there. What is
+  taken out of a store, or lent from it, can be in each of them (the
+  author's choice of 25 December 2026). The set is the least that the
+  program gives.
+
+  While a task waits, no other task changes the state of a resource that it
+  holds, since a state changes only through the owner or an exclusive
+  borrow ([W21], [L3]). So `J` is the identity for these policies.
+
+**What is lost.** The checker asks whether each history can happen (section
+7.2), and three things that would exclude one are not kept. Nothing ties the
+value of a loop parameter to the state from one iteration to the next
+([PL3]). A summary does not say on which arguments or values an alternative
+and a state go together ([PL2]). And what others may do is taken in any
+number and any order ([PL5]). A policy can therefore be refused although
+every run respects it. The other direction is the claim of section 8: no
+policy that is accepted is broken.
+
 ## 8. Claims
 
 A program is **checked** when every declaration satisfies sections 3, 4 and 7. A
@@ -2420,7 +2645,8 @@ reaches a stuck configuration, whatever order of turns the host chooses.
 Read against the table of section 6.10: no history is left undisposed; no value
 is read where it is unavailable; no borrow is used after it died or while it
 conflicts; no obligation is destroyed; no `⊥` is reached; no stated condition
-fails; no fault or effect occurs where it is not permitted.
+fails; no fault or effect occurs where it is not permitted; and nothing
+begins, completes or exits that a policy forbids.
 
 **Theorem 2 (resources).** In every finite execution of a checked program under
 a faithful host that ends neither `exhausted` ([E-Exhaust]) nor `deadlocked`
@@ -2448,6 +2674,11 @@ those frames, the expanded execution can continue from the same trace prefix
 and may finish. A refusal at a call that remains in both executions still
 ends the run under [E-Exhaust].
 
+The expanded program has no policies: they were checked before. The body put in
+place has no completion of `g` that a policy could name, and no activation
+that could hold the state of one (section 6.13). The observations have
+nothing of either.
+
 The theorem says nothing of `await f` and `run f`. `await f` on a defined
 control passes the turn before the first statement of `f` ([E-Await]), so a
 member of a set of the caller may run there, and `run f` starts a run with a
@@ -2455,7 +2686,7 @@ pool and a root of its own ([E-Run]). The body put in place keeps neither,
 and the core has no statement that would. Nor does it put a `run` into the
 body of an `async` control, which [W10] forbids.
 
-The proofs rest on five invariants of reachable configurations, each relating a
+The proofs rest on six invariants of reachable configurations, each relating a
 scope at statement `i` to the checker's state there:
 
 - **Adequacy.** The histories of the activation's scopes, the hidden atoms of
@@ -2472,6 +2703,8 @@ scope at statement `i` to the checker's state there:
   argument or payload in transit, or is an argument of an operation that the
   host has started, or is in the care of a boundary, or is in the payload of
   a member that is done.
+- **Policies.** At statement `i` of an activation, each policy that sees it is in
+  a state `q` for which the history satisfies `Lᵢ(q)`.
 - **Structure.** Every task that is not a root is a member of a set held by an
   available slot of a scope of its owner task, and the owner task is at an
   `await` whenever a member has the turn.
@@ -2526,7 +2759,7 @@ removed. It is what release code implements.
   which is storage of its own with its state, the value given and the task
   that waits for it, and is freed when the second of the two goes.
 - **[R2]** `⊢`, invariants, preconditions, outcome conditions and effect
-  allowances are not evaluated. Integer arithmetic, conversions and indexing
+  allowances are not evaluated, and policies have no state. Integer arithmetic, conversions and indexing
   are unchecked: a conversion extends the word by the sign of its source and
   keeps as many bits as its target has. Floats are computed as IEEE 754
   says ([E-Float]), with no reassociation, contraction or other change of
@@ -2635,6 +2868,11 @@ of the three parts of the sharing between tasks that the author chose on
 [E-Promise], [E-Give], [E-Abandon], [E-Take], [E-Rest], [W17], [T2],
 [TK8]) is in the core since the same day, the second part, and `await
 first` ([E-First], [W18], [TK9]) since 16 December 2026, the third.
+
+Phase 6 began on 25 December 2026 with policies ([W19] to [W21], sections 6.13
+and 7.9). They are on paper, and the crate has nothing of them. The order in
+which they are built is that of the [proposal](behavior-proposal.md), section 9:
+policies of controls without tasks first, then [PL5], then [PL7].
 
 ## 11. Choices made in this draft
 
@@ -2993,6 +3231,31 @@ operations' `cancelled` the form's, and the text had said so only of a
 cancelled task. The form's `cancelled` was no fact before and is none
 now ([TK9]), so the checker accepts what it accepted.
 
+Policies are in this document since 25 December 2026 ([W19] to [W21], sections
+6.13 and 7.9). The author accepted the [proposal](behavior-proposal.md) that
+day and chose five things: that a policy is a machine with named states, that
+it may name the program's own controls, that the protocol of a resource is a
+policy with a subject, that a stored resource is in any state in which the
+program stores one, and that the equivalence of bodies comes last.
+
+These are this document's, and follow from writing the rules.
+
+1. **A policy belongs to an activation and sees what is on the stack above
+   it** ([E-Watch]), by the rule that effects have. Two requests that are
+   served side by side each have a state of their own.
+2. **A forbidden operation may neither begin nor complete** ([E-Begin],
+   [E-Step]). To ask at the beginning alone would let an `accept` end after the
+   server had closed; to ask at the end alone would let one begin.
+3. **A line gives `fault` where the operation can fault** ([W19]). The proposal
+   spoke of the alternatives alone, and a fault would have left the state as
+   it was without a word.
+4. **A line of its own stands before `uses ε`** ([W19]), so that a state can
+   forbid an effect and allow one operation that has it.
+5. **`cancelled` is a step wherever a program is given it** ([E-Step]), although
+   the trace has no event for an operation that was withdrawn. A server
+   learns of its end in no other way.
+6. **A policy asks nothing of a run that does not exit** ([E-Settle]).
+
 ## 12. Changes after acceptance
 
 The author accepted this document on 20 November 2026. What changed afterwards,
@@ -3088,3 +3351,4 @@ and what asked for it:
 | 22 December 2026 | [C4] refuses an outcome and a control of one name with different contracts, and says that a captured result never has the type of another outcome with the same alternatives. | The author's choice of that day (RS64, oracle 16.642). |
 | 24 December 2026 | [T1a] says what a bound on a kind gives a type parameter: the kind, and with it release by a fault and, under `copy`, a clone. | The clause left the place for it since 20 November, and the surface has such a bound now ([U29]; RS1, oracle 16.664). |
 | 24 December 2026 | [W17] says that generic code makes a promise of a type parameter where a bound names its kind. | [T1a] has such bounds since that day (RS1, oracle 16.664). |
+| 25 December 2026 | [W19] to [W21], section 6.13 ([E-Watch], [E-Begin], [E-Step], [E-Settle]), section 7.9 ([PL1] to [PL7]) and X11 are new. Section 3 has `policy`, `require` and `keeps`; sections 6.11, 8 and 9 say what policies change there. | The author accepted the form of phase 6 that day ([proposal](behavior-proposal.md)). These are its rules, on paper. |

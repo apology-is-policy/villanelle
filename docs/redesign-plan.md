@@ -849,6 +849,8 @@ a part of the server.
   stores one. A policy names no state for it.
 - The equivalence of two bodies comes last, after the exit.
 
+The rules are on paper since the same day: the core's sections 6.13 and 7.9,
+the surface's [U30] and [U31], and [seven policies](v2/policies.md) by hand.
 The order of work is section 9 of the proposal: the rules on paper, policies
 of controls without tasks, tasks, resources, contracts of behavior,
 explanations. Proposals 1A and 1B are asked when the policies of two programs

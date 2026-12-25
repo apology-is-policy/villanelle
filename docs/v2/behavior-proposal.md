@@ -1,8 +1,9 @@
 # What a program may do, and in which order: a proposal for phase 6
 
 **State: accepted by the author on 25 December 2026, with the recommendation of each question of section 10.** Written on
-24 December. Step 1 of section 9, the rules, is not written yet, and no code of phase 6 exists. The programs quoted are in
-the repository. What is said of them was read by hand and not checked by a tool.
+24 December. Step 1 of section 9, the rules, is written since 25 December, and section 11 says where. No code of phase 6
+exists. The programs quoted are in the repository. What is said of them was read by hand and not checked by a tool.
+Sections 1 to 10 are as they were accepted.
 
 Ground: the [plan](../redesign-plan.md), phase 6; [what phase 6 can know](analysis.md); the [core](core.md), section 6.11.
 
@@ -179,3 +180,19 @@ The author took the recommendation each time, on 25 December 2026.
 | 5 | When does the equivalence of bodies come? | Last, after the exit | Within the exit |
 
 The names `policy`, `require … satisfies` and `keeps` are provisional.
+
+## 11. The rules, 25 December 2026
+
+Step 1 is on paper: the form in the [surface](surface.md) ([Y13], [U30] to [U32]), the meaning and the check in the
+[core](core.md) ([W19] to [W21], sections 6.13 and 7.9), the certificate in the [fact logic](facts.md) ([V6]), and
+[seven policies by hand](policies.md). Writing them settled what the sections above leave open:
+
+- **What a policy sees** (section 4) is what happens under the control that it is required of, by the rule that effects have.
+  Two requests that are served side by side do not disturb each other's policy.
+- **`op → ⊥`** (section 2) forbids that the operation begins, and that one which is under way ends in this state.
+- **A line gives `fault`** where the operation can fault, beside its alternatives (section 2, rule 2).
+- **A line of its own stands before `uses`** (section 2, rule 4), so a state can forbid an effect but for one operation.
+- **A loop** repeats until nothing is new (section 6). That is at most once for each state only where the histories around the loop do
+  not matter. Where they do, it can be more often.
+- **Cancellation** is a step like any other alternative, although the trace has no event for it.
+- `quiet_after_failure` was read through (section 8). It holds.

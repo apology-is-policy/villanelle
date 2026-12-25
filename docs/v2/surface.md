@@ -164,6 +164,15 @@ or indentation.
   a control. Its `contingency` follows at once, starting in the first column,
   with a body and a `╵` of its own. Its message parameter may continue under [Y1], as a boundary parameter does. In the plain form [G9], the contingency may begin on the same line as the preceding closing brace or on a line of its own. Its signature may continue in either position.
 
+- **[Y13] Policies.** The states of a `policy` stand on a rail `│ ` of the
+  declaration, each a name alone on its line, and `╵` in the first column ends
+  it. The lines of a state follow it as the arms of a decision follow their
+  operation ([Y7]): each begins with `├ `, and the last with `└ `. A line gives
+  the alternatives of its operation after a colon, separated by `│`, or one
+  to a line below it. Then each alternative carries the rail of the lines
+  above, `│ ` while more lines of the state follow and two spaces under the
+  last, and its own `├ ` or `└ `.
+
 An effect list that is too wide on its own signature line continues between
 qualified names, four spaces further in, with each comma after its name.
 Retain written breaks on either side of a dot in an effect, named outcome,
@@ -332,9 +341,9 @@ Blocks are written `{…}` in the grammar below and are drawn as section 3 says.
 `,*` is a comma-separated list. The words of the grammar and of the word
 form ([G8]) are keywords, and no name is one of them, except these, which
 stand only where a name cannot and are names everywhere else: `as`,
-`clone`, `copy`, `implement`, `import`, `into`, `len`, `next`, `on`,
-`release`, `retains`, `self`, `tasks`, `trait`, `type`, `view`, and the
-names of the built-in types (`bool`, `string`, `usize`, `uN`, `iN`, `f32`,
+`clone`, `copy`, `implement`, `import`, `into`, `keeps`, `len`, `next`, `on`,
+`policy`, `release`, `require`, `retains`, `satisfies`, `self`, `tasks`,
+`trait`, `type`, `view`, and the names of the built-in types (`bool`, `string`, `usize`, `uN`, `iN`, `f32`,
 `f64`). An
 `async control` is not named `next` ([G7b]).
 
@@ -357,7 +366,9 @@ Decl      ::= import "path" as name
             | [pub] [copy] variant name [Generics] Alts
             | [pub] view struct name [Generics] { Field,* }
             | [pub] function name [Generics] ( Param,* ) [⊢ Formula] : Type := Expr
-            | extern resource name [on fault release]
+            | extern resource name [keeps QName,*] [on fault release]
+            | [pub] policy name [( name : name )] {State+}   ([U30])
+            | require name satisfies QName,*                 ([U31])
             | extern [async] control name ( Param,* ) Sig
             | [pub] [contingent] [async] control name [Generics] ( Param,* ) Sig {Body}
             | [pub] trait name {TraitItem*}
@@ -367,6 +378,11 @@ Decl      ::= import "path" as name
 Sig       ::= [⊢ Formula] ■ Contract [faults] [uses QName,*]
 Contract  ::= auto | QName | Entry (│ Entry)*
 Entry     ::= name [{ Field,* }] [⇐ Formula] | …QName
+State     ::= name {Line*}
+Line      ::= Event → ⊥ | Event : Step (│ Step)*   |   Event, with one line for each Step
+            | uses QName → ⊥ | ■ [name] → ⊥
+Event     ::= QName [( [name :] name )]
+Step      ::= (name | …name | fault) [→ (name | ⊥)]
 TraitItem ::= type name [: Kind] | control name ( Param,* ) Sig
 ImplItem  ::= type name := Type | control name ( Param,* ) Sig {Body}
 Alts      ::= : Alt (│ Alt)*   |   one line for each, marked ├ and └
@@ -1357,6 +1373,47 @@ the C interface it keeps the written one.
   `copy` and `drop` are no reserved words. In a bound each is the kind unless
   a dot follows it, and no trait has one of them as its name.
 
+- **[U30] Policies.** The author chose on 25 December 2026 that a policy is
+  drawn, as a machine with named states ([proposal](behavior-proposal.md)):
+
+  ```text
+  ┄ The server accepts nobody before it has read its log.
+  policy recovers_first
+  │ starting
+  │ ├ admission.start: ready → open │ failed
+  │ └ queue_accept → ⊥
+  │ open
+  ╵
+  ```
+
+  It becomes the policy of the core with the same states, the first of them
+  first. An operation is named as a call of it would be ([U22], [U23]): a
+  control of the file or of an import, a control of the host, or `emit`. The
+  steps of a line name the alternatives of its contract as the arms of a
+  decision do ([U7]): each exactly once, by a step of its own or by a group
+  `…g`, which stands for the alternatives of `g` that have none. So a policy
+  is refused when an operation that it names gets a new alternative, until it
+  says where that leads. The operation's fault is the step `fault`, which is
+  written exactly where the signature says `faults`. A step without an arrow
+  stays in the state. The core writes it with the state itself as its target.
+
+  An operation that a state has no line for changes nothing in this state.
+  `op → ⊥` forbids it with every alternative, one that it gets later too.
+  `uses file.write → ⊥` forbids every operation of the host with that effect,
+  but for those that have a line of their own in the state. `■ → ⊥` says that
+  the control may not end here, and `■ a → ⊥` that it may not end with `a`.
+
+  In `policy quiet(c: queue_connection)` the name `c` is the subject, and each
+  operation is written with it, `queue_read(c)`. Where an operation has two
+  parameters of the subject's type, the line names the one that is meant, as
+  in `copy(to: c)`.
+- **[U31] Policies in force.** `require f satisfies p` puts `p` in force for
+  each run of `f`, which is a control that this file defines. What a file's
+  controls respect is so written in that file. The policy can be of another
+  one, `satisfies rules.recovers_first`. `extern resource r keeps p` puts the
+  policy `p`, whose subject has the type `r`, in force for each `r`. What a
+  policy sees, and when it moves, is section 6.13 of the [core](core.md).
+
 The rule [U14] is what keeps `forward` from absorbing a new alternative
 silently. A new alternative in a callee's own list has no entry in the caller
 and is an error there. A new alternative in a group that both contracts
@@ -1369,6 +1426,8 @@ include appears in both signatures by that one edit.
   Neither a generic control nor an instance of one gets it.
 - **[U17]** A route to a path name that no label mentions gets a warning.
 - **[U18]** The warning of [U5].
+- **[U32]** A policy that nothing requires or keeps gets a warning, and so
+  does a state to which no line leads and which is not the first.
 
 Warnings never change the meaning of a program. `vn2 check` prints them on
 standard error, each once, as `FILE: CONTROL:LINE: warning: …`, with the name
@@ -1532,7 +1591,7 @@ their rules come with the core's draft 2 or with phase 5.
 | Promises | `Δ promise(): made {giver: promise<u64>, taker}`, `Δ give(▾giver, id) arms`, `abandon(▾giver)`, `Δ await take(~taker) arms` | Since 15 December 2026: section 4.3, the second part of the same choice (core, [E-Promise] to [E-Take]) |
 | The first of several awaits | `Δ await first` with a line for each operand and `└ cancelled` | Since 16 December 2026: [U28], the third part (core, [E-First]); read, written and given to the core by Rails since the same day (oracle, section 16.234); checked since 17 December (section 16.235); compiled since the same day, in a task that is not a member of a set (section 16.236) and in a member task (section 16.237) |
 | Callable parameters and function values | `accepts: &item → bool`, `value ↦ value ≥ limit`, `test: (&item) ■ matched │ skipped` | Since 9 December 2026: [U27], for closures that do not escape the call; escaping closures later in phase 5 |
-| Resource protocols | `protocol a? ; (b │ c)` | Phase 6 |
+| Policies and resource protocols | `policy`, `require … satisfies`, `keeps` | Since 25 December 2026: [Y13], [U30], [U31], on paper; no reader has them. They take the place of `protocol a? ; (b │ c)`, which the reference programs show. |
 | Modules and visibility | `import "…" as name`, `pub` | Since 1 December 2026: [U21] to [U23], section 7 |
 | Process entry and status | `outcome process_result: done ↦ 0 │ missing ↦ 3` | Draft 2 of this document |
 | Text interpolation | `emit("{value}")` | Core [E-Text]. Each unescaped brace pair encloses an integer or string expression. |
@@ -1817,3 +1876,4 @@ and what asked for it:
 | 22 December 2026 | Section 4.3 refuses an outcome and a control of one name with different contracts. | The author's choice of that day. A capture took the first outcome with the same fields, whatever its name (RS64, oracle 16.642). |
 | 24 December 2026 | [U29] is new: a kind, `copy` or `drop`, bounds a type parameter, alone or before a trait, and a trait bounds an associated type by one. [G11], [U11], [U24], [U25] and the grammar of section 4.1 name it. | The author's choice of that day, by the [proposal](kind-bounds-proposal.md). Generic code was written for a type that cannot be copied or dropped, whatever it was used at (RS1). |
 | 24 December 2026 | Section 4.3 lets generic code make a promise of a type parameter whose bound names a kind, and of an instance that has the kind `copy` or `drop` although the parameter does not. | What is promised is `copy` or `drop` ([W17]), and [U29] gives a parameter one of the two. The second was refused only since the reader could not name the type (RS1, oracle 16.664). |
+| 25 December 2026 | [Y13], [U30], [U31] and [U32] are new, and `policy`, `require … satisfies` and `keeps` are in the grammar of section 4.1. Section 11 takes `protocol` back. | The author accepted the form of phase 6 that day ([proposal](behavior-proposal.md)). On paper. |
