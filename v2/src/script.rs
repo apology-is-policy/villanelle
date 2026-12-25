@@ -1154,7 +1154,7 @@ fn directive(line: usize, text: &str) -> Result<Directive, String> {
         "faulted" => RawExpect::Faulted(reader.string_lit("a fault message string")?),
         "terminated" => RawExpect::Terminated(status(&reader.word("a status from 0 to 255")?)?),
         "stuck" if !spec.erased => RawExpect::Stuck {
-            state: reader.word("a stuck state, X1 to X10")?,
+            state: reader.word("a stuck state, X1 to X11")?,
             clause: reader.word("a clause")?,
         },
         "undefined" if spec.erased => RawExpect::Other("undefined"),

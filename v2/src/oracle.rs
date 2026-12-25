@@ -14,8 +14,11 @@ use crate::typed::{
     Kind, Operation, OutcomeId, Place, PlaceStep, Program, ResourceId, Selector, SiteId, StructId,
     Type, VarId, VarRef, VariantId,
 };
+use policies::{Completed, Record, Subject, Watch, Watched};
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::fmt;
+
+mod policies;
 
 pub type ScopeId = u64;
 pub type TagId = u64;
@@ -1166,6 +1169,9 @@ struct Activation {
     /// ([E-Formula], [E-Exit]).
     borrowed: Vec<Option<Value>>,
     scopes: Vec<Scope>,
+    /// The policies that are required of the control, at this run of it
+    /// ([E-Watch]).
+    watches: Vec<Watch>,
 }
 
 struct TaskSet {
@@ -1229,8 +1235,8 @@ enum FirstPart {
         consumed_resources: Vec<(ResourceId, u64)>,
     },
     /// An operation of the host that completed or was withdrawn, or that
-    /// the host was not asked for.
-    Withdrawn,
+    /// the host was not asked for; and the resources that it was given.
+    Withdrawn { subjects: Vec<Subject> },
     /// `take` of the future behind the borrow.
     Take {
         link: LinkId,
@@ -1278,6 +1284,9 @@ struct Task {
     cancelled: bool,
     /// Effect allowances inherited from spawning or running ancestor activations ([E-Effect]).
     parent_allowances: Vec<Vec<String>>,
+    /// The policies of those activations, which see what this task does
+    /// ([E-Watch]).
+    watches: Vec<Watch>,
 }
 
 struct TaskRun {
@@ -2353,8 +2362,11 @@ struct Machine<'a> {
     rules: BTreeMap<&'static str, u64>,
     /// What each pure extern control answered, by its arguments ([E-Host]).
     answers: HashMap<(ControlId, Vec<Value>), Given>,
-    /// Resource table: `(ResourceId, handle_id)` -> `true` while open, `false` once closed ([E-Resource]).
-    resources: BTreeMap<(ResourceId, u64), bool>,
+    /// The record of each resource that the host made, by its number
+    /// ([E-Resource]).
+    resources: BTreeMap<(ResourceId, u64), Record>,
+    /// Whether a policy is in force somewhere in the program.
+    policed: bool,
     /// Where the statement being run is, for the report of a stuck state.
     location: (String, u32),
 }
@@ -2451,9 +2463,7 @@ impl<'a> Machine<'a> {
     /// non-empty task set or promise ([6.8]).
     fn contains_obligation(&self, value: &Value) -> bool {
         match value {
-            Value::Resource { ty, id, .. } => {
-                self.resources.get(&(*ty, *id)).copied().unwrap_or(false)
-            }
+            Value::Resource { ty, id, .. } => self.is_open(*ty, *id),
             Value::Outcome { .. } | Value::Promise(_) => true,
             Value::TaskSet(set_id) => !self.task_sets[*set_id as usize].members.is_empty(),
             Value::Struct { fields, .. }
@@ -3650,7 +3660,7 @@ impl<'a> Machine<'a> {
     ) -> Result<(), Fail> {
         match value {
             Value::Resource { ty, name, id } => {
-                if self.resources.get(&(*ty, *id)).copied().unwrap_or(false) {
+                if self.is_open(*ty, *id) {
                     if !self.program.resources[*ty].on_fault_release {
                         return fail(
                             8,
@@ -3660,7 +3670,7 @@ impl<'a> Machine<'a> {
                             ),
                         );
                     }
-                    self.resources.insert((*ty, *id), false);
+                    self.close((*ty, *id));
                     self.trace.push(Event {
                         control: format!("{name}.release"),
                         arguments: vec![value.clone()],
@@ -3874,12 +3884,7 @@ impl<'a> Machine<'a> {
             let mut arg_res = Vec::new();
             collect_resources(arg, &mut arg_res);
             for &(rid, handle_id) in &arg_res {
-                if !self
-                    .resources
-                    .get(&(rid, handle_id))
-                    .copied()
-                    .unwrap_or(false)
-                {
+                if !self.is_open(rid, handle_id) {
                     return fail(
                         5,
                         "E-Resource",
@@ -3903,10 +3908,14 @@ impl<'a> Machine<'a> {
     fn finish_extern_root(
         &mut self,
         tid: usize,
+        callee: ControlId,
+        subjects: &[Subject],
         alternative: usize,
         payload: Vec<Value>,
     ) -> Result<(), Fail> {
         self.resume_run_caller(tid);
+        let completed = Completed::With(alternative);
+        self.step_policies(Watched::Control(callee), completed, subjects)?;
         self.complete(alternative, payload)?;
         self.count("E-Done");
         Ok(())
@@ -3973,6 +3982,7 @@ impl<'a> Machine<'a> {
             else {
                 unreachable!();
             };
+            let subjects = self.subjects(&concrete_args);
             let param_is_ref: Vec<bool> = self.program.controls[callee]
                 .parameters
                 .iter()
@@ -3983,22 +3993,21 @@ impl<'a> Machine<'a> {
                     self.unwind_value_with_clause(arg, "E-Unwind")?;
                 }
             }
-            let cancel_idx = self.program.controls[callee]
-                .contract
-                .iter()
-                .position(|a| a.name == "cancelled")
-                .expect("cancellable control has `cancelled`");
+            let cancel_idx = self.program.controls[callee].cancelled();
             if self.tasks[tid].stack.is_empty() {
                 // The root of a run of an extern control is `done(cancelled)` ([E-Run]).
                 self.count("E-AwaitHost");
-                return self.finish_extern_root(tid, cancel_idx, Vec::new());
+                return self.finish_extern_root(tid, callee, &subjects, cancel_idx, Vec::new());
             }
             // Temporarily swap `tid`'s stack in to complete its waiting decision/capture.
             let saved_stack = std::mem::take(&mut self.stack);
             let saved_tid = self.current_task;
             self.stack = std::mem::take(&mut self.tasks[tid].stack);
             self.current_task = tid;
-            let res = self.complete(cancel_idx, Vec::new());
+            let completed = Completed::With(cancel_idx);
+            let res = self
+                .step_policies(Watched::Control(callee), completed, &subjects)
+                .and_then(|()| self.complete(cancel_idx, Vec::new()));
             self.tasks[tid].stack = std::mem::take(&mut self.stack);
             self.stack = saved_stack;
             self.current_task = saved_tid;
@@ -4108,7 +4117,11 @@ impl<'a> Machine<'a> {
 
             // The activation has no scopes left: it is popped, and the
             // unwinding continues where it was called from.
-            let _popped = self.stack.pop().expect("an activation");
+            let popped = self.stack.pop().expect("an activation");
+            if let ActivationKind::Control(id) = popped.kind {
+                let subjects = self.subjects(&popped.arguments);
+                self.step_policies(Watched::Control(id), Completed::Fault, &subjects)?;
+            }
             let mut arrival = "a fault";
             if self.stack.is_empty() {
                 let cur = self.current_task;
@@ -4403,8 +4416,11 @@ impl<'a> Machine<'a> {
     /// Exactly one site of the waiting `await first` completes ([E-First]):
     /// that of the operand `operand` with `alternative` of its operation and
     /// `payload`, or with `None` the form's own site, with `cancelled`.
+    /// The policies see the operations of the host that complete by it
+    /// ([E-Step]).
     fn complete_first(
         &mut self,
+        parts: &[FirstPart],
         operand: Option<usize>,
         alternative: usize,
         payload: Vec<Value>,
@@ -4427,6 +4443,17 @@ impl<'a> Machine<'a> {
         // A host operation that completes with `cancelled`, which its site
         // does not list, selects the form's own (RO27).
         let (operand, alternative) = first_site(self.program, operands, operand, alternative);
+        match operand {
+            None => self.step_cancelled(operands, parts)?,
+            Some(index) => {
+                if let (Operation::AwaitControl(callee), FirstPart::Withdrawn { subjects }) =
+                    (&operands[index].op_kind, &parts[index])
+                {
+                    let completed = Completed::With(alternative);
+                    self.step_policies(Watched::Control(*callee), completed, subjects)?;
+                }
+            }
+        }
         let (site, arms, name) = match operand {
             Some(index) => {
                 let operand = &operands[index];
@@ -4527,7 +4554,16 @@ impl<'a> Machine<'a> {
         self.check_effects(&callee.uses, &callee.name)?;
 
         let consumed_resources = self.consumed_resources(id, &concrete_args)?;
-        self.host_completion(id, &arguments, concrete_args, consumed_resources)
+        self.begin(Watched::Control(id), &concrete_args)?;
+        let subjects = self.subjects(&concrete_args);
+        let answered = self.host_completion(id, &arguments, concrete_args, consumed_resources)?;
+        let completed = match &answered {
+            Answered::Completed(alternative, _) => Completed::With(*alternative),
+            Answered::Fault(_) => Completed::Fault,
+            Answered::Ended(_) => return Ok(answered),
+        };
+        self.step_policies(Watched::Control(id), completed, &subjects)?;
+        Ok(answered)
     }
 
     fn host_completion(
@@ -4562,7 +4598,7 @@ impl<'a> Machine<'a> {
                     };
                 if !consumed_resources.is_empty() {
                     for resource in consumed_resources {
-                        self.resources.insert(resource, false);
+                        self.close(resource);
                     }
                     self.count("E-Resource");
                 }
@@ -4695,8 +4731,8 @@ impl<'a> Machine<'a> {
 
         // [E-Resource]: resources taken by value are closed unless returned in
         // the payload; new resources in the payload are recorded as open.
-        for &(rid, handle_id) in &consumed_resources {
-            self.resources.insert((rid, handle_id), false);
+        for &resource in &consumed_resources {
+            self.close(resource);
         }
         let mut returned_resources = Vec::new();
         for val in &payload {
@@ -4704,11 +4740,12 @@ impl<'a> Machine<'a> {
         }
         for &(rid, handle_id) in &returned_resources {
             if consumed_resources.contains(&(rid, handle_id)) {
-                self.resources.insert((rid, handle_id), true);
+                let record = self.resources.get_mut(&(rid, handle_id));
+                record.expect("a consumed resource").open = true;
             } else if let std::collections::btree_map::Entry::Vacant(e) =
                 self.resources.entry((rid, handle_id))
             {
-                e.insert(true);
+                e.insert(Record::open(self.program, rid));
             } else {
                 return violation(format!(
                     "`{}` returned an already-used resource handle `{}#{handle_id}`",
@@ -5127,6 +5164,7 @@ impl<'a> Machine<'a> {
             }
             BuiltinOp::Emit => {
                 self.check_effects(&[BuiltinOp::EMIT_EFFECT.to_string()], "emit")?;
+                self.begin(Watched::Emit, &[])?;
                 let raw_text = vals.remove(0);
                 let text = self.deref_checked(&raw_text)?;
                 self.trace.push(Event {
@@ -5138,6 +5176,7 @@ impl<'a> Machine<'a> {
                     },
                 });
                 self.count("E-Extern");
+                self.step_policies(Watched::Emit, Completed::With(0), &[])?;
                 Ok((0, Vec::new()))
             }
             BuiltinOp::CheckedAdd
@@ -5355,6 +5394,16 @@ impl<'a> Machine<'a> {
                 }
             });
         }
+        for part in &parts {
+            if let FirstPart::Host {
+                callee,
+                concrete_args,
+                ..
+            } = part
+            {
+                self.begin(Watched::Control(*callee), concrete_args)?;
+            }
+        }
         self.count("E-First");
         if self.first_complete(&parts) || self.is_task_cancelled(self.current_task) {
             // The host is not asked: what it would have been given by
@@ -5382,7 +5431,7 @@ impl<'a> Machine<'a> {
                 let set = &self.task_sets[*set_id as usize];
                 set.members.is_empty() || !set.done_queue.is_empty()
             }
-            FirstPart::Host { .. } | FirstPart::Withdrawn => false,
+            FirstPart::Host { .. } | FirstPart::Withdrawn { .. } => false,
         })
     }
 
@@ -5402,9 +5451,17 @@ impl<'a> Machine<'a> {
                 callee,
                 concrete_args,
                 ..
-            } = std::mem::replace(part, FirstPart::Withdrawn)
+            } = std::mem::replace(
+                part,
+                FirstPart::Withdrawn {
+                    subjects: Vec::new(),
+                },
+            )
             else {
                 unreachable!();
+            };
+            *part = FirstPart::Withdrawn {
+                subjects: self.subjects(&concrete_args),
             };
             let param_is_ref: Vec<bool> = self.program.controls[callee]
                 .parameters
@@ -5453,6 +5510,7 @@ impl<'a> Machine<'a> {
                         );
                     }
                 }
+                self.begin(Watched::Control(*callee_id), &entry_snapshots)?;
                 self.push_control(*callee_id, arg_values, entry_snapshots)?;
                 self.count("E-Call");
                 Ok(None)
@@ -5464,9 +5522,11 @@ impl<'a> Machine<'a> {
                     // [E-AwaitHost]: check precondition, effects, and resources before waiting or cancelling.
                     let (concrete_args, consumed_resources) =
                         self.host_request(*callee_id, &arg_values)?;
+                    self.begin(Watched::Control(*callee_id), &concrete_args)?;
                     let callee = &self.program.controls[*callee_id];
                     let is_cancellable = callee.is_cancellable();
                     if self.is_task_cancelled(self.current_task) && is_cancellable {
+                        let subjects = self.subjects(&concrete_args);
                         let param_is_ref: Vec<bool> = callee
                             .parameters
                             .iter()
@@ -5477,11 +5537,9 @@ impl<'a> Machine<'a> {
                                 self.unwind_value_with_clause(arg, "E-Unwind")?;
                             }
                         }
-                        let cancel_idx = self.program.controls[*callee_id]
-                            .contract
-                            .iter()
-                            .position(|a| a.name == "cancelled")
-                            .expect("cancellable control has `cancelled`");
+                        let cancel_idx = self.program.controls[*callee_id].cancelled();
+                        let completed = Completed::With(cancel_idx);
+                        self.step_policies(Watched::Control(*callee_id), completed, &subjects)?;
                         self.complete(cancel_idx, Vec::new())?;
                         self.park_current(TaskState::Ready);
                         self.count("E-AwaitHost");
@@ -5516,6 +5574,7 @@ impl<'a> Machine<'a> {
                         );
                     }
                 }
+                self.begin(Watched::Control(*callee_id), &entry_snapshots)?;
                 self.push_control(*callee_id, arg_values, entry_snapshots)?;
                 self.park_current(TaskState::Ready);
                 self.count("E-Await");
@@ -5590,9 +5649,11 @@ impl<'a> Machine<'a> {
                     }
                     self.check_effects(&callee.uses, &callee.name)?;
                     let consumed_resources = self.consumed_resources(*callee_id, &concrete_args)?;
+                    self.begin(Watched::Control(*callee_id), &concrete_args)?;
                     let callee = &self.program.controls[*callee_id];
                     let is_cancellable = callee.is_cancellable();
                     if self.is_task_cancelled(self.current_task) && is_cancellable {
+                        let subjects = self.subjects(&concrete_args);
                         let param_is_ref: Vec<bool> = callee
                             .parameters
                             .iter()
@@ -5603,11 +5664,9 @@ impl<'a> Machine<'a> {
                                 self.unwind_value_with_clause(arg, "E-Unwind")?;
                             }
                         }
-                        let cancel_idx = self.program.controls[*callee_id]
-                            .contract
-                            .iter()
-                            .position(|a| a.name == "cancelled")
-                            .expect("cancellable control has `cancelled`");
+                        let cancel_idx = self.program.controls[*callee_id].cancelled();
+                        let completed = Completed::With(cancel_idx);
+                        self.step_policies(Watched::Control(*callee_id), completed, &subjects)?;
                         self.count("E-Run");
                         return Ok(Some(Answered::Completed(cancel_idx, Vec::new())));
                     }
@@ -5615,6 +5674,7 @@ impl<'a> Machine<'a> {
                     // operation as an awaiting task does ([E-Run], [E-AwaitHost]).
                     let caller = self.current_task;
                     let allowances = self.collect_allowances();
+                    let watches = self.watching();
                     self.park_current(TaskState::WaitingRun);
                     let root_id = self.tasks.len();
                     self.tasks.push(Task {
@@ -5628,6 +5688,7 @@ impl<'a> Machine<'a> {
                         member_of: None,
                         cancelled: false,
                         parent_allowances: allowances,
+                        watches,
                     });
                     self.runs.push(TaskRun {
                         root_task: root_id,
@@ -5658,8 +5719,10 @@ impl<'a> Machine<'a> {
                         );
                     }
                 }
+                self.begin(Watched::Control(*callee_id), &entry_snapshots)?;
                 let caller = self.current_task;
                 let allowances = self.collect_allowances();
+                let watches = self.watching();
                 self.park_current(TaskState::WaitingRun);
                 let root_id = self.tasks.len();
                 let root_act =
@@ -5670,6 +5733,7 @@ impl<'a> Machine<'a> {
                     member_of: None,
                     cancelled: false,
                     parent_allowances: allowances,
+                    watches,
                 });
                 self.runs.push(TaskRun {
                     root_task: root_id,
@@ -5971,6 +6035,7 @@ impl<'a> Machine<'a> {
                         history: Vec::new(),
                         kind: ScopeKind::Normal,
                     }],
+                    watches: Vec::new(),
                 });
                 self.count("E-Supervise");
             }
@@ -6014,6 +6079,7 @@ impl<'a> Machine<'a> {
                         );
                     }
                 }
+                self.begin(Watched::Control(*control), &entry_snapshots)?;
                 if self
                     .config
                     .exhausts(self.task_sets[set_id as usize].members.len())
@@ -6021,6 +6087,7 @@ impl<'a> Machine<'a> {
                     return self.exhaust("`spawn` into a set at its capacity");
                 }
                 let allowances = self.collect_allowances();
+                let watches = self.watching();
                 let member_act =
                     self.make_control_activation(*control, arg_values, entry_snapshots)?;
                 let tid = self.tasks.len();
@@ -6030,6 +6097,7 @@ impl<'a> Machine<'a> {
                     member_of: Some(set_id),
                     cancelled: false,
                     parent_allowances: allowances,
+                    watches,
                 });
                 self.task_sets[set_id as usize].members.push(tid);
                 self.runs.last_mut().expect("a run").tasks.push(tid);
@@ -6161,14 +6229,19 @@ impl<'a> Machine<'a> {
                         );
                     }
                 }
+                let watches = act.watches.clone();
+                self.settle(&watches, *alternative)?;
                 // [E-Scope], [B4] for every scope of the activation, innermost first.
                 let mut scopes =
                     std::mem::take(&mut self.stack.last_mut().expect("an activation").scopes);
                 while let Some(scope) = scopes.pop() {
                     self.end_scope(&scope)?;
                 }
-                let _popped = self.stack.pop().expect("an activation");
+                let popped = self.stack.pop().expect("an activation");
                 self.count("E-Exit");
+                let subjects = self.subjects(&popped.arguments);
+                let completed = Completed::With(*alternative);
+                self.step_policies(Watched::Control(control_id), completed, &subjects)?;
                 if self.stack.is_empty() {
                     let cur = self.current_task;
                     if let Some(set_id) = self.tasks[cur].member_of {
@@ -6395,6 +6468,7 @@ impl<'a> Machine<'a> {
             arguments: entry_snapshots,
             borrowed,
             scopes: vec![scope],
+            watches: self.watches_of(control),
         })
     }
 
@@ -6433,22 +6507,29 @@ impl<'a> Machine<'a> {
             self.locate();
         }
 
+        let subjects = self.subjects(&concrete_args);
+        let operation = Watched::Control(callee);
         match self.host_completion(callee, &arguments, concrete_args, consumed_resources)? {
             Answered::Ended(end) => return Ok(Some(end)),
             Answered::Fault(message) if extern_root => {
                 self.resume_run_caller(tid);
+                self.step_policies(operation, Completed::Fault, &subjects)?;
                 return self.receive_host_fault(message);
             }
             Answered::Fault(message) => {
+                self.step_policies(operation, Completed::Fault, &subjects)?;
                 self.tasks[tid].stack = std::mem::take(&mut self.stack);
                 self.tasks[tid].state = TaskState::HostFault(message);
                 return Ok(None);
             }
             Answered::Completed(index, payload) if extern_root => {
-                self.finish_extern_root(tid, index, payload)?;
+                self.finish_extern_root(tid, callee, &subjects, index, payload)?;
                 return Ok(None);
             }
-            Answered::Completed(index, payload) => self.complete(index, payload)?,
+            Answered::Completed(index, payload) => {
+                self.step_policies(operation, Completed::With(index), &subjects)?;
+                self.complete(index, payload)?;
+            }
         }
         self.tasks[tid].stack = std::mem::take(&mut self.stack);
         self.tasks[tid].state = TaskState::Ready;
@@ -6684,9 +6765,18 @@ impl<'a> Machine<'a> {
             arguments,
             concrete_args,
             consumed_resources,
-        } = std::mem::replace(&mut parts[index], FirstPart::Withdrawn)
+        } = std::mem::replace(
+            &mut parts[index],
+            FirstPart::Withdrawn {
+                subjects: Vec::new(),
+            },
+        )
         else {
             unreachable!();
+        };
+        let subjects = self.subjects(&concrete_args);
+        parts[index] = FirstPart::Withdrawn {
+            subjects: subjects.clone(),
         };
         self.stack = std::mem::take(&mut self.tasks[tid].stack);
         self.current_task = tid;
@@ -6696,9 +6786,12 @@ impl<'a> Machine<'a> {
         self.withdraw_first(&mut parts, "E-First")?;
         let then = match answered {
             Answered::Ended(end) => return Ok(Some(end)),
-            Answered::Fault(message) => FirstThen::Fault(message),
+            Answered::Fault(message) => {
+                self.step_policies(Watched::Control(callee), Completed::Fault, &subjects)?;
+                FirstThen::Fault(message)
+            }
             Answered::Completed(alternative, payload) => {
-                self.complete_first(Some(index), alternative, payload)?;
+                self.complete_first(&parts, Some(index), alternative, payload)?;
                 FirstThen::Completed
             }
         };
@@ -6765,7 +6858,7 @@ impl<'a> Machine<'a> {
                         }
                     };
                     if let Some((alternative, payload)) = taken {
-                        self.complete_first(Some(index), alternative, payload)?;
+                        self.complete_first(&parts, Some(index), alternative, payload)?;
                         return Ok(None);
                     }
                 }
@@ -6782,7 +6875,7 @@ impl<'a> Machine<'a> {
                             *slot_ref = Slot::Moved;
                         }
                         let empty_idx = self.program.controls[*prod_id].contract.len();
-                        self.complete_first(Some(index), empty_idx, Vec::new())?;
+                        self.complete_first(&parts, Some(index), empty_idx, Vec::new())?;
                         return Ok(None);
                     }
                     if let Some(done_tid) = self.task_sets[set].done_queue.pop_front() {
@@ -6796,11 +6889,11 @@ impl<'a> Machine<'a> {
                         else {
                             unreachable!();
                         };
-                        self.complete_first(Some(index), alternative, payload)?;
+                        self.complete_first(&parts, Some(index), alternative, payload)?;
                         return Ok(None);
                     }
                 }
-                FirstPart::Host { .. } | FirstPart::Withdrawn => {}
+                FirstPart::Host { .. } | FirstPart::Withdrawn { .. } => {}
             }
         }
         if !self.is_task_cancelled(tid) {
@@ -6810,7 +6903,7 @@ impl<'a> Machine<'a> {
                 "`await first` has the turn, no operand is complete and the task is not cancelled",
             );
         }
-        self.complete_first(None, 0, Vec::new())?;
+        self.complete_first(&parts, None, 0, Vec::new())?;
         Ok(None)
     }
 
@@ -6986,6 +7079,7 @@ pub fn run(
             member_of: None,
             cancelled: false,
             parent_allowances: Vec::new(),
+            watches: Vec::new(),
         }],
         task_sets: Vec::new(),
         links: Vec::new(),
@@ -7003,6 +7097,7 @@ pub fn run(
         rules: BTreeMap::new(),
         answers: HashMap::new(),
         resources: BTreeMap::new(),
+        policed: program.has_policies_in_force(),
         location: (String::new(), 0),
     };
     let refuse = |detail: String| Run {
@@ -7016,12 +7111,6 @@ pub fn run(
     let Some(id) = program.control(entry) else {
         return refuse(format!("`{entry}` is not a control"));
     };
-    // Section 6.13 is not written here yet.
-    if program.has_policies_in_force() {
-        return refuse(
-            "a policy is in force, and the oracle does not hold policies yet".to_string(),
-        );
-    }
     let control = &program.controls[id];
     if control.body.is_none() {
         return refuse(format!("`{entry}` is an extern control"));
@@ -7061,7 +7150,9 @@ pub fn run(
         let mut res = Vec::new();
         collect_resources(arg, &mut res);
         for (rid, handle_id) in res {
-            machine.resources.insert((rid, handle_id), true);
+            machine
+                .resources
+                .insert((rid, handle_id), Record::open(program, rid));
         }
     }
     let entry_snapshots = arguments.clone();

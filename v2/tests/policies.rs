@@ -560,9 +560,9 @@ fn an_expanded_program_has_no_policy() {
     assert!(read(&source).has_policies_in_force());
 }
 
-/// The checker and the oracle have no rule for a policy yet, and refuse a
-/// program with one in force. A policy that nothing requires or keeps asks
-/// nothing.
+/// The checker has no rule for a policy yet, and refuses a program with one in
+/// force. The oracle holds it (`policy_runs.rs`). A policy that nothing
+/// requires or keeps asks nothing.
 #[test]
 fn a_policy_in_force_is_refused_by_name() {
     let refusal = "the policy `p` is in force, and the checker has no rule for policies yet";
@@ -582,10 +582,7 @@ fn a_policy_in_force_is_refused_by_name() {
     let directive = "//! run main() => done ok\n";
     let report = script::check(&format!("{idle}{directive}"));
     assert_eq!(report.failures, Vec::<String>::new());
-    let report = script::check(&format!("{idle}require main satisfies p\n{directive}"));
-    assert!(
-        report.failures.len() == 1 && report.failures[0].contains("does not hold policies yet"),
-        "{:?}",
-        report.failures
-    );
+    let stuck = "//! run main() => stuck X11 E-Settle\n";
+    let report = script::check(&format!("{idle}require main satisfies p\n{stuck}"));
+    assert_eq!(report.failures, Vec::<String>::new());
 }

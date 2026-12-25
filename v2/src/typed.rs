@@ -1074,6 +1074,14 @@ impl Control {
         self.is_async && self.body.is_none() && self.contract.iter().any(|a| a.name == "cancelled")
     }
 
+    /// The alternative `cancelled` of a cancellable control.
+    pub fn cancelled(&self) -> usize {
+        self.contract
+            .iter()
+            .position(|alternative| alternative.name == "cancelled")
+            .expect("a cancellable control lists `cancelled`")
+    }
+
     /// Whether the precondition or a condition of the contract mentions
     /// the parameter `index`, as it is or under `old`. The instrumented
     /// semantics keeps the value at entry of such a parameter

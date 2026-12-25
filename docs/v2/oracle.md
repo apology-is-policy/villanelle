@@ -22,7 +22,7 @@ tests exist; where they say "verified", "complete" or "parity", read it as
 The oracle is the instrumented semantics of the [core](core.md), section 6,
 written as a program. It runs a core program and is stuck on every violation
 the checker is meant to exclude. A stuck run names the row of the table of
-stuck states (X1 to X10) and the clause that had no successor. The checker of
+stuck states (X1 to X11) and the clause that had no successor. The checker of
 phase 3 and the compiled code of phase 4 are tested against it.
 
 It lives in `v2/`, a crate of its own beside v1. The crate has no
@@ -44,7 +44,7 @@ can be read on its own. Nothing in it is built for speed.
 | `closing` | The closed program of section 4.3 of the core: each control with callable parameters as the instances that its operands give, which the oracle, the erased semantics and compiled code run (section 16.51) |
 | `expand` | Theorem 4 call expansion: in-place expansion of decisions on defined controls, lifting loop exits and preserving checking and observations (section 11) |
 | `codegen` | The phase 4 typed LLVM IR and C ABI backend under the erased semantics ([R1] to [R3]), with native `-O0`/`-O2`/`-O3` compilation and differential execution (section 11) |
-| `oracle` | Section 6 of the core, one function for each rule |
+| `oracle` | Section 6 of the core, one function for each rule. `oracle/policies.rs` holds the policies in force (section 6.13, section 16.669) |
 | `erased` | Section 9 of the core ([R1] to [R3]): machine-word slots, wrapping arithmetic and one bit for each atom a selector mentions |
 | `differential` | Theorem 3 tested run by run: where the oracle is not stuck, the erased run with the host's answers replayed gives the same observation |
 | `host` | Hosts for extern controls (section 5): `Script`, `Arithmetic` and `Seeded` |
@@ -329,6 +329,7 @@ stuck where it goes wrong. The checker of phase 3 starts from the same
 | A false invariant at entry, at `↑` | X7 | [E-Loop], [E-Again] |
 | An effect that an activation on the stack does not allow | X9 | [E-Effect] |
 | An operation completes with an alternative the decision does not list | X10 | [E-Decide] |
+| A policy forbids an operation that begins or completes, or an exit | X11 | [E-Begin], [E-Step], [E-Settle] |
 
 A missing arm is left to the oracle on purpose: it is the gap that decision
 D3 closes, and the checker's rejection of it ([C2]) is tested against a run
@@ -25117,3 +25118,31 @@ noticed 46. One break did not compile. The other six showed cases that no test h
 statement, a defined control with a forbidden effect, `emit` beside another effect, a fault that leads elsewhere, a
 subject of another resource, and a policy that only a resource puts in force. The Rails reader and the formatter were
 then broken in 50 ways, with those six and the repaired one again: all 57 are noticed.
+
+### 16.669 The oracle holds policies, 25 December 2026
+
+A run is stuck where it breaks a policy (X11), by the rules of section 6.13 of the core. The oracle takes every program that
+`resolve` reads, tasks and resources included. The checker still refuses a program with a policy in force.
+
+- **The state** (`v2/src/oracle/policies.rs`). An activation holds one for each policy that is required of its control. A
+  task that is spawned or run holds those of the activations below it, and shares them: what it does moves the one state.
+  The host's record of a resource holds one for each policy that its type keeps. A resource that an operation returns goes
+  on where the step of this operation led.
+- **Where it is asked.** Each form that names an operation asks whether it may begin, after its precondition and its effects
+  and before the host is asked. Each way to complete is a step: by the host, before the task has the turn; by the exit or the
+  fault of a defined control, once its activation is gone; and by `cancelled`, where the host withdrew the operation or was
+  not asked. An `await first` that selects its own `cancelled` steps for each of its host operations in written order. What
+  another operation won over, and what a stop ends, takes no step.
+- **What a stuck run says.** The policy, its state, the operation, and the line where it stands for an effect (``: `uses log
+  → ⊥` ``). The place is the statement that began the operation or waits for it. For the end of a member of a task set it is
+  the last statement of the member, since no statement need wait for it.
+- **The erased semantics** has nothing of this ([R2]), and compares equal on every run that ends.
+- **A question for the specification.** [E-Watch] said that the state of a resource ends with it, and not whether the
+  completion that closes the resource is still seen. It is, and so is the `cancelled` that comes with its release. A policy
+  that forbids `send` to end with `lost` would otherwise say nothing, since `lost` is where the link is gone.
+
+**Tests.** `v2/tests/policy_runs.rs`. Each program runs twice. Without its policy in force it ends; with it, it is stuck by
+the clause named, at the control named, with the whole message compared. Beside each such run stands one that the same
+policy lets through. The programs have every form that names an operation (ten), every way in which one completes
+(25 runs for an activation's policy and 15 for a resource's), all that a policy sees and does not see, the ends that are no
+exit, and what loses or is stopped.

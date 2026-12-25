@@ -1721,10 +1721,15 @@ erased one has nothing of it ([R2]).
 
   The host's record of an open resource holds a state of each policy that
   the type of the resource keeps. It is the first state when the host makes
-  the resource, and it ends when the resource is closed or released
-  ([E-Resource], [E-Unwind]). Such a policy sees each operation that is given
-  this resource in the parameter that its line names, by value or through a
-  borrow, whoever gives it.
+  the resource or hands it to the entry, and it ends when the resource is
+  closed or released ([E-Resource], [E-Unwind]). Such a policy sees each
+  operation that is given this resource in the parameter that its line names,
+  by value or through a borrow, whoever gives it. The last completion that it
+  sees is that of the operation of the host that was given the resource by
+  value and does not return it. This holds for `cancelled` too, where the
+  resource was released because the host withdrew the operation or was not
+  asked ([E-AwaitHost], [E-First]). A defined control in which the resource was
+  closed or released completes after the policy has ended, and is not seen.
 - **[E-Begin]** An operation **begins** where a decision, a capture, an
   `await`, a `run` or a `spawn` names it, after its operands are evaluated
   and its precondition is checked. The operations of an `await first` begin
@@ -2874,8 +2879,9 @@ of the three parts of the sharing between tasks that the author chose on
 first` ([E-First], [W18], [TK9]) since 16 December 2026, the third.
 
 Phase 6 began on 25 December 2026 with policies ([W19] to [W21], sections 6.13
-and 7.9). The crate reads them, and neither the oracle nor the checker has
-their rules yet (oracle, section 16.667). The order in which they are built is that of the [proposal](behavior-proposal.md), section 9:
+and 7.9). The crate reads them and the oracle holds them (oracle, sections
+16.667 to 16.669). The checker does not have their rules yet, and refuses a
+program in which one is in force. The order in which they are built is that of the [proposal](behavior-proposal.md), section 9:
 policies of controls without tasks first, then [PL5], then [PL7].
 
 ## 11. Choices made in this draft
@@ -3357,3 +3363,4 @@ and what asked for it:
 | 24 December 2026 | [W17] says that generic code makes a promise of a type parameter where a bound names its kind. | [T1a] has such bounds since that day (RS1, oracle 16.664). |
 | 25 December 2026 | [W19] to [W21], section 6.13 ([E-Watch], [E-Begin], [E-Step], [E-Settle]), section 7.9 ([PL1] to [PL7]) and X11 are new. Section 3 has `policy`, `require` and `keeps`; sections 6.11, 8 and 9 say what policies change there. | The author accepted the form of phase 6 that day ([proposal](behavior-proposal.md)). These are its rules, on paper. |
 | 25 December 2026 | [W19] says that a state has at most one line for each effect, for `■` and for each `■ a` too, and that `uses ε → ⊥` stands for nothing where no operation has the effect. | The first version spoke of events alone, and the reader had to decide both (oracle 16.667). |
+| 25 December 2026 | [E-Watch] says that the policy of a resource sees the completion that closes the resource, and the `cancelled` that comes with its release, and that a defined control in which it was closed ends after the policy. A resource among the arguments of the entry begins in the first state. | The oracle (16.669): the clause said that the state ends with the resource, and not whether the step that ends it is seen. [PL7] reads it so for a resource that the operation returns. |
