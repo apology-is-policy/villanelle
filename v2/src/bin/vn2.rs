@@ -45,6 +45,7 @@ Options of `fuzz`:
                  5 for those with limits, checked arithmetic, data equality, recursion and boxed trees
   --mutants      try the mutants of each program too
   --native       compile each accepted program and run it too (needs clang)
+  --policies     try policies that are drawn for each program, and nothing else
   --show         print the core programs and try nothing
   --show-rails   print the generated Rails walks of the slice-5 seeds and try nothing
   --out DIR      write each finding to a file in DIR
@@ -451,6 +452,7 @@ fn fuzz_command(arguments: &[String]) -> Result<bool, String> {
             "--seconds" => options.seconds = number("--seconds")?,
             "--mutants" => options.mutants = true,
             "--native" => options.native = true,
+            "--policies" => options.policies = true,
             "--slice" => options.slice = number("--slice")? as u8,
             "--show" => show = true,
             "--show-rails" => show_rails = true,
@@ -511,7 +513,12 @@ fn fuzz_command(arguments: &[String]) -> Result<bool, String> {
                 fuzz::FindingLanguage::Core => "core",
                 fuzz::FindingLanguage::Rails => "rails",
             };
-            let replay = if finding.language == fuzz::FindingLanguage::Rails
+            let replay = if options.policies {
+                format!(
+                    "--policies --slice {} --seed {} --count 1",
+                    options.slice, finding.seed
+                )
+            } else if finding.language == fuzz::FindingLanguage::Rails
                 || matches!(finding.kind, "limit" | "checker-error")
             {
                 format!(

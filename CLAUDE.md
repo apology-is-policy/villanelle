@@ -177,7 +177,8 @@ generic one that is used at several types, section 16.645, half of them
 with a bound on the kind since 24 December, section 16.665). With `--mutants` the harness also denies
 the form's cancellation, takes the same future twice and counts a set
 after `empty` (16.240). With `--native` each compiled run is held to what the oracle's
-run leaves behind its borrowed arguments (section 16.225). `vn2 audit
+run leaves behind its borrowed arguments (section 16.225). With `--policies` it tries policies that are drawn for each program, and nothing
+else (section 16.672). `vn2 audit
 [--slice N] [--seeds N] [--count N] [--draw N] [--out DIR]` draws accepted
 mutants and runs each beside its program; a run differs in its end, its
 events or what it leaves behind a borrowed argument (section 16.226). A release build (`cargo run --release`) is

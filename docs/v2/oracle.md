@@ -40,6 +40,7 @@ can be read on its own. Nothing in it is built for speed.
 | `counts` | The work of the search as counts for each thread, which `vn2 check --counts` prints; nothing reads them to decide anything (section 10) |
 | `terms`, `lia`, `rational` | The terms, rows, proofs, names of instances and certificates that the search and the kernel both read; the theory check for the rows of a candidate, which answers with a model, a proof or the counted limit of [J6], and whose last part, the Omega test (`lia/omega.rs`), decides rows without bounds (section 7 of the [fact logic](facts.md) has a note on the method); and the rationals of its simplex method |
 | `check` | The phase 3 checker: coverage ([K1] to [K8]), conditional facts and SSA renaming ([N1] to [N5]), acknowledgement ([C2]), availability ([O1], [O2], [O4], [O6]), obligations ([P1] to [P8]), effects ([F3]) and impossible-arm warnings ([U16]) (section 10). `check_body_inner` goes through the statements of a body and keeps the histories that reach each ([K2], [K3]); a statement is checked by the method of its command (`check_bind`, `check_decide`, `check_loop`, `check_boundary` and the others). `check/policies.rs` checks the policies in force on the skeletons that `check/skeletons.rs` writes (core, section 7.9; sections 16.670 and 16.671) |
+| `fuzz/policies` | Policies that are drawn for generated programs, and held against the runs of the oracle (section 16.672) |
 | `skeleton` | What a policy sees of a program, and what the check of one finds: the data that the checker writes and that its search, the kernel and the certificate text read ([V6], section 16.671) |
 | `reads`, `bounds` | What the search is told of a name to which several histories give a value: the component or the length that all its values share, and between which sums a number lies (section 8 of the [fact logic](facts.md)). The tests prove each reading from the definitions, and the kernel validates each bound before it is used (section 16.662) |
 | `closing` | The closed program of section 4.3 of the core: each control with callable parameters as the instances that its operands give, which the oracle, the erased semantics and compiled code run (section 16.51) |
@@ -25270,3 +25271,32 @@ the entailments that the pass over the policies had proved, where there are some
 text that was written by hand validates, and 25 changes to its table, five to its policy and fifteen to its skeletons are
 refused, each by the rule that it breaks. Twenty-three texts are refused by the reader. A text of a program with every step that the checker
 writes but a task, a lexical boundary, a stated fault and `⊥` reads back as what was found.
+
+### 16.672 Policies on generated programs, 25 December 2026
+
+`vn2 fuzz --policies` tries policies on the programs of any slice (`v2/src/fuzz/policies.rs`). It is a campaign of its own with a random
+source of its own, so the other campaigns and their reports are what they were.
+
+A program gets a policy of two to four states, required of one of its controls, over up to five of the operations that run under
+that control: extern and defined controls, and `emit`. A line forbids the operation, or sends each way in which it completes to a
+state or to `⊥`; there are lines `uses ε → ⊥`, `■ → ⊥` and `■ a → ⊥` too. A control under which a task runs is not taken, since the checker has
+no rule for it.
+
+Most such policies are broken at once, and a checker that refused everything would pass. So a policy that a run breaks is **weakened**
+where the oracle says that it was broken, until none of the runs breaks it. The last one is as strict as those runs allow. Then it is
+made **stricter** at one place, four times. The checker is asked about the first policy, the last and the stricter ones, and this must hold:
+
+- a policy that a run breaks is refused, by [PL6];
+- one that is accepted is broken by none of four times as many further runs (`unsound` if it is);
+- its certificates are valid again, in memory and as text (`checker-error`);
+- a run that keeps the policy ends as it does without it, with the same trace (`policy-run`), and compiled code is the same
+  (`policy-code`);
+- the program with the policy reads back to its own text (`reader`).
+
+A policy that is refused though no run breaks it is counted and is no finding. It can hold and be refused, as section 7.9 of the core
+says, or be broken by a run that was not tried.
+
+`v2/tests/generated_policies.rs` runs it on twelve programs of each slice, and asks for enough policies of each kind: broken, accepted, and
+accepted after they were weakened, with bodies that are entered, silent ones, loops and lexical boundaries. The first trial, on the
+seeds 1 to 20 of each slice, had 77 programs and 436 policies: 166 were broken by a run and refused, 221 accepted, and 49 refused with
+no run that breaks them. Of the policies that had been weakened, 47 were accepted and 4 refused. It had no finding.

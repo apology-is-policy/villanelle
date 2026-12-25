@@ -1,0 +1,71 @@
+//! Policies on generated programs (`fuzz/policies.rs`; sections 6.13 and 7.9
+//! of `docs/v2/core.md`). The oracle says which policies the runs break, and
+//! the checker has to refuse each of those.
+
+use std::thread;
+use villanelle_v2::fuzz::{self, PolicyCounts};
+
+fn campaign(slice: u8, count: u64) -> PolicyCounts {
+    let options = fuzz::Options {
+        slice,
+        seconds: 60,
+        policies: true,
+        ..fuzz::Options::default()
+    };
+    let report = fuzz::campaign(1, count, &options);
+    let first = report.findings.first();
+    let shown = first.map(|one| {
+        format!(
+            "seed {} {}: {}\n{}",
+            one.seed, one.kind, one.detail, one.program
+        )
+    });
+    assert!(
+        shown.is_none(),
+        "slice {slice}: {}",
+        shown.unwrap_or_default()
+    );
+    // Nothing else is tried.
+    assert_eq!((report.programs, report.runs), (0, 0));
+    report.policies
+}
+
+/// No policy that a run breaks is accepted, in the programs of any slice, and
+/// the certificate of each accepted one is valid. There are enough of both,
+/// and of each thing that a table can have.
+#[test]
+fn the_checker_refuses_each_policy_that_a_run_breaks() {
+    let slices = [1, 2, 3, 4, 5].map(|slice| thread::spawn(move || campaign(slice, 12)));
+    let all = slices.map(|slice| slice.join().expect("no finding"));
+    let sum = |of: fn(&PolicyCounts) -> u64| all.iter().map(of).sum::<u64>();
+    assert_eq!(sum(|counts| counts.limited), 0);
+    let least: [(&str, u64, u64); 9] = [
+        ("broken by a run", sum(|counts| counts.broken), 60),
+        ("accepted", sum(|counts| counts.accepted_forbidding), 80),
+        (
+            "accepted when weakened",
+            sum(|counts| counts.last_accepted),
+            20,
+        ),
+        (
+            "refused though no run breaks it",
+            sum(|counts| counts.refused),
+            10,
+        ),
+        ("bodies entered", sum(|counts| counts.entered), 20),
+        ("silent bodies", sum(|counts| counts.silent), 8),
+        ("loops", sum(|counts| counts.loops), 40),
+        ("lexical boundaries", sum(|counts| counts.boundaries), 20),
+        ("runs", sum(|counts| counts.runs), 10_000),
+    ];
+    for (what, count, least) in least {
+        println!("{what}: {count}");
+        assert!(count >= least, "{what}: {count}\n{all:#?}");
+    }
+}
+
+/// A policy of a program is a function of the seed.
+#[test]
+fn one_seed_gives_one_policy() {
+    assert_eq!(campaign(2, 2), campaign(2, 2));
+}

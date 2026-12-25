@@ -1,0 +1,694 @@
+//! Policies on generated programs (sections 6.13 and 7.9 of the core).
+//!
+//! A program of [`super::program_in`] gets a policy that is drawn over what
+//! runs under one of its controls. Where a run breaks the policy, the oracle
+//! says at which line, and the policy is weakened there, until none of the
+//! runs breaks it. So the last policy is as strict as these runs allow, and
+//! then it is made stricter at one place at a time. The checker is asked about
+//! the first policy, the last one and the stricter ones:
+//!
+//! - it refuses each policy that a run breaks, and it does so by [PL6];
+//! - no run breaks one that it accepts, among more runs than before;
+//! - its certificate is valid in memory and as text;
+//! - a run that keeps the policy is the run of the program without it, and
+//!   compiled code is the same.
+//!
+//! A policy that is refused and that no run breaks is counted: it may be one
+//! that holds ("What is lost", section 7.9), or one that other runs break.
+
+use super::{Checked, Finding, FindingLanguage, Options, Report, checker_that, configs, host_of};
+use crate::check::CheckedProgram;
+use crate::generate::entry_runs;
+use crate::host::Arithmetic;
+use crate::oracle::{self, Config, End, Stuck, Value};
+use crate::rng::{Rng, mix};
+use crate::syntax::{
+    self, Declaration, PolicyDecl, PolicyEvent, PolicyLine, PolicyRule, PolicyState, PolicyStep,
+    RequireDecl,
+};
+use crate::typed::{BuiltinOp, Command, ControlBody, ControlId, Operation, Program};
+use crate::{certificate, closing, codegen, resolve, text};
+use std::collections::BTreeSet;
+
+/// The name of every policy here.
+const NAME: &str = "drawn";
+/// How many places of the last policy are made stricter.
+const STRICTER: usize = 4;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Counts {
+    /// The programs with a control that a policy was required of, and those
+    /// without one: a control under which no task runs, and an operation that
+    /// a policy can name.
+    pub programs: u64,
+    pub without: u64,
+    /// The policies that the checker was asked about.
+    pub policies: u64,
+    /// Those that a run breaks. The checker refused each.
+    pub broken: u64,
+    /// Those that it accepted, and of them those that forbid something.
+    pub accepted: u64,
+    pub accepted_forbidding: u64,
+    /// Those that it refused and that no run of the first ones breaks, and of
+    /// them those that one of the further runs breaks.
+    pub refused: u64,
+    pub refused_broken: u64,
+    /// The same for the last policies alone: the strictest ones, as far as it
+    /// goes, that every one of the first runs keeps.
+    pub last_accepted: u64,
+    pub last_refused: u64,
+    pub last_refused_broken: u64,
+    /// The search gave no verdict.
+    pub limited: u64,
+    /// The runs of the oracle under a policy.
+    pub runs: u64,
+    /// What the tables of the accepted policies have: beginnings after the
+    /// first, silent bodies, loops, and boundaries whose work can fault.
+    pub entered: u64,
+    pub silent: u64,
+    pub loops: u64,
+    pub boundaries: u64,
+}
+
+/// An operation that a policy can name, and the ways in which it completes:
+/// its alternatives, and `fault` where it faults.
+#[derive(Clone, Debug)]
+struct Event {
+    name: String,
+    ways: Vec<String>,
+    uses: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Rule {
+    Forbidden,
+    /// Where each way leads; `None` is `⊥`.
+    Steps(Vec<Option<usize>>),
+}
+
+#[derive(Clone, Debug)]
+struct State {
+    /// The line for each event, where there is one.
+    rules: Vec<Option<Rule>>,
+    /// `uses ε → ⊥`.
+    effects: BTreeSet<String>,
+    no_exit: bool,
+    no_exit_with: BTreeSet<String>,
+}
+
+/// A policy that was drawn, and the control that it is required of.
+#[derive(Clone, Debug)]
+struct Drawn {
+    control: String,
+    events: Vec<Event>,
+    states: Vec<State>,
+}
+
+/// What runs under a control.
+#[derive(Default)]
+struct Under {
+    controls: BTreeSet<ControlId>,
+    boundaries: BTreeSet<usize>,
+    emits: bool,
+    tasks: bool,
+}
+
+impl Under {
+    fn of(program: &Program, control: ControlId) -> Self {
+        let mut under = Self::default();
+        under.enter(program, control);
+        under
+    }
+
+    fn enter(&mut self, program: &Program, control: ControlId) {
+        if let Some(body) = &program.controls[control].body {
+            self.read(program, body);
+        }
+    }
+
+    fn read(&mut self, program: &Program, body: &ControlBody) {
+        for statement in body.bodies.iter().flat_map(|block| &block.statements) {
+            match &statement.command {
+                Command::Decide {
+                    op_kind: operation, ..
+                }
+                | Command::Capture { operation, .. } => match operation {
+                    Operation::Control(id) => {
+                        if self.controls.insert(*id) {
+                            self.enter(program, *id);
+                        }
+                    }
+                    Operation::Builtin {
+                        op: BuiltinOp::Emit,
+                        ..
+                    } => self.emits = true,
+                    Operation::Builtin { .. }
+                    | Operation::Outcome(_)
+                    | Operation::Variant { .. } => {}
+                    _ => self.tasks = true,
+                },
+                Command::First { .. } | Command::Spawn { .. } | Command::Cancel { .. } => {
+                    self.tasks = true;
+                }
+                Command::Supervise { boundary, .. } => {
+                    let declared = &program.boundaries[*boundary];
+                    self.tasks |= declared.is_async;
+                    if self.boundaries.insert(*boundary) {
+                        self.read(program, &declared.body);
+                        self.read(program, &declared.contingency);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
+/// A run of the oracle: an entry with its arguments, at one width of `usize`,
+/// with one host.
+#[derive(Clone)]
+struct Trial {
+    config: Config,
+    entry: String,
+    arguments: Vec<Value>,
+    host: u64,
+}
+
+impl Trial {
+    fn run(&self, program: &Program, slice: u8) -> oracle::Run {
+        let mut host = Arithmetic(host_of(program, self.host, slice));
+        oracle::run(
+            program,
+            &self.entry,
+            self.arguments.clone(),
+            &mut host,
+            &self.config,
+        )
+    }
+
+    fn show(&self) -> String {
+        format!("`{}({})`", self.entry, super::show(&self.arguments))
+    }
+}
+
+impl Drawn {
+    /// Draws a control of `program` and a policy of it. Nothing where every
+    /// control has a task under it, or nothing to name.
+    fn draw(rng: &mut Rng, program: &Program) -> Option<(Self, BTreeSet<ControlId>)> {
+        let (closed, templates) = closing::closed_with_templates(program);
+        let mut candidates = Vec::new();
+        for (id, control) in program.controls.iter().enumerate() {
+            if control.body.is_none() || control.takes_callable() {
+                continue;
+            }
+            let under = Under::of(&closed, id);
+            if !under.tasks && (under.emits || !under.controls.is_empty()) {
+                candidates.push((id, under));
+            }
+        }
+        if candidates.is_empty() {
+            return None;
+        }
+        let (control, under) = candidates.swap_remove(rng.index(candidates.len()));
+        // An instance of a control with callable parameters goes by the name
+        // of that control.
+        let named: BTreeSet<ControlId> = under.controls.iter().map(|id| templates[*id]).collect();
+        let mut events: Vec<Event> = named
+            .iter()
+            .map(|id| &program.controls[*id])
+            .map(|control| {
+                let ways = control.contract.iter().map(|with| with.name.clone());
+                Event {
+                    name: control.name.clone(),
+                    ways: ways
+                        .chain(control.faults.then(|| "fault".to_string()))
+                        .collect(),
+                    uses: match control.body {
+                        Some(_) => Vec::new(),
+                        None => control.uses.clone(),
+                    },
+                }
+            })
+            .collect();
+        if under.emits {
+            events.push(Event {
+                name: BuiltinOp::Emit.name().to_string(),
+                ways: vec!["done".to_string()],
+                uses: vec![BuiltinOp::EMIT_EFFECT.to_string()],
+            });
+        }
+        while events.len() > 5 || events.len() > 1 && rng.chance(1, 4) {
+            events.remove(rng.index(events.len()));
+        }
+        let mut drawn = Self {
+            control: program.controls[control].name.clone(),
+            events,
+            states: Vec::new(),
+        };
+        let count = 2 + rng.index(3);
+        let exits = &program.controls[control].contract;
+        for _ in 0..count {
+            let rules = drawn.events.iter().map(|event| {
+                if rng.chance(1, 5) {
+                    return None;
+                }
+                if rng.chance(1, 3) {
+                    return Some(Rule::Forbidden);
+                }
+                let ways = event.ways.iter();
+                let steps = ways.map(|_| (!rng.chance(1, 5)).then(|| rng.index(count)));
+                Some(Rule::Steps(steps.collect()))
+            });
+            let rules = rules.collect();
+            let effects = drawn.events.iter().flat_map(|event| &event.uses);
+            let effects = effects.filter(|_| rng.chance(1, 8)).cloned().collect();
+            let no_exit = rng.chance(1, 10);
+            let exits = exits.iter().map(|with| with.name.clone());
+            drawn.states.push(State {
+                rules,
+                effects,
+                no_exit,
+                no_exit_with: exits.filter(|_| rng.chance(1, 8)).collect(),
+            });
+        }
+        let mut entries = BTreeSet::from([control]);
+        for (id, other) in program.controls.iter().enumerate() {
+            if other.body.is_some()
+                && !other.takes_callable()
+                && Under::of(&closed, id).controls.contains(&control)
+            {
+                entries.insert(id);
+            }
+        }
+        Some((drawn, entries))
+    }
+
+    /// `tree` with the policy, required of its control.
+    fn declared(&self, tree: &syntax::Program) -> syntax::Program {
+        let line = 0;
+        let event = |event: &Event| PolicyEvent {
+            operation: event.name.clone(),
+            subject: None,
+        };
+        let state = |state: usize| format!("q{state}");
+        let states = self.states.iter().enumerate().map(|(position, of)| {
+            let mut rules = Vec::new();
+            for (named, rule) in self.events.iter().zip(&of.rules) {
+                match rule {
+                    None => {}
+                    Some(Rule::Forbidden) => rules.push(PolicyRule::Forbidden(event(named))),
+                    Some(Rule::Steps(steps)) => {
+                        let steps = named.ways.iter().zip(steps).map(|(way, to)| PolicyStep {
+                            alternative: way.clone(),
+                            target: to.map(state),
+                        });
+                        rules.push(PolicyRule::Steps(event(named), steps.collect()));
+                    }
+                }
+            }
+            rules.extend(of.effects.iter().cloned().map(PolicyRule::Effect));
+            rules.extend(of.no_exit.then_some(PolicyRule::Exit(None)));
+            let with = of.no_exit_with.iter().cloned();
+            rules.extend(with.map(|with| PolicyRule::Exit(Some(with))));
+            let lines = rules.into_iter().map(|rule| PolicyLine { rule, line });
+            PolicyState {
+                name: state(position),
+                lines: lines.collect(),
+                line,
+            }
+        });
+        let mut out = tree.clone();
+        out.declarations.push(Declaration::Policy(PolicyDecl {
+            name: NAME.to_string(),
+            public: false,
+            subject: None,
+            states: states.collect(),
+            line,
+        }));
+        out.declarations.push(Declaration::Require(RequireDecl {
+            control: self.control.clone(),
+            policies: vec![NAME.to_string()],
+            line,
+        }));
+        out
+    }
+
+    fn forbids(&self) -> bool {
+        self.states.iter().any(|state| {
+            let mut rules = state.rules.iter().flatten();
+            state.no_exit
+                || !state.no_exit_with.is_empty()
+                || !state.effects.is_empty()
+                || rules.any(|rule| match rule {
+                    Rule::Forbidden => true,
+                    Rule::Steps(steps) => steps.contains(&None),
+                })
+        })
+    }
+
+    /// Takes away what the run broke, which the oracle names: the state, and
+    /// the operation or the exit.
+    fn weaken(&mut self, stuck: &Stuck, rng: &mut Rng) -> Result<(), String> {
+        let names: Vec<&str> = stuck.detail.split('`').skip(1).step_by(2).collect();
+        let unknown = || format!("the refusal names nothing of the policy: {}", stuck.detail);
+        let count = self.states.len();
+        let state = |name: Option<&&str>| {
+            let number = name.and_then(|name| name.strip_prefix('q')?.parse().ok());
+            number.filter(|state: &usize| *state < count)
+        };
+        if stuck.clause == "E-Settle" {
+            let at = state(names.get(2)).ok_or_else(unknown)?;
+            let at = &mut self.states[at];
+            if !at.no_exit_with.remove(names[1]) {
+                at.no_exit = false;
+            }
+            return Ok(());
+        }
+        let begins = stuck.clause == "E-Begin";
+        let at = state(names.get(if begins { 1 } else { 2 })).ok_or_else(unknown)?;
+        let mut events = self.events.iter();
+        let event = events.position(|event| event.name == names[0]);
+        let event = event.ok_or_else(unknown)?;
+        let ways = &self.events[event].ways;
+        match &mut self.states[at].rules[event] {
+            Some(Rule::Steps(steps)) => {
+                let mut ways = ways.iter();
+                let way = ways.position(|way| *way == names[1]).ok_or_else(unknown)?;
+                steps[way] = Some(rng.index(count));
+            }
+            rule => {
+                let steps = ways.iter().map(|_| Some(rng.index(count)));
+                *rule = Some(Rule::Steps(steps.collect()));
+            }
+        }
+        Ok(())
+    }
+
+    /// The policy with one thing more that it forbids.
+    fn stricter(&self, rng: &mut Rng) -> Self {
+        let mut out = self.clone();
+        let state = rng.index(out.states.len());
+        let state = &mut out.states[state];
+        let event = rng.index(state.rules.len() + 1);
+        match state.rules.get_mut(event) {
+            None => state.no_exit = true,
+            Some(Some(Rule::Steps(steps))) if rng.chance(3, 4) => {
+                let way = rng.index(steps.len());
+                steps[way] = None;
+            }
+            Some(rule) => *rule = Some(Rule::Forbidden),
+        }
+        out
+    }
+}
+
+/// What the checker found of a policy that it accepts.
+#[derive(Clone, Copy, Default)]
+struct Found {
+    entered: u64,
+    silent: u64,
+    loops: u64,
+    boundaries: u64,
+}
+
+/// Validates the certificates again, in memory and as text.
+fn certified(checked: &CheckedProgram) -> Result<Found, String> {
+    checked.revalidate()?;
+    let count = certificate::validate(&checked.certificate_text()?)?;
+    if count != checked.count() {
+        return Err(format!(
+            "the text has {count} certificates and the check {}",
+            checked.count()
+        ));
+    }
+    let mut found = Found::default();
+    for proof in &checked.policies.proofs {
+        let begins = &proof.table.beginnings;
+        found.entered += begins.len() as u64 - 1;
+        found.silent += proof.table.silent.len() as u64;
+        let loops = begins.iter().map(|one| one.heads.len() as u64);
+        found.loops += loops.sum::<u64>();
+        for begin in begins {
+            let steps = checked.policies.skeletons[&begin.body].blocks.iter();
+            let lexical = |step: &crate::skeleton::Step| {
+                matches!(step.act, crate::skeleton::Act::Boundary { .. })
+            };
+            let boundaries = steps.flatten().filter(|step| lexical(step)).count();
+            found.boundaries += boundaries as u64;
+        }
+    }
+    Ok(found)
+}
+
+/// A program with what is asked of its policies.
+struct Subject<'a> {
+    seed: u64,
+    options: &'a Options,
+    tree: syntax::Program,
+    plain: Program,
+    /// The runs that a policy is weakened by, and those that one is tried on
+    /// after them.
+    first: Vec<Trial>,
+    further: Vec<Trial>,
+}
+
+impl Subject<'_> {
+    /// The program with `drawn`, as its text reads.
+    fn with(&self, drawn: &Drawn) -> Result<(String, Program), (&'static str, String)> {
+        let printed = drawn.declared(&self.tree).print();
+        let read = text::parse(&printed).map_err(|error| ("reader", error.to_string()))?;
+        if read.print() != printed {
+            let detail = "the program reads back to another text";
+            return Err(("reader", detail.to_string()));
+        }
+        let program = resolve::resolve(&read).map_err(|error| ("resolve", error.to_string()))?;
+        Ok((printed, program))
+    }
+
+    /// The first of `trials` that breaks the policy, and how. A run that
+    /// keeps it does what it does without it.
+    fn broken(
+        &self,
+        program: &Program,
+        trials: &[Trial],
+        counts: &mut Counts,
+    ) -> Result<Option<(String, Stuck)>, (&'static str, String)> {
+        for trial in trials {
+            counts.runs += 1;
+            let run = trial.run(program, self.options.slice);
+            if let End::Stuck(stuck) = &run.end
+                && stuck.state == 11
+            {
+                return Ok(Some((trial.show(), stuck.clone())));
+            }
+            let plain = trial.run(&self.plain, self.options.slice);
+            if (run.end.to_string(), &run.trace) != (plain.end.to_string(), &plain.trace) {
+                let detail = format!(
+                    "{}: `{}` under the policy, and `{}` without it",
+                    trial.show(),
+                    run.end,
+                    plain.end
+                );
+                return Err(("policy-run", detail));
+            }
+        }
+        Ok(None)
+    }
+
+    /// Asks the checker about a policy, and holds what it says to the runs.
+    fn judge(
+        &self,
+        drawn: &Drawn,
+        is_last: bool,
+        report: &mut Report,
+    ) -> Result<(), (&'static str, String, String)> {
+        let nothing = |(kind, detail)| (kind, detail, drawn.declared(&self.tree).print());
+        let (source, program) = self.with(drawn).map_err(nothing)?;
+        let of = |(kind, detail)| (kind, detail, source.clone());
+        let counts = &mut report.policies;
+        counts.policies += 1;
+        let first = self.broken(&program, &self.first, counts).map_err(of)?;
+        let seconds = self.options.seconds;
+        let (answer, found, refusal, work) = checker_that(&source, seconds, crate::load, certified);
+        report.search = report.search.plus(&work);
+        let is_refused = match answer {
+            Checked::Accepted => false,
+            Checked::Rejected(message) => {
+                if refusal.is_none_or(|refusal| refusal.clause != "PL6") {
+                    return Err(of(("rejected", message)));
+                }
+                true
+            }
+            Checked::Limited(_) => {
+                counts.limited += 1;
+                return Ok(());
+            }
+            Checked::Defect(message) => return Err(of(("checker-error", message))),
+            Checked::Panicked(message) => return Err(of(("panic", message))),
+            Checked::TimedOut => {
+                let detail = format!("the checker took more than {seconds} seconds");
+                return Err(of(("timeout", detail)));
+            }
+        };
+        let unsound = |(run, stuck): (String, Stuck)| {
+            let detail = format!("{run}: {} [{}]", stuck.detail, stuck.clause);
+            of(("unsound", detail))
+        };
+        if let Some(broken) = first {
+            if !is_refused {
+                return Err(unsound(broken));
+            }
+            counts.broken += 1;
+            return Ok(());
+        }
+        let further = self.broken(&program, &self.further, counts).map_err(of)?;
+        if is_refused {
+            let is_broken = u64::from(further.is_some());
+            counts.refused += 1;
+            counts.refused_broken += is_broken;
+            if is_last {
+                counts.last_refused += 1;
+                counts.last_refused_broken += is_broken;
+            }
+            return Ok(());
+        }
+        if let Some(broken) = further {
+            return Err(unsound(broken));
+        }
+        counts.accepted += 1;
+        counts.accepted_forbidding += u64::from(drawn.forbids());
+        counts.last_accepted += u64::from(is_last);
+        let found = found.expect("what the check found");
+        counts.entered += found.entered;
+        counts.silent += found.silent;
+        counts.loops += found.loops;
+        counts.boundaries += found.boundaries;
+        let emitted = |program: &Program| codegen::emit_llvm(program, 64);
+        if emitted(&program) != emitted(&self.plain) {
+            let detail = "the policy changes the compiled code";
+            return Err(of(("policy-code", detail.to_string())));
+        }
+        Ok(())
+    }
+
+    fn try_all(
+        &self,
+        mut drawn: Drawn,
+        rng: &mut Rng,
+        report: &mut Report,
+    ) -> Result<(), (&'static str, String, String)> {
+        self.judge(&drawn, false, report)?;
+        let mut weakened = 0;
+        loop {
+            let nothing = |(kind, detail)| (kind, detail, drawn.declared(&self.tree).print());
+            let (source, program) = self.with(&drawn).map_err(nothing)?;
+            let of = |(kind, detail)| (kind, detail, source.clone());
+            let broken = self.broken(&program, &self.first, &mut report.policies);
+            let Some((_, stuck)) = broken.map_err(of)? else {
+                break;
+            };
+            weakened += 1;
+            let weaker = drawn.weaken(&stuck, rng);
+            weaker.map_err(|detail| ("policy-run", detail, source))?;
+        }
+        if weakened > 0 {
+            self.judge(&drawn, true, report)?;
+        }
+        for _ in 0..STRICTER {
+            self.judge(&drawn.stricter(rng), false, report)?;
+        }
+        Ok(())
+    }
+}
+
+/// The entries of the controls in `of`, each with some hosts.
+fn trials(
+    rng: &mut Rng,
+    program: &Program,
+    of: &BTreeSet<ControlId>,
+    options: &Options,
+    hosts: u64,
+) -> Vec<Trial> {
+    let names: BTreeSet<&str> = of
+        .iter()
+        .map(|id| program.controls[*id].name.as_str())
+        .collect();
+    let mut out = Vec::new();
+    for (_, config) in configs(options.fuel) {
+        for (entry, arguments) in entry_runs(rng, program, &config, options.entries) {
+            if names.contains(entry.as_str()) {
+                out.extend((0..hosts).map(|_| Trial {
+                    config: config.clone(),
+                    entry: entry.clone(),
+                    arguments: arguments.clone(),
+                    host: rng.word(),
+                }));
+            }
+        }
+    }
+    out
+}
+
+/// Tries policies of the program of `seed`.
+pub(super) fn try_seed(seed: u64, options: &Options, report: &mut Report) {
+    let tree = super::program_in(seed, options.slice);
+    let Ok(plain) = resolve::resolve(&tree) else {
+        return;
+    };
+    // Whatever else is drawn for the program, its policies are drawn from a
+    // source of their own.
+    let mut rng = Rng::new(mix(&[seed, u64::from(options.slice), 0x706f_6c69_6379]));
+    let Some((drawn, entries)) = Drawn::draw(&mut rng, &plain) else {
+        report.policies.without += 1;
+        return;
+    };
+    report.policies.programs += 1;
+    let subject = Subject {
+        seed,
+        options,
+        first: trials(&mut rng, &plain, &entries, options, options.hosts),
+        further: trials(&mut rng, &plain, &entries, options, 4 * options.hosts),
+        tree,
+        plain,
+    };
+    if let Err((kind, detail, program)) = subject.try_all(drawn, &mut rng, report) {
+        // What is found of the program without a policy is a finding of the
+        // other campaigns.
+        report.findings.push(Finding {
+            seed: subject.seed,
+            kind,
+            detail,
+            program,
+            reference_core: None,
+            language: FindingLanguage::Core,
+        });
+    }
+}
+
+impl Counts {
+    pub(super) fn summary(&self) -> String {
+        format!(
+            "{} programs with a policy, {} without a control for one, {} runs under a policy\n\
+             {} policies: {} broken by a run and refused, {} accepted ({} of them forbid something), {} refused that no first run breaks ({} of them broken by a further run), {} without a verdict\n\
+             of the policies weakened until every first run keeps them, {} accepted and {} refused ({} of them broken by a further run)\n\
+             the accepted ones enter {} bodies, {} silent ones, {} loops and {} lexical boundaries\n",
+            self.programs,
+            self.without,
+            self.runs,
+            self.policies,
+            self.broken,
+            self.accepted,
+            self.accepted_forbidding,
+            self.refused,
+            self.refused_broken,
+            self.limited,
+            self.last_accepted,
+            self.last_refused,
+            self.last_refused_broken,
+            self.entered,
+            self.silent,
+            self.loops,
+            self.boundaries
+        )
+    }
+}

@@ -22,7 +22,7 @@ TIMES = {
     "audit": 66, "checker": 63, "library_heap": 55, "library_float_order": 52, "lib": 49, "beanstalkd_wire": 44,
     "library_stable_sort": 43, "surface": 36, "generated_cells": 34, "backend_slice2": 31, "as_text": 28,
     "promises_native": 28, "generated_rails_walks": 26, "corpus": 19, "library_certificates": 18,
-    "library_traversal": 16, "generics": 14, "library_consuming_merge": 10,
+    "library_traversal": 16, "generics": 14, "library_consuming_merge": 10, "generated_policies": 40,
 }
 SLICES = {"beanstalkd_jobs": 8, "beanstalkd_transport": 5, "generated_firsts": 2}
 SHORT = 4

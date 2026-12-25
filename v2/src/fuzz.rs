@@ -41,11 +41,13 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 mod generics;
+mod policies;
 mod rails_walks;
 pub use generics::{
     Counts as GenericCounts, bounds as generic_bounds, campaign as generic_campaign,
     source as generic_source,
 };
+pub use policies::Counts as PolicyCounts;
 pub use rails_walks::{Counts as RailsWalkCounts, source as rails_walk_source};
 
 #[derive(Clone, Debug)]
@@ -69,6 +71,8 @@ pub struct Options {
     /// The slice whose constructs the programs have: 1, 2 for data, 3 for
     /// borrows, 4 for tasks, 5 for the forms of phase 5 that the corpus uses.
     pub slice: u8,
+    /// Whether policies of each program are tried, and nothing else.
+    pub policies: bool,
 }
 
 impl Default for Options {
@@ -83,6 +87,7 @@ impl Default for Options {
             seconds: 20,
             native: false,
             slice: 1,
+            policies: false,
         }
     }
 }
@@ -123,6 +128,7 @@ pub struct KindCount {
 pub struct Report {
     pub rails_walks: RailsWalkCounts,
     pub generics: GenericCounts,
+    pub policies: PolicyCounts,
     pub programs: u64,
     pub runs: u64,
     /// The runs that ended in a fault that left the entry, and those that
@@ -260,27 +266,49 @@ fn checker_with_site(
     seconds: u64,
     load: fn(&str) -> Result<crate::typed::Program, String>,
 ) -> (Checked, Option<Refusal>, Counts) {
+    let (answer, _, refusal, work) = checker_that(source, seconds, load, |_| Ok(()));
+    (answer, refusal, work)
+}
+
+/// The answer of the checker, what `then` finds of an accepted program, the
+/// place of a refusal, and the work of the search. An error of `then` is a
+/// defect.
+fn checker_that<T: Send + 'static>(
+    source: &str,
+    seconds: u64,
+    load: fn(&str) -> Result<crate::typed::Program, String>,
+    then: fn(&check::CheckedProgram) -> Result<T, String>,
+) -> (Checked, Option<T>, Option<Refusal>, Counts) {
     let (sender, receiver) = mpsc::channel();
     let source = source.to_string();
     std::thread::spawn(move || {
         counts::set_deadline(Some(Instant::now() + Duration::from_secs(seconds)));
         let answer = std::panic::catch_unwind(|| match load(&source) {
             Ok(program) => match check::check(&program) {
-                Ok(_) => (Checked::Accepted, None),
-                Err(error) => checker_error(error),
+                Ok(checked) => match then(&checked) {
+                    Ok(found) => (Checked::Accepted, Some(found), None),
+                    Err(error) => (Checked::Defect(error), None, None),
+                },
+                Err(error) => {
+                    let (answer, refusal) = checker_error(error);
+                    (answer, None, refusal)
+                }
             },
-            Err(error) => (Checked::Rejected(format!("not resolved: {error}")), None),
+            Err(error) => {
+                let answer = Checked::Rejected(format!("not resolved: {error}"));
+                (answer, None, None)
+            }
         });
-        let (answer, refusal) = answer.unwrap_or_else(|panic| {
+        let (answer, found, refusal) = answer.unwrap_or_else(|panic| {
             if panic.is::<counts::OutOfTime>() {
-                return (Checked::TimedOut, None);
+                return (Checked::TimedOut, None, None);
             }
             let message = panic
                 .downcast_ref::<String>()
                 .cloned()
                 .or_else(|| panic.downcast_ref::<&str>().map(|text| (*text).to_string()))
                 .unwrap_or_else(|| "a panic without a message".to_string());
-            (Checked::Panicked(message), None)
+            (Checked::Panicked(message), None, None)
         });
         // The work of a check that gave no answer depends on the clock, and
         // is not counted.
@@ -289,13 +317,13 @@ fn checker_with_site(
         } else {
             counts::now()
         };
-        let _ = sender.send((answer, refusal, work));
+        let _ = sender.send((answer, found, refusal, work));
     });
     // The check ends itself where the search asks for the time; this is for
     // a stretch of it that does not ask.
     receiver
         .recv_timeout(Duration::from_secs(seconds.saturating_add(30)))
-        .unwrap_or((Checked::TimedOut, None, Counts::default()))
+        .unwrap_or((Checked::TimedOut, None, None, Counts::default()))
 }
 
 /// The answer of the checker, with its work added to the report.
@@ -382,6 +410,10 @@ pub fn program_in(seed: u64, slice: u8) -> crate::syntax::Program {
 /// Tries the program of `seed`, and its mutants if asked, and adds what it
 /// sees to `report`.
 pub fn one(seed: u64, options: &Options, report: &mut Report) {
+    if options.policies {
+        policies::try_seed(seed, options, report);
+        return;
+    }
     one_of(seed, program_in(seed, options.slice), options, report);
     if options.slice == 5 {
         rails_walks::try_seed(seed, options, report);
@@ -995,6 +1027,11 @@ impl Report {
         for finding in &self.findings {
             *by_kind.entry(finding.kind).or_insert(0) += 1;
         }
+        if self.policies != PolicyCounts::default() {
+            let mut out = self.policies.summary();
+            out.push_str(&self.search_and_findings(&by_kind));
+            return out;
+        }
         let mut out = format!(
             "{} programs, {} runs, {} accepted by the checker\n",
             self.programs, self.runs, self.accepted
@@ -1212,6 +1249,12 @@ impl Report {
                 missing.join(", ")
             }
         ));
+        out.push_str(&self.search_and_findings(&by_kind));
+        out
+    }
+
+    fn search_and_findings(&self, by_kind: &BTreeMap<&str, u64>) -> String {
+        let mut out = String::new();
         if self.search != Counts::default() {
             out.push_str(&format!("the search: {}\n", self.search));
         }
