@@ -2231,3 +2231,58 @@ fn a_map_draws_its_larger_part_from_a_source_of_its_own_rg17() {
     }
     assert_eq!((long, trees), (100, 59));
 }
+
+/// RG23: an operation of the host that may fault does now and then in the
+/// runs of a campaign. Without that no run showed what follows such a
+/// fault: the boundary that takes it, the releases on the way, and the end
+/// of the run where nothing takes it.
+#[test]
+fn an_operation_of_the_host_faults_in_the_campaigns_rg23() {
+    std::thread::scope(|scope| {
+        for (slice, at_least) in [(2, 10), (3, 2), (4, 80), (5, 50)] {
+            scope.spawn(move || {
+                let options = fuzz::Options {
+                    slice,
+                    ..fuzz::Options::default()
+                };
+                let report = fuzz::campaign_without_checker(1, 60, &options);
+                assert!(report.findings.is_empty(), "{:#?}", report.findings);
+                assert!(
+                    report.host_faults >= at_least,
+                    "slice {slice}: {}",
+                    report.host_faults
+                );
+            });
+        }
+    });
+}
+
+/// RG23 for compiled code: each run with a fault of the host ends as the
+/// oracle's, at both widths of `usize`, at `-O0` and at `-O2`. In the
+/// program of slice 2 a boundary takes seven of its eight faults, and in the
+/// others each fault leaves the entry. Needs `clang`.
+#[test]
+fn an_operation_of_the_host_faults_in_the_compiled_runs_rg23() {
+    std::thread::scope(|scope| {
+        for (slice, seed, faults, faulted) in [
+            (2, 54, 8, 1),
+            (3, 34, 2, 2),
+            (4, 29, 11, 11),
+            (5, 18, 23, 23),
+        ] {
+            scope.spawn(move || {
+                let options = fuzz::Options {
+                    native: true,
+                    slice,
+                    seconds: 60,
+                    ..fuzz::Options::default()
+                };
+                let report = fuzz::campaign(seed, 1, &options);
+                assert!(report.findings.is_empty(), "{:#?}", report.findings);
+                assert_eq!(report.accepted, 1);
+                assert_eq!((report.host_faults, report.faulted), (faults, faulted));
+                assert_eq!(report.native_host_faults, 2 * faults, "slice {slice}");
+            });
+        }
+    });
+}
