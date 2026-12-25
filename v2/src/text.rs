@@ -109,7 +109,6 @@ enum Tok {
     Resource,
     Boundary,
     Contingency,
-    Retains,
     Supervise,
     Terminate,
     Escalate,
@@ -136,7 +135,6 @@ struct Token {
 
 fn word(text: &str) -> Tok {
     match text {
-        "top" => Tok::Top,
         "delta" => Tok::Delta,
         "exit" | "exits" => Tok::Exit,
         "leave" => Tok::Leave,
@@ -163,7 +161,6 @@ fn word(text: &str) -> Tok {
         "resource" => Tok::Resource,
         "boundary" => Tok::Boundary,
         "contingency" => Tok::Contingency,
-        "retains" => Tok::Retains,
         "supervise" => Tok::Supervise,
         "terminate" => Tok::Terminate,
         "escalate" => Tok::Escalate,
@@ -1146,7 +1143,7 @@ impl Parser {
         let name = self.name("a boundary name")?;
         let parameters = self.parameters()?;
         let mut retains = Vec::new();
-        if self.eat(&Tok::Retains) {
+        if self.eat_word("retains") {
             loop {
                 retains.push(self.name("a retained parameter name")?);
                 if !self.eat(&Tok::Comma) {
@@ -1302,6 +1299,12 @@ impl Parser {
     fn selector_unary(&mut self) -> Parsed<Selector> {
         if self.eat(&Tok::Not) {
             return Ok(Selector::Not(Box::new(self.selector_unary()?)));
+        }
+        // The word is no reserved one: `top.a` is an atom of the site `top`.
+        let is_word = matches!(self.peek(), Tok::Name(word) if word == "top");
+        if is_word && self.peek_at(1) != &Tok::Dot {
+            self.advance();
+            return Ok(Selector::Top);
         }
         if self.eat(&Tok::Top) {
             return Ok(Selector::Top);

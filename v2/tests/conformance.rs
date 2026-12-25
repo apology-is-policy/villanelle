@@ -221,3 +221,93 @@ control named(copy: label) ■ got {copy: u8}
     assert_eq!((report.runs, report.compared), (1, 1));
     assert!(text::parse("copy control bad() ■ {ok {}}").is_err());
 }
+
+/// The words that the reader of the core text compares with, as its source
+/// has them.
+fn words_of_the_core() -> BTreeSet<&'static str> {
+    let source = include_str!("../src/text.rs");
+    source
+        .split('"')
+        .filter(|word| {
+            word.starts_with(|first: char| first.is_ascii_lowercase())
+                && word.chars().all(|c| c.is_ascii_lowercase() || c == '_')
+        })
+        .collect()
+}
+
+/// Review finding RS74. A name that a Rails program may use reads back from
+/// the printed core, whatever the core text form has the word for: each word
+/// of its reader is tried in each place where a name stands.
+#[test]
+fn every_name_of_rails_reads_back_from_the_printed_core_rs74() {
+    let places = [
+        (
+            "a parameter",
+            "control f(@: u8) ■ {ok {n: u8}}\n│ ■ ok {@}\n╵",
+        ),
+        (
+            "a value",
+            "control f(n: u8) ■ {ok {n: u8}}\n│ @ := n\n│ ■ ok {@}\n╵",
+        ),
+        (
+            "a variable",
+            "control f(n: u8) ■ {ok {n: u8}}\n│ ~@ := n\n│ @ ← 1\n│ ■ ok {@}\n╵",
+        ),
+        (
+            "a site",
+            "extern control g() ■ {a │ b}\ncontrol f() ■ {ok │ no}\n│ @: Δ g(): a │ b\n╞═ @.a\n│ ┆ ■ ok\n╞═ @.b\n│ ┆ ■ no\n╵",
+        ),
+        (
+            "an alternative",
+            "extern control g() ■ {@ │ other}\ncontrol f() ■ {ok}\n│ Δ g(): @ │ other\n│ ■ ok\n╵",
+        ),
+        (
+            "a payload field",
+            "control f() ■ {ok {@: u8}}\n│ ■ ok {1}\n╵",
+        ),
+        (
+            "a field",
+            "struct s {@: u8}\ncontrol f(v: s) ■ {ok {n: u8}}\n│ ■ ok {v.@}\n╵",
+        ),
+        (
+            "a struct",
+            "struct @ {n: u8}\ncontrol f(v: @) ■ {ok {n: u8}}\n│ ■ ok {v.n}\n╵",
+        ),
+        (
+            "a control",
+            "control @() ■ {ok}\n│ ■ ok\n╵\ncontrol f() ■ {ok}\n│ Δ @(): ok\n│ ■ ok\n╵",
+        ),
+        (
+            "a function",
+            "function @(n: u8): u8 := n\ncontrol f(n: u8) ■ {ok {n: u8}}\n│ ■ ok {@(n)}\n╵",
+        ),
+        (
+            "an effect",
+            "extern control g() ■ {a} uses @\ncontrol f() ■ {ok} uses @\n│ Δ g(): a\n│ ■ ok\n╵",
+        ),
+    ];
+    let mut names = BTreeSet::new();
+    for word in words_of_the_core() {
+        for (place, program) in places {
+            let source = format!("{}\n", program.replace('@', word));
+            // Some words are reserved in Rails, or in this place.
+            let Ok(tree) = villanelle_v2::surface::elaborate(&source) else {
+                continue;
+            };
+            if villanelle_v2::resolve::resolve(&tree).is_err() {
+                continue;
+            }
+            let printed = tree.print();
+            let read = text::parse(&printed);
+            let read =
+                read.unwrap_or_else(|error| panic!("`{word}` as {place}: {error}\n{printed}"));
+            assert_eq!(read.print(), printed, "`{word}` as {place}");
+            names.insert((word, place));
+        }
+    }
+    for word in ["top", "retains", "copy", "policy", "keeps"] {
+        for (place, _) in places {
+            assert!(names.contains(&(word, place)), "`{word}` as {place}");
+        }
+    }
+}

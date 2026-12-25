@@ -59,7 +59,8 @@ fn the_text_form_names_every_word_and_glyph_of_its_reader() {
         );
         count += 1;
     }
-    assert_eq!(count, 43);
+    // `top` and `retains` are no longer among them (RS74).
+    assert_eq!(count, 41);
     // The words that are names wherever they do not stand in their place.
     let mut count = 0;
     for asked in ["at_word_and_name(\"", "eat_word(\""] {
@@ -70,7 +71,7 @@ fn the_text_form_names_every_word_and_glyph_of_its_reader() {
             count += 1;
         }
     }
-    assert_eq!(count, 6);
+    assert_eq!(count, 7);
     let glyphs = between(
         READER,
         "let (tok, length) = match character {",

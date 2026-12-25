@@ -293,7 +293,9 @@ with three more that only the core form needs:
 | `⇀` | `\|=>` | `∅` | `map{}` | | |
 
 `=` may be written `==`. `vn2 print` gives a program in the glyph form, and
-reading the print gives the same program. Two operations have names that no program
+reading the print gives the same program. A name that Rails allows is a name
+here too, also one that this form has a word for: `top` is `⊤` only where a
+selector stands and no `.` follows (RS74). Two operations have names that no program
 can write, `$text_join` and `$text_step`: the reader of Rails makes them of an
 interpolated text and of a walk over one.
 
@@ -25329,3 +25331,16 @@ Why the other 1,885 policies are refused is not looked into yet: each may hold, 
 
 The test on twelve programs of each slice notices 9 of 25 ways to break the skeletons and the policy that the kernel is given. The tests by
 hand notice each of the 25.
+
+### 16.673 The names `top` and `retains` in the printed core, 25 December 2026
+
+Rails has no word `top`, and `retains` is a name there wherever a name can stand. The reader of the core text had both as
+reserved words. So a Rails program with one of these names was accepted, and `vn2 print` wrote a text for it that `vn2 check` and
+`vn2 test` refused: the server of the port was one, by a payload `found {top}` (RS74 of the [review](review.md)). The checker, compiled code
+and the certificates were not concerned, since a Rails file does not go through that text.
+
+`retains` is a word now only after the parameters of a named boundary, and `top` only as a selector without a `.` after it.
+`every_name_of_rails_reads_back_from_the_printed_core_rs74` (`v2/tests/conformance.rs`) takes every word that the source of the core reader
+compares with, puts each in eleven places where a name stands, and reads the printed core of each Rails program that is
+valid. It refuses the reader as it was, by `retains` as a parameter. The printed core of the port's server reads now and is accepted, with
+15,933 certificates.
