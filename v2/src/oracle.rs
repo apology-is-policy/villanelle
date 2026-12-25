@@ -5674,7 +5674,6 @@ impl<'a> Machine<'a> {
                     // operation as an awaiting task does ([E-Run], [E-AwaitHost]).
                     let caller = self.current_task;
                     let allowances = self.collect_allowances();
-                    let watches = self.watching();
                     self.park_current(TaskState::WaitingRun);
                     let root_id = self.tasks.len();
                     self.tasks.push(Task {
@@ -5688,7 +5687,9 @@ impl<'a> Machine<'a> {
                         member_of: None,
                         cancelled: false,
                         parent_allowances: allowances,
-                        watches,
+                        // The caller has the turn again before the one
+                        // operation of this task takes its step.
+                        watches: Vec::new(),
                     });
                     self.runs.push(TaskRun {
                         root_task: root_id,

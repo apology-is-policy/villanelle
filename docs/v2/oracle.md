@@ -25146,3 +25146,9 @@ the clause named, at the control named, with the whole message compared. Beside 
 policy lets through. The programs have every form that names an operation (ten), every way in which one completes
 (25 runs for an activation's policy and 15 for a resource's), all that a policy sees and does not see, the ends that are no
 exit, and what loses or is stopped.
+
+The code was then broken in 69 ways, each alone: each question and each step left out, the states not shared or not begun
+anew, each way in which a line can be misread. The first run noticed 66. Two of the other three showed cases that no test
+had: an `await first` in which the second operation is not cancelled, and a control whose second policy forbids the exit.
+They have a test each and are noticed now. The third broke a value that nothing read, the states held by the root of a run
+of an extern control, and the value is gone.
