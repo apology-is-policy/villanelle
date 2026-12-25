@@ -1,6 +1,6 @@
 import "../../library/heap.rails" as heap
 
-struct job {pri: u32, id: u64, slot: usize}
+copy struct job {pri: u32, id: u64, slot: usize}
 
 ┄ The least priority first. Where `ids` holds the least id is first among
 ┄ equal priorities, and otherwise jobs of one priority are equal.

@@ -54,9 +54,10 @@ struct Step {
     at: usize,
 }
 
-/// The module's algorithm written again, with the same comparisons and
-/// exchanges in the same order, so that the order of a heap and every place
-/// are foretold exactly. What it gives is held against `members` and
+/// The module's algorithm written again, with the same comparisons in the
+/// same order, so that the order of a heap and every place are foretold
+/// exactly. It moves an item by exchanges, where the module holds the item
+/// and writes it into the place that was left. What it gives is held against `members` and
 /// `audit` below, which know nothing of it.
 struct Model {
     ids: bool,
@@ -534,4 +535,25 @@ fn a_caller_knows_the_lengths_only_from_what_the_module_ensures() {
         "lengths",
         "P6",
     );
+}
+
+/// The heap holds the item that moves in a name while the others make way
+/// for it, so an item is `copy`: a struct that is not is refused where the
+/// rule names it as its item, before anything is checked.
+#[test]
+fn an_item_is_copy() {
+    let wrong = SOURCE.replace("\ncopy struct job {", "\nstruct job {");
+    assert_ne!(wrong, SOURCE);
+    let error = surface::elaborate_with_files(FILE, &mut |path| {
+        if path == FILE {
+            Ok(wrong.clone())
+        } else {
+            std::fs::read_to_string(path).map_err(|error| error.to_string())
+        }
+    })
+    .unwrap_err();
+    let line = 1 + SOURCE[..SOURCE.find("type item := job").unwrap()]
+        .matches('\n')
+        .count();
+    assert_eq!((error.line as usize, error.clause), (line, "U29"), "{error}");
 }
