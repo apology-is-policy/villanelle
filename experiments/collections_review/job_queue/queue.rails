@@ -5,18 +5,19 @@
 ┄
 ┄ `churn_heap` keeps a binary heap in a vector, as the original does, with
 ┄ the index of each job in a second vector so that a job is removed where
-┄ it is; `churn_library` keeps the same in the heap of the library, which
-┄ is generic in its items and their order; `churn_held` keeps it in the same
-┄ generic heap for items that are `copy`, which holds the moving item in a
-┄ name; `churn_map` keeps the built-in ordered map from priority and id.
+┄ it is; `churn_held` keeps the same in the heap of the library, which is
+┄ generic in its items and their order and holds the moving item in a name;
+┄ `churn_swaps` keeps it in the heap that the library had before, which
+┄ moves an item by exchanges and takes items of any kind; `churn_map` keeps
+┄ the built-in ordered map from priority and id.
 ┄ All do the same work: job `i` has the priority `pris[i]` and the id `i`.
 ┄ The first `steady` jobs are inserted. Every job after them is inserted
 ┄ and one job is removed: the least, or at every `every`-th job the job
 ┄ `i - steady / 2` where it is still in the queue. `sum` adds the ids
 ┄ removed, wrapping.
 
-import "../../../v2/library/heap.rails" as library
-import "held_heap.rails" as held
+import "../../../v2/library/heap.rails" as held
+import "swap_heap.rails" as swaps
 
 copy struct node {pri: u32, id: u64, slot: usize}
 
@@ -122,10 +123,10 @@ pub control churn_heap(pris: &[u32], steady: usize, every: usize) ⊢ every > 0
 │ ║ ↑ each(i + 1, sum +% x.id)
 ╵
 
-┄ The order of `before`, for the heap of the library.
+┄ The order of `before`, for the heap that moves items by exchanges.
 struct by_key {}
 
-implement library.placed for by_key
+implement swaps.placed for by_key
 │ type item := node
 │ control compare(rule: &self, left: &node, right: &node) ■ before │ equal │ after
 │ │ ? left.pri < right.pri → ■ before
@@ -139,10 +140,10 @@ implement library.placed for by_key
 │ ╵
 ╵
 
-┄ The work of `churn_heap` with the heap of the library. What the library
-┄ ensures of the length of the heap shows that a job is there to be taken,
-┄ so that no step can end `broken`.
-pub control churn_library(pris: &[u32], steady: usize, every: usize) ⊢ every > 0
+┄ The work of `churn_heap` with that heap. What its module ensures of the
+┄ length of the heap shows that a job is there to be taken, so that no step
+┄ can end `broken`.
+pub control churn_swaps(pris: &[u32], steady: usize, every: usize) ⊢ every > 0
     ■ done {sum: u64} │ broken
 │ ~queue: [node] := []
 │ ~places: [usize] := []
@@ -151,16 +152,17 @@ pub control churn_library(pris: &[u32], steady: usize, every: usize) ⊢ every >
 │ ║ ⊢ i ≤ len(pris) ∧ len(places) = i
 │ ║ ? i = len(pris) → ■ done {sum}
 │ ║ places.push(usize.max)
-│ ║ Δ library.insert(~queue, ~places, rule, node {pris[i], u64(i), i}): inserted
+│ ║ Δ swaps.insert(~queue, ~places, rule, node {pris[i], u64(i), i}): inserted
 │ ║ ? i < steady → ↑ each(i + 1, sum)
 │ ║ ? i mod every = 0 ∧ i ≥ steady ÷ 2 →
-│ ║ ┆ Δ library.remove(~queue, ~places, rule, i - steady ÷ 2)
+│ ║ ┆ Δ swaps.remove(~queue, ~places, rule, i - steady ÷ 2)
 │ ║ ┆ ├ removed {x} → ↑ each(i + 1, sum +% x.id)
 │ ║ ┆ └ absent
-│ ║ Δ library.pop_least(~queue, ~places, rule): item {x} │ empty → ⊥
+│ ║ Δ swaps.pop_least(~queue, ~places, rule): item {x} │ empty → ⊥
 │ ║ ↑ each(i + 1, sum +% x.id)
 ╵
 
+┄ The order of `before`, for the heap of the library.
 struct by_key_held {}
 
 implement held.placed for by_key_held
@@ -177,7 +179,7 @@ implement held.placed for by_key_held
 │ ╵
 ╵
 
-┄ The work of `churn_library` with the heap for `copy` items.
+┄ The work of `churn_swaps` with the heap of the library.
 pub control churn_held(pris: &[u32], steady: usize, every: usize) ⊢ every > 0
     ■ done {sum: u64} │ broken
 │ ~queue: [node] := []
@@ -214,6 +216,6 @@ pub control churn_map(pris: &[u32], steady: usize, every: usize) ⊢ every > 0
 
 //! check
 //! run churn_heap([5, 3, 9, 3, 1, 7], 2, 2) => done done {8}
-//! run churn_library([5, 3, 9, 3, 1, 7], 2, 2) => done done {8}
+//! run churn_swaps([5, 3, 9, 3, 1, 7], 2, 2) => done done {8}
 //! run churn_held([5, 3, 9, 3, 1, 7], 2, 2) => done done {8}
 //! run churn_map([5, 3, 9, 3, 1, 7], 2, 2) => done done {8}

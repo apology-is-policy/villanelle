@@ -9807,7 +9807,9 @@ confirmed it on 15 December 2026.
   item is removed and inserted.
 - **Items move by the checked exchange `swap`** (section 16.82), since
   generic code cannot ask that an item is `copy` (review, RS1): the module
-  takes any type of item, and pays for it (below).
+  takes any type of item, and pays for it (below). (Since 25 December 2026
+  the module asks for `copy` items and holds the one that moves: section
+  16.666.)
 
 What the checker proves of the module, and what it does not. Every index
 is within its vector: each `out_of_bounds` of an exchange and the `empty`
@@ -25020,3 +25022,28 @@ both interpreters and in compiled code (408 and 816 runs). Of their 83 mutants 3
 a stuck run in 20, and 27 are accepted, which run alike at every type. The 20 bounded programs of the first 400 seeds are
 tried under 27 weaker bounds: 4 are not read, 19 are refused, with a stuck run in 17, 3 need no bound, and in one
 no run gets to the step. Their 41 uses at a type of a larger kind are refused.
+
+### 16.666 The library's heap holds the item that moves, 25 December 2026
+
+The author chose on 25 December 2026 that the heap of the library (section 16.219) takes `copy` items alone: its trait
+says `type item: copy`, which the bound of section 16.664 allows. The choice was made with the measurements of the
+[study](../../experiments/collections_review/job_queue/README.md). The other ways were to leave the heap as it was, and
+to have two modules.
+
+**What changed.** The item that moves is read once and held in a name. At each step its parent or its child is written
+into the place that it leaves, and the item into the next one. Before, the two changed places by `swap`. The operations,
+their contracts and the order of the comparisons are the same, so the order of a heap and every place are too. A caller
+whose items are `copy` changes nothing: the three rules of the port of `beanstalkd` and the one of the study of its
+reservations check as they are. A text, a vector or a resource is no item any more. It stays in a vector of the caller's,
+and the heap has an item with its key and its index there.
+
+**What it gives.** On eight hosted machines of four processors it takes 0.37 to 0.99 of the time by exchanges, but for one
+case on one machine (1.05), and 0.96 to 1.20 of the time of the study's heap, which is written for one type. The heap by
+exchanges is `swap_heap.rails` in the study now, so that the two can still be compared.
+
+**Tests.** `v2/tests/library_heap.rs` holds the new module to the model, the runs and the callers of section 16.219, and
+has a fourth test: a struct that is not `copy` is refused as an item where the rule names it ([U29]). `vn2 check
+v2/library/heap.rails` validates 876 certificates. The module was broken in 79 ways, each alone: every comparison turned
+or answered otherwise, every item and place not written or written elsewhere, each test of `remove`, each length ensured
+left out, and the bound itself. Each break is noticed. The checker refuses 24 of them, 14 in the module and 10 in a
+caller, and 55 show only in a run.

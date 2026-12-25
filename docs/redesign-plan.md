@@ -715,7 +715,10 @@ order, with the places in a vector of the caller's that heaps can share
 15 December 2026.
 It takes 0.96 to 1.04 of the time of the same generic heap in Rust, and
 1.07 to 1.64 times the time of the study's heap for one `copy` type in
-five cases of six, since generic code moves an item by exchanges. Of the
+five cases of six, since generic code moves an item by exchanges. (On
+25 December 2026 the author chose that the heap takes `copy` items alone,
+which the bound of the day before allows. It holds the moving item in a
+name since then: oracle section 16.666.) Of the
 three parts of sharing, the cell is specified since 15 December (core,
 [E-Cell], [E-Open], [B6], [L3]; written `cell⟨τ⟩`, `cell(e)`,
 `&~open(p)` and `contents(e)`, names that are the specification's) and is

@@ -1,11 +1,13 @@
 """What the generic heap pays for moving its items by exchanges: three heaps
 in Rust (`queue.rs`), doing the work of `measure.py`.
 
-`heap` is the study's own heap, `library` the heap of the Villanelle
-library written again in Rust, and `held` is `library` with the moving
-item held in a name, which asks that an item is `Copy`. Each case is run
-in 13 shuffled rounds of 8 calls, the first round is discarded, and the
-medians are written to RESULTS/held.csv.
+`heap` is the study's own heap, `swaps` the generic heap of
+`swap_heap.rails` written again in Rust, and `held` is `swaps` with the
+moving item held in a name, which asks that an item is `Copy`, as the heap
+of the library is. (In results/apple-m2-library/held.csv, `library` is
+`swaps`: it was the library's heap then.) Each case is run in 13 shuffled
+rounds of 8 calls, the first round is discarded, and the medians are
+written to RESULTS/held.csv.
 
 Usage (from the repository root):
     python3 -B experiments/collections_review/job_queue/held.py RESULTS
@@ -19,7 +21,7 @@ import sys
 import tempfile
 
 HERE = Path(__file__).resolve().parent
-STRUCTURES = ("heap", "library", "held")
+STRUCTURES = ("heap", "swaps", "held")
 CASES = [(pattern, steady) for pattern in ("random", "equal") for steady in (16, 1024, 65536)]
 ROUNDS = 13
 CALLS = 8
@@ -43,12 +45,12 @@ with tempfile.TemporaryDirectory() as build:
 assert all(len(found) == 1 for found in sums.values()), sums
 with (results / "held.csv").open("w", newline="") as out:
     writer = csv.writer(out)
-    writer.writerow(["case", "heap_ns", "library_ns", "held_ns", "library_to_heap",
-                     "held_to_heap", "held_to_library"])
+    writer.writerow(["case", "heap_ns", "swaps_ns", "held_ns", "swaps_to_heap",
+                     "held_to_heap", "held_to_swaps"])
     for pattern, steady in CASES:
-        heap, library, held = (statistics.median(nanos[(structure, pattern, steady)])
+        heap, swaps, held = (statistics.median(nanos[(structure, pattern, steady)])
                                for structure in STRUCTURES)
-        row = [f"{pattern} {steady}", f"{heap:.3f}", f"{library:.3f}", f"{held:.3f}",
-               f"{library / heap:.3f}", f"{held / heap:.3f}", f"{held / library:.3f}"]
+        row = [f"{pattern} {steady}", f"{heap:.3f}", f"{swaps:.3f}", f"{held:.3f}",
+               f"{swaps / heap:.3f}", f"{held / heap:.3f}", f"{held / swaps:.3f}"]
         writer.writerow(row)
         print(" | ".join(row))

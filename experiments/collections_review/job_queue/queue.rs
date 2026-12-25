@@ -1,13 +1,13 @@
 // The Rust baselines of queue.rails: the same four ready queues doing the
 // same work, timed as driver.c times the compiled Villanelle kernel.
 // `heap` is the binary heap of queue.rails, node for node, over a vector
-// with the index of each job in a second vector; `library` is the heap of
-// the Villanelle library (v2/library/heap.rails) written again, generic in
-// its items and their order, with the same comparisons, exchanges and
-// tests; `map` is a `BTreeMap` from priority and id.
-// `held` is held_heap.rails written again: `library` with the moving item
-// held in a name and written once at each step, which asks that an item is
-// `Copy`. `held.py` times it beside the other two heaps, in Rust alone.
+// with the index of each job in a second vector; `swaps` is swap_heap.rails
+// written again, generic in its items and their order, with the same
+// comparisons, exchanges and tests; `map` is a `BTreeMap` from priority and
+// id. `held` is the heap of the Villanelle library (v2/library/heap.rails)
+// written again: `swaps` with the moving item held in a name and written
+// once at each step, which asks that an item is `Copy`. `held.py` times it
+// beside the other two heaps, in Rust alone.
 // Usage: queue STRUCTURE PATTERN STEADY REPETITIONS
 #[cfg(allocation_counts)]
 #[path = "../../ordered_maps/src/allocations.rs"]
@@ -252,7 +252,7 @@ impl Placed for ByKey {
     }
 }
 
-fn churn_library(pris: &[u32], steady: usize, every: usize) -> u64 {
+fn churn_swaps(pris: &[u32], steady: usize, every: usize) -> u64 {
     let mut queue: Vec<Node> = Vec::new();
     let mut places: Vec<usize> = Vec::new();
     let rule = ByKey;
@@ -445,10 +445,10 @@ fn main() {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let call: fn(&[u32], usize, usize) -> u64 = match args[0].as_str() {
         "heap" => churn_heap,
-        "library" => churn_library,
+        "swaps" => churn_swaps,
         "held" => churn_held,
         "map" => churn_map,
-        _ => panic!("STRUCTURE is heap, library, held or map"),
+        _ => panic!("STRUCTURE is heap, swaps, held or map"),
     };
     let random = match args[1].as_str() {
         "random" => true,

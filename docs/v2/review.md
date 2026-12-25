@@ -10480,11 +10480,10 @@ workarounds until phase 5.
   code therefore moved an item where code for one `copy` type would copy it. The author
   accepted the [proposal](kind-bounds-proposal.md) of two bounds, `copy` and `drop`, that
   day, and the language has both ([U29] of the surface, oracle section 16.664).
-- **The heap of the library** is as it was. By exchanges it takes up to 2.7 times the time
-  of a heap for one type, on x86-64. With its item held, which the bound `copy` allows, it
-  takes up to 1.2 times
-  ([the study](../../experiments/collections_review/job_queue/README.md)). Whether it
-  asks for `copy` items is a question for the author.
+- **The heap of the library**, decided on 25 December 2026. By exchanges it took up to 2.7
+  times the time of a heap for one type, on x86-64. The author chose that it takes `copy`
+  items alone. It holds the moving item now and takes up to 1.2 times (oracle section 16.666,
+  [the study](../../experiments/collections_review/job_queue/README.md)).
 - **Questions for the author:** proposals 1A and 1B of
   [the comparison](rattle-proposals.md), which are to be asked when the work on them is
   scheduled.

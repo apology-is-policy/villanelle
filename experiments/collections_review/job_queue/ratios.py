@@ -1,6 +1,9 @@
 """The ratios of the three heaps from the medians that `places.py` wrote on the
 hosted machines (results/hosted-held): the geometric mean of the four places of
 the code on each machine, and the least and the greatest over the machines.
+`library` in those files is the heap by exchanges (`swaps` in the programs
+now), which was the library's heap when they were written; `held` is the
+library's heap since.
 
 Usage (from the repository root):
     python3 -B experiments/collections_review/job_queue/ratios.py

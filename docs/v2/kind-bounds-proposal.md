@@ -83,7 +83,8 @@ the two words in a bound and one after an associated type.
 - **The library's heap.** Its trait could ask for `item: copy`, which makes it
   faster and shuts out items that own something. Or a second module could. That
   is a choice about a collection, to be made with measurements when the bound
-  exists.
+  exists. (Made on 25 December 2026: the heap asks for `copy` items, section
+  16.666 of the [oracle](oracle.md).)
 - **A `must` type that a fault may release** (a resource declared `on fault
   release`). Such a value could be held at an `await` too. No program here has
   asked for a bound that says so.

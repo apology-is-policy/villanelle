@@ -13,8 +13,9 @@ as the key.
 ## What is measured
 
 `queue.rails` has both, doing the same work (and since 15 December a
-third control, for the heap of the library, and since 24 December a fourth: see the
-last two sections). Job `i` has the id `i` and
+third control, for a generic heap that moves its items by exchanges, and since
+24 December a fourth, for one that holds the moving item: see the last two
+sections). Job `i` has the id `i` and
 the priority `pris[i]`. The first `steady` jobs are inserted; every job
 after them is inserted and one job is removed: the least, or at every
 fourth job the job `i - steady / 2`, by its id, where it is still in the
@@ -74,20 +75,21 @@ measured it.
 The author chose the binary heap, as the original has it, as a generic
 module of the library (14 December 2026).
 
-## The heap of the library
+## The first heap of the library, by exchanges
 
-The module is `v2/library/heap.rails` since 15 December 2026 (oracle
-section 16.219). It is generic in its items and their order: a rule
+The module was `v2/library/heap.rails` from 15 to 25 December 2026 (oracle
+section 16.219), and is `swap_heap.rails` here since. Its cases are called
+`swaps` in the programs now, and `library` in the results of that time. It is generic in its items and their order: a rule
 implements the trait `placed`, which compares two items and gives the slot
 of one, and the heap moves its items by the checked exchange `swap`, since
 generic code could not ask that an item is `copy` when it was written
 (review, RS1). The places
 are a vector of the caller's, as `pos` is here.
 
-`churn_library` in `queue.rails` does the work of `churn_heap` with it,
+`churn_swaps` in `queue.rails` does the work of `churn_heap` with it,
 and has no alternative `broken` to give: what the module ensures of the
 length of the heap shows the checker that a job is there to be taken.
-`queue.rs` has the same module written again in Rust (`library`): a trait
+`queue.rs` has the same module written again in Rust (`swaps`): a trait
 with the two operations, the same comparisons, exchanges by `swap` and
 tests of a slot against the length of the places.
 
@@ -154,18 +156,19 @@ Rust and in Villanelle alike, was not looked into.
 One machine, under load, one compiler of each kind. No hosted runner
 measured it.
 
-## The generic heap with its item held, 24 December 2026
+## The library's heap since 25 December 2026, with its item held
 
-An associated type takes a bound on its kind since that day (`type item: copy`,
-[U29] of the [surface](../../../docs/v2/surface.md)). `held_heap.rails` is the
-heap of the library with that bound: the moving item is read once, held in a
-name and written once at each step. It has the same operations and ensures the
-same lengths. `churn_held` in `queue.rails` does the work of `churn_library`
-with it, and `held` in `queue.rs` is the same heap in Rust.
+An associated type takes a bound on its kind since 24 December (`type item: copy`,
+[U29] of the [surface](../../../docs/v2/surface.md)). The heap was written with
+that bound here, measured, and is `v2/library/heap.rails` since the author chose
+it on 25 December: the moving item is read once, held in a name and written once
+at each step. It has the operations of the first heap and ensures the same
+lengths. `churn_held` in `queue.rails` does the work of `churn_swaps` with it,
+and `held` in `queue.rs` is the same heap in Rust.
 
 ```sh
 python3 -B experiments/phase_four/places.py OUT now=VN2,clang -- \
-    "collections_review/job_queue:library random 16,held random 16,..."
+    "collections_review/job_queue:swaps random 16,held random 16,..."
 python3 -B experiments/collections_review/job_queue/ratios.py
 ```
 
@@ -193,10 +196,11 @@ with the item held, divided by the time by exchanges, both in Villanelle:
   0.96 to 1.20 times the time. By exchanges it is 0.98 to 2.71.
 - Why an exchange costs so much more on x86-64 was not looked into.
 
-What it gives up: a heap of texts, of vectors or of resources. Such items would
-stay in a vector of their own, with their index in the heap. The four rules for
+What it gives up: a heap of texts, of vectors or of resources. Such items stay
+in a vector of their own, with their index in the heap. The four rules for
 the heap in this repository (three in the port of `beanstalkd` and one in
 [reservations](../reservations/README.md)) all have a `copy struct` as item.
 
-**The library's heap is as it was.** Whether it asks for `copy` items is the
-author's choice, and is not made.
+**The author chose this heap for the library on 25 December 2026**, over the
+first one and over two modules, one for each kind of item (oracle section
+16.666).

@@ -114,6 +114,9 @@ at 16,384 bytes. The [movement counter](results/movement.csv) counts
 one traversal per call to `earliest` and the 24-byte stores into heap
 storage in emitted IR, including initial insertion and both writes of
 a swap. It excludes position updates, scalar writes and reallocations.
+These figures are of the library's heap as it was until 25 December 2026,
+when it moved an item by swaps. It holds the item since
+([job queue](../job_queue/README.md)), and this study was not repeated.
 
 The largest time ratio was 2.581 for a rescan of 1,024 jobs, stride 1,
 one touch in 16. Inspect the rescan loop with `"$VN2" emit-llvm "$d/holds.rails" | clang -O3 -S -x ir - -o holds.s`.
