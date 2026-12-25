@@ -542,6 +542,10 @@ impl Subject<'_> {
             {
                 return Ok(Some((trial.show(), stuck.clone())));
             }
+            if let End::HostViolation(_) | End::NotAnExecution(_) = &run.end {
+                let detail = format!("{}: `{}`", trial.show(), run.end);
+                return Err(("host", detail));
+            }
             let plain = trial.run(&self.plain, self.options.slice);
             if (run.end.to_string(), &run.trace) != (plain.end.to_string(), &plain.trace) {
                 let detail = format!(

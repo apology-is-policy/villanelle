@@ -25303,7 +25303,8 @@ made **stricter** at one place, four times. The checker is asked about the first
 - its certificates are valid again, in memory and as text (`checker-error`);
 - a run that keeps the policy ends as it does without it, with the same trace (`policy-run`), and compiled code is the same
   (`policy-code`);
-- the program with the policy reads back to its own text (`reader`).
+- the program with the policy reads back to its own text (`reader`);
+- the host breaks no contract in any run (`host`).
 
 Since the same evening the host of these runs faults at one call in four of an operation that may (`Seeded::faulting`). Before that it
 never did, here and in every other campaign (RG23 of the [review](review.md)), and `fault → ⊥` was never seen broken by the host.
