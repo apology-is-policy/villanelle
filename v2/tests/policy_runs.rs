@@ -824,14 +824,18 @@ policy p { open { mark ▸ done → shut } shut { g → ⊥ } }"
 #[test]
 fn the_operations_of_await_first_are_cancelled_in_written_order() {
     let form = |operands: &str| {
-        let body = format!("  ⊤ ▷ d : Δ await first {{ {operands} }} ▸ cancelled\n  ⊤ ▷ ■ ok");
+        let body = format!(
+            "  ⊤ ▷ d : Δ await first {{ {operands} }} ▸ cancelled
+  ⊤ ▷ e : Δ ping(1) ▸ ok │ late
+  ⊤ ▷ ■ ok"
+        );
         format!(
             "{}policy p {{
   start {{
     wait ▸ ok → start │ late → start │ cancelled → between
     tick ▸ ok → start │ cancelled → ⊥ │ fault → start
   }}
-  between {{ tick ▸ ok → ⊥ │ cancelled → over │ fault → ⊥ }}
+  between {{ tick ▸ ok → ⊥ │ cancelled → over │ fault → ⊥ ping → ⊥ }}
   over {{ wait → ⊥ }}
 }}",
             f("async control", &body)
@@ -840,9 +844,9 @@ fn the_operations_of_await_first_are_cancelled_in_written_order() {
     let wait_then_tick = form("a : wait(1) ▸ ok │ late b : tick(1) ▸ ok");
     let tick_then_wait = form("b : tick(1) ▸ ok a : wait(1) ▸ ok │ late");
     let runs = [
-        "f() cancel_at 1",
-        "f() with [wait -> cancelled] waiting [0]",
-        "f() with [tick -> cancelled] waiting [1]",
+        "f() with [ping -> ok] cancel_at 1",
+        "f() with [wait -> cancelled; ping -> ok] waiting [0]",
+        "f() with [tick -> cancelled; ping -> ok] waiting [1]",
     ];
     let force = "require f satisfies p";
     for run in runs {
@@ -956,6 +960,9 @@ policy both { before { mark ▸ done → after ■ ok → ⊥ ■ → ⊥ } afte
             "`g` exits with `{with}` in the state `before` of the policy `{policy}` of `g`: `{line}`"
         )
     };
+    let why = said("no", "all", "■ → ⊥");
+    let second = "require g satisfies good, all";
+    breaks(second, code, "g(0)", "done no", "E-Settle", "g", &why);
     for (policy, run, end, line) in [
         ("all", "g(1)", "ok", "■ → ⊥"),
         ("all", "g(0)", "no", "■ → ⊥"),
