@@ -3967,7 +3967,8 @@ held the checker to one. Tests by hand do (`checked_host_fault_run.core` and
 statements are generated. `Seeded::faulting` faults at one call in four of such an operation, and the
 campaign of policies uses it (`a_fault_of_the_host_breaks_a_policy`,
 `v2/tests/generated_policies.rs`). Owed: the same in the other campaigns, whose
-reports all change with it.
+reports all change with it. A first trial of that, on the seeds 1 to 150 of slices 2 to 5
+and with compiled code on 40 seeds of slices 3 and 5, had no finding.
 
 ## 5. Checker (`check.rs`, `facts.rs`, `kernel.rs`, `bdd.rs`)
 
@@ -10428,6 +10429,86 @@ the time that it takes by exchanges, on eight hosted machines of four processors
 heap takes `copy` items alone is a question for the author.
 
 Not shown: the time was not measured on Apple's processors with this heap in Villanelle.
+
+### 11.20 Batch 680: the evidence for policies of controls without tasks
+
+*25 December 2026.* Twenty-one commits with this one. Phase 6 begins. The author accepted its [form](behavior-proposal.md) that day, and
+steps 1 and 2 of its order of work are done: the rules are written, and a policy that is required of a control without tasks is read
+from both forms of the text, held by the oracle, checked, and certified. The library's heap takes `copy` items alone and holds the
+one that moves, also by the author's choice of that day.
+
+Each commit that changes the crate was tested on its own on hosted Linux machines, with the lints, the conformance suite and
+the comparison with the original server. No test failed:
+
+| Commit | Run | Tests |
+| --- | --- | ---: |
+| The library's heap holds the item that moves | `51756651511` | 1,752 |
+| Policies in the core text form | `51758520590` | 1,763 |
+| Policies in Rails | `51759973271` | 1,773 |
+| The oracle holds policies | `51776774440` | 1,798 |
+| Two cases more in its tests | `51779158388` | 1,798 |
+| The checker's rules without tasks | `51805401088` | 1,839 |
+| Five cases more in its tests | `51807973083` | 1,842 |
+| The certificate of a policy | `51817000662` | 1,850 |
+| Policies on generated programs | `51817886658` | 1,852 |
+| What a silent task enters is named in the table | `51818899631` | 1,856 |
+| The campaign weakens by effects and instances | `51819306356` | 1,857 |
+| The figures of the campaign, and a task that nothing waits for | `51823718960` | 1,858 |
+| `top` and `retains` are names in the core text (RS74) | `51844624641` | 1,859 |
+| The condition of a captured alternative | `51844627545` | 1,861 |
+| The host faults in the campaign of policies | `51844630366` | 1,862 |
+| A control with 48 decisions | `51844621752` | 1,865 |
+| A host that breaks a contract is a finding of the campaign | `51849671554` | 1,865 |
+
+The other three change documents and a study alone. Each number counts three tests of a helper crate. The gate on macOS ran in
+ten parts on Intel Macs at the commit of the control with 48 decisions (`51844644558`): the crate's 1,862 tests, as many as on Linux,
+all passing, and the lints, the conformance suite and the bridge crate. The commit after it changes the campaign of policies alone. The page of the workbench
+builds, and the four tests of its bridge crate pass (`51844647222`, before the last of these commits).
+
+The twenty campaigns ran on the same commit (`51844641776`), with no finding. All twenty reports are the same to the letter as those of
+batch 670 (`51665697500`), as they have to be: their programs have no policy, and only a program with one has anything new in its
+check.
+
+**Policies on generated programs.** `vn2 fuzz --policies` tried 23,114 policies on the programs of the seeds 1 to 1,000 of each slice, in 1,788,830 runs of the
+oracle, 5,311 of them with a fault of the host (`51849674873`), and had no finding. The checker refused each of the 9,454 that a first run
+breaks, and no further run broke one of the 11,186 that it accepted. It refused 2,118 more that no first run breaks: 334 of them are broken by a further
+run, and why it refuses others, a sample shows (oracle, section 16.675). 356 were refused for a task. Of the policies weakened until the
+runs keep them it accepted 2,309 and refused 333.
+
+**Planted faults.** What was built was broken on purpose, one change at a time. How many were noticed, and what became of the others,
+is in the section of the oracle that is named:
+
+| Part | Faults | Noticed at once | Section |
+| --- | ---: | ---: | --- |
+| The heap | 79 | 79 | 16.666 |
+| The reader of the core text | 53 | 46 | 16.667 |
+| The reader of Rails | 50 | 50 | 16.668 |
+| The oracle | 69 | 66 | 16.669 |
+| The checker's rules | 85 | 77 | 16.670 |
+| The certificate and its kernel | 165 | 149 | 16.671 |
+| What came last: the captures, the host that faults, the two names | 15 | 14 | 16.673, 16.674 |
+
+No fault in the search of the checker led to the acceptance of a policy that has to be refused: the kernel refused its table each time.
+Faults in the question that the kernel is given can, and the tests by hand show them: two of the last fifteen gave a captured outcome a
+fact that does not hold.
+The fault that was not noticed of the last fifteen (`51844633008`) was a host that faults where the operation may not. A run that the host's own
+mistake ends was the same with a policy and without it. It is a finding of the campaign now, and all four tests of
+`v2/tests/generated_policies.rs` were seen to notice that fault.
+
+**The time of a policy.** Measured on three hosted machines (`51844635972`), the whole command in turns with and without the policy, medians of twelve.
+In the server of the port, a policy over the 227 bodies below `client.kick` takes 1.07 to 1.08 of the time without one (3.0 seconds to 3.2 on
+the two faster machines). The controls with 48 decisions take 9 to 21 milliseconds without a policy and 35 to 144 with it. With 96 decisions
+they take 40 to 94 milliseconds and 159 to 965. So where a question is asked after each decision the time grows by 6 to 8 times
+for twice the decisions, and the nodes by 4 ([oracle](oracle.md), section 16.675). The cause of the difference was not looked for.
+
+**Found on the way.** RS74 is closed. RG23 is open: the host of the generated programs never faulted, so no campaign but the one of
+policies has a run in which an operation of the host faults. An error of the certificate's first version refused a policy that
+holds where a silent body begins a task, and is repaired. No finding is of an accepted policy that a run breaks.
+
+**Not shown.** Policies of tasks and of resources have rules on paper alone. Of the seven policies written by hand for two programs of
+the repository, three are checked, and the exit of phase 6 asks for three that are enforced in the application. Whether the skeleton
+that the kernel is given is the right one for a program is outside the kernel, as the query of an entailment is ([V4]). The
+comparison with the oracle speaks for it, on the programs by hand and on generated ones.
 
 ## 12. The exit of phase 5
 

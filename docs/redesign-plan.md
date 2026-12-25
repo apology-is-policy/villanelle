@@ -854,7 +854,9 @@ the surface's [U30] and [U31], and [seven policies](v2/policies.md) by hand.
 The order of work is section 9 of the proposal: the rules on paper, policies
 of controls without tasks, tasks, resources, contracts of behavior,
 explanations. Proposals 1A and 1B are asked when the policies of two programs
-show how many false reports there are.
+show how many false reports there are. Policies of controls without tasks are
+built since 25 December 2026, with a control that has 48 decisions
+([review](v2/review.md), section 11.20).
 
 Exit: the asynchronous settings server is analyzed end to end; the 48-decision
 stress control is analyzed; three real policies are enforced in the application;

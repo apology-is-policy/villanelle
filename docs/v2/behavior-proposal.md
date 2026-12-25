@@ -1,8 +1,8 @@
 # What a program may do, and in which order: a proposal for phase 6
 
 **State: accepted by the author on 25 December 2026, with the recommendation of each question of section 10.** Written on
-24 December. Step 1 of section 9, the rules, is written since 25 December, and section 11 says where. No code of phase 6
-exists. The programs quoted are in the repository. What is said of them was read by hand and not checked by a tool.
+24 December. Step 1 of section 9, the rules, is written since 25 December, and section 11 says where. Step 2 is built since the same day
+([review](review.md), section 11.20). The programs quoted are in the repository. What is said of them was read by hand and not checked by a tool.
 Sections 1 to 10 are as they were accepted.
 
 Ground: the [plan](../redesign-plan.md), phase 6; [what phase 6 can know](analysis.md); the [core](core.md), section 6.11.
