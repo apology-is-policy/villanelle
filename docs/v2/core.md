@@ -2889,8 +2889,8 @@ first` ([E-First], [W18], [TK9]) since 16 December 2026, the third.
 
 Phase 6 began on 25 December 2026 with policies ([W19] to [W21], sections 6.13
 and 7.9). The crate reads them, the oracle holds them, and the checker has the
-rules for a policy of a control without tasks (oracle, sections 16.667 to
-16.670). The order in which they are built is that of the
+rules for a policy of a control without tasks, and a certificate for it
+(oracle, sections 16.667 to 16.671). The order in which they are built is that of the
 [proposal](behavior-proposal.md), section 9: these first, then [PL5], then
 [PL7].
 

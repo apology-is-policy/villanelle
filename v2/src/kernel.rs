@@ -21,6 +21,9 @@
 //! - It then conjoins the goal, the premises, the instances and the lemmas in
 //!   a diagram of its own and requires the result to be false.
 //!
+//! The certificate of a policy is a table, and `kernel/policies.rs` holds it to
+//! the rules ([V6]).
+//!
 //! It shares no code with the search ([`crate::facts`], [`crate::lia`]). It
 //! uses the mathematical integers, the diagram and the data of
 //! [`crate::terms`], and has its own arithmetic on rows and linear terms. So a
@@ -34,7 +37,10 @@ use crate::terms::{
     AtomTerm, Certificate, End, Instance, LinearTerm, Part, Proof, Row, Step, TermId, TheoryLemma,
 };
 use crate::typed::{Arithmetic, IntType, Overflow, StructId};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+mod policies;
+pub use policies::{NESTED_BLOCKS, validate_policies, validate_policy};
 
 /// What the kernel is asked: whether `goal`, the premises and the theory have
 /// no model together. Everything here is the checker's. `goal` is the negated
@@ -328,6 +334,8 @@ pub struct Kernel {
     terms_read: usize,
     /// The instances already made.
     instances: HashMap<Instance, Formula>,
+    /// The negated goal of each entailment that was validated.
+    refuted: HashSet<Formula>,
 }
 
 /// Validates one certificate with a kernel of its own.
@@ -343,7 +351,8 @@ impl Kernel {
     /// Validates a certificate for a query ([V1] to [V3]).
     pub fn validate(&mut self, query: &Query, certificate: &Certificate) -> Result<(), String> {
         self.read(query)?;
-        let mut total = self.import(query, query.goal);
+        let goal = self.import(query, query.goal);
+        let mut total = goal;
         for (position, part) in certificate.parts.iter().enumerate() {
             let formula = match part {
                 Part::Structure(index) => match query.structure.get(*index) {
@@ -366,6 +375,7 @@ impl Kernel {
                     .to_string(),
             );
         }
+        self.refuted.insert(goal);
         Ok(())
     }
 

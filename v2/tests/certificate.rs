@@ -13,6 +13,7 @@ use villanelle_v2::bdd::{self, Bdd, Formula};
 use villanelle_v2::certificate::{self, Body};
 use villanelle_v2::check::{self, CheckedProgram};
 use villanelle_v2::facts::Solver;
+use villanelle_v2::skeleton::Policed;
 use villanelle_v2::terms::{AtomTerm, Part};
 use villanelle_v2::{fuzz, load, load_surface};
 
@@ -119,7 +120,8 @@ fn round_trip(name: &str, report: &CheckedProgram) -> usize {
     let text = report
         .certificate_text()
         .unwrap_or_else(|error| panic!("{name}: {error}"));
-    let bodies = certificate::read(&text).unwrap_or_else(|error| panic!("{name}: {error}"));
+    let read = certificate::read(&text).unwrap_or_else(|error| panic!("{name}: {error}"));
+    let bodies = read.bodies;
     agrees(name, report, &bodies);
     for body in &bodies {
         body.validate()
@@ -627,13 +629,15 @@ fn a_string_is_read_as_it_was_written() {
     });
     let mut text = format!("{}\n", certificate::HEADER);
     let tables = solver.query(bdd::TRUE);
-    certificate::write_body(&mut text, &tables, &solver.history_names, &[]).expect("a body");
+    let policed = (&Policed::default(), 0);
+    certificate::write_body(&mut text, &tables, &solver.history_names, &[], policed)
+        .expect("a body");
     assert_eq!(
         text.lines().count(),
         solver.terms.len() + 4,
         "one line for each term, the history atom, and three more:\n{text}"
     );
-    let bodies = certificate::read(&text).expect("a text");
+    let bodies = certificate::read(&text).expect("a text").bodies;
     assert_eq!(bodies[0].history, solver.history_names);
     assert_eq!(bodies[0].terms, solver.terms);
     assert_eq!(bodies[0].given, solver.given);
@@ -643,7 +647,7 @@ fn a_string_is_read_as_it_was_written() {
         history h0 \"a \\\"site\\\"\" \"tab\\there\"\n\
         term u0 written str \"line\\nbreak \\\\ \\u{7f} é {} [] #\"\n\
         end\n";
-    let bodies = certificate::read(text).expect("a text");
+    let bodies = certificate::read(text).expect("a text").bodies;
     assert_eq!(
         bodies[0].history,
         vec![("a \"site\"".to_string(), "tab\there".to_string())]

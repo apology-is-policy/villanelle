@@ -8,6 +8,9 @@
 //! the bodies it states, and [`Body::validate`] gives every question of a
 //! body to a kernel.
 //!
+//! The certificates of policies come after the bodies of their program
+//! (`certificate/policies.rs`).
+//!
 //! A text states queries and their certificates, and what reads it needs
 //! nothing else: not the program, and not the checker. That the queries are
 //! the ones that the program gives rise to is outside it, as it is outside
@@ -18,7 +21,8 @@
 
 use crate::bdd::{self, Bdd, Formula};
 use crate::int::Int;
-use crate::kernel::{Kernel, Query};
+use crate::kernel::{Kernel, Query, validate_policies};
+use crate::skeleton::Policed;
 use crate::terms::{
     AtomTerm, Certificate, End, FloatOp, Instance, LinearTerm, OperationSymbol, ParameterSymbol,
     Part, Proof, Row, Step, TermId, TheoryLemma,
@@ -26,6 +30,8 @@ use crate::terms::{
 use crate::typed::{Arithmetic, Comparison, Float, FloatType, IntType, Overflow, StructId};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write as _;
+
+mod policies;
 
 /// The first line of a text.
 pub const HEADER: &str = "villanelle certificates 1";
@@ -326,12 +332,14 @@ fn proof_text(out: &mut String, proof: &Proof, depth: usize) {
 
 /// Writes one body: the tables of `tables`, and the questions of `asked`
 /// with their certificates. `history` names the history atoms. The goal of
-/// `tables` is not read; each question has its own.
+/// `tables` is not read; each question has its own. What the policies of the
+/// program have in this body, which is the one at `position`, comes with it.
 pub fn write_body(
     out: &mut String,
     tables: &Query,
     history: &[(String, String)],
     asked: &[Asked],
+    (policed, position): (&Policed, usize),
 ) -> Result<(), String> {
     if history.len() != tables.first_theory_var || tables.given.len() != tables.terms.len() {
         return Err("the tables do not agree with each other".to_string());
@@ -339,7 +347,7 @@ pub fn write_body(
     // The premises that the certificates name, and the nodes to write.
     let mut premises: Vec<Vec<Formula>> = Vec::new();
     let mut reached: BTreeSet<Formula> = BTreeSet::new();
-    let mut open: Vec<Formula> = Vec::new();
+    let mut open: Vec<Formula> = policies::formulas(policed, position);
     for question in asked {
         let mut named = Vec::new();
         for part in &question.certificate.parts {
@@ -408,6 +416,7 @@ pub fn write_body(
             node.low, node.high
         );
     }
+    policies::write_skeletons(out, policed, position);
     for (question, premises) in asked.iter().zip(premises) {
         let _ = writeln!(
             out,
@@ -449,7 +458,20 @@ pub fn write_body(
     Ok(())
 }
 
+/// Writes the policies of a program, after its bodies.
+pub fn write_policies(out: &mut String, policed: &Policed) {
+    policies::write_proofs(out, policed);
+}
+
 // Part 2. Reading.
+
+/// A text that was read: its bodies, and the policies of each program that
+/// has some. A skeleton names its body by the position here.
+#[derive(Clone, Debug, Default)]
+pub struct Text {
+    pub bodies: Vec<Body>,
+    pub policies: Vec<Policed>,
+}
 
 /// One question of a text: a goal, the premises, and the certificate, whose
 /// parts name the premises by their positions in the two lists here.
@@ -494,8 +516,8 @@ impl Body {
     }
 
     /// Validates the certificate of every question, with one kernel that
-    /// has seen nothing but this body.
-    pub fn validate(&self) -> Result<(), String> {
+    /// has seen nothing but this body, and gives the kernel.
+    pub fn validate(&self) -> Result<Kernel, String> {
         let mut kernel = Kernel::new();
         for question in &self.questions {
             kernel
@@ -507,7 +529,7 @@ impl Body {
                     )
                 })?;
         }
-        Ok(())
+        Ok(kernel)
     }
 }
 
@@ -963,9 +985,11 @@ fn on_line<T>(number: usize, result: Result<T, String>) -> Result<T, String> {
 /// The place of each kind of line in a body. The tables come in this order,
 /// and the questions after them.
 fn rank(keyword: &str) -> Option<usize> {
-    ["history", "term", "row", "arity", "node", "question"]
-        .iter()
-        .position(|kind| *kind == keyword)
+    [
+        "history", "term", "row", "arity", "node", "skeleton", "question",
+    ]
+    .iter()
+    .position(|kind| *kind == keyword)
 }
 
 impl<'a> Reader<'a> {
@@ -986,7 +1010,8 @@ impl<'a> Reader<'a> {
         Some((*number, cursor))
     }
 
-    fn body(&mut self) -> Result<Body, String> {
+    /// The body at `position`.
+    fn body(&mut self, programs: &mut policies::Programs, position: usize) -> Result<Body, String> {
         let mut body = Body::default();
         let mut nodes: HashMap<usize, Formula> = HashMap::from([(0, bdd::FALSE), (1, bdd::TRUE)]);
         let mut greatest: Option<TermId> = None;
@@ -1016,6 +1041,10 @@ impl<'a> Reader<'a> {
                 "row" => self.row(&mut body, &mut line),
                 "arity" => self.arity(&mut body, &mut line),
                 "node" => self.node(&mut body, &mut nodes, &mut line),
+                "skeleton" => {
+                    self.skeleton(programs, position, &nodes, number, &mut line)?;
+                    continue;
+                }
                 _ => {
                     let question = self.question(&nodes, number, &mut line)?;
                     body.questions.push(question);
@@ -1038,6 +1067,7 @@ impl<'a> Reader<'a> {
                 "the tables name the term u{term}, which is not there"
             ));
         }
+        programs.keep(position, nodes);
         Ok(body)
     }
 
@@ -1318,9 +1348,9 @@ fn literals(line: &mut Cursor) -> Result<Vec<(usize, bool)>, String> {
     Ok(out)
 }
 
-/// Reads a text: the header, and then every body. A line that begins with
-/// `#` says nothing, and neither does an empty one.
-pub fn read(text: &str) -> Result<Vec<Body>, String> {
+/// Reads a text: the header, and then every body and every policy. A line
+/// that begins with `#` says nothing, and neither does an empty one.
+pub fn read(text: &str) -> Result<Text, String> {
     let mut lines = Vec::new();
     for (position, line) in text.lines().enumerate() {
         let line = line.trim();
@@ -1341,23 +1371,50 @@ pub fn read(text: &str) -> Result<Vec<Body>, String> {
         at: 1,
     };
     let mut bodies = Vec::new();
-    while let Some((number, tokens)) = lines.get(reader.at) {
-        if tokens.as_slice() != [Token::Word("body".to_string())] {
+    let mut programs = policies::Programs::default();
+    while reader.at < lines.len() {
+        let is_policy = reader.keyword() == Some("policy");
+        let (number, mut line) = reader.line().expect("a line");
+        if is_policy {
+            reader.policy(&mut programs, number, &mut line)?;
+        } else if line.tokens == [Token::Word("body".to_string())] {
+            programs.body();
+            bodies.push(reader.body(&mut programs, bodies.len())?);
+        } else {
             return Err(format!("line {number}: a body begins with `body`"));
         }
-        reader.at += 1;
-        bodies.push(reader.body()?);
     }
-    Ok(bodies)
+    Ok(Text {
+        bodies,
+        policies: programs.end(),
+    })
 }
 
 /// Reads a text and validates every certificate in it. Returns the number
-/// of certificates.
+/// of certificates: one for each question, and one for each policy.
 pub fn validate(text: &str) -> Result<usize, String> {
+    let Text { bodies, policies } = read(text)?;
+    let named: BTreeSet<usize> = policies
+        .iter()
+        .flat_map(|policed| policed.skeletons.values().map(|skeleton| skeleton.tables))
+        .collect();
     let mut validated = 0;
-    for body in read(text)? {
-        body.validate()?;
+    let mut kernels = Vec::new();
+    for (position, body) in bodies.iter().enumerate() {
+        let kernel = body.validate()?;
         validated += body.questions.len();
+        // What a kernel has read of a body can be large, and only a policy
+        // asks for it again.
+        kernels.push(if named.contains(&position) {
+            kernel
+        } else {
+            Kernel::new()
+        });
+    }
+    let tables: Vec<Query> = bodies.iter().map(Body::tables).collect();
+    for policed in &policies {
+        validate_policies(policed, &tables, &mut kernels)?;
+        validated += policed.proofs.len();
     }
     Ok(validated)
 }

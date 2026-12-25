@@ -35,11 +35,12 @@ can be read on its own. Nothing in it is built for speed.
 | `syntax`, `text` | The core text form (section 3): its tree, printer and reader |
 | `surface` | The Rails surface syntax ([surface](surface.md)): layout ([Y1] to [Y10]), grammar ([G1] to [G10]), elaboration ([U1] to [U15]) into `syntax::Program` and surface warnings ([U5], [U17], [U18]) (section 9). `surface/policies.rs` has the policies ([Y13], [U30] to [U32], section 16.668) |
 | `typed`, `resolve` | The typed core, and what is checked on the way to it (section 4). `resolve/policies.rs` reads the policies ([W19] to [W21], section 16.667) |
-| `bdd`, `facts`, `kernel` | The ROBDD engine; the `Th_Z` fact logic with its search (`facts/search.rs`), the models of its candidates (`facts/completion.rs`) and its counterexamples ([M1] to [M6]); and the certificate kernel, which is given the query by the checker, makes the formula of every instance from its name with its own matcher for the axiom list, checks the proof of every lemma (a tree of the steps of [V3], with Split) and recomputes the Boolean step in a diagram of its own ([V1] to [V4]) (section 10) |
-| `certificate` | The text of certificates ([V5]): the writer, and a reader that makes the tables, the goals and the premises from a text alone and gives them to the kernel (section 10) |
+| `bdd`, `facts`, `kernel` | The ROBDD engine; the `Th_Z` fact logic with its search (`facts/search.rs`), the models of its candidates (`facts/completion.rs`) and its counterexamples ([M1] to [M6]); and the certificate kernel, which is given the query by the checker, makes the formula of every instance from its name with its own matcher for the axiom list, checks the proof of every lemma (a tree of the steps of [V3], with Split) and recomputes the Boolean step in a diagram of its own ([V1] to [V4]) (section 10). `kernel/policies.rs` holds the table of a policy to the rules ([V6], section 16.671) |
+| `certificate` | The text of certificates ([V5]): the writer, and a reader that makes the tables, the goals and the premises from a text alone and gives them to the kernel (section 10). `certificate/policies.rs` has the lines of the policies |
 | `counts` | The work of the search as counts for each thread, which `vn2 check --counts` prints; nothing reads them to decide anything (section 10) |
 | `terms`, `lia`, `rational` | The terms, rows, proofs, names of instances and certificates that the search and the kernel both read; the theory check for the rows of a candidate, which answers with a model, a proof or the counted limit of [J6], and whose last part, the Omega test (`lia/omega.rs`), decides rows without bounds (section 7 of the [fact logic](facts.md) has a note on the method); and the rationals of its simplex method |
-| `check` | The phase 3 checker: coverage ([K1] to [K8]), conditional facts and SSA renaming ([N1] to [N5]), acknowledgement ([C2]), availability ([O1], [O2], [O4], [O6]), obligations ([P1] to [P8]), effects ([F3]) and impossible-arm warnings ([U16]) (section 10). `check_body_inner` goes through the statements of a body and keeps the histories that reach each ([K2], [K3]); a statement is checked by the method of its command (`check_bind`, `check_decide`, `check_loop`, `check_boundary` and the others). `check/policies.rs` checks the policies in force (core, section 7.9; section 16.670) |
+| `check` | The phase 3 checker: coverage ([K1] to [K8]), conditional facts and SSA renaming ([N1] to [N5]), acknowledgement ([C2]), availability ([O1], [O2], [O4], [O6]), obligations ([P1] to [P8]), effects ([F3]) and impossible-arm warnings ([U16]) (section 10). `check_body_inner` goes through the statements of a body and keeps the histories that reach each ([K2], [K3]); a statement is checked by the method of its command (`check_bind`, `check_decide`, `check_loop`, `check_boundary` and the others). `check/policies.rs` checks the policies in force on the skeletons that `check/skeletons.rs` writes (core, section 7.9; sections 16.670 and 16.671) |
+| `skeleton` | What a policy sees of a program, and what the check of one finds: the data that the checker writes and that its search, the kernel and the certificate text read ([V6], section 16.671) |
 | `reads`, `bounds` | What the search is told of a name to which several histories give a value: the component or the length that all its values share, and between which sums a number lies (section 8 of the [fact logic](facts.md)). The tests prove each reading from the definitions, and the kernel validates each bound before it is used (section 16.662) |
 | `closing` | The closed program of section 4.3 of the core: each control with callable parameters as the instances that its operands give, which the oracle, the erased semantics and compiled code run (section 16.51) |
 | `expand` | Theorem 4 call expansion: in-place expansion of decisions on defined controls, lifting loop exits and preserving checking and observations (section 11) |
@@ -1389,8 +1390,9 @@ begins with `#`. A line is words with spaces between them. Each of `{`, `}`,
 `[` and `]` is a word by itself. A string is in double quotes, with the
 escapes `\"`, `\\`, `\n`, `\r`, `\t` and `\u{…}` (hexadecimal). The first
 line is `villanelle certificates 1`. Bodies follow, one for each body of the
-program that had a question. A body is the line `body`, its tables in the
-order of this list, its questions, and the line `end`:
+program that had a question or that a policy speaks of, and after them the
+policies that are required of its controls. A body is the line `body`, its
+tables in the order of this list, its questions, and the line `end`:
 
 | Line | States |
 | --- | --- |
@@ -1399,6 +1401,7 @@ order of this list, its questions, and the line `end`:
 | `row aK {FORM} <= B` | Row `K`, numbered from 0, in order: the linear form is at most the integer `B` |
 | `arity S N` | Struct `S` has `N` fields |
 | `node nK V nL nH` | Formula `K`: formula `H` if `V` holds, and formula `L` if not. `V` is a history atom `hK` or a row `aK`. `n0` is false and `n1` is true. A formula is stated before it is named |
+| `skeleton sK KIND "name"` | Skeleton `K` of this body ([V6]), with the name of its declaration. `KIND` is `control`, or `boundary` for the two bodies of a named boundary. Its blocks and steps follow |
 | `question "control" LINE "clause"` | A question: what the clause asked at that line of the control |
 | `goal nK` | The goal of the question, negated. It comes first |
 | `structure nK`, `fact nK` | A premise: a formula of `Ω`, a fact of `Ψ` |
@@ -1511,6 +1514,44 @@ literals of a lemma negated. The reader refuses thirty-four texts that are
 not well formed. A proof in which 256 splits nest is read and validated, and
 one with 257 is refused. Names and literals with quotes, line breaks and
 brackets in them are read as they were written.
+
+**Policies ([V6]).** A skeleton is blocks, and a block is the line `block`
+with its steps, a step a line. The first block is the whole body, and a step
+names another by its position. A step is a word, the line of its statement,
+its guard `nG`, and what the word needs:
+
+| Step | The statement |
+| --- | --- |
+| `run L nG EVENT BODY [hA …] F` | An operation runs. `EVENT` is what a policy can have a line for: `emit`, `cK` for the control `K`, `cK.I` for it with the subject in its parameter `I`, or `-`. `BODY` is the skeleton `sK` that it enters, or `-`. The history atom of each alternative follows. `F` is `faults` or `sure` |
+| `supervise L nG sW sC F` | `supervise b`, with the skeletons of the work and of the contingency |
+| `loop L nG B [hA …]` | A loop whose body is block `B`, with the history atoms of that block and of those within |
+| `boundary L nG W C` | A lexical boundary, with the blocks of its work and of its contingency |
+| `again L nG B` | `↑` or `recover ↑` to the loop with the block `B` |
+| `leave L nG`, `exit L nG A` | `□` of the innermost loop; `■` with alternative `A` |
+| `fault L nG` | `fault` or `escalate` |
+| `terminate L nG`, `never L nG` | `terminate`; `⊥` |
+| `task L nG [EVENT BODY …]` | A statement of the tasks, with what it names. The kernel has no rule for it yet |
+
+A policy is the lines from `policy` to `end`. The first ones are the question
+and the others the table:
+
+| Line | States |
+| --- | --- |
+| `policy sK "name"` | The policy, and the control that it is required of |
+| `state qI "name"` | State `I`, numbered from 0, in order. The policy begins in the first |
+| `line EVENT forbidden` | The line `v → ⊥` of this state |
+| `line EVENT steps [T …] F` | Where each alternative leads, and then a fault: `qI`, `bottom` for `⊥`, or `none` for an operation that does not fault |
+| `no-exit A` | The control may not exit with alternative `A` in this state |
+| `silent sK` | Nothing in the skeleton is a step of the policy |
+| `begin sK qI` | The body can begin in the state. The first is the control itself, in the first state |
+| `head B qI nK` | `H(qI)` of the loop with the block `B`, for this beginning. A state without one has no history |
+| `exits A qI`, `goes-on qI`, `faults qI` | The summary of this beginning: it may exit with `A`, end by `terminate`, or fault, with the policy in the state |
+
+A policy is a certificate, and counts as one. The numbers of the skeletons are
+those of one program, and a body after a policy begins the next. The kernel
+descends into at most 256 blocks within each other. The text that
+`v2/tests/policy_certificates.rs` has at its head was written by hand and has
+every step but `task`.
 
 The reader and the kernel are one crate, by one hand. A second checker that
 another hand writes from this description is not there.
@@ -25203,3 +25244,29 @@ the hidden atoms of a capture that they hold only where it runs. No verdict need
 has the histories of the capture beside it; it stays as the rule has it.
 
 What is not measured yet: how long the pass takes on a large program, and how often a policy that holds is refused.
+
+### 16.671 The certificate of a policy, 25 December 2026
+
+[V6] of the fact logic. An accepted policy had a certificate for each of its entailments, and nothing that says why these are
+the ones to ask. The kernel now has the whole of it: the question, a table, and the rules for controls without tasks.
+
+- **The question** is a skeleton of each body (`v2/src/check/skeletons.rs`), the policy, and the control that it is required of. A
+  skeleton has the statements that matter to a policy, each with its guard and with what it does. The search of the checker walks
+  the same skeletons, so what the oracle says of a verdict (`policy_rules.rs`) holds for them too. A mistake in one is outside the
+  kernel, as one in a query is ([V4]).
+- **The table** has the silent bodies, and for each body and state in which it can begin the formulas of its loops and its summary.
+  The first version of the clause had the formulas of every statement as well. The kernel finds them in one walk forward.
+- **The kernel** (`v2/src/kernel/policies.rs`) makes that walk in its own diagram, and checks for each rule that what it adds is in the
+  table. It asks nothing whether a formula is `⊥`, or the negated goal of an entailment that it has validated for this body. `∃` is
+  not needed: a formula of a loop may name no atom of the loop's body, and then `R → H` and `∃R → H` say the same.
+- **When.** The checker has the table validated before it accepts the policy, `revalidate` does it again with kernels of its own, and so
+  does `vn2 validate` from the text (section 10). A policy counts as a certificate.
+- **The search** changed in one place: a capture that is no step of the policy now selects one of its alternatives like a decision,
+  as [PL1] says. No verdict of a test changed with it.
+
+**Tests.** Every program that `policy_rules.rs` accepts has its tables validated in memory and as text. Then each entry is taken out of
+them alone, and the kernel refuses each time: so the search gives the least table in all of these programs. It refuses them too without
+the entailments that the pass over the policies had proved, where there are some. In `v2/tests/policy_certificates.rs` a
+text that was written by hand validates, and 25 changes to its table, five to its policy and fifteen to its skeletons are
+refused, each by the rule that it breaks. Twenty-three texts are refused by the reader. A text of a program with every step that the checker
+writes but a task, a lexical boundary, a stated fault and `⊥` reads back as what was found.

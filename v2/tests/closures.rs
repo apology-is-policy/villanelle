@@ -59,7 +59,7 @@ fn the_checker_checks_a_control_with_callable_parameters_once_and_each_lambda_wh
     let text = checked.certificate_text().expect("written");
     assert_eq!(certificate::validate(&text), Ok(checked.certificates.len()));
     // The text reads back as the terms that the checker wrote.
-    let bodies = certificate::read(&text).expect("read");
+    let bodies = certificate::read(&text).expect("read").bodies;
     let written: Vec<_> = (checked.bodies.iter().enumerate())
         .filter(|(position, _)| checked.certificates.iter().any(|c| c.body == *position))
         .map(|(_, solver)| &solver.terms)

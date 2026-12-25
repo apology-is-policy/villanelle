@@ -3,7 +3,10 @@
 //! that is refused has a run that its policy stops, unless the test says that
 //! the refusal is one of a policy that holds ("What is lost").
 
+use villanelle_v2::bdd;
 use villanelle_v2::check::{self, CheckedProgram, Error};
+use villanelle_v2::kernel::{Kernel, Query, validate_policy};
+use villanelle_v2::skeleton::{PolicyProof, Table};
 use villanelle_v2::{
     certificate, check_with_templates, codegen, load, load_surface_with_templates, script, surface,
 };
@@ -57,7 +60,7 @@ fn verdict(force: &str, code: &str) -> Result<CheckedProgram, Error> {
 
 /// The runs end under the policies that `force` requires, and the checker
 /// accepts the program. A kernel of its own validates every certificate, in
-/// memory and as text.
+/// memory and as text, and no table of a policy can do without an entry.
 #[track_caller]
 fn accepted(force: &str, code: &str, all: &[(&str, &str)]) {
     for (run, end) in all {
@@ -67,7 +70,101 @@ fn accepted(force: &str, code: &str, all: &[(&str, &str)]) {
     checked.revalidate().expect("the certificates are valid");
     let text = checked.certificate_text().expect("a text");
     let count = certificate::validate(&text).expect("the text is valid");
-    assert_eq!(count, checked.certificates.len());
+    assert_eq!(count, checked.count());
+    every_entry_is_needed(&checked, code);
+}
+
+/// The tables with one entry less, each with what is missing.
+fn with_one_entry_less(table: &Table) -> Vec<(String, Table)> {
+    let mut out = Vec::new();
+    let mut less = |what: String, change: &dyn Fn(&mut Table)| {
+        let mut table = table.clone();
+        change(&mut table);
+        out.push((what, table));
+    };
+    for body in &table.silent {
+        less(format!("silent {body}"), &|table| {
+            table.silent.remove(body);
+        });
+    }
+    for (at, beginning) in table.beginnings.iter().enumerate() {
+        less(format!("beginning {at}"), &|table| {
+            table.beginnings.remove(at);
+        });
+        for (block, head) in &beginning.heads {
+            for state in head.keys() {
+                less(format!("beginning {at}, loop {block}, {state}"), &|table| {
+                    let heads = &mut table.beginnings[at].heads;
+                    heads.get_mut(block).expect("a loop").remove(state);
+                });
+            }
+        }
+        for exit in &beginning.summary.exits {
+            less(format!("beginning {at}, exit {exit:?}"), &|table| {
+                table.beginnings[at].summary.exits.remove(exit);
+            });
+        }
+        for state in &beginning.summary.on {
+            less(format!("beginning {at}, on in {state}"), &|table| {
+                table.beginnings[at].summary.on.remove(state);
+            });
+        }
+        for state in &beginning.summary.faults {
+            less(format!("beginning {at}, fault in {state}"), &|table| {
+                table.beginnings[at].summary.faults.remove(state);
+            });
+        }
+    }
+    out
+}
+
+/// [V6]: the search gives the least table, so the kernel refuses it without
+/// any of its entries, and without the entailments that the pass over the
+/// policies had proved, if there are some.
+#[track_caller]
+fn every_entry_is_needed(checked: &CheckedProgram, code: &str) {
+    let tables: Vec<Query> = checked
+        .bodies
+        .iter()
+        .map(|solver| solver.query(bdd::TRUE))
+        .collect();
+    let kernels = |takes: &dyn Fn(&str) -> bool| {
+        let mut kernels: Vec<Kernel> = tables.iter().map(|_| Kernel::new()).collect();
+        for proved in &checked.certificates {
+            if takes(proved.clause) {
+                let query = checked.bodies[proved.body].query(proved.goal);
+                let valid = kernels[proved.body].validate(&query, &proved.certificate);
+                valid.expect("a valid certificate");
+            }
+        }
+        kernels
+    };
+    let policed = &checked.policies;
+    let validate = |proof: &PolicyProof, kernels: &mut [Kernel]| {
+        validate_policy(&policed.skeletons, proof, &tables, kernels)
+    };
+    let mut all = kernels(&|_| true);
+    for proof in &policed.proofs {
+        validate(proof, &mut all).expect("a valid table");
+        for (what, table) in with_one_entry_less(&proof.table) {
+            let less = PolicyProof {
+                table,
+                ..proof.clone()
+            };
+            assert!(validate(&less, &mut all).is_err(), "{what}\n{code}");
+        }
+    }
+    let asked = |clause: &str| clause.starts_with("PL");
+    if checked
+        .certificates
+        .iter()
+        .any(|proved| asked(proved.clause))
+    {
+        let mut without = kernels(&|clause| !asked(clause));
+        let mut proofs = policed.proofs.iter();
+        let refused = proofs.any(|proof| validate(proof, &mut without).is_err());
+        assert!(refused, "nothing rests on a proof\n{code}");
+    }
 }
 
 /// The run ends without the policies that `force` requires, and is stuck with
@@ -97,7 +194,9 @@ fn refused(force: &str, code: &str, (run, end): (&str, &str), at: &str) -> Strin
 #[track_caller]
 fn refused_though_it_holds(force: &str, code: &str, at: &str) -> (String, String) {
     verdict("", code).unwrap_or_else(|error| panic!("refused without a policy: {error}\n{code}"));
-    let error = verdict(force, code).expect_err(code);
+    let Err(error) = verdict(force, code) else {
+        panic!("accepted though it must not be:\n{code}");
+    };
     assert_eq!(error.clause, "PL6", "{error}\n{code}");
     let mut model = error.counterexample.expect("a history");
     model.in_loop = false;

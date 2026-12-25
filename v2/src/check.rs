@@ -37,7 +37,8 @@ use crate::facts::{
     AtomTerm, Certificate, Counterexample, Decision, LinearTerm, Shown, Solver, TermId,
 };
 use crate::int::Int;
-use crate::kernel::Kernel;
+use crate::kernel::{Kernel, Query, validate_policies};
+use crate::skeleton::Policed;
 use crate::terms::{FloatOp, OperationSymbol, ParameterSymbol};
 use crate::typed::{
     Alternative, Arithmetic, Arm, BodyId, BorrowMode, BoundaryDef, BoundaryId, BuiltinOp, Callee,
@@ -49,6 +50,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 mod policies;
+mod skeletons;
 
 #[derive(Clone, Debug)]
 pub struct Error {
@@ -108,6 +110,8 @@ pub struct Proofs {
     /// The position of a body whose check is over, while a question about it
     /// is asked again for a policy.
     asked: Option<usize>,
+    /// The certificates of the policies that hold ([V6]).
+    policies: Policed,
 }
 
 impl Proofs {
@@ -214,6 +218,9 @@ pub struct CheckedProgram {
     pub certificates: Vec<Proved>,
     /// The solver of each body that was checked, as it was at the end.
     pub bodies: Vec<Solver>,
+    /// The certificate of each policy that is required of a control. The
+    /// entailments that it rests on are among `certificates`.
+    pub policies: Policed,
     pub warnings: Vec<crate::surface::Warning>,
 }
 
@@ -233,7 +240,18 @@ impl CheckedProgram {
                     )
                 })?;
         }
-        Ok(())
+        let tables: Vec<Query> = self
+            .bodies
+            .iter()
+            .map(|solver| solver.query(crate::bdd::TRUE))
+            .collect();
+        validate_policies(&self.policies, &tables, &mut kernels)
+    }
+
+    /// The number of certificates: one for each entailment, and one for each
+    /// policy of a control.
+    pub fn count(&self) -> usize {
+        self.certificates.len() + self.policies.proofs.len()
     }
 
     /// Proves from the definitions of the names each reading that took a
@@ -259,11 +277,14 @@ impl CheckedProgram {
                     certificate: &proved.certificate,
                 })
                 .collect();
-            if !asked.is_empty() {
+            let mut skeletons = self.policies.skeletons.values();
+            if !asked.is_empty() || skeletons.any(|skeleton| skeleton.tables == position) {
                 let tables = solver.query(crate::bdd::TRUE);
-                certificate::write_body(out, &tables, &solver.history_names, &asked)?;
+                let policed = (&self.policies, position);
+                certificate::write_body(out, &tables, &solver.history_names, &asked, policed)?;
             }
         }
+        certificate::write_policies(out, &self.policies);
         Ok(())
     }
 
@@ -351,6 +372,7 @@ fn check_named(program: &Program) -> Result<CheckedProgram, Error> {
     Ok(CheckedProgram {
         certificates: certificates.proved,
         bodies: certificates.bodies,
+        policies: certificates.policies,
         warnings,
     })
 }

@@ -883,16 +883,43 @@ one growing set.
 - **[V5]** Certificates are written out on request, in a documented text
   format, so that a second checker can read them.
 
-- **[V6]** The certificate of a policy (core, section 7.9) holds the tables that
-  the search found: the formulas `Lᵢ(q)` of each body, the formulas `H(q)` of
-  each loop, the summaries, the relation `J` of each thread, and the states of
-  each store. The kernel checks for each rule that what it adds is in the
-  table, which asks no search, and does not ask whether the table is the
-  least: one that holds more can only refuse more. Where a triple or a state
-  is left out because a history cannot happen, and for each obligation of
-  [PL6], the certificate has the entailment, by [V2]. This is on paper since
-  25 December 2026. The checker of the crate has a certificate for each of these
-  entailments, and writes no table yet.
+- **[V6]** The certificate of a policy (core, section 7.9) is a table that the
+  rules of that section leave as it is. The kernel is given the policy, the
+  control that it is required of, and a **skeleton** of each body. These are
+  the question, which the checker writes, as in [V1]. A skeleton has, for
+  each statement that matters to a policy, its guard over the history atoms
+  and what it does: an operation that runs, with the lines that a policy can
+  have for it, the body that it enters, the atom of each alternative, and
+  whether it may fault; the supervision of a boundary; a loop, with the atoms
+  of its body; a lexical boundary; or where the run goes from there. A
+  statement in which no operation completes is left out.
+
+  The search gives the table. It names the bodies that are silent, and each
+  body and state in which the body can begin, and has for each of these the
+  formulas `H(q)` of its loops and its summary. The formulas `Lᵢ(q)` are not
+  in it. They follow from the rest in one walk through the body, in order, and
+  the kernel makes that walk for each beginning. It asks no search, and
+  checks that what each rule adds is in the table:
+
+  - the control begins in the first state of the policy, and each body that a
+    walk enters in a state begins in it;
+  - `Rᵢ(q) → H(q)` where a loop begins and at each `↑ ℓ`. `H(q)` names no atom
+    of the body of its loop, so the second says the same of `∃ Rⱼ(q)`;
+  - each way in which a body ends is in its summary, with its state;
+  - no step in a body that is named silent has a line in the policy, and each
+    body that it enters is named silent.
+
+  A state, a triple or a round can be left out where its histories cannot
+  happen, and each obligation of [PL6] says that some cannot. In both cases
+  the formula of the histories is `⊥`, or it is the negated goal of an
+  entailment of the same body that the kernel has validated by [V2]. The
+  kernel does not ask whether the table is the least: one that holds more can
+  only refuse more. That the skeletons are the right ones for the program is
+  outside the kernel, as in [V4].
+
+  The relation `J` of [PL5] and the states of the stores of [PL7] will be
+  parts of the table. The crate has the rules for controls without tasks since
+  25 December 2026, and its kernel has these.
 
 The kernel is integer arithmetic of unbounded size, a congruence check, a
 matcher for the axiom list, and the diagram. It needs no search and no
@@ -1697,3 +1724,11 @@ it.
     the rules, with the entailments that they rest on. No term speaks of the
     state of a policy, so no invariant can tie a value to one. On paper: the
     crate has no policies.
+53. **25 December 2026, [V6]: what the certificate of a policy holds.** The
+    clause put the formulas `Lᵢ(q)` into the certificate, and did not say what
+    the kernel is asked. They follow from the formulas of the loops and the
+    summaries, so a text would have repeated them for each statement. The
+    question is now named: the policy, the control and the skeletons. The
+    silent bodies ([PL2]) are in the table, since the kernel has to see that
+    nothing in them is a step. Asked by the crate's kernel (oracle, section
+    16.671).

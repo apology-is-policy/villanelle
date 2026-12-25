@@ -221,7 +221,7 @@ fn check_files(arguments: &[String]) -> Result<bool, String> {
                     if show_certificates {
                         report.write_certificates(&mut text)?;
                     }
-                    certificates += report.certificates.len();
+                    certificates += report.count();
                 }
                 Ok((certificates, text))
             });

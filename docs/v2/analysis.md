@@ -7,7 +7,7 @@ analyze it". What stands here of the checker without policies is held by program
 [core](core.md) and is an argument, not a measurement. Since 25 December 2026 the
 core has the rules of policies (sections 6.13 and 7.9), and the oracle runs those of
 section 6.13. The checker has those of section 7.9 for a policy of a control without
-tasks ([oracle](oracle.md), sections 16.669 and 16.670).
+tasks ([oracle](oracle.md), sections 16.669 to 16.671).
 
 [Index of the v2 design](README.md) · [Core calculus](core.md) ·
 [Fact logic](facts.md)

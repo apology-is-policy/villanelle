@@ -54,6 +54,7 @@ mod reads;
 pub mod resolve;
 pub mod rng;
 pub mod script;
+pub mod skeleton;
 pub mod surface;
 pub mod syntax;
 pub mod terms;
