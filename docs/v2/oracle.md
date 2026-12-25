@@ -25272,6 +25272,16 @@ text that was written by hand validates, and 25 changes to its table, five to it
 refused, each by the rule that it breaks. Twenty-three texts are refused by the reader. A text of a program with every step that the checker
 writes but a task, a lexical boundary, a stated fault and `⊥` reads back as what was found.
 
+The code was then broken in 165 ways, each alone, and 149 were noticed. Of those in the search, none made the checker accept a policy
+that has to be refused: the kernel refused the table each time. Those that did were in the question (the skeletons, the policy, the instances, the
+facts of a capture) or left a policy out, and the comparison with the oracle showed them. Nine of the other sixteen were checks of the
+kernel that no text broke, among them what a silent boundary, a contingency and a call leave to the body around them, and a second text
+written by hand has these. Four were in what a statement of the tasks names. A body that begins a task is not silent if the policy has a line for
+what the task runs, and the test of that found an error: the table left out the bodies that a silent one enters by such a statement, so
+the kernel refused a policy that holds. One kept skeletons that no table names, and one left the policies out of
+`revalidate`: both have a test. The last one leaves the kernel out when the checker accepts. No test can notice it, since the search of
+the crate has no known error that the kernel would stop.
+
 ### 16.672 Policies on generated programs, 25 December 2026
 
 `vn2 fuzz --policies` tries policies on the programs of any slice (`v2/src/fuzz/policies.rs`). It is a campaign of its own with a random
@@ -25279,8 +25289,8 @@ source of its own, so the other campaigns and their reports are what they were.
 
 A program gets a policy of two to four states, required of one of its controls, over up to five of the operations that run under
 that control: extern and defined controls, and `emit`. A line forbids the operation, or sends each way in which it completes to a
-state or to `⊥`; there are lines `uses ε → ⊥`, `■ → ⊥` and `■ a → ⊥` too. A control under which a task runs is not taken, since the checker has
-no rule for it.
+state or to `⊥`; there are lines `uses ε → ⊥`, `■ → ⊥` and `■ a → ⊥` too. A control with a statement of the tasks in its own body is not taken,
+since the checker has no rule for it, and a refusal by [PL5] is counted where a task runs further below.
 
 Most such policies are broken at once, and a checker that refused everything would pass. So a policy that a run breaks is **weakened**
 where the oracle says that it was broken, until none of the runs breaks it. The last one is as strict as those runs allow. Then it is
@@ -25298,5 +25308,6 @@ says, or be broken by a run that was not tried.
 
 `v2/tests/generated_policies.rs` runs it on twelve programs of each slice, and asks for enough policies of each kind: broken, accepted, and
 accepted after they were weakened, with bodies that are entered, silent ones, loops and lexical boundaries. The first trial, on the
-seeds 1 to 20 of each slice, had 77 programs and 436 policies: 166 were broken by a run and refused, 221 accepted, and 49 refused with
-no run that breaks them. Of the policies that had been weakened, 47 were accepted and 4 refused. It had no finding.
+seeds 1 to 20 of each slice, had 78 programs and 442 policies: 165 were broken by a run and refused, 222 accepted, 50 refused with
+no run that breaks them, and 5 refused for a task. Of the policies that had been weakened, 47 were accepted and 4 refused. It had no finding.
+No accepted policy had a task below it: `pl2_what_a_task_runs_is_not_silent` has those by hand.

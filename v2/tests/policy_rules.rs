@@ -3,6 +3,7 @@
 //! that is refused has a run that its policy stops, unless the test says that
 //! the refusal is one of a policy that holds ("What is lost").
 
+use std::collections::BTreeSet;
 use villanelle_v2::bdd;
 use villanelle_v2::check::{self, CheckedProgram, Error};
 use villanelle_v2::kernel::{Kernel, Query, validate_policy};
@@ -53,7 +54,9 @@ fn verdict(force: &str, code: &str) -> Result<CheckedProgram, Error> {
     let source = program(force, code);
     let program = load(&source).unwrap_or_else(|error| panic!("{error}\n{code}"));
     check::check(&program).map_err(|mut error| {
-        error.line -= HOST.lines().count() as u32;
+        let host = HOST.lines().count() as u32;
+        assert!(error.line > host, "{error}\n{code}");
+        error.line -= host;
         error
     })
 }
@@ -144,7 +147,10 @@ fn every_entry_is_needed(checked: &CheckedProgram, code: &str) {
         validate_policy(&policed.skeletons, proof, &tables, kernels)
     };
     let mut all = kernels(&|_| true);
+    let mut named = BTreeSet::new();
     for proof in &policed.proofs {
+        named.extend(&proof.table.silent);
+        named.extend(proof.table.beginnings.iter().map(|one| one.body));
         validate(proof, &mut all).expect("a valid table");
         for (what, table) in with_one_entry_less(&proof.table) {
             let less = PolicyProof {
@@ -154,6 +160,9 @@ fn every_entry_is_needed(checked: &CheckedProgram, code: &str) {
             assert!(validate(&less, &mut all).is_err(), "{what}\n{code}");
         }
     }
+    // No other body is told of.
+    let told: BTreeSet<usize> = policed.skeletons.keys().copied().collect();
+    assert_eq!(told, named, "{code}");
     let asked = |clause: &str| clause.starts_with("PL");
     if checked
         .certificates
@@ -1537,6 +1546,66 @@ fn pl5_a_task_under_a_policy_is_refused_by_name() {
         verdict("", &code).unwrap_or_else(|error| panic!("{error}\n{code}"));
         let error = verdict(F_ONCE, &code).expect_err(&code);
         assert_eq!(error.to_string(), why, "{code}");
+    }
+}
+
+/// [PL2]: a body is not silent where a task in it runs what the policy has a
+/// line for, in whichever way the task is begun. Here `f` calls `h`, which
+/// runs `g`, and the task is in `g`. No statement of `f` is one of the tasks.
+#[test]
+fn pl2_what_a_task_runs_is_not_silent() {
+    let set = "  ⊤ ▷ ~jobs : tasks⟨job⟩ := tasks⟨job⟩()\n";
+    let drain = "  ⊤ ▷ l : ↻ go() {
+    ⊤ ▷ d : Δ await next(jobs) ▸ ok │ empty
+    d.ok ▷ ↑ go()
+    ⊤ ▷ □ out
+  } ▸ out
+";
+    for task in [
+        "  ⊤ ▷ a : Δ await tick(1) ▸ ok │ cancelled\n".to_string(),
+        "  ⊤ ▷ a : Δ await job() ▸ ok\n".to_string(),
+        "  ⊤ ▷ a : Δ await first { b : tick(1) ▸ ok } ▸ cancelled\n".to_string(),
+        format!("{set}  ⊤ ▷ spawn job() into jobs\n{drain}"),
+        "  ⊤ ▷ supervise guard()\n".to_string(),
+    ] {
+        let code = format!(
+            "extern async control tick(n: u8) ■ {{ok │ cancelled}} uses net
+extern async control tock(n: u8) ■ {{ok │ cancelled}} uses net
+async control job() ■ {{ok}} uses net
+  ⊤ ▷ a : Δ await tick(1) ▸ ok │ cancelled
+  ⊤ ▷ ■ ok
+async boundary guard() {{
+  ⊤ ▷ a : Δ await tick(1) ▸ ok │ cancelled
+  ⊤ ▷ terminate
+}} contingency (m: string) {{
+  ⊤ ▷ terminate
+}}
+async control g() ■ {{ok}} uses net
+{task}  ⊤ ▷ ■ ok
+control h() ■ {{ok}} uses net
+  ⊤ ▷ a : Δ run g() ▸ ok
+  ⊤ ▷ ■ ok
+{}
+policy no_tick {{ one {{ tick → ⊥ }} }}
+policy no_tock {{ one {{ tock → ⊥ }} }}",
+            f("⊤ ▷ a : Δ h() ▸ ok\n⊤ ▷ ■ ok")
+        );
+        let ticks = "require f satisfies no_tick";
+        let said = runs(ticks, &code, "f(1)", "stuck X11 E-Begin");
+        assert_eq!(
+            said,
+            ["`tick` begins in the state `one` of the policy `no_tick` of `f`, which forbids it"]
+        );
+        let Err(error) = verdict(ticks, &code) else {
+            panic!("accepted though it must not be:\n{code}");
+        };
+        assert_eq!(
+            (error.clause, error.control.as_str()),
+            ("PL5", "h"),
+            "{code}"
+        );
+        let ends = [("f(1) with [tick -> ok]", "done ok")];
+        accepted("require f satisfies no_tock", &code, &ends);
     }
 }
 

@@ -391,11 +391,13 @@ impl<'p> Check<'_, 'p> {
         let skeletons = self.judge.skeletons;
         while let Some(body) = pending.pop() {
             for step in skeletons.bodies[&body].blocks.iter().flatten() {
-                let below = match step.act {
+                let below: Vec<usize> = match &step.act {
                     Act::Supervise {
                         work, contingency, ..
-                    } => vec![work, contingency],
+                    } => vec![*work, *contingency],
                     Act::Run { enters, .. } => enters.body.into_iter().collect(),
+                    // Only a silent body can have a task.
+                    Act::Task(named) => named.iter().filter_map(|enters| enters.body).collect(),
                     _ => Vec::new(),
                 };
                 if !below.iter().any(|body| self.loud.contains(body)) {

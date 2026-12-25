@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 use villanelle_v2::bdd::{self, Bdd, Formula};
-use villanelle_v2::kernel::NESTED_BLOCKS;
+use villanelle_v2::kernel::{Kernel, NESTED_BLOCKS, validate_policies};
 use villanelle_v2::skeleton::{Act, Skeleton, States};
 use villanelle_v2::{certificate, check, load};
 
@@ -30,6 +30,7 @@ node n4 h1 n0 n3
 node n5 h2 n1 n0
 node n6 h1 n1 n5
 node n7 a0 n0 n1
+node n8 h0 n2 n1
 skeleton s0 control "f"
 block
  loop 1 n1 1 [h1 h2]
@@ -172,6 +173,11 @@ fn the_kernel_refuses_a_table_that_a_rule_adds_to() {
         ),
         (
             " head 1 q0 n1\n",
+            " head 1 q0 n8\n",
+            "names what is known within it",
+        ),
+        (
+            " head 1 q0 n1\n",
             " head 1 q0 n7\n",
             "names what is known within it",
         ),
@@ -249,6 +255,200 @@ fn the_kernel_refuses_a_table_that_a_rule_adds_to() {
             "there is no body 9",
         ),
     ]);
+}
+
+/// `g` runs under two named boundaries. The work of `b` faults in the state
+/// `one`, and its contingency goes on in `two`. Nothing in `quiet` is a step, and it
+/// may fault.
+const BOUNDARIES: &str = r#"villanelle certificates 1
+body
+history h0 "c" "done"
+history h1 "m" "done"
+history h2 "g" "ok"
+node n2 h0 n1 n0
+skeleton s0 control "f"
+block
+ run 1 n1 c5 s1 [h2] sure
+ exit 2 n1 0
+skeleton s1 control "g"
+block
+ supervise 10 n1 s2 s3 faults
+ supervise 11 n1 s4 s5 faults
+ exit 12 n1 0
+skeleton s2 boundary "b"
+block
+ run 20 n1 c9 - [h1] faults
+ terminate 21 n1
+skeleton s3 boundary "b contingency"
+block
+ run 30 n1 c7 - [h0] sure
+ fault 31 n0
+ terminate 32 n1
+skeleton s4 boundary "quiet"
+block
+ run 40 n1 c8 - [h0] faults
+ terminate 41 n1
+skeleton s5 boundary "quiet contingency"
+block
+ terminate 50 n1
+skeleton s6 control "h"
+block
+ run 60 n1 c9 - [h1] faults
+ exit 61 n1 0
+end
+policy s0 "p"
+state q0 "one"
+ line c7 steps [q1] none
+ line c9 steps [q0] q0
+state q1 "two"
+silent s4
+silent s5
+begin s0 q0
+begin s1 q0
+ exits 0 q0
+ exits 0 q1
+ faults q0
+ faults q1
+begin s2 q0
+ goes-on q0
+ faults q0
+begin s3 q0
+ goes-on q1
+end
+"#;
+
+/// What a boundary and a call leave to the body around them ([PL2], [PL4]).
+#[test]
+fn a_body_ends_as_what_it_enters_does() {
+    let changed = |changes: &[(&str, &str)]| {
+        let mut text = BOUNDARIES.to_string();
+        for (from, to) in changes {
+            assert_eq!(text.matches(from).count(), 1, "{from}");
+            text = text.replacen(from, to, 1);
+        }
+        certificate::validate(&text)
+    };
+    let refused = |changes: &[(&str, &str)], says: &str| {
+        let error = changed(changes).expect_err(says);
+        assert!(error.contains(says), "{error}");
+    };
+    assert_eq!(changed(&[]), Ok(1));
+    // The end of the contingency.
+    refused(
+        &[("state q1 \"two\"\n", "state q1 \"two\"\n no-exit 0\n")],
+        "`f`:2: the control may exit in the state `two`",
+    );
+    refused(
+        &[(" exits 0 q1\n", "")],
+        "`g`:12: the summary has not an exit with alternative 0 in the state `two`",
+    );
+    // The faults of a silent boundary, of a contingency, and of a call.
+    let sure = (
+        " supervise 11 n1 s4 s5 faults\n",
+        " supervise 11 n1 s4 s5 sure\n",
+    );
+    let none = (" faults q0\n faults q1\n", "");
+    refused(
+        &[none],
+        "`g`:11: the summary has not a fault in the state `one`",
+    );
+    assert_eq!(changed(&[none, sure]), Ok(1));
+    let faults = (" fault 31 n0\n", " fault 31 n2\n");
+    let known = ("begin s3 q0\n", "begin s3 q0\n faults q1\n");
+    // The step before leads on where `h0` holds, so nothing faults here.
+    assert_eq!(changed(&[none, sure, faults]), Ok(1));
+    let faults = (" fault 31 n0\n", " fault 31 n1\n");
+    refused(
+        &[none, sure, faults],
+        "`b contingency`:31: the summary has not a fault in the state `two`",
+    );
+    refused(
+        &[none, sure, faults, known],
+        "`g`:10: the summary has not a fault in the state `two`",
+    );
+    let calls = (
+        " supervise 11 n1 s4 s5 faults\n",
+        " run 11 n1 - s6 [h1] sure\n",
+    );
+    let begins = (
+        "begin s2 q0\n",
+        "begin s6 q0\n exits 0 q0\n faults q0\nbegin s6 q1\n exits 0 q1\n faults q1\nbegin s2 q0\n",
+    );
+    assert_eq!(changed(&[calls, begins]), Ok(1));
+    refused(
+        &[none, calls, begins],
+        "`g`:11: the summary has not a fault in the state `one`",
+    );
+    // `f` calls `g` in `one`, and `g` completes in `two`: that line counts.
+    refused(
+        &[(
+            "state q1 \"two\"\n",
+            "state q1 \"two\"\n line c5 steps [bottom] none\n",
+        )],
+        "`f`:1: an operation may complete as it must not in the state `two`",
+    );
+    // An alternative that the guard excludes is none.
+    let again = |guard: &str| {
+        let line = format!(" run 2 {guard} c6 - [h0] sure\n exit 3 n1 0\n");
+        changed(&[
+            (" exit 2 n1 0\n", &line),
+            (
+                "state q0 \"one\"\n",
+                "state q0 \"one\"\n line c6 steps [bottom] none\n",
+            ),
+            (
+                "state q1 \"two\"\n",
+                "state q1 \"two\"\n line c6 steps [bottom] none\n",
+            ),
+        ])
+    };
+    assert_eq!(again("n2"), Ok(1));
+    let error = again("n1").expect_err("the operation can complete");
+    assert!(
+        error.contains("`f`:2: an operation may complete"),
+        "{error}"
+    );
+}
+
+/// A kernel knows only what it has a proof of: an entailment that it refused
+/// excludes nothing.
+#[test]
+fn what_was_refused_excludes_nothing() {
+    let read = certificate::read(&with("goal n4\nstructure n6\n", "goal n4\n")).expect("a text");
+    let body = &read.bodies[0];
+    let question = &body.questions[0];
+    let query = body.query(question);
+    let mut kernel = Kernel::new();
+    let refused = kernel.validate(&query, &question.certificate);
+    refused.expect_err("nothing says that the two exclude each other");
+    let error = validate_policies(&read.policies[0], &[query], &mut [kernel]);
+    let error = error.expect_err("the state goes round");
+    assert!(
+        error.contains("the loop has not all its histories"),
+        "{error}"
+    );
+}
+
+/// The check that is asked again asks for the policies too.
+#[test]
+fn a_check_with_a_changed_table_is_refused() {
+    let source = "\
+extern control mark(n: u8) ■ {done} uses log
+control g(n: u8) ■ {ok} uses log
+  ⊤ ▷ d : Δ mark(n) ▸ done
+  ⊤ ▷ ■ ok
+control f(n: u8) ■ {ok} uses log
+  ⊤ ▷ d : Δ g(n) ▸ ok
+  ⊤ ▷ ■ ok
+policy once { fresh { mark ▸ done → spent } spent { mark → ⊥ } }
+require f satisfies once
+";
+    let program = load(source).unwrap_or_else(|error| panic!("{error}"));
+    let mut checked = check::check(&program).unwrap_or_else(|error| panic!("{error}"));
+    checked.revalidate().expect("a valid check");
+    checked.policies.proofs[0].table.beginnings.pop();
+    let error = checked.revalidate().expect_err("`g` does not begin");
+    assert!(error.contains("body 1 is entered"), "{error}");
 }
 
 /// A fault that is stated is an end of the body too.
@@ -402,6 +602,15 @@ fn the_kernel_refuses_a_skeleton_that_is_none() {
     assert_eq!(certificate::validate(&nested(NESTED_BLOCKS)), Ok(1));
     let error = certificate::validate(&nested(NESTED_BLOCKS + 1)).expect_err("too deep");
     assert!(error.contains("blocks nest"), "{error}");
+    // As many blocks as there are, one after another.
+    let mut row =
+        String::from("villanelle certificates 1\nbody\nskeleton s0 control \"f\"\nblock\n");
+    for block in 0..2 * NESTED_BLOCKS {
+        row.push_str(&format!(" boundary 1 n1 {} 1\n", block + 1));
+    }
+    row.push_str(&"block\n".repeat(2 * NESTED_BLOCKS));
+    row.push_str("end\npolicy s0 \"p\"\nstate q0 \"q\"\nbegin s0 q0\nend\n");
+    assert_eq!(certificate::validate(&row), Ok(1));
 }
 
 /// What is no text of a policy.
