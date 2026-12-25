@@ -28,8 +28,7 @@ use crate::skeleton::{
     Act, Beginning, Enters, Machine, Policed, PolicyProof, Skeleton, States, Summary, Table,
 };
 use crate::typed::{
-    BoundaryId, ControlId, PolicyDef, PolicyEvent, PolicyLine, PolicyRule, PolicyTarget, Program,
-    StateId,
+    BoundaryId, ControlId, PolicyDef, PolicyEvent, PolicyRule, PolicyTarget, Program, StateId,
 };
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -552,10 +551,8 @@ impl<'p> Check<'_, 'p> {
         let walked = enters.body.filter(|body| self.loud.contains(body));
         let mut after = States::new();
         for (&state, &histories) in reach {
-            if let Some(line) = self.line(state, enters)
-                && line.rule == PolicyRule::Forbidden
-            {
-                let (at, why) = (self.state(state), because(line));
+            if self.rule(state, enters) == Some(&PolicyRule::Forbidden) {
+                let (at, why) = (self.state(state), self.because(state, enters));
                 self.forbid(walk, histories, || format!("`{name}` may begin {at}{why}"))?;
                 continue;
             }
@@ -603,17 +600,28 @@ impl<'p> Check<'_, 'p> {
     }
 
     /// The line that a state has for an operation.
-    fn line(&self, state: StateId, enters: Enters) -> Option<&'p PolicyLine> {
-        self.policy.line(state, enters.event?)
+    fn rule(&self, state: StateId, enters: Enters) -> Option<&PolicyRule> {
+        self.machine.states[state].lines.get(&enters.event?)
+    }
+
+    /// The line that forbids an operation, as it is written.
+    fn because(&self, state: StateId, enters: Enters) -> String {
+        let line = enters
+            .event
+            .and_then(|event| self.policy.line(state, event));
+        match line.and_then(|line| line.effect.as_ref()) {
+            Some(effect) => format!(": `uses {effect} → ⊥`"),
+            None => ", which forbids it".to_string(),
+        }
     }
 
     /// `δ(q, v, a)`, or why the policy forbids it.
     fn target(&self, state: StateId, enters: Enters, with: Completes) -> Result<StateId, String> {
-        let Some(line) = self.line(state, enters) else {
+        let Some(rule) = self.rule(state, enters) else {
             return Ok(state);
         };
-        let target = match (&line.rule, with) {
-            (PolicyRule::Forbidden, _) => return Err(because(line)),
+        let target = match (rule, with) {
+            (PolicyRule::Forbidden, _) => return Err(self.because(state, enters)),
             (PolicyRule::Steps { alternatives, .. }, Some(alternative)) => {
                 alternatives[alternative]
             }
@@ -929,13 +937,5 @@ fn way(walk: &Walk, state: StateId, histories: Formula) -> Way {
         place: walk.place,
         histories,
         state,
-    }
-}
-
-/// The line that forbids, as it is written.
-fn because(line: &PolicyLine) -> String {
-    match &line.effect {
-        Some(effect) => format!(": `uses {effect} → ⊥`"),
-        None => ", which forbids it".to_string(),
     }
 }

@@ -5,14 +5,14 @@
 use std::thread;
 use villanelle_v2::fuzz::{self, PolicyCounts};
 
-fn campaign(slice: u8, count: u64) -> PolicyCounts {
+fn campaign(slice: u8, first: u64, count: u64) -> PolicyCounts {
     let options = fuzz::Options {
         slice,
         seconds: 60,
         policies: true,
         ..fuzz::Options::default()
     };
-    let report = fuzz::campaign(1, count, &options);
+    let report = fuzz::campaign(first, count, &options);
     let first = report.findings.first();
     let shown = first.map(|one| {
         format!(
@@ -35,7 +35,7 @@ fn campaign(slice: u8, count: u64) -> PolicyCounts {
 /// and of each thing that a table can have.
 #[test]
 fn the_checker_refuses_each_policy_that_a_run_breaks() {
-    let slices = [1, 2, 3, 4, 5].map(|slice| thread::spawn(move || campaign(slice, 12)));
+    let slices = [1, 2, 3, 4, 5].map(|slice| thread::spawn(move || campaign(slice, 1, 12)));
     let all = slices.map(|slice| slice.join().expect("no finding"));
     let sum = |of: fn(&PolicyCounts) -> u64| all.iter().map(of).sum::<u64>();
     assert_eq!(sum(|counts| counts.limited), 0);
@@ -67,5 +67,17 @@ fn the_checker_refuses_each_policy_that_a_run_breaks() {
 /// A policy of a program is a function of the seed.
 #[test]
 fn one_seed_gives_one_policy() {
-    assert_eq!(campaign(2, 2), campaign(2, 2));
+    assert_eq!(campaign(2, 1, 2), campaign(2, 1, 2));
+}
+
+/// A policy is weakened where a run breaks it by a line `uses ε → ⊥` that stands
+/// for an operation without a line of its own (the first two), and where an
+/// instance of a control with callable parameters does it.
+#[test]
+fn a_policy_is_weakened_by_what_the_oracle_names() {
+    for (slice, seed) in [(2, 724), (3, 92), (5, 128), (5, 159)] {
+        let counts = campaign(slice, seed, 1);
+        assert_eq!(counts.programs, 1);
+        assert_eq!(counts.last_accepted + counts.last_refused, 1, "seed {seed}");
+    }
 }

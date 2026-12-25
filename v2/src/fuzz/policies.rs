@@ -414,9 +414,17 @@ impl Drawn {
         }
         let begins = stuck.clause == "E-Begin";
         let at = state(names.get(if begins { 1 } else { 2 })).ok_or_else(unknown)?;
+        // An instance `f{…}` of a control with callable parameters goes by the
+        // name of that control.
+        let of = names[0].split('{').next();
         let mut events = self.events.iter();
-        let event = events.position(|event| event.name == names[0]);
-        let event = event.ok_or_else(unknown)?;
+        let Some(event) = events.position(|event| Some(event.name.as_str()) == of) else {
+            // It was not drawn, and a line for its effect stands for it.
+            let line = names.last().and_then(|line| line.strip_prefix("uses "));
+            let effect = line.and_then(|line| line.strip_suffix(" → ⊥"));
+            let was_there = effect.is_some_and(|effect| self.states[at].effects.remove(effect));
+            return was_there.then_some(()).ok_or_else(unknown);
+        };
         let ways = &self.events[event].ways;
         match &mut self.states[at].rules[event] {
             Some(Rule::Steps(steps)) => {
