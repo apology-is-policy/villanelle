@@ -25058,7 +25058,8 @@ reservations check as they are. A text, a vector or a resource is no item any mo
 and the heap has an item with its key and its index there.
 
 **What it gives.** On eight hosted machines of four processors it takes 0.37 to 0.99 of the time by exchanges, but for one
-case on one machine (1.05), and 0.96 to 1.20 of the time of the study's heap, which is written for one type. The heap by
+case on one machine (1.05), and 0.96 to 1.20 of the time of the study's heap, which is written for one type. On an Apple M2
+it takes 0.78 to 0.90 of the time by exchanges and 0.62 to 1.46 of the study's heap. The heap by
 exchanges is `swap_heap.rails` in the study now, so that the two can still be compared.
 
 **Tests.** `v2/tests/library_heap.rs` holds the new module to the model, the runs and the callers of section 16.219, and
@@ -25114,4 +25115,5 @@ the plain form, on words, on comments and at 100 columns; each rail that [Y13] r
 two warnings; and the page. The reader of the core text (section 16.667) was broken in 53 ways, each alone. The first run
 noticed 46. One break did not compile. The other six showed cases that no test had: a word of a policy at the start of a
 statement, a defined control with a forbidden effect, `emit` beside another effect, a fault that leads elsewhere, a
-subject of another resource, and a policy that only a resource puts in force.
+subject of another resource, and a policy that only a resource puts in force. The Rails reader and the formatter were
+then broken in 50 ways, with those six and the repaired one again: all 57 are noticed.

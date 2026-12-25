@@ -196,6 +196,23 @@ with the item held, divided by the time by exchanges, both in Villanelle:
   0.96 to 1.20 times the time. By exchanges it is 0.98 to 2.71.
 - Why an exchange costs so much more on x86-64 was not looked into.
 
+On an Apple M2 (macOS, Apple clang 21.0.0, rustc 1.97.1, load 3.7 on eight processors, the code at one place,
+[summary](results/apple-m2-held/summary.csv)), milliseconds for one call with the item held, and that time divided by three
+others:
+
+| Priorities | Depth | Item held | By exchanges | The same in Rust | Study's heap |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| random | 16 | 1.01 | 0.88 | 1.15 | 1.22 |
+| random | 1,024 | 2.04 | 0.78 | 0.99 | 0.96 |
+| random | 65,536 | 5.69 | 0.90 | 0.98 | 0.98 |
+| equal | 16 | 0.85 | 0.89 | 1.01 | 1.46 |
+| equal | 1,024 | 1.73 | 0.83 | 0.95 | 0.62 |
+| equal | 65,536 | 3.15 | 0.86 | 0.97 | 0.94 |
+
+It takes 0.78 to 0.90 of the time by exchanges, less in every case, and 0.95 to 1.15 times that of the same heap in Rust. Against the study's
+heap the spread is wider than on the hosted machines, 0.62 to 1.46, and lies with equal priorities. The code was at one
+place alone, and the cause was not looked into.
+
 What it gives up: a heap of texts, of vectors or of resources. Such items stay
 in a vector of their own, with their index in the heap. The four rules for
 the heap in this repository (three in the port of `beanstalkd` and one in
