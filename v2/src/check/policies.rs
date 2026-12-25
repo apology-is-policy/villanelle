@@ -393,9 +393,8 @@ struct Walk<'p> {
     faults: Vec<States>,
     /// The states that go round in each loop whose body is walked ([PL3]).
     rounds: BTreeMap<BodyId, States>,
-    /// For each of these loops, innermost last, the states that leave it by
-    /// each alternative.
-    leaves: Vec<Vec<(usize, States)>>,
+    /// For each of these loops, innermost last, the states of each `□`.
+    leaves: Vec<Vec<States>>,
     /// `H` of each loop, for the states in which the loop began.
     heads: BTreeMap<(BodyId, States), States>,
     /// The history atoms of each loop body ([PL3]).
@@ -567,24 +566,18 @@ impl<'p> Check<'_, 'p> {
                 let after = self.operation(walk, op_kind, &atoms, reach)?;
                 return Ok(after.map_or(After::Decided(any), After::States));
             }
-            Command::Loop { site, body, .. } => {
+            Command::Loop { body, .. } => {
+                // [PL3]: the state goes with the `□` that left the loop. `Ω`
+                // says which alternative that is ([K8]).
                 let leaves = self.loop_leaves(walk, *body, reach)?;
                 let mut after = States::new();
-                // [PL3]: the state goes with the `□` that left the loop.
-                for (alternative, states) in leaves {
-                    let atom = self.atom(walk, *site, alternative);
-                    let diagram = self.diagram(walk);
-                    for (state, histories) in within(diagram, &states, atom) {
-                        add(diagram, &mut after, state, histories);
-                    }
+                for (state, histories) in leaves.into_iter().flatten() {
+                    add(self.diagram(walk), &mut after, state, histories);
                 }
                 return Ok(After::States(after));
             }
             Command::Boundary {
-                site,
-                body,
-                contingency,
-                ..
+                body, contingency, ..
             } => {
                 walk.faults.push(States::new());
                 let end = self.block(walk, *body, reach.clone())?;
@@ -593,16 +586,15 @@ impl<'p> Check<'_, 'p> {
                 if !faulted.is_empty() {
                     self.block(walk, *contingency, faulted)?;
                 }
-                let done = self.atom(walk, *site, 0);
-                return Ok(After::States(within(self.diagram(walk), &end, done)));
+                return Ok(After::States(end));
             }
             Command::Supervise { boundary, .. } => return self.supervise(walk, *boundary, reach),
             Command::Again { body, .. } | Command::Recover { body } => {
                 self.go_round(walk, *body, reach)?;
             }
-            Command::Leave { alternative, .. } => {
+            Command::Leave { .. } => {
                 let innermost = walk.leaves.last_mut().expect("`□` in a loop");
-                innermost.push((*alternative, reach.clone()));
+                innermost.push(reach.clone());
             }
             Command::Exit { alternative, .. } => self.exit(walk, *alternative, reach)?,
             Command::Fault { .. } | Command::Escalate => {
@@ -894,13 +886,13 @@ impl<'p> Check<'_, 'p> {
     }
 
     /// Finds `H` of a loop that begins in the states `reach`, and gives the
-    /// states that leave it by each alternative ([PL3]).
+    /// states that leave it ([PL3]).
     fn loop_leaves(
         &mut self,
         walk: &mut Walk<'p>,
         body: BodyId,
         reach: &States,
-    ) -> Result<Vec<(usize, States)>, Error> {
+    ) -> Result<Vec<States>, Error> {
         let begins = (body, reach.clone());
         if !walk.heads.contains_key(&begins) {
             let asks = std::mem::replace(&mut walk.asks, false);
@@ -933,7 +925,7 @@ impl<'p> Check<'_, 'p> {
         walk: &mut Walk<'p>,
         body: BodyId,
         head: &States,
-    ) -> Result<(States, Vec<(usize, States)>), Error> {
+    ) -> Result<(States, Vec<States>), Error> {
         walk.rounds.insert(body, States::new());
         walk.leaves.push(Vec::new());
         self.block(walk, body, head.clone())?;

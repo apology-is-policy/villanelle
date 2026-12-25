@@ -144,6 +144,26 @@ fn pl1_a_state_goes_with_an_alternative() {
     }
 }
 
+/// [PL1]: the arms of a decision stand in the order of the program, and the
+/// states of a line in that of the contract.
+#[test]
+fn pl1_the_arms_can_stand_in_another_order() {
+    let code = |guard: &str| {
+        f(&format!(
+            "⊤ ▷ d : Δ ping(n) ▸ late │ ok\n{guard} ▷ m : Δ mark(n) ▸ done\n⊤ ▷ ■ ok"
+        ))
+    };
+    let run = ("f(1) with [ping -> ok; mark -> done]", "done ok");
+    accepted(F_OPENS, &code("d.ok"), &[run]);
+    let run = ("f(1) with [ping -> late; mark -> done]", "done ok");
+    refused(
+        F_OPENS,
+        &code("d.late"),
+        run,
+        "f:3 on history [d.late] with n = 0",
+    );
+}
+
 /// [PL1]: a history that the facts exclude has no state.
 #[test]
 fn pl1_the_facts_exclude_a_history() {
@@ -302,6 +322,52 @@ fn pl2_an_operation_of_the_host_completes_in_every_way() {
             refused("require f satisfies p", &code, ("f(1)", "done ok"), at);
         }
     }
+}
+
+/// [PL2]: what a control emits, or does in a named boundary, is a step of its
+/// caller's policy too.
+#[test]
+fn pl2_a_call_does_what_its_body_does() {
+    let twice = "⊤ ▷ a : Δ g(1) ▸ ok\n⊤ ▷ b : Δ g(2) ▸ ok\n⊤ ▷ ■ ok";
+    let once = "⊤ ▷ a : Δ g(1) ▸ ok\n⊤ ▷ ■ ok";
+    let emits = |calls: &str| {
+        format!(
+            "control g(n: u8) ■ {{ok}} uses console.write
+  ⊤ ▷ text : string := \"a\"
+  ⊤ ▷ e : Δ emit(&text) ▸ done
+  ⊤ ▷ ■ ok
+{}
+policy p {{ fresh {{ emit ▸ done → spent }} spent {{ emit → ⊥ }} }}",
+            f(calls).replace("uses log", "uses console.write, log")
+        )
+    };
+    let force = "require f satisfies p";
+    accepted(force, &emits(once), &[("f(1)", "done ok")]);
+    let at = "g:3 on the entry history with n = 0";
+    refused(force, &emits(twice), ("f(1)", "done ok"), at);
+    let supervises = |calls: &str| {
+        format!(
+            "boundary guard(n: u8) {{
+  ⊤ ▷ m : Δ mark(n) ▸ done
+  ⊤ ▷ terminate
+}} contingency (m: string) {{
+  ⊤ ▷ terminate
+}}
+control g(n: u8) ■ {{ok}} uses log
+  ⊤ ▷ supervise guard(n)
+  ⊤ ▷ ■ ok
+{}",
+            f(calls)
+        )
+    };
+    accepted(
+        F_ONCE,
+        &supervises(once),
+        &[("f(1) with [mark -> done]", "done ok")],
+    );
+    let run = ("f(1) with [mark -> done; mark -> done]", "done ok");
+    let at = "guard:2 on the entry history with n = 0";
+    refused(F_ONCE, &supervises(twice), run, at);
 }
 
 /// `g` marks where `n` is 0 and says so by its alternative.
@@ -695,6 +761,28 @@ open { ping ▸ ok → open │ late → open mark → ⊥ } }";
         runs(force, &code(decides), early, "done ok");
         refused(force, &code(decides), (run, "done ok"), at);
     }
+}
+
+/// [PL3]: what was known before the loop goes round with the state.
+#[test]
+fn pl3_what_is_known_around_the_loop_stays() {
+    let code = |guard: &str| {
+        f(&format!(
+            "⊤ ▷ d : Δ ping(n) ▸ ok │ late
+⊤ ▷ l : ↻ go(i: u8 := 0) {{
+  ⊤ ▷ t : ? i < 3
+  t.false ▷ □ out
+  ⊤ ▷ ↑ go(i + 1)
+}} ▸ out
+{guard} ▷ m : Δ mark(n) ▸ done
+⊤ ▷ ■ ok"
+        ))
+    };
+    let run = ("f(1) with [ping -> ok; mark -> done]", "done ok");
+    accepted(F_OPENS, &code("d.ok"), &[run]);
+    let run = ("f(1) with [ping -> late; mark -> done]", "done ok");
+    let at = "f:8 on history [d.late, l.out, t.false] with n = 0";
+    refused(F_OPENS, &code("d.late"), run, at);
 }
 
 /// [PL3]: after the loop the state is that of the `□` that left it, with what
@@ -1263,6 +1351,27 @@ control h(n: u8) ■ {{ok}} uses log
     assert_eq!(each(&code("")), ["g: accepted", "f: PL6 g", "h: accepted"]);
     // `n + 1` may not fit, so `g` is refused, and what it does is not known.
     let refused = each(&code(" + 1"));
+    assert_eq!(refused, ["g: P5 g", "f: accepted", "h: accepted"]);
+    // What the kernel read of a refused body is nothing to the next one.
+    let after = |first: &str| {
+        format!(
+            "control g(n: u8, k: u8) ■ {{ok}} uses log
+  ⊤ ▷ t : ? n > 3 ∧ k > n
+  t.true ▷ a : Δ mark({first}) ▸ done
+  ⊤ ▷ ■ ok
+{}
+control h(n: u8) ■ {{ok}}
+  ⊤ ▷ ■ ok",
+            f("⊤ ▷ a : ? n > 5
+a.true ▷ x : Δ mark(n - 6) ▸ done
+⊤ ▷ b : ? n < 6
+b.true ▷ y : Δ mark(n + 1) ▸ done
+⊤ ▷ ■ ok")
+        )
+    };
+    let accepted = ["g: accepted", "f: accepted", "h: accepted"];
+    assert_eq!(each(&after("k - n")), accepted);
+    let refused = each(&after("k + n"));
     assert_eq!(refused, ["g: P5 g", "f: accepted", "h: accepted"]);
 }
 

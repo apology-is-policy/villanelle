@@ -25194,4 +25194,12 @@ Three of the [seven policies](policies.md) are checked with the programs that th
 that the page names for each, both are refused at the statement that it names. Policy 7 is refused with the reason of the page, and
 accepted once its loop is split as the page says.
 
+The code was then broken in 85 ways, each alone, and 77 were noticed at once. Five of the other eight showed cases that no
+test had, and each has one now: what is known before a loop and still holds after it, arms in another order than the
+contract, `emit` and a named boundary within a control that is called, and a kernel that keeps what it read of a refused body.
+Three were none. A step after a loop asked for the atom of the loop's alternative, which `Ω` gives already, and no longer
+does. The obligations can be asked while the summaries grow, with the same verdicts and more questions. And [K4] says of
+the hidden atoms of a capture that they hold only where it runs. No verdict needs that, since every formula with one of them
+has the histories of the capture beside it; it stays as the rule has it.
+
 What is not measured yet: how long the pass takes on a large program, and how often a policy that holds is refused.
