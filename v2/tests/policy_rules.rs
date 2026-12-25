@@ -383,6 +383,73 @@ d.ok ▷ m : Δ mark(n) ▸ done
     accepted(F_OPENS, &two, &[good, quiet]);
 }
 
+/// [PL1], [I12]: what the condition of a captured alternative says of the
+/// operands holds from the capture on, as after a decision. The part that
+/// speaks of the payload is left out.
+#[test]
+fn pl1_a_capture_knows_the_condition_of_its_alternative() {
+    let program = |policy: &str, statements: &str| {
+        let pick =
+            "extern control pick(n: u8) ■ {low {k: u8} ⇐ k ≤ n ∧ n < 5 │ high ⇐ n ≥ 5} uses net";
+        let policy = format!("policy p {{ start {{ {policy} }} no {{ mark → ⊥ }} }}");
+        format!("{pick}\n{}\n{policy}", f(statements))
+    };
+    let force = "require f satisfies p";
+    let steps = |operand: &str| {
+        format!(
+            "⊤ ▷ kept := capture pick({operand})\n⊤ ▷ m : Δ mark(n) ▸ done\n⊤ ▷ d : Δ outcome(kept) ▸ low {{k}} │ high\n⊤ ▷ ■ ok"
+        )
+    };
+    let no_low = "pick ▸ low → no │ high → start";
+    let no_high = "pick ▸ low → start │ high → no";
+    let high = ("f(9) with [pick -> high; mark -> done]", "done ok");
+    let low = ("f(1) with [pick -> low {0}; mark -> done]", "done ok");
+    accepted(force, &program(no_low, &steps("7")), &[high]);
+    accepted(force, &program(no_high, &steps("3")), &[low]);
+    refused(
+        force,
+        &program(no_low, &steps("n")),
+        low,
+        "f:4 on history [kept.low] with n = 0",
+    );
+    refused(
+        force,
+        &program(no_high, &steps("n")),
+        high,
+        "f:4 on history [kept.high] with n = 5",
+    );
+}
+
+/// [PL1], [P4]: the condition speaks of what the operation left behind an
+/// argument that it was lent, and with `old` of what was there.
+#[test]
+fn pl1_a_captured_condition_tells_the_old_value_from_the_new_one() {
+    let program = |condition: &str| {
+        let empty =
+            format!("extern control empty(xs: &~[u8]) ■ {{some │ none ⇐ {condition}}} uses net");
+        let policy = "policy p { start { empty ▸ some → start │ none → no } no { mark → ⊥ } }";
+        let code = f("⊤ ▷ ~xs : [u8] := [1]
+⊤ ▷ kept := capture empty(&~xs)
+⊤ ▷ m : Δ mark(n) ▸ done
+⊤ ▷ d : Δ outcome(kept) ▸ some │ none
+⊤ ▷ ■ ok");
+        format!("{empty}\n{code}\n{policy}")
+    };
+    let force = "require f satisfies p";
+    let some = ("f(1) with [empty -> some; mark -> done]", "done ok");
+    accepted(force, &program("len(old(xs)) = 0"), &[some]);
+    let none = (
+        "f(1) with [empty -> none ~xs <- []; mark -> done]",
+        "done ok",
+    );
+    refused(
+        force,
+        &program("len(xs) = 0"),
+        none,
+        "f:5 on history [kept.none] with n = 0",
+    );
+}
+
 /// [PL1], [I12]: where the capture is not seen, a decision on the outcome says
 /// nothing of the state.
 #[test]

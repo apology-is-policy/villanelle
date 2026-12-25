@@ -6195,17 +6195,51 @@ impl<'a> BodyChecker<'a> {
             self.solver.add_structure(runs);
         }
         self.exclude_each_other(&atoms);
-        self.captured.entry(var).or_default().push((
-            at.reach,
-            CapturedInfo {
-                operation: operation.clone(),
-                old_args,
-                post_args,
-                callables,
-                atoms,
-            },
-        ));
+        let captured = CapturedInfo {
+            operation: operation.clone(),
+            old_args,
+            post_args,
+            callables,
+            atoms,
+        };
+        self.captured_facts(&captured);
+        let captures = self.captured.entry(var).or_default();
+        captures.push((at.reach, captured));
         Ok(Flow::On)
+    }
+
+    /// [PL1], [I12]: what the condition of each alternative of a capture says
+    /// of the operands alone. It holds from the capture on, under the hidden
+    /// atom of the alternative. What it says of the payload is known where the
+    /// outcome is decided.
+    fn captured_facts(&mut self, info: &CapturedInfo) {
+        let (Operation::Control(id) | Operation::AwaitControl(id) | Operation::RunControl(id)) =
+            info.operation
+        else {
+            return;
+        };
+        let env = Env {
+            locals: BTreeMap::new(),
+            parameters: info.post_args.clone(),
+            old_parameters: info.old_args.clone(),
+            fields: Vec::new(),
+            constants: BTreeMap::new(),
+            callables: info.callables.clone(),
+        };
+        let contract = &self.program.controls[id].contract;
+        for (alternative, &atom) in contract.iter().zip(&info.atoms) {
+            let mut parts: Vec<&Expr> = alternative.condition.iter().collect();
+            while let Some(part) = parts.pop() {
+                if let Expr::And(left, right) = part {
+                    parts.extend([&**right, &**left]);
+                } else if !crate::typed::occurs(part, &|part| {
+                    matches!(part, Expr::Var(VarRef::Field(_), _))
+                }) {
+                    let fact = translate_formula(self.program, &mut self.solver, part, &env);
+                    self.solver.add_fact(atom, fact);
+                }
+            }
+        }
     }
 
     /// A decision on an operation, on a variant value or on a captured

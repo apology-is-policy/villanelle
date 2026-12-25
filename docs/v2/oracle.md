@@ -25344,3 +25344,17 @@ and the certificates were not concerned, since a Rails file does not go through 
 compares with, puts each in eleven places where a name stands, and reads the printed core of each Rails program that is
 valid. It refuses the reader as it was, by `retains` as a parameter. The printed core of the port's server reads now and is accepted, with
 15,933 certificates.
+
+### 16.674 A captured outcome and the conditions of its alternatives, 25 December 2026
+
+After `kept := capture pick(7)` with the contract `■ {low ⇐ n < 5 │ high ⇐ n ≥ 5}`, a policy that forbids what comes next after `low` was
+refused. After the same call as a decision it was accepted. The hidden atom of `low` had no fact, because what an alternative says is known
+where the outcome is decided ([I12]). A sample of the refused policies of section 16.672 showed it.
+
+The hidden atom of an alternative has the facts of its condition now, each part of it that names no payload, over the operands as they are after
+the capture and with `old` as they were before (`captured_facts`, `v2/src/check.rs`). A faithful host gives no other outcome, and a control of the
+program proves the condition at its exits, so this holds wherever the capture ran. The payload has no name before the decision, and
+what is said of it waits until then. Only a program with a policy in force has hidden atoms, so nothing changes in the check of any other.
+
+Two tests of `v2/tests/policy_rules.rs` accept and refuse: `pl1_a_capture_knows_the_condition_of_its_alternative`, with a condition of which one part names the
+payload, and `pl1_a_captured_condition_tells_the_old_value_from_the_new_one`, where a run leaves another value behind the operand.

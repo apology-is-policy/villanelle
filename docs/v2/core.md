@@ -2535,9 +2535,11 @@ them.
   Lᵢ₊₁(q′) = (Lᵢ(q′) ∧ ¬gᵢ) ∨ ⋁ { Rᵢ(q) ∧ d.a │ (q, a, q′) ∈ T(ω) }
   ```
 
-  A capture is such a decision with a hidden atom for each alternative. A
+  A capture is such a decision with a hidden atom for each alternative. What
+  the condition of an alternative says of the operands alone holds under its
+  hidden atom from the capture on ([I12]). A
   decision on the captured outcome implies the atom of its alternative where
-  the capture is seen ([I12]). The formulas of two states can both hold on one
+  the capture is seen. The formulas of two states can both hold on one
   history, since a call can end in either state with one alternative.
 - **[PL2] What an operation does** is a set `T(ω)` of triples `(q, a, q′)`. For an
   extern control, and for `emit`, these are the triples `(q, a, δ(q, ω, a))`
@@ -3375,3 +3377,4 @@ and what asked for it:
 | 25 December 2026 | [W19] says that a state has at most one line for each effect, for `■` and for each `■ a` too, and that `uses ε → ⊥` stands for nothing where no operation has the effect. | The first version spoke of events alone, and the reader had to decide both (oracle 16.667). |
 | 25 December 2026 | [E-Watch] says that the policy of a resource sees the completion that closes the resource, and the `cancelled` that comes with its release, and that a defined control in which it was closed ends after the policy. A resource among the arguments of the entry begins in the first state. | The oracle (16.669): the clause said that the state ends with the resource, and not whether the step that ends it is seen. [PL7] reads it so for a resource that the operation returns. |
 | 25 December 2026 | [PL2] reads the summary of a control in which nothing is a step of the policy from its signature, and says so of a named boundary. [PL1] says that a decision on a captured outcome implies the hidden atom where the capture is seen, and nothing of an exit with one: `forward` expands to such a decision. | The checker (oracle 16.670). The bodies of controls that a policy has nothing to do with would have been checked again for each state, and a change in one could have moved a verdict on its callers that no signature shows ([T5]). |
+| 25 December 2026 | [PL1] says that the part of a condition that names no payload holds under the hidden atom of its alternative from the capture on. | A sample of the policies that were refused though no run broke them (oracle 16.674). Before the outcome was decided, an alternative that its own condition excludes was counted as possible after a capture, and not after a decision. |
