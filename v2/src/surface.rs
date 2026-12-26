@@ -1850,6 +1850,8 @@ struct SurfaceBoundaryDecl {
     end_line: u32,
     name: String,
     parameters: Vec<Parameter>,
+    /// The parameters that are marked `~` ([G12]).
+    mutable: Vec<String>,
     layout: BoundaryLayout,
     retains: Vec<String>,
     body: Vec<SurfaceItem>,
@@ -2698,14 +2700,40 @@ impl Parser {
     }
 
     fn parameters(&mut self, clause: &'static str) -> Result<Vec<Parameter>, Error> {
+        Ok(self.marked_parameters(clause, false)?.0)
+    }
+
+    /// Parameters, and the names of those that are marked `~`, which a named
+    /// boundary alone may mark ([G12]).
+    fn marked_parameters(
+        &mut self,
+        clause: &'static str,
+        may_mark: bool,
+    ) -> Result<(Vec<Parameter>, Vec<String>), Error> {
         let mut out = Vec::new();
+        let mut marked = Vec::new();
         let mut breaks = Vec::new();
         self.expect(Tok::LeftParen, clause, "`(`")?;
         while !self.eat(&Tok::RightParen) {
             if !out.is_empty() {
                 self.expect(Tok::Comma, clause, "`,`")?;
             }
-            let (name, written) = self.typed_name(clause, "a parameter name")?;
+            // A mark that begins a line begins it for its name.
+            let (line, started) = (self.line(), self.line_break());
+            let mark = may_mark && self.eat(&Tok::Tilde);
+            if !mark && self.peek() == &Tok::Tilde {
+                return fail(
+                    line,
+                    "W4",
+                    "only a parameter of a named boundary may be marked `~`",
+                );
+            }
+            let (name, mut written) = self.typed_name(clause, "a parameter name")?;
+            if mark {
+                written.line = line;
+                written.name = started;
+                marked.push(name.clone());
+            }
             breaks.push(written);
             let ty = self.parameter_ty(clause)?;
             out.push(Parameter {
@@ -2715,7 +2743,7 @@ impl Parser {
             });
         }
         self.parameter_breaks = breaks;
-        Ok(out)
+        Ok((out, marked))
     }
 
     /// The type of a parameter: a type, or a callable type ([U27]), `τ → τ`
@@ -6545,7 +6573,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
             let name = parser.name("G12", "a boundary name")?;
             let head = parser.declaration_head();
             let parameter_open = parser.line_break();
-            let parameters = parser.parameters("G12")?;
+            let (parameters, mutable) = parser.marked_parameters("G12", true)?;
             let mut layout = BoundaryLayout {
                 head,
                 parameter_close_line: parser.previous_line(),
@@ -6623,6 +6651,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                     end_line: lines[index - 1].0,
                     name,
                     parameters,
+                    mutable,
                     layout,
                     retains,
                     body,
@@ -6692,6 +6721,7 @@ fn parse_lines(lines: &[(u32, &str)], block: Block) -> Result<Vec<TopDecl>, Erro
                 end_line: lines[index - 1].0,
                 name,
                 parameters,
+                mutable,
                 layout,
                 retains,
                 body,
@@ -9923,6 +9953,7 @@ impl Elaborator {
             is_async: boundary.is_async,
             name: boundary.name.clone(),
             parameters: boundary.parameters.clone(),
+            mutable: boundary.mutable.clone(),
             retains: boundary.retains.clone(),
             body,
             message: boundary.message.name.clone(),
@@ -16130,7 +16161,14 @@ fn format_boundary(bnd: &SurfaceBoundaryDecl, lines: &mut FormatLines) {
         .head
         .format(format!("{keyword} {}", bnd.name), lines);
     let open = declaration_suffix(head, "(", bnd.layout.parameter_open, lines);
-    let one_line = format!("{open}{})", format_params(&bnd.parameters));
+    // A mark stands with its name wherever the line breaks.
+    let mut parameters = bnd.parameters.clone();
+    for parameter in &mut parameters {
+        if bnd.mutable.contains(&parameter.name) {
+            parameter.name.insert(0, '~');
+        }
+    }
+    let one_line = format!("{open}{})", format_params(&parameters));
     let mut head = if one_line.chars().count() <= WIDTH && !bnd.layout.parameters {
         vec![one_line]
     } else {
@@ -16139,7 +16177,7 @@ fn format_boundary(bnd: &SurfaceBoundaryDecl, lines: &mut FormatLines) {
         } else {
             &[]
         };
-        let mut wrapped = lines.wrapped_params(&open, &bnd.parameters, WIDTH, breaks);
+        let mut wrapped = lines.wrapped_params(&open, &parameters, WIDTH, breaks);
         wrapped.push(")".to_string());
         wrapped
     };

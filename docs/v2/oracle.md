@@ -114,7 +114,7 @@ Declaration ::= [pub] function Closed Params [⊢ Expr] : Type := Expr
               | [pub] [copy | view] struct Closed { Field,* }
               | [pub] [copy] variant Closed { name [{ Field,* }] (│ name [{ Field,* }])* }
               | [pub] outcome name Contract
-              | [async] boundary name Params [retains name,⁺] { Statement* }
+              | [async] boundary name ( ([~] Field),* ) [retains name,⁺] { Statement* }
                     contingency ( name [: string] ) { Statement* }
 State       ::= name { Rule* }
 Rule        ::= Event → ⊥ | Event ▸ Step (│ Step)* | uses Effect → ⊥ | ■ [name] → ⊥
