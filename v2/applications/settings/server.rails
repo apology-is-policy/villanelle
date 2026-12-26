@@ -1,4 +1,5 @@
 import "http.rails" as http
+import "json_file.rails" as json_file
 import "loopback_http.rails" as transport
 
 pub outcome service_result
@@ -125,3 +126,17 @@ async control prepare(path: &string, authority: &string, connection: &http_conne
 │ ├ text {status, content}     → prepared {status, content, plain, ""}
 │ └ method_not_allowed {allow} → prepared {405, "Method not allowed", plain, allow}
 ╵
+
+┄ After a stop nobody is accepted.
+policy stops_accepting
+│ open
+│ └ http_accept: accepted │ idle │ failed │ cancelled → stopping
+│ stopping
+│ └ http_accept → ⊥
+╵
+
+require serve satisfies stops_accepting
+
+┄ All requests share one file. Were one of them to wait between its read and
+┄ its write, the write of another would leave the file unread.
+require start satisfies json_file.reads_before_replacing

@@ -3,9 +3,10 @@
 Status: written 25 December 2026, for step 1 of [phase 6](behavior-proposal.md). The programs are those of the
 repository. The derivations below were made by hand, by the rules of section 7.9 of the [core](core.md), before any code
 had them. **The checker confirms 1, 6 and 7** since the same day, and **3 and 4**, whose controls have tasks, since the day
-after. It takes the policy from this page and the program from the repository, accepts all but 7, refuses that one, and
-gives the reasons that stand here ([oracle](oracle.md), sections 16.670 and 16.678). Policies 2 and 5 need the rules for
-resources ([PL7]), which it does not have yet, and no tool has confirmed them.
+after. It accepts all but 7, refuses that one, and gives the reasons that stand here ([oracle](oracle.md), sections 16.670
+and 16.678). **Policies 1, 3, 4 and 6 stand in the programs** since 26 December 2026, and every check of a program asks them
+(section 16.681). Policies 2 and 5 need the rules for resources ([PL7]), which the checker does not have yet, and no tool has
+confirmed them.
 
 [Index of the v2 design](README.md) · [The proposal](behavior-proposal.md) · [Core calculus](core.md) ·
 [Surface](surface.md), [U30] and [U31]
@@ -57,6 +58,18 @@ json_file.reads_before_replacing`, and the same of `remove`.
 
 No fact is needed: the alternatives alone decide it.
 
+**The whole server keeps it too.** `server.rails` says `require start satisfies json_file.reads_before_replacing`. All requests share one
+file, and each is a task, so a request that waited between its read and its write would let another write in between. The state would be
+`unread` then, and its own `file_replace` is forbidden there. It holds because a request reads and writes in one turn:
+
+| Where | From `unread` | From `known` |
+| --- | --- | --- |
+| A turn of `prepare` after `http_receive`, which has all of `http.route` | `known`, or `unread` after a write and where nothing was read | `known`, or `unread` after a write |
+| `file_replace` | Begins in `known`, as `load` comes before it in the same turn | The same |
+
+The checker refuses an edit that awaits a lock after its read. The oracle has a run of that program in which two updates are both answered with
+success, and the second takes away the first.
+
 **What it would catch.** `load` turns a missing file into an empty configuration. If someone wrote the same for a file
 that could not be read, `read_failed → loaded {∅}`, every signature would stay as it is and every outcome would be
 handled, and the next `PUT` would replace all settings with one. With the policy, `settings.load` gets the triple `unread,
@@ -106,6 +119,7 @@ it says whether an answer is owed ([U30]).
 ## 3. After a stop nobody is accepted
 
 ```text
+┄ After a stop nobody is accepted.
 policy stops_accepting
 │ open
 │ └ http_accept: accepted │ idle │ failed │ cancelled → stopping
@@ -134,6 +148,7 @@ server would then never stop, and every signature stays as it is but for `stoppe
 ## 4. Nobody is accepted before the log is read
 
 ```text
+┄ The server accepts nobody before it has read its log.
 policy recovers_first
 │ starting
 │ ├ admission.start: ready → open │ failed

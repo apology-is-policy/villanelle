@@ -45,3 +45,17 @@ pub control replace(path: &string, values: &string ⇀ string, byte_limit: u32)
 │ ├ commit_uncertain
 │ └ too_large
 ╵
+
+┄ A request replaces the file only with what it made of the file it read,
+┄ or of none where there is no file.
+pub policy reads_before_replacing
+│ unread
+│ ├ file_read: read → known │ missing → known │ read_failed │ too_large
+│ └ file_replace → ⊥
+│ known
+│ └ file_replace
+│   ├ replaced         → unread
+│   ├ write_failed     → unread
+│   ├ commit_uncertain → unread
+│   └ too_large        → unread
+╵

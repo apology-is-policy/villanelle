@@ -25522,3 +25522,25 @@ cannot happen, and the kernel did not. There a policy that holds was refused, wi
 One test of `policy_certificates.rs` was wrong. It takes a fault out of a summary, and expected the kernel to object. In its text the fault stood on histories that lie within
 those of the text's only question, so it cannot happen, and the summary is right without it. The test has both now: that text, which is
 accepted, and one in which the fault can happen, which is refused.
+
+### 16.681 Four policies in the two applications, 26 December 2026
+
+Policies 1, 3, 4 and 6 of the [page](policies.md) stand in the sources now: 1 and 3 in the settings server, 4 and 6 in the port. Every check of either program asks
+them. The code that is compiled for both is byte for byte what it was.
+
+Policy 1 is required of the whole settings server as well, from its entry `start`. There it speaks of all requests together, and forbids that one writes
+the file between the read and the write of another. The analysis goes through every control from the entry to the operation. With an `await` between the two in `settings.set`, and each control
+above it `async`, the refusal names the ten bodies on the way and the turn of the other request:
+
+```text
+json_file.replace:42: `file_replace` may begin in the state `unread` of the policy `reads_before_replacing` of `start`, which
+forbids it (`start`:19 runs `serve` … `settings.set`:31 calls `replace` …), after these turns of tasks (`exchange`:104 leads
+from `known` to `unread` before it waits) [PL6]
+```
+
+Without that policy the checker accepts the changed program, although `set` keeps the same policy for itself. A run of it in the oracle has two `PUT` requests that both read the file
+before either writes. Both are answered with success, and the setting of the first is gone.
+
+`v2/tests/policy_applications.rs` has the tests: that the programs have the policies as the page draws them, and for each one a change that
+nothing but the policy finds. The tests of sections 16.670 and 16.678 on these programs moved there. That the whole port is accepted with its policies is the test `the_whole_server_checks_and_has_no_arm_that_cannot_run` of
+`beanstalkd_server.rs`.

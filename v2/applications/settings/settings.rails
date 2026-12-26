@@ -58,3 +58,6 @@ pub control remove(path: &string, key: &string)
 │ ├ encode_failed {message} → storage_failed {message}
 │ └ write_failed {message}  → storage_failed {message}
 ╵
+
+require set satisfies json_file.reads_before_replacing
+require remove satisfies json_file.reads_before_replacing

@@ -147,3 +147,13 @@ pub control explain(cause: restart.problem) ■ message {text: string}
 │ ├ exists {n, errors}        → ■ message {"binlog.{n} already exists (failed closes = {errors})"}
 │ └ create_failed {n, errors} → ■ message {"could not create binlog.{n} (failed closes = {errors})"}
 ╵
+
+┄ The server accepts nobody before it has read its log.
+policy recovers_first
+│ starting
+│ ├ admission.start: ready → open │ failed
+│ └ queue_accept → ⊥
+│ open
+╵
+
+require run_configured satisfies recovers_first

@@ -42,3 +42,14 @@ pub control report(state: &~files.history, sample: &~stats.sample, keep: u32)
 │ │ ┆ ■ deferred {number, removed}
 │ └ inconsistent → ■ inconsistent
 ╵
+
+┄ A later file can hold the deletion of a job whose body is still in the
+┄ file that stayed.
+policy stops_at_the_first_refusal
+│ removing
+│ └ queue_retire: removed │ failed → refused
+│ refused
+│ └ queue_retire → ⊥
+╵
+
+require retire satisfies stops_at_the_first_refusal
