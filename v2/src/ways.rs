@@ -11,7 +11,7 @@
 use crate::host::{Answer, Completion, Host};
 use crate::int::Int;
 use crate::oracle::{Config, RuntimeStep, Value};
-use crate::typed::{Control, Parameter, Type};
+use crate::typed::{Control, Parameter, ResourceId, Type};
 
 /// Which way to go.
 pub trait Way {
@@ -36,6 +36,12 @@ impl<W: Way> Ways<W> {
         Self { way, resources: 0 }
     }
 
+    fn new_one(&mut self, ty: ResourceId, name: &str) -> Value {
+        self.resources += 1;
+        let (name, id) = (name.to_string(), self.resources);
+        Value::Resource { ty, name, id }
+    }
+
     /// A value of a payload field. `given` are the resources that the
     /// operation was given by value and that are not in the payload yet.
     fn value(&mut self, field: &Parameter, given: &mut Vec<Value>, arguments: &[Value]) -> Value {
@@ -46,16 +52,17 @@ impl<W: Way> Ways<W> {
                 if with > 0 {
                     return given.remove(with - 1);
                 }
-                self.resources += 1;
-                Value::Resource {
-                    ty: *ty,
-                    name: name.clone(),
-                    id: self.resources,
-                }
+                self.new_one(*ty, name)
             }
-            Type::Vector(_) => {
+            Type::Vector(to) => {
                 let count = self.way.choose(given.len() + 1);
-                Value::Vector(given.drain(..count).collect())
+                let mut elements: Vec<Value> = given.drain(..count).collect();
+                if let Type::Resource(ty, name) = &**to
+                    && self.way.choose(2) == 1
+                {
+                    elements.push(self.new_one(*ty, name));
+                }
+                Value::Vector(elements)
             }
             Type::Ref(mode, _) => {
                 let mut places = Vec::new();
