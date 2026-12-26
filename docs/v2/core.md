@@ -2741,6 +2741,12 @@ them.
   The obligations are those of [PL6] for the beginning and the completion of
   an operation, for each state of the resource that it is given.
 
+  A refusal says what [PL6] asks of one. Where it rests on states of the
+  stores, it names each of them, with a statement that leaves a resource in a
+  store so, or with the entry to which the host gives its stores. Those that it
+  names are enough for a refusal, and without any one of them there would be
+  none of this clause.
+
 **What is lost.** The checker asks whether each history can happen (section
 7.2), and three things that would exclude one are not kept. Nothing ties the
 value of a loop parameter to the state from one iteration to the next
@@ -3496,3 +3502,4 @@ and what asked for it:
 | 26 December 2026 | [PL7] is written anew. It has the states in which a stop leaves what a task was lent; the first state for what the host gives back; the places that a borrow may refer to; a refusal where a control that a line names has put its resource into a store; no reading of a silent control from its signature; and the controls at which a program can begin, which section 8 names too. The payload of a variant, of a captured outcome and of a member that is done is followed and is no store. | Read again before it was built, against sections 6.3 to 6.13, the first version accepted policies that a run breaks, or did not say which state a resource is in. `v2/tests/policy_resources.rs` has a program for each case (oracle 16.683). |
 | 26 December 2026 | [E-Begin] and [E-Step] say that the entry is no operation. | No statement names the entry, so by [E-Begin] it does not begin for a policy, and the clauses did not say whether it ends for one. The oracle asked nothing when an entry began and took a step of the policy of a resource when it ended (oracle 16.686). |
 | 26 December 2026 | [PL7] says of a named boundary that it is no control where it says at which controls a program begins, and that a decision takes what is in a box out of a store. | The checker and the kernel took a boundary that nothing supervises for one that calls. A control that such a boundary alone names was then no entry, and its body was not looked at (oracle 16.687). |
+| 26 December 2026 | [PL7] says that a refusal names the states of stores that it rests on. | What comes out of a store can be in any state in which one was put there. A refusal named such a state, and not the statement that led to it (oracle 16.689). |

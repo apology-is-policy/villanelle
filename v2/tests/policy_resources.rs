@@ -45,6 +45,9 @@ policy p(l: link) {
   out { pull(l) ▸ got → home probe(l) → ⊥ }
 }";
 
+/// What a refusal says before the states of stores that it needs.
+const STORES: &str = ", where stores have these states (";
+
 /// The program in which each link keeps `policy`, or has no policy.
 fn program(policy: &str, code: &str) -> String {
     let keeps = if policy.is_empty() { "" } else { "keeps p " };
@@ -138,7 +141,8 @@ fn refusal(policy: &str, code: &str, clause: &str) -> (String, String) {
     verdict("", code).unwrap_or_else(|error| panic!("refused without a policy: {error}\n{code}"));
     let error = verdict(policy, code).expect_err("the policy is not kept");
     assert_eq!(error.clause, clause, "{error}\n{code}");
-    let message = error.message.split(" (`").next().expect("a message");
+    let message = error.message.split(STORES).next().expect("a message");
+    let message = message.split(" (`").next().expect("a message");
     let line = error.line as usize - HOST.lines().count() - 1;
     (format!("{}:{line}", error.control), message.to_string())
 }
@@ -651,6 +655,112 @@ policy p(l: link) {
         message.starts_with("`probe` may begin in the state `new`"),
         "{message}"
     );
+}
+
+/// Some run breaks the policy, and the refusal is at this place and needs these
+/// states of stores, no more and no fewer. A line is one of the code.
+#[track_caller]
+fn needs((entry, given): (&str, &[Value]), code: &str, at: &str, stores: &[&str]) {
+    let whole = load(&program(ONCE, code)).unwrap_or_else(|error| panic!("{error}\n{code}"));
+    let said = every_run::stuck_from(&whole, entry, given, code);
+    assert!(!said.is_empty(), "no run is stuck\n{code}");
+    let error = verdict(ONCE, code).expect_err("the policy is not kept");
+    let host = HOST.lines().count() + 1;
+    let place = format!("{}:{}", error.control, error.line as usize - host);
+    assert_eq!(
+        error.message.contains(STORES),
+        !stores.is_empty(),
+        "{error}"
+    );
+    let named = error.message.split_once(STORES).map_or("", |(_, all)| {
+        all.strip_suffix(')').expect("the states stand at the end")
+    });
+    // `f`:3 of the code is a later line of the program.
+    let mut lines = String::new();
+    let mut rest = named;
+    while let Some((before, after)) = rest.split_once("`:") {
+        let end = after.find(' ').expect("what it does");
+        let line = after[..end].parse::<usize>().expect("a line") - host;
+        lines.push_str(&format!("{before}`:{line}"));
+        rest = &after[end..];
+    }
+    lines.push_str(rest);
+    assert_eq!(
+        (&*place, &*lines),
+        (at, &*stores.join("; ")),
+        "{error}\n{code}"
+    );
+}
+
+/// [PL7]: a refusal names the states of stores that it needs, each with the
+/// first statement that leaves a resource there so, and no other.
+#[test]
+fn a_refusal_says_where_stores_have_a_state_from() {
+    let put = "⊤ ▷ r : Δ read(&~l) ▸ done
+⊤ ▷ v : [link] := [l]
+⊤ ▷ q : Δ probe(&v[0]) ▸ done
+⊤ ▷ z : Δ scrap(v) ▸ done";
+    let used = "`f`:5 leaves a `link` in the state `used` in a store on history [o.up, r.done]";
+    let code = f("control", &format!("{DIAL}\n{put}"));
+    needs(("f", &[]), &code, "f:6", &[used]);
+    // Another one is there in the first state, and has nothing to do with it.
+    let new = "⊤ ▷ o2 : Δ dial() ▸ up {l2}\n⊤ ▷ w : [link] := [l2]\n⊤ ▷ z2 : Δ scrap(w) ▸ done";
+    let code = f("control", &format!("{DIAL}\n{put}\n{new}"));
+    needs(("f", &[]), &code, "f:6", &[used]);
+    // It is led where it lies, and was put there before.
+    let code = f(
+        "control",
+        &format!(
+            "{DIAL}
+⊤ ▷ ~v : [link] := [l]
+⊤ ▷ r : Δ read(&~v[0]) ▸ done
+⊤ ▷ q : Δ probe(&v[0]) ▸ done
+⊤ ▷ z : Δ scrap(v) ▸ done"
+        ),
+    );
+    let both = [
+        "`f`:4 leaves a `link` in the state `new` in a store on history [o.up]",
+        "`f`:5 leaves a `link` in the state `used` in a store on history [o.up, r.done] with len(v) = 1",
+    ];
+    needs(("f", &[]), &code, "f:6", &both);
+    // A control that is given it puts it there.
+    let keep = "\
+control keep(l: link) ■ {ok} uses net
+  ⊤ ▷ v : [link] := [l]
+  ⊤ ▷ q : Δ probe(&v[0]) ▸ done
+  ⊤ ▷ z : Δ scrap(v) ▸ done
+  ⊤ ▷ ■ ok
+";
+    let code = f(
+        "control",
+        &format!("{DIAL}\n⊤ ▷ r : Δ read(&~l) ▸ done\n⊤ ▷ k : Δ keep(l) ▸ ok"),
+    );
+    let kept = "`keep`:2 leaves a `link` in the state `used` in a store on the entry history (`f`:10 runs `keep` with a `link` in the state `used` on history [o.up, r.done])";
+    needs(("f", &[]), &format!("{keep}{code}"), "keep:3", &[kept]);
+    // The host starts the control with stores.
+    let given = "\
+control g(v: [link]) ■ {ok} uses net
+  ⊤ ▷ ~w : [link] := v
+  ⊤ ▷ t : Δ pop(&~w) ▸ item {first} │ empty
+  t.item ▷ ~it : link := first
+  t.item ▷ r : Δ read(&~it) ▸ done
+  t.item ▷ q : Δ probe(&it) ▸ done
+  t.item ▷ h : Δ hang_up(it) ▸ done
+  ⊤ ▷ z : Δ scrap(w) ▸ done
+  ⊤ ▷ ■ ok
+";
+    let (ty, name) = (0, "link".to_string());
+    let link = Value::Resource { ty, name, id: 7 };
+    let host = "the host gives `g` a store with a `link` in the state `new`";
+    needs(("g", &[Value::Vector(vec![link])]), given, "g:6", &[host]);
+    // The second refusal needs no store, and is the one that is given.
+    let alone = "⊤ ▷ o2 : Δ dial() ▸ up {second}
+⊤ ▷ ~l2 : link := second
+⊤ ▷ r2 : Δ read(&~l2) ▸ done
+⊤ ▷ q2 : Δ probe(&l2) ▸ done
+⊤ ▷ h2 : Δ hang_up(l2) ▸ done";
+    let code = f("control", &format!("{DIAL}\n{put}\n{alone}"));
+    needs(("f", &[]), &code, "f:11", &[]);
 }
 
 /// Ends a set `jobs` whose members exit with `ok`.

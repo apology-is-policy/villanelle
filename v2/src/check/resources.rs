@@ -80,6 +80,19 @@ struct Check<'f, 'p> {
     places: BTreeMap<(usize, Option<Gift>), usize>,
     /// Those to walk again: what they read has grown.
     pending: BTreeSet<usize>,
+    /// The states that no store is said to have.
+    without: &'f BTreeSet<StateId>,
+    /// Where the stores have their states from.
+    sources: Vec<(StateId, Source)>,
+}
+
+/// Where stores have a state from.
+#[derive(Clone, Copy)]
+enum Source {
+    /// The host gives them to this control, at which the program begins.
+    Given(usize),
+    /// The first statement found that leaves a resource there.
+    Left(Way),
 }
 
 /// Checks the policies of a type of resource, and has the kernel hold what it
@@ -94,7 +107,15 @@ pub(super) fn check_all(
     let (entries, run) = entries(&flows, program.controls.len());
     let mut proofs = Vec::new();
     for &policy in keeps {
-        proofs.push(check(judge, &flows, (&entries, &run), resource, policy)?);
+        let asked = Asked {
+            flows: &flows,
+            entries: &entries,
+            run: &run,
+            resource,
+            policy,
+        };
+        let proof = search(judge, asked, &BTreeSet::new());
+        proofs.push(proof.map_err(|refused| least(judge, asked, refused))?);
     }
     // The kernel is given every body, and finds itself which are run.
     let followed = Followed {
@@ -112,17 +133,74 @@ pub(super) fn check_all(
     Ok(followed)
 }
 
-/// Checks one policy of a type of resource. `entries` are the controls at
-/// which the program can begin, and `run` the bodies that are run from one.
-fn check(
-    judge: &mut Judge,
-    flows: &Flows,
-    (entries, run): (&[usize], &BTreeSet<usize>),
+/// One policy of a type of resource, and what it is asked of.
+#[derive(Clone, Copy)]
+struct Asked<'a> {
+    flows: &'a Flows,
+    /// The controls at which the program can begin.
+    entries: &'a [usize],
+    /// The bodies that are run from one of them.
+    run: &'a BTreeSet<usize>,
     resource: ResourceId,
     policy: PolicyId,
-) -> Result<Protocol, Error> {
-    let program = judge.program;
-    let policy = &program.policies[policy];
+}
+
+/// A refusal, and what it says of each state that stores had, in the order in
+/// which they came to have them.
+struct Refused {
+    error: Error,
+    stores: Vec<(StateId, String)>,
+}
+
+/// The refusal that needs no state of the stores that it does not name
+/// ([PL7]). The search is made again as if stores never had some of the states
+/// that it found, and each that a refusal is left without is out. The verdict
+/// stands: this finds only what the refusal says.
+fn least(judge: &mut Judge, asked: Asked, refused: Refused) -> Error {
+    let clause = refused.error.clause;
+    let found: Vec<StateId> = refused.stores.iter().map(|(state, _)| *state).collect();
+    if !matches!(clause, "PL6" | "PL7") || found.is_empty() {
+        return refused.error;
+    }
+    let mut again = |without: &BTreeSet<StateId>| {
+        let refused = search(judge, asked, without).err();
+        refused.filter(|refused| refused.error.clause == clause)
+    };
+    if let Some(alone) = again(&found.iter().copied().collect()) {
+        return alone.error;
+    }
+    let mut refused = refused;
+    let mut without = BTreeSet::new();
+    for state in found {
+        without.insert(state);
+        match again(&without) {
+            Some(less) => refused = less,
+            None => {
+                without.remove(&state);
+            }
+        }
+    }
+    let Refused { mut error, stores } = refused;
+    let stores: Vec<String> = stores.into_iter().map(|(_, says)| says).collect();
+    error.message.push_str(&format!(
+        ", where stores have these states ({})",
+        stores.join("; ")
+    ));
+    error
+}
+
+/// Looks for a refusal of a policy, as if no store had a state of `without`.
+/// With none left out this is the check of the policy, and gives its
+/// certificate.
+fn search(
+    judge: &mut Judge,
+    asked: Asked,
+    without: &BTreeSet<StateId>,
+) -> Result<Protocol, Refused> {
+    let Asked {
+        flows, resource, ..
+    } = asked;
+    let policy = &judge.program.policies[asked.policy];
     let mut check = Check {
         machine: skeletons::machine(policy, &[]),
         policy,
@@ -131,28 +209,14 @@ fn check(
         found: Vec::new(),
         places: BTreeMap::new(),
         pending: BTreeSet::new(),
+        without,
+        sources: Vec::new(),
         flows,
         judge,
     };
-    for body in makes(flows).intersection(run) {
-        check.begin(*body, None, None);
-    }
-    // The host gives a resource in the first state to the control that it
-    // starts.
-    for &body in entries {
-        let flow = &flows.bodies[&body];
-        for slot in 0..flow.slots.len() {
-            check.begin(body, Some((slot, 0)), None);
-        }
-        if flow.given_stores {
-            check.table.stores.insert(0);
-        }
-    }
-    while let Some(next) = check.pending.pop_last() {
-        check.walk(next, false)?;
-    }
-    for next in 0..check.found.len() {
-        check.walk(next, true)?;
+    if let Err(error) = check.walk_all(asked.entries, asked.run) {
+        let stores = check.told();
+        return Err(Refused { error, stores });
     }
     let found = check.found.into_iter();
     check.table.beginnings = found.map(|one| one.beginning).collect();
@@ -270,6 +334,69 @@ fn lent_back(flow: &Flow, place: PlaceId) -> PlaceId {
 type Left = (Completes, Ends, StateId);
 
 impl<'f> Check<'f, '_> {
+    fn walk_all(&mut self, entries: &[usize], run: &BTreeSet<usize>) -> Result<(), Error> {
+        for body in makes(self.flows).intersection(run) {
+            self.begin(*body, None, None);
+        }
+        // The host gives a resource in the first state to the control that it
+        // starts.
+        for &body in entries {
+            let flow = &self.flows.bodies[&body];
+            for slot in 0..flow.slots.len() {
+                self.begin(body, Some((slot, 0)), None);
+            }
+            if flow.given_stores {
+                self.stores_have(0, Source::Given(body));
+            }
+        }
+        while let Some(next) = self.pending.pop_last() {
+            self.walk(next, false)?;
+        }
+        for next in 0..self.found.len() {
+            self.walk(next, true)?;
+        }
+        Ok(())
+    }
+
+    /// What is in a store can have this state.
+    fn stores_have(&mut self, state: StateId, source: Source) {
+        if self.without.contains(&state) || !self.table.stores.insert(state) {
+            return;
+        }
+        self.sources.push((state, source));
+        let found = self.found.iter().enumerate();
+        let reads = found.filter(|(_, one)| one.beginning.gift.is_none());
+        self.pending.extend(reads.map(|(at, _)| at));
+    }
+
+    /// What a refusal says of the states that stores have.
+    fn told(&mut self) -> Vec<(StateId, String)> {
+        let mut out = Vec::new();
+        for (state, source) in self.sources.clone() {
+            let named = &self.policy.states[state].name;
+            let one = format!("a `{}` in the state `{named}`", self.name());
+            let says = match source {
+                Source::Given(body) => {
+                    let name = &self.flows.bodies[&body].name;
+                    format!("the host gives `{name}` a store with {one}")
+                }
+                Source::Left(way) => {
+                    let body = self.found[way.from].beginning.body;
+                    let flow = &self.flows.bodies[&body];
+                    let history = self.judge.history(flow.tables, way.place, way.histories);
+                    let there = self.way_there(way.from);
+                    let (name, line) = (&flow.name, way.line);
+                    format!(
+                        "`{name}`:{line} {} {one} in a store{history}{there}",
+                        way.does
+                    )
+                }
+            };
+            out.push((state, says));
+        }
+        out
+    }
+
     fn begin(&mut self, body: usize, gift: Option<Gift>, way: Option<Way>) -> usize {
         let at = self.found.len();
         self.found.push(Found {
@@ -516,10 +643,7 @@ impl<'f> Check<'f, '_> {
     /// One is in a store in this state.
     fn store(&mut self, walk: &Walk, state: StateId, histories: Formula) -> Result<(), Error> {
         if !self.table.stores.contains(&state) && self.happens(walk, histories)? {
-            self.table.stores.insert(state);
-            let found = self.found.iter().enumerate();
-            let reads = found.filter(|(_, one)| one.beginning.gift.is_none());
-            self.pending.extend(reads.map(|(at, _)| at));
+            self.stores_have(state, Source::Left(way(walk, histories, "leaves")));
         }
         Ok(())
     }

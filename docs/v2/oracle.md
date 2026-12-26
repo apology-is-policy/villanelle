@@ -25746,3 +25746,22 @@ allows and the body never has, and two are in code that no run got to. Section 7
 
 Two small numbers beside each other can change places in `mix` (`rng.rs`), so `mix(seed, slice)` gave slice 3 the programs of slice 2 again, in another order. A test has all programs of 500 seeds and four slices apart now.
 The other campaigns draw from the seed alone, and give a slice a constant of its own.
+
+### 16.689 The states of stores that a refusal needs, 26 December 2026
+
+What comes out of a store can be in any state in which the program puts something there ([PL7]). A refusal said that a link was in the state `used`, and nothing in the body
+had led it there. It names the statement now:
+
+```text
+keep:3: `probe` may begin in the state `used` of the policy `p` of `link`, which forbids it, where stores have these states
+(`keep`:2 leaves a `link` in the state `used` in a store on the entry history (`f`:10 runs `keep` with a `link` in the state
+`used` on history [o.up, r.done])) [PL6]
+```
+
+They are found as the turns of tasks are (section 16.679). The search is made again as if no store had any of the states, and then with each left out in the order in which
+stores came to have them. So a refusal that needs no store is given before one that does, and a state that has nothing to do with it is not named. The verdict is that of the
+first search, and a program that is accepted is searched once.
+
+**Test** (`policy_resources.rs`): `a_refusal_says_where_stores_have_a_state_from` has a link that is put in a store, beside another one in another state; one that is led where it
+lies, which needs two states; one that a callee stores; a store that the host gives; and a refusal that needs none. Three breaks of the code that finds them were planted. The
+test did not notice the first, which wrote an empty list. It asks now that there is a list only where a state is needed, and `policy_tasks.rs` asks the same of the turns.

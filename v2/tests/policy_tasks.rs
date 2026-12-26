@@ -132,6 +132,7 @@ fn needs(force: &str, code: &str, turns: &[&str]) {
     let Err(error) = verdict(force, code) else {
         panic!("accepted though it must not be:\n{code}");
     };
+    assert_eq!(error.message.contains(TURNS), !turns.is_empty(), "{error}");
     let named = error.message.split_once(TURNS).map_or("", |(_, all)| {
         all.strip_suffix(')').expect("the turns stand at the end")
     });
