@@ -2,14 +2,20 @@
 //! of `docs/v2/core.md`). The oracle says which policies the runs break, and
 //! the checker has to refuse each of those.
 
+use std::collections::BTreeSet;
 use std::thread;
-use villanelle_v2::fuzz::{self, PolicyCounts};
+use villanelle_v2::fuzz::{self, Policies, PolicyCounts, Report};
 
+/// The policies of controls in some programs of a slice.
 fn campaign(slice: u8, first: u64, count: u64) -> PolicyCounts {
+    report(Policies::OfSlice, slice, first, count).policies
+}
+
+fn report(policies: Policies, slice: u8, first: u64, count: u64) -> Report {
     let options = fuzz::Options {
         slice,
         seconds: 60,
-        policies: true,
+        policies,
         ..fuzz::Options::default()
     };
     let report = fuzz::campaign(first, count, &options);
@@ -27,7 +33,21 @@ fn campaign(slice: u8, first: u64, count: u64) -> PolicyCounts {
     );
     // Nothing else is tried.
     assert_eq!((report.programs, report.runs), (0, 0));
-    report.policies
+    report
+}
+
+/// What is counted, how, and the least that it has to be.
+type Least<'a> = (&'a str, fn(&PolicyCounts) -> u64, u64);
+
+fn at_least(all: &[PolicyCounts], least: &[Least]) {
+    for counts in all {
+        assert_eq!(counts.limited, 0, "{counts:#?}");
+    }
+    for (what, of, least) in least {
+        let count = all.iter().map(of).sum::<u64>();
+        println!("{what}: {count}");
+        assert!(count >= *least, "{what}: {count}\n{all:#?}");
+    }
 }
 
 /// No policy that a run breaks is accepted, in the programs of any slice, and
@@ -35,33 +55,75 @@ fn campaign(slice: u8, first: u64, count: u64) -> PolicyCounts {
 /// and of each thing that a table can have.
 #[test]
 fn the_checker_refuses_each_policy_that_a_run_breaks() {
-    let slices = [1, 2, 3, 4, 5].map(|slice| thread::spawn(move || campaign(slice, 1, 12)));
+    let campaign = |slice| report(Policies::OfSlice, slice, 1, 12);
+    let slices = [1, 2, 3, 4, 5].map(|slice| thread::spawn(move || campaign(slice)));
     let all = slices.map(|slice| slice.join().expect("no finding"));
-    let sum = |of: fn(&PolicyCounts) -> u64| all.iter().map(of).sum::<u64>();
-    assert_eq!(sum(|counts| counts.limited), 0);
-    let least: [(&str, u64, u64); 9] = [
-        ("broken by a run", sum(|counts| counts.broken), 60),
-        ("accepted", sum(|counts| counts.accepted_forbidding), 80),
-        (
-            "accepted when weakened",
-            sum(|counts| counts.last_accepted),
-            20,
-        ),
-        (
-            "refused though no run breaks it",
-            sum(|counts| counts.refused),
-            10,
-        ),
-        ("bodies entered", sum(|counts| counts.entered), 20),
-        ("silent bodies", sum(|counts| counts.silent), 8),
-        ("loops", sum(|counts| counts.loops), 40),
-        ("lexical boundaries", sum(|counts| counts.boundaries), 20),
-        ("runs", sum(|counts| counts.runs), 10_000),
+    let of_controls = all.each_ref().map(|report| report.policies);
+    let of_resources = all.each_ref().map(|report| report.kept_policies);
+    at_least(
+        &of_controls,
+        &[
+            ("broken by a run", |of| of.broken, 60),
+            ("accepted", |of| of.accepted_forbidding, 80),
+            ("accepted when weakened", |of| of.last_accepted, 20),
+            ("refused though no run breaks it", |of| of.refused, 10),
+            ("bodies entered", |of| of.entered, 20),
+            ("silent bodies", |of| of.silent, 8),
+            ("loops", |of| of.loops, 40),
+            ("lexical boundaries", |of| of.boundaries, 20),
+            ("runs", |of| of.runs, 10_000),
+        ],
+    );
+    at_least(
+        &of_resources,
+        &[
+            ("of resources, broken by a run", |of| of.broken, 3),
+            ("accepted", |of| of.accepted_forbidding, 15),
+        ],
+    );
+}
+
+/// The same of the policies that `link` keeps in the programs that are made of
+/// what can be done with one ([PL7]), without tasks and with them.
+#[test]
+fn the_checker_refuses_each_policy_of_a_link_that_a_run_breaks() {
+    // Small programs that have together all that a table can have.
+    let seeds = [
+        (2, 5),
+        (2, 18),
+        (2, 38),
+        (2, 39),
+        (4, 22),
+        (4, 38),
+        (4, 48),
+        (4, 56),
     ];
-    for (what, count, least) in least {
-        println!("{what}: {count}");
-        assert!(count >= least, "{what}: {count}\n{all:#?}");
-    }
+    let campaign = |(slice, seed)| report(Policies::OfLinks, slice, seed, 1);
+    let seeds = seeds.map(|seed| thread::spawn(move || campaign(seed)));
+    let all = seeds.map(|seed| seed.join().expect("no finding"));
+    at_least(
+        &all.map(|report| report.link_policies),
+        &[
+            ("of links, broken by a run", |of| of.broken, 15),
+            ("accepted", |of| of.accepted_forbidding, 10),
+            ("accepted when weakened", |of| of.last_accepted, 3),
+            ("accepted beside tasks", |of| of.accepted_with_tasks, 6),
+            ("refused though no run breaks it", |of| of.refused, 6),
+            (
+                "refused for what a control stores",
+                |of| of.refused_stored,
+                2,
+            ),
+            ("beginnings", |of| of.entered, 50),
+            ("loops", |of| of.loops, 50),
+            ("lexical boundaries", |of| of.boundaries, 20),
+            ("states of stores", |of| of.stores, 13),
+            ("states of stops", |of| of.stops, 6),
+            ("states that a boundary keeps", |of| of.kept, 3),
+            ("exits behind a borrow", |of| of.behind, 25),
+            ("exits in a payload", |of| of.payloads, 10),
+        ],
+    );
 }
 
 /// The host of these runs faults now and then where an operation may, and a
@@ -95,6 +157,17 @@ fn a_policy_is_held_among_other_tasks() {
 #[test]
 fn one_seed_gives_one_policy() {
     assert_eq!(campaign(2, 1, 2), campaign(2, 1, 2));
+    let of_links = || report(Policies::OfLinks, 4, 56, 1).link_policies;
+    assert_eq!(of_links(), of_links());
+}
+
+/// The programs about links are other ones for each seed and slice. Drawn from
+/// a mix of the two numbers alone, those of a slice came again in the next.
+#[test]
+fn each_slice_has_its_own_programs_about_links() {
+    let of_slice = |slice| (1..=500).filter_map(move |seed| fuzz::link_source(seed, slice));
+    let all: BTreeSet<String> = (1..=5).flat_map(of_slice).collect();
+    assert_eq!(all.len(), 2_000);
 }
 
 /// A policy is weakened where a run breaks it by a line `uses ε → ⊥` that stands

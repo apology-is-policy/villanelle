@@ -15,23 +15,37 @@
 //!
 //! A policy that is refused and that no run breaks is counted: it may be one
 //! that holds ("What is lost", section 7.9), or one that other runs break.
+//!
+//! A program with a type of resource gets a second policy, which this type
+//! keeps ([PL7]), over the operations that are given one. It is tried in the
+//! same way, in runs that begin at the entries that [PL7] names.
 
-use super::{Checked, Finding, FindingLanguage, Options, Report, checker_that, configs, host_of};
+use super::links;
+use super::{
+    Checked, Finding, FindingLanguage, Options, Policies, Report, checker_that, configs, host_of,
+};
 use crate::check::CheckedProgram;
+use crate::flow::{Act, Ends};
 use crate::generate::entry_runs;
-use crate::host::{Arithmetic, Completion};
+use crate::host::{Arithmetic, Completion, Host};
 use crate::oracle::{self, Config, End, Stuck, Value};
 use crate::rng::{Rng, mix};
 use crate::syntax::{
     self, Declaration, PolicyDecl, PolicyEvent, PolicyLine, PolicyRule, PolicyState, PolicyStep,
-    RequireDecl,
+    PolicySubject, RequireDecl,
 };
-use crate::typed::{BuiltinOp, Command, ControlBody, ControlId, Operation, Program};
+use crate::typed::{
+    BorrowMode, BuiltinOp, Command, Control, ControlBody, ControlId, Operation, Program,
+    ResourceId, Type,
+};
+use crate::ways::Ways;
 use crate::{certificate, closing, codegen, resolve, text};
 use std::collections::BTreeSet;
 
 /// The name of every policy here.
 const NAME: &str = "drawn";
+/// The name of the subject in each policy of a resource.
+const SUBJECT: &str = "subject";
 /// How many places of the last policy are made stricter.
 const STRICTER: usize = 4;
 
@@ -80,6 +94,17 @@ pub struct Counts {
     pub silent: u64,
     pub loops: u64,
     pub boundaries: u64,
+    /// Of the policies of resources: those refused by [PL7] itself, since a
+    /// control whose end is a step stores what it was given. And what the
+    /// tables of the accepted ones have: states of stores, states in which a
+    /// stop finds a resource, those that a named boundary keeps, and exits
+    /// with a resource behind a borrow and in a payload.
+    pub refused_stored: u64,
+    pub stores: u64,
+    pub stops: u64,
+    pub kept: u64,
+    pub behind: u64,
+    pub payloads: u64,
 }
 
 /// An operation that a policy can name, and the ways in which it completes:
@@ -89,6 +114,23 @@ struct Event {
     name: String,
     ways: Vec<String>,
     uses: Vec<String>,
+    /// How it is given the subject, where the policy has one.
+    subject: Option<Given>,
+}
+
+#[derive(Clone, Debug)]
+struct Given {
+    /// The parameter, where the line names it.
+    parameter: Option<String>,
+    /// Through a shared borrow it changes no state ([W21]).
+    shared: bool,
+}
+
+/// Whose policy it is.
+#[derive(Clone, Debug)]
+enum Of {
+    Control(String),
+    Resource(String),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -108,10 +150,12 @@ struct State {
     no_exit_with: BTreeSet<String>,
 }
 
-/// A policy that was drawn, and the control that it is required of.
+/// A policy that was drawn.
 #[derive(Clone, Debug)]
 struct Drawn {
-    control: String,
+    of: Of,
+    /// Whether the program is one of `links.rs`.
+    of_links: bool,
     events: Vec<Event>,
     states: Vec<State>,
     /// Whether a task runs under the control, and whether one is spawned.
@@ -208,18 +252,20 @@ struct Trial {
     entry: String,
     arguments: Vec<Value>,
     host: u64,
+    /// Whether it is the host of `links.rs`.
+    of_links: bool,
 }
 
 impl Trial {
     fn run(&self, program: &Program, slice: u8) -> oracle::Run {
-        let mut host = Arithmetic(host_of(program, self.host, slice));
-        oracle::run(
-            program,
-            &self.entry,
-            self.arguments.clone(),
-            &mut host,
-            &self.config,
-        )
+        let with = |host: &mut dyn Host| {
+            let arguments = self.arguments.clone();
+            oracle::run(program, &self.entry, arguments, host, &self.config)
+        };
+        match self.of_links {
+            true => with(&mut Ways::new(links::Drawn(Rng::new(self.host)))),
+            false => with(&mut Arithmetic(host_of(program, self.host, slice))),
+        }
     }
 
     fn show(&self) -> String {
@@ -270,6 +316,7 @@ impl Drawn {
                         Some(_) => Vec::new(),
                         None => control.uses.clone(),
                     },
+                    subject: None,
                 }
             })
             .collect();
@@ -278,13 +325,15 @@ impl Drawn {
                 name: BuiltinOp::Emit.name().to_string(),
                 ways: vec!["done".to_string()],
                 uses: vec![BuiltinOp::EMIT_EFFECT.to_string()],
+                subject: None,
             });
         }
         while events.len() > 5 || events.len() > 1 && rng.chance(1, 4) {
             events.remove(rng.index(events.len()));
         }
         let mut drawn = Self {
-            control: program.controls[control].name.clone(),
+            of: Of::Control(program.controls[control].name.clone()),
+            of_links: false,
             events,
             states: Vec::new(),
             tasks: under.tasks,
@@ -328,12 +377,105 @@ impl Drawn {
         Some((drawn, entries))
     }
 
-    /// `tree` with the policy, required of its control.
+    /// Draws a type of resource of `program` and a policy that it keeps, with
+    /// the controls at which a run can begin. Nothing where no operation is
+    /// given a resource.
+    fn draw_kept(rng: &mut Rng, program: &Program) -> Option<(Self, BTreeSet<ControlId>)> {
+        let mut candidates = Vec::new();
+        for (id, resource) in program.resources.iter().enumerate() {
+            let controls = program.controls.iter().enumerate();
+            let events = controls.filter_map(|(of, control)| Some((of, given(rng, control, id)?)));
+            let events: Vec<(ControlId, Event)> = events.collect();
+            if !events.is_empty() {
+                candidates.push((resource.name.clone(), events));
+            }
+        }
+        if candidates.is_empty() {
+            return None;
+        }
+        // What only closes a resource leads it nowhere: three times in four a
+        // type is taken that something else is given, where there is one.
+        let leads = |(_, events): &(String, Vec<(ControlId, Event)>)| events.len() > 1;
+        if candidates.iter().any(leads) && rng.chance(3, 4) {
+            candidates.retain(leads);
+        }
+        let (resource, mut events) = candidates.swap_remove(rng.index(candidates.len()));
+        while events.len() > 5 || events.len() > 2 && rng.chance(1, 5) {
+            events.remove(rng.index(events.len()));
+        }
+
+        let (closed, templates) = closing::closed_with_templates(program);
+        let under: Vec<Under> = (0..closed.controls.len())
+            .map(|id| Under::of(&closed, id))
+            .collect();
+        let named: BTreeSet<ControlId> = events.iter().map(|(id, _)| *id).collect();
+        let mut entries = BTreeSet::new();
+        let (mut tasks, mut spawns) = (false, false);
+        for (id, control) in program.controls.iter().enumerate() {
+            let mut above = under.iter().enumerate();
+            let is_entry = control.body.is_some()
+                && !control.takes_callable()
+                && above.all(|(above, runs)| {
+                    !runs.controls.contains(&id) || under[id].controls.contains(&above)
+                });
+            let mut runs = under[id].controls.iter().map(|id| templates[*id]);
+            if is_entry && runs.any(|id| named.contains(&id)) {
+                entries.insert(id);
+                tasks |= under[id].tasks;
+                spawns |= under[id].spawns;
+            }
+        }
+        if entries.is_empty() {
+            return None;
+        }
+
+        let events: Vec<Event> = events.into_iter().map(|(_, event)| event).collect();
+        let count = 2 + rng.index(3);
+        let mut states = Vec::new();
+        for state in 0..count {
+            let rules = events.iter().map(|event| {
+                if rng.chance(1, 6) {
+                    return None;
+                }
+                if rng.chance(1, 6) {
+                    return Some(Rule::Forbidden);
+                }
+                let steps = event.ways.iter();
+                let steps =
+                    steps.map(|_| (!rng.chance(1, 6)).then(|| event.leads(rng, state, count)));
+                Some(Rule::Steps(steps.collect()))
+            });
+            let rules = rules.collect();
+            let effects = events.iter().flat_map(|event| &event.uses);
+            let effects = effects.filter(|_| rng.chance(1, 12)).cloned().collect();
+            states.push(State {
+                rules,
+                effects,
+                no_exit: false,
+                no_exit_with: BTreeSet::new(),
+            });
+        }
+        let drawn = Self {
+            of: Of::Resource(resource),
+            of_links: false,
+            events,
+            states,
+            tasks,
+            spawns,
+        };
+        Some((drawn, entries))
+    }
+
+    /// `tree` with the policy, required of its control or kept by its type of
+    /// resource.
     fn declared(&self, tree: &syntax::Program) -> syntax::Program {
         let line = 0;
         let event = |event: &Event| PolicyEvent {
             operation: event.name.clone(),
-            subject: None,
+            subject: event.subject.as_ref().map(|given| PolicySubject {
+                parameter: given.parameter.clone(),
+                name: SUBJECT.to_string(),
+            }),
         };
         let state = |state: usize| format!("q{state}");
         let states = self.states.iter().enumerate().map(|(position, of)| {
@@ -366,16 +508,42 @@ impl Drawn {
         out.declarations.push(Declaration::Policy(PolicyDecl {
             name: NAME.to_string(),
             public: false,
-            subject: None,
+            subject: match &self.of {
+                Of::Control(_) => None,
+                Of::Resource(resource) => Some((SUBJECT.to_string(), resource.clone())),
+            },
             states: states.collect(),
             line,
         }));
-        out.declarations.push(Declaration::Require(RequireDecl {
-            control: self.control.clone(),
-            policies: vec![NAME.to_string()],
-            line,
-        }));
+        let policies = vec![NAME.to_string()];
+        match &self.of {
+            Of::Control(control) => {
+                out.declarations.push(Declaration::Require(RequireDecl {
+                    control: control.clone(),
+                    policies,
+                    line,
+                }));
+            }
+            Of::Resource(resource) => {
+                for declaration in &mut out.declarations {
+                    if let Declaration::Resource(of) = declaration
+                        && of.name == *resource
+                    {
+                        of.keeps.clone_from(&policies);
+                    }
+                }
+            }
+        }
         out
+    }
+
+    /// Where what is found of this policy is counted.
+    fn counts<'r>(&self, report: &'r mut Report) -> &'r mut Counts {
+        match self.of {
+            Of::Control(_) => &mut report.policies,
+            Of::Resource(_) if self.of_links => &mut report.link_policies,
+            Of::Resource(_) => &mut report.kept_policies,
+        }
     }
 
     fn forbids(&self) -> bool {
@@ -414,23 +582,26 @@ impl Drawn {
         // An instance `f{…}` of a control with callable parameters goes by the
         // name of that control.
         let of = names[0].split('{').next();
-        let mut events = self.events.iter();
-        let Some(event) = events.position(|event| Some(event.name.as_str()) == of) else {
-            // It was not drawn, and a line for its effect stands for it.
-            let line = names.last().and_then(|line| line.strip_prefix("uses "));
-            let effect = line.and_then(|line| line.strip_suffix(" → ⊥"));
+        let mut names_of = self.events.iter();
+        let event = names_of.position(|event| Some(event.name.as_str()) == of);
+        let has_line = event.is_some_and(|event| self.states[at].rules[event].is_some());
+        let effect = names.last().and_then(|line| line.strip_prefix("uses "));
+        let effect = effect.and_then(|line| line.strip_suffix(" → ⊥"));
+        let Some(event) = event.filter(|_| !(has_line && effect.is_some())) else {
+            // It was not drawn, or its line speaks of another parameter, and a
+            // line for its effect stands for it.
             let was_there = effect.is_some_and(|effect| self.states[at].effects.remove(effect));
             return was_there.then_some(()).ok_or_else(unknown);
         };
-        let ways = &self.events[event].ways;
+        let of = &self.events[event];
         match &mut self.states[at].rules[event] {
             Some(Rule::Steps(steps)) => {
-                let mut ways = ways.iter();
+                let mut ways = of.ways.iter();
                 let way = ways.position(|way| *way == names[1]).ok_or_else(unknown)?;
-                steps[way] = Some(rng.index(count));
+                steps[way] = Some(of.leads(rng, at, count));
             }
             rule => {
-                let steps = ways.iter().map(|_| Some(rng.index(count)));
+                let steps = of.ways.iter().map(|_| Some(of.leads(rng, at, count)));
                 *rule = Some(Rule::Steps(steps.collect()));
             }
         }
@@ -442,7 +613,9 @@ impl Drawn {
         let mut out = self.clone();
         let state = rng.index(out.states.len());
         let state = &mut out.states[state];
-        let event = rng.index(state.rules.len() + 1);
+        // The policy of a resource says nothing of an exit ([W21]).
+        let exits = usize::from(matches!(self.of, Of::Control(_)));
+        let event = rng.index(state.rules.len() + exits);
         match state.rules.get_mut(event) {
             None => state.no_exit = true,
             Some(Some(Rule::Steps(steps))) if rng.chance(3, 4) => {
@@ -455,6 +628,46 @@ impl Drawn {
     }
 }
 
+impl Event {
+    /// Where a way of this operation leads from `state`.
+    fn leads(&self, rng: &mut Rng, state: usize, count: usize) -> usize {
+        match &self.subject {
+            Some(given) if given.shared => state,
+            _ => rng.index(count),
+        }
+    }
+}
+
+/// The lines that a policy of `resource` can have for a control: one of its
+/// parameters is the subject.
+fn given(rng: &mut Rng, control: &Control, resource: ResourceId) -> Option<Event> {
+    let is_one = |ty: &Type| matches!(ty, Type::Resource(id, _) if *id == resource);
+    let parameters = control.parameters.iter();
+    let subjects: Vec<_> = parameters
+        .filter(|one| is_one(one.ty.deref_type()))
+        .collect();
+    if subjects.is_empty() {
+        return None;
+    }
+    let subject = subjects[rng.index(subjects.len())];
+    let is_named = subjects.len() > 1 || rng.chance(1, 4);
+    let ways = control.contract.iter().map(|with| with.name.clone());
+    Some(Event {
+        name: control.name.clone(),
+        ways: ways
+            .chain(control.faults.then(|| "fault".to_string()))
+            .collect(),
+        uses: match control.body {
+            Some(_) => Vec::new(),
+            None => control.uses.clone(),
+        },
+        subject: Some(Given {
+            parameter: is_named.then(|| subject.name.clone()),
+            shared: matches!(subject.ty, Type::Ref(BorrowMode::Shared, _)),
+        }),
+    })
+}
+
 /// What the checker found of a policy that it accepts.
 #[derive(Clone, Copy, Default)]
 struct Found {
@@ -465,6 +678,11 @@ struct Found {
     silent: u64,
     loops: u64,
     boundaries: u64,
+    stores: u64,
+    stops: u64,
+    kept: u64,
+    behind: u64,
+    payloads: u64,
 }
 
 /// Validates the certificates again, in memory and as text.
@@ -494,6 +712,24 @@ fn certified(checked: &CheckedProgram) -> Result<Found, String> {
             };
             let boundaries = steps.flatten().filter(|step| lexical(step)).count();
             found.boundaries += boundaries as u64;
+        }
+    }
+    for followed in &checked.policies.followed {
+        for table in followed.proofs.iter().map(|proof| &proof.table) {
+            found.stores += table.stores.len() as u64;
+            found.entered += table.beginnings.len() as u64;
+            for begin in &table.beginnings {
+                let steps = followed.flows[&begin.body].blocks.iter().flatten();
+                let boundaries = steps.filter(|step| matches!(step.act, Act::Boundary { .. }));
+                found.boundaries += boundaries.count() as u64;
+                found.loops += begin.heads.len() as u64;
+                found.stops += begin.summary.stops.len() as u64;
+                found.kept += begin.summary.kept.len() as u64;
+                let exits = begin.summary.exits.iter();
+                let behind = exits.filter(|(_, ends, _)| *ends == Ends::Behind).count();
+                found.behind += behind as u64;
+                found.payloads += (begin.summary.exits.len() - behind) as u64;
+            }
         }
     }
     Ok(found)
@@ -571,16 +807,21 @@ impl Subject<'_> {
         let nothing = |(kind, detail)| (kind, detail, drawn.declared(&self.tree).print());
         let (source, program) = self.with(drawn).map_err(nothing)?;
         let of = |(kind, detail)| (kind, detail, source.clone());
-        let counts = &mut report.policies;
+        let counts = drawn.counts(report);
         counts.policies += 1;
         let first = self.broken(&program, &self.first, counts).map_err(of)?;
         let seconds = self.options.seconds;
         let (answer, found, refusal, work) = checker_that(&source, seconds, crate::load, certified);
         report.search = report.search.plus(&work);
+        let counts = drawn.counts(report);
         let is_refused = match answer {
             Checked::Accepted => false,
             Checked::Rejected(message) => match refusal.map(|refusal| refusal.clause) {
                 Some("PL6") => true,
+                Some("PL7") if message.contains("into a store") => {
+                    counts.refused_stored += 1;
+                    true
+                }
                 _ => return Err(of(("rejected", message))),
             },
             Checked::Limited(_) => {
@@ -631,6 +872,11 @@ impl Subject<'_> {
         counts.silent += found.silent;
         counts.loops += found.loops;
         counts.boundaries += found.boundaries;
+        counts.stores += found.stores;
+        counts.stops += found.stops;
+        counts.kept += found.kept;
+        counts.behind += found.behind;
+        counts.payloads += found.payloads;
         let emitted = |program: &Program| codegen::emit_llvm(program, 64);
         if emitted(&program) != emitted(&self.plain) {
             let detail = "the policy changes the compiled code";
@@ -651,7 +897,7 @@ impl Subject<'_> {
             let nothing = |(kind, detail)| (kind, detail, drawn.declared(&self.tree).print());
             let (source, program) = self.with(&drawn).map_err(nothing)?;
             let of = |(kind, detail)| (kind, detail, source.clone());
-            let broken = self.broken(&program, &self.first, &mut report.policies);
+            let broken = self.broken(&program, &self.first, drawn.counts(report));
             let Some((_, stuck)) = broken.map_err(of)? else {
                 break;
             };
@@ -676,6 +922,7 @@ fn trials(
     of: &BTreeSet<ControlId>,
     options: &Options,
     hosts: u64,
+    of_links: bool,
 ) -> Vec<Trial> {
     let names: BTreeSet<&str> = of
         .iter()
@@ -690,6 +937,7 @@ fn trials(
                     entry: entry.clone(),
                     arguments: arguments.clone(),
                     host: rng.word(),
+                    of_links,
                 }));
             }
         }
@@ -697,30 +945,101 @@ fn trials(
     out
 }
 
-/// Tries policies of the program of `seed`.
+/// Tries policies of the program of `seed`: one that is required of a control,
+/// and one that a type of resource keeps.
 pub(super) fn try_seed(seed: u64, options: &Options, report: &mut Report) {
+    // Whatever else is drawn for the program, its policies are drawn from
+    // sources of their own.
+    let source = |of: u64| Rng::new(mix(&[seed, u64::from(options.slice), of]));
+    // The first slice has no resources.
+    if options.policies != Policies::OfSlice && options.slice >= 2 {
+        try_links(seed, options, report);
+    }
+    if options.policies == Policies::OfLinks {
+        return;
+    }
     let tree = super::program_in(seed, options.slice);
     let Ok(plain) = resolve::resolve(&tree) else {
         return;
     };
-    // Whatever else is drawn for the program, its policies are drawn from a
-    // source of their own.
-    let mut rng = Rng::new(mix(&[seed, u64::from(options.slice), 0x706f_6c69_6379]));
-    let Some((drawn, entries)) = Drawn::draw(&mut rng, &plain) else {
-        report.policies.without += 1;
-        return;
+    let mut rng = source(0x706f_6c69_6379);
+    match Drawn::draw(&mut rng, &plain) {
+        Some(drawn) => try_drawn(seed, options, (&tree, &plain), drawn, &mut rng, report),
+        None => report.policies.without += 1,
+    }
+    let mut rng = source(0x006b_6565_7073);
+    match Drawn::draw_kept(&mut rng, &plain) {
+        Some(drawn) => try_drawn(seed, options, (&tree, &plain), drawn, &mut rng, report),
+        None => report.kept_policies.without += 1,
+    }
+}
+
+/// Tries a policy that `link` keeps in a program of `links.rs`.
+fn try_links(seed: u64, options: &Options, report: &mut Report) {
+    let (source, mut rng) = links::of(seed, options.slice);
+    let mut found = |kind, detail: String, program: String| {
+        report.findings.push(Finding {
+            seed,
+            kind,
+            detail,
+            program,
+            reference_core: None,
+            language: FindingLanguage::Core,
+        });
     };
-    report.policies.programs += 1;
-    report.policies.spawning += u64::from(drawn.spawns);
+    let tree = match text::parse(&source) {
+        Ok(tree) => tree,
+        Err(error) => return found("links-reader", error.to_string(), source),
+    };
+    let plain = match resolve::resolve(&tree) {
+        Ok(plain) => plain,
+        Err(error) => return found("links-resolve", error.to_string(), source),
+    };
+    // Without a policy there is nothing to refuse.
+    let printed = tree.print();
+    match checker_that(&printed, options.seconds, crate::load, |_| Ok(())).0 {
+        Checked::Accepted => {}
+        Checked::Limited(_) => return report.link_policies.limited += 1,
+        Checked::Rejected(why) | Checked::Defect(why) | Checked::Panicked(why) => {
+            return found("links-refused", why, printed);
+        }
+        Checked::TimedOut => return found("timeout", "without a policy".to_string(), printed),
+    }
+    match Drawn::draw_kept(&mut rng, &plain) {
+        Some((drawn, entries)) => {
+            let drawn = Drawn {
+                of_links: true,
+                ..drawn
+            };
+            let drawn = (drawn, entries);
+            try_drawn(seed, options, (&tree, &plain), drawn, &mut rng, report);
+        }
+        None => report.link_policies.without += 1,
+    }
+}
+
+fn try_drawn(
+    seed: u64,
+    options: &Options,
+    (tree, plain): (&syntax::Program, &Program),
+    (drawn, entries): (Drawn, BTreeSet<ControlId>),
+    rng: &mut Rng,
+    report: &mut Report,
+) {
+    let counts = drawn.counts(report);
+    counts.programs += 1;
+    counts.spawning += u64::from(drawn.spawns);
+    let of_links = drawn.of_links;
+    let runs = |hosts: u64, rng: &mut Rng| trials(rng, plain, &entries, options, hosts, of_links);
     let subject = Subject {
         seed,
         options,
-        first: trials(&mut rng, &plain, &entries, options, options.hosts),
-        further: trials(&mut rng, &plain, &entries, options, 4 * options.hosts),
-        tree,
-        plain,
+        first: runs(options.hosts, rng),
+        further: runs(4 * options.hosts, rng),
+        tree: tree.clone(),
+        plain: plain.clone(),
     };
-    if let Err((kind, detail, program)) = subject.try_all(drawn, &mut rng, report) {
+    if let Err((kind, detail, program)) = subject.try_all(drawn, rng, report) {
         // What is found of the program without a policy is a finding of the
         // other campaigns.
         report.findings.push(Finding {
@@ -735,6 +1054,42 @@ pub(super) fn try_seed(seed: u64, options: &Options, report: &mut Report) {
 }
 
 impl Counts {
+    /// The same of the policies that types of resources keep.
+    pub(super) fn summary_of_kept(&self, programs: &str) -> String {
+        format!(
+            "{} {programs} with a policy of a resource ({} with a task that is spawned), {} without an operation for one, {} runs under it ({} with a fault of the host)\n\
+             {} policies of resources: {} broken by a run and refused, {} accepted ({} of them forbid something, and tasks run beside {}), {} refused that no first run breaks ({} of them broken by a further run, and tasks run beside {}; {} for what a control stores), {} without a verdict\n\
+             of those weakened until every first run keeps them, {} accepted and {} refused ({} of them broken by a further run)\n\
+             the tables of the accepted ones have {} beginnings, {} loops, {} lexical boundaries, {} states of stores, {} of stops and {} that a boundary keeps, and {} exits with the resource behind a borrow and {} with it in the payload\n",
+            self.programs,
+            self.spawning,
+            self.without,
+            self.runs,
+            self.host_faults,
+            self.policies,
+            self.broken,
+            self.accepted,
+            self.accepted_forbidding,
+            self.accepted_with_tasks,
+            self.refused,
+            self.refused_broken,
+            self.refused_with_tasks,
+            self.refused_stored,
+            self.limited,
+            self.last_accepted,
+            self.last_refused,
+            self.last_refused_broken,
+            self.entered,
+            self.loops,
+            self.boundaries,
+            self.stores,
+            self.stops,
+            self.kept,
+            self.behind,
+            self.payloads
+        )
+    }
+
     pub(super) fn summary(&self) -> String {
         format!(
             "{} programs with a policy ({} of a control that spawns), {} without a control for one, {} runs under a policy ({} with a fault of the host)\n\

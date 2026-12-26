@@ -41,6 +41,7 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 mod generics;
+mod links;
 mod policies;
 mod rails_walks;
 pub use generics::{
@@ -71,8 +72,20 @@ pub struct Options {
     /// The slice whose constructs the programs have: 1, 2 for data, 3 for
     /// borrows, 4 for tasks, 5 for the forms of phase 5 that the corpus uses.
     pub slice: u8,
-    /// Whether policies of each program are tried, and nothing else.
-    pub policies: bool,
+    /// Whether policies are tried, and nothing else.
+    pub policies: Policies,
+}
+
+/// The programs whose policies are tried.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Policies {
+    #[default]
+    None,
+    /// Those of the slice.
+    OfSlice,
+    /// Those about one type of resource (`fuzz/links.rs`).
+    OfLinks,
+    Both,
 }
 
 impl Default for Options {
@@ -87,7 +100,7 @@ impl Default for Options {
             seconds: 20,
             native: false,
             slice: 1,
-            policies: false,
+            policies: Policies::None,
         }
     }
 }
@@ -128,7 +141,11 @@ pub struct KindCount {
 pub struct Report {
     pub rails_walks: RailsWalkCounts,
     pub generics: GenericCounts,
+    /// Of the policies that are required of controls, of those that types of
+    /// resources keep, and of those that `link` keeps in the programs about it.
     pub policies: PolicyCounts,
+    pub kept_policies: PolicyCounts,
+    pub link_policies: PolicyCounts,
     pub programs: u64,
     pub runs: u64,
     /// The runs that ended in a fault that left the entry, and those that
@@ -413,10 +430,16 @@ pub fn program_in(seed: u64, slice: u8) -> crate::syntax::Program {
     }
 }
 
+/// The text of the program about links of `seed` (`fuzz/links.rs`). The first
+/// slice has none.
+pub fn link_source(seed: u64, slice: u8) -> Option<String> {
+    (slice >= 2).then(|| links::of(seed, slice).0)
+}
+
 /// Tries the program of `seed`, and its mutants if asked, and adds what it
 /// sees to `report`.
 pub fn one(seed: u64, options: &Options, report: &mut Report) {
-    if options.policies {
+    if options.policies != Policies::None {
         policies::try_seed(seed, options, report);
         return;
     }
@@ -1046,8 +1069,18 @@ impl Report {
         for finding in &self.findings {
             *by_kind.entry(finding.kind).or_insert(0) += 1;
         }
-        if self.policies != PolicyCounts::default() {
+        let of_none = PolicyCounts::default();
+        let of_resources = [
+            (&self.kept_policies, "programs"),
+            (&self.link_policies, "programs about links"),
+        ];
+        if self.policies != of_none || of_resources.iter().any(|(of, _)| **of != of_none) {
             let mut out = self.policies.summary();
+            for (counts, programs) in of_resources {
+                if *counts != of_none {
+                    out.push_str(&counts.summary_of_kept(programs));
+                }
+            }
             out.push_str(&self.search_and_findings(&by_kind));
             return out;
         }

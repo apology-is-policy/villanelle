@@ -45,7 +45,7 @@ Options of `fuzz`:
                  5 for those with limits, checked arithmetic, data equality, recursion and boxed trees
   --mutants      try the mutants of each program too
   --native       compile each accepted program and run it too (needs clang)
-  --policies     try policies that are drawn for each program, and nothing else
+  --policies     try policies that are drawn for each program and for programs about a resource, and nothing else
   --show         print the core programs and try nothing
   --show-rails   print the generated Rails walks of the slice-5 seeds and try nothing
   --out DIR      write each finding to a file in DIR
@@ -452,7 +452,7 @@ fn fuzz_command(arguments: &[String]) -> Result<bool, String> {
             "--seconds" => options.seconds = number("--seconds")?,
             "--mutants" => options.mutants = true,
             "--native" => options.native = true,
-            "--policies" => options.policies = true,
+            "--policies" => options.policies = fuzz::Policies::Both,
             "--slice" => options.slice = number("--slice")? as u8,
             "--show" => show = true,
             "--show-rails" => show_rails = true,
@@ -485,6 +485,11 @@ fn fuzz_command(arguments: &[String]) -> Result<bool, String> {
                 "┄ seed {seed}\n{}",
                 fuzz::program_in(seed, options.slice).print()
             );
+            if options.policies != fuzz::Policies::None
+                && let Some(source) = fuzz::link_source(seed, options.slice)
+            {
+                println!("┄ seed {seed}, about links\n{source}");
+            }
         }
         return Ok(true);
     }
@@ -513,7 +518,7 @@ fn fuzz_command(arguments: &[String]) -> Result<bool, String> {
                 fuzz::FindingLanguage::Core => "core",
                 fuzz::FindingLanguage::Rails => "rails",
             };
-            let replay = if options.policies {
+            let replay = if options.policies != fuzz::Policies::None {
                 format!(
                     "--policies --slice {} --seed {} --count 1",
                     options.slice, finding.seed

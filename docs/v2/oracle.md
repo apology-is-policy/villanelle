@@ -25718,3 +25718,31 @@ bodies that are run was wrong with that, and asks now that it has every body and
 it holds is in a store. `a_store_has_the_states_of_all_that_is_put_in_one` has three programs with a box more.
 
 The host of `tests/every_run`, which takes every way in turn, gave its half that answers to the crate (`ways.rs`), since the campaign needs the same host.
+
+### 16.688 The campaign of the policies that a resource keeps, 26 December 2026
+
+`vn2 fuzz --policies` (section 16.672) tries policies of resources too. Where a program of the slice has an operation that is given a resource, a type of resource gets a policy that is drawn over
+such operations. It is weakened by what the oracle names until none of the first runs breaks it, and then made stricter at one place at a time. The checker has to refuse each policy that a run
+breaks. The runs begin at the entries that [PL7] names.
+
+The programs of the slices reach little of the rule. In 1,600 of them no resource lay in a store and no task was lent one. So there are programs of their own for it (`fuzz/links.rs`), one for each seed from
+slice 2 on, with tasks from slice 4 on. Every statement in one does something with a `link`: the host leads it through each kind of borrow, it goes through structs, variants, boxes, captured outcomes,
+loops, vectors, maps and cells, controls and named boundaries are given it or lent it, tasks have it, and faults and stops come where somebody holds it. The checker accepts each program without a
+policy, and a program that it does not accept is a finding. The host is the one of the tests (`ways.rs`): it closes what it is given, gives it back or makes another. `--show` with `--policies` prints the
+programs.
+
+| What it found | Where | Section |
+| --- | --- | --- |
+| The end of the entry was a step of a policy | the oracle | 16.686 |
+| A control that only an unused boundary names was not looked at, and a program that a run breaks was accepted | the search and the kernel | 16.687 |
+| A decision that takes a box apart made the checker panic | the flows | 16.687 |
+
+After the repairs, seeds 1 to 130 of slices 2 to 5 have no finding: 520 programs, 2,916 policies about links, 413,265 runs. The checker accepted 1,005 of the policies, and 878 were broken by one of the first runs.
+It refused 1,033 that no first run breaks, 338 of them since a control whose end is a step stores what it was given. Further runs broke 305.
+
+An earlier draw of 200 programs had 280 refusals that no run had broken. Each got 60 times as many runs. 128 were for what a control stores, and further runs broke 37. The other 115 are in 35 programs. In 23
+of these the refused operation has its link out of a store. Six of the other twelve were read. In three the number of rounds of a loop excludes the history, and nothing ties it to a state. One is a fault that a contract
+allows and the body never has, and two are in code that no run got to. Section 7.9 of the core names the first three losses. The other six programs were not read.
+
+Two small numbers beside each other can change places in `mix` (`rng.rs`), so `mix(seed, slice)` gave slice 3 the programs of slice 2 again, in another order. A test has all programs of 500 seeds and four slices apart now.
+The other campaigns draw from the seed alone, and give a slice a constant of its own.
