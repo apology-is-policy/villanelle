@@ -8,7 +8,7 @@ use crate::bdd;
 use crate::facts::Solver;
 use crate::skeleton::{Act, Around, Enters, Machine, MachineState, Operand, Skeleton, Step};
 use crate::typed::{
-    Alternative, BodyId, BoundaryId, BuiltinOp, Command, ControlBody, ControlId, FirstOperand,
+    Alternative, Arm, BodyId, BoundaryId, BuiltinOp, Command, ControlBody, ControlId, FirstOperand,
     Operation, PolicyDef, PolicyEvent, Program,
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -154,17 +154,12 @@ impl Writer<'_> {
                 arms,
                 ..
             } => {
-                // The atoms of a site are in the order of its arms.
-                let of_arms = &self.kept.site_atoms[*site];
-                let mut atoms = of_arms.clone();
-                for (arm, atom) in arms.iter().zip(of_arms) {
-                    atoms[arm.alternative] = *atom;
-                }
-                self.operation(op_kind, atoms, place)
+                let atoms = atoms_of(arms, &self.kept.site_atoms[*site], arms.len());
+                self.operation(op_kind, atoms.into_iter().flatten().collect(), place)
             }
             Command::Loop { body, .. } => Act::Loop {
                 block: *body,
-                inside: self.inside(*body),
+                inside: inside(self.body, self.kept, *body),
             },
             Command::Boundary {
                 body, contingency, ..
@@ -179,7 +174,7 @@ impl Writer<'_> {
                     work,
                     contingency: work + 1,
                     faults: self.boundary_may_fault[*boundary],
-                    around: is_async.then(|| self.around(place)),
+                    around: is_async.then(|| around(self.kept, place)),
                 }
             }
             Command::Again { body, .. } | Command::Recover { body } => Act::Again(*body),
@@ -191,7 +186,7 @@ impl Writer<'_> {
             Command::First { site, operands, .. } => Act::First {
                 operands: operands.iter().map(|one| self.operand(one)).collect(),
                 cancelled: self.kept.site_atoms[*site][0],
-                around: self.around(place),
+                around: around(self.kept, place),
             },
             Command::Spawn { control, .. } => Act::Spawn(self.control(*control)),
             // A task learns of it at an `await` alone ([E-Cancel]).
@@ -199,24 +194,11 @@ impl Writer<'_> {
         })
     }
 
-    /// What the task sets say at a statement. One that no history reaches was
-    /// not looked at, and there everything is possible.
-    fn around(&self, place: (BodyId, usize)) -> Around {
-        let known = self.kept.around.get(&place).copied();
-        known.unwrap_or(Around {
-            sets: bdd::TRUE,
-            faults: bdd::TRUE,
-        })
-    }
-
     /// An operand of `await first`. Its site lists every alternative but the
     /// `cancelled` that is the one of the form ([W18]).
     fn operand(&self, operand: &FirstOperand) -> Operand {
-        let contract = operand.op_kind.contract(self.program);
-        let mut atoms = vec![None; contract.len()];
-        for (arm, atom) in operand.arms.iter().zip(&self.kept.site_atoms[operand.site]) {
-            atoms[arm.alternative] = Some(*atom);
-        }
+        let count = operand.op_kind.contract(self.program).len();
+        let atoms = atoms_of(&operand.arms, &self.kept.site_atoms[operand.site], count);
         let (event, faults) = match operand.op_kind {
             Operation::AwaitControl(id) => (
                 Some(PolicyEvent::Control(id)),
@@ -262,7 +244,7 @@ impl Writer<'_> {
                     enters,
                     atoms,
                     faults,
-                    around: self.around(place),
+                    around: around(self.kept, place),
                 }
             }
             _ => Act::Run {
@@ -279,25 +261,45 @@ impl Writer<'_> {
             body: self.program.controls[id].body.as_ref().map(|_| id),
         }
     }
+}
 
-    /// The history atoms of the statements in the body of a loop, and in the
-    /// blocks within it ([PL3]).
-    fn inside(&self, target: BodyId) -> BTreeSet<usize> {
-        let is_inside = |mut block: BodyId| {
-            while block != target {
-                match self.body.bodies[block].parent {
-                    Some(parent) => block = parent,
-                    None => return false,
-                }
-            }
-            true
-        };
-        let sites = self.body.sites.iter().zip(&self.kept.site_atoms);
-        let sites = sites.filter(|(site, _)| is_inside(site.body));
-        let captures = self.kept.capture_atoms.iter();
-        let captures = captures.filter(|(place, _)| is_inside(place.0));
-        let atoms = sites.map(|(_, atoms)| atoms);
-        let atoms = atoms.chain(captures.map(|(_, atoms)| atoms));
-        atoms.flatten().copied().collect()
+/// The atom of each alternative of a contract. Those of a site are in the
+/// order of its arms, and an alternative that has no arm has none.
+pub(super) fn atoms_of(arms: &[Arm], of_arms: &[usize], count: usize) -> Vec<Option<usize>> {
+    let mut atoms = vec![None; count];
+    for (arm, atom) in arms.iter().zip(of_arms) {
+        atoms[arm.alternative] = Some(*atom);
     }
+    atoms
+}
+
+/// What the task sets say at a statement. One that no history reaches was
+/// not looked at, and there everything is possible.
+pub(super) fn around(kept: &Kept, place: (BodyId, usize)) -> Around {
+    let known = kept.around.get(&place).copied();
+    known.unwrap_or(Around {
+        sets: bdd::TRUE,
+        faults: bdd::TRUE,
+    })
+}
+
+/// The history atoms of the statements in the body of a loop, and in the
+/// blocks within it ([PL3]).
+pub(super) fn inside(body: &ControlBody, kept: &Kept, target: BodyId) -> BTreeSet<usize> {
+    let is_inside = |mut block: BodyId| {
+        while block != target {
+            match body.bodies[block].parent {
+                Some(parent) => block = parent,
+                None => return false,
+            }
+        }
+        true
+    };
+    let sites = body.sites.iter().zip(&kept.site_atoms);
+    let sites = sites.filter(|(site, _)| is_inside(site.body));
+    let captures = kept.capture_atoms.iter();
+    let captures = captures.filter(|(place, _)| is_inside(place.0));
+    let atoms = sites.map(|(_, atoms)| atoms);
+    let atoms = atoms.chain(captures.map(|(_, atoms)| atoms));
+    atoms.flatten().copied().collect()
 }

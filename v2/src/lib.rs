@@ -40,6 +40,7 @@ pub mod differential;
 pub mod erased;
 pub mod expand;
 pub mod facts;
+pub mod flow;
 pub mod fuzz;
 pub mod generate;
 pub mod host;
