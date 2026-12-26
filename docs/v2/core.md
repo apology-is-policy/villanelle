@@ -2647,31 +2647,94 @@ them.
   `Wᵣ` ([PL5]), it names each of them, with the statement that puts it there.
   Those that it names are enough for a refusal, and without any one of them
   there would be none.
-- **[PL7] The policy of a resource.** A place is **followed** when it is a
-  name of the type `R`, or a path of struct fields that leads from a name to
-  a component of the type `R`, through a borrow or not. The checker has the
-  formulas of [PL1] for each followed place. A value that moves takes its
-  state along ([O3]). A borrow and the place that it borrows have one state,
-  as they have one value ([N5]). A summary has its triples for each followed
-  place of the parameters, and for each followed place of a payload the
-  states it can be in, by alternative. What an extern control returns is in
-  the first state, or, where the control was given an `R` by value, in the
-  one that this step led to. A control that is spawned begins with the states
-  of its arguments. What a member of a set was lent exclusively is, when the
-  set is drained, in any state in which the member can leave it.
+- **[PL7] The policy of a resource.** Let the type `R` keep the policy `p`. A
+  resource can go anywhere in the program, so `p` is checked for the program as
+  a whole. Each resource is followed from where it comes to where it ends, with
+  the formulas of [PL1] for each place that can hold it: `Lᵢ(π, q)` are the
+  histories that are live before the statement `i` and on which the place `π`
+  may hold a resource in the state `q`.
 
-  Every other place that holds an `R` is a **store**: an element of a vector or
-  a map, the payload of a variant or of a captured outcome, the inside of a
-  box, the contents of a cell. The program has one set of states for all
-  stores of `R`. It has each state in which a resource is put into one, and
-  each in which an operation through a borrow leaves one there. What is
-  taken out of a store, or lent from it, can be in each of them (the
-  author's choice of 25 December 2026). The set is the least that the
-  program gives.
+  *Places.* A place is **followed** when it leads from a name to a component of
+  the type `R` through fields: those of a struct, of a constructor of a
+  variant, or of an alternative of a captured outcome. It may lead through a
+  borrow. The payload of a member that is done is followed too, by alternative,
+  as a part of the name of its set. Every other place that holds an `R` is a
+  **store**: an element of a vector or a map, the inside of a box, the contents
+  of a cell. A value that moves takes the states along ([O3]), and a name whose
+  scope has ended holds nothing.
 
-  While a task waits, no other task changes the state of a resource that it
-  holds, since a state changes only through the owner or an exclusive
-  borrow ([W21], [L3]). So `J` is the identity for these policies.
+  *Stores.* The program has one set of states for all stores of `R`. It has
+  each state in which a resource is put into one, and each in which one is while
+  it is lent from there. What is taken out of a store, or lent from it, can be
+  in each of them (the author's choice of 25 December 2026).
+
+  *Borrows.* A borrow and the place that it borrows have one state, as they
+  have one value ([N5]). A name of borrow type **refers to** each place that a
+  binder of the name may have given it, whatever the history. A payload field
+  with `∈ ō` may be of each place of its type within what `ō` refer to. An
+  operation through a borrow that refers to one followed place leads the state
+  of this place. Where the borrow refers to several, any of them may have been
+  meant, so the obligations are asked for each, and each is afterwards in the
+  old state or in a new one. A borrow of what is in a store is a followed place
+  itself, from its binding on.
+
+  *Operations.* An operation that is given a resource in the state `q`, in the
+  parameter `x` or in a part of it, does what [PL2] says, with these additions.
+  The lines for it are those of `f(x)`, and there are none where the resource
+  is a part of what is given.
+  - An operation of the host that is given it by value closes it, or gives it
+    back in any place of the type `R` in the payload, in the state that the step
+    led to. Every such place can also hold a resource that the host has just
+    made, in the first state. The host may do either, whatever it was given.
+  - The summary of a defined control `g` has, for each followed place of its
+    parameters and each state in which a call can give it a resource there, the
+    alternatives with which `g` exits, and with each of them where the resource
+    is then and in which state: behind the borrow through which it was lent, or
+    in a place of the payload. Nothing is said of one that was closed or put
+    into a store. What comes in the payload of `g` and was not given to it, it
+    has made or taken out of a store. This is found once for each body.
+  - Nothing is read from the signature of a silent control. A resource that it
+    was given need not be the one that it gives back.
+
+  *A line for a control that is given its subject by value.* The completion of
+  such a control is a step of the resource wherever it is by then ([E-Step]).
+  Where the control has put it into a store, another task can hold it already,
+  and no rule can say which name it has. So no history puts a resource into a
+  store that is an argument, by value, of a defined control on the stack for
+  which `p` has a line `g(x)`.
+
+  *Tasks.* No other task changes the state of a resource that a task holds or
+  was lent, since a state changes only through the owner or an exclusive borrow
+  ([W21], [L3]). So no relation of [PL5] is needed. But a task can be
+  **stopped** where it waits ([E-Stop]), and what it was lent stays as it is
+  then, although the task neither exits nor faults.
+  - A summary has therefore, for each place behind a parameter, also the states
+    in which a stop can find it. At every `await` and at the supervision of an
+    async boundary these are the state before it, those in which a stop finds
+    the control that it awaits, and those that a completion of the operation
+    leads to, since the host may have completed it before the stop. What is lent to a
+    member of a set of this body is found as the next rule but one says.
+  - Where the fault of a member can arrive at an `await` ([TK5]), what was lent
+    to the awaited operation is in one of these states.
+  - A resource that `spawn g(ō) into x` gives by value is in the payload of the
+    member, or gone. One that it lends exclusively is, once `x` is drained, in
+    a state in which `g` can exit, after the step of `g`. Where a fault or a
+    stop ends `x` before, it is as it was at the `spawn`, or as the exit, a fault or a
+    stop of the member has left it.
+
+  *Boundaries.* The contingency of a lexical boundary has what is in its care,
+  and that of a named one what it retains, in the states of [PL4]. After
+  `recover ↑ ℓ` and `escalate` the names around the boundary have the states
+  that they had where the fault came.
+
+  *Where a program begins.* A control is an **entry** for `p` where every
+  control that calls, awaits, runs or spawns it, directly or through others, is
+  also reached from it so. So a control that nothing names is one. What
+  the host gives to an entry is in the first state, in its stores too. Every
+  body of the program that is run at all is run from an entry.
+
+  The obligations are those of [PL6] for the beginning and the completion of
+  an operation, for each state of the resource that it is given.
 
 **What is lost.** The checker asks whether each history can happen (section
 7.2), and three things that would exclude one are not kept. Nothing ties the
@@ -2681,7 +2744,10 @@ and a state go together, and that of a silent control has each alternative of
 the contract, although the body may never exit with one ([PL2]). And what
 others may do is taken in any number and any order: nobody counts the members
 of a set, a silent async body is taken to wait, and a member is taken to begin
-at the `spawn`, although the turn goes on after it ([PL5]). A policy can
+at the `spawn`, although the turn goes on after it ([PL5]). For the policy of a
+resource ([PL7]) the stores of the program have one set of states, a borrow
+forgets on which history it was made of which place, and a resource that the
+host is given by value and gives back may be a new one. A policy can
 therefore be refused although every run respects it. The other direction is the claim of section 8: no
 policy that is accepted is broken.
 
@@ -2698,7 +2764,8 @@ belongs to no scope of the execution; a view among the arguments has such a
 place for each of its borrows. No type in the signature of the entry
 control holds a promise or a future ([W17]): every link is made within the
 execution ([E-Promise]), which has both its ends, and none is left where
-it ends `done`, `faulted` or `terminated`.
+it ends `done`, `faulted` or `terminated`. Where a type in the signature holds a
+resource that keeps a policy, the control is one that [PL7] calls an entry.
 
 **Theorem 1 (safety).** No execution of a checked program under a faithful host
 reaches a stuck configuration, whatever order of turns the host chooses.
@@ -3421,3 +3488,4 @@ and what asked for it:
 | 25 December 2026 | [PL1] says that the part of a condition that names no payload holds under the hidden atom of its alternative from the capture on. | A sample of the policies that were refused though no run broke them (oracle 16.674). Before the outcome was decided, an alternative that its own condition excludes was counted as possible after a capture, and not after a decision. |
 | 26 December 2026 | [PL5] is written anew. It has pairs of states, so that a turn is one step for others; the relations `Wₛ` and `Wᵣ` in place of one for each thread; the end of a member as the step of its control, with an obligation at the `spawn` ([PL6]); a cut at a `spawn` and at the supervision of an async boundary; and `J*` for the fault of a member. | Read again before it was built, against [E-Turn], [E-MemberFault] and [E-Step], the first version accepted policies that a run breaks. It began a member as if the turn that spawned it had ended there. It let the fault of a member arrive in a state that others made, and the control that the owner awaits had made another. It did not say that the end of a member is a step, nor that a member is never alone. A test has a run for each (oracle 16.677). |
 | 26 December 2026 | [PL6] says that a refusal names the pairs of `Wₛ` and `Wᵣ` that it rests on. | A refusal under tasks named a state that nothing in the body leads to, and not who did (oracle 16.679). |
+| 26 December 2026 | [PL7] is written anew. It has the states in which a stop leaves what a task was lent; the first state for what the host gives back; the places that a borrow may refer to; a refusal where a control that a line names has put its resource into a store; no reading of a silent control from its signature; and the controls at which a program can begin, which section 8 names too. The payload of a variant, of a captured outcome and of a member that is done is followed and is no store. | Read again before it was built, against sections 6.3 to 6.13, the first version accepted policies that a run breaks, or did not say which state a resource is in. `v2/tests/policy_resources.rs` has a program for each case (oracle 16.683). |

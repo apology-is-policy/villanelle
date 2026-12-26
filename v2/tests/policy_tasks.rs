@@ -5,14 +5,12 @@
 //! stops. One that it refuses has a run that is stuck for the reason that the
 //! refusal gives, unless the test says that the policy holds.
 
+mod every_run;
 mod policy_tables;
 
 use policy_tables::{every_entry_is_needed, rests_on_proofs};
 use std::collections::BTreeSet;
 use villanelle_v2::check::{self, CheckedProgram, Error};
-use villanelle_v2::host::{Answer, Completion, Host};
-use villanelle_v2::oracle::{self, Config, End, Value};
-use villanelle_v2::typed::Control;
 use villanelle_v2::{certificate, load};
 
 /// What the host of these programs offers.
@@ -75,100 +73,12 @@ fn lines(all: &[&str]) -> String {
     all.join("\n")
 }
 
-/// A host that makes the choices it is given, and after them the first of
-/// each. It writes down how many there were at each.
-#[derive(Default)]
-struct Chosen {
-    choices: Vec<(usize, usize)>,
-    made: usize,
-}
-
-/// A run makes no more choices than this in another way than the first.
-const CHOICES: usize = 14;
-
-impl Chosen {
-    fn choose(&mut self, count: usize) -> usize {
-        let at = self.made;
-        self.made += 1;
-        match self.choices.get(at) {
-            Some((chosen, _)) => *chosen,
-            None if at < CHOICES => {
-                self.choices.push((0, count));
-                0
-            }
-            None => 0,
-        }
-    }
-
-    /// Goes on to the choices of the next run, if there is one.
-    fn next(&mut self) -> bool {
-        self.made = 0;
-        while let Some((chosen, count)) = self.choices.pop() {
-            if chosen + 1 < count {
-                self.choices.push((chosen + 1, count));
-                return true;
-            }
-        }
-        false
-    }
-}
-
-impl Host for Chosen {
-    fn call(&mut self, control: &Control, _: &[Value], _: &Config) -> Result<Answer, String> {
-        let count = control.contract.len();
-        let with = self.choose(count + usize::from(control.faults));
-        Ok(match control.contract.get(with) {
-            Some(with) => Answer::returned(with.name.clone(), Vec::new()),
-            None => Answer {
-                completion: Completion::Fault("m".to_string()),
-                writes: Vec::new(),
-            },
-        })
-    }
-
-    fn pick_turn(&mut self, ready: usize) -> usize {
-        self.choose(ready)
-    }
-
-    fn pick_waiting(&mut self, waiting: &[(&Control, &[Value])]) -> usize {
-        self.choose(waiting.len())
-    }
-
-    fn should_cancel_root(&mut self, _: u64) -> bool {
-        self.choose(2) == 1
-    }
-}
-
-/// What the oracle says of each run of `f` that is stuck, and that some run
-/// is not.
+/// What the oracle says of each run of `f` that is stuck.
 #[track_caller]
 fn stuck(force: &str, code: &str) -> BTreeSet<String> {
     let source = program(force, code);
     let program = load(&source).unwrap_or_else(|error| panic!("{error}\n{code}"));
-    let config = Config {
-        fuel: 2_000,
-        ..Config::default()
-    };
-    let mut host = Chosen::default();
-    let (mut said, mut ended, mut runs) = (BTreeSet::new(), 0, 0);
-    loop {
-        match oracle::run(&program, "f", Vec::new(), &mut host, &config).end {
-            End::Stuck(stuck) => {
-                assert_eq!(stuck.state, 11, "{}\n{code}", stuck.detail);
-                said.insert(stuck.detail);
-            }
-            End::Done { .. } | End::Faulted(_) | End::Terminated(_) => ended += 1,
-            End::OutOfFuel => {}
-            other => panic!("{other}\n{code}"),
-        }
-        runs += 1;
-        assert!(runs < 40_000, "more runs than a test has time for\n{code}");
-        if !host.next() {
-            break;
-        }
-    }
-    assert!(ended > 0 || !said.is_empty(), "no run ends\n{code}");
-    said
+    every_run::stuck(&program, code)
 }
 
 #[track_caller]

@@ -25574,3 +25574,28 @@ The other refusals need no turn. I did not read them: section 16.675 has the cau
 **What it says of real programs is little.** The generator's contracts have alternatives that nothing gives, and its sets have one member or two. The servers spawn in a
 loop, where a member does have others like it. Of the five policies checked on real programs, one is refused though it holds, for the reason of [PL3] and not for one of these. No refusal that was read, here or there, comes
 from a fact about a field that a call lost, which is what Proposals 1A and 1B are about.
+
+### 16.683 The rule for the policies of resources, read before it is built, 26 December 2026
+
+[PL7] of the core, the rule for a policy that a resource keeps, was on paper since 25 December. As with [PL5] (section 16.677), it was read
+against the semantics before any code had it. A program was written for each place where it seemed to be wrong or to say nothing, and the oracle ran each of them. A checker built by the first version
+would have accepted these, or could not have known what to do:
+
+| What the first version said | What a run does | Test (`v2/tests/policy_resources.rs`) |
+| --- | --- | --- |
+| What a member was lent is, once the set is drained, in a state in which the member can leave it | The member, or the control that a task awaits, is stopped in the middle, and leaves the link in a state in which it neither exits nor faults. Or the host has completed an operation, and a fault comes before the task has its turn | `a_stop_leaves_what_was_lent_as_it_is` |
+| What the host gives back is in the state that the step led to | The host has closed the link that it was given, and gives a new one, in the first state. It can also give back a link that was a part of a struct, which takes no step | `the_host_gives_back_what_it_was_given_or_another_one` |
+| The states of a store are those in which something is put there or is left by an operation through a borrow | A control is given a link by value, puts it into a vector and completes. If the policy has a line for the control, that is a step of the link, which lies in the vector then, has another name, or is held by another task | `a_control_completes_after_it_stored_what_it_was_given` |
+| Nothing of a silent control, whose summary [PL2] reads from its signature | It closes the link that it was given and gives another | `a_silent_control_can_give_another_resource` |
+| A borrow and its place have one state | The host lends one of two links, and nobody knows which | `a_borrow_can_be_of_one_of_two_places` |
+
+The new version has a rule for each. The third is a refusal: no rule could say which name such a link has. A program that needs it marks the link by a control that
+is lent it, before it stores it.
+
+The new text also says at which controls a program can begin, which the first left open. What the host gives there is in the first state, and a control that is only ever
+called with a link in a later one must not be asked about the first. Section 8 has the same condition.
+
+For these tests the host of `policy_tasks.rs`, which makes a run take every way in turn, moved to `v2/tests/every_run`. It makes resources now, gives back or closes what it is given by
+value, and lends each place that a contract allows.
+
+The checker has none of this yet. It still refuses such a program by the name of the rule.
