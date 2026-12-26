@@ -171,6 +171,8 @@ pub struct BoundaryDecl {
     pub is_async: bool,
     pub name: String,
     pub parameters: Vec<Parameter>,
+    /// The parameters that are marked `~` ([W4], [E-Supervise]).
+    pub mutable: Vec<String>,
     pub retains: Vec<String>,
     pub body: Vec<Statement>,
     pub message: String,
@@ -1263,7 +1265,15 @@ impl Program {
                         out.push_str("async ");
                     }
                     let _ = write!(out, "boundary {}(", b.name);
-                    print_parameters(&mut out, &b.parameters);
+                    for (index, parameter) in b.parameters.iter().enumerate() {
+                        if index > 0 {
+                            out.push_str(", ");
+                        }
+                        if b.mutable.contains(&parameter.name) {
+                            out.push('~');
+                        }
+                        print_parameters(&mut out, std::slice::from_ref(parameter));
+                    }
                     out.push(')');
                     if !b.retains.is_empty() {
                         let _ = write!(out, " retains {}", b.retains.join(", "));

@@ -1,0 +1,160 @@
+// A parameter of a named boundary that is marked `~` ([W4], [E-Supervise],
+// [F6]). The work lends it exclusively and assigns it, and so does the
+// contingency where it is retained. What the contingency finds in it is what
+// the work left there when the fault came. The checker accepts every control
+// of this file, and each run is compared in the oracle, the erased semantics
+// and compiled code.
+
+extern resource conn on fault release
+
+extern control open_conn() ■ { opened {c : conn} } uses net
+extern control reopen(c : &~conn) ■ { done {} } faults uses net
+extern control close_conn(c : conn) ■ { closed {} } uses net
+contingent extern control close_now(c : conn) ■ { closed {} } uses net
+contingent extern control reset(c : &~conn) ■ { done {} } uses net
+extern control fill(into : &~[u32]) ■ { done {} } faults uses net
+contingent extern control tell(values : &[u32]) ■ { done {} } uses net
+contingent extern control say(s : &string) ■ { done {} } uses net
+contingent extern control count(n : u32) ■ { done {} } uses net
+
+control may(n : u32) ■ { done {} } faults
+    ⊤ ▷ t : ? n = 0
+    t.true ▷ fault "zero"
+    t.false ▷ ■ done {}
+
+control add(at : &~u32, n : u32) ■ { done {} } faults
+    ⊤ ▷ t : ? at < 100
+    t.false ▷ fault "full"
+    t.true ▷ at ← at + 1
+    ⊤ ▷ d : Δ may(n) ▸ done {}
+    ⊤ ▷ ■ done {}
+
+contingent control clear(at : &~u32) ■ { done {} }
+    ⊤ ▷ at ← 0
+    ⊤ ▷ ■ done {}
+
+// A control below the work writes before it faults, and the contingency
+// reads, lends exclusively and assigns.
+boundary counted(~n : u32, stop : u32) retains n {
+    ⊤ ▷ a : Δ add(&~n, 1) ▸ done {}
+    ⊤ ▷ b : Δ add(&~n, stop) ▸ done {}
+    ⊤ ▷ c : Δ count(n) ▸ done {}
+    ⊤ ▷ terminate
+} contingency (m : string) {
+    ⊤ ▷ a : Δ count(n) ▸ done {}
+    ⊤ ▷ b : Δ clear(&~n) ▸ done {}
+    ⊤ ▷ c : Δ count(n) ▸ done {}
+    ⊤ ▷ n ← 7
+    ⊤ ▷ d : Δ count(n) ▸ done {}
+    ⊤ ▷ terminate
+}
+
+control counts(n : u32, stop : u32) ■ { ok {} } uses net
+    ⊤ ▷ supervise counted(n, stop)
+    ⊤ ▷ ■ ok {}
+
+// The work assigns a value that owns memory. The one before it is released
+// there, and the one that is left goes to the contingency.
+boundary renamed(~name : string, by : string, stop : u32) retains name {
+    ⊤ ▷ a : Δ may(stop) ▸ done {}
+    ⊤ ▷ name ← by
+    ⊤ ▷ b : Δ say(&name) ▸ done {}
+    ⊤ ▷ fault "renamed"
+} contingency (m : string) {
+    ⊤ ▷ a : Δ say(&name) ▸ done {}
+    ⊤ ▷ b : Δ say(&m) ▸ done {}
+    ⊤ ▷ name ← m
+    ⊤ ▷ c : Δ say(&name) ▸ done {}
+    ⊤ ▷ terminate
+}
+
+control renames(name : string, by : string, stop : u32) ■ { ok {} } uses net
+    ⊤ ▷ supervise renamed(name, by, stop)
+    ⊤ ▷ ■ ok {}
+
+// The host writes behind the borrow and faults. A name of the work holds the
+// borrow, and the contingency lends the same place exclusively again.
+boundary filled(~values : [u32], ~spare : [u32]) retains values {
+    ⊤ ▷ p : Δ push(&~spare, 9) ▸ done {}
+    ⊤ ▷ r : &~[u32] := &~values
+    ⊤ ▷ a : Δ push(&~r, 1) ▸ done {}
+    ⊤ ▷ b : Δ fill(&~r) ▸ done {}
+    ⊤ ▷ c : Δ push(&~r, 2) ▸ done {}
+    ⊤ ▷ d : Δ tell(&values) ▸ done {}
+    ⊤ ▷ e : Δ tell(&spare) ▸ done {}
+    ⊤ ▷ terminate
+} contingency (m : string) {
+    ⊤ ▷ a : Δ push(&~values, 3) ▸ done {}
+    ⊤ ▷ b : Δ tell(&values) ▸ done {}
+    ⊤ ▷ terminate
+}
+
+control fills(values : [u32]) ■ { ok {} } uses net
+    ⊤ ▷ supervise filled(values, [8])
+    ⊤ ▷ ■ ok {}
+
+// The work gives the resource away and has another before the next statement
+// that may fault.
+boundary replaced(~c : conn, stop : u32) retains c {
+    ⊤ ▷ a : Δ reopen(&~c) ▸ done {}
+    ⊤ ▷ b : Δ close_conn(c) ▸ closed {}
+    ⊤ ▷ d : Δ open_conn() ▸ opened {next}
+    ⊤ ▷ c ← next
+    ⊤ ▷ e : Δ may(stop) ▸ done {}
+    ⊤ ▷ g : Δ close_conn(c) ▸ closed {}
+    ⊤ ▷ terminate
+} contingency (m : string) {
+    ⊤ ▷ a : Δ reset(&~c) ▸ done {}
+    ⊤ ▷ b : Δ close_now(c) ▸ closed {}
+    ⊤ ▷ terminate
+}
+
+control replaces(stop : u32) ■ { ok {} } uses net
+    ⊤ ▷ o : Δ open_conn() ▸ opened {c}
+    ⊤ ▷ supervise replaced(c, stop)
+    ⊤ ▷ ■ ok {}
+
+// A loop of the work and a lexical boundary inside it change the parameter,
+// and the fault that leaves the second round is the one of the work.
+boundary looped(~n : u32, rounds : u32) retains n {
+    ⊤ ▷ lp : ↻ go(~i : u32 := 0) {
+        ⊢ i ≤ 3
+        ⊤ ▷ t : ? i < 3
+        t.false ▷ □ over {}
+        ⊤ ▷ i ← i + 1
+        ⊤ ▷ b : boundary {
+            ⊤ ▷ a : Δ add(&~n, 0) ▸ done {}
+        } contingency (m : string) {
+            ⊤ ▷ e : ? m = "full"
+            e.true ▷ escalate
+            e.false ▷ recover ↑ go
+        }
+        ⊤ ▷ □ over {}
+    } ▸ over {}
+    ⊤ ▷ c : Δ count(n) ▸ done {}
+    ⊤ ▷ d : Δ may(rounds) ▸ done {}
+    ⊤ ▷ terminate
+} contingency (m : string) {
+    ⊤ ▷ a : Δ count(n) ▸ done {}
+    ⊤ ▷ b : Δ say(&m) ▸ done {}
+    ⊤ ▷ terminate
+}
+
+control loops(n : u32, rounds : u32) ■ { ok {} } uses net
+    ⊤ ▷ supervise looped(n, rounds)
+    ⊤ ▷ ■ ok {}
+
+//! run counts(4, 1) with [count -> done] => done ok trace [count(6) -> done]
+//! run counts(4, 0) with [count -> done; count -> done; count -> done] => done ok trace [count(6) -> done; count(0) -> done; count(7) -> done]
+//! run counts(99, 1) with [count -> done; count -> done; count -> done] => done ok trace [count(100) -> done; count(0) -> done; count(7) -> done]
+//! run renames("a", "b", 1) with [say -> done; say -> done; say -> done; say -> done] => done ok trace [say("b") -> done; say("b") -> done; say("renamed") -> done; say("renamed") -> done]
+//! run renames("a", "b", 0) with [say -> done; say -> done; say -> done] => done ok trace [say("a") -> done; say("zero") -> done; say("zero") -> done]
+//! run fills([8]) with [fill -> done ~into <- [5]; tell -> done; tell -> done] => done ok trace [fill([8, 1]) -> done; tell([5, 2]) -> done; tell([8, 9]) -> done]
+//! run fills([8]) with [fill -> fault "disk" ~into <- [5, 6]; tell -> done] => done ok trace [fill([8, 1]) -> fault "disk"; tell([5, 6, 3]) -> done]
+//! run fills([]) with [fill -> fault "disk"; tell -> done] => done ok trace [fill([1]) -> fault "disk"; tell([1, 3]) -> done]
+//! run replaces(1) with [open_conn -> opened {conn#1}; reopen -> done; close_conn -> closed; open_conn -> opened {conn#2}; close_conn -> closed] => done ok trace [open_conn() -> opened {conn#1}; reopen(conn#1) -> done; close_conn(conn#1) -> closed; open_conn() -> opened {conn#2}; close_conn(conn#2) -> closed]
+//! run replaces(0) with [open_conn -> opened {conn#1}; reopen -> done; close_conn -> closed; open_conn -> opened {conn#2}; reset -> done; close_now -> closed] => done ok trace [open_conn() -> opened {conn#1}; reopen(conn#1) -> done; close_conn(conn#1) -> closed; open_conn() -> opened {conn#2}; reset(conn#2) -> done; close_now(conn#2) -> closed]
+//! run replaces(1) with [open_conn -> opened {conn#1}; reopen -> fault "gone"; reset -> done; close_now -> closed] => done ok trace [open_conn() -> opened {conn#1}; reopen(conn#1) -> fault "gone"; reset(conn#1) -> done; close_now(conn#1) -> closed]
+//! run loops(4, 1) with [count -> done] => done ok trace [count(7) -> done]
+//! run loops(4, 0) with [count -> done; count -> done; say -> done] => done ok trace [count(7) -> done; count(7) -> done; say("zero") -> done]
+//! run loops(98, 1) with [count -> done; say -> done] => done ok trace [count(100) -> done; say("full") -> done]

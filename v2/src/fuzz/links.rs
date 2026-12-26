@@ -41,6 +41,7 @@ extern control scrap_map(all: u8 ⇀ link) ■ {done} uses net.ctl
 contingent extern control probe(at: &link) ■ {done} uses net.read
 contingent extern control hang_up(which: link) ■ {done} uses net.ctl
 contingent extern control redial() ■ {up {to: link}} uses net.ctl
+contingent extern control mend(at: &~link) ■ {done} uses net.read
 ";
 
 /// What it completes later.
@@ -385,29 +386,51 @@ impl<'a> Body<'a> {
     }
 
     /// A named boundary. What it retains is there wherever a fault may come.
+    /// A parameter that is marked `~` can be led, and be replaced. A source
+    /// aside draws that, so that a program without a mark is what it was
+    /// before there were any.
     fn write_boundary(&mut self) {
+        let mut aside = Rng::new(mix(&[self.rng.clone().word(), 0x6d61_726b]));
+        let (kept, more) = (aside.chance(1, 2), aside.chance(1, 2));
+        let mark = |is_marked| if is_marked { "~" } else { "" };
         let is_async = if self.signature.is_async {
             "async "
         } else {
             ""
         };
         let name = &self.signature.name;
-        let head = format!("{is_async}boundary {name}(kept: link, more: link) retains kept {{\n");
+        let head = format!(
+            "{is_async}boundary {name}({}kept: link, {}more: link) retains kept {{\n",
+            mark(kept),
+            mark(more)
+        );
         self.text.push_str(&head);
-        let held = |name: &str, free| Held {
+        let held = |name: &str, leads, free| Held {
             name: name.to_string(),
             what: What::Link,
-            leads: false,
+            leads,
             owned: true,
             free,
         };
-        let mut all = vec![held("more", true), held("kept", false)];
+        let mut all = vec![held("more", more, true), held("kept", kept, false)];
+        if kept && aside.chance(1, 4) {
+            self.replace("kept", "dial");
+        }
         let steps = 1 + self.rng.index(4);
         self.steps("⊤", &mut all, steps);
+        if kept && aside.chance(1, 4) {
+            self.replace("kept", "dial");
+        }
         self.leave("⊤", &all);
         self.depth -= 1;
         self.line("} contingency (m : string) {");
         self.depth += 1;
+        if kept && aside.chance(2, 3) {
+            self.decide("⊤", "mend(&~kept)", "done");
+        }
+        if kept && aside.chance(1, 4) {
+            self.replace("kept", "redial");
+        }
         self.repair("kept");
         let ends = ["terminate", "escalate"];
         let ends = *self.rng.pick(&ends);
@@ -415,6 +438,15 @@ impl<'a> Body<'a> {
         self.depth -= 1;
         self.line("}");
         self.depth += 1;
+    }
+
+    /// The marked parameter `name` gets another link, which `from` gives,
+    /// and no fault can come while it has none.
+    fn replace(&mut self, name: &str, from: &str) {
+        self.decide("⊤", &format!("hang_up({name})"), "done");
+        let link = self.name("l");
+        self.decide("⊤", &format!("{from}()"), &format!("up {{{link}}}"));
+        self.say("⊤", &format!("{name} ← {link}"));
     }
 
     /// Up to `count` steps on every history of `guard`.

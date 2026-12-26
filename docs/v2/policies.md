@@ -5,8 +5,8 @@ repository. The derivations below were made by hand, by the rules of section 7.9
 had them. **The checker confirms 1, 6 and 7** since the same day, and **3 and 4**, whose controls have tasks, since the day
 after. It accepts all but 7, refuses that one, and gives the reasons that stand here ([oracle](oracle.md), sections 16.670
 and 16.678). **Policies 1, 3, 4 and 6 stand in the programs** since 26 December 2026, and every check of a program asks them
-(section 16.681), and **5** since the same day, for each connection of the port (section 16.690). Policy 2 is not confirmed: the settings
-server cannot have it as it is (below).
+(section 16.681), and **5** and **2** since the same day, for each connection of the port (section 16.690) and of the settings
+server (section 16.695).
 
 [Index of the v2 design](README.md) · [The proposal](behavior-proposal.md) · [Core calculus](core.md) ·
 [Surface](surface.md), [U30] and [U31]
@@ -18,7 +18,7 @@ from something that the program already relies on, and a seventh that holds and 
 | # | Policy | Of | The rules say | Changes to the program |
 | --- | --- | --- | --- | --- |
 | 1 | The file is not replaced unless it was read | Settings, `set` and `remove` | Holds | None |
-| 2 | A connection is not closed while an answer is owed | Settings, each connection | Holds | Borrows become exclusive, and one cannot (below) |
+| 2 | A connection is not closed while an answer is owed | Settings, each connection | Holds | Borrows become exclusive, and a boundary marks its parameter |
 | 3 | After a stop nobody is accepted | Settings, `serve` | Holds | None |
 | 4 | Nobody is accepted before the log is read | Port, `run_configured` | Holds | None |
 | 5 | A failed connection is left alone | Port, each connection | Holds | Borrows become exclusive |
@@ -116,11 +116,15 @@ five controls that pass the connection on to them. A connection has one user at 
 **What it would catch.** A new alternative of `http_receive` that ends in a silent close. The policy itself is refused until
 it says whether an answer is owed ([U30]).
 
-**Why it does not stand in the program yet.** `request` is a named boundary that retains the connection. Its work lends the
-connection to `exchange`, and would have to lend it exclusively. A parameter is not mutable ([W4]), so it cannot be. A control
-binds such a parameter to another name first, as the test programs of the port do. A boundary cannot: its contingency gets the
-retained parameters alone, so the work may not move one while something can still fault. The derivation above did not see that. It
-needs a way to say that a boundary's parameter may be lent exclusively, which is a question for the author.
+**What it needed.** `request` is a named boundary that retains the connection. Its work lends the connection to `exchange`, and has to
+lend it exclusively. A parameter is not mutable ([W4]). A control binds such a parameter to another name first, as the test programs
+of the port do. A boundary cannot: its contingency gets the retained parameters alone, so the work may not move one while something
+can still fault. The derivation above did not see that. By the author's choice of 26 December a boundary marks such a parameter:
+
+```text
+async boundary request(~connection: http_connection, path: string, authority: string)
+    retains connection
+```
 
 ## 3. After a stop nobody is accepted
 
@@ -267,7 +271,8 @@ there already. This asks for no new form in the language. It is not in the rules
 ## What the seven show
 
 - **The six that are accepted need no fact.** The alternatives of the operations and the order of the calls decide them.
-- **Two of seven change a program,** and only from `&` to `&~` where a connection is passed on.
+- **Two of seven change a program,** and only from `&` to `&~` where a connection is passed on. One of the two needed something that
+  the language did not have, the mark `~` on a parameter of a named boundary.
 - **One of seven is a false report.** Its cause is a flag that says what the state says too.
 - **None needs proposal 1A or 1B** of the [comparison with Rattle](rattle-proposals.md).
 
