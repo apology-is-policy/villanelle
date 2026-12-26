@@ -231,6 +231,23 @@ impl Machine<'_> {
         Ok(())
     }
 
+    /// `control` completes, whose activation has been popped and was given
+    /// `arguments` ([E-Exit], [E-Unwind]). That of the entry is no operation,
+    /// since no statement named it ([E-Begin]), and no policy sees its end.
+    pub(super) fn step_popped(
+        &mut self,
+        control: ControlId,
+        completed: Completed,
+        arguments: &[Value],
+    ) -> Result<(), Fail> {
+        let is_member = self.tasks[self.current_task].member_of.is_some();
+        if self.stack.is_empty() && self.runs.len() == 1 && !is_member {
+            return Ok(());
+        }
+        let subjects = self.subjects(arguments);
+        self.step_policies(Watched::Control(control), completed, &subjects)
+    }
+
     /// Each operation of the host in an `await first` that selects its own
     /// `cancelled` completes with `cancelled`, in written order ([E-Step]).
     pub(super) fn step_cancelled(

@@ -25687,3 +25687,15 @@ Then 72 faults were planted in the kernel, in the search and in the text, one at
 had an entry in its table that comes from this part of the rule alone, so its loss was not seen: what is made in a contingency and stored there, the states that something in a store has
 while a member has it, a second member's payload. `policy_resources.rs` has nine tests more for these. One cannot be seen from outside: a search that does
 not ask the kernel is right as long as its tables are. Another was in a check that said nothing new, which is gone.
+
+### 16.686 The end of the entry is no step of a policy, 26 December 2026
+
+The first campaign that drew policies for resources (section 16.688) said within a minute that the checker accepts what a run breaks: `c1(link)` "completes with `fault` in the state `q0`,
+which leads to `⊥`". In each of its three findings the control that completed was the entry of the run. The oracle asked no policy whether an entry may begin. When its activation ended,
+it took a step of each policy that a resource among its arguments keeps. Half of an operation is none.
+
+[E-Begin] says what begins: what a statement names. The host starts the entry, and no statement names it. So the oracle was wrong, and it takes no step there now. The core says this of the
+entry in both clauses. For a policy that is required of a control there was no difference: when the entry has ended no activation is left that holds one.
+
+`policy_runs.rs` has the test `no_policy_sees_the_entry_begin_or_end`. It runs an entry that exits and one that faults, under policies that forbid it to begin and to end, and then the same control
+where a statement calls it, where it calls itself, where `run` starts it and as a member of a set. There each policy is broken, at the place where it was.

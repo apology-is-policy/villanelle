@@ -4119,8 +4119,7 @@ impl<'a> Machine<'a> {
             // unwinding continues where it was called from.
             let popped = self.stack.pop().expect("an activation");
             if let ActivationKind::Control(id) = popped.kind {
-                let subjects = self.subjects(&popped.arguments);
-                self.step_policies(Watched::Control(id), Completed::Fault, &subjects)?;
+                self.step_popped(id, Completed::Fault, &popped.arguments)?;
             }
             let mut arrival = "a fault";
             if self.stack.is_empty() {
@@ -6240,9 +6239,8 @@ impl<'a> Machine<'a> {
                 }
                 let popped = self.stack.pop().expect("an activation");
                 self.count("E-Exit");
-                let subjects = self.subjects(&popped.arguments);
                 let completed = Completed::With(*alternative);
-                self.step_policies(Watched::Control(control_id), completed, &subjects)?;
+                self.step_popped(control_id, completed, &popped.arguments)?;
                 if self.stack.is_empty() {
                     let cur = self.current_task;
                     if let Some(set_id) = self.tasks[cur].member_of {

@@ -1485,6 +1485,79 @@ control closes(at: link, bad: bool) ■ {ok} faults uses net.close
     }
 }
 
+/// [E-Begin], [E-Step]: an operation is what a statement names. The host starts
+/// the entry, and no policy sees it begin or end. A call of the same control, a
+/// `run` of it and a member that runs it are seen.
+#[test]
+fn no_policy_sees_the_entry_begin_or_end() {
+    let code = "\
+async control job(at: &link, n: u8) ■ {ok} faults
+  ⊤ ▷ t : ? n = 9
+  t.true ▷ fault \"d\"
+  ⊤ ▷ ■ ok
+control repeats(at: &link, n: u8) ■ {ok}
+  ⊤ ▷ t : ? n = 0
+  t.true ▷ ■ ok
+  ⊤ ▷ d : Δ repeats(at, n - 1) ▸ ok
+  ⊤ ▷ ■ ok
+control runs(at: &link) ■ {ok} faults
+  ⊤ ▷ d : Δ run job(at, 0) ▸ ok
+  ⊤ ▷ ■ ok
+async control spawns(at: &link) ■ {ok} faults
+  ⊤ ▷ ~jobs : tasks⟨job⟩ := tasks⟨job⟩()
+  ⊤ ▷ spawn job(at, 0) into jobs
+  ⊤ ▷ all : ↻ drain() {
+    ⊤ ▷ n : Δ await next(jobs) ▸ ok │ empty
+    n.ok ▷ ↑ drain()
+    n.empty ▷ □ over
+  } ▸ over
+  ⊤ ▷ ■ ok
+";
+    let policy = |line: &str| format!("{code}policy p(l: link) {{ on {{ {line} }} }}");
+    let begins = "begins in the state `on` of the policy `p` of `link#7`, which forbids it";
+    let ends_there =
+        "completes with `ok` in the state `on` of the policy `p` of `link#7`, which leads to `⊥`";
+
+    // The entry alone.
+    let entries = [
+        ("job(link#7, 0) with []", "done ok"),
+        ("job(link#7, 9) with []", "faulted \"d\""),
+        ("repeats(link#7, 0) with []", "done ok"),
+    ];
+    for (run, end) in entries {
+        for line in [
+            "job(l) → ⊥ repeats(l) → ⊥",
+            "job(l) ▸ ok → ⊥ │ fault → ⊥ repeats(l) ▸ ok → ⊥",
+        ] {
+            ends("keeps p", &policy(line), run, end);
+        }
+    }
+    // The same control where a statement names it.
+    for (run, of, at) in [
+        ("repeats(link#7, 1) with []", "repeats", "repeats"),
+        ("runs(link#7) with []", "job", "runs"),
+        ("spawns(link#7) with []", "job", "spawns"),
+    ] {
+        let forbidden = policy(&format!("{of}(l) → ⊥"));
+        let why = format!("`{of}` {begins}");
+        breaks("keeps p", &forbidden, run, "done ok", "E-Begin", at, &why);
+        let fault = if of == "job" { " │ fault → on" } else { "" };
+        let ended = policy(&format!("{of}(l) ▸ ok → ⊥{fault}"));
+        // A member ends where no statement of its owner is run.
+        let at = if at == "spawns" { "job" } else { at };
+        let why = format!("`{of}` {ends_there}");
+        breaks("keeps p", &ended, run, "done ok", "E-Step", at, &why);
+    }
+    // The checker says the same of the entry.
+    let alone = code
+        .split("control repeats")
+        .next()
+        .expect("the first control");
+    let line = "job(l) ▸ ok → ⊥ │ fault → ⊥";
+    let alone = format!("{alone}policy p(l: link) {{ on {{ {line} }} }}");
+    verdict("keeps p", &alone).unwrap_or_else(|error| panic!("{error}\n{alone}"));
+}
+
 /// [E-Step]: an awaited operation that is lent a resource is seen by its
 /// policy at each completion, in each form.
 #[test]

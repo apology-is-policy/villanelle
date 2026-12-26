@@ -1735,12 +1735,14 @@ erased one has nothing of it ([R2]).
   and its precondition is checked. The operations of an `await first` begin
   together. An awaited operation begins although the task is cancelled and
   the host is not asked. If a policy that sees the operation is in a state
-  with the line `v → ⊥` for it, the configuration is stuck.
+  with the line `v → ⊥` for it, the configuration is stuck. The entry is no
+  operation, since the host starts it and no statement names it: no policy sees
+  it begin or end.
 - **[E-Step]** An operation **completes** with an alternative:
   - an extern control and `emit` where the host completes it, which for an
     awaited one can be before its task has the turn ([E-AwaitHost]);
   - a defined control at its exit, after its activation is popped ([E-Exit],
-    [E-Done]);
+    [E-Done]), unless it is the entry;
   - an operation that is awaited or run and that a cancelled task gets
     `cancelled` for, although the host was never asked or withdrew it;
   - each operation of the host in an `await first` with `cancelled`, in
@@ -3489,3 +3491,4 @@ and what asked for it:
 | 26 December 2026 | [PL5] is written anew. It has pairs of states, so that a turn is one step for others; the relations `Wₛ` and `Wᵣ` in place of one for each thread; the end of a member as the step of its control, with an obligation at the `spawn` ([PL6]); a cut at a `spawn` and at the supervision of an async boundary; and `J*` for the fault of a member. | Read again before it was built, against [E-Turn], [E-MemberFault] and [E-Step], the first version accepted policies that a run breaks. It began a member as if the turn that spawned it had ended there. It let the fault of a member arrive in a state that others made, and the control that the owner awaits had made another. It did not say that the end of a member is a step, nor that a member is never alone. A test has a run for each (oracle 16.677). |
 | 26 December 2026 | [PL6] says that a refusal names the pairs of `Wₛ` and `Wᵣ` that it rests on. | A refusal under tasks named a state that nothing in the body leads to, and not who did (oracle 16.679). |
 | 26 December 2026 | [PL7] is written anew. It has the states in which a stop leaves what a task was lent; the first state for what the host gives back; the places that a borrow may refer to; a refusal where a control that a line names has put its resource into a store; no reading of a silent control from its signature; and the controls at which a program can begin, which section 8 names too. The payload of a variant, of a captured outcome and of a member that is done is followed and is no store. | Read again before it was built, against sections 6.3 to 6.13, the first version accepted policies that a run breaks, or did not say which state a resource is in. `v2/tests/policy_resources.rs` has a program for each case (oracle 16.683). |
+| 26 December 2026 | [E-Begin] and [E-Step] say that the entry is no operation. | No statement names the entry, so by [E-Begin] it does not begin for a policy, and the clauses did not say whether it ends for one. The oracle asked nothing when an entry began and took a step of the policy of a resource when it ended (oracle 16.686). |
