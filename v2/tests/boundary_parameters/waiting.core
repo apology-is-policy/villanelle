@@ -1,0 +1,93 @@
+// A marked parameter of an async boundary ([W4], [E-Supervise]). The work
+// waits while a control below it, the host or a member of its set holds the
+// exclusive borrow, and each has ended when the contingency begins.
+
+extern resource conn on fault release
+
+extern async control wait(n : u32) ■ { woke {} │ cancelled {} } faults uses net
+extern async control read(c : &~conn, into : &~[u32]) ■ { got {} │ cancelled {} } faults uses net
+contingent extern control tell(values : &[u32]) ■ { done {} } uses net
+contingent extern control reset(c : &~conn) ■ { done {} } uses net
+contingent extern control close(c : conn) ■ { closed {} } uses net
+
+async control gather(into : &~[u32], n : u32) ■ { done {} } faults uses net
+    ⊤ ▷ a : Δ push(&~into, n) ▸ done {}
+    ⊤ ▷ w : Δ await wait(n) ▸ woke {} │ cancelled {}
+    w.cancelled ▷ fault "cancelled"
+    ⊤ ▷ b : Δ push(&~into, 0) ▸ done {}
+    ⊤ ▷ ■ done {}
+
+async boundary reading(~c : conn, ~values : [u32]) retains c, values {
+    ⊤ ▷ g : Δ await gather(&~values, 1) ▸ done {}
+    ⊤ ▷ r : Δ await read(&~c, &~values) ▸ got {} │ cancelled {}
+    r.cancelled ▷ values ← []
+    ⊤ ▷ t : Δ tell(&values) ▸ done {}
+    ⊤ ▷ x : Δ close(c) ▸ closed {}
+    ⊤ ▷ terminate
+} contingency (m : string) {
+    ⊤ ▷ a : Δ push(&~values, 7) ▸ done {}
+    ⊤ ▷ t : Δ tell(&values) ▸ done {}
+    ⊤ ▷ r : Δ reset(&~c) ▸ done {}
+    ⊤ ▷ x : Δ close(c) ▸ closed {}
+    ⊤ ▷ terminate
+}
+
+async control member(c : conn, values : [u32]) ■ { handled {} } uses net
+    ⊤ ▷ supervise reading(c, values)
+    ⊤ ▷ ■ handled {}
+
+control reads(c : conn, values : [u32]) ■ { handled {} } uses net
+    ⊤ ▷ r : Δ run member(c, values) ▸ handled {}
+    ⊤ ▷ ■ handled {}
+
+// A member of a set of the work holds the borrow, and its fault ends the set.
+async boundary pooled(~values : [u32]) retains values {
+    ⊤ ▷ ~pool : tasks⟨gather⟩ := tasks⟨gather⟩()
+    ⊤ ▷ spawn gather(&~values, 1) into pool
+    ⊤ ▷ n : Δ await next(pool) ▸ done {} │ empty {}
+    n.empty ▷ ⊥
+    ⊤ ▷ e : Δ await next(pool) ▸ done {} │ empty {}
+    e.done ▷ ⊥
+    ⊤ ▷ t : Δ tell(&values) ▸ done {}
+    ⊤ ▷ terminate
+} contingency (m : string) {
+    ⊤ ▷ a : Δ push(&~values, 7) ▸ done {}
+    ⊤ ▷ t : Δ tell(&values) ▸ done {}
+    ⊤ ▷ terminate
+}
+
+async control pooling(values : [u32]) ■ { handled {} } uses net
+    ⊤ ▷ supervise pooled(values)
+    ⊤ ▷ ■ handled {}
+
+control pools(values : [u32]) ■ { handled {} } uses net
+    ⊤ ▷ r : Δ run pooling(values) ▸ handled {}
+    ⊤ ▷ ■ handled {}
+
+// The owner is stopped while the work waits. What the boundary was given is
+// released once, and the contingency does not run.
+async control early() ■ { ok {} } faults
+    ⊤ ▷ fault "member failed"
+
+async control owner(c : conn) ■ { ok {} } faults uses net
+    ⊤ ▷ ~pool : tasks⟨early⟩ := tasks⟨early⟩()
+    ⊤ ▷ spawn early() into pool
+    ⊤ ▷ supervise reading(c, [9])
+    ⊤ ▷ lp : ↻ drain() {
+        ⊤ ▷ n : Δ await next(pool) ▸ ok {} │ empty {}
+        n.ok ▷ ↑ drain()
+        n.empty ▷ □ drained {}
+    } ▸ drained {}
+    ⊤ ▷ ■ ok {}
+
+control stops(c : conn) ■ { ok {} } faults uses net
+    ⊤ ▷ r : Δ run owner(c) ▸ ok {}
+    ⊤ ▷ ■ ok {}
+
+//! run reads(conn#4, [9]) with [wait -> woke; read -> got ~into <- [5]; tell -> done; close -> closed] => done handled trace [wait(1) -> woke; read(conn#4, [9, 1, 0]) -> got; tell([5]) -> done; close(conn#4) -> closed]
+//! run reads(conn#4, [9]) with [wait -> woke; read -> cancelled; tell -> done; close -> closed] => done handled trace [wait(1) -> woke; read(conn#4, [9, 1, 0]) -> cancelled; tell([]) -> done; close(conn#4) -> closed]
+//! run reads(conn#4, [9]) with [wait -> fault "lost"; tell -> done; reset -> done; close -> closed] => done handled trace [wait(1) -> fault "lost"; tell([9, 1, 7]) -> done; reset(conn#4) -> done; close(conn#4) -> closed]
+//! run reads(conn#4, [9]) with [wait -> woke; read -> fault "cut" ~into <- [3]; tell -> done; reset -> done; close -> closed] => done handled trace [wait(1) -> woke; read(conn#4, [9, 1, 0]) -> fault "cut"; tell([3, 7]) -> done; reset(conn#4) -> done; close(conn#4) -> closed]
+//! run pools([9]) with [wait -> woke; tell -> done] => done handled trace [wait(1) -> woke; tell([9, 1, 0]) -> done]
+//! run pools([9]) with [wait -> fault "lost"; tell -> done] => done handled trace [wait(1) -> fault "lost"; tell([9, 1, 7]) -> done]
+//! run stops(conn#1) => faulted "member failed" trace [conn.release(conn#1) -> released]

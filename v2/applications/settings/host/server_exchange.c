@@ -46,7 +46,7 @@ int main(int argc, char **argv) {
         return diagnostic("accept", failure);
     }
 
-    const void *borrowed_connection = connection;
+    void *borrowed_connection = connection;
     vn2_string fault = {0}, cleanup = {0};
     int32_t exchanged = vn2_call_exchange(&path, &authority, &borrowed_connection, &failure, &fault);
     drop_text(authority);
