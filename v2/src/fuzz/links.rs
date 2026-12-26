@@ -19,7 +19,10 @@ const HOST: &str = "\
 extern resource link on fault release
 struct pair {a: link, b: link}
 struct parcel {n: u8, l: link}
+struct crate {n: u8, all: [link]}
+view struct lens {n: u8, at: &~link}
 variant slot {full {to: link} │ free}
+variant nest {more {of: box⟨pair⟩} │ none}
 extern control coin() ■ {heads │ tails} uses net.ctl
 extern control dial() ■ {up {to: link}} uses net.ctl
 extern control read(from: &~link) ■ {done │ closed} uses net.read
@@ -28,7 +31,12 @@ extern control splice(from: &~link, to: &~link) ■ {done} faults uses net.write
 extern control pick(of: &~pair) ■ {one {it: &~link ∈ of}} uses net.ctl
 extern control send(to: link) ■ {sent {back: link} │ lost} faults uses net.write
 extern control post(it: parcel) ■ {back {to: link}} uses net.write
+extern control jolt() ■ {done} faults uses net.ctl
+extern control sort(all: [link]) ■ {sorted {to: [link]}} uses net.write
+extern control front(of: &~[link]) ⊢ len(of) > 0 ■ {one {it: &~link ∈ of}} uses net.ctl
+extern control face(of: &[link]) ⊢ len(of) > 0 ■ {one {it: &link ∈ of}} uses net.ctl
 extern control scrap(all: [link]) ■ {done} uses net.ctl
+extern control scrap_box(all: box⟨pair⟩) ■ {done} uses net.ctl
 extern control scrap_map(all: u8 ⇀ link) ■ {done} uses net.ctl
 contingent extern control probe(at: &link) ■ {done} uses net.read
 contingent extern control hang_up(which: link) ■ {done} uses net.ctl
@@ -40,6 +48,7 @@ const WAITS: &str = "\
 extern async control tick() ■ {ok} faults uses net.ctl
 extern async control pull(from: &~link) ■ {got} faults uses net.read
 extern async control ask(from: &~link) ■ {got │ cancelled} uses net.read
+extern async control choose(of: &~pair) ■ {one {it: &~link ∈ of} │ cancelled} uses net.ctl
 extern async control pass(to: link) ■ {ok {back: link} │ cancelled} uses net.write
 ";
 
@@ -75,12 +84,16 @@ fn program(rng: &mut Rng, tasks: bool) -> String {
             Shape::Shelf,
             Shape::Make,
             Shape::Guard,
+            Shape::Lens,
+            Shape::Pack,
+            Shape::Ahead,
+            Shape::Drawer,
         ];
         let shape = *rng.pick(&shapes);
         let signature = Signature {
             name: format!("c{at}"),
             shape,
-            is_async: tasks && shape != Shape::Choose && rng.chance(1, 2),
+            is_async: tasks && !shape.lends() && rng.chance(1, 2),
             counts: shape == Shape::Lend && rng.chance(1, 3),
         };
         let mut body = Body::of(rng, tasks, &known, &signature);
@@ -135,6 +148,21 @@ enum Shape {
     Make,
     /// It is a named boundary with two links, of which it retains one.
     Guard,
+    /// It is given a view with a borrow of a link.
+    Lens,
+    /// It gives a vector.
+    Pack,
+    /// It is lent a vector that is not empty, and lends the first link.
+    Ahead,
+    /// It is lent a map.
+    Drawer,
+}
+
+impl Shape {
+    /// Whether its payload has a borrow.
+    fn lends(self) -> bool {
+        matches!(self, Shape::Choose | Shape::Ahead)
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -158,6 +186,8 @@ enum What {
     Cell,
     /// `box⟨slot⟩`.
     Boxed,
+    /// A view with a borrow of a link.
+    Lens,
 }
 
 /// A name that is available on every history of a block.
@@ -301,6 +331,20 @@ impl<'a> Body<'a> {
                 "(shelf: &~[link]) ■ {ok}"
             }
             Shape::Make => "() ■ {made {it: link}}",
+            Shape::Lens => {
+                give("lens", What::Lens, true, false);
+                "(lens: lens) ■ {ok}"
+            }
+            Shape::Pack => "() ■ {packed {all: [link]}}",
+            // It stays as long as it is.
+            Shape::Ahead => {
+                give("shelf", What::Shelf, false, false);
+                "(shelf: &~[link]) ⊢ len(shelf) > 0 ■ {one {it: &~link ∈ shelf}}"
+            }
+            Shape::Drawer => {
+                give("drawer", What::Drawer, true, false);
+                "(drawer: &~u8 ⇀ link) ■ {ok}"
+            }
             Shape::Guard => return self.write_boundary(),
         };
         let is_async = if *is_async { "async " } else { "" };
@@ -310,7 +354,19 @@ impl<'a> Body<'a> {
             self.say("⊤", "z : ? n = 0");
             self.say("z.true", "■ no");
         }
-        let steps = 2 + self.rng.index(5);
+        let steps = match shape {
+            Shape::Entry => 4 + self.rng.index(5),
+            _ => 2 + self.rng.index(5),
+        };
+        match shape {
+            // A vector stays as long as it is where a loop may end the body.
+            Shape::Ahead => self.sealed = Sealed::Care,
+            Shape::Keep if self.rng.chance(1, 3) => {
+                held.remove(0);
+                self.decide("⊤", "push(&~shelf, at)", "done");
+            }
+            _ => {}
+        }
         self.steps("⊤", &mut held, steps);
         if *counts {
             let site = self.invoke("⊤", &self.signature.clone(), "&~at, n - 1", "ok │ no");
@@ -421,6 +477,7 @@ impl<'a> Body<'a> {
             What::Cell => {
                 self.decide(guard, &format!("hang_up(contents({name}))"), "done");
             }
+            What::Lens => {}
         }
     }
 
@@ -429,7 +486,7 @@ impl<'a> Body<'a> {
         let mut owned: Vec<&Held> = held.iter().filter(|one| one.owned).collect();
         let mut given = None;
         let gives = match self.signature.shape {
-            Shape::Make => true,
+            Shape::Make | Shape::Pack => true,
             Shape::Pass => self.rng.chance(2, 3),
             _ => false,
         };
@@ -448,7 +505,9 @@ impl<'a> Body<'a> {
         let ends = match (self.signature.shape, given) {
             (Shape::Choose, None) if self.rng.chance(1, 2) => "■ one {&~both.a}".to_string(),
             (Shape::Choose, None) => "■ one {&~both.b}".to_string(),
+            (Shape::Ahead, None) => "■ one {&~shelf[0]}".to_string(),
             (Shape::Make, Some(link)) => format!("■ made {{{link}}}"),
+            (Shape::Pack, Some(link)) => format!("■ packed {{[{link}]}}"),
             (_, Some(link)) => format!("■ back {{{link}}}"),
             (Shape::Pass, None) => "■ gone".to_string(),
             (Shape::Lend, None) if self.rng.chance(1, 3) => "■ no".to_string(),
@@ -526,13 +585,14 @@ impl<'a> Body<'a> {
     /// The place of a link that can be led, or else be looked at. A name with
     /// a borrow of a link goes as the place that it refers to.
     fn place(&mut self, held: &[Held], leads: bool) -> Option<String> {
-        let whats = [What::Link, What::Pair];
+        let whats = [What::Link, What::Pair, What::Lens];
         let is = |one: &Held| whats.contains(&one.what) && (one.leads || !leads);
         let at = self.find(held, is)?;
         let name = &held[at].name;
         Some(match held[at].what {
             What::Pair if self.rng.chance(1, 2) => format!("{name}.a"),
             What::Pair => format!("{name}.b"),
+            What::Lens => format!("{name}.at"),
             _ => name.clone(),
         })
     }
@@ -597,7 +657,7 @@ impl<'a> Body<'a> {
 
     /// One step. False where it needs what is not there.
     fn step(&mut self, guard: &str, held: &mut Vec<Held>) -> bool {
-        let done = match self.rng.index(27) {
+        let done = match self.rng.index(42) {
             0 | 1 => self.new_link(guard, held),
             2..=5 => self.lead_one(guard, held),
             6 | 7 => self.look_at_one(guard, held),
@@ -619,7 +679,18 @@ impl<'a> Body<'a> {
             },
             23 => self.boundary(guard, held),
             24 | 25 => self.tasks(guard, held),
-            _ => self.first(guard, held),
+            26 => self.first(guard, held),
+            27 => self.jolt(guard),
+            28 | 29 => self.box_of_two(guard, held),
+            30 => self.lens(guard, held),
+            31 => self.crate_of(guard, held),
+            32 => self.sort(guard, held),
+            33 | 34 => self.ahead(guard, held),
+            35 => self.window(guard, held),
+            36 => self.follow_two(guard, held),
+            37 => self.other_name(guard, held),
+            38..=40 => self.call(guard, held),
+            _ => self.first_lends(guard, held),
         };
         done.is_some()
     }
@@ -755,9 +826,8 @@ impl<'a> Body<'a> {
             _ => {
                 let one = self.place(held, true)?;
                 let other = self.place(held, true)?;
-                let (heads, tails) = self.toss(guard);
-                self.say(&heads, &format!("{name} : &~link := &~{one}"));
-                self.say(&tails, &format!("{name} : &~link := &~{other}"));
+                let which = self.one_of(guard, &one, &other);
+                self.say(guard, &format!("{name} : &~link := &~{which}"));
             }
         }
         for _ in 0..1 + self.rng.index(2) {
@@ -766,6 +836,237 @@ impl<'a> Body<'a> {
                 false => self.lead(guard, &format!("&~{name}"), true),
             }
         }
+        Some(())
+    }
+
+    /// A name for a borrow of one of two places, by a toss.
+    fn one_of(&mut self, guard: &str, one: &str, other: &str) -> String {
+        let name = self.name("r");
+        let (heads, tails) = self.toss(guard);
+        self.say(&heads, &format!("{name} : &~link := &~{one}"));
+        self.say(&tails, &format!("{name} : &~link := &~{other}"));
+        name
+    }
+
+    /// An operation that has no link, and may fault beside those that are
+    /// there.
+    fn jolt(&mut self, guard: &str) -> Option<()> {
+        match self.tasks && self.rng.chance(1, 2) {
+            true => {
+                let call = format!("{}()", self.word("tick"));
+                self.decide(guard, &call, "ok");
+            }
+            false => {
+                self.decide(guard, "jolt()", "done");
+            }
+        }
+        Some(())
+    }
+
+    /// Two links in a box, which may lie in a variant. They are led there, and
+    /// the host ends them.
+    fn box_of_two(&mut self, guard: &str, held: &mut Vec<Held>) -> Option<()> {
+        let a = self.take(held, What::Link)?;
+        let b = match self.take(held, What::Link) {
+            Some(link) => link,
+            None => self.dial(guard),
+        };
+        let boxed = self.name("b");
+        self.say(
+            guard,
+            &format!("~{boxed} : box⟨pair⟩ := box(pair {{{a}, {b}}})"),
+        );
+        let part = *self.rng.pick(&["a", "b"]);
+        self.lead(guard, &format!("&~{boxed}.{part}"), true);
+        if self.rng.chance(1, 2) {
+            self.look(guard, &format!("&{boxed}.{part}"), true);
+            self.decide(guard, &format!("scrap_box({boxed})"), "done");
+            return Some(());
+        }
+        let nest = self.name("s");
+        self.say(guard, &format!("~{nest} : nest := nest.more {{{boxed}}}"));
+        let lent = self.name("r");
+        let ways = format!("more {{{lent}}} │ none");
+        let site = self.decide(guard, &format!("nest(&~{nest})"), &ways);
+        let there = and(guard, &format!("{site}.more"));
+        self.lead(&there, &format!("&~{lent}.{part}"), true);
+        let all = self.name("b");
+        let ways = format!("more {{{all}}} │ none");
+        let site = self.decide(guard, &format!("nest({nest})"), &ways);
+        let there = and(guard, &format!("{site}.more"));
+        self.look(&there, &format!("&{all}.{part}"), true);
+        self.decide(&there, &format!("scrap_box({all})"), "done");
+        Some(())
+    }
+
+    /// A view with a borrow of a link, which is used, taken apart or passed
+    /// on.
+    fn lens(&mut self, guard: &str, held: &[Held]) -> Option<()> {
+        let place = self.place(held, true)?;
+        let known = self.known.iter();
+        let known = known.filter(|one| one.shape == Shape::Lens).cloned();
+        let known: Vec<Signature> = known.collect();
+        if !known.is_empty() && self.rng.chance(2, 3) {
+            let one = self.rng.pick(&known).clone();
+            self.invoke(guard, &one, &format!("lens {{1, &~{place}}}"), "ok");
+            return Some(());
+        }
+        let lens = self.name("lens");
+        self.say(guard, &format!("{lens} : lens := lens {{1, &~{place}}}"));
+        if self.rng.chance(1, 2) {
+            self.lead(guard, &format!("&~{lens}.at"), true);
+            return Some(());
+        }
+        let (n, at) = (self.name("n"), self.name("r"));
+        self.say(guard, &format!("lens {{{n}, {at}}} := {lens}"));
+        self.lead(guard, &format!("&~{at}"), true);
+        Some(())
+    }
+
+    /// The vector `name` is the block's now.
+    fn keep_shelf(&mut self, guard: &str, held: &mut Vec<Held>, name: &str) {
+        let shelf = self.name("v");
+        self.say(guard, &format!("~{shelf} : [link] := {name}"));
+        held.push(Held {
+            name: shelf,
+            what: What::Shelf,
+            leads: true,
+            owned: true,
+            free: true,
+        });
+    }
+
+    /// A vector as a part of a struct.
+    fn crate_of(&mut self, guard: &str, held: &mut Vec<Held>) -> Option<()> {
+        let link = self.take(held, What::Link)?;
+        let (whole, n, all) = (self.name("c"), self.name("n"), self.name("v"));
+        self.say(guard, &format!("{whole} : crate := crate {{1, [{link}]}}"));
+        self.say(guard, &format!("crate {{{n}, {all}}} := {whole}"));
+        self.keep_shelf(guard, held, &all);
+        Some(())
+    }
+
+    /// The host is given a vector and gives one back.
+    fn sort(&mut self, guard: &str, held: &mut Vec<Held>) -> Option<()> {
+        let given = match self.take(held, What::Shelf) {
+            Some(shelf) => shelf,
+            None => format!("[{}]", self.take(held, What::Link)?),
+        };
+        let all = self.name("v");
+        let ways = format!("sorted {{{all}}}");
+        self.decide(guard, &format!("sort({given})"), &ways);
+        self.keep_shelf(guard, held, &all);
+        Some(())
+    }
+
+    /// The first link of a vector, which an operation lends.
+    fn ahead(&mut self, guard: &str, held: &mut Vec<Held>) -> Option<()> {
+        let is_shelf = |one: &Held| one.what == What::Shelf && one.leads;
+        let at = match self.find(held, is_shelf) {
+            Some(at) => at,
+            None => {
+                self.shelf(guard, held)?;
+                self.find(held, is_shelf)?
+            }
+        };
+        let shelf = held[at].name.clone();
+        let site = self.name("t");
+        self.say(guard, &format!("{site} : ? len({shelf}) > 0"));
+        let there = and(guard, &format!("{site}.true"));
+        let link = self.name("r");
+        let ways = format!("one {{{link}}}");
+        if self.rng.chance(1, 4) {
+            let range = *self.rng.pick(&["[0..1]", ""]);
+            self.decide(&there, &format!("face(&{shelf}{range})"), &ways);
+            self.look(&there, &link, true);
+            return Some(());
+        }
+        let known = self.known.iter();
+        let known = known.filter(|one| one.shape == Shape::Ahead);
+        let mut names: Vec<String> = known.map(|one| one.name.clone()).collect();
+        names.push("front".to_string());
+        let name = self.rng.pick(&names).clone();
+        self.decide(&there, &format!("{name}(&~{shelf})"), &ways);
+        self.lead(&there, &format!("&~{link}"), true);
+        if self.rng.chance(1, 2) {
+            self.look(&there, &format!("&{link}"), true);
+        }
+        Some(())
+    }
+
+    /// A borrow of a link in a vector by a second name.
+    fn window(&mut self, guard: &str, held: &mut Vec<Held>) -> Option<()> {
+        let at = self.find(held, |one| one.what == What::Shelf && one.leads)?;
+        let shelf = held[at].name.clone();
+        let (site, one, other) = (self.name("t"), self.name("r"), self.name("r"));
+        self.say(guard, &format!("{site} : ? len({shelf}) > 0"));
+        let there = and(guard, &format!("{site}.true"));
+        self.say(&there, &format!("{one} : &~link := &~{shelf}[0]"));
+        if self.rng.chance(1, 2) {
+            self.lead(&there, &format!("&~{one}"), true);
+        }
+        self.say(&there, &format!("{other} : &~link := &~{one}"));
+        self.lead(&there, &format!("&~{other}"), true);
+        self.look(&there, &format!("&{shelf}[0]"), true);
+        Some(())
+    }
+
+    /// A loop with two borrows that change places, of which one leaves it.
+    fn follow_two(&mut self, guard: &str, held: &[Held]) -> Option<()> {
+        if self.is_deep() {
+            return None;
+        }
+        let one = self.place(held, true)?;
+        let other = self.place(held, true).filter(|other| *other != one)?;
+        let (site, turn, n) = (self.name("x"), self.name("turn"), self.name("n"));
+        let (a, b, out) = (self.name("r"), self.name("r"), self.name("r"));
+        let count = 1 + self.rng.index(3);
+        let opens = format!(
+            "{site} : ↻ {turn}({a}: &~link := &~{one}, {b}: &~link := &~{other}, {n}: u8 := {count})"
+        );
+        self.nested(guard, &opens, &format!(" ▸ out {{{out}}}"), |body| {
+            let zero = body.name("z");
+            body.say("⊤", &format!("{zero} : ? {n} = 0"));
+            body.say(&format!("{zero}.true"), &format!("□ out {{&~{a}}}"));
+            body.lead("⊤", &format!("&~{a}"), true);
+            body.say("⊤", &format!("↑ {turn}(&~{b}, &~{a}, {n} - 1)"));
+        });
+        self.lead(guard, &format!("&~{out}"), true);
+        Some(())
+    }
+
+    /// A shared borrow that the body was given, by another name.
+    fn other_name(&mut self, guard: &str, held: &[Held]) -> Option<()> {
+        let is = |one: &Held| one.what == What::Link && !one.owned && !one.leads;
+        let given = is(&held.first()?.clone()) && self.signature.shape == Shape::Look;
+        if !given {
+            return None;
+        }
+        let name = self.name("r");
+        self.say(guard, &format!("{name} : &link := {}", held[0].name));
+        self.look(guard, &name, true);
+        Some(())
+    }
+
+    /// Several operations at once, of which one may lend one of two links.
+    fn first_lends(&mut self, guard: &str, held: &mut [Held]) -> Option<()> {
+        if !self.signature.is_async {
+            return None;
+        }
+        let pair = self.find(held, |one| one.what == What::Pair && one.leads)?;
+        let pair = held[pair].name.clone();
+        let mut rest = held.to_vec();
+        rest.retain(|one| one.name != pair);
+        let other = self.place(&rest, true)?;
+        let (a, b, form) = (self.name("d"), self.name("d"), self.name("d"));
+        let link = self.name("r");
+        let operands =
+            format!("{{ {a} : choose(&~{pair}) ▸ one {{{link}}} {b} : ask(&~{other}) ▸ got }}");
+        let command = format!("{form} : Δ await first {operands} ▸ cancelled");
+        self.say(guard, &command);
+        let there = and(guard, &format!("{a}.one"));
+        self.lead(&there, &format!("&~{link}"), true);
+        self.look(&there, &format!("&{pair}.a"), true);
         Some(())
     }
 
@@ -967,9 +1268,17 @@ impl<'a> Body<'a> {
                 self.invoke(guard, &one, &format!("{link}, &~{shelf}"), "kept");
             }
             Shape::Choose => return self.borrow(guard, held),
-            Shape::Both | Shape::Shelf => {
+            Shape::Lens => return self.lens(guard, held),
+            Shape::Ahead => return self.ahead(guard, held),
+            Shape::Pack => {
+                let all = self.name("v");
+                self.invoke(guard, &one, "", &format!("packed {{{all}}}"));
+                self.keep_shelf(guard, held, &all);
+            }
+            Shape::Both | Shape::Shelf | Shape::Drawer => {
                 let what = match one.shape {
                     Shape::Both => What::Pair,
+                    Shape::Drawer => What::Drawer,
                     _ => What::Shelf,
                 };
                 let at = self.find(held, |one| one.what == what && one.leads)?;
@@ -1115,6 +1424,10 @@ impl<'a> Body<'a> {
         let (site, turn) = (self.name("x"), self.name("turn"));
         let opens = format!("{site} : ↻ {turn}()");
         self.nested(guard, &opens, " ▸ over", |body| {
+            // What a fault has left is looked at when the work begins again.
+            if body.rng.chance(1, 2) {
+                body.look_at_one("⊤", held);
+            }
             let (heads, _) = body.toss("⊤");
             body.say(&heads, "□ over");
             let steps = body.rng.index(3);
@@ -1134,6 +1447,9 @@ impl<'a> Body<'a> {
             }
             body.nested("⊤", &format!("{work} : boundary"), "", |body| {
                 let steps = 1 + body.rng.index(3);
+                if body.rng.chance(1, 3) {
+                    body.tasks("⊤", &mut body.lent_to_block(held));
+                }
                 body.block("⊤", held, Vec::new(), steps);
                 if care.is_some() {
                     body.say("⊤", "fault \"x\"");
@@ -1175,8 +1491,8 @@ impl<'a> Body<'a> {
             return None;
         }
         let is_member = |one: &&Signature| {
-            let is_other = matches!(one.shape, Shape::Entry | Shape::Guard | Shape::Keep);
-            one.is_async && !is_other
+            use Shape::{Both, Lend, Look, Make, Pass, Shelf};
+            one.is_async && matches!(one.shape, Lend | Look | Pass | Both | Shelf | Make)
         };
         let members: Vec<Signature> = self.known.iter().filter(is_member).cloned().collect();
         if members.is_empty() {
@@ -1194,10 +1510,19 @@ impl<'a> Body<'a> {
                     let Some(place) = self.place(&rest, true) else {
                         break;
                     };
-                    let of = place.split('.').next().expect("a name").to_string();
-                    rest.retain(|one| one.name != of);
+                    let mut lent = place.clone();
+                    let other = self.place(&rest, true).filter(|other| *other != place);
+                    let of = |place: &str| place.split('.').next().expect("a name").to_string();
+                    let mut names = vec![of(&place)];
+                    if let Some(other) = other
+                        && self.rng.chance(1, 3)
+                    {
+                        lent = self.one_of(guard, &place, &other);
+                        names.push(of(&other));
+                    }
+                    rest.retain(|one| !names.contains(&one.name));
                     let counts = if one.counts { ", 1" } else { "" };
-                    given.push(format!("&~{place}{counts}"));
+                    given.push(format!("&~{lent}{counts}"));
                 }
                 Shape::Look => {
                     let Some(place) = self.place(&rest, false) else {
@@ -1243,6 +1568,10 @@ impl<'a> Body<'a> {
         let sealed = std::mem::replace(&mut self.sealed, Sealed::Set);
         let steps = self.rng.index(3);
         self.block(guard, &rest, Vec::new(), steps);
+        if self.rng.chance(1, 4) {
+            let (heads, _) = self.toss(guard);
+            self.say(&heads, "fault \"x\"");
+        }
         if self.rng.chance(1, 5) {
             self.say(guard, &format!("cancel {jobs}"));
         }

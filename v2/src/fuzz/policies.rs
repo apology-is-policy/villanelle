@@ -381,9 +381,29 @@ impl Drawn {
     /// the controls at which a run can begin. Nothing where no operation is
     /// given a resource.
     fn draw_kept(rng: &mut Rng, program: &Program) -> Option<(Self, BTreeSet<ControlId>)> {
+        let (closed, templates) = closing::closed_with_templates(program);
+        let under: Vec<Under> = (0..closed.controls.len())
+            .map(|id| Under::of(&closed, id))
+            .collect();
+        let mut begins = Vec::new();
+        for (id, control) in program.controls.iter().enumerate() {
+            let mut above = under.iter().enumerate();
+            let is_entry = control.body.is_some()
+                && !control.takes_callable()
+                && above.all(|(above, runs)| {
+                    !runs.controls.contains(&id) || under[id].controls.contains(&above)
+                });
+            if is_entry {
+                begins.push(id);
+            }
+        }
+        // A line for an operation that nothing runs says nothing.
+        let runs = |id: &ControlId| under[*id].controls.iter().map(|id| templates[*id]);
+        let run: BTreeSet<ControlId> = begins.iter().flat_map(runs).collect();
         let mut candidates = Vec::new();
         for (id, resource) in program.resources.iter().enumerate() {
             let controls = program.controls.iter().enumerate();
+            let controls = controls.filter(|(of, _)| run.contains(of));
             let events = controls.filter_map(|(of, control)| Some((of, given(rng, control, id)?)));
             let events: Vec<(ControlId, Event)> = events.collect();
             if !events.is_empty() {
@@ -401,25 +421,23 @@ impl Drawn {
         }
         let (resource, mut events) = candidates.swap_remove(rng.index(candidates.len()));
         while events.len() > 5 || events.len() > 2 && rng.chance(1, 5) {
-            events.remove(rng.index(events.len()));
+            // The host's operations are many, and one that the program defines
+            // has a body with steps of its own.
+            let of_host = |(id, _): &(ControlId, Event)| program.controls[*id].body.is_none();
+            let of_host = (0..events.len()).filter(|at| of_host(&events[*at]));
+            let of_host: Vec<usize> = of_host.collect();
+            let at = match !of_host.is_empty() && rng.chance(2, 3) {
+                true => *rng.pick(&of_host),
+                false => rng.index(events.len()),
+            };
+            events.remove(at);
         }
 
-        let (closed, templates) = closing::closed_with_templates(program);
-        let under: Vec<Under> = (0..closed.controls.len())
-            .map(|id| Under::of(&closed, id))
-            .collect();
         let named: BTreeSet<ControlId> = events.iter().map(|(id, _)| *id).collect();
         let mut entries = BTreeSet::new();
         let (mut tasks, mut spawns) = (false, false);
-        for (id, control) in program.controls.iter().enumerate() {
-            let mut above = under.iter().enumerate();
-            let is_entry = control.body.is_some()
-                && !control.takes_callable()
-                && above.all(|(above, runs)| {
-                    !runs.controls.contains(&id) || under[id].controls.contains(&above)
-                });
-            let mut runs = under[id].controls.iter().map(|id| templates[*id]);
-            if is_entry && runs.any(|id| named.contains(&id)) {
+        for id in begins {
+            if runs(&id).any(|id| named.contains(&id)) {
                 entries.insert(id);
                 tasks |= under[id].tasks;
                 spawns |= under[id].spawns;
