@@ -780,9 +780,13 @@ fn pl5_the_fault_of_a_member_arrives_at_an_async_boundary() {
     refused(F_SEALED, &guarded(&marks, &body, UNDO), "f:23");
     let waits = job.clone() + &boundary(&[TOCK], nothing);
     accepted(F_SEALED, &guarded(&waits, &body, UNDO));
-    // It arrives while the work of the boundary waits, and not after it alone.
-    let both = job + &boundary(&[MARK, TOCK, UNDO], nothing);
-    refused(F_ONE_IN, &guarded(&both, &body, MARK), "f:24");
+    // It arrives while the work of the boundary waits, and not after it alone:
+    // once the work has marked, no turn leads back.
+    let later = job.clone() + &boundary(&[TOCK, MARK], nothing);
+    refused(F_STARTED, &guarded(&later, &body, UNDO), "f:23");
+    let before = [&jobs, SPAWN, MARK, supervise, DRAIN];
+    let waits = job + &boundary(&[TOCK], nothing);
+    accepted(F_STARTED, &guarded(&waits, &before, UNDO));
 }
 
 /// A server: it takes a request, spawns a member for it, and goes round until
