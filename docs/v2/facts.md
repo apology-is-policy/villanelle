@@ -933,8 +933,8 @@ one growing set.
   since the day after, and its kernel has both.
 
   *A policy that a type of resource keeps* ([PL7]) has a certificate of its
-  own kind. The question is the policy and, for each body that the program runs,
-  a **flow**: the followed places of the body, with the block whose end ends
+  own kind. The question is the policy and, for each body of the program, run or
+  not, a **flow**: the followed places of the body, with the block whose end ends
   each; the followed places of its parameters, in order; the bodies that it
   enters; and for each statement that matters its guard and the moves of its
   operands from place to place, and what it does. An operation has what it is
@@ -1800,3 +1800,7 @@ it.
     what a flow is, what the table has, and what the kernel finds itself: the
     controls at which a program can begin, and the bodies into which a resource
     comes from outside (oracle, section 16.685).
+57. **26 December 2026, [V6]: the flows of all bodies.** The question had those
+    of the bodies that are run. So the checker had decided which these are, and
+    the kernel could not find out that it was wrong. It has every body now, and
+    the kernel decides (oracle, section 16.687).

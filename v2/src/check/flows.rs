@@ -785,6 +785,10 @@ impl<'a> Writer<'a> {
     /// Where a resource comes from that is this part of a value, which is
     /// consumed.
     fn source(&mut self, value: &Expr, path: &[Part]) -> Option<From> {
+        // A decision takes the value in a box apart, which is in a store.
+        if !path.is_empty() && matches!(value.ty(), Type::Box(_)) {
+            return Some(From::Store);
+        }
         match (value, path.split_first()) {
             (Expr::Struct(_, fields, _), Some((Part::Field(at), rest))) => {
                 self.source(&fields[*at], rest)

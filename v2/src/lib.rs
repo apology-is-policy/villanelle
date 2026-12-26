@@ -61,6 +61,7 @@ pub mod syntax;
 pub mod terms;
 pub mod text;
 pub mod typed;
+pub mod ways;
 
 /// Reads and resolves a program in the core text form.
 pub fn load(source: &str) -> Result<typed::Program, String> {

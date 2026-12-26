@@ -2668,7 +2668,8 @@ them.
   *Stores.* The program has one set of states for all stores of `R`. It has
   each state in which a resource is put into one, and each in which one is while
   it is lent from there. What is taken out of a store, or lent from it, can be
-  in each of them (the author's choice of 25 December 2026).
+  in each of them (the author's choice of 25 December 2026). A decision that
+  takes the variant in a box apart takes its payload out of a store.
 
   *Borrows.* A borrow and the place that it borrows have one state, as they
   have one value ([N5]). A name of borrow type **refers to** each place that a
@@ -2731,9 +2732,11 @@ them.
 
   *Where a program begins.* A control is an **entry** for `p` where every
   control that calls, awaits, runs or spawns it, directly or through others, is
-  also reached from it so. So a control that nothing names is one. What
-  the host gives to an entry is in the first state, in its stores too. Every
-  body of the program that is run at all is run from an entry.
+  also reached from it so. So a control that nothing names is one. A named
+  boundary is no control. What one runs is run by the controls that supervise
+  it, and by nobody where there are none. What the host gives to an entry is in
+  the first state, in its stores too. Every body of the program that is run at
+  all is run from an entry.
 
   The obligations are those of [PL6] for the beginning and the completion of
   an operation, for each state of the resource that it is given.
@@ -3492,3 +3495,4 @@ and what asked for it:
 | 26 December 2026 | [PL6] says that a refusal names the pairs of `Wₛ` and `Wᵣ` that it rests on. | A refusal under tasks named a state that nothing in the body leads to, and not who did (oracle 16.679). |
 | 26 December 2026 | [PL7] is written anew. It has the states in which a stop leaves what a task was lent; the first state for what the host gives back; the places that a borrow may refer to; a refusal where a control that a line names has put its resource into a store; no reading of a silent control from its signature; and the controls at which a program can begin, which section 8 names too. The payload of a variant, of a captured outcome and of a member that is done is followed and is no store. | Read again before it was built, against sections 6.3 to 6.13, the first version accepted policies that a run breaks, or did not say which state a resource is in. `v2/tests/policy_resources.rs` has a program for each case (oracle 16.683). |
 | 26 December 2026 | [E-Begin] and [E-Step] say that the entry is no operation. | No statement names the entry, so by [E-Begin] it does not begin for a policy, and the clauses did not say whether it ends for one. The oracle asked nothing when an entry began and took a step of the policy of a resource when it ended (oracle 16.686). |
+| 26 December 2026 | [PL7] says of a named boundary that it is no control where it says at which controls a program begins, and that a decision takes what is in a box out of a store. | The checker and the kernel took a boundary that nothing supervises for one that calls. A control that such a boundary alone names was then no entry, and its body was not looked at (oracle 16.687). |

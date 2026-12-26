@@ -50,7 +50,7 @@ struct Bodies<'a> {
     /// The controls at which the program can begin.
     entries: Vec<usize>,
     /// The bodies that are run from one of these, and into which a resource
-    /// comes from outside.
+    /// comes from outside. The question has those that are never run too.
     makes: Vec<usize>,
 }
 
@@ -70,13 +70,15 @@ impl<'a> Bodies<'a> {
             .keys()
             .map(|&body| (body, below(flows, body)))
             .collect();
-        // Whoever runs an entry is run from it too.
-        let is_entry = |body: &usize| {
-            let mut above = below.iter().filter(|(_, runs)| runs.contains(body));
-            above.all(|(above, _)| below[body].contains(above))
-        };
+        // A control that runs an entry is run from it too. A boundary that runs
+        // one says nothing: it may never be supervised.
         let controls = flows.iter().filter(|(_, flow)| flow.kind == Kind::Control);
-        let entries: Vec<usize> = controls.map(|(body, _)| *body).filter(is_entry).collect();
+        let controls: Vec<usize> = controls.map(|(body, _)| *body).collect();
+        let is_entry = |body: &usize| {
+            let mut above = controls.iter().filter(|above| below[above].contains(body));
+            above.all(|above| below[body].contains(above))
+        };
+        let entries: Vec<usize> = controls.iter().copied().filter(is_entry).collect();
         let is_run = |body: &usize| {
             entries.contains(body) || entries.iter().any(|entry| below[entry].contains(body))
         };

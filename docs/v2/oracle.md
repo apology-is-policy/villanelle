@@ -50,6 +50,7 @@ can be read on its own. Nothing in it is built for speed.
 | `erased` | Section 9 of the core ([R1] to [R3]): machine-word slots, wrapping arithmetic and one bit for each atom a selector mentions |
 | `differential` | Theorem 3 tested run by run: where the oracle is not stuck, the erased run with the host's answers replayed gives the same observation |
 | `host` | Hosts for extern controls (section 5): `Script`, `Arithmetic` and `Seeded` |
+| `ways` | A host that asks at each point which way to go on: `tests/every_run` takes every way in turn, and the campaign of policies draws them (section 16.688) |
 | `script` | The directives that state runs beside a program (section 6) |
 | `rng` | A seeded SplitMix64 generator and stateless word mixer |
 | `generate` | Core programs as `syntax::Program` trees (`valid`, one fixed program with seeded choices, and `free`, random), and a counter for the 61 constructs of the slice (section 8) |
@@ -25699,3 +25700,21 @@ entry in both clauses. For a policy that is required of a control there was no d
 
 `policy_runs.rs` has the test `no_policy_sees_the_entry_begin_or_end`. It runs an entry that exits and one that faults, under policies that forbid it to begin and to end, and then the same control
 where a statement calls it, where it calls itself, where `run` starts it and as a member of a set. There each policy is broken, at the place where it was.
+
+### 16.687 Where a program begins, and what is in a box, 26 December 2026
+
+The campaign of section 16.688 found two faults in the check of [PL7]. Neither was ever on `main`.
+
+*A program that a run breaks was accepted.* [PL7] calls a control an entry unless a control that is not reached from it names it. A named boundary is no control. In the program that was found,
+a boundary calls `c1` and nothing supervises the boundary. The search took the boundary for a caller, so `c1` was no entry. Nobody else gives `c1` a link, so its body was not looked at at all.
+The kernel had the same mistake, in code of its own. It could not have found the one of the search either: the certificate had the flows of the bodies that are run, and which these are
+the search had decided.
+
+Both ask controls alone now. The certificate has the flow of every body ([V6]), so that the kernel's answer does not rest on the one of the search. `policy_resources.rs` has the program in
+`a_program_begins_where_nobody_calls`: the oracle runs `talks` from the host, and the kernel refuses the certificate without its beginning. A test that asked for the certificate to have only the
+bodies that are run was wrong with that, and asks now that it has every body and begins in those that are run (`a_certificate_has_every_body_and_begins_where_one_is_run`).
+
+*The checker panicked.* A decision takes the variant in a box apart (`Δ slot(b)` for `b : box⟨slot⟩`). The flow of the body looked for the payload in the fields of the name `b`, and a box has none: what
+it holds is in a store. `a_store_has_the_states_of_all_that_is_put_in_one` has three programs with a box more.
+
+The host of `tests/every_run`, which takes every way in turn, gave its half that answers to the crate (`ways.rs`), since the campaign needs the same host.

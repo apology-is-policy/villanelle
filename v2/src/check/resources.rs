@@ -86,7 +86,7 @@ struct Check<'f, 'p> {
 /// finds to the rule ([V6]).
 pub(super) fn check_all(
     judge: &mut Judge,
-    mut flows: Flows,
+    flows: Flows,
     resource: ResourceId,
 ) -> Result<Followed, Error> {
     let program = judge.program;
@@ -96,7 +96,7 @@ pub(super) fn check_all(
     for &policy in keeps {
         proofs.push(check(judge, &flows, (&entries, &run), resource, policy)?);
     }
-    flows.bodies.retain(|body, _| run.contains(body));
+    // The kernel is given every body, and finds itself which are run.
     let followed = Followed {
         resource: name.clone(),
         flows: flows.bodies,
@@ -193,9 +193,10 @@ fn makes(flows: &Flows) -> BTreeSet<usize> {
     bodies.map(|(body, _)| *body).collect()
 }
 
-/// The controls at which a program can begin: every one from which a body
-/// can be reached that enters it is reached from it. And the bodies that are
-/// run from one of them. A boundary that nothing supervises does not run.
+/// The controls at which a program can begin: every control that runs one,
+/// itself or through others, is run from it too. And the bodies that are run
+/// from one of them. A boundary that no control supervises is never run, and
+/// what it names can still be where the program begins.
 fn entries(flows: &Flows, controls: ControlId) -> (Vec<usize>, BTreeSet<usize>) {
     let reached: BTreeMap<usize, BTreeSet<usize>> = flows
         .bodies
@@ -213,7 +214,8 @@ fn entries(flows: &Flows, controls: ControlId) -> (Vec<usize>, BTreeSet<usize>) 
         .collect();
     let mut entries = Vec::new();
     for (body, below) in reached.range(..controls) {
-        let mut above = reached.iter().filter(|(_, below)| below.contains(body));
+        let above = reached.range(..controls);
+        let mut above = above.filter(|(_, below)| below.contains(body));
         if above.all(|(above, _)| below.contains(above)) {
             entries.push(*body);
         }

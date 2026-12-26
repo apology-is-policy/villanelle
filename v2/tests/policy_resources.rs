@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use villanelle_v2::bdd::{self, Bdd, Formula};
 use villanelle_v2::check::{self, CheckedProgram, Error};
 use villanelle_v2::flow::{Act, Followed};
+use villanelle_v2::oracle::Value;
 use villanelle_v2::{certificate, load};
 
 /// What the host of these programs offers. `pull` leads a link to and fro,
@@ -76,6 +77,16 @@ fn stuck(policy: &str, code: &str) -> BTreeSet<String> {
     let source = program(policy, code);
     let program = load(&source).unwrap_or_else(|error| panic!("{error}\n{code}"));
     every_run::stuck(&program, code)
+}
+
+/// What it says of those that begin at `entry`, which is given a link.
+#[track_caller]
+fn stuck_from(policy: &str, code: &str, entry: &str) -> BTreeSet<String> {
+    let source = program(policy, code);
+    let program = load(&source).unwrap_or_else(|error| panic!("{error}\n{code}"));
+    let (ty, name) = (0, "link".to_string());
+    let link = Value::Resource { ty, name, id: 7 };
+    every_run::stuck_from(&program, entry, &[link], code)
 }
 
 /// Some run breaks the policy, each that does for a reason that begins so. The
@@ -559,6 +570,18 @@ t.empty ▷ ■ ok
 t.full ▷ q : Δ probe(r) ▸ done
 ⊤ ▷ z : Δ scrap_slots(v) ▸ done
 ⊤ ▷ o2 : Δ dial() ▸ up {it}",
+        "⊤ ▷ b : box⟨slot⟩ := box(slot.full {l})
+⊤ ▷ t : Δ slot(b) ▸ full {it} │ free
+t.free ▷ ■ ok
+⊤ ▷ q : Δ probe(&it) ▸ done",
+        "⊤ ▷ t : Δ slot(box(slot.full {l})) ▸ full {it} │ free
+t.free ▷ ■ ok
+⊤ ▷ q : Δ probe(&it) ▸ done",
+        "⊤ ▷ b : box⟨slot⟩ := box(slot.full {l})
+⊤ ▷ t : Δ slot(&b) ▸ full {r} │ free
+t.full ▷ q : Δ probe(r) ▸ done
+⊤ ▷ t2 : Δ slot(b) ▸ full {it} │ free
+t2.free ▷ ■ ok",
         "⊤ ▷ ~m : u8 ⇀ link := ∅
 ⊤ ▷ u : Δ insert(&~m, 1, l) ▸ inserted │ replaced {old}
 u.replaced ▷ h2 : Δ hang_up(old) ▸ done
@@ -1200,6 +1223,35 @@ control talks(at: &~link) ■ {ok} uses net
         "{message}"
     );
 
+    // Who calls it is never run, since nobody supervises the boundary.
+    let unused = "\
+boundary unused(l: link) {
+  ⊤ ▷ ~mine : link := l
+  ⊤ ▷ b : Δ bump(&~mine) ▸ done
+  ⊤ ▷ t : Δ talks(&~mine) ▸ ok
+  ⊤ ▷ h : Δ hang_up(mine) ▸ done
+  ⊤ ▷ terminate
+} contingency (m : string) {
+  ⊤ ▷ escalate
+}
+";
+    let code = format!("{talks}{unused}{}", f("control", ""));
+    let why = "`read` begins in the state `new` of the policy `p` of `link#7`, which forbids it";
+    assert_eq!(
+        stuck_from(&policy, &code, "talks"),
+        [why.to_string()].into()
+    );
+    let (place, _) = refusal(&policy, &code, "PL6");
+    assert_eq!(place, "talks:2");
+    // The certificate has to begin there.
+    kept(ONCE, &code);
+    // With somebody who supervises it, it is asked for what it is given there.
+    let supervises = "⊤ ▷ o : Δ dial() ▸ up {first}\n⊤ ▷ supervise unused(first)";
+    kept(
+        &policy,
+        &format!("{talks}{unused}{}", f("control", supervises)),
+    );
+
     let each_other = "\
 control ping(at: &~link, n: u8) ■ {ok} uses net
   ⊤ ▷ z : ? n = 0
@@ -1602,10 +1654,11 @@ z.true ▷ spawn twice(&~l) into jobs
     kept(PULL, &format!("{TWICE}{}", f("async control", &member)));
 }
 
-/// The certificate speaks of the bodies that are run. A boundary that nothing
-/// supervises is not.
+/// The certificate has the flow of every body, since the kernel finds itself
+/// which are run. A boundary that nothing supervises is not, and nothing begins
+/// there.
 #[test]
-fn a_certificate_has_the_bodies_that_are_run() {
+fn a_certificate_has_every_body_and_begins_where_one_is_run() {
     let boundary = "\
 boundary b(l: link) {
   ⊤ ▷ h : Δ hang_up(l) ▸ done
@@ -1621,9 +1674,13 @@ boundary b(l: link) {
         );
         kept(READ, &code);
         let checked = verdict(READ, &code).expect("accepted");
-        checked.policies.followed[0].flows.len()
+        let followed = &checked.policies.followed[0];
+        let begins = followed.proofs[0].table.beginnings.iter();
+        let begins: BTreeSet<usize> = begins.map(|one| one.body).collect();
+        (followed.flows.len(), begins.len())
     };
-    assert_eq!((bodies(HANG_UP), bodies("⊤ ▷ supervise b(l)")), (1, 3));
+    let unused = bodies(HANG_UP);
+    assert_eq!((unused, bodies("⊤ ▷ supervise b(l)")), ((3, 1), (3, 2)));
 }
 
 /// The states of the stores grow from walk to walk: each time that the link
