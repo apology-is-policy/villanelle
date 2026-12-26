@@ -25772,7 +25772,8 @@ Policy 5 of [the page](policies.md) stands in `transport.rails`, and `queue_conn
 accepts the port with it, as the page derived by hand.
 
 **What changed in the port.** `queue_read` and `queue_write` lead the connection, so they take `&~queue_connection`, and so do the eight controls that pass it on to them
-([W21]). `queue_hangup` leads it nowhere, and keeps its shared borrow. The compiled host is the same. Of the port's test programs eight lend a connection that they are given by value. A
+([W21]). `queue_hangup` leads it nowhere, and keeps its shared borrow. The compiled host is the same. The generated header has `void **` for the connection
+now, so six C tests of the host lend it as a plain pointer. Of the port's test programs eight lend a connection that they are given by value. A
 parameter cannot be lent exclusively ([W4]), so each binds it to another name first.
 
 | The check of `server.rails` | Theory checks | Certificates |
@@ -25785,3 +25786,25 @@ is refused with the policy, and the two edits of `transport.send` are accepted w
 
 Policy 2, for a connection of the settings server, needs more than a change from `&` to `&~`. The connection is a parameter that the boundary `request` retains, and its work would have to lend it exclusively. The
 boundary cannot bind it to another name, since the contingency gets the retained parameters alone.
+
+### 16.691 More of the rule in the campaign of links, 26 December 2026
+
+Faults were planted in the parts of [PL7] that no test and no campaign noticed (section 16.692). For most of them the reports of the campaign did not change at all: no program that it writes gets to
+the rule. The programs about links (section 16.688) have more to do with one now:
+
+- a box with two links, by itself and in a variant, which is led there and taken apart;
+- a view with a borrow of a link, which is used, renamed, taken apart and passed on;
+- a struct with a vector, a vector that a control gives, one that the host gives back in another order, and a map that a control is lent;
+- an operation of the host, and a control, that lend a link of a vector; a borrow of one by a second name; and a loop with two borrows that change places;
+- `await first` with an operation that lends one of two links;
+- an operation without a link that may fault beside those that are there;
+- tasks in the work of a boundary, a task that is lent one link or another, and an owner that faults before its set is drained.
+
+The host puts a new resource into a vector that it gives, too (`ways.rs`). A policy has lines only for operations that the entry can get to. Before, a line could be for one that never ran.
+
+**Half of the programs have none of these.** When every program could have all of it, the campaign lost what it had. Where a link lies in a store or is one of two, the checker knows less of its
+state and accepts fewer policies. The tables of the accepted policies had one state that a boundary keeps in 120 programs, where the campaign before had 56 to 105 in each 500. With half of the programs plain they have 39 in 300
+programs, and 344 accepted policies forbid something. The faults in what a boundary keeps are for the plain half, and the others for the rest.
+
+`generated_policies.rs` names eight small programs that reach together every kind of entry that a table can have. They are other programs under the new generator, so eight were chosen
+anew, and what the test asks of them is what it asked before.
