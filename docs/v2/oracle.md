@@ -25863,3 +25863,14 @@ Of each refusal there is a run that is stuck, and a program that differs by the 
 | Claims in the contingency what the work knew of the value | [P1] | X7 |
 | Ends while a lock that it lent exclusively is still its own | [O5] | X5 |
 | Assigns over that lock | [O4] | X5 |
+
+### 16.694 Marked parameters in generated programs, 26 December 2026
+
+Both generators mark parameters of named boundaries. Whether a declaration has marks is drawn from a source of its own, so that a program without one is what it was before.
+
+- The programs of the slices mark each parameter in two of three cases in half of the declarations. The work and the contingency then assign it and lend it exclusively as any other mutable name.
+- The programs about links (section 16.688) mark each of the two parameters in half of them. What is marked is led by the work, and is replaced there by another link before or after the other steps. The contingency leads it by a
+  new operation of the host, `mend`, and replaces it too.
+
+`a_fault_of_the_host_breaks_a_policy` names programs by their seeds, and the first of them has a mark now. Its policies no longer have one that a fault of the host alone breaks. To find another, the step `fault → ⊥` was taken out of
+the checker and out of the kernel, and seeds 1 to 130 of the slices 2, 3 and 4 were tried. Two of the 390 noticed it, both of slice 4, and seed 115 has the place of the old one.
