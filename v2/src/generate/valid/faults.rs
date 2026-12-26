@@ -998,6 +998,7 @@ impl Generator<'_> {
             is_async: false,
             name,
             parameters: params.iter().map(|(n, ty)| parameter(n, ty)).collect(),
+            mutable: Vec::new(),
             retains,
             body: body.statements,
             message,

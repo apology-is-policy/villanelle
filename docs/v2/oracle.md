@@ -114,7 +114,7 @@ Declaration ::= [pub] function Closed Params [⊢ Expr] : Type := Expr
               | [pub] [copy | view] struct Closed { Field,* }
               | [pub] [copy] variant Closed { name [{ Field,* }] (│ name [{ Field,* }])* }
               | [pub] outcome name Contract
-              | [async] boundary name Params [retains name,⁺] { Statement* }
+              | [async] boundary name ( ([~] Field),* ) [retains name,⁺] { Statement* }
                     contingency ( name [: string] ) { Statement* }
 State       ::= name { Rule* }
 Rule        ::= Event → ⊥ | Event ▸ Step (│ Step)* | uses Effect → ⊥ | ■ [name] → ⊥
@@ -25838,3 +25838,28 @@ round without the parameter. The program has a loop that owns its link now.
 
 Four of the 40 need no test, since they let nothing through. One only refuses more. A box is taken apart by a decision alone, so the rule for one that is moved out of is never met. What a named
 boundary stores cannot outlive it. The fourth leaves the state in which a member ended out of what a fault finds, and the `spawn` has written that state at the owner's name too.
+
+### 16.693 A parameter of a boundary that can be lent exclusively, 26 December 2026
+
+A parameter of a named boundary may be marked `~` ([W4], [E-Supervise], [F6]; [G12] in Rails). It is mutable in the work, and in the contingency where it is retained: either may lend it
+exclusively and assign it. The author chose the mark, for named boundaries alone. That a marked parameter can be assigned too is this document's. `~` says so of every other name, and a second
+meaning for one position would have to be learned.
+
+**What the code needed.** The two readers take the mark, the formatter and the printed core write it, and `resolve` declares the name as mutable in both bodies. Nothing else changed. The two
+semantics and compiled code keep a parameter in a place of its own, as they do a local. The checker versions a name at each write, whatever bound it, and gives the contingency fresh terms for what it
+retains, so no fact about a value that the work has changed gets there.
+
+**Tests** (`boundary_parameters.rs`, 13). `marked.core` and `waiting.core` have 21 runs, compared in the oracle, the erased semantics and compiled code at both widths, `-O0` and `-O2`. In them a control below the work,
+the host, and a member of a set of the work each write behind the exclusive borrow and then fault, and the contingency finds what they wrote. The work gives a resource away and has another before the next
+statement that may fault. A stopped owner releases what the boundary was given, and the contingency does not run. Without any one of the nine marks the program is not read.
+
+Of each refusal there is a run that is stuck, and a program that differs by the repair alone:
+
+| The program | Clause | The run |
+| --- | --- | --- |
+| Moves a retained name and faults | [F6] | X2 |
+| Assigns it again on one of two histories | [F6] | X2 |
+| Uses a borrow of a parameter that it has assigned since | [L3] | X4 |
+| Claims in the contingency what the work knew of the value | [P1] | X7 |
+| Ends while a lock that it lent exclusively is still its own | [O5] | X5 |
+| Assigns over that lock | [O4] | X5 |
