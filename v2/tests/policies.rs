@@ -561,19 +561,26 @@ fn an_expanded_program_has_no_policy() {
     assert!(read(&source).has_policies_in_force());
 }
 
-/// The kernel has no rule for the policy of a resource yet, and a program that
-/// needs one is refused by its name. The oracle holds it (`policy_runs.rs`).
+/// A policy that a type of resource keeps is in force, and has a certificate
+/// beside those of the entailments ([V6]).
 #[test]
-fn a_policy_without_a_rule_is_refused_by_name() {
-    let kept =
-        "`wire` keeps the policy `p`, and the kernel has no rule for the policies of resources yet";
+fn a_policy_that_a_resource_keeps_is_in_force() {
     let rest = "policy p(w: wire) { on {} } extern resource wire keeps p";
     let program = read(&format!("{HOST}{rest}\n"));
     assert!(program.has_policies_in_force(), "{rest}");
-    let error = check::check(&program).expect_err("no rule");
-    assert_eq!((error.clause, error.message.as_str()), ("PL7", kept));
-    let error = check::check_each(&program).expect_err("no rule");
-    assert_eq!((error.clause, error.message.as_str()), ("PL7", kept));
+    let checked = check::check(&program).expect("nothing breaks it");
+    let policed = &checked.policies;
+    let [followed] = &policed.followed[..] else {
+        panic!("one type of resource");
+    };
+    assert_eq!(
+        (followed.resource.as_str(), followed.proofs.len()),
+        ("wire", 1)
+    );
+    assert_eq!((policed.proofs.len(), policed.count()), (0, 1));
+    assert_eq!(checked.count(), checked.certificates.len() + 1);
+    let each = check::check_each(&program).expect("nothing breaks it");
+    assert!(each.iter().all(|(_, refused)| refused.is_none()));
 }
 
 /// A policy that nothing requires or keeps asks nothing.

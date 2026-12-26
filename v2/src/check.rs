@@ -220,8 +220,9 @@ pub struct CheckedProgram {
     pub certificates: Vec<Proved>,
     /// The solver of each body that was checked, as it was at the end.
     pub bodies: Vec<Solver>,
-    /// The certificate of each policy that is required of a control. The
-    /// entailments that it rests on are among `certificates`.
+    /// The certificate of each policy that is required of a control, or that a
+    /// type of resource keeps. The entailments that it rests on are among
+    /// `certificates`.
     pub policies: Policed,
     pub warnings: Vec<crate::surface::Warning>,
 }
@@ -251,9 +252,9 @@ impl CheckedProgram {
     }
 
     /// The number of certificates: one for each entailment, and one for each
-    /// policy of a control.
+    /// policy of a control or of a type of resource.
     pub fn count(&self) -> usize {
-        self.certificates.len() + self.policies.proofs.len()
+        self.certificates.len() + self.policies.count()
     }
 
     /// Proves from the definitions of the names each reading that took a
@@ -279,8 +280,7 @@ impl CheckedProgram {
                     certificate: &proved.certificate,
                 })
                 .collect();
-            let mut skeletons = self.policies.skeletons.values();
-            if !asked.is_empty() || skeletons.any(|skeleton| skeleton.tables == position) {
+            if !asked.is_empty() || self.policies.names(position) {
                 let tables = solver.query(crate::bdd::TRUE);
                 let policed = (&self.policies, position);
                 certificate::write_body(out, &tables, &solver.history_names, &asked, policed)?;
