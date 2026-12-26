@@ -49,7 +49,7 @@ int32_t vn2_complete_http_finish(struct vn2_wait_http_finish *r) {
 
 extern int32_t settings_http_reply_failure(const void *, void *, int32_t, int32_t, int32_t);
 
-int32_t vn2_ext_http_reply_failure(const void **connection, vn2_string *failure) {
+int32_t vn2_ext_http_reply_failure(void **connection, vn2_string *failure) {
     return settings_http_reply_failure(*connection, failure, VN2_HTTP_REPLY_FAILURE_SENT,
         VN2_HTTP_REPLY_FAILURE_UNAVAILABLE, VN2_HTTP_REPLY_FAILURE_FAILED);
 }

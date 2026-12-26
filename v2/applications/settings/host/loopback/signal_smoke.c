@@ -141,7 +141,7 @@ static void waiting_reader(int sig) {
             "selected reader returned cancellation");
     reap(child);
 
-    const void *borrow = pair.connection;
+    void *borrow = pair.connection;
     const vn2_string body = {"stopping", 8, 0}, media = {"text/plain; charset=utf-8", 25, 0},
                      allow = {0};
     vn2_string failed;
