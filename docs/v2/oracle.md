@@ -25685,5 +25685,5 @@ changes them: each change breaks one check of the kernel or of the reader.
 
 Then 72 faults were planted in the kernel, in the search and in the text, one at a time, and the tests did not notice 29. For most of them no program
 had an entry in its table that comes from this part of the rule alone, so its loss was not seen: what is made in a contingency and stored there, the states that something in a store has
-while a member has it, a second member's payload. `policy_resources.rs` has nine tests more for these. Two faults cannot be seen from outside: a search that does
-not ask the kernel is right as long as its tables are, and the state after a member's end is held for the place that was lent and again for its stand-in. A third was in a check that said nothing new, which is gone.
+while a member has it, a second member's payload. `policy_resources.rs` has nine tests more for these. One cannot be seen from outside: a search that does
+not ask the kernel is right as long as its tables are. Another was in a check that said nothing new, which is gone.

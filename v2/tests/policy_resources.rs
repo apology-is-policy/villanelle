@@ -1573,6 +1573,21 @@ fn a_table_has_no_more_than_happens() {
 ⊤ ▷ y : Δ scrap(v) ▸ done";
     kept(READ, &f("control", ends));
 
+    // Once a set is drained nothing stands for what it was lent.
+    let drained = format!(
+        "{DIAL}
+⊤ ▷ ~jobs : tasks⟨twice⟩ := tasks⟨twice⟩()
+⊤ ▷ spawn twice(&~l) into jobs
+{DRAIN}
+⊤ ▷ x : ↻ round(i : u8 := 2) {{
+  ⊤ ▷ e : ? i = 0
+  e.true ▷ □ out
+  ⊤ ▷ ↑ round(i - 1)
+}} ▸ out
+{HANG_UP}"
+    );
+    kept(PULL, &format!("{TWICE}{}", f("async control", &drained)));
+
     let never = "⊤ ▷ n : u8 := 3\n⊤ ▷ z : ? n = 0";
     let waits = format!("{DIAL}\n{never}\nz.true ▷ a : Δ await twice(&~l) ▸ ok\n{HANG_UP}");
     kept(PULL, &format!("{TWICE}{}", f("async control", &waits)));
@@ -1661,7 +1676,8 @@ control asks(shelf: &[link]) ⊢ len(shelf) > 0 ■ {ok} uses net
 }
 
 /// What the sets say where an async boundary is supervised is in the text,
-/// also where no other statement has the same formula.
+/// also where no other statement has the same formula: at each `await` here a
+/// third set is there on every history.
 #[test]
 fn the_text_has_what_the_sets_say_at_a_boundary() {
     let coin = "extern control coin() ■ {heads │ tails} uses net\n";
@@ -1689,11 +1705,17 @@ async boundary b() {
 a.heads ▷ ~jobs : tasks⟨looks⟩ := tasks⟨looks⟩()
 c.heads ▷ ~more : tasks⟨looks⟩ := tasks⟨looks⟩()
 ⊤ ▷ supervise b()
+⊤ ▷ ~last : tasks⟨looks⟩ := tasks⟨looks⟩()
+{}
 {}
 {}
 {HANG_UP}",
         guarded(one, "a.heads"),
-        guarded(&other, "c.heads")
+        guarded(&other, "c.heads"),
+        other
+            .replace("more", "last")
+            .replace("n2", "n3")
+            .replace("all2", "all3")
     );
     let looks =
         "async control looks() ■ {ok} uses net\n  ⊤ ▷ t : Δ await tick() ▸ ok\n  ⊤ ▷ ■ ok\n";
