@@ -2,10 +2,13 @@
 //! program is run in the oracle in every way (`every_run`).
 
 mod every_run;
+mod policy_tables;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+use villanelle_v2::bdd::{self, Bdd, Formula};
 use villanelle_v2::check::{self, CheckedProgram, Error};
-use villanelle_v2::load;
+use villanelle_v2::flow::{Act, Followed};
+use villanelle_v2::{certificate, load};
 
 /// What the host of these programs offers. `pull` leads a link to and fro,
 /// `use_up` once and for all, and `probe` asks in which state it is.
@@ -129,13 +132,87 @@ fn refusal(policy: &str, code: &str, clause: &str) -> (String, String) {
     (format!("{}:{line}", error.control), message.to_string())
 }
 
-/// No run breaks the policy, and the checker finds no reason to refuse it.
+/// No run breaks the policy, and the checker accepts it with a certificate that
+/// needs each of its entries.
 #[track_caller]
 fn kept(policy: &str, code: &str) {
     assert_eq!(stuck(policy, code), BTreeSet::new(), "{code}");
-    let error = verdict(policy, code).expect_err("the kernel has no rule yet");
-    let says = "the kernel has no rule for the policies of resources yet";
-    assert!(error.message.ends_with(says), "{error}\n{code}");
+    let checked = verdict(policy, code).unwrap_or_else(|error| panic!("{error}\n{code}"));
+    checked.revalidate().expect("valid certificates");
+    policy_tables::every_entry_is_needed(&checked, code);
+    let [followed] = &checked.policies.followed[..] else {
+        panic!("one type of resource\n{code}");
+    };
+    assert_eq!(
+        (followed.resource.as_str(), followed.proofs.len()),
+        ("link", 1)
+    );
+    reads_back(&checked);
+}
+
+/// The text of the certificates validates, and says what the checker found.
+#[track_caller]
+fn reads_back(checked: &CheckedProgram) {
+    let text = checked.certificate_text().expect("a text");
+    assert_eq!(certificate::validate(&text), Ok(checked.count()), "{text}");
+    let read = certificate::read(&text).expect("a text");
+    let [policed] = &read.policies[..] else {
+        panic!("one program\n{text}");
+    };
+    // Every formula of the two, body by body, in one diagram.
+    let mut one = Bdd::new();
+    let ours = in_one(&mut one, &checked.policies.followed[0], &|tables| {
+        &checked.bodies[tables].bdd
+    });
+    let theirs = in_one(&mut one, &policed.followed[0], &|tables| {
+        &read.bodies[tables].diagram
+    });
+    assert_eq!(ours, theirs, "{text}");
+}
+
+/// The flows and the tables with their formulas in the diagram `one`, where
+/// formulas are equivalent exactly when they are one node.
+fn in_one<'d>(one: &mut Bdd, of: &Followed, diagram: &dyn Fn(usize) -> &'d Bdd) -> Followed {
+    let mut out = of.clone();
+    for flow in out.flows.values_mut() {
+        let from = diagram(flow.tables);
+        for step in flow.blocks.iter_mut().flatten() {
+            step.guard = copy(one, from, step.guard);
+            let around = match &mut step.act {
+                Act::Await(_, _, around) => Some(around),
+                Act::Supervise { around, .. } => around.as_mut(),
+                _ => None,
+            };
+            if let Some(around) = around {
+                around.sets = copy(one, from, around.sets);
+                around.faults = copy(one, from, around.faults);
+            }
+        }
+    }
+    let beginnings = out.proofs.iter_mut();
+    for beginning in beginnings.flat_map(|proof| &mut proof.table.beginnings) {
+        let from = diagram(of.flows[&beginning.body].tables);
+        for histories in beginning.heads.values_mut().flat_map(BTreeMap::values_mut) {
+            *histories = copy(one, from, *histories);
+        }
+    }
+    for flow in out.flows.values_mut() {
+        flow.tables = 0;
+    }
+    out
+}
+
+/// Copies a formula of `from` into `into`.
+fn copy(into: &mut Bdd, from: &Bdd, formula: Formula) -> Formula {
+    if formula == bdd::FALSE || formula == bdd::TRUE {
+        return formula;
+    }
+    let node = from.node(formula);
+    let (low, high) = (copy(into, from, node.low), copy(into, from, node.high));
+    let test = into.variable(node.var);
+    let when = into.and(test, high);
+    let unless = into.minus(low, test);
+    into.or(when, unless)
 }
 
 const PROBE_IN_USED: &str = "`probe` begins in the state `used` of the policy `p` of `link#";
@@ -851,6 +928,102 @@ d.cancelled ▷ ■ ok
     broken(ONCE, &code, PROBE_IN_USED, "f:9");
 }
 
+/// [V6]: a resource is not asked for on a history that cannot happen, and the
+/// certificate rests on the proof of that.
+#[test]
+fn a_history_that_cannot_happen_asks_nothing() {
+    let code = |n: u8| {
+        let body = format!(
+            "{DIAL}
+⊤ ▷ n : u8 := {n}
+⊤ ▷ r : Δ read(&~l) ▸ done
+⊤ ▷ z : ? n = 0
+z.true ▷ q : Δ probe(&l) ▸ done
+{HANG_UP}"
+        );
+        f("control", &body)
+    };
+    broken(ONCE, &code(0), PROBE_IN_USED, "f:7");
+    kept(ONCE, &code(3));
+    let checked = verdict(ONCE, &code(3)).expect("accepted");
+    assert_eq!(policy_tables::rests_on_proofs(&checked), Some(true));
+}
+
+/// Reads `l`, and does `lends` in a boundary that begins the loop again after
+/// a fault, where `probe` asks for `l` first.
+fn once_more(before: &str, lends: &str) -> String {
+    f(
+        "async control",
+        &format!(
+            "{DIAL}{before}
+⊤ ▷ x : ↻ once() {{
+  ⊤ ▷ q : Δ probe(&l) ▸ done
+  ⊤ ▷ r : Δ read(&~l) ▸ done
+  ⊤ ▷ w : boundary {{
+    {lends}
+  }} contingency (m : string) {{
+    ⊤ ▷ recover ↑ once
+  }}
+  ⊤ ▷ □ over
+}} ▸ over
+{HANG_UP}"
+        ),
+    )
+}
+
+/// [E-First], [E-Fault]: an operand faults, and what another one was lent is
+/// as it was, since nothing completed for it.
+#[test]
+fn an_operand_faults_beside_the_one_that_has_the_link() {
+    let host = "\
+extern async control ask(from: &~link) ■ {got │ cancelled} uses net
+extern async control frail() ■ {ok │ cancelled} faults uses net
+";
+    let policy = |asked: &str| {
+        format!(
+            "\
+policy p(l: link) {{
+  new {{ read(l) ▸ done → used }}
+  used {{ ask(l) ▸ got → asked │ cancelled → asked{asked} }}
+  asked {{}}
+}}"
+        )
+    };
+    let lends = "⊤ ▷ d : Δ await first { a : ask(&~l) ▸ got b : frail() ▸ ok } ▸ cancelled";
+    let code = format!("{host}{}", once_more("", lends));
+    broken(&policy(" probe(l) → ⊥"), &code, PROBE_IN_USED, "f:7");
+    kept(&policy(""), &code);
+}
+
+/// [PL7]: an operation faults that was lent one of two places, and the other
+/// one is as it was.
+#[test]
+fn an_operation_faults_with_a_borrow_of_one_of_two_places() {
+    let coin = "extern control coin() ■ {heads │ tails} uses net\n";
+    let before = "
+⊤ ▷ o2 : Δ dial() ▸ up {second}
+⊤ ▷ ~k : link := second
+⊤ ▷ b : Δ coin() ▸ heads │ tails";
+    let lends = "b.heads ▷ z := &~l
+    b.tails ▷ z := &~k
+    ⊤ ▷ d : Δ bump(z) ▸ done";
+    let policy = |asked: &str| {
+        format!(
+            "\
+policy p(l: link) {{
+  new {{ read(l) ▸ done → used }}
+  used {{ bump(l) ▸ done → led │ fault → led{asked} }}
+  led {{}}
+}}"
+        )
+    };
+    let code = once_more(before, lends)
+        .replace(HANG_UP, &format!("⊤ ▷ h2 : Δ hang_up(k) ▸ done\n{HANG_UP}"));
+    let code = format!("{coin}{code}");
+    broken(&policy(" probe(l) → ⊥"), &code, PROBE_IN_USED, "f:9");
+    kept(&policy(""), &code);
+}
+
 /// [PL3]: a loop holds a link in each state in which an iteration can leave
 /// it, and an outer name as well as a parameter.
 #[test]
@@ -1115,4 +1288,419 @@ b.tails ▷ r := &~k
     let other = code("b.tails ▷ q : Δ probe(&l)");
     assert_eq!(stuck(ONCE, &other), BTreeSet::new());
     assert_eq!(refusal(ONCE, &other, "PL6").0, "f:11");
+}
+
+// What the tables have to say. No line of these policies leads to `⊥`, so
+// each program is accepted, and `kept` asks that the kernel refuses its table
+// without any one of the entries. Each program has an entry that comes from
+// one part of the rule alone.
+
+/// What a contingency can do.
+const CONTINGENT: &str = "\
+extern control boom() ■ {done} faults uses net
+contingent extern control redial() ■ {up {to: link}} uses net
+contingent extern control toss(all: [link]) ■ {done} uses net
+";
+const READ: &str = "policy p(l: link) { new { read(l) ▸ done → used } used {} }";
+const PULL: &str =
+    "policy p(l: link) { home { pull(l) ▸ got → out } out { pull(l) ▸ got → home } }";
+
+/// A body stores what it was given: itself, by a call, by a member, and in
+/// either body of a named boundary.
+#[test]
+fn a_summary_says_that_a_body_stores_its_resource() {
+    let stores = "⊤ ▷ v : [link] := [l]\n  ⊤ ▷ z : Δ scrap(v) ▸ done";
+    let keep = |head: &str, body: &str| {
+        format!("{head} keep(l: link) ■ {{ok}} faults uses net\n  {body}\n  ⊤ ▷ ■ ok\n")
+    };
+    let further = format!("control further(l: link) ■ {{ok}} uses net\n  {stores}\n  ⊤ ▷ ■ ok\n");
+    let boundary = |work: &str, contingency: &str| {
+        format!(
+            "boundary b(l: link) retains l {{\n  {work}\n  ⊤ ▷ terminate\n}} contingency (m: string) {{\n  {contingency}\n  ⊤ ▷ terminate\n}}\n"
+        )
+    };
+    let closes = "⊤ ▷ h : Δ hang_up(l) ▸ done";
+    let fails = format!(
+        "⊤ ▷ v : [link] := []\n  ⊤ ▷ e : Δ boom() ▸ done\n  ⊤ ▷ z : Δ scrap(v) ▸ done\n  {closes}"
+    );
+    let supervised = "⊤ ▷ supervise b(l)";
+    let calls = format!("{DIAL}\n⊤ ▷ k : Δ keep(l) ▸ ok");
+    let member = format!(
+        "async {further}{}",
+        keep(
+            "async control",
+            &format!(
+                "⊤ ▷ ~jobs : tasks⟨further⟩ := tasks⟨further⟩()\n  ⊤ ▷ spawn further(l) into jobs\n  {}",
+                DRAIN.replace('\n', "\n  ")
+            )
+        )
+    );
+    let programs = [
+        (keep("control", stores), "control", calls.clone()),
+        (
+            format!("{further}{}", keep("control", "⊤ ▷ t : Δ further(l) ▸ ok")),
+            "control",
+            calls.clone(),
+        ),
+        (
+            format!(
+                "{}{}",
+                boundary(stores, closes),
+                keep("control", supervised)
+            ),
+            "control",
+            calls.clone(),
+        ),
+        (
+            format!(
+                "{CONTINGENT}{}{}",
+                boundary(&fails, &stores.replace("scrap", "toss")),
+                keep("control", supervised)
+            ),
+            "control",
+            calls.clone(),
+        ),
+        (
+            member,
+            "async control",
+            calls.replace("Δ keep", "Δ await keep"),
+        ),
+    ];
+    for (more, head, body) in programs {
+        kept(READ, &format!("{more}{}", f(head, &body)));
+    }
+}
+
+/// The run goes on in a contingency: after a fault of the statement, and after
+/// that of a member. What the contingency makes and stores is followed.
+#[test]
+fn a_contingency_makes_a_resource() {
+    let contingency = "contingency (m : string) {
+  ⊤ ▷ o : Δ redial() ▸ up {it}
+  ⊤ ▷ v : [link] := [it]
+  ⊤ ▷ z : Δ toss(v) ▸ done
+  ⊤ ▷ escalate
+}";
+    let statement = format!("⊤ ▷ w : boundary {{\n  ⊤ ▷ e : Δ boom() ▸ done\n}} {contingency}");
+    kept(READ, &format!("{CONTINGENT}{}", f("control", &statement)));
+    let member = format!(
+        "⊤ ▷ w : boundary {{
+  ⊤ ▷ ~jobs : tasks⟨fails⟩ := tasks⟨fails⟩()
+  ⊤ ▷ spawn fails() into jobs
+  {}
+}} {contingency}",
+        DRAIN.replace('\n', "\n  ")
+    );
+    kept(
+        READ,
+        &format!("{CONTINGENT}{FAILS}{}", f("async control", &member)),
+    );
+}
+
+/// A store has the states in which something is while it is lent from there: by
+/// an operation that faults, while a control waits, and while a member has it.
+#[test]
+fn a_store_has_what_is_led_in_it() {
+    let shelf = "⊤ ▷ o : Δ dial() ▸ up {first}\n⊤ ▷ ~v : [link] := [first]";
+    let scrap = "⊤ ▷ z : Δ scrap(v) ▸ done";
+    let bump = "policy p(l: link) { new { bump(l) ▸ done → new │ fault → broken } broken {} }";
+    let faults = format!(
+        "{shelf}
+⊤ ▷ w : boundary {{
+  ⊤ ▷ b : Δ bump(&~v[0]) ▸ done
+}} contingency (m : string) {{
+  ⊤ ▷ escalate
+}}
+{scrap}"
+    );
+    kept(bump, &f("control", &faults));
+    let waits = format!("{shelf}\n⊤ ▷ a : Δ await twice(&~v[0]) ▸ ok\n{scrap}");
+    kept(PULL, &format!("{TWICE}{}", f("async control", &waits)));
+    let member = format!(
+        "{shelf}
+⊤ ▷ ~jobs : tasks⟨twice⟩ := tasks⟨twice⟩()
+⊤ ▷ spawn twice(&~v[0]) into jobs
+{DRAIN}
+{scrap}"
+    );
+    kept(PULL, &format!("{TWICE}{}", f("async control", &member)));
+}
+
+/// What a control was lent, at its own waits: before an operation, while a
+/// member has it that did not begin yet, and after the set is drained.
+#[test]
+fn a_summary_has_the_states_at_each_wait() {
+    let holds = |body: &str| {
+        format!(
+            "async control holds(at: &~link) ■ {{ok}} faults uses net\n  {}\n  ⊤ ▷ ■ ok\n",
+            body.replace('\n', "\n  ")
+        )
+    };
+    let calls = f(
+        "async control",
+        &format!("{DIAL}\n⊤ ▷ d : Δ await holds(&~l) ▸ ok\n{HANG_UP}"),
+    );
+    let reads = "\
+async control reads(at: &~link) ■ {ok} uses net
+  ⊤ ▷ r : Δ read(&~at) ▸ done
+  ⊤ ▷ t : Δ await tick() ▸ ok
+  ⊤ ▷ ■ ok
+";
+    kept(
+        PULL,
+        &format!("{}{calls}", holds("⊤ ▷ a : Δ await pull(&~at) ▸ got")),
+    );
+    let spawns = format!(
+        "⊤ ▷ ~jobs : tasks⟨reads⟩ := tasks⟨reads⟩()
+⊤ ▷ spawn reads(&~at) into jobs
+{DRAIN}
+⊤ ▷ t : Δ await tick() ▸ ok"
+    );
+    let line =
+        "policy p(l: link) { new { read(l) ▸ done → used } used { reads(l) ▸ ok → over } over {} }";
+    kept(line, &format!("{reads}{}{calls}", holds(&spawns)));
+}
+
+/// A state that a resource has when it comes back is seen where it is stored
+/// after that: from a call, from the first of two members and from the
+/// second, by a loop, and through one of two borrows.
+#[test]
+fn a_store_has_what_came_back() {
+    let stores = "⊤ ▷ v : [link] := [it]\n⊤ ▷ z : Δ scrap(v) ▸ done";
+    let passes = "\
+control passes(at: link) ■ {ok {back: link}} uses net
+  ⊤ ▷ ~l : link := at
+  ⊤ ▷ r : Δ read(&~l) ▸ done
+  ⊤ ▷ ■ ok {l}
+";
+    let call = format!("{DIAL}\n⊤ ▷ p : Δ passes(l) ▸ ok {{it}}\n{stores}");
+    kept(READ, &format!("{passes}{}", f("control", &call)));
+
+    // The member makes it, and the first that is done is closed.
+    let makes = "\
+async control makes() ■ {ok {back: link}} uses net
+  ⊤ ▷ o : Δ dial() ▸ up {l}
+  ⊤ ▷ ~k : link := l
+  ⊤ ▷ r : Δ read(&~k) ▸ done
+  ⊤ ▷ ■ ok {k}
+";
+    let members = format!(
+        "⊤ ▷ ~jobs : tasks⟨makes⟩ := tasks⟨makes⟩()
+⊤ ▷ spawn makes() into jobs
+⊤ ▷ spawn makes() into jobs
+⊤ ▷ n : Δ await next(jobs) ▸ ok {{one}} │ empty
+n.ok ▷ h : Δ hang_up(one) ▸ done
+⊤ ▷ all : ↻ drain() {{
+  ⊤ ▷ n2 : Δ await next(jobs) ▸ ok {{it}} │ empty
+  n2.empty ▷ □ over
+  ⊤ ▷ v : [link] := [it]
+  ⊤ ▷ z : Δ scrap(v) ▸ done
+  ⊤ ▷ ↑ drain()
+}} ▸ over"
+    );
+    kept(READ, &format!("{makes}{}", f("async control", &members)));
+
+    let round = format!(
+        "{DIAL}
+⊤ ▷ t : ↻ round(c : link := l, n : u8 := 2) {{
+  ⊤ ▷ e : ? n = 0
+  e.true ▷ □ out {{c}}
+  ⊤ ▷ ~d : link := c
+  ⊤ ▷ r : Δ read(&~d) ▸ done
+  ⊤ ▷ ↑ round(d, n - 1)
+}} ▸ out {{it}}
+{stores}"
+    );
+    kept(READ, &f("control", &round));
+
+    // The one that the member was not lent is as it was.
+    let coin = "extern control coin() ■ {heads │ tails} uses net\n";
+    let reads = "async control reads(at: &~link) ■ {ok} uses net\n  ⊤ ▷ r : Δ read(&~at) ▸ done\n  ⊤ ▷ ■ ok\n";
+    let either = format!(
+        "{DIAL}
+⊤ ▷ o2 : Δ dial() ▸ up {{second}}
+⊤ ▷ ~k : link := second
+⊤ ▷ b : Δ coin() ▸ heads │ tails
+⊤ ▷ w : ↻ part() {{
+  b.heads ▷ m := &~l
+  b.tails ▷ m := &~k
+  ⊤ ▷ ~jobs : tasks⟨reads⟩ := tasks⟨reads⟩()
+  ⊤ ▷ spawn reads(m) into jobs
+  {}
+  ⊤ ▷ □ done
+}} ▸ done
+⊤ ▷ v : [link] := [l]
+⊤ ▷ z : Δ scrap(v) ▸ done
+⊤ ▷ h2 : Δ hang_up(k) ▸ done",
+        DRAIN.replace('\n', "\n  ")
+    );
+    kept(
+        READ,
+        &format!("{coin}{reads}{}", f("async control", &either)),
+    );
+
+    // What a boundary has in its care goes to the contingency as it is.
+    let care = format!(
+        "{DIAL}
+⊤ ▷ r : Δ read(&~l) ▸ done
+⊤ ▷ w : boundary {{
+  ⊤ ▷ fault \"x\"
+}} contingency [l] (m : string) {{
+  ⊤ ▷ v : [link] := [l]
+  ⊤ ▷ z : Δ toss(v) ▸ done
+  ⊤ ▷ escalate
+}}"
+    );
+    kept(READ, &format!("{CONTINGENT}{}", f("control", &care)));
+}
+
+/// A name of a boundary holds nothing after it, and what is on a history that
+/// cannot happen begins no body.
+#[test]
+fn a_table_has_no_more_than_happens() {
+    let ends = "\
+⊤ ▷ o : Δ dial() ▸ up {first}
+⊤ ▷ ~v : [link] := [first]
+⊤ ▷ w : boundary {
+  ⊤ ▷ r := &~v[0]
+  ⊤ ▷ b : Δ bump(&~r) ▸ done
+} contingency (m : string) {
+  ⊤ ▷ escalate
+}
+⊤ ▷ x : ↻ round(n : u8 := 2) {
+  ⊤ ▷ z : ? n = 0
+  z.true ▷ □ out
+  ⊤ ▷ ↑ round(n - 1)
+} ▸ out
+⊤ ▷ y : Δ scrap(v) ▸ done";
+    kept(READ, &f("control", ends));
+
+    let never = "⊤ ▷ n : u8 := 3\n⊤ ▷ z : ? n = 0";
+    let waits = format!("{DIAL}\n{never}\nz.true ▷ a : Δ await twice(&~l) ▸ ok\n{HANG_UP}");
+    kept(PULL, &format!("{TWICE}{}", f("async control", &waits)));
+    let member = format!(
+        "{DIAL}
+{never}
+⊤ ▷ ~jobs : tasks⟨twice⟩ := tasks⟨twice⟩()
+z.true ▷ spawn twice(&~l) into jobs
+{DRAIN}
+{HANG_UP}"
+    );
+    kept(PULL, &format!("{TWICE}{}", f("async control", &member)));
+}
+
+/// The certificate speaks of the bodies that are run. A boundary that nothing
+/// supervises is not.
+#[test]
+fn a_certificate_has_the_bodies_that_are_run() {
+    let boundary = "\
+boundary b(l: link) {
+  ⊤ ▷ h : Δ hang_up(l) ▸ done
+  ⊤ ▷ terminate
+} contingency (m: string) {
+  ⊤ ▷ terminate
+}
+";
+    let bodies = |statement: &str| {
+        let code = format!(
+            "{boundary}{}",
+            f("control", &format!("{DIAL}\n{statement}"))
+        );
+        kept(READ, &code);
+        let checked = verdict(READ, &code).expect("accepted");
+        checked.policies.followed[0].flows.len()
+    };
+    assert_eq!((bodies(HANG_UP), bodies("⊤ ▷ supervise b(l)")), (1, 3));
+}
+
+/// The states of the stores grow from walk to walk: each time that the link
+/// comes out it is led one state further. The host gives the stores of an
+/// entry in the first state.
+#[test]
+fn what_comes_out_of_a_store_is_led_and_goes_back() {
+    let count = 9;
+    let states = (0..count).map(|at| format!("q{at} {{ read(l) ▸ done → q{} }}\n", at + 1));
+    let policy = format!(
+        "policy p(l: link) {{\n{}q{count} {{ probe(l) → ⊥ }}\n}}",
+        states.collect::<String>()
+    );
+    let code = "\
+control turns(shelf: &~[link]) ■ {ok} uses net
+  ⊤ ▷ t : Δ pop(&~shelf) ▸ item {it} │ empty
+  t.empty ▷ ■ ok
+  ⊤ ▷ ~l : link := it
+  ⊤ ▷ q : Δ probe(&l) ▸ done
+  ⊤ ▷ r : Δ read(&~l) ▸ done
+  ⊤ ▷ u : Δ push(&~shelf, l) ▸ done
+  ⊤ ▷ ■ ok
+";
+    let calls = format!(
+        "⊤ ▷ o : Δ dial() ▸ up {{first}}
+⊤ ▷ ~v : [link] := [first]
+{}
+⊤ ▷ z : Δ scrap(v) ▸ done",
+        (0..=count)
+            .map(|at| format!("⊤ ▷ t{at} : Δ turns(&~v) ▸ ok"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
+    let code = format!("{code}{}", f("control", &calls));
+    let why = format!("`probe` begins in the state `q{count}` of the policy `p` of `link#1`");
+    broken(&policy, &code, &why, "turns:5");
+
+    let policy = "policy p(l: link) { new { read(l) ▸ done → used probe(l) → ⊥ } used {} }";
+    let entry = "\
+control asks(shelf: &[link]) ⊢ len(shelf) > 0 ■ {ok} uses net
+  ⊤ ▷ q : Δ probe(&shelf[0]) ▸ done
+  ⊤ ▷ ■ ok
+";
+    let (place, message) = refusal(policy, &format!("{entry}{}", f("control", "")), "PL6");
+    assert_eq!(place, "asks:2");
+    assert!(
+        message.starts_with("`probe` may begin in the state `new`"),
+        "{message}"
+    );
+}
+
+/// What the sets say where an async boundary is supervised is in the text,
+/// also where no other statement has the same formula.
+#[test]
+fn the_text_has_what_the_sets_say_at_a_boundary() {
+    let coin = "extern control coin() ■ {heads │ tails} uses net\n";
+    let boundary = "\
+async boundary b() {
+  ⊤ ▷ t : Δ await tick() ▸ ok
+  ⊤ ▷ terminate
+} contingency (m: string) {
+  ⊤ ▷ terminate
+}
+";
+    let (one, other) = (
+        DRAIN,
+        DRAIN
+            .replace("jobs", "more")
+            .replace("n.", "n2.")
+            .replace("n :", "n2 :")
+            .replace("all", "all2"),
+    );
+    let guarded = |text: &str, when: &str| text.replacen('⊤', when, 1);
+    let body = format!(
+        "{DIAL}
+⊤ ▷ a : Δ coin() ▸ heads │ tails
+⊤ ▷ c : Δ coin() ▸ heads │ tails
+a.heads ▷ ~jobs : tasks⟨looks⟩ := tasks⟨looks⟩()
+c.heads ▷ ~more : tasks⟨looks⟩ := tasks⟨looks⟩()
+⊤ ▷ supervise b()
+{}
+{}
+{HANG_UP}",
+        guarded(one, "a.heads"),
+        guarded(&other, "c.heads")
+    );
+    let looks =
+        "async control looks() ■ {ok} uses net\n  ⊤ ▷ t : Δ await tick() ▸ ok\n  ⊤ ▷ ■ ok\n";
+    kept(
+        READ,
+        &format!("{coin}{boundary}{looks}{}", f("async control", &body)),
+    );
 }

@@ -35,13 +35,13 @@ can be read on its own. Nothing in it is built for speed.
 | `syntax`, `text` | The core text form (section 3): its tree, printer and reader |
 | `surface` | The Rails surface syntax ([surface](surface.md)): layout ([Y1] to [Y10]), grammar ([G1] to [G10]), elaboration ([U1] to [U15]) into `syntax::Program` and surface warnings ([U5], [U17], [U18]) (section 9). `surface/policies.rs` has the policies ([Y13], [U30] to [U32], section 16.668) |
 | `typed`, `resolve` | The typed core, and what is checked on the way to it (section 4). `resolve/policies.rs` reads the policies ([W19] to [W21], section 16.667) |
-| `bdd`, `facts`, `kernel` | The ROBDD engine; the `Th_Z` fact logic with its search (`facts/search.rs`), the models of its candidates (`facts/completion.rs`) and its counterexamples ([M1] to [M6]); and the certificate kernel, which is given the query by the checker, makes the formula of every instance from its name with its own matcher for the axiom list, checks the proof of every lemma (a tree of the steps of [V3], with Split) and recomputes the Boolean step in a diagram of its own ([V1] to [V4]) (section 10). `kernel/policies.rs` holds the table of a policy to the rules ([V6], section 16.671) |
-| `certificate` | The text of certificates ([V5]): the writer, and a reader that makes the tables, the goals and the premises from a text alone and gives them to the kernel (section 10). `certificate/policies.rs` has the lines of the policies |
+| `bdd`, `facts`, `kernel` | The ROBDD engine; the `Th_Z` fact logic with its search (`facts/search.rs`), the models of its candidates (`facts/completion.rs`) and its counterexamples ([M1] to [M6]); and the certificate kernel, which is given the query by the checker, makes the formula of every instance from its name with its own matcher for the axiom list, checks the proof of every lemma (a tree of the steps of [V3], with Split) and recomputes the Boolean step in a diagram of its own ([V1] to [V4]) (section 10). `kernel/policies.rs` holds the table of a policy to the rules ([V6], section 16.671), and `kernel/resources.rs` that of one that a type of resource keeps (section 16.685) |
+| `certificate` | The text of certificates ([V5]): the writer, and a reader that makes the tables, the goals and the premises from a text alone and gives them to the kernel (section 10). `certificate/policies.rs` has the lines of the policies, and `certificate/resources.rs` those of the policies of resources |
 | `counts` | The work of the search as counts for each thread, which `vn2 check --counts` prints; nothing reads them to decide anything (section 10) |
 | `terms`, `lia`, `rational` | The terms, rows, proofs, names of instances and certificates that the search and the kernel both read; the theory check for the rows of a candidate, which answers with a model, a proof or the counted limit of [J6], and whose last part, the Omega test (`lia/omega.rs`), decides rows without bounds (section 7 of the [fact logic](facts.md) has a note on the method); and the rationals of its simplex method |
-| `check` | The phase 3 checker: coverage ([K1] to [K8]), conditional facts and SSA renaming ([N1] to [N5]), acknowledgement ([C2]), availability ([O1], [O2], [O4], [O6]), obligations ([P1] to [P8]), effects ([F3]) and impossible-arm warnings ([U16]) (section 10). `check_body_inner` goes through the statements of a body and keeps the histories that reach each ([K2], [K3]); a statement is checked by the method of its command (`check_bind`, `check_decide`, `check_loop`, `check_boundary` and the others). `check/policies.rs` checks the policies in force on the skeletons that `check/skeletons.rs` writes (core, section 7.9; sections 16.670 and 16.671) |
+| `check` | The phase 3 checker: coverage ([K1] to [K8]), conditional facts and SSA renaming ([N1] to [N5]), acknowledgement ([C2]), availability ([O1], [O2], [O4], [O6]), obligations ([P1] to [P8]), effects ([F3]) and impossible-arm warnings ([U16]) (section 10). `check_body_inner` goes through the statements of a body and keeps the histories that reach each ([K2], [K3]); a statement is checked by the method of its command (`check_bind`, `check_decide`, `check_loop`, `check_boundary` and the others). `check/policies.rs` checks the policies in force on the skeletons that `check/skeletons.rs` writes (core, section 7.9; sections 16.670 and 16.671), and `check/resources.rs` those that types of resources keep, on the flows that `check/flows.rs` writes (section 16.684) |
 | `fuzz/policies` | Policies that are drawn for generated programs, and held against the runs of the oracle (section 16.672) |
-| `skeleton` | What a policy sees of a program, and what the check of one finds: the data that the checker writes and that its search, the kernel and the certificate text read ([V6], section 16.671) |
+| `skeleton` | What a policy sees of a program, and what the check of one finds: the data that the checker writes and that its search, the kernel and the certificate text read ([V6], section 16.671). `flow` is the same for the policy of a type of resource (section 16.684) |
 | `reads`, `bounds` | What the search is told of a name to which several histories give a value: the component or the length that all its values share, and between which sums a number lies (section 8 of the [fact logic](facts.md)). The tests prove each reading from the definitions, and the kernel validates each bound before it is used (section 16.662) |
 | `closing` | The closed program of section 4.3 of the core: each control with callable parameters as the instances that its operands give, which the oracle, the erased semantics and compiled code run (section 16.51) |
 | `expand` | Theorem 4 call expansion: in-place expansion of decisions on defined controls, lifting loop exits and preserving checking and observations (section 11) |
@@ -1394,7 +1394,8 @@ begins with `#`. A line is words with spaces between them. Each of `{`, `}`,
 escapes `\"`, `\\`, `\n`, `\r`, `\t` and `\u{…}` (hexadecimal). The first
 line is `villanelle certificates 1`. Bodies follow, one for each body of the
 program that had a question or that a policy speaks of, and after them the
-policies that are required of its controls. A body is the line `body`, its
+policies that are required of its controls and those that its types of
+resources keep. A body is the line `body`, its
 tables in the order of this list, its questions, and the line `end`:
 
 | Line | States |
@@ -1405,6 +1406,7 @@ tables in the order of this list, its questions, and the line `end`:
 | `arity S N` | Struct `S` has `N` fields |
 | `node nK V nL nH` | Formula `K`: formula `H` if `V` holds, and formula `L` if not. `V` is a history atom `hK` or a row `aK`. `n0` is false and `n1` is true. A formula is stated before it is named |
 | `skeleton sK KIND "name"` | Skeleton `K` of this body ([V6]), with the name of its declaration. `KIND` is `control`, or `boundary` for the two bodies of a named boundary. Its blocks and steps follow |
+| `flow rR sK KIND STORES [sJ …] "name"` | How the resources of type `R` go through body `K` ([V6]). `KIND` is `control`, `work` or `contingency`. `STORES` is `stores` if a parameter can hold a resource in a store, and `bare` if not. The bodies follow that this one enters. Its places, blocks and steps come next |
 | `question "control" LINE "clause"` | A question: what the clause asked at that line of the control |
 | `goal nK` | The goal of the question, negated. It comes first |
 | `structure nK`, `fact nK` | A premise: a formula of `Ω`, a fact of `Ψ` |
@@ -1553,6 +1555,49 @@ and the others the table:
 | `begin sK qI` | The body can begin in the state, and nobody else has turns while it waits. `with-spawned` before the state says that spawned threads have, and `with-anyone` that any thread has. The first is the control itself, in the first state |
 | `head B P nK` | `H(P)` of the loop with the block `B`, for this beginning. `P` is `qI>qJ` for the pair of states, or `qJ` where they are one. In a body that is not async the first is the state in which the body began. A pair without a line has no history |
 | `exits A P`, `goes-on P`, `faults P` | The summary of this beginning: it may exit with `A`, end by `terminate`, or fault, with the policy there |
+
+**The policies of resources ([V6]).** The lines of a flow, before its blocks:
+
+| Line | States |
+| --- | --- |
+| `place pK B` | Place `K`, numbered from 1, in order. The end of block `B` ends its name; it is `-` for what is behind a parameter. `in-store` after it says that it is what a borrow refers to in a store, and `lent pJ` that it is what place `J` is while a member of a set has it |
+| `slot pK EVENT` | The next followed place of the parameters, and the lines for the end of this control, or `-` |
+
+Place 0 is the run itself, and `p0` stands in the table for the histories on
+which the run is at a loop. A step has the line of its statement, its guard and
+its moves, `[FROM>TO …]`. `FROM` is `pK`, `store`, or `new` for what the host makes,
+and `TO` is `pK` or `store`. Then comes what its word needs:
+
+| Step | The statement |
+| --- | --- |
+| `go L nG MOVES` | Nothing but the moves |
+| `run L nG MOVES OP` | An operation. `OP` is `BY [GIVEN …] [WAY …] F`: who runs it (`sK`, `host`, or `itself` for what is built in and for a member), what it is given, the ways in which it completes, and `faults` or `sure` |
+| `await L nG MOVES [OP …] C nS nM` | The operation that the task waits for, or the operands of `await first` with the atom `hC` of its own `cancelled`; `C` is `-` for a single one. `nS` and `nM` are those of a skeleton |
+| `spawn L nG MOVES sK [GIVEN …] [[TO …] …] [pI>pJ …]` | `spawn`, with the places of the payload by alternative, and for each place `I` that is lent the place `J` that it is until the set is drained |
+| `supervise L nG MOVES sW sC [GIVEN …] [xI>xJ …] F`, `supervise-async … F nS nM` | `supervise b`. What is retained has the parameter place `I` of the work and `J` of the contingency |
+| `boundary L nG MOVES W C [pI>pJ …]` | A lexical boundary. What is in its care has place `I`, and `J` in the contingency |
+| `exit L nG MOVES A [FROM …]` | `■` with alternative `A`, and where each resource of the payload comes from, or `-` |
+| `loop`, `again`, `leave`, `fault` | As in a skeleton, after the moves |
+| `end-of-run L nG MOVES` | `terminate`; `⊥` |
+
+`GIVEN` is `xI EVENT HOW [FROM …]`: the parameter place, the lines for the
+operation, `value`, `exclusive` or `shared`, and the places that the operand may be.
+`WAY` is `hK [FROM>TO …] [TO …] W [pJ …]`: the atom, or `-` for the `cancelled` of an operand; the moves;
+the places of the payload; `shares` where another member can have left the same, and `takes`
+if not; and the places that are not lent any more.
+
+After the bodies and the policies of controls stands `resource rR "name"` for
+each type, and after it each of its policies, from `keeps "name"` to `end`. The states and
+their lines are as above, and the table is this:
+
+| Line | States |
+| --- | --- |
+| `stores qI` | The program has a resource in a store in this state |
+| `begin sK xI qJ`, `begin sK` | The body is given a resource in the parameter place `I`, in state `J`; or the resources are followed that come from outside |
+| `head B pK qI nH` | `H(π, q)` of the loop with the block `B`, for this beginning |
+| `exits A W qI` | It may exit with `A`, and the resource is `behind` the borrow then, or in the place `yN` of the payload |
+| `faults qI`, `stops qI`, `retains qI` | The state at a fault, where a stop can find it, and where a work faults that has it as a parameter |
+| `stored` | The body puts it into a store |
 
 A policy is a certificate, and counts as one. The numbers of the skeletons are
 those of one program, and a body after a policy begins the next. The kernel
@@ -25616,4 +25661,24 @@ where a run is stuck, for the reason that the oracle gives. One that no run brea
 branch than the one that bound it, a second borrow of what lies in a store, and a control that is checked by itself and expects a later state than the first. The last is no loss, since the host
 could begin there, and that run is stuck. The programs with such a policy in `policy_runs.rs` that a run breaks are refused by an obligation now, and not by a name.
 
-**No program with such a policy is accepted yet.** The kernel has no rule for the certificate, and the checker says so.
+When this was written the kernel had no rule for the certificate, so no program with such a policy was accepted.
+
+### 16.685 The kernel holds the policies of resources, 26 December 2026
+
+A program whose resources keep a policy is accepted now, with a certificate for each policy ([V6]). `kernel/resources.rs` holds the table to the
+rule, and shares no code with the search. It finds the controls at which a program can begin, and the bodies into which a resource comes from
+outside, and does not take them from the table. `certificate/resources.rs` has the text.
+
+The kernel was written from the rule and not from the search. Two places did not agree, and in both the search was wrong. Each let a program pass that a run breaks,
+and each has a test now that runs it in the oracle:
+
+| The program | What the search forgot | Test (`v2/tests/policy_resources.rs`) |
+| --- | --- | --- |
+| `await first` lends the link to one operand, and another one faults | The link is as it was, since nothing completed for it | `an_operand_faults_beside_the_one_that_has_the_link` |
+| An operation faults that was lent one of two links, and nobody knows which | The other one is as it was | `an_operation_faults_with_a_borrow_of_one_of_two_places` |
+
+No program was accepted by either mistake: the search was on a branch for a day, and without the kernel's rule it accepted nothing.
+
+In `policy_resources.rs` each program that no run breaks is accepted, but for the three false refusals of section 16.684. Its certificate validates again, in memory and from its text, the text reads back as what the
+checker found, and the kernel refuses the table without any one of its entries. `resource_certificates.rs` has two texts that were written by hand, one of them with tasks, and
+changes them: each change breaks one check of the kernel or of the reader.

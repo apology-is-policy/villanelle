@@ -4,8 +4,9 @@
 //! A skeleton stands in the body whose nodes its guards are. The policies of
 //! a program stand after its bodies.
 
-use super::{Body, Cursor, Reader, known, on_line, quote};
+use super::{Body, Cursor, Reader, known, on_line, quote, resources};
 use crate::bdd::Formula;
+use crate::flow::Flow;
 use crate::skeleton::{
     Act, Around, At, Beginning, Enters, Machine, MachineState, Operand, Others, Policed,
     PolicyProof, Skeleton, States, Step, Summary, Table,
@@ -38,6 +39,7 @@ pub(super) fn formulas(policed: &Policed, position: usize) -> Vec<Formula> {
             out.extend(beginning.heads.values().flat_map(States::values));
         }
     }
+    out.extend(resources::formulas(policed, position));
     out
 }
 
@@ -47,7 +49,7 @@ fn skeletons_of(policed: &Policed, position: usize) -> impl Iterator<Item = (usi
         .map(|(number, skeleton)| (*number, skeleton))
 }
 
-fn event_text(event: PolicyEvent) -> String {
+pub(super) fn event_text(event: PolicyEvent) -> String {
     match event {
         PolicyEvent::Emit => "emit".to_string(),
         PolicyEvent::Control(id) => format!("c{id}"),
@@ -62,16 +64,16 @@ fn enters_text(enters: &Enters) -> String {
     format!("{event} {body}")
 }
 
-fn atoms_text<'a>(atoms: impl IntoIterator<Item = &'a usize>) -> String {
+pub(super) fn atoms_text<'a>(atoms: impl IntoIterator<Item = &'a usize>) -> String {
     let atoms: Vec<String> = atoms.into_iter().map(|atom| format!("h{atom}")).collect();
     format!("[{}]", atoms.join(" "))
 }
 
-fn faults_text(faults: bool) -> &'static str {
+pub(super) fn faults_text(faults: bool) -> &'static str {
     if faults { "faults" } else { "sure" }
 }
 
-fn around_text(around: &Around) -> String {
+pub(super) fn around_text(around: &Around) -> String {
     format!("n{} n{}", around.sets, around.faults)
 }
 
@@ -186,30 +188,7 @@ pub(super) fn write_proofs(out: &mut String, policed: &Policed) {
     } in &policed.proofs
     {
         let _ = writeln!(out, "policy s{root} {}", quote(&machine.name));
-        let target = |target: &PolicyTarget| match target {
-            PolicyTarget::State(state) => format!("q{state}"),
-            PolicyTarget::Forbidden => "bottom".to_string(),
-        };
-        for (position, state) in machine.states.iter().enumerate() {
-            let _ = writeln!(out, "state q{position} {}", quote(&state.name));
-            for (event, rule) in &state.lines {
-                let rule = match rule {
-                    PolicyRule::Forbidden => "forbidden".to_string(),
-                    PolicyRule::Steps {
-                        alternatives,
-                        fault,
-                    } => {
-                        let steps: Vec<String> = alternatives.iter().map(target).collect();
-                        let fault = fault.as_ref().map_or_else(|| "none".to_string(), target);
-                        format!("steps [{}] {fault}", steps.join(" "))
-                    }
-                };
-                let _ = writeln!(out, " line {} {rule}", event_text(*event));
-            }
-            for alternative in &state.no_exit {
-                let _ = writeln!(out, " no-exit {alternative}");
-            }
-        }
+        write_machine(out, machine);
         let turns = &table.turns;
         for (whose, turns) in [("spawned", &turns.spawned), ("roots", &turns.roots)] {
             for (begins, ends) in turns {
@@ -245,6 +224,34 @@ pub(super) fn write_proofs(out: &mut String, policed: &Policed) {
     }
 }
 
+/// The states of a policy, with their lines.
+pub(super) fn write_machine(out: &mut String, machine: &Machine) {
+    let target = |target: &PolicyTarget| match target {
+        PolicyTarget::State(state) => format!("q{state}"),
+        PolicyTarget::Forbidden => "bottom".to_string(),
+    };
+    for (position, state) in machine.states.iter().enumerate() {
+        let _ = writeln!(out, "state q{position} {}", quote(&state.name));
+        for (event, rule) in &state.lines {
+            let rule = match rule {
+                PolicyRule::Forbidden => "forbidden".to_string(),
+                PolicyRule::Steps {
+                    alternatives,
+                    fault,
+                } => {
+                    let steps: Vec<String> = alternatives.iter().map(target).collect();
+                    let fault = fault.as_ref().map_or_else(|| "none".to_string(), target);
+                    format!("steps [{}] {fault}", steps.join(" "))
+                }
+            };
+            let _ = writeln!(out, " line {} {rule}", event_text(*event));
+        }
+        for alternative in &state.no_exit {
+            let _ = writeln!(out, " no-exit {alternative}");
+        }
+    }
+}
+
 // Part 2. Reading.
 
 /// The nodes that a body states, by their names.
@@ -255,26 +262,30 @@ pub(super) type Nodes = HashMap<usize, Formula>;
 pub(super) struct Programs {
     read: Vec<Policed>,
     /// The program whose bodies and policies are being read.
-    open: Policed,
-    /// The nodes of its bodies that have a skeleton, by the position of the
-    /// body.
-    nodes: BTreeMap<usize, Nodes>,
+    pub(super) open: Policed,
+    /// The flows of its bodies, by the number of the type of resource and of
+    /// the body. That type takes them when it is read.
+    pub(super) flows: BTreeMap<(usize, usize), Flow>,
+    /// The nodes of its bodies that have a skeleton or a flow, by the position
+    /// of the body.
+    pub(super) nodes: BTreeMap<usize, Nodes>,
 }
 
 impl Programs {
     /// A body begins. The policies of a program come after its bodies, so
     /// this one belongs to another program if there was a policy.
     pub(super) fn body(&mut self) {
-        if !self.open.proofs.is_empty() {
+        if !self.open.proofs.is_empty() || !self.open.followed.is_empty() {
             self.read.push(std::mem::take(&mut self.open));
+            self.flows.clear();
             self.nodes.clear();
         }
     }
 
     /// The nodes of a body, once it is read.
     pub(super) fn keep(&mut self, position: usize, nodes: Nodes) {
-        let mut skeletons = self.open.skeletons.values();
-        if skeletons.any(|skeleton| skeleton.tables == position) {
+        let mut flows = self.flows.values();
+        if self.open.names(position) || flows.any(|flow| flow.tables == position) {
             self.nodes.insert(position, nodes);
         }
     }
@@ -288,7 +299,7 @@ impl Programs {
 }
 
 impl Cursor<'_> {
-    fn event(&mut self) -> Result<PolicyEvent, String> {
+    pub(super) fn event(&mut self) -> Result<PolicyEvent, String> {
         if self.next_is("emit") {
             self.at += 1;
             return Ok(PolicyEvent::Emit);
@@ -306,7 +317,7 @@ impl Cursor<'_> {
     }
 
     /// What `read` gives, or nothing for the word.
-    fn unless<T>(
+    pub(super) fn unless<T>(
         &mut self,
         word: &str,
         read: impl FnOnce(&mut Self) -> Result<T, String>,
@@ -326,7 +337,7 @@ impl Cursor<'_> {
     }
 
     /// `[…]`, with what `read` gives for each of its items.
-    fn items<T>(
+    pub(super) fn items<T>(
         &mut self,
         mut read: impl FnMut(&mut Self) -> Result<T, String>,
     ) -> Result<Vec<T>, String> {
@@ -339,7 +350,7 @@ impl Cursor<'_> {
         Ok(out)
     }
 
-    fn atoms(&mut self) -> Result<Vec<usize>, String> {
+    pub(super) fn atoms(&mut self) -> Result<Vec<usize>, String> {
         self.items(|line| line.named('h'))
     }
 
@@ -348,7 +359,7 @@ impl Cursor<'_> {
         Ok(state.map_or(PolicyTarget::Forbidden, PolicyTarget::State))
     }
 
-    fn state(&mut self) -> Result<StateId, String> {
+    pub(super) fn state(&mut self) -> Result<StateId, String> {
         self.named('q')
     }
 
@@ -373,7 +384,7 @@ impl Cursor<'_> {
         others
     }
 
-    fn around(&mut self, nodes: &Nodes) -> Result<Around, String> {
+    pub(super) fn around(&mut self, nodes: &Nodes) -> Result<Around, String> {
         Ok(Around {
             sets: known(nodes, self.named('n')?)?,
             faults: known(nodes, self.named('n')?)?,
@@ -442,7 +453,7 @@ impl Cursor<'_> {
 impl<'a> Reader<'a> {
     /// The next line, where its keyword is not one that ends the part that is
     /// being read.
-    fn within(&mut self, ends: &[&str]) -> Option<(&'a str, usize, Cursor<'a>)> {
+    pub(super) fn within(&mut self, ends: &[&str]) -> Option<(&'a str, usize, Cursor<'a>)> {
         let keyword = self.keyword().filter(|keyword| !ends.contains(keyword))?;
         let (number, line) = self.line()?;
         Some((keyword, number, line))
@@ -470,7 +481,7 @@ impl<'a> Reader<'a> {
             Ok((name, skeleton))
         })();
         let (name, mut skeleton) = on_line(number, head)?;
-        let ends = ["skeleton", "question", "end"];
+        let ends = ["skeleton", "flow", "question", "end"];
         while let Some((word, number, mut line)) = self.within(&ends) {
             let read = if word == "block" {
                 skeleton.blocks.push(Vec::new());
@@ -511,7 +522,7 @@ impl<'a> Reader<'a> {
             root,
             table: Table::default(),
         };
-        while let Some((word, number, mut line)) = self.within(&["body", "policy"]) {
+        while let Some((word, number, mut line)) = self.within(&PROGRAM) {
             if word == "end" {
                 on_line(number, line.end())?;
                 programs.open.proofs.push(proof);
@@ -524,14 +535,15 @@ impl<'a> Reader<'a> {
     }
 }
 
-/// One line of a policy.
-fn proof_line(
-    programs: &Programs,
-    proof: &mut PolicyProof,
+/// The words that begin a part of a program.
+pub(super) const PROGRAM: [&str; 4] = ["body", "policy", "resource", "keeps"];
+
+/// A line of the states of a policy. Whether it is one.
+pub(super) fn machine_line(
+    machine: &mut Machine,
     word: &str,
     line: &mut Cursor,
-) -> Result<(), String> {
-    let PolicyProof { machine, table, .. } = proof;
+) -> Result<bool, String> {
     let twice = || Err(format!("this `{word}` is there twice"));
     match word {
         "state" => {
@@ -552,7 +564,7 @@ fn proof_line(
                 if !state.no_exit.insert(line.count()?) {
                     return twice();
                 }
-                return Ok(());
+                return Ok(true);
             }
             let event = line.event()?;
             let rule = if line.one_of("forbidden", "steps")? {
@@ -567,6 +579,24 @@ fn proof_line(
                 return twice();
             }
         }
+        _ => return Ok(false),
+    }
+    Ok(true)
+}
+
+/// One line of a policy.
+fn proof_line(
+    programs: &Programs,
+    proof: &mut PolicyProof,
+    word: &str,
+    line: &mut Cursor,
+) -> Result<(), String> {
+    let PolicyProof { machine, table, .. } = proof;
+    if machine_line(machine, word, line)? {
+        return Ok(());
+    }
+    let twice = || Err(format!("this `{word}` is there twice"));
+    match word {
         "turn" => {
             let turns = if line.one_of("spawned", "roots")? {
                 &mut table.turns.spawned

@@ -311,8 +311,8 @@ resource R keeps p` puts it in force for each `R` that the host makes.
 Policies stand in no expression and in no statement. Section 6.13 says what
 they mean and section 7.9 how they are checked. The crate reads them since
 25 December 2026 ([W19] to [W21]), and its oracle has section 6.13. Its checker
-has [PL1] to [PL6] since the day after, and refuses by name a program that needs
-[PL7] ([oracle](oracle.md), sections 16.667 to 16.670 and 16.677).
+has [PL1] to [PL7] since the day after ([oracle](oracle.md),
+sections 16.667 to 16.670, 16.677 and 16.683 to 16.685).
 
 The forms with `async`, `await`, `run`, `spawn`, `cancel`, `tasks` and `count`
 belong to tasks (sections 6.12 and 7.8). `await next` takes the name of a task

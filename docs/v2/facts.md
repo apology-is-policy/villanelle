@@ -928,10 +928,50 @@ one growing set.
   outside the kernel, as in [V4].
 
   That no other thread is there is an entailment too: the histories on which
-  a set is available are left out where they cannot happen. The states of the
-  stores of [PL7] will be parts of the table. The crate has the rules for
-  controls without tasks since 25 December 2026 and those for tasks since the
-  day after, and its kernel has both.
+  a set is available are left out where they cannot happen. The crate has the
+  rules for controls without tasks since 25 December 2026 and those for tasks
+  since the day after, and its kernel has both.
+
+  *A policy that a type of resource keeps* ([PL7]) has a certificate of its
+  own kind. The question is the policy and, for each body that the program runs,
+  a **flow**: the followed places of the body, with the block whose end ends
+  each; the followed places of its parameters, in order; the bodies that it
+  enters; and for each statement that matters its guard and the moves of its
+  operands from place to place, and what it does. An operation has what it is
+  given (the parameter place, the lines for it, the places that the operand may
+  be or be a borrow of, and whether it is given by value, exclusively or
+  shared), who runs it, and for each alternative the atom, the moves, and the
+  places of the payload.
+
+  The table has the states of the stores, and a **beginning** for each body
+  and each parameter place and state in which it is given a resource there. A body
+  into which a resource comes from outside, out of a store, from the host or in
+  the payload of a body that it enters, has one more, for all of these
+  together. Each beginning has the formulas `H(π, q)` of its loops and its
+  summary: the exits, each with the alternative, where the resource is and its state; the states at a fault,
+  those that a stop can find, those that a named boundary keeps for its
+  contingency; and whether the body puts the resource into a store.
+
+  The kernel finds the entries itself, from the bodies that each body enters,
+  and with them the bodies that are run. It walks each beginning as above, and
+  checks that this is in the table:
+
+  - a beginning for each parameter place of an entry, in the first state, and
+    the first state for the stores if an entry is given one; a beginning of a
+    body that is run and into which a resource comes from outside;
+  - a beginning for whatever a statement gives to a body on a history that can
+    happen, and for the contingency of a named boundary one for each state that its work
+    keeps;
+  - each state in which a resource is put into a store, or is while it is lent
+    from one;
+  - each exit, fault, stop and state kept of a beginning, and that it is stored;
+  - `R(π, q) → H(π, q)` where a loop begins and at each `↑ ℓ`.
+
+  A walk follows what one parameter place gives and nothing that is behind
+  another one. Before the walks the kernel checks that a flow names only
+  places, atoms, blocks and bodies that are there, that each block but the
+  first is entered by one statement, and that nothing moves into a parameter
+  or behind one. The crate has this since 26 December 2026.
 
 The kernel is integer arithmetic of unbounded size, a congruence check, a
 matcher for the axiom list, and the diagram. It needs no search and no
@@ -1755,3 +1795,8 @@ it.
     one. What else the kernel has validated of a body decides which histories
     a walk leaves out, so it came to a smaller formula than the one that was
     proved, and refused a certificate that it had accepted before (RC65).
+56. **26 December 2026, [V6]: the policies of resources.** The clause said that
+    the states of the stores would be parts of the table, and no more. It says
+    what a flow is, what the table has, and what the kernel finds itself: the
+    controls at which a program can begin, and the bodies into which a resource
+    comes from outside (oracle, section 16.685).
