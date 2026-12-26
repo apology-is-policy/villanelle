@@ -5358,6 +5358,18 @@ validates each bound before anything rests on it: in the first draft it did not,
 checker accept a wrong program. Held by the twelve tests of
 `v2/tests/bounds.rs`, which refuse each program where it starts one too high.
 
+**RC65. The kernel did not validate the certificate of a policy that holds.** Found and closed on
+26 December 2026 (oracle section 16.680). The kernel walks a body as the search does, and leaves out histories that cannot
+happen. It knew a proof of that only by the very formula that was refuted, and in two cases it came to another formula than
+the search. (a) After the supervision of a boundary in which nothing is a step of the policy, the search left such histories out
+and the kernel kept them. The checker then refused a policy that holds, with [V1]. This is as old as policies (batch 680).
+(b) At an `await`, the check of the body can have proved that a task set is there. The kernel left the other histories out where it
+knew that proof, which is when a certificate is validated again and not when it is made. So a program was accepted and the text of its
+certificate was refused. Neither let a wrong policy through. Histories that lie within refuted ones are excluded now, and
+the kernel leaves out at a boundary what the search does. Case (b) was found by the campaign of policies (slice 5, seed 86), and (a) while
+its cause was read. Held by `v6_a_silent_boundary_leaves_what_can_happen` (`v2/tests/policy_rules.rs`) and
+`v6_what_the_body_has_proved_takes_nothing_from_a_policy` (`v2/tests/policy_tasks.rs`).
+
 ## 6. Oracle and erased interpreter, slices 2 to 4
 
 Each probe states what the core requires as a run directive. 21 of 56 fail.
@@ -9057,6 +9069,7 @@ A finding is closed here with the date and the test that holds it.
 | RC62 | Found and closed 22 December 2026. The contracts of checked arithmetic said nothing of `overflow`, of a product or of a quotient, so no program could prove an overflow away (section 5). Tests: `v2/tests/checked_conditions.rs`, `v2/tests/corpus.rs`. |
 | RC63 | Found and closed 22 December 2026. Each `swap` or `slide` on one vector doubled the work of the checker, and eight of 10,000 generated programs were not decided (section 5). Tests: `a_chain_of_moves_keeps_the_length_of_a_vector_rc63` (`v2/tests/reads.rs`), `a_move_in_a_copy_of_a_vector_answers_as_the_first_did_rc63` (`v2/tests/pure_operations.rs`). |
 | RC64 | Found and closed 24 December 2026. A control that adds to a count under twelve conditions was refused at the checker's limit, since each combination of them was a case of its own (section 5). Tests: `v2/tests/bounds.rs`. |
+| RC65 | Found and closed 26 December 2026. The kernel did not validate the certificate of a policy that holds, in two cases: one was refused with [V1], and the other was accepted while the text of its certificate was refused (section 5). Tests: `v6_a_silent_boundary_leaves_what_can_happen` (`v2/tests/policy_rules.rs`), `v6_what_the_body_has_proved_takes_nothing_from_a_policy` (`v2/tests/policy_tasks.rs`). |
 | RC36 | Closed on 1 December 2026 (found on 30 November by the mutants of slice 4). The checker accepted a write to a lent place in the work of a boundary that faults when the contingency restarts the loop around (`recover ↑ ℓ`) and the borrow is used after the loop; a run was stuck (X4 B1). What is live at the start of a contingency is live throughout its work now: `what_a_contingency_that_restarts_a_loop_uses_is_live_in_the_work_rc36` (`v2/tests/checker_slice3.rs`, section 5) |
 | RC37 | Closed on 1 December 2026 (found the same day). The checker refused by [L3] four programs of seeds 1 to 10,000 that the generator writes as valid and that are not stuck (slice 3: 3879, 7458, 9156; slice 4: 7326). In each, `↑ ℓ` or `recover ↑ ℓ` in a loop within the body of `ℓ` ends the scope of a borrow that the inner loop mentions, and [L2a] kept it live. A restart keeps alive only the names that outlive it now, and [L2a] says so: `a_restart_of_a_loop_ends_the_borrows_bound_in_its_body_rc37` (`v2/tests/checker_slice3.rs`, with the two reductions). A fifth refusal, seed 4088, was RG13 (section 4) |
 | RC26 | Closed 1 December 2026 by the author's choice: [J1] and [J3] of the [fact logic](facts.md) say what the checker does. That a variant value has one of its constructors comes from a decision ([I11]), and `t = S {t.x₁, …, t.xₙ}` is an instance for two values whose fields are terms (facts.md section 14, entry 17). The three statements stay refused, and the table `LEFT_OUT` of `v2/tests/checker_slice2.rs` holds them |

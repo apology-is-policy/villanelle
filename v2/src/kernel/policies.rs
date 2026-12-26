@@ -207,12 +207,19 @@ impl<'a> Walk<'a> {
 
     /// Whether the histories cannot happen, as far as this kernel has seen a
     /// proof of it.
-    fn is_excluded(&self, histories: Formula) -> bool {
-        histories == bdd::FALSE || self.kernel.refuted.contains(&histories)
+    fn is_excluded(&mut self, histories: Formula) -> bool {
+        let Kernel {
+            refuted, diagram, ..
+        } = &mut *self.kernel;
+        histories == bdd::FALSE
+            || refuted.contains(&histories)
+            || refuted
+                .iter()
+                .any(|goal| diagram.minus(histories, *goal) == bdd::FALSE)
     }
 
     /// An obligation of [PL6].
-    fn forbid(&self, state: StateId, histories: Formula, what: &str) -> Result<(), String> {
+    fn forbid(&mut self, state: StateId, histories: Formula, what: &str) -> Result<(), String> {
         if self.is_excluded(histories) {
             return Ok(());
         }
@@ -402,7 +409,7 @@ impl<'a> Walk<'a> {
     /// Whether the policy forbids that the operation begins here, which is
     /// an obligation then.
     fn may_not_begin(
-        &self,
+        &mut self,
         event: Option<PolicyEvent>,
         state: StateId,
         histories: Formula,
@@ -436,7 +443,7 @@ impl<'a> Walk<'a> {
     /// Where a step leads. Nothing goes on where the policy forbids it, and
     /// that is an obligation.
     fn led(
-        &self,
+        &mut self,
         event: Option<PolicyEvent>,
         with: Option<usize>,
         end: StateId,
@@ -773,17 +780,17 @@ impl<'a> Walk<'a> {
         faults: bool,
         reach: States,
     ) -> Result<States, String> {
-        if self.silent.contains(&work) && self.silent.contains(&contingency) {
-            if faults {
-                for (&at, &histories) in &reach {
-                    self.fault(at, histories)?;
-                }
-            }
-            return Ok(reach);
-        }
+        let is_silent = self.silent.contains(&work) && self.silent.contains(&contingency);
         let mut after = States::new();
         for (&at, &histories) in &reach {
             if self.is_excluded(histories) {
+                continue;
+            }
+            if is_silent {
+                self.add(&mut after, at, histories);
+                if faults {
+                    self.fault(at, histories)?;
+                }
                 continue;
             }
             let work = self.summary(work, Others::Nobody, at.now)?;

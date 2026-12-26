@@ -23,6 +23,7 @@ extern async control tick(n: u8) ■ {ok │ cancelled} uses clock
 extern async control tock(n: u8) ■ {ok │ cancelled} uses clock
 extern async control shaky(n: u8) ■ {ok} faults uses clock
 extern async control risky(n: u8) ■ {ok │ cancelled} faults uses clock
+extern async control poll(n: u8) ■ {ok │ late │ cancelled} uses clock
 ";
 
 /// `mark` goes in, and `undo` out again. One at a time is in.
@@ -390,6 +391,37 @@ c.true ▷ u : Δ undo(1) ▸ done";
     );
 }
 
+/// [V6]: what the check of a body proves is known where its policy is
+/// validated again. That a set is there is one such thing, and what is left
+/// without the other histories is excluded as they were with them.
+#[test]
+fn v6_what_the_body_has_proved_takes_nothing_from_a_policy() {
+    let quiet = task("job", &lines(&[TICK, OK]));
+    let [first, second] = [
+        DRAIN.replacen("⊤", "x.ok", 1),
+        DRAIN_REST
+            .replace("next(rest)", "next(jobs)")
+            .replacen("⊤", "y.ok", 1),
+    ];
+    let one_way_or_the_other = |never: &str| {
+        let statements = [
+            &set("job"),
+            SPAWN,
+            "⊤ ▷ c : Δ await tock(1) ▸ ok │ cancelled",
+            "c.ok ▷ x : Δ await next(jobs) ▸ ok │ empty",
+            &first,
+            "c.cancelled ▷ y : Δ await next(jobs) ▸ ok │ empty",
+            &second,
+            &format!("⊤ ▷ z : ? {never}"),
+            "z.true ▷ u : Δ undo(1) ▸ done",
+            OK,
+        ];
+        f(&quiet, &statements)
+    };
+    accepted(F_STARTED, &one_way_or_the_other("1 = 2"));
+    refused(F_STARTED, &one_way_or_the_other("1 = 1"), "f:21");
+}
+
 /// The exit of a control that a task awaited passes no turn, so what the
 /// control did last and what the task does next are one turn.
 #[test]
@@ -428,6 +460,14 @@ fn pl5_the_others_stand_still_in_a_run() {
         F_ONE_IN,
         &f(&before, &[&jobs, SPAWN, MARK, awaits, UNDO, DRAIN, OK]),
         "job:3",
+    );
+    // They do in the run of a member, whose own turn is not over.
+    let again = TOCK.replace("w :", "x :");
+    let g = task("g", &lines(&[TOCK, UNDO, &again, MARK, OK]));
+    let job = task("job", &lines(&[TICK, MARK, calls, UNDO, OK]));
+    accepted(
+        F_ONE_IN,
+        &f(&format!("{g}{h}{job}"), &[&jobs, SPAWN, DRAIN, OK]),
     );
     let in_run = task("g", &lines(&[&jobs, SPAWN, TOCK, UNDO, DRAIN, OK]));
     let before = format!("{}{in_run}{h}", marks_later());
@@ -611,6 +651,13 @@ fn pl5_one_operand_of_await_first_completes() {
         let never = policy(&format!("on {{ {never} }}"));
         refused(&never, &f("", &[tick_or_tock, OK]), "f:2");
     }
+    // Each arm of an operand is an alternative of its own.
+    let poll = "⊤ ▷ w : Δ await first { a : poll(1) ▸ ok │ late } ▸ cancelled";
+    let late = policy("on { poll ▸ ok → on │ late → off │ cancelled → on } off { undo → ⊥ }");
+    let undoes = |after: &str| f("", &[poll, &format!("{after} ▷ u : Δ undo(1) ▸ done"), OK]);
+    accepted(&late, &undoes("a.ok"));
+    accepted(&late, &undoes("w.cancelled"));
+    refused(&late, &undoes("a.late"), "f:3");
     // One faults.
     let form = "⊤ ▷ w : Δ await first { a : risky(1) ▸ ok b : tock(1) ▸ ok } ▸ cancelled";
     let fault = |fault: &str, more: &str| {
@@ -645,6 +692,15 @@ fn pl5_others_have_turns_while_await_first_waits() {
     refused(F_SEALED, &code, "f:9");
     let code = f(&job, &[&jobs, SPAWN, UNDO, form, &drain(""), OK]);
     accepted(F_SEALED, &code);
+    // The host completes an operand after them too.
+    let late = "policy late {
+  open { mark ▸ done → shut }
+  shut { tock ▸ ok → ⊥ │ cancelled → shut }
+}
+require f satisfies late";
+    let form = "⊤ ▷ w : Δ await first { a : tock(1) ▸ ok } ▸ cancelled";
+    refused(late, &f(&job, &[&jobs, SPAWN, form, DRAIN, OK]), "f:8");
+    accepted(late, &f(&job, &[form, &jobs, SPAWN, DRAIN, OK]));
 }
 
 /// An async boundary whose work is `work`, and whose contingency does `then`.
@@ -722,8 +778,11 @@ fn pl5_the_fault_of_a_member_arrives_at_an_async_boundary() {
     let nothing = "⊤ ▷ t : ? 1 = 1";
     let marks = job.clone() + &boundary(&[MARK, TOCK], nothing);
     refused(F_SEALED, &guarded(&marks, &body, UNDO), "f:23");
-    let waits = job + &boundary(&[TOCK], nothing);
+    let waits = job.clone() + &boundary(&[TOCK], nothing);
     accepted(F_SEALED, &guarded(&waits, &body, UNDO));
+    // It arrives while the work of the boundary waits, and not after it alone.
+    let both = job + &boundary(&[MARK, TOCK, UNDO], nothing);
+    refused(F_ONE_IN, &guarded(&both, &body, MARK), "f:24");
 }
 
 /// A server: it takes a request, spawns a member for it, and goes round until

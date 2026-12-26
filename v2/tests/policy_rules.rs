@@ -1571,6 +1571,42 @@ fn the_way_to_a_refusal_is_told() {
     assert_eq!(way.split("; ").collect::<Vec<_>>(), steps);
 }
 
+/// [V6]: a boundary in which nothing is a step leaves each state as it is, but
+/// for the histories that cannot come to it. What it leaves out is no part of
+/// an obligation after it.
+#[test]
+fn v6_a_silent_boundary_leaves_what_can_happen() {
+    let quiet = "boundary quiet() {
+  ⊤ ▷ terminate
+} contingency (m: string) {
+  ⊤ ▷ terminate
+}
+";
+    let code = |never: &str, last: &str| {
+        let body = format!(
+            "⊤ ▷ a : Δ ping(n) ▸ ok │ late
+a.ok ▷ m : Δ mark(1) ▸ done
+⊤ ▷ e : ? {never}
+a.late ▷ supervise quiet()
+e.true ▷ supervise quiet()
+{last} ▷ b : Δ ping(1) ▸ ok │ late
+{last} ∧ b.ok ▷ k : Δ mark(1) ▸ done
+⊤ ▷ ■ ok"
+        );
+        format!("{quiet}{}", f(&body))
+    };
+    let late = "f(0) with [ping -> late; ping -> ok; mark -> done]";
+    for last in ["a.late", "(a.late ∨ e.true)"] {
+        accepted(F_ONCE, &code("n > 255", last), &[(late, "done ok")]);
+    }
+    let run = (
+        "f(0) with [ping -> ok; mark -> done; ping -> ok; mark -> done]",
+        "done ok",
+    );
+    let at = "f:13 on history [a.ok, m.done, e.true, b.ok] with n = 0";
+    refused(F_ONCE, &code("n < 255", "(a.late ∨ e.true)"), run, at);
+}
+
 /// An edit of a file of an application: the changes, and what is added at the
 /// end.
 type Edit<'e> = (&'e str, &'e [(&'e str, &'e str)], &'e str);

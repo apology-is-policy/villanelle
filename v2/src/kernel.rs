@@ -37,7 +37,7 @@ use crate::terms::{
     AtomTerm, Certificate, End, Instance, LinearTerm, Part, Proof, Row, Step, TermId, TheoryLemma,
 };
 use crate::typed::{Arithmetic, IntType, Overflow, StructId};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 mod policies;
 pub use policies::{NESTED_BLOCKS, validate_policies, validate_policy};
@@ -335,7 +335,7 @@ pub struct Kernel {
     /// The instances already made.
     instances: HashMap<Instance, Formula>,
     /// The negated goal of each entailment that was validated.
-    refuted: HashSet<Formula>,
+    refuted: BTreeSet<Formula>,
 }
 
 /// Validates one certificate with a kernel of its own.

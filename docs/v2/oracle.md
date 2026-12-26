@@ -25504,3 +25504,21 @@ So the statement that is reported can be another than before: one that breaks th
 **Tests** (`policy_tasks.rs`): `pl6_a_refusal_names_the_turns_that_it_needs` has a program that needs two turns of two members, while threads have others that
 lead elsewhere, and one in which the second of two broken statements needs no turn and is the one that is given.
 `pl6_a_refusal_says_how_a_turn_came` has one program for each way in which a turn is named.
+
+### 16.680 Certificates of policies that were refused, 26 December 2026
+
+The campaign of policies found a program whose certificate is valid when it is made and not when it is read back (slice 5, seed 86; RC65).
+
+The kernel leaves out of its walk what cannot happen, and it asked for that by the formula: the histories had to be the very ones of an entailment that it had
+validated. When a policy is checked, the kernel has seen only what the policy asked. When the text is read back, it has seen the questions of the body too. One of those
+said that a task set is there at an `await`, so the walk left out the histories without one. What remained after that was less than what the search had
+proved to be impossible, but not the same formula, and the kernel did not know it.
+
+Histories that lie within refuted ones are excluded now ([V6]). The proof is the same: if none of the larger set can happen, none of the smaller one can.
+
+Reading the kernel for other places where its walk and that of the search part showed one more. At a boundary in which nothing is a step the search left out what
+cannot happen, and the kernel did not. There a policy that holds was refused, with a message that the kernel rejects the certificate. Both leave it out now.
+
+One test of `policy_certificates.rs` was wrong. It takes a fault out of a summary, and expected the kernel to object. In its text the fault stood on histories that lie within
+those of the text's only question, so it cannot happen, and the summary is right without it. The test has both now: that text, which is
+accepted, and one in which the fault can happen, which is refused.

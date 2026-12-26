@@ -921,7 +921,7 @@ one growing set.
 
   A state, a triple or a round can be left out where its histories cannot
   happen, and each obligation of [PL6] says that some cannot. In both cases
-  the formula of the histories is `⊥`, or it is the negated goal of an
+  the formula of the histories is `⊥`, or it implies the negated goal of an
   entailment of the same body that the kernel has validated by [V2]. The
   kernel does not ask whether the table is the least: one that holds more can
   only refuse more. That the skeletons are the right ones for the program is
@@ -1750,3 +1750,8 @@ it.
     for each beginning. The clause said that it would have `J`. The kernel
     makes `J` from the two, since a table that states a relation and the turns
     in it would say the same twice (oracle, section 16.677).
+55. **26 December 2026, [V6]: histories that cannot happen.** Their formula had
+    to be the negated goal of a validated entailment, and now it has to imply
+    one. What else the kernel has validated of a body decides which histories
+    a walk leaves out, so it came to a smaller formula than the one that was
+    proved, and refused a certificate that it had accepted before (RC65).

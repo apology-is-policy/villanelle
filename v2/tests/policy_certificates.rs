@@ -631,15 +631,29 @@ require f satisfies once
     assert!(error.contains("body 1 is entered"), "{error}");
 }
 
-/// A fault that is stated is an end of the body too.
+/// A fault that is stated is an end of the body too, unless its histories lie
+/// within those that the question excludes. As the text is written they do:
+/// the statement is left with both alternatives of the ping, after the mark.
+/// They are fewer than the question speaks of, and none of them can happen
+/// either.
 #[test]
 fn a_stated_fault_is_in_the_summary() {
-    let stated = with(
+    let sure = with(
         " run 20 n1 c9 - [h0] faults\n",
         " run 20 n1 c9 - [h0] sure\n",
     );
+    let no_fault = |text: &str| text.replacen(" exits 0 q1\n faults q1\n", " exits 0 q1\n", 1);
+    assert_eq!(certificate::validate(&sure), Ok(2));
+    assert_eq!(certificate::validate(&no_fault(&sure)), Ok(2));
+    // Here it is left with one of them, which can.
+    let stated = sure.replacen(
+        " exit 21 n6 0\n fault 22 n2\n",
+        " exit 21 n5 0\n fault 22 n1\n",
+        1,
+    );
+    assert_ne!(stated, sure);
     assert_eq!(certificate::validate(&stated), Ok(2));
-    let less = stated.replacen(" exits 0 q1\n faults q1\n", " exits 0 q1\n", 1);
+    let less = no_fault(&stated);
     let error = certificate::validate(&less).expect_err("a fault that is not there");
     let says = "`g`:22: the summary has not a fault in the state `open`";
     assert!(error.contains(says), "{error}");
