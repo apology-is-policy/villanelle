@@ -238,6 +238,112 @@ impl<'p> Judge<'p> {
     /// Checks `policy`, which is required of `control`, and gives its
     /// certificate.
     fn policy(&mut self, control: ControlId, policy: usize) -> Result<PolicyProof, Error> {
+        let proof = match self.search(control, policy, &BTreeSet::new()) {
+            Ok(proof) => proof,
+            Err(refused) => return Err(self.least(control, policy, refused)),
+        };
+        self.validate(&proof).map_err(|error| Error {
+            control: self.skeletons.bodies[&control].name.clone(),
+            line: 0,
+            clause: "V1",
+            message: kernel_message(&error),
+            counterexample: None,
+        })?;
+        Ok(proof)
+    }
+
+    /// The refusal of a policy that needs no turn that it does not name
+    /// ([PL6]). The search is made again as if threads never had some of the
+    /// turns that it found, and each that a refusal is left without is out. The
+    /// verdict stands: this finds only what the refusal says.
+    fn least(&mut self, control: ControlId, policy: usize, refused: Refused) -> Error {
+        let found: BTreeSet<Turn> = refused.sources.keys().copied().collect();
+        let mut refused = refused;
+        if refused.error.clause != "PL6" || found.is_empty() {
+            return refused.error;
+        }
+        let mut again = |without: &BTreeSet<Turn>| {
+            let refused = self.search(control, policy, without).err();
+            refused.filter(|refused| refused.error.clause == "PL6")
+        };
+        if let Some(alone) = again(&found) {
+            return alone.error;
+        }
+        let mut without = BTreeSet::new();
+        for turn in found {
+            without.insert(turn);
+            match again(&without) {
+                Some(less) => refused = less,
+                None => {
+                    without.remove(&turn);
+                }
+            }
+        }
+        let Refused { mut error, sources } = refused;
+        let policy = &self.program.policies[policy];
+        let turns: Vec<String> = sources
+            .iter()
+            .map(|(turn, source)| self.told(policy, turn, source))
+            .collect();
+        error.message.push_str(&format!(
+            ", after these turns of tasks ({})",
+            turns.join("; ")
+        ));
+        error
+    }
+
+    /// What a refusal says of a turn that it needs.
+    fn told(&self, policy: &PolicyDef, turn: &Turn, source: &Source) -> String {
+        let [begins, ends] = [turn.begins, turn.ends].map(|state| &policy.states[state].name);
+        let at = format!(
+            "`{}`:{}",
+            self.skeletons.bodies[&source.body].name, source.line
+        );
+        let leads = format!("leads from `{begins}` to `{ends}`");
+        match source.how {
+            How::Before(then) => format!("{at} {leads} before it {then}"),
+            How::Completed(enters, with) => {
+                let (name, with) = (self.name(enters), self.with(enters, with));
+                format!("{at} {leads} when `{name}` completes with `{with}`")
+            }
+            How::Cancelled => format!("{at} {leads} when it is cancelled"),
+            How::Ended(enters) => {
+                let name = self.name(enters);
+                format!("{at} spawns `{name}`, whose last turn {leads}")
+            }
+        }
+    }
+
+    /// The name of an operation that a policy can have a line for.
+    fn name(&self, enters: Enters) -> &'p str {
+        match enters.event {
+            Some(PolicyEvent::Control(id) | PolicyEvent::Given(id, _)) => {
+                &self.program.controls[id].name
+            }
+            Some(PolicyEvent::Emit) | None => "emit",
+        }
+    }
+
+    /// The name of the way in which an operation completes.
+    fn with(&self, enters: Enters, with: Completes) -> &'p str {
+        match (with, enters.event) {
+            (None, _) => "fault",
+            (Some(a), Some(PolicyEvent::Control(id) | PolicyEvent::Given(id, _))) => {
+                &self.program.controls[id].contract[a].name
+            }
+            (Some(_), _) => "done",
+        }
+    }
+
+    /// Looks for a refusal of `policy`, which is required of `control`, as if
+    /// no thread had a turn of `without`. With none left out this is the check
+    /// of the policy, and gives its certificate.
+    fn search(
+        &mut self,
+        control: ControlId,
+        policy: usize,
+        without: &BTreeSet<Turn>,
+    ) -> Result<PolicyProof, Refused> {
         let policy = &self.program.policies[policy];
         let machine = skeletons::machine(policy, &self.program.controls[control].contract);
         let mut check = Check {
@@ -251,25 +357,17 @@ impl<'p> Judge<'p> {
             pending: BTreeSet::new(),
             turns: Turns::default(),
             waiting: BTreeSet::new(),
+            without,
+            sources: BTreeMap::new(),
         };
         check.begin(control, Others::Nobody, 0, None);
-        // The last one found comes first: what it calls is found after it, and
-        // it waits until that is walked.
-        while let Some(next) = check.pending.pop_last() {
-            check.walk(next, false)?;
+        match check.walk_all() {
+            Ok(()) => Ok(check.proof()),
+            Err(error) => Err(Refused {
+                error,
+                sources: check.sources,
+            }),
         }
-        for next in 0..check.found.len() {
-            check.walk(next, true)?;
-        }
-        let proof = check.proof();
-        self.validate(&proof).map_err(|error| Error {
-            control: self.skeletons.bodies[&control].name.clone(),
-            line: 0,
-            clause: "V1",
-            message: kernel_message(&error),
-            counterexample: None,
-        })?;
-        Ok(proof)
     }
 
     /// Has the kernel hold a table to the rules ([V6]).
@@ -295,6 +393,43 @@ struct Way {
     state: StateId,
     /// What the statement does with the body.
     does: &'static str,
+}
+
+/// A turn that leads the policy from one state to another ([PL5]).
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct Turn {
+    /// Whether it is one of a thread that was spawned.
+    of_member: bool,
+    begins: StateId,
+    ends: StateId,
+}
+
+/// The first statement found at which a turn is written down.
+#[derive(Clone, Copy)]
+struct Source {
+    body: usize,
+    line: u32,
+    how: How,
+}
+
+/// How a statement comes to have a turn.
+#[derive(Clone, Copy)]
+enum How {
+    /// The turn is over before the statement, or cut there, and this is what
+    /// it does.
+    Before(&'static str),
+    /// The host completes what it awaits.
+    Completed(Enters, Completes),
+    /// Every operation of its `await first` is cancelled.
+    Cancelled,
+    /// A member that it spawns ends.
+    Ended(Enters),
+}
+
+/// A refusal, with the turns that were found before it.
+struct Refused {
+    error: Error,
+    sources: BTreeMap<Turn, Source>,
 }
 
 /// A body with a state in which it can begin.
@@ -387,9 +522,26 @@ struct Check<'j, 'p> {
     turns: Turns,
     /// The bodies whose walk reads the turns of others.
     waiting: BTreeSet<usize>,
+    /// The turns that no thread has in this search ([`Judge::least`]).
+    without: &'j BTreeSet<Turn>,
+    /// Where each of the others was found first.
+    sources: BTreeMap<Turn, Source>,
 }
 
 impl<'p> Check<'_, 'p> {
+    /// Finds the summaries and the turns, and asks the obligations.
+    fn walk_all(&mut self) -> Result<(), Error> {
+        // The last one found comes first: what it calls is found after it, and
+        // it waits until that is walked.
+        while let Some(next) = self.pending.pop_last() {
+            self.walk(next, false)?;
+        }
+        for next in 0..self.found.len() {
+            self.walk(next, true)?;
+        }
+        Ok(())
+    }
+
     /// Adds a beginning, and gives its place.
     fn begin(&mut self, body: usize, others: Others, state: StateId, way: Option<Way>) -> usize {
         let at = self.found.len();
@@ -647,19 +799,9 @@ impl<'p> Check<'_, 'p> {
             return Ok(false);
         }
         let (at, why) = (self.state(state), self.because(state, enters));
-        let name = self.name(enters);
+        let name = self.judge.name(enters);
         self.forbid(walk, histories, || format!("`{name}` may begin {at}{why}"))?;
         Ok(true)
-    }
-
-    /// The name of an operation that a policy can have a line for.
-    fn name(&self, enters: Enters) -> &'p str {
-        match enters.event {
-            Some(PolicyEvent::Control(id) | PolicyEvent::Given(id, _)) => {
-                &self.judge.program.controls[id].name
-            }
-            Some(PolicyEvent::Emit) | None => "emit",
-        }
     }
 
     /// `R ∧ d.a`, and `R` for a fault.
@@ -688,16 +830,9 @@ impl<'p> Check<'_, 'p> {
             Ok(next) => return Ok(Some(next)),
             Err(why) => why,
         };
-        let program = self.judge.program;
-        let (name, at) = (self.name(enters), self.state(ends));
+        let (name, with) = (self.judge.name(enters), self.judge.with(enters, with));
+        let at = self.state(ends);
         self.forbid(walk, on, || {
-            let with = match (with, enters.event) {
-                (None, _) => "fault",
-                (Some(a), Some(PolicyEvent::Control(id) | PolicyEvent::Given(id, _))) => {
-                    &program.controls[id].contract[a].name
-                }
-                (Some(_), _) => "done",
-            };
             format!("`{name}` may complete with `{with}` {at}{why}")
         })?;
         Ok(None)
@@ -747,14 +882,25 @@ impl<'p> Check<'_, 'p> {
 
     /// A thread leads the policy from one state to another where others can
     /// have a turn next ([PL5]). `others` says who they are for this thread.
-    fn turn(&mut self, others: Others, (begins, ends): (StateId, StateId)) {
-        let turns = match others {
-            Others::Nobody => return,
-            Others::Spawned => &mut self.turns.roots,
-            Others::Anyone => &mut self.turns.spawned,
+    fn turn(&mut self, walk: &Walk, others: Others, (begins, ends): (StateId, StateId), how: How) {
+        if others == Others::Nobody || begins == ends {
+            return;
+        }
+        let of_member = others == Others::Anyone;
+        let turn = Turn {
+            of_member,
+            begins,
+            ends,
         };
-        if begins != ends && turns.insert((begins, ends)) {
+        if self.without.contains(&turn) {
+            return;
+        }
+        let Turns { spawned, roots } = &mut self.turns;
+        let turns = if of_member { spawned } else { roots };
+        if turns.insert((begins, ends)) {
             self.pending.extend(&self.waiting);
+            let (body, line) = (walk.body, walk.line);
+            self.sources.insert(turn, Source { body, line, how });
         }
     }
 
@@ -806,7 +952,7 @@ impl<'p> Check<'_, 'p> {
                 continue;
             }
             for (others, histories) in self.others(walk, around, histories)? {
-                self.turn(others, (at.since, at.now));
+                self.turn(walk, others, (at.since, at.now), How::Before("waits"));
                 for begins in self.after_others(walk, others, at.now) {
                     let Some(callee) = self.walked(enters) else {
                         for with in ways(atoms, faults) {
@@ -822,7 +968,8 @@ impl<'p> Check<'_, 'p> {
                             }
                             // The host completes it before the task has its
                             // turn.
-                            self.turn(others, (begins, next));
+                            let how = How::Completed(enters, with);
+                            self.turn(walk, others, (begins, next), how);
                             for next in self.after_others(walk, others, next) {
                                 self.goes_on(walk, &mut after, with, At::new(next), on)?;
                             }
@@ -871,11 +1018,12 @@ impl<'p> Check<'_, 'p> {
                 continue;
             }
             for (others, histories) in self.others(walk, around, histories)? {
-                self.turn(others, (at.since, at.now));
+                self.turn(walk, others, (at.since, at.now), How::Before("waits"));
                 for begins in self.after_others(walk, others, at.now) {
-                    // Each way in which the form ends: the histories, whether
-                    // it is a fault, and the state after the steps.
-                    let mut ends: Vec<(Completes, Formula, StateId)> = Vec::new();
+                    // Each way in which the form ends: whether it is a fault,
+                    // the histories, the state after the steps, and what a
+                    // refusal says of it.
+                    let mut ends: Vec<(Completes, Formula, StateId, How)> = Vec::new();
                     for operand in operands {
                         let atoms = operand.atoms.iter().enumerate();
                         let listed = atoms.filter_map(|(a, atom)| Some((Some(a), Some((*atom)?))));
@@ -886,7 +1034,8 @@ impl<'p> Check<'_, 'p> {
                                 None => histories,
                             };
                             let next = self.completes(walk, of(operand), with, begins, on)?;
-                            ends.extend(next.map(|next| (with, on, next)));
+                            let how = How::Completed(of(operand), with);
+                            ends.extend(next.map(|next| (with, on, next, how)));
                         }
                     }
                     let on = self.on(walk, histories, &[cancelled], Some(0));
@@ -897,9 +1046,9 @@ impl<'p> Check<'_, 'p> {
                             next = self.completes(walk, of(operand), with, state, on)?;
                         }
                     }
-                    ends.extend(next.map(|next| (Some(0), on, next)));
-                    for (with, on, next) in ends {
-                        self.turn(others, (begins, next));
+                    ends.extend(next.map(|next| (Some(0), on, next, How::Cancelled)));
+                    for (with, on, next, how) in ends {
+                        self.turn(walk, others, (begins, next), how);
                         for next in self.after_others(walk, others, next) {
                             self.goes_on(walk, &mut after, with, At::new(next), on)?;
                         }
@@ -930,7 +1079,12 @@ impl<'p> Check<'_, 'p> {
                 Others::Nobody => Others::Spawned,
                 others => others,
             };
-            self.turn(thread, (at.since, at.now));
+            self.turn(
+                walk,
+                thread,
+                (at.since, at.now),
+                How::Before("spawns a task"),
+            );
             for begins in self.after_others(walk, Others::Anyone, at.now) {
                 let ends: Vec<(Completes, At)> = match self.walked(enters) {
                     Some(member) => {
@@ -953,7 +1107,8 @@ impl<'p> Check<'_, 'p> {
                 };
                 for (with, ends) in ends {
                     if let Some(next) = self.completes(walk, enters, with, ends.now, histories)? {
-                        self.turn(Others::Anyone, (ends.since, next));
+                        let how = How::Ended(enters);
+                        self.turn(walk, Others::Anyone, (ends.since, next), how);
                     }
                 }
             }
@@ -1021,7 +1176,8 @@ impl<'p> Check<'_, 'p> {
                 None => vec![(Others::Nobody, histories)],
             };
             for (others, histories) in parts {
-                self.turn(others, (at.since, at.now));
+                let how = How::Before("supervises a boundary");
+                self.turn(walk, others, (at.since, at.now), how);
                 let (mut on, mut faulted) = (BTreeSet::new(), BTreeSet::new());
                 if is_silent {
                     let ends = self.after_others(walk, others, at.now);

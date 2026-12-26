@@ -25482,3 +25482,25 @@ The sentence of the page on `J` in policy 3 was about the first version of [PL5]
 | --- | --- | --- | --- | --- |
 | Port, `recovers_first` | 24,971 | 25,061 | 2,859,897 | 2,875,138 |
 | Settings, `stops_accepting` | 166 | 183 | 10,828 | 11,607 |
+
+### 16.679 The turns that a refusal needs, 26 December 2026
+
+A policy can be broken by what another task does while this one waits. The refusal named the statement and the state, and the statements that lead to the
+body, but not the turn that made the state. It does now ([PL6]):
+
+```text
+job:3: `undo` may begin in the state `shut` of the policy `sealed` of `f`, which forbids it (`f`:7 spawns `job` in the state
+`open` on the entry history), after these turns of tasks (`f`:9 leads from `open` to `shut` before it waits) [PL6]
+```
+
+A turn is named by the statement that ends or cuts it, by the completion that the host gave, or by the `spawn` of the member whose last turn it is.
+
+**How they are found.** The search knows every pair of states that a turn leads between, and most have nothing to do with the refusal. So when it refuses, it is
+made again without any of them. If it still refuses, that refusal is given, and no turn is named. Otherwise each pair is left out in its order, and stays out if
+there still is a refusal. The rest is what the refusal needs. The verdict is that of the first search, and a program that is accepted is searched once.
+
+So the statement that is reported can be another than before: one that breaks the policy alone comes before one that breaks it with the help of others.
+
+**Tests** (`policy_tasks.rs`): `pl6_a_refusal_names_the_turns_that_it_needs` has a program that needs two turns of two members, while threads have others that
+lead elsewhere, and one in which the second of two broken statements needs no turn and is the one that is given.
+`pl6_a_refusal_says_how_a_turn_came` has one program for each way in which a turn is named.

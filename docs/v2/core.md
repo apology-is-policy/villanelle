@@ -2643,7 +2643,10 @@ them.
     at each exit with `a`.
 
   A refusal names the policy, the state and the operation, and gives a
-  history for each body on the way there.
+  history for each body on the way there. Where it rests on pairs of `Wₛ` and
+  `Wᵣ` ([PL5]), it names each of them, with the statement that puts it there.
+  Those that it names are enough for a refusal, and without any one of them
+  there would be none.
 - **[PL7] The policy of a resource.** A place is **followed** when it is a
   name of the type `R`, or a path of struct fields that leads from a name to
   a component of the type `R`, through a borrow or not. The checker has the
@@ -3417,3 +3420,4 @@ and what asked for it:
 | 25 December 2026 | [PL2] reads the summary of a control in which nothing is a step of the policy from its signature, and says so of a named boundary. [PL1] says that a decision on a captured outcome implies the hidden atom where the capture is seen, and nothing of an exit with one: `forward` expands to such a decision. | The checker (oracle 16.670). The bodies of controls that a policy has nothing to do with would have been checked again for each state, and a change in one could have moved a verdict on its callers that no signature shows ([T5]). |
 | 25 December 2026 | [PL1] says that the part of a condition that names no payload holds under the hidden atom of its alternative from the capture on. | A sample of the policies that were refused though no run broke them (oracle 16.674). Before the outcome was decided, an alternative that its own condition excludes was counted as possible after a capture, and not after a decision. |
 | 26 December 2026 | [PL5] is written anew. It has pairs of states, so that a turn is one step for others; the relations `Wₛ` and `Wᵣ` in place of one for each thread; the end of a member as the step of its control, with an obligation at the `spawn` ([PL6]); a cut at a `spawn` and at the supervision of an async boundary; and `J*` for the fault of a member. | Read again before it was built, against [E-Turn], [E-MemberFault] and [E-Step], the first version accepted policies that a run breaks. It began a member as if the turn that spawned it had ended there. It let the fault of a member arrive in a state that others made, and the control that the owner awaits had made another. It did not say that the end of a member is a step, nor that a member is never alone. A test has a run for each (oracle 16.677). |
+| 26 December 2026 | [PL6] says that a refusal names the pairs of `Wₛ` and `Wᵣ` that it rests on. | A refusal under tasks named a state that nothing in the body leads to, and not who did (oracle 16.679). |

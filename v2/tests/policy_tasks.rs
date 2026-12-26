@@ -195,6 +195,9 @@ fn accepted(force: &str, code: &str) -> CheckedProgram {
     checked
 }
 
+/// What stands before the turns that a refusal needs.
+const TURNS: &str = ", after these turns of tasks (";
+
 /// The refusal, without its counterexample: where it is and what it says.
 #[track_caller]
 fn refusal(force: &str, code: &str) -> (String, String) {
@@ -203,11 +206,34 @@ fn refusal(force: &str, code: &str) -> (String, String) {
         panic!("accepted though it must not be:\n{code}");
     };
     assert_eq!(error.clause, "PL6", "{error}\n{code}");
-    let message = error.message.split(" (`").next().expect("a message");
+    let message = error.message.split(TURNS).next().expect("a message");
+    let message = message.split(" (`").next().expect("a message");
     (
         format!("{}:{}", error.control, error.line),
         message.to_string(),
     )
+}
+
+/// The refusal needs these turns, no more and no fewer. A line is one of the
+/// code.
+#[track_caller]
+fn needs(force: &str, code: &str, turns: &[&str]) {
+    let Err(error) = verdict(force, code) else {
+        panic!("accepted though it must not be:\n{code}");
+    };
+    let named = error.message.split_once(TURNS).map_or("", |(_, all)| {
+        all.strip_suffix(')').expect("the turns stand at the end")
+    });
+    let turns: Vec<String> = turns
+        .iter()
+        .map(|turn| {
+            let (body, rest) = turn.split_once(':').expect("`body:line` leads");
+            let (line, rest) = rest.split_once(' ').expect("what it does");
+            let line = line.parse::<usize>().expect("a line") + HOST.lines().count();
+            format!("`{body}`:{line} {rest}")
+        })
+        .collect();
+    assert_eq!(named, turns.join("; "), "{error}\n{code}");
 }
 
 /// A run is stuck for what the checker says, which refuses the program at
@@ -737,4 +763,138 @@ fn pl5_a_member_can_spawn_its_own_control() {
     let whole = "⊤ ▷ m : Δ mark(1) ▸ done\n⊤ ▷ u : Δ undo(1) ▸ done";
     accepted(F_ONE_IN, &f(&again(whole), &body));
     refused(F_SEALED, &f(&again(whole), &body), "job:12");
+}
+
+/// A second set, and what takes the members out of it.
+const REST: &str = "⊤ ▷ ~rest : tasks⟨other⟩ := tasks⟨other⟩()";
+const DRAIN_REST: &str = "\
+⊤ ▷ k : ↻ more() {
+  ⊤ ▷ e : Δ await next(rest) ▸ ok │ empty
+  e.ok ▷ ↑ more()
+  ⊤ ▷ □ out
+} ▸ out";
+
+/// [PL6]: a refusal names the turns that it needs, and no other that threads
+/// have.
+#[test]
+fn pl6_a_refusal_names_the_turns_that_it_needs() {
+    let marks = marks_later();
+    let jobs = set("job");
+    let other = |statements: &[&str]| marks.clone() + &task("other", &lines(statements));
+    let both = [&jobs, REST, SPAWN, "⊤ ▷ spawn other() into rest"];
+    let two = |before: &str, then: &[&str]| {
+        f(
+            before,
+            &[&both[..], then, &[DRAIN, DRAIN_REST, OK]].concat(),
+        )
+    };
+
+    // One leads to `b` and one on to `c`. That a `tick` or a `tock` can be
+    // cancelled is a turn as well, which leads elsewhere.
+    let relay = "policy relay {
+  a { mark ▸ done → b tick ▸ ok → a │ cancelled → d tock ▸ ok → a │ cancelled → d }
+  b { undo ▸ done → c }
+  c { mark → ⊥ }
+  d {}
+}
+require f satisfies relay";
+    let code = two(&other(&[TICK, UNDO, OK]), &[TOCK, MARK]);
+    refused(relay, &code, "f:15");
+    needs(
+        relay,
+        &code,
+        &[
+            "f:12 spawns `job`, whose last turn leads from `a` to `b`",
+            "f:13 spawns `other`, whose last turn leads from `b` to `c`",
+        ],
+    );
+
+    // The first `undo` needs a turn of the member. The second needs none, and
+    // is the one that is reported.
+    let code = f(
+        &marks,
+        &[
+            &jobs,
+            SPAWN,
+            TOCK,
+            UNDO,
+            "⊤ ▷ n : Δ mark(2) ▸ done",
+            "⊤ ▷ v : Δ undo(2) ▸ done",
+            DRAIN,
+            OK,
+        ],
+    );
+    refused(F_SEALED, &code, "f:11");
+    needs(F_SEALED, &code, &[]);
+    let code = f(&marks, &[&jobs, SPAWN, TOCK, UNDO, DRAIN, OK]);
+    refused(F_SEALED, &code, "f:9");
+    needs(
+        F_SEALED,
+        &code,
+        &["f:7 spawns `job`, whose last turn leads from `open` to `shut`"],
+    );
+}
+
+/// The same for each way in which a turn comes to be one.
+#[test]
+fn pl6_a_refusal_says_how_a_turn_came() {
+    let jobs = set("job");
+    let undoes = task("job", &lines(&[TICK, UNDO, OK]));
+    // It ends where the task waits.
+    let code = f(&undoes, &[&jobs, SPAWN, MARK, TOCK, DRAIN, OK]);
+    refused(F_SEALED, &code, "job:3");
+    needs(
+        F_SEALED,
+        &code,
+        &["f:9 leads from `open` to `shut` before it waits"],
+    );
+    // The host completes what the task awaits.
+    let stops = "policy stops { on { tock ▸ ok → on │ cancelled → off } off { undo → ⊥ } }
+require f satisfies stops";
+    let code = f(&undoes, &[&jobs, SPAWN, TOCK, DRAIN, OK]);
+    refused(stops, &code, "job:3");
+    needs(
+        stops,
+        &code,
+        &["f:8 leads from `on` to `off` when `tock` completes with `cancelled`"],
+    );
+    // All operands of `await first` are cancelled.
+    let first = "⊤ ▷ w : Δ await first { a : tock(1) ▸ ok } ▸ cancelled";
+    let code = f(&undoes, &[&jobs, SPAWN, first, DRAIN, OK]);
+    refused(stops, &code, "job:3");
+    needs(
+        stops,
+        &code,
+        &["f:8 leads from `on` to `off` when it is cancelled"],
+    );
+    // A turn is cut where a member is spawned ("What is lost").
+    let before = undoes.clone() + &task("other", OK);
+    let spawns = [
+        &jobs,
+        REST,
+        SPAWN,
+        MARK,
+        "⊤ ▷ spawn other() into rest",
+        "⊤ ▷ v : Δ mark(2) ▸ done",
+    ];
+    let goes_back = "policy goes_back { a { mark ▸ done → b } b { mark ▸ done → a undo → ⊥ } }
+require f satisfies goes_back";
+    let code = f(&before, &[&spawns[..], &[DRAIN, DRAIN_REST, OK]].concat());
+    refused_though_it_holds(goes_back, &code, "job:3");
+    needs(
+        goes_back,
+        &code,
+        &["f:12 leads from `a` to `b` before it spawns a task"],
+    );
+    // And where an async boundary is supervised.
+    let code = f(
+        &(undoes + &boundary(&[TOCK], "")),
+        &[&jobs, SPAWN, MARK, "⊤ ▷ supervise b()", DRAIN, OK],
+    );
+    refused(F_SEALED, &code, "job:3");
+    needs(
+        F_SEALED,
+        &code,
+        &["f:16 leads from `open` to `shut` before it supervises a boundary"],
+    );
 }
