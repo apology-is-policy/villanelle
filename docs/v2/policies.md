@@ -18,7 +18,7 @@ from something that the program already relies on, and a seventh that holds and 
 | # | Policy | Of | The rules say | Changes to the program |
 | --- | --- | --- | --- | --- |
 | 1 | The file is not replaced unless it was read | Settings, `set` and `remove` | Holds | None |
-| 2 | A connection is not closed while an answer is owed | Settings, each connection | Holds | Borrows become exclusive |
+| 2 | A connection is not closed while an answer is owed | Settings, each connection | Holds | Borrows become exclusive, and one cannot (below) |
 | 3 | After a stop nobody is accepted | Settings, `serve` | Holds | None |
 | 4 | Nobody is accepted before the log is read | Port, `run_configured` | Holds | None |
 | 5 | A failed connection is left alone | Port, each connection | Holds | Borrows become exclusive |
@@ -115,6 +115,12 @@ five controls that pass the connection on to them. A connection has one user at 
 
 **What it would catch.** A new alternative of `http_receive` that ends in a silent close. The policy itself is refused until
 it says whether an answer is owed ([U30]).
+
+**Why it does not stand in the program yet.** `request` is a named boundary that retains the connection. Its work lends the
+connection to `exchange`, and would have to lend it exclusively. A parameter is not mutable ([W4]), so it cannot be. A control
+binds such a parameter to another name first, as the test programs of the port do. A boundary cannot: its contingency gets the
+retained parameters alone, so the work may not move one while something can still fault. The derivation above did not see that. It
+needs a way to say that a boundary's parameter may be lent exclusively, which is a question for the author.
 
 ## 3. After a stop nobody is accepted
 
