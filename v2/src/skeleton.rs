@@ -8,6 +8,7 @@
 //! and has no rule in it.
 
 use crate::bdd::Formula;
+use crate::flow::Followed;
 use crate::typed::{PolicyEvent, PolicyRule, StateId};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -234,4 +235,22 @@ pub struct Policed {
     /// The bodies that the tables name, by their numbers.
     pub skeletons: BTreeMap<usize, Skeleton>,
     pub proofs: Vec<PolicyProof>,
+    /// The types of resources that keep policies ([PL7]).
+    pub followed: Vec<Followed>,
+}
+
+impl Policed {
+    /// The number of the policies.
+    pub fn count(&self) -> usize {
+        let kept = self.followed.iter().map(|one| one.proofs.len());
+        self.proofs.len() + kept.sum::<usize>()
+    }
+
+    /// Whether a body that the certificates name has its tables here.
+    pub fn names(&self, tables: usize) -> bool {
+        let skeletons = self.skeletons.values().map(|body| body.tables);
+        let flows = self.followed.iter().flat_map(|one| one.flows.values());
+        let mut all = skeletons.chain(flows.map(|body| body.tables));
+        all.any(|at| at == tables)
+    }
 }

@@ -29,6 +29,7 @@ use super::{
 use crate::bdd::{self, Bdd, Formula};
 use crate::closing;
 use crate::facts::{Decision, Solver};
+use crate::flow::Followed;
 use crate::kernel::{self, Kernel, Query};
 use crate::skeleton::{
     Act, Around, At, Beginning, Enters, Machine, Operand, Others, Policed, PolicyProof, Skeleton,
@@ -144,10 +145,9 @@ pub(super) fn check(
         let control = &closed.controls[id];
         control.body.is_some() && !control.takes_callable() && judge.calls_refused(id)
     });
-    for (id, flows) in followed.iter().filter(|_| is_whole) {
-        for &policy in &closed.resources[*id].keeps {
-            resources::check(&mut judge, flows, *id, policy)?;
-        }
+    let mut kept = Vec::new();
+    for (id, flows) in followed.into_iter().filter(|_| is_whole) {
+        kept.push(resources::check_all(&mut judge, flows, id)?);
     }
     let solvers = judge.solvers;
     proofs.bodies = solvers;
@@ -162,6 +162,7 @@ pub(super) fn check(
     proofs.policies = Policed {
         skeletons: skeletons.bodies,
         proofs: proved,
+        followed: kept,
     };
     Ok(verdicts)
 }
@@ -455,13 +456,20 @@ impl<'p> Judge<'p> {
 
     /// Has the kernel hold a table to the rules ([V6]).
     fn validate(&mut self, proof: &PolicyProof) -> Result<(), String> {
-        let tables: Vec<Query> = self
-            .solvers
-            .iter()
-            .map(|solver| solver.query(bdd::TRUE))
-            .collect();
+        let tables = tables(&self.solvers);
         kernel::validate_policy(&self.skeletons.bodies, proof, &tables, &mut self.kernels)
     }
+
+    /// The same for the policies that a type of resource keeps.
+    pub(super) fn validate_followed(&mut self, followed: &Followed) -> Result<(), String> {
+        kernel::validate_followed(followed, &tables(&self.solvers), &mut self.kernels)
+    }
+}
+
+/// The tables of each body, without a question.
+fn tables(solvers: &[Solver]) -> Vec<Query<'_>> {
+    let solvers = solvers.iter();
+    solvers.map(|solver| solver.query(bdd::TRUE)).collect()
 }
 
 /// The first statement found that leads to a beginning, and the histories on

@@ -8,7 +8,7 @@
 //! `skeleton.rs`, this file is data and has no rule in it.
 
 use crate::bdd::Formula;
-use crate::skeleton::Around;
+use crate::skeleton::{Around, Machine};
 use crate::typed::{PolicyEvent, StateId};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -40,20 +40,27 @@ pub struct Flow {
     /// The position of the tables of the body, whose history atoms its
     /// formulas are over.
     pub tables: usize,
-    /// Whether it is the work of a named boundary.
-    pub is_work: bool,
+    pub kind: Kind,
     /// The first is [`RUN`].
     pub places: Vec<Spot>,
     /// The followed places of the parameters, in their order.
     pub slots: Vec<Slot>,
     /// Whether a parameter can hold a resource in a store.
     pub given_stores: bool,
-    /// The block around each block.
-    pub parents: Vec<Option<usize>>,
     /// The bodies that a statement of this one enters. A named boundary is
     /// both of its bodies.
     pub runs: BTreeSet<usize>,
+    /// The first block is that of the whole body.
     pub blocks: Vec<Vec<Step>>,
+}
+
+/// What a body is the body of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Control,
+    /// The two of a named boundary.
+    Work,
+    Contingency,
 }
 
 /// A followed place.
@@ -267,4 +274,21 @@ pub struct Table {
     /// The states in which the program has a resource in a store.
     pub stores: BTreeSet<StateId>,
     pub beginnings: Vec<Beginning>,
+}
+
+/// The certificate of one policy that a type of resource keeps, but for the
+/// entailments, which are among those of the bodies.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Protocol {
+    pub machine: Machine,
+    pub table: Table,
+}
+
+/// A type of resource that keeps policies, with the bodies that the program
+/// runs, by the numbers that the skeletons have.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Followed {
+    pub resource: String,
+    pub flows: BTreeMap<usize, Flow>,
+    pub proofs: Vec<Protocol>,
 }

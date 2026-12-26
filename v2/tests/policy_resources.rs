@@ -2,10 +2,13 @@
 //! program is run in the oracle in every way (`every_run`).
 
 mod every_run;
+mod policy_tables;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+use villanelle_v2::bdd::{self, Bdd, Formula};
 use villanelle_v2::check::{self, CheckedProgram, Error};
-use villanelle_v2::load;
+use villanelle_v2::flow::{Act, Followed};
+use villanelle_v2::{certificate, load};
 
 /// What the host of these programs offers. `pull` leads a link to and fro,
 /// `use_up` once and for all, and `probe` asks in which state it is.
@@ -129,13 +132,87 @@ fn refusal(policy: &str, code: &str, clause: &str) -> (String, String) {
     (format!("{}:{line}", error.control), message.to_string())
 }
 
-/// No run breaks the policy, and the checker finds no reason to refuse it.
+/// No run breaks the policy, and the checker accepts it with a certificate that
+/// needs each of its entries.
 #[track_caller]
 fn kept(policy: &str, code: &str) {
     assert_eq!(stuck(policy, code), BTreeSet::new(), "{code}");
-    let error = verdict(policy, code).expect_err("the kernel has no rule yet");
-    let says = "the kernel has no rule for the policies of resources yet";
-    assert!(error.message.ends_with(says), "{error}\n{code}");
+    let checked = verdict(policy, code).unwrap_or_else(|error| panic!("{error}\n{code}"));
+    checked.revalidate().expect("valid certificates");
+    policy_tables::every_entry_is_needed(&checked, code);
+    let [followed] = &checked.policies.followed[..] else {
+        panic!("one type of resource\n{code}");
+    };
+    assert_eq!(
+        (followed.resource.as_str(), followed.proofs.len()),
+        ("link", 1)
+    );
+    reads_back(&checked);
+}
+
+/// The text of the certificates validates, and says what the checker found.
+#[track_caller]
+fn reads_back(checked: &CheckedProgram) {
+    let text = checked.certificate_text().expect("a text");
+    assert_eq!(certificate::validate(&text), Ok(checked.count()), "{text}");
+    let read = certificate::read(&text).expect("a text");
+    let [policed] = &read.policies[..] else {
+        panic!("one program\n{text}");
+    };
+    // Every formula of the two, body by body, in one diagram.
+    let mut one = Bdd::new();
+    let ours = in_one(&mut one, &checked.policies.followed[0], &|tables| {
+        &checked.bodies[tables].bdd
+    });
+    let theirs = in_one(&mut one, &policed.followed[0], &|tables| {
+        &read.bodies[tables].diagram
+    });
+    assert_eq!(ours, theirs, "{text}");
+}
+
+/// The flows and the tables with their formulas in the diagram `one`, where
+/// formulas are equivalent exactly when they are one node.
+fn in_one<'d>(one: &mut Bdd, of: &Followed, diagram: &dyn Fn(usize) -> &'d Bdd) -> Followed {
+    let mut out = of.clone();
+    for flow in out.flows.values_mut() {
+        let from = diagram(flow.tables);
+        for step in flow.blocks.iter_mut().flatten() {
+            step.guard = copy(one, from, step.guard);
+            let around = match &mut step.act {
+                Act::Await(_, _, around) => Some(around),
+                Act::Supervise { around, .. } => around.as_mut(),
+                _ => None,
+            };
+            if let Some(around) = around {
+                around.sets = copy(one, from, around.sets);
+                around.faults = copy(one, from, around.faults);
+            }
+        }
+    }
+    let beginnings = out.proofs.iter_mut();
+    for beginning in beginnings.flat_map(|proof| &mut proof.table.beginnings) {
+        let from = diagram(of.flows[&beginning.body].tables);
+        for histories in beginning.heads.values_mut().flat_map(BTreeMap::values_mut) {
+            *histories = copy(one, from, *histories);
+        }
+    }
+    for flow in out.flows.values_mut() {
+        flow.tables = 0;
+    }
+    out
+}
+
+/// Copies a formula of `from` into `into`.
+fn copy(into: &mut Bdd, from: &Bdd, formula: Formula) -> Formula {
+    if formula == bdd::FALSE || formula == bdd::TRUE {
+        return formula;
+    }
+    let node = from.node(formula);
+    let (low, high) = (copy(into, from, node.low), copy(into, from, node.high));
+    let test = into.variable(node.var);
+    let when = into.and(test, high);
+    let unless = into.minus(low, test);
+    into.or(when, unless)
 }
 
 const PROBE_IN_USED: &str = "`probe` begins in the state `used` of the policy `p` of `link#";
@@ -849,6 +926,102 @@ d.cancelled ▷ ■ ok
     );
     let code = format!("{host}{}", f("async control", &body));
     broken(ONCE, &code, PROBE_IN_USED, "f:9");
+}
+
+/// [V6]: a resource is not asked for on a history that cannot happen, and the
+/// certificate rests on the proof of that.
+#[test]
+fn a_history_that_cannot_happen_asks_nothing() {
+    let code = |n: u8| {
+        let body = format!(
+            "{DIAL}
+⊤ ▷ n : u8 := {n}
+⊤ ▷ r : Δ read(&~l) ▸ done
+⊤ ▷ z : ? n = 0
+z.true ▷ q : Δ probe(&l) ▸ done
+{HANG_UP}"
+        );
+        f("control", &body)
+    };
+    broken(ONCE, &code(0), PROBE_IN_USED, "f:7");
+    kept(ONCE, &code(3));
+    let checked = verdict(ONCE, &code(3)).expect("accepted");
+    assert_eq!(policy_tables::rests_on_proofs(&checked), Some(true));
+}
+
+/// Reads `l`, and does `lends` in a boundary that begins the loop again after
+/// a fault, where `probe` asks for `l` first.
+fn once_more(before: &str, lends: &str) -> String {
+    f(
+        "async control",
+        &format!(
+            "{DIAL}{before}
+⊤ ▷ x : ↻ once() {{
+  ⊤ ▷ q : Δ probe(&l) ▸ done
+  ⊤ ▷ r : Δ read(&~l) ▸ done
+  ⊤ ▷ w : boundary {{
+    {lends}
+  }} contingency (m : string) {{
+    ⊤ ▷ recover ↑ once
+  }}
+  ⊤ ▷ □ over
+}} ▸ over
+{HANG_UP}"
+        ),
+    )
+}
+
+/// [E-First], [E-Fault]: an operand faults, and what another one was lent is
+/// as it was, since nothing completed for it.
+#[test]
+fn an_operand_faults_beside_the_one_that_has_the_link() {
+    let host = "\
+extern async control ask(from: &~link) ■ {got │ cancelled} uses net
+extern async control frail() ■ {ok │ cancelled} faults uses net
+";
+    let policy = |asked: &str| {
+        format!(
+            "\
+policy p(l: link) {{
+  new {{ read(l) ▸ done → used }}
+  used {{ ask(l) ▸ got → asked │ cancelled → asked{asked} }}
+  asked {{}}
+}}"
+        )
+    };
+    let lends = "⊤ ▷ d : Δ await first { a : ask(&~l) ▸ got b : frail() ▸ ok } ▸ cancelled";
+    let code = format!("{host}{}", once_more("", lends));
+    broken(&policy(" probe(l) → ⊥"), &code, PROBE_IN_USED, "f:7");
+    kept(&policy(""), &code);
+}
+
+/// [PL7]: an operation faults that was lent one of two places, and the other
+/// one is as it was.
+#[test]
+fn an_operation_faults_with_a_borrow_of_one_of_two_places() {
+    let coin = "extern control coin() ■ {heads │ tails} uses net\n";
+    let before = "
+⊤ ▷ o2 : Δ dial() ▸ up {second}
+⊤ ▷ ~k : link := second
+⊤ ▷ b : Δ coin() ▸ heads │ tails";
+    let lends = "b.heads ▷ z := &~l
+    b.tails ▷ z := &~k
+    ⊤ ▷ d : Δ bump(z) ▸ done";
+    let policy = |asked: &str| {
+        format!(
+            "\
+policy p(l: link) {{
+  new {{ read(l) ▸ done → used }}
+  used {{ bump(l) ▸ done → led │ fault → led{asked} }}
+  led {{}}
+}}"
+        )
+    };
+    let code = once_more(before, lends)
+        .replace(HANG_UP, &format!("⊤ ▷ h2 : Δ hang_up(k) ▸ done\n{HANG_UP}"));
+    let code = format!("{coin}{code}");
+    broken(&policy(" probe(l) → ⊥"), &code, PROBE_IN_USED, "f:9");
+    kept(&policy(""), &code);
 }
 
 /// [PL3]: a loop holds a link in each state in which an iteration can leave

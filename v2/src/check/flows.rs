@@ -10,7 +10,7 @@ use super::selector;
 use super::skeletons::{around, atoms_of, inside, work_of};
 use crate::facts::Solver;
 use crate::flow::{
-    Act, By, Flow, From, Given, How, Move, PlaceId, Runs, Slot, Spot, Step, To, Way,
+    Act, By, Flow, From, Given, How, Kind, Move, PlaceId, Runs, Slot, Spot, Step, To, Way,
 };
 use crate::typed::{
     Alternative, BodyId, BorrowMode, Command, ControlBody, ControlId, Expr, Operation, Parameter,
@@ -195,6 +195,8 @@ pub(super) struct Flows {
     pub(super) bodies: BTreeMap<usize, Flow>,
     /// The statement of each step, by body and block.
     pub(super) places: BTreeMap<usize, Vec<Vec<usize>>>,
+    /// The block around each block of a body.
+    pub(super) parents: BTreeMap<usize, Vec<Option<usize>>>,
 }
 
 /// Writes them. A body that has no skeleton has none.
@@ -209,24 +211,25 @@ pub(super) fn of(
 ) -> Flows {
     let types = Types { program, resource };
     let mut out = Flows::default();
-    let mut write = |number, name: String, tables: usize, parameters: Parameters, body| {
-        let is_work = parameters.is_work;
-        let mut writer = Writer {
-            types: &types,
-            boundary_may_fault,
-            is_work,
-            parameters: parameters.types.len(),
-            body,
-            kept: &kept[&tables],
-            refers: BTreeMap::new(),
-            places: vec![Spot::default()],
-            named: BTreeMap::new(),
-            lent: BTreeMap::new(),
+    let mut write =
+        |number, name: String, tables: usize, parameters: Parameters, body: &ControlBody| {
+            let parents = body.bodies.iter().map(|block| block.parent).collect();
+            let mut writer = Writer {
+                types: &types,
+                boundary_may_fault,
+                parameters: parameters.types.len(),
+                body,
+                kept: &kept[&tables],
+                refers: BTreeMap::new(),
+                places: vec![Spot::default()],
+                named: BTreeMap::new(),
+                lent: BTreeMap::new(),
+            };
+            let (flow, places) = writer.flow(name, tables, parameters, &mut solvers[tables]);
+            out.bodies.insert(number, flow);
+            out.places.insert(number, places);
+            out.parents.insert(number, parents);
         };
-        let (flow, places) = writer.flow(name, tables, parameters, &mut solvers[tables]);
-        out.bodies.insert(number, flow);
-        out.places.insert(number, places);
-    };
     for (id, control) in program.controls.iter().enumerate() {
         let template = templates[id];
         if let (Some(body), Some(tables)) = (&control.body, bodies.controls[template])
@@ -234,7 +237,7 @@ pub(super) fn of(
         {
             let name = program.controls[template].name.clone();
             let parameters = Parameters {
-                is_work: false,
+                kind: Kind::Control,
                 of: Some(id),
                 types: control.parameters.iter().map(|one| &one.ty).collect(),
             };
@@ -246,14 +249,14 @@ pub(super) fn of(
         let all: Vec<&Type> = boundary.parameters.iter().map(|one| &one.ty).collect();
         let retained = boundary.retains.iter().map(|&at| all[at]).collect();
         let work = Parameters {
-            is_work: true,
+            kind: Kind::Work,
             of: None,
             types: all,
         };
         write(number, boundary.name.clone(), tables, work, &boundary.body);
         let name = format!("{} contingency", boundary.name);
         let contingency = Parameters {
-            is_work: false,
+            kind: Kind::Contingency,
             of: None,
             types: retained,
         };
@@ -267,8 +270,7 @@ pub(super) fn of(
 struct Parameters<'p> {
     /// The control, where it is the body of one.
     of: Option<ControlId>,
-    /// Whether it is the work of a named boundary.
-    is_work: bool,
+    kind: Kind,
     types: Vec<&'p Type>,
 }
 
@@ -276,7 +278,6 @@ struct Parameters<'p> {
 struct Writer<'a> {
     types: &'a Types<'a>,
     boundary_may_fault: &'a [bool],
-    is_work: bool,
     /// The number of the names that are parameters.
     parameters: usize,
     body: &'a ControlBody,
@@ -338,10 +339,9 @@ impl<'a> Writer<'a> {
         let flow = Flow {
             name,
             tables,
-            is_work: self.is_work,
+            kind: parameters.kind,
             slots,
             given_stores: parameters.types.iter().any(|ty| self.types.has_store(ty)),
-            parents: self.body.bodies.iter().map(|block| block.parent).collect(),
             runs: self.runs(),
             blocks,
             places: std::mem::take(&mut self.places),

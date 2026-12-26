@@ -11,15 +11,16 @@
 use super::flows::Flows;
 use super::policies::Judge;
 use super::skeletons;
-use super::{Error, StatementPlace};
+use super::{Error, StatementPlace, kernel_message};
 use crate::bdd::{self, Bdd, Formula};
 use crate::flow::{
-    Act, Beginning, By, Ends, Flow, From, Gift, Given, Held, Holding, How, Move, PlaceId, RUN,
-    Runs, Step, Summary, Table, To,
+    Act, Beginning, By, Ends, Flow, Followed, From, Gift, Given, Held, Holding, How, Kind, Move,
+    PlaceId, Protocol, RUN, Runs, Step, Summary, Table, To,
 };
 use crate::skeleton::{Around, Machine};
 use crate::typed::{
-    ControlId, PolicyDef, PolicyEvent, PolicyId, PolicyRule, PolicyTarget, ResourceId, StateId,
+    ControlId, PolicyDef, PolicyEvent, PolicyId, PolicyRule, PolicyTarget, ResourceDef, ResourceId,
+    StateId,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -47,6 +48,7 @@ struct Walk<'f> {
     body: usize,
     gift: Option<Gift>,
     flow: &'f Flow,
+    parents: &'f [Option<usize>],
     /// Whether the obligations are asked.
     asks: bool,
     place: StatementPlace,
@@ -80,13 +82,45 @@ struct Check<'f, 'p> {
     pending: BTreeSet<usize>,
 }
 
-/// Checks one policy of a type of resource.
-pub(super) fn check(
+/// Checks the policies of a type of resource, and has the kernel hold what it
+/// finds to the rule ([V6]).
+pub(super) fn check_all(
+    judge: &mut Judge,
+    mut flows: Flows,
+    resource: ResourceId,
+) -> Result<Followed, Error> {
+    let program = judge.program;
+    let ResourceDef { name, keeps, .. } = &program.resources[resource];
+    let (entries, run) = entries(&flows, program.controls.len());
+    let mut proofs = Vec::new();
+    for &policy in keeps {
+        proofs.push(check(judge, &flows, (&entries, &run), resource, policy)?);
+    }
+    flows.bodies.retain(|body, _| run.contains(body));
+    let followed = Followed {
+        resource: name.clone(),
+        flows: flows.bodies,
+        proofs,
+    };
+    judge.validate_followed(&followed).map_err(|error| Error {
+        control: name.clone(),
+        line: 0,
+        clause: "V1",
+        message: kernel_message(&error),
+        counterexample: None,
+    })?;
+    Ok(followed)
+}
+
+/// Checks one policy of a type of resource. `entries` are the controls at
+/// which the program can begin, and `run` the bodies that are run from one.
+fn check(
     judge: &mut Judge,
     flows: &Flows,
+    (entries, run): (&[usize], &BTreeSet<usize>),
     resource: ResourceId,
     policy: PolicyId,
-) -> Result<(), Error> {
+) -> Result<Protocol, Error> {
     let program = judge.program;
     let policy = &program.policies[policy];
     let mut check = Check {
@@ -100,21 +134,12 @@ pub(super) fn check(
         flows,
         judge,
     };
-    let entries = entries(flows, program.controls.len());
-    // A boundary that nothing supervises does not run.
-    let mut run: BTreeSet<usize> = entries.iter().copied().collect();
-    let mut pending = entries.clone();
-    while let Some(next) = pending.pop() {
-        let below = flows.bodies.get(&next).into_iter();
-        let below = below.flat_map(|flow| &flow.runs);
-        pending.extend(below.filter(|below| run.insert(**below)));
-    }
-    for body in makes(flows).intersection(&run) {
+    for body in makes(flows).intersection(run) {
         check.begin(*body, None, None);
     }
     // The host gives a resource in the first state to the control that it
     // starts.
-    for body in entries {
+    for &body in entries {
         let flow = &flows.bodies[&body];
         for slot in 0..flow.slots.len() {
             check.begin(body, Some((slot, 0)), None);
@@ -129,15 +154,11 @@ pub(super) fn check(
     for next in 0..check.found.len() {
         check.walk(next, true)?;
     }
-    Err(Error {
-        control: program.resources[resource].name.clone(),
-        line: 0,
-        clause: "PL7",
-        message: format!(
-            "`{}` keeps the policy `{}`, and the kernel has no rule for the policies of resources yet",
-            program.resources[resource].name, policy.name
-        ),
-        counterexample: None,
+    let found = check.found.into_iter();
+    check.table.beginnings = found.map(|one| one.beginning).collect();
+    Ok(Protocol {
+        machine: check.machine,
+        table: check.table,
     })
 }
 
@@ -173,8 +194,9 @@ fn makes(flows: &Flows) -> BTreeSet<usize> {
 }
 
 /// The controls at which a program can begin: every one from which a body
-/// can be reached that enters it is reached from it.
-fn entries(flows: &Flows, controls: ControlId) -> Vec<usize> {
+/// can be reached that enters it is reached from it. And the bodies that are
+/// run from one of them. A boundary that nothing supervises does not run.
+fn entries(flows: &Flows, controls: ControlId) -> (Vec<usize>, BTreeSet<usize>) {
     let reached: BTreeMap<usize, BTreeSet<usize>> = flows
         .bodies
         .keys()
@@ -196,7 +218,9 @@ fn entries(flows: &Flows, controls: ControlId) -> Vec<usize> {
             entries.push(*body);
         }
     }
-    entries
+    let below = entries.iter().flat_map(|body| &reached[body]);
+    let run = entries.iter().chain(below).copied().collect();
+    (entries, run)
 }
 
 /// Adds histories to those of a place. One that no history has is left out.
@@ -217,12 +241,12 @@ fn within(diagram: &mut Bdd, holding: &Holding, guard: Formula) -> Holding {
 }
 
 /// Whether the block `at` is `block` or lies in it.
-fn is_inside(flow: &Flow, mut at: usize, block: usize) -> bool {
+fn is_inside(parents: &[Option<usize>], mut at: usize, block: usize) -> bool {
     loop {
         if at == block {
             return true;
         }
-        match flow.parents[at] {
+        match parents[at] {
             Some(parent) => at = parent,
             None => return false,
         }
@@ -230,9 +254,9 @@ fn is_inside(flow: &Flow, mut at: usize, block: usize) -> bool {
 }
 
 /// Whether a name of `block`, or of one within it, holds this place.
-fn ends_with(flow: &Flow, place: PlaceId, block: usize) -> bool {
-    let scope = flow.places[place].scope;
-    scope.is_some_and(|scope| is_inside(flow, scope, block))
+fn ends_with(walk: &Walk, place: PlaceId, block: usize) -> bool {
+    let scope = walk.flow.places[place].scope;
+    scope.is_some_and(|scope| is_inside(walk.parents, scope, block))
 }
 
 /// The one that a place stands for while it is lent.
@@ -284,6 +308,7 @@ impl<'f> Check<'f, '_> {
             body,
             gift,
             flow,
+            parents: &self.flows.parents[&body],
             asks,
             place: (0, 0),
             line: 0,
@@ -378,7 +403,7 @@ impl<'f> Check<'f, '_> {
                     let taken = care.iter().find(|(from, _)| *from == held.place);
                     let place = match taken {
                         Some((_, to)) => *to,
-                        None if ends_with(flow, held.place, *work) => continue,
+                        None if ends_with(walk, held.place, *work) => continue,
                         None => held.place,
                     };
                     let diagram = self.diagram(walk);
@@ -389,14 +414,14 @@ impl<'f> Check<'f, '_> {
                 }
                 end.retain(|held, _| {
                     let in_care = care.iter().any(|(from, _)| *from == held.place);
-                    !in_care && !ends_with(flow, held.place, *work)
+                    !in_care && !ends_with(walk, held.place, *work)
                 });
                 return Ok(end);
             }
             Act::Again(block) => {
                 for (held, histories) in reach {
                     let is_given = step.moves.iter().any(|one| one.to == To::Place(held.place));
-                    let goes = is_given || !ends_with(flow, held.place, *block);
+                    let goes = is_given || !ends_with(walk, held.place, *block);
                     if goes && self.happens(walk, histories)? {
                         let rounds = walk.rounds.get_mut(block).expect("a loop around `↑`");
                         let diagram = &mut self.judge.solvers[flow.tables].bdd;
@@ -405,13 +430,13 @@ impl<'f> Check<'f, '_> {
                 }
             }
             Act::Leave => {
-                let (block, leaves) = walk.leaves.last_mut().expect("`□` in a loop");
-                let diagram = &mut self.judge.solvers[flow.tables].bdd;
+                let (block, mut leaves) = walk.leaves.pop().expect("`□` in a loop");
                 for (held, histories) in reach {
-                    if !ends_with(flow, held.place, *block) {
-                        add(diagram, leaves, held, histories);
+                    if !ends_with(walk, held.place, block) {
+                        add(self.diagram(walk), &mut leaves, held, histories);
                     }
                 }
+                walk.leaves.push((block, leaves));
             }
             Act::Exit(alternative, gives) => {
                 for (held, histories) in reach {
@@ -550,7 +575,7 @@ impl<'f> Check<'f, '_> {
                 add(self.diagram(walk), &mut after, held, histories);
                 self.stays(walk, (all, around), held, histories)?;
                 for runs in all {
-                    self.bring(walk, runs, histories, &mut after)?;
+                    self.bring(walk, (runs, around), histories, &mut after)?;
                 }
                 continue;
             }
@@ -581,11 +606,15 @@ impl<'f> Check<'f, '_> {
                 for one in given(runs) {
                     let (from, state) = (here, held.state);
                     self.given(walk, runs, one, (from, state), histories, &mut after)?;
-                    if around.is_some() && one.how != How::ByValue {
+                    if let (Some(around), false) = (around, one.how == How::ByValue) {
                         self.waits(walk, (runs, around), one, (from, state), histories)?;
                     }
                 }
                 let is_given = given(runs).next().is_some();
+                // Nothing completes for an operand where another one faults.
+                if runs.faults && !is_given && !all_given.is_empty() && !is_lost {
+                    self.fault(walk, held, histories)?;
+                }
                 for way in &runs.ways {
                     let Some(atom) = way.atom else { continue };
                     let on = self.on(walk, histories, atom);
@@ -621,6 +650,7 @@ impl<'f> Check<'f, '_> {
             // Another place may have been meant.
             if all_given.iter().any(|one| one.from.len() > 1) {
                 add(self.diagram(walk), &mut after, held, histories);
+                self.stays(walk, (all, around), held, histories)?;
             }
         }
         Ok(after)
@@ -651,7 +681,7 @@ impl<'f> Check<'f, '_> {
     fn bring(
         &mut self,
         walk: &mut Walk<'f>,
-        runs: &'f Runs,
+        (runs, around): (&'f Runs, Option<Around>),
         histories: Formula,
         after: &mut Holding,
     ) -> Result<(), Error> {
@@ -659,8 +689,8 @@ impl<'f> Check<'f, '_> {
             for state in self.outside(From::Store) {
                 let from = (From::Store, state);
                 self.given(walk, runs, one, from, histories, after)?;
-                if one.how != How::ByValue {
-                    self.waits(walk, (runs, None), one, from, histories)?;
+                if let (Some(around), false) = (around, one.how == How::ByValue) {
+                    self.waits(walk, (runs, around), one, from, histories)?;
                 }
             }
         }
@@ -778,11 +808,14 @@ impl<'f> Check<'f, '_> {
     fn waits(
         &mut self,
         walk: &mut Walk<'f>,
-        (runs, around): (&Runs, Option<Around>),
+        (runs, around): (&Runs, Around),
         one: &Given,
         (from, state): (From, StateId),
         histories: Formula,
     ) -> Result<(), Error> {
+        if !self.happens(walk, histories)? {
+            return Ok(());
+        }
         let mut states = BTreeSet::from([state]);
         if let By::Body(body) = runs.by {
             let way = way(walk, histories, "runs");
@@ -798,11 +831,9 @@ impl<'f> Check<'f, '_> {
             match from {
                 From::Place(place) => {
                     let held = Held { place, state };
-                    if let Some(around) = around {
-                        let on = self.diagram(walk).and(histories, around.faults);
-                        self.fault(walk, held, on)?;
-                        self.stop(walk, held, histories)?;
-                    }
+                    let on = self.diagram(walk).and(histories, around.faults);
+                    self.fault(walk, held, on)?;
+                    self.stop(walk, held, histories)?;
                     if walk.flow.places[place].in_store {
                         self.store(walk, state, histories)?;
                     }
@@ -882,7 +913,7 @@ impl<'f> Check<'f, '_> {
         histories: Formula,
         after: &mut Holding,
     ) -> Result<(), Error> {
-        if self.is_forbidden(walk, one, state, histories)? {
+        if self.is_forbidden(walk, one, state, histories)? || !self.happens(walk, histories)? {
             return Ok(());
         }
         let mut states = BTreeSet::from([state]);
@@ -1040,7 +1071,8 @@ impl<'f> Check<'f, '_> {
             add(diagram, faults, held, histories);
             return Ok(());
         }
-        let is_kept = flow.is_work && flow.slots.iter().any(|slot| slot.place == held.place);
+        let is_kept =
+            flow.kind == Kind::Work && flow.slots.iter().any(|slot| slot.place == held.place);
         let is_behind = held.place != RUN && flow.places[held.place].scope.is_none();
         if (is_kept || is_behind) && histories != bdd::FALSE && self.happens(walk, histories)? {
             let summary = &mut walk.summary;
