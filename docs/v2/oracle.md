@@ -25408,3 +25408,25 @@ that only the first round or the last can have. The generator's loops all count,
 shares say little of programs that people write. Of the three policies checked on real programs so far, one is refused though it
 holds, and it is a loop too ([policy 7](policies.md)). The two programs of the last row were run on such arguments, and the oracle says that
 the policy is broken.
+
+### 16.676 A host that faults in every campaign, 26 December 2026
+
+The host that draws the answers for a generated program completed every call, so no campaign had a run with a fault of the host (RG23 of the
+[review](review.md)). Now an operation that `faults` does at one call in four, in every run of a campaign or an audit
+(`fuzz::host_of`). The answers to all other calls are drawn as before, so a run that calls no such operation is the run that it was.
+
+A report says how many runs had such a fault. The twenty campaigns have no finding
+([run](https://github.com/apology-is-policy/villanelle/actions/runs/51865523443)):
+
+| Campaigns | Runs with a fault of the host |
+| --- | --- |
+| 10,000 programs of each slice from 2 to 5 | 3,584, 2,801, 14,958 and 12,601 |
+| 300 to 900 programs of slices 2 to 4 | 2,424, 546 of them compared with compiled code at `-O0` and `-O2` |
+| 40 programs of each slice from 2 to 5, with their mutants | 5, 2, 84 and 72 |
+
+Slices 2 and 3 have few, because the generator writes few calls of such an operation. What the checker says of a program or a mutant has not changed.
+Of the mutants that it refuses, more have a run that shows why: 1, 35 and 7 more in slices 3, 4 and 5. Of the 52 refused mutants there
+in which a control no longer says `faults`, 45 have such a run, and 34 had one before.
+
+A first version let only every second host fault. It was dropped: it had half as many faults, and the runs without a call of
+such an operation are the same either way.

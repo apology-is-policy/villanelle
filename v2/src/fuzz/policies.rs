@@ -223,7 +223,7 @@ struct Trial {
 
 impl Trial {
     fn run(&self, program: &Program, slice: u8) -> oracle::Run {
-        let mut host = Arithmetic(host_of(program, self.host, slice).faulting());
+        let mut host = Arithmetic(host_of(program, self.host, slice));
         oracle::run(
             program,
             &self.entry,
