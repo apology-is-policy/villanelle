@@ -5362,7 +5362,8 @@ checker accept a wrong program. Held by the twelve tests of
 26 December 2026 (oracle section 16.680). The kernel walks a body as the search does, and leaves out histories that cannot
 happen. It knew a proof of that only by the very formula that was refuted, and in two cases it came to another formula than
 the search. (a) After the supervision of a boundary in which nothing is a step of the policy, the search left such histories out
-and the kernel kept them. The checker then refused a policy that holds, with [V1]. This is as old as policies (batch 680).
+and the kernel kept them. The checker then refused a policy that holds, with [V1]. Both cases came with the rule for tasks of the same
+day, which wrote the search anew: before it neither left anything out at such a boundary. No published version had them.
 (b) At an `await`, the check of the body can have proved that a task set is there. The kernel left the other histories out where it
 knew that proof, which is when a certificate is validated again and not when it is made. So a program was accepted and the text of its
 certificate was refused. Neither let a wrong policy through. Histories that lie within refuted ones are excluded now, and
@@ -10524,6 +10525,52 @@ holds where a silent body begins a task, and is repaired. No finding is of an ac
 the repository, three are checked, and the exit of phase 6 asks for three that are enforced in the application. Whether the skeleton
 that the kernel is given is the right one for a program is outside the kernel, as the query of an entailment is ([V4]). The
 comparison with the oracle speaks for it, on the programs by hand and on generated ones.
+
+### 11.21 Batch 690: the evidence for policies of controls with tasks
+
+*26 December 2026.* Eight commits with this one. Step 3 of the order of work of phase 6 is done: a policy can be required of a control with
+tasks, and four policies stand in the two applications. RG23 is closed.
+
+Each commit that changes the crate was tested on its own on hosted Linux machines, with the lints, the conformance suite and
+the comparison with the original server. No test failed:
+
+| Commit | Run | Tests |
+| --- | --- | ---: |
+| The host faults in every campaign (RG23) | `51868470087` | 1,867 |
+| The rule for tasks ([PL5]) | `51868472875` | 1,885 |
+| Policies 3 and 4 on the real programs | `51871983686` | 1,888 |
+| A refusal names the turns that it needs | `51871980817` | 1,890 |
+| The certificates that the kernel refused (RC65) | `51871977884` | 1,892 |
+| Four policies in the two applications | `51872692768` | 1,893 |
+| The fault of a member at a boundary, held by a test | `51876756649` | 1,893 |
+
+Each number counts three tests of a helper crate. This commit changes documents alone. The gate on macOS ran on Intel Macs at the last of these commits (`51876761906`): the
+crate's 1,890 tests, as many as on Linux, all passing, and the lints, the conformance suite and the four tests of the bridge crate. The page of the
+workbench builds (`51876766496`).
+
+The twenty campaigns ran at the first commit (`51865523443`) and at the last of these (`51876759315`), with no finding, and all twenty reports are the same to the letter.
+The first commit changes what they try: 36,531 runs of the oracle and 1,092 of compiled code have a fault of the host now, and none had one before (oracle, section 16.676).
+
+**The rule was wrong on paper.** [PL5] was read again before it was built, and would have let four kinds of programs through that a run breaks (oracle, section
+16.677). Each has a test, whose program is run in every way that its host can answer and its tasks can take turns, up to fourteen choices.
+
+**Policies on generated programs.** `vn2 fuzz --policies` tried 26,151 policies on the seeds 1 to 1,000 of each slice, in 1,930,849 runs (`51871972091`), and had no finding. The
+checker refused each of the 11,179 that a first run breaks, and no further run broke one of the 11,414 that it accepted, 2,853 of them with a task. It refused 3,558 more, 538 of which a
+further run breaks. A sample says why it refuses others (oracle, section 16.682).
+
+**Planted faults.** 47 in the rule for tasks (`51868475841`): 41 were noticed. One changes no verdict, since the next question leaves out the same histories, and one is noticed since refusals name their turns. The other four have tests
+since. 19 in the commits after it, with those four and that one again (`51871974910`): 18 were noticed. The test written for the last passed with the fault in place. It was written anew, and seen to fail with
+it. No planted fault in the search made the checker accept a program that the tests say has to be refused. Five faults in the question that the kernel is given did (which
+sets are there, whose members fault, whether an operand faults or a boundary is `async`), and the tests noticed each.
+
+**Found on the way.** RC65, found and closed: the kernel refused the certificates of some policies that hold (section 5). The first campaign after the rule for tasks had twelve findings of
+it (`51868479271`), and the same seeds have none now. The rule for tasks had brought it, so no published version had it.
+
+**The time of a policy.** Counted, not timed. Policy 4 on the server of the port adds 90 theory checks to 24,971 (oracle, section 16.678).
+
+**Not shown.** Policies of resources have rules on paper alone, and policies 2 and 5 of the page wait for them. The settings server has two of the three policies that are written for it.
+Members of a set are not counted, so some policies that hold are refused (section 7.9 of the core). Of the sampled refusals that need a turn, those of twelve
+programs are not explained.
 
 ## 12. The exit of phase 5
 

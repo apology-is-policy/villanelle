@@ -25465,6 +25465,10 @@ memory and as text, and none of its entries can be left out. `policy_certificate
 refused. The runs of `policy_runs.rs` that a policy with tasks stops are refused by [PL6] now, where the checker had no rule before.
 
 **The campaign** of section 16.672 takes controls with tasks too, and where a program has a control that spawns it takes one three times in four.
+On the seeds 1 to 1,000 of each slice it tried 26,151 policies in 1,930,849 runs of the oracle, 11,797 of them with a fault of the host. The checker refused each of the 11,179
+that a first run breaks, and no further run broke one of the 11,414 that it accepted. A task runs under 2,853 of these, and in 349 of them a spawned thread takes steps. It refused 3,558 more that
+no first run breaks, 538 of which a further run breaks (section 16.682 looks at some). The first time, the campaign had twelve findings, all of certificates that the kernel refused
+(section 16.680), and with that repaired it has none. For slices 1 to 3, whose programs have no tasks, as many policies were tried, broken, accepted and refused as in batch 680.
 
 ### 16.678 Policies 3 and 4 of the page, 26 December 2026
 
@@ -25544,3 +25548,29 @@ before either writes. Both are answered with success, and the setting of the fir
 `v2/tests/policy_applications.rs` has the tests: that the programs have the policies as the page draws them, and for each one a change that
 nothing but the policy finds. The tests of sections 16.670 and 16.678 on these programs moved there. That the whole port is accepted with its policies is the test `the_whole_server_checks_and_has_no_arm_that_cannot_run` of
 `beanstalkd_server.rs`.
+
+### 16.682 What is refused though no run breaks it, with tasks, 26 December 2026
+
+The programs of seeds 1 to 200 of slices 4 and 5 gave 321 policies, on 106 programs, that were refused though no run broke them, neither the first ones of section 16.672 nor
+twelve times as many after them. That no run was found does not say that a policy holds.
+
+| What the refusal rests on | Policies |
+| --- | ---: |
+| An alternative, or a fault, that a control has in its signature and its body never gives. Nothing in the body is a step, so [PL2] reads the signature | 66 |
+| A turn of a task ([PL5], named as in section 16.679) | 61 |
+| Both, counted in each of the two rows | 5 |
+
+*The first row* was found by a changed checker, which walks every body: it accepts these 66 and refuses the other 255. [PL2] stays as it is. It reads the signature so that a
+change within such a control moves no verdict on its callers that the signature does not show. To walk every body takes 34,668 theory checks in place of 25,061 on the port,
+and says nothing else of either application.
+
+*The second row* is on 24 programs, and on 22 without the policies of the first row. I read ten of these far enough to give the cause, and it is that members are not counted
+("What is lost", section 7.9 of the core). In eight a control is spawned once, and its last turn is held against itself. In two the policy tells an even number of
+steps from an odd one, and the number of members is even. The other twelve are not settled. Some rest on a turn that others have after the host has completed what a task awaits. As the host completes nothing
+while a task is ready ([E-Turn]), that needs the root to be cancelled at that moment, which the runs seldom have.
+
+The other refusals need no turn. I did not read them: section 16.675 has the causes of such refusals, found on programs of all slices.
+
+**What it says of real programs is little.** The generator's contracts have alternatives that nothing gives, and its sets have one member or two. The servers spawn in a
+loop, where a member does have others like it. Of the five policies checked on real programs, one is refused though it holds, for the reason of [PL3] and not for one of these. No refusal that was read, here or there, comes
+from a fact about a field that a call lost, which is what Proposals 1A and 1B are about.

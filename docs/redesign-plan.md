@@ -856,8 +856,8 @@ of controls without tasks, tasks, resources, contracts of behavior,
 explanations. Proposals 1A and 1B are asked when the policies of two programs
 show how many false reports there are. Policies of controls without tasks are
 built since 25 December 2026, with a control that has 48 decisions
-([review](v2/review.md), section 11.20), and the rule for tasks since the day
-after ([oracle](v2/oracle.md), section 16.677).
+([review](v2/review.md), section 11.20), and those of controls with tasks since the day
+after, with four policies in the two applications (section 11.21).
 
 Exit: the asynchronous settings server is analyzed end to end; the 48-decision
 stress control is analyzed; three real policies are enforced in the application;
