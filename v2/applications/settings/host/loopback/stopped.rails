@@ -9,8 +9,9 @@ async control finishing(connection: http_connection) ■ done uses net.write
 
 async control sending(connection: http_connection, body: string, media: string, allow: string)
     ■ done uses net.write
-│ Δ await transport.send(connection, 200, body, media, allow): sent │ failed
-│ Δ transport.close(▾connection): closed │ failed
+│ ~held: http_connection := connection
+│ Δ await transport.send(~held, 200, body, media, allow): sent │ failed
+│ Δ transport.close(▾held): closed │ failed
 │ ■ done
 ╵
 

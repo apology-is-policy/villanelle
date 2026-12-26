@@ -12,6 +12,7 @@ type Edit<'e> = (&'e str, &'e [(&'e str, &'e str)]);
 const SETTINGS: &str = "applications/settings/settings.rails";
 const HTTP: &str = "applications/settings/http.rails";
 const SERVER: &str = "applications/settings/server.rails";
+const LOOPBACK: &str = "applications/settings/loopback_http.rails";
 const QUEUE: &str = "applications/beanstalkd/server.rails";
 const RETIRE: &str = "applications/beanstalkd/log_retire.rails";
 const SYNC: &str = "applications/beanstalkd/log_sync.rails";
@@ -72,6 +73,7 @@ require remove satisfies json_file.reads_before_replacing
             on_the_page("reads_before_replacing"),
         ),
         (SETTINGS, requires.to_string()),
+        (LOOPBACK, on_the_page("answers_before_closing")),
         (SERVER, on_the_page("stops_accepting")),
         (
             SERVER,
@@ -212,6 +214,30 @@ fn no_update_is_lost_between_two_requests() {
     assert!(said.ends_with(turn), "{said}");
 }
 
+/// Policy 2, for each edit: a request that came too late ends like one whose
+/// sender has gone, and a fault closes the connection without a word. The
+/// boundary marks its connection, which its work and its contingency lead.
+#[test]
+fn a_request_is_answered_before_its_connection_is_closed() {
+    accepted(SERVER, &[]);
+    let free = (LOOPBACK, &[("keeps answers_before_closing ", "")][..]);
+    let silent = (
+        "timed_out               → ■ prepared {408, \"Request deadline exceeded\", plain, \"\"}",
+        "timed_out               → ■ disconnected",
+    );
+    let mute = (
+        "│ Δ transport.reply_failure(~connection): sent │ unavailable │ failed {message}\n",
+        "",
+    );
+    let no_message = ("╞═ reply_failure.failed: emit(message)\n", "");
+    let edits: [(&[(&str, &str)], &str); 2] =
+        [(&[silent], "SILENT"), (&[mute, no_message], "MUTE")];
+    for (edit, says) in edits {
+        accepted(SERVER, &[(SERVER, edit), free]);
+        assert_eq!(refused(SERVER, &[(SERVER, edit)]), says);
+    }
+}
+
 /// Policy 3: a cancelled wait is taken for one that has to be begun again.
 /// `serve` spawns a task for each connection.
 #[test]
@@ -227,7 +253,7 @@ fn nobody_is_accepted_after_a_stop() {
     accepted(SERVER, &[]);
     let free = ("require serve satisfies stops_accepting\n", "");
     accepted(SERVER, &[(SERVER, &[&again[..], &[free]].concat())]);
-    let says = "transport.accept_cancellable:36: `http_accept` may begin in the state `stopping` of the policy `stops_accepting` of `serve`, which forbids it (`serve`:51 awaits `accept_cancellable` in the state `stopping` on the entry history with idle_ms = 0, len(active) = 0, limit = 0, remaining = 1) [PL6]";
+    let says = "transport.accept_cancellable:59: `http_accept` may begin in the state `stopping` of the policy `stops_accepting` of `serve`, which forbids it (`serve`:51 awaits `accept_cancellable` in the state `stopping` on the entry history with idle_ms = 0, len(active) = 0, limit = 0, remaining = 1) [PL6]";
     assert_eq!(refused(SERVER, &[(SERVER, &again)]), says);
 }
 

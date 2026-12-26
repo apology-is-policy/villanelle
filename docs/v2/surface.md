@@ -378,7 +378,7 @@ Decl      ::= import "path" as name
             | [pub] [contingent] [async] control name [Generics] ( Param,* ) Sig {Body}
             | [pub] trait name {TraitItem*}
             | implement QName for Type {ImplItem*}
-            | [async] boundary name ( Param,* ) [retains name,*] {Body}
+            | [async] boundary name ( [~] Param,* ) [retains name,*] {Body}
               contingency ( Param ) {Body}
 Sig       ::= [⊢ Formula] ■ Contract [faults] [uses QName,*]
 Contract  ::= auto | QName | Entry (│ Entry)*
@@ -463,7 +463,13 @@ Type      ::= bool | uN | iN | usize | string | name [< Type,* >] | name . name
   `await` in the supervising task. An async caller enters it with
   `supervise` in the current turn. Every contingency and both bodies of
   an ordinary boundary execute synchronously. Effects in either body
-  count toward the supervising control ([W10], [F6]). The lexical form `fault boundary` keeps its v1 syntax and
+  count toward the supervising control ([W10], [F6]). A parameter that the
+  declaration marks `~` is mutable in the work, and in the contingency where
+  `retains` names it: either may lend it as `~x` and assign it, as a name
+  bound `~x` ([W4]). `retains` names it without the mark, and so does
+  `supervise`, whose operand is written as any other ([G7a]). No other
+  parameter takes the mark: not that of a control, of a function or of a
+  contingency. The lexical form `fault boundary` keeps its v1 syntax and
   comes with draft 2 of this document.
 
 ### 4.2 Statements
@@ -1888,3 +1894,4 @@ and what asked for it:
 | 24 December 2026 | Section 4.3 lets generic code make a promise of a type parameter whose bound names a kind, and of an instance that has the kind `copy` or `drop` although the parameter does not. | What is promised is `copy` or `drop` ([W17]), and [U29] gives a parameter one of the two. The second was refused only since the reader could not name the type (RS1, oracle 16.664). |
 | 25 December 2026 | [Y13], [U30], [U31] and [U32] are new, and `policy`, `require … satisfies` and `keeps` are in the grammar of section 4.1. Section 11 takes `protocol` back. | The author accepted the form of phase 6 that day ([proposal](behavior-proposal.md)). On paper. |
 | 25 December 2026 | [Y13] says how the formatter draws a policy. [U30] says what a line for a generic control stands for and that a `pub` policy may speak of what is private to its file. [U32] leaves out a policy that is `pub`. | Questions of the reader (oracle 16.668). A library offers a policy that its own file requires of nothing. |
+| 26 December 2026 | [G12] and the grammar of section 4.1 let a parameter of a named boundary be marked `~`: `boundary request(~connection: http_connection) retains connection`. | The author's choice of that day (core, [W4]). The work of a boundary could not lend what it retains exclusively, and a policy that a resource keeps asks for that. |
