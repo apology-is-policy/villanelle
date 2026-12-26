@@ -89,14 +89,14 @@ fn the_checker_refuses_each_policy_that_a_run_breaks() {
 fn the_checker_refuses_each_policy_of_a_link_that_a_run_breaks() {
     // Small programs that have together all that a table can have.
     let seeds = [
-        (2, 5),
-        (2, 18),
-        (2, 38),
-        (2, 39),
-        (4, 22),
-        (4, 38),
-        (4, 48),
-        (4, 56),
+        (2, 22),
+        (2, 67),
+        (2, 87),
+        (2, 121),
+        (2, 137),
+        (4, 9),
+        (4, 42),
+        (4, 97),
     ];
     let campaign = |(slice, seed)| report(Policies::OfLinks, slice, seed, 1);
     let seeds = seeds.map(|seed| thread::spawn(move || campaign(seed)));
