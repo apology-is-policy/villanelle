@@ -19,6 +19,7 @@ extern control send(to: link) ■ {sent {back: link} │ lost} uses net
 extern control post(it: parcel) ■ {back {to: link}} uses net
 extern control pick(of: &~pair) ■ {one {it: &~link ∈ of}} uses net
 extern control scrap(all: [link]) ■ {done} uses net
+extern control peek(at: &link) ■ {done} uses net
 contingent extern control probe(at: &link) ■ {done} uses net
 contingent extern control hang_up(which: link) ■ {done} uses net
 extern async control tick() ■ {ok} uses net
@@ -74,19 +75,67 @@ fn stuck(policy: &str, code: &str) -> BTreeSet<String> {
     every_run::stuck(&program, code)
 }
 
-/// Some run breaks the policy, each that does for a reason that begins so, and
-/// the checker accepts the program without the policy alone.
+/// Some run breaks the policy, each that does for a reason that begins so. The
+/// checker accepts the program without the policy alone, and refuses it with the
+/// policy at this place, for a reason that some run gives.
 #[track_caller]
-fn broken(policy: &str, code: &str, why: &str) {
+fn broken(policy: &str, code: &str, why: &str, at: &str) {
     let said = stuck(policy, code);
     assert!(!said.is_empty(), "no run is stuck\n{code}");
-    for said in said {
+    for said in &said {
         assert!(said.starts_with(why), "{said}\nis not\n{why}\n{code}");
     }
+    let (place, message) = refusal(policy, code, "PL6");
+    // The checker knows no numbers of links.
+    let said: BTreeSet<String> = said.iter().map(|said| without_number(said)).collect();
+    let does =
+        message
+            .replacen(" may begin ", " begins ", 1)
+            .replacen(" may complete ", " completes ", 1);
+    assert!(said.contains(&does), "{does}\nis none of {said:#?}\n{code}");
+    assert_eq!(place, at, "{message}\n{code}");
+}
+
+/// Some run breaks the policy because a control completes after it stored the
+/// link, and the checker refuses the program where it does that.
+#[track_caller]
+fn stored(policy: &str, code: &str, why: &str, at: &str) {
+    let said = stuck(policy, code);
+    assert!(!said.is_empty(), "no run is stuck\n{code}");
+    for said in &said {
+        assert!(said.starts_with(why), "{said}\nis not\n{why}\n{code}");
+    }
+    let (place, message) = refusal(policy, code, "PL7");
+    let says = "may put the `link` that it is given into a store";
+    assert!(message.contains(says), "{message}\n{code}");
+    assert_eq!(place, at, "{message}\n{code}");
+}
+
+/// `link#1` as `link`.
+fn without_number(said: &str) -> String {
+    let (before, after) = said.split_once('#').expect("the number of a link");
+    let after = after.trim_start_matches(|at: char| at.is_ascii_digit());
+    format!("{before}{after}")
+}
+
+/// The refusal, without its counterexample: where it is and what it says.
+#[track_caller]
+fn refusal(policy: &str, code: &str, clause: &str) -> (String, String) {
     verdict("", code).unwrap_or_else(|error| panic!("refused without a policy: {error}\n{code}"));
-    let error = verdict(policy, code).expect_err("a run breaks the policy");
-    // The rule is not built yet, and the refusal says so.
-    assert_eq!(error.clause, "PL7", "{error}\n{code}");
+    let error = verdict(policy, code).expect_err("the policy is not kept");
+    assert_eq!(error.clause, clause, "{error}\n{code}");
+    let message = error.message.split(" (`").next().expect("a message");
+    let line = error.line as usize - HOST.lines().count() - 1;
+    (format!("{}:{line}", error.control), message.to_string())
+}
+
+/// No run breaks the policy, and the checker finds no reason to refuse it.
+#[track_caller]
+fn kept(policy: &str, code: &str) {
+    assert_eq!(stuck(policy, code), BTreeSet::new(), "{code}");
+    let error = verdict(policy, code).expect_err("the kernel has no rule yet");
+    let says = "the kernel has no rule for the policies of resources yet";
+    assert!(error.message.ends_with(says), "{error}\n{code}");
 }
 
 const PROBE_IN_USED: &str = "`probe` begins in the state `used` of the policy `p` of `link#";
@@ -140,12 +189,17 @@ fn a_stop_leaves_what_was_lent_as_it_is() {
     // The control that is awaited is stopped by the fault of a member.
     let awaited = "⊤ ▷ spawn fails() into jobs\n    ⊤ ▷ d : Δ await twice(&~l) ▸ ok";
     let code = again("fails", awaited);
-    broken(TO_AND_FRO, &format!("{TWICE}{FAILS}{code}"), PROBE_OUT);
+    broken(
+        TO_AND_FRO,
+        &format!("{TWICE}{FAILS}{code}"),
+        PROBE_OUT,
+        "f:12",
+    );
 
     // A member is stopped by the fault of the control that lent it the link.
     let lent = "⊤ ▷ spawn twice(&~l) into jobs\n    ⊤ ▷ d : Δ await shaky() ▸ ok";
     let code = again("twice", lent);
-    broken(TO_AND_FRO, &format!("{TWICE}{code}"), PROBE_OUT);
+    broken(TO_AND_FRO, &format!("{TWICE}{code}"), PROBE_OUT, "f:9");
 
     // The host has completed the operation, and the fault of a member comes
     // before the task has its turn.
@@ -156,7 +210,7 @@ policy p(l: link) {
 }";
     let completed = "⊤ ▷ spawn fails() into jobs\n    ⊤ ▷ d : Δ await pull(&~l) ▸ got";
     let code = again("fails", completed);
-    broken(policy, &format!("{FAILS}{code}"), PROBE_OUT);
+    broken(policy, &format!("{FAILS}{code}"), PROBE_OUT, "f:8");
 }
 
 /// [E-Resource]: the host closes what it is given by value, or gives it back.
@@ -178,14 +232,14 @@ policy p(l: link) {
   known {}
 }";
     let why = "`probe` begins in the state `new` of the policy `p` of `link#2`";
-    broken(new, &code, why);
+    broken(new, &code, why, "f:6");
     let old = "\
 policy p(l: link) {
   new { send(l) ▸ sent → known │ lost → known }
   known { probe(l) → ⊥ }
 }";
     let why = "`probe` begins in the state `known` of the policy `p` of `link#1`";
-    broken(old, &code, why);
+    broken(old, &code, why, "f:6");
 
     let posts = format!(
         "{DIAL}
@@ -194,7 +248,7 @@ policy p(l: link) {
 ⊤ ▷ q : Δ probe(&to) ▸ done
 ⊤ ▷ h : Δ hang_up(to) ▸ done"
     );
-    broken(ONCE, &f("control", &posts), PROBE_IN_USED);
+    broken(ONCE, &f("control", &posts), PROBE_IN_USED, "f:6");
 }
 
 /// [E-Step]: the completion of a control that was given a resource by value is
@@ -224,7 +278,7 @@ t.empty ▷ ■ ok
 ⊤ ▷ q : Δ probe(&it) ▸ done
 ⊤ ▷ h : Δ hang_up(it) ▸ done",
     );
-    broken(policy, &format!("{keep}{code}"), parked);
+    stored(policy, &format!("{keep}{code}"), parked, "keep:2");
 
     // The control has taken it out again, and gives it back by another name.
     let keep = "\
@@ -244,7 +298,7 @@ control keep(l: link) ■ {kept {back: link}} uses net
 ⊤ ▷ q : Δ probe(&it) ▸ done
 ⊤ ▷ h : Δ hang_up(it) ▸ done",
     );
-    broken(policy, &format!("{keep}{code}"), parked);
+    stored(policy, &format!("{keep}{code}"), parked, "keep:3");
 
     // Another task holds it by then.
     let shared = "\
@@ -276,7 +330,7 @@ async control taker(shelf: &cell⟨[link]⟩) ■ {ok} uses net
 } ▸ over
 ⊤ ▷ z : Δ scrap(contents(shelf)) ▸ done",
     );
-    broken(policy, &format!("{shared}{code}"), parked);
+    stored(policy, &format!("{shared}{code}"), parked, "keep:2");
 }
 
 /// [PL7]: the signature of a control that is given a link and gives one does
@@ -304,8 +358,8 @@ control passes(at: link) ■ {ok {back: link}} uses net
         ),
     );
     let (same, other) = (format!("{passes}{code}"), format!("{changes}{code}"));
-    broken(ONCE, &same, PROBE_IN_USED);
-    assert_eq!(stuck(ONCE, &other), BTreeSet::new());
+    broken(ONCE, &same, PROBE_IN_USED, "f:8");
+    kept(ONCE, &other);
 
     let read_first = "\
 policy p(l: link) {
@@ -313,8 +367,8 @@ policy p(l: link) {
   used {}
 }";
     let new = "`probe` begins in the state `new` of the policy `p` of `link#2`";
-    broken(read_first, &other, new);
-    assert_eq!(stuck(read_first, &same), BTreeSet::new());
+    broken(read_first, &other, new, "f:10");
+    kept(read_first, &same);
 }
 
 /// [E-Extern]: a borrow that the host gives can be of either link of a pair.
@@ -337,6 +391,728 @@ fn a_borrow_can_be_of_one_of_two_places() {
         )
     };
     let used = |id: u32| format!("{PROBE_IN_USED}{id}`");
-    broken(ONCE, &code("a"), &used(1));
-    broken(ONCE, &code("b"), &used(2));
+    broken(ONCE, &code("a"), &used(1), "f:7");
+    broken(ONCE, &code("b"), &used(2), "f:7");
+}
+
+/// Reads `l` and then does `rest`, which asks for the same link in its last `probe`. The
+/// program that only looks at `l` first is accepted.
+#[track_caller]
+fn follows(head: &str, more: &str, rest: &str) {
+    let code = |read: &str| {
+        let body = format!("{DIAL}\n⊤ ▷ r : Δ {read} ▸ done\n{rest}");
+        format!("{}{more}", f(head, &body))
+    };
+    kept(ONCE, &code("peek(&l)"));
+    let code = code("read(&~l)");
+    let mut asks = code.lines().rev();
+    let after = asks.position(|line| line.contains("probe("));
+    let line = code.lines().count() - after.expect("a `probe`");
+    broken(ONCE, &code, PROBE_IN_USED, &format!("f:{line}"));
+}
+
+/// [PL7]: a value that moves takes the states of its resources along, through
+/// names, structs, variants, captured outcomes and loops.
+#[test]
+fn a_resource_is_followed_where_it_moves() {
+    let ends = "\n⊤ ▷ q : Δ probe(&it) ▸ done\n⊤ ▷ h : Δ hang_up(it) ▸ done";
+    let moves = [
+        "⊤ ▷ it : link := l",
+        "⊤ ▷ ~it : link := l\n⊤ ▷ x : link := it\n⊤ ▷ it ← x",
+        "⊤ ▷ p : parcel := parcel {1, l}\n⊤ ▷ parcel {n, it} := p",
+        "⊤ ▷ s : slot := slot.full {l}\n⊤ ▷ t : Δ slot(s) ▸ full {it} │ free\nt.free ▷ ■ ok",
+        "⊤ ▷ o3 : Δ dial() ▸ up {x}
+⊤ ▷ s : slot := slot.full {l}
+⊤ ▷ d : deep := deep.two {parcel {2, x}, s}
+⊤ ▷ t : Δ deep(d) ▸ one │ two {p, it2}
+t.one ▷ ■ ok
+⊤ ▷ parcel {n, y} := p
+⊤ ▷ h2 : Δ hang_up(y) ▸ done
+⊤ ▷ t2 : Δ slot(it2) ▸ full {it} │ free
+t2.free ▷ ■ ok",
+        "⊤ ▷ o2 := capture passes(l)\n⊤ ▷ t : Δ outcome(o2) ▸ ok {it}",
+        "⊤ ▷ t : ↻ round(c : link := l, n : u8 := 2) {
+  ⊤ ▷ z : ? n = 0
+  z.true ▷ □ out {c}
+  ⊤ ▷ ↑ round(c, n - 1)
+} ▸ out {it}",
+    ];
+    let more = "\
+variant slot {full {to: link} │ free}
+variant deep {one │ two {p: parcel, s: slot}}
+control passes(at: link) ■ {ok {back: link}} uses net
+  ⊤ ▷ ■ ok {at}
+";
+    for rest in moves {
+        follows("control", more, &format!("{rest}{ends}"));
+    }
+}
+
+/// [PL7]: a store has the states of every resource that the program puts into
+/// one, and what comes out of one, or is lent from it, can be in each.
+#[test]
+fn a_store_has_the_states_of_all_that_is_put_in_one() {
+    let ends = "\n⊤ ▷ h : Δ hang_up(it) ▸ done";
+    let ways = [
+        "⊤ ▷ ~v : [link] := [l]
+⊤ ▷ t : Δ pop(&~v) ▸ item {it} │ empty
+⊤ ▷ z : Δ scrap(v) ▸ done
+t.empty ▷ ■ ok
+⊤ ▷ q : Δ probe(&it) ▸ done",
+        "⊤ ▷ ~v : [link] := []
+⊤ ▷ u : Δ push(&~v, l) ▸ done
+⊤ ▷ ⊢ len(v) = 1
+⊤ ▷ q : Δ probe(&v[0]) ▸ done
+⊤ ▷ z : Δ scrap(v) ▸ done
+⊤ ▷ o2 : Δ dial() ▸ up {it}",
+        "⊤ ▷ v : [link] := [l]
+⊤ ▷ r := &v[0]
+⊤ ▷ q : Δ probe(r) ▸ done
+⊤ ▷ z : Δ scrap(v) ▸ done
+⊤ ▷ o2 : Δ dial() ▸ up {it}",
+        "⊤ ▷ c : cell⟨link⟩ := cell(l)
+⊤ ▷ it : link := contents(c)
+⊤ ▷ q : Δ probe(&it) ▸ done",
+        "⊤ ▷ v : [parcel] := [parcel {1, l}]
+⊤ ▷ q : Δ probe(&v[0].l) ▸ done
+⊤ ▷ z : Δ scrap_all(v) ▸ done
+⊤ ▷ o2 : Δ dial() ▸ up {it}",
+        "⊤ ▷ v : [slot] := [slot.full {l}]
+⊤ ▷ t : Δ slot(&v[0]) ▸ full {r} │ free
+t.full ▷ q : Δ probe(r) ▸ done
+⊤ ▷ z : Δ scrap_slots(v) ▸ done
+⊤ ▷ o2 : Δ dial() ▸ up {it}",
+        "⊤ ▷ ~m : u8 ⇀ link := ∅
+⊤ ▷ u : Δ insert(&~m, 1, l) ▸ inserted │ replaced {old}
+u.replaced ▷ h2 : Δ hang_up(old) ▸ done
+⊤ ▷ k : u8 := 1
+⊤ ▷ t : Δ get(&m, &k) ▸ found {r} │ missing
+t.found ▷ q : Δ probe(r) ▸ done
+⊤ ▷ z : Δ scrap_map(m) ▸ done
+⊤ ▷ o2 : Δ dial() ▸ up {it}",
+    ];
+    let more = "\
+variant slot {full {to: link} │ free}
+extern control scrap_all(all: [parcel]) ■ {done} uses net
+extern control scrap_slots(all: [slot]) ■ {done} uses net
+extern control scrap_map(all: u8 ⇀ link) ■ {done} uses net
+";
+    for rest in ways {
+        follows("control", more, &format!("{rest}{ends}"));
+    }
+}
+
+/// [PL7]: an operation through a borrow leads what lies in the store. The
+/// borrow has one state from its binding on, and the store has them all.
+#[test]
+fn what_is_lent_from_a_store_is_led_there() {
+    let code = |reads: &str, asks: &str| {
+        f(
+            "control",
+            &format!(
+                "⊤ ▷ o : Δ dial() ▸ up {{first}}
+⊤ ▷ ~v : [link] := [first]
+⊤ ▷ r := &~v[0]
+⊤ ▷ a : Δ {reads} ▸ done
+⊤ ▷ q : Δ probe({asks}) ▸ done
+⊤ ▷ z : Δ scrap(v) ▸ done"
+            ),
+        )
+    };
+    for reads in ["read(&~r)", "reads(&~r)"] {
+        for asks in ["&r", "&v[0]"] {
+            let reads_it = "\
+control reads(at: &~link) ■ {done} uses net
+  ⊤ ▷ r : Δ read(&~at) ▸ done
+  ⊤ ▷ ■ done
+";
+            broken(
+                ONCE,
+                &format!("{reads_it}{}", code(reads, asks)),
+                PROBE_IN_USED,
+                "f:9",
+            );
+        }
+    }
+    // It is asked in the state that the operation led to, and in no other.
+    let read_first = "\
+policy p(l: link) {
+  new { read(l) ▸ done → used probe(l) → ⊥ }
+  used {}
+}";
+    kept(read_first, &code("read(&~r)", "&r"));
+    // Another borrow of the store may be of another link, for all that the
+    // checker knows.
+    let code = code("read(&~r)", "&v[0]");
+    assert_eq!(stuck(read_first, &code), BTreeSet::new());
+    let (place, message) = refusal(read_first, &code, "PL6");
+    assert_eq!(place, "f:6");
+    assert!(
+        message.starts_with("`probe` may begin in the state `new`"),
+        "{message}"
+    );
+}
+
+/// Ends a set `jobs` whose members exit with `ok`.
+const DRAIN: &str = "\
+⊤ ▷ all : ↻ drain() {
+  ⊤ ▷ n : Δ await next(jobs) ▸ ok │ empty
+  n.ok ▷ ↑ drain()
+  n.empty ▷ □ over
+} ▸ over";
+
+/// [PL2], [PL7]: the summary of a control says for each alternative in which
+/// state the link is that it was lent, or was given and gives back.
+#[test]
+fn a_summary_has_the_states_by_alternative() {
+    let tries = "\
+control tries(at: &~link, n: u8) ■ {did │ did_not} uses net
+  ⊤ ▷ z : ? n = 0
+  z.true ▷ ■ did_not
+  ⊤ ▷ r : Δ read(&~at) ▸ done
+  ⊤ ▷ ■ did
+control takes(it: link, n: u8) ■ {same {back: link} │ other {new: link} │ none} uses net
+  ⊤ ▷ ~l : link := it
+  ⊤ ▷ r : Δ tries(&~l, n) ▸ did │ did_not
+  r.did_not ▷ ■ same {l}
+  ⊤ ▷ h : Δ hang_up(l) ▸ done
+  ⊤ ▷ z : ? n = 1
+  z.true ▷ ■ none
+  ⊤ ▷ o : Δ dial() ▸ up {new}
+  ⊤ ▷ ■ other {new}
+";
+    let tried = |asks: &str| {
+        let body = format!("{DIAL}\n⊤ ▷ t : Δ tries(&~l, 7) ▸ did │ did_not\n{asks}{HANG_UP}");
+        format!("{tries}{}", f("control", &body))
+    };
+    kept(ONCE, &tried("t.did_not ▷ q : Δ probe(&l) ▸ done\n"));
+    broken(
+        ONCE,
+        &tried("⊤ ▷ q : Δ probe(&l) ▸ done\n"),
+        PROBE_IN_USED,
+        "f:19",
+    );
+
+    // Both links that come back can be asked for, and read.
+    let taken = "\
+⊤ ▷ t : Δ takes(l, 7) ▸ same {a} │ other {a} │ none
+t.none ▷ ■ ok
+⊤ ▷ q : Δ probe(&a) ▸ done
+⊤ ▷ ~b : link := a
+⊤ ▷ r : Δ read(&~b) ▸ done
+⊤ ▷ h : Δ hang_up(b) ▸ done";
+    kept(
+        ONCE,
+        &format!("{tries}{}", f("control", &format!("{DIAL}\n{taken}"))),
+    );
+    let read_before = format!(
+        "{DIAL}\n⊤ ▷ r : Δ read(&~l) ▸ done\n⊤ ▷ t : Δ tries(&~l, 7) ▸ did │ did_not\n{HANG_UP}"
+    );
+    let code = format!("{tries}{}", f("control", &read_before));
+    let twice = "\
+policy p(l: link) {
+  new { read(l) ▸ done → used }
+  used { read(l) → ⊥ }
+}";
+    let why = "`read` begins in the state `used` of the policy `p` of `link#1`";
+    broken(twice, &code, why, "tries:4");
+}
+
+/// [PL6]: the completion of an operation, and of a control of the program, is
+/// asked for each way in which it can end.
+#[test]
+fn a_completion_can_be_forbidden() {
+    let uses = "\
+control wraps(at: &~link) ■ {ok │ no} faults uses net
+  ⊤ ▷ b : Δ bump(&~at) ▸ done
+  ⊤ ▷ ■ ok
+";
+    let code = |operation: &str| {
+        let with = if operation == "wraps" {
+            "ok │ no"
+        } else {
+            "done"
+        };
+        let body = format!("{DIAL}\n⊤ ▷ u : Δ {operation}(&~l) ▸ {with}\n{HANG_UP}");
+        format!("{uses}{}", f("control", &body))
+    };
+    let line = |operation: &str, steps: &str| {
+        format!("policy p(l: link) {{ on {{ {operation}(l) ▸ {steps} }} }}")
+    };
+    let why = |operation: &str, with: &str| {
+        format!(
+            "`{operation}` completes with `{with}` in the state `on` of the policy `p` of `link#1`"
+        )
+    };
+    let cases = [
+        ("bump", "done → on │ fault → ⊥", Some("fault")),
+        ("bump", "done → ⊥ │ fault → on", Some("done")),
+        ("wraps", "ok → ⊥ │ no → on │ fault → on", Some("ok")),
+        ("wraps", "ok → on │ no → on │ fault → ⊥", Some("fault")),
+        // Its body never gives this one.
+        ("wraps", "ok → on │ no → ⊥ │ fault → on", None),
+    ];
+    for (operation, steps, with) in cases {
+        match with {
+            Some(with) => {
+                let why = why(operation, with);
+                broken(&line(operation, steps), &code(operation), &why, "f:7");
+            }
+            None => kept(&line(operation, steps), &code(operation)),
+        }
+    }
+    let effect = "policy p(l: link) { on { read(l) ▸ done → on uses net → ⊥ } }";
+    let why = "`bump` begins in the state `on` of the policy `p` of `link#1`: `uses net → ⊥`";
+    broken(effect, &code("bump"), why, "f:7");
+}
+
+/// [E-Step]: a control that gives back what it was given by value leads it by
+/// its completion. Another link that it gives takes no step.
+#[test]
+fn a_control_leads_what_it_gives_back() {
+    let passes = |gives: &str| {
+        format!(
+            "\
+control passes(at: link) ■ {{ok {{back: link}}}} uses net
+  ⊤ ▷ o : Δ dial() ▸ up {{new}}
+  ⊤ ▷ h : Δ hang_up({}) ▸ done
+  ⊤ ▷ ■ ok {{{gives}}}
+{}",
+            if gives == "at" { "new" } else { "at" },
+            f(
+                "control",
+                &format!(
+                    "{DIAL}
+⊤ ▷ s : Δ passes(l) ▸ ok {{it}}
+⊤ ▷ q : Δ probe(&it) ▸ done
+⊤ ▷ h : Δ hang_up(it) ▸ done"
+                )
+            )
+        )
+    };
+    let policy = "\
+policy p(l: link) {
+  new { passes(l) ▸ ok → passed }
+  passed { probe(l) → ⊥ }
+}";
+    kept(policy, &passes("new"));
+    let why = "`probe` begins in the state `passed` of the policy `p` of `link#1`";
+    broken(policy, &passes("at"), why, "f:9");
+}
+
+/// [PL7]: what a member was given comes back in its payload, and what it was
+/// lent is back once the set is drained, in a state in which it can end.
+#[test]
+fn a_member_gives_back_what_it_had() {
+    let job = |does: &str| {
+        format!(
+            "\
+async control job(at: link) ■ {{ok {{back: link}}}} uses net
+  ⊤ ▷ ~l : link := at
+  ⊤ ▷ t : Δ await tick() ▸ ok
+  ⊤ ▷ r : Δ {does} ▸ done
+  ⊤ ▷ ■ ok {{l}}
+async control lent(l: &~link) ■ {{ok}} uses net
+  ⊤ ▷ a : Δ await pull(&~l) ▸ got
+  ⊤ ▷ b : Δ await pull(&~l) ▸ got
+  ⊤ ▷ r : Δ {does} ▸ done
+  ⊤ ▷ ■ ok
+"
+        )
+    };
+    let given = f(
+        "async control",
+        &format!(
+            "{DIAL}
+⊤ ▷ ~jobs : tasks⟨job⟩ := tasks⟨job⟩()
+⊤ ▷ spawn job(l) into jobs
+⊤ ▷ all : ↻ drain() {{
+  ⊤ ▷ n : Δ await next(jobs) ▸ ok {{it}} │ empty
+  n.empty ▷ □ over
+  ⊤ ▷ q : Δ probe(&it) ▸ done
+  ⊤ ▷ h : Δ hang_up(it) ▸ done
+  ⊤ ▷ ↑ drain()
+}} ▸ over"
+        ),
+    );
+    kept(ONCE, &format!("{}{given}", job("peek(&l)")));
+    broken(
+        ONCE,
+        &format!("{}{given}", job("read(&~l)")),
+        PROBE_IN_USED,
+        "f:19",
+    );
+
+    let lent = f(
+        "async control",
+        &format!(
+            "{DIAL}
+⊤ ▷ ~jobs : tasks⟨lent⟩ := tasks⟨lent⟩()
+⊤ ▷ spawn lent(&~l) into jobs
+{DRAIN}
+⊤ ▷ q : Δ probe(&l) ▸ done
+{HANG_UP}"
+        ),
+    );
+    kept(ONCE, &format!("{}{lent}", job("peek(&l)")));
+    broken(
+        ONCE,
+        &format!("{}{lent}", job("read(&~l)")),
+        PROBE_IN_USED,
+        "f:21",
+    );
+    // The member leaves the state in which nobody may ask before it ends.
+    kept(TO_AND_FRO, &format!("{}{lent}", job("peek(&l)")));
+}
+
+/// [PL7]: a link that is lent shared stays with its owner too.
+#[test]
+fn a_member_that_only_looks_changes_nothing() {
+    let code = |before: &str| {
+        let body = format!(
+            "{DIAL}
+⊤ ▷ r : Δ {before} ▸ done
+⊤ ▷ ~jobs : tasks⟨looks⟩ := tasks⟨looks⟩()
+⊤ ▷ spawn looks(&l) into jobs
+⊤ ▷ spawn looks(&l) into jobs
+⊤ ▷ q : Δ peek(&l) ▸ done
+{DRAIN}
+{HANG_UP}"
+        );
+        let looks = "\
+async control looks(at: &link) ■ {ok} uses net
+  ⊤ ▷ t : Δ await tick() ▸ ok
+  ⊤ ▷ q : Δ probe(&at) ▸ done
+  ⊤ ▷ ■ ok
+";
+        format!("{looks}{}", f("async control", &body))
+    };
+    kept(ONCE, &code("peek(&l)"));
+    broken(ONCE, &code("read(&~l)"), PROBE_IN_USED, "looks:3");
+}
+
+/// [E-First]: the operation that completes leads its link, one that is
+/// withdrawn does not, and the form's `cancelled` leads each.
+#[test]
+fn await_first_leads_what_completes() {
+    let host = "\
+extern async control ask(from: &~link) ■ {got │ cancelled} uses net
+extern async control pass(to: link) ■ {ok {back: link} │ cancelled} uses net
+";
+    let code = |asks: &str| {
+        let body = format!(
+            "{DIAL}
+⊤ ▷ o2 : Δ dial() ▸ up {{second}}
+⊤ ▷ ~k : link := second
+⊤ ▷ d : Δ await first {{ a : ask(&~l) ▸ got b : ask(&~k) ▸ got }} ▸ cancelled
+{asks}
+⊤ ▷ h2 : Δ hang_up(k) ▸ done
+{HANG_UP}"
+        );
+        format!("{host}{}", f("async control", &body))
+    };
+    let policy = |cancelled: &str| {
+        format!(
+            "\
+policy p(l: link) {{
+  new {{ ask(l) ▸ got → used │ cancelled → {cancelled} }}
+  used {{ probe(l) → ⊥ }}
+}}"
+        )
+    };
+    kept(&policy("new"), &code("a.got ▷ q : Δ probe(&k) ▸ done"));
+    kept(
+        &policy("new"),
+        &code("d.cancelled ▷ q : Δ probe(&k) ▸ done"),
+    );
+    broken(
+        &policy("new"),
+        &code("a.got ▷ q : Δ probe(&l) ▸ done"),
+        PROBE_IN_USED,
+        "f:9",
+    );
+    broken(
+        &policy("used"),
+        &code("d.cancelled ▷ q : Δ probe(&k) ▸ done"),
+        PROBE_IN_USED,
+        "f:9",
+    );
+
+    // What is given by value comes back, or is released.
+    let body = format!(
+        "{DIAL}
+⊤ ▷ r : Δ read(&~l) ▸ done
+⊤ ▷ d : Δ await first {{ a : pass(l) ▸ ok {{it}} }} ▸ cancelled
+d.cancelled ▷ ■ ok
+⊤ ▷ q : Δ probe(&it) ▸ done
+⊤ ▷ h : Δ hang_up(it) ▸ done"
+    );
+    let code = format!("{host}{}", f("async control", &body));
+    broken(ONCE, &code, PROBE_IN_USED, "f:9");
+}
+
+/// [PL3]: a loop holds a link in each state in which an iteration can leave
+/// it, and an outer name as well as a parameter.
+#[test]
+fn a_loop_goes_round_with_the_states() {
+    let around = |does: &str, asks: &str| {
+        f(
+            "control",
+            &format!(
+                "{DIAL}
+⊤ ▷ t : ↻ round(n : u8 := 2) {{
+  ⊤ ▷ z : ? n = 0
+  z.true ▷ □ out
+  {asks}⊤ ▷ r : Δ {does} ▸ done
+  ⊤ ▷ ↑ round(n - 1)
+}} ▸ out
+{HANG_UP}"
+            ),
+        )
+    };
+    let asks = "⊤ ▷ q : Δ probe(&l) ▸ done\n  ";
+    kept(ONCE, &around("peek(&l)", asks));
+    broken(ONCE, &around("read(&~l)", asks), PROBE_IN_USED, "f:7");
+    kept(ONCE, &around("read(&~l)", ""));
+
+    let parameter = |does: &str| {
+        f(
+            "control",
+            &format!(
+                "{DIAL}
+⊤ ▷ t : ↻ round(~c : link := l, n : u8 := 2) {{
+  ⊤ ▷ z : ? n = 0
+  z.true ▷ □ out {{c}}
+  ⊤ ▷ q : Δ probe(&c) ▸ done
+  ⊤ ▷ r : Δ {does} ▸ done
+  ⊤ ▷ ↑ round(c, n - 1)
+}} ▸ out {{it}}
+⊤ ▷ h : Δ hang_up(it) ▸ done"
+            ),
+        )
+    };
+    kept(ONCE, &parameter("peek(&c)"));
+    broken(ONCE, &parameter("read(&~c)"), PROBE_IN_USED, "f:7");
+
+    // Each iteration has a link of its own under one name.
+    let own = f(
+        "control",
+        "⊤ ▷ t : ↻ round(n : u8 := 2) {
+  ⊤ ▷ z : ? n = 0
+  z.true ▷ □ out
+  ⊤ ▷ o : Δ dial() ▸ up {first}
+  ⊤ ▷ ~l : link := first
+  ⊤ ▷ q : Δ probe(&l) ▸ done
+  ⊤ ▷ r : Δ read(&~l) ▸ done
+  ⊤ ▷ h : Δ hang_up(l) ▸ done
+  ⊤ ▷ ↑ round(n - 1)
+} ▸ out",
+    );
+    kept(ONCE, &own);
+}
+
+/// [PL4], [PL7]: a contingency has the link in the states in which a
+/// statement of the work may fault. What is in the care of a lexical boundary
+/// stays as it was, and so does what a named boundary retains.
+#[test]
+fn a_contingency_has_what_the_work_had() {
+    let care = |before: &str| {
+        f(
+            "control",
+            &format!(
+                "{DIAL}
+⊤ ▷ r : Δ {before} ▸ done
+⊤ ▷ o2 : Δ dial() ▸ up {{second}}
+⊤ ▷ ~k : link := second
+⊤ ▷ w : boundary {{
+  ⊤ ▷ b : Δ bump(&~k) ▸ done
+  ⊤ ▷ fault \"x\"
+}} contingency [l] (m : string) {{
+  ⊤ ▷ q : Δ probe(&l) ▸ done
+  ⊤ ▷ h : Δ hang_up(l) ▸ done
+  ⊤ ▷ escalate
+}}"
+            ),
+        )
+    };
+    kept(ONCE, &care("peek(&l)"));
+    broken(ONCE, &care("read(&~l)"), PROBE_IN_USED, "f:11");
+
+    let named = |before: &str| {
+        let boundary = "\
+boundary guards(l: link, k: link) retains l {
+  ⊤ ▷ ~mine : link := k
+  ⊤ ▷ b : Δ bump(&~mine) ▸ done
+  ⊤ ▷ h : Δ hang_up(mine) ▸ done
+  ⊤ ▷ h2 : Δ hang_up(l) ▸ done
+  ⊤ ▷ terminate
+} contingency (m : string) {
+  ⊤ ▷ q : Δ probe(&l) ▸ done
+  ⊤ ▷ h : Δ hang_up(l) ▸ done
+  ⊤ ▷ terminate
+}
+";
+        let body = format!(
+            "{DIAL}
+⊤ ▷ r : Δ {before} ▸ done
+⊤ ▷ o2 : Δ dial() ▸ up {{second}}
+⊤ ▷ supervise guards(l, second)"
+        );
+        format!("{boundary}{}", f("control", &body))
+    };
+    kept(ONCE, &named("peek(&l)"));
+    broken(
+        ONCE,
+        &named("read(&~l)"),
+        PROBE_IN_USED,
+        "guards contingency:8",
+    );
+
+    // A fault goes through a control, and begins the loop again.
+    let again = |does: &str| {
+        let fails = format!(
+            "\
+control fails(at: &~link) ■ {{ok}} faults uses net
+  ⊤ ▷ r : Δ {does} ▸ done
+  ⊤ ▷ b : Δ bump(&~at) ▸ done
+  ⊤ ▷ ■ ok
+"
+        );
+        let body = format!(
+            "{DIAL}
+⊤ ▷ x : ↻ once() {{
+  ⊤ ▷ q : Δ probe(&l) ▸ done
+  ⊤ ▷ w : boundary {{
+    ⊤ ▷ d : Δ fails(&~l) ▸ ok
+  }} contingency (m : string) {{
+    ⊤ ▷ recover ↑ once
+  }}
+  ⊤ ▷ □ over
+}} ▸ over
+{HANG_UP}"
+        );
+        format!("{fails}{}", f("control", &body))
+    };
+    kept(ONCE, &again("peek(&at)"));
+    broken(ONCE, &again("read(&~at)"), PROBE_IN_USED, "f:9");
+}
+
+/// [PL7]: a control that others call is asked for the states in which they
+/// give it a link, and not for the first. One that nobody calls is asked for
+/// that one, and so are those that only call each other.
+#[test]
+fn a_program_begins_where_nobody_calls() {
+    let policy = "\
+policy p(l: link) {
+  new { read(l) → ⊥ probe(l) ▸ done → asked }
+  asked {}
+}";
+    let policy = policy.replace(
+        "probe(l) ▸ done → asked",
+        "bump(l) ▸ done → asked │ fault → asked",
+    );
+    let talks = "\
+control talks(at: &~link) ■ {ok} uses net
+  ⊤ ▷ r : Δ read(&~at) ▸ done
+  ⊤ ▷ ■ ok
+";
+    let calls = format!("{DIAL}\n⊤ ▷ b : Δ bump(&~l) ▸ done\n⊤ ▷ t : Δ talks(&~l) ▸ ok\n{HANG_UP}");
+    kept(&policy, &format!("{talks}{}", f("control", &calls)));
+
+    let alone = format!("{talks}{}", f("control", ""));
+    let (place, message) = refusal(&policy, &alone, "PL6");
+    assert_eq!(place, "talks:2");
+    assert!(
+        message.starts_with("`read` may begin in the state `new`"),
+        "{message}"
+    );
+
+    let each_other = "\
+control ping(at: &~link, n: u8) ■ {ok} uses net
+  ⊤ ▷ z : ? n = 0
+  z.true ▷ r : Δ read(&~at) ▸ done
+  z.true ▷ ■ ok
+  ⊤ ▷ t : Δ pong(&~at, n - 1) ▸ ok
+  ⊤ ▷ ■ ok
+control pong(at: &~link, n: u8) ■ {ok} uses net
+  ⊤ ▷ t : Δ ping(&~at, n) ▸ ok
+  ⊤ ▷ ■ ok
+";
+    let (place, _) = refusal(&policy, &format!("{each_other}{}", f("control", "")), "PL6");
+    assert_eq!(place, "ping:3");
+    // With somebody who calls them they are asked for what they are given.
+    let calls = calls.replace("talks(&~l)", "ping(&~l, 3)");
+    kept(&policy, &format!("{each_other}{}", f("control", &calls)));
+}
+
+/// [PL7]: a stop finds what a control was lent in the states of its own
+/// waits, and of those of the controls and the members to which it lends it.
+#[test]
+fn a_stop_finds_what_was_lent_further() {
+    let further = "\
+async control awaits(at: &~link) ■ {ok} uses net
+  ⊤ ▷ d : Δ await twice(&~at) ▸ ok
+  ⊤ ▷ ■ ok
+async control spawns(at: &~link) ■ {ok} uses net
+  ⊤ ▷ ~jobs : tasks⟨twice⟩ := tasks⟨twice⟩()
+  ⊤ ▷ spawn twice(&~at) into jobs
+  ⊤ ▷ all : ↻ drain() {
+    ⊤ ▷ n : Δ await next(jobs) ▸ ok │ empty
+    n.ok ▷ ↑ drain()
+    n.empty ▷ □ over
+  } ▸ over
+  ⊤ ▷ ■ ok
+async control looks(at: &link) ■ {ok} uses net
+  ⊤ ▷ t : Δ await tick() ▸ ok
+  ⊤ ▷ ■ ok
+";
+    let code = |lends: &str| {
+        let lends = format!("⊤ ▷ spawn fails() into jobs\n    ⊤ ▷ d : Δ await {lends} ▸ ok");
+        format!("{TWICE}{further}{FAILS}{}", again("fails", &lends))
+    };
+    broken(TO_AND_FRO, &code("awaits(&~l)"), PROBE_OUT, "f:27");
+    broken(TO_AND_FRO, &code("spawns(&~l)"), PROBE_OUT, "f:27");
+    kept(TO_AND_FRO, &code("looks(&l)"));
+}
+
+/// [PL7]: a name can be a borrow of one place or of another, by the branch
+/// that bound it. An operation through it leads either.
+#[test]
+fn a_name_can_refer_to_several_places() {
+    let code = |asks: &str| {
+        f(
+            "control",
+            &format!(
+                "{DIAL}
+⊤ ▷ o2 : Δ dial() ▸ up {{second}}
+⊤ ▷ ~k : link := second
+⊤ ▷ b : Δ coin() ▸ heads │ tails
+b.heads ▷ r := &~l
+b.tails ▷ r := &~k
+⊤ ▷ d : Δ read(r) ▸ done
+{asks} ▸ done
+⊤ ▷ h2 : Δ hang_up(k) ▸ done
+{HANG_UP}"
+            ),
+        )
+    };
+    let coin = "extern control coin() ■ {heads │ tails} uses net\n";
+    let code = |asks: &str| format!("{coin}{}", code(asks));
+    broken(
+        ONCE,
+        &code("b.heads ▷ q : Δ probe(&l)"),
+        PROBE_IN_USED,
+        "f:11",
+    );
+    broken(
+        ONCE,
+        &code("b.tails ▷ q : Δ probe(&k)"),
+        PROBE_IN_USED,
+        "f:11",
+    );
+    // It is refused though no run breaks it: the history of a binding is
+    // forgotten.
+    let other = code("b.tails ▷ q : Δ probe(&l)");
+    assert_eq!(stuck(ONCE, &other), BTreeSet::new());
+    assert_eq!(refusal(ONCE, &other, "PL6").0, "f:11");
 }

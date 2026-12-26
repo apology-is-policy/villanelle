@@ -25598,4 +25598,22 @@ called with a link in a later one must not be asked about the first. Section 8 h
 For these tests the host of `policy_tasks.rs`, which makes a run take every way in turn, moved to `v2/tests/every_run`. It makes resources now, gives back or closes what it is given by
 value, and lends each place that a contract allows.
 
-The checker has none of this yet. It still refuses such a program by the name of the rule.
+When this was written the checker had none of it, and refused such a program by the name of the rule.
+
+### 16.684 The search for the policies of resources, 26 December 2026
+
+The checker has the search of [PL7] now. It has two parts. `check/flows.rs` writes for each body, from its text alone, how the resources of a type go from place to place in it
+(`flow.rs`): the followed places, the moves of each statement, what each operation is given and whether by value, exclusively or shared, and which places a borrow may
+refer to. `check/resources.rs` walks these flows, as `check/policies.rs` walks the skeletons.
+
+A walk follows one kind of thing at a time. Once it follows the run itself, and with it every resource that the body makes or takes out of a store. And once for each
+place of the parameters and each state in which some call gives a resource there. The summary of the second says where that resource is at each end: still behind the
+borrow, or in a place of the payload, and beside the exits and the faults it has the states in which a stop can find it. The walks are repeated until the summaries and
+the states of the stores no longer grow, and then the obligations are asked.
+
+`v2/tests/policy_resources.rs` has 19 tests, for each part of the rule. Each program is run in every way that its host allows. One that some run breaks is refused at the statement
+where a run is stuck, for the reason that the oracle gives. One that no run breaks is let through, but for three that the tests name: a borrow that is asked on the other
+branch than the one that bound it, a second borrow of what lies in a store, and a control that is checked by itself and expects a later state than the first. The last is no loss, since the host
+could begin there, and that run is stuck. The programs with such a policy in `policy_runs.rs` that a run breaks are refused by an obligation now, and not by a name.
+
+**No program with such a policy is accepted yet.** The kernel has no rule for the certificate, and the checker says so.
