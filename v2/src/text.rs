@@ -1141,7 +1141,26 @@ impl Parser {
 
     fn boundary_decl(&mut self, line: u32, is_async: bool) -> Parsed<BoundaryDecl> {
         let name = self.name("a boundary name")?;
-        let parameters = self.parameters()?;
+        let mut parameters = Vec::new();
+        let mut mutable = Vec::new();
+        self.expect(Tok::LeftParen, "`(`")?;
+        while !self.eat(&Tok::RightParen) {
+            if !parameters.is_empty() {
+                self.expect(Tok::Comma, "`,` or `)`")?;
+            }
+            let marked = self.eat(&Tok::Tilde);
+            let name = self.name("a parameter name")?;
+            self.expect(Tok::Colon, "`:`")?;
+            let ty = self.ty()?;
+            if marked {
+                mutable.push(name.clone());
+            }
+            parameters.push(Parameter {
+                name,
+                ty,
+                origins: Vec::new(),
+            });
+        }
         let mut retains = Vec::new();
         if self.eat_word("retains") {
             loop {
@@ -1171,6 +1190,7 @@ impl Parser {
             is_async,
             name,
             parameters,
+            mutable,
             retains,
             body,
             message,

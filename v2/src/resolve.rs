@@ -2833,6 +2833,8 @@ impl Frame {
 
 struct BoundaryHeader {
     parameters: Vec<Parameter>,
+    /// For each parameter, whether it is marked `~` ([W4]).
+    mutable: Vec<bool>,
     retains: Vec<usize>,
     is_async: bool,
 }
@@ -7395,8 +7397,13 @@ pub(crate) fn resolve_noting<'a>(
             }
             retains_idx.push(idx);
         }
+        let mutable = parameters
+            .iter()
+            .map(|parameter| b.mutable.contains(&parameter.name))
+            .collect();
         boundary_headers.push(BoundaryHeader {
             parameters,
+            mutable,
             retains: retains_idx,
             is_async: b.is_async,
         });
@@ -7524,8 +7531,8 @@ pub(crate) fn resolve_noting<'a>(
             site_names: HashSet::new(),
             frames: vec![Frame::new(0, Part::Plain)],
         };
-        for param in params {
-            b1_builder.declare(&param.name, param.ty.clone(), false, b.line)?;
+        for (param, &mutable) in params.iter().zip(&header.mutable) {
+            b1_builder.declare(&param.name, param.ty.clone(), mutable, b.line)?;
         }
         b1_builder.statements(&b.body)?;
         let body_ctrl = ControlBody {
@@ -7557,7 +7564,7 @@ pub(crate) fn resolve_noting<'a>(
         };
         for &ridx in retains_idx {
             let p = &params[ridx];
-            b2_builder.declare(&p.name, p.ty.clone(), false, b.line)?;
+            b2_builder.declare(&p.name, p.ty.clone(), header.mutable[ridx], b.line)?;
         }
         if retains_idx
             .iter()
