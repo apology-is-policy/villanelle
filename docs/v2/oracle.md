@@ -25808,3 +25808,33 @@ programs, and 344 accepted policies forbid something. The faults in what a bound
 
 `generated_policies.rs` names eight small programs that reach together every kind of entry that a table can have. They are other programs under the new generator, so eight were chosen
 anew, and what the test asks of them is what it asked before.
+
+### 16.692 A program for each part of a flow, 26 December 2026
+
+The kernel checks the tables of [PL7] against the flows of the bodies, and takes the flows from the search (section 16.685). A flow that leaves something out can let a program through that a run
+breaks, and only a test or a campaign can notice it. So 124 faults were planted one at a time: 77 in the code that writes the flows, and 47 that
+the search and the kernel have alike.
+
+| Noticed by | Faults |
+| --- | ---: |
+| The tests and the campaign (120 seeds of each slice) | 52 |
+| The tests alone | 23 |
+| The campaign alone | 5 |
+| The kernel, which refused the flow, and tests by that | 4 |
+| Nothing | 40 |
+
+None of the 40 is a mistake in the checker. They are parts of the rule that nothing showed to be needed.
+
+**Tests** (`policy_resources.rs`). Eight tests have 43 programs for them. Some run of each breaks its policy, mostly by asking for a link in the state `used`. Nearly all have a partner that only looks
+at the link where they read it. It is accepted, with a certificate that needs each of its entries. `a_loop_leads_what_its_parameters_refer_to` has the borrows of a loop, `a_store_is_whatever_holds_a_resource` what lies
+in a store, `a_payload_refers_to_what_its_contract_names` and `a_view_refers_to_what_it_was_made_of` what a borrow refers to, `a_fault_beside_a_link_leaves_it_as_it_is` and
+`a_stop_comes_between_two_steps` where a run can end, `a_set_has_what_its_members_have` the tasks, and `a_control_stores_by_another_one` what a callee stores.
+
+The faults were planted again, without the six of the first list that are ill-formed or cannot be met. The tests notice 117 of the 118 (runs `51993457335` and `51994220276`). Those that only the campaign had
+noticed have programs among the 43 too.
+
+One program showed less than it was written for. A loop had a borrow of a link in a vector as its parameter, and the test passed with the fault in place: all stores have one set of states, so the state came
+round without the parameter. The program has a loop that owns its link now.
+
+Four of the 40 need no test, since they let nothing through. One only refuses more. A box is taken apart by a decision alone, so the rule for one that is moved out of is never met. What a named
+boundary stores cannot outlive it. The fourth leaves the state in which a member ended out of what a fault finds, and the `spawn` has written that state at the owner's name too.
