@@ -21,8 +21,9 @@
 //! - It then conjoins the goal, the premises, the instances and the lemmas in
 //!   a diagram of its own and requires the result to be false.
 //!
-//! The certificate of a policy is a table, and `kernel/policies.rs` holds it to
-//! the rules ([V6]).
+//! The certificate of a policy is a table. `kernel/policies.rs` holds it to the
+//! rules where the policy is one of a control, and `kernel/resources.rs` where
+//! a type of resource keeps it ([V6]).
 //!
 //! It shares no code with the search ([`crate::facts`], [`crate::lia`]). It
 //! uses the mathematical integers, the diagram and the data of
@@ -40,7 +41,9 @@ use crate::typed::{Arithmetic, IntType, Overflow, StructId};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 mod policies;
+mod resources;
 pub use policies::{NESTED_BLOCKS, validate_policies, validate_policy};
+pub use resources::validate_followed;
 
 /// What the kernel is asked: whether `goal`, the premises and the theory have
 /// no model together. Everything here is the checker's. `goal` is the negated

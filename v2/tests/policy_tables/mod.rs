@@ -3,7 +3,8 @@
 use std::collections::BTreeSet;
 use villanelle_v2::bdd;
 use villanelle_v2::check::CheckedProgram;
-use villanelle_v2::kernel::{Kernel, Query, validate_policy};
+use villanelle_v2::flow::{self, Followed};
+use villanelle_v2::kernel::{Kernel, Query, validate_followed, validate_policies, validate_policy};
 use villanelle_v2::skeleton::{PolicyProof, Table};
 
 /// The tables with one entry less, each with what is missing.
@@ -63,6 +64,62 @@ fn with_one_entry_less(table: &Table) -> Vec<(String, Table)> {
     out
 }
 
+/// The same of a policy that a type of resource keeps.
+fn with_one_less(table: &flow::Table) -> Vec<(String, flow::Table)> {
+    let mut out = Vec::new();
+    let mut less = |what: String, change: &dyn Fn(&mut flow::Table)| {
+        let mut table = table.clone();
+        change(&mut table);
+        out.push((what, table));
+    };
+    for state in &table.stores {
+        less(format!("stores {state}"), &|table| {
+            table.stores.remove(state);
+        });
+    }
+    for (at, beginning) in table.beginnings.iter().enumerate() {
+        let begins = format!("body {} with {:?}", beginning.body, beginning.gift);
+        less(begins.clone(), &|table| {
+            table.beginnings.remove(at);
+        });
+        for (block, head) in &beginning.heads {
+            for held in head.keys() {
+                less(format!("{begins}, loop {block}, {held:?}"), &|table| {
+                    let heads = &mut table.beginnings[at].heads;
+                    heads.get_mut(block).expect("a loop").remove(held);
+                });
+            }
+        }
+        let summary = &beginning.summary;
+        for exit in &summary.exits {
+            less(format!("{begins}, exit {exit:?}"), &|table| {
+                table.beginnings[at].summary.exits.remove(exit);
+            });
+        }
+        for state in &summary.faults {
+            less(format!("{begins}, fault in {state}"), &|table| {
+                table.beginnings[at].summary.faults.remove(state);
+            });
+        }
+        for state in &summary.stops {
+            less(format!("{begins}, stop in {state}"), &|table| {
+                table.beginnings[at].summary.stops.remove(state);
+            });
+        }
+        for state in &summary.kept {
+            less(format!("{begins}, kept in {state}"), &|table| {
+                table.beginnings[at].summary.kept.remove(state);
+            });
+        }
+        if summary.stored {
+            less(format!("{begins}, stored"), &|table| {
+                table.beginnings[at].summary.stored = false;
+            });
+        }
+    }
+    out
+}
+
 /// The tables of each body, and a kernel for each that has validated the
 /// certificates of the clauses that `takes` says.
 fn kernels<'c>(
@@ -107,6 +164,17 @@ pub fn every_entry_is_needed(checked: &CheckedProgram, code: &str) {
     // No other body is told of.
     let told: BTreeSet<usize> = policed.skeletons.keys().copied().collect();
     assert_eq!(told, named, "{code}");
+    for followed in &policed.followed {
+        validate_followed(followed, &tables, &mut all).expect("valid tables");
+        for (at, proof) in followed.proofs.iter().enumerate() {
+            for (what, table) in with_one_less(&proof.table) {
+                let mut less: Followed = followed.clone();
+                less.proofs[at].table = table;
+                let verdict = validate_followed(&less, &tables, &mut all);
+                assert!(verdict.is_err(), "{what}\n{code}");
+            }
+        }
+    }
 }
 
 /// Whether the kernel refuses a policy without the entailments that the pass
@@ -118,11 +186,5 @@ pub fn rests_on_proofs(checked: &CheckedProgram) -> Option<bool> {
         return None;
     }
     let (tables, mut without) = kernels(checked, &|clause| !asked(clause));
-    let policed = &checked.policies;
-    let mut proofs = policed.proofs.iter();
-    Some(
-        proofs.any(|proof| {
-            validate_policy(&policed.skeletons, proof, &tables, &mut without).is_err()
-        }),
-    )
+    Some(validate_policies(&checked.policies, &tables, &mut without).is_err())
 }

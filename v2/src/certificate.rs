@@ -32,6 +32,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write as _;
 
 mod policies;
+mod resources;
 
 /// The first line of a text.
 pub const HEADER: &str = "villanelle certificates 1";
@@ -417,6 +418,7 @@ pub fn write_body(
         );
     }
     policies::write_skeletons(out, policed, position);
+    resources::write_flows(out, policed, position);
     for (question, premises) in asked.iter().zip(premises) {
         let _ = writeln!(
             out,
@@ -461,6 +463,7 @@ pub fn write_body(
 /// Writes the policies of a program, after its bodies.
 pub fn write_policies(out: &mut String, policed: &Policed) {
     policies::write_proofs(out, policed);
+    resources::write_proofs(out, policed);
 }
 
 // Part 2. Reading.
@@ -986,7 +989,7 @@ fn on_line<T>(number: usize, result: Result<T, String>) -> Result<T, String> {
 /// and the questions after them.
 fn rank(keyword: &str) -> Option<usize> {
     [
-        "history", "term", "row", "arity", "node", "skeleton", "question",
+        "history", "term", "row", "arity", "node", "skeleton", "flow", "question",
     ]
     .iter()
     .position(|kind| *kind == keyword)
@@ -1043,6 +1046,10 @@ impl<'a> Reader<'a> {
                 "node" => self.node(&mut body, &mut nodes, &mut line),
                 "skeleton" => {
                     self.skeleton(programs, position, &nodes, number, &mut line)?;
+                    continue;
+                }
+                "flow" => {
+                    self.flow(programs, position, &nodes, number, &mut line)?;
                     continue;
                 }
                 _ => {
@@ -1373,10 +1380,14 @@ pub fn read(text: &str) -> Result<Text, String> {
     let mut bodies = Vec::new();
     let mut programs = policies::Programs::default();
     while reader.at < lines.len() {
-        let is_policy = reader.keyword() == Some("policy");
+        let keyword = reader.keyword();
         let (number, mut line) = reader.line().expect("a line");
-        if is_policy {
+        if keyword == Some("policy") {
             reader.policy(&mut programs, number, &mut line)?;
+        } else if keyword == Some("resource") {
+            reader.resource(&mut programs, number, &mut line)?;
+        } else if keyword == Some("keeps") {
+            reader.keeps(&mut programs, number, &mut line)?;
         } else if line.tokens == [Token::Word("body".to_string())] {
             programs.body();
             bodies.push(reader.body(&mut programs, bodies.len())?);
@@ -1394,10 +1405,6 @@ pub fn read(text: &str) -> Result<Text, String> {
 /// of certificates: one for each question, and one for each policy.
 pub fn validate(text: &str) -> Result<usize, String> {
     let Text { bodies, policies } = read(text)?;
-    let named: BTreeSet<usize> = policies
-        .iter()
-        .flat_map(|policed| policed.skeletons.values().map(|skeleton| skeleton.tables))
-        .collect();
     let mut validated = 0;
     let mut kernels = Vec::new();
     for (position, body) in bodies.iter().enumerate() {
@@ -1405,16 +1412,13 @@ pub fn validate(text: &str) -> Result<usize, String> {
         validated += body.questions.len();
         // What a kernel has read of a body can be large, and only a policy
         // asks for it again.
-        kernels.push(if named.contains(&position) {
-            kernel
-        } else {
-            Kernel::new()
-        });
+        let is_named = policies.iter().any(|policed| policed.names(position));
+        kernels.push(if is_named { kernel } else { Kernel::new() });
     }
     let tables: Vec<Query> = bodies.iter().map(Body::tables).collect();
     for policed in &policies {
         validate_policies(policed, &tables, &mut kernels)?;
-        validated += policed.proofs.len();
+        validated += policed.count();
     }
     Ok(validated)
 }

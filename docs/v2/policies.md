@@ -5,7 +5,7 @@ repository. The derivations below were made by hand, by the rules of section 7.9
 had them. **The checker confirms 1, 6 and 7** since the same day, and **3 and 4**, whose controls have tasks, since the day
 after. It accepts all but 7, refuses that one, and gives the reasons that stand here ([oracle](oracle.md), sections 16.670
 and 16.678). **Policies 1, 3, 4 and 6 stand in the programs** since 26 December 2026, and every check of a program asks them
-(section 16.681). Policies 2 and 5 need the rules for resources ([PL7]), which the checker does not have yet, and no tool has
+(section 16.681). Policies 2 and 5 need the rules for resources ([PL7]), which the checker has since the same day, and no tool has
 confirmed them.
 
 [Index of the v2 design](README.md) · [The proposal](behavior-proposal.md) · [Core calculus](core.md) ·

@@ -12,7 +12,7 @@
 //!
 //! It shares no code with the search (`check/policies.rs`).
 
-use super::{Kernel, Query};
+use super::{Kernel, Query, validate_followed};
 use crate::bdd::{self, Formula};
 use crate::skeleton::{
     Act, Around, At, Beginning, Enters, Machine, Operand, Others, Policed, PolicyProof, Skeleton,
@@ -35,6 +35,9 @@ pub fn validate_policies(
 ) -> Result<(), String> {
     for proof in &policed.proofs {
         validate_policy(&policed.skeletons, proof, tables, kernels)?;
+    }
+    for followed in &policed.followed {
+        validate_followed(followed, tables, kernels)?;
     }
     Ok(())
 }
@@ -205,17 +208,8 @@ impl<'a> Walk<'a> {
         out
     }
 
-    /// Whether the histories cannot happen, as far as this kernel has seen a
-    /// proof of it.
     fn is_excluded(&mut self, histories: Formula) -> bool {
-        let Kernel {
-            refuted, diagram, ..
-        } = &mut *self.kernel;
-        histories == bdd::FALSE
-            || refuted.contains(&histories)
-            || refuted
-                .iter()
-                .any(|goal| diagram.minus(histories, *goal) == bdd::FALSE)
+        self.kernel.is_excluded(histories)
     }
 
     /// An obligation of [PL6].
@@ -227,10 +221,7 @@ impl<'a> Walk<'a> {
     }
 
     fn name(&self, state: StateId) -> String {
-        match self.machine.states.get(state) {
-            Some(known) => format!("`{}`", known.name),
-            None => format!("{state}, which the policy has not"),
-        }
+        name_of(self.machine, state)
     }
 
     /// Walks a block from the states before its first step, and gives those
@@ -449,18 +440,7 @@ impl<'a> Walk<'a> {
         end: StateId,
         on: Formula,
     ) -> Result<Option<StateId>, String> {
-        let target = match (self.rule(event, end)?, with) {
-            (None, _) => PolicyTarget::State(end),
-            (Some(PolicyRule::Forbidden), _) => PolicyTarget::Forbidden,
-            (Some(PolicyRule::Steps { alternatives, .. }), Some(with)) => {
-                let target = alternatives.get(with).copied();
-                target.ok_or(format!("alternative {with} leads nowhere"))?
-            }
-            (Some(PolicyRule::Steps { fault, .. }), None) => {
-                fault.ok_or("a fault leads nowhere")?
-            }
-        };
-        match target {
+        match target(self.rule(event, end)?, with, end)? {
             PolicyTarget::State(next) => Ok(Some(next)),
             PolicyTarget::Forbidden => {
                 self.forbid(end, on, "an operation may complete as it must not")?;
@@ -759,10 +739,7 @@ impl<'a> Walk<'a> {
         event: Option<PolicyEvent>,
         state: StateId,
     ) -> Result<Option<&'a PolicyRule>, String> {
-        let Some(known) = self.machine.states.get(state) else {
-            return Err(format!("the policy has no state {state}"));
-        };
-        Ok(event.and_then(|event| known.lines.get(&event)))
+        rule_of(self.machine, event, state)
     }
 
     fn summary(&self, body: usize, others: Others, state: StateId) -> Result<&'a Summary, String> {
@@ -853,7 +830,7 @@ impl<'a> Walk<'a> {
         let mut head = States::new();
         for (&at, &histories) in self.beginning.heads.get(&block).into_iter().flatten() {
             let histories = self.kernel.import(self.query, histories);
-            self.is_around(histories, inside)?;
+            self.kernel.is_around(self.query, histories, inside)?;
             self.add(&mut head, at, histories);
         }
         for (&at, &histories) in reach {
@@ -879,22 +856,81 @@ impl<'a> Walk<'a> {
             "the loop has not all its histories in the state {state}"
         ))
     }
+}
+
+// What the policies of controls and those of resources both ask.
+
+impl Kernel {
+    /// Whether the histories cannot happen, as far as this kernel has seen a
+    /// proof of it.
+    pub(super) fn is_excluded(&mut self, histories: Formula) -> bool {
+        let Kernel {
+            refuted, diagram, ..
+        } = self;
+        histories == bdd::FALSE
+            || refuted.contains(&histories)
+            || refuted
+                .iter()
+                .any(|goal| diagram.minus(histories, *goal) == bdd::FALSE)
+    }
 
     /// That a formula of a loop is over the history atoms that are not of its
     /// body.
-    fn is_around(&self, histories: Formula, inside: &BTreeSet<usize>) -> Result<(), String> {
+    pub(super) fn is_around(
+        &self,
+        query: &Query,
+        histories: Formula,
+        inside: &BTreeSet<usize>,
+    ) -> Result<(), String> {
         let mut seen = BTreeSet::new();
         let mut open = vec![histories];
         while let Some(formula) = open.pop() {
             if formula < 2 || !seen.insert(formula) {
                 continue;
             }
-            let node = self.kernel.diagram.node(formula);
-            if node.var >= self.query.first_theory_var || inside.contains(&node.var) {
+            let node = self.diagram.node(formula);
+            if node.var >= query.first_theory_var || inside.contains(&node.var) {
                 return Err("a formula of a loop names what is known within it".to_string());
             }
             open.extend([node.low, node.high]);
         }
         Ok(())
+    }
+}
+
+/// The line of a policy for an operation in a state.
+pub(super) fn rule_of(
+    machine: &Machine,
+    event: Option<PolicyEvent>,
+    state: StateId,
+) -> Result<Option<&PolicyRule>, String> {
+    let Some(known) = machine.states.get(state) else {
+        return Err(format!("the policy has no state {state}"));
+    };
+    Ok(event.and_then(|event| known.lines.get(&event)))
+}
+
+/// Where the line leads that an operation has in `state` when it ends so. An
+/// operation without a line leads nowhere else.
+pub(super) fn target(
+    rule: Option<&PolicyRule>,
+    with: Option<usize>,
+    state: StateId,
+) -> Result<PolicyTarget, String> {
+    Ok(match (rule, with) {
+        (None, _) => PolicyTarget::State(state),
+        (Some(PolicyRule::Forbidden), _) => PolicyTarget::Forbidden,
+        (Some(PolicyRule::Steps { alternatives, .. }), Some(with)) => {
+            let target = alternatives.get(with).copied();
+            target.ok_or(format!("alternative {with} leads nowhere"))?
+        }
+        (Some(PolicyRule::Steps { fault, .. }), None) => fault.ok_or("a fault leads nowhere")?,
+    })
+}
+
+pub(super) fn name_of(machine: &Machine, state: StateId) -> String {
+    match machine.states.get(state) {
+        Some(known) => format!("`{}`", known.name),
+        None => format!("{state}, which the policy has not"),
     }
 }

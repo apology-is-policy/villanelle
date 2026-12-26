@@ -83,6 +83,13 @@ fn stuck(force: &str, code: &str, run: &str, end: &str, clause: &str, at: &str, 
 fn ends(force: &str, code: &str, run: &str, end: &str) {
     ends_so("", code, run, end);
     ends_so(force, code, run, end);
+    // Another run may break the policy, and that is the one reason to refuse a
+    // program that is accepted without it.
+    if verdict("", code).is_ok()
+        && let Err(error) = verdict(force, code)
+    {
+        assert_eq!(error.clause, "PL6", "{error}\n{code}");
+    }
 }
 
 #[track_caller]
