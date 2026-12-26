@@ -49,8 +49,7 @@ static void expect_at(int line, void *const *states, uint64_t n, uint64_t index,
 
 struct peer {
     int fd, other;
-    void *link;
-    const void *borrow;
+    void *link, *borrow;
     vn2_vec data;
     __typeof__(((vn2_vec *)0)->len) wrote;
     struct vn2_wait_queue_read read;

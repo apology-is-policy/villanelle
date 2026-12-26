@@ -6,15 +6,16 @@ import "../../applications/beanstalkd/transport.rails" as transport
 import "../../applications/beanstalkd/recovery.rails" as recovery
 
 pub async control resume(
-    link: queue_connection, data: [u8], limit: usize, line: bool, left: u64
+    given: queue_connection, data: [u8], limit: usize, line: bool, left: u64
 ) ■ closed {code: u8, unread: [u8]} │ failed
     uses net.read, clock.sleep
+│ ~link := ▾given
 │ ~w := input.window {data, 0}
 │ state := ? line → recovery.mode.line │ recovery.mode.oversized {left}
 │ Δ session.create(): made {common}
 │ Δ held.create(1): made {~book}
 │ Δ hall.create(): made {table}
-│ code: u8 := Δ await recovery.drain(link, ~w, limit, state, common, table, ~book)
+│ code: u8 := Δ await recovery.drain(~link, ~w, limit, state, common, table, ~book)
 │ ├ bad_format    → 0
 │ ├ job_too_big   → 1
 │ ├ full          → 2

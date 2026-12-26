@@ -50,7 +50,7 @@ static void run(void) {
     peer = pair[1];
     void *connection = queue_adopt(pair[0]);
     CHECK(connection);
-    const void *borrow = connection;
+    void *borrow = connection;
     vn2_vec input = {0};
     struct vn2_wait_queue_read req = {NULL, &borrow, 1, &input};
     int64_t stamp = -1;
@@ -104,7 +104,7 @@ static void run(void) {
 static void answer_left(void) {
     int pair[2][2];
     void *connections[2], *states[2];
-    const void *borrows[2];
+    void *borrows[2];
     vn2_vec input[2] = {{0}, {0}};
     struct vn2_wait_queue_read reads[2];
     for (int i = 0; i < 2; i++) {

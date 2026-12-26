@@ -62,7 +62,7 @@ static void streams(int sig, int during) {
     CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, pair) == 0);
     void *connection = queue_adopt(pair[0]);
     CHECK(connection && write(pair[1], "r", 1) == 1);
-    const void *borrow = connection;
+    void *borrow = connection;
     vn2_vec input = {0};
     struct vn2_wait_queue_read read_req = {NULL, &borrow, 1, &input};
     vn2_start_queue_read(&read_req);

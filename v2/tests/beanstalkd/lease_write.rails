@@ -26,10 +26,11 @@ control prepare(common: &cell<session.queue>, book: &~held.ledger)
 │ └ inconsistent                      → ■ broken
 ╵
 
-pub async control post(link: queue_connection, problem: u8)
+pub async control post(given: queue_connection, problem: u8)
     ■ closed {code: u8, pending: usize, first: u64, late: u64}
     ■ failed
     uses net.write, clock.sleep
+│ ~link := ▾given
 │ Δ session.create(): made {common}
 │ Δ held.create(1): made {~book}
 │ Δ prepare(common, ~book)
@@ -48,7 +49,7 @@ pub async control post(link: queue_connection, problem: u8)
 │ ┆   ┆ ■ failed
 │ ┆ changed.number ← 8
 │ Δ hall.create(): made {table}
-│ code: u8 := Δ await leases.send(link, message, common, table, ~book)
+│ code: u8 := Δ await leases.send(~link, message, common, table, ~book)
 │ ├ sent          → 0
 │ ├ disconnected  → 1
 │ ├ failed        → 2

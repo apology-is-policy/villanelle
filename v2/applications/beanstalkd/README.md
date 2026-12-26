@@ -343,6 +343,11 @@ disconnect or failure it stops. The owner calls `transport.close`.
 The [send scripts](../../tests/beanstalkd/send.rails) give the host
 answers and check the arguments and final close.
 
+`transport.rails` has a policy, `quiet_after_failure`, that every
+`queue_connection` keeps: after `disconnected` or `failed` it is
+neither read nor written again. The checker follows each connection
+through the server, so a caller that goes on after a failure is refused.
+
 ## Growing the unread part of a request
 
 `input.unread` lends the unread suffix. After the last use of its

@@ -56,13 +56,13 @@ control save(w: &~input.window, item: seen, used: usize) ■ got {value: seen} �
 ╵
 
 async control one(
-    link: &queue_connection, w: &~input.window, limit: u32, header_only: bool,
+    link: &~queue_connection, w: &~input.window, limit: u32, header_only: bool,
     common: &cell<session.queue>, book: &~held.ledger
 )
     ■ got {value: seen} │ broken
     uses net.read, clock.sleep
 │ Δ hall.create(): made {table}
-│ r: Δ await read_frame(link, ~w, limit, header_only, common, table, ~book)
+│ r: Δ await read_frame(~link, ~w, limit, header_only, common, table, ~book)
 │ ├ got {item}
 │ └ broken
 │ Δ hall.close(common, ▾table): closed │ inconsistent → ■ broken
@@ -71,15 +71,15 @@ async control one(
 ╵
 
 async control read_frame(
-    link: &queue_connection, w: &~input.window, limit: u32, header_only: bool,
+    link: &~queue_connection, w: &~input.window, limit: u32, header_only: bool,
     common: &cell<session.queue>, table: &cell<rows.table>, book: &~held.ledger
 )
     ■ got {value: seen} │ broken
     uses net.read, clock.sleep
-│ Δ await frames.read(link, ~w, limit, common, table, ~book)
+│ Δ await frames.read(~link, ~w, limit, common, table, ~book)
 │ ├ put {priority, delay, ttr, size, header} →
 │ │ ┆ ? header_only → ■ got {seen.accepted {priority, delay, ttr, size, header}}
-│ │ ┆ Δ await frames.payload(link, ~w, limit, size, header, common, table, ~book)
+│ │ ┆ Δ await frames.payload(~link, ~w, limit, size, header, common, table, ~book)
 │ │ ┆ ├ body {data, used, waited}
 │ │ ┆ ├ rejected {issue} →
 │ │ ┆ │ ┆ Δ reply.line(issue): ready {message}
@@ -133,13 +133,14 @@ pub async control observe(link: queue_connection, data: [u8], limit: u32)
 │ forward await inspect(▾link, data, limit, false)
 ╵
 
-pub async control inspect(link: queue_connection, data: [u8], limit: u32, header_only: bool)
+pub async control inspect(given: queue_connection, data: [u8], limit: u32, header_only: bool)
     ■ closed {value: seen, rest: [u8]} │ failed │ broken
     uses net.read, clock.sleep
+│ ~link := ▾given
 │ ~w := input.window {data, 0}
 │ Δ session.create(): made {common}
 │ Δ held.create(1): made {~book}
-│ Δ await one(link, ~w, limit, header_only, common, ~book)
+│ Δ await one(~link, ~w, limit, header_only, common, ~book)
 │ ├ broken →
 │ │ ┆ Δ transport.close(▾link): closed │ failed → ■ failed
 │ │ ┆ ■ broken
@@ -172,13 +173,13 @@ pub variant received_body:
     │ inconsistent
 
 async control body_part(
-    link: &queue_connection, w: &~input.window, limit: u32, size: u32, header: usize,
+    link: &~queue_connection, w: &~input.window, limit: u32, size: u32, header: usize,
     common: &cell<session.queue>, table: &cell<rows.table>
 )
     ■ read {value: received_body}
     uses net.read, clock.sleep
 │ Δ held.create(1): made {~book}
-│ Δ await frames.payload(link, ~w, limit, size, header, common, table, ~book)
+│ Δ await frames.payload(~link, ~w, limit, size, header, common, table, ~book)
 │ ├ body {bytes, used, waited} → ■ read {received_body.bytes {clone(bytes), used, waited}}
 │ ├ rejected {reason} →
 │ │ ┆ Δ reply.line(reason): ready {message}
@@ -191,14 +192,15 @@ async control body_part(
 ╵
 
 pub async control body_only(
-    link: queue_connection, data: [u8], limit: u32, size: u32, header: usize
+    given: queue_connection, data: [u8], limit: u32, size: u32, header: usize
 )
     ■ closed {value: received_body, start: usize} │ failed
     uses net.read, clock.sleep
+│ ~link := ▾given
 │ ~w := input.window {data, 0}
 │ Δ session.create(): made {common}
 │ Δ hall.create(): made {table}
-│ Δ await body_part(link, ~w, limit, size, header, common, table): read {item}
+│ Δ await body_part(~link, ~w, limit, size, header, common, table): read {item}
 │ r: Δ transport.close(▾link): closed │ failed
 │ Δ hall.close(common, ▾table): closed │ inconsistent → ■ failed
 ╞═ r.failed: ■ failed
@@ -207,13 +209,14 @@ pub async control body_only(
 
 ┄ Count exactly one header. A second command in the tail has not
 ┄ been read yet. An oversized put counts even if the body never ends.
-pub async control tally(link: queue_connection, data: [u8])
+pub async control tally(given: queue_connection, data: [u8])
     ■ counts {fields: [u64]} │ failed
     uses net.read, clock.sleep
+│ ~link := ▾given
 │ Δ session.create(): made {common}
 │ ~w := input.window {data, 0}
 │ Δ held.create(1): made {~book}
-│ Δ await one(link, ~w, 4, true, common, ~book)
+│ Δ await one(~link, ~w, 4, true, common, ~book)
 │ ├ got
 │ └ broken → Δ transport.close(▾link): closed → ■ failed │ failed → ■ failed
 │ Δ transport.close(▾link): closed │ failed → ■ failed
@@ -226,10 +229,11 @@ pub async control tally(link: queue_connection, data: [u8])
 │     r.pause_tube]}
 ╵
 
-pub async control leased(link: queue_connection, data: [u8])
+pub async control leased(given: queue_connection, data: [u8])
     ■ read {value: seen, rest: [u8], pending: usize, ready: usize, late: u64}
     ■ failed
     uses net.read, clock.sleep
+│ ~link := ▾given
 │ Δ session.create(): made {common}
 │ Δ held.create(1): made {~book}
 │ Δ sample.add(common, ~book, 3)
@@ -246,7 +250,7 @@ pub async control leased(link: queue_connection, data: [u8])
 │ ┆ ║ w.data.push(97)
 │ ┆ ║ ↑ fill(k + 1)
 │ ┆ w.data.push(13)
-│ Δ await one(link, ~w, 4, false, common, ~book)
+│ Δ await one(~link, ~w, 4, false, common, ~book)
 │ ├ got {item}
 │ └ broken → Δ transport.close(▾link): closed → ■ failed │ failed → ■ failed
 │ Δ transport.close(▾link): closed │ failed → ■ failed

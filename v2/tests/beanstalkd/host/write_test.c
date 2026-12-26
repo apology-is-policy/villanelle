@@ -58,7 +58,7 @@ int main(void) {
     CHECK(setsockopt(pair[0], SOL_SOCKET, SO_SNDBUF, &small, sizeof small) == 0);
     void *handle = queue_adopt(pair[0]);
     CHECK(handle);
-    const void *link = handle;
+    void *link = handle;
     const unsigned char message[] = {'H', 13, 10, 0, 255, 13, 10};
     vn2_slice head = {message, 3}, body = {message + 3, 2}, tail = {message + 1, 2};
     __typeof__(head.len) count = 0;

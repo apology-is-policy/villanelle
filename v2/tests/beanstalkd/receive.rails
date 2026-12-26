@@ -1,12 +1,13 @@
 import "../../applications/beanstalkd/transport.rails" as transport
 import "../../applications/beanstalkd/input.rails" as input
 
-pub async control refill(link: queue_connection, data: [u8], start: usize, limit: usize)
+pub async control refill(given: queue_connection, data: [u8], start: usize, limit: usize)
     ■ closed {code: u8, left: [u8]} │ damaged {code: u8} │ failed
     uses net.read
+│ ~link := ▾given
 │ size := len(data)
 │ ~w := input.window {data, start}
-│ code: u8 := Δ await transport.receive(link, ~w, limit)
+│ code: u8 := Δ await transport.receive(~link, ~w, limit)
 │ ├ read          → 0
 │ ├ full          → 1
 │ ├ disconnected  → 2

@@ -113,7 +113,7 @@ int main(void) {
     CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, pair) == 0);
     void *handle = queue_adopt(pair[0]);
     CHECK(handle);
-    const void *link = handle;
+    void *link = handle;
     const unsigned char message[] = {0, 255, 13, 10, 'q'};
     CHECK(write(pair[1], message, sizeof message) == (ssize_t)sizeof message);
     CHECK(shutdown(pair[1], SHUT_WR) == 0);

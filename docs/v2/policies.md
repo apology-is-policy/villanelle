@@ -5,8 +5,8 @@ repository. The derivations below were made by hand, by the rules of section 7.9
 had them. **The checker confirms 1, 6 and 7** since the same day, and **3 and 4**, whose controls have tasks, since the day
 after. It accepts all but 7, refuses that one, and gives the reasons that stand here ([oracle](oracle.md), sections 16.670
 and 16.678). **Policies 1, 3, 4 and 6 stand in the programs** since 26 December 2026, and every check of a program asks them
-(section 16.681). Policies 2 and 5 need the rules for resources ([PL7]), which the checker has since the same day, and no tool has
-confirmed them.
+(section 16.681), and **5** since the same day, for each connection of the port (section 16.690). Policy 2 is not confirmed: the settings
+server cannot have it as it is (below).
 
 [Index of the v2 design](README.md) · [The proposal](behavior-proposal.md) · [Core calculus](core.md) ·
 [Surface](surface.md), [U30] and [U31]
@@ -201,6 +201,10 @@ struct fields, so the place is followed ([PL7]) and no store is involved.
 
 `step` reads in `frames.read` and `frames.payload` alone. They leave the connection `down` with `disconnected` and `failed`
 only, and `step` ends with `stop` after both. `next.reserve` waits with `queue_hangup`, which is no step.
+
+**What it would catch.** A client that goes on after an answer that could not be written, `failed → ↑ exchange`. Every signature
+stays as it is. The refusal is at `queue_read` in `leases.receive`, and names the four calls that lead there from `client.talk`,
+each with the state of the connection.
 
 ## 6. No log file is removed after one that stayed
 

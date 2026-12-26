@@ -58,7 +58,7 @@ static void watch(size_t queued, int read_first) {
     struct vn2_wait_queue_hangup r = {NULL, &borrow};
     if (read_first) {
         vn2_vec data = {0};
-        struct vn2_wait_queue_read reading = {NULL, &borrow, 100, &data};
+        struct vn2_wait_queue_read reading = {NULL, &handle, 100, &data};
         vn2_start_queue_read(&reading);
         CHECK(link->socket.input == QUEUE_BYTES);
         vn2_withdraw_queue_read(&reading);
