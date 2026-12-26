@@ -561,11 +561,12 @@ fn an_expanded_program_has_no_policy() {
     assert!(read(&source).has_policies_in_force());
 }
 
-/// The checker has no rule for the policy of a resource yet, and refuses a
-/// program that needs one by its name. The oracle holds it (`policy_runs.rs`).
+/// The kernel has no rule for the policy of a resource yet, and a program that
+/// needs one is refused by its name. The oracle holds it (`policy_runs.rs`).
 #[test]
 fn a_policy_without_a_rule_is_refused_by_name() {
-    let kept = "`wire` keeps the policy `p`, and the checker has no rule for the policies of resources yet";
+    let kept =
+        "`wire` keeps the policy `p`, and the kernel has no rule for the policies of resources yet";
     let rest = "policy p(w: wire) { on {} } extern resource wire keeps p";
     let program = read(&format!("{HOST}{rest}\n"));
     assert!(program.has_policies_in_force(), "{rest}");

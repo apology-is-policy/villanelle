@@ -53,13 +53,7 @@ fn breaks(force: &str, code: &str, run: &str, end: &str, clause: &str, at: &str,
         panic!("refused without a policy: {error}\n{code}");
     }
     let error = verdict(force, code).expect_err("a run breaks the policy");
-    // One rule is not written yet, and the refusal says so ([PL7]).
-    let expected = if force.starts_with("keeps ") {
-        "PL7"
-    } else {
-        "PL6"
-    };
-    assert_eq!(error.clause, expected, "{error}\n{code}");
+    assert_eq!(error.clause, "PL6", "{error}\n{code}");
 }
 
 fn verdict(force: &str, code: &str) -> Result<check::CheckedProgram, check::Error> {

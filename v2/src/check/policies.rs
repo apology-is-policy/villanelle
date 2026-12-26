@@ -17,9 +17,11 @@
 //! can do in a turn is written down where its turn ends, and each body that
 //! waits is walked again when that grows.
 //!
-//! The rule for the policies of resources ([PL7]) is not written yet. A
-//! program that needs it is refused by its name.
+//! The policies of resources ([PL7]) are checked after these, by
+//! `check/resources.rs`.
 
+use super::flows::{self, Flows};
+use super::resources;
 use super::skeletons::{self, Skeletons, work_of};
 use super::{
     CaptureAtoms, Error, Proofs, StatementPlace, VisibleVars, kernel_message, require_entailment,
@@ -86,20 +88,6 @@ pub(super) fn check(
     bodies: &Bodies,
     proofs: &mut Proofs,
 ) -> Result<Verdicts, Error> {
-    for resource in &program.resources {
-        if let Some(&policy) = resource.keeps.first() {
-            return Err(Error {
-                control: resource.name.clone(),
-                line: 0,
-                clause: "PL7",
-                message: format!(
-                    "`{}` keeps the policy `{}`, and the checker has no rule for the policies of resources yet",
-                    resource.name, program.policies[policy].name
-                ),
-                counterexample: None,
-            });
-        }
-    }
     let (closed, templates) = closing::closed_with_templates(program);
     let mut solvers = std::mem::take(&mut proofs.bodies);
     let kept = std::mem::take(&mut proofs.kept);
@@ -111,6 +99,23 @@ pub(super) fn check(
         &kept,
         &mut solvers,
     );
+    // How the resources go that keep a policy ([PL7]).
+    let resources = closed.resources.iter().enumerate();
+    let followed: Vec<(usize, Flows)> = resources
+        .filter(|(_, resource)| !resource.keeps.is_empty())
+        .map(|(id, _)| {
+            let flows = flows::of(
+                &closed,
+                id,
+                &templates,
+                boundary_may_fault,
+                bodies,
+                &kept,
+                &mut solvers,
+            );
+            (id, flows)
+        })
+        .collect();
     let mut judge = Judge {
         program: &closed,
         skeletons: &skeletons,
@@ -131,6 +136,17 @@ pub(super) fn check(
         for &policy in &control.satisfies {
             let verdict = judge.policy(id, policy).map(|proof| proved.push(proof));
             verdicts.push((templates[id], verdict));
+        }
+    }
+    // A resource can go anywhere, so its policies are not asked where a body
+    // was refused by itself.
+    let is_whole = !(0..closed.controls.len()).any(|id| {
+        let control = &closed.controls[id];
+        control.body.is_some() && !control.takes_callable() && judge.calls_refused(id)
+    });
+    for (id, flows) in followed.iter().filter(|_| is_whole) {
+        for &policy in &closed.resources[*id].keeps {
+            resources::check(&mut judge, flows, *id, policy)?;
         }
     }
     let solvers = judge.solvers;
@@ -175,12 +191,12 @@ fn entered(skeleton: &Skeleton) -> impl Iterator<Item = Enters> {
 }
 
 /// The bodies of a program, for the policies that are checked in them.
-struct Judge<'p> {
+pub(super) struct Judge<'p> {
     /// The closed program.
-    program: &'p Program,
+    pub(super) program: &'p Program,
     skeletons: &'p Skeletons,
     proofs: &'p mut Proofs,
-    solvers: Vec<Solver>,
+    pub(super) solvers: Vec<Solver>,
     kernels: Vec<Kernel>,
     kept: BTreeMap<usize, Kept>,
     /// Whether the histories of a formula can happen in a body, where that
@@ -233,6 +249,73 @@ impl<'p> Judge<'p> {
         std::mem::swap(&mut self.proofs.kernel, &mut self.kernels[at]);
         self.proofs.asked = None;
         answer
+    }
+
+    /// Whether one of `histories` can happen in the body whose tables are at
+    /// `tables`: `Θ ⊭ ¬histories` ([N1]).
+    pub(super) fn happens(
+        &mut self,
+        (tables, owner, line): (usize, &str, u32),
+        histories: Formula,
+        clause: &'static str,
+    ) -> Result<bool, Error> {
+        let question = (tables, histories);
+        if let Some(known) = self.possible.get(&question) {
+            return Ok(*known);
+        }
+        let excluded = self.ask(tables, |proofs, solver| {
+            let about = "whether a history is feasible";
+            proofs.has_no_model(solver, histories, (owner, line), clause, about)
+        })?;
+        self.possible.insert(question, !excluded);
+        Ok(!excluded)
+    }
+
+    /// An obligation at a statement of that body: `Θ ⊨ ¬histories`.
+    pub(super) fn forbid(
+        &mut self,
+        (tables, owner, line): (usize, &str, u32),
+        (place, in_loop, clause): (StatementPlace, bool, &'static str),
+        histories: Formula,
+        message: impl FnOnce() -> String,
+    ) -> Result<(), Error> {
+        let question = (tables, histories);
+        if self.possible.get(&question) == Some(&false) {
+            return Ok(());
+        }
+        let visible = self.kept[&tables].visible[&place].clone();
+        self.ask(tables, |proofs, solver| {
+            require_entailment(
+                solver,
+                histories,
+                owner,
+                line,
+                clause,
+                message(),
+                &visible,
+                in_loop,
+                proofs,
+            )
+        })?;
+        self.possible.insert(question, false);
+        Ok(())
+    }
+
+    /// A history on which a statement of that body leads somewhere.
+    pub(super) fn history(
+        &mut self,
+        tables: usize,
+        place: StatementPlace,
+        histories: Formula,
+    ) -> String {
+        let visible = self.kept[&tables].visible[&place].clone();
+        let decision = self.ask(tables, |_, solver| {
+            solver.decide(histories, &visible, false)
+        });
+        match decision {
+            Decision::Refuted(model) => format!(" {model}"),
+            _ => String::new(),
+        }
     }
 
     /// Checks `policy`, which is required of `control`, and gives its
@@ -1341,17 +1424,8 @@ impl<'p> Check<'_, 'p> {
         histories: Formula,
         clause: &'static str,
     ) -> Result<bool, Error> {
-        let question = (walk.skeleton.tables, histories);
-        if let Some(known) = self.judge.possible.get(&question) {
-            return Ok(*known);
-        }
-        let owner = &walk.skeleton.name;
-        let excluded = self.judge.ask(question.0, |proofs, solver| {
-            let about = "whether a history is feasible";
-            proofs.has_no_model(solver, histories, (owner, walk.line), clause, about)
-        })?;
-        self.judge.possible.insert(question, !excluded);
-        Ok(!excluded)
+        let at = (walk.skeleton.tables, &*walk.skeleton.name, walk.line);
+        self.judge.happens(at, histories, clause)
     }
 
     /// An obligation of [PL6]: `Θ ⊨ ¬histories`, asked once the summaries are
@@ -1362,37 +1436,19 @@ impl<'p> Check<'_, 'p> {
         histories: Formula,
         message: impl FnOnce() -> String,
     ) -> Result<(), Error> {
-        let question = (walk.skeleton.tables, histories);
-        if !walk.asks || self.judge.possible.get(&question) == Some(&false) {
+        if !walk.asks {
             return Ok(());
         }
-        let visible = self.judge.kept[&question.0].visible[&walk.place].clone();
+        let at = (walk.skeleton.tables, &*walk.skeleton.name, walk.line);
         let in_loop = !walk.leaves.is_empty();
-        let verdict = self.judge.ask(question.0, |proofs, solver| {
-            require_entailment(
-                solver,
-                histories,
-                &walk.skeleton.name,
-                walk.line,
-                "PL6",
-                message(),
-                &visible,
-                in_loop,
-                proofs,
-            )
-        });
-        match verdict {
-            Ok(()) => {
-                self.judge.possible.insert(question, false);
-                Ok(())
+        let asked = (walk.place, in_loop, "PL6");
+        let verdict = self.judge.forbid(at, asked, histories, message);
+        verdict.map_err(|mut error| {
+            if error.clause == "PL6" {
+                error.message.push_str(&self.way_there(walk.from));
             }
-            Err(mut error) => {
-                if error.clause == "PL6" {
-                    error.message.push_str(&self.way_there(walk.from));
-                }
-                Err(error)
-            }
-        }
+            error
+        })
     }
 
     /// The statements that lead to a body from the control that the policy is
@@ -1403,15 +1459,7 @@ impl<'p> Check<'_, 'p> {
         while let Some(way) = self.found[to].way {
             let Beginning { body, state, .. } = self.found[to].beginning;
             let caller = &self.judge.skeletons.bodies[&self.found[way.from].beginning.body];
-            let at = caller.tables;
-            let visible = self.judge.kept[&at].visible[&way.place].clone();
-            let decision = self.judge.ask(at, |_, solver| {
-                solver.decide(way.histories, &visible, false)
-            });
-            let history = match decision {
-                Decision::Refuted(model) => format!(" {model}"),
-                _ => String::new(),
-            };
+            let history = self.judge.history(caller.tables, way.place, way.histories);
             let named = |state: StateId| &self.policy.states[state].name;
             let step = match body.checked_sub(program.controls.len()) {
                 None => {

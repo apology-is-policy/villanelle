@@ -49,7 +49,9 @@ use crate::typed::{
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+mod flows;
 mod policies;
+mod resources;
 mod skeletons;
 
 #[derive(Clone, Debug)]
