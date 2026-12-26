@@ -10572,6 +10572,55 @@ it (`51868479271`), and the same seeds have none now. The rule for tasks had bro
 Members of a set are not counted, so some policies that hold are refused (section 7.9 of the core). Of the sampled refusals that need a turn, those of twelve
 programs are not explained.
 
+### 11.22 Batch 700: the evidence for the policies of resources
+
+*26 December 2026.* Twelve commits with this one. A type of resource can keep a policy ([PL7]): it is read, run, checked and certified, and each connection of the port keeps one. That is step 4 of the order of
+work of phase 6 but for the policy of the settings server, which waits for a question to the author. The settings server cannot lend a connection exclusively that a boundary retains ([the page](policies.md), policy 2).
+
+Each commit that changes the crate was tested on its own on hosted Linux machines, with the lints, the conformance suite and
+the comparison with the original server. No test failed:
+
+| Commit | Run | Tests |
+| --- | --- | ---: |
+| The rule, written anew against the semantics | `51893677541` | 1,898 |
+| The search | `51901286218` | 1,912 |
+| The certificate and the kernel | `51896860010` | 1,932 |
+| Two more parts of the kernel's rule, held by tests | `51901289131` | 1,932 |
+| No step where the entry ends | `51920192931` | 1,933 |
+| Where a program begins | `51920199465` | 1,933 |
+| The campaign | `51921796607` | 1,935 |
+| A refusal names the states of stores that it needs | `51946801803` | 1,936 |
+| Policy 5 in the port | `51992137898` | 1,937 |
+| More of the rule in the campaign | `51994412063` | 1,937 |
+| A program for each part of a flow | `51996328226` | 1,945 |
+
+Each number counts three tests of a helper crate. The third run is that of a commit with the same files. This commit changes documents alone. The gate on macOS ran on Intel Macs at the last of these commits (`51996331351`): the
+crate's 1,942 tests, as many as on Linux, all passing, and the lints, the conformance suite and the four tests of the bridge crate. The page of the workbench builds (`51996383934`).
+
+Policy 5 was committed once before and failed: six C tests of the port's host lent the connection by the pointer of the old header (`51948402414`). That commit is not on `main`.
+
+The twenty campaigns ran at the commit that changes the generator last (`51994418293`), with no finding, and all twenty reports are the same to the letter as at batch 690. They draw no policies.
+
+**The rule was wrong on paper again.** [PL7] was read against the semantics before it was built, and would have let programs through that a run breaks. A fault or a stop finds a link that is lent between two steps. A host that
+is given a link can give another one back. A control can store what it is given and end after that. Core section 7.9 has the rule that was built, and `policy_resources.rs` the programs.
+
+**Policies on generated programs.** `vn2 fuzz --policies` tried 29,575 policies that a type of resource keeps, on the seeds 1 to 1,000 of each slice, in 3,233,149 runs (`51994415228`), and had no finding. 23,268 of them are for 4,000 programs
+that are made of what can be done with a link. The checker refused each of the 11,672 that a first run breaks, and no further run broke one of the 8,983 that it accepted. It refused 8,920 more, and a further run breaks 3,278 of
+these. The generator had changed after a first campaign (`51921802124`), which had no finding either. What the reports say of the policies of controls is what they said at batch 690.
+
+**Found on the way.** The campaign found that the checker accepted a program that a run breaks: a boundary that nothing supervises counted as a caller, so a control that it alone names was not looked at. The search and the kernel had
+the same mistake. A decision that takes a box apart made the checker panic. Neither was ever on `main` (oracle, section 16.687). The oracle took a step of a policy where the entry ended. That one was published with batch 680, and is repaired (section 16.686).
+It could call a run stuck that is not, for a policy that a resource keeps. The checker refused every such program then, since it had no rule for one.
+
+**Planted faults.** 124 in the flows of the bodies, which the kernel takes from the search, and in what the search and the kernel have alike. Tests and campaign had noticed 84, four of them since the kernel refused the flow. Four of the other 40 let nothing through. The
+other 36 have a program each now, and the tests notice each of them (`51993457335`, `51994220276`; oracle, section 16.692). The campaign notices less: with 240 seeds of each slice and the new generator it finds a broken
+policy under 69 of the 118 (`51993878214`). For 18 of the others its reports do not change at all. Five that the former generator found with 120 seeds are among those that it misses. So these parts of the rule rest on the tests.
+
+**The time of a policy.** Counted, not timed. Policy 5 on the server of the port adds 685 theory checks to 25,064 (oracle, section 16.690).
+
+**Not shown.** The flows are not checked by the kernel, so a mistake in them is for the tests and the campaign to find. All stores of a program have one set of states, so some policies that hold are refused: of 35 programs with a
+refusal that no run broke, 23 have the link out of a store (oracle, section 16.688). Policy 2 of the page does not stand in the settings server. Of the exit of phase 6, that third policy there and the CI gate are missing.
+
 ## 12. The exit of phase 5
 
 **The author accepted the exit on 24 December 2026.** The rest of this section was

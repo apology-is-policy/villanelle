@@ -25830,7 +25830,7 @@ at the link where they read it. It is accepted, with a certificate that needs ea
 in a store, `a_payload_refers_to_what_its_contract_names` and `a_view_refers_to_what_it_was_made_of` what a borrow refers to, `a_fault_beside_a_link_leaves_it_as_it_is` and
 `a_stop_comes_between_two_steps` where a run can end, `a_set_has_what_its_members_have` the tasks, and `a_control_stores_by_another_one` what a callee stores.
 
-The faults were planted again, without the six of the first list that are ill-formed or cannot be met. The tests notice 117 of the 118 (runs `51993457335` and `51994220276`). Those that only the campaign had
+The faults were planted again, without six that the kernel refuses or that let nothing through. The tests notice 117 of the 118 (runs `51993457335` and `51994220276`). Those that only the campaign had
 noticed have programs among the 43 too.
 
 One program showed less than it was written for. A loop had a borrow of a link in a vector as its parameter, and the test passed with the fault in place: all stores have one set of states, so the state came
