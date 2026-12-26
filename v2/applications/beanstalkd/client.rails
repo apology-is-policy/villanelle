@@ -307,7 +307,7 @@ async control step(
 )
     ■ answer {message: output.pending, count: usize} │ stop {why: finish}
     uses clock.read, clock.sleep, file.write, net.read, process.read
-│ Δ await frames.read(who.link, ~w, limit, common, table, ~who.book)
+│ Δ await frames.read(~who.link, ~w, limit, common, table, ~who.book)
 │ ├ put {pri, delay, ttr, size, header} →
 │ │ ┆ Δ session.identify(common, ~who.member, activity.kind.producer)
 │ │ ┆ ├ marked
@@ -324,7 +324,7 @@ async control step(
 │ │ ┆ ├ rejected {bad} → forward bad_body(common, ticket, bad)
 │ │ ┆ ├ inconsistent   → forward drop_body(common, ticket, finish.broken)
 │ │ ┆ └ incomplete
-│ │ ┆ Δ await frames.payload(who.link, ~w, limit, size, header, common, table, ~who.book)
+│ │ ┆ Δ await frames.payload(~who.link, ~w, limit, size, header, common, table, ~who.book)
 │ │ ┆ ├ body {bytes_in, used, waited}
 │ │ ┆ ├ rejected {reason} → forward bad_body(common, ticket, reason)
 │ │ ┆ ├ disconnected      → forward drop_body(common, ticket, finish.disconnected)
@@ -455,7 +455,7 @@ pub async control talk_with_log(
 │ ║ ┆ ├ advanced
 │ ║ ┆ ├ invalid      → ■ stop {finish.broken}
 │ ║ ┆ └ inconsistent → ■ stop {finish.broken}
-│ ║ Δ await leases.send(who.link, message, common, table, ~who.book)
+│ ║ Δ await leases.send(~who.link, message, common, table, ~who.book)
 │ ║ ├ sent →
 │ ║ │ ┆ Δ finish_write(common, ~who.writing)
 │ ║ │ ┆ ├ clear        → ↑ exchange

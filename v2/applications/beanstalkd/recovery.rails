@@ -33,7 +33,7 @@ control scan(data: &[u8], state: mode)
 ┄ discard_body that prefix is the whole window. On a read error
 ┄ the caller closes the connection.
 pub async control drain(
-    link: &queue_connection, w: &~input.window, limit: usize, initial: mode,
+    link: &~queue_connection, w: &~input.window, limit: usize, initial: mode,
     common: &cell<session.queue>, table: &cell<rows.table>, book: &~held.ledger
 ) ■ bad_format │ job_too_big │ full │ disconnected │ failed │ cancelled │ invalid_count
     │ inconsistent
@@ -52,7 +52,7 @@ pub async control drain(
 │ ║ │ ┆ ■ job_too_big
 │ ║ ├ inconsistent → ■ inconsistent
 │ ║ └ need_input
-│ ║ Δ await leases.receive(link, ~w, limit, common, table, ~book)
+│ ║ Δ await leases.receive(~link, ~w, limit, common, table, ~book)
 │ ║ ├ read          → ↑ skip(state)
 │ ║ ├ full          → ■ full
 │ ║ ├ disconnected  → ■ disconnected

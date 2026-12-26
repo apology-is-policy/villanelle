@@ -20,10 +20,11 @@ pub control fill(common: &cell<session.queue>, book: &~held.ledger, mode: u8) �
 │ ■ ok
 ╵
 
-pub async control refill(link: queue_connection, mode: u8, limit: usize)
+pub async control refill(given: queue_connection, mode: u8, limit: usize)
     ■ closed {code: u8, left: [u8], held_count: usize, ready: usize, late: u64}
     ■ failed
     uses net.read, clock.sleep
+│ ~link := ▾given
 │ Δ session.create(): made {common}
 │ Δ held.create(1): made {~book}
 │ Δ fill(common, ~book, mode)
@@ -33,7 +34,7 @@ pub async control refill(link: queue_connection, mode: u8, limit: usize)
 │   ┆ ■ failed
 │ ~w := input.window {[55, 13], 1}
 │ Δ hall.create(): made {table}
-│ code: u8 := Δ await leases.receive(link, ~w, limit, common, table, ~book)
+│ code: u8 := Δ await leases.receive(~link, ~w, limit, common, table, ~book)
 │ ├ read          → 0
 │ ├ full          → 1
 │ ├ disconnected  → 2

@@ -1,8 +1,18 @@
 import "input.rails" as input
 import "output.rails" as output
 
-extern resource queue_connection on fault release
-extern async control queue_read(connection: &queue_connection, available: usize)
+┄ A connection that failed is neither read nor written again.
+policy quiet_after_failure(c: queue_connection)
+│ up
+│ ├ queue_read(c):  received │ disconnected → down │ failed → down │ cancelled
+│ └ queue_write(c): wrote │ disconnected → down │ failed → down │ cancelled
+│ down
+│ ├ queue_read(c)  → ⊥
+│ └ queue_write(c) → ⊥
+╵
+
+extern resource queue_connection keeps quiet_after_failure on fault release
+extern async control queue_read(connection: &~queue_connection, available: usize)
     ■ received {chunk: [u8]} │ disconnected │ failed │ cancelled
     uses net.read
 ┄ Wait for the peer to finish sending, leaving later commands unread.
@@ -10,7 +20,7 @@ extern async control queue_hangup(connection: &queue_connection)
     ■ closed │ failed │ cancelled
     uses net.read
 extern async control queue_write(
-    connection: &queue_connection, header: &[u8], body: &[u8], trailer: &[u8]
+    connection: &~queue_connection, header: &[u8], body: &[u8], trailer: &[u8]
 ) ■ wrote {count: usize} │ disconnected │ failed │ cancelled
     uses net.write
 extern control queue_close(connection: queue_connection) ■ closed │ failed
@@ -19,7 +29,7 @@ pub control close(connection: queue_connection) ■ closed │ failed
 │ forward queue_close(▾connection)
 ╵
 
-pub async control send(connection: &queue_connection, message: output.pending)
+pub async control send(connection: &~queue_connection, message: output.pending)
     ■ sent │ disconnected │ failed │ cancelled │ invalid_count │ inconsistent
     uses net.write
 │ ~pending := message
@@ -28,7 +38,7 @@ pub async control send(connection: &queue_connection, message: output.pending)
 │ ║ ├ buffers {head, data, tail}
 │ ║ ├ finished     → ■ sent
 │ ║ └ inconsistent → ■ inconsistent
-│ ║ Δ await queue_write(connection, head, data, tail)
+│ ║ Δ await queue_write(~connection, head, data, tail)
 │ ║ ├ wrote {count}
 │ ║ ├ disconnected → ■ disconnected
 │ ║ ├ failed       → ■ failed
@@ -39,14 +49,14 @@ pub async control send(connection: &queue_connection, message: output.pending)
 │ ║ └ inconsistent → ■ inconsistent
 ╵
 
-pub async control receive(connection: &queue_connection, w: &~input.window, limit: usize)
+pub async control receive(connection: &~queue_connection, w: &~input.window, limit: usize)
     ■ read │ full │ disconnected │ failed │ cancelled │ invalid_count │ inconsistent
     uses net.read
 │ Δ input.room(w, limit)
 │ ├ space {available}
 │ ├ full         → ■ full
 │ └ inconsistent → ■ inconsistent
-│ Δ await queue_read(connection, available)
+│ Δ await queue_read(~connection, available)
 │ ├ received {chunk}
 │ ├ disconnected → ■ disconnected
 │ ├ failed       → ■ failed

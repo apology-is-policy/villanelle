@@ -12,10 +12,11 @@ pub async control post(link: queue_connection, body: bool)
 │ forward await finish(▾link, message)
 ╵
 
-async control finish(link: queue_connection, message: output.pending)
+async control finish(given: queue_connection, message: output.pending)
     ■ closed {code: u8} │ close_failed {code: u8}
     uses net.write
-│ code: u8 := Δ await transport.send(link, message)
+│ ~link := ▾given
+│ code: u8 := Δ await transport.send(~link, message)
 │ ├ sent          → 0
 │ ├ disconnected  → 1
 │ ├ failed        → 2

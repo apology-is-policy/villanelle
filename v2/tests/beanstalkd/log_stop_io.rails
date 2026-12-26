@@ -10,14 +10,14 @@ import "../../applications/beanstalkd/wait_hall.rails" as hall
 import "../../applications/beanstalkd/waiting_rows.rails" as rows
 
 async control attempt(
-    link: &queue_connection, w: &~input.window, common: &cell<session.queue>,
+    link: &~queue_connection, w: &~input.window, common: &cell<session.queue>,
     table: &cell<rows.table>, route: u8
 )
     ■ result {code: u8} │ broken
     uses net.read, net.write, clock.sleep
 │ Δ held.create(1): made {~book}
 │ ? route = 0 →
-│ ┆ Δ await leases.receive(link, ~w, 230, common, table, ~book)
+│ ┆ Δ await leases.receive(~link, ~w, 230, common, table, ~book)
 │ ┆ ├ read          → ■ result {0}
 │ ┆ ├ failed        → ■ result {2}
 │ ┆ ├ disconnected  → ■ result {1}
@@ -27,7 +27,7 @@ async control attempt(
 │ ┆ └ inconsistent  → ■ broken
 │ ? route = 1 →
 │ ┆ Δ output.word(reply.status.deleted): made {pending}
-│ ┆ Δ await leases.send(link, pending, common, table, ~book)
+│ ┆ Δ await leases.send(~link, pending, common, table, ~book)
 │ ┆ ├ sent          → ■ result {0}
 │ ┆ ├ failed        → ■ result {2}
 │ ┆ ├ disconnected  → ■ result {1}
@@ -35,7 +35,7 @@ async control attempt(
 │ ┆ ├ invalid_count → ■ broken
 │ ┆ └ inconsistent  → ■ broken
 │ ? route = 2 →
-│ ┆ Δ await frames.payload(link, ~w, 4, 1, 1, common, table, ~book)
+│ ┆ Δ await frames.payload(~link, ~w, 4, 1, 1, common, table, ~book)
 │ ┆ ├ body {bytes, n, waited} →
 │ ┆ │ ┆ ? n ≠ (? waited → 0 │ 4) ∨ len(bytes) ≠ 1 → ■ broken
 │ ┆ │ ┆ ? bytes[0] ≠ 255 → ■ broken
@@ -46,7 +46,7 @@ async control attempt(
 │ ┆ ├ cancelled     → ■ broken
 │ ┆ ├ invalid_count → ■ broken
 │ ┆ └ inconsistent  → ■ broken
-│ Δ await frames.read(link, ~w, 4, common, table, ~book)
+│ Δ await frames.read(~link, ~w, 4, common, table, ~book)
 │ ├ quit {used} →
 │ │ ┆ ? used ≠ 6 → ■ broken
 │ │ ┆ ■ result {0}
@@ -83,14 +83,15 @@ async control attempt(
 │ └ inconsistent         → ■ broken
 ╵
 
-pub async control probe(link: queue_connection, route: u8, stopped: bool, data: [u8])
+pub async control probe(given: queue_connection, route: u8, stopped: bool, data: [u8])
     ■ closed {code: u8, rest: [u8]} │ failed │ broken
     uses net.read, net.write, clock.sleep
+│ ~link := ▾given
 │ Δ session.create(): made {common}
 │ Δ hall.create(): made {table}
 │ ~w := input.window {data, 0}
 │ ? stopped → Δ session.halt(common): stopped
-│ r: Δ await attempt(link, ~w, common, table, route)
+│ r: Δ await attempt(~link, ~w, common, table, route)
 │ ├ result {code}
 │ └ broken
 │ c: Δ transport.close(▾link): closed │ failed

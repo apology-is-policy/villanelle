@@ -25765,3 +25765,23 @@ first search, and a program that is accepted is searched once.
 **Test** (`policy_resources.rs`): `a_refusal_says_where_stores_have_a_state_from` has a link that is put in a store, beside another one in another state; one that is led where it
 lies, which needs two states; one that a callee stores; a store that the host gives; and a refusal that needs none. Three breaks of the code that finds them were planted. The
 test did not notice the first, which wrote an empty list. It asks now that there is a list only where a state is needed, and `policy_tasks.rs` asks the same of the turns.
+
+### 16.690 A connection of the port that failed is left alone, 26 December 2026
+
+Policy 5 of [the page](policies.md) stands in `transport.rails`, and `queue_connection` keeps it. It is the first policy of a resource in a program of some size. The checker
+accepts the port with it, as the page derived by hand.
+
+**What changed in the port.** `queue_read` and `queue_write` lead the connection, so they take `&~queue_connection`, and so do the eight controls that pass it on to them
+([W21]). `queue_hangup` leads it nowhere, and keeps its shared borrow. The compiled host is the same. Of the port's test programs eight lend a connection that they are given by value. A
+parameter cannot be lent exclusively ([W4]), so each binds it to another name first.
+
+| The check of `server.rails` | Theory checks | Certificates |
+| --- | --- | --- |
+| Without the policy | 25,064 | 34,014 |
+| With it | 25,749 | 34,202 |
+
+**Test** (`policy_applications.rs`): `a_connection_that_failed_is_left_alone` lets `transport.send` write on after each of the two failures, and a client read on after an answer that could not be written. Each
+is refused with the policy, and the two edits of `transport.send` are accepted without it. The refusal of the client names the calls from `client.talk` to `leases.receive`.
+
+Policy 2, for a connection of the settings server, needs more than a change from `&` to `&~`. The connection is a parameter that the boundary `request` retains, and its work would have to lend it exclusively. The
+boundary cannot bind it to another name, since the contingency gets the retained parameters alone.

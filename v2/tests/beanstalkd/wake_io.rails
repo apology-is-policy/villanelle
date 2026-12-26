@@ -10,12 +10,12 @@ import "../../applications/beanstalkd/wait_hall.rails" as hall
 import "../../applications/beanstalkd/waiting_rows.rails" as rows
 
 async control exchange(
-    link: &queue_connection, common: &cell<session.queue>, table: &cell<rows.table>,
+    link: &~queue_connection, common: &cell<session.queue>, table: &cell<rows.table>,
     book: &~held.ledger, message: output.pending, writing: bool
 ) ■ done {code: u8} │ broken
     uses net.read, net.write, clock.sleep
 │ ? writing →
-│ ┆ Δ await leases.send(link, message, common, table, ~book)
+│ ┆ Δ await leases.send(~link, message, common, table, ~book)
 │ ┆ ├ sent          → ■ done {0}
 │ ┆ ├ disconnected  → ■ done {1}
 │ ┆ ├ failed        → ■ done {2}
@@ -23,7 +23,7 @@ async control exchange(
 │ ┆ ├ invalid_count → ■ done {4}
 │ ┆ └ inconsistent  → ■ done {5}
 │ ~w := input.window {[99, 13], 1}
-│ Δ await leases.receive(link, ~w, 4, common, table, ~book)
+│ Δ await leases.receive(~link, ~w, 4, common, table, ~book)
 │ ├ read
 │ ├ full          → ■ broken
 │ ├ disconnected  → ■ done {1}
@@ -37,7 +37,7 @@ async control exchange(
 ╵
 
 async control observe(
-    link: &queue_connection, common: &cell<session.queue>, table: &cell<rows.table>,
+    link: &~queue_connection, common: &cell<session.queue>, table: &cell<rows.table>,
     writing: bool, delayed: bool, paused: bool, cursor: usize
 )
     ■ result {code: u8, size: usize, state: [usize], ids: [u64], times: [i64]} │ broken
@@ -61,7 +61,7 @@ async control observe(
 │ Δ sample.cursor(table, cursor): set │ broken → ■ broken
 │ Δ sample.join(common, table): waiting {a} │ broken → ■ broken
 │ Δ sample.join(common, table): waiting {b} │ broken → ■ broken
-│ Δ await exchange(link, common, table, ~book, message, writing): done {code} │ broken → ■ broken
+│ Δ await exchange(~link, common, table, ~book, message, writing): done {code} │ broken → ■ broken
 │ size := len(book.due.items)
 │ Δ await sample.finish(common, table, a, b)
 │ ├ result {counts, ids, times}
@@ -71,13 +71,14 @@ async control observe(
 ╵
 
 pub async control trial(
-    link: queue_connection, writing: bool, delayed: bool, paused: bool, cursor: usize
+    given: queue_connection, writing: bool, delayed: bool, paused: bool, cursor: usize
 )
     ■ result {code: u8, size: usize, late: u64, state: [usize], ids: [u64], times: [i64]} │ broken
     uses net.read, net.write, clock.sleep
+│ ~link := ▾given
 │ Δ session.create(): made {common}
 │ Δ hall.create(): made {table}
-│ r: Δ await observe(link, common, table, writing, delayed, paused, cursor)
+│ r: Δ await observe(~link, common, table, writing, delayed, paused, cursor)
 │ ├ result {code, size, state, ids, times}
 │ └ broken
 │ c: Δ transport.close(▾link): closed │ failed

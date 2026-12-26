@@ -30,7 +30,7 @@ control elapsed(
 ╵
 
 pub async control receive(
-    link: &queue_connection, w: &~input.window, limit: usize,
+    link: &~queue_connection, w: &~input.window, limit: usize,
     common: &cell<session.queue>, table: &cell<rows.table>, book: &~held.ledger
 )
     ■ read │ full │ disconnected │ failed │ cancelled │ invalid_count │ inconsistent
@@ -44,16 +44,16 @@ pub async control receive(
 │ ║ Δ expiry(common, book)
 │ ║ ├ at {deadline}
 │ ║ ├ none →
-│ ║ │ ┆ Δ await queue_read(link, available)
+│ ║ │ ┆ Δ await queue_read(~link, available)
 │ ║ │ ┆ ├ received {chunk} → forward finish(~w, chunk, available)
 │ ║ │ ┆ ├ disconnected     → ■ disconnected
 │ ║ │ ┆ ├ failed           → ■ failed
 │ ║ │ ┆ └ cancelled        → ■ cancelled
 │ ║ └ inconsistent → ■ inconsistent
 │ ║ Δ await first
-│ ║ ├ queue_read(link, available): received {chunk} → forward finish(~w, chunk, available)
-│ ║                                │ disconnected → ■ disconnected │ failed → ■ failed
-│ ║ ├ queue_until(deadline):       elapsed {now} │ failed → ■ failed
+│ ║ ├ queue_read(~link, available): received {chunk} → forward finish(~w, chunk, available)
+│ ║                                 │ disconnected → ■ disconnected │ failed → ■ failed
+│ ║ ├ queue_until(deadline):        elapsed {now} │ failed → ■ failed
 │ ║ └ cancelled → ■ cancelled
 │ ║ Δ elapsed(common, table, ~book, deadline, now)
 │ ║ ├ retry        → ↑ refill
@@ -72,7 +72,7 @@ control finish(w: &~input.window, chunk: [u8], available: usize)
 ┄ A RESERVED reply owns its body. The job can return to
 ┄ the queue even between two writes of that body.
 pub async control send(
-    link: &queue_connection, message: output.pending,
+    link: &~queue_connection, message: output.pending,
     common: &cell<session.queue>, table: &cell<rows.table>, book: &~held.ledger
 )
     ■ sent │ disconnected │ failed │ cancelled │ invalid_count │ inconsistent
@@ -86,16 +86,16 @@ pub async control send(
 │ ║ Δ session.accepting(common): running │ stopped → ■ failed
 │ ║ Δ expiry(common, book)
 │ ║ ├ none →
-│ ║ │ ┆ Δ await queue_write(link, head, data, tail)
+│ ║ │ ┆ Δ await queue_write(~link, head, data, tail)
 │ ║ │ ┆ ├ wrote {count}
 │ ║ │ ┆ ├ disconnected → ■ disconnected
 │ ║ │ ┆ ├ failed       → ■ failed
 │ ║ │ ┆ └ cancelled    → ■ cancelled
 │ ║ ├ at {deadline} →
 │ ║ │ ┆ Δ await first
-│ ║ │ ┆ ├ timed: queue_write(link, head, data, tail): wrote {count} │ disconnected → ■ disconnected
-│ ║ │ ┆                                               │ failed → ■ failed
-│ ║ │ ┆ ├ queue_until(deadline):                      elapsed {now} │ failed → ■ failed
+│ ║ │ ┆ ├ timed: queue_write(~link, head, data, tail): wrote {count} │ disconnected → ■ disconnected
+│ ║ │ ┆                                                │ failed → ■ failed
+│ ║ │ ┆ ├ queue_until(deadline):                       elapsed {now} │ failed → ■ failed
 │ ║ │ ┆ └ cancelled → ■ cancelled
 │ ║ └ inconsistent → ■ inconsistent
 │ ╠═ queue_until.elapsed

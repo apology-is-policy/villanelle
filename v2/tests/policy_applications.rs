@@ -15,6 +15,8 @@ const SERVER: &str = "applications/settings/server.rails";
 const QUEUE: &str = "applications/beanstalkd/server.rails";
 const RETIRE: &str = "applications/beanstalkd/log_retire.rails";
 const SYNC: &str = "applications/beanstalkd/log_sync.rails";
+const TRANSPORT: &str = "applications/beanstalkd/transport.rails";
+const CLIENT: &str = "applications/beanstalkd/client.rails";
 
 /// A file as the changes leave it.
 fn edited(path: &str, edits: &[Edit]) -> Result<String, String> {
@@ -53,7 +55,8 @@ fn on_the_page(name: &str) -> String {
     let page = include_str!("../../docs/v2/policies.md");
     let blocks = page.split("```text\n").skip(1);
     let mut blocks = blocks.map(|rest| rest.split("```").next().expect("a block"));
-    let block = blocks.find(|block| block.contains(&format!("policy {name}\n")));
+    let heads = [format!("policy {name}\n"), format!("policy {name}(")];
+    let block = blocks.find(|block| heads.iter().any(|head| block.contains(head)));
     block.expect("the policy is on the page").to_string()
 }
 
@@ -75,6 +78,7 @@ require remove satisfies json_file.reads_before_replacing
             "require start satisfies json_file.reads_before_replacing\n".to_string(),
         ),
         (QUEUE, on_the_page("recovers_first")),
+        (TRANSPORT, on_the_page("quiet_after_failure")),
         (RETIRE, on_the_page("stops_at_the_first_refusal")),
     ];
     for (path, text) in on {
@@ -243,6 +247,37 @@ fn a_queue_that_is_empty_for_want_of_its_log_is_not_served() {
 ";
     let says = "service.serve:108: `queue_accept` may begin in the state `starting` of the policy `recovers_first` of `run_configured`, which forbids it (`run_configured`:103 awaits `run_server` in the state `starting` on history [start.failed, memory.ready] with disk = false, file_size = 0, limit = 0, max_job_bytes = 0; `run_server`:116 awaits `serve` in the state `starting` on history [emit.done] with limit = 0) [PL6]";
     assert_eq!(refused(QUEUE, &[(QUEUE, &[(closes, goes_on)])]), says);
+}
+
+/// Policy 5, for each edit: the rest of an answer is written although a part of
+/// it could not be, or although nobody was there to read it. And a client reads
+/// its next command after such an answer. `beanstalkd_server.rs` checks the
+/// program as it stands.
+#[test]
+fn a_connection_that_failed_is_left_alone() {
+    accepted(TRANSPORT, &[]);
+    let free = ("keeps quiet_after_failure ", "");
+    let edits = [
+        (
+            "│ ║ ├ failed       → ■ failed",
+            "│ ║ ├ failed       → ↑ write",
+        ),
+        (
+            "│ ║ ├ disconnected → ■ disconnected",
+            "│ ║ ├ disconnected → ↑ write",
+        ),
+    ];
+    let says = "send:41: `queue_write` may begin in the state `down` of the policy `quiet_after_failure` of `queue_connection`, which forbids it [PL6]";
+    for edit in edits {
+        accepted(TRANSPORT, &[(TRANSPORT, &[edit, free])]);
+        assert_eq!(refused(TRANSPORT, &[(TRANSPORT, &[edit])]), says);
+    }
+    let reads_on = (
+        "│ ║ ├ failed        → ■ stop {finish.failed}",
+        "│ ║ ├ failed        → ↑ exchange",
+    );
+    let says = "leases.receive:47: `queue_read` may begin in the state `down` of the policy `transport.quiet_after_failure` of `queue_connection`, which forbids it (`talk`:429 runs `talk_with_log` with a `queue_connection` in the state `up` on the entry history with limit = 0; `talk_with_log`:444 runs `step` with a `queue_connection` in the state `down` on the entry history with limit = 0; `step`:310 runs `frames.read` with a `queue_connection` in the state `down` on the entry history with limit = 0; `frames.read`:78 runs `receive` with a `queue_connection` in the state `down` on history [accepting.running, unread.bytes_left, command_line.incomplete] with capacity = 226, limit = 0) [PL6]";
+    assert_eq!(refused(CLIENT, &[(CLIENT, &[reads_on])]), says);
 }
 
 /// Policy 6: the loop goes on after a file that stayed.
