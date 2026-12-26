@@ -2,10 +2,10 @@
 
 Status: written 25 December 2026, for step 1 of [phase 6](behavior-proposal.md). The programs are those of the
 repository. The derivations below were made by hand, by the rules of section 7.9 of the [core](core.md), before any code
-had them. **The checker confirms 1, 6 and 7** since the same day: it takes the policy from this page and the program from the
-repository, accepts the first two, refuses the third, and gives the reasons that stand here ([oracle](oracle.md), section
-16.670). The other four need the rules for tasks ([PL5]) or for resources ([PL7]), which it does not have yet, and no tool
-has confirmed them.
+had them. **The checker confirms 1, 6 and 7** since the same day, and **3 and 4**, whose controls have tasks, since the day
+after. It takes the policy from this page and the program from the repository, accepts all but 7, refuses that one, and
+gives the reasons that stand here ([oracle](oracle.md), sections 16.670 and 16.678). Policies 2 and 5 need the rules for
+resources ([PL7]), which it does not have yet, and no tool has confirmed them.
 
 [Index of the v2 design](README.md) · [The proposal](behavior-proposal.md) · [Core calculus](core.md) ·
 [Surface](surface.md), [U30] and [U31]
@@ -116,8 +116,8 @@ policy stops_accepting
 require serve satisfies stops_accepting
 ```
 
-`serve` spawns members. None of them accepts, so no turn of a member has a step of this policy, and `J` is the identity
-([PL5]).
+Both stand in `server.rails`. `serve` spawns members. None of them accepts, so no turn of a spawned thread moves this policy, `Wₛ` is
+empty, and `J` is the identity for `serve` ([PL5]). `J*`, for the members, has the step to `stopping`, which none of them asks about.
 
 | Where | State |
 | --- | --- |
@@ -127,6 +127,9 @@ require serve satisfies stops_accepting
 
 A task that is cancelled gets `cancelled` without the host being asked. It is a step all the same ([E-Step]); otherwise
 this policy could not be written.
+
+**What it would catch.** A loop that takes a cancelled wait for one that it has to begin again, `cancelled → ↑ admit(remaining)`. The
+server would then never stop, and every signature stays as it is but for `stopped`, which nothing produces.
 
 ## 4. Nobody is accepted before the log is read
 
@@ -147,6 +150,11 @@ completion with `ready` leads to `open`. With `failed` the control closes the li
 
 The policy names a control of the program. With operations of the host alone it would have to say what reading a log
 consists of, and an empty log has nothing to read.
+
+**What it would catch.** A server that begins with an empty queue when it cannot read its log: in place of `recovery_failed`, the
+arm of `failed` makes the queue that `start` makes for a server without a log, and serves it. Every signature stays as it is. The
+refusal is at `queue_accept` in `service.serve`, and says that `run_configured` awaits `run_server` in the state `starting` after
+`start.failed`.
 
 ## 5. A failed connection is left alone
 

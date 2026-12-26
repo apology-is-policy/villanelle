@@ -25465,3 +25465,20 @@ memory and as text, and none of its entries can be left out. `policy_certificate
 refused. The runs of `policy_runs.rs` that a policy with tasks stops are refused by [PL6] now, where the checker had no rule before.
 
 **The campaign** of section 16.672 takes controls with tasks too, and where a program has a control that spawns it takes one three times in four.
+
+### 16.678 Policies 3 and 4 of the page, 26 December 2026
+
+Two of the [seven policies](policies.md) speak of controls that have tasks: nobody is accepted after a stop (`serve` of the settings server), and
+nobody before the log is read (`run_configured` of the port). `policy_rules.rs` takes both from the page and the programs from the repository, as it does for
+policies 1, 6 and 7. Both are accepted without a change to the program, and with the change that the page says each would catch, both are refused with
+[PL6]. Without the policy the checker accepts both changed programs. The certificates say what the page derives: the loop `admit` is entered in `open` alone, and no turn of a spawned thread moves either policy.
+
+The sentence of the page on `J` in policy 3 was about the first version of [PL5], and is corrected.
+
+**What it costs.** Under policy 4 the checker walks `run_configured` and the five controls below it that can reach a step of the policy. `vn2 check
+--counts` on `server.rails`:
+
+| Program | Theory checks without the policy | With it | Nodes of diagrams without | With it |
+| --- | --- | --- | --- | --- |
+| Port, `recovers_first` | 24,971 | 25,061 | 2,859,897 | 2,875,138 |
+| Settings, `stops_accepting` | 166 | 183 | 10,828 | 11,607 |

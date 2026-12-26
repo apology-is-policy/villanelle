@@ -1630,6 +1630,70 @@ require remove satisfies json_file.reads_before_replacing
     assert_eq!(error.to_string(), says);
 }
 
+/// Policy 3 of the page holds for the settings server, whose `serve` spawns a
+/// task for each connection.
+#[test]
+fn nobody_is_accepted_after_a_stop() {
+    let policy = on_the_page("stops_accepting");
+    let server = |changes: &[(&str, &str)], policy: &str| {
+        application(
+            "applications/settings/server.rails",
+            &[("server.rails", changes, policy)],
+        )
+    };
+    server(&[], &policy).unwrap_or_else(|error| panic!("{error}"));
+    // A cancelled wait is taken for one that has to be begun again, which
+    // nothing but the policy finds.
+    let again = [
+        (
+            "cancelled        → □ stopped",
+            "cancelled        → ↑ admit(remaining)",
+        ),
+        ("╞═ stopped\n│ ┆ cancel active\n│\n", ""),
+        ("╞═ stopped:   ■ stopped\n", ""),
+    ];
+    server(&again, "").unwrap_or_else(|error| panic!("{error}"));
+    let error = server(&again, &policy).expect_err("the loop accepts after a stop");
+    let says = "transport.accept_cancellable:36: `http_accept` may begin in the state `stopping` of the policy `stops_accepting` of `serve`, which forbids it (`serve`:50 awaits `accept_cancellable` in the state `stopping` on the entry history with idle_ms = 0, len(active) = 0, limit = 0, remaining = 1) [PL6] — on the entry history with idle_ms = 0";
+    assert_eq!(error.to_string(), says);
+}
+
+/// The verdict on the server of the queue under policy 4 of the page.
+fn recovers_first(changes: &[(&str, &str)]) -> Result<CheckedProgram, Error> {
+    let policy = on_the_page("recovers_first");
+    application(
+        "applications/beanstalkd/server.rails",
+        &[("server.rails", changes, &policy)],
+    )
+}
+
+/// Policy 4 of the page holds for the server of the queue. It names a control
+/// of the program, and the controls below it spawn.
+#[test]
+fn nobody_is_accepted_before_the_log_is_read() {
+    recovers_first(&[]).unwrap_or_else(|error| panic!("{error}"));
+}
+
+/// The change that policy 4 would catch: a server that cannot read its log
+/// begins with an empty queue. The refusal says how the server came there.
+#[test]
+fn a_queue_that_is_empty_for_want_of_its_log_is_not_served() {
+    let closes = "\
+│   ┆ Δ listener.close(▾socket)
+│   ┆ ├ closed → ■ recovery_failed {cause, true}
+│   ┆ └ failed → ■ recovery_failed {cause, false}
+";
+    let goes_on = "\
+│   ┆ Δ live.memory(max_job_bytes, 10485760): ready {common, group, limit}
+│   ┆ forward await run_server(▾socket, common, ▾group, limit, address)
+";
+    let error = recovers_first(&[(closes, goes_on)]).expect_err("the log was not read");
+    let said = error.to_string();
+    let (way, _) = said.split_once(" — ").expect("a history");
+    let says = "service.serve:108: `queue_accept` may begin in the state `starting` of the policy `recovers_first` of `run_configured`, which forbids it (`run_configured`:103 awaits `run_server` in the state `starting` on history [start.failed, memory.ready] with disk = false, file_size = 0, limit = 0, max_job_bytes = 0; `run_server`:116 awaits `serve` in the state `starting` on history [emit.done] with limit = 0) [PL6]";
+    assert_eq!(way, says);
+}
+
 /// Policy 6 of the page holds for the server of the queue.
 #[test]
 fn no_log_file_is_removed_after_one_that_stayed() {
