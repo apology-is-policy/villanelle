@@ -167,6 +167,8 @@ Declaration   D ::= struct S⟨ᾱ⟩ {x̄ : τ̄}
                   | function fn⟨ᾱ⟩(x̄ : τ̄) [⊢ φ] : τ := e
                   | [pub] [async] control f⟨ᾱ : C̄⟩(x̄ : π̄) Sig := B
                   | extern [async] control f(x̄ : τ̄) Sig
+                  | [async] boundary b(z̄) [retains ȳ] {B} contingency(m : string) {B}    ([E-Supervise])
+Boundary parameter z ::= [~]x : τ                `~x` is mutable ([W4])
 Signature   Sig ::= [⊢ φ] ■ K [faults] [uses ε̄]
 Parameter type π ::= τ | (τ̄) → τ | (τ̄) ■ K      the last two callable ([W14])
 Contract      K ::= { a₁ {q̄₁} [⇐ φ₁] │ … │ aₙ {q̄ₙ} [⇐ φₙ] }
@@ -349,7 +351,10 @@ Well-formedness:
   names of the bodies around it. A name is never bound in two nested bodies, and
   all binders of one name in one body give it the same type and mutability.
   The parameters of a control are not mutable: a parameter is never assigned
-  or lent exclusively, though what is behind an `&~` parameter is.
+  or lent exclusively, though what is behind an `&~` parameter is. The same
+  holds of a named boundary, but for a parameter that its declaration marks
+  `~`: that one is mutable in the work, and in the contingency where it is
+  retained ([E-Supervise]).
 - **[W5]** Expressions have no effect, cannot fault and always terminate.
   Functions are not recursive. Everything with an effect or several outcomes is
   an operation, and occurs only in a decision or a capture.
@@ -1411,14 +1416,18 @@ meaning ([reference](../reference/contingency.md)). In core terms:
   boundary of the activation is around this one, as [E-Fault] says.
 - **[E-Supervise]** A **named boundary** is a declaration
   `boundary b(x̄ : τ̄) retains ȳ {B₁} contingency(m : string) {B₂}`, with `ȳ`
-  among `x̄`. Its parameters own what they hold: no borrow and no view crosses
-  into it. `supervise b(ō)` evaluates and moves the operands and runs `B₁` as
+  among `x̄`, each of which may be marked `~`. Its parameters own what they
+  hold: no borrow and no view crosses into it. One that is marked is bound as
+  a bind `~x` binds its name, so `B₁` assigns it and lends it exclusively, and
+  so does `B₂` where it is retained. `supervise b(ō)` evaluates and moves the operands and runs `B₁` as
   a boundary of its own, with `faults` permitted inside. Every history of
   `B₁` ends with `terminate`. When a fault unwinds to it, the scope of `B₁`
   is ended by [E-Unwind] except for the retained `ȳ`, and `B₂` runs with `ȳ`
   and the message, which is stuck if a retained name is not available then;
   [F6] requires it to be available at every statement of `B₁` that may
-  fault. Every history of `B₂` ends with `terminate`, with
+  fault. `ȳ` have the values that they had when the scope of `B₁` ended. For
+  a marked one that is what the work, a control below it or an operation of
+  the host that then faulted ([E-Extern]) wrote there. Every history of `B₂` ends with `terminate`, with
   `escalate` or with a new `fault`, which leave the boundary: the fault
   reaches the supervising control as a fault from a call does ([E-Unwind]).
   Nothing encloses a statement of `B₂`, so a call in it that faults is
@@ -2366,7 +2375,10 @@ Each of these is an entailment by [N2], on the histories that run the statement.
   statement's own arguments have moved, every retained name is wholly
   available, `Θ ⊨ Rᵢ → (D(y) ∧ ¬M(y))`, and [F2] holds for every other name.
   A retained name may be consumed where no later statement of the history
-  may fault. `B₂` is checked as a body in which `ȳ` and `m` are bound, as
+  may fault, and a marked one may be assigned again before the next that may.
+  No loan of a retained name outlives `B₁`: a name, an activation or a task
+  set of `B₁` holds it, and each has ended when `B₂` begins. Nothing is known
+  in `B₂` of the values of `ȳ`, whatever `B₁` knew of them. `B₂` is checked as a body in which `ȳ` and `m` are bound, as
   [F5] says of a contingency, and each of its histories ends with
   `terminate`, `escalate` or `fault`. `supervise b(ō)` is typed as a call
   with no alternative, and its operands move. It may fault exactly when a
@@ -3065,7 +3077,9 @@ The author accepted them with phase 1 on 20 November 2026.
     range or a zero divisor yields a value that depends only on the operands.
     Formulas carry no obligations of their own.
 18. **Parameters are not mutable** ([W4]), so a parameter in a contract
-    condition has one value, the one at entry.
+    condition has one value, the one at entry. A named boundary has no
+    contract, and its parameters may be marked `~` (the author's choice of
+    26 December 2026).
 19. **Reads before loans** ([E-Operands]). The operands of a command that lend
     are evaluated after the others. It is question Q17 of the
     [reference model](references.md), which the author decided this way.
@@ -3503,3 +3517,4 @@ and what asked for it:
 | 26 December 2026 | [E-Begin] and [E-Step] say that the entry is no operation. | No statement names the entry, so by [E-Begin] it does not begin for a policy, and the clauses did not say whether it ends for one. The oracle asked nothing when an entry began and took a step of the policy of a resource when it ended (oracle 16.686). |
 | 26 December 2026 | [PL7] says of a named boundary that it is no control where it says at which controls a program begins, and that a decision takes what is in a box out of a store. | The checker and the kernel took a boundary that nothing supervises for one that calls. A control that such a boundary alone names was then no entry, and its body was not looked at (oracle 16.687). |
 | 26 December 2026 | [PL7] says that a refusal names the states of stores that it rests on. | What comes out of a store can be in any state in which one was put there. A refusal named such a state, and not the statement that led to it (oracle 16.689). |
+| 26 December 2026 | A parameter of a named boundary may be marked `~` ([W4], [E-Supervise], [F6], section 3). It is mutable in the work, and in the contingency where it is retained. Section 3 has the declaration of a named boundary, which it did not list. [F6] says that no loan of a retained name outlives the work, and that the contingency knows nothing of the values that it is given. | The author's choice of that day. A policy that a resource keeps asks for an exclusive borrow where its state changes ([W21]), and the work of a boundary that retains the resource could make none: it could not bind it to another name either, since the contingency gets the retained parameters alone ([policies](policies.md), policy 2). The mark means what `~` means at a bind, so a marked parameter may be assigned too. |

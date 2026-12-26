@@ -31,6 +31,7 @@ use super::{
     Path, Range, Scope, Selector, Sig, SiteInfo, Slot, Type, Val, and_selector, bin, int, merge,
     name, parameter, stmt,
 };
+use crate::rng::{Rng, mix};
 use crate::syntax::{BoundaryDecl, Statement};
 
 const MESSAGES: [&str; 5] = ["stop", "bad input", "not yet", "", "limit"];
@@ -954,6 +955,18 @@ impl Generator<'_> {
                 retains.push(parameter.clone());
             }
         }
+        // In half of the declarations each parameter is marked `~` or not
+        // ([W4]). A source aside draws it, so that a program without a mark
+        // is what it was before there were any.
+        let mut marks = Rng::new(mix(&[self.rng.clone().word(), 0x6d61_726b]));
+        let mut mutable = Vec::new();
+        if marks.chance(1, 2) {
+            for (parameter, _) in &params {
+                if marks.chance(2, 3) {
+                    mutable.push(parameter.clone());
+                }
+            }
+        }
         self.unit = Unit::Named;
         self.faults = true;
         self.entry = false;
@@ -961,7 +974,9 @@ impl Generator<'_> {
         self.retained = retains.iter().cloned().collect();
         let mut env = Env::new();
         for (parameter, ty) in &params {
-            env.insert(parameter.clone(), owned(ty, self.types.top(ty)));
+            let mut slot = owned(ty, self.types.top(ty));
+            slot.mutable = mutable.contains(parameter);
+            env.insert(parameter.clone(), slot);
         }
         self.scopes.push(plain(env.clone()));
         let budget = 2 + self.rng.index(7);
@@ -998,6 +1013,7 @@ impl Generator<'_> {
             is_async: false,
             name,
             parameters: params.iter().map(|(n, ty)| parameter(n, ty)).collect(),
+            mutable,
             retains,
             body: body.statements,
             message,
