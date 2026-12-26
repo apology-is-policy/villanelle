@@ -1,13 +1,12 @@
-//! The checker's rules for policies ([PL1] to [PL4] and [PL6] of
+//! The checker's rules for policies ([PL1] to [PL6] of
 //! `docs/v2/core.md`, section 7.9). Every program runs in the oracle too: one
 //! that is refused has a run that its policy stops, unless the test says that
 //! the refusal is one of a policy that holds ("What is lost").
 
-use std::collections::BTreeSet;
-use villanelle_v2::bdd;
+mod policy_tables;
+
+use policy_tables::{every_entry_is_needed, rests_on_proofs};
 use villanelle_v2::check::{self, CheckedProgram, Error};
-use villanelle_v2::kernel::{Kernel, Query, validate_policy};
-use villanelle_v2::skeleton::{PolicyProof, Table};
 use villanelle_v2::{
     certificate, check_with_templates, codegen, load, load_surface_with_templates, script, surface,
 };
@@ -75,105 +74,7 @@ fn accepted(force: &str, code: &str, all: &[(&str, &str)]) {
     let count = certificate::validate(&text).expect("the text is valid");
     assert_eq!(count, checked.count());
     every_entry_is_needed(&checked, code);
-}
-
-/// The tables with one entry less, each with what is missing.
-fn with_one_entry_less(table: &Table) -> Vec<(String, Table)> {
-    let mut out = Vec::new();
-    let mut less = |what: String, change: &dyn Fn(&mut Table)| {
-        let mut table = table.clone();
-        change(&mut table);
-        out.push((what, table));
-    };
-    for body in &table.silent {
-        less(format!("silent {body}"), &|table| {
-            table.silent.remove(body);
-        });
-    }
-    for (at, beginning) in table.beginnings.iter().enumerate() {
-        less(format!("beginning {at}"), &|table| {
-            table.beginnings.remove(at);
-        });
-        for (block, head) in &beginning.heads {
-            for state in head.keys() {
-                less(format!("beginning {at}, loop {block}, {state}"), &|table| {
-                    let heads = &mut table.beginnings[at].heads;
-                    heads.get_mut(block).expect("a loop").remove(state);
-                });
-            }
-        }
-        for exit in &beginning.summary.exits {
-            less(format!("beginning {at}, exit {exit:?}"), &|table| {
-                table.beginnings[at].summary.exits.remove(exit);
-            });
-        }
-        for state in &beginning.summary.on {
-            less(format!("beginning {at}, on in {state}"), &|table| {
-                table.beginnings[at].summary.on.remove(state);
-            });
-        }
-        for state in &beginning.summary.faults {
-            less(format!("beginning {at}, fault in {state}"), &|table| {
-                table.beginnings[at].summary.faults.remove(state);
-            });
-        }
-    }
-    out
-}
-
-/// [V6]: the search gives the least table, so the kernel refuses it without
-/// any of its entries, and without the entailments that the pass over the
-/// policies had proved, if there are some.
-#[track_caller]
-fn every_entry_is_needed(checked: &CheckedProgram, code: &str) {
-    let tables: Vec<Query> = checked
-        .bodies
-        .iter()
-        .map(|solver| solver.query(bdd::TRUE))
-        .collect();
-    let kernels = |takes: &dyn Fn(&str) -> bool| {
-        let mut kernels: Vec<Kernel> = tables.iter().map(|_| Kernel::new()).collect();
-        for proved in &checked.certificates {
-            if takes(proved.clause) {
-                let query = checked.bodies[proved.body].query(proved.goal);
-                let valid = kernels[proved.body].validate(&query, &proved.certificate);
-                valid.expect("a valid certificate");
-            }
-        }
-        kernels
-    };
-    let policed = &checked.policies;
-    let validate = |proof: &PolicyProof, kernels: &mut [Kernel]| {
-        validate_policy(&policed.skeletons, proof, &tables, kernels)
-    };
-    let mut all = kernels(&|_| true);
-    let mut named = BTreeSet::new();
-    for proof in &policed.proofs {
-        named.extend(&proof.table.silent);
-        named.extend(proof.table.beginnings.iter().map(|one| one.body));
-        validate(proof, &mut all).expect("a valid table");
-        for (what, table) in with_one_entry_less(&proof.table) {
-            let less = PolicyProof {
-                table,
-                ..proof.clone()
-            };
-            assert!(validate(&less, &mut all).is_err(), "{what}\n{code}");
-        }
-    }
-    // No other body is told of.
-    let told: BTreeSet<usize> = policed.skeletons.keys().copied().collect();
-    assert_eq!(told, named, "{code}");
-    let asked = |clause: &str| clause.starts_with("PL");
-    if checked
-        .certificates
-        .iter()
-        .any(|proved| asked(proved.clause))
-    {
-        let mut without = kernels(&|clause| !asked(clause));
-        let mut proofs = policed.proofs.iter();
-        let refused = proofs.any(|proof| validate(proof, &mut without).is_err());
-        assert!(refused, "nothing rests on a proof\n{code}");
-    }
+    assert_ne!(rests_on_proofs(&checked), Some(false), "{code}");
 }
 
 /// The run ends without the policies that `force` requires, and is stuck with
@@ -1550,72 +1451,6 @@ b.true ▷ y : Δ mark(n + 1) ▸ done
     assert_eq!(refused, ["g: P5 g", "f: accepted", "h: accepted"]);
 }
 
-/// The rules for tasks are not written yet ([PL5]): a statement that needs
-/// them is refused by its name, where it stands in a body that is walked.
-#[test]
-fn pl5_a_task_under_a_policy_is_refused_by_name() {
-    let jobs = "async control job() ■ {ok} uses log\n  ⊤ ▷ m : Δ mark(1) ▸ done\n  ⊤ ▷ ■ ok\n";
-    let set = "⊤ ▷ ~jobs : tasks⟨job⟩ := tasks⟨job⟩()\n";
-    let drain = "⊤ ▷ l : ↻ go() {
-  ⊤ ▷ d : Δ await next(jobs) ▸ ok │ empty
-  d.ok ▷ ↑ go()
-  ⊤ ▷ □ out
-} ▸ out
-";
-    let guard = "async boundary guard(n: u8) {
-  ⊤ ▷ d : Δ await job() ▸ ok
-  ⊤ ▷ terminate
-} contingency (m: string) {
-  ⊤ ▷ terminate
-}
-";
-    for (head, more, statements, line) in [
-        (
-            "async control",
-            "",
-            "⊤ ▷ d : Δ await job() ▸ ok\n".to_string(),
-            5,
-        ),
-        (
-            "async control",
-            "",
-            "⊤ ▷ kept := capture await job()\n⊤ ▷ d : Δ outcome(kept) ▸ ok\n".to_string(),
-            5,
-        ),
-        ("control", "", "⊤ ▷ d : Δ run job() ▸ ok\n".to_string(), 5),
-        (
-            "async control",
-            "",
-            format!("{set}⊤ ▷ spawn job() into jobs\n{drain}"),
-            6,
-        ),
-        (
-            "async control",
-            "",
-            format!("{set}⊤ ▷ cancel jobs\n{drain}"),
-            6,
-        ),
-        ("async control", "", format!("{set}{drain}"), 7),
-        (
-            "async control",
-            guard,
-            "⊤ ▷ supervise guard(1)\n".to_string(),
-            11,
-        ),
-    ] {
-        let code = format!(
-            "{jobs}{more}{}",
-            f(&format!("{statements}⊤ ▷ ■ ok")).replacen("control", head, 1)
-        );
-        let why = format!(
-            "f:{line}: the policy `once` of `f` is checked here, and the checker has no rule for tasks under a policy yet [PL5]"
-        );
-        verdict("", &code).unwrap_or_else(|error| panic!("{error}\n{code}"));
-        let error = verdict(F_ONCE, &code).expect_err(&code);
-        assert_eq!(error.to_string(), why, "{code}");
-    }
-}
-
 /// [PL2]: a body is not silent where a task in it runs what the policy has a
 /// line for, in whichever way the task is begun. Here `f` calls `h`, which
 /// runs `g`, and the task is in `g`. No statement of `f` is one of the tasks.
@@ -1628,12 +1463,14 @@ fn pl2_what_a_task_runs_is_not_silent() {
     ⊤ ▷ □ out
   } ▸ out
 ";
-    for task in [
-        "  ⊤ ▷ a : Δ await tick(1) ▸ ok │ cancelled\n".to_string(),
-        "  ⊤ ▷ a : Δ await job() ▸ ok\n".to_string(),
-        "  ⊤ ▷ a : Δ await first { b : tick(1) ▸ ok } ▸ cancelled\n".to_string(),
-        format!("{set}  ⊤ ▷ spawn job() into jobs\n{drain}"),
-        "  ⊤ ▷ supervise guard()\n".to_string(),
+    let first = "  ⊤ ▷ a : Δ await first { b : tick(1) ▸ ok } ▸ cancelled\n";
+    let spawned = format!("{set}  ⊤ ▷ spawn job() into jobs\n{drain}");
+    for (task, ticks_in) in [
+        ("  ⊤ ▷ a : Δ await tick(1) ▸ ok │ cancelled\n", "g"),
+        ("  ⊤ ▷ a : Δ await job() ▸ ok\n", "job"),
+        (first, "g"),
+        (&spawned, "job"),
+        ("  ⊤ ▷ supervise guard()\n", "guard"),
     ] {
         let code = format!(
             "extern async control tick(n: u8) ■ {{ok │ cancelled}} uses net
@@ -1668,7 +1505,7 @@ policy no_tock {{ one {{ tock → ⊥ }} }}",
         };
         assert_eq!(
             (error.clause, error.control.as_str()),
-            ("PL5", "h"),
+            ("PL6", ticks_in),
             "{code}"
         );
         let ends = [("f(1) with [tick -> ok]", "done ok")];
@@ -1708,7 +1545,7 @@ policy no_ping { one { ping → ⊥ } }";
     let Err(error) = verdict(ticks, code) else {
         panic!("accepted though it must not be:\n{code}");
     };
-    assert_eq!((error.clause, error.control.as_str()), ("PL5", "h"));
+    assert_eq!((error.clause, error.control.as_str()), ("PL6", "job"));
     accepted("require f satisfies no_ping", code, &[]);
 }
 

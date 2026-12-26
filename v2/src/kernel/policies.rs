@@ -6,16 +6,19 @@
 //! which the table says that it can begin, with the formulas of its loops and
 //! the summaries read from the table, and checks that what a rule adds is
 //! there. A history is left out only where its formula is `⊥` or the negated
-//! goal of an entailment that the kernel of that body has validated.
+//! goal of an entailment that the kernel of that body has validated. What
+//! other threads can do while a body waits is read from the turns of the
+//! table, and each turn that a walk ends is checked to be one of them.
 //!
 //! It shares no code with the search (`check/policies.rs`).
 
 use super::{Kernel, Query};
 use crate::bdd::{self, Formula};
 use crate::skeleton::{
-    Act, Beginning, Enters, Machine, Policed, PolicyProof, Skeleton, States, Summary, Table,
+    Act, Around, At, Beginning, Enters, Machine, Operand, Others, Policed, PolicyProof, Skeleton,
+    States, Summary, Table, Turns,
 };
-use crate::typed::{PolicyRule, PolicyTarget, StateId};
+use crate::typed::{PolicyEvent, PolicyRule, PolicyTarget, StateId};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// The number of blocks that may nest in a body. It bounds the depth to
@@ -54,7 +57,8 @@ pub fn validate_policy(
         is_silent(skeletons, machine, table, *body).map_err(of)?;
     }
     let first = table.beginnings.first();
-    if first.map(|first| (first.body, first.state)) != Some((*root, 0)) {
+    let begins = first.map(|first| (first.body, first.others, first.state));
+    if begins != Some((*root, Others::Nobody, 0)) {
         return Err(of(
             "the control does not begin in the first state".to_string()
         ));
@@ -62,12 +66,14 @@ pub fn validate_policy(
     let mut summaries = HashMap::new();
     for Beginning {
         body,
+        others,
         state,
         summary,
         ..
     } in &table.beginnings[1..]
     {
-        if summaries.insert((*body, *state), summary).is_some() {
+        let begins = (*body, *others, *state);
+        if summaries.insert(begins, summary).is_some() {
             return Err(of(format!("body {body} begins twice in state {state}")));
         }
     }
@@ -81,6 +87,7 @@ pub fn validate_policy(
         };
         let mut walk = Walk {
             machine,
+            turns: &table.turns,
             silent: &table.silent,
             summaries: &summaries,
             skeleton,
@@ -94,7 +101,7 @@ pub fn validate_policy(
             faults: Vec::new(),
             loops: Vec::new(),
         };
-        let states = States::from([(beginning.state, bdd::TRUE)]);
+        let states = States::from([(At::new(beginning.state), bdd::TRUE)]);
         if let Err(error) = walk.block(0, states) {
             return Err(of(format!("`{}`:{}: {error}", skeleton.name, walk.line)));
         }
@@ -117,17 +124,16 @@ fn is_silent(
         let mut entered = Vec::new();
         let mut events = Vec::new();
         match &step.act {
-            Act::Run { enters, .. } => {
+            Act::Run { enters, .. } | Act::Await { enters, .. } | Act::Spawn(enters) => {
                 entered.extend(enters.body);
                 events.extend(enters.event);
+            }
+            Act::First { operands, .. } => {
+                events.extend(operands.iter().filter_map(|operand| operand.event));
             }
             Act::Supervise {
                 work, contingency, ..
             } => entered.extend([*work, *contingency]),
-            Act::Task(named) => {
-                entered.extend(named.iter().filter_map(|enters| enters.body));
-                events.extend(named.iter().filter_map(|enters| enters.event));
-            }
             Act::Loop { .. }
             | Act::Boundary { .. }
             | Act::Again(_)
@@ -162,8 +168,9 @@ struct Open {
 /// The walk of a body from one state.
 struct Walk<'a> {
     machine: &'a Machine,
+    turns: &'a Turns,
     silent: &'a BTreeSet<usize>,
-    summaries: &'a HashMap<(usize, StateId), &'a Summary>,
+    summaries: &'a HashMap<(usize, Others, StateId), &'a Summary>,
     skeleton: &'a Skeleton,
     query: &'a Query<'a>,
     kernel: &'a mut Kernel,
@@ -182,18 +189,18 @@ struct Walk<'a> {
 }
 
 impl<'a> Walk<'a> {
-    fn add(&mut self, states: &mut States, state: StateId, histories: Formula) {
+    fn add(&mut self, states: &mut States, at: At, histories: Formula) {
         if histories != bdd::FALSE {
-            let known = states.entry(state).or_insert(bdd::FALSE);
+            let known = states.entry(at).or_insert(bdd::FALSE);
             *known = self.kernel.diagram.or(*known, histories);
         }
     }
 
     fn within(&mut self, states: &States, guard: Formula) -> States {
         let mut out = States::new();
-        for (&state, &histories) in states {
+        for (&at, &histories) in states {
             let both = self.kernel.diagram.and(histories, guard);
-            self.add(&mut out, state, both);
+            self.add(&mut out, at, both);
         }
         out
     }
@@ -243,8 +250,8 @@ impl<'a> Walk<'a> {
             let after = self.step(&step.act, reach)?;
             let not_run = self.kernel.diagram.not(guard);
             live = self.within(&live, not_run);
-            for (state, histories) in after {
-                self.add(&mut live, state, histories);
+            for (at, histories) in after {
+                self.add(&mut live, at, histories);
             }
         }
         self.depth -= 1;
@@ -259,11 +266,30 @@ impl<'a> Walk<'a> {
                 atoms,
                 faults,
             } => return self.run(*enters, atoms, *faults, &reach),
+            Act::Await {
+                enters,
+                atoms,
+                faults,
+                around,
+            } => return self.wait(*enters, atoms, *faults, around, &reach),
+            Act::First {
+                operands,
+                cancelled,
+                around,
+            } => return self.first(operands, *cancelled, around, &reach),
+            Act::Spawn(enters) => return self.spawn(*enters, &reach),
             Act::Supervise {
                 work,
                 contingency,
                 faults,
+                around: None,
             } => return self.supervise((*work, *contingency), *faults, reach),
+            Act::Supervise {
+                work,
+                contingency,
+                faults,
+                around: Some(around),
+            } => return self.supervise_async((*work, *contingency), *faults, around, &reach),
             Act::Loop { block, inside } => return self.go_in(*block, inside, &reach),
             Act::Boundary { work, contingency } => {
                 self.faults.push(States::new());
@@ -279,9 +305,9 @@ impl<'a> Walk<'a> {
                     return Err(format!("no loop around has block {block}"));
                 };
                 let head = open.head.clone();
-                for (&state, &histories) in &reach {
+                for (&at, &histories) in &reach {
                     if !self.is_excluded(histories) {
-                        self.is_in_head(&head, state, histories)?;
+                        self.is_in_head(&head, at, histories)?;
                     }
                 }
             }
@@ -289,8 +315,8 @@ impl<'a> Walk<'a> {
                 let Some(mut open) = self.loops.pop() else {
                     return Err("`□` outside of a loop".to_string());
                 };
-                for (state, histories) in reach {
-                    self.add(&mut open.leaves, state, histories);
+                for (at, histories) in reach {
+                    self.add(&mut open.leaves, at, histories);
                 }
                 self.loops.push(open);
             }
@@ -298,36 +324,36 @@ impl<'a> Walk<'a> {
                 if self.skeleton.is_boundary {
                     return Err("`■` in a body of a named boundary".to_string());
                 }
-                for (&state, &histories) in &reach {
-                    self.exit(*alternative, state, histories)?;
+                for (&at, &histories) in &reach {
+                    self.exit(*alternative, at, histories)?;
                 }
             }
             Act::Fault => {
-                for (&state, &histories) in &reach {
-                    self.fault(state, histories)?;
+                for (&at, &histories) in &reach {
+                    self.fault(at, histories)?;
                 }
             }
             // The end of a run asks nothing. After that of a body of a named
             // boundary its caller goes on ([PL4]).
             Act::End => {
-                for (&state, &histories) in &reach {
-                    let is_known = self.beginning.summary.on.contains(&state);
+                for (&at, &histories) in &reach {
+                    let is_known = self.beginning.summary.on.contains(&at);
                     if self.skeleton.is_boundary && !is_known && !self.is_excluded(histories) {
-                        return Err(self.not_there("an end", state));
+                        return Err(self.not_there("an end", at));
                     }
                 }
             }
             Act::Never => {}
-            Act::Task(_) => return Err("there is no rule for tasks yet".to_string()),
         }
         Ok(States::new())
     }
 
-    fn not_there(&self, what: &str, state: StateId) -> String {
-        format!(
-            "the summary has not {what} in the state {}",
-            self.name(state)
-        )
+    fn not_there(&self, what: &str, at: At) -> String {
+        let (since, now) = (self.name(at.since), self.name(at.now));
+        if since == now {
+            return format!("the summary has not {what} in the state {now}");
+        }
+        format!("the summary has not {what} in the state {now}, in a turn from {since}")
     }
 
     /// An operation ([PL1], [PL2]), and the obligations of its lines
@@ -339,78 +365,408 @@ impl<'a> Walk<'a> {
         faults: bool,
         reach: &States,
     ) -> Result<States, String> {
-        let body = enters.body.filter(|body| !self.silent.contains(body));
         let mut after = States::new();
-        for (&state, &histories) in reach {
-            if self.rule(enters, state)? == Some(&PolicyRule::Forbidden) {
-                self.forbid(state, histories, "a forbidden operation may begin")?;
+        for (&at, &histories) in reach {
+            if self.may_not_begin(enters.event, at.now, histories)? {
                 continue;
             }
             // How it can end, each with the state of the policy just before
-            // it completes.
+            // it completes. In a run the tasks around stand still.
             let mut ends: Vec<(Option<usize>, StateId)> = Vec::new();
-            if let Some(body) = body {
+            if let Some(body) = self.loud(enters) {
                 if self.is_excluded(histories) {
                     continue;
                 }
-                let summary = self.summary(body, state)?;
-                ends.extend(summary.exits.iter().map(|&(with, end)| (Some(with), end)));
-                ends.extend(summary.faults.iter().map(|&end| (None, end)));
+                let summary = self.summary(body, Others::Nobody, at.now)?;
+                let exits = summary.exits.iter();
+                ends.extend(exits.map(|&(with, end)| (Some(with), end.now)));
+                ends.extend(summary.faults.iter().map(|&end| (None, end.now)));
             } else {
-                ends.extend((0..atoms.len()).map(|with| (Some(with), state)));
-                ends.extend(faults.then_some((None, state)));
+                ends.extend((0..atoms.len()).map(|with| (Some(with), at.now)));
+                ends.extend(faults.then_some((None, at.now)));
             }
             for (with, end) in ends {
-                let on = match with {
-                    None => histories,
-                    Some(with) => match atoms.get(with) {
-                        Some(&atom) if atom < self.query.first_theory_var => {
-                            let atom = self.kernel.diagram.variable(atom);
-                            self.kernel.diagram.and(histories, atom)
-                        }
-                        _ => return Err(format!("alternative {with} has no history atom")),
-                    },
-                };
-                let target = match (self.rule(enters, end)?, with) {
-                    (None, _) => PolicyTarget::State(end),
-                    (Some(PolicyRule::Forbidden), _) => PolicyTarget::Forbidden,
-                    (Some(PolicyRule::Steps { alternatives, .. }), Some(with)) => {
-                        let target = alternatives.get(with).copied();
-                        target.ok_or(format!("alternative {with} leads nowhere"))?
-                    }
-                    (Some(PolicyRule::Steps { fault, .. }), None) => {
-                        fault.ok_or("a fault leads nowhere")?
-                    }
-                };
-                match (target, with) {
-                    (PolicyTarget::Forbidden, _) => {
-                        self.forbid(end, on, "an operation may complete as it must not")?;
-                    }
-                    (PolicyTarget::State(next), Some(_)) => self.add(&mut after, next, on),
-                    (PolicyTarget::State(next), None) => self.fault(next, on)?,
+                let on = self.with(histories, atoms, with)?;
+                if let Some(next) = self.led(enters.event, with, end, on)? {
+                    self.go_on(&mut after, with, at.to(next), on)?;
                 }
             }
         }
         Ok(after)
     }
 
+    fn loud(&self, enters: Enters) -> Option<usize> {
+        enters.body.filter(|body| !self.silent.contains(body))
+    }
+
+    /// Whether the policy forbids that the operation begins here, which is
+    /// an obligation then.
+    fn may_not_begin(
+        &self,
+        event: Option<PolicyEvent>,
+        state: StateId,
+        histories: Formula,
+    ) -> Result<bool, String> {
+        let is_forbidden = self.rule(event, state)? == Some(&PolicyRule::Forbidden);
+        if is_forbidden {
+            self.forbid(state, histories, "a forbidden operation may begin")?;
+        }
+        Ok(is_forbidden)
+    }
+
+    /// The histories on which an operation ends so.
+    fn with(
+        &mut self,
+        histories: Formula,
+        atoms: &[usize],
+        with: Option<usize>,
+    ) -> Result<Formula, String> {
+        let Some(with) = with else {
+            return Ok(histories);
+        };
+        match atoms.get(with) {
+            Some(&atom) if atom < self.query.first_theory_var => {
+                let atom = self.kernel.diagram.variable(atom);
+                Ok(self.kernel.diagram.and(histories, atom))
+            }
+            _ => Err(format!("alternative {with} has no history atom")),
+        }
+    }
+
+    /// Where a step leads. Nothing goes on where the policy forbids it, and
+    /// that is an obligation.
+    fn led(
+        &self,
+        event: Option<PolicyEvent>,
+        with: Option<usize>,
+        end: StateId,
+        on: Formula,
+    ) -> Result<Option<StateId>, String> {
+        let target = match (self.rule(event, end)?, with) {
+            (None, _) => PolicyTarget::State(end),
+            (Some(PolicyRule::Forbidden), _) => PolicyTarget::Forbidden,
+            (Some(PolicyRule::Steps { alternatives, .. }), Some(with)) => {
+                let target = alternatives.get(with).copied();
+                target.ok_or(format!("alternative {with} leads nowhere"))?
+            }
+            (Some(PolicyRule::Steps { fault, .. }), None) => {
+                fault.ok_or("a fault leads nowhere")?
+            }
+        };
+        match target {
+            PolicyTarget::State(next) => Ok(Some(next)),
+            PolicyTarget::Forbidden => {
+                self.forbid(end, on, "an operation may complete as it must not")?;
+                Ok(None)
+            }
+        }
+    }
+
+    fn go_on(
+        &mut self,
+        after: &mut States,
+        with: Option<usize>,
+        at: At,
+        on: Formula,
+    ) -> Result<(), String> {
+        match with {
+            Some(_) => self.add(after, at, on),
+            None => self.fault(at, on)?,
+        }
+        Ok(())
+    }
+
+    /// The histories of a statement at which the turn can pass, by who else
+    /// can have one ([PL5]).
+    fn by_others(&mut self, around: &Around, histories: Formula) -> Vec<(Others, Formula)> {
+        if self.beginning.others != Others::Nobody {
+            return vec![(self.beginning.others, histories)];
+        }
+        let sets = self.kernel.import(self.query, around.sets);
+        let with = self.kernel.diagram.and(histories, sets);
+        let without = self.kernel.diagram.minus(histories, sets);
+        let mut parts = vec![(Others::Spawned, with), (Others::Nobody, without)];
+        parts.retain(|(_, on)| !self.is_excluded(*on));
+        parts
+    }
+
+    /// That the table has a turn of this thread, where others can see what it
+    /// leads to.
+    fn is_turn(&self, others: Others, begins: StateId, ends: StateId) -> Result<(), String> {
+        let (known, whose) = match others {
+            Others::Nobody => return Ok(()),
+            Others::Spawned => (&self.turns.roots, "a thread that is not spawned"),
+            Others::Anyone => (&self.turns.spawned, "a spawned thread"),
+        };
+        if begins == ends || known.contains(&(begins, ends)) {
+            return Ok(());
+        }
+        let (begins, ends) = (self.name(begins), self.name(ends));
+        Err(format!(
+            "the table has not the turn of {whose} from {begins} to {ends}"
+        ))
+    }
+
+    /// The states that the turns of others lead to: the least set that has
+    /// `state` and that no turn leaves.
+    fn seen(&self, others: Others, state: StateId) -> BTreeSet<StateId> {
+        let mut seen = BTreeSet::from([state]);
+        let roots = (others == Others::Anyone).then_some(&self.turns.roots);
+        let spawned = (others != Others::Nobody).then_some(&self.turns.spawned);
+        loop {
+            let turns = roots.into_iter().chain(spawned).flatten();
+            let ends = turns.filter(|(begins, _)| seen.contains(begins));
+            let more: Vec<StateId> = ends.map(|(_, ends)| *ends).collect();
+            let known = seen.len();
+            seen.extend(more);
+            if seen.len() == known {
+                return seen;
+            }
+        }
+    }
+
+    /// The fault of a member can arrive ([TK5]).
+    fn arrive(&mut self, around: &Around, state: StateId, on: Formula) -> Result<(), String> {
+        let faults = self.kernel.import(self.query, around.faults);
+        let on = self.kernel.diagram.and(on, faults);
+        if on != bdd::FALSE {
+            for state in self.seen(Others::Anyone, state) {
+                self.fault(At::new(state), on)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// An `await` of one operation ([PL5]).
+    fn wait(
+        &mut self,
+        enters: Enters,
+        atoms: &[usize],
+        faults: bool,
+        around: &Around,
+        reach: &States,
+    ) -> Result<States, String> {
+        let mut after = States::new();
+        for (&at, &histories) in reach {
+            if self.may_not_begin(enters.event, at.now, histories)? || self.is_excluded(histories) {
+                continue;
+            }
+            for (others, histories) in self.by_others(around, histories) {
+                self.is_turn(others, at.since, at.now)?;
+                for state in self.seen(others, at.now) {
+                    let mut ends: Vec<(Option<usize>, At)> = Vec::new();
+                    if let Some(body) = self.loud(enters) {
+                        let summary = self.summary(body, others, state)?;
+                        ends.extend(summary.exits.iter().map(|&(with, end)| (Some(with), end)));
+                        ends.extend(summary.faults.iter().map(|&end| (None, end)));
+                    } else {
+                        ends.extend((0..atoms.len()).map(|with| (Some(with), At::new(state))));
+                        ends.extend(faults.then_some((None, At::new(state))));
+                    }
+                    for (with, end) in ends {
+                        let on = self.with(histories, atoms, with)?;
+                        let Some(next) = self.led(enters.event, with, end.now, on)? else {
+                            continue;
+                        };
+                        if enters.body.is_some() {
+                            // The exit of a control passes no turn.
+                            self.go_on(&mut after, with, end.to(next), on)?;
+                        } else {
+                            self.resume(&mut after, others, with, (state, next), on)?;
+                        }
+                    }
+                }
+                self.arrive(around, at.now, histories)?;
+            }
+        }
+        Ok(after)
+    }
+
+    /// What the task waited for is there: the policy took this step, others
+    /// may have turns, and then the task has its own.
+    fn resume(
+        &mut self,
+        after: &mut States,
+        others: Others,
+        with: Option<usize>,
+        step: (StateId, StateId),
+        on: Formula,
+    ) -> Result<(), String> {
+        self.is_turn(others, step.0, step.1)?;
+        for state in self.seen(others, step.1) {
+            self.go_on(after, with, At::new(state), on)?;
+        }
+        Ok(())
+    }
+
+    /// `await first` ([PL5]).
+    fn first(
+        &mut self,
+        operands: &[Operand],
+        cancelled: usize,
+        around: &Around,
+        reach: &States,
+    ) -> Result<States, String> {
+        let mut after = States::new();
+        for (&at, &histories) in reach {
+            let mut may_begin = !self.is_excluded(histories);
+            for operand in operands {
+                may_begin &= !self.may_not_begin(operand.event, at.now, histories)?;
+            }
+            if !may_begin {
+                continue;
+            }
+            for (others, histories) in self.by_others(around, histories) {
+                self.is_turn(others, at.since, at.now)?;
+                for state in self.seen(others, at.now) {
+                    for operand in operands {
+                        for (with, atom) in operand.atoms.iter().enumerate() {
+                            let Some(atom) = *atom else { continue };
+                            let on = self.with(histories, &[atom], Some(0))?;
+                            if let Some(next) = self.led(operand.event, Some(with), state, on)? {
+                                self.resume(&mut after, others, Some(with), (state, next), on)?;
+                            }
+                        }
+                        if operand.faults
+                            && let Some(next) = self.led(operand.event, None, state, histories)?
+                        {
+                            self.resume(&mut after, others, None, (state, next), histories)?;
+                        }
+                    }
+                    // The form's own `cancelled`: each operation of the host
+                    // completes so, in the order in which they are written.
+                    let on = self.with(histories, &[cancelled], Some(0))?;
+                    let mut next = Some(state);
+                    for operand in operands {
+                        let own = operand.atoms.iter().position(Option::is_none);
+                        next = match (next, operand.event, own) {
+                            (Some(now), Some(_), Some(with)) => {
+                                self.led(operand.event, Some(with), now, on)?
+                            }
+                            (_, Some(_), None) => {
+                                return Err("an operand has no `cancelled`".to_string());
+                            }
+                            (next, ..) => next,
+                        };
+                    }
+                    if let Some(next) = next {
+                        self.resume(&mut after, others, Some(0), (state, next), on)?;
+                    }
+                }
+                self.arrive(around, at.now, histories)?;
+            }
+        }
+        Ok(after)
+    }
+
+    /// `spawn` ([PL5]): the turn is cut here, the member begins later, and its
+    /// end is a step of its control.
+    fn spawn(&mut self, enters: Enters, reach: &States) -> Result<States, String> {
+        let mut after = States::new();
+        for (&at, &histories) in reach {
+            if self.may_not_begin(enters.event, at.now, histories)? || self.is_excluded(histories) {
+                continue;
+            }
+            let thread = self.beginning.others.max(Others::Spawned);
+            self.is_turn(thread, at.since, at.now)?;
+            for state in self.seen(Others::Anyone, at.now) {
+                let mut ends: Vec<(Option<usize>, At)> = Vec::new();
+                if let Some(body) = self.loud(enters) {
+                    let summary = self.summary(body, Others::Anyone, state)?;
+                    ends.extend(summary.exits.iter().map(|&(with, end)| (Some(with), end)));
+                    ends.extend(summary.faults.iter().map(|&end| (None, end)));
+                } else if let Some(rule) = self.rule(enters.event, state)? {
+                    // Nothing in the member is a step, and its end is one: each
+                    // that the line has.
+                    match rule {
+                        PolicyRule::Forbidden => ends.push((None, At::new(state))),
+                        PolicyRule::Steps {
+                            alternatives,
+                            fault,
+                        } => {
+                            let all = (0..alternatives.len()).map(Some);
+                            let all = all.chain(fault.map(|_| None));
+                            ends.extend(all.map(|with| (with, At::new(state))));
+                        }
+                    }
+                }
+                for (with, end) in ends {
+                    if let Some(next) = self.led(enters.event, with, end.now, histories)? {
+                        self.is_turn(Others::Anyone, end.since, next)?;
+                    }
+                }
+            }
+            self.add(&mut after, At::new(at.now), histories);
+        }
+        Ok(after)
+    }
+
+    /// `supervise b` of an async boundary ([PL4], [PL5]): the turn is cut
+    /// before it.
+    fn supervise_async(
+        &mut self,
+        (work, contingency): (usize, usize),
+        faults: bool,
+        around: &Around,
+        reach: &States,
+    ) -> Result<States, String> {
+        let is_silent = self.silent.contains(&work) && self.silent.contains(&contingency);
+        let mut after = States::new();
+        for (&at, &histories) in reach {
+            if self.is_excluded(histories) {
+                continue;
+            }
+            for (others, histories) in self.by_others(around, histories) {
+                self.is_turn(others, at.since, at.now)?;
+                if is_silent {
+                    for state in self.seen(others, at.now) {
+                        self.add(&mut after, At::new(state), histories);
+                        if faults {
+                            self.fault(At::new(state), histories)?;
+                        }
+                    }
+                } else {
+                    let work = self.summary(work, others, at.now)?;
+                    for &end in &work.on {
+                        self.add(&mut after, end, histories);
+                    }
+                    for &begins in &work.faults {
+                        let end = self.summary(contingency, Others::Nobody, begins.now)?;
+                        for on in &end.on {
+                            self.add(&mut after, begins.to(on.now), histories);
+                        }
+                        for fault in &end.faults {
+                            self.fault(begins.to(fault.now), histories)?;
+                        }
+                    }
+                }
+                self.arrive(around, at.now, histories)?;
+            }
+        }
+        Ok(after)
+    }
+
     /// The line of the policy for an operation in a state.
-    fn rule(&self, enters: Enters, state: StateId) -> Result<Option<&'a PolicyRule>, String> {
+    fn rule(
+        &self,
+        event: Option<PolicyEvent>,
+        state: StateId,
+    ) -> Result<Option<&'a PolicyRule>, String> {
         let Some(known) = self.machine.states.get(state) else {
             return Err(format!("the policy has no state {state}"));
         };
-        Ok(enters.event.and_then(|event| known.lines.get(&event)))
+        Ok(event.and_then(|event| known.lines.get(&event)))
     }
 
-    fn summary(&self, body: usize, state: StateId) -> Result<&'a Summary, String> {
-        let summary = self.summaries.get(&(body, state)).copied();
+    fn summary(&self, body: usize, others: Others, state: StateId) -> Result<&'a Summary, String> {
+        let summary = self.summaries.get(&(body, others, state)).copied();
         summary.ok_or_else(|| {
             let state = self.name(state);
             format!("body {body} is entered and does not begin in the state {state}")
         })
     }
 
-    /// `supervise b` ([PL4]).
+    /// `supervise b` of a boundary that is not async ([PL4]).
     fn supervise(
         &mut self,
         (work, contingency): (usize, usize),
@@ -419,28 +775,28 @@ impl<'a> Walk<'a> {
     ) -> Result<States, String> {
         if self.silent.contains(&work) && self.silent.contains(&contingency) {
             if faults {
-                for (&state, &histories) in &reach {
-                    self.fault(state, histories)?;
+                for (&at, &histories) in &reach {
+                    self.fault(at, histories)?;
                 }
             }
             return Ok(reach);
         }
         let mut after = States::new();
-        for (&state, &histories) in &reach {
+        for (&at, &histories) in &reach {
             if self.is_excluded(histories) {
                 continue;
             }
-            let work = self.summary(work, state)?;
+            let work = self.summary(work, Others::Nobody, at.now)?;
             let mut on = work.on.clone();
-            for &begins in &work.faults {
-                let end = self.summary(contingency, begins)?;
+            for begins in &work.faults {
+                let end = self.summary(contingency, Others::Nobody, begins.now)?;
                 on.extend(&end.on);
-                for &state in &end.faults {
-                    self.fault(state, histories)?;
+                for end in &end.faults {
+                    self.fault(at.to(end.now), histories)?;
                 }
             }
-            for state in on {
-                self.add(&mut after, state, histories);
+            for end in on {
+                self.add(&mut after, at.to(end.now), histories);
             }
         }
         Ok(after)
@@ -448,41 +804,36 @@ impl<'a> Walk<'a> {
 
     /// A step that may fault: the contingency around it begins, or the body
     /// ends.
-    fn fault(&mut self, state: StateId, histories: Formula) -> Result<(), String> {
+    fn fault(&mut self, at: At, histories: Formula) -> Result<(), String> {
         if let Some(mut faults) = self.faults.pop() {
-            self.add(&mut faults, state, histories);
+            self.add(&mut faults, at, histories);
             self.faults.push(faults);
             return Ok(());
         }
         // Nothing goes on after the control that the policy is required of,
         // and a fault is no exit.
         if self.is_root
-            || self.beginning.summary.faults.contains(&state)
+            || self.beginning.summary.faults.contains(&at)
             || self.is_excluded(histories)
         {
             return Ok(());
         }
-        Err(self.not_there("a fault", state))
+        Err(self.not_there("a fault", at))
     }
 
-    fn exit(
-        &mut self,
-        alternative: usize,
-        state: StateId,
-        histories: Formula,
-    ) -> Result<(), String> {
+    fn exit(&mut self, alternative: usize, at: At, histories: Formula) -> Result<(), String> {
         if self.is_root {
-            let known = self.machine.states.get(state);
+            let known = self.machine.states.get(at.now);
             if known.is_none_or(|known| known.no_exit.contains(&alternative)) {
-                self.forbid(state, histories, "the control may exit")?;
+                self.forbid(at.now, histories, "the control may exit")?;
             }
             return Ok(());
         }
-        let is_known = self.beginning.summary.exits.contains(&(alternative, state));
+        let is_known = self.beginning.summary.exits.contains(&(alternative, at));
         if is_known || self.is_excluded(histories) {
             return Ok(());
         }
-        Err(self.not_there(&format!("an exit with alternative {alternative}"), state))
+        Err(self.not_there(&format!("an exit with alternative {alternative}"), at))
     }
 
     /// A loop ([PL3]): the states after it.
@@ -493,13 +844,13 @@ impl<'a> Walk<'a> {
         reach: &States,
     ) -> Result<States, String> {
         let mut head = States::new();
-        for (&state, &histories) in self.beginning.heads.get(&block).into_iter().flatten() {
+        for (&at, &histories) in self.beginning.heads.get(&block).into_iter().flatten() {
             let histories = self.kernel.import(self.query, histories);
             self.is_around(histories, inside)?;
-            self.add(&mut head, state, histories);
+            self.add(&mut head, at, histories);
         }
-        for (&state, &histories) in reach {
-            self.is_in_head(&head, state, histories)?;
+        for (&at, &histories) in reach {
+            self.is_in_head(&head, at, histories)?;
         }
         self.loops.push(Open {
             block,
@@ -511,17 +862,12 @@ impl<'a> Walk<'a> {
     }
 
     /// `R(q) → H(q)`.
-    fn is_in_head(
-        &mut self,
-        head: &States,
-        state: StateId,
-        histories: Formula,
-    ) -> Result<(), String> {
-        let known = head.get(&state).copied().unwrap_or(bdd::FALSE);
+    fn is_in_head(&mut self, head: &States, at: At, histories: Formula) -> Result<(), String> {
+        let known = head.get(&at).copied().unwrap_or(bdd::FALSE);
         if self.kernel.diagram.minus(histories, known) == bdd::FALSE {
             return Ok(());
         }
-        let state = self.name(state);
+        let state = self.name(at.now);
         Err(format!(
             "the loop has not all its histories in the state {state}"
         ))

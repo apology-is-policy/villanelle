@@ -65,15 +65,29 @@ fn the_checker_refuses_each_policy_that_a_run_breaks() {
 }
 
 /// The host of these runs faults now and then where an operation may, and a
-/// line `fault → ⊥` is broken by that alone in the first two programs.
+/// line `fault → ⊥` is broken by that alone in the first program.
 #[test]
 fn a_fault_of_the_host_breaks_a_policy() {
-    for (slice, seed) in [(3, 34), (4, 42), (2, 54)] {
+    for (slice, seed) in [(3, 34), (4, 27), (2, 54)] {
         let counts = campaign(slice, seed, 1);
         assert!(counts.host_faults >= 10, "{counts:#?}");
         let broken = counts.broken + counts.refused_broken;
         assert!(broken >= 3, "{counts:#?}");
         assert_eq!(counts.refused, counts.refused_broken, "{counts:#?}");
+    }
+}
+
+/// Policies of controls that spawn, where what other tasks do in their turns is
+/// a step ([PL5]): some that runs break, each refused, and some accepted.
+#[test]
+fn a_policy_is_held_among_other_tasks() {
+    let seeds = [(4, 31), (4, 73), (5, 5), (5, 74)];
+    let all = seeds.map(|(slice, seed)| thread::spawn(move || campaign(slice, seed, 1)));
+    for counts in all.map(|counts| counts.join().expect("no finding")) {
+        assert_eq!((counts.spawning, counts.limited), (1, 0), "{counts:#?}");
+        assert!(counts.broken >= 3, "{counts:#?}");
+        assert!(counts.accepted_among_others >= 2, "{counts:#?}");
+        assert!(counts.turns >= 9, "{counts:#?}");
     }
 }
 

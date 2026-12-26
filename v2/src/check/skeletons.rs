@@ -4,11 +4,12 @@
 
 use super::policies::{Bodies, Kept};
 use super::selector;
+use crate::bdd;
 use crate::facts::Solver;
-use crate::skeleton::{Act, Enters, Machine, MachineState, Skeleton, Step};
+use crate::skeleton::{Act, Around, Enters, Machine, MachineState, Operand, Skeleton, Step};
 use crate::typed::{
-    Alternative, BodyId, BoundaryId, BuiltinOp, Command, ControlBody, ControlId, Operation,
-    PolicyDef, PolicyEvent, Program,
+    Alternative, BodyId, BoundaryId, BuiltinOp, Command, ControlBody, ControlId, FirstOperand,
+    Operation, PolicyDef, PolicyEvent, Program,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -145,7 +146,7 @@ impl Writer<'_> {
             | Command::Oblige(_)
             | Command::Test { .. } => return None,
             Command::Capture { operation, .. } => {
-                self.operation(operation, self.kept.capture_atoms[&place].clone())
+                self.operation(operation, self.kept.capture_atoms[&place].clone(), place)
             }
             Command::Decide {
                 site,
@@ -159,7 +160,7 @@ impl Writer<'_> {
                 for (arm, atom) in arms.iter().zip(of_arms) {
                     atoms[arm.alternative] = *atom;
                 }
-                self.operation(op_kind, atoms)
+                self.operation(op_kind, atoms, place)
             }
             Command::Loop { body, .. } => Act::Loop {
                 block: *body,
@@ -173,13 +174,12 @@ impl Writer<'_> {
             },
             Command::Supervise { boundary, .. } => {
                 let work = work_of(self.program, *boundary);
-                if self.program.boundaries[*boundary].is_async {
-                    return Some(Act::Task(vec![enters(work), enters(work + 1)]));
-                }
+                let is_async = self.program.boundaries[*boundary].is_async;
                 Act::Supervise {
                     work,
                     contingency: work + 1,
                     faults: self.boundary_may_fault[*boundary],
+                    around: is_async.then(|| self.around(place)),
                 }
             }
             Command::Again { body, .. } | Command::Recover { body } => Act::Again(*body),
@@ -188,50 +188,88 @@ impl Writer<'_> {
             Command::Fault { .. } | Command::Escalate => Act::Fault,
             Command::Terminate(_) => Act::End,
             Command::Impossible => Act::Never,
-            Command::First { operands, .. } => {
-                let operands = operands.iter();
-                Act::Task(operands.map(|one| self.named(&one.op_kind)).collect())
-            }
-            Command::Spawn { control, .. } => Act::Task(vec![self.control(*control)]),
-            Command::Cancel { .. } => Act::Task(Vec::new()),
+            Command::First { site, operands, .. } => Act::First {
+                operands: operands.iter().map(|one| self.operand(one)).collect(),
+                cancelled: self.kept.site_atoms[*site][0],
+                around: self.around(place),
+            },
+            Command::Spawn { control, .. } => Act::Spawn(self.control(*control)),
+            // A task learns of it at an `await` alone ([E-Cancel]).
+            Command::Cancel { .. } => return None,
         })
     }
 
-    /// A decision on an operation, or a capture of one, with the atom of each
-    /// alternative of its contract.
-    fn operation(&self, operation: &Operation, atoms: Vec<usize>) -> Act {
-        let faults = match operation {
-            Operation::Control(id) => self.program.controls[*id].faults,
-            Operation::Builtin { .. } | Operation::Outcome(_) | Operation::Variant { .. } => false,
-            Operation::AwaitControl(_)
-            | Operation::AwaitNext(..)
-            | Operation::RunControl(_)
-            | Operation::AwaitTake { .. } => return Act::Task(vec![self.named(operation)]),
-            Operation::Parameter { .. } => {
-                unreachable!("a parameter of control type in the closed program")
-            }
+    /// What the task sets say at a statement. One that no history reaches was
+    /// not looked at, and there everything is possible.
+    fn around(&self, place: (BodyId, usize)) -> Around {
+        let known = self.kept.around.get(&place).copied();
+        known.unwrap_or(Around {
+            sets: bdd::TRUE,
+            faults: bdd::TRUE,
+        })
+    }
+
+    /// An operand of `await first`. Its site lists every alternative but the
+    /// `cancelled` that is the one of the form ([W18]).
+    fn operand(&self, operand: &FirstOperand) -> Operand {
+        let contract = operand.op_kind.contract(self.program);
+        let mut atoms = vec![None; contract.len()];
+        for (arm, atom) in operand.arms.iter().zip(&self.kept.site_atoms[operand.site]) {
+            atoms[arm.alternative] = Some(*atom);
+        }
+        let (event, faults) = match operand.op_kind {
+            Operation::AwaitControl(id) => (
+                Some(PolicyEvent::Control(id)),
+                self.program.controls[id].faults,
+            ),
+            _ => (None, false),
         };
-        Act::Run {
-            enters: self.named(operation),
+        Operand {
+            event,
             atoms,
             faults,
         }
     }
 
-    fn named(&self, operation: &Operation) -> Enters {
-        match operation {
-            Operation::Control(id)
-            | Operation::AwaitControl(id)
-            | Operation::RunControl(id)
-            | Operation::AwaitNext(_, id) => self.control(*id),
+    /// A decision on an operation, or a capture of one, with the atom of each
+    /// alternative of its contract.
+    fn operation(&self, operation: &Operation, atoms: Vec<usize>, place: (BodyId, usize)) -> Act {
+        let (enters, faults) = match operation {
+            Operation::Control(id) | Operation::AwaitControl(id) | Operation::RunControl(id) => {
+                (self.control(*id), self.program.controls[*id].faults)
+            }
             Operation::Builtin {
                 op: BuiltinOp::Emit,
                 ..
-            } => Enters {
-                event: Some(PolicyEvent::Emit),
-                body: None,
+            } => {
+                let event = Some(PolicyEvent::Emit);
+                (Enters { event, body: None }, false)
+            }
+            // What a member does is a step where it does it, and its end is
+            // one where it ends.
+            Operation::AwaitNext(..)
+            | Operation::AwaitTake { .. }
+            | Operation::Builtin { .. }
+            | Operation::Outcome(_)
+            | Operation::Variant { .. } => (Enters::default(), false),
+            Operation::Parameter { .. } => {
+                unreachable!("a parameter of control type in the closed program")
+            }
+        };
+        match operation {
+            Operation::AwaitControl(_) | Operation::AwaitNext(..) | Operation::AwaitTake { .. } => {
+                Act::Await {
+                    enters,
+                    atoms,
+                    faults,
+                    around: self.around(place),
+                }
+            }
+            _ => Act::Run {
+                enters,
+                atoms,
+                faults,
             },
-            _ => Enters::default(),
         }
     }
 
@@ -261,12 +299,5 @@ impl Writer<'_> {
         let atoms = sites.map(|(_, atoms)| atoms);
         let atoms = atoms.chain(captures.map(|(_, atoms)| atoms));
         atoms.flatten().copied().collect()
-    }
-}
-
-fn enters(body: usize) -> Enters {
-    Enters {
-        event: None,
-        body: Some(body),
     }
 }

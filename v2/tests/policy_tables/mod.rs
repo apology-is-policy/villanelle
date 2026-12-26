@@ -1,0 +1,128 @@
+//! What the tests of the policy rules ask of each certificate of a policy.
+
+use std::collections::BTreeSet;
+use villanelle_v2::bdd;
+use villanelle_v2::check::CheckedProgram;
+use villanelle_v2::kernel::{Kernel, Query, validate_policy};
+use villanelle_v2::skeleton::{PolicyProof, Table};
+
+/// The tables with one entry less, each with what is missing.
+fn with_one_entry_less(table: &Table) -> Vec<(String, Table)> {
+    let mut out = Vec::new();
+    let mut less = |what: String, change: &dyn Fn(&mut Table)| {
+        let mut table = table.clone();
+        change(&mut table);
+        out.push((what, table));
+    };
+    for turn in &table.turns.spawned {
+        less(format!("turn of a member {turn:?}"), &|table| {
+            table.turns.spawned.remove(turn);
+        });
+    }
+    for turn in &table.turns.roots {
+        less(format!("turn {turn:?}"), &|table| {
+            table.turns.roots.remove(turn);
+        });
+    }
+    for body in &table.silent {
+        less(format!("silent {body}"), &|table| {
+            table.silent.remove(body);
+        });
+    }
+    for (at, beginning) in table.beginnings.iter().enumerate() {
+        less(format!("beginning {at}"), &|table| {
+            table.beginnings.remove(at);
+        });
+        for (block, head) in &beginning.heads {
+            for state in head.keys() {
+                less(
+                    format!("beginning {at}, loop {block}, {state:?}"),
+                    &|table| {
+                        let heads = &mut table.beginnings[at].heads;
+                        heads.get_mut(block).expect("a loop").remove(state);
+                    },
+                );
+            }
+        }
+        for exit in &beginning.summary.exits {
+            less(format!("beginning {at}, exit {exit:?}"), &|table| {
+                table.beginnings[at].summary.exits.remove(exit);
+            });
+        }
+        for state in &beginning.summary.on {
+            less(format!("beginning {at}, on in {state:?}"), &|table| {
+                table.beginnings[at].summary.on.remove(state);
+            });
+        }
+        for state in &beginning.summary.faults {
+            less(format!("beginning {at}, fault in {state:?}"), &|table| {
+                table.beginnings[at].summary.faults.remove(state);
+            });
+        }
+    }
+    out
+}
+
+/// The tables of each body, and a kernel for each that has validated the
+/// certificates of the clauses that `takes` says.
+fn kernels<'c>(
+    checked: &'c CheckedProgram,
+    takes: &dyn Fn(&str) -> bool,
+) -> (Vec<Query<'c>>, Vec<Kernel>) {
+    let bodies = checked.bodies.iter();
+    let tables: Vec<Query> = bodies.map(|solver| solver.query(bdd::TRUE)).collect();
+    let mut kernels: Vec<Kernel> = tables.iter().map(|_| Kernel::new()).collect();
+    for proved in &checked.certificates {
+        if takes(proved.clause) {
+            let query = checked.bodies[proved.body].query(proved.goal);
+            let valid = kernels[proved.body].validate(&query, &proved.certificate);
+            valid.expect("a valid certificate");
+        }
+    }
+    (tables, kernels)
+}
+
+/// [V6]: the search gives the least table, so the kernel refuses it without
+/// any of its entries.
+#[track_caller]
+pub fn every_entry_is_needed(checked: &CheckedProgram, code: &str) {
+    let (tables, mut all) = kernels(checked, &|_| true);
+    let policed = &checked.policies;
+    let validate = |proof: &PolicyProof, kernels: &mut [Kernel]| {
+        validate_policy(&policed.skeletons, proof, &tables, kernels)
+    };
+    let mut named = BTreeSet::new();
+    for proof in &policed.proofs {
+        named.extend(&proof.table.silent);
+        named.extend(proof.table.beginnings.iter().map(|one| one.body));
+        validate(proof, &mut all).expect("a valid table");
+        for (what, table) in with_one_entry_less(&proof.table) {
+            let less = PolicyProof {
+                table,
+                ..proof.clone()
+            };
+            assert!(validate(&less, &mut all).is_err(), "{what}\n{code}");
+        }
+    }
+    // No other body is told of.
+    let told: BTreeSet<usize> = policed.skeletons.keys().copied().collect();
+    assert_eq!(told, named, "{code}");
+}
+
+/// Whether the kernel refuses a policy without the entailments that the pass
+/// over the policies had proved. Nothing, where that pass had to prove none.
+pub fn rests_on_proofs(checked: &CheckedProgram) -> Option<bool> {
+    let asked = |clause: &str| clause.starts_with("PL");
+    let mut proved = checked.certificates.iter();
+    if !proved.any(|proved| asked(proved.clause)) {
+        return None;
+    }
+    let (tables, mut without) = kernels(checked, &|clause| !asked(clause));
+    let policed = &checked.policies;
+    let mut proofs = policed.proofs.iter();
+    Some(
+        proofs.any(|proof| {
+            validate_policy(&policed.skeletons, proof, &tables, &mut without).is_err()
+        }),
+    )
+}

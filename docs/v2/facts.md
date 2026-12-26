@@ -894,9 +894,16 @@ one growing set.
   of its body; a lexical boundary; or where the run goes from there. A
   statement in which no operation completes is left out.
 
+  An `await` and the supervision of an async boundary have the histories on
+  which a task set is available there, and those on which one is whose
+  producer `faults`.
+
   The search gives the table. It names the bodies that are silent, and each
   body and state in which the body can begin, and has for each of these the
-  formulas `H(q)` of its loops and its summary. The formulas `Lᵢ(q)` are not
+  formulas `H(q)` of its loops and its summary. For tasks ([PL5]) it has the
+  two relations `Wₛ` and `Wᵣ`, a pair of states wherever the rules have one, and
+  for each beginning who else can have turns there: nobody, spawned threads,
+  or any thread. The formulas `Lᵢ(q)` are not
   in it. They follow from the rest in one walk through the body, in order, and
   the kernel makes that walk for each beginning. It asks no search, and
   checks that what each rule adds is in the table:
@@ -907,7 +914,10 @@ one growing set.
     of the body of its loop, so the second says the same of `∃ Rⱼ(q)`;
   - each way in which a body ends is in its summary, with its state;
   - no step in a body that is named silent has a line in the policy, and each
-    body that it enters is named silent.
+    body that it enters is named silent;
+  - each turn that ends or is cut where others can see it, each completion of
+    an awaited operation there, and each end of a member is in the relation of
+    its thread. What `J` leads to the kernel finds from these.
 
   A state, a triple or a round can be left out where its histories cannot
   happen, and each obligation of [PL6] says that some cannot. In both cases
@@ -917,9 +927,11 @@ one growing set.
   only refuse more. That the skeletons are the right ones for the program is
   outside the kernel, as in [V4].
 
-  The relation `J` of [PL5] and the states of the stores of [PL7] will be
-  parts of the table. The crate has the rules for controls without tasks since
-  25 December 2026, and its kernel has these.
+  That no other thread is there is an entailment too: the histories on which
+  a set is available are left out where they cannot happen. The states of the
+  stores of [PL7] will be parts of the table. The crate has the rules for
+  controls without tasks since 25 December 2026 and those for tasks since the
+  day after, and its kernel has both.
 
 The kernel is integer arithmetic of unbounded size, a congruence check, a
 matcher for the axiom list, and the diagram. It needs no search and no
@@ -1732,3 +1744,9 @@ it.
     silent bodies ([PL2]) are in the table, since the kernel has to see that
     nothing in them is a step. Asked by the crate's kernel (oracle, section
     16.671).
+
+54. **26 December 2026, [V6]: tasks.** The table has the relations `Wₛ` and
+    `Wᵣ`, a pair of states where [PL5] has one, and who else can have turns
+    for each beginning. The clause said that it would have `J`. The kernel
+    makes `J` from the two, since a table that states a relation and the turns
+    in it would say the same twice (oracle, section 16.677).

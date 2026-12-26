@@ -1526,14 +1526,17 @@ its guard `nG`, and what the word needs:
 | Step | The statement |
 | --- | --- |
 | `run L nG EVENT BODY [hA …] F` | An operation runs. `EVENT` is what a policy can have a line for: `emit`, `cK` for the control `K`, `cK.I` for it with the subject in its parameter `I`, or `-`. `BODY` is the skeleton `sK` that it enters, or `-`. The history atom of each alternative follows. `F` is `faults` or `sure` |
+| `await L nG EVENT BODY [hA …] F nS nM` | The same for an operation that the task waits for. `take` and `next` have no event and no body. A set is available here on the histories `nS`, and one whose producer `faults` on `nM` |
+| `first L nG [EVENT [hA …] F …] hC nS nM` | `await first`, with an event, atoms and `F` for each operand. The `cancelled` of an operation of the host has `-` for its atom, and that of the form is `hC` |
+| `spawn L nG EVENT BODY` | `spawn` |
 | `supervise L nG sW sC F` | `supervise b`, with the skeletons of the work and of the contingency |
+| `supervise-async L nG sW sC F nS nM` | The same for an async boundary |
 | `loop L nG B [hA …]` | A loop whose body is block `B`, with the history atoms of that block and of those within |
 | `boundary L nG W C` | A lexical boundary, with the blocks of its work and of its contingency |
 | `again L nG B` | `↑` or `recover ↑` to the loop with the block `B` |
 | `leave L nG`, `exit L nG A` | `□` of the innermost loop; `■` with alternative `A` |
 | `fault L nG` | `fault` or `escalate` |
 | `terminate L nG`, `never L nG` | `terminate`; `⊥` |
-| `task L nG [EVENT BODY …]` | A statement of the tasks, with what it names. The kernel has no rule for it yet |
 
 A policy is the lines from `policy` to `end`. The first ones are the question
 and the others the table:
@@ -1545,16 +1548,17 @@ and the others the table:
 | `line EVENT forbidden` | The line `v → ⊥` of this state |
 | `line EVENT steps [T …] F` | Where each alternative leads, and then a fault: `qI`, `bottom` for `⊥`, or `none` for an operation that does not fault |
 | `no-exit A` | The control may not exit with alternative `A` in this state |
+| `turn spawned qI qJ`, `turn roots qI qJ` | A pair of `Wₛ`, of `Wᵣ` ([PL5]) |
 | `silent sK` | Nothing in the skeleton is a step of the policy |
-| `begin sK qI` | The body can begin in the state. The first is the control itself, in the first state |
-| `head B qI nK` | `H(qI)` of the loop with the block `B`, for this beginning. A state without one has no history |
-| `exits A qI`, `goes-on qI`, `faults qI` | The summary of this beginning: it may exit with `A`, end by `terminate`, or fault, with the policy in the state |
+| `begin sK qI` | The body can begin in the state, and nobody else has turns while it waits. `with-spawned` before the state says that spawned threads have, and `with-anyone` that any thread has. The first is the control itself, in the first state |
+| `head B P nK` | `H(P)` of the loop with the block `B`, for this beginning. `P` is `qI>qJ` for the pair of states, or `qJ` where they are one. In a body that is not async the first is the state in which the body began. A pair without a line has no history |
+| `exits A P`, `goes-on P`, `faults P` | The summary of this beginning: it may exit with `A`, end by `terminate`, or fault, with the policy there |
 
 A policy is a certificate, and counts as one. The numbers of the skeletons are
 those of one program, and a body after a policy begins the next. The kernel
 descends into at most 256 blocks within each other. The text that
 `v2/tests/policy_certificates.rs` has at its head was written by hand and has
-every step but `task`.
+every step but those of the tasks, and another one further down has these.
 
 The reader and the kernel are one crate, by one hand. A second checker that
 another hand writes from this description is not there.
@@ -25201,7 +25205,8 @@ of an extern control, and the value is gone.
 
 [PL1] to [PL4] and [PL6] of section 7.9 of the core, for a policy that is required of a control. A body that is checked for
 one and has a statement of the tasks (an `await`, a `run`, a `spawn`, a `cancel`, `await first`, or the supervision of an
-async boundary) is refused by the name of [PL5], and a program in which a resource keeps a policy by that of [PL7].
+async boundary) was refused by the name of [PL5] until the rule for them came the day after (section 16.677), and a
+program in which a resource keeps a policy is refused by that of [PL7].
 
 - **A pass of its own** (`v2/src/check/policies.rs`), after every body was checked by itself. [N1] speaks of all facts of a
   body, and they are there only then. The pass over the loans does the same within a body. Here the solver of each body is
@@ -25291,8 +25296,8 @@ source of its own, so the other campaigns and their reports are what they were.
 
 A program gets a policy of two to four states, required of one of its controls, over up to five of the operations that run under
 that control: extern and defined controls, and `emit`. A line forbids the operation, or sends each way in which it completes to a
-state or to `⊥`; there are lines `uses ε → ⊥`, `■ → ⊥` and `■ a → ⊥` too. A control with a statement of the tasks in its own body is not taken,
-since the checker has no rule for it, and a refusal by [PL5] is counted where a task runs further below.
+state or to `⊥`; there are lines `uses ε → ⊥`, `■ → ⊥` and `■ a → ⊥` too. Until the rule for tasks was there (section 16.677), a control with a
+statement of the tasks in its own body was not taken, and a refusal by [PL5] was counted where a task ran further below.
 
 Most such policies are broken at once, and a checker that refused everything would pass. So a policy that a run breaks is **weakened**
 where the oracle says that it was broken, until none of the runs breaks it. The last one is as strict as those runs allow. Then it is
@@ -25430,3 +25435,33 @@ in which a control no longer says `faults`, 45 have such a run, and 34 had one b
 
 A first version let only every second host fault. It was dropped: it had half as many faults, and the runs without a call of
 such an operation are the same either way.
+
+### 16.677 The rule for tasks under a policy, 26 December 2026
+
+[PL5] of the core. A policy can be required of a control with tasks now, and the certificate and its kernel have the rule too.
+
+**The rule was read again before it was built**, against [E-Turn], [E-Step] and [E-MemberFault], and was wrong in four places. As it stood, the checker would
+have accepted programs that a run breaks:
+
+| What the first version said | What a run does | Test (`v2/tests/policy_tasks.rs`) |
+| --- | --- | --- |
+| A member begins in a state that others lead to from the one of the `spawn` | The turn that spawned it goes on, and leads to another | `pl5_a_member_begins_after_the_turn_that_spawned_it` |
+| The fault of a member arrives in such a state too | The owner waits in a control of its own, which has had turns; or the host has completed what the owner awaits, and the member faults before the owner has its turn | `pl5_the_fault_of_a_member_arrives_in_the_state_of_all_turns`, `pl5_a_fault_can_come_after_the_step_of_what_was_awaited` |
+| Nothing of the end of a member | It is the completion of its control, a step that a line can forbid | `pl5_the_end_of_a_member_is_a_step` |
+| Where no set is available, nobody else is there | A member that has no set of its own is still not alone | `pl5_a_member_is_never_alone` |
+
+**How it is checked.** In an async body the search keeps, with each state, the one in which the turn began, so that what a task does between two awaits
+is one step for the others. A member that goes in and comes out in one turn is never seen inside. The turns of all threads are found together with the
+summaries: a body that waits is walked again when they grow. A body is entered once for each state and for who else can have turns there. A `run`
+is entered alone.
+
+**What is lost** by it is in section 7.9 of the core. Nobody counts the members of a set, so a control that is spawned once is taken for two, and a member is
+taken to begin at the `spawn`. The tests have a program for each, which holds and is refused.
+
+**Tests.** The programs of `policy_tasks.rs` are run in every way: each answer of the host, each order of the turns and of the completions, and a cancellation at
+each turn, up to fourteen choices with more than one way. No run of an accepted program is stuck. Where one is refused, a run is stuck for the very reason that
+the refusal gives, but for three programs that hold and one in which every run is stuck earlier. The certificate of each accepted program validates in
+memory and as text, and none of its entries can be left out. `policy_certificates.rs` has a text with tasks that was written by hand, and eighteen changes to it are
+refused. The runs of `policy_runs.rs` that a policy with tasks stops are refused by [PL6] now, where the checker had no rule before.
+
+**The campaign** of section 16.672 takes controls with tasks too, and where a program has a control that spawns it takes one three times in four.

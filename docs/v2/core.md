@@ -311,8 +311,8 @@ resource R keeps p` puts it in force for each `R` that the host makes.
 Policies stand in no expression and in no statement. Section 6.13 says what
 they mean and section 7.9 how they are checked. The crate reads them since
 25 December 2026 ([W19] to [W21]), and its oracle has section 6.13. Its checker
-has [PL1] to [PL4] and [PL6], and refuses by name a program that needs [PL5] or
-[PL7] ([oracle](oracle.md), sections 16.667 to 16.670).
+has [PL1] to [PL6] since the day after, and refuses by name a program that needs
+[PL7] ([oracle](oracle.md), sections 16.667 to 16.670 and 16.677).
 
 The forms with `async`, `await`, `run`, `spawn`, `cancel`, `tasks` and `count`
 belong to tasks (sections 6.12 and 7.8). `await next` takes the name of a task
@@ -2573,28 +2573,63 @@ them.
 - **[PL4] Boundaries.** The contingency of a boundary begins in the states in
   which the statements of its `B₁` may fault. `supervise b` has a summary as a
   call has, with `fault` and with one way to go on.
-- **[PL5] Tasks.** The **threads** under `f` in a run are the one that begins
-  there, and each control that is spawned by one of them. While a thread `t`
-  waits, others may have turns. `J(t)` is the least reflexive and transitive
-  relation on `Q` that has:
-  - `(q, q′)`, where an operation of the host that another thread awaits
-    completes and leads from `q` to `q′`;
-  - `(q, q′)`, where a turn of another thread begins in `q`, and ends in `q′`
-    at its next `await` or with the thread, in whichever way.
+- **[PL5] Tasks.** The **threads** under `f` are the one that begins there, the
+  root of each run, and each control that is spawned; the last are called
+  spawned threads. While a thread waits at an `await`, others may have turns.
+  What one thread does in a turn is one step for the others, since nothing
+  interrupts it ([E-Turn]).
 
-  "Another" is every thread but `t`, and `t` too where it is spawned, since a
-  set can have several members of one control. An `await` that `t` reaches in
-  `q` completes in a state `q₁` with `(q, q₁) ∈ J(t)`, and `t` goes on in a state
-  `q₂` with `(δ(q₁, ω, a), q₂) ∈ J(t)`. A control that is awaited or spawned has
-  its first statement in a state that `J` allows from the one in which it was
-  named, and the fault of a member arrives at an `await` ([TK5]) in such a
-  state too. Where no task set is available, here or in a body that waits for
-  this one, `J` is the identity. That is the entailment of [TK5], asked of
-  every set.
+  *Turns.* In an async body the formulas of [PL1] are for pairs `(s, q)`: the
+  policy may be in `q`, in a turn that began in `s`. A step changes `q`. A
+  call and a `run` leave `s` as it is. Two relations on `Q` say what threads
+  do, `Wₛ` for the spawned ones and `Wᵣ` for the others. The relation of a
+  thread has
 
-  The states in which turns begin depend on `J` and the summaries too, and all
-  of them together are the least family that these rules give. No order of
-  turns is listed.
+  - `(s, q)`, where one of its turns ends in `q`: at an `await`, and for a
+    spawned thread at its end too, after the step of its control. A turn is
+    **cut** at a `spawn` and at the supervision of an async boundary. It
+    counts as ended there, and what follows as a turn that begins in `q`;
+  - `(q, q′)`, where the host completes an operation that it awaits, in `q`,
+    and the step leads to `q′`.
+
+  *Others.* `J(t)` says where others may lead the policy while `t` waits.
+  For a spawned thread it is `J*`, the least reflexive and transitive relation
+  that has `Wₛ` and `Wᵣ`: its own turns are there too, since a set can have
+  several members of one control. For any other thread it is the least one
+  that has `Wₛ`, since no two of these have turns in one run. It is the
+  identity, and the relations get nothing, where nobody else is there: `t` is
+  not spawned, and no task set is available at the `await`, in its body or in
+  one that waits for this body. That is the entailment of [TK5], asked of every
+  set. A run is entered alone, since the tasks around it stand still.
+
+  *Waiting.* An `await` that is reached in `(s, q)` ends the turn.
+  - An operation `ω` of the host completes with `a` in a state `q₁` with
+    `(q, q₁) ∈ J(t)`, and `t` goes on in `(q₂, q₂)` for each `q₂` with
+    `(δ(q₁, ω, a), q₂) ∈ J(t)`. `take` and `next` are no step, and `t` goes on in
+    `(q₁, q₁)`.
+  - A defined control `g` has its first statement in `(q₁, q₁)`. Its summary has
+    a pair for each way in which it ends, and its exit passes no turn: where it
+    exits with `a` in `(s′, q″)`, `t` goes on in `(s′, δ(q″, g, a))`. A silent `g`
+    exits in `(q₁, q₁)`.
+  - `await first` completes in `q₁` as one of its operands does. With its own
+    `cancelled`, each operation of the host among them takes the step of
+    `cancelled` there, in written order, and no turn passes between two.
+  - The work of an async boundary begins in `(q, q)`, and ends as an awaited
+    control does. Its contingency runs in the turn in which the work faulted.
+
+  *Members.* A control `h` that is spawned in the state `q` has its first
+  statement in `(q₁, q₁)` with `(q, q₁) ∈ J*`. Where it ends in `(s′, q″)` with `a`,
+  or by a fault, the step of `h` leads from `q″` to `δ(q″, h, a)`.
+
+  *Faults of members.* On the histories on which a set is available whose
+  producer `faults` ([TK5]), an `await`, or the supervision of an async
+  boundary, that is reached in `q` can end in a fault, in `(q₁, q₁)` with
+  `(q, q₁) ∈ J*`. It is `J*` for every thread: what `t` awaits may have had turns
+  of its own before the fault, or the host may have completed it.
+
+  The relations, the states in which bodies begin and the summaries depend on
+  each other. All of them together are the least family that these rules give.
+  No order of turns is listed.
 - **[PL6] Obligations.** Each is an entailment by [N1], in each body that
   runs under `f`, for the states in which a call or a turn can begin it:
   - where `v` begins at statement `i` and the state `q` has the line `v → ⊥`:
@@ -2602,7 +2637,8 @@ them.
   - where `v` begins at statement `i` in a state `q` and may complete with `a` in
     a state `q₁` with `δ(q₁, v, a) = ⊥`: `Θ ⊨ ¬(Rᵢ(q) ∧ d.a)`. The two states
     differ where `v` is a control that has steps of its own, and where others
-    have had turns;
+    have had turns. A `spawn` has no site, and for each way in which the
+    member may end so it is `Θ ⊨ ¬Rᵢ(q)`;
   - for `■ → ⊥` and `■ a → ⊥` in a state `q`: `Θ ⊨ ¬Rᵢ(q)` at each exit of `f`, or
     at each exit with `a`.
 
@@ -2640,8 +2676,10 @@ value of a loop parameter to the state from one iteration to the next
 ([PL3]). A summary does not say on which arguments or values an alternative
 and a state go together, and that of a silent control has each alternative of
 the contract, although the body may never exit with one ([PL2]). And what
-others may do is taken in any number and any order ([PL5]). A policy can therefore be refused although
-every run respects it. The other direction is the claim of section 8: no
+others may do is taken in any number and any order: nobody counts the members
+of a set, a silent async body is taken to wait, and a member is taken to begin
+at the `spawn`, although the turn goes on after it ([PL5]). A policy can
+therefore be refused although every run respects it. The other direction is the claim of section 8: no
 policy that is accepted is broken.
 
 ## 8. Claims
@@ -2724,7 +2762,8 @@ scope at statement `i` to the checker's state there:
   host has started, or is in the care of a boundary, or is in the payload of
   a member that is done.
 - **Policies.** At statement `i` of an activation, each policy that sees it is in
-  a state `q` for which the history satisfies `Lᵢ(q)`.
+  a state `q` for which the history satisfies `Lᵢ(q)`, and in an async body
+  `Lᵢ(s, q)` with a state `s` in which it was in this turn.
 - **Structure.** Every task that is not a root is a member of a set held by an
   available slot of a scope of its owner task, and the owner task is at an
   `await` whenever a member has the turn.
@@ -2891,10 +2930,9 @@ first` ([E-First], [W18], [TK9]) since 16 December 2026, the third.
 
 Phase 6 began on 25 December 2026 with policies ([W19] to [W21], sections 6.13
 and 7.9). The crate reads them, the oracle holds them, and the checker has the
-rules for a policy of a control without tasks, and a certificate for it
-(oracle, sections 16.667 to 16.671). The order in which they are built is that of the
-[proposal](behavior-proposal.md), section 9: these first, then [PL5], then
-[PL7].
+rules for a policy of a control, with tasks or without, and a certificate for it
+(oracle, sections 16.667 to 16.671 and 16.677). The order in which they are built is that of the
+[proposal](behavior-proposal.md), section 9: [PL7] is next.
 
 ## 11. Choices made in this draft
 
@@ -3378,3 +3416,4 @@ and what asked for it:
 | 25 December 2026 | [E-Watch] says that the policy of a resource sees the completion that closes the resource, and the `cancelled` that comes with its release, and that a defined control in which it was closed ends after the policy. A resource among the arguments of the entry begins in the first state. | The oracle (16.669): the clause said that the state ends with the resource, and not whether the step that ends it is seen. [PL7] reads it so for a resource that the operation returns. |
 | 25 December 2026 | [PL2] reads the summary of a control in which nothing is a step of the policy from its signature, and says so of a named boundary. [PL1] says that a decision on a captured outcome implies the hidden atom where the capture is seen, and nothing of an exit with one: `forward` expands to such a decision. | The checker (oracle 16.670). The bodies of controls that a policy has nothing to do with would have been checked again for each state, and a change in one could have moved a verdict on its callers that no signature shows ([T5]). |
 | 25 December 2026 | [PL1] says that the part of a condition that names no payload holds under the hidden atom of its alternative from the capture on. | A sample of the policies that were refused though no run broke them (oracle 16.674). Before the outcome was decided, an alternative that its own condition excludes was counted as possible after a capture, and not after a decision. |
+| 26 December 2026 | [PL5] is written anew. It has pairs of states, so that a turn is one step for others; the relations `Wₛ` and `Wᵣ` in place of one for each thread; the end of a member as the step of its control, with an obligation at the `spawn` ([PL6]); a cut at a `spawn` and at the supervision of an async boundary; and `J*` for the fault of a member. | Read again before it was built, against [E-Turn], [E-MemberFault] and [E-Step], the first version accepted policies that a run breaks. It began a member as if the turn that spawned it had ended there. It let the fault of a member arrive in a state that others made, and the control that the owner awaits had made another. It did not say that the end of a member is a step, nor that a member is never alone. A test has a run for each (oracle 16.677). |

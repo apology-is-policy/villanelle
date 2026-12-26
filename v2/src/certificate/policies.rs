@@ -7,8 +7,8 @@
 use super::{Body, Cursor, Reader, known, on_line, quote};
 use crate::bdd::Formula;
 use crate::skeleton::{
-    Act, Beginning, Enters, Machine, MachineState, Policed, PolicyProof, Skeleton, States, Step,
-    Summary, Table,
+    Act, Around, At, Beginning, Enters, Machine, MachineState, Operand, Others, Policed,
+    PolicyProof, Skeleton, States, Step, Summary, Table,
 };
 use crate::typed::{PolicyEvent, PolicyRule, PolicyTarget, StateId};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -17,11 +17,20 @@ use std::fmt::Write as _;
 // Part 1. Writing.
 
 /// The formulas that the policies have in the body at this position: the
-/// guards of its skeletons, and what the tables say of its loops.
+/// guards of its skeletons, what is said of its task sets, and what the
+/// tables say of its loops.
 pub(super) fn formulas(policed: &Policed, position: usize) -> Vec<Formula> {
     let mut out = Vec::new();
     for (_, skeleton) in skeletons_of(policed, position) {
-        out.extend(skeleton.blocks.iter().flatten().map(|step| step.guard));
+        for step in skeleton.blocks.iter().flatten() {
+            out.push(step.guard);
+            let around = match &step.act {
+                Act::Await { around, .. } | Act::First { around, .. } => Some(around),
+                Act::Supervise { around, .. } => around.as_ref(),
+                _ => None,
+            };
+            out.extend(around.into_iter().flat_map(|sets| [sets.sets, sets.faults]));
+        }
     }
     let tables = policed.proofs.iter().map(|proof| &proof.table);
     for beginning in tables.flat_map(|table| &table.beginnings) {
@@ -62,6 +71,34 @@ fn faults_text(faults: bool) -> &'static str {
     if faults { "faults" } else { "sure" }
 }
 
+fn around_text(around: &Around) -> String {
+    format!("n{} n{}", around.sets, around.faults)
+}
+
+fn operand_text(operand: &Operand) -> String {
+    let event = operand.event.map_or_else(|| "-".to_string(), event_text);
+    let atoms = operand.atoms.iter();
+    let atoms = atoms.map(|atom| atom.map_or_else(|| "-".to_string(), |atom| format!("h{atom}")));
+    let atoms: Vec<String> = atoms.collect();
+    let faults = faults_text(operand.faults);
+    format!("{event} [{}] {faults}", atoms.join(" "))
+}
+
+/// The words for a body that is not alone.
+const OTHERS: [(&str, Others); 2] = [
+    ("with-spawned", Others::Spawned),
+    ("with-anyone", Others::Anyone),
+];
+
+/// `q1`, and `q0>q1` in a turn that began in another state.
+fn at_text(at: &At) -> String {
+    if at.since == at.now {
+        format!("q{}", at.now)
+    } else {
+        format!("q{}>q{}", at.since, at.now)
+    }
+}
+
 pub(super) fn write_skeletons(out: &mut String, policed: &Policed, position: usize) {
     for (number, skeleton) in skeletons_of(policed, position) {
         let kind = if skeleton.is_boundary {
@@ -84,13 +121,42 @@ pub(super) fn write_skeletons(out: &mut String, policed: &Policed, position: usi
                             format!("{} {atoms} {}", enters_text(enters), faults_text(*faults));
                         ("run", rest)
                     }
+                    Act::Await {
+                        enters,
+                        atoms,
+                        faults,
+                        around,
+                    } => {
+                        let (enters, atoms) = (enters_text(enters), atoms_text(atoms));
+                        let faults = faults_text(*faults);
+                        let around = around_text(around);
+                        ("await", format!("{enters} {atoms} {faults} {around}"))
+                    }
+                    Act::First {
+                        operands,
+                        cancelled,
+                        around,
+                    } => {
+                        let operands: Vec<String> = operands.iter().map(operand_text).collect();
+                        let operands = operands.join(" ");
+                        let around = around_text(around);
+                        ("first", format!("[{operands}] h{cancelled} {around}"))
+                    }
+                    Act::Spawn(enters) => ("spawn", enters_text(enters)),
                     Act::Supervise {
                         work,
                         contingency,
                         faults,
+                        around,
                     } => {
                         let rest = format!("s{work} s{contingency} {}", faults_text(*faults));
-                        ("supervise", rest)
+                        match around {
+                            Some(around) => {
+                                let around = around_text(around);
+                                ("supervise-async", format!("{rest} {around}"))
+                            }
+                            None => ("supervise", rest),
+                        }
                     }
                     Act::Loop { block, inside } => {
                         ("loop", format!("{block} {}", atoms_text(inside)))
@@ -104,10 +170,6 @@ pub(super) fn write_skeletons(out: &mut String, policed: &Policed, position: usi
                     Act::Fault => ("fault", String::new()),
                     Act::End => ("terminate", String::new()),
                     Act::Never => ("never", String::new()),
-                    Act::Task(named) => {
-                        let named: Vec<String> = named.iter().map(enters_text).collect();
-                        ("task", format!("[{}]", named.join(" ")))
-                    }
                 };
                 let step = format!(" {word} {line} n{guard} {rest}");
                 let _ = writeln!(out, "{}", step.trim_end());
@@ -148,25 +210,35 @@ pub(super) fn write_proofs(out: &mut String, policed: &Policed) {
                 let _ = writeln!(out, " no-exit {alternative}");
             }
         }
+        let turns = &table.turns;
+        for (whose, turns) in [("spawned", &turns.spawned), ("roots", &turns.roots)] {
+            for (begins, ends) in turns {
+                let _ = writeln!(out, "turn {whose} q{begins} q{ends}");
+            }
+        }
         for body in &table.silent {
             let _ = writeln!(out, "silent s{body}");
         }
         for beginning in &table.beginnings {
-            let _ = writeln!(out, "begin s{} q{}", beginning.body, beginning.state);
+            let _ = write!(out, "begin s{}", beginning.body);
+            for (word, _) in OTHERS.iter().filter(|(_, one)| *one == beginning.others) {
+                let _ = write!(out, " {word}");
+            }
+            let _ = writeln!(out, " q{}", beginning.state);
             for (block, head) in &beginning.heads {
-                for (state, histories) in head {
-                    let _ = writeln!(out, " head {block} q{state} n{histories}");
+                for (at, histories) in head {
+                    let _ = writeln!(out, " head {block} {} n{histories}", at_text(at));
                 }
             }
             let Summary { exits, on, faults } = &beginning.summary;
-            for (alternative, state) in exits {
-                let _ = writeln!(out, " exits {alternative} q{state}");
+            for (alternative, at) in exits {
+                let _ = writeln!(out, " exits {alternative} {}", at_text(at));
             }
-            for state in on {
-                let _ = writeln!(out, " goes-on q{state}");
+            for at in on {
+                let _ = writeln!(out, " goes-on {}", at_text(at));
             }
-            for state in faults {
-                let _ = writeln!(out, " faults q{state}");
+            for at in faults {
+                let _ = writeln!(out, " faults {}", at_text(at));
             }
         }
         out.push_str("end\n");
@@ -280,6 +352,42 @@ impl Cursor<'_> {
         self.named('q')
     }
 
+    fn at_state(&mut self) -> Result<At, String> {
+        let word = self.word()?;
+        let state = |word: &str| word.strip_prefix('q').and_then(super::digits);
+        let at = match word.split_once('>') {
+            Some((since, now)) => state(since).zip(state(now)),
+            None => state(word).map(|now| (now, now)),
+        };
+        let (since, now) = at.ok_or_else(|| format!("`{word}` is not a state in a turn"))?;
+        Ok(At { since, now })
+    }
+
+    /// Who else has turns, where the line says it.
+    fn others(&mut self) -> Others {
+        let told = OTHERS.into_iter().find(|(word, _)| self.next_is(word));
+        let Some((_, others)) = told else {
+            return Others::Nobody;
+        };
+        self.at += 1;
+        others
+    }
+
+    fn around(&mut self, nodes: &Nodes) -> Result<Around, String> {
+        Ok(Around {
+            sets: known(nodes, self.named('n')?)?,
+            faults: known(nodes, self.named('n')?)?,
+        })
+    }
+
+    fn operand(&mut self) -> Result<Operand, String> {
+        Ok(Operand {
+            event: self.unless("-", Self::event)?,
+            atoms: self.items(|line| line.unless("-", |line| line.named('h')))?,
+            faults: self.one_of("faults", "sure")?,
+        })
+    }
+
     fn step(&mut self, word: &str, nodes: &Nodes) -> Result<Step, String> {
         let line = self.count()?;
         let line = u32::try_from(line).map_err(|_| format!("`{line}` is not a line"))?;
@@ -290,10 +398,26 @@ impl Cursor<'_> {
                 atoms: self.atoms()?,
                 faults: self.one_of("faults", "sure")?,
             },
-            "supervise" => Act::Supervise {
+            "await" => Act::Await {
+                enters: self.enters()?,
+                atoms: self.atoms()?,
+                faults: self.one_of("faults", "sure")?,
+                around: self.around(nodes)?,
+            },
+            "first" => Act::First {
+                operands: self.items(Self::operand)?,
+                cancelled: self.named('h')?,
+                around: self.around(nodes)?,
+            },
+            "spawn" => Act::Spawn(self.enters()?),
+            "supervise" | "supervise-async" => Act::Supervise {
                 work: self.named('s')?,
                 contingency: self.named('s')?,
                 faults: self.one_of("faults", "sure")?,
+                around: match word {
+                    "supervise" => None,
+                    _ => Some(self.around(nodes)?),
+                },
             },
             "loop" => Act::Loop {
                 block: self.count()?,
@@ -309,7 +433,6 @@ impl Cursor<'_> {
             "fault" => Act::Fault,
             "terminate" => Act::End,
             "never" => Act::Never,
-            "task" => Act::Task(self.items(Self::enters)?),
             other => return Err(format!("`{other}` is not a step of a skeleton")),
         };
         Ok(Step { line, guard, act })
@@ -444,6 +567,16 @@ fn proof_line(
                 return twice();
             }
         }
+        "turn" => {
+            let turns = if line.one_of("spawned", "roots")? {
+                &mut table.turns.spawned
+            } else {
+                &mut table.turns.roots
+            };
+            if !turns.insert((line.state()?, line.state()?)) {
+                return twice();
+            }
+        }
         "silent" => {
             if !table.silent.insert(line.named('s')?) {
                 return twice();
@@ -451,6 +584,7 @@ fn proof_line(
         }
         "begin" => table.beginnings.push(Beginning {
             body: line.named('s')?,
+            others: line.others(),
             state: line.state()?,
             heads: BTreeMap::new(),
             summary: Summary::default(),
@@ -461,19 +595,19 @@ fn proof_line(
             };
             let summary = &mut beginning.summary;
             let is_new = match word {
-                "exits" => summary.exits.insert((line.count()?, line.state()?)),
-                "goes-on" => summary.on.insert(line.state()?),
-                "faults" => summary.faults.insert(line.state()?),
+                "exits" => summary.exits.insert((line.count()?, line.at_state()?)),
+                "goes-on" => summary.on.insert(line.at_state()?),
+                "faults" => summary.faults.insert(line.at_state()?),
                 _ => {
                     let head = beginning.heads.entry(line.count()?).or_default();
-                    let state = line.state()?;
+                    let at = line.at_state()?;
                     let body = programs.open.skeletons.get(&beginning.body);
                     let nodes = body.and_then(|body| programs.nodes.get(&body.tables));
                     let Some(nodes) = nodes else {
                         return Err(format!("there is no skeleton s{}", beginning.body));
                     };
                     let histories = known(nodes, line.named('n')?)?;
-                    head.insert(state, histories).is_none()
+                    head.insert(at, histories).is_none()
                 }
             };
             if !is_new {

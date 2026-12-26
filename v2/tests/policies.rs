@@ -561,52 +561,18 @@ fn an_expanded_program_has_no_policy() {
     assert!(read(&source).has_policies_in_force());
 }
 
-/// The checker has no rule for the policy of a resource yet, nor for tasks
-/// under a policy, and refuses a program that needs one by its name. The oracle
-/// holds both (`policy_runs.rs`).
+/// The checker has no rule for the policy of a resource yet, and refuses a
+/// program that needs one by its name. The oracle holds it (`policy_runs.rs`).
 #[test]
 fn a_policy_without_a_rule_is_refused_by_name() {
     let kept = "`wire` keeps the policy `p`, and the checker has no rule for the policies of resources yet";
-    let tasks = "the policy `p` of `f` is checked here, and the checker has no rule for tasks under a policy yet";
-    let in_task = |form: &str| {
-        format!(
-            "async control job() ■ {{ok}}
-  ⊤ ▷ ■ ok
-{form}
-policy p {{ on {{}} }}
-require f satisfies p"
-        )
-    };
-    for (clause, refusal, rest) in [
-        (
-            "PL7",
-            kept,
-            "policy p(w: wire) { on {} } extern resource wire keeps p".to_string(),
-        ),
-        (
-            "PL5",
-            tasks,
-            in_task("async control f() ■ {ok}\n  ⊤ ▷ d : Δ await job() ▸ ok\n  ⊤ ▷ ■ ok"),
-        ),
-        (
-            "PL5",
-            tasks,
-            in_task("control f() ■ {ok}\n  ⊤ ▷ d : Δ run job() ▸ ok\n  ⊤ ▷ ■ ok"),
-        ),
-    ] {
-        let program = read(&format!("{HOST}{rest}\n"));
-        assert!(program.has_policies_in_force(), "{rest}");
-        let error = check::check(&program).expect_err("no rule");
-        assert_eq!((error.clause, error.message.as_str()), (clause, refusal));
-        let error = match check::check_each(&program) {
-            Err(error) => error,
-            Ok(verdicts) => {
-                let refused = verdicts.into_iter().find(|(name, _)| name == "f");
-                refused.and_then(|(_, error)| error).expect("a verdict")
-            }
-        };
-        assert_eq!((error.clause, error.message.as_str()), (clause, refusal));
-    }
+    let rest = "policy p(w: wire) { on {} } extern resource wire keeps p";
+    let program = read(&format!("{HOST}{rest}\n"));
+    assert!(program.has_policies_in_force(), "{rest}");
+    let error = check::check(&program).expect_err("no rule");
+    assert_eq!((error.clause, error.message.as_str()), ("PL7", kept));
+    let error = check::check_each(&program).expect_err("no rule");
+    assert_eq!((error.clause, error.message.as_str()), ("PL7", kept));
 }
 
 /// A policy that nothing requires or keeps asks nothing.

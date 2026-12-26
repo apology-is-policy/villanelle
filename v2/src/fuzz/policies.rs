@@ -38,10 +38,11 @@ const STRICTER: usize = 4;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Counts {
     /// The programs with a control that a policy was required of, and those
-    /// without one: a control with no task in its own body, and an operation
-    /// under it that a policy can name.
+    /// without one: a control with an operation under it that a policy can
+    /// name. And the programs in which a task is spawned under that control.
     pub programs: u64,
     pub without: u64,
+    pub spawning: u64,
     /// The policies that the checker was asked about.
     pub policies: u64,
     /// Those that a run breaks. The checker refused each.
@@ -58,11 +59,15 @@ pub struct Counts {
     pub last_accepted: u64,
     pub last_refused: u64,
     pub last_refused_broken: u64,
-    /// Those that meet a task, for which the checker has no rule yet, and
-    /// those accepted although a task runs under the control: nothing in it is
-    /// a step.
-    pub tasks: u64,
+    /// The policies with which others can have turns while a body waits
+    /// ([PL5]): those accepted whose table has a turn of a spawned thread, and
+    /// the turns that the tables have. And of all policies of a control under
+    /// which a task runs, how many are accepted, and refused though no first
+    /// run breaks them.
+    pub accepted_among_others: u64,
+    pub turns: u64,
     pub accepted_with_tasks: u64,
+    pub refused_with_tasks: u64,
     /// The search gave no verdict.
     pub limited: u64,
     /// The runs of the oracle under a policy, and those in which an operation
@@ -109,8 +114,9 @@ struct Drawn {
     control: String,
     events: Vec<Event>,
     states: Vec<State>,
-    /// Whether a task runs under the control.
+    /// Whether a task runs under the control, and whether one is spawned.
     tasks: bool,
+    spawns: bool,
 }
 
 /// What runs under a control.
@@ -120,32 +126,14 @@ struct Under {
     boundaries: BTreeSet<usize>,
     emits: bool,
     tasks: bool,
-    /// Whether a task is in the body of the control itself.
-    own_tasks: bool,
+    /// Whether a task is spawned there.
+    spawns: bool,
 }
 
 impl Under {
     fn of(program: &Program, control: ControlId) -> Self {
         let mut under = Self::default();
         under.enter(program, control);
-        let body = program.controls[control].body.iter();
-        let blocks = body.flat_map(|body| &body.bodies);
-        let mut statements = blocks.flat_map(|block| &block.statements);
-        under.own_tasks = statements.any(|statement| match &statement.command {
-            Command::First { .. } | Command::Spawn { .. } | Command::Cancel { .. } => true,
-            Command::Supervise { boundary, .. } => program.boundaries[*boundary].is_async,
-            Command::Decide {
-                op_kind: operation, ..
-            }
-            | Command::Capture { operation, .. } => matches!(
-                operation,
-                Operation::AwaitControl(_)
-                    | Operation::RunControl(_)
-                    | Operation::AwaitNext(..)
-                    | Operation::AwaitTake { .. }
-            ),
-            _ => false,
-        });
         under
     }
 
@@ -194,6 +182,7 @@ impl Under {
                 }
                 Command::Spawn { control, .. } => {
                     self.tasks = true;
+                    self.spawns = true;
                     self.control(program, *control);
                 }
                 Command::Cancel { .. } => self.tasks = true,
@@ -248,15 +237,20 @@ impl Drawn {
             if control.body.is_none() || control.takes_callable() {
                 continue;
             }
-            // One with a task in its own body is refused whatever the policy
-            // says ([PL5]).
             let under = Under::of(&closed, id);
-            if !under.own_tasks && (under.emits || !under.controls.is_empty()) {
+            if under.emits || !under.controls.is_empty() {
                 candidates.push((id, under));
             }
         }
         if candidates.is_empty() {
             return None;
+        }
+        // Few controls have members, and what others do in their turns is seen
+        // under them alone: three times in four one of them is taken where
+        // there is one.
+        let spawns = |(_, under): &(ControlId, Under)| under.spawns;
+        if candidates.iter().any(spawns) && rng.chance(3, 4) {
+            candidates.retain(spawns);
         }
         let (control, under) = candidates.swap_remove(rng.index(candidates.len()));
         // An instance of a control with callable parameters goes by the name
@@ -294,6 +288,7 @@ impl Drawn {
             events,
             states: Vec::new(),
             tasks: under.tasks,
+            spawns: under.spawns,
         };
         let count = 2 + rng.index(3);
         let exits = &program.controls[control].contract;
@@ -463,6 +458,9 @@ impl Drawn {
 /// What the checker found of a policy that it accepts.
 #[derive(Clone, Copy, Default)]
 struct Found {
+    /// Whether a body waits beside a thread whose turns are steps.
+    others: bool,
+    turns: u64,
     entered: u64,
     silent: u64,
     loops: u64,
@@ -481,6 +479,9 @@ fn certified(checked: &CheckedProgram) -> Result<Found, String> {
     }
     let mut found = Found::default();
     for proof in &checked.policies.proofs {
+        let turns = &proof.table.turns;
+        found.others |= !turns.spawned.is_empty();
+        found.turns += (turns.spawned.len() + turns.roots.len()) as u64;
         let begins = &proof.table.beginnings;
         found.entered += begins.len() as u64 - 1;
         found.silent += proof.table.silent.len() as u64;
@@ -580,10 +581,6 @@ impl Subject<'_> {
             Checked::Accepted => false,
             Checked::Rejected(message) => match refusal.map(|refusal| refusal.clause) {
                 Some("PL6") => true,
-                Some("PL5") if drawn.tasks => {
-                    counts.tasks += 1;
-                    return Ok(());
-                }
                 _ => return Err(of(("rejected", message))),
             },
             Checked::Limited(_) => {
@@ -613,6 +610,7 @@ impl Subject<'_> {
             let is_broken = u64::from(further.is_some());
             counts.refused += 1;
             counts.refused_broken += is_broken;
+            counts.refused_with_tasks += u64::from(drawn.tasks);
             if is_last {
                 counts.last_refused += 1;
                 counts.last_refused_broken += is_broken;
@@ -627,6 +625,8 @@ impl Subject<'_> {
         counts.accepted_with_tasks += u64::from(drawn.tasks);
         counts.last_accepted += u64::from(is_last);
         let found = found.expect("what the check found");
+        counts.accepted_among_others += u64::from(found.others);
+        counts.turns += found.turns;
         counts.entered += found.entered;
         counts.silent += found.silent;
         counts.loops += found.loops;
@@ -711,6 +711,7 @@ pub(super) fn try_seed(seed: u64, options: &Options, report: &mut Report) {
         return;
     };
     report.policies.programs += 1;
+    report.policies.spawning += u64::from(drawn.spawns);
     let subject = Subject {
         seed,
         options,
@@ -736,11 +737,13 @@ pub(super) fn try_seed(seed: u64, options: &Options, report: &mut Report) {
 impl Counts {
     pub(super) fn summary(&self) -> String {
         format!(
-            "{} programs with a policy, {} without a control for one, {} runs under a policy ({} with a fault of the host)\n\
-             {} policies: {} broken by a run and refused, {} accepted ({} of them forbid something, and a task runs under {}), {} refused that no first run breaks ({} of them broken by a further run), {} refused for a task, {} without a verdict\n\
+            "{} programs with a policy ({} of a control that spawns), {} without a control for one, {} runs under a policy ({} with a fault of the host)\n\
+             {} policies: {} broken by a run and refused, {} accepted ({} of them forbid something, and a task runs under {}), {} refused that no first run breaks ({} of them broken by a further run, and a task runs under {}), {} without a verdict\n\
              of the policies weakened until every first run keeps them, {} accepted and {} refused ({} of them broken by a further run)\n\
-             the accepted ones enter {} bodies, {} silent ones, {} loops and {} lexical boundaries\n",
+             the accepted ones enter {} bodies, {} silent ones, {} loops and {} lexical boundaries\n\
+             in {} of the accepted ones a spawned thread takes steps, and the tables have {} turns\n",
             self.programs,
+            self.spawning,
             self.without,
             self.runs,
             self.host_faults,
@@ -751,7 +754,7 @@ impl Counts {
             self.accepted_with_tasks,
             self.refused,
             self.refused_broken,
-            self.tasks,
+            self.refused_with_tasks,
             self.limited,
             self.last_accepted,
             self.last_refused,
@@ -759,7 +762,9 @@ impl Counts {
             self.entered,
             self.silent,
             self.loops,
-            self.boundaries
+            self.boundaries,
+            self.accepted_among_others,
+            self.turns
         )
     }
 }

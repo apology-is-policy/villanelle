@@ -53,12 +53,9 @@ fn breaks(force: &str, code: &str, run: &str, end: &str, clause: &str, at: &str,
         panic!("refused without a policy: {error}\n{code}");
     }
     let error = verdict(force, code).expect_err("a run breaks the policy");
-    // Two rules are not written yet, and the refusal says so ([PL5], [PL7]).
-    let has_tasks = ["await ", "run ", "spawn "].iter();
+    // One rule is not written yet, and the refusal says so ([PL7]).
     let expected = if force.starts_with("keeps ") {
         "PL7"
-    } else if error.clause == "PL5" && has_tasks.clone().any(|form| code.contains(form)) {
-        "PL5"
     } else {
         "PL6"
     };

@@ -38,7 +38,7 @@ use crate::facts::{
 };
 use crate::int::Int;
 use crate::kernel::{Kernel, Query, validate_policies};
-use crate::skeleton::Policed;
+use crate::skeleton::{Around, Policed};
 use crate::terms::{FloatOp, OperationSymbol, ParameterSymbol};
 use crate::typed::{
     Alternative, Arithmetic, Arm, BodyId, BorrowMode, BoundaryDef, BoundaryId, BuiltinOp, Callee,
@@ -3514,6 +3514,8 @@ struct BodyChecker<'a> {
     available_sets: BTreeMap<(BodyId, usize), BTreeMap<VarId, Formula>>,
     /// Recorded visible variables at `(BodyId, stmt_idx)` for Pass 2 counterexamples.
     stmt_visible: BTreeMap<(BodyId, usize), VisibleVars>,
+    /// What the sets in scope say at each `await` ([PL5]).
+    around: BTreeMap<StatementPlace, Around>,
     /// Recorded fallthrough `live` at end of lexical boundary `B₁` for Pass 2.
     boundary_fallthrough_live: BTreeMap<BodyId, Formula>,
     /// Entry availability snapshot `D(v) ∧ ¬M(v)` per loop body ([O6]).
@@ -3596,6 +3598,7 @@ impl<'a> BodyChecker<'a> {
             let kept = policies::Kept {
                 site_atoms: self.site_atoms,
                 capture_atoms: self.capture_atoms,
+                around: self.around,
                 visible: self.stmt_visible,
             };
             certificates.kept.insert(certificates.bodies.len(), kept);
@@ -5555,17 +5558,24 @@ impl<'a> BodyChecker<'a> {
     /// [TK5]: the histories of a statement on which a member's fault can
     /// arrive: a set whose producer permits `faults` is available.
     fn member_fault_histories(&mut self, reach: Formula) -> Formula {
+        let any = self.available_sets(|producer| producer.faults);
+        self.solver.bdd.and(reach, any)
+    }
+
+    /// The histories on which a set in scope is available whose producer is
+    /// one of those asked for.
+    fn available_sets(&mut self, is_asked: impl Fn(&Control) -> bool) -> Formula {
         let mut any = bdd::FALSE;
         for var in 0..self.body.vars.len() {
             if let Type::Tasks(producer, _) = self.body.vars[var].ty
-                && self.program.controls[producer].faults
+                && is_asked(&self.program.controls[producer])
                 && self.active_scopes.contains(&self.body.vars[var].body)
             {
                 let available = self.avail(var);
                 any = self.solver.bdd.or(any, available);
             }
         }
-        self.solver.bdd.and(reach, any)
+        any
     }
 
     /// What every `await` asks: the task can be stopped there ([TK4]), and
@@ -5573,6 +5583,15 @@ impl<'a> BodyChecker<'a> {
     /// already counts ([TK5], [F1], [F2]).
     fn check_await(&mut self, at: &Point, callee_faults: bool) -> Result<(), Error> {
         self.check_stop(at)?;
+        if self.certificates.policed {
+            // [PL5]: who else can have a turn here, and whose fault can
+            // arrive.
+            let around = Around {
+                sets: self.available_sets(|_| true),
+                faults: self.available_sets(|producer| producer.faults),
+            };
+            self.around.insert(at.place, around);
+        }
         if !callee_faults {
             let arrives = self.member_fault_histories(at.reach);
             if arrives != bdd::FALSE {
@@ -8109,6 +8128,7 @@ fn check_boundary(
         stmt_r: BTreeMap::new(),
         available_sets: BTreeMap::new(),
         stmt_visible: BTreeMap::new(),
+        around: BTreeMap::new(),
         boundary_fallthrough_live: BTreeMap::new(),
         loop_entry_avail: BTreeMap::new(),
         active_scopes: vec![0],
@@ -8176,6 +8196,7 @@ fn check_boundary(
         stmt_r: BTreeMap::new(),
         available_sets: BTreeMap::new(),
         stmt_visible: BTreeMap::new(),
+        around: BTreeMap::new(),
         boundary_fallthrough_live: BTreeMap::new(),
         loop_entry_avail: BTreeMap::new(),
         active_scopes: vec![0],
@@ -8261,6 +8282,7 @@ fn check_control(
         stmt_r: BTreeMap::new(),
         available_sets: BTreeMap::new(),
         stmt_visible: BTreeMap::new(),
+        around: BTreeMap::new(),
         boundary_fallthrough_live: BTreeMap::new(),
         loop_entry_avail: BTreeMap::new(),
         active_scopes: vec![0],

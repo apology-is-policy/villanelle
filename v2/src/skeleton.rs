@@ -11,8 +11,32 @@ use crate::bdd::Formula;
 use crate::typed::{PolicyEvent, PolicyRule, StateId};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// For each state in which a policy may be, the histories on which it may.
-pub type States = BTreeMap<StateId, Formula>;
+/// Where a policy is within a turn ([PL5]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct At {
+    /// The state in which the turn began, or the part of it since a cut. In a
+    /// body that is not async this is the state in which the body began.
+    pub since: StateId,
+    pub now: StateId,
+}
+
+impl At {
+    /// Where a turn begins.
+    pub fn new(state: StateId) -> Self {
+        Self {
+            since: state,
+            now: state,
+        }
+    }
+
+    /// The same turn, in another state.
+    pub fn to(self, now: StateId) -> Self {
+        Self { now, ..self }
+    }
+}
+
+/// For each place in which a policy may be, the histories on which it may.
+pub type States = BTreeMap<At, Formula>;
 
 /// A body as a policy sees it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -47,11 +71,29 @@ pub enum Act {
         atoms: Vec<usize>,
         faults: bool,
     },
-    /// `supervise b`, for a boundary that is not async.
+    /// The task waits for an operation: one of the host, a control of the
+    /// program, or a member or a link, for which there is no line and no body.
+    Await {
+        enters: Enters,
+        atoms: Vec<usize>,
+        faults: bool,
+        around: Around,
+    },
+    /// `await first`, with its operands in their order and the atom of its own
+    /// `cancelled`.
+    First {
+        operands: Vec<Operand>,
+        cancelled: usize,
+        around: Around,
+    },
+    /// `spawn`. It has no alternatives.
+    Spawn(Enters),
+    /// `supervise b`. The turn can pass in an async boundary.
     Supervise {
         work: usize,
         contingency: usize,
         faults: bool,
+        around: Option<Around>,
     },
     /// A loop, with the history atoms of its body and of the blocks within.
     Loop {
@@ -72,9 +114,27 @@ pub enum Act {
     End,
     /// `⊥`.
     Never,
-    /// A statement of the tasks, with what it names. The rules for it ([PL5])
-    /// are not written yet, so a body that has one can only be silent.
-    Task(Vec<Enters>),
+}
+
+/// What the task sets of a body say at a statement where the turn can pass
+/// ([PL5]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Around {
+    /// The histories on which one of its sets is available.
+    pub sets: Formula,
+    /// Those on which one is whose members may fault ([TK5]).
+    pub faults: Formula,
+}
+
+/// An operand of `await first`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Operand {
+    /// The lines for an operation of the host, and nothing for another.
+    pub event: Option<PolicyEvent>,
+    /// The history atom of each alternative. The `cancelled` of an operation
+    /// of the host has none, since it is the one of the form.
+    pub atoms: Vec<Option<usize>>,
+    pub faults: bool,
 }
 
 /// What a statement runs.
@@ -102,9 +162,33 @@ pub struct MachineState {
     pub no_exit: BTreeSet<usize>,
 }
 
+/// Who else can have a turn while a body waits ([PL5]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Others {
+    /// Nobody. A body that is not async is here too, since no turn passes in
+    /// it.
+    Nobody,
+    /// Threads that were spawned. The body runs in the thread of the control
+    /// that the policy is required of, or in the root of a run.
+    Spawned,
+    /// Any thread. The body runs in one that was spawned.
+    Anyone,
+}
+
+/// The ways in which turns lead from one state to another ([PL5]). One that
+/// ends in the state in which it began is left out.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Turns {
+    /// Those of the threads that were spawned.
+    pub spawned: BTreeSet<(StateId, StateId)>,
+    /// Those of the others.
+    pub roots: BTreeSet<(StateId, StateId)>,
+}
+
 /// What the search finds for a policy.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Table {
+    pub turns: Turns,
     /// The bodies that are entered and have nothing that is a step ([PL2]).
     pub silent: BTreeSet<usize>,
     /// The other bodies that are entered, each with a state in which it can
@@ -115,6 +199,7 @@ pub struct Table {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Beginning {
     pub body: usize,
+    pub others: Others,
     pub state: StateId,
     /// `H` of each loop, by its block ([PL3]).
     pub heads: BTreeMap<usize, States>,
@@ -124,13 +209,13 @@ pub struct Beginning {
 }
 
 /// The ways in which a body can end when it begins in one state, each with
-/// the state in which it does ([PL2], [PL4]).
+/// where the policy is then ([PL2], [PL4], [PL5]).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Summary {
-    pub exits: BTreeSet<(usize, StateId)>,
+    pub exits: BTreeSet<(usize, At)>,
     /// Where a body of a named boundary ends by `terminate`.
-    pub on: BTreeSet<StateId>,
-    pub faults: BTreeSet<StateId>,
+    pub on: BTreeSet<At>,
+    pub faults: BTreeSet<At>,
 }
 
 /// The certificate of one policy of one control, but for the entailments,

@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 use villanelle_v2::bdd::{self, Bdd, Formula};
 use villanelle_v2::kernel::{Kernel, NESTED_BLOCKS, validate_policies};
-use villanelle_v2::skeleton::{Act, Skeleton, States};
+use villanelle_v2::skeleton::{Act, Skeleton, States, Table};
 use villanelle_v2::{certificate, check, load};
 
 /// `f` pings until it comes through, which opens the policy. Then it calls
@@ -236,17 +236,32 @@ fn the_kernel_refuses_a_table_that_a_rule_adds_to() {
         ),
         (
             " run 30 n1 c8 - [h0] sure",
-            " task 30 n1 [- - c9 -]",
+            " await 30 n1 c9 - [h0] sure n0 n0",
             "`quiet`:30: the body is not silent",
         ),
         (
             " run 30 n1 c8 - [h0] sure",
-            " task 30 n1 [- s1]",
+            " await 30 n1 - s1 [h0] sure n0 n0",
             "`quiet`:30: the body is not silent",
         ),
         (
             " run 30 n1 c8 - [h0] sure",
             " supervise 30 n1 s3 s4 sure",
+            "`quiet`:30: the body is not silent",
+        ),
+        (
+            " run 30 n1 c8 - [h0] sure",
+            " first 30 n1 [- [h1] sure c9 [h0 -] sure] h2 n0 n0",
+            "`quiet`:30: the body is not silent",
+        ),
+        (
+            " run 30 n1 c8 - [h0] sure",
+            " spawn 30 n1 c9 -",
+            "`quiet`:30: the body is not silent",
+        ),
+        (
+            " run 30 n1 c8 - [h0] sure",
+            " spawn 30 n1 - s1",
             "`quiet`:30: the body is not silent",
         ),
         (
@@ -305,15 +320,15 @@ silent s4
 silent s5
 begin s0 q0
 begin s1 q0
+ exits 0 q0>q1
  exits 0 q0
- exits 0 q1
+ faults q0>q1
  faults q0
- faults q1
 begin s2 q0
  goes-on q0
  faults q0
 begin s3 q0
- goes-on q1
+ goes-on q0>q1
 end
 "#;
 
@@ -339,7 +354,7 @@ fn a_body_ends_as_what_it_enters_does() {
         "`f`:2: the control may exit in the state `two`",
     );
     refused(
-        &[(" exits 0 q1\n", "")],
+        &[(" exits 0 q0>q1\n", "")],
         "`g`:12: the summary has not an exit with alternative 0 in the state `two`",
     );
     // The faults of a silent boundary, of a contingency, and of a call.
@@ -347,14 +362,14 @@ fn a_body_ends_as_what_it_enters_does() {
         " supervise 11 n1 s4 s5 faults\n",
         " supervise 11 n1 s4 s5 sure\n",
     );
-    let none = (" faults q0\n faults q1\n", "");
+    let none = (" faults q0>q1\n faults q0\n", "");
     refused(
         &[none],
         "`g`:11: the summary has not a fault in the state `one`",
     );
     assert_eq!(changed(&[none, sure]), Ok(1));
     let faults = (" fault 31 n0\n", " fault 31 n2\n");
-    let known = ("begin s3 q0\n", "begin s3 q0\n faults q1\n");
+    let known = ("begin s3 q0\n", "begin s3 q0\n faults q0>q1\n");
     // The step before leads on where `h0` holds, so nothing faults here.
     assert_eq!(changed(&[none, sure, faults]), Ok(1));
     let faults = (" fault 31 n0\n", " fault 31 n1\n");
@@ -408,6 +423,171 @@ fn a_body_ends_as_what_it_enters_does() {
         error.contains("`f`:2: an operation may complete"),
         "{error}"
     );
+}
+
+/// `f` spawns `g`, waits, marks, waits for the first of two operations and
+/// supervises an async boundary. `g` waits and marks. A mark shuts the policy.
+/// So the member shuts it while `f` waits, and `f` while the member does.
+const TASKS: &str = r#"villanelle certificates 1
+body
+history h0 "w" "ok"
+history h1 "w" "cancelled"
+history h2 "m" "done"
+history h3 "a" "ok"
+history h4 "b" "done"
+history h5 "o" "cancelled"
+skeleton s0 control "f"
+block
+ spawn 1 n1 c5 s1
+ await 2 n1 c7 - [h0 h1] sure n1 n0
+ run 3 n1 c9 - [h2] sure
+ first 4 n1 [c7 [h3 -] sure - [h4] sure] h5 n1 n0
+ supervise-async 5 n1 s2 s3 faults n1 n1
+ exit 6 n1 0
+skeleton s1 control "g"
+block
+ await 10 n1 c7 - [h0 h1] sure n0 n0
+ run 11 n1 c9 - [h2] sure
+ exit 12 n1 0
+skeleton s2 boundary "b"
+block
+ await 20 n1 - - [h0] sure n0 n0
+ run 21 n1 c9 - [h2] sure
+ terminate 22 n1
+skeleton s3 boundary "b contingency"
+block
+ terminate 30 n1
+end
+policy s0 "p"
+state q0 "open"
+ line c9 steps [q1] none
+state q1 "shut"
+turn spawned q0 q1
+turn roots q0 q1
+begin s0 q0
+begin s1 with-anyone q0
+ exits 0 q0>q1
+ exits 0 q1
+begin s1 with-anyone q1
+ exits 0 q1
+begin s2 with-spawned q1
+ goes-on q1
+end
+"#;
+
+/// What the rule for tasks asks of a table ([PL5]), each broken once.
+#[test]
+fn the_kernel_holds_the_turns_of_tasks() {
+    let changed = |changes: &[(&str, &str)]| {
+        let mut text = TASKS.to_string();
+        for (from, to) in changes {
+            assert_eq!(text.matches(from).count(), 1, "{from}");
+            text = text.replacen(from, to, 1);
+        }
+        certificate::validate(&text)
+    };
+    assert_eq!(changed(&[]), Ok(1));
+    let shut = "state q1 \"shut\"\n";
+    let line = |line: &str| format!("{shut} line {line}\n");
+    let (never_ends, never_undo) = (line("c5 steps [bottom] none"), line("c8 forbidden"));
+    let cancels = line("c7 steps [q1 bottom] none");
+    let of_spawned = "the table has not the turn of a spawned thread from `open` to `shut`";
+    let of_roots =
+        "the table has not the turn of a thread that is not spawned from `open` to `shut`";
+    let cases: &[(&[(&str, &str)], &str)] = &[
+        // The turns, and who has them.
+        (&[("turn spawned q0 q1\n", "")], of_spawned),
+        (&[("turn roots q0 q1\n", "")], of_roots),
+        (
+            &[("begin s2 with-spawned q1\n", "begin s2 q1\n")],
+            "`f`:5: body 2 is entered and does not begin",
+        ),
+        (
+            &[("begin s2 with-spawned q1\n", "begin s2 with-anyone q1\n")],
+            "`f`:5: body 2 is entered and does not begin",
+        ),
+        // A member begins in each state that a turn of another leads to.
+        (
+            &[("begin s1 with-anyone q1\n exits 0 q1\n", "")],
+            "`f`:1: body 1 is entered and does not begin in the state `shut`",
+        ),
+        // Where its turn began is a part of how a body ends.
+        (
+            &[(" exits 0 q0>q1\n", "")],
+            "`g`:12: the summary has not an exit with alternative 0 in the state `shut`, in a turn from `open`",
+        ),
+        // The end of a member, and the steps of `await first`.
+        (
+            &[(shut, &never_ends)],
+            "`f`:1: an operation may complete as it must not in the state `shut`",
+        ),
+        (
+            &[("[h3 -]", "[h3 h1]")],
+            "`f`:4: an operand has no `cancelled`",
+        ),
+        (
+            &[(shut, &cancels)],
+            "`f`:2: an operation may complete as it must not in the state `shut`",
+        ),
+        (
+            &[
+                (shut, &cancels),
+                (" await 2 n1 c7 -", " await 2 n1 - -"),
+                (" await 10 n1 c7 -", " await 10 n1 - -"),
+            ],
+            "`f`:4: an operation may complete as it must not in the state `shut`",
+        ),
+        // Others have turns before the member and before `f` go on.
+        (
+            &[(shut, &never_undo), (" run 3 n1 c9", " run 3 n1 c8")],
+            "`f`:3: a forbidden operation may begin in the state `shut`",
+        ),
+        (
+            &[(shut, &never_undo), (" run 11 n1 c9", " run 11 n1 c8")],
+            "a forbidden operation may begin in the state `shut`",
+        ),
+        // The fault of a member of `g` leaves it.
+        (
+            &[(
+                " await 10 n1 c7 - [h0 h1] sure n0 n0",
+                " await 10 n1 c7 - [h0 h1] sure n1 n1",
+            )],
+            "`g`:10: the summary has not a fault in the state",
+        ),
+        // The text.
+        (
+            &[("turn roots q0 q1\n", "turn spawned q0 q1\n")],
+            "this `turn` is there twice",
+        ),
+        (
+            &[("turn roots q0 q1\n", "turn others q0 q1\n")],
+            "`spawned` or `roots` belongs",
+        ),
+        (
+            &[(" goes-on q1\n", " goes-on q1>\n")],
+            "`q1>` is not a state in a turn",
+        ),
+        (
+            &[(" spawn 1 n1 c5 s1\n", " spawn 1 n1 c5\n")],
+            "the line ends too soon",
+        ),
+    ];
+    for (changes, says) in cases {
+        let error = changed(changes).expect_err(says);
+        assert!(error.contains(says), "{changes:?}: {error}");
+    }
+    // A member in which nothing is a step has an end that can be one.
+    let silent = [
+        (" spawn 1 n1 c5 s1\n", " spawn 1 n1 c5 -\n"),
+        (
+            "state q0 \"open\"\n",
+            "state q0 \"open\"\n line c5 steps [q1] none\n",
+        ),
+    ];
+    assert_eq!(changed(&silent), Ok(1));
+    let [spawn, line] = silent;
+    let error = changed(&[spawn, line, ("turn spawned q0 q1\n", "")]).expect_err("a turn");
+    assert!(error.contains(of_spawned), "{error}");
 }
 
 /// A kernel knows only what it has a proof of: an entailment that it refused
@@ -582,11 +762,6 @@ fn the_kernel_refuses_a_skeleton_that_is_none() {
             "steps [q1 q0] none",
             "steps [q1 q6] none",
             "has not all its histories in the state 6, which the policy has not",
-        ),
-        (
-            " run 9 n1 c8 - [h0] faults",
-            " task 9 n1 []",
-            "`f`:9: there is no rule for tasks yet",
         ),
     ]);
     let nested = |depth: usize| {
@@ -775,8 +950,8 @@ fn copy(into: &mut Bdd, from: &Bdd, formula: Formula) -> Formula {
     go(into, &mut HashMap::new(), from, formula)
 }
 
-/// The text of a program that has every step and every entry but a task:
-/// what is read is what the check found.
+/// The text of a program that has every step and every entry but those of
+/// the tasks: what is read is what the check found.
 #[test]
 fn the_text_reads_back_what_was_found() {
     let source = "\
@@ -898,4 +1073,99 @@ require f satisfies opens
         }
     }
     assert_eq!(heads, 1);
+}
+
+/// The same for the steps of the tasks: what is said of the sets is over the
+/// nodes of the text, and is the same formula there.
+#[test]
+fn the_text_reads_back_the_tasks_that_were_found() {
+    let source = "\
+extern control mark(n: u8) ■ {done} uses log
+extern async control tick(n: u8) ■ {ok │ cancelled} uses net
+async control job() ■ {ok} faults uses log, net
+  ⊤ ▷ t : Δ await tick(1) ▸ ok │ cancelled
+  t.cancelled ▷ fault \"m\"
+  ⊤ ▷ m : Δ mark(1) ▸ done
+  ⊤ ▷ ■ ok
+async control other() ■ {ok} uses net
+  ⊤ ▷ t : Δ await tick(1) ▸ ok │ cancelled
+  ⊤ ▷ ■ ok
+async boundary b() {
+  ⊤ ▷ t : Δ await tick(1) ▸ ok │ cancelled
+  ⊤ ▷ m : Δ mark(1) ▸ done
+  ⊤ ▷ terminate
+} contingency (m: string) {
+  ⊤ ▷ terminate
+}
+async control f() ■ {ok} faults uses log, net
+  ⊤ ▷ ~others : tasks⟨other⟩ := tasks⟨other⟩()
+  ⊤ ▷ c : Δ await tick(1) ▸ ok │ cancelled
+  c.ok ▷ ~jobs : tasks⟨job⟩ := tasks⟨job⟩()
+  c.ok ▷ spawn job() into jobs
+  ⊤ ▷ spawn other() into others
+  ⊤ ▷ d : Δ await first { a : tick(1) ▸ ok } ▸ cancelled
+  ⊤ ▷ supervise b()
+  c.ok ▷ l : ↻ go() {
+    ⊤ ▷ e : Δ await next(jobs) ▸ ok │ empty
+    e.ok ▷ ↑ go()
+    ⊤ ▷ □ out
+  } ▸ out
+  ⊤ ▷ k : ↻ on() {
+    ⊤ ▷ o : Δ await next(others) ▸ ok │ empty
+    o.ok ▷ ↑ on()
+    ⊤ ▷ □ out
+  } ▸ out
+  ⊤ ▷ ■ ok
+policy marks { none { mark ▸ done → some } some {} }
+require f satisfies marks
+";
+    let program = load(source).unwrap_or_else(|error| panic!("{error}"));
+    let checked = check::check(&program).unwrap_or_else(|error| panic!("{error}"));
+    let text = checked.certificate_text().expect("a text");
+    assert_eq!(certificate::validate(&text), Ok(checked.count()));
+    let read = certificate::read(&text).expect("a text");
+    let (found, policed) = (&checked.policies, &read.policies[0]);
+    let mut diagram = Bdd::new();
+    let mut differ = 0;
+    for (ours, theirs) in found.skeletons.values().zip(policed.skeletons.values()) {
+        let steps = ours
+            .blocks
+            .iter()
+            .flatten()
+            .zip(theirs.blocks.iter().flatten());
+        for (one, other) in steps {
+            let around = |act: &Act| match act {
+                Act::Await { around, .. } | Act::First { around, .. } => Some(*around),
+                Act::Supervise { around, .. } => *around,
+                _ => None,
+            };
+            let (Some(one), Some(other)) = (around(&one.act), around(&other.act)) else {
+                assert_eq!(one.act, other.act);
+                continue;
+            };
+            let mut copied = |ours_, theirs_| {
+                let from = &checked.bodies[ours.tables].bdd;
+                let to = &read.bodies[theirs.tables].diagram;
+                (
+                    copy(&mut diagram, from, ours_),
+                    copy(&mut diagram, to, theirs_),
+                )
+            };
+            let sets = copied(one.sets, other.sets);
+            let faults = copied(one.faults, other.faults);
+            assert_eq!((sets.0, faults.0), (sets.1, faults.1));
+            differ += u64::from(sets.0 != faults.0 && faults.0 != bdd::FALSE);
+        }
+    }
+    // The set `jobs` is there on some histories alone, and `others` on all.
+    assert!(differ >= 2, "{differ}");
+    let (one, other) = (&found.proofs[0].table, &policed.proofs[0].table);
+    assert_eq!((&one.turns, &one.silent), (&other.turns, &other.silent));
+    assert!(!one.turns.spawned.is_empty() && !one.turns.roots.is_empty());
+    let begins = |table: &Table| -> Vec<_> {
+        let all = table.beginnings.iter();
+        all.map(|one| (one.body, one.others, one.state, one.summary.clone()))
+            .collect()
+    };
+    assert_eq!(begins(one), begins(other));
 }
