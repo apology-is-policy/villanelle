@@ -1,7 +1,7 @@
 import "../../loopback_http.rails" as transport
 
-async control send_once(connection: &http_connection, body: string) ■ auto
-│ forward await transport.send(connection, 200, body, "application/json", "")
+async control send_once(connection: &~http_connection, body: string) ■ auto
+│ forward await transport.send(~connection, 200, body, "application/json", "")
 ╵
 
 async control finish_once(connection: http_connection) ■ auto

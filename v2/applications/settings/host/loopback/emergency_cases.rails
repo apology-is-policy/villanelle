@@ -1,16 +1,16 @@
 import "../../loopback_http.rails" as transport
 
-control attempt(connection: &http_connection) ■ auto
-│ forward transport.reply_failure(connection)
+control attempt(connection: &~http_connection) ■ auto
+│ forward transport.reply_failure(~connection)
 ╵
 
-boundary request(connection: http_connection, fail_now: bool) retains connection
+boundary request(~connection: http_connection, fail_now: bool) retains connection
 │ ? fail_now → fault "request failed"
 │ Δ transport.close(▾connection): closed │ failed
 │ terminate
 ╵
 contingency(reason: string)
-│ Δ transport.reply_failure(connection): sent │ unavailable │ failed
+│ Δ transport.reply_failure(~connection): sent │ unavailable │ failed
 │ Δ transport.close(▾connection): closed │ failed
 │ terminate
 ╵
