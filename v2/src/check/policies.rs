@@ -17,6 +17,10 @@
 //! can do in a turn is written down where its turn ends, and each body that
 //! waits is walked again when that grows.
 //!
+//! The behavior of a control is checked by the same walks, as a policy that is
+//! required of it, forbids what it has no line for, and sees one thread
+//! ([PL8]).
+//!
 //! The policies of resources ([PL7]) are checked after these, by
 //! `check/resources.rs`.
 
@@ -134,19 +138,9 @@ pub(super) fn check(
         if control.body.is_none() || control.takes_callable() || judge.calls_refused(id) {
             continue;
         }
-        for &policy in &control.satisfies {
+        for &policy in control.satisfies.iter().chain(&control.behavior) {
             let verdict = judge.policy(id, policy).map(|proof| proved.push(proof));
             verdicts.push((templates[id], verdict));
-        }
-        if control.behavior.is_some() {
-            let refused = Error {
-                control: control.name.clone(),
-                line: 0,
-                clause: "PL8",
-                message: "the checker has no rule for a behavior yet".to_string(),
-                counterexample: None,
-            };
-            verdicts.push((templates[id], Err(refused)));
         }
     }
     // A resource can go anywhere, so its policies are not asked where a body
@@ -201,6 +195,41 @@ fn entered(skeleton: &Skeleton) -> impl Iterator<Item = Enters> {
     steps.flat_map(|step| enters(&step.act))
 }
 
+/// What a step runs, as `machine` sees it. A behavior sees no control of the
+/// program, but what is done in one. A member is no part of its thread, and
+/// `spawn` and `cancel` are what it sees of it ([PL8]).
+fn seen(machine: &Machine, act: &Act) -> Vec<Enters> {
+    let step = |event| Enters {
+        event: Some(event),
+        body: None,
+    };
+    match act {
+        _ if !machine.is_behavior => enters(act),
+        Act::Spawn(enters) => vec![step(PolicyEvent::Spawn(member(enters)))],
+        Act::Cancel(member) => vec![step(PolicyEvent::Cancel(*member))],
+        _ => {
+            let mut all = enters(act);
+            all.iter_mut()
+                .filter(|enters| enters.body.is_some())
+                .for_each(|enters| enters.event = None);
+            all
+        }
+    }
+}
+
+/// The control whose member a `spawn` begins.
+fn member(enters: &Enters) -> ControlId {
+    match enters.event {
+        Some(PolicyEvent::Control(id)) => id,
+        _ => unreachable!("a member of a control"),
+    }
+}
+
+/// Whether an operand of `await first` is an operation of the host.
+fn is_of_the_host(operand: &Operand) -> bool {
+    matches!(operand.event, Some(PolicyEvent::Control(_)))
+}
+
 /// The bodies of a program, for the policies that are checked in them.
 pub(super) struct Judge<'p> {
     /// The closed program.
@@ -236,13 +265,19 @@ impl<'p> Judge<'p> {
         let events: BTreeSet<PolicyEvent> = lines.copied().collect();
         let mut loud = BTreeSet::new();
         loop {
+            // A behavior has a rule for whatever it sees.
+            let is_event = |event: PolicyEvent| machine.is_behavior || events.contains(&event);
             let is_step = |enters: Enters| {
-                enters.event.is_some_and(|event| events.contains(&event))
+                enters.event.is_some_and(is_event)
                     || enters.body.is_some_and(|body| loud.contains(&body))
+            };
+            let is_loud = |skeleton: &Skeleton| {
+                let mut steps = skeleton.blocks.iter().flatten();
+                steps.any(|step| seen(machine, &step.act).into_iter().any(is_step))
             };
             let bodies = self.skeletons.bodies.iter();
             let more: BTreeSet<usize> = bodies
-                .filter(|(_, skeleton)| entered(skeleton).any(is_step))
+                .filter(|(_, skeleton)| is_loud(skeleton))
                 .map(|(body, _)| *body)
                 .collect();
             if more == loud {
@@ -353,6 +388,7 @@ impl<'p> Judge<'p> {
     fn least(&mut self, control: ControlId, policy: usize, refused: Refused) -> Error {
         let found: BTreeSet<Turn> = refused.sources.keys().copied().collect();
         let mut refused = refused;
+        // A behavior is of one thread, and has no turns.
         if refused.error.clause != "PL6" || found.is_empty() {
             return refused.error;
         }
@@ -409,12 +445,14 @@ impl<'p> Judge<'p> {
     }
 
     /// The name of an operation that a policy can have a line for.
-    fn name(&self, enters: Enters) -> &'p str {
+    fn name(&self, enters: Enters) -> String {
+        let of = |word: &str, id: ControlId| format!("{word}{}", self.program.controls[id].name);
         match enters.event {
-            Some(PolicyEvent::Control(id) | PolicyEvent::Given(id, _)) => {
-                &self.program.controls[id].name
-            }
-            _ => "emit",
+            Some(PolicyEvent::Control(id) | PolicyEvent::Given(id, _)) => of("", id),
+            Some(PolicyEvent::Spawn(id)) => of("spawn ", id),
+            Some(PolicyEvent::Cancel(id)) => of("cancel ", id),
+            Some(PolicyEvent::Next(id)) => of("next ", id),
+            Some(PolicyEvent::Emit) | None => "emit".to_string(),
         }
     }
 
@@ -424,6 +462,12 @@ impl<'p> Judge<'p> {
             (None, _) => "fault",
             (Some(a), Some(PolicyEvent::Control(id) | PolicyEvent::Given(id, _))) => {
                 &self.program.controls[id].contract[a].name
+            }
+            (Some(a), Some(PolicyEvent::Next(id))) => {
+                // What `next` has after the alternatives of the member is
+                // `empty` ([E-Next]).
+                let contract = &self.program.controls[id].contract;
+                contract.get(a).map_or("empty", |with| &with.name)
             }
             (Some(_), _) => "done",
         }
@@ -688,7 +732,7 @@ impl<'p> Check<'_, 'p> {
         let skeletons = self.judge.skeletons;
         while let Some(body) = pending.pop() {
             for step in skeletons.bodies[&body].blocks.iter().flatten() {
-                let below = enters(&step.act).into_iter();
+                let below = seen(&self.machine, &step.act).into_iter();
                 let below: Vec<usize> = below.filter_map(|enters| enters.body).collect();
                 if !below.iter().any(|body| self.loud.contains(body)) {
                     pending.extend(below.into_iter().filter(|body| silent.insert(*body)));
@@ -798,7 +842,12 @@ impl<'p> Check<'_, 'p> {
                 cancelled,
                 around,
             } => return self.first(walk, operands, *cancelled, *around, reach),
+            Act::Spawn(_) | Act::Cancel(_) if self.machine.is_behavior => {
+                let of_a_set = seen(&self.machine, act)[0];
+                return self.of_a_set(walk, of_a_set, reach);
+            }
             Act::Spawn(enters) => return self.spawn(walk, *enters, reach),
+            Act::Cancel(_) => return Ok(reach.clone()),
             Act::Supervise {
                 work,
                 contingency,
@@ -875,11 +924,40 @@ impl<'p> Check<'_, 'p> {
             for (with, ends) in completions {
                 let on = self.on(walk, histories, atoms, with);
                 if let Some(next) = self.completes(walk, enters, with, ends, on)? {
-                    self.goes_on(walk, &mut after, with, at.to(next), on)?;
+                    self.goes_on(walk, &mut after, with, self.moved(at, next), on)?;
                 }
             }
         }
         Ok(after)
+    }
+
+    /// `spawn` and `cancel`, for a behavior ([PL8]).
+    fn of_a_set(
+        &mut self,
+        walk: &mut Walk<'p>,
+        step: Enters,
+        reach: &States,
+    ) -> Result<States, Error> {
+        let mut after = States::new();
+        for (&at, &histories) in reach {
+            if self.is_forbidden(walk, step, at.now, histories)? {
+                continue;
+            }
+            if let Some(next) = self.completes(walk, step, Some(0), at.now, histories)? {
+                add(self.diagram(walk), &mut after, At::new(next), histories);
+            }
+        }
+        Ok(after)
+    }
+
+    /// The policy goes to another state within the turn. A behavior has no
+    /// turns.
+    fn moved(&self, at: At, now: StateId) -> At {
+        if self.machine.is_behavior {
+            At::new(now)
+        } else {
+            at.to(now)
+        }
     }
 
     /// The body that an operation runs, where it is not silent.
@@ -964,7 +1042,7 @@ impl<'p> Check<'_, 'p> {
         around: Around,
         histories: Formula,
     ) -> Result<Vec<(Others, Formula)>, Error> {
-        if walk.others != Others::Nobody {
+        if walk.others != Others::Nobody || self.machine.is_behavior {
             return Ok(vec![(walk.others, histories)]);
         }
         let diagram = self.diagram(walk);
@@ -1019,17 +1097,29 @@ impl<'p> Check<'_, 'p> {
     }
 
     /// The fault of a member arrives while the task waits ([TK5]). What it
-    /// waits for may have had turns before that, so any thread may.
+    /// waits for may have had turns before that, so any thread may. For a
+    /// behavior these are the states in which the task may wait at the
+    /// statement, and its summary has them too ([PL8]).
     fn member_faults(
         &mut self,
         walk: &mut Walk<'p>,
         around: Around,
         state: StateId,
+        waits: BTreeSet<StateId>,
         histories: Formula,
     ) -> Result<(), Error> {
+        let arrives = if self.machine.is_behavior {
+            if walk.from != 0 {
+                walk.summary.waits.extend(&waits);
+            }
+            Some(waits)
+        } else {
+            None
+        };
         let on = self.diagram(walk).and(histories, around.faults);
         if on != bdd::FALSE {
-            for arrives in self.after_others(walk, Others::Anyone, state) {
+            let arrives = arrives.unwrap_or_else(|| self.after_others(walk, Others::Anyone, state));
+            for arrives in arrives {
                 self.fault(walk, At::new(arrives), on)?;
             }
         }
@@ -1053,6 +1143,7 @@ impl<'p> Check<'_, 'p> {
                 continue;
             }
             for (others, histories) in self.others(walk, around, histories)? {
+                let mut waits = BTreeSet::from([at.now]);
                 self.turn(walk, others, (at.since, at.now), How::Before("waits"));
                 for begins in self.after_others(walk, others, at.now) {
                     let Some(callee) = self.walked(enters) else {
@@ -1069,6 +1160,9 @@ impl<'p> Check<'_, 'p> {
                             }
                             // The host completes it before the task has its
                             // turn.
+                            if let Some(PolicyEvent::Control(_)) = enters.event {
+                                waits.insert(next);
+                            }
                             let how = How::Completed(enters, with);
                             self.turn(walk, others, (begins, next), how);
                             for next in self.after_others(walk, others, next) {
@@ -1079,16 +1173,18 @@ impl<'p> Check<'_, 'p> {
                     };
                     let way = way(walk, at.now, histories, "awaits");
                     let summary = self.summary(walk, (callee, others), begins, way);
+                    waits.extend(&summary.waits);
                     let exits = summary.exits.iter().map(|&(a, ends)| (Some(a), ends));
                     let faults = summary.faults.iter().map(|&ends| (None, ends));
                     for (with, ends) in exits.chain(faults) {
                         let on = self.on(walk, histories, atoms, with);
                         if let Some(next) = self.completes(walk, enters, with, ends.now, on)? {
-                            self.goes_on(walk, &mut after, with, ends.to(next), on)?;
+                            let ends = self.moved(ends, next);
+                            self.goes_on(walk, &mut after, with, ends, on)?;
                         }
                     }
                 }
-                self.member_faults(walk, around, at.now, histories)?;
+                self.member_faults(walk, around, at.now, waits, histories)?;
             }
         }
         Ok(after)
@@ -1119,6 +1215,7 @@ impl<'p> Check<'_, 'p> {
                 continue;
             }
             for (others, histories) in self.others(walk, around, histories)? {
+                let mut waits = BTreeSet::from([at.now]);
                 self.turn(walk, others, (at.since, at.now), How::Before("waits"));
                 for begins in self.after_others(walk, others, at.now) {
                     // Each way in which the form ends: whether it is a fault,
@@ -1135,18 +1232,22 @@ impl<'p> Check<'_, 'p> {
                                 None => histories,
                             };
                             let next = self.completes(walk, of(operand), with, begins, on)?;
+                            waits.extend(next.filter(|_| is_of_the_host(operand)));
                             let how = How::Completed(of(operand), with);
                             ends.extend(next.map(|next| (with, on, next, how)));
                         }
                     }
                     let on = self.on(walk, histories, &[cancelled], Some(0));
                     let mut next = Some(begins);
-                    for operand in operands.iter().filter(|operand| operand.event.is_some()) {
+                    for operand in operands.iter().filter(|operand| is_of_the_host(operand)) {
                         let with = operand.atoms.iter().position(Option::is_none);
                         if let Some(state) = next {
                             next = self.completes(walk, of(operand), with, state, on)?;
                         }
                     }
+                    // The host may give one of them this answer before the
+                    // task has its turn.
+                    waits.extend(next);
                     ends.extend(next.map(|next| (Some(0), on, next, How::Cancelled)));
                     for (with, on, next, how) in ends {
                         self.turn(walk, others, (begins, next), how);
@@ -1155,7 +1256,7 @@ impl<'p> Check<'_, 'p> {
                         }
                     }
                 }
-                self.member_faults(walk, around, at.now, histories)?;
+                self.member_faults(walk, around, at.now, waits, histories)?;
             }
         }
         Ok(after)
@@ -1197,10 +1298,7 @@ impl<'p> Check<'_, 'p> {
                     }
                     // Only its end can be a step.
                     None => {
-                        let Some(PolicyEvent::Control(id)) = enters.event else {
-                            unreachable!("a member of a control");
-                        };
-                        let control = &self.judge.program.controls[id];
+                        let control = &self.judge.program.controls[member(&enters)];
                         let exits = (0..control.contract.len()).map(Some);
                         let all = exits.chain(control.faults.then_some(None));
                         all.map(|with| (with, At::new(begins))).collect()
@@ -1218,13 +1316,24 @@ impl<'p> Check<'_, 'p> {
         Ok(after)
     }
 
-    /// The line that a state has for an operation.
+    /// The line that a state has for an operation. In a behavior what has none
+    /// is forbidden, but for the program's own controls, which it does not
+    /// see.
     fn rule(&self, state: StateId, enters: Enters) -> Option<&PolicyRule> {
-        self.machine.states[state].lines.get(&enters.event?)
+        let event = enters.event?;
+        if self.machine.is_behavior && enters.body.is_some() {
+            return None;
+        }
+        let line = self.machine.states[state].lines.get(&event);
+        let unlisted = self.machine.is_behavior.then_some(&PolicyRule::Forbidden);
+        line.or(unlisted)
     }
 
     /// The line that forbids an operation, as it is written.
     fn because(&self, state: StateId, enters: Enters) -> String {
+        if self.machine.is_behavior {
+            return UNLISTED.to_string();
+        }
         let line = enters
             .event
             .and_then(|event| self.policy.line(state, event));
@@ -1250,6 +1359,7 @@ impl<'p> Check<'_, 'p> {
         };
         match target {
             PolicyTarget::State(next) => Ok(next),
+            PolicyTarget::Forbidden if self.machine.is_behavior => Err(UNLISTED.to_string()),
             PolicyTarget::Forbidden => Err(", which leads to `⊥`".to_string()),
         }
     }
@@ -1277,6 +1387,7 @@ impl<'p> Check<'_, 'p> {
                 None => vec![(Others::Nobody, histories)],
             };
             for (others, histories) in parts {
+                let mut waits = BTreeSet::from([at.now]);
                 let how = How::Before("supervises a boundary");
                 self.turn(walk, others, (at.since, at.now), how);
                 let (mut on, mut faulted) = (BTreeSet::new(), BTreeSet::new());
@@ -1290,29 +1401,35 @@ impl<'p> Check<'_, 'p> {
                     let way = way(walk, at.now, histories, "supervises");
                     let work = self.summary(walk, (work, others), at.now, way);
                     on.extend(work.on);
+                    waits.extend(work.waits);
                     for begins in work.faults {
                         let begun = (contingency, Others::Nobody);
                         let end = self.summary(walk, begun, begins.now, way);
-                        on.extend(end.on.iter().map(|end| begins.to(end.now)));
-                        faulted.extend(end.faults.iter().map(|end| begins.to(end.now)));
+                        waits.extend(end.waits);
+                        on.extend(end.on.iter().map(|end| self.moved(begins, end.now)));
+                        let faults = end.faults.iter();
+                        faulted.extend(faults.map(|end| self.moved(begins, end.now)));
                     }
                 }
                 // In a boundary that is not async the turn goes on.
-                let ends = |end: At| {
-                    if around.is_some() {
+                for end in on {
+                    let end = if around.is_some() {
                         end
                     } else {
-                        at.to(end.now)
-                    }
-                };
-                for end in on {
-                    add(self.diagram(walk), &mut after, ends(end), histories);
+                        self.moved(at, end.now)
+                    };
+                    add(self.diagram(walk), &mut after, end, histories);
                 }
                 for end in faulted {
-                    self.fault(walk, ends(end), histories)?;
+                    let end = if around.is_some() {
+                        end
+                    } else {
+                        self.moved(at, end.now)
+                    };
+                    self.fault(walk, end, histories)?;
                 }
                 if let Some(around) = around {
-                    self.member_faults(walk, around, at.now, histories)?;
+                    self.member_faults(walk, around, at.now, waits, histories)?;
                 }
             }
         }
@@ -1354,14 +1471,16 @@ impl<'p> Check<'_, 'p> {
             }
             let control = &self.judge.program.controls[self.of];
             let with = &control.contract[alternative].name;
-            let line = if self.policy.states[state].no_exit_with.contains(with) {
-                format!("■ {with} → ⊥")
+            let why = if self.machine.is_behavior {
+                UNLISTED.to_string()
+            } else if self.policy.states[state].no_exit_with.contains(with) {
+                format!(": `■ {with} → ⊥`")
             } else {
-                "■ → ⊥".to_string()
+                ": `■ → ⊥`".to_string()
             };
             let at = self.state(state);
             self.forbid(walk, histories, || {
-                format!("`{}` may exit with `{with}` {at}: `{line}`", control.name)
+                format!("`{}` may exit with `{with}` {at}{why}", control.name)
             })?;
         }
         Ok(())
@@ -1459,10 +1578,15 @@ impl<'p> Check<'_, 'p> {
         }
         let at = (walk.skeleton.tables, &*walk.skeleton.name, walk.line);
         let in_loop = !walk.leaves.is_empty();
-        let asked = (walk.place, in_loop, "PL6");
+        let clause = if self.machine.is_behavior {
+            "PL8"
+        } else {
+            "PL6"
+        };
+        let asked = (walk.place, in_loop, clause);
         let verdict = self.judge.forbid(at, asked, histories, message);
         verdict.map_err(|mut error| {
-            if error.clause == "PL6" {
+            if error.clause == clause {
                 error.message.push_str(&self.way_there(walk.from));
             }
             error
@@ -1517,6 +1641,13 @@ impl<'p> Check<'_, 'p> {
     }
 
     fn state(&self, state: StateId) -> String {
+        if self.machine.is_behavior {
+            let state = &self.policy.states[state].name;
+            return format!(
+                "in the state `{state}` of the behavior of `{}`",
+                self.policy.name
+            );
+        }
         format!(
             "in the state `{}` of the policy `{}` of `{}`",
             self.policy.states[state].name,
@@ -1525,6 +1656,9 @@ impl<'p> Check<'_, 'p> {
         )
     }
 }
+
+/// Why a behavior forbids something.
+const UNLISTED: &str = ", which does not list it";
 
 /// The ways in which an operation with these atoms can complete.
 fn ways(atoms: &[usize], faults: bool) -> impl Iterator<Item = Completes> + use<> {

@@ -397,8 +397,8 @@ fn validate_protocol(
     kernels: &mut [Kernel],
 ) -> Result<(), String> {
     let Protocol { machine, table } = proof;
-    if machine.states.is_empty() {
-        return Err("it has no state".to_string());
+    if machine.states.is_empty() || machine.is_behavior {
+        return Err("it is no policy with states".to_string());
     }
     for state in &machine.states {
         let mut events = state.lines.keys();

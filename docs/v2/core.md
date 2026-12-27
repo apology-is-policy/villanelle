@@ -328,8 +328,8 @@ does with its task sets. Nobody writes one by hand. A tool writes the
 behaviors of a program into a file, its **contract of behavior**, and compares
 that file with a later version of the program ([surface](surface.md), [U33] and
 [U34]). The word contract alone means what it means everywhere in this
-document, the alternatives of a control. Behaviors are on paper since
-27 December 2026 ([W22], sections 6.13 and 7.9, [PL8]).
+document, the alternatives of a control. The crate reads, runs and checks
+behaviors since 27 December 2026 ([W22], sections 6.13 and 7.9, [PL8]).
 
 The forms with `async`, `await`, `run`, `spawn`, `cancel`, `tasks` and `count`
 belong to tasks (sections 6.12 and 7.8). `await next` takes the name of a task
@@ -2832,7 +2832,8 @@ them.
     it, `(q, wait, q″)`. A statement that is reached in `q` waits in `q`; for an
     operation `ω` of the host, alone or in an `await first`, also in `δ(q, ω, a)`
     for each way in which it completes, since the host may complete it before the
-    fault; and for an awaited control or an async boundary also in each state in
+    fault, and for an `await first` in the state to which its own `cancelled`
+    leads; and for an awaited control or an async boundary also in each state in
     which the bodies that it enters may wait. A `call` and a `run` do not wait.
 
   A refusal names the behavior, its state, and what the state does not list. The
@@ -3107,8 +3108,8 @@ Phase 6 began on 25 December 2026 with policies ([W19] to [W21], sections 6.13
 and 7.9). The crate reads them, the oracle holds them, and the checker has the
 rules for a policy of a control, with tasks or without, and a certificate for it
 (oracle, sections 16.667 to 16.671 and 16.677). The policies of resources ([PL7])
-followed on 26 December. Behaviors ([W22], [PL8]) are on paper since the day
-after. The order in which all of this is built is that of the
+followed on 26 December. Behaviors ([W22], [PL8]) followed the day after, with
+a certificate that the kernel validates too (oracle, sections 16.697 and 16.698). The order in which all of this is built is that of the
 [proposal](behavior-proposal.md), section 9.
 
 ## 11. Choices made in this draft

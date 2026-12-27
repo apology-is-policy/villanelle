@@ -73,7 +73,8 @@ pub enum Act {
         faults: bool,
     },
     /// The task waits for an operation: one of the host, a control of the
-    /// program, or a member or a link, for which there is no line and no body.
+    /// program, a member, for which only a behavior has a line, or a link,
+    /// for which there is none. The last two have no body.
     Await {
         enters: Enters,
         atoms: Vec<usize>,
@@ -89,6 +90,9 @@ pub enum Act {
     },
     /// `spawn`. It has no alternatives.
     Spawn(Enters),
+    /// `cancel` of a set of members of this control, for which only a behavior
+    /// has a line.
+    Cancel(usize),
     /// `supervise b`. The turn can pass in an async boundary.
     Supervise {
         work: usize,
@@ -130,7 +134,8 @@ pub struct Around {
 /// An operand of `await first`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Operand {
-    /// The lines for an operation of the host, and nothing for another.
+    /// The lines for an operation of the host, or for the `next` of a
+    /// behavior. A `take` has none.
     pub event: Option<PolicyEvent>,
     /// The history atom of each alternative. The `cancelled` of an operation
     /// of the host has none, since it is the one of the form.
@@ -147,10 +152,13 @@ pub struct Enters {
     pub body: Option<usize>,
 }
 
-/// A policy, as it is required of a control.
+/// A policy, as it is required of a control, or the behavior of one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Machine {
     pub name: String,
+    /// Whether it is a behavior ([PL8]): what has no line is forbidden, and it
+    /// is of one thread.
+    pub is_behavior: bool,
     /// The first is the one in which the policy begins.
     pub states: Vec<MachineState>,
 }
@@ -217,6 +225,9 @@ pub struct Summary {
     /// Where a body of a named boundary ends by `terminate`.
     pub on: BTreeSet<At>,
     pub faults: BTreeSet<At>,
+    /// The states in which it may wait at an `await`, for a behavior: there the
+    /// fault of a member can arrive ([PL8]).
+    pub waits: BTreeSet<StateId>,
 }
 
 /// The certificate of one policy of one control, but for the entailments,

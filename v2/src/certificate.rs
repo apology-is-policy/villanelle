@@ -1382,8 +1382,8 @@ pub fn read(text: &str) -> Result<Text, String> {
     while reader.at < lines.len() {
         let keyword = reader.keyword();
         let (number, mut line) = reader.line().expect("a line");
-        if keyword == Some("policy") {
-            reader.policy(&mut programs, number, &mut line)?;
+        if let Some(kind @ ("policy" | "behavior")) = keyword {
+            reader.policy(&mut programs, kind == "behavior", number, &mut line)?;
         } else if keyword == Some("resource") {
             reader.resource(&mut programs, number, &mut line)?;
         } else if keyword == Some("keeps") {

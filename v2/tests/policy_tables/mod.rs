@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 use villanelle_v2::bdd;
-use villanelle_v2::check::CheckedProgram;
+use villanelle_v2::check::{CheckedProgram, Proved};
 use villanelle_v2::flow::{self, Followed};
 use villanelle_v2::kernel::{Kernel, Query, validate_followed, validate_policies, validate_policy};
 use villanelle_v2::skeleton::{PolicyProof, Table};
@@ -58,6 +58,11 @@ fn with_one_entry_less(table: &Table) -> Vec<(String, Table)> {
         for state in &beginning.summary.faults {
             less(format!("beginning {at}, fault in {state:?}"), &|table| {
                 table.beginnings[at].summary.faults.remove(state);
+            });
+        }
+        for state in &beginning.summary.waits {
+            less(format!("beginning {at}, wait in {state:?}"), &|table| {
+                table.beginnings[at].summary.waits.remove(state);
             });
         }
     }
@@ -121,16 +126,16 @@ fn with_one_less(table: &flow::Table) -> Vec<(String, flow::Table)> {
 }
 
 /// The tables of each body, and a kernel for each that has validated the
-/// certificates of the clauses that `takes` says.
+/// certificates that `takes` says.
 fn kernels<'c>(
     checked: &'c CheckedProgram,
-    takes: &dyn Fn(&str) -> bool,
+    takes: &dyn Fn(&Proved) -> bool,
 ) -> (Vec<Query<'c>>, Vec<Kernel>) {
     let bodies = checked.bodies.iter();
     let tables: Vec<Query> = bodies.map(|solver| solver.query(bdd::TRUE)).collect();
     let mut kernels: Vec<Kernel> = tables.iter().map(|_| Kernel::new()).collect();
     for proved in &checked.certificates {
-        if takes(proved.clause) {
+        if takes(proved) {
             let query = checked.bodies[proved.body].query(proved.goal);
             let valid = kernels[proved.body].validate(&query, &proved.certificate);
             valid.expect("a valid certificate");
@@ -179,12 +184,18 @@ pub fn every_entry_is_needed(checked: &CheckedProgram, code: &str) {
 
 /// Whether the kernel refuses a policy without the entailments that the pass
 /// over the policies had proved. Nothing, where that pass had to prove none.
+/// The check of the body may have proved the same goal for another clause, and
+/// that certificate is left out too.
 pub fn rests_on_proofs(checked: &CheckedProgram) -> Option<bool> {
-    let asked = |clause: &str| clause.starts_with("PL");
-    let mut proved = checked.certificates.iter();
-    if !proved.any(|proved| asked(proved.clause)) {
+    let proved = checked.certificates.iter();
+    let asked: BTreeSet<(usize, bdd::Formula)> = proved
+        .filter(|proved| proved.clause.starts_with("PL"))
+        .map(|proved| (proved.body, proved.goal))
+        .collect();
+    if asked.is_empty() {
         return None;
     }
-    let (tables, mut without) = kernels(checked, &|clause| !asked(clause));
+    let is_another = |proved: &Proved| !asked.contains(&(proved.body, proved.goal));
+    let (tables, mut without) = kernels(checked, &is_another);
     Some(validate_policies(&checked.policies, &tables, &mut without).is_err())
 }

@@ -2,8 +2,11 @@
 //! `docs/v2/core.md`, section 6.13). Each program runs twice: with a behavior
 //! declared, and without, where it ends. So a run that is stuck is stuck by the
 //! behavior alone, and one that ends does so although the behavior looks on.
+//!
+//! The checker accepts each program without its behavior, and refuses it with
+//! one that some run breaks. `tests/behavior_rules.rs` has its rule.
 
-use villanelle_v2::script;
+use villanelle_v2::{check, load, script};
 
 const HOST: &str = "\
 extern control ping(n: u8) ■ {ok │ late} faults uses net.ping
@@ -55,11 +58,24 @@ fn ends_so(code: &str, run: &str, end: &str) {
     assert_eq!((report.runs, report.compared), (1, 1), "{source}");
 }
 
-/// The run ends with `end` whether `behavior` is there or not.
+fn verdict(source: &str) -> Result<check::CheckedProgram, check::Error> {
+    let program = load(source).unwrap_or_else(|error| panic!("{error}\n{source}"));
+    check::check(&program)
+}
+
+/// The run ends with `end` whether `behavior` is there or not. Another run may
+/// break it, and that is the one reason to refuse the program.
 #[track_caller]
 fn keeps(code: &str, behavior: &str, run: &str, end: &str) {
     ends_so(code, run, end);
-    ends_so(&format!("{code}{behavior}\n"), run, end);
+    let source = format!("{code}{behavior}\n");
+    ends_so(&source, run, end);
+    if let Err(error) = verdict(code) {
+        panic!("refused without a behavior: {error}\n{code}");
+    }
+    if let Err(error) = verdict(&source) {
+        assert_eq!(error.clause, "PL8", "{error}\n{source}");
+    }
 }
 
 /// Without `behavior` the run ends with `end`. With it the run is stuck by
@@ -76,6 +92,9 @@ fn breaks(code: &str, behavior: &str, run: &str, end: &str, [clause, at, why]: [
         .flat_map(|(control, said)| said.iter().map(move |why| (&**control, &**why)))
         .collect();
     assert_eq!(said, [(at, why)], "{source}");
+    let error = verdict(&source).expect_err("a run breaks it");
+    // A policy can stand in the place of the behavior.
+    assert!(matches!(error.clause, "PL8" | "PL6"), "{error}\n{source}");
 }
 
 const EMIT: &str = "⊤ ▷ text : string := \"a\"\n  ⊤ ▷ e : Δ emit(&text) ▸ done";
@@ -165,7 +184,7 @@ fn a_next_that_is_not_listed_does_not_begin() {
     let first = "\
 ⊤ ▷ d : Δ await first {
       a : wait(1) ▸ ok │ late
-      b : next(jobs) ▸ ok │ no
+      b : next(jobs) ▸ ok │ no │ empty
     } ▸ cancelled";
     for (form, lines) in [("", ""), (first, "wait ▸ ok → on ")] {
         let body = format!("  {SPAWN}\n  {form}\n  {DRAIN}\n  ⊤ ▷ ■ ok");

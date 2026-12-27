@@ -566,7 +566,11 @@ impl Reader<'_> {
         let name = line.text().and_then(|name| line.end().map(|()| name));
         let (name, states) = (on_line(number, name)?, Vec::new());
         let mut proof = Protocol {
-            machine: Machine { name, states },
+            machine: Machine {
+                name,
+                is_behavior: false,
+                states,
+            },
             table: Table::default(),
         };
         if programs.open.followed.is_empty() {

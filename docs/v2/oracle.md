@@ -1542,10 +1542,11 @@ its guard `nG`, and what the word needs:
 
 | Step | The statement |
 | --- | --- |
-| `run L nG EVENT BODY [hA …] F` | An operation runs. `EVENT` is what a policy can have a line for: `emit`, `cK` for the control `K`, `cK.I` for it with the subject in its parameter `I`, or `-`. `BODY` is the skeleton `sK` that it enters, or `-`. The history atom of each alternative follows. `F` is `faults` or `sure` |
-| `await L nG EVENT BODY [hA …] F nS nM` | The same for an operation that the task waits for. `take` and `next` have no event and no body. A set is available here on the histories `nS`, and one whose producer `faults` on `nM` |
+| `run L nG EVENT BODY [hA …] F` | An operation runs. `EVENT` is what a policy can have a line for: `emit`, `cK` for the control `K`, `cK.I` for it with the subject in its parameter `I`, `nextK` for a set of members of `K`, for which only a behavior has a line, or `-`. `BODY` is the skeleton `sK` that it enters, or `-`. The history atom of each alternative follows. `F` is `faults` or `sure` |
+| `await L nG EVENT BODY [hA …] F nS nM` | The same for an operation that the task waits for. `take` and `next` have no body, and `take` has no event. A set is available here on the histories `nS`, and one whose producer `faults` on `nM` |
 | `first L nG [EVENT [hA …] F …] hC nS nM` | `await first`, with an event, atoms and `F` for each operand. The `cancelled` of an operation of the host has `-` for its atom, and that of the form is `hC` |
 | `spawn L nG EVENT BODY` | `spawn` |
+| `cancel L nG cK` | `cancel` of a set of members of the control `K`. A policy passes over it |
 | `supervise L nG sW sC F` | `supervise b`, with the skeletons of the work and of the contingency |
 | `supervise-async L nG sW sC F nS nM` | The same for an async boundary |
 | `loop L nG B [hA …]` | A loop whose body is block `B`, with the history atoms of that block and of those within |
@@ -1561,6 +1562,7 @@ and the others the table:
 | Line | States |
 | --- | --- |
 | `policy sK "name"` | The policy, and the control that it is required of |
+| `behavior sK "name"` | In place of it: the behavior of the control. What a state has no `line` for is forbidden there. Its events are those of the host, `emit`, `nextK`, `spawnK` and `cancelK` |
 | `state qI "name"` | State `I`, numbered from 0, in order. The policy begins in the first |
 | `line EVENT forbidden` | The line `v → ⊥` of this state |
 | `line EVENT steps [T …] F` | Where each alternative leads, and then a fault: `qI`, `bottom` for `⊥`, or `none` for an operation that does not fault |
@@ -1569,6 +1571,7 @@ and the others the table:
 | `silent sK` | Nothing in the skeleton is a step of the policy |
 | `begin sK qI` | The body can begin in the state, and nobody else has turns while it waits. `with-spawned` before the state says that spawned threads have, and `with-anyone` that any thread has. The first is the control itself, in the first state |
 | `head B P nK` | `H(P)` of the loop with the block `B`, for this beginning. `P` is `qI>qJ` for the pair of states, or `qJ` where they are one. In a body that is not async the first is the state in which the body began. A pair without a line has no history |
+| `waits qI` | For a behavior: the body may wait at an `await` in the state ([PL8]) |
 | `exits A P`, `goes-on P`, `faults P` | The summary of this beginning: it may exit with `A`, end by `terminate`, or fault, with the policy there |
 
 **The policies of resources ([V6]).** The lines of a flow, before its blocks:
@@ -25930,3 +25933,20 @@ are, and no policy has a line for them. The task of a member does not get the be
 **Tests.** `behaviors.rs` has what [W22] asks of the text, 6 tests with 30 programs that are refused. `behavior_runs.rs` has 11 tests. Each program ends without its behavior and with it, and is stuck with the
 one that lacks a line: for each form that begins an operation, for each way in which one completes, for `spawn`, `cancel` and `next` on the way through one set, for what is done
 in a call, a run, an awaited control and both bodies of a boundary, and for an exit. A member is asked by its own behavior alone, and the run that it starts belongs to it.
+
+### 16.698 The rule for behaviors in the checker and the kernel, 27 December 2026
+
+[PL8] is in the search (`check/policies.rs`) and in the kernel (`kernel/policies.rs`), each in the walk that it had for policies. A behavior forbids what it has no line for, does not see the program's own
+controls, takes `spawn`, `cancel` and `next` as steps, and is of one thread. A refusal says what the state does not list, and the way there.
+
+**One thing has no counterpart in a policy.** The fault of a member can arrive while its owner waits for a control that has taken steps of its own. For a policy every state is asked to which any thread leads.
+For a behavior the summary of a body has the states in which it may wait (`waits`), and the fault arrives in those alone. A state that the control passes within a turn is not among them.
+
+**The certificate** begins with `behavior` in place of `policy`. The skeletons name the control of the set at a `next` and have a step for `cancel`, so the text of a program with task sets has changed for policies
+too, and nothing in their tables has.
+
+**Tests.** `behavior_rules.rs` has 9. In six of them each line, way to complete and exit is taken out of a behavior that is accepted. The program is refused then, and a run is stuck where the refusal says. Three of
+the states in which a fault can arrive have no run of the oracle: there the task goes on as soon as the host has completed its operation, and the rule does not rely on it. The kernel, asked alone,
+refuses each of the 21 behaviors that lack one thing. Every accepted table is tried without each of its entries, `waits` among them. `behavior_runs.rs` asks the checker about each of its programs.
+
+The helper that takes the proofs of policies away from the kernel left those that the check of a body had made of the same goal for another clause. It takes these away as well now.

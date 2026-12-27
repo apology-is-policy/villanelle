@@ -10,6 +10,9 @@
 //! other threads can do while a body waits is read from the turns of the
 //! table, and each turn that a walk ends is checked to be one of them.
 //!
+//! A behavior is held to the rules in the same walk ([PL8]). It is of one
+//! thread, and what it has no line for is forbidden.
+//!
 //! It shares no code with the search (`check/policies.rs`).
 
 use super::{Kernel, Query, validate_followed};
@@ -55,7 +58,16 @@ pub fn validate_policy(
         table,
     } = proof;
     let name = skeletons.get(root).map_or("?", |body| &body.name);
-    let of = |error| format!("the policy `{}` of `{name}`: {error}", machine.name);
+    let of = |error| match machine.is_behavior {
+        true => format!("the behavior of `{name}`: {error}"),
+        false => format!("the policy `{}` of `{name}`: {error}", machine.name),
+    };
+    let others = |one: &Beginning| one.others != Others::Nobody;
+    if machine.is_behavior
+        && (table.turns != Turns::default() || table.beginnings.iter().any(others))
+    {
+        return Err(of("it has turns of other threads".to_string()));
+    }
     for body in &table.silent {
         is_silent(skeletons, machine, table, *body).map_err(of)?;
     }
@@ -127,9 +139,12 @@ fn is_silent(
         let mut entered = Vec::new();
         let mut events = Vec::new();
         match &step.act {
+            // The member has a behavior of its own, and here it is `spawn`.
+            Act::Spawn(enters) if machine.is_behavior => events.extend(enters.event),
+            Act::Cancel(member) => events.push(PolicyEvent::Cancel(*member)),
             Act::Run { enters, .. } | Act::Await { enters, .. } | Act::Spawn(enters) => {
                 entered.extend(enters.body);
-                events.extend(enters.event);
+                events.extend(seen(machine, *enters));
             }
             Act::First { operands, .. } => {
                 events.extend(operands.iter().filter_map(|operand| operand.event));
@@ -148,7 +163,7 @@ fn is_silent(
         }
         let has_a_line = |event| {
             let mut states = machine.states.iter();
-            states.any(|state| state.lines.contains_key(event))
+            machine.is_behavior || states.any(|state| state.lines.contains_key(event))
         };
         if events.iter().any(has_a_line) || entered.iter().any(|body| !table.silent.contains(body))
         {
@@ -275,7 +290,17 @@ impl<'a> Walk<'a> {
                 cancelled,
                 around,
             } => return self.first(operands, *cancelled, around, &reach),
+            Act::Spawn(enters) if self.machine.is_behavior => {
+                let Some(PolicyEvent::Control(member)) = enters.event else {
+                    return Err("`spawn` of no control".to_string());
+                };
+                return self.of_a_set(PolicyEvent::Spawn(member), &reach);
+            }
             Act::Spawn(enters) => return self.spawn(*enters, &reach),
+            Act::Cancel(member) if self.machine.is_behavior => {
+                return self.of_a_set(PolicyEvent::Cancel(*member), &reach);
+            }
+            Act::Cancel(_) => return Ok(reach),
             Act::Supervise {
                 work,
                 contingency,
@@ -354,6 +379,29 @@ impl<'a> Walk<'a> {
         format!("the summary has not {what} in the state {now}, in a turn from {since}")
     }
 
+    /// The policy goes from one state to another, within the turn. A behavior
+    /// has no turns.
+    fn moved(&self, at: At, now: StateId) -> At {
+        if self.machine.is_behavior {
+            At::new(now)
+        } else {
+            at.to(now)
+        }
+    }
+
+    /// `spawn` and `cancel`, for a behavior ([PL8]).
+    fn of_a_set(&mut self, event: PolicyEvent, reach: &States) -> Result<States, String> {
+        let mut after = States::new();
+        for (&at, &histories) in reach {
+            if !self.may_not_begin(Some(event), at.now, histories)?
+                && let Some(next) = self.led(Some(event), Some(0), at.now, histories)?
+            {
+                self.add(&mut after, At::new(next), histories);
+            }
+        }
+        Ok(after)
+    }
+
     /// An operation ([PL1], [PL2]), and the obligations of its lines
     /// ([PL6]).
     fn run(
@@ -364,8 +412,9 @@ impl<'a> Walk<'a> {
         reach: &States,
     ) -> Result<States, String> {
         let mut after = States::new();
+        let event = seen(self.machine, enters);
         for (&at, &histories) in reach {
-            if self.may_not_begin(enters.event, at.now, histories)? {
+            if self.may_not_begin(event, at.now, histories)? {
                 continue;
             }
             // How it can end, each with the state of the policy just before
@@ -385,8 +434,8 @@ impl<'a> Walk<'a> {
             }
             for (with, end) in ends {
                 let on = self.with(histories, atoms, with)?;
-                if let Some(next) = self.led(enters.event, with, end, on)? {
-                    self.go_on(&mut after, with, at.to(next), on)?;
+                if let Some(next) = self.led(event, with, end, on)? {
+                    self.go_on(&mut after, with, self.moved(at, next), on)?;
                 }
             }
         }
@@ -466,7 +515,7 @@ impl<'a> Walk<'a> {
     /// The histories of a statement at which the turn can pass, by who else
     /// can have one ([PL5]).
     fn by_others(&mut self, around: &Around, histories: Formula) -> Vec<(Others, Formula)> {
-        if self.beginning.others != Others::Nobody {
+        if self.beginning.others != Others::Nobody || self.machine.is_behavior {
             return vec![(self.beginning.others, histories)];
         }
         let sets = self.kernel.import(self.query, around.sets);
@@ -524,6 +573,32 @@ impl<'a> Walk<'a> {
         Ok(())
     }
 
+    /// The task waits at a statement that was reached in `state`, and the fault
+    /// of a member can arrive. A behavior says in `waits` in which states it can
+    /// wait there, and those are in the summary ([PL8]).
+    fn waited(
+        &mut self,
+        around: &Around,
+        state: StateId,
+        waits: &BTreeSet<StateId>,
+        histories: Formula,
+    ) -> Result<(), String> {
+        if !self.machine.is_behavior {
+            return self.arrive(around, state, histories);
+        }
+        let faults = self.kernel.import(self.query, around.faults);
+        let on = self.kernel.diagram.and(histories, faults);
+        for &state in waits {
+            if !self.is_root && !self.beginning.summary.waits.contains(&state) {
+                return Err(self.not_there("a wait", At::new(state)));
+            }
+            if on != bdd::FALSE {
+                self.fault(At::new(state), on)?;
+            }
+        }
+        Ok(())
+    }
+
     /// An `await` of one operation ([PL5]).
     fn wait(
         &mut self,
@@ -534,16 +609,21 @@ impl<'a> Walk<'a> {
         reach: &States,
     ) -> Result<States, String> {
         let mut after = States::new();
+        let event = seen(self.machine, enters);
+        // The host may complete its operation before the task goes on.
+        let is_of_the_host = matches!(event, Some(PolicyEvent::Control(_)));
         for (&at, &histories) in reach {
-            if self.may_not_begin(enters.event, at.now, histories)? || self.is_excluded(histories) {
+            if self.may_not_begin(event, at.now, histories)? || self.is_excluded(histories) {
                 continue;
             }
             for (others, histories) in self.by_others(around, histories) {
+                let mut waits = BTreeSet::from([at.now]);
                 self.is_turn(others, at.since, at.now)?;
                 for state in self.seen(others, at.now) {
                     let mut ends: Vec<(Option<usize>, At)> = Vec::new();
                     if let Some(body) = self.loud(enters) {
                         let summary = self.summary(body, others, state)?;
+                        waits.extend(&summary.waits);
                         ends.extend(summary.exits.iter().map(|&(with, end)| (Some(with), end)));
                         ends.extend(summary.faults.iter().map(|&end| (None, end)));
                     } else {
@@ -552,9 +632,10 @@ impl<'a> Walk<'a> {
                     }
                     for (with, end) in ends {
                         let on = self.with(histories, atoms, with)?;
-                        let Some(next) = self.led(enters.event, with, end.now, on)? else {
+                        let Some(next) = self.led(event, with, end.now, on)? else {
                             continue;
                         };
+                        waits.extend(is_of_the_host.then_some(next));
                         if enters.body.is_some() {
                             // The exit of a control passes no turn.
                             self.go_on(&mut after, with, end.to(next), on)?;
@@ -563,7 +644,7 @@ impl<'a> Walk<'a> {
                         }
                     }
                 }
-                self.arrive(around, at.now, histories)?;
+                self.waited(around, at.now, &waits, histories)?;
             }
         }
         Ok(after)
@@ -604,19 +685,23 @@ impl<'a> Walk<'a> {
                 continue;
             }
             for (others, histories) in self.by_others(around, histories) {
+                let mut waits = BTreeSet::from([at.now]);
                 self.is_turn(others, at.since, at.now)?;
                 for state in self.seen(others, at.now) {
                     for operand in operands {
+                        let is_of_the_host = is_of_the_host(operand);
                         for (with, atom) in operand.atoms.iter().enumerate() {
                             let Some(atom) = *atom else { continue };
                             let on = self.with(histories, &[atom], Some(0))?;
                             if let Some(next) = self.led(operand.event, Some(with), state, on)? {
+                                waits.extend(is_of_the_host.then_some(next));
                                 self.resume(&mut after, others, Some(with), (state, next), on)?;
                             }
                         }
                         if operand.faults
                             && let Some(next) = self.led(operand.event, None, state, histories)?
                         {
+                            waits.extend(is_of_the_host.then_some(next));
                             self.resume(&mut after, others, None, (state, next), histories)?;
                         }
                     }
@@ -624,23 +709,24 @@ impl<'a> Walk<'a> {
                     // completes so, in the order in which they are written.
                     let on = self.with(histories, &[cancelled], Some(0))?;
                     let mut next = Some(state);
-                    for operand in operands {
+                    for operand in operands.iter().filter(|one| is_of_the_host(one)) {
                         let own = operand.atoms.iter().position(Option::is_none);
-                        next = match (next, operand.event, own) {
-                            (Some(now), Some(_), Some(with)) => {
+                        next = match (next, own) {
+                            (Some(now), Some(with)) => {
                                 self.led(operand.event, Some(with), now, on)?
                             }
-                            (_, Some(_), None) => {
+                            (None, Some(_)) => None,
+                            (_, None) => {
                                 return Err("an operand has no `cancelled`".to_string());
                             }
-                            (next, ..) => next,
                         };
                     }
                     if let Some(next) = next {
+                        waits.insert(next);
                         self.resume(&mut after, others, Some(0), (state, next), on)?;
                     }
                 }
-                self.arrive(around, at.now, histories)?;
+                self.waited(around, at.now, &waits, histories)?;
             }
         }
         Ok(after)
@@ -704,6 +790,7 @@ impl<'a> Walk<'a> {
                 continue;
             }
             for (others, histories) in self.by_others(around, histories) {
+                let mut waits = BTreeSet::from([at.now]);
                 self.is_turn(others, at.since, at.now)?;
                 if is_silent {
                     for state in self.seen(others, at.now) {
@@ -714,20 +801,22 @@ impl<'a> Walk<'a> {
                     }
                 } else {
                     let work = self.summary(work, others, at.now)?;
+                    waits.extend(&work.waits);
                     for &end in &work.on {
                         self.add(&mut after, end, histories);
                     }
                     for &begins in &work.faults {
                         let end = self.summary(contingency, Others::Nobody, begins.now)?;
+                        waits.extend(&end.waits);
                         for on in &end.on {
-                            self.add(&mut after, begins.to(on.now), histories);
+                            self.add(&mut after, self.moved(begins, on.now), histories);
                         }
                         for fault in &end.faults {
-                            self.fault(begins.to(fault.now), histories)?;
+                            self.fault(self.moved(begins, fault.now), histories)?;
                         }
                     }
                 }
-                self.arrive(around, at.now, histories)?;
+                self.waited(around, at.now, &waits, histories)?;
             }
         }
         Ok(after)
@@ -776,11 +865,11 @@ impl<'a> Walk<'a> {
                 let end = self.summary(contingency, Others::Nobody, begins.now)?;
                 on.extend(&end.on);
                 for end in &end.faults {
-                    self.fault(at.to(end.now), histories)?;
+                    self.fault(self.moved(at, end.now), histories)?;
                 }
             }
             for end in on {
-                self.add(&mut after, at.to(end.now), histories);
+                self.add(&mut after, self.moved(at, end.now), histories);
             }
         }
         Ok(after)
@@ -898,16 +987,31 @@ impl Kernel {
     }
 }
 
-/// The line of a policy for an operation in a state.
+/// The operation that a policy sees in what a statement runs. A behavior does
+/// not see the program's own controls, which have a body ([PL8]).
+fn seen(machine: &Machine, enters: Enters) -> Option<PolicyEvent> {
+    let is_seen = !machine.is_behavior || enters.body.is_none();
+    enters.event.filter(|_| is_seen)
+}
+
+fn is_of_the_host(operand: &Operand) -> bool {
+    matches!(operand.event, Some(PolicyEvent::Control(_)))
+}
+
+/// The line of a policy for an operation in a state. In a behavior the
+/// operation is forbidden where there is none ([PL8]).
 pub(super) fn rule_of(
     machine: &Machine,
     event: Option<PolicyEvent>,
     state: StateId,
 ) -> Result<Option<&PolicyRule>, String> {
+    const UNLISTED: &PolicyRule = &PolicyRule::Forbidden;
     let Some(known) = machine.states.get(state) else {
         return Err(format!("the policy has no state {state}"));
     };
-    Ok(event.and_then(|event| known.lines.get(&event)))
+    let rule = event.and_then(|event| known.lines.get(&event));
+    let is_missing = machine.is_behavior && event.is_some();
+    Ok(rule.or(is_missing.then_some(UNLISTED)))
 }
 
 /// Where the line leads that an operation has in `state` when it ends so. An

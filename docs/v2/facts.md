@@ -1819,5 +1819,5 @@ it.
     place (oracle, section 16.694).
 59. **27 December 2026, [V6]: behaviors.** The certificate of a behavior (core,
     [PL8]) is that of a policy whose missing lines are `⊥`. Its table has the
-    states in which a body may wait in place of the relations between threads. On
-    paper: the crate has no behaviors.
+    states in which a body may wait in place of the relations between threads. The
+    crate has it since the same day (oracle, section 16.698).

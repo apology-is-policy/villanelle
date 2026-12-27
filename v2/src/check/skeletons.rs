@@ -9,7 +9,7 @@ use crate::facts::Solver;
 use crate::skeleton::{Act, Around, Enters, Machine, MachineState, Operand, Skeleton, Step};
 use crate::typed::{
     Alternative, Arm, BodyId, BoundaryId, BuiltinOp, Command, ControlBody, ControlId, FirstOperand,
-    Operation, PolicyDef, PolicyEvent, Program,
+    Operation, PolicyDef, PolicyEvent, Program, Type,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -101,6 +101,7 @@ pub(super) fn machine(policy: &PolicyDef, contract: &[Alternative]) -> Machine {
     });
     Machine {
         name: policy.name.clone(),
+        is_behavior: policy.is_behavior,
         states: states.collect(),
     }
 }
@@ -189,8 +190,12 @@ impl Writer<'_> {
                 around: around(self.kept, place),
             },
             Command::Spawn { control, .. } => Act::Spawn(self.control(*control)),
-            // A task learns of it at an `await` alone ([E-Cancel]).
-            Command::Cancel { .. } => return None,
+            // For a policy it is nothing: a task learns of it at an `await`
+            // alone ([E-Cancel]).
+            Command::Cancel { set } => match self.body.vars[*set].ty {
+                Type::Tasks(member, _) => Act::Cancel(member),
+                _ => unreachable!("`cancel` of a task set"),
+            },
         })
     }
 
@@ -204,6 +209,7 @@ impl Writer<'_> {
                 Some(PolicyEvent::Control(id)),
                 self.program.controls[id].faults,
             ),
+            Operation::AwaitNext(_, member) => (Some(PolicyEvent::Next(member)), false),
             _ => (None, false),
         };
         Operand {
@@ -227,10 +233,13 @@ impl Writer<'_> {
                 let event = Some(PolicyEvent::Emit);
                 (Enters { event, body: None }, false)
             }
-            // What a member does is a step where it does it, and its end is
-            // one where it ends.
-            Operation::AwaitNext(..)
-            | Operation::AwaitTake { .. }
+            // For a policy what a member does is a step where it does it, and
+            // its end is one where it ends.
+            Operation::AwaitNext(_, member) => {
+                let event = Some(PolicyEvent::Next(*member));
+                (Enters { event, body: None }, false)
+            }
+            Operation::AwaitTake { .. }
             | Operation::Builtin { .. }
             | Operation::Outcome(_)
             | Operation::Variant { .. } => (Enters::default(), false),

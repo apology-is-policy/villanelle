@@ -148,6 +148,7 @@ pub(super) fn write_skeletons(out: &mut String, policed: &Policed, position: usi
                         ("first", format!("[{operands}] h{cancelled} {around}"))
                     }
                     Act::Spawn(enters) => ("spawn", enters_text(enters)),
+                    Act::Cancel(member) => ("cancel", format!("c{member}")),
                     Act::Supervise {
                         work,
                         contingency,
@@ -190,7 +191,12 @@ pub(super) fn write_proofs(out: &mut String, policed: &Policed) {
         table,
     } in &policed.proofs
     {
-        let _ = writeln!(out, "policy s{root} {}", quote(&machine.name));
+        let kind = if machine.is_behavior {
+            "behavior"
+        } else {
+            "policy"
+        };
+        let _ = writeln!(out, "{kind} s{root} {}", quote(&machine.name));
         write_machine(out, machine);
         let turns = &table.turns;
         for (whose, turns) in [("spawned", &turns.spawned), ("roots", &turns.roots)] {
@@ -212,7 +218,12 @@ pub(super) fn write_proofs(out: &mut String, policed: &Policed) {
                     let _ = writeln!(out, " head {block} {} n{histories}", at_text(at));
                 }
             }
-            let Summary { exits, on, faults } = &beginning.summary;
+            let Summary {
+                exits,
+                on,
+                faults,
+                waits,
+            } = &beginning.summary;
             for (alternative, at) in exits {
                 let _ = writeln!(out, " exits {alternative} {}", at_text(at));
             }
@@ -221,6 +232,9 @@ pub(super) fn write_proofs(out: &mut String, policed: &Policed) {
             }
             for at in faults {
                 let _ = writeln!(out, " faults {}", at_text(at));
+            }
+            for state in waits {
+                let _ = writeln!(out, " waits q{state}");
             }
         }
         out.push_str("end\n");
@@ -430,6 +444,7 @@ impl Cursor<'_> {
                 around: self.around(nodes)?,
             },
             "spawn" => Act::Spawn(self.enters()?),
+            "cancel" => Act::Cancel(self.named('c')?),
             "supervise" | "supervise-async" => Act::Supervise {
                 work: self.named('s')?,
                 contingency: self.named('s')?,
@@ -511,10 +526,12 @@ impl<'a> Reader<'a> {
         Ok(())
     }
 
-    /// The policy that begins at line `number`, after its first word.
+    /// The policy or the behavior that begins at line `number`, after its
+    /// first word.
     pub(super) fn policy(
         &mut self,
         programs: &mut Programs,
+        is_behavior: bool,
         number: usize,
         line: &mut Cursor,
     ) -> Result<(), String> {
@@ -527,7 +544,11 @@ impl<'a> Reader<'a> {
         let (root, name) = on_line(number, head)?;
         let states = Vec::new();
         let mut proof = PolicyProof {
-            machine: Machine { name, states },
+            machine: Machine {
+                name,
+                is_behavior,
+                states,
+            },
             root,
             table: Table::default(),
         };
@@ -545,7 +566,7 @@ impl<'a> Reader<'a> {
 }
 
 /// The words that begin a part of a program.
-pub(super) const PROGRAM: [&str; 4] = ["body", "policy", "resource", "keeps"];
+pub(super) const PROGRAM: [&str; 5] = ["body", "policy", "behavior", "resource", "keeps"];
 
 /// A line of the states of a policy. Whether it is one.
 pub(super) fn machine_line(
@@ -628,7 +649,7 @@ fn proof_line(
             heads: BTreeMap::new(),
             summary: Summary::default(),
         }),
-        "head" | "exits" | "goes-on" | "faults" => {
+        "head" | "exits" | "goes-on" | "faults" | "waits" => {
             let Some(beginning) = table.beginnings.last_mut() else {
                 return Err(format!("`{word}` is where `begin` belongs"));
             };
@@ -637,6 +658,7 @@ fn proof_line(
                 "exits" => summary.exits.insert((line.count()?, line.at_state()?)),
                 "goes-on" => summary.on.insert(line.at_state()?),
                 "faults" => summary.faults.insert(line.at_state()?),
+                "waits" => summary.waits.insert(line.state()?),
                 _ => {
                     let head = beginning.heads.entry(line.count()?).or_default();
                     let at = line.at_state()?;
