@@ -805,9 +805,10 @@ impl<'a> Walk<'a> {
                     for &end in &work.on {
                         self.add(&mut after, end, histories);
                     }
+                    // The contingency runs at once, and does not wait
+                    // ([E-Supervise]).
                     for &begins in &work.faults {
                         let end = self.summary(contingency, Others::Nobody, begins.now)?;
-                        waits.extend(&end.waits);
                         for on in &end.on {
                             self.add(&mut after, self.moved(begins, on.now), histories);
                         }
