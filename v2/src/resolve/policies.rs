@@ -567,6 +567,18 @@ fn read_kept(program: &mut Program, source: &syntax::ResourceDecl) -> Resolved<(
     Ok(())
 }
 
+/// `program` with these behaviors in place of those that it has.
+pub fn with_behaviors(program: &Program, behaviors: &[syntax::BehaviorDecl]) -> Resolved<Program> {
+    let mut program = program.clone();
+    for control in &mut program.controls {
+        control.behavior = None;
+    }
+    for behavior in behaviors {
+        read_behavior(&mut program, behavior)?;
+    }
+    Ok(program)
+}
+
 /// [W22].
 fn read_behavior(program: &mut Program, source: &syntax::BehaviorDecl) -> Resolved<()> {
     let (name, line) = (&source.control, source.line);

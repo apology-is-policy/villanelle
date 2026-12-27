@@ -1266,6 +1266,45 @@ fn print_behavior(out: &mut CoreText, behavior: &BehaviorDecl) {
     out.push_str("}\n");
 }
 
+impl BehaviorDecl {
+    /// The behavior in the glyph form of the core text.
+    pub fn print(&self) -> String {
+        let mut out = CoreText::default();
+        print_behavior(&mut out, self);
+        out.text
+    }
+
+    /// The behavior without one of the things that it lists, for each of them,
+    /// and what that is. A test takes these for behaviors that are too small.
+    pub fn with_one_less(&self) -> Vec<(String, BehaviorDecl)> {
+        let steps_of = |rule: &BehaviorRule| match rule {
+            BehaviorRule::Operation(_, steps) | BehaviorRule::Next(_, steps) => steps.len(),
+            _ => 0,
+        };
+        let mut out = Vec::new();
+        for (at, state) in self.states.iter().enumerate() {
+            for (line, one) in state.lines.iter().enumerate() {
+                let mut less = self.clone();
+                less.states[at].lines.remove(line);
+                out.push((format!("`{}` without {:?}", state.name, one.rule), less));
+                // A line with one way to complete is gone with it.
+                for step in (0..steps_of(&one.rule)).skip_while(|_| steps_of(&one.rule) < 2) {
+                    let mut less = self.clone();
+                    let (BehaviorRule::Operation(name, steps) | BehaviorRule::Next(name, steps)) =
+                        &mut less.states[at].lines[line].rule
+                    else {
+                        unreachable!("a line with steps");
+                    };
+                    let gone = steps.remove(step);
+                    let what = format!("`{}` without {name} ▸ {}", state.name, gone.alternative);
+                    out.push((what, less));
+                }
+            }
+        }
+        out
+    }
+}
+
 fn print_steps(out: &mut CoreText, steps: &[BehaviorStep]) {
     for (index, step) in steps.iter().enumerate() {
         let mark = if index == 0 { '▸' } else { '│' };

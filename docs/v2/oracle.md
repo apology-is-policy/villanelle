@@ -39,7 +39,7 @@ can be read on its own. Nothing in it is built for speed.
 | `certificate` | The text of certificates ([V5]): the writer, and a reader that makes the tables, the goals and the premises from a text alone and gives them to the kernel (section 10). `certificate/policies.rs` has the lines of the policies, and `certificate/resources.rs` those of the policies of resources |
 | `counts` | The work of the search as counts for each thread, which `vn2 check --counts` prints; nothing reads them to decide anything (section 10) |
 | `terms`, `lia`, `rational` | The terms, rows, proofs, names of instances and certificates that the search and the kernel both read; the theory check for the rows of a candidate, which answers with a model, a proof or the counted limit of [J6], and whose last part, the Omega test (`lia/omega.rs`), decides rows without bounds (section 7 of the [fact logic](facts.md) has a note on the method); and the rationals of its simplex method |
-| `check` | The phase 3 checker: coverage ([K1] to [K8]), conditional facts and SSA renaming ([N1] to [N5]), acknowledgement ([C2]), availability ([O1], [O2], [O4], [O6]), obligations ([P1] to [P8]), effects ([F3]) and impossible-arm warnings ([U16]) (section 10). `check_body_inner` goes through the statements of a body and keeps the histories that reach each ([K2], [K3]); a statement is checked by the method of its command (`check_bind`, `check_decide`, `check_loop`, `check_boundary` and the others). `check/policies.rs` checks the policies in force on the skeletons that `check/skeletons.rs` writes (core, section 7.9; sections 16.670 and 16.671), and `check/resources.rs` those that types of resources keep, on the flows that `check/flows.rs` writes (section 16.684) |
+| `check` | The phase 3 checker: coverage ([K1] to [K8]), conditional facts and SSA renaming ([N1] to [N5]), acknowledgement ([C2]), availability ([O1], [O2], [O4], [O6]), obligations ([P1] to [P8]), effects ([F3]) and impossible-arm warnings ([U16]) (section 10). `check_body_inner` goes through the statements of a body and keeps the histories that reach each ([K2], [K3]); a statement is checked by the method of its command (`check_bind`, `check_decide`, `check_loop`, `check_boundary` and the others). `check/policies.rs` checks the policies in force on the skeletons that `check/skeletons.rs` writes (core, section 7.9; sections 16.670 and 16.671), and `check/resources.rs` those that types of resources keep, on the flows that `check/flows.rs` writes (section 16.684). `check/behaviors.rs` finds the behavior of a control, which the others then judge (section 16.700) |
 | `fuzz/policies` | Policies that are drawn for generated programs, and held against the runs of the oracle (section 16.672) |
 | `skeleton` | What a policy sees of a program, and what the check of one finds: the data that the checker writes and that its search, the kernel and the certificate text read ([V6], section 16.671). `flow` is the same for the policy of a type of resource (section 16.684) |
 | `reads`, `bounds` | What the search is told of a name to which several histories give a value: the component or the length that all its values share, and between which sums a number lies (section 8 of the [fact logic](facts.md)). The tests prove each reading from the definitions, and the kernel validates each bound before it is used (section 16.662) |
@@ -25962,3 +25962,25 @@ At first 7 of them went unnoticed, and two tests are new for them. All 35 are no
 - One was that the checker does not see a `next` in an `await first`. `a_next_in_an_await_first` has it, with a run that is stuck without the line.
 
 The search and the kernel also took the waits of a contingency of a named boundary, and no program has any: it runs at once ([E-Supervise]). Both lines are gone.
+
+### 16.700 The search for a behavior, 27 December 2026
+
+`check::behaviors` finds the smallest machine of a control ([U33]), and those of the members that are spawned under it (`check/behaviors.rs`). It reads the typed program after the check of the bodies. What it finds is
+not trusted: it is put into the program as a behavior, and the check of [PL8] and the kernel judge it. The file of [U33] and `--check` are not written
+yet.
+
+**How.** A state of a machine is the set of the places in which the control can be after the same events, each with its histories as a diagram. Every decision is a step of the histories, also a test or a decision on a
+captured outcome, so the walk asks the facts for one thing alone: which alternatives never hold where they are decided. What no later statement names is forgotten at each step. 48 decisions
+in a row make 98 states for that reason. A control that is called, run, awaited or supervised has a machine of its own, and that of its caller goes through it. At the end states with the same future are
+one state.
+
+**Recursion.** Bodies that enter each other have one copy each. A state has the statements that entered one of them so far, and an end goes on after each of these. So such a machine has runs that the control has not, and
+`is_larger` says so.
+
+**The waits of [PL8]** are here too: the fault of a member arrives where the statement is reached, where the host has completed an operation, after the chain of `cancelled`, and in the waits of what is awaited.
+
+**Measured** on a hosted x86-64 runner, in a release build, with the search as it was before it noted which statements entered a body. The six entries of the port have 14 to 27 states each, its `worker` 10, the entry of the settings server 16 and its member 14. Those of the public controls of all files of the port and
+of their members, 524 machines, were found in 6.4 s and judged in 5.8 s. No machine had to be found again, since the checker accepted each.
+
+**Tests.** `behavior_search.rs` has 12, each with the machine written by hand. For eleven the checker accepts what is found, and for ten of these it refuses the machine without each line, way to complete and exit. One expectation was wrong,
+and the search was right: a set with one member is not empty at the first `next`, and the facts know it.
