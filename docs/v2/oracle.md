@@ -26008,7 +26008,10 @@ that every run keeps could be refused. None that a run breaks was accepted.
 
 **The first form of the repair was wrong**, and `pl3_the_atoms_of_an_iteration_do_not_go_round` noticed it before it was committed: a policy that a run breaks was accepted, by the search and by the kernel. `Ω` also says how an
 iteration leaves the loop, `l.out ↔ d.late`. So the formula of the loop got `¬l.out`, which holds of an iteration that goes round and not of the next one. Such a formula names only atoms that are decided before the loop now. The
-search leaves out what the history did not name itself, and the kernel finds by itself which atoms are named where the loop begins and in its body.
+search leaves out what the history did not name itself, and the kernel notes by itself which atoms the statements before a loop decide and name.
+
+**The second form was too strict.** The kernel first took the atoms of the histories with which it came to the loop. It leaves out histories that it knows to be impossible, and the search had carried some of them on, so the
+kernel refused right certificates. The policy campaign had 105 of them, 104 in its 4,000 programs about links, and the suite `generated_policies` one. What counts is where a statement stands, and not whether it can run.
 
 **Tests.** `pl3_what_the_loop_decided_tells_who_goes_round` has a policy that was refused before, with two ways to go round, the same with a run that breaks it, and tables that a forger gives the loop's own atom. `who_goes_round_is_proved`
 is the same for a behavior.
