@@ -25878,3 +25878,14 @@ summary too. The contingency begins in the states of both. The kernel lets a res
 
 **Test** (`policy_resources.rs`): `a_marked_parameter_has_the_link_that_was_assigned_to_it` has six programs. The link that the contingency finds is one that the work has dialled, one that another parameter was
 given, or one that the contingency has put there itself. In each case the program that read the link is broken by a run and refused, and the one that looked at it is accepted.
+
+### 16.695 Marked parameters in generated programs, 27 December 2026
+
+- **Slice 5.** One program in four has a named boundary of one to three parameters, of which the first is marked and two in three of the others, and a control that gives it what it was given itself. The two stand
+  after every other declaration, and a source of their own draws them. So every other program of a seed, and every other declaration, is what it was.
+  `the_programs_of_slice_five_have_marked_parameters` counts them. Its first version had bodies as long as the others, and 4 of 129 contingencies did something to a marked parameter. The bodies are longer by six steps for that reason.
+- **The programs about links** (section 16.688) mark each of the two parameters of their boundary in half of them, drawn aside too. The work leads what is marked, and puts another link there before or after its
+  other steps. The contingency leads it by a new operation of the host, `mend`, and replaces it too. This is what found section 16.694.
+
+Seeds 1 to 40 of slice 5 have no mark. The source was chosen so, since `tests/audit` explains mutants of their programs one by one, and two other seeds that a test is held by are left alone in the same way. So
+no explained mutant has a marked parameter. A first version marked the boundaries of the slices 2 to 5 in place, and changed programs of the samples of four slices and the counts that other tests hold.
