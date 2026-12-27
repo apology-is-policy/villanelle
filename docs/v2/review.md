@@ -10621,6 +10621,38 @@ policy under 69 of the 118 (`51993878214`). For 18 of the others its reports do 
 **Not shown.** The flows are not checked by the kernel, so a mistake in them is for the tests and the campaign to find. All stores of a program have one set of states, so some policies that hold are refused: of 35 programs with a
 refusal that no run broke, 23 have the link out of a store (oracle, section 16.688). Policy 2 of the page does not stand in the settings server. Of the exit of phase 6, that third policy there and the CI gate are missing.
 
+### 11.23 Batch 710: the evidence for the third policy of the settings server
+
+*27 December 2026.* Five commits with this one. A parameter of a named boundary can be marked `~` ([W4], [G12]), as the author chose on 26 December, and with it policy 2 of [the page](policies.md) stands in the
+settings server. Three policies are enforced there now, which is one of the four conditions of the exit of phase 6. That exit is not met: the gate that reports a change of behavior is missing.
+
+Each commit that changes the crate was tested on its own on hosted Linux machines, with the lints, the conformance suite and the comparison with the original server. No test failed:
+
+| Commit | Run | Tests |
+| --- | --- | ---: |
+| The mark | `52013038578` | 1,958 |
+| A resource that is assigned to a parameter | `52030048211` | 1,959 |
+| The generators | `52032731698` | 1,960 |
+| Policy 2 in the settings server | `52032734536` | 1,961 |
+
+Each number counts three tests of a helper crate. This commit changes documents alone. The gate on macOS ran on Intel Macs at the last of these commits (`52032746423`): 1,962 tests with the four of the bridge crate, all
+passing. The page of the workbench builds (`52032748742`).
+
+**Found by the campaign.** With marks in generated programs, the campaign of policies had findings at once (`52013064964`): the work of a boundary assigned another resource to the parameter that it retains, and the kernel refused the
+certificate. The search had not begun the contingency in the states of that resource. The kernel refused each such certificate, so no program was accepted that a run breaks, and the mark was never on `main` without the repair (oracle,
+section 16.694). The tests that were written by hand for the mark had not asked for a policy.
+
+**Campaigns.** Both ran on the compiler of the commit that changes the generator last, with no finding. Of the twenty, nineteen have the reports of batch 690 to the letter, and the wide one of slice 5 has other programs (`52031959233`). The one of policies
+tried 29,791 policies that a type of resource keeps, in 3,265,101 runs (`52031989463`). The checker refused each of the 11,746 that a first run breaks, and no further run broke one of the 9,159 that it accepted.
+
+**Planted faults.** Ten in the code of the mark and nine in the repair, one at a time. The tests notice each (`52013488549`, `52029187121`).
+
+**Failed on the way.** A first line of these commits is not on `main`. Its generator marked boundaries of the slices 2 to 5 in place and changed programs that explained mutants are of and that ten tests hold (`52013041324`). In
+the first version that stands, 4 of 129 generated contingencies did anything to a marked parameter, so their bodies were made longer.
+
+**Not shown.** The samples of explained mutants have no program with a mark (oracle, section 16.695). No statement of the settings server can fault, so its contingency has no history, and policy 2 says nothing of it until one can. A test
+plants a fault there.
+
 ## 12. The exit of phase 5
 
 **The author accepted the exit on 24 December 2026.** The rest of this section was

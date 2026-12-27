@@ -859,7 +859,8 @@ built since 25 December 2026, with a control that has 48 decisions
 ([review](v2/review.md), section 11.20), and those of controls with tasks since the day
 after, with four policies in the two applications (section 11.21). A policy that a type of
 resource keeps is checked since 26 December, and each connection of the port keeps one
-(section 11.22).
+(section 11.22). Each connection of the settings server keeps one since 27 December, the
+third policy there (section 11.23).
 
 Exit: the asynchronous settings server is analyzed end to end; the 48-decision
 stress control is analyzed; three real policies are enforced in the application;
