@@ -60,7 +60,7 @@ static void request_and_send(void) {
     require(receive_request(pair, &fields) == VN2_LOOPBACK_HTTP__RECEIVE_CANCELLABLE_FAILED,
             "repeated receive failed");
     drop_text(fields.failed);
-    const void *borrow = pair.connection;
+    void *borrow = pair.connection;
     vn2_string failed;
     require(vn2_call_loopback_http__send(&borrow, 201, &body, &media, &allow, &failed)
             == VN2_LOOPBACK_HTTP__SEND_FAILED, "unsupported send failed");
@@ -86,7 +86,7 @@ static void refused_request(const char *request, size_t length, int tag) {
     }
     struct request_fields fields = {0};
     require(receive_request(pair, &fields) == tag, "selected refusal");
-    const void *borrow = pair.connection;
+    void *borrow = pair.connection;
     vn2_string failed;
     if (tag == VN2_LOOPBACK_HTTP__RECEIVE_CANCELLABLE_MALFORMED) {
         drop_text(fields.malformed);
@@ -114,7 +114,7 @@ static void reset(void) {
     struct request_fields fields = {0};
     require(receive_request(pair, &fields) == VN2_LOOPBACK_HTTP__RECEIVE_CANCELLABLE_DISCONNECTED,
             "observe reset");
-    const void *borrow = pair.connection;
+    void *borrow = pair.connection;
     vn2_string failed;
     require(vn2_call_loopback_http__reply_failure(&borrow, &failed) ==
             VN2_LOOPBACK_HTTP__REPLY_FAILURE_FAILED && failed.len, "record failed contingency write");

@@ -949,7 +949,7 @@ one growing set.
   the payload of a body that it enters, has one more, for all of these
   together. Each beginning has the formulas `H(π, q)` of its loops and its
   summary: the exits, each with the alternative, where the resource is and its state; the states at a fault,
-  those that a stop can find, those that a named boundary keeps for its
+  those that a stop can find, those in which each parameter place of a named boundary has it for the
   contingency; and whether the body puts the resource into a store.
 
   The kernel finds the entries itself, from the bodies that each body enters,

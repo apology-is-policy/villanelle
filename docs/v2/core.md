@@ -2738,7 +2738,12 @@ them.
     stop of the member has left it.
 
   *Boundaries.* The contingency of a lexical boundary has what is in its care,
-  and that of a named one what it retains, in the states of [PL4]. After
+  and that of a named one what it retains, in the states of [PL4]. A parameter
+  that is marked `~` can have another resource there than the one that was given
+  for it: one that another parameter was given, or one that the work has got
+  itself. So the summary of a work says which parameter has the resource where
+  it faults, and in which state, and the resources that come into the work from
+  outside have a summary too. After
   `recover ↑ ℓ` and `escalate` the names around the boundary have the states
   that they had where the fault came.
 

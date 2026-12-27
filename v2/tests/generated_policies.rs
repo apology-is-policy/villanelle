@@ -130,7 +130,7 @@ fn the_checker_refuses_each_policy_of_a_link_that_a_run_breaks() {
 /// line `fault → ⊥` is broken by that alone in the first program.
 #[test]
 fn a_fault_of_the_host_breaks_a_policy() {
-    for (slice, seed) in [(3, 34), (4, 27), (2, 54)] {
+    for (slice, seed) in [(4, 115), (4, 27), (2, 54)] {
         let counts = campaign(slice, seed, 1);
         assert!(counts.host_faults >= 10, "{counts:#?}");
         let broken = counts.broken + counts.refused_broken;

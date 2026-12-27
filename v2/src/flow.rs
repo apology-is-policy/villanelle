@@ -248,9 +248,10 @@ pub struct Summary {
     pub faults: BTreeSet<StateId>,
     /// Those in which a stop can find it.
     pub stops: BTreeSet<StateId>,
-    /// For a work of a named boundary, the states of each followed place of
-    /// its parameters where it faults.
-    pub kept: BTreeSet<StateId>,
+    /// For a work of a named boundary, the slot whose parameter holds it
+    /// where the work faults, and its state there. What is assigned to a
+    /// marked parameter was not given in that slot.
+    pub kept: BTreeSet<Gift>,
     /// Whether the body puts it into a store.
     pub stored: bool,
 }
