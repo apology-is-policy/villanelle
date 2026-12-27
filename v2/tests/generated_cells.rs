@@ -340,6 +340,13 @@ fn one_program_in_four_has_cells_declared_after_every_other_declaration() {
             Some(first) => &names[..first],
             None => &names[..],
         };
+        // A boundary with marked parameters and its control come last of all.
+        let names = match names.iter().rposition(|name| name.starts_with('w')) {
+            Some(marked) if names[marked + 1..].iter().all(|name| name.starts_with('m')) => {
+                &names[..marked]
+            }
+            _ => names,
+        };
         assert_eq!(
             names[names.len() - DECLARED.len()..],
             DECLARED,

@@ -106,9 +106,9 @@ begin s2 x0 q0
 begin s2 x0 q1
  stored
 begin s3 x0 q0
- retains q0
+ retains x0 q0
 begin s3 x0 q1
- retains q1
+ retains x0 q1
 begin s4 x0 q0
 begin s4 x0 q1
 end
@@ -289,7 +289,7 @@ fn the_kernel_refuses_a_table_that_a_rule_adds_to() {
                 "`keep`:30: the table has not that the body stores what it was given",
             ),
             (
-                " retains q1\n",
+                " retains x0 q1\n",
                 "",
                 "`b`:40: the table has not what a boundary keeps in the state `used`",
             ),
@@ -299,7 +299,7 @@ fn the_kernel_refuses_a_table_that_a_rule_adds_to() {
                 "`b contingency` does not begin with a resource in its place 0 in the state `used`",
             ),
             (
-                "begin s3 x0 q0\n retains q0\n",
+                "begin s3 x0 q0\n retains x0 q0\n",
                 "",
                 "`b` does not begin with a resource in its place 0 in the state `new`",
             ),
@@ -870,8 +870,8 @@ fn the_reader_refuses_what_is_none() {
                 "this `stores` is there twice",
             ),
             (
-                " retains q1\n",
-                " retains q1\n retains q1\n",
+                " retains x0 q1\n",
+                " retains x0 q1\n retains x0 q1\n",
                 "this `retains` is there twice",
             ),
             (
@@ -895,8 +895,8 @@ fn the_reader_refuses_what_is_none() {
                 "there is no flow of s9",
             ),
             (
-                " retains q1\n",
-                " retains q1\nkeeps \"r\"\n",
+                " retains x0 q1\n",
+                " retains x0 q1\nkeeps \"r\"\n",
                 "the policy has no end",
             ),
         ],

@@ -2738,7 +2738,12 @@ them.
     stop of the member has left it.
 
   *Boundaries.* The contingency of a lexical boundary has what is in its care,
-  and that of a named one what it retains, in the states of [PL4]. After
+  and that of a named one what it retains, in the states of [PL4]. A parameter
+  that is marked `~` can have another resource there than the one that was given
+  for it: one that another parameter was given, or one that the work has got
+  itself. So the summary of a work says which parameter has the resource where
+  it faults, and in which state, and the resources that come into the work from
+  outside have a summary too. After
   `recover ↑ ℓ` and `escalate` the names around the boundary have the states
   that they had where the fault came.
 
@@ -3518,3 +3523,4 @@ and what asked for it:
 | 26 December 2026 | [PL7] says of a named boundary that it is no control where it says at which controls a program begins, and that a decision takes what is in a box out of a store. | The checker and the kernel took a boundary that nothing supervises for one that calls. A control that such a boundary alone names was then no entry, and its body was not looked at (oracle 16.687). |
 | 26 December 2026 | [PL7] says that a refusal names the states of stores that it rests on. | What comes out of a store can be in any state in which one was put there. A refusal named such a state, and not the statement that led to it (oracle 16.689). |
 | 26 December 2026 | A parameter of a named boundary may be marked `~` ([W4], [E-Supervise], [F6], section 3). It is mutable in the work, and in the contingency where it is retained. Section 3 has the declaration of a named boundary, which it did not list. [F6] says that no loan of a retained name outlives the work, and that the contingency knows nothing of the values that it is given. | The author's choice of that day. A policy that a resource keeps asks for an exclusive borrow where its state changes ([W21]), and the work of a boundary that retains the resource could make none: it could not bind it to another name either, since the contingency gets the retained parameters alone ([policies](policies.md), policy 2). The mark means what `~` means at a bind, so a marked parameter may be assigned too. |
+| 27 December 2026 | [PL7] says that a marked parameter of a boundary can have another resource where the work faults than the one that was given for it. The summary of a work says which parameter has it, and what comes into the work from outside has a summary too. | With the mark ([W4]) the work can assign a resource to a parameter. The contingency was not begun in the states of such a one (oracle 16.694). |
