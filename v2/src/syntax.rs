@@ -1266,6 +1266,15 @@ fn print_behavior(out: &mut CoreText, behavior: &BehaviorDecl) {
     out.push_str("}\n");
 }
 
+impl BehaviorDecl {
+    /// The behavior in the glyph form of the core text.
+    pub fn print(&self) -> String {
+        let mut out = CoreText::default();
+        print_behavior(&mut out, self);
+        out.text
+    }
+}
+
 fn print_steps(out: &mut CoreText, steps: &[BehaviorStep]) {
     for (index, step) in steps.iter().enumerate() {
         let mark = if index == 0 { '▸' } else { '│' };

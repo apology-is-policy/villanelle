@@ -49,10 +49,13 @@ use crate::typed::{
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+mod behaviors;
 mod flows;
 mod policies;
 mod resources;
 mod skeletons;
+
+pub use behaviors::Behavior;
 
 #[derive(Clone, Debug)]
 pub struct Error {
@@ -336,36 +339,11 @@ pub fn check(program: &Program) -> Result<CheckedProgram, Error> {
 fn check_named(program: &Program) -> Result<CheckedProgram, Error> {
     let policed = program.has_policies_in_force();
     let mut certificates = Proofs::with_policies(policed);
-    let mut warnings = Vec::new();
-    let mut bodies = policies::Bodies::of(program);
-    for (id, function) in program.functions.iter().enumerate() {
-        check_function(program, id, function, &mut certificates)?;
-    }
-    let mut boundary_may_fault: Vec<bool> =
-        program.boundaries.iter().map(|b| b.may_fault).collect();
-    for (bid, boundary) in program.boundaries.iter().enumerate() {
-        let may_fault = check_boundary(
-            program,
-            boundary,
-            &boundary_may_fault,
-            &mut certificates,
-            &mut warnings,
-        )?;
-        boundary_may_fault[bid] = may_fault;
-        bodies.boundary(&certificates);
-    }
-    for (id, control) in program.controls.iter().enumerate() {
-        if control.body.is_some() {
-            check_control(
-                program,
-                control,
-                &boundary_may_fault,
-                &mut certificates,
-                &mut warnings,
-            )?;
-            bodies.control(id, &certificates);
-        }
-    }
+    let Alone {
+        boundary_may_fault,
+        bodies,
+        warnings,
+    } = check_bodies(program, &mut certificates)?;
     if policed {
         for verdict in policies::check(program, &boundary_may_fault, &bodies, &mut certificates)? {
             verdict.1?;
@@ -375,6 +353,69 @@ fn check_named(program: &Program) -> Result<CheckedProgram, Error> {
         certificates: certificates.proved,
         bodies: certificates.bodies,
         policies: certificates.policies,
+        warnings,
+    })
+}
+
+/// The behavior of each public control of `program` and of the members that it
+/// spawns ([U33]), as the smallest machine that has its events. The bodies are
+/// checked before that, and the policies are not. What is found is a guess that
+/// [`check`] judges once the program has it.
+pub fn behaviors(program: &Program) -> Result<Vec<Behavior>, Error> {
+    let mut certificates = Proofs::with_policies(true);
+    let alone = check_bodies(program, &mut certificates)?;
+    let boundary_may_fault = &alone.boundary_may_fault;
+    behaviors::of_program(
+        program,
+        boundary_may_fault,
+        &alone.bodies,
+        &mut certificates,
+    )
+}
+
+/// What the check of each body by itself finds.
+struct Alone {
+    boundary_may_fault: Vec<bool>,
+    /// Where the solver of each body is.
+    bodies: policies::Bodies,
+    warnings: Vec<crate::surface::Warning>,
+}
+
+/// Checks every function, named boundary and defined control by itself.
+fn check_bodies(program: &Program, certificates: &mut Proofs) -> Result<Alone, Error> {
+    let mut warnings = Vec::new();
+    let mut bodies = policies::Bodies::of(program);
+    for (id, function) in program.functions.iter().enumerate() {
+        check_function(program, id, function, certificates)?;
+    }
+    let mut boundary_may_fault: Vec<bool> =
+        program.boundaries.iter().map(|b| b.may_fault).collect();
+    for (bid, boundary) in program.boundaries.iter().enumerate() {
+        let may_fault = check_boundary(
+            program,
+            boundary,
+            &boundary_may_fault,
+            certificates,
+            &mut warnings,
+        )?;
+        boundary_may_fault[bid] = may_fault;
+        bodies.boundary(certificates);
+    }
+    for (id, control) in program.controls.iter().enumerate() {
+        if control.body.is_some() {
+            check_control(
+                program,
+                control,
+                &boundary_may_fault,
+                certificates,
+                &mut warnings,
+            )?;
+            bodies.control(id, certificates);
+        }
+    }
+    Ok(Alone {
+        boundary_may_fault,
+        bodies,
         warnings,
     })
 }

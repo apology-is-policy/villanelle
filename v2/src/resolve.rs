@@ -23,6 +23,8 @@ use std::fmt;
 
 mod policies;
 
+pub use policies::with_behaviors;
+
 /// The same name can stand for both a type and an operation.
 /// `Data` names a struct or variant, with its constructor
 /// where argument types determine a variant's instance [U24].
