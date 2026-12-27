@@ -106,9 +106,9 @@ fn with_one_less(table: &flow::Table) -> Vec<(String, flow::Table)> {
                 table.beginnings[at].summary.stops.remove(state);
             });
         }
-        for state in &summary.kept {
-            less(format!("{begins}, kept in {state}"), &|table| {
-                table.beginnings[at].summary.kept.remove(state);
+        for kept in &summary.kept {
+            less(format!("{begins}, kept in {kept:?}"), &|table| {
+                table.beginnings[at].summary.kept.remove(kept);
             });
         }
         if summary.stored {

@@ -288,10 +288,13 @@ fn write_beginning(out: &mut String, beginning: &Beginning) {
         };
         let _ = writeln!(out, " exits {alternative} {ends} q{state}");
     }
-    for (word, states) in [("faults", faults), ("stops", stops), ("retains", kept)] {
+    for (word, states) in [("faults", faults), ("stops", stops)] {
         for state in states {
             let _ = writeln!(out, " {word} q{state}");
         }
+    }
+    for (slot, state) in kept {
+        let _ = writeln!(out, " retains x{slot} q{state}");
     }
     if *stored {
         out.push_str(" stored\n");
@@ -650,7 +653,13 @@ fn protocol_line(
             let states: &mut BTreeSet<usize> = match word {
                 "faults" => &mut summary.faults,
                 "stops" => &mut summary.stops,
-                "retains" => &mut summary.kept,
+                "retains" => {
+                    let is_new = summary.kept.insert((line.named('x')?, line.state()?));
+                    return match is_new {
+                        true => Ok(()),
+                        false => Err("this `retains` is there twice".to_string()),
+                    };
+                }
                 "stored" => {
                     if std::mem::replace(&mut summary.stored, true) {
                         return Err("this `stored` is there twice".to_string());

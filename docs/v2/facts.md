@@ -949,7 +949,7 @@ one growing set.
   the payload of a body that it enters, has one more, for all of these
   together. Each beginning has the formulas `H(π, q)` of its loops and its
   summary: the exits, each with the alternative, where the resource is and its state; the states at a fault,
-  those that a stop can find, those that a named boundary keeps for its
+  those that a stop can find, those in which each parameter place of a named boundary has it for the
   contingency; and whether the body puts the resource into a store.
 
   The kernel finds the entries itself, from the bodies that each body enters,
@@ -1804,3 +1804,7 @@ it.
     of the bodies that are run. So the checker had decided which these are, and
     the kernel could not find out that it was wrong. It has every body now, and
     the kernel decides (oracle, section 16.687).
+58. **27 December 2026, [V6]: what a parameter of a boundary has at a fault.**
+    The summary of a work had the state alone. Since a parameter can be marked
+    `~`, it has the parameter place too, and a resource may move into such a
+    place (oracle, section 16.694).

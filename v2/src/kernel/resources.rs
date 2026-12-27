@@ -249,13 +249,15 @@ impl<'a> Shape<'a> {
         }
     }
 
-    /// Nothing moves into a parameter, or behind one.
+    /// Nothing moves behind a parameter, nor into one but for those of a named
+    /// boundary, which can be marked `~` ([W4]).
     fn to(&self, to: To) -> Result<(), String> {
         let To::Place(place) = to else {
             return Ok(());
         };
         self.place(place)?;
-        let is_of_parameter = self.flow.slots.iter().any(|slot| slot.place == place);
+        let is_of_parameter = self.flow.kind == Kind::Control
+            && self.flow.slots.iter().any(|slot| slot.place == place);
         if is_of_parameter || self.flow.places[place].scope.is_none() {
             return Err(format!("place {place} is of a parameter"));
         }
@@ -763,16 +765,18 @@ impl<'a> Walk<'a> {
             return Ok(());
         }
         let summary = &self.beginning.summary;
+        let mut slots = self.flow.slots.iter();
         let (is_known, what) = if self.flow.places[place].scope.is_none() {
+            self.is_own(place)?;
             (summary.faults.contains(&state), "a fault")
         } else if self.flow.kind == Kind::Work
-            && self.flow.slots.iter().any(|slot| slot.place == place)
+            && let Some(slot) = slots.position(|slot| slot.place == place)
         {
-            (summary.kept.contains(&state), "what a boundary keeps")
+            let is_known = summary.kept.contains(&(slot, state));
+            (is_known, "what a boundary keeps")
         } else {
             return Ok(());
         };
-        self.is_own(place)?;
         if is_known {
             return Ok(());
         }
@@ -1287,7 +1291,8 @@ impl<'a> Walk<'a> {
     }
 
     /// A named boundary is given the resource by value: its work begins with
-    /// it, and its contingency with what the work had where it faulted.
+    /// it, and its contingency with what the parameters of the work had where
+    /// it faulted. That can be one that the work has got itself.
     fn supervised(
         &mut self,
         (work, contingency): (usize, usize),
@@ -1298,15 +1303,20 @@ impl<'a> Walk<'a> {
         if self.kernel.is_excluded(one.on) {
             return Ok(());
         }
+        let own = self.summaries.get(&(work, None)).copied();
         let work = self.summary(work, (slot, one.state))?;
         if work.stored {
             self.goes_in(one.on)?;
         }
-        for (_, there) in retained.iter().filter(|(here, _)| *here == slot) {
-            for &state in &work.kept {
+        for (here, there) in retained {
+            for &(_, state) in work.kept.iter().filter(|(at, _)| at == here) {
                 if self.summary(contingency, (*there, state))?.stored {
                     self.goes_in(one.on)?;
                 }
+            }
+            let own = own.iter().flat_map(|own| &own.kept);
+            for &(_, state) in own.filter(|(at, _)| at == here) {
+                self.summary(contingency, (*there, state))?;
             }
         }
         Ok(())

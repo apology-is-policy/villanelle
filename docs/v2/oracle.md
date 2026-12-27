@@ -1597,7 +1597,7 @@ their lines are as above, and the table is this:
 | `begin sK xI qJ`, `begin sK` | The body is given a resource in the parameter place `I`, in state `J`; or the resources are followed that come from outside |
 | `head B pK qI nH` | `H(π, q)` of the loop with the block `B`, for this beginning |
 | `exits A W qI` | It may exit with `A`, and the resource is `behind` the borrow then, or in the place `yN` of the payload |
-| `faults qI`, `stops qI`, `retains qI` | The state at a fault, where a stop can find it, and where a work faults that has it as a parameter |
+| `faults qI`, `stops qI`, `retains xI qJ` | The state at a fault, where a stop can find it, and where a work faults whose parameter place `I` has it |
 | `stored` | The body puts it into a store |
 
 A policy is a certificate, and counts as one. The numbers of the skeletons are
