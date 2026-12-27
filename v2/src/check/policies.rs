@@ -121,15 +121,7 @@ pub(super) fn check(
             (id, flows)
         })
         .collect();
-    let mut judge = Judge {
-        program: &closed,
-        skeletons: &skeletons,
-        kernels: solvers.iter().map(|_| Kernel::new()).collect(),
-        solvers,
-        kept,
-        proofs,
-        possible: HashMap::new(),
-    };
+    let mut judge = Judge::new(&closed, &skeletons, (solvers, kept), proofs);
     let mut proved = Vec::new();
     let mut verdicts = Vec::new();
     for (id, control) in closed.controls.iter().enumerate() {
@@ -238,13 +230,32 @@ pub(super) struct Judge<'p> {
     proofs: &'p mut Proofs,
     pub(super) solvers: Vec<Solver>,
     kernels: Vec<Kernel>,
-    kept: BTreeMap<usize, Kept>,
+    pub(super) kept: BTreeMap<usize, Kept>,
     /// Whether the histories of a formula can happen in a body, where that
     /// was asked.
     possible: HashMap<(usize, Formula), bool>,
 }
 
 impl<'p> Judge<'p> {
+    /// `program` is the closed program. The solver of each body, and what its
+    /// check left, are by the position of its tables.
+    pub(super) fn new(
+        program: &'p Program,
+        skeletons: &'p Skeletons,
+        (solvers, kept): (Vec<Solver>, BTreeMap<usize, Kept>),
+        proofs: &'p mut Proofs,
+    ) -> Self {
+        Self {
+            program,
+            skeletons,
+            kernels: solvers.iter().map(|_| Kernel::new()).collect(),
+            solvers,
+            kept,
+            proofs,
+            possible: HashMap::new(),
+        }
+    }
+
     /// Whether a body that runs under `control` was refused by itself.
     fn calls_refused(&self, control: ControlId) -> bool {
         let mut seen = BTreeSet::from([control]);
@@ -260,7 +271,7 @@ impl<'p> Judge<'p> {
     }
 
     /// The bodies that are not silent for a policy ([PL2]).
-    fn loud(&self, machine: &Machine) -> BTreeSet<usize> {
+    pub(super) fn loud(&self, machine: &Machine) -> BTreeSet<usize> {
         let lines = machine.states.iter().flat_map(|state| state.lines.keys());
         let events: BTreeSet<PolicyEvent> = lines.copied().collect();
         let mut loud = BTreeSet::new();

@@ -5,8 +5,8 @@ use villanelle_v2::host::{Arithmetic, Host, Script};
 use villanelle_v2::int::Int;
 use villanelle_v2::oracle::{Config, End, Value, run};
 use villanelle_v2::{
-    certificate, codegen, counts, erased, expand, fuzz, load, load_surface_file, script, surface,
-    text,
+    certificate, check, codegen, counts, erased, expand, fuzz, load, load_surface_file, resolve,
+    script, surface, text,
 };
 
 const USAGE: &str = "\
@@ -546,6 +546,50 @@ fn fuzz_command(arguments: &[String]) -> Result<bool, String> {
     Ok(report.findings.is_empty())
 }
 
+/// A draft: the behaviors of the public controls and of their members in the
+/// core text, once the checker has judged them.
+fn contract(path: &str) -> Result<bool, String> {
+    let program = if is_core_file(path) {
+        load(&read(path)?)?
+    } else {
+        load_surface_file(path)?
+    };
+    let since = std::time::Instant::now();
+    let behaviors = check::behaviors(&program).map_err(|error| error.to_string())?;
+    let found = since.elapsed();
+    for behavior in &behaviors {
+        let states = &behavior.declaration.states;
+        let lines: usize = states.iter().map(|state| state.lines.len()).sum();
+        println!(
+            "// {}{}: {} states, {lines} lines",
+            if behavior.is_member {
+                "member"
+            } else {
+                "public"
+            },
+            if behavior.is_larger {
+                ", recursive"
+            } else {
+                ""
+            },
+            states.len(),
+        );
+        println!("{}", behavior.declaration.print());
+    }
+    let all: Vec<_> = behaviors.into_iter().map(|one| one.declaration).collect();
+    let program = resolve::with_behaviors(&program, &all).map_err(|error| error.to_string())?;
+    let since = std::time::Instant::now();
+    let verdict = check::check(&program);
+    eprintln!("found in {found:?}, judged in {:?}", since.elapsed());
+    match verdict {
+        Ok(checked) => {
+            checked.revalidate()?;
+            Ok(true)
+        }
+        Err(error) => Err(format!("the checker refuses what was found: {error}")),
+    }
+}
+
 /// Each command runs on a stack of `surface::STACK_BYTES`, which a program
 /// within the limits of [G13] of the surface needs in every stage.
 fn main() -> ExitCode {
@@ -608,6 +652,7 @@ fn command() -> ExitCode {
                 Ok(true)
             })
         }
+        Some((command, [path])) if command == "contract" => contract(path),
         Some((command, rest)) if command == "run" => run_one(rest),
         Some((command, [path])) if command == "print" => read(path).and_then(|source| {
             let tree = if is_core_file(path) {
