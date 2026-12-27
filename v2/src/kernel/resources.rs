@@ -906,8 +906,11 @@ impl<'a> Walk<'a> {
                     // gives them.
                     let is_given = step.moves.iter().any(|one| one.to == To::Place(held.place));
                     let goes = is_given || !self.is_of(held.place, *block);
-                    if goes && !self.kernel.is_excluded(on) {
-                        self.is_in_head(&head, held, on)?;
+                    // Those that are not in `H` cannot happen.
+                    let known = head.get(&held).copied().unwrap_or(bdd::FALSE);
+                    let others = self.kernel.diagram.minus(on, known);
+                    if goes && !self.kernel.is_excluded(others) {
+                        self.is_in_head(&head, held, others)?;
                     }
                 }
             }
@@ -1403,6 +1406,12 @@ impl<'a> Walk<'a> {
         for (&held, &on) in reach {
             self.is_in_head(&head, held, on)?;
         }
+        let mut named = BTreeSet::new();
+        for &on in reach.values() {
+            self.kernel.names(on, &mut named);
+        }
+        self.names_within(block, &mut named)?;
+        self.kernel.is_known_before(head.values(), &named)?;
         self.loops.push(Open {
             block,
             head: head.clone(),
@@ -1410,6 +1419,41 @@ impl<'a> Walk<'a> {
         });
         self.block(block, head)?;
         Ok(self.loops.pop().expect("this loop").leaves)
+    }
+
+    /// The atoms that the selectors of a block name and that its task sets
+    /// speak of, and those of the blocks within it.
+    fn names_within(&mut self, block: usize, named: &mut BTreeSet<usize>) -> Result<(), String> {
+        let flow = self.flow;
+        let Some(steps) = flow.blocks.get(block) else {
+            return Err(format!("there is no block {block}"));
+        };
+        for step in steps {
+            let around = match &step.act {
+                Act::Await(_, _, around) => Some(*around),
+                Act::Supervise { around, .. } => *around,
+                _ => None,
+            };
+            let sets = around.map(|around| [around.sets, around.faults]);
+            for formula in sets.into_iter().flatten().chain([step.guard]) {
+                let formula = self.kernel.import(self.query, formula);
+                self.kernel.names(formula, named);
+            }
+            let within = match &step.act {
+                Act::Loop { block, .. } => vec![*block],
+                Act::Boundary {
+                    work, contingency, ..
+                } => vec![*work, *contingency],
+                _ => Vec::new(),
+            };
+            for inner in within {
+                if inner <= block {
+                    return Err(format!("block {inner} is within block {block}"));
+                }
+                self.names_within(inner, named)?;
+            }
+        }
+        Ok(())
     }
 
     /// `R(π, q) → H(π, q)`.

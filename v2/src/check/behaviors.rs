@@ -10,9 +10,10 @@
 //! body can be after the same events, each with the histories on which it can
 //! be there. Every decision is a step of these histories, also one that is no
 //! event, so they need no fact. The facts are asked for one thing: which
-//! alternatives never hold where they are decided. The places are those of the
-//! checker's walk, with less said of the histories, so the machine has at least
-//! the events that the check asks for.
+//! alternatives never hold where they are decided. The checker's walk goes to
+//! the same places, and may know less of the histories where it takes them
+//! together by the states of the machine. Where it then sees an event that the
+//! machine has not, it refuses what is right, and the search has failed.
 
 use super::policies::{Bodies, Judge};
 use super::skeletons::{Skeletons, around, atoms_of, inside, work_of};
@@ -369,24 +370,9 @@ impl Shape<'_> {
     }
 }
 
-/// The atoms that a formula reads.
-fn support(diagram: &Bdd, formula: Formula) -> BTreeSet<usize> {
-    let mut names = BTreeSet::new();
-    let mut seen = BTreeSet::from([bdd::FALSE, bdd::TRUE]);
-    let mut pending = vec![formula];
-    while let Some(next) = pending.pop() {
-        if seen.insert(next) {
-            let node = diagram.node(next);
-            names.insert(node.var);
-            pending.extend([node.low, node.high]);
-        }
-    }
-    names
-}
-
 /// `histories`, without what they say of atoms that nothing names.
 fn only(diagram: &mut Bdd, histories: Formula, named: &BTreeSet<usize>) -> Formula {
-    let mut gone = support(diagram, histories);
+    let mut gone = diagram.support(histories);
     gone.retain(|atom| !named.contains(atom));
     if gone.is_empty() {
         return histories;
@@ -688,11 +674,11 @@ impl<'j, 'p> Search<'j, 'p> {
         let kept = &self.judge.kept[&shape.tables];
         let solver = &mut self.judge.solvers[shape.tables];
         let guard = selector(solver, &kept.site_atoms, &statement.selector);
-        let mut names = support(&solver.bdd, guard);
+        let mut names = solver.bdd.support(guard);
         if let Some(capture) = captured(shape, &statement.command) {
             names.extend(&kept.capture_atoms[&capture]);
         }
-        (names, support(&solver.bdd, around(kept, place).faults))
+        (names, solver.bdd.support(around(kept, place).faults))
     }
 }
 

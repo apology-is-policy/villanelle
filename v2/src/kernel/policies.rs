@@ -329,8 +329,11 @@ impl<'a> Walk<'a> {
                 };
                 let head = open.head.clone();
                 for (&at, &histories) in &reach {
-                    if !self.is_excluded(histories) {
-                        self.is_in_head(&head, at, histories)?;
+                    // Those that are not in `H` cannot happen.
+                    let known = head.get(&at).copied().unwrap_or(bdd::FALSE);
+                    let others = self.kernel.diagram.minus(histories, known);
+                    if !self.is_excluded(others) {
+                        self.is_in_head(&head, at, others)?;
                     }
                 }
             }
@@ -926,6 +929,12 @@ impl<'a> Walk<'a> {
         for (&at, &histories) in reach {
             self.is_in_head(&head, at, histories)?;
         }
+        let mut named = BTreeSet::new();
+        for &histories in reach.values() {
+            self.kernel.names(histories, &mut named);
+        }
+        self.names_within(block, &mut named)?;
+        self.kernel.is_known_before(head.values(), &named)?;
         self.loops.push(Open {
             block,
             head: head.clone(),
@@ -933,6 +942,39 @@ impl<'a> Walk<'a> {
         });
         self.block(block, head)?;
         Ok(self.loops.pop().expect("this loop").leaves)
+    }
+
+    /// The atoms that the selectors of a block name and that its task sets
+    /// speak of, and those of the blocks within it.
+    fn names_within(&mut self, block: usize, named: &mut BTreeSet<usize>) -> Result<(), String> {
+        let skeleton = self.skeleton;
+        let Some(steps) = skeleton.blocks.get(block) else {
+            return Err(format!("there is no block {block}"));
+        };
+        for step in steps {
+            let around = match step.act {
+                Act::Await { around, .. } | Act::First { around, .. } => Some(around),
+                Act::Supervise { around, .. } => around,
+                _ => None,
+            };
+            let sets = around.map(|around| [around.sets, around.faults]);
+            for formula in sets.into_iter().flatten().chain([step.guard]) {
+                let formula = self.kernel.import(self.query, formula);
+                self.kernel.names(formula, named);
+            }
+            let within = match step.act {
+                Act::Loop { block, .. } => vec![block],
+                Act::Boundary { work, contingency } => vec![work, contingency],
+                _ => Vec::new(),
+            };
+            for inner in within {
+                if inner <= block {
+                    return Err(format!("block {inner} is within block {block}"));
+                }
+                self.names_within(inner, named)?;
+            }
+        }
+        Ok(())
     }
 
     /// `R(q) → H(q)`.
@@ -964,6 +1006,19 @@ impl Kernel {
                 .any(|goal| diagram.minus(histories, *goal) == bdd::FALSE)
     }
 
+    /// Adds the atoms that a formula reads.
+    pub(super) fn names(&self, formula: Formula, named: &mut BTreeSet<usize>) {
+        let mut seen = BTreeSet::new();
+        let mut open = vec![formula];
+        while let Some(formula) = open.pop() {
+            if formula >= 2 && seen.insert(formula) {
+                let node = self.diagram.node(formula);
+                named.insert(node.var);
+                open.extend([node.low, node.high]);
+            }
+        }
+    }
+
     /// That a formula of a loop is over the history atoms that are not of its
     /// body.
     pub(super) fn is_around(
@@ -972,19 +1027,33 @@ impl Kernel {
         histories: Formula,
         inside: &BTreeSet<usize>,
     ) -> Result<(), String> {
-        let mut seen = BTreeSet::new();
-        let mut open = vec![histories];
-        while let Some(formula) = open.pop() {
-            if formula < 2 || !seen.insert(formula) {
-                continue;
-            }
-            let node = self.diagram.node(formula);
-            if node.var >= query.first_theory_var || inside.contains(&node.var) {
-                return Err("a formula of a loop names what is known within it".to_string());
-            }
-            open.extend([node.low, node.high]);
+        let mut names = BTreeSet::new();
+        self.names(histories, &mut names);
+        let is_around = |atom: &usize| *atom < query.first_theory_var && !inside.contains(atom);
+        if names.iter().all(is_around) {
+            return Ok(());
         }
-        Ok(())
+        Err("a formula of a loop names what is known within it".to_string())
+    }
+
+    /// That the formulas of a loop are over atoms that are `named` where the loop
+    /// begins or in its body. Those that are not of its body were decided before
+    /// the loop, so they are in the next iteration what they are in this one. The
+    /// loop's own atoms are not among them: the facts say of these how this
+    /// iteration would leave it.
+    pub(super) fn is_known_before<'f>(
+        &self,
+        head: impl Iterator<Item = &'f Formula>,
+        named: &BTreeSet<usize>,
+    ) -> Result<(), String> {
+        let mut names = BTreeSet::new();
+        for &histories in head {
+            self.names(histories, &mut names);
+        }
+        if names.is_subset(named) {
+            return Ok(());
+        }
+        Err("a formula of a loop names what is not known before it".to_string())
     }
 }
 

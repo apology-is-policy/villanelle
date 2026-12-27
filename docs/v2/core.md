@@ -2627,11 +2627,16 @@ them.
   body is not checked for `p`, and a change in it that leaves it silent and
   keeps the signature moves no verdict on what calls it.
 - **[PL3] Loops.** For a loop at statement `i`, `H(q)` is a formula over the
-  atoms of the bodies around it, and takes the place of `R_d` in [K6] for the
-  state `q`. It is the least one with `Rᵢ(q) → H(q)`, and `(∃ Rⱼ(q)) → H(q)` for
-  each `↑ ℓ` and `recover ↑ ℓ` at a statement `j` of the body where
-  `Θ ⊭ ¬Rⱼ(q)`. The quantifier takes the atoms of the body away. After the loop
-  the state goes with the `□` that left it, as the facts do ([K8]).
+  atoms that are decided before the loop, and takes the place of `R_d` in [K6]
+  for the state `q`. It has `Rᵢ(q) → H(q)`, and `Θ ⊨ Rⱼ(q) → H(q)` for each `↑ ℓ`
+  and `recover ↑ ℓ` at a statement `j` of the body. The checker takes the union
+  of `Rᵢ(q)` and of `∃ (Rⱼ(q) ∧ Ω′)` for each `j` where `Θ ⊭ ¬Rⱼ(q)`. The
+  quantifier takes the atoms of the body away, and `Ω′` is what `Ω` says of the
+  decisions of the body that `Rⱼ(q)` names. Without it a history that ended the
+  iteration otherwise would go round too, where it meets one in `q` that does go
+  round. `H(q)` does not name the atoms of the loop itself. `Ω` says how this
+  iteration would leave it ([K8]), and in the next one that is another matter.
+  After the loop the state goes with the `□` that left it, as the facts do ([K8]).
 - **[PL4] Boundaries.** The contingency of a boundary begins in the states in
   which the statements of its `B₁` may fault. `supervise b` has a summary as a
   call has, with `fault` and with one way to go on.
@@ -3625,3 +3630,4 @@ and what asked for it:
 | 26 December 2026 | A parameter of a named boundary may be marked `~` ([W4], [E-Supervise], [F6], section 3). It is mutable in the work, and in the contingency where it is retained. Section 3 has the declaration of a named boundary, which it did not list. [F6] says that no loan of a retained name outlives the work, and that the contingency knows nothing of the values that it is given. | The author's choice of that day. A policy that a resource keeps asks for an exclusive borrow where its state changes ([W21]), and the work of a boundary that retains the resource could make none: it could not bind it to another name either, since the contingency gets the retained parameters alone ([policies](policies.md), policy 2). The mark means what `~` means at a bind, so a marked parameter may be assigned too. |
 | 27 December 2026 | [PL7] says that a marked parameter of a boundary can have another resource where the work faults than the one that was given for it. The summary of a work says which parameter has it, and what comes into the work from outside has a summary too. | With the mark ([W4]) the work can assign a resource to a parameter. The contingency was not begun in the states of such a one (oracle 16.694). |
 | 27 December 2026 | [W22] and [PL8] are new, and behaviors are in section 3, [E-Watch], [E-Begin], [E-Step], [E-Settle], X11 and section 8. Section 11 has the choices. On paper. | Step 5 of the [proposal](behavior-proposal.md), section 9: the contract of behavior. |
+| 27 December 2026 | [PL3]: `Θ ⊨ Rⱼ(q) → H(q)` in place of `(∃ Rⱼ(q)) → H(q)`, over atoms that are decided before the loop. | A machine that the search had found for a generated control was refused, though it has all its runs (oracle, section 16.702). Two histories met in one state, one of them had left the loop, and the quantifier forgot by which alternative. |

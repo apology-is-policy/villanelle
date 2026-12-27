@@ -934,6 +934,78 @@ fn pl3_an_inner_loop_goes_round_the_outer_one() {
     );
 }
 
+/// [PL3]: two histories meet in one state, and only one of them goes round. The
+/// other has another alternative of a decision of the loop, or none of a test
+/// that did not run on it, so it is not known to go round with it. A policy
+/// that no run breaks was refused for this until 27 December 2026. Of the
+/// histories that do go round, each is asked.
+#[test]
+fn pl3_what_the_loop_decided_tells_who_goes_round() {
+    let policy = "\
+policy meets {
+  start { ping ▸ ok → good │ late → bad }
+  good { risk ▸ ok → shared │ late → good │ fault → off }
+  bad { risk ▸ ok → over │ late → shared │ fault → off }
+  shared { risk ▸ ok → over │ late → shared │ fault → off }
+  over { mark → ⊥ }
+  off {}
+}
+require f satisfies meets";
+    let code = |round: &str, marks: &str| {
+        f(&format!(
+            "\
+⊤ ▷ x : Δ ping(n) ▸ ok │ late
+⊤ ▷ l : ↻ go() {{
+  ⊤ ▷ r : Δ risk(n) ▸ ok │ late
+  {round} ▷ ↑ go()
+  ⊤ ▷ □ over
+}} ▸ over
+{marks} ▷ m : Δ mark(1) ▸ done
+⊤ ▷ ■ ok"
+        ))
+    };
+    let late = "f(5) with [ping -> late; risk -> late; risk -> ok]";
+    for (round, at) in [
+        ("r.late", "f:8 on history [x.late, l.over, r.ok] with n = 0"),
+        (
+            "r.late ▷ t : ? n > 3\n  t.true",
+            "f:9 on history [x.late, l.over, r.ok] with n = 0",
+        ),
+    ] {
+        let good = "f(5) with [ping -> ok; risk -> late; risk -> ok; mark -> done]";
+        let last = code(round, "x.ok");
+        accepted(policy, &last, &[(good, "done ok"), (late, "done ok")]);
+        let bad = "f(5) with [ping -> late; risk -> late; risk -> ok; mark -> done]";
+        refused(policy, &code(round, "x.late"), (bad, "done ok"), at);
+        // The kernel takes no formula of the loop that says how this iteration
+        // would leave it, though the facts have that. The loop does not begin in
+        // `shared`, so nothing else would stop it there.
+        let checked = verdict(policy, &last).expect("it is accepted");
+        let mut changed = 0;
+        for at in 0..checked.policies.proofs[0].table.beginnings[0].heads[&1].len() {
+            let mut forged = checked.clone();
+            let proof = &mut forged.policies.proofs[0];
+            let tables = forged.policies.skeletons[&proof.root].tables;
+            let solver = &mut forged.bodies[tables];
+            let mut names = solver.history_names.iter();
+            let over = names.position(|(site, _)| site == "l").expect("the loop");
+            let not_over = solver.bdd.literal(over, false);
+            let heads = &mut proof.table.beginnings[0].heads;
+            let head = heads.get_mut(&1).expect("the loop");
+            let (state, head) = head.iter_mut().nth(at).expect("a state");
+            let what = match proof.machine.states[state.now].name.as_str() {
+                "shared" => "names what is not known before it",
+                _ => "has not all its histories",
+            };
+            *head = solver.bdd.and(*head, not_over);
+            let error = forged.revalidate().expect_err("the kernel refuses it");
+            assert!(error.contains(what), "{error}");
+            changed += 1;
+        }
+        assert_eq!(changed, 3, "`good`, `bad` and `shared` are in the loop");
+    }
+}
+
 /// [PL3]: nothing ties the value of a loop parameter to the state.
 #[test]
 fn pl3_a_parameter_does_not_say_the_state() {

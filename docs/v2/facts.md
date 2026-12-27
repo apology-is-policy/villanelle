@@ -910,8 +910,11 @@ one growing set.
 
   - the control begins in the first state of the policy, and each body that a
     walk enters in a state begins in it;
-  - `Rᵢ(q) → H(q)` where a loop begins and at each `↑ ℓ`. `H(q)` names no atom
-    of the body of its loop, so the second says the same of `∃ Rⱼ(q)`;
+  - `Rᵢ(q) → H(q)` where a loop begins, and `Θ ⊨ Rⱼ(q) → H(q)` at each `↑ ℓ`. The
+    second rests on an entailment where the diagrams do not show it. `H(q)` names
+    no atom of the body of its loop, and none that is not named where the loop
+    begins or by a statement of the body. So it does not name the atoms of the
+    loop itself, of which `Θ` says more at `↑ ℓ` than holds in the next iteration;
   - each way in which a body ends is in its summary, with its state;
   - no step in a body that is named silent has a line in the policy, and each
     body that it enters is named silent;
@@ -974,7 +977,8 @@ one growing set.
   - each state in which a resource is put into a store, or is while it is lent
     from one;
   - each exit, fault, stop and state kept of a beginning, and that it is stored;
-  - `R(π, q) → H(π, q)` where a loop begins and at each `↑ ℓ`.
+  - `R(π, q) → H(π, q)` where a loop begins, and `Θ ⊨ R(π, q) → H(π, q)` at each
+    `↑ ℓ`, with the same condition on `H(π, q)`.
 
   A walk follows what one parameter place gives and nothing that is behind
   another one. Before the walks the kernel checks that a flow names only
@@ -1821,3 +1825,8 @@ it.
     [PL8]) is that of a policy whose missing lines are `⊥`. Its table has the
     states in which a body may wait in place of the relations between threads. The
     crate has it since the same day (oracle, section 16.698).
+60. **27 December 2026, [V6]: what goes round.** The kernel takes a proof that the
+    histories cannot go round that `H(q)` leaves out, and it holds `H(q)` to the
+    atoms that are named before the loop or by a statement in it. The entry says
+    which atoms these are, since the facts of a body also say how the last
+    iteration left (core, [PL3], [K8]; oracle, section 16.702).
