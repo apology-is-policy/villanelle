@@ -31,7 +31,7 @@ use super::{
     Path, Range, Scope, Selector, Sig, SiteInfo, Slot, Type, Val, and_selector, bin, int, merge,
     name, parameter, stmt,
 };
-use crate::syntax::{BoundaryDecl, Statement};
+use crate::syntax::{Alternative, BoundaryDecl, Control, Statement};
 
 const MESSAGES: [&str; 5] = ["stop", "bad input", "not yet", "", "limit"];
 
@@ -941,10 +941,58 @@ impl Generator<'_> {
     /// `boundary b(x̄ : τ̄) retains ȳ {B₁} contingency (m : string) {B₂}`
     /// ([F6]).
     pub(super) fn boundary(&mut self, index: usize) -> BoundaryDecl {
+        let count = self.rng.index(4);
+        self.boundary_of(index, count, false)
+    }
+
+    /// A named boundary with parameters that are marked `~` ([W4]), and a
+    /// control that gives it what it was given itself. They stand after every
+    /// other declaration, so that those are what they were.
+    pub(super) fn marked_boundary(&mut self, index: usize) -> (BoundaryDecl, Control) {
+        let count = 1 + self.rng.index(3);
+        let boundary = self.boundary_of(index, count, true);
+        let callee = self.boundaries.last().expect("the marked boundary");
+        let given = callee.params.iter();
+        let control = Control {
+            name: format!("m{index}"),
+            public: false,
+            external: false,
+            is_async: false,
+            contingent: false,
+            faults: callee.escapes,
+            parameters: boundary.parameters.clone(),
+            precondition: None,
+            contract: vec![Alternative {
+                name: "ok".to_string(),
+                fields: Vec::new(),
+                condition: None,
+            }],
+            uses: callee.uses.clone(),
+            body: vec![
+                stmt(
+                    Selector::Top,
+                    Command::Supervise {
+                        boundary: callee.name.clone(),
+                        arguments: given.map(|(parameter, _)| name(parameter)).collect(),
+                    },
+                ),
+                stmt(
+                    Selector::Top,
+                    Command::Exit {
+                        alternative: "ok".to_string(),
+                        payload: Vec::new(),
+                    },
+                ),
+            ],
+            line: 1,
+        };
+        (boundary, control)
+    }
+
+    fn boundary_of(&mut self, index: usize, count: usize, marks: bool) -> BoundaryDecl {
         self.fresh = 0;
         self.loops = 0;
         self.effects.clear();
-        let count = self.rng.index(4);
         let params: Vec<(String, Type)> = (0..count)
             .map(|position| (format!("p{position}"), self.payload_type()))
             .collect();
@@ -954,6 +1002,13 @@ impl Generator<'_> {
                 retains.push(parameter.clone());
             }
         }
+        // The first parameter is marked, and two of three others.
+        let mut mutable = Vec::new();
+        for (at, (parameter, _)) in params.iter().enumerate() {
+            if marks && (at == 0 || self.rng.chance(2, 3)) {
+                mutable.push(parameter.clone());
+            }
+        }
         self.unit = Unit::Named;
         self.faults = true;
         self.entry = false;
@@ -961,7 +1016,9 @@ impl Generator<'_> {
         self.retained = retains.iter().cloned().collect();
         let mut env = Env::new();
         for (parameter, ty) in &params {
-            env.insert(parameter.clone(), owned(ty, self.types.top(ty)));
+            let mut slot = owned(ty, self.types.top(ty));
+            slot.mutable = mutable.contains(parameter);
+            env.insert(parameter.clone(), slot);
         }
         self.scopes.push(plain(env.clone()));
         let budget = 2 + self.rng.index(7);
@@ -998,7 +1055,7 @@ impl Generator<'_> {
             is_async: false,
             name,
             parameters: params.iter().map(|(n, ty)| parameter(n, ty)).collect(),
-            mutable: Vec::new(),
+            mutable,
             retains,
             body: body.statements,
             message,

@@ -17,7 +17,7 @@ static vn2_string owned_text(const char *bytes, size_t length) {
 /* The generated Rails entry consumes each of these three string values. */
 static int32_t send_response(struct socket_pair pair, uint32_t status, const char *allow,
                              vn2_string *failed) {
-    const void *borrow = pair.connection;
+    void *borrow = pair.connection;
     vn2_string data = owned_text(body, sizeof body - 1);
     vn2_string content_type = owned_text(media, sizeof media - 1);
     vn2_string methods = owned_text(allow, strlen(allow));
