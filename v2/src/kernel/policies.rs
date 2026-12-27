@@ -19,7 +19,7 @@ use super::{Kernel, Query, validate_followed};
 use crate::bdd::{self, Formula};
 use crate::skeleton::{
     Act, Around, At, Beginning, Enters, Machine, Operand, Others, Policed, PolicyProof, Skeleton,
-    States, Summary, Table, Turns,
+    States, Step, Summary, Table, Turns,
 };
 use crate::typed::{PolicyEvent, PolicyRule, PolicyTarget, StateId};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -115,6 +115,7 @@ pub fn validate_policy(
             depth: 0,
             faults: Vec::new(),
             loops: Vec::new(),
+            named: BTreeSet::new(),
         };
         let states = States::from([(At::new(beginning.state), bdd::TRUE)]);
         if let Err(error) = walk.block(0, states) {
@@ -204,6 +205,9 @@ struct Walk<'a> {
     faults: Vec<States>,
     /// The loops around, innermost last.
     loops: Vec<Open>,
+    /// The atoms that are decided by now, as far as the statements so far name
+    /// them, whether they can run or not.
+    named: BTreeSet<usize>,
 }
 
 impl<'a> Walk<'a> {
@@ -255,12 +259,23 @@ impl<'a> Walk<'a> {
         }
         for step in steps {
             let guard = self.kernel.import(self.query, step.guard);
+            let mut named = std::mem::take(&mut self.named);
+            self.names_before(step, &mut named);
+            self.named = named;
             let reach = self.within(&live, guard);
-            if reach.is_empty() {
+            let after = match reach.is_empty() {
+                true => None,
+                false => {
+                    self.line = step.line;
+                    Some(self.step(&step.act, reach)?)
+                }
+            };
+            let mut named = std::mem::take(&mut self.named);
+            self.names_in(step, &mut named);
+            self.named = named;
+            let Some(after) = after else {
                 continue;
-            }
-            self.line = step.line;
-            let after = self.step(&step.act, reach)?;
+            };
             let not_run = self.kernel.diagram.not(guard);
             live = self.within(&live, not_run);
             for (at, histories) in after {
@@ -929,11 +944,8 @@ impl<'a> Walk<'a> {
         for (&at, &histories) in reach {
             self.is_in_head(&head, at, histories)?;
         }
-        let mut named = BTreeSet::new();
-        for &histories in reach.values() {
-            self.kernel.names(histories, &mut named);
-        }
-        self.names_within(block, &mut named)?;
+        let mut named = self.named.clone();
+        self.names_within(block, &mut named);
         self.kernel.is_known_before(head.values(), &named)?;
         self.loops.push(Open {
             block,
@@ -944,37 +956,60 @@ impl<'a> Walk<'a> {
         Ok(self.loops.pop().expect("this loop").leaves)
     }
 
-    /// The atoms that the selectors of a block name and that its task sets
-    /// speak of, and those of the blocks within it.
-    fn names_within(&mut self, block: usize, named: &mut BTreeSet<usize>) -> Result<(), String> {
-        let skeleton = self.skeleton;
-        let Some(steps) = skeleton.blocks.get(block) else {
-            return Err(format!("there is no block {block}"));
-        };
-        for step in steps {
-            let around = match step.act {
-                Act::Await { around, .. } | Act::First { around, .. } => Some(around),
-                Act::Supervise { around, .. } => around,
-                _ => None,
-            };
-            let sets = around.map(|around| [around.sets, around.faults]);
-            for formula in sets.into_iter().flatten().chain([step.guard]) {
-                let formula = self.kernel.import(self.query, formula);
-                self.kernel.names(formula, named);
+    /// The atoms that a statement decides, and those that are decided or named in
+    /// the blocks within it.
+    fn names_in(&mut self, step: &Step, named: &mut BTreeSet<usize>) {
+        self.names_of(step, named);
+        for block in blocks_of(step) {
+            self.names_within(block, named);
+        }
+    }
+
+    fn names_of(&self, step: &Step, named: &mut BTreeSet<usize>) {
+        match &step.act {
+            Act::Run { atoms, .. } | Act::Await { atoms, .. } => named.extend(atoms),
+            Act::First {
+                operands,
+                cancelled,
+                ..
+            } => {
+                let operands = operands.iter().flat_map(|operand| &operand.atoms);
+                named.extend(operands.flatten());
+                named.insert(*cancelled);
             }
-            let within = match step.act {
-                Act::Loop { block, .. } => vec![block],
-                Act::Boundary { work, contingency } => vec![work, contingency],
-                _ => Vec::new(),
-            };
-            for inner in within {
-                if inner <= block {
-                    return Err(format!("block {inner} is within block {block}"));
-                }
-                self.names_within(inner, named)?;
+            _ => {}
+        }
+    }
+
+    /// The atoms that a statement reads: those of its selector, and those that
+    /// its task sets speak of.
+    fn names_before(&mut self, step: &Step, named: &mut BTreeSet<usize>) {
+        let around = match &step.act {
+            Act::Await { around, .. } | Act::First { around, .. } => Some(*around),
+            Act::Supervise { around, .. } => *around,
+            _ => None,
+        };
+        let sets = around.map(|around| [around.sets, around.faults]);
+        for formula in sets.into_iter().flatten().chain([step.guard]) {
+            let formula = self.kernel.import(self.query, formula);
+            self.kernel.names(formula, named);
+        }
+    }
+
+    /// All of these of a block and of those within it. The walk says what is
+    /// wrong with how they nest.
+    fn names_within(&mut self, block: usize, named: &mut BTreeSet<usize>) {
+        let skeleton = self.skeleton;
+        let mut seen = BTreeSet::new();
+        let mut open = vec![block];
+        while let Some(block) = open.pop() {
+            let steps = skeleton.blocks.get(block).filter(|_| seen.insert(block));
+            for step in steps.into_iter().flatten() {
+                self.names_before(step, named);
+                self.names_of(step, named);
+                open.extend(blocks_of(step));
             }
         }
-        Ok(())
     }
 
     /// `R(q) → H(q)`.
@@ -987,6 +1022,15 @@ impl<'a> Walk<'a> {
         Err(format!(
             "the loop has not all its histories in the state {state}"
         ))
+    }
+}
+
+/// The blocks that a statement has.
+fn blocks_of(step: &Step) -> Vec<usize> {
+    match &step.act {
+        Act::Loop { block, .. } => vec![*block],
+        Act::Boundary { work, contingency } => vec![*work, *contingency],
+        _ => Vec::new(),
     }
 }
 
@@ -1036,11 +1080,11 @@ impl Kernel {
         Err("a formula of a loop names what is known within it".to_string())
     }
 
-    /// That the formulas of a loop are over atoms that are `named` where the loop
-    /// begins or in its body. Those that are not of its body were decided before
-    /// the loop, so they are in the next iteration what they are in this one. The
-    /// loop's own atoms are not among them: the facts say of these how this
-    /// iteration would leave it.
+    /// That the formulas of a loop are over atoms that are `named` before it or in
+    /// its body. Those that are not of its body were decided before the loop, so
+    /// they are in the next iteration what they are in this one. The loop's own
+    /// atoms are not among them: the facts say of these how this iteration would
+    /// leave it.
     pub(super) fn is_known_before<'f>(
         &self,
         head: impl Iterator<Item = &'f Formula>,

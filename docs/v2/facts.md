@@ -912,9 +912,10 @@ one growing set.
     walk enters in a state begins in it;
   - `Rᵢ(q) → H(q)` where a loop begins, and `Θ ⊨ Rⱼ(q) → H(q)` at each `↑ ℓ`. The
     second rests on an entailment where the diagrams do not show it. `H(q)` names
-    no atom of the body of its loop, and none that is not named where the loop
-    begins or by a statement of the body. So it does not name the atoms of the
-    loop itself, of which `Θ` says more at `↑ ℓ` than holds in the next iteration;
+    no atom of the body of its loop, and only atoms that a statement before the
+    loop decides or names, or one of the body names, whether that statement can
+    run or not. So it does not name the atoms of the loop itself, of which `Θ`
+    says more at `↑ ℓ` than holds in the next iteration;
   - each way in which a body ends is in its summary, with its state;
   - no step in a body that is named silent has a line in the policy, and each
     body that it enters is named silent;
@@ -1827,6 +1828,7 @@ it.
     crate has it since the same day (oracle, section 16.698).
 60. **27 December 2026, [V6]: what goes round.** The kernel takes a proof that the
     histories cannot go round that `H(q)` leaves out, and it holds `H(q)` to the
-    atoms that are named before the loop or by a statement in it. The entry says
-    which atoms these are, since the facts of a body also say how the last
-    iteration left (core, [PL3], [K8]; oracle, section 16.702).
+    atoms that the statements before the loop decide or name, and those that the
+    ones in it name. The entry says which atoms these are, since the facts of a
+    body also say how the last iteration left (core, [PL3], [K8]; oracle, section
+    16.702).
