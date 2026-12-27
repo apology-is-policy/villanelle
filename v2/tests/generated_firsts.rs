@@ -48,6 +48,13 @@ fn the_programs_with_an_episode_declare_await_first_after_every_other_declaratio
             continue;
         }
         with_forms += 1;
+        // A boundary with marked parameters and its control come last of all.
+        let names = match names.split_last_chunk() {
+            Some((names, [work, control])) if work.starts_with('w') && control.starts_with('m') => {
+                names
+            }
+            _ => &names[..],
+        };
         assert_eq!(
             names[names.len() - DECLARED.len()..],
             DECLARED,

@@ -56,7 +56,7 @@ static void fault_before_response(int head) {
 static void response_already_started(void) {
     struct socket_pair pair = open_pair();
     require(shutdown(pair.peer, SHUT_WR) == 0, "finish request");
-    const void *borrow = pair.connection;
+    void *borrow = pair.connection;
     const vn2_string body = {"{}", 2, 0}, media = {"application/json", 16, 0}, allow = {0};
     vn2_string failure;
     require(vn2_call_loopback_http__send(&borrow, 200, &body, &media, &allow, &failure)
@@ -70,7 +70,7 @@ static void response_already_started(void) {
 static void first_attempt_only(void) {
     struct socket_pair pair = open_pair();
     require(shutdown(pair.peer, SHUT_WR) == 0, "finish request");
-    const void *borrow = pair.connection;
+    void *borrow = pair.connection;
     vn2_string failure;
     require(vn2_call_attempt(&borrow, &failure) == VN2_ATTEMPT_SENT, "first failure reply sent");
     require(vn2_call_attempt(&borrow, &failure) == VN2_ATTEMPT_UNAVAILABLE, "second reply refused");
@@ -87,7 +87,7 @@ static void reset_peer(void) {
     struct request_fields fields = {0};
     require(receive_request(pair, &fields) == VN2_LOOPBACK_HTTP__RECEIVE_CANCELLABLE_DISCONNECTED,
             "observe reset before writing");
-    const void *borrow = pair.connection;
+    void *borrow = pair.connection;
     vn2_string failure;
     require(vn2_call_attempt(&borrow, &failure) == VN2_ATTEMPT_FAILED, "return write failure");
     require(failure.len > 0 && failure.cap >= failure.len, "own the I/O error message");
