@@ -108,7 +108,8 @@ pub(super) fn rename(program: &mut Program, recorder: Recorder<'_>) -> Result<()
             | Declaration::Variant(_)
             | Declaration::Resource(_)
             | Declaration::Policy(_)
-            | Declaration::Require(_) => {}
+            | Declaration::Require(_)
+            | Declaration::Behavior(_) => {}
             Declaration::Outcome(outcome) => {
                 renamer.line = outcome.line;
                 for alternative in &mut outcome.alternatives {

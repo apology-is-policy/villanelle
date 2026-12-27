@@ -926,19 +926,24 @@ pub type PolicyId = usize;
 /// one, 0, is the one that a policy begins in.
 pub type StateId = usize;
 
-/// A policy ([W19]): a machine with named states.
+/// A policy ([W19]): a machine with named states. The behavior of a control
+/// ([W22]) is one too.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PolicyDef {
+    /// The name of a behavior is that of its control.
     pub name: String,
     pub public: bool,
+    /// Whether it is a behavior: what a state has no line for cannot happen
+    /// there, and it sees one thread ([E-Watch]).
+    pub is_behavior: bool,
     /// The type of its subject ([W21]).
     pub subject: Option<ResourceId>,
     pub states: Vec<PolicyState>,
 }
 
 impl PolicyDef {
-    /// The line that `state` has for `event`. Without one the policy stays
-    /// where it is.
+    /// The line that `state` has for `event`. Without one a policy stays
+    /// where it is, and a behavior does not have the event there.
     pub fn line(&self, state: StateId, event: PolicyEvent) -> Option<&PolicyLine> {
         self.states[state]
             .lines
@@ -974,6 +979,11 @@ pub enum PolicyEvent {
     Control(ControlId),
     /// The control, given the subject in the parameter of this index.
     Given(ControlId, usize),
+    /// `spawn f`, `cancel` of a set of members of `f`, and `await next` on
+    /// one. Only a behavior has lines for them ([W22]).
+    Spawn(ControlId),
+    Cancel(ControlId),
+    Next(ControlId),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1056,6 +1066,8 @@ pub struct Control {
     pub uses: Vec<String>,
     /// The policies in force for each run of the control ([W20]).
     pub satisfies: Vec<PolicyId>,
+    /// All that its thread may do, where that is declared ([W22]).
+    pub behavior: Option<PolicyId>,
     /// `None` for an extern control.
     pub body: Option<ControlBody>,
 }
@@ -1611,12 +1623,12 @@ pub struct Program {
 }
 
 impl Program {
-    /// Whether a policy is in force somewhere: required of a control, or
-    /// kept by a resource (section 6.13).
+    /// Whether a policy is in force somewhere: required of a control, the
+    /// behavior of one, or kept by a resource (section 6.13).
     pub fn has_policies_in_force(&self) -> bool {
         self.controls
             .iter()
-            .any(|control| !control.satisfies.is_empty())
+            .any(|control| !control.satisfies.is_empty() || control.behavior.is_some())
             || self
                 .resources
                 .iter()

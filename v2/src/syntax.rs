@@ -25,10 +25,12 @@ pub enum Declaration {
     Control(Control),
     Policy(PolicyDecl),
     Require(RequireDecl),
+    Behavior(BehaviorDecl),
 }
 
 impl Declaration {
-    /// The name that it declares, or the control that a requirement is of.
+    /// The name that it declares, or the control that a requirement or a
+    /// behavior is of.
     pub fn name(&self) -> &str {
         match self {
             Declaration::Struct(declared) => &declared.name,
@@ -40,6 +42,7 @@ impl Declaration {
             Declaration::Control(declared) => &declared.name,
             Declaration::Policy(declared) => &declared.name,
             Declaration::Require(require) => &require.control,
+            Declaration::Behavior(behavior) => &behavior.control,
         }
     }
 }
@@ -164,6 +167,50 @@ pub struct RequireDecl {
     pub control: String,
     pub policies: Vec<String>,
     pub line: u32,
+}
+
+/// `behavior f {…}` ([W22]): all that the thread of `f` may do.
+#[derive(Clone, Debug)]
+pub struct BehaviorDecl {
+    pub control: String,
+    /// The states, the first one first.
+    pub states: Vec<BehaviorState>,
+    pub line: u32,
+}
+
+#[derive(Clone, Debug)]
+pub struct BehaviorState {
+    pub name: String,
+    pub lines: Vec<BehaviorLine>,
+    pub line: u32,
+}
+
+#[derive(Clone, Debug)]
+pub struct BehaviorLine {
+    pub rule: BehaviorRule,
+    pub line: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum BehaviorRule {
+    /// `f ▸ a → q │ …`: an operation of the host, or `emit`.
+    Operation(String, Vec<BehaviorStep>),
+    /// `next f ▸ a → q │ …`: an `await next(x)` on a set of members of `f`.
+    Next(String, Vec<BehaviorStep>),
+    /// `spawn f → q`.
+    Spawn(String, String),
+    /// `cancel f → q`.
+    Cancel(String, String),
+    /// `■ a`.
+    Exit(String),
+}
+
+/// A way in which an operation may complete, and the state that follows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BehaviorStep {
+    /// An alternative of the operation, or `fault`, which is no name.
+    pub alternative: String,
+    pub target: String,
 }
 
 #[derive(Clone, Debug)]
@@ -1182,6 +1229,50 @@ fn print_policy(out: &mut CoreText, policy: &PolicyDecl) {
     out.push_str("}\n");
 }
 
+fn print_behavior(out: &mut CoreText, behavior: &BehaviorDecl) {
+    let _ = writeln!(out, "behavior {} {{", behavior.control);
+    for state in &behavior.states {
+        let _ = write!(out, "    {} {{", state.name);
+        if state.lines.is_empty() {
+            out.push_str("}\n");
+            continue;
+        }
+        out.push('\n');
+        for line in &state.lines {
+            out.push_str("        ");
+            match &line.rule {
+                BehaviorRule::Operation(operation, steps) => {
+                    out.push_str(operation);
+                    print_steps(out, steps);
+                }
+                BehaviorRule::Next(member, steps) => {
+                    let _ = write!(out, "next {member}");
+                    print_steps(out, steps);
+                }
+                BehaviorRule::Spawn(member, target) => {
+                    let _ = write!(out, "spawn {member} → {target}");
+                }
+                BehaviorRule::Cancel(member, target) => {
+                    let _ = write!(out, "cancel {member} → {target}");
+                }
+                BehaviorRule::Exit(alternative) => {
+                    let _ = write!(out, "■ {alternative}");
+                }
+            }
+            out.push('\n');
+        }
+        out.push_str("    }\n");
+    }
+    out.push_str("}\n");
+}
+
+fn print_steps(out: &mut CoreText, steps: &[BehaviorStep]) {
+    for (index, step) in steps.iter().enumerate() {
+        let mark = if index == 0 { '▸' } else { '│' };
+        let _ = write!(out, " {mark} {} → {}", step.alternative, step.target);
+    }
+}
+
 fn print_event(out: &mut CoreText, event: &PolicyEvent) {
     out.push_str(&event.operation);
     if let Some(subject) = &event.subject {
@@ -1325,6 +1416,7 @@ impl Program {
                         require.policies.join(", ")
                     );
                 }
+                Declaration::Behavior(behavior) => print_behavior(&mut out, behavior),
             }
         }
         out.text

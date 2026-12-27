@@ -138,6 +138,16 @@ pub(super) fn check(
             let verdict = judge.policy(id, policy).map(|proof| proved.push(proof));
             verdicts.push((templates[id], verdict));
         }
+        if control.behavior.is_some() {
+            let refused = Error {
+                control: control.name.clone(),
+                line: 0,
+                clause: "PL8",
+                message: "the checker has no rule for a behavior yet".to_string(),
+                counterexample: None,
+            };
+            verdicts.push((templates[id], Err(refused)));
+        }
     }
     // A resource can go anywhere, so its policies are not asked where a body
     // was refused by itself.
@@ -404,7 +414,7 @@ impl<'p> Judge<'p> {
             Some(PolicyEvent::Control(id) | PolicyEvent::Given(id, _)) => {
                 &self.program.controls[id].name
             }
-            Some(PolicyEvent::Emit) | None => "emit",
+            _ => "emit",
         }
     }
 

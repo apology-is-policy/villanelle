@@ -6795,7 +6795,9 @@ pub(crate) fn resolve_noting<'a>(
             syntax::Declaration::Function(f) => source_functions.push(f),
             syntax::Declaration::Control(c) => source_controls.push(c),
             // They name controls, and are read once those are.
-            syntax::Declaration::Policy(_) | syntax::Declaration::Require(_) => {}
+            syntax::Declaration::Policy(_)
+            | syntax::Declaration::Require(_)
+            | syntax::Declaration::Behavior(_) => {}
         }
     }
 
@@ -7340,6 +7342,7 @@ pub(crate) fn resolve_noting<'a>(
             contract,
             uses: control.uses.clone(),
             satisfies: Vec::new(),
+            behavior: None,
             body: None,
         });
     }

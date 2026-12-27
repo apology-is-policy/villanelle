@@ -34,7 +34,7 @@ can be read on its own. Nothing in it is built for speed.
 | `int` | Mathematical integers. A formula is evaluated over them ([E-Formula]), and a result fits its type when the mathematical result lies within the type's bounds ([E-Arith]). |
 | `syntax`, `text` | The core text form (section 3): its tree, printer and reader |
 | `surface` | The Rails surface syntax ([surface](surface.md)): layout ([Y1] to [Y10]), grammar ([G1] to [G10]), elaboration ([U1] to [U15]) into `syntax::Program` and surface warnings ([U5], [U17], [U18]) (section 9). `surface/policies.rs` has the policies ([Y13], [U30] to [U32], section 16.668) |
-| `typed`, `resolve` | The typed core, and what is checked on the way to it (section 4). `resolve/policies.rs` reads the policies ([W19] to [W21], section 16.667) |
+| `typed`, `resolve` | The typed core, and what is checked on the way to it (section 4). `resolve/policies.rs` reads the policies and the behaviors ([W19] to [W22], section 16.667) |
 | `bdd`, `facts`, `kernel` | The ROBDD engine; the `Th_Z` fact logic with its search (`facts/search.rs`), the models of its candidates (`facts/completion.rs`) and its counterexamples ([M1] to [M6]); and the certificate kernel, which is given the query by the checker, makes the formula of every instance from its name with its own matcher for the axiom list, checks the proof of every lemma (a tree of the steps of [V3], with Split) and recomputes the Boolean step in a diagram of its own ([V1] to [V4]) (section 10). `kernel/policies.rs` holds the table of a policy to the rules ([V6], section 16.671), and `kernel/resources.rs` that of one that a type of resource keeps (section 16.685) |
 | `certificate` | The text of certificates ([V5]): the writer, and a reader that makes the tables, the goals and the premises from a text alone and gives them to the kernel (section 10). `certificate/policies.rs` has the lines of the policies, and `certificate/resources.rs` those of the policies of resources |
 | `counts` | The work of the search as counts for each thread, which `vn2 check --counts` prints; nothing reads them to decide anything (section 10) |
@@ -111,6 +111,7 @@ Declaration ::= [pub] function Closed Params [⊢ Expr] : Type := Expr
               | extern resource name [keeps name,⁺] [on fault release]
               | [pub] policy name [( name : name )] { State* }
               | require Operation satisfies name,⁺
+              | behavior Operation { Allowed* }
               | [pub] [copy | view] struct Closed { Field,* }
               | [pub] [copy] variant Closed { name [{ Field,* }] (│ name [{ Field,* }])* }
               | [pub] outcome name Contract
@@ -120,6 +121,9 @@ State       ::= name { Rule* }
 Rule        ::= Event → ⊥ | Event ▸ Step (│ Step)* | uses Effect → ⊥ | ■ [name] → ⊥
 Event       ::= Operation [( [name :] name )]
 Step        ::= (name | fault) → (name | ⊥)
+Allowed     ::= name { What* }
+What        ::= [next] Operation ▸ Way (│ Way)* | (spawn | cancel) Operation → name | ■ name
+Way         ::= (name | fault) → name
 Params      ::= ( Field,* )
 Field       ::= name : Type
 Contract    ::= { Alt (│ Alt)* }
@@ -199,6 +203,14 @@ policy calm {
   loud { trial → ⊥ ■ → ⊥ ■ missing → ⊥ }
 }
 require every⟨u8⟩ satisfies calm, calm
+behavior every⟨u8⟩ {
+  start {
+    fetch ▸ body → start │ cancelled → over │ fault → over
+    spawn worker → start
+    cancel t⟨u8⟩.of → start
+  }
+  over { next worker ▸ done → over │ empty → start ■ missing }
+}
 copy struct pair {left: u8, right: i64}
 view struct window {items: &[u8]}
 pub variant tree {leaf │ node {left: box⟨tree⟩, right: box⟨tree⟩}}
@@ -259,8 +271,10 @@ pub control every⟨u8⟩(
 - A statement may begin with a number, as the documents print them. The
   number means nothing.
 - A comment runs from `┄` or `//` to the end of the line.
-- `policy` and `require` begin a declaration where a name follows, which begins
-  no statement. They, `keeps` and `satisfies` are names everywhere else.
+- `policy`, `require` and `behavior` begin a declaration where a name follows, which begins
+  no statement. They, `keeps` and `satisfies` are names everywhere else. In a behavior
+  `next` stands for the operation on a task set where a name follows, and is a name
+  where `▸` does.
 - The text has no layout, with one exception: a `(`, `[`, `{`, `.` or `⟨` that is
   the first token on its line does not continue the expression before it. A statement
   may therefore begin with a selector in parentheses.
@@ -25904,3 +25918,15 @@ an answer. It is refused at `http_finish`, with the calls from `serve` on. The s
 
 **That second edit alone is accepted, and rightly.** `exchange` and `prepare` say `faults`, and no statement under them can fault, so the contingency has no history. The page had said that a fault can leave the
 connection with an answer owed. With a fault before the route is taken, as `host/test_serve.py` plants one, the edit is refused. With a fault after the answer it is accepted, since none is owed then.
+
+### 16.697 Behaviors in the core text and in the oracle, 27 December 2026
+
+The core has the declaration `behavior f {…}` ([W22]): a machine that lists all that the thread of `f` may do. The core text reads and prints it, `resolve` reads it into a machine
+of the kind that a policy has, and the oracle holds it as it holds a policy that is required of `f`. The checker has no rule for one yet, and refuses a program with one by name.
+
+**What differs from a policy.** A state has no line for what it does not list, and a run that does it is stuck (X11). The program's own controls are no operations for a behavior. `spawn`, `cancel` and `next`
+are, and no policy has a line for them. The task of a member does not get the behaviors of the activations around the `spawn`, while it does get their policies. The root of a run gets both.
+
+**Tests.** `behaviors.rs` has what [W22] asks of the text, 6 tests with 30 programs that are refused. `behavior_runs.rs` has 11 tests. Each program ends without its behavior and with it, and is stuck with the
+one that lacks a line: for each form that begins an operation, for each way in which one completes, for `spawn`, `cancel` and `next` on the way through one set, for what is done
+in a call, a run, an awaited control and both bodies of a boundary, and for an exit. A member is asked by its own behavior alone, and the run that it starts belongs to it.

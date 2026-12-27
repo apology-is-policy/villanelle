@@ -1,18 +1,19 @@
 //! The policies of a program ([W19], [W20], [W21] of the core): what each
-//! line speaks of, where it leads, and of what each policy is required.
+//! line speaks of, where it leads, and of what each policy is required. Its
+//! behaviors too ([W22]).
 
 use super::{Error, fail};
 use crate::syntax;
 use crate::typed::{
     BuiltinOp, Control, ControlId, PolicyDef, PolicyEvent, PolicyId, PolicyLine, PolicyRule,
-    PolicyState, PolicyTarget, Program, ResourceId, Type,
+    PolicyState, PolicyTarget, Program, ResourceId, StateId, Type,
 };
 use std::cell::Cell;
 
 type Resolved<T> = Result<T, Error>;
 
-/// Reads the policies, the requirements and what each resource keeps into
-/// `program`, whose controls are resolved.
+/// Reads the policies, the requirements, what each resource keeps and the
+/// behaviors into `program`, whose controls are resolved.
 pub(super) fn read<'a>(
     program: &mut Program,
     declarations: &'a [syntax::Declaration],
@@ -45,6 +46,10 @@ pub(super) fn read<'a>(
             syntax::Declaration::Resource(resource) => {
                 at.set(&resource.name);
                 read_kept(program, resource)?;
+            }
+            syntax::Declaration::Behavior(behavior) => {
+                at.set(&behavior.control);
+                read_behavior(program, behavior)?;
             }
             _ => {}
         }
@@ -100,6 +105,7 @@ fn read_policy(program: &Program, source: &syntax::PolicyDecl) -> Resolved<Polic
     Ok(PolicyDef {
         name: name.clone(),
         public: source.public,
+        is_behavior: false,
         subject,
         states,
     })
@@ -329,12 +335,13 @@ impl Reader<'_> {
         line: u32,
     ) -> Resolved<PolicyRule> {
         let (contract, faults): (Vec<&str>, bool) = match event {
-            PolicyEvent::Emit => (vec!["done"], false),
             PolicyEvent::Control(id) | PolicyEvent::Given(id, _) => {
                 let control = &self.program.controls[id];
                 let names = control.contract.iter().map(|a| a.name.as_str());
                 (names.collect(), control.faults)
             }
+            // No line of a policy speaks of a task set.
+            _ => (vec!["done"], false),
         };
         let mut alternatives = vec![None; contract.len()];
         let mut fault = None;
@@ -474,7 +481,8 @@ fn policy_named(
     line: u32,
     clause: &'static str,
 ) -> Resolved<PolicyId> {
-    match program.policies.iter().position(|p| p.name == name) {
+    let mut policies = program.policies.iter();
+    match policies.position(|p| p.name == name && !p.is_behavior) {
         Some(id) => Ok(id),
         None => fail(
             line,
@@ -487,10 +495,7 @@ fn policy_named(
 /// [W20].
 fn read_requirement(program: &mut Program, require: &syntax::RequireDecl) -> Resolved<()> {
     let (name, line) = (&require.control, require.line);
-    let defined: Option<ControlId> = program
-        .control(name)
-        .filter(|&id| program.controls[id].body.is_some());
-    let Some(control) = defined else {
+    let Some(control) = defined(program, name) else {
         return fail(
             line,
             "W20",
@@ -560,4 +565,253 @@ fn read_kept(program: &mut Program, source: &syntax::ResourceDecl) -> Resolved<(
         program.resources[resource].keeps.push(id);
     }
     Ok(())
+}
+
+/// [W22].
+fn read_behavior(program: &mut Program, source: &syntax::BehaviorDecl) -> Resolved<()> {
+    let (name, line) = (&source.control, source.line);
+    let Some(control) = defined(program, name) else {
+        return fail(
+            line,
+            "W22",
+            format!("`{name}` is no control that the program defines"),
+        );
+    };
+    if program.controls[control].behavior.is_some() {
+        return fail(line, "W22", format!("`{name}` has two behaviors"));
+    }
+    if source.states.is_empty() {
+        return fail(
+            line,
+            "W22",
+            format!("the behavior of `{name}` has no state"),
+        );
+    }
+    let reader = BehaviorReader {
+        program,
+        source,
+        control,
+    };
+    let mut states = Vec::with_capacity(source.states.len());
+    for (index, state) in source.states.iter().enumerate() {
+        let mut earlier = source.states[..index].iter();
+        if earlier.any(|earlier| earlier.name == state.name) {
+            return fail(
+                state.line,
+                "W22",
+                format!("the behavior of `{name}` has two states `{}`", state.name),
+            );
+        }
+        states.push(reader.state(state)?);
+    }
+    program.controls[control].behavior = Some(program.policies.len());
+    program.policies.push(PolicyDef {
+        name: name.clone(),
+        public: false,
+        is_behavior: true,
+        subject: None,
+        states,
+    });
+    Ok(())
+}
+
+fn defined(program: &Program, name: &str) -> Option<ControlId> {
+    let id = program.control(name);
+    id.filter(|&id| program.controls[id].body.is_some())
+}
+
+struct BehaviorReader<'p> {
+    program: &'p Program,
+    source: &'p syntax::BehaviorDecl,
+    control: ControlId,
+}
+
+impl BehaviorReader<'_> {
+    fn state(&self, source: &syntax::BehaviorState) -> Resolved<PolicyState> {
+        let mut lines: Vec<PolicyLine> = Vec::new();
+        let mut exits: Vec<&str> = Vec::new();
+        let contract = &self.program.controls[self.control].contract;
+        for line in &source.lines {
+            let at = line.line;
+            let (event, rule, name) = match &line.rule {
+                syntax::BehaviorRule::Operation(name, steps) => {
+                    let (event, ways, faults) = self.operation(name, at)?;
+                    (
+                        event,
+                        self.steps(name, &ways, faults, steps, at)?,
+                        name.clone(),
+                    )
+                }
+                syntax::BehaviorRule::Next(member, steps) => {
+                    let id = self.member(member, at)?;
+                    let own = self.program.controls[id].contract.iter();
+                    let mut ways: Vec<&str> = own.map(|a| a.name.as_str()).collect();
+                    ways.push("empty");
+                    let name = format!("next {member}");
+                    let rule = self.steps(&name, &ways, false, steps, at)?;
+                    (PolicyEvent::Next(id), rule, name)
+                }
+                syntax::BehaviorRule::Spawn(member, target) => {
+                    let event = PolicyEvent::Spawn(self.member(member, at)?);
+                    (event, self.leads(target, at)?, format!("spawn {member}"))
+                }
+                syntax::BehaviorRule::Cancel(member, target) => {
+                    let event = PolicyEvent::Cancel(self.member(member, at)?);
+                    (event, self.leads(target, at)?, format!("cancel {member}"))
+                }
+                syntax::BehaviorRule::Exit(alternative) => {
+                    if contract.iter().all(|own| own.name != *alternative) {
+                        return fail(
+                            at,
+                            "W22",
+                            format!(
+                                "`{alternative}` is no alternative of `{}`",
+                                self.source.control
+                            ),
+                        );
+                    }
+                    if exits.contains(&alternative.as_str()) {
+                        return self.twice(source, &format!("■ {alternative}"), at);
+                    }
+                    exits.push(alternative);
+                    continue;
+                }
+            };
+            if lines.iter().any(|other| other.event == event) {
+                return self.twice(source, &name, at);
+            }
+            lines.push(PolicyLine {
+                event,
+                rule,
+                effect: None,
+            });
+        }
+        // An exit that it does not list is forbidden, as `■ a → ⊥` says.
+        let others = contract.iter().map(|own| &own.name);
+        let others = others.filter(|name| !exits.contains(&name.as_str()));
+        Ok(PolicyState {
+            name: source.name.clone(),
+            lines,
+            no_exit: false,
+            no_exit_with: others.cloned().collect(),
+        })
+    }
+
+    fn twice<T>(&self, state: &syntax::BehaviorState, what: &str, line: u32) -> Resolved<T> {
+        fail(
+            line,
+            "W22",
+            format!("the state `{}` has two lines for `{what}`", state.name),
+        )
+    }
+
+    /// An operation of the host, or `emit`, with the ways in which it
+    /// completes and whether it can fault.
+    fn operation(&self, name: &str, line: u32) -> Resolved<(PolicyEvent, Vec<&str>, bool)> {
+        let Some(id) = self.program.control(name) else {
+            if name == BuiltinOp::Emit.name() {
+                return Ok((PolicyEvent::Emit, vec!["done"], false));
+            }
+            return fail(
+                line,
+                "W22",
+                format!(
+                    "`{name}` is no control of the program: a behavior names operations of the host and `emit`"
+                ),
+            );
+        };
+        let control = &self.program.controls[id];
+        if control.body.is_some() {
+            return fail(
+                line,
+                "W22",
+                format!(
+                    "the program defines `{name}`: a behavior names operations of the host and `emit`"
+                ),
+            );
+        }
+        let ways = control.contract.iter().map(|a| a.name.as_str());
+        Ok((PolicyEvent::Control(id), ways.collect(), control.faults))
+    }
+
+    /// The control of the members of a set.
+    fn member(&self, name: &str, line: u32) -> Resolved<ControlId> {
+        let id = defined(self.program, name);
+        match id.filter(|&id| self.program.controls[id].is_async) {
+            Some(id) => Ok(id),
+            None => fail(
+                line,
+                "W22",
+                format!(
+                    "`{name}` is no `async` control that the program defines, and no task set has members of it"
+                ),
+            ),
+        }
+    }
+
+    /// Where a line leads: each way to complete that it lists, once. The
+    /// others are forbidden.
+    fn steps(
+        &self,
+        name: &str,
+        ways: &[&str],
+        faults: bool,
+        steps: &[syntax::BehaviorStep],
+        line: u32,
+    ) -> Resolved<PolicyRule> {
+        let mut alternatives = vec![PolicyTarget::Forbidden; ways.len()];
+        let mut fault = faults.then_some(PolicyTarget::Forbidden);
+        for step in steps {
+            let written = &step.alternative;
+            // `fault` is a word, and no alternative has it as its name.
+            let slot = if written == "fault" {
+                fault.as_mut()
+            } else {
+                let at = ways.iter().position(|way| way == written);
+                at.map(|at| &mut alternatives[at])
+            };
+            let Some(slot) = slot else {
+                return fail(
+                    line,
+                    "W22",
+                    format!("`{name}` does not complete with `{written}`"),
+                );
+            };
+            let target = PolicyTarget::State(self.target(&step.target, line)?);
+            if std::mem::replace(slot, target) != PolicyTarget::Forbidden {
+                return fail(
+                    line,
+                    "W22",
+                    format!("the line for `{name}` has `{written}` twice"),
+                );
+            }
+        }
+        Ok(PolicyRule::Steps {
+            alternatives,
+            fault,
+        })
+    }
+
+    /// The rule of a line that has one way to go.
+    fn leads(&self, target: &str, line: u32) -> Resolved<PolicyRule> {
+        Ok(PolicyRule::Steps {
+            alternatives: vec![PolicyTarget::State(self.target(target, line)?)],
+            fault: None,
+        })
+    }
+
+    fn target(&self, name: &str, line: u32) -> Resolved<StateId> {
+        let mut states = self.source.states.iter();
+        match states.position(|state| state.name == name) {
+            Some(state) => Ok(state),
+            None => fail(
+                line,
+                "W22",
+                format!(
+                    "`{name}` is no state of the behavior of `{}`",
+                    self.source.control
+                ),
+            ),
+        }
+    }
 }

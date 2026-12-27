@@ -182,6 +182,9 @@ impl<'p> Closer<'p> {
                         PolicyEvent::Given(id, parameter) if id == template => {
                             PolicyEvent::Given(instance, parameter)
                         }
+                        PolicyEvent::Spawn(id) if id == template => PolicyEvent::Spawn(instance),
+                        PolicyEvent::Cancel(id) if id == template => PolicyEvent::Cancel(instance),
+                        PolicyEvent::Next(id) if id == template => PolicyEvent::Next(instance),
                         _ => continue,
                     };
                     state.lines.push(PolicyLine {

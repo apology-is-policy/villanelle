@@ -54,6 +54,9 @@ pub(super) fn event_text(event: PolicyEvent) -> String {
         PolicyEvent::Emit => "emit".to_string(),
         PolicyEvent::Control(id) => format!("c{id}"),
         PolicyEvent::Given(id, parameter) => format!("c{id}.{parameter}"),
+        PolicyEvent::Spawn(id) => format!("spawn{id}"),
+        PolicyEvent::Cancel(id) => format!("cancel{id}"),
+        PolicyEvent::Next(id) => format!("next{id}"),
     }
 }
 
@@ -305,6 +308,12 @@ impl Cursor<'_> {
             return Ok(PolicyEvent::Emit);
         }
         let word = self.word()?;
+        let of_set = |name| word.strip_prefix(name).and_then(super::digits);
+        let on_a_set = of_set("spawn").map(PolicyEvent::Spawn);
+        let on_a_set = on_a_set.or_else(|| of_set("cancel").map(PolicyEvent::Cancel));
+        if let Some(event) = on_a_set.or_else(|| of_set("next").map(PolicyEvent::Next)) {
+            return Ok(event);
+        }
         let numbers = word.strip_prefix('c').and_then(|numbers| {
             Some(match numbers.split_once('.') {
                 Some((id, parameter)) => {

@@ -1,17 +1,20 @@
 //! The policies in force (section 6.13 of the core): the state of each one,
 //! at an activation or at an open resource, and where a run is stuck by it.
+//! The behavior of a control is held as a policy that is required of it, and
+//! sees one thread.
 
 use super::{Fail, FirstPart, Machine, Value, fail};
 use crate::typed::{
-    ControlId, FirstOperand, Operation, PolicyEvent, PolicyId, PolicyLine, PolicyRule,
+    ControlId, FirstOperand, Operation, PolicyDef, PolicyEvent, PolicyId, PolicyLine, PolicyRule,
     PolicyTarget, Program, ResourceId, StateId,
 };
 use std::cell::Cell;
 use std::rc::Rc;
 
-/// A policy that is required of a control, at one run of it ([E-Watch]). The
-/// activation holds it, and the tasks that begin while the activation is on
-/// the stack share it.
+/// A policy that is required of a control, or its behavior, at one run of it
+/// ([E-Watch]). The activation holds it, and the tasks that begin while the
+/// activation is on the stack share it, but for the behavior: that one is not
+/// shared with the members of a task set.
 #[derive(Clone)]
 pub(super) struct Watch {
     policy: PolicyId,
@@ -41,33 +44,50 @@ impl Record {
 /// borrow, and the index of the parameter.
 pub(super) type Subject = (usize, (ResourceId, u64));
 
-/// An operation that a policy can speak of.
+/// An operation that a policy or a behavior can speak of.
 #[derive(Clone, Copy)]
 pub(super) enum Watched {
     Emit,
     Control(ControlId),
+    /// What a thread does with a set of members of this control. No policy has
+    /// a line for these ([W22]).
+    Spawn(ControlId),
+    Cancel(ControlId),
+    Next(ControlId),
 }
 
 impl Watched {
-    fn name(self, program: &Program) -> &str {
+    fn name(self, program: &Program) -> String {
+        let of = |word: &str, id: ControlId| format!("{word}{}", program.controls[id].name);
         match self {
-            Watched::Emit => "emit",
-            Watched::Control(id) => &program.controls[id].name,
+            Watched::Emit => "emit".to_string(),
+            Watched::Control(id) => of("", id),
+            Watched::Spawn(id) => of("spawn ", id),
+            Watched::Cancel(id) => of("cancel ", id),
+            Watched::Next(id) => of("next ", id),
         }
     }
 
-    fn event(self) -> PolicyEvent {
+    /// What `policy` can have a line for, where it sees the operation. A
+    /// behavior does not see the controls of the program.
+    fn seen_by(self, policy: &PolicyDef, program: &Program) -> Option<PolicyEvent> {
         match self {
-            Watched::Emit => PolicyEvent::Emit,
-            Watched::Control(id) => PolicyEvent::Control(id),
+            Watched::Emit => Some(PolicyEvent::Emit),
+            Watched::Control(id) => {
+                let is_seen = !policy.is_behavior || program.controls[id].body.is_none();
+                is_seen.then_some(PolicyEvent::Control(id))
+            }
+            Watched::Spawn(id) => Some(PolicyEvent::Spawn(id)),
+            Watched::Cancel(id) => Some(PolicyEvent::Cancel(id)),
+            Watched::Next(id) => Some(PolicyEvent::Next(id)),
         }
     }
 
     /// The operation, given the subject of a policy in `parameter`.
     fn given(self, parameter: usize) -> Option<PolicyEvent> {
         match self {
-            Watched::Emit => None,
             Watched::Control(id) => Some(PolicyEvent::Given(id, parameter)),
+            _ => None,
         }
     }
 }
@@ -81,12 +101,12 @@ pub(super) enum Completed {
 }
 
 impl Machine<'_> {
-    /// The policies that a new activation of `control` holds, each in its
-    /// first state.
+    /// The policies that a new activation of `control` holds, and its
+    /// behavior, each in its first state.
     pub(super) fn watches_of(&self, control: ControlId) -> Vec<Watch> {
-        self.program.controls[control]
-            .satisfies
-            .iter()
+        let of = &self.program.controls[control];
+        let policies = of.satisfies.iter().chain(&of.behavior);
+        policies
             .map(|&policy| Watch {
                 policy,
                 of: control,
@@ -105,6 +125,13 @@ impl Machine<'_> {
         let own = self.stack.iter().rev().flat_map(|act| &act.watches);
         let below = &self.tasks[self.current_task].watches;
         own.chain(below).cloned().collect()
+    }
+
+    /// Those that see what a member does that this task spawns now.
+    pub(super) fn watching_members(&self) -> Vec<Watch> {
+        let mut watching = self.watching();
+        watching.retain(|watch| !self.program.policies[watch.policy].is_behavior);
+        watching
     }
 
     /// The open resources among `arguments`, which are read through their
@@ -151,13 +178,16 @@ impl Machine<'_> {
         let mut seen = !watching.is_empty();
         for watch in watching {
             let policy = &self.program.policies[watch.policy];
-            let state = watch.state.get();
-            if let Some(line) = policy.line(state, operation.event())
-                && forbids(line)
-            {
-                let who = self.watched(&watch);
-                return self.broken("E-Begin", format!("`{name}` begins {who}{}", because(line)));
-            }
+            let Some(event) = operation.seen_by(policy, self.program) else {
+                continue;
+            };
+            let why = match policy.line(watch.state.get(), event) {
+                Some(line) if forbids(line) => because(line),
+                None if policy.is_behavior => UNLISTED.to_string(),
+                _ => continue,
+            };
+            let who = self.watched(&watch);
+            return self.broken("E-Begin", format!("`{name}` begins {who}{why}"));
         }
         for (parameter, resource) in self.subjects(arguments) {
             let Some(event) = operation.given(parameter) else {
@@ -196,7 +226,11 @@ impl Machine<'_> {
         let mut seen = !watching.is_empty();
         for watch in watching {
             let state = watch.state.get();
-            match self.target(watch.policy, state, operation.event(), completed) {
+            let policy = &self.program.policies[watch.policy];
+            let Some(event) = operation.seen_by(policy, self.program) else {
+                continue;
+            };
+            match self.target(watch.policy, state, event, completed) {
                 Ok(next) => watch.state.set(next),
                 Err(why) => {
                     let who = self.watched(&watch);
@@ -273,6 +307,12 @@ impl Machine<'_> {
             let state = &self.program.policies[watch.policy].states[watch.state.get()];
             let control = &self.program.controls[watch.of];
             let with = &control.contract[alternative].name;
+            if self.program.policies[watch.policy].is_behavior && state.no_exit_with.contains(with)
+            {
+                let who = self.watched(watch);
+                let how = format!("`{}` exits with `{with}`", control.name);
+                return self.broken("E-Settle", format!("{how} {who}{UNLISTED}"));
+            }
             let line = if state.no_exit_with.contains(with) {
                 format!("■ {with} → ⊥")
             } else if state.no_exit {
@@ -300,7 +340,11 @@ impl Machine<'_> {
         event: PolicyEvent,
         completed: Completed,
     ) -> Result<StateId, String> {
-        let Some(line) = self.program.policies[policy].line(state, event) else {
+        let policy = &self.program.policies[policy];
+        let Some(line) = policy.line(state, event) else {
+            if policy.is_behavior {
+                return Err(UNLISTED.to_string());
+            }
             return Ok(state);
         };
         let target = match &line.rule {
@@ -317,6 +361,7 @@ impl Machine<'_> {
         };
         match target {
             PolicyTarget::State(next) => Ok(next),
+            PolicyTarget::Forbidden if policy.is_behavior => Err(UNLISTED.to_string()),
             PolicyTarget::Forbidden => Err(", which leads to `⊥`".to_string()),
         }
     }
@@ -324,10 +369,13 @@ impl Machine<'_> {
     fn how(&self, operation: Watched, completed: Completed) -> String {
         let name = operation.name(self.program);
         let with = match (operation, completed) {
+            (Watched::Spawn(_) | Watched::Cancel(_), _) => return format!("`{name}`"),
             (_, Completed::Fault) => "fault",
             (Watched::Emit, Completed::With(_)) => "done",
-            (Watched::Control(id), Completed::With(alternative)) => {
-                &self.program.controls[id].contract[alternative].name
+            (Watched::Control(id) | Watched::Next(id), Completed::With(alternative)) => {
+                let contract = &self.program.controls[id].contract;
+                // What `next` has after them is `empty` ([E-Next]).
+                contract.get(alternative).map_or("empty", |with| &with.name)
             }
         };
         format!("`{name}` completes with `{with}`")
@@ -335,6 +383,13 @@ impl Machine<'_> {
 
     fn watched(&self, watch: &Watch) -> String {
         let policy = &self.program.policies[watch.policy];
+        if policy.is_behavior {
+            let state = &policy.states[watch.state.get()].name;
+            return format!(
+                "in the state `{state}` of the behavior of `{}`",
+                policy.name
+            );
+        }
         format!(
             "in the state `{}` of the policy `{}` of `{}`",
             policy.states[watch.state.get()].name,
@@ -370,6 +425,9 @@ impl Machine<'_> {
         fail(11, clause, detail)
     }
 }
+
+/// Why a behavior forbids something.
+const UNLISTED: &str = ", which does not list it";
 
 /// The line that forbids, as it is written.
 fn because(line: &PolicyLine) -> String {

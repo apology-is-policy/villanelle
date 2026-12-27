@@ -82,6 +82,7 @@ fn lines(program: &Program, policy: &PolicyDef, state: usize) -> Vec<String> {
                 let control = &program.controls[id];
                 format!("{}({})", control.name, control.parameters[parameter].name)
             }
+            other => panic!("a policy has no line for {other:?}"),
         };
         let rule = match &line.rule {
             PolicyRule::Forbidden => "⊥".to_string(),
@@ -548,11 +549,12 @@ require apply satisfies p
     }
 }
 
-/// Theorem 4: the expanded program has no policies.
+/// Theorem 4: the expanded program has no policies and no behaviors.
 #[test]
 fn an_expanded_program_has_no_policy() {
     let source = format!(
-        "{HOST}{EVERY_LINE}extern resource wire keeps hums\npolicy hums(w: wire) {{ on {{}} }}\n"
+        "{HOST}{EVERY_LINE}extern resource wire keeps hums\npolicy hums(w: wire) {{ on {{}} }}
+behavior nap {{ on {{ pause ▸ done → on ■ ok }} }}\n"
     );
     let tree = text::parse(&source).expect("reads");
     let expanded = expand::expand(&tree).expect("expands");

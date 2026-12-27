@@ -71,7 +71,8 @@ fn the_text_form_names_every_word_and_glyph_of_its_reader() {
             count += 1;
         }
     }
-    assert_eq!(count, 7);
+    // `policy`, `require` and `behavior` stand in two places each.
+    assert_eq!(count, 10);
     let glyphs = between(
         READER,
         "let (tok, length) = match character {",

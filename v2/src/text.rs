@@ -7,11 +7,12 @@
 
 use crate::int::Int;
 use crate::syntax::{
-    Alternative, Arm, Binary, BoundaryDecl, CallMode, Command, Control, Declaration, Expr,
-    FirstOperand, Function, LocalCalls, LoopParameter, OutcomeDecl, Parameter, Place, PlaceStep,
-    PolicyDecl, PolicyEvent, PolicyLine, PolicyRule, PolicyState, PolicyStep, PolicySubject,
-    Program, RequireDecl, ResourceDecl, Selector, Statement, StructDecl, TRIM_METHOD, Unary,
-    VariantConstructor, VariantDecl,
+    Alternative, Arm, BehaviorDecl, BehaviorLine, BehaviorRule, BehaviorState, BehaviorStep,
+    Binary, BoundaryDecl, CallMode, Command, Control, Declaration, Expr, FirstOperand, Function,
+    LocalCalls, LoopParameter, OutcomeDecl, Parameter, Place, PlaceStep, PolicyDecl, PolicyEvent,
+    PolicyLine, PolicyRule, PolicyState, PolicyStep, PolicySubject, Program, RequireDecl,
+    ResourceDecl, Selector, Statement, StructDecl, TRIM_METHOD, Unary, VariantConstructor,
+    VariantDecl,
 };
 use crate::typed::{BorrowMode, Callable, CallableResult, Choice, Kind, Type};
 use std::fmt;
@@ -836,6 +837,7 @@ impl Parser {
         ) || self.is_view_struct_start()
             || self.at_word_and_name("policy")
             || self.at_word_and_name("require")
+            || self.at_word_and_name("behavior")
             || (self.at_copy_word() && matches!(self.peek_at(1), Tok::Struct | Tok::Variant))
     }
 
@@ -868,6 +870,10 @@ impl Parser {
                 _ if self.at_word_and_name("require") => {
                     self.advance();
                     declarations.push(Declaration::Require(self.require_decl(line)?));
+                }
+                _ if self.at_word_and_name("behavior") => {
+                    self.advance();
+                    declarations.push(Declaration::Behavior(self.behavior_decl(line)?));
                 }
                 _ if self.is_declaration_start() || self.at_copy_word() => {
                     let public = self.eat(&Tok::Pub);
@@ -1130,6 +1136,79 @@ impl Parser {
             });
             if !self.eat(&Tok::Bar) {
                 return Ok(PolicyRule::Steps(event, steps));
+            }
+        }
+    }
+
+    /// A behavior after the word `behavior` ([W22]).
+    fn behavior_decl(&mut self, line: u32) -> Parsed<BehaviorDecl> {
+        let control = self.operation_name("the name of a control")?;
+        self.expect(Tok::LeftBrace, "`{` to open the behavior")?;
+        let mut states = Vec::new();
+        while !self.eat(&Tok::RightBrace) {
+            let line = self.line();
+            let name = self.name("a state of the behavior")?;
+            self.expect(Tok::LeftBrace, "`{` to open the lines of the state")?;
+            let mut lines = Vec::new();
+            while !self.eat(&Tok::RightBrace) {
+                lines.push(BehaviorLine {
+                    line: self.line(),
+                    rule: self.behavior_rule()?,
+                });
+            }
+            states.push(BehaviorState { name, lines, line });
+        }
+        Ok(BehaviorDecl {
+            control,
+            states,
+            line,
+        })
+    }
+
+    fn behavior_rule(&mut self) -> Parsed<BehaviorRule> {
+        if self.eat(&Tok::Exit) {
+            return Ok(BehaviorRule::Exit(self.name("an alternative")?));
+        }
+        for (word, rule) in [
+            (
+                Tok::Spawn,
+                BehaviorRule::Spawn as fn(String, String) -> BehaviorRule,
+            ),
+            (Tok::Cancel, BehaviorRule::Cancel),
+        ] {
+            if self.eat(&word) {
+                let member = self.operation_name("the name of a control")?;
+                self.expect(Tok::Arrow, "`→` and the state that follows")?;
+                return Ok(rule(member, self.name("a state of the behavior")?));
+            }
+        }
+        // An operation can have the name `next`, and `▸` follows it then.
+        if self.at_word_and_name("next") {
+            self.advance();
+            let member = self.operation_name("the name of a control")?;
+            return Ok(BehaviorRule::Next(member, self.behavior_steps()?));
+        }
+        let operation = self.operation_name("the name of an operation")?;
+        Ok(BehaviorRule::Operation(operation, self.behavior_steps()?))
+    }
+
+    fn behavior_steps(&mut self) -> Parsed<Vec<BehaviorStep>> {
+        self.expect(Tok::Arms, "`▸` and the ways in which it completes")?;
+        let mut steps = Vec::new();
+        loop {
+            let alternative = if self.eat(&Tok::Fault) {
+                "fault".to_string()
+            } else {
+                self.name("an alternative")?
+            };
+            self.expect(Tok::Arrow, "`→` and the state that follows")?;
+            let target = self.name("a state of the behavior")?;
+            steps.push(BehaviorStep {
+                alternative,
+                target,
+            });
+            if !self.eat(&Tok::Bar) {
+                return Ok(steps);
             }
         }
     }

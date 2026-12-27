@@ -4445,11 +4445,15 @@ impl<'a> Machine<'a> {
         match operand {
             None => self.step_cancelled(operands, parts)?,
             Some(index) => {
-                if let (Operation::AwaitControl(callee), FirstPart::Withdrawn { subjects }) =
-                    (&operands[index].op_kind, &parts[index])
-                {
-                    let completed = Completed::With(alternative);
-                    self.step_policies(Watched::Control(*callee), completed, subjects)?;
+                let completed = Completed::With(alternative);
+                match (&operands[index].op_kind, &parts[index]) {
+                    (Operation::AwaitControl(callee), FirstPart::Withdrawn { subjects }) => {
+                        self.step_policies(Watched::Control(*callee), completed, subjects)?;
+                    }
+                    (Operation::AwaitNext(_, member), _) => {
+                        self.step_policies(Watched::Next(*member), completed, &[])?;
+                    }
+                    _ => {}
                 }
             }
         }
@@ -5394,13 +5398,14 @@ impl<'a> Machine<'a> {
             });
         }
         for part in &parts {
-            if let FirstPart::Host {
-                callee,
-                concrete_args,
-                ..
-            } = part
-            {
-                self.begin(Watched::Control(*callee), concrete_args)?;
+            match part {
+                FirstPart::Host {
+                    callee,
+                    concrete_args,
+                    ..
+                } => self.begin(Watched::Control(*callee), concrete_args)?,
+                FirstPart::Next { prod_id, .. } => self.begin(Watched::Next(*prod_id), &[])?,
+                FirstPart::Take { .. } | FirstPart::Withdrawn { .. } => {}
             }
         }
         self.count("E-First");
@@ -5610,6 +5615,7 @@ impl<'a> Machine<'a> {
                     &RuntimePlace::root(scope_id, *set_var),
                     Access::Shape,
                 )?;
+                self.begin(Watched::Next(*prod_id), &[])?;
                 self.park_current(TaskState::WaitingNext {
                     set_id,
                     set_var: *set_var,
@@ -6087,7 +6093,7 @@ impl<'a> Machine<'a> {
                     return self.exhaust("`spawn` into a set at its capacity");
                 }
                 let allowances = self.collect_allowances();
-                let watches = self.watching();
+                let watches = self.watching_members();
                 let member_act =
                     self.make_control_activation(*control, arg_values, entry_snapshots)?;
                 let tid = self.tasks.len();
@@ -6101,6 +6107,7 @@ impl<'a> Machine<'a> {
                 });
                 self.task_sets[set_id as usize].members.push(tid);
                 self.runs.last_mut().expect("a run").tasks.push(tid);
+                self.step_policies(Watched::Spawn(*control), Completed::With(0), &[])?;
                 self.scope().pc += 1;
                 self.count("E-Spawn");
             }
@@ -6120,6 +6127,9 @@ impl<'a> Machine<'a> {
                     self.tasks[mid].cancelled = true;
                 }
                 self.withdraw_cancelled_host_waits()?;
+                if let Type::Tasks(member, _) = self.body().vars[*set].ty {
+                    self.step_policies(Watched::Cancel(member), Completed::With(0), &[])?;
+                }
                 self.scope().pc += 1;
                 self.count("E-Cancel");
             }
@@ -6658,6 +6668,8 @@ impl<'a> Machine<'a> {
                         *slot_ref = Slot::Moved;
                     }
                     let empty_idx = self.program.controls[prod_id].contract.len();
+                    let with = Completed::With(empty_idx);
+                    self.step_policies(Watched::Next(prod_id), with, &[])?;
                     self.complete(empty_idx, Vec::new())?;
                 } else {
                     let done_tid = self.task_sets[set_id as usize]
@@ -6676,6 +6688,8 @@ impl<'a> Machine<'a> {
                     else {
                         unreachable!();
                     };
+                    let with = Completed::With(alternative);
+                    self.step_policies(Watched::Next(prod_id), with, &[])?;
                     self.complete(alternative, payload)?;
                 }
                 return Ok(None);
