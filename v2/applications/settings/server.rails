@@ -76,9 +76,9 @@ async control serve_connection(connection: http_connection, path: string, author
 │ ■ handled
 ╵
 
-async boundary request(connection: http_connection, path: string, authority: string)
+async boundary request(~connection: http_connection, path: string, authority: string)
     retains connection
-│ Δ await exchange(path, authority, connection): sent │ disconnected │ failed {message}
+│ Δ await exchange(path, authority, ~connection): sent │ disconnected │ failed {message}
 │ Δ await transport.finish(▾connection): closed │ failed {cleanup}
 │
 ╞═ exchange.failed: emit(message)
@@ -87,7 +87,7 @@ async boundary request(connection: http_connection, path: string, authority: str
 ╵
 contingency(reason: string)
 │ emit(reason)
-│ Δ transport.reply_failure(connection): sent │ unavailable │ failed {message}
+│ Δ transport.reply_failure(~connection): sent │ unavailable │ failed {message}
 │ Δ transport.close(▾connection): closed │ failed {cleanup}
 │
 ╞═ reply_failure.failed: emit(message)
@@ -95,22 +95,22 @@ contingency(reason: string)
 │ terminate
 ╵
 
-async control exchange(path: &string, authority: &string, connection: &http_connection)
+async control exchange(path: &string, authority: &string, connection: &~http_connection)
     ■ sent │ disconnected │ failed {message: string} faults
-│ Δ await prepare(path, authority, connection)
+│ Δ await prepare(path, authority, ~connection)
 │ ├ prepared {status, body, media, allow}
 │ ├ disconnected → ■
 │ └ failed       → ■
-│ ■ Δ await transport.send(connection, status, body, media, allow): sent │ failed
+│ ■ Δ await transport.send(~connection, status, body, media, allow): sent │ failed
 ╵
 
-async control prepare(path: &string, authority: &string, connection: &http_connection)
+async control prepare(path: &string, authority: &string, connection: &~http_connection)
     ■ prepared {status: u32, body: string, media: string, allow: string}
     ■ disconnected
     ■ failed {message: string}
     faults
 │ plain := "text/plain; charset=utf-8"
-│ Δ await transport.receive_cancellable(connection)
+│ Δ await transport.receive_cancellable(~connection)
 │ ├ request {method, target, headers, body}
 │ ├ malformed {message}     → ■ prepared {400, message, plain, ""}
 │ ├ headers_too_large       → ■ prepared {431, "Request headers too large", plain, ""}

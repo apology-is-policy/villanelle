@@ -1218,6 +1218,80 @@ fn a_loop_goes_round_with_the_states() {
     kept(ONCE, &own);
 }
 
+/// [PL7], [W4]: a marked parameter of a boundary has another link where the
+/// work faults than the one that was given for it: one that the work has
+/// dialled, or one that another parameter was given. The contingency can put
+/// one there too.
+#[test]
+fn a_marked_parameter_has_the_link_that_was_assigned_to_it() {
+    let program = |head: &str, work: &str, contingency: &str, before: &str| {
+        let boundary = format!(
+            "\
+boundary guards({head} {{
+{work}
+  ⊤ ▷ fault \"x\"
+}} contingency (m : string) {{
+{contingency}  ⊤ ▷ q : Δ probe(&l) ▸ done
+  ⊤ ▷ h : Δ hang_up(l) ▸ done
+  ⊤ ▷ terminate
+}}
+"
+        );
+        let body = format!(
+            "{DIAL}
+⊤ ▷ o2 : Δ dial() ▸ up {{other}}
+⊤ ▷ ~second : link := other
+⊤ ▷ r : Δ {before} ▸ done
+⊤ ▷ supervise guards(l, second)"
+        );
+        format!("{boundary}{}", f("control", &body))
+    };
+    let own = |does: &str| {
+        let work = format!(
+            "\
+  ⊤ ▷ h : Δ hang_up(l) ▸ done
+  ⊤ ▷ h2 : Δ hang_up(k) ▸ done
+  ⊤ ▷ o : Δ dial() ▸ up {{first}}
+  ⊤ ▷ ~mine : link := first
+  ⊤ ▷ r : Δ {does} ▸ done
+  ⊤ ▷ l ← mine"
+        );
+        program("~l: link, k: link) retains l", &work, "", "peek(&l)")
+    };
+    kept(ONCE, &own("peek(&mine)"));
+    broken(
+        ONCE,
+        &own("read(&~mine)"),
+        PROBE_IN_USED,
+        "guards contingency:10",
+    );
+
+    let given = |before: &str| {
+        let work = "  ⊤ ▷ h : Δ hang_up(l) ▸ done\n  ⊤ ▷ l ← k";
+        program("~l: link, k: link) retains l", work, "", before)
+    };
+    kept(ONCE, &given("read(&~l)"));
+    broken(
+        ONCE,
+        &given("read(&~second)"),
+        PROBE_IN_USED,
+        "guards contingency:6",
+    );
+
+    let after = |before: &str| {
+        let puts = "  ⊤ ▷ h0 : Δ hang_up(l) ▸ done\n  ⊤ ▷ l ← k\n";
+        let work = "  ⊤ ▷ p : Δ peek(&l) ▸ done";
+        program("~l: link, k: link) retains l, k", work, puts, before)
+    };
+    kept(ONCE, &after("read(&~l)"));
+    broken(
+        ONCE,
+        &after("read(&~second)"),
+        PROBE_IN_USED,
+        "guards contingency:7",
+    );
+}
+
 /// [PL4], [PL7]: a contingency has the link in the states in which a
 /// statement of the work may fault. What is in the care of a lexical boundary
 /// stays as it was, and so does what a named boundary retains.
