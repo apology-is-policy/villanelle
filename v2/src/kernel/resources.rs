@@ -470,6 +470,7 @@ fn validate_protocol(
             line: 0,
             faults: Vec::new(),
             loops: Vec::new(),
+            named: BTreeSet::new(),
         };
         let (place, state) = gives.unwrap_or((RUN, 0));
         let begins = Holding::from([(Held { place, state }, bdd::TRUE)]);
@@ -534,6 +535,9 @@ struct Walk<'a> {
     faults: Vec<Holding>,
     /// The loops around, innermost last.
     loops: Vec<Open>,
+    /// The atoms that are decided by now, as far as the statements so far name
+    /// them, whether they can run or not.
+    named: BTreeSet<usize>,
 }
 
 impl<'a> Walk<'a> {
@@ -592,13 +596,24 @@ impl<'a> Walk<'a> {
         let flow = self.flow;
         for step in &flow.blocks[block] {
             let guard = self.kernel.import(self.query, step.guard);
+            let mut named = std::mem::take(&mut self.named);
+            self.names_before(step, &mut named);
+            self.named = named;
             let reach = self.within(&live, guard);
-            if reach.is_empty() {
+            let after = match reach.is_empty() {
+                true => None,
+                false => {
+                    self.line = step.line;
+                    let moved = self.moved(&step.moves, &reach)?;
+                    Some(self.act(step, moved)?)
+                }
+            };
+            let mut named = std::mem::take(&mut self.named);
+            self.names_in(step, &mut named)?;
+            self.named = named;
+            let Some(after) = after else {
                 continue;
-            }
-            self.line = step.line;
-            let moved = self.moved(&step.moves, &reach)?;
-            let after = self.act(step, moved)?;
+            };
             let not_run = self.kernel.diagram.not(guard);
             live = self.within(&live, not_run);
             for (held, on) in after {
@@ -1406,10 +1421,7 @@ impl<'a> Walk<'a> {
         for (&held, &on) in reach {
             self.is_in_head(&head, held, on)?;
         }
-        let mut named = BTreeSet::new();
-        for &on in reach.values() {
-            self.kernel.names(on, &mut named);
-        }
+        let mut named = self.named.clone();
         self.names_within(block, &mut named)?;
         self.kernel.is_known_before(head.values(), &named)?;
         self.loops.push(Open {
@@ -1421,37 +1433,56 @@ impl<'a> Walk<'a> {
         Ok(self.loops.pop().expect("this loop").leaves)
     }
 
-    /// The atoms that the selectors of a block name and that its task sets
-    /// speak of, and those of the blocks within it.
+    /// The atoms that a statement decides, and those that are named in the
+    /// blocks within it.
+    fn names_in(&mut self, step: &Step, named: &mut BTreeSet<usize>) -> Result<(), String> {
+        let runs = match &step.act {
+            Act::Run(runs) => std::slice::from_ref(runs),
+            Act::Await(runs, cancelled, _) => {
+                named.extend(cancelled);
+                runs
+            }
+            _ => &[],
+        };
+        let ways = runs.iter().flat_map(|runs| &runs.ways);
+        named.extend(ways.filter_map(|way| way.atom));
+        let within = match &step.act {
+            Act::Loop { block, .. } => vec![*block],
+            Act::Boundary {
+                work, contingency, ..
+            } => vec![*work, *contingency],
+            _ => Vec::new(),
+        };
+        for block in within {
+            self.names_within(block, named)?;
+        }
+        Ok(())
+    }
+
+    /// The atoms that a statement reads: those of its selector, and those that
+    /// its task sets speak of.
+    fn names_before(&mut self, step: &Step, named: &mut BTreeSet<usize>) {
+        let around = match &step.act {
+            Act::Await(_, _, around) => Some(*around),
+            Act::Supervise { around, .. } => *around,
+            _ => None,
+        };
+        let sets = around.map(|around| [around.sets, around.faults]);
+        for formula in sets.into_iter().flatten().chain([step.guard]) {
+            let formula = self.kernel.import(self.query, formula);
+            self.kernel.names(formula, named);
+        }
+    }
+
+    /// All of these of a block.
     fn names_within(&mut self, block: usize, named: &mut BTreeSet<usize>) -> Result<(), String> {
         let flow = self.flow;
         let Some(steps) = flow.blocks.get(block) else {
             return Err(format!("there is no block {block}"));
         };
         for step in steps {
-            let around = match &step.act {
-                Act::Await(_, _, around) => Some(*around),
-                Act::Supervise { around, .. } => *around,
-                _ => None,
-            };
-            let sets = around.map(|around| [around.sets, around.faults]);
-            for formula in sets.into_iter().flatten().chain([step.guard]) {
-                let formula = self.kernel.import(self.query, formula);
-                self.kernel.names(formula, named);
-            }
-            let within = match &step.act {
-                Act::Loop { block, .. } => vec![*block],
-                Act::Boundary {
-                    work, contingency, ..
-                } => vec![*work, *contingency],
-                _ => Vec::new(),
-            };
-            for inner in within {
-                if inner <= block {
-                    return Err(format!("block {inner} is within block {block}"));
-                }
-                self.names_within(inner, named)?;
-            }
+            self.names_before(step, named);
+            self.names_in(step, named)?;
         }
         Ok(())
     }
