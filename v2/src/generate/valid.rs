@@ -1153,6 +1153,8 @@ struct Generator<'r> {
     /// slices 1 to 4 are those they were.
     breadth: bool,
     wide: Rng,
+    /// A source of its own for a boundary with marked parameters.
+    marks: Rng,
     tree: Option<boxes::Tree>,
     /// Whether the program has the conversions and the total operators of
     /// phase 5 too (`numbers.rs`), and a source of its own for every choice
@@ -3996,6 +3998,7 @@ pub fn valid(rng: &mut Rng) -> Program {
         derived: Vec::new(),
         breadth: false,
         wide: Rng::new(0),
+        marks: Rng::new(0),
         tree: None,
         numbers: false,
         figures: Rng::new(0),
@@ -4105,6 +4108,9 @@ fn data_generator(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> G
     let captures = Rng::new(mix(&[rng.clone().word(), 0x63617074]));
     let bulk = Rng::new(mix(&[rng.clone().word(), 0x62756c6b]));
     let wide = Rng::new(mix(&[rng.clone().word(), 0x77696465]));
+    // This source marks nothing in seeds 1 to 40, whose mutants are explained
+    // one by one (`tests/audit`), nor in two others that a test is held by.
+    let marks = Rng::new(mix(&[rng.clone().word(), 0x6d_6172_6b00_3ae1]));
     // One program of slice 5 in four has the numbers of phase 5.
     let mut figures = Rng::new(mix(&[rng.clone().word(), 0x6e756d62]));
     let numbers = breadth && figures.chance(1, 4);
@@ -4204,6 +4210,7 @@ fn data_generator(rng: &mut Rng, borrows: bool, tasks: bool, breadth: bool) -> G
         derived: Vec::new(),
         breadth,
         wide,
+        marks,
         tree: None,
         numbers,
         figures,
@@ -4328,10 +4335,28 @@ fn written(mut generator: Generator<'_>) -> Program {
     if generator.lent_cell {
         declarations.push(generator.shared.expect("a cell episode").member());
     }
+    // One program of slice 5 in four has a boundary with marked parameters.
+    // The program's own source goes on after it as it did before it, and it has
+    // no episode of a cell, a promise or an `await first`.
+    let mut marked = Vec::new();
+    if breadth && generator.marks.chance(1, 4) {
+        generator.view = generator.view.filter(|_| generator.view_used);
+        generator.shared = None;
+        generator.promised = None;
+        generator.firsts = None;
+        let own = std::mem::replace(generator.rng, generator.marks.fork());
+        let (boundary, control) = generator.marked_boundary(boundaries);
+        marked = vec![
+            Declaration::Boundary(boundary),
+            Declaration::Control(control),
+        ];
+        *generator.rng = own;
+    }
     declarations.extend(shared);
     declarations.extend(promised);
     if generator.raced {
         declarations.extend(firsts);
     }
+    declarations.extend(marked);
     Program { declarations }
 }

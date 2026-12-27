@@ -460,6 +460,13 @@ fn one_program_in_four_has_promises_declared_after_every_other_declaration() {
             Some(first) => &names[..first],
             None => &names[..],
         };
+        // A boundary with marked parameters and its control come last of all.
+        let names = match names.split_last_chunk() {
+            Some((names, [work, control])) if work.starts_with('w') && control.starts_with('m') => {
+                names
+            }
+            _ => &names[..],
+        };
         assert_eq!(
             names[names.len() - DECLARED.len()..],
             DECLARED,

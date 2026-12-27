@@ -76,7 +76,7 @@ static inline void send_bytes(int fd, const char *bytes, size_t length) {
 }
 
 static inline int32_t receive_request(struct socket_pair pair, struct request_fields *fields) {
-    const void *borrow = pair.connection;
+    void *borrow = pair.connection;
     return vn2_call_receive_cancellable(&borrow, &fields->method, &fields->target,
         &fields->headers, &fields->body, &fields->malformed, &fields->failed);
 }

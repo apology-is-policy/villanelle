@@ -4,7 +4,8 @@
 //! Each refused program below has a run that is stuck, and one beside it
 //! that differs by the repair alone.
 
-use villanelle_v2::{check, codegen, expand, load, load_surface, script, surface, text};
+use villanelle_v2::syntax::{self, Declaration};
+use villanelle_v2::{check, codegen, expand, fuzz, load, load_surface, script, surface, text};
 
 const MARKED: &str = include_str!("boundary_parameters/marked.core");
 const WAITING: &str = include_str!("boundary_parameters/waiting.core");
@@ -419,4 +420,41 @@ fn the_formatter_keeps_a_mark_with_its_name_g12() {
     };
     let one_line = (1..100).map(width).max().unwrap();
     assert_eq!(one_line, 100);
+}
+
+/// Slice 5 has such boundaries in one program in four, after every other
+/// declaration. Their bodies assign what is marked and lend it exclusively.
+#[test]
+fn the_programs_of_slice_five_have_marked_parameters() {
+    let (mut programs, mut lent, mut assigned, mut in_contingency) = (0, 0, 0, 0);
+    for seed in 1..=600 {
+        let program = fuzz::program_in(seed, 5);
+        let mut marked = program.declarations.iter().filter_map(|one| match one {
+            Declaration::Boundary(boundary) if !boundary.mutable.is_empty() => Some(boundary),
+            _ => None,
+        });
+        let Some(boundary) = marked.next() else {
+            continue;
+        };
+        assert!(marked.next().is_none(), "seed {seed}");
+        let last = &program.declarations[program.declarations.len() - 2..];
+        assert!(
+            matches!(last, [Declaration::Boundary(one), Declaration::Control(_)] if one.name == boundary.name),
+            "seed {seed}"
+        );
+        let declarations = vec![Declaration::Boundary(boundary.clone())];
+        let printed = syntax::Program { declarations }.print();
+        let (work, contingency) = printed.split_once("\n} contingency(").unwrap();
+        let has = |text: &str, before: &str, after: &str| {
+            let of = |name: &String| text.contains(&format!("{before}{name}{after}"));
+            boundary.mutable.iter().any(of)
+        };
+        programs += 1;
+        lent += usize::from(has(work, "&~", ""));
+        assigned += usize::from(has(work, "▷ ", " ← "));
+        in_contingency += usize::from(has(contingency, "&~", "") || has(contingency, "▷ ", " ← "));
+    }
+    println!("{programs} {lent} {assigned} {in_contingency}");
+    assert!((120..=180).contains(&programs), "{programs}");
+    assert!(lent >= 10 && assigned >= 10 && in_contingency >= 5);
 }
