@@ -25889,3 +25889,18 @@ given, or one that the contingency has put there itself. In each case the progra
 
 Seeds 1 to 40 of slice 5 have no mark. The source was chosen so, since `tests/audit` explains mutants of their programs one by one, and two other seeds that a test is held by are left alone in the same way. So
 no explained mutant has a marked parameter. A first version marked the boundaries of the slices 2 to 5 in place, and changed programs of the samples of four slices and the counts that other tests hold.
+
+### 16.696 A request of the settings server is answered, 27 December 2026
+
+Policy 2 of [the page](policies.md) stands in `loopback_http.rails`, and `http_connection` keeps it. The checker accepts the server with it, as the page derived by hand. With this one, three policies are
+enforced in the settings server.
+
+**What changed in the server.** `http_receive`, `http_send` and `http_reply_failure` lead the connection, so they take `&~http_connection`, and so do the five controls that pass it on to them. The boundary
+`request` marks the connection that it retains (section 16.693). The generated header has `void **` for the connection now, so seven C files of the host have a plain pointer, and one Rails fixture binds a connection
+that it is given by value to another name.
+
+**Test** (`policy_applications.rs`): `a_request_is_answered_before_its_connection_is_closed` has two edits. A request that came too late ends as one whose sender has gone, and the connection is closed without
+an answer. It is refused at `http_finish`, with the calls from `serve` on. The second takes the reply out of the contingency.
+
+**That second edit alone is accepted, and rightly.** `exchange` and `prepare` say `faults`, and no statement under them can fault, so the contingency has no history. The page had said that a fault can leave the
+connection with an answer owed. With a fault before the route is taken, as `host/test_serve.py` plants one, the edit is refused. With a fault after the answer it is accepted, since none is owed then.
