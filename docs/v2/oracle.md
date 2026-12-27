@@ -41,6 +41,7 @@ can be read on its own. Nothing in it is built for speed.
 | `terms`, `lia`, `rational` | The terms, rows, proofs, names of instances and certificates that the search and the kernel both read; the theory check for the rows of a candidate, which answers with a model, a proof or the counted limit of [J6], and whose last part, the Omega test (`lia/omega.rs`), decides rows without bounds (section 7 of the [fact logic](facts.md) has a note on the method); and the rationals of its simplex method |
 | `check` | The phase 3 checker: coverage ([K1] to [K8]), conditional facts and SSA renaming ([N1] to [N5]), acknowledgement ([C2]), availability ([O1], [O2], [O4], [O6]), obligations ([P1] to [P8]), effects ([F3]) and impossible-arm warnings ([U16]) (section 10). `check_body_inner` goes through the statements of a body and keeps the histories that reach each ([K2], [K3]); a statement is checked by the method of its command (`check_bind`, `check_decide`, `check_loop`, `check_boundary` and the others). `check/policies.rs` checks the policies in force on the skeletons that `check/skeletons.rs` writes (core, section 7.9; sections 16.670 and 16.671), and `check/resources.rs` those that types of resources keep, on the flows that `check/flows.rs` writes (section 16.684). `check/behaviors.rs` finds the behavior of a control, which the others then judge (section 16.700) |
 | `fuzz/policies` | Policies that are drawn for generated programs, and held against the runs of the oracle (section 16.672) |
+| `fuzz/behaviors` | Behaviors that are found for the controls of generated programs, held against the checker and the runs of the oracle (section 16.701) |
 | `skeleton` | What a policy sees of a program, and what the check of one finds: the data that the checker writes and that its search, the kernel and the certificate text read ([V6], section 16.671). `flow` is the same for the policy of a type of resource (section 16.684) |
 | `reads`, `bounds` | What the search is told of a name to which several histories give a value: the component or the length that all its values share, and between which sums a number lies (section 8 of the [fact logic](facts.md)). The tests prove each reading from the definitions, and the kernel validates each bound before it is used (section 16.662) |
 | `closing` | The closed program of section 4.3 of the core: each control with callable parameters as the instances that its operands give, which the oracle, the erased semantics and compiled code run (section 16.51) |
@@ -25984,3 +25985,13 @@ of their members, 524 machines, were found in 6.4 s and judged in 5.8 s. No mach
 
 **Tests.** `behavior_search.rs` has 12, each with the machine written by hand. For eleven the checker accepts what is found, and for ten of these it refuses the machine without each line, way to complete and exit. One expectation was wrong,
 and the search was right: a set with one member is not empty at the first `next`, and the facts know it.
+
+### 16.701 Behaviors of generated programs, 27 December 2026
+
+`vn2 fuzz --contracts` finds the behaviors of all controls of each program that the campaign of a slice has (`fuzz/behaviors.rs`). The checker has to accept the program with all of them, with certificates that are valid in memory and as
+text, and no run of the oracle may do what one of them does not list. Then six of the things that they list are taken out, one at a time. The checker refuses the program by [PL8], or the search has listed too much, which is
+counted and is no error.
+
+A first trial of 24 programs (seeds 1 to 8 of slices 1, 4 and 5) had 101 behaviors and no finding. All 140 with one thing less were refused, and a run broke 109 of them. The campaign on hosted runners is still to be made.
+
+`vn2 contract FILE` prints the behaviors of the entry file's public controls and of their members in the core text, once the checker has accepted them. It is a draft of the command of [U33].

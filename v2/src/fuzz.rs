@@ -40,10 +40,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+mod behaviors;
 mod generics;
 mod links;
 mod policies;
 mod rails_walks;
+pub use behaviors::Counts as BehaviorCounts;
 pub use generics::{
     Counts as GenericCounts, bounds as generic_bounds, campaign as generic_campaign,
     source as generic_source,
@@ -74,6 +76,8 @@ pub struct Options {
     pub slice: u8,
     /// Whether policies are tried, and nothing else.
     pub policies: Policies,
+    /// Whether the behaviors that are found are tried, and nothing else.
+    pub behaviors: bool,
 }
 
 /// The programs whose policies are tried.
@@ -101,6 +105,7 @@ impl Default for Options {
             native: false,
             slice: 1,
             policies: Policies::None,
+            behaviors: false,
         }
     }
 }
@@ -146,6 +151,8 @@ pub struct Report {
     pub policies: PolicyCounts,
     pub kept_policies: PolicyCounts,
     pub link_policies: PolicyCounts,
+    /// Of the behaviors that were found.
+    pub behaviors: BehaviorCounts,
     pub programs: u64,
     pub runs: u64,
     /// The runs that ended in a fault that left the entry, and those that
@@ -439,6 +446,10 @@ pub fn link_source(seed: u64, slice: u8) -> Option<String> {
 /// Tries the program of `seed`, and its mutants if asked, and adds what it
 /// sees to `report`.
 pub fn one(seed: u64, options: &Options, report: &mut Report) {
+    if options.behaviors {
+        behaviors::try_seed(seed, options, report);
+        return;
+    }
     if options.policies != Policies::None {
         policies::try_seed(seed, options, report);
         return;
@@ -1068,6 +1079,9 @@ impl Report {
         let mut by_kind: BTreeMap<&str, u64> = BTreeMap::new();
         for finding in &self.findings {
             *by_kind.entry(finding.kind).or_insert(0) += 1;
+        }
+        if self.behaviors != BehaviorCounts::default() {
+            return self.behaviors.summary() + &self.search_and_findings(&by_kind);
         }
         let of_none = PolicyCounts::default();
         let of_resources = [

@@ -247,7 +247,7 @@ impl Under {
 /// A run of the oracle: an entry with its arguments, at one width of `usize`,
 /// with one host.
 #[derive(Clone)]
-struct Trial {
+pub(super) struct Trial {
     config: Config,
     entry: String,
     arguments: Vec<Value>,
@@ -257,7 +257,7 @@ struct Trial {
 }
 
 impl Trial {
-    fn run(&self, program: &Program, slice: u8) -> oracle::Run {
+    pub(super) fn run(&self, program: &Program, slice: u8) -> oracle::Run {
         let with = |host: &mut dyn Host| {
             let arguments = self.arguments.clone();
             oracle::run(program, &self.entry, arguments, host, &self.config)
@@ -268,7 +268,7 @@ impl Trial {
         }
     }
 
-    fn show(&self) -> String {
+    pub(super) fn show(&self) -> String {
         format!("`{}({})`", self.entry, super::show(&self.arguments))
     }
 }
@@ -934,7 +934,7 @@ impl Subject<'_> {
 }
 
 /// The entries of the controls in `of`, each with some hosts.
-fn trials(
+pub(super) fn trials(
     rng: &mut Rng,
     program: &Program,
     of: &BTreeSet<ControlId>,
