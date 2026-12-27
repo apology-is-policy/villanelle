@@ -186,11 +186,11 @@ def faulting_service(work, compiler):
     path = app / "server.rails"
     source = path.read_text(encoding="utf-8")
     route = "│ ■ Δ http.route(path, authority, method, target, headers, body)"
-    send = "│ ■ Δ await transport.send(connection, status, body, media, allow): sent │ failed"
+    send = "│ ■ Δ await transport.send(~connection, status, body, media, allow): sent │ failed"
     assert source.count(route) == source.count(send) == 1
     fault_before = '│ ? target = "/before-send" → fault "before response"'
     source = source.replace(route, fault_before + "\n" + route)
-    source = source.replace(send, """│ Δ await transport.send(connection, status, body, media, allow): sent │ failed → ■
+    source = source.replace(send, """│ Δ await transport.send(~connection, status, body, media, allow): sent │ failed → ■
 │ ? status = 404 → fault "after response"
 │ ■ sent""")
     status = "invalid_configuration ↦ 2"

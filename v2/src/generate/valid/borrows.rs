@@ -273,7 +273,7 @@ impl Generator<'_> {
         for (root, slot) in &env {
             if slot.gone
                 || counters.contains(root)
-                || self.retained.contains(root)
+                || self.retained.contains(root) && !slot.mutable
                 || matches!(slot.ty, Type::Float(_)) != float_roots
             {
                 continue;

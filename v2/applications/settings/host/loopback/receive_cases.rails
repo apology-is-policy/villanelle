@@ -1,7 +1,7 @@
 import "../../loopback_http.rails" as transport
 
-async control receive(connection: &http_connection) ■ auto
-│ forward await transport.receive_cancellable(connection)
+async control receive(connection: &~http_connection) ■ auto
+│ forward await transport.receive_cancellable(~connection)
 ╵
 
 //! check
