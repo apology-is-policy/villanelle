@@ -5,6 +5,7 @@
 mod policy_tables;
 
 use policy_tables::{every_entry_is_needed, rests_on_proofs};
+use std::collections::BTreeSet;
 use villanelle_v2::check::{self, CheckedProgram, Error};
 use villanelle_v2::skeleton::MachineState;
 use villanelle_v2::typed::{PolicyRule, PolicyTarget};
@@ -544,6 +545,166 @@ behavior f {
     accepted(&code, behavior, &[run]);
     let less = behavior.replacen("cancelled → s2 undo ▸ done → over", "cancelled → s2", 1);
     refused(&code, &less, run, "`undo` may begin in the state `s1`");
+}
+
+/// What an awaited control waits for in turn is a wait of its own: another
+/// control, an async boundary, each operand of an `await first` that the host
+/// has completed, and the end of its chain of `cancelled`. The certificate has
+/// each of these states, and the kernel needs it.
+#[test]
+fn the_waits_of_what_an_awaited_control_awaits() {
+    let code = |form: &str| {
+        let owner = "\
+⊤ ▷ b : boundary {
+  ⊤ ▷ ~jobs : tasks⟨fails⟩ := tasks⟨fails⟩()
+  ⊤ ▷ spawn fails() into jobs
+  ⊤ ▷ s : Δ await steps() ▸ ok
+  ⊤ ▷ x : Δ await next(jobs) ▸ ok │ empty
+  x.ok ▷ y : Δ await next(jobs) ▸ ok │ empty
+  y.ok ▷ ⊥
+} contingency (m: string) {
+  ⊤ ▷ u : Δ undo(1) ▸ done
+  ⊤ ▷ escalate
+}
+⊤ ▷ ■ ok";
+        let form = form.replace('\n', "\n  ");
+        format!(
+            "{}\
+async control fails() ■ {{ok}} faults uses clock
+  ⊤ ▷ t : Δ await tick(9) ▸ ok │ cancelled
+  ⊤ ▷ fault \"m\"
+async control steps() ■ {{ok}} faults uses log, clock
+  {form}
+  ⊤ ▷ k : Δ mark(9) ▸ done
+  ⊤ ▷ ■ ok
+async control below() ■ {{ok}} uses log, clock
+  ⊤ ▷ m : Δ mark(1) ▸ done
+  ⊤ ▷ a : Δ await wait(1) ▸ ok │ cancelled
+  ⊤ ▷ ■ ok
+async boundary guard() {{
+  ⊤ ▷ m : Δ mark(1) ▸ done
+  ⊤ ▷ a : Δ await wait(1) ▸ ok │ cancelled
+  ⊤ ▷ terminate
+}} contingency (m: string) {{
+  ⊤ ▷ terminate
+}}
+",
+            f("async ", owner)
+        )
+    };
+    let passes = "\
+  start { spawn fails → s0 }
+  s0 { mark ▸ done → s1 undo ▸ done → over }
+  s1 { wait ▸ ok → s2 │ cancelled → s3 undo ▸ done → over }
+  s2 { mark ▸ done → end undo ▸ done → over }
+  s3 { mark ▸ done → end undo ▸ done → over }";
+    let first = "\
+  start { spawn fails → s0 }
+  s0 { wait ▸ ok → s1 │ cancelled → between tick ▸ ok → s2 │ fault → s3 undo ▸ done → over }
+  between { tick ▸ cancelled → s4 }
+  s1 { mark ▸ done → end undo ▸ done → over }
+  s2 { mark ▸ done → end undo ▸ done → over }
+  s3 { undo ▸ done → over }
+  s4 { mark ▸ done → end undo ▸ done → over }";
+    let forms = [
+        ("⊤ ▷ d : Δ await below() ▸ ok", passes, 1, 1),
+        ("⊤ ▷ supervise guard()", passes, 1, 1),
+        (
+            "\
+⊤ ▷ d : Δ await first {
+  a : wait(1) ▸ ok
+  b : tick(1) ▸ ok
+} ▸ cancelled",
+            first,
+            0,
+            2,
+        ),
+    ];
+    for (form, lines, marks, waiting) in forms {
+        let code = code(form);
+        let end = "\
+  end { next fails ▸ ok → end │ empty → end undo ▸ done → over ■ ok }
+  over {}";
+        let behavior = format!("behavior f {{\n{lines}\n{end}\n}}");
+        let marks = "mark -> done; ".repeat(marks);
+        let run = format!("f(1) with [{marks}tick -> ok; undo -> done] waiting [{waiting}]");
+        let checked = accepted(&code, &behavior, &[(&run, "faulted \"m\"")]);
+        let proof = &checked.policies.proofs[0];
+        let name = |body: usize| checked.policies.skeletons[&body].name.as_str();
+        let steps = proof.table.beginnings.iter();
+        let steps: Vec<_> = steps.filter(|one| name(one.body) == "steps").collect();
+        assert_eq!(steps.len(), 1, "{form}");
+        let waits = steps[0].summary.waits.iter();
+        let waits: BTreeSet<&str> = waits
+            .map(|state| proof.machine.states[*state].name.as_str())
+            .collect();
+        let states = lines.lines().filter(|line| line.contains("undo"));
+        let states: BTreeSet<&str> = states
+            .map(|line| line.trim_start().split(' ').next().expect("a name"))
+            .collect();
+        assert_eq!(waits, states, "{form}");
+        for state in states {
+            let line = lines
+                .lines()
+                .find(|line| line.trim_start().starts_with(&format!("{state} ")));
+            let line = line.expect("the state");
+            let less = line.replace("undo ▸ done → over ", "");
+            refused_though_it_holds(
+                &code,
+                &behavior.replacen(line, &less, 1),
+                &format!("`undo` may begin in the state `{state}` of the behavior of `f`"),
+            );
+        }
+    }
+}
+
+/// A `next` in an `await first` is a step like one that stands alone.
+#[test]
+fn a_next_in_an_await_first() {
+    let code = f(
+        "async ",
+        "\
+⊤ ▷ ~jobs : tasks⟨job⟩ := tasks⟨job⟩()
+⊤ ▷ spawn job() into jobs
+⊤ ▷ d : Δ await first {
+  j : next(jobs) ▸ ok │ empty
+  w : wait(1) ▸ ok
+} ▸ cancelled
+⊤ ▷ l : ↻ drain() {
+  ⊤ ▷ j : Δ await next(jobs) ▸ ok │ empty
+  j.ok ▷ ↑ drain()
+  ⊤ ▷ □ over
+} ▸ over
+⊤ ▷ ■ ok",
+    );
+    let code = format!("{code}async control job() ■ {{ok}}\n  ⊤ ▷ ■ ok\n");
+    let behavior = "\
+behavior f {
+  start { spawn job → begun }
+  begun { next job ▸ ok → after │ empty → after wait ▸ ok → after │ cancelled → after }
+  after { next job ▸ ok → after │ empty → over }
+  over { ■ ok }
+}";
+    let run = ("f(1) with []", "done ok");
+    accepted(&code, behavior, &[run]);
+    needs_each(
+        &code,
+        behavior,
+        &[
+            (
+                "begun { next job ▸ ok → after │ empty → after ",
+                "begun { ",
+                run,
+                "`next job` may begin in the state `begun`",
+            ),
+            (
+                "begun { next job ▸ ok → after │ ",
+                "begun { next job ▸ ",
+                run,
+                "`next job` may complete with `ok` in the state `begun`",
+            ),
+        ],
+    );
 }
 
 /// The policies of a control and its behavior are checked beside each other.
