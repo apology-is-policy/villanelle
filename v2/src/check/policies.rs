@@ -43,6 +43,7 @@ use crate::typed::{
     BoundaryId, ControlId, PolicyDef, PolicyEvent, PolicyRule, PolicyTarget, Program, StateId,
 };
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::rc::Rc;
 
 /// What the check of a body leaves for its policies.
 pub(super) struct Kept {
@@ -234,6 +235,18 @@ pub(super) struct Judge<'p> {
     /// Whether the histories of a formula can happen in a body, where that
     /// was asked.
     possible: HashMap<(usize, Formula), bool>,
+    /// For the tables of a body, what the structure says of each atom of a
+    /// decision, where that was asked: the other atoms of the decision, and
+    /// the formulas about one of these.
+    structure: HashMap<usize, Rc<BTreeMap<usize, Told>>>,
+}
+
+/// The other atoms of a decision, and the formulas of the structure ([K4],
+/// [K5], [K8]) whose last atom is one of them.
+#[derive(Default)]
+struct Told {
+    others: Vec<usize>,
+    formulas: Vec<Formula>,
 }
 
 impl<'p> Judge<'p> {
@@ -253,6 +266,7 @@ impl<'p> Judge<'p> {
             kept,
             proofs,
             possible: HashMap::new(),
+            structure: HashMap::new(),
         }
     }
 
@@ -326,6 +340,70 @@ impl<'p> Judge<'p> {
         })?;
         self.possible.insert(question, !excluded);
         Ok(!excluded)
+    }
+
+    /// What a loop keeps of `histories` when it goes round ([PL3]): what they say
+    /// of the atoms around the loop, where `inside` are those of its body. Where
+    /// the structure excludes some of them, their part is left out, and that they
+    /// cannot happen is proved. The structure says of the loop too how this
+    /// iteration would leave it, which is another matter in the next one. So
+    /// nothing is kept of an atom that `histories` do not name.
+    pub(super) fn goes_round(
+        &mut self,
+        at: (usize, &str, u32),
+        histories: Formula,
+        inside: &BTreeSet<usize>,
+    ) -> Result<Formula, Error> {
+        let structure = self.structure(at.0);
+        let diagram = &mut self.solvers[at.0].bdd;
+        let all = diagram.exists(histories, inside);
+        let mut can_be = histories;
+        let mut seen = BTreeSet::new();
+        let named = diagram.support(histories);
+        let mut pending: Vec<usize> = named.iter().copied().collect();
+        while let Some(atom) = pending.pop() {
+            if !inside.contains(&atom) || !seen.insert(atom) {
+                continue;
+            }
+            let Some(told) = structure.get(&atom) else {
+                continue;
+            };
+            pending.extend(&told.others);
+            for &formula in &told.formulas {
+                can_be = diagram.and(can_be, formula);
+                pending.extend(diagram.support(formula));
+            }
+        }
+        let mut gone = diagram.support(can_be);
+        gone.retain(|atom| inside.contains(atom) || !named.contains(atom));
+        let less = diagram.exists(can_be, &gone);
+        if less == all {
+            return Ok(all);
+        }
+        let gone = diagram.minus(histories, less);
+        Ok(match self.happens(at, gone, "PL3")? {
+            true => all,
+            false => less,
+        })
+    }
+
+    fn structure(&mut self, tables: usize) -> Rc<BTreeMap<usize, Told>> {
+        let (solver, kept) = (&self.solvers[tables], &self.kept[&tables]);
+        let known = self.structure.entry(tables).or_insert_with(|| {
+            let mut all: BTreeMap<usize, Told> = BTreeMap::new();
+            for atoms in kept.site_atoms.iter().chain(kept.capture_atoms.values()) {
+                for atom in atoms {
+                    all.entry(*atom).or_default().others.clone_from(atoms);
+                }
+            }
+            for &formula in &solver.structure {
+                if let Some(last) = solver.bdd.support(formula).last() {
+                    all.entry(*last).or_default().formulas.push(formula);
+                }
+            }
+            Rc::new(all)
+        });
+        known.clone()
     }
 
     /// An obligation at a statement of that body: `Θ ⊨ ¬histories`.
@@ -648,6 +726,8 @@ struct Walk<'p> {
     faults: Vec<States>,
     /// The states that go round in each loop whose body is walked ([PL3]).
     rounds: BTreeMap<usize, States>,
+    /// The atoms of the body of each of these loops.
+    inside: BTreeMap<usize, &'p BTreeSet<usize>>,
     /// For each of these loops, innermost last, the states of its `□`.
     leaves: Vec<States>,
     /// `H` of each loop, for the states in which the loop began.
@@ -777,6 +857,7 @@ impl<'p> Check<'_, 'p> {
             summary: Summary::default(),
             faults: Vec::new(),
             rounds: BTreeMap::new(),
+            inside: BTreeMap::new(),
             leaves: Vec::new(),
             heads: BTreeMap::new(),
         };
@@ -1503,6 +1584,9 @@ impl<'p> Check<'_, 'p> {
     fn go_round(&mut self, walk: &mut Walk<'p>, block: usize, reach: &States) -> Result<(), Error> {
         for (&at, &histories) in reach {
             if self.happens(walk, histories, "PL3")? {
+                let place = (walk.skeleton.tables, &*walk.skeleton.name, walk.line);
+                let inside = walk.inside[&block];
+                let histories = self.judge.goes_round(place, histories, inside)?;
                 let rounds = walk.rounds.get_mut(&block).expect("a loop around `↑`");
                 let diagram = &mut self.judge.solvers[walk.skeleton.tables].bdd;
                 add(diagram, rounds, at, histories);
@@ -1517,9 +1601,10 @@ impl<'p> Check<'_, 'p> {
         &mut self,
         walk: &mut Walk<'p>,
         block: usize,
-        inside: &BTreeSet<usize>,
+        inside: &'p BTreeSet<usize>,
         reach: &States,
     ) -> Result<States, Error> {
+        walk.inside.insert(block, inside);
         let begins = (block, reach.clone());
         if !walk.heads.contains_key(&begins) {
             let asks = std::mem::replace(&mut walk.asks, false);
@@ -1528,9 +1613,7 @@ impl<'p> Check<'_, 'p> {
                 let (rounds, _) = self.iteration(walk, block, &head)?;
                 let mut next = head.clone();
                 for (at, histories) in rounds {
-                    let diagram = self.diagram(walk);
-                    let around = diagram.exists(histories, inside);
-                    add(diagram, &mut next, at, around);
+                    add(self.diagram(walk), &mut next, at, histories);
                 }
                 if next == head {
                     break;

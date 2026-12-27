@@ -59,6 +59,8 @@ struct Walk<'f> {
     faults: Vec<Holding>,
     /// What goes round in each loop whose body is walked ([PL3]).
     rounds: BTreeMap<usize, Holding>,
+    /// The atoms of the body of each of these loops.
+    inside: BTreeMap<usize, &'f BTreeSet<usize>>,
     /// For each of these loops, innermost last, its block and what its `□`
     /// leave with.
     leaves: Vec<(usize, Holding)>,
@@ -444,6 +446,7 @@ impl<'f> Check<'f, '_> {
             summary: Summary::default(),
             faults: Vec::new(),
             rounds: BTreeMap::new(),
+            inside: BTreeMap::new(),
             leaves: Vec::new(),
             heads: BTreeMap::new(),
         };
@@ -552,6 +555,9 @@ impl<'f> Check<'f, '_> {
                     let is_given = step.moves.iter().any(|one| one.to == To::Place(held.place));
                     let goes = is_given || !ends_with(walk, held.place, *block);
                     if goes && self.happens(walk, histories)? {
+                        let place = (flow.tables, &*flow.name, walk.line);
+                        let inside = walk.inside[block];
+                        let histories = self.judge.goes_round(place, histories, inside)?;
                         let rounds = walk.rounds.get_mut(block).expect("a loop around `↑`");
                         let diagram = &mut self.judge.solvers[flow.tables].bdd;
                         add(diagram, rounds, held, histories);
@@ -1265,9 +1271,10 @@ impl<'f> Check<'f, '_> {
         &mut self,
         walk: &mut Walk<'f>,
         block: usize,
-        inside: &BTreeSet<usize>,
+        inside: &'f BTreeSet<usize>,
         reach: &Holding,
     ) -> Result<Holding, Error> {
+        walk.inside.insert(block, inside);
         let begins = (block, reach.clone());
         if !walk.heads.contains_key(&begins) {
             let asks = std::mem::replace(&mut walk.asks, false);
@@ -1276,9 +1283,7 @@ impl<'f> Check<'f, '_> {
                 let (rounds, _) = self.iteration(walk, block, &head)?;
                 let mut next = head.clone();
                 for (held, histories) in rounds {
-                    let diagram = self.diagram(walk);
-                    let around = diagram.exists(histories, inside);
-                    add(diagram, &mut next, held, around);
+                    add(self.diagram(walk), &mut next, held, histories);
                 }
                 if next == head {
                     break;

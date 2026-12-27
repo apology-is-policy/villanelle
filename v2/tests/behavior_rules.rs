@@ -183,6 +183,44 @@ behavior f {
     );
 }
 
+/// Two histories meet in one state of a loop, and one of them goes round
+/// ([PL3]). The other had another alternative there, and that it does not go
+/// round is proved. The campaign of found behaviors had one like this refused.
+#[test]
+fn who_goes_round_is_proved() {
+    let code = f(
+        "",
+        "\
+⊤ ▷ x : Δ ping(n) ▸ ok │ late
+⊤ ▷ l : ↻ go() {
+  ⊤ ▷ r : Δ risk(n) ▸ ok │ late
+  r.late ▷ ↑ go()
+  ⊤ ▷ □ over
+} ▸ over
+x.ok ▷ m : Δ mark(1) ▸ done
+⊤ ▷ ■ ok",
+    );
+    let behavior = "\
+behavior f {
+  start { ping ▸ ok → good │ late → bad }
+  good { risk ▸ ok → shared │ late → good │ fault → off }
+  bad { risk ▸ ok → over │ late → shared │ fault → off }
+  shared { risk ▸ ok → over │ late → shared │ fault → off mark ▸ done → over }
+  over { ■ ok }
+  off {}
+}";
+    let good = (
+        "f(6) with [ping -> ok; risk -> late; risk -> ok; mark -> done]",
+        "done ok",
+    );
+    let bad = (
+        "f(6) with [ping -> late; risk -> late; risk -> ok]",
+        "done ok",
+    );
+    let checked = accepted(&code, behavior, &[good, bad]);
+    assert_eq!(rests_on_proofs(&checked), Some(true));
+}
+
 /// What the facts exclude need not be listed, and then the certificate rests
 /// on a proof.
 #[test]

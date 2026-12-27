@@ -281,6 +281,21 @@ impl Bdd {
     }
 
     /// `∃ v̄. f` for the variables `gone`: what `f` says of the others.
+    /// The variables that a formula reads.
+    pub(crate) fn support(&self, formula: Formula) -> BTreeSet<usize> {
+        let mut names = BTreeSet::new();
+        let mut seen = BTreeSet::from([FALSE, TRUE]);
+        let mut pending = vec![formula];
+        while let Some(next) = pending.pop() {
+            if seen.insert(next) {
+                let node = self.node(next);
+                names.insert(node.var);
+                pending.extend([node.low, node.high]);
+            }
+        }
+        names
+    }
+
     pub(crate) fn exists(&mut self, formula: Formula, gone: &BTreeSet<usize>) -> Formula {
         self.without(formula, gone, &mut HashMap::default())
     }

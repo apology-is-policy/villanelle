@@ -25992,6 +25992,26 @@ and the search was right: a set with one member is not empty at the first `next`
 text, and no run of the oracle may do what one of them does not list. Then six of the things that they list are taken out, one at a time. The checker refuses the program by [PL8], or the search has listed too much, which is
 counted and is no error.
 
-A first trial of 24 programs (seeds 1 to 8 of slices 1, 4 and 5) had 101 behaviors and no finding. All 140 with one thing less were refused, and a run broke 109 of them. The campaign on hosted runners is still to be made.
+The first campaign had 2,999 programs with 10,469 behaviors and 202,412 runs under them. The checker refused one of the machines (section 16.702). Of 15,580 behaviors with one thing less it refused 15,567.
 
 `vn2 contract FILE` prints the behaviors of the entry file's public controls and of their members in the core text, once the checker has accepted them. It is a draft of the command of [U33].
+
+### 16.702 Who goes round in a loop, 27 December 2026
+
+The campaign of section 16.701 had one finding: seed 350 of slice 4. The machine of `g2` is right, which a program aside found by going through it with the two runs of `g0` that `g2` awaits. The checker refused it all the same.
+
+**The cause** is as old as [PL3] in the crate. Two histories can meet in one state within a loop. One of them had `none` of a decision there and leaves, and the other had `some` and goes round. At `↑` the checker took both with
+`some`. That the first has `none` was known, and that no history has both is in `Ω`, but the diagrams do not have `Ω`. The quantifier then took the decision away, and the first history went round too. So a policy or a behavior
+that every run keeps could be refused. None that a run breaks was accepted.
+
+**The repair.** The search takes what `Ω` says of the decisions that a history names before it takes them away (`Judge::goes_round`), and has it proved that the rest cannot go round. The kernel takes that proof.
+
+**The first form of the repair was wrong**, and `pl3_the_atoms_of_an_iteration_do_not_go_round` noticed it before it was committed: a policy that a run breaks was accepted, by the search and by the kernel. `Ω` also says how an
+iteration leaves the loop, `l.out ↔ d.late`. So the formula of the loop got `¬l.out`, which holds of an iteration that goes round and not of the next one. Such a formula names only atoms that are decided before the loop now. The
+search leaves out what the history did not name itself, and the kernel notes by itself which atoms the statements before a loop decide and name.
+
+**The second form was too strict.** The kernel first took the atoms of the histories with which it came to the loop. It leaves out histories that it knows to be impossible, and the search had carried some of them on, so the
+kernel refused right certificates. The policy campaign had 105 of them, 104 in its 4,000 programs about links, and the suite `generated_policies` one. What counts is where a statement stands, and not whether it can run.
+
+**Tests.** `pl3_what_the_loop_decided_tells_who_goes_round` has a policy that was refused before, with two ways to go round, the same with a run that breaks it, and tables that a forger gives the loop's own atom. `who_goes_round_is_proved`
+is the same for a behavior.
