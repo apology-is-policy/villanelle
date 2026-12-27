@@ -164,6 +164,7 @@ Declaration   D ::= struct S⟨ᾱ⟩ {x̄ : τ̄}
                   | extern resource R [keeps p̄] [on fault release]
                   | policy p[(x : R)] {q₁ {l̄₁} … qₙ {l̄ₙ}}          its states, the first one first ([W19])
                   | require f satisfies p̄                           ([W20])
+                  | behavior f {q₁ {k̄₁} … qₙ {k̄ₙ}}                 its states, the first one first ([W22])
                   | function fn⟨ᾱ⟩(x̄ : τ̄) [⊢ φ] : τ := e
                   | [pub] [async] control f⟨ᾱ : C̄⟩(x̄ : π̄) Sig := B
                   | extern [async] control f(x̄ : τ̄) Sig
@@ -176,6 +177,9 @@ Line          l ::= v → ⊥ | v ▸ a₁ → t₁ │ … │ aₙ → tₙ [�
                   | ■ → ⊥ | ■ a → ⊥
 Event         v ::= f | f([y :] x)               the second in a policy with a subject ([W21])
 Target        t ::= q | ⊥                        q a state of the policy
+Behavior line k ::= w ▸ a₁ → q₁ │ … │ aₙ → qₙ [│ fault → q] | spawn f → q | cancel f → q
+                  | ■ a
+Its event     w ::= f | next f                   the second for `await next` on a `tasks⟨f⟩`
 Payload field q ::= x : τ  |  x : τ ∈ ō          the second for a borrow or view type
 Origin        o ::= y  |  y.*                     the second for y : &~V ([T4])
 
@@ -315,6 +319,17 @@ they mean and section 7.9 how they are checked. The crate reads them since
 25 December 2026 ([W19] to [W21]), and its oracle has section 6.13. Its checker
 has [PL1] to [PL7] since the day after ([oracle](oracle.md),
 sections 16.667 to 16.670, 16.677 and 16.683 to 16.685).
+
+A **behavior** is the other half of this. A policy says what must not happen,
+and is silent about the rest. `behavior f {…}` says all that may happen: what a
+state does not list cannot happen there. It is a machine of the same shape,
+and speaks of the operations of the host, of `emit`, and of what a control
+does with its task sets. Nobody writes one by hand. A tool writes the
+behaviors of a program into a file, its **contract of behavior**, and compares
+that file with a later version of the program ([surface](surface.md), [U33] and
+[U34]). The word contract alone means what it means everywhere in this
+document, the alternatives of a control. Behaviors are on paper since
+27 December 2026 ([W22], sections 6.13 and 7.9, [PL8]).
 
 The forms with `async`, `await`, `run`, `spawn`, `cancel`, `tasks` and `count`
 belong to tasks (sections 6.12 and 7.8). `await next` takes the name of a task
@@ -538,6 +553,16 @@ Well-formedness:
   the type `R` or `&~R`. So what many may do at once, through shared
   borrows, changes no state. `extern resource R keeps p̄` names policies whose
   subject has the type `R`, each once.
+- **[W22] Behaviors.** `behavior f` names a defined control `f`, and no control
+  has two. A behavior has at least one state, and no two of its states have one
+  name. An event is an extern control, `emit`, or `next g`; `spawn`, `cancel` and
+  `next` name a defined `async` control `g`. A generic control stands for each of
+  its instances, as `f`, as a member and as the control of a set. A state has at
+  most one line for each event, for each `spawn g`, for each `cancel g` and for
+  each `■ a`. A line with alternatives lists at least one way in which the
+  operation completes, and each at most once: alternatives of its contract, for
+  `next g` those of `g` and `empty`, and `fault` where the signature of the
+  operation says `faults`. `■ a` names an alternative of `f`.
 
 A decision with one alternative and no payload is how the core writes a plain
 call such as `emit(e)`.
@@ -1465,7 +1490,7 @@ excludes.
 | **X8** | A fault occurs or arrives where it is not permitted, or a fault or a stop meets an obligation that is not fault-releasable | [E-Fault], [E-Unwind], [E-Stop] | Fault permission [F1], [F2], tasks [TK4], [TK5] |
 | **X9** | An effect occurs outside an allowance | [E-Effect] | Effects [F3] |
 | **X10** | A value has the wrong shape, or a decision meets an unlisted alternative | [E-Decide] and typing | Typing [C1], acknowledgement [C2] |
-| **X11** | A policy forbids what begins, what completes, or an exit | [E-Begin], [E-Step], [E-Settle] | Policies [PL6] |
+| **X11** | A policy forbids what begins, what completes, or an exit, or a behavior does not list it | [E-Begin], [E-Step], [E-Settle] | Policies [PL6], behaviors [PL8] |
 
 Running forever is not stuck. `host-violation` is not stuck, and neither is
 `exhausted` ([E-Exhaust]) nor `deadlocked` ([E-Rest]).
@@ -1739,6 +1764,15 @@ erased one has nothing of it ([R2]).
   resource was released because the host withdrew the operation or was not
   asked ([E-AwaitHost], [E-First]). A defined control in which the resource was
   closed or released completes after the policy has ended, and is not seen.
+
+  An activation of `f` holds a state of the behavior of `f` too, where one is
+  declared, for as long. A behavior sees what its own **thread** does: the
+  statements of this activation and of the activations above it, where the
+  stack of the root of a run continues below into the activation that runs it,
+  and that of a member ends at its first activation. It sees the operations of the host,
+  `emit`, `await next(x)`, `spawn` and `cancel`. It does not see the program's
+  own controls, `take`, or any other operation. What a member does is the matter
+  of the behavior of the control that was spawned.
 - **[E-Begin]** An operation **begins** where a decision, a capture, an
   `await`, a `run` or a `spawn` names it, after its operands are evaluated
   and its precondition is checked. The operations of an `await first` begin
@@ -1747,6 +1781,10 @@ erased one has nothing of it ([R2]).
   with the line `v → ⊥` for it, the configuration is stuck. The entry is no
   operation, since the host starts it and no statement names it: no policy sees
   it begin or end.
+
+  A behavior that sees an operation has a line for it in its state, and
+  otherwise the configuration is stuck. An `await next(x)` on a set of the type
+  `tasks⟨g⟩` begins as `next g` does in a line, alone or in an `await first`.
 - **[E-Step]** An operation **completes** with an alternative:
   - an extern control and `emit` where the host completes it, which for an
     awaited one can be before its task has the turn ([E-AwaitHost]);
@@ -1769,12 +1807,22 @@ erased one has nothing of it ([R2]).
   since. A line with alternatives leads to the target of this one, and the
   configuration is stuck where the target is `⊥`. In a state without a line
   for the operation the policy stays where it is.
+
+  A behavior that sees the operation takes the step of its line, and the
+  configuration is stuck where the line does not list the way in which the
+  operation completes. `next g` completes where the decision does ([E-Next],
+  [E-First]), with the alternative that it selects, `empty` among them. The
+  fault of a member is no completion of it. `spawn g → q` is taken where the
+  member has joined its set, and `cancel g → q` where the flags of the set are
+  set; in a state without such a line the configuration is stuck there.
 - **[E-Settle]** `■ a {ō}` in an activation of `f` is stuck where a policy
   required of `f` is in a state with the line `■ → ⊥` or `■ a → ⊥`. This is
   asked after the condition of the alternative ([E-Exit]). An activation that
   ends otherwise asks nothing: by a fault, by a stop, with `terminate n`, or
   because the execution ends `exhausted` or `deadlocked`. A policy says what
-  must not happen, and never that something will.
+  must not happen, and never that something will. The same exit is stuck where
+  the behavior of `f` is in a state without the line `■ a`. An activation that
+  ends otherwise is asked nothing by it either.
 
 The steps of policies are not the events of the trace (section 6.11). They
 have the completions of the program's own controls too, and every
@@ -2764,6 +2812,33 @@ them.
   names are enough for a refusal, and without any one of them there would be
   none of this clause.
 
+- **[PL8] Behaviors.** The behavior of `f` is checked by [PL1] to [PL6] as a
+  policy that is required of `f`. It has a line for each event of [W22]: where a
+  state has none it is `v → ⊥`, a way to complete that a line does not list leads
+  to `⊥`, and `■ a → ⊥` stands for each alternative of `f` that a state does not
+  list. The rules differ in this, since a behavior sees one thread:
+
+  - *Task sets.* A `spawn g` or `cancel g` in `q` is a step to `δ(q, spawn g)` or
+    `δ(q, cancel g)`, and begins no body. `next g` completes with `a` in
+    `δ(q, next g, a)`. In a state without the line it is `Θ ⊨ ¬Rᵢ(q)`.
+  - *Turns.* `Wₛ` and `Wᵣ` are empty and `J` is the identity. An `await` that is
+    reached in `q` goes on in the state to which its own operation leads. There
+    is one state for each formula of [PL1], and no pair.
+  - *Silent bodies.* A body is silent where nothing that it does itself or
+    enters is an event. What it spawns is not entered.
+  - *Faults of members.* Where the fault of a member can arrive at an `await`
+    or at the supervision of an async boundary ([PL5]), it arrives in each state
+    in which this statement may wait. The summary of a body has these states for
+    it, `(q, wait, q″)`. A statement that is reached in `q` waits in `q`; for an
+    operation `ω` of the host, alone or in an `await first`, also in `δ(q, ω, a)`
+    for each way in which it completes, since the host may complete it before the
+    fault; and for an awaited control or an async boundary also in each state in
+    which the bodies that it enters may wait. A `call` and a `run` do not wait.
+
+  A refusal names the behavior, its state, and what the state does not list. The
+  behavior of a member is checked by itself, from its own first state, and the
+  verdict on one behavior needs no other.
+
 **What is lost.** The checker asks whether each history can happen (section
 7.2), and three things that would exclude one are not kept. Nothing ties the
 value of a loop parameter to the state from one iteration to the next
@@ -2802,7 +2877,7 @@ Read against the table of section 6.10: no history is left undisposed; no value
 is read where it is unavailable; no borrow is used after it died or while it
 conflicts; no obligation is destroyed; no `⊥` is reached; no stated condition
 fails; no fault or effect occurs where it is not permitted; and nothing
-begins, completes or exits that a policy forbids.
+begins, completes or exits that a policy forbids or a behavior does not list.
 
 **Theorem 2 (resources).** In every finite execution of a checked program under
 a faithful host that ends neither `exhausted` ([E-Exhaust]) nor `deadlocked`
@@ -2830,10 +2905,11 @@ those frames, the expanded execution can continue from the same trace prefix
 and may finish. A refusal at a call that remains in both executions still
 ends the run under [E-Exhaust].
 
-The expanded program has no policies: they were checked before. The body put in
+The expanded program has no policies and no behaviors: they were checked before. The body put in
 place has no completion of `g` that a policy could name, and no activation
 that could hold the state of one (section 6.13). The observations have
-nothing of either.
+nothing of either. The behavior of a control that is left stays true of it: the
+body put in place does in its thread what the call did.
 
 The theorem says nothing of `await f` and `run f`. `await f` on a defined
 control passes the turn before the first statement of `f` ([E-Await]), so a
@@ -2861,7 +2937,8 @@ scope at statement `i` to the checker's state there:
   a member that is done.
 - **Policies.** At statement `i` of an activation, each policy that sees it is in
   a state `q` for which the history satisfies `Lᵢ(q)`, and in an async body
-  `Lᵢ(s, q)` with a state `s` in which it was in this turn.
+  `Lᵢ(s, q)` with a state `s` in which it was in this turn. Each behavior that
+  sees it is in a state `q` for which the history satisfies `Lᵢ(q)`.
 - **Structure.** Every task that is not a root is a member of a set held by an
   available slot of a scope of its owner task, and the owner task is at an
   `await` whenever a member has the turn.
@@ -2916,7 +2993,7 @@ removed. It is what release code implements.
   which is storage of its own with its state, the value given and the task
   that waits for it, and is freed when the second of the two goes.
 - **[R2]** `⊢`, invariants, preconditions, outcome conditions and effect
-  allowances are not evaluated, and policies have no state. Integer arithmetic, conversions and indexing
+  allowances are not evaluated, and policies and behaviors have no state. Integer arithmetic, conversions and indexing
   are unchecked: a conversion extends the word by the sign of its source and
   keeps as many bits as its target has. Floats are computed as IEEE 754
   says ([E-Float]), with no reassociation, contraction or other change of
@@ -3029,8 +3106,10 @@ first` ([E-First], [W18], [TK9]) since 16 December 2026, the third.
 Phase 6 began on 25 December 2026 with policies ([W19] to [W21], sections 6.13
 and 7.9). The crate reads them, the oracle holds them, and the checker has the
 rules for a policy of a control, with tasks or without, and a certificate for it
-(oracle, sections 16.667 to 16.671 and 16.677). The order in which they are built is that of the
-[proposal](behavior-proposal.md), section 9: [PL7] is next.
+(oracle, sections 16.667 to 16.671 and 16.677). The policies of resources ([PL7])
+followed on 26 December. Behaviors ([W22], [PL8]) are on paper since the day
+after. The order in which all of this is built is that of the
+[proposal](behavior-proposal.md), section 9.
 
 ## 11. Choices made in this draft
 
@@ -3416,6 +3495,26 @@ These are this document's, and follow from writing the rules.
    learns of its end in no other way.
 6. **A policy asks nothing of a run that does not exit** ([E-Settle]).
 
+Behaviors followed on 27 December 2026 ([W22], [PL8]). The author had accepted
+the contract of behavior with the proposal: the smallest machine that has the
+events of a control, compared by CI. These are this document's.
+
+1. **A behavior is closed** ([W22]). It lists what may happen, so an operation
+   or an alternative that comes later is new to it without a word.
+2. **It is of one thread** ([E-Watch]). A policy sees the members of the task
+   sets under it. A machine that did, and that had to list everything, would
+   have each event of each member in every state after the first `spawn`, since
+   the host orders the turns. A behavior for each control that is spawned says
+   more in fewer lines.
+3. **It has the operations on task sets** ([W22]). The proposal names the
+   operations of the host and `emit` alone, so that code can be moved without a
+   change of the contract. With these alone nothing would tie the events of
+   a member to those of its owner. A server that spawns the task that accepts
+   clients before it has read its log would have the same behaviors as one that
+   spawns it after. With `spawn`, `cancel` and `next` the two differ, and code can still be moved.
+4. **It has another name in the core.** The contract of a control is its
+   alternatives here (section 4.2), so the declaration is `behavior`.
+
 ## 12. Changes after acceptance
 
 The author accepted this document on 20 November 2026. What changed afterwards,
@@ -3524,3 +3623,4 @@ and what asked for it:
 | 26 December 2026 | [PL7] says that a refusal names the states of stores that it rests on. | What comes out of a store can be in any state in which one was put there. A refusal named such a state, and not the statement that led to it (oracle 16.689). |
 | 26 December 2026 | A parameter of a named boundary may be marked `~` ([W4], [E-Supervise], [F6], section 3). It is mutable in the work, and in the contingency where it is retained. Section 3 has the declaration of a named boundary, which it did not list. [F6] says that no loan of a retained name outlives the work, and that the contingency knows nothing of the values that it is given. | The author's choice of that day. A policy that a resource keeps asks for an exclusive borrow where its state changes ([W21]), and the work of a boundary that retains the resource could make none: it could not bind it to another name either, since the contingency gets the retained parameters alone ([policies](policies.md), policy 2). The mark means what `~` means at a bind, so a marked parameter may be assigned too. |
 | 27 December 2026 | [PL7] says that a marked parameter of a boundary can have another resource where the work faults than the one that was given for it. The summary of a work says which parameter has it, and what comes into the work from outside has a summary too. | With the mark ([W4]) the work can assign a resource to a parameter. The contingency was not begun in the states of such a one (oracle 16.694). |
+| 27 December 2026 | [W22] and [PL8] are new, and behaviors are in section 3, [E-Watch], [E-Begin], [E-Step], [E-Settle], X11 and section 8. Section 11 has the choices. On paper. | Step 5 of the [proposal](behavior-proposal.md), section 9: the contract of behavior. |

@@ -197,3 +197,13 @@ Step 1 is on paper: the form in the [surface](surface.md) ([Y13], [U30] to [U32]
   not matter. Where they do, it can be more often.
 - **Cancellation** is a step like any other alternative, although the trace has no event for it.
 - `quiet_after_failure` was read through (section 8). It holds.
+
+**Step 5 is on paper since 27 December 2026**: the contract file in the surface ([Y14], [U33], [U34]), its machine in the
+core as a **behavior** ([W22], section 6.13, [PL8]), and what it says and leaves out in the [analysis](analysis.md),
+section 7. Two things differ from section 7 above, and one is added:
+
+- **A contract also has `spawn`, `cancel` and `next`**, beside the operations of the host and `emit`. With those alone a server
+  that spawns the task that accepts clients before it has read its log would have the contracts of one that does it after.
+  Code can still be moved without a change of the contract.
+- **A contract is of one thread**, and each control that is spawned has its own.
+- **A program that does less** than its contract is accepted with a note.

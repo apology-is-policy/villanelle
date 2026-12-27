@@ -7,7 +7,9 @@ analyze it". What stands here of the checker without policies is held by program
 [core](core.md) and is an argument, not a measurement. Since 25 December 2026 the
 core has the rules of policies (sections 6.13 and 7.9), and the oracle runs those of
 section 6.13. The checker has those of section 7.9 for a policy of a control without
-tasks ([oracle](oracle.md), sections 16.669 to 16.671).
+tasks ([oracle](oracle.md), sections 16.669 to 16.671), and since the day after
+for one with tasks and for the policy of a resource. Section 7, on contracts of
+behavior, was written on 27 December 2026.
 
 [Index of the v2 design](README.md) · [Core calculus](core.md) ·
 [Fact logic](facts.md)
@@ -163,3 +165,38 @@ deciding there, with measurements:
    another store holds is in any state in which the program stores one: core,
    [PL7].)
 3. Whether a program can state that a task set never comes to rest.
+
+## 7. What a contract of behavior says
+
+A behavior (core, [W22]) is a machine that lists what one thread may do. The tool
+writes the smallest one with the traces that the analysis keeps (section 1), so a
+contract is as precise as these.
+
+**Exact in its events** is the behavior of a control that is not recursive, in the
+sense of section 1, where every decision is free. The traces of its thread are a
+regular language (section 4), and a regular language has one smallest
+deterministic machine. Two programs with the same traces have the same machine, however
+their code is cut into controls. The names of the states depend on the machine
+alone too ([U33] of the [surface](surface.md)).
+
+**A recursive control** has a larger machine. A machine cannot count the calls that are
+open, so each end of the control goes on after each of its calls. The contract
+then allows an order that no run has, and says that it is so.
+
+**Histories that cannot happen** are left out where the checker can exclude them.
+An alternative whose arm is `→ ⊥` is not in the contract, as far as the facts show
+it at the decision itself. What only a later statement would exclude is listed.
+
+**Tasks.** Each behavior is of one thread. Together they bound the order of all
+events under a control `f`, if every control that is spawned under it has one: an event
+of a member `g` lies after the `spawn g` of its owner and before the `next g` that
+collects it, and the members follow the machine of `g`, each for itself. Whatever order the host
+gives the turns, the events of a run are such a mixture. So a change of the order between two
+tasks shows where it comes from the program, as a `spawn`, a `cancel` or a `next` that has
+moved. A change that comes from values does not show: who waits for whose promise, and what
+a cell says.
+
+**Not in a contract** are the arguments of an operation, the values in a payload, how often a
+loop goes round, and whether the control ends at all. A fault, a stop and `terminate`
+are asked nothing. The signature says whether a control faults. That a program begins to end itself with
+`terminate` shows only as far as something that comes before or after it changes.

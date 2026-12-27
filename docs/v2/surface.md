@@ -178,6 +178,13 @@ or indentation.
   forbid exits too, and of neighbors with alternatives on one line what
   follows the colon. An empty line stays between two states and nowhere else.
 
+- **[Y14] Contract files.** A contract of a contract file ([U33]) begins in the first
+  column with its signature, which continues as that of a control does ([Y1]). Its
+  states and their lines are drawn as those of a policy are ([Y13]), and `╵` in the
+  first column ends it. In a state the lines of the operations come first, then
+  those of `next`, `spawn` and `cancel`, and one line `■` with all alternatives
+  comes last. An empty line stands between two contracts.
+
 An effect list that is too wide on its own signature line continues between
 qualified names, four spaces further in, with each comma after its name.
 Retain written breaks on either side of a dot in an effect, named outcome,
@@ -387,6 +394,11 @@ State     ::= name {Line*}
 Line      ::= Event → ⊥ | Event : Step (│ Step)*   |   Event, with one line for each Step
             | uses QName → ⊥ | ■ [name] → ⊥
 Event     ::= QName [( [name :] name )]
+ContractFile ::= (contract name ( Param,* ) Sig {CState+})*          a file of its own ([U33])
+CState    ::= name {CLine*}
+CLine     ::= (name | next name) : CStep (│ CStep)*   |   the same with one line for each CStep
+            | (spawn | cancel) name [→ name] | ■ name (│ name)*
+CStep     ::= (name | fault) [→ name]
 Step      ::= (name | …name | fault) [→ (name | ⊥)]
 TraitItem ::= type name [: Kind] | control name ( Param,* ) Sig
 ImplItem  ::= type name := Type | control name ( Param,* ) Sig {Body}
@@ -1429,6 +1441,62 @@ the C interface it keeps the written one.
   policy `p`, whose subject has the type `r`, in force for each `r`. What a
   policy sees, and when it moves, is section 6.13 of the [core](core.md).
 
+- **[U33] Contracts of behavior.** `vn2 contract FILE` writes what the public
+  controls of a program do, and in which order, into a file beside it:
+  `server.contract` for `server.rails`.
+
+  ```text
+  contract start(path: &string, port: u32, max_connections: u32, idle_ms: u32)
+      ■ completed │ idle │ stopped │ failed {message: string} │ invalid_configuration
+      uses console.write, file.read, file.write, net.accept, net.listen, net.read, net.write
+  │ start
+  │ ├ http_listen: listening → http_listen_listening │ failed → http_listen_failed
+  │ └ ■ invalid_configuration
+  │ http_listen_listening
+  │ └ emit: done → emit_done
+  …
+  ╵
+  ```
+
+  The file has a contract for each `pub` control that the entry file defines, in
+  their order there, and after these one for each control that a task set runs
+  under one of them, in the order in which they are found. Each has two parts:
+
+  - the **signature**, with every alternative and its payload written out, the
+    groups and named outcomes among them, and with the conditions;
+  - the **behavior** of the core ([W22]), the smallest machine that the tool finds. It
+    names operations of the host, and controls, as the printed core does. An
+    alternative without an arrow stays in its state. What a state does not list
+    cannot happen there.
+
+  A control without a body, one that has type parameters or callable parameters,
+  and one that is not `pub` and that no task set runs have no contract. A `pub`
+  control of these is named in a note.
+
+  A state is named after the completion that first leads to it on a shortest
+  history, `http_accept_idle`, and a later state of the same name gets a number.
+  The first state has the name `start`. So an edit in one place renames little.
+
+  Nobody writes such a file by hand, and a program does not import one. The tool
+  finds the machine by a search, and the search is not trusted: the behaviors
+  are given to the checker with the program ([PL8] of the core), which has to accept each
+  of them and whose certificates the kernel validates. Where no machine within
+  the limit of the tool has the events of a control, the command fails and names it.
+  A recursive control can have a machine that allows more than the control does,
+  and a comment in its contract says so ([analysis](analysis.md), section 7).
+- **[U34] Comparison.** `vn2 contract --check FILE` finds the contracts of the program as it is
+  now and compares them with the file. Nothing is written. These are errors:
+
+  - an order of events that the contract in the file does not have. The message
+    gives a shortest one: the completions from the first state on, and the first
+    thing that the file does not list;
+  - a signature that is not the one in the file;
+  - a contract that is missing in the file, or that has no control now.
+
+  A program that can do less than its file says is accepted with a note, since
+  nobody who relied on the file is surprised. After a change that is meant,
+  `vn2 contract FILE` writes the file again, and its text shows what changed.
+
 The rule [U14] is what keeps `forward` from absorbing a new alternative
 silently. A new alternative in a callee's own list has no entry in the caller
 and is an error there. A new alternative in a group that both contracts
@@ -1608,6 +1676,7 @@ their rules come with the core's draft 2 or with phase 5.
 | The first of several awaits | `Δ await first` with a line for each operand and `└ cancelled` | Since 16 December 2026: [U28], the third part (core, [E-First]); read, written and given to the core by Rails since the same day (oracle, section 16.234); checked since 17 December (section 16.235); compiled since the same day, in a task that is not a member of a set (section 16.236) and in a member task (section 16.237) |
 | Callable parameters and function values | `accepts: &item → bool`, `value ↦ value ≥ limit`, `test: (&item) ■ matched │ skipped` | Since 9 December 2026: [U27], for closures that do not escape the call; escaping closures later in phase 5 |
 | Policies and resource protocols | `policy`, `require … satisfies`, `keeps` | Since 25 December 2026: [Y13], [U30], [U31]. The reader and the formatter have them, the oracle holds them, and the checker has the rules for a policy of a control. It refuses by name a program in which a resource keeps one (oracle, sections 16.667 to 16.670 and 16.677). They take the place of `protocol a? ; (b │ c)`, which the reference programs show. |
+| Contracts of behavior | `server.contract`, written by `vn2 contract server.rails` | Since 27 December 2026: [Y14], [U33], [U34]. On paper. |
 | Modules and visibility | `import "…" as name`, `pub` | Since 1 December 2026: [U21] to [U23], section 7 |
 | Process entry and status | `outcome process_result: done ↦ 0 │ missing ↦ 3` | Draft 2 of this document |
 | Text interpolation | `emit("{value}")` | Core [E-Text]. Each unescaped brace pair encloses an integer or string expression. |
@@ -1895,3 +1964,4 @@ and what asked for it:
 | 25 December 2026 | [Y13], [U30], [U31] and [U32] are new, and `policy`, `require … satisfies` and `keeps` are in the grammar of section 4.1. Section 11 takes `protocol` back. | The author accepted the form of phase 6 that day ([proposal](behavior-proposal.md)). On paper. |
 | 25 December 2026 | [Y13] says how the formatter draws a policy. [U30] says what a line for a generic control stands for and that a `pub` policy may speak of what is private to its file. [U32] leaves out a policy that is `pub`. | Questions of the reader (oracle 16.668). A library offers a policy that its own file requires of nothing. |
 | 26 December 2026 | [G12] and the grammar of section 4.1 let a parameter of a named boundary be marked `~`: `boundary request(~connection: http_connection) retains connection`. | The author's choice of that day (core, [W4]). The work of a boundary could not lend what it retains exclusively, and a policy that a resource keeps asks for that. |
+| 27 December 2026 | [Y14], [U33] and [U34] are new: the file that `vn2 contract` writes, and what `--check` compares. | Step 5 of the proposal ([behavior-proposal](behavior-proposal.md), section 9). On paper. |

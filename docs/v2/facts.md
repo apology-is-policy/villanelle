@@ -932,6 +932,15 @@ one growing set.
   rules for controls without tasks since 25 December 2026 and those for tasks
   since the day after, and its kernel has both.
 
+  *A behavior* ([PL8]) has the certificate of a policy, and the question says that
+  it is one. Its machine has the lines that are written: where there is none, and
+  where a line does not list a way to complete, the kernel takes `⊥`. The
+  skeletons are the same. They name the control of the set at a `next`, a `spawn`
+  and a `cancel`, which a policy has no line for and passes over. The table has no
+  relation `Wₛ` or `Wᵣ`, and nobody else at any beginning. In their place a summary has
+  the states in which its body may wait, and the walk checks that each wait puts its
+  states there.
+
   *A policy that a type of resource keeps* ([PL7]) has a certificate of its
   own kind. The question is the policy and, for each body of the program, run or
   not, a **flow**: the followed places of the body, with the block whose end ends
@@ -1808,3 +1817,7 @@ it.
     The summary of a work had the state alone. Since a parameter can be marked
     `~`, it has the parameter place too, and a resource may move into such a
     place (oracle, section 16.694).
+59. **27 December 2026, [V6]: behaviors.** The certificate of a behavior (core,
+    [PL8]) is that of a policy whose missing lines are `⊥`. Its table has the
+    states in which a body may wait in place of the relations between threads. On
+    paper: the crate has no behaviors.
