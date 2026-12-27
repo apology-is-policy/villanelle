@@ -1,0 +1,489 @@
+┄ vn2 fuzz --contracts --slice 4 --seed 350 --count 1: behavior-refused
+┄ g2:94: `g2` may exit with `high` in the state `q0_none_11` of the behavior of `g2`, which does not list it [PL8] — on history [d1.high, d7.more, d11.more] with len(v6) = 0, p0 = 0, v12 = false, v2 = 0, v3 = 8, v5 = 0, v8 = false
+struct st0 {m0 : bool, m1 : i16}
+
+struct st1 {m0 : i64}
+
+copy variant vt0 { left {m0 : usize, m1 : u32} │ done {m0 : u32} │ hit {} }
+
+variant vt1 { done {} │ ok {m0 : st1} │ some {} }
+
+contingent extern control e0(p0 : &~[string]) ■ { high {r0 : u32} } uses net
+
+extern control e1(p0 : usize ⇀ u32, p1 : usize, p2 : &~string ⇀ i64) ■ { low {r0 : &~string ⇀ i64 ∈ p2} │ some {r0 : [string], r1 : usize ⇀ i64} } faults uses log
+
+extern async control q0() ■ { none {r0 : [i64], r1 : st1} │ high {r0 : u32} │ some {r0 : bool} │ cancelled {} } uses io
+
+async control g0() ■ { more {r0 : bool} │ done {r0 : i64, r1 : bool} ⇐ -7 ≤ r0 │ cancelled {} } uses io, net
+⊤ ▷ v1 := 5
+⊤ ▷ d2 : Δ await q0() ▸ none {v3, v4} │ high {v5} │ some {v6} │ cancelled {}
+d2.none ▷ t7 : ? 2 ≥ 6 ÷ 8
+d2.none ∧ t7.false ▷ ⊥
+d2.none ▷ ■ done {(2 - v4.m0 ÷ 100) mod 5 - v4.m0 mod 4, ¬(0 ÷ 5 > 8)}
+d2.high ∨ d2.cancelled ▷ v8 : usize := 0 ÷ 3 + 7 ÷ 6
+d2.cancelled ▷ ~v9 : i8 := 1 ÷ 4 - 6 - (-8 - 3) ÷ -2
+d2.cancelled ▷ v10 : bool := v8 mod 3 * (v8 mod 6) ÷ (v8 mod 6) ≠ 0
+⊤ ▷ b39 : boundary {
+    ⊤ ▷ v11 := capture await q0()
+    ⊤ ▷ d12 : Δ await q0() ▸ none {v13, v14} │ high {v15} │ some {v16} │ cancelled {}
+    ⊤ ▷ v17 := capture await q0()
+    d12.some ▷ v18 : [usize] := []
+    d12.cancelled ▷ ⊢ v1 mod 8 * (v1 mod 3) + (v1 + v1) ≥ v1 - v1 + 3
+    d12.none ▷ d23 : Δ outcome(v11) ▸ none {v19, v20} │ high {v21} │ some {v22} │ cancelled {}
+    d12.none ▷ d28 : Δ outcome(v17) ▸ none {v24, v25} │ high {v26} │ some {v27} │ cancelled {}
+    d12.none ▷ ■ done {-(-5 mod -1), 3 ≥ 4}
+    ⊤ ▷ d33 : Δ outcome(v11) ▸ none {v29, v30} │ high {v31} │ some {v32} │ cancelled {}
+    ⊤ ▷ d38 : Δ outcome(▾v17) ▸ none {v34, v35} │ high {v36} │ some {v37} │ cancelled {}
+} contingency (m40 : string) {
+    ⊤ ▷ ⊥
+}
+⊤ ▷ s41 : ↻ l42(~i43 : usize := 0, x44 : u32 := (v1 + v1) ÷ 7) {
+    ⊢ i43 ≤ 4
+    ⊤ ▷ t45 : ? i43 ≠ 4
+    ¬t45.false ▷ d46 : Δ await q0() ▸ none {v47, v48} │ high {v49} │ some {v50} │ cancelled {}
+    ¬t45.false ▷ ⊢ i43 ≤ 3 ∧ (x44 + 0 ≠ 4294967293 ∨ (x44 ≤ 4 - 1 + v1 ∨ x44 > 4 - 1 + v1))
+    d46.some ∧ t45.true ▷ ↑ l42(i43 + 1, x44 mod 4 * (x44 mod 4) + v1)
+    ⊤ ▷ v51 : i64 := -7 ÷ 2 + (3 + 2)
+    ⊤ ▷ v52 : i16 := -7 ÷ 6 mod 9 * (-2 * -9 mod 4)
+    ⊤ ▷ □ more {v51, v52}
+} ▸ more {v53, v54}
+d2.some ∧ b39.done ▷ t55 : ? v6
+d2.high ▷ ~h1 : [string] := [""]
+d2.high ▷ d56 : Δ e0(&~h1) ▸ high {v57}
+d56.high ∧ d2.high ▷ ■ more {v1 ≠ 4}
+⊤ ▷ ■ more {¬(5 < v1)}
+
+async control g1(p0 : bool, p1 : u32, p2 : i64) ⊢ 9223372036854775800 ≤ p2 ■ { low {r0 : i64, r1 : i8} ⇐ 9223372036854775797 ≤ r0 ∧ 0 ≥ r1 │ none {} } faults uses io, net
+⊤ ▷ v1 : string ⇀ string := ∅
+⊤ ▷ b9 : boundary {
+    ⊤ ▷ v2 : string := "key"
+    ⊤ ▷ v3 : bool := p2 ÷ p2 mod 9 * (-5 * -3 mod 4) < p2 ÷ p2 + (2 - 5)
+    ⊤ ▷ d5 : Δ get(&v1, &v2) ▸ found {v4} │ missing {}
+    ⊤ ▷ d7 : Δ get(&v1, &v2) ▸ found {v6} │ missing {}
+    ⊤ ▷ ~v8 : i64 := (8 + -8) ÷ -5
+} contingency (m10 : string) {
+    ⊤ ▷ escalate
+}
+⊤ ▷ d11 : Δ await q0() ▸ none {v12, v13} │ high {v14} │ some {v15} │ cancelled {}
+⊤ ▷ ~u16 : tasks⟨g0⟩ := tasks⟨g0⟩()
+⊤ ▷ r17 : &bool := &p0
+⊤ ▷ v18 : [usize] := [len(v1) + 3, 8]
+⊤ ▷ h2 : string := "b"
+⊤ ▷ d20 : Δ get(&v1, &h2) ▸ found {v19} │ missing {}
+b9.done ∧ d11.none ▷ r21 : &bool := &p0
+d11.some ▷ ~h3 : [string] := []
+d11.some ▷ d22 : Δ e0(&~h3) ▸ high {v23}
+⊤ ▷ s24 : ↻ l25() {
+    ⊤ ▷ d26 : Δ await next(u16) ▸ more {v27} │ done {v28, v29} │ cancelled {} │ empty {}
+    d26.empty ▷ □ drained {}
+    ⊤ ▷ ↑ l25()
+} ▸ drained {}
+⊤ ▷ ■ low {p2, --1 ÷ --6}
+
+pub async control g2(p0 : usize) ⊢ p0 < 4 ■ { more {} │ high {r0 : vt0, r1 : i64} ⇐ -6 ≤ r1 ∧ r1 ≤ -3 │ some {r0 : st1} } uses io, net
+⊤ ▷ ~h4 : [string] := ["key"]
+⊤ ▷ d1 : Δ e0(&~h4) ▸ high {v2}
+⊤ ▷ ⊢ v2 ≤ 4294967295 ∧ 7 ≤ 8
+d1.high ▷ v3 := 8
+d1.high ▷ v4 : string := ""
+d1.high ▷ ~v5 : usize := p0 mod 6 ÷ 9 * 5
+d1.high ▷ ~v6 : string ⇀ st1 := ∅
+d1.high ▷ d7 : Δ await g0() ▸ more {v8} │ done {v9, v10} │ cancelled {}
+⊤ ▷ d11 : Δ await g0() ▸ more {v12} │ done {v13, v14} │ cancelled {}
+d11.more ∧ d1.high ▷ v6 ← ▾v6
+d11.more ∧ d1.high ▷ v15 := ▾v4
+d1.high ∧ d7.cancelled ▷ ■ high {vt0.hit {}, -1 - 2 mod 7}
+⊤ ▷ ■ high {vt0.done {v3}, -1 + (2 - 7)}
+
+control c0(p0 : outcome⟨e0⟩) ■ { some {r0 : u32} │ none {r0 : i64, r1 : i64} │ done {} } uses net
+⊤ ▷ ~h5 : [string] := ["key"]
+⊤ ▷ d1 : Δ e0(&~h5) ▸ high {v2}
+d1.high ▷ ~h6 : [string] := ["key"]
+d1.high ▷ d3 : Δ e0(&~h6) ▸ high {v4}
+d3.high ▷ v5 := v4
+⊤ ▷ v6 : string := "hello"
+d3.high ▷ v7 : i64 := 1
+d3.high ▷ b13 : boundary {
+    ⊤ ▷ v8 : st0 := st0 {v2 ≤ 4294967295 ∨ v4 ≠ v2, -2 + 6}
+    ⊤ ▷ ~v9 : u32 := 7 + 4294967294 mod 9 * (4294967295 mod 9)
+    ⊤ ▷ v10 : st0 := st0 {v5 mod v9 < 10, -2}
+    ⊤ ▷ d12 : Δ outcome(▾p0) ▸ high {v11}
+    ⊤ ▷ ■ done {}
+} contingency [v6] (m14 : string) {
+    ⊤ ▷ ⊥
+}
+
+behavior g0 {
+    start {
+        q0 ▸ none → q0_none │ high → q0_high │ some → q0_some │ cancelled → q0_some
+    }
+    q0_none {
+        ■ done
+    }
+    q0_high {
+        q0 ▸ none → q0_none_2 │ high → q0_none_2 │ some → q0_none_2 │ cancelled → q0_none_2
+    }
+    q0_some {
+        q0 ▸ none → q0_none_3 │ high → q0_none_3 │ some → q0_none_3 │ cancelled → q0_none_3
+    }
+    q0_none_2 {
+        q0 ▸ none → q0_none_4 │ high → q0_high_2 │ some → q0_high_2 │ cancelled → q0_high_2
+    }
+    q0_none_3 {
+        q0 ▸ none → q0_none_4 │ high → q0_high_3 │ some → q0_high_3 │ cancelled → q0_high_3
+    }
+    q0_none_4 {
+        q0 ▸ none → q0_none │ high → q0_none │ some → q0_none │ cancelled → q0_none
+    }
+    q0_high_2 {
+        q0 ▸ none → q0_none_5 │ high → q0_none_5 │ some → q0_none_5 │ cancelled → q0_none_5
+    }
+    q0_high_3 {
+        q0 ▸ none → q0_none_6 │ high → q0_none_6 │ some → q0_none_6 │ cancelled → q0_none_6
+    }
+    q0_none_5 {
+        e0 ▸ high → e0_high
+        q0 ▸ none → q0_none_7 │ high → q0_none_7 │ some → q0_none_5 │ cancelled → q0_none_7
+    }
+    q0_none_6 {
+        q0 ▸ none → e0_high │ high → e0_high │ some → q0_none_6 │ cancelled → e0_high
+        ■ more
+    }
+    e0_high {
+        ■ more
+    }
+    q0_none_7 {
+        e0 ▸ high → e0_high
+    }
+}
+
+behavior g1 {
+    start {
+        q0 ▸ none → q0_none │ high → q0_none │ some → q0_some │ cancelled → q0_none
+    }
+    q0_none {
+        next g0 ▸ more → q0_none │ done → q0_none │ cancelled → q0_none │ empty → next_g0_empty
+    }
+    q0_some {
+        e0 ▸ high → q0_none
+    }
+    next_g0_empty {
+        ■ low
+    }
+}
+
+behavior g2 {
+    start {
+        e0 ▸ high → e0_high
+    }
+    e0_high {
+        q0 ▸ none → q0_none │ high → q0_high │ some → q0_some │ cancelled → q0_some
+    }
+    q0_none {
+        q0 ▸ none → q0_none_2 │ high → q0_high_2 │ some → q0_some_2 │ cancelled → q0_some_2
+    }
+    q0_high {
+        q0 ▸ none → q0_none_3 │ high → q0_none_3 │ some → q0_none_3 │ cancelled → q0_none_3
+    }
+    q0_some {
+        q0 ▸ none → q0_none_4 │ high → q0_none_4 │ some → q0_none_4 │ cancelled → q0_none_4
+    }
+    q0_none_2 {
+        ■ high
+    }
+    q0_high_2 {
+        q0 ▸ none → q0_none_5 │ high → q0_none_5 │ some → q0_none_5 │ cancelled → q0_none_5
+    }
+    q0_some_2 {
+        q0 ▸ none → q0_none_6 │ high → q0_none_6 │ some → q0_none_6 │ cancelled → q0_none_6
+    }
+    q0_none_3 {
+        q0 ▸ none → q0_none_7 │ high → q0_high_3 │ some → q0_high_3 │ cancelled → q0_high_3
+    }
+    q0_none_4 {
+        q0 ▸ none → q0_none_7 │ high → q0_high_4 │ some → q0_high_4 │ cancelled → q0_high_4
+    }
+    q0_none_5 {
+        q0 ▸ none → q0_none_8 │ high → q0_high_5 │ some → q0_high_5 │ cancelled → q0_high_5
+    }
+    q0_none_6 {
+        q0 ▸ none → q0_none_8 │ high → q0_high_6 │ some → q0_high_6 │ cancelled → q0_high_6
+    }
+    q0_none_7 {
+        q0 ▸ none → q0_none │ high → q0_none │ some → q0_none │ cancelled → q0_none
+    }
+    q0_high_3 {
+        q0 ▸ none → q0_none_9 │ high → q0_none_9 │ some → q0_none_9 │ cancelled → q0_none_9
+    }
+    q0_high_4 {
+        q0 ▸ none → q0_none_10 │ high → q0_none_10 │ some → q0_none_10 │ cancelled → q0_none_10
+    }
+    q0_none_8 {
+        q0 ▸ none → q0_none_2 │ high → q0_none_2 │ some → q0_none_2 │ cancelled → q0_none_2
+    }
+    q0_high_5 {
+        q0 ▸ none → q0_none_11 │ high → q0_none_11 │ some → q0_none_11 │ cancelled → q0_none_11
+    }
+    q0_high_6 {
+        q0 ▸ none → q0_none_12 │ high → q0_none_12 │ some → q0_none_12 │ cancelled → q0_none_12
+    }
+    q0_none_9 {
+        e0 ▸ high → q0_none
+        q0 ▸ none → q0_none_13 │ high → q0_none_13 │ some → q0_none_9 │ cancelled → q0_none_13
+    }
+    q0_none_10 {
+        q0 ▸ none → q0_none_14 │ high → q0_high_7 │ some → q0_some_3 │ cancelled → q0_cancelled
+    }
+    q0_none_11 {
+        e0 ▸ high → q0_none_2
+        q0 ▸ none → q0_none_15 │ high → q0_none_15 │ some → q0_none_11 │ cancelled → q0_none_15
+    }
+    q0_none_12 {
+        q0 ▸ none → q0_none_2 │ high → q0_none_2 │ some → q0_none_12 │ cancelled → q0_none_2
+        ■ high
+    }
+    q0_none_13 {
+        e0 ▸ high → q0_none
+    }
+    q0_none_14 {
+        q0 ▸ none → q0_none_2 │ high → q0_high_2 │ some → q0_some_2 │ cancelled → q0_some_2
+        ■ high
+    }
+    q0_high_7 {
+        q0 ▸ none → q0_none_16 │ high → q0_high_8 │ some → q0_some_4 │ cancelled → q0_some_4
+    }
+    q0_some_3 {
+        q0 ▸ none → q0_none_17 │ high → q0_high_9 │ some → q0_some_5 │ cancelled → q0_cancelled_2
+    }
+    q0_cancelled {
+        q0 ▸ none → q0_none_18 │ high → q0_high_10 │ some → q0_some_6 │ cancelled → q0_some_6
+    }
+    q0_none_15 {
+        e0 ▸ high → q0_none_2
+    }
+    q0_none_16 {
+        q0 ▸ none → q0_none_8 │ high → q0_high_5 │ some → q0_high_5 │ cancelled → q0_high_5
+        ■ high
+    }
+    q0_high_8 {
+        q0 ▸ none → q0_none_19 │ high → q0_high_11 │ some → q0_high_11 │ cancelled → q0_high_11
+    }
+    q0_some_4 {
+        q0 ▸ none → q0_none_20 │ high → q0_high_12 │ some → q0_high_12 │ cancelled → q0_high_12
+    }
+    q0_none_17 {
+        q0 ▸ none → q0_none_21 │ high → q0_high_13 │ some → q0_some_7 │ cancelled → q0_some_7
+        ■ high
+    }
+    q0_high_9 {
+        q0 ▸ none → q0_none_22 │ high → q0_high_14 │ some → q0_some_8 │ cancelled → q0_some_8
+    }
+    q0_some_5 {
+        q0 ▸ none → q0_none_23 │ high → q0_high_15 │ some → q0_some_9 │ cancelled → q0_cancelled_3
+    }
+    q0_cancelled_2 {
+        q0 ▸ none → q0_none_24 │ high → q0_high_16 │ some → q0_some_10 │ cancelled → q0_some_10
+    }
+    q0_none_18 {
+        q0 ▸ none → q0_none_8 │ high → q0_high_6 │ some → q0_high_6 │ cancelled → q0_high_6
+        ■ high
+    }
+    q0_high_10 {
+        q0 ▸ none → q0_none_19 │ high → q0_high_17 │ some → q0_high_17 │ cancelled → q0_high_17
+    }
+    q0_some_6 {
+        q0 ▸ none → q0_none_20 │ high → q0_high_18 │ some → q0_high_18 │ cancelled → q0_high_18
+    }
+    q0_none_19 {
+        q0 ▸ none → q0_none_21 │ high → q0_high_19 │ some → q0_high_19 │ cancelled → q0_high_19
+    }
+    q0_high_11 {
+        q0 ▸ none → q0_none_25 │ high → q0_high_20 │ some → q0_high_20 │ cancelled → q0_high_20
+    }
+    q0_none_20 {
+        q0 ▸ none → q0_none_21 │ high → q0_high_21 │ some → q0_high_21 │ cancelled → q0_high_21
+    }
+    q0_high_12 {
+        q0 ▸ none → q0_none_25 │ high → q0_high_22 │ some → q0_high_22 │ cancelled → q0_high_22
+    }
+    q0_none_21 {
+        q0 ▸ none → q0_none_2 │ high → q0_none_2 │ some → q0_none_2 │ cancelled → q0_none_2
+        ■ high
+    }
+    q0_high_13 {
+        q0 ▸ none → q0_none_26 │ high → q0_none_26 │ some → q0_none_26 │ cancelled → q0_none_26
+    }
+    q0_some_7 {
+        q0 ▸ none → q0_none_24 │ high → q0_none_24 │ some → q0_none_24 │ cancelled → q0_none_24
+    }
+    q0_none_22 {
+        q0 ▸ none → q0_none_21 │ high → q0_high_19 │ some → q0_high_19 │ cancelled → q0_high_19
+        ■ high
+    }
+    q0_high_14 {
+        q0 ▸ none → q0_none_26 │ high → q0_high_23 │ some → q0_high_23 │ cancelled → q0_high_23
+    }
+    q0_some_8 {
+        q0 ▸ none → q0_none_24 │ high → q0_high_24 │ some → q0_high_24 │ cancelled → q0_high_24
+    }
+    q0_none_23 {
+        q0 ▸ none → q0_none_21 │ high → q0_high_25 │ some → q0_some_11 │ cancelled → q0_some_11
+        ■ high
+    }
+    q0_high_15 {
+        q0 ▸ none → q0_none_26 │ high → q0_high_26 │ some → q0_some_12 │ cancelled → q0_some_12
+    }
+    q0_some_9 {
+        q0 ▸ none → q0_none_23 │ high → q0_high_27 │ some → q0_some_13 │ cancelled → q0_cancelled_4
+    }
+    q0_cancelled_3 {
+        q0 ▸ none → q0_none_24 │ high → q0_high_28 │ some → q0_some_14 │ cancelled → q0_some_14
+    }
+    q0_none_24 {
+        q0 ▸ none → q0_none_21 │ high → q0_high_21 │ some → q0_high_21 │ cancelled → q0_high_21
+        ■ high
+    }
+    q0_high_16 {
+        q0 ▸ none → q0_none_26 │ high → q0_high_29 │ some → q0_high_29 │ cancelled → q0_high_29
+    }
+    q0_some_10 {
+        q0 ▸ none → q0_none_24 │ high → q0_high_30 │ some → q0_high_30 │ cancelled → q0_high_30
+    }
+    q0_high_17 {
+        q0 ▸ none → q0_none_12 │ high → q0_high_31 │ some → q0_high_31 │ cancelled → q0_high_31
+    }
+    q0_high_18 {
+        q0 ▸ none → q0_none_12 │ high → q0_high_21 │ some → q0_high_21 │ cancelled → q0_high_21
+    }
+    q0_high_19 {
+        q0 ▸ none → q0_none_11 │ high → q0_none_11 │ some → q0_none_11 │ cancelled → q0_none_11
+        ■ high
+    }
+    q0_none_25 {
+        e0 ▸ high → q0_none_2
+        q0 ▸ none → q0_none_27 │ high → q0_none_27 │ some → q0_some_15 │ cancelled → q0_none_27
+    }
+    q0_high_20 {
+        e0 ▸ high → q0_none_2
+        q0 ▸ none → q0_none_11 │ high → q0_none_11 │ some → q0_none_11 │ cancelled → q0_none_11
+    }
+    q0_high_21 {
+        q0 ▸ none → q0_none_12 │ high → q0_none_12 │ some → q0_none_12 │ cancelled → q0_none_12
+        ■ high
+    }
+    q0_high_22 {
+        e0 ▸ high → q0_none_2
+        q0 ▸ none → q0_none_28 │ high → q0_none_28 │ some → q0_some_16 │ cancelled → q0_none_28
+    }
+    q0_none_26 {
+        q0 ▸ none → q0_none_21 │ high → q0_high_19 │ some → q0_high_31 │ cancelled → q0_high_19
+        ■ high
+    }
+    q0_high_23 {
+        q0 ▸ none → q0_none_29 │ high → q0_high_32 │ some → q0_some_17 │ cancelled → q0_high_32
+        ■ high
+    }
+    q0_high_24 {
+        q0 ▸ none → q0_none_29 │ high → q0_high_33 │ some → q0_high_33 │ cancelled → q0_high_33
+        ■ high
+    }
+    q0_high_25 {
+        q0 ▸ none → q0_none_26 │ high → q0_none_26 │ some → q0_none_26 │ cancelled → q0_none_26
+        ■ high
+    }
+    q0_some_11 {
+        q0 ▸ none → q0_none_24 │ high → q0_none_24 │ some → q0_none_24 │ cancelled → q0_none_24
+        ■ high
+    }
+    q0_high_26 {
+        q0 ▸ none → q0_none_26 │ high → q0_high_23 │ some → q0_high_23 │ cancelled → q0_high_23
+        ■ high
+    }
+    q0_some_12 {
+        q0 ▸ none → q0_none_24 │ high → q0_high_24 │ some → q0_high_24 │ cancelled → q0_high_24
+        ■ high
+    }
+    q0_high_27 {
+        q0 ▸ none → q0_none_26 │ high → q0_high_26 │ some → q0_some_12 │ cancelled → q0_some_12
+        ■ high
+    }
+    q0_some_13 {
+        q0 ▸ none → q0_none_23 │ high → q0_high_27 │ some → q0_some_13 │ cancelled → q0_cancelled_4
+        ■ high
+    }
+    q0_cancelled_4 {
+        q0 ▸ none → q0_none_24 │ high → q0_high_28 │ some → q0_some_14 │ cancelled → q0_some_14
+        ■ high
+    }
+    q0_high_28 {
+        q0 ▸ none → q0_none_26 │ high → q0_high_29 │ some → q0_high_29 │ cancelled → q0_high_29
+        ■ high
+    }
+    q0_some_14 {
+        q0 ▸ none → q0_none_24 │ high → q0_high_30 │ some → q0_high_30 │ cancelled → q0_high_30
+        ■ high
+    }
+    q0_high_29 {
+        q0 ▸ none → q0_none_12 │ high → q0_high_31 │ some → q0_high_31 │ cancelled → q0_high_31
+        ■ high
+    }
+    q0_high_30 {
+        q0 ▸ none → q0_none_12 │ high → q0_high_21 │ some → q0_high_21 │ cancelled → q0_high_21
+        ■ high
+    }
+    q0_high_31 {
+        q0 ▸ none → q0_some_15 │ high → q0_some_15 │ some → q0_some_16 │ cancelled → q0_some_15
+        ■ high
+    }
+    q0_none_27 {
+        e0 ▸ high → q0_none_2
+        ■ high
+    }
+    q0_some_15 {
+        e0 ▸ high → q0_none_2
+        q0 ▸ none → q0_none_15 │ high → q0_none_15 │ some → q0_none_11 │ cancelled → q0_none_15
+        ■ high
+    }
+    q0_none_28 {
+        e0 ▸ high → q0_none_2
+        q0 ▸ none → q0_none_2 │ high → q0_none_2 │ some → q0_none_12 │ cancelled → q0_none_2
+        ■ high
+    }
+    q0_some_16 {
+        e0 ▸ high → q0_none_2
+        q0 ▸ none → q0_none_27 │ high → q0_none_27 │ some → q0_some_16 │ cancelled → q0_none_27
+        ■ high
+    }
+    q0_none_29 {
+        e0 ▸ high → q0_none_2
+        q0 ▸ none → q0_none_27 │ high → q0_none_27 │ some → q0_some_15 │ cancelled → q0_none_27
+        ■ high
+    }
+    q0_high_32 {
+        e0 ▸ high → q0_none_2
+        q0 ▸ none → q0_none_11 │ high → q0_none_11 │ some → q0_none_11 │ cancelled → q0_none_11
+        ■ high
+    }
+    q0_some_17 {
+        e0 ▸ high → q0_none_2
+        q0 ▸ none → q0_some_15 │ high → q0_some_15 │ some → q0_some_16 │ cancelled → q0_some_15
+        ■ high
+    }
+    q0_high_33 {
+        e0 ▸ high → q0_none_2
+        q0 ▸ none → q0_none_28 │ high → q0_none_28 │ some → q0_some_16 │ cancelled → q0_none_28
+        ■ high
+    }
+}
+
+behavior c0 {
+    start {
+        e0 ▸ high → e0_high
+    }
+    e0_high {
+        e0 ▸ high → e0_high_2
+    }
+    e0_high_2 {
+        ■ done
+    }
+}

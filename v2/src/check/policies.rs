@@ -1472,7 +1472,14 @@ impl<'p> Check<'_, 'p> {
     ) -> Result<(), Error> {
         for (&at, &histories) in reach {
             if walk.from != 0 {
-                if self.happens(walk, histories, "PL2")? {
+                let may = self.happens(walk, histories, "PL2")?;
+                if may && self.policy.name == "g2" {
+                    let begins = self.found[walk.from].beginning.state;
+                    let names = [begins, at.now].map(|state| self.policy.states[state].name.clone());
+                    let on = self.judge.history(walk.skeleton.tables, walk.place, histories);
+                    eprintln!("EXIT {} {} -> {} with {alternative}:{on}", walk.skeleton.name, names[0], names[1]);
+                }
+                if may {
                     walk.summary.exits.insert((alternative, at));
                 }
                 continue;
