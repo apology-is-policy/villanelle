@@ -1402,10 +1402,11 @@ impl<'p> Check<'_, 'p> {
                     let work = self.summary(walk, (work, others), at.now, way);
                     on.extend(work.on);
                     waits.extend(work.waits);
+                    // The contingency runs at once, and does not wait
+                    // ([E-Supervise]).
                     for begins in work.faults {
                         let begun = (contingency, Others::Nobody);
                         let end = self.summary(walk, begun, begins.now, way);
-                        waits.extend(end.waits);
                         on.extend(end.on.iter().map(|end| self.moved(begins, end.now)));
                         let faults = end.faults.iter();
                         faulted.extend(faults.map(|end| self.moved(begins, end.now)));

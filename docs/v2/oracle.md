@@ -25950,3 +25950,15 @@ the states in which a fault can arrive have no run of the oracle: there the task
 refuses each of the 21 behaviors that lack one thing. Every accepted table is tried without each of its entries, `waits` among them. `behavior_runs.rs` asks the checker about each of its programs.
 
 The helper that takes the proofs of policies away from the kernel left those that the check of a body had made of the same goal for another clause. It takes these away as well now.
+
+### 16.699 Planted faults in the code for behaviors, 27 December 2026
+
+35 changes were made to the oracle, the reader, the checker and the kernel, one at a time or the same one in the search and in the kernel, and the suites `behaviors`, `behavior_runs` and `behavior_rules` were run on each.
+At first 7 of them went unnoticed, and two tests are new for them. All 35 are noticed now.
+
+- Six were in the states in which a body may wait (`waits`): those of an awaited control, of the work of a boundary, of each operand of an `await first` and of its chain of `cancelled`. The tests had them where the owner of
+  the set awaits a control, and none awaited another in it. `the_waits_of_what_an_awaited_control_awaits` has one of each kind there. It compares the states in the certificate with those in which the
+  behavior needs a line for the contingency, takes each of these lines away, and has the kernel refuse the table without each of its states.
+- One was that the checker does not see a `next` in an `await first`. `a_next_in_an_await_first` has it, with a run that is stuck without the line.
+
+The search and the kernel also took the waits of a contingency of a named boundary, and no program has any: it runs at once ([E-Supervise]). Both lines are gone.
