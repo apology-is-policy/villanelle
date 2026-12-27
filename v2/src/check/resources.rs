@@ -1124,14 +1124,22 @@ impl<'f> Check<'f, '_> {
                     if summary.stored {
                         self.goes_in(walk, histories)?;
                     }
-                    let there = retained.iter().find(|(at, _)| *at == slot);
-                    if let Some(&(_, there)) = there {
-                        for &state in &summary.kept {
+                    let there = |at| retained.iter().find(|(here, _)| *here == at);
+                    for &(at, state) in &summary.kept {
+                        if let Some(&(_, there)) = there(at) {
                             let gift = Some((there, state));
                             let end = self.summary(walk, *contingency, gift, way);
                             if end.stored {
                                 self.goes_in(walk, histories)?;
                             }
+                        }
+                    }
+                    // What the work has got itself can be in a marked
+                    // parameter where it faults.
+                    let own = self.summary(walk, *work, None, way);
+                    for &(at, state) in &own.kept {
+                        if let Some(&(_, there)) = there(at) {
+                            self.summary(walk, *contingency, Some((there, state)), way);
                         }
                     }
                 }
@@ -1197,17 +1205,20 @@ impl<'f> Check<'f, '_> {
             add(diagram, faults, held, histories);
             return Ok(());
         }
-        let is_kept =
-            flow.kind == Kind::Work && flow.slots.iter().any(|slot| slot.place == held.place);
+        let mut slots = flow.slots.iter();
+        let kept = slots.position(|slot| slot.place == held.place);
+        let kept = kept.filter(|_| flow.kind == Kind::Work);
         let is_behind = held.place != RUN && flow.places[held.place].scope.is_none();
-        if (is_kept || is_behind) && histories != bdd::FALSE && self.happens(walk, histories)? {
+        if (kept.is_some() || is_behind)
+            && histories != bdd::FALSE
+            && self.happens(walk, histories)?
+        {
             let summary = &mut walk.summary;
-            let states = if is_behind {
-                &mut summary.faults
-            } else {
-                &mut summary.kept
-            };
-            states.insert(held.state);
+            if is_behind {
+                summary.faults.insert(held.state);
+            } else if let Some(slot) = kept {
+                summary.kept.insert((slot, held.state));
+            }
         }
         Ok(())
     }

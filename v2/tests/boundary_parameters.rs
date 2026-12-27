@@ -310,6 +310,11 @@ fn only_the_declaration_of_a_boundarys_parameter_takes_the_mark() {
         )
     };
     done_and_accepted(&boundary("~n : u32) retains n", "⊤ ▷ ⊥"));
+    // The contingency assigns what is retained where it is marked alone.
+    let assigns = |head: &str| load(&boundary(head, "⊤ ▷ n ← 1\n⊤ ▷ terminate"));
+    assert!(assigns("~n : u32) retains n").is_ok());
+    let words = "`n` is not a mutable place";
+    not_read("C1", words, assigns("n : u32) retains n"));
     assert!(load(&boundary("~n : u32) retains ~n", "⊤ ▷ ⊥")).is_err());
     assert!(load(&boundary("~n : u32)", "⊤ ▷ n ← 1\n⊤ ▷ terminate")).is_err());
     assert!(load("control f(~n : u32) ■ { ok {} }\n    ⊤ ▷ ■ ok {}\n").is_err());

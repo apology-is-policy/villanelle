@@ -1597,7 +1597,7 @@ their lines are as above, and the table is this:
 | `begin sK xI qJ`, `begin sK` | The body is given a resource in the parameter place `I`, in state `J`; or the resources are followed that come from outside |
 | `head B pK qI nH` | `H(π, q)` of the loop with the block `B`, for this beginning |
 | `exits A W qI` | It may exit with `A`, and the resource is `behind` the borrow then, or in the place `yN` of the payload |
-| `faults qI`, `stops qI`, `retains qI` | The state at a fault, where a stop can find it, and where a work faults that has it as a parameter |
+| `faults qI`, `stops qI`, `retains xI qJ` | The state at a fault, where a stop can find it, and where a work faults whose parameter place `I` has it |
 | `stored` | The body puts it into a store |
 
 A policy is a certificate, and counts as one. The numbers of the skeletons are
@@ -25863,3 +25863,18 @@ Of each refusal there is a run that is stuck, and a program that differs by the 
 | Claims in the contingency what the work knew of the value | [P1] | X7 |
 | Ends while a lock that it lent exclusively is still its own | [O5] | X5 |
 | Assigns over that lock | [O4] | X5 |
+
+### 16.694 A resource that is assigned to a parameter, 27 December 2026
+
+The campaign of policies found this the first time that generated programs had marked parameters (section 16.693). The work of a boundary closed the link that it retained, dialled another one and
+assigned it to the parameter. The kernel refused the certificate: nothing moves into a parameter, it said, and before there were marks that was so.
+
+**The search was wrong, and not the certificate alone.** The summary of a work had the states in which its resource is where it faults, and not the parameter that has it. What the work had got itself was in
+no summary. So the contingency was not begun in the states of such a resource, and a policy that it breaks there was accepted by the search. The kernel refused each certificate, so no such
+program passed the check, and the mark has never been on `main` without this repair.
+
+**The rule now** ([PL7]). The summary of a work says which parameter place has the resource where it faults, and in which state (`retains xI qJ`). The resources that come into the work from outside have a
+summary too. The contingency begins in the states of both. The kernel lets a resource move into a parameter of a named boundary and of nothing else, and never behind one.
+
+**Test** (`policy_resources.rs`): `a_marked_parameter_has_the_link_that_was_assigned_to_it` has six programs. The link that the contingency finds is one that the work has dialled, one that another parameter was
+given, or one that the contingency has put there itself. In each case the program that read the link is broken by a run and refused, and the one that looked at it is accepted.
