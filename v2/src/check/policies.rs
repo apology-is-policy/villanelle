@@ -258,6 +258,10 @@ impl<'p> Judge<'p> {
         (solvers, kept): (Vec<Solver>, BTreeMap<usize, Kept>),
         proofs: &'p mut Proofs,
     ) -> Self {
+        for (at, solver) in solvers.iter().enumerate() {
+            let names: Vec<String> = solver.history_names.iter().enumerate().map(|(i, (s, a))| format!("{i}={s}.{a}")).collect();
+            eprintln!("ATOMS {at}: {}", names.join(" "));
+        }
         Self {
             program,
             skeletons,

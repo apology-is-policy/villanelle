@@ -1,0 +1,119 @@
+┄ vn2 fuzz --policies --slice 3 --seed 63 --count 1: checker-error
+┄ link:0: certificate rejected by the kernel: the policy `drawn` of `link`: `c1`:75: a formula of a loop names what is not known before it [V1]
+extern resource link keeps drawn on fault release
+
+struct pair {a : link, b : link}
+
+struct parcel {n : u8, l : link}
+
+struct crate {n : u8, all : [link]}
+
+view struct lens {n : u8, at : &~link}
+
+variant slot { full {to : link} │ free {} }
+
+variant nest { more {of : box⟨pair⟩} │ none {} }
+
+extern control coin() ■ { heads {} │ tails {} } uses net.ctl
+
+extern control dial() ■ { up {to : link} } uses net.ctl
+
+extern control read(from : &~link) ■ { done {} │ closed {} } uses net.read
+
+extern control bump(at : &~link) ■ { done {} } faults uses net.read
+
+extern control splice(from : &~link, to : &~link) ■ { done {} } faults uses net.write
+
+extern control pick(of : &~pair) ■ { one {it : &~link ∈ of} } uses net.ctl
+
+extern control send(to : link) ■ { sent {back : link} │ lost {} } faults uses net.write
+
+extern control post(it : parcel) ■ { back {to : link} } uses net.write
+
+extern control jolt() ■ { done {} } faults uses net.ctl
+
+extern control sort(all : [link]) ■ { sorted {to : [link]} } uses net.write
+
+extern control front(of : &~[link]) ⊢ len(of) > 0 ■ { one {it : &~link ∈ of} } uses net.ctl
+
+extern control face(of : &[link]) ⊢ len(of) > 0 ■ { one {it : &link ∈ of} } uses net.ctl
+
+extern control scrap(all : [link]) ■ { done {} } uses net.ctl
+
+extern control scrap_box(all : box⟨pair⟩) ■ { done {} } uses net.ctl
+
+extern control scrap_map(all : u8 ⇀ link) ■ { done {} } uses net.ctl
+
+contingent extern control probe(at : &link) ■ { done {} } uses net.read
+
+contingent extern control hang_up(which : link) ■ { done {} } uses net.ctl
+
+contingent extern control redial() ■ { up {to : link} } uses net.ctl
+
+contingent extern control mend(at : &~link) ■ { done {} } uses net.read
+
+control c0(at : link) ■ { back {it : link} │ gone {} } faults uses net.ctl, net.read, net.write
+⊤ ▷ ~v1 : [link] := [at]
+⊤ ▷ d4 : Δ dial() ▸ up {l3}
+⊤ ▷ ~l5 : link := l3
+⊤ ▷ d8 : Δ coin() ▸ heads {} │ tails {}
+d8.heads ▷ r7 : &~link := &~l5
+d8.tails ▷ r7 : &~link := &~l5
+⊤ ▷ r6 : &~link := &~r7
+⊤ ▷ d9 : Δ probe(&r6) ▸ done {}
+⊤ ▷ d10 : Δ probe(&r6) ▸ done {}
+⊤ ▷ d11 : Δ bump(&~l5) ▸ done {}
+⊤ ▷ d12 : Δ scrap(v1) ▸ done {}
+⊤ ▷ ■ back {l5}
+
+control c1(at : &link) ■ { ok {} } faults uses net.ctl, net.read, net.write
+⊤ ▷ ~v1 : [link] := []
+⊤ ▷ t2 : ? len(v1) > 0
+t2.true ▷ d4 : Δ front(&~v1) ▸ one {r3}
+t2.true ▷ d5 : Δ bump(&~r3) ▸ done {}
+⊤ ▷ d6 : Δ jolt() ▸ done {}
+⊤ ▷ d8 : Δ dial() ▸ up {l7}
+⊤ ▷ ~l9 : link := l7
+⊤ ▷ x10 : ↻ turn11() {
+    ⊤ ▷ d12 : Δ probe(&l9) ▸ done {}
+    ⊤ ▷ d13 : Δ coin() ▸ heads {} │ tails {}
+    d13.heads ▷ □ over {}
+    ⊤ ▷ d14 : Δ probe(&at) ▸ done {}
+    ⊤ ▷ w15 : boundary {
+        ⊤ ▷ t16 : ? len(v1) > 0
+        t16.true ▷ d18 : Δ face(&v1[0..1]) ▸ one {r17}
+        t16.true ▷ d19 : Δ probe(r17) ▸ done {}
+    } contingency (m20 : string) {
+        ⊤ ▷ recover ↑ turn11
+    }
+    ⊤ ▷ □ over {}
+} ▸ over {}
+⊤ ▷ d21 : Δ scrap(v1) ▸ done {}
+⊤ ▷ d22 : Δ hang_up(l9) ▸ done {}
+⊤ ▷ ■ ok {}
+
+control f() ■ { ok {} } faults uses net.ctl, net.read, net.write
+⊤ ▷ ■ ok {}
+
+policy drawn(subject : link) {
+    q0 {
+        probe(subject) ▸ done → q0
+        hang_up(subject) ▸ done → q3
+    }
+    q1 {
+        bump(at: subject) ▸ done → q0 │ fault → ⊥
+        probe(subject) ▸ done → ⊥
+        hang_up(subject) → ⊥
+    }
+    q2 {
+        bump(at: subject) ▸ done → q3 │ fault → q3
+        probe(subject) ▸ done → q2
+        hang_up(subject) ▸ done → q0
+        uses net.ctl → ⊥
+    }
+    q3 {
+        bump(at: subject) ▸ done → q0 │ fault → q2
+        probe(subject) ▸ done → q3
+        hang_up(subject) ▸ done → q1
+    }
+}

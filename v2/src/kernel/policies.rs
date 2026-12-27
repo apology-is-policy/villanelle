@@ -1053,6 +1053,7 @@ impl Kernel {
         if names.is_subset(named) {
             return Ok(());
         }
+        eprintln!("MISSING {:?} NAMED {:?}", names.difference(named).collect::<Vec<_>>(), named);
         Err("a formula of a loop names what is not known before it".to_string())
     }
 }

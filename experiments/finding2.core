@@ -1,0 +1,211 @@
+┄ vn2 fuzz --policies --slice 5 --seed 693 --count 1: checker-error
+┄ g2:0: certificate rejected by the kernel: the policy `drawn` of `g2`: `g2`:155: a formula of a loop names what is not known before it [V1]
+extern resource rs0 on fault release
+
+contingent extern control k0(p0 : rs0) ■ { done {} }
+
+struct st0 {m0 : u8, m1 : u8}
+
+variant vt0 { low {} │ high {} │ hit {m0 : u16, m1 : u16} }
+
+variant vt1 { done {m0 : u8} │ ok {} }
+
+variant branching { leaf {value : u8} │ fork {child0 : box⟨branching⟩} }
+
+contingent control read_leaf(tree : box⟨branching⟩) ■ { found {value : u8} }
+⊤ ▷ shape : Δ branching(tree) ▸ leaf {value} │ fork {child0}
+shape.leaf ▷ ■ found {value}
+shape.fork ▷ child : Δ read_leaf(▾child0) ▸ found {result}
+child.found ▷ ■ found {result}
+
+function f0(a0 : i32, a1 : i32) ⊢ a0 ≥ 0 ∧ 7 ≥ a0 : i32 := 8 mod 2 * (a0 mod 2) - a1 mod 6 * (a0 mod 5) ÷ 1 mod 6
+
+function f1(a0 : u16, a1 : u16, a2 : u16) ⊢ 19 ≤ a0 ∧ 24 ≥ a0 ∧ a1 ≤ 9 : u16 := 2 * 9
+
+extern control e0(p0 : u16, p1 : u16, p2 : rs0) ■ { more {r0 : vt0} }
+
+contingent extern control e1() ■ { high {r0 : u16} ⇐ r0 ≤ 0 │ done {} }
+
+extern control e2(p0 : &rs0, p1 : &vt1, p2 : usize) ■ { none {r0 : usize, r1 : rs0, r2 : &vt1 ∈ p1} ⇐ r0 ≥ p2 - 2 ∧ p2 ≥ r0 │ more {r0 : rs0} } faults uses net
+
+extern async control q0(p0 : u16, p1 : bool, p2 : st0) ■ { low {r0 : i32} ⇐ 1 ≥ p0 │ ok {} ⇐ p0 ≥ 2 │ some {r0 : u16} }
+
+extern async control q1(p0 : u8, p1 : i32) ■ { some {} │ left {} │ none {r0 : bool, r1 : u16} } uses log
+
+async control g0(p1 : bool) ■ { right {} } uses log
+⊤ ▷ d1 : Δ await q0(4 * 6 mod 3, 1 - u32.min > 9 + 5, st0 {7, u8.min}) ▸ low {v2} │ ok {} │ some {v3}
+d1.ok ▷ ⊥
+⊤ ▷ s4 : ↻ l5(~i6 : i64 := 0) {
+    ⊤ ▷ t7 : ? i6 < 2
+    t7.false ▷ v8 : u8 := 3 mod (9 ÷ 6)
+    t7.false ▷ d9 : Δ e1() ▸ high {v10} │ done {}
+    d9.high ∨ d9.high ▷ ~v11 : u64 := 1 mod 3 mod 8
+    t7.false ∧ d9.done ∨ d9.done ▷ v12 : u8 := 1
+    t7.false ∧ d9.done ∨ d9.done ▷ □ left {v12}
+    t7.false ∧ d9.high ▷ □ left {v8 - v8 ÷ 7}
+    ⊤ ▷ ↑ l5(i6 + 1)
+} ▸ left {v13}
+⊤ ▷ b27 : boundary {
+    ⊤ ▷ d14 : Δ await q0(65535, 0 ≥ usize.min ∨ p1, st0 {3 * v13, 254}) ▸ low {v15} │ ok {} │ some {v16}
+    d14.low ▷ ⊥
+    d14.ok ▷ b24 : boundary {
+        ⊤ ▷ d17 : Δ await q0(0, ¬false, st0 {u8.max ÷ 5, u8.max ÷ 6}) ▸ low {v18} │ ok {} │ some {v19}
+        ⊤ ▷ r20 : &u8 := &v13
+        d17.low ▷ d21 : Δ await q0(5 * 5, 3 * 0 > 3 + 6, st0 {9 mod 5 * (2 mod 4), v13 + v13}) ▸ low {v22} │ ok {} │ some {v23}
+        d17.low ∧ d21.low ▷ ⊥
+    } contingency [p1] (m25 : string) {
+        ⊤ ▷ ⊥
+    }
+    d14.ok ▷ v26 : u16 := (8 - 5) mod 6
+} contingency (m28 : string) {
+    ⊤ ▷ ⊥
+}
+⊤ ▷ v29 : i32 := -(-9 * -3) + (-7 + 3 - --6)
+⊤ ▷ s30 : ↻ l31(~i33 : i8 := 0, ~x34 : string := "b") {
+    ⊤ ▷ t35 : ? i33 < 2
+    ⊤ ▷ v36 := capture e1()
+    ⊤ ▷ d37 : Δ await q1(v13 ÷ 3 * 0, -(v29 + v29)) ▸ some {} │ left {} │ none {v38, v39}
+    t35.true ∧ d37.none ∨ d37.some ▷ v40 : i32 := v29
+    ⊤ ▷ d42 : Δ outcome(v36) ▸ high {v41} │ done {}
+    ⊤ ▷ □ low {}
+} ▸ low {}
+⊤ ▷ ~v43 : i32 := (v29 + v29 + 7 ÷ 5) mod 1
+⊤ ▷ ■ right {}
+
+async control g1(p0 : u16) ⊢ p0 ≤ 6 ■ { some {r0 : [string], r1 : string} │ more {r0 : u8, r1 : u8} ⇐ 2 ≤ r1 ∧ 32 ≥ r1 } uses log
+⊤ ▷ d2 : Δ checked_mul(5 * p0, 6) ▸ product {v1} │ overflow {}
+⊤ ▷ v3 : u8 := 255 - 5 mod (5 ÷ 2)
+d2.overflow ▷ ~u4 : tasks⟨g0⟩ := tasks⟨g0⟩()
+d2.overflow ▷ spawn g0(v3 ≤ 254 ∧ u32.min = 1) into u4
+d2.overflow ▷ v5 : bool := 5 = 0
+d2.overflow ▷ v6 := f0(-6 ÷ -5 * 3, -6)
+(¬d2.product ∨ ¬d2.overflow) ∧ d2.overflow ▷ s7 : ↻ l8() {
+    ⊤ ▷ d9 : Δ await next(u4) ▸ right {} │ empty {}
+    d9.empty ▷ □ drained {}
+    ⊤ ▷ ↑ l8()
+} ▸ drained {}
+¬d2.product ∨ ¬d2.overflow ▷ s10 : ↻ l11(~i12 : u32 := 0, x13 : u16 := f1(20, 4 * 0, 5 * p0) mod 8, ~x14 : st0 := st0 {u8.min, v3}) {
+    ⊤ ▷ t15 : ? i12 < 2
+    t15.true ▷ r16 : &u8 := &x14.m0
+    t15.true ▷ ~u17 : tasks⟨g0⟩ := tasks⟨g0⟩()
+    t15.true ▷ spawn g0(8 > f1(19, p0, 8)) into u17
+    t15.true ▷ x14.m1 ← 4 * 4
+    t15.true ▷ v18 : i16 := (3 - -8 + 7) ÷ 7
+    t15.false ∨ ¬t15.false ▷ ~v19 : string ⇀ i64 := ∅
+    t15.true ▷ t20 : ? f1(3 * 8, 0, x13) < x13 mod 6
+    t15.true ∧ t20.true ▷ ⊥
+    ¬t15.true ∨ t15.false ▷ □ ok {}
+    ⊤ ▷ s21 : ↻ l22() {
+        ⊤ ▷ d23 : Δ await next(u17) ▸ right {} │ empty {}
+        d23.empty ▷ □ drained {}
+        ⊤ ▷ ↑ l22()
+    } ▸ drained {}
+    ⊤ ▷ ↑ l11(i12 + 1, 1, x14)
+} ▸ ok {}
+¬d2.product ∨ ¬d2.overflow ▷ s24 : ↻ l25(~i26 : i32 := 0, x27 : bool := v3 mod 9 * (v3 mod 4) ≥ 3, x28 : i32 := 5 * (-9 * -1)) {
+    ⊢ x28 ≥ 2
+    ⊤ ▷ t29 : ? i26 < 3
+    ⊤ ▷ d30 : Δ await q0(f1(p0 mod 6 + 19, 4 mod 6, p0 * 2) ÷ 4, p0 mod 4 < 1, st0 {v3 ÷ v3, 9 ÷ 2}) ▸ low {v31} │ ok {} │ some {v32}
+    d30.low ▷ ⊥
+    d30.ok ▷ v33 : i64 := 2 - -4
+    d30.ok ▷ ⊢ v33 = 2 - -4
+    ⊤ ▷ v34 : [u8] := [v3, v3 mod 6, v3]
+    ⊤ ▷ □ stop {v3 - (v3 - 8), v34}
+} ▸ stop {v35, v36}
+¬d2.product ∨ ¬d2.overflow ▷ v37 := vt1.ok {}
+⊤ ▷ ■ more {6 ÷ 6 mod 5 * ((v36[2] ÷ 3 + v35) mod 3), 4 * (8 - v36[2] mod 8)}
+
+pub async control g2() ■ { low {r0 : [u16]} │ miss {r0 : usize} ⇐ r0 ≤ 2 │ cancelled {} } uses log
+⊤ ▷ ~v1 : vt1 := vt1.ok {}
+⊤ ▷ v2 : i32 := f0(-3 + 4, -6)
+⊤ ▷ tree4 : Δ read_leaf(box(branching.fork {box(branching.leaf {0 * 3})})) ▸ found {leaf3}
+⊤ ▷ d5 : Δ await g0(¬(v2 ≠ i32.max)) ▸ right {}
+⊤ ▷ d6 : Δ e1() ▸ high {v7} │ done {}
+¬d6.high ▷ b29 : boundary {
+    d5.right ▷ b27 : boundary {
+        ⊤ ▷ v1 ← vt1.done {254 ÷ 3}
+        ⊤ ▷ ~u9 : tasks⟨g1⟩ := tasks⟨g1⟩()
+        ⊤ ▷ spawn g1(6) into u9
+        ⊤ ▷ d11 : Δ checked_div(5, leaf3 mod 11 + 1) ▸ quotient {v10} │ overflow {}
+        ⊤ ▷ st0 {v12, v13} := st0 {u8.max, leaf3 mod 5}
+        ⊤ ▷ d14 : Δ await q0(0 mod 8 * (65534 mod 8) mod 9 * (8 mod 7 mod 4), false, st0 {v13, v12}) ▸ low {v15} │ ok {} │ some {v16}
+        ⊤ ▷ d17 : Δ await next(u9) ▸ some {v18, v19} │ more {v20, v21} │ empty {}
+        d17.empty ▷ ⊥
+        ⊤ ▷ d22 : Δ await next(u9) ▸ some {v23, v24} │ more {v25, v26} │ empty {}
+        d22.some ▷ ⊥
+        d22.more ▷ ⊥
+    } contingency [leaf3, v1] {
+        ⊤ ▷ ⊥
+    }
+    d5.right ▷ r28 : &~vt1 := &~v1
+    b27.done ▷ ■ low {[8, 3 + 7]}
+} contingency (m30 : string) {
+    ⊤ ▷ ⊥
+}
+¬d6.high ∧ b29.done ▷ ⊥
+d6.high ∧ tree4.found ▷ ~u31 : tasks⟨g1⟩ := tasks⟨g1⟩()
+d6.high ∧ tree4.found ▷ spawn g1(3 * v7 ÷ 7) into u31
+⊤ ▷ spawn g1(v7 mod 6 ÷ 7) into u31
+⊤ ▷ ~u33 : tasks⟨g1⟩ := tasks⟨g1⟩()
+⊤ ▷ ~v34 : st0 := st0 {leaf3 mod 9, leaf3}
+⊤ ▷ tree36 : Δ read_leaf(box(branching.fork {box(branching.fork {box(branching.leaf {leaf3})})})) ▸ found {leaf35}
+⊤ ▷ s37 : ↻ l38() {
+    ⊤ ▷ d39 : Δ await next(u31) ▸ some {v40, v41} │ more {v42, v43} │ empty {}
+    d39.empty ▷ □ drained {}
+    ⊤ ▷ ↑ l38()
+} ▸ drained {}
+⊤ ▷ s44 : ↻ l45() {
+    ⊤ ▷ d46 : Δ await next(u33) ▸ some {v47, v48} │ more {v49, v50} │ empty {}
+    d46.empty ▷ □ drained {}
+    ⊤ ▷ ↑ l45()
+} ▸ drained {}
+⊤ ▷ ■ miss {2 + 9 - 9}
+
+pub control c0(p0 : u16, p1 : [u8], p2 : i32) ■ { low {r0 : st0} } uses log
+⊤ ▷ ~v1 : string := "ok"
+⊤ ▷ v2 : bool := 1 ≠ 4
+⊤ ▷ ~v3 := 5 mod 3 < 2
+⊤ ▷ d4 : Δ run g1(0 * 2) ▸ some {v5, v6} │ more {v7, v8}
+⊤ ▷ ~v9 := st0 {0, 3 - 2}
+⊤ ▷ v10 : string := "a"
+⊤ ▷ v11 : u16 ⇀ i64 := ∅
+d4.more ▷ t12 : ? 4294967294 < len(p1)
+d4.more ∧ t12.true ▷ v13 : u8 := p1[4294967294]
+d4.more ∧ t12.false ∨ d4.some ▷ v3 ← p0 = 1
+t12.true ∨ d4.some ▷ b17 : boundary {
+    ⊤ ▷ t14 : ? ¬(2 + 7 > 5)
+    t14.true ▷ ⊥
+    t14.false ∨ t14.false ▷ ⊢ p2 ≥ -2147483648 ∧ p0 ≤ 65535
+    t14.false ∨ t14.false ▷ v15 : u8 ⇀ bool := ∅
+    t14.false ∨ t14.false ▷ v16 : i32 := p2 mod 6 * (i32.max mod 5) ÷ -6
+    ⊤ ▷ ■ low {v9}
+} contingency [p0, v10, v11] (m18 : string) {
+    ⊤ ▷ ⊥
+}
+(t12.true ∨ d4.some) ∧ b17.done ▷ ⊥
+⊤ ▷ ■ low {st0 {v7, v9.m0}}
+
+policy drawn {
+    q0 {
+        read_leaf ▸ found → q1
+        e1 ▸ high → q1 │ done → q0
+        q0 ▸ low → q1 │ ok → q1 │ some → q2
+        q1 ▸ some → q0 │ left → q2 │ none → q2
+        g1 ▸ some → q2 │ more → q2
+    }
+    q1 {
+        read_leaf ▸ found → q2
+        e1 ▸ high → q2 │ done → q1
+        q0 ▸ low → q1 │ ok → q0 │ some → q1
+        q1 ▸ some → q1 │ left → q0 │ none → q2
+        g1 ▸ some → ⊥ │ more → q2
+        uses log → ⊥
+    }
+    q2 {
+        q0 ▸ low → q1 │ ok → q1 │ some → q2
+        q1 ▸ some → q0 │ left → q0 │ none → q0
+        uses log → ⊥
+    }
+}
+
+require g2 satisfies drawn
